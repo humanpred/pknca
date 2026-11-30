@@ -353,7 +353,8 @@ test_that("Calculations when no dose info is given", {
         "AUC: lin up/log down",
         rep("", 2)
       ),
-      exclude=NA_character_
+      # cl.last cannot be calculated without a dose, and says so
+      exclude=rep(c(NA_character_, NA_character_, "Dose is missing"), 2)
     )
   )
 })
@@ -1246,7 +1247,7 @@ test_that("impute_conc_time applies each imputation function in order", {
     impute_conc_time(
       impute_funs = c("PKNCA_impute_method_start_conc0", "PKNCA_impute_method_end_conc_drop"),
       conc = c(1, 2, 3), time = c(1, 2, 4), start = 0, end = 4,
-      conc.group = c(1, 2, 3), time.group = c(1, 2, 4), options = list()
+      conc.group = c(1, 2, 3), time.group = c(1, 2, 4), options = list(), drop_missing_start = TRUE
     ),
     data.frame(conc = c(0, 1, 2), time = c(0, 1, 2)),
     ignore_attr = "row.names"
@@ -1256,7 +1257,7 @@ test_that("impute_conc_time applies each imputation function in order", {
     impute_conc_time(
       impute_funs = character(),
       conc = c(1, 2), time = c(1, 2), start = 0, end = 4,
-      conc.group = c(1, 2), time.group = c(1, 2), options = list()
+      conc.group = c(1, 2), time.group = c(1, 2), options = list(), drop_missing_start = TRUE
     ),
     data.frame(conc = c(1, 2), time = c(1, 2))
   )
@@ -1274,7 +1275,7 @@ test_that("impute_conc_time carries every per-observation value with its observa
     impute_conc_time(
       impute_funs = c("PKNCA_impute_method_start_conc0", "PKNCA_impute_method_end_conc_drop"),
       conc = c(1, 2, 3), time = c(1, 2, 4), start = 0, end = 4,
-      conc.group = c(1, 2, 3), time.group = c(1, 2, 4), options = list(),
+      conc.group = c(1, 2, 3), time.group = c(1, 2, 4), options = list(), drop_missing_start = TRUE,
       obs_values = obs$values, obs_fill = obs$fill
     ),
     data.frame(
@@ -1284,6 +1285,210 @@ test_that("impute_conc_time carries every per-observation value with its observa
     ),
     ignore_attr = "row.names"
   )
+})
+
+test_that("impute_conc_time gives a missing start row's values to no observation with the methods that treat it as absent", {
+  # The missing start row carries values unlike the others' (duration 9, both
+  # half-life flags, lloq 9) and no collection volume; without it, the lloq of
+  # the profile is constant
+  args <-
+    list(
+      conc = c(NA, 40, 80, 130), time = c(0, 1, 2, 4),
+      volume = c(NA, NA, NA, NA), duration.conc = c(9, 1, 1, 1),
+      include_half.life = c(TRUE, FALSE, TRUE, TRUE), exclude_half.life = c(TRUE, FALSE, FALSE, FALSE),
+      lloq = c(9, 1, 1, 1)
+    )
+  args_absent <- lapply(X = args, FUN = `[`, -1)
+  chains <-
+    list(
+      "PKNCA_impute_method_start_cmin",
+      "PKNCA_impute_method_start_predose",
+      "PKNCA_impute_method_start_predose_conc0",
+      c("PKNCA_impute_method_start_predose", "PKNCA_impute_method_start_conc0"),
+      c("PKNCA_impute_method_start_predose", "PKNCA_impute_method_start_cmin")
+    )
+  for (current in chains) {
+    for (predose in c(TRUE, FALSE)) {
+      expect_equal(
+        do.call(impute_test_obs_chain, c(list(impute_funs = current, predose = predose), args)),
+        do.call(impute_test_obs_chain, c(list(impute_funs = current, predose = predose), args_absent)),
+        ignore_attr = "row.names",
+        info = paste(c(current, predose), collapse = " ")
+      )
+    }
+  }
+  # The added start observation has the fill values, with the lloq of the rows
+  # left
+  expect_equal(
+    do.call(impute_test_obs_chain, c(list(impute_funs = "PKNCA_impute_method_start_cmin", predose = FALSE), args)),
+    data.frame(
+      conc = c(40, 40, 80, 130), time = c(0, 1, 2, 4), volume = c(0, NA, NA, NA), duration.conc = c(NA, 1, 1, 1),
+      include_half.life = c(NA, FALSE, TRUE, TRUE), exclude_half.life = c(NA, FALSE, FALSE, FALSE),
+      lloq = c(1, 1, 1, 1)
+    ),
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    do.call(impute_test_obs_chain, c(list(impute_funs = "PKNCA_impute_method_start_predose", predose = TRUE), args)),
+    data.frame(
+      conc = c(5, 40, 80, 130), time = c(0, 1, 2, 4), volume = c(0, NA, NA, NA), duration.conc = c(NA, 1, 1, 1),
+      include_half.life = c(NA, FALSE, TRUE, TRUE), exclude_half.life = c(NA, FALSE, FALSE, FALSE),
+      lloq = c(1, 1, 1, 1)
+    ),
+    ignore_attr = "row.names"
+  )
+  # start_conc0 likewise:  the missing row is dropped and its zero is added
+  # with the values of an added observation
+  expect_equal(
+    do.call(impute_test_obs_chain, c(list(impute_funs = "PKNCA_impute_method_start_conc0", predose = FALSE), args)),
+    data.frame(
+      conc = c(0, 40, 80, 130), time = c(0, 1, 2, 4), volume = c(0, NA, NA, NA), duration.conc = c(NA, 1, 1, 1),
+      include_half.life = c(NA, FALSE, TRUE, TRUE), exclude_half.life = c(NA, FALSE, FALSE, FALSE),
+      lloq = c(1, 1, 1, 1)
+    ),
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    do.call(impute_test_obs_chain, c(list(impute_funs = "PKNCA_impute_method_start_conc0", predose = FALSE), args)),
+    do.call(impute_test_obs_chain, c(list(impute_funs = "PKNCA_impute_method_start_conc0", predose = FALSE), args_absent)),
+    ignore_attr = "row.names"
+  )
+  # A measured start concentration is still replaced with 0 in place, so it
+  # keeps its values
+  args_measured <- args
+  args_measured$conc[1] <- 7
+  expect_equal(
+    do.call(impute_test_obs_chain, c(list(impute_funs = "PKNCA_impute_method_start_conc0", predose = FALSE), args_measured)),
+    data.frame(
+      conc = c(0, 40, 80, 130), time = c(0, 1, 2, 4), volume = rep(NA_real_, 4), duration.conc = c(9, 1, 1, 1),
+      include_half.life = c(TRUE, FALSE, TRUE, TRUE), exclude_half.life = c(TRUE, FALSE, FALSE, FALSE),
+      lloq = c(9, 1, 1, 1)
+    ),
+    ignore_attr = "row.names"
+  )
+})
+
+# The results from 0 to 8 of one urine profile with the imputation `impute`,
+# as a named list of the values and of the exclusions
+impute_test_urine <- function(d_conc, impute) {
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id, volume = "vol", duration = "dur"),
+      PKNCAdose(data.frame(id = 1, time = 0, dose = 100), dose ~ time | id),
+      intervals = data.frame(start = 0, end = 8, ae = TRUE, fe = TRUE, erint = TRUE, ermax = TRUE, cstart = TRUE, auclast = TRUE),
+      impute = impute
+    )
+  res <- as.data.frame(suppressWarnings(suppressMessages(pk.nca(o_data))))
+  list(value = stats::setNames(res$PPORRES, res$PPTESTCD), exclude = stats::setNames(res$exclude, res$PPTESTCD))
+}
+
+test_that("a collection with a missing concentration stays in the amount excreted, whatever start imputation is requested", {
+  # The collection at 0 has a volume (9) and no concentration:  its amount is
+  # unknown, so the amount excreted stays missing, with the reason
+  d_conc <- data.frame(id = 1, time = c(0, 2, 4, 8), conc = c(NA, 40, 20, 10), vol = c(9, 1, 1, 1), dur = c(0, 2, 2, 4))
+  reason <- "1 of 4 concentrations are missing; At least one concentration associated with a collection volume was missing"
+  for (current in c(NA_character_, "start_cmin", "start_predose", "start_predose_conc0", "start_predose,start_cmin")) {
+    res <- impute_test_urine(d_conc, current)
+    expect_equal(unname(res$value[c("ae", "fe", "erint")]), rep(NA_real_, 3), info = current)
+    expect_equal(unname(res$exclude[c("ae", "fe", "erint")]), rep(reason, 3), info = current)
+    # The excretion rate of the interval is unknown too
+    expect_equal(unname(res$value["ermax"]), NA_real_, info = current)
+    expect_equal(unname(res$exclude["ermax"]), reason, info = current)
+    # The start row stays, so the start methods see a row there and impute
+    # nothing
+    expect_equal(unname(res$value[c("cstart", "auclast")]), c(NA_real_, NA_real_), info = current)
+  }
+  # start_conc0 forces the start to zero by design, so the collection is
+  # counted as zero
+  res <- impute_test_urine(d_conc, "start_conc0")
+  expect_equal(unname(res$value[c("ae", "fe", "cstart")]), c(70, 0.7, 0))
+  expect_equal(unname(res$exclude["ae"]), NA_character_)
+  # Without the collection there is nothing missing
+  res <- impute_test_urine(d_conc[-1, ], "start_cmin")
+  expect_equal(unname(res$value["ae"]), 70)
+  expect_equal(unname(res$exclude["ae"]), NA_character_)
+})
+
+test_that("a profile with any collection volume keeps a missing start row, whatever its own volume", {
+  # The start row has neither a concentration nor a volume, but the profile is
+  # a set of collections (the other rows have volumes), so the row stays and
+  # every chain gives what the start methods give with a row at the start
+  d_conc <- data.frame(id = 1, time = c(0, 2, 4, 6, 8), conc = c(NA, 40, 30, 20, 10), vol = c(NA, 6, 7, 8, 9), dur = 2)
+  chains <-
+    c(
+      NA_character_, "start_cmin", "start_predose", "start_predose_conc0", "start_predose,start_cmin",
+      "start_conc0", "start_predose,start_conc0"
+    )
+  for (current in chains) {
+    res <- impute_test_urine(d_conc, current)
+    conc0 <- current %in% c("start_conc0", "start_predose,start_conc0")
+    expect_equal(unname(res$value[c("ae", "fe", "erint")]), rep(NA_real_, 3), info = current)
+    expect_equal(
+      unname(res$exclude[c("ae", "fe", "erint")]),
+      rep(if (conc0) "1 of 5 volumes are missing" else "1 of 5 concentrations and volumes are missing", 3),
+      info = current
+    )
+    expect_equal(unname(res$value["ermax"]), 120, info = current)
+    expect_equal(unname(res$value[c("cstart", "auclast")]), if (conc0) c(0, 187.701163) else c(NA_real_, NA_real_), tolerance = 1e-6, info = current)
+  }
+})
+
+# The plasma results (cstart, cmax, auclast from 0 to 12 with start_cmin) of
+# an object whose groups are matrices, with a volume column
+impute_test_plasma_results <- function(d_conc) {
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id / matrix, volume = "vol", duration = "dur"),
+      PKNCAdose(data.frame(id = 1, time = 0, dose = 100), dose ~ time | id),
+      intervals = data.frame(start = 0, end = 12, auclast = TRUE, cstart = TRUE, cmax = TRUE),
+      impute = "start_cmin"
+    )
+  res <- as.data.frame(suppressWarnings(suppressMessages(pk.nca(o_data))))
+  res <- res[res$matrix == "plasma", c("PPTESTCD", "PPORRES", "exclude")]
+  rownames(res) <- NULL
+  res
+}
+
+test_that("the plasma groups of an object that also holds urine give what they give alone", {
+  d_plasma <- data.frame(id = 1, matrix = "plasma", time = c(0, 0.25, 0.5, 1, 2, 4, 8, 12), conc = c(NA, 40, 80, 130, 200, 240, 150, 60), vol = NA_real_, dur = 0)
+  d_urine <- data.frame(id = 1, matrix = "urine", time = c(0, 2, 4, 8, 12), conc = c(NA, 40, 20, 10, 5), vol = c(9, 1, 1, 1, 1), dur = c(0, 2, 2, 4, 4))
+  plasma_mixed <- impute_test_plasma_results(rbind(d_plasma, d_urine))
+  plasma_alone <- impute_test_plasma_results(d_plasma)
+  expect_identical(plasma_mixed, plasma_alone)
+  # The plasma missing start row is no row:  start_cmin imputes Cmin (40)
+  expect_equal(plasma_alone$PPORRES[plasma_alone$PPTESTCD == "cstart"], 40)
+})
+
+test_that("one row with a volume makes a profile one of collections", {
+  # A stray volume on one row is enough:  the missing start row stays, so
+  # start_cmin imputes nothing and the start concentration is missing
+  d_conc <- data.frame(id = 1, time = c(0, 2, 4, 8), conc = c(NA, 40, 20, 10), vol = c(NA, NA, 1, NA), dur = c(0, 2, 2, 4))
+  res <- impute_test_urine(d_conc, "start_cmin")
+  expect_equal(unname(res$value[c("cstart", "auclast")]), c(NA_real_, NA_real_))
+})
+
+test_that("a urine profile with every volume missing follows the rule for a profile without volumes", {
+  # Subject 1 has no volume at all, so its profile is not taken for
+  # collections:  the missing start row is dropped and start_cmin imputes Cmin
+  # (10) there.  Its amount excreted is missing either way, because no volume
+  # is known.  Subject 2 is a set of collections and keeps its missing start.
+  d_conc <-
+    data.frame(
+      id = rep(1:2, each = 4), time = c(0, 2, 4, 8), conc = c(NA, 40, 20, 10),
+      vol = c(NA, NA, NA, NA, 9, 1, 1, 1), dur = c(0, 2, 2, 4)
+    )
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id, volume = "vol", duration = "dur"),
+      PKNCAdose(data.frame(id = 1:2, time = 0, dose = 100), dose ~ time | id),
+      intervals = data.frame(start = 0, end = 8, ae = TRUE, cstart = TRUE, auclast = TRUE),
+      impute = "start_cmin"
+    )
+  res <- as.data.frame(suppressWarnings(suppressMessages(pk.nca(o_data))))
+  value_1 <- stats::setNames(res$PPORRES[res$id == 1], res$PPTESTCD[res$id == 1])
+  value_2 <- stats::setNames(res$PPORRES[res$id == 2], res$PPTESTCD[res$id == 2])
+  expect_equal(unname(value_1[c("ae", "cstart", "auclast")]), c(NA, 10, 165.4156), tolerance = 1e-6)
+  expect_equal(unname(value_2[c("ae", "cstart", "auclast")]), c(NA_real_, NA_real_, NA_real_))
 })
 
 test_that("impute_obs_values keeps only the per-observation values, with the value an added observation gets", {
@@ -2023,6 +2228,248 @@ test_that("mrt.ivmd and vss.ivmd correct the multiple-dose MRT for the infusion 
   expect_equal(value_na[["vss.ivmd.inf.obs"]], NA_real_)
   expect_equal(value_na[["mrt.ivmd.inf.pred"]], NA_real_)
   expect_equal(value_na[["vss.ivmd.inf.pred"]], NA_real_)
+})
+
+# One-compartment model (k = 0.2/h, V = 10 L) with segments of constant-rate
+# infusion (or a bolus when the duration is 0).  The true MRT is 1/k = 5 and the
+# true Vss is V = 10.
+conc_one_comp_segments <- function(tt, segs, k = 0.2, V = 10) {
+  vapply(
+    X = tt,
+    FUN.VALUE = 1,
+    FUN = function(t) {
+      sum(mapply(
+        FUN = function(s, d, dose) {
+          if (t <= s) return(0)
+          if (d == 0) return(dose/V*exp(-k*(t - s)))
+          te <- min(t, s + d)
+          dose/d/(k*V)*(1 - exp(-k*(te - s)))*exp(-k*(t - te))
+        },
+        segs$start, segs$dur, segs$dose
+      ))
+    }
+  )
+}
+
+test_that("mrt.iv and vss.iv give one correct value for a multi-segment infusion (#694)", {
+  segs <- data.frame(start=c(0, 1), dur=c(1, 2), dose=c(10, 10))
+  tt <- c(0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 36, 48)
+  d_conc <- data.frame(ID=1, time=tt, conc=conc_one_comp_segments(tt, segs))
+  d_dose <- data.frame(ID=1, time=segs$start, dose=segs$dose, dur=segs$dur)
+  o_conc <- PKNCAconc(d_conc, conc~time|ID)
+  o_dose <- PKNCAdose(d_dose, dose~time|ID, route="intravascular", duration="dur")
+  res <-
+    as.data.frame(
+      pk.nca(
+        PKNCAdata(
+          o_conc, o_dose,
+          intervals=data.frame(
+            start=0, end=Inf,
+            aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.obs=TRUE,
+            mrt.iv.obs=TRUE, vss.iv.obs=TRUE, kel.iv.obs=TRUE, thalf.eff.iv.obs=TRUE
+          ),
+          options=list(auc.method="linear")
+        )
+      )
+    )
+  expect_false(
+    any(duplicated(res$PPTESTCD)),
+    info="one row per parameter for an interval with more than one dose row"
+  )
+  value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  mit <- (10*0.5 + 10*(1 + 1))/20
+  expect_equal(mit, 1.25)
+  expect_equal(value[["mrt.iv.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - mit)
+  expect_equal(value[["mrt.iv.obs"]], 4.9928, tolerance=1e-4)
+  expect_equal(value[["mrt.iv.obs"]], 5, tolerance=2e-3)
+  expect_equal(value[["cl.obs"]], 20/value[["aucinf.obs"]])
+  expect_equal(value[["vss.iv.obs"]], value[["cl.obs"]]*value[["mrt.iv.obs"]])
+  expect_equal(value[["vss.iv.obs"]], 9.71, tolerance=1e-3)
+  expect_equal(value[["kel.iv.obs"]], 1/value[["mrt.iv.obs"]])
+  expect_equal(value[["thalf.eff.iv.obs"]], log(2)*value[["mrt.iv.obs"]])
+})
+
+test_that("mrt.iv and vss.iv are NA, one row each, when one of several dose rows has no dose (#694)", {
+  segs <- data.frame(start=c(0, 1), dur=c(1, 2), dose=c(10, 10))
+  tt <- c(0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 36, 48)
+  d_conc <- data.frame(ID=1, time=tt, conc=conc_one_comp_segments(tt, segs))
+  d_dose <- data.frame(ID=1, time=segs$start, dose=c(10, NA), dur=segs$dur)
+  res <-
+    as.data.frame(
+      pk.nca(
+        PKNCAdata(
+          PKNCAconc(d_conc, conc~time|ID),
+          PKNCAdose(d_dose, dose~time|ID, route="intravascular", duration="dur"),
+          intervals=data.frame(
+            start=0, end=Inf,
+            aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.obs=TRUE, mrt.iv.obs=TRUE, vss.iv.obs=TRUE
+          ),
+          options=list(auc.method="linear")
+        )
+      )
+    )
+  expect_false(any(duplicated(res$PPTESTCD)))
+  value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  # The dose weights are unknown, so they are not guessed
+  expect_true(is.na(value[["mrt.iv.obs"]]))
+  expect_true(is.na(value[["vss.iv.obs"]]))
+  expect_true(is.na(value[["cl.obs"]]))
+  expect_false(is.na(value[["aucinf.obs"]]))
+})
+
+test_that("mrt.iv for a single infusion is unchanged and accounts for a late start (#694)", {
+  tt <- c(0, 0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24, 36, 48)
+  # An infusion at the interval start: AUMC/AUC - duration/2, as before
+  segs <- data.frame(start=0, dur=2, dose=20)
+  o_conc <- PKNCAconc(
+    data.frame(ID=1, time=tt, conc=conc_one_comp_segments(tt, segs)), conc~time|ID
+  )
+  o_dose <- PKNCAdose(
+    data.frame(ID=1, time=0, dose=20, dur=2), dose~time|ID,
+    route="intravascular", duration="dur"
+  )
+  res <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        o_conc, o_dose,
+        intervals=data.frame(start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, mrt.iv.obs=TRUE),
+        options=list(auc.method="linear")
+      )
+    )
+  )
+  value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  expect_equal(value[["mrt.iv.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - 1)
+  
+  # The same infusion starting 2 hours after the interval start: the AUMC is
+  # measured from the interval start, so the input time includes the delay
+  segs_late <- data.frame(start=2, dur=2, dose=20)
+  o_conc_late <- PKNCAconc(
+    data.frame(ID=1, time=tt, conc=conc_one_comp_segments(tt, segs_late)), conc~time|ID
+  )
+  o_dose_late <- PKNCAdose(
+    data.frame(ID=1, time=2, dose=20, dur=2), dose~time|ID,
+    route="intravascular", duration="dur"
+  )
+  res_late <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        o_conc_late, o_dose_late,
+        intervals=data.frame(start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, mrt.iv.obs=TRUE),
+        options=list(auc.method="linear")
+      )
+    )
+  )
+  value_late <- stats::setNames(res_late$PPORRES, res_late$PPTESTCD)
+  expect_equal(
+    value_late[["mrt.iv.obs"]],
+    value_late[["aumcinf.obs"]]/value_late[["aucinf.obs"]] - 3
+  )
+  # Linear trapezoids on a sparse grid leave about 1% error against the true 5
+  expect_equal(value_late[["mrt.iv.obs"]], 5, tolerance=2e-2)
+})
+
+test_that("mrt.iv uses dose times relative to a non-zero interval start (#694)", {
+  # The interval starts at 10 and a 2 h infusion starts at 12, so the input
+  # midpoint is 2 + 1 = 3 from the interval start (the origin of the AUMC), not
+  # the absolute 12 + 1 = 13.
+  k <- 0.2
+  V <- 10
+  conc_fun <- function(t) {
+    vapply(t, FUN.VALUE=1, FUN=function(tt) {
+      if (tt <= 12) return(0)
+      te <- min(tt, 14)
+      10/(k*V)*(1 - exp(-k*(te - 12)))*exp(-k*(tt - te))
+    })
+  }
+  tt <- 10 + c(0, 1, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 12, 16, 24, 36, 48)
+  res <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(data.frame(ID=1, time=tt, conc=conc_fun(tt)), conc~time|ID),
+        PKNCAdose(
+          data.frame(ID=1, time=12, dose=20, dur=2), dose~time|ID,
+          route="intravascular", duration="dur"
+        ),
+        intervals=data.frame(
+          start=10, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, mrt.iv.obs=TRUE
+        ),
+        options=list(auc.method="linear")
+      )
+    )
+  )
+  expect_false(any(duplicated(res$PPTESTCD)))
+  value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  expect_equal(value[["mrt.iv.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - 3)
+  expect_equal(value[["mrt.iv.obs"]], 5, tolerance=2e-2)
+})
+
+test_that("mrt.iv and vss.iv handle a bolus plus an infusion in one interval (#694)", {
+  segs <- data.frame(start=c(0, 2), dur=c(0, 2), dose=c(10, 10))
+  tt <- c(0, 0.25, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 12, 16, 24, 36, 48)
+  o_conc <- PKNCAconc(
+    data.frame(ID=1, time=tt, conc=conc_one_comp_segments(tt, segs)), conc~time|ID
+  )
+  o_dose <- PKNCAdose(
+    data.frame(ID=1, time=segs$start, dose=segs$dose, dur=segs$dur), dose~time|ID,
+    route="intravascular", duration="dur"
+  )
+  res <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        o_conc, o_dose,
+        intervals=data.frame(
+          start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.obs=TRUE,
+          mrt.iv.obs=TRUE, vss.iv.obs=TRUE
+        ),
+        options=list(auc.method="linear")
+      )
+    )
+  )
+  expect_false(any(duplicated(res$PPTESTCD)))
+  value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  # MIT = (10*0 + 10*(2 + 1))/20
+  expect_equal(value[["mrt.iv.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - 1.5)
+  # Linear trapezoids on a sparse grid leave about 1.5% error against the true 5
+  expect_equal(value[["mrt.iv.obs"]], 5, tolerance=3e-2)
+  expect_equal(value[["vss.iv.obs"]], value[["cl.obs"]]*value[["mrt.iv.obs"]])
+})
+
+test_that("mrt.ivmd and vss.ivmd give one correct value for a multi-segment infusion (#694)", {
+  # The steady-state profile (CL=0.5, V=10, k=0.05, 100 q24h) given as 50 mg over
+  # 2 h from time 0 and 50 mg over 4 h from time 2.  The true MRT is 20 and the
+  # true Vss is 10.
+  tau <- 24
+  segs <- data.frame(start=c(0, 2), dur=c(2, 4), dose=c(50, 50))
+  d_time <- c(0, 1, 2, 3, 4, 5, 6, 8, 12, 18, 24)
+  d_conc <-
+    rowSums(sapply(
+      0:400,
+      function(i) conc_one_comp_segments(d_time + i*tau, segs, k=0.05, V=10)
+    ))
+  o_conc <- PKNCAconc(data.frame(subj=1, time=d_time, conc=d_conc), conc~time|subj)
+  o_dose <-
+    PKNCAdose(
+      data.frame(subj=1, time=segs$start, dose=segs$dose, duration=segs$dur),
+      dose~time|subj, route="intravascular", duration="duration"
+    )
+  res <-
+    as.data.frame(pk.nca(PKNCAdata(
+      o_conc, o_dose,
+      intervals=data.frame(
+        start=0, end=tau, tau=tau, cl.last=TRUE,
+        mrt.md.obs=TRUE, mrt.ivmd.obs=TRUE, vss.ivmd.obs=TRUE,
+        mrt.ivmd.pred=TRUE, vss.ivmd.pred=TRUE
+      )
+    )))
+  expect_false(any(duplicated(res$PPTESTCD)))
+  value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  # MIT = (50*1 + 50*(2 + 2))/100
+  mit <- 2.5
+  expect_equal(value[["mrt.ivmd.obs"]], value[["mrt.md.obs"]] - mit)
+  expect_equal(value[["mrt.ivmd.obs"]], 20, tolerance=1e-3)
+  expect_equal(value[["vss.ivmd.obs"]], 10, tolerance=1e-3)
+  expect_equal(value[["vss.ivmd.obs"]], value[["cl.last"]]*value[["mrt.ivmd.obs"]])
+  expect_equal(value[["vss.ivmd.pred"]], value[["cl.last"]]*value[["mrt.ivmd.pred"]])
 })
 
 test_that("an I()-wrapped formalsmap value is passed to the function as a constant", {
