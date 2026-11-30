@@ -150,3 +150,68 @@ tss_test_candidates <- function(trt) {
   }
   do.call(rbind, unname(ret))
 }
+
+# Tolerances of nlme and gnls estimates.  A fit that converges gives the same
+# estimate on every platform to about 1e-7 (relative); one that does not (nlme
+# warns that an inner step did not converge) stops at a point that differs
+# between platforms in the fifth significant figure, so it is pinned only to
+# 1e-3.
+tss_test_tolerance_converged <- 1e-6
+tss_test_tolerance_unconverged <- 1e-3
+
+# Evaluate `expr`, returning its value and the messages it gave (muffled)
+tss_test_with_messages <- function(expr) {
+  acc <- new.env(parent = emptyenv())
+  acc$messages <- list()
+  value <-
+    withCallingHandlers(
+      expr,
+      message = function(cnd) tss_test_keep_message(cnd, acc)
+    )
+  list(value = value, messages = acc$messages)
+}
+
+tss_test_keep_message <- function(cnd, acc) {
+  acc$messages[[length(acc$messages) + 1]] <- cnd
+  invokeRestart("muffleMessage")
+}
+
+# The text of each message of class `class` kept by tss_test_with_messages()
+tss_test_messages_of_class <- function(x, class) {
+  kept <- x$messages[vapply(X = x$messages, FUN = inherits, FUN.VALUE = TRUE, what = class)]
+  vapply(X = kept, FUN = conditionMessage, FUN.VALUE = "")
+}
+
+# Which candidate fit of pk.tss.monoexponential.population() is given the
+# warning of tss_test_collect_warnings_injected(), counting the candidates
+# from 1 in the order they are fitted
+tss_test_injection <- new.env(parent = emptyenv())
+
+# tss_collect_warnings(), giving the warning "A candidate's test warning"
+# while fitting the candidate that tss_test_injection names, so that a test of
+# what pk.tss() does with a candidate's warnings does not depend on whether
+# nlme warns for a fit on the platform
+tss_test_collect_warnings_injected <- function(expr, collector) {
+  tss_test_injection$calls <- tss_test_injection$calls + 1
+  withCallingHandlers(
+    {
+      if (tss_test_injection$calls == tss_test_injection$target) {
+        warning("A candidate's test warning", call. = FALSE)
+      }
+      expr
+    },
+    warning = function(cnd) pknca_keep_regimen_warning(cnd, collector)
+  )
+}
+
+# For the rest of the calling test, give candidate fit number `target` the
+# warning of tss_test_collect_warnings_injected()
+tss_test_local_candidate_warning <- function(target, env = parent.frame()) {
+  tss_test_injection$calls <- 0
+  tss_test_injection$target <- target
+  testthat::local_mocked_bindings(
+    tss_collect_warnings = tss_test_collect_warnings_injected,
+    .package = "PKNCA",
+    .env = env
+  )
+}

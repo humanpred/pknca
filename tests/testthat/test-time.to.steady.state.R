@@ -834,8 +834,11 @@ test_that("nca.reporter's per-treatment estimates: population and stepwise for e
     ret[[trt]] <-
       c(unique(fit_mono$tss.monoexponential.population), unique(fit_step$tss.stepwise.linear))
   }
-  expect_equal(ret$A, c(27.0640998681, NA), tolerance = 1e-8)
-  expect_equal(ret$B, c(25.9513099761, 60), tolerance = 1e-8)
+  # The selected population model of treatment A does not converge (nlme warns
+  # that an inner step did not), so its estimate is pinned only to the
+  # precision that holds on every platform; see tss_test_tolerance_unconverged
+  expect_equal(ret$A, c(27.064, NA), tolerance = tss_test_tolerance_unconverged)
+  expect_equal(ret$B, c(25.9513099761, 60), tolerance = tss_test_tolerance_converged)
 })
 
 test_that("only the selected population model's nlme warnings are given, as one classed warning", {
@@ -852,22 +855,25 @@ test_that("only the selected population model's nlme warnings are given, as one 
   # A Tss random effect is selected, so there is one row per subject
   expect_equal(
     fit_a$value,
-    data.frame(subject = factor(as.character(1:6)), tss.monoexponential.population = 27.0640998681),
-    tolerance = 1e-8,
+    data.frame(subject = factor(as.character(1:6)), tss.monoexponential.population = 27.064),
+    tolerance = tss_test_tolerance_unconverged,
     ignore_attr = "estimates"
   )
   # The selected model warned (in an inner step of an outer loop that
-  # converged)
-  expect_equal(
-    vapply(fit_a$warnings, conditionMessage, ""),
+  # converged), and the warnings are given as one classed warning that names
+  # the model and quotes them, as the estimates attribute does.  nlme's own
+  # text is not pinned:  how many inner steps do not converge differs between
+  # platforms.
+  expect_equal(tss_test_warning_classes(fit_a), "pknca_warning_tss_population_fit_warning")
+  prefix_a <-
     paste(
       "The selected population model for monoexponential Tss",
       "(Fixed effects of Single Ctrough.ss and Single value for Tss; random effects of Ctrough.ss and Tss)",
-      "gave warnings while fitting:",
-      "Iteration 1, LME step: nlminb() did not converge (code = 1). Do increase 'msMaxIter'!"
+      "gave warnings while fitting: "
     )
-  )
-  expect_equal(tss_test_warning_classes(fit_a), "pknca_warning_tss_population_fit_warning")
+  msg_a <- conditionMessage(fit_a$warnings[[1]])
+  expect_true(startsWith(msg_a, prefix_a))
+  expect_equal(attr(fit_a$value, "estimates")$fit_warning, substring(msg_a, nchar(prefix_a) + 1))
 
   d_b <- d[d$treatment == "B", ]
   fit_b <-
@@ -882,7 +888,7 @@ test_that("only the selected population model's nlme warnings are given, as one 
   expect_equal(
     fit_b$value,
     data.frame(subject = factor(as.character(c(10:12, 7:9))), tss.monoexponential.population = 25.9513099761),
-    tolerance = 1e-8,
+    tolerance = tss_test_tolerance_converged,
     ignore_attr = "estimates"
   )
   # Only a candidate that is not selected warned (see the next test); its
@@ -891,28 +897,30 @@ test_that("only the selected population model's nlme warnings are given, as one 
 })
 
 test_that("nlme warns for candidate population models that are not selected", {
+  # In each treatment the candidate with random effects on both parameters does
+  # not converge:  nlme warns (how often differs between platforms), and its
+  # AIC and Tss are pinned only to the precision that holds on every platform.
+  # The other candidates converge without a warning.
   # Treatment A: the selected candidate (lowest AIC) is the one that warns
-  expect_equal(
-    tss_test_candidates("A"),
-    data.frame(
-      ranef = c("Ctrough.ss and Tss", "Tss", "Ctrough.ss"),
-      AIC = c(235.918109899, 365.855715464, 237.871937182),
-      tss = c(27.0640998681, 337.7406623001, 32.4765305943),
-      n_warnings = c(1L, 0L, 0L)
-    ),
-    tolerance = 1e-8
-  )
+  cand_a <- tss_test_candidates("A")
+  expect_equal(cand_a$ranef, c("Ctrough.ss and Tss", "Tss", "Ctrough.ss"))
+  expect_equal(cand_a$AIC[1], 235.918, tolerance = tss_test_tolerance_unconverged)
+  expect_equal(cand_a$tss[1], 27.064, tolerance = tss_test_tolerance_unconverged)
+  expect_gt(cand_a$n_warnings[1], 0)
+  expect_equal(cand_a$AIC[2:3], c(365.855715464, 237.871937182), tolerance = tss_test_tolerance_converged)
+  expect_equal(cand_a$tss[2:3], c(337.7406623001, 32.4765305943), tolerance = tss_test_tolerance_converged)
+  expect_equal(cand_a$n_warnings[2:3], c(0L, 0L))
+  expect_equal(which.min(cand_a$AIC), 1L)
   # Treatment B: only a candidate that is not selected warns
-  expect_equal(
-    tss_test_candidates("B"),
-    data.frame(
-      ranef = c("Ctrough.ss and Tss", "Tss", "Ctrough.ss"),
-      AIC = c(170.254924939, 331.967162491, 166.466076310),
-      tss = c(26.3881365002, 86.8843944195, 25.9513099761),
-      n_warnings = c(2L, 0L, 0L)
-    ),
-    tolerance = 1e-8
-  )
+  cand_b <- tss_test_candidates("B")
+  expect_equal(cand_b$ranef, c("Ctrough.ss and Tss", "Tss", "Ctrough.ss"))
+  expect_equal(cand_b$AIC[1], 170.255, tolerance = tss_test_tolerance_unconverged)
+  expect_equal(cand_b$tss[1], 26.388, tolerance = tss_test_tolerance_unconverged)
+  expect_gt(cand_b$n_warnings[1], 0)
+  expect_equal(cand_b$AIC[2:3], c(331.967162491, 166.466076310), tolerance = tss_test_tolerance_converged)
+  expect_equal(cand_b$tss[2:3], c(86.8843944195, 25.9513099761), tolerance = tss_test_tolerance_converged)
+  expect_equal(cand_b$n_warnings[2:3], c(0L, 0L))
+  expect_equal(which.min(cand_b$AIC), 3L)
 })
 
 test_that("one call with two treatments gives the population value with each subject's treatment", {
@@ -925,15 +933,17 @@ test_that("one call with two treatments gives the population value with each sub
         type = "monoexponential", output = "population"
       )
     )
-  # The selected model has one Tss for both treatments
+  # The selected model has one Tss for both treatments.  It does not converge
+  # (nlme warns), so its estimate is pinned only to the precision that holds
+  # on every platform.
   expect_equal(
     fit,
     data.frame(
       subject = factor(as.character(c(1, 10:12, 2:9))),
       treatment = factor(c("A", "B", "B", "B", "A", "A", "A", "A", "A", "B", "B", "B")),
-      tss.monoexponential.population = 26.416445513
+      tss.monoexponential.population = 26.416
     ),
-    tolerance = 1e-8,
+    tolerance = tss_test_tolerance_unconverged,
     ignore_attr = "estimates"
   )
 })
@@ -950,18 +960,20 @@ test_that("the single output per treatment fits each treatment and joins the pop
     suppressWarnings(do.call(pk.tss, c(args, list(treatment = d$treatment, output = c("population", "single")))))
   # Each subject is in its own treatment only:  the single rows join the
   # population rows by treatment, so a subject is not paired with another
-  # treatment's estimate
+  # treatment's estimate.  The population model does not converge (see the
+  # previous test), so its estimate has the looser tolerance.
   expect_equal(
-    fit,
+    fit[, c("treatment", "subject", "tss.monoexponential.single")],
     data.frame(
       treatment = factor(rep(c("A", "B"), each = 6)),
       subject = factor(as.character(c(1, 3:5, 2, 6, 10:12, 7:9)), levels = as.character(c(1, 10:12, 2:9))),
-      tss.monoexponential.population = 26.416445513,
       tss.monoexponential.single = rep(c(29.5184173115, 26.1732211957), each = 6)
     ),
-    tolerance = 1e-8,
+    tolerance = tss_test_tolerance_converged,
     ignore_attr = "estimates"
   )
+  expect_equal(fit$tss.monoexponential.population, rep(26.416, 12), tolerance = tss_test_tolerance_unconverged)
+  expect_equal(names(fit), c("treatment", "subject", "tss.monoexponential.population", "tss.monoexponential.single"))
   # ... which are the fits of each treatment alone (the fit of all the data is
   # 27.87592)
   for (trt in c("A", "B")) {
@@ -998,10 +1010,10 @@ test_that("the stepwise estimate, common to the treatments, repeats on every mon
     data.frame(
       subject = factor(as.character(c(1, 10:12, 2:9))),
       treatment = factor(c("A", "B", "B", "B", "A", "A", "A", "A", "A", "B", "B", "B")),
-      tss.monoexponential.population = 26.416445513,
+      tss.monoexponential.population = 26.416,
       tss.stepwise.linear = 108
     ),
-    tolerance = 1e-8,
+    tolerance = tss_test_tolerance_unconverged,
     ignore_attr = "estimates"
   )
 })
@@ -1038,15 +1050,16 @@ test_that("a treatment column with one level is dropped from the result", {
       )
     )
   expect_equal(
-    fit,
-    data.frame(
-      subject = factor(as.character(1:6)),
-      tss.monoexponential.population = 27.06413,
-      tss.monoexponential.single = 29.51842
-    ),
-    tolerance = 1e-6,
+    fit[, c("subject", "tss.monoexponential.single")],
+    data.frame(subject = factor(as.character(1:6)), tss.monoexponential.single = 29.51842),
+    tolerance = tss_test_tolerance_converged,
     ignore_attr = "estimates"
   )
+  # The selected population model of treatment A does not converge (nlme warns
+  # that an inner step did not), so its estimate is pinned only to the
+  # precision that holds on every platform; see tss_test_tolerance_unconverged
+  expect_equal(fit$tss.monoexponential.population, rep(27.064, 6), tolerance = tss_test_tolerance_unconverged)
+  expect_equal(names(fit), c("subject", "tss.monoexponential.population", "tss.monoexponential.single"))
 })
 
 test_that("when the Tss-by-treatment model is selected, each treatment has its own population Tss", {
@@ -1074,7 +1087,7 @@ test_that("when the Tss-by-treatment model is selected, each treatment has its o
           14.21690725051, 14.06000708786, 10.32522534867, 15.47027499399, 14.19509586364
         )
     ),
-    tolerance = 1e-8,
+    tolerance = tss_test_tolerance_converged,
     ignore_attr = "estimates"
   )
 })
@@ -1097,7 +1110,7 @@ test_that("when the troughs are still rising, monoexponential gives an extrapola
       tss.monoexponential.single = 56.2803272907,
       tss.stepwise.linear = NA_real_
     ),
-    tolerance = 1e-8,
+    tolerance = tss_test_tolerance_converged,
     ignore_attr = "estimates"
   )
   # The nlme warning came from a candidate population model that is not
@@ -1209,7 +1222,10 @@ test_that("repeated subject-time records are an error", {
         type = c("monoexponential", "stepwise.linear"), output = "population"
       )
     )
-  expect_equal(unique(fit_plasma$tss.monoexponential.population), 27.06413, tolerance = 1e-6)
+  # The selected population model of treatment A does not converge (nlme warns
+  # that an inner step did not), so its estimate is pinned only to the
+  # precision that holds on every platform; see tss_test_tolerance_unconverged
+  expect_equal(unique(fit_plasma$tss.monoexponential.population), 27.064, tolerance = tss_test_tolerance_unconverged)
   expect_equal(unique(fit_plasma$tss.stepwise.linear), NA_real_)
   # Plasma and blood rows that no group separates would give one estimate from
   # both matrices (31.6 and 84 here, where plasma alone gives 27.1 and NA), so
@@ -1366,10 +1382,10 @@ test_that("the estimates attribute says when steady state is not reached and whe
     )
   est <- tss_test_check_estimates(fit)
   expect_equal(est$status, c("not_reached", "not_reached", "fit_failed"))
-  expect_equal(est$estimate, c(54.7548037064, 56.2803272907, NA), tolerance = 1e-8)
+  expect_equal(est$estimate, c(54.7548037064, 56.2803272907, NA), tolerance = tss_test_tolerance_converged)
   # The population interval is reported for an estimate that is not reached
-  expect_equal(est$lower, c(46.436731877, NA, NA), tolerance = 1e-8)
-  expect_equal(est$upper, c(63.0728755358, NA, NA), tolerance = 1e-8)
+  expect_equal(est$lower, c(46.436731877, NA, NA), tolerance = tss_test_tolerance_converged)
+  expect_equal(est$upper, c(63.0728755358, NA, NA), tolerance = tss_test_tolerance_converged)
   expect_equal(
     est$message[1:2],
     c(
@@ -1450,19 +1466,31 @@ test_that("the estimates attribute gives the selected model's warnings and the r
   d <- tss_test_theoph()
   d_a <- d[d$treatment == "A", ]
   fit_a <-
-    suppressWarnings(
+    tss_test_with_warnings(
       pk.tss(conc = d_a$conc, time = d_a$time, subject = d_a$Subject, time.dosing = tss_test_dose_times(), type = "monoexponential", output = "population")
     )
+  est_a <- tss_test_check_estimates(fit_a$value)
   expect_equal(
-    tss_test_check_estimates(fit_a),
+    est_a[, c("type", "output", "treatment", "subject", "level", "status", "message")],
     data.frame(
       type = "monoexponential", output = "population", treatment = NA_character_, subject = NA_character_,
-      estimate = 27.06413, lower = 19.4642037164, upper = 34.6640579272, level = 0.95, status = "estimated",
-      fit_warning = "Iteration 1, LME step: nlminb() did not converge (code = 1). Do increase 'msMaxIter'!",
-      message = NA_character_
-    ),
-    tolerance = 1e-6
+      level = 0.95, status = "estimated", message = NA_character_
+    )
   )
+  # The selected population model of treatment A does not converge (nlme warns
+  # that an inner step did not), so its estimate and interval are pinned only to the
+  # precision that holds on every platform; see tss_test_tolerance_unconverged
+  expect_equal(
+    est_a[, c("estimate", "lower", "upper")],
+    data.frame(estimate = 27.064, lower = 19.464, upper = 34.664),
+    tolerance = tss_test_tolerance_unconverged
+  )
+  # fit_warning is nlme's warnings of the selected model, which the classed
+  # warning quotes (their text is nlme's, and how many there are differs
+  # between platforms)
+  expect_equal(tss_test_warning_classes(fit_a), "pknca_warning_tss_population_fit_warning")
+  expect_false(is.na(est_a$fit_warning))
+  expect_true(endsWith(conditionMessage(fit_a$warnings[[1]]), paste("gave warnings while fitting:", est_a$fit_warning)))
   d_b <- d[d$treatment == "B", ]
   expect_warning(
     fit_b <-
@@ -1497,7 +1525,7 @@ test_that("the estimates attribute has one population row per treatment when the
       status = "estimated", fit_warning = NA_character_,
       message = NA_character_
     ),
-    tolerance = 1e-8
+    tolerance = tss_test_tolerance_converged
   )
 })
 
@@ -1534,7 +1562,7 @@ test_that("the population interval is the Wald interval of the selected nlme mod
   expect_equal(est$estimate, tss, tolerance = 1e-6)
   expect_equal(est$lower, tss - half_width, tolerance = 1e-6)
   expect_equal(est$upper, tss + half_width, tolerance = 1e-6)
-  expect_equal(est$lower, c(3.45388614086, 12.51987069280), tolerance = 1e-8)
+  expect_equal(est$lower, c(3.45388614086, 12.51987069280), tolerance = tss_test_tolerance_converged)
   expect_equal(est$level, c(0.9, 0.9))
 })
 
@@ -1683,47 +1711,68 @@ test_that("pk.tss() warns once for more than one level and uses the first for bo
 test_that("with verbose, the warnings of each candidate population model are shown with the model", {
   d <- tss_test_theoph()
   d <- d[d$treatment == "B", ]
-  # The candidate that warns is not selected, so without verbose its warnings
-  # are not given
+  # The second candidate (random effects of Tss), which converges and is not
+  # selected, is given a known warning; whether nlme itself warns for a
+  # candidate differs between platforms
+  tss_test_local_candidate_warning(2)
   utils::capture.output(
-    expect_message(
-      fit <-
+    fit <-
+      tss_test_with_messages(
         pk.tss.monoexponential(
           conc = d$conc, time = d$time, subject = d$Subject, time.dosing = tss_test_dose_times(),
           output = "population", verbose = TRUE
-        ),
-      regexp =
-        paste0(
-          "Warnings while fitting Fixed effects of Single Ctrough.ss and Single value for Tss; random effects of Ctrough.ss and Tss:\n",
-          "Iteration 1, LME step: nlminb() did not converge (code = 1). Do increase 'msMaxIter'!\n",
-          "Iteration 2, LME step: nlminb() did not converge (code = 1). Do increase 'msMaxIter'!"
-        ),
-      fixed = TRUE,
-      class = "pknca_message_tss_candidate_warnings"
-    )
+        )
+      )
   )
-  expect_equal(attr(fit, "estimates")$fit_warning, NA_character_)
+  candidate_messages <- tss_test_messages_of_class(fit, "pknca_message_tss_candidate_warnings")
+  desc_warned <- "Fixed effects of Single Ctrough.ss and Single value for Tss; random effects of Tss"
+  expect_equal(
+    candidate_messages[grepl(desc_warned, candidate_messages, fixed = TRUE)],
+    paste0("Warnings while fitting ", desc_warned, ":\nA candidate's test warning")
+  )
+  # The candidate is not selected, so its warning bears on nothing
+  expect_equal(attr(fit$value, "estimates")$fit_warning, NA_character_)
+  # Without verbose, the candidates' warnings are not shown
+  tss_test_local_candidate_warning(2)
+  fit_quiet <-
+    tss_test_with_messages(
+      pk.tss.monoexponential(
+        conc = d$conc, time = d$time, subject = d$Subject, time.dosing = tss_test_dose_times(),
+        output = "population"
+      )
+    )
+  expect_equal(tss_test_messages_of_class(fit_quiet, "pknca_message_tss_candidate_warnings"), character(0))
 })
 
 test_that("with options(warn = 2), candidates fit despite their warnings, and the selected model's warning is the error", {
   withr::local_options(warn = 2)
   d <- tss_test_theoph()
-  # Treatment B:  the candidate that warns is fitted and not selected
   d_b <- d[d$treatment == "B", ]
+  # The candidates of treatment B are given a known warning (whether nlme
+  # itself warns differs between platforms):  the second candidate warns and
+  # is fitted, and it is not selected
+  tss_test_local_candidate_warning(2)
   fit_b <-
     pk.tss(
       conc = d_b$conc, time = d_b$time, subject = d_b$Subject, time.dosing = tss_test_dose_times(),
       type = "monoexponential", output = "population"
     )
   expect_equal(unique(fit_b$tss.monoexponential.population), 25.95131, tolerance = 1e-6)
-  # Treatment A:  the selected model warned, and warn = 2 makes that an error
-  d_a <- d[d$treatment == "A", ]
+  # The third candidate, which is selected, warns, and warn = 2 makes that an
+  # error
+  tss_test_local_candidate_warning(3)
   expect_error(
     pk.tss(
-      conc = d_a$conc, time = d_a$time, subject = d_a$Subject, time.dosing = tss_test_dose_times(),
+      conc = d_b$conc, time = d_b$time, subject = d_b$Subject, time.dosing = tss_test_dose_times(),
       type = "monoexponential", output = "population"
     ),
-    regexp = "The selected population model for monoexponential Tss"
+    regexp =
+      paste(
+        "The selected population model for monoexponential Tss",
+        "(Fixed effects of Single Ctrough.ss and Single value for Tss; random effects of Ctrough.ss)",
+        "gave warnings while fitting: A candidate's test warning"
+      ),
+    fixed = TRUE
   )
 })
 
