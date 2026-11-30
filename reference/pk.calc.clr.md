@@ -20,7 +20,13 @@ pk.calc.clr(ae, auc)
 
 ## Value
 
-The renal clearance as a number
+The renal clearance as a number. A zero or negative `auc` gives `NA`, as
+for
+[`pk.calc.cl()`](https://humanpred.github.io/pknca/reference/pk.calc.cl.md);
+a result of length one has the reason, "AUC is zero or negative", in its
+"exclude" attribute, which
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)
+reports.
 
 ## Details
 

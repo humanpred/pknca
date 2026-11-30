@@ -83,7 +83,10 @@
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>The renal clearance as a number</p>
+    <p>The renal clearance as a number.  A zero or negative <code>auc</code> gives
+<code>NA</code>, as for <code><a href="pk.calc.cl.html">pk.calc.cl()</a></code>; a result of length one has the reason, "AUC
+is zero or negative", in its "exclude" attribute, which <code><a href="pk.nca.html">pk.nca()</a></code>
+reports.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
