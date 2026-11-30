@@ -1726,10 +1726,11 @@ test_that("with verbose, the warnings of each candidate population model are sho
   )
   candidate_messages <- tss_test_messages_of_class(fit, "pknca_message_tss_candidate_warnings")
   desc_warned <- "Fixed effects of Single Ctrough.ss and Single value for Tss; random effects of Tss"
-  expect_equal(
-    candidate_messages[grepl(desc_warned, candidate_messages, fixed = TRUE)],
-    paste0("Warnings while fitting ", desc_warned, ":\nA candidate's test warning")
-  )
+  # One message names the candidate and gives its warnings, the known one first
+  # (nlme's own, if any, follow it)
+  message_warned <- candidate_messages[grepl(paste0(desc_warned, ":"), candidate_messages, fixed = TRUE)]
+  expect_length(message_warned, 1)
+  expect_true(startsWith(message_warned, paste0("Warnings while fitting ", desc_warned, ":\nA candidate's test warning")))
   # The candidate is not selected, so its warning bears on nothing
   expect_equal(attr(fit$value, "estimates")$fit_warning, NA_character_)
   # Without verbose, the candidates' warnings are not shown
