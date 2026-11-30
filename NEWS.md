@@ -26,6 +26,15 @@ the dosing including dose amount and route.
   missing both its concentration and its volume, or a known concentration
   with a missing volume, leaves the rates as they were.
 
+* Renal clearance with a zero or negative AUC is `NA` with the reason "AUC is
+  zero or negative", as total clearance (`cl.*`) is (@billdenney).  It was
+  `Inf` for a zero AUC and a negative clearance for a negative AUC, with no
+  reason.  This moves `pk.calc.clr()` and every renal clearance parameter:
+  `clr.last`, `clr.all`, `clr.inf.obs`, `clr.inf.pred`, `clr.obs`, `clr.pred`,
+  `clr.int.last`, `clr.int.all`, `clr.int.inf.obs`, and `clr.int.inf.pred`.
+  A missing amount excreted or AUC gives `NA` as before, and a result longer
+  than one has no reason attribute, as for the other vectorised functions.
+
 * A calculation function that returns `NA` because of missing or unusable data
   now returns it with an `exclude` attribute that gives the reason, as the AUC
   functions already did, so that `pk.nca()` reports why (@billdenney, #727).
@@ -1117,6 +1126,26 @@ the generated intervals:
   sequence, so no model drops such rows while the subject count includes them.
   (@billdenney)
 
+* `be_assess()`, `be_compare()`, and `be_fit_models()` classify the design from
+  the subjects, periods, and treatments of the requested endpoints, one row per
+  subject and period, so long data with several `PPTESTCD` values give the
+  study design:  a 2x2 crossover with Cmax and AUC rows is `"2x2x2"`, where
+  reference scaling is not feasible, and a parallel study with two endpoints is
+  `"parallel"` and uses the fixed-effects ANOVA.  An administration whose value
+  is missing (an `aucinf.obs` without an estimable lambda.z) still counts, so
+  missing values do not change the design.  `be_dataset()` stops with
+  `pknca_error_be_dataset_duplicate_period` when an endpoint has more than one
+  value for a subject and period (results with several intervals), and with
+  `pknca_error_be_dataset_design_conflict` when endpoints disagree on a
+  subject's treatment or sequence in a period; `be_compare()` raises both once.
+  An endpoint left with one value per subject stops a mixed model with
+  `pknca_error_be_endpoint_not_repeated`.  `be_design()` and `be_within_var()`
+  stop with `pknca_error_be_design_duplicate_period` and
+  `pknca_error_be_within_var_duplicate_period` when a subject has more than one
+  row in a period, which is what the rows of several endpoints look like.  A
+  covariate missing only in rows of an endpoint that is not assessed is not an
+  error.  (@billdenney)
+
 * The expanding-limits frameworks of `be_assess()` widen only the endpoints
   their guidances allow (@billdenney).  The EMA and the GCC widen Cmax and keep
   AUC at 80.00-125.00%; Health Canada widens AUC and judges Cmax by its point
@@ -1619,6 +1648,10 @@ the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.time_above()` with `method = "lin up/log down"` now falls back to
+  linear interpolation on falling segments that end at a negative value
+  (@chenyangsu, #697).  Previously such segments matched neither the log-down
+  nor the zero-endpoint linear-down branch and were silently dropped.
 * `set_intervals()` completes the intervals as `PKNCAdata()` does, adding each
   parameter that the table does not name as a column that does not request it
   (@billdenney).  Before, it stored the table as given, so `pk.nca()` failed
@@ -2261,6 +2294,15 @@ the generated intervals:
   function name has a dot in it, so loading the package failed with `could not
   find function "getS3method"`.  `getS3method` is now imported.
 
+* `interval_add_secondary()` works on automatically generated intervals, which
+  have one row per subject.  A `reference` such as
+  `data.frame(start = 0, end = 12)` matched one row per subject, and the helper
+  stopped with `pknca_error_secondary_ref_ambiguous_spec` because it chose
+  among those rows by their times alone; each interval now takes the reference
+  row of its own group (its own subject), ignoring the group columns named in
+  `reference` or `ref_vary`.  The helper also no longer warns about the
+  unknown `interval_id` column of tibble intervals.  (@billdenney)
+
 * `PKNCAdata(impute = NA)` and `PKNCAdata(impute = NULL)` now mean the same as
   the default:  the `"impute"` column of the intervals when there is one, else
   no imputation.  Before, `impute = NA` stored no imputation setting and
@@ -2297,6 +2339,23 @@ the generated intervals:
   `pknca_warning_impute_obs_values_dropped` says when a value of a dropped
   observation is lost that way; PKNCA's own methods never do both in one step
   (@roninsightrx, @billdenney).
+
+* `interval_add_param()`, `interval_remove_param()`, `interval_add_impute()`,
+  `interval_remove_impute()`, and `interval_add_secondary()` now stop with
+  `pknca_error_unknown_argument` for an argument they do not take.  Before, such
+  an argument was silently dropped, so
+  `interval_add_param(intervals, "auclast", start = 0, end = 12)` added
+  `auclast` to every interval.  Select intervals by their times with
+  `target_groups = data.frame(start = 0, end = 12)`, which the error message
+  suggests.  (@billdenney)
+
+* Every warning raised while `PKNCAdata()` generates a group's intervals now
+  starts with the group (`"subject=1: "`), as the dose regimen warnings already
+  did.  `pknca_warning_no_tau_for_intervals` (no dosing interval could be found
+  from the dose times), `pknca_warning_no_dose_times_for_group` (a group with
+  concentrations but no doses), and `pknca_warning_multiple_dose_routes` did
+  not say which group they were about, and each is now given once per
+  group.  (@billdenney)
 
 ## Other changes
 
