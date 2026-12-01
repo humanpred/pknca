@@ -88,6 +88,7 @@
 <li>bioequivalence assessment (<code><a href="articles/v50-bioequivalence.html">vignette("v50-bioequivalence")</a></code>)</li>
 </ul>
 <p>The primary and secondary goals of the PKNCA package are to 1) only give correct answers to the specific questions being asked and 2) automate as much as possible to simplify the task of the analyst. When automation would leave ambiguity or make a choice that the analyst may have an alternate preference for, it is either not used, is possible to override or raises an error message.</p>
+<p>PKNCA allows for inputs in any format and for ease of typical use, it aligns with CDISC SDTM and ADaM standards so that <code><a href="reference/PKNCAconc.html">PKNCAconc()</a></code> can easily take <code>SDTM.PC</code> domain data, <code><a href="reference/PKNCAdose.html">PKNCAdose()</a></code> can easily take either <code>SDTM.EX</code> or <code>SDTM.EC</code> domains, and <code><a href="reference/pk.nca.html">pk.nca()</a></code> along with <code>as.data.frame(o_nca, out_format = "cdisc")</code> is very close to <code>SDTM.PP</code> domain data.</p>
 <p>Note that backward compatibility will not be guaranteed until version 1.0. Argument and function changes will continue until then. These will be especially noticeable around the inclusion of IV NCA parameters and additional specifications of the drug, which include dose amount and route of administration.</p>
 </div>
 <div class="section level1">

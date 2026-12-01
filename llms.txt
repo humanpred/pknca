@@ -23,6 +23,16 @@ would leave ambiguity or make a choice that the analyst may have an
 alternate preference for, it is either not used, is possible to override
 or raises an error message.
 
+PKNCA allows for inputs in any format and for ease of typical use, it
+aligns with CDISC SDTM and ADaM standards so that
+[`PKNCAconc()`](https://humanpred.github.io/pknca/reference/PKNCAconc.md)
+can easily take `SDTM.PC` domain data,
+[`PKNCAdose()`](https://humanpred.github.io/pknca/reference/PKNCAdose.md)
+can easily take either `SDTM.EX` or `SDTM.EC` domains, and
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)
+along with `as.data.frame(o_nca, out_format = "cdisc")` is very close to
+`SDTM.PP` domain data.
+
 Note that backward compatibility will not be guaranteed until version
 1.0. Argument and function changes will continue until then. These will
 be especially noticeable around the inclusion of IV NCA parameters and
