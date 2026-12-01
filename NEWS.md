@@ -258,6 +258,27 @@ the dosing including dose amount and route.
   `aucivint.inf.*`, and `aumcivint.inf.*` do the same, and the IV forms report
   the method of the interval AUC they start from (@billdenney).
 
+* On R 4.1 and 4.2, an argument that must be one value now gives its classed
+  error (see "Bug fixes") when it is given a longer value, as it does on R 4.3
+  and later (@billdenney).  R before 4.3 used the first element of the value
+  in some uses (R 4.1 warned "the condition has length > 1 and only the first
+  element will be used"), so these calls gave a result there and now stop:
+  - on R 4.1 only, as R 4.2 already stopped with an R error:  `check` of
+    `pk.calc.auc()` and its siblings and of `pk.calc.ceoi()` (for example,
+    `check = c(TRUE, FALSE)`), `duration.dose` of `pk.calc.ceoi()`,
+    `manually.selected.points` of `pk.calc.half.life()`, `summarize_n` of
+    `summary()`, `default` of `PKNCA.options()`, `scaling` of
+    `be_fit_model_single()`, `auc` of `pk.calc.auciv.int()` and `aumc` of
+    `pk.calc.aumciv.int()`, and `lambda.z.n.points` of the sparse AUCinf and
+    AUMCinf;
+  - on R 4.1 and 4.2:  `lambda.z` of the sparse AUCinf and AUMCinf, and
+    `not_calculated` of `summary()`.
+
+  A flag (`check`, `manually.selected.points`, `summarize_n`, `default`, and
+  `scaling`) is checked by rules written out from what R does with one value,
+  not by evaluating it, so every one value that gave a result still gives the
+  same result on every R version.
+
 ## Changes to automatically generated calculation intervals
 
 When `PKNCAdata()` is given no `intervals`, the intervals it generates now take
@@ -1667,7 +1688,8 @@ the generated intervals:
   "argument is of length zero", "missing value where TRUE/FALSE needed", or
   "invalid 'x' length") now give a classed error that names the argument as
   the caller gave it (@billdenney).  Only those inputs are refused:  a call
-  that returned a value still returns the same value, and an argument is
+  that returned a value on R 4.3 or later still returns the same value (for R
+  4.1 and 4.2, see "Breaking changes"), and an argument is
   checked only where the calculation uses it (for example, `lambda.z` and
   `clast` only for AUCinf).  `pk.nca()` results do not change.  The classes,
   each with an input that gives it:

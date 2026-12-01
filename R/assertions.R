@@ -363,37 +363,76 @@ assert_unit <- function(unit, data) {
 
 # Stop with the classed error `class` when `invalid` is TRUE, saying what
 # `arg` (the argument as the user gave it) must be.  The checks of the simple
-# calculation functions refuse only the inputs that already failed before the
-# checks were added, so a call that returned a value keeps returning it.
+# calculation functions refuse only the inputs that already failed on R 4.3 and
+# later before the checks were added, so a call that returned a value there
+# keeps returning it.
 abort_invalid <- function(invalid, arg, requirement, class, call = rlang::caller_env()) {
   abort_check(if (isTRUE(invalid)) requirement else TRUE, arg, class = class, call = call)
 }
 
-# Can `x` be used as the condition the code using it evaluates:  `if (x)`,
-# `if (!x)`, or `x && y` (`uses`)?  The answer is what R itself does with `x`,
-# so exactly the values that stopped with an R error are refused.  One NA of
-# any type is accepted with `na_ok`.
+# Is `x` one value that the code using it can take as a condition:  `if (x)`,
+# `if (!x)`, or `x && y` (`uses`)?  The rules are written out from what R does
+# with one value, which is the same from R 4.1 on, so the values refused are
+# the ones that stop with an R error.  A value that is not one value is
+# refused on every R version (R before 4.3 used the first element of a longer
+# value in some of these uses).  One NA of any type is accepted with `na_ok`.
 is_condition_value <- function(x, uses = "if", na_ok = FALSE) {
   if (na_ok && length(x) == 1 && !is.list(x) && isTRUE(is.na(x))) {
     return(TRUE)
   }
-  all(vapply(X = uses, FUN = condition_use_works, FUN.VALUE = TRUE, x = x))
+  all(vapply(X = uses, FUN = condition_use_accepts, FUN.VALUE = TRUE, x = x))
 }
 
-# Does `x` work in one use of a condition (see is_condition_value())?
-condition_use_works <- function(use, x) {
-  tryCatch(
-    {
-      switch(
-        use,
-        "if" = if (x) TRUE else TRUE,
-        not = if (!x) TRUE else TRUE,
-        and = x && TRUE
-      )
-      TRUE
-    },
-    error = function(e) FALSE
+# Does one use of a condition (see is_condition_value()) accept `x`?
+condition_use_accepts <- function(use, x) {
+  switch(
+    use,
+    "if" = condition_if_accepts(x),
+    not = condition_not_accepts(x),
+    and = condition_and_accepts(x)
   )
+}
+
+# The text that `if ()` reads as TRUE or FALSE (R's `StringTrue()` and
+# `StringFalse()`); `if ()` refuses any other text
+condition_text_values <- c("TRUE", "true", "True", "T", "FALSE", "false", "False", "F")
+
+# The types that `if ()` and `&&` read as a number
+condition_number_types <- c("logical", "integer", "double", "complex")
+
+# `if (x)`:  one value that is not NA, of a number type (whatever its class, so
+# a Date and a factor, read by its code, are accepted), raw, or one of
+# `condition_text_values`.  A list, a data frame included, is refused.
+condition_if_accepts <- function(x) {
+  if (!is.atomic(x) || length(x) != 1) {
+    FALSE
+  } else if (is.character(x)) {
+    x %in% condition_text_values
+  } else if (is.raw(x)) {
+    TRUE
+  } else {
+    typeof(x) %in% condition_number_types && !is.na(unclass(x))
+  }
+}
+
+# `if (!x)`:  `!` refuses text and a list, and a value with a class (a Date, a
+# factor, a difftime) has a `!` that refuses it, except a data frame of one
+# row and one column, whose `!` is that of its column.  `if ()` then refuses
+# NA.
+condition_not_accepts <- function(x) {
+  if (is.data.frame(x)) {
+    identical(dim(x), c(1L, 1L)) && condition_not_accepts(x[[1]])
+  } else {
+    !is.object(x) && is.atomic(x) && length(x) == 1 &&
+      typeof(x) %in% c(condition_number_types, "raw") && !is.na(x)
+  }
+}
+
+# `x && y`:  one value of a number type that is not a factor; text and raw are
+# refused.  NA is accepted (`NA && y` is not an error); the `if ()` that uses
+# the result refuses it.
+condition_and_accepts <- function(x) {
+  is.atomic(x) && length(x) == 1 && !is.factor(x) && typeof(x) %in% condition_number_types
 }
 
 # The c0 and AUXC of an IV correction, checked where they are used:  a value

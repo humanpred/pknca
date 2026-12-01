@@ -223,3 +223,157 @@ test_that("assert_conc_time is exported and checks concentrations and times toge
   expect_error(assert_conc_time(conc = c(0, 2, 1), time = c(2, 0, 1)), regexp = "time")
   expect_null(assert_conc_time(conc = c(0, 2, 1), time = c(2, 0, 1), sorted_time = FALSE))
 })
+
+test_that("is_condition_value() accepts in each use exactly the one values that R accepts", {
+  # One value of every kind that a flag may be given as, with what R does with
+  # it (the same on R 4.1, 4.3, and 4.6):  `if (x)`, `if (!x)`, and `x && TRUE`
+  # accept it (TRUE) or stop with an error (FALSE).  A value that is not one
+  # value is refused in every use, on every R version.
+  kinds <- list(
+    "TRUE" = TRUE, "FALSE" = FALSE, "NA" = NA,
+    "1L" = 1L, "0L" = 0L, "NA_integer_" = NA_integer_,
+    "1" = 1, "0" = 0, "2.5" = 2.5, "-1" = -1, "Inf" = Inf, "NaN" = NaN, "NA_real_" = NA_real_,
+    "1i" = 1i, "0i" = 0i, "NA_complex_" = NA_complex_,
+    "raw 1" = as.raw(1), "raw 0" = as.raw(0),
+    '"TRUE"' = "TRUE", '"true"' = "true", '"True"' = "True", '"T"' = "T",
+    '"FALSE"' = "FALSE", '"false"' = "false", '"False"' = "False", '"F"' = "F",
+    '"yes"' = "yes", '"no"' = "no", '"1"' = "1", '"0"' = "0", '"t"' = "t", '"tRUE"' = "tRUE",
+    "NA_character_" = NA_character_, '""' = "",
+    'factor("TRUE")' = factor("TRUE"), 'factor("FALSE")' = factor("FALSE"), 'factor("a")' = factor("a"),
+    "factor(NA)" = factor(NA),
+    "list(TRUE)" = list(TRUE), "list(1)" = list(1), 'list("TRUE")' = list("TRUE"), "list(NA)" = list(NA),
+    "data.frame(a = TRUE)" = data.frame(a = TRUE), "data.frame(a = FALSE)" = data.frame(a = FALSE),
+    'data.frame(a = "TRUE")' = data.frame(a = "TRUE"),
+    "data.frame(a = c(TRUE, FALSE))" = data.frame(a = c(TRUE, FALSE)),
+    "matrix(TRUE)" = matrix(TRUE), "c(a = TRUE)" = c(a = TRUE),
+    'as.Date("2020-01-01")' = as.Date("2020-01-01"), 'as.Date("1970-01-01")' = as.Date("1970-01-01"),
+    "as.POSIXct(1)" = as.POSIXct(1, origin = "1970-01-01", tz = "UTC"),
+    "as.difftime(1)" = as.difftime(1, units = "hours"),
+    "NULL" = NULL, "logical(0)" = logical(0),
+    "c(TRUE, FALSE)" = c(TRUE, FALSE), "c(TRUE, TRUE)" = c(TRUE, TRUE), "c(1, 0)" = c(1, 0),
+    'c("TRUE", "FALSE")' = c("TRUE", "FALSE")
+  )
+  expected <-
+    rbind(
+      data.frame(kind = "TRUE", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "FALSE", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      # `NA && TRUE` is NA, not an error
+      data.frame(kind = "NA", if_ok = FALSE, not_ok = FALSE, and_ok = TRUE),
+      data.frame(kind = "1L", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "0L", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "NA_integer_", if_ok = FALSE, not_ok = FALSE, and_ok = TRUE),
+      data.frame(kind = "1", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "0", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "2.5", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "-1", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "Inf", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "NaN", if_ok = FALSE, not_ok = FALSE, and_ok = TRUE),
+      data.frame(kind = "NA_real_", if_ok = FALSE, not_ok = FALSE, and_ok = TRUE),
+      data.frame(kind = "1i", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "0i", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "NA_complex_", if_ok = FALSE, not_ok = FALSE, and_ok = TRUE),
+      data.frame(kind = "raw 1", if_ok = TRUE, not_ok = TRUE, and_ok = FALSE),
+      data.frame(kind = "raw 0", if_ok = TRUE, not_ok = TRUE, and_ok = FALSE),
+      # `if ()` reads these eight texts, and `!` and `&&` refuse all text
+      data.frame(kind = '"TRUE"', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"true"', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"True"', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"T"', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"FALSE"', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"false"', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"False"', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"F"', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"yes"', if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"no"', if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"1"', if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"0"', if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"t"', if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '"tRUE"', if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = "NA_character_", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = '""', if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      # `if ()` reads a factor by its code, so every level is TRUE
+      data.frame(kind = 'factor("TRUE")', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = 'factor("FALSE")', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = 'factor("a")', if_ok = TRUE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = "factor(NA)", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = "list(TRUE)", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = "list(1)", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = 'list("TRUE")', if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = "list(NA)", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      # `!` of a data frame is that of its column
+      data.frame(kind = "data.frame(a = TRUE)", if_ok = FALSE, not_ok = TRUE, and_ok = FALSE),
+      data.frame(kind = "data.frame(a = FALSE)", if_ok = FALSE, not_ok = TRUE, and_ok = FALSE),
+      data.frame(kind = 'data.frame(a = "TRUE")', if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = "data.frame(a = c(TRUE, FALSE))", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = "matrix(TRUE)", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      data.frame(kind = "c(a = TRUE)", if_ok = TRUE, not_ok = TRUE, and_ok = TRUE),
+      # A Date, a date-time, and a difftime have a `!` that refuses them
+      data.frame(kind = 'as.Date("2020-01-01")', if_ok = TRUE, not_ok = FALSE, and_ok = TRUE),
+      data.frame(kind = 'as.Date("1970-01-01")', if_ok = TRUE, not_ok = FALSE, and_ok = TRUE),
+      data.frame(kind = "as.POSIXct(1)", if_ok = TRUE, not_ok = FALSE, and_ok = TRUE),
+      data.frame(kind = "as.difftime(1)", if_ok = TRUE, not_ok = FALSE, and_ok = TRUE),
+      data.frame(kind = "NULL", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      # `logical(0) && TRUE` is NA in R; every use of `&&` is with `if ()`,
+      # which refuses it
+      data.frame(kind = "logical(0)", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      # R before 4.3 used the first element in some uses
+      data.frame(kind = "c(TRUE, FALSE)", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = "c(TRUE, TRUE)", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = "c(1, 0)", if_ok = FALSE, not_ok = FALSE, and_ok = FALSE),
+      data.frame(kind = 'c("TRUE", "FALSE")', if_ok = FALSE, not_ok = FALSE, and_ok = FALSE)
+    )
+  expect_identical(names(kinds), expected$kind)
+  for (idx in seq_len(nrow(expected))) {
+    x <- kinds[[idx]]
+    info <- expected$kind[idx]
+    expect_identical(is_condition_value(x, uses = "if"), expected$if_ok[idx], info = info)
+    expect_identical(is_condition_value(x, uses = "not"), expected$not_ok[idx], info = info)
+    expect_identical(is_condition_value(x, uses = "and"), expected$and_ok[idx], info = info)
+    expect_identical(
+      is_condition_value(x, uses = c("and", "if")),
+      expected$and_ok[idx] && expected$if_ok[idx],
+      info = info
+    )
+  }
+})
+
+test_that("is_condition_value() accepts one NA of any type with na_ok, and nothing more", {
+  for (x in list(NA, NA_integer_, NA_real_, NA_complex_, NA_character_, factor(NA))) {
+    expect_true(is_condition_value(x, uses = c("if", "and"), na_ok = TRUE))
+    expect_false(is_condition_value(x, uses = c("if", "and")))
+  }
+  expect_false(is_condition_value(list(NA), uses = c("if", "and"), na_ok = TRUE))
+  expect_false(is_condition_value(c(NA, NA), uses = c("if", "and"), na_ok = TRUE))
+  expect_false(is_condition_value(logical(0), uses = c("if", "and"), na_ok = TRUE))
+  expect_true(is_condition_value(TRUE, uses = c("if", "and"), na_ok = TRUE))
+})
+
+test_that("every flag refuses a value longer than one with its classed error, on every R version", {
+  conc <- c(0, 5, 3, 2, 1, 0.5)
+  time <- c(0, 1, 2, 4, 8, 12)
+  d_conc <- data.frame(id = rep(1:2, each = 4), time = rep(c(0, 1, 2, 4), 2), conc = c(0, 5, 3, 1, 0, 6, 4, 2))
+  o_nca <- pk.nca(PKNCAdata(PKNCAconc(d_conc, conc ~ time | id), intervals = data.frame(start = 0, end = 4, cmax = TRUE)))
+  ds_be <- be_dataset(generate_be_williams(), "treatment", "R", "auclast")
+  for (flag in list(c(TRUE, FALSE), c(FALSE, TRUE), c(TRUE, TRUE), c(1, 0))) {
+    info <- deparse(flag)
+    expect_error(PKNCA.options(default = flag), class = "pknca_error_options_flag_invalid", info = info)
+    expect_error(PKNCA.options(check = flag), class = "pknca_error_options_flag_invalid", info = info)
+    expect_error(
+      pk.calc.auc(conc, time, interval = c(0, 12), check = flag),
+      class = "pknca_error_check_invalid", info = info
+    )
+    expect_error(
+      pk.calc.ceoi(conc = conc, time = time, duration.dose = 1, check = flag),
+      class = "pknca_error_check_invalid", info = info
+    )
+    expect_error(
+      pk.calc.half.life(conc, time, manually.selected.points = flag),
+      class = "pknca_error_manually_selected_points_invalid", info = info
+    )
+    expect_error(summary(o_nca, summarize_n = flag), class = "pknca_error_summary_n_invalid", info = info)
+    expect_error(
+      be_fit_model_single(ds_be$data, "anova", scaling = flag),
+      class = "pknca_error_be_scaling_invalid", info = info
+    )
+  }
+})
