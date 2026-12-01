@@ -5,8 +5,10 @@ its meaning, the concentration at the end of the interval; when that is not
 estimable in a multiple-dose interval, it falls back to the concentration
 at the start of the interval, the predose concentration of the dose that
 starts it.  Section 0 records how the decision was reached; sections 1 to 10
-state the rule and what it changes; section 11 lists what is still Bill's to
-decide.  Values come from `pk.nca()` and `interp.extrap.conc.dose()` on main
+state the rule and what it changes; section 11 records Bill's answers to the
+last four questions.  Nothing is left open.  The code starts once PR 738
+(with `fix/aucint-imputation`) and the PR of `fix/start-predose-window` are
+on main (section 10).  Values come from `pk.nca()` and `interp.extrap.conc.dose()` on main
 and from prototypes in scripts, not from package code.
 
 ## 0. History of the decision
@@ -61,6 +63,19 @@ the start of the interval if it is multi-dose."
    above and section 9 of the first version (here section 5).
 3. What "multi-dose" is:  "A dose before the interval's start
    (Recommended)".
+
+**2026-12-01, about 01:50 UTC, QA to QD of section 11** (dialog, verbatim):
+
+- QA, an interval without a finite end:  "Yes, the fallback applies
+  (Recommended)".
+- QB, the dosing interval of the 5% window:  "Previous dose to this dose
+  (Recommended)".
+- QC, the half-life (his own words, not an offered option):  "ctrough
+  depends on half-life if it's extrapolated. It can always depend on
+  half-life but an NA half-life for an interpolated ctrough is still
+  esimtable."
+- QD, `start_predose`'s window:  "start_predose reads the option too
+  (Recommended)".
 
 ## 1. The rule
 
@@ -129,8 +144,11 @@ Decided from Bill's words and the code; each case is today's `NA` above.
 - **A sample below the limit of quantification at the end:**  estimable.
   `ctrough` is 0 today, and by Bill's answer to Q4 a BLQ sample is a value,
   so it stays 0 and the fallback does not apply.
-- **An interval without a finite end** (the last dose, 48-Inf):  question
-  QA.
+- **An interval without a finite end** (the last dose, 48-Inf):  not
+  estimable; the fallback applies (QA).  The interval consistency check stops
+  counting `ctrough` among the parameters that need a finite end
+  (`interval-consistency.R`), so it no longer warns for it.  In the example,
+  48-Inf gives 1.68, the sample at 48 h.
 
 Exclusions applied to the results afterwards (`exclude()`, the
 `exclude_nca_*()` rules) act on the result as they do today; see section 7
@@ -156,11 +174,14 @@ that dose, from the group's data (as the `aucint.*` family reads it):
    (true C(24) = 1.47, λz = 0.08):  the predose drawn at 23.95 h gives
    1.4641; with no sample between 12 h and the dose, 1.4665.
 3. **Otherwise, without a half-life** (`lambda.z` `NA`, Q1):  the last
-   sample before the dose, unchanged, if it is within 5% of the dosing
-   interval before the dose (the option of section 6; "dosing interval" is
-   question QB).  Measured back from the dose time, so a sample from long
-   before the dose never qualifies.  With none in the window, `NA` (section
-   8).
+   sample before the dose, unchanged, if it is within 5% (the option of
+   section 6) of the dosing interval before the dose.  The dosing interval is
+   the time from the previous dose to the dose that starts the interval
+   (QB), which is always defined when the fallback applies.  Measured back
+   from the dose time, so a sample from long before the dose never
+   qualifies.  With none in the window, `NA` (section 8).  Doses at 0 and
+   24 h:  the window before 24 h is 1.2 h, so a sample at 23 h counts and one
+   at 22 h does not.
 4. **Imputation (Q3):**  the interval's imputation is followed, except
    `start_cmin` and `start_conc0`:
    - `start_predose` puts the latest predose sample within its window at the
@@ -183,28 +204,41 @@ that does not start at a dose, single-dose data, and data without dosing keep
 
 - A `PKNCA.options()` entry, so that it can be set for the session or for one
   analysis (`PKNCAdata(options = )`), validated in `.PKNCA.option.check`.
-- Name `ctrough_predose_window` (the newer options use underscores:
-  `hl_method`, `sparse_lambda_z_se`), a fraction of the dosing interval,
-  default 0.05, a single number from 0 to 1 (0 accepts only a sample at the
-  dose time).
-- Its own option.  `start_predose`'s window is not an option today but the
-  `max_shift` argument of `PKNCA_impute_method_start_predose()`, an absolute
-  time that defaults to 5% of `end - start` (of the time to the last sample
-  for an infinite end).  The two need not agree:  under `start_predose` the
-  imputation's window decides what is carried to the start, and the option
-  decides only the no-half-life case of section 5.  Whether
-  `start_predose`'s default should read the option too is question QD.
+- Name `predose_window`, because both `ctrough` and `start_predose` read it
+  (QD) (the newer options use underscores:  `hl_method`,
+  `sparse_lambda_z_se`).  A fraction, default 0.05, a single number from 0
+  to 1 (0 accepts only a sample at the dose time).  Bill to confirm the name
+  if he wants another.
+- `ctrough`'s fallback applies it to the time from the previous dose to the
+  dose that starts the interval (QB).
+- `start_predose` (QD):  its `max_shift` argument, an absolute time, keeps
+  winning when given.  When it is not, the default becomes the option times
+  the base `start_predose` uses today:  `end - start`, or the time from
+  `start` to the last sample for an infinite end.  At the default 0.05 that
+  is today's `0.05 * (end - start)`, so no `start_predose` value moves.  The
+  two bases differ on purpose:  `start_predose` keeps its own, so that its
+  results do not move.
 
 ## 7. The half-life:  dependency and exclusions
 
 The start value needs `lambda.z`, which `ctrough` does not depend on today.
 
-- **Dependency (question QC).**  With `depends = "lambda.z"`, every interval
-  that requests `ctrough` calculates and reports the half-life.  The
-  generated multiple-dose and steady-state intervals request `half.life`
-  already (checked on main), so their results gain nothing; a user's
-  interval that requests `ctrough` without the half-life gains the
-  half-life rows and its warnings.
+- **Dependency (QC).**  Bill:  "ctrough depends on half-life if it's
+  extrapolated. It can always depend on half-life but an NA half-life for
+  an interpolated ctrough is still esimtable."  Read as:  `ctrough` declares
+  `depends = "lambda.z"` for every interval, and a missing half-life makes
+  `ctrough` `NA` only when the value would be extrapolated with it.  A value
+  measured at the end, measured at the dose time, imputed by
+  `start_predose`, or from the window stands with an `NA` half-life.  A
+  dependency only where extrapolation happens is not possible:  a
+  registered dependency is fixed per parameter, and whether `ctrough`
+  extrapolates is known only once it is calculated.  The cost of the fixed
+  dependency is in the results:  the generated multiple-dose and
+  steady-state intervals request `half.life` already (checked on main), so
+  they gain nothing; a user's interval that requests `ctrough` without the
+  half-life gains the half-life rows (one row becomes 14 for an interval
+  that requests only `ctrough`, as for one that requests `aucinf.obs`) and
+  their warnings, such as too few points.  NEWS names that.
 - **Exclusions.**  `pk.nca.interval()` carries the exclusion of an argument
   into the parameter calculated from it, so a `ctrough` given `lambda.z`
   would take the half-life's exclusion ("Too few points for half-life
@@ -254,9 +288,20 @@ at 47.95 h, missing, dropped by `end_conc_drop`, or excluded gives 1.47, the
 sample at 24 h, where it gives `NA` today.  In the default results, an end
 sample of a generated multiple-dose interval that is off its nominal time,
 missing, or excluded now gives the start value; the first interval of a
-regimen does not change.  NEWS lists each parameter above under "Breaking changes", with the
-24-48 example of section 2.  `pk.tss()` names its own `ctrough.ss` and is not
-affected.
+regimen does not change.  The last interval of a regimen without a finite
+end gives the start value too (QA).
+
+Other changes that NEWS names under "Breaking changes", with the 24-48
+example of section 2:
+
+- an interval that requests `ctrough` without the half-life now also
+  reports the half-life (section 7);
+- where the fallback applies and finds nothing, the exclusion text of the
+  `NA` is today's reason followed by why (section 8); that is the only case
+  whose text changes;
+- the interval check no longer warns that `ctrough` needs a finite end.
+
+`pk.tss()` names its own `ctrough.ss` and is not affected.
 
 ## 10. What the code needs from other branches
 
@@ -277,40 +322,27 @@ affected.
   after the first dose any earlier sample is carried to the start.  Following
   `start_predose` in the fallback gives the right value only with that fix.
 
-The code can be written on a branch from `fix/aucint-imputation` (or after
-PR 738 merges), with `fix/start-predose-window` merged in or merged first.
+The code branch starts from a freshly fetched `origin/main` once both PR 738
+and the PR of `fix/start-predose-window` are merged (the planner's
+decision; no stacking on unmerged branches).  Before hand-back it gets the
+Linux run and the R 4.1 run on picasso.
 
-## 11. Questions for Bill
+## 11. Bill's answers to QA to QD (2026-12-01)
 
-**QA.  An interval without a finite end** (the last dose, 48-Inf).
-`ctrough` is `NA` there today with "The interval has no finite end", and the
-interval check warns that it needs a finite end.
+The questions as they stood, with the answers (verbatim in section 0) and
+where the note now carries them:
 
-- (a) the fallback applies:  the start value, 1.68 at 48 h in the example;
-  the interval check stops warning about `ctrough`.
-- (b) it does not:  `NA` as today; the fallback is for an end that exists
-  but has no usable sample.
-
-**QB.  "The dosing interval" of the 5% window.**
-
-- (a) the time from the previous dose to the dose that starts the interval:
-  the interval that the predose sample closes, always defined when the
-  fallback applies;
-- (b) the NCA interval, `end - start`, as `start_predose` uses (for an
-  infinite end, the time to the last sample).
-
-The two agree for the generated intervals of a regular regimen.
-
-**QC.  The half-life dependency** (section 7).
-
-- (a) `ctrough` depends on `lambda.z`:  a user's interval that requests
-  `ctrough` also reports the half-life;
-- (b) `ctrough` uses the half-life only when the interval calculates it
-  anyway, and the window otherwise:  no new rows, but the value then depends
-  on what else the interval requests.
-
-**QD.  `start_predose`'s window.**
-
-- (a) unchanged (its `max_shift` argument, 5% of the NCA interval);
-- (b) its default reads `ctrough_predose_window` too (the default value is
-  the same 5%, so no value moves while the option is at its default).
+- **QA.  An interval without a finite end** (the last dose, 48-Inf;
+  today `NA`, "The interval has no finite end").  Options:  the fallback
+  applies, or `NA` as today.  Answer:  the fallback applies (section 4).
+- **QB.  "The dosing interval" of the 5% window.**  Options:  the time from
+  the previous dose to the dose that starts the interval, or the NCA
+  interval `end - start`.  Answer:  previous dose to this dose (section 5,
+  case 3).
+- **QC.  The half-life dependency.**  Options:  `ctrough` depends on
+  `lambda.z`, or it uses the half-life only when the interval calculates it
+  anyway.  Answer, in his words:  it may always depend on the half-life, and
+  a missing half-life matters only for an extrapolated value (section 7).
+- **QD.  `start_predose`'s window.**  Options:  unchanged, or its default
+  reads the option too.  Answer:  it reads the option too; an explicit
+  `max_shift` still wins (section 6).
