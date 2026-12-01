@@ -1,337 +1,306 @@
-# Ctrough as the predose concentration of the dose that starts the interval
+# Ctrough:  the start of the interval when the end is not estimable
 
-Against main 3bd08209.  His rule:  "Predose of the dose that starts the
-interval".  Bill answered the four questions of section 8 on 2026-11-30
-(section 0).  Sections 1 and 9 to 12 state the rule as it follows from those
-answers.  Section 13 lists the points where the answers and the code pull
-apart; they are Bill's to decide before any code.  The values in section 4
-come from `pk.nca()` on main and from a prototype of the rule in a script,
-not from package code.
+Against main 3bd08209.  No code before Bill has read this.  `ctrough` keeps
+its meaning, the concentration at the end of the interval; when that is not
+estimable in a multiple-dose interval, it falls back to the concentration
+at the start of the interval, the predose concentration of the dose that
+starts it.  Section 0 records how the decision was reached; sections 1 to 10
+state the rule and what it changes; section 11 lists what is still Bill's to
+decide.  Values come from `pk.nca()` and `interp.extrap.conc.dose()` on main
+and from prototypes in scripts, not from package code.
 
-## 0. Decisions (Bill, 2026-11-30)
+## 0. History of the decision
 
-1. **How the rule enters PKNCA:**  "C: a new parameter".  `ctrough` and
-   `cstart` stay as they are.  The generated multiple-dose and steady-state
-   intervals select the new parameter instead of `ctrough`.
-2. **No sample at the dose time:**  "Interpolate or extrapolate the
-   concentration using the same rules as aucint".  There is no window.
-3. **An interval that does not start at a dose:**  `NA` with a reason.
-4. **The first dose of a regimen and a single dose:**  the measured predose
-   value.
+**2026-11-30, the first four answers** (dialog, verbatim):
 
-## 1. What the rule says, made exact
+1. How the rule enters PKNCA:  "C: a new parameter (Recommended)".
+2. No sample at the dose time:  "Interpolate or extrapolate the
+   concentration using the same rules as aucint".
+3. An interval that does not start at a dose:  "NA with a reason
+   (Recommended)".
+4. The first dose of a regimen and a single dose:  "The measured predose
+   value (Recommended)".
 
-For an interval that starts at a dose, the new parameter is the concentration
-at the time of that dose, before the dose:
+**2026-11-30, the five questions of the first version of this note**
+(dialog):
 
-- a sample at the dose time itself is predose (a concentration measured at
-  the same time as a dose is taken to be measured before it, as everywhere in
-  PKNCA), and it is the value;
-- otherwise, the concentration at the dose time is estimated the way
-  `pk.calc.aucint()` estimates the concentration at the start of an interval
-  that starts at a dose (section 9):  from the measurements before the dose,
-  never across it;
-- an interval that does not start at a dose gives `NA`, with the reason "the
-  interval does not start at a dose";
-- the first dose of a regimen and a single dose give the measured predose
-  value (section 9.3 and question Q2 for the case with no sample at the dose
-  time).
+- Q1, no sample at the dose time and no half-life (verbatim):  "The last
+  sample before a dose if it is within 5% of the dosing interval. 5% is
+  configurable by an option."
+- Q2, the first dose without a sample at its time:  the baseline as
+  measured (relayed, not verbatim).  Superseded:  the fallback does not
+  apply to the first dose (clarification 3 below).
+- Q3, imputation (verbatim):  "Follow it, except cmin and conc0
+  (Recommended)".
+- Q4, a BLQ predose sample (verbatim):  "The BLQ sample is the value
+  (Recommended)".
+- Q5, `ctrough` in the generated intervals, and the name `ctrough.predose`
+  with `PPTESTCD` `CPREDOSE`:  superseded by clarification 1.
 
-## 2. What PKNCA does today
+**2026-11-30, the change of mind** (typed, verbatim):  "I've changed my
+mind. When ctrough at the end of an interval is not estimable, it should use
+the start of the interval if it is multi-dose."
 
-- **`ctrough`** is `C(t_end)`:  the concentration whose time equals the end of
-  the interval exactly, read from the interval's data after imputation
-  (`pk.calc.ctrough()`, `formalsmap = list(end = "time.end")`).  No match, or
-  a missing value there, is `NA`.  It is registered with `PPTESTCD` `CTROUGH`
-  ("Conc Trough"), the description "Trough (end of interval) conc", tier
-  `common`, and selection for multiple and steady-state dosing, so every
-  generated multiple-dose interval reports it.  `end_conc_drop` imputation
-  excludes it in `pknca_interval_table()`, because dropping the end sample
-  removes exactly what it reports.
-- **`cstart`** is `C(t_start)` on the same terms (`CSTART`, described as "The
-  predose concentration").  Because it reads the imputed data, it is the
-  shifted predose sample under `start_predose`, the interval's minimum under
-  `start_cmin`, and 0 under `start_conc0`.
-- **Calculated from `ctrough`:**  `ptr` (`cmax/ctrough`),
-  `aucabove.trough.all`, and `ctrough.dn`.  `be_assess()` judges `ctrough`
-  like Cmax as Ctau,ss (its documentation cites the EMA modified-release
-  guideline, section 6.8.2.2, and Health Canada, section 2.1.1.1).
-- Neither gives a `PPANMETH` (the column is empty for both).
+**2026-11-30, three clarifications** (dialog, verbatim):
+
+1. Scope:  "Replace: no new parameter".  `ctrough` keeps its
+   end-of-interval meaning and gains the fallback; no `ctrough.predose`; the
+   generated intervals stay as they are.
+2. What "the start of the interval" is for the fallback:  "The predose value
+   as defined today (Recommended)", that is, the answers to Q1, Q3 and Q4
+   above and section 9 of the first version (here section 5).
+3. What "multi-dose" is:  "A dose before the interval's start
+   (Recommended)".
+
+## 1. The rule
+
+`ctrough` of an interval is:
+
+1. the concentration at the end of the interval, when it is estimable
+   (section 4), exactly as today;
+2. otherwise, when the interval starts at a dose and the subject has a dose
+   before that one, the start value of section 5, with a method text that
+   says so (section 8);
+3. otherwise `NA`, with today's reason.
+
+No value of `ctrough` that exists today changes; `NA` becomes a value only in
+case 2.
+
+## 2. What `ctrough` does today
+
+`pk.calc.ctrough(conc, time, end)` reads the interval's data after imputation
+(`formalsmap = list(end = "time.end")`):  the concentration whose time equals
+`end` exactly.  It is registered with `PPTESTCD` `CTROUGH` ("Conc Trough"),
+tier `common`, selection for multiple and steady-state dosing (so every
+generated multiple-dose interval has it), and no `depends`.  It gives no
+`PPANMETH`.  `end_conc_drop` imputation excludes it in
+`pknca_interval_table()` (calculated in its own row without imputation),
+because dropping the end sample removes what it reports.
+
+On main, for doses at 0, 24 and 48 h and the interval 24-48
+(`pk.nca()` with `ctrough`, `ptr`, `aucabove.trough.all` requested):
+
+| End of the interval | `ctrough` today | Reason |
+|---|---|---|
+| A sample at 48 h | the sample (1.68) | |
+| No sample at 48 h (drawn at 47.95 h) | `NA` | "No non-missing concentration at the end of the interval" |
+| A missing (`NA`) sample at 48 h | `NA` | the same |
+| A sample at 48 h below the LOQ (0) | 0 | (`ptr` is `NA`, "Ctrough is zero") |
+| `impute = "end_conc_drop"` on a user interval | `NA` | the same as no sample |
+| The 48 h sample excluded by the `exclude` column of `PKNCAconc()` | `NA` | the same as no sample |
+| 48-Inf | `NA` | "The interval has no finite end" (and the interval check warns that `ctrough` needs a finite end) |
 
 ## 3. The external definitions
 
-As given in the brief, not re-checked here; they should be confirmed against
-the current sources before any code:
+As given in the brief, not re-checked here:  CDISC C102394 (`CTROUGH`),
+"Concentration at end of a dosing interval, immediately before the next dose
+is administered"; EMA, C-tau, the concentration at the end of the dosing
+interval; FDA, Cmin,ss.  The fallback keeps `ctrough` the end of the interval
+wherever that is measured.  At steady state the predose concentration of the
+dose that starts the interval estimates the same quantity; before steady
+state the two differ, and the fallback reports the start value only where
+the end has none.
 
-- CDISC C102394 (`CTROUGH`):  "Concentration at end of a dosing interval,
-  immediately before the next dose is administered".
-- EMA:  C-tau, the concentration at the end of the dosing interval.
-- FDA:  Cmin,ss.
+## 4. "Not estimable at the end"
 
-All three describe the end of the interval, the predose sample of the *next*
-dose, which is what `ctrough` is today when a sample sits exactly at the end.
-Bill's rule takes the predose sample of the *current* dose.  At steady state
-both estimate the same quantity, but for a given interval they are different
-samples:  under the rule, the value of 24-48 h is the sample that today is
-the `ctrough` of 0-24 h.
+Decided from Bill's words and the code; each case is today's `NA` above.
 
-## 4. What changes
+- **No sample at the end time:**  not estimable; the fallback applies.
+- **A missing (`NA`) sample at the end:**  not estimable; the fallback
+  applies.  (`pk.calc.ctrough()` already treats it as no sample.)
+- **The end sample dropped by `end_conc_drop`:**  not estimable; the
+  fallback applies.  In the generated intervals `ctrough` is calculated
+  without `end_conc_drop`, so it reads the end sample as today and nothing
+  changes there; in a user's interval with `end_conc_drop`, `NA` becomes the
+  start value.
+- **The end sample removed by the `exclude` column:**  not estimable; the
+  fallback applies.  The excluded sample is not used for the start value
+  either.
+- **A sample below the limit of quantification at the end:**  estimable.
+  `ctrough` is 0 today, and by Bill's answer to Q4 a BLQ sample is a value,
+  so it stays 0 and the fallback does not apply.
+- **An interval without a finite end** (the last dose, 48-Inf):  question
+  QA.
 
-Doses of 100 at 0, 24 and 48 h; samples at 0, 1, 2, 4, 8, 12, 24, 25, 26, 28,
-32, 36, 48, 49, 50, 52, 56, 60 and 72 h, with C(0) = 0, C(24) = 1.2,
-C(48) = 1.4 and C(72) = 1.5.  "Today" is `pk.nca()` on main without
-imputation; with `start_predose` the `ctrough` column is the same and
-`cstart` is as in the last column.  "New parameter" is the rule of sections 1
-and 9, before the answers to section 13.
+Exclusions applied to the results afterwards (`exclude()`, the
+`exclude_nca_*()` rules) act on the result as they do today; see section 7
+for the half-life rules.
 
-| Interval shape | Interval | `ctrough` today | New parameter | `cstart` today (none / `start_predose`) |
-|---|---|---|---|---|
-| Samples at both bounds | 24-48 | 1.4 | 1.2 | 1.2 / 1.2 |
-| Predose drawn at 23.95 h | 24-48 | 1.4 | 1.2 e^(-0.05 λz) (Q1) | NA / 1.2 |
-| Next predose drawn at 47.95 h | 24-48 | NA | 1.2 | 1.2 / 1.2 |
-| Last dose, no finite end | 48-Inf | NA | 1.4 | 1.4 / 1.4 |
-| Last dose, finite end with no next dose | 48-72 | 1.5 | 1.4 | 1.4 / 1.4 |
-| First dose of the regimen | 0-24 | 1.2 | 0 | 0 / 0 |
-| Interval spanning two doses | 0-48 | 1.4 | 0 | 0 / 0 |
-| Interval not starting at a dose | 12-24 | 1.2 | NA | 2.5 / 2.5 |
-| Single dose | 0-24 | 1.2 | 0 | 0 / 0 |
-| Single dose, no finite end | 0-Inf | NA | 0 | 0 / 0 |
+## 5. The start value
 
-`ctrough` and `cstart` do not change (decision 1).  What changes is the set of
-parameters in the generated intervals (section 12).
+The concentration at the time of the dose that starts the interval, before
+that dose, from the group's data (as the `aucint.*` family reads it):
 
-## 5. `PPTESTCD` and `PPANMETH`
+1. **A sample at the dose time** is the value, a sample below the LOQ
+   included (Q4:  0, not dropped by `conc.blq`'s `middle = "drop"`).  A
+   missing (`NA`) sample there is no sample.
+2. **Otherwise, with a half-life,** the last sample before the dose
+   extrapolated to the dose time with the half-life, as
+   `pk.calc.auxcint()` estimates the start of an AUCinf interval:
+   `interp.extrap.conc.dose(conc.group, time.group, time.out = start,
+   out.after = FALSE, time.dose.group, route.group, duration.dose.group,
+   auc.type = "AUCinf", lambda.z = lambda.z, options = options)`.  The
+   half-life is the interval's `lambda.z` (the profile after the dose), as
+   for `aucint.inf.*`.  It never crosses the dose:  samples after it are not
+   used.  A last sample before the dose below the LOQ stays 0.  Prototype
+   (true C(24) = 1.47, λz = 0.08):  the predose drawn at 23.95 h gives
+   1.4641; with no sample between 12 h and the dose, 1.4665.
+3. **Otherwise, without a half-life** (`lambda.z` `NA`, Q1):  the last
+   sample before the dose, unchanged, if it is within 5% of the dosing
+   interval before the dose (the option of section 6; "dosing interval" is
+   question QB).  Measured back from the dose time, so a sample from long
+   before the dose never qualifies.  With none in the window, `NA` (section
+   8).
+4. **Imputation (Q3):**  the interval's imputation is followed, except
+   `start_cmin` and `start_conc0`:
+   - `start_predose` puts the latest predose sample within its window at the
+     start time; it is then read as the sample at the dose time (case 1).
+   - `start_cmin` and `start_conc0`, and the zero of `start_predose_conc0`,
+     would make the start value the imputation itself; under them the start
+     value is calculated on the data without imputation (cases 1 to 3).
+   - `end_conc_drop` changes only the end (section 4).
 
-See sections 10 and 11.
+   The end value of `ctrough` keeps reading the imputed interval data
+   exactly as today.
 
-## 6. Backward compatibility
+The start value is used only when the interval starts at a dose
+(`start %in% time.dose.group`) and some dose is earlier
+(`any(time.dose.group < start)`).  The first dose's interval, an interval
+that does not start at a dose, single-dose data, and data without dosing keep
+`NA` with today's reason.
 
-Bill's standing rule is that nothing that works stops working and every moved
-value is named.  No value of `ctrough`, `cstart`, `ptr`, `aucabove.trough.all`,
-`ctrough.dn`, or `be_assess()` moves.  The generated multiple-dose and
-steady-state intervals change their parameters (section 12), and NEWS names
-that as a breaking change with an example.
+## 6. The option for the 5%
 
-## 7. Options considered
+- A `PKNCA.options()` entry, so that it can be set for the session or for one
+  analysis (`PKNCAdata(options = )`), validated in `.PKNCA.option.check`.
+- Name `ctrough_predose_window` (the newer options use underscores:
+  `hl_method`, `sparse_lambda_z_se`), a fraction of the dosing interval,
+  default 0.05, a single number from 0 to 1 (0 accepts only a sample at the
+  dose time).
+- Its own option.  `start_predose`'s window is not an option today but the
+  `max_shift` argument of `PKNCA_impute_method_start_predose()`, an absolute
+  time that defaults to 5% of `end - start` (of the time to the last sample
+  for an infinite end).  The two need not agree:  under `start_predose` the
+  imputation's window decides what is carried to the start, and the option
+  decides only the no-half-life case of section 5.  Whether
+  `start_predose`'s default should read the option too is question QD.
 
-A (redefine `ctrough`), B (make `cstart` follow the rule), and C (a new
-parameter).  Bill chose C.
+## 7. The half-life:  dependency and exclusions
 
-## 8. The questions Bill answered
+The start value needs `lambda.z`, which `ctrough` does not depend on today.
 
-1. A, B or C?  C.
-2. The window:  none; interpolate or extrapolate as aucint does.
-3. An interval that does not start at a dose:  `NA` with a reason.
-4. The first dose and a single dose:  the measured predose value.
+- **Dependency (question QC).**  With `depends = "lambda.z"`, every interval
+  that requests `ctrough` calculates and reports the half-life.  The
+  generated multiple-dose and steady-state intervals request `half.life`
+  already (checked on main), so their results gain nothing; a user's
+  interval that requests `ctrough` without the half-life gains the
+  half-life rows and its warnings.
+- **Exclusions.**  `pk.nca.interval()` carries the exclusion of an argument
+  into the parameter calculated from it, so a `ctrough` given `lambda.z`
+  would take the half-life's exclusion ("Too few points for half-life
+  calculation ...") even when it is the end sample.  As `aucint.*` does
+  (#270), `ctrough` returns `exclude = "DO NOT EXCLUDE"` whenever the
+  half-life did not enter its value (the end sample, a sample at the dose
+  time, the window), so no existing value is excluded.  When the half-life
+  did enter, the method text carries the shared "Extrapolation: half-life"
+  (`pknca_extrap_method_prefix`, `pknca_extrap_method_halflife`), so the
+  half-life exclusions of `exclude_nca.R` reach it exactly as they reach
+  `aucint.inf.*`.
 
-## 9. Answer 2, exactly
+## 8. `PPANMETH` and the reason for `NA`
 
-### 9.1 The function and its arguments
+- The end sample:  no method, as today (the column stays empty, so no
+  existing output changes).
+- The fallback, one entry per fact, in the form the `aucint.*` family uses:
+  - `"Ctrough: start of the interval (no concentration at the end)"`;
+  - then one of `"Predose: measured at the dose time"`, `"Predose:
+    extrapolated from <t> h with the half-life"` with `"Extrapolation:
+    half-life"`, `"Predose: last sample before the dose, <d> h before it"`,
+    or `"Predose: imputed (start_predose)"`.
+- `NA` where the fallback does not apply (first dose, not at a dose, no dose
+  data):  today's reason, unchanged.
+- `NA` where the fallback applies but finds nothing:  today's reason
+  followed by why, for example "No non-missing concentration at the end of
+  the interval; no sample within 5% of the dosing interval before the dose
+  and the half-life is NA".
 
-`pk.calc.auxcint()` (R/aucint.R) estimates a concentration at the start of the
-interval with `interp.extrap.conc.dose()` (R/interpolate.conc.R) and
-`out.after = FALSE`:  the concentration at the dose time, before the dose.
-The new parameter calls the same function with the same arguments, for the
-one time `start`:
+## 9. What moves
 
-```r
-interp.extrap.conc.dose(
-  conc = conc.group, time = time.group, time.out = start, out.after = FALSE,
-  time.dose = time.dose.group, route.dose = route.group,
-  duration.dose = duration.dose.group,
-  auc.type = "AUCinf", lambda.z = lambda.z, options = options
-)
-```
+Only `NA` results move, to values, and only in case 2 of section 1:
 
-with `formalsmap` to the group data, as the `aucint.*` registrations have
-(`conc = "conc.group"`, `time = "time.group"`, `time.dose =
-"time.dose.group"`, and so on), and `depends = "lambda.z"` (Q1).  No `clast`
-is given:  `iecd_extrap_value()` extrapolates from the last measurement
-before the dose, which is not the Tlast of the whole profile.  Before the
-call, as in `pk.calc.auxcint()`, the measurements after the first dose at or
-after `end` are dropped, and the measurements go through `clean.conc.blq()`
-with the analysis's `conc.blq` and `conc.na` (Q4).
+- `ctrough`;
+- `ptr` (`cmax/ctrough`), `aucabove.trough.all` (area above `ctrough`), and
+  `ctrough.dn` (`ctrough/dose`), which the registry shows are all that read
+  `ctrough` (transitively) on main;
+- the summary of `ctrough` in `summary()` (counts, means), which includes
+  the new values;
+- `be_assess()` results on `ctrough` and `ctrough.dn` (Ctau,ss), which gain
+  the subjects whose `ctrough` was `NA`;
+- any secondary parameter a user builds from `ctrough` (the ratio rules on
+  the open secondary-parameter branches).
 
-Which rule of `interp.extrap.conc.dose()` applies at `start`, when `start` is
-a dose time:
+In the example of section 2, the interval 24-48 with the 48 h sample drawn
+at 47.95 h, missing, dropped by `end_conc_drop`, or excluded gives 1.47, the
+sample at 24 h, where it gives `NA` today.  In the default results, an end
+sample of a generated multiple-dose interval that is off its nominal time,
+missing, or excluded now gives the start value; the first interval of a
+regimen does not change.  NEWS lists each parameter above under "Breaking changes", with the
+24-48 example of section 2.  `pk.tss()` names its own `ctrough.ss` and is not
+affected.
 
-| Data | Rule | Value |
-|---|---|---|
-| A measurement at `start` | "Observed concentration" | that measurement |
-| No measurement at `start`; measurements after the previous dose (or before the first dose, Q2) | "Extrapolation" (`iecd_extrap_value()`) | `extrapolate.conc()` from the last measurement before `start`, back to the dose that started that run of measurements |
-| No measurement before `start` at all | "Before all events" | `conc.origin`, 0 by default |
-| A dose with no measurement between it and `start` | "Doses with no concentrations between" | `NA`, with the warning of that rule |
+## 10. What the code needs from other branches
 
-Because the dose at `start` is an event, the estimate never interpolates
-across it:  a measurement after the dose is not used.
+- **`fix/aucint-imputation`** (in PR 738, not merged):  `impute_group_data()`
+  in `pk.nca.interval()`, which replaces the group's data within the interval
+  by the imputed data.  Following `start_predose` (section 5, case 4) needs
+  it, as `aucint.*` does.  It also drops the group's samples before `start`
+  when an imputation sets the start value, so excluding `start_cmin` and
+  `start_conc0` needs the group's data before imputation as well, or the
+  names of the methods applied:  a new source for `ctrough`, because a user's
+  interval does not go through `impute_exclusions()`.  In the generated
+  intervals, adding `ctrough` to the `start_cmin` and `start_conc0` entries
+  of `impute_exclusions()` gives the same result (those methods only add a
+  start sample, which the end value never reads, so no existing value
+  moves; the generated table gains a row per interval for it).
+- **`fix/start-predose-window`** (2ddb913c, no PR yet):  on main,
+  `start_predose` measures its window as if every interval started at 0, so
+  after the first dose any earlier sample is carried to the start.  Following
+  `start_predose` in the fallback gives the right value only with that fix.
 
-### 9.2 Which aucint rule:  the half-life
+The code can be written on a branch from `fix/aucint-imputation` (or after
+PR 738 merges), with `fix/start-predose-window` merged in or merged first.
 
-`extrapolate.conc()` past the last measurement before the dose depends on
-`auc.type`, and the three aucint families differ there.  For the prototype's
-profile (C(24) = 1.47 measured; the predose drawn at 23.95 h instead):
+## 11. Questions for Bill
 
-| `auc.type` (as in) | Value at 24 h |
-|---|---|
-| `"AUCinf"` (`aucint.inf.obs`, `aucint.inf.pred`), λz = 0.08 | 1.4641 |
-| `"AUCinf"`, λz `NA` | `NA` |
-| `"AUClast"` (`aucint.last`) | 0 |
-| `"AUCall"` (`aucint.all`) | 0 |
+**QA.  An interval without a finite end** (the last dose, 48-Inf).
+`ctrough` is `NA` there today with "The interval has no finite end", and the
+interval check warns that it needs a finite end.
 
-The AUClast and AUCall rules give 0 for any predose sample not drawn exactly
-at the dose time, which is not a trough, so the rule here is the one of
-`aucint.inf.*`:  `pk.calc.auxcint()` already re-estimates the start of an
-AUCinf interval with the half-life for the same reason, as its documentation
-says:  an unmeasured trough before the dose that starts the interval lies
-past the Tlast of the profile before that dose.  The half-life is the
-interval's `lambda.z`, as for `aucint.inf.*`:  the half-life of the profile
-after the dose that starts the interval.  With no sample at 24 h at all
-(the last one before is at 12 h), the value is 1.4665.
+- (a) the fallback applies:  the start value, 1.68 at 48 h in the example;
+  the interval check stops warning about `ctrough`.
+- (b) it does not:  `NA` as today; the fallback is for an end that exists
+  but has no usable sample.
 
-When the half-life is missing, see Q1.
+**QB.  "The dosing interval" of the 5% window.**
 
-### 9.3 Before the first dose
+- (a) the time from the previous dose to the dose that starts the interval:
+  the interval that the predose sample closes, always defined when the
+  fallback applies;
+- (b) the NCA interval, `end - start`, as `start_predose` uses (for an
+  infinite end, the time to the last sample).
 
-Answer 4 is the measured predose value.  With a sample at the dose time, the
-rule gives it.  Without one, `interp.extrap.conc.dose()` gives:
+The two agree for the generated intervals of a regular regimen.
 
-- with no measurement before the first dose:  `conc.origin`, 0 by default
-  ("Before all events");
-- with measurements before the first dose (for example a baseline at -2 h of
-  0.3):  the last of them extrapolated to the dose time with the half-life of
-  the first interval, 0.2556 with λz = 0.08, and `NA` without a half-life.
-  That half-life describes the decline after the dose, not the baseline.
+**QC.  The half-life dependency** (section 7).
 
-Both are Q2.
+- (a) `ctrough` depends on `lambda.z`:  a user's interval that requests
+  `ctrough` also reports the half-life;
+- (b) `ctrough` uses the half-life only when the interval calculates it
+  anyway, and the window otherwise:  no new rows, but the value then depends
+  on what else the interval requests.
 
-### 9.4 Imputation and `end_conc_drop`
+**QD.  `start_predose`'s window.**
 
-On main, the `aucint.*` family reads `conc.group`, which no imputation
-touches.  Bill's earlier ruling that aucint follows the interval's imputation
-and `end_conc_drop` is on the branch `fix/aucint-imputation` (47461af8, not
-yet on main):  `pk.nca.interval()` replaces the group's data within the
-interval by the imputed interval data (`impute_group_data()`) and keeps the
-samples outside the interval.  Following aucint's rules therefore means:
-
-- `start_predose` and `start_predose_conc0` put a value at `start`:  the latest
-  predose sample within `start_predose`'s window, carried to `start` (or 0
-  for `start_predose_conc0` without one).  The rule then reads that value
-  ("Observed concentration"), so the window that answer 2 removed comes back
-  through the imputation.
-- `start_cmin` puts the interval's minimum at `start` when nothing is
-  measured there, and `start_conc0` puts 0.  The value of the new parameter
-  would then be the imputation itself.  `impute_exclusions()` exists for
-  exactly this case (it excludes `cmin` and `tmin` under `start_cmin`); an
-  excluded parameter is calculated in its own row without imputation, not
-  dropped.
-- `end_conc_drop` drops the measurement at the end of the interval.  The
-  value is at the start, and the samples before the start are outside the
-  interval and untouched, so `end_conc_drop` does not change it and the new
-  parameter needs no exclusion for it.
-
-The generated intervals impute `start_cmin` for multiple dosing and
-`start_predose` for steady state, so this decides the default results.  It is
-Q3.
-
-## 10. `PPANMETH`
-
-The method attribute, one entry per fact, in the form the `aucint.*` family
-uses:
-
-- a measurement at the dose time:  `"Predose: measured at the dose time"`;
-- extrapolated:  `"Predose: extrapolated from <time of the last measurement
-  before the dose>"` and the shared `"Extrapolation: half-life"`
-  (`pknca_extrap_method_prefix` and `pknca_extrap_method_halflife`), so that
-  the half-life exclusions of `exclude_nca.R` apply when the half-life was
-  used and not when it was not, as for `aucint.*` (#270);
-- before the first dose with nothing measured:  `"Predose: none measured
-  before the first dose (conc.origin)"` (if Q2 keeps that value);
-- taken from an imputed value (if Q3 keeps imputation):  `"Predose: imputed
-  (<method>)"`.
-
-## 11. Name and `PPTESTCD` (Bill to confirm)
-
-- Name:  `ctrough.predose`, so that it sorts and searches with `ctrough`, and
-  says which trough it is.
-- `PPTESTCD` `CPREDOSE`, `PPTEST` "Conc Predose", sponsor-defined.  Whether
-  the CDISC PK parameters codelist has a code for the predose concentration of
-  the current dose has not been checked; if it has one, that code replaces
-  `CPREDOSE`.
-- Description:  "Predose conc (at the dose that starts the interval)";
-  pretty name "Ctrough,predose"; tier `common`; unit type `conc`; selection
-  `dosing = c("multiple", "steady_state")`; concept `trough_conc`, as
-  `ctrough`.
-
-## 12. Generated intervals and NEWS
-
-The generated multiple-dose and steady-state intervals select
-`ctrough.predose` in place of `ctrough` (decision 1).  For the data of
-section 4, `PKNCAdata()` without intervals gives 0-24, 24-48 and 48-72 with
-`ctrough` 1.2, 1.4 and 1.5 today; afterwards those intervals have no
-`ctrough` row and have `ctrough.predose` 0, 1.2 and 1.4.  `ptr` and
-`aucabove.trough.all`, if a generated interval requests them, still compute
-`ctrough` as their dependency.  NEWS lists this under "Breaking changes" with
-that example (see Q5).
-
-## 13. Questions for Bill
-
-**Q1.  The half-life is missing and no sample is at the dose time.**  The
-aucint rule of section 9.2 gives `NA` (the extrapolation needs λz).
-
-- (a) `NA` with the reason "the half-life is NA", as `aucint.inf.*` gives for
-  an infinite interval without one;
-- (b) the last measurement before the dose, unchanged (a window by another
-  name, which answer 2 set aside);
-- (c) the AUClast or AUCall rule, 0, as `aucint.last` and `aucint.all` give.
-
-**Q2.  The first dose with no sample at its time.**  Answer 4 says the
-measured predose value; the aucint rule gives `conc.origin` (0) with nothing
-measured before, and the half-life extrapolation of the last baseline sample
-when there is one.
-
-- (a) the aucint rule as it is (0 or the extrapolated baseline);
-- (b) `conc.origin` (0) with nothing before, and the last measurement before
-  the first dose, not extrapolated, when there is one;
-- (c) `NA` with the reason "no predose sample at the first dose".
-
-**Q3.  Imputation.**  Section 9.4.
-
-- (a) follow the interval's imputation as aucint does on
-  `fix/aucint-imputation`, with `ctrough.predose` excluded (calculated
-  without imputation) under `start_cmin` and `start_conc0`, where the value
-  would be the imputation itself.  Under `start_predose` (the steady-state
-  default) a sample inside the window is carried to the dose time and read as
-  measured; outside the window the value is extrapolated.
-- (b) never imputed:  excluded under every `start_*` method, so the value is
-  always the rule of section 9 on the measured data.  The steady-state and
-  multiple-dose defaults then give the same value.
-- (c) follow every imputation, `start_cmin` and `start_conc0` included.
-
-(b) is the one where the value never depends on the imputation and the window
-does not come back; (a) is the closest to "the same rules as aucint".
-
-**Q4.  A predose sample below the limit of quantification.**  The aucint rule
-cleans the group's data with `conc.blq`, whose default drops a BLQ value in
-the middle of the profile (`middle = "drop"`).  A BLQ predose sample at 24 h
-is in the middle of the group's data, so it is dropped and the value is
-extrapolated from the samples before it (1.4665 in the prototype, where the
-sample said 0).  With `middle = "keep"` it is 0.
-
-- (a) the aucint rule:  `conc.blq` of the analysis, as for `aucint.*`;
-- (b) a BLQ sample at the dose time is the value (0, or the `conc.blq` value
-  for the first point), whatever `middle` says.
-
-A missing (`NA`) sample at the dose time is skipped by `conc.na` the same way
-and the value is extrapolated, under both options.
-
-**Q5.  `ctrough` in the generated intervals.**  Decision 1 has the generated
-intervals select `ctrough.predose` instead of `ctrough`.  A script that reads
-`ctrough` from the default results finds no row afterwards, which the
-standing rule ("nothing that works stops working") counts as stopping.
-
-- (a) instead of `ctrough`, as decided, with NEWS naming it;
-- (b) both, `ctrough` and `ctrough.predose`, in the generated intervals.
-
-**Base branch for the code.**  If Q3 is (a) or (c), the code needs
-`impute_group_data()` from `fix/aucint-imputation`, so it builds on that
-branch or waits for it to merge.  If Q3 is (b), it can start from main.
+- (a) unchanged (its `max_shift` argument, 5% of the NCA interval);
+- (b) its default reads `ctrough_predose_window` too (the default value is
+  the same 5%, so no value moves while the option is at its default).
