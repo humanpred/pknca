@@ -236,9 +236,12 @@ The start value needs `lambda.z`, which `ctrough` does not depend on today.
   dependency is in the results:  the generated multiple-dose and
   steady-state intervals request `half.life` already (checked on main), so
   they gain nothing; a user's interval that requests `ctrough` without the
-  half-life gains the half-life rows (one row becomes 14 for an interval
-  that requests only `ctrough`, as for one that requests `aucinf.obs`) and
-  their warnings, such as too few points.  NEWS names that.
+  half-life gains the half-life rows and their warnings, such as too few
+  points.  On main, an interval that requests only `ctrough` reports 1 row;
+  with `lambda.z` added it reports 13 (`tmax`, `tlast`, `ctrough`,
+  `lambda.z`, `r.squared`, `adj.r.squared`, `lambda.z.corrxy`,
+  `lambda.z.time.first`, `lambda.z.time.last`, `lambda.z.n.points`,
+  `clast.pred`, `half.life`, `span.ratio`).  NEWS names that.
 - **Exclusions.**  `pk.nca.interval()` carries the exclusion of an argument
   into the parameter calculated from it, so a `ctrough` given `lambda.z`
   would take the half-life's exclusion ("Too few points for half-life
