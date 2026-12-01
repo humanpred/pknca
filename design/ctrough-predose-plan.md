@@ -21,27 +21,37 @@ and from prototypes in scripts, not from package code.
 4. The first dose of a regimen and a single dose:  "The measured predose
    value (Recommended)".
 
-**2026-11-30, the five questions of the first version of this note**
-(dialog):
+**2026-12-01, about 00:50 UTC, the questions of the first version of this
+note** (dialog; Bill's answers verbatim):
 
 - Q1, no sample at the dose time and no half-life (verbatim):  "The last
   sample before a dose if it is within 5% of the dosing interval. 5% is
   configurable by an option."
-- Q2, the first dose without a sample at its time:  the baseline as
-  measured (relayed, not verbatim).  Superseded:  the fallback does not
-  apply to the first dose (clarification 3 below).
+- Q2, the first dose without a sample at its time (with nothing measured
+  before the dose the aucint rule gives 0; with a baseline of 0.3 at 2 h
+  before, it gives 0.2556 with λz 0.08, or `NA` without a half-life):
+  "Baseline as measured (Recommended)", offered as "0 when nothing was
+  measured before the first dose; when a baseline sample exists, that
+  measured value unchanged (0.3 in the example)".  Superseded in effect:
+  under clarification 3 a first dose's interval has no fallback, so this
+  value is never reported.
 - Q3, imputation (verbatim):  "Follow it, except cmin and conc0
   (Recommended)".
 - Q4, a BLQ predose sample (verbatim):  "The BLQ sample is the value
   (Recommended)".
-- Q5, `ctrough` in the generated intervals, and the name `ctrough.predose`
-  with `PPTESTCD` `CPREDOSE`:  superseded by clarification 1.
+- Q5, `ctrough` in the generated intervals once the new parameter is
+  selected there:  "Both parameters (Recommended)" (keep `ctrough` and add
+  the new one).  Superseded by clarification 1:  the generated intervals
+  stay as they are.
+- The name of the new parameter:  "ctrough.predose (Recommended)" (offered
+  with `PPTESTCD` `CPREDOSE`, against "cpredose").  Superseded by
+  clarification 1:  no new parameter; `ctrough` keeps `CTROUGH`.
 
-**2026-11-30, the change of mind** (typed, verbatim):  "I've changed my
+**2026-12-01, about 01:10 UTC, the change of mind** (typed, verbatim):  "I've changed my
 mind. When ctrough at the end of an interval is not estimable, it should use
 the start of the interval if it is multi-dose."
 
-**2026-11-30, three clarifications** (dialog, verbatim):
+**2026-12-01, three clarifications** (dialog, verbatim):
 
 1. Scope:  "Replace: no new parameter".  `ctrough` keeps its
    end-of-interval meaning and gains the fallback; no `ctrough.predose`; the
