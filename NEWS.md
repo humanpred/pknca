@@ -1280,6 +1280,12 @@ the generated intervals:
 
 ## Bug fixes
 
+* `pk.nca()` no longer stops when manually-selected half-life points
+  (`include_half.life`) give a `lambda.z` that is not positive (@SAUMYARSH,
+  #719).  `lambda.z` and `half.life` are unchanged, with their exclusion
+  reason.  Parameters calculated from `lambda.z` use a missing value instead,
+  and other intervals and subjects are not affected.
+
 * `pk.calc.time_above()` with `method = "lin up/log down"` now falls back to
   linear interpolation on falling segments that end at a negative value
   (@chenyangsu, #697).  Previously such segments matched neither the log-down

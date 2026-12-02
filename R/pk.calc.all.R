@@ -1358,6 +1358,9 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
           # A parameter calculated earlier in this interval carries its
           # exclusion into anything calculated from it
           call_args[[arg_formal]] <- computed_value[[arg_mapped]]
+          if (arg_mapped %in% "lambda.z" && any(call_args[[arg_formal]] <= 0, na.rm = TRUE)) {
+            call_args[[arg_formal]] <- NA_real_
+          }
           exclude_from_argument <-
             c(exclude_from_argument, computed_exclude[[arg_mapped]])
         } else if (!is.null(interval[[arg_mapped]])) {
