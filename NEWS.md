@@ -1441,6 +1441,11 @@ the generated intervals:
 
 ## Bug fixes
 
+* `"lin-log"` AUC and AUMC are no longer `NaN` when two consecutive
+  concentrations after Tmax are equal, and `"lin-log"` interval AUCs ending
+  after Tlast (e.g. `aucint.inf.pred`) no longer stop with "Contains duplicated
+  values" (@kawasakin, #720).
+
 * `start_predose` and `start_predose_conc0` imputation now measure `max_shift`
   back from the start of the interval (@billdenney).  Before, the window was
   measured back from time 0, so it was only right for an interval starting at
