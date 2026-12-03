@@ -1418,10 +1418,15 @@ the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.ceoi()` gives a clear error, instead of R's "the condition has
+  length > 1", when an interval has more than one dose row.  Use a separate
+  interval for each infusion (@billdenney, #695).
+  
 * `pk.calc.time_above()` with `method = "lin up/log down"` now falls back to
   linear interpolation on falling segments that end at a negative value
   (@chenyangsu, #697).  Previously such segments matched neither the log-down
   nor the zero-endpoint linear-down branch and were silently dropped.
+
 * `set_intervals()` completes the intervals as `PKNCAdata()` does, adding each
   parameter that the table does not name as a column that does not request it
   (@billdenney).  Before, it stored the table as given, so `pk.nca()` failed
