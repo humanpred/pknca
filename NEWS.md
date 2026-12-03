@@ -26,6 +26,15 @@ the dosing including dose amount and route.
   missing both its concentration and its volume, or a known concentration
   with a missing volume, leaves the rates as they were.
 
+* Renal clearance with a zero or negative AUC is `NA` with the reason "AUC is
+  zero or negative", as total clearance (`cl.*`) is (@billdenney).  It was
+  `Inf` for a zero AUC and a negative clearance for a negative AUC, with no
+  reason.  This moves `pk.calc.clr()` and every renal clearance parameter:
+  `clr.last`, `clr.all`, `clr.inf.obs`, `clr.inf.pred`, `clr.obs`, `clr.pred`,
+  `clr.int.last`, `clr.int.all`, `clr.int.inf.obs`, and `clr.int.inf.pred`.
+  A missing amount excreted or AUC gives `NA` as before, and a result longer
+  than one has no reason attribute, as for the other vectorised functions.
+
 * A calculation function that returns `NA` because of missing or unusable data
   now returns it with an `exclude` attribute that gives the reason, as the AUC
   functions already did, so that `pk.nca()` reports why (@billdenney, #727).
@@ -1275,6 +1284,11 @@ the generated intervals:
   length > 1", when an interval has more than one dose row.  Use a separate
   interval for each infusion (@billdenney, #695).
   
+* `pk.calc.time_above()` with `method = "lin up/log down"` now falls back to
+  linear interpolation on falling segments that end at a negative value
+  (@chenyangsu, #697).  Previously such segments matched neither the log-down
+  nor the zero-endpoint linear-down branch and were silently dropped.
+
 * `PKNCAdose()` with a `rate` column now works with more than one dose row
   (@billdenney, #728).  It stopped with "'length = 2' in coercion
   to 'logical(1)'", because the dose amounts were passed where the name of the
