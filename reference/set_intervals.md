@@ -2,8 +2,13 @@
 
 Takes in two objects, the PKNCAdata object and the proposed intervals.
 It will then check that the intervals are valid, given the data object.
-If the intervals are valid, it will set them in the object. It will
-return the data object with the intervals set.
+If the intervals are valid, it will set them in the object, completed as
+[`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md)
+completes them (see
+[`check.interval.specification()`](https://humanpred.github.io/pknca/reference/check.interval.specification.md)):
+a parameter that the intervals do not name is added as a column that
+does not request it. It will return the data object with the intervals
+set.
 
 ## Usage
 
