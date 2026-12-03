@@ -2550,6 +2550,22 @@ add.interval.col("swing",
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.ceoi <- function(conc, time, duration.dose=NA, check=TRUE) {
+  # Several durations mean several dose rows in the interval, which has its own
+  # explanation; it is also the generic invalid duration.dose error.
+  if (length(duration.dose) > 1L) {
+    rlang::abort(
+      message = paste0(
+        "pk.calc.ceoi() requires a single dose duration per interval, but ",
+        length(duration.dose), " were supplied."
+      ),
+      class = c("pknca_error_ceoi_multiple_doses", "pknca_error_duration_dose_invalid"),
+      call = NULL,
+      body = c(
+        "x" = "Multiple end-of-infusion (CeOI) measures within one interval are not supported.",
+        "i" = "Define separate intervals so that each contains at most one infusion dose row."
+      )
+    )
+  }
   abort_invalid(
     length(duration.dose) != 1, "duration.dose", "Must have length 1",
     class = "pknca_error_duration_dose_invalid"
@@ -2560,22 +2576,6 @@ pk.calc.ceoi <- function(conc, time, duration.dose=NA, check=TRUE) {
   )
   if (check) {
     assert_conc_time(conc = conc, time = time)
-  }
-  
-  # --- Validation: duration.dose must be a single value ---
-  if (length(duration.dose) > 1L) {
-    rlang::abort(
-      message = paste0(
-        "pk.calc.ceoi() requires a single dose duration per interval, but ",
-        length(duration.dose), " were supplied."
-      ),
-      class = "pknca_error_ceoi_multiple_doses",
-      call = NULL,
-      body = c(
-        "x" = "Multiple end-of-infusion (CeOI) measures within one interval are not supported.",
-        "i" = "Define separate intervals so that each contains at most one infusion dose row."
-      )
-    )
   }
   if (is.na(duration.dose)) {
     structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)")
