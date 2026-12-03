@@ -391,6 +391,96 @@ assert_selection <- function(selection, name) {
   selection
 }
 
+#' Check the earlier names of a parameter before it is registered
+#'
+#' @param name The parameter being registered
+#' @param historical_names Its earlier names
+#' @param current The registry before the registration
+#' @returns `NULL`, invisibly, or the error
+#'   `pknca_error_historical_name_conflict` or
+#'   `pknca_error_historical_names_invalid`
+#' @keywords Internal
+#' @noRd
+assert_historical_names <- function(name, historical_names, current) {
+  alias_of <- vapply(X = current, FUN = function(x) if (is.null(x$historical_of)) NA_character_ else x$historical_of, FUN.VALUE = "")
+  is_valid <-
+    checkmate::test_character(
+      x = historical_names, min.chars = 1, any.missing = FALSE, null.ok = TRUE
+    )
+  if (!is_valid) {
+    rlang::abort(
+      sprintf("The earlier names of '%s' must be a character vector of non-empty names without NA", name),
+      class = "pknca_error_historical_names_invalid"
+    )
+  }
+  duplicated_historical <- unique(historical_names[duplicated(historical_names)])
+  if (length(duplicated_historical) > 0) {
+    rlang::abort(
+      sprintf(
+        "%s given more than once as an earlier name of '%s'",
+        paste0("'", duplicated_historical, "'", collapse = ", "), name
+      ),
+      class = "pknca_error_historical_name_conflict"
+    )
+  }
+  for (current_historical in historical_names) {
+    if (current_historical == name) {
+      rlang::abort(
+        sprintf("'%s' cannot be an earlier name of itself", name),
+        class = "pknca_error_historical_name_conflict"
+      )
+    } else if (current_historical %in% names(current) && is.na(alias_of[current_historical])) {
+      rlang::abort(
+        sprintf("'%s' is a parameter, so it cannot be an earlier name of '%s'", current_historical, name),
+        class = "pknca_error_historical_name_conflict"
+      )
+    } else if (!is.na(alias_of[current_historical]) && alias_of[current_historical] != name) {
+      rlang::abort(
+        sprintf(
+          "'%s' is already an earlier name of '%s', so it cannot be one of '%s'",
+          current_historical, alias_of[current_historical], name
+        ),
+        class = "pknca_error_historical_name_conflict"
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+# Rebuild the alias entries of the registry from the parameters'
+# `historical_names`:  each earlier name is a copy of its parameter, marked
+# with `historical_of`, so that a re-registered parameter is copied again.  An
+# alias that exists keeps its place, an alias that is no longer declared is
+# dropped, and a new one is added at the end (new ones in sorted order).  An
+# alias is "uncommon" so that no default selection offers an old name.
+interval_cols_refresh_aliases <- function(current) {
+  is_alias <- vapply(X = current, FUN = function(x) !is.null(x$historical_of), FUN.VALUE = TRUE)
+  declared <- character()
+  for (current_name in names(current)[!is_alias]) {
+    for (current_historical in current[[current_name]]$historical_names) {
+      declared[current_historical] <- current_name
+    }
+  }
+  current <- current[!is_alias | names(current) %in% names(declared)]
+  new_aliases <- sort(as.character(setdiff(names(declared), names(current))), method = "radix")
+  for (current_historical in c(intersect(names(current), names(declared)), new_aliases)) {
+    alias <- current[[declared[[current_historical]]]]
+    alias$historical_names <- NULL
+    alias$tier <- "uncommon"
+    alias$historical_of <- declared[[current_historical]]
+    current[[current_historical]] <- alias
+  }
+  current
+}
+
+# The registry as the package builds it:  the parameters in the order they were
+# registered, then the aliases in sorted order.  A parameter (or alias)
+# registered after the package is loaded is added at the end, after these.
+interval_cols_aliases_last <- function(current) {
+  is_alias <- vapply(X = current, FUN = function(x) !is.null(x$historical_of), FUN.VALUE = TRUE)
+  c(current[!is_alias], current[sort(names(current)[is_alias], method = "radix")])
+}
+
 #' Add columns for calculations within PKNCA intervals
 #'
 #' @param name The column name as a non-empty character string (length 1,
@@ -448,6 +538,18 @@ assert_selection <- function(selection, name) {
 #' @param formula_note Character value providing additional context about the
 #'   formula (e.g. assumptions or method details).  Displayed alongside the
 #'   formula in documentation tables.
+#' @param historical_names Earlier names of the parameter (a character
+#'   vector):  each is registered as an alias of the parameter, a copy that
+#'   calculates the same value under the old name, and a request for one warns
+#'   (`pknca_warning_deprecated_parameter`); the old name keeps working.  A
+#'   name may not be a parameter, an earlier name of another parameter, or
+#'   given twice (`pknca_error_historical_name_conflict`), and the names must
+#'   be non-empty and not `NA` (`pknca_error_historical_names_invalid`).
+#'   `NULL` (the default) keeps the earlier names the parameter already has,
+#'   so registering it again does not drop them.  Registering a parameter
+#'   under a name that is an earlier name of another parameter replaces the
+#'   alias for the session, with a `pknca_message_historical_name_replaced`
+#'   message.  See [pknca_parameter_renames()].
 #' @param tier How commonly the parameter is reported:  `"common"` for one
 #'   that belongs in a default report for at least one context, or
 #'   `"uncommon"` (the default) for one that is calculated only when asked for
@@ -591,7 +693,8 @@ add.interval.col <- function(name,
                              formula=NULL,
                              formula_note=NULL,
                              tier="uncommon",
-                             selection=NULL) {
+                             selection=NULL,
+                             historical_names=NULL) {
   # Check inputs
   checkmate::assert_character(x = name, len = 1, min.chars = 1, any.missing = FALSE)
   # `<name>_ref` columns in an interval specification are the reference-interval
@@ -609,9 +712,9 @@ add.interval.col <- function(name,
   }
   checkmate::assert_character(x = FUN, len = 1, any.missing = TRUE) # allows NA
   checkmate::assert_logical(x = sparse, len = 1, any.missing=FALSE)
-  # Retired in 0.12.1.9000, so the error first ships in the release after
-  # 0.12.1; the argument can be removed entirely in the next minor release
-  # after that.
+  # The argument is retired:  `sparse = TRUE` is an error saying how to register
+  # a sparse-only parameter, and the default `sparse = FALSE` is accepted so
+  # that existing calls keep working.
   if (isTRUE(sparse)) {
     rlang::abort(
       sprintf(
@@ -683,6 +786,28 @@ add.interval.col <- function(name,
   validate_cdisc_arg(pptest_cdisc, "pptest_cdisc")
 
   current <- get("interval.cols", envir=.PKNCAEnv)
+  replaced_alias_of <- current[[name]]$historical_of
+  if (!is.null(replaced_alias_of)) {
+    # The user's parameter wins over an earlier name:  the name stops being an
+    # alias for the session, and the parameter keeps the alias's place
+    current[[replaced_alias_of]]$historical_names <-
+      setdiff(current[[replaced_alias_of]]$historical_names, name)
+    if (length(current[[replaced_alias_of]]$historical_names) == 0) {
+      current[[replaced_alias_of]]$historical_names <- NULL
+    }
+    current[[name]]$historical_of <- NULL
+    rlang::inform(
+      sprintf(
+        "'%s' was an earlier name of '%s'; it is now the parameter being registered, and it no longer gives the value of '%s' in this session",
+        name, replaced_alias_of, replaced_alias_of
+      ),
+      class = "pknca_message_historical_name_replaced"
+    )
+  }
+  if (is.null(historical_names)) {
+    historical_names <- current[[name]]$historical_names
+  }
+  assert_historical_names(name = name, historical_names = historical_names, current = current)
   current[[name]] <-
     list(
       FUN=FUN,
@@ -702,15 +827,35 @@ add.interval.col <- function(name,
       tier=tier,
       selection=selection
     )
+  if (length(historical_names) > 0) {
+    current[[name]]$historical_names <- historical_names
+  }
+  current <- interval_cols_refresh_aliases(current)
   assign("interval.cols", current, envir=.PKNCAEnv)
   # The classification and the values cached per parameter are derived from
   # the whole registry (what a parameter requires depends on everything
   # upstream of it), so any registration can change them.
-  for (cache_name in c("parameter_classification", "auc_basis_families", "interval.cols_derived", "interval_consistent_sets")) {
-    if (exists(cache_name, envir=.PKNCAEnv)) {
-      rm(list=cache_name, envir=.PKNCAEnv)
+  interval_cols_clear_caches()
+}
+
+# The values cached from the registry, which every registration can change.
+# The dependency sort order ("interval.cols_sorted") is not among them:
+# sort_interval_cols() uses it only while it names the registry's entries in
+# their current order, so a registration that adds or moves an entry makes it
+# stale by itself, and keeping it saves a re-sort when a parameter is
+# registered again in place.
+interval_cols_cache_names <- function() {
+  c("parameter_classification", "auc_basis_families", "interval.cols_derived", "interval_consistent_sets")
+}
+
+# Clear the values cached from the registry (see interval_cols_cache_names())
+interval_cols_clear_caches <- function() {
+  for (cache_name in interval_cols_cache_names()) {
+    if (exists(cache_name, envir = .PKNCAEnv, inherits = FALSE)) {
+      rm(list = cache_name, envir = .PKNCAEnv)
     }
   }
+  invisible(NULL)
 }
 
 # Sort the interval columns by dependencies.
