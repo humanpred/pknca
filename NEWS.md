@@ -243,6 +243,21 @@ the dosing including dose amount and route.
   relying on `%in%`'s implicit list coercion downstream instead of failing
   clearly. Passing a list now raises an error instead.
 
+* An interval AUC or AUMC to infinity (`aucint.inf.obs`, `aucint.inf.pred`,
+  and what is calculated from them, such as `cav.int.inf.*`) over a finite
+  interval that runs past the last measurable concentration, when the
+  half-life is not estimable, uses `AUCall` for the region after the last
+  measurable concentration, and the method (`PPANMETH`) column says so
+  ("Extrapolation: AUCall (half-life not estimable)").  PKNCA 0.12.1 gave `NA`
+  there, excluded with the half-life's reason.  For example, for
+  `10*(exp(-0.15*t) - exp(-2*t))` sampled at 0, 0.5, 1, 2, 4, 8, 12, and 24
+  hours with every point excluded from the half-life, `aucint.inf.obs` and
+  `aucint.inf.pred` over 0 to 48 hours are 59.24, not excluded, where PKNCA
+  0.12.1 gave `NA` with "Too few points for half-life calculation
+  (min.hl.points=3 with only 0 points)".  The new `aumcint.inf.*`,
+  `aucivint.inf.*`, and `aumcivint.inf.*` do the same, and the IV forms report
+  the method of the interval AUC they start from (@billdenney).
+
 ## Changes to automatically generated calculation intervals
 
 When `PKNCAdata()` is given no `intervals`, the intervals it generates now take
@@ -547,7 +562,10 @@ the generated intervals:
   include the area after the interval.  New `aucivint.inf.obs` and
   `aucivint.inf.pred` complete the IV interval AUCs (`aucint.inf.obs` and
   `aucint.inf.pred` with C0 back-extrapolated, as `aucivint.last` and
-  `aucivint.all` are).  The new parameters are in the `"uncommon"` tier, so
+  `aucivint.all` are); the segment they replace starts from the concentration
+  that `aucint.inf.*` estimated at the start with the half-life, so over an
+  interval that ends at a sample they equal `aucivint.last`, as do the AUMC
+  forms and what is calculated from them.  The new parameters are in the `"uncommon"` tier, so
   `pknca_interval_table()` offers the ones matching the interval's AUC basis
   when `tier = "all"` or when `include` names them or their concept.  CDISC
   PKPARMCD has no codes for them, so they carry sponsor-defined PPTESTCD codes
@@ -1418,6 +1436,43 @@ the generated intervals:
 
 ## Bug fixes
 
+* `aucivint.*` and `aumcivint.*` over an interval that starts at the first
+  dose now use a nonzero concentration measured at the dose time as C0, as
+  `aucivlast` does, so they equal `aucint.*` and `aumcint.*` and the percent
+  back-extrapolated (`aucivpbext.int.last`, `aucivpbext.int.all`) is 0
+  (@billdenney).  They back-extrapolated C0 from the concentrations after the
+  dose instead.  The results that change, for a bolus profile of 20, 16, 13, 8,
+  3.5, 1.5, and 0.1 at 0, 1, 2, 4, 8, 12, and 24 hours:
+  * With the measured value above the back-extrapolated C0 (20 against 19.69),
+    `aucivpbext.int.last` stopped `pk.nca()` with "Please report a bug ...
+    `auciv must be >= auc`".  `aucivint.last` is now 90.39018, the same as
+    `aucint.last`, and the percent is 0.  The same holds over an interval that
+    ends at the next dose.
+  * With the measured value below it (19), `aucivint.last` moves from 90.24681
+    to 89.92156 and `aumcivint.last` from 403.24728 to 403.14225, with the
+    `.all` and `.inf` forms, and `aucivpbext.int.last` from 0.36 to 0.
+  * After an earlier dose the measured value is still the trough.  A trough
+    above the back-extrapolated C0 now gives a missing percent
+    back-extrapolated with the reason "The concentration measured at the dose
+    time is above C0" and a `pknca_warning_auciv_pbext_negative` warning, in
+    place of the error.  `pk.calc.auciv_pbext()` treats an `auciv` below `auc`
+    by no more than floating-point noise as 0 percent.
+
+* `aucivint.inf.*` and `aumcivint.inf.*` are excluded with the half-life's
+  reason when the half-life changes the segment they replace (the trough
+  after an earlier dose, estimated with it).  Otherwise they keep the
+  exclusion of the `aucint.inf.*` or `aumcint.inf.*` they start from, which
+  carries the half-life's reason when that used it.  They report the method
+  (`PPANMETH`) of that interval AUC, with the extrapolation "none" where the
+  half-life does not enter their own value (a start that the interval AUC
+  estimated with the half-life is replaced by C0), so the half-life rules of
+  `exclude()` (such as `exclude_nca_span.ratio()`) exclude them only where the
+  half-life enters; with no method reported they were excluded wherever the
+  half-life was.  For this, a function
+  that calculates a parameter can name the arguments that did not enter its
+  result in an `exclude_unused_args` attribute (see
+  `vignette("v80-writing-parameter-functions")`). (@billdenney)
+
 * `set_intervals()` completes the intervals as `PKNCAdata()` does, adding each
   parameter that the table does not name as a column that does not request it
   (@billdenney).  Before, it stored the table as given, so `pk.nca()` failed
@@ -1671,7 +1726,9 @@ the generated intervals:
   interval being calculated.
 
 * `aucint.inf.pred` and `aumcint.inf.pred` no longer fail with `tlast (...) must
-  occur exactly once in time` when the interval ends at infinity.  The
+  occur exactly once in time` when the interval ends at infinity.  (In PKNCA
+  0.12.1, with IV data, the whole interval failed instead, with "Please report
+  a bug ... the condition has length > 1".)  The
   concentration at tlast is calculated twice so that integration up to tlast
   uses `clast.obs` and integration after tlast starts from `clast.pred`.  When
   nothing in the interval follows tlast, extrapolation to infinity is analytic
