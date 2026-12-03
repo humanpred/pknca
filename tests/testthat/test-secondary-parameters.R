@@ -62,8 +62,10 @@ test_that("declaring pknca_ref() arguments does not change the secondary set", {
       "f.int.inf.obs", "f.int.inf.pred",
       "clr.last", "clr.all", "clr.inf.obs", "clr.inf.pred",
       "clr.int.last", "clr.int.all", "clr.int.inf.obs", "clr.int.inf.pred",
-      # Every ratio the ratio rule makes (see test-parameter-rules.R)
-      paste0("ratio.", strsplit(pknca_parameter_rules()$bases, split = ", ", fixed = TRUE)[[1]])
+      # Every ratio and metabolite ratio the rules make (see
+      # test-parameter-rules.R)
+      paste0("ratio.", strsplit(pknca_parameter_rules()$bases[1], split = ", ", fixed = TRUE)[[1]]),
+      paste0("mr.", strsplit(pknca_parameter_rules()$bases[2], split = ", ", fixed = TRUE)[[1]])
     ))
   )
   # A pknca_ref() in the formalsmap is by itself enough to be secondary
@@ -1028,8 +1030,10 @@ test_that("pk.calc.ratio() divides the test value by the reference value", {
   expect_equal(pk.calc.ratio(10, 20), 0.5)
   expect_equal(pk.calc.ratio(3, 1.5), 2)
   # A ratio to a reference that is not above zero is not interpretable
-  expect_equal(pk.calc.ratio(10, 0), NA_real_)
-  expect_equal(pk.calc.ratio(10, -5), NA_real_)
+  expect_equal(pk.calc.ratio(10, 0), structure(NA_real_, exclude = "The reference is zero or negative"))
+  expect_equal(pk.calc.ratio(10, -5), structure(NA_real_, exclude = "The reference is zero or negative"))
+  # A longer result has no reason, which would also describe its values
+  expect_equal(pk.calc.ratio(c(10, 10), c(0, 5)), c(NA, 2))
   expect_equal(pk.calc.ratio(10, NA_real_), NA_real_)
   expect_equal(pk.calc.ratio(NA_real_, 20), NA_real_)
 })

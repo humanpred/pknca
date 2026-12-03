@@ -65,10 +65,11 @@ test_that("the six earlier ratios are made by the rule with their fields unchang
   }
 })
 
-test_that("pknca_parameter_rules() lists the ratio rule and exactly its 38 bases", {
+test_that("pknca_parameter_rules() lists the ratio and metabolite ratio rules and exactly their 38 bases", {
   rules <- pknca_parameter_rules()
-  expect_equal(rules$prefix, "ratio")
-  expect_equal(strsplit(rules$bases, split = ", ", fixed = TRUE)[[1]], ratio_bases_expected)
+  expect_equal(rules$prefix, c("ratio", "mr"))
+  expect_equal(strsplit(rules$bases[1], split = ", ", fixed = TRUE)[[1]], ratio_bases_expected)
+  expect_equal(strsplit(rules$bases[2], split = ", ", fixed = TRUE)[[1]], ratio_bases_expected)
 })
 
 test_that("every ratio is registered when PKNCA is loaded, after the parameters and before the earlier names", {
@@ -77,14 +78,17 @@ test_that("every ratio is registered when PKNCA is loaded, after the parameters 
   members <- paste0("ratio.", ratio_bases_expected)
   expect_true(all(members %in% all_names))
   expect_equal(sum(startsWith(all_names, "ratio.")), 38L)
-  # The 32 that were not registered one by one come right before the earlier
-  # names, in the order of their bases; the six keep their places among the
-  # parameters
+  # The 32 that were not registered one by one come after the parameters, then
+  # the 38 metabolite ratios, then the earlier names, each in the order of their
+  # bases; the six keep their places among the parameters
   is_alias <- vapply(X = all_intervals, FUN = function(x) !is.null(x$historical_of), FUN.VALUE = TRUE)
   first_alias <- which(is_alias)[1]
   expect_true(all(is_alias[first_alias:length(all_names)]))
   new_members <- setdiff(members, paste0("ratio.", ratio_six_expected$base))
-  expect_equal(all_names[(first_alias - 32):(first_alias - 1)], new_members)
+  expect_equal(
+    all_names[(first_alias - 70):(first_alias - 1)],
+    c(new_members, paste0("mr.", ratio_bases_expected))
+  )
   for (member in members) {
     spec <- all_intervals[[member]]
     base <- sub("^ratio[.]", "", member)
@@ -111,7 +115,7 @@ test_that("every ratio is registered when PKNCA is loaded, after the parameters 
 })
 
 test_that("no generated interval requests a ratio", {
-  members <- paste0("ratio.", ratio_bases_expected)
+  members <- c(paste0("ratio.", ratio_bases_expected), paste0("mr.", ratio_bases_expected))
   for (dosing in c("single", "multiple", "steady_state")) {
     interval_table <- pknca_interval_table(start = 0, end = 24, dosing = dosing, route = "extravascular")
     expect_true(all(members %in% names(interval_table)), info = dosing)
@@ -315,10 +319,170 @@ test_that("interval_add_param(), interval_add_secondary(), and pknca_interval_ta
   expect_true(ret_table$ratio.cstart)
 })
 
+# mr.<base> ####
+
+d_conc_mr <-
+  data.frame(
+    subject = rep(1:2, each = 10),
+    analyte = rep(rep(c("parent", "metab"), each = 5), 2),
+    time = rep(c(0, 1, 2, 4, 8), 4),
+    conc = c(0, 10, 8, 4, 2, 0, 2, 3, 2, 1, 0, 12, 9, 5, 2, 0, 3, 4, 2, 1)
+  )
+intervals_mr <-
+  data.frame(
+    analyte = c("parent", "metab"), start = 0, end = 8,
+    auclast = TRUE, cmax = TRUE, mr.auclast = c(FALSE, TRUE), mr.cmax = c(FALSE, TRUE)
+  )
+
+test_that("every metabolite ratio is registered, with its own concept and names", {
+  all_intervals <- get.interval.cols()
+  for (base in ratio_bases_expected) {
+    member <- paste0("mr.", base)
+    spec <- all_intervals[[member]]
+    expect_equal(spec$FUN, "pk.calc.ratio", info = member)
+    expect_equal(spec$depends, base, info = member)
+    expect_equal(spec$unit_type, "fraction", info = member)
+    expect_equal(spec$formalsmap, list(test = base, reference = pknca_ref(base)), info = member)
+    expect_equal(spec$tier, "uncommon", info = member)
+    base_selection <- all_intervals[[base]]$selection
+    base_selection$concept <- NULL
+    expect_equal(spec$selection, c(list(concept = "metabolite_ratio"), base_selection), info = member)
+    expect_equal(spec$pptestcd_cdisc, member, info = member)
+    expect_equal(spec$pptest_cdisc, spec$desc, info = member)
+    expect_equal(
+      spec$pretty_name,
+      sprintf("Metabolite to parent ratio of %s", all_intervals[[base]]$pretty_name),
+      info = member
+    )
+    # SDTM limits PPTEST to 40 characters
+    expect_lte(nchar(spec$desc), 40)
+    expect_equal(
+      PKNCA.set.summary()[[member]]$description,
+      "geometric mean and geometric coefficient of variation",
+      info = member
+    )
+  }
+  expect_equal(all_intervals[["mr.auclast"]]$desc, "Metabolite to parent ratio of AUClast")
+  expect_equal(all_intervals[["mr.aucabove.predose.all"]]$desc, "Met/parent ratio of aucabove.predose.all")
+  expect_true("metabolite_ratio" %in% pknca_concepts())
+})
+
+test_that("a metabolite ratio uses the parent named by group_ref", {
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc_mr, conc ~ time | subject / analyte, concu = "ng/mL", timeu = "hr"),
+      intervals = intervals_mr,
+      group_ref = data.frame(analyte = "parent")
+    )
+  expect_message(
+    d_res <- as.data.frame(pk.nca(o_data)),
+    class = "pknca_message_secondary_ref_created"
+  )
+  d_mr <- d_res[startsWith(d_res$PPTESTCD, "mr."), ]
+  d_parent <- d_res[d_res$analyte == "parent", ]
+  d_metab <- d_res[d_res$analyte == "metab", ]
+  for (current_subject in 1:2) {
+    for (base in c("auclast", "cmax")) {
+      expect_equal(
+        d_mr$PPORRES[d_mr$subject == current_subject & d_mr$PPTESTCD == paste0("mr.", base)],
+        d_metab$PPORRES[d_metab$subject == current_subject & d_metab$PPTESTCD == base] /
+          d_parent$PPORRES[d_parent$subject == current_subject & d_parent$PPTESTCD == base],
+        info = paste(current_subject, base)
+      )
+    }
+  }
+  expect_equal(d_mr$PPORRES[d_mr$PPTESTCD == "mr.cmax"], c(3 / 10, 4 / 12))
+  expect_equal(unique(d_mr$analyte), "metab")
+  expect_equal(unique(d_mr$analyte_ref), "parent")
+  # Both analytes are in ng/mL, so the ratio is a fraction
+  expect_equal(unique(d_mr$PPORRESU), "fraction")
+})
+
+test_that("a metabolite ratio with no parent named is pknca_error_mr_needs_parent", {
+  o_conc <- PKNCAconc(d_conc_mr, conc ~ time | subject / analyte)
+  expect_error(
+    pk.nca(PKNCAdata(o_conc, intervals = intervals_mr)),
+    class = "pknca_error_mr_needs_parent",
+    regexp = "The metabolite ratio 'mr.auclast' needs its parent analyte as the reference"
+  )
+  # The class is also the general one for a secondary parameter without a
+  # reference
+  expect_error(
+    pk.nca(PKNCAdata(o_conc, intervals = intervals_mr)),
+    class = "pknca_error_secondary_needs_ref"
+  )
+  # A group_ref for other parameters only does not name the parent
+  expect_error(
+    pk.nca(PKNCAdata(
+      o_conc, intervals = intervals_mr,
+      group_ref = data.frame(parameter = "ratio.auclast", analyte = "parent")
+    )),
+    class = "pknca_error_mr_needs_parent"
+  )
+  # interval_add_secondary() with no reference and nothing to derive one from
+  expect_error(
+    interval_add_secondary(intervals_mr, param = "mr.auclast"),
+    class = "pknca_error_mr_needs_parent"
+  )
+})
+
+test_that("a metabolite ratio may name the parent's interval with its _ref column", {
+  intervals <- intervals_mr
+  intervals$interval_id <- c("parent", NA)
+  intervals$mr.auclast_ref <- c(NA, "parent")
+  intervals$mr.cmax <- FALSE
+  d_res <-
+    as.data.frame(pk.nca(PKNCAdata(PKNCAconc(d_conc_mr, conc ~ time | subject / analyte), intervals = intervals)))
+  expect_equal(
+    d_res$PPORRES[d_res$PPTESTCD == "mr.auclast"],
+    d_res$PPORRES[d_res$PPTESTCD == "auclast" & d_res$analyte == "metab"] /
+      d_res$PPORRES[d_res$PPTESTCD == "auclast" & d_res$analyte == "parent"]
+  )
+})
+
+test_that("a name the metabolite ratio rule does not make says why", {
+  intervals <- intervals_mr
+  intervals$mr.aumclast <- c(FALSE, TRUE)
+  expect_error(
+    PKNCAdata(PKNCAconc(d_conc_mr, conc ~ time | subject / analyte), intervals = intervals),
+    class = "pknca_error_parameter_rule_ineligible",
+    regexp = "'mr.aumclast' is not a parameter:  'aumclast' is an AUMC"
+  )
+  intervals_cav <- intervals_mr
+  intervals_cav$mr.cav <- c(FALSE, TRUE)
+  expect_error(
+    PKNCAdata(PKNCAconc(d_conc_mr, conc ~ time | subject / analyte), intervals = intervals_cav),
+    class = "pknca_error_parameter_rule_ineligible",
+    regexp = "the current name \\('mr.cav.last'\\)"
+  )
+})
+
+test_that("an intervals row covering every analyte gives NA metabolite ratios, the metabolite's included", {
+  # The row covers the parent too, so its own group matches group_ref.  This
+  # pins the rule as built for every secondary parameter; judging such a row
+  # group by group would change it.
+  intervals_all <- data.frame(start = 0, end = 8, auclast = TRUE, cmax = TRUE, mr.cmax = TRUE)
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc_mr, conc ~ time | subject / analyte),
+      intervals = intervals_all,
+      group_ref = data.frame(analyte = "parent")
+    )
+  expect_warning(
+    d_res <- as.data.frame(pk.nca(o_data)),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  d_mr <- d_res[d_res$PPTESTCD == "mr.cmax", ]
+  expect_equal(nrow(d_mr), 4)
+  expect_true(all(is.na(d_mr$PPORRES)))
+  expect_true(all(grepl("The interval's own group matches `group_ref`, so there is no distinct reference", d_mr$exclude, fixed = TRUE)))
+  expect_setequal(d_mr$analyte, c("parent", "metab"))
+})
+
 test_that("param_pattern selects what it selected before the new ratios were registered", {
   all_params <- setdiff(names(get.interval.cols()), c("start", "end"))
   new_members <- names(PKNCA:::parameter_rule_members_new())
-  expect_equal(length(new_members), 32)
+  expect_equal(length(new_members), 70)
   before <- setdiff(all_params, new_members)
   for (base in strsplit(pknca_parameter_rules()$bases, split = ", ", fixed = TRUE)[[1]]) {
     for (pattern in c(base, paste0("^", gsub(".", "[.]", base, fixed = TRUE), "$"))) {
@@ -362,11 +526,73 @@ test_that("param_pattern selects what it selected before the new ratios were reg
 test_that("a ratio has its base's route, sample type, dosing, and sparse classification", {
   tbl <- pknca_parameter_table()
   rownames(tbl) <- tbl$parameter
-  for (base in strsplit(pknca_parameter_rules()$bases, split = ", ", fixed = TRUE)[[1]]) {
-    member <- paste0("ratio.", base)
-    for (field in c("route", "sample_type", "dosing", "sparse")) {
-      expect_identical(tbl[member, field], tbl[base, field], info = paste(member, field))
+  rules <- pknca_parameter_rules()
+  for (i in seq_len(nrow(rules))) {
+    for (base in strsplit(rules$bases[i], split = ", ", fixed = TRUE)[[1]]) {
+      member <- paste0(rules$prefix[i], ".", base)
+      for (field in c("route", "sample_type", "dosing", "sparse")) {
+        expect_identical(tbl[member, field], tbl[base, field], info = paste(member, field))
+      }
     }
   }
   expect_equal(tbl["ratio.ceoi", "route"], "iv_infusion")
+  expect_equal(tbl["mr.ceoi", "route"], "iv_infusion")
+})
+
+# Every result of the rule-built ratios (ratio.* and mr.*) of the metabolite
+# to the parent, with the parent's concentrations `conc_parent` and the
+# metabolite's `conc_metab`
+rule_ratio_results <- function(conc_parent, conc_metab) {
+  members <- grep("^(ratio|mr)[.]", names(get.interval.cols()), value = TRUE)
+  members <- members[vapply(members, function(x) identical(get.interval.cols()[[x]]$FUN, "pk.calc.ratio"), TRUE)]
+  # The ratios of the amount excreted need a urine collection
+  members <- setdiff(members, c("ratio.ae", "mr.ae"))
+  time <- c(0, 1, 2, 4, 8, 12, 24)
+  d_conc <-
+    rbind(
+      data.frame(analyte = "parent", time = time, conc = conc_parent),
+      data.frame(analyte = "M1", time = time, conc = conc_metab)
+    )
+  intervals <- data.frame(analyte = c("parent", "M1"), start = 0, end = 24)
+  for (member in members) {
+    intervals[[member]] <- c(FALSE, TRUE)
+  }
+  # Every member on one row mixes AUC bases, and the parent's row requests
+  # nothing of its own, which are warned about and expected here
+  d_res <-
+    suppressWarnings(suppressMessages({
+      o_data <-
+        PKNCAdata(
+          PKNCAconc(d_conc, conc ~ time | analyte),
+          PKNCAdose(data.frame(time = 0, dose = 100), dose ~ time),
+          intervals = intervals, group_ref = data.frame(analyte = "parent")
+        )
+      as.data.frame(pk.nca(o_data))
+    }))
+  d_res[d_res$PPTESTCD %in% members, ]
+}
+
+test_that("every rule-built ratio that is NA with a reference present says why", {
+  profile <- c(0, 6, 8, 6, 4, 2.5, 1)
+  cases <-
+    list(
+      zero_reference = list(parent = rep(0, 7), metab = profile),
+      missing_reference = list(parent = rep(NA_real_, 7), metab = profile),
+      missing_own = list(parent = profile, metab = rep(NA_real_, 7))
+    )
+  for (current in names(cases)) {
+    d_ratio <- rule_ratio_results(cases[[current]]$parent, cases[[current]]$metab)
+    # Every member is reported:  38 bases, each with a ratio and a metabolite
+    # ratio, less those of the amount excreted
+    expect_equal(length(unique(d_ratio$PPTESTCD)), 74, info = current)
+    expect_true(any(is.na(d_ratio$PPORRES)), info = current)
+    without_reason <- d_ratio$PPTESTCD[is.na(d_ratio$PPORRES) & is.na(d_ratio$exclude)]
+    expect_equal(without_reason, character(0), info = current)
+  }
+  # The zero reference gives its own reason
+  d_zero <- rule_ratio_results(rep(0, 7), profile)
+  expect_equal(
+    d_zero$exclude[d_zero$PPTESTCD %in% c("ratio.cmax", "mr.cmax", "mr.auclast")],
+    rep("The reference is zero or negative", 3)
+  )
 })

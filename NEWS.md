@@ -440,6 +440,31 @@ the generated intervals:
     PKNCA was loaded.  The message of those errors, which lists the names that
     are not allowed, now ends with that reason for each such name.
 
+* A ratio (`ratio.*`, and the metabolite ratios `mr.*` below) whose reference
+  is zero or negative is `NA` with the reason "The reference is zero or
+  negative" in the `exclude` column, where it was `NA` with none
+  (@billdenney; PR number to add).  `pk.calc.ratio()` gives that reason for a
+  single value.  A missing reference carries its own reason, as before.
+
+* A metabolite to parent ratio is available as `mr.<base>` for the same 38
+  bases as `ratio.<base>` (@billdenney; PR number to add).  Its reference is the
+  same interval of the parent analyte, named with `group_ref` in `PKNCAdata()`
+  (for example, `group_ref = data.frame(PCTEST = "parent")`) or with a
+  `mr.<base>_ref` pointer; without either, requesting one is
+  `pknca_error_mr_needs_parent` (also a `pknca_error_secondary_needs_ref`).  Its
+  concept is the new `"metabolite_ratio"`, its `PPTESTCD` is its name, and it is
+  summarized by the geometric mean and geometric CV.  The 38 members are
+  registered when PKNCA is loaded, after the 32 new ratios and before the
+  earlier names, so `get.interval.cols()`, `pknca_parameter_table()`,
+  `pknca_interval_table()`, the generated intervals, and the units table have
+  38 more parameters; none is requested by default.  As for the ratios, a
+  metabolite ratio has its base's route, dosing, and sample type, and
+  `param_pattern` selects it only when the pattern does not also select its
+  base.  A metabolite ratio
+  of two analytes in the same mass units is the ratio of the masses, and its
+  units are "fraction"; the molar form (`"mol/mol"`, through per-analyte units
+  tables) is not yet available.
+
 * `set_intervals()` adds rows to the units table that `PKNCAdata()` built for a
   requested parameter that has none, such as one registered with
   `add.interval.col()` after the data object was built (@billdenney; PR number
