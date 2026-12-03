@@ -15,6 +15,43 @@ aucintegrate_inf <- function(clast, tlast, lambda.z) {
   clast/lambda.z
 }
 
+#' Integrate the area above a concentration within each interval
+#'
+#' @param conc.1,conc.2 The concentration at `time.1` and `time.2`
+#' @param time.1,time.2 The time at the start and end of each interval
+#' @param conc_above The concentration to integrate above
+#' @returns The area between the interpolated concentrations and `conc_above`
+#'   while the concentration is above `conc_above`
+#' @keywords Internal
+#' @name aucaboveintegrate
+NULL
+
+#' @rdname aucaboveintegrate
+aucaboveintegrate_linear <- function(conc.1, conc.2, time.1, time.2, conc_above) {
+  conc_high <- pmax(conc.1, conc.2)
+  conc_low <- pmin(conc.1, conc.2)
+  conc_floor <- pmax(conc_low, conc_above)
+  fraction_above <-
+    ifelse(conc_low >= conc_above, 1, (conc_high - conc_floor)/(conc_high - conc_low))
+  ret <- (time.2 - time.1) * fraction_above * ((conc_high + conc_floor)/2 - conc_above)
+  ifelse(conc_high > conc_above, ret, 0)
+}
+
+#' @rdname aucaboveintegrate
+aucaboveintegrate_log <- function(conc.1, conc.2, time.1, time.2, conc_above) {
+  ret <- aucaboveintegrate_linear(conc.1, conc.2, time.1, time.2, conc_above)
+  conc_high <- pmax(conc.1, conc.2)
+  conc_low <- pmin(conc.1, conc.2)
+  mask_log <- conc_low > 0 & conc_high > conc_low & conc_high > conc_above
+  conc_high <- conc_high[mask_log]
+  conc_low <- conc_low[mask_log]
+  conc_floor <- pmax(conc_low, conc_above)
+  time_per_log <- (time.2 - time.1)[mask_log]/log(conc_high/conc_low)
+  ret[mask_log] <-
+    time_per_log * (conc_high - conc_floor - conc_above*log(conc_high/conc_floor))
+  ret
+}
+
 aumcintegrate_linear <- function(conc.1, conc.2, time.1, time.2) {
   (time.2-time.1) * (conc.2*time.2+conc.1*time.1)/2
 }
