@@ -8,6 +8,14 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `pk.calc.aucabove()`, and so `aucabove.predose.all` and
+  `aucabove.trough.all`, now interpolates the time when the concentration
+  crosses the threshold, and uses log interpolation on the measured
+  concentrations (@SAUMYARSH, #696).  Measured concentrations below the
+  threshold are no longer treated as BLQ, so a trough between two peaks is no
+  longer dropped.  Results change when a profile crosses the threshold, and
+  for log intervals when the threshold is not zero.
+
 * A negative numeric dose amount is an error (`pknca_error_dose_negative`,
   naming the first rows and their count), in `PKNCAdose()` and again in
   `pk.nca()` for a dose made negative later, for example by `mutate()`
