@@ -54,7 +54,8 @@ The default of \code{NULL} writes nothing, so the \code{ref_vary} given to
 \code{\link[=PKNCAdata]{PKNCAdata()}} applies, and \code{character(0)} declares that no column may
 differ (overriding that default).}
 
-\item{...}{Ignored.}
+\item{...}{Not used; giving any argument here is an error
+(\code{pknca_error_unknown_argument}).}
 }
 \value{
 The input with the parameter requested and the linkage columns set,
@@ -178,6 +179,8 @@ Other Interval specifications:
 \code{\link[=pknca_concepts]{pknca_concepts()}},
 \code{\link[=pknca_interval_table]{pknca_interval_table()}},
 \code{\link[=pknca_match_route]{pknca_match_route()}},
+\code{\link[=pknca_parameter_renames]{pknca_parameter_renames()}},
+\code{\link[=pknca_parameter_rules]{pknca_parameter_rules()}},
 \code{\link[=pknca_parameter_table]{pknca_parameter_table()}},
 \code{\link[=pknca_presets]{pknca_presets()}},
 \code{\link[=pknca_ref]{pknca_ref()}}

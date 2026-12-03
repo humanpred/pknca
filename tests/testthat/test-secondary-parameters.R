@@ -56,14 +56,16 @@ test_that("pknca_ref() marks a parameter and validates its input", {
 test_that("declaring pknca_ref() arguments does not change the secondary set", {
   tbl <- pknca_parameter_table()
   expect_equal(
-    sort(setdiff(tbl$parameter[tbl$secondary], names(deprecated_renamed_parameters))),
+    sort(setdiff(tbl$parameter[tbl$secondary], names(parameter_renames()))),
     sort(c(
       "f.inf.obs", "f.inf.pred", "f.last", "f.all", "f.int.last", "f.int.all",
       "f.int.inf.obs", "f.int.inf.pred",
       "clr.last", "clr.all", "clr.inf.obs", "clr.inf.pred",
       "clr.int.last", "clr.int.all", "clr.int.inf.obs", "clr.int.inf.pred",
-      "ratio.cmax", "ratio.auclast", "ratio.aucinf.obs", "ratio.aucinf.pred",
-      "ratio.aucint.last", "ratio.aucint.all"
+      # Every ratio and metabolite ratio the rules make (see
+      # test-parameter-rules.R)
+      paste0("ratio.", strsplit(pknca_parameter_rules()$bases[1], split = ", ", fixed = TRUE)[[1]]),
+      paste0("mr.", strsplit(pknca_parameter_rules()$bases[2], split = ", ", fixed = TRUE)[[1]])
     ))
   )
   # A pknca_ref() in the formalsmap is by itself enough to be secondary
@@ -1028,8 +1030,10 @@ test_that("pk.calc.ratio() divides the test value by the reference value", {
   expect_equal(pk.calc.ratio(10, 20), 0.5)
   expect_equal(pk.calc.ratio(3, 1.5), 2)
   # A ratio to a reference that is not above zero is not interpretable
-  expect_equal(pk.calc.ratio(10, 0), NA_real_)
-  expect_equal(pk.calc.ratio(10, -5), NA_real_)
+  expect_equal(pk.calc.ratio(10, 0), structure(NA_real_, exclude = "The reference is zero or negative"))
+  expect_equal(pk.calc.ratio(10, -5), structure(NA_real_, exclude = "The reference is zero or negative"))
+  # A longer result has no reason, which would also describe its values
+  expect_equal(pk.calc.ratio(c(10, 10), c(0, 5)), c(NA, 2))
   expect_equal(pk.calc.ratio(10, NA_real_), NA_real_)
   expect_equal(pk.calc.ratio(NA_real_, 20), NA_real_)
 })
@@ -1124,6 +1128,86 @@ test_that("interval_add_secondary() creates one reference per test interval", {
   expect_equal(intervals_linked$start, c(0, 24, 0, 24))
   expect_equal(intervals_linked$interval_id, c(NA, NA, "ref1", "ref2"))
   expect_equal(intervals_linked$clr.last_ref, c("ref1", "ref2", NA, NA))
+})
+
+# Automatically generated intervals have one row per subject and dosing
+# interval, so `reference = data.frame(start = 0, end = 12)` matches one row per
+# subject; each subject's later interval must take its own subject's reference,
+# since the calculation reads the group values of the row it points at.
+#   linear auclast, subject 1:  0-12 = (0+10)/2*2 + (10+2)/2*10 = 70
+#                               12-24 = (2+12)/2*2 + (12+4)/2*10 = 94
+#   subject 2:                  0-12 = (0+20)/2*2 + (20+2)/2*10 = 130
+test_that("interval_add_secondary() links generated per-subject intervals to their own subject", {
+  d_conc_md <-
+    data.frame(
+      subject = rep(1:2, each = 5),
+      time = rep(c(0, 2, 12, 14, 24), 2),
+      conc = c(0, 10, 2, 12, 4, 0, 20, 2, 12, 4)
+    )
+  d_dose_md <- data.frame(subject = rep(1:2, each = 2), time = rep(c(0, 12), 2), dose = 1)
+  o_data_md <-
+    PKNCAdata(
+      PKNCAconc(d_conc_md, conc~time|subject), PKNCAdose(d_dose_md, dose~time|subject),
+      options = list(auc.method = "linear")
+    )
+  # The generated intervals are a tibble without an `interval_id` column
+  expect_s3_class(o_data_md$intervals, "tbl_df")
+  expect_false("interval_id" %in% names(o_data_md$intervals))
+  expect_no_warning(
+    o_data_linked <-
+      interval_add_secondary(
+        o_data_md, param = "ratio.auclast", reference = data.frame(start = 0, end = 12)
+      )
+  )
+  expect_equal(o_data_linked$intervals$subject, c(1L, 1L, 2L, 2L))
+  expect_equal(o_data_linked$intervals$start, c(0, 12, 0, 12))
+  expect_equal(o_data_linked$intervals$interval_id, c("ref1", NA, "ref2", NA))
+  expect_equal(o_data_linked$intervals$ratio.auclast_ref, c(NA, "ref1", NA, "ref2"))
+  expect_equal(o_data_linked$intervals$ratio.auclast, c(FALSE, TRUE, FALSE, TRUE))
+  d_res <- suppressWarnings(as.data.frame(pk.nca(o_data_linked)))
+  d_ratio <- d_res[d_res$PPTESTCD %in% "ratio.auclast", ]
+  expect_equal(d_ratio$subject, 1:2)
+  expect_equal(d_ratio$PPORRES, c(94/70, 94/130))
+})
+
+# A group column named in `ref_vary` may differ between the interval and its
+# reference, so it does not take part in choosing among the reference rows:  in
+# this crossover subject 1 received the reference in period 1 and subject 2 in
+# period 2, and each test profile takes its own subject's reference.
+test_that("interval_add_secondary() picks the subject's own reference across varying groups", {
+  d_conc_xo <-
+    data.frame(
+      subject = rep(1:2, each = 6),
+      period = rep(rep(1:2, each = 3), 2),
+      treatment = c(rep(c("ref", "test"), each = 3), rep(c("test", "ref"), each = 3)),
+      time = 0:2,
+      conc = c(0, 10, 5, 0, 6, 3, 0, 9, 4, 0, 20, 8)
+    )
+  d_dose_xo <- unique(d_conc_xo[, c("subject", "period", "treatment")])
+  d_dose_xo$time <- 0
+  d_dose_xo$dose <- 1
+  o_data_xo <-
+    PKNCAdata(
+      PKNCAconc(d_conc_xo, conc~time|treatment+period+subject),
+      PKNCAdose(d_dose_xo, dose~time|treatment+period+subject),
+      intervals =
+        data.frame(
+          subject = c(1, 1, 2, 2), period = c(1, 2, 1, 2),
+          treatment = c("ref", "test", "test", "ref"),
+          start = 0, end = Inf, cmax = TRUE
+        )
+    )
+  o_data_linked <-
+    interval_add_secondary(
+      o_data_xo, param = "ratio.cmax", reference = data.frame(treatment = "ref"),
+      ref_vary = "period"
+    )
+  expect_equal(o_data_linked$intervals$interval_id, c("ref1", NA, NA, "ref2"))
+  expect_equal(o_data_linked$intervals$ratio.cmax_ref, c(NA, "ref1", "ref2", NA))
+  d_res <- as.data.frame(pk.nca(o_data_linked))
+  d_ratio <- d_res[d_res$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(d_ratio$subject, c(1, 2))
+  expect_equal(d_ratio$PPORRES, c(6/10, 9/20))
 })
 
 # A created reference row is a new interval:  it carries the columns of the
@@ -2204,7 +2288,7 @@ test_that("group_ref directs a metabolite ratio to the parent analyte", {
         class = "pknca_warning_secondary_auto_reference"
       )
     )
-  expect_match(warning_text, "own group matches `group_ref`", fixed = TRUE)
+  expect_match(warning_text, "The profile is the reference itself (it matches `group_ref`)", fixed = TRUE)
   d_res <- as.data.frame(res)
   # auclast(parent) = (10+6)/2*12 + (6+2)/2*12 = 144
   # auclast(metabolite) = (4+3)/2*12 + (3+1)/2*12 = 66
@@ -2217,10 +2301,9 @@ test_that("group_ref directs a metabolite ratio to the parent analyte", {
   )
   # The parent has no parent of its own
   expect_true(is.na(d_ratio$PPORRES[d_ratio$PCTEST %in% "midazolam"]))
-  expect_match(
+  expect_equal(
     d_ratio$exclude[d_ratio$PCTEST %in% "midazolam"],
-    "own group matches `group_ref`",
-    fixed = TRUE
+    "The profile is the reference itself (it matches `group_ref`)"
   )
 })
 
@@ -2247,7 +2330,19 @@ test_that("a reference needing a column the intervals lack says to add it", {
   d_clr <- d_res[d_res$PPTESTCD %in% "clr.last", ]
   expect_equal(nrow(d_clr), 2L)
   expect_true(all(is.na(d_clr$PPORRES)))
-  expect_true(all(grepl("PCSPEC", d_clr$exclude, fixed = TRUE)))
+  # The row does not calculate the plasma AUC, so the reference cannot be
+  # within it; the plasma profile is a reference itself.  Each group gives its
+  # own reason.
+  d_clr <- d_clr[order(d_clr$PCSPEC), ]
+  expect_equal(
+    d_clr$exclude,
+    c(
+      "The profile is the reference itself (it has no collection volume)",
+      "Add 'PCSPEC' to the intervals so the reference can be expressed, or set 'clr.last_ref'"
+    )
+  )
+  # Nothing is calculated that the row did not request
+  expect_setequal(unique(d_res$PPTESTCD), c("ae", "clr.last"))
 })
 
 # 5.7.9: the finder only fires where the alternative is the needs-reference
@@ -2612,9 +2707,9 @@ test_that("group_ref that excludes every candidate says so", {
   )
 })
 
-# One interval row carries one pointer, so every group it applies to has to
-# reach the same reference
-test_that("groups of one interval needing different references fail the row", {
+# One interval row is judged group by group, so its groups may have different
+# references
+test_that("groups of one interval needing different references each get their own", {
   d_split <-
     rbind(
       d_conc_sec,
@@ -2630,18 +2725,32 @@ test_that("groups of one interval needing different references fail the row", {
   o_conc_split <- PKNCAconc(d_split, conc~time|PCSPEC+subject, volume = "vol")
   o_data_split <-
     PKNCAdata(o_conc_split, intervals = intervals_sec_urine, options = list(auc.method = "linear"))
-  warning_text <-
-    conditionMessage(
-      expect_warning(
+  # One reference interval for each sample type, each announced
+  expect_no_warning(
+    expect_message(
+      expect_message(
         res <- muffle_interval_warnings(pk.nca(o_data_split)),
-        class = "pknca_warning_secondary_auto_reference"
-      )
+        regexp = "created reference interval 'autoref1' (PCSPEC=plasma, 0-24)",
+        fixed = TRUE,
+        class = "pknca_message_secondary_ref_created"
+      ),
+      regexp = "created reference interval 'autoref2' (PCSPEC=serum, 0-24)",
+      fixed = TRUE,
+      class = "pknca_message_secondary_ref_created"
     )
-  expect_match(warning_text, "need different reference profiles", fixed = TRUE)
-  expect_match(warning_text, "PCSPEC=plasma", fixed = TRUE)
-  expect_match(warning_text, "PCSPEC=serum", fixed = TRUE)
+  )
   d_res <- as.data.frame(res)
-  expect_true(all(is.na(d_res$PPORRES[d_res$PPTESTCD %in% "clr.last"])))
+  d_clr <- d_res[d_res$PPTESTCD %in% "clr.last", ]
+  d_clr <- d_clr[order(d_clr$subject), ]
+  # ae(urine) = 2*100 + 1*150 = 350 for both subjects; auclast(plasma,
+  # subject 1) = 144; auclast(serum, subject 2) = (9+5)/2*12 + (5+2)/2*12 = 126
+  expect_equal(d_clr$PPORRES, c(350/144, 350/126))
+  expect_equal(d_clr$PCSPEC_ref, c("plasma", "serum"))
+  expect_equal(
+    d_clr$PPANMETH,
+    c("Reference interval: PCSPEC=plasma, 0-24", "Reference interval: PCSPEC=serum, 0-24")
+  )
+  expect_equal(d_clr$exclude, c(NA_character_, NA_character_))
 })
 
 # Group values may be factors, and the intervals hold their labels
@@ -2757,6 +2866,272 @@ period_values <- function(d_res, param) {
   d_param <- d_res[d_res$PPTESTCD %in% param, ]
   d_param$PPORRES[order(d_param$subject)]
 }
+
+test_that("references within one row that differ in their columns share one announced interval", {
+  # The reference is the parent in plasma:  the metabolite in plasma differs
+  # from it in the analyte, the metabolite in serum in the analyte and the
+  # matrix, and the parent in serum in the matrix.  The intervals have neither
+  # column, so every reference is within the row.
+  d_conc <-
+    data.frame(
+      subject = 1,
+      analyte = rep(c("parent", "M1", "parent", "M1"), each = 3),
+      matrix = rep(c("plasma", "plasma", "serum", "serum"), each = 3),
+      time = rep(c(0, 1, 2), 4),
+      conc = c(0, 10, 5, 0, 2, 1, 0, 8, 4, 0, 4, 3)
+    )
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | analyte + matrix + subject),
+      intervals = data.frame(start = 0, end = 24, cmax = TRUE, ratio.cmax = TRUE),
+      group_ref = data.frame(analyte = "parent", matrix = "plasma")
+    )
+  messages <- capture_messages(d_res <- as.data.frame(pk.nca(o_data)))
+  expect_equal(
+    messages,
+    "Secondary parameter 'ratio.cmax': using (analyte=parent, 0-24) as the reference interval 'autoref1'."
+  )
+  d_ratio <- d_res[d_res$PPTESTCD == "ratio.cmax", ]
+  d_ratio <- d_ratio[order(d_ratio$matrix, d_ratio$analyte), ]
+  expect_equal(d_ratio$PPORRES, c(2/10, NA, 4/10, 8/10))
+  expect_equal(d_ratio$analyte_ref, c("parent", NA, "parent", "parent"))
+  expect_equal(d_ratio$matrix_ref, c("plasma", NA, "plasma", "plasma"))
+})
+
+# Renal clearance of a urine collection of 350 over 0 to 24 hours against a
+# plasma profile of 10, 6, and 2 at 0, 12, and 24 hours (linear AUC 144):
+# 350/144
+clr_profile <- function(subject, sample_type) {
+  if (sample_type == "urine") {
+    data.frame(subject = subject, PCSPEC = "urine", time = c(0, 24), conc = c(0, 350), vol = 1)
+  } else {
+    data.frame(subject = subject, PCSPEC = sample_type, time = c(0, 12, 24), conc = c(10, 6, 2), vol = NA_real_)
+  }
+}
+
+# clr.last of the urine rows of the data `d_conc` grouped by `formula`, in
+# subject order (when there is a subject column)
+clr_urine_results <- function(d_conc, formula, intervals, group_ref = NULL, ...) {
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, formula, volume = "vol", ...),
+      intervals = intervals, group_ref = group_ref,
+      options = list(auc.method = "linear")
+    )
+  d_res <- as.data.frame(suppressWarnings(suppressMessages(pk.nca(o_data))))
+  d_clr <- d_res[d_res$PPTESTCD == "clr.last" & d_res$PCSPEC == "urine", ]
+  if ("subject" %in% names(d_clr)) {
+    d_clr <- d_clr[order(d_clr$subject), ]
+  }
+  d_clr
+}
+
+test_that("a profile differing in the subject column alone is the subject's own, when that column is the sample type", {
+  intervals_urine <- data.frame(PCSPEC = "urine", start = 0, end = 24, ae = TRUE, clr.last = TRUE)
+  # The only group column is the sample type, so it is the subject column
+  d_one <- rbind(clr_profile(1, "plasma"), clr_profile(1, "urine"))
+  d_one$subject <- NULL
+  d_clr <- clr_urine_results(d_one, conc ~ time | PCSPEC, intervals_urine)
+  expect_equal(d_clr$PPORRES, 350/144)
+  expect_equal(d_clr$PPANMETH, "Reference interval: PCSPEC=plasma, 0-24")
+  # Grouped by subject then sample type, the subject column is the sample type
+  d_two <- rbind(clr_profile(1, "plasma"), clr_profile(1, "urine"), clr_profile(2, "plasma"), clr_profile(2, "urine"))
+  for (subject_arg in list(NULL, "subject")) {
+    d_clr <-
+      if (is.null(subject_arg)) {
+        clr_urine_results(d_two, conc ~ time | subject + PCSPEC, intervals_urine)
+      } else {
+        clr_urine_results(d_two, conc ~ time | subject + PCSPEC, intervals_urine, subject = subject_arg)
+      }
+    expect_equal(d_clr$PPORRES, rep(350/144, 2), info = paste(subject_arg))
+    expect_equal(d_clr$PPANMETH, rep("Reference interval: PCSPEC=plasma, 0-24", 2), info = paste(subject_arg))
+  }
+  # A profile differing in the subject column and in another is another
+  # subject's:  subject 2 has no plasma, and subject 1's is not used
+  d_no_plasma <- rbind(clr_profile(1, "plasma"), clr_profile(1, "urine"), clr_profile(2, "urine"))
+  d_clr <- clr_urine_results(d_no_plasma, conc ~ time | subject + PCSPEC, intervals_urine)
+  expect_equal(d_clr$PPORRES, c(350/144, NA))
+  expect_equal(
+    d_clr$exclude,
+    c(NA, "No reference profile is available for subject=2, PCSPEC=urine (a reference is the subject's own profile)")
+  )
+  # The same with the subject column last and plasma named by group_ref
+  d_serum <- rbind(clr_profile(1, "plasma"), clr_profile(1, "urine"), clr_profile(2, "serum"), clr_profile(2, "urine"))
+  d_clr <-
+    clr_urine_results(
+      d_serum, conc ~ time | PCSPEC + subject, cbind(subject = c(1, 2), intervals_urine),
+      group_ref = data.frame(PCSPEC = "plasma")
+    )
+  expect_equal(d_clr$PPORRES, c(350/144, NA))
+  expect_equal(
+    d_clr$exclude,
+    c(NA, "No reference profile is available for PCSPEC=urine, subject=2 (a reference is the subject's own profile)")
+  )
+})
+
+test_that("with the subject as the only group column, another subject's plasma is not within the row", {
+  # Nothing tells a subject from a sample type here:  the urine subject's
+  # reference would be the other subject's plasma, which the row does not
+  # calculate, so the reason asks for the column that would name it
+  d_conc <- rbind(clr_profile(1, "plasma"), clr_profile(2, "urine"))
+  d_conc$PCSPEC <- NULL
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject, volume = "vol"),
+      intervals = data.frame(start = 0, end = 24, ae = TRUE, clr.last = TRUE),
+      options = list(auc.method = "linear")
+    )
+  d_res <- as.data.frame(suppressWarnings(suppressMessages(pk.nca(o_data))))
+  d_clr <- d_res[d_res$PPTESTCD == "clr.last", ]
+  d_clr <- d_clr[order(d_clr$subject), ]
+  expect_equal(d_clr$PPORRES, c(NA_real_, NA_real_))
+  expect_equal(
+    d_clr$exclude,
+    c(
+      "The profile is the reference itself (it has no collection volume)",
+      "Add 'subject' to the intervals so the reference can be expressed, or set 'clr.last_ref'"
+    )
+  )
+})
+
+test_that("two spot samples of one subject tie as the reference of its urine, and are references themselves", {
+  d_conc <- rbind(clr_profile(1, "plasma"), clr_profile(1, "serum"), clr_profile(1, "urine"))
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | PCSPEC + subject, volume = "vol"),
+      intervals = data.frame(start = 0, end = 24, ae = TRUE, clr.last = TRUE),
+      options = list(auc.method = "linear")
+    )
+  expect_warning(
+    d_res <- as.data.frame(suppressMessages(pk.nca(o_data))),
+    regexp = "give `group_ref` to PKNCAdata()",
+    fixed = TRUE,
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  d_clr <- d_res[d_res$PPTESTCD == "clr.last", ]
+  d_clr <- d_clr[order(d_clr$PCSPEC), ]
+  expect_equal(
+    d_clr$exclude,
+    c(
+      "The profile is the reference itself (it has no collection volume)",
+      "The profile is the reference itself (it has no collection volume)",
+      "More than one reference profile is equally close ((PCSPEC=plasma), (PCSPEC=serum))"
+    )
+  )
+  # group_ref resolves the tie.  The row covering every sample type does not
+  # calculate the plasma AUC, so it asks for the column that names the plasma
+  # interval; a row for the urine has its reference created
+  d_clr_ref <-
+    clr_urine_results(
+      d_conc, conc ~ time | PCSPEC + subject, data.frame(start = 0, end = 24, ae = TRUE, clr.last = TRUE),
+      group_ref = data.frame(PCSPEC = "plasma")
+    )
+  expect_equal(d_clr_ref$PPORRES, NA_real_)
+  expect_equal(d_clr_ref$exclude, "Add 'PCSPEC' to the intervals so the reference can be expressed, or set 'clr.last_ref'")
+  d_clr_urine <-
+    clr_urine_results(
+      d_conc, conc ~ time | PCSPEC + subject,
+      data.frame(PCSPEC = "urine", start = 0, end = 24, ae = TRUE, clr.last = TRUE),
+      group_ref = data.frame(PCSPEC = "plasma")
+    )
+  expect_equal(d_clr_urine$PPORRES, 350/144)
+})
+
+test_that("a spot-sample profile is the reference itself when only other subjects' profiles remain", {
+  # Three subjects with plasma, one with urine:  each plasma profile is a spot
+  # sample whose only other candidates belong to other subjects
+  d_conc <-
+    rbind(
+      data.frame(
+        subject = rep(1:3, each = 4), PCSPEC = "plasma",
+        time = rep(c(0, 1, 2, 4), 3), conc = rep(c(0, 10, 8, 4), 3), vol = NA_real_
+      ),
+      data.frame(subject = 1, PCSPEC = "urine", time = c(0, 4), conc = c(0, 50), vol = c(NA, 0.1))
+    )
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | PCSPEC + subject, volume = "vol"),
+      intervals = data.frame(start = 0, end = 4, clr.last = TRUE)
+    )
+  expect_warning(
+    d_res <- as.data.frame(muffle_interval_warnings(pk.nca(o_data))),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  d_clr <- d_res[d_res$PPTESTCD == "clr.last" & d_res$PCSPEC == "plasma", ]
+  expect_equal(d_clr$PPORRES, rep(NA_real_, 3))
+  expect_equal(d_clr$exclude, rep("The profile is the reference itself (it has no collection volume)", 3))
+})
+
+# A request alone on its row that no group can have a reference for:  the row
+# gives NA rows for the request, with the reason, on the base that the request
+# depends on.  Each subject's IV profile is in the other period, which the
+# intervals do not have, and another subject's IV profile in the same period is
+# not a candidate.
+test_that("a ratio requested alone with no expressible reference gives NA rows and its base", {
+  o_data <-
+    PKNCAdata(
+      o_conc_period,
+      intervals = data.frame(treatment = "oral", start = 0, end = 8, ratio.cmax = TRUE),
+      group_ref = data.frame(treatment = "iv")
+    )
+  expect_warning(
+    d_res <- as.data.frame(muffle_interval_warnings(pk.nca(o_data))),
+    regexp = "Add 'period' to the intervals",
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  expect_equal(sort(unique(d_res$PPTESTCD)), c("cmax", "ratio.cmax"))
+  d_ratio <- d_res[d_res$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(d_ratio$PPORRES, c(NA_real_, NA_real_))
+  expect_equal(
+    d_ratio$exclude,
+    rep("Add 'period' to the intervals so the reference can be expressed, or set 'ratio.cmax_ref'", 2)
+  )
+})
+
+test_that("adding the period to the intervals gives the crossover ratio its reference", {
+  # Each subject took the IV reference in the other period than the oral test
+  d_conc <-
+    rbind(
+      data.frame(subject = 1, treatment = "oral", period = 1, time = c(0, 1, 2, 4, 8), conc = c(0, 5, 4, 2, 1)),
+      data.frame(subject = 1, treatment = "iv", period = 2, time = c(0, 1, 2, 4, 8), conc = c(10, 8, 6, 3, 1)),
+      data.frame(subject = 2, treatment = "iv", period = 1, time = c(0, 1, 2, 4, 8), conc = c(12, 9, 6, 3, 1)),
+      data.frame(subject = 2, treatment = "oral", period = 2, time = c(0, 1, 2, 4, 8), conc = c(0, 6, 4, 2, 1))
+    )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | treatment + period + subject)
+  intervals_oral <- data.frame(treatment = "oral", start = 0, end = 8, cmax = TRUE, ratio.cmax = TRUE)
+  d_res <-
+    suppressMessages(as.data.frame(pk.nca(PKNCAdata(
+      o_conc, intervals = cbind(intervals_oral, period = c(1, 2)), group_ref = data.frame(treatment = "iv")
+    ))))
+  d_ratio <- d_res[d_res$PPTESTCD == "ratio.cmax", ]
+  d_ratio <- d_ratio[order(d_ratio$subject), ]
+  expect_equal(d_ratio$PPORRES, c(5/10, 6/12))
+  expect_equal(
+    d_ratio$PPANMETH,
+    c("Reference interval: treatment=iv, period=2, 0-8", "Reference interval: treatment=iv, period=1, 0-8")
+  )
+  # One row for both treatments and periods says the period differs, and
+  # declaring it in ref_vary gives the same ratios
+  intervals_all <- data.frame(start = 0, end = 8, cmax = TRUE, ratio.cmax = TRUE)
+  d_res_all <-
+    suppressWarnings(suppressMessages(as.data.frame(pk.nca(PKNCAdata(
+      o_conc, intervals = intervals_all, group_ref = data.frame(treatment = "iv")
+    )))))
+  d_all <- d_res_all[d_res_all$PPTESTCD == "ratio.cmax" & d_res_all$treatment == "oral", ]
+  d_all <- d_all[order(d_all$subject), ]
+  expect_equal(d_all$PPORRES, c(NA_real_, NA_real_))
+  expect_equal(
+    d_all$exclude[1],
+    "No reference profile is available for treatment=oral, period=1, subject=1:  the nearest (treatment=iv, period=2) also differs in 'period', which `group_ref` does not name (a column belongs in `ref_vary` only when the same subject's profile at another value of it is a valid reference, as another period of a crossover is)"
+  )
+  d_res_vary <-
+    suppressMessages(as.data.frame(pk.nca(PKNCAdata(
+      o_conc, intervals = intervals_all, group_ref = data.frame(treatment = "iv"), ref_vary = "period"
+    ))))
+  d_vary <- d_res_vary[d_res_vary$PPTESTCD == "ratio.cmax" & d_res_vary$treatment == "oral", ]
+  d_vary <- d_vary[order(d_vary$subject), ]
+  expect_equal(d_vary$PPORRES, c(5/10, 6/12))
+})
 
 test_that("a crossover reference in another period is not found without ref_vary", {
   intervals_f <-
@@ -2903,8 +3278,9 @@ test_that("an automatic link takes the reference from another period", {
     class = "pknca_message_secondary_ref_created"
   )
   expect_equal(period_values(as.data.frame(res), "f.inf.obs"), f_obs_period)
-  # Without ref_vary the two IV profiles are equally close to each oral one
-  # (one differs in the period, the other in the subject), so nothing is linked
+  # Without ref_vary the subject's IV profile differs in the period as well as
+  # the treatment, and another subject's IV profile is not a candidate, so
+  # nothing is linked
   o_data_tie <-
     PKNCAdata(
       o_conc_period, o_dose_period, intervals = intervals_auto,
@@ -3246,24 +3622,15 @@ find_two_periods <- function(intervals, ref_vary) {
   )
 }
 
-test_that("the finder does not take the interval's own profile in another period as a reference", {
-  # With the period varying, the plasma profile of the other period differs
-  # from the requesting one in nothing else:  it is the same profile at another
-  # time, not a reference.
-  expect_equal(
-    find_two_periods(intervals_two_periods, "period"),
-    "No reference profile is available for PCSPEC=plasma, period=1, subject=1; No reference profile is available for PCSPEC=plasma, period=2, subject=1"
-  )
-  # Without the period varying, the other period's plasma profile is the nearest
-  # candidate, one column away
-  expect_equal(
-    find_two_periods(intervals_two_periods, character(0)),
-    "Add 'period' to the intervals so the reference can be expressed, or set 'clr.last_ref'"
-  )
-  # A varying column the intervals carry is pinned, so it is a difference again
+test_that("a spot-sample profile requesting renal clearance is the reference itself in any period", {
+  # The plasma profile is what an interval collection references, whether or
+  # not the period varies and whether or not the intervals pin it
+  itself <- "The profile is the reference itself (it has no collection volume)"
+  expect_equal(find_two_periods(intervals_two_periods, "period"), itself)
+  expect_equal(find_two_periods(intervals_two_periods, character(0)), itself)
   intervals_pinned <- intervals_two_periods
   intervals_pinned$period <- 2
-  expect_equal(find_two_periods(intervals_pinned, "period"), list(period = 1L))
+  expect_equal(find_two_periods(intervals_pinned, "period"), itself)
 })
 
 test_that("a varying column the intervals carry is pinned by the reference interval", {
@@ -3340,4 +3707,24 @@ test_that("an empty data-level ref_vary is the same as none", {
   expect_null(o_data$ref_vary)
   printed <- utils::capture.output(print(o_data))
   expect_false(any(grepl(pattern = "ref_vary", x = printed, fixed = TRUE)))
+})
+
+test_that("interval_add_secondary() rejects arguments it does not take", {
+  expect_error(
+    interval_add_secondary(
+      intervals_sec_bare, param = "clr.last", reference = data.frame(PCSPEC = "plasma"),
+      start = 0
+    ),
+    class = "pknca_error_unknown_argument",
+    regexp = "interval_add_secondary\\(\\): start\\..*target_groups"
+  )
+  o_data_bare <- PKNCAdata(o_conc_sec, intervals = intervals_sec_bare)
+  expect_error(
+    interval_add_secondary(
+      o_data_bare, param = "clr.last", reference = data.frame(PCSPEC = "plasma"),
+      refid = "plasma"
+    ),
+    class = "pknca_error_unknown_argument",
+    regexp = "^Unknown argument\\(s\\) to interval_add_secondary\\(\\): refid\\.$"
+  )
 })
