@@ -833,7 +833,7 @@ test_that("pk.nca() explains the ceoi error for more than one dose row (#695)", 
 test_that("pk.calc.aucabove", {
   expect_equal(
     pk.calc.aucabove(conc = c(0:5, 1), time = 0:6, conc_above = 2),
-    pk.calc.auc.all(conc = c(0, 0, 0, 1:3, 0), time = 0:6)
+    structure(4.5 + (3 - 2*log(5/2))/log(5), method = "AUC: lin up/log down")
   )
 
   expect_equal(
@@ -897,6 +897,90 @@ test_that("pk.calc.cstart", {
     pk.calc.cstart(1:5, c(0, 0:3), 0),
     regexp = "Assertion on 'time' failed: Contains duplicated values, position 2."
   )
+})
+
+test_that("pk.calc.aucabove interpolates when the threshold is crossed (issue 696)", {
+  aucabove <- function(...) as.numeric(pk.calc.aucabove(...))
+  expect_equal(aucabove(conc = c(12, 8), time = 0:1, conc_above = 10, method = "linear"), 0.5)
+  expect_equal(aucabove(conc = c(8, 12), time = 0:1, conc_above = 10, method = "linear"), 0.5)
+  expect_equal(
+    aucabove(conc = c(12, 8), time = 0:1, conc_above = 10, method = "lin up/log down"),
+    (2 - 10*log(12/10))/log(12/8)
+  )
+  expect_equal(
+    aucabove(conc = c(20, 15), time = 0:1, conc_above = 10, method = "lin up/log down"),
+    5/log(20/15) - 10
+  )
+})
+
+test_that("pk.calc.aucabove matches numerical integration with several crossings (issue 696)", {
+  conc <- c(0, 6, 1, 8, 5, 3, 7, 2, 0.5, 0)
+  time <- c(0, 1, 2, 4, 5, 8, 9, 12, 16, 24)
+  width <- 0.001
+  time_mid <- seq(width/2, 24, by = width)
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    conc_mid <-
+      interp.extrap.conc(
+        conc = conc, time = time, time.out = time_mid, method = method, auc.type = "AUCall"
+      )
+    for (conc_above in c(0, 2, 4.5, 7.5)) {
+      expect_equal(
+        as.numeric(pk.calc.aucabove(conc = conc, time = time, conc_above = conc_above, method = method)),
+        sum(pmax(as.numeric(conc_mid) - conc_above, 0))*width,
+        tolerance = 1e-5,
+        info = paste(method, conc_above)
+      )
+    }
+    expect_equal(
+      pk.calc.aucabove(conc = conc, time = time, conc_above = 0, method = method),
+      pk.calc.auc.all(conc = conc, time = time, method = method)
+    )
+  }
+})
+
+test_that("pk.calc.aucabove keeps measured values below the threshold (issue 696)", {
+  aucabove <- function(...) as.numeric(pk.calc.aucabove(...))
+  expect_equal(
+    aucabove(conc = c(0, 4, 1, 4, 0), time = 0:4, conc_above = 2, method = "linear"),
+    1 + 2*2/3
+  )
+  expect_equal(
+    aucabove(conc = c(0, 4, NA, 4, 0), time = 0:4, conc_above = 2, method = "linear"),
+    5
+  )
+  expect_equal(
+    aucabove(conc = c(0, 4, 4, 0), time = 0:3, conc_above = 2, method = "linear", interval = c(0, 2)),
+    2.5
+  )
+  expect_equal(
+    aucabove(conc = c(0, 10, 10, 5), time = 0:3, conc_above = 2, method = "lin-log"),
+    3.2 + 8 + 5/log(2) - 2
+  )
+})
+
+test_that("pk.calc.aucabove works with negative values (issue 696)", {
+  aucabove <- function(...) as.numeric(pk.calc.aucabove(...))
+  for (method in c("linear", "lin up/log down")) {
+    expect_equal(
+      aucabove(conc = c(-5, 5, -5), time = 0:2, conc_above = 0, method = method), 2.5,
+      info = method
+    )
+    expect_equal(
+      aucabove(conc = c(-1, -3), time = 0:1, conc_above = -2, method = method), 0.25,
+      info = method
+    )
+    expect_equal(
+      aucabove(conc = c(0, 0, 0), time = 0:2, conc_above = -5, method = method), 10,
+      info = method
+    )
+  }
+})
+
+test_that("pk.calc.aucabove is zero when nothing is above the threshold", {
+  zero <- structure(0, exclude = "DO NOT EXCLUDE")
+  expect_equal(pk.calc.aucabove(conc = c(1, 2, 1), time = 0:2, conc_above = 5), zero)
+  expect_equal(pk.calc.aucabove(conc = c(2, 2, 2), time = 0:2, conc_above = 2), zero)
+  expect_equal(pk.calc.aucabove(conc = c(0, 0, 0), time = 0:2, conc_above = 5), zero)
 })
 
 test_that("pk.calc.aucabove rejects non-finite conc_above", {
