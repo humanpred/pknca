@@ -1280,6 +1280,10 @@ the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.ceoi()` gives a clear error, instead of R's "the condition has
+  length > 1", when an interval has more than one dose row.  Use a separate
+  interval for each infusion (@billdenney, #695).
+  
 * `pk.calc.time_above()` with `method = "lin up/log down"` now falls back to
   linear interpolation on falling segments that end at a negative value
   (@chenyangsu, #697).  Previously such segments matched neither the log-down
