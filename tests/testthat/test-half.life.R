@@ -1722,4 +1722,9 @@ test_that("pk.calc.half.life() names the input it refuses and keeps what gave a 
   expected <- pk.calc.half.life(conc, time, tmax = 1, tlast = 24)
   expect_equal(pk.calc.half.life(conc, time, tmax = TRUE, tlast = 24)$lambda.z, expected$lambda.z)
   expect_no_error(pk.calc.half.life(conc, time, tmax = factor("2"), tlast = 24))
+  # Equal concentrations return before manually.selected.points is used, so
+  # an invalid value there still gives that result
+  equal_conc <- pk.calc.half.life(conc = c(5, 5, 5, 5), time = 1:4, manually.selected.points = NA)
+  expect_equal(equal_conc$half.life, NA_real_)
+  expect_equal(attr(equal_conc, "exclude"), "No point variability in concentrations for half-life calculation")
 })
