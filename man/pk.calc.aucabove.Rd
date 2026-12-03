@@ -25,6 +25,11 @@ is \code{method} as described in the details section.}
 The AUC of the concentration above the limit
 }
 \description{
-Concentrations below the given concentration (\code{conc_above}) will be set
-to zero.
+The area is calculated between the concentration-time curve and \code{conc_above}
+while the curve is above \code{conc_above}. The times when the curve crosses
+\code{conc_above} are interpolated using the AUC calculation method.
+}
+\details{
+Logarithmic interpolation is only used between two positive concentrations
+that are not equal. Otherwise, linear interpolation is used.
 }
