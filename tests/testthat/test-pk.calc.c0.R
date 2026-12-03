@@ -93,3 +93,78 @@ test_that("pk.calc.c0.method.cmin", {
   expect_equal(pk.calc.c0.method.cmin(c(0, 2, 1, 0.5), 0:3), 0)
   expect_equal(pk.calc.c0.method.cmin(c(2, NA, 0.5), 3:5, time.dose=3), 0.5)
 })
+
+test_that("pk.calc.c0 with no measured concentration is NA in the default order", {
+  # Every method but set0 needs a measurement, and set0 would make up a C0 of 0
+  expect_warning(
+    expect_equal(pk.calc.c0(conc = c(NA, NA, NA), time = 0:2), structure(NA_real_, exclude = "All concentrations are missing")),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  # A lone missing concentration at the dose time
+  expect_warning(
+    expect_equal(pk.calc.c0(conc = NA_real_, time = 0), structure(NA_real_, exclude = "All concentrations are missing")),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  # With set0 listed explicitly, it is used
+  expect_warning(
+    expect_equal(pk.calc.c0(conc = c(NA, NA), time = 0:1, method = "set0"), 0),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_warning(
+    expect_equal(
+      pk.calc.c0(conc = c(NA, NA), time = 0:1, method = c("c0", "logslope", "c1", "cmin", "set0")),
+      0
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  # One measured concentration is enough for the default order:  c1 uses it
+  # after the missing one at the dose time, and a measured zero at the dose time
+  # is C0 through cmin
+  expect_equal(pk.calc.c0(conc = c(NA, 5), time = 0:1), 5)
+  expect_equal(pk.calc.c0(conc = c(0, NA), time = 0:1), 0)
+})
+
+test_that("c0 through pk.nca with no measured concentration is NA", {
+  d_conc <- data.frame(id = 1, time = 0:2, conc = NA_real_)
+  d_dose <- data.frame(id = 1, time = 0, dose = 1)
+  expect_warning(
+    o_data <-
+      PKNCAdata(
+        PKNCAconc(d_conc, conc ~ time | id),
+        PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+        intervals = data.frame(start = 0, end = 2, c0 = TRUE)
+      ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_warning(
+    res <- as.data.frame(suppressMessages(pk.nca(o_data))),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(res$PPTESTCD, "c0")
+  expect_equal(res$PPORRES, NA_real_)
+  expect_equal(res$exclude, "All concentrations are missing")
+})
+
+test_that("pk.calc.c0 with no measured concentration and check = FALSE is NA without a warning", {
+  # The all-missing warning comes from the checks of the inputs
+  expect_no_warning(
+    expect_equal(pk.calc.c0(conc = c(NA, NA), time = c(13, 16), time.dose = 12, check = FALSE), structure(NA_real_, exclude = "All concentrations are missing"))
+  )
+  expect_equal(pk.calc.c0(conc = c(NA, NA), time = c(13, 16), time.dose = 12, method = "set0", check = FALSE), 0)
+})
+
+test_that("aucivint is unchanged when every concentration after the bolus is missing", {
+  # pk.calc.auciv.int() calls pk.calc.c0() in the default order on the
+  # concentrations after the bolus once they are cleaned, and cleaning drops
+  # missing ones (or replaces them with a number), so it never sees an
+  # all-missing profile:  the interval has no concentration after the bolus
+  conc <- c(0, 20, 16, 13, 8, 5, NA, NA, NA)
+  time <- c(0, 1, 2, 4, 8, 12, 13, 16, 24)
+  expect_equal(
+    pk.calc.auciv.int(
+      conc = conc, time = time, start = 12, end = 24, time.dose = c(0, 12),
+      route = "intravascular", duration.dose = 0, auc = 100
+    ),
+    structure(NA_real_, exclude = "No concentration after the IV bolus dose in the interval")
+  )
+})
