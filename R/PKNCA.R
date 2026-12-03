@@ -39,6 +39,13 @@ utils::globalVariables(".")
   if (requireNamespace("units", quietly = TRUE)) {
     pknca_install_units()
   }
+  # The earlier names of the parameters come after every parameter, so a
+  # parameter registered once the package is loaded follows them
+  assign(
+    "interval.cols", interval_cols_aliases_last(get("interval.cols", envir = .PKNCAEnv)),
+    envir = .PKNCAEnv
+  )
+  interval_cols_clear_caches()
 } # nocov end
 
 #' Add the units that PKNCA accepts beyond those of udunits

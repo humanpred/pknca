@@ -18,7 +18,7 @@ test_that("sparse-derived parameters are each registered exactly once", {
   expect_equal(anyDuplicated(names(cols)), 0L)
   # Pin the registry size so that a lost or accumulating registration is
   # caught; update the value when a parameter is added or removed.
-  expect_length(cols, 325)
+  expect_length(cols, 395)
 })
 
 test_that("add.interval.col", {
@@ -584,7 +584,7 @@ test_that("every parameter's pretty name and description follow the naming rules
   expect_equal(names(desc)[grepl(pattern = "lambda", x = desc_without_name, ignore.case = TRUE)], character())
   # Each pretty name tells its parameter apart in a summary (a deprecated name
   # shares the pretty name of its replacement)
-  current <- pretty[setdiff(names(pretty), names(deprecated_renamed_parameters))]
+  current <- pretty[setdiff(names(pretty), names(parameter_renames()))]
   expect_equal(names(current)[duplicated(current) | duplicated(current, fromLast = TRUE)], character())
   # One space between words, no trailing period, and descriptions short enough
   # for SDTM

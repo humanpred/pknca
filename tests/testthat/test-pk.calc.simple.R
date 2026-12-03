@@ -606,7 +606,7 @@ test_that("every cav variant is its AUC divided by the interval duration", {
   # ones), so that a new variant is checked without editing this test
   all_cols <- get.interval.cols()
   not_dn <- grep("[.]dn$", names(all_cols), value = TRUE, invert = TRUE)
-  cav_params <- setdiff(grep("^cav", not_dn, value = TRUE), names(deprecated_renamed_parameters))
+  cav_params <- setdiff(grep("^cav", not_dn, value = TRUE), names(parameter_renames()))
   expect_true(length(cav_params) >= 12)
   auc_of <- vapply(lapply(all_cols[cav_params], `[[`, "formalsmap"), `[[`, "", "auc")
   d_conc <- as.data.frame(datasets::Indometh)[datasets::Indometh$Subject == 1, ]
@@ -639,9 +639,9 @@ test_that("every cav variant is its AUC divided by the interval duration", {
 test_that("cav is deprecated in favor of cav.last, which gives the same value", {
   # Every deprecated name points at a registered replacement that is not
   # itself deprecated
-  expect_equal(deprecated_renamed_parameters[c("cav", "cav.dn")], c(cav = "cav.last", cav.dn = "cav.last.dn"))
-  expect_true(all(deprecated_renamed_parameters %in% names(get.interval.cols())))
-  expect_true(all(names(deprecated_renamed_parameters) %in% names(get.interval.cols())))
+  expect_equal(parameter_renames()[c("cav", "cav.dn")], c(cav = "cav.last", cav.dn = "cav.last.dn"))
+  expect_true(all(parameter_renames() %in% names(get.interval.cols())))
+  expect_true(all(names(parameter_renames()) %in% names(get.interval.cols())))
 
   d_conc <- data.frame(conc = c(0, 2, 4, 3, 1), time = c(0, 1, 2, 4, 8))
   o_conc <- PKNCAconc(d_conc, conc ~ time)
@@ -653,7 +653,7 @@ test_that("cav is deprecated in favor of cav.last, which gives the same value", 
         o_conc, o_dose,
         intervals = data.frame(start = 0, end = 8, cav = TRUE, cav.last = TRUE)
       ),
-    regexp = "deprecated and will be an error in the next minor release.*cav -> cav[.]last",
+    regexp = "deprecated, and the old name keeps working.*cav -> cav[.]last",
     class = "pknca_warning_deprecated_parameter"
   )
   r <- as.data.frame(pk.nca(o_data))
@@ -668,7 +668,7 @@ test_that("cav is deprecated in favor of cav.last, which gives the same value", 
   )
   # No context offers a deprecated name
   it <- pknca_interval_table(start = 0, end = 24, dosing = "single", route = "extravascular", tier = "all")
-  expect_false(any(unlist(it[intersect(names(deprecated_renamed_parameters), names(it))])))
+  expect_false(any(unlist(it[intersect(names(parameter_renames()), names(it))])))
   expect_true(any(it$cav.last))
 })
 
@@ -787,16 +787,47 @@ test_that("pk.calc.swing", {
   )
 })
 
-test_that("pk.calc.ceoi", {
-  expect_equal(pk.calc.ceoi(conc=0:5, time=0:5, duration.dose=1),
-               1,
-               info="Ceoi returns the concentration at the end of the dosing duration")
-  expect_equal(pk.calc.ceoi(conc=0:5, time=0:5, duration.dose=1.5),
-               structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion"),
-               info="Ceoi returns NA if there is no measurement at the end of the dosing duration")
-  expect_equal(pk.calc.ceoi(conc=0:5, time=0:5, duration.dose=NA),
-               structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)"),
-               info="Ceoi returns NA if there is no dosing duration")
+test_that("pk.calc.ceoi gives a clear error for more than one dose row (#695)", {
+  expect_error(
+    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = c(1, 2)),
+    regexp = "single dose duration per interval",
+    class = "pknca_error_ceoi_multiple_doses"
+  )
+})
+
+test_that("pk.calc.ceoi is unchanged for a single infusion", {
+  expect_equal(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 1), 1,
+    info="Ceoi returns the concentration at the end of the dosing duration"
+  )
+  expect_equal(pk.calc.ceoi(conc = c(1, 2, 3), time = c(0, 1, 2), duration.dose = 2), 3)
+  expect_equal(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 1.5),
+    structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = c(0, 10, NA, 30), time = 0:3, duration.dose = 2),
+    structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = NA),
+    structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)")
+  )
+})
+
+test_that("pk.nca() explains the ceoi error for more than one dose row (#695)", {
+  o_conc <- data.frame(ID = 1, time = c(0, 1, 2, 3, 4, 6), conc = c(0, 5, 8, 10, 6, 3))
+  o_dose <- data.frame(ID = 1, time = c(0, 1), dose = c(100, 200), duration = c(1, 2))
+  err <- tryCatch(
+    suppressMessages(pk.nca(PKNCAdata(
+      PKNCAconc(o_conc, conc ~ time | ID),
+      PKNCAdose(o_dose, dose ~ time | ID, duration = "duration"),
+      intervals = data.frame(start = 0, end = Inf, ceoi = TRUE)
+    ))),
+    error = function(e) e
+  )
+  expect_match(conditionMessage(err), "single dose duration per interval")
+  expect_false(grepl("report a bug", conditionMessage(err), fixed = TRUE))
 })
 
 test_that("pk.calc.aucabove", {
@@ -1118,7 +1149,7 @@ test_that("every registered parameter gives a reason with each NA in pk.nca()", 
   not_exercised <- c(
     "ae", "fe", "volpk", "ertlst", "ermax", "ertmax", "erint", "erlst",
     grep("^clr[.]", parameters, value = TRUE),
-    grep("^(f|ratio)[.]", parameters, value = TRUE),
+    grep("^(f|ratio|mr)[.]", parameters, value = TRUE),
     "time.above", "time_above"
   )
   expect_true(all(not_exercised %in% parameters))

@@ -27,14 +27,23 @@ interval_remove_param(
 \item{param}{A character vector of NCA parameter names.}
 
 \item{param_pattern}{A character vector of regular expressions matching NCA
-parameter names.  One or both of \code{param} and \code{param_pattern} must be given.}
+parameter names.  One or both of \code{param} and \code{param_pattern} must be given.
+A parameter made by a rule (see \code{\link[=pknca_parameter_rules]{pknca_parameter_rules()}}) is selected
+only when the pattern does not also select its base, so \code{"clast.obs"} selects only \code{clast.obs}, and
+\code{"^ratio[.]"} selects the ratios; the six ratios that PKNCA registered by
+name before (\code{ratio.cmax}, \code{ratio.auclast}, \code{ratio.aucinf.obs},
+\code{ratio.aucinf.pred}, \code{ratio.aucint.last}, and \code{ratio.aucint.all}) are
+selected by their base's pattern, as before.}
 
 \item{target_groups}{A data.frame of group values restricting the change to
-matching intervals.  Every column must match (and) for at least one row of
-\code{target_groups} (or).  \code{NULL} (the default) applies the change to all
+matching intervals.  Its columns are group columns of the intervals and/or
+\code{start} and \code{end}, so \code{data.frame(start = 0, end = 24)} selects the
+intervals from 0 to 24.  Every column must match (and) for at least one row
+of \code{target_groups} (or).  \code{NULL} (the default) applies the change to all
 intervals.}
 
-\item{...}{Ignored.}
+\item{...}{Not used; giving any argument here is an error
+(\code{pknca_error_unknown_argument}).}
 }
 \value{
 The input with the parameters added or removed.
@@ -64,6 +73,8 @@ Other Interval specifications:
 \code{\link[=pknca_concepts]{pknca_concepts()}},
 \code{\link[=pknca_interval_table]{pknca_interval_table()}},
 \code{\link[=pknca_match_route]{pknca_match_route()}},
+\code{\link[=pknca_parameter_renames]{pknca_parameter_renames()}},
+\code{\link[=pknca_parameter_rules]{pknca_parameter_rules()}},
 \code{\link[=pknca_parameter_table]{pknca_parameter_table()}},
 \code{\link[=pknca_presets]{pknca_presets()}},
 \code{\link[=pknca_ref]{pknca_ref()}}
