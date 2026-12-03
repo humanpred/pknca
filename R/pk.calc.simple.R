@@ -16,12 +16,28 @@ adj.r.squared <- function(r.sq, n) {
   }
 }
 
+# Set the values of `ret` selected by `mask` to `NA` and, for a single value,
+# add `reason` to its "exclude" attribute, which pk.nca() puts in the exclude
+# column (see combine_exclude_reasons()).  An attribute describes the whole
+# vector, so a longer result gets none rather than one that would also sit
+# beside its valid values; pk.nca() calls with single values.  `ret` is
+# unchanged when `mask` selects nothing.
+na_with_reason <- function(ret, mask, reason) {
+  if (any(mask)) {
+    ret[mask] <- NA_real_
+    if (length(ret) == 1) {
+      attr(ret, "exclude") <- paste(c(attr(ret, "exclude"), reason), collapse = "; ")
+    }
+  }
+  ret
+}
+
 #' Determine maximum observed PK concentration
 #'
 #' @inheritParams assert_conc_time
 #' @param check Run [assert_conc()]?
 #' @return a number for the maximum concentration or NA if all concentrations
-#'   are missing
+#'   are missing, with the reason in its "exclude" attribute
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.cmax <- function(conc, check=TRUE) {
@@ -29,7 +45,7 @@ pk.calc.cmax <- function(conc, check=TRUE) {
     assert_conc(conc = conc)
   }
   if (length(conc) == 0 || all(is.na(conc))) {
-    NA
+    structure(NA, exclude = "All concentrations are missing")
   } else {
     max(conc, na.rm=TRUE)
   }
@@ -61,7 +77,7 @@ pk.calc.cmin <- function(conc, check=TRUE) {
     assert_conc(conc=conc)
   }
   if (length(conc) == 0 || all(is.na(conc))) {
-    NA
+    structure(NA, exclude = "All concentrations are missing")
   } else {
     min(conc, na.rm=TRUE)
   }
@@ -99,7 +115,8 @@ add.interval.col("cmin",
 #' @param first.tmax If there is more than one time point with the maximum value (Cmax or ERmax),
 #'   which time should be selected for Tmax/ERTmax?  If 'TRUE', the first will be selected. If not, then the
 #'   last is considered Tmax/ERTmax.
-#' @returns The time of the maximum concentration
+#' @returns The time of the maximum concentration, or `NA` with the reason in
+#'   its "exclude" attribute when no concentration is above zero
 #' @family NCA time parameters
 #' @examples
 #' conc_data <- Theoph[Theoph$Subject == 1,]
@@ -113,8 +130,10 @@ pk.calc.tmax <- function(conc, time,
   if (check) {
     assert_conc_time(conc = conc, time = time)
   }
-  if (length(conc) == 0 || all(conc %in% c(NA, 0))) {
-    NA
+  if (length(conc) == 0 || all(is.na(conc))) {
+    structure(NA, exclude = "All concentrations are missing")
+  } else if (all(conc %in% c(NA, 0))) {
+    structure(NA, exclude = "No concentration is above zero")
   } else {
     ret <- time[conc %in% pk.calc.cmax(conc, check=FALSE)]
     if (first.tmax) {
@@ -158,7 +177,8 @@ add.interval.col("tmax",
 #' @param first.tmin If there is more than one time point with the minimum value (Cmin),
 #'   which time should be selected for Tmin?  If 'TRUE', the first will be selected. If not,
 #'   then the last is considered Tmin.
-#' @returns The time of the minimum concentration
+#' @returns The time of the minimum concentration, or `NA` with the reason in
+#'   its "exclude" attribute when all concentrations are missing
 #' @family NCA time parameters
 #' @examples
 #' conc_data <- Theoph[Theoph$Subject == 1,]
@@ -173,7 +193,7 @@ pk.calc.tmin <- function(conc, time,
     assert_conc_time(conc = conc, time = time)
   }
   if (length(conc) == 0 || all(is.na(conc))) {
-    NA
+    structure(NA, exclude = "All concentrations are missing")
   } else {
     ret <- time[conc %in% pk.calc.cmin(conc, check=FALSE)]
     if (first.tmin) {
@@ -204,15 +224,19 @@ add.interval.col("tmin",
 #'
 #' @inheritParams assert_conc_time
 #' @inheritParams clean.conc.blq
-#' @returns The time of the last observed concentration measurement
+#' @returns The time of the last (`pk.calc.tlast()`) or first
+#'   (`pk.calc.tfirst()`) observed concentration measurement, or `NA` with the
+#'   reason in its "exclude" attribute when no concentration is above zero
 #' @family NCA time parameters
 #' @export
 pk.calc.tlast <- function(conc, time, check=TRUE) {
   if (check) {
     assert_conc_time(conc = conc, time = time)
   }
-  if (all(conc %in% c(NA, 0))) {
-    NA
+  if (all(is.na(conc))) {
+    structure(NA, exclude = "All concentrations are missing")
+  } else if (all(conc %in% c(NA, 0))) {
+    structure(NA, exclude = "No concentration is above zero")
   } else {
     max(time[!(conc %in% c(NA, 0))])
   }
@@ -238,8 +262,10 @@ pk.calc.tfirst <- function(conc, time, check=TRUE) {
   if (check) {
     assert_conc_time(conc, time)
   }
-  if (all(conc %in% c(NA, 0))) {
-    NA
+  if (all(is.na(conc))) {
+    structure(NA, exclude = "All concentrations are missing")
+  } else if (all(conc %in% c(NA, 0))) {
+    structure(NA, exclude = "No concentration is above zero")
   } else {
     min(time[!(conc %in% c(NA, 0))])
   }
@@ -268,7 +294,8 @@ add.interval.col("tfirst",
 #'
 #' @inheritParams assert_conc_time
 #' @inheritParams clean.conc.blq
-#' @returns The last observed concentration above the LOQ
+#' @returns The last observed concentration above the LOQ, or `NA` with the
+#'   reason in its "exclude" attribute when all concentrations are missing
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.clast.obs <- function(conc, time, check=TRUE) {
@@ -276,7 +303,7 @@ pk.calc.clast.obs <- function(conc, time, check=TRUE) {
     assert_conc_time(conc = conc, time = time)
   }
   if (all(is.na(conc))) {
-    NA_real_
+    structure(NA_real_, exclude = "All concentrations are missing")
   } else if (all(conc %in% c(0, NA))) {
     0
   } else {
@@ -316,7 +343,7 @@ pk.calc.thalf.eff <- function(mrt) {
 
 pknca_concept(pk.calc.thalf.eff) <- "effective_half_life"
 # Add the columns to the interval specification
-add.interval.col("thalf.eff.inf.obs",
+add.interval.col("thalf.eff.inf.obs", historical_names = "thalf.eff.obs",
                  FUN="pk.calc.thalf.eff",
                  values=c(FALSE, TRUE),
                  desc="Effective half-life, MRTobs",
@@ -328,7 +355,7 @@ add.interval.col("thalf.eff.inf.obs",
                  pptest_cdisc="Effective Half-Life Obs",
                  formula="$t_{1/2,\\text{eff,obs}} = \\ln(2) \\cdot MRT_{\\text{obs}}$")
 
-add.interval.col("thalf.eff.inf.pred",
+add.interval.col("thalf.eff.inf.pred", historical_names = "thalf.eff.pred",
                  FUN="pk.calc.thalf.eff",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -412,7 +439,7 @@ add.interval.col("thalf.eff.all",
                  pptest_cdisc="Effective Half-Life (based on AUCall)",
                  formula="$t_{1/2,\\text{eff,all}} = \\ln(2) \\cdot MRT_{\\text{all}}$")
 
-add.interval.col("thalf.eff.iv.inf.obs",
+add.interval.col("thalf.eff.iv.inf.obs", historical_names = "thalf.eff.iv.obs",
                  FUN="pk.calc.thalf.eff",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -424,7 +451,7 @@ add.interval.col("thalf.eff.iv.inf.obs",
                  pptest_cdisc="Effective HL (IV dosing, MRT Obs)",
                  formula="$t_{1/2,\\text{eff,iv,obs}} = \\ln(2) \\cdot MRT_{\\text{iv,obs}}$")
 
-add.interval.col("thalf.eff.iv.inf.pred",
+add.interval.col("thalf.eff.iv.inf.pred", historical_names = "thalf.eff.iv.pred",
                  FUN="pk.calc.thalf.eff",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -516,9 +543,10 @@ add.interval.col("thalf.eff.iv.all",
 #' @param auclast the area under the curve from time 0 to the last measurement
 #'   above the limit of quantification
 #' @param aucinf the area under the curve from time 0 to infinity
-#' @returns The numeric value of the AUC percent extrapolated or `NA_real_` if
-#'   any of the following are true `is.na(aucinf)`, `is.na(auclast)`,
-#'   `aucinf <= 0`, or `auclast <= 0`.
+#' @returns The numeric value of the AUC percent extrapolated, or `NA_real_`
+#'   if `aucinf` or `auclast` is `NA` or `aucinf` is zero (a negative value is
+#'   calculated, with a warning).  A result of length one that is `NA` because of missing or unusable data
+#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @family Half-life and elimination
 #' @export
 pk.calc.aucpext <- function(auclast, aucinf) {
@@ -557,13 +585,13 @@ pk.calc.aucpext <- function(auclast, aucinf) {
     )
   ret[mask_calc] <-
     100*(1-auclast[mask_calc]/aucinf[mask_calc])
-  ret
+  na_with_reason(ret, mask = !mask_na & aucinf %in% 0, reason = "AUCinf is zero")
 }
 
 pknca_concept(pk.calc.aucpext) <- "auc_extrapolation"
 
 # Add the columns to the interval specification
-add.interval.col("aucpext.inf.obs",
+add.interval.col("aucpext.inf.obs", historical_names = "aucpext.obs",
                  FUN="pk.calc.aucpext",
                  values=c(FALSE, TRUE),
                  unit_type="%",
@@ -576,7 +604,7 @@ add.interval.col("aucpext.inf.obs",
                  formula="$\\%AUC_{\\text{ext,obs}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\text{last}}}{AUC_{\\infty,\\text{obs}}}\\right)$",
                  tier = "common")
 
-add.interval.col("aucpext.inf.pred",
+add.interval.col("aucpext.inf.pred", historical_names = "aucpext.pred",
                  FUN="pk.calc.aucpext",
                  values=c(FALSE, TRUE),
                  unit_type="%",
@@ -603,7 +631,7 @@ pk.calc.kel <- function(mrt) {
 
 pknca_concept(pk.calc.kel) <- "elimination_rate"
 # Add the columns to the interval specification
-add.interval.col("kel.inf.obs",
+add.interval.col("kel.inf.obs", historical_names = "kel.obs",
                  FUN="pk.calc.kel",
                  values=c(FALSE, TRUE),
                  unit_type="inverse_time",
@@ -615,7 +643,7 @@ add.interval.col("kel.inf.obs",
                  pptest_cdisc="Kel (based on AUCinf,obs)",
                  formula="$k_{el,\\text{obs}} = \\frac{1}{MRT_{\\text{obs}}}$")
 
-add.interval.col("kel.inf.pred",
+add.interval.col("kel.inf.pred", historical_names = "kel.pred",
                  FUN="pk.calc.kel",
                  values=c(FALSE, TRUE),
                  unit_type="inverse_time",
@@ -639,7 +667,7 @@ add.interval.col("kel.last",
                  pptest_cdisc="Kel (based on AUClast)",
                  formula="$k_{el,\\text{last}} = \\frac{1}{MRT_{\\text{last}}}$")
 
-add.interval.col("kel.iv.inf.obs",
+add.interval.col("kel.iv.inf.obs", historical_names = "kel.iv.obs",
                  FUN="pk.calc.kel",
                  values=c(FALSE, TRUE),
                  unit_type="inverse_time",
@@ -651,7 +679,7 @@ add.interval.col("kel.iv.inf.obs",
                  pptest_cdisc="Kel (for IV dosing, based on AUCinf,obs)",
                  formula="$k_{el,\\text{iv,obs}} = \\frac{1}{MRT_{\\text{iv,obs}}}$")
 
-add.interval.col("kel.iv.inf.pred",
+add.interval.col("kel.iv.inf.pred", historical_names = "kel.iv.pred",
                  FUN="pk.calc.kel",
                  values=c(FALSE, TRUE),
                  unit_type="inverse_time",
@@ -808,7 +836,8 @@ add.interval.col("kel.sparse.last",
 #' @param dose the dose administered
 #' @param auc The area under the concentration-time curve.
 #' @returns the numeric value of the total (CL) or observed oral clearance
-#'   (CL/F)
+#'   (CL/F).  A result of length one that is `NA` because of missing or unusable data
+#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @details If `dose` is the same length as the other inputs, then the output
 #'   will be the same length as all of the inputs; the function assumes that you
 #'   are calculating for multiple intervals simultaneously.  If the inputs other
@@ -823,17 +852,14 @@ add.interval.col("kel.sparse.last",
 pk.calc.cl <- function(dose, auc) {
   # sum() of nothing is 0, which would be a wrong answer, not a missing one
   if (length(dose) == 0) {
-    return(NA_real_)
+    return(structure(NA_real_, exclude = "No dose in the interval"))
   }
   if (length(auc) == 1) {
     dose <- sum(dose)
   }
   ret <- dose/auc
-  mask_zero <- !is.na(auc) & (auc <= 0)
-  if (any(mask_zero)) {
-    ret[mask_zero] <- NA_real_
-  }
-  ret
+  ret <- na_with_reason(ret, mask = !is.na(auc) & is.na(dose), reason = "Dose is missing")
+  na_with_reason(ret, mask = !is.na(auc) & (auc <= 0), reason = "AUC is zero or negative")
 }
 
 pknca_concept(pk.calc.cl) <- "clearance"
@@ -863,7 +889,7 @@ add.interval.col("cl.all",
                  pptest_cdisc=list(route=list(extravascular="CL by F (based on AUCall)", intravascular="CL (based on AUCall)")),
                  formula="$CL_{\\text{all}} = \\frac{Dose}{AUC_{\\text{all}}}$")
 
-add.interval.col("cl.inf.obs",
+add.interval.col("cl.inf.obs", historical_names = "cl.obs",
                  FUN="pk.calc.cl",
                  values=c(FALSE, TRUE),
                  unit_type="clearance",
@@ -876,7 +902,7 @@ add.interval.col("cl.inf.obs",
                  formula="$CL_{\\text{obs}} = \\frac{Dose}{AUC_{\\infty,\\text{obs}}}$",
                  tier = "common")
 
-add.interval.col("cl.inf.pred",
+add.interval.col("cl.inf.pred", historical_names = "cl.pred",
                  FUN="pk.calc.cl",
                  values=c(FALSE, TRUE),
                  unit_type="clearance",
@@ -965,7 +991,7 @@ add.interval.col("cl.iv.last",
                  pptest_cdisc = "CL (for IV dosing, AUClast)",
                  formula = "$CL_{\\text{iv,last}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,last}}}$")
 
-add.interval.col("cl.iv.inf.obs",
+add.interval.col("cl.iv.inf.obs", historical_names = "cl.iv.obs",
                  FUN = "pk.calc.cl",
                  values = c(FALSE, TRUE),
                  unit_type = "clearance",
@@ -977,7 +1003,7 @@ add.interval.col("cl.iv.inf.obs",
                  pptest_cdisc = "CL (for IV dosing, AUCinf,obs)",
                  formula = "$CL_{\\text{iv,obs}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}$")
 
-add.interval.col("cl.iv.inf.pred",
+add.interval.col("cl.iv.inf.pred", historical_names = "cl.iv.pred",
                  FUN = "pk.calc.cl",
                  values = c(FALSE, TRUE),
                  unit_type = "clearance",
@@ -1061,24 +1087,23 @@ add.interval.col("cl.sparse.last",
 #'   method 1
 #' @param auc2 The AUC from 0 to infinity or 0 to tau administered in route or
 #'   method 2
+#' @returns The bioavailability.  A result of length one that is `NA` because of missing or unusable data
+#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @export
 pk.calc.f <- function(dose1, auc1, dose2, auc2) {
   ret <- (auc2/dose2)/(auc1/dose1)
-  mask_zero <-
-    is.na(auc1)  | (auc1 <= 0) |
-    is.na(dose2) | (dose2 <= 0) |
-    is.na(dose1) | (dose1 <= 0)
-  if (any(mask_zero)) {
-    ret[mask_zero] <- NA_real_
-  }
-  ret
+  # A missing AUC carries its own reason from its calculation
+  ret[is.na(auc1)] <- NA_real_
+  ret <- na_with_reason(ret, mask = is.na(dose1) | is.na(dose2), reason = "Dose is missing")
+  ret <- na_with_reason(ret, mask = (!is.na(dose1) & dose1 <= 0) | (!is.na(dose2) & dose2 <= 0), reason = "Dose is zero or negative")
+  na_with_reason(ret, mask = !is.na(auc1) & auc1 <= 0, reason = "AUC is zero or negative")
 }
 
 pknca_concept(pk.calc.f) <- "bioavailability"
 # The AUC a bioavailability is built on is a choice of the analysis, so each
 # basis is its own parameter.  They share the CDISC code, as the clr.* family
 # shares RENALCL.
-add.interval.col("f.inf.obs",
+add.interval.col("f.inf.obs", historical_names = "f.obs",
                  FUN="pk.calc.f",
                  values=c(FALSE, TRUE),
                  unit_type="fraction",
@@ -1094,7 +1119,7 @@ add.interval.col("f.inf.obs",
                  formula="$F = \\frac{AUC_{\\infty,obs,2} / Dose_2}{AUC_{\\infty,obs,1} / Dose_1}$",
                  selection = list(secondary = TRUE))
 
-add.interval.col("f.inf.pred",
+add.interval.col("f.inf.pred", historical_names = "f.pred",
                  FUN="pk.calc.f",
                  values=c(FALSE, TRUE),
                  unit_type="fraction",
@@ -1174,7 +1199,7 @@ add.interval.col("f.int.all",
                  formula="$F = \\frac{AUC_{int,all,2} / Dose_2}{AUC_{int,all,1} / Dose_1}$",
                  selection = list(secondary = TRUE))
 
-add.interval.col("f.int.inf.obs",
+add.interval.col("f.int.inf.obs", historical_names = "f.int.obs",
                  FUN="pk.calc.f",
                  values=c(FALSE, TRUE),
                  unit_type="fraction",
@@ -1190,7 +1215,7 @@ add.interval.col("f.int.inf.obs",
                  formula="$F = \\frac{AUC_{int,\\infty,obs,2} / Dose_2}{AUC_{int,\\infty,obs,1} / Dose_1}$",
                  selection = list(secondary = TRUE))
 
-add.interval.col("f.int.inf.pred",
+add.interval.col("f.int.inf.pred", historical_names = "f.int.pred",
                  FUN="pk.calc.f",
                  values=c(FALSE, TRUE),
                  unit_type="fraction",
@@ -1210,14 +1235,32 @@ add.interval.col("f.int.inf.pred",
 #' Calculate the mean residence time (MRT) for single-dose data or linear
 #' multiple-dose data.
 #'
-#' @details mrt is `aumc/auc - duration.dose/2` where `duration.dose =
-#'   0` for oral administration.
+#' @details mrt is `aumc/auc - MIT` where `MIT` is the mean input time of the
+#'   dose.  `MIT = 0` for oral administration.  For an IV infusion that starts
+#'   at the beginning of the interval, `MIT = duration.dose/2`.
+#'
+#'   When an interval holds more than one dose row (for example, a variable-rate
+#'   infusion given as one row per constant-rate segment, or a bolus plus an
+#'   infusion), the mean input time is the dose-weighted mean of the midpoints
+#'   of the inputs, with times relative to the interval start (the same origin
+#'   as the AUMC): `MIT = sum(dose*(time.dose + duration.dose/2))/sum(dose)`.
+#'   A bolus (`duration.dose = 0`) contributes its dose time.  The result is a
+#'   single value per interval.
 #'
 #' @param auc the AUC from 0 to infinity or 0 to tau
 #' @param aumc the AUMC from 0 to infinity or 0 to tau
 #' @param duration.dose The duration of the dose (usually an infusion duration
-#'   for an IV infusion)
-#' @returns the numeric value of the mean residence time
+#'   for an IV infusion).  May be a vector with one value per dose in the
+#'   interval.
+#' @param dose The dose amount(s) in the interval, used to weight the mean input
+#'   time when there is more than one dose.  It is required when
+#'   `duration.dose` has more than one value; with a single dose it does not
+#'   affect the result.
+#' @param time.dose The time(s) of the dose(s) relative to the start of the
+#'   interval (the same origin as `aumc`).  When missing, the dose is assumed to
+#'   be at the interval start (time 0).
+#' @returns the numeric value of the mean residence time.  A result of length one that is `NA` because of missing or unusable data
+#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @family Mean residence time
 #' @export
 pk.calc.mrt <- function(auc, aumc) {
@@ -1226,7 +1269,7 @@ pk.calc.mrt <- function(auc, aumc) {
 
 pknca_concept(pk.calc.mrt) <- "mrt"
 # Add the columns to the interval specification
-add.interval.col("mrt.inf.obs",
+add.interval.col("mrt.inf.obs", historical_names = "mrt.obs",
                  FUN="pk.calc.mrt",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -1238,7 +1281,7 @@ add.interval.col("mrt.inf.obs",
                  pptest_cdisc=list(route=list(extravascular="MRT Extravasc Infinity Obs", intravascular="MRT IV Cont Inf Infinity Obs")),
                  formula="$MRT_{\\text{obs}} = \\frac{AUMC_{\\infty,\\text{obs}}}{AUC_{\\infty,\\text{obs}}}$")
 
-add.interval.col("mrt.inf.pred",
+add.interval.col("mrt.inf.pred", historical_names = "mrt.pred",
                  FUN="pk.calc.mrt",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -1335,19 +1378,67 @@ add.interval.col("mrt.sparse.last",
 
 #' @describeIn pk.calc.mrt MRT for an IV infusion
 #' @export
-pk.calc.mrt.iv <- function(auc, aumc, duration.dose) {
-  ret <- aumc/auc - duration.dose/2
-  mask_zero <- is.na(auc) | auc <= 0
-  if (any(mask_zero)) {
-    ret[mask_zero] <- NA_real_
+pk.calc.mrt.iv <- function(auc, aumc, duration.dose, dose = NULL, time.dose = NULL) {
+  mit <- pk_mean_input_time(dose, time.dose, duration.dose)
+  ret <- aumc/auc - as.numeric(mit)
+  # A missing AUC carries its own reason from its calculation
+  ret[is.na(auc)] <- NA_real_
+  ret <- na_with_reason(ret, mask = !is.na(auc) & is.na(mit), reason = attr(mit, "exclude"))
+  ret <- na_with_reason(ret, mask = !is.na(auc) & auc <= 0, reason = "AUC is zero or negative")
+  if (length(ret) != 1) {
+    rlang::abort("MRT must be a single value per interval (auc and aumc must each be one value)", class = "pknca_error_mrt_not_scalar")
   }
   ret
+}
+
+# The mean input time (MIT) of all of the doses in an interval.
+#
+# The MIT is the dose-weighted mean of the midpoint of each input, with times
+# relative to the interval start (the same origin as the AUMC).  For a single
+# infusion at the start of the interval, it is `duration.dose/2`.  A bolus
+# (`duration.dose = 0`) contributes its dose time.
+#
+# @param dose The dose amounts (used as weights; not required for a single dose).
+#   One value per dose, the same length as `duration.dose`.
+# @param time.dose The dose times relative to the interval start (pk.nca() has
+#   already subtracted the interval start, so do not subtract it again).  One
+#   value per dose, the same length as `duration.dose`.  `NULL` means that the
+#   dose(s) are at the interval start.
+# @param duration.dose The dose durations
+# @returns A scalar mean input time, `NA_real_` when it cannot be determined
+#   (with the reason in its "exclude" attribute)
+# @noRd
+pk_mean_input_time <- function(dose = NULL, time.dose = NULL, duration.dose) {
+  checkmate::assert_numeric(duration.dose, lower = 0, finite = TRUE)
+  n_dose <- length(duration.dose)
+  if (n_dose == 0) {
+    return(structure(NA_real_, exclude = "No dose in the interval"))
+  }
+  if (is.null(time.dose)) {
+    time.dose <- rep(0, n_dose)
+  }
+  checkmate::assert_numeric(time.dose, len = n_dose, finite = TRUE)
+  # dose is only used as a weight, so it is only required for more than one dose
+  checkmate::assert_numeric(dose, len = n_dose, lower = 0, finite = TRUE, null.ok = n_dose == 1)
+  
+  midpoint <- time.dose + duration.dose/2
+  if (anyNA(midpoint)) {
+    return(structure(NA_real_, exclude = "A dose time or duration is missing"))
+  }
+  if (n_dose == 1) {
+    # The weight does not matter for a single dose
+    return(as.numeric(midpoint))
+  }
+  if (anyNA(dose) || sum(dose) <= 0) {
+    return(structure(NA_real_, exclude = "A dose amount is missing, or the doses sum to zero"))
+  }
+  as.numeric(sum(dose*midpoint)/sum(dose))
 }
 
 pknca_concept(pk.calc.mrt.iv) <- "mrt"
 
 # Add the columns to the interval specification
-add.interval.col("mrt.iv.inf.obs",
+add.interval.col("mrt.iv.inf.obs", historical_names = "mrt.iv.obs",
                  FUN="pk.calc.mrt.iv",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -1357,9 +1448,9 @@ add.interval.col("mrt.iv.inf.obs",
                  depends=c("aucinf.obs", "aumcinf.obs"),
                  pptestcd_cdisc="MRTIBIFO",
                  pptest_cdisc="MRT Intravasc Infinity Obs",
-                 formula="$MRT_{\\text{iv,obs}} = \\frac{AUMC_{\\infty,\\text{obs}}}{AUC_{\\infty,\\text{obs}}} - \\frac{T_{\\text{inf}}}{2}$")
+                 formula="$MRT_{\\text{iv,obs}} = \\frac{AUMC_{\\infty,\\text{obs}}}{AUC_{\\infty,\\text{obs}}} - \\text{MIT}$")
 
-add.interval.col("mrt.iv.inf.pred",
+add.interval.col("mrt.iv.inf.pred", historical_names = "mrt.iv.pred",
                  FUN="pk.calc.mrt.iv",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -1369,7 +1460,7 @@ add.interval.col("mrt.iv.inf.pred",
                  depends=c("aucinf.pred", "aumcinf.pred"),
                  pptestcd_cdisc="MRTIBIFP",
                  pptest_cdisc="MRT Intravasc Infinity Pred",
-                 formula="$MRT_{\\text{iv,pred}} = \\frac{AUMC_{\\infty,\\text{pred}}}{AUC_{\\infty,\\text{pred}}} - \\frac{T_{\\text{inf}}}{2}$")
+                 formula="$MRT_{\\text{iv,pred}} = \\frac{AUMC_{\\infty,\\text{pred}}}{AUC_{\\infty,\\text{pred}}} - \\text{MIT}$")
 
 add.interval.col("mrt.iv.last",
                  FUN="pk.calc.mrt.iv",
@@ -1381,7 +1472,7 @@ add.interval.col("mrt.iv.last",
                  depends=c("auclast", "aumclast"),
                  pptestcd_cdisc="MRTIBLST",
                  pptest_cdisc="MRT Intravasc to Last Nonzero Conc",
-                 formula="$MRT_{\\text{iv,last}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} - \\frac{T_{\\text{inf}}}{2}$")
+                 formula="$MRT_{\\text{iv,last}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$")
 
 add.interval.col("mrt.iv.all",
                  FUN = "pk.calc.mrt.iv",
@@ -1469,6 +1560,8 @@ add.interval.col("mrt.ivint.inf.obs",
 #' @param aucinf the AUC from time 0 to infinity (typically using single-dose
 #'   data)
 #' @inheritParams assert_dosetau
+#' @returns The mean residence time.  A result of length one that is `NA` because of missing or unusable data
+#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @export
 pk.calc.mrt.md <- function(auctau, aumctau, aucinf, tau) {
   pk.calc.mrt.md.iv(
@@ -1478,7 +1571,7 @@ pk.calc.mrt.md <- function(auctau, aumctau, aucinf, tau) {
 
 pknca_concept(pk.calc.mrt.md) <- "mrt"
 
-add.interval.col("mrt.md.inf.obs",
+add.interval.col("mrt.md.inf.obs", historical_names = "mrt.md.obs",
                  FUN="pk.calc.mrt.md",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -1491,7 +1584,7 @@ add.interval.col("mrt.md.inf.obs",
                  formula="$MRT_{\\text{md,obs}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{last}}}{AUC_{\\text{last}}}$",
                  selection = list(dosing = c("multiple", "steady_state")))
 
-add.interval.col("mrt.md.inf.pred",
+add.interval.col("mrt.md.inf.pred", historical_names = "mrt.md.pred",
                  FUN="pk.calc.mrt.md",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -1508,23 +1601,29 @@ add.interval.col("mrt.md.inf.pred",
 #' @describeIn pk.calc.mrt MRT for multiple-dose data with nonlinear kinetics
 #'   given as an IV infusion
 #'
-#' @details mrt.ivmd is mrt.md less half of the infusion duration, the same
-#'   correction that mrt.iv applies to the single-dose MRT.  Without it, MRT
-#'   and everything derived from it are high by `duration.dose/2`.
+#' @details mrt.ivmd is mrt.md less the mean input time, the same correction
+#'   that mrt.iv applies to the single-dose MRT (half of the infusion duration
+#'   for a single infusion at the start of the interval).  Without it, MRT and
+#'   everything derived from it are high by the mean input time.
 #'
 #' @export
-pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose) {
-  ret <- aumctau/auctau + tau*(aucinf-auctau)/auctau - duration.dose/2
-  mask_zero <- is.na(auctau) | auctau <= 0
-  if (any(mask_zero)) {
-    ret[mask_zero] <- NA_real_
+pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose, dose = NULL, time.dose = NULL) {
+  mit <- pk_mean_input_time(dose, time.dose, duration.dose)
+  ret <- aumctau/auctau + tau*(aucinf-auctau)/auctau - as.numeric(mit)
+  # A missing AUC carries its own reason from its calculation
+  ret[is.na(auctau)] <- NA_real_
+  ret <- na_with_reason(ret, mask = !is.na(auctau) & is.na(tau), reason = "The dosing interval (tau) is not known")
+  ret <- na_with_reason(ret, mask = !is.na(auctau) & is.na(mit), reason = attr(mit, "exclude"))
+  ret <- na_with_reason(ret, mask = !is.na(auctau) & auctau <= 0, reason = "AUC is zero or negative")
+  if (length(ret) != 1) {
+    rlang::abort("MRT must be a single value per interval (auctau, aumctau, and aucinf must each be one value)", class = "pknca_error_mrt.md_not_scalar")
   }
   ret
 }
 
 pknca_concept(pk.calc.mrt.md.iv) <- "mrt"
 
-add.interval.col("mrt.ivmd.inf.obs",
+add.interval.col("mrt.ivmd.inf.obs", historical_names = "mrt.ivmd.obs",
                  FUN="pk.calc.mrt.md.iv",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -1534,10 +1633,10 @@ add.interval.col("mrt.ivmd.inf.obs",
                  depends=c("auclast", "aumclast", "aucinf.obs"),
                  pptestcd_cdisc="MRTMO",
                  pptest_cdisc="MRT (IV infusion, MD, AUCinf,obs)",
-                 formula="$MRT_{\\text{ivmd,obs}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{last}}}{AUC_{\\text{last}}} - \\frac{T_{\\text{inf}}}{2}$",
+                 formula="$MRT_{\\text{ivmd,obs}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$",
                  selection = list(dosing = c("multiple", "steady_state")))
 
-add.interval.col("mrt.ivmd.inf.pred",
+add.interval.col("mrt.ivmd.inf.pred", historical_names = "mrt.ivmd.pred",
                  FUN="pk.calc.mrt.md.iv",
                  values=c(FALSE, TRUE),
                  unit_type="time",
@@ -1547,7 +1646,7 @@ add.interval.col("mrt.ivmd.inf.pred",
                  depends=c("auclast", "aumclast", "aucinf.pred"),
                  pptestcd_cdisc="MRTMP",
                  pptest_cdisc="MRT (IV infusion, MD, AUCinf,pred)",
-                 formula="$MRT_{\\text{ivmd,pred}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{last}}}{AUC_{\\text{last}}} - \\frac{T_{\\text{inf}}}{2}$",
+                 formula="$MRT_{\\text{ivmd,pred}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$",
                  selection = list(dosing = c("multiple", "steady_state")))
 
 
@@ -1573,7 +1672,7 @@ pk.calc.vz <- function(cl, lambda.z) {
 pknca_concept(pk.calc.vz) <- "volume_z"
 
 # Add the columns to the interval specification
-add.interval.col("vz.inf.obs",
+add.interval.col("vz.inf.obs", historical_names = "vz.obs",
                  FUN="pk.calc.vz",
                  values=c(FALSE, TRUE),
                  unit_type="volume",
@@ -1585,7 +1684,7 @@ add.interval.col("vz.inf.obs",
                  pptest_cdisc=list(route=list(extravascular="Vz by F Obs", intravascular="Vz Obs")),
                  formula="$V_{z,\\text{obs}} = \\frac{CL_{\\text{obs}}}{\\lambda_z}$")
 
-add.interval.col("vz.inf.pred",
+add.interval.col("vz.inf.pred", historical_names = "vz.pred",
                  FUN="pk.calc.vz",
                  values=c(FALSE, TRUE),
                  unit_type="volume",
@@ -1679,7 +1778,7 @@ add.interval.col("vz.iv.last",
                  pptest_cdisc = "Vz (for IV dosing, AUClast)",
                  formula = "$V_{z,\\text{iv,last}} = \\frac{CL_{\\text{iv,last}}}{\\lambda_z}$")
 
-add.interval.col("vz.iv.inf.obs",
+add.interval.col("vz.iv.inf.obs", historical_names = "vz.iv.obs",
                  FUN = "pk.calc.vz",
                  values = c(FALSE, TRUE),
                  unit_type = "volume",
@@ -1691,7 +1790,7 @@ add.interval.col("vz.iv.inf.obs",
                  pptest_cdisc = "Vz (for IV dosing, AUCinf,obs)",
                  formula = "$V_{z,\\text{iv,obs}} = \\frac{CL_{\\text{iv,obs}}}{\\lambda_z}$")
 
-add.interval.col("vz.iv.inf.pred",
+add.interval.col("vz.iv.inf.pred", historical_names = "vz.iv.pred",
                  FUN = "pk.calc.vz",
                  values = c(FALSE, TRUE),
                  unit_type = "volume",
@@ -1787,7 +1886,7 @@ pk.calc.vss <- function(cl, mrt) {
 
 pknca_concept(pk.calc.vss) <- "volume_ss"
 # Add the columns to the interval specification
-add.interval.col("vss.inf.obs",
+add.interval.col("vss.inf.obs", historical_names = "vss.obs",
                  FUN="pk.calc.vss",
                  values=c(FALSE, TRUE),
                  unit_type="volume",
@@ -1799,7 +1898,7 @@ add.interval.col("vss.inf.obs",
                  pptest_cdisc=list(route=list(extravascular="Vss by F Obs", intravascular="Vol Dist Steady State Obs")),
                  formula="$V_{ss,\\text{obs}} = CL_{\\text{obs}} \\cdot MRT_{\\text{obs}}$")
 
-add.interval.col("vss.inf.pred",
+add.interval.col("vss.inf.pred", historical_names = "vss.pred",
                  FUN="pk.calc.vss",
                  values=c(FALSE, TRUE),
                  unit_type="volume",
@@ -1823,7 +1922,7 @@ add.interval.col("vss.last",
                  pptest_cdisc=list(route=list(extravascular="Vss by F (based on AUClast)", intravascular="Vss (based on AUClast)")),
                  formula="$V_{ss,\\text{last}} = CL_{\\text{last}} \\cdot MRT_{\\text{last}}$")
 
-add.interval.col("vss.iv.inf.obs",
+add.interval.col("vss.iv.inf.obs", historical_names = "vss.iv.obs",
                  FUN="pk.calc.vss",
                  values=c(FALSE, TRUE),
                  unit_type="volume",
@@ -1835,7 +1934,7 @@ add.interval.col("vss.iv.inf.obs",
                  pptest_cdisc="Vss (for IV dosing, based on AUCinf,obs)",
                  formula="$V_{ss,\\text{iv,obs}} = CL_{\\text{obs}} \\cdot MRT_{\\text{iv,obs}}$")
 
-add.interval.col("vss.iv.inf.pred",
+add.interval.col("vss.iv.inf.pred", historical_names = "vss.iv.pred",
                  FUN="pk.calc.vss",
                  values=c(FALSE, TRUE),
                  unit_type="volume",
@@ -1859,7 +1958,7 @@ add.interval.col("vss.iv.last",
                  pptest_cdisc="Vss (for IV dosing, based on AUClast)",
                  formula="$V_{ss,\\text{iv,last}} = CL_{\\text{last}} \\cdot MRT_{\\text{iv,last}}$")
 
-add.interval.col("vss.md.inf.obs",
+add.interval.col("vss.md.inf.obs", historical_names = "vss.md.obs",
                  FUN="pk.calc.vss",
                  values=c(FALSE, TRUE),
                  unit_type="volume",
@@ -1872,7 +1971,7 @@ add.interval.col("vss.md.inf.obs",
                  formula="$V_{ss,\\text{md,obs}} = CL_{\\text{last}} \\cdot MRT_{\\text{md,obs}}$",
                  selection = list(dosing = c("multiple", "steady_state")))
 
-add.interval.col("vss.md.inf.pred",
+add.interval.col("vss.md.inf.pred", historical_names = "vss.md.pred",
                  FUN="pk.calc.vss",
                  values=c(FALSE, TRUE),
                  unit_type="volume",
@@ -1885,7 +1984,7 @@ add.interval.col("vss.md.inf.pred",
                  formula="$V_{ss,\\text{md,pred}} = CL_{\\text{last}} \\cdot MRT_{\\text{md,pred}}$",
                  selection = list(dosing = c("multiple", "steady_state")))
 
-add.interval.col("vss.ivmd.inf.obs",
+add.interval.col("vss.ivmd.inf.obs", historical_names = "vss.ivmd.obs",
                  FUN="pk.calc.vss",
                  values=c(FALSE, TRUE),
                  unit_type="volume",
@@ -1898,7 +1997,7 @@ add.interval.col("vss.ivmd.inf.obs",
                  formula="$V_{ss,\\text{ivmd,obs}} = CL_{\\text{last}} \\cdot MRT_{\\text{ivmd,obs}}$",
                  selection = list(dosing = c("multiple", "steady_state")))
 
-add.interval.col("vss.ivmd.inf.pred",
+add.interval.col("vss.ivmd.inf.pred", historical_names = "vss.ivmd.pred",
                  FUN="pk.calc.vss",
                  values=c(FALSE, TRUE),
                  unit_type="volume",
@@ -2043,21 +2142,19 @@ add.interval.col("vss.sparse.last",
 #'
 #' @param auc The area under the curve during the interval
 #' @inheritParams assert_intervaltime_single
-#' @returns The Cav (average concentration during the interval)
+#' @returns The Cav (average concentration during the interval).  A result of length one that is `NA` because of missing or unusable data
+#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.cav <- function(auc, start, end) {
   ret <- auc/(end-start)
-  mask_zero <- is.na(end) | is.na(start) | end == start
-  if (any(mask_zero)) {
-    ret[mask_zero] <- NA_real_
-  }
-  ret
+  ret <- na_with_reason(ret, mask = is.na(end) | is.na(start), reason = "The interval start or end is missing")
+  na_with_reason(ret, mask = !is.na(end) & !is.na(start) & end == start, reason = "The interval has zero duration")
 }
 
 pknca_concept(pk.calc.cav) <- "average_conc"
 add.interval.col(
-  "cav.last",
+  "cav.last", historical_names = "cav",
   FUN = "pk.calc.cav",
   values = c(FALSE, TRUE),
   unit_type = "conc",
@@ -2220,16 +2317,24 @@ add.interval.col(
 #'
 #' @inheritParams assert_conc_time
 #' @inheritParams assert_intervaltime_single
-#' @returns The concentration when `time == end`.  If none match, then `NA`
+#' @returns The concentration when `time == end` (`pk.calc.ctrough()`) or
+#'   `time == start` (`pk.calc.cstart()`).  If none match, or that
+#'   concentration is missing, then `NA` with the reason in its "exclude"
+#'   attribute
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.ctrough <- function(conc, time, end) {
   assert_conc_time(conc = conc, time = time)
   mask_end <- time %in% end
-  if (sum(mask_end) == 1) {
+  if (sum(mask_end) == 1 && !is.na(conc[mask_end])) {
     conc[mask_end]
-  } else if (sum(mask_end) == 0) {
-    NA_real_
+  } else if (sum(mask_end) == 0 && length(end) == 1 && is.infinite(end)) {
+    structure(NA_real_, exclude = "The interval has no finite end")
+  } else if (sum(mask_end) <= 1) {
+    structure(
+      if (sum(mask_end) == 1) conc[mask_end] else NA_real_,
+      exclude = "No non-missing concentration at the end of the interval"
+    )
   } else {
     # This should be impossible as assert_conc_time should catch
     # duplicates.
@@ -2260,10 +2365,13 @@ add.interval.col("ctrough",
 pk.calc.cstart <- function(conc, time, start) {
   assert_conc_time(conc = conc, time = time)
   mask_start <- time %in% start
-  if (sum(mask_start) == 1) {
+  if (sum(mask_start) == 1 && !is.na(conc[mask_start])) {
     conc[mask_start]
-  } else if (sum(mask_start) == 0) {
-    NA_real_
+  } else if (sum(mask_start) <= 1) {
+    structure(
+      if (sum(mask_start) == 1) conc[mask_start] else NA_real_,
+      exclude = "No non-missing concentration at the start of the interval"
+    )
   } else {
     # This should be impossible as assert_conc_time should catch
     # duplicates.
@@ -2291,13 +2399,13 @@ add.interval.col("cstart",
 #'
 #' @param cmax The maximum observed concentration
 #' @param ctrough The last concentration in an interval
-#' @return The ratio of cmax to ctrough (if ctrough == 0, NA)
+#' @return The ratio of cmax to ctrough (if ctrough == 0, NA).  A result of length one that is `NA` because of missing or unusable data
+#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @family Multiple-dose PK parameters
 #' @export
 pk.calc.ptr <- function(cmax, ctrough) {
   ret <- cmax/ctrough
-  ret[ctrough %in% 0] <- NA_real_
-  ret
+  na_with_reason(ret, mask = ctrough %in% 0, reason = "Ctrough is zero")
 }
 
 pknca_concept(pk.calc.ptr) <- "fluctuation"
@@ -2317,17 +2425,35 @@ add.interval.col("ptr",
 #' concentration above the limit of quantification or above the first
 #' concentration in the interval)
 #'
+#' Missing concentrations are skipped, as in [pk.calc.cmax()] and the other
+#' simple parameters:  the increase is looked for among the measured
+#' concentrations.  `NA` is returned when no measured concentration increases
+#' (including when every concentration is missing).  Because the lag is found
+#' among the measured samples only, a missing sample between the last zero and
+#' the first increase can move it:  `pk.calc.tlag(c(0, NA, 5, 8), c(0, 1, 2, 4))`
+#' is 0, the time of the last measured zero.
+#'
 #' @inheritParams assert_conc_time
-#' @returns The time associated with the first increasing concentration
+#' @param check Run [assert_conc_time()]?
+#' @returns The time associated with the first increasing concentration, or
+#'   `NA` with the reason in its "exclude" attribute when concentrations never
+#'   increase
 #' @family NCA time parameters
 #' @export
-pk.calc.tlag <- function(conc, time) {
-  assert_conc_time(conc = conc, time = time)
+pk.calc.tlag <- function(conc, time, check = TRUE) {
+  if (check) {
+    assert_conc_time(conc = conc, time = time)
+  }
+  mask_measured <- !is.na(conc)
+  conc <- conc[mask_measured]
+  time <- time[mask_measured]
   mask.increase <- c(conc[-1] > conc[-length(conc)], FALSE)
   if (any(mask.increase)) {
     time[mask.increase][1]
+  } else if (length(conc) == 0) {
+    structure(NA_real_, exclude = "All concentrations are missing")
   } else {
-    NA_real_
+    structure(NA_real_, exclude = "Concentrations never increase")
   }
 }
 
@@ -2354,15 +2480,15 @@ add.interval.col("tlag",
 #' @param cmin The minimum observed concentration
 #' @param cav The average concentration in the interval
 #' @returns The degree of fluctuation around the average concentration.
+#'   A result of length one that is `NA` because of missing or unusable data
+#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @family Multiple-dose PK parameters
 #' @export
 pk.calc.deg.fluc <- function(cmax, cmin, cav) {
   ret <- 100*(cmax - cmin)/cav
-  mask_zero <- is.na(cav) | cav == 0
-  if (any(mask_zero)) {
-    ret[mask_zero] <- NA_real_
-  }
-  ret
+  # A missing cav carries its own reason from its calculation
+  ret[is.na(cav)] <- NA_real_
+  na_with_reason(ret, mask = cav %in% 0, reason = "Cav is zero")
 }
 
 pknca_concept(pk.calc.deg.fluc) <- "fluctuation"
@@ -2383,15 +2509,16 @@ add.interval.col("deg.fluc",
 #'
 #' @details swing is `100*(cmax - cmin)/cmin`.
 #'
-#' @returns The swing above the minimum concentration.  If `cmin` is zero, then
-#'   the result is infinity.
+#' @returns The swing above the minimum concentration, one value for each pair
+#'   of `cmax` and `cmin`.  If `cmin` is zero, then the result is infinity; if
+#'   `cmin` or `cmax` is missing, it is `NA`.
 #' @export
 pk.calc.swing <- function(cmax, cmin) {
-  if (cmin > 0) {
-    100*(cmax - cmin)/cmin
-  } else {
-    Inf
-  }
+  ret <- 100*(cmax - cmin)/cmin
+  # A cmin at or below zero gives infinity, also where the division does not
+  # (a cmax of zero, or a negative cmin)
+  ret[!is.na(cmax) & !is.na(cmin) & cmin <= 0] <- Inf
+  ret
 }
 
 pknca_concept(pk.calc.swing) <- "fluctuation"
@@ -2408,23 +2535,44 @@ add.interval.col("swing",
 
 
 #' Determine the concentration at the end of infusion
-#'
+#' 
+#' @details An interval with more than one dose row gives an error (class
+#'   `pknca_error_ceoi_multiple_doses`); use a separate interval for each
+#'   infusion.
+#'   
 #' @inheritParams assert_conc_time
 #' @inheritParams clean.conc.blq
 #' @param duration.dose The duration for the dosing administration (typically
-#'   from IV infusion)
+#'   from IV infusion).  Only one dose row is supported within an interval.
 #' @returns The concentration at the end of the infusion, `NA` if
-#'   `duration.dose` is `NA`, or `NA` if all `time != duration.dose`
+#'   `duration.dose` is `NA`, or `NA` if all `time != duration.dose` or that
+#'   concentration is missing; an `NA` has the reason in its "exclude" attribute
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.ceoi <- function(conc, time, duration.dose=NA, check=TRUE) {
   if (check) {
     assert_conc_time(conc = conc, time = time)
   }
+  
+  # --- Validation: duration.dose must be a single value ---
+  if (length(duration.dose) > 1L) {
+    rlang::abort(
+      message = paste0(
+        "pk.calc.ceoi() requires a single dose duration per interval, but ",
+        length(duration.dose), " were supplied."
+      ),
+      class = "pknca_error_ceoi_multiple_doses",
+      call = NULL,
+      body = c(
+        "x" = "Multiple end-of-infusion (CeOI) measures within one interval are not supported.",
+        "i" = "Define separate intervals so that each contains at most one infusion dose row."
+      )
+    )
+  }
   if (is.na(duration.dose)) {
-    NA_real_
-  } else if (all(time != duration.dose)) {
-    NA_real_
+    structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)")
+  } else if (all(time != duration.dose) || is.na(conc[time == duration.dose][1])) {
+    structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
   } else {
     conc[time == duration.dose][1]
   }
@@ -2532,7 +2680,7 @@ pk.calc.count_conc <- function(conc, check=TRUE) {
 pknca_concept(pk.calc.count_conc) <- "observation_count"
 # Add the column to the interval specification
 add.interval.col(
-  "count.conc",
+  "count.conc", historical_names = "count_conc",
   FUN = "pk.calc.count_conc",
   values = c(FALSE, TRUE),
   unit_type = "count",
@@ -2567,7 +2715,7 @@ pk.calc.count_conc_measured <- function(conc, check=TRUE) {
 pknca_concept(pk.calc.count_conc_measured) <- "observation_count"
 # Add the column to the interval specification
 add.interval.col(
-  "count.conc.measured",
+  "count.conc.measured", historical_names = "count_conc_measured",
   FUN="pk.calc.count_conc_measured",
   values=c(FALSE, TRUE),
   unit_type="count",
@@ -2580,13 +2728,14 @@ add.interval.col(
 #' Extract the dose used for calculations
 #'
 #' @inheritParams pk.calc.cl
-#' @returns The total dose for an interval
+#' @returns The total dose for an interval, or `NA` with the reason in its
+#'   "exclude" attribute when there is no dose or a dose is missing
 #' @export
 pk.calc.totdose <- function(dose) {
   if (length(dose) == 0) {
-    return(NA_real_)
+    return(structure(NA_real_, exclude = "No dose in the interval"))
   }
-  sum(dose)
+  na_with_reason(sum(dose), mask = anyNA(dose), reason = "Dose is missing")
 }
 
 pknca_concept(pk.calc.totdose) <- "total_dose"

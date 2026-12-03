@@ -2,18 +2,30 @@
 #'
 #' @param parameter Parameter to dose normalize
 #' @param dose Dose in units compatible with the area under the curve
-#' @returns a number for dose normalized AUC
+#' @returns a number for dose normalized AUC.  A result of length one has the
+#'   reason in its "exclude" attribute when it is `NA` because the dose is
+#'   missing, or `NaN` because the parameter and the dose are both zero.
 #' @examples
 #' pk.calc.dn(90, 10)
 #' @export
 pk.calc.dn <- function(parameter, dose) {
-  parameter/dose
+  # A missing parameter carries its own reason from its calculation
+  ret <- na_with_reason(parameter/dose, mask = !is.na(parameter) & is.na(dose), reason = "Dose is missing")
+  # 0/0 stays NaN, as it was; its reason says why
+  if (length(ret) == 1 && is.nan(ret) && isTRUE(dose == 0)) {
+    attr(ret, "exclude") <- "Dose is zero"
+  }
+  ret
 }
 
 local({
   for (n in c("auclast", "aucall", "aucinf.obs", "aucinf.pred",
               "aumclast", "aumcall", "aumcinf.obs", "aumcinf.pred",
               "cmax", "cmin", "clast.obs", "clast.pred", "cav.last", "ctrough")) {
+    if (parameter_spec_is_secondary(get.interval.cols()[[n]])) {
+      # A dose-normalized ratio has no meaning; a secondary base would make one
+      rlang::abort(sprintf("%s is secondary and cannot be dose-normalized", n), class = "pknca_error_dn_secondary")  # nocov
+    }
     current_unit_type <- get.interval.cols()[[n]]$unit_type
     current_pretty_name <- get.interval.cols()[[n]]$pretty_name
     current_pptestcd_cdisc <- get.interval.cols()[[n]]$pptestcd_cdisc
@@ -64,7 +76,13 @@ local({
       depends=c(n),
       formula=dn_formula,
       pptestcd_cdisc=dn_pptestcd,
-      pptest_cdisc=dn_pptest
+      pptest_cdisc=dn_pptest,
+      # The earlier names of the base parameter give the earlier names of its
+      # dose-normalized form (cav for cav.last gives cav.dn for cav.last.dn)
+      historical_names=
+        if (length(get.interval.cols()[[n]]$historical_names) > 0) {
+          paste(get.interval.cols()[[n]]$historical_names, "dn", sep=".")
+        }
     )
     PKNCA.set.summary(
       name=paste(n, "dn", sep="."),
@@ -74,11 +92,12 @@ local({
   }
 })
 
-# The deprecated parameter names, each registered as a copy of the parameter
-# that replaced it (see deprecated_renamed_parameters).  This comes after every
-# replacement is registered, including the dose-normalized ones above.
-local({
-  for (current_old in names(deprecated_renamed_parameters)) {
-    register_deprecated_parameter(current_old, deprecated_renamed_parameters[[current_old]])
-  }
-})
+# Every parameter a rule makes (such as `ratio.<base>`; see
+# R/parameter-rules.R) is registered here, once every base is, so that the
+# registry does not depend on what a session has requested.  This file is
+# sourced last.
+register_parameter_rule_members()
+
+# The parameters of the package itself, as opposed to those registered after it
+# is loaded (see set_intervals())
+assign("interval.cols_package", names(get("interval.cols", envir = .PKNCAEnv)), envir = .PKNCAEnv)
