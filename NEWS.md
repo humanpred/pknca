@@ -1669,21 +1669,6 @@ the generated intervals:
 
 ## Bug fixes
 
-* `pk.calc.time_above()` with `method = "lin up/log down"` now falls back to
-  linear interpolation on falling segments that end at a negative value
-  (@chenyangsu, #697).  Previously such segments matched neither the log-down
-  nor the zero-endpoint linear-down branch and were silently dropped.
-* `set_intervals()` completes the intervals as `PKNCAdata()` does, adding each
-  parameter that the table does not name as a column that does not request it
-  (@billdenney).  Before, it stored the table as given, so `pk.nca()` failed
-  with "Please report a bug" (in the released PKNCA 0.12.1, "argument is of
-  length zero") for any table that did not name every parameter, including the
-  table the object was built with.  `pk.nca()` also completes intervals that
-  were assigned directly to the object (`data$intervals <- ...`) or that were
-  set before a parameter was registered with `add.interval.col()`.  The
-  `intervals` of the object `set_intervals()` returns now have every parameter
-  column, as those of `PKNCAdata()` always did.
-
 * Arguments of the calculation functions that stopped with an R error (such as
   "argument is of length zero", "missing value where TRUE/FALSE needed", or
   "invalid 'x' length") now give a classed error that names the argument as
@@ -1843,6 +1828,26 @@ the generated intervals:
   that calculates a parameter can name the arguments that did not enter its
   result in an `exclude_unused_args` attribute (see
   `vignette("v80-writing-parameter-functions")`). (@billdenney)
+
+* `pk.calc.ceoi()` gives a clear error, instead of R's "the condition has
+  length > 1", when an interval has more than one dose row.  Use a separate
+  interval for each infusion (@billdenney, #695).
+  
+* `pk.calc.time_above()` with `method = "lin up/log down"` now falls back to
+  linear interpolation on falling segments that end at a negative value
+  (@chenyangsu, #697).  Previously such segments matched neither the log-down
+  nor the zero-endpoint linear-down branch and were silently dropped.
+
+* `set_intervals()` completes the intervals as `PKNCAdata()` does, adding each
+  parameter that the table does not name as a column that does not request it
+  (@billdenney).  Before, it stored the table as given, so `pk.nca()` failed
+  with "Please report a bug" (in the released PKNCA 0.12.1, "argument is of
+  length zero") for any table that did not name every parameter, including the
+  table the object was built with.  `pk.nca()` also completes intervals that
+  were assigned directly to the object (`data$intervals <- ...`) or that were
+  set before a parameter was registered with `add.interval.col()`.  The
+  `intervals` of the object `set_intervals()` returns now have every parameter
+  column, as those of `PKNCAdata()` always did.
 
 * `PKNCAdose()` with a `rate` column now works with more than one dose row
   (@billdenney, #728).  It stopped with "'length = 2' in coercion
