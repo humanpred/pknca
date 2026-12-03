@@ -6,6 +6,11 @@
 #'  [PKNCAdata()] completes them (see [check.interval.specification()]):  a
 #'  parameter that the intervals do not name is added as a column that does not
 #'  request it.
+#'  When the units table of the object is the one [PKNCAdata()] builds (see
+#'  [pknca_units_table()]), a requested parameter that has no row in it, such
+#'  as one registered with [add.interval.col()] after the object was built,
+#'  gets its rows.  A units table given to [PKNCAdata()], or a built one that
+#'  was edited, is kept as it is.
 #'  It will return the data object with the intervals set.
 #'
 #'  With date-time data, `start` and `end` may be date-times; they are kept
@@ -25,8 +30,58 @@ set_intervals <- function(data, intervals) {
       check.interval.specification(valid_intervals, impute = data$impute %||% NA_character_)
   }
   data$intervals <- valid_intervals
+  data$units <- set_intervals_units(data)
   
   data
+}
+
+# The units table of `data` with rows for each requested parameter that has
+# none, when the table is the one PKNCAdata() builds; any other table is kept
+# as given.  A table is the built one when rebuilding it gives the same rows
+# for the parameters it has, and every parameter it lacks was registered after
+# the package was loaded (a table missing a parameter of the package's own was
+# given or edited).
+set_intervals_units <- function(data) {
+  units <- data$units
+  if (is.null(units) || nrow(data$intervals) == 0) {
+    return(units)
+  }
+  param_cols <- intersect(setdiff(names(get.interval.cols()), c("start", "end")), names(data$intervals))
+  is_requested <-
+    vapply(
+      X = param_cols,
+      FUN = function(x) any(!(data$intervals[[x]] %in% c(NA, FALSE))),
+      FUN.VALUE = TRUE
+    )
+  missing_params <- setdiff(param_cols[is_requested], units$PPTESTCD)
+  if (length(missing_params) == 0) {
+    return(units)
+  }
+  rebuilt <- pknca_units_table(data)
+  if (is.null(rebuilt) || !identical(names(rebuilt), names(units))) {
+    return(units)
+  }
+  package_params <- get("interval.cols_package", envir = .PKNCAEnv)
+  lacking <- setdiff(rebuilt$PPTESTCD, units$PPTESTCD)
+  if (any(lacking %in% package_params)) {
+    return(units)
+  }
+  if (!units_tables_equal(rebuilt[rebuilt$PPTESTCD %in% units$PPTESTCD, , drop = FALSE], units)) {
+    return(units)
+  }
+  rbind(units, rebuilt[rebuilt$PPTESTCD %in% missing_params, , drop = FALSE])
+}
+
+# Do two units tables with the same columns have the same rows, in any order?
+units_tables_equal <- function(x, y) {
+  if (nrow(x) != nrow(y)) {
+    return(FALSE)
+  }
+  x_sorted <- x[do.call(order, unname(as.list(x))), , drop = FALSE]
+  y_sorted <- y[do.call(order, unname(as.list(y))), , drop = FALSE]
+  rownames(x_sorted) <- NULL
+  rownames(y_sorted) <- NULL
+  isTRUE(all.equal(x_sorted, y_sorted, check.attributes = FALSE))
 }
 
 #'  Assert Intervals
@@ -93,22 +148,29 @@ assert_intervals <- function(intervals, data) {
         aumcint.inf.pred.dose = "aumcint.inf.pred"
       )
     hints <- renamed[intersect(names(renamed), invalid_columns)]
+    # A name of the form <rule prefix>.<parameter> says why the rule makes no
+    # such parameter
+    refusals <- parameter_rule_refusals(invalid_columns)
     hint_text <-
-      if (length(hints) > 0) {
-        paste0(
-          "  ",
-          paste(sprintf("'%s' is now named '%s'.", names(hints), hints), collapse = "  ")
-        )
-      } else {
-        ""
-      }
+      paste(
+        c(
+          "",
+          sprintf("'%s' is now named '%s'.", names(hints), hints),
+          refusals
+        ),
+        collapse = "  "
+      )
     rlang::abort(
       sprintf(
         "The following columns in 'intervals' are not allowed: %s%s",
         paste(invalid_columns, collapse = ", "),
         hint_text
       ),
-      class = "pknca_error_invalid_interval_columns"
+      class =
+        c(
+          if (length(refusals) > 0) "pknca_error_parameter_rule_ineligible",
+          "pknca_error_invalid_interval_columns"
+        )
     )
   }
 

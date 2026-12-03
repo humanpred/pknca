@@ -22,6 +22,10 @@ local({
   for (n in c("auclast", "aucall", "aucinf.obs", "aucinf.pred",
               "aumclast", "aumcall", "aumcinf.obs", "aumcinf.pred",
               "cmax", "cmin", "clast.obs", "clast.pred", "cav.last", "ctrough")) {
+    if (parameter_spec_is_secondary(get.interval.cols()[[n]])) {
+      # A dose-normalized ratio has no meaning; a secondary base would make one
+      rlang::abort(sprintf("%s is secondary and cannot be dose-normalized", n), class = "pknca_error_dn_secondary")  # nocov
+    }
     current_unit_type <- get.interval.cols()[[n]]$unit_type
     current_pretty_name <- get.interval.cols()[[n]]$pretty_name
     current_pptestcd_cdisc <- get.interval.cols()[[n]]$pptestcd_cdisc
@@ -87,3 +91,13 @@ local({
       spread=business.geocv)
   }
 })
+
+# Every parameter a rule makes (such as `ratio.<base>`; see
+# R/parameter-rules.R) is registered here, once every base is, so that the
+# registry does not depend on what a session has requested.  This file is
+# sourced last.
+register_parameter_rule_members()
+
+# The parameters of the package itself, as opposed to those registered after it
+# is loaded (see set_intervals())
+assign("interval.cols_package", names(get("interval.cols", envir = .PKNCAEnv)), envir = .PKNCAEnv)
