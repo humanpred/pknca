@@ -30,9 +30,18 @@ automation would leave ambiguity or make a choice that the analyst may
 have an alternate preference for, it is either not used, is possible
 to override or raises an error message.
 
+PKNCA allows for inputs in any format and for ease of typical use, it aligns
+with CDISC SDTM and ADaM standards so that `PKNCAconc()` can easily take
+`SDTM.PC` domain data, `PKNCAdose()` can easily take either `SDTM.EX` or
+`SDTM.EC` domains, and `pk.nca()` along with
+`as.data.frame(o_nca, out_format = "cdisc")` is very close to `SDTM.PP` domain
+data.
+
 Note that backward compatibility will not be guaranteed until version
 1.0.  Argument and function changes will continue until then.  These
-will be especially noticeable around the inclusion of IV NCA parameters and additional specifications of the drug, which include dose amount and route of administration.
+will be especially noticeable around the inclusion of IV NCA parameters and
+additional specifications of the drug, which include dose amount and route of
+administration.
 
 # Citation
 
@@ -93,7 +102,9 @@ To install the development version from GitHub, type the following commands:
     # Summarize the results
     summary(o_results)
 
-More help is available in the function help files. Be sure to look at the PKNCA.options function for options to make PKNCA conform to your company’s business rules on calculation and summarization.
+More help is available in the function help files. Be sure to look at the
+PKNCA.options function for options to make PKNCA conform to your company’s
+business rules on calculation and summarization.
 
 # Feature requests
 

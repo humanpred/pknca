@@ -452,6 +452,8 @@ test_that("PKNCAdata units (#336)", {
     o_data$units,
     pknca_units_table(concu = "A", doseu = "D", timeu = "B")
   )
+  # The stored table is exactly the one the units table builder gives
+  expect_identical(o_data$units, pknca_units_table(o_data))
   suppressWarnings(o_nca <- pk.nca(o_data))
   expect_true("Cmax (A)" %in% names(summary(o_nca)))
 
