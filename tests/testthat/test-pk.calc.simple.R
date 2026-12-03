@@ -1315,8 +1315,15 @@ test_that("ctrough for an interval with no finite end says so", {
 })
 
 test_that("ceoi names the input it refuses and keeps what gave a value", {
+  # Several durations are several dose rows, which has its own message
   expect_error(
     pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = c(1, 2)),
+    class = "pknca_error_duration_dose_invalid",
+    regexp = "pk.calc.ceoi() requires a single dose duration per interval, but 2 were supplied.",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = numeric(0)),
     class = "pknca_error_duration_dose_invalid",
     regexp = "Assertion on 'duration.dose' failed: Must have length 1.",
     fixed = TRUE
