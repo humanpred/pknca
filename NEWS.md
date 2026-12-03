@@ -1514,6 +1514,14 @@ the generated intervals:
   exact text must be updated.  The values, and which results have a reason,
   are unchanged.
 
+* `c0` (`pk.calc.c0()`) with no measured concentration (every concentration
+  missing, including a lone missing concentration at the dose time) is now
+  `NA`, as `cmax` is, with the `pknca_warning_all_concentration_missing`
+  warning when the inputs are checked (`check = TRUE`, the default, and
+  through `pk.nca()`).  It was 0, because every method of the default order gave `NA` until
+  `set0`.  A `method` given explicitly with `set0` in it still returns 0, and
+  any measured concentration gives the value it did before (@billdenney).
+
 * `mrt.iv.*`, `mrt.ivint.*`, `mrt.ivmd.*`, and everything calculated from them
   (`vss.iv.*`, `vss.ivint.*`, `vss.ivmd.*`, `kel.iv.*`, `thalf.eff.iv.*`) are
   now correct, and one value per interval, when an interval has more than one
