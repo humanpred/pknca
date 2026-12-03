@@ -43,6 +43,7 @@ these):
 | 9 | Sparse data (`is_sparse_pk(data)` is `TRUE`) with any secondary parameter requested aborts with `pknca_error_secondary_sparse_unsupported`.  Lifting this is a to-do (§8). |
 | 10 | Aggregated (across-subject) references are **not** planned: parallel-design comparisons of that kind are bioavailability-style analyses already served by the existing bioavailability/`be_assess()` calculation methods. |
 | 11 | A link may declare group columns in which its reference differs from the requesting group (`ref_vary`, section 6.5), per link in a `<param>_ref_vary` intervals column with a `PKNCAdata(ref_vary=)` default.  Nothing varies by default, and the subject column never varies (decision 10). |
+| 12 | The automatic finder judges an intervals row group by group (section 6.6; maintainer ruling).  A metabolite in a row covering every analyte gets its ratio; the parent's own result is `NA` with the reason that it is the reference itself; results that are `NA` become numbers and no result that has a value changes.  It applies to every secondary parameter.  Supersedes the single-pointer collapse of §5.3 steps 5 and 7. |
 
 **Work is split into four PRs, in order.**  Each PR ends with the "Definition
 of done" in §7.  Do not start a PR before the previous one is merged or at
@@ -1310,7 +1311,8 @@ Algorithm (all outcomes are per (intervals row, parameter); see step 7):
    `group_ref` itself (all `group_ref` columns), the row fails with reason
    `"the interval's own group matches group_ref; there is no distinct reference"`
    (this is the parent-analyte row when a metabolite ratio is requested
-   everywhere).
+   everywhere).  **Superseded by section 6.6** (decision 12):  only that
+   instance has no result.
 6. Per home instance: candidates are pool groups minus the instance itself
    (distance 0 excluded); distance = number of `gcols` where the candidate
    differs; keep the minimum distance.  Exactly one candidate: its differing
@@ -1323,7 +1325,8 @@ Algorithm (all outcomes are per (intervals row, parameter); see step 7):
    same override set (they share the row's intervals-column values, so this
    is the normal case).  More than one distinct set, or any instance-level
    failure, fails the whole row (single-pointer model; the reason names the
-   first conflict).  Success returns the one override set.
+   first conflict).  Success returns the one override set.  **Superseded by
+   section 6.6** (decision 12):  each instance keeps its own outcome.
 
 ### 5.4 Extending `expand_secondary_intervals()`
 
@@ -1949,9 +1952,113 @@ profile only in them is the same profile at another time, not a reference.
 Nearest candidates that differ from each other only in them give one override,
 so they no longer tie; `pk_nca_secondary()` then picks the profile per instance
 or reports the ambiguity.  Without the declaration, a crossover with
-`group_ref = data.frame(treatment = "iv")` ties for every oral profile (the IV
-profile in the other period and the other subject's IV profile in the same
-period each differ in the treatment and one more column).
+`group_ref = data.frame(treatment = "iv")` finds, for every oral profile, the
+subject's IV profile in the other period, which differs in the period as well
+as the treatment; intervals without the period column cannot express it, so the
+result is `NA` with "Add 'period' to the intervals".  (Another subject's IV
+profile is not a candidate; section 6.6.)
+
+### 6.6 An intervals row judged group by group (decision 12)
+
+`find_secondary_reference_groups()` judges each group (each distinct
+combination of the concentration data's group columns) that the requesting row
+covers, and returns, per group:  the overrides of its reference, or the reason
+it has none; whether it is a reference itself; and whether the reference is
+within the requesting row.
+
+* **The subject's own profile.**  A reference is always the subject's own
+  profile (decisions 10 and 11).  A candidate that differs from the requesting
+  profile in the subject column and in another group column is another
+  subject's, and is not a candidate, unless `group_ref` names the subject
+  column itself.  A candidate that differs in the subject column alone is the
+  subject's own:  `PKNCAconc()` takes the last group column as the subject
+  column unless told otherwise, so in `conc~time|subject+PCSPEC` the subject
+  column is the sample type, and the plasma profile differs from the urine of
+  the same subject in it alone (main gives that renal clearance; keying the
+  rule on the subject column alone made it `NA`).  A subject without the
+  reference profile gets "No reference profile is available for <group> (a
+  reference is the subject's own profile)".  A row covering every subject
+  covers the other subjects' profiles too, so without this rule a metabolite
+  of a subject with no parent took another subject's parent as its reference
+  within the row.  With the subject as the only group column the data cannot
+  tell another subject from another sample type:  one subject plasma-only and
+  another urine-only give the urine subject "Add 'subject' to the intervals"
+  (the row does not calculate the plasma AUC), as before; with the subject in
+  the intervals, the other subject's plasma would be used, as on main.  PKNCA
+  knows the subject only by the subject column, so with a formula whose last
+  group is not the subject (`conc~time|PCSPEC+subject+period`, whose subject
+  column is the period) and no `subject` argument, a subject named in the
+  intervals can still get another subject's plasma, as on main (named in
+  `PPANMETH`); `PKNCAconc(subject = "subject")` makes it `NA`.
+* **A reference itself.**  A group matching `group_ref`, or, for the
+  sample-type rule, a spot-sample profile (no collection volume), has no
+  result:  `NA` with "The profile is the reference itself (it matches
+  `group_ref`)" or "(it has no collection volume)".
+* **Within the row.**  A reference differing only in group columns that the
+  intervals do not have is covered by the requesting row, which covers every
+  value of those columns.  The row is its own reference when those columns are
+  all named in `group_ref` (any column for the sample-type rule, which names
+  none) and it calculates what the reference supplies (requested or as a
+  dependency, such as a metabolite ratio's base); otherwise the group keeps the
+  "Add '<col>' to the intervals" reason, so that nothing the row did not
+  request is added to its results.  A nearest profile within the row that
+  differs in a column `group_ref` does not name is not the group's reference:
+  "No reference profile is available for <group>:  the nearest (<profile>)
+  also differs in '<col>', which `group_ref` does not name (a column
+  belongs in `ref_vary` only when the same subject's profile at another value
+  of it is a valid reference, as another period of a crossover is)" (a metabolite of
+  another study's subject, or of another subject when the subject column is
+  the analyte; a crossover's oral profile in a row covering both periods,
+  which `ref_vary = "period"` resolves).  References within the row that differ in their
+  overrides (the parent in plasma for the metabolite in serum and for the
+  parent in serum) share the row's one `interval_id` and one announcement.  A same-interval renal clearance (the legacy path, §5.1) never
+  reaches the finder, so this case is the metabolite ratio's and the ratio's.
+* **Different references.**  Each distinct reference is reused or created and
+  announced, as for a whole row.
+
+`expand_secondary_auto()` then takes one of three paths for the row:
+
+1. No group has a reference:  the request is taken off the row, with its
+   `depends` kept requested so that the row has results to report the failure
+   on (a request alone on its row otherwise gave no result at all), and the
+   failure is recorded with each group's reason (`secondary_auto$failure_groups`,
+   aligned with `secondary_auto$failures`).  `pk_nca_secondary()` gives each
+   instance its own group's reason, and the warning names the reasons together,
+   as before.
+2. Every group has the same reference and it is not the row itself:  one
+   pointer, as before.
+3. Otherwise:  `expand_secondary_groups()` links each distinct reference (the
+   row itself gets an `interval_id` and the source parameters it lacks), points
+   the row at the first so that the request is deferred, and records an entry
+   per group in `secondary_auto$groups` (parameter, row, group values,
+   reference `interval_id` and overrides, or the reason).
+   `pk_nca_secondary()` reads each instance's entry:  its reference interval
+   and overrides, or `NA` with the reason.  A group that is the reference
+   itself is left out of the one-per-parameter warning, which the row's other
+   groups having results makes expected.
+
+`find_secondary_reference()`, which `interval_add_secondary()` uses to write a
+visible pointer, keeps the single-pointer collapse:  one pointer cannot give
+groups different references or name the requesting row itself, so those cases
+are reasons there ("The interval's groups need different reference profiles",
+"Add '<col>' to the intervals").
+
+Verified against the base branch over 176 scenarios (metabolite and parent
+ratios steered by `group_ref` on rows per analyte, for the metabolites only,
+for the parent only, for every analyte, and by subject; renal clearance by the
+sample type with plasma, or plasma and serum by subject; bioavailability and
+ratios in a crossover with and without `ref_vary`):  no value changes, 95
+results that were `NA` have a value, and one value becomes `NA`:  the renal
+clearance of a subject with serum but no plasma, steered to plasma with
+intervals per subject, which used another subject's plasma (main gives that
+number too).  Further cases pinned by tests:  a subject with no parent in a
+row covering every subject and analyte (and with three group levels, and with
+the analyte as the subject column), a plasma-only subject among several,
+references within one row that differ in their overrides, renal clearance
+grouped by the sample type alone or by `subject+PCSPEC` (main's numbers),
+the same with one subject's plasma removed (`NA`), two spot samples of one
+subject tying, and the crossover reason "Add 'period'", which adding the
+period resolves.
 
 ---
 
