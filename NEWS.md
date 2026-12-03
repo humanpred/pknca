@@ -8,6 +8,54 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* A negative numeric dose amount is an error (`pknca_error_dose_negative`,
+  naming the first rows and their count), in `PKNCAdose()` and again in
+  `pk.nca()` for a dose made negative later, for example by `mutate()`
+  (@billdenney).  Code that passed a negative dose before now stops.  A zero
+  or missing dose amount is allowed as before, a dose row excluded with
+  `exclude` is not checked, and a dose column that is not numeric is not
+  checked here.
+
+* The excretion rates `ertlst`, `ermax`, `ertmax`, and `erlst` are now `NA`
+  when a collection with a volume has no concentration, as `ae`, `fe`, and
+  `erint` already were (@billdenney, #729).  They were calculated
+  from the other collections, with the reason "1 of 4 concentrations are
+  missing"; the amount in that collection is unknown, so the rate of the
+  interval is too.  The reason is unchanged, with "At least one concentration
+  associated with a collection volume was missing" beside it.  A collection
+  missing both its concentration and its volume, or a known concentration
+  with a missing volume, leaves the rates as they were.
+
+* Renal clearance with a zero or negative AUC is `NA` with the reason "AUC is
+  zero or negative", as total clearance (`cl.*`) is (@billdenney).  It was
+  `Inf` for a zero AUC and a negative clearance for a negative AUC, with no
+  reason.  This moves `pk.calc.clr()` and every renal clearance parameter:
+  `clr.last`, `clr.all`, `clr.inf.obs`, `clr.inf.pred`, `clr.obs`, `clr.pred`,
+  `clr.int.last`, `clr.int.all`, `clr.int.inf.obs`, and `clr.int.inf.pred`.
+  A missing amount excreted or AUC gives `NA` as before, and a result longer
+  than one has no reason attribute, as for the other vectorised functions.
+
+* A calculation function that returns `NA` because of missing or unusable data
+  now returns it with an `exclude` attribute that gives the reason, as the AUC
+  functions already did, so that `pk.nca()` reports why (@billdenney, #727).
+  The value is unchanged.  The functions are `pk.calc.cmax()`, `pk.calc.cmin()`,
+  `pk.calc.tmax()`, `pk.calc.tmin()`, `pk.calc.tlast()`, `pk.calc.tfirst()`,
+  `pk.calc.clast.obs()`, `pk.calc.aucpext()`, `pk.calc.cl()`, `pk.calc.f()`,
+  `pk.calc.mrt()`, `pk.calc.mrt.iv()`, `pk.calc.mrt.md()`,
+  `pk.calc.mrt.md.iv()`, `pk.calc.cav()`, `pk.calc.ctrough()`,
+  `pk.calc.cstart()`, `pk.calc.ptr()`, `pk.calc.tlag()`, `pk.calc.deg.fluc()`,
+  `pk.calc.ceoi()`, `pk.calc.totdose()`, and `pk.calc.dn()`; the vectorised
+  ones give the attribute only for a result of length one.  For a result `x`
+  such as `pk.calc.cmax(c(NA, NA))`:
+  * these now fail:  `identical(x, NA)`, `isTRUE(all.equal(x, NA))`,
+    `expect_equal(x, NA)`, `expect_identical(x, NA)`, and
+    `expect_equal(x, NA_real_)`;
+  * the attribute is carried by `x * 2` and by `data.frame(a = x)$a`;
+  * `is.na()`, `ifelse()`, `c()`, `sapply()`, `sum()`, `max()`, and `paste()`
+    are unaffected;
+  * `as.numeric(x)` drops the attribute (giving `NA_real_`, where `cmax`,
+    `cmin`, `tmax`, `tmin`, `tlast`, and `tfirst` gave a logical `NA`).
+
 * Parameter names and descriptions follow one style, so some column headers of
   `summary()` and some descriptions change (@billdenney):
   * Pretty names write lambda.z as math (`$\lambda_z$`), including "Number of
@@ -138,7 +186,7 @@ the dosing including dose amount and route.
   earlier); the other eight were added during this development version and are
   deprecated before their first release.  They still calculate and still give
   the values they always gave, warning once per session with the unified name to
-  use instead, **and they will be an error in the next minor release**.  The
+  use instead; the old names keep working.  The
   functions behind them (`pk.calc.sparse_auclast()`, `var_sparse_auc()`,
   `cov_holder()`, and the rest) are not deprecated:  they are what the unified
   estimators call.
@@ -194,6 +242,21 @@ the dosing including dose amount and route.
   check meant a length-1 list (e.g. `list("start_conc0")`) could pass through,
   relying on `%in%`'s implicit list coercion downstream instead of failing
   clearly. Passing a list now raises an error instead.
+
+* An interval AUC or AUMC to infinity (`aucint.inf.obs`, `aucint.inf.pred`,
+  and what is calculated from them, such as `cav.int.inf.*`) over a finite
+  interval that runs past the last measurable concentration, when the
+  half-life is not estimable, uses `AUCall` for the region after the last
+  measurable concentration, and the method (`PPANMETH`) column says so
+  ("Extrapolation: AUCall (half-life not estimable)").  PKNCA 0.12.1 gave `NA`
+  there, excluded with the half-life's reason.  For example, for
+  `10*(exp(-0.15*t) - exp(-2*t))` sampled at 0, 0.5, 1, 2, 4, 8, 12, and 24
+  hours with every point excluded from the half-life, `aucint.inf.obs` and
+  `aucint.inf.pred` over 0 to 48 hours are 59.24, not excluded, where PKNCA
+  0.12.1 gave `NA` with "Too few points for half-life calculation
+  (min.hl.points=3 with only 0 points)".  The new `aumcint.inf.*`,
+  `aucivint.inf.*`, and `aumcivint.inf.*` do the same, and the IV forms report
+  the method of the interval AUC they start from (@billdenney).
 
 ## Changes to automatically generated calculation intervals
 
@@ -472,6 +535,144 @@ the generated intervals:
 
 ## New features
 
+* A ratio of any concentration, AUC, or amount to its value in a reference
+  interval is available as `ratio.<base>`, made by a rule from the base
+  parameter instead of being registered by name (@billdenney; PR number to
+  add).  The base is calculated directly, is not dose-normalized, is not
+  secondary, and is not an earlier name of another parameter; AUMCs are not
+  bases.  `pknca_parameter_rules()` lists the rule and its 38 bases.
+  * Every ratio is registered when PKNCA is loaded, so every session has the
+    same parameters.  `get.interval.cols()`, `pknca_parameter_table()`,
+    `pknca_interval_table()`, the intervals `PKNCAdata()` generates, and the
+    units table have 32 more parameters than before (`ratio.<base>` for each
+    base that `pknca_parameter_rules()` lists other than the six below).  They
+    come after the other parameters and before the earlier names, in the order
+    of their bases.  Like every secondary parameter, they are never requested
+    by default.
+  * A parameter registered with `add.interval.col()` after PKNCA is loaded does
+    not get a ratio.
+  * A ratio applies where its base does:  it has its base's route, dosing, and
+    sample type (`ratio.ceoi` is for an IV infusion, as `ceoi` is).
+  * `interval_add_param()` and `interval_remove_param()` with `param_pattern`
+    select what they selected before:  a new ratio is selected only when the
+    pattern does not also select its base, so `param_pattern = "clast.obs"`
+    selects `clast.obs` alone, and `param_pattern = "^ratio[.]"` selects the
+    ratios.
+  * A new ratio's `PPTESTCD` is its name until a controlled-terminology code is
+    confirmed, so most are longer than the 8 characters SDTM allows; its
+    `PPTEST` and description are kept within 40 characters (by using the base's
+    name in place of its pretty name when needed).  The six ratios that existed
+    (`ratio.cmax`, `ratio.auclast`, `ratio.aucinf.obs`, `ratio.aucinf.pred`,
+    `ratio.aucint.last`, and
+    `ratio.aucint.all`) now come from the rule, in their places, with their
+    codes, descriptions, and results unchanged.
+  * A name of the form `ratio.<parameter>` that the rule does not make is an
+    error (`pknca_error_parameter_rule_ineligible`, which is also
+    `pknca_error_invalid_interval_columns` or
+    `pknca_error_invalid_param_name`) that says why:  the base is an AUMC,
+    dose-normalized, secondary, an earlier name, not calculated by a function
+    of its own, not a concentration, AUC, or amount, or registered after
+    PKNCA was loaded.  The message of those errors, which lists the names that
+    are not allowed, now ends with that reason for each such name.
+
+* A ratio (`ratio.*`, and the metabolite ratios `mr.*` below) whose reference
+  is zero or negative is `NA` with the reason "The reference is zero or
+  negative" in the `exclude` column, where it was `NA` with none
+  (@billdenney; PR number to add).  `pk.calc.ratio()` gives that reason for a
+  single value.  A missing reference carries its own reason, as before.
+
+* A metabolite to parent ratio is available as `mr.<base>` for the same 38
+  bases as `ratio.<base>` (@billdenney; PR number to add).  Its reference is the
+  same interval of the parent analyte, named with `group_ref` in `PKNCAdata()`
+  (for example, `group_ref = data.frame(PCTEST = "parent")`) or with a
+  `mr.<base>_ref` pointer; without either, requesting one is
+  `pknca_error_mr_needs_parent` (also a `pknca_error_secondary_needs_ref`).  Its
+  concept is the new `"metabolite_ratio"`, its `PPTESTCD` is its name, and it is
+  summarized by the geometric mean and geometric CV.  The 38 members are
+  registered when PKNCA is loaded, after the 32 new ratios and before the
+  earlier names, so `get.interval.cols()`, `pknca_parameter_table()`,
+  `pknca_interval_table()`, the generated intervals, and the units table have
+  38 more parameters; none is requested by default.  As for the ratios, a
+  metabolite ratio has its base's route, dosing, and sample type, and
+  `param_pattern` selects it only when the pattern does not also select its
+  base.  A metabolite ratio
+  of two analytes in the same mass units is the ratio of the masses, and its
+  units are "fraction"; the molar form (`"mol/mol"`, through per-analyte units
+  tables) is not yet available.
+
+* A secondary parameter whose reference is found automatically is judged group
+  by group within an intervals row (@billdenney; PR number to add).  `group_ref`
+  and the automatic finder are new in this version, so nothing changes against
+  PKNCA 0.12.1; against the development version, one value becomes `NA` (the
+  cross-subject renal clearance below), and the others described here were
+  `NA` or absent.  A row covering every analyte gives each metabolite its
+  `mr.<base>` (or `ratio.<base>`) to the parent, and the parent's own result is
+  `NA` with the reason "The profile is the reference itself (it matches
+  `group_ref`)"; before, every result of such a row, the metabolites'
+  included, was `NA`.  The row is its own reference when the reference differs
+  only in group columns the intervals do not have, `group_ref` names those
+  columns, and the row calculates what the reference supplies (as a metabolite
+  ratio's base is), so the intervals no longer need the analyte column.  The
+  groups of one row may have different references (for example, a plasma
+  reference for one subject and a serum reference for another), each created
+  and announced as before, where before the row's results were `NA` with "The
+  interval's groups need different reference profiles".  A reference interval
+  that is created calculates what the reference supplies, so a row may now
+  give results it did not request (such as `auclast` for the plasma reference
+  of a renal clearance), as created references already did.  A reference is
+  always the subject's own profile:  a profile that differs in the subject
+  column and in another group column is another subject's, and is not a
+  candidate (unless `group_ref` names the subject column).  A profile that
+  differs in the subject column alone is the subject's own:  the subject column
+  is the last group column unless `PKNCAconc(subject = )` says otherwise, so in
+  `conc~time|subject+PCSPEC` it is the sample type.  A subject without the
+  reference profile gets `NA` with "No reference profile is available for ...
+  (a reference is the subject's own profile)".  For renal clearance without
+  `group_ref`, a spot-sample profile is the reference itself ("it has no
+  collection volume").  The value that becomes `NA`:  with `group_ref =
+  data.frame(PCSPEC = "plasma")`, intervals per subject, and a subject with
+  serum but no plasma, that subject's renal clearance used another subject's
+  plasma (`"Reference interval: PCSPEC=plasma, subject=1"`) and is now `NA`.  With
+  the subject as the only group column, nothing tells another subject from
+  another sample type:  a urine-only subject's reference would be a
+  plasma-only subject's profile, and it is `NA` with "Add 'subject' to the
+  intervals", as before.  A metabolite whose nearest parent within the row
+  differs in a column that `group_ref` does not name (another subject when the
+  subject column is the analyte, or another study) is `NA` with that reason, as
+  is a crossover's test profile in a row covering both periods, whose
+  reference is in the other period; `ref_vary = "period"` gives it its ratio.
+  Results that had a value keep it, except that one; only results that were
+  `NA` gain one, and a result that stays `NA` may give a different reason.  A group that is the reference itself raises no
+  `pknca_warning_secondary_auto_reference` when other groups of its row have
+  their results.  When no group of a row has a reference, each group
+  gives its own reason, and the parameter's base is still calculated, as for
+  a linked request:  a request alone on its row (such as `ratio.cmax` with
+  nothing else requested) now returns `NA` rows for the parameter and rows for
+  its base, where it returned no rows at all and no
+  `pknca_warning_secondary_auto_reference`.
+
+* `set_intervals()` adds rows to the units table that `PKNCAdata()` built for a
+  requested parameter that has none, such as one registered with
+  `add.interval.col()` after the data object was built (@billdenney; PR number
+  to add).  A units table given to `PKNCAdata()`, or a built one that was
+  edited, is kept as it is.
+
+* The earlier names of renamed parameters (such as `cl.obs` for `cl.inf.obs`
+  and `cav` for `cav.last`) are declared with the new `historical_names`
+  argument of `add.interval.col()`, and `pknca_parameter_renames()` lists them
+  with their current names (@billdenney; PR number to add).  Each earlier name
+  still calculates the value of its current name, as before.  Requesting one
+  still warns (`pknca_warning_deprecated_parameter`), and the warning no longer
+  says the name "will be an error in the next minor release":  earlier names,
+  and the deprecated sparse names, keep working.  No result changes.
+  * A parameter that a user registers under an earlier name (for example,
+    `add.interval.col("cl.obs", ...)`) is that user's parameter, as before:
+    it replaces the alias for the session, in the alias's place in
+    `get.interval.cols()`, with a `pknca_message_historical_name_replaced`
+    message.
+  * A parameter registered after the package is loaded comes after the
+    earlier names in `get.interval.cols()`, as before.
+
 * Cav is available for every AUC that covers only the interval, as `cav.last`
   (from `auclast`), `cav.all` (from `aucall`) and, for IV bolus dosing, `cav.iv.last`, `cav.iv.all`,
   `cav.ivint.last`, `cav.ivint.all`, `cav.ivint.inf.obs`, and
@@ -481,7 +682,10 @@ the generated intervals:
   include the area after the interval.  New `aucivint.inf.obs` and
   `aucivint.inf.pred` complete the IV interval AUCs (`aucint.inf.obs` and
   `aucint.inf.pred` with C0 back-extrapolated, as `aucivint.last` and
-  `aucivint.all` are).  The new parameters are in the `"uncommon"` tier, so
+  `aucivint.all` are); the segment they replace starts from the concentration
+  that `aucint.inf.*` estimated at the start with the half-life, so over an
+  interval that ends at a sample they equal `aucivint.last`, as do the AUMC
+  forms and what is calculated from them.  The new parameters are in the `"uncommon"` tier, so
   `pknca_interval_table()` offers the ones matching the interval's AUC basis
   when `tier = "all"` or when `include` names them or their concept.  CDISC
   PKPARMCD has no codes for them, so they carry sponsor-defined PPTESTCD codes
@@ -829,6 +1033,26 @@ the generated intervals:
   `pknca_error_be_sequence_inconsistent` when a subject has more than one
   sequence, so no model drops such rows while the subject count includes them.
   (@billdenney)
+
+* `be_assess()`, `be_compare()`, and `be_fit_models()` classify the design from
+  the subjects, periods, and treatments of the requested endpoints, one row per
+  subject and period, so long data with several `PPTESTCD` values give the
+  study design:  a 2x2 crossover with Cmax and AUC rows is `"2x2x2"`, where
+  reference scaling is not feasible, and a parallel study with two endpoints is
+  `"parallel"` and uses the fixed-effects ANOVA.  An administration whose value
+  is missing (an `aucinf.obs` without an estimable lambda.z) still counts, so
+  missing values do not change the design.  `be_dataset()` stops with
+  `pknca_error_be_dataset_duplicate_period` when an endpoint has more than one
+  value for a subject and period (results with several intervals), and with
+  `pknca_error_be_dataset_design_conflict` when endpoints disagree on a
+  subject's treatment or sequence in a period; `be_compare()` raises both once.
+  An endpoint left with one value per subject stops a mixed model with
+  `pknca_error_be_endpoint_not_repeated`.  `be_design()` and `be_within_var()`
+  stop with `pknca_error_be_design_duplicate_period` and
+  `pknca_error_be_within_var_duplicate_period` when a subject has more than one
+  row in a period, which is what the rows of several endpoints look like.  A
+  covariate missing only in rows of an endpoint that is not assessed is not an
+  error.  (@billdenney)
 
 * The expanding-limits frameworks of `be_assess()` widen only the endpoints
   their guidances allow (@billdenney).  The EMA and the GCC widen Cmax and keep
@@ -1332,6 +1556,228 @@ the generated intervals:
 
 ## Bug fixes
 
+* `aucint.*` and `aumcint.*`, their IV forms (`aucivint.*`, `aumcivint.*`,
+  `aucivpbext.int.*` and its earlier names `aucivpbextint.last` and
+  `aucivpbextint.all`), and everything calculated from them (`cav.int.*`,
+  `cl.int.*`, `kel.int.*`, `mrt.int.*`, `thalf.eff.int.*`, `vss.int.*`,
+  `vz.int.*`, and their `ivint` forms) now use the interval's imputation, as
+  `auclast` and the other AUCs already did (@billdenney).  They are
+  calculated from all of the group's data, so that the concentration at an
+  interval boundary can be estimated from the samples outside it; within the
+  interval, those data are now the imputed ones, and when the imputation sets
+  the concentration at the start of the interval, the samples before the
+  start are not used.  Every imputation method reaches them, including a
+  user-defined `PKNCA_impute_method_*()` function.  With no imputation,
+  nothing changes.  Values change in these cases, and no other parameter
+  changes:
+  - A start imputation (`start_predose`, `start_cmin`, `start_predose_conc0`,
+    or a chain of them) where no sample is at the start of the interval:  the
+    start is the imputed concentration instead of an estimate from the
+    samples around it.  With the predose sample drawn 3 minutes before the
+    dose, `aucint.last` over 0 to 24 hours is 76.54 (it was 76.04, or 76.66
+    without dosing data), equal to `auclast`; at steady state over 24 to 48
+    hours it is 90.93 (it was 90.43).  The default intervals for
+    multiple-dose data, which use `aucint.last` with `start_cmin` or
+    `start_predose`, change in the same way.  `aumcint.*` changes only where
+    the first segment is integrated with the logarithmic method (a falling
+    concentration), because the AUMC weights the start by a time of 0.
+  - `start_conc0` where a nonzero concentration is measured at the start:
+    the start is 0, as for `auclast` (76.04; it was 76.54).  Where a positive
+    sample comes before the start, the imputed 0 is now used:  without dosing
+    data and with 0.3 measured 3 minutes before the dose, `aucint.last` over
+    0 to 24 hours is 76.04 (it was 76.33), equal to `auclast`, and
+    `aucint.inf.obs` equals `aucint.last` when the interval ends at a sample
+    (76.04; it was 76.19 with dosing data).
+  - `end_conc_drop`:  the sample at the end of the interval is dropped, as for
+    `auclast`.  When nothing is measured after the end before the next dose,
+    the interval AUC then ends at the last remaining sample, and
+    `aucint.inf.*` extrapolates from it to the interval end with the
+    half-life:  with doses at 0, 24, and 48 hours, samples at 25, 26, 28, 32,
+    36, and 48 hours, and the 48-hour sample dropped, `aucint.last` over 24 to
+    48 hours is 66.85 (it was 90.43), ending at 36 hours, and
+    `aucint.inf.obs` is 87.73 (it was 90.92).  When samples follow the end
+    with no dose at it, the concentration at the end is estimated from the
+    samples on either side, as for any end without a sample:  for a single
+    dose of `10*(exp(-0.1*t) - exp(-t)) + 0.5` sampled at 0, 1, 2, 4, 8, 12,
+    16, 24, and 30 hours, `aucint.last` over 0 to 12 hours is 64.83 (64.76
+    without imputation), while `auclast` ends at 8 hours (47.93).
+  - A user-defined imputation method:  the interval AUCs use its result, as
+    `auclast` does.
+  - The IV forms over an interval that starts at an IV bolus after an earlier
+    dose.  `aucivint.*` replaces the start of the interval with the
+    back-extrapolated C0, so `aucivint.*`, `aumcivint.*`, and what is
+    calculated from them do not change with a start imputation.
+    `aucivpbext.int.*` is now the percent back-extrapolated relative to the
+    imputed start concentration rather than to a start of 0.  For a bolus
+    profile of `10*exp(-0.15*t)` after each of two doses 24 hours apart,
+    sampled at 0.25, 0.5, 1, 2, 4, 8, 12, and 23.9 hours after each dose (so 6
+    minutes before the second), `aucivpbext.int.last` over 24 to
+    48 hours is 1.876 with `start_predose` and 1.875 with `start_cmin` (it was
+    1.928); with `start_conc0` it is 1.928, as before.  Where the imputed start
+    concentration is above C0 (a profile that rises after the dose), it is `NA`
+    with a `pknca_warning_auciv_pbext_negative` warning.
+
+  The extrapolation reported in `PPANMETH` follows:  it is "none" where the
+  start is now imputed rather than extrapolated, and "AUClast", "AUCall",
+  or "half-life" where the end is now estimated after `end_conc_drop`.
+
+* `pknca_interval_table()` keeps a parameter out of a chain of imputation
+  methods (such as `"start_predose,start_cmin"`) when any method in the
+  chain would make the imputed value its answer; before, a chain kept no
+  parameter out (@billdenney).  A method written with its
+  `PKNCA_impute_method_` prefix is treated as the method without it.  A
+  single method without the prefix is unchanged.  An unknown method, alone
+  or in a chain, is still refused only when `pk.nca()` runs.
+
+* `aucivint.*` and `aumcivint.*` over an interval that starts at the first
+  dose now use a nonzero concentration measured at the dose time as C0, as
+  `aucivlast` does, so they equal `aucint.*` and `aumcint.*` and the percent
+  back-extrapolated (`aucivpbext.int.last`, `aucivpbext.int.all`) is 0
+  (@billdenney).  They back-extrapolated C0 from the concentrations after the
+  dose instead.  The results that change, for a bolus profile of 20, 16, 13, 8,
+  3.5, 1.5, and 0.1 at 0, 1, 2, 4, 8, 12, and 24 hours:
+  * With the measured value above the back-extrapolated C0 (20 against 19.69),
+    `aucivpbext.int.last` stopped `pk.nca()` with "Please report a bug ...
+    `auciv must be >= auc`".  `aucivint.last` is now 90.39018, the same as
+    `aucint.last`, and the percent is 0.  The same holds over an interval that
+    ends at the next dose.
+  * With the measured value below it (19), `aucivint.last` moves from 90.24681
+    to 89.92156 and `aumcivint.last` from 403.24728 to 403.14225, with the
+    `.all` and `.inf` forms, and `aucivpbext.int.last` from 0.36 to 0.
+  * After an earlier dose the measured value is still the trough.  A trough
+    above the back-extrapolated C0 now gives a missing percent
+    back-extrapolated with the reason "The concentration measured at the dose
+    time is above C0" and a `pknca_warning_auciv_pbext_negative` warning, in
+    place of the error.  `pk.calc.auciv_pbext()` treats an `auciv` below `auc`
+    by no more than floating-point noise as 0 percent.
+
+* `aucivint.inf.*` and `aumcivint.inf.*` are excluded with the half-life's
+  reason when the half-life changes the segment they replace (the trough
+  after an earlier dose, estimated with it).  Otherwise they keep the
+  exclusion of the `aucint.inf.*` or `aumcint.inf.*` they start from, which
+  carries the half-life's reason when that used it.  They report the method
+  (`PPANMETH`) of that interval AUC, with the extrapolation "none" where the
+  half-life does not enter their own value (a start that the interval AUC
+  estimated with the half-life is replaced by C0), so the half-life rules of
+  `exclude()` (such as `exclude_nca_span.ratio()`) exclude them only where the
+  half-life enters; with no method reported they were excluded wherever the
+  half-life was.  For this, a function
+  that calculates a parameter can name the arguments that did not enter its
+  result in an `exclude_unused_args` attribute (see
+  `vignette("v80-writing-parameter-functions")`). (@billdenney)
+
+* `pk.calc.ceoi()` gives a clear error, instead of R's "the condition has
+  length > 1", when an interval has more than one dose row.  Use a separate
+  interval for each infusion (@billdenney, #695).
+  
+* `pk.calc.time_above()` with `method = "lin up/log down"` now falls back to
+  linear interpolation on falling segments that end at a negative value
+  (@chenyangsu, #697).  Previously such segments matched neither the log-down
+  nor the zero-endpoint linear-down branch and were silently dropped.
+
+* `set_intervals()` completes the intervals as `PKNCAdata()` does, adding each
+  parameter that the table does not name as a column that does not request it
+  (@billdenney).  Before, it stored the table as given, so `pk.nca()` failed
+  with "Please report a bug" (in the released PKNCA 0.12.1, "argument is of
+  length zero") for any table that did not name every parameter, including the
+  table the object was built with.  `pk.nca()` also completes intervals that
+  were assigned directly to the object (`data$intervals <- ...`) or that were
+  set before a parameter was registered with `add.interval.col()`.  The
+  `intervals` of the object `set_intervals()` returns now have every parameter
+  column, as those of `PKNCAdata()` always did.
+
+* `PKNCAdose()` with a `rate` column now works with more than one dose row
+  (@billdenney, #728).  It stopped with "'length = 2' in coercion
+  to 'logical(1)'", because the dose amounts were passed where the name of the
+  dose column was expected; one row worked by accident.  Each dose's duration
+  is its amount divided by its rate.  A `rate` with no dose amount (a formula
+  without a left side) is now the error `pknca_error_rate_without_dose`; it
+  was `pknca_error_dose_invalid_duration` with one row and an error without a
+  class with more.  A direct `setDuration(object, rate = 5, dose = NA)`
+  returned a duration of 0 and is now that error too.
+
+* `pk.calc.tlag()` skips missing concentrations, as `pk.calc.cmax()` and the
+  other simple parameters do, and gains a `check` argument like theirs
+  (reported by @kawasakin, #723; @billdenney, #727).  Two results change:  a
+  missing value before or between the measured ones gave `NA` (for example
+  `pk.calc.tlag(c(NA, 40, 80, 10), c(0, 2, 4, 8))`) and now gives the lag time
+  of the measured values (2); and a missing value with no increase after it,
+  or every value missing, stopped the calculation (in `pk.nca()`, "Please
+  report a bug ... missing value where TRUE/FALSE needed") and now gives `NA`.
+
+* `pk.calc.swing()` gives `NA` for a missing `cmin` or `cmax` instead of
+  stopping with "missing value where TRUE/FALSE needed" (reported by
+  @kawasakin, #723; @billdenney, #727).  In `pk.nca()`, an interval whose
+  concentrations are all missing stopped with "Please report a bug" when
+  `swing` was requested, which stopped the calculation for every subject, and
+  now gives `NA` for that interval.  `pk.calc.swing()` gives one value for
+  each pair of `cmax` and `cmin`; a vector of `cmax` with one `cmin` gives the
+  values it gave before, except that with a `cmin` of zero or below the result
+  is one `Inf` for each `cmax` (before, a single `Inf`).
+
+* A simple parameter that is `NA` because of missing or unusable data now says
+  why in the `exclude` column of `pk.nca()` results, where the column was
+  empty (@billdenney, #727).  No value changes; only the `exclude` text of
+  results that were already `NA`.  The reasons, which the calculation functions
+  return as an `exclude` attribute (see "Breaking changes"):
+  - "All concentrations are missing":  `cmax`, `cmin`, `tmax`, `tmin`, `tlast`,
+    `tfirst`, `clast.obs`, `tlag`.
+  - "No concentration is above zero":  `tmax`, `tlast`, `tfirst`.
+  - "Concentrations never increase":  `tlag`.
+  - "No non-missing concentration at the start of the interval":  `cstart`;
+    "No non-missing concentration at the end of the interval" and "The
+    interval has no finite end":  `ctrough`; "No non-missing concentration at
+    the end of the infusion" and "Dose duration is missing (or there is no
+    dose in the interval)":  `ceoi`.
+  - "AUC is zero or negative":  `cl.*`, `mrt.*` (all forms), and the reference
+    AUC of `f.*`; "AUCinf is zero":  `aucpext.*`; "Cav is zero":  `deg.fluc`;
+    "Ctrough is zero":  `ptr`.
+  - "Dose is missing":  `cl.*`, `f.*`, `totdose`, and the dose-normalized
+    parameters (`*.dn`); "Dose is zero":  `*.dn` when the parameter is also
+    zero (the value stays `NaN`); "Dose is zero or negative":  `f.*`; "No dose
+    in the interval":  `cl.*`, `totdose`, `mrt.iv.*`, and `mrt.ivmd.*`.
+  - "A dose time or duration is missing", or "A dose amount is missing, or the
+    doses sum to zero" (when several doses are weighted):  `mrt.iv.*` and
+    `mrt.ivmd.*`; "The dosing interval (tau) is not known":  `mrt.md.*` and
+    `mrt.ivmd.*`.
+  - "The interval start or end is missing", "The interval has zero duration":
+    `cav.*`.
+
+  Everything calculated from one of these carries its reason, as for any
+  other reason (for example `swing`, `vss.*`, `vz.*`, `kel.*`, `thalf.eff.*`).
+  What changes for code reading the results:  `summary()` gives the same
+  numbers (it ignores an `NA` either way); `as.data.frame(filter_excluded =
+  TRUE)` now leaves out these `NA` rows, as it leaves out any row with a
+  reason; and `exclude()` adds its reason after the one already there.
+
+* The `exclude` text of a result that already had a reason now starts with the
+  root cause and lists each reason once (@billdenney, #727).  For example,
+  the half-life results of an interval with every concentration missing read
+  "All concentrations are missing; Too few points for half-life calculation
+  (min.hl.points=3 with only 0 points)" instead of starting at "Too few
+  points"; `aucabove.trough.all` with no concentration at the end of the
+  interval reads "No non-missing concentration at the end of the interval;
+  Missing concentration to be above"; and a reason that reached a result from
+  two inputs ("X; X") is given once ("X").  Code that matches a reason by its
+  exact text must be updated.  The values, and which results have a reason,
+  are unchanged.
+
+* `mrt.iv.*`, `mrt.ivint.*`, `mrt.ivmd.*`, and everything calculated from them
+  (`vss.iv.*`, `vss.ivint.*`, `vss.ivmd.*`, `kel.iv.*`, `thalf.eff.iv.*`) are
+  now correct, and one value per interval, when an interval has more than one
+  dose row, such as a variable-rate infusion given as one row per constant-rate
+  segment (#694, @billdenney).  Before, the infusion duration of each row was
+  subtracted separately, so `pk.nca()` reported one wrong value per dose row
+  under the same parameter name.  The correction is now the dose-weighted mean
+  input time, `sum(dose*(time.dose + duration.dose/2))/sum(dose)`, with times
+  relative to the interval start.  It is the same as before for a single
+  infusion that starts at the interval start.  It now also accounts for a
+  single dose that starts after the interval start, and for a bolus plus an
+  infusion.  `pk.calc.mrt.iv()` and `pk.calc.mrt.md.iv()` gain the arguments
+  `dose` and `time.dose` (required to weight more than one dose), and they give
+  an error rather than a vector of values when they would return more than one
+  value.
+  
 * Preferred units (`concu_pref`, `doseu_pref`, and the others) with unit
   columns whose units differ between groups no longer stop `PKNCAdata()` with
   "arguments imply differing number of rows: 1, 0" when some groups are
@@ -1473,7 +1919,9 @@ the generated intervals:
   interval being calculated.
 
 * `aucint.inf.pred` and `aumcint.inf.pred` no longer fail with `tlast (...) must
-  occur exactly once in time` when the interval ends at infinity.  The
+  occur exactly once in time` when the interval ends at infinity.  (In PKNCA
+  0.12.1, with IV data, the whole interval failed instead, with "Please report
+  a bug ... the condition has length > 1".)  The
   concentration at tlast is calculated twice so that integration up to tlast
   uses `clast.obs` and integration after tlast starts from `clast.pred`.  When
   nothing in the interval follows tlast, extrapolation to infinity is analytic
@@ -1589,6 +2037,91 @@ the generated intervals:
   measured concentration is shifted instead, as long as it is within
   `max_shift` (#361).
 
+* With the `conc.na` option `"drop"` (the default), the `start_predose_conc0`,
+  `start_predose`, `start_cmin`, and `start_conc0` imputation methods treat a
+  row at the start time with a missing concentration as no measurement, as they
+  treat no row (@billdenney, #730).  They tested only whether a row
+  existed at the start time, so a missing concentration there stopped the
+  imputation and was then dropped.  Each result is now the one for the data
+  without that row.  With a numeric `conc.na`, that number is the missing
+  concentration, the row stays, and every result is as before.  A profile with
+  any volume that is not missing is a set of urine or feces collections, so one
+  row with a volume is enough:  such a profile keeps a missing start row, and
+  the amount excreted stays missing.  This is decided for each profile, so the
+  plasma groups of data that also holds urine are treated as they are alone.
+  The row is dropped right before the first of these methods in an imputation
+  chain:  a user's own method or `end_conc_drop` before it receives the row
+  unchanged, and one after it receives the data without it, on the dense and the
+  sparse paths.  The methods called directly see the row as it is given.  The
+  results that change, at `conc.na = "drop"`:
+  * Every result that depends on the start concentration, or on an AUC that
+    starts there, can change with `start_predose_conc0`, `start_cmin`,
+    `"start_predose,start_cmin"`, and `start_predose` (when it has a predose
+    sample to shift).  Most were `NA` ("Requesting an AUC range starting (0)
+    before the first measurement (0.25) is not allowed") and are now
+    calculated.  For a profile sampled from 0.25 h with a missing
+    concentration at 0, AUClast is 1836.34 with `start_predose_conc0`, 1841.34
+    with `start_cmin` and `"start_predose,start_cmin"` (the start is Cmin,
+    40), and 1836.96 with `start_predose` shifting a predose concentration of
+    5.  A comparison of every parameter on single-dose (0 to 24 and 0 to
+    infinity) and multiple-dose profiles found these to change, and no others:
+    * AUCs and AUMCs:  `auclast`, `aucall`, `aucinf.obs`, `aucinf.pred`,
+      `aumclast`, `aumcall`, `aumcinf.obs`, `aumcinf.pred`, and their `.dn`
+      forms; `aucpext.obs`, `aucpext.pred`, `aucpext.inf.obs`,
+      `aucpext.inf.pred`; `aucabove.predose.all` and `aucabove.trough.all`.
+    * IV AUCs:  `aucivlast`, `aucivall`, `aucivinf.obs`, `aucivinf.pred`,
+      `aumcivlast`, `aumcivall`, `aumcivinf.obs`, `aumcivinf.pred`,
+      `aucivpbext.last`, `aucivpbext.all`, `aucivpbext.inf.obs`,
+      `aucivpbext.inf.pred`, `aucivpbext.int.last`, and `aucivpbext.int.all`
+      (and the historical names `aucivpbextlast`, `aucivpbextall`,
+      `aucivpbextinf.obs`, `aucivpbextinf.pred`, `aucivpbextint.last`, and
+      `aucivpbextint.all`).
+    * Average concentrations:  `cav`, `cav.last`, `cav.all`, `cav.iv.last`,
+      `cav.iv.all`, `cav.dn`, and `cav.last.dn`; and `deg.fluc`.
+    * Clearance, elimination rate, mean residence time, effective half-life,
+      and volumes:  every `.last`, `.all`, `.obs`, `.pred`, `.inf.obs`, and
+      `.inf.pred` form, with and without `.iv`, of `cl`, `kel`, `mrt`,
+      `thalf.eff`, `vss`, and `vz`, and the multiple-dose `mrt.md.*`,
+      `mrt.ivmd.*`, `vss.md.*`, and `vss.ivmd.*`.
+    * Concentrations and times at the start:  `cstart` and `ceoi` (the
+      imputed start concentration); `c0` (a shifted predose concentration in
+      place of a back-extrapolated one); `cmin`, `cmin.dn`, and `swing` (an
+      imputed 0 or a shifted predose concentration below the others);
+      `tfirst` and `tmin` (the start time); and `tlag`.
+    * Counts:  `count.conc` and `count.conc.measured` (and the historical
+      names `count_conc` and `count_conc_measured`) include the imputed start
+      observation (`count.conc.measured` only when it is not 0).
+  * The row's other values (duration, half-life inclusion and exclusion, and
+    `lloq`) go with it, so the imputed start concentration has the values of
+    an added observation.
+  * With sparse data, missing samples at the start time are no samples, with
+    any imputation.  When every sample there is missing,
+    `start_predose_conc0` and `start_conc0` add a known zero and give the
+    sparse AUCs, and `start_cmin` is refused (`pknca_error_sparse_impute`),
+    each as without those rows (`start_predose_conc0` and `start_cmin` gave
+    missing AUCs, and `start_conc0` was refused).  `start_conc0` with a
+    missing sample beside measured ones at the start was refused and now
+    gives the result without the missing sample.  The sparse estimators skip
+    missing samples whatever `conc.na` is, as before.
+  * `start_conc0` already set a missing start concentration to 0.  It now
+    follows the same rule:  the row is dropped and the 0 is added with the
+    values of an added observation, so a half-life flag on the missing row no
+    longer reaches it.  A measured start concentration, and a missing one in a
+    profile of collections, are still replaced with 0 in place, so a collection
+    with a known volume counts as an amount of zero.
+  * `pknca_impute_methods()` gains a `drop_missing_start` column saying which
+    methods treat a missing start concentration as absent.
+
+* The amount excreted (`ae`), the excretion rates (`ertlst`, `ermax`,
+  `ertmax`, `erlst`), and the parameters calculated from them (`fe`, `erint`,
+  `clr.*`) add "At least one concentration associated with a collection volume
+  was missing" to their exclusion when a collection has a volume and no
+  concentration, beside the existing "1 of 4 concentrations are missing"
+  (@billdenney, #730).  Direct calls of `pk.calc.ae()`,
+  `pk.calc.ertlst()`, `pk.calc.ermax()`, `pk.calc.ertmax()`, and
+  `pk.calc.erlst()` return the longer exclusion text as well.  No value
+  changes.
+
 * Business functions (used for calculations of means, etc.) now return NA_real_
   for empty inputs rather than giving an error (#559).
 
@@ -1624,6 +2157,15 @@ the generated intervals:
   `getS3method()` evaluated in the calling namespace.  Nearly every PKNCA
   function name has a dot in it, so loading the package failed with `could not
   find function "getS3method"`.  `getS3method` is now imported.
+
+* `interval_add_secondary()` works on automatically generated intervals, which
+  have one row per subject.  A `reference` such as
+  `data.frame(start = 0, end = 12)` matched one row per subject, and the helper
+  stopped with `pknca_error_secondary_ref_ambiguous_spec` because it chose
+  among those rows by their times alone; each interval now takes the reference
+  row of its own group (its own subject), ignoring the group columns named in
+  `reference` or `ref_vary`.  The helper also no longer warns about the
+  unknown `interval_id` column of tibble intervals.  (@billdenney)
 
 * `PKNCAdata(impute = NA)` and `PKNCAdata(impute = NULL)` now mean the same as
   the default:  the `"impute"` column of the intervals when there is one, else
@@ -1661,6 +2203,23 @@ the generated intervals:
   `pknca_warning_impute_obs_values_dropped` says when a value of a dropped
   observation is lost that way; PKNCA's own methods never do both in one step
   (@roninsightrx, @billdenney).
+
+* `interval_add_param()`, `interval_remove_param()`, `interval_add_impute()`,
+  `interval_remove_impute()`, and `interval_add_secondary()` now stop with
+  `pknca_error_unknown_argument` for an argument they do not take.  Before, such
+  an argument was silently dropped, so
+  `interval_add_param(intervals, "auclast", start = 0, end = 12)` added
+  `auclast` to every interval.  Select intervals by their times with
+  `target_groups = data.frame(start = 0, end = 12)`, which the error message
+  suggests.  (@billdenney)
+
+* Every warning raised while `PKNCAdata()` generates a group's intervals now
+  starts with the group (`"subject=1: "`), as the dose regimen warnings already
+  did.  `pknca_warning_no_tau_for_intervals` (no dosing interval could be found
+  from the dose times), `pknca_warning_no_dose_times_for_group` (a group with
+  concentrations but no doses), and `pknca_warning_multiple_dose_routes` did
+  not say which group they were about, and each is now given once per
+  group.  (@billdenney)
 
 ## Other changes
 
