@@ -21,7 +21,7 @@ pk.calc.ceoi(conc, time, duration.dose = NA, check = TRUE)
 - duration.dose:
 
   The duration for the dosing administration (typically from IV
-  infusion)
+  infusion). Only one dose row is supported within an interval.
 
 - check:
 
@@ -33,6 +33,12 @@ pk.calc.ceoi(conc, time, duration.dose = NA, check = TRUE)
 The concentration at the end of the infusion, `NA` if `duration.dose` is
 `NA`, or `NA` if all `time != duration.dose` or that concentration is
 missing; an `NA` has the reason in its "exclude" attribute
+
+## Details
+
+An interval with more than one dose row gives an error (class
+`pknca_error_ceoi_multiple_doses`); use a separate interval for each
+infusion.
 
 ## See also
 

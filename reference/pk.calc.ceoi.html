@@ -83,7 +83,7 @@
 
 <dt id="arg-duration-dose">duration.dose<a class="anchor" aria-label="anchor" href="#arg-duration-dose"></a></dt>
 <dd><p>The duration for the dosing administration (typically
-from IV infusion)</p></dd>
+from IV infusion).  Only one dose row is supported within an interval.</p></dd>
 
 
 <dt id="arg-check">check<a class="anchor" aria-label="anchor" href="#arg-check"></a></dt>
@@ -95,6 +95,12 @@ from IV infusion)</p></dd>
     <p>The concentration at the end of the infusion, <code>NA</code> if
 <code>duration.dose</code> is <code>NA</code>, or <code>NA</code> if all <code>time != duration.dose</code> or that
 concentration is missing; an <code>NA</code> has the reason in its "exclude" attribute</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>An interval with more than one dose row gives an error (class
+<code>pknca_error_ceoi_multiple_doses</code>); use a separate interval for each
+infusion.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
