@@ -1054,6 +1054,21 @@ the generated intervals:
   covariate missing only in rows of an endpoint that is not assessed is not an
   error.  (@billdenney)
 
+* `be_dataset()`, and so `be_assess()`, `be_compare()`, and `be_fit_models()`,
+  need no period column when each subject has one row per requested endpoint,
+  as in the results of a parallel study without a period grouping; the data are
+  then a single period (the `.period` column, 1 for every row) and the design is
+  classified as `"parallel"`.  When a subject has several rows of an endpoint,
+  the period column is still required.  An endpoint that cannot give a
+  comparison stops `be_fit_model_single()`, and so `be_assess()` and
+  `be_fit_models()`, with an error of class `pknca_error_be_not_estimable`
+  instead of the model's own unclassed error:  before any model is fit,
+  `pknca_error_be_too_few_subjects` for fewer than two subjects and
+  `pknca_error_be_single_treatment` without values for both the reference and a
+  test formulation; and `pknca_error_be_lmer_failed`, with the `lme4` error as
+  its parent, when `lme4::lmer()` cannot fit the mixed model (such as a 2x2
+  crossover of two subjects).  (@billdenney)
+
 * The expanding-limits frameworks of `be_assess()` widen only the endpoints
   their guidances allow (@billdenney).  The EMA and the GCC widen Cmax and keep
   AUC at 80.00-125.00%; Health Canada widens AUC and judges Cmax by its point
