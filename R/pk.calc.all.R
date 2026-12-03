@@ -29,6 +29,11 @@
 #' @export
 pk.nca <- function(data, verbose=FALSE) {
   assert_PKNCAdata(data)
+  # PKNCAdose() refused a negative dose amount; a mutate() or join on the
+  # dose data afterwards may have made one
+  if (inherits(data$dose, "PKNCAdose")) {
+    assert_dose_not_negative(data$dose)
+  }
   # Date-time times and intervals and difftime durations become numbers here,
   # so that intervals can change after PKNCAdata().  The results keep the
   # converted data, which is the data the calculations used.
@@ -143,7 +148,9 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose) {
       ),
       .f = pk.nca.intervals,
       options = data$options,
-      impute = data$impute,
+      # A PKNCAdata object without an impute setting has no whole-dataset
+      # imputation
+      impute = data$impute %||% NA_character_,
       verbose = verbose,
       .progress = data$options$progress
     )
@@ -525,20 +532,165 @@ remap_sparse_sources <- function(arglist) {
 
 # Run one imputation chain (a vector of function names from
 # PKNCA_impute_fun_list()) over a single concentration-time profile, giving the
-# data.frame of imputed `conc` and `time`.
+# data.frame of imputed `conc` and `time`.  `obs_values` is a data.frame of
+# per-observation values (one row per element of `conc`; see
+# impute_obs_values()), which follow their observation through each step and
+# are returned as columns after `conc` and `time`; `obs_fill` gives the value
+# of each column for an observation that imputation adds.  With
+# `drop_missing_start` TRUE (the `conc.na` option is "drop"), the rows at the
+# start time with a missing concentration are dropped, with their values,
+# right before the first PKNCA start method that registers
+# `drop_missing_start` (see pknca_register_impute_method()):  the methods
+# before it in the chain (a user's method, end_conc_drop) receive them, and
+# those after it do not.  A profile of urine or feces collections keeps them;
+# one row with a volume makes a profile one of collections
+# (impute_profile_is_collections()).
 impute_conc_time <- function(impute_funs, conc, time, start, end,
-                             conc.group, time.group, options) {
+                             conc.group, time.group, options,
+                             drop_missing_start,
+                             obs_values = NULL, obs_fill = list()) {
   impute_data <- data.frame(conc=conc, time=time)
+  if (!is.null(obs_values)) {
+    impute_data <- cbind(impute_data, obs_values)
+  }
+  # Decided once, on the profile as given:  a row that a method adds has the
+  # fill volume, which would make any profile look like one of collections
+  drop_missing_start <- drop_missing_start && !impute_profile_is_collections(impute_data)
   for (current_fun_nm in impute_funs) {
-    impute_args <- as.list(impute_data)
+    if (drop_missing_start && impute_method_drops_missing_start(current_fun_nm)) {
+      # The method treats a missing start concentration as no row, so the
+      # row's per-observation values leave with it, and the lloq of an added
+      # observation is the one of the rows left, as when it is not given
+      kept <- impute_drop_missing_start(impute_data, start = start)
+      if (nrow(kept) < nrow(impute_data) && "lloq" %in% names(obs_fill)) {
+        obs_fill$lloq <- impute_fill_lloq(kept$lloq)
+      }
+      impute_data <- kept
+    }
+    impute_args <- list(conc = impute_data$conc, time = impute_data$time)
     impute_args$start <- start
     impute_args$end <- end
     impute_args$conc.group <- conc.group
     impute_args$time.group <- time.group
     impute_args$options <- options
-    impute_data <- do.call(current_fun_nm, args=impute_args)
+    new_data <- do.call(current_fun_nm, args=impute_args)
+    impute_data <-
+      impute_align_obs(
+        before = impute_data, after = new_data, fill = obs_fill, method = current_fun_nm
+      )
   }
   impute_data
+}
+
+# The values given to pk.nca.interval() one per observation, as a data.frame
+# whose rows imputation adds and drops with their observation (see
+# impute_align_obs()), and the value each column takes for an observation that
+# imputation adds.  An added observation was not collected, so it has a volume
+# of 0 (adding nothing to the amount excreted or the volume collected) and no
+# duration (so it has no excretion rate); it is neither included in nor
+# excluded from the half-life; and it has the profile's lloq when that is
+# constant.  A value not given per observation (NULL, or one lloq for the
+# profile) is left out.
+impute_obs_values <- function(time, volume, duration.conc, include_half.life,
+                              exclude_half.life, lloq) {
+  values <-
+    list(
+      volume = volume, duration.conc = duration.conc,
+      include_half.life = include_half.life, exclude_half.life = exclude_half.life,
+      lloq = lloq
+    )
+  fill <-
+    list(
+      volume = 0, duration.conc = NA_real_,
+      include_half.life = NA, exclude_half.life = NA,
+      lloq = impute_fill_lloq(lloq)
+    )
+  per_obs <- vapply(X = values, FUN = length, FUN.VALUE = 1L) == length(time)
+  if (!any(per_obs)) {
+    return(list(values = NULL, fill = list()))
+  }
+  list(
+    values = as.data.frame(values[per_obs], optional = TRUE),
+    fill = fill[per_obs]
+  )
+}
+
+# The lloq of an observation that imputation adds:  the profile's lloq when it
+# is constant, otherwise missing
+impute_fill_lloq <- function(lloq) {
+  if (length(unique(lloq)) == 1) lloq[1] else NA_real_
+}
+
+# Align the per-observation columns of `before` (a data.frame with `conc`,
+# `time`, and those columns) with the result of one imputation step (`after`,
+# with `conc` and `time`).  An observation is identified by its time:  one whose
+# time is in `after` keeps its values, and one the step added takes the `fill`
+# value of each column.  A step that keeps the number of observations and the
+# position of every observation whose time it kept modified them in place
+# (changing a concentration or a time), so the values stay in order; that also
+# covers repeated times, which identify no single observation.  Otherwise, a
+# step that both adds and drops observations cannot say whether it moved an
+# observation to a new time or dropped one and added another, so the
+# observation at the new time is an added one; that is said with a warning
+# when a value of a dropped observation differs from the value an added one
+# gets.
+impute_align_obs <- function(before, after, fill, method) {
+  value_cols <- setdiff(names(before), c("conc", "time"))
+  ret <- data.frame(conc = after$conc, time = after$time)
+  if (length(value_cols) == 0) {
+    return(ret)
+  }
+  idx <- match(after$time, before$time)
+  in_place <-
+    nrow(after) == nrow(before) &&
+    (identical(after$time, before$time) || all(idx == seq_along(idx), na.rm = TRUE))
+  if (in_place) {
+    idx <- seq_len(nrow(after))
+  } else if (anyNA(idx)) {
+    dropped <- before[setdiff(seq_len(nrow(before)), idx), , drop = FALSE]
+    lost <-
+      value_cols[
+        vapply(X = value_cols, FUN = impute_obs_differs, values = dropped, fill = fill, FUN.VALUE = TRUE)
+      ]
+    if (length(lost) > 0) {
+      rlang::warn(
+        sprintf(
+          paste(
+            "Imputation with %s both added and dropped observations, so the values",
+            "of %s of the dropped observations (at times %s) are not carried to the",
+            "added observations (at times %s).  An observation is identified by its",
+            "time, so an observation moved to a new time cannot be told apart from",
+            "one dropped and another added; a method that changes the time of an",
+            "observation should keep the number of observations."
+          ),
+          method, paste(lost, collapse = ", "),
+          paste(dropped$time, collapse = ", "),
+          paste(after$time[is.na(idx)], collapse = ", ")
+        ),
+        class = "pknca_warning_impute_obs_values_dropped"
+      )
+    }
+  }
+  for (col in value_cols) {
+    ret[[col]] <- before[[col]][idx]
+    ret[[col]][is.na(idx)] <- fill[[col]]
+  }
+  ret
+}
+
+# Whether any value in column `col` of the data.frame `values` differs from
+# `fill[[col]]`.  A logical column is a flag that applies only where it is
+# TRUE, so FALSE and NA are the same there.
+impute_obs_differs <- function(col, values, fill) {
+  current <- values[[col]]
+  current_fill <- fill[[col]]
+  if (is.logical(current)) {
+    any((current %in% TRUE) != (current_fill %in% TRUE))
+  } else if (is.na(current_fill)) {
+    any(!is.na(current))
+  } else {
+    any(is.na(current) | current != current_fill)
+  }
 }
 
 # The pooled sparse samples after an imputation, when the imputation only added
@@ -828,10 +980,13 @@ bind_interval_result <- function(interval_cols, calculated) {
 
 # Combine exclusion reasons from a calculation's inputs with the exclusion the
 # calculation itself set (the "exclude" attribute).  "DO NOT EXCLUDE" on the
-# result wins and clears everything.  Documented in
-# vignettes/v80-writing-parameter-functions.Rmd.
+# result wins and clears everything.  Each input's exclusion may already be
+# several reasons joined with "; ", so they are split before a reason given by
+# more than one input (cmax and cmin of an all-missing profile) is listed once.
+# Documented in vignettes/v80-writing-parameter-functions.Rmd.
 combine_exclude_reasons <- function(from_inputs, from_result) {
-  reasons <- stats::na.omit(c(from_inputs, from_result))
+  reasons <- stats::na.omit(as.character(c(from_inputs, from_result)))
+  reasons <- unique(unlist(strsplit(reasons, split = "; ", fixed = TRUE)))
   if (identical(from_result, "DO NOT EXCLUDE")) {
     NA_character_
   } else if (length(reasons) > 0) {
@@ -958,15 +1113,35 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   has_sparse_conc <- !is.null(conc.sparse)
   sparse_impute_changed <- FALSE
 
-  if (!all(is.na(impute_method))) {
-    impute_funs <- PKNCA_impute_fun_list(impute_method)
-    stopifnot(length(impute_funs) == 1)
+  # A method string with no method names in it (like "") is no imputation
+  impute_funs <- PKNCA_impute_fun_list(impute_method)
+  stopifnot(length(impute_funs) == 1)
+  if (!all(is.na(impute_funs[[1]]))) {
+    # PKNCA's start methods treat a missing start concentration as no row only
+    # when missing concentrations are dropped.  A numeric conc.na is the value
+    # of a missing concentration, so the row stays and the methods see it.
+    drop_missing_start <- PKNCA.choose.option(name = "conc.na", options = options) %in% "drop"
+    # Imputation may add or drop observations (at the start or end of the
+    # interval), and every per-observation value follows its observation
+    obs <-
+      impute_obs_values(
+        time = time, volume = volume, duration.conc = duration.conc,
+        include_half.life = include_half.life, exclude_half.life = exclude_half.life,
+        lloq = lloq
+      )
     impute_data <-
       impute_conc_time(
         impute_funs=impute_funs[[1]], conc=conc, time=time,
         start=interval$start[1], end=interval$end[1],
-        conc.group=conc.group, time.group=time.group, options=options
+        conc.group=conc.group, time.group=time.group, options=options,
+        drop_missing_start = drop_missing_start,
+        obs_values = obs$values, obs_fill = obs$fill
       )
+    if ("volume" %in% names(impute_data)) volume <- impute_data$volume
+    if ("duration.conc" %in% names(impute_data)) duration.conc <- impute_data$duration.conc
+    if ("include_half.life" %in% names(impute_data)) include_half.life <- impute_data$include_half.life
+    if ("exclude_half.life" %in% names(impute_data)) exclude_half.life <- impute_data$exclude_half.life
+    if ("lloq" %in% names(impute_data)) lloq <- impute_data$lloq
     conc <- impute_data$conc
     time <- impute_data$time
     if (has_sparse_conc) {
@@ -974,8 +1149,24 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
         impute_conc_time(
           impute_funs=impute_funs[[1]], conc=conc.sparse, time=time.sparse,
           start=interval$start[1], end=interval$end[1],
-          conc.group=conc.sparse.group, time.group=time.sparse.group, options=options
+          conc.group=conc.sparse.group, time.group=time.sparse.group, options=options,
+          drop_missing_start = drop_missing_start
         )
+      if (drop_missing_start && any(vapply(X = impute_funs[[1]], FUN = impute_method_drops_missing_start, FUN.VALUE = TRUE))) {
+        # A start method in the chain dropped the missing samples at the start
+        # time (impute_conc_time()), so the imputed samples are compared
+        # (sparse_impute_zeros()) with the samples without them.  The sparse
+        # estimators skip missing samples (as_sparse_pk(), whatever conc.na
+        # is), so this changes no result that does not impute at the start.
+        sparse_data <-
+          impute_drop_missing_start(
+            data.frame(conc = conc.sparse, time = time.sparse, subject = subject),
+            start = interval$start[1]
+          )
+        conc.sparse <- sparse_data$conc
+        time.sparse <- sparse_data$time
+        subject <- sparse_data$subject
+      }
       # An imputed zero at a time without samples is known and enters the
       # sparse estimators with a missing subject.  Any other imputed value has
       # no subject to attribute it to and its own uncertainty, so the
@@ -1065,9 +1256,11 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   # Every data source a calculation function can name, under the name that
   # add.interval.col() uses for it.  A source that was not given is NULL, which
   # leaves the argument off the call so that the function's own default
-  # applies.  The interval's own times start at zero, so `time` and `time.dose`
-  # are realigned to the start of the interval; the group times keep the
-  # group's scale.
+  # applies.  The interval's own times (`time`, `time.dose`, and `time.sparse`)
+  # are relative to the start of the interval; `start`, `end`, and the group
+  # times keep the original scale.  `time.start` and `time.end` are the
+  # interval's bounds on the scale of `time`, for a function that compares the
+  # interval's own times to its bounds (ctrough and cstart).
   source_map <-
     list(
       conc=conc,
@@ -1096,6 +1289,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       lloq=lloq,
       start=interval[["start"]],
       end=interval[["end"]],
+      time.start=interval[["start"]] - interval$start[1],
+      time.end=interval[["end"]] - interval$start[1],
       options=options
     )
   # Do the calculations
@@ -1275,6 +1470,17 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
           c(computed_exclude[[current_testcd]], row_exclude[[idx]])
       }
     }
+  }
+  # A deprecated name for a result that another calculation gives (registered
+  # without a function of its own, such as tobit_residual from half.life)
+  # repeats the rows of the name that replaced it
+  for (current_old in deprecated_output_names(names(requested)[requested], all_intervals = all_intervals)) {
+    idx_new <- which(result_testcd == deprecated_renamed_parameters[[current_old]])
+    result_testcd <- c(result_testcd, rep(current_old, length(idx_new)))
+    result_value <- c(result_value, result_value[idx_new])
+    result_method <- c(result_method, result_method[idx_new])
+    result_exclude <- c(result_exclude, result_exclude[idx_new])
+    result_sparse <- c(result_sparse, result_sparse[idx_new])
   }
   ret <-
     if (length(result_testcd) == 0) {

@@ -1,4 +1,4 @@
-test_that("time_above expected errors", {
+test_that("time.above expected errors", {
   expect_error(
     pk.calc.time_above(conc=c(1, 1), time=c(1, 2), conc_above="X", method="linear"),
     regexp="Must be of type 'number'"
@@ -33,14 +33,14 @@ test_that("time_above expected errors", {
   )
 })
 
-test_that("time_above simple scenarios", {
+test_that("time.above simple scenarios", {
   expect_equal(
     pk.calc.time_above(conc=5, time=5, conc_above=5, method="linear"),
-    structure(NA_real_, exclude="Too few measured concentrations to assess time_above")
+    structure(NA_real_, exclude="Too few measured concentrations to assess time.above")
   )
 })
 
-test_that("time_above linear", {
+test_that("time.above linear", {
   expect_equal(
     pk.calc.time_above(conc=c(5, 5), time=1:2, conc_above=5, method="linear"),
     1,
@@ -72,7 +72,7 @@ test_that("time_above linear", {
   )
 })
 
-test_that("time_above with 'lin up/log down'", {
+test_that("time.above with 'lin up/log down'", {
   expect_equal(
     pk.calc.time_above(conc=c(6, 4, 5), time=1:3, conc_above=5, method='lin up/log down'),
     (log(6) - log(5))/(log(6) - log(4))
@@ -93,5 +93,52 @@ test_that("time_above with 'lin up/log down'", {
   expect_equal(
     pk.calc.time_above(conc=c(6, 0, 6, 0), time=1:4, conc_above=5, method='lin up/log down'),
     1/6 + 1/6 + 1/6
+  )
+})
+
+test_that("time.above with 'lin up/log down' falls back to linear for negative concentrations (#697)", {
+  expect_warning(
+    res_cross <- pk.calc.time_above(
+      conc = c(1, -2, 3, -1),
+      time = 0:3,
+      conc_above = 0,
+      method = "lin up/log down"
+    ),
+    regexp = "Negative concentrations found"
+  )
+  expect_equal(res_cross, 1/3 + 3/5 + 3/4)
+  expect_equal(
+    res_cross,
+    suppressWarnings(pk.calc.time_above(
+      conc = c(1, -2, 3, -1),
+      time = 0:3,
+      conc_above = 0,
+      method = "linear"
+    ))
+  )
+
+  expect_warning(
+    res_neg <- pk.calc.time_above(
+      conc = c(-1, -3),
+      time = 0:1,
+      conc_above = -2,
+      method = "lin up/log down"
+    ),
+    regexp = "Negative concentrations found"
+  )
+  expect_equal(res_neg, 0.5)
+
+  expect_warning(
+    res_mixed <- pk.calc.time_above(
+      conc = c(6, 4, 6, -2),
+      time = 1:4,
+      conc_above = 5,
+      method = "lin up/log down"
+    ),
+    regexp = "Negative concentrations found"
+  )
+  expect_equal(
+    res_mixed,
+    (log(6) - log(5)) / (log(6) - log(4)) + 0.5 + 1/8
   )
 })

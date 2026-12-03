@@ -53,11 +53,11 @@ test_that("PKNCAresults generation", {
       start=0,
       end=Inf,
       PPTESTCD=rep(c("auclast", "cmax", "tmax", "tlast", "clast.obs",
-                     "tlag", "count_conc",
+                     "tlag", "count.conc",
                      "lambda.z", "r.squared", "adj.r.squared", "lambda.z.corrxy",
                      "lambda.z.time.first", "lambda.z.time.last", "lambda.z.n.points",
                      "clast.pred", "half.life", "span.ratio", "aucinf.obs",
-                     "aucpext.obs", "cl.obs"),
+                     "aucpext.inf.obs", "cl.inf.obs"),
                    times=2),
       PPORRES=c(13.54, 0.9998, 4.000, 24.00, 0.3441,
                 0.000, 25.00,
@@ -148,7 +148,7 @@ test_that("PKNCAresults has exclude, when applicable", {
             "span.ratio", "tlast", "tmax",
             # The automatically generated single-dose interval comes from
             # pknca_interval_table(), which gives these as well
-            "tlag", "count_conc", "aucpext.obs", "cl.obs"
+            "tlag", "count.conc", "aucpext.inf.obs", "cl.inf.obs"
           )
     ),
     info="verify that only expected results are present"
@@ -165,22 +165,29 @@ test_that("PKNCAresults has exclude, when applicable", {
           )
         ]
     ),
-    "Too few points for half-life calculation (min.hl.points=3 with only 0 points)",
-    info="exclusions are propogated to results"
+    # half.life is calculated from tmax and tlast, which give their own reason
+    "No concentration is above zero; Too few points for half-life calculation (min.hl.points=3 with only 0 points)",
+    info="exclusions are propagated to results"
   )
   expect_equal(
-    unique(
-      o_result_df$exclude[
-        !(o_result_df$ID == 2 &
-            o_result_df$PPTESTCD %in%
-            c("lambda.z", "r.squared", "adj.r.squared", "lambda.z.corrxy", "lambda.z.time.first",
-              "lambda.z.time.last", "lambda.z.n.points", "clast.pred", "half.life", "span.ratio")
-        )
-        ]
-    ),
+    unique(o_result_df$exclude[o_result_df$ID == 1]),
     NA_character_,
-    info="exclusions are propogated to results only when applicable"
+    info="exclusions are propagated to results only when applicable"
   )
+  # The other parameters of the all-zero profile say why they are NA
+  id2_other <-
+    o_result_df[
+      o_result_df$ID == 2 &
+        o_result_df$PPTESTCD %in% c("tmax", "tlast", "tlag", "aucpext.inf.obs", "cl.inf.obs"),
+    ]
+  expect_equal(
+    id2_other$exclude[match(c("tmax", "tlast", "tlag", "aucpext.inf.obs", "cl.inf.obs"), id2_other$PPTESTCD)],
+    c(
+      "No concentration is above zero", "No concentration is above zero",
+      "Concentrations never increase", "AUCinf is zero", "AUC is zero or negative"
+    )
+  )
+  expect_true(all(is.na(id2_other$PPORRES)))
 })
 
 test_that("ptr works as a parameter", {
@@ -237,24 +244,29 @@ test_that("exclude values are maintained in derived parameters during automatic 
 test_that("ctrough is correctly calculated", {
   my_conc <- data.frame(time=0:6, conc=2^(0:-6), subject=1)
   conc_obj <- PKNCAconc(my_conc, conc~time|subject)
-  data_obj <-
-    PKNCAdata(
-      data.conc=conc_obj,
-      intervals=
-        data.frame(
-          start=0,
-          end=c(6, Inf),
-          ctrough=TRUE
-        )
-    )
+  # The trough at an infinite end is NA, which the interval check points out
+  expect_warning(
+    data_obj <-
+      PKNCAdata(
+        data.conc=conc_obj,
+        intervals=
+          data.frame(
+            start=0,
+            end=c(6, Inf),
+            ctrough=TRUE
+          )
+      ),
+    class = "pknca_warning_interval_inconsistent_parameters"
+  )
   # ctrough is calculated from conc and time alone (#538)
   expect_no_message(
-    expect_equal(
-      as.data.frame(pk.nca(data_obj))$PPORRES,
-      c(2^-6, NA_real_)
+    expect_warning(
+      results <- pk.nca(data_obj),
+      class = "pknca_warning_interval_inconsistent_parameters"
     ),
     class="pknca_message_missing_dose"
   )
+  expect_equal(as.data.frame(results)$PPORRES, c(2^-6, NA_real_))
 })
 
 test_that("single subject, ungrouped data works (#74)", {
@@ -555,7 +567,7 @@ test_that("as.data.frame.PKNCAresults with out_format='cdisc' resolves route-dep
   # Extravascular
   o_dose_ev <- PKNCAdose(d_dose, dose ~ time | subject, route = "extravascular")
   o_data_ev <- PKNCAdata(o_conc, o_dose_ev, intervals = data.frame(
-    start = 0, end = Inf, cl.obs = TRUE, aucinf.obs = TRUE, half.life = TRUE
+    start = 0, end = Inf, cl.inf.obs = TRUE, aucinf.obs = TRUE, half.life = TRUE
   ))
   suppressMessages(suppressWarnings(o_nca_ev <- pk.nca(o_data_ev)))
   result_ev <- as.data.frame(o_nca_ev, out_format = "cdisc")
@@ -565,7 +577,7 @@ test_that("as.data.frame.PKNCAresults with out_format='cdisc' resolves route-dep
   # Intravascular
   o_dose_iv <- PKNCAdose(d_dose, dose ~ time | subject, route = "intravascular")
   o_data_iv <- PKNCAdata(o_conc, o_dose_iv, intervals = data.frame(
-    start = 0, end = Inf, cl.obs = TRUE, aucinf.obs = TRUE, half.life = TRUE
+    start = 0, end = Inf, cl.inf.obs = TRUE, aucinf.obs = TRUE, half.life = TRUE
   ))
   suppressMessages(suppressWarnings(o_nca_iv <- pk.nca(o_data_iv)))
   result_iv <- as.data.frame(o_nca_iv, out_format = "cdisc")
@@ -1094,4 +1106,3 @@ test_that("CDISC interval reference: column order", {
     )
   )
 })
-

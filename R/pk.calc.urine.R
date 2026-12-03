@@ -36,9 +36,7 @@ add.interval.col("volpk",
 #' @export
 pk.calc.ae <- function(conc, volume, check=TRUE) {
   # Generate combined missing-data messages for conc/volume using helper
-  message_all <- generate_missing_messages(conc, volume,
-                                           name_a = "concentrations",
-                                           name_b = "volumes")
+  message_all <- urine_missing_messages(conc = conc, volume = volume)
 
   ret <-
     if (length(conc) == 0 || length(volume) == 0) {
@@ -71,7 +69,10 @@ add.interval.col("ae",
 #'
 #' @param ae The amount excreted in urine (as a numeric scalar or vector)
 #' @param auc The area under the curve (as a numeric scalar or vector)
-#' @returns The renal clearance as a number
+#' @returns The renal clearance as a number.  A zero or negative `auc` gives
+#'   `NA`, as for [pk.calc.cl()]; a result of length one has the reason, "AUC
+#'   is zero or negative", in its "exclude" attribute, which [pk.nca()]
+#'   reports.
 #' @details The units for the `ae` and `auc` should match such that `ae/auc` has
 #'   units of volume/time.
 #' @seealso [pk.calc.ae()], [pk.calc.fe()]
@@ -81,7 +82,8 @@ pk.calc.clr <- function(ae, auc) {
   if (length(ae) == 0) {
     return(NA_real_)
   }
-  sum(ae)/auc
+  ret <- sum(ae)/auc
+  na_with_reason(ret, mask = !is.na(auc) & auc <= 0, reason = "AUC is zero or negative")
 }
 
 pknca_concept(pk.calc.clr) <- "renal_clearance"
@@ -98,7 +100,72 @@ add.interval.col("clr.last",
                  formula="$CL_{R,\\text{last}} = \\frac{AE}{AUC_{\\text{last}}}$",
                  selection = list(secondary = TRUE))
 
-add.interval.col("clr.obs",
+add.interval.col("clr.int.inf.pred",
+                 FUN="pk.calc.clr",
+                 values=c(FALSE, TRUE),
+                 unit_type="renal_clearance",
+                 pretty_name="Renal clearance (based on AUCint,inf,pred)",
+                 formalsmap=list(auc=pknca_ref("aucint.inf.pred")),
+                 depends="ae",
+                 desc="Renal clearance, AUCint,inf,pred",
+                 pptestcd_cdisc="RENALCL",
+                 pptest_cdisc="Renal CL",
+                 formula="$CL_{R,\\text{int,inf,pred}} = \\frac{AE}{AUC_{\\text{int,inf,pred}}}$",
+                 selection = list(secondary = TRUE))
+
+add.interval.col("clr.int.inf.obs",
+                 FUN="pk.calc.clr",
+                 values=c(FALSE, TRUE),
+                 unit_type="renal_clearance",
+                 pretty_name="Renal clearance (based on AUCint,inf,obs)",
+                 formalsmap=list(auc=pknca_ref("aucint.inf.obs")),
+                 depends="ae",
+                 desc="Renal clearance, AUCint,inf,obs",
+                 pptestcd_cdisc="RENALCL",
+                 pptest_cdisc="Renal CL",
+                 formula="$CL_{R,\\text{int,inf,obs}} = \\frac{AE}{AUC_{\\text{int,inf,obs}}}$",
+                 selection = list(secondary = TRUE))
+
+add.interval.col("clr.int.all",
+                 FUN="pk.calc.clr",
+                 values=c(FALSE, TRUE),
+                 unit_type="renal_clearance",
+                 pretty_name="Renal clearance (based on AUCint,all)",
+                 formalsmap=list(auc=pknca_ref("aucint.all")),
+                 depends="ae",
+                 desc="Renal clearance, AUCint,all",
+                 pptestcd_cdisc="RENALCL",
+                 pptest_cdisc="Renal CL",
+                 formula="$CL_{R,\\text{int,all}} = \\frac{AE}{AUC_{\\text{int,all}}}$",
+                 selection = list(secondary = TRUE))
+
+add.interval.col("clr.int.last",
+                 FUN="pk.calc.clr",
+                 values=c(FALSE, TRUE),
+                 unit_type="renal_clearance",
+                 pretty_name="Renal clearance (based on AUCint,last)",
+                 formalsmap=list(auc=pknca_ref("aucint.last")),
+                 depends="ae",
+                 desc="Renal clearance, AUCint,last",
+                 pptestcd_cdisc="RENALCL",
+                 pptest_cdisc="Renal CL",
+                 formula="$CL_{R,\\text{int,last}} = \\frac{AE}{AUC_{\\text{int,last}}}$",
+                 selection = list(secondary = TRUE))
+
+add.interval.col("clr.all",
+                 FUN="pk.calc.clr",
+                 values=c(FALSE, TRUE),
+                 unit_type="renal_clearance",
+                 pretty_name="Renal clearance (based on AUCall)",
+                 formalsmap=list(auc=pknca_ref("aucall")),
+                 depends="ae",
+                 desc="Renal clearance, AUCall",
+                 pptestcd_cdisc="RENALCL",
+                 pptest_cdisc="Renal CL",
+                 formula="$CL_{R,\\text{all}} = \\frac{AE}{AUC_{\\text{all}}}$",
+                 selection = list(secondary = TRUE))
+
+add.interval.col("clr.inf.obs",
                  FUN="pk.calc.clr",
                  values=c(FALSE, TRUE),
                  unit_type="renal_clearance",
@@ -112,7 +179,7 @@ add.interval.col("clr.obs",
                  tier = "common",
                  selection = list(secondary = TRUE))
 
-add.interval.col("clr.pred",
+add.interval.col("clr.inf.pred",
                  FUN="pk.calc.clr",
                  values=c(FALSE, TRUE),
                  unit_type="renal_clearance",
@@ -171,9 +238,7 @@ add.interval.col("fe",
 pk.calc.ertlst <- function(conc, volume, time, duration.conc, check = TRUE) {
 
   # Generate messages about missing concentrations/volumes
-  message_all <- generate_missing_messages(conc, volume,
-                                           name_a = "concentrations",
-                                           name_b = "volumes")
+  message_all <- urine_missing_messages(conc = conc, volume = volume)
 
   er <- conc * volume / duration.conc
 
@@ -186,11 +251,7 @@ pk.calc.ertlst <- function(conc, volume, time, duration.conc, check = TRUE) {
     ret <- max(midtime[!is.na(er) & er != 0])
   }
 
-  if (length(message_all) != 0) {
-    message <- paste(message_all, collapse = "; ")
-    ret <- structure(ret, exclude = message)
-  }
-  ret
+  urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
 }
 
 pknca_concept(pk.calc.ertlst) <- "excretion_rate"
@@ -219,9 +280,7 @@ add.interval.col("ertlst",
 pk.calc.ermax <- function(conc, volume, time, duration.conc, check = TRUE) {
 
   # Generate messages about missing concentrations/volumes
-  message_all <- generate_missing_messages(conc, volume,
-                                           name_a = "concentrations",
-                                           name_b = "volumes")
+  message_all <- urine_missing_messages(conc = conc, volume = volume)
 
   if (length(conc) == 0 || all(is.na(conc))) {
     ret <- NA_real_
@@ -234,11 +293,7 @@ pk.calc.ermax <- function(conc, volume, time, duration.conc, check = TRUE) {
     }
   }
 
-  if (length(message_all) != 0) {
-    message <- paste(message_all, collapse = "; ")
-    ret <- structure(ret, exclude = message)
-  }
-  ret
+  urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
 }
 
 pknca_concept(pk.calc.ermax) <- "excretion_rate"
@@ -269,9 +324,7 @@ pk.calc.ertmax <- function(conc, volume, time, duration.conc, options = list(), 
   first.tmax <- PKNCA.choose.option(name="first.tmax", value=first.tmax, options=options)
 
   # Generate messages about missing concentrations/volumes
-  message_all <- generate_missing_messages(conc, volume,
-                                           name_a = "concentrations",
-                                           name_b = "volumes")
+  message_all <- urine_missing_messages(conc = conc, volume = volume)
 
   if (length(conc) == 0 || all(conc %in% c(NA, 0))) {
     ret <- NA_real_
@@ -288,11 +341,7 @@ pk.calc.ertmax <- function(conc, volume, time, duration.conc, options = list(), 
     }
   }
 
-  if (length(message_all) != 0) {
-    message <- paste(message_all, collapse = "; ")
-    ret <- structure(ret, exclude = message)
-  }
-  ret
+  urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
 }
 
 pknca_concept(pk.calc.ertmax) <- "excretion_rate"
@@ -364,9 +413,7 @@ add.interval.col("erint",
 pk.calc.erlst <- function(conc, volume, time, duration.conc, check = TRUE) {
 
   # Generate messages about missing concentrations/volumes
-  message_all <- generate_missing_messages(conc, volume,
-                                           name_a = "concentrations",
-                                           name_b = "volumes")
+  message_all <- urine_missing_messages(conc = conc, volume = volume)
 
   er <- conc * volume / duration.conc
 
@@ -382,11 +429,7 @@ pk.calc.erlst <- function(conc, volume, time, duration.conc, check = TRUE) {
     }
   }
 
-  if (length(message_all) != 0) {
-    message <- paste(message_all, collapse = "; ")
-    ret <- structure(ret, exclude = message)
-  }
-  ret
+  urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
 }
 
 pknca_concept(pk.calc.erlst) <- "excretion_rate"
@@ -402,7 +445,7 @@ add.interval.col("erlst",
                  formula_note="The last collection with a nonzero excretion rate, ordered by collection midpoint")
 
 PKNCA.set.summary(
-  name = c("volpk", "ae", "clr.last", "clr.obs", "clr.pred", "fe", "ermax", "erint", "erlst"),
+  name = c("volpk", "ae", "clr.last", "clr.int.inf.pred", "clr.int.inf.obs", "clr.int.all", "clr.int.last", "clr.all", "clr.inf.obs", "clr.inf.pred", "fe", "ermax", "erint", "erlst"),
   description = "geometric mean and geometric coefficient of variation",
   point = business.geomean,
   spread = business.geocv
@@ -456,4 +499,36 @@ generate_missing_messages <- function(a, b,
 
   # Return non-NA messages
   stats::na.omit(c(msg_both, msg_a, msg_b))
+}
+
+# Whether a collection has a volume but no concentration, so that its amount
+# is unknown
+urine_collection_amount_missing <- function(conc, volume) {
+  any(is.na(conc) & !is.na(volume))
+}
+
+# The missing-data messages of a collection's concentrations and volumes (see
+# generate_missing_messages()), with one more when a collection has a volume
+# but its concentration is missing:  the amount in that collection is
+# unknown, and this reason says so
+urine_missing_messages <- function(conc, volume) {
+  ret <- generate_missing_messages(conc, volume, name_a = "concentrations", name_b = "volumes")
+  if (urine_collection_amount_missing(conc = conc, volume = volume)) {
+    ret <- c(ret, "At least one concentration associated with a collection volume was missing")
+  }
+  ret
+}
+
+# The result of an excretion rate (ertlst, ermax, ertmax, erlst) with the
+# reasons from urine_missing_messages():  a collection with a volume and no
+# concentration has an unknown amount, so the rate of the interval is unknown
+# too, as the amount excreted is
+urine_rate_result <- function(ret, conc, volume, message_all) {
+  if (urine_collection_amount_missing(conc = conc, volume = volume)) {
+    ret <- NA_real_
+  }
+  if (length(message_all) != 0) {
+    ret <- structure(ret, exclude = paste(message_all, collapse = "; "))
+  }
+  ret
 }

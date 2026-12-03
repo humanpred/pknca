@@ -19,10 +19,19 @@ pk.calc.cstart(conc, time, start)
 \item{start}{The start time of the interval}
 }
 \value{
-The concentration when \code{time == end}.  If none match, then \code{NA}
+The concentration when \code{time == end} (\code{pk.calc.ctrough()}) or
+\code{time == start} (\code{pk.calc.cstart()}).  If none match, or that
+concentration is missing, then \code{NA} with the reason in its "exclude"
+attribute
 }
 \description{
 Determine the trough (end of interval) concentration
+}
+\details{
+\code{time} and \code{end} (or \code{start}) must be on the same time scale.
+\code{\link[=pk.nca]{pk.nca()}} gives \code{time} relative to the start of the interval, so it gives
+these functions the bounds of the interval on that scale (the \code{time.end}
+and \code{time.start} sources of \code{\link[=add.interval.col]{add.interval.col()}}).
 }
 \section{Functions}{
 \itemize{
