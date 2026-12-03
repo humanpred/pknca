@@ -20,11 +20,11 @@ test_that("pk.calc.ae", {
   )
   expect_equal(
     pk.calc.ae(conc = c(NA, NA), volume = c(1, 1)),
-    structure(NA_real_, exclude = "All concentrations are missing")
+    structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
   )
   expect_equal(
     pk.calc.ae(conc = c(1, NA), volume = c(1, 1)),
-    structure(NA_real_, exclude = "1 of 2 concentrations are missing")
+    structure(NA_real_, exclude = "1 of 2 concentrations are missing; At least one concentration associated with a collection volume was missing")
   )
   expect_equal(
     pk.calc.ae(conc = c(1, 1), volume = c(NA, NA)),
@@ -36,7 +36,7 @@ test_that("pk.calc.ae", {
   )
   expect_equal(
     pk.calc.ae(conc = c(NA, NA, 1, 1), volume = c(NA, 1, NA, 1)),
-    structure(NA_real_, exclude = "1 of 4 concentrations and volumes are missing; 1 of 4 concentrations are missing; 1 of 4 volumes are missing")
+    structure(NA_real_, exclude = "1 of 4 concentrations and volumes are missing; 1 of 4 concentrations are missing; 1 of 4 volumes are missing; At least one concentration associated with a collection volume was missing")
   )
 })
 
@@ -52,6 +52,67 @@ test_that("pk.calc.clr", {
                info="CLr is calculated correctly with both vectors (but that is not the likely calculation method)")
 })
 
+test_that("pk.calc.clr() with a zero or negative AUC is NA with the reason", {
+  expect_equal(pk.calc.clr(ae = 10, auc = 0), structure(NA_real_, exclude = "AUC is zero or negative"))
+  expect_equal(pk.calc.clr(ae = 10, auc = -1), structure(NA_real_, exclude = "AUC is zero or negative"))
+  expect_equal(pk.calc.clr(ae = c(4, 6), auc = 0), structure(NA_real_, exclude = "AUC is zero or negative"))
+  # Missing inputs are NA without this reason
+  expect_equal(pk.calc.clr(ae = 10, auc = NA_real_), NA_real_)
+  expect_equal(pk.calc.clr(ae = NA_real_, auc = 5), NA_real_)
+  # A longer result has no reason, which would also describe its other values
+  expect_equal(pk.calc.clr(ae = c(1, 2), auc = c(0, 10)), c(NA, 0.3))
+  expect_equal(pk.calc.clr(ae = c(1, 2), auc = c(-1, 10)), c(NA, 0.3))
+})
+
+# Every registered renal clearance (those calculated by pk.calc.clr()) of a
+# urine collection of 350 over 0 to 24 hours, with the plasma concentrations
+# `conc_plasma`
+clr_registry_results <- function(conc_plasma) {
+  members <- names(get.interval.cols())
+  members <- members[vapply(members, function(x) identical(get.interval.cols()[[x]]$FUN, "pk.calc.clr"), TRUE)]
+  d_conc <-
+    rbind(
+      data.frame(PCSPEC = "plasma", time = c(0, 1, 2, 4, 8, 12, 24), conc = conc_plasma, vol = NA_real_),
+      data.frame(PCSPEC = "urine", time = c(0, 24), conc = c(0, 350), vol = 1)
+    )
+  intervals <- data.frame(PCSPEC = c("plasma", "urine"), start = 0, end = 24, ae = c(FALSE, TRUE))
+  for (member in members) {
+    intervals[[member]] <- c(FALSE, TRUE)
+  }
+  # Every member in one interval mixes AUC bases and includes the deprecated
+  # names, which PKNCAdata() warns about
+  o_data <-
+    suppressWarnings(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | PCSPEC, volume = "vol"),
+      PKNCAdose(data.frame(time = 0, dose = 100), dose ~ time),
+      intervals = intervals
+    ))
+  d_res <- as.data.frame(suppressWarnings(suppressMessages(pk.nca(o_data))))
+  d_res <- d_res[d_res$PPTESTCD %in% members, ]
+  list(members = members, results = d_res)
+}
+
+test_that("every registered renal clearance with a zero AUC is NA with the reason", {
+  zero <- clr_registry_results(rep(0, 7))
+  expect_setequal(
+    zero$members,
+    c(
+      "clr.last", "clr.all", "clr.inf.obs", "clr.inf.pred", "clr.obs", "clr.pred",
+      "clr.int.last", "clr.int.all", "clr.int.inf.obs", "clr.int.inf.pred"
+    )
+  )
+  expect_setequal(zero$results$PPTESTCD, zero$members)
+  expect_equal(zero$results$PPORRES, rep(NA_real_, length(zero$members)))
+  expect_equal(zero$results$exclude, rep("AUC is zero or negative", length(zero$members)))
+  # A positive AUC is unchanged:  350 over the plasma AUC
+  conc_positive <- c(0, 6, 8, 6, 4, 2.5, 1)
+  positive <- clr_registry_results(conc_positive)
+  expect_equal(nrow(positive$results), length(positive$members))
+  expect_true(all(is.na(positive$results$exclude)))
+  clr_last <- positive$results$PPORRES[positive$results$PPTESTCD == "clr.last"]
+  expect_equal(clr_last, 350/as.numeric(pk.calc.auc.last(conc = conc_positive, time = c(0, 1, 2, 4, 8, 12, 24))))
+})
+
 test_that("pk.calc.fe", {
   expect_equal(pk.calc.fe(1, 10),
                0.1,
@@ -65,16 +126,22 @@ test_that("pk.calc.ertlst", {
   # All NA
   expect_equal(
     pk.calc.ertlst(conc = c(NA, NA), volume = c(1, 1), time = c(0, 1), duration.conc = c(1, 1)),
-    structure(NA_real_, exclude = "All concentrations are missing")
+    structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
   )
   expect_equal(
     pk.calc.ertlst(conc = c(NA, NA), volume = c(NA, NA), time = c(0, 1), duration.conc = c(1, 1)),
     structure(NA_real_, exclude = "All concentrations and volumes are missing")
   )
-  # All 0 or NA
+  # A collection with a volume and no concentration has an unknown amount, so
+  # the rate is unknown
   expect_equal(
     pk.calc.ertlst(conc = c(0, NA), volume = c(1, 1), time = c(0, 1), duration.conc = c(1, 1)),
-    structure(0, exclude = "1 of 2 concentrations are missing")
+    structure(NA_real_, exclude = "1 of 2 concentrations are missing; At least one concentration associated with a collection volume was missing")
+  )
+  # All 0 with a missing volume:  the concentration is known, so the rate is
+  expect_equal(
+    pk.calc.ertlst(conc = c(0, 0), volume = c(1, NA), time = c(0, 1), duration.conc = c(1, 1)),
+    structure(0, exclude = "1 of 2 volumes are missing")
   )
   # Normal case
   expect_equal(
@@ -87,7 +154,7 @@ test_that("pk.calc.ermax", {
   # All NA
   expect_equal(
     pk.calc.ermax(conc = c(NA, NA), volume = c(1, 1), time = c(0, 1), duration.conc = c(1, 1)),
-    structure(NA_real_, exclude = "All concentrations are missing")
+    structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
   )
   # Concentrations present but all volumes NA → all er values are NA
   expect_equal(
@@ -105,7 +172,7 @@ test_that("pk.calc.ertmax", {
   # All NA or 0
   expect_equal(
     pk.calc.ertmax(conc = c(NA, 0), volume = c(1, 1), time = c(0, 1), duration.conc = c(1, 1)),
-    structure(NA_real_, exclude = "1 of 2 concentrations are missing")
+    structure(NA_real_, exclude = "1 of 2 concentrations are missing; At least one concentration associated with a collection volume was missing")
   )
   # Normal case, last tmax
   expect_equal(
@@ -219,7 +286,7 @@ test_that("pk.calc.erlst is 0 when no collection has a positive rate", {
 test_that("pk.calc.erlst gives NA when everything is missing", {
   expect_equal(
     pk.calc.erlst(c(NA, NA), c(1, 1), c(0, 4), c(4, 4)),
-    structure(NA_real_, exclude = "All concentrations are missing")
+    structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
   )
   # Zero-length input is reported the same way as by the sibling parameters
   expect_equal(
@@ -268,4 +335,22 @@ test_that("erint and erlst are calculated by pk.nca()", {
   ae <- result$PPORRES[result$PPTESTCD == "ae"]
   expect_equal(result$PPORRES[result$PPTESTCD == "erint"], ae / 24)
   expect_equal(result$PPORRES[result$PPTESTCD == "erlst"], 100 / 4)
+})
+
+test_that("every excretion rate is NA when a collection with a volume has no concentration", {
+  reason <- "1 of 3 concentrations are missing; At least one concentration associated with a collection volume was missing"
+  args <- list(conc = c(40, NA, 10), volume = c(1, 2, 3), time = c(0, 2, 4), duration.conc = c(2, 2, 2))
+  for (fun in c("pk.calc.ertlst", "pk.calc.ermax", "pk.calc.ertmax", "pk.calc.erlst")) {
+    expect_equal(do.call(fun, args), structure(NA_real_, exclude = reason), info = fun)
+  }
+  # A missing volume with a known concentration leaves the rates calculated
+  # from the other collections, with the reason, as before
+  args_volume <- list(conc = c(40, 5, 10), volume = c(1, NA, 3), time = c(0, 2, 4), duration.conc = c(2, 2, 2))
+  expect_equal(pk.calc.ermax(conc = args_volume$conc, volume = args_volume$volume, time = args_volume$time, duration.conc = args_volume$duration.conc), structure(20, exclude = "1 of 3 volumes are missing"))
+  # A collection missing both its concentration and its volume is not one with
+  # a volume:  the rates are calculated from the others, as before
+  expect_equal(
+    pk.calc.ermax(conc = c(40, NA, 10), volume = c(1, NA, 3), time = c(0, 2, 4), duration.conc = c(2, 2, 2)),
+    structure(20, exclude = "1 of 3 concentrations and volumes are missing")
+  )
 })
