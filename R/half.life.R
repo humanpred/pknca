@@ -154,11 +154,6 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
                               first.tmax=NULL,
                               allow.tmax.in.half.life=NULL,
                               check=TRUE) {
-  abort_invalid(
-    !is_condition_value(manually.selected.points), "manually.selected.points",
-    "Must be TRUE or FALSE (one value, not NA)",
-    class = "pknca_error_manually_selected_points_invalid"
-  )
   # Resolve hl_method: explicit argument takes match.arg; missing uses PKNCA.options
   if (missing(hl_method)) {
     hl_method <- PKNCA.choose.option(name = "hl_method", value = NULL, options = options)
@@ -344,6 +339,14 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     if (!missing(tlast)) ret$tlast <- NULL
     return(ret)
   }
+
+  # Checked here, before either method uses it:  the return above does not use
+  # it, so a value there still gives its result
+  abort_invalid(
+    !is_condition_value(manually.selected.points), "manually.selected.points",
+    "Must be TRUE or FALSE (one value, not NA)",
+    class = "pknca_error_manually_selected_points_invalid"
+  )
 
   # ---- Log-linear method ----
   if (!is_tobit) {
