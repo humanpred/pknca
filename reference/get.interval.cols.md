@@ -5031,7 +5031,7 @@ get.interval.cols()
 #> [1] "Linear trapezoidal using population mean concentrations"
 #> 
 #> $sparse_auclast$tier
-#> [1] "common"
+#> [1] "uncommon"
 #> 
 #> $sparse_auclast$selection
 #> list()
@@ -5081,7 +5081,7 @@ get.interval.cols()
 #> [1] "Variance from weighted covariance across subjects (Nedelman and Jia 1998, Holder 2001)"
 #> 
 #> $sparse_auc_se$tier
-#> [1] "common"
+#> [1] "uncommon"
 #> 
 #> $sparse_auc_se$selection
 #> list()

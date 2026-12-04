@@ -33,4 +33,7 @@ normalize_by_col(object, col, unit, parameters, suffix)
 
 ## Value
 
-A data.frame with normalized parameters
+The PKNCAresults object `object` with the normalized rows added to its
+results (see
+[`normalize()`](https://humanpred.github.io/pknca/reference/normalize.md));
+the original rows are kept.

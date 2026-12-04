@@ -116,7 +116,7 @@
 
 
 <dt id="arg-tmax-early">tmax_early<a class="anchor" aria-label="anchor" href="#arg-tmax-early"></a></dt>
-<dd><p>The time for Tmax which is considered too early to be a valid NCA result</p></dd>
+<dd><p>The time for Tmax which is considered too early to be a valid NCA result; a Tmax below it is excluded (a Tmax equal to it is not)</p></dd>
 
 
 <dt id="arg-min-subjects">min_subjects<a class="anchor" aria-label="anchor" href="#arg-min-subjects"></a></dt>
@@ -146,8 +146,8 @@ thresholds came from (see <code><a href="pknca_exclude_rules.html">pknca_exclude
 <li><p><code>exclude_nca_count_conc_measured()</code>: Exclude based on the count of concentrations measured and not below the lower limit of quantification (affects AUC and AUMC parameters)</p></li>
 <li><p><code>exclude_nca_min.hl.r.squared()</code>: Exclude based on half-life r-squared</p></li>
 <li><p><code>exclude_nca_min.hl.adj.r.squared()</code>: Exclude based on half-life adjusted r-squared</p></li>
-<li><p><code>exclude_nca_tmax_early()</code>: Exclude based on implausibly early Tmax (often used for extravascular dosing with a Tmax value of 0)</p></li>
-<li><p><code>exclude_nca_tmax_0()</code>: Exclude based on implausibly early Tmax (special case for tmax_early = 0)</p></li>
+<li><p><code>exclude_nca_tmax_early()</code>: Exclude based on implausibly early Tmax (a Tmax below tmax_early; the default of 0 excludes only a negative Tmax, so use exclude_nca_tmax_0() to exclude a Tmax of 0 as well)</p></li>
+<li><p><code>exclude_nca_tmax_0()</code>: Exclude based on a Tmax of 0 or less (unlike exclude_nca_tmax_early() with its default of 0, which excludes only a Tmax below 0)</p></li>
 <li><p><code>exclude_nca_tmax_coverage()</code>: Exclude based on whether a subject has a sample within Tukey's fences around the Tmax values of its group; the rule flags a subject with no sample within the inner fences, and excludes only a subject with no sample within the outer fences</p></li>
 </ul></div>
     <div class="section level2">

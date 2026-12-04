@@ -87,16 +87,22 @@ details.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>With <code>recursive = FALSE</code> (default), a character vector of
 parameter names that depend on the parameter <code>x</code>; empty if none do.
-With <code>recursive = TRUE</code>, the unique set of everything <code>x</code> is calculated
-from, following each dependency to the end.</p>
+With <code>recursive = TRUE</code>, the sorted, unique set of the inputs <code>x</code> is
+calculated from, following each dependency through the intermediate
+parameters to the end; empty if <code>x</code> has none (such as <code>"start"</code>).  The
+result never contains the name of a parameter.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The two directions answer different questions.  The default
 answers "what becomes invalid if <code>x</code> changes?".  <code>recursive = TRUE</code>
-answers "what does <code>x</code> need?", and its result mixes parameter names
-with the raw inputs the calculation ends at, such as <code>"conc"</code>,
-<code>"time"</code>, <code>"dose"</code>, and <code>"time.dose"</code>.</p>
+answers "what does <code>x</code> need?".  Its result is the leaf inputs only, not
+the intermediate parameters on the way to them (<code>cl.inf.obs</code> gives <code>"dose"</code>
+and the inputs of the half-life, not <code>"half.life"</code> or <code>"aucinf.obs"</code>).
+The leaves are the data the calculation reads (<code>"conc"</code>, <code>"time"</code>,
+<code>"dose"</code>, <code>"time.dose"</code>, <code>"duration.dose"</code>, and so on) and the other
+arguments of the calculation functions, such as <code>"options"</code>, <code>"check"</code>,
+and <code>"manually.selected.points"</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
