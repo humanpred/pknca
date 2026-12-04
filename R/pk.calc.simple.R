@@ -222,16 +222,26 @@ add.interval.col("tmin",
 #'
 #' `NA` will be returned if all `conc` are `NA` or 0.
 #'
+#' A concentration that the `conc.blq` or `conc.na` option replaces with a
+#' number counts as a measurement for `pk.calc.tlast()`, as it does for the AUC
+#' and the half-life.
+#'
 #' @inheritParams assert_conc_time
 #' @inheritParams clean.conc.blq
+#' @param check Run [assert_conc_time()]?  For `pk.calc.tlast()`, this also
+#'   applies the `conc.blq` and `conc.na` options (see [clean.conc.blq()]) before
+#'   finding Tlast; with `check = FALSE`, `conc` must already be cleaned.
 #' @returns The time of the last (`pk.calc.tlast()`) or first
 #'   (`pk.calc.tfirst()`) observed concentration measurement, or `NA` with the
 #'   reason in its "exclude" attribute when no concentration is above zero
 #' @family NCA time parameters
 #' @export
-pk.calc.tlast <- function(conc, time, check=TRUE) {
+pk.calc.tlast <- function(conc, time, check=TRUE, options=list()) {
   if (check) {
     assert_conc_time(conc = conc, time = time)
+    data <- clean.conc.blq(conc = conc, time = time, options = options, check = FALSE)
+    conc <- data$conc
+    time <- data$time
   }
   if (all(is.na(conc))) {
     structure(NA, exclude = "All concentrations are missing")
@@ -292,15 +302,22 @@ add.interval.col("tfirst",
 #' is returned.  If Tlast is NA (due to no non-missing above LOQ measurements),
 #' this will return `NA_real_`.
 #'
+#' A concentration that the `conc.blq` or `conc.na` option replaces with a
+#' number counts as a measurement, as it does for [pk.calc.tlast()], the AUC,
+#' and the half-life.
+#'
 #' @inheritParams assert_conc_time
-#' @inheritParams clean.conc.blq
+#' @inheritParams pk.calc.tlast
 #' @returns The last observed concentration above the LOQ, or `NA` with the
 #'   reason in its "exclude" attribute when all concentrations are missing
 #' @family NCA parameters for concentrations during the intervals
 #' @export
-pk.calc.clast.obs <- function(conc, time, check=TRUE) {
+pk.calc.clast.obs <- function(conc, time, check=TRUE, options=list()) {
   if (check) {
     assert_conc_time(conc = conc, time = time)
+    data <- clean.conc.blq(conc = conc, time = time, options = options, check = FALSE)
+    conc <- data$conc
+    time <- data$time
   }
   if (all(is.na(conc))) {
     structure(NA_real_, exclude = "All concentrations are missing")

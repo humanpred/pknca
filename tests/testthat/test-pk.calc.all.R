@@ -3324,3 +3324,57 @@ test_that("calculation functions get the interval's own times relative to its st
     )
   )
 })
+
+test_that("a BLQ or missing value after Tlast replaced by a number is the last measurement for every parameter", {
+  # When the replaced value counts for AUClast and lambda.z, it is also Tlast
+  # and Clast, so the extrapolation starts from it rather than being added
+  # to an AUClast that already ends there.
+  d_conc <- data.frame(ID = 1, time = c(0, 0.5, 1, 2, 4, 8, 12, 24), conc = c(0, 5, 9, 12, 10, 5, 1.6, 0))
+  d_na <- d_conc
+  d_na$conc[d_na$time == 24] <- NA
+  o_dose <- PKNCAdose(data.frame(ID = 1, time = 0, dose = 100), dose ~ time | ID)
+  intervals <-
+    data.frame(
+      start = 0, end = Inf, auclast = TRUE, aumclast = TRUE, tlast = TRUE, clast.obs = TRUE,
+      lambda.z = TRUE, lambda.z.time.last = TRUE, clast.pred = TRUE, aucinf.obs = TRUE,
+      aucinf.pred = TRUE, aumcinf.obs = TRUE
+    )
+  results <-
+    list(
+      blq = pk.nca(PKNCAdata(
+        PKNCAconc(d_conc, conc ~ time | ID), o_dose, intervals = intervals,
+        options = list(conc.blq = list(first = "keep", middle = "drop", last = 0.5))
+      )),
+      na = pk.nca(PKNCAdata(
+        PKNCAconc(d_na, conc ~ time | ID), o_dose, intervals = intervals,
+        options = list(conc.na = 0.5)
+      ))
+    )
+  for (current in results) {
+    v <- as.data.frame(current)
+    v <- setNames(v$PPORRES, v$PPTESTCD)
+    lz <- v[["lambda.z"]]
+    expect_equal(v[["auclast"]], 89.32739, tolerance = 1e-6)
+    expect_equal(v[["tlast"]], 24)
+    expect_equal(v[["lambda.z.time.last"]], 24)
+    expect_equal(v[["clast.obs"]], 0.5)
+    expect_equal(v[["clast.pred"]], 0.4252507, tolerance = 1e-6)
+    expect_equal(v[["aucinf.obs"]], v[["auclast"]] + 0.5 / lz)
+    expect_equal(v[["aucinf.obs"]], 92.70331, tolerance = 1e-6)
+    expect_equal(v[["aucinf.pred"]], v[["auclast"]] + v[["clast.pred"]] / lz)
+    expect_equal(v[["aucinf.pred"]], 92.19861, tolerance = 1e-6)
+    expect_equal(v[["aumcinf.obs"]], v[["aumclast"]] + 0.5 * 24 / lz + 0.5 / lz^2)
+    expect_equal(v[["aumcinf.obs"]], 661.7569, tolerance = 1e-6)
+  }
+  # A partial area past the replaced point extrapolates from it, too
+  r36 <-
+    pk.nca(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | ID), o_dose,
+      intervals = data.frame(start = 0, end = 36, aucint.inf.obs = TRUE, aucint.inf.pred = TRUE),
+      options = list(conc.blq = list(first = "keep", middle = "drop", last = 0.5))
+    ))
+  v36 <- as.data.frame(r36)
+  v36 <- setNames(v36$PPORRES, v36$PPTESTCD)
+  expect_equal(v36[["aucint.inf.obs"]], 92.13246, tolerance = 1e-6)
+  expect_equal(v36[["aucint.inf.pred"]], 91.71311, tolerance = 1e-6)
+})

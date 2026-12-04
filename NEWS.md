@@ -2456,6 +2456,20 @@ the generated intervals:
   not say which group they were about, and each is now given once per
   group.  (@billdenney)
 
+* A BLQ value after Tlast that the `conc.blq` option replaces with a number
+  (`conc.blq = list(..., last = 0.5)`), or a missing value after Tlast that
+  `conc.na` replaces with a number, is now the last measurement for every
+  parameter (reported by @kawasakin, #722; @billdenney).  `auclast` and
+  `half.life` already used it, but `tlast` and `clast.obs` came from the data
+  before replacement, so `aucinf.obs`, `aucinf.pred`, and everything built on
+  them (`aumcinf.*`, `aucpext.*`, `mrt.*`, `cl.*`, `vz.*`, `vss.*`, and
+  `aucint.inf.*` for an interval past the replaced point) added the
+  extrapolated tail from the earlier Clast to an AUClast that already ended at
+  the replaced point.  `tlast`, `clast.obs`, and `clast.pred` now come from the
+  replaced value, and `pk.calc.tlast()` and `pk.calc.clast.obs()` gain an
+  `options` argument and apply `conc.blq` and `conc.na` when `check = TRUE`.
+  Results with the default `conc.blq` and `conc.na` options do not change.
+
 ## Other changes
 
 * The help of `normalize()` and `normalize_by_col()` says what they return:  for

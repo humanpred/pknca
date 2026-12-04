@@ -218,7 +218,7 @@ pk.calc.auxcint <- function(conc, time,
   conc_clast <- NULL
   time_clast <- NULL
   if (auc_type_calc %in% "AUCinf") {
-    clast_obs <- pk.calc.clast.obs(conc=data$conc, time=data$time)
+    clast_obs <- pk.calc.clast.obs(conc=data$conc, time=data$time, check=FALSE)
     # `clast` is checked here, where it is first used:  its default is
     # calculated from the concentrations left after the dose-aware window above
     abort_invalid(
