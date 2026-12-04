@@ -41,6 +41,9 @@
 #'   by `fun_auxc` when `auc.type` is `"AUCinf"` (`clast.obs` gives AUCinf,obs
 #'   and `clast.pred` gives AUCinf,pred)
 #'
+#' @param auxc_name The name of `auxc` in an error message:  the argument as
+#'   the calling function names it (`auc` or `aumc`)
+#'
 #' @return The AUXC calculated using `c0`
 #'
 #' @family AUC calculations
@@ -48,7 +51,7 @@
 #' @export
 pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
                            auc.type = NULL, lambda.z = NA, clast = NA,
-                           ..., options = list(), check = TRUE) {
+                           ..., options = list(), check = TRUE, auxc_name = "auxc") {
   if (check) {
     assert_conc_time(conc = conc, time = time)
     data <-
@@ -62,10 +65,19 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
   }
   if (nrow(data) == 0) {
     return(structure(NA_real_, exclude = "No data for AUC calculation"))
-  } else if (is.na(c0)) {
+  }
+  # The errors name the argument of the calling function (pk.calc.auciv() or
+  # pk.calc.aumciv()).  Each value is checked where it is used.
+  call <- rlang::caller_env()
+  abort_invalid(
+    length(c0) != 1, "c0", "Must be one number (or NA)",
+    class = "pknca_error_c0_invalid", call = call
+  )
+  if (is.na(c0)) {
     return(structure(NA_real_, exclude = "c0 is not calculated"))
   }
   if (0 %in% data$time) {
+    abort_invalid_auxciv_values(c0 = c0, auxc = auxc, auxc_name = auxc_name, call = call)
     auxc_first <- fun_auxc_last(conc = data$conc[1:2], time = data$time[1:2], ..., check = FALSE)
     auxc_second <- fun_auxc_last(conc = c(c0, data$conc[2]), time = data$time[1:2], ..., check = FALSE)
     auxc + auxc_second - auxc_first
@@ -74,12 +86,14 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
   } else if (!is.na(auxc)) {
     # auxc extrapolated back to time 0 with conc.origin (zero); replace that
     # segment with the one starting from c0.
+    abort_invalid_auxciv_values(c0 = c0, auxc = auxc, auxc_name = auxc_name, call = call)
     auxc_first <- fun_auxc_last(conc = c(0, data$conc[1]), time = c(0, data$time[1]), ..., check = FALSE)
     auxc_second <- fun_auxc_last(conc = c(c0, data$conc[1]), time = c(0, data$time[1]), ..., check = FALSE)
     auxc + auxc_second - auxc_first
   } else if (is.null(auc.type)) {
     structure(NA_real_, exclude = "No time 0 in data")
   } else {
+    abort_invalid_auxciv_values(c0 = c0, auxc = NA, auxc_name = auxc_name, call = call)
     auxc_args <-
       list(
         conc = c(c0, data$conc), time = c(0, data$time),
@@ -118,7 +132,8 @@ pk.calc.auciv <- function(conc, time, c0, auc, auc.type = NULL,
     clast = clast,
     ...,
     options = options,
-    check = check
+    check = check,
+    auxc_name = "auc"
   )
 }
 
@@ -167,6 +182,8 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #' @param auc.type,lambda.z,clast The AUC type of `auxc` and, for `"AUCinf"`,
 #'   the half-life inputs it was calculated with
 #' @inheritParams PKNCA.choose.option
+#' @param auxc_name The name of `auxc` in an error message:  the argument as
+#'   the calling function names it (`auc` or `aumc`)
 #' @return The AUXC over the interval with C0 back-extrapolated
 #' @family AUC calculations
 #' @family AUMC calculations
@@ -174,7 +191,15 @@ pknca_concept(pk.calc.auciv) <- "auc"
 pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extravascular",
                                duration.dose = 0,
                                auxc, fun_auxcint_last, options = list(),
-                               auc.type = "AUClast", lambda.z = NA, clast = NA, fun_auxcint = NULL) {
+                               auc.type = "AUClast", lambda.z = NA, clast = NA, fun_auxcint = NULL,
+                               auxc_name = "auxc") {
+  # The error names the argument of the calling function (pk.calc.auciv.int()
+  # or pk.calc.aumciv.int())
+  call <- rlang::caller_env()
+  abort_invalid(
+    length(auxc) != 1, auxc_name, "Must be one number (or NA)",
+    class = "pknca_error_auxc_invalid", call = call
+  )
   if (identical(auc.type, "AUCinf") && is.null(fun_auxcint)) {
     rlang::abort(
       "`fun_auxcint` (pk.calc.aucint() or pk.calc.aumcint()) must be given when `auc.type` is \"AUCinf\"",
@@ -295,6 +320,10 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
       conc = c(c0, data_after$conc[1]), time = c(start, data_after$time[1]),
       start = start, end = data_after$time[1], options = options
     )
+  abort_invalid(
+    (is.character(auxc) || (is.list(auxc) && !is.data.frame(auxc))) && !all(is.na(auxc)), auxc_name, "Must be one number (or NA)",
+    class = "pknca_error_auxc_invalid", call = call
+  )
   value <- auxc - as.numeric(segment_trough) + as.numeric(segment_c0)
   halflife_enters <- FALSE
   if (identical(auc.type, "AUCinf")) {
@@ -375,7 +404,8 @@ pk.calc.auciv.int <- function(conc, time, start, end, time.dose, route = "extrav
     conc = conc, time = time, start = start, end = end,
     time.dose = time.dose, route = route, duration.dose = duration.dose,
     auxc = auc, fun_auxcint_last = pk.calc.aucint.last, options = options,
-    auc.type = auc.type, lambda.z = lambda.z, clast = clast, fun_auxcint = pk.calc.aucint
+    auc.type = auc.type, lambda.z = lambda.z, clast = clast, fun_auxcint = pk.calc.aucint,
+    auxc_name = "auc"
   )
 }
 
@@ -392,7 +422,8 @@ pk.calc.aumciv.int <- function(conc, time, start, end, time.dose, route = "extra
     conc = conc, time = time, start = start, end = end,
     time.dose = time.dose, route = route, duration.dose = duration.dose,
     auxc = aumc, fun_auxcint_last = pk.calc.aumcint.last, options = options,
-    auc.type = auc.type, lambda.z = lambda.z, clast = clast, fun_auxcint = pk.calc.aumcint
+    auc.type = auc.type, lambda.z = lambda.z, clast = clast, fun_auxcint = pk.calc.aumcint,
+    auxc_name = "aumc"
   )
 }
 
@@ -804,6 +835,7 @@ pk.calc.aumciv <- function(conc, time, c0, aumc, auc.type = NULL,
     clast = clast,
     ...,
     options = options,
+    auxc_name = "aumc",
     check = check
   )
 }

@@ -98,6 +98,7 @@ pk.tss.monoexponential <- function(...,
                                    level=0.95) {
   # Check inputs
   modeldata <- pk.tss.data.prep(..., check=check)
+  abort_check(checkmate::check_vector(tss.fraction, min.len = 1), "tss.fraction", class = "pknca_error_tss_argument_invalid")
   # Without a subject column, the data have one subject only when a subject
   # was given (pk.tss.data.prep() drops the column for one subject).  The
   # arguments are matched as pk.tss.data.prep() matches them, so a subject

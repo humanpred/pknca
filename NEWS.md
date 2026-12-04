@@ -266,6 +266,27 @@ the dosing including dose amount and route.
   `aucivint.inf.*`, and `aumcivint.inf.*` do the same, and the IV forms report
   the method of the interval AUC they start from (@billdenney).
 
+* On R 4.1 and 4.2, an argument that must be one value now gives its classed
+  error (see "Bug fixes") when it is given a longer value, as it does on R 4.3
+  and later (@billdenney).  R before 4.3 used the first element of the value
+  in some uses (R 4.1 warned "the condition has length > 1 and only the first
+  element will be used"), so these calls gave a result there and now stop:
+  - on R 4.1 only, as R 4.2 already stopped with an R error:  `check` of
+    `pk.calc.auc()` and its siblings and of `pk.calc.ceoi()` (for example,
+    `check = c(TRUE, FALSE)`), `duration.dose` of `pk.calc.ceoi()`,
+    `manually.selected.points` of `pk.calc.half.life()`, `summarize_n` of
+    `summary()`, `default` of `PKNCA.options()`, `scaling` of
+    `be_fit_model_single()`, `auc` of `pk.calc.auciv.int()` and `aumc` of
+    `pk.calc.aumciv.int()`, and `lambda.z.n.points` of the sparse AUCinf and
+    AUMCinf;
+  - on R 4.1 and 4.2:  `lambda.z` of the sparse AUCinf and AUMCinf, and
+    `not_calculated` of `summary()`.
+
+  A flag (`check`, `manually.selected.points`, `summarize_n`, `default`, and
+  `scaling`) is checked by rules written out from what R does with one value,
+  not by evaluating it, so every one value that gave a result still gives the
+  same result on every R version.
+
 ## Changes to automatically generated calculation intervals
 
 When `PKNCAdata()` is given no `intervals`, the intervals it generates now take
@@ -1579,6 +1600,56 @@ the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* Arguments of the calculation functions that stopped with an R error (such as
+  "argument is of length zero", "missing value where TRUE/FALSE needed", or
+  "invalid 'x' length") now give a classed error that names the argument as
+  the caller gave it (@billdenney).  Only those inputs are refused:  a call
+  that returned a value on R 4.3 or later still returns the same value (for R
+  4.1 and 4.2, see "Breaking changes"), and an argument is
+  checked only where the calculation uses it (for example, `lambda.z` and
+  `clast` only for AUCinf).  `pk.nca()` results do not change.  The classes,
+  each with an input that gives it:
+  - `pknca_error_lambdaz_invalid`:  `lambda.z = "0.1"` for
+    `pk.calc.auc(auc.type = "AUCinf")`, `pk.calc.aucint()`, and their AUMC
+    forms, and a `lambda.z`, `lambda.z.time.first`, `lambda.z.time.last`, or
+    `lambda.z.n.points` that is not one number for the sparse AUCinf and
+    AUMCinf (`lambda.z = c(0.1, 0.2)`); the message names which one.
+  - `pknca_error_clast_invalid`:  `clast = character(0)` for AUCinf.
+  - `pknca_error_c0_invalid` and `pknca_error_auxc_invalid`:  `c0 = c(1, 2)`
+    or `auc = "10"` for `pk.calc.auciv()`, and the same for its siblings; the
+    message names `auc` or `aumc`.
+  - `pknca_error_tmax_invalid` and `pknca_error_tlast_invalid`:
+    `tmax = c(1, 2)` for `pk.calc.half.life()`.
+  - `pknca_error_manually_selected_points_invalid`:
+    `manually.selected.points = logical(0)` for `pk.calc.half.life()`.
+  - `pknca_error_duration_dose_invalid`:  `duration.dose = c(1, 2)` for
+    `pk.calc.ceoi()`.
+  - `pknca_error_check_invalid`:  `check = c(TRUE, TRUE)` for `pk.calc.auc()`
+    and its siblings, or `check = logical(0)` for `pk.calc.ceoi()`.
+  - `pknca_error_summary_string_invalid`, `pknca_error_summary_n_invalid`, and
+    `pknca_error_summary_point_invalid`:  `not_calculated = c("a", "b")`,
+    `summarize_n = c(TRUE, FALSE)`, or a summary function
+    (`PKNCA.set.summary(point = )`) that returns more than one value, for
+    `summary()`.
+  - `pknca_error_options_flag_invalid`:  `PKNCA.options(default = NA)`.
+  - `pknca_error_be_scaling_invalid` and `pknca_error_be_column_invalid`:
+    `scaling = NA` for `be_fit_model_single()`, or `subject = c("a", "b")`
+    for `be_dataset()`.  `be_dataset()` of results whose concentration data
+    have no groups now looks for the subject column by name, as for a data
+    frame, and says which names it tried when none is there
+    (`pknca_error_be_subject_column_not_found`).
+  - `pknca_error_units_zero_length`:  a zero-length unit, and
+    `pknca_error_tss_argument_invalid`:  a zero-length `tss.fraction`,
+    `min.points`, or `level` of the time to steady state.
+
+  Calls that stopped and now give a result:  `pk.calc.half.life()` with
+  `tmax = NA` gives `NA` with too few points after Tmax, as `pk.nca()`
+  already did for an interval with no measurement; the sparse AUCinf and
+  AUMCinf with `lambda.z.n.points = NA` give the estimate without its
+  standard error and warn (`pknca_warning_sparse_lambda_z_points`); and
+  `summary()` with `not_calculated = NA` (or another single value of a type
+  other than text) works when the summary counts subjects.
 
 * `aucint.*` and `aumcint.*`, their IV forms (`aucivint.*`, `aumcivint.*`,
   `aucivpbext.int.*` and its earlier names `aucivpbextint.last` and

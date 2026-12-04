@@ -1009,6 +1009,48 @@ test_that("aucivint for an interval starting at an IV infusion is the AUCint", {
   expect_equal(value_of("kel.ivint.last", 12), 1/mrt_second)
 })
 
+test_that("the IV AUC corrections refuse a c0 or AUXC that they cannot use, naming the argument", {
+  conc <- c(10, 6, 4, 2, 1)
+  time <- c(0, 1, 2, 4, 8)
+  expect_error(
+    pk.calc.auciv(conc = conc, time = time, c0 = numeric(0), auc = 20),
+    class = "pknca_error_c0_invalid",
+    regexp = "Assertion on 'c0' failed: Must be one number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auciv(conc = conc, time = time, c0 = 12, auc = "20"),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'auc' failed: Must be a number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.aumciv(conc = conc, time = time, c0 = 12, aumc = list(20)),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'aumc' failed",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc, time = time, start = 0, end = 8, time.dose = 0, route = "intravascular", auc = c(1, 2)
+    ),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'auc' failed: Must be one number (or NA).",
+    fixed = TRUE
+  )
+  # What gave a value still gives it:  no data is NA whatever c0 is, and a
+  # vector AUC is used as before
+  expect_true(is.na(pk.calc.auciv(numeric(0), numeric(0), c0 = c(1, 2), auc = 3, check = FALSE)))
+  expect_equal(
+    as.numeric(pk.calc.auciv(conc = conc, time = time, c0 = 12, auc = c(20, 30))),
+    as.numeric(pk.calc.auciv(conc = conc, time = time, c0 = 12, auc = 20)) + c(0, 10)
+  )
+  expect_equal(
+    as.numeric(pk.calc.auciv(conc = conc, time = time, c0 = TRUE, auc = 20)),
+    as.numeric(pk.calc.auciv(conc = conc, time = time, c0 = 1, auc = 20))
+  )
+})
+
 test_that("aucivint.inf.* replace the segment that aucint.inf.* integrated, so they equal aucivint.last at a sample", {
   # IV bolus doses at 0 and 24 hours; the interval ends at the 48-hour sample,
   # so nothing is extrapolated after it, but aucint.inf.* estimate the start
@@ -1268,5 +1310,41 @@ test_that("pk.calc.auciv.int() called as before gives the value it gave, and AUC
       auxc = auc, fun_auxcint_last = pk.calc.aucint.last, auc.type = "AUCinf", lambda.z = 0.1, clast = 0.5
     ),
     class = "pknca_error_auxciv_int_fun_missing"
+  )
+})
+
+test_that("the IV interval AUC to infinity reads lambda.z only where the interval AUC uses it", {
+  conc <- c(0, 2, 4, 3, 2, 1, 0.5)
+  time <- c(0, 0.5, 1, 2, 4, 8, 12)
+  # The segment the IV form replaces is within the data, where the half-life is
+  # not read, so a lambda.z that is not a number gives the same value
+  expected <-
+    pk.calc.auciv.int(
+      conc, time, start = 0, end = 24, time.dose = 0, route = "intravascular",
+      auc = 10, auc.type = "AUCinf", lambda.z = 0.2, clast = 1
+    )
+  expect_equal(as.numeric(expected), 10.5)
+  for (lambda_z in list(numeric(0), logical(0), as.Date("2020-01-01"))) {
+    expect_equal(
+      as.numeric(
+        pk.calc.auciv.int(
+          conc, time, start = 0, end = 24, time.dose = 0, route = "intravascular",
+          auc = 10, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
+        )
+      ),
+      10.5
+    )
+  }
+  # The interval AUC itself refuses it where it extrapolates with it
+  expect_error(
+    pk.calc.aucint(conc, time, start = 0, end = 24, auc.type = "AUCinf", lambda.z = numeric(0)),
+    class = "pknca_error_lambdaz_invalid",
+    regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
+    fixed = TRUE
+  )
+  # and not within the data
+  expect_equal(
+    as.numeric(pk.calc.aucint(conc, time, start = 0, end = 8, auc.type = "AUCinf", lambda.z = numeric(0))),
+    as.numeric(pk.calc.aucint(conc, time, start = 0, end = 8, auc.type = "AUClast"))
   )
 })

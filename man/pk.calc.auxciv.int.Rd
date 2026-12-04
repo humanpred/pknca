@@ -21,7 +21,8 @@ pk.calc.auxciv.int(
   auc.type = "AUClast",
   lambda.z = NA,
   clast = NA,
-  fun_auxcint = NULL
+  fun_auxcint = NULL,
+  auxc_name = "auxc"
 )
 
 pk.calc.auciv.int(
@@ -80,6 +81,9 @@ the half-life inputs it was calculated with}
 \code{\link[=pk.calc.aumcint]{pk.calc.aumcint()}}) used for the segment that is replaced when \code{auc.type}
 is \code{"AUCinf"}, so that the segment starts from the concentration that
 \code{auxc} estimated at the start of the interval (with \code{lambda.z})}
+
+\item{auxc_name}{The name of \code{auxc} in an error message:  the argument as
+the calling function names it (\code{auc} or \code{aumc})}
 
 \item{auc}{The AUC over the interval from the AUCint family}
 
