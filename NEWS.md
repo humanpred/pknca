@@ -1459,6 +1459,8 @@ the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.ceoi()` gives an error when `duration.dose` is negative.
+
 * `aucivint.*` and `aumcivint.*` over an interval that starts at the first
   dose now use a nonzero concentration measured at the dose time as C0, as
   `aucivlast` does, so they equal `aucint.*` and `aumcint.*` and the percent
