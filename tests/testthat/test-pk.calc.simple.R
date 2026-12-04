@@ -845,6 +845,62 @@ test_that("pk.calc.ceoi requires a non-negative duration", {
   )
 })
 
+test_that("pk.calc.ceoi uses time.dose to locate the end of infusion", {
+  expect_equal(
+    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 2, time.dose = 1),
+    30,
+    info = "An infusion starting after the interval start ends at time.dose + duration.dose"
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 2),
+    20,
+    info = "The default time.dose of 0 keeps the previous result"
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 0, time.dose = 2),
+    20,
+    info = "A bolus is located at its dose time"
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = c(0, 1, 2, 3), time = c(0, 0.1, 0.2, 0.3), duration.dose = 0.2, time.dose = 0.1),
+    3,
+    info = "Floating point sums still match the sampled time"
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 2, time.dose = 1.5),
+    structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion"),
+    info = "An unsampled end of a late-starting infusion gives NA with a reason"
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 1, time.dose = NA),
+    structure(NA_real_, exclude = "Dose time is missing")
+  )
+  expect_error(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 1, time.dose = c(0, 1)),
+    regexp = "time.dose"
+  )
+})
+
+test_that("pk.nca() locates the end of a late-starting infusion (#695)", {
+  o_conc <- data.frame(ID = 1, time = c(0, 1, 2, 3, 4, 6), conc = c(0, 5, 8, 10, 6, 3))
+  run_ceoi <- function(dose_time, start = 0) {
+    o_dose <- data.frame(ID = 1, time = dose_time, dose = 100, duration = 2)
+    res <-
+      as.data.frame(suppressMessages(pk.nca(PKNCAdata(
+        PKNCAconc(o_conc, conc ~ time | ID),
+        PKNCAdose(o_dose, dose ~ time | ID, duration = "duration"),
+        intervals = data.frame(start = start, end = Inf, ceoi = TRUE)
+      ))))
+    res$PPORRES[res$PPTESTCD == "ceoi"]
+  }
+  # The infusion runs from 1 to 3 h, so ceoi is the concentration at 3 h
+  expect_equal(run_ceoi(dose_time = 1), 10)
+  # An infusion at the interval start ends at 2 h
+  expect_equal(run_ceoi(dose_time = 0), 8)
+  # An interval that starts at the dose: same answer as before
+  expect_equal(run_ceoi(dose_time = 1, start = 1), 10)
+})
+
 test_that("pk.calc.aucabove", {
   expect_equal(
     pk.calc.aucabove(conc = c(0:5, 1), time = 0:6, conc_above = 2),

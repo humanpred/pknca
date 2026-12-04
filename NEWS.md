@@ -1459,6 +1459,10 @@ the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.ceoi()` uses the new `time.dose` argument to locate the end of an
+  infusion that starts after the interval start, instead of assuming that the
+  infusion starts at the interval start (@billdenney).
+
 * `pk.calc.ceoi()` gives an error when `duration.dose` is negative.
 
 * `aucivint.*` and `aumcivint.*` over an interval that starts at the first
