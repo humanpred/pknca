@@ -2478,6 +2478,16 @@ the generated intervals:
   - `cmax`, `tmax`, `tfirst`, and the other parameters that do not use the
     `conc.blq` and `conc.na` options still use the data before replacement.
 
+* `interp.extrap.conc.dose()` no longer stops with "Contains missing values"
+  when a time just after a dose is interpolated and two or more earlier doses
+  have no concentration between them (@billdenney).  The interpolation from
+  the dose to the next concentration now uses only that dose and the
+  concentrations after it, as the interpolation between two concentrations
+  does.  In `pk.nca()`, this stopped the calculation with "Please report a bug"
+  for an `aucint` interval with a start imputation that ends just after a
+  later dose.  Without a half-life to estimate the concentration at that dose,
+  the result is `NA`.
+
 ## Other changes
 
 * The help of `normalize()` and `normalize_by_col()` says what they return:  for

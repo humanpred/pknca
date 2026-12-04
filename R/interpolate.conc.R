@@ -695,7 +695,15 @@ iecd_dose_conc_select <- function(x) {
     x$event_after %in% "conc"
 }
 iecd_dose_conc_value <- function(data_all, current_idx, ...) {
-  data_tmp <- data_all[data_all$dose_event | data_all$conc_event,]
+  # Interpolate from the dose before the output time to the concentrations after
+  # it.  Earlier doses may not have a concentration yet.
+  data_tmp <-
+    data_all[(data_all$dose_event | data_all$conc_event) &
+               data_all$dose_count %in% data_all$dose_count[current_idx], ]
+  if (is.na(data_tmp$conc[1])) {
+    # No concentration could be estimated at the dose
+    return(NA_real_)
+  }
   interpolate.conc(conc=data_tmp$conc, time=data_tmp$time,
                    time.out=data_all$time[current_idx], ...,
                    check=FALSE)

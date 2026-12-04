@@ -1113,3 +1113,25 @@ test_that("extrapolation starts from a BLQ value after Tlast that conc.blq repla
   # With the default options, the extrapolation starts from 1.6 at 12
   expect_equal(extrapolate.conc(conc, time, time.out = 30, lambda.z = 0.1), 1.6 * exp(-0.1 * 18))
 })
+
+test_that("interpolation after a dose ignores earlier doses that have no concentration", {
+  # The doses at 0 and 24 come before any concentration (at 0) or follow one
+  # without a half-life to extrapolate with (at 24), so neither has a
+  # concentration when the time just after the dose at 48 is interpolated
+  args <-
+    list(
+      conc = c(4, 2, 1, 0.5, 3, 1.5), time = c(25, 28, 36, 47.9, 50, 54),
+      route.dose = "extravascular", duration.dose = NA, time.out = 49
+    )
+  method <- "Dose before, concentration after without a dose"
+  # The concentration at the dose at 48 is extrapolated from 47.9, then
+  # interpolated (linear up) to 3 at 50
+  expected <- structure((0.5 * exp(-0.1 * 0.1) + 3) / 2, Method = method)
+  expect_equal(do.call(interp.extrap.conc.dose, c(args, list(time.dose = c(24, 48), lambda.z = 0.1))), expected)
+  expect_equal(do.call(interp.extrap.conc.dose, c(args, list(time.dose = c(0, 24, 48), lambda.z = 0.1))), expected)
+  # Without a half-life, the concentration at the dose at 48 is unknown
+  expect_equal(
+    do.call(interp.extrap.conc.dose, c(args, list(time.dose = c(0, 24, 48)))),
+    structure(NA_real_, Method = method)
+  )
+})

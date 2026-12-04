@@ -1815,3 +1815,22 @@ test_that("aucint extrapolates from a BLQ value after Tlast that conc.blq replac
     expected
   )
 })
+
+test_that("aucint after a later dose ignores earlier doses without concentrations", {
+  # Doses at 0 and 12 have no concentrations; the interval ends just after the
+  # dose at 48, so the end is interpolated from that dose
+  d_conc <- data.frame(id = 1, time = c(23.9, 25, 28, 36, 47.9, 50, 54), conc = c(0.1, 4, 2, 1, 0.5, 3, 1.5))
+  intervals <- data.frame(start = 24, end = 48.5, aucint.last = TRUE, impute = "start_predose")
+  aucint_with_doses <- function(dose_times) {
+    o_data <-
+      PKNCAdata(
+        PKNCAconc(d_conc, conc ~ time | id),
+        PKNCAdose(data.frame(id = 1, time = dose_times, dose = 1), dose ~ time | id),
+        intervals = intervals, impute = "impute"
+      )
+    result <- as.data.frame(pk.nca(o_data))
+    result$PPORRES[result$PPTESTCD == "aucint.last"]
+  }
+  expect_equal(aucint_with_doses(c(0, 12, 24, 48)), aucint_with_doses(c(24, 48)))
+  expect_equal(aucint_with_doses(c(0, 12, 24, 48)), 31.20677, tolerance = 1e-6)
+})
