@@ -10,9 +10,21 @@
 #' @param time.dosing Time of dosing
 #' @inheritParams clean.conc.blq
 #' @param \dots Discarded inputs to allow generic calls between tss methods.
-#' @details When `check` is `TRUE`, `subject` and `treatment` may not have
+#' @details The BLQ rules (`conc.blq`, see [clean.conc.blq()]) are applied to
+#'   each concentration-time profile on its own, sorted by time:  each subject
+#'   in each treatment (with `subject` and `treatment`), each subject (with
+#'   `subject`), each treatment (with `treatment`), or all the concentrations
+#'   (with neither).  So whether a BLQ concentration is first, middle, or last
+#'   (or before or after Tmax) depends only on its own profile, not on other
+#'   subjects or on the order of the rows.  The rows are returned in the order
+#'   given.
+#'
+#'   When `check` is `TRUE`, `subject` and `treatment` may not have
 #'   missing values (`pknca_error_tss_subject_na` and
-#'   `pknca_error_tss_treatment_na`).
+#'   `pknca_error_tss_treatment_na`).  When `check` is `FALSE`, they are not
+#'   checked, and a missing subject or treatment (`NA` or `NaN` alike) is a
+#'   value of its own for the BLQ rules:  the rows without a subject in a
+#'   treatment are one profile, apart from those in another treatment.
 #'
 #'   When `subject` is given and `check` is `TRUE`, two records for the same
 #'   subject, treatment (if given), and time are an error
@@ -70,40 +82,13 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
       class = "pknca_error_tss_duplicate_rows"
     )
   }
-  if (!missing(subject)) {
-    if (!missing(treatment)) {
-      ret <-
-        clean.conc.blq(
-          conc = conc, time = time,
-          conc.blq = conc.blq, conc.na = conc.na, options = options,
-          check = FALSE,
-          subject, treatment
-        )
-    } else {
-      ret <-
-        clean.conc.blq(
-          conc = conc, time = time,
-          conc.blq = conc.blq, conc.na = conc.na, options = options,
-          check = FALSE,
-          subject
-        )
-    }
-  } else if (missing(treatment)) {
-    ret <-
-      clean.conc.blq(
-        conc = conc, time = time,
-        conc.blq = conc.blq, conc.na = conc.na, options = options,
-        check = FALSE
-      )
-  } else {
-    ret <-
-      clean.conc.blq(
-        conc = conc, time = time,
-        conc.blq = conc.blq, conc.na = conc.na, options = options,
-        check = FALSE,
-        treatment
-      )
-  }
+  ret <-
+    tss_clean_blq_by_profile(
+      conc = conc, time = time,
+      subject = if (!missing(subject)) subject,
+      treatment = if (!missing(treatment)) treatment,
+      conc.blq = conc.blq, conc.na = conc.na, options = options
+    )
   if (missing(subject.dosing)) {
     # Shrink the data to just the predose data
     ret <- subset(ret, time %in% time.dosing)
@@ -140,6 +125,81 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
     }
   }
   ret
+}
+
+#' Apply the BLQ rules to each concentration-time profile
+#'
+#' A profile is a subject's concentrations in a treatment (with `subject` and
+#' `treatment`), a subject's (with `subject` only), a treatment's (with
+#' `treatment` only), or all of them (with neither).  Each profile is sorted by
+#' time and cleaned with [clean.conc.blq()] on its own, so whether a BLQ
+#' concentration is first, middle, last, or before or after Tmax depends only
+#' on its own profile.
+#'
+#' @inheritParams pk.tss.data.prep
+#' @param subject,treatment The subject and treatment of each concentration,
+#'   or `NULL` when not given
+#' @returns The data frame of [clean.conc.blq()] for all profiles (columns
+#'   `conc`, `time`, and `subject` and `treatment` when given), with the rows
+#'   that it keeps in the order of the input and named by their positions in
+#'   it
+#' @keywords Internal
+#' @noRd
+tss_clean_blq_by_profile <- function(conc, time, subject, treatment, conc.blq, conc.na, options) {
+  cols <- list(subject = subject, treatment = treatment)
+  cols <- cols[!vapply(X = cols, FUN = is.null, FUN.VALUE = TRUE)]
+  # Profiles are keyed by the integer code of each column's value, so values
+  # that would paste to the same label (subject "1.A" in treatment "B" and
+  # subject "1" in treatment "A.B") stay apart.  Missing values (NA and NaN
+  # alike) are one more value (possible only with `check = FALSE`).
+  codes <- lapply(X = cols, FUN = tss_profile_code)
+  key <-
+    if (length(codes) == 0) {
+      rep("", length(conc))
+    } else {
+      do.call(paste, unname(codes))
+    }
+  rows_by_profile <- split(seq_along(conc), factor(key, levels = unique(key)))
+  if (length(rows_by_profile) == 0) {
+    # Zero rows of input:  clean one empty profile so that the columns of
+    # clean.conc.blq() are returned
+    rows_by_profile <- list(integer(0))
+  }
+  pieces <- list()
+  for (idx in rows_by_profile) {
+    idx <- idx[order(time[idx])]
+    pieces[[length(pieces) + 1]] <-
+      do.call(
+        clean.conc.blq,
+        c(
+          list(
+            conc = conc[idx], time = time[idx],
+            conc.blq = conc.blq, conc.na = conc.na, options = options,
+            check = FALSE
+          ),
+          lapply(X = cols, FUN = `[`, idx),
+          list(.row = idx)
+        )
+      )
+  }
+  ret <- do.call(rbind, pieces)
+  ret <- ret[order(ret$.row), , drop = FALSE]
+  rownames(ret) <- ret$.row
+  ret$.row <- NULL
+  ret
+}
+
+#' The integer code of each value of a profile column
+#'
+#' @param x A subject or treatment column
+#' @returns An integer for each element of `x`, the same for equal values, with
+#'   every missing value (`NA` or `NaN`) coded 0
+#' @keywords Internal
+#' @noRd
+tss_profile_code <- function(x) {
+  code <- match(x, unique(x))
+  code[is.na(x)] <- 0L
+  code
 }
 
 #' Compute the time to steady-state (tss)
