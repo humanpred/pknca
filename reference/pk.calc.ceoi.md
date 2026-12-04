@@ -21,7 +21,8 @@ pk.calc.ceoi(conc, time, duration.dose = NA, check = TRUE)
 - duration.dose:
 
   The duration for the dosing administration (typically from IV
-  infusion). Only one dose row is supported within an interval.
+  infusion). Only one dose row is supported within an interval, and the
+  duration must be non-negative (zero for a bolus) or `NA`.
 
 - check:
 

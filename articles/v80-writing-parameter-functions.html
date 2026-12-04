@@ -172,8 +172,13 @@ explained (for example,
 <code>structure(NA_real_, exclude = "Dose is missing")</code>). The
 exception to the setting of the <code>exclude</code> column is if the
 <code>exclude</code> attribute is <code>"DO NOT EXCLUDE"</code>, then
-the <code>exclude</code> column is set to
-<code>NA_character_</code>.</p>
+the <code>exclude</code> column is set to <code>NA_character_</code>. A
+function that receives an input it did not use for a particular result
+can name that argument in an <code>exclude_unused_args</code> attribute
+(for example,
+<code>attr(return_value, "exclude_unused_args") &lt;- "lambda.z"</code>),
+and the exclusion reasons of that input are then not added. The reasons
+are listed in the order they first appear.</p>
 </div>
 <div class="section level3">
 <h3 id="best-practices">Best Practices<a class="anchor" aria-label="anchor" href="#best-practices"></a>

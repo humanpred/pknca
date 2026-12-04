@@ -16,7 +16,11 @@ pk.calc.auxciv.int(
   duration.dose = 0,
   auxc,
   fun_auxcint_last,
-  options = list()
+  options = list(),
+  auc.type = "AUClast",
+  lambda.z = NA,
+  clast = NA,
+  fun_auxcint = NULL
 )
 
 pk.calc.auciv.int(
@@ -28,7 +32,10 @@ pk.calc.auciv.int(
   route = "extravascular",
   duration.dose = 0,
   auc,
-  options = list()
+  options = list(),
+  auc.type = "AUClast",
+  lambda.z = NA,
+  clast = NA
 )
 
 pk.calc.aumciv.int(
@@ -40,7 +47,10 @@ pk.calc.aumciv.int(
   route = "extravascular",
   duration.dose = 0,
   aumc,
-  options = list()
+  options = list(),
+  auc.type = "AUClast",
+  lambda.z = NA,
+  clast = NA
 )
 ```
 
@@ -71,12 +81,28 @@ pk.calc.aumciv.int(
   ([`pk.calc.aucint.last()`](https://humanpred.github.io/pknca/reference/pk.calc.auxcint.md)
   or
   [`pk.calc.aumcint.last()`](https://humanpred.github.io/pknca/reference/pk.calc.auxcint.md))
-  used for the segment that is replaced
+  used for the segment that is replaced when `auc.type` is not
+  `"AUCinf"`
 
 - options:
 
   List of changes to the default PKNCA options (see
   [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md))
+
+- auc.type, lambda.z, clast:
+
+  The AUC type of `auxc` and, for `"AUCinf"`, the half-life inputs it
+  was calculated with
+
+- fun_auxcint:
+
+  The AUXCint function
+  ([`pk.calc.aucint()`](https://humanpred.github.io/pknca/reference/pk.calc.auxcint.md)
+  or
+  [`pk.calc.aumcint()`](https://humanpred.github.io/pknca/reference/pk.calc.auxcint.md))
+  used for the segment that is replaced when `auc.type` is `"AUCinf"`,
+  so that the segment starts from the concentration that `auxc`
+  estimated at the start of the interval (with `lambda.z`)
 
 - auc:
 
@@ -103,10 +129,16 @@ back-extrapolated with the methods of
 [`pk.calc.c0()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)
 from the concentrations after the dose that are within the interval and
 before the next dose (with BLQ and missing concentrations handled as the
-AUCint handles them). A concentration measured at the dose time is taken
-to be measured before the dose, as for
+AUCint handles them). After an earlier dose, a concentration measured at
+the dose time is taken to be measured before the dose (the trough), as
+for
 [`interp.extrap.conc.dose()`](https://humanpred.github.io/pknca/reference/interp.extrap.conc.md),
-so it is not used as \\C_0\\.
+so it is not used as \\C_0\\. At the first dose there is no profile
+before it, so a nonzero concentration measured at the dose time is
+\\C_0\\, as for
+[`pk.calc.c0()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)
+and `aucivlast`: the AUXCint already starts from it and is returned
+unchanged.
 
 An interval that starts at an IV infusion has nothing to
 back-extrapolate, so the AUXCint is returned unchanged; an interval that

@@ -230,6 +230,15 @@ requires a measured concentration at time 0; without one, <code>auc</code> does 
 describe the observed part of <code>auciv</code> (it either cannot be calculated or,
 for the <code>aucint</code> family, already extrapolates back to time 0 with
 <code>conc.origin</code>), so <code>NA</code> is returned.</p>
+<p>When <code>auciv</code> is less than <code>auc</code> by more than <code>sqrt(.Machine$double.eps)</code>
+times the larger of the two, the concentration at the dose time (measured,
+or imputed for the interval) is above the C0 that <code>auciv</code> used, and the
+result is <code>NA</code> with that reason and a <code>pknca_warning_auciv_pbext_negative</code>
+warning; within the tolerance, the result is 0.  In <code><a href="pk.nca.html">pk.nca()</a></code> only the
+interval forms give this, after an earlier dose, where the value at the
+dose time is the trough and C0 is back-extrapolated.  The other forms use a nonzero measured value at the
+dose time as C0 (the first method of <code><a href="pk.calc.c0.html">pk.calc.c0()</a></code>), so they reach it only
+when called directly with an <code>auciv</code> from a lower <code>c0</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a></h2>

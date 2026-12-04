@@ -9363,6 +9363,15 @@ get.interval.cols()
 #> $aucivint.inf.obs$formalsmap$duration.dose
 #> [1] "duration.dose.group"
 #> 
+#> $aucivint.inf.obs$formalsmap$auc.type
+#> [1] "AUCinf"
+#> 
+#> $aucivint.inf.obs$formalsmap$lambda.z
+#> [1] "lambda.z"
+#> 
+#> $aucivint.inf.obs$formalsmap$clast
+#> [1] "clast.obs"
+#> 
 #> 
 #> $aucivint.inf.obs$formalsmap_sparse
 #> list()
@@ -9431,6 +9440,15 @@ get.interval.cols()
 #> 
 #> $aucivint.inf.pred$formalsmap$duration.dose
 #> [1] "duration.dose.group"
+#> 
+#> $aucivint.inf.pred$formalsmap$auc.type
+#> [1] "AUCinf"
+#> 
+#> $aucivint.inf.pred$formalsmap$lambda.z
+#> [1] "lambda.z"
+#> 
+#> $aucivint.inf.pred$formalsmap$clast
+#> [1] "clast.pred"
 #> 
 #> 
 #> $aucivint.inf.pred$formalsmap_sparse
@@ -9833,6 +9851,15 @@ get.interval.cols()
 #> $aumcivint.inf.pred$formalsmap$duration.dose
 #> [1] "duration.dose.group"
 #> 
+#> $aumcivint.inf.pred$formalsmap$auc.type
+#> [1] "AUCinf"
+#> 
+#> $aumcivint.inf.pred$formalsmap$lambda.z
+#> [1] "lambda.z"
+#> 
+#> $aumcivint.inf.pred$formalsmap$clast
+#> [1] "clast.pred"
+#> 
 #> 
 #> $aumcivint.inf.pred$formalsmap_sparse
 #> list()
@@ -9901,6 +9928,15 @@ get.interval.cols()
 #> 
 #> $aumcivint.inf.obs$formalsmap$duration.dose
 #> [1] "duration.dose.group"
+#> 
+#> $aumcivint.inf.obs$formalsmap$auc.type
+#> [1] "AUCinf"
+#> 
+#> $aumcivint.inf.obs$formalsmap$lambda.z
+#> [1] "lambda.z"
+#> 
+#> $aumcivint.inf.obs$formalsmap$clast
+#> [1] "clast.obs"
 #> 
 #> 
 #> $aumcivint.inf.obs$formalsmap_sparse

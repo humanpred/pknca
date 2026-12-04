@@ -169,6 +169,20 @@ describe the observed part of `auciv` (it either cannot be calculated
 or, for the `aucint` family, already extrapolates back to time 0 with
 `conc.origin`), so `NA` is returned.
 
+When `auciv` is less than `auc` by more than `sqrt(.Machine$double.eps)`
+times the larger of the two, the concentration at the dose time
+(measured, or imputed for the interval) is above the C0 that `auciv`
+used, and the result is `NA` with that reason and a
+`pknca_warning_auciv_pbext_negative` warning; within the tolerance, the
+result is 0. In
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md) only
+the interval forms give this, after an earlier dose, where the value at
+the dose time is the trough and C0 is back-extrapolated. The other forms
+use a nonzero measured value at the dose time as C0 (the first method of
+[`pk.calc.c0()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)),
+so they reach it only when called directly with an `auciv` from a lower
+`c0`.
+
 ## Functions
 
 - `pk.calc.auciv()`: Calculate AUC for intravenous dosing with C0

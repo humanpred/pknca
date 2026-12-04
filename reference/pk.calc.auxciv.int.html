@@ -79,7 +79,11 @@ back-extrapolation</p>
 <span>  duration.dose <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>  <span class="va">auxc</span>,</span>
 <span>  <span class="va">fun_auxcint_last</span>,</span>
-<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  auc.type <span class="op">=</span> <span class="st">"AUClast"</span>,</span>
+<span>  lambda.z <span class="op">=</span> <span class="cn">NA</span>,</span>
+<span>  clast <span class="op">=</span> <span class="cn">NA</span>,</span>
+<span>  fun_auxcint <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">pk.calc.auciv.int</span><span class="op">(</span></span>
@@ -91,7 +95,10 @@ back-extrapolation</p>
 <span>  route <span class="op">=</span> <span class="st">"extravascular"</span>,</span>
 <span>  duration.dose <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>  <span class="va">auc</span>,</span>
-<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  auc.type <span class="op">=</span> <span class="st">"AUClast"</span>,</span>
+<span>  lambda.z <span class="op">=</span> <span class="cn">NA</span>,</span>
+<span>  clast <span class="op">=</span> <span class="cn">NA</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">pk.calc.aumciv.int</span><span class="op">(</span></span>
@@ -103,7 +110,10 @@ back-extrapolation</p>
 <span>  route <span class="op">=</span> <span class="st">"extravascular"</span>,</span>
 <span>  duration.dose <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>  <span class="va">aumc</span>,</span>
-<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  auc.type <span class="op">=</span> <span class="st">"AUClast"</span>,</span>
+<span>  lambda.z <span class="op">=</span> <span class="cn">NA</span>,</span>
+<span>  clast <span class="op">=</span> <span class="cn">NA</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -133,12 +143,24 @@ dose, as for <code><a href="pk.calc.auxcint.html">pk.calc.aucint()</a></code>, s
 <dt id="arg-fun-auxcint-last">fun_auxcint_last<a class="anchor" aria-label="anchor" href="#arg-fun-auxcint-last"></a></dt>
 <dd><p>The AUClast-type AUXCint function
 (<code><a href="pk.calc.auxcint.html">pk.calc.aucint.last()</a></code> or <code><a href="pk.calc.auxcint.html">pk.calc.aumcint.last()</a></code>) used for the segment
-that is replaced</p></dd>
+that is replaced when <code>auc.type</code> is not <code>"AUCinf"</code></p></dd>
 
 
 <dt id="arg-options">options<a class="anchor" aria-label="anchor" href="#arg-options"></a></dt>
 <dd><p>List of changes to the default PKNCA options (see
 <code><a href="PKNCA.options.html">PKNCA.options()</a></code>)</p></dd>
+
+
+<dt id="arg-auc-type-lambda-z-clast">auc.type, lambda.z, clast<a class="anchor" aria-label="anchor" href="#arg-auc-type-lambda-z-clast"></a></dt>
+<dd><p>The AUC type of <code>auxc</code> and, for <code>"AUCinf"</code>,
+the half-life inputs it was calculated with</p></dd>
+
+
+<dt id="arg-fun-auxcint">fun_auxcint<a class="anchor" aria-label="anchor" href="#arg-fun-auxcint"></a></dt>
+<dd><p>The AUXCint function (<code><a href="pk.calc.auxcint.html">pk.calc.aucint()</a></code> or
+<code><a href="pk.calc.auxcint.html">pk.calc.aumcint()</a></code>) used for the segment that is replaced when <code>auc.type</code>
+is <code>"AUCinf"</code>, so that the segment starts from the concentration that
+<code>auxc</code> estimated at the start of the interval (with <code>lambda.z</code>)</p></dd>
 
 
 <dt id="arg-auc">auc<a class="anchor" aria-label="anchor" href="#arg-auc"></a></dt>
@@ -164,9 +186,13 @@ interval to the first concentration after the dose is replaced by the one
 starting from \(C_0\), which is back-extrapolated with the methods of
 <code><a href="pk.calc.c0.html">pk.calc.c0()</a></code> from the concentrations after the dose that are within the
 interval and before the next dose (with BLQ and missing concentrations
-handled as the AUCint handles them).  A concentration measured at the dose
-time is taken to be measured before the dose, as for
-<code><a href="interp.extrap.conc.html">interp.extrap.conc.dose()</a></code>, so it is not used as \(C_0\).</p>
+handled as the AUCint handles them).  After an earlier dose, a
+concentration measured at the dose time is taken to be measured before the
+dose (the trough), as for <code><a href="interp.extrap.conc.html">interp.extrap.conc.dose()</a></code>, so it is not used as
+\(C_0\).  At the first dose there is no profile before it, so a nonzero
+concentration measured at the dose time is \(C_0\), as for
+<code><a href="pk.calc.c0.html">pk.calc.c0()</a></code> and <code>aucivlast</code>:  the AUXCint already starts from it and is
+returned unchanged.</p>
 <p>An interval that starts at an IV infusion has nothing to back-extrapolate,
 so the AUXCint is returned unchanged; an interval that does not start at an
 IV dose gives <code>NA</code>.</p>

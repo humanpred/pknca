@@ -68,6 +68,11 @@ the `NA` is explained (for example,
 `structure(NA_real_, exclude = "Dose is missing")`). The exception to
 the setting of the `exclude` column is if the `exclude` attribute is
 `"DO NOT EXCLUDE"`, then the `exclude` column is set to `NA_character_`.
+A function that receives an input it did not use for a particular result
+can name that argument in an `exclude_unused_args` attribute (for
+example, `attr(return_value, "exclude_unused_args") <- "lambda.z"`), and
+the exclusion reasons of that input are then not added. The reasons are
+listed in the order they first appear.
 
 ### Best Practices
 
