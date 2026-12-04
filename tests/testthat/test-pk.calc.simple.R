@@ -830,6 +830,21 @@ test_that("pk.nca() explains the ceoi error for more than one dose row (#695)", 
   expect_false(grepl("report a bug", conditionMessage(err), fixed = TRUE))
 })
 
+test_that("pk.calc.ceoi requires a non-negative duration", {
+  expect_error(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = -1),
+    regexp = "non-negative",
+    class = "pknca_error_ceoi_negative_duration"
+  )
+  # Zero (a bolus) is valid, and is matched at time 0
+  expect_equal(pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 0), 0)
+  # NA keeps its existing behaviour
+  expect_equal(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = NA),
+    structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)")
+  )
+})
+
 test_that("pk.calc.aucabove", {
   expect_equal(
     pk.calc.aucabove(conc = c(0:5, 1), time = 0:6, conc_above = 2),

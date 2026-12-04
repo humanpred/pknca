@@ -12,7 +12,8 @@ pk.calc.ceoi(conc, time, duration.dose = NA, check = TRUE)
 \item{time}{Time of the measurement of the concentrations}
 
 \item{duration.dose}{The duration for the dosing administration (typically
-from IV infusion).  Only one dose row is supported within an interval.}
+from IV infusion).  Only one dose row is supported within an interval, and
+the duration must be non-negative (zero for a bolus) or \code{NA}.}
 
 \item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
 }
