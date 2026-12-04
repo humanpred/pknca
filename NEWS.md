@@ -625,10 +625,10 @@ the generated intervals:
   38 more parameters; none is requested by default.  As for the ratios, a
   metabolite ratio has its base's route, dosing, and sample type, and
   `param_pattern` selects it only when the pattern does not also select its
-  base.  A metabolite ratio
-  of two analytes in the same mass units is the ratio of the masses, and its
-  units are "fraction"; the molar form (`"mol/mol"`, through per-analyte units
-  tables) is not yet available.
+  base.  A metabolite ratio of two masses is in `"g/g"` and of two amounts of
+  substance in `"mol/mol"`; a units table per analyte that converts each to
+  moles gives the molar ratio (see the bullet on standardized secondary values
+  below).
 
 * A secondary parameter whose reference is found automatically is judged group
   by group within an intervals row (@billdenney; PR number to add).  `group_ref`
@@ -672,14 +672,106 @@ the generated intervals:
   is a crossover's test profile in a row covering both periods, whose
   reference is in the other period; `ref_vary = "period"` gives it its ratio.
   Results that had a value keep it, except that one; only results that were
-  `NA` gain one, and a result that stays `NA` may give a different reason.  A group that is the reference itself raises no
+  `NA` gain one, and a result that stays `NA` may give a different reason.  A
+  group that is the reference itself raises no
   `pknca_warning_secondary_auto_reference` when other groups of its row have
-  their results.  When no group of a row has a reference, each group
-  gives its own reason, and the parameter's base is still calculated, as for
+  their results.  When no group of a row has a reference, each group gives
+  its own reason, and the parameter's base is still calculated, as for
   a linked request:  a request alone on its row (such as `ratio.cmax` with
   nothing else requested) now returns `NA` rows for the parameter and rows for
   its base, where it returned no rows at all and no
   `pknca_warning_secondary_auto_reference`.
+
+* The standardized value of a secondary parameter (`PPSTRES`) is the quotient
+  of its two sides' standardized values, each converted with its own group's
+  conversion, so a units table per analyte that converts each analyte to moles
+  with its molecular weight gives the molar metabolite ratio (@billdenney; PR
+  number to add).  Metabolite ratios and secondary parameters linked to a
+  reference interval are new in this version, so nothing changes against
+  PKNCA 0.12.1; the values that move against the development version are
+  named below.
+  For a parent of 325.8 `g/mol` and a metabolite of 341.8 `g/mol` in ng/mL,
+  converted to `nmol/L`, `mr.auclast` is the ratio of the masses in `PPORRES`
+  (`"g/g"`) and that ratio times 325.8/341.8 in `PPSTRES` (`"mol/mol"`); see
+  `vignette("v09-secondary-parameters")`.
+  - A metabolite ratio (`mr.*`) is in `"g/g"` between two masses and `"mol/mol"`
+    between two amounts of substance, where it was "fraction".  The kind of
+    amount is read from what the unit measures, its numerator:  a mass
+    (`"ng/mL"`, `"hr*ng/mL"`, `"ug/g"`, `"mg"`) or an amount of substance
+    (`"nmol/L"`, `"nM"`, `"mmol/g"`).  Anything else, such as an activity or a
+    count (`"IU/mL"`, `"cpm/g"`), an equivalent (`"ng eq/mL"`), or a unit
+    PKNCA does not recognize (`"NG/ML"`), keeps "fraction" and is never an
+    error.  Between
+    analytes in different units its `PPORRESU` stays the quotient of the two
+    (such as `"(ug/mL)/(ng/mL)"`), and its `PPSTRESU` is `"g/g"` or `"mol/mol"`
+    where it was "fraction".  A conversion of "fraction" given to
+    `pknca_units_table()` (to "%", for example) still applies to it, in a
+    single table and in a table per analyte.  In the
+    tables `PKNCAdata()` builds, these are the only units that change, no
+    conversion factor changes, and the rows of a metabolite ratio between an
+    analyte in mass units and one in molar units are left out (see below).
+  - A units table given to `PKNCAdata()` that has group columns (one table per
+    analyte, bound together) is stored as it was given, and the rows for each
+    pair of groups are built from it when `pk.nca()` reports the results, as
+    for a table `PKNCAdata()` builds.  A ratio (`ratio.*`), bioavailability
+    (`f.*`), or renal clearance (`clr.*`) linked between groups whose
+    conversions differ is standardized with each side's conversion:  in the
+    example above, `ratio.cmax` is the ratio of the molar concentrations, still
+    in "fraction".  A conversion on the parameter's own row of such a table
+    (a renal clearance to "L/hr") is applied to the composed units.  Group
+    columns of any type (integer, double, factor, or character) are matched.
+    Before, such a result took the units row of its own group alone, so two
+    groups in different units gave a value in the wrong units.  Against the
+    development version, the standardized value of a linked result moves
+    whenever one side of its quotient is converted and the other is not; the
+    cases below are instances of that rule:
+    - `clr.last` with a table per sample type and the urine's time in minutes
+      (urine 350 mg over 0 to 24 hours, plasma AUC 144 hr*ng/mL, conversion
+      to "L/hr"):  `PPORRESU` `"mg/(min*ng/mL)"` becomes `"mg/(hr*ng/mL)"` and
+      `PPSTRES` 145833.3 becomes 2430.556 L/hr.  With hours on both rows it
+      stays 2430.556 L/hr.
+    - `f.last` with a table per period, hours in the IV period and minutes in
+      the oral one:  `PPORRESU` "fraction" becomes
+      `"((min*ng/mL)/mg)/((hr*ng/mL)/mg)"`, and `PPSTRES` is 0.00624 where it
+      was not given (`PPORRES` is 0.3744 in both).
+    - `ratio.auclast` and `mr.auclast` between two analytes with time in hours
+      and minutes:  `PPORRESU` "fraction" becomes `"(min*ng/mL)/(hr*ng/mL)"` and
+      `PPSTRES` 0.4 becomes 0.00667.
+    - `clr.last` with the amount excreted converted from `mg` to `ug` in both
+      rows of a table per sample type, or in one table without group columns:
+      `PPSTRES` 2.430556 `"mg/(hr*ng/mL)"` becomes 2430.556 `"ug/(hr*ng/mL)"`.
+      The two layouts give the same units:  in one table, a result linked to
+      a reference interval is composed from its two sides as in a table per
+      group, while a renal clearance within one interval keeps the row the
+      table gives it, as in 0.12.1.
+    - `clr.last` with the AUC alone converted from `"hr*ng/mL"` to
+      `"hr*ug/mL"` (the amount excreted not converted), in a table per sample
+      type or in one table without group columns:  `PPSTRES` 2.430556
+      `"mg/(hr*ng/mL)"` becomes 2430.556 `"mg/(hr*ug/mL)"`.  A renal clearance
+      within one interval keeps the table's row and stays 2.430556
+      `"mg/(hr*ng/mL)"`, so with only one side converted the two show
+      different units.
+    - `clr.last` with the urine in `ug/L` and the plasma in `ng/mL`:  `PPORRESU`
+      `"mg/(hr*ug/L)"` becomes `"mg/(hr*ng/mL)"`, since the AUC is the plasma's.
+    - `ratio.cmax` with the metabolite in `ug/mL`, the parent in `ng/mL`, and
+      "fraction" converted to "%":  `PPSTRES` 40 becomes 40000 (and
+      `ratio.auclast` 46.37931 becomes 46379.31).
+    - `f.last` with the oral dose in `ug` and the IV dose in `mg`:  `PPSTRES` is
+      170.398 where it was not given (`PPORRES` 0.1704).
+    - In these cases `f.*` and `ratio.*` now have `PPSTRES` and `PPSTRESU`,
+      and their `PPORRESU` is the quotient of the two groups' units, where
+      the development version gave "fraction" alone.
+  - A units table per analyte that converts only the concentration (not the
+    AUC) gives a molar `mr.cmax` and a mass `mr.auclast`:  each metabolite
+    ratio is in the units the table gives its parameter.
+  - A metabolite ratio between a mass and an amount of substance stops with
+    `pknca_error_mr_units_mixed`, naming both analytes and their units, and one
+    whose two analytes a given table does not both describe stops with
+    `pknca_error_units_secondary_missing`, which is also a
+    `pknca_error_units_partial_missing`, the error any other result without
+    units gives; with `PKNCA.options(allow_partial_missing_units = TRUE)` its
+    units are `NA` with a warning, as for any other result.  Before, both gave
+    a value in the units of the row of the requesting analyte.
 
 * `set_intervals()` adds rows to the units table that `PKNCAdata()` built for a
   requested parameter that has none, such as one registered with
