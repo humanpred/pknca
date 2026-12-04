@@ -56,8 +56,9 @@ steady-state:
     mixed effects model (one value per subject)
 3.  tss.monoexponential.individual: The individual estimate using a gnls
     model to estimate each subject separately (one value per subject)
-4.  tss.monoexponential.single: The mean estimate of TSS using a
-    nonlinear model
+4.  tss.monoexponential.single: The estimate of TSS from one gnls model
+    fit to the troughs of all subjects (of each treatment, when a
+    treatment is given)
 
 ``` r
 
@@ -68,23 +69,25 @@ tss_mono <-
     subject = steady_state_noise$Subject,
     time.dosing = seq(0, 168 - 12, by=12)
   )
-#> Warning in nlme.formula(conc ~ ctrough.ss * (1 - exp(tss.constant * time/tss)),
-#> : Iteration 1, LME step: nlminb() did not converge (code = 1). Do increase
-#> 'msMaxIter'!
+#> Warning: The selected population model for monoexponential Tss (Fixed effects
+#> of Single Ctrough.ss and Single value for Tss; random effects of Ctrough.ss and
+#> Tss) gave warnings while fitting: Iteration 1, LME step: nlminb() did not
+#> converge (code = 1). Do increase 'msMaxIter'!; Iteration 2, LME step: nlminb()
+#> did not converge (code = 1). Do increase 'msMaxIter'!
 tss_mono
 #>    subject tss.monoexponential.population tss.monoexponential.popind
-#> 1        1                       26.41701                   36.94292
-#> 2       10                       26.41701                   31.95467
-#> 3       11                       26.41701                   22.79700
-#> 4       12                       26.41701                   26.59840
-#> 5        2                       26.41701                   23.53952
-#> 6        3                       26.41701                   24.72269
-#> 7        4                       26.41701                   25.73796
-#> 8        5                       26.41701                   26.93391
-#> 9        6                       26.41701                   23.21916
-#> 10       7                       26.41701                   25.39795
-#> 11       8                       26.41701                   24.54272
-#> 12       9                       26.41701                   24.61726
+#> 1        1                       26.41711                   36.94252
+#> 2       10                       26.41711                   31.95567
+#> 3       11                       26.41711                   22.79716
+#> 4       12                       26.41711                   26.59872
+#> 5        2                       26.41711                   23.53953
+#> 6        3                       26.41711                   24.72262
+#> 7        4                       26.41711                   25.73825
+#> 8        5                       26.41711                   26.93415
+#> 9        6                       26.41711                   23.21922
+#> 10       7                       26.41711                   25.39770
+#> 11       8                       26.41711                   24.54252
+#> 12       9                       26.41711                   24.61726
 #>    tss.monoexponential.individual tss.monoexponential.single
 #> 1                        40.65290                   27.87592
 #> 2                        24.72591                   27.87592
@@ -100,9 +103,45 @@ tss_mono
 #> 12                       26.01334                   27.87592
 ```
 
+The population estimate comes from the candidate model with the lowest
+AIC. Its warning above (from nlme, while fitting) is given because it is
+the selected model’s; the warnings of the other candidates are not
+given, because they do not bear on the estimate.
+
 The fraction of steady-state required for time to steady-state can be
 changed with the `tss.fraction` argument (see
 [`?pk.tss.monoexponential`](https://humanpred.github.io/pknca/reference/pk.tss.monoexponential.md)).
+
+#### How each estimate came about
+
+The result has an `"estimates"` attribute with one row per estimate. Its
+`status` says whether steady state was estimated within the data
+(`"estimated"`), is later than the last trough (`"not_reached"`), or
+could not be estimated (`"fit_failed"`, `"insufficient_data"`, or
+`"no_random_effect"`); `fit_warning` holds the warnings of the fit that
+gave the estimate; and `lower` and `upper` are the confidence interval,
+where one can be defended (see
+[`?pk.tss.monoexponential`](https://humanpred.github.io/pknca/reference/pk.tss.monoexponential.md)).
+`message` says why there is no interval.
+
+``` r
+
+estimates_mono <- attr(tss_mono, "estimates")
+estimates_mono[
+  estimates_mono$output %in% c("population", "single") | estimates_mono$subject %in% "1",
+  c("output", "subject", "estimate", "lower", "upper", "status")
+]
+#>        output subject estimate    lower    upper    status
+#> 1  population    <NA> 26.41711 22.16025 30.67397 estimated
+#> 12     popind       1 36.94252       NA       NA estimated
+#> 14     single    <NA> 27.87592       NA       NA estimated
+#> 25 individual       1 40.65290 24.22773 57.07807 estimated
+```
+
+Read the attribute from the result of the call: some later operations
+drop it (such as [`merge()`](https://rdrr.io/r/base/merge.html)), and
+others keep it unchanged (such as selecting rows or dplyr verbs), so it
+may no longer match the rows of the result.
 
 #### Stepwise Linear
 
@@ -128,6 +167,20 @@ tss_step <-
 tss_step
 #>   tss.stepwise.linear
 #> 1                 108
+```
+
+The stepwise linear estimate has no confidence interval: it is the first
+dose time of a sequence of tests. When it is `NA`, its `status` says
+whether steady state was not reached, the models could not be fit, or
+there were too few troughs.
+
+``` r
+
+attr(tss_step, "estimates")[, c("estimate", "status", "message")]
+#>   estimate    status
+#> 1      108 estimated
+#>                                                                                                                          message
+#> 1 No confidence interval: the estimate is the first dose time of a sequence of tests, which has no derived sampling distribution
 ```
 
 ## References

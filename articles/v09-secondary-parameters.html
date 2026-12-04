@@ -2330,13 +2330,115 @@ measurements stand for is
 which is <code>PPSTRES</code>.</p>
 </div>
 <div class="section level3">
+<h3 id="a-molar-metabolite-ratio">A molar metabolite ratio<a class="anchor" aria-label="anchor" href="#a-molar-metabolite-ratio"></a>
+</h3>
+<p>A metabolite ratio of two masses is in <code>g/g</code>. The ratio of
+the amounts of substance needs the molecular weight of each analyte,
+which a units table per analyte supplies: one
+<code><a href="../reference/pknca_units_table.html">pknca_units_table()</a></code> for each analyte, converting its ng/mL
+to <code>nmol/L</code> with its own factor (1 ng/mL is 1000/MW
+<code>nmol/L</code>), with the analyte column added and the tables bound
+together. Here the parent is 325.8 <code>g/mol</code> and the metabolite
+341.8 <code>g/mol</code>:</p>
+<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">units_analyte</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">analyte</span>, <span class="va">mw</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span></span>
+<span>    analyte <span class="op">=</span> <span class="va">analyte</span>,</span>
+<span>    <span class="fu"><a href="../reference/pknca_units_table.html">pknca_units_table</a></span><span class="op">(</span></span>
+<span>      concu <span class="op">=</span> <span class="st">"ng/mL"</span>, timeu <span class="op">=</span> <span class="st">"hr"</span>,</span>
+<span>      conversions <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>        PPORRESU <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"ng/mL"</span>, <span class="st">"hr*ng/mL"</span><span class="op">)</span>,</span>
+<span>        PPSTRESU <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"nmol/L"</span>, <span class="st">"hr*nmol/L"</span><span class="op">)</span>,</span>
+<span>        conversion_factor <span class="op">=</span> <span class="fl">1000</span><span class="op">/</span><span class="va">mw</span></span>
+<span>      <span class="op">)</span></span>
+<span>    <span class="op">)</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="va">d_conc_molar</span> <span class="op">&lt;-</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>    subject <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>    analyte <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parent"</span>, <span class="st">"M1"</span><span class="op">)</span>, each <span class="op">=</span> <span class="fl">5</span><span class="op">)</span>,</span>
+<span>    time <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">2</span>, <span class="fl">4</span>, <span class="fl">8</span><span class="op">)</span>, times <span class="op">=</span> <span class="fl">2</span><span class="op">)</span>,</span>
+<span>    conc <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span>, <span class="fl">80</span>, <span class="fl">40</span>, <span class="fl">10</span>, <span class="fl">0</span>, <span class="fl">30</span>, <span class="fl">40</span>, <span class="fl">20</span>, <span class="fl">5</span><span class="op">)</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="va">o_data_molar</span> <span class="op">&lt;-</span></span>
+<span>  <span class="fu"><a href="../reference/PKNCAdata.html">PKNCAdata</a></span><span class="op">(</span></span>
+<span>    <span class="fu"><a href="../reference/PKNCAconc.html">PKNCAconc</a></span><span class="op">(</span><span class="va">d_conc_molar</span>, <span class="va">conc</span><span class="op">~</span><span class="va">time</span><span class="op">|</span><span class="va">subject</span><span class="op">/</span><span class="va">analyte</span><span class="op">)</span>,</span>
+<span>    intervals <span class="op">=</span></span>
+<span>      <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>        analyte <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parent"</span>, <span class="st">"M1"</span><span class="op">)</span>, start <span class="op">=</span> <span class="fl">0</span>, end <span class="op">=</span> <span class="fl">8</span>,</span>
+<span>        auclast <span class="op">=</span> <span class="cn">TRUE</span>, mr.auclast <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">FALSE</span>, <span class="cn">TRUE</span><span class="op">)</span></span>
+<span>      <span class="op">)</span>,</span>
+<span>    group_ref <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>analyte <span class="op">=</span> <span class="st">"parent"</span><span class="op">)</span>,</span>
+<span>    units <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu">units_analyte</span><span class="op">(</span><span class="st">"parent"</span>, <span class="fl">325.8</span><span class="op">)</span>, <span class="fu">units_analyte</span><span class="op">(</span><span class="st">"M1"</span>, <span class="fl">341.8</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="va">d_molar</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu"><a href="../reference/pk.nca.html">pk.nca</a></span><span class="op">(</span><span class="va">o_data_molar</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Secondary parameter 'mr.auclast': using (analyte=parent, 0-8) as the reference</span></span>
+<span><span class="co">#&gt; interval 'autoref1'.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">d_molar</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"analyte"</span>, <span class="st">"PPTESTCD"</span>, <span class="st">"PPORRES"</span>, <span class="st">"PPORRESU"</span>, <span class="st">"PPSTRES"</span>, <span class="st">"PPSTRESU"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<thead><tr class="header">
+<th align="left">analyte</th>
+<th align="left">PPTESTCD</th>
+<th align="right">PPORRES</th>
+<th align="left">PPORRESU</th>
+<th align="right">PPSTRES</th>
+<th align="left">PPSTRESU</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">M1</td>
+<td align="left">auclast</td>
+<td align="right">150.9886529</td>
+<td align="left">hr*ng/mL</td>
+<td align="right">441.7456198</td>
+<td align="left">hr*nmol/L</td>
+</tr>
+<tr class="even">
+<td align="left">parent</td>
+<td align="left">auclast</td>
+<td align="right">341.6057081</td>
+<td align="left">hr*ng/mL</td>
+<td align="right">1048.5135300</td>
+<td align="left">hr*nmol/L</td>
+</tr>
+<tr class="odd">
+<td align="left">M1</td>
+<td align="left">mr.auclast</td>
+<td align="right">0.4419969</td>
+<td align="left">g/g</td>
+<td align="right">0.4213066</td>
+<td align="left">mol/mol</td>
+</tr>
+</tbody>
+</table>
+<p><code>PPORRES</code> of <code>mr.auclast</code> is the ratio of the
+two AUCs in ng/mL, in <code>g/g</code>; <code>PPSTRES</code> is the
+ratio of the two AUCs in <code>nmol/L</code>, which is the ratio of the
+masses times 325.8/341.8, in <code>mol/mol</code>. The units table given
+to <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code> is stored as it was given; the rows for the
+pair of analytes are built when the results are reported. A metabolite
+ratio of a mass to an amount of substance is an error
+(<code>pknca_error_mr_units_mixed</code>), as is one between analytes
+the table does not both describe
+(<code>pknca_error_units_secondary_missing</code>).</p>
+<p>The table converts each parameter it names, so the AUC needs its own
+conversion, as above: a table that converts only the concentration gives
+a molar <code>mr.cmax</code> and a mass <code>mr.auclast</code>. The
+kind of amount is read from what the unit measures (its numerator): a
+mass such as <code>ng/mL</code>, or an amount of substance such as
+<code>nmol/L</code> or <code>nM</code>. A metabolite ratio of anything
+else, such as an activity (<code>IU/mL</code>) or a count per gram of
+tissue (<code>cpm/g</code>), stays a <code>fraction</code>.</p>
+</div>
+<div class="section level3">
 <h3 id="a-quotient-that-is-not-a-fraction">A quotient that is not a fraction<a class="anchor" aria-label="anchor" href="#a-quotient-that-is-not-a-fraction"></a>
 </h3>
 <p>Calling every ratio a fraction hides a real mistake. A
 bioavailability between a dose in mg and a dose in mg/kg is not
 dimensionless, and the units say so instead of reporting the number as a
 <code>fraction</code>:</p>
-<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc_fu</span> <span class="op">&lt;-</span> <span class="va">d_conc_f</span></span>
 <span><span class="va">d_conc_fu</span><span class="op">$</span><span class="va">cu</span> <span class="op">&lt;-</span> <span class="st">"ng/mL"</span></span>
 <span><span class="va">d_conc_fu</span><span class="op">$</span><span class="va">tu</span> <span class="op">&lt;-</span> <span class="st">"hr"</span></span>
@@ -2385,14 +2487,14 @@ composite units stand. Nothing is <code>NA</code> for unit reasons.</p>
 <p><code>PPANMETH</code> discloses the reference interval on every
 linked result: how it differs from the interval reporting the result,
 and its times.</p>
-<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_linked</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">results_linked</span><span class="op">)</span></span>
 <span><span class="va">d_linked</span><span class="op">$</span><span class="va">PPANMETH</span><span class="op">[</span><span class="va">d_linked</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="st">"clr.last"</span><span class="op">]</span></span>
 <span><span class="co">#&gt; [1] "Reference interval: PCSPEC=plasma, 0-24"</span></span></code></pre></div>
 <p>Secondary parameters are summarized like any other parameter, on the
 interval that requested them. Rows that did not request the parameter
 are <code>.</code>:</p>
-<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">results_linked</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <thead><tr class="header">
@@ -2448,12 +2550,6 @@ controlled-terminology code is confirmed.</li>
 functions work on a finished <code>PKNCAresults</code> and cannot reach
 across groups, so an exclusion applied after the calculation does not
 propagate along a link the way one set during the calculation does.</li>
-<li>Molecular-weight adjustment of a metabolite ratio (a molar
-conversion, reported as <code>"mol/mol"</code>) is a units-layer feature
-that is not yet available. A metabolite ratio of two analytes in the
-same mass units is the ratio of the masses, in the units “fraction”;
-with different units, its units are the quotient of the two analytes’
-units.</li>
 </ul>
 </div>
 <div class="section level2">

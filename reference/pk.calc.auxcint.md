@@ -26,7 +26,8 @@ pk.calc.auxcint(
   fun_linear,
   fun_log,
   fun_inf,
-  ...
+  ...,
+  .clast_name = "clast"
 )
 
 pk.calc.aucint(conc, time, ..., options = list())
@@ -222,6 +223,11 @@ pk.calc.aumcint.inf.pred(
 - ...:
 
   Additional arguments passed to `pk.calc.auxc` and `interp.extrap.conc`
+
+- .clast_name:
+
+  The name of `clast` in an error message: the argument as the calling
+  function names it (such as `clast.obs`)
 
 ## Value
 

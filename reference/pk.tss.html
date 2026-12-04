@@ -66,7 +66,12 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pk.tss</span><span class="op">(</span><span class="va">...</span>, type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"monoexponential"</span>, <span class="st">"stepwise.linear"</span><span class="op">)</span>, check <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pk.tss</span><span class="op">(</span></span>
+<span>  <span class="va">...</span>,</span>
+<span>  type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"monoexponential"</span>, <span class="st">"stepwise.linear"</span><span class="op">)</span>,</span>
+<span>  check <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  level <span class="op">=</span> <span class="fl">0.95</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -86,11 +91,103 @@
 <dt id="arg-check">check<a class="anchor" aria-label="anchor" href="#arg-check"></a></dt>
 <dd><p>See <code><a href="pk.tss.data.prep.html">pk.tss.data.prep()</a></code></p></dd>
 
+
+<dt id="arg-level">level<a class="anchor" aria-label="anchor" href="#arg-level"></a></dt>
+<dd><p>Both the confidence level of the monoexponential intervals and
+the level of the stepwise linear test (see <code><a href="pk.tss.monoexponential.html">pk.tss.monoexponential()</a></code> and
+<code><a href="pk.tss.stepwise.linear.html">pk.tss.stepwise.linear()</a></code>)</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A data frame with columns as defined from <code>pk.tss.monoexponential</code>
-and/or <code>pk.tss.stepwise.linear</code>.</p>
+and/or <code>pk.tss.stepwise.linear</code>, with an attribute <code>"estimates"</code> that
+says how each estimate came about (see below).</p>
+    </div>
+    <div class="section level2">
+    <h2 id="the-estimates-attribute">The estimates attribute<a class="anchor" aria-label="anchor" href="#the-estimates-attribute"></a></h2>
+
+
+
+<p><code>attr(result, "estimates")</code> is a data frame with one row per estimate:  one
+for each output of the monoexponential method (one row for the population
+Tss, or one per treatment when the selected model has a Tss by treatment;
+one per subject for <code>popind</code> and <code>individual</code>; one per treatment for
+<code>single</code>) and one for the stepwise linear method.  Its columns are:</p>
+<dl><dt>type</dt>
+<dd><p><code>"monoexponential"</code> or <code>"stepwise.linear"</code></p></dd>
+
+<dt>output</dt>
+<dd><p>The monoexponential output (<code>"population"</code>, <code>"popind"</code>,
+<code>"individual"</code>, or <code>"single"</code>), <code>NA</code> for stepwise linear</p></dd>
+
+<dt>treatment, subject</dt>
+<dd><p>The treatment and subject of the estimate, or
+<code>NA</code> when it is for all of them (the stepwise linear estimate is always
+for all treatments)</p></dd>
+
+<dt>estimate</dt>
+<dd><p>The time to steady state, the value in the result's
+column</p></dd>
+
+<dt>lower, upper</dt>
+<dd><p>The confidence interval of the estimate, <code>NA</code> where
+there is none (see the section "Confidence intervals" of
+<code><a href="pk.tss.monoexponential.html">pk.tss.monoexponential()</a></code>; there is none for stepwise linear)</p></dd>
+
+<dt>level</dt>
+<dd><p>The confidence level:  of the interval, or for stepwise
+linear, of its test</p></dd>
+
+<dt>status</dt>
+<dd><p>Why the estimate is or is not there:</p><dl><dt><code>"estimated"</code></dt>
+<dd><p>Steady state is estimated within the data.</p></dd>
+
+<dt><code>"not_reached"</code></dt>
+<dd><p>Steady state is not observed in the data.  A
+monoexponential estimate is still given:  it is extrapolated from
+the fitted curve beyond the last trough.  The stepwise linear
+estimate is <code>NA</code>:  the slope of the troughs is significant from every
+start time.</p></dd>
+
+<dt><code>"fit_failed"</code></dt>
+<dd><p>The model could not be fit (for stepwise linear,
+from at least one start time, so steady state may have been missed);
+the estimate is <code>NA</code>.</p></dd>
+
+<dt><code>"insufficient_data"</code></dt>
+<dd><p>Fewer dose times than <code>min.points</code>
+(stepwise linear), troughs from one subject for the <code>population</code>,
+<code>popind</code>, or <code>individual</code> output, which need several, or fewer than
+three troughs for an <code>individual</code> or <code>single</code> fit (which is then not
+run); the estimate is <code>NA</code>.  When another output is requested, those
+outputs are left out of the result and are only in this table.</p></dd>
+
+<dt><code>"no_random_effect"</code></dt>
+<dd><p><code>popind</code> was requested, but the selected
+population model has no random effect on Tss; the estimate is <code>NA</code>.</p></dd>
+
+
+</dl></dd>
+
+<dt>fit_warning</dt>
+<dd><p>The warnings from fitting the model that gave the
+estimate (separated by "; "), or <code>NA</code>.  An estimate with a warning is
+still given; whether to report it is the caller's choice.</p></dd>
+
+<dt>message</dt>
+<dd><p>Why there is no estimate or no interval, or what the
+status means for the estimate, or <code>NA</code></p></dd>
+
+
+</dl><p>The <code>treatment</code> and <code>subject</code> columns of the attribute are character, while
+those of the result are factors:  compare them with <code><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character()</a></code>.</p>
+<p>An <code>NA</code> estimate never means "steady state not reached" by itself:  use
+<code>status</code>.  Read the attribute from the result of the call:  some later
+operations drop it (<code><a href="https://rdrr.io/r/base/merge.html" class="external-link">merge()</a></code>, selecting columns, <code><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset()</a></code>, <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind()</a></code>)
+and others keep it unchanged (selecting rows, <code><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind()</a></code>, and dplyr verbs),
+so after any operation it may be missing or describe rows that are no
+longer there.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

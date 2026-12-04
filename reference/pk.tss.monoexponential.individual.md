@@ -9,7 +9,9 @@ This function is not intended to be called directly. Please use
 pk.tss.monoexponential.individual(
   data,
   output = c("individual", "single"),
-  verbose = FALSE
+  verbose = FALSE,
+  level = 0.95,
+  subject_given = TRUE
 )
 ```
 
@@ -30,11 +32,21 @@ pk.tss.monoexponential.individual(
 
   Show verbose output.
 
+- level:
+
+  The confidence level of the intervals
+
+- subject_given:
+
+  Was a subject given? (Without a `subject` column in `data`, this says
+  whether the data have one subject or an unknown number.)
+
 ## Value
 
-A data frame with either one row (if `population` output is provided) or
-one row per subject (if `popind` is provided). The columns will be named
-`tss.monoexponential.population` and/or `tss.monoexponential.popind`.
+A data frame with one row per treatment (or one row, without treatment)
+for `single`, and one row per subject (and treatment) for `individual`,
+with columns `tss.monoexponential.single` and/or
+`tss.monoexponential.individual`.
 
 ## Details
 

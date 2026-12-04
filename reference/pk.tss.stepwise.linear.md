@@ -44,8 +44,15 @@ pk.tss.stepwise.linear(
 
 ## Value
 
-A scalar float for the first time when steady-state is achieved or `NA`
-if it is not observed.
+A data frame with one row and the column `tss.stepwise.linear`: the
+first dose time from which the slope is not significant, or `NA` when
+there is none (steady state is not observed, the models could not be
+fit, or there are fewer than `min.points` dose times). The slope is
+common to all treatments, so the estimate is too. The attribute
+`"estimates"` says which of these it is (see
+[`pk.tss()`](https://humanpred.github.io/pknca/reference/pk.tss.md)).
+There is no confidence interval for the estimate: it is the first dose
+time of a sequence of tests, which has no derived sampling distribution.
 
 ## Details
 

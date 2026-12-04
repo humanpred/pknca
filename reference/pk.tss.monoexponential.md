@@ -14,7 +14,8 @@ pk.tss.monoexponential(
   tss.fraction = 0.9,
   output = c("population", "popind", "individual", "single"),
   check = TRUE,
-  verbose = FALSE
+  verbose = FALSE,
+  level = 0.95
 )
 ```
 
@@ -36,7 +37,8 @@ pk.tss.monoexponential(
   `popind` is the individual estimate (from an nlme model), `individual`
   fits each individual separately with a gnls model (requires more than
   one individual; use `single` for one individual), and `single` fits
-  all the data to a single gnls model.
+  all the data of each treatment (or all the data, without treatment) to
+  one gnls model.
 
 - check:
 
@@ -48,10 +50,87 @@ pk.tss.monoexponential(
   Describe models as they are run, show convergence of the model (passed
   to the nlme function), and additional details while running.
 
+- level:
+
+  The confidence level of the intervals of the estimates (in the
+  `"estimates"` attribute). With
+  [`pk.tss()`](https://humanpred.github.io/pknca/reference/pk.tss.md),
+  `level` is also the level of the stepwise linear test.
+
 ## Value
 
-A scalar float for the first time when steady-state is achieved or `NA`
-if it is not observed.
+A data frame with the requested `tss.monoexponential.*` columns, and
+`subject` and `treatment` columns for the outputs that are by subject or
+by treatment. The population output has one row per subject (and
+treatment). A monoexponential Tss is estimated from the fitted curve, so
+it can be later than the last trough; `NA` means that the fit failed.
+The attribute `"estimates"` says how each estimate came about (see
+[`pk.tss()`](https://humanpred.github.io/pknca/reference/pk.tss.md)).
+
+## Details
+
+The population model is selected by AIC from several candidates
+(Ctrough,ss and Tss for all treatments or by treatment, with random
+effects on either or both). Every warning raised while a candidate's
+`nlme()` call runs is kept as a warning of that fit: those of the
+selected model are given as one
+`pknca_warning_tss_population_fit_warning` that quotes them, and those
+of the other candidates are not given because they do not bear on the
+estimate (with `verbose = TRUE`, each candidate's warnings are shown as
+a `pknca_message_tss_candidate_warnings` message with the candidate's
+description). Because the warnings are caught as they are raised, a
+candidate is not stopped by its warnings even with `options(warn = 2)`.
+The gnls fits of the `individual` and `single` outputs give
+`pknca_warning_tss_individual_fit_failed` when a fit fails (its estimate
+is `NA`) and `pknca_warning_tss_individual_fit_warning` when a fit that
+gives an estimate warns.
+
+## Confidence intervals
+
+The `"estimates"` attribute gives a confidence interval (`lower` and
+`upper`) where one can be defended:
+
+- population:
+
+  The approximate (Wald) interval of
+  [`nlme::intervals()`](https://rdrr.io/pkg/nlme/man/intervals.html) for
+  the fixed effect of Tss: the estimate plus or minus a t quantile times
+  the standard error from the linearized covariance of nlme
+  ([`vcov()`](https://rdrr.io/r/stats/vcov.html) of the fit, without the
+  small-sample factor that
+  [`summary()`](https://rdrr.io/r/base/summary.html) gives the standard
+  errors of a maximum likelihood fit). nlme gives the fixed effects of
+  these models the degrees of freedom of the innermost level: the number
+  of troughs, less the number of subjects, less the fixed effects other
+  than the first (51 for 56 troughs from 4 subjects with one Ctrough,ss
+  and one Tss; 297 for 310 troughs from 10 subjects with both by two
+  treatments). So the t quantile reflects the number of troughs, not the
+  number of subjects that Tss varies between, and with few subjects the
+  interval is likely too narrow. It also assumes that the
+  monoexponential model is right, that the random effects and residuals
+  are normal and the residuals have constant variance, and that the
+  linearization holds near the estimate. It is symmetric on the Tss
+  scale, so with poor data it can include zero or negative values; it is
+  reported as computed.
+
+- individual, and single with one subject:
+
+  The approximate (Wald) interval of
+  [`nlme::intervals()`](https://rdrr.io/pkg/nlme/man/intervals.html) for
+  the gnls fit: a t quantile with the number of troughs less two degrees
+  of freedom. It assumes independent, normal residuals with constant
+  variance; with few troughs, its coverage is approximate.
+
+- popind:
+
+  None: these are predictions of random effects, for which nlme gives no
+  standard errors.
+
+- single with several subjects:
+
+  None: the troughs of a subject are correlated, so an interval that
+  treats them as independent is too narrow. Without `subject`, the
+  number of subjects is not known, so there is no interval either.
 
 ## References
 

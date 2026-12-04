@@ -146,6 +146,43 @@ a row also gets "PPSTRESU" of "fraction" with the "conversion_factor" that
 turns the raw quotient into that number.</p>
 <p>With one set of units for every group there is no reference side to name
 and no <code>_ref</code> column is added.</p>
+<p>The standardized value of a secondary result is the quotient of its two
+sides' standardized values, each converted with its own group's
+"conversion_factor".  A table given to <code><a href="PKNCAdata.html">PKNCAdata()</a></code> with group columns
+(a table per analyte, each from <code>pknca_units_table()</code> with the analyte
+column added, bound together) is treated in the same way:  it is stored as
+given, and the rows for each pair of its groups are built when <code><a href="pk.nca.html">pk.nca()</a></code>
+reports the results.</p>
+<p>A conversion on a secondary parameter's own row of a given table (a renal
+clearance to "L/hr", or "fraction" to "%") is applied to the composed
+units.</p>
+<p>In a table without group columns, a secondary result linked to a
+reference interval is composed from its two sides in the same way, so one
+table and a table per group give the same units.  A renal clearance
+calculated within one interval names no reference and keeps the row the
+table gives it, as in PKNCA 0.12.1.  The two can therefore show different
+units when only one side is converted:  with the AUC alone converted from
+<code>"hr*ng/mL"</code> to <code>"hr*ug/mL"</code>, a linked <code>clr.last</code> is standardized to
+<code>"mg/(hr*ug/mL)"</code>, while one within one interval stays in
+<code>"mg/(hr*ng/mL)"</code>.</p>
+<p>A metabolite ratio (<code>mr.&lt;parameter&gt;</code>) is a ratio of masses, <code>"g/g"</code>, or of
+amounts of substance, <code>"mol/mol"</code>, as its parameter's units say.  The kind
+of amount is read from the numerator of the unit (what it measures):  a
+mass such as <code>"ng/mL"</code> or <code>"hr*ng/mL"</code>, or an amount of substance such as
+<code>"nmol/L"</code> or <code>"nM"</code>.  Any other unit (an activity or a count such as
+<code>"IU/mL"</code> or <code>"cpm/g"</code>, an equivalent such as <code>"ng eq/mL"</code>, or a unit
+written in capitals) leaves the ratio a <code>"fraction"</code>.  When the units of
+one analyte are a mass and of the other an amount of substance, the ratio
+is an error (<code>pknca_error_mr_units_mixed</code>), and so is one whose two
+analytes a given table does not both describe
+(<code>pknca_error_units_secondary_missing</code>, also a
+<code>pknca_error_units_partial_missing</code>, which
+<code>PKNCA.options(allow_partial_missing_units = TRUE)</code> turns into <code>NA</code> units
+and a warning).  With each analyte converted to moles with its own
+molecular weight, the standardized metabolite ratio is the molar ratio; a
+table that converts only the concentration gives a molar <code>mr.cmax</code> and a
+mass <code>mr.auclast</code>, since each ratio is in the units the table gives its
+parameter.  See <code><a href="../articles/v09-secondary-parameters.html">vignette("v09-secondary-parameters")</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -610,44 +647,44 @@ and no <code>_ref</code> column is added.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 53              fraction     ratio.cav.int.inf.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 54              fraction    ratio.cav.ivint.inf.obs</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 55              fraction   ratio.cav.ivint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56              fraction                 mr.auclast</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57              fraction                  mr.aucall</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58              fraction             mr.aucint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59              fraction              mr.aucint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60              fraction           mr.aucivint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61              fraction            mr.aucivint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62              fraction                      mr.c0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63              fraction                    mr.cmax</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64              fraction                    mr.cmin</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65              fraction               mr.clast.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66              fraction                mr.cav.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67              fraction            mr.cav.int.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68              fraction             mr.cav.int.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69              fraction                 mr.cav.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70              fraction          mr.cav.ivint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71              fraction           mr.cav.ivint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72              fraction                 mr.ctrough</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73              fraction                  mr.cstart</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74              fraction                    mr.ceoi</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75              fraction    mr.aucabove.predose.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76              fraction     mr.aucabove.trough.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77              fraction                      mr.ae</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78              fraction               mr.aucivlast</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79              fraction                mr.aucivall</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80              fraction             mr.cav.iv.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81              fraction              mr.cav.iv.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82              fraction              mr.aucinf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83              fraction             mr.aucinf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84              fraction          mr.aucint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85              fraction         mr.aucint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86              fraction        mr.aucivint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87              fraction       mr.aucivint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88              fraction            mr.aucivinf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89              fraction           mr.aucivinf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90              fraction         mr.cav.int.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91              fraction        mr.cav.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92              fraction       mr.cav.ivint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93              fraction      mr.cav.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56                   g/g                 mr.auclast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57                   g/g                  mr.aucall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58                   g/g             mr.aucint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59                   g/g              mr.aucint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60                   g/g           mr.aucivint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61                   g/g            mr.aucivint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62                   g/g                      mr.c0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63                   g/g                    mr.cmax</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64                   g/g                    mr.cmin</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65                   g/g               mr.clast.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66                   g/g                mr.cav.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67                   g/g            mr.cav.int.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68                   g/g             mr.cav.int.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69                   g/g                 mr.cav.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70                   g/g          mr.cav.ivint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71                   g/g           mr.cav.ivint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72                   g/g                 mr.ctrough</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73                   g/g                  mr.cstart</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74                   g/g                    mr.ceoi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75                   g/g    mr.aucabove.predose.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76                   g/g     mr.aucabove.trough.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77                   g/g                      mr.ae</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78                   g/g               mr.aucivlast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79                   g/g                mr.aucivall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80                   g/g             mr.cav.iv.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81                   g/g              mr.cav.iv.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82                   g/g              mr.aucinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83                   g/g             mr.aucinf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84                   g/g          mr.aucint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85                   g/g         mr.aucint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86                   g/g        mr.aucivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87                   g/g       mr.aucivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88                   g/g            mr.aucivinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89                   g/g           mr.aucivinf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90                   g/g         mr.cav.int.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91                   g/g        mr.cav.int.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92                   g/g       mr.cav.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93                   g/g      mr.cav.ivint.inf.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 94              fraction                  f.int.obs</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 95              fraction                 f.int.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 96              fraction                      f.obs</span>
@@ -1016,44 +1053,44 @@ and no <code>_ref</code> column is added.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 53              fraction     ratio.cav.int.inf.pred             fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 54              fraction    ratio.cav.ivint.inf.obs             fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 55              fraction   ratio.cav.ivint.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56              fraction                 mr.auclast             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57              fraction                  mr.aucall             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58              fraction             mr.aucint.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59              fraction              mr.aucint.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60              fraction           mr.aucivint.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61              fraction            mr.aucivint.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62              fraction                      mr.c0             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63              fraction                    mr.cmax             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64              fraction                    mr.cmin             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65              fraction               mr.clast.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66              fraction                mr.cav.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67              fraction            mr.cav.int.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68              fraction             mr.cav.int.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69              fraction                 mr.cav.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70              fraction          mr.cav.ivint.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71              fraction           mr.cav.ivint.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72              fraction                 mr.ctrough             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73              fraction                  mr.cstart             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74              fraction                    mr.ceoi             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75              fraction    mr.aucabove.predose.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76              fraction     mr.aucabove.trough.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77              fraction                      mr.ae             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78              fraction               mr.aucivlast             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79              fraction                mr.aucivall             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80              fraction             mr.cav.iv.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81              fraction              mr.cav.iv.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82              fraction              mr.aucinf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83              fraction             mr.aucinf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84              fraction          mr.aucint.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85              fraction         mr.aucint.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86              fraction        mr.aucivint.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87              fraction       mr.aucivint.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88              fraction            mr.aucivinf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89              fraction           mr.aucivinf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90              fraction         mr.cav.int.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91              fraction        mr.cav.int.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92              fraction       mr.cav.ivint.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93              fraction      mr.cav.ivint.inf.pred             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56                   g/g                 mr.auclast                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57                   g/g                  mr.aucall                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58                   g/g             mr.aucint.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59                   g/g              mr.aucint.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60                   g/g           mr.aucivint.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61                   g/g            mr.aucivint.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62                   g/g                      mr.c0                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63                   g/g                    mr.cmax                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64                   g/g                    mr.cmin                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65                   g/g               mr.clast.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66                   g/g                mr.cav.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67                   g/g            mr.cav.int.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68                   g/g             mr.cav.int.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69                   g/g                 mr.cav.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70                   g/g          mr.cav.ivint.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71                   g/g           mr.cav.ivint.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72                   g/g                 mr.ctrough                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73                   g/g                  mr.cstart                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74                   g/g                    mr.ceoi                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75                   g/g    mr.aucabove.predose.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76                   g/g     mr.aucabove.trough.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77                   g/g                      mr.ae                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78                   g/g               mr.aucivlast                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79                   g/g                mr.aucivall                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80                   g/g             mr.cav.iv.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81                   g/g              mr.cav.iv.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82                   g/g              mr.aucinf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83                   g/g             mr.aucinf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84                   g/g          mr.aucint.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85                   g/g         mr.aucint.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86                   g/g        mr.aucivint.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87                   g/g       mr.aucivint.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88                   g/g            mr.aucivinf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89                   g/g           mr.aucivinf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90                   g/g         mr.cav.int.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91                   g/g        mr.cav.int.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92                   g/g       mr.cav.ivint.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93                   g/g      mr.cav.ivint.inf.pred                  g/g</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 94              fraction                  f.int.obs             fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 95              fraction                 f.int.pred             fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 96              fraction                      f.obs             fraction</span>
@@ -1820,44 +1857,44 @@ and no <code>_ref</code> column is added.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 53             fraction     ratio.cav.int.inf.pred            fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 54             fraction    ratio.cav.ivint.inf.obs            fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 55             fraction   ratio.cav.ivint.inf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56             fraction                 mr.auclast            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57             fraction                  mr.aucall            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58             fraction             mr.aucint.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59             fraction              mr.aucint.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60             fraction           mr.aucivint.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61             fraction            mr.aucivint.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62             fraction                      mr.c0            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63             fraction                    mr.cmax            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64             fraction                    mr.cmin            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65             fraction               mr.clast.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66             fraction                mr.cav.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67             fraction            mr.cav.int.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68             fraction             mr.cav.int.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69             fraction                 mr.cav.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70             fraction          mr.cav.ivint.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71             fraction           mr.cav.ivint.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72             fraction                 mr.ctrough            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73             fraction                  mr.cstart            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74             fraction                    mr.ceoi            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75             fraction    mr.aucabove.predose.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76             fraction     mr.aucabove.trough.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77             fraction                      mr.ae            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78             fraction               mr.aucivlast            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79             fraction                mr.aucivall            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80             fraction             mr.cav.iv.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81             fraction              mr.cav.iv.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82             fraction              mr.aucinf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83             fraction             mr.aucinf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84             fraction          mr.aucint.inf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85             fraction         mr.aucint.inf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86             fraction        mr.aucivint.inf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87             fraction       mr.aucivint.inf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88             fraction            mr.aucivinf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89             fraction           mr.aucivinf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90             fraction         mr.cav.int.inf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91             fraction        mr.cav.int.inf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92             fraction       mr.cav.ivint.inf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93             fraction      mr.cav.ivint.inf.pred            fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56                  g/g                 mr.auclast                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57                  g/g                  mr.aucall                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58                  g/g             mr.aucint.last                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59                  g/g              mr.aucint.all                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60                  g/g           mr.aucivint.last                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61                  g/g            mr.aucivint.all                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62                  g/g                      mr.c0             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63                  g/g                    mr.cmax             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64                  g/g                    mr.cmin             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65                  g/g               mr.clast.obs             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66                  g/g                mr.cav.last             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67                  g/g            mr.cav.int.last             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68                  g/g             mr.cav.int.all             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69                  g/g                 mr.cav.all             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70                  g/g          mr.cav.ivint.last             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71                  g/g           mr.cav.ivint.all             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72                  g/g                 mr.ctrough             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73                  g/g                  mr.cstart             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74                  g/g                    mr.ceoi             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75                  g/g    mr.aucabove.predose.all                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76                  g/g     mr.aucabove.trough.all                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77                  g/g                      mr.ae                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78                  g/g               mr.aucivlast                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79                  g/g                mr.aucivall                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80                  g/g             mr.cav.iv.last             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81                  g/g              mr.cav.iv.all             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82                  g/g              mr.aucinf.obs                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83                  g/g             mr.aucinf.pred                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84                  g/g          mr.aucint.inf.obs                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85                  g/g         mr.aucint.inf.pred                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86                  g/g        mr.aucivint.inf.obs                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87                  g/g       mr.aucivint.inf.pred                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88                  g/g            mr.aucivinf.obs                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89                  g/g           mr.aucivinf.pred                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90                  g/g         mr.cav.int.inf.obs             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91                  g/g        mr.cav.int.inf.pred             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92                  g/g       mr.cav.ivint.inf.obs             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93                  g/g      mr.cav.ivint.inf.pred             mol/mol</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 94             fraction                  f.int.obs            fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 95             fraction                 f.int.pred            fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 96             fraction                      f.obs            fraction</span>
@@ -2619,44 +2656,44 @@ and no <code>_ref</code> column is added.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 53              fraction     ratio.cav.int.inf.pred              fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 54              fraction    ratio.cav.ivint.inf.obs              fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 55              fraction   ratio.cav.ivint.inf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56              fraction                 mr.auclast              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57              fraction                  mr.aucall              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58              fraction             mr.aucint.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59              fraction              mr.aucint.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60              fraction           mr.aucivint.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61              fraction            mr.aucivint.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62              fraction                      mr.c0              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63              fraction                    mr.cmax              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64              fraction                    mr.cmin              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65              fraction               mr.clast.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66              fraction                mr.cav.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67              fraction            mr.cav.int.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68              fraction             mr.cav.int.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69              fraction                 mr.cav.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70              fraction          mr.cav.ivint.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71              fraction           mr.cav.ivint.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72              fraction                 mr.ctrough              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73              fraction                  mr.cstart              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74              fraction                    mr.ceoi              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75              fraction    mr.aucabove.predose.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76              fraction     mr.aucabove.trough.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77              fraction                      mr.ae              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78              fraction               mr.aucivlast              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79              fraction                mr.aucivall              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80              fraction             mr.cav.iv.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81              fraction              mr.cav.iv.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82              fraction              mr.aucinf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83              fraction             mr.aucinf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84              fraction          mr.aucint.inf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85              fraction         mr.aucint.inf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86              fraction        mr.aucivint.inf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87              fraction       mr.aucivint.inf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88              fraction            mr.aucivinf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89              fraction           mr.aucivinf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90              fraction         mr.cav.int.inf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91              fraction        mr.cav.int.inf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92              fraction       mr.cav.ivint.inf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93              fraction      mr.cav.ivint.inf.pred              fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56                   g/g                 mr.auclast                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57                   g/g                  mr.aucall                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58                   g/g             mr.aucint.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59                   g/g              mr.aucint.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60                   g/g           mr.aucivint.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61                   g/g            mr.aucivint.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62                   g/g                      mr.c0                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63                   g/g                    mr.cmax                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64                   g/g                    mr.cmin                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65                   g/g               mr.clast.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66                   g/g                mr.cav.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67                   g/g            mr.cav.int.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68                   g/g             mr.cav.int.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69                   g/g                 mr.cav.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70                   g/g          mr.cav.ivint.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71                   g/g           mr.cav.ivint.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72                   g/g                 mr.ctrough                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73                   g/g                  mr.cstart                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74                   g/g                    mr.ceoi                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75                   g/g    mr.aucabove.predose.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76                   g/g     mr.aucabove.trough.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77                   g/g                      mr.ae                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78                   g/g               mr.aucivlast                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79                   g/g                mr.aucivall                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80                   g/g             mr.cav.iv.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81                   g/g              mr.cav.iv.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82                   g/g              mr.aucinf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83                   g/g             mr.aucinf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84                   g/g          mr.aucint.inf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85                   g/g         mr.aucint.inf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86                   g/g        mr.aucivint.inf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87                   g/g       mr.aucivint.inf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88                   g/g            mr.aucivinf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89                   g/g           mr.aucivinf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90                   g/g         mr.cav.int.inf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91                   g/g        mr.cav.int.inf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92                   g/g       mr.cav.ivint.inf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93                   g/g      mr.cav.ivint.inf.pred                   g/g</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 94              fraction                  f.int.obs              fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 95              fraction                 f.int.pred              fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 96              fraction                      f.obs              fraction</span>

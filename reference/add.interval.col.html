@@ -319,10 +319,10 @@ and the values should be one of the following:</p>
 
 </dl></li>
 <li><p>For the current group:</p><dl><dt>"conc.group"</dt>
-<dd><p>Concentration measurements for the current group.</p></dd>
+<dd><p>Concentration measurements for the current group.  With imputation, those within the interval are the imputed ones, and when the imputation sets the concentration at the start of the interval, those before the start are left out.</p></dd>
 
 <dt>"time.group"</dt>
-<dd><p>Times associated with concentration measurements for the current group (on the original time scale of the data, like "start" and "end").</p></dd>
+<dd><p>Times associated with concentration measurements for the current group (on the original time scale of the data, like "start" and "end"), imputed as "conc.group" is.</p></dd>
 
 <dt>"volume.group"</dt>
 <dd><p>Volume associated with concentration measurements for the current interval (typically applies for excretion parameters like urine).</p></dd>

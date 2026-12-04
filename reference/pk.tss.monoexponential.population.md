@@ -9,7 +9,8 @@ This function is not intended to be called directly. Please use
 pk.tss.monoexponential.population(
   data,
   output = c("population", "popind"),
-  verbose = FALSE
+  verbose = FALSE,
+  level = 0.95
 )
 ```
 
@@ -30,11 +31,18 @@ pk.tss.monoexponential.population(
 
   Show verbose output.
 
+- level:
+
+  The confidence level of the interval of the population Tss
+
 ## Value
 
-A data frame with either one row (if `population` output is provided) or
-one row per subject (if `popind` is provided). The columns will be named
-`tss.monoexponential.population` and/or `tss.monoexponential.popind`.
+A data frame with one row per subject (and treatment, when the data have
+more than one), with columns `subject`, `treatment` (when the data have
+it), and `tss.monoexponential.population` and/or
+`tss.monoexponential.popind`. When the selected model has a Tss by
+treatment, `tss.monoexponential.population` is the Tss of the row's
+treatment.
 
 ## Details
 

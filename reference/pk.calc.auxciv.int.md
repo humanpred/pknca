@@ -20,7 +20,8 @@ pk.calc.auxciv.int(
   auc.type = "AUClast",
   lambda.z = NA,
   clast = NA,
-  fun_auxcint = NULL
+  fun_auxcint = NULL,
+  auxc_name = "auxc"
 )
 
 pk.calc.auciv.int(
@@ -103,6 +104,11 @@ pk.calc.aumciv.int(
   used for the segment that is replaced when `auc.type` is `"AUCinf"`,
   so that the segment starts from the concentration that `auxc`
   estimated at the start of the interval (with `lambda.z`)
+
+- auxc_name:
+
+  The name of `auxc` in an error message: the argument as the calling
+  function names it (`auc` or `aumc`)
 
 - auc:
 

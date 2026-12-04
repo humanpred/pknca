@@ -111,8 +111,14 @@ the performance of the test changes (see reference).</p>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A scalar float for the first time when steady-state is achieved or
-<code>NA</code> if it is not observed.</p>
+    <p>A data frame with one row and the column <code>tss.stepwise.linear</code>:  the
+first dose time from which the slope is not significant, or <code>NA</code> when
+there is none (steady state is not observed, the models could not be fit,
+or there are fewer than <code>min.points</code> dose times).  The slope is common to
+all treatments, so the estimate is too.  The attribute <code>"estimates"</code> says
+which of these it is (see <code><a href="pk.tss.html">pk.tss()</a></code>).  There is no confidence interval
+for the estimate:  it is the first dose time of a sequence of tests, which
+has no derived sampling distribution.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>

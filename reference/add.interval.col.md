@@ -288,13 +288,16 @@ parameter names and the values should be one of the following:
 
   - "conc.group":
 
-    Concentration measurements for the current group.
+    Concentration measurements for the current group. With imputation,
+    those within the interval are the imputed ones, and when the
+    imputation sets the concentration at the start of the interval,
+    those before the start are left out.
 
   - "time.group":
 
     Times associated with concentration measurements for the current
     group (on the original time scale of the data, like "start" and
-    "end").
+    "end"), imputed as "conc.group" is.
 
   - "volume.group":
 

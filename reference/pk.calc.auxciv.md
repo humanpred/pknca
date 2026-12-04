@@ -18,7 +18,8 @@ pk.calc.auxciv(
   clast = NA,
   ...,
   options = list(),
-  check = TRUE
+  check = TRUE,
+  auxc_name = "auxc"
 )
 
 pk.calc.auciv(
@@ -118,6 +119,11 @@ pk.calc.aumciv(
 
   Run
   [`assert_conc_time()`](https://humanpred.github.io/pknca/reference/assert_conc_time.md)?
+
+- auxc_name:
+
+  The name of `auxc` in an error message: the argument as the calling
+  function names it (`auc` or `aumc`)
 
 - auc:
 
