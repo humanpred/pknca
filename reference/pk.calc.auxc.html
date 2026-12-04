@@ -76,7 +76,7 @@ purposes when analyzing PK in drug development.</p>
 <span>  <span class="va">conc</span>,</span>
 <span>  <span class="va">time</span>,</span>
 <span>  interval <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="cn">Inf</span><span class="op">)</span>,</span>
-<span>  clast <span class="op">=</span> <span class="fu"><a href="pk.calc.clast.obs.html">pk.calc.clast.obs</a></span><span class="op">(</span><span class="va">conc</span>, <span class="va">time</span>, check <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>,</span>
+<span>  <span class="va">clast</span>,</span>
 <span>  lambda.z <span class="op">=</span> <span class="cn">NA</span>,</span>
 <span>  auc.type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"AUClast"</span>, <span class="st">"AUCinf"</span>, <span class="st">"AUCall"</span><span class="op">)</span>,</span>
 <span>  options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
@@ -136,7 +136,8 @@ integration</p></dd>
 <dd><p>The last concentration above the limit of
 quantification; this is used for AUCinf calculations.  If provided as
 clast.obs (observed clast value, default), AUCinf is AUCinf,obs. If
-provided as clast.pred, AUCinf is AUCinf,pred.</p></dd>
+provided as clast.pred, AUCinf is AUCinf,pred.  If <code>clast</code> is not given,
+it is the observed Clast after <code>conc.blq</code> and <code>conc.na</code> are applied.</p></dd>
 
 
 <dt id="arg-lambda-z">lambda.z<a class="anchor" aria-label="anchor" href="#arg-lambda-z"></a></dt>

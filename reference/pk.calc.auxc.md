@@ -11,7 +11,7 @@ pk.calc.auxc(
   conc,
   time,
   interval = c(0, Inf),
-  clast = pk.calc.clast.obs(conc, time, check = FALSE),
+  clast,
   lambda.z = NA,
   auc.type = c("AUClast", "AUCinf", "AUCall"),
   options = list(),
@@ -70,7 +70,8 @@ pk.calc.aumc.all(conc, time, ..., options = list())
   The last concentration above the limit of quantification; this is used
   for AUCinf calculations. If provided as clast.obs (observed clast
   value, default), AUCinf is AUCinf,obs. If provided as clast.pred,
-  AUCinf is AUCinf,pred.
+  AUCinf is AUCinf,pred. If `clast` is not given, it is the observed
+  Clast after `conc.blq` and `conc.na` are applied.
 
 - lambda.z:
 

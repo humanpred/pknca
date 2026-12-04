@@ -8,7 +8,7 @@ measurements), this will return `NA_real_`.
 ## Usage
 
 ``` r
-pk.calc.clast.obs(conc, time, check = TRUE)
+pk.calc.clast.obs(conc, time, check = TRUE, options = list())
 ```
 
 ## Arguments
@@ -25,11 +25,30 @@ pk.calc.clast.obs(conc, time, check = TRUE)
 
   Run
   [`assert_conc_time()`](https://humanpred.github.io/pknca/reference/assert_conc_time.md)?
+  For
+  [`pk.calc.tlast()`](https://humanpred.github.io/pknca/reference/pk.calc.tlast.md)
+  and `pk.calc.clast.obs()` (not
+  [`pk.calc.tfirst()`](https://humanpred.github.io/pknca/reference/pk.calc.tlast.md)),
+  this also applies the `conc.blq` and `conc.na` options (see
+  [`clean.conc.blq()`](https://humanpred.github.io/pknca/reference/clean.conc.blq.md))
+  first; with `check = FALSE`, `conc` must already be cleaned.
+
+- options:
+
+  List of changes to the default PKNCA options (see
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md))
 
 ## Value
 
 The last observed concentration above the LOQ, or `NA` with the reason
 in its "exclude" attribute when all concentrations are missing
+
+## Details
+
+A concentration that the `conc.blq` or `conc.na` option replaces with a
+number counts as a measurement, as it does for
+[`pk.calc.tlast()`](https://humanpred.github.io/pknca/reference/pk.calc.tlast.md),
+the AUC, and the half-life.
 
 ## See also
 

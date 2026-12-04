@@ -75,7 +75,7 @@ extrapolating concentrations.</p>
 <span>  interval <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  start <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  end <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  clast <span class="op">=</span> <span class="fu"><a href="pk.calc.clast.obs.html">pk.calc.clast.obs</a></span><span class="op">(</span><span class="va">conc</span>, <span class="va">time</span><span class="op">)</span>,</span>
+<span>  <span class="va">clast</span>,</span>
 <span>  lambda.z <span class="op">=</span> <span class="cn">NA</span>,</span>
 <span>  time.dose <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  route <span class="op">=</span> <span class="st">"extravascular"</span>,</span>
@@ -231,7 +231,9 @@ integration</p></dd>
 <dd><p>The last concentration above the limit of
 quantification; this is used for AUCinf calculations. If provided as
 <code>clast.obs</code> (observed clast value, default), AUCinf is AUCinf,obs. If
-provided as <code>clast.pred</code>, AUCinf is AUCinf,pred.</p></dd>
+provided as <code>clast.pred</code>, AUCinf is AUCinf,pred.  If <code>clast</code> is not given,
+it is the observed Clast of the concentrations before the next dose after
+the interval, after <code>conc.blq</code> and <code>conc.na</code> are applied.</p></dd>
 
 
 <dt id="arg-lambda-z">lambda.z<a class="anchor" aria-label="anchor" href="#arg-lambda-z"></a></dt>

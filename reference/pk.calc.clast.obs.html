@@ -75,7 +75,7 @@ this will return <code>NA_real_</code>.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pk.calc.clast.obs</span><span class="op">(</span><span class="va">conc</span>, <span class="va">time</span>, check <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pk.calc.clast.obs</span><span class="op">(</span><span class="va">conc</span>, <span class="va">time</span>, check <span class="op">=</span> <span class="cn">TRUE</span>, options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -91,13 +91,27 @@ this will return <code>NA_real_</code>.</p>
 
 
 <dt id="arg-check">check<a class="anchor" aria-label="anchor" href="#arg-check"></a></dt>
-<dd><p>Run <code><a href="assert_conc_time.html">assert_conc_time()</a></code>?</p></dd>
+<dd><p>Run <code><a href="assert_conc_time.html">assert_conc_time()</a></code>?  For <code><a href="pk.calc.tlast.html">pk.calc.tlast()</a></code> and
+<code>pk.calc.clast.obs()</code> (not <code><a href="pk.calc.tlast.html">pk.calc.tfirst()</a></code>), this also applies the
+<code>conc.blq</code> and <code>conc.na</code> options (see <code><a href="clean.conc.blq.html">clean.conc.blq()</a></code>) first; with
+<code>check = FALSE</code>, <code>conc</code> must already be cleaned.</p></dd>
+
+
+<dt id="arg-options">options<a class="anchor" aria-label="anchor" href="#arg-options"></a></dt>
+<dd><p>List of changes to the default PKNCA options (see
+<code><a href="PKNCA.options.html">PKNCA.options()</a></code>)</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>The last observed concentration above the LOQ, or <code>NA</code> with the
 reason in its "exclude" attribute when all concentrations are missing</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>A concentration that the <code>conc.blq</code> or <code>conc.na</code> option replaces with a
+number counts as a measurement, as it does for <code><a href="pk.calc.tlast.html">pk.calc.tlast()</a></code>, the AUC,
+and the half-life.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

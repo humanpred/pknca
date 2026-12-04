@@ -12,7 +12,7 @@ pk.calc.auxcint(
   interval = NULL,
   start = NULL,
   end = NULL,
-  clast = pk.calc.clast.obs(conc, time),
+  clast,
   lambda.z = NA,
   time.dose = NULL,
   route = "extravascular",
@@ -167,7 +167,9 @@ pk.calc.aumcint.inf.pred(
   The last concentration above the limit of quantification; this is used
   for AUCinf calculations. If provided as `clast.obs` (observed clast
   value, default), AUCinf is AUCinf,obs. If provided as `clast.pred`,
-  AUCinf is AUCinf,pred.
+  AUCinf is AUCinf,pred. If `clast` is not given, it is the observed
+  Clast of the concentrations before the next dose after the interval,
+  after `conc.blq` and `conc.na` are applied.
 
 - lambda.z:
 
