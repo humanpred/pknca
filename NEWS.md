@@ -310,9 +310,10 @@ the generated intervals:
 * The single-dose interval now carries `start_predose_conc0` imputation, and a
   dosing interval carries `start_cmin` or `start_predose`.  **AUC values change
   when no sample sits at the start of the interval**, because the concentration
-  at the start is now imputed rather than the AUC starting at the first sample.
-  For a profile sampled at 0.25, 1, 2, 4, 8, and 24 hours after a dose at time
-  0, AUClast used to be integrated from 0.25 hours and is now integrated from 0
+  at the start is now imputed rather than the AUC being unavailable.  For a
+  profile sampled at 0.25, 1, 2, 4, 8, and 24 hours after a dose at time 0,
+  AUClast and AUCinf.obs used to be `NA`, excluded with "Requesting an AUC range
+  starting (0) before the first measurement", and are now integrated from 0
   hours with a concentration of 0 imputed there.
 * The default set of parameters gains `tlag`, `count_conc`, `aucpext.obs`, and
   `cl.obs`.  Parameters that were already calculated are unchanged.
@@ -965,13 +966,13 @@ the generated intervals:
     `sparse`; anything else is an error.
   * Every `"common"` tier parameter has a `pptestcd_cdisc` that is a real
     CDISC PKPARMCD code and a `pptest_cdisc` matching its decode text exactly,
-    except three that have no CDISC PP parameter code at all (`count_conc`,
-    `sparse_auc_se`, `cl.int.inf.obs`; see their `add.interval.col()`
-    registrations).  CDISC has one "AUC from T1 to T2" code regardless of the
-    extrapolation basis, and no code for a sparsely estimated AUClast, so those
-    parameters share a code and `PPANMETH` records the method.  Every
-    registered `pptestcd_cdisc` is at most 8 characters and `pptest_cdisc` at
-    most 40, except the code of `count_conc_measured`.
+    except two that have no CDISC PP parameter code at all (`count_conc` and
+    `cl.int.inf.obs`; see their `add.interval.col()` registrations).  CDISC
+    has one "AUC from T1 to T2" code regardless of the extrapolation basis, and
+    no code for a sparsely estimated AUClast, so those parameters share a code
+    and `PPANMETH` records the method.  Every registered `pptestcd_cdisc` is at
+    most 8 characters and `pptest_cdisc` at most 40, except the code of
+    `count_conc_measured`.
   * `pknca_cdisc_codes()` lists every registered `pptestcd_cdisc` and
     `pptest_cdisc` (expanded across route and dense/sparse variants) and
     whether each code is a CDISC PKPARMCD term.  Its `in_ct` column is checked
@@ -1815,6 +1816,8 @@ the generated intervals:
   single method without the prefix is unchanged.  An unknown method, alone
   or in a chain, is still refused only when `pk.nca()` runs.
 
+* `pk.calc.ceoi()` gives an error when `duration.dose` is negative.
+
 * `aucivint.*` and `aumcivint.*` over an interval that starts at the first
   dose now use a nonzero concentration measured at the dose time as C0, as
   `aucivlast` does, so they equal `aucint.*` and `aumcint.*` and the percent
@@ -1851,6 +1854,10 @@ the generated intervals:
   that calculates a parameter can name the arguments that did not enter its
   result in an `exclude_unused_args` attribute (see
   `vignette("v80-writing-parameter-functions")`). (@billdenney)
+* `"lin-log"` AUC and AUMC are no longer `NaN` when two consecutive
+  concentrations after Tmax are equal, and `"lin-log"` interval AUCs ending
+  after Tlast (e.g. `aucint.inf.pred`) no longer stop with "Contains duplicated
+  values" (@kawasakin, #720).
 
 * `start_predose` and `start_predose_conc0` imputation now measure `max_shift`
   back from the start of the interval (@billdenney).  Before, the window was
@@ -2355,6 +2362,9 @@ the generated intervals:
   or with more than one row) now stops with an error naming the function and
   both lengths.  Previously a zero-row return was an obscure error, and a
   multiple-row return silently reported values under the wrong parameter names.
+  This includes a one-column data.frame with several rows and a vector with
+  several values, which each gave one result row per value under the one
+  parameter name instead of stopping.
 
 * `pknca_units_table()` no longer errors when every preferred unit equals its
   original unit.  (@billdenney)
@@ -2447,6 +2457,23 @@ the generated intervals:
   group.  (@billdenney)
 
 ## Other changes
+
+* The help of `normalize()` and `normalize_by_col()` says what they return:  for
+  a data.frame, only the normalized rows; for a PKNCAresults object (the only
+  input of `normalize_by_col()`), the PKNCAresults object with the normalized
+  rows added.  The help said both returned a data.frame.
+
+* The help of `get.parameter.deps()` no longer says that `recursive = TRUE`
+  mixes parameter names with raw inputs.  It returns only the leaf inputs (data
+  such as `"conc"`, `"time"`, and `"dose"`, and other function arguments such
+  as `"options"`, `"check"`, and `"manually.selected.points"`), never an
+  intermediate parameter.
+
+* The help of `exclude_nca_tmax_early()` no longer says it is often used for
+  extravascular dosing with a Tmax of 0:  its default `tmax_early = 0` excludes
+  only a Tmax below 0.  The help of `exclude_nca_tmax_0()`, which excludes a
+  Tmax of 0 or less, no longer calls it a special case of
+  `exclude_nca_tmax_early(tmax_early = 0)`.
 
 * The sparse AUC vignette and the help of `var_sparse_auc()` and
   `sparse_bootstrap()` cite Wolfsegger and Jaki's estimators for serial
