@@ -73,10 +73,12 @@ PKNCA_impute_method_end_conc_drop(conc, time, end, ..., options = list())
 
 - max_shift:
 
-  The maximum amount of time to shift a concentration forward (defaults
-  to 5% of the interval duration, i.e. `0.05*(end - start)`, if
-  `is.finite(end)`, and when `is.infinite(end)`, defaults to 5% of the
-  time from start to `max(time)`)
+  The maximum amount of time to shift a concentration forward, measured
+  back from `start` (so a predose sample is shifted when
+  `start - time <= max_shift`). Defaults to 5% of the interval duration,
+  i.e. `0.05*(end - start)`, if `is.finite(end)`, and when
+  `is.infinite(end)`, defaults to 5% of the time from start to
+  `max(time)`.
 
 ## Value
 

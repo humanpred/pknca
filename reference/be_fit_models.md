@@ -93,7 +93,9 @@ be_fit_models(
 
   Column names for the subject, randomization sequence, and period. When
   `NULL` they are taken from the `PKNCAresults` object or detected from
-  common column names. `sequence` may be absent.
+  common column names. `sequence` may be absent. `period` may be absent
+  when each subject has one row per requested endpoint (a parallel
+  design), and the data are then a single period.
 
 - design:
 

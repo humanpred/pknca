@@ -38,36 +38,131 @@ kable(
 )
 ```
 
-| parameter         | concept         | sample_type |
-|:------------------|:----------------|:------------|
-| clr.last          | renal_clearance | interval    |
-| clr.int.inf.pred  | renal_clearance | interval    |
-| clr.int.inf.obs   | renal_clearance | interval    |
-| clr.int.all       | renal_clearance | interval    |
-| clr.int.last      | renal_clearance | interval    |
-| clr.all           | renal_clearance | interval    |
-| clr.inf.obs       | renal_clearance | interval    |
-| clr.inf.pred      | renal_clearance | interval    |
-| ratio.cmax        | parameter_ratio | spot        |
-| ratio.auclast     | parameter_ratio | spot        |
-| ratio.aucint.last | parameter_ratio | spot        |
-| ratio.aucint.all  | parameter_ratio | spot        |
-| f.last            | bioavailability | spot        |
-| f.all             | bioavailability | spot        |
-| f.int.last        | bioavailability | spot        |
-| f.int.all         | bioavailability | spot        |
-| f.inf.obs         | bioavailability | spot        |
-| f.inf.pred        | bioavailability | spot        |
-| f.int.inf.obs     | bioavailability | spot        |
-| f.int.inf.pred    | bioavailability | spot        |
-| ratio.aucinf.obs  | parameter_ratio | spot        |
-| ratio.aucinf.pred | parameter_ratio | spot        |
-| clr.obs           | renal_clearance | interval    |
-| clr.pred          | renal_clearance | interval    |
-| f.int.obs         | bioavailability | spot        |
-| f.int.pred        | bioavailability | spot        |
-| f.obs             | bioavailability | spot        |
-| f.pred            | bioavailability | spot        |
+| parameter                  | concept          | sample_type |
+|:---------------------------|:-----------------|:------------|
+| clr.last                   | renal_clearance  | interval    |
+| clr.int.inf.pred           | renal_clearance  | interval    |
+| clr.int.inf.obs            | renal_clearance  | interval    |
+| clr.int.all                | renal_clearance  | interval    |
+| clr.int.last               | renal_clearance  | interval    |
+| clr.all                    | renal_clearance  | interval    |
+| clr.inf.obs                | renal_clearance  | interval    |
+| clr.inf.pred               | renal_clearance  | interval    |
+| ratio.cmax                 | parameter_ratio  | spot        |
+| ratio.auclast              | parameter_ratio  | spot        |
+| ratio.aucint.last          | parameter_ratio  | spot        |
+| ratio.aucint.all           | parameter_ratio  | spot        |
+| f.last                     | bioavailability  | spot        |
+| f.all                      | bioavailability  | spot        |
+| f.int.last                 | bioavailability  | spot        |
+| f.int.all                  | bioavailability  | spot        |
+| f.inf.obs                  | bioavailability  | spot        |
+| f.inf.pred                 | bioavailability  | spot        |
+| f.int.inf.obs              | bioavailability  | spot        |
+| f.int.inf.pred             | bioavailability  | spot        |
+| ratio.aucinf.obs           | parameter_ratio  | spot        |
+| ratio.aucinf.pred          | parameter_ratio  | spot        |
+| ratio.aucall               | parameter_ratio  | spot        |
+| ratio.aucivint.last        | parameter_ratio  | spot        |
+| ratio.aucivint.all         | parameter_ratio  | spot        |
+| ratio.c0                   | parameter_ratio  | spot        |
+| ratio.cmin                 | parameter_ratio  | spot        |
+| ratio.clast.obs            | parameter_ratio  | spot        |
+| ratio.cav.last             | parameter_ratio  | spot        |
+| ratio.cav.int.last         | parameter_ratio  | spot        |
+| ratio.cav.int.all          | parameter_ratio  | spot        |
+| ratio.cav.all              | parameter_ratio  | spot        |
+| ratio.cav.ivint.last       | parameter_ratio  | spot        |
+| ratio.cav.ivint.all        | parameter_ratio  | spot        |
+| ratio.ctrough              | parameter_ratio  | spot        |
+| ratio.cstart               | parameter_ratio  | spot        |
+| ratio.ceoi                 | parameter_ratio  | spot        |
+| ratio.aucabove.predose.all | parameter_ratio  | spot        |
+| ratio.aucabove.trough.all  | parameter_ratio  | spot        |
+| ratio.ae                   | parameter_ratio  | interval    |
+| ratio.aucivlast            | parameter_ratio  | spot        |
+| ratio.aucivall             | parameter_ratio  | spot        |
+| ratio.cav.iv.last          | parameter_ratio  | spot        |
+| ratio.cav.iv.all           | parameter_ratio  | spot        |
+| ratio.aucint.inf.obs       | parameter_ratio  | spot        |
+| ratio.aucint.inf.pred      | parameter_ratio  | spot        |
+| ratio.aucivint.inf.obs     | parameter_ratio  | spot        |
+| ratio.aucivint.inf.pred    | parameter_ratio  | spot        |
+| ratio.aucivinf.obs         | parameter_ratio  | spot        |
+| ratio.aucivinf.pred        | parameter_ratio  | spot        |
+| ratio.cav.int.inf.obs      | parameter_ratio  | spot        |
+| ratio.cav.int.inf.pred     | parameter_ratio  | spot        |
+| ratio.cav.ivint.inf.obs    | parameter_ratio  | spot        |
+| ratio.cav.ivint.inf.pred   | parameter_ratio  | spot        |
+| mr.auclast                 | metabolite_ratio | spot        |
+| mr.aucall                  | metabolite_ratio | spot        |
+| mr.aucint.last             | metabolite_ratio | spot        |
+| mr.aucint.all              | metabolite_ratio | spot        |
+| mr.aucivint.last           | metabolite_ratio | spot        |
+| mr.aucivint.all            | metabolite_ratio | spot        |
+| mr.c0                      | metabolite_ratio | spot        |
+| mr.cmax                    | metabolite_ratio | spot        |
+| mr.cmin                    | metabolite_ratio | spot        |
+| mr.clast.obs               | metabolite_ratio | spot        |
+| mr.cav.last                | metabolite_ratio | spot        |
+| mr.cav.int.last            | metabolite_ratio | spot        |
+| mr.cav.int.all             | metabolite_ratio | spot        |
+| mr.cav.all                 | metabolite_ratio | spot        |
+| mr.cav.ivint.last          | metabolite_ratio | spot        |
+| mr.cav.ivint.all           | metabolite_ratio | spot        |
+| mr.ctrough                 | metabolite_ratio | spot        |
+| mr.cstart                  | metabolite_ratio | spot        |
+| mr.ceoi                    | metabolite_ratio | spot        |
+| mr.aucabove.predose.all    | metabolite_ratio | spot        |
+| mr.aucabove.trough.all     | metabolite_ratio | spot        |
+| mr.ae                      | metabolite_ratio | interval    |
+| mr.aucivlast               | metabolite_ratio | spot        |
+| mr.aucivall                | metabolite_ratio | spot        |
+| mr.cav.iv.last             | metabolite_ratio | spot        |
+| mr.cav.iv.all              | metabolite_ratio | spot        |
+| mr.aucinf.obs              | metabolite_ratio | spot        |
+| mr.aucinf.pred             | metabolite_ratio | spot        |
+| mr.aucint.inf.obs          | metabolite_ratio | spot        |
+| mr.aucint.inf.pred         | metabolite_ratio | spot        |
+| mr.aucivint.inf.obs        | metabolite_ratio | spot        |
+| mr.aucivint.inf.pred       | metabolite_ratio | spot        |
+| mr.aucivinf.obs            | metabolite_ratio | spot        |
+| mr.aucivinf.pred           | metabolite_ratio | spot        |
+| mr.cav.int.inf.obs         | metabolite_ratio | spot        |
+| mr.cav.int.inf.pred        | metabolite_ratio | spot        |
+| mr.cav.ivint.inf.obs       | metabolite_ratio | spot        |
+| mr.cav.ivint.inf.pred      | metabolite_ratio | spot        |
+| clr.obs                    | renal_clearance  | interval    |
+| clr.pred                   | renal_clearance  | interval    |
+| f.int.obs                  | bioavailability  | spot        |
+| f.int.pred                 | bioavailability  | spot        |
+| f.obs                      | bioavailability  | spot        |
+| f.pred                     | bioavailability  | spot        |
+
+A ratio is made by a rule from its base parameter: `ratio.<base>` is
+registered, when PKNCA is loaded, for every concentration, AUC, or
+amount that is calculated directly (not dose-normalized and not itself
+secondary).
+[`pknca_parameter_rules()`](https://humanpred.github.io/pknca/reference/pknca_parameter_rules.md)
+lists the bases:
+
+``` r
+
+strsplit(pknca_parameter_rules()$bases, split = ", ")[[1]]
+#>  [1] "auclast"              "aucall"               "aucint.last"         
+#>  [4] "aucint.all"           "aucivint.last"        "aucivint.all"        
+#>  [7] "c0"                   "cmax"                 "cmin"                
+#> [10] "clast.obs"            "cav.last"             "cav.int.last"        
+#> [13] "cav.int.all"          "cav.all"              "cav.ivint.last"      
+#> [16] "cav.ivint.all"        "ctrough"              "cstart"              
+#> [19] "ceoi"                 "aucabove.predose.all" "aucabove.trough.all" 
+#> [22] "ae"                   "aucivlast"            "aucivall"            
+#> [25] "cav.iv.last"          "cav.iv.all"           "aucinf.obs"          
+#> [28] "aucinf.pred"          "aucint.inf.obs"       "aucint.inf.pred"     
+#> [31] "aucivint.inf.obs"     "aucivint.inf.pred"    "aucivinf.obs"        
+#> [34] "aucivinf.pred"        "cav.int.inf.obs"      "cav.int.inf.pred"    
+#> [37] "cav.ivint.inf.obs"    "cav.ivint.inf.pred"
+```
 
 Two words are used throughout:
 
@@ -326,7 +421,17 @@ kable(d_steered[d_steered$PPTESTCD %in% "clr.last", ])
 
 `group_ref` also directs comparisons that the data cannot tell apart at
 all. Nothing in a data set says which analyte is the parent and which
-the metabolite, so a metabolite ratio has to be told:
+the metabolite, so a metabolite ratio has to be told. The metabolite to
+parent ratio of a parameter is `mr.<parameter>` (for example,
+`mr.aucinf.obs`), and requesting one without `group_ref` (or a
+`mr.<parameter>_ref` pointer) is an error
+(`pknca_error_mr_needs_parent`). An intervals row is judged group by
+group, so a row without the analyte column, covering every analyte,
+gives each metabolite its ratio to the parent within the same row, and
+the parent’s own result is `NA` because “The profile is the reference
+itself (it matches `group_ref`)”. The intervals below name the analyte,
+because renal clearance and the metabolite ratio are requested on
+different rows:
 
 ``` r
 
@@ -361,7 +466,7 @@ intervals_two <-
     ae = c(TRUE, TRUE, FALSE, FALSE),
     clr.last = c(TRUE, TRUE, FALSE, FALSE),
     aucinf.obs = c(FALSE, FALSE, TRUE, FALSE),
-    ratio.aucinf.obs = c(FALSE, FALSE, FALSE, TRUE)
+    mr.aucinf.obs = c(FALSE, FALSE, FALSE, TRUE)
   )
 ```
 
@@ -376,17 +481,17 @@ constrain it:
 
 group_ref_by_param <-
   data.frame(
-    parameter = c("clr.last", "ratio.aucinf.obs"),
+    parameter = c("clr.last", "mr.aucinf.obs"),
     PCSPEC = c("plasma", NA),
     Analyte = c(NA, "parent")
   )
 kable(group_ref_by_param)
 ```
 
-| parameter        | PCSPEC | Analyte |
-|:-----------------|:-------|:--------|
-| clr.last         | plasma | NA      |
-| ratio.aucinf.obs | NA     | parent  |
+| parameter     | PCSPEC | Analyte |
+|:--------------|:-------|:--------|
+| clr.last      | plasma | NA      |
+| mr.aucinf.obs | NA     | parent  |
 
 ``` r
 
@@ -399,15 +504,15 @@ o_data_two <-
 d_two <- as.data.frame(pk.nca(o_data_two))
 #> Secondary parameter 'clr.last': created reference interval 'autoref1' (PCSPEC=plasma, 0-24).
 #> Secondary parameter 'clr.last': created reference interval 'autoref2' (PCSPEC=plasma, 0-24).
-#> Secondary parameter 'ratio.aucinf.obs': using (Analyte=parent, 0-Inf) as the reference interval 'autoref3'.
-kable(d_two[d_two$PPTESTCD %in% c("clr.last", "ratio.aucinf.obs"), ])
+#> Secondary parameter 'mr.aucinf.obs': using (Analyte=parent, 0-Inf) as the reference interval 'autoref3'.
+kable(d_two[d_two$PPTESTCD %in% c("clr.last", "mr.aucinf.obs"), ])
 ```
 
 | Analyte | PCSPEC | subject | start | end | PPTESTCD | PPORRES | PPANMETH | exclude | Analyte_ref | PCSPEC_ref | subject_ref |
 |:---|:---|---:|---:|---:|:---|---:|:---|:---|:---|:---|---:|
 | parent | urine | 1 | 0 | 24 | clr.last | 8.5365854 | Reference interval: PCSPEC=plasma, 0-24 | NA | parent | plasma | 1 |
 | metabolite | urine | 1 | 0 | 24 | clr.last | 10.3857567 | Reference interval: PCSPEC=plasma, 0-24 | NA | metabolite | plasma | 1 |
-| metabolite | plasma | 1 | 0 | Inf | ratio.aucinf.obs | 0.4053918 | Reference interval: Analyte=parent, 0-Inf | NA | parent | plasma | 1 |
+| metabolite | plasma | 1 | 0 | Inf | mr.aucinf.obs | 0.4053918 | Reference interval: Analyte=parent, 0-Inf | NA | parent | plasma | 1 |
 
 A named list of data.frames, one per parameter, says the same thing:
 
@@ -419,7 +524,7 @@ PKNCAdata(
   group_ref =
     list(
       clr.last = data.frame(PCSPEC = "plasma"),
-      ratio.aucinf.obs = data.frame(Analyte = "parent")
+      mr.aucinf.obs = data.frame(Analyte = "parent")
     )
 )
 ```
@@ -977,15 +1082,19 @@ to support a link.
   the route of administration; give it with `group_ref`, a
   `f.inf.obs_ref` pointer, or
   [`interval_add_secondary()`](https://humanpred.github.io/pknca/reference/interval_add_secondary.md).
-- The CDISC `PPTESTCD` of a ratio does not yet depend on what the ratio
-  compares (accumulation against metabolite ratio).
+- The CDISC `PPTESTCD` of a ratio or a metabolite ratio other than the
+  six existing ratios is its name until a controlled-terminology code is
+  confirmed.
 - [`exclude()`](https://humanpred.github.io/pknca/reference/exclude.md)
   and the `exclude_nca_*()` functions work on a finished `PKNCAresults`
   and cannot reach across groups, so an exclusion applied after the
   calculation does not propagate along a link the way one set during the
   calculation does.
-- Molecular-weight adjustment of a metabolite ratio (a molar conversion)
-  is a units-layer feature that is not yet available.
+- Molecular-weight adjustment of a metabolite ratio (a molar conversion,
+  reported as `"mol/mol"`) is a units-layer feature that is not yet
+  available. A metabolite ratio of two analytes in the same mass units
+  is the ratio of the masses, in the units “fraction”; with different
+  units, its units are the quotient of the two analytes’ units.
 
 ## See also
 

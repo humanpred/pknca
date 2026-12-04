@@ -84,7 +84,10 @@
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p><code>test/reference</code>, or <code>NA</code> where the reference is missing or is not
-above zero (a ratio to a zero or negative reference is not interpretable).</p>
+above zero (a ratio to a zero or negative reference is not interpretable).
+A single <code>NA</code> for a reference that is not above zero has the reason "The
+reference is zero or negative" in its "exclude" attribute; a missing
+reference carries its own reason from its calculation.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

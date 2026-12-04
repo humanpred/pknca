@@ -79,6 +79,8 @@ Other Interval specifications:
 [`pknca_check_parameter_classification()`](https://humanpred.github.io/pknca/reference/pknca_check_parameter_classification.md),
 [`pknca_interval_table()`](https://humanpred.github.io/pknca/reference/pknca_interval_table.md),
 [`pknca_match_route()`](https://humanpred.github.io/pknca/reference/pknca_match_route.md),
+[`pknca_parameter_renames()`](https://humanpred.github.io/pknca/reference/pknca_parameter_renames.md),
+[`pknca_parameter_rules()`](https://humanpred.github.io/pknca/reference/pknca_parameter_rules.md),
 [`pknca_parameter_table()`](https://humanpred.github.io/pknca/reference/pknca_parameter_table.md),
 [`pknca_presets()`](https://humanpred.github.io/pknca/reference/pknca_presets.md),
 [`pknca_ref()`](https://humanpred.github.io/pknca/reference/pknca_ref.md)
@@ -98,5 +100,5 @@ pknca_concepts()
 #> [25] "effective_half_life" "elimination_rate"    "fluctuation"        
 #> [28] "excreted_amount"     "excreted_fraction"   "excretion_rate"     
 #> [31] "collected_volume"    "bioavailability"     "total_dose"         
-#> [34] "observation_count"   "parameter_ratio"    
+#> [34] "observation_count"   "parameter_ratio"     "metabolite_ratio"   
 ```

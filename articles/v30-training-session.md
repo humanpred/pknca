@@ -1391,50 +1391,114 @@ o_data$intervals %>% select(-Subject) %>% unique() %>% as.data.frame()
     ## 1       FALSE      FALSE          FALSE           FALSE   FALSE   FALSE
     ## 2       FALSE      FALSE          FALSE           FALSE   FALSE   FALSE
     ## 3       FALSE      FALSE          FALSE           FALSE   FALSE   FALSE
-    ##   clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn adj_tobit_residual
-    ## 1        FALSE         FALSE       FALSE      FALSE              FALSE
-    ## 2        FALSE         FALSE       FALSE      FALSE              FALSE
-    ## 3        FALSE         FALSE       FALSE      FALSE              FALSE
-    ##   aucivpbextall aucivpbextinf.obs aucivpbextinf.pred aucivpbextint.all
-    ## 1         FALSE             FALSE              FALSE             FALSE
-    ## 2         FALSE             FALSE              FALSE             FALSE
-    ## 3         FALSE             FALSE              FALSE             FALSE
-    ##   aucivpbextint.last aucivpbextlast aucpext.obs aucpext.pred   cav cav.dn
-    ## 1              FALSE          FALSE       FALSE        FALSE FALSE  FALSE
-    ## 2              FALSE          FALSE       FALSE        FALSE FALSE  FALSE
-    ## 3              FALSE          FALSE       FALSE        FALSE FALSE  FALSE
-    ##   cl.iv.obs cl.iv.pred cl.obs cl.pred clr.obs clr.pred count_conc
-    ## 1     FALSE      FALSE  FALSE   FALSE   FALSE    FALSE      FALSE
-    ## 2     FALSE      FALSE  FALSE   FALSE   FALSE    FALSE      FALSE
-    ## 3     FALSE      FALSE  FALSE   FALSE   FALSE    FALSE      FALSE
-    ##   count_conc_measured f.int.obs f.int.pred f.obs f.pred kel.iv.obs kel.iv.pred
-    ## 1               FALSE     FALSE      FALSE FALSE  FALSE      FALSE       FALSE
-    ## 2               FALSE     FALSE      FALSE FALSE  FALSE      FALSE       FALSE
-    ## 3               FALSE     FALSE      FALSE FALSE  FALSE      FALSE       FALSE
-    ##   kel.obs kel.pred lambda.z.n.points_blq mrt.iv.obs mrt.iv.pred mrt.ivmd.obs
-    ## 1   FALSE    FALSE                 FALSE      FALSE       FALSE        FALSE
-    ## 2   FALSE    FALSE                 FALSE      FALSE       FALSE        FALSE
-    ## 3   FALSE    FALSE                 FALSE      FALSE       FALSE        FALSE
-    ##   mrt.ivmd.pred mrt.md.obs mrt.md.pred mrt.obs mrt.pred thalf.eff.iv.obs
-    ## 1         FALSE      FALSE       FALSE   FALSE    FALSE            FALSE
-    ## 2         FALSE      FALSE       FALSE   FALSE    FALSE            FALSE
-    ## 3         FALSE      FALSE       FALSE   FALSE    FALSE            FALSE
-    ##   thalf.eff.iv.pred thalf.eff.obs thalf.eff.pred time_above tobit_residual
-    ## 1             FALSE         FALSE          FALSE      FALSE          FALSE
-    ## 2             FALSE         FALSE          FALSE      FALSE          FALSE
-    ## 3             FALSE         FALSE          FALSE      FALSE          FALSE
-    ##   vss.iv.obs vss.iv.pred vss.ivmd.obs vss.ivmd.pred vss.md.obs vss.md.pred
+    ##   clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn ratio.aucall
+    ## 1        FALSE         FALSE       FALSE      FALSE        FALSE
+    ## 2        FALSE         FALSE       FALSE      FALSE        FALSE
+    ## 3        FALSE         FALSE       FALSE      FALSE        FALSE
+    ##   ratio.aucivint.last ratio.aucivint.all ratio.c0 ratio.cmin ratio.clast.obs
+    ## 1               FALSE              FALSE    FALSE      FALSE           FALSE
+    ## 2               FALSE              FALSE    FALSE      FALSE           FALSE
+    ## 3               FALSE              FALSE    FALSE      FALSE           FALSE
+    ##   ratio.cav.last ratio.cav.int.last ratio.cav.int.all ratio.cav.all
+    ## 1          FALSE              FALSE             FALSE         FALSE
+    ## 2          FALSE              FALSE             FALSE         FALSE
+    ## 3          FALSE              FALSE             FALSE         FALSE
+    ##   ratio.cav.ivint.last ratio.cav.ivint.all ratio.ctrough ratio.cstart
+    ## 1                FALSE               FALSE         FALSE        FALSE
+    ## 2                FALSE               FALSE         FALSE        FALSE
+    ## 3                FALSE               FALSE         FALSE        FALSE
+    ##   ratio.ceoi ratio.aucabove.predose.all ratio.aucabove.trough.all ratio.ae
+    ## 1      FALSE                      FALSE                     FALSE    FALSE
+    ## 2      FALSE                      FALSE                     FALSE    FALSE
+    ## 3      FALSE                      FALSE                     FALSE    FALSE
+    ##   ratio.aucivlast ratio.aucivall ratio.cav.iv.last ratio.cav.iv.all
+    ## 1           FALSE          FALSE             FALSE            FALSE
+    ## 2           FALSE          FALSE             FALSE            FALSE
+    ## 3           FALSE          FALSE             FALSE            FALSE
+    ##   ratio.aucint.inf.obs ratio.aucint.inf.pred ratio.aucivint.inf.obs
+    ## 1                FALSE                 FALSE                  FALSE
+    ## 2                FALSE                 FALSE                  FALSE
+    ## 3                FALSE                 FALSE                  FALSE
+    ##   ratio.aucivint.inf.pred ratio.aucivinf.obs ratio.aucivinf.pred
+    ## 1                   FALSE              FALSE               FALSE
+    ## 2                   FALSE              FALSE               FALSE
+    ## 3                   FALSE              FALSE               FALSE
+    ##   ratio.cav.int.inf.obs ratio.cav.int.inf.pred ratio.cav.ivint.inf.obs
+    ## 1                 FALSE                  FALSE                   FALSE
+    ## 2                 FALSE                  FALSE                   FALSE
+    ## 3                 FALSE                  FALSE                   FALSE
+    ##   ratio.cav.ivint.inf.pred mr.auclast mr.aucall mr.aucint.last mr.aucint.all
+    ## 1                    FALSE      FALSE     FALSE          FALSE         FALSE
+    ## 2                    FALSE      FALSE     FALSE          FALSE         FALSE
+    ## 3                    FALSE      FALSE     FALSE          FALSE         FALSE
+    ##   mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax mr.cmin mr.clast.obs
+    ## 1            FALSE           FALSE FALSE   FALSE   FALSE        FALSE
+    ## 2            FALSE           FALSE FALSE   FALSE   FALSE        FALSE
+    ## 3            FALSE           FALSE FALSE   FALSE   FALSE        FALSE
+    ##   mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all mr.cav.ivint.last
+    ## 1       FALSE           FALSE          FALSE      FALSE             FALSE
+    ## 2       FALSE           FALSE          FALSE      FALSE             FALSE
+    ## 3       FALSE           FALSE          FALSE      FALSE             FALSE
+    ##   mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi mr.aucabove.predose.all
+    ## 1            FALSE      FALSE     FALSE   FALSE                   FALSE
+    ## 2            FALSE      FALSE     FALSE   FALSE                   FALSE
+    ## 3            FALSE      FALSE     FALSE   FALSE                   FALSE
+    ##   mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall mr.cav.iv.last
+    ## 1                  FALSE FALSE        FALSE       FALSE          FALSE
+    ## 2                  FALSE FALSE        FALSE       FALSE          FALSE
+    ## 3                  FALSE FALSE        FALSE       FALSE          FALSE
+    ##   mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs
+    ## 1         FALSE         FALSE          FALSE             FALSE
+    ## 2         FALSE         FALSE          FALSE             FALSE
+    ## 3         FALSE         FALSE          FALSE             FALSE
+    ##   mr.aucint.inf.pred mr.aucivint.inf.obs mr.aucivint.inf.pred mr.aucivinf.obs
+    ## 1              FALSE               FALSE                FALSE           FALSE
+    ## 2              FALSE               FALSE                FALSE           FALSE
+    ## 3              FALSE               FALSE                FALSE           FALSE
+    ##   mr.aucivinf.pred mr.cav.int.inf.obs mr.cav.int.inf.pred mr.cav.ivint.inf.obs
+    ## 1            FALSE              FALSE               FALSE                FALSE
+    ## 2            FALSE              FALSE               FALSE                FALSE
+    ## 3            FALSE              FALSE               FALSE                FALSE
+    ##   mr.cav.ivint.inf.pred adj_tobit_residual aucivpbextall aucivpbextinf.obs
+    ## 1                 FALSE              FALSE         FALSE             FALSE
+    ## 2                 FALSE              FALSE         FALSE             FALSE
+    ## 3                 FALSE              FALSE         FALSE             FALSE
+    ##   aucivpbextinf.pred aucivpbextint.all aucivpbextint.last aucivpbextlast
+    ## 1              FALSE             FALSE              FALSE          FALSE
+    ## 2              FALSE             FALSE              FALSE          FALSE
+    ## 3              FALSE             FALSE              FALSE          FALSE
+    ##   aucpext.obs aucpext.pred   cav cav.dn cl.iv.obs cl.iv.pred cl.obs cl.pred
+    ## 1       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE
+    ## 2       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE
+    ## 3       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE
+    ##   clr.obs clr.pred count_conc count_conc_measured f.int.obs f.int.pred f.obs
+    ## 1   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE
+    ## 2   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE
+    ## 3   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE
+    ##   f.pred kel.iv.obs kel.iv.pred kel.obs kel.pred lambda.z.n.points_blq
+    ## 1  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE
+    ## 2  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE
+    ## 3  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE
+    ##   mrt.iv.obs mrt.iv.pred mrt.ivmd.obs mrt.ivmd.pred mrt.md.obs mrt.md.pred
     ## 1      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE
     ## 2      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE
     ## 3      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE
-    ##   vss.obs vss.pred vz.iv.obs vz.iv.pred vz.obs vz.pred Study_Part
-    ## 1   FALSE    FALSE     FALSE      FALSE  FALSE   FALSE     Single
-    ## 2   FALSE    FALSE     FALSE      FALSE  FALSE   FALSE   Multiple
-    ## 3   FALSE    FALSE     FALSE      FALSE  FALSE   FALSE   Multiple
-    ##                impute
-    ## 1 start_predose_conc0
-    ## 2 start_predose_conc0
-    ## 3          start_cmin
+    ##   mrt.obs mrt.pred thalf.eff.iv.obs thalf.eff.iv.pred thalf.eff.obs
+    ## 1   FALSE    FALSE            FALSE             FALSE         FALSE
+    ## 2   FALSE    FALSE            FALSE             FALSE         FALSE
+    ## 3   FALSE    FALSE            FALSE             FALSE         FALSE
+    ##   thalf.eff.pred time_above tobit_residual vss.iv.obs vss.iv.pred vss.ivmd.obs
+    ## 1          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE
+    ## 2          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE
+    ## 3          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE
+    ##   vss.ivmd.pred vss.md.obs vss.md.pred vss.obs vss.pred vz.iv.obs vz.iv.pred
+    ## 1         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE
+    ## 2         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE
+    ## 3         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE
+    ##   vz.obs vz.pred Study_Part              impute
+    ## 1  FALSE   FALSE     Single start_predose_conc0
+    ## 2  FALSE   FALSE   Multiple start_predose_conc0
+    ## 3  FALSE   FALSE   Multiple          start_cmin
 
 ``` r
 

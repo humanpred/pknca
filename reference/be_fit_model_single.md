@@ -50,7 +50,12 @@ An object of class `be_fit`: a list with `model_type`, the fitted
 `model`, (for lmer/anova/isc) `ref_var`/`test_var` within-formulation
 ANOVA variances, and (for isc with repeated measures) `fda`, the FDA
 mixed-model estimates. The endpoint's measurement units are attached as
-a `units` attribute (`NULL` when not provided).
+a `units` attribute (`NULL` when not provided). An endpoint with fewer
+than two subjects, or without values for both the reference and a test
+formulation, stops with an error of class `pknca_error_be_not_estimable`
+before any model is fit, as does a mixed model that
+[`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html) cannot fit
+(with the `lme4` error as its parent).
 
 ## See also
 

@@ -65,6 +65,7 @@
 <url><loc>https://humanpred.github.io/pknca/reference/assert_param_name.html</loc></url>
 <url><loc>https://humanpred.github.io/pknca/reference/assert_unit.html</loc></url>
 <url><loc>https://humanpred.github.io/pknca/reference/auc_integrate.html</loc></url>
+<url><loc>https://humanpred.github.io/pknca/reference/aucaboveintegrate.html</loc></url>
 <url><loc>https://humanpred.github.io/pknca/reference/be_assess.html</loc></url>
 <url><loc>https://humanpred.github.io/pknca/reference/be_compare.html</loc></url>
 <url><loc>https://humanpred.github.io/pknca/reference/be_dataset.html</loc></url>
@@ -198,6 +199,8 @@
 <url><loc>https://humanpred.github.io/pknca/reference/pknca_interval_table.html</loc></url>
 <url><loc>https://humanpred.github.io/pknca/reference/pknca_match_route.html</loc></url>
 <url><loc>https://humanpred.github.io/pknca/reference/pknca_missing_samples.html</loc></url>
+<url><loc>https://humanpred.github.io/pknca/reference/pknca_parameter_renames.html</loc></url>
+<url><loc>https://humanpred.github.io/pknca/reference/pknca_parameter_rules.html</loc></url>
 <url><loc>https://humanpred.github.io/pknca/reference/pknca_parameter_table.html</loc></url>
 <url><loc>https://humanpred.github.io/pknca/reference/pknca_presets.html</loc></url>
 <url><loc>https://humanpred.github.io/pknca/reference/pknca_ref.html</loc></url>

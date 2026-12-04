@@ -120,6 +120,10 @@
 - [`auc_integrate()`](https://humanpred.github.io/pknca/reference/auc_integrate.md)
   : Support function for AUC integration
 
+- [`aucaboveintegrate_linear()`](https://humanpred.github.io/pknca/reference/aucaboveintegrate.md)
+  [`aucaboveintegrate_log()`](https://humanpred.github.io/pknca/reference/aucaboveintegrate.md)
+  : Integrate the area above a concentration within each interval
+
 - [`be_assess()`](https://humanpred.github.io/pknca/reference/be_assess.md)
   : Assess bioequivalence against a regulatory framework
 
@@ -663,6 +667,12 @@
 - [`pknca_missing_samples()`](https://humanpred.github.io/pknca/reference/pknca_missing_samples.md)
   : Find the samples missing from each subject's nominal sampling
   schedule
+
+- [`pknca_parameter_renames()`](https://humanpred.github.io/pknca/reference/pknca_parameter_renames.md)
+  : Earlier names of the NCA parameters
+
+- [`pknca_parameter_rules()`](https://humanpred.github.io/pknca/reference/pknca_parameter_rules.md)
+  : The rules that make NCA parameters from base parameters
 
 - [`pknca_parameter_table()`](https://humanpred.github.io/pknca/reference/pknca_parameter_table.md)
   : How each NCA parameter is classified for interval selection

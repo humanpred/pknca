@@ -97,7 +97,13 @@
 
 <dt id="arg-param-pattern">param_pattern<a class="anchor" aria-label="anchor" href="#arg-param-pattern"></a></dt>
 <dd><p>A character vector of regular expressions matching NCA
-parameter names.  One or both of <code>param</code> and <code>param_pattern</code> must be given.</p></dd>
+parameter names.  One or both of <code>param</code> and <code>param_pattern</code> must be given.
+A parameter made by a rule (see <code><a href="pknca_parameter_rules.html">pknca_parameter_rules()</a></code>) is selected
+only when the pattern does not also select its base, so <code>"clast.obs"</code> selects only <code>clast.obs</code>, and
+<code>"^ratio[.]"</code> selects the ratios; the six ratios that PKNCA registered by
+name before (<code>ratio.cmax</code>, <code>ratio.auclast</code>, <code>ratio.aucinf.obs</code>,
+<code>ratio.aucinf.pred</code>, <code>ratio.aucint.last</code>, and <code>ratio.aucint.all</code>) are
+selected by their base's pattern, as before.</p></dd>
 
 
 <dt id="arg-target-groups">target_groups<a class="anchor" aria-label="anchor" href="#arg-target-groups"></a></dt>
@@ -134,6 +140,8 @@ intervals.</p></dd>
 <code><a href="pknca_concepts.html">pknca_concepts()</a></code>,
 <code><a href="pknca_interval_table.html">pknca_interval_table()</a></code>,
 <code><a href="pknca_match_route.html">pknca_match_route()</a></code>,
+<code><a href="pknca_parameter_renames.html">pknca_parameter_renames()</a></code>,
+<code><a href="pknca_parameter_rules.html">pknca_parameter_rules()</a></code>,
 <code><a href="pknca_parameter_table.html">pknca_parameter_table()</a></code>,
 <code><a href="pknca_presets.html">pknca_presets()</a></code>,
 <code><a href="pknca_ref.html">pknca_ref()</a></code></p></div>

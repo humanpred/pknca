@@ -147,7 +147,9 @@ formulation.</p></dd>
 <dt id="arg-subject-sequence-period">subject, sequence, period<a class="anchor" aria-label="anchor" href="#arg-subject-sequence-period"></a></dt>
 <dd><p>Column names for the subject, randomization
 sequence, and period.  When <code>NULL</code> they are taken from the <code>PKNCAresults</code>
-object or detected from common column names.  <code>sequence</code> may be absent.</p></dd>
+object or detected from common column names.  <code>sequence</code> may be absent.
+<code>period</code> may be absent when each subject has one row per requested
+endpoint (a parallel design), and the data are then a single period.</p></dd>
 
 
 <dt id="arg-covariates">covariates<a class="anchor" aria-label="anchor" href="#arg-covariates"></a></dt>
@@ -187,7 +189,9 @@ missing in any row of the requested endpoints that is analyzed, and each
 subject must have a single sequence; otherwise <code>be_dataset()</code> stops with an
 error rather than letting a model drop those rows.  In a parallel design
 (one row per subject and endpoint) only the subject and treatment are
-checked, because the sequence and period enter no model.</p>
+checked, because the sequence and period enter no model.  Such data need no
+period column: without one, they are a single period, <code>.period</code> is 1 for
+every row, and <code>columns$period</code> is <code>".period"</code>.</p>
 <p>Each covariate is copied to a standardized column named <code>.cov_&lt;name&gt;</code>
 (character columns become factors).  A covariate may not be one of the
 subject, sequence, period, treatment, or value columns, and it may not be

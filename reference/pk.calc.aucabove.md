@@ -1,7 +1,9 @@
 # Calculate the AUC above a given concentration
 
-Concentrations below the given concentration (`conc_above`) will be set
-to zero.
+The area is calculated between the concentration-time curve and
+`conc_above` while the curve is above `conc_above`. The times when the
+curve crosses `conc_above` are interpolated using the AUC calculation
+method.
 
 ## Usage
 
@@ -37,3 +39,9 @@ pk.calc.aucabove(conc, time, conc_above = NA_real_, ..., options = list())
 ## Value
 
 The AUC of the concentration above the limit
+
+## Details
+
+Logarithmic interpolation is only used between two positive
+concentrations that are not equal. Otherwise, linear interpolation is
+used.

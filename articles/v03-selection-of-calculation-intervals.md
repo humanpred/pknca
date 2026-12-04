@@ -800,6 +800,44 @@ information about the parameter, see the documentation for the function.
 | lambda.z.n.points.blq |  |  | count | BLQ points in Tobit lambda.z | See the parameter name: half.life |
 | lambda.z.time.first | $`\lambda_z t_{\text{first}} = \min\left(t_{\lambda_z}\right)`$ |  | time | First time point for lambda.z | See the parameter name: half.life |
 | lambda.z.time.last | $`\lambda_z t_{\text{last}} = \max\left(t_{\lambda_z}\right)`$ |  | time | Last time point for lambda.z | See the parameter name: half.life |
+| mr.ae |  |  | fraction | Metabolite to parent ratio of ae | pk.calc.ratio |
+| mr.aucabove.predose.all |  |  | fraction | Met/parent ratio of aucabove.predose.all | pk.calc.ratio |
+| mr.aucabove.trough.all |  |  | fraction | Met/parent ratio of aucabove.trough.all | pk.calc.ratio |
+| mr.aucall |  |  | fraction | Metabolite to parent ratio of AUCall | pk.calc.ratio |
+| mr.aucinf.obs |  |  | fraction | Metabolite to parent ratio of AUCinf,obs | pk.calc.ratio |
+| mr.aucinf.pred |  |  | fraction | Met/parent ratio of aucinf.pred | pk.calc.ratio |
+| mr.aucint.all |  |  | fraction | Metabolite to parent ratio of aucint.all | pk.calc.ratio |
+| mr.aucint.inf.obs |  |  | fraction | Met/parent ratio of aucint.inf.obs | pk.calc.ratio |
+| mr.aucint.inf.pred |  |  | fraction | Met/parent ratio of aucint.inf.pred | pk.calc.ratio |
+| mr.aucint.last |  |  | fraction | Met/parent ratio of aucint.last | pk.calc.ratio |
+| mr.aucivall |  |  | fraction | Metabolite to parent ratio of aucivall | pk.calc.ratio |
+| mr.aucivinf.obs |  |  | fraction | Met/parent ratio of aucivinf.obs | pk.calc.ratio |
+| mr.aucivinf.pred |  |  | fraction | Met/parent ratio of aucivinf.pred | pk.calc.ratio |
+| mr.aucivint.all |  |  | fraction | Met/parent ratio of aucivint.all | pk.calc.ratio |
+| mr.aucivint.inf.obs |  |  | fraction | Met/parent ratio of aucivint.inf.obs | pk.calc.ratio |
+| mr.aucivint.inf.pred |  |  | fraction | Met/parent ratio of aucivint.inf.pred | pk.calc.ratio |
+| mr.aucivint.last |  |  | fraction | Met/parent ratio of aucivint.last | pk.calc.ratio |
+| mr.aucivlast |  |  | fraction | Metabolite to parent ratio of aucivlast | pk.calc.ratio |
+| mr.auclast |  |  | fraction | Metabolite to parent ratio of AUClast | pk.calc.ratio |
+| mr.c0 |  |  | fraction | Metabolite to parent ratio of C0 | pk.calc.ratio |
+| mr.cav.all |  |  | fraction | Metabolite to parent ratio of cav.all | pk.calc.ratio |
+| mr.cav.int.all |  |  | fraction | Met/parent ratio of cav.int.all | pk.calc.ratio |
+| mr.cav.int.inf.obs |  |  | fraction | Met/parent ratio of cav.int.inf.obs | pk.calc.ratio |
+| mr.cav.int.inf.pred |  |  | fraction | Met/parent ratio of cav.int.inf.pred | pk.calc.ratio |
+| mr.cav.int.last |  |  | fraction | Met/parent ratio of cav.int.last | pk.calc.ratio |
+| mr.cav.iv.all |  |  | fraction | Metabolite to parent ratio of cav.iv.all | pk.calc.ratio |
+| mr.cav.iv.last |  |  | fraction | Met/parent ratio of cav.iv.last | pk.calc.ratio |
+| mr.cav.ivint.all |  |  | fraction | Met/parent ratio of cav.ivint.all | pk.calc.ratio |
+| mr.cav.ivint.inf.obs |  |  | fraction | Met/parent ratio of cav.ivint.inf.obs | pk.calc.ratio |
+| mr.cav.ivint.inf.pred |  |  | fraction | Met/parent ratio of cav.ivint.inf.pred | pk.calc.ratio |
+| mr.cav.ivint.last |  |  | fraction | Met/parent ratio of cav.ivint.last | pk.calc.ratio |
+| mr.cav.last |  |  | fraction | Metabolite to parent ratio of cav.last | pk.calc.ratio |
+| mr.ceoi |  |  | fraction | Metabolite to parent ratio of Ceoi | pk.calc.ratio |
+| mr.clast.obs |  |  | fraction | Metabolite to parent ratio of Clast | pk.calc.ratio |
+| mr.cmax |  |  | fraction | Metabolite to parent ratio of Cmax | pk.calc.ratio |
+| mr.cmin |  |  | fraction | Metabolite to parent ratio of Cmin | pk.calc.ratio |
+| mr.cstart |  |  | fraction | Metabolite to parent ratio of Cstart | pk.calc.ratio |
+| mr.ctrough |  |  | fraction | Metabolite to parent ratio of Ctrough | pk.calc.ratio |
 | mrt.all | $`MRT_{\text{all}} = \frac{AUMC_{\text{all}}}{AUC_{\text{all}}}`$ |  | time | MRT, AUCall/AUMCall | pk.calc.mrt |
 | mrt.inf.obs | $`MRT_{\text{obs}} = \frac{AUMC_{\infty,\text{obs}}}{AUC_{\infty,\text{obs}}}`$ |  | time | MRT to inf, observed Clast | pk.calc.mrt |
 | mrt.inf.pred | $`MRT_{\text{pred}} = \frac{AUMC_{\infty,\text{pred}}}{AUC_{\infty,\text{pred}}}`$ |  | time | MRT to inf, predicted Clast | pk.calc.mrt |
@@ -831,12 +869,44 @@ information about the parameter, see the documentation for the function.
 | mrt.sparse.last |  |  | time | MRT, sparse AUClast/AUMClast | pk.calc.mrt |
 | ptr | $`PTR = \frac{C_{\max}}{C_{\text{trough}}}`$ |  | fraction | Peak-to-trough ratio | pk.calc.ptr |
 | r.squared | $`r^2 = 1 - \frac{\sum_{i \in \lambda_z} (y_i - \hat{y}_i)^2}{\sum_{i \in \lambda_z} (y_i - \bar{y})^2}`$ | Regression of $`y = \log C`$ on time over the terminal points | unitless | R-squared of half-life fit | See the parameter name: half.life |
+| ratio.ae |  |  | fraction | Ratio of Amount excreted to reference | pk.calc.ratio |
+| ratio.aucabove.predose.all |  |  | fraction | Ratio of AUC above predose to reference | pk.calc.ratio |
+| ratio.aucabove.trough.all |  |  | fraction | Ratio of AUC above trough to reference | pk.calc.ratio |
+| ratio.aucall |  |  | fraction | Ratio of AUCall to reference | pk.calc.ratio |
 | ratio.aucinf.obs |  |  | fraction | Ratio of AUCinf,obs to reference | pk.calc.ratio |
 | ratio.aucinf.pred |  |  | fraction | Ratio of AUCinf,pred to reference | pk.calc.ratio |
 | ratio.aucint.all |  |  | fraction | Ratio of AUCint,all to reference | pk.calc.ratio |
+| ratio.aucint.inf.obs |  |  | fraction | Ratio of aucint.inf.obs to reference | pk.calc.ratio |
+| ratio.aucint.inf.pred |  |  | fraction | Ratio of aucint.inf.pred to reference | pk.calc.ratio |
 | ratio.aucint.last |  |  | fraction | Ratio of AUCint,last to reference | pk.calc.ratio |
+| ratio.aucivall |  |  | fraction | Ratio of AUCall (IV dosing) to reference | pk.calc.ratio |
+| ratio.aucivinf.obs |  |  | fraction | Ratio of aucivinf.obs to reference | pk.calc.ratio |
+| ratio.aucivinf.pred |  |  | fraction | Ratio of aucivinf.pred to reference | pk.calc.ratio |
+| ratio.aucivint.all |  |  | fraction | Ratio of aucivint.all to reference | pk.calc.ratio |
+| ratio.aucivint.inf.obs |  |  | fraction | Ratio of aucivint.inf.obs to reference | pk.calc.ratio |
+| ratio.aucivint.inf.pred |  |  | fraction | Ratio of aucivint.inf.pred to reference | pk.calc.ratio |
+| ratio.aucivint.last |  |  | fraction | Ratio of aucivint.last to reference | pk.calc.ratio |
+| ratio.aucivlast |  |  | fraction | Ratio of aucivlast to reference | pk.calc.ratio |
 | ratio.auclast |  |  | fraction | Ratio of AUClast to reference | pk.calc.ratio |
+| ratio.c0 |  |  | fraction | Ratio of C0 to reference | pk.calc.ratio |
+| ratio.cav.all |  |  | fraction | Ratio of cav.all to reference | pk.calc.ratio |
+| ratio.cav.int.all |  |  | fraction | Ratio of cav.int.all to reference | pk.calc.ratio |
+| ratio.cav.int.inf.obs |  |  | fraction | Ratio of cav.int.inf.obs to reference | pk.calc.ratio |
+| ratio.cav.int.inf.pred |  |  | fraction | Ratio of cav.int.inf.pred to reference | pk.calc.ratio |
+| ratio.cav.int.last |  |  | fraction | Ratio of cav.int.last to reference | pk.calc.ratio |
+| ratio.cav.iv.all |  |  | fraction | Ratio of cav.iv.all to reference | pk.calc.ratio |
+| ratio.cav.iv.last |  |  | fraction | Ratio of cav.iv.last to reference | pk.calc.ratio |
+| ratio.cav.ivint.all |  |  | fraction | Ratio of cav.ivint.all to reference | pk.calc.ratio |
+| ratio.cav.ivint.inf.obs |  |  | fraction | Ratio of cav.ivint.inf.obs to reference | pk.calc.ratio |
+| ratio.cav.ivint.inf.pred |  |  | fraction | Ratio of cav.ivint.inf.pred to reference | pk.calc.ratio |
+| ratio.cav.ivint.last |  |  | fraction | Ratio of cav.ivint.last to reference | pk.calc.ratio |
+| ratio.cav.last |  |  | fraction | Ratio of cav.last to reference | pk.calc.ratio |
+| ratio.ceoi |  |  | fraction | Ratio of Ceoi to reference | pk.calc.ratio |
+| ratio.clast.obs |  |  | fraction | Ratio of Clast to reference | pk.calc.ratio |
 | ratio.cmax |  |  | fraction | Ratio of Cmax to reference | pk.calc.ratio |
+| ratio.cmin |  |  | fraction | Ratio of Cmin to reference | pk.calc.ratio |
+| ratio.cstart |  |  | fraction | Ratio of Cstart to reference | pk.calc.ratio |
+| ratio.ctrough |  |  | fraction | Ratio of Ctrough to reference | pk.calc.ratio |
 | span.ratio | $`\text{span ratio} = \frac{t_{\lambda_z,\text{last}} - t_{\lambda_z,\text{first}}}{t_{1/2}}`$ |  | fraction | Ratio of lambda.z time span to half-life | See the parameter name: half.life |
 | sparse_auc_df | $`df = \frac{\left(tr(M\Omega)\right)^2}{tr\left(\left(M\Omega\right)^2\right)}`$ | Satterthwaite approximation for any sampling design (Nedelman and Jia 1998, eq. 6) | count | DF for sparse AUC to last conc above LOQ | See the parameter name: sparse_auclast |
 | sparse_auc_se | $`SE(AUC_{\text{sparse}}) = \sqrt{\sum_{i,j} w_i w_j \hat{\sigma}_{ij} / n}`$ | Variance from weighted covariance across subjects (Nedelman and Jia 1998, Holder 2001) | auc | SE of sparse AUC to last conc above LOQ | See the parameter name: sparse_auclast |

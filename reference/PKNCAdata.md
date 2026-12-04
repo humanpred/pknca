@@ -153,11 +153,18 @@ derives the reference profile from the data: a parameter measured on an
 interval collection whose inputs are spot samples (renal clearance)
 takes the nearest profile with no collection volume, and `group_ref`
 restricts – or, for anything else, supplies – the profiles that may be
-used. The derived reference interval is created for the calculation only
-and is not added to the intervals in the result. When more than one
-profile is equally close, the affected results are `NA` with the reason
-in the `exclude` column and a `pknca_warning_secondary_auto_reference`
-warning.
+used. A reference is always the subject's own profile: a profile that
+differs in the subject column and in another group column is another
+subject's and is not used, unless `group_ref` names the subject column.
+(The subject column is the last group column unless
+[`PKNCAconc()`](https://humanpred.github.io/pknca/reference/PKNCAconc.md)
+is told otherwise, so a profile differing in it alone is the subject's
+own.) A profile with no collection volume is not given a renal
+clearance: it is the reference itself. The derived reference interval is
+created for the calculation only and is not added to the intervals in
+the result. When more than one profile is equally close, the affected
+results are `NA` with the reason in the `exclude` column and a
+`pknca_warning_secondary_auto_reference` warning.
 
 `group_ref` takes three forms. A data.frame of group values applies to
 every secondary parameter: its columns must be group columns of the
@@ -167,14 +174,24 @@ with groups crossing `TRTP`, `PCTEST`, and `PCSPEC`,
 `group_ref = data.frame(PCSPEC = "PLASMA")` directs renal-clearance
 references to the plasma profiles and
 `group_ref = data.frame(PCTEST = "midazolam")` directs metabolite ratios
-to the parent analyte. The same data.frame with a `parameter` column
-applies each row only to the secondary parameter it names, and the
-columns a parameter's rows leave `NA` do not apply to it, so one table
-can steer renal clearance by `PCSPEC` and a metabolite ratio by
-`PCTEST`:
-`group_ref = data.frame(parameter = c("clr.inf.obs", "ratio.aucinf.obs"), PCSPEC = c("PLASMA", NA), PCTEST = c(NA, "midazolam"))`.
+(`mr.<parameter>`) to the parent analyte. A metabolite ratio requires
+`group_ref` or a `<parameter>_ref` pointer
+(`pknca_error_mr_needs_parent`). An intervals row is judged group by
+group: in a row that covers every analyte, each metabolite gets its
+ratio to the parent, and the parent's own result is `NA` with the reason
+"The profile is the reference itself (it matches `group_ref`)". When the
+reference differs only in group columns the intervals do not have, the
+row is its own reference if `group_ref` names those columns and the row
+calculates the values the reference supplies; if not, the result is `NA`
+with a reason naming the columns to add to the intervals. The groups of
+one row may have different references. The same data.frame with a
+`parameter` column applies each row only to the secondary parameter it
+names, and the columns a parameter's rows leave `NA` do not apply to it,
+so one table can steer renal clearance by `PCSPEC` and a metabolite
+ratio by `PCTEST`:
+`group_ref = data.frame(parameter = c("clr.inf.obs", "mr.aucinf.obs"), PCSPEC = c("PLASMA", NA), PCTEST = c(NA, "midazolam"))`.
 A named list of data.frames, one per parameter, says the same thing:
-`group_ref = list(clr.inf.obs = data.frame(PCSPEC = "PLASMA"), ratio.aucinf.obs = data.frame(PCTEST = "midazolam"))`.
+`group_ref = list(clr.inf.obs = data.frame(PCSPEC = "PLASMA"), mr.aucinf.obs = data.frame(PCTEST = "midazolam"))`.
 
 ## Date-time input
 

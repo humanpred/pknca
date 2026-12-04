@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Bill
 Denney</h4>
             
-            <h4 data-toc-skip class="date">2026-12-03</h4>
+            <h4 data-toc-skip class="date">2026-12-04</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/humanpred/pknca/blob/main/vignettes/v24-sparse-auc-to-infinity.Rmd" class="external-link"><code>vignettes/v24-sparse-auc-to-infinity.Rmd</code></a></small>
       <div class="d-none name"><code>v24-sparse-auc-to-infinity.Rmd</code></div>
@@ -129,8 +129,13 @@ mean profile is itself biased.</li>
 <strong>The half-life of the mean profile is not the typical
 animal’s half-life.</strong> It was too long when the terminal phase was
 well sampled (by up to 11%) and too short when the profile was cut short
-by BLQ samples or a two-compartment distribution (down to -10%). Sample
-long enough to see at least three terminal half-lives.</li>
+by BLQ samples or a two-compartment distribution (down to -10%). The
+mean of animals with different elimination rates declines ever more
+slowly, so the half-life of the mean profile lengthens with the sampling
+duration. Sample long enough to see at least three terminal half-lives,
+with no long gaps between the late times: longer sampling reduces the
+part of the AUC that is extrapolated, but the sparse AUC uses the linear
+trapezoidal rule, which overestimates the area over long gaps.</li>
 <li>
 <strong>Cmax of the mean profile reads high with few animals per
 time.</strong> Taking the maximum of noisy means near a broad peak
@@ -6767,6 +6772,586 @@ profile, and Yuan’s variance plus that of the individual-sample Tobit
 </table>
 </div>
 <div class="section level3">
+<h3 id="results-what-the-estimates-converge-to">Results: what the estimates converge to<a class="anchor" aria-label="anchor" href="#results-what-the-estimates-converge-to"></a>
+</h3>
+<p>With infinitely many animals, the sparse estimates have no variance
+but can still be biased. For the serial-sacrifice scenarios, the
+population mean concentration at each sampling time was calculated from
+10,000 virtual animals, and the sparse estimate was calculated from
+those means as from a data set’s, with sampling to 24 hours (as above)
+and extended to 48 and 72 hours (adding samples at 36, 48, 72 hours, up
+to the last time). With BLQ samples (the scenarios’ LLOQ, sampling to 24
+hours), the population mean counts BLQ samples as zero and is zero at a
+time with more than half of its samples BLQ, as
+<code><a href="../reference/sparse_mean.html">sparse_mean()</a></code> does. The fitted half-life is compared with
+the typical animal’s terminal half-life, the local half-life of the
+population mean curve at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mrow><mi>l</mi><mi>a</mi><mi>s</mi><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">t_{last}</annotation></semantics></math>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mn>2</mn></mrow><annotation encoding="application/x-tex">\log 2</annotation></semantics></math>
+divided by minus its log slope there), and the effective half-life that
+would extrapolate the true area after
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mrow><mi>l</mi><mi>a</mi><mi>s</mi><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">t_{last}</annotation></semantics></math>
+exactly. The bias of the AUC to infinity (% of the truth) is split into
+three parts that sum to it: the AUC to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mrow><mi>l</mi><mi>a</mi><mi>s</mi><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">t_{last}</annotation></semantics></math>
+(the linear trapezoidal rule, with the back-extrapolated
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>0</mn></msub><annotation encoding="application/x-tex">C_0</annotation></semantics></math>
+after an IV bolus), the mean at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mrow><mi>l</mi><mi>a</mi><mi>s</mi><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">t_{last}</annotation></semantics></math>,
+and the extrapolation with the fitted
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\lambda_z</annotation></semantics></math>.
+“Extrap.” is the true percentage of the AUC after
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mrow><mi>l</mi><mi>a</mi><mi>s</mi><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">t_{last}</annotation></semantics></math>.</p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="3%">
+<col width="5%">
+<col width="7%">
+<col width="5%">
+<col width="9%">
+<col width="7%">
+<col width="6%">
+<col width="5%">
+<col width="8%">
+<col width="7%">
+<col width="8%">
+<col width="7%">
+<col width="9%">
+<col width="7%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">Model</th>
+<th align="left">Route</th>
+<th align="left">Elimination</th>
+<th align="left">BLQ</th>
+<th align="right">Last time (hr)</th>
+<th align="right">HL typical</th>
+<th align="right">HL fitted</th>
+<th align="right">HL local</th>
+<th align="right">HL effective</th>
+<th align="right">Extrap. (%)</th>
+<th align="right">Bias AUClast</th>
+<th align="right">Bias Clast</th>
+<th align="right">Bias lambda.z</th>
+<th align="right">Bias total</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">1-cmt</td>
+<td align="left">oral</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">24</td>
+<td align="right">4.6</td>
+<td align="right">5.3</td>
+<td align="right">5.7</td>
+<td align="right">6.1</td>
+<td align="right">4.9</td>
+<td align="right">3.5</td>
+<td align="right">0.0</td>
+<td align="right">-0.7</td>
+<td align="right">2.8</td>
+</tr>
+<tr class="even">
+<td align="left">1-cmt</td>
+<td align="left">oral</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">48</td>
+<td align="right">4.6</td>
+<td align="right">6.3</td>
+<td align="right">6.8</td>
+<td align="right">7.3</td>
+<td align="right">0.4</td>
+<td align="right">4.2</td>
+<td align="right">0.0</td>
+<td align="right">-0.1</td>
+<td align="right">4.1</td>
+</tr>
+<tr class="odd">
+<td align="left">1-cmt</td>
+<td align="left">oral</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">72</td>
+<td align="right">4.6</td>
+<td align="right">7.1</td>
+<td align="right">7.9</td>
+<td align="right">8.3</td>
+<td align="right">0.0</td>
+<td align="right">4.4</td>
+<td align="right">0.0</td>
+<td align="right">0.0</td>
+<td align="right">4.4</td>
+</tr>
+<tr class="even">
+<td align="left">1-cmt</td>
+<td align="left">oral</td>
+<td align="left">fast</td>
+<td align="left">moderate</td>
+<td align="right">24</td>
+<td align="right">4.6</td>
+<td align="right">5.0</td>
+<td align="right">5.7</td>
+<td align="right">6.1</td>
+<td align="right">4.9</td>
+<td align="right">3.2</td>
+<td align="right">-0.4</td>
+<td align="right">-0.9</td>
+<td align="right">1.9</td>
+</tr>
+<tr class="odd">
+<td align="left">1-cmt</td>
+<td align="left">oral</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">24</td>
+<td align="right">9.9</td>
+<td align="right">10.4</td>
+<td align="right">11.0</td>
+<td align="right">11.9</td>
+<td align="right">22.7</td>
+<td align="right">1.2</td>
+<td align="right">0.0</td>
+<td align="right">-2.7</td>
+<td align="right">-1.5</td>
+</tr>
+<tr class="even">
+<td align="left">1-cmt</td>
+<td align="left">oral</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">48</td>
+<td align="right">9.9</td>
+<td align="right">11.6</td>
+<td align="right">12.2</td>
+<td align="right">13.2</td>
+<td align="right">6.0</td>
+<td align="right">2.0</td>
+<td align="right">0.0</td>
+<td align="right">-0.7</td>
+<td align="right">1.3</td>
+</tr>
+<tr class="odd">
+<td align="left">1-cmt</td>
+<td align="left">oral</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">72</td>
+<td align="right">9.9</td>
+<td align="right">12.6</td>
+<td align="right">13.4</td>
+<td align="right">14.4</td>
+<td align="right">1.8</td>
+<td align="right">2.7</td>
+<td align="right">0.0</td>
+<td align="right">-0.2</td>
+<td align="right">2.4</td>
+</tr>
+<tr class="even">
+<td align="left">1-cmt</td>
+<td align="left">oral</td>
+<td align="left">slow</td>
+<td align="left">moderate</td>
+<td align="right">24</td>
+<td align="right">9.9</td>
+<td align="right">9.4</td>
+<td align="right">11.0</td>
+<td align="right">11.9</td>
+<td align="right">22.7</td>
+<td align="right">0.2</td>
+<td align="right">-2.3</td>
+<td align="right">-4.7</td>
+<td align="right">-6.9</td>
+</tr>
+<tr class="odd">
+<td align="left">1-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">24</td>
+<td align="right">4.6</td>
+<td align="right">5.4</td>
+<td align="right">5.8</td>
+<td align="right">6.2</td>
+<td align="right">4.9</td>
+<td align="right">4.4</td>
+<td align="right">0.0</td>
+<td align="right">-0.7</td>
+<td align="right">3.7</td>
+</tr>
+<tr class="even">
+<td align="left">1-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">48</td>
+<td align="right">4.6</td>
+<td align="right">6.3</td>
+<td align="right">6.9</td>
+<td align="right">7.3</td>
+<td align="right">0.4</td>
+<td align="right">5.1</td>
+<td align="right">0.0</td>
+<td align="right">-0.1</td>
+<td align="right">5.0</td>
+</tr>
+<tr class="odd">
+<td align="left">1-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">72</td>
+<td align="right">4.6</td>
+<td align="right">7.1</td>
+<td align="right">7.8</td>
+<td align="right">8.1</td>
+<td align="right">0.0</td>
+<td align="right">5.2</td>
+<td align="right">0.0</td>
+<td align="right">0.0</td>
+<td align="right">5.2</td>
+</tr>
+<tr class="even">
+<td align="left">1-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">fast</td>
+<td align="left">moderate</td>
+<td align="right">24</td>
+<td align="right">4.6</td>
+<td align="right">5.1</td>
+<td align="right">5.8</td>
+<td align="right">6.2</td>
+<td align="right">4.9</td>
+<td align="right">4.1</td>
+<td align="right">-0.4</td>
+<td align="right">-0.9</td>
+<td align="right">2.8</td>
+</tr>
+<tr class="odd">
+<td align="left">1-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">24</td>
+<td align="right">9.9</td>
+<td align="right">10.5</td>
+<td align="right">10.9</td>
+<td align="right">11.8</td>
+<td align="right">22.3</td>
+<td align="right">1.6</td>
+<td align="right">0.0</td>
+<td align="right">-2.5</td>
+<td align="right">-0.9</td>
+</tr>
+<tr class="even">
+<td align="left">1-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">48</td>
+<td align="right">9.9</td>
+<td align="right">11.5</td>
+<td align="right">12.2</td>
+<td align="right">13.1</td>
+<td align="right">5.9</td>
+<td align="right">2.3</td>
+<td align="right">0.0</td>
+<td align="right">-0.7</td>
+<td align="right">1.6</td>
+</tr>
+<tr class="odd">
+<td align="left">1-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">72</td>
+<td align="right">9.9</td>
+<td align="right">12.5</td>
+<td align="right">13.3</td>
+<td align="right">14.3</td>
+<td align="right">1.7</td>
+<td align="right">2.9</td>
+<td align="right">0.0</td>
+<td align="right">-0.2</td>
+<td align="right">2.7</td>
+</tr>
+<tr class="even">
+<td align="left">1-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">slow</td>
+<td align="left">moderate</td>
+<td align="right">24</td>
+<td align="right">9.9</td>
+<td align="right">9.5</td>
+<td align="right">10.9</td>
+<td align="right">11.8</td>
+<td align="right">22.3</td>
+<td align="right">0.5</td>
+<td align="right">-2.3</td>
+<td align="right">-4.4</td>
+<td align="right">-6.2</td>
+</tr>
+<tr class="odd">
+<td align="left">2-cmt</td>
+<td align="left">oral</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">24</td>
+<td align="right">4.6</td>
+<td align="right">5.5</td>
+<td align="right">6.0</td>
+<td align="right">6.5</td>
+<td align="right">4.0</td>
+<td align="right">4.0</td>
+<td align="right">0.0</td>
+<td align="right">-0.6</td>
+<td align="right">3.4</td>
+</tr>
+<tr class="even">
+<td align="left">2-cmt</td>
+<td align="left">oral</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">48</td>
+<td align="right">4.6</td>
+<td align="right">6.6</td>
+<td align="right">7.3</td>
+<td align="right">7.8</td>
+<td align="right">0.4</td>
+<td align="right">4.5</td>
+<td align="right">0.0</td>
+<td align="right">-0.1</td>
+<td align="right">4.5</td>
+</tr>
+<tr class="odd">
+<td align="left">2-cmt</td>
+<td align="left">oral</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">72</td>
+<td align="right">4.6</td>
+<td align="right">7.6</td>
+<td align="right">8.4</td>
+<td align="right">9.0</td>
+<td align="right">0.1</td>
+<td align="right">4.7</td>
+<td align="right">0.0</td>
+<td align="right">0.0</td>
+<td align="right">4.6</td>
+</tr>
+<tr class="even">
+<td align="left">2-cmt</td>
+<td align="left">oral</td>
+<td align="left">fast</td>
+<td align="left">moderate</td>
+<td align="right">24</td>
+<td align="right">4.6</td>
+<td align="right">5.2</td>
+<td align="right">6.0</td>
+<td align="right">6.5</td>
+<td align="right">4.0</td>
+<td align="right">3.8</td>
+<td align="right">-0.3</td>
+<td align="right">-0.8</td>
+<td align="right">2.7</td>
+</tr>
+<tr class="odd">
+<td align="left">2-cmt</td>
+<td align="left">oral</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">24</td>
+<td align="right">9.9</td>
+<td align="right">10.6</td>
+<td align="right">11.2</td>
+<td align="right">12.5</td>
+<td align="right">21.3</td>
+<td align="right">1.7</td>
+<td align="right">0.0</td>
+<td align="right">-3.2</td>
+<td align="right">-1.6</td>
+</tr>
+<tr class="even">
+<td align="left">2-cmt</td>
+<td align="left">oral</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">48</td>
+<td align="right">9.9</td>
+<td align="right">12.1</td>
+<td align="right">13.0</td>
+<td align="right">14.2</td>
+<td align="right">6.1</td>
+<td align="right">2.3</td>
+<td align="right">0.0</td>
+<td align="right">-0.9</td>
+<td align="right">1.4</td>
+</tr>
+<tr class="odd">
+<td align="left">2-cmt</td>
+<td align="left">oral</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">72</td>
+<td align="right">9.9</td>
+<td align="right">13.4</td>
+<td align="right">14.5</td>
+<td align="right">15.8</td>
+<td align="right">2.0</td>
+<td align="right">2.9</td>
+<td align="right">0.0</td>
+<td align="right">-0.3</td>
+<td align="right">2.6</td>
+</tr>
+<tr class="even">
+<td align="left">2-cmt</td>
+<td align="left">oral</td>
+<td align="left">slow</td>
+<td align="left">moderate</td>
+<td align="right">24</td>
+<td align="right">9.9</td>
+<td align="right">9.3</td>
+<td align="right">11.2</td>
+<td align="right">12.5</td>
+<td align="right">21.3</td>
+<td align="right">0.7</td>
+<td align="right">-2.1</td>
+<td align="right">-5.5</td>
+<td align="right">-6.8</td>
+</tr>
+<tr class="odd">
+<td align="left">2-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">24</td>
+<td align="right">4.6</td>
+<td align="right">5.5</td>
+<td align="right">6.0</td>
+<td align="right">6.6</td>
+<td align="right">3.9</td>
+<td align="right">5.4</td>
+<td align="right">0.0</td>
+<td align="right">-0.6</td>
+<td align="right">4.8</td>
+</tr>
+<tr class="even">
+<td align="left">2-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">48</td>
+<td align="right">4.6</td>
+<td align="right">6.7</td>
+<td align="right">7.4</td>
+<td align="right">8.0</td>
+<td align="right">0.4</td>
+<td align="right">5.9</td>
+<td align="right">0.0</td>
+<td align="right">-0.1</td>
+<td align="right">5.8</td>
+</tr>
+<tr class="odd">
+<td align="left">2-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">fast</td>
+<td align="left">none</td>
+<td align="right">72</td>
+<td align="right">4.6</td>
+<td align="right">7.7</td>
+<td align="right">8.6</td>
+<td align="right">9.2</td>
+<td align="right">0.1</td>
+<td align="right">6.0</td>
+<td align="right">0.0</td>
+<td align="right">0.0</td>
+<td align="right">6.0</td>
+</tr>
+<tr class="even">
+<td align="left">2-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">fast</td>
+<td align="left">moderate</td>
+<td align="right">24</td>
+<td align="right">4.6</td>
+<td align="right">5.3</td>
+<td align="right">6.0</td>
+<td align="right">6.6</td>
+<td align="right">3.9</td>
+<td align="right">5.2</td>
+<td align="right">-0.3</td>
+<td align="right">-0.8</td>
+<td align="right">4.2</td>
+</tr>
+<tr class="odd">
+<td align="left">2-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">24</td>
+<td align="right">9.9</td>
+<td align="right">10.7</td>
+<td align="right">11.3</td>
+<td align="right">12.5</td>
+<td align="right">20.8</td>
+<td align="right">2.3</td>
+<td align="right">0.0</td>
+<td align="right">-3.1</td>
+<td align="right">-0.8</td>
+</tr>
+<tr class="even">
+<td align="left">2-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">48</td>
+<td align="right">9.9</td>
+<td align="right">12.1</td>
+<td align="right">13.0</td>
+<td align="right">14.2</td>
+<td align="right">6.0</td>
+<td align="right">3.0</td>
+<td align="right">0.0</td>
+<td align="right">-0.9</td>
+<td align="right">2.1</td>
+</tr>
+<tr class="odd">
+<td align="left">2-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">slow</td>
+<td align="left">none</td>
+<td align="right">72</td>
+<td align="right">9.9</td>
+<td align="right">13.4</td>
+<td align="right">14.5</td>
+<td align="right">15.8</td>
+<td align="right">2.0</td>
+<td align="right">3.5</td>
+<td align="right">0.0</td>
+<td align="right">-0.3</td>
+<td align="right">3.2</td>
+</tr>
+<tr class="even">
+<td align="left">2-cmt</td>
+<td align="left">IV bolus</td>
+<td align="left">slow</td>
+<td align="left">moderate</td>
+<td align="right">24</td>
+<td align="right">9.9</td>
+<td align="right">9.3</td>
+<td align="right">11.3</td>
+<td align="right">12.5</td>
+<td align="right">20.8</td>
+<td align="right">1.4</td>
+<td align="right">-1.9</td>
+<td align="right">-5.4</td>
+<td align="right">-6.0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
 <h3 id="findings">Findings<a class="anchor" aria-label="anchor" href="#findings"></a>
 </h3>
 <p><strong>Coverage of the AUC to infinity.</strong> With fast
@@ -6876,6 +7461,35 @@ and a better fit of
 does not remove it: it comes from the late means, where BLQ samples
 count as zero, and from the mean profile ending earlier, when more than
 half of a time’s samples are BLQ.</p>
+<p><strong>What the estimates converge to.</strong> With infinitely many
+animals, the AUC to infinity of the profile’s scenario (two
+compartments, oral, slow elimination) was biased by -1.6% without and
+-6.8% with BLQ samples, against -1.7% and -6.9% simulated with 100
+animals per time: the bias with many animals is the estimator’s. Without
+BLQ samples, the fitted half-life was longer than the typical animal’s
+terminal half-life but shorter than the local half-life of the mean
+curve at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mrow><mi>l</mi><mi>a</mi><mi>s</mi><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">t_{last}</annotation></semantics></math>,
+because the fit spans several times while the mean of animals with
+different elimination rates declines ever more slowly; the effective
+half-life of the tail was longer still. So the extrapolation
+underestimated the area after
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mrow><mi>l</mi><mi>a</mi><mi>s</mi><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">t_{last}</annotation></semantics></math>,
+a bias of -3.2 to -0.6% of the AUC with sampling to 24 hours. Sampling
+longer shrank that part (to -0.31 to -0.01% with sampling to 72 hours)
+as less of the AUC was extrapolated, but by 72 hours the total bias was
+larger in every scenario: the linear trapezoidal rule overestimated the
+area more over the long gaps of the extended designs (24 to 48 and 48 to
+72 hours), and the AUC to infinity was biased high by 2.4 to 6.0% with
+sampling to 72 hours, against -1.6 to 4.8% with sampling to 24 hours.
+The fitted half-life also moved further from the typical animal’s with
+longer sampling (for that scenario, 10.6, 12.1, and 13.4 hours with
+sampling to 24, 48, and 72 hours, against 9.9 hours), so the half-life
+of the mean profile is a property of the design as much as of the drug.
+With BLQ samples, counting them as zero lowered the mean at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mrow><mi>l</mi><mi>a</mi><mi>s</mi><mi>t</mi></mrow></msub><annotation encoding="application/x-tex">t_{last}</annotation></semantics></math>
+and steepened the fitted slope; these two parts made up 65 to 83% of the
+bias that BLQ samples added.</p>
 <p><strong>Published estimators with three or four animals per
 time.</strong> Without BLQ samples, no interval was best everywhere.
 With three animals per time, the delta method covered 91.5 to 95.8%,
@@ -7377,9 +7991,11 @@ is imprecise, as for the AUMC with slow elimination; and the arithmetic
 mean profile of animals with different elimination rates is not
 monoexponential, so the extrapolation
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mrow><mi>l</mi><mi>a</mi><mi>s</mi><mi>t</mi></mrow></msub><mi>/</mi><msub><mi>λ</mi><mi>z</mi></msub></mrow><annotation encoding="application/x-tex">C_{last}/\lambda_z</annotation></semantics></math>
-is itself biased for the population mean curve, which is part of why the
-AUMC to infinity is underestimated. Where the extrapolated area is
-large, sampling longer remains the better remedy.</p>
+is itself biased for the population mean curve (a bias of -3.2 to -0.6%
+of the AUC with infinitely many animals and sampling to 24 hours), which
+is part of why the AUMC to infinity is underestimated. Where the
+extrapolated area is large, sampling longer, with no long gaps between
+the late times, remains the better remedy.</p>
 <div class="section level3">
 <h3 id="extensions-beyond-the-published-methods">Extensions beyond the published methods<a class="anchor" aria-label="anchor" href="#extensions-beyond-the-published-methods"></a>
 </h3>

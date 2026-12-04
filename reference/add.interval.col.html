@@ -84,7 +84,8 @@
 <span>  formula <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  formula_note <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  tier <span class="op">=</span> <span class="st">"uncommon"</span>,</span>
-<span>  selection <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  selection <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  historical_names <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -235,6 +236,21 @@ one.</p></dd>
 
 </dl></dd>
 
+
+<dt id="arg-historical-names">historical_names<a class="anchor" aria-label="anchor" href="#arg-historical-names"></a></dt>
+<dd><p>Earlier names of the parameter (a character
+vector):  each is registered as an alias of the parameter, a copy that
+calculates the same value under the old name, and a request for one warns
+(<code>pknca_warning_deprecated_parameter</code>); the old name keeps working.  A
+name may not be a parameter, an earlier name of another parameter, or
+given twice (<code>pknca_error_historical_name_conflict</code>), and the names must
+be non-empty and not <code>NA</code> (<code>pknca_error_historical_names_invalid</code>).
+<code>NULL</code> (the default) keeps the earlier names the parameter already has,
+so registering it again does not drop them.  Registering a parameter
+under a name that is an earlier name of another parameter replaces the
+alias for the session, with a <code>pknca_message_historical_name_replaced</code>
+message.  See <code><a href="pknca_parameter_renames.html">pknca_parameter_renames()</a></code>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -379,6 +395,8 @@ vignette "Secondary parameters".</p></dd>
 <code><a href="pknca_concepts.html">pknca_concepts()</a></code>,
 <code><a href="pknca_interval_table.html">pknca_interval_table()</a></code>,
 <code><a href="pknca_match_route.html">pknca_match_route()</a></code>,
+<code><a href="pknca_parameter_renames.html">pknca_parameter_renames()</a></code>,
+<code><a href="pknca_parameter_rules.html">pknca_parameter_rules()</a></code>,
 <code><a href="pknca_parameter_table.html">pknca_parameter_table()</a></code>,
 <code><a href="pknca_presets.html">pknca_presets()</a></code>,
 <code><a href="pknca_ref.html">pknca_ref()</a></code></p></div>

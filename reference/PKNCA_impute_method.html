@@ -135,10 +135,11 @@
 
 
 <dt id="arg-max-shift">max_shift<a class="anchor" aria-label="anchor" href="#arg-max-shift"></a></dt>
-<dd><p>The maximum amount of time to shift a concentration forward
-(defaults to 5% of the interval duration, i.e. <code>0.05*(end - start)</code>, if
-<code>is.finite(end)</code>, and when <code>is.infinite(end)</code>, defaults to 5% of the time
-from start to <code>max(time)</code>)</p></dd>
+<dd><p>The maximum amount of time to shift a concentration forward,
+measured back from <code>start</code> (so a predose sample is shifted when
+<code>start - time &lt;= max_shift</code>).  Defaults to 5% of the interval duration,
+i.e. <code>0.05*(end - start)</code>, if <code>is.finite(end)</code>, and when
+<code>is.infinite(end)</code>, defaults to 5% of the time from start to <code>max(time)</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

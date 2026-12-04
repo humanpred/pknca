@@ -128,7 +128,11 @@ the within-formulation variances are estimated).</p></dd>
 <code>model</code>, (for lmer/anova/isc) <code>ref_var</code>/<code>test_var</code> within-formulation
 ANOVA variances, and (for isc with repeated measures) <code>fda</code>, the FDA
 mixed-model estimates.  The endpoint's measurement units are attached as a <code>units</code>
-attribute (<code>NULL</code> when not provided).</p>
+attribute (<code>NULL</code> when not provided).  An endpoint with fewer than two
+subjects, or without values for both the reference and a test
+formulation, stops with an error of class <code>pknca_error_be_not_estimable</code>
+before any model is fit, as does a mixed model that <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer()</a></code> cannot
+fit (with the <code>lme4</code> error as its parent).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

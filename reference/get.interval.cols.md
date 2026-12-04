@@ -31,6 +31,8 @@ Other Interval specifications:
 [`pknca_concepts()`](https://humanpred.github.io/pknca/reference/pknca_concepts.md),
 [`pknca_interval_table()`](https://humanpred.github.io/pknca/reference/pknca_interval_table.md),
 [`pknca_match_route()`](https://humanpred.github.io/pknca/reference/pknca_match_route.md),
+[`pknca_parameter_renames()`](https://humanpred.github.io/pknca/reference/pknca_parameter_renames.md),
+[`pknca_parameter_rules()`](https://humanpred.github.io/pknca/reference/pknca_parameter_rules.md),
 [`pknca_parameter_table()`](https://humanpred.github.io/pknca/reference/pknca_parameter_table.md),
 [`pknca_presets()`](https://humanpred.github.io/pknca/reference/pknca_presets.md),
 [`pknca_ref()`](https://humanpred.github.io/pknca/reference/pknca_ref.md)
@@ -1192,6 +1194,9 @@ get.interval.cols()
 #> $aucivpbext.int.last$selection
 #> list()
 #> 
+#> $aucivpbext.int.last$historical_names
+#> [1] "aucivpbextint.last"
+#> 
 #> 
 #> $aucivpbext.int.all
 #> $aucivpbext.int.all$FUN
@@ -1246,6 +1251,9 @@ get.interval.cols()
 #> 
 #> $aucivpbext.int.all$selection
 #> list()
+#> 
+#> $aucivpbext.int.all$historical_names
+#> [1] "aucivpbextint.all"
 #> 
 #> 
 #> $aumcivint.last
@@ -2975,6 +2983,9 @@ get.interval.cols()
 #> $cav.last$selection
 #> list()
 #> 
+#> $cav.last$historical_names
+#> [1] "cav"
+#> 
 #> 
 #> $cav.int.last
 #> $cav.int.last$FUN
@@ -3755,6 +3766,9 @@ get.interval.cols()
 #> $count.conc$selection
 #> list()
 #> 
+#> $count.conc$historical_names
+#> [1] "count_conc"
+#> 
 #> 
 #> $count.conc.measured
 #> $count.conc.measured$FUN
@@ -3804,6 +3818,9 @@ get.interval.cols()
 #> 
 #> $count.conc.measured$selection
 #> list()
+#> 
+#> $count.conc.measured$historical_names
+#> [1] "count_conc_measured"
 #> 
 #> 
 #> $totdose
@@ -4361,6 +4378,9 @@ get.interval.cols()
 #> [1] TRUE
 #> 
 #> 
+#> $clr.inf.obs$historical_names
+#> [1] "clr.obs"
+#> 
 #> 
 #> $clr.inf.pred
 #> $clr.inf.pred$FUN
@@ -4418,6 +4438,9 @@ get.interval.cols()
 #> $clr.inf.pred$selection$secondary
 #> [1] TRUE
 #> 
+#> 
+#> $clr.inf.pred$historical_names
+#> [1] "clr.pred"
 #> 
 #> 
 #> $fe
@@ -5313,6 +5336,9 @@ get.interval.cols()
 #> $time.above$selection
 #> list()
 #> 
+#> $time.above$historical_names
+#> [1] "time_above"
+#> 
 #> 
 #> $aucivlast
 #> $aucivlast$FUN
@@ -5690,6 +5716,9 @@ get.interval.cols()
 #> $aucivpbext.last$selection
 #> list()
 #> 
+#> $aucivpbext.last$historical_names
+#> [1] "aucivpbextlast"
+#> 
 #> 
 #> $aucivpbext.all
 #> $aucivpbext.all$FUN
@@ -5744,6 +5773,9 @@ get.interval.cols()
 #> 
 #> $aucivpbext.all$selection
 #> list()
+#> 
+#> $aucivpbext.all$historical_names
+#> [1] "aucivpbextall"
 #> 
 #> 
 #> $aumcivlast
@@ -6619,6 +6651,9 @@ get.interval.cols()
 #> $tobit.residual$selection
 #> list()
 #> 
+#> $tobit.residual$historical_names
+#> [1] "tobit_residual"
+#> 
 #> 
 #> $adj.tobit.residual
 #> $adj.tobit.residual$FUN
@@ -6669,6 +6704,9 @@ get.interval.cols()
 #> $adj.tobit.residual$selection
 #> list()
 #> 
+#> $adj.tobit.residual$historical_names
+#> [1] "adj_tobit_residual"
+#> 
 #> 
 #> $lambda.z.n.points.blq
 #> $lambda.z.n.points.blq$FUN
@@ -6718,6 +6756,9 @@ get.interval.cols()
 #> 
 #> $lambda.z.n.points.blq$selection
 #> list()
+#> 
+#> $lambda.z.n.points.blq$historical_names
+#> [1] "lambda.z.n.points_blq"
 #> 
 #> 
 #> $thalf.eff.last
@@ -9692,6 +9733,9 @@ get.interval.cols()
 #> $aucivpbext.inf.obs$selection
 #> list()
 #> 
+#> $aucivpbext.inf.obs$historical_names
+#> [1] "aucivpbextinf.obs"
+#> 
 #> 
 #> $aucivpbext.inf.pred
 #> $aucivpbext.inf.pred$FUN
@@ -9746,6 +9790,9 @@ get.interval.cols()
 #> 
 #> $aucivpbext.inf.pred$selection
 #> list()
+#> 
+#> $aucivpbext.inf.pred$historical_names
+#> [1] "aucivpbextinf.pred"
 #> 
 #> 
 #> $aumcivint.inf.pred
@@ -10205,6 +10252,9 @@ get.interval.cols()
 #> $aucpext.inf.obs$selection
 #> list()
 #> 
+#> $aucpext.inf.obs$historical_names
+#> [1] "aucpext.obs"
+#> 
 #> 
 #> $aucpext.inf.pred
 #> $aucpext.inf.pred$FUN
@@ -10256,6 +10306,9 @@ get.interval.cols()
 #> 
 #> $aucpext.inf.pred$selection
 #> list()
+#> 
+#> $aucpext.inf.pred$historical_names
+#> [1] "aucpext.pred"
 #> 
 #> 
 #> $kel.iv.all
@@ -10427,6 +10480,9 @@ get.interval.cols()
 #> $cl.inf.obs$selection
 #> list()
 #> 
+#> $cl.inf.obs$historical_names
+#> [1] "cl.obs"
+#> 
 #> 
 #> $cl.inf.pred
 #> $cl.inf.pred$FUN
@@ -10492,6 +10548,9 @@ get.interval.cols()
 #> 
 #> $cl.inf.pred$selection
 #> list()
+#> 
+#> $cl.inf.pred$historical_names
+#> [1] "cl.pred"
 #> 
 #> 
 #> $cl.int.inf.obs
@@ -10649,6 +10708,9 @@ get.interval.cols()
 #> $cl.iv.inf.obs$selection
 #> list()
 #> 
+#> $cl.iv.inf.obs$historical_names
+#> [1] "cl.iv.obs"
+#> 
 #> 
 #> $cl.iv.inf.pred
 #> $cl.iv.inf.pred$FUN
@@ -10700,6 +10762,9 @@ get.interval.cols()
 #> 
 #> $cl.iv.inf.pred$selection
 #> list()
+#> 
+#> $cl.iv.inf.pred$historical_names
+#> [1] "cl.iv.pred"
 #> 
 #> 
 #> $cl.ivint.inf.pred
@@ -10876,6 +10941,9 @@ get.interval.cols()
 #> [1] TRUE
 #> 
 #> 
+#> $f.inf.obs$historical_names
+#> [1] "f.obs"
+#> 
 #> 
 #> $f.inf.pred
 #> $f.inf.pred$FUN
@@ -10946,6 +11014,9 @@ get.interval.cols()
 #> $f.inf.pred$selection$secondary
 #> [1] TRUE
 #> 
+#> 
+#> $f.inf.pred$historical_names
+#> [1] "f.pred"
 #> 
 #> 
 #> $f.int.inf.obs
@@ -11018,6 +11089,9 @@ get.interval.cols()
 #> [1] TRUE
 #> 
 #> 
+#> $f.int.inf.obs$historical_names
+#> [1] "f.int.obs"
+#> 
 #> 
 #> $f.int.inf.pred
 #> $f.int.inf.pred$FUN
@@ -11089,6 +11163,9 @@ get.interval.cols()
 #> [1] TRUE
 #> 
 #> 
+#> $f.int.inf.pred$historical_names
+#> [1] "f.int.pred"
+#> 
 #> 
 #> $mrt.inf.obs
 #> $mrt.inf.obs$FUN
@@ -11158,6 +11235,9 @@ get.interval.cols()
 #> $mrt.inf.obs$selection
 #> list()
 #> 
+#> $mrt.inf.obs$historical_names
+#> [1] "mrt.obs"
+#> 
 #> 
 #> $mrt.inf.pred
 #> $mrt.inf.pred$FUN
@@ -11226,6 +11306,9 @@ get.interval.cols()
 #> 
 #> $mrt.inf.pred$selection
 #> list()
+#> 
+#> $mrt.inf.pred$historical_names
+#> [1] "mrt.pred"
 #> 
 #> 
 #> $mrt.int.inf.obs
@@ -11392,6 +11475,9 @@ get.interval.cols()
 #> $mrt.iv.inf.obs$selection
 #> list()
 #> 
+#> $mrt.iv.inf.obs$historical_names
+#> [1] "mrt.iv.obs"
+#> 
 #> 
 #> $mrt.iv.inf.pred
 #> $mrt.iv.inf.pred$FUN
@@ -11446,6 +11532,9 @@ get.interval.cols()
 #> 
 #> $mrt.iv.inf.pred$selection
 #> list()
+#> 
+#> $mrt.iv.inf.pred$historical_names
+#> [1] "mrt.iv.pred"
 #> 
 #> 
 #> $mrt.ivint.inf.pred
@@ -11617,6 +11706,9 @@ get.interval.cols()
 #> [1] "multiple"     "steady_state"
 #> 
 #> 
+#> $mrt.md.inf.obs$historical_names
+#> [1] "mrt.md.obs"
+#> 
 #> 
 #> $mrt.md.inf.pred
 #> $mrt.md.inf.pred$FUN
@@ -11676,6 +11768,9 @@ get.interval.cols()
 #> $mrt.md.inf.pred$selection$dosing
 #> [1] "multiple"     "steady_state"
 #> 
+#> 
+#> $mrt.md.inf.pred$historical_names
+#> [1] "mrt.md.pred"
 #> 
 #> 
 #> $mrt.ivmd.inf.obs
@@ -11737,6 +11832,9 @@ get.interval.cols()
 #> [1] "multiple"     "steady_state"
 #> 
 #> 
+#> $mrt.ivmd.inf.obs$historical_names
+#> [1] "mrt.ivmd.obs"
+#> 
 #> 
 #> $mrt.ivmd.inf.pred
 #> $mrt.ivmd.inf.pred$FUN
@@ -11796,6 +11894,9 @@ get.interval.cols()
 #> $mrt.ivmd.inf.pred$selection$dosing
 #> [1] "multiple"     "steady_state"
 #> 
+#> 
+#> $mrt.ivmd.inf.pred$historical_names
+#> [1] "mrt.ivmd.pred"
 #> 
 #> 
 #> $vz.inf.obs
@@ -11863,6 +11964,9 @@ get.interval.cols()
 #> $vz.inf.obs$selection
 #> list()
 #> 
+#> $vz.inf.obs$historical_names
+#> [1] "vz.obs"
+#> 
 #> 
 #> $vz.inf.pred
 #> $vz.inf.pred$FUN
@@ -11928,6 +12032,9 @@ get.interval.cols()
 #> 
 #> $vz.inf.pred$selection
 #> list()
+#> 
+#> $vz.inf.pred$historical_names
+#> [1] "vz.pred"
 #> 
 #> 
 #> $vz.int.inf.obs
@@ -12085,6 +12192,9 @@ get.interval.cols()
 #> $vz.iv.inf.obs$selection
 #> list()
 #> 
+#> $vz.iv.inf.obs$historical_names
+#> [1] "vz.iv.obs"
+#> 
 #> 
 #> $vz.iv.inf.pred
 #> $vz.iv.inf.pred$FUN
@@ -12136,6 +12246,9 @@ get.interval.cols()
 #> 
 #> $vz.iv.inf.pred$selection
 #> list()
+#> 
+#> $vz.iv.inf.pred$historical_names
+#> [1] "vz.iv.pred"
 #> 
 #> 
 #> $vz.ivint.inf.pred
@@ -12365,6 +12478,9 @@ get.interval.cols()
 #> $vss.inf.obs$selection
 #> list()
 #> 
+#> $vss.inf.obs$historical_names
+#> [1] "vss.obs"
+#> 
 #> 
 #> $vss.inf.pred
 #> $vss.inf.pred$FUN
@@ -12434,6 +12550,9 @@ get.interval.cols()
 #> $vss.inf.pred$selection
 #> list()
 #> 
+#> $vss.inf.pred$historical_names
+#> [1] "vss.pred"
+#> 
 #> 
 #> $vss.iv.inf.obs
 #> $vss.iv.inf.obs$FUN
@@ -12489,6 +12608,9 @@ get.interval.cols()
 #> $vss.iv.inf.obs$selection
 #> list()
 #> 
+#> $vss.iv.inf.obs$historical_names
+#> [1] "vss.iv.obs"
+#> 
 #> 
 #> $vss.iv.inf.pred
 #> $vss.iv.inf.pred$FUN
@@ -12543,6 +12665,9 @@ get.interval.cols()
 #> 
 #> $vss.iv.inf.pred$selection
 #> list()
+#> 
+#> $vss.iv.inf.pred$historical_names
+#> [1] "vss.iv.pred"
 #> 
 #> 
 #> $vss.md.inf.obs
@@ -12601,6 +12726,9 @@ get.interval.cols()
 #> [1] "multiple"     "steady_state"
 #> 
 #> 
+#> $vss.md.inf.obs$historical_names
+#> [1] "vss.md.obs"
+#> 
 #> 
 #> $vss.md.inf.pred
 #> $vss.md.inf.pred$FUN
@@ -12657,6 +12785,9 @@ get.interval.cols()
 #> $vss.md.inf.pred$selection$dosing
 #> [1] "multiple"     "steady_state"
 #> 
+#> 
+#> $vss.md.inf.pred$historical_names
+#> [1] "vss.md.pred"
 #> 
 #> 
 #> $vss.ivmd.inf.obs
@@ -12715,6 +12846,9 @@ get.interval.cols()
 #> [1] "multiple"     "steady_state"
 #> 
 #> 
+#> $vss.ivmd.inf.obs$historical_names
+#> [1] "vss.ivmd.obs"
+#> 
 #> 
 #> $vss.ivmd.inf.pred
 #> $vss.ivmd.inf.pred$FUN
@@ -12771,6 +12905,9 @@ get.interval.cols()
 #> $vss.ivmd.inf.pred$selection$dosing
 #> [1] "multiple"     "steady_state"
 #> 
+#> 
+#> $vss.ivmd.inf.pred$historical_names
+#> [1] "vss.ivmd.pred"
 #> 
 #> 
 #> $vss.int.inf.obs
@@ -13374,6 +13511,9 @@ get.interval.cols()
 #> $thalf.eff.inf.obs$selection
 #> list()
 #> 
+#> $thalf.eff.inf.obs$historical_names
+#> [1] "thalf.eff.obs"
+#> 
 #> 
 #> $thalf.eff.inf.pred
 #> $thalf.eff.inf.pred$FUN
@@ -13425,6 +13565,9 @@ get.interval.cols()
 #> 
 #> $thalf.eff.inf.pred$selection
 #> list()
+#> 
+#> $thalf.eff.inf.pred$historical_names
+#> [1] "thalf.eff.pred"
 #> 
 #> 
 #> $thalf.eff.int.inf.pred
@@ -13582,6 +13725,9 @@ get.interval.cols()
 #> $thalf.eff.iv.inf.obs$selection
 #> list()
 #> 
+#> $thalf.eff.iv.inf.obs$historical_names
+#> [1] "thalf.eff.iv.obs"
+#> 
 #> 
 #> $thalf.eff.iv.inf.pred
 #> $thalf.eff.iv.inf.pred$FUN
@@ -13633,6 +13779,9 @@ get.interval.cols()
 #> 
 #> $thalf.eff.iv.inf.pred$selection
 #> list()
+#> 
+#> $thalf.eff.iv.inf.pred$historical_names
+#> [1] "thalf.eff.iv.pred"
 #> 
 #> 
 #> $thalf.eff.ivint.inf.pred
@@ -13790,6 +13939,9 @@ get.interval.cols()
 #> $kel.inf.obs$selection
 #> list()
 #> 
+#> $kel.inf.obs$historical_names
+#> [1] "kel.obs"
+#> 
 #> 
 #> $kel.inf.pred
 #> $kel.inf.pred$FUN
@@ -13841,6 +13993,9 @@ get.interval.cols()
 #> 
 #> $kel.inf.pred$selection
 #> list()
+#> 
+#> $kel.inf.pred$historical_names
+#> [1] "kel.pred"
 #> 
 #> 
 #> $kel.iv.inf.obs
@@ -13894,6 +14049,9 @@ get.interval.cols()
 #> $kel.iv.inf.obs$selection
 #> list()
 #> 
+#> $kel.iv.inf.obs$historical_names
+#> [1] "kel.iv.obs"
+#> 
 #> 
 #> $kel.iv.inf.pred
 #> $kel.iv.inf.pred$FUN
@@ -13945,6 +14103,9 @@ get.interval.cols()
 #> 
 #> $kel.iv.inf.pred$selection
 #> list()
+#> 
+#> $kel.iv.inf.pred$historical_names
+#> [1] "kel.iv.pred"
 #> 
 #> 
 #> $kel.int.inf.obs
@@ -14835,6 +14996,9 @@ get.interval.cols()
 #> $cav.last.dn$selection
 #> list()
 #> 
+#> $cav.last.dn$historical_names
+#> [1] "cav.dn"
+#> 
 #> 
 #> $ctrough.dn
 #> $ctrough.dn$FUN
@@ -14888,6 +15052,4312 @@ get.interval.cols()
 #> list()
 #> 
 #> 
+#> $ratio.aucall
+#> $ratio.aucall$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucall$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucall$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucall$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucall$pretty_name
+#> [1] "Ratio of AUCall to reference"
+#> 
+#> $ratio.aucall$desc
+#> [1] "Ratio of AUCall to reference"
+#> 
+#> $ratio.aucall$formalsmap
+#> $ratio.aucall$formalsmap$test
+#> [1] "aucall"
+#> 
+#> $ratio.aucall$formalsmap$reference
+#> $param
+#> [1] "aucall"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucall$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucall$depends
+#> [1] "aucall"
+#> 
+#> $ratio.aucall$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucall$pptestcd_cdisc
+#> [1] "ratio.aucall"
+#> 
+#> $ratio.aucall$pptest_cdisc
+#> [1] "Ratio of AUCall to Reference"
+#> 
+#> $ratio.aucall$formula
+#> NULL
+#> 
+#> $ratio.aucall$formula_note
+#> NULL
+#> 
+#> $ratio.aucall$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucall$selection
+#> $ratio.aucall$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.aucivint.last
+#> $ratio.aucivint.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucivint.last$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucivint.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucivint.last$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucivint.last$pretty_name
+#> [1] "Ratio of AUCint,last (IV dosing) to reference"
+#> 
+#> $ratio.aucivint.last$desc
+#> [1] "Ratio of aucivint.last to reference"
+#> 
+#> $ratio.aucivint.last$formalsmap
+#> $ratio.aucivint.last$formalsmap$test
+#> [1] "aucivint.last"
+#> 
+#> $ratio.aucivint.last$formalsmap$reference
+#> $param
+#> [1] "aucivint.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucivint.last$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucivint.last$depends
+#> [1] "aucivint.last"
+#> 
+#> $ratio.aucivint.last$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucivint.last$pptestcd_cdisc
+#> [1] "ratio.aucivint.last"
+#> 
+#> $ratio.aucivint.last$pptest_cdisc
+#> [1] "Ratio of aucivint.last to Reference"
+#> 
+#> $ratio.aucivint.last$formula
+#> NULL
+#> 
+#> $ratio.aucivint.last$formula_note
+#> NULL
+#> 
+#> $ratio.aucivint.last$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucivint.last$selection
+#> $ratio.aucivint.last$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> $ratio.aucivint.last$selection$route
+#> [1] "iv_bolus"
+#> 
+#> 
+#> 
+#> $ratio.aucivint.all
+#> $ratio.aucivint.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucivint.all$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucivint.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucivint.all$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucivint.all$pretty_name
+#> [1] "Ratio of AUCint,all (IV dosing) to reference"
+#> 
+#> $ratio.aucivint.all$desc
+#> [1] "Ratio of aucivint.all to reference"
+#> 
+#> $ratio.aucivint.all$formalsmap
+#> $ratio.aucivint.all$formalsmap$test
+#> [1] "aucivint.all"
+#> 
+#> $ratio.aucivint.all$formalsmap$reference
+#> $param
+#> [1] "aucivint.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucivint.all$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucivint.all$depends
+#> [1] "aucivint.all"
+#> 
+#> $ratio.aucivint.all$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucivint.all$pptestcd_cdisc
+#> [1] "ratio.aucivint.all"
+#> 
+#> $ratio.aucivint.all$pptest_cdisc
+#> [1] "Ratio of aucivint.all to Reference"
+#> 
+#> $ratio.aucivint.all$formula
+#> NULL
+#> 
+#> $ratio.aucivint.all$formula_note
+#> NULL
+#> 
+#> $ratio.aucivint.all$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucivint.all$selection
+#> $ratio.aucivint.all$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> $ratio.aucivint.all$selection$route
+#> [1] "iv_bolus"
+#> 
+#> 
+#> 
+#> $ratio.c0
+#> $ratio.c0$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.c0$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.c0$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.c0$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.c0$pretty_name
+#> [1] "Ratio of C0 to reference"
+#> 
+#> $ratio.c0$desc
+#> [1] "Ratio of C0 to reference"
+#> 
+#> $ratio.c0$formalsmap
+#> $ratio.c0$formalsmap$test
+#> [1] "c0"
+#> 
+#> $ratio.c0$formalsmap$reference
+#> $param
+#> [1] "c0"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.c0$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.c0$depends
+#> [1] "c0"
+#> 
+#> $ratio.c0$datatype
+#> [1] "interval"
+#> 
+#> $ratio.c0$pptestcd_cdisc
+#> [1] "ratio.c0"
+#> 
+#> $ratio.c0$pptest_cdisc
+#> [1] "Ratio of C0 to Reference"
+#> 
+#> $ratio.c0$formula
+#> NULL
+#> 
+#> $ratio.c0$formula_note
+#> NULL
+#> 
+#> $ratio.c0$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.c0$selection
+#> $ratio.c0$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cmin
+#> $ratio.cmin$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cmin$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cmin$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cmin$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cmin$pretty_name
+#> [1] "Ratio of Cmin to reference"
+#> 
+#> $ratio.cmin$desc
+#> [1] "Ratio of Cmin to reference"
+#> 
+#> $ratio.cmin$formalsmap
+#> $ratio.cmin$formalsmap$test
+#> [1] "cmin"
+#> 
+#> $ratio.cmin$formalsmap$reference
+#> $param
+#> [1] "cmin"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cmin$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cmin$depends
+#> [1] "cmin"
+#> 
+#> $ratio.cmin$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cmin$pptestcd_cdisc
+#> [1] "ratio.cmin"
+#> 
+#> $ratio.cmin$pptest_cdisc
+#> [1] "Ratio of Cmin to Reference"
+#> 
+#> $ratio.cmin$formula
+#> NULL
+#> 
+#> $ratio.cmin$formula_note
+#> NULL
+#> 
+#> $ratio.cmin$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cmin$selection
+#> $ratio.cmin$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.clast.obs
+#> $ratio.clast.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.clast.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.clast.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.clast.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.clast.obs$pretty_name
+#> [1] "Ratio of Clast to reference"
+#> 
+#> $ratio.clast.obs$desc
+#> [1] "Ratio of Clast to reference"
+#> 
+#> $ratio.clast.obs$formalsmap
+#> $ratio.clast.obs$formalsmap$test
+#> [1] "clast.obs"
+#> 
+#> $ratio.clast.obs$formalsmap$reference
+#> $param
+#> [1] "clast.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.clast.obs$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.clast.obs$depends
+#> [1] "clast.obs"
+#> 
+#> $ratio.clast.obs$datatype
+#> [1] "interval"
+#> 
+#> $ratio.clast.obs$pptestcd_cdisc
+#> [1] "ratio.clast.obs"
+#> 
+#> $ratio.clast.obs$pptest_cdisc
+#> [1] "Ratio of Clast to Reference"
+#> 
+#> $ratio.clast.obs$formula
+#> NULL
+#> 
+#> $ratio.clast.obs$formula_note
+#> NULL
+#> 
+#> $ratio.clast.obs$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.clast.obs$selection
+#> $ratio.clast.obs$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.last
+#> $ratio.cav.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.last$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.last$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.last$pretty_name
+#> [1] "Ratio of Cav (based on AUClast) to reference"
+#> 
+#> $ratio.cav.last$desc
+#> [1] "Ratio of cav.last to reference"
+#> 
+#> $ratio.cav.last$formalsmap
+#> $ratio.cav.last$formalsmap$test
+#> [1] "cav.last"
+#> 
+#> $ratio.cav.last$formalsmap$reference
+#> $param
+#> [1] "cav.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.last$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.last$depends
+#> [1] "cav.last"
+#> 
+#> $ratio.cav.last$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.last$pptestcd_cdisc
+#> [1] "ratio.cav.last"
+#> 
+#> $ratio.cav.last$pptest_cdisc
+#> [1] "Ratio of cav.last to Reference"
+#> 
+#> $ratio.cav.last$formula
+#> NULL
+#> 
+#> $ratio.cav.last$formula_note
+#> NULL
+#> 
+#> $ratio.cav.last$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.last$selection
+#> $ratio.cav.last$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.int.last
+#> $ratio.cav.int.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.int.last$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.int.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.int.last$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.int.last$pretty_name
+#> [1] "Ratio of Cav (based on AUCint,last) to reference"
+#> 
+#> $ratio.cav.int.last$desc
+#> [1] "Ratio of cav.int.last to reference"
+#> 
+#> $ratio.cav.int.last$formalsmap
+#> $ratio.cav.int.last$formalsmap$test
+#> [1] "cav.int.last"
+#> 
+#> $ratio.cav.int.last$formalsmap$reference
+#> $param
+#> [1] "cav.int.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.int.last$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.int.last$depends
+#> [1] "cav.int.last"
+#> 
+#> $ratio.cav.int.last$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.int.last$pptestcd_cdisc
+#> [1] "ratio.cav.int.last"
+#> 
+#> $ratio.cav.int.last$pptest_cdisc
+#> [1] "Ratio of cav.int.last to Reference"
+#> 
+#> $ratio.cav.int.last$formula
+#> NULL
+#> 
+#> $ratio.cav.int.last$formula_note
+#> NULL
+#> 
+#> $ratio.cav.int.last$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.int.last$selection
+#> $ratio.cav.int.last$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.int.all
+#> $ratio.cav.int.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.int.all$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.int.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.int.all$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.int.all$pretty_name
+#> [1] "Ratio of Cav (based on AUCint,all) to reference"
+#> 
+#> $ratio.cav.int.all$desc
+#> [1] "Ratio of cav.int.all to reference"
+#> 
+#> $ratio.cav.int.all$formalsmap
+#> $ratio.cav.int.all$formalsmap$test
+#> [1] "cav.int.all"
+#> 
+#> $ratio.cav.int.all$formalsmap$reference
+#> $param
+#> [1] "cav.int.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.int.all$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.int.all$depends
+#> [1] "cav.int.all"
+#> 
+#> $ratio.cav.int.all$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.int.all$pptestcd_cdisc
+#> [1] "ratio.cav.int.all"
+#> 
+#> $ratio.cav.int.all$pptest_cdisc
+#> [1] "Ratio of cav.int.all to Reference"
+#> 
+#> $ratio.cav.int.all$formula
+#> NULL
+#> 
+#> $ratio.cav.int.all$formula_note
+#> NULL
+#> 
+#> $ratio.cav.int.all$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.int.all$selection
+#> $ratio.cav.int.all$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.all
+#> $ratio.cav.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.all$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.all$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.all$pretty_name
+#> [1] "Ratio of Cav (based on AUCall) to reference"
+#> 
+#> $ratio.cav.all$desc
+#> [1] "Ratio of cav.all to reference"
+#> 
+#> $ratio.cav.all$formalsmap
+#> $ratio.cav.all$formalsmap$test
+#> [1] "cav.all"
+#> 
+#> $ratio.cav.all$formalsmap$reference
+#> $param
+#> [1] "cav.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.all$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.all$depends
+#> [1] "cav.all"
+#> 
+#> $ratio.cav.all$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.all$pptestcd_cdisc
+#> [1] "ratio.cav.all"
+#> 
+#> $ratio.cav.all$pptest_cdisc
+#> [1] "Ratio of cav.all to Reference"
+#> 
+#> $ratio.cav.all$formula
+#> NULL
+#> 
+#> $ratio.cav.all$formula_note
+#> NULL
+#> 
+#> $ratio.cav.all$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.all$selection
+#> $ratio.cav.all$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.ivint.last
+#> $ratio.cav.ivint.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.ivint.last$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.ivint.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.ivint.last$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.ivint.last$pretty_name
+#> [1] "Ratio of Cav (for IV dosing, based on AUCint,last) to reference"
+#> 
+#> $ratio.cav.ivint.last$desc
+#> [1] "Ratio of cav.ivint.last to reference"
+#> 
+#> $ratio.cav.ivint.last$formalsmap
+#> $ratio.cav.ivint.last$formalsmap$test
+#> [1] "cav.ivint.last"
+#> 
+#> $ratio.cav.ivint.last$formalsmap$reference
+#> $param
+#> [1] "cav.ivint.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.ivint.last$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.ivint.last$depends
+#> [1] "cav.ivint.last"
+#> 
+#> $ratio.cav.ivint.last$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.ivint.last$pptestcd_cdisc
+#> [1] "ratio.cav.ivint.last"
+#> 
+#> $ratio.cav.ivint.last$pptest_cdisc
+#> [1] "Ratio of cav.ivint.last to Reference"
+#> 
+#> $ratio.cav.ivint.last$formula
+#> NULL
+#> 
+#> $ratio.cav.ivint.last$formula_note
+#> NULL
+#> 
+#> $ratio.cav.ivint.last$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.ivint.last$selection
+#> $ratio.cav.ivint.last$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.ivint.all
+#> $ratio.cav.ivint.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.ivint.all$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.ivint.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.ivint.all$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.ivint.all$pretty_name
+#> [1] "Ratio of Cav (for IV dosing, based on AUCint,all) to reference"
+#> 
+#> $ratio.cav.ivint.all$desc
+#> [1] "Ratio of cav.ivint.all to reference"
+#> 
+#> $ratio.cav.ivint.all$formalsmap
+#> $ratio.cav.ivint.all$formalsmap$test
+#> [1] "cav.ivint.all"
+#> 
+#> $ratio.cav.ivint.all$formalsmap$reference
+#> $param
+#> [1] "cav.ivint.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.ivint.all$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.ivint.all$depends
+#> [1] "cav.ivint.all"
+#> 
+#> $ratio.cav.ivint.all$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.ivint.all$pptestcd_cdisc
+#> [1] "ratio.cav.ivint.all"
+#> 
+#> $ratio.cav.ivint.all$pptest_cdisc
+#> [1] "Ratio of cav.ivint.all to Reference"
+#> 
+#> $ratio.cav.ivint.all$formula
+#> NULL
+#> 
+#> $ratio.cav.ivint.all$formula_note
+#> NULL
+#> 
+#> $ratio.cav.ivint.all$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.ivint.all$selection
+#> $ratio.cav.ivint.all$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.ctrough
+#> $ratio.ctrough$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.ctrough$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.ctrough$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.ctrough$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.ctrough$pretty_name
+#> [1] "Ratio of Ctrough to reference"
+#> 
+#> $ratio.ctrough$desc
+#> [1] "Ratio of Ctrough to reference"
+#> 
+#> $ratio.ctrough$formalsmap
+#> $ratio.ctrough$formalsmap$test
+#> [1] "ctrough"
+#> 
+#> $ratio.ctrough$formalsmap$reference
+#> $param
+#> [1] "ctrough"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.ctrough$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.ctrough$depends
+#> [1] "ctrough"
+#> 
+#> $ratio.ctrough$datatype
+#> [1] "interval"
+#> 
+#> $ratio.ctrough$pptestcd_cdisc
+#> [1] "ratio.ctrough"
+#> 
+#> $ratio.ctrough$pptest_cdisc
+#> [1] "Ratio of Ctrough to Reference"
+#> 
+#> $ratio.ctrough$formula
+#> NULL
+#> 
+#> $ratio.ctrough$formula_note
+#> NULL
+#> 
+#> $ratio.ctrough$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.ctrough$selection
+#> $ratio.ctrough$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> $ratio.ctrough$selection$dosing
+#> [1] "multiple"     "steady_state"
+#> 
+#> 
+#> 
+#> $ratio.cstart
+#> $ratio.cstart$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cstart$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cstart$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cstart$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cstart$pretty_name
+#> [1] "Ratio of Cstart to reference"
+#> 
+#> $ratio.cstart$desc
+#> [1] "Ratio of Cstart to reference"
+#> 
+#> $ratio.cstart$formalsmap
+#> $ratio.cstart$formalsmap$test
+#> [1] "cstart"
+#> 
+#> $ratio.cstart$formalsmap$reference
+#> $param
+#> [1] "cstart"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cstart$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cstart$depends
+#> [1] "cstart"
+#> 
+#> $ratio.cstart$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cstart$pptestcd_cdisc
+#> [1] "ratio.cstart"
+#> 
+#> $ratio.cstart$pptest_cdisc
+#> [1] "Ratio of Cstart to Reference"
+#> 
+#> $ratio.cstart$formula
+#> NULL
+#> 
+#> $ratio.cstart$formula_note
+#> NULL
+#> 
+#> $ratio.cstart$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cstart$selection
+#> $ratio.cstart$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.ceoi
+#> $ratio.ceoi$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.ceoi$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.ceoi$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.ceoi$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.ceoi$pretty_name
+#> [1] "Ratio of Ceoi to reference"
+#> 
+#> $ratio.ceoi$desc
+#> [1] "Ratio of Ceoi to reference"
+#> 
+#> $ratio.ceoi$formalsmap
+#> $ratio.ceoi$formalsmap$test
+#> [1] "ceoi"
+#> 
+#> $ratio.ceoi$formalsmap$reference
+#> $param
+#> [1] "ceoi"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.ceoi$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.ceoi$depends
+#> [1] "ceoi"
+#> 
+#> $ratio.ceoi$datatype
+#> [1] "interval"
+#> 
+#> $ratio.ceoi$pptestcd_cdisc
+#> [1] "ratio.ceoi"
+#> 
+#> $ratio.ceoi$pptest_cdisc
+#> [1] "Ratio of Ceoi to Reference"
+#> 
+#> $ratio.ceoi$formula
+#> NULL
+#> 
+#> $ratio.ceoi$formula_note
+#> NULL
+#> 
+#> $ratio.ceoi$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.ceoi$selection
+#> $ratio.ceoi$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> $ratio.ceoi$selection$route
+#> [1] "iv_infusion"
+#> 
+#> 
+#> 
+#> $ratio.aucabove.predose.all
+#> $ratio.aucabove.predose.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucabove.predose.all$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucabove.predose.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucabove.predose.all$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucabove.predose.all$pretty_name
+#> [1] "Ratio of AUC above predose to reference"
+#> 
+#> $ratio.aucabove.predose.all$desc
+#> [1] "Ratio of AUC above predose to reference"
+#> 
+#> $ratio.aucabove.predose.all$formalsmap
+#> $ratio.aucabove.predose.all$formalsmap$test
+#> [1] "aucabove.predose.all"
+#> 
+#> $ratio.aucabove.predose.all$formalsmap$reference
+#> $param
+#> [1] "aucabove.predose.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucabove.predose.all$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucabove.predose.all$depends
+#> [1] "aucabove.predose.all"
+#> 
+#> $ratio.aucabove.predose.all$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucabove.predose.all$pptestcd_cdisc
+#> [1] "ratio.aucabove.predose.all"
+#> 
+#> $ratio.aucabove.predose.all$pptest_cdisc
+#> [1] "Ratio of AUC above predose to Reference"
+#> 
+#> $ratio.aucabove.predose.all$formula
+#> NULL
+#> 
+#> $ratio.aucabove.predose.all$formula_note
+#> NULL
+#> 
+#> $ratio.aucabove.predose.all$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucabove.predose.all$selection
+#> $ratio.aucabove.predose.all$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.aucabove.trough.all
+#> $ratio.aucabove.trough.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucabove.trough.all$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucabove.trough.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucabove.trough.all$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucabove.trough.all$pretty_name
+#> [1] "Ratio of AUC above trough to reference"
+#> 
+#> $ratio.aucabove.trough.all$desc
+#> [1] "Ratio of AUC above trough to reference"
+#> 
+#> $ratio.aucabove.trough.all$formalsmap
+#> $ratio.aucabove.trough.all$formalsmap$test
+#> [1] "aucabove.trough.all"
+#> 
+#> $ratio.aucabove.trough.all$formalsmap$reference
+#> $param
+#> [1] "aucabove.trough.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucabove.trough.all$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucabove.trough.all$depends
+#> [1] "aucabove.trough.all"
+#> 
+#> $ratio.aucabove.trough.all$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucabove.trough.all$pptestcd_cdisc
+#> [1] "ratio.aucabove.trough.all"
+#> 
+#> $ratio.aucabove.trough.all$pptest_cdisc
+#> [1] "Ratio of AUC above trough to Reference"
+#> 
+#> $ratio.aucabove.trough.all$formula
+#> NULL
+#> 
+#> $ratio.aucabove.trough.all$formula_note
+#> NULL
+#> 
+#> $ratio.aucabove.trough.all$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucabove.trough.all$selection
+#> $ratio.aucabove.trough.all$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.ae
+#> $ratio.ae$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.ae$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.ae$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.ae$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.ae$pretty_name
+#> [1] "Ratio of Amount excreted to reference"
+#> 
+#> $ratio.ae$desc
+#> [1] "Ratio of Amount excreted to reference"
+#> 
+#> $ratio.ae$formalsmap
+#> $ratio.ae$formalsmap$test
+#> [1] "ae"
+#> 
+#> $ratio.ae$formalsmap$reference
+#> $param
+#> [1] "ae"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.ae$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.ae$depends
+#> [1] "ae"
+#> 
+#> $ratio.ae$datatype
+#> [1] "interval"
+#> 
+#> $ratio.ae$pptestcd_cdisc
+#> [1] "ratio.ae"
+#> 
+#> $ratio.ae$pptest_cdisc
+#> [1] "Ratio of Amount excreted to Reference"
+#> 
+#> $ratio.ae$formula
+#> NULL
+#> 
+#> $ratio.ae$formula_note
+#> NULL
+#> 
+#> $ratio.ae$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.ae$selection
+#> $ratio.ae$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.aucivlast
+#> $ratio.aucivlast$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucivlast$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucivlast$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucivlast$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucivlast$pretty_name
+#> [1] "Ratio of AUClast (IV dosing) to reference"
+#> 
+#> $ratio.aucivlast$desc
+#> [1] "Ratio of aucivlast to reference"
+#> 
+#> $ratio.aucivlast$formalsmap
+#> $ratio.aucivlast$formalsmap$test
+#> [1] "aucivlast"
+#> 
+#> $ratio.aucivlast$formalsmap$reference
+#> $param
+#> [1] "aucivlast"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucivlast$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucivlast$depends
+#> [1] "aucivlast"
+#> 
+#> $ratio.aucivlast$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucivlast$pptestcd_cdisc
+#> [1] "ratio.aucivlast"
+#> 
+#> $ratio.aucivlast$pptest_cdisc
+#> [1] "Ratio of aucivlast to Reference"
+#> 
+#> $ratio.aucivlast$formula
+#> NULL
+#> 
+#> $ratio.aucivlast$formula_note
+#> NULL
+#> 
+#> $ratio.aucivlast$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucivlast$selection
+#> $ratio.aucivlast$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.aucivall
+#> $ratio.aucivall$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucivall$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucivall$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucivall$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucivall$pretty_name
+#> [1] "Ratio of AUCall (IV dosing) to reference"
+#> 
+#> $ratio.aucivall$desc
+#> [1] "Ratio of AUCall (IV dosing) to reference"
+#> 
+#> $ratio.aucivall$formalsmap
+#> $ratio.aucivall$formalsmap$test
+#> [1] "aucivall"
+#> 
+#> $ratio.aucivall$formalsmap$reference
+#> $param
+#> [1] "aucivall"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucivall$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucivall$depends
+#> [1] "aucivall"
+#> 
+#> $ratio.aucivall$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucivall$pptestcd_cdisc
+#> [1] "ratio.aucivall"
+#> 
+#> $ratio.aucivall$pptest_cdisc
+#> [1] "Ratio of AUCall (IV dosing) to Reference"
+#> 
+#> $ratio.aucivall$formula
+#> NULL
+#> 
+#> $ratio.aucivall$formula_note
+#> NULL
+#> 
+#> $ratio.aucivall$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucivall$selection
+#> $ratio.aucivall$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.iv.last
+#> $ratio.cav.iv.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.iv.last$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.iv.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.iv.last$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.iv.last$pretty_name
+#> [1] "Ratio of Cav (for IV dosing, based on AUClast) to reference"
+#> 
+#> $ratio.cav.iv.last$desc
+#> [1] "Ratio of cav.iv.last to reference"
+#> 
+#> $ratio.cav.iv.last$formalsmap
+#> $ratio.cav.iv.last$formalsmap$test
+#> [1] "cav.iv.last"
+#> 
+#> $ratio.cav.iv.last$formalsmap$reference
+#> $param
+#> [1] "cav.iv.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.iv.last$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.iv.last$depends
+#> [1] "cav.iv.last"
+#> 
+#> $ratio.cav.iv.last$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.iv.last$pptestcd_cdisc
+#> [1] "ratio.cav.iv.last"
+#> 
+#> $ratio.cav.iv.last$pptest_cdisc
+#> [1] "Ratio of cav.iv.last to Reference"
+#> 
+#> $ratio.cav.iv.last$formula
+#> NULL
+#> 
+#> $ratio.cav.iv.last$formula_note
+#> NULL
+#> 
+#> $ratio.cav.iv.last$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.iv.last$selection
+#> $ratio.cav.iv.last$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.iv.all
+#> $ratio.cav.iv.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.iv.all$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.iv.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.iv.all$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.iv.all$pretty_name
+#> [1] "Ratio of Cav (for IV dosing, based on AUCall) to reference"
+#> 
+#> $ratio.cav.iv.all$desc
+#> [1] "Ratio of cav.iv.all to reference"
+#> 
+#> $ratio.cav.iv.all$formalsmap
+#> $ratio.cav.iv.all$formalsmap$test
+#> [1] "cav.iv.all"
+#> 
+#> $ratio.cav.iv.all$formalsmap$reference
+#> $param
+#> [1] "cav.iv.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.iv.all$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.iv.all$depends
+#> [1] "cav.iv.all"
+#> 
+#> $ratio.cav.iv.all$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.iv.all$pptestcd_cdisc
+#> [1] "ratio.cav.iv.all"
+#> 
+#> $ratio.cav.iv.all$pptest_cdisc
+#> [1] "Ratio of cav.iv.all to Reference"
+#> 
+#> $ratio.cav.iv.all$formula
+#> NULL
+#> 
+#> $ratio.cav.iv.all$formula_note
+#> NULL
+#> 
+#> $ratio.cav.iv.all$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.iv.all$selection
+#> $ratio.cav.iv.all$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.aucint.inf.obs
+#> $ratio.aucint.inf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucint.inf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucint.inf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucint.inf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucint.inf.obs$pretty_name
+#> [1] "Ratio of AUCint (based on AUCinf,obs extrapolation) to reference"
+#> 
+#> $ratio.aucint.inf.obs$desc
+#> [1] "Ratio of aucint.inf.obs to reference"
+#> 
+#> $ratio.aucint.inf.obs$formalsmap
+#> $ratio.aucint.inf.obs$formalsmap$test
+#> [1] "aucint.inf.obs"
+#> 
+#> $ratio.aucint.inf.obs$formalsmap$reference
+#> $param
+#> [1] "aucint.inf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucint.inf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucint.inf.obs$depends
+#> [1] "aucint.inf.obs"
+#> 
+#> $ratio.aucint.inf.obs$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucint.inf.obs$pptestcd_cdisc
+#> [1] "ratio.aucint.inf.obs"
+#> 
+#> $ratio.aucint.inf.obs$pptest_cdisc
+#> [1] "Ratio of aucint.inf.obs to Reference"
+#> 
+#> $ratio.aucint.inf.obs$formula
+#> NULL
+#> 
+#> $ratio.aucint.inf.obs$formula_note
+#> NULL
+#> 
+#> $ratio.aucint.inf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucint.inf.obs$selection
+#> $ratio.aucint.inf.obs$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.aucint.inf.pred
+#> $ratio.aucint.inf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucint.inf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucint.inf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucint.inf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucint.inf.pred$pretty_name
+#> [1] "Ratio of AUCint (based on AUCinf,pred extrapolation) to reference"
+#> 
+#> $ratio.aucint.inf.pred$desc
+#> [1] "Ratio of aucint.inf.pred to reference"
+#> 
+#> $ratio.aucint.inf.pred$formalsmap
+#> $ratio.aucint.inf.pred$formalsmap$test
+#> [1] "aucint.inf.pred"
+#> 
+#> $ratio.aucint.inf.pred$formalsmap$reference
+#> $param
+#> [1] "aucint.inf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucint.inf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucint.inf.pred$depends
+#> [1] "aucint.inf.pred"
+#> 
+#> $ratio.aucint.inf.pred$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucint.inf.pred$pptestcd_cdisc
+#> [1] "ratio.aucint.inf.pred"
+#> 
+#> $ratio.aucint.inf.pred$pptest_cdisc
+#> [1] "Ratio of aucint.inf.pred to Reference"
+#> 
+#> $ratio.aucint.inf.pred$formula
+#> NULL
+#> 
+#> $ratio.aucint.inf.pred$formula_note
+#> NULL
+#> 
+#> $ratio.aucint.inf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucint.inf.pred$selection
+#> $ratio.aucint.inf.pred$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.aucivint.inf.obs
+#> $ratio.aucivint.inf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucivint.inf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucivint.inf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucivint.inf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucivint.inf.obs$pretty_name
+#> [1] "Ratio of AUCint,inf,obs (IV dosing) to reference"
+#> 
+#> $ratio.aucivint.inf.obs$desc
+#> [1] "Ratio of aucivint.inf.obs to reference"
+#> 
+#> $ratio.aucivint.inf.obs$formalsmap
+#> $ratio.aucivint.inf.obs$formalsmap$test
+#> [1] "aucivint.inf.obs"
+#> 
+#> $ratio.aucivint.inf.obs$formalsmap$reference
+#> $param
+#> [1] "aucivint.inf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucivint.inf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucivint.inf.obs$depends
+#> [1] "aucivint.inf.obs"
+#> 
+#> $ratio.aucivint.inf.obs$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucivint.inf.obs$pptestcd_cdisc
+#> [1] "ratio.aucivint.inf.obs"
+#> 
+#> $ratio.aucivint.inf.obs$pptest_cdisc
+#> [1] "Ratio of aucivint.inf.obs to Reference"
+#> 
+#> $ratio.aucivint.inf.obs$formula
+#> NULL
+#> 
+#> $ratio.aucivint.inf.obs$formula_note
+#> NULL
+#> 
+#> $ratio.aucivint.inf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucivint.inf.obs$selection
+#> $ratio.aucivint.inf.obs$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> $ratio.aucivint.inf.obs$selection$route
+#> [1] "iv_bolus"
+#> 
+#> 
+#> 
+#> $ratio.aucivint.inf.pred
+#> $ratio.aucivint.inf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucivint.inf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucivint.inf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucivint.inf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucivint.inf.pred$pretty_name
+#> [1] "Ratio of AUCint,inf,pred (IV dosing) to reference"
+#> 
+#> $ratio.aucivint.inf.pred$desc
+#> [1] "Ratio of aucivint.inf.pred to reference"
+#> 
+#> $ratio.aucivint.inf.pred$formalsmap
+#> $ratio.aucivint.inf.pred$formalsmap$test
+#> [1] "aucivint.inf.pred"
+#> 
+#> $ratio.aucivint.inf.pred$formalsmap$reference
+#> $param
+#> [1] "aucivint.inf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucivint.inf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucivint.inf.pred$depends
+#> [1] "aucivint.inf.pred"
+#> 
+#> $ratio.aucivint.inf.pred$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucivint.inf.pred$pptestcd_cdisc
+#> [1] "ratio.aucivint.inf.pred"
+#> 
+#> $ratio.aucivint.inf.pred$pptest_cdisc
+#> [1] "Ratio of aucivint.inf.pred to Reference"
+#> 
+#> $ratio.aucivint.inf.pred$formula
+#> NULL
+#> 
+#> $ratio.aucivint.inf.pred$formula_note
+#> NULL
+#> 
+#> $ratio.aucivint.inf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucivint.inf.pred$selection
+#> $ratio.aucivint.inf.pred$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> $ratio.aucivint.inf.pred$selection$route
+#> [1] "iv_bolus"
+#> 
+#> 
+#> 
+#> $ratio.aucivinf.obs
+#> $ratio.aucivinf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucivinf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucivinf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucivinf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucivinf.obs$pretty_name
+#> [1] "Ratio of AUCinf,obs (IV dosing) to reference"
+#> 
+#> $ratio.aucivinf.obs$desc
+#> [1] "Ratio of aucivinf.obs to reference"
+#> 
+#> $ratio.aucivinf.obs$formalsmap
+#> $ratio.aucivinf.obs$formalsmap$test
+#> [1] "aucivinf.obs"
+#> 
+#> $ratio.aucivinf.obs$formalsmap$reference
+#> $param
+#> [1] "aucivinf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucivinf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucivinf.obs$depends
+#> [1] "aucivinf.obs"
+#> 
+#> $ratio.aucivinf.obs$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucivinf.obs$pptestcd_cdisc
+#> [1] "ratio.aucivinf.obs"
+#> 
+#> $ratio.aucivinf.obs$pptest_cdisc
+#> [1] "Ratio of aucivinf.obs to Reference"
+#> 
+#> $ratio.aucivinf.obs$formula
+#> NULL
+#> 
+#> $ratio.aucivinf.obs$formula_note
+#> NULL
+#> 
+#> $ratio.aucivinf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucivinf.obs$selection
+#> $ratio.aucivinf.obs$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.aucivinf.pred
+#> $ratio.aucivinf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.aucivinf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.aucivinf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.aucivinf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.aucivinf.pred$pretty_name
+#> [1] "Ratio of AUCinf,pred (IV dosing) to reference"
+#> 
+#> $ratio.aucivinf.pred$desc
+#> [1] "Ratio of aucivinf.pred to reference"
+#> 
+#> $ratio.aucivinf.pred$formalsmap
+#> $ratio.aucivinf.pred$formalsmap$test
+#> [1] "aucivinf.pred"
+#> 
+#> $ratio.aucivinf.pred$formalsmap$reference
+#> $param
+#> [1] "aucivinf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.aucivinf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.aucivinf.pred$depends
+#> [1] "aucivinf.pred"
+#> 
+#> $ratio.aucivinf.pred$datatype
+#> [1] "interval"
+#> 
+#> $ratio.aucivinf.pred$pptestcd_cdisc
+#> [1] "ratio.aucivinf.pred"
+#> 
+#> $ratio.aucivinf.pred$pptest_cdisc
+#> [1] "Ratio of aucivinf.pred to Reference"
+#> 
+#> $ratio.aucivinf.pred$formula
+#> NULL
+#> 
+#> $ratio.aucivinf.pred$formula_note
+#> NULL
+#> 
+#> $ratio.aucivinf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.aucivinf.pred$selection
+#> $ratio.aucivinf.pred$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.int.inf.obs
+#> $ratio.cav.int.inf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.int.inf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.int.inf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.int.inf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.int.inf.obs$pretty_name
+#> [1] "Ratio of Cav (based on AUCint,inf,obs) to reference"
+#> 
+#> $ratio.cav.int.inf.obs$desc
+#> [1] "Ratio of cav.int.inf.obs to reference"
+#> 
+#> $ratio.cav.int.inf.obs$formalsmap
+#> $ratio.cav.int.inf.obs$formalsmap$test
+#> [1] "cav.int.inf.obs"
+#> 
+#> $ratio.cav.int.inf.obs$formalsmap$reference
+#> $param
+#> [1] "cav.int.inf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.int.inf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.int.inf.obs$depends
+#> [1] "cav.int.inf.obs"
+#> 
+#> $ratio.cav.int.inf.obs$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.int.inf.obs$pptestcd_cdisc
+#> [1] "ratio.cav.int.inf.obs"
+#> 
+#> $ratio.cav.int.inf.obs$pptest_cdisc
+#> [1] "Ratio of cav.int.inf.obs to Reference"
+#> 
+#> $ratio.cav.int.inf.obs$formula
+#> NULL
+#> 
+#> $ratio.cav.int.inf.obs$formula_note
+#> NULL
+#> 
+#> $ratio.cav.int.inf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.int.inf.obs$selection
+#> $ratio.cav.int.inf.obs$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.int.inf.pred
+#> $ratio.cav.int.inf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.int.inf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.int.inf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.int.inf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.int.inf.pred$pretty_name
+#> [1] "Ratio of Cav (based on AUCint,inf,pred) to reference"
+#> 
+#> $ratio.cav.int.inf.pred$desc
+#> [1] "Ratio of cav.int.inf.pred to reference"
+#> 
+#> $ratio.cav.int.inf.pred$formalsmap
+#> $ratio.cav.int.inf.pred$formalsmap$test
+#> [1] "cav.int.inf.pred"
+#> 
+#> $ratio.cav.int.inf.pred$formalsmap$reference
+#> $param
+#> [1] "cav.int.inf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.int.inf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.int.inf.pred$depends
+#> [1] "cav.int.inf.pred"
+#> 
+#> $ratio.cav.int.inf.pred$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.int.inf.pred$pptestcd_cdisc
+#> [1] "ratio.cav.int.inf.pred"
+#> 
+#> $ratio.cav.int.inf.pred$pptest_cdisc
+#> [1] "Ratio of cav.int.inf.pred to Reference"
+#> 
+#> $ratio.cav.int.inf.pred$formula
+#> NULL
+#> 
+#> $ratio.cav.int.inf.pred$formula_note
+#> NULL
+#> 
+#> $ratio.cav.int.inf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.int.inf.pred$selection
+#> $ratio.cav.int.inf.pred$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.ivint.inf.obs
+#> $ratio.cav.ivint.inf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.ivint.inf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.ivint.inf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.ivint.inf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.ivint.inf.obs$pretty_name
+#> [1] "Ratio of Cav (for IV dosing, based on AUCint,inf,obs) to reference"
+#> 
+#> $ratio.cav.ivint.inf.obs$desc
+#> [1] "Ratio of cav.ivint.inf.obs to reference"
+#> 
+#> $ratio.cav.ivint.inf.obs$formalsmap
+#> $ratio.cav.ivint.inf.obs$formalsmap$test
+#> [1] "cav.ivint.inf.obs"
+#> 
+#> $ratio.cav.ivint.inf.obs$formalsmap$reference
+#> $param
+#> [1] "cav.ivint.inf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.ivint.inf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.ivint.inf.obs$depends
+#> [1] "cav.ivint.inf.obs"
+#> 
+#> $ratio.cav.ivint.inf.obs$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.ivint.inf.obs$pptestcd_cdisc
+#> [1] "ratio.cav.ivint.inf.obs"
+#> 
+#> $ratio.cav.ivint.inf.obs$pptest_cdisc
+#> [1] "Ratio of cav.ivint.inf.obs to Reference"
+#> 
+#> $ratio.cav.ivint.inf.obs$formula
+#> NULL
+#> 
+#> $ratio.cav.ivint.inf.obs$formula_note
+#> NULL
+#> 
+#> $ratio.cav.ivint.inf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.ivint.inf.obs$selection
+#> $ratio.cav.ivint.inf.obs$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $ratio.cav.ivint.inf.pred
+#> $ratio.cav.ivint.inf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $ratio.cav.ivint.inf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $ratio.cav.ivint.inf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $ratio.cav.ivint.inf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $ratio.cav.ivint.inf.pred$pretty_name
+#> [1] "Ratio of Cav (for IV dosing, based on AUCint,inf,pred) to reference"
+#> 
+#> $ratio.cav.ivint.inf.pred$desc
+#> [1] "Ratio of cav.ivint.inf.pred to reference"
+#> 
+#> $ratio.cav.ivint.inf.pred$formalsmap
+#> $ratio.cav.ivint.inf.pred$formalsmap$test
+#> [1] "cav.ivint.inf.pred"
+#> 
+#> $ratio.cav.ivint.inf.pred$formalsmap$reference
+#> $param
+#> [1] "cav.ivint.inf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $ratio.cav.ivint.inf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $ratio.cav.ivint.inf.pred$depends
+#> [1] "cav.ivint.inf.pred"
+#> 
+#> $ratio.cav.ivint.inf.pred$datatype
+#> [1] "interval"
+#> 
+#> $ratio.cav.ivint.inf.pred$pptestcd_cdisc
+#> [1] "ratio.cav.ivint.inf.pred"
+#> 
+#> $ratio.cav.ivint.inf.pred$pptest_cdisc
+#> [1] "Ratio of cav.ivint.inf.pred to Reference"
+#> 
+#> $ratio.cav.ivint.inf.pred$formula
+#> NULL
+#> 
+#> $ratio.cav.ivint.inf.pred$formula_note
+#> NULL
+#> 
+#> $ratio.cav.ivint.inf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $ratio.cav.ivint.inf.pred$selection
+#> $ratio.cav.ivint.inf.pred$selection$concept
+#> [1] "parameter_ratio"
+#> 
+#> 
+#> 
+#> $mr.auclast
+#> $mr.auclast$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.auclast$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.auclast$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.auclast$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.auclast$pretty_name
+#> [1] "Metabolite to parent ratio of AUClast"
+#> 
+#> $mr.auclast$desc
+#> [1] "Metabolite to parent ratio of AUClast"
+#> 
+#> $mr.auclast$formalsmap
+#> $mr.auclast$formalsmap$test
+#> [1] "auclast"
+#> 
+#> $mr.auclast$formalsmap$reference
+#> $param
+#> [1] "auclast"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.auclast$formalsmap_sparse
+#> list()
+#> 
+#> $mr.auclast$depends
+#> [1] "auclast"
+#> 
+#> $mr.auclast$datatype
+#> [1] "interval"
+#> 
+#> $mr.auclast$pptestcd_cdisc
+#> [1] "mr.auclast"
+#> 
+#> $mr.auclast$pptest_cdisc
+#> [1] "Metabolite to parent ratio of AUClast"
+#> 
+#> $mr.auclast$formula
+#> NULL
+#> 
+#> $mr.auclast$formula_note
+#> NULL
+#> 
+#> $mr.auclast$tier
+#> [1] "uncommon"
+#> 
+#> $mr.auclast$selection
+#> $mr.auclast$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucall
+#> $mr.aucall$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucall$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucall$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucall$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucall$pretty_name
+#> [1] "Metabolite to parent ratio of AUCall"
+#> 
+#> $mr.aucall$desc
+#> [1] "Metabolite to parent ratio of AUCall"
+#> 
+#> $mr.aucall$formalsmap
+#> $mr.aucall$formalsmap$test
+#> [1] "aucall"
+#> 
+#> $mr.aucall$formalsmap$reference
+#> $param
+#> [1] "aucall"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucall$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucall$depends
+#> [1] "aucall"
+#> 
+#> $mr.aucall$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucall$pptestcd_cdisc
+#> [1] "mr.aucall"
+#> 
+#> $mr.aucall$pptest_cdisc
+#> [1] "Metabolite to parent ratio of AUCall"
+#> 
+#> $mr.aucall$formula
+#> NULL
+#> 
+#> $mr.aucall$formula_note
+#> NULL
+#> 
+#> $mr.aucall$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucall$selection
+#> $mr.aucall$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucint.last
+#> $mr.aucint.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucint.last$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucint.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucint.last$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucint.last$pretty_name
+#> [1] "Metabolite to parent ratio of AUCint (based on AUClast extrapolation)"
+#> 
+#> $mr.aucint.last$desc
+#> [1] "Met/parent ratio of aucint.last"
+#> 
+#> $mr.aucint.last$formalsmap
+#> $mr.aucint.last$formalsmap$test
+#> [1] "aucint.last"
+#> 
+#> $mr.aucint.last$formalsmap$reference
+#> $param
+#> [1] "aucint.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucint.last$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucint.last$depends
+#> [1] "aucint.last"
+#> 
+#> $mr.aucint.last$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucint.last$pptestcd_cdisc
+#> [1] "mr.aucint.last"
+#> 
+#> $mr.aucint.last$pptest_cdisc
+#> [1] "Met/parent ratio of aucint.last"
+#> 
+#> $mr.aucint.last$formula
+#> NULL
+#> 
+#> $mr.aucint.last$formula_note
+#> NULL
+#> 
+#> $mr.aucint.last$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucint.last$selection
+#> $mr.aucint.last$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucint.all
+#> $mr.aucint.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucint.all$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucint.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucint.all$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucint.all$pretty_name
+#> [1] "Metabolite to parent ratio of AUCint (based on AUCall extrapolation)"
+#> 
+#> $mr.aucint.all$desc
+#> [1] "Metabolite to parent ratio of aucint.all"
+#> 
+#> $mr.aucint.all$formalsmap
+#> $mr.aucint.all$formalsmap$test
+#> [1] "aucint.all"
+#> 
+#> $mr.aucint.all$formalsmap$reference
+#> $param
+#> [1] "aucint.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucint.all$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucint.all$depends
+#> [1] "aucint.all"
+#> 
+#> $mr.aucint.all$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucint.all$pptestcd_cdisc
+#> [1] "mr.aucint.all"
+#> 
+#> $mr.aucint.all$pptest_cdisc
+#> [1] "Metabolite to parent ratio of aucint.all"
+#> 
+#> $mr.aucint.all$formula
+#> NULL
+#> 
+#> $mr.aucint.all$formula_note
+#> NULL
+#> 
+#> $mr.aucint.all$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucint.all$selection
+#> $mr.aucint.all$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucivint.last
+#> $mr.aucivint.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucivint.last$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucivint.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucivint.last$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucivint.last$pretty_name
+#> [1] "Metabolite to parent ratio of AUCint,last (IV dosing)"
+#> 
+#> $mr.aucivint.last$desc
+#> [1] "Met/parent ratio of aucivint.last"
+#> 
+#> $mr.aucivint.last$formalsmap
+#> $mr.aucivint.last$formalsmap$test
+#> [1] "aucivint.last"
+#> 
+#> $mr.aucivint.last$formalsmap$reference
+#> $param
+#> [1] "aucivint.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucivint.last$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucivint.last$depends
+#> [1] "aucivint.last"
+#> 
+#> $mr.aucivint.last$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucivint.last$pptestcd_cdisc
+#> [1] "mr.aucivint.last"
+#> 
+#> $mr.aucivint.last$pptest_cdisc
+#> [1] "Met/parent ratio of aucivint.last"
+#> 
+#> $mr.aucivint.last$formula
+#> NULL
+#> 
+#> $mr.aucivint.last$formula_note
+#> NULL
+#> 
+#> $mr.aucivint.last$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucivint.last$selection
+#> $mr.aucivint.last$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> $mr.aucivint.last$selection$route
+#> [1] "iv_bolus"
+#> 
+#> 
+#> 
+#> $mr.aucivint.all
+#> $mr.aucivint.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucivint.all$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucivint.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucivint.all$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucivint.all$pretty_name
+#> [1] "Metabolite to parent ratio of AUCint,all (IV dosing)"
+#> 
+#> $mr.aucivint.all$desc
+#> [1] "Met/parent ratio of aucivint.all"
+#> 
+#> $mr.aucivint.all$formalsmap
+#> $mr.aucivint.all$formalsmap$test
+#> [1] "aucivint.all"
+#> 
+#> $mr.aucivint.all$formalsmap$reference
+#> $param
+#> [1] "aucivint.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucivint.all$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucivint.all$depends
+#> [1] "aucivint.all"
+#> 
+#> $mr.aucivint.all$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucivint.all$pptestcd_cdisc
+#> [1] "mr.aucivint.all"
+#> 
+#> $mr.aucivint.all$pptest_cdisc
+#> [1] "Met/parent ratio of aucivint.all"
+#> 
+#> $mr.aucivint.all$formula
+#> NULL
+#> 
+#> $mr.aucivint.all$formula_note
+#> NULL
+#> 
+#> $mr.aucivint.all$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucivint.all$selection
+#> $mr.aucivint.all$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> $mr.aucivint.all$selection$route
+#> [1] "iv_bolus"
+#> 
+#> 
+#> 
+#> $mr.c0
+#> $mr.c0$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.c0$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.c0$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.c0$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.c0$pretty_name
+#> [1] "Metabolite to parent ratio of C0"
+#> 
+#> $mr.c0$desc
+#> [1] "Metabolite to parent ratio of C0"
+#> 
+#> $mr.c0$formalsmap
+#> $mr.c0$formalsmap$test
+#> [1] "c0"
+#> 
+#> $mr.c0$formalsmap$reference
+#> $param
+#> [1] "c0"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.c0$formalsmap_sparse
+#> list()
+#> 
+#> $mr.c0$depends
+#> [1] "c0"
+#> 
+#> $mr.c0$datatype
+#> [1] "interval"
+#> 
+#> $mr.c0$pptestcd_cdisc
+#> [1] "mr.c0"
+#> 
+#> $mr.c0$pptest_cdisc
+#> [1] "Metabolite to parent ratio of C0"
+#> 
+#> $mr.c0$formula
+#> NULL
+#> 
+#> $mr.c0$formula_note
+#> NULL
+#> 
+#> $mr.c0$tier
+#> [1] "uncommon"
+#> 
+#> $mr.c0$selection
+#> $mr.c0$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cmax
+#> $mr.cmax$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cmax$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cmax$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cmax$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cmax$pretty_name
+#> [1] "Metabolite to parent ratio of Cmax"
+#> 
+#> $mr.cmax$desc
+#> [1] "Metabolite to parent ratio of Cmax"
+#> 
+#> $mr.cmax$formalsmap
+#> $mr.cmax$formalsmap$test
+#> [1] "cmax"
+#> 
+#> $mr.cmax$formalsmap$reference
+#> $param
+#> [1] "cmax"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cmax$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cmax$depends
+#> [1] "cmax"
+#> 
+#> $mr.cmax$datatype
+#> [1] "interval"
+#> 
+#> $mr.cmax$pptestcd_cdisc
+#> [1] "mr.cmax"
+#> 
+#> $mr.cmax$pptest_cdisc
+#> [1] "Metabolite to parent ratio of Cmax"
+#> 
+#> $mr.cmax$formula
+#> NULL
+#> 
+#> $mr.cmax$formula_note
+#> NULL
+#> 
+#> $mr.cmax$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cmax$selection
+#> $mr.cmax$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cmin
+#> $mr.cmin$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cmin$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cmin$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cmin$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cmin$pretty_name
+#> [1] "Metabolite to parent ratio of Cmin"
+#> 
+#> $mr.cmin$desc
+#> [1] "Metabolite to parent ratio of Cmin"
+#> 
+#> $mr.cmin$formalsmap
+#> $mr.cmin$formalsmap$test
+#> [1] "cmin"
+#> 
+#> $mr.cmin$formalsmap$reference
+#> $param
+#> [1] "cmin"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cmin$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cmin$depends
+#> [1] "cmin"
+#> 
+#> $mr.cmin$datatype
+#> [1] "interval"
+#> 
+#> $mr.cmin$pptestcd_cdisc
+#> [1] "mr.cmin"
+#> 
+#> $mr.cmin$pptest_cdisc
+#> [1] "Metabolite to parent ratio of Cmin"
+#> 
+#> $mr.cmin$formula
+#> NULL
+#> 
+#> $mr.cmin$formula_note
+#> NULL
+#> 
+#> $mr.cmin$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cmin$selection
+#> $mr.cmin$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.clast.obs
+#> $mr.clast.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.clast.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.clast.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.clast.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.clast.obs$pretty_name
+#> [1] "Metabolite to parent ratio of Clast"
+#> 
+#> $mr.clast.obs$desc
+#> [1] "Metabolite to parent ratio of Clast"
+#> 
+#> $mr.clast.obs$formalsmap
+#> $mr.clast.obs$formalsmap$test
+#> [1] "clast.obs"
+#> 
+#> $mr.clast.obs$formalsmap$reference
+#> $param
+#> [1] "clast.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.clast.obs$formalsmap_sparse
+#> list()
+#> 
+#> $mr.clast.obs$depends
+#> [1] "clast.obs"
+#> 
+#> $mr.clast.obs$datatype
+#> [1] "interval"
+#> 
+#> $mr.clast.obs$pptestcd_cdisc
+#> [1] "mr.clast.obs"
+#> 
+#> $mr.clast.obs$pptest_cdisc
+#> [1] "Metabolite to parent ratio of Clast"
+#> 
+#> $mr.clast.obs$formula
+#> NULL
+#> 
+#> $mr.clast.obs$formula_note
+#> NULL
+#> 
+#> $mr.clast.obs$tier
+#> [1] "uncommon"
+#> 
+#> $mr.clast.obs$selection
+#> $mr.clast.obs$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.last
+#> $mr.cav.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.last$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.last$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.last$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (based on AUClast)"
+#> 
+#> $mr.cav.last$desc
+#> [1] "Metabolite to parent ratio of cav.last"
+#> 
+#> $mr.cav.last$formalsmap
+#> $mr.cav.last$formalsmap$test
+#> [1] "cav.last"
+#> 
+#> $mr.cav.last$formalsmap$reference
+#> $param
+#> [1] "cav.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.last$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.last$depends
+#> [1] "cav.last"
+#> 
+#> $mr.cav.last$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.last$pptestcd_cdisc
+#> [1] "mr.cav.last"
+#> 
+#> $mr.cav.last$pptest_cdisc
+#> [1] "Metabolite to parent ratio of cav.last"
+#> 
+#> $mr.cav.last$formula
+#> NULL
+#> 
+#> $mr.cav.last$formula_note
+#> NULL
+#> 
+#> $mr.cav.last$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.last$selection
+#> $mr.cav.last$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.int.last
+#> $mr.cav.int.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.int.last$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.int.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.int.last$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.int.last$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (based on AUCint,last)"
+#> 
+#> $mr.cav.int.last$desc
+#> [1] "Met/parent ratio of cav.int.last"
+#> 
+#> $mr.cav.int.last$formalsmap
+#> $mr.cav.int.last$formalsmap$test
+#> [1] "cav.int.last"
+#> 
+#> $mr.cav.int.last$formalsmap$reference
+#> $param
+#> [1] "cav.int.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.int.last$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.int.last$depends
+#> [1] "cav.int.last"
+#> 
+#> $mr.cav.int.last$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.int.last$pptestcd_cdisc
+#> [1] "mr.cav.int.last"
+#> 
+#> $mr.cav.int.last$pptest_cdisc
+#> [1] "Met/parent ratio of cav.int.last"
+#> 
+#> $mr.cav.int.last$formula
+#> NULL
+#> 
+#> $mr.cav.int.last$formula_note
+#> NULL
+#> 
+#> $mr.cav.int.last$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.int.last$selection
+#> $mr.cav.int.last$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.int.all
+#> $mr.cav.int.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.int.all$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.int.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.int.all$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.int.all$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (based on AUCint,all)"
+#> 
+#> $mr.cav.int.all$desc
+#> [1] "Met/parent ratio of cav.int.all"
+#> 
+#> $mr.cav.int.all$formalsmap
+#> $mr.cav.int.all$formalsmap$test
+#> [1] "cav.int.all"
+#> 
+#> $mr.cav.int.all$formalsmap$reference
+#> $param
+#> [1] "cav.int.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.int.all$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.int.all$depends
+#> [1] "cav.int.all"
+#> 
+#> $mr.cav.int.all$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.int.all$pptestcd_cdisc
+#> [1] "mr.cav.int.all"
+#> 
+#> $mr.cav.int.all$pptest_cdisc
+#> [1] "Met/parent ratio of cav.int.all"
+#> 
+#> $mr.cav.int.all$formula
+#> NULL
+#> 
+#> $mr.cav.int.all$formula_note
+#> NULL
+#> 
+#> $mr.cav.int.all$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.int.all$selection
+#> $mr.cav.int.all$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.all
+#> $mr.cav.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.all$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.all$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.all$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (based on AUCall)"
+#> 
+#> $mr.cav.all$desc
+#> [1] "Metabolite to parent ratio of cav.all"
+#> 
+#> $mr.cav.all$formalsmap
+#> $mr.cav.all$formalsmap$test
+#> [1] "cav.all"
+#> 
+#> $mr.cav.all$formalsmap$reference
+#> $param
+#> [1] "cav.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.all$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.all$depends
+#> [1] "cav.all"
+#> 
+#> $mr.cav.all$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.all$pptestcd_cdisc
+#> [1] "mr.cav.all"
+#> 
+#> $mr.cav.all$pptest_cdisc
+#> [1] "Metabolite to parent ratio of cav.all"
+#> 
+#> $mr.cav.all$formula
+#> NULL
+#> 
+#> $mr.cav.all$formula_note
+#> NULL
+#> 
+#> $mr.cav.all$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.all$selection
+#> $mr.cav.all$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.ivint.last
+#> $mr.cav.ivint.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.ivint.last$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.ivint.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.ivint.last$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.ivint.last$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUCint,last)"
+#> 
+#> $mr.cav.ivint.last$desc
+#> [1] "Met/parent ratio of cav.ivint.last"
+#> 
+#> $mr.cav.ivint.last$formalsmap
+#> $mr.cav.ivint.last$formalsmap$test
+#> [1] "cav.ivint.last"
+#> 
+#> $mr.cav.ivint.last$formalsmap$reference
+#> $param
+#> [1] "cav.ivint.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.ivint.last$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.ivint.last$depends
+#> [1] "cav.ivint.last"
+#> 
+#> $mr.cav.ivint.last$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.ivint.last$pptestcd_cdisc
+#> [1] "mr.cav.ivint.last"
+#> 
+#> $mr.cav.ivint.last$pptest_cdisc
+#> [1] "Met/parent ratio of cav.ivint.last"
+#> 
+#> $mr.cav.ivint.last$formula
+#> NULL
+#> 
+#> $mr.cav.ivint.last$formula_note
+#> NULL
+#> 
+#> $mr.cav.ivint.last$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.ivint.last$selection
+#> $mr.cav.ivint.last$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.ivint.all
+#> $mr.cav.ivint.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.ivint.all$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.ivint.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.ivint.all$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.ivint.all$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUCint,all)"
+#> 
+#> $mr.cav.ivint.all$desc
+#> [1] "Met/parent ratio of cav.ivint.all"
+#> 
+#> $mr.cav.ivint.all$formalsmap
+#> $mr.cav.ivint.all$formalsmap$test
+#> [1] "cav.ivint.all"
+#> 
+#> $mr.cav.ivint.all$formalsmap$reference
+#> $param
+#> [1] "cav.ivint.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.ivint.all$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.ivint.all$depends
+#> [1] "cav.ivint.all"
+#> 
+#> $mr.cav.ivint.all$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.ivint.all$pptestcd_cdisc
+#> [1] "mr.cav.ivint.all"
+#> 
+#> $mr.cav.ivint.all$pptest_cdisc
+#> [1] "Met/parent ratio of cav.ivint.all"
+#> 
+#> $mr.cav.ivint.all$formula
+#> NULL
+#> 
+#> $mr.cav.ivint.all$formula_note
+#> NULL
+#> 
+#> $mr.cav.ivint.all$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.ivint.all$selection
+#> $mr.cav.ivint.all$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.ctrough
+#> $mr.ctrough$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.ctrough$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.ctrough$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.ctrough$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.ctrough$pretty_name
+#> [1] "Metabolite to parent ratio of Ctrough"
+#> 
+#> $mr.ctrough$desc
+#> [1] "Metabolite to parent ratio of Ctrough"
+#> 
+#> $mr.ctrough$formalsmap
+#> $mr.ctrough$formalsmap$test
+#> [1] "ctrough"
+#> 
+#> $mr.ctrough$formalsmap$reference
+#> $param
+#> [1] "ctrough"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.ctrough$formalsmap_sparse
+#> list()
+#> 
+#> $mr.ctrough$depends
+#> [1] "ctrough"
+#> 
+#> $mr.ctrough$datatype
+#> [1] "interval"
+#> 
+#> $mr.ctrough$pptestcd_cdisc
+#> [1] "mr.ctrough"
+#> 
+#> $mr.ctrough$pptest_cdisc
+#> [1] "Metabolite to parent ratio of Ctrough"
+#> 
+#> $mr.ctrough$formula
+#> NULL
+#> 
+#> $mr.ctrough$formula_note
+#> NULL
+#> 
+#> $mr.ctrough$tier
+#> [1] "uncommon"
+#> 
+#> $mr.ctrough$selection
+#> $mr.ctrough$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> $mr.ctrough$selection$dosing
+#> [1] "multiple"     "steady_state"
+#> 
+#> 
+#> 
+#> $mr.cstart
+#> $mr.cstart$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cstart$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cstart$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cstart$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cstart$pretty_name
+#> [1] "Metabolite to parent ratio of Cstart"
+#> 
+#> $mr.cstart$desc
+#> [1] "Metabolite to parent ratio of Cstart"
+#> 
+#> $mr.cstart$formalsmap
+#> $mr.cstart$formalsmap$test
+#> [1] "cstart"
+#> 
+#> $mr.cstart$formalsmap$reference
+#> $param
+#> [1] "cstart"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cstart$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cstart$depends
+#> [1] "cstart"
+#> 
+#> $mr.cstart$datatype
+#> [1] "interval"
+#> 
+#> $mr.cstart$pptestcd_cdisc
+#> [1] "mr.cstart"
+#> 
+#> $mr.cstart$pptest_cdisc
+#> [1] "Metabolite to parent ratio of Cstart"
+#> 
+#> $mr.cstart$formula
+#> NULL
+#> 
+#> $mr.cstart$formula_note
+#> NULL
+#> 
+#> $mr.cstart$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cstart$selection
+#> $mr.cstart$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.ceoi
+#> $mr.ceoi$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.ceoi$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.ceoi$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.ceoi$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.ceoi$pretty_name
+#> [1] "Metabolite to parent ratio of Ceoi"
+#> 
+#> $mr.ceoi$desc
+#> [1] "Metabolite to parent ratio of Ceoi"
+#> 
+#> $mr.ceoi$formalsmap
+#> $mr.ceoi$formalsmap$test
+#> [1] "ceoi"
+#> 
+#> $mr.ceoi$formalsmap$reference
+#> $param
+#> [1] "ceoi"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.ceoi$formalsmap_sparse
+#> list()
+#> 
+#> $mr.ceoi$depends
+#> [1] "ceoi"
+#> 
+#> $mr.ceoi$datatype
+#> [1] "interval"
+#> 
+#> $mr.ceoi$pptestcd_cdisc
+#> [1] "mr.ceoi"
+#> 
+#> $mr.ceoi$pptest_cdisc
+#> [1] "Metabolite to parent ratio of Ceoi"
+#> 
+#> $mr.ceoi$formula
+#> NULL
+#> 
+#> $mr.ceoi$formula_note
+#> NULL
+#> 
+#> $mr.ceoi$tier
+#> [1] "uncommon"
+#> 
+#> $mr.ceoi$selection
+#> $mr.ceoi$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> $mr.ceoi$selection$route
+#> [1] "iv_infusion"
+#> 
+#> 
+#> 
+#> $mr.aucabove.predose.all
+#> $mr.aucabove.predose.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucabove.predose.all$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucabove.predose.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucabove.predose.all$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucabove.predose.all$pretty_name
+#> [1] "Metabolite to parent ratio of AUC above predose"
+#> 
+#> $mr.aucabove.predose.all$desc
+#> [1] "Met/parent ratio of aucabove.predose.all"
+#> 
+#> $mr.aucabove.predose.all$formalsmap
+#> $mr.aucabove.predose.all$formalsmap$test
+#> [1] "aucabove.predose.all"
+#> 
+#> $mr.aucabove.predose.all$formalsmap$reference
+#> $param
+#> [1] "aucabove.predose.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucabove.predose.all$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucabove.predose.all$depends
+#> [1] "aucabove.predose.all"
+#> 
+#> $mr.aucabove.predose.all$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucabove.predose.all$pptestcd_cdisc
+#> [1] "mr.aucabove.predose.all"
+#> 
+#> $mr.aucabove.predose.all$pptest_cdisc
+#> [1] "Met/parent ratio of aucabove.predose.all"
+#> 
+#> $mr.aucabove.predose.all$formula
+#> NULL
+#> 
+#> $mr.aucabove.predose.all$formula_note
+#> NULL
+#> 
+#> $mr.aucabove.predose.all$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucabove.predose.all$selection
+#> $mr.aucabove.predose.all$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucabove.trough.all
+#> $mr.aucabove.trough.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucabove.trough.all$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucabove.trough.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucabove.trough.all$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucabove.trough.all$pretty_name
+#> [1] "Metabolite to parent ratio of AUC above trough"
+#> 
+#> $mr.aucabove.trough.all$desc
+#> [1] "Met/parent ratio of aucabove.trough.all"
+#> 
+#> $mr.aucabove.trough.all$formalsmap
+#> $mr.aucabove.trough.all$formalsmap$test
+#> [1] "aucabove.trough.all"
+#> 
+#> $mr.aucabove.trough.all$formalsmap$reference
+#> $param
+#> [1] "aucabove.trough.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucabove.trough.all$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucabove.trough.all$depends
+#> [1] "aucabove.trough.all"
+#> 
+#> $mr.aucabove.trough.all$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucabove.trough.all$pptestcd_cdisc
+#> [1] "mr.aucabove.trough.all"
+#> 
+#> $mr.aucabove.trough.all$pptest_cdisc
+#> [1] "Met/parent ratio of aucabove.trough.all"
+#> 
+#> $mr.aucabove.trough.all$formula
+#> NULL
+#> 
+#> $mr.aucabove.trough.all$formula_note
+#> NULL
+#> 
+#> $mr.aucabove.trough.all$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucabove.trough.all$selection
+#> $mr.aucabove.trough.all$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.ae
+#> $mr.ae$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.ae$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.ae$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.ae$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.ae$pretty_name
+#> [1] "Metabolite to parent ratio of Amount excreted"
+#> 
+#> $mr.ae$desc
+#> [1] "Metabolite to parent ratio of ae"
+#> 
+#> $mr.ae$formalsmap
+#> $mr.ae$formalsmap$test
+#> [1] "ae"
+#> 
+#> $mr.ae$formalsmap$reference
+#> $param
+#> [1] "ae"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.ae$formalsmap_sparse
+#> list()
+#> 
+#> $mr.ae$depends
+#> [1] "ae"
+#> 
+#> $mr.ae$datatype
+#> [1] "interval"
+#> 
+#> $mr.ae$pptestcd_cdisc
+#> [1] "mr.ae"
+#> 
+#> $mr.ae$pptest_cdisc
+#> [1] "Metabolite to parent ratio of ae"
+#> 
+#> $mr.ae$formula
+#> NULL
+#> 
+#> $mr.ae$formula_note
+#> NULL
+#> 
+#> $mr.ae$tier
+#> [1] "uncommon"
+#> 
+#> $mr.ae$selection
+#> $mr.ae$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucivlast
+#> $mr.aucivlast$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucivlast$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucivlast$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucivlast$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucivlast$pretty_name
+#> [1] "Metabolite to parent ratio of AUClast (IV dosing)"
+#> 
+#> $mr.aucivlast$desc
+#> [1] "Metabolite to parent ratio of aucivlast"
+#> 
+#> $mr.aucivlast$formalsmap
+#> $mr.aucivlast$formalsmap$test
+#> [1] "aucivlast"
+#> 
+#> $mr.aucivlast$formalsmap$reference
+#> $param
+#> [1] "aucivlast"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucivlast$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucivlast$depends
+#> [1] "aucivlast"
+#> 
+#> $mr.aucivlast$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucivlast$pptestcd_cdisc
+#> [1] "mr.aucivlast"
+#> 
+#> $mr.aucivlast$pptest_cdisc
+#> [1] "Metabolite to parent ratio of aucivlast"
+#> 
+#> $mr.aucivlast$formula
+#> NULL
+#> 
+#> $mr.aucivlast$formula_note
+#> NULL
+#> 
+#> $mr.aucivlast$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucivlast$selection
+#> $mr.aucivlast$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucivall
+#> $mr.aucivall$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucivall$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucivall$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucivall$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucivall$pretty_name
+#> [1] "Metabolite to parent ratio of AUCall (IV dosing)"
+#> 
+#> $mr.aucivall$desc
+#> [1] "Metabolite to parent ratio of aucivall"
+#> 
+#> $mr.aucivall$formalsmap
+#> $mr.aucivall$formalsmap$test
+#> [1] "aucivall"
+#> 
+#> $mr.aucivall$formalsmap$reference
+#> $param
+#> [1] "aucivall"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucivall$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucivall$depends
+#> [1] "aucivall"
+#> 
+#> $mr.aucivall$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucivall$pptestcd_cdisc
+#> [1] "mr.aucivall"
+#> 
+#> $mr.aucivall$pptest_cdisc
+#> [1] "Metabolite to parent ratio of aucivall"
+#> 
+#> $mr.aucivall$formula
+#> NULL
+#> 
+#> $mr.aucivall$formula_note
+#> NULL
+#> 
+#> $mr.aucivall$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucivall$selection
+#> $mr.aucivall$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.iv.last
+#> $mr.cav.iv.last$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.iv.last$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.iv.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.iv.last$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.iv.last$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUClast)"
+#> 
+#> $mr.cav.iv.last$desc
+#> [1] "Met/parent ratio of cav.iv.last"
+#> 
+#> $mr.cav.iv.last$formalsmap
+#> $mr.cav.iv.last$formalsmap$test
+#> [1] "cav.iv.last"
+#> 
+#> $mr.cav.iv.last$formalsmap$reference
+#> $param
+#> [1] "cav.iv.last"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.iv.last$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.iv.last$depends
+#> [1] "cav.iv.last"
+#> 
+#> $mr.cav.iv.last$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.iv.last$pptestcd_cdisc
+#> [1] "mr.cav.iv.last"
+#> 
+#> $mr.cav.iv.last$pptest_cdisc
+#> [1] "Met/parent ratio of cav.iv.last"
+#> 
+#> $mr.cav.iv.last$formula
+#> NULL
+#> 
+#> $mr.cav.iv.last$formula_note
+#> NULL
+#> 
+#> $mr.cav.iv.last$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.iv.last$selection
+#> $mr.cav.iv.last$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.iv.all
+#> $mr.cav.iv.all$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.iv.all$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.iv.all$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.iv.all$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.iv.all$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUCall)"
+#> 
+#> $mr.cav.iv.all$desc
+#> [1] "Metabolite to parent ratio of cav.iv.all"
+#> 
+#> $mr.cav.iv.all$formalsmap
+#> $mr.cav.iv.all$formalsmap$test
+#> [1] "cav.iv.all"
+#> 
+#> $mr.cav.iv.all$formalsmap$reference
+#> $param
+#> [1] "cav.iv.all"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.iv.all$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.iv.all$depends
+#> [1] "cav.iv.all"
+#> 
+#> $mr.cav.iv.all$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.iv.all$pptestcd_cdisc
+#> [1] "mr.cav.iv.all"
+#> 
+#> $mr.cav.iv.all$pptest_cdisc
+#> [1] "Metabolite to parent ratio of cav.iv.all"
+#> 
+#> $mr.cav.iv.all$formula
+#> NULL
+#> 
+#> $mr.cav.iv.all$formula_note
+#> NULL
+#> 
+#> $mr.cav.iv.all$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.iv.all$selection
+#> $mr.cav.iv.all$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucinf.obs
+#> $mr.aucinf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucinf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucinf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucinf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucinf.obs$pretty_name
+#> [1] "Metabolite to parent ratio of AUCinf,obs"
+#> 
+#> $mr.aucinf.obs$desc
+#> [1] "Metabolite to parent ratio of AUCinf,obs"
+#> 
+#> $mr.aucinf.obs$formalsmap
+#> $mr.aucinf.obs$formalsmap$test
+#> [1] "aucinf.obs"
+#> 
+#> $mr.aucinf.obs$formalsmap$reference
+#> $param
+#> [1] "aucinf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucinf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucinf.obs$depends
+#> [1] "aucinf.obs"
+#> 
+#> $mr.aucinf.obs$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucinf.obs$pptestcd_cdisc
+#> [1] "mr.aucinf.obs"
+#> 
+#> $mr.aucinf.obs$pptest_cdisc
+#> [1] "Metabolite to parent ratio of AUCinf,obs"
+#> 
+#> $mr.aucinf.obs$formula
+#> NULL
+#> 
+#> $mr.aucinf.obs$formula_note
+#> NULL
+#> 
+#> $mr.aucinf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucinf.obs$selection
+#> $mr.aucinf.obs$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucinf.pred
+#> $mr.aucinf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucinf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucinf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucinf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucinf.pred$pretty_name
+#> [1] "Metabolite to parent ratio of AUCinf,pred"
+#> 
+#> $mr.aucinf.pred$desc
+#> [1] "Met/parent ratio of aucinf.pred"
+#> 
+#> $mr.aucinf.pred$formalsmap
+#> $mr.aucinf.pred$formalsmap$test
+#> [1] "aucinf.pred"
+#> 
+#> $mr.aucinf.pred$formalsmap$reference
+#> $param
+#> [1] "aucinf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucinf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucinf.pred$depends
+#> [1] "aucinf.pred"
+#> 
+#> $mr.aucinf.pred$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucinf.pred$pptestcd_cdisc
+#> [1] "mr.aucinf.pred"
+#> 
+#> $mr.aucinf.pred$pptest_cdisc
+#> [1] "Met/parent ratio of aucinf.pred"
+#> 
+#> $mr.aucinf.pred$formula
+#> NULL
+#> 
+#> $mr.aucinf.pred$formula_note
+#> NULL
+#> 
+#> $mr.aucinf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucinf.pred$selection
+#> $mr.aucinf.pred$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucint.inf.obs
+#> $mr.aucint.inf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucint.inf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucint.inf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucint.inf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucint.inf.obs$pretty_name
+#> [1] "Metabolite to parent ratio of AUCint (based on AUCinf,obs extrapolation)"
+#> 
+#> $mr.aucint.inf.obs$desc
+#> [1] "Met/parent ratio of aucint.inf.obs"
+#> 
+#> $mr.aucint.inf.obs$formalsmap
+#> $mr.aucint.inf.obs$formalsmap$test
+#> [1] "aucint.inf.obs"
+#> 
+#> $mr.aucint.inf.obs$formalsmap$reference
+#> $param
+#> [1] "aucint.inf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucint.inf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucint.inf.obs$depends
+#> [1] "aucint.inf.obs"
+#> 
+#> $mr.aucint.inf.obs$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucint.inf.obs$pptestcd_cdisc
+#> [1] "mr.aucint.inf.obs"
+#> 
+#> $mr.aucint.inf.obs$pptest_cdisc
+#> [1] "Met/parent ratio of aucint.inf.obs"
+#> 
+#> $mr.aucint.inf.obs$formula
+#> NULL
+#> 
+#> $mr.aucint.inf.obs$formula_note
+#> NULL
+#> 
+#> $mr.aucint.inf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucint.inf.obs$selection
+#> $mr.aucint.inf.obs$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucint.inf.pred
+#> $mr.aucint.inf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucint.inf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucint.inf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucint.inf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucint.inf.pred$pretty_name
+#> [1] "Metabolite to parent ratio of AUCint (based on AUCinf,pred extrapolation)"
+#> 
+#> $mr.aucint.inf.pred$desc
+#> [1] "Met/parent ratio of aucint.inf.pred"
+#> 
+#> $mr.aucint.inf.pred$formalsmap
+#> $mr.aucint.inf.pred$formalsmap$test
+#> [1] "aucint.inf.pred"
+#> 
+#> $mr.aucint.inf.pred$formalsmap$reference
+#> $param
+#> [1] "aucint.inf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucint.inf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucint.inf.pred$depends
+#> [1] "aucint.inf.pred"
+#> 
+#> $mr.aucint.inf.pred$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucint.inf.pred$pptestcd_cdisc
+#> [1] "mr.aucint.inf.pred"
+#> 
+#> $mr.aucint.inf.pred$pptest_cdisc
+#> [1] "Met/parent ratio of aucint.inf.pred"
+#> 
+#> $mr.aucint.inf.pred$formula
+#> NULL
+#> 
+#> $mr.aucint.inf.pred$formula_note
+#> NULL
+#> 
+#> $mr.aucint.inf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucint.inf.pred$selection
+#> $mr.aucint.inf.pred$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucivint.inf.obs
+#> $mr.aucivint.inf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucivint.inf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucivint.inf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucivint.inf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucivint.inf.obs$pretty_name
+#> [1] "Metabolite to parent ratio of AUCint,inf,obs (IV dosing)"
+#> 
+#> $mr.aucivint.inf.obs$desc
+#> [1] "Met/parent ratio of aucivint.inf.obs"
+#> 
+#> $mr.aucivint.inf.obs$formalsmap
+#> $mr.aucivint.inf.obs$formalsmap$test
+#> [1] "aucivint.inf.obs"
+#> 
+#> $mr.aucivint.inf.obs$formalsmap$reference
+#> $param
+#> [1] "aucivint.inf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucivint.inf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucivint.inf.obs$depends
+#> [1] "aucivint.inf.obs"
+#> 
+#> $mr.aucivint.inf.obs$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucivint.inf.obs$pptestcd_cdisc
+#> [1] "mr.aucivint.inf.obs"
+#> 
+#> $mr.aucivint.inf.obs$pptest_cdisc
+#> [1] "Met/parent ratio of aucivint.inf.obs"
+#> 
+#> $mr.aucivint.inf.obs$formula
+#> NULL
+#> 
+#> $mr.aucivint.inf.obs$formula_note
+#> NULL
+#> 
+#> $mr.aucivint.inf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucivint.inf.obs$selection
+#> $mr.aucivint.inf.obs$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> $mr.aucivint.inf.obs$selection$route
+#> [1] "iv_bolus"
+#> 
+#> 
+#> 
+#> $mr.aucivint.inf.pred
+#> $mr.aucivint.inf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucivint.inf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucivint.inf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucivint.inf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucivint.inf.pred$pretty_name
+#> [1] "Metabolite to parent ratio of AUCint,inf,pred (IV dosing)"
+#> 
+#> $mr.aucivint.inf.pred$desc
+#> [1] "Met/parent ratio of aucivint.inf.pred"
+#> 
+#> $mr.aucivint.inf.pred$formalsmap
+#> $mr.aucivint.inf.pred$formalsmap$test
+#> [1] "aucivint.inf.pred"
+#> 
+#> $mr.aucivint.inf.pred$formalsmap$reference
+#> $param
+#> [1] "aucivint.inf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucivint.inf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucivint.inf.pred$depends
+#> [1] "aucivint.inf.pred"
+#> 
+#> $mr.aucivint.inf.pred$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucivint.inf.pred$pptestcd_cdisc
+#> [1] "mr.aucivint.inf.pred"
+#> 
+#> $mr.aucivint.inf.pred$pptest_cdisc
+#> [1] "Met/parent ratio of aucivint.inf.pred"
+#> 
+#> $mr.aucivint.inf.pred$formula
+#> NULL
+#> 
+#> $mr.aucivint.inf.pred$formula_note
+#> NULL
+#> 
+#> $mr.aucivint.inf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucivint.inf.pred$selection
+#> $mr.aucivint.inf.pred$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> $mr.aucivint.inf.pred$selection$route
+#> [1] "iv_bolus"
+#> 
+#> 
+#> 
+#> $mr.aucivinf.obs
+#> $mr.aucivinf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucivinf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucivinf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucivinf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucivinf.obs$pretty_name
+#> [1] "Metabolite to parent ratio of AUCinf,obs (IV dosing)"
+#> 
+#> $mr.aucivinf.obs$desc
+#> [1] "Met/parent ratio of aucivinf.obs"
+#> 
+#> $mr.aucivinf.obs$formalsmap
+#> $mr.aucivinf.obs$formalsmap$test
+#> [1] "aucivinf.obs"
+#> 
+#> $mr.aucivinf.obs$formalsmap$reference
+#> $param
+#> [1] "aucivinf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucivinf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucivinf.obs$depends
+#> [1] "aucivinf.obs"
+#> 
+#> $mr.aucivinf.obs$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucivinf.obs$pptestcd_cdisc
+#> [1] "mr.aucivinf.obs"
+#> 
+#> $mr.aucivinf.obs$pptest_cdisc
+#> [1] "Met/parent ratio of aucivinf.obs"
+#> 
+#> $mr.aucivinf.obs$formula
+#> NULL
+#> 
+#> $mr.aucivinf.obs$formula_note
+#> NULL
+#> 
+#> $mr.aucivinf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucivinf.obs$selection
+#> $mr.aucivinf.obs$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.aucivinf.pred
+#> $mr.aucivinf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.aucivinf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.aucivinf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.aucivinf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.aucivinf.pred$pretty_name
+#> [1] "Metabolite to parent ratio of AUCinf,pred (IV dosing)"
+#> 
+#> $mr.aucivinf.pred$desc
+#> [1] "Met/parent ratio of aucivinf.pred"
+#> 
+#> $mr.aucivinf.pred$formalsmap
+#> $mr.aucivinf.pred$formalsmap$test
+#> [1] "aucivinf.pred"
+#> 
+#> $mr.aucivinf.pred$formalsmap$reference
+#> $param
+#> [1] "aucivinf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.aucivinf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $mr.aucivinf.pred$depends
+#> [1] "aucivinf.pred"
+#> 
+#> $mr.aucivinf.pred$datatype
+#> [1] "interval"
+#> 
+#> $mr.aucivinf.pred$pptestcd_cdisc
+#> [1] "mr.aucivinf.pred"
+#> 
+#> $mr.aucivinf.pred$pptest_cdisc
+#> [1] "Met/parent ratio of aucivinf.pred"
+#> 
+#> $mr.aucivinf.pred$formula
+#> NULL
+#> 
+#> $mr.aucivinf.pred$formula_note
+#> NULL
+#> 
+#> $mr.aucivinf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $mr.aucivinf.pred$selection
+#> $mr.aucivinf.pred$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.int.inf.obs
+#> $mr.cav.int.inf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.int.inf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.int.inf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.int.inf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.int.inf.obs$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (based on AUCint,inf,obs)"
+#> 
+#> $mr.cav.int.inf.obs$desc
+#> [1] "Met/parent ratio of cav.int.inf.obs"
+#> 
+#> $mr.cav.int.inf.obs$formalsmap
+#> $mr.cav.int.inf.obs$formalsmap$test
+#> [1] "cav.int.inf.obs"
+#> 
+#> $mr.cav.int.inf.obs$formalsmap$reference
+#> $param
+#> [1] "cav.int.inf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.int.inf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.int.inf.obs$depends
+#> [1] "cav.int.inf.obs"
+#> 
+#> $mr.cav.int.inf.obs$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.int.inf.obs$pptestcd_cdisc
+#> [1] "mr.cav.int.inf.obs"
+#> 
+#> $mr.cav.int.inf.obs$pptest_cdisc
+#> [1] "Met/parent ratio of cav.int.inf.obs"
+#> 
+#> $mr.cav.int.inf.obs$formula
+#> NULL
+#> 
+#> $mr.cav.int.inf.obs$formula_note
+#> NULL
+#> 
+#> $mr.cav.int.inf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.int.inf.obs$selection
+#> $mr.cav.int.inf.obs$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.int.inf.pred
+#> $mr.cav.int.inf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.int.inf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.int.inf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.int.inf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.int.inf.pred$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (based on AUCint,inf,pred)"
+#> 
+#> $mr.cav.int.inf.pred$desc
+#> [1] "Met/parent ratio of cav.int.inf.pred"
+#> 
+#> $mr.cav.int.inf.pred$formalsmap
+#> $mr.cav.int.inf.pred$formalsmap$test
+#> [1] "cav.int.inf.pred"
+#> 
+#> $mr.cav.int.inf.pred$formalsmap$reference
+#> $param
+#> [1] "cav.int.inf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.int.inf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.int.inf.pred$depends
+#> [1] "cav.int.inf.pred"
+#> 
+#> $mr.cav.int.inf.pred$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.int.inf.pred$pptestcd_cdisc
+#> [1] "mr.cav.int.inf.pred"
+#> 
+#> $mr.cav.int.inf.pred$pptest_cdisc
+#> [1] "Met/parent ratio of cav.int.inf.pred"
+#> 
+#> $mr.cav.int.inf.pred$formula
+#> NULL
+#> 
+#> $mr.cav.int.inf.pred$formula_note
+#> NULL
+#> 
+#> $mr.cav.int.inf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.int.inf.pred$selection
+#> $mr.cav.int.inf.pred$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.ivint.inf.obs
+#> $mr.cav.ivint.inf.obs$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.ivint.inf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.ivint.inf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.ivint.inf.obs$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.ivint.inf.obs$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUCint,inf,obs)"
+#> 
+#> $mr.cav.ivint.inf.obs$desc
+#> [1] "Met/parent ratio of cav.ivint.inf.obs"
+#> 
+#> $mr.cav.ivint.inf.obs$formalsmap
+#> $mr.cav.ivint.inf.obs$formalsmap$test
+#> [1] "cav.ivint.inf.obs"
+#> 
+#> $mr.cav.ivint.inf.obs$formalsmap$reference
+#> $param
+#> [1] "cav.ivint.inf.obs"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.ivint.inf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.ivint.inf.obs$depends
+#> [1] "cav.ivint.inf.obs"
+#> 
+#> $mr.cav.ivint.inf.obs$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.ivint.inf.obs$pptestcd_cdisc
+#> [1] "mr.cav.ivint.inf.obs"
+#> 
+#> $mr.cav.ivint.inf.obs$pptest_cdisc
+#> [1] "Met/parent ratio of cav.ivint.inf.obs"
+#> 
+#> $mr.cav.ivint.inf.obs$formula
+#> NULL
+#> 
+#> $mr.cav.ivint.inf.obs$formula_note
+#> NULL
+#> 
+#> $mr.cav.ivint.inf.obs$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.ivint.inf.obs$selection
+#> $mr.cav.ivint.inf.obs$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
+#> $mr.cav.ivint.inf.pred
+#> $mr.cav.ivint.inf.pred$FUN
+#> [1] "pk.calc.ratio"
+#> 
+#> $mr.cav.ivint.inf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $mr.cav.ivint.inf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $mr.cav.ivint.inf.pred$unit_type
+#> [1] "fraction"
+#> 
+#> $mr.cav.ivint.inf.pred$pretty_name
+#> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUCint,inf,pred)"
+#> 
+#> $mr.cav.ivint.inf.pred$desc
+#> [1] "Met/parent ratio of cav.ivint.inf.pred"
+#> 
+#> $mr.cav.ivint.inf.pred$formalsmap
+#> $mr.cav.ivint.inf.pred$formalsmap$test
+#> [1] "cav.ivint.inf.pred"
+#> 
+#> $mr.cav.ivint.inf.pred$formalsmap$reference
+#> $param
+#> [1] "cav.ivint.inf.pred"
+#> 
+#> attr(,"class")
+#> [1] "pknca_ref"
+#> 
+#> 
+#> $mr.cav.ivint.inf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $mr.cav.ivint.inf.pred$depends
+#> [1] "cav.ivint.inf.pred"
+#> 
+#> $mr.cav.ivint.inf.pred$datatype
+#> [1] "interval"
+#> 
+#> $mr.cav.ivint.inf.pred$pptestcd_cdisc
+#> [1] "mr.cav.ivint.inf.pred"
+#> 
+#> $mr.cav.ivint.inf.pred$pptest_cdisc
+#> [1] "Met/parent ratio of cav.ivint.inf.pred"
+#> 
+#> $mr.cav.ivint.inf.pred$formula
+#> NULL
+#> 
+#> $mr.cav.ivint.inf.pred$formula_note
+#> NULL
+#> 
+#> $mr.cav.ivint.inf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $mr.cav.ivint.inf.pred$selection
+#> $mr.cav.ivint.inf.pred$selection$concept
+#> [1] "metabolite_ratio"
+#> 
+#> 
+#> 
 #> $adj_tobit_residual
 #> $adj_tobit_residual$FUN
 #> [1] NA
@@ -14936,6 +19406,9 @@ get.interval.cols()
 #> 
 #> $adj_tobit_residual$selection
 #> list()
+#> 
+#> $adj_tobit_residual$historical_of
+#> [1] "adj.tobit.residual"
 #> 
 #> 
 #> $aucivpbextall
@@ -14992,6 +19465,9 @@ get.interval.cols()
 #> $aucivpbextall$selection
 #> list()
 #> 
+#> $aucivpbextall$historical_of
+#> [1] "aucivpbext.all"
+#> 
 #> 
 #> $aucivpbextinf.obs
 #> $aucivpbextinf.obs$FUN
@@ -15046,6 +19522,9 @@ get.interval.cols()
 #> 
 #> $aucivpbextinf.obs$selection
 #> list()
+#> 
+#> $aucivpbextinf.obs$historical_of
+#> [1] "aucivpbext.inf.obs"
 #> 
 #> 
 #> $aucivpbextinf.pred
@@ -15102,6 +19581,9 @@ get.interval.cols()
 #> $aucivpbextinf.pred$selection
 #> list()
 #> 
+#> $aucivpbextinf.pred$historical_of
+#> [1] "aucivpbext.inf.pred"
+#> 
 #> 
 #> $aucivpbextint.all
 #> $aucivpbextint.all$FUN
@@ -15156,6 +19638,9 @@ get.interval.cols()
 #> 
 #> $aucivpbextint.all$selection
 #> list()
+#> 
+#> $aucivpbextint.all$historical_of
+#> [1] "aucivpbext.int.all"
 #> 
 #> 
 #> $aucivpbextint.last
@@ -15212,6 +19697,9 @@ get.interval.cols()
 #> $aucivpbextint.last$selection
 #> list()
 #> 
+#> $aucivpbextint.last$historical_of
+#> [1] "aucivpbext.int.last"
+#> 
 #> 
 #> $aucivpbextlast
 #> $aucivpbextlast$FUN
@@ -15267,6 +19755,9 @@ get.interval.cols()
 #> $aucivpbextlast$selection
 #> list()
 #> 
+#> $aucivpbextlast$historical_of
+#> [1] "aucivpbext.last"
+#> 
 #> 
 #> $aucpext.obs
 #> $aucpext.obs$FUN
@@ -15318,6 +19809,9 @@ get.interval.cols()
 #> 
 #> $aucpext.obs$selection
 #> list()
+#> 
+#> $aucpext.obs$historical_of
+#> [1] "aucpext.inf.obs"
 #> 
 #> 
 #> $aucpext.pred
@@ -15371,6 +19865,9 @@ get.interval.cols()
 #> $aucpext.pred$selection
 #> list()
 #> 
+#> $aucpext.pred$historical_of
+#> [1] "aucpext.inf.pred"
+#> 
 #> 
 #> $cav
 #> $cav$FUN
@@ -15422,6 +19919,9 @@ get.interval.cols()
 #> 
 #> $cav$selection
 #> list()
+#> 
+#> $cav$historical_of
+#> [1] "cav.last"
 #> 
 #> 
 #> $cav.dn
@@ -15475,6 +19975,9 @@ get.interval.cols()
 #> $cav.dn$selection
 #> list()
 #> 
+#> $cav.dn$historical_of
+#> [1] "cav.last.dn"
+#> 
 #> 
 #> $cl.iv.obs
 #> $cl.iv.obs$FUN
@@ -15527,6 +20030,9 @@ get.interval.cols()
 #> $cl.iv.obs$selection
 #> list()
 #> 
+#> $cl.iv.obs$historical_of
+#> [1] "cl.iv.inf.obs"
+#> 
 #> 
 #> $cl.iv.pred
 #> $cl.iv.pred$FUN
@@ -15578,6 +20084,9 @@ get.interval.cols()
 #> 
 #> $cl.iv.pred$selection
 #> list()
+#> 
+#> $cl.iv.pred$historical_of
+#> [1] "cl.iv.inf.pred"
 #> 
 #> 
 #> $cl.obs
@@ -15645,6 +20154,9 @@ get.interval.cols()
 #> $cl.obs$selection
 #> list()
 #> 
+#> $cl.obs$historical_of
+#> [1] "cl.inf.obs"
+#> 
 #> 
 #> $cl.pred
 #> $cl.pred$FUN
@@ -15711,6 +20223,9 @@ get.interval.cols()
 #> $cl.pred$selection
 #> list()
 #> 
+#> $cl.pred$historical_of
+#> [1] "cl.inf.pred"
+#> 
 #> 
 #> $clr.obs
 #> $clr.obs$FUN
@@ -15768,6 +20283,9 @@ get.interval.cols()
 #> $clr.obs$selection$secondary
 #> [1] TRUE
 #> 
+#> 
+#> $clr.obs$historical_of
+#> [1] "clr.inf.obs"
 #> 
 #> 
 #> $clr.pred
@@ -15827,6 +20345,9 @@ get.interval.cols()
 #> [1] TRUE
 #> 
 #> 
+#> $clr.pred$historical_of
+#> [1] "clr.inf.pred"
+#> 
 #> 
 #> $count_conc
 #> $count_conc$FUN
@@ -15877,6 +20398,9 @@ get.interval.cols()
 #> $count_conc$selection
 #> list()
 #> 
+#> $count_conc$historical_of
+#> [1] "count.conc"
+#> 
 #> 
 #> $count_conc_measured
 #> $count_conc_measured$FUN
@@ -15926,6 +20450,9 @@ get.interval.cols()
 #> 
 #> $count_conc_measured$selection
 #> list()
+#> 
+#> $count_conc_measured$historical_of
+#> [1] "count.conc.measured"
 #> 
 #> 
 #> $f.int.obs
@@ -15998,6 +20525,9 @@ get.interval.cols()
 #> [1] TRUE
 #> 
 #> 
+#> $f.int.obs$historical_of
+#> [1] "f.int.inf.obs"
+#> 
 #> 
 #> $f.int.pred
 #> $f.int.pred$FUN
@@ -16068,6 +20598,9 @@ get.interval.cols()
 #> $f.int.pred$selection$secondary
 #> [1] TRUE
 #> 
+#> 
+#> $f.int.pred$historical_of
+#> [1] "f.int.inf.pred"
 #> 
 #> 
 #> $f.obs
@@ -16140,6 +20673,9 @@ get.interval.cols()
 #> [1] TRUE
 #> 
 #> 
+#> $f.obs$historical_of
+#> [1] "f.inf.obs"
+#> 
 #> 
 #> $f.pred
 #> $f.pred$FUN
@@ -16211,6 +20747,9 @@ get.interval.cols()
 #> [1] TRUE
 #> 
 #> 
+#> $f.pred$historical_of
+#> [1] "f.inf.pred"
+#> 
 #> 
 #> $kel.iv.obs
 #> $kel.iv.obs$FUN
@@ -16262,6 +20801,9 @@ get.interval.cols()
 #> 
 #> $kel.iv.obs$selection
 #> list()
+#> 
+#> $kel.iv.obs$historical_of
+#> [1] "kel.iv.inf.obs"
 #> 
 #> 
 #> $kel.iv.pred
@@ -16315,6 +20857,9 @@ get.interval.cols()
 #> $kel.iv.pred$selection
 #> list()
 #> 
+#> $kel.iv.pred$historical_of
+#> [1] "kel.iv.inf.pred"
+#> 
 #> 
 #> $kel.obs
 #> $kel.obs$FUN
@@ -16366,6 +20911,9 @@ get.interval.cols()
 #> 
 #> $kel.obs$selection
 #> list()
+#> 
+#> $kel.obs$historical_of
+#> [1] "kel.inf.obs"
 #> 
 #> 
 #> $kel.pred
@@ -16419,6 +20967,9 @@ get.interval.cols()
 #> $kel.pred$selection
 #> list()
 #> 
+#> $kel.pred$historical_of
+#> [1] "kel.inf.pred"
+#> 
 #> 
 #> $lambda.z.n.points_blq
 #> $lambda.z.n.points_blq$FUN
@@ -16468,6 +21019,9 @@ get.interval.cols()
 #> 
 #> $lambda.z.n.points_blq$selection
 #> list()
+#> 
+#> $lambda.z.n.points_blq$historical_of
+#> [1] "lambda.z.n.points.blq"
 #> 
 #> 
 #> $mrt.iv.obs
@@ -16524,6 +21078,9 @@ get.interval.cols()
 #> $mrt.iv.obs$selection
 #> list()
 #> 
+#> $mrt.iv.obs$historical_of
+#> [1] "mrt.iv.inf.obs"
+#> 
 #> 
 #> $mrt.iv.pred
 #> $mrt.iv.pred$FUN
@@ -16578,6 +21135,9 @@ get.interval.cols()
 #> 
 #> $mrt.iv.pred$selection
 #> list()
+#> 
+#> $mrt.iv.pred$historical_of
+#> [1] "mrt.iv.inf.pred"
 #> 
 #> 
 #> $mrt.ivmd.obs
@@ -16639,6 +21199,9 @@ get.interval.cols()
 #> [1] "multiple"     "steady_state"
 #> 
 #> 
+#> $mrt.ivmd.obs$historical_of
+#> [1] "mrt.ivmd.inf.obs"
+#> 
 #> 
 #> $mrt.ivmd.pred
 #> $mrt.ivmd.pred$FUN
@@ -16698,6 +21261,9 @@ get.interval.cols()
 #> $mrt.ivmd.pred$selection$dosing
 #> [1] "multiple"     "steady_state"
 #> 
+#> 
+#> $mrt.ivmd.pred$historical_of
+#> [1] "mrt.ivmd.inf.pred"
 #> 
 #> 
 #> $mrt.md.obs
@@ -16759,6 +21325,9 @@ get.interval.cols()
 #> [1] "multiple"     "steady_state"
 #> 
 #> 
+#> $mrt.md.obs$historical_of
+#> [1] "mrt.md.inf.obs"
+#> 
 #> 
 #> $mrt.md.pred
 #> $mrt.md.pred$FUN
@@ -16818,6 +21387,9 @@ get.interval.cols()
 #> $mrt.md.pred$selection$dosing
 #> [1] "multiple"     "steady_state"
 #> 
+#> 
+#> $mrt.md.pred$historical_of
+#> [1] "mrt.md.inf.pred"
 #> 
 #> 
 #> $mrt.obs
@@ -16888,6 +21460,9 @@ get.interval.cols()
 #> $mrt.obs$selection
 #> list()
 #> 
+#> $mrt.obs$historical_of
+#> [1] "mrt.inf.obs"
+#> 
 #> 
 #> $mrt.pred
 #> $mrt.pred$FUN
@@ -16957,6 +21532,9 @@ get.interval.cols()
 #> $mrt.pred$selection
 #> list()
 #> 
+#> $mrt.pred$historical_of
+#> [1] "mrt.inf.pred"
+#> 
 #> 
 #> $thalf.eff.iv.obs
 #> $thalf.eff.iv.obs$FUN
@@ -17008,6 +21586,9 @@ get.interval.cols()
 #> 
 #> $thalf.eff.iv.obs$selection
 #> list()
+#> 
+#> $thalf.eff.iv.obs$historical_of
+#> [1] "thalf.eff.iv.inf.obs"
 #> 
 #> 
 #> $thalf.eff.iv.pred
@@ -17061,6 +21642,9 @@ get.interval.cols()
 #> $thalf.eff.iv.pred$selection
 #> list()
 #> 
+#> $thalf.eff.iv.pred$historical_of
+#> [1] "thalf.eff.iv.inf.pred"
+#> 
 #> 
 #> $thalf.eff.obs
 #> $thalf.eff.obs$FUN
@@ -17112,6 +21696,9 @@ get.interval.cols()
 #> 
 #> $thalf.eff.obs$selection
 #> list()
+#> 
+#> $thalf.eff.obs$historical_of
+#> [1] "thalf.eff.inf.obs"
 #> 
 #> 
 #> $thalf.eff.pred
@@ -17165,6 +21752,9 @@ get.interval.cols()
 #> $thalf.eff.pred$selection
 #> list()
 #> 
+#> $thalf.eff.pred$historical_of
+#> [1] "thalf.eff.inf.pred"
+#> 
 #> 
 #> $time_above
 #> $time_above$FUN
@@ -17215,6 +21805,9 @@ get.interval.cols()
 #> $time_above$selection
 #> list()
 #> 
+#> $time_above$historical_of
+#> [1] "time.above"
+#> 
 #> 
 #> $tobit_residual
 #> $tobit_residual$FUN
@@ -17264,6 +21857,9 @@ get.interval.cols()
 #> 
 #> $tobit_residual$selection
 #> list()
+#> 
+#> $tobit_residual$historical_of
+#> [1] "tobit.residual"
 #> 
 #> 
 #> $vss.iv.obs
@@ -17320,6 +21916,9 @@ get.interval.cols()
 #> $vss.iv.obs$selection
 #> list()
 #> 
+#> $vss.iv.obs$historical_of
+#> [1] "vss.iv.inf.obs"
+#> 
 #> 
 #> $vss.iv.pred
 #> $vss.iv.pred$FUN
@@ -17374,6 +21973,9 @@ get.interval.cols()
 #> 
 #> $vss.iv.pred$selection
 #> list()
+#> 
+#> $vss.iv.pred$historical_of
+#> [1] "vss.iv.inf.pred"
 #> 
 #> 
 #> $vss.ivmd.obs
@@ -17432,6 +22034,9 @@ get.interval.cols()
 #> [1] "multiple"     "steady_state"
 #> 
 #> 
+#> $vss.ivmd.obs$historical_of
+#> [1] "vss.ivmd.inf.obs"
+#> 
 #> 
 #> $vss.ivmd.pred
 #> $vss.ivmd.pred$FUN
@@ -17488,6 +22093,9 @@ get.interval.cols()
 #> $vss.ivmd.pred$selection$dosing
 #> [1] "multiple"     "steady_state"
 #> 
+#> 
+#> $vss.ivmd.pred$historical_of
+#> [1] "vss.ivmd.inf.pred"
 #> 
 #> 
 #> $vss.md.obs
@@ -17546,6 +22154,9 @@ get.interval.cols()
 #> [1] "multiple"     "steady_state"
 #> 
 #> 
+#> $vss.md.obs$historical_of
+#> [1] "vss.md.inf.obs"
+#> 
 #> 
 #> $vss.md.pred
 #> $vss.md.pred$FUN
@@ -17602,6 +22213,9 @@ get.interval.cols()
 #> $vss.md.pred$selection$dosing
 #> [1] "multiple"     "steady_state"
 #> 
+#> 
+#> $vss.md.pred$historical_of
+#> [1] "vss.md.inf.pred"
 #> 
 #> 
 #> $vss.obs
@@ -17672,6 +22286,9 @@ get.interval.cols()
 #> $vss.obs$selection
 #> list()
 #> 
+#> $vss.obs$historical_of
+#> [1] "vss.inf.obs"
+#> 
 #> 
 #> $vss.pred
 #> $vss.pred$FUN
@@ -17741,6 +22358,9 @@ get.interval.cols()
 #> $vss.pred$selection
 #> list()
 #> 
+#> $vss.pred$historical_of
+#> [1] "vss.inf.pred"
+#> 
 #> 
 #> $vz.iv.obs
 #> $vz.iv.obs$FUN
@@ -17793,6 +22413,9 @@ get.interval.cols()
 #> $vz.iv.obs$selection
 #> list()
 #> 
+#> $vz.iv.obs$historical_of
+#> [1] "vz.iv.inf.obs"
+#> 
 #> 
 #> $vz.iv.pred
 #> $vz.iv.pred$FUN
@@ -17844,6 +22467,9 @@ get.interval.cols()
 #> 
 #> $vz.iv.pred$selection
 #> list()
+#> 
+#> $vz.iv.pred$historical_of
+#> [1] "vz.iv.inf.pred"
 #> 
 #> 
 #> $vz.obs
@@ -17911,6 +22537,9 @@ get.interval.cols()
 #> $vz.obs$selection
 #> list()
 #> 
+#> $vz.obs$historical_of
+#> [1] "vz.inf.obs"
+#> 
 #> 
 #> $vz.pred
 #> $vz.pred$FUN
@@ -17976,6 +22605,9 @@ get.interval.cols()
 #> 
 #> $vz.pred$selection
 #> list()
+#> 
+#> $vz.pred$historical_of
+#> [1] "vz.inf.pred"
 #> 
 #> 
 ```

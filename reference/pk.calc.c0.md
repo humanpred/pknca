@@ -81,6 +81,11 @@ specific function.
   Set c0 to zero (regardless of any other data). This method should
   usually be used first for single-dose oral data.
 
+With the default `method` and no measured concentration (every `conc` is
+`NA`), the result is `NA`: the other methods need a measurement, and
+`set0` is not used to make up a C0. Giving `method` explicitly with
+`set0` in it returns 0 in that case.
+
 ## Functions
 
 - `pk.calc.c0.method.logslope()`: Semilog regress the first and second

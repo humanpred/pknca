@@ -21,7 +21,10 @@ pk.calc.ratio(test, reference)
 ## Value
 
 `test/reference`, or `NA` where the reference is missing or is not above
-zero (a ratio to a zero or negative reference is not interpretable).
+zero (a ratio to a zero or negative reference is not interpretable). A
+single `NA` for a reference that is not above zero has the reason "The
+reference is zero or negative" in its "exclude" attribute; a missing
+reference carries its own reason from its calculation.
 
 ## See also
 

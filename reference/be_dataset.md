@@ -73,7 +73,9 @@ be_dataset(
 
   Column names for the subject, randomization sequence, and period. When
   `NULL` they are taken from the `PKNCAresults` object or detected from
-  common column names. `sequence` may be absent.
+  common column names. `sequence` may be absent. `period` may be absent
+  when each subject has one row per requested endpoint (a parallel
+  design), and the data are then a single period.
 
 - covariates:
 
@@ -115,7 +117,9 @@ missing in any row of the requested endpoints that is analyzed, and each
 subject must have a single sequence; otherwise `be_dataset()` stops with
 an error rather than letting a model drop those rows. In a parallel
 design (one row per subject and endpoint) only the subject and treatment
-are checked, because the sequence and period enter no model.
+are checked, because the sequence and period enter no model. Such data
+need no period column: without one, they are a single period, `.period`
+is 1 for every row, and `columns$period` is `".period"`.
 
 Each covariate is copied to a standardized column named `.cov_<name>`
 (character columns become factors). A covariate may not be one of the

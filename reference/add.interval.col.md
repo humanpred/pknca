@@ -23,7 +23,8 @@ add.interval.col(
   formula = NULL,
   formula_note = NULL,
   tier = "uncommon",
-  selection = NULL
+  selection = NULL,
+  historical_names = NULL
 )
 ```
 
@@ -177,6 +178,22 @@ add.interval.col(
       secondary parameter is never chosen automatically; it stays
       available by name. A declared value propagates to every parameter
       calculated from this one.
+
+- historical_names:
+
+  Earlier names of the parameter (a character vector): each is
+  registered as an alias of the parameter, a copy that calculates the
+  same value under the old name, and a request for one warns
+  (`pknca_warning_deprecated_parameter`); the old name keeps working. A
+  name may not be a parameter, an earlier name of another parameter, or
+  given twice (`pknca_error_historical_name_conflict`), and the names
+  must be non-empty and not `NA`
+  (`pknca_error_historical_names_invalid`). `NULL` (the default) keeps
+  the earlier names the parameter already has, so registering it again
+  does not drop them. Registering a parameter under a name that is an
+  earlier name of another parameter replaces the alias for the session,
+  with a `pknca_message_historical_name_replaced` message. See
+  [`pknca_parameter_renames()`](https://humanpred.github.io/pknca/reference/pknca_parameter_renames.md).
 
 ## Value
 
@@ -371,6 +388,8 @@ Other Interval specifications:
 [`pknca_concepts()`](https://humanpred.github.io/pknca/reference/pknca_concepts.md),
 [`pknca_interval_table()`](https://humanpred.github.io/pknca/reference/pknca_interval_table.md),
 [`pknca_match_route()`](https://humanpred.github.io/pknca/reference/pknca_match_route.md),
+[`pknca_parameter_renames()`](https://humanpred.github.io/pknca/reference/pknca_parameter_renames.md),
+[`pknca_parameter_rules()`](https://humanpred.github.io/pknca/reference/pknca_parameter_rules.md),
 [`pknca_parameter_table()`](https://humanpred.github.io/pknca/reference/pknca_parameter_table.md),
 [`pknca_presets()`](https://humanpred.github.io/pknca/reference/pknca_presets.md),
 [`pknca_ref()`](https://humanpred.github.io/pknca/reference/pknca_ref.md)

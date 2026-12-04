@@ -28,8 +28,14 @@ For sparse sampling, where each animal gives one or a few samples:
 - **The half-life of the mean profile is not the typical animal’s
   half-life.** It was too long when the terminal phase was well sampled
   (by up to 11%) and too short when the profile was cut short by BLQ
-  samples or a two-compartment distribution (down to -10%). Sample long
-  enough to see at least three terminal half-lives.
+  samples or a two-compartment distribution (down to -10%). The mean of
+  animals with different elimination rates declines ever more slowly, so
+  the half-life of the mean profile lengthens with the sampling
+  duration. Sample long enough to see at least three terminal
+  half-lives, with no long gaps between the late times: longer sampling
+  reduces the part of the AUC that is extrapolated, but the sparse AUC
+  uses the linear trapezoidal rule, which overestimates the area over
+  long gaps.
 - **Cmax of the mean profile reads high with few animals per time.**
   Taking the maximum of noisy means near a broad peak overestimated Cmax
   by up to 10%.
@@ -1071,6 +1077,64 @@ Median bias (% of the truth):
 | 2-cmt | oral | batch | slow | -5.7 | -2.9 | -0.8 | -2.6 | -3.2 | -3.6 | -5.7 | -5.0 |
 | 2-cmt | IV bolus | batch | slow | -4.9 | -2.7 | -0.6 | -2.1 | -2.9 | -3.3 | -4.8 | -4.4 |
 
+### Results: what the estimates converge to
+
+With infinitely many animals, the sparse estimates have no variance but
+can still be biased. For the serial-sacrifice scenarios, the population
+mean concentration at each sampling time was calculated from 10,000
+virtual animals, and the sparse estimate was calculated from those means
+as from a data set’s, with sampling to 24 hours (as above) and extended
+to 48 and 72 hours (adding samples at 36, 48, 72 hours, up to the last
+time). With BLQ samples (the scenarios’ LLOQ, sampling to 24 hours), the
+population mean counts BLQ samples as zero and is zero at a time with
+more than half of its samples BLQ, as
+[`sparse_mean()`](https://humanpred.github.io/pknca/reference/sparse_mean.md)
+does. The fitted half-life is compared with the typical animal’s
+terminal half-life, the local half-life of the population mean curve at
+$`t_{last}`$ ($`\log 2`$ divided by minus its log slope there), and the
+effective half-life that would extrapolate the true area after
+$`t_{last}`$ exactly. The bias of the AUC to infinity (% of the truth)
+is split into three parts that sum to it: the AUC to $`t_{last}`$ (the
+linear trapezoidal rule, with the back-extrapolated $`C_0`$ after an IV
+bolus), the mean at $`t_{last}`$, and the extrapolation with the fitted
+$`\lambda_z`$. “Extrap.” is the true percentage of the AUC after
+$`t_{last}`$.
+
+| Model | Route | Elimination | BLQ | Last time (hr) | HL typical | HL fitted | HL local | HL effective | Extrap. (%) | Bias AUClast | Bias Clast | Bias lambda.z | Bias total |
+|:---|:---|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1-cmt | oral | fast | none | 24 | 4.6 | 5.3 | 5.7 | 6.1 | 4.9 | 3.5 | 0.0 | -0.7 | 2.8 |
+| 1-cmt | oral | fast | none | 48 | 4.6 | 6.3 | 6.8 | 7.3 | 0.4 | 4.2 | 0.0 | -0.1 | 4.1 |
+| 1-cmt | oral | fast | none | 72 | 4.6 | 7.1 | 7.9 | 8.3 | 0.0 | 4.4 | 0.0 | 0.0 | 4.4 |
+| 1-cmt | oral | fast | moderate | 24 | 4.6 | 5.0 | 5.7 | 6.1 | 4.9 | 3.2 | -0.4 | -0.9 | 1.9 |
+| 1-cmt | oral | slow | none | 24 | 9.9 | 10.4 | 11.0 | 11.9 | 22.7 | 1.2 | 0.0 | -2.7 | -1.5 |
+| 1-cmt | oral | slow | none | 48 | 9.9 | 11.6 | 12.2 | 13.2 | 6.0 | 2.0 | 0.0 | -0.7 | 1.3 |
+| 1-cmt | oral | slow | none | 72 | 9.9 | 12.6 | 13.4 | 14.4 | 1.8 | 2.7 | 0.0 | -0.2 | 2.4 |
+| 1-cmt | oral | slow | moderate | 24 | 9.9 | 9.4 | 11.0 | 11.9 | 22.7 | 0.2 | -2.3 | -4.7 | -6.9 |
+| 1-cmt | IV bolus | fast | none | 24 | 4.6 | 5.4 | 5.8 | 6.2 | 4.9 | 4.4 | 0.0 | -0.7 | 3.7 |
+| 1-cmt | IV bolus | fast | none | 48 | 4.6 | 6.3 | 6.9 | 7.3 | 0.4 | 5.1 | 0.0 | -0.1 | 5.0 |
+| 1-cmt | IV bolus | fast | none | 72 | 4.6 | 7.1 | 7.8 | 8.1 | 0.0 | 5.2 | 0.0 | 0.0 | 5.2 |
+| 1-cmt | IV bolus | fast | moderate | 24 | 4.6 | 5.1 | 5.8 | 6.2 | 4.9 | 4.1 | -0.4 | -0.9 | 2.8 |
+| 1-cmt | IV bolus | slow | none | 24 | 9.9 | 10.5 | 10.9 | 11.8 | 22.3 | 1.6 | 0.0 | -2.5 | -0.9 |
+| 1-cmt | IV bolus | slow | none | 48 | 9.9 | 11.5 | 12.2 | 13.1 | 5.9 | 2.3 | 0.0 | -0.7 | 1.6 |
+| 1-cmt | IV bolus | slow | none | 72 | 9.9 | 12.5 | 13.3 | 14.3 | 1.7 | 2.9 | 0.0 | -0.2 | 2.7 |
+| 1-cmt | IV bolus | slow | moderate | 24 | 9.9 | 9.5 | 10.9 | 11.8 | 22.3 | 0.5 | -2.3 | -4.4 | -6.2 |
+| 2-cmt | oral | fast | none | 24 | 4.6 | 5.5 | 6.0 | 6.5 | 4.0 | 4.0 | 0.0 | -0.6 | 3.4 |
+| 2-cmt | oral | fast | none | 48 | 4.6 | 6.6 | 7.3 | 7.8 | 0.4 | 4.5 | 0.0 | -0.1 | 4.5 |
+| 2-cmt | oral | fast | none | 72 | 4.6 | 7.6 | 8.4 | 9.0 | 0.1 | 4.7 | 0.0 | 0.0 | 4.6 |
+| 2-cmt | oral | fast | moderate | 24 | 4.6 | 5.2 | 6.0 | 6.5 | 4.0 | 3.8 | -0.3 | -0.8 | 2.7 |
+| 2-cmt | oral | slow | none | 24 | 9.9 | 10.6 | 11.2 | 12.5 | 21.3 | 1.7 | 0.0 | -3.2 | -1.6 |
+| 2-cmt | oral | slow | none | 48 | 9.9 | 12.1 | 13.0 | 14.2 | 6.1 | 2.3 | 0.0 | -0.9 | 1.4 |
+| 2-cmt | oral | slow | none | 72 | 9.9 | 13.4 | 14.5 | 15.8 | 2.0 | 2.9 | 0.0 | -0.3 | 2.6 |
+| 2-cmt | oral | slow | moderate | 24 | 9.9 | 9.3 | 11.2 | 12.5 | 21.3 | 0.7 | -2.1 | -5.5 | -6.8 |
+| 2-cmt | IV bolus | fast | none | 24 | 4.6 | 5.5 | 6.0 | 6.6 | 3.9 | 5.4 | 0.0 | -0.6 | 4.8 |
+| 2-cmt | IV bolus | fast | none | 48 | 4.6 | 6.7 | 7.4 | 8.0 | 0.4 | 5.9 | 0.0 | -0.1 | 5.8 |
+| 2-cmt | IV bolus | fast | none | 72 | 4.6 | 7.7 | 8.6 | 9.2 | 0.1 | 6.0 | 0.0 | 0.0 | 6.0 |
+| 2-cmt | IV bolus | fast | moderate | 24 | 4.6 | 5.3 | 6.0 | 6.6 | 3.9 | 5.2 | -0.3 | -0.8 | 4.2 |
+| 2-cmt | IV bolus | slow | none | 24 | 9.9 | 10.7 | 11.3 | 12.5 | 20.8 | 2.3 | 0.0 | -3.1 | -0.8 |
+| 2-cmt | IV bolus | slow | none | 48 | 9.9 | 12.1 | 13.0 | 14.2 | 6.0 | 3.0 | 0.0 | -0.9 | 2.1 |
+| 2-cmt | IV bolus | slow | none | 72 | 9.9 | 13.4 | 14.5 | 15.8 | 2.0 | 3.5 | 0.0 | -0.3 | 3.2 |
+| 2-cmt | IV bolus | slow | moderate | 24 | 9.9 | 9.3 | 11.3 | 12.5 | 20.8 | 1.4 | -1.9 | -5.4 | -6.0 |
+
 ### Findings
 
 **Coverage of the AUC to infinity.** With fast elimination, when 3 to 7%
@@ -1164,6 +1228,32 @@ $`\lambda_z`$, and a better fit of $`\lambda_z`$ does not remove it: it
 comes from the late means, where BLQ samples count as zero, and from the
 mean profile ending earlier, when more than half of a time’s samples are
 BLQ.
+
+**What the estimates converge to.** With infinitely many animals, the
+AUC to infinity of the profile’s scenario (two compartments, oral, slow
+elimination) was biased by -1.6% without and -6.8% with BLQ samples,
+against -1.7% and -6.9% simulated with 100 animals per time: the bias
+with many animals is the estimator’s. Without BLQ samples, the fitted
+half-life was longer than the typical animal’s terminal half-life but
+shorter than the local half-life of the mean curve at $`t_{last}`$,
+because the fit spans several times while the mean of animals with
+different elimination rates declines ever more slowly; the effective
+half-life of the tail was longer still. So the extrapolation
+underestimated the area after $`t_{last}`$, a bias of -3.2 to -0.6% of
+the AUC with sampling to 24 hours. Sampling longer shrank that part (to
+-0.31 to -0.01% with sampling to 72 hours) as less of the AUC was
+extrapolated, but by 72 hours the total bias was larger in every
+scenario: the linear trapezoidal rule overestimated the area more over
+the long gaps of the extended designs (24 to 48 and 48 to 72 hours), and
+the AUC to infinity was biased high by 2.4 to 6.0% with sampling to 72
+hours, against -1.6 to 4.8% with sampling to 24 hours. The fitted
+half-life also moved further from the typical animal’s with longer
+sampling (for that scenario, 10.6, 12.1, and 13.4 hours with sampling to
+24, 48, and 72 hours, against 9.9 hours), so the half-life of the mean
+profile is a property of the design as much as of the drug. With BLQ
+samples, counting them as zero lowered the mean at $`t_{last}`$ and
+steepened the fitted slope; these two parts made up 65 to 83% of the
+bias that BLQ samples added.
 
 **Published estimators with three or four animals per time.** Without
 BLQ samples, no interval was best everywhere. With three animals per
@@ -1493,9 +1583,11 @@ not included; it is a first-order approximation, which is least accurate
 when $`\lambda_z`$ is imprecise, as for the AUMC with slow elimination;
 and the arithmetic mean profile of animals with different elimination
 rates is not monoexponential, so the extrapolation
-$`C_{last}/\lambda_z`$ is itself biased for the population mean curve,
-which is part of why the AUMC to infinity is underestimated. Where the
-extrapolated area is large, sampling longer remains the better remedy.
+$`C_{last}/\lambda_z`$ is itself biased for the population mean curve (a
+bias of -3.2 to -0.6% of the AUC with infinitely many animals and
+sampling to 24 hours), which is part of why the AUMC to infinity is
+underestimated. Where the extrapolated area is large, sampling longer,
+with no long gaps between the late times, remains the better remedy.
 
 ### Extensions beyond the published methods
 

@@ -133,7 +133,11 @@ has its own specific function.</p>
 <dd><p>Set c0 to zero (regardless of any other data).  This method should usually be used first for single-dose oral data.</p></dd>
 
 
-</dl></div>
+</dl><p>With the default <code>method</code> and no measured concentration (every <code>conc</code> is
+<code>NA</code>), the result is <code>NA</code>:  the other methods need a measurement, and <code>set0</code>
+is not used to make up a C0.  Giving <code>method</code> explicitly with <code>set0</code> in it
+returns 0 in that case.</p>
+    </div>
     <div class="section level2">
     <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a></h2>
 

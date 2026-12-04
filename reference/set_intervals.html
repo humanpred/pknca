@@ -5,12 +5,22 @@ If the intervals are valid, it will set them in the object, completed as
 PKNCAdata() completes them (see check.interval.specification()):  a
 parameter that the intervals do not name is added as a column that does not
 request it.
+When the units table of the object is the one PKNCAdata() builds (see
+pknca_units_table()), a requested parameter that has no row in it, such
+as one registered with add.interval.col() after the object was built,
+gets its rows.  A units table given to PKNCAdata(), or a built one that
+was edited, is kept as it is.
 It will return the data object with the intervals set."><meta property="og:description" content="Takes in two objects, the PKNCAdata object and the proposed intervals.
 It will then check that the intervals are valid, given the data object.
 If the intervals are valid, it will set them in the object, completed as
 PKNCAdata() completes them (see check.interval.specification()):  a
 parameter that the intervals do not name is added as a column that does not
 request it.
+When the units table of the object is the one PKNCAdata() builds (see
+pknca_units_table()), a requested parameter that has no row in it, such
+as one registered with add.interval.col() after the object was built,
+gets its rows.  A units table given to PKNCAdata(), or a built one that
+was edited, is kept as it is.
 It will return the data object with the intervals set."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
@@ -79,6 +89,11 @@ If the intervals are valid, it will set them in the object, completed as
 <code><a href="PKNCAdata.html">PKNCAdata()</a></code> completes them (see <code><a href="check.interval.specification.html">check.interval.specification()</a></code>):  a
 parameter that the intervals do not name is added as a column that does not
 request it.
+When the units table of the object is the one <code><a href="PKNCAdata.html">PKNCAdata()</a></code> builds (see
+<code><a href="pknca_units_table.html">pknca_units_table()</a></code>), a requested parameter that has no row in it, such
+as one registered with <code><a href="add.interval.col.html">add.interval.col()</a></code> after the object was built,
+gets its rows.  A units table given to <code><a href="PKNCAdata.html">PKNCAdata()</a></code>, or a built one that
+was edited, is kept as it is.
 It will return the data object with the intervals set.</p>
     </div>
 

@@ -237,7 +237,7 @@ d_dose <-
     ID = 1, time = segments$start, dose = segments$dose, dur = segments$dur
   )
 results_segments <- run_nca(d_conc, d_dose)
-#> Warning: These NCA parameters are deprecated and will be an error in the next minor release of PKNCA; use the new names instead:
+#> Warning: These NCA parameters are deprecated, and the old names keep working; use the new names instead:
 #>   cl.obs -> cl.inf.obs
 #>   mrt.iv.obs -> mrt.iv.inf.obs
 #>   vss.iv.obs -> vss.iv.inf.obs

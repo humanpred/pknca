@@ -428,8 +428,8 @@ Metabolism and Pharmacokinetics, 21(6):458-464.
 
 Sparse calculations were originally requested through a parallel set of
 names. All eleven still calculate and still give the values they always
-gave, but each now warns and **will be an error in the next minor
-release of PKNCA**:
+gave, and each now warns that it is deprecated; the old name keeps
+working:
 
 | Deprecated        | Use instead   |
 |-------------------|---------------|

@@ -208,6 +208,8 @@ dosing.</p>
 <code><a href="pknca_check_parameter_classification.html">pknca_check_parameter_classification()</a></code>,
 <code><a href="pknca_concepts.html">pknca_concepts()</a></code>,
 <code><a href="pknca_match_route.html">pknca_match_route()</a></code>,
+<code><a href="pknca_parameter_renames.html">pknca_parameter_renames()</a></code>,
+<code><a href="pknca_parameter_rules.html">pknca_parameter_rules()</a></code>,
 <code><a href="pknca_parameter_table.html">pknca_parameter_table()</a></code>,
 <code><a href="pknca_presets.html">pknca_presets()</a></code>,
 <code><a href="pknca_ref.html">pknca_ref()</a></code></p></div>
@@ -317,26 +319,60 @@ dosing.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE      FALSE     FALSE         FALSE          FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   aumclast.dn aumcall.dn aumcinf.obs.dn aumcinf.pred.dn cmax.dn cmin.dn</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE      FALSE          FALSE           FALSE   FALSE   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn adj_tobit_residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1        FALSE         FALSE       FALSE      FALSE              FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpbextall aucivpbextinf.obs aucivpbextinf.pred aucivpbextint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE             FALSE              FALSE             FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpbextint.last aucivpbextlast aucpext.obs aucpext.pred   cav cav.dn</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE          FALSE       FALSE        FALSE FALSE  FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.iv.obs cl.iv.pred cl.obs cl.pred clr.obs clr.pred count_conc</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1     FALSE      FALSE  FALSE   FALSE   FALSE    FALSE      FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   count_conc_measured f.int.obs f.int.pred f.obs f.pred kel.iv.obs kel.iv.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               FALSE     FALSE      FALSE FALSE  FALSE      FALSE       FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.obs kel.pred lambda.z.n.points_blq mrt.iv.obs mrt.iv.pred mrt.ivmd.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE                 FALSE      FALSE       FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.ivmd.pred mrt.md.obs mrt.md.pred mrt.obs mrt.pred thalf.eff.iv.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE      FALSE       FALSE   FALSE    FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.iv.pred thalf.eff.obs thalf.eff.pred time_above tobit_residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE         FALSE          FALSE      FALSE          FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.iv.obs vss.iv.pred vss.ivmd.obs vss.ivmd.pred vss.md.obs vss.md.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn ratio.aucall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1        FALSE         FALSE       FALSE      FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.last ratio.aucivint.all ratio.c0 ratio.cmin ratio.clast.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               FALSE              FALSE    FALSE      FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.last ratio.cav.int.last ratio.cav.int.all ratio.cav.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE              FALSE             FALSE         FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.last ratio.cav.ivint.all ratio.ctrough ratio.cstart</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                FALSE               FALSE         FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.ceoi ratio.aucabove.predose.all ratio.aucabove.trough.all ratio.ae</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE                      FALSE                     FALSE    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivlast ratio.aucivall ratio.cav.iv.last ratio.cav.iv.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE          FALSE             FALSE            FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucint.inf.obs ratio.aucint.inf.pred ratio.aucivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                FALSE                 FALSE                  FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.inf.pred ratio.aucivinf.obs ratio.aucivinf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   FALSE              FALSE               FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.int.inf.obs ratio.cav.int.inf.pred ratio.cav.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE                  FALSE                   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.inf.pred mr.auclast mr.aucall mr.aucint.last mr.aucint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                    FALSE      FALSE     FALSE          FALSE         FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax mr.cmin mr.clast.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE           FALSE FALSE   FALSE   FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all mr.cav.ivint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE           FALSE          FALSE      FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi mr.aucabove.predose.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE      FALSE     FALSE   FALSE                   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall mr.cav.iv.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                  FALSE FALSE        FALSE       FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE         FALSE          FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucint.inf.pred mr.aucivint.inf.obs mr.aucivint.inf.pred mr.aucivinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE               FALSE                FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucivinf.pred mr.cav.int.inf.obs mr.cav.int.inf.pred mr.cav.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE              FALSE               FALSE                FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.ivint.inf.pred adj_tobit_residual aucivpbextall aucivpbextinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE              FALSE         FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpbextinf.pred aucivpbextint.all aucivpbextint.last aucivpbextlast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE             FALSE              FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucpext.obs aucpext.pred   cav cav.dn cl.iv.obs cl.iv.pred cl.obs cl.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   clr.obs clr.pred count_conc count_conc_measured f.int.obs f.int.pred f.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   f.pred kel.iv.obs kel.iv.pred kel.obs kel.pred lambda.z.n.points_blq</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.iv.obs mrt.iv.pred mrt.ivmd.obs mrt.ivmd.pred mrt.md.obs mrt.md.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.obs vss.pred vz.iv.obs vz.iv.pred vz.obs vz.pred              impute</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE     FALSE      FALSE  FALSE   FALSE start_predose_conc0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.obs mrt.pred thalf.eff.iv.obs thalf.eff.iv.pred thalf.eff.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE            FALSE             FALSE         FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.pred time_above tobit_residual vss.iv.obs vss.iv.pred vss.ivmd.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.ivmd.pred vss.md.obs vss.md.pred vss.obs vss.pred vz.iv.obs vz.iv.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.obs vz.pred              impute</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  FALSE   FALSE start_predose_conc0</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># At steady state, with the fluctuation parameters added</span></span></span>
 <span class="r-in"><span><span class="fu">pknca_interval_table</span><span class="op">(</span></span></span>
@@ -444,26 +480,60 @@ dosing.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE      FALSE     FALSE         FALSE          FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   aumclast.dn aumcall.dn aumcinf.obs.dn aumcinf.pred.dn cmax.dn cmin.dn</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE      FALSE          FALSE           FALSE   FALSE   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn adj_tobit_residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1        FALSE         FALSE       FALSE      FALSE              FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpbextall aucivpbextinf.obs aucivpbextinf.pred aucivpbextint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE             FALSE              FALSE             FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpbextint.last aucivpbextlast aucpext.obs aucpext.pred   cav cav.dn</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE          FALSE       FALSE        FALSE FALSE  FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.iv.obs cl.iv.pred cl.obs cl.pred clr.obs clr.pred count_conc</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1     FALSE      FALSE  FALSE   FALSE   FALSE    FALSE      FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   count_conc_measured f.int.obs f.int.pred f.obs f.pred kel.iv.obs kel.iv.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               FALSE     FALSE      FALSE FALSE  FALSE      FALSE       FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.obs kel.pred lambda.z.n.points_blq mrt.iv.obs mrt.iv.pred mrt.ivmd.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE                 FALSE      FALSE       FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.ivmd.pred mrt.md.obs mrt.md.pred mrt.obs mrt.pred thalf.eff.iv.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE      FALSE       FALSE   FALSE    FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.iv.pred thalf.eff.obs thalf.eff.pred time_above tobit_residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE         FALSE          FALSE      FALSE          FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.iv.obs vss.iv.pred vss.ivmd.obs vss.ivmd.pred vss.md.obs vss.md.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn ratio.aucall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1        FALSE         FALSE       FALSE      FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.last ratio.aucivint.all ratio.c0 ratio.cmin ratio.clast.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               FALSE              FALSE    FALSE      FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.last ratio.cav.int.last ratio.cav.int.all ratio.cav.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE              FALSE             FALSE         FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.last ratio.cav.ivint.all ratio.ctrough ratio.cstart</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                FALSE               FALSE         FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.ceoi ratio.aucabove.predose.all ratio.aucabove.trough.all ratio.ae</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE                      FALSE                     FALSE    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivlast ratio.aucivall ratio.cav.iv.last ratio.cav.iv.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE          FALSE             FALSE            FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucint.inf.obs ratio.aucint.inf.pred ratio.aucivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                FALSE                 FALSE                  FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.inf.pred ratio.aucivinf.obs ratio.aucivinf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   FALSE              FALSE               FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.int.inf.obs ratio.cav.int.inf.pred ratio.cav.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE                  FALSE                   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.inf.pred mr.auclast mr.aucall mr.aucint.last mr.aucint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                    FALSE      FALSE     FALSE          FALSE         FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax mr.cmin mr.clast.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE           FALSE FALSE   FALSE   FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all mr.cav.ivint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE           FALSE          FALSE      FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi mr.aucabove.predose.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE      FALSE     FALSE   FALSE                   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall mr.cav.iv.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                  FALSE FALSE        FALSE       FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE         FALSE          FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucint.inf.pred mr.aucivint.inf.obs mr.aucivint.inf.pred mr.aucivinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE               FALSE                FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucivinf.pred mr.cav.int.inf.obs mr.cav.int.inf.pred mr.cav.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE              FALSE               FALSE                FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.ivint.inf.pred adj_tobit_residual aucivpbextall aucivpbextinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE              FALSE         FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpbextinf.pred aucivpbextint.all aucivpbextint.last aucivpbextlast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE             FALSE              FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucpext.obs aucpext.pred   cav cav.dn cl.iv.obs cl.iv.pred cl.obs cl.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   clr.obs clr.pred count_conc count_conc_measured f.int.obs f.int.pred f.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   f.pred kel.iv.obs kel.iv.pred kel.obs kel.pred lambda.z.n.points_blq</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.iv.obs mrt.iv.pred mrt.ivmd.obs mrt.ivmd.pred mrt.md.obs mrt.md.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.obs vss.pred vz.iv.obs vz.iv.pred vz.obs vz.pred        impute</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE     FALSE      FALSE  FALSE   FALSE start_predose</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.obs mrt.pred thalf.eff.iv.obs thalf.eff.iv.pred thalf.eff.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE            FALSE             FALSE         FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.pred time_above tobit_residual vss.iv.obs vss.iv.pred vss.ivmd.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.ivmd.pred vss.md.obs vss.md.pred vss.obs vss.pred vz.iv.obs vz.iv.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.obs vz.pred        impute</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  FALSE   FALSE start_predose</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># A urine collection</span></span></span>
 <span class="r-in"><span><span class="fu">pknca_interval_table</span><span class="op">(</span><span class="fl">0</span>, <span class="fl">24</span>, dosing <span class="op">=</span> <span class="st">"single"</span>, route <span class="op">=</span> <span class="st">"extravascular"</span>,</span></span>
@@ -568,26 +638,60 @@ dosing.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE             FALSE      FALSE     FALSE         FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   aucinf.pred.dn aumclast.dn aumcall.dn aumcinf.obs.dn aumcinf.pred.dn cmax.dn</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE       FALSE      FALSE          FALSE           FALSE   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cmin.dn clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn adj_tobit_residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE        FALSE         FALSE       FALSE      FALSE              FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpbextall aucivpbextinf.obs aucivpbextinf.pred aucivpbextint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE             FALSE              FALSE             FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpbextint.last aucivpbextlast aucpext.obs aucpext.pred   cav cav.dn</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE          FALSE       FALSE        FALSE FALSE  FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.iv.obs cl.iv.pred cl.obs cl.pred clr.obs clr.pred count_conc</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1     FALSE      FALSE  FALSE   FALSE   FALSE    FALSE      FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   count_conc_measured f.int.obs f.int.pred f.obs f.pred kel.iv.obs kel.iv.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               FALSE     FALSE      FALSE FALSE  FALSE      FALSE       FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.obs kel.pred lambda.z.n.points_blq mrt.iv.obs mrt.iv.pred mrt.ivmd.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE                 FALSE      FALSE       FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.ivmd.pred mrt.md.obs mrt.md.pred mrt.obs mrt.pred thalf.eff.iv.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE      FALSE       FALSE   FALSE    FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.iv.pred thalf.eff.obs thalf.eff.pred time_above tobit_residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE         FALSE          FALSE      FALSE          FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.iv.obs vss.iv.pred vss.ivmd.obs vss.ivmd.pred vss.md.obs vss.md.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   cmin.dn clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn ratio.aucall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE        FALSE         FALSE       FALSE      FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.last ratio.aucivint.all ratio.c0 ratio.cmin ratio.clast.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               FALSE              FALSE    FALSE      FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.last ratio.cav.int.last ratio.cav.int.all ratio.cav.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE              FALSE             FALSE         FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.last ratio.cav.ivint.all ratio.ctrough ratio.cstart</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                FALSE               FALSE         FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.ceoi ratio.aucabove.predose.all ratio.aucabove.trough.all ratio.ae</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE                      FALSE                     FALSE    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivlast ratio.aucivall ratio.cav.iv.last ratio.cav.iv.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE          FALSE             FALSE            FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucint.inf.obs ratio.aucint.inf.pred ratio.aucivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                FALSE                 FALSE                  FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.inf.pred ratio.aucivinf.obs ratio.aucivinf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   FALSE              FALSE               FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.int.inf.obs ratio.cav.int.inf.pred ratio.cav.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE                  FALSE                   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.inf.pred mr.auclast mr.aucall mr.aucint.last mr.aucint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                    FALSE      FALSE     FALSE          FALSE         FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax mr.cmin mr.clast.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE           FALSE FALSE   FALSE   FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all mr.cav.ivint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE           FALSE          FALSE      FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi mr.aucabove.predose.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE      FALSE     FALSE   FALSE                   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall mr.cav.iv.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                  FALSE FALSE        FALSE       FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE         FALSE          FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucint.inf.pred mr.aucivint.inf.obs mr.aucivint.inf.pred mr.aucivinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE               FALSE                FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucivinf.pred mr.cav.int.inf.obs mr.cav.int.inf.pred mr.cav.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE              FALSE               FALSE                FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.ivint.inf.pred adj_tobit_residual aucivpbextall aucivpbextinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE              FALSE         FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpbextinf.pred aucivpbextint.all aucivpbextint.last aucivpbextlast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE             FALSE              FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucpext.obs aucpext.pred   cav cav.dn cl.iv.obs cl.iv.pred cl.obs cl.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   clr.obs clr.pred count_conc count_conc_measured f.int.obs f.int.pred f.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   f.pred kel.iv.obs kel.iv.pred kel.obs kel.pred lambda.z.n.points_blq</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.iv.obs mrt.iv.pred mrt.ivmd.obs mrt.ivmd.pred mrt.md.obs mrt.md.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.obs vss.pred vz.iv.obs vz.iv.pred vz.obs vz.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE     FALSE      FALSE  FALSE   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.obs mrt.pred thalf.eff.iv.obs thalf.eff.iv.pred thalf.eff.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE    FALSE            FALSE             FALSE         FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.pred time_above tobit_residual vss.iv.obs vss.iv.pred vss.ivmd.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.ivmd.pred vss.md.obs vss.md.pred vss.obs vss.pred vz.iv.obs vz.iv.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.obs vz.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  FALSE   FALSE</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

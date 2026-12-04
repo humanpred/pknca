@@ -35,7 +35,15 @@ interval_remove_param(
 - param_pattern:
 
   A character vector of regular expressions matching NCA parameter
-  names. One or both of `param` and `param_pattern` must be given.
+  names. One or both of `param` and `param_pattern` must be given. A
+  parameter made by a rule (see
+  [`pknca_parameter_rules()`](https://humanpred.github.io/pknca/reference/pknca_parameter_rules.md))
+  is selected only when the pattern does not also select its base, so
+  `"clast.obs"` selects only `clast.obs`, and `"^ratio[.]"` selects the
+  ratios; the six ratios that PKNCA registered by name before
+  (`ratio.cmax`, `ratio.auclast`, `ratio.aucinf.obs`,
+  `ratio.aucinf.pred`, `ratio.aucint.last`, and `ratio.aucint.all`) are
+  selected by their base's pattern, as before.
 
 - target_groups:
 
@@ -73,6 +81,8 @@ Other Interval specifications:
 [`pknca_concepts()`](https://humanpred.github.io/pknca/reference/pknca_concepts.md),
 [`pknca_interval_table()`](https://humanpred.github.io/pknca/reference/pknca_interval_table.md),
 [`pknca_match_route()`](https://humanpred.github.io/pknca/reference/pknca_match_route.md),
+[`pknca_parameter_renames()`](https://humanpred.github.io/pknca/reference/pknca_parameter_renames.md),
+[`pknca_parameter_rules()`](https://humanpred.github.io/pknca/reference/pknca_parameter_rules.md),
 [`pknca_parameter_table()`](https://humanpred.github.io/pknca/reference/pknca_parameter_table.md),
 [`pknca_presets()`](https://humanpred.github.io/pknca/reference/pknca_presets.md),
 [`pknca_ref()`](https://humanpred.github.io/pknca/reference/pknca_ref.md)

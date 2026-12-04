@@ -183,7 +183,9 @@ the regulator, and <code>heteroscedastic</code>.</p></dd>
 <dt id="arg-subject-sequence-period">subject, sequence, period<a class="anchor" aria-label="anchor" href="#arg-subject-sequence-period"></a></dt>
 <dd><p>Column names for the subject, randomization
 sequence, and period.  When <code>NULL</code> they are taken from the <code>PKNCAresults</code>
-object or detected from common column names.  <code>sequence</code> may be absent.</p></dd>
+object or detected from common column names.  <code>sequence</code> may be absent.
+<code>period</code> may be absent when each subject has one row per requested
+endpoint (a parallel design), and the data are then a single period.</p></dd>
 
 
 <dt id="arg-design">design<a class="anchor" aria-label="anchor" href="#arg-design"></a></dt>
