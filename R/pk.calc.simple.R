@@ -2543,7 +2543,8 @@ add.interval.col("swing",
 #' @inheritParams assert_conc_time
 #' @inheritParams clean.conc.blq
 #' @param duration.dose The duration for the dosing administration (typically
-#'   from IV infusion).  Only one dose row is supported within an interval.
+#'   from IV infusion).  Only one dose row is supported within an interval, and
+#'   the duration must be non-negative (zero for a bolus) or `NA`.
 #' @returns The concentration at the end of the infusion, `NA` if
 #'   `duration.dose` is `NA`, or `NA` if all `time != duration.dose` or that
 #'   concentration is missing; an `NA` has the reason in its "exclude" attribute
@@ -2567,6 +2568,18 @@ pk.calc.ceoi <- function(conc, time, duration.dose=NA, check=TRUE) {
         "x" = "Multiple end-of-infusion (CeOI) measures within one interval are not supported.",
         "i" = "Define separate intervals so that each contains at most one infusion dose row."
       )
+    )
+  }
+  
+  # --- Validation: duration.dose must be non-negative (or NA) ---
+  if (length(duration.dose) == 1L && !is.na(duration.dose) && duration.dose < 0) {
+    rlang::abort(
+      message = paste0(
+        "duration.dose must be non-negative (zero or greater); got ",
+        duration.dose, "."
+      ),
+      class = "pknca_error_ceoi_negative_duration",
+      call = NULL
     )
   }
   if (is.na(duration.dose)) {
