@@ -25,7 +25,8 @@
 #' @param clast,clast.obs,clast.pred The last concentration above the limit of
 #'   quantification; this is used for AUCinf calculations.  If provided as
 #'   clast.obs (observed clast value, default), AUCinf is AUCinf,obs. If
-#'   provided as clast.pred, AUCinf is AUCinf,pred.
+#'   provided as clast.pred, AUCinf is AUCinf,pred.  If `clast` is not given,
+#'   it is the observed Clast after `conc.blq` and `conc.na` are applied.
 #' @param .clast_name The name of `clast` in an error message:  the argument
 #'   as the calling function names it (such as `clast.obs`)
 #' @param fun_linear The function to use for integration of the linear part of
@@ -59,7 +60,7 @@
 #' pk.calc.auc(myconc, mytime, interval=c(0, Inf))
 #' @export
 pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
-                         clast=pk.calc.clast.obs(conc, time, check=FALSE),
+                         clast,
                          lambda.z=NA,
                          auc.type=c("AUClast", "AUCinf", "AUCall"),
                          options=list(),
@@ -86,6 +87,11 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
       )
   } else {
     data <- data.frame(conc = conc, time = time)
+  }
+  if (missing(clast)) {
+    # Clast is that of the concentrations Tlast is found from, after conc.blq
+    # and conc.na are applied
+    clast <- pk.calc.clast.obs(conc = data$conc, time = data$time, check = FALSE)
   }
   if (nrow(data) == 0) {
     # All the data were missing

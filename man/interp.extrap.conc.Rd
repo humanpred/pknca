@@ -13,7 +13,7 @@ interp.extrap.conc(
   time,
   time.out,
   lambda.z = NA,
-  clast = pk.calc.clast.obs(conc, time),
+  clast,
   options = list(),
   method = NULL,
   auc.type = "AUCinf",
@@ -44,7 +44,7 @@ extrapolate.conc(
   time,
   time.out,
   lambda.z = NA,
-  clast = pk.calc.clast.obs(conc, time),
+  clast,
   auc.type = "AUCinf",
   extrap.method,
   options = list(),
@@ -82,7 +82,7 @@ extrapolation}
 
 \item{clast}{The last observed concentration above the limit of
 quantification.  If not given, \code{clast} is calculated from
-\code{\link[=pk.calc.clast.obs]{pk.calc.clast.obs()}}}
+\code{\link[=pk.calc.clast.obs]{pk.calc.clast.obs()}} after \code{conc.blq} and \code{conc.na} are applied}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}

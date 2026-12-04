@@ -5,14 +5,20 @@
 \title{Determine the last observed concentration above the limit of quantification
 (LOQ).}
 \usage{
-pk.calc.clast.obs(conc, time, check = TRUE)
+pk.calc.clast.obs(conc, time, check = TRUE, options = list())
 }
 \arguments{
 \item{conc}{Measured concentrations}
 
 \item{time}{Time of the measurement of the concentrations}
 
-\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
+\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?  For \code{pk.calc.tlast()} and
+\code{pk.calc.clast.obs()} (not \code{pk.calc.tfirst()}), this also applies the
+\code{conc.blq} and \code{conc.na} options (see \code{\link[=clean.conc.blq]{clean.conc.blq()}}) first; with
+\code{check = FALSE}, \code{conc} must already be cleaned.}
+
+\item{options}{List of changes to the default PKNCA options (see
+\code{PKNCA.options()})}
 }
 \value{
 The last observed concentration above the LOQ, or \code{NA} with the
@@ -23,6 +29,11 @@ If all concentrations are missing, \code{NA_real_} is returned.  If all
 concentrations are zero (below the limit of quantification) or missing, zero
 is returned.  If Tlast is NA (due to no non-missing above LOQ measurements),
 this will return \code{NA_real_}.
+}
+\details{
+A concentration that the \code{conc.blq} or \code{conc.na} option replaces with a
+number counts as a measurement, as it does for \code{\link[=pk.calc.tlast]{pk.calc.tlast()}}, the AUC,
+and the half-life.
 }
 \seealso{
 Other NCA parameters for concentrations during the intervals:

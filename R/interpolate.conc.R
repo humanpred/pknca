@@ -20,7 +20,7 @@
 #'   `interp.extrap.conc()`, scalar otherwise)
 #' @param clast The last observed concentration above the limit of
 #'   quantification.  If not given, `clast` is calculated from
-#'   [pk.calc.clast.obs()]
+#'   [pk.calc.clast.obs()] after `conc.blq` and `conc.na` are applied
 #' @param conc.origin The concentration before the first measurement.
 #'   `conc.origin` is typically used to set predose values to zero (default),
 #'   set a predose concentration for endogenous compounds, or set predose
@@ -77,7 +77,7 @@
 #' @export
 interp.extrap.conc <- function(conc, time, time.out,
                                lambda.z = NA,
-                               clast = pk.calc.clast.obs(conc, time),
+                               clast,
                                options = list(),
                                method = NULL,
                                auc.type = "AUCinf",
@@ -107,6 +107,11 @@ interp.extrap.conc <- function(conc, time, time.out,
       )
   } else {
     data <- data.frame(conc, time)
+  }
+  if (missing(clast)) {
+    # Clast is that of the concentrations Tlast is found from, after conc.blq
+    # and conc.na are applied
+    clast <- pk.calc.clast.obs(conc = data$conc, time = data$time, check = FALSE)
   }
   if (length(time.out) < 1) {
     rlang::abort("time.out must be a vector with at least one element", class = "pknca_error_timeout_empty")
@@ -241,7 +246,7 @@ interpolate.conc <- function(conc, time, time.out,
 #' @describeIn interp.extrap.conc Extrapolate concentrations after Tlast
 #' @export
 extrapolate.conc <- function(conc, time, time.out,
-                             lambda.z=NA, clast=pk.calc.clast.obs(conc, time),
+                             lambda.z=NA, clast,
                              auc.type = "AUCinf",
                              extrap.method,
                              options=list(),
@@ -264,6 +269,11 @@ extrapolate.conc <- function(conc, time, time.out,
       )
   } else {
     data <- data.frame(conc, time)
+  }
+  if (missing(clast)) {
+    # Clast is that of the concentrations Tlast is found from, after conc.blq
+    # and conc.na are applied
+    clast <- pk.calc.clast.obs(conc = data$conc, time = data$time, check = FALSE)
   }
   auc.type <- tolower(auc.type)
   if (!(auc.type %in% c("aucinf", "aucall", "auclast")))

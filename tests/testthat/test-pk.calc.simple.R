@@ -162,6 +162,39 @@ test_that("pk.calc.tfirst", {
   )
 })
 
+test_that("tlast and clast.obs count a concentration replaced by the conc.blq or conc.na option", {
+  conc <- c(0, 5, 9, 12, 10, 5, 1.6, 0)
+  time <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  blq_last <- list(conc.blq = list(first = "keep", middle = "drop", last = 0.5))
+  expect_equal(pk.calc.tlast(conc, time, options = blq_last), 24)
+  expect_equal(pk.calc.clast.obs(conc, time, options = blq_last), 0.5)
+  conc_na <- replace(conc, 8, NA)
+  expect_equal(pk.calc.tlast(conc_na, time, options = list(conc.na = 0.5)), 24)
+  expect_equal(pk.calc.clast.obs(conc_na, time, options = list(conc.na = 0.5)), 0.5)
+  # The default options keep a BLQ value after Tlast as 0 and drop a missing one
+  expect_equal(pk.calc.tlast(conc, time), 12)
+  expect_equal(pk.calc.clast.obs(conc, time), 1.6)
+  expect_equal(pk.calc.tlast(conc_na, time), 12)
+  expect_equal(pk.calc.clast.obs(conc_na, time), 1.6)
+  # With check = FALSE, the concentrations are used as given
+  expect_equal(pk.calc.tlast(conc, time, check = FALSE, options = blq_last), 12)
+  expect_equal(pk.calc.clast.obs(conc, time, check = FALSE, options = blq_last), 1.6)
+  # Every value BLQ and replaced:  the last replaced value is Tlast and Clast
+  expect_equal(pk.calc.tlast(c(0, 0, 0), 0:2, options = list(conc.blq = 0.5)), 2)
+  expect_equal(pk.calc.clast.obs(c(0, 0, 0), 0:2, options = list(conc.blq = 0.5)), 0.5)
+  # Every value missing and dropped:  no measurement is left
+  expect_warning(
+    tlast_all_na <- pk.calc.tlast(c(NA, NA), 0:1, options = list(conc.na = "drop")),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(tlast_all_na, structure(NA, exclude = "All concentrations are missing"))
+  expect_warning(
+    clast_all_na <- pk.calc.clast.obs(c(NA, NA), 0:1, options = list(conc.na = "drop")),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(clast_all_na, structure(NA_real_, exclude = "All concentrations are missing"))
+})
+
 test_that("pk.calc.clast.obs", {
   # Ensure that it handles BLQ (0) values correctly
   c1 <- c(0, 1, 2, 0)
