@@ -585,6 +585,41 @@ impute_conc_time <- function(impute_funs, conc, time, start, end,
   impute_data
 }
 
+# The group's data with the part within the interval (from `start` to `end`,
+# inclusive) replaced by the interval's imputed data, in time order.  `group`
+# and `imputed` are lists of the per-observation vectors named `conc`, `time`,
+# `volume`, and `duration.conc`; one that is NULL in either is NULL in the
+# result.  A group observation with a missing time is kept, as it is not within
+# the interval.
+#
+# When the imputation sets the concentration at `start` (adding it or changing
+# a measured one), the group's observations before `start` are dropped:  they
+# only estimate the concentration at `start`, which is now given, and a
+# concentration of 0 imputed after a positive one would otherwise be cleaned
+# away as a BLQ value in the middle of the profile.
+impute_group_data <- function(group, imputed, start, end) {
+  if (!(length(start) == 1 && length(end) == 1 && !is.na(start) && !is.na(end) && start < end)) {
+    rlang::abort(
+      "Please report a bug.  impute_group_data() needs one interval with start < end",
+      class = "pknca_error_internal_impute_group_interval"
+    )
+  }
+  mask_outside <- !((group$time >= start & group$time <= end) %in% TRUE)
+  imputed_start <- imputed$conc[imputed$time %in% start]
+  group_start <- group$conc[group$time %in% start]
+  if (length(imputed_start) > 0 && !identical(imputed_start, group_start)) {
+    mask_outside <- mask_outside & !((group$time < start) %in% TRUE)
+  }
+  ret <- list()
+  for (current_name in names(group)) {
+    if (!is.null(group[[current_name]]) && !is.null(imputed[[current_name]])) {
+      ret[[current_name]] <- c(group[[current_name]][mask_outside], imputed[[current_name]])
+    }
+  }
+  time_order <- order(ret$time)
+  lapply(ret, `[`, time_order)
+}
+
 # The values given to pk.nca.interval() one per observation, as a data.frame
 # whose rows imputation adds and drops with their observation (see
 # impute_align_obs()), and the value each column takes for an observation that
@@ -1147,6 +1182,19 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
     if ("lloq" %in% names(impute_data)) lloq <- impute_data$lloq
     conc <- impute_data$conc
     time <- impute_data$time
+    # The interval AUCs read the group's data, which reaches past the interval
+    # for the interpolation at its ends; within the interval they read the
+    # imputed data, as every other parameter does.
+    group_imputed <-
+      impute_group_data(
+        group = list(conc = conc.group, time = time.group, volume = volume.group, duration.conc = duration.conc.group),
+        imputed = list(conc = conc, time = time, volume = volume, duration.conc = duration.conc),
+        start = interval$start[1], end = interval$end[1]
+      )
+    conc.group <- group_imputed$conc
+    time.group <- group_imputed$time
+    volume.group <- group_imputed$volume
+    duration.conc.group <- group_imputed$duration.conc
     if (has_sparse_conc) {
       impute_sparse <-
         impute_conc_time(

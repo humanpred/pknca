@@ -1460,6 +1460,79 @@ the generated intervals:
 
 ## Bug fixes
 
+* `aucint.*` and `aumcint.*`, their IV forms (`aucivint.*`, `aumcivint.*`,
+  `aucivpbext.int.*` and its earlier names `aucivpbextint.last` and
+  `aucivpbextint.all`), and everything calculated from them (`cav.int.*`,
+  `cl.int.*`, `kel.int.*`, `mrt.int.*`, `thalf.eff.int.*`, `vss.int.*`,
+  `vz.int.*`, and their `ivint` forms) now use the interval's imputation, as
+  `auclast` and the other AUCs already did (@billdenney).  They are
+  calculated from all of the group's data, so that the concentration at an
+  interval boundary can be estimated from the samples outside it; within the
+  interval, those data are now the imputed ones, and when the imputation sets
+  the concentration at the start of the interval, the samples before the
+  start are not used.  Every imputation method reaches them, including a
+  user-defined `PKNCA_impute_method_*()` function.  With no imputation,
+  nothing changes.  Values change in these cases, and no other parameter
+  changes:
+  - A start imputation (`start_predose`, `start_cmin`, `start_predose_conc0`,
+    or a chain of them) where no sample is at the start of the interval:  the
+    start is the imputed concentration instead of an estimate from the
+    samples around it.  With the predose sample drawn 3 minutes before the
+    dose, `aucint.last` over 0 to 24 hours is 76.54 (it was 76.04, or 76.66
+    without dosing data), equal to `auclast`; at steady state over 24 to 48
+    hours it is 90.93 (it was 90.43).  The default intervals for
+    multiple-dose data, which use `aucint.last` with `start_cmin` or
+    `start_predose`, change in the same way.  `aumcint.*` changes only where
+    the first segment is integrated with the logarithmic method (a falling
+    concentration), because the AUMC weights the start by a time of 0.
+  - `start_conc0` where a nonzero concentration is measured at the start:
+    the start is 0, as for `auclast` (76.04; it was 76.54).  Where a positive
+    sample comes before the start, the imputed 0 is now used:  without dosing
+    data and with 0.3 measured 3 minutes before the dose, `aucint.last` over
+    0 to 24 hours is 76.04 (it was 76.33), equal to `auclast`, and
+    `aucint.inf.obs` equals `aucint.last` when the interval ends at a sample
+    (76.04; it was 76.19 with dosing data).
+  - `end_conc_drop`:  the sample at the end of the interval is dropped, as for
+    `auclast`.  When nothing is measured after the end before the next dose,
+    the interval AUC then ends at the last remaining sample, and
+    `aucint.inf.*` extrapolates from it to the interval end with the
+    half-life:  with doses at 0, 24, and 48 hours, samples at 25, 26, 28, 32,
+    36, and 48 hours, and the 48-hour sample dropped, `aucint.last` over 24 to
+    48 hours is 66.85 (it was 90.43), ending at 36 hours, and
+    `aucint.inf.obs` is 87.73 (it was 90.92).  When samples follow the end
+    with no dose at it, the concentration at the end is estimated from the
+    samples on either side, as for any end without a sample:  for a single
+    dose of `10*(exp(-0.1*t) - exp(-t)) + 0.5` sampled at 0, 1, 2, 4, 8, 12,
+    16, 24, and 30 hours, `aucint.last` over 0 to 12 hours is 64.83 (64.76
+    without imputation), while `auclast` ends at 8 hours (47.93).
+  - A user-defined imputation method:  the interval AUCs use its result, as
+    `auclast` does.
+  - The IV forms over an interval that starts at an IV bolus after an earlier
+    dose.  `aucivint.*` replaces the start of the interval with the
+    back-extrapolated C0, so `aucivint.*`, `aumcivint.*`, and what is
+    calculated from them do not change with a start imputation.
+    `aucivpbext.int.*` is now the percent back-extrapolated relative to the
+    imputed start concentration rather than to a start of 0.  For a bolus
+    profile of `10*exp(-0.15*t)` after each of two doses 24 hours apart,
+    sampled at 0.25, 0.5, 1, 2, 4, 8, 12, and 23.9 hours after each dose (so 6
+    minutes before the second), `aucivpbext.int.last` over 24 to
+    48 hours is 1.876 with `start_predose` and 1.875 with `start_cmin` (it was
+    1.928); with `start_conc0` it is 1.928, as before.  Where the imputed start
+    concentration is above C0 (a profile that rises after the dose), it is `NA`
+    with a `pknca_warning_auciv_pbext_negative` warning.
+
+  The extrapolation reported in `PPANMETH` follows:  it is "none" where the
+  start is now imputed rather than extrapolated, and "AUClast", "AUCall",
+  or "half-life" where the end is now estimated after `end_conc_drop`.
+
+* `pknca_interval_table()` keeps a parameter out of a chain of imputation
+  methods (such as `"start_predose,start_cmin"`) when any method in the
+  chain would make the imputed value its answer; before, a chain kept no
+  parameter out (@billdenney).  A method written with its
+  `PKNCA_impute_method_` prefix is treated as the method without it.  A
+  single method without the prefix is unchanged.  An unknown method, alone
+  or in a chain, is still refused only when `pk.nca()` runs.
+
 * `pk.calc.ceoi()` gives an error when `duration.dose` is negative.
 
 * `aucivint.*` and `aumcivint.*` over an interval that starts at the first
