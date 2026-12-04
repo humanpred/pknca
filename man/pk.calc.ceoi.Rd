@@ -4,7 +4,7 @@
 \alias{pk.calc.ceoi}
 \title{Determine the concentration at the end of infusion}
 \usage{
-pk.calc.ceoi(conc, time, duration.dose = NA, check = TRUE)
+pk.calc.ceoi(conc, time, duration.dose = NA, time.dose = 0, check = TRUE)
 }
 \arguments{
 \item{conc}{Measured concentrations}
@@ -15,11 +15,16 @@ pk.calc.ceoi(conc, time, duration.dose = NA, check = TRUE)
 from IV infusion).  Only one dose row is supported within an interval, and
 the duration must be non-negative (zero for a bolus) or \code{NA}.}
 
+\item{time.dose}{The time of the dose relative to the start of the interval.
+It locates the end of an infusion that starts after the interval start
+(the end of infusion is \code{time.dose + duration.dose}).}
+
 \item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
 }
 \value{
 The concentration at the end of the infusion, \code{NA} if
-\code{duration.dose} is \code{NA}, or \code{NA} if all \code{time != duration.dose} or that
+\code{duration.dose} or \code{time.dose} is \code{NA}, or \code{NA} if there is no sample at
+the end of the infusion (\code{time.dose + duration.dose}) or that
 concentration is missing; an \code{NA} has the reason in its "exclude" attribute
 }
 \description{
