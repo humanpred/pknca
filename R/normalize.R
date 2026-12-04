@@ -5,7 +5,13 @@
 #' @param norm_table data.frame with group columns, normalization values (`normalization`), and units (`unit`)
 #' @param parameters character vector of parameter names to normalize
 #' @param suffix character value to add for the normalized parameter names
-#' @return A data.frame with normalized parameters
+#' @return For a data.frame, a data.frame with one row for each row of the
+#'   requested `parameters` whose group is in `norm_table`, with the
+#'   normalized values and units and the parameter names (`PPTESTCD`) extended
+#'   with `suffix`.  The original rows are not included, and rows of a group
+#'   that is not in `norm_table` are dropped.  For a PKNCAresults object, the
+#'   PKNCAresults object with those rows added to its results (the original
+#'   rows are kept).
 #' @export
 normalize <- function(object, norm_table, parameters, suffix) {
   UseMethod("normalize", object)
@@ -112,7 +118,8 @@ normalize.data.frame <- function(object, norm_table, parameters, suffix) {
 #' @param parameters Character vector of parameter names to normalize
 #' @param suffix Suffix to add to the normalized parameter code names
 #' @importFrom dplyr group_vars
-#' @return A data.frame with normalized parameters
+#' @return The PKNCAresults object `object` with the normalized rows added to
+#'   its results (see [normalize()]); the original rows are kept.
 #' @export
 normalize_by_col <- function(object, col, unit, parameters, suffix){
   assert_PKNCAresults(object)
