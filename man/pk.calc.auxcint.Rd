@@ -20,7 +20,7 @@ pk.calc.auxcint(
   interval = NULL,
   start = NULL,
   end = NULL,
-  clast = pk.calc.clast.obs(conc, time),
+  clast,
   lambda.z = NA,
   time.dose = NULL,
   route = "extravascular",
@@ -161,7 +161,9 @@ integration}
 \item{clast, clast.obs, clast.pred}{The last concentration above the limit of
 quantification; this is used for AUCinf calculations. If provided as
 \code{clast.obs} (observed clast value, default), AUCinf is AUCinf,obs. If
-provided as \code{clast.pred}, AUCinf is AUCinf,pred.}
+provided as \code{clast.pred}, AUCinf is AUCinf,pred.  If \code{clast} is not given,
+it is the observed Clast of the concentrations before the next dose after
+the interval, after \code{conc.blq} and \code{conc.na} are applied.}
 
 \item{lambda.z}{The elimination rate (in units of inverse time) for
 extrapolation}

@@ -58,7 +58,9 @@
 #' @param clast,clast.obs,clast.pred The last concentration above the limit of
 #'   quantification; this is used for AUCinf calculations. If provided as
 #'   `clast.obs` (observed clast value, default), AUCinf is AUCinf,obs. If
-#'   provided as `clast.pred`, AUCinf is AUCinf,pred.
+#'   provided as `clast.pred`, AUCinf is AUCinf,pred.  If `clast` is not given,
+#'   it is the observed Clast of the concentrations before the next dose after
+#'   the interval, after `conc.blq` and `conc.na` are applied.
 #' @param time.dose,route,duration.dose The time of doses, route of
 #'   administration, and duration of dose used with interpolation and
 #'   extrapolation of concentration data (see [interp.extrap.conc.dose()]).
@@ -81,7 +83,7 @@
 #' @export
 pk.calc.auxcint <- function(conc, time,
                             interval=NULL, start=NULL, end=NULL,
-                            clast=pk.calc.clast.obs(conc, time),
+                            clast,
                             lambda.z=NA,
                             time.dose=NULL,
                             route="extravascular",
@@ -157,6 +159,11 @@ pk.calc.auxcint <- function(conc, time,
   } else {
     data <- data.frame(conc, time)
   }
+  if (missing(clast)) {
+    # Clast is that of the concentrations Tlast is found from, after conc.blq
+    # and conc.na are applied
+    clast <- pk.calc.clast.obs(conc = data$conc, time = data$time, check = FALSE)
+  }
   if (all(data$conc %in% 0)) {
     return(structure(0, exclude = "DO NOT EXCLUDE"))
   }
@@ -219,8 +226,7 @@ pk.calc.auxcint <- function(conc, time,
   time_clast <- NULL
   if (auc_type_calc %in% "AUCinf") {
     clast_obs <- pk.calc.clast.obs(conc=data$conc, time=data$time, check=FALSE)
-    # `clast` is checked here, where it is first used:  its default is
-    # calculated from the concentrations left after the dose-aware window above
+    # `clast` is checked here, where it is first used
     abort_invalid(
       length(clast) != 1 || is.character(clast) || is.list(clast), .clast_name, "Must be one number (or NA)",
       class = "pknca_error_clast_invalid", call = call

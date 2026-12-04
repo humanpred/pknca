@@ -1793,3 +1793,20 @@ test_that("end_conc_drop with samples after the end estimates the end from them"
     tolerance = 1e-12
   )
 })
+
+test_that("aucint extrapolates from a BLQ value after Tlast that conc.blq replaces with a number", {
+  conc <- c(0, 5, 9, 12, 10, 5, 1.6, 0)
+  time <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  blq <- list(first = "keep", middle = "drop", last = 0.5)
+  auclast <- pk.calc.auc(conc, time, interval = c(0, 24), auc.type = "AUClast", conc.blq = blq)
+  expected <- as.numeric(auclast) + 0.5 / 0.1 * (1 - exp(-0.1 * 12))
+  expect_equal(
+    as.numeric(pk.calc.aucint(conc, time, interval = c(0, 36), auc.type = "AUCinf", lambda.z = 0.1, options = list(conc.blq = blq))),
+    expected
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint(conc, time, interval = c(0, 36), auc.type = "AUCinf", lambda.z = 0.1, conc.blq = blq)),
+    expected
+  )
+  expect_equal(expected, 92.82142, tolerance = 1e-6)
+})

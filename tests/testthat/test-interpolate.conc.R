@@ -1100,3 +1100,16 @@ test_that("interp.extrap.conc.dose warns only about the requested times", {
     class = "pknca_warning_interp_extrap_conc_dose"
   )
 })
+
+test_that("extrapolation starts from a BLQ value after Tlast that conc.blq replaces with a number", {
+  conc <- c(0, 5, 9, 12, 10, 5, 1.6, 0)
+  time <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  o <- list(conc.blq = list(first = "keep", middle = "drop", last = 0.5))
+  expect_equal(extrapolate.conc(conc, time, time.out = 30, lambda.z = 0.1, options = o), 0.5 * exp(-0.1 * 6))
+  expect_equal(
+    interp.extrap.conc(conc, time, time.out = c(6, 30), lambda.z = 0.1, options = o),
+    c(interpolate.conc(conc, time, time.out = 6, options = o), 0.5 * exp(-0.1 * 6))
+  )
+  # With the default options, the extrapolation starts from 1.6 at 12
+  expect_equal(extrapolate.conc(conc, time, time.out = 30, lambda.z = 0.1), 1.6 * exp(-0.1 * 18))
+})

@@ -926,3 +926,32 @@ test_that("an argument that the calculation does not use is not checked, whateve
     expect_true(is.na(pk.calc.aumciv.int(conc, time, start = 0, end = 8, time.dose = 0, aumc = bad)))
   }
 })
+
+test_that("AUCinf and AUMCinf extrapolate from a BLQ value after Tlast that conc.blq replaces with a number", {
+  conc <- c(0, 5, 9, 12, 10, 5, 1.6, 0)
+  time <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  o <- list(conc.blq = list(first = "keep", middle = "drop", last = 0.5))
+  auclast <- pk.calc.auc(conc, time, interval = c(0, Inf), auc.type = "AUClast", options = o)
+  aumclast <- pk.calc.aumc(conc, time, interval = c(0, Inf), auc.type = "AUClast", options = o)
+  expect_equal(as.numeric(auclast), 89.32739, tolerance = 1e-6)
+  # The tail starts from the replaced value (0.5 at 24) where AUClast ends
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, Inf), auc.type = "AUCinf", lambda.z = 0.1, options = o)),
+    as.numeric(auclast) + 0.5 / 0.1
+  )
+  expect_equal(
+    as.numeric(pk.calc.aumc(conc, time, interval = c(0, Inf), auc.type = "AUCinf", lambda.z = 0.1, options = o)),
+    as.numeric(aumclast) + 0.5 * 24 / 0.1 + 0.5 / 0.1^2
+  )
+  # A given clast is used as given
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, Inf), auc.type = "AUCinf", lambda.z = 0.1, clast = 1, options = o)),
+    as.numeric(auclast) + 1 / 0.1
+  )
+  # With the default options, the BLQ value is kept as 0 and the tail starts at 12
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, Inf), auc.type = "AUCinf", lambda.z = 0.1)),
+    93.97891,
+    tolerance = 1e-6
+  )
+})
