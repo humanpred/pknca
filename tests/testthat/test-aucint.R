@@ -1809,4 +1809,9 @@ test_that("aucint extrapolates from a BLQ value after Tlast that conc.blq replac
     expected
   )
   expect_equal(expected, 92.82142, tolerance = 1e-6)
+  # Without clast.obs, the wrapper uses the Clast of the cleaned data
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(conc, time, start = 0, end = 36, lambda.z = 0.1, options = list(conc.blq = blq))),
+    expected
+  )
 })

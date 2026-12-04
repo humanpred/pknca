@@ -2465,18 +2465,18 @@ the generated intervals:
   `aucpext.*`, `mrt.*`, `cl.*`, `vz.*`, `vss.*`, and `aucint.inf.*` for an
   interval past the replaced point) added the extrapolated tail from the
   earlier Clast to an AUClast that already ended at the replaced point.
+  Results with the default `conc.blq` and `conc.na` options do not change.
   - In `pk.nca()`, `tlast`, `clast.obs`, and `clast.pred` now come from the
     replaced value.  `pk.calc.tlast()` and `pk.calc.clast.obs()` gain an
     `options` argument and apply `conc.blq` and `conc.na` when `check = TRUE`.
-  - When `clast` is not given, `pk.calc.auc()`, `pk.calc.aumc()`, and their
-    AUCinf forms, `pk.calc.aucint()` and `pk.calc.aumcint()`,
-    `interp.extrap.conc()`, and `extrapolate.conc()` now use the Clast after
-    their `conc.blq` and `conc.na` are applied, as their Tlast already did.
-    Their `clast` argument no longer has a default in the function signature.
+  - When `clast` is not given, `pk.calc.auc()`, `pk.calc.aumc()`,
+    `pk.calc.auc.inf()`, `pk.calc.aumc.inf()`, `pk.calc.aucint()`,
+    `pk.calc.aumcint()`, `interp.extrap.conc()`, and `extrapolate.conc()` now
+    use the Clast after their `conc.blq` and `conc.na` are applied, as their
+    Tlast already did.  Their `clast` argument no longer has a default in the
+    function signature.
   - `cmax`, `tmax`, `tfirst`, and the other parameters that do not use the
     `conc.blq` and `conc.na` options still use the data before replacement.
-
-  Results with the default `conc.blq` and `conc.na` options do not change.
 
 ## Other changes
 
