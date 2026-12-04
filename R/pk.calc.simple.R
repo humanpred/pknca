@@ -228,9 +228,10 @@ add.interval.col("tmin",
 #'
 #' @inheritParams assert_conc_time
 #' @inheritParams clean.conc.blq
-#' @param check Run [assert_conc_time()]?  For `pk.calc.tlast()`, this also
-#'   applies the `conc.blq` and `conc.na` options (see [clean.conc.blq()]) before
-#'   finding Tlast; with `check = FALSE`, `conc` must already be cleaned.
+#' @param check Run [assert_conc_time()]?  For `pk.calc.tlast()` and
+#'   `pk.calc.clast.obs()` (not `pk.calc.tfirst()`), this also applies the
+#'   `conc.blq` and `conc.na` options (see [clean.conc.blq()]) first; with
+#'   `check = FALSE`, `conc` must already be cleaned.
 #' @returns The time of the last (`pk.calc.tlast()`) or first
 #'   (`pk.calc.tfirst()`) observed concentration measurement, or `NA` with the
 #'   reason in its "exclude" attribute when no concentration is above zero

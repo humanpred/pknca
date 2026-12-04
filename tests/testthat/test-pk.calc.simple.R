@@ -179,6 +179,18 @@ test_that("tlast and clast.obs count a concentration replaced by the conc.blq or
   # With check = FALSE, the concentrations are used as given
   expect_equal(pk.calc.tlast(conc, time, check = FALSE, options = blq_last), 12)
   expect_equal(pk.calc.clast.obs(conc, time, check = FALSE, options = blq_last), 1.6)
+  # Every value BLQ and replaced:  the last replaced value is Tlast and Clast
+  expect_equal(pk.calc.tlast(c(0, 0, 0), 0:2, options = list(conc.blq = 0.5)), 2)
+  expect_equal(pk.calc.clast.obs(c(0, 0, 0), 0:2, options = list(conc.blq = 0.5)), 0.5)
+  # Every value missing and dropped:  no measurement is left
+  expect_equal(
+    pk.calc.tlast(c(NA, NA), 0:1, options = list(conc.na = "drop")),
+    structure(NA, exclude = "All concentrations are missing")
+  )
+  expect_equal(
+    pk.calc.clast.obs(c(NA, NA), 0:1, options = list(conc.na = "drop")),
+    structure(NA_real_, exclude = "All concentrations are missing")
+  )
 })
 
 test_that("pk.calc.clast.obs", {

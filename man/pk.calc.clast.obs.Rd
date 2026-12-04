@@ -12,9 +12,10 @@ pk.calc.clast.obs(conc, time, check = TRUE, options = list())
 
 \item{time}{Time of the measurement of the concentrations}
 
-\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?  For \code{pk.calc.tlast()}, this also
-applies the \code{conc.blq} and \code{conc.na} options (see \code{\link[=clean.conc.blq]{clean.conc.blq()}}) before
-finding Tlast; with \code{check = FALSE}, \code{conc} must already be cleaned.}
+\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?  For \code{pk.calc.tlast()} and
+\code{pk.calc.clast.obs()} (not \code{pk.calc.tfirst()}), this also applies the
+\code{conc.blq} and \code{conc.na} options (see \code{\link[=clean.conc.blq]{clean.conc.blq()}}) first; with
+\code{check = FALSE}, \code{conc} must already be cleaned.}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
