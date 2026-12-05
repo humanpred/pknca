@@ -2131,7 +2131,7 @@ the generated intervals:
 * Only the start and end of an `aucint` or `aumcint` interval are estimated.  A
   dose within the interval is integrated across using the concentrations
   measured on either side of it, so no concentration is imputed inside the
-  interval.  The retired `.dose` parameters estimated a concentration
+  interval.  The earlier `.dose` parameters estimated a concentration
   at each dose within the interval (#508).
 
 * `aucint.inf.obs` and `aucint.inf.pred` are excluded with the half-life only
