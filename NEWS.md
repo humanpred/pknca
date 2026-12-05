@@ -2480,10 +2480,9 @@ the generated intervals:
 
 * `interp.extrap.conc.dose()` no longer stops with "Contains missing values"
   when a time just after a dose is interpolated and two or more earlier doses
-  have no concentration between them (@billdenney).  The interpolation from
-  the dose to the next concentration now uses only that dose and the
-  concentrations after it, as the interpolation between two concentrations
-  does.  In `pk.nca()`, this stopped the calculation with "Please report a bug"
+  have no concentration between them (@billdenney).  A dose without a
+  concentration is now skipped when interpolating from a dose to the next
+  concentration.  In `pk.nca()`, this stopped the calculation with "Please report a bug"
   for an `aucint` interval with a start imputation that ends just after a
   later dose.  Without a half-life to estimate the concentration at that dose,
   the result is `NA`.

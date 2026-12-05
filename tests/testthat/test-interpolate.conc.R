@@ -1134,4 +1134,22 @@ test_that("interpolation after a dose ignores earlier doses that have no concent
     do.call(interp.extrap.conc.dose, c(args, list(time.dose = c(0, 24, 48)))),
     structure(NA_real_, Method = method)
   )
+  # With two doses at the same time, either may have the concentration
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(0, 0.8, 4.4, 1.1), time = c(3, 6, 7, 8), time.dose = c(4, 4),
+      time.out = 4, out.after = TRUE, lambda.z = 0.1, check = FALSE
+    ),
+    structure(0, Method = method)
+  )
+  # Interpolation to a zero after the dose uses the whole profile's Tlast: the
+  # concentration at the dose at 1 (2.8 extrapolated over 1 hour), then log
+  # down to 0 at 5 is linear (a zero end)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(2.8, 0, 2.9, 4.4), time = c(0, 5, 8, 12), time.dose = c(1, 6, 9),
+      time.out = 4, lambda.z = 0.1, check = FALSE
+    ),
+    structure(2.8 * exp(-0.1) * (5 - 4) / (5 - 1), Method = method)
+  )
 })
