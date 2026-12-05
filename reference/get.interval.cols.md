@@ -809,6 +809,9 @@ get.interval.cols()
 #> $aucint.last$selection
 #> list()
 #> 
+#> $aucint.last$historical_names
+#> [1] "aucint.last.dose"
+#> 
 #> 
 #> $aucint.all
 #> $aucint.all$FUN
@@ -872,6 +875,9 @@ get.interval.cols()
 #> 
 #> $aucint.all$selection
 #> list()
+#> 
+#> $aucint.all$historical_names
+#> [1] "aucint.all.dose"
 #> 
 #> 
 #> $aumcint.last
@@ -937,6 +943,9 @@ get.interval.cols()
 #> $aumcint.last$selection
 #> list()
 #> 
+#> $aumcint.last$historical_names
+#> [1] "aumcint.last.dose"
+#> 
 #> 
 #> $aumcint.all
 #> $aumcint.all$FUN
@@ -1000,6 +1009,9 @@ get.interval.cols()
 #> 
 #> $aumcint.all$selection
 #> list()
+#> 
+#> $aumcint.all$historical_names
+#> [1] "aumcint.all.dose"
 #> 
 #> 
 #> $aucivint.last
@@ -9132,6 +9144,9 @@ get.interval.cols()
 #> $aucint.inf.obs$selection
 #> list()
 #> 
+#> $aucint.inf.obs$historical_names
+#> [1] "aucint.inf.obs.dose"
+#> 
 #> 
 #> $aucint.inf.pred
 #> $aucint.inf.pred$FUN
@@ -9195,6 +9210,9 @@ get.interval.cols()
 #> 
 #> $aucint.inf.pred$selection
 #> list()
+#> 
+#> $aucint.inf.pred$historical_names
+#> [1] "aucint.inf.pred.dose"
 #> 
 #> 
 #> $aumcint.inf.obs
@@ -9260,6 +9278,9 @@ get.interval.cols()
 #> $aumcint.inf.obs$selection
 #> list()
 #> 
+#> $aumcint.inf.obs$historical_names
+#> [1] "aumcint.inf.obs.dose"
+#> 
 #> 
 #> $aumcint.inf.pred
 #> $aumcint.inf.pred$FUN
@@ -9323,6 +9344,9 @@ get.interval.cols()
 #> 
 #> $aumcint.inf.pred$selection
 #> list()
+#> 
+#> $aumcint.inf.pred$historical_names
+#> [1] "aumcint.inf.pred.dose"
 #> 
 #> 
 #> $aucivint.inf.obs
@@ -19447,6 +19471,274 @@ get.interval.cols()
 #> [1] "adj.tobit.residual"
 #> 
 #> 
+#> $aucint.all.dose
+#> $aucint.all.dose$FUN
+#> [1] "pk.calc.aucint.all"
+#> 
+#> $aucint.all.dose$FUN_sparse
+#> [1] NA
+#> 
+#> $aucint.all.dose$values
+#> [1] FALSE  TRUE
+#> 
+#> $aucint.all.dose$unit_type
+#> [1] "auc"
+#> 
+#> $aucint.all.dose$pretty_name
+#> [1] "AUCint (based on AUCall extrapolation)"
+#> 
+#> $aucint.all.dose$desc
+#> [1] "AUC from T1 to T2 (AUCall extrap)"
+#> 
+#> $aucint.all.dose$formalsmap
+#> $aucint.all.dose$formalsmap$conc
+#> [1] "conc.group"
+#> 
+#> $aucint.all.dose$formalsmap$time
+#> [1] "time.group"
+#> 
+#> $aucint.all.dose$formalsmap$time.dose
+#> [1] "time.dose.group"
+#> 
+#> $aucint.all.dose$formalsmap$route
+#> [1] "route.group"
+#> 
+#> $aucint.all.dose$formalsmap$duration.dose
+#> [1] "duration.dose.group"
+#> 
+#> 
+#> $aucint.all.dose$formalsmap_sparse
+#> list()
+#> 
+#> $aucint.all.dose$depends
+#> NULL
+#> 
+#> $aucint.all.dose$datatype
+#> [1] "interval"
+#> 
+#> $aucint.all.dose$pptestcd_cdisc
+#> [1] "AUCINTA"
+#> 
+#> $aucint.all.dose$pptest_cdisc
+#> [1] "AUCint (based on AUCall extrapolation)"
+#> 
+#> $aucint.all.dose$formula
+#> [1] "$AUC_{\\text{int,all}} = \\sum_{k} AUC_k(C_k, C_{k+1}, t_k, t_{k+1})$"
+#> 
+#> $aucint.all.dose$formula_note
+#> [1] "Trapezoidal rule with interpolation at interval boundaries"
+#> 
+#> $aucint.all.dose$tier
+#> [1] "uncommon"
+#> 
+#> $aucint.all.dose$selection
+#> list()
+#> 
+#> $aucint.all.dose$historical_of
+#> [1] "aucint.all"
+#> 
+#> 
+#> $aucint.inf.obs.dose
+#> $aucint.inf.obs.dose$FUN
+#> [1] "pk.calc.aucint.inf.obs"
+#> 
+#> $aucint.inf.obs.dose$FUN_sparse
+#> [1] NA
+#> 
+#> $aucint.inf.obs.dose$values
+#> [1] FALSE  TRUE
+#> 
+#> $aucint.inf.obs.dose$unit_type
+#> [1] "auc"
+#> 
+#> $aucint.inf.obs.dose$pretty_name
+#> [1] "AUCint (based on AUCinf,obs extrapolation)"
+#> 
+#> $aucint.inf.obs.dose$desc
+#> [1] "AUC from T1 to T2 (AUCinf,obs extrap)"
+#> 
+#> $aucint.inf.obs.dose$formalsmap
+#> $aucint.inf.obs.dose$formalsmap$conc
+#> [1] "conc.group"
+#> 
+#> $aucint.inf.obs.dose$formalsmap$time
+#> [1] "time.group"
+#> 
+#> $aucint.inf.obs.dose$formalsmap$time.dose
+#> [1] "time.dose.group"
+#> 
+#> $aucint.inf.obs.dose$formalsmap$route
+#> [1] "route.group"
+#> 
+#> $aucint.inf.obs.dose$formalsmap$duration.dose
+#> [1] "duration.dose.group"
+#> 
+#> 
+#> $aucint.inf.obs.dose$formalsmap_sparse
+#> list()
+#> 
+#> $aucint.inf.obs.dose$depends
+#> [1] "lambda.z"  "clast.obs"
+#> 
+#> $aucint.inf.obs.dose$datatype
+#> [1] "interval"
+#> 
+#> $aucint.inf.obs.dose$pptestcd_cdisc
+#> [1] "AUCINT"
+#> 
+#> $aucint.inf.obs.dose$pptest_cdisc
+#> [1] "AUC from T1 to T2"
+#> 
+#> $aucint.inf.obs.dose$formula
+#> [1] "$AUC_{\\text{int,}\\infty\\text{,obs}} = \\sum_{k} AUC_k(C_k, C_{k+1}, t_k, t_{k+1})$"
+#> 
+#> $aucint.inf.obs.dose$formula_note
+#> [1] "Trapezoidal rule with interpolation at interval boundaries"
+#> 
+#> $aucint.inf.obs.dose$tier
+#> [1] "uncommon"
+#> 
+#> $aucint.inf.obs.dose$selection
+#> list()
+#> 
+#> $aucint.inf.obs.dose$historical_of
+#> [1] "aucint.inf.obs"
+#> 
+#> 
+#> $aucint.inf.pred.dose
+#> $aucint.inf.pred.dose$FUN
+#> [1] "pk.calc.aucint.inf.pred"
+#> 
+#> $aucint.inf.pred.dose$FUN_sparse
+#> [1] NA
+#> 
+#> $aucint.inf.pred.dose$values
+#> [1] FALSE  TRUE
+#> 
+#> $aucint.inf.pred.dose$unit_type
+#> [1] "auc"
+#> 
+#> $aucint.inf.pred.dose$pretty_name
+#> [1] "AUCint (based on AUCinf,pred extrapolation)"
+#> 
+#> $aucint.inf.pred.dose$desc
+#> [1] "AUC from T1 to T2 (AUCinf,pred extrap)"
+#> 
+#> $aucint.inf.pred.dose$formalsmap
+#> $aucint.inf.pred.dose$formalsmap$conc
+#> [1] "conc.group"
+#> 
+#> $aucint.inf.pred.dose$formalsmap$time
+#> [1] "time.group"
+#> 
+#> $aucint.inf.pred.dose$formalsmap$time.dose
+#> [1] "time.dose.group"
+#> 
+#> $aucint.inf.pred.dose$formalsmap$route
+#> [1] "route.group"
+#> 
+#> $aucint.inf.pred.dose$formalsmap$duration.dose
+#> [1] "duration.dose.group"
+#> 
+#> 
+#> $aucint.inf.pred.dose$formalsmap_sparse
+#> list()
+#> 
+#> $aucint.inf.pred.dose$depends
+#> [1] "lambda.z"   "clast.pred"
+#> 
+#> $aucint.inf.pred.dose$datatype
+#> [1] "interval"
+#> 
+#> $aucint.inf.pred.dose$pptestcd_cdisc
+#> [1] "AUCINTIP"
+#> 
+#> $aucint.inf.pred.dose$pptest_cdisc
+#> [1] "AUCint (AUCinf,pred extrapolation)"
+#> 
+#> $aucint.inf.pred.dose$formula
+#> [1] "$AUC_{\\text{int,}\\infty\\text{,pred}} = \\sum_{k} AUC_k(C_k, C_{k+1}, t_k, t_{k+1})$"
+#> 
+#> $aucint.inf.pred.dose$formula_note
+#> [1] "Trapezoidal rule with interpolation at interval boundaries"
+#> 
+#> $aucint.inf.pred.dose$tier
+#> [1] "uncommon"
+#> 
+#> $aucint.inf.pred.dose$selection
+#> list()
+#> 
+#> $aucint.inf.pred.dose$historical_of
+#> [1] "aucint.inf.pred"
+#> 
+#> 
+#> $aucint.last.dose
+#> $aucint.last.dose$FUN
+#> [1] "pk.calc.aucint.last"
+#> 
+#> $aucint.last.dose$FUN_sparse
+#> [1] NA
+#> 
+#> $aucint.last.dose$values
+#> [1] FALSE  TRUE
+#> 
+#> $aucint.last.dose$unit_type
+#> [1] "auc"
+#> 
+#> $aucint.last.dose$pretty_name
+#> [1] "AUCint (based on AUClast extrapolation)"
+#> 
+#> $aucint.last.dose$desc
+#> [1] "AUC from T1 to T2 (zero extrap)"
+#> 
+#> $aucint.last.dose$formalsmap
+#> $aucint.last.dose$formalsmap$conc
+#> [1] "conc.group"
+#> 
+#> $aucint.last.dose$formalsmap$time
+#> [1] "time.group"
+#> 
+#> $aucint.last.dose$formalsmap$time.dose
+#> [1] "time.dose.group"
+#> 
+#> $aucint.last.dose$formalsmap$route
+#> [1] "route.group"
+#> 
+#> $aucint.last.dose$formalsmap$duration.dose
+#> [1] "duration.dose.group"
+#> 
+#> 
+#> $aucint.last.dose$formalsmap_sparse
+#> list()
+#> 
+#> $aucint.last.dose$depends
+#> NULL
+#> 
+#> $aucint.last.dose$datatype
+#> [1] "interval"
+#> 
+#> $aucint.last.dose$pptestcd_cdisc
+#> [1] "AUCINT"
+#> 
+#> $aucint.last.dose$pptest_cdisc
+#> [1] "AUC from T1 to T2"
+#> 
+#> $aucint.last.dose$formula
+#> [1] "$AUC_{\\text{int,last}} = \\sum_{k} AUC_k(C_k, C_{k+1}, t_k, t_{k+1})$"
+#> 
+#> $aucint.last.dose$formula_note
+#> [1] "Trapezoidal rule with interpolation at interval boundaries"
+#> 
+#> $aucint.last.dose$tier
+#> [1] "uncommon"
+#> 
+#> $aucint.last.dose$selection
+#> list()
+#> 
+#> $aucint.last.dose$historical_of
+#> [1] "aucint.last"
+#> 
+#> 
 #> $aucivpbextall
 #> $aucivpbextall$FUN
 #> [1] "pk.calc.auciv_pbext"
@@ -19903,6 +20195,274 @@ get.interval.cols()
 #> 
 #> $aucpext.pred$historical_of
 #> [1] "aucpext.inf.pred"
+#> 
+#> 
+#> $aumcint.all.dose
+#> $aumcint.all.dose$FUN
+#> [1] "pk.calc.aumcint.all"
+#> 
+#> $aumcint.all.dose$FUN_sparse
+#> [1] NA
+#> 
+#> $aumcint.all.dose$values
+#> [1] FALSE  TRUE
+#> 
+#> $aumcint.all.dose$unit_type
+#> [1] "aumc"
+#> 
+#> $aumcint.all.dose$pretty_name
+#> [1] "AUMCint (based on AUMCall extrapolation)"
+#> 
+#> $aumcint.all.dose$desc
+#> [1] "AUMC from T1 to T2 (AUMCall extrap)"
+#> 
+#> $aumcint.all.dose$formalsmap
+#> $aumcint.all.dose$formalsmap$conc
+#> [1] "conc.group"
+#> 
+#> $aumcint.all.dose$formalsmap$time
+#> [1] "time.group"
+#> 
+#> $aumcint.all.dose$formalsmap$time.dose
+#> [1] "time.dose.group"
+#> 
+#> $aumcint.all.dose$formalsmap$route
+#> [1] "route.group"
+#> 
+#> $aumcint.all.dose$formalsmap$duration.dose
+#> [1] "duration.dose.group"
+#> 
+#> 
+#> $aumcint.all.dose$formalsmap_sparse
+#> list()
+#> 
+#> $aumcint.all.dose$depends
+#> NULL
+#> 
+#> $aumcint.all.dose$datatype
+#> [1] "interval"
+#> 
+#> $aumcint.all.dose$pptestcd_cdisc
+#> [1] "AUMCINTA"
+#> 
+#> $aumcint.all.dose$pptest_cdisc
+#> [1] "AUMCint (AUMCall extrapolation)"
+#> 
+#> $aumcint.all.dose$formula
+#> [1] "$AUMC_{\\text{int,all}} = \\sum_{k} AUMC_k(C_k, C_{k+1}, t_k, t_{k+1})$"
+#> 
+#> $aumcint.all.dose$formula_note
+#> [1] "Trapezoidal rule with interpolation at interval boundaries"
+#> 
+#> $aumcint.all.dose$tier
+#> [1] "uncommon"
+#> 
+#> $aumcint.all.dose$selection
+#> list()
+#> 
+#> $aumcint.all.dose$historical_of
+#> [1] "aumcint.all"
+#> 
+#> 
+#> $aumcint.inf.obs.dose
+#> $aumcint.inf.obs.dose$FUN
+#> [1] "pk.calc.aumcint.inf.obs"
+#> 
+#> $aumcint.inf.obs.dose$FUN_sparse
+#> [1] NA
+#> 
+#> $aumcint.inf.obs.dose$values
+#> [1] FALSE  TRUE
+#> 
+#> $aumcint.inf.obs.dose$unit_type
+#> [1] "aumc"
+#> 
+#> $aumcint.inf.obs.dose$pretty_name
+#> [1] "AUMCint (based on AUMCinf,obs extrapolation)"
+#> 
+#> $aumcint.inf.obs.dose$desc
+#> [1] "AUMC from T1 to T2 (AUMCinf,obs extrap)"
+#> 
+#> $aumcint.inf.obs.dose$formalsmap
+#> $aumcint.inf.obs.dose$formalsmap$conc
+#> [1] "conc.group"
+#> 
+#> $aumcint.inf.obs.dose$formalsmap$time
+#> [1] "time.group"
+#> 
+#> $aumcint.inf.obs.dose$formalsmap$time.dose
+#> [1] "time.dose.group"
+#> 
+#> $aumcint.inf.obs.dose$formalsmap$route
+#> [1] "route.group"
+#> 
+#> $aumcint.inf.obs.dose$formalsmap$duration.dose
+#> [1] "duration.dose.group"
+#> 
+#> 
+#> $aumcint.inf.obs.dose$formalsmap_sparse
+#> list()
+#> 
+#> $aumcint.inf.obs.dose$depends
+#> [1] "lambda.z"  "clast.obs"
+#> 
+#> $aumcint.inf.obs.dose$datatype
+#> [1] "interval"
+#> 
+#> $aumcint.inf.obs.dose$pptestcd_cdisc
+#> [1] "AUMCINTS"
+#> 
+#> $aumcint.inf.obs.dose$pptest_cdisc
+#> [1] "AUMCint (AUMCinf,obs extrapolation)"
+#> 
+#> $aumcint.inf.obs.dose$formula
+#> [1] "$AUMC_{\\text{int,}\\infty\\text{,obs}} = \\sum_{k} AUMC_k(C_k, C_{k+1}, t_k, t_{k+1})$"
+#> 
+#> $aumcint.inf.obs.dose$formula_note
+#> [1] "Trapezoidal rule with interpolation at interval boundaries"
+#> 
+#> $aumcint.inf.obs.dose$tier
+#> [1] "uncommon"
+#> 
+#> $aumcint.inf.obs.dose$selection
+#> list()
+#> 
+#> $aumcint.inf.obs.dose$historical_of
+#> [1] "aumcint.inf.obs"
+#> 
+#> 
+#> $aumcint.inf.pred.dose
+#> $aumcint.inf.pred.dose$FUN
+#> [1] "pk.calc.aumcint.inf.pred"
+#> 
+#> $aumcint.inf.pred.dose$FUN_sparse
+#> [1] NA
+#> 
+#> $aumcint.inf.pred.dose$values
+#> [1] FALSE  TRUE
+#> 
+#> $aumcint.inf.pred.dose$unit_type
+#> [1] "aumc"
+#> 
+#> $aumcint.inf.pred.dose$pretty_name
+#> [1] "AUMCint (based on AUMCinf,pred extrapolation)"
+#> 
+#> $aumcint.inf.pred.dose$desc
+#> [1] "AUMC from T1 to T2 (AUMCinf,pred extrap)"
+#> 
+#> $aumcint.inf.pred.dose$formalsmap
+#> $aumcint.inf.pred.dose$formalsmap$conc
+#> [1] "conc.group"
+#> 
+#> $aumcint.inf.pred.dose$formalsmap$time
+#> [1] "time.group"
+#> 
+#> $aumcint.inf.pred.dose$formalsmap$time.dose
+#> [1] "time.dose.group"
+#> 
+#> $aumcint.inf.pred.dose$formalsmap$route
+#> [1] "route.group"
+#> 
+#> $aumcint.inf.pred.dose$formalsmap$duration.dose
+#> [1] "duration.dose.group"
+#> 
+#> 
+#> $aumcint.inf.pred.dose$formalsmap_sparse
+#> list()
+#> 
+#> $aumcint.inf.pred.dose$depends
+#> [1] "lambda.z"   "clast.pred"
+#> 
+#> $aumcint.inf.pred.dose$datatype
+#> [1] "interval"
+#> 
+#> $aumcint.inf.pred.dose$pptestcd_cdisc
+#> [1] "AUMCINTP"
+#> 
+#> $aumcint.inf.pred.dose$pptest_cdisc
+#> [1] "AUMCint (AUMCinf,pred extrapolation)"
+#> 
+#> $aumcint.inf.pred.dose$formula
+#> [1] "$AUMC_{\\text{int,}\\infty\\text{,pred}} = \\sum_{k} AUMC_k(C_k, C_{k+1}, t_k, t_{k+1})$"
+#> 
+#> $aumcint.inf.pred.dose$formula_note
+#> [1] "Trapezoidal rule with interpolation at interval boundaries"
+#> 
+#> $aumcint.inf.pred.dose$tier
+#> [1] "uncommon"
+#> 
+#> $aumcint.inf.pred.dose$selection
+#> list()
+#> 
+#> $aumcint.inf.pred.dose$historical_of
+#> [1] "aumcint.inf.pred"
+#> 
+#> 
+#> $aumcint.last.dose
+#> $aumcint.last.dose$FUN
+#> [1] "pk.calc.aumcint.last"
+#> 
+#> $aumcint.last.dose$FUN_sparse
+#> [1] NA
+#> 
+#> $aumcint.last.dose$values
+#> [1] FALSE  TRUE
+#> 
+#> $aumcint.last.dose$unit_type
+#> [1] "aumc"
+#> 
+#> $aumcint.last.dose$pretty_name
+#> [1] "AUMCint (based on AUMClast extrapolation)"
+#> 
+#> $aumcint.last.dose$desc
+#> [1] "AUMC from T1 to T2 (zero extrap)"
+#> 
+#> $aumcint.last.dose$formalsmap
+#> $aumcint.last.dose$formalsmap$conc
+#> [1] "conc.group"
+#> 
+#> $aumcint.last.dose$formalsmap$time
+#> [1] "time.group"
+#> 
+#> $aumcint.last.dose$formalsmap$time.dose
+#> [1] "time.dose.group"
+#> 
+#> $aumcint.last.dose$formalsmap$route
+#> [1] "route.group"
+#> 
+#> $aumcint.last.dose$formalsmap$duration.dose
+#> [1] "duration.dose.group"
+#> 
+#> 
+#> $aumcint.last.dose$formalsmap_sparse
+#> list()
+#> 
+#> $aumcint.last.dose$depends
+#> NULL
+#> 
+#> $aumcint.last.dose$datatype
+#> [1] "interval"
+#> 
+#> $aumcint.last.dose$pptestcd_cdisc
+#> [1] "AUMCINTL"
+#> 
+#> $aumcint.last.dose$pptest_cdisc
+#> [1] "AUMCint (AUMClast extrapolation)"
+#> 
+#> $aumcint.last.dose$formula
+#> [1] "$AUMC_{\\text{int,last}} = \\sum_{k} AUMC_k(C_k, C_{k+1}, t_k, t_{k+1})$"
+#> 
+#> $aumcint.last.dose$formula_note
+#> [1] "Trapezoidal rule with interpolation at interval boundaries"
+#> 
+#> $aumcint.last.dose$tier
+#> [1] "uncommon"
+#> 
+#> $aumcint.last.dose$selection
+#> list()
+#> 
+#> $aumcint.last.dose$historical_of
+#> [1] "aumcint.last"
 #> 
 #> 
 #> $cav

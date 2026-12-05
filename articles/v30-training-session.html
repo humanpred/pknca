@@ -1562,8 +1562,8 @@ PKNCA will calculate other required parameters behind the scenes.</p>
 <span><span class="co">## <span style="color: #BCBCBC;">14</span>     0   <span style="color: #BB0000;">Inf</span> aucinf.obs           0.721  <span style="color: #949494;">"</span>AUC: lin up/log down<span style="color: #949494;">"</span> <span style="color: #BB0000;">NA</span></span></span></code></pre>
 </div>
 <div class="section level3">
-<h3 id="how-to-select-the-correct-parameters-for-calculations-aka-why-are-there-50-types-of-auc-in-pknca">How to select the correct parameters for calculations (aka, why are
-there 50 types of AUC in PKNCA?)<a class="anchor" aria-label="anchor" href="#how-to-select-the-correct-parameters-for-calculations-aka-why-are-there-50-types-of-auc-in-pknca"></a>
+<h3 id="how-to-select-the-correct-parameters-for-calculations-aka-why-are-there-54-types-of-auc-in-pknca">How to select the correct parameters for calculations (aka, why are
+there 54 types of AUC in PKNCA?)<a class="anchor" aria-label="anchor" href="#how-to-select-the-correct-parameters-for-calculations-aka-why-are-there-54-types-of-auc-in-pknca"></a>
 </h3>
 <p>CDISC has one set of names, but they are not precise (e.g. AUCINT
 doesn’t tell the interpolation/extrapolation method).</p>
@@ -2172,46 +2172,54 @@ basic analysis<a class="anchor" aria-label="anchor" href="#single--and-multiple-
 <span><span class="co">## 1            FALSE              FALSE               FALSE                FALSE</span></span>
 <span><span class="co">## 2            FALSE              FALSE               FALSE                FALSE</span></span>
 <span><span class="co">## 3            FALSE              FALSE               FALSE                FALSE</span></span>
-<span><span class="co">##   mr.cav.ivint.inf.pred adj_tobit_residual aucivpbextall aucivpbextinf.obs</span></span>
-<span><span class="co">## 1                 FALSE              FALSE         FALSE             FALSE</span></span>
-<span><span class="co">## 2                 FALSE              FALSE         FALSE             FALSE</span></span>
-<span><span class="co">## 3                 FALSE              FALSE         FALSE             FALSE</span></span>
+<span><span class="co">##   mr.cav.ivint.inf.pred adj_tobit_residual aucint.all.dose aucint.inf.obs.dose</span></span>
+<span><span class="co">## 1                 FALSE              FALSE           FALSE               FALSE</span></span>
+<span><span class="co">## 2                 FALSE              FALSE           FALSE               FALSE</span></span>
+<span><span class="co">## 3                 FALSE              FALSE           FALSE               FALSE</span></span>
+<span><span class="co">##   aucint.inf.pred.dose aucint.last.dose aucivpbextall aucivpbextinf.obs</span></span>
+<span><span class="co">## 1                FALSE            FALSE         FALSE             FALSE</span></span>
+<span><span class="co">## 2                FALSE            FALSE         FALSE             FALSE</span></span>
+<span><span class="co">## 3                FALSE            FALSE         FALSE             FALSE</span></span>
 <span><span class="co">##   aucivpbextinf.pred aucivpbextint.all aucivpbextint.last aucivpbextlast</span></span>
 <span><span class="co">## 1              FALSE             FALSE              FALSE          FALSE</span></span>
 <span><span class="co">## 2              FALSE             FALSE              FALSE          FALSE</span></span>
 <span><span class="co">## 3              FALSE             FALSE              FALSE          FALSE</span></span>
-<span><span class="co">##   aucpext.obs aucpext.pred   cav cav.dn cl.iv.obs cl.iv.pred cl.obs cl.pred</span></span>
-<span><span class="co">## 1       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE</span></span>
-<span><span class="co">## 2       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE</span></span>
-<span><span class="co">## 3       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE</span></span>
-<span><span class="co">##   clr.obs clr.pred count_conc count_conc_measured f.int.obs f.int.pred f.obs</span></span>
-<span><span class="co">## 1   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE</span></span>
-<span><span class="co">## 2   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE</span></span>
-<span><span class="co">## 3   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE</span></span>
-<span><span class="co">##   f.pred kel.iv.obs kel.iv.pred kel.obs kel.pred lambda.z.n.points_blq</span></span>
-<span><span class="co">## 1  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE</span></span>
-<span><span class="co">## 2  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE</span></span>
-<span><span class="co">## 3  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE</span></span>
-<span><span class="co">##   mrt.iv.obs mrt.iv.pred mrt.ivmd.obs mrt.ivmd.pred mrt.md.obs mrt.md.pred</span></span>
-<span><span class="co">## 1      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE</span></span>
-<span><span class="co">## 2      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE</span></span>
-<span><span class="co">## 3      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE</span></span>
-<span><span class="co">##   mrt.obs mrt.pred thalf.eff.iv.obs thalf.eff.iv.pred thalf.eff.obs</span></span>
-<span><span class="co">## 1   FALSE    FALSE            FALSE             FALSE         FALSE</span></span>
-<span><span class="co">## 2   FALSE    FALSE            FALSE             FALSE         FALSE</span></span>
-<span><span class="co">## 3   FALSE    FALSE            FALSE             FALSE         FALSE</span></span>
-<span><span class="co">##   thalf.eff.pred time_above tobit_residual vss.iv.obs vss.iv.pred vss.ivmd.obs</span></span>
-<span><span class="co">## 1          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE</span></span>
-<span><span class="co">## 2          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE</span></span>
-<span><span class="co">## 3          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE</span></span>
-<span><span class="co">##   vss.ivmd.pred vss.md.obs vss.md.pred vss.obs vss.pred vz.iv.obs vz.iv.pred</span></span>
-<span><span class="co">## 1         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE</span></span>
-<span><span class="co">## 2         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE</span></span>
-<span><span class="co">## 3         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE</span></span>
-<span><span class="co">##   vz.obs vz.pred Study_Part              impute</span></span>
-<span><span class="co">## 1  FALSE   FALSE     Single start_predose_conc0</span></span>
-<span><span class="co">## 2  FALSE   FALSE   Multiple start_predose_conc0</span></span>
-<span><span class="co">## 3  FALSE   FALSE   Multiple          start_cmin</span></span></code></pre>
+<span><span class="co">##   aucpext.obs aucpext.pred aumcint.all.dose aumcint.inf.obs.dose</span></span>
+<span><span class="co">## 1       FALSE        FALSE            FALSE                FALSE</span></span>
+<span><span class="co">## 2       FALSE        FALSE            FALSE                FALSE</span></span>
+<span><span class="co">## 3       FALSE        FALSE            FALSE                FALSE</span></span>
+<span><span class="co">##   aumcint.inf.pred.dose aumcint.last.dose   cav cav.dn cl.iv.obs cl.iv.pred</span></span>
+<span><span class="co">## 1                 FALSE             FALSE FALSE  FALSE     FALSE      FALSE</span></span>
+<span><span class="co">## 2                 FALSE             FALSE FALSE  FALSE     FALSE      FALSE</span></span>
+<span><span class="co">## 3                 FALSE             FALSE FALSE  FALSE     FALSE      FALSE</span></span>
+<span><span class="co">##   cl.obs cl.pred clr.obs clr.pred count_conc count_conc_measured f.int.obs</span></span>
+<span><span class="co">## 1  FALSE   FALSE   FALSE    FALSE      FALSE               FALSE     FALSE</span></span>
+<span><span class="co">## 2  FALSE   FALSE   FALSE    FALSE      FALSE               FALSE     FALSE</span></span>
+<span><span class="co">## 3  FALSE   FALSE   FALSE    FALSE      FALSE               FALSE     FALSE</span></span>
+<span><span class="co">##   f.int.pred f.obs f.pred kel.iv.obs kel.iv.pred kel.obs kel.pred</span></span>
+<span><span class="co">## 1      FALSE FALSE  FALSE      FALSE       FALSE   FALSE    FALSE</span></span>
+<span><span class="co">## 2      FALSE FALSE  FALSE      FALSE       FALSE   FALSE    FALSE</span></span>
+<span><span class="co">## 3      FALSE FALSE  FALSE      FALSE       FALSE   FALSE    FALSE</span></span>
+<span><span class="co">##   lambda.z.n.points_blq mrt.iv.obs mrt.iv.pred mrt.ivmd.obs mrt.ivmd.pred</span></span>
+<span><span class="co">## 1                 FALSE      FALSE       FALSE        FALSE         FALSE</span></span>
+<span><span class="co">## 2                 FALSE      FALSE       FALSE        FALSE         FALSE</span></span>
+<span><span class="co">## 3                 FALSE      FALSE       FALSE        FALSE         FALSE</span></span>
+<span><span class="co">##   mrt.md.obs mrt.md.pred mrt.obs mrt.pred thalf.eff.iv.obs thalf.eff.iv.pred</span></span>
+<span><span class="co">## 1      FALSE       FALSE   FALSE    FALSE            FALSE             FALSE</span></span>
+<span><span class="co">## 2      FALSE       FALSE   FALSE    FALSE            FALSE             FALSE</span></span>
+<span><span class="co">## 3      FALSE       FALSE   FALSE    FALSE            FALSE             FALSE</span></span>
+<span><span class="co">##   thalf.eff.obs thalf.eff.pred time_above tobit_residual vss.iv.obs vss.iv.pred</span></span>
+<span><span class="co">## 1         FALSE          FALSE      FALSE          FALSE      FALSE       FALSE</span></span>
+<span><span class="co">## 2         FALSE          FALSE      FALSE          FALSE      FALSE       FALSE</span></span>
+<span><span class="co">## 3         FALSE          FALSE      FALSE          FALSE      FALSE       FALSE</span></span>
+<span><span class="co">##   vss.ivmd.obs vss.ivmd.pred vss.md.obs vss.md.pred vss.obs vss.pred vz.iv.obs</span></span>
+<span><span class="co">## 1        FALSE         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE</span></span>
+<span><span class="co">## 2        FALSE         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE</span></span>
+<span><span class="co">## 3        FALSE         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE</span></span>
+<span><span class="co">##   vz.iv.pred vz.obs vz.pred Study_Part              impute</span></span>
+<span><span class="co">## 1      FALSE  FALSE   FALSE     Single start_predose_conc0</span></span>
+<span><span class="co">## 2      FALSE  FALSE   FALSE   Multiple start_predose_conc0</span></span>
+<span><span class="co">## 3      FALSE  FALSE   FALSE   Multiple          start_cmin</span></span></code></pre>
 <div class="sourceCode" id="cb48"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">o_nca</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pk.nca.html">pk.nca</a></span><span class="op">(</span><span class="va">o_data</span><span class="op">)</span></span></code></pre></div>
 </div>

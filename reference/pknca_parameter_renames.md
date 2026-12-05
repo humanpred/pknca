@@ -46,11 +46,11 @@ Other Interval specifications:
 
 ``` r
 head(pknca_parameter_renames())
-#>           historical             current
-#> 1 adj_tobit_residual  adj.tobit.residual
-#> 2      aucivpbextall      aucivpbext.all
-#> 3  aucivpbextinf.obs  aucivpbext.inf.obs
-#> 4 aucivpbextinf.pred aucivpbext.inf.pred
-#> 5  aucivpbextint.all  aucivpbext.int.all
-#> 6 aucivpbextint.last aucivpbext.int.last
+#>             historical            current
+#> 1   adj_tobit_residual adj.tobit.residual
+#> 2      aucint.all.dose         aucint.all
+#> 3  aucint.inf.obs.dose     aucint.inf.obs
+#> 4 aucint.inf.pred.dose    aucint.inf.pred
+#> 5     aucint.last.dose        aucint.last
+#> 6        aucivpbextall     aucivpbext.all
 ```

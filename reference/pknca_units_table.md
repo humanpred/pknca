@@ -462,72 +462,80 @@ pknca_units_table() # only parameters that are unitless
 #> 327     <NA>               aucivinf.obs
 #> 328     <NA>            aucivinf.obs_se
 #> 329     <NA>              aucivinf.pred
-#> 330     <NA>                   aumclast
-#> 331     <NA>                aumclast_se
-#> 332     <NA>                    aumcall
-#> 333     <NA>                 aumcall_se
-#> 334     <NA>               aumcint.last
-#> 335     <NA>                aumcint.all
-#> 336     <NA>             aumcivint.last
-#> 337     <NA>              aumcivint.all
-#> 338     <NA>            sparse_aumclast
-#> 339     <NA>             sparse_aumc_se
-#> 340     <NA>                 aumcivlast
-#> 341     <NA>              aumcivlast_se
-#> 342     <NA>                  aumcivall
-#> 343     <NA>               aumcivall_se
-#> 344     <NA>                aumcinf.obs
-#> 345     <NA>             aumcinf.obs_se
-#> 346     <NA>               aumcinf.pred
-#> 347     <NA>            aumcint.inf.obs
-#> 348     <NA>           aumcint.inf.pred
-#> 349     <NA>         aumcivint.inf.pred
-#> 350     <NA>          aumcivint.inf.obs
-#> 351     <NA>              aumcivinf.obs
-#> 352     <NA>           aumcivinf.obs_se
-#> 353     <NA>             aumcivinf.pred
-#> 354     <NA>                      ermax
-#> 355     <NA>                      erint
-#> 356     <NA>                      erlst
-#> 357     <NA>                 auclast.dn
-#> 358     <NA>                  aucall.dn
-#> 359     <NA>              aucinf.obs.dn
-#> 360     <NA>             aucinf.pred.dn
-#> 361     <NA>                aumclast.dn
-#> 362     <NA>                 aumcall.dn
-#> 363     <NA>             aumcinf.obs.dn
-#> 364     <NA>            aumcinf.pred.dn
-#> 365     <NA>                    cl.last
-#> 366     <NA>                     cl.all
-#> 367     <NA>                 cl.int.all
-#> 368     <NA>                cl.int.last
-#> 369     <NA>               cl.ivint.all
-#> 370     <NA>              cl.ivint.last
-#> 371     <NA>                  cl.iv.all
-#> 372     <NA>                 cl.iv.last
-#> 373     <NA>             cl.sparse.last
-#> 374     <NA>                 cl.inf.obs
-#> 375     <NA>                cl.inf.pred
-#> 376     <NA>             cl.int.inf.obs
-#> 377     <NA>            cl.int.inf.pred
-#> 378     <NA>              cl.iv.inf.obs
-#> 379     <NA>             cl.iv.inf.pred
-#> 380     <NA>          cl.ivint.inf.pred
-#> 381     <NA>           cl.ivint.inf.obs
-#> 382     <NA>                  cl.iv.obs
-#> 383     <NA>                 cl.iv.pred
-#> 384     <NA>                     cl.obs
-#> 385     <NA>                    cl.pred
-#> 386     <NA>                   clr.last
-#> 387     <NA>           clr.int.inf.pred
-#> 388     <NA>            clr.int.inf.obs
-#> 389     <NA>                clr.int.all
-#> 390     <NA>               clr.int.last
-#> 391     <NA>                    clr.all
-#> 392     <NA>                clr.inf.obs
-#> 393     <NA>               clr.inf.pred
-#> 394     <NA>                    clr.obs
-#> 395     <NA>                   clr.pred
+#> 330     <NA>            aucint.all.dose
+#> 331     <NA>        aucint.inf.obs.dose
+#> 332     <NA>       aucint.inf.pred.dose
+#> 333     <NA>           aucint.last.dose
+#> 334     <NA>                   aumclast
+#> 335     <NA>                aumclast_se
+#> 336     <NA>                    aumcall
+#> 337     <NA>                 aumcall_se
+#> 338     <NA>               aumcint.last
+#> 339     <NA>                aumcint.all
+#> 340     <NA>             aumcivint.last
+#> 341     <NA>              aumcivint.all
+#> 342     <NA>            sparse_aumclast
+#> 343     <NA>             sparse_aumc_se
+#> 344     <NA>                 aumcivlast
+#> 345     <NA>              aumcivlast_se
+#> 346     <NA>                  aumcivall
+#> 347     <NA>               aumcivall_se
+#> 348     <NA>                aumcinf.obs
+#> 349     <NA>             aumcinf.obs_se
+#> 350     <NA>               aumcinf.pred
+#> 351     <NA>            aumcint.inf.obs
+#> 352     <NA>           aumcint.inf.pred
+#> 353     <NA>         aumcivint.inf.pred
+#> 354     <NA>          aumcivint.inf.obs
+#> 355     <NA>              aumcivinf.obs
+#> 356     <NA>           aumcivinf.obs_se
+#> 357     <NA>             aumcivinf.pred
+#> 358     <NA>           aumcint.all.dose
+#> 359     <NA>       aumcint.inf.obs.dose
+#> 360     <NA>      aumcint.inf.pred.dose
+#> 361     <NA>          aumcint.last.dose
+#> 362     <NA>                      ermax
+#> 363     <NA>                      erint
+#> 364     <NA>                      erlst
+#> 365     <NA>                 auclast.dn
+#> 366     <NA>                  aucall.dn
+#> 367     <NA>              aucinf.obs.dn
+#> 368     <NA>             aucinf.pred.dn
+#> 369     <NA>                aumclast.dn
+#> 370     <NA>                 aumcall.dn
+#> 371     <NA>             aumcinf.obs.dn
+#> 372     <NA>            aumcinf.pred.dn
+#> 373     <NA>                    cl.last
+#> 374     <NA>                     cl.all
+#> 375     <NA>                 cl.int.all
+#> 376     <NA>                cl.int.last
+#> 377     <NA>               cl.ivint.all
+#> 378     <NA>              cl.ivint.last
+#> 379     <NA>                  cl.iv.all
+#> 380     <NA>                 cl.iv.last
+#> 381     <NA>             cl.sparse.last
+#> 382     <NA>                 cl.inf.obs
+#> 383     <NA>                cl.inf.pred
+#> 384     <NA>             cl.int.inf.obs
+#> 385     <NA>            cl.int.inf.pred
+#> 386     <NA>              cl.iv.inf.obs
+#> 387     <NA>             cl.iv.inf.pred
+#> 388     <NA>          cl.ivint.inf.pred
+#> 389     <NA>           cl.ivint.inf.obs
+#> 390     <NA>                  cl.iv.obs
+#> 391     <NA>                 cl.iv.pred
+#> 392     <NA>                     cl.obs
+#> 393     <NA>                    cl.pred
+#> 394     <NA>                   clr.last
+#> 395     <NA>           clr.int.inf.pred
+#> 396     <NA>            clr.int.inf.obs
+#> 397     <NA>                clr.int.all
+#> 398     <NA>               clr.int.last
+#> 399     <NA>                    clr.all
+#> 400     <NA>                clr.inf.obs
+#> 401     <NA>               clr.inf.pred
+#> 402     <NA>                    clr.obs
+#> 403     <NA>                   clr.pred
 pknca_units_table(
   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr"
 )
@@ -861,72 +869,80 @@ pknca_units_table(
 #> 327             hr*ng/mL               aucivinf.obs
 #> 328             hr*ng/mL            aucivinf.obs_se
 #> 329             hr*ng/mL              aucivinf.pred
-#> 330           hr^2*ng/mL                   aumclast
-#> 331           hr^2*ng/mL                aumclast_se
-#> 332           hr^2*ng/mL                    aumcall
-#> 333           hr^2*ng/mL                 aumcall_se
-#> 334           hr^2*ng/mL               aumcint.last
-#> 335           hr^2*ng/mL                aumcint.all
-#> 336           hr^2*ng/mL             aumcivint.last
-#> 337           hr^2*ng/mL              aumcivint.all
-#> 338           hr^2*ng/mL            sparse_aumclast
-#> 339           hr^2*ng/mL             sparse_aumc_se
-#> 340           hr^2*ng/mL                 aumcivlast
-#> 341           hr^2*ng/mL              aumcivlast_se
-#> 342           hr^2*ng/mL                  aumcivall
-#> 343           hr^2*ng/mL               aumcivall_se
-#> 344           hr^2*ng/mL                aumcinf.obs
-#> 345           hr^2*ng/mL             aumcinf.obs_se
-#> 346           hr^2*ng/mL               aumcinf.pred
-#> 347           hr^2*ng/mL            aumcint.inf.obs
-#> 348           hr^2*ng/mL           aumcint.inf.pred
-#> 349           hr^2*ng/mL         aumcivint.inf.pred
-#> 350           hr^2*ng/mL          aumcivint.inf.obs
-#> 351           hr^2*ng/mL              aumcivinf.obs
-#> 352           hr^2*ng/mL           aumcivinf.obs_se
-#> 353           hr^2*ng/mL             aumcivinf.pred
-#> 354                mg/hr                      ermax
-#> 355                mg/hr                      erint
-#> 356                mg/hr                      erlst
-#> 357   (hr*ng/mL)/(mg/kg)                 auclast.dn
-#> 358   (hr*ng/mL)/(mg/kg)                  aucall.dn
-#> 359   (hr*ng/mL)/(mg/kg)              aucinf.obs.dn
-#> 360   (hr*ng/mL)/(mg/kg)             aucinf.pred.dn
-#> 361 (hr^2*ng/mL)/(mg/kg)                aumclast.dn
-#> 362 (hr^2*ng/mL)/(mg/kg)                 aumcall.dn
-#> 363 (hr^2*ng/mL)/(mg/kg)             aumcinf.obs.dn
-#> 364 (hr^2*ng/mL)/(mg/kg)            aumcinf.pred.dn
-#> 365   (mg/kg)/(hr*ng/mL)                    cl.last
-#> 366   (mg/kg)/(hr*ng/mL)                     cl.all
-#> 367   (mg/kg)/(hr*ng/mL)                 cl.int.all
-#> 368   (mg/kg)/(hr*ng/mL)                cl.int.last
-#> 369   (mg/kg)/(hr*ng/mL)               cl.ivint.all
-#> 370   (mg/kg)/(hr*ng/mL)              cl.ivint.last
-#> 371   (mg/kg)/(hr*ng/mL)                  cl.iv.all
-#> 372   (mg/kg)/(hr*ng/mL)                 cl.iv.last
-#> 373   (mg/kg)/(hr*ng/mL)             cl.sparse.last
-#> 374   (mg/kg)/(hr*ng/mL)                 cl.inf.obs
-#> 375   (mg/kg)/(hr*ng/mL)                cl.inf.pred
-#> 376   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs
-#> 377   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred
-#> 378   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs
-#> 379   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred
-#> 380   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred
-#> 381   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs
-#> 382   (mg/kg)/(hr*ng/mL)                  cl.iv.obs
-#> 383   (mg/kg)/(hr*ng/mL)                 cl.iv.pred
-#> 384   (mg/kg)/(hr*ng/mL)                     cl.obs
-#> 385   (mg/kg)/(hr*ng/mL)                    cl.pred
-#> 386        mg/(hr*ng/mL)                   clr.last
-#> 387        mg/(hr*ng/mL)           clr.int.inf.pred
-#> 388        mg/(hr*ng/mL)            clr.int.inf.obs
-#> 389        mg/(hr*ng/mL)                clr.int.all
-#> 390        mg/(hr*ng/mL)               clr.int.last
-#> 391        mg/(hr*ng/mL)                    clr.all
-#> 392        mg/(hr*ng/mL)                clr.inf.obs
-#> 393        mg/(hr*ng/mL)               clr.inf.pred
-#> 394        mg/(hr*ng/mL)                    clr.obs
-#> 395        mg/(hr*ng/mL)                   clr.pred
+#> 330             hr*ng/mL            aucint.all.dose
+#> 331             hr*ng/mL        aucint.inf.obs.dose
+#> 332             hr*ng/mL       aucint.inf.pred.dose
+#> 333             hr*ng/mL           aucint.last.dose
+#> 334           hr^2*ng/mL                   aumclast
+#> 335           hr^2*ng/mL                aumclast_se
+#> 336           hr^2*ng/mL                    aumcall
+#> 337           hr^2*ng/mL                 aumcall_se
+#> 338           hr^2*ng/mL               aumcint.last
+#> 339           hr^2*ng/mL                aumcint.all
+#> 340           hr^2*ng/mL             aumcivint.last
+#> 341           hr^2*ng/mL              aumcivint.all
+#> 342           hr^2*ng/mL            sparse_aumclast
+#> 343           hr^2*ng/mL             sparse_aumc_se
+#> 344           hr^2*ng/mL                 aumcivlast
+#> 345           hr^2*ng/mL              aumcivlast_se
+#> 346           hr^2*ng/mL                  aumcivall
+#> 347           hr^2*ng/mL               aumcivall_se
+#> 348           hr^2*ng/mL                aumcinf.obs
+#> 349           hr^2*ng/mL             aumcinf.obs_se
+#> 350           hr^2*ng/mL               aumcinf.pred
+#> 351           hr^2*ng/mL            aumcint.inf.obs
+#> 352           hr^2*ng/mL           aumcint.inf.pred
+#> 353           hr^2*ng/mL         aumcivint.inf.pred
+#> 354           hr^2*ng/mL          aumcivint.inf.obs
+#> 355           hr^2*ng/mL              aumcivinf.obs
+#> 356           hr^2*ng/mL           aumcivinf.obs_se
+#> 357           hr^2*ng/mL             aumcivinf.pred
+#> 358           hr^2*ng/mL           aumcint.all.dose
+#> 359           hr^2*ng/mL       aumcint.inf.obs.dose
+#> 360           hr^2*ng/mL      aumcint.inf.pred.dose
+#> 361           hr^2*ng/mL          aumcint.last.dose
+#> 362                mg/hr                      ermax
+#> 363                mg/hr                      erint
+#> 364                mg/hr                      erlst
+#> 365   (hr*ng/mL)/(mg/kg)                 auclast.dn
+#> 366   (hr*ng/mL)/(mg/kg)                  aucall.dn
+#> 367   (hr*ng/mL)/(mg/kg)              aucinf.obs.dn
+#> 368   (hr*ng/mL)/(mg/kg)             aucinf.pred.dn
+#> 369 (hr^2*ng/mL)/(mg/kg)                aumclast.dn
+#> 370 (hr^2*ng/mL)/(mg/kg)                 aumcall.dn
+#> 371 (hr^2*ng/mL)/(mg/kg)             aumcinf.obs.dn
+#> 372 (hr^2*ng/mL)/(mg/kg)            aumcinf.pred.dn
+#> 373   (mg/kg)/(hr*ng/mL)                    cl.last
+#> 374   (mg/kg)/(hr*ng/mL)                     cl.all
+#> 375   (mg/kg)/(hr*ng/mL)                 cl.int.all
+#> 376   (mg/kg)/(hr*ng/mL)                cl.int.last
+#> 377   (mg/kg)/(hr*ng/mL)               cl.ivint.all
+#> 378   (mg/kg)/(hr*ng/mL)              cl.ivint.last
+#> 379   (mg/kg)/(hr*ng/mL)                  cl.iv.all
+#> 380   (mg/kg)/(hr*ng/mL)                 cl.iv.last
+#> 381   (mg/kg)/(hr*ng/mL)             cl.sparse.last
+#> 382   (mg/kg)/(hr*ng/mL)                 cl.inf.obs
+#> 383   (mg/kg)/(hr*ng/mL)                cl.inf.pred
+#> 384   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs
+#> 385   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred
+#> 386   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs
+#> 387   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred
+#> 388   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred
+#> 389   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs
+#> 390   (mg/kg)/(hr*ng/mL)                  cl.iv.obs
+#> 391   (mg/kg)/(hr*ng/mL)                 cl.iv.pred
+#> 392   (mg/kg)/(hr*ng/mL)                     cl.obs
+#> 393   (mg/kg)/(hr*ng/mL)                    cl.pred
+#> 394        mg/(hr*ng/mL)                   clr.last
+#> 395        mg/(hr*ng/mL)           clr.int.inf.pred
+#> 396        mg/(hr*ng/mL)            clr.int.inf.obs
+#> 397        mg/(hr*ng/mL)                clr.int.all
+#> 398        mg/(hr*ng/mL)               clr.int.last
+#> 399        mg/(hr*ng/mL)                    clr.all
+#> 400        mg/(hr*ng/mL)                clr.inf.obs
+#> 401        mg/(hr*ng/mL)               clr.inf.pred
+#> 402        mg/(hr*ng/mL)                    clr.obs
+#> 403        mg/(hr*ng/mL)                   clr.pred
 # Automatic unit conversion needs the units package
 pknca_units_table(
   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr",
@@ -1267,72 +1283,80 @@ pknca_units_table(
 #> 327             hr*ng/mL               aucivinf.obs             hr*ng/mL
 #> 328             hr*ng/mL            aucivinf.obs_se             hr*ng/mL
 #> 329             hr*ng/mL              aucivinf.pred             hr*ng/mL
-#> 330           hr^2*ng/mL                   aumclast           hr^2*ng/mL
-#> 331           hr^2*ng/mL                aumclast_se           hr^2*ng/mL
-#> 332           hr^2*ng/mL                    aumcall           hr^2*ng/mL
-#> 333           hr^2*ng/mL                 aumcall_se           hr^2*ng/mL
-#> 334           hr^2*ng/mL               aumcint.last           hr^2*ng/mL
-#> 335           hr^2*ng/mL                aumcint.all           hr^2*ng/mL
-#> 336           hr^2*ng/mL             aumcivint.last           hr^2*ng/mL
-#> 337           hr^2*ng/mL              aumcivint.all           hr^2*ng/mL
-#> 338           hr^2*ng/mL            sparse_aumclast           hr^2*ng/mL
-#> 339           hr^2*ng/mL             sparse_aumc_se           hr^2*ng/mL
-#> 340           hr^2*ng/mL                 aumcivlast           hr^2*ng/mL
-#> 341           hr^2*ng/mL              aumcivlast_se           hr^2*ng/mL
-#> 342           hr^2*ng/mL                  aumcivall           hr^2*ng/mL
-#> 343           hr^2*ng/mL               aumcivall_se           hr^2*ng/mL
-#> 344           hr^2*ng/mL                aumcinf.obs           hr^2*ng/mL
-#> 345           hr^2*ng/mL             aumcinf.obs_se           hr^2*ng/mL
-#> 346           hr^2*ng/mL               aumcinf.pred           hr^2*ng/mL
-#> 347           hr^2*ng/mL            aumcint.inf.obs           hr^2*ng/mL
-#> 348           hr^2*ng/mL           aumcint.inf.pred           hr^2*ng/mL
-#> 349           hr^2*ng/mL         aumcivint.inf.pred           hr^2*ng/mL
-#> 350           hr^2*ng/mL          aumcivint.inf.obs           hr^2*ng/mL
-#> 351           hr^2*ng/mL              aumcivinf.obs           hr^2*ng/mL
-#> 352           hr^2*ng/mL           aumcivinf.obs_se           hr^2*ng/mL
-#> 353           hr^2*ng/mL             aumcivinf.pred           hr^2*ng/mL
-#> 354                mg/hr                      ermax                mg/hr
-#> 355                mg/hr                      erint                mg/hr
-#> 356                mg/hr                      erlst                mg/hr
-#> 357   (hr*ng/mL)/(mg/kg)                 auclast.dn   (hr*ng/mL)/(mg/kg)
-#> 358   (hr*ng/mL)/(mg/kg)                  aucall.dn   (hr*ng/mL)/(mg/kg)
-#> 359   (hr*ng/mL)/(mg/kg)              aucinf.obs.dn   (hr*ng/mL)/(mg/kg)
-#> 360   (hr*ng/mL)/(mg/kg)             aucinf.pred.dn   (hr*ng/mL)/(mg/kg)
-#> 361 (hr^2*ng/mL)/(mg/kg)                aumclast.dn (hr^2*ng/mL)/(mg/kg)
-#> 362 (hr^2*ng/mL)/(mg/kg)                 aumcall.dn (hr^2*ng/mL)/(mg/kg)
-#> 363 (hr^2*ng/mL)/(mg/kg)             aumcinf.obs.dn (hr^2*ng/mL)/(mg/kg)
-#> 364 (hr^2*ng/mL)/(mg/kg)            aumcinf.pred.dn (hr^2*ng/mL)/(mg/kg)
-#> 365   (mg/kg)/(hr*ng/mL)                    cl.last             mL/hr/kg
-#> 366   (mg/kg)/(hr*ng/mL)                     cl.all             mL/hr/kg
-#> 367   (mg/kg)/(hr*ng/mL)                 cl.int.all             mL/hr/kg
-#> 368   (mg/kg)/(hr*ng/mL)                cl.int.last             mL/hr/kg
-#> 369   (mg/kg)/(hr*ng/mL)               cl.ivint.all             mL/hr/kg
-#> 370   (mg/kg)/(hr*ng/mL)              cl.ivint.last             mL/hr/kg
-#> 371   (mg/kg)/(hr*ng/mL)                  cl.iv.all             mL/hr/kg
-#> 372   (mg/kg)/(hr*ng/mL)                 cl.iv.last             mL/hr/kg
-#> 373   (mg/kg)/(hr*ng/mL)             cl.sparse.last             mL/hr/kg
-#> 374   (mg/kg)/(hr*ng/mL)                 cl.inf.obs             mL/hr/kg
-#> 375   (mg/kg)/(hr*ng/mL)                cl.inf.pred             mL/hr/kg
-#> 376   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs             mL/hr/kg
-#> 377   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred             mL/hr/kg
-#> 378   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs             mL/hr/kg
-#> 379   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred             mL/hr/kg
-#> 380   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred             mL/hr/kg
-#> 381   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs             mL/hr/kg
-#> 382   (mg/kg)/(hr*ng/mL)                  cl.iv.obs             mL/hr/kg
-#> 383   (mg/kg)/(hr*ng/mL)                 cl.iv.pred             mL/hr/kg
-#> 384   (mg/kg)/(hr*ng/mL)                     cl.obs             mL/hr/kg
-#> 385   (mg/kg)/(hr*ng/mL)                    cl.pred             mL/hr/kg
-#> 386        mg/(hr*ng/mL)                   clr.last        mg/(hr*ng/mL)
-#> 387        mg/(hr*ng/mL)           clr.int.inf.pred        mg/(hr*ng/mL)
-#> 388        mg/(hr*ng/mL)            clr.int.inf.obs        mg/(hr*ng/mL)
-#> 389        mg/(hr*ng/mL)                clr.int.all        mg/(hr*ng/mL)
-#> 390        mg/(hr*ng/mL)               clr.int.last        mg/(hr*ng/mL)
-#> 391        mg/(hr*ng/mL)                    clr.all        mg/(hr*ng/mL)
-#> 392        mg/(hr*ng/mL)                clr.inf.obs        mg/(hr*ng/mL)
-#> 393        mg/(hr*ng/mL)               clr.inf.pred        mg/(hr*ng/mL)
-#> 394        mg/(hr*ng/mL)                    clr.obs        mg/(hr*ng/mL)
-#> 395        mg/(hr*ng/mL)                   clr.pred        mg/(hr*ng/mL)
+#> 330             hr*ng/mL            aucint.all.dose             hr*ng/mL
+#> 331             hr*ng/mL        aucint.inf.obs.dose             hr*ng/mL
+#> 332             hr*ng/mL       aucint.inf.pred.dose             hr*ng/mL
+#> 333             hr*ng/mL           aucint.last.dose             hr*ng/mL
+#> 334           hr^2*ng/mL                   aumclast           hr^2*ng/mL
+#> 335           hr^2*ng/mL                aumclast_se           hr^2*ng/mL
+#> 336           hr^2*ng/mL                    aumcall           hr^2*ng/mL
+#> 337           hr^2*ng/mL                 aumcall_se           hr^2*ng/mL
+#> 338           hr^2*ng/mL               aumcint.last           hr^2*ng/mL
+#> 339           hr^2*ng/mL                aumcint.all           hr^2*ng/mL
+#> 340           hr^2*ng/mL             aumcivint.last           hr^2*ng/mL
+#> 341           hr^2*ng/mL              aumcivint.all           hr^2*ng/mL
+#> 342           hr^2*ng/mL            sparse_aumclast           hr^2*ng/mL
+#> 343           hr^2*ng/mL             sparse_aumc_se           hr^2*ng/mL
+#> 344           hr^2*ng/mL                 aumcivlast           hr^2*ng/mL
+#> 345           hr^2*ng/mL              aumcivlast_se           hr^2*ng/mL
+#> 346           hr^2*ng/mL                  aumcivall           hr^2*ng/mL
+#> 347           hr^2*ng/mL               aumcivall_se           hr^2*ng/mL
+#> 348           hr^2*ng/mL                aumcinf.obs           hr^2*ng/mL
+#> 349           hr^2*ng/mL             aumcinf.obs_se           hr^2*ng/mL
+#> 350           hr^2*ng/mL               aumcinf.pred           hr^2*ng/mL
+#> 351           hr^2*ng/mL            aumcint.inf.obs           hr^2*ng/mL
+#> 352           hr^2*ng/mL           aumcint.inf.pred           hr^2*ng/mL
+#> 353           hr^2*ng/mL         aumcivint.inf.pred           hr^2*ng/mL
+#> 354           hr^2*ng/mL          aumcivint.inf.obs           hr^2*ng/mL
+#> 355           hr^2*ng/mL              aumcivinf.obs           hr^2*ng/mL
+#> 356           hr^2*ng/mL           aumcivinf.obs_se           hr^2*ng/mL
+#> 357           hr^2*ng/mL             aumcivinf.pred           hr^2*ng/mL
+#> 358           hr^2*ng/mL           aumcint.all.dose           hr^2*ng/mL
+#> 359           hr^2*ng/mL       aumcint.inf.obs.dose           hr^2*ng/mL
+#> 360           hr^2*ng/mL      aumcint.inf.pred.dose           hr^2*ng/mL
+#> 361           hr^2*ng/mL          aumcint.last.dose           hr^2*ng/mL
+#> 362                mg/hr                      ermax                mg/hr
+#> 363                mg/hr                      erint                mg/hr
+#> 364                mg/hr                      erlst                mg/hr
+#> 365   (hr*ng/mL)/(mg/kg)                 auclast.dn   (hr*ng/mL)/(mg/kg)
+#> 366   (hr*ng/mL)/(mg/kg)                  aucall.dn   (hr*ng/mL)/(mg/kg)
+#> 367   (hr*ng/mL)/(mg/kg)              aucinf.obs.dn   (hr*ng/mL)/(mg/kg)
+#> 368   (hr*ng/mL)/(mg/kg)             aucinf.pred.dn   (hr*ng/mL)/(mg/kg)
+#> 369 (hr^2*ng/mL)/(mg/kg)                aumclast.dn (hr^2*ng/mL)/(mg/kg)
+#> 370 (hr^2*ng/mL)/(mg/kg)                 aumcall.dn (hr^2*ng/mL)/(mg/kg)
+#> 371 (hr^2*ng/mL)/(mg/kg)             aumcinf.obs.dn (hr^2*ng/mL)/(mg/kg)
+#> 372 (hr^2*ng/mL)/(mg/kg)            aumcinf.pred.dn (hr^2*ng/mL)/(mg/kg)
+#> 373   (mg/kg)/(hr*ng/mL)                    cl.last             mL/hr/kg
+#> 374   (mg/kg)/(hr*ng/mL)                     cl.all             mL/hr/kg
+#> 375   (mg/kg)/(hr*ng/mL)                 cl.int.all             mL/hr/kg
+#> 376   (mg/kg)/(hr*ng/mL)                cl.int.last             mL/hr/kg
+#> 377   (mg/kg)/(hr*ng/mL)               cl.ivint.all             mL/hr/kg
+#> 378   (mg/kg)/(hr*ng/mL)              cl.ivint.last             mL/hr/kg
+#> 379   (mg/kg)/(hr*ng/mL)                  cl.iv.all             mL/hr/kg
+#> 380   (mg/kg)/(hr*ng/mL)                 cl.iv.last             mL/hr/kg
+#> 381   (mg/kg)/(hr*ng/mL)             cl.sparse.last             mL/hr/kg
+#> 382   (mg/kg)/(hr*ng/mL)                 cl.inf.obs             mL/hr/kg
+#> 383   (mg/kg)/(hr*ng/mL)                cl.inf.pred             mL/hr/kg
+#> 384   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs             mL/hr/kg
+#> 385   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred             mL/hr/kg
+#> 386   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs             mL/hr/kg
+#> 387   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred             mL/hr/kg
+#> 388   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred             mL/hr/kg
+#> 389   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs             mL/hr/kg
+#> 390   (mg/kg)/(hr*ng/mL)                  cl.iv.obs             mL/hr/kg
+#> 391   (mg/kg)/(hr*ng/mL)                 cl.iv.pred             mL/hr/kg
+#> 392   (mg/kg)/(hr*ng/mL)                     cl.obs             mL/hr/kg
+#> 393   (mg/kg)/(hr*ng/mL)                    cl.pred             mL/hr/kg
+#> 394        mg/(hr*ng/mL)                   clr.last        mg/(hr*ng/mL)
+#> 395        mg/(hr*ng/mL)           clr.int.inf.pred        mg/(hr*ng/mL)
+#> 396        mg/(hr*ng/mL)            clr.int.inf.obs        mg/(hr*ng/mL)
+#> 397        mg/(hr*ng/mL)                clr.int.all        mg/(hr*ng/mL)
+#> 398        mg/(hr*ng/mL)               clr.int.last        mg/(hr*ng/mL)
+#> 399        mg/(hr*ng/mL)                    clr.all        mg/(hr*ng/mL)
+#> 400        mg/(hr*ng/mL)                clr.inf.obs        mg/(hr*ng/mL)
+#> 401        mg/(hr*ng/mL)               clr.inf.pred        mg/(hr*ng/mL)
+#> 402        mg/(hr*ng/mL)                    clr.obs        mg/(hr*ng/mL)
+#> 403        mg/(hr*ng/mL)                   clr.pred        mg/(hr*ng/mL)
 #>     conversion_factor
 #> 1               1e+00
 #> 2               1e+00
@@ -1698,14 +1722,14 @@ pknca_units_table(
 #> 362             1e+00
 #> 363             1e+00
 #> 364             1e+00
-#> 365             1e+06
-#> 366             1e+06
-#> 367             1e+06
-#> 368             1e+06
-#> 369             1e+06
-#> 370             1e+06
-#> 371             1e+06
-#> 372             1e+06
+#> 365             1e+00
+#> 366             1e+00
+#> 367             1e+00
+#> 368             1e+00
+#> 369             1e+00
+#> 370             1e+00
+#> 371             1e+00
+#> 372             1e+00
 #> 373             1e+06
 #> 374             1e+06
 #> 375             1e+06
@@ -1719,16 +1743,24 @@ pknca_units_table(
 #> 383             1e+06
 #> 384             1e+06
 #> 385             1e+06
-#> 386             1e+00
-#> 387             1e+00
-#> 388             1e+00
-#> 389             1e+00
-#> 390             1e+00
-#> 391             1e+00
-#> 392             1e+00
-#> 393             1e+00
+#> 386             1e+06
+#> 387             1e+06
+#> 388             1e+06
+#> 389             1e+06
+#> 390             1e+06
+#> 391             1e+06
+#> 392             1e+06
+#> 393             1e+06
 #> 394             1e+00
 #> 395             1e+00
+#> 396             1e+00
+#> 397             1e+00
+#> 398             1e+00
+#> 399             1e+00
+#> 400             1e+00
+#> 401             1e+00
+#> 402             1e+00
+#> 403             1e+00
 pknca_units_table(
   concu="mg/L", doseu="mg/kg", amountu="mg", timeu="hr",
   # Convert clearance and volume units to molar units (assuming
@@ -2071,72 +2103,80 @@ pknca_units_table(
 #> 327             hr*mg/L               aucivinf.obs             hr*mg/L
 #> 328             hr*mg/L            aucivinf.obs_se             hr*mg/L
 #> 329             hr*mg/L              aucivinf.pred             hr*mg/L
-#> 330           hr^2*mg/L                   aumclast           hr^2*mg/L
-#> 331           hr^2*mg/L                aumclast_se           hr^2*mg/L
-#> 332           hr^2*mg/L                    aumcall           hr^2*mg/L
-#> 333           hr^2*mg/L                 aumcall_se           hr^2*mg/L
-#> 334           hr^2*mg/L               aumcint.last           hr^2*mg/L
-#> 335           hr^2*mg/L                aumcint.all           hr^2*mg/L
-#> 336           hr^2*mg/L             aumcivint.last           hr^2*mg/L
-#> 337           hr^2*mg/L              aumcivint.all           hr^2*mg/L
-#> 338           hr^2*mg/L            sparse_aumclast           hr^2*mg/L
-#> 339           hr^2*mg/L             sparse_aumc_se           hr^2*mg/L
-#> 340           hr^2*mg/L                 aumcivlast           hr^2*mg/L
-#> 341           hr^2*mg/L              aumcivlast_se           hr^2*mg/L
-#> 342           hr^2*mg/L                  aumcivall           hr^2*mg/L
-#> 343           hr^2*mg/L               aumcivall_se           hr^2*mg/L
-#> 344           hr^2*mg/L                aumcinf.obs           hr^2*mg/L
-#> 345           hr^2*mg/L             aumcinf.obs_se           hr^2*mg/L
-#> 346           hr^2*mg/L               aumcinf.pred           hr^2*mg/L
-#> 347           hr^2*mg/L            aumcint.inf.obs           hr^2*mg/L
-#> 348           hr^2*mg/L           aumcint.inf.pred           hr^2*mg/L
-#> 349           hr^2*mg/L         aumcivint.inf.pred           hr^2*mg/L
-#> 350           hr^2*mg/L          aumcivint.inf.obs           hr^2*mg/L
-#> 351           hr^2*mg/L              aumcivinf.obs           hr^2*mg/L
-#> 352           hr^2*mg/L           aumcivinf.obs_se           hr^2*mg/L
-#> 353           hr^2*mg/L             aumcivinf.pred           hr^2*mg/L
-#> 354               mg/hr                      ermax               mg/hr
-#> 355               mg/hr                      erint               mg/hr
-#> 356               mg/hr                      erlst               mg/hr
-#> 357   (hr*mg/L)/(mg/kg)                 auclast.dn   (hr*mg/L)/(mg/kg)
-#> 358   (hr*mg/L)/(mg/kg)                  aucall.dn   (hr*mg/L)/(mg/kg)
-#> 359   (hr*mg/L)/(mg/kg)              aucinf.obs.dn   (hr*mg/L)/(mg/kg)
-#> 360   (hr*mg/L)/(mg/kg)             aucinf.pred.dn   (hr*mg/L)/(mg/kg)
-#> 361 (hr^2*mg/L)/(mg/kg)                aumclast.dn (hr^2*mg/L)/(mg/kg)
-#> 362 (hr^2*mg/L)/(mg/kg)                 aumcall.dn (hr^2*mg/L)/(mg/kg)
-#> 363 (hr^2*mg/L)/(mg/kg)             aumcinf.obs.dn (hr^2*mg/L)/(mg/kg)
-#> 364 (hr^2*mg/L)/(mg/kg)            aumcinf.pred.dn (hr^2*mg/L)/(mg/kg)
-#> 365   (mg/kg)/(hr*mg/L)                    cl.last   (mg/kg)/(hr*mg/L)
-#> 366   (mg/kg)/(hr*mg/L)                     cl.all   (mg/kg)/(hr*mg/L)
-#> 367   (mg/kg)/(hr*mg/L)                 cl.int.all   (mg/kg)/(hr*mg/L)
-#> 368   (mg/kg)/(hr*mg/L)                cl.int.last   (mg/kg)/(hr*mg/L)
-#> 369   (mg/kg)/(hr*mg/L)               cl.ivint.all   (mg/kg)/(hr*mg/L)
-#> 370   (mg/kg)/(hr*mg/L)              cl.ivint.last   (mg/kg)/(hr*mg/L)
-#> 371   (mg/kg)/(hr*mg/L)                  cl.iv.all   (mg/kg)/(hr*mg/L)
-#> 372   (mg/kg)/(hr*mg/L)                 cl.iv.last   (mg/kg)/(hr*mg/L)
-#> 373   (mg/kg)/(hr*mg/L)             cl.sparse.last   (mg/kg)/(hr*mg/L)
-#> 374   (mg/kg)/(hr*mg/L)                 cl.inf.obs   (mg/kg)/(hr*mg/L)
-#> 375   (mg/kg)/(hr*mg/L)                cl.inf.pred   (mg/kg)/(hr*mg/L)
-#> 376   (mg/kg)/(hr*mg/L)             cl.int.inf.obs   (mg/kg)/(hr*mg/L)
-#> 377   (mg/kg)/(hr*mg/L)            cl.int.inf.pred   (mg/kg)/(hr*mg/L)
-#> 378   (mg/kg)/(hr*mg/L)              cl.iv.inf.obs   (mg/kg)/(hr*mg/L)
-#> 379   (mg/kg)/(hr*mg/L)             cl.iv.inf.pred   (mg/kg)/(hr*mg/L)
-#> 380   (mg/kg)/(hr*mg/L)          cl.ivint.inf.pred   (mg/kg)/(hr*mg/L)
-#> 381   (mg/kg)/(hr*mg/L)           cl.ivint.inf.obs   (mg/kg)/(hr*mg/L)
-#> 382   (mg/kg)/(hr*mg/L)                  cl.iv.obs   (mg/kg)/(hr*mg/L)
-#> 383   (mg/kg)/(hr*mg/L)                 cl.iv.pred   (mg/kg)/(hr*mg/L)
-#> 384   (mg/kg)/(hr*mg/L)                     cl.obs   (mg/kg)/(hr*mg/L)
-#> 385   (mg/kg)/(hr*mg/L)                    cl.pred   (mg/kg)/(hr*mg/L)
-#> 386        mg/(hr*mg/L)                   clr.last        mg/(hr*mg/L)
-#> 387        mg/(hr*mg/L)           clr.int.inf.pred        mg/(hr*mg/L)
-#> 388        mg/(hr*mg/L)            clr.int.inf.obs        mg/(hr*mg/L)
-#> 389        mg/(hr*mg/L)                clr.int.all        mg/(hr*mg/L)
-#> 390        mg/(hr*mg/L)               clr.int.last        mg/(hr*mg/L)
-#> 391        mg/(hr*mg/L)                    clr.all        mg/(hr*mg/L)
-#> 392        mg/(hr*mg/L)                clr.inf.obs        mg/(hr*mg/L)
-#> 393        mg/(hr*mg/L)               clr.inf.pred        mg/(hr*mg/L)
-#> 394        mg/(hr*mg/L)                    clr.obs        mg/(hr*mg/L)
-#> 395        mg/(hr*mg/L)                   clr.pred        mg/(hr*mg/L)
+#> 330             hr*mg/L            aucint.all.dose             hr*mg/L
+#> 331             hr*mg/L        aucint.inf.obs.dose             hr*mg/L
+#> 332             hr*mg/L       aucint.inf.pred.dose             hr*mg/L
+#> 333             hr*mg/L           aucint.last.dose             hr*mg/L
+#> 334           hr^2*mg/L                   aumclast           hr^2*mg/L
+#> 335           hr^2*mg/L                aumclast_se           hr^2*mg/L
+#> 336           hr^2*mg/L                    aumcall           hr^2*mg/L
+#> 337           hr^2*mg/L                 aumcall_se           hr^2*mg/L
+#> 338           hr^2*mg/L               aumcint.last           hr^2*mg/L
+#> 339           hr^2*mg/L                aumcint.all           hr^2*mg/L
+#> 340           hr^2*mg/L             aumcivint.last           hr^2*mg/L
+#> 341           hr^2*mg/L              aumcivint.all           hr^2*mg/L
+#> 342           hr^2*mg/L            sparse_aumclast           hr^2*mg/L
+#> 343           hr^2*mg/L             sparse_aumc_se           hr^2*mg/L
+#> 344           hr^2*mg/L                 aumcivlast           hr^2*mg/L
+#> 345           hr^2*mg/L              aumcivlast_se           hr^2*mg/L
+#> 346           hr^2*mg/L                  aumcivall           hr^2*mg/L
+#> 347           hr^2*mg/L               aumcivall_se           hr^2*mg/L
+#> 348           hr^2*mg/L                aumcinf.obs           hr^2*mg/L
+#> 349           hr^2*mg/L             aumcinf.obs_se           hr^2*mg/L
+#> 350           hr^2*mg/L               aumcinf.pred           hr^2*mg/L
+#> 351           hr^2*mg/L            aumcint.inf.obs           hr^2*mg/L
+#> 352           hr^2*mg/L           aumcint.inf.pred           hr^2*mg/L
+#> 353           hr^2*mg/L         aumcivint.inf.pred           hr^2*mg/L
+#> 354           hr^2*mg/L          aumcivint.inf.obs           hr^2*mg/L
+#> 355           hr^2*mg/L              aumcivinf.obs           hr^2*mg/L
+#> 356           hr^2*mg/L           aumcivinf.obs_se           hr^2*mg/L
+#> 357           hr^2*mg/L             aumcivinf.pred           hr^2*mg/L
+#> 358           hr^2*mg/L           aumcint.all.dose           hr^2*mg/L
+#> 359           hr^2*mg/L       aumcint.inf.obs.dose           hr^2*mg/L
+#> 360           hr^2*mg/L      aumcint.inf.pred.dose           hr^2*mg/L
+#> 361           hr^2*mg/L          aumcint.last.dose           hr^2*mg/L
+#> 362               mg/hr                      ermax               mg/hr
+#> 363               mg/hr                      erint               mg/hr
+#> 364               mg/hr                      erlst               mg/hr
+#> 365   (hr*mg/L)/(mg/kg)                 auclast.dn   (hr*mg/L)/(mg/kg)
+#> 366   (hr*mg/L)/(mg/kg)                  aucall.dn   (hr*mg/L)/(mg/kg)
+#> 367   (hr*mg/L)/(mg/kg)              aucinf.obs.dn   (hr*mg/L)/(mg/kg)
+#> 368   (hr*mg/L)/(mg/kg)             aucinf.pred.dn   (hr*mg/L)/(mg/kg)
+#> 369 (hr^2*mg/L)/(mg/kg)                aumclast.dn (hr^2*mg/L)/(mg/kg)
+#> 370 (hr^2*mg/L)/(mg/kg)                 aumcall.dn (hr^2*mg/L)/(mg/kg)
+#> 371 (hr^2*mg/L)/(mg/kg)             aumcinf.obs.dn (hr^2*mg/L)/(mg/kg)
+#> 372 (hr^2*mg/L)/(mg/kg)            aumcinf.pred.dn (hr^2*mg/L)/(mg/kg)
+#> 373   (mg/kg)/(hr*mg/L)                    cl.last   (mg/kg)/(hr*mg/L)
+#> 374   (mg/kg)/(hr*mg/L)                     cl.all   (mg/kg)/(hr*mg/L)
+#> 375   (mg/kg)/(hr*mg/L)                 cl.int.all   (mg/kg)/(hr*mg/L)
+#> 376   (mg/kg)/(hr*mg/L)                cl.int.last   (mg/kg)/(hr*mg/L)
+#> 377   (mg/kg)/(hr*mg/L)               cl.ivint.all   (mg/kg)/(hr*mg/L)
+#> 378   (mg/kg)/(hr*mg/L)              cl.ivint.last   (mg/kg)/(hr*mg/L)
+#> 379   (mg/kg)/(hr*mg/L)                  cl.iv.all   (mg/kg)/(hr*mg/L)
+#> 380   (mg/kg)/(hr*mg/L)                 cl.iv.last   (mg/kg)/(hr*mg/L)
+#> 381   (mg/kg)/(hr*mg/L)             cl.sparse.last   (mg/kg)/(hr*mg/L)
+#> 382   (mg/kg)/(hr*mg/L)                 cl.inf.obs   (mg/kg)/(hr*mg/L)
+#> 383   (mg/kg)/(hr*mg/L)                cl.inf.pred   (mg/kg)/(hr*mg/L)
+#> 384   (mg/kg)/(hr*mg/L)             cl.int.inf.obs   (mg/kg)/(hr*mg/L)
+#> 385   (mg/kg)/(hr*mg/L)            cl.int.inf.pred   (mg/kg)/(hr*mg/L)
+#> 386   (mg/kg)/(hr*mg/L)              cl.iv.inf.obs   (mg/kg)/(hr*mg/L)
+#> 387   (mg/kg)/(hr*mg/L)             cl.iv.inf.pred   (mg/kg)/(hr*mg/L)
+#> 388   (mg/kg)/(hr*mg/L)          cl.ivint.inf.pred   (mg/kg)/(hr*mg/L)
+#> 389   (mg/kg)/(hr*mg/L)           cl.ivint.inf.obs   (mg/kg)/(hr*mg/L)
+#> 390   (mg/kg)/(hr*mg/L)                  cl.iv.obs   (mg/kg)/(hr*mg/L)
+#> 391   (mg/kg)/(hr*mg/L)                 cl.iv.pred   (mg/kg)/(hr*mg/L)
+#> 392   (mg/kg)/(hr*mg/L)                     cl.obs   (mg/kg)/(hr*mg/L)
+#> 393   (mg/kg)/(hr*mg/L)                    cl.pred   (mg/kg)/(hr*mg/L)
+#> 394        mg/(hr*mg/L)                   clr.last        mg/(hr*mg/L)
+#> 395        mg/(hr*mg/L)           clr.int.inf.pred        mg/(hr*mg/L)
+#> 396        mg/(hr*mg/L)            clr.int.inf.obs        mg/(hr*mg/L)
+#> 397        mg/(hr*mg/L)                clr.int.all        mg/(hr*mg/L)
+#> 398        mg/(hr*mg/L)               clr.int.last        mg/(hr*mg/L)
+#> 399        mg/(hr*mg/L)                    clr.all        mg/(hr*mg/L)
+#> 400        mg/(hr*mg/L)                clr.inf.obs        mg/(hr*mg/L)
+#> 401        mg/(hr*mg/L)               clr.inf.pred        mg/(hr*mg/L)
+#> 402        mg/(hr*mg/L)                    clr.obs        mg/(hr*mg/L)
+#> 403        mg/(hr*mg/L)                   clr.pred        mg/(hr*mg/L)
 #>     conversion_factor
 #> 1         1.000000000
 #> 2         1.000000000
@@ -2533,6 +2573,14 @@ pknca_units_table(
 #> 393       1.000000000
 #> 394       1.000000000
 #> 395       1.000000000
+#> 396       1.000000000
+#> 397       1.000000000
+#> 398       1.000000000
+#> 399       1.000000000
+#> 400       1.000000000
+#> 401       1.000000000
+#> 402       1.000000000
+#> 403       1.000000000
 
 # This will make all time-related parameters use "day" even though the
 # original units are "hr"
@@ -2870,72 +2918,80 @@ pknca_units_table(
 #> 327             hr*ng/mL               aucivinf.obs             day*ng/mL
 #> 328             hr*ng/mL            aucivinf.obs_se             day*ng/mL
 #> 329             hr*ng/mL              aucivinf.pred             day*ng/mL
-#> 330           hr^2*ng/mL                   aumclast           day^2*ng/mL
-#> 331           hr^2*ng/mL                aumclast_se           day^2*ng/mL
-#> 332           hr^2*ng/mL                    aumcall           day^2*ng/mL
-#> 333           hr^2*ng/mL                 aumcall_se           day^2*ng/mL
-#> 334           hr^2*ng/mL               aumcint.last           day^2*ng/mL
-#> 335           hr^2*ng/mL                aumcint.all           day^2*ng/mL
-#> 336           hr^2*ng/mL             aumcivint.last           day^2*ng/mL
-#> 337           hr^2*ng/mL              aumcivint.all           day^2*ng/mL
-#> 338           hr^2*ng/mL            sparse_aumclast           day^2*ng/mL
-#> 339           hr^2*ng/mL             sparse_aumc_se           day^2*ng/mL
-#> 340           hr^2*ng/mL                 aumcivlast           day^2*ng/mL
-#> 341           hr^2*ng/mL              aumcivlast_se           day^2*ng/mL
-#> 342           hr^2*ng/mL                  aumcivall           day^2*ng/mL
-#> 343           hr^2*ng/mL               aumcivall_se           day^2*ng/mL
-#> 344           hr^2*ng/mL                aumcinf.obs           day^2*ng/mL
-#> 345           hr^2*ng/mL             aumcinf.obs_se           day^2*ng/mL
-#> 346           hr^2*ng/mL               aumcinf.pred           day^2*ng/mL
-#> 347           hr^2*ng/mL            aumcint.inf.obs           day^2*ng/mL
-#> 348           hr^2*ng/mL           aumcint.inf.pred           day^2*ng/mL
-#> 349           hr^2*ng/mL         aumcivint.inf.pred           day^2*ng/mL
-#> 350           hr^2*ng/mL          aumcivint.inf.obs           day^2*ng/mL
-#> 351           hr^2*ng/mL              aumcivinf.obs           day^2*ng/mL
-#> 352           hr^2*ng/mL           aumcivinf.obs_se           day^2*ng/mL
-#> 353           hr^2*ng/mL             aumcivinf.pred           day^2*ng/mL
-#> 354                mg/hr                      ermax                mg/day
-#> 355                mg/hr                      erint                mg/day
-#> 356                mg/hr                      erlst                mg/day
-#> 357   (hr*ng/mL)/(mg/kg)                 auclast.dn   (day*ng/mL)/(mg/kg)
-#> 358   (hr*ng/mL)/(mg/kg)                  aucall.dn   (day*ng/mL)/(mg/kg)
-#> 359   (hr*ng/mL)/(mg/kg)              aucinf.obs.dn   (day*ng/mL)/(mg/kg)
-#> 360   (hr*ng/mL)/(mg/kg)             aucinf.pred.dn   (day*ng/mL)/(mg/kg)
-#> 361 (hr^2*ng/mL)/(mg/kg)                aumclast.dn (day^2*ng/mL)/(mg/kg)
-#> 362 (hr^2*ng/mL)/(mg/kg)                 aumcall.dn (day^2*ng/mL)/(mg/kg)
-#> 363 (hr^2*ng/mL)/(mg/kg)             aumcinf.obs.dn (day^2*ng/mL)/(mg/kg)
-#> 364 (hr^2*ng/mL)/(mg/kg)            aumcinf.pred.dn (day^2*ng/mL)/(mg/kg)
-#> 365   (mg/kg)/(hr*ng/mL)                    cl.last   (mg/kg)/(day*ng/mL)
-#> 366   (mg/kg)/(hr*ng/mL)                     cl.all   (mg/kg)/(day*ng/mL)
-#> 367   (mg/kg)/(hr*ng/mL)                 cl.int.all   (mg/kg)/(day*ng/mL)
-#> 368   (mg/kg)/(hr*ng/mL)                cl.int.last   (mg/kg)/(day*ng/mL)
-#> 369   (mg/kg)/(hr*ng/mL)               cl.ivint.all   (mg/kg)/(day*ng/mL)
-#> 370   (mg/kg)/(hr*ng/mL)              cl.ivint.last   (mg/kg)/(day*ng/mL)
-#> 371   (mg/kg)/(hr*ng/mL)                  cl.iv.all   (mg/kg)/(day*ng/mL)
-#> 372   (mg/kg)/(hr*ng/mL)                 cl.iv.last   (mg/kg)/(day*ng/mL)
-#> 373   (mg/kg)/(hr*ng/mL)             cl.sparse.last   (mg/kg)/(day*ng/mL)
-#> 374   (mg/kg)/(hr*ng/mL)                 cl.inf.obs   (mg/kg)/(day*ng/mL)
-#> 375   (mg/kg)/(hr*ng/mL)                cl.inf.pred   (mg/kg)/(day*ng/mL)
-#> 376   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs   (mg/kg)/(day*ng/mL)
-#> 377   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred   (mg/kg)/(day*ng/mL)
-#> 378   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs   (mg/kg)/(day*ng/mL)
-#> 379   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred   (mg/kg)/(day*ng/mL)
-#> 380   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred   (mg/kg)/(day*ng/mL)
-#> 381   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs   (mg/kg)/(day*ng/mL)
-#> 382   (mg/kg)/(hr*ng/mL)                  cl.iv.obs   (mg/kg)/(day*ng/mL)
-#> 383   (mg/kg)/(hr*ng/mL)                 cl.iv.pred   (mg/kg)/(day*ng/mL)
-#> 384   (mg/kg)/(hr*ng/mL)                     cl.obs   (mg/kg)/(day*ng/mL)
-#> 385   (mg/kg)/(hr*ng/mL)                    cl.pred   (mg/kg)/(day*ng/mL)
-#> 386        mg/(hr*ng/mL)                   clr.last        mg/(day*ng/mL)
-#> 387        mg/(hr*ng/mL)           clr.int.inf.pred        mg/(day*ng/mL)
-#> 388        mg/(hr*ng/mL)            clr.int.inf.obs        mg/(day*ng/mL)
-#> 389        mg/(hr*ng/mL)                clr.int.all        mg/(day*ng/mL)
-#> 390        mg/(hr*ng/mL)               clr.int.last        mg/(day*ng/mL)
-#> 391        mg/(hr*ng/mL)                    clr.all        mg/(day*ng/mL)
-#> 392        mg/(hr*ng/mL)                clr.inf.obs        mg/(day*ng/mL)
-#> 393        mg/(hr*ng/mL)               clr.inf.pred        mg/(day*ng/mL)
-#> 394        mg/(hr*ng/mL)                    clr.obs        mg/(day*ng/mL)
-#> 395        mg/(hr*ng/mL)                   clr.pred        mg/(day*ng/mL)
+#> 330             hr*ng/mL            aucint.all.dose             day*ng/mL
+#> 331             hr*ng/mL        aucint.inf.obs.dose             day*ng/mL
+#> 332             hr*ng/mL       aucint.inf.pred.dose             day*ng/mL
+#> 333             hr*ng/mL           aucint.last.dose             day*ng/mL
+#> 334           hr^2*ng/mL                   aumclast           day^2*ng/mL
+#> 335           hr^2*ng/mL                aumclast_se           day^2*ng/mL
+#> 336           hr^2*ng/mL                    aumcall           day^2*ng/mL
+#> 337           hr^2*ng/mL                 aumcall_se           day^2*ng/mL
+#> 338           hr^2*ng/mL               aumcint.last           day^2*ng/mL
+#> 339           hr^2*ng/mL                aumcint.all           day^2*ng/mL
+#> 340           hr^2*ng/mL             aumcivint.last           day^2*ng/mL
+#> 341           hr^2*ng/mL              aumcivint.all           day^2*ng/mL
+#> 342           hr^2*ng/mL            sparse_aumclast           day^2*ng/mL
+#> 343           hr^2*ng/mL             sparse_aumc_se           day^2*ng/mL
+#> 344           hr^2*ng/mL                 aumcivlast           day^2*ng/mL
+#> 345           hr^2*ng/mL              aumcivlast_se           day^2*ng/mL
+#> 346           hr^2*ng/mL                  aumcivall           day^2*ng/mL
+#> 347           hr^2*ng/mL               aumcivall_se           day^2*ng/mL
+#> 348           hr^2*ng/mL                aumcinf.obs           day^2*ng/mL
+#> 349           hr^2*ng/mL             aumcinf.obs_se           day^2*ng/mL
+#> 350           hr^2*ng/mL               aumcinf.pred           day^2*ng/mL
+#> 351           hr^2*ng/mL            aumcint.inf.obs           day^2*ng/mL
+#> 352           hr^2*ng/mL           aumcint.inf.pred           day^2*ng/mL
+#> 353           hr^2*ng/mL         aumcivint.inf.pred           day^2*ng/mL
+#> 354           hr^2*ng/mL          aumcivint.inf.obs           day^2*ng/mL
+#> 355           hr^2*ng/mL              aumcivinf.obs           day^2*ng/mL
+#> 356           hr^2*ng/mL           aumcivinf.obs_se           day^2*ng/mL
+#> 357           hr^2*ng/mL             aumcivinf.pred           day^2*ng/mL
+#> 358           hr^2*ng/mL           aumcint.all.dose           day^2*ng/mL
+#> 359           hr^2*ng/mL       aumcint.inf.obs.dose           day^2*ng/mL
+#> 360           hr^2*ng/mL      aumcint.inf.pred.dose           day^2*ng/mL
+#> 361           hr^2*ng/mL          aumcint.last.dose           day^2*ng/mL
+#> 362                mg/hr                      ermax                mg/day
+#> 363                mg/hr                      erint                mg/day
+#> 364                mg/hr                      erlst                mg/day
+#> 365   (hr*ng/mL)/(mg/kg)                 auclast.dn   (day*ng/mL)/(mg/kg)
+#> 366   (hr*ng/mL)/(mg/kg)                  aucall.dn   (day*ng/mL)/(mg/kg)
+#> 367   (hr*ng/mL)/(mg/kg)              aucinf.obs.dn   (day*ng/mL)/(mg/kg)
+#> 368   (hr*ng/mL)/(mg/kg)             aucinf.pred.dn   (day*ng/mL)/(mg/kg)
+#> 369 (hr^2*ng/mL)/(mg/kg)                aumclast.dn (day^2*ng/mL)/(mg/kg)
+#> 370 (hr^2*ng/mL)/(mg/kg)                 aumcall.dn (day^2*ng/mL)/(mg/kg)
+#> 371 (hr^2*ng/mL)/(mg/kg)             aumcinf.obs.dn (day^2*ng/mL)/(mg/kg)
+#> 372 (hr^2*ng/mL)/(mg/kg)            aumcinf.pred.dn (day^2*ng/mL)/(mg/kg)
+#> 373   (mg/kg)/(hr*ng/mL)                    cl.last   (mg/kg)/(day*ng/mL)
+#> 374   (mg/kg)/(hr*ng/mL)                     cl.all   (mg/kg)/(day*ng/mL)
+#> 375   (mg/kg)/(hr*ng/mL)                 cl.int.all   (mg/kg)/(day*ng/mL)
+#> 376   (mg/kg)/(hr*ng/mL)                cl.int.last   (mg/kg)/(day*ng/mL)
+#> 377   (mg/kg)/(hr*ng/mL)               cl.ivint.all   (mg/kg)/(day*ng/mL)
+#> 378   (mg/kg)/(hr*ng/mL)              cl.ivint.last   (mg/kg)/(day*ng/mL)
+#> 379   (mg/kg)/(hr*ng/mL)                  cl.iv.all   (mg/kg)/(day*ng/mL)
+#> 380   (mg/kg)/(hr*ng/mL)                 cl.iv.last   (mg/kg)/(day*ng/mL)
+#> 381   (mg/kg)/(hr*ng/mL)             cl.sparse.last   (mg/kg)/(day*ng/mL)
+#> 382   (mg/kg)/(hr*ng/mL)                 cl.inf.obs   (mg/kg)/(day*ng/mL)
+#> 383   (mg/kg)/(hr*ng/mL)                cl.inf.pred   (mg/kg)/(day*ng/mL)
+#> 384   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs   (mg/kg)/(day*ng/mL)
+#> 385   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred   (mg/kg)/(day*ng/mL)
+#> 386   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs   (mg/kg)/(day*ng/mL)
+#> 387   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred   (mg/kg)/(day*ng/mL)
+#> 388   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred   (mg/kg)/(day*ng/mL)
+#> 389   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs   (mg/kg)/(day*ng/mL)
+#> 390   (mg/kg)/(hr*ng/mL)                  cl.iv.obs   (mg/kg)/(day*ng/mL)
+#> 391   (mg/kg)/(hr*ng/mL)                 cl.iv.pred   (mg/kg)/(day*ng/mL)
+#> 392   (mg/kg)/(hr*ng/mL)                     cl.obs   (mg/kg)/(day*ng/mL)
+#> 393   (mg/kg)/(hr*ng/mL)                    cl.pred   (mg/kg)/(day*ng/mL)
+#> 394        mg/(hr*ng/mL)                   clr.last        mg/(day*ng/mL)
+#> 395        mg/(hr*ng/mL)           clr.int.inf.pred        mg/(day*ng/mL)
+#> 396        mg/(hr*ng/mL)            clr.int.inf.obs        mg/(day*ng/mL)
+#> 397        mg/(hr*ng/mL)                clr.int.all        mg/(day*ng/mL)
+#> 398        mg/(hr*ng/mL)               clr.int.last        mg/(day*ng/mL)
+#> 399        mg/(hr*ng/mL)                    clr.all        mg/(day*ng/mL)
+#> 400        mg/(hr*ng/mL)                clr.inf.obs        mg/(day*ng/mL)
+#> 401        mg/(hr*ng/mL)               clr.inf.pred        mg/(day*ng/mL)
+#> 402        mg/(hr*ng/mL)                    clr.obs        mg/(day*ng/mL)
+#> 403        mg/(hr*ng/mL)                   clr.pred        mg/(day*ng/mL)
 #>     conversion_factor
 #> 1         1.000000000
 #> 2         1.000000000
@@ -3266,10 +3322,10 @@ pknca_units_table(
 #> 327       0.041666667
 #> 328       0.041666667
 #> 329       0.041666667
-#> 330       0.001736111
-#> 331       0.001736111
-#> 332       0.001736111
-#> 333       0.001736111
+#> 330       0.041666667
+#> 331       0.041666667
+#> 332       0.041666667
+#> 333       0.041666667
 #> 334       0.001736111
 #> 335       0.001736111
 #> 336       0.001736111
@@ -3290,25 +3346,25 @@ pknca_units_table(
 #> 351       0.001736111
 #> 352       0.001736111
 #> 353       0.001736111
-#> 354      24.000000000
-#> 355      24.000000000
-#> 356      24.000000000
-#> 357       0.041666667
-#> 358       0.041666667
-#> 359       0.041666667
-#> 360       0.041666667
+#> 354       0.001736111
+#> 355       0.001736111
+#> 356       0.001736111
+#> 357       0.001736111
+#> 358       0.001736111
+#> 359       0.001736111
+#> 360       0.001736111
 #> 361       0.001736111
-#> 362       0.001736111
-#> 363       0.001736111
-#> 364       0.001736111
-#> 365      24.000000000
-#> 366      24.000000000
-#> 367      24.000000000
-#> 368      24.000000000
-#> 369      24.000000000
-#> 370      24.000000000
-#> 371      24.000000000
-#> 372      24.000000000
+#> 362      24.000000000
+#> 363      24.000000000
+#> 364      24.000000000
+#> 365       0.041666667
+#> 366       0.041666667
+#> 367       0.041666667
+#> 368       0.041666667
+#> 369       0.001736111
+#> 370       0.001736111
+#> 371       0.001736111
+#> 372       0.001736111
 #> 373      24.000000000
 #> 374      24.000000000
 #> 375      24.000000000
@@ -3332,4 +3388,12 @@ pknca_units_table(
 #> 393      24.000000000
 #> 394      24.000000000
 #> 395      24.000000000
+#> 396      24.000000000
+#> 397      24.000000000
+#> 398      24.000000000
+#> 399      24.000000000
+#> 400      24.000000000
+#> 401      24.000000000
+#> 402      24.000000000
+#> 403      24.000000000
 ```

@@ -355,36 +355,42 @@ PKNCA.options()
 #>   mr.aucivinf.pred mr.cav.int.inf.obs mr.cav.int.inf.pred mr.cav.ivint.inf.obs
 #> 1            FALSE              FALSE               FALSE                FALSE
 #> 2            FALSE              FALSE               FALSE                FALSE
-#>   mr.cav.ivint.inf.pred adj_tobit_residual aucivpbextall aucivpbextinf.obs
-#> 1                 FALSE              FALSE         FALSE             FALSE
-#> 2                 FALSE              FALSE         FALSE             FALSE
+#>   mr.cav.ivint.inf.pred adj_tobit_residual aucint.all.dose aucint.inf.obs.dose
+#> 1                 FALSE              FALSE           FALSE               FALSE
+#> 2                 FALSE              FALSE           FALSE               FALSE
+#>   aucint.inf.pred.dose aucint.last.dose aucivpbextall aucivpbextinf.obs
+#> 1                FALSE            FALSE         FALSE             FALSE
+#> 2                FALSE            FALSE         FALSE             FALSE
 #>   aucivpbextinf.pred aucivpbextint.all aucivpbextint.last aucivpbextlast
 #> 1              FALSE             FALSE              FALSE          FALSE
 #> 2              FALSE             FALSE              FALSE          FALSE
-#>   aucpext.obs aucpext.pred   cav cav.dn cl.iv.obs cl.iv.pred cl.obs cl.pred
-#> 1       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE
-#> 2       FALSE        FALSE FALSE  FALSE     FALSE      FALSE  FALSE   FALSE
-#>   clr.obs clr.pred count_conc count_conc_measured f.int.obs f.int.pred f.obs
-#> 1   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE
-#> 2   FALSE    FALSE      FALSE               FALSE     FALSE      FALSE FALSE
-#>   f.pred kel.iv.obs kel.iv.pred kel.obs kel.pred lambda.z.n.points_blq
-#> 1  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE
-#> 2  FALSE      FALSE       FALSE   FALSE    FALSE                 FALSE
-#>   mrt.iv.obs mrt.iv.pred mrt.ivmd.obs mrt.ivmd.pred mrt.md.obs mrt.md.pred
-#> 1      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE
-#> 2      FALSE       FALSE        FALSE         FALSE      FALSE       FALSE
-#>   mrt.obs mrt.pred thalf.eff.iv.obs thalf.eff.iv.pred thalf.eff.obs
-#> 1   FALSE    FALSE            FALSE             FALSE         FALSE
-#> 2   FALSE    FALSE            FALSE             FALSE         FALSE
-#>   thalf.eff.pred time_above tobit_residual vss.iv.obs vss.iv.pred vss.ivmd.obs
-#> 1          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE
-#> 2          FALSE      FALSE          FALSE      FALSE       FALSE        FALSE
-#>   vss.ivmd.pred vss.md.obs vss.md.pred vss.obs vss.pred vz.iv.obs vz.iv.pred
-#> 1         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE
-#> 2         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE      FALSE
-#>   vz.obs vz.pred
-#> 1  FALSE   FALSE
-#> 2  FALSE   FALSE
+#>   aucpext.obs aucpext.pred aumcint.all.dose aumcint.inf.obs.dose
+#> 1       FALSE        FALSE            FALSE                FALSE
+#> 2       FALSE        FALSE            FALSE                FALSE
+#>   aumcint.inf.pred.dose aumcint.last.dose   cav cav.dn cl.iv.obs cl.iv.pred
+#> 1                 FALSE             FALSE FALSE  FALSE     FALSE      FALSE
+#> 2                 FALSE             FALSE FALSE  FALSE     FALSE      FALSE
+#>   cl.obs cl.pred clr.obs clr.pred count_conc count_conc_measured f.int.obs
+#> 1  FALSE   FALSE   FALSE    FALSE      FALSE               FALSE     FALSE
+#> 2  FALSE   FALSE   FALSE    FALSE      FALSE               FALSE     FALSE
+#>   f.int.pred f.obs f.pred kel.iv.obs kel.iv.pred kel.obs kel.pred
+#> 1      FALSE FALSE  FALSE      FALSE       FALSE   FALSE    FALSE
+#> 2      FALSE FALSE  FALSE      FALSE       FALSE   FALSE    FALSE
+#>   lambda.z.n.points_blq mrt.iv.obs mrt.iv.pred mrt.ivmd.obs mrt.ivmd.pred
+#> 1                 FALSE      FALSE       FALSE        FALSE         FALSE
+#> 2                 FALSE      FALSE       FALSE        FALSE         FALSE
+#>   mrt.md.obs mrt.md.pred mrt.obs mrt.pred thalf.eff.iv.obs thalf.eff.iv.pred
+#> 1      FALSE       FALSE   FALSE    FALSE            FALSE             FALSE
+#> 2      FALSE       FALSE   FALSE    FALSE            FALSE             FALSE
+#>   thalf.eff.obs thalf.eff.pred time_above tobit_residual vss.iv.obs vss.iv.pred
+#> 1         FALSE          FALSE      FALSE          FALSE      FALSE       FALSE
+#> 2         FALSE          FALSE      FALSE          FALSE      FALSE       FALSE
+#>   vss.ivmd.obs vss.ivmd.pred vss.md.obs vss.md.pred vss.obs vss.pred vz.iv.obs
+#> 1        FALSE         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE
+#> 2        FALSE         FALSE      FALSE       FALSE   FALSE    FALSE     FALSE
+#>   vz.iv.pred vz.obs vz.pred
+#> 1      FALSE  FALSE   FALSE
+#> 2      FALSE  FALSE   FALSE
 #> 
 #> $allow_partial_missing_units
 #> [1] FALSE
