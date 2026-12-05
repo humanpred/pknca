@@ -135,17 +135,7 @@ assert_intervals <- function(intervals, data) {
     # rejection
     renamed <-
       c(
-        f = "f.inf.obs",
-        # The AUCint parameters are all dose-aware now, so the `.dose` variants
-        # calculate what the parameter they were named after calculates (#508)
-        aucint.last.dose = "aucint.last",
-        aucint.all.dose = "aucint.all",
-        aucint.inf.obs.dose = "aucint.inf.obs",
-        aucint.inf.pred.dose = "aucint.inf.pred",
-        aumcint.last.dose = "aumcint.last",
-        aumcint.all.dose = "aumcint.all",
-        aumcint.inf.obs.dose = "aumcint.inf.obs",
-        aumcint.inf.pred.dose = "aumcint.inf.pred"
+        f = "f.inf.obs"
       )
     hints <- renamed[intersect(names(renamed), invalid_columns)]
     # A name of the form <rule prefix>.<parameter> says why the rule makes no

@@ -210,9 +210,10 @@ the dosing including dose amount and route.
   `lambda.z` for the terminal rate constant itself.
 
 * The `.dose` interval parameters (`aucint.last.dose`, `aumcint.inf.pred.dose`,
-  and the rest of the `*int.*.dose` family) are retired now that every `aucint`
-  parameter is dose-aware.  Requesting one gives an error naming the parameter
-  to use instead (#539).
+  and the rest of the `*int.*.dose` family) are deprecated now that every
+  `aucint` parameter is dose-aware (#539).  Each is an earlier name of the
+  parameter without `.dose`:  it gives that parameter's value, under the name
+  requested, and warns once per session (`pknca_warning_deprecated_parameter`).
 
 * Bioavailability names the AUC basis it is built on: the `f` parameter is
   renamed `f.obs` (AUCinf,obs-based), joined by the new variants `f.pred`,
@@ -2130,7 +2131,7 @@ the generated intervals:
 * Only the start and end of an `aucint` or `aumcint` interval are estimated.  A
   dose within the interval is integrated across using the concentrations
   measured on either side of it, so no concentration is imputed inside the
-  interval.  The retired `.dose` parameters estimated a concentration
+  interval.  The earlier `.dose` parameters estimated a concentration
   at each dose within the interval (#508).
 
 * `aucint.inf.obs` and `aucint.inf.pred` are excluded with the half-life only

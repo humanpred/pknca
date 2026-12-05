@@ -936,6 +936,8 @@ test_that("Integration functions are passed correctly through wrapper", {
 
 test_that("the *int.inf.* descriptions name the AUCinf extrapolation they use (#582)", {
   cols <- get.interval.cols()
+  # The parameters themselves, not their deprecated names
+  cols <- cols[!names(cols) %in% names(parameter_renames())]
   auc_inf <- grep("^aucint[.]inf[.]", names(cols), value = TRUE)
   aumc_inf <- grep("^aumcint[.]inf[.]", names(cols), value = TRUE)
   expect_equal(length(auc_inf), 2)
@@ -946,21 +948,34 @@ test_that("the *int.inf.* descriptions name the AUCinf extrapolation they use (#
   expect_true(all(grepl("AUMCinf,", aumc_desc, fixed = TRUE)))
 })
 
-test_that("the retired `.dose` interval parameters point at their replacement (#539)", {
-  retired <-
+test_that("the `.dose` interval parameters are deprecated names of the dose-aware parameters (#539)", {
+  current <-
     c(
-      "aucint.last.dose", "aucint.all.dose", "aucint.inf.obs.dose", "aucint.inf.pred.dose",
-      "aumcint.last.dose", "aumcint.all.dose", "aumcint.inf.obs.dose", "aumcint.inf.pred.dose"
+      "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
+      "aumcint.last", "aumcint.all", "aumcint.inf.obs", "aumcint.inf.pred"
     )
-  expect_equal(intersect(retired, names(get.interval.cols())), character(0))
+  historical <- paste0(current, ".dose")
+  renames <- pknca_parameter_renames()
+  expect_equal(renames$current[match(historical, renames$historical)], current)
 
-  d_conc <- data.frame(conc = 2^(0:-5), time = 0:5)
-  o_conc <- PKNCAconc(d_conc, conc~time)
-  expect_error(
-    PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 5, aucint.last.dose = TRUE)),
-    regexp = "'aucint.last.dose' is now named 'aucint.last'",
-    fixed = TRUE
+  # Each name gives the same value as the parameter it now names, under the
+  # name that was requested
+  d_conc <- data.frame(conc = c(0, 4, 3, 2, 1, 0.5, 0.25), time = c(0, 1, 2, 4, 8, 12, 24))
+  d_dose <- data.frame(dose = 1, time = 0)
+  intervals <- data.frame(start = 0, end = 30)
+  intervals[c(current, historical)] <- TRUE
+  # The warning is given once per session for each set of deprecated names
+  rlang::reset_warning_verbosity(
+    paste(c("pknca_deprecated_renamed", sort(historical)), collapse = "_")
   )
+  expect_warning(
+    o_data <- PKNCAdata(PKNCAconc(d_conc, conc~time), PKNCAdose(d_dose, dose~time), intervals = intervals),
+    class = "pknca_warning_deprecated_parameter"
+  )
+  result <- as.data.frame(pk.nca(o_data))
+  value <- setNames(result$PPORRES, result$PPTESTCD)
+  expect_equal(unname(value[historical]), unname(value[current]))
+  expect_true(all(is.finite(value[historical])))
 })
 
 test_that("a missing dose time gives NA rather than interpolating at NA (#367, #539)", {

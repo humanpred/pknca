@@ -1248,6 +1248,7 @@ print.be_within_var <- function(x, ...) {
   "auclast", "auclast.dn", "aucall", "aucall.dn",
   "aucinf.obs", "aucinf.obs.dn", "aucinf.pred", "aucinf.pred.dn",
   "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
+  "aucint.last.dose", "aucint.all.dose", "aucint.inf.obs.dose", "aucint.inf.pred.dose",
   "aucivlast", "aucivall", "aucivinf.obs", "aucivinf.pred", "aucivint.last", "aucivint.all",
   "aucivint.inf.obs", "aucivint.inf.pred",
   "sparse_auclast",

@@ -137,10 +137,10 @@ test_that("each CDISC PPTESTCD code names one PPTEST", {
   expect_equal(names(n_test)[n_test > 1], character())
 })
 
-test_that("pknca_parameter_renames() lists the 54 earlier names from the registry", {
+test_that("pknca_parameter_renames() lists the 62 earlier names from the registry", {
   renames <- pknca_parameter_renames()
   expect_named(renames, c("historical", "current"))
-  expect_equal(nrow(renames), 54L)
+  expect_equal(nrow(renames), 62L)
   expect_equal(renames$historical, sort(renames$historical, method = "radix"))
   expect_equal(renames[renames$historical %in% c("cav", "cav.dn", "count_conc"), "current"], c("cav.last", "cav.last.dn", "count.conc"))
   # Each current name declares its earlier names, and the dose-normalized one
@@ -152,7 +152,7 @@ test_that("pknca_parameter_renames() lists the 54 earlier names from the registr
   expect_equal(cols[["cav.last.dn"]]$historical_names, "cav.dn")
   # The aliases are the last entries of the registry, in sorted order
   n <- length(cols)
-  expect_equal(names(cols)[(n - 53):n], renames$historical)
+  expect_equal(names(cols)[(n - 61):n], renames$historical)
 })
 
 test_that("add.interval.col() checks earlier names and keeps them when a parameter is registered again", {
@@ -217,7 +217,7 @@ test_that("a parameter registered under an earlier name replaces the alias for t
   expect_equal(cols_before[["cl.inf.obs"]]$historical_names, "cl.obs")
   expect_null(cols[["cl.inf.obs"]]$historical_names)
   expect_false("cl.obs" %in% pknca_parameter_renames()$historical)
-  expect_equal(nrow(pknca_parameter_renames()), 53L)
+  expect_equal(nrow(pknca_parameter_renames()), 61L)
   # Registering cl.inf.obs again does not bring the alias back
   spec <- cols[["cl.inf.obs"]]
   do.call(add.interval.col, c(list(name = "cl.inf.obs"), spec[setdiff(names(spec), c("historical_names", "historical_of"))]))

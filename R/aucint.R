@@ -512,7 +512,7 @@ pk.calc.aucint.inf.pred <- function(conc, time, start=NULL, end=NULL, time.dose,
 
 pknca_concept(pk.calc.aucint.inf.pred) <- "auc"
 
-add.interval.col("aucint.last",
+add.interval.col("aucint.last", historical_names = "aucint.last.dose",
                  FUN="pk.calc.aucint.last",
                  values=c(FALSE, TRUE),
                  unit_type="auc",
@@ -526,7 +526,7 @@ add.interval.col("aucint.last",
                  formula_note="Trapezoidal rule with interpolation at interval boundaries",
                  tier = "common")
 
-add.interval.col("aucint.all",
+add.interval.col("aucint.all", historical_names = "aucint.all.dose",
                  FUN="pk.calc.aucint.all",
                  values=c(FALSE, TRUE),
                  unit_type="auc",
@@ -539,7 +539,7 @@ add.interval.col("aucint.all",
                  formula="$AUC_{\\text{int,all}} = \\sum_{k} AUC_k(C_k, C_{k+1}, t_k, t_{k+1})$",
                  formula_note="Trapezoidal rule with interpolation at interval boundaries")
 
-add.interval.col("aucint.inf.obs",
+add.interval.col("aucint.inf.obs", historical_names = "aucint.inf.obs.dose",
                  FUN="pk.calc.aucint.inf.obs",
                  values=c(FALSE, TRUE),
                  unit_type="auc",
@@ -558,7 +558,7 @@ add.interval.col("aucint.inf.obs",
                  formula_note="Trapezoidal rule with interpolation at interval boundaries",
                  tier = "common")
 
-add.interval.col("aucint.inf.pred",
+add.interval.col("aucint.inf.pred", historical_names = "aucint.inf.pred.dose",
                  FUN="pk.calc.aucint.inf.pred",
                  values=c(FALSE, TRUE),
                  unit_type="auc",
@@ -661,7 +661,7 @@ pk.calc.aumcint.inf.pred <- function(conc, time, start=NULL, end=NULL, time.dose
 pknca_concept(pk.calc.aumcint.inf.pred) <- "aumc"
 
 
-add.interval.col("aumcint.last",
+add.interval.col("aumcint.last", historical_names = "aumcint.last.dose",
                  FUN="pk.calc.aumcint.last",
                  values=c(FALSE, TRUE),
                  unit_type="aumc",
@@ -674,7 +674,7 @@ add.interval.col("aumcint.last",
                  pptestcd_cdisc="AUMCINTL",
                  pptest_cdisc="AUMCint (AUMClast extrapolation)")
 
-add.interval.col("aumcint.all",
+add.interval.col("aumcint.all", historical_names = "aumcint.all.dose",
                  FUN="pk.calc.aumcint.all",
                  values=c(FALSE, TRUE),
                  unit_type="aumc",
@@ -687,7 +687,7 @@ add.interval.col("aumcint.all",
                  pptestcd_cdisc="AUMCINTA",
                  pptest_cdisc="AUMCint (AUMCall extrapolation)")
 
-add.interval.col("aumcint.inf.obs",
+add.interval.col("aumcint.inf.obs", historical_names = "aumcint.inf.obs.dose",
                  FUN="pk.calc.aumcint.inf.obs",
                  values=c(FALSE, TRUE),
                  unit_type="aumc",
@@ -701,7 +701,7 @@ add.interval.col("aumcint.inf.obs",
                  pptestcd_cdisc="AUMCINTS",
                  pptest_cdisc="AUMCint (AUMCinf,obs extrapolation)")
 
-add.interval.col("aumcint.inf.pred",
+add.interval.col("aumcint.inf.pred", historical_names = "aumcint.inf.pred.dose",
                  FUN="pk.calc.aumcint.inf.pred",
                  values=c(FALSE, TRUE),
                  unit_type="aumc",
