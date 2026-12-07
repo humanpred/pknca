@@ -698,7 +698,7 @@ the generated intervals:
   with its molecular weight gives the molar metabolite ratio (@billdenney,
   #738).  Metabolite ratios and secondary parameters linked to a reference
   interval are new in this version, so nothing changes against PKNCA 0.12.1;
-  the values that move against the development version are named below. For a
+  the values that move against the development version are named below.  For a
   parent of 325.8 `g/mol` and a metabolite of 341.8 `g/mol` in ng/mL, converted
   to `nmol/L`, `mr.auclast` is the ratio of the masses in `PPORRES` (`"g/g"`)
   and that ratio times 325.8/341.8 in `PPSTRES` (`"mol/mol"`); see

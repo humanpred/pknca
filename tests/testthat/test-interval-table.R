@@ -434,25 +434,33 @@ test_that("auc_type chooses the AUClast or AUCall basis", {
 test_that("auc_type = \"all\" with the common tier gives the AUCall counterparts of the common AUClast parameters", {
   # The AUCall parameters are in the uncommon tier, so they come from their
   # AUClast counterparts in the common tier, in every context
-  for (route in c("extravascular", "iv_bolus", "iv_infusion")) {
-    single_last <- params_of_all(pknca_interval_table(0, 24, dosing = "single", route = route))
-    single_all <- params_of_all(pknca_interval_table(0, 24, dosing = "single", route = route, auc_type = "all"))
-    expect_equal(setdiff(single_last, single_all), "auclast", info = route)
-    expect_equal(setdiff(single_all, single_last), "aucall", info = route)
-    repeated_last <- params_of_all(pknca_interval_table(0, 24, dosing = "steady_state", route = route))
-    repeated_all <-
-      params_of_all(pknca_interval_table(0, 24, dosing = "steady_state", route = route, auc_type = "all"))
-    expect_equal(setdiff(repeated_last, repeated_all), "aucint.last", info = route)
-    expect_equal(setdiff(repeated_all, repeated_last), "aucint.all", info = route)
+  for (dosing in pknca_dosing()) {
+    for (route in pknca_routes()) {
+      info <- paste(dosing, route)
+      basis_last <- if (dosing == "single") "auclast" else "aucint.last"
+      basis_all <- if (dosing == "single") "aucall" else "aucint.all"
+      params_last <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
+      params_all <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, auc_type = "all"))
+      expect_equal(setdiff(params_last, params_all), basis_last, info = info)
+      expect_equal(setdiff(params_all, params_last), basis_all, info = info)
+    }
   }
   # A urine collection has no AUC to choose between
   expect_equal(
     params_of_all(pknca_interval_table(0, 24, sample_type = "interval", auc_type = "all")),
     params_of_all(pknca_interval_table(0, 24, sample_type = "interval"))
   )
-  # An AUCall parameter excluded by name stays out
+  # A preset gets the same substitution
+  preset_last <- params_of_all(pknca_interval_table(0, 24, preset = "single_dose"))
+  preset_all <- params_of_all(pknca_interval_table(0, 24, preset = "single_dose", auc_type = "all"))
+  expect_equal(setdiff(preset_last, preset_all), "auclast")
+  expect_equal(setdiff(preset_all, preset_last), "aucall")
+  # `include` and `exclude` still decide by name
   expect_false(
     "aucall" %in% params_of_all(pknca_interval_table(0, 24, auc_type = "all", exclude = "aucall"))
+  )
+  expect_true(
+    all(c("aucall", "auclast") %in% params_of_all(pknca_interval_table(0, 24, auc_type = "all", include = "auclast")))
   )
 })
 
