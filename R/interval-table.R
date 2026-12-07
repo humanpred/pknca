@@ -233,9 +233,9 @@ basis_twin_duplicates <- function(params, auc_type, clast_type) {
 
 # The common tier is classified on the AUClast and AUCinf,obs basis:  the
 # AUCall and AUCinf,pred parameters are in the uncommon tier.  On another basis,
-# the common parameters are the twins of the common ones on that basis
-# (`aucall` for `auclast`, `cl.inf.pred` for `cl.inf.obs`), where the context
-# can calculate them.
+# the common parameters are the twins of the common parameters on the default
+# basis (`aucall` for `auclast`, `cl.inf.pred` for `cl.inf.obs`), where the
+# context can calculate them.
 common_basis_counterparts <- function(dosing, route, sample_type, auc_type, clast_type, available) {
   basis_default <- context_auc_basis(dosing = dosing, clast_type = "obs", auc_type = "last")
   params_default <-

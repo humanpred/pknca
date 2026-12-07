@@ -486,9 +486,28 @@ test_that("clast_type = \"pred\" gives the predicted twins of the observed param
           pknca_interval_table(0, 24, dosing = dosing, route = route, clast_type = "pred", auc_type = "all")
         )
       basis_last <- if (dosing == "single") "auclast" else "aucint.last"
+      basis_all <- if (dosing == "single") "aucall" else "aucint.all"
       expect_equal(setdiff(params_obs, params_both), sort(c(basis_last, obs)), info = info)
+      expect_equal(
+        setdiff(params_both, params_obs),
+        sort(c(basis_all, sub("inf.obs", "inf.pred", obs, fixed = TRUE))),
+        info = info
+      )
     }
   }
+  # A preset gets the same substitution
+  preset_obs <- params_of_all(pknca_interval_table(0, 24, preset = "single_dose"))
+  preset_pred <- params_of_all(pknca_interval_table(0, 24, preset = "single_dose", clast_type = "pred"))
+  expect_equal(setdiff(preset_obs, preset_pred), c("aucinf.obs", "aucpext.inf.obs", "cl.inf.obs"))
+  expect_equal(setdiff(preset_pred, preset_obs), c("aucinf.pred", "aucpext.inf.pred", "cl.inf.pred"))
+  # A urine collection has no extrapolation to choose between
+  expect_equal(
+    params_of_all(pknca_interval_table(0, 24, sample_type = "interval", clast_type = "pred")),
+    params_of_all(pknca_interval_table(0, 24, sample_type = "interval"))
+  )
+  # `include` and `exclude` still decide by name
+  expect_true("aucinf.obs" %in% params_of_all(pknca_interval_table(0, 24, clast_type = "pred", include = "aucinf.obs")))
+  expect_false("aucinf.pred" %in% params_of_all(pknca_interval_table(0, 24, clast_type = "pred", exclude = "aucinf.pred")))
 })
 
 test_that("a parameter built on the other clast_type is not given beside its twin", {
@@ -501,11 +520,23 @@ test_that("a parameter built on the other clast_type is not given beside its twi
       params_obs <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, tier = "all"))
       params_pred <-
         params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, tier = "all", clast_type = "pred"))
+      # Each parameter extrapolated from the observed last concentration has
+      # exactly its predicted twin in its place
       expect_equal(grep("inf.pred", params_obs, fixed = TRUE, value = TRUE), character(), info = info)
       expect_equal(grep("inf.obs", params_pred, fixed = TRUE, value = TRUE), character(), info = info)
-      expect_true("aucpext.inf.pred" %in% params_pred || dosing != "single", info = info)
+      expect_equal(params_pred, sort(sub("inf.obs", "inf.pred", params_obs, fixed = TRUE)), info = info)
+      expect_equal("aucpext.inf.pred" %in% params_pred, dosing == "single", info = info)
+      expect_equal(
+        c("mrt.md.inf.pred", "vss.md.inf.pred") %in% params_pred,
+        rep(dosing != "single", 2),
+        info = info
+      )
     }
   }
+  # Both choices of basis at once with every parameter
+  params_both_all <- params_of_all(pknca_interval_table(0, 24, tier = "all", clast_type = "pred", auc_type = "all"))
+  expect_true(all(c("aucall", "aucinf.pred", "aucpext.inf.pred", "cl.all", "cl.inf.pred") %in% params_both_all))
+  expect_false(any(c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.last", "cl.inf.obs") %in% params_both_all))
   # Asked for by name, a twin is still given
   expect_true(
     "aucpext.inf.obs" %in% params_of_all(pknca_interval_table(0, 24, clast_type = "pred", include = "aucpext.inf.obs"))
