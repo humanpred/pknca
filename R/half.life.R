@@ -1023,7 +1023,7 @@ get_halflife_points.PKNCAresults <- function(object) {
 
 #' @export
 get_halflife_points.PKNCAdata <- function(object) {
-  get_halflife_points(pk.nca(halflife_only_PKNCAdata(object)))
+  get_halflife_points(pk_nca_run(halflife_only_PKNCAdata(object)))
 }
 
 # Reduce a PKNCAdata object to calculating only half-life, and only for the
@@ -1108,7 +1108,7 @@ get_halflife_fit <- function(object) {
 
 #' @export
 get_halflife_fit.PKNCAdata <- function(object) {
-  get_halflife_fit(pk.nca(halflife_only_PKNCAdata(object)))
+  get_halflife_fit(pk_nca_run(halflife_only_PKNCAdata(object)))
 }
 
 #' @export

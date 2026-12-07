@@ -36,6 +36,11 @@ collection that starts within the interval and ends after the interval \code{end
 contributes its full amount to the interval.  For the simplest
 interpretation of results, align collection start and end times with
 interval boundaries.
+
+A group without an interval or without concentration data in an interval
+(for example, placebo) gives a warning and no results.  When there are no
+intervals, or no group gives any results, \code{pk.nca()} stops with an error of
+class \code{pknca_error_no_results}.
 }
 \seealso{
 \code{\link[=PKNCAdata]{PKNCAdata()}}, \code{\link[=PKNCA.options]{PKNCA.options()}}, \code{\link[=summary.PKNCAresults]{summary.PKNCAresults()}},

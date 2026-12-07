@@ -415,17 +415,18 @@ test_that("a table with no rows is refused by PKNCAdata() and accepted by set_in
   # set_intervals() stores the zero-row table as given
   o_data_none <- set_intervals(o_data, intervals[0, ])
   expect_identical(o_data_none$intervals, intervals[0, ])
-  expect_warning(
-    d_res <- as.data.frame(pk.nca(o_data_none)),
-    regexp = "No intervals given; no calculations will be done."
+  # pk.nca() has nothing to calculate
+  expect_error(
+    pk.nca(o_data_none),
+    class = "pknca_error_no_results",
+    regexp = "No intervals given, so no NCA results can be calculated."
   )
-  expect_equal(nrow(d_res), 0)
   # So is a zero-row table assigned directly
   o_data_direct <- o_data
   o_data_direct$intervals <- intervals[0, ]
-  expect_warning(
-    d_res_direct <- as.data.frame(pk.nca(o_data_direct)),
-    regexp = "No intervals given; no calculations will be done."
+  expect_error(
+    pk.nca(o_data_direct),
+    class = "pknca_error_no_results",
+    regexp = "No intervals given, so no NCA results can be calculated."
   )
-  expect_equal(nrow(d_res_direct), 0)
 })
