@@ -45,6 +45,11 @@ the interval `end` contributes its full amount to the interval. For the
 simplest interpretation of results, align collection start and end times
 with interval boundaries.
 
+A group without an interval or without concentration data in an interval
+(for example, placebo) gives a warning and no results. When there are no
+intervals, or no group gives any results, `pk.nca()` stops with an error
+of class `pknca_error_no_results`.
+
 ## See also
 
 [`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md),
