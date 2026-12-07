@@ -900,7 +900,9 @@ the generated intervals:
   covers both arms of a crossover or plasma and urine (@billdenney).
 * `pknca_interval_table()` has a new `auc_type` argument (`"last"`, the
   default, or `"all"`) to build an interval on AUCall (`aucall` or
-  `aucint.all` and the parameters calculated from it), and an interval that
+  `aucint.all` and the parameters calculated from it; with the default `tier =
+  "common"`, `aucall` or `aucint.all` takes the place of `auclast` or
+  `aucint.last`), and an interval that
   ends at infinity no longer gets parameters that need a finite end (an
   average concentration, which would be zero, or a parameter that applies only
   to repeated dosing); asking for one of them with `include` gives the classed

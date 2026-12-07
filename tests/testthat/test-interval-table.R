@@ -431,6 +431,31 @@ test_that("auc_type chooses the AUClast or AUCall basis", {
   expect_error(pknca_interval_table(0, 24, auc_type = "inf"), regexp = "should be one of")
 })
 
+test_that("auc_type = \"all\" with the common tier gives the AUCall counterparts of the common AUClast parameters", {
+  # The AUCall parameters are in the uncommon tier, so they come from their
+  # AUClast counterparts in the common tier, in every context
+  for (route in c("extravascular", "iv_bolus", "iv_infusion")) {
+    single_last <- params_of_all(pknca_interval_table(0, 24, dosing = "single", route = route))
+    single_all <- params_of_all(pknca_interval_table(0, 24, dosing = "single", route = route, auc_type = "all"))
+    expect_equal(setdiff(single_last, single_all), "auclast", info = route)
+    expect_equal(setdiff(single_all, single_last), "aucall", info = route)
+    repeated_last <- params_of_all(pknca_interval_table(0, 24, dosing = "steady_state", route = route))
+    repeated_all <-
+      params_of_all(pknca_interval_table(0, 24, dosing = "steady_state", route = route, auc_type = "all"))
+    expect_equal(setdiff(repeated_last, repeated_all), "aucint.last", info = route)
+    expect_equal(setdiff(repeated_all, repeated_last), "aucint.all", info = route)
+  }
+  # A urine collection has no AUC to choose between
+  expect_equal(
+    params_of_all(pknca_interval_table(0, 24, sample_type = "interval", auc_type = "all")),
+    params_of_all(pknca_interval_table(0, 24, sample_type = "interval"))
+  )
+  # An AUCall parameter excluded by name stays out
+  expect_false(
+    "aucall" %in% params_of_all(pknca_interval_table(0, 24, auc_type = "all", exclude = "aucall"))
+  )
+})
+
 test_that("an interval ending at infinity gets no parameter that needs a finite end", {
   finite <- params_of_all(pknca_interval_table(0, 24, dosing = "steady_state", tier = "all"))
   infinite <- params_of_all(pknca_interval_table(0, Inf, dosing = "steady_state", tier = "all"))

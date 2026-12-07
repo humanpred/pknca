@@ -195,6 +195,23 @@ context_parameters <- function(dosing, route, sample_type, tier, auc_basis) {
   params[!(params %in% basis_dependent) | params %in% chosen | params %in% multiple_dose]
 }
 
+# The common tier is classified on the AUClast basis:  the AUCall parameters are
+# in the uncommon tier.  On the AUCall basis, the common parameters are the
+# AUCall counterparts of the common AUClast-basis ones (`aucall` for `auclast`,
+# `aucint.all` for `aucint.last`), where the context can calculate them.
+common_all_basis_counterparts <- function(dosing, route, sample_type, clast_type, available) {
+  basis_last <- context_auc_basis(dosing = dosing, clast_type = clast_type, auc_type = "last")
+  params_last <-
+    context_parameters(
+      dosing = dosing, route = route, sample_type = sample_type,
+      tier = "common", auc_basis = basis_last
+    )
+  families <- auc_basis_families()
+  on_last <- intersect(params_last, unlist(families[intersect(basis_last, names(families))]))
+  on_last <- on_last[grepl("last", on_last, fixed = TRUE)]
+  intersect(sub("last", "all", on_last, fixed = TRUE), available)
+}
+
 # Turn `include`/`exclude` into parameter names.  A concept expands to the
 # parameters of that concept the context can calculate; a parameter name is
 # taken as-is.
@@ -260,7 +277,8 @@ resolve_selection <- function(x, available, arg_name) {
 #' @param auc_type Is the AUC over the observations the AUC to the last
 #'   measurable concentration (`"last"`, giving `auclast` or `aucint.last` and
 #'   what follows from it) or AUCall (`"all"`, giving `aucall` or
-#'   `aucint.all`)?
+#'   `aucint.all`)?  With `tier = "common"`, `aucall` or `aucint.all` takes the
+#'   place of `auclast` or `aucint.last`.
 #' @param ... Columns to add to every row, typically the groups the interval
 #'   applies to.
 #' @returns A data.frame with one or more rows per interval:  `start`, `end`, a
@@ -352,6 +370,16 @@ pknca_interval_table <- function(start, end,
       dosing = dosing, route = route, sample_type = sample_type,
       tier = tier, auc_basis = auc_basis
     )
+  if (identical(tier, "common") && identical(auc_type, "all")) {
+    params <-
+      union(
+        params,
+        common_all_basis_counterparts(
+          dosing = dosing, route = route, sample_type = sample_type,
+          clast_type = clast_type, available = available
+        )
+      )
+  }
   params <- union(params, resolve_selection(include, available, "include"))
   params <- setdiff(params, resolve_selection(exclude, available, "exclude"))
   if (length(params) == 0) {

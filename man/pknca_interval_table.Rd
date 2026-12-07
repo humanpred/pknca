@@ -64,7 +64,8 @@ both is an error.}
 \item{auc_type}{Is the AUC over the observations the AUC to the last
 measurable concentration (\code{"last"}, giving \code{auclast} or \code{aucint.last} and
 what follows from it) or AUCall (\code{"all"}, giving \code{aucall} or
-\code{aucint.all})?}
+\code{aucint.all})?  With \code{tier = "common"}, \code{aucall} or \code{aucint.all} takes the
+place of \code{auclast} or \code{aucint.last}.}
 
 \item{...}{Columns to add to every row, typically the groups the interval
 applies to.}
