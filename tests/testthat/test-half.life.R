@@ -180,7 +180,7 @@ test_that("half-life manual point selection", {
 
   excluded_result <-
     data.frame(
-      lambda.z = -log(2),
+      lambda.z = NA_real_,
       r.squared = 1,
       adj.r.squared = 1,
       lambda.z.corrxy = 1,
@@ -1054,6 +1054,7 @@ test_that("pk.calc.half.life tobit manually.selected.points sets exclude for neg
     attr(result, "exclude"),
     "Negative half-life estimated with manually-selected points"
   )
+  expect_true(is.na(result$lambda.z))
 })
 
 test_that("span.ratio is described as span over half-life, not the inverse (#582)", {
@@ -1672,6 +1673,58 @@ test_that("the Tobit half-life works for sparse data with the LLOQ of the mean p
       options = list(hl_method = "tobit")
     ))),
     regexp = "lloq must be provided"
+  )
+})
+
+test_that("a manual lambda.z that is not positive does not stop pk.nca() (issue 719)", {
+  d_conc <-
+    data.frame(
+      ID = rep(1:2, each = 10),
+      time = rep(c(0, 0.5, 1, 2, 4, 8, 12, 24, 36, 48), 2),
+      conc = rep(c(0, 40, 75, 70, 60, 45, 30, 10, 3.5, 1.2), 2)
+    )
+  o_dose <- PKNCAdose(data.frame(ID = 1:2, time = 0, dose = 100), dose ~ time | ID)
+  negative <- "Negative half-life estimated with manually-selected points"
+  run <- function(include_hl, intervals) {
+    d_conc$include_hl <- include_hl
+    o_conc <- PKNCAconc(d_conc, conc ~ time | ID, include_half.life = "include_hl")
+    suppressWarnings(
+      as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals))),
+      classes = "pknca_warning_adjr2_2points"
+    )
+  }
+
+  rising <-
+    run(
+      include_hl = ifelse(d_conc$ID == 1, d_conc$time %in% c(0.5, 1), d_conc$time >= 8),
+      intervals =
+        data.frame(start = 0, end = Inf, half.life = TRUE, aucinf.obs = TRUE, cl.inf.obs = TRUE)
+    )
+  rising_1 <- rising[rising$ID == 1, ]
+  for (param in c("lambda.z", "aucinf.obs", "cl.inf.obs")) {
+    expect_equal(rising_1$PPORRES[rising_1$PPTESTCD == param], NA_real_, info = param)
+    expect_equal(rising_1$exclude[rising_1$PPTESTCD == param], negative, info = param)
+  }
+  rising_2 <- rising[rising$ID == 2, ]
+  expect_true(all(rising_2$PPORRES[rising_2$PPTESTCD %in% c("aucinf.obs", "cl.inf.obs")] > 0))
+  expect_true(all(is.na(rising_2$exclude)))
+
+  one_point <-
+    run(
+      include_hl = d_conc$time >= 8,
+      intervals =
+        data.frame(
+          start = 0, end = c(Inf, 10), half.life = c(TRUE, FALSE),
+          aucinf.obs = c(TRUE, FALSE), aucint.inf.pred = c(FALSE, TRUE)
+        )
+    )
+  expect_true(all(one_point$PPORRES[one_point$PPTESTCD == "aucinf.obs"] > 0))
+  partial <- one_point[one_point$end == 10, ]
+  expect_equal(unique(partial$exclude[partial$PPTESTCD == "lambda.z"]), negative)
+  expect_equal(
+    partial$PPORRES[partial$PPTESTCD == "aucint.inf.pred"],
+    rep(530.99153016, 2),
+    tolerance = 1e-8
   )
 })
 

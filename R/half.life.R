@@ -370,6 +370,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         fit <- fit_half_life(data=data, tlast=ret$tlast)
         ret[, ret_replacements] <- fit[ret_replacements]
         if (ret$half.life <= 0) {
+          ret$lambda.z <- NA_real_
           attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
         }
       } else {
@@ -475,6 +476,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         common_cols <- intersect(ret_replacements, names(fit))
         ret[, common_cols] <- fit[, common_cols]
         if (!is.na(ret$half.life) && ret$half.life <= 0) {
+          ret$lambda.z <- NA_real_
           attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
         }
       } else {
