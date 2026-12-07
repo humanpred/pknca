@@ -748,6 +748,15 @@ test_that("AUC with a single concentration measured should return NA (fix #176)"
   )
 })
 
+test_that("lin-log integrates equal concentrations after Tmax linearly (#720)", {
+  # 0-1 and 1-2 linear, 2-3 log
+  expect_equal(
+    pk.calc.auc.last(c(0, 10, 10, 5), 0:3, method = "lin-log"),
+    5 + 10 + 5 / log(2),
+    ignore_attr = TRUE
+  )
+})
+
 test_that("pk.calc.auc and wrappers: method attribute is set and propagated", {
 
   auc_params <- c(
@@ -839,5 +848,110 @@ test_that("the sparse estimators report under the unified parameter names", {
   expect_error(
     pk.calc.aumcall_sparse(conc = d_sparse$conc, time = d_sparse$time, subject = subject, method = "lin up/log down"),
     class = "pknca_error_sparse_aumc_method"
+  )
+})
+
+test_that("AUCinf and AUMCinf refuse a clast or lambda.z that they cannot use, naming the argument", {
+  conc <- c(0, 6, 8, 6, 4, 2, 1)
+  time <- c(0, 1, 2, 4, 8, 12, 24)
+  expect_error(
+    pk.calc.auc.inf.obs(conc, time, clast.obs = numeric(0), lambda.z = 0.1),
+    class = "pknca_error_clast_invalid",
+    regexp = "Assertion on 'clast.obs' failed: Must be a number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auc.inf.pred(conc, time, clast.pred = "1", lambda.z = 0.1),
+    class = "pknca_error_clast_invalid",
+    regexp = "Assertion on 'clast.pred' failed",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auc(conc, time, interval = c(0, Inf), auc.type = "AUCinf", lambda.z = 0.1, clast = list(1)),
+    class = "pknca_error_clast_invalid",
+    regexp = "Assertion on 'clast' failed",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auc.inf.obs(conc, time, clast.obs = 1, lambda.z = numeric(0)),
+    class = "pknca_error_lambdaz_invalid",
+    regexp = "Assertion on 'lambda.z' failed: Must have length 1, but has length 0.",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auc(conc, time, interval = c(0, Inf), auc.type = "AUCinf", lambda.z = "0.1"),
+    class = "pknca_error_lambdaz_invalid",
+    regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
+    fixed = TRUE
+  )
+  expect_error(pk.calc.aumc.inf.obs(conc, time, clast.obs = numeric(0), lambda.z = 0.1), class = "pknca_error_clast_invalid")
+  expect_error(pk.calc.aumc.inf.pred(conc, time, clast.pred = 1, lambda.z = numeric(0)), class = "pknca_error_lambdaz_invalid")
+  expect_error(
+    pk.calc.auc(conc, time, interval = c(0, 24), check = c(TRUE, TRUE)),
+    class = "pknca_error_check_invalid",
+    regexp = "Assertion on 'check' failed: Must be TRUE or FALSE (one value, not NA).",
+    fixed = TRUE
+  )
+  # What gave a value still gives it:  an argument that the calculation does
+  # not use is not checked, and a vector is used as before
+  expected_last <- as.numeric(pk.calc.auc.last(conc, time))
+  expect_equal(as.numeric(pk.calc.auc.last(conc, time, clast = c(1, 2))), expected_last)
+  expect_equal(as.numeric(pk.calc.auc(conc, time, interval = c(0, 24), lambda.z = numeric(0))), expected_last)
+  expect_equal(as.numeric(pk.calc.auc(conc, time, interval = c(0, 24), lambda.z = c(0.1, 0.2))), expected_last)
+  expect_equal(
+    as.numeric(pk.calc.auc.inf.obs(conc, time, clast.obs = TRUE, lambda.z = 0.1)),
+    expected_last + 1/0.1
+  )
+  expect_equal(
+    as.numeric(pk.calc.auc.inf.obs(conc, time, clast.obs = 1, lambda.z = 0.1)),
+    expected_last + 1/0.1
+  )
+})
+
+test_that("an argument that the calculation does not use is not checked, whatever it is", {
+  conc <- c(0, 6, 8, 6, 4, 2, 1)
+  time <- c(0, 1, 2, 4, 8, 12, 24)
+  a_date <- as.Date("2020-01-01")
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, 12), lambda.z = a_date, clast = a_date)),
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, 12)))
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint(conc, time, interval = c(0, 8), lambda.z = a_date, clast = a_date)),
+    as.numeric(pk.calc.aucint(conc, time, interval = c(0, 8)))
+  )
+  # An interval that does not start at an IV bolus is NA before the AUC is used
+  for (bad in list("0.1", list(0.1))) {
+    expect_true(is.na(pk.calc.auciv.int(conc, time, start = 0, end = 8, time.dose = 0, auc = bad)))
+    expect_true(is.na(pk.calc.aumciv.int(conc, time, start = 0, end = 8, time.dose = 0, aumc = bad)))
+  }
+})
+
+test_that("AUCinf and AUMCinf extrapolate from a BLQ value after Tlast that conc.blq replaces with a number", {
+  conc <- c(0, 5, 9, 12, 10, 5, 1.6, 0)
+  time <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  o <- list(conc.blq = list(first = "keep", middle = "drop", last = 0.5))
+  auclast <- pk.calc.auc(conc, time, interval = c(0, Inf), auc.type = "AUClast", options = o)
+  aumclast <- pk.calc.aumc(conc, time, interval = c(0, Inf), auc.type = "AUClast", options = o)
+  expect_equal(as.numeric(auclast), 89.32739, tolerance = 1e-6)
+  # The tail starts from the replaced value (0.5 at 24) where AUClast ends
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, Inf), auc.type = "AUCinf", lambda.z = 0.1, options = o)),
+    as.numeric(auclast) + 0.5 / 0.1
+  )
+  expect_equal(
+    as.numeric(pk.calc.aumc(conc, time, interval = c(0, Inf), auc.type = "AUCinf", lambda.z = 0.1, options = o)),
+    as.numeric(aumclast) + 0.5 * 24 / 0.1 + 0.5 / 0.1^2
+  )
+  # A given clast is used as given
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, Inf), auc.type = "AUCinf", lambda.z = 0.1, clast = 1, options = o)),
+    as.numeric(auclast) + 1 / 0.1
+  )
+  # With the default options, the BLQ value is kept as 0 and the tail starts at 12
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, Inf), auc.type = "AUCinf", lambda.z = 0.1)),
+    93.97891,
+    tolerance = 1e-6
   )
 })

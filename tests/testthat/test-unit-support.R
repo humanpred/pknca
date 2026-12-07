@@ -706,3 +706,607 @@ test_that("Preferred units with unit columns convert the groups that need it and
   df_nca_dose <- as.data.frame(pk.nca(o_data_dose))
   expect_equal(df_nca_dose$PPSTRES[df_nca_dose$PPTESTCD == "cmax.dn"], c(10, 10))
 })
+
+# Metabolite ratios:  masses, amounts of substance, and each side's conversion
+
+test_that("pknca_units_amount_basis() reads the kind of amount from the unit's numerator", {
+  known <-
+    rbind(
+      # What a mass or an amount of substance measures
+      data.frame(unit = "ng/mL", basis = "g"),
+      data.frame(unit = "ng/ml", basis = "g"),
+      data.frame(unit = "hr*ng/mL", basis = "g"),
+      data.frame(unit = "(hr^2)*ug/L", basis = "g"),
+      data.frame(unit = "ug/g", basis = "g"),
+      data.frame(unit = "mg/kg", basis = "g"),
+      data.frame(unit = "mg", basis = "g"),
+      data.frame(unit = "mcg/mL", basis = "g"),
+      data.frame(unit = "\u00b5g/mL", basis = "g"),
+      data.frame(unit = "\u03bcmol/L", basis = "mol"),
+      data.frame(unit = "nmol/L", basis = "mol"),
+      data.frame(unit = "hr*mmol/L", basis = "mol"),
+      data.frame(unit = "mmol/g", basis = "mol"),
+      data.frame(unit = "nM", basis = "mol"),
+      data.frame(unit = "M", basis = "mol"),
+      # A mass in the numerator is a mass, whatever it is per
+      data.frame(unit = "kg/L", basis = "g"),
+      data.frame(unit = "ng/min", basis = "g"),
+      data.frame(unit = "ng/nmol", basis = "g"),
+      # Activities, counts, equivalents, volumes, and units PKNCA does not know
+      data.frame(unit = "IU/g", basis = NA_character_),
+      data.frame(unit = "U/g", basis = NA_character_),
+      data.frame(unit = "Bq/g", basis = NA_character_),
+      data.frame(unit = "cpm/g", basis = NA_character_),
+      data.frame(unit = "copies/g", basis = NA_character_),
+      data.frame(unit = "mEq/g", basis = NA_character_),
+      data.frame(unit = "mL/g", basis = NA_character_),
+      data.frame(unit = "IU/mL", basis = NA_character_),
+      data.frame(unit = "ng eq/mL", basis = NA_character_),
+      data.frame(unit = "NG/ML", basis = NA_character_),
+      data.frame(unit = "fraction", basis = NA_character_),
+      data.frame(unit = NA_character_, basis = NA_character_)
+    )
+  for (i in seq_len(nrow(known))) {
+    expect_equal(pknca_units_amount_basis(known$unit[i]), known$basis[i], info = known$unit[i])
+  }
+  expect_equal(pknca_units_numerator("(hr^2)*ug/L"), "(hr^2)*ug")
+  expect_equal(pknca_units_numerator("ng"), "ng")
+  expect_equal(pknca_units_amount_ratio("ng/mL", "ug/L"), "g/g")
+  expect_equal(pknca_units_amount_ratio("nmol/L", "nM"), "mol/mol")
+  expect_equal(pknca_units_amount_ratio("ng/mL", "nmol/L"), NA_character_)
+  expect_equal(pknca_units_amount_ratio("IU/mL", "IU/mL"), NA_character_)
+  expect_true(pknca_units_amount_mixed("ng/mL", "nmol/L"))
+  # A unit that is neither is never mixed
+  expect_false(pknca_units_amount_mixed("cpm/g", "nmol/L"))
+})
+
+test_that("every metabolite ratio is a ratio of masses or of amounts of substance", {
+  mr_params <- grep("^mr[.]", names(get.interval.cols()), value = TRUE)
+  mr_params <- mr_params[is_metabolite_ratio(mr_params)]
+  expect_equal(length(mr_params), 38)
+  mass <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr")
+  molar <- pknca_units_table(concu = "nmol/L", doseu = "mg", amountu = "mmol", timeu = "hr")
+  for (param in mr_params) {
+    expect_equal(mass$PPORRESU[mass$PPTESTCD == param], "g/g", info = param)
+    expect_equal(molar$PPORRESU[molar$PPTESTCD == param], "mol/mol", info = param)
+  }
+  # Every other parameter keeps its units
+  other <- !(mass$PPTESTCD %in% mr_params)
+  before <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr")
+  expect_equal(mass$PPORRESU[other], before$PPORRESU[other])
+  expect_equal(mass$PPORRESU[mass$PPTESTCD == "ratio.cmax"], "fraction")
+  # Units that are neither keep the ratio a fraction
+  activity <- pknca_units_table(concu = "IU/mL", timeu = "hr")
+  expect_equal(activity$PPORRESU[activity$PPTESTCD == "mr.cmax"], "fraction")
+})
+
+test_that("a metabolite ratio's standardized units follow its base's", {
+  pref <- pknca_units_table(concu = "nmol/L", timeu = "hr", concu_pref = "umol/L")
+  mask <- pref$PPTESTCD == "mr.cmax"
+  expect_equal(pref$PPORRESU[mask], "mol/mol")
+  expect_equal(pref$PPSTRESU[mask], "mol/mol")
+  expect_equal(pref$conversion_factor[mask], 1)
+  # A conversion of "fraction" itself is kept
+  percent <-
+    pknca_units_table(
+      concu = "ng/mL", timeu = "hr",
+      conversions = data.frame(PPORRESU = "fraction", PPSTRESU = "%")
+    )
+  mask <- percent$PPTESTCD == "mr.cmax"
+  expect_equal(percent$PPORRESU[mask], "g/g")
+  expect_equal(percent$PPSTRESU[mask], "%")
+  expect_equal(percent$conversion_factor[mask], 100)
+})
+
+# Parent MW 325.8 g/mol and metabolite MW 341.8 g/mol, in ng/mL:  1 ng/mL is
+# 1000/MW nmol/L
+units_mr_molar <- function(analyte, mw) {
+  cbind(
+    analyte = analyte,
+    pknca_units_table(
+      concu = "ng/mL", timeu = "hr",
+      conversions =
+        data.frame(
+          PPORRESU = c("ng/mL", "hr*ng/mL"),
+          PPSTRESU = c("nmol/L", "hr*nmol/L"),
+          conversion_factor = 1000 / mw
+        )
+    )
+  )
+}
+
+d_conc_mr_units <-
+  rbind(
+    data.frame(subject = 1, analyte = "parent", time = c(0, 1, 2, 4, 8), conc = c(0, 100, 80, 40, 10)),
+    data.frame(subject = 1, analyte = "M1", time = c(0, 1, 2, 4, 8), conc = c(0, 30, 40, 20, 5))
+  )
+# The secondary parameters are requested for the metabolite only
+intervals_mr_units <-
+  rbind(
+    data.frame(analyte = "parent", start = 0, end = 8, cmax = TRUE, auclast = TRUE, mr.auclast = FALSE, ratio.cmax = FALSE),
+    data.frame(analyte = "M1", start = 0, end = 8, cmax = TRUE, auclast = TRUE, mr.auclast = TRUE, ratio.cmax = TRUE)
+  )
+
+# The result of `param` for `analyte`
+mr_units_row <- function(d_res, analyte, param) {
+  d_res[d_res$analyte == analyte & d_res$PPTESTCD == param, ]
+}
+
+test_that("a molar metabolite ratio comes from a units table per analyte (MW 325.8 and 341.8)", {
+  units_molar <- rbind(units_mr_molar("parent", 325.8), units_mr_molar("M1", 341.8))
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc_mr_units, conc ~ time | subject / analyte),
+      intervals = intervals_mr_units,
+      group_ref = data.frame(analyte = "parent"),
+      units = units_molar
+    )
+  # The table given is stored as it was given
+  expect_identical(o_data$units, units_molar)
+  d_res <- as.data.frame(suppressMessages(pk.nca(o_data)))
+  mass_ratio <- mr_units_row(d_res, "M1", "auclast")$PPORRES / mr_units_row(d_res, "parent", "auclast")$PPORRES
+  d_mr <- mr_units_row(d_res, "M1", "mr.auclast")
+  expect_equal(d_mr$PPORRES, mass_ratio)
+  expect_equal(d_mr$PPORRESU, "g/g")
+  expect_equal(d_mr$PPSTRES, mass_ratio * 325.8 / 341.8, tolerance = 1e-12)
+  expect_equal(d_mr$PPSTRESU, "mol/mol")
+  # The molar ratio is the ratio of the two molar AUCs
+  expect_equal(
+    d_mr$PPSTRES,
+    mr_units_row(d_res, "M1", "auclast")$PPSTRES / mr_units_row(d_res, "parent", "auclast")$PPSTRES,
+    tolerance = 1e-12
+  )
+  # A ratio is standardized from each side's conversion as well, and stays a
+  # fraction
+  d_ratio <- mr_units_row(d_res, "M1", "ratio.cmax")
+  expect_equal(d_ratio$PPORRES, 40 / 100)
+  expect_equal(d_ratio$PPSTRES, 40 / 100 * 325.8 / 341.8, tolerance = 1e-12)
+  expect_equal(d_ratio$PPSTRESU, "fraction")
+})
+
+test_that("a metabolite ratio of a mass and an amount of substance is an error", {
+  units_m1 <- cbind(analyte = "M1", pknca_units_table(concu = "ng/mL", timeu = "hr"))
+  units_m1$PPSTRESU <- units_m1$PPORRESU
+  units_m1$conversion_factor <- 1
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc_mr_units, conc ~ time | subject / analyte),
+      intervals = intervals_mr_units,
+      group_ref = data.frame(analyte = "parent"),
+      units = rbind(units_mr_molar("parent", 325.8), units_m1)
+    )
+  expect_error(
+    suppressMessages(pk.nca(o_data)),
+    regexp = "Metabolite ratio 'mr.auclast' would divide a mass by an amount of substance:  'auclast' of analyte=M1 is in 'hr*ng/mL' and of analyte=parent in 'hr*ng/mL' (standardized 'hr*nmol/L')",
+    fixed = TRUE,
+    class = "pknca_error_mr_units_mixed"
+  )
+  # The same in the table PKNCAdata() builds from unit columns
+  d_conc <- d_conc_mr_units
+  d_conc$concu <- ifelse(d_conc$analyte == "parent", "ng/mL", "nmol/L")
+  o_data_built <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject / analyte, concu = "concu", timeu = "hr"),
+      intervals = intervals_mr_units,
+      group_ref = data.frame(analyte = "parent")
+    )
+  expect_error(
+    suppressMessages(pk.nca(o_data_built)),
+    regexp = "'auclast' of analyte=M1 is in 'hr*nmol/L' and of analyte=parent in 'hr*ng/mL'",
+    fixed = TRUE,
+    class = "pknca_error_mr_units_mixed"
+  )
+})
+
+test_that("a units table per analyte without one of the pair is an error for a metabolite ratio", {
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc_mr_units, conc ~ time | subject / analyte),
+      intervals = intervals_mr_units,
+      group_ref = data.frame(analyte = "parent"),
+      units = units_mr_molar("parent", 325.8)
+    )
+  expect_error(
+    suppressMessages(pk.nca(o_data)),
+    regexp = "The units table has no units for metabolite ratio 'mr.auclast' of analyte=M1 to analyte=parent:  it needs the units of 'auclast' for both.",
+    fixed = TRUE,
+    class = "pknca_error_units_secondary_missing"
+  )
+})
+
+test_that("a metabolite ratio between analytes in different mass units standardizes to g/g", {
+  d_conc <- d_conc_mr_units
+  d_conc$concu <- ifelse(d_conc$analyte == "parent", "ng/mL", "ug/mL")
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject / analyte, concu = "concu", timeu = "hr"),
+      intervals = intervals_mr_units,
+      group_ref = data.frame(analyte = "parent")
+    )
+  d_res <- as.data.frame(suppressMessages(pk.nca(o_data)))
+  d_mr <- d_res[d_res$analyte == "M1" & d_res$PPTESTCD == "mr.auclast", ]
+  # The raw quotient is in the quotient of the two units
+  expect_equal(d_mr$PPORRESU, "(hr*ug/mL)/(hr*ng/mL)")
+  expect_equal(d_mr$PPSTRESU, "g/g")
+  expect_equal(d_mr$PPSTRES, d_mr$PPORRES * 1000)
+  d_ratio <- d_res[d_res$analyte == "M1" & d_res$PPTESTCD == "ratio.cmax", ]
+  expect_equal(d_ratio$PPORRESU, "(ug/mL)/(ng/mL)")
+  expect_equal(d_ratio$PPSTRESU, "fraction")
+  expect_equal(d_ratio$PPSTRES, 400)
+})
+
+test_that("a given units table gains rows only for the pairs of groups the results name", {
+  units_given <- rbind(units_mr_molar("parent", 325.8), units_mr_molar("M1", 341.8), units_mr_molar("M2", 300))
+  result <-
+    data.frame(
+      analyte = c("M1", "parent", "M1"), analyte_ref = c("parent", NA, NA),
+      PPTESTCD = c("mr.auclast", "auclast", "auclast"), PPORRES = 1
+    )
+  joined <- pknca_units_table_join_pairs(units_given, result)
+  pair_rows <- joined[!is.na(joined$analyte_ref), ]
+  expect_equal(unique(pair_rows$analyte), "M1")
+  expect_equal(unique(pair_rows$analyte_ref), "parent")
+  expect_equal(nrow(joined) - nrow(units_given), nrow(pair_rows))
+  # The rows of the given table are kept, with no reference group
+  expect_equal(joined[is.na(joined$analyte_ref), names(units_given)], units_given, ignore_attr = TRUE)
+  # Results with no reference columns leave the table as given
+  expect_identical(pknca_units_table_join_pairs(units_given, result[, c("analyte", "PPTESTCD", "PPORRES")]), units_given)
+})
+
+# secondary_pair_units() with a fresh cache of conversion factors
+pair_units_fresh <- function(...) {
+  secondary_pair_units(factor_cache = new.env(parent = emptyenv()), ...)
+}
+
+test_that("secondary_pair_units() composes each kind of pair", {
+  base <- data.frame(PPORRESU = "fraction", PPTESTCD = "ratio.cmax", PPSTRESU = "%", conversion_factor = 100)
+  base_mr <- data.frame(PPORRESU = "g/g", PPTESTCD = "mr.cmax", PPSTRESU = "g/g", conversion_factor = 1)
+  # Units a side does not know keep the base row
+  expect_equal(
+    pair_units_fresh(param = "ratio.cmax", base = base, u = c("ng/mL", NA), s = c("ng/mL", NA), side_factor = 1, is_mr = FALSE, has_std = TRUE),
+    base
+  )
+  # The same units on both sides, with no standardized units
+  expect_equal(
+    pair_units_fresh(param = "ratio.cmax", base = base, u = c("ng/mL", "ng/mL"), s = c("ng/mL", "ng/mL"), side_factor = 1, is_mr = FALSE, has_std = FALSE),
+    data.frame(PPORRESU = "fraction", PPTESTCD = "ratio.cmax", PPSTRESU = NA_character_, conversion_factor = NA_real_)
+  )
+  # ... standardized into units that are not convertible:  their quotient
+  expect_equal(
+    pair_units_fresh(param = "ratio.cmax", base = base, u = c("ng/mL", "ng/mL"), s = c("IU/mL", "ng/mL"), side_factor = 2, is_mr = FALSE, has_std = TRUE),
+    data.frame(PPORRESU = "fraction", PPTESTCD = "ratio.cmax", PPSTRESU = "(IU/mL)/(ng/mL)", conversion_factor = 2)
+  )
+  # ... a ratio keeps its base's standardized units, with each side's conversion
+  expect_equal(
+    pair_units_fresh(param = "ratio.cmax", base = base, u = c("ng/mL", "ng/mL"), s = c("nmol/L", "nmol/L"), side_factor = 0.5, is_mr = FALSE, has_std = TRUE),
+    data.frame(PPORRESU = "fraction", PPTESTCD = "ratio.cmax", PPSTRESU = "%", conversion_factor = 50)
+  )
+  # ... a metabolite ratio is labelled from the sides
+  expect_equal(
+    pair_units_fresh(param = "mr.cmax", base = base_mr, u = c("ng/mL", "ng/mL"), s = c("nmol/L", "nmol/L"), side_factor = 0.5, is_mr = TRUE, has_std = TRUE),
+    data.frame(PPORRESU = "g/g", PPTESTCD = "mr.cmax", PPSTRESU = "mol/mol", conversion_factor = 0.5)
+  )
+  # Different, convertible units
+  expect_equal(
+    pair_units_fresh(param = "ratio.cmax", base = base, u = c("ug/mL", "ng/mL"), s = c("ug/mL", "ng/mL"), side_factor = 1, is_mr = FALSE, has_std = FALSE),
+    data.frame(PPORRESU = "(ug/mL)/(ng/mL)", PPTESTCD = "ratio.cmax", PPSTRESU = "fraction", conversion_factor = 1000)
+  )
+  expect_equal(
+    pair_units_fresh(param = "mr.cmax", base = base_mr, u = c("ug/mL", "ng/mL"), s = c("ug/mL", "ng/mL"), side_factor = 1, is_mr = TRUE, has_std = FALSE),
+    data.frame(PPORRESU = "(ug/mL)/(ng/mL)", PPTESTCD = "mr.cmax", PPSTRESU = "g/g", conversion_factor = 1000)
+  )
+  # Different units that are not convertible
+  expect_equal(
+    pair_units_fresh(param = "ratio.cmax", base = base, u = c("mg", "mg/kg"), s = c("g", "mg/kg"), side_factor = 0.001, is_mr = FALSE, has_std = TRUE),
+    data.frame(PPORRESU = "mg/(mg/kg)", PPTESTCD = "ratio.cmax", PPSTRESU = "g/(mg/kg)", conversion_factor = 0.001)
+  )
+  expect_equal(
+    pair_units_fresh(param = "ratio.cmax", base = base, u = c("mg", "mg/kg"), s = c("mg", "mg/kg"), side_factor = 1, is_mr = FALSE, has_std = FALSE),
+    data.frame(PPORRESU = "mg/(mg/kg)", PPTESTCD = "ratio.cmax", PPSTRESU = NA_character_, conversion_factor = NA_real_)
+  )
+})
+
+test_that("a zero-length unit is refused, while NA means no unit", {
+  expect_error(pknca_units_table(concu = character(0)), class = "pknca_error_units_zero_length")
+  expect_error(pknca_units_table(timeu = character(0)), class = "pknca_error_units_zero_length")
+  expect_equal(
+    pknca_units_table(concu = NA_character_, timeu = "hr"),
+    pknca_units_table(timeu = "hr")
+  )
+})
+
+# Results of `params` for the metabolite, with the units table `units`, for the
+# two-analyte fixture of these tests grouped by `formula`
+mr_units_results <- function(units, params = "mr.auclast", d_conc = d_conc_mr_units,
+                             formula = conc ~ time | subject / analyte, options = list()) {
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, formula),
+      intervals = intervals_mr_units,
+      group_ref = data.frame(analyte = "parent"),
+      units = units, options = options
+    )
+  d_res <- as.data.frame(suppressMessages(pk.nca(o_data)))
+  d_res[d_res$analyte == "M1" & d_res$PPTESTCD %in% params, ]
+}
+
+# Renal clearance profiles:  urine 350 mg over 0 to 24 hours, and plasma 10, 6,
+# and 2 at 0, 12, and 24 hours (linear AUC 144)
+clr_units_profile <- function(subject, sample_type) {
+  if (sample_type == "urine") {
+    data.frame(subject = subject, PCSPEC = "urine", time = c(0, 24), conc = c(0, 350), vol = 1)
+  } else {
+    data.frame(subject = subject, PCSPEC = "plasma", time = c(0, 12, 24), conc = c(10, 6, 2), vol = NA_real_)
+  }
+}
+
+# clr.last of the urine rows of `d_conc` with the units table `units`
+clr_units_results <- function(d_conc, units) {
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | PCSPEC + subject, volume = "vol"),
+      intervals = data.frame(PCSPEC = "urine", start = 0, end = 24, ae = TRUE, clr.last = TRUE),
+      units = units, options = list(auc.method = "linear")
+    )
+  d_res <- as.data.frame(suppressMessages(pk.nca(o_data)))
+  d_res <- d_res[d_res$PPTESTCD == "clr.last", ]
+  d_res[order(d_res$subject), ]
+}
+
+test_that("a given units table matches group columns of any type", {
+  for (type in c("integer", "double", "factor", "character")) {
+    d_conc <- d_conc_mr_units
+    d_conc$period <- switch(type, integer = 1L, double = 1, factor = factor("1"), character = "1")
+    units_period <- rbind(units_mr_molar("parent", 325.8), units_mr_molar("M1", 341.8))
+    units_period$period <- d_conc$period[1]
+    d_mr <- mr_units_results(units_period, "mr.auclast", d_conc = d_conc, formula = conc ~ time | period + subject / analyte)
+    expect_equal(d_mr$PPSTRESU, "mol/mol", info = type)
+    expect_equal(d_mr$PPSTRES, d_mr$PPORRES * 325.8 / 341.8, tolerance = 1e-12, info = type)
+  }
+  # Renal clearance with a table per subject (urine 350 mg over 0 to 24 hours,
+  # plasma AUC 144 hr*ng/mL)
+  for (type in c("integer", "double", "factor", "character")) {
+    d_conc <- rbind(clr_units_profile(1, "plasma"), clr_units_profile(1, "urine"), clr_units_profile(2, "plasma"), clr_units_profile(2, "urine"))
+    d_conc$subject <- switch(type, integer = as.integer(d_conc$subject), double = d_conc$subject, factor = factor(d_conc$subject), character = as.character(d_conc$subject))
+    subjects <- unique(d_conc$subject)
+    units_subject <-
+      rbind(
+        cbind(subject = subjects[1], pknca_units_table(concu = "ng/mL", amountu = "mg", timeu = "hr")),
+        cbind(subject = subjects[2], pknca_units_table(concu = "ng/mL", amountu = "mg", timeu = "hr"))
+      )
+    d_clr <- clr_units_results(d_conc, units_subject)
+    expect_equal(d_clr$PPORRES, rep(350/144, 2), info = type)
+    expect_equal(d_clr$PPORRESU, rep("mg/(hr*ng/mL)", 2), info = type)
+  }
+})
+
+test_that("a conversion of a metabolite ratio's own units applies in a single table and a table per analyte", {
+  percent <- data.frame(PPORRESU = "fraction", PPSTRESU = "%", conversion_factor = 100)
+  single <- pknca_units_table(concu = "ng/mL", timeu = "hr", conversions = percent)
+  per_analyte <- rbind(cbind(analyte = "parent", single), cbind(analyte = "M1", single))
+  for (units in list(single, per_analyte)) {
+    d_mr <- mr_units_results(units)
+    expect_equal(d_mr$PPORRESU, "g/g")
+    expect_equal(d_mr$PPSTRESU, "%")
+    expect_equal(d_mr$PPSTRES, d_mr$PPORRES * 100)
+  }
+})
+
+test_that("missing units of a metabolite ratio follow allow_partial_missing_units", {
+  # The metabolite's units are not in the table
+  units_parent <- units_mr_molar("parent", 325.8)
+  expect_error(
+    mr_units_results(units_parent),
+    class = "pknca_error_units_partial_missing"
+  )
+  expect_warning(
+    d_mr <- mr_units_results(units_parent, options = list(allow_partial_missing_units = TRUE)),
+    class = "pknca_warning_units_partial_missing"
+  )
+  expect_equal(d_mr$PPORRESU, NA_character_)
+  expect_false(is.na(d_mr$PPORRES))
+})
+
+test_that("a metabolite ratio of a unit that is neither a mass nor an amount of substance stays a fraction", {
+  d_conc <- d_conc_mr_units
+  d_conc$concu <- "IU/g"
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject / analyte, concu = "concu", timeu = "hr"),
+      intervals = intervals_mr_units, group_ref = data.frame(analyte = "parent")
+    )
+  d_res <- as.data.frame(suppressMessages(pk.nca(o_data)))
+  expect_equal(d_res$PPORRESU[d_res$PPTESTCD == "mr.auclast" & d_res$analyte == "M1"], "fraction")
+  # Against a molar parent, a count per gram is not a mixed pair:  the units
+  # are the quotient of the two
+  d_conc$concu <- ifelse(d_conc$analyte == "parent", "nmol/L", "cpm/g")
+  o_data_counts <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject / analyte, concu = "concu", timeu = "hr"),
+      intervals = intervals_mr_units, group_ref = data.frame(analyte = "parent")
+    )
+  d_res <- as.data.frame(suppressMessages(pk.nca(o_data_counts)))
+  expect_equal(d_res$PPORRESU[d_res$PPTESTCD == "mr.auclast" & d_res$analyte == "M1"], "(hr*cpm/g)/(hr*nmol/L)")
+  expect_false(is.na(d_res$PPORRES[d_res$PPTESTCD == "mr.auclast" & d_res$analyte == "M1"]))
+})
+
+test_that("a given table per group composes the units of a secondary parameter from both groups", {
+  # Renal clearance:  the urine row converts to L/hr, and its time is in
+  # minutes, while the AUC comes from the plasma, in hours
+  d_conc <- rbind(clr_units_profile(1, "plasma"), clr_units_profile(1, "urine"))
+  for (urine_time in c("hr", "min")) {
+    units_sample <-
+      rbind(
+        cbind(
+          PCSPEC = "plasma",
+          pknca_units_table(
+            concu = "ng/mL", amountu = "mg", timeu = "hr",
+            conversions = data.frame(PPORRESU = "mg/(hr*ng/mL)", PPSTRESU = "L/hr")
+          )
+        ),
+        cbind(
+          PCSPEC = "urine",
+          pknca_units_table(
+            concu = "ng/mL", amountu = "mg", timeu = urine_time,
+            conversions = data.frame(PPORRESU = sprintf("mg/(%s*ng/mL)", urine_time), PPSTRESU = "L/hr")
+          )
+        )
+      )
+    d_clr <- clr_units_results(d_conc, units_sample)
+    expect_equal(d_clr$PPORRES, 350/144, info = urine_time)
+    expect_equal(d_clr$PPORRESU, "mg/(hr*ng/mL)", info = urine_time)
+    expect_equal(d_clr$PPSTRES, 350/144 * 1000, info = urine_time)
+    expect_equal(d_clr$PPSTRESU, "L/hr", info = urine_time)
+  }
+  # Ratios between analytes with time in hours and minutes
+  units_time <-
+    rbind(
+      cbind(analyte = "parent", pknca_units_table(concu = "ng/mL", timeu = "hr")),
+      cbind(analyte = "M1", pknca_units_table(concu = "ng/mL", timeu = "min"))
+    )
+  d_mr <- mr_units_results(units_time, c("mr.auclast", "ratio.cmax"))
+  d_auc <- d_mr[d_mr$PPTESTCD == "mr.auclast", ]
+  expect_equal(d_auc$PPORRESU, "(min*ng/mL)/(hr*ng/mL)")
+  expect_equal(d_auc$PPSTRESU, "g/g")
+  expect_equal(d_auc$PPSTRES, d_auc$PPORRES / 60)
+  # cmax is in the same units for both, so its ratio is unchanged
+  d_cmax <- d_mr[d_mr$PPTESTCD == "ratio.cmax", ]
+  expect_equal(d_cmax$PPORRESU, "fraction")
+  expect_equal(d_cmax$PPSTRES, 40 / 100)
+})
+
+# The units table `units`, given once per value of the group column `col`
+units_per_group <- function(units, col, values) {
+  do.call(rbind, lapply(X = values, FUN = function(value) cbind(stats::setNames(data.frame(value), col), units)))
+}
+
+# The PPTESTCD, PPSTRES, and PPSTRESU of the results `param` of `o_data`
+secondary_std_results <- function(o_data, param) {
+  d_res <- as.data.frame(suppressMessages(pk.nca(o_data)))
+  d_res <- d_res[d_res$PPTESTCD %in% param, ]
+  data.frame(PPTESTCD = d_res$PPTESTCD, PPSTRES = d_res$PPSTRES, PPSTRESU = d_res$PPSTRESU)
+}
+
+# Renal clearance of one subject (see clr_units_profile()) with the units table
+# `units`
+clr_layout_results <- function(units) {
+  d_clr <- rbind(clr_units_profile(1, "plasma"), clr_units_profile(1, "urine"))
+  secondary_std_results(
+    PKNCAdata(
+      PKNCAconc(d_clr, conc ~ time | PCSPEC + subject, volume = "vol"),
+      intervals = data.frame(PCSPEC = "urine", start = 0, end = 24, ae = TRUE, clr.last = TRUE),
+      units = units, options = list(auc.method = "linear")
+    ),
+    "clr.last"
+  )
+}
+
+# Bioavailability of an oral dose of 20 against an IV dose of 10, with the
+# units table `units`
+f_layout_results <- function(units) {
+  d_f <-
+    rbind(
+      data.frame(subject = 1, treatment = "iv", time = c(0, 1, 2, 4, 8), conc = c(32, 16, 8, 2, 0.125)),
+      data.frame(subject = 1, treatment = "oral", time = c(0, 1, 2, 4, 8), conc = c(0, 8, 4, 1, 0.0625))
+    )
+  d_f_dose <- data.frame(subject = 1, treatment = c("iv", "oral"), time = 0, dose = c(10, 20), route = c("intravascular", "extravascular"))
+  secondary_std_results(
+    PKNCAdata(
+      PKNCAconc(d_f, conc ~ time | treatment + subject),
+      PKNCAdose(d_f_dose, dose ~ time | treatment + subject, route = "route"),
+      intervals = data.frame(treatment = c("iv", "oral"), start = 0, end = 8, auclast = TRUE, f.last = c(FALSE, TRUE)),
+      group_ref = data.frame(treatment = "iv"), units = units, options = list(auc.method = "linear")
+    ),
+    "f.last"
+  )
+}
+
+# ratio.cmax and mr.auclast of the metabolite fixture with the units table
+# `units`
+ratio_layout_results <- function(units) {
+  secondary_std_results(
+    PKNCAdata(
+      PKNCAconc(d_conc_mr_units, conc ~ time | subject / analyte),
+      intervals = intervals_mr_units, group_ref = data.frame(analyte = "parent"), units = units
+    ),
+    c("ratio.cmax", "mr.auclast")
+  )
+}
+
+test_that("the same conversions give the same units in one table and in a table per group", {
+  # Renal clearance with the amount excreted converted from mg to ug
+  units_clr <-
+    pknca_units_table(
+      concu = "ng/mL", amountu = "mg", timeu = "hr",
+      conversions = data.frame(PPORRESU = "mg", PPSTRESU = "ug")
+    )
+  clr_single <- clr_layout_results(units_clr)
+  expect_equal(clr_single$PPSTRES, 350/144 * 1000)
+  expect_equal(clr_single$PPSTRESU, "ug/(hr*ng/mL)")
+  expect_equal(clr_layout_results(units_per_group(units_clr, "PCSPEC", c("plasma", "urine"))), clr_single)
+  # Renal clearance with the AUC alone converted, to hr*ug/mL
+  units_clr_auc <-
+    pknca_units_table(
+      concu = "ng/mL", amountu = "mg", timeu = "hr",
+      conversions = data.frame(PPORRESU = "hr*ng/mL", PPSTRESU = "hr*ug/mL")
+    )
+  clr_auc_single <- clr_layout_results(units_clr_auc)
+  expect_equal(clr_auc_single$PPSTRES, 350/0.144)
+  expect_equal(clr_auc_single$PPSTRESU, "mg/(hr*ug/mL)")
+  expect_equal(clr_layout_results(units_per_group(units_clr_auc, "PCSPEC", c("plasma", "urine"))), clr_auc_single)
+  # Bioavailability with the doses converted from mg to ug
+  units_f <-
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(PPORRESU = "mg", PPSTRESU = "ug")
+    )
+  f_single <- f_layout_results(units_f)
+  expect_equal(f_layout_results(units_per_group(units_f, "treatment", c("iv", "oral"))), f_single)
+  # Ratios and metabolite ratios with the concentration converted to ug/mL and
+  # the ratios to percent
+  units_ratio <-
+    pknca_units_table(
+      concu = "ng/mL", timeu = "hr",
+      conversions = data.frame(PPORRESU = c("ng/mL", "fraction"), PPSTRESU = c("ug/mL", "%"))
+    )
+  ratio_single <- ratio_layout_results(units_ratio)
+  expect_equal(ratio_single$PPSTRESU, c("%", "%"))
+  expect_equal(ratio_layout_results(units_per_group(units_ratio, "analyte", c("parent", "M1"))), ratio_single)
+})
+
+test_that("a table without group columns composes only the results that name a reference", {
+  units_clr <-
+    pknca_units_table(
+      concu = "ng/mL", amountu = "mg", timeu = "hr",
+      conversions = data.frame(PPORRESU = "mg", PPSTRESU = "ug")
+    )
+  # A renal clearance within one interval names no reference:  the table is
+  # used as it is
+  result_own <- data.frame(PPTESTCD = "clr.last", PPORRES = 1, PCSPEC_ref = NA_character_)
+  expect_identical(pknca_units_table_compose_single(units_clr, result_own), units_clr)
+  expect_identical(pknca_units_table_compose_single(units_clr, result_own[, 1:2]), units_clr)
+  # One that names its reference gets the composed row, keyed on it
+  result_ref <- data.frame(PPTESTCD = "clr.last", PPORRES = 1, PCSPEC_ref = "plasma")
+  composed <- pknca_units_table_compose_single(units_clr, result_ref)
+  expect_equal(nrow(composed), nrow(units_clr) + 1)
+  row_ref <- composed[composed$PPTESTCD == "clr.last" & composed$PCSPEC_ref %in% "plasma", ]
+  expect_equal(row_ref$PPSTRESU, "ug/(hr*ng/mL)")
+  expect_equal(row_ref$conversion_factor, 1000)
+  row_own <- composed[composed$PPTESTCD == "clr.last" & is.na(composed$PCSPEC_ref), ]
+  expect_equal(row_own$PPSTRESU, "mg/(hr*ng/mL)")
+  # With the AUC alone converted, a clearance within one interval keeps the
+  # table's unconverted row while a linked one is composed from its two sides,
+  # so the two show different units
+  units_clr_auc <-
+    pknca_units_table(
+      concu = "ng/mL", amountu = "mg", timeu = "hr",
+      conversions = data.frame(PPORRESU = "hr*ng/mL", PPSTRESU = "hr*ug/mL")
+    )
+  composed_auc <- pknca_units_table_compose_single(units_clr_auc, result_ref)
+  row_auc_own <- composed_auc[composed_auc$PPTESTCD == "clr.last" & is.na(composed_auc$PCSPEC_ref), ]
+  expect_equal(row_auc_own$PPSTRESU, "mg/(hr*ng/mL)")
+  expect_equal(row_auc_own$conversion_factor, 1)
+  row_auc_ref <- composed_auc[composed_auc$PPTESTCD == "clr.last" & composed_auc$PCSPEC_ref %in% "plasma", ]
+  expect_equal(row_auc_ref$PPSTRESU, "mg/(hr*ug/mL)")
+  expect_equal(row_auc_ref$conversion_factor, 1000)
+})

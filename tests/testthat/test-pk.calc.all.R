@@ -1907,7 +1907,7 @@ test_that("pk.nca can be run for each parameter independently (#473)", {
     all_params
   )
   # The deprecated names calculate what their replacements do, and warn
-  dense_params <- setdiff(all_params, c(sparse_params, names(deprecated_renamed_parameters)))
+  dense_params <- setdiff(all_params, c(sparse_params, names(parameter_renames())))
   
   # ── Intervals ─────────────────────────────────────────────────────────────
   intervals_dense  <- data.frame(start = c(0, 25), end = c(25, Inf))
@@ -2546,6 +2546,67 @@ test_that("a calculation function returning names without values errors instead 
     regexp = "returned 3 result name\\(s\\) and 0 value\\(s\\); it must return one value per name",
     class = "pknca_error_interval_calculation"
   )
+})
+
+test_that("a calculation function returning several values under one name errors instead of adding rows", {
+  # A one-column, multi-row data.frame and a vector each pair one name with
+  # two values.
+  returns <-
+    list(
+      df_rows = function(conc, time) data.frame(a = c(1, 2)),
+      vector = function(conc, time) c(1, 2)
+    )
+  local_interval_cols()
+  withr::defer(rm(list = paste0("pknca_test_multirow_", names(returns), "_"), envir = .GlobalEnv))
+  o_conc <- PKNCAconc(data.frame(conc = c(1, 2, 3), time = c(0, 1, 2)), conc~time)
+  o_dose <- PKNCAdose(data.frame(dose = 1, time = 0), dose~time)
+  for (nm in names(returns)) {
+    fn_name <- paste0("pknca_test_multirow_", nm, "_")
+    col_name <- paste0(fn_name, "col_")
+    assign(fn_name, returns[[nm]], envir = .GlobalEnv)
+    add.interval.col(
+      col_name,
+      FUN = fn_name,
+      unit_type = "conc",
+      pretty_name = "Test: multi-row result",
+      desc = "Shape check for a multi-row result"
+    )
+    intervals <- data.frame(start = 0, end = 24, col = TRUE)
+    names(intervals)[3] <- col_name
+    expect_error(
+      pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals)),
+      regexp = paste0(fn_name, "' returned 1 result name\\(s\\) and 2 value\\(s\\); it must return one value per name"),
+      class = "pknca_error_interval_calculation",
+      info = nm
+    )
+  }
+})
+
+test_that("a calculation function returning one value per column of a one-row data.frame is accepted", {
+  fn_name <- "pknca_test_one_row_result_"
+  assign(
+    fn_name,
+    function(conc, time) data.frame(pknca_test_one_row_a_ = 1, pknca_test_one_row_b_ = 2),
+    envir = .GlobalEnv
+  )
+  local_interval_cols()
+  withr::defer(rm(list = fn_name, envir = .GlobalEnv))
+  add.interval.col(
+    "pknca_test_one_row_result_col_",
+    FUN = fn_name,
+    unit_type = "conc",
+    pretty_name = "Test: one-row result",
+    desc = "One-row data.frame result"
+  )
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(data.frame(conc = c(1, 2, 3), time = c(0, 1, 2)), conc~time),
+      PKNCAdose(data.frame(dose = 1, time = 0), dose~time),
+      intervals = data.frame(start = 0, end = 24, pknca_test_one_row_result_col_ = TRUE)
+    )
+  result <- as.data.frame(pk.nca(o_data))
+  expect_equal(result$PPTESTCD, c("pknca_test_one_row_a_", "pknca_test_one_row_b_"))
+  expect_equal(result$PPORRES, c(1, 2))
 })
 
 # The tau that mrt.md.inf.obs used, solved back from its equation
@@ -3262,4 +3323,58 @@ test_that("calculation functions get the interval's own times relative to its st
       time.start = 0, time.end = 12
     )
   )
+})
+
+test_that("a BLQ or missing value after Tlast replaced by a number is the last measurement for every parameter", {
+  # When the replaced value counts for AUClast and lambda.z, it is also Tlast
+  # and Clast, so the extrapolation starts from it rather than being added
+  # to an AUClast that already ends there.
+  d_conc <- data.frame(ID = 1, time = c(0, 0.5, 1, 2, 4, 8, 12, 24), conc = c(0, 5, 9, 12, 10, 5, 1.6, 0))
+  d_na <- d_conc
+  d_na$conc[d_na$time == 24] <- NA
+  o_dose <- PKNCAdose(data.frame(ID = 1, time = 0, dose = 100), dose ~ time | ID)
+  intervals <-
+    data.frame(
+      start = 0, end = Inf, auclast = TRUE, aumclast = TRUE, tlast = TRUE, clast.obs = TRUE,
+      lambda.z = TRUE, lambda.z.time.last = TRUE, clast.pred = TRUE, aucinf.obs = TRUE,
+      aucinf.pred = TRUE, aumcinf.obs = TRUE
+    )
+  results <-
+    list(
+      blq = pk.nca(PKNCAdata(
+        PKNCAconc(d_conc, conc ~ time | ID), o_dose, intervals = intervals,
+        options = list(conc.blq = list(first = "keep", middle = "drop", last = 0.5))
+      )),
+      na = pk.nca(PKNCAdata(
+        PKNCAconc(d_na, conc ~ time | ID), o_dose, intervals = intervals,
+        options = list(conc.na = 0.5)
+      ))
+    )
+  for (current in results) {
+    v <- as.data.frame(current)
+    v <- setNames(v$PPORRES, v$PPTESTCD)
+    lz <- v[["lambda.z"]]
+    expect_equal(v[["auclast"]], 89.32739, tolerance = 1e-6)
+    expect_equal(v[["tlast"]], 24)
+    expect_equal(v[["lambda.z.time.last"]], 24)
+    expect_equal(v[["clast.obs"]], 0.5)
+    expect_equal(v[["clast.pred"]], 0.4252507, tolerance = 1e-6)
+    expect_equal(v[["aucinf.obs"]], v[["auclast"]] + 0.5 / lz)
+    expect_equal(v[["aucinf.obs"]], 92.70331, tolerance = 1e-6)
+    expect_equal(v[["aucinf.pred"]], v[["auclast"]] + v[["clast.pred"]] / lz)
+    expect_equal(v[["aucinf.pred"]], 92.19861, tolerance = 1e-6)
+    expect_equal(v[["aumcinf.obs"]], v[["aumclast"]] + 0.5 * 24 / lz + 0.5 / lz^2)
+    expect_equal(v[["aumcinf.obs"]], 661.7569, tolerance = 1e-6)
+  }
+  # A partial area past the replaced point extrapolates from it, too
+  r36 <-
+    pk.nca(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | ID), o_dose,
+      intervals = data.frame(start = 0, end = 36, aucint.inf.obs = TRUE, aucint.inf.pred = TRUE),
+      options = list(conc.blq = list(first = "keep", middle = "drop", last = 0.5))
+    ))
+  v36 <- as.data.frame(r36)
+  v36 <- setNames(v36$PPORRES, v36$PPTESTCD)
+  expect_equal(v36[["aucint.inf.obs"]], 92.13246, tolerance = 1e-6)
+  expect_equal(v36[["aucint.inf.pred"]], 91.71311, tolerance = 1e-6)
 })

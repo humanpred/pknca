@@ -69,6 +69,47 @@ turns the raw quotient into that number.
 
 With one set of units for every group there is no reference side to name
 and no \verb{_ref} column is added.
+
+The standardized value of a secondary result is the quotient of its two
+sides' standardized values, each converted with its own group's
+"conversion_factor".  A table given to \code{\link[=PKNCAdata]{PKNCAdata()}} with group columns
+(a table per analyte, each from \code{pknca_units_table()} with the analyte
+column added, bound together) is treated in the same way:  it is stored as
+given, and the rows for each pair of its groups are built when \code{\link[=pk.nca]{pk.nca()}}
+reports the results.
+
+A conversion on a secondary parameter's own row of a given table (a renal
+clearance to "L/hr", or "fraction" to "\%") is applied to the composed
+units.
+
+In a table without group columns, a secondary result linked to a
+reference interval is composed from its two sides in the same way, so one
+table and a table per group give the same units.  A renal clearance
+calculated within one interval names no reference and keeps the row the
+table gives it, as in PKNCA 0.12.1.  The two can therefore show different
+units when only one side is converted:  with the AUC alone converted from
+\code{"hr*ng/mL"} to \code{"hr*ug/mL"}, a linked \code{clr.last} is standardized to
+\code{"mg/(hr*ug/mL)"}, while one within one interval stays in
+\code{"mg/(hr*ng/mL)"}.
+
+A metabolite ratio (\verb{mr.<parameter>}) is a ratio of masses, \code{"g/g"}, or of
+amounts of substance, \code{"mol/mol"}, as its parameter's units say.  The kind
+of amount is read from the numerator of the unit (what it measures):  a
+mass such as \code{"ng/mL"} or \code{"hr*ng/mL"}, or an amount of substance such as
+\code{"nmol/L"} or \code{"nM"}.  Any other unit (an activity or a count such as
+\code{"IU/mL"} or \code{"cpm/g"}, an equivalent such as \code{"ng eq/mL"}, or a unit
+written in capitals) leaves the ratio a \code{"fraction"}.  When the units of
+one analyte are a mass and of the other an amount of substance, the ratio
+is an error (\code{pknca_error_mr_units_mixed}), and so is one whose two
+analytes a given table does not both describe
+(\code{pknca_error_units_secondary_missing}, also a
+\code{pknca_error_units_partial_missing}, which
+\code{PKNCA.options(allow_partial_missing_units = TRUE)} turns into \code{NA} units
+and a warning).  With each analyte converted to moles with its own
+molecular weight, the standardized metabolite ratio is the molar ratio; a
+table that converts only the concentration gives a molar \code{mr.cmax} and a
+mass \code{mr.auclast}, since each ratio is in the units the table gives its
+parameter.  See \code{vignette("v09-secondary-parameters")}.
 }
 
 \examples{

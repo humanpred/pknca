@@ -20,7 +20,7 @@
 #'   `interp.extrap.conc()`, scalar otherwise)
 #' @param clast The last observed concentration above the limit of
 #'   quantification.  If not given, `clast` is calculated from
-#'   [pk.calc.clast.obs()]
+#'   [pk.calc.clast.obs()] after `conc.blq` and `conc.na` are applied
 #' @param conc.origin The concentration before the first measurement.
 #'   `conc.origin` is typically used to set predose values to zero (default),
 #'   set a predose concentration for endogenous compounds, or set predose
@@ -44,8 +44,14 @@
 #'   \item{extrap.method}{
 #'     \describe{
 #'       \item{'AUCinf'}{Use lambda.z to extrapolate beyond the last point with the half-life.}
-#'       \item{'AUCall'}{If the last point is above the limit of quantification or missing, this is identical to 'AUCinf'. If the last point is below the limit of quantification, then linear interpolation between the Clast and the next BLQ is used for that  interval and all additional points are extrapolated as 0.}
-#'       \item{'AUClast'}{Extrapolates all points after the last above the  limit of quantification as 0.}
+#'       \item{'AUCall'}{Between the last concentration above the limit of
+#'         quantification (Clast) and the first concentration below it, the
+#'         concentration is interpolated linearly from Clast to 0 (the triangle
+#'         that AUCall adds to AUClast).  Everywhere else after Clast, including
+#'         when no concentration below the limit follows it, it is 0, as for
+#'         'AUClast'; `lambda.z` is not used.  Missing concentrations are
+#'         handled by `conc.na` first.}
+#'       \item{'AUClast'}{Extrapolates all points after the last above the limit of quantification as 0.}
 #'     }
 #'   }
 #' }
@@ -71,7 +77,7 @@
 #' @export
 interp.extrap.conc <- function(conc, time, time.out,
                                lambda.z = NA,
-                               clast = pk.calc.clast.obs(conc, time),
+                               clast,
                                options = list(),
                                method = NULL,
                                auc.type = "AUCinf",
@@ -101,6 +107,11 @@ interp.extrap.conc <- function(conc, time, time.out,
       )
   } else {
     data <- data.frame(conc, time)
+  }
+  if (missing(clast)) {
+    # Clast is that of the concentrations Tlast is found from, after conc.blq
+    # and conc.na are applied
+    clast <- pk.calc.clast.obs(conc = data$conc, time = data$time, check = FALSE)
   }
   if (length(time.out) < 1) {
     rlang::abort("time.out must be a vector with at least one element", class = "pknca_error_timeout_empty")
@@ -235,7 +246,7 @@ interpolate.conc <- function(conc, time, time.out,
 #' @describeIn interp.extrap.conc Extrapolate concentrations after Tlast
 #' @export
 extrapolate.conc <- function(conc, time, time.out,
-                             lambda.z=NA, clast=pk.calc.clast.obs(conc, time),
+                             lambda.z=NA, clast,
                              auc.type = "AUCinf",
                              extrap.method,
                              options=list(),
@@ -258,6 +269,11 @@ extrapolate.conc <- function(conc, time, time.out,
       )
   } else {
     data <- data.frame(conc, time)
+  }
+  if (missing(clast)) {
+    # Clast is that of the concentrations Tlast is found from, after conc.blq
+    # and conc.na are applied
+    clast <- pk.calc.clast.obs(conc = data$conc, time = data$time, check = FALSE)
   }
   auc.type <- tolower(auc.type)
   if (!(auc.type %in% c("aucinf", "aucall", "auclast")))
@@ -679,7 +695,17 @@ iecd_dose_conc_select <- function(x) {
     x$event_after %in% "conc"
 }
 iecd_dose_conc_value <- function(data_all, current_idx, ...) {
-  data_tmp <- data_all[data_all$dose_event | data_all$conc_event,]
+  data_tmp <- data_all[data_all$dose_event | data_all$conc_event, ]
+  # The dose before the output time; with several doses at that time, any of
+  # them may have the concentration
+  time_dose <- max(data_all$time[data_all$dose_event & seq_len(nrow(data_all)) < current_idx])
+  if (all(is.na(data_tmp$conc[data_tmp$time == time_dose]))) {
+    # No concentration could be estimated at the dose
+    return(NA_real_)
+  }
+  # A dose with no concentration (such as one of two doses with none between
+  # them) is not a point to interpolate from
+  data_tmp <- data_tmp[!is.na(data_tmp$conc), ]
   interpolate.conc(conc=data_tmp$conc, time=data_tmp$time,
                    time.out=data_all$time[current_idx], ...,
                    check=FALSE)

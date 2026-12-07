@@ -13,7 +13,7 @@ interp.extrap.conc(
   time,
   time.out,
   lambda.z = NA,
-  clast = pk.calc.clast.obs(conc, time),
+  clast,
   options = list(),
   method = NULL,
   auc.type = "AUCinf",
@@ -44,7 +44,7 @@ extrapolate.conc(
   time,
   time.out,
   lambda.z = NA,
-  clast = pk.calc.clast.obs(conc, time),
+  clast,
   auc.type = "AUCinf",
   extrap.method,
   options = list(),
@@ -82,7 +82,7 @@ extrapolation}
 
 \item{clast}{The last observed concentration above the limit of
 quantification.  If not given, \code{clast} is calculated from
-\code{\link[=pk.calc.clast.obs]{pk.calc.clast.obs()}}}
+\code{\link[=pk.calc.clast.obs]{pk.calc.clast.obs()}} after \code{conc.blq} and \code{conc.na} are applied}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
@@ -142,8 +142,14 @@ An \code{NA} value for the \code{lambda.z} parameter will prevent extrapolation.
 \item{extrap.method}{
 \describe{
 \item{'AUCinf'}{Use lambda.z to extrapolate beyond the last point with the half-life.}
-\item{'AUCall'}{If the last point is above the limit of quantification or missing, this is identical to 'AUCinf'. If the last point is below the limit of quantification, then linear interpolation between the Clast and the next BLQ is used for that  interval and all additional points are extrapolated as 0.}
-\item{'AUClast'}{Extrapolates all points after the last above the  limit of quantification as 0.}
+\item{'AUCall'}{Between the last concentration above the limit of
+quantification (Clast) and the first concentration below it, the
+concentration is interpolated linearly from Clast to 0 (the triangle
+that AUCall adds to AUClast).  Everywhere else after Clast, including
+when no concentration below the limit follows it, it is 0, as for
+'AUClast'; \code{lambda.z} is not used.  Missing concentrations are
+handled by \code{conc.na} first.}
+\item{'AUClast'}{Extrapolates all points after the last above the limit of quantification as 0.}
 }
 }
 }

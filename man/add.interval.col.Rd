@@ -22,7 +22,8 @@ add.interval.col(
   formula = NULL,
   formula_note = NULL,
   tier = "uncommon",
-  selection = NULL
+  selection = NULL,
+  historical_names = NULL
 )
 }
 \arguments{
@@ -126,6 +127,19 @@ parameter is never chosen automatically; it stays available by name.
 A declared value propagates to every parameter calculated from this
 one.}
 }}
+
+\item{historical_names}{Earlier names of the parameter (a character
+vector):  each is registered as an alias of the parameter, a copy that
+calculates the same value under the old name, and a request for one warns
+(\code{pknca_warning_deprecated_parameter}); the old name keeps working.  A
+name may not be a parameter, an earlier name of another parameter, or
+given twice (\code{pknca_error_historical_name_conflict}), and the names must
+be non-empty and not \code{NA} (\code{pknca_error_historical_names_invalid}).
+\code{NULL} (the default) keeps the earlier names the parameter already has,
+so registering it again does not drop them.  Registering a parameter
+under a name that is an earlier name of another parameter replaces the
+alias for the session, with a \code{pknca_message_historical_name_replaced}
+message.  See \code{\link[=pknca_parameter_renames]{pknca_parameter_renames()}}.}
 }
 \value{
 NULL (Calling this function has a side effect of changing the
@@ -172,8 +186,8 @@ and the values should be one of the following:
 }
 \item{For the current group:}
 \describe{
-\item{"conc.group"}{Concentration measurements for the current group.}
-\item{"time.group"}{Times associated with concentration measurements for the current group (on the original time scale of the data, like "start" and "end").}
+\item{"conc.group"}{Concentration measurements for the current group.  With imputation, those within the interval are the imputed ones, and when the imputation sets the concentration at the start of the interval, those before the start are left out.}
+\item{"time.group"}{Times associated with concentration measurements for the current group (on the original time scale of the data, like "start" and "end"), imputed as "conc.group" is.}
 \item{"volume.group"}{Volume associated with concentration measurements for the current interval (typically applies for excretion parameters like urine).}
 \item{"duration.conc.group"}{Durations assocuated with concentration measurements for the current group.}
 \item{"dose.group"}{Dose amounts assocuated with the current group.}
@@ -239,6 +253,8 @@ Other Interval specifications:
 \code{\link[=pknca_concepts]{pknca_concepts()}},
 \code{\link[=pknca_interval_table]{pknca_interval_table()}},
 \code{\link[=pknca_match_route]{pknca_match_route()}},
+\code{\link[=pknca_parameter_renames]{pknca_parameter_renames()}},
+\code{\link[=pknca_parameter_rules]{pknca_parameter_rules()}},
 \code{\link[=pknca_parameter_table]{pknca_parameter_table()}},
 \code{\link[=pknca_presets]{pknca_presets()}},
 \code{\link[=pknca_ref]{pknca_ref()}}

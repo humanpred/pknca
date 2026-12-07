@@ -267,10 +267,11 @@ pknca_register_impute_method(
 )
 
 #' @eval pknca_rd_impute_method("PKNCA_impute_method_start_predose")
-#' @param max_shift The maximum amount of time to shift a concentration forward
-#'   (defaults to 5% of the interval duration, i.e. `0.05*(end - start)`, if
-#'   `is.finite(end)`, and when `is.infinite(end)`, defaults to 5% of the time
-#'   from start to `max(time)`)
+#' @param max_shift The maximum amount of time to shift a concentration forward,
+#'   measured back from `start` (so a predose sample is shifted when
+#'   `start - time <= max_shift`).  Defaults to 5% of the interval duration,
+#'   i.e. `0.05*(end - start)`, if `is.finite(end)`, and when
+#'   `is.infinite(end)`, defaults to 5% of the time from start to `max(time)`.
 #' @inheritParams pk.nca.interval
 #' @export
 PKNCA_impute_method_start_predose <- function(conc, time, start, end, conc.group, time.group, ..., max_shift = NA_real_, options = list()) {
@@ -295,7 +296,8 @@ PKNCA_impute_method_start_predose <- function(conc, time, start, end, conc.group
     mask_predose <- !is.na(time.group) & !is.na(conc.group) & time.group < start
     if (any(mask_predose)) {
       time_predose <- max(time.group[mask_predose])
-      if ((-time_predose) <= max_shift) {
+      # The shift is measured from the start of the interval, not from time 0
+      if ((start - time_predose) <= max_shift) {
         mask_predose_change <- time.group %in% time_predose & !is.na(conc.group)
         ret_predose <- data.frame(conc = conc.group[mask_predose_change], time = start)
         ret <- dplyr::bind_rows(ret_predose, ret)
@@ -458,14 +460,7 @@ pknca_function_arguments <- function(fun) {
 #' @family Imputation
 #' @export
 PKNCA_impute_fun_list <- function(x) {
-  if (all(is.na(x))) {
-    x <- rep(NA_character_, length(x))
-  }
-  ret <- strsplit(x = x, split = "[, ]+", perl = TRUE)
-  # A separator at the start splits off an empty name before the first method
-  ret <- lapply(X = ret, FUN = function(v) v[nzchar(v)])
-  mask_none <- vapply(X = ret, FUN = length, FUN.VALUE = 1L) == 0
-  ret[mask_none] <- NA_character_
+  ret <- impute_method_split(x)
   ret <- lapply(X = ret, FUN = PKNCA_impute_fun_list_paste)
   # Confirm that the functions exist and are functions
   # Sort will ensure that the results are not NA
@@ -512,6 +507,21 @@ assert_impute_method <- function(impute, intervals = data.frame()) {
   ret <- get_impute_method(intervals = intervals, impute = impute)
   PKNCA_impute_fun_list(ret)
   invisible(ret)
+}
+
+# Split each imputation specification in `x` into its method names, as written
+# (with or without the "PKNCA_impute_method_" prefix), separated by commas or
+# spaces.  A specification with no names in it (NA or "") is NA_character_.
+impute_method_split <- function(x) {
+  if (all(is.na(x))) {
+    x <- rep(NA_character_, length(x))
+  }
+  ret <- strsplit(x = x, split = "[, ]+", perl = TRUE)
+  # A separator at the start splits off an empty name before the first method
+  ret <- lapply(X = ret, FUN = function(v) v[nzchar(v)])
+  mask_none <- vapply(X = ret, FUN = length, FUN.VALUE = 1L) == 0
+  ret[mask_none] <- NA_character_
+  ret
 }
 
 # A helper for PKNCA_impute_fun_list that reports whether an imputation method

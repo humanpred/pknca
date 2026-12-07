@@ -31,18 +31,18 @@ as-built description, without change.
 - There are six hand-registered `ratio.*` entries
   (R/secondary-parameters.R:398-474), with codes RCMAX, RAUCLST, RAUCIFO,
   RAUCIFP, RAUCINL, and RAUCINA.
-- 54 historical names are in `deprecated_renamed_parameters`
-  (R/deprecated-parameters.R:8), each registered as a full copy of its
-  replacement (R/zzz-pk.calc.dn.R:80).
-  - `assert_intervals()` warns (`pknca_warning_deprecated_parameter`, saying
-    the name "will be an error in the next minor release").
-  - Readers:
-    - deprecated-parameters.R:81 and :88;
-    - zzz-pk.calc.dn.R:81;
-    - pk.calc.all.R:1420 (output-only names);
-    - interval-table.R:162;
-    - exclude_nca.R:995;
-    - set_and_assert_intervals.R:132;
+- 54 historical names, each registered as a full copy of its replacement,
+  were listed by hand before this plan; they are now declared with
+  `historical_names` (see "Historical names in `add.interval.col()`" below),
+  and `pknca_parameter_renames()` lists them.
+  - `assert_intervals()` warns (`pknca_warning_deprecated_parameter`); the
+    old name keeps working.
+  - Readers of the list (each now reads `parameter_renames()`):
+    - deprecated-parameters.R;
+    - pk.calc.all.R (output-only names);
+    - interval-table.R;
+    - exclude_nca.R;
+    - set_and_assert_intervals.R;
     - eight test files.
 - There are 28 SE/DF companions: 12 in auc.R, 12 in auciv.R, and 4 deprecated
   `sparse_*`.  Each is FUN `NA`, depending on its parent.
@@ -116,28 +116,45 @@ Today:
 - Its reference-keyed rows (`<group>_ref` columns) are built only for the
   table that `PKNCAdata()` builds itself, not for a hand-built one.
 
-To build:
+As built (Bill, 2026-11-21:  "g/g" for every mass `mr.*`; pair rows derived
+at calculation time; typed errors):
 
 1. **Each side's conversion.**  For the pair (own group, reference group),
-   factor = cf_own / cf_ref x reconcile(PPSTRESU_own -> PPSTRESU_ref), and
-   PPSTRESU is the quotient of the sides' PPSTRESU.  The ratio's standardized
-   value is then the ratio of the converted values.  With no conversions,
-   cf = 1 and PPSTRESU = PPORRESU, so every result today is unchanged, which a
-   test on the secondary fixtures pins.
+   factor = cf_own / cf_ref x reconcile(PPSTRESU_own -> PPSTRESU_ref) when the
+   sides' standardized units are convertible (PPSTRESU "fraction", or the
+   `mr.*` label), and cf_own / cf_ref with PPSTRESU the quotient of the sides'
+   PPSTRESU otherwise (`secondary_pair_units()`).  The standardized value is
+   then the quotient of the converted values.  Where every conversion is a
+   unit conversion, this equals the earlier reconcile of the original units,
+   so no conversion factor of a table `PKNCAdata()` builds changes (compared
+   table by table, with and without preferred units).
 2. **Reference-keyed rows for a hand-built table.**
-   - When the `units` given to `PKNCAdata()` has group columns, each distinct
-     combination of their values is a unit set.
-   - `pknca_units_table_secondary()` builds the reference-keyed rows from those
-     sets, as it does for the table `PKNCAdata()` builds.
+   - When the `units` given to `PKNCAdata()` has group columns and no `_ref`
+     columns, each distinct combination of their values is a unit set.
+   - The table is stored as given; `pknca_unit_conversion()` builds the
+     reference-keyed rows from those sets with
+     `pknca_units_table_secondary()` when it joins units to the results
+     (`pknca_units_table_join_pairs()`), as `PKNCAdata()` does for the table
+     it builds.
    - An `mr.*` result that finds no reference-keyed row for its pair is
      `pknca_error_units_secondary_missing`, naming the two groups.  It is not
-     a silent mass ratio.
+     a silent mass ratio.  `ratio.*`, `f.*`, and `clr.*` keep the base row of
+     their own group for a pair whose sides the table does not describe, as
+     before.
 3. **Labels and mixed pairs.**
-   - `mr.*` has PPSTRESU "mol/mol" when both sides' standardized amount units
-     are molar, and "g/g" when both are mass.  PPORRESU is composed the same
-     way from the original units.
+   - The kind of amount is read from the unit's symbols, a mass or an amount
+     of substance with an SI prefix (`pknca_units_amount_basis()`), so it does
+     not need the units package.
+   - `mr.*` has PPORRESU "g/g" when both sides are masses and "mol/mol" when
+     both are amounts of substance, if the two sides are in the same units;
+     otherwise PPORRESU is the quotient of the two units, which is what the
+     raw value is in.  PPSTRESU is labelled the same way from the standardized
+     units.  Within one unit set (`pknca_units_table()` itself) the label
+     follows the base parameter's units, and a conversion of "fraction" that
+     the user gave is kept.
    - One side molar and the other mass is `pknca_error_mr_units_mixed`,
-     naming both analytes and their units.
+     naming both analytes and their units; the pair has no row in the table,
+     and the error is raised only when a result needs it.
 4. **Documentation**, with one worked example.  Parent MW 325.8 g/mol,
    metabolite MW 341.8 g/mol, concentrations in ng/mL, time in h.
    - 1 ng/mL = 1000/MW nmol/L, so the factors are 3.0694 (parent) and
@@ -154,8 +171,13 @@ To build:
 
 - **Argument:**
   - `historical_names = c("cl.obs")` is a character vector, validated as
-    names that are neither registered nor historical for another parameter
-    (`pknca_error_historical_name_conflict`).
+    names that are neither registered nor historical for another parameter,
+    nor given twice (`pknca_error_historical_name_conflict`), and non-empty
+    and not `NA` (`pknca_error_historical_names_invalid`).
+  - A user who registers a parameter under a historical name gets that
+    parameter (Bill, 2026-11-20: "The user's parameter wins"):  the alias is
+    replaced for the session, in its place, with
+    `pknca_message_historical_name_replaced`.
   - Re-registering a parameter without the argument keeps its historical
     names, so an old name never stops working because of a re-registration.
   - Generated members take theirs by rule from their base (`cav` -> `cav.last`
@@ -163,12 +185,14 @@ To build:
 - **Alias entries (Bill, 2026-11-16: "Generated alias entries"):**
   - `add.interval.col(historical_names = )` is the only place an old name is
     written.  Each old name is registered as an alias entry:  a copy of its
-    parameter marked `historical_of = "<current>"`, tier "uncommon", rebuilt
-    whenever the parameter is registered again and kept at the end of the
-    registry in sorted order.
-  - `deprecated_renamed_parameters`, `register_deprecated_parameter()`, and
-    the copy loop at the end of zzz-pk.calc.dn.R are deleted.
-    `PKNCA.set.summary()` gives an alias its parameter's summary.
+    parameter marked `historical_of = "<current>"`, tier "uncommon", and
+    rebuilt in place whenever the parameter is registered again.
+  - Order:  when the package is loaded, the aliases follow every parameter,
+    in sorted order (`.onLoad()`).  A parameter or alias registered after
+    that is added at the end, after them, as a user parameter was on main.
+  - The hand list and its copy loop are gone; `add.interval.col()` is the
+    only writer.  `PKNCA.set.summary()` gives an alias its parameter's
+    summary, with the aliases last in sorted order.
   - The copies stay in the registry, as aliases, and `get.interval.cols()`
     still lists the old names.  Taking them out of the registry, as an
     earlier draft of this plan said, would need a historical-name lookup at
@@ -179,11 +203,11 @@ To build:
     every reader works unchanged and results are identical to main; an old
     and a current name requested together are both calculated, as on main.
 - **Accessor:**  `pknca_parameter_renames()` returns a data.frame of
-  `historical` and `current`, built from the alias entries; it replaces
-  `deprecated_renamed_parameters` at every reader listed above.
-- **Warning:**  the text changes from "will be an error in the next minor
-  release" to one that promises no removal, for the renamed and the
-  deprecated sparse names alike.
+  `historical` and `current`, built from the alias entries; every reader
+  listed above uses it.
+- **Warning:**  "This NCA parameter is deprecated, and the old name keeps
+  working; use the new name instead", for the renamed and the deprecated
+  sparse names alike, with the same wording in NEWS and the help.
 - **Test:** iterate `pknca_parameter_renames()`.  Each historical name, through
   `pk.nca()`, gives the warning class, the requested PPTESTCD, and the value of
   the current name.

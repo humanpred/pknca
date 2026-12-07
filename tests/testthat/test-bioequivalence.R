@@ -156,6 +156,138 @@ test_that("be_dataset checks only the subject and treatment for a parallel desig
   )
 })
 
+test_that("be_dataset needs no period column when each subject has one row per endpoint", {
+  d <- generate_be_parallel(effect = c(R = 0, T = log(1.10)), sd = c(R = 0.20, T = 0.30))
+  d_no_period <- d
+  d_no_period$period <- NULL
+  d_no_period <- rbind(d_no_period, transform(d_no_period, PPTESTCD = "cmax"))
+  ds <- be_dataset(d_no_period, reference_col = "treatment", reference_value = "R", endpoints = c("auclast", "cmax"))
+  expect_identical(ds$columns$period, ".period")
+  expect_identical(levels(ds$data$.period), "1")
+  expect_equal(nrow(ds$data), 2 * nrow(d))
+  expect_identical(.be_design_dataset(ds)$design, "parallel")
+  expect_identical(.be_design_dataset(ds)$n_periods, 1L)
+  # A single-period parallel study gives the same assessment with or without its
+  # period column.
+  skip_if_not_installed("emmeans")
+  d_no_period <- d[names(d) != "period"]
+  expect_equal(
+    be_assess(d_no_period, "treatment", "R", "auclast"),
+    be_assess(d, "treatment", "R", "auclast")
+  )
+  expect_equal(
+    be_assess(d_no_period, "treatment", "R", "auclast", model_type = "gls"),
+    be_assess(d, "treatment", "R", "auclast", model_type = "gls")
+  )
+})
+
+test_that("be_dataset needs a period column when a subject has several rows of an endpoint", {
+  d <- make_be_df()
+  d$period <- NULL
+  expect_error(
+    be_dataset(d, reference_col = "form", reference_value = "R", endpoints = "auclast"),
+    regexp = "Could not determine the period column; supply it explicitly (tried: period, Period, PERIOD, PER, per).",
+    fixed = TRUE,
+    class = "pknca_error_be_period_column_not_found"
+  )
+  # Repeated rows of an endpoint that was not requested do not need a period.
+  d_par <- generate_be_parallel()
+  d_par$period <- NULL
+  d_cmax <- transform(d_par, PPTESTCD = "cmax")
+  ds <- be_dataset(rbind(d_par, d_cmax, d_cmax), reference_col = "treatment", reference_value = "R", endpoints = "auclast")
+  expect_identical(ds$columns$period, ".period")
+  # A second row of a requested endpoint needs a period even when its value is
+  # missing, since the row still shows a repeated administration.
+  d_na <- d_par[1, ]
+  d_na$PPORRES <- NA
+  expect_error(
+    be_dataset(rbind(d_par, d_na), reference_col = "treatment", reference_value = "R", endpoints = "auclast"),
+    class = "pknca_error_be_period_column_not_found"
+  )
+  # A `.period` column of the data is replaced, as are the other standardized
+  # columns.
+  d_par$.period <- "A"
+  ds <- be_dataset(d_par, reference_col = "treatment", reference_value = "R", endpoints = "auclast")
+  expect_identical(levels(ds$data$.period), "1")
+})
+
+test_that("a comparison with one subject is an error before any model is fit", {
+  d <- make_be_df()
+  d_one <- d[d$subject == 1, ]
+  for (model_type in list(NULL, "lmer", "nlme", "anova", "isc")) {
+    expect_error(
+      be_assess(d_one, reference_col = "form", reference_value = "R", endpoints = "auclast", model_type = model_type),
+      regexp = "Endpoint auclast has 1 subject(s); the bioequivalence comparison needs at least 2.",
+      fixed = TRUE,
+      class = "pknca_error_be_too_few_subjects"
+    )
+  }
+  expect_error(
+    be_fit_models(d_one, reference_col = "form", reference_value = "R", endpoints = "auclast"),
+    regexp = "Endpoint auclast has 1 subject(s); the bioequivalence comparison needs at least 2.",
+    fixed = TRUE,
+    class = "pknca_error_be_not_estimable"
+  )
+  # The exported single-endpoint fitter checks too, for every model type.
+  ds_ep <- be_dataset(d_one, reference_col = "form", reference_value = "R", endpoints = "auclast")$data
+  for (model_type in c("lmer", "nlme", "anova", "isc", "gls")) {
+    expect_error(
+      be_fit_model_single(ds_ep, model_type = model_type),
+      regexp = "Endpoint auclast has 1 subject(s); the bioequivalence comparison needs at least 2.",
+      fixed = TRUE,
+      class = "pknca_error_be_too_few_subjects"
+    )
+  }
+})
+
+test_that("an endpoint with values for only one treatment is an error before any model is fit", {
+  d <- generate_be_parallel(effect = c(R = 0, T = log(1.10)), sd = c(R = 0.20, T = 0.30))
+  d_cmax <- transform(d[d$treatment == "R", ], PPTESTCD = "cmax")
+  expect_error(
+    be_assess(rbind(d, d_cmax), "treatment", "R", c("auclast", "cmax")),
+    regexp = "Endpoint cmax has values only for R; the bioequivalence comparison needs the reference (R) and a test formulation.",
+    fixed = TRUE,
+    class = "pknca_error_be_single_treatment"
+  )
+  d_cmax <- transform(d[d$treatment == "T", ], PPTESTCD = "cmax")
+  expect_error(
+    be_assess(rbind(d, d_cmax), "treatment", "R", c("auclast", "cmax")),
+    regexp = "Endpoint cmax has values only for T; the bioequivalence comparison needs the reference (R) and a test formulation.",
+    fixed = TRUE,
+    class = "pknca_error_be_not_estimable"
+  )
+})
+
+test_that("a mixed model that lme4 cannot fit is a comparison that cannot be estimated", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  # A 2x2 crossover with two subjects has as many observations as fixed effects.
+  d_two <- make_be_df()[1:4, ]
+  err <- expect_error(
+    be_assess(d_two, reference_col = "form", reference_value = "R", endpoints = "auclast"),
+    regexp = "The mixed model (lme4::lmer()) for endpoint auclast could not be fit, so the comparison cannot be estimated.",
+    fixed = TRUE,
+    class = "pknca_error_be_lmer_failed"
+  )
+  expect_s3_class(err, "pknca_error_be_not_estimable")
+  expect_identical(conditionMessage(err$parent), "objective in x0 returns NA")
+  # be_compare() raises it when every framework fails with it.
+  expect_error(
+    expect_warning(
+      be_compare(d_two, reference_col = "form", reference_value = "R", endpoints = "auclast", regulators = "ABE"),
+      class = "pknca_warning_be_skipped_framework"
+    ),
+    class = "pknca_error_be_not_estimable"
+  )
+  # The classed errors of the model formula keep their own class.
+  d <- make_be_df()
+  d$ARM <- d$form
+  expect_error(
+    be_assess(d, reference_col = "form", reference_value = "R", endpoints = "auclast", covariates = "ARM"),
+    class = "pknca_error_be_covariate_aliased"
+  )
+})
+
 test_that("be_dataset stops when a subject has more than one sequence", {
   d <- make_be_df()
   # Subject 2 is in sequence TR.
@@ -865,5 +997,62 @@ test_that("be_compare raises input errors directly instead of skipping every fra
       be_compare(d, "treatment", "Z", "auclast", regulators = regs),
       class = "pknca_error_be_dataset_ref_not_found"
     )
+  )
+})
+
+test_that("be_fit_model_single() refuses a scaling that is not one TRUE or FALSE", {
+  ds <- be_dataset(generate_be_williams(), "treatment", "R", "auclast")
+  expect_error(be_fit_model_single(ds$data, "anova", scaling = NA), class = "pknca_error_be_scaling_invalid")
+  expect_error(be_fit_model_single(ds$data, "anova", scaling = c(TRUE, FALSE)), class = "pknca_error_be_scaling_invalid")
+})
+
+test_that("a BE column given as more than one name is refused, and an empty one is searched for", {
+  d <- generate_be_williams()
+  expect_error(
+    be_dataset(d, "treatment", "R", "auclast", subject = c("subject", "period")),
+    class = "pknca_error_be_column_invalid"
+  )
+  expect_error(
+    be_dataset(d, "treatment", "R", "auclast", period = 1),
+    class = "pknca_error_be_column_invalid"
+  )
+  expect_equal(
+    be_dataset(d, "treatment", "R", "auclast", subject = character(0)),
+    be_dataset(d, "treatment", "R", "auclast")
+  )
+})
+
+test_that("be_fit_model_single() names a scaling it refuses and keeps a number as before", {
+  ds <- be_dataset(generate_be_williams(), "treatment", "R", "auclast")
+  expect_error(
+    be_fit_model_single(ds$data, "anova", scaling = NA),
+    class = "pknca_error_be_scaling_invalid",
+    regexp = "Assertion on 'scaling' failed: Must be TRUE or FALSE (one logical value or number, not NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    be_dataset(generate_be_williams(), "treatment", "R", "auclast", subject = c("subject", "period")),
+    class = "pknca_error_be_column_invalid",
+    regexp = "Assertion on 'subject' failed",
+    fixed = TRUE
+  )
+  expect_equal(
+    be_extract_param(be_fit_model_single(ds$data, "anova", scaling = 1), ds$data),
+    be_extract_param(be_fit_model_single(ds$data, "anova", scaling = TRUE), ds$data)
+  )
+})
+
+test_that("be_dataset() of results without groups looks for the subject column by name", {
+  o_nca <-
+    pk.nca(PKNCAdata(
+      PKNCAconc(data.frame(time = c(0, 1, 2, 4), conc = c(0, 4, 3, 1)), conc ~ time),
+      intervals = data.frame(start = 0, end = 4, cmax = TRUE)
+    ))
+  expect_equal(as_PKNCAconc(o_nca)$columns$subject, character(0))
+  expect_error(
+    be_dataset(o_nca, reference_col = "start", reference_value = 0, endpoints = "cmax"),
+    class = "pknca_error_be_subject_column_not_found",
+    regexp = "tried: USUBJID, subject, Subject, ID, id",
+    fixed = TRUE
   )
 })

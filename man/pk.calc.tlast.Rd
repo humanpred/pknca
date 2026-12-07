@@ -6,7 +6,7 @@
 \title{Determine time of last observed concentration above the limit of
 quantification.}
 \usage{
-pk.calc.tlast(conc, time, check = TRUE)
+pk.calc.tlast(conc, time, check = TRUE, options = list())
 
 pk.calc.tfirst(conc, time, check = TRUE)
 }
@@ -15,7 +15,13 @@ pk.calc.tfirst(conc, time, check = TRUE)
 
 \item{time}{Time of the measurement of the concentrations}
 
-\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
+\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?  For \code{pk.calc.tlast()} and
+\code{pk.calc.clast.obs()} (not \code{pk.calc.tfirst()}), this also applies the
+\code{conc.blq} and \code{conc.na} options (see \code{\link[=clean.conc.blq]{clean.conc.blq()}}) first; with
+\code{check = FALSE}, \code{conc} must already be cleaned.}
+
+\item{options}{List of changes to the default PKNCA options (see
+\code{PKNCA.options()})}
 }
 \value{
 The time of the last (\code{pk.calc.tlast()}) or first
@@ -24,6 +30,11 @@ reason in its "exclude" attribute when no concentration is above zero
 }
 \description{
 \code{NA} will be returned if all \code{conc} are \code{NA} or 0.
+}
+\details{
+A concentration that the \code{conc.blq} or \code{conc.na} option replaces with a
+number counts as a measurement for \code{pk.calc.tlast()}, as it does for the AUC
+and the half-life.
 }
 \section{Functions}{
 \itemize{

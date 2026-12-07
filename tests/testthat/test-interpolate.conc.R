@@ -1100,3 +1100,56 @@ test_that("interp.extrap.conc.dose warns only about the requested times", {
     class = "pknca_warning_interp_extrap_conc_dose"
   )
 })
+
+test_that("extrapolation starts from a BLQ value after Tlast that conc.blq replaces with a number", {
+  conc <- c(0, 5, 9, 12, 10, 5, 1.6, 0)
+  time <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  o <- list(conc.blq = list(first = "keep", middle = "drop", last = 0.5))
+  expect_equal(extrapolate.conc(conc, time, time.out = 30, lambda.z = 0.1, options = o), 0.5 * exp(-0.1 * 6))
+  expect_equal(
+    interp.extrap.conc(conc, time, time.out = c(6, 30), lambda.z = 0.1, options = o),
+    c(interpolate.conc(conc, time, time.out = 6, options = o), 0.5 * exp(-0.1 * 6))
+  )
+  # With the default options, the extrapolation starts from 1.6 at 12
+  expect_equal(extrapolate.conc(conc, time, time.out = 30, lambda.z = 0.1), 1.6 * exp(-0.1 * 18))
+})
+
+test_that("interpolation after a dose ignores earlier doses that have no concentration", {
+  # The doses at 0 and 24 come before any concentration (at 0) or follow one
+  # without a half-life to extrapolate with (at 24), so neither has a
+  # concentration when the time just after the dose at 48 is interpolated
+  args <-
+    list(
+      conc = c(4, 2, 1, 0.5, 3, 1.5), time = c(25, 28, 36, 47.9, 50, 54),
+      route.dose = "extravascular", duration.dose = NA, time.out = 49
+    )
+  method <- "Dose before, concentration after without a dose"
+  # The concentration at the dose at 48 is extrapolated from 47.9, then
+  # interpolated (linear up) to 3 at 50
+  expected <- structure((0.5 * exp(-0.1 * 0.1) + 3) / 2, Method = method)
+  expect_equal(do.call(interp.extrap.conc.dose, c(args, list(time.dose = c(24, 48), lambda.z = 0.1))), expected)
+  expect_equal(do.call(interp.extrap.conc.dose, c(args, list(time.dose = c(0, 24, 48), lambda.z = 0.1))), expected)
+  # Without a half-life, the concentration at the dose at 48 is unknown
+  expect_equal(
+    do.call(interp.extrap.conc.dose, c(args, list(time.dose = c(0, 24, 48)))),
+    structure(NA_real_, Method = method)
+  )
+  # With two doses at the same time, either may have the concentration
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(0, 0.8, 4.4, 1.1), time = c(3, 6, 7, 8), time.dose = c(4, 4),
+      time.out = 4, out.after = TRUE, lambda.z = 0.1, check = FALSE
+    ),
+    structure(0, Method = method)
+  )
+  # Interpolation to a zero after the dose uses the whole profile's Tlast: the
+  # concentration at the dose at 1 (2.8 extrapolated over 1 hour), then log
+  # down to 0 at 5 is linear (a zero end)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(2.8, 0, 2.9, 4.4), time = c(0, 5, 8, 12), time.dose = c(1, 6, 9),
+      time.out = 4, lambda.z = 0.1, check = FALSE
+    ),
+    structure(2.8 * exp(-0.1) * (5 - 4) / (5 - 1), Method = method)
+  )
+})

@@ -162,6 +162,39 @@ test_that("pk.calc.tfirst", {
   )
 })
 
+test_that("tlast and clast.obs count a concentration replaced by the conc.blq or conc.na option", {
+  conc <- c(0, 5, 9, 12, 10, 5, 1.6, 0)
+  time <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  blq_last <- list(conc.blq = list(first = "keep", middle = "drop", last = 0.5))
+  expect_equal(pk.calc.tlast(conc, time, options = blq_last), 24)
+  expect_equal(pk.calc.clast.obs(conc, time, options = blq_last), 0.5)
+  conc_na <- replace(conc, 8, NA)
+  expect_equal(pk.calc.tlast(conc_na, time, options = list(conc.na = 0.5)), 24)
+  expect_equal(pk.calc.clast.obs(conc_na, time, options = list(conc.na = 0.5)), 0.5)
+  # The default options keep a BLQ value after Tlast as 0 and drop a missing one
+  expect_equal(pk.calc.tlast(conc, time), 12)
+  expect_equal(pk.calc.clast.obs(conc, time), 1.6)
+  expect_equal(pk.calc.tlast(conc_na, time), 12)
+  expect_equal(pk.calc.clast.obs(conc_na, time), 1.6)
+  # With check = FALSE, the concentrations are used as given
+  expect_equal(pk.calc.tlast(conc, time, check = FALSE, options = blq_last), 12)
+  expect_equal(pk.calc.clast.obs(conc, time, check = FALSE, options = blq_last), 1.6)
+  # Every value BLQ and replaced:  the last replaced value is Tlast and Clast
+  expect_equal(pk.calc.tlast(c(0, 0, 0), 0:2, options = list(conc.blq = 0.5)), 2)
+  expect_equal(pk.calc.clast.obs(c(0, 0, 0), 0:2, options = list(conc.blq = 0.5)), 0.5)
+  # Every value missing and dropped:  no measurement is left
+  expect_warning(
+    tlast_all_na <- pk.calc.tlast(c(NA, NA), 0:1, options = list(conc.na = "drop")),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(tlast_all_na, structure(NA, exclude = "All concentrations are missing"))
+  expect_warning(
+    clast_all_na <- pk.calc.clast.obs(c(NA, NA), 0:1, options = list(conc.na = "drop")),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(clast_all_na, structure(NA_real_, exclude = "All concentrations are missing"))
+})
+
 test_that("pk.calc.clast.obs", {
   # Ensure that it handles BLQ (0) values correctly
   c1 <- c(0, 1, 2, 0)
@@ -606,7 +639,7 @@ test_that("every cav variant is its AUC divided by the interval duration", {
   # ones), so that a new variant is checked without editing this test
   all_cols <- get.interval.cols()
   not_dn <- grep("[.]dn$", names(all_cols), value = TRUE, invert = TRUE)
-  cav_params <- setdiff(grep("^cav", not_dn, value = TRUE), names(deprecated_renamed_parameters))
+  cav_params <- setdiff(grep("^cav", not_dn, value = TRUE), names(parameter_renames()))
   expect_true(length(cav_params) >= 12)
   auc_of <- vapply(lapply(all_cols[cav_params], `[[`, "formalsmap"), `[[`, "", "auc")
   d_conc <- as.data.frame(datasets::Indometh)[datasets::Indometh$Subject == 1, ]
@@ -639,9 +672,9 @@ test_that("every cav variant is its AUC divided by the interval duration", {
 test_that("cav is deprecated in favor of cav.last, which gives the same value", {
   # Every deprecated name points at a registered replacement that is not
   # itself deprecated
-  expect_equal(deprecated_renamed_parameters[c("cav", "cav.dn")], c(cav = "cav.last", cav.dn = "cav.last.dn"))
-  expect_true(all(deprecated_renamed_parameters %in% names(get.interval.cols())))
-  expect_true(all(names(deprecated_renamed_parameters) %in% names(get.interval.cols())))
+  expect_equal(parameter_renames()[c("cav", "cav.dn")], c(cav = "cav.last", cav.dn = "cav.last.dn"))
+  expect_true(all(parameter_renames() %in% names(get.interval.cols())))
+  expect_true(all(names(parameter_renames()) %in% names(get.interval.cols())))
 
   d_conc <- data.frame(conc = c(0, 2, 4, 3, 1), time = c(0, 1, 2, 4, 8))
   o_conc <- PKNCAconc(d_conc, conc ~ time)
@@ -653,7 +686,7 @@ test_that("cav is deprecated in favor of cav.last, which gives the same value", 
         o_conc, o_dose,
         intervals = data.frame(start = 0, end = 8, cav = TRUE, cav.last = TRUE)
       ),
-    regexp = "deprecated and will be an error in the next minor release.*cav -> cav[.]last",
+    regexp = "deprecated, and the old name keeps working.*cav -> cav[.]last",
     class = "pknca_warning_deprecated_parameter"
   )
   r <- as.data.frame(pk.nca(o_data))
@@ -668,7 +701,7 @@ test_that("cav is deprecated in favor of cav.last, which gives the same value", 
   )
   # No context offers a deprecated name
   it <- pknca_interval_table(start = 0, end = 24, dosing = "single", route = "extravascular", tier = "all")
-  expect_false(any(unlist(it[intersect(names(deprecated_renamed_parameters), names(it))])))
+  expect_false(any(unlist(it[intersect(names(parameter_renames()), names(it))])))
   expect_true(any(it$cav.last))
 })
 
@@ -787,22 +820,68 @@ test_that("pk.calc.swing", {
   )
 })
 
-test_that("pk.calc.ceoi", {
-  expect_equal(pk.calc.ceoi(conc=0:5, time=0:5, duration.dose=1),
-               1,
-               info="Ceoi returns the concentration at the end of the dosing duration")
-  expect_equal(pk.calc.ceoi(conc=0:5, time=0:5, duration.dose=1.5),
-               structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion"),
-               info="Ceoi returns NA if there is no measurement at the end of the dosing duration")
-  expect_equal(pk.calc.ceoi(conc=0:5, time=0:5, duration.dose=NA),
-               structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)"),
-               info="Ceoi returns NA if there is no dosing duration")
+test_that("pk.calc.ceoi gives a clear error for more than one dose row (#695)", {
+  expect_error(
+    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = c(1, 2)),
+    regexp = "single dose duration per interval",
+    class = "pknca_error_ceoi_multiple_doses"
+  )
+})
+
+test_that("pk.calc.ceoi is unchanged for a single infusion", {
+  expect_equal(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 1), 1,
+    info="Ceoi returns the concentration at the end of the dosing duration"
+  )
+  expect_equal(pk.calc.ceoi(conc = c(1, 2, 3), time = c(0, 1, 2), duration.dose = 2), 3)
+  expect_equal(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 1.5),
+    structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = c(0, 10, NA, 30), time = 0:3, duration.dose = 2),
+    structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = NA),
+    structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)")
+  )
+})
+
+test_that("pk.nca() explains the ceoi error for more than one dose row (#695)", {
+  o_conc <- data.frame(ID = 1, time = c(0, 1, 2, 3, 4, 6), conc = c(0, 5, 8, 10, 6, 3))
+  o_dose <- data.frame(ID = 1, time = c(0, 1), dose = c(100, 200), duration = c(1, 2))
+  err <- tryCatch(
+    suppressMessages(pk.nca(PKNCAdata(
+      PKNCAconc(o_conc, conc ~ time | ID),
+      PKNCAdose(o_dose, dose ~ time | ID, duration = "duration"),
+      intervals = data.frame(start = 0, end = Inf, ceoi = TRUE)
+    ))),
+    error = function(e) e
+  )
+  expect_match(conditionMessage(err), "single dose duration per interval")
+  expect_false(grepl("report a bug", conditionMessage(err), fixed = TRUE))
+})
+
+test_that("pk.calc.ceoi requires a non-negative duration", {
+  expect_error(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = -1),
+    regexp = "non-negative",
+    class = "pknca_error_ceoi_negative_duration"
+  )
+  # Zero (a bolus) is valid, and is matched at time 0
+  expect_equal(pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 0), 0)
+  # NA keeps its existing behaviour
+  expect_equal(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = NA),
+    structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)")
+  )
 })
 
 test_that("pk.calc.aucabove", {
   expect_equal(
     pk.calc.aucabove(conc = c(0:5, 1), time = 0:6, conc_above = 2),
-    pk.calc.auc.all(conc = c(0, 0, 0, 1:3, 0), time = 0:6)
+    structure(4.5 + (3 - 2*log(5/2))/log(5), method = "AUC: lin up/log down")
   )
 
   expect_equal(
@@ -866,6 +945,90 @@ test_that("pk.calc.cstart", {
     pk.calc.cstart(1:5, c(0, 0:3), 0),
     regexp = "Assertion on 'time' failed: Contains duplicated values, position 2."
   )
+})
+
+test_that("pk.calc.aucabove interpolates when the threshold is crossed (issue 696)", {
+  aucabove <- function(...) as.numeric(pk.calc.aucabove(...))
+  expect_equal(aucabove(conc = c(12, 8), time = 0:1, conc_above = 10, method = "linear"), 0.5)
+  expect_equal(aucabove(conc = c(8, 12), time = 0:1, conc_above = 10, method = "linear"), 0.5)
+  expect_equal(
+    aucabove(conc = c(12, 8), time = 0:1, conc_above = 10, method = "lin up/log down"),
+    (2 - 10*log(12/10))/log(12/8)
+  )
+  expect_equal(
+    aucabove(conc = c(20, 15), time = 0:1, conc_above = 10, method = "lin up/log down"),
+    5/log(20/15) - 10
+  )
+})
+
+test_that("pk.calc.aucabove matches numerical integration with several crossings (issue 696)", {
+  conc <- c(0, 6, 1, 8, 5, 3, 7, 2, 0.5, 0)
+  time <- c(0, 1, 2, 4, 5, 8, 9, 12, 16, 24)
+  width <- 0.001
+  time_mid <- seq(width/2, 24, by = width)
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    conc_mid <-
+      interp.extrap.conc(
+        conc = conc, time = time, time.out = time_mid, method = method, auc.type = "AUCall"
+      )
+    for (conc_above in c(0, 2, 4.5, 7.5)) {
+      expect_equal(
+        as.numeric(pk.calc.aucabove(conc = conc, time = time, conc_above = conc_above, method = method)),
+        sum(pmax(as.numeric(conc_mid) - conc_above, 0))*width,
+        tolerance = 1e-5,
+        info = paste(method, conc_above)
+      )
+    }
+    expect_equal(
+      pk.calc.aucabove(conc = conc, time = time, conc_above = 0, method = method),
+      pk.calc.auc.all(conc = conc, time = time, method = method)
+    )
+  }
+})
+
+test_that("pk.calc.aucabove keeps measured values below the threshold (issue 696)", {
+  aucabove <- function(...) as.numeric(pk.calc.aucabove(...))
+  expect_equal(
+    aucabove(conc = c(0, 4, 1, 4, 0), time = 0:4, conc_above = 2, method = "linear"),
+    1 + 2*2/3
+  )
+  expect_equal(
+    aucabove(conc = c(0, 4, NA, 4, 0), time = 0:4, conc_above = 2, method = "linear"),
+    5
+  )
+  expect_equal(
+    aucabove(conc = c(0, 4, 4, 0), time = 0:3, conc_above = 2, method = "linear", interval = c(0, 2)),
+    2.5
+  )
+  expect_equal(
+    aucabove(conc = c(0, 10, 10, 5), time = 0:3, conc_above = 2, method = "lin-log"),
+    3.2 + 8 + 5/log(2) - 2
+  )
+})
+
+test_that("pk.calc.aucabove works with negative values (issue 696)", {
+  aucabove <- function(...) as.numeric(pk.calc.aucabove(...))
+  for (method in c("linear", "lin up/log down")) {
+    expect_equal(
+      aucabove(conc = c(-5, 5, -5), time = 0:2, conc_above = 0, method = method), 2.5,
+      info = method
+    )
+    expect_equal(
+      aucabove(conc = c(-1, -3), time = 0:1, conc_above = -2, method = method), 0.25,
+      info = method
+    )
+    expect_equal(
+      aucabove(conc = c(0, 0, 0), time = 0:2, conc_above = -5, method = method), 10,
+      info = method
+    )
+  }
+})
+
+test_that("pk.calc.aucabove is zero when nothing is above the threshold", {
+  zero <- structure(0, exclude = "DO NOT EXCLUDE")
+  expect_equal(pk.calc.aucabove(conc = c(1, 2, 1), time = 0:2, conc_above = 5), zero)
+  expect_equal(pk.calc.aucabove(conc = c(2, 2, 2), time = 0:2, conc_above = 2), zero)
+  expect_equal(pk.calc.aucabove(conc = c(0, 0, 0), time = 0:2, conc_above = 5), zero)
 })
 
 test_that("pk.calc.aucabove rejects non-finite conc_above", {
@@ -932,6 +1095,18 @@ test_that("count.conc and count.conc.measured count imputed concentrations by va
   # A fabricated minimum is above the limit of quantification, so it is counted
   # by both even though it was not measured at that time
   expect_equal(counts("start_cmin"), c(conc = 7, measured = 7))
+})
+
+test_that("ceoi refuses a dose duration that is not one number", {
+  expect_error(
+    pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = numeric(0)),
+    class = "pknca_error_duration_dose_invalid"
+  )
+  expect_error(
+    pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = c(1, 2)),
+    class = "pknca_error_duration_dose_invalid"
+  )
+  expect_equal(pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = 1), 5)
 })
 
 test_that("swing in pk.nca() with every concentration missing is NA", {
@@ -1106,7 +1281,7 @@ test_that("every registered parameter gives a reason with each NA in pk.nca()", 
   not_exercised <- c(
     "ae", "fe", "volpk", "ertlst", "ermax", "ertmax", "erint", "erlst",
     grep("^clr[.]", parameters, value = TRUE),
-    grep("^(f|ratio)[.]", parameters, value = TRUE),
+    grep("^(f|ratio|mr)[.]", parameters, value = TRUE),
     "time.above", "time_above"
   )
   expect_true(all(not_exercised %in% parameters))
@@ -1185,4 +1360,28 @@ test_that("a dose-normalized zero over a zero dose stays NaN and says why", {
 
 test_that("ctrough for an interval with no finite end says so", {
   expect_equal(pk.calc.ctrough(1:5, 0:4, Inf), structure(NA_real_, exclude = "The interval has no finite end"))
+})
+
+test_that("ceoi names the input it refuses and keeps what gave a value", {
+  # Several durations are several dose rows, which has its own message
+  expect_error(
+    pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = c(1, 2)),
+    class = "pknca_error_duration_dose_invalid",
+    regexp = "pk.calc.ceoi() requires a single dose duration per interval, but 2 were supplied.",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = numeric(0)),
+    class = "pknca_error_duration_dose_invalid",
+    regexp = "Assertion on 'duration.dose' failed: Must have length 1.",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = 1, check = logical(0)),
+    class = "pknca_error_check_invalid",
+    regexp = "Assertion on 'check' failed: Must be TRUE or FALSE (one value, not NA).",
+    fixed = TRUE
+  )
+  # What gave a value still gives it:  a logical duration is a number
+  expect_equal(pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = TRUE), 5)
 })

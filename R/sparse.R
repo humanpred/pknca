@@ -253,7 +253,9 @@ sparse_pk_weighted <- function(sparse_pk) {
 #' @param lambda.z The elimination rate of the mean profile
 #' @param lambda.z.time.first,lambda.z.time.last,lambda.z.n.points The first
 #'   and last time and the number of points of the half-life fit to the mean
-#'   profile (used with `lambda_z_se = "delta"`)
+#'   profile (used with `lambda_z_se = "delta"`).  When `lambda.z.n.points` is
+#'   `NA`, the estimate is returned with the standard error and degrees of
+#'   freedom `NA` and a `pknca_warning_sparse_lambda_z_points` warning.
 #' @returns A list with the `estimate`, its standard error (`se`), the
 #'   degrees of freedom (`df`), and the method used for \eqn{C_0}
 #'   (`c0_method`, `NA` when \eqn{C_0} was not back-extrapolated)
@@ -371,6 +373,13 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
           times <= lambda.z.time.last + tolerance &
           means > 0
       )
+    if (is.na(lambda.z.n.points)) {
+      rlang::warn(
+        "The number of half-life points is missing, so the delta-method standard error is not calculated",
+        class = "pknca_warning_sparse_lambda_z_points"
+      )
+      return(list(estimate = estimate, se = NA_real_, df = NA_real_, c0_method = c0$method))
+    }
     if (length(idx_hl) != lambda.z.n.points) {
       rlang::warn(
         sprintf(
@@ -841,8 +850,7 @@ add.interval.col(
   pptestcd_cdisc="AUCLST",
   pptest_cdisc="AUC to Last Nonzero Conc",
   formula="$AUC_{\\text{sparse}} = \\sum_k \\frac{\\bar{C}_k + \\bar{C}_{k+1}}{2} \\Delta t_k$",
-  formula_note="Linear trapezoidal using population mean concentrations",
-  tier = "common")
+  formula_note="Linear trapezoidal using population mean concentrations")
 
 add.interval.col(
   "sparse_auc_se",
@@ -853,14 +861,12 @@ add.interval.col(
   desc="SE of sparse AUC to last conc above LOQ",
   depends="sparse_auclast",
   # No CDISC PKPARMCD code exists for the standard error of a PK parameter
-  # (real submissions carry this in SUPPPP, not as its own PP record); kept
-  # as a sponsor-defined code despite the "common" tier -- see the
-  # pknca_cdisc_codes() gap list.
+  # (real submissions carry this in SUPPPP, not as its own PP record), so this
+  # is a sponsor-defined code.
   pptestcd_cdisc="SPARSEAS",
   pptest_cdisc="Sparse AUClast standard error",
   formula="$SE(AUC_{\\text{sparse}}) = \\sqrt{\\sum_{i,j} w_i w_j \\hat{\\sigma}_{ij} / n}$",
-  formula_note="Variance from weighted covariance across subjects (Nedelman and Jia 1998, Holder 2001)",
-  tier = "common")
+  formula_note="Variance from weighted covariance across subjects (Nedelman and Jia 1998, Holder 2001)")
 
 add.interval.col(
   "sparse_auc_df",
@@ -938,8 +944,9 @@ warn_deprecated_parameter_names <- function(requested, replacements, notes = cha
   note <- ifelse(deprecated %in% names(notes), notes[deprecated], "")
   rlang::warn(
     sprintf(
-      "%s deprecated and will be an error in the next minor release of PKNCA; use %s instead:\n%s",
+      "%s deprecated, and %s; use %s instead:\n%s",
       ngettext(length(deprecated), msg1="This NCA parameter is", msg2="These NCA parameters are"),
+      ngettext(length(deprecated), msg1="the old name keeps working", msg2="the old names keep working"),
       ngettext(length(deprecated), msg1=new_name[1], msg2=new_name[2]),
       paste0("  ", deprecated, " -> ", replacements[deprecated], note, collapse = "\n")
     ),

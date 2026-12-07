@@ -198,6 +198,20 @@ assert_lambdaz <- function(lambda.z, any.missing = TRUE, .var.name = checkmate::
   assert_numeric_between(x = lambda.z, lower = 0, any.missing = any.missing, .var.name = .var.name, finite = TRUE)
 }
 
+# Stop with the classed error `class` when `check_result`, the result of a
+# checkmate check_*() function, is not TRUE.  The message is checkmate's, so the
+# error reads as checkmate's assert_*() would, and a test can match the class.
+abort_check <- function(check_result, .var.name, class, call = rlang::caller_env()) {
+  if (!isTRUE(check_result)) {
+    rlang::abort(
+      message = sprintf("Assertion on '%s' failed: %s.", .var.name, check_result),
+      class = class,
+      call = call
+    )
+  }
+  invisible(TRUE)
+}
+
 #' Assert that a value is a valid AUC method
 #'
 #' @param method The method for integration (one of 'lin up/log down',
@@ -216,16 +230,24 @@ assert_param_name <- function(param) {
   checkmate::assert_character(param, any.missing = FALSE, min.chars = 1)
   missing_param <- setdiff(param, names(get.interval.cols()))
   if (length(missing_param) > 0) {
+    refusals <- parameter_rule_refusals(missing_param)
     rlang::abort(
-      sprintf(
-        ngettext(
-          length(missing_param),
-          msg1 = "%s is not a valid PKNCA parameter name",
-          msg2 = "%s are not valid PKNCA parameter names"
+      paste0(
+        sprintf(
+          ngettext(
+            length(missing_param),
+            msg1 = "%s is not a valid PKNCA parameter name",
+            msg2 = "%s are not valid PKNCA parameter names"
+          ),
+          paste(missing_param, collapse = ", ")
         ),
-        paste(missing_param, collapse = ", ")
+        if (length(refusals) > 0) paste0("  ", paste(refusals, collapse = "  "))
       ),
-      class = "pknca_error_invalid_param_name"
+      class =
+        c(
+          if (length(refusals) > 0) "pknca_error_parameter_rule_ineligible",
+          "pknca_error_invalid_param_name"
+        )
     )
   }
   param
@@ -337,4 +359,92 @@ assert_unit <- function(unit, data) {
     # stricter.
     rlang::abort(unit_col, class = "pknca_error_invalid_unit")
   }
+}
+
+# Stop with the classed error `class` when `invalid` is TRUE, saying what
+# `arg` (the argument as the user gave it) must be.  The checks of the simple
+# calculation functions refuse only the inputs that already failed on R 4.3 and
+# later before the checks were added, so a call that returned a value there
+# keeps returning it.
+abort_invalid <- function(invalid, arg, requirement, class, call = rlang::caller_env()) {
+  abort_check(if (isTRUE(invalid)) requirement else TRUE, arg, class = class, call = call)
+}
+
+# Is `x` one value that the code using it can take as a condition:  `if (x)`,
+# `if (!x)`, or `x && y` (`uses`)?  The rules are written out from what R does
+# with one value, which is the same from R 4.1 on, so the values refused are
+# the ones that stop with an R error.  A value that is not one value is
+# refused on every R version (R before 4.3 used the first element of a longer
+# value in some of these uses).  One NA of any type is accepted with `na_ok`.
+is_condition_value <- function(x, uses = "if", na_ok = FALSE) {
+  if (na_ok && length(x) == 1 && !is.list(x) && isTRUE(is.na(x))) {
+    return(TRUE)
+  }
+  all(vapply(X = uses, FUN = condition_use_accepts, FUN.VALUE = TRUE, x = x))
+}
+
+# Does one use of a condition (see is_condition_value()) accept `x`?
+condition_use_accepts <- function(use, x) {
+  switch(
+    use,
+    "if" = condition_if_accepts(x),
+    not = condition_not_accepts(x),
+    and = condition_and_accepts(x)
+  )
+}
+
+# The text that `if ()` reads as TRUE or FALSE (R's `StringTrue()` and
+# `StringFalse()`); `if ()` refuses any other text
+condition_text_values <- c("TRUE", "true", "True", "T", "FALSE", "false", "False", "F")
+
+# The types that `if ()` and `&&` read as a number
+condition_number_types <- c("logical", "integer", "double", "complex")
+
+# `if (x)`:  one value that is not NA, of a number type (whatever its class, so
+# a Date and a factor, read by its code, are accepted), raw, or one of
+# `condition_text_values`.  A list, a data frame included, is refused.
+condition_if_accepts <- function(x) {
+  if (!is.atomic(x) || length(x) != 1) {
+    FALSE
+  } else if (is.character(x)) {
+    x %in% condition_text_values
+  } else if (is.raw(x)) {
+    TRUE
+  } else {
+    typeof(x) %in% condition_number_types && !is.na(unclass(x))
+  }
+}
+
+# `if (!x)`:  `!` refuses text and a list, and a value with a class (a Date, a
+# factor, a difftime) has a `!` that refuses it, except a data frame of one
+# row and one column, whose `!` is that of its column.  `if ()` then refuses
+# NA.
+condition_not_accepts <- function(x) {
+  if (is.data.frame(x)) {
+    identical(dim(x), c(1L, 1L)) && condition_not_accepts(x[[1]])
+  } else {
+    !is.object(x) && is.atomic(x) && length(x) == 1 &&
+      typeof(x) %in% c(condition_number_types, "raw") && !is.na(x)
+  }
+}
+
+# `x && y`:  one value of a number type that is not a factor; text and raw are
+# refused.  NA is accepted (`NA && y` is not an error); the `if ()` that uses
+# the result refuses it.
+condition_and_accepts <- function(x) {
+  is.atomic(x) && length(x) == 1 && !is.factor(x) && typeof(x) %in% condition_number_types
+}
+
+# The c0 and AUXC of an IV correction, checked where they are used:  a value
+# that is text or a list cannot be added to an AUC
+abort_invalid_auxciv_values <- function(c0, auxc, auxc_name, call) {
+  abort_invalid(
+    is.character(c0) && !is.na(c0), "c0", "Must be one number (or NA)",
+    class = "pknca_error_c0_invalid", call = call
+  )
+  abort_invalid(
+    (is.character(auxc) && !(length(auxc) == 1 && is.na(auxc))) || (is.list(auxc) && !is.data.frame(auxc)), auxc_name,
+    "Must be a number (or NA)",
+    class = "pknca_error_auxc_invalid", call = call
+  )
 }
