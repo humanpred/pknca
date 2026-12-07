@@ -464,6 +464,54 @@ test_that("auc_type = \"all\" with the common tier gives the AUCall counterparts
   )
 })
 
+test_that("clast_type = \"pred\" gives the predicted twins of the observed parameters", {
+  # The common tier is classified on the observed basis, so the predicted twins
+  # come from the common observed ones, in every context
+  for (dosing in pknca_dosing()) {
+    for (route in pknca_routes()) {
+      info <- paste(dosing, route)
+      obs <-
+        if (dosing == "single") {
+          c("aucinf.obs", "aucpext.inf.obs", "cl.inf.obs")
+        } else {
+          c("aucint.inf.obs", "cl.int.inf.obs")
+        }
+      params_obs <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
+      params_pred <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, clast_type = "pred"))
+      expect_equal(setdiff(params_obs, params_pred), obs, info = info)
+      expect_equal(setdiff(params_pred, params_obs), sort(sub("inf.obs", "inf.pred", obs, fixed = TRUE)), info = info)
+      # Both choices of basis at once
+      params_both <-
+        params_of_all(
+          pknca_interval_table(0, 24, dosing = dosing, route = route, clast_type = "pred", auc_type = "all")
+        )
+      basis_last <- if (dosing == "single") "auclast" else "aucint.last"
+      expect_equal(setdiff(params_obs, params_both), sort(c(basis_last, obs)), info = info)
+    }
+  }
+})
+
+test_that("a parameter built on the other clast_type is not given beside its twin", {
+  # `aucpext.inf.*` and the multiple-dose MRT and Vss are each built on AUClast
+  # or the single-dose AUCs as well as an extrapolation, so they reach the
+  # chosen basis through more than one AUC
+  for (dosing in pknca_dosing()) {
+    for (route in pknca_routes()) {
+      info <- paste(dosing, route)
+      params_obs <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, tier = "all"))
+      params_pred <-
+        params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, tier = "all", clast_type = "pred"))
+      expect_equal(grep("inf.pred", params_obs, fixed = TRUE, value = TRUE), character(), info = info)
+      expect_equal(grep("inf.obs", params_pred, fixed = TRUE, value = TRUE), character(), info = info)
+      expect_true("aucpext.inf.pred" %in% params_pred || dosing != "single", info = info)
+    }
+  }
+  # Asked for by name, a twin is still given
+  expect_true(
+    "aucpext.inf.obs" %in% params_of_all(pknca_interval_table(0, 24, clast_type = "pred", include = "aucpext.inf.obs"))
+  )
+})
+
 test_that("an interval ending at infinity gets no parameter that needs a finite end", {
   finite <- params_of_all(pknca_interval_table(0, 24, dosing = "steady_state", tier = "all"))
   infinite <- params_of_all(pknca_interval_table(0, Inf, dosing = "steady_state", tier = "all"))

@@ -901,11 +901,15 @@ the generated intervals:
   default, or `"all"`) to build an interval on AUCall (`aucall` or
   `aucint.all` and the parameters calculated from it; with the default `tier =
   "common"`, `aucall` or `aucint.all` takes the place of `auclast` or
-  `aucint.last`), and an interval that
-  ends at infinity no longer gets parameters that need a finite end (an
-  average concentration, which would be zero, or a parameter that applies only
-  to repeated dosing); asking for one of them with `include` gives the classed
-  warning `pknca_warning_interval_include_finite_end` (@billdenney).
+  `aucint.last`).  With `clast_type = "pred"`, the parameters extrapolated from
+  the predicted last concentration take the place of their observed twins in
+  either tier (`aucinf.pred`, `aucpext.inf.pred`, and `cl.inf.pred` in the
+  common tier for a single dose), and neither tier gives both twins.  An
+  interval that ends at infinity no longer gets parameters that need a finite
+  end (an average concentration, which would be zero, or a parameter that
+  applies only to repeated dosing); asking for one of them with `include` gives
+  the classed warning `pknca_warning_interval_include_finite_end`
+  (@billdenney).
 * `PKNCAconc()` has a new `frac_unbound` argument: a value or the name of a
   column, greater than 0 and at most 1, with `NA` where fraction unbound does
   not apply (for example, urine).  When it is given, `pk.nca()` calculates the

@@ -59,7 +59,10 @@ both is an error.}
 \code{\link[=pknca_presets]{pknca_presets()}}.  Arguments given explicitly override the preset.}
 
 \item{clast_type}{Should the extrapolation to infinity use the observed
-(\code{"obs"}) or predicted (\code{"pred"}) last concentration?}
+(\code{"obs"}) or predicted (\code{"pred"}) last concentration?  With \code{"pred"}, each
+parameter extrapolated from the observed last concentration is replaced by
+its twin from the predicted one (\code{aucinf.pred} for \code{aucinf.obs},
+\code{cl.inf.pred} for \code{cl.inf.obs}), in either tier.}
 
 \item{auc_type}{Is the AUC over the observations the AUC to the last
 measurable concentration (\code{"last"}, giving \code{auclast} or \code{aucint.last} and

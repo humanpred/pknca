@@ -195,21 +195,56 @@ context_parameters <- function(dosing, route, sample_type, tier, auc_basis) {
   params[!(params %in% basis_dependent) | params %in% chosen | params %in% multiple_dose]
 }
 
-# The common tier is classified on the AUClast basis:  the AUCall parameters are
-# in the uncommon tier.  On the AUCall basis, the common parameters are the
-# AUCall counterparts of the common AUClast-basis ones (`aucall` for `auclast`,
-# `aucint.all` for `aucint.last`), where the context can calculate them.
-common_all_basis_counterparts <- function(dosing, route, sample_type, clast_type, available) {
-  basis_last <- context_auc_basis(dosing = dosing, clast_type = clast_type, auc_type = "last")
-  params_last <-
+# The two choices of AUC basis, each as the name part that differs between its
+# alternatives:  AUClast or AUCall, and the extrapolation to infinity from the
+# observed or the predicted last concentration
+basis_name_parts <- function(auc_type, clast_type) {
+  list(
+    auc = c(from = if (auc_type == "last") "all" else "last", to = auc_type),
+    clast = c(
+      from = if (clast_type == "obs") "inf.pred" else "inf.obs",
+      to = paste0("inf.", clast_type)
+    )
+  )
+}
+
+# The name of each parameter on the chosen basis.  Only a parameter calculated
+# from an AUC root of the other alternative is renamed, so a name that merely
+# contains "last" (`tlast`, `clast.obs`) is left alone.
+basis_twin_names <- function(params, auc_type, clast_type) {
+  families <- auc_basis_families()
+  ret <- stats::setNames(params, params)
+  for (part in basis_name_parts(auc_type = auc_type, clast_type = clast_type)) {
+    roots <- names(families)[endsWith(names(families), part[["from"]])]
+    on_roots <- unique(unlist(families[roots]))
+    rename <- ret %in% on_roots & grepl(part[["from"]], ret, fixed = TRUE)
+    ret[rename] <- sub(part[["from"]], part[["to"]], ret[rename], fixed = TRUE)
+  }
+  ret
+}
+
+# The parameters built on the other alternative of a basis whose twin on the
+# chosen basis is a parameter too, such as `aucpext.inf.obs` (built on AUClast
+# and AUCinf,obs) when the extrapolation uses the predicted last concentration
+basis_twin_duplicates <- function(params, auc_type, clast_type) {
+  twins <- basis_twin_names(params, auc_type = auc_type, clast_type = clast_type)
+  params[twins != params & twins %in% names(get.interval.cols())]
+}
+
+# The common tier is classified on the AUClast and AUCinf,obs basis:  the
+# AUCall and AUCinf,pred parameters are in the uncommon tier.  On another basis,
+# the common parameters are the twins of the common ones on that basis
+# (`aucall` for `auclast`, `cl.inf.pred` for `cl.inf.obs`), where the context
+# can calculate them.
+common_basis_counterparts <- function(dosing, route, sample_type, auc_type, clast_type, available) {
+  basis_default <- context_auc_basis(dosing = dosing, clast_type = "obs", auc_type = "last")
+  params_default <-
     context_parameters(
       dosing = dosing, route = route, sample_type = sample_type,
-      tier = "common", auc_basis = basis_last
+      tier = "common", auc_basis = basis_default
     )
-  families <- auc_basis_families()
-  on_last <- intersect(params_last, unlist(families[intersect(basis_last, names(families))]))
-  on_last <- on_last[grepl("last", on_last, fixed = TRUE)]
-  intersect(sub("last", "all", on_last, fixed = TRUE), available)
+  twins <- basis_twin_names(params_default, auc_type = auc_type, clast_type = clast_type)
+  intersect(unname(twins[twins != params_default]), available)
 }
 
 # Turn `include`/`exclude` into parameter names.  A concept expands to the
@@ -273,7 +308,10 @@ resolve_selection <- function(x, available, arg_name) {
 #' @param preset A named set of arguments to start from; see
 #'   [pknca_presets()].  Arguments given explicitly override the preset.
 #' @param clast_type Should the extrapolation to infinity use the observed
-#'   (`"obs"`) or predicted (`"pred"`) last concentration?
+#'   (`"obs"`) or predicted (`"pred"`) last concentration?  With `"pred"`, each
+#'   parameter extrapolated from the observed last concentration is replaced by
+#'   its twin from the predicted one (`aucinf.pred` for `aucinf.obs`,
+#'   `cl.inf.pred` for `cl.inf.obs`), in either tier.
 #' @param auc_type Is the AUC over the observations the AUC to the last
 #'   measurable concentration (`"last"`, giving `auclast` or `aucint.last` and
 #'   what follows from it) or AUCall (`"all"`, giving `aucall` or
@@ -370,13 +408,15 @@ pknca_interval_table <- function(start, end,
       dosing = dosing, route = route, sample_type = sample_type,
       tier = tier, auc_basis = auc_basis
     )
-  if (identical(tier, "common") && identical(auc_type, "all")) {
+  # A parameter whose twin on the chosen basis exists would duplicate it
+  params <- setdiff(params, basis_twin_duplicates(params, auc_type = auc_type, clast_type = clast_type))
+  if (identical(tier, "common") && !(identical(auc_type, "last") && identical(clast_type, "obs"))) {
     params <-
       union(
         params,
-        common_all_basis_counterparts(
+        common_basis_counterparts(
           dosing = dosing, route = route, sample_type = sample_type,
-          clast_type = clast_type, available = available
+          auc_type = auc_type, clast_type = clast_type, available = available
         )
       )
   }
