@@ -21,6 +21,11 @@
 #' interpretation of results, align collection start and end times with
 #' interval boundaries.
 #'
+#' A group without an interval or without concentration data in an interval
+#' (for example, placebo) gives a warning and no results.  When there are no
+#' intervals, or no group gives any results, `pk.nca()` stops with an error of
+#' class `pknca_error_no_results`.
+#'
 #' @param data A PKNCAdata object
 #' @param verbose Indicate, by `message()`, the current state of calculation.
 #' @returns A `PKNCAresults` object.
@@ -28,6 +33,30 @@
 #'   [as.data.frame.PKNCAresults()], [exclude()]
 #' @export
 pk.nca <- function(data, verbose=FALSE) {
+  # PKNCAdata() refuses a table with no intervals, but set_intervals() and
+  # direct assignment can give one
+  if (inherits(data, "PKNCAdata") && nrow(data$intervals) == 0) {
+    rlang::abort("No intervals given, so no NCA results can be calculated.", class = "pknca_error_no_results")
+  }
+  ret <- pk_nca_run(data = data, verbose = verbose)
+  if (nrow(ret$result) == 0) {
+    rlang::abort(
+      "No NCA results were calculated for any group; the warnings above say why for each group.",
+      class = "pknca_error_no_results"
+    )
+  }
+  ret
+}
+
+#' Compute NCA parameters, allowing a result with no rows
+#'
+#' The half-life helpers calculate only the half-life intervals, which may
+#' have no data.
+#' @inheritParams pk.nca
+#' @returns A `PKNCAresults` object, possibly with no result rows
+#' @keywords Internal
+#' @noRd
+pk_nca_run <- function(data, verbose=FALSE) {
   assert_PKNCAdata(data)
   # PKNCAdose() refused a negative dose amount; a mutate() or join on the
   # dose data afterwards may have made one

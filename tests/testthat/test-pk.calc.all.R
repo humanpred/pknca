@@ -19,9 +19,11 @@ test_that("pk.nca", {
   # but we want to ensure that users cannot cause this error by playing in the
   # internals.
   mydata.failure$intervals <- data.frame()
-  expect_warning(myresult.failure <- pk.nca(mydata.failure),
-                 regexp="No intervals given; no calculations will be done.",
-                 info="An empty result is returned if there are no intervals")
+  expect_error(
+    pk.nca(mydata.failure),
+    class = "pknca_error_no_results",
+    regexp = "No intervals given, so no NCA results can be calculated."
+  )
 
   tmpconc <- generate.conc(2, 1, 0:24)
   tmpdose <- generate.dose(tmpconc)
@@ -217,11 +219,13 @@ test_that("pk.nca warnings", {
   tmpdose <- generate.dose(tmpconc)
   myconc <- PKNCAconc(tmpconc, formula=conc~time)
   mydose <- PKNCAdose(tmpdose, formula=dose~time)
-  mydata <- PKNCAdata(myconc, mydose, intervals=data.frame(start=24, end=48, cmax=TRUE))
+  # The first interval has data, so the second only warns
+  mydata <- PKNCAdata(myconc, mydose, intervals=data.frame(start=c(0, 24), end=c(4, 48), cmax=TRUE))
   expect_warning(
-    pk.nca(mydata),
-    regexp="No data for interval"
+    myresult <- pk.nca(mydata),
+    regexp="Error with interval start=24, end=48: No data for interval"
   )
+  expect_equal(as.data.frame(myresult)$start, 0)
 })
 
 test_that("pk.nca.interval errors", {
@@ -667,6 +671,20 @@ test_that("No interval requested (e.g. for placebo)", {
   tmpdose <- generate.dose(tmpconc)
   myconc <- PKNCAconc(tmpconc, formula=conc~time|treatment+ID)
   mydose <- PKNCAdose(tmpdose, formula=dose~time|treatment+ID)
+  # A group without an interval warns and is left out of the results
+  mydata_one <-
+    PKNCAdata(
+      myconc, mydose,
+      intervals=data.frame(ID=1, start=0, end=24, cmax=TRUE)
+    )
+  expect_warning(
+    myresult_one <- pk.nca(mydata_one),
+    class = "pknca_warning_no_intervals",
+    regexp = "treatment=Trt 1; ID=2: No intervals for data"
+  )
+  expect_equal(as.data.frame(myresult_one)$ID, 1)
+  # When no group has an interval, the warnings for each group are followed by
+  # an error
   mydata <-
     PKNCAdata(
       myconc, mydose,
@@ -675,17 +693,37 @@ test_that("No interval requested (e.g. for placebo)", {
           treatment="Trt 3", start=0, end=24, cmax=TRUE
         )
     )
-  expect_warning(expect_warning(expect_warning(expect_warning(
-    myresult <- pk.nca(mydata),
-    class = "pknca_warning_no_intervals"),
-    class = "pknca_warning_no_intervals"),
-    class = "pknca_warning_no_conc_data"),
-    class = "pknca_warning_no_results"
+  expect_error(
+    expect_warning(expect_warning(expect_warning(expect_warning(
+      pk.nca(mydata),
+      class = "pknca_warning_no_intervals"),
+      class = "pknca_warning_no_intervals"),
+      class = "pknca_warning_no_conc_data"),
+      class = "pknca_warning_no_results"
+    ),
+    class = "pknca_error_no_results",
+    regexp = "No NCA results were calculated for any group; the warnings above say why for each group.",
+    fixed = TRUE
   )
-  expect_equal(
-    nrow(as.data.frame(myresult)),
-    0,
-    info="No rows were generated when no intervals applied"
+})
+
+test_that("pk.nca() errors when no interval has data in any group", {
+  d_conc <- data.frame(id = 1, time = 0:4, conc = c(0, 5, 4, 3, 2))
+  d_dose <- data.frame(id = 1, time = 0, dose = 1)
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id), PKNCAdose(d_dose, dose ~ time | id),
+      intervals = data.frame(start = 10, end = 20, cmax = TRUE)
+    )
+  expect_error(
+    expect_warning(
+      pk.nca(o_data),
+      class = "pknca_warning_no_data_for_interval",
+      regexp = "Error with interval start=10, end=20: No data for interval"
+    ),
+    class = "pknca_error_no_results",
+    regexp = "No NCA results were calculated for any group; the warnings above say why for each group.",
+    fixed = TRUE
   )
 })
 
