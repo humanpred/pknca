@@ -1363,3 +1363,24 @@ test_that("volpk is reported in the collected volume units", {
   expect_equal(res$PPORRESU[res$PPTESTCD == "volpk"], "ng/(ng/mL)")
   expect_equal(res$PPORRESU[res$PPTESTCD == "ae"], "ng")
 })
+
+test_that("volpk takes its units per group from unit columns", {
+  d_conc <-
+    data.frame(
+      analyte = rep(c("A", "B"), each = 2), subject = 1, time = c(4, 8), duration = 4,
+      conc = c(100, 50), vol = c(1, 2),
+      cu = rep(c("ng/mL", "ug/L"), each = 2), au = rep(c("ng", "ug"), each = 2)
+    )
+  o_conc <-
+    PKNCAconc(
+      d_conc, conc ~ time | subject / analyte, volume = "vol", duration = "duration",
+      concu = "cu", amountu = "au", timeu = "h"
+    )
+  o_dose <- PKNCAdose(data.frame(subject = 1, time = 0, dose = 1), dose ~ time | subject, doseu = "mg")
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 8, volpk = TRUE))
+  res <- as.data.frame(pk.nca(o_data))
+  expect_equal(
+    setNames(res$PPORRESU, res$analyte)[c("A", "B")],
+    c(A = "ng/(ng/mL)", B = "ug/(ug/L)")
+  )
+})
