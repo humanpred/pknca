@@ -146,6 +146,7 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
       pknca_units_table_amount_dose(amountu = amountu, doseu = doseu),
       pknca_units_table_dose(doseu = doseu),
       pknca_units_table_conc_dose(concu=concu, doseu=doseu),
+      pknca_units_table_conc_amount(concu = concu, amountu = amountu),
       pknca_units_table_conc_time(concu=concu, timeu=timeu),
       pknca_units_table_time_amount(timeu=timeu, amountu=amountu),
       pknca_units_table_conc_time_dose(concu=concu, timeu=timeu, doseu=doseu),
@@ -935,6 +936,22 @@ pknca_units_table_conc_dose <- function(concu, doseu) {
       PPORRESU=volume,
       PPTESTCD=pknca_find_units_param(unit_type="volume")
     )
+  )
+}
+
+# A collected volume (such as `volpk`) is the amount excreted over its
+# concentration, so it is in amount units per concentration unit (for example,
+# "ng/(ng/mL)", which is "mL").  The volume of distribution uses the dose units
+# instead.
+pknca_units_table_conc_amount <- function(concu, amountu) {
+  if (useless(concu) || useless(amountu)) {
+    collected_volume <- NA_character_
+  } else {
+    collected_volume <- sprintf("%s/%s", pknca_units_add_paren(amountu), pknca_units_add_paren(concu))
+  }
+  data.frame(
+    PPORRESU = collected_volume,
+    PPTESTCD = pknca_find_units_param(unit_type = "collected_volume")
   )
 }
 

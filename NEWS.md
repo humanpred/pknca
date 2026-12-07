@@ -43,6 +43,16 @@ the dosing including dose amount and route.
   missing both its concentration and its volume, or a known concentration
   with a missing volume, leaves the rates as they were.
 
+* The units of `volpk` (the total urine volume) are now the amount units over
+  the concentration units, for example "ng/(ng/mL)" (which converts to "mL"),
+  from the new unit type `"collected_volume"` (@billdenney).  `volpk` had the
+  units of a volume of distribution, the dose units over the concentration
+  units ("mg/(ng/mL)"), which do not describe a collected volume.  A units
+  table from `pknca_units_table()` changes for `volpk` only, and `volpk` now
+  has `NA` units when the amount units are not given.  `"collected_volume"`
+  can also be used as the `unit_type` of a parameter added with
+  `add.interval.col()`.
+
 * Renal clearance with a zero or negative AUC is `NA` with the reason "AUC is
   zero or negative", as total clearance (`cl.*`) is (@billdenney).  It was
   `Inf` for a zero AUC and a negative clearance for a negative AUC, with no

@@ -13,7 +13,7 @@ pknca_concept(pk.calc.volpk) <- "collected_volume"
 add.interval.col("volpk",
                  FUN="pk.calc.volpk",
                  values=c(FALSE, TRUE),
-                 unit_type="volume",
+                 unit_type="collected_volume",
                  pretty_name="Total urine volume",
                  desc="Sum of urine volumes for interval",
                  pptestcd_cdisc="VOLPK",
