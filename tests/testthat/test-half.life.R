@@ -180,7 +180,7 @@ test_that("half-life manual point selection", {
 
   excluded_result <-
     data.frame(
-      lambda.z = -log(2),
+      lambda.z = NA_real_,
       r.squared = 1,
       adj.r.squared = 1,
       lambda.z.corrxy = 1,
@@ -1054,6 +1054,7 @@ test_that("pk.calc.half.life tobit manually.selected.points sets exclude for neg
     attr(result, "exclude"),
     "Negative half-life estimated with manually-selected points"
   )
+  expect_true(is.na(result$lambda.z))
 })
 
 test_that("span.ratio is described as span over half-life, not the inverse (#582)", {
@@ -1700,8 +1701,7 @@ test_that("a manual lambda.z that is not positive does not stop pk.nca() (issue 
         data.frame(start = 0, end = Inf, half.life = TRUE, aucinf.obs = TRUE, cl.inf.obs = TRUE)
     )
   rising_1 <- rising[rising$ID == 1, ]
-  expect_equal(rising_1$PPORRES[rising_1$PPTESTCD == "lambda.z"], log(40/75)/0.5)
-  for (param in c("aucinf.obs", "cl.inf.obs")) {
+  for (param in c("lambda.z", "aucinf.obs", "cl.inf.obs")) {
     expect_equal(rising_1$PPORRES[rising_1$PPTESTCD == param], NA_real_, info = param)
     expect_equal(rising_1$exclude[rising_1$PPTESTCD == param], negative, info = param)
   }

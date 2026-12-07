@@ -1696,9 +1696,9 @@ the generated intervals:
 
 * `pk.nca()` no longer stops when manually-selected half-life points
   (`include_half.life`) give a `lambda.z` that is not positive (@SAUMYARSH,
-  #719).  `lambda.z` and `half.life` are unchanged, with their exclusion
-  reason.  Parameters calculated from `lambda.z` use a missing value instead,
-  and other intervals and subjects are not affected.
+  #719).  `pk.calc.half.life()` now gives `lambda.z` as `NA` in that case,
+  with its exclusion reason, so parameters calculated from `lambda.z` are
+  missing, and other intervals and subjects are not affected.
 
 * Arguments of the calculation functions that stopped with an R error (such as
   "argument is of length zero", "missing value where TRUE/FALSE needed", or
