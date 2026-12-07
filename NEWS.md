@@ -9,12 +9,13 @@ the dosing including dose amount and route.
 ## Breaking changes
 
 * `pk.nca()`, and so `as_PKNCAresults()` on a `PKNCAdata` object, stops with an
-  error (`pknca_error_no_results`) when it calculates no results:  when there are no intervals (a zero-row table given with
-  `set_intervals()` or assigned directly), or when no group has concentration
-  data in any of its intervals (@billdenney).  It warned and returned an
-  empty `PKNCAresults` object, which `summary()` could not summarize.  A group
-  without an interval or without data in an interval (for example, placebo)
-  still only warns when other groups give results.
+  error (`pknca_error_no_results`) when it calculates no results:  when there
+  are no intervals (a zero-row table given with `set_intervals()` or assigned
+  directly), or when no group has concentration data in any of its intervals
+  (@billdenney).  It warned and returned an empty `PKNCAresults` object, which
+  `summary()` could not summarize.  A group without an interval or without
+  data in an interval (for example, placebo) still only warns when other
+  groups give results.
 
 * `pk.calc.aucabove()`, and so `aucabove.predose.all` and
   `aucabove.trough.all`, now interpolates the time when the concentration
