@@ -35,7 +35,9 @@ For more details on parts of this NCA calculation example unrelated to units, se
 
 Provide the units for concentration (`concu`), time (`timeu`), and amount
 (`amountu`) to the `PKNCAconc()` function and for dose (`doseu`) to the
-`PKNCAdose()` function.
+`PKNCAdose()` function.  For urine or other collections with a `volume`,
+`volumeu` gives the units of the collected volumes, which are the units of
+`volpk`.
 
 ```{r create-conc-dose-obj-auto}
 d_conc <- as.data.frame(datasets::Theoph)
@@ -100,7 +102,7 @@ o_dose <- PKNCAdose(d_dose, Dose~Time|Subject)
 
 The difference from a calculation without units comes when setting up the `PKNCAdata` object.  You will add the units with the `units` argument.  
 
-Since no urine or other similar collection is performed, the `amountu` argument is omitted for `pknca_units_table()`.
+Since no urine or other similar collection is performed, the `amountu` and `volumeu` arguments are omitted for `pknca_units_table()`.
 
 ```{r create-data-obj}
 d_units <-

@@ -18,6 +18,8 @@ pknca_units_table(concu, ...)
   amountu_pref = NULL,
   timeu_pref = NULL,
   conversions = data.frame(),
+  volumeu = NULL,
+  volumeu_pref = NULL,
   ...
 )
 
@@ -38,6 +40,11 @@ standardized units, and a conversion factor to multiply the initial value
 by to get a standardized value.  This argument overrides any preferred unit
 conversions from \code{concu_pref}, \code{doseu_pref}, \code{amountu_pref}, or
 \code{timeu_pref}.}
+
+\item{volumeu, volumeu_pref}{Units of the collected sample volumes (the
+\code{volume} of \code{\link[=PKNCAconc]{PKNCAconc()}}, for urine or feces) in the source data, and
+their preferred units for reporting.  They are the units of \code{volpk}, and
+no other units are derived from them.}
 }
 \value{
 A unit conversion table with columns for "PPTESTCD" and "PPORRESU"

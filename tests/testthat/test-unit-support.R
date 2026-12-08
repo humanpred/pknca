@@ -1311,76 +1311,82 @@ test_that("a table without group columns composes only the results that name a r
   expect_equal(row_auc_ref$conversion_factor, 1000)
 })
 
-test_that("a collected volume is in amount units per concentration unit", {
-  units <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "h")
+test_that("a collected volume is in the volume units, and only those", {
   params_collected <- pknca_find_units_param(unit_type = "collected_volume")
   expect_true("volpk" %in% params_collected)
-  # Every parameter of the type has the same unit, not the dose-based volume
+  units <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "h", volumeu = "mL")
+  # Every parameter of the type takes the volume units as they are
   for (current_param in params_collected) {
-    expect_equal(units$PPORRESU[units$PPTESTCD == current_param], "ng/(ng/mL)", info = current_param)
+    expect_equal(units$PPORRESU[units$PPTESTCD == current_param], "mL", info = current_param)
   }
+  # No other parameter takes them
+  expect_equal(units$PPTESTCD[units$PPORRESU %in% "mL"], params_collected)
   expect_equal(units$PPORRESU[units$PPTESTCD == "vz.obs"], "mg/(ng/mL)")
-  # It needs both the amount and the concentration units
-  units_no_amount <- pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "h")
-  expect_equal(units_no_amount$PPORRESU[units_no_amount$PPTESTCD == "volpk"], NA_character_)
-  expect_equal(units_no_amount$PPORRESU[units_no_amount$PPTESTCD == "vz.obs"], "mg/(ng/mL)")
-  units_no_conc <- pknca_units_table(doseu = "mg", amountu = "ng", timeu = "h")
-  expect_equal(units_no_conc$PPORRESU[units_no_conc$PPTESTCD == "volpk"], NA_character_)
+  # They are not derived from the other units
+  units_no_volume <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "h")
+  expect_equal(units_no_volume$PPORRESU[units_no_volume$PPTESTCD == "volpk"], NA_character_)
+  # Nothing else needs them
+  units_volume_only <- pknca_units_table(volumeu = "mL")
+  expect_equal(units_volume_only$PPORRESU[units_volume_only$PPTESTCD == "volpk"], "mL")
+  expect_equal(units_volume_only$PPORRESU[units_volume_only$PPTESTCD == "ae"], NA_character_)
+  expect_error(pknca_units_table(volumeu = c("mL", "L")), class = "pknca_error_units_multiple_provided")
 })
 
-test_that("a collected volume converts to a volume unit", {
+test_that("a collected volume converts to its preferred units", {
   skip_if_not_installed("units")
-  units <-
-    pknca_units_table(
-      concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "h",
-      conversions = data.frame(PPORRESU = "ng/(ng/mL)", PPSTRESU = "mL")
-    )
+  units <- pknca_units_table(concu = "ng/mL", amountu = "ng", timeu = "h", volumeu = "mL", volumeu_pref = "L")
   row_volpk <- units[units$PPTESTCD == "volpk", ]
-  expect_equal(row_volpk$PPSTRESU, "mL")
-  expect_equal(row_volpk$conversion_factor, 1)
-  # Preferred amount and concentration units give a factor that keeps the volume
-  units_pref <-
-    pknca_units_table(
-      concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "h",
-      amountu_pref = "ug", concu_pref = "ng/mL"
-    )
-  row_volpk_pref <- units_pref[units_pref$PPTESTCD == "volpk", ]
-  expect_equal(row_volpk_pref$PPSTRESU, "ug/(ng/mL)")
-  expect_equal(row_volpk_pref$conversion_factor, 0.001)
+  expect_equal(row_volpk$PPSTRESU, "L")
+  expect_equal(row_volpk$conversion_factor, 0.001)
+  # Preferred units for the others leave it alone
+  units_amount_pref <- pknca_units_table(concu = "ng/mL", amountu = "ng", timeu = "h", volumeu = "mL", amountu_pref = "ug")
+  row_volpk_amount_pref <- units_amount_pref[units_amount_pref$PPTESTCD == "volpk", ]
+  expect_equal(row_volpk_amount_pref$PPSTRESU, "mL")
+  expect_equal(row_volpk_amount_pref$conversion_factor, 1)
+  expect_equal(units_amount_pref$conversion_factor[units_amount_pref$PPTESTCD == "ae"], 0.001)
 })
 
-test_that("volpk is reported in the collected volume units", {
-  d_conc <- data.frame(subject = 1, time = c(4, 8), duration = 4, conc = c(100, 50), vol = c(1, 2))
-  o_conc <-
-    PKNCAconc(
-      d_conc, conc ~ time | subject, volume = "vol", duration = "duration",
-      concu = "ng/mL", amountu = "ng", timeu = "h"
-    )
-  o_dose <- PKNCAdose(data.frame(subject = 1, time = 0, dose = 1), dose ~ time | subject, doseu = "mg")
-  o_data <- PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 8, volpk = TRUE, ae = TRUE))
-  res <- as.data.frame(pk.nca(o_data))
-  expect_equal(res$PPORRES[res$PPTESTCD == "volpk"], 3)
-  expect_equal(res$PPORRESU[res$PPTESTCD == "volpk"], "ng/(ng/mL)")
-  expect_equal(res$PPORRESU[res$PPTESTCD == "ae"], "ng")
-})
-
-test_that("volpk takes its units per group from unit columns", {
+test_that("PKNCAconc() takes volumeu as a value or a column", {
   d_conc <-
     data.frame(
       analyte = rep(c("A", "B"), each = 2), subject = 1, time = c(4, 8), duration = 4,
       conc = c(100, 50), vol = c(1, 2),
-      cu = rep(c("ng/mL", "ug/L"), each = 2), au = rep(c("ng", "ug"), each = 2)
+      vu = rep(c("mL", "L"), each = 2)
     )
+  o_dose <- PKNCAdose(data.frame(subject = 1, time = 0, dose = 1), dose ~ time | subject, doseu = "mg")
+  intervals <- data.frame(start = 0, end = 8, volpk = TRUE, ae = TRUE)
+  # A value
   o_conc <-
     PKNCAconc(
       d_conc, conc ~ time | subject / analyte, volume = "vol", duration = "duration",
-      concu = "cu", amountu = "au", timeu = "h"
+      concu = "ng/mL", amountu = "ng", timeu = "h", volumeu = "mL"
     )
-  o_dose <- PKNCAdose(data.frame(subject = 1, time = 0, dose = 1), dose ~ time | subject, doseu = "mg")
-  o_data <- PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 8, volpk = TRUE))
-  res <- as.data.frame(pk.nca(o_data))
-  expect_equal(
-    setNames(res$PPORRESU, res$analyte)[c("A", "B")],
-    c(A = "ng/(ng/mL)", B = "ug/(ug/L)")
+  res <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals)))
+  expect_equal(res$PPORRES[res$PPTESTCD == "volpk"], c(3, 3))
+  expect_equal(res$PPORRESU[res$PPTESTCD == "volpk"], c("mL", "mL"))
+  expect_equal(res$PPORRESU[res$PPTESTCD == "ae"], c("ng", "ng"))
+  # A column, per group
+  o_conc_col <-
+    PKNCAconc(
+      d_conc, conc ~ time | subject / analyte, volume = "vol", duration = "duration",
+      concu = "ng/mL", amountu = "ng", timeu = "h", volumeu = "vu"
+    )
+  res_col <- as.data.frame(pk.nca(PKNCAdata(o_conc_col, o_dose, intervals = intervals)))
+  res_col_volpk <- res_col[res_col$PPTESTCD == "volpk", ]
+  expect_equal(setNames(res_col_volpk$PPORRESU, res_col_volpk$analyte), c(A = "mL", B = "L"))
+  # A preferred unit converts it
+  skip_if_not_installed("units")
+  o_conc_pref <-
+    PKNCAconc(
+      d_conc, conc ~ time | subject / analyte, volume = "vol", duration = "duration",
+      concu = "ng/mL", amountu = "ng", timeu = "h", volumeu = "mL", volumeu_pref = "L"
+    )
+  res_pref <- as.data.frame(pk.nca(PKNCAdata(o_conc_pref, o_dose, intervals = intervals)))
+  expect_equal(res_pref$PPSTRES[res_pref$PPTESTCD == "volpk"], c(0.003, 0.003))
+  expect_equal(res_pref$PPSTRESU[res_pref$PPTESTCD == "volpk"], c("L", "L"))
+  # Only with original units
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | subject / analyte, volume = "vol", volumeu_pref = "L"),
+    class = "pknca_error_pref_units_without_orig"
   )
 })
