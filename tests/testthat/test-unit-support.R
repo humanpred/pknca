@@ -1390,3 +1390,22 @@ test_that("PKNCAconc() takes volumeu as a value or a column", {
     class = "pknca_error_pref_units_without_orig"
   )
 })
+
+test_that("a volumeu column is not taken for the volume", {
+  # `$` would match `columns$volume` to `columns$volumeu` when no volume is given
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(1, 2, 1), vu = "mL")
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, concu = "ng/mL", timeu = "h", volumeu = "vu")
+  expect_null(o_conc$columns[["volume"]])
+  expect_false("volume" %in% names(prepare_PKNCAconc(o_conc)$data_conc[[1]]))
+  # Without a volume, the sample-type rule for a reference does not apply
+  expect_null(
+    find_secondary_reference_groups(
+      intervals = data.frame(start = 0, end = 2), row = 1, param = "clr.last",
+      info = NULL, conc = o_conc, group_ref = NULL
+    )
+  )
+  # A calculation without a volume is unaffected
+  o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 2, cmax = TRUE))
+  res <- as.data.frame(pk.nca(o_data))
+  expect_equal(res$PPORRES, 2)
+})

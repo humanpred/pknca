@@ -772,7 +772,7 @@ find_secondary_reference_groups <- function(intervals, row, param, info, conc, g
                                             ref_vary = character(0)) {
   st_applicable <-
     !is.null(conc) &&
-    !is.null(conc$columns$volume) &&
+    !is.null(conc$columns[["volume"]]) &&
     secondary_interval_over_spot(param)
   if (is.null(conc) || (is.null(group_ref) && !st_applicable)) {
     return(NULL)
@@ -795,7 +795,7 @@ find_secondary_reference_groups <- function(intervals, row, param, info, conc, g
         X = seq_len(nrow(groups)),
         FUN = function(i) {
           volume <-
-            conc_data[[conc$columns$volume]][group_row_mask(conc_data, groups, i, group_cols)]
+            conc_data[[conc$columns[["volume"]]]][group_row_mask(conc_data, groups, i, group_cols)]
           any(!is.na(volume) & volume > 0)
         },
         FUN.VALUE = TRUE
