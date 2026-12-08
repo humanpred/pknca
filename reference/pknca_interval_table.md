@@ -92,13 +92,18 @@ pknca_interval_table(
 - clast_type:
 
   Should the extrapolation to infinity use the observed (`"obs"`) or
-  predicted (`"pred"`) last concentration?
+  predicted (`"pred"`) last concentration? With `"pred"`, each parameter
+  extrapolated from the observed last concentration is replaced by its
+  twin from the predicted one (`aucinf.pred` for `aucinf.obs`,
+  `cl.inf.pred` for `cl.inf.obs`), in either tier.
 
 - auc_type:
 
   Is the AUC over the observations the AUC to the last measurable
   concentration (`"last"`, giving `auclast` or `aucint.last` and what
   follows from it) or AUCall (`"all"`, giving `aucall` or `aucint.all`)?
+  With `tier = "common"`, `aucall` or `aucint.all` takes the place of
+  `auclast` or `aucint.last`.
 
 - ...:
 

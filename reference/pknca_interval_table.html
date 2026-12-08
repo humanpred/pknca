@@ -153,14 +153,18 @@ both is an error.</p></dd>
 
 <dt id="arg-clast-type">clast_type<a class="anchor" aria-label="anchor" href="#arg-clast-type"></a></dt>
 <dd><p>Should the extrapolation to infinity use the observed
-(<code>"obs"</code>) or predicted (<code>"pred"</code>) last concentration?</p></dd>
+(<code>"obs"</code>) or predicted (<code>"pred"</code>) last concentration?  With <code>"pred"</code>, each
+parameter extrapolated from the observed last concentration is replaced by
+its twin from the predicted one (<code>aucinf.pred</code> for <code>aucinf.obs</code>,
+<code>cl.inf.pred</code> for <code>cl.inf.obs</code>), in either tier.</p></dd>
 
 
 <dt id="arg-auc-type">auc_type<a class="anchor" aria-label="anchor" href="#arg-auc-type"></a></dt>
 <dd><p>Is the AUC over the observations the AUC to the last
 measurable concentration (<code>"last"</code>, giving <code>auclast</code> or <code>aucint.last</code> and
 what follows from it) or AUCall (<code>"all"</code>, giving <code>aucall</code> or
-<code>aucint.all</code>)?</p></dd>
+<code>aucint.all</code>)?  With <code>tier = "common"</code>, <code>aucall</code> or <code>aucint.all</code> takes the
+place of <code>auclast</code> or <code>aucint.last</code>.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
