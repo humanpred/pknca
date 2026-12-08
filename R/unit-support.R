@@ -223,6 +223,12 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
     for (idx in seq_len(nrow(conversions))) {
       # Use the original conversions argument over `conversions_pref`
       mask_pref <- conversions_pref$PPORRESU %in% conversions$PPORRESU[idx]
+      if (!any(mask_pref) && conversions$PPORRESU[idx] %in% ret$PPORRESU) {
+        # Units that the preferred units leave as they are (such as a volume
+        # with only `timeu_pref` given) are converted as given
+        conversions_pref <- rbind(conversions_pref, conversions[idx, names(conversions_pref), drop = FALSE])
+        next
+      }
       if (!any(mask_pref)) {
         rlang::abort(
           "Cannot find PPORRESU match between conversions and preferred unit conversions.  Check PPORRESU values in 'conversions' argument.",
@@ -455,7 +461,9 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   if (length(groups_cols) > 0 && nrow(groups_units_tbl) > 1) {
     groups_values <- groups_units_tbl[, groups_cols, drop = FALSE]
     row.names(groups_values) <- NULL
-    ret <- pknca_units_table_secondary(ret, unit_tables, groups_values)
+    # A secondary parameter's own row is converted only by an automatic
+    # conversion here (preferred units are already applied to each side)
+    ret <- pknca_units_table_secondary(ret, unit_tables, groups_values, own_conversions = auto_convert)
   }
   ret
 }
@@ -678,7 +686,9 @@ pknca_units_table_secondary <- function(units, unit_tables, group_values, pairs 
 # composed standardized units when they convert to it:  with the row's own
 # factor when they are the units it converts from, and otherwise as a unit
 # conversion.  The table PKNCAdata() builds converts each side to the
-# preferred units, so its composed units are already the ones to report.
+# preferred units, so its composed units are already the ones to report,
+# unless the table converts the parameter's own row automatically (a renal
+# clearance to "L/hr"); it then passes `own_conversions = TRUE`.
 secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std, factor_cache,
                                  own_conversions = FALSE) {
   if (anyNA(u)) {
@@ -1132,7 +1142,7 @@ pknca_units_auto_conversions <- function(units, doseu, timeu) {
       )
     )
   all_cols <- get.interval.cols()
-  unit_type <- vapply(X = units$PPTESTCD, FUN = function(x) all_cols[[x]]$unit_type, FUN.VALUE = "", USE.NAMES = FALSE)
+  unit_type <- vapply(X = all_cols[units$PPTESTCD], FUN = "[[", FUN.VALUE = "", "unit_type", USE.NAMES = FALSE)
   row_target <- match(unit_type, targets$unit_type)
   candidates <- unique(units$PPORRESU[!is.na(row_target) & !is.na(units$PPORRESU)])
   if (length(candidates) > 0 && !requireNamespace("units", quietly = TRUE)) {

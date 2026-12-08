@@ -62,7 +62,13 @@ the dosing including dose amount and route.
   for those parameters.  A row of `conversions` for the same units replaces the
   automatic one, and units that do not convert (such as a dose per m^2) are
   left as they are.  `auto_convert = FALSE`, or the new option
-  `auto_convert_units = FALSE`, keeps the earlier units tables.
+  `auto_convert_units = FALSE`, keeps the earlier units tables.  Without the
+  `units` package installed, nothing is converted automatically, and a
+  message (`pknca_message_units_auto_convert_unavailable`) says so once.  With
+  preferred units, a row of `conversions` for units that the preferred units
+  leave unchanged is now applied instead of stopping with
+  `pknca_error_units_pporresu_no_match`; the error remains for units that are
+  not in the table.
 
 * Renal clearance with a zero or negative AUC is `NA` with the reason "AUC is
   zero or negative", as total clearance (`cl.*`) is (@billdenney).  It was

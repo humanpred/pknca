@@ -1490,6 +1490,16 @@ test_that("given conversions and preferred units interact with automatic ones as
     )
   expect_equal(units_pref$PPSTRESU[units_pref$PPTESTCD == "vz.inf.obs"], "mL")
   expect_equal(units_pref$PPSTRESU[units_pref$PPTESTCD == "cmax"], "ug/mL")
+  # ... and with preferred units that leave the given units as they are
+  units_time_pref <-
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", timeu = "hr", timeu_pref = "min",
+      conversions = data.frame(PPORRESU = "mg/(ng/mL)", PPSTRESU = "mL")
+    )
+  expect_equal(units_time_pref$PPSTRESU[units_time_pref$PPTESTCD == "vz.inf.obs"], "mL")
+  expect_equal(units_time_pref$conversion_factor[units_time_pref$PPTESTCD == "vz.inf.obs"], 1e6)
+  expect_equal(units_time_pref$PPSTRESU[units_time_pref$PPTESTCD == "cl.inf.obs"], "L/min")
+  expect_equal(units_time_pref$PPSTRESU[units_time_pref$PPTESTCD == "tmax"], "min")
   # An automatic conversion replaces the units composed from preferred units
   units_pref_only <- pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr", concu_pref = "ug/mL")
   expect_equal(units_pref_only$PPSTRESU[units_pref_only$PPTESTCD == "vz.inf.obs"], "L")
