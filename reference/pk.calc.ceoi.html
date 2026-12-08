@@ -66,7 +66,7 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pk.calc.ceoi</span><span class="op">(</span><span class="va">conc</span>, <span class="va">time</span>, duration.dose <span class="op">=</span> <span class="cn">NA</span>, check <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pk.calc.ceoi</span><span class="op">(</span><span class="va">conc</span>, <span class="va">time</span>, duration.dose <span class="op">=</span> <span class="cn">NA</span>, time.dose <span class="op">=</span> <span class="fl">0</span>, check <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -87,6 +87,12 @@ from IV infusion).  Only one dose row is supported within an interval, and
 the duration must be non-negative (zero for a bolus) or <code>NA</code>.</p></dd>
 
 
+<dt id="arg-time-dose">time.dose<a class="anchor" aria-label="anchor" href="#arg-time-dose"></a></dt>
+<dd><p>The time of the dose relative to the start of the interval.
+It locates the end of an infusion that starts after the interval start
+(the end of infusion is <code>time.dose + duration.dose</code>).</p></dd>
+
+
 <dt id="arg-check">check<a class="anchor" aria-label="anchor" href="#arg-check"></a></dt>
 <dd><p>Run <code><a href="assert_conc_time.html">assert_conc_time()</a></code>?</p></dd>
 
@@ -94,7 +100,8 @@ the duration must be non-negative (zero for a bolus) or <code>NA</code>.</p></dd
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>The concentration at the end of the infusion, <code>NA</code> if
-<code>duration.dose</code> is <code>NA</code>, or <code>NA</code> if all <code>time != duration.dose</code> or that
+<code>duration.dose</code> or <code>time.dose</code> is <code>NA</code>, or <code>NA</code> if there is no sample at
+the end of the infusion (<code>time.dose + duration.dose</code>) or that
 concentration is missing; an <code>NA</code> has the reason in its "exclude" attribute</p>
     </div>
     <div class="section level2">

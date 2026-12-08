@@ -5,7 +5,7 @@ Determine the concentration at the end of infusion
 ## Usage
 
 ``` r
-pk.calc.ceoi(conc, time, duration.dose = NA, check = TRUE)
+pk.calc.ceoi(conc, time, duration.dose = NA, time.dose = 0, check = TRUE)
 ```
 
 ## Arguments
@@ -24,6 +24,12 @@ pk.calc.ceoi(conc, time, duration.dose = NA, check = TRUE)
   infusion). Only one dose row is supported within an interval, and the
   duration must be non-negative (zero for a bolus) or `NA`.
 
+- time.dose:
+
+  The time of the dose relative to the start of the interval. It locates
+  the end of an infusion that starts after the interval start (the end
+  of infusion is `time.dose + duration.dose`).
+
 - check:
 
   Run
@@ -31,9 +37,10 @@ pk.calc.ceoi(conc, time, duration.dose = NA, check = TRUE)
 
 ## Value
 
-The concentration at the end of the infusion, `NA` if `duration.dose` is
-`NA`, or `NA` if all `time != duration.dose` or that concentration is
-missing; an `NA` has the reason in its "exclude" attribute
+The concentration at the end of the infusion, `NA` if `duration.dose` or
+`time.dose` is `NA`, or `NA` if there is no sample at the end of the
+infusion (`time.dose + duration.dose`) or that concentration is missing;
+an `NA` has the reason in its "exclude" attribute
 
 ## Details
 
