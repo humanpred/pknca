@@ -225,13 +225,13 @@ the dosing including dose amount and route.
   requested, and warns once per session (`pknca_warning_deprecated_parameter`).
 
 * Bioavailability names the AUC basis it is built on: the `f` parameter is
-  renamed `f.obs` (AUCinf,obs-based), joined by the new variants `f.pred`,
-  `f.last`, `f.int.last`, `f.int.all`, `f.int.obs`, and `f.int.pred`, matching
-  how the `clr.*` family is named.  An interval specification requesting the
-  old name `f` gets an error pointing at `f.obs`.  `f.obs` takes
-  `dose1`/`auc1` from the reference interval and calculates `dose2`/`auc2` in
-  its own interval as `totdose` and `aucinf.obs`; `dose2` and `auc2` interval
-  columns are ignored (#76).
+  renamed `f.inf.obs` (AUCinf,obs-based), joined by the new variants
+  `f.inf.pred`, `f.last`, `f.all`, `f.int.last`, `f.int.all`, `f.int.inf.obs`,
+  and `f.int.inf.pred`, matching how the `clr.*` family is named.  An interval
+  specification requesting the old name `f` gets an error pointing at
+  `f.inf.obs`.  `f.inf.obs` takes `dose1`/`auc1` from the reference interval
+  and calculates `dose2`/`auc2` in its own interval as `totdose` and
+  `aucinf.obs`; `dose2` and `auc2` interval columns are ignored (#76).
 
 * `pk.calc.auciv_pbext()` gains `conc` and `time` arguments. The percent
   back-extrapolated (`aucivpbextlast`, `aucivpbextint.last`, and the rest) is
@@ -577,10 +577,10 @@ the generated intervals:
 
 * A ratio of any concentration, AUC, or amount to its value in a reference
   interval is available as `ratio.<base>`, made by a rule from the base
-  parameter instead of being registered by name (@billdenney; PR number to
-  add).  The base is calculated directly, is not dose-normalized, is not
-  secondary, and is not an earlier name of another parameter; AUMCs are not
-  bases.  `pknca_parameter_rules()` lists the rule and its 38 bases.
+  parameter instead of being registered by name (@billdenney, #770).  The base
+  is calculated directly, is not dose-normalized, is not secondary, and is not
+  an earlier name of another parameter; AUMCs are not bases.
+  `pknca_parameter_rules()` lists the rule and its 38 bases.
   * Every ratio is registered when PKNCA is loaded, so every session has the
     same parameters.  `get.interval.cols()`, `pknca_parameter_table()`,
     `pknca_interval_table()`, the intervals `PKNCAdata()` generates, and the
@@ -618,11 +618,11 @@ the generated intervals:
 * A ratio (`ratio.*`, and the metabolite ratios `mr.*` below) whose reference
   is zero or negative is `NA` with the reason "The reference is zero or
   negative" in the `exclude` column, where it was `NA` with none
-  (@billdenney; PR number to add).  `pk.calc.ratio()` gives that reason for a
+  (@billdenney, #742).  `pk.calc.ratio()` gives that reason for a
   single value.  A missing reference carries its own reason, as before.
 
 * A metabolite to parent ratio is available as `mr.<base>` for the same 38
-  bases as `ratio.<base>` (@billdenney; PR number to add).  Its reference is the
+  bases as `ratio.<base>` (@billdenney, #742).  Its reference is the
   same interval of the parent analyte, named with `group_ref` in `PKNCAdata()`
   (for example, `group_ref = data.frame(PCTEST = "parent")`) or with a
   `mr.<base>_ref` pointer; without either, requesting one is
@@ -641,7 +641,7 @@ the generated intervals:
   below).
 
 * A secondary parameter whose reference is found automatically is judged group
-  by group within an intervals row (@billdenney; PR number to add).  `group_ref`
+  by group within an intervals row (@billdenney, #740).  `group_ref`
   and the automatic finder are new in this version, so nothing changes against
   PKNCA 0.12.1; against the development version, one value becomes `NA` (the
   cross-subject renal clearance below), and the others described here were
@@ -695,14 +695,13 @@ the generated intervals:
 * The standardized value of a secondary parameter (`PPSTRES`) is the quotient
   of its two sides' standardized values, each converted with its own group's
   conversion, so a units table per analyte that converts each analyte to moles
-  with its molecular weight gives the molar metabolite ratio (@billdenney; PR
-  number to add).  Metabolite ratios and secondary parameters linked to a
-  reference interval are new in this version, so nothing changes against
-  PKNCA 0.12.1; the values that move against the development version are
-  named below.
-  For a parent of 325.8 `g/mol` and a metabolite of 341.8 `g/mol` in ng/mL,
-  converted to `nmol/L`, `mr.auclast` is the ratio of the masses in `PPORRES`
-  (`"g/g"`) and that ratio times 325.8/341.8 in `PPSTRES` (`"mol/mol"`); see
+  with its molecular weight gives the molar metabolite ratio (@billdenney,
+  #738).  Metabolite ratios and secondary parameters linked to a reference
+  interval are new in this version, so nothing changes against PKNCA 0.12.1;
+  the values that move against the development version are named below.  For a
+  parent of 325.8 `g/mol` and a metabolite of 341.8 `g/mol` in ng/mL, converted
+  to `nmol/L`, `mr.auclast` is the ratio of the masses in `PPORRES` (`"g/g"`)
+  and that ratio times 325.8/341.8 in `PPSTRES` (`"mol/mol"`); see
   `vignette("v09-secondary-parameters")`.
   - A metabolite ratio (`mr.*`) is in `"g/g"` between two masses and `"mol/mol"`
     between two amounts of substance, where it was "fraction".  The kind of
@@ -785,14 +784,14 @@ the generated intervals:
 
 * `set_intervals()` adds rows to the units table that `PKNCAdata()` built for a
   requested parameter that has none, such as one registered with
-  `add.interval.col()` after the data object was built (@billdenney; PR number
-  to add).  A units table given to `PKNCAdata()`, or a built one that was
-  edited, is kept as it is.
+  `add.interval.col()` after the data object was built (@billdenney, #770).  A
+  units table given to `PKNCAdata()`, or a built one that was edited, is kept
+  as it is.
 
 * The earlier names of renamed parameters (such as `cl.obs` for `cl.inf.obs`
   and `cav` for `cav.last`) are declared with the new `historical_names`
   argument of `add.interval.col()`, and `pknca_parameter_renames()` lists them
-  with their current names (@billdenney; PR number to add).  Each earlier name
+  with their current names (@billdenney, #756).  Each earlier name
   still calculates the value of its current name, as before.  Requesting one
   still warns (`pknca_warning_deprecated_parameter`), and the warning no longer
   says the name "will be an error in the next minor release":  earlier names,
@@ -900,11 +899,17 @@ the generated intervals:
   covers both arms of a crossover or plasma and urine (@billdenney).
 * `pknca_interval_table()` has a new `auc_type` argument (`"last"`, the
   default, or `"all"`) to build an interval on AUCall (`aucall` or
-  `aucint.all` and the parameters calculated from it), and an interval that
-  ends at infinity no longer gets parameters that need a finite end (an
-  average concentration, which would be zero, or a parameter that applies only
-  to repeated dosing); asking for one of them with `include` gives the classed
-  warning `pknca_warning_interval_include_finite_end` (@billdenney).
+  `aucint.all` and the parameters calculated from it; with the default `tier =
+  "common"`, `aucall` or `aucint.all` takes the place of `auclast` or
+  `aucint.last`).  With `clast_type = "pred"`, the parameters extrapolated from
+  the predicted last concentration take the place of their observed twins in
+  either tier (`aucinf.pred`, `aucpext.inf.pred`, and `cl.inf.pred` in the
+  common tier for a single dose), and neither tier gives both twins.  An
+  interval that ends at infinity no longer gets parameters that need a finite
+  end (an average concentration, which would be zero, or a parameter that
+  applies only to repeated dosing); asking for one of them with `include` gives
+  the classed warning `pknca_warning_interval_include_finite_end`
+  (@billdenney).
 * `PKNCAconc()` has a new `frac_unbound` argument: a value or the name of a
   column, greater than 0 and at most 1, with `NA` where fraction unbound does
   not apply (for example, urine).  When it is given, `pk.nca()` calculates the
