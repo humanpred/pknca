@@ -557,6 +557,15 @@ the generated intervals:
 
 ### Bug fixes
 
+* `pk.calc.ceoi()` is more robust (#695, @billdenney):
+  an interval with more than one dose row now gives a clear error saying to use
+  a separate interval for each infusion, instead of R's "the condition has
+  length > 1"; a negative `duration.dose` is now an error; and the new
+  `time.dose` argument (default 0) locates the end of an infusion that starts
+  after the interval start, as `time.dose + duration.dose`.  Because it now
+  uses the dose time, `ceoi` requires the dose time, so data without dose times
+  no longer get `ceoi`.
+
 * `pk.tss()` and `pk.tss.monoexponential()` no longer stop with "subscript out
   of bounds" when the population model with a Tss by treatment has the lowest
   AIC.  That model is now written `tss ~ treatment - 1`, so the population
@@ -1832,8 +1841,6 @@ the generated intervals:
   single method without the prefix is unchanged.  An unknown method, alone
   or in a chain, is still refused only when `pk.nca()` runs.
 
-* `pk.calc.ceoi()` gives an error when `duration.dose` is negative.
-
 * `aucivint.*` and `aumcivint.*` over an interval that starts at the first
   dose now use a nonzero concentration measured at the dose time as C0, as
   `aucivlast` does, so they equal `aucint.*` and `aumcint.*` and the percent
@@ -1917,10 +1924,6 @@ the generated intervals:
   `intervals` of the object `set_intervals()` returns now have every parameter
   column, as those of `PKNCAdata()` always did.
 
-* `pk.calc.ceoi()` gives a clear error, instead of R's "the condition has
-  length > 1", when an interval has more than one dose row.  Use a separate
-  interval for each infusion (@billdenney, #695).
-  
 * `pk.calc.time_above()` with `method = "lin up/log down"` now falls back to
   linear interpolation on falling segments that end at a negative value
   (@chenyangsu, #697).  Previously such segments matched neither the log-down

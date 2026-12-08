@@ -2553,22 +2553,26 @@ add.interval.col("swing",
 
 
 #' Determine the concentration at the end of infusion
-#' 
+#'
 #' @details An interval with more than one dose row gives an error (class
 #'   `pknca_error_ceoi_multiple_doses`); use a separate interval for each
 #'   infusion.
-#'   
+#'
 #' @inheritParams assert_conc_time
 #' @inheritParams clean.conc.blq
 #' @param duration.dose The duration for the dosing administration (typically
 #'   from IV infusion).  Only one dose row is supported within an interval, and
 #'   the duration must be non-negative (zero for a bolus) or `NA`.
+#' @param time.dose The time of the dose relative to the start of the interval.
+#'   It locates the end of an infusion that starts after the interval start
+#'   (the end of infusion is `time.dose + duration.dose`).
 #' @returns The concentration at the end of the infusion, `NA` if
-#'   `duration.dose` is `NA`, or `NA` if all `time != duration.dose` or that
+#'   `duration.dose` or `time.dose` is `NA`, or `NA` if there is no sample at
+#'   the end of the infusion (`time.dose + duration.dose`) or that
 #'   concentration is missing; an `NA` has the reason in its "exclude" attribute
 #' @family NCA parameters for concentrations during the intervals
 #' @export
-pk.calc.ceoi <- function(conc, time, duration.dose=NA, check=TRUE) {
+pk.calc.ceoi <- function(conc, time, duration.dose=NA, time.dose=0, check=TRUE) {
   # Several durations mean several dose rows in the interval, which has its own
   # explanation; it is also the generic invalid duration.dose error.
   if (length(duration.dose) > 1L) {
@@ -2586,7 +2590,7 @@ pk.calc.ceoi <- function(conc, time, duration.dose=NA, check=TRUE) {
     )
   }
   abort_invalid(
-    length(duration.dose) != 1, "duration.dose", "Must have length 1",
+    length(duration.dose) == 0L, "duration.dose", "Must have length 1",
     class = "pknca_error_duration_dose_invalid"
   )
   # --- Validation: duration.dose must be non-negative (or NA) ---
@@ -2604,15 +2608,34 @@ pk.calc.ceoi <- function(conc, time, duration.dose=NA, check=TRUE) {
     !is_condition_value(check), "check", "Must be TRUE or FALSE (one value, not NA)",
     class = "pknca_error_check_invalid"
   )
+  # --- Validation: time.dose must be a single finite value (or NA) ---
+  abort_invalid(
+    length(time.dose) != 1L, "time.dose", "Must have length 1",
+    class = "pknca_error_time_dose_invalid"
+  )
+  abort_invalid(
+    !is.na(time.dose) && !is.finite(time.dose), "time.dose", "Must be finite (or NA)",
+    class = "pknca_error_time_dose_invalid"
+  )
+  
   if (check) {
     assert_conc_time(conc = conc, time = time)
   }
+  
   if (is.na(duration.dose)) {
     structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)")
-  } else if (all(time != duration.dose) || is.na(conc[time == duration.dose][1])) {
-    structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
+  } else if (is.na(time.dose)) {
+    structure(NA_real_, exclude = "Dose time is missing")
   } else {
-    conc[time == duration.dose][1]
+    time_eoi <- time.dose + duration.dose
+    # Tolerance so that sums like 0.1 + 0.2 still match a sample at 0.3
+    tol <- sqrt(.Machine$double.eps) * max(1, abs(time_eoi))
+    idx <- which(!is.na(time) & !is.na(conc) & abs(time - time_eoi) <= tol)
+    if (length(idx) == 0) {
+      structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
+    } else {
+      conc[idx[1]]
+    }
   }
 }
 
