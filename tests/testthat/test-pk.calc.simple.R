@@ -876,6 +876,12 @@ test_that("pk.calc.ceoi requires a non-negative duration", {
     pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = NA),
     structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)")
   )
+  # Infinite duration has no finite end of infusion to sample
+  expect_equal(
+    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = Inf),
+    structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion"),
+    info = "An infinite duration has no end of infusion to sample"
+  )
 })
 
 test_that("pk.calc.ceoi uses time.dose to locate the end of infusion (#695)", {
@@ -890,6 +896,18 @@ test_that("pk.calc.ceoi uses time.dose to locate the end of infusion (#695)", {
   expect_equal(
     pk.calc.ceoi(conc = c(0, 1, 2, 3), time = c(0, 0.1, 0.2, 0.3), duration.dose = 0.2, time.dose = 0.1), 3,
     info = "Floating point sums still match the sampled time"
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 2, time.dose = 1), 30,
+    info = "An infusion starting after the interval start ends at time.dose + duration.dose"
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 2), 20,
+    info = "The default time.dose of 0 keeps the previous result"
+  )
+  expect_equal(
+    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 0, time.dose = 2), 20,
+    info = "A bolus is located at its dose time"
   )
   expect_equal(
     pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 2, time.dose = 1.5),

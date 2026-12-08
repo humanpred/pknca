@@ -2628,13 +2628,17 @@ pk.calc.ceoi <- function(conc, time, duration.dose=NA, time.dose=0, check=TRUE) 
     structure(NA_real_, exclude = "Dose time is missing")
   } else {
     time_eoi <- time.dose + duration.dose
-    # Tolerance so that sums like 0.1 + 0.2 still match a sample at 0.3
-    tol <- sqrt(.Machine$double.eps) * max(1, abs(time_eoi))
-    idx <- which(!is.na(time) & !is.na(conc) & abs(time - time_eoi) <= tol)
-    if (length(idx) == 0) {
+    if (!is.finite(time_eoi)) {
       structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
     } else {
-      conc[idx[1]]
+      # Tolerance so that sums like 0.1 + 0.2 still match a sample at 0.3
+      tol <- sqrt(.Machine$double.eps) * max(1, abs(time_eoi))
+      idx <- which(!is.na(time) & !is.na(conc) & abs(time - time_eoi) <= tol)
+      if (length(idx) == 0) {
+        structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
+      } else {
+        conc[idx[1]]
+      }
     }
   }
 }

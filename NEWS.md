@@ -1712,6 +1712,7 @@ the generated intervals:
 
 ## Bug fixes
 
+<<<<<<< HEAD
 * `pk.nca()` no longer stops when manually-selected half-life points
   (`include_half.life`) give a `lambda.z` that is not positive (@SAUMYARSH,
   #719).  `pk.calc.half.life()` now gives `lambda.z` as `NA` in that case,
