@@ -133,19 +133,40 @@ automatically generates the units for each NCA parameter.
 ```{r create-units-auto}
 d_units_auto <- pknca_units_table(concu="ng/mL", doseu="mg", amountu="mg", timeu="hr")
 # Show a selection of the units generated
-d_units_auto[d_units_auto$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vd.obs"), ]
+d_units_auto[d_units_auto$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs"), ]
 ```
 
 As you see above, the default units table has a column for the `PPTESTCD`
 indicating the parameter.  And, the column `PPORRESU` indicates what the default
 units are.
 
-Without unit conversion, the units for some parameters (notably clearances and
-volumes) are not so useful.  You can add a conversion table to make any units
-into the desired units.  For automatic conversion to work, the units must always
-be convertible (by the `units` library).  Notably for automatic conversion, you
-cannot go from mass to molar units since there is not a unique conversion from
-mass to moles.
+The units of volumes and clearances are built from the other units (for
+example, `"mg/(ng/mL)"` for a volume), and they are not so useful as they are.
+So, by default, `pknca_units_table()` converts them to conventional units in the
+`PPSTRESU` column with the `conversion_factor` to get there:
+
+* volumes to `"L"`, or to `"mL/kg"` when the dose is per kg (`doseu` or
+  `doseu_pref` contains `"/kg"`);
+* clearances to `"L/hr"` (with `"hr"` being the time units), or to
+  `"mL/hr/kg"` when the dose is per kg;
+* renal clearances to `"L/hr"`;
+* the fraction excreted (`fe`) to `"fraction"`.
+
+Units that cannot be converted to those (such as a dose per m^2) are left as
+they are.  Set `auto_convert = FALSE` (or the option
+`PKNCA.options(auto_convert_units = FALSE)`, or
+`PKNCAdata(..., options = list(auto_convert_units = FALSE))`) to turn this off.
+
+```{r create-units-auto-off}
+d_units_raw <- pknca_units_table(concu="ng/mL", doseu="mg", amountu="mg", timeu="hr", auto_convert = FALSE)
+d_units_raw[d_units_raw$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs"), ]
+```
+
+You can add a conversion table to make any units into the desired units, and a
+conversion you give replaces the automatic one for the same units.  For
+automatic conversion to work, the units must always be convertible (by the
+`units` library).  Notably for automatic conversion, you cannot go from mass to
+molar units since there is not a unique conversion from mass to moles.
 
 Loading the PKNCA package adds a unit of `"fraction"` so that it is usable for
 fraction excreted (`fe`).  It also adds `"mcg"` as another spelling of `"ug"`, so units like `"mcg/mL"` convert.  These units are added to the
@@ -163,7 +184,7 @@ d_units_clean <-
       )
   )
 # Show a selection of the units generated
-d_units_clean[d_units_clean$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vd.obs", "fe"), ]
+d_units_clean[d_units_clean$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs", "fe"), ]
 ```
 
 Now, the units are much cleaner to look at.
@@ -182,7 +203,7 @@ d_units_clean_manual <-
       )
   )
 # Show a selection of the units generated
-d_units_clean_manual[d_units_clean_manual$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vd.obs"), ]
+d_units_clean_manual[d_units_clean_manual$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs"), ]
 ```
 
 # What happens when units are missing for some parameters?

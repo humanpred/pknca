@@ -20,10 +20,17 @@ pknca_units_table(concu, ...)
   conversions = data.frame(),
   volumeu = NULL,
   volumeu_pref = NULL,
+  auto_convert = PKNCA.choose.option(name = "auto_convert_units"),
   ...
 )
 
-\method{pknca_units_table}{PKNCAdata}(concu, ..., conversions = data.frame())
+\method{pknca_units_table}{PKNCAdata}(
+  concu,
+  ...,
+  conversions = data.frame(),
+  auto_convert = PKNCA.choose.option(name = "auto_convert_units", options =
+    concu$options)
+)
 }
 \arguments{
 \item{concu, doseu, amountu, timeu}{Units for concentration, dose, amount, and
@@ -45,6 +52,12 @@ conversions from \code{concu_pref}, \code{doseu_pref}, \code{amountu_pref}, or
 \code{volume} of \code{\link[=PKNCAconc]{PKNCAconc()}}, for urine or feces) in the source data, and
 their preferred units for reporting.  They are the units of \code{volpk}, and
 no other units are derived from them.}
+
+\item{auto_convert}{Convert volumes, clearances, and the fraction excreted
+to conventional units (see the "Automatic conversions" section)?  The
+default is the \code{auto_convert_units} option of \code{\link[=PKNCA.options]{PKNCA.options()}}, \code{TRUE}
+unless it is changed; for the \code{PKNCAdata} method, the \code{options} given to
+\code{\link[=PKNCAdata]{PKNCAdata()}} are used first.}
 }
 \value{
 A unit conversion table with columns for "PPTESTCD" and "PPORRESU"
@@ -56,6 +69,36 @@ This data.frame is typically used for the \code{units} argument for \code{\link[
 If a unit is not given, then all of the units derived from that unit will be
 \code{NA}.
 }
+\section{Automatic conversions}{
+
+
+With \code{auto_convert = TRUE}, the units of these parameters are converted to
+conventional units:
+\itemize{
+\item Volumes (\verb{vz.*}, \verb{vss.*}):  \code{"L"}, or \code{"mL/kg"} when the dose is per kg.
+\item Clearances (\verb{cl.*}):  \code{"L/<time>"}, or \code{"mL/<time>/kg"} when the dose is
+per kg.
+\item Renal clearances (\verb{clr.*}):  \code{"L/<time>"}.  The amount excreted is not
+per kg.
+\item The fraction excreted (\code{fe}):  \code{"fraction"}.
+}
+
+The dose is per kg when its units (\code{doseu_pref}, or \code{doseu} when there is
+no \code{doseu_pref}) contain \code{"/kg"}.  \verb{<time>} is \code{timeu_pref}, or \code{timeu}
+when there is no \code{timeu_pref}.
+
+A unit is converted only when the \code{units} package can convert it to the
+target, so a dose per m^2 or a concentration in \code{"IU/mL"} keeps its units.
+A unit that another parameter also has (other than one converted to the
+same target) is not converted.  Without the \code{units} package installed,
+nothing is converted automatically.
+
+An automatic conversion replaces the units built from preferred units
+(\code{concu_pref} and the others) for these parameters.  A row of
+\code{conversions} for the same original units replaces the automatic
+conversion.
+}
+
 \section{Secondary parameters and reference groups}{
 
 

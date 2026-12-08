@@ -53,6 +53,17 @@ the dosing including dose amount and route.
   new unit type `"collected_volume"` (the volume units as given) can also be
   used as the `unit_type` of a parameter added with `add.interval.col()`.
 
+* `pknca_units_table()`, and so the units table that `PKNCAdata()` builds from
+  the units given to `PKNCAconc()` and `PKNCAdose()`, now converts volumes to
+  `"L"` and clearances to `"L/<time>"` (or `"mL/kg"` and `"mL/<time>/kg"` when
+  the dose units contain `"/kg"`), renal clearances to `"L/<time>"`, and `fe`
+  to `"fraction"`, using `doseu_pref` and `timeu_pref` when they are given
+  (@billdenney).  Results with units therefore gain `PPSTRES` and `PPSTRESU`
+  for those parameters.  A row of `conversions` for the same units replaces the
+  automatic one, and units that do not convert (such as a dose per m^2) are
+  left as they are.  `auto_convert = FALSE`, or the new option
+  `auto_convert_units = FALSE`, keeps the earlier units tables.
+
 * Renal clearance with a zero or negative AUC is `NA` with the reason "AUC is
   zero or negative", as total clearance (`cl.*`) is (@billdenney).  It was
   `Inf` for a zero AUC and a negative clearance for a negative AUC, with no

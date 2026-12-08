@@ -92,6 +92,7 @@ test_that("PKNCA.options", {
         )
       ),
       allow_partial_missing_units = FALSE,
+      auto_convert_units = TRUE,
       hl_method = "log-linear",
       sparse_lambda_z_se = "delta",
       tobit_n_points_penalty = 0,

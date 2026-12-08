@@ -640,8 +640,10 @@ test_that("a secondary result in units that do not reconcile is still reported",
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
   expect_equal(d_res$PPORRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*IU/mL)")
   expect_true(is.na(d_res$exclude[d_res$PPTESTCD %in% "clr.last"]))
-  # Nothing in these units reduces to a fraction, so nothing standardizes
-  expect_false("PPSTRESU" %in% names(d_res))
+  # Nothing in these units reduces to a fraction or to "L/hr", so the renal
+  # clearance is reported as it is
+  expect_equal(d_res$PPSTRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*IU/mL)")
+  expect_equal(d_res$PPSTRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "ae"], 350)
 })
 
@@ -686,7 +688,8 @@ test_that("a bioavailability across incompatible dose units keeps composite unit
   expect_equal(d_f$PPORRES, (24.5/50)/(41/100))
   expect_equal(d_f$PPORRESU, "((hr*ng/mL)/(mg/kg))/((hr*ng/mL)/mg)")
   # mg and mg/kg are not the same dimension, so the quotient is not a fraction
-  expect_false("PPSTRESU" %in% names(d_res))
+  expect_equal(d_f$PPSTRESU, "((hr*ng/mL)/(mg/kg))/((hr*ng/mL)/mg)")
+  expect_equal(d_f$PPSTRES, (24.5/50)/(41/100))
   expect_equal(d_f$treatment_ref, "ref")
 })
 
