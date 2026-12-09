@@ -55,7 +55,7 @@ the dosing including dose amount and route.
 
 * `pknca_units_table()`, and so the units table that `PKNCAdata()` builds from
   the units given to `PKNCAconc()` and `PKNCAdose()`, now converts volumes to
-  `"L"` and clearances to `"L/<time>"` (or `"mL/kg"` and `"mL/<time>/kg"` when
+  `"L"` and clearances to `"L/<time>"` (or `"mL/kg"` and `"mL/kg/<time>"` when
   the dose units contain `"/kg"`), renal clearances to `"L/<time>"`, and `fe`
   to `"fraction"`, using `doseu_pref` and `timeu_pref` when they are given
   (@billdenney).  Results with units therefore gain `PPSTRES` and `PPSTRESU`

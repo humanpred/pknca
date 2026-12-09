@@ -39,12 +39,12 @@ test_that("unit conversion tables are created correctly", {
       concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr",
       conversions=data.frame(
         PPORRESU=c("(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)"),
-        PPSTRESU=c("mL/hr/kg", "mL/kg")
+        PPSTRESU=c("mL/kg/hr", "mL/kg")
       ),
       auto_convert = FALSE
     )
   expect_equal(
-    unique(automatic_conversion$conversion_factor[automatic_conversion$PPSTRESU %in% "mL/hr/kg"]),
+    unique(automatic_conversion$conversion_factor[automatic_conversion$PPSTRESU %in% "mL/kg/hr"]),
     1e6,
     tolerance=.Machine$double.eps
   )
@@ -54,7 +54,7 @@ test_that("unit conversion tables are created correctly", {
     tolerance=.Machine$double.eps
   )
   expect_equal(
-    unique(automatic_conversion$conversion_factor[!(automatic_conversion$PPSTRESU %in% c("mL/hr/kg", "mL/kg"))]),
+    unique(automatic_conversion$conversion_factor[!(automatic_conversion$PPSTRESU %in% c("mL/kg/hr", "mL/kg"))]),
     1
   )
 
@@ -64,14 +64,14 @@ test_that("unit conversion tables are created correctly", {
       # Convert clearance and volume units to molar units (assuming
       conversions=data.frame(
         PPORRESU=c("mg/L", "(mg/kg)/(hr*mg/L)", "(mg/kg)/(mg/L)"),
-        PPSTRESU=c("mmol/L", "mL/hr/kg", "mL/kg"),
+        PPSTRESU=c("mmol/L", "mL/kg/hr", "mL/kg"),
         # Manual conversion of concentration units from ng/mL to mmol/L (assuming
         # a molecular weight of 138.121 g/mol)
         conversion_factor=c(1/138.121, NA, NA)
       )
     )
   expect_equal(
-    unique(mixed_conversion$conversion_factor[mixed_conversion$PPSTRESU %in% "mL/hr/kg"]),
+    unique(mixed_conversion$conversion_factor[mixed_conversion$PPSTRESU %in% "mL/kg/hr"]),
     1000,
     tolerance=1e-10
   )
@@ -86,7 +86,7 @@ test_that("unit conversion tables are created correctly", {
     tolerance=1e-10
   )
   expect_equal(
-    unique(mixed_conversion$conversion_factor[!(mixed_conversion$PPSTRESU %in% c("mL/hr/kg", "mL/kg", "mmol/L"))]),
+    unique(mixed_conversion$conversion_factor[!(mixed_conversion$PPSTRESU %in% c("mL/kg/hr", "mL/kg", "mmol/L"))]),
     1
   )
 })
@@ -1440,12 +1440,12 @@ test_that("volumes, clearances, and fe convert automatically to conventional uni
   expect_equal(unique(other$conversion_factor), 1)
 })
 
-test_that("a dose per kg gives volumes in mL/kg and clearances in mL/<time>/kg", {
+test_that("a dose per kg gives volumes in mL/kg and clearances in mL/kg/<time>", {
   skip_if_not_installed("units")
   units <- pknca_units_table(concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr")
   expect_equal(units$PPSTRESU[units$PPTESTCD == "vz.inf.obs"], "mL/kg")
   expect_equal(units$conversion_factor[units$PPTESTCD == "vz.inf.obs"], 1e6)
-  expect_equal(units$PPSTRESU[units$PPTESTCD == "cl.inf.obs"], "mL/hr/kg")
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "cl.inf.obs"], "mL/kg/hr")
   expect_equal(units$conversion_factor[units$PPTESTCD == "cl.inf.obs"], 1e6)
   # The amount excreted is not per kg, so renal clearance is in L/hr
   expect_equal(units$PPSTRESU[units$PPTESTCD == "clr.last"], "L/hr")
@@ -1459,8 +1459,19 @@ test_that("a dose per kg gives volumes in mL/kg and clearances in mL/<time>/kg",
   expect_equal(units_pref$conversion_factor[units_pref$PPTESTCD == "vz.inf.obs"], 1e6)
 })
 
-test_that("automatic clearance units use the preferred time units", {
+test_that("automatic clearance units use the time units, and the preferred time units first", {
   skip_if_not_installed("units")
+  units_timeu <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "min")
+  expect_equal(units_timeu$PPSTRESU[units_timeu$PPTESTCD == "cl.inf.obs"], "L/min")
+  expect_equal(units_timeu$conversion_factor[units_timeu$PPTESTCD == "cl.inf.obs"], 1000)
+  expect_equal(units_timeu$PPSTRESU[units_timeu$PPTESTCD == "clr.last"], "L/min")
+  # Per kg, the time comes last:  mL/kg/<time>
+  units_kg_timeu <- pknca_units_table(concu = "ng/mL", doseu = "mg/kg", timeu = "min")
+  expect_equal(units_kg_timeu$PPSTRESU[units_kg_timeu$PPTESTCD == "cl.inf.obs"], "mL/kg/min")
+  expect_equal(units_kg_timeu$conversion_factor[units_kg_timeu$PPTESTCD == "cl.inf.obs"], 1e6)
+  units_kg_pref <- pknca_units_table(concu = "ng/mL", doseu = "mg/kg", timeu = "hr", timeu_pref = "min")
+  expect_equal(units_kg_pref$PPSTRESU[units_kg_pref$PPTESTCD == "cl.inf.obs"], "mL/kg/min")
+  expect_equal(units_kg_pref$conversion_factor[units_kg_pref$PPTESTCD == "cl.inf.obs"], 1e6/60)
   units <- pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr", timeu_pref = "min")
   expect_equal(units$PPSTRESU[units$PPTESTCD == "cl.inf.obs"], "L/min")
   expect_equal(units$conversion_factor[units$PPTESTCD == "cl.inf.obs"], 1000/60)

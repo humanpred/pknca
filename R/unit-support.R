@@ -33,7 +33,7 @@
 #'   conventional units:
 #'
 #'   * Volumes (`vz.*`, `vss.*`):  `"L"`, or `"mL/kg"` when the dose is per kg.
-#'   * Clearances (`cl.*`):  `"L/<time>"`, or `"mL/<time>/kg"` when the dose is
+#'   * Clearances (`cl.*`):  `"L/<time>"`, or `"mL/kg/<time>"` when the dose is
 #'     per kg.
 #'   * Renal clearances (`clr.*`):  `"L/<time>"`.  The amount excreted is not
 #'     per kg.
@@ -128,7 +128,7 @@
 #'   # automatic unit conversion
 #'   conversions=data.frame(
 #'     PPORRESU=c("(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)"),
-#'     PPSTRESU=c("mL/hr/kg", "mL/kg")
+#'     PPSTRESU=c("mL/kg/hr", "mL/kg")
 #'   )
 #' )
 #' pknca_units_table(
@@ -136,7 +136,7 @@
 #'   # Convert clearance and volume units to molar units (assuming
 #'   conversions=data.frame(
 #'     PPORRESU=c("mg/L", "(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)"),
-#'     PPSTRESU=c("mmol/L", "mL/hr/kg", "mL/kg"),
+#'     PPSTRESU=c("mmol/L", "mL/kg/hr", "mL/kg"),
 #'     # Manual conversion of concentration units from ng/mL to mmol/L (assuming
 #'     # a molecular weight of 138.121 g/mol)
 #'     conversion_factor=c(1/138.121, NA, NA)
@@ -1107,7 +1107,7 @@ pknca_units_table_time_amount <- function(timeu, amountu) {
 }
 
 # The conventional reporting units of the volume and clearance families:  "L"
-# and "L/<time>", or "mL/kg" and "mL/<time>/kg" when the dose is per kg; renal
+# and "L/<time>", or "mL/kg" and "mL/kg/<time>" when the dose is per kg; renal
 # clearance is "L/<time>" (the amount excreted is not per kg); and an amount
 # over a dose (`fe`) is a "fraction".  Units are converted only when they
 # convert to the target, and only when every parameter with those units has the
@@ -1120,7 +1120,7 @@ pknca_units_auto_conversions <- function(units, doseu, timeu) {
     if (is.na(time_part)) {
       NA_character_
     } else if (weight_based) {
-      sprintf("mL/%s/kg", time_part)
+      sprintf("mL/kg/%s", time_part)
     } else {
       sprintf("L/%s", time_part)
     }

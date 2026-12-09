@@ -112,7 +112,7 @@ d_units <-
     conversions=
       data.frame(
         PPORRESU=c("(mg/kg)/(hr*mg/L)", "(mg/kg)/(mg/L)", "mg/L", "hr*mg/L"),
-        PPSTRESU=c("L/hr/kg", "L/kg", "mmol/L", "hr*mmol/L"),
+        PPSTRESU=c("L/kg/hr", "L/kg", "mmol/L", "hr*mmol/L"),
         conversion_factor=c(NA, NA, 1/180.164, 1/180.164)
       )
   )
@@ -148,7 +148,7 @@ So, by default, `pknca_units_table()` converts them to conventional units in the
 * volumes to `"L"`, or to `"mL/kg"` when the dose is per kg (`doseu` or
   `doseu_pref` contains `"/kg"`);
 * clearances to `"L/hr"` (with `"hr"` being the time units), or to
-  `"mL/hr/kg"` when the dose is per kg;
+  `"mL/kg/hr"` when the dose is per kg;
 * renal clearances to `"L/hr"`;
 * the fraction excreted (`fe`) to `"fraction"`.
 
@@ -268,7 +268,7 @@ d_units_theoph <-
     conversions=
       data.frame(
         PPORRESU=c("(mg/kg)/(hr*mg/L)", "(mg/kg)/(mg/L)", "mg/L", "hr*mg/L"),
-        PPSTRESU=c("L/hr/kg", "L/kg", "mmol/L", "hr*mmol/L"),
+        PPSTRESU=c("L/kg/hr", "L/kg", "mmol/L", "hr*mmol/L"),
         conversion_factor=c(NA, NA, 1/180.164, 1/180.164)
       )
   )
@@ -280,7 +280,7 @@ d_units_caffeine <-
     conversions=
       data.frame(
         PPORRESU=c("(mg/kg)/(hr*mg/L)", "(mg/kg)/(mg/L)", "mg/L", "hr*mg/L"),
-        PPSTRESU=c("L/hr/kg", "L/kg", "mmol/L", "hr*mmol/L"),
+        PPSTRESU=c("L/kg/hr", "L/kg", "mmol/L", "hr*mmol/L"),
         conversion_factor=c(NA, NA, 1/194.19, 1/194.19)
       )
   )

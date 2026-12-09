@@ -473,7 +473,7 @@ pair_r_squared_factors <- function(x, name) {
     if (description)
       return(paste(
         "Should units tables convert volumes and clearances to conventional",
-        "units (\"L\" and \"L/<time>\", or \"mL/kg\" and \"mL/<time>/kg\"",
+        "units (\"L\" and \"L/<time>\", or \"mL/kg\" and \"mL/kg/<time>\"",
         "for a dose per kg) and the fraction excreted to a fraction?"
       ))
     if (default) {

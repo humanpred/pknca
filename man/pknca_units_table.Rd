@@ -76,7 +76,7 @@ With \code{auto_convert = TRUE}, the units of these parameters are converted to
 conventional units:
 \itemize{
 \item Volumes (\verb{vz.*}, \verb{vss.*}):  \code{"L"}, or \code{"mL/kg"} when the dose is per kg.
-\item Clearances (\verb{cl.*}):  \code{"L/<time>"}, or \code{"mL/<time>/kg"} when the dose is
+\item Clearances (\verb{cl.*}):  \code{"L/<time>"}, or \code{"mL/kg/<time>"} when the dose is
 per kg.
 \item Renal clearances (\verb{clr.*}):  \code{"L/<time>"}.  The amount excreted is not
 per kg.
@@ -175,7 +175,7 @@ pknca_units_table(
   # automatic unit conversion
   conversions=data.frame(
     PPORRESU=c("(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)"),
-    PPSTRESU=c("mL/hr/kg", "mL/kg")
+    PPSTRESU=c("mL/kg/hr", "mL/kg")
   )
 )
 pknca_units_table(
@@ -183,7 +183,7 @@ pknca_units_table(
   # Convert clearance and volume units to molar units (assuming
   conversions=data.frame(
     PPORRESU=c("mg/L", "(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)"),
-    PPSTRESU=c("mmol/L", "mL/hr/kg", "mL/kg"),
+    PPSTRESU=c("mmol/L", "mL/kg/hr", "mL/kg"),
     # Manual conversion of concentration units from ng/mL to mmol/L (assuming
     # a molecular weight of 138.121 g/mol)
     conversion_factor=c(1/138.121, NA, NA)
