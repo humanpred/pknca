@@ -16,8 +16,11 @@
 #'   `timeu_pref`.
 #' @param volumeu,volumeu_pref Units of the collected sample volumes (the
 #'   `volume` of [PKNCAconc()], for urine or feces) in the source data, and
-#'   their preferred units for reporting.  They are the units of `volpk`, and
-#'   no other units are derived from them.
+#'   preferred volume units for reporting.  `volumeu` gives the units of
+#'   `volpk`, and no other units are derived from it.  `volumeu_pref` is the
+#'   reporting unit of `volpk` and, with automatic conversion, the volume part
+#'   of the volume and clearance units (see the "Automatic conversions"
+#'   section); it may be given without `volumeu`, and it must be a volume.
 #' @param auto_convert Convert volumes, clearances, and the fraction excreted
 #'   to conventional units (see the "Automatic conversions" section)?  The
 #'   default is the `auto_convert_units` option of [PKNCA.options()], `TRUE`
@@ -41,7 +44,10 @@
 #'
 #'   The dose is per kg when its units (`doseu_pref`, or `doseu` when there is
 #'   no `doseu_pref`) contain `"/kg"`.  `<time>` is `timeu_pref`, or `timeu`
-#'   when there is no `timeu_pref`.
+#'   when there is no `timeu_pref`.  `volumeu_pref` replaces `"L"` and `"mL"`
+#'   in all of these:  with `volumeu_pref = "mL"`, volumes are in `"mL"`, and
+#'   clearances and renal clearances in `"mL/<time>"`.  The other preferred
+#'   units (`concu_pref`, `amountu_pref`) do not change these targets.
 #'
 #'   A unit is converted only when the `units` package can convert it to the
 #'   target, so a dose per m^2 or a concentration in `"IU/mL"` keeps its units.
@@ -164,6 +170,7 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
                                       auto_convert = PKNCA.choose.option(name = "auto_convert_units"), ...) {
   checkmate::assert_data_frame(conversions)
   checkmate::assert_flag(auto_convert)
+  pknca_units_assert_volume(volumeu_pref)
   if (nrow(conversions) > 0) {
     checkmate::assert_names(
       names(conversions),
@@ -248,7 +255,8 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
       pknca_units_auto_conversions(
         units = ret,
         doseu = choose_first(doseu_pref, doseu),
-        timeu = choose_first(timeu_pref, timeu)
+        timeu = choose_first(timeu_pref, timeu),
+        volumeu = volumeu_pref
       )
     conversions_auto <- conversions_auto[!(conversions_auto$PPORRESU %in% conversions_user$PPORRESU), , drop = FALSE]
     if (nrow(conversions) == 0) {
@@ -334,7 +342,7 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   concu_col <- o_conc$columns$concu
   amountu_col <- o_conc$columns$amountu
   timeu_col <- o_conc$columns$timeu
-  volumeu_col <- o_conc$columns$volumeu
+  volumeu_col <- o_conc$columns[["volumeu"]]
 
   d_concu <- o_conc$data %>%
     dplyr::select(dplyr::any_of(c(group_conc_cols, concu_col, amountu_col, timeu_col, volumeu_col))) %>%
@@ -1109,38 +1117,37 @@ pknca_units_table_time_amount <- function(timeu, amountu) {
 # The conventional reporting units of the volume and clearance families:  "L"
 # and "L/<time>", or "mL/kg" and "mL/kg/<time>" when the dose is per kg; renal
 # clearance is "L/<time>" (the amount excreted is not per kg); and an amount
-# over a dose (`fe`) is a "fraction".  Units are converted only when they
+# over a dose (`fe`) is a "fraction".  `volumeu` (the preferred volume units)
+# replaces "L" and "mL" in all of them.  Units are converted only when they
 # convert to the target, and only when every parameter with those units has the
 # same target.
-pknca_units_auto_conversions <- function(units, doseu, timeu) {
+pknca_units_auto_conversions <- function(units, doseu, timeu, volumeu = NULL) {
   ret <- data.frame(PPORRESU = character(), PPSTRESU = character(), conversion_factor = numeric())
   weight_based <- !useless(doseu) && grepl("/kg", doseu, fixed = TRUE)
   time_part <- if (useless(timeu)) NA_character_ else pknca_units_add_paren(timeu)
+  volume_part <- if (useless(volumeu)) NA_character_ else pknca_units_add_paren(volumeu)
+  volume_std <- choose_first(volume_part, if (weight_based) "mL" else "L")
+  renal_volume_std <- choose_first(volume_part, "L")
   clearance_std <-
     if (is.na(time_part)) {
       NA_character_
     } else if (weight_based) {
-      sprintf("mL/kg/%s", time_part)
+      sprintf("%s/kg/%s", volume_std, time_part)
     } else {
-      sprintf("L/%s", time_part)
+      sprintf("%s/%s", volume_std, time_part)
     }
   targets <-
     data.frame(
       unit_type = c("volume", "clearance", "renal_clearance", "amount_dose"),
       PPSTRESU = c(
-        if (weight_based) "mL/kg" else "L",
+        if (weight_based) sprintf("%s/kg", volume_std) else volume_std,
         clearance_std,
-        if (is.na(time_part)) NA_character_ else sprintf("L/%s", time_part),
+        if (is.na(time_part)) NA_character_ else sprintf("%s/%s", renal_volume_std, time_part),
         "fraction"
-      ),
-      # The units to convert to; a fraction is dimensionless
-      to = c(
-        if (weight_based) "mL/kg" else "L",
-        clearance_std,
-        if (is.na(time_part)) NA_character_ else sprintf("L/%s", time_part),
-        "1"
       )
     )
+  # The units to convert to; a fraction is dimensionless
+  targets$to <- ifelse(targets$PPSTRESU %in% "fraction", "1", targets$PPSTRESU)
   all_cols <- get.interval.cols()
   unit_type <- vapply(X = all_cols[units$PPTESTCD], FUN = "[[", FUN.VALUE = "", "unit_type", USE.NAMES = FALSE)
   row_target <- match(unit_type, targets$unit_type)
@@ -1173,6 +1180,20 @@ pknca_units_auto_conversions <- function(units, doseu, timeu) {
     }
   }
   ret
+}
+
+# Preferred volume units must be a volume, because they set the volume part of
+# the automatic volume and clearance units.  Checked only with the `units`
+# package, which is what does the conversion.
+pknca_units_assert_volume <- function(volumeu) {
+  if (!useless(volumeu) && requireNamespace("units", quietly = TRUE) &&
+      is.na(pknca_unit_reconcile_factor(from = "L", to = volumeu))) {
+    rlang::abort(
+      sprintf("`volumeu_pref` must be a unit of volume, not '%s'", volumeu),
+      class = "pknca_error_units_volumeu_pref_not_volume"
+    )
+  }
+  invisible(volumeu)
 }
 
 #' Find NCA parameters with a given unit type

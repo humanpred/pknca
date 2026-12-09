@@ -60,7 +60,7 @@ as.data.frame(my.results)
 - The last group variable (or the one before `/`) defaults as the `subject` column
 - **Sparse PK:** set `sparse = TRUE` for sparse sampling designs
 - **Optional args:** `volume`, `duration` (for urine/feces), `time.nominal`, `exclude`, `exclude_half.life` / `include_half.life`
-- **Unit args:** `concu`, `amountu`, `timeu`, `volumeu` (the collected `volume`, the units of `volpk`) accept scalar values (e.g., `"ng/mL"`) or column names in the data; `concu_pref`, `amountu_pref`, `timeu_pref`, `volumeu_pref` set preferred reporting units
+- **Unit args:** `concu`, `amountu`, `timeu`, `volumeu` (the collected `volume`, the units of `volpk`) accept scalar values (e.g., `"ng/mL"`) or column names in the data; `concu_pref`, `amountu_pref`, `timeu_pref`, `volumeu_pref` set preferred reporting units (`volumeu_pref` also sets the volume part of the automatic volume and clearance units, and may be given without `volumeu`)
 
 ### PKNCAdose - Dosing Data
 

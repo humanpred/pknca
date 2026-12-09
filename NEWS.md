@@ -58,7 +58,10 @@ the dosing including dose amount and route.
   `"L"` and clearances to `"L/<time>"` (or `"mL/kg"` and `"mL/kg/<time>"` when
   the dose units contain `"/kg"`), renal clearances to `"L/<time>"`, and `fe`
   to `"fraction"`, using `doseu_pref` and `timeu_pref` when they are given
-  (@billdenney).  Results with units therefore gain `PPSTRES` and `PPSTRESU`
+  (@billdenney).  `volumeu_pref` replaces `"L"` and `"mL"` in those units (with
+  `volumeu_pref = "mL"`, volumes are in `"mL"` and clearances in
+  `"mL/<time>"`); it may now be given to `PKNCAconc()` without `volumeu`, and
+  it must be a volume (`pknca_error_units_volumeu_pref_not_volume`).  Results with units therefore gain `PPSTRES` and `PPSTRESU`
   for those parameters.  A row of `conversions` for the same units replaces the
   automatic one, and units that do not convert (such as a dose per m^2) are
   left as they are.  `auto_convert = FALSE`, or the new option

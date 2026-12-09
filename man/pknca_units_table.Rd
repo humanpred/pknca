@@ -50,8 +50,11 @@ conversions from \code{concu_pref}, \code{doseu_pref}, \code{amountu_pref}, or
 
 \item{volumeu, volumeu_pref}{Units of the collected sample volumes (the
 \code{volume} of \code{\link[=PKNCAconc]{PKNCAconc()}}, for urine or feces) in the source data, and
-their preferred units for reporting.  They are the units of \code{volpk}, and
-no other units are derived from them.}
+preferred volume units for reporting.  \code{volumeu} gives the units of
+\code{volpk}, and no other units are derived from it.  \code{volumeu_pref} is the
+reporting unit of \code{volpk} and, with automatic conversion, the volume part
+of the volume and clearance units (see the "Automatic conversions"
+section); it may be given without \code{volumeu}, and it must be a volume.}
 
 \item{auto_convert}{Convert volumes, clearances, and the fraction excreted
 to conventional units (see the "Automatic conversions" section)?  The
@@ -85,7 +88,10 @@ per kg.
 
 The dose is per kg when its units (\code{doseu_pref}, or \code{doseu} when there is
 no \code{doseu_pref}) contain \code{"/kg"}.  \verb{<time>} is \code{timeu_pref}, or \code{timeu}
-when there is no \code{timeu_pref}.
+when there is no \code{timeu_pref}.  \code{volumeu_pref} replaces \code{"L"} and \code{"mL"}
+in all of these:  with \code{volumeu_pref = "mL"}, volumes are in \code{"mL"}, and
+clearances and renal clearances in \code{"mL/<time>"}.  The other preferred
+units (\code{concu_pref}, \code{amountu_pref}) do not change these targets.
 
 A unit is converted only when the \code{units} package can convert it to the
 target, so a dose per m^2 or a concentration in \code{"IU/mL"} keeps its units.

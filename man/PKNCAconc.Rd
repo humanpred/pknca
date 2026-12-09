@@ -152,8 +152,10 @@ directly to \code{timeu_pref}, which then is also \code{timeu}.}
 column name within the data where units are provided.  They are the units
 of \code{volpk}.}
 
-\item{volumeu_pref}{Preferred units for reporting \code{volume} (not a column
-name).}
+\item{volumeu_pref}{Preferred volume units for reporting (not a column
+name):  the units of \code{volpk} and, with automatic conversion, the volume
+part of the volume and clearance units (see \code{\link[=pknca_units_table]{pknca_units_table()}}).  It
+may be given without \code{volumeu}.}
 }
 \value{
 A PKNCAconc object that can be used for automated NCA.

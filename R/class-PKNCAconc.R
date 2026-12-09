@@ -136,8 +136,10 @@ PKNCAconc.tbl_df <- function(data, ...) {
 #' @param volumeu The units of `volume`, either a unit value (e.g. "mL") or a
 #'   column name within the data where units are provided.  They are the units
 #'   of `volpk`.
-#' @param volumeu_pref Preferred units for reporting `volume` (not a column
-#'   name).
+#' @param volumeu_pref Preferred volume units for reporting (not a column
+#'   name):  the units of `volpk` and, with automatic conversion, the volume
+#'   part of the volume and clearance units (see [pknca_units_table()]).  It
+#'   may be given without `volumeu`.
 #' @export
 PKNCAconc.data.frame <- function(data, formula, subject,
                                  time.nominal, exclude = NULL, duration, volume,

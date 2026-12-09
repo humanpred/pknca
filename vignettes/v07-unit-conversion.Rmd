@@ -152,6 +152,14 @@ So, by default, `pknca_units_table()` converts them to conventional units in the
 * renal clearances to `"L/hr"`;
 * the fraction excreted (`fe`) to `"fraction"`.
 
+The time units are `timeu_pref`, or `timeu` when there is no `timeu_pref`.  To
+report volumes and clearances in another volume unit, give `volumeu_pref` (to
+`PKNCAconc()` or `pknca_units_table()`):  with `volumeu_pref = "mL"`, volumes
+are in `"mL"` and clearances in `"mL/hr"`.  `volumeu_pref` may be given without
+`volumeu`, which is only needed for urine or other collected volumes.  The
+other preferred units (`concu_pref` and `amountu_pref`) do not change the units
+of volumes and clearances.
+
 Units that cannot be converted to those (such as a dose per m^2) are left as
 they are.  Set `auto_convert = FALSE` (or the option
 `PKNCA.options(auto_convert_units = FALSE)`, or
