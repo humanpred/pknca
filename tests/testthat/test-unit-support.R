@@ -1566,6 +1566,12 @@ test_that("preferred volume units must be a volume", {
     regexp = "`volumeu_pref` must be a unit of volume, not 'mL/kg'",
     class = "pknca_error_units_volumeu_pref_not_volume"
   )
+  # PKNCAconc() checks it, too, so a units table given to PKNCAdata() does not
+  # hide it
+  expect_error(
+    PKNCAconc(data.frame(id = 1, time = 0:2, conc = c(0, 2, 1)), conc ~ time | id, volumeu_pref = "mg"),
+    class = "pknca_error_units_volumeu_pref_not_volume"
+  )
 })
 
 test_that("given conversions and preferred units interact with automatic ones as documented", {

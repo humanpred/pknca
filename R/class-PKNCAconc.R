@@ -304,6 +304,7 @@ PKNCAconc.data.frame <- function(data, formula, subject,
   }
 
   # Unit handling
+  pknca_units_assert_volume(volumeu_pref)
   ret <-
     pknca_set_units(
       ret,
