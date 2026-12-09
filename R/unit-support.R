@@ -173,12 +173,7 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
   checkmate::assert_data_frame(conversions)
   checkmate::assert_flag(auto_convert)
   pknca_units_assert_volume(volumeu_pref)
-  if (!auto_convert && !useless(volumeu_pref)) {
-    rlang::warn(
-      "`volumeu_pref` sets the units of automatic conversions only, so it is ignored with `auto_convert = FALSE`",
-      class = "pknca_warning_volumeu_pref_without_auto_convert"
-    )
-  }
+  pknca_units_warn_volumeu_pref_unused(volumeu_pref = volumeu_pref, auto_convert = auto_convert)
   if (nrow(conversions) > 0) {
     checkmate::assert_names(
       names(conversions),
@@ -343,6 +338,12 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
 
   # If needed, ensure that the PKNCA objects have the required unit columns
   o_conc <- ensure_column_unit_exists(o_conc, c("concu", "timeu", "amountu"))
+  # Warned once here rather than once per unit set below
+  volumeu_pref <- o_conc$units[["volumeu_pref"]][1]
+  pknca_units_warn_volumeu_pref_unused(volumeu_pref = volumeu_pref, auto_convert = auto_convert)
+  if (!auto_convert) {
+    volumeu_pref <- NULL
+  }
 
   # Extract relevant columns from o_conc
   group_conc_cols <- dplyr::group_vars(o_conc)
@@ -433,7 +434,7 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
       concu_pref = o_conc$units$concu_pref[1],
       amountu_pref = o_conc$units$amountu_pref[1],
       timeu_pref = o_conc$units$timeu_pref[1],
-      volumeu_pref = o_conc$units[["volumeu_pref"]][1],
+      volumeu_pref = volumeu_pref,
       conversions = conversions,
       auto_convert = auto_convert
     )
@@ -1204,6 +1205,17 @@ pknca_units_assert_volume <- function(volumeu) {
     )
   }
   invisible(volumeu)
+}
+
+# `volumeu_pref` is used only by automatic conversion
+pknca_units_warn_volumeu_pref_unused <- function(volumeu_pref, auto_convert) {
+  if (!auto_convert && !useless(volumeu_pref)) {
+    rlang::warn(
+      "`volumeu_pref` sets the units of automatic conversions only, so it is ignored with `auto_convert = FALSE`",
+      class = "pknca_warning_volumeu_pref_without_auto_convert"
+    )
+  }
+  invisible(NULL)
 }
 
 #' Find NCA parameters with a given unit type

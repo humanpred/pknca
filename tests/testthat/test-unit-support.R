@@ -1581,6 +1581,29 @@ test_that("preferred volume units are ignored, with a warning, without automatic
     class = "pknca_warning_volumeu_pref_without_auto_convert"
   )
   expect_equal(units, pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr", auto_convert = FALSE))
+  # Once from PKNCAdata(), however many unit sets there are
+  o_conc <-
+    PKNCAconc(
+      data.frame(id = rep(1:2, each = 3), time = rep(0:2, 2), conc = c(0, 2, 1), cu = rep(c("ng/mL", "ug/L"), each = 3)),
+      conc ~ time | id, concu = "cu", timeu = "hr", volumeu_pref = "mL"
+    )
+  o_dose <- PKNCAdose(data.frame(id = 1:2, time = 0, dose = 1), dose ~ time | id, doseu = "mg")
+  seen <- new.env(parent = emptyenv())
+  seen$warnings <- character()
+  o_data <-
+    withCallingHandlers(
+      PKNCAdata(o_conc, o_dose, options = list(auto_convert_units = FALSE)),
+      pknca_warning_volumeu_pref_without_auto_convert = function(w) {
+        seen$warnings <- c(seen$warnings, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+  expect_length(seen$warnings, 1)
+  # Two unit sets, and neither volumes nor clearances are converted
+  expect_equal(sort(unique(o_data$units$PPORRESU[o_data$units$PPTESTCD == "cmax"])), c("ng/mL", "ug/L"))
+  mask_vol_cl <- o_data$units$PPTESTCD %in% c("vz.inf.obs", "cl.inf.obs")
+  expect_equal(sum(mask_vol_cl), 4)
+  expect_equal(o_data$units$PPSTRESU[mask_vol_cl], o_data$units$PPORRESU[mask_vol_cl])
 })
 
 test_that("preferred volume units must be a volume", {
