@@ -33,7 +33,6 @@ PKNCAconc(data, ...)
   concu_pref = NULL,
   amountu_pref = NULL,
   timeu_pref = NULL,
-  volumeu = NULL,
   volumeu_pref = NULL
 )
 }
@@ -148,14 +147,10 @@ precedence over it (see the "Date-time input" section).}
 column names).  For a date-time time column, the times are converted
 directly to \code{timeu_pref}, which then is also \code{timeu}.}
 
-\item{volumeu}{The units of \code{volume}, either a unit value (e.g. "mL") or a
-column name within the data where units are provided.  They are the units
-of \code{volpk}.}
-
 \item{volumeu_pref}{Preferred volume units for reporting (not a column
-name):  the units of \code{volpk} and, with automatic conversion, the volume
-part of the volume and clearance units (see \code{\link[=pknca_units_table]{pknca_units_table()}}).  It
-may be given without \code{volumeu}.}
+name):  with automatic unit conversion, the volume part of the volume,
+clearance, and collected volume (\code{volpk}) units (see
+\code{\link[=pknca_units_table]{pknca_units_table()}}).  It must be a volume.}
 }
 \value{
 A PKNCAconc object that can be used for automated NCA.

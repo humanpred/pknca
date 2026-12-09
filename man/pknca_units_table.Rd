@@ -18,7 +18,6 @@ pknca_units_table(concu, ...)
   amountu_pref = NULL,
   timeu_pref = NULL,
   conversions = data.frame(),
-  volumeu = NULL,
   volumeu_pref = NULL,
   auto_convert = PKNCA.choose.option(name = "auto_convert_units"),
   ...
@@ -48,13 +47,10 @@ by to get a standardized value.  This argument overrides any preferred unit
 conversions from \code{concu_pref}, \code{doseu_pref}, \code{amountu_pref}, or
 \code{timeu_pref}.}
 
-\item{volumeu, volumeu_pref}{Units of the collected sample volumes (the
-\code{volume} of \code{\link[=PKNCAconc]{PKNCAconc()}}, for urine or feces) in the source data, and
-preferred volume units for reporting.  \code{volumeu} gives the units of
-\code{volpk}, and no other units are derived from it.  \code{volumeu_pref} is the
-reporting unit of \code{volpk} and, with automatic conversion, the volume part
-of the volume and clearance units (see the "Automatic conversions"
-section); it may be given without \code{volumeu}, and it must be a volume.}
+\item{volumeu_pref}{Preferred volume units:  with automatic conversion, the
+volume part of the volume, clearance, and collected volume units (see the
+"Automatic conversions" section).  It must be a volume, and it has no
+effect with \code{auto_convert = FALSE}.}
 
 \item{auto_convert}{Convert volumes, clearances, and the fraction excreted
 to conventional units (see the "Automatic conversions" section)?  The
@@ -83,15 +79,20 @@ conventional units:
 per kg.
 \item Renal clearances (\verb{clr.*}):  \code{"L/<time>"}.  The amount excreted is not
 per kg.
+\item Collected volumes (\code{volpk}):  \code{"L"}.  The collected volume is not per
+kg.
 \item The fraction excreted (\code{fe}):  \code{"fraction"}.
 }
 
 The dose is per kg when its units (\code{doseu_pref}, or \code{doseu} when there is
 no \code{doseu_pref}) contain \code{"/kg"}.  \verb{<time>} is \code{timeu_pref}, or \code{timeu}
 when there is no \code{timeu_pref}.  \code{volumeu_pref} replaces \code{"L"} and \code{"mL"}
-in all of these:  with \code{volumeu_pref = "mL"}, volumes are in \code{"mL"}, and
-clearances and renal clearances in \code{"mL/<time>"}.  The other preferred
-units (\code{concu_pref}, \code{amountu_pref}) do not change these targets.
+in all of these:  with \code{volumeu_pref = "mL"}, volumes and collected
+volumes are in \code{"mL"}, and clearances and renal clearances in
+\code{"mL/<time>"}.  The other preferred units (\code{concu_pref}, \code{amountu_pref})
+do not change these targets.  \code{volumeu_pref} is used only by automatic
+conversion; with \code{auto_convert = FALSE}, it is ignored with a warning
+(\code{pknca_warning_volumeu_pref_without_auto_convert}).
 
 A unit is converted only when the \code{units} package can convert it to the
 target, so a dose per m^2 or a concentration in \code{"IU/mL"} keeps its units.

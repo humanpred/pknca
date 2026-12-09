@@ -291,8 +291,8 @@ pknca_set_units <- function(object, units_orig = list(), units_pref = list()) {
       # do nothing
     } else if (current_unit_type %in% "value") {
       # you can only set preferred units if you set original units, except for
-      # preferred volume units, which also set the volume part of the automatic
-      # volume and clearance units (see `pknca_units_table()`)
+      # preferred volume units, which have none:  they set the volume part of
+      # the automatic volume and clearance units (see `pknca_units_table()`)
       original_unit_col <- gsub(x = pref_units, pattern = "_pref", replacement = "")
       if (pref_units != "volumeu_pref" &&
           !(original_unit_col %in% c(names(object$columns), names(object$units)))) {

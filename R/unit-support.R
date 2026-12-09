@@ -14,13 +14,10 @@
 #'   by to get a standardized value.  This argument overrides any preferred unit
 #'   conversions from `concu_pref`, `doseu_pref`, `amountu_pref`, or
 #'   `timeu_pref`.
-#' @param volumeu,volumeu_pref Units of the collected sample volumes (the
-#'   `volume` of [PKNCAconc()], for urine or feces) in the source data, and
-#'   preferred volume units for reporting.  `volumeu` gives the units of
-#'   `volpk`, and no other units are derived from it.  `volumeu_pref` is the
-#'   reporting unit of `volpk` and, with automatic conversion, the volume part
-#'   of the volume and clearance units (see the "Automatic conversions"
-#'   section); it may be given without `volumeu`, and it must be a volume.
+#' @param volumeu_pref Preferred volume units:  with automatic conversion, the
+#'   volume part of the volume, clearance, and collected volume units (see the
+#'   "Automatic conversions" section).  It must be a volume, and it has no
+#'   effect with `auto_convert = FALSE`.
 #' @param auto_convert Convert volumes, clearances, and the fraction excreted
 #'   to conventional units (see the "Automatic conversions" section)?  The
 #'   default is the `auto_convert_units` option of [PKNCA.options()], `TRUE`
@@ -40,14 +37,19 @@
 #'     per kg.
 #'   * Renal clearances (`clr.*`):  `"L/<time>"`.  The amount excreted is not
 #'     per kg.
+#'   * Collected volumes (`volpk`):  `"L"`.  The collected volume is not per
+#'     kg.
 #'   * The fraction excreted (`fe`):  `"fraction"`.
 #'
 #'   The dose is per kg when its units (`doseu_pref`, or `doseu` when there is
 #'   no `doseu_pref`) contain `"/kg"`.  `<time>` is `timeu_pref`, or `timeu`
 #'   when there is no `timeu_pref`.  `volumeu_pref` replaces `"L"` and `"mL"`
-#'   in all of these:  with `volumeu_pref = "mL"`, volumes are in `"mL"`, and
-#'   clearances and renal clearances in `"mL/<time>"`.  The other preferred
-#'   units (`concu_pref`, `amountu_pref`) do not change these targets.
+#'   in all of these:  with `volumeu_pref = "mL"`, volumes and collected
+#'   volumes are in `"mL"`, and clearances and renal clearances in
+#'   `"mL/<time>"`.  The other preferred units (`concu_pref`, `amountu_pref`)
+#'   do not change these targets.  `volumeu_pref` is used only by automatic
+#'   conversion; with `auto_convert = FALSE`, it is ignored with a warning
+#'   (`pknca_warning_volumeu_pref_without_auto_convert`).
 #'
 #'   A unit is converted only when the `units` package can convert it to the
 #'   target, so a dose per m^2 or a concentration in `"IU/mL"` keeps its units.
@@ -166,11 +168,17 @@ pknca_units_table <- function(concu, ...) {
 pknca_units_table.default <- function(concu, doseu, amountu, timeu,
                                       concu_pref = NULL, doseu_pref = NULL, amountu_pref = NULL, timeu_pref = NULL,
                                       conversions = data.frame(),
-                                      volumeu = NULL, volumeu_pref = NULL,
+                                      volumeu_pref = NULL,
                                       auto_convert = PKNCA.choose.option(name = "auto_convert_units"), ...) {
   checkmate::assert_data_frame(conversions)
   checkmate::assert_flag(auto_convert)
   pknca_units_assert_volume(volumeu_pref)
+  if (!auto_convert && !useless(volumeu_pref)) {
+    rlang::warn(
+      "`volumeu_pref` sets the units of automatic conversions only, so it is ignored with `auto_convert = FALSE`",
+      class = "pknca_warning_volumeu_pref_without_auto_convert"
+    )
+  }
   if (nrow(conversions) > 0) {
     checkmate::assert_names(
       names(conversions),
@@ -192,7 +200,7 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
       pknca_units_table_amount_dose(amountu = amountu, doseu = doseu),
       pknca_units_table_dose(doseu = doseu),
       pknca_units_table_conc_dose(concu=concu, doseu=doseu),
-      pknca_units_table_collected_volume(volumeu = volumeu),
+      pknca_units_table_conc_amount(concu = concu, amountu = amountu),
       pknca_units_table_conc_time(concu=concu, timeu=timeu),
       pknca_units_table_time_amount(timeu=timeu, amountu=amountu),
       pknca_units_table_conc_time_dose(concu=concu, timeu=timeu, doseu=doseu),
@@ -201,14 +209,13 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
 
   conversions_user <- conversions
   # Generate preferred units and merge them into `conversions`
-  if (any(!is.null(concu_pref), !is.null(doseu_pref), !is.null(amountu_pref), !is.null(timeu_pref), !is.null(volumeu_pref))) {
+  if (any(!is.null(concu_pref), !is.null(doseu_pref), !is.null(amountu_pref), !is.null(timeu_pref))) {
     ret_pref <-
       pknca_units_table(
         concu = choose_first(concu_pref, concu),
         doseu = choose_first(doseu_pref, doseu),
         amountu = choose_first(amountu_pref, amountu),
         timeu = choose_first(timeu_pref, timeu),
-        volumeu = choose_first(volumeu_pref, volumeu),
         auto_convert = FALSE
       )
     ret_pref <- dplyr::rename(ret_pref, PPSTRESU = "PPORRESU")
@@ -335,17 +342,16 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   has_dose <- !is.null(o_dose) && !all(is.na(o_dose))
 
   # If needed, ensure that the PKNCA objects have the required unit columns
-  o_conc <- ensure_column_unit_exists(o_conc, c("concu", "timeu", "amountu", "volumeu"))
+  o_conc <- ensure_column_unit_exists(o_conc, c("concu", "timeu", "amountu"))
 
   # Extract relevant columns from o_conc
   group_conc_cols <- dplyr::group_vars(o_conc)
   concu_col <- o_conc$columns$concu
   amountu_col <- o_conc$columns$amountu
   timeu_col <- o_conc$columns$timeu
-  volumeu_col <- o_conc$columns[["volumeu"]]
 
   d_concu <- o_conc$data %>%
-    dplyr::select(dplyr::any_of(c(group_conc_cols, concu_col, amountu_col, timeu_col, volumeu_col))) %>%
+    dplyr::select(dplyr::any_of(c(group_conc_cols, concu_col, amountu_col, timeu_col))) %>%
     unique()
 
   if (has_dose) {
@@ -365,14 +371,14 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
       } %>%
       dplyr::mutate(dplyr::across(dplyr::everything(), ~ as.character(.))) %>%
       unique()
-    all_unit_cols <- c(concu_col, amountu_col, timeu_col, volumeu_col, doseu_col)
+    all_unit_cols <- c(concu_col, amountu_col, timeu_col, doseu_col)
   } else {
     # When no dose is present, dose-related parameters are excluded entirely
     doseu_col <- NULL
     groups_units_tbl <- d_concu %>%
       dplyr::mutate(dplyr::across(dplyr::everything(), ~ as.character(.))) %>%
       unique()
-    all_unit_cols <- c(concu_col, amountu_col, timeu_col, volumeu_col)
+    all_unit_cols <- c(concu_col, amountu_col, timeu_col)
   }
 
   # Check that at least for each concentration group units are uniform
@@ -422,13 +428,12 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
       concu = groups_units_tbl[[concu_col]][i],
       amountu = groups_units_tbl[[amountu_col]][i],
       timeu = groups_units_tbl[[timeu_col]][i],
-      volumeu = groups_units_tbl[[volumeu_col]][i],
       # Preferred units are always one value (pknca_set_units()), so every unit
       # set, including one from unit columns, converts to the same units.
       concu_pref = o_conc$units$concu_pref[1],
       amountu_pref = o_conc$units$amountu_pref[1],
       timeu_pref = o_conc$units$timeu_pref[1],
-      volumeu_pref = o_conc$units$volumeu_pref[1],
+      volumeu_pref = o_conc$units[["volumeu_pref"]][1],
       conversions = conversions,
       auto_convert = auto_convert
     )
@@ -1025,14 +1030,18 @@ pknca_units_table_conc_dose <- function(concu, doseu) {
   )
 }
 
-# A collected volume (such as `volpk`) is in the units of the sample volumes
-# themselves, not derived from other units
-pknca_units_table_collected_volume <- function(volumeu) {
-  if (useless(volumeu)) {
-    volumeu <- NA_character_
+# A collected volume (such as `volpk`) is the amount excreted over its
+# concentration, so it is in amount units per concentration unit (for example,
+# "ng/(ng/mL)", which is "mL").  The volume of distribution uses the dose units
+# instead.
+pknca_units_table_conc_amount <- function(concu, amountu) {
+  if (useless(concu) || useless(amountu)) {
+    collected_volume <- NA_character_
+  } else {
+    collected_volume <- sprintf("%s/%s", pknca_units_add_paren(amountu), pknca_units_add_paren(concu))
   }
   data.frame(
-    PPORRESU = volumeu,
+    PPORRESU = collected_volume,
     PPTESTCD = pknca_find_units_param(unit_type = "collected_volume")
   )
 }
@@ -1116,8 +1125,8 @@ pknca_units_table_time_amount <- function(timeu, amountu) {
 
 # The conventional reporting units of the volume and clearance families:  "L"
 # and "L/<time>", or "mL/kg" and "mL/kg/<time>" when the dose is per kg; renal
-# clearance is "L/<time>" (the amount excreted is not per kg); and an amount
-# over a dose (`fe`) is a "fraction".  `volumeu` (the preferred volume units)
+# clearance is "L/<time>" and a collected volume "L" (neither is per kg); and
+# an amount over a dose (`fe`) is a "fraction".  `volumeu` (the preferred volume units)
 # replaces "L" and "mL" in all of them.  Units are converted only when they
 # convert to the target, and only when every parameter with those units has the
 # same target.
@@ -1138,11 +1147,12 @@ pknca_units_auto_conversions <- function(units, doseu, timeu, volumeu = NULL) {
     }
   targets <-
     data.frame(
-      unit_type = c("volume", "clearance", "renal_clearance", "amount_dose"),
+      unit_type = c("volume", "clearance", "renal_clearance", "collected_volume", "amount_dose"),
       PPSTRESU = c(
         if (weight_based) sprintf("%s/kg", volume_std) else volume_std,
         clearance_std,
         if (is.na(time_part)) NA_character_ else sprintf("%s/%s", renal_volume_std, time_part),
+        renal_volume_std,
         "fraction"
       )
     )

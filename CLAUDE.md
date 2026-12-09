@@ -60,7 +60,7 @@ as.data.frame(my.results)
 - The last group variable (or the one before `/`) defaults as the `subject` column
 - **Sparse PK:** set `sparse = TRUE` for sparse sampling designs
 - **Optional args:** `volume`, `duration` (for urine/feces), `time.nominal`, `exclude`, `exclude_half.life` / `include_half.life`
-- **Unit args:** `concu`, `amountu`, `timeu`, `volumeu` (the collected `volume`, the units of `volpk`) accept scalar values (e.g., `"ng/mL"`) or column names in the data; `concu_pref`, `amountu_pref`, `timeu_pref`, `volumeu_pref` set preferred reporting units (`volumeu_pref` also sets the volume part of the automatic volume and clearance units, and may be given without `volumeu`)
+- **Unit args:** `concu`, `amountu`, `timeu` accept scalar values (e.g., `"ng/mL"`) or column names in the data; `concu_pref`, `amountu_pref`, `timeu_pref` set preferred reporting units; `volumeu_pref` (a value only) sets the volume part of the automatically converted volume, clearance and collected-volume units
 
 ### PKNCAdose - Dosing Data
 
@@ -83,7 +83,7 @@ as.data.frame(my.results)
 
 ### Units System
 
-Units flow from PKNCAconc (`concu`, `amountu`, `timeu`, `volumeu`) and PKNCAdose (`doseu`) through to derived NCA parameter units:
+Units flow from PKNCAconc (`concu`, `amountu`, `timeu`) and PKNCAdose (`doseu`) through to derived NCA parameter units:
 
 - **Scalar or column-based:** unit args accept a string (e.g., `"ng/mL"`) applied to all rows, or a column name for per-row stratification
 - **`pknca_units_table()`** builds the full mapping from base units to derived units (AUC = `time*conc`, clearance = `dose/(time*conc)`, etc.)

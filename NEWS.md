@@ -43,26 +43,29 @@ the dosing including dose amount and route.
   missing both its concentration and its volume, or a known concentration
   with a missing volume, leaves the rates as they were.
 
-* The units of `volpk` (the total urine volume) are now the units of the
-  collected volumes, given with the new `volumeu` argument of `PKNCAconc()`
-  and `pknca_units_table()` (a unit value or, in `PKNCAconc()`, a column name),
-  with `volumeu_pref` for preferred units (@billdenney).  `volpk` had the
+* The units of `volpk` (the total urine volume) are now the amount units over
+  the concentration units, for example "ng/(ng/mL)" (which converts to "mL"),
+  from the new unit type `"collected_volume"` (@billdenney).  `volpk` had the
   units of a volume of distribution, the dose units over the concentration
-  units ("mg/(ng/mL)"), which do not describe a collected volume.  Without
-  `volumeu`, `volpk` has `NA` units; no other parameter's units change.  The
-  new unit type `"collected_volume"` (the volume units as given) can also be
-  used as the `unit_type` of a parameter added with `add.interval.col()`.
+  units ("mg/(ng/mL)"), which do not describe a collected volume.  A units
+  table from `pknca_units_table()` changes for `volpk` only, and `volpk` now
+  has `NA` units when the amount units are not given.  `"collected_volume"`
+  can also be used as the `unit_type` of a parameter added with
+  `add.interval.col()`.
 
 * `pknca_units_table()`, and so the units table that `PKNCAdata()` builds from
   the units given to `PKNCAconc()` and `PKNCAdose()`, now converts volumes to
   `"L"` and clearances to `"L/<time>"` (or `"mL/kg"` and `"mL/kg/<time>"` when
-  the dose units contain `"/kg"`), renal clearances to `"L/<time>"`, and `fe`
-  to `"fraction"`, using `doseu_pref` and `timeu_pref` when they are given
-  (@billdenney).  `volumeu_pref` replaces `"L"` and `"mL"` in those units (with
-  `volumeu_pref = "mL"`, volumes are in `"mL"` and clearances in
-  `"mL/<time>"`); it may now be given to `PKNCAconc()` without `volumeu`, and
-  it must be a volume (`pknca_error_units_volumeu_pref_not_volume`).  Results with units therefore gain `PPSTRES` and `PPSTRESU`
-  for those parameters.  A row of `conversions` for the same units replaces the
+  the dose units contain `"/kg"`), renal clearances to `"L/<time>"`, collected
+  volumes (`volpk`) to `"L"`, and `fe` to `"fraction"`, using `doseu_pref` and
+  `timeu_pref` when they are given (@billdenney).  The new `volumeu_pref`
+  argument of `PKNCAconc()` and `pknca_units_table()` replaces `"L"` and `"mL"`
+  in those units (with `volumeu_pref = "mL"`, volumes and collected volumes are
+  in `"mL"` and clearances in `"mL/<time>"`).  It must be a volume
+  (`pknca_error_units_volumeu_pref_not_volume`), and it is ignored with a
+  warning (`pknca_warning_volumeu_pref_without_auto_convert`) when automatic
+  conversion is off.  Results with units therefore gain `PPSTRES` and
+  `PPSTRESU` for those parameters.  A row of `conversions` for the same units replaces the
   automatic one, and units that do not convert (such as a dose per m^2) are
   left as they are.  `auto_convert = FALSE`, or the new option
   `auto_convert_units = FALSE`, keeps the earlier units tables.  Without the
