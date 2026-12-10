@@ -44,7 +44,10 @@ spelling and the columns
 
 - `synonym`: The spelling, in lower case with single spaces, as it may
   appear in data (for example `"po"`, `"intravenous bolus"`). It
-  includes the common abbreviations and the CDISC SDTM `ROUTE`
+  includes the common abbreviations, with and without periods (`"s.c."`,
+  `"i.m."`, `"p.o."`, `"i.v."`), routes followed by "injection"
+  (`"sc injection"`, `"intramuscular injection"`; `"iv injection"` and
+  `"intravenous injection"` are boluses), and the CDISC SDTM `ROUTE`
   controlled terminology terms that are extravascular or intravascular
   routes.
 

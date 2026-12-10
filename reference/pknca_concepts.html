@@ -108,8 +108,11 @@ registered without a tier is never selected automatically.</p>
 <p><code>pknca_routes(synonyms = TRUE)</code> returns a data.frame with one row per
 spelling and the columns</p><ul><li><p><code>synonym</code>:  The spelling, in lower case with single spaces, as it may
 appear in data (for example <code>"po"</code>, <code>"intravenous bolus"</code>).  It includes
-the common abbreviations and the CDISC SDTM <code>ROUTE</code> controlled
-terminology terms that are extravascular or intravascular routes.</p></li>
+the common abbreviations, with and without periods (<code>"s.c."</code>,
+<code>"i.m."</code>, <code>"p.o."</code>, <code>"i.v."</code>), routes followed by "injection" (<code>"sc injection"</code>, <code>"intramuscular injection"</code>; <code>"iv injection"</code> and
+<code>"intravenous injection"</code> are boluses), and the CDISC SDTM <code>ROUTE</code>
+controlled terminology terms that are extravascular or intravascular
+routes.</p></li>
 <li><p><code>route</code>:  One of <code>pknca_routes()</code>, or <code>"iv"</code> when the spelling is
 intravascular but does not say which intravascular route it is (for
 example <code>"intravenous"</code> does not say bolus or infusion).  <code>"iv"</code> is not a
