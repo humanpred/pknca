@@ -45,8 +45,11 @@ spelling and the columns
 \itemize{
 \item \code{synonym}:  The spelling, in lower case with single spaces, as it may
 appear in data (for example \code{"po"}, \code{"intravenous bolus"}).  It includes
-the common abbreviations and the CDISC SDTM \code{ROUTE} controlled
-terminology terms that are extravascular or intravascular routes.
+the common abbreviations, with and without periods (\code{"s.c."},
+\code{"i.m."}, \code{"p.o."}, \code{"i.v."}), routes followed by "injection" (\code{"sc injection"}, \code{"intramuscular injection"}; \code{"iv injection"} and
+\code{"intravenous injection"} are boluses), and the CDISC SDTM \code{ROUTE}
+controlled terminology terms that are extravascular or intravascular
+routes.
 \item \code{route}:  One of \code{pknca_routes()}, or \code{"iv"} when the spelling is
 intravascular but does not say which intravascular route it is (for
 example \code{"intravenous"} does not say bolus or infusion).  \code{"iv"} is not a

@@ -71,6 +71,35 @@ test_that("pknca_match_route() resolves spellings and abbreviations", {
   )
 })
 
+test_that("pknca_match_route() resolves dotted abbreviations and injections", {
+  expect_equal(
+    pknca_match_route(c(
+      "p.o.", "s.c.", "i.m.",
+      "sc injection", "subcutaneous injection",
+      "im injection", "intramuscular injection"
+    )),
+    data.frame(
+      route = rep("extravascular", 7),
+      dose_route = rep("extravascular", 7)
+    )
+  )
+  # "i.v." does not say bolus or infusion; an IV injection is a bolus
+  expect_equal(
+    pknca_match_route(c("i.v.", "iv injection", "intravenous injection")),
+    data.frame(
+      route = c("iv", "iv_bolus", "iv_bolus"),
+      dose_route = rep("intravascular", 3)
+    )
+  )
+  expect_equal(
+    pknca_match_route(c("SC Injection", " S.C. ", "IV  INJECTION")),
+    data.frame(
+      route = c("extravascular", "extravascular", "iv_bolus"),
+      dose_route = c("extravascular", "extravascular", "intravascular")
+    )
+  )
+})
+
 test_that("pknca_match_route() ignores case and white space", {
   expect_equal(
     pknca_match_route(c("ORAL", " Po ", "INTRAVENOUS   BOLUS", "Intravenous\tDrip")),

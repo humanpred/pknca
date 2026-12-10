@@ -160,8 +160,12 @@ pknca_tiers <- function() {
 #'
 #'   * `synonym`:  The spelling, in lower case with single spaces, as it may
 #'     appear in data (for example `"po"`, `"intravenous bolus"`).  It includes
-#'     the common abbreviations and the CDISC SDTM `ROUTE` controlled
-#'     terminology terms that are extravascular or intravascular routes.
+#'     the common abbreviations, with and without periods (`"s.c."`,
+#'     `"i.m."`, `"p.o."`, `"i.v."`), routes followed by "injection" (`"sc
+#'     injection"`, `"intramuscular injection"`; `"iv injection"` and
+#'     `"intravenous injection"` are boluses), and the CDISC SDTM `ROUTE`
+#'     controlled terminology terms that are extravascular or intravascular
+#'     routes.
 #'   * `route`:  One of `pknca_routes()`, or `"iv"` when the spelling is
 #'     intravascular but does not say which intravascular route it is (for
 #'     example `"intravenous"` does not say bolus or infusion).  `"iv"` is not a
@@ -190,9 +194,11 @@ pknca_route_synonym_table <- function() {
     list(
       extravascular = c(
         "extravascular",
-        "oral", "po", "per os", "by mouth", "peroral", "oral gavage", "gavage",
-        "subcutaneous", "sc", "sq", "subq", "subcut", "sub-cutaneous",
-        "intramuscular", "im",
+        "oral", "po", "p.o.", "per os", "by mouth", "peroral", "oral gavage",
+        "gavage",
+        "subcutaneous", "sc", "s.c.", "sq", "subq", "subcut", "sub-cutaneous",
+        "subcutaneous injection", "sc injection",
+        "intramuscular", "im", "i.m.", "intramuscular injection", "im injection",
         "intradermal", "intraperitoneal", "intrathecal", "epidural",
         "intravitreal", "intraocular", "intra-articular",
         "inhaled", "inhalation", "respiratory (inhalation)", "respiratory",
@@ -201,7 +207,8 @@ pknca_route_synonym_table <- function() {
         "rectal", "vaginal", "sublingual", "buccal"
       ),
       iv_bolus = c(
-        "iv_bolus", "iv bolus", "intravenous bolus", "bolus", "iv push"
+        "iv_bolus", "iv bolus", "intravenous bolus", "bolus", "iv push",
+        "iv injection", "intravenous injection"
       ),
       iv_infusion = c(
         "iv_infusion", "iv infusion", "intravenous infusion", "infusion",
@@ -212,7 +219,8 @@ pknca_route_synonym_table <- function() {
         "intravenous continuous infusion", "continuous infusion"
       ),
       iv = c(
-        "intravascular", "iv", "intravenous", "intra-arterial", "intraarterial"
+        "intravascular", "iv", "i.v.", "intravenous", "intra-arterial",
+        "intraarterial"
       )
     )
   ret <-
