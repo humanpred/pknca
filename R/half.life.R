@@ -37,7 +37,11 @@
 #' used as-is without any form of point selection.  When
 #' `TRUE`, `adj.r.squared.factor`, `r.squared.factor`, `min.hl.points`,
 #' `max.hl.points`, `min.hl.start.time`, and `allow.tmax.in.half.life` are
-#' ignored.
+#' ignored.  If the selected points give a half-life that is not positive,
+#' `lambda.z` and every other value estimated from the fit (such as
+#' `half.life`, `span.ratio`, and `clast.pred`) are `NA`, and the result is
+#' excluded with the reason.  The times and number of the selected points are
+#' still given.
 #'
 #' @inheritParams assert_conc_time
 #' @inheritParams choose_interval_method
@@ -370,7 +374,10 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         fit <- fit_half_life(data=data, tlast=ret$tlast)
         ret[, ret_replacements] <- fit[ret_replacements]
         if (ret$half.life <= 0) {
-          ret$lambda.z <- NA_real_
+          # Without lambda.z, no value from the fit is reported; the points
+          # that were selected are still described
+          ret[, c("lambda.z", "r.squared", "adj.r.squared", "lambda.z.corrxy",
+                  "clast.pred", "half.life", "span.ratio")] <- NA_real_
           attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
         }
       } else {
@@ -476,7 +483,9 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         common_cols <- intersect(ret_replacements, names(fit))
         ret[, common_cols] <- fit[, common_cols]
         if (!is.na(ret$half.life) && ret$half.life <= 0) {
-          ret$lambda.z <- NA_real_
+          # As for a fit that did not converge (see fit_half_life_tobit())
+          ret[, c("lambda.z", "clast.pred", "half.life", "span.ratio",
+                  "tobit.residual", "adj.tobit.residual")] <- NA_real_
           attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
         }
       } else {

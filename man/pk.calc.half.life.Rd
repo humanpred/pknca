@@ -190,7 +190,11 @@ If \code{manually.selected.points} is \code{TRUE}, the \code{conc} and \code{tim
 used as-is without any form of point selection.  When
 \code{TRUE}, \code{adj.r.squared.factor}, \code{r.squared.factor}, \code{min.hl.points},
 \code{max.hl.points}, \code{min.hl.start.time}, and \code{allow.tmax.in.half.life} are
-ignored.
+ignored.  If the selected points give a half-life that is not positive,
+\code{lambda.z} and every other value estimated from the fit (such as
+\code{half.life}, \code{span.ratio}, and \code{clast.pred}) are \code{NA}, and the result is
+excluded with the reason.  The times and number of the selected points are
+still given.
 }
 \references{
 Gabrielsson J, Weiner D.  "Section 2.8.4 Strategies for estimation of
