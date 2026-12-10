@@ -21,11 +21,19 @@ pknca_units_table(
   amountu_pref = NULL,
   timeu_pref = NULL,
   conversions = data.frame(),
+  volumeu_pref = NULL,
+  auto_convert = PKNCA.choose.option(name = "auto_convert_units"),
   ...
 )
 
 # S3 method for class 'PKNCAdata'
-pknca_units_table(concu, ..., conversions = data.frame())
+pknca_units_table(
+  concu,
+  ...,
+  conversions = data.frame(),
+  auto_convert = PKNCA.choose.option(name = "auto_convert_units", options =
+    concu$options)
+)
 ```
 
 ## Arguments
@@ -51,11 +59,69 @@ pknca_units_table(concu, ..., conversions = data.frame())
   preferred unit conversions from `concu_pref`, `doseu_pref`,
   `amountu_pref`, or `timeu_pref`.
 
+- volumeu_pref:
+
+  Preferred volume units: with automatic conversion, the volume part of
+  the volume, clearance, and collected volume units (see the "Automatic
+  conversions" section). It must be a volume, and it has no effect with
+  `auto_convert = FALSE`.
+
+- auto_convert:
+
+  Convert volumes, clearances, and the fraction excreted to conventional
+  units (see the "Automatic conversions" section)? The default is the
+  `auto_convert_units` option of
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md),
+  `TRUE` unless it is changed; for the `PKNCAdata` method, the `options`
+  given to
+  [`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md)
+  are used first.
+
 ## Value
 
 A unit conversion table with columns for "PPTESTCD" and "PPORRESU" if
 `conversions` is not given, and adding "PPSTRESU" and
 "conversion_factor" if `conversions` is given.
+
+## Automatic conversions
+
+With `auto_convert = TRUE`, the units of these parameters are converted
+to conventional units:
+
+- Volumes (`vz.*`, `vss.*`): `"L"`, or `"mL/kg"` when the dose is per
+  kg.
+
+- Clearances (`cl.*`): `"L/<time>"`, or `"mL/kg/<time>"` when the dose
+  is per kg.
+
+- Renal clearances (`clr.*`): `"L/<time>"`. The amount excreted is not
+  per kg.
+
+- Collected volumes (`volpk`): `"L"`. The collected volume is not per
+  kg.
+
+- The fraction excreted (`fe`): `"fraction"`.
+
+The dose is per kg when its units (`doseu_pref`, or `doseu` when there
+is no `doseu_pref`) contain `"/kg"`. `<time>` is `timeu_pref`, or
+`timeu` when there is no `timeu_pref`. `volumeu_pref` replaces `"L"` and
+`"mL"` in all of these: with `volumeu_pref = "mL"`, volumes and
+collected volumes are in `"mL"`, and clearances and renal clearances in
+`"mL/<time>"`. The other preferred units (`concu_pref`, `amountu_pref`)
+do not change these targets. `volumeu_pref` is used only by automatic
+conversion; with `auto_convert = FALSE`, it is ignored with a warning
+(`pknca_warning_volumeu_pref_without_auto_convert`).
+
+A unit is converted only when the `units` package can convert it to the
+target, so a dose per m^2 or a concentration in `"IU/mL"` keeps its
+units. A unit that another parameter also has (other than one converted
+to the same target) is not converted. Without the `units` package
+installed, nothing is converted automatically.
+
+An automatic conversion replaces the units built from preferred units
+(`concu_pref` and the others) for these parameters. A row of
+`conversions` for the same original units replaces the automatic
+conversion.
 
 ## Secondary parameters and reference groups
 
@@ -539,410 +605,814 @@ pknca_units_table() # only parameters that are unitless
 pknca_units_table(
   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr"
 )
-#>                 PPORRESU                   PPTESTCD
-#> 1               unitless                  r.squared
-#> 2               unitless              adj.r.squared
-#> 3               unitless            lambda.z.corrxy
-#> 4               unitless             tobit.residual
-#> 5               unitless         adj.tobit.residual
-#> 6               unitless         adj_tobit_residual
-#> 7               unitless             tobit_residual
-#> 8               fraction                        ptr
-#> 9               fraction                 ratio.cmax
-#> 10              fraction              ratio.auclast
-#> 11              fraction          ratio.aucint.last
-#> 12              fraction           ratio.aucint.all
-#> 13              fraction                 span.ratio
-#> 14              fraction                     f.last
-#> 15              fraction                      f.all
-#> 16              fraction                 f.int.last
-#> 17              fraction                  f.int.all
-#> 18              fraction                  f.inf.obs
-#> 19              fraction                 f.inf.pred
-#> 20              fraction              f.int.inf.obs
-#> 21              fraction             f.int.inf.pred
-#> 22              fraction           ratio.aucinf.obs
-#> 23              fraction          ratio.aucinf.pred
-#> 24              fraction               ratio.aucall
-#> 25              fraction        ratio.aucivint.last
-#> 26              fraction         ratio.aucivint.all
-#> 27              fraction                   ratio.c0
-#> 28              fraction                 ratio.cmin
-#> 29              fraction            ratio.clast.obs
-#> 30              fraction             ratio.cav.last
-#> 31              fraction         ratio.cav.int.last
-#> 32              fraction          ratio.cav.int.all
-#> 33              fraction              ratio.cav.all
-#> 34              fraction       ratio.cav.ivint.last
-#> 35              fraction        ratio.cav.ivint.all
-#> 36              fraction              ratio.ctrough
-#> 37              fraction               ratio.cstart
-#> 38              fraction                 ratio.ceoi
-#> 39              fraction ratio.aucabove.predose.all
-#> 40              fraction  ratio.aucabove.trough.all
-#> 41              fraction                   ratio.ae
-#> 42              fraction            ratio.aucivlast
-#> 43              fraction             ratio.aucivall
-#> 44              fraction          ratio.cav.iv.last
-#> 45              fraction           ratio.cav.iv.all
-#> 46              fraction       ratio.aucint.inf.obs
-#> 47              fraction      ratio.aucint.inf.pred
-#> 48              fraction     ratio.aucivint.inf.obs
-#> 49              fraction    ratio.aucivint.inf.pred
-#> 50              fraction         ratio.aucivinf.obs
-#> 51              fraction        ratio.aucivinf.pred
-#> 52              fraction      ratio.cav.int.inf.obs
-#> 53              fraction     ratio.cav.int.inf.pred
-#> 54              fraction    ratio.cav.ivint.inf.obs
-#> 55              fraction   ratio.cav.ivint.inf.pred
-#> 56                   g/g                 mr.auclast
-#> 57                   g/g                  mr.aucall
-#> 58                   g/g             mr.aucint.last
-#> 59                   g/g              mr.aucint.all
-#> 60                   g/g           mr.aucivint.last
-#> 61                   g/g            mr.aucivint.all
-#> 62                   g/g                      mr.c0
-#> 63                   g/g                    mr.cmax
-#> 64                   g/g                    mr.cmin
-#> 65                   g/g               mr.clast.obs
-#> 66                   g/g                mr.cav.last
-#> 67                   g/g            mr.cav.int.last
-#> 68                   g/g             mr.cav.int.all
-#> 69                   g/g                 mr.cav.all
-#> 70                   g/g          mr.cav.ivint.last
-#> 71                   g/g           mr.cav.ivint.all
-#> 72                   g/g                 mr.ctrough
-#> 73                   g/g                  mr.cstart
-#> 74                   g/g                    mr.ceoi
-#> 75                   g/g    mr.aucabove.predose.all
-#> 76                   g/g     mr.aucabove.trough.all
-#> 77                   g/g                      mr.ae
-#> 78                   g/g               mr.aucivlast
-#> 79                   g/g                mr.aucivall
-#> 80                   g/g             mr.cav.iv.last
-#> 81                   g/g              mr.cav.iv.all
-#> 82                   g/g              mr.aucinf.obs
-#> 83                   g/g             mr.aucinf.pred
-#> 84                   g/g          mr.aucint.inf.obs
-#> 85                   g/g         mr.aucint.inf.pred
-#> 86                   g/g        mr.aucivint.inf.obs
-#> 87                   g/g       mr.aucivint.inf.pred
-#> 88                   g/g            mr.aucivinf.obs
-#> 89                   g/g           mr.aucivinf.pred
-#> 90                   g/g         mr.cav.int.inf.obs
-#> 91                   g/g        mr.cav.int.inf.pred
-#> 92                   g/g       mr.cav.ivint.inf.obs
-#> 93                   g/g      mr.cav.ivint.inf.pred
-#> 94              fraction                  f.int.obs
-#> 95              fraction                 f.int.pred
-#> 96              fraction                      f.obs
-#> 97              fraction                     f.pred
-#> 98                     %        aucivpbext.int.last
-#> 99                     %         aucivpbext.int.all
-#> 100                    %                   deg.fluc
-#> 101                    %                      swing
-#> 102                    %            aucivpbext.last
-#> 103                    %             aucivpbext.all
-#> 104                    %         aucivpbext.inf.obs
-#> 105                    %        aucivpbext.inf.pred
-#> 106                    %            aucpext.inf.obs
-#> 107                    %           aucpext.inf.pred
-#> 108                    %              aucivpbextall
-#> 109                    %          aucivpbextinf.obs
-#> 110                    %         aucivpbextinf.pred
-#> 111                    %          aucivpbextint.all
-#> 112                    %         aucivpbextint.last
-#> 113                    %             aucivpbextlast
-#> 114                    %                aucpext.obs
-#> 115                    %               aucpext.pred
-#> 116                count                 auclast_df
-#> 117                count                  aucall_df
-#> 118                count                aumclast_df
-#> 119                count                 aumcall_df
-#> 120                count                 count.conc
-#> 121                count        count.conc.measured
-#> 122                count              sparse_auc_df
-#> 123                count             sparse_aumc_df
-#> 124                count               aucivlast_df
-#> 125                count                aucivall_df
-#> 126                count              aumcivlast_df
-#> 127                count               aumcivall_df
-#> 128                count          lambda.z.n.points
-#> 129                count      lambda.z.n.points.blq
-#> 130                count              aucinf.obs_df
-#> 131                count             aumcinf.obs_df
-#> 132                count            aucivinf.obs_df
-#> 133                count           aumcivinf.obs_df
-#> 134                count                 count_conc
-#> 135                count        count_conc_measured
-#> 136                count      lambda.z.n.points_blq
-#> 137                   hr                      start
-#> 138                   hr                        end
-#> 139                   hr                       tmax
-#> 140                   hr                       tmin
-#> 141                   hr                      tlast
-#> 142                   hr                     tfirst
-#> 143                   hr                   mrt.last
-#> 144                   hr                    mrt.all
-#> 145                   hr                mrt.int.all
-#> 146                   hr               mrt.int.last
-#> 147                   hr                mrt.iv.last
-#> 148                   hr              mrt.ivint.all
-#> 149                   hr             mrt.ivint.last
-#> 150                   hr                       tlag
-#> 151                   hr                     ertlst
-#> 152                   hr                     ertmax
-#> 153                   hr                 time.above
-#> 154                   hr                  half.life
-#> 155                   hr        lambda.z.time.first
-#> 156                   hr         lambda.z.time.last
-#> 157                   hr             thalf.eff.last
-#> 158                   hr          thalf.eff.int.all
-#> 159                   hr         thalf.eff.int.last
-#> 160                   hr              thalf.eff.all
-#> 161                   hr          thalf.eff.iv.last
-#> 162                   hr        thalf.eff.ivint.all
-#> 163                   hr       thalf.eff.ivint.last
-#> 164                   hr            mrt.sparse.last
-#> 165                   hr                 mrt.iv.all
-#> 166                   hr           thalf.eff.iv.all
-#> 167                   hr                mrt.inf.obs
-#> 168                   hr               mrt.inf.pred
-#> 169                   hr            mrt.int.inf.obs
-#> 170                   hr           mrt.int.inf.pred
-#> 171                   hr             mrt.iv.inf.obs
-#> 172                   hr            mrt.iv.inf.pred
-#> 173                   hr         mrt.ivint.inf.pred
-#> 174                   hr          mrt.ivint.inf.obs
-#> 175                   hr             mrt.md.inf.obs
-#> 176                   hr            mrt.md.inf.pred
-#> 177                   hr           mrt.ivmd.inf.obs
-#> 178                   hr          mrt.ivmd.inf.pred
-#> 179                   hr          thalf.eff.inf.obs
-#> 180                   hr         thalf.eff.inf.pred
-#> 181                   hr     thalf.eff.int.inf.pred
-#> 182                   hr      thalf.eff.int.inf.obs
-#> 183                   hr       thalf.eff.iv.inf.obs
-#> 184                   hr      thalf.eff.iv.inf.pred
-#> 185                   hr   thalf.eff.ivint.inf.pred
-#> 186                   hr    thalf.eff.ivint.inf.obs
-#> 187                   hr                 mrt.iv.obs
-#> 188                   hr                mrt.iv.pred
-#> 189                   hr               mrt.ivmd.obs
-#> 190                   hr              mrt.ivmd.pred
-#> 191                   hr                 mrt.md.obs
-#> 192                   hr                mrt.md.pred
-#> 193                   hr                    mrt.obs
-#> 194                   hr                   mrt.pred
-#> 195                   hr           thalf.eff.iv.obs
-#> 196                   hr          thalf.eff.iv.pred
-#> 197                   hr              thalf.eff.obs
-#> 198                   hr             thalf.eff.pred
-#> 199                   hr                 time_above
-#> 200                 1/hr                   lambda.z
-#> 201                 1/hr                   kel.last
-#> 202                 1/hr                kel.iv.last
-#> 203                 1/hr                    kel.all
-#> 204                 1/hr                kel.int.all
-#> 205                 1/hr               kel.int.last
-#> 206                 1/hr              kel.ivint.all
-#> 207                 1/hr             kel.ivint.last
-#> 208                 1/hr                 kel.iv.all
-#> 209                 1/hr            kel.sparse.last
-#> 210                 1/hr                kel.inf.obs
-#> 211                 1/hr               kel.inf.pred
-#> 212                 1/hr             kel.iv.inf.obs
-#> 213                 1/hr            kel.iv.inf.pred
-#> 214                 1/hr            kel.int.inf.obs
-#> 215                 1/hr           kel.int.inf.pred
-#> 216                 1/hr         kel.ivint.inf.pred
-#> 217                 1/hr          kel.ivint.inf.obs
-#> 218                 1/hr                 kel.iv.obs
-#> 219                 1/hr                kel.iv.pred
-#> 220                 1/hr                    kel.obs
-#> 221                 1/hr                   kel.pred
-#> 222                ng/mL                         c0
-#> 223                ng/mL                       cmax
-#> 224                ng/mL                       cmin
-#> 225                ng/mL                  clast.obs
-#> 226                ng/mL                   cav.last
-#> 227                ng/mL               cav.int.last
-#> 228                ng/mL                cav.int.all
-#> 229                ng/mL                    cav.all
-#> 230                ng/mL             cav.ivint.last
-#> 231                ng/mL              cav.ivint.all
-#> 232                ng/mL                    ctrough
-#> 233                ng/mL                     cstart
-#> 234                ng/mL                       ceoi
-#> 235                ng/mL                 clast.pred
-#> 236                ng/mL                cav.iv.last
-#> 237                ng/mL                 cav.iv.all
-#> 238                ng/mL            cav.int.inf.obs
-#> 239                ng/mL           cav.int.inf.pred
-#> 240                ng/mL          cav.ivint.inf.obs
-#> 241                ng/mL         cav.ivint.inf.pred
-#> 242                ng/mL                        cav
-#> 243                   mg                         ae
-#> 244           mg/(mg/kg)                         fe
-#> 245                mg/kg                    totdose
-#> 246      (ng/mL)/(mg/kg)                    cmax.dn
-#> 247      (ng/mL)/(mg/kg)                    cmin.dn
-#> 248      (ng/mL)/(mg/kg)               clast.obs.dn
-#> 249      (ng/mL)/(mg/kg)              clast.pred.dn
-#> 250      (ng/mL)/(mg/kg)                cav.last.dn
-#> 251      (ng/mL)/(mg/kg)                 ctrough.dn
-#> 252      (ng/mL)/(mg/kg)                     cav.dn
-#> 253      (mg/kg)/(ng/mL)                   vss.last
-#> 254      (mg/kg)/(ng/mL)                vss.iv.last
-#> 255      (mg/kg)/(ng/mL)                    vss.all
-#> 256      (mg/kg)/(ng/mL)                vss.int.all
-#> 257      (mg/kg)/(ng/mL)               vss.int.last
-#> 258      (mg/kg)/(ng/mL)              vss.ivint.all
-#> 259      (mg/kg)/(ng/mL)             vss.ivint.last
-#> 260      (mg/kg)/(ng/mL)                     vz.all
-#> 261      (mg/kg)/(ng/mL)                 vz.int.all
-#> 262      (mg/kg)/(ng/mL)                vz.int.last
-#> 263      (mg/kg)/(ng/mL)                  vz.iv.all
-#> 264      (mg/kg)/(ng/mL)                 vz.iv.last
-#> 265      (mg/kg)/(ng/mL)               vz.ivint.all
-#> 266      (mg/kg)/(ng/mL)              vz.ivint.last
-#> 267      (mg/kg)/(ng/mL)                    vz.last
-#> 268      (mg/kg)/(ng/mL)                 vss.iv.all
-#> 269      (mg/kg)/(ng/mL)            vss.sparse.last
-#> 270      (mg/kg)/(ng/mL)                 vz.inf.obs
-#> 271      (mg/kg)/(ng/mL)                vz.inf.pred
-#> 272      (mg/kg)/(ng/mL)             vz.int.inf.obs
-#> 273      (mg/kg)/(ng/mL)            vz.int.inf.pred
-#> 274      (mg/kg)/(ng/mL)              vz.iv.inf.obs
-#> 275      (mg/kg)/(ng/mL)             vz.iv.inf.pred
-#> 276      (mg/kg)/(ng/mL)          vz.ivint.inf.pred
-#> 277      (mg/kg)/(ng/mL)           vz.ivint.inf.obs
-#> 278      (mg/kg)/(ng/mL)             vz.sparse.last
-#> 279      (mg/kg)/(ng/mL)                vss.inf.obs
-#> 280      (mg/kg)/(ng/mL)               vss.inf.pred
-#> 281      (mg/kg)/(ng/mL)             vss.iv.inf.obs
-#> 282      (mg/kg)/(ng/mL)            vss.iv.inf.pred
-#> 283      (mg/kg)/(ng/mL)             vss.md.inf.obs
-#> 284      (mg/kg)/(ng/mL)            vss.md.inf.pred
-#> 285      (mg/kg)/(ng/mL)           vss.ivmd.inf.obs
-#> 286      (mg/kg)/(ng/mL)          vss.ivmd.inf.pred
-#> 287      (mg/kg)/(ng/mL)            vss.int.inf.obs
-#> 288      (mg/kg)/(ng/mL)           vss.int.inf.pred
-#> 289      (mg/kg)/(ng/mL)         vss.ivint.inf.pred
-#> 290      (mg/kg)/(ng/mL)          vss.ivint.inf.obs
-#> 291      (mg/kg)/(ng/mL)                 vss.iv.obs
-#> 292      (mg/kg)/(ng/mL)                vss.iv.pred
-#> 293      (mg/kg)/(ng/mL)               vss.ivmd.obs
-#> 294      (mg/kg)/(ng/mL)              vss.ivmd.pred
-#> 295      (mg/kg)/(ng/mL)                 vss.md.obs
-#> 296      (mg/kg)/(ng/mL)                vss.md.pred
-#> 297      (mg/kg)/(ng/mL)                    vss.obs
-#> 298      (mg/kg)/(ng/mL)                   vss.pred
-#> 299      (mg/kg)/(ng/mL)                  vz.iv.obs
-#> 300      (mg/kg)/(ng/mL)                 vz.iv.pred
-#> 301      (mg/kg)/(ng/mL)                     vz.obs
-#> 302      (mg/kg)/(ng/mL)                    vz.pred
-#> 303           mg/(ng/mL)                      volpk
-#> 304             hr*ng/mL                    auclast
-#> 305             hr*ng/mL                 auclast_se
-#> 306             hr*ng/mL                     aucall
-#> 307             hr*ng/mL                  aucall_se
-#> 308             hr*ng/mL                aucint.last
-#> 309             hr*ng/mL                 aucint.all
-#> 310             hr*ng/mL              aucivint.last
-#> 311             hr*ng/mL               aucivint.all
-#> 312             hr*ng/mL       aucabove.predose.all
-#> 313             hr*ng/mL        aucabove.trough.all
-#> 314             hr*ng/mL             sparse_auclast
-#> 315             hr*ng/mL              sparse_auc_se
-#> 316             hr*ng/mL                  aucivlast
-#> 317             hr*ng/mL               aucivlast_se
-#> 318             hr*ng/mL                   aucivall
-#> 319             hr*ng/mL                aucivall_se
-#> 320             hr*ng/mL                 aucinf.obs
-#> 321             hr*ng/mL              aucinf.obs_se
-#> 322             hr*ng/mL                aucinf.pred
-#> 323             hr*ng/mL             aucint.inf.obs
-#> 324             hr*ng/mL            aucint.inf.pred
-#> 325             hr*ng/mL           aucivint.inf.obs
-#> 326             hr*ng/mL          aucivint.inf.pred
-#> 327             hr*ng/mL               aucivinf.obs
-#> 328             hr*ng/mL            aucivinf.obs_se
-#> 329             hr*ng/mL              aucivinf.pred
-#> 330             hr*ng/mL            aucint.all.dose
-#> 331             hr*ng/mL        aucint.inf.obs.dose
-#> 332             hr*ng/mL       aucint.inf.pred.dose
-#> 333             hr*ng/mL           aucint.last.dose
-#> 334           hr^2*ng/mL                   aumclast
-#> 335           hr^2*ng/mL                aumclast_se
-#> 336           hr^2*ng/mL                    aumcall
-#> 337           hr^2*ng/mL                 aumcall_se
-#> 338           hr^2*ng/mL               aumcint.last
-#> 339           hr^2*ng/mL                aumcint.all
-#> 340           hr^2*ng/mL             aumcivint.last
-#> 341           hr^2*ng/mL              aumcivint.all
-#> 342           hr^2*ng/mL            sparse_aumclast
-#> 343           hr^2*ng/mL             sparse_aumc_se
-#> 344           hr^2*ng/mL                 aumcivlast
-#> 345           hr^2*ng/mL              aumcivlast_se
-#> 346           hr^2*ng/mL                  aumcivall
-#> 347           hr^2*ng/mL               aumcivall_se
-#> 348           hr^2*ng/mL                aumcinf.obs
-#> 349           hr^2*ng/mL             aumcinf.obs_se
-#> 350           hr^2*ng/mL               aumcinf.pred
-#> 351           hr^2*ng/mL            aumcint.inf.obs
-#> 352           hr^2*ng/mL           aumcint.inf.pred
-#> 353           hr^2*ng/mL         aumcivint.inf.pred
-#> 354           hr^2*ng/mL          aumcivint.inf.obs
-#> 355           hr^2*ng/mL              aumcivinf.obs
-#> 356           hr^2*ng/mL           aumcivinf.obs_se
-#> 357           hr^2*ng/mL             aumcivinf.pred
-#> 358           hr^2*ng/mL           aumcint.all.dose
-#> 359           hr^2*ng/mL       aumcint.inf.obs.dose
-#> 360           hr^2*ng/mL      aumcint.inf.pred.dose
-#> 361           hr^2*ng/mL          aumcint.last.dose
-#> 362                mg/hr                      ermax
-#> 363                mg/hr                      erint
-#> 364                mg/hr                      erlst
-#> 365   (hr*ng/mL)/(mg/kg)                 auclast.dn
-#> 366   (hr*ng/mL)/(mg/kg)                  aucall.dn
-#> 367   (hr*ng/mL)/(mg/kg)              aucinf.obs.dn
-#> 368   (hr*ng/mL)/(mg/kg)             aucinf.pred.dn
-#> 369 (hr^2*ng/mL)/(mg/kg)                aumclast.dn
-#> 370 (hr^2*ng/mL)/(mg/kg)                 aumcall.dn
-#> 371 (hr^2*ng/mL)/(mg/kg)             aumcinf.obs.dn
-#> 372 (hr^2*ng/mL)/(mg/kg)            aumcinf.pred.dn
-#> 373   (mg/kg)/(hr*ng/mL)                    cl.last
-#> 374   (mg/kg)/(hr*ng/mL)                     cl.all
-#> 375   (mg/kg)/(hr*ng/mL)                 cl.int.all
-#> 376   (mg/kg)/(hr*ng/mL)                cl.int.last
-#> 377   (mg/kg)/(hr*ng/mL)               cl.ivint.all
-#> 378   (mg/kg)/(hr*ng/mL)              cl.ivint.last
-#> 379   (mg/kg)/(hr*ng/mL)                  cl.iv.all
-#> 380   (mg/kg)/(hr*ng/mL)                 cl.iv.last
-#> 381   (mg/kg)/(hr*ng/mL)             cl.sparse.last
-#> 382   (mg/kg)/(hr*ng/mL)                 cl.inf.obs
-#> 383   (mg/kg)/(hr*ng/mL)                cl.inf.pred
-#> 384   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs
-#> 385   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred
-#> 386   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs
-#> 387   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred
-#> 388   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred
-#> 389   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs
-#> 390   (mg/kg)/(hr*ng/mL)                  cl.iv.obs
-#> 391   (mg/kg)/(hr*ng/mL)                 cl.iv.pred
-#> 392   (mg/kg)/(hr*ng/mL)                     cl.obs
-#> 393   (mg/kg)/(hr*ng/mL)                    cl.pred
-#> 394        mg/(hr*ng/mL)                   clr.last
-#> 395        mg/(hr*ng/mL)           clr.int.inf.pred
-#> 396        mg/(hr*ng/mL)            clr.int.inf.obs
-#> 397        mg/(hr*ng/mL)                clr.int.all
-#> 398        mg/(hr*ng/mL)               clr.int.last
-#> 399        mg/(hr*ng/mL)                    clr.all
-#> 400        mg/(hr*ng/mL)                clr.inf.obs
-#> 401        mg/(hr*ng/mL)               clr.inf.pred
-#> 402        mg/(hr*ng/mL)                    clr.obs
-#> 403        mg/(hr*ng/mL)                   clr.pred
+#>                 PPORRESU                   PPTESTCD             PPSTRESU
+#> 1               unitless                  r.squared             unitless
+#> 2               unitless              adj.r.squared             unitless
+#> 3               unitless            lambda.z.corrxy             unitless
+#> 4               unitless             tobit.residual             unitless
+#> 5               unitless         adj.tobit.residual             unitless
+#> 6               unitless         adj_tobit_residual             unitless
+#> 7               unitless             tobit_residual             unitless
+#> 8               fraction                        ptr             fraction
+#> 9               fraction                 ratio.cmax             fraction
+#> 10              fraction              ratio.auclast             fraction
+#> 11              fraction          ratio.aucint.last             fraction
+#> 12              fraction           ratio.aucint.all             fraction
+#> 13              fraction                 span.ratio             fraction
+#> 14              fraction                     f.last             fraction
+#> 15              fraction                      f.all             fraction
+#> 16              fraction                 f.int.last             fraction
+#> 17              fraction                  f.int.all             fraction
+#> 18              fraction                  f.inf.obs             fraction
+#> 19              fraction                 f.inf.pred             fraction
+#> 20              fraction              f.int.inf.obs             fraction
+#> 21              fraction             f.int.inf.pred             fraction
+#> 22              fraction           ratio.aucinf.obs             fraction
+#> 23              fraction          ratio.aucinf.pred             fraction
+#> 24              fraction               ratio.aucall             fraction
+#> 25              fraction        ratio.aucivint.last             fraction
+#> 26              fraction         ratio.aucivint.all             fraction
+#> 27              fraction                   ratio.c0             fraction
+#> 28              fraction                 ratio.cmin             fraction
+#> 29              fraction            ratio.clast.obs             fraction
+#> 30              fraction             ratio.cav.last             fraction
+#> 31              fraction         ratio.cav.int.last             fraction
+#> 32              fraction          ratio.cav.int.all             fraction
+#> 33              fraction              ratio.cav.all             fraction
+#> 34              fraction       ratio.cav.ivint.last             fraction
+#> 35              fraction        ratio.cav.ivint.all             fraction
+#> 36              fraction              ratio.ctrough             fraction
+#> 37              fraction               ratio.cstart             fraction
+#> 38              fraction                 ratio.ceoi             fraction
+#> 39              fraction ratio.aucabove.predose.all             fraction
+#> 40              fraction  ratio.aucabove.trough.all             fraction
+#> 41              fraction                   ratio.ae             fraction
+#> 42              fraction            ratio.aucivlast             fraction
+#> 43              fraction             ratio.aucivall             fraction
+#> 44              fraction          ratio.cav.iv.last             fraction
+#> 45              fraction           ratio.cav.iv.all             fraction
+#> 46              fraction       ratio.aucint.inf.obs             fraction
+#> 47              fraction      ratio.aucint.inf.pred             fraction
+#> 48              fraction     ratio.aucivint.inf.obs             fraction
+#> 49              fraction    ratio.aucivint.inf.pred             fraction
+#> 50              fraction         ratio.aucivinf.obs             fraction
+#> 51              fraction        ratio.aucivinf.pred             fraction
+#> 52              fraction      ratio.cav.int.inf.obs             fraction
+#> 53              fraction     ratio.cav.int.inf.pred             fraction
+#> 54              fraction    ratio.cav.ivint.inf.obs             fraction
+#> 55              fraction   ratio.cav.ivint.inf.pred             fraction
+#> 56                   g/g                 mr.auclast                  g/g
+#> 57                   g/g                  mr.aucall                  g/g
+#> 58                   g/g             mr.aucint.last                  g/g
+#> 59                   g/g              mr.aucint.all                  g/g
+#> 60                   g/g           mr.aucivint.last                  g/g
+#> 61                   g/g            mr.aucivint.all                  g/g
+#> 62                   g/g                      mr.c0                  g/g
+#> 63                   g/g                    mr.cmax                  g/g
+#> 64                   g/g                    mr.cmin                  g/g
+#> 65                   g/g               mr.clast.obs                  g/g
+#> 66                   g/g                mr.cav.last                  g/g
+#> 67                   g/g            mr.cav.int.last                  g/g
+#> 68                   g/g             mr.cav.int.all                  g/g
+#> 69                   g/g                 mr.cav.all                  g/g
+#> 70                   g/g          mr.cav.ivint.last                  g/g
+#> 71                   g/g           mr.cav.ivint.all                  g/g
+#> 72                   g/g                 mr.ctrough                  g/g
+#> 73                   g/g                  mr.cstart                  g/g
+#> 74                   g/g                    mr.ceoi                  g/g
+#> 75                   g/g    mr.aucabove.predose.all                  g/g
+#> 76                   g/g     mr.aucabove.trough.all                  g/g
+#> 77                   g/g                      mr.ae                  g/g
+#> 78                   g/g               mr.aucivlast                  g/g
+#> 79                   g/g                mr.aucivall                  g/g
+#> 80                   g/g             mr.cav.iv.last                  g/g
+#> 81                   g/g              mr.cav.iv.all                  g/g
+#> 82                   g/g              mr.aucinf.obs                  g/g
+#> 83                   g/g             mr.aucinf.pred                  g/g
+#> 84                   g/g          mr.aucint.inf.obs                  g/g
+#> 85                   g/g         mr.aucint.inf.pred                  g/g
+#> 86                   g/g        mr.aucivint.inf.obs                  g/g
+#> 87                   g/g       mr.aucivint.inf.pred                  g/g
+#> 88                   g/g            mr.aucivinf.obs                  g/g
+#> 89                   g/g           mr.aucivinf.pred                  g/g
+#> 90                   g/g         mr.cav.int.inf.obs                  g/g
+#> 91                   g/g        mr.cav.int.inf.pred                  g/g
+#> 92                   g/g       mr.cav.ivint.inf.obs                  g/g
+#> 93                   g/g      mr.cav.ivint.inf.pred                  g/g
+#> 94              fraction                  f.int.obs             fraction
+#> 95              fraction                 f.int.pred             fraction
+#> 96              fraction                      f.obs             fraction
+#> 97              fraction                     f.pred             fraction
+#> 98                     %        aucivpbext.int.last                    %
+#> 99                     %         aucivpbext.int.all                    %
+#> 100                    %                   deg.fluc                    %
+#> 101                    %                      swing                    %
+#> 102                    %            aucivpbext.last                    %
+#> 103                    %             aucivpbext.all                    %
+#> 104                    %         aucivpbext.inf.obs                    %
+#> 105                    %        aucivpbext.inf.pred                    %
+#> 106                    %            aucpext.inf.obs                    %
+#> 107                    %           aucpext.inf.pred                    %
+#> 108                    %              aucivpbextall                    %
+#> 109                    %          aucivpbextinf.obs                    %
+#> 110                    %         aucivpbextinf.pred                    %
+#> 111                    %          aucivpbextint.all                    %
+#> 112                    %         aucivpbextint.last                    %
+#> 113                    %             aucivpbextlast                    %
+#> 114                    %                aucpext.obs                    %
+#> 115                    %               aucpext.pred                    %
+#> 116                count                 auclast_df                count
+#> 117                count                  aucall_df                count
+#> 118                count                aumclast_df                count
+#> 119                count                 aumcall_df                count
+#> 120                count                 count.conc                count
+#> 121                count        count.conc.measured                count
+#> 122                count              sparse_auc_df                count
+#> 123                count             sparse_aumc_df                count
+#> 124                count               aucivlast_df                count
+#> 125                count                aucivall_df                count
+#> 126                count              aumcivlast_df                count
+#> 127                count               aumcivall_df                count
+#> 128                count          lambda.z.n.points                count
+#> 129                count      lambda.z.n.points.blq                count
+#> 130                count              aucinf.obs_df                count
+#> 131                count             aumcinf.obs_df                count
+#> 132                count            aucivinf.obs_df                count
+#> 133                count           aumcivinf.obs_df                count
+#> 134                count                 count_conc                count
+#> 135                count        count_conc_measured                count
+#> 136                count      lambda.z.n.points_blq                count
+#> 137                   hr                      start                   hr
+#> 138                   hr                        end                   hr
+#> 139                   hr                       tmax                   hr
+#> 140                   hr                       tmin                   hr
+#> 141                   hr                      tlast                   hr
+#> 142                   hr                     tfirst                   hr
+#> 143                   hr                   mrt.last                   hr
+#> 144                   hr                    mrt.all                   hr
+#> 145                   hr                mrt.int.all                   hr
+#> 146                   hr               mrt.int.last                   hr
+#> 147                   hr                mrt.iv.last                   hr
+#> 148                   hr              mrt.ivint.all                   hr
+#> 149                   hr             mrt.ivint.last                   hr
+#> 150                   hr                       tlag                   hr
+#> 151                   hr                     ertlst                   hr
+#> 152                   hr                     ertmax                   hr
+#> 153                   hr                 time.above                   hr
+#> 154                   hr                  half.life                   hr
+#> 155                   hr        lambda.z.time.first                   hr
+#> 156                   hr         lambda.z.time.last                   hr
+#> 157                   hr             thalf.eff.last                   hr
+#> 158                   hr          thalf.eff.int.all                   hr
+#> 159                   hr         thalf.eff.int.last                   hr
+#> 160                   hr              thalf.eff.all                   hr
+#> 161                   hr          thalf.eff.iv.last                   hr
+#> 162                   hr        thalf.eff.ivint.all                   hr
+#> 163                   hr       thalf.eff.ivint.last                   hr
+#> 164                   hr            mrt.sparse.last                   hr
+#> 165                   hr                 mrt.iv.all                   hr
+#> 166                   hr           thalf.eff.iv.all                   hr
+#> 167                   hr                mrt.inf.obs                   hr
+#> 168                   hr               mrt.inf.pred                   hr
+#> 169                   hr            mrt.int.inf.obs                   hr
+#> 170                   hr           mrt.int.inf.pred                   hr
+#> 171                   hr             mrt.iv.inf.obs                   hr
+#> 172                   hr            mrt.iv.inf.pred                   hr
+#> 173                   hr         mrt.ivint.inf.pred                   hr
+#> 174                   hr          mrt.ivint.inf.obs                   hr
+#> 175                   hr             mrt.md.inf.obs                   hr
+#> 176                   hr            mrt.md.inf.pred                   hr
+#> 177                   hr           mrt.ivmd.inf.obs                   hr
+#> 178                   hr          mrt.ivmd.inf.pred                   hr
+#> 179                   hr          thalf.eff.inf.obs                   hr
+#> 180                   hr         thalf.eff.inf.pred                   hr
+#> 181                   hr     thalf.eff.int.inf.pred                   hr
+#> 182                   hr      thalf.eff.int.inf.obs                   hr
+#> 183                   hr       thalf.eff.iv.inf.obs                   hr
+#> 184                   hr      thalf.eff.iv.inf.pred                   hr
+#> 185                   hr   thalf.eff.ivint.inf.pred                   hr
+#> 186                   hr    thalf.eff.ivint.inf.obs                   hr
+#> 187                   hr                 mrt.iv.obs                   hr
+#> 188                   hr                mrt.iv.pred                   hr
+#> 189                   hr               mrt.ivmd.obs                   hr
+#> 190                   hr              mrt.ivmd.pred                   hr
+#> 191                   hr                 mrt.md.obs                   hr
+#> 192                   hr                mrt.md.pred                   hr
+#> 193                   hr                    mrt.obs                   hr
+#> 194                   hr                   mrt.pred                   hr
+#> 195                   hr           thalf.eff.iv.obs                   hr
+#> 196                   hr          thalf.eff.iv.pred                   hr
+#> 197                   hr              thalf.eff.obs                   hr
+#> 198                   hr             thalf.eff.pred                   hr
+#> 199                   hr                 time_above                   hr
+#> 200                 1/hr                   lambda.z                 1/hr
+#> 201                 1/hr                   kel.last                 1/hr
+#> 202                 1/hr                kel.iv.last                 1/hr
+#> 203                 1/hr                    kel.all                 1/hr
+#> 204                 1/hr                kel.int.all                 1/hr
+#> 205                 1/hr               kel.int.last                 1/hr
+#> 206                 1/hr              kel.ivint.all                 1/hr
+#> 207                 1/hr             kel.ivint.last                 1/hr
+#> 208                 1/hr                 kel.iv.all                 1/hr
+#> 209                 1/hr            kel.sparse.last                 1/hr
+#> 210                 1/hr                kel.inf.obs                 1/hr
+#> 211                 1/hr               kel.inf.pred                 1/hr
+#> 212                 1/hr             kel.iv.inf.obs                 1/hr
+#> 213                 1/hr            kel.iv.inf.pred                 1/hr
+#> 214                 1/hr            kel.int.inf.obs                 1/hr
+#> 215                 1/hr           kel.int.inf.pred                 1/hr
+#> 216                 1/hr         kel.ivint.inf.pred                 1/hr
+#> 217                 1/hr          kel.ivint.inf.obs                 1/hr
+#> 218                 1/hr                 kel.iv.obs                 1/hr
+#> 219                 1/hr                kel.iv.pred                 1/hr
+#> 220                 1/hr                    kel.obs                 1/hr
+#> 221                 1/hr                   kel.pred                 1/hr
+#> 222                ng/mL                         c0                ng/mL
+#> 223                ng/mL                       cmax                ng/mL
+#> 224                ng/mL                       cmin                ng/mL
+#> 225                ng/mL                  clast.obs                ng/mL
+#> 226                ng/mL                   cav.last                ng/mL
+#> 227                ng/mL               cav.int.last                ng/mL
+#> 228                ng/mL                cav.int.all                ng/mL
+#> 229                ng/mL                    cav.all                ng/mL
+#> 230                ng/mL             cav.ivint.last                ng/mL
+#> 231                ng/mL              cav.ivint.all                ng/mL
+#> 232                ng/mL                    ctrough                ng/mL
+#> 233                ng/mL                     cstart                ng/mL
+#> 234                ng/mL                       ceoi                ng/mL
+#> 235                ng/mL                 clast.pred                ng/mL
+#> 236                ng/mL                cav.iv.last                ng/mL
+#> 237                ng/mL                 cav.iv.all                ng/mL
+#> 238                ng/mL            cav.int.inf.obs                ng/mL
+#> 239                ng/mL           cav.int.inf.pred                ng/mL
+#> 240                ng/mL          cav.ivint.inf.obs                ng/mL
+#> 241                ng/mL         cav.ivint.inf.pred                ng/mL
+#> 242                ng/mL                        cav                ng/mL
+#> 243                   mg                         ae                   mg
+#> 244           mg/(mg/kg)                         fe           mg/(mg/kg)
+#> 245                mg/kg                    totdose                mg/kg
+#> 246      (ng/mL)/(mg/kg)                    cmax.dn      (ng/mL)/(mg/kg)
+#> 247      (ng/mL)/(mg/kg)                    cmin.dn      (ng/mL)/(mg/kg)
+#> 248      (ng/mL)/(mg/kg)               clast.obs.dn      (ng/mL)/(mg/kg)
+#> 249      (ng/mL)/(mg/kg)              clast.pred.dn      (ng/mL)/(mg/kg)
+#> 250      (ng/mL)/(mg/kg)                cav.last.dn      (ng/mL)/(mg/kg)
+#> 251      (ng/mL)/(mg/kg)                 ctrough.dn      (ng/mL)/(mg/kg)
+#> 252      (ng/mL)/(mg/kg)                     cav.dn      (ng/mL)/(mg/kg)
+#> 253      (mg/kg)/(ng/mL)                   vss.last                mL/kg
+#> 254      (mg/kg)/(ng/mL)                vss.iv.last                mL/kg
+#> 255      (mg/kg)/(ng/mL)                    vss.all                mL/kg
+#> 256      (mg/kg)/(ng/mL)                vss.int.all                mL/kg
+#> 257      (mg/kg)/(ng/mL)               vss.int.last                mL/kg
+#> 258      (mg/kg)/(ng/mL)              vss.ivint.all                mL/kg
+#> 259      (mg/kg)/(ng/mL)             vss.ivint.last                mL/kg
+#> 260      (mg/kg)/(ng/mL)                     vz.all                mL/kg
+#> 261      (mg/kg)/(ng/mL)                 vz.int.all                mL/kg
+#> 262      (mg/kg)/(ng/mL)                vz.int.last                mL/kg
+#> 263      (mg/kg)/(ng/mL)                  vz.iv.all                mL/kg
+#> 264      (mg/kg)/(ng/mL)                 vz.iv.last                mL/kg
+#> 265      (mg/kg)/(ng/mL)               vz.ivint.all                mL/kg
+#> 266      (mg/kg)/(ng/mL)              vz.ivint.last                mL/kg
+#> 267      (mg/kg)/(ng/mL)                    vz.last                mL/kg
+#> 268      (mg/kg)/(ng/mL)                 vss.iv.all                mL/kg
+#> 269      (mg/kg)/(ng/mL)            vss.sparse.last                mL/kg
+#> 270      (mg/kg)/(ng/mL)                 vz.inf.obs                mL/kg
+#> 271      (mg/kg)/(ng/mL)                vz.inf.pred                mL/kg
+#> 272      (mg/kg)/(ng/mL)             vz.int.inf.obs                mL/kg
+#> 273      (mg/kg)/(ng/mL)            vz.int.inf.pred                mL/kg
+#> 274      (mg/kg)/(ng/mL)              vz.iv.inf.obs                mL/kg
+#> 275      (mg/kg)/(ng/mL)             vz.iv.inf.pred                mL/kg
+#> 276      (mg/kg)/(ng/mL)          vz.ivint.inf.pred                mL/kg
+#> 277      (mg/kg)/(ng/mL)           vz.ivint.inf.obs                mL/kg
+#> 278      (mg/kg)/(ng/mL)             vz.sparse.last                mL/kg
+#> 279      (mg/kg)/(ng/mL)                vss.inf.obs                mL/kg
+#> 280      (mg/kg)/(ng/mL)               vss.inf.pred                mL/kg
+#> 281      (mg/kg)/(ng/mL)             vss.iv.inf.obs                mL/kg
+#> 282      (mg/kg)/(ng/mL)            vss.iv.inf.pred                mL/kg
+#> 283      (mg/kg)/(ng/mL)             vss.md.inf.obs                mL/kg
+#> 284      (mg/kg)/(ng/mL)            vss.md.inf.pred                mL/kg
+#> 285      (mg/kg)/(ng/mL)           vss.ivmd.inf.obs                mL/kg
+#> 286      (mg/kg)/(ng/mL)          vss.ivmd.inf.pred                mL/kg
+#> 287      (mg/kg)/(ng/mL)            vss.int.inf.obs                mL/kg
+#> 288      (mg/kg)/(ng/mL)           vss.int.inf.pred                mL/kg
+#> 289      (mg/kg)/(ng/mL)         vss.ivint.inf.pred                mL/kg
+#> 290      (mg/kg)/(ng/mL)          vss.ivint.inf.obs                mL/kg
+#> 291      (mg/kg)/(ng/mL)                 vss.iv.obs                mL/kg
+#> 292      (mg/kg)/(ng/mL)                vss.iv.pred                mL/kg
+#> 293      (mg/kg)/(ng/mL)               vss.ivmd.obs                mL/kg
+#> 294      (mg/kg)/(ng/mL)              vss.ivmd.pred                mL/kg
+#> 295      (mg/kg)/(ng/mL)                 vss.md.obs                mL/kg
+#> 296      (mg/kg)/(ng/mL)                vss.md.pred                mL/kg
+#> 297      (mg/kg)/(ng/mL)                    vss.obs                mL/kg
+#> 298      (mg/kg)/(ng/mL)                   vss.pred                mL/kg
+#> 299      (mg/kg)/(ng/mL)                  vz.iv.obs                mL/kg
+#> 300      (mg/kg)/(ng/mL)                 vz.iv.pred                mL/kg
+#> 301      (mg/kg)/(ng/mL)                     vz.obs                mL/kg
+#> 302      (mg/kg)/(ng/mL)                    vz.pred                mL/kg
+#> 303           mg/(ng/mL)                      volpk                    L
+#> 304             hr*ng/mL                    auclast             hr*ng/mL
+#> 305             hr*ng/mL                 auclast_se             hr*ng/mL
+#> 306             hr*ng/mL                     aucall             hr*ng/mL
+#> 307             hr*ng/mL                  aucall_se             hr*ng/mL
+#> 308             hr*ng/mL                aucint.last             hr*ng/mL
+#> 309             hr*ng/mL                 aucint.all             hr*ng/mL
+#> 310             hr*ng/mL              aucivint.last             hr*ng/mL
+#> 311             hr*ng/mL               aucivint.all             hr*ng/mL
+#> 312             hr*ng/mL       aucabove.predose.all             hr*ng/mL
+#> 313             hr*ng/mL        aucabove.trough.all             hr*ng/mL
+#> 314             hr*ng/mL             sparse_auclast             hr*ng/mL
+#> 315             hr*ng/mL              sparse_auc_se             hr*ng/mL
+#> 316             hr*ng/mL                  aucivlast             hr*ng/mL
+#> 317             hr*ng/mL               aucivlast_se             hr*ng/mL
+#> 318             hr*ng/mL                   aucivall             hr*ng/mL
+#> 319             hr*ng/mL                aucivall_se             hr*ng/mL
+#> 320             hr*ng/mL                 aucinf.obs             hr*ng/mL
+#> 321             hr*ng/mL              aucinf.obs_se             hr*ng/mL
+#> 322             hr*ng/mL                aucinf.pred             hr*ng/mL
+#> 323             hr*ng/mL             aucint.inf.obs             hr*ng/mL
+#> 324             hr*ng/mL            aucint.inf.pred             hr*ng/mL
+#> 325             hr*ng/mL           aucivint.inf.obs             hr*ng/mL
+#> 326             hr*ng/mL          aucivint.inf.pred             hr*ng/mL
+#> 327             hr*ng/mL               aucivinf.obs             hr*ng/mL
+#> 328             hr*ng/mL            aucivinf.obs_se             hr*ng/mL
+#> 329             hr*ng/mL              aucivinf.pred             hr*ng/mL
+#> 330             hr*ng/mL            aucint.all.dose             hr*ng/mL
+#> 331             hr*ng/mL        aucint.inf.obs.dose             hr*ng/mL
+#> 332             hr*ng/mL       aucint.inf.pred.dose             hr*ng/mL
+#> 333             hr*ng/mL           aucint.last.dose             hr*ng/mL
+#> 334           hr^2*ng/mL                   aumclast           hr^2*ng/mL
+#> 335           hr^2*ng/mL                aumclast_se           hr^2*ng/mL
+#> 336           hr^2*ng/mL                    aumcall           hr^2*ng/mL
+#> 337           hr^2*ng/mL                 aumcall_se           hr^2*ng/mL
+#> 338           hr^2*ng/mL               aumcint.last           hr^2*ng/mL
+#> 339           hr^2*ng/mL                aumcint.all           hr^2*ng/mL
+#> 340           hr^2*ng/mL             aumcivint.last           hr^2*ng/mL
+#> 341           hr^2*ng/mL              aumcivint.all           hr^2*ng/mL
+#> 342           hr^2*ng/mL            sparse_aumclast           hr^2*ng/mL
+#> 343           hr^2*ng/mL             sparse_aumc_se           hr^2*ng/mL
+#> 344           hr^2*ng/mL                 aumcivlast           hr^2*ng/mL
+#> 345           hr^2*ng/mL              aumcivlast_se           hr^2*ng/mL
+#> 346           hr^2*ng/mL                  aumcivall           hr^2*ng/mL
+#> 347           hr^2*ng/mL               aumcivall_se           hr^2*ng/mL
+#> 348           hr^2*ng/mL                aumcinf.obs           hr^2*ng/mL
+#> 349           hr^2*ng/mL             aumcinf.obs_se           hr^2*ng/mL
+#> 350           hr^2*ng/mL               aumcinf.pred           hr^2*ng/mL
+#> 351           hr^2*ng/mL            aumcint.inf.obs           hr^2*ng/mL
+#> 352           hr^2*ng/mL           aumcint.inf.pred           hr^2*ng/mL
+#> 353           hr^2*ng/mL         aumcivint.inf.pred           hr^2*ng/mL
+#> 354           hr^2*ng/mL          aumcivint.inf.obs           hr^2*ng/mL
+#> 355           hr^2*ng/mL              aumcivinf.obs           hr^2*ng/mL
+#> 356           hr^2*ng/mL           aumcivinf.obs_se           hr^2*ng/mL
+#> 357           hr^2*ng/mL             aumcivinf.pred           hr^2*ng/mL
+#> 358           hr^2*ng/mL           aumcint.all.dose           hr^2*ng/mL
+#> 359           hr^2*ng/mL       aumcint.inf.obs.dose           hr^2*ng/mL
+#> 360           hr^2*ng/mL      aumcint.inf.pred.dose           hr^2*ng/mL
+#> 361           hr^2*ng/mL          aumcint.last.dose           hr^2*ng/mL
+#> 362                mg/hr                      ermax                mg/hr
+#> 363                mg/hr                      erint                mg/hr
+#> 364                mg/hr                      erlst                mg/hr
+#> 365   (hr*ng/mL)/(mg/kg)                 auclast.dn   (hr*ng/mL)/(mg/kg)
+#> 366   (hr*ng/mL)/(mg/kg)                  aucall.dn   (hr*ng/mL)/(mg/kg)
+#> 367   (hr*ng/mL)/(mg/kg)              aucinf.obs.dn   (hr*ng/mL)/(mg/kg)
+#> 368   (hr*ng/mL)/(mg/kg)             aucinf.pred.dn   (hr*ng/mL)/(mg/kg)
+#> 369 (hr^2*ng/mL)/(mg/kg)                aumclast.dn (hr^2*ng/mL)/(mg/kg)
+#> 370 (hr^2*ng/mL)/(mg/kg)                 aumcall.dn (hr^2*ng/mL)/(mg/kg)
+#> 371 (hr^2*ng/mL)/(mg/kg)             aumcinf.obs.dn (hr^2*ng/mL)/(mg/kg)
+#> 372 (hr^2*ng/mL)/(mg/kg)            aumcinf.pred.dn (hr^2*ng/mL)/(mg/kg)
+#> 373   (mg/kg)/(hr*ng/mL)                    cl.last             mL/kg/hr
+#> 374   (mg/kg)/(hr*ng/mL)                     cl.all             mL/kg/hr
+#> 375   (mg/kg)/(hr*ng/mL)                 cl.int.all             mL/kg/hr
+#> 376   (mg/kg)/(hr*ng/mL)                cl.int.last             mL/kg/hr
+#> 377   (mg/kg)/(hr*ng/mL)               cl.ivint.all             mL/kg/hr
+#> 378   (mg/kg)/(hr*ng/mL)              cl.ivint.last             mL/kg/hr
+#> 379   (mg/kg)/(hr*ng/mL)                  cl.iv.all             mL/kg/hr
+#> 380   (mg/kg)/(hr*ng/mL)                 cl.iv.last             mL/kg/hr
+#> 381   (mg/kg)/(hr*ng/mL)             cl.sparse.last             mL/kg/hr
+#> 382   (mg/kg)/(hr*ng/mL)                 cl.inf.obs             mL/kg/hr
+#> 383   (mg/kg)/(hr*ng/mL)                cl.inf.pred             mL/kg/hr
+#> 384   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs             mL/kg/hr
+#> 385   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred             mL/kg/hr
+#> 386   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs             mL/kg/hr
+#> 387   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred             mL/kg/hr
+#> 388   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred             mL/kg/hr
+#> 389   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs             mL/kg/hr
+#> 390   (mg/kg)/(hr*ng/mL)                  cl.iv.obs             mL/kg/hr
+#> 391   (mg/kg)/(hr*ng/mL)                 cl.iv.pred             mL/kg/hr
+#> 392   (mg/kg)/(hr*ng/mL)                     cl.obs             mL/kg/hr
+#> 393   (mg/kg)/(hr*ng/mL)                    cl.pred             mL/kg/hr
+#> 394        mg/(hr*ng/mL)                   clr.last                 L/hr
+#> 395        mg/(hr*ng/mL)           clr.int.inf.pred                 L/hr
+#> 396        mg/(hr*ng/mL)            clr.int.inf.obs                 L/hr
+#> 397        mg/(hr*ng/mL)                clr.int.all                 L/hr
+#> 398        mg/(hr*ng/mL)               clr.int.last                 L/hr
+#> 399        mg/(hr*ng/mL)                    clr.all                 L/hr
+#> 400        mg/(hr*ng/mL)                clr.inf.obs                 L/hr
+#> 401        mg/(hr*ng/mL)               clr.inf.pred                 L/hr
+#> 402        mg/(hr*ng/mL)                    clr.obs                 L/hr
+#> 403        mg/(hr*ng/mL)                   clr.pred                 L/hr
+#>     conversion_factor
+#> 1               1e+00
+#> 2               1e+00
+#> 3               1e+00
+#> 4               1e+00
+#> 5               1e+00
+#> 6               1e+00
+#> 7               1e+00
+#> 8               1e+00
+#> 9               1e+00
+#> 10              1e+00
+#> 11              1e+00
+#> 12              1e+00
+#> 13              1e+00
+#> 14              1e+00
+#> 15              1e+00
+#> 16              1e+00
+#> 17              1e+00
+#> 18              1e+00
+#> 19              1e+00
+#> 20              1e+00
+#> 21              1e+00
+#> 22              1e+00
+#> 23              1e+00
+#> 24              1e+00
+#> 25              1e+00
+#> 26              1e+00
+#> 27              1e+00
+#> 28              1e+00
+#> 29              1e+00
+#> 30              1e+00
+#> 31              1e+00
+#> 32              1e+00
+#> 33              1e+00
+#> 34              1e+00
+#> 35              1e+00
+#> 36              1e+00
+#> 37              1e+00
+#> 38              1e+00
+#> 39              1e+00
+#> 40              1e+00
+#> 41              1e+00
+#> 42              1e+00
+#> 43              1e+00
+#> 44              1e+00
+#> 45              1e+00
+#> 46              1e+00
+#> 47              1e+00
+#> 48              1e+00
+#> 49              1e+00
+#> 50              1e+00
+#> 51              1e+00
+#> 52              1e+00
+#> 53              1e+00
+#> 54              1e+00
+#> 55              1e+00
+#> 56              1e+00
+#> 57              1e+00
+#> 58              1e+00
+#> 59              1e+00
+#> 60              1e+00
+#> 61              1e+00
+#> 62              1e+00
+#> 63              1e+00
+#> 64              1e+00
+#> 65              1e+00
+#> 66              1e+00
+#> 67              1e+00
+#> 68              1e+00
+#> 69              1e+00
+#> 70              1e+00
+#> 71              1e+00
+#> 72              1e+00
+#> 73              1e+00
+#> 74              1e+00
+#> 75              1e+00
+#> 76              1e+00
+#> 77              1e+00
+#> 78              1e+00
+#> 79              1e+00
+#> 80              1e+00
+#> 81              1e+00
+#> 82              1e+00
+#> 83              1e+00
+#> 84              1e+00
+#> 85              1e+00
+#> 86              1e+00
+#> 87              1e+00
+#> 88              1e+00
+#> 89              1e+00
+#> 90              1e+00
+#> 91              1e+00
+#> 92              1e+00
+#> 93              1e+00
+#> 94              1e+00
+#> 95              1e+00
+#> 96              1e+00
+#> 97              1e+00
+#> 98              1e+00
+#> 99              1e+00
+#> 100             1e+00
+#> 101             1e+00
+#> 102             1e+00
+#> 103             1e+00
+#> 104             1e+00
+#> 105             1e+00
+#> 106             1e+00
+#> 107             1e+00
+#> 108             1e+00
+#> 109             1e+00
+#> 110             1e+00
+#> 111             1e+00
+#> 112             1e+00
+#> 113             1e+00
+#> 114             1e+00
+#> 115             1e+00
+#> 116             1e+00
+#> 117             1e+00
+#> 118             1e+00
+#> 119             1e+00
+#> 120             1e+00
+#> 121             1e+00
+#> 122             1e+00
+#> 123             1e+00
+#> 124             1e+00
+#> 125             1e+00
+#> 126             1e+00
+#> 127             1e+00
+#> 128             1e+00
+#> 129             1e+00
+#> 130             1e+00
+#> 131             1e+00
+#> 132             1e+00
+#> 133             1e+00
+#> 134             1e+00
+#> 135             1e+00
+#> 136             1e+00
+#> 137             1e+00
+#> 138             1e+00
+#> 139             1e+00
+#> 140             1e+00
+#> 141             1e+00
+#> 142             1e+00
+#> 143             1e+00
+#> 144             1e+00
+#> 145             1e+00
+#> 146             1e+00
+#> 147             1e+00
+#> 148             1e+00
+#> 149             1e+00
+#> 150             1e+00
+#> 151             1e+00
+#> 152             1e+00
+#> 153             1e+00
+#> 154             1e+00
+#> 155             1e+00
+#> 156             1e+00
+#> 157             1e+00
+#> 158             1e+00
+#> 159             1e+00
+#> 160             1e+00
+#> 161             1e+00
+#> 162             1e+00
+#> 163             1e+00
+#> 164             1e+00
+#> 165             1e+00
+#> 166             1e+00
+#> 167             1e+00
+#> 168             1e+00
+#> 169             1e+00
+#> 170             1e+00
+#> 171             1e+00
+#> 172             1e+00
+#> 173             1e+00
+#> 174             1e+00
+#> 175             1e+00
+#> 176             1e+00
+#> 177             1e+00
+#> 178             1e+00
+#> 179             1e+00
+#> 180             1e+00
+#> 181             1e+00
+#> 182             1e+00
+#> 183             1e+00
+#> 184             1e+00
+#> 185             1e+00
+#> 186             1e+00
+#> 187             1e+00
+#> 188             1e+00
+#> 189             1e+00
+#> 190             1e+00
+#> 191             1e+00
+#> 192             1e+00
+#> 193             1e+00
+#> 194             1e+00
+#> 195             1e+00
+#> 196             1e+00
+#> 197             1e+00
+#> 198             1e+00
+#> 199             1e+00
+#> 200             1e+00
+#> 201             1e+00
+#> 202             1e+00
+#> 203             1e+00
+#> 204             1e+00
+#> 205             1e+00
+#> 206             1e+00
+#> 207             1e+00
+#> 208             1e+00
+#> 209             1e+00
+#> 210             1e+00
+#> 211             1e+00
+#> 212             1e+00
+#> 213             1e+00
+#> 214             1e+00
+#> 215             1e+00
+#> 216             1e+00
+#> 217             1e+00
+#> 218             1e+00
+#> 219             1e+00
+#> 220             1e+00
+#> 221             1e+00
+#> 222             1e+00
+#> 223             1e+00
+#> 224             1e+00
+#> 225             1e+00
+#> 226             1e+00
+#> 227             1e+00
+#> 228             1e+00
+#> 229             1e+00
+#> 230             1e+00
+#> 231             1e+00
+#> 232             1e+00
+#> 233             1e+00
+#> 234             1e+00
+#> 235             1e+00
+#> 236             1e+00
+#> 237             1e+00
+#> 238             1e+00
+#> 239             1e+00
+#> 240             1e+00
+#> 241             1e+00
+#> 242             1e+00
+#> 243             1e+00
+#> 244             1e+00
+#> 245             1e+00
+#> 246             1e+00
+#> 247             1e+00
+#> 248             1e+00
+#> 249             1e+00
+#> 250             1e+00
+#> 251             1e+00
+#> 252             1e+00
+#> 253             1e+06
+#> 254             1e+06
+#> 255             1e+06
+#> 256             1e+06
+#> 257             1e+06
+#> 258             1e+06
+#> 259             1e+06
+#> 260             1e+06
+#> 261             1e+06
+#> 262             1e+06
+#> 263             1e+06
+#> 264             1e+06
+#> 265             1e+06
+#> 266             1e+06
+#> 267             1e+06
+#> 268             1e+06
+#> 269             1e+06
+#> 270             1e+06
+#> 271             1e+06
+#> 272             1e+06
+#> 273             1e+06
+#> 274             1e+06
+#> 275             1e+06
+#> 276             1e+06
+#> 277             1e+06
+#> 278             1e+06
+#> 279             1e+06
+#> 280             1e+06
+#> 281             1e+06
+#> 282             1e+06
+#> 283             1e+06
+#> 284             1e+06
+#> 285             1e+06
+#> 286             1e+06
+#> 287             1e+06
+#> 288             1e+06
+#> 289             1e+06
+#> 290             1e+06
+#> 291             1e+06
+#> 292             1e+06
+#> 293             1e+06
+#> 294             1e+06
+#> 295             1e+06
+#> 296             1e+06
+#> 297             1e+06
+#> 298             1e+06
+#> 299             1e+06
+#> 300             1e+06
+#> 301             1e+06
+#> 302             1e+06
+#> 303             1e+03
+#> 304             1e+00
+#> 305             1e+00
+#> 306             1e+00
+#> 307             1e+00
+#> 308             1e+00
+#> 309             1e+00
+#> 310             1e+00
+#> 311             1e+00
+#> 312             1e+00
+#> 313             1e+00
+#> 314             1e+00
+#> 315             1e+00
+#> 316             1e+00
+#> 317             1e+00
+#> 318             1e+00
+#> 319             1e+00
+#> 320             1e+00
+#> 321             1e+00
+#> 322             1e+00
+#> 323             1e+00
+#> 324             1e+00
+#> 325             1e+00
+#> 326             1e+00
+#> 327             1e+00
+#> 328             1e+00
+#> 329             1e+00
+#> 330             1e+00
+#> 331             1e+00
+#> 332             1e+00
+#> 333             1e+00
+#> 334             1e+00
+#> 335             1e+00
+#> 336             1e+00
+#> 337             1e+00
+#> 338             1e+00
+#> 339             1e+00
+#> 340             1e+00
+#> 341             1e+00
+#> 342             1e+00
+#> 343             1e+00
+#> 344             1e+00
+#> 345             1e+00
+#> 346             1e+00
+#> 347             1e+00
+#> 348             1e+00
+#> 349             1e+00
+#> 350             1e+00
+#> 351             1e+00
+#> 352             1e+00
+#> 353             1e+00
+#> 354             1e+00
+#> 355             1e+00
+#> 356             1e+00
+#> 357             1e+00
+#> 358             1e+00
+#> 359             1e+00
+#> 360             1e+00
+#> 361             1e+00
+#> 362             1e+00
+#> 363             1e+00
+#> 364             1e+00
+#> 365             1e+00
+#> 366             1e+00
+#> 367             1e+00
+#> 368             1e+00
+#> 369             1e+00
+#> 370             1e+00
+#> 371             1e+00
+#> 372             1e+00
+#> 373             1e+06
+#> 374             1e+06
+#> 375             1e+06
+#> 376             1e+06
+#> 377             1e+06
+#> 378             1e+06
+#> 379             1e+06
+#> 380             1e+06
+#> 381             1e+06
+#> 382             1e+06
+#> 383             1e+06
+#> 384             1e+06
+#> 385             1e+06
+#> 386             1e+06
+#> 387             1e+06
+#> 388             1e+06
+#> 389             1e+06
+#> 390             1e+06
+#> 391             1e+06
+#> 392             1e+06
+#> 393             1e+06
+#> 394             1e+03
+#> 395             1e+03
+#> 396             1e+03
+#> 397             1e+03
+#> 398             1e+03
+#> 399             1e+03
+#> 400             1e+03
+#> 401             1e+03
+#> 402             1e+03
+#> 403             1e+03
 # Automatic unit conversion needs the units package
 pknca_units_table(
   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr",
@@ -950,7 +1420,7 @@ pknca_units_table(
   # automatic unit conversion
   conversions=data.frame(
     PPORRESU=c("(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)"),
-    PPSTRESU=c("mL/hr/kg", "mL/kg")
+    PPSTRESU=c("mL/kg/hr", "mL/kg")
   )
 )
 #>                 PPORRESU                   PPTESTCD             PPSTRESU
@@ -1256,7 +1726,7 @@ pknca_units_table(
 #> 300      (mg/kg)/(ng/mL)                 vz.iv.pred                mL/kg
 #> 301      (mg/kg)/(ng/mL)                     vz.obs                mL/kg
 #> 302      (mg/kg)/(ng/mL)                    vz.pred                mL/kg
-#> 303           mg/(ng/mL)                      volpk           mg/(ng/mL)
+#> 303           mg/(ng/mL)                      volpk                    L
 #> 304             hr*ng/mL                    auclast             hr*ng/mL
 #> 305             hr*ng/mL                 auclast_se             hr*ng/mL
 #> 306             hr*ng/mL                     aucall             hr*ng/mL
@@ -1326,37 +1796,37 @@ pknca_units_table(
 #> 370 (hr^2*ng/mL)/(mg/kg)                 aumcall.dn (hr^2*ng/mL)/(mg/kg)
 #> 371 (hr^2*ng/mL)/(mg/kg)             aumcinf.obs.dn (hr^2*ng/mL)/(mg/kg)
 #> 372 (hr^2*ng/mL)/(mg/kg)            aumcinf.pred.dn (hr^2*ng/mL)/(mg/kg)
-#> 373   (mg/kg)/(hr*ng/mL)                    cl.last             mL/hr/kg
-#> 374   (mg/kg)/(hr*ng/mL)                     cl.all             mL/hr/kg
-#> 375   (mg/kg)/(hr*ng/mL)                 cl.int.all             mL/hr/kg
-#> 376   (mg/kg)/(hr*ng/mL)                cl.int.last             mL/hr/kg
-#> 377   (mg/kg)/(hr*ng/mL)               cl.ivint.all             mL/hr/kg
-#> 378   (mg/kg)/(hr*ng/mL)              cl.ivint.last             mL/hr/kg
-#> 379   (mg/kg)/(hr*ng/mL)                  cl.iv.all             mL/hr/kg
-#> 380   (mg/kg)/(hr*ng/mL)                 cl.iv.last             mL/hr/kg
-#> 381   (mg/kg)/(hr*ng/mL)             cl.sparse.last             mL/hr/kg
-#> 382   (mg/kg)/(hr*ng/mL)                 cl.inf.obs             mL/hr/kg
-#> 383   (mg/kg)/(hr*ng/mL)                cl.inf.pred             mL/hr/kg
-#> 384   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs             mL/hr/kg
-#> 385   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred             mL/hr/kg
-#> 386   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs             mL/hr/kg
-#> 387   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred             mL/hr/kg
-#> 388   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred             mL/hr/kg
-#> 389   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs             mL/hr/kg
-#> 390   (mg/kg)/(hr*ng/mL)                  cl.iv.obs             mL/hr/kg
-#> 391   (mg/kg)/(hr*ng/mL)                 cl.iv.pred             mL/hr/kg
-#> 392   (mg/kg)/(hr*ng/mL)                     cl.obs             mL/hr/kg
-#> 393   (mg/kg)/(hr*ng/mL)                    cl.pred             mL/hr/kg
-#> 394        mg/(hr*ng/mL)                   clr.last        mg/(hr*ng/mL)
-#> 395        mg/(hr*ng/mL)           clr.int.inf.pred        mg/(hr*ng/mL)
-#> 396        mg/(hr*ng/mL)            clr.int.inf.obs        mg/(hr*ng/mL)
-#> 397        mg/(hr*ng/mL)                clr.int.all        mg/(hr*ng/mL)
-#> 398        mg/(hr*ng/mL)               clr.int.last        mg/(hr*ng/mL)
-#> 399        mg/(hr*ng/mL)                    clr.all        mg/(hr*ng/mL)
-#> 400        mg/(hr*ng/mL)                clr.inf.obs        mg/(hr*ng/mL)
-#> 401        mg/(hr*ng/mL)               clr.inf.pred        mg/(hr*ng/mL)
-#> 402        mg/(hr*ng/mL)                    clr.obs        mg/(hr*ng/mL)
-#> 403        mg/(hr*ng/mL)                   clr.pred        mg/(hr*ng/mL)
+#> 373   (mg/kg)/(hr*ng/mL)                    cl.last             mL/kg/hr
+#> 374   (mg/kg)/(hr*ng/mL)                     cl.all             mL/kg/hr
+#> 375   (mg/kg)/(hr*ng/mL)                 cl.int.all             mL/kg/hr
+#> 376   (mg/kg)/(hr*ng/mL)                cl.int.last             mL/kg/hr
+#> 377   (mg/kg)/(hr*ng/mL)               cl.ivint.all             mL/kg/hr
+#> 378   (mg/kg)/(hr*ng/mL)              cl.ivint.last             mL/kg/hr
+#> 379   (mg/kg)/(hr*ng/mL)                  cl.iv.all             mL/kg/hr
+#> 380   (mg/kg)/(hr*ng/mL)                 cl.iv.last             mL/kg/hr
+#> 381   (mg/kg)/(hr*ng/mL)             cl.sparse.last             mL/kg/hr
+#> 382   (mg/kg)/(hr*ng/mL)                 cl.inf.obs             mL/kg/hr
+#> 383   (mg/kg)/(hr*ng/mL)                cl.inf.pred             mL/kg/hr
+#> 384   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs             mL/kg/hr
+#> 385   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred             mL/kg/hr
+#> 386   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs             mL/kg/hr
+#> 387   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred             mL/kg/hr
+#> 388   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred             mL/kg/hr
+#> 389   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs             mL/kg/hr
+#> 390   (mg/kg)/(hr*ng/mL)                  cl.iv.obs             mL/kg/hr
+#> 391   (mg/kg)/(hr*ng/mL)                 cl.iv.pred             mL/kg/hr
+#> 392   (mg/kg)/(hr*ng/mL)                     cl.obs             mL/kg/hr
+#> 393   (mg/kg)/(hr*ng/mL)                    cl.pred             mL/kg/hr
+#> 394        mg/(hr*ng/mL)                   clr.last                 L/hr
+#> 395        mg/(hr*ng/mL)           clr.int.inf.pred                 L/hr
+#> 396        mg/(hr*ng/mL)            clr.int.inf.obs                 L/hr
+#> 397        mg/(hr*ng/mL)                clr.int.all                 L/hr
+#> 398        mg/(hr*ng/mL)               clr.int.last                 L/hr
+#> 399        mg/(hr*ng/mL)                    clr.all                 L/hr
+#> 400        mg/(hr*ng/mL)                clr.inf.obs                 L/hr
+#> 401        mg/(hr*ng/mL)               clr.inf.pred                 L/hr
+#> 402        mg/(hr*ng/mL)                    clr.obs                 L/hr
+#> 403        mg/(hr*ng/mL)                   clr.pred                 L/hr
 #>     conversion_factor
 #> 1               1e+00
 #> 2               1e+00
@@ -1660,7 +2130,7 @@ pknca_units_table(
 #> 300             1e+06
 #> 301             1e+06
 #> 302             1e+06
-#> 303             1e+00
+#> 303             1e+03
 #> 304             1e+00
 #> 305             1e+00
 #> 306             1e+00
@@ -1751,22 +2221,22 @@ pknca_units_table(
 #> 391             1e+06
 #> 392             1e+06
 #> 393             1e+06
-#> 394             1e+00
-#> 395             1e+00
-#> 396             1e+00
-#> 397             1e+00
-#> 398             1e+00
-#> 399             1e+00
-#> 400             1e+00
-#> 401             1e+00
-#> 402             1e+00
-#> 403             1e+00
+#> 394             1e+03
+#> 395             1e+03
+#> 396             1e+03
+#> 397             1e+03
+#> 398             1e+03
+#> 399             1e+03
+#> 400             1e+03
+#> 401             1e+03
+#> 402             1e+03
+#> 403             1e+03
 pknca_units_table(
   concu="mg/L", doseu="mg/kg", amountu="mg", timeu="hr",
   # Convert clearance and volume units to molar units (assuming
   conversions=data.frame(
     PPORRESU=c("mg/L", "(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)"),
-    PPSTRESU=c("mmol/L", "mL/hr/kg", "mL/kg"),
+    PPSTRESU=c("mmol/L", "mL/kg/hr", "mL/kg"),
     # Manual conversion of concentration units from ng/mL to mmol/L (assuming
     # a molecular weight of 138.121 g/mol)
     conversion_factor=c(1/138.121, NA, NA)
@@ -2026,57 +2496,57 @@ pknca_units_table(
 #> 250      (mg/L)/(mg/kg)                cav.last.dn      (mg/L)/(mg/kg)
 #> 251      (mg/L)/(mg/kg)                 ctrough.dn      (mg/L)/(mg/kg)
 #> 252      (mg/L)/(mg/kg)                     cav.dn      (mg/L)/(mg/kg)
-#> 253      (mg/kg)/(mg/L)                   vss.last      (mg/kg)/(mg/L)
-#> 254      (mg/kg)/(mg/L)                vss.iv.last      (mg/kg)/(mg/L)
-#> 255      (mg/kg)/(mg/L)                    vss.all      (mg/kg)/(mg/L)
-#> 256      (mg/kg)/(mg/L)                vss.int.all      (mg/kg)/(mg/L)
-#> 257      (mg/kg)/(mg/L)               vss.int.last      (mg/kg)/(mg/L)
-#> 258      (mg/kg)/(mg/L)              vss.ivint.all      (mg/kg)/(mg/L)
-#> 259      (mg/kg)/(mg/L)             vss.ivint.last      (mg/kg)/(mg/L)
-#> 260      (mg/kg)/(mg/L)                     vz.all      (mg/kg)/(mg/L)
-#> 261      (mg/kg)/(mg/L)                 vz.int.all      (mg/kg)/(mg/L)
-#> 262      (mg/kg)/(mg/L)                vz.int.last      (mg/kg)/(mg/L)
-#> 263      (mg/kg)/(mg/L)                  vz.iv.all      (mg/kg)/(mg/L)
-#> 264      (mg/kg)/(mg/L)                 vz.iv.last      (mg/kg)/(mg/L)
-#> 265      (mg/kg)/(mg/L)               vz.ivint.all      (mg/kg)/(mg/L)
-#> 266      (mg/kg)/(mg/L)              vz.ivint.last      (mg/kg)/(mg/L)
-#> 267      (mg/kg)/(mg/L)                    vz.last      (mg/kg)/(mg/L)
-#> 268      (mg/kg)/(mg/L)                 vss.iv.all      (mg/kg)/(mg/L)
-#> 269      (mg/kg)/(mg/L)            vss.sparse.last      (mg/kg)/(mg/L)
-#> 270      (mg/kg)/(mg/L)                 vz.inf.obs      (mg/kg)/(mg/L)
-#> 271      (mg/kg)/(mg/L)                vz.inf.pred      (mg/kg)/(mg/L)
-#> 272      (mg/kg)/(mg/L)             vz.int.inf.obs      (mg/kg)/(mg/L)
-#> 273      (mg/kg)/(mg/L)            vz.int.inf.pred      (mg/kg)/(mg/L)
-#> 274      (mg/kg)/(mg/L)              vz.iv.inf.obs      (mg/kg)/(mg/L)
-#> 275      (mg/kg)/(mg/L)             vz.iv.inf.pred      (mg/kg)/(mg/L)
-#> 276      (mg/kg)/(mg/L)          vz.ivint.inf.pred      (mg/kg)/(mg/L)
-#> 277      (mg/kg)/(mg/L)           vz.ivint.inf.obs      (mg/kg)/(mg/L)
-#> 278      (mg/kg)/(mg/L)             vz.sparse.last      (mg/kg)/(mg/L)
-#> 279      (mg/kg)/(mg/L)                vss.inf.obs      (mg/kg)/(mg/L)
-#> 280      (mg/kg)/(mg/L)               vss.inf.pred      (mg/kg)/(mg/L)
-#> 281      (mg/kg)/(mg/L)             vss.iv.inf.obs      (mg/kg)/(mg/L)
-#> 282      (mg/kg)/(mg/L)            vss.iv.inf.pred      (mg/kg)/(mg/L)
-#> 283      (mg/kg)/(mg/L)             vss.md.inf.obs      (mg/kg)/(mg/L)
-#> 284      (mg/kg)/(mg/L)            vss.md.inf.pred      (mg/kg)/(mg/L)
-#> 285      (mg/kg)/(mg/L)           vss.ivmd.inf.obs      (mg/kg)/(mg/L)
-#> 286      (mg/kg)/(mg/L)          vss.ivmd.inf.pred      (mg/kg)/(mg/L)
-#> 287      (mg/kg)/(mg/L)            vss.int.inf.obs      (mg/kg)/(mg/L)
-#> 288      (mg/kg)/(mg/L)           vss.int.inf.pred      (mg/kg)/(mg/L)
-#> 289      (mg/kg)/(mg/L)         vss.ivint.inf.pred      (mg/kg)/(mg/L)
-#> 290      (mg/kg)/(mg/L)          vss.ivint.inf.obs      (mg/kg)/(mg/L)
-#> 291      (mg/kg)/(mg/L)                 vss.iv.obs      (mg/kg)/(mg/L)
-#> 292      (mg/kg)/(mg/L)                vss.iv.pred      (mg/kg)/(mg/L)
-#> 293      (mg/kg)/(mg/L)               vss.ivmd.obs      (mg/kg)/(mg/L)
-#> 294      (mg/kg)/(mg/L)              vss.ivmd.pred      (mg/kg)/(mg/L)
-#> 295      (mg/kg)/(mg/L)                 vss.md.obs      (mg/kg)/(mg/L)
-#> 296      (mg/kg)/(mg/L)                vss.md.pred      (mg/kg)/(mg/L)
-#> 297      (mg/kg)/(mg/L)                    vss.obs      (mg/kg)/(mg/L)
-#> 298      (mg/kg)/(mg/L)                   vss.pred      (mg/kg)/(mg/L)
-#> 299      (mg/kg)/(mg/L)                  vz.iv.obs      (mg/kg)/(mg/L)
-#> 300      (mg/kg)/(mg/L)                 vz.iv.pred      (mg/kg)/(mg/L)
-#> 301      (mg/kg)/(mg/L)                     vz.obs      (mg/kg)/(mg/L)
-#> 302      (mg/kg)/(mg/L)                    vz.pred      (mg/kg)/(mg/L)
-#> 303           mg/(mg/L)                      volpk           mg/(mg/L)
+#> 253      (mg/kg)/(mg/L)                   vss.last               mL/kg
+#> 254      (mg/kg)/(mg/L)                vss.iv.last               mL/kg
+#> 255      (mg/kg)/(mg/L)                    vss.all               mL/kg
+#> 256      (mg/kg)/(mg/L)                vss.int.all               mL/kg
+#> 257      (mg/kg)/(mg/L)               vss.int.last               mL/kg
+#> 258      (mg/kg)/(mg/L)              vss.ivint.all               mL/kg
+#> 259      (mg/kg)/(mg/L)             vss.ivint.last               mL/kg
+#> 260      (mg/kg)/(mg/L)                     vz.all               mL/kg
+#> 261      (mg/kg)/(mg/L)                 vz.int.all               mL/kg
+#> 262      (mg/kg)/(mg/L)                vz.int.last               mL/kg
+#> 263      (mg/kg)/(mg/L)                  vz.iv.all               mL/kg
+#> 264      (mg/kg)/(mg/L)                 vz.iv.last               mL/kg
+#> 265      (mg/kg)/(mg/L)               vz.ivint.all               mL/kg
+#> 266      (mg/kg)/(mg/L)              vz.ivint.last               mL/kg
+#> 267      (mg/kg)/(mg/L)                    vz.last               mL/kg
+#> 268      (mg/kg)/(mg/L)                 vss.iv.all               mL/kg
+#> 269      (mg/kg)/(mg/L)            vss.sparse.last               mL/kg
+#> 270      (mg/kg)/(mg/L)                 vz.inf.obs               mL/kg
+#> 271      (mg/kg)/(mg/L)                vz.inf.pred               mL/kg
+#> 272      (mg/kg)/(mg/L)             vz.int.inf.obs               mL/kg
+#> 273      (mg/kg)/(mg/L)            vz.int.inf.pred               mL/kg
+#> 274      (mg/kg)/(mg/L)              vz.iv.inf.obs               mL/kg
+#> 275      (mg/kg)/(mg/L)             vz.iv.inf.pred               mL/kg
+#> 276      (mg/kg)/(mg/L)          vz.ivint.inf.pred               mL/kg
+#> 277      (mg/kg)/(mg/L)           vz.ivint.inf.obs               mL/kg
+#> 278      (mg/kg)/(mg/L)             vz.sparse.last               mL/kg
+#> 279      (mg/kg)/(mg/L)                vss.inf.obs               mL/kg
+#> 280      (mg/kg)/(mg/L)               vss.inf.pred               mL/kg
+#> 281      (mg/kg)/(mg/L)             vss.iv.inf.obs               mL/kg
+#> 282      (mg/kg)/(mg/L)            vss.iv.inf.pred               mL/kg
+#> 283      (mg/kg)/(mg/L)             vss.md.inf.obs               mL/kg
+#> 284      (mg/kg)/(mg/L)            vss.md.inf.pred               mL/kg
+#> 285      (mg/kg)/(mg/L)           vss.ivmd.inf.obs               mL/kg
+#> 286      (mg/kg)/(mg/L)          vss.ivmd.inf.pred               mL/kg
+#> 287      (mg/kg)/(mg/L)            vss.int.inf.obs               mL/kg
+#> 288      (mg/kg)/(mg/L)           vss.int.inf.pred               mL/kg
+#> 289      (mg/kg)/(mg/L)         vss.ivint.inf.pred               mL/kg
+#> 290      (mg/kg)/(mg/L)          vss.ivint.inf.obs               mL/kg
+#> 291      (mg/kg)/(mg/L)                 vss.iv.obs               mL/kg
+#> 292      (mg/kg)/(mg/L)                vss.iv.pred               mL/kg
+#> 293      (mg/kg)/(mg/L)               vss.ivmd.obs               mL/kg
+#> 294      (mg/kg)/(mg/L)              vss.ivmd.pred               mL/kg
+#> 295      (mg/kg)/(mg/L)                 vss.md.obs               mL/kg
+#> 296      (mg/kg)/(mg/L)                vss.md.pred               mL/kg
+#> 297      (mg/kg)/(mg/L)                    vss.obs               mL/kg
+#> 298      (mg/kg)/(mg/L)                   vss.pred               mL/kg
+#> 299      (mg/kg)/(mg/L)                  vz.iv.obs               mL/kg
+#> 300      (mg/kg)/(mg/L)                 vz.iv.pred               mL/kg
+#> 301      (mg/kg)/(mg/L)                     vz.obs               mL/kg
+#> 302      (mg/kg)/(mg/L)                    vz.pred               mL/kg
+#> 303           mg/(mg/L)                      volpk                   L
 #> 304             hr*mg/L                    auclast             hr*mg/L
 #> 305             hr*mg/L                 auclast_se             hr*mg/L
 #> 306             hr*mg/L                     aucall             hr*mg/L
@@ -2146,441 +2616,441 @@ pknca_units_table(
 #> 370 (hr^2*mg/L)/(mg/kg)                 aumcall.dn (hr^2*mg/L)/(mg/kg)
 #> 371 (hr^2*mg/L)/(mg/kg)             aumcinf.obs.dn (hr^2*mg/L)/(mg/kg)
 #> 372 (hr^2*mg/L)/(mg/kg)            aumcinf.pred.dn (hr^2*mg/L)/(mg/kg)
-#> 373   (mg/kg)/(hr*mg/L)                    cl.last   (mg/kg)/(hr*mg/L)
-#> 374   (mg/kg)/(hr*mg/L)                     cl.all   (mg/kg)/(hr*mg/L)
-#> 375   (mg/kg)/(hr*mg/L)                 cl.int.all   (mg/kg)/(hr*mg/L)
-#> 376   (mg/kg)/(hr*mg/L)                cl.int.last   (mg/kg)/(hr*mg/L)
-#> 377   (mg/kg)/(hr*mg/L)               cl.ivint.all   (mg/kg)/(hr*mg/L)
-#> 378   (mg/kg)/(hr*mg/L)              cl.ivint.last   (mg/kg)/(hr*mg/L)
-#> 379   (mg/kg)/(hr*mg/L)                  cl.iv.all   (mg/kg)/(hr*mg/L)
-#> 380   (mg/kg)/(hr*mg/L)                 cl.iv.last   (mg/kg)/(hr*mg/L)
-#> 381   (mg/kg)/(hr*mg/L)             cl.sparse.last   (mg/kg)/(hr*mg/L)
-#> 382   (mg/kg)/(hr*mg/L)                 cl.inf.obs   (mg/kg)/(hr*mg/L)
-#> 383   (mg/kg)/(hr*mg/L)                cl.inf.pred   (mg/kg)/(hr*mg/L)
-#> 384   (mg/kg)/(hr*mg/L)             cl.int.inf.obs   (mg/kg)/(hr*mg/L)
-#> 385   (mg/kg)/(hr*mg/L)            cl.int.inf.pred   (mg/kg)/(hr*mg/L)
-#> 386   (mg/kg)/(hr*mg/L)              cl.iv.inf.obs   (mg/kg)/(hr*mg/L)
-#> 387   (mg/kg)/(hr*mg/L)             cl.iv.inf.pred   (mg/kg)/(hr*mg/L)
-#> 388   (mg/kg)/(hr*mg/L)          cl.ivint.inf.pred   (mg/kg)/(hr*mg/L)
-#> 389   (mg/kg)/(hr*mg/L)           cl.ivint.inf.obs   (mg/kg)/(hr*mg/L)
-#> 390   (mg/kg)/(hr*mg/L)                  cl.iv.obs   (mg/kg)/(hr*mg/L)
-#> 391   (mg/kg)/(hr*mg/L)                 cl.iv.pred   (mg/kg)/(hr*mg/L)
-#> 392   (mg/kg)/(hr*mg/L)                     cl.obs   (mg/kg)/(hr*mg/L)
-#> 393   (mg/kg)/(hr*mg/L)                    cl.pred   (mg/kg)/(hr*mg/L)
-#> 394        mg/(hr*mg/L)                   clr.last        mg/(hr*mg/L)
-#> 395        mg/(hr*mg/L)           clr.int.inf.pred        mg/(hr*mg/L)
-#> 396        mg/(hr*mg/L)            clr.int.inf.obs        mg/(hr*mg/L)
-#> 397        mg/(hr*mg/L)                clr.int.all        mg/(hr*mg/L)
-#> 398        mg/(hr*mg/L)               clr.int.last        mg/(hr*mg/L)
-#> 399        mg/(hr*mg/L)                    clr.all        mg/(hr*mg/L)
-#> 400        mg/(hr*mg/L)                clr.inf.obs        mg/(hr*mg/L)
-#> 401        mg/(hr*mg/L)               clr.inf.pred        mg/(hr*mg/L)
-#> 402        mg/(hr*mg/L)                    clr.obs        mg/(hr*mg/L)
-#> 403        mg/(hr*mg/L)                   clr.pred        mg/(hr*mg/L)
+#> 373   (mg/kg)/(hr*mg/L)                    cl.last            mL/kg/hr
+#> 374   (mg/kg)/(hr*mg/L)                     cl.all            mL/kg/hr
+#> 375   (mg/kg)/(hr*mg/L)                 cl.int.all            mL/kg/hr
+#> 376   (mg/kg)/(hr*mg/L)                cl.int.last            mL/kg/hr
+#> 377   (mg/kg)/(hr*mg/L)               cl.ivint.all            mL/kg/hr
+#> 378   (mg/kg)/(hr*mg/L)              cl.ivint.last            mL/kg/hr
+#> 379   (mg/kg)/(hr*mg/L)                  cl.iv.all            mL/kg/hr
+#> 380   (mg/kg)/(hr*mg/L)                 cl.iv.last            mL/kg/hr
+#> 381   (mg/kg)/(hr*mg/L)             cl.sparse.last            mL/kg/hr
+#> 382   (mg/kg)/(hr*mg/L)                 cl.inf.obs            mL/kg/hr
+#> 383   (mg/kg)/(hr*mg/L)                cl.inf.pred            mL/kg/hr
+#> 384   (mg/kg)/(hr*mg/L)             cl.int.inf.obs            mL/kg/hr
+#> 385   (mg/kg)/(hr*mg/L)            cl.int.inf.pred            mL/kg/hr
+#> 386   (mg/kg)/(hr*mg/L)              cl.iv.inf.obs            mL/kg/hr
+#> 387   (mg/kg)/(hr*mg/L)             cl.iv.inf.pred            mL/kg/hr
+#> 388   (mg/kg)/(hr*mg/L)          cl.ivint.inf.pred            mL/kg/hr
+#> 389   (mg/kg)/(hr*mg/L)           cl.ivint.inf.obs            mL/kg/hr
+#> 390   (mg/kg)/(hr*mg/L)                  cl.iv.obs            mL/kg/hr
+#> 391   (mg/kg)/(hr*mg/L)                 cl.iv.pred            mL/kg/hr
+#> 392   (mg/kg)/(hr*mg/L)                     cl.obs            mL/kg/hr
+#> 393   (mg/kg)/(hr*mg/L)                    cl.pred            mL/kg/hr
+#> 394        mg/(hr*mg/L)                   clr.last                L/hr
+#> 395        mg/(hr*mg/L)           clr.int.inf.pred                L/hr
+#> 396        mg/(hr*mg/L)            clr.int.inf.obs                L/hr
+#> 397        mg/(hr*mg/L)                clr.int.all                L/hr
+#> 398        mg/(hr*mg/L)               clr.int.last                L/hr
+#> 399        mg/(hr*mg/L)                    clr.all                L/hr
+#> 400        mg/(hr*mg/L)                clr.inf.obs                L/hr
+#> 401        mg/(hr*mg/L)               clr.inf.pred                L/hr
+#> 402        mg/(hr*mg/L)                    clr.obs                L/hr
+#> 403        mg/(hr*mg/L)                   clr.pred                L/hr
 #>     conversion_factor
-#> 1         1.000000000
-#> 2         1.000000000
-#> 3         1.000000000
-#> 4         1.000000000
-#> 5         1.000000000
-#> 6         1.000000000
-#> 7         1.000000000
-#> 8         1.000000000
-#> 9         1.000000000
-#> 10        1.000000000
-#> 11        1.000000000
-#> 12        1.000000000
-#> 13        1.000000000
-#> 14        1.000000000
-#> 15        1.000000000
-#> 16        1.000000000
-#> 17        1.000000000
-#> 18        1.000000000
-#> 19        1.000000000
-#> 20        1.000000000
-#> 21        1.000000000
-#> 22        1.000000000
-#> 23        1.000000000
-#> 24        1.000000000
-#> 25        1.000000000
-#> 26        1.000000000
-#> 27        1.000000000
-#> 28        1.000000000
-#> 29        1.000000000
-#> 30        1.000000000
-#> 31        1.000000000
-#> 32        1.000000000
-#> 33        1.000000000
-#> 34        1.000000000
-#> 35        1.000000000
-#> 36        1.000000000
-#> 37        1.000000000
-#> 38        1.000000000
-#> 39        1.000000000
-#> 40        1.000000000
-#> 41        1.000000000
-#> 42        1.000000000
-#> 43        1.000000000
-#> 44        1.000000000
-#> 45        1.000000000
-#> 46        1.000000000
-#> 47        1.000000000
-#> 48        1.000000000
-#> 49        1.000000000
-#> 50        1.000000000
-#> 51        1.000000000
-#> 52        1.000000000
-#> 53        1.000000000
-#> 54        1.000000000
-#> 55        1.000000000
-#> 56        1.000000000
-#> 57        1.000000000
-#> 58        1.000000000
-#> 59        1.000000000
-#> 60        1.000000000
-#> 61        1.000000000
-#> 62        1.000000000
-#> 63        1.000000000
-#> 64        1.000000000
-#> 65        1.000000000
-#> 66        1.000000000
-#> 67        1.000000000
-#> 68        1.000000000
-#> 69        1.000000000
-#> 70        1.000000000
-#> 71        1.000000000
-#> 72        1.000000000
-#> 73        1.000000000
-#> 74        1.000000000
-#> 75        1.000000000
-#> 76        1.000000000
-#> 77        1.000000000
-#> 78        1.000000000
-#> 79        1.000000000
-#> 80        1.000000000
-#> 81        1.000000000
-#> 82        1.000000000
-#> 83        1.000000000
-#> 84        1.000000000
-#> 85        1.000000000
-#> 86        1.000000000
-#> 87        1.000000000
-#> 88        1.000000000
-#> 89        1.000000000
-#> 90        1.000000000
-#> 91        1.000000000
-#> 92        1.000000000
-#> 93        1.000000000
-#> 94        1.000000000
-#> 95        1.000000000
-#> 96        1.000000000
-#> 97        1.000000000
-#> 98        1.000000000
-#> 99        1.000000000
-#> 100       1.000000000
-#> 101       1.000000000
-#> 102       1.000000000
-#> 103       1.000000000
-#> 104       1.000000000
-#> 105       1.000000000
-#> 106       1.000000000
-#> 107       1.000000000
-#> 108       1.000000000
-#> 109       1.000000000
-#> 110       1.000000000
-#> 111       1.000000000
-#> 112       1.000000000
-#> 113       1.000000000
-#> 114       1.000000000
-#> 115       1.000000000
-#> 116       1.000000000
-#> 117       1.000000000
-#> 118       1.000000000
-#> 119       1.000000000
-#> 120       1.000000000
-#> 121       1.000000000
-#> 122       1.000000000
-#> 123       1.000000000
-#> 124       1.000000000
-#> 125       1.000000000
-#> 126       1.000000000
-#> 127       1.000000000
-#> 128       1.000000000
-#> 129       1.000000000
-#> 130       1.000000000
-#> 131       1.000000000
-#> 132       1.000000000
-#> 133       1.000000000
-#> 134       1.000000000
-#> 135       1.000000000
-#> 136       1.000000000
-#> 137       1.000000000
-#> 138       1.000000000
-#> 139       1.000000000
-#> 140       1.000000000
-#> 141       1.000000000
-#> 142       1.000000000
-#> 143       1.000000000
-#> 144       1.000000000
-#> 145       1.000000000
-#> 146       1.000000000
-#> 147       1.000000000
-#> 148       1.000000000
-#> 149       1.000000000
-#> 150       1.000000000
-#> 151       1.000000000
-#> 152       1.000000000
-#> 153       1.000000000
-#> 154       1.000000000
-#> 155       1.000000000
-#> 156       1.000000000
-#> 157       1.000000000
-#> 158       1.000000000
-#> 159       1.000000000
-#> 160       1.000000000
-#> 161       1.000000000
-#> 162       1.000000000
-#> 163       1.000000000
-#> 164       1.000000000
-#> 165       1.000000000
-#> 166       1.000000000
-#> 167       1.000000000
-#> 168       1.000000000
-#> 169       1.000000000
-#> 170       1.000000000
-#> 171       1.000000000
-#> 172       1.000000000
-#> 173       1.000000000
-#> 174       1.000000000
-#> 175       1.000000000
-#> 176       1.000000000
-#> 177       1.000000000
-#> 178       1.000000000
-#> 179       1.000000000
-#> 180       1.000000000
-#> 181       1.000000000
-#> 182       1.000000000
-#> 183       1.000000000
-#> 184       1.000000000
-#> 185       1.000000000
-#> 186       1.000000000
-#> 187       1.000000000
-#> 188       1.000000000
-#> 189       1.000000000
-#> 190       1.000000000
-#> 191       1.000000000
-#> 192       1.000000000
-#> 193       1.000000000
-#> 194       1.000000000
-#> 195       1.000000000
-#> 196       1.000000000
-#> 197       1.000000000
-#> 198       1.000000000
-#> 199       1.000000000
-#> 200       1.000000000
-#> 201       1.000000000
-#> 202       1.000000000
-#> 203       1.000000000
-#> 204       1.000000000
-#> 205       1.000000000
-#> 206       1.000000000
-#> 207       1.000000000
-#> 208       1.000000000
-#> 209       1.000000000
-#> 210       1.000000000
-#> 211       1.000000000
-#> 212       1.000000000
-#> 213       1.000000000
-#> 214       1.000000000
-#> 215       1.000000000
-#> 216       1.000000000
-#> 217       1.000000000
-#> 218       1.000000000
-#> 219       1.000000000
-#> 220       1.000000000
-#> 221       1.000000000
-#> 222       0.007240029
-#> 223       0.007240029
-#> 224       0.007240029
-#> 225       0.007240029
-#> 226       0.007240029
-#> 227       0.007240029
-#> 228       0.007240029
-#> 229       0.007240029
-#> 230       0.007240029
-#> 231       0.007240029
-#> 232       0.007240029
-#> 233       0.007240029
-#> 234       0.007240029
-#> 235       0.007240029
-#> 236       0.007240029
-#> 237       0.007240029
-#> 238       0.007240029
-#> 239       0.007240029
-#> 240       0.007240029
-#> 241       0.007240029
-#> 242       0.007240029
-#> 243       1.000000000
-#> 244       1.000000000
-#> 245       1.000000000
-#> 246       1.000000000
-#> 247       1.000000000
-#> 248       1.000000000
-#> 249       1.000000000
-#> 250       1.000000000
-#> 251       1.000000000
-#> 252       1.000000000
-#> 253       1.000000000
-#> 254       1.000000000
-#> 255       1.000000000
-#> 256       1.000000000
-#> 257       1.000000000
-#> 258       1.000000000
-#> 259       1.000000000
-#> 260       1.000000000
-#> 261       1.000000000
-#> 262       1.000000000
-#> 263       1.000000000
-#> 264       1.000000000
-#> 265       1.000000000
-#> 266       1.000000000
-#> 267       1.000000000
-#> 268       1.000000000
-#> 269       1.000000000
-#> 270       1.000000000
-#> 271       1.000000000
-#> 272       1.000000000
-#> 273       1.000000000
-#> 274       1.000000000
-#> 275       1.000000000
-#> 276       1.000000000
-#> 277       1.000000000
-#> 278       1.000000000
-#> 279       1.000000000
-#> 280       1.000000000
-#> 281       1.000000000
-#> 282       1.000000000
-#> 283       1.000000000
-#> 284       1.000000000
-#> 285       1.000000000
-#> 286       1.000000000
-#> 287       1.000000000
-#> 288       1.000000000
-#> 289       1.000000000
-#> 290       1.000000000
-#> 291       1.000000000
-#> 292       1.000000000
-#> 293       1.000000000
-#> 294       1.000000000
-#> 295       1.000000000
-#> 296       1.000000000
-#> 297       1.000000000
-#> 298       1.000000000
-#> 299       1.000000000
-#> 300       1.000000000
-#> 301       1.000000000
-#> 302       1.000000000
-#> 303       1.000000000
-#> 304       1.000000000
-#> 305       1.000000000
-#> 306       1.000000000
-#> 307       1.000000000
-#> 308       1.000000000
-#> 309       1.000000000
-#> 310       1.000000000
-#> 311       1.000000000
-#> 312       1.000000000
-#> 313       1.000000000
-#> 314       1.000000000
-#> 315       1.000000000
-#> 316       1.000000000
-#> 317       1.000000000
-#> 318       1.000000000
-#> 319       1.000000000
-#> 320       1.000000000
-#> 321       1.000000000
-#> 322       1.000000000
-#> 323       1.000000000
-#> 324       1.000000000
-#> 325       1.000000000
-#> 326       1.000000000
-#> 327       1.000000000
-#> 328       1.000000000
-#> 329       1.000000000
-#> 330       1.000000000
-#> 331       1.000000000
-#> 332       1.000000000
-#> 333       1.000000000
-#> 334       1.000000000
-#> 335       1.000000000
-#> 336       1.000000000
-#> 337       1.000000000
-#> 338       1.000000000
-#> 339       1.000000000
-#> 340       1.000000000
-#> 341       1.000000000
-#> 342       1.000000000
-#> 343       1.000000000
-#> 344       1.000000000
-#> 345       1.000000000
-#> 346       1.000000000
-#> 347       1.000000000
-#> 348       1.000000000
-#> 349       1.000000000
-#> 350       1.000000000
-#> 351       1.000000000
-#> 352       1.000000000
-#> 353       1.000000000
-#> 354       1.000000000
-#> 355       1.000000000
-#> 356       1.000000000
-#> 357       1.000000000
-#> 358       1.000000000
-#> 359       1.000000000
-#> 360       1.000000000
-#> 361       1.000000000
-#> 362       1.000000000
-#> 363       1.000000000
-#> 364       1.000000000
-#> 365       1.000000000
-#> 366       1.000000000
-#> 367       1.000000000
-#> 368       1.000000000
-#> 369       1.000000000
-#> 370       1.000000000
-#> 371       1.000000000
-#> 372       1.000000000
-#> 373       1.000000000
-#> 374       1.000000000
-#> 375       1.000000000
-#> 376       1.000000000
-#> 377       1.000000000
-#> 378       1.000000000
-#> 379       1.000000000
-#> 380       1.000000000
-#> 381       1.000000000
-#> 382       1.000000000
-#> 383       1.000000000
-#> 384       1.000000000
-#> 385       1.000000000
-#> 386       1.000000000
-#> 387       1.000000000
-#> 388       1.000000000
-#> 389       1.000000000
-#> 390       1.000000000
-#> 391       1.000000000
-#> 392       1.000000000
-#> 393       1.000000000
-#> 394       1.000000000
-#> 395       1.000000000
-#> 396       1.000000000
-#> 397       1.000000000
-#> 398       1.000000000
-#> 399       1.000000000
-#> 400       1.000000000
-#> 401       1.000000000
-#> 402       1.000000000
-#> 403       1.000000000
+#> 1        1.000000e+00
+#> 2        1.000000e+00
+#> 3        1.000000e+00
+#> 4        1.000000e+00
+#> 5        1.000000e+00
+#> 6        1.000000e+00
+#> 7        1.000000e+00
+#> 8        1.000000e+00
+#> 9        1.000000e+00
+#> 10       1.000000e+00
+#> 11       1.000000e+00
+#> 12       1.000000e+00
+#> 13       1.000000e+00
+#> 14       1.000000e+00
+#> 15       1.000000e+00
+#> 16       1.000000e+00
+#> 17       1.000000e+00
+#> 18       1.000000e+00
+#> 19       1.000000e+00
+#> 20       1.000000e+00
+#> 21       1.000000e+00
+#> 22       1.000000e+00
+#> 23       1.000000e+00
+#> 24       1.000000e+00
+#> 25       1.000000e+00
+#> 26       1.000000e+00
+#> 27       1.000000e+00
+#> 28       1.000000e+00
+#> 29       1.000000e+00
+#> 30       1.000000e+00
+#> 31       1.000000e+00
+#> 32       1.000000e+00
+#> 33       1.000000e+00
+#> 34       1.000000e+00
+#> 35       1.000000e+00
+#> 36       1.000000e+00
+#> 37       1.000000e+00
+#> 38       1.000000e+00
+#> 39       1.000000e+00
+#> 40       1.000000e+00
+#> 41       1.000000e+00
+#> 42       1.000000e+00
+#> 43       1.000000e+00
+#> 44       1.000000e+00
+#> 45       1.000000e+00
+#> 46       1.000000e+00
+#> 47       1.000000e+00
+#> 48       1.000000e+00
+#> 49       1.000000e+00
+#> 50       1.000000e+00
+#> 51       1.000000e+00
+#> 52       1.000000e+00
+#> 53       1.000000e+00
+#> 54       1.000000e+00
+#> 55       1.000000e+00
+#> 56       1.000000e+00
+#> 57       1.000000e+00
+#> 58       1.000000e+00
+#> 59       1.000000e+00
+#> 60       1.000000e+00
+#> 61       1.000000e+00
+#> 62       1.000000e+00
+#> 63       1.000000e+00
+#> 64       1.000000e+00
+#> 65       1.000000e+00
+#> 66       1.000000e+00
+#> 67       1.000000e+00
+#> 68       1.000000e+00
+#> 69       1.000000e+00
+#> 70       1.000000e+00
+#> 71       1.000000e+00
+#> 72       1.000000e+00
+#> 73       1.000000e+00
+#> 74       1.000000e+00
+#> 75       1.000000e+00
+#> 76       1.000000e+00
+#> 77       1.000000e+00
+#> 78       1.000000e+00
+#> 79       1.000000e+00
+#> 80       1.000000e+00
+#> 81       1.000000e+00
+#> 82       1.000000e+00
+#> 83       1.000000e+00
+#> 84       1.000000e+00
+#> 85       1.000000e+00
+#> 86       1.000000e+00
+#> 87       1.000000e+00
+#> 88       1.000000e+00
+#> 89       1.000000e+00
+#> 90       1.000000e+00
+#> 91       1.000000e+00
+#> 92       1.000000e+00
+#> 93       1.000000e+00
+#> 94       1.000000e+00
+#> 95       1.000000e+00
+#> 96       1.000000e+00
+#> 97       1.000000e+00
+#> 98       1.000000e+00
+#> 99       1.000000e+00
+#> 100      1.000000e+00
+#> 101      1.000000e+00
+#> 102      1.000000e+00
+#> 103      1.000000e+00
+#> 104      1.000000e+00
+#> 105      1.000000e+00
+#> 106      1.000000e+00
+#> 107      1.000000e+00
+#> 108      1.000000e+00
+#> 109      1.000000e+00
+#> 110      1.000000e+00
+#> 111      1.000000e+00
+#> 112      1.000000e+00
+#> 113      1.000000e+00
+#> 114      1.000000e+00
+#> 115      1.000000e+00
+#> 116      1.000000e+00
+#> 117      1.000000e+00
+#> 118      1.000000e+00
+#> 119      1.000000e+00
+#> 120      1.000000e+00
+#> 121      1.000000e+00
+#> 122      1.000000e+00
+#> 123      1.000000e+00
+#> 124      1.000000e+00
+#> 125      1.000000e+00
+#> 126      1.000000e+00
+#> 127      1.000000e+00
+#> 128      1.000000e+00
+#> 129      1.000000e+00
+#> 130      1.000000e+00
+#> 131      1.000000e+00
+#> 132      1.000000e+00
+#> 133      1.000000e+00
+#> 134      1.000000e+00
+#> 135      1.000000e+00
+#> 136      1.000000e+00
+#> 137      1.000000e+00
+#> 138      1.000000e+00
+#> 139      1.000000e+00
+#> 140      1.000000e+00
+#> 141      1.000000e+00
+#> 142      1.000000e+00
+#> 143      1.000000e+00
+#> 144      1.000000e+00
+#> 145      1.000000e+00
+#> 146      1.000000e+00
+#> 147      1.000000e+00
+#> 148      1.000000e+00
+#> 149      1.000000e+00
+#> 150      1.000000e+00
+#> 151      1.000000e+00
+#> 152      1.000000e+00
+#> 153      1.000000e+00
+#> 154      1.000000e+00
+#> 155      1.000000e+00
+#> 156      1.000000e+00
+#> 157      1.000000e+00
+#> 158      1.000000e+00
+#> 159      1.000000e+00
+#> 160      1.000000e+00
+#> 161      1.000000e+00
+#> 162      1.000000e+00
+#> 163      1.000000e+00
+#> 164      1.000000e+00
+#> 165      1.000000e+00
+#> 166      1.000000e+00
+#> 167      1.000000e+00
+#> 168      1.000000e+00
+#> 169      1.000000e+00
+#> 170      1.000000e+00
+#> 171      1.000000e+00
+#> 172      1.000000e+00
+#> 173      1.000000e+00
+#> 174      1.000000e+00
+#> 175      1.000000e+00
+#> 176      1.000000e+00
+#> 177      1.000000e+00
+#> 178      1.000000e+00
+#> 179      1.000000e+00
+#> 180      1.000000e+00
+#> 181      1.000000e+00
+#> 182      1.000000e+00
+#> 183      1.000000e+00
+#> 184      1.000000e+00
+#> 185      1.000000e+00
+#> 186      1.000000e+00
+#> 187      1.000000e+00
+#> 188      1.000000e+00
+#> 189      1.000000e+00
+#> 190      1.000000e+00
+#> 191      1.000000e+00
+#> 192      1.000000e+00
+#> 193      1.000000e+00
+#> 194      1.000000e+00
+#> 195      1.000000e+00
+#> 196      1.000000e+00
+#> 197      1.000000e+00
+#> 198      1.000000e+00
+#> 199      1.000000e+00
+#> 200      1.000000e+00
+#> 201      1.000000e+00
+#> 202      1.000000e+00
+#> 203      1.000000e+00
+#> 204      1.000000e+00
+#> 205      1.000000e+00
+#> 206      1.000000e+00
+#> 207      1.000000e+00
+#> 208      1.000000e+00
+#> 209      1.000000e+00
+#> 210      1.000000e+00
+#> 211      1.000000e+00
+#> 212      1.000000e+00
+#> 213      1.000000e+00
+#> 214      1.000000e+00
+#> 215      1.000000e+00
+#> 216      1.000000e+00
+#> 217      1.000000e+00
+#> 218      1.000000e+00
+#> 219      1.000000e+00
+#> 220      1.000000e+00
+#> 221      1.000000e+00
+#> 222      7.240029e-03
+#> 223      7.240029e-03
+#> 224      7.240029e-03
+#> 225      7.240029e-03
+#> 226      7.240029e-03
+#> 227      7.240029e-03
+#> 228      7.240029e-03
+#> 229      7.240029e-03
+#> 230      7.240029e-03
+#> 231      7.240029e-03
+#> 232      7.240029e-03
+#> 233      7.240029e-03
+#> 234      7.240029e-03
+#> 235      7.240029e-03
+#> 236      7.240029e-03
+#> 237      7.240029e-03
+#> 238      7.240029e-03
+#> 239      7.240029e-03
+#> 240      7.240029e-03
+#> 241      7.240029e-03
+#> 242      7.240029e-03
+#> 243      1.000000e+00
+#> 244      1.000000e+00
+#> 245      1.000000e+00
+#> 246      1.000000e+00
+#> 247      1.000000e+00
+#> 248      1.000000e+00
+#> 249      1.000000e+00
+#> 250      1.000000e+00
+#> 251      1.000000e+00
+#> 252      1.000000e+00
+#> 253      1.000000e+03
+#> 254      1.000000e+03
+#> 255      1.000000e+03
+#> 256      1.000000e+03
+#> 257      1.000000e+03
+#> 258      1.000000e+03
+#> 259      1.000000e+03
+#> 260      1.000000e+03
+#> 261      1.000000e+03
+#> 262      1.000000e+03
+#> 263      1.000000e+03
+#> 264      1.000000e+03
+#> 265      1.000000e+03
+#> 266      1.000000e+03
+#> 267      1.000000e+03
+#> 268      1.000000e+03
+#> 269      1.000000e+03
+#> 270      1.000000e+03
+#> 271      1.000000e+03
+#> 272      1.000000e+03
+#> 273      1.000000e+03
+#> 274      1.000000e+03
+#> 275      1.000000e+03
+#> 276      1.000000e+03
+#> 277      1.000000e+03
+#> 278      1.000000e+03
+#> 279      1.000000e+03
+#> 280      1.000000e+03
+#> 281      1.000000e+03
+#> 282      1.000000e+03
+#> 283      1.000000e+03
+#> 284      1.000000e+03
+#> 285      1.000000e+03
+#> 286      1.000000e+03
+#> 287      1.000000e+03
+#> 288      1.000000e+03
+#> 289      1.000000e+03
+#> 290      1.000000e+03
+#> 291      1.000000e+03
+#> 292      1.000000e+03
+#> 293      1.000000e+03
+#> 294      1.000000e+03
+#> 295      1.000000e+03
+#> 296      1.000000e+03
+#> 297      1.000000e+03
+#> 298      1.000000e+03
+#> 299      1.000000e+03
+#> 300      1.000000e+03
+#> 301      1.000000e+03
+#> 302      1.000000e+03
+#> 303      1.000000e+00
+#> 304      1.000000e+00
+#> 305      1.000000e+00
+#> 306      1.000000e+00
+#> 307      1.000000e+00
+#> 308      1.000000e+00
+#> 309      1.000000e+00
+#> 310      1.000000e+00
+#> 311      1.000000e+00
+#> 312      1.000000e+00
+#> 313      1.000000e+00
+#> 314      1.000000e+00
+#> 315      1.000000e+00
+#> 316      1.000000e+00
+#> 317      1.000000e+00
+#> 318      1.000000e+00
+#> 319      1.000000e+00
+#> 320      1.000000e+00
+#> 321      1.000000e+00
+#> 322      1.000000e+00
+#> 323      1.000000e+00
+#> 324      1.000000e+00
+#> 325      1.000000e+00
+#> 326      1.000000e+00
+#> 327      1.000000e+00
+#> 328      1.000000e+00
+#> 329      1.000000e+00
+#> 330      1.000000e+00
+#> 331      1.000000e+00
+#> 332      1.000000e+00
+#> 333      1.000000e+00
+#> 334      1.000000e+00
+#> 335      1.000000e+00
+#> 336      1.000000e+00
+#> 337      1.000000e+00
+#> 338      1.000000e+00
+#> 339      1.000000e+00
+#> 340      1.000000e+00
+#> 341      1.000000e+00
+#> 342      1.000000e+00
+#> 343      1.000000e+00
+#> 344      1.000000e+00
+#> 345      1.000000e+00
+#> 346      1.000000e+00
+#> 347      1.000000e+00
+#> 348      1.000000e+00
+#> 349      1.000000e+00
+#> 350      1.000000e+00
+#> 351      1.000000e+00
+#> 352      1.000000e+00
+#> 353      1.000000e+00
+#> 354      1.000000e+00
+#> 355      1.000000e+00
+#> 356      1.000000e+00
+#> 357      1.000000e+00
+#> 358      1.000000e+00
+#> 359      1.000000e+00
+#> 360      1.000000e+00
+#> 361      1.000000e+00
+#> 362      1.000000e+00
+#> 363      1.000000e+00
+#> 364      1.000000e+00
+#> 365      1.000000e+00
+#> 366      1.000000e+00
+#> 367      1.000000e+00
+#> 368      1.000000e+00
+#> 369      1.000000e+00
+#> 370      1.000000e+00
+#> 371      1.000000e+00
+#> 372      1.000000e+00
+#> 373      1.000000e+03
+#> 374      1.000000e+03
+#> 375      1.000000e+03
+#> 376      1.000000e+03
+#> 377      1.000000e+03
+#> 378      1.000000e+03
+#> 379      1.000000e+03
+#> 380      1.000000e+03
+#> 381      1.000000e+03
+#> 382      1.000000e+03
+#> 383      1.000000e+03
+#> 384      1.000000e+03
+#> 385      1.000000e+03
+#> 386      1.000000e+03
+#> 387      1.000000e+03
+#> 388      1.000000e+03
+#> 389      1.000000e+03
+#> 390      1.000000e+03
+#> 391      1.000000e+03
+#> 392      1.000000e+03
+#> 393      1.000000e+03
+#> 394      1.000000e+00
+#> 395      1.000000e+00
+#> 396      1.000000e+00
+#> 397      1.000000e+00
+#> 398      1.000000e+00
+#> 399      1.000000e+00
+#> 400      1.000000e+00
+#> 401      1.000000e+00
+#> 402      1.000000e+00
+#> 403      1.000000e+00
 
 # This will make all time-related parameters use "day" even though the
 # original units are "hr"
@@ -2841,57 +3311,57 @@ pknca_units_table(
 #> 250      (ng/mL)/(mg/kg)                cav.last.dn       (ng/mL)/(mg/kg)
 #> 251      (ng/mL)/(mg/kg)                 ctrough.dn       (ng/mL)/(mg/kg)
 #> 252      (ng/mL)/(mg/kg)                     cav.dn       (ng/mL)/(mg/kg)
-#> 253      (mg/kg)/(ng/mL)                   vss.last       (mg/kg)/(ng/mL)
-#> 254      (mg/kg)/(ng/mL)                vss.iv.last       (mg/kg)/(ng/mL)
-#> 255      (mg/kg)/(ng/mL)                    vss.all       (mg/kg)/(ng/mL)
-#> 256      (mg/kg)/(ng/mL)                vss.int.all       (mg/kg)/(ng/mL)
-#> 257      (mg/kg)/(ng/mL)               vss.int.last       (mg/kg)/(ng/mL)
-#> 258      (mg/kg)/(ng/mL)              vss.ivint.all       (mg/kg)/(ng/mL)
-#> 259      (mg/kg)/(ng/mL)             vss.ivint.last       (mg/kg)/(ng/mL)
-#> 260      (mg/kg)/(ng/mL)                     vz.all       (mg/kg)/(ng/mL)
-#> 261      (mg/kg)/(ng/mL)                 vz.int.all       (mg/kg)/(ng/mL)
-#> 262      (mg/kg)/(ng/mL)                vz.int.last       (mg/kg)/(ng/mL)
-#> 263      (mg/kg)/(ng/mL)                  vz.iv.all       (mg/kg)/(ng/mL)
-#> 264      (mg/kg)/(ng/mL)                 vz.iv.last       (mg/kg)/(ng/mL)
-#> 265      (mg/kg)/(ng/mL)               vz.ivint.all       (mg/kg)/(ng/mL)
-#> 266      (mg/kg)/(ng/mL)              vz.ivint.last       (mg/kg)/(ng/mL)
-#> 267      (mg/kg)/(ng/mL)                    vz.last       (mg/kg)/(ng/mL)
-#> 268      (mg/kg)/(ng/mL)                 vss.iv.all       (mg/kg)/(ng/mL)
-#> 269      (mg/kg)/(ng/mL)            vss.sparse.last       (mg/kg)/(ng/mL)
-#> 270      (mg/kg)/(ng/mL)                 vz.inf.obs       (mg/kg)/(ng/mL)
-#> 271      (mg/kg)/(ng/mL)                vz.inf.pred       (mg/kg)/(ng/mL)
-#> 272      (mg/kg)/(ng/mL)             vz.int.inf.obs       (mg/kg)/(ng/mL)
-#> 273      (mg/kg)/(ng/mL)            vz.int.inf.pred       (mg/kg)/(ng/mL)
-#> 274      (mg/kg)/(ng/mL)              vz.iv.inf.obs       (mg/kg)/(ng/mL)
-#> 275      (mg/kg)/(ng/mL)             vz.iv.inf.pred       (mg/kg)/(ng/mL)
-#> 276      (mg/kg)/(ng/mL)          vz.ivint.inf.pred       (mg/kg)/(ng/mL)
-#> 277      (mg/kg)/(ng/mL)           vz.ivint.inf.obs       (mg/kg)/(ng/mL)
-#> 278      (mg/kg)/(ng/mL)             vz.sparse.last       (mg/kg)/(ng/mL)
-#> 279      (mg/kg)/(ng/mL)                vss.inf.obs       (mg/kg)/(ng/mL)
-#> 280      (mg/kg)/(ng/mL)               vss.inf.pred       (mg/kg)/(ng/mL)
-#> 281      (mg/kg)/(ng/mL)             vss.iv.inf.obs       (mg/kg)/(ng/mL)
-#> 282      (mg/kg)/(ng/mL)            vss.iv.inf.pred       (mg/kg)/(ng/mL)
-#> 283      (mg/kg)/(ng/mL)             vss.md.inf.obs       (mg/kg)/(ng/mL)
-#> 284      (mg/kg)/(ng/mL)            vss.md.inf.pred       (mg/kg)/(ng/mL)
-#> 285      (mg/kg)/(ng/mL)           vss.ivmd.inf.obs       (mg/kg)/(ng/mL)
-#> 286      (mg/kg)/(ng/mL)          vss.ivmd.inf.pred       (mg/kg)/(ng/mL)
-#> 287      (mg/kg)/(ng/mL)            vss.int.inf.obs       (mg/kg)/(ng/mL)
-#> 288      (mg/kg)/(ng/mL)           vss.int.inf.pred       (mg/kg)/(ng/mL)
-#> 289      (mg/kg)/(ng/mL)         vss.ivint.inf.pred       (mg/kg)/(ng/mL)
-#> 290      (mg/kg)/(ng/mL)          vss.ivint.inf.obs       (mg/kg)/(ng/mL)
-#> 291      (mg/kg)/(ng/mL)                 vss.iv.obs       (mg/kg)/(ng/mL)
-#> 292      (mg/kg)/(ng/mL)                vss.iv.pred       (mg/kg)/(ng/mL)
-#> 293      (mg/kg)/(ng/mL)               vss.ivmd.obs       (mg/kg)/(ng/mL)
-#> 294      (mg/kg)/(ng/mL)              vss.ivmd.pred       (mg/kg)/(ng/mL)
-#> 295      (mg/kg)/(ng/mL)                 vss.md.obs       (mg/kg)/(ng/mL)
-#> 296      (mg/kg)/(ng/mL)                vss.md.pred       (mg/kg)/(ng/mL)
-#> 297      (mg/kg)/(ng/mL)                    vss.obs       (mg/kg)/(ng/mL)
-#> 298      (mg/kg)/(ng/mL)                   vss.pred       (mg/kg)/(ng/mL)
-#> 299      (mg/kg)/(ng/mL)                  vz.iv.obs       (mg/kg)/(ng/mL)
-#> 300      (mg/kg)/(ng/mL)                 vz.iv.pred       (mg/kg)/(ng/mL)
-#> 301      (mg/kg)/(ng/mL)                     vz.obs       (mg/kg)/(ng/mL)
-#> 302      (mg/kg)/(ng/mL)                    vz.pred       (mg/kg)/(ng/mL)
-#> 303           mg/(ng/mL)                      volpk            mg/(ng/mL)
+#> 253      (mg/kg)/(ng/mL)                   vss.last                 mL/kg
+#> 254      (mg/kg)/(ng/mL)                vss.iv.last                 mL/kg
+#> 255      (mg/kg)/(ng/mL)                    vss.all                 mL/kg
+#> 256      (mg/kg)/(ng/mL)                vss.int.all                 mL/kg
+#> 257      (mg/kg)/(ng/mL)               vss.int.last                 mL/kg
+#> 258      (mg/kg)/(ng/mL)              vss.ivint.all                 mL/kg
+#> 259      (mg/kg)/(ng/mL)             vss.ivint.last                 mL/kg
+#> 260      (mg/kg)/(ng/mL)                     vz.all                 mL/kg
+#> 261      (mg/kg)/(ng/mL)                 vz.int.all                 mL/kg
+#> 262      (mg/kg)/(ng/mL)                vz.int.last                 mL/kg
+#> 263      (mg/kg)/(ng/mL)                  vz.iv.all                 mL/kg
+#> 264      (mg/kg)/(ng/mL)                 vz.iv.last                 mL/kg
+#> 265      (mg/kg)/(ng/mL)               vz.ivint.all                 mL/kg
+#> 266      (mg/kg)/(ng/mL)              vz.ivint.last                 mL/kg
+#> 267      (mg/kg)/(ng/mL)                    vz.last                 mL/kg
+#> 268      (mg/kg)/(ng/mL)                 vss.iv.all                 mL/kg
+#> 269      (mg/kg)/(ng/mL)            vss.sparse.last                 mL/kg
+#> 270      (mg/kg)/(ng/mL)                 vz.inf.obs                 mL/kg
+#> 271      (mg/kg)/(ng/mL)                vz.inf.pred                 mL/kg
+#> 272      (mg/kg)/(ng/mL)             vz.int.inf.obs                 mL/kg
+#> 273      (mg/kg)/(ng/mL)            vz.int.inf.pred                 mL/kg
+#> 274      (mg/kg)/(ng/mL)              vz.iv.inf.obs                 mL/kg
+#> 275      (mg/kg)/(ng/mL)             vz.iv.inf.pred                 mL/kg
+#> 276      (mg/kg)/(ng/mL)          vz.ivint.inf.pred                 mL/kg
+#> 277      (mg/kg)/(ng/mL)           vz.ivint.inf.obs                 mL/kg
+#> 278      (mg/kg)/(ng/mL)             vz.sparse.last                 mL/kg
+#> 279      (mg/kg)/(ng/mL)                vss.inf.obs                 mL/kg
+#> 280      (mg/kg)/(ng/mL)               vss.inf.pred                 mL/kg
+#> 281      (mg/kg)/(ng/mL)             vss.iv.inf.obs                 mL/kg
+#> 282      (mg/kg)/(ng/mL)            vss.iv.inf.pred                 mL/kg
+#> 283      (mg/kg)/(ng/mL)             vss.md.inf.obs                 mL/kg
+#> 284      (mg/kg)/(ng/mL)            vss.md.inf.pred                 mL/kg
+#> 285      (mg/kg)/(ng/mL)           vss.ivmd.inf.obs                 mL/kg
+#> 286      (mg/kg)/(ng/mL)          vss.ivmd.inf.pred                 mL/kg
+#> 287      (mg/kg)/(ng/mL)            vss.int.inf.obs                 mL/kg
+#> 288      (mg/kg)/(ng/mL)           vss.int.inf.pred                 mL/kg
+#> 289      (mg/kg)/(ng/mL)         vss.ivint.inf.pred                 mL/kg
+#> 290      (mg/kg)/(ng/mL)          vss.ivint.inf.obs                 mL/kg
+#> 291      (mg/kg)/(ng/mL)                 vss.iv.obs                 mL/kg
+#> 292      (mg/kg)/(ng/mL)                vss.iv.pred                 mL/kg
+#> 293      (mg/kg)/(ng/mL)               vss.ivmd.obs                 mL/kg
+#> 294      (mg/kg)/(ng/mL)              vss.ivmd.pred                 mL/kg
+#> 295      (mg/kg)/(ng/mL)                 vss.md.obs                 mL/kg
+#> 296      (mg/kg)/(ng/mL)                vss.md.pred                 mL/kg
+#> 297      (mg/kg)/(ng/mL)                    vss.obs                 mL/kg
+#> 298      (mg/kg)/(ng/mL)                   vss.pred                 mL/kg
+#> 299      (mg/kg)/(ng/mL)                  vz.iv.obs                 mL/kg
+#> 300      (mg/kg)/(ng/mL)                 vz.iv.pred                 mL/kg
+#> 301      (mg/kg)/(ng/mL)                     vz.obs                 mL/kg
+#> 302      (mg/kg)/(ng/mL)                    vz.pred                 mL/kg
+#> 303           mg/(ng/mL)                      volpk                     L
 #> 304             hr*ng/mL                    auclast             day*ng/mL
 #> 305             hr*ng/mL                 auclast_se             day*ng/mL
 #> 306             hr*ng/mL                     aucall             day*ng/mL
@@ -2961,439 +3431,439 @@ pknca_units_table(
 #> 370 (hr^2*ng/mL)/(mg/kg)                 aumcall.dn (day^2*ng/mL)/(mg/kg)
 #> 371 (hr^2*ng/mL)/(mg/kg)             aumcinf.obs.dn (day^2*ng/mL)/(mg/kg)
 #> 372 (hr^2*ng/mL)/(mg/kg)            aumcinf.pred.dn (day^2*ng/mL)/(mg/kg)
-#> 373   (mg/kg)/(hr*ng/mL)                    cl.last   (mg/kg)/(day*ng/mL)
-#> 374   (mg/kg)/(hr*ng/mL)                     cl.all   (mg/kg)/(day*ng/mL)
-#> 375   (mg/kg)/(hr*ng/mL)                 cl.int.all   (mg/kg)/(day*ng/mL)
-#> 376   (mg/kg)/(hr*ng/mL)                cl.int.last   (mg/kg)/(day*ng/mL)
-#> 377   (mg/kg)/(hr*ng/mL)               cl.ivint.all   (mg/kg)/(day*ng/mL)
-#> 378   (mg/kg)/(hr*ng/mL)              cl.ivint.last   (mg/kg)/(day*ng/mL)
-#> 379   (mg/kg)/(hr*ng/mL)                  cl.iv.all   (mg/kg)/(day*ng/mL)
-#> 380   (mg/kg)/(hr*ng/mL)                 cl.iv.last   (mg/kg)/(day*ng/mL)
-#> 381   (mg/kg)/(hr*ng/mL)             cl.sparse.last   (mg/kg)/(day*ng/mL)
-#> 382   (mg/kg)/(hr*ng/mL)                 cl.inf.obs   (mg/kg)/(day*ng/mL)
-#> 383   (mg/kg)/(hr*ng/mL)                cl.inf.pred   (mg/kg)/(day*ng/mL)
-#> 384   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs   (mg/kg)/(day*ng/mL)
-#> 385   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred   (mg/kg)/(day*ng/mL)
-#> 386   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs   (mg/kg)/(day*ng/mL)
-#> 387   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred   (mg/kg)/(day*ng/mL)
-#> 388   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred   (mg/kg)/(day*ng/mL)
-#> 389   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs   (mg/kg)/(day*ng/mL)
-#> 390   (mg/kg)/(hr*ng/mL)                  cl.iv.obs   (mg/kg)/(day*ng/mL)
-#> 391   (mg/kg)/(hr*ng/mL)                 cl.iv.pred   (mg/kg)/(day*ng/mL)
-#> 392   (mg/kg)/(hr*ng/mL)                     cl.obs   (mg/kg)/(day*ng/mL)
-#> 393   (mg/kg)/(hr*ng/mL)                    cl.pred   (mg/kg)/(day*ng/mL)
-#> 394        mg/(hr*ng/mL)                   clr.last        mg/(day*ng/mL)
-#> 395        mg/(hr*ng/mL)           clr.int.inf.pred        mg/(day*ng/mL)
-#> 396        mg/(hr*ng/mL)            clr.int.inf.obs        mg/(day*ng/mL)
-#> 397        mg/(hr*ng/mL)                clr.int.all        mg/(day*ng/mL)
-#> 398        mg/(hr*ng/mL)               clr.int.last        mg/(day*ng/mL)
-#> 399        mg/(hr*ng/mL)                    clr.all        mg/(day*ng/mL)
-#> 400        mg/(hr*ng/mL)                clr.inf.obs        mg/(day*ng/mL)
-#> 401        mg/(hr*ng/mL)               clr.inf.pred        mg/(day*ng/mL)
-#> 402        mg/(hr*ng/mL)                    clr.obs        mg/(day*ng/mL)
-#> 403        mg/(hr*ng/mL)                   clr.pred        mg/(day*ng/mL)
+#> 373   (mg/kg)/(hr*ng/mL)                    cl.last             mL/kg/day
+#> 374   (mg/kg)/(hr*ng/mL)                     cl.all             mL/kg/day
+#> 375   (mg/kg)/(hr*ng/mL)                 cl.int.all             mL/kg/day
+#> 376   (mg/kg)/(hr*ng/mL)                cl.int.last             mL/kg/day
+#> 377   (mg/kg)/(hr*ng/mL)               cl.ivint.all             mL/kg/day
+#> 378   (mg/kg)/(hr*ng/mL)              cl.ivint.last             mL/kg/day
+#> 379   (mg/kg)/(hr*ng/mL)                  cl.iv.all             mL/kg/day
+#> 380   (mg/kg)/(hr*ng/mL)                 cl.iv.last             mL/kg/day
+#> 381   (mg/kg)/(hr*ng/mL)             cl.sparse.last             mL/kg/day
+#> 382   (mg/kg)/(hr*ng/mL)                 cl.inf.obs             mL/kg/day
+#> 383   (mg/kg)/(hr*ng/mL)                cl.inf.pred             mL/kg/day
+#> 384   (mg/kg)/(hr*ng/mL)             cl.int.inf.obs             mL/kg/day
+#> 385   (mg/kg)/(hr*ng/mL)            cl.int.inf.pred             mL/kg/day
+#> 386   (mg/kg)/(hr*ng/mL)              cl.iv.inf.obs             mL/kg/day
+#> 387   (mg/kg)/(hr*ng/mL)             cl.iv.inf.pred             mL/kg/day
+#> 388   (mg/kg)/(hr*ng/mL)          cl.ivint.inf.pred             mL/kg/day
+#> 389   (mg/kg)/(hr*ng/mL)           cl.ivint.inf.obs             mL/kg/day
+#> 390   (mg/kg)/(hr*ng/mL)                  cl.iv.obs             mL/kg/day
+#> 391   (mg/kg)/(hr*ng/mL)                 cl.iv.pred             mL/kg/day
+#> 392   (mg/kg)/(hr*ng/mL)                     cl.obs             mL/kg/day
+#> 393   (mg/kg)/(hr*ng/mL)                    cl.pred             mL/kg/day
+#> 394        mg/(hr*ng/mL)                   clr.last                 L/day
+#> 395        mg/(hr*ng/mL)           clr.int.inf.pred                 L/day
+#> 396        mg/(hr*ng/mL)            clr.int.inf.obs                 L/day
+#> 397        mg/(hr*ng/mL)                clr.int.all                 L/day
+#> 398        mg/(hr*ng/mL)               clr.int.last                 L/day
+#> 399        mg/(hr*ng/mL)                    clr.all                 L/day
+#> 400        mg/(hr*ng/mL)                clr.inf.obs                 L/day
+#> 401        mg/(hr*ng/mL)               clr.inf.pred                 L/day
+#> 402        mg/(hr*ng/mL)                    clr.obs                 L/day
+#> 403        mg/(hr*ng/mL)                   clr.pred                 L/day
 #>     conversion_factor
-#> 1         1.000000000
-#> 2         1.000000000
-#> 3         1.000000000
-#> 4         1.000000000
-#> 5         1.000000000
-#> 6         1.000000000
-#> 7         1.000000000
-#> 8         1.000000000
-#> 9         1.000000000
-#> 10        1.000000000
-#> 11        1.000000000
-#> 12        1.000000000
-#> 13        1.000000000
-#> 14        1.000000000
-#> 15        1.000000000
-#> 16        1.000000000
-#> 17        1.000000000
-#> 18        1.000000000
-#> 19        1.000000000
-#> 20        1.000000000
-#> 21        1.000000000
-#> 22        1.000000000
-#> 23        1.000000000
-#> 24        1.000000000
-#> 25        1.000000000
-#> 26        1.000000000
-#> 27        1.000000000
-#> 28        1.000000000
-#> 29        1.000000000
-#> 30        1.000000000
-#> 31        1.000000000
-#> 32        1.000000000
-#> 33        1.000000000
-#> 34        1.000000000
-#> 35        1.000000000
-#> 36        1.000000000
-#> 37        1.000000000
-#> 38        1.000000000
-#> 39        1.000000000
-#> 40        1.000000000
-#> 41        1.000000000
-#> 42        1.000000000
-#> 43        1.000000000
-#> 44        1.000000000
-#> 45        1.000000000
-#> 46        1.000000000
-#> 47        1.000000000
-#> 48        1.000000000
-#> 49        1.000000000
-#> 50        1.000000000
-#> 51        1.000000000
-#> 52        1.000000000
-#> 53        1.000000000
-#> 54        1.000000000
-#> 55        1.000000000
-#> 56        1.000000000
-#> 57        1.000000000
-#> 58        1.000000000
-#> 59        1.000000000
-#> 60        1.000000000
-#> 61        1.000000000
-#> 62        1.000000000
-#> 63        1.000000000
-#> 64        1.000000000
-#> 65        1.000000000
-#> 66        1.000000000
-#> 67        1.000000000
-#> 68        1.000000000
-#> 69        1.000000000
-#> 70        1.000000000
-#> 71        1.000000000
-#> 72        1.000000000
-#> 73        1.000000000
-#> 74        1.000000000
-#> 75        1.000000000
-#> 76        1.000000000
-#> 77        1.000000000
-#> 78        1.000000000
-#> 79        1.000000000
-#> 80        1.000000000
-#> 81        1.000000000
-#> 82        1.000000000
-#> 83        1.000000000
-#> 84        1.000000000
-#> 85        1.000000000
-#> 86        1.000000000
-#> 87        1.000000000
-#> 88        1.000000000
-#> 89        1.000000000
-#> 90        1.000000000
-#> 91        1.000000000
-#> 92        1.000000000
-#> 93        1.000000000
-#> 94        1.000000000
-#> 95        1.000000000
-#> 96        1.000000000
-#> 97        1.000000000
-#> 98        1.000000000
-#> 99        1.000000000
-#> 100       1.000000000
-#> 101       1.000000000
-#> 102       1.000000000
-#> 103       1.000000000
-#> 104       1.000000000
-#> 105       1.000000000
-#> 106       1.000000000
-#> 107       1.000000000
-#> 108       1.000000000
-#> 109       1.000000000
-#> 110       1.000000000
-#> 111       1.000000000
-#> 112       1.000000000
-#> 113       1.000000000
-#> 114       1.000000000
-#> 115       1.000000000
-#> 116       1.000000000
-#> 117       1.000000000
-#> 118       1.000000000
-#> 119       1.000000000
-#> 120       1.000000000
-#> 121       1.000000000
-#> 122       1.000000000
-#> 123       1.000000000
-#> 124       1.000000000
-#> 125       1.000000000
-#> 126       1.000000000
-#> 127       1.000000000
-#> 128       1.000000000
-#> 129       1.000000000
-#> 130       1.000000000
-#> 131       1.000000000
-#> 132       1.000000000
-#> 133       1.000000000
-#> 134       1.000000000
-#> 135       1.000000000
-#> 136       1.000000000
-#> 137       0.041666667
-#> 138       0.041666667
-#> 139       0.041666667
-#> 140       0.041666667
-#> 141       0.041666667
-#> 142       0.041666667
-#> 143       0.041666667
-#> 144       0.041666667
-#> 145       0.041666667
-#> 146       0.041666667
-#> 147       0.041666667
-#> 148       0.041666667
-#> 149       0.041666667
-#> 150       0.041666667
-#> 151       0.041666667
-#> 152       0.041666667
-#> 153       0.041666667
-#> 154       0.041666667
-#> 155       0.041666667
-#> 156       0.041666667
-#> 157       0.041666667
-#> 158       0.041666667
-#> 159       0.041666667
-#> 160       0.041666667
-#> 161       0.041666667
-#> 162       0.041666667
-#> 163       0.041666667
-#> 164       0.041666667
-#> 165       0.041666667
-#> 166       0.041666667
-#> 167       0.041666667
-#> 168       0.041666667
-#> 169       0.041666667
-#> 170       0.041666667
-#> 171       0.041666667
-#> 172       0.041666667
-#> 173       0.041666667
-#> 174       0.041666667
-#> 175       0.041666667
-#> 176       0.041666667
-#> 177       0.041666667
-#> 178       0.041666667
-#> 179       0.041666667
-#> 180       0.041666667
-#> 181       0.041666667
-#> 182       0.041666667
-#> 183       0.041666667
-#> 184       0.041666667
-#> 185       0.041666667
-#> 186       0.041666667
-#> 187       0.041666667
-#> 188       0.041666667
-#> 189       0.041666667
-#> 190       0.041666667
-#> 191       0.041666667
-#> 192       0.041666667
-#> 193       0.041666667
-#> 194       0.041666667
-#> 195       0.041666667
-#> 196       0.041666667
-#> 197       0.041666667
-#> 198       0.041666667
-#> 199       0.041666667
-#> 200      24.000000000
-#> 201      24.000000000
-#> 202      24.000000000
-#> 203      24.000000000
-#> 204      24.000000000
-#> 205      24.000000000
-#> 206      24.000000000
-#> 207      24.000000000
-#> 208      24.000000000
-#> 209      24.000000000
-#> 210      24.000000000
-#> 211      24.000000000
-#> 212      24.000000000
-#> 213      24.000000000
-#> 214      24.000000000
-#> 215      24.000000000
-#> 216      24.000000000
-#> 217      24.000000000
-#> 218      24.000000000
-#> 219      24.000000000
-#> 220      24.000000000
-#> 221      24.000000000
-#> 222       1.000000000
-#> 223       1.000000000
-#> 224       1.000000000
-#> 225       1.000000000
-#> 226       1.000000000
-#> 227       1.000000000
-#> 228       1.000000000
-#> 229       1.000000000
-#> 230       1.000000000
-#> 231       1.000000000
-#> 232       1.000000000
-#> 233       1.000000000
-#> 234       1.000000000
-#> 235       1.000000000
-#> 236       1.000000000
-#> 237       1.000000000
-#> 238       1.000000000
-#> 239       1.000000000
-#> 240       1.000000000
-#> 241       1.000000000
-#> 242       1.000000000
-#> 243       1.000000000
-#> 244       1.000000000
-#> 245       1.000000000
-#> 246       1.000000000
-#> 247       1.000000000
-#> 248       1.000000000
-#> 249       1.000000000
-#> 250       1.000000000
-#> 251       1.000000000
-#> 252       1.000000000
-#> 253       1.000000000
-#> 254       1.000000000
-#> 255       1.000000000
-#> 256       1.000000000
-#> 257       1.000000000
-#> 258       1.000000000
-#> 259       1.000000000
-#> 260       1.000000000
-#> 261       1.000000000
-#> 262       1.000000000
-#> 263       1.000000000
-#> 264       1.000000000
-#> 265       1.000000000
-#> 266       1.000000000
-#> 267       1.000000000
-#> 268       1.000000000
-#> 269       1.000000000
-#> 270       1.000000000
-#> 271       1.000000000
-#> 272       1.000000000
-#> 273       1.000000000
-#> 274       1.000000000
-#> 275       1.000000000
-#> 276       1.000000000
-#> 277       1.000000000
-#> 278       1.000000000
-#> 279       1.000000000
-#> 280       1.000000000
-#> 281       1.000000000
-#> 282       1.000000000
-#> 283       1.000000000
-#> 284       1.000000000
-#> 285       1.000000000
-#> 286       1.000000000
-#> 287       1.000000000
-#> 288       1.000000000
-#> 289       1.000000000
-#> 290       1.000000000
-#> 291       1.000000000
-#> 292       1.000000000
-#> 293       1.000000000
-#> 294       1.000000000
-#> 295       1.000000000
-#> 296       1.000000000
-#> 297       1.000000000
-#> 298       1.000000000
-#> 299       1.000000000
-#> 300       1.000000000
-#> 301       1.000000000
-#> 302       1.000000000
-#> 303       1.000000000
-#> 304       0.041666667
-#> 305       0.041666667
-#> 306       0.041666667
-#> 307       0.041666667
-#> 308       0.041666667
-#> 309       0.041666667
-#> 310       0.041666667
-#> 311       0.041666667
-#> 312       0.041666667
-#> 313       0.041666667
-#> 314       0.041666667
-#> 315       0.041666667
-#> 316       0.041666667
-#> 317       0.041666667
-#> 318       0.041666667
-#> 319       0.041666667
-#> 320       0.041666667
-#> 321       0.041666667
-#> 322       0.041666667
-#> 323       0.041666667
-#> 324       0.041666667
-#> 325       0.041666667
-#> 326       0.041666667
-#> 327       0.041666667
-#> 328       0.041666667
-#> 329       0.041666667
-#> 330       0.041666667
-#> 331       0.041666667
-#> 332       0.041666667
-#> 333       0.041666667
-#> 334       0.001736111
-#> 335       0.001736111
-#> 336       0.001736111
-#> 337       0.001736111
-#> 338       0.001736111
-#> 339       0.001736111
-#> 340       0.001736111
-#> 341       0.001736111
-#> 342       0.001736111
-#> 343       0.001736111
-#> 344       0.001736111
-#> 345       0.001736111
-#> 346       0.001736111
-#> 347       0.001736111
-#> 348       0.001736111
-#> 349       0.001736111
-#> 350       0.001736111
-#> 351       0.001736111
-#> 352       0.001736111
-#> 353       0.001736111
-#> 354       0.001736111
-#> 355       0.001736111
-#> 356       0.001736111
-#> 357       0.001736111
-#> 358       0.001736111
-#> 359       0.001736111
-#> 360       0.001736111
-#> 361       0.001736111
-#> 362      24.000000000
-#> 363      24.000000000
-#> 364      24.000000000
-#> 365       0.041666667
-#> 366       0.041666667
-#> 367       0.041666667
-#> 368       0.041666667
-#> 369       0.001736111
-#> 370       0.001736111
-#> 371       0.001736111
-#> 372       0.001736111
-#> 373      24.000000000
-#> 374      24.000000000
-#> 375      24.000000000
-#> 376      24.000000000
-#> 377      24.000000000
-#> 378      24.000000000
-#> 379      24.000000000
-#> 380      24.000000000
-#> 381      24.000000000
-#> 382      24.000000000
-#> 383      24.000000000
-#> 384      24.000000000
-#> 385      24.000000000
-#> 386      24.000000000
-#> 387      24.000000000
-#> 388      24.000000000
-#> 389      24.000000000
-#> 390      24.000000000
-#> 391      24.000000000
-#> 392      24.000000000
-#> 393      24.000000000
-#> 394      24.000000000
-#> 395      24.000000000
-#> 396      24.000000000
-#> 397      24.000000000
-#> 398      24.000000000
-#> 399      24.000000000
-#> 400      24.000000000
-#> 401      24.000000000
-#> 402      24.000000000
-#> 403      24.000000000
+#> 1        1.000000e+00
+#> 2        1.000000e+00
+#> 3        1.000000e+00
+#> 4        1.000000e+00
+#> 5        1.000000e+00
+#> 6        1.000000e+00
+#> 7        1.000000e+00
+#> 8        1.000000e+00
+#> 9        1.000000e+00
+#> 10       1.000000e+00
+#> 11       1.000000e+00
+#> 12       1.000000e+00
+#> 13       1.000000e+00
+#> 14       1.000000e+00
+#> 15       1.000000e+00
+#> 16       1.000000e+00
+#> 17       1.000000e+00
+#> 18       1.000000e+00
+#> 19       1.000000e+00
+#> 20       1.000000e+00
+#> 21       1.000000e+00
+#> 22       1.000000e+00
+#> 23       1.000000e+00
+#> 24       1.000000e+00
+#> 25       1.000000e+00
+#> 26       1.000000e+00
+#> 27       1.000000e+00
+#> 28       1.000000e+00
+#> 29       1.000000e+00
+#> 30       1.000000e+00
+#> 31       1.000000e+00
+#> 32       1.000000e+00
+#> 33       1.000000e+00
+#> 34       1.000000e+00
+#> 35       1.000000e+00
+#> 36       1.000000e+00
+#> 37       1.000000e+00
+#> 38       1.000000e+00
+#> 39       1.000000e+00
+#> 40       1.000000e+00
+#> 41       1.000000e+00
+#> 42       1.000000e+00
+#> 43       1.000000e+00
+#> 44       1.000000e+00
+#> 45       1.000000e+00
+#> 46       1.000000e+00
+#> 47       1.000000e+00
+#> 48       1.000000e+00
+#> 49       1.000000e+00
+#> 50       1.000000e+00
+#> 51       1.000000e+00
+#> 52       1.000000e+00
+#> 53       1.000000e+00
+#> 54       1.000000e+00
+#> 55       1.000000e+00
+#> 56       1.000000e+00
+#> 57       1.000000e+00
+#> 58       1.000000e+00
+#> 59       1.000000e+00
+#> 60       1.000000e+00
+#> 61       1.000000e+00
+#> 62       1.000000e+00
+#> 63       1.000000e+00
+#> 64       1.000000e+00
+#> 65       1.000000e+00
+#> 66       1.000000e+00
+#> 67       1.000000e+00
+#> 68       1.000000e+00
+#> 69       1.000000e+00
+#> 70       1.000000e+00
+#> 71       1.000000e+00
+#> 72       1.000000e+00
+#> 73       1.000000e+00
+#> 74       1.000000e+00
+#> 75       1.000000e+00
+#> 76       1.000000e+00
+#> 77       1.000000e+00
+#> 78       1.000000e+00
+#> 79       1.000000e+00
+#> 80       1.000000e+00
+#> 81       1.000000e+00
+#> 82       1.000000e+00
+#> 83       1.000000e+00
+#> 84       1.000000e+00
+#> 85       1.000000e+00
+#> 86       1.000000e+00
+#> 87       1.000000e+00
+#> 88       1.000000e+00
+#> 89       1.000000e+00
+#> 90       1.000000e+00
+#> 91       1.000000e+00
+#> 92       1.000000e+00
+#> 93       1.000000e+00
+#> 94       1.000000e+00
+#> 95       1.000000e+00
+#> 96       1.000000e+00
+#> 97       1.000000e+00
+#> 98       1.000000e+00
+#> 99       1.000000e+00
+#> 100      1.000000e+00
+#> 101      1.000000e+00
+#> 102      1.000000e+00
+#> 103      1.000000e+00
+#> 104      1.000000e+00
+#> 105      1.000000e+00
+#> 106      1.000000e+00
+#> 107      1.000000e+00
+#> 108      1.000000e+00
+#> 109      1.000000e+00
+#> 110      1.000000e+00
+#> 111      1.000000e+00
+#> 112      1.000000e+00
+#> 113      1.000000e+00
+#> 114      1.000000e+00
+#> 115      1.000000e+00
+#> 116      1.000000e+00
+#> 117      1.000000e+00
+#> 118      1.000000e+00
+#> 119      1.000000e+00
+#> 120      1.000000e+00
+#> 121      1.000000e+00
+#> 122      1.000000e+00
+#> 123      1.000000e+00
+#> 124      1.000000e+00
+#> 125      1.000000e+00
+#> 126      1.000000e+00
+#> 127      1.000000e+00
+#> 128      1.000000e+00
+#> 129      1.000000e+00
+#> 130      1.000000e+00
+#> 131      1.000000e+00
+#> 132      1.000000e+00
+#> 133      1.000000e+00
+#> 134      1.000000e+00
+#> 135      1.000000e+00
+#> 136      1.000000e+00
+#> 137      4.166667e-02
+#> 138      4.166667e-02
+#> 139      4.166667e-02
+#> 140      4.166667e-02
+#> 141      4.166667e-02
+#> 142      4.166667e-02
+#> 143      4.166667e-02
+#> 144      4.166667e-02
+#> 145      4.166667e-02
+#> 146      4.166667e-02
+#> 147      4.166667e-02
+#> 148      4.166667e-02
+#> 149      4.166667e-02
+#> 150      4.166667e-02
+#> 151      4.166667e-02
+#> 152      4.166667e-02
+#> 153      4.166667e-02
+#> 154      4.166667e-02
+#> 155      4.166667e-02
+#> 156      4.166667e-02
+#> 157      4.166667e-02
+#> 158      4.166667e-02
+#> 159      4.166667e-02
+#> 160      4.166667e-02
+#> 161      4.166667e-02
+#> 162      4.166667e-02
+#> 163      4.166667e-02
+#> 164      4.166667e-02
+#> 165      4.166667e-02
+#> 166      4.166667e-02
+#> 167      4.166667e-02
+#> 168      4.166667e-02
+#> 169      4.166667e-02
+#> 170      4.166667e-02
+#> 171      4.166667e-02
+#> 172      4.166667e-02
+#> 173      4.166667e-02
+#> 174      4.166667e-02
+#> 175      4.166667e-02
+#> 176      4.166667e-02
+#> 177      4.166667e-02
+#> 178      4.166667e-02
+#> 179      4.166667e-02
+#> 180      4.166667e-02
+#> 181      4.166667e-02
+#> 182      4.166667e-02
+#> 183      4.166667e-02
+#> 184      4.166667e-02
+#> 185      4.166667e-02
+#> 186      4.166667e-02
+#> 187      4.166667e-02
+#> 188      4.166667e-02
+#> 189      4.166667e-02
+#> 190      4.166667e-02
+#> 191      4.166667e-02
+#> 192      4.166667e-02
+#> 193      4.166667e-02
+#> 194      4.166667e-02
+#> 195      4.166667e-02
+#> 196      4.166667e-02
+#> 197      4.166667e-02
+#> 198      4.166667e-02
+#> 199      4.166667e-02
+#> 200      2.400000e+01
+#> 201      2.400000e+01
+#> 202      2.400000e+01
+#> 203      2.400000e+01
+#> 204      2.400000e+01
+#> 205      2.400000e+01
+#> 206      2.400000e+01
+#> 207      2.400000e+01
+#> 208      2.400000e+01
+#> 209      2.400000e+01
+#> 210      2.400000e+01
+#> 211      2.400000e+01
+#> 212      2.400000e+01
+#> 213      2.400000e+01
+#> 214      2.400000e+01
+#> 215      2.400000e+01
+#> 216      2.400000e+01
+#> 217      2.400000e+01
+#> 218      2.400000e+01
+#> 219      2.400000e+01
+#> 220      2.400000e+01
+#> 221      2.400000e+01
+#> 222      1.000000e+00
+#> 223      1.000000e+00
+#> 224      1.000000e+00
+#> 225      1.000000e+00
+#> 226      1.000000e+00
+#> 227      1.000000e+00
+#> 228      1.000000e+00
+#> 229      1.000000e+00
+#> 230      1.000000e+00
+#> 231      1.000000e+00
+#> 232      1.000000e+00
+#> 233      1.000000e+00
+#> 234      1.000000e+00
+#> 235      1.000000e+00
+#> 236      1.000000e+00
+#> 237      1.000000e+00
+#> 238      1.000000e+00
+#> 239      1.000000e+00
+#> 240      1.000000e+00
+#> 241      1.000000e+00
+#> 242      1.000000e+00
+#> 243      1.000000e+00
+#> 244      1.000000e+00
+#> 245      1.000000e+00
+#> 246      1.000000e+00
+#> 247      1.000000e+00
+#> 248      1.000000e+00
+#> 249      1.000000e+00
+#> 250      1.000000e+00
+#> 251      1.000000e+00
+#> 252      1.000000e+00
+#> 253      1.000000e+06
+#> 254      1.000000e+06
+#> 255      1.000000e+06
+#> 256      1.000000e+06
+#> 257      1.000000e+06
+#> 258      1.000000e+06
+#> 259      1.000000e+06
+#> 260      1.000000e+06
+#> 261      1.000000e+06
+#> 262      1.000000e+06
+#> 263      1.000000e+06
+#> 264      1.000000e+06
+#> 265      1.000000e+06
+#> 266      1.000000e+06
+#> 267      1.000000e+06
+#> 268      1.000000e+06
+#> 269      1.000000e+06
+#> 270      1.000000e+06
+#> 271      1.000000e+06
+#> 272      1.000000e+06
+#> 273      1.000000e+06
+#> 274      1.000000e+06
+#> 275      1.000000e+06
+#> 276      1.000000e+06
+#> 277      1.000000e+06
+#> 278      1.000000e+06
+#> 279      1.000000e+06
+#> 280      1.000000e+06
+#> 281      1.000000e+06
+#> 282      1.000000e+06
+#> 283      1.000000e+06
+#> 284      1.000000e+06
+#> 285      1.000000e+06
+#> 286      1.000000e+06
+#> 287      1.000000e+06
+#> 288      1.000000e+06
+#> 289      1.000000e+06
+#> 290      1.000000e+06
+#> 291      1.000000e+06
+#> 292      1.000000e+06
+#> 293      1.000000e+06
+#> 294      1.000000e+06
+#> 295      1.000000e+06
+#> 296      1.000000e+06
+#> 297      1.000000e+06
+#> 298      1.000000e+06
+#> 299      1.000000e+06
+#> 300      1.000000e+06
+#> 301      1.000000e+06
+#> 302      1.000000e+06
+#> 303      1.000000e+03
+#> 304      4.166667e-02
+#> 305      4.166667e-02
+#> 306      4.166667e-02
+#> 307      4.166667e-02
+#> 308      4.166667e-02
+#> 309      4.166667e-02
+#> 310      4.166667e-02
+#> 311      4.166667e-02
+#> 312      4.166667e-02
+#> 313      4.166667e-02
+#> 314      4.166667e-02
+#> 315      4.166667e-02
+#> 316      4.166667e-02
+#> 317      4.166667e-02
+#> 318      4.166667e-02
+#> 319      4.166667e-02
+#> 320      4.166667e-02
+#> 321      4.166667e-02
+#> 322      4.166667e-02
+#> 323      4.166667e-02
+#> 324      4.166667e-02
+#> 325      4.166667e-02
+#> 326      4.166667e-02
+#> 327      4.166667e-02
+#> 328      4.166667e-02
+#> 329      4.166667e-02
+#> 330      4.166667e-02
+#> 331      4.166667e-02
+#> 332      4.166667e-02
+#> 333      4.166667e-02
+#> 334      1.736111e-03
+#> 335      1.736111e-03
+#> 336      1.736111e-03
+#> 337      1.736111e-03
+#> 338      1.736111e-03
+#> 339      1.736111e-03
+#> 340      1.736111e-03
+#> 341      1.736111e-03
+#> 342      1.736111e-03
+#> 343      1.736111e-03
+#> 344      1.736111e-03
+#> 345      1.736111e-03
+#> 346      1.736111e-03
+#> 347      1.736111e-03
+#> 348      1.736111e-03
+#> 349      1.736111e-03
+#> 350      1.736111e-03
+#> 351      1.736111e-03
+#> 352      1.736111e-03
+#> 353      1.736111e-03
+#> 354      1.736111e-03
+#> 355      1.736111e-03
+#> 356      1.736111e-03
+#> 357      1.736111e-03
+#> 358      1.736111e-03
+#> 359      1.736111e-03
+#> 360      1.736111e-03
+#> 361      1.736111e-03
+#> 362      2.400000e+01
+#> 363      2.400000e+01
+#> 364      2.400000e+01
+#> 365      4.166667e-02
+#> 366      4.166667e-02
+#> 367      4.166667e-02
+#> 368      4.166667e-02
+#> 369      1.736111e-03
+#> 370      1.736111e-03
+#> 371      1.736111e-03
+#> 372      1.736111e-03
+#> 373      2.400000e+07
+#> 374      2.400000e+07
+#> 375      2.400000e+07
+#> 376      2.400000e+07
+#> 377      2.400000e+07
+#> 378      2.400000e+07
+#> 379      2.400000e+07
+#> 380      2.400000e+07
+#> 381      2.400000e+07
+#> 382      2.400000e+07
+#> 383      2.400000e+07
+#> 384      2.400000e+07
+#> 385      2.400000e+07
+#> 386      2.400000e+07
+#> 387      2.400000e+07
+#> 388      2.400000e+07
+#> 389      2.400000e+07
+#> 390      2.400000e+07
+#> 391      2.400000e+07
+#> 392      2.400000e+07
+#> 393      2.400000e+07
+#> 394      2.400000e+04
+#> 395      2.400000e+04
+#> 396      2.400000e+04
+#> 397      2.400000e+04
+#> 398      2.400000e+04
+#> 399      2.400000e+04
+#> 400      2.400000e+04
+#> 401      2.400000e+04
+#> 402      2.400000e+04
+#> 403      2.400000e+04
 ```

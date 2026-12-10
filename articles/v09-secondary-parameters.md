@@ -937,18 +937,18 @@ u <- o_data_u$units
 kable(u[u$PPTESTCD %in% c("auclast", "ae", "clr.last"), ], row.names = FALSE)
 ```
 
-| PCSPEC | PPORRESU       | PPTESTCD | PCSPEC_ref | PPSTRESU       | conversion_factor |
-|:-------|:---------------|:---------|:-----------|:---------------|------------------:|
-| plasma | mg             | ae       | NA         | mg             |                 1 |
-| plasma | hr\*ng/mL      | auclast  | NA         | hr\*ng/mL      |                 1 |
-| plasma | mg/(hr\*ng/mL) | clr.last | NA         | mg/(hr\*ng/mL) |                 1 |
-| urine  | mg             | ae       | NA         | mg             |                 1 |
-| urine  | hr\*mg/L       | auclast  | NA         | hr\*mg/L       |                 1 |
-| urine  | mg/(hr\*mg/L)  | clr.last | NA         | mg/(hr\*mg/L)  |                 1 |
-| plasma | mg/(hr\*ng/mL) | clr.last | plasma     | mg/(hr\*ng/mL) |                 1 |
-| plasma | mg/(hr\*mg/L)  | clr.last | urine      | mg/(hr\*mg/L)  |                 1 |
-| urine  | mg/(hr\*ng/mL) | clr.last | plasma     | mg/(hr\*ng/mL) |                 1 |
-| urine  | mg/(hr\*mg/L)  | clr.last | urine      | mg/(hr\*mg/L)  |                 1 |
+| PCSPEC | PPORRESU       | PPTESTCD | PPSTRESU  | conversion_factor | PCSPEC_ref |
+|:-------|:---------------|:---------|:----------|------------------:|:-----------|
+| plasma | mg             | ae       | mg        |                 1 | NA         |
+| plasma | hr\*ng/mL      | auclast  | hr\*ng/mL |                 1 | NA         |
+| plasma | mg/(hr\*ng/mL) | clr.last | L/hr      |              1000 | NA         |
+| urine  | mg             | ae       | mg        |                 1 | NA         |
+| urine  | hr\*mg/L       | auclast  | hr\*mg/L  |                 1 | NA         |
+| urine  | mg/(hr\*mg/L)  | clr.last | L/hr      |                 1 | NA         |
+| plasma | mg/(hr\*ng/mL) | clr.last | L/hr      |              1000 | plasma     |
+| plasma | mg/(hr\*mg/L)  | clr.last | L/hr      |                 1 | urine      |
+| urine  | mg/(hr\*ng/mL) | clr.last | L/hr      |              1000 | plasma     |
+| urine  | mg/(hr\*mg/L)  | clr.last | L/hr      |                 1 | urine      |
 
 The rows with `NA` in `PCSPEC_ref` describe results that took nothing
 from another interval; the rest describe each pair. The table is an

@@ -94,7 +94,8 @@
 <span>  timeu <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  concu_pref <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  amountu_pref <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  timeu_pref <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  timeu_pref <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  volumeu_pref <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -238,6 +239,13 @@ precedence over it (see the "Date-time input" section).</p></dd>
 <dd><p>Preferred units for reporting (not
 column names).  For a date-time time column, the times are converted
 directly to <code>timeu_pref</code>, which then is also <code>timeu</code>.</p></dd>
+
+
+<dt id="arg-volumeu-pref">volumeu_pref<a class="anchor" aria-label="anchor" href="#arg-volumeu-pref"></a></dt>
+<dd><p>Preferred volume units for reporting (not a column
+name):  with automatic unit conversion, the volume part of the volume,
+clearance, and collected volume (<code>volpk</code>) units (see
+<code><a href="pknca_units_table.html">pknca_units_table()</a></code>).  It must be a volume.</p></dd>
 
 </dl></div>
     <div class="section level2">

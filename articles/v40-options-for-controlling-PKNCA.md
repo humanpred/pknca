@@ -201,6 +201,14 @@ to be missing?
 
 The default value is: FALSE
 
+### auto_convert_units
+
+Should units tables convert volumes and clearances to conventional units
+(“L” and “L/”, or “mL/kg” and “mL/kg/” for a dose per kg) and the
+fraction excreted to a fraction?
+
+The default value is: TRUE
+
 ### hl_method
 
 The method used to calculate the half-life and related parameters.

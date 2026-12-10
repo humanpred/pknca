@@ -33,7 +33,8 @@ PKNCAconc(
   timeu = NULL,
   concu_pref = NULL,
   amountu_pref = NULL,
-  timeu_pref = NULL
+  timeu_pref = NULL,
+  volumeu_pref = NULL
 )
 ```
 
@@ -182,6 +183,14 @@ PKNCAconc(
   Preferred units for reporting (not column names). For a date-time time
   column, the times are converted directly to `timeu_pref`, which then
   is also `timeu`.
+
+- volumeu_pref:
+
+  Preferred volume units for reporting (not a column name): with
+  automatic unit conversion, the volume part of the volume, clearance,
+  and collected volume (`volpk`) units (see
+  [`pknca_units_table()`](https://humanpred.github.io/pknca/reference/pknca_units_table.md)).
+  It must be a volume.
 
 ## Value
 

@@ -395,6 +395,9 @@ PKNCA.options()
 #> $allow_partial_missing_units
 #> [1] FALSE
 #> 
+#> $auto_convert_units
+#> [1] TRUE
+#> 
 #> $hl_method
 #> [1] "log-linear"
 #> 

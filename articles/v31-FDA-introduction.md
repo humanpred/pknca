@@ -212,7 +212,7 @@ Markdown report or another file for reporting.
 pander::pander(summary(o_result), split.tables = Inf)
 ```
 
-| Interval start | Interval end | AUClast (hr\*mg/L) | Cmax (mg/L) | Tmax (hr) | Tlag (hr) | Concentration count (count) | Half-life (hr) | AUCinf,obs (hr\*mg/L) | AUCpext (based on AUCinf,obs) (%) | CL (based on AUCinf,obs) (mg/(hr\*mg/L)) |
+| Interval start | Interval end | AUClast (hr\*mg/L) | Cmax (mg/L) | Tmax (hr) | Tlag (hr) | Concentration count (count) | Half-life (hr) | AUCinf,obs (hr\*mg/L) | AUCpext (based on AUCinf,obs) (%) | CL (based on AUCinf,obs) (L/hr) |
 |:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | 0 | Inf | 147 | 10.5 | 1.12 | 0.000 | 11.0 | 14.3 | 215 | 31.5 | 0.0187 |
 
@@ -235,11 +235,11 @@ pander::pander(head(
 ), split.tables = Inf)
 ```
 
-| start | end | PPTESTCD | PPORRES | PPANMETH | exclude | PPORRESU |
-|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
-| 0 | Inf | auclast | 147.2 | Imputation: start_predose_conc0. AUC: lin up/log down | NA | hr\*mg/L |
-| 0 | Inf | cmax | 10.5 | Imputation: start_predose_conc0 | NA | mg/L |
-| 0 | Inf | tmax | 1.12 | Imputation: start_predose_conc0 | NA | hr |
+| start | end | PPTESTCD | PPORRES | PPANMETH | exclude | PPORRESU | PPSTRESU | PPSTRES |
+|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
+| 0 | Inf | auclast | 147.2 | Imputation: start_predose_conc0. AUC: lin up/log down | NA | hr\*mg/L | hr\*mg/L | 147.2 |
+| 0 | Inf | cmax | 10.5 | Imputation: start_predose_conc0 | NA | mg/L | mg/L | 10.5 |
+| 0 | Inf | tmax | 1.12 | Imputation: start_predose_conc0 | NA | hr | hr | 1.12 |
 
 ## PKNCA datasets
 
@@ -292,7 +292,7 @@ NCA results makes a listing.
 pander::pander(summary(o_result), split.tables = Inf)
 ```
 
-| Interval start | Interval end | AUClast (hr\*mg/L) | Cmax (mg/L) | Tmax (hr) | Tlag (hr) | Concentration count (count) | Half-life (hr) | AUCinf,obs (hr\*mg/L) | AUCpext (based on AUCinf,obs) (%) | CL (based on AUCinf,obs) (mg/(hr\*mg/L)) |
+| Interval start | Interval end | AUClast (hr\*mg/L) | Cmax (mg/L) | Tmax (hr) | Tlag (hr) | Concentration count (count) | Half-life (hr) | AUCinf,obs (hr\*mg/L) | AUCpext (based on AUCinf,obs) (%) | CL (based on AUCinf,obs) (L/hr) |
 |:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | 0 | Inf | 147 | 10.5 | 1.12 | 0.000 | 11.0 | 14.3 | 215 | 31.5 | 0.0187 |
 

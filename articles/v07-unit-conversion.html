@@ -134,8 +134,8 @@ have units.</p>
 <span><span class="co">#&gt;  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
 <span><span class="co">#&gt;  Half-life (hr) AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)</span></span>
 <span><span class="co">#&gt;     8.18 [2.12]           115 [28.4]                       13.8 [6.34]</span></span>
-<span><span class="co">#&gt;  CL (based on AUCinf,obs) ((mg/kg)/(hr*mg/L))</span></span>
-<span><span class="co">#&gt;                                 0.0398 [29.4]</span></span>
+<span><span class="co">#&gt;  CL (based on AUCinf,obs) (mL/kg/hr)</span></span>
+<span><span class="co">#&gt;                          39.8 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
 <p>When units are provided through <code><a href="../reference/PKNCAconc.html">PKNCAconc()</a></code> and
@@ -161,8 +161,8 @@ columns in the data.</p>
 <span><span class="co">#&gt;  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
 <span><span class="co">#&gt;  Half-life (hr) AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)</span></span>
 <span><span class="co">#&gt;     8.18 [2.12]           115 [28.4]                       13.8 [6.34]</span></span>
-<span><span class="co">#&gt;  CL (based on AUCinf,obs) ((mg/kg)/(hr*mg/L))</span></span>
-<span><span class="co">#&gt;                                 0.0398 [29.4]</span></span>
+<span><span class="co">#&gt;  CL (based on AUCinf,obs) (mL/kg/hr)</span></span>
+<span><span class="co">#&gt;                          39.8 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
 <p>And, you can perform automatic unit conversions as long as the unit
@@ -183,8 +183,8 @@ below.</p>
 <span><span class="co">#&gt;  0.0473 [0.0262, 0.148] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
 <span><span class="co">#&gt;  Half-life (day) AUCinf,obs (day*ug/L) AUCpext (based on AUCinf,obs) (%)</span></span>
 <span><span class="co">#&gt;   0.341 [0.0881]           4780 [28.4]                       13.8 [6.34]</span></span>
-<span><span class="co">#&gt;  CL (based on AUCinf,obs) ((mg/kg)/(day*ug/L))</span></span>
-<span><span class="co">#&gt;                                0.000955 [29.4]</span></span>
+<span><span class="co">#&gt;  CL (based on AUCinf,obs) (mL/kg/day)</span></span>
+<span><span class="co">#&gt;                            955 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
 </div>
@@ -212,7 +212,7 @@ the <code>PKNCAdata</code> object. You will add the units with the
 <span>    conversions<span class="op">=</span></span>
 <span>      <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>        PPORRESU<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"(mg/kg)/(hr*mg/L)"</span>, <span class="st">"(mg/kg)/(mg/L)"</span>, <span class="st">"mg/L"</span>, <span class="st">"hr*mg/L"</span><span class="op">)</span>,</span>
-<span>        PPSTRESU<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L/hr/kg"</span>, <span class="st">"L/kg"</span>, <span class="st">"mmol/L"</span>, <span class="st">"hr*mmol/L"</span><span class="op">)</span>,</span>
+<span>        PPSTRESU<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L/kg/hr"</span>, <span class="st">"L/kg"</span>, <span class="st">"mmol/L"</span>, <span class="st">"hr*mmol/L"</span><span class="op">)</span>,</span>
 <span>        conversion_factor<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">NA</span>, <span class="cn">NA</span>, <span class="fl">1</span><span class="op">/</span><span class="fl">180.164</span>, <span class="fl">1</span><span class="op">/</span><span class="fl">180.164</span><span class="op">)</span></span>
 <span>      <span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
@@ -226,7 +226,7 @@ the <code>PKNCAdata</code> object. You will add the units with the
 <span><span class="co">#&gt;  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
 <span><span class="co">#&gt;  Half-life (hr) AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)</span></span>
 <span><span class="co">#&gt;     8.18 [2.12]           0.637 [28.4]                       13.8 [6.34]</span></span>
-<span><span class="co">#&gt;  CL (based on AUCinf,obs) (L/hr/kg)</span></span>
+<span><span class="co">#&gt;  CL (based on AUCinf,obs) (L/kg/hr)</span></span>
 <span><span class="co">#&gt;                       0.0398 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
@@ -243,22 +243,62 @@ automatically generates the units for each NCA parameter.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_units_auto</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pknca_units_table.html">pknca_units_table</a></span><span class="op">(</span>concu<span class="op">=</span><span class="st">"ng/mL"</span>, doseu<span class="op">=</span><span class="st">"mg"</span>, amountu<span class="op">=</span><span class="st">"mg"</span>, timeu<span class="op">=</span><span class="st">"hr"</span><span class="op">)</span></span>
 <span><span class="co"># Show a selection of the units generated</span></span>
-<span><span class="va">d_units_auto</span><span class="op">[</span><span class="va">d_units_auto</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vd.obs"</span><span class="op">)</span>, <span class="op">]</span></span>
-<span><span class="co">#&gt;          PPORRESU   PPTESTCD</span></span>
-<span><span class="co">#&gt; 139            hr       tmax</span></span>
-<span><span class="co">#&gt; 223         ng/mL       cmax</span></span>
-<span><span class="co">#&gt; 304      hr*ng/mL    auclast</span></span>
-<span><span class="co">#&gt; 382 mg/(hr*ng/mL) cl.inf.obs</span></span></code></pre></div>
+<span><span class="va">d_units_auto</span><span class="op">[</span><span class="va">d_units_auto</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vz.inf.obs"</span><span class="op">)</span>, <span class="op">]</span></span>
+<span><span class="co">#&gt;          PPORRESU   PPTESTCD PPSTRESU conversion_factor</span></span>
+<span><span class="co">#&gt; 139            hr       tmax       hr                 1</span></span>
+<span><span class="co">#&gt; 223         ng/mL       cmax    ng/mL                 1</span></span>
+<span><span class="co">#&gt; 270    mg/(ng/mL) vz.inf.obs        L              1000</span></span>
+<span><span class="co">#&gt; 304      hr*ng/mL    auclast hr*ng/mL                 1</span></span>
+<span><span class="co">#&gt; 382 mg/(hr*ng/mL) cl.inf.obs     L/hr              1000</span></span></code></pre></div>
 <p>As you see above, the default units table has a column for the
 <code>PPTESTCD</code> indicating the parameter. And, the column
 <code>PPORRESU</code> indicates what the default units are.</p>
-<p>Without unit conversion, the units for some parameters (notably
-clearances and volumes) are not so useful. You can add a conversion
-table to make any units into the desired units. For automatic conversion
-to work, the units must always be convertible (by the <code>units</code>
-library). Notably for automatic conversion, you cannot go from mass to
-molar units since there is not a unique conversion from mass to
-moles.</p>
+<p>The units of volumes and clearances are built from the other units
+(for example, <code>"mg/(ng/mL)"</code> for a volume), and they are not
+so useful as they are. So, by default, <code><a href="../reference/pknca_units_table.html">pknca_units_table()</a></code>
+converts them to conventional units in the <code>PPSTRESU</code> column
+with the <code>conversion_factor</code> to get there:</p>
+<ul>
+<li>volumes to <code>"L"</code>, or to <code>"mL/kg"</code> when the
+dose is per kg (<code>doseu</code> or <code>doseu_pref</code> contains
+<code>"/kg"</code>);</li>
+<li>clearances to <code>"L/hr"</code> (with <code>"hr"</code> being the
+time units), or to <code>"mL/kg/hr"</code> when the dose is per kg;</li>
+<li>renal clearances to <code>"L/hr"</code>;</li>
+<li>collected urine volumes (<code>volpk</code>, in the amount units
+over the concentration units) to <code>"L"</code>;</li>
+<li>the fraction excreted (<code>fe</code>) to
+<code>"fraction"</code>.</li>
+</ul>
+<p>The time units are <code>timeu_pref</code>, or <code>timeu</code>
+when there is no <code>timeu_pref</code>. To report volumes and
+clearances in another volume unit, give <code>volumeu_pref</code> (to
+<code><a href="../reference/PKNCAconc.html">PKNCAconc()</a></code> or <code><a href="../reference/pknca_units_table.html">pknca_units_table()</a></code>): with
+<code>volumeu_pref = "mL"</code>, volumes and collected urine volumes
+are in <code>"mL"</code> and clearances in <code>"mL/hr"</code>. The
+other preferred units (<code>concu_pref</code> and
+<code>amountu_pref</code>) do not change the units of volumes and
+clearances.</p>
+<p>Units that cannot be converted to those (such as a dose per m^2) are
+left as they are. Set <code>auto_convert = FALSE</code> (or the option
+<code>PKNCA.options(auto_convert_units = FALSE)</code>, or
+<code>PKNCAdata(..., options = list(auto_convert_units = FALSE))</code>)
+to turn this off.</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">d_units_raw</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pknca_units_table.html">pknca_units_table</a></span><span class="op">(</span>concu<span class="op">=</span><span class="st">"ng/mL"</span>, doseu<span class="op">=</span><span class="st">"mg"</span>, amountu<span class="op">=</span><span class="st">"mg"</span>, timeu<span class="op">=</span><span class="st">"hr"</span>, auto_convert <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">d_units_raw</span><span class="op">[</span><span class="va">d_units_raw</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vz.inf.obs"</span><span class="op">)</span>, <span class="op">]</span></span>
+<span><span class="co">#&gt;          PPORRESU   PPTESTCD</span></span>
+<span><span class="co">#&gt; 139            hr       tmax</span></span>
+<span><span class="co">#&gt; 223         ng/mL       cmax</span></span>
+<span><span class="co">#&gt; 270    mg/(ng/mL) vz.inf.obs</span></span>
+<span><span class="co">#&gt; 304      hr*ng/mL    auclast</span></span>
+<span><span class="co">#&gt; 382 mg/(hr*ng/mL) cl.inf.obs</span></span></code></pre></div>
+<p>You can add a conversion table to make any units into the desired
+units, and a conversion you give replaces the automatic one for the same
+units. For automatic conversion to work, the units must always be
+convertible (by the <code>units</code> library). Notably for automatic
+conversion, you cannot go from mass to molar units since there is not a
+unique conversion from mass to moles.</p>
 <p>Loading the PKNCA package adds a unit of <code>"fraction"</code> so
 that it is usable for fraction excreted (<code>fe</code>). It also adds
 <code>"mcg"</code> as another spelling of <code>"ug"</code>, so units
@@ -266,7 +306,7 @@ like <code>"mcg/mL"</code> convert. These units are added to the
 <code>units</code> package for the whole R session, so they are
 available to every package that uses <code>units</code>, not only to
 PKNCA.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_units_clean</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="../reference/pknca_units_table.html">pknca_units_table</a></span><span class="op">(</span></span>
 <span>    concu<span class="op">=</span><span class="st">"ng/mL"</span>, doseu<span class="op">=</span><span class="st">"mg"</span>, amountu<span class="op">=</span><span class="st">"ng"</span>, timeu<span class="op">=</span><span class="st">"hr"</span>,</span>
@@ -277,11 +317,12 @@ PKNCA.</p>
 <span>      <span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
 <span><span class="co"># Show a selection of the units generated</span></span>
-<span><span class="va">d_units_clean</span><span class="op">[</span><span class="va">d_units_clean</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vd.obs"</span>, <span class="st">"fe"</span><span class="op">)</span>, <span class="op">]</span></span>
+<span><span class="va">d_units_clean</span><span class="op">[</span><span class="va">d_units_clean</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vz.inf.obs"</span>, <span class="st">"fe"</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="co">#&gt;          PPORRESU   PPTESTCD PPSTRESU conversion_factor</span></span>
 <span><span class="co">#&gt; 139            hr       tmax      day      4.166667e-02</span></span>
 <span><span class="co">#&gt; 223         ng/mL       cmax    ng/mL      1.000000e+00</span></span>
 <span><span class="co">#&gt; 244         ng/mg         fe fraction      1.000000e-06</span></span>
+<span><span class="co">#&gt; 270    mg/(ng/mL) vz.inf.obs        L      1.000000e+03</span></span>
 <span><span class="co">#&gt; 304      hr*ng/mL    auclast hr*ng/mL      1.000000e+00</span></span>
 <span><span class="co">#&gt; 382 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03</span></span></code></pre></div>
 <p>Now, the units are much cleaner to look at.</p>
@@ -293,7 +334,7 @@ mix-and-match manual and automatic modification by setting the
 automatic conversion. In the example below, we convert concentration
 units to molar. Note that AUC units are not set to molar because we did
 not specify that conversion; all conversions must be specified.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_units_clean_manual</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="../reference/pknca_units_table.html">pknca_units_table</a></span><span class="op">(</span></span>
 <span>    concu<span class="op">=</span><span class="st">"ng/mL"</span>, doseu<span class="op">=</span><span class="st">"mg"</span>, amountu<span class="op">=</span><span class="st">"mg"</span>, timeu<span class="op">=</span><span class="st">"hr"</span>,</span>
@@ -305,10 +346,11 @@ not specify that conversion; all conversions must be specified.</p>
 <span>      <span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
 <span><span class="co"># Show a selection of the units generated</span></span>
-<span><span class="va">d_units_clean_manual</span><span class="op">[</span><span class="va">d_units_clean_manual</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vd.obs"</span><span class="op">)</span>, <span class="op">]</span></span>
+<span><span class="va">d_units_clean_manual</span><span class="op">[</span><span class="va">d_units_clean_manual</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vz.inf.obs"</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="co">#&gt;          PPORRESU   PPTESTCD PPSTRESU conversion_factor</span></span>
 <span><span class="co">#&gt; 139            hr       tmax      day      4.166667e-02</span></span>
 <span><span class="co">#&gt; 223         ng/mL       cmax   nmol/L      8.130081e+00</span></span>
+<span><span class="co">#&gt; 270    mg/(ng/mL) vz.inf.obs        L      1.000000e+03</span></span>
 <span><span class="co">#&gt; 304      hr*ng/mL    auclast hr*ng/mL      1.000000e+00</span></span>
 <span><span class="co">#&gt; 382 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03</span></span></code></pre></div>
 </div>
@@ -325,7 +367,7 @@ without units, and those parameters are reported without units. The
 option can be set for a single analysis with the <code>options</code>
 argument to <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code> (as below) or globally with
 <code>PKNCA.options(allow_partial_missing_units = TRUE)</code>.</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">o_conc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/PKNCAconc.html">PKNCAconc</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu">datasets</span><span class="fu">::</span><span class="va"><a href="https://rdrr.io/r/datasets/Theoph.html" class="external-link">Theoph</a></span><span class="op">)</span>, <span class="va">conc</span><span class="op">~</span><span class="va">Time</span><span class="op">|</span><span class="va">Subject</span><span class="op">)</span></span>
 <span><span class="va">d_dose</span> <span class="op">&lt;-</span> <span class="fu">datasets</span><span class="fu">::</span><span class="va"><a href="https://rdrr.io/r/datasets/Theoph.html" class="external-link">Theoph</a></span><span class="op">[</span><span class="fu">datasets</span><span class="fu">::</span><span class="va"><a href="https://rdrr.io/r/datasets/Theoph.html" class="external-link">Theoph</a></span><span class="op">$</span><span class="va">Time</span> <span class="op">==</span> <span class="fl">0</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Dose"</span>, <span class="st">"Time"</span>, <span class="st">"Subject"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="va">o_dose</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/PKNCAdose.html">PKNCAdose</a></span><span class="op">(</span><span class="va">d_dose</span>, <span class="va">Dose</span><span class="op">~</span><span class="va">Time</span><span class="op">|</span><span class="va">Subject</span><span class="op">)</span></span>
@@ -341,16 +383,16 @@ argument to <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code> (
 <span><span class="va">o_nca_partial</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pk.nca.html">pk.nca</a></span><span class="op">(</span><span class="va">o_data_partial</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Warning: Units are provided for some but not all parameters; missing for: tmax</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">o_nca_partial</span><span class="op">)</span></span>
-<span><span class="co">#&gt;  Interval start Interval end  N AUClast (hr*mg/L) Cmax (mg/L)</span></span>
-<span><span class="co">#&gt;               0          Inf 12       98.7 [22.5] 8.65 [17.0]</span></span>
-<span><span class="co">#&gt;                Tmax            Tlag (hr) Concentration count (count)</span></span>
-<span><span class="co">#&gt;  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
-<span><span class="co">#&gt;  Half-life (hr) AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)</span></span>
-<span><span class="co">#&gt;     8.18 [2.12]           115 [28.4]                       13.8 [6.34]</span></span>
-<span><span class="co">#&gt;  CL (based on AUCinf,obs) ((mg/kg)/(hr*mg/L))</span></span>
-<span><span class="co">#&gt;                                 0.0398 [29.4]</span></span>
+<span><span class="co">#&gt;  Interval start Interval end  N AUClast (hr*mg/L) Cmax (mg/L) Tmax</span></span>
+<span><span class="co">#&gt;               0          Inf 12       98.7 [22.5] 8.65 [17.0]   NC</span></span>
+<span><span class="co">#&gt;             Tlag (hr) Concentration count (count) Half-life (hr)</span></span>
+<span><span class="co">#&gt;  0.000 [0.000, 0.000]           11.0 [11.0, 11.0]    8.18 [2.12]</span></span>
+<span><span class="co">#&gt;  AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)</span></span>
+<span><span class="co">#&gt;            115 [28.4]                       13.8 [6.34]</span></span>
+<span><span class="co">#&gt;  CL (based on AUCinf,obs) (mL/kg/hr)</span></span>
+<span><span class="co">#&gt;                          39.8 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
+<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects; NC: not calculated</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="how-do-i-add-different-unit-conversions-for-different-analytes">How do I add different unit conversions for different analytes?<a class="anchor" aria-label="anchor" href="#how-do-i-add-different-unit-conversions-for-different-analytes"></a>
@@ -363,7 +405,7 @@ to the units specification.</p>
 <p>Start by setting up a concentration dataset with two analytes. Since
 the dosing doesn’t have an “Analyte” column, it will be matched to all
 concentration measures for the subject.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc_theoph</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu">datasets</span><span class="fu">::</span><span class="va"><a href="https://rdrr.io/r/datasets/Theoph.html" class="external-link">Theoph</a></span><span class="op">)</span></span>
 <span><span class="va">d_conc_theoph</span><span class="op">$</span><span class="va">Analyte</span> <span class="op">&lt;-</span> <span class="st">"Theophylline"</span></span>
 <span><span class="co"># Approximately 6% of theophylline is metabolized to caffeine</span></span>
@@ -378,7 +420,7 @@ concentration measures for the subject.</p>
 <span>                                  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Dose"</span>, <span class="st">"Time"</span>, <span class="st">"Subject"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span></code></pre></div>
 <p>Setup the units with an “Analyte” column to separate the units
 used.</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_units_theoph</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="../reference/pknca_units_table.html">pknca_units_table</a></span><span class="op">(</span></span>
 <span>    concu<span class="op">=</span><span class="st">"mg/L"</span>, doseu<span class="op">=</span><span class="st">"mg/kg"</span>, timeu<span class="op">=</span><span class="st">"hr"</span>,</span>
@@ -386,7 +428,7 @@ used.</p>
 <span>    conversions<span class="op">=</span></span>
 <span>      <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>        PPORRESU<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"(mg/kg)/(hr*mg/L)"</span>, <span class="st">"(mg/kg)/(mg/L)"</span>, <span class="st">"mg/L"</span>, <span class="st">"hr*mg/L"</span><span class="op">)</span>,</span>
-<span>        PPSTRESU<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L/hr/kg"</span>, <span class="st">"L/kg"</span>, <span class="st">"mmol/L"</span>, <span class="st">"hr*mmol/L"</span><span class="op">)</span>,</span>
+<span>        PPSTRESU<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L/kg/hr"</span>, <span class="st">"L/kg"</span>, <span class="st">"mmol/L"</span>, <span class="st">"hr*mmol/L"</span><span class="op">)</span>,</span>
 <span>        conversion_factor<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">NA</span>, <span class="cn">NA</span>, <span class="fl">1</span><span class="op">/</span><span class="fl">180.164</span>, <span class="fl">1</span><span class="op">/</span><span class="fl">180.164</span><span class="op">)</span></span>
 <span>      <span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
@@ -398,7 +440,7 @@ used.</p>
 <span>    conversions<span class="op">=</span></span>
 <span>      <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>        PPORRESU<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"(mg/kg)/(hr*mg/L)"</span>, <span class="st">"(mg/kg)/(mg/L)"</span>, <span class="st">"mg/L"</span>, <span class="st">"hr*mg/L"</span><span class="op">)</span>,</span>
-<span>        PPSTRESU<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L/hr/kg"</span>, <span class="st">"L/kg"</span>, <span class="st">"mmol/L"</span>, <span class="st">"hr*mmol/L"</span><span class="op">)</span>,</span>
+<span>        PPSTRESU<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L/kg/hr"</span>, <span class="st">"L/kg"</span>, <span class="st">"mmol/L"</span>, <span class="st">"hr*mmol/L"</span><span class="op">)</span>,</span>
 <span>        conversion_factor<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">NA</span>, <span class="cn">NA</span>, <span class="fl">1</span><span class="op">/</span><span class="fl">194.19</span>, <span class="fl">1</span><span class="op">/</span><span class="fl">194.19</span><span class="op">)</span></span>
 <span>      <span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
@@ -406,7 +448,7 @@ used.</p>
 <span><span class="va">d_units</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="va">d_units_theoph</span>, <span class="va">d_units_caffeine</span><span class="op">)</span></span></code></pre></div>
 <p>Now, calculate adding the different units per analyte to the data
 object.</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">o_conc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/PKNCAconc.html">PKNCAconc</a></span><span class="op">(</span><span class="va">d_conc</span>, <span class="va">conc</span><span class="op">~</span><span class="va">Time</span><span class="op">|</span><span class="va">Subject</span><span class="op">/</span><span class="va">Analyte</span><span class="op">)</span></span>
 <span><span class="va">o_dose</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/PKNCAdose.html">PKNCAdose</a></span><span class="op">(</span><span class="va">d_dose</span>, <span class="va">Dose</span><span class="op">~</span><span class="va">Time</span><span class="op">|</span><span class="va">Subject</span><span class="op">)</span></span>
 <span><span class="va">o_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/PKNCAdata.html">PKNCAdata</a></span><span class="op">(</span><span class="va">o_conc</span>, <span class="va">o_dose</span>, units<span class="op">=</span><span class="va">d_units</span><span class="op">)</span></span>
@@ -421,7 +463,7 @@ object.</p>
 <span><span class="co">#&gt;  Half-life (hr) AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)</span></span>
 <span><span class="co">#&gt;     8.18 [2.12]           0.637 [28.4]                       13.8 [6.34]</span></span>
 <span><span class="co">#&gt;     8.18 [2.12]          0.0355 [28.4]                       13.8 [6.34]</span></span>
-<span><span class="co">#&gt;  CL (based on AUCinf,obs) (L/hr/kg)</span></span>
+<span><span class="co">#&gt;  CL (based on AUCinf,obs) (L/kg/hr)</span></span>
 <span><span class="co">#&gt;                       0.0398 [29.4]</span></span>
 <span><span class="co">#&gt;                        0.663 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
@@ -444,7 +486,7 @@ by the concentration and dose formulas, so with <code>Subject</code> as
 the group, time 0 is each subject’s first dose. For studies with several
 parts (or crossover periods), add the part (or period) to both formulas,
 and each subject’s first dose in each part is time 0.</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu">datasets</span><span class="fu">::</span><span class="va"><a href="https://rdrr.io/r/datasets/Theoph.html" class="external-link">Theoph</a></span><span class="op">)</span></span>
 <span><span class="va">d_dose</span> <span class="op">&lt;-</span> <span class="fu">datasets</span><span class="fu">::</span><span class="va"><a href="https://rdrr.io/r/datasets/Theoph.html" class="external-link">Theoph</a></span><span class="op">[</span><span class="fu">datasets</span><span class="fu">::</span><span class="va"><a href="https://rdrr.io/r/datasets/Theoph.html" class="external-link">Theoph</a></span><span class="op">$</span><span class="va">Time</span> <span class="op">==</span> <span class="fl">0</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Dose"</span>, <span class="st">"Time"</span>, <span class="st">"Subject"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co"># Each subject was dosed at 08:00 on a different day</span></span>
@@ -486,7 +528,7 @@ converted intervals are marked with
 concentrations at its edges: a window that starts before a subject’s
 first measurement still needs an imputation rule (the
 <code>impute</code> argument) to give a concentration at its start.</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># 12:00 to 20:00 on each subject's dosing day, one row per subject</span></span>
 <span><span class="va">intervals_dt</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
@@ -520,7 +562,7 @@ give each row its time point reference: PPTPTREF names it (the dose that
 starts the interval), PPRFTDTC is its date-time, and PPSTINT and PPENINT
 are the interval start and end relative to it, in the preferred time
 unit.</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">o_nca</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pk.nca.html">pk.nca</a></span><span class="op">(</span><span class="va">o_data</span><span class="op">)</span></span>
 <span><span class="va">d_cdisc</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">o_nca</span>, out_format <span class="op">=</span> <span class="st">"cdisc"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">d_cdisc</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Subject"</span>, <span class="st">"PPTESTCD"</span>, <span class="st">"PPORRES"</span>, <span class="st">"PPORRESU"</span>, <span class="st">"PPSTINT"</span>, <span class="st">"PPENINT"</span>, <span class="st">"PPTPTREF"</span>, <span class="st">"PPRFTDTC"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span>

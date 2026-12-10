@@ -64,8 +64,8 @@ summary(o_nca)
 #>  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
 #>  Half-life (hr) AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)
 #>     8.18 [2.12]           115 [28.4]                       13.8 [6.34]
-#>  CL (based on AUCinf,obs) ((mg/kg)/(hr*mg/L))
-#>                                 0.0398 [29.4]
+#>  CL (based on AUCinf,obs) (mL/kg/hr)
+#>                          39.8 [29.4]
 #> 
 #> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
 ```
@@ -101,8 +101,8 @@ summary(o_nca)
 #>  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
 #>  Half-life (hr) AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)
 #>     8.18 [2.12]           115 [28.4]                       13.8 [6.34]
-#>  CL (based on AUCinf,obs) ((mg/kg)/(hr*mg/L))
-#>                                 0.0398 [29.4]
+#>  CL (based on AUCinf,obs) (mL/kg/hr)
+#>                          39.8 [29.4]
 #> 
 #> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
 ```
@@ -127,8 +127,8 @@ summary(o_nca)
 #>  0.0473 [0.0262, 0.148] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
 #>  Half-life (day) AUCinf,obs (day*ug/L) AUCpext (based on AUCinf,obs) (%)
 #>   0.341 [0.0881]           4780 [28.4]                       13.8 [6.34]
-#>  CL (based on AUCinf,obs) ((mg/kg)/(day*ug/L))
-#>                                0.000955 [29.4]
+#>  CL (based on AUCinf,obs) (mL/kg/day)
+#>                            955 [29.4]
 #> 
 #> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
 ```
@@ -163,7 +163,7 @@ d_units <-
     conversions=
       data.frame(
         PPORRESU=c("(mg/kg)/(hr*mg/L)", "(mg/kg)/(mg/L)", "mg/L", "hr*mg/L"),
-        PPSTRESU=c("L/hr/kg", "L/kg", "mmol/L", "hr*mmol/L"),
+        PPSTRESU=c("L/kg/hr", "L/kg", "mmol/L", "hr*mmol/L"),
         conversion_factor=c(NA, NA, 1/180.164, 1/180.164)
       )
   )
@@ -177,7 +177,7 @@ summary(o_nca)
 #>  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
 #>  Half-life (hr) AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)
 #>     8.18 [2.12]           0.637 [28.4]                       13.8 [6.34]
-#>  CL (based on AUCinf,obs) (L/hr/kg)
+#>  CL (based on AUCinf,obs) (L/kg/hr)
 #>                       0.0398 [29.4]
 #> 
 #> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
@@ -197,24 +197,70 @@ automatically generates the units for each NCA parameter.
 
 d_units_auto <- pknca_units_table(concu="ng/mL", doseu="mg", amountu="mg", timeu="hr")
 # Show a selection of the units generated
-d_units_auto[d_units_auto$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vd.obs"), ]
-#>          PPORRESU   PPTESTCD
-#> 139            hr       tmax
-#> 223         ng/mL       cmax
-#> 304      hr*ng/mL    auclast
-#> 382 mg/(hr*ng/mL) cl.inf.obs
+d_units_auto[d_units_auto$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs"), ]
+#>          PPORRESU   PPTESTCD PPSTRESU conversion_factor
+#> 139            hr       tmax       hr                 1
+#> 223         ng/mL       cmax    ng/mL                 1
+#> 270    mg/(ng/mL) vz.inf.obs        L              1000
+#> 304      hr*ng/mL    auclast hr*ng/mL                 1
+#> 382 mg/(hr*ng/mL) cl.inf.obs     L/hr              1000
 ```
 
 As you see above, the default units table has a column for the
 `PPTESTCD` indicating the parameter. And, the column `PPORRESU`
 indicates what the default units are.
 
-Without unit conversion, the units for some parameters (notably
-clearances and volumes) are not so useful. You can add a conversion
-table to make any units into the desired units. For automatic conversion
-to work, the units must always be convertible (by the `units` library).
-Notably for automatic conversion, you cannot go from mass to molar units
-since there is not a unique conversion from mass to moles.
+The units of volumes and clearances are built from the other units (for
+example, `"mg/(ng/mL)"` for a volume), and they are not so useful as
+they are. So, by default,
+[`pknca_units_table()`](https://humanpred.github.io/pknca/reference/pknca_units_table.md)
+converts them to conventional units in the `PPSTRESU` column with the
+`conversion_factor` to get there:
+
+- volumes to `"L"`, or to `"mL/kg"` when the dose is per kg (`doseu` or
+  `doseu_pref` contains `"/kg"`);
+- clearances to `"L/hr"` (with `"hr"` being the time units), or to
+  `"mL/kg/hr"` when the dose is per kg;
+- renal clearances to `"L/hr"`;
+- collected urine volumes (`volpk`, in the amount units over the
+  concentration units) to `"L"`;
+- the fraction excreted (`fe`) to `"fraction"`.
+
+The time units are `timeu_pref`, or `timeu` when there is no
+`timeu_pref`. To report volumes and clearances in another volume unit,
+give `volumeu_pref` (to
+[`PKNCAconc()`](https://humanpred.github.io/pknca/reference/PKNCAconc.md)
+or
+[`pknca_units_table()`](https://humanpred.github.io/pknca/reference/pknca_units_table.md)):
+with `volumeu_pref = "mL"`, volumes and collected urine volumes are in
+`"mL"` and clearances in `"mL/hr"`. The other preferred units
+(`concu_pref` and `amountu_pref`) do not change the units of volumes and
+clearances.
+
+Units that cannot be converted to those (such as a dose per m^2) are
+left as they are. Set `auto_convert = FALSE` (or the option
+`PKNCA.options(auto_convert_units = FALSE)`, or
+`PKNCAdata(..., options = list(auto_convert_units = FALSE))`) to turn
+this off.
+
+``` r
+
+d_units_raw <- pknca_units_table(concu="ng/mL", doseu="mg", amountu="mg", timeu="hr", auto_convert = FALSE)
+d_units_raw[d_units_raw$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs"), ]
+#>          PPORRESU   PPTESTCD
+#> 139            hr       tmax
+#> 223         ng/mL       cmax
+#> 270    mg/(ng/mL) vz.inf.obs
+#> 304      hr*ng/mL    auclast
+#> 382 mg/(hr*ng/mL) cl.inf.obs
+```
+
+You can add a conversion table to make any units into the desired units,
+and a conversion you give replaces the automatic one for the same units.
+For automatic conversion to work, the units must always be convertible
+(by the `units` library). Notably for automatic conversion, you cannot
+go from mass to molar units since there is not a unique conversion from
+mass to moles.
 
 Loading the PKNCA package adds a unit of `"fraction"` so that it is
 usable for fraction excreted (`fe`). It also adds `"mcg"` as another
@@ -234,11 +280,12 @@ d_units_clean <-
       )
   )
 # Show a selection of the units generated
-d_units_clean[d_units_clean$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vd.obs", "fe"), ]
+d_units_clean[d_units_clean$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs", "fe"), ]
 #>          PPORRESU   PPTESTCD PPSTRESU conversion_factor
 #> 139            hr       tmax      day      4.166667e-02
 #> 223         ng/mL       cmax    ng/mL      1.000000e+00
 #> 244         ng/mg         fe fraction      1.000000e-06
+#> 270    mg/(ng/mL) vz.inf.obs        L      1.000000e+03
 #> 304      hr*ng/mL    auclast hr*ng/mL      1.000000e+00
 #> 382 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03
 ```
@@ -267,10 +314,11 @@ d_units_clean_manual <-
       )
   )
 # Show a selection of the units generated
-d_units_clean_manual[d_units_clean_manual$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vd.obs"), ]
+d_units_clean_manual[d_units_clean_manual$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs"), ]
 #>          PPORRESU   PPTESTCD PPSTRESU conversion_factor
 #> 139            hr       tmax      day      4.166667e-02
 #> 223         ng/mL       cmax   nmol/L      8.130081e+00
+#> 270    mg/(ng/mL) vz.inf.obs        L      1.000000e+03
 #> 304      hr*ng/mL    auclast hr*ng/mL      1.000000e+00
 #> 382 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03
 ```
@@ -307,16 +355,16 @@ o_data_partial <-
 o_nca_partial <- pk.nca(o_data_partial)
 #> Warning: Units are provided for some but not all parameters; missing for: tmax
 summary(o_nca_partial)
-#>  Interval start Interval end  N AUClast (hr*mg/L) Cmax (mg/L)
-#>               0          Inf 12       98.7 [22.5] 8.65 [17.0]
-#>                Tmax            Tlag (hr) Concentration count (count)
-#>  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
-#>  Half-life (hr) AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)
-#>     8.18 [2.12]           115 [28.4]                       13.8 [6.34]
-#>  CL (based on AUCinf,obs) ((mg/kg)/(hr*mg/L))
-#>                                 0.0398 [29.4]
+#>  Interval start Interval end  N AUClast (hr*mg/L) Cmax (mg/L) Tmax
+#>               0          Inf 12       98.7 [22.5] 8.65 [17.0]   NC
+#>             Tlag (hr) Concentration count (count) Half-life (hr)
+#>  0.000 [0.000, 0.000]           11.0 [11.0, 11.0]    8.18 [2.12]
+#>  AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)
+#>            115 [28.4]                       13.8 [6.34]
+#>  CL (based on AUCinf,obs) (mL/kg/hr)
+#>                          39.8 [29.4]
 #> 
-#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
+#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects; NC: not calculated
 ```
 
 ## How do I add different unit conversions for different analytes?
@@ -359,7 +407,7 @@ d_units_theoph <-
     conversions=
       data.frame(
         PPORRESU=c("(mg/kg)/(hr*mg/L)", "(mg/kg)/(mg/L)", "mg/L", "hr*mg/L"),
-        PPSTRESU=c("L/hr/kg", "L/kg", "mmol/L", "hr*mmol/L"),
+        PPSTRESU=c("L/kg/hr", "L/kg", "mmol/L", "hr*mmol/L"),
         conversion_factor=c(NA, NA, 1/180.164, 1/180.164)
       )
   )
@@ -371,7 +419,7 @@ d_units_caffeine <-
     conversions=
       data.frame(
         PPORRESU=c("(mg/kg)/(hr*mg/L)", "(mg/kg)/(mg/L)", "mg/L", "hr*mg/L"),
-        PPSTRESU=c("L/hr/kg", "L/kg", "mmol/L", "hr*mmol/L"),
+        PPSTRESU=c("L/kg/hr", "L/kg", "mmol/L", "hr*mmol/L"),
         conversion_factor=c(NA, NA, 1/194.19, 1/194.19)
       )
   )
@@ -398,7 +446,7 @@ summary(o_nca)
 #>  Half-life (hr) AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)
 #>     8.18 [2.12]           0.637 [28.4]                       13.8 [6.34]
 #>     8.18 [2.12]          0.0355 [28.4]                       13.8 [6.34]
-#>  CL (based on AUCinf,obs) (L/hr/kg)
+#>  CL (based on AUCinf,obs) (L/kg/hr)
 #>                       0.0398 [29.4]
 #>                        0.663 [29.4]
 #> 

@@ -2131,103 +2131,103 @@ carries a row for each pair of groups:</p>
 <div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">u</span> <span class="op">&lt;-</span> <span class="va">o_data_u</span><span class="op">$</span><span class="va">units</span></span>
 <span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">u</span><span class="op">[</span><span class="va">u</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auclast"</span>, <span class="st">"ae"</span>, <span class="st">"clr.last"</span><span class="op">)</span>, <span class="op">]</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
-<table class="table">
+<table style="width:100%;" class="table">
 <colgroup>
-<col width="9%">
-<col width="19%">
-<col width="12%">
-<col width="15%">
-<col width="19%">
-<col width="24%">
+<col width="10%">
+<col width="20%">
+<col width="13%">
+<col width="13%">
+<col width="26%">
+<col width="16%">
 </colgroup>
 <thead><tr class="header">
 <th align="left">PCSPEC</th>
 <th align="left">PPORRESU</th>
 <th align="left">PPTESTCD</th>
-<th align="left">PCSPEC_ref</th>
 <th align="left">PPSTRESU</th>
 <th align="right">conversion_factor</th>
+<th align="left">PCSPEC_ref</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
 <td align="left">plasma</td>
 <td align="left">mg</td>
 <td align="left">ae</td>
-<td align="left">NA</td>
 <td align="left">mg</td>
 <td align="right">1</td>
+<td align="left">NA</td>
 </tr>
 <tr class="even">
 <td align="left">plasma</td>
 <td align="left">hr*ng/mL</td>
 <td align="left">auclast</td>
-<td align="left">NA</td>
 <td align="left">hr*ng/mL</td>
 <td align="right">1</td>
+<td align="left">NA</td>
 </tr>
 <tr class="odd">
 <td align="left">plasma</td>
 <td align="left">mg/(hr*ng/mL)</td>
 <td align="left">clr.last</td>
+<td align="left">L/hr</td>
+<td align="right">1000</td>
 <td align="left">NA</td>
-<td align="left">mg/(hr*ng/mL)</td>
-<td align="right">1</td>
 </tr>
 <tr class="even">
 <td align="left">urine</td>
 <td align="left">mg</td>
 <td align="left">ae</td>
-<td align="left">NA</td>
 <td align="left">mg</td>
 <td align="right">1</td>
+<td align="left">NA</td>
 </tr>
 <tr class="odd">
 <td align="left">urine</td>
 <td align="left">hr*mg/L</td>
 <td align="left">auclast</td>
-<td align="left">NA</td>
 <td align="left">hr*mg/L</td>
 <td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">urine</td>
-<td align="left">mg/(hr*mg/L)</td>
-<td align="left">clr.last</td>
 <td align="left">NA</td>
-<td align="left">mg/(hr*mg/L)</td>
-<td align="right">1</td>
-</tr>
-<tr class="odd">
-<td align="left">plasma</td>
-<td align="left">mg/(hr*ng/mL)</td>
-<td align="left">clr.last</td>
-<td align="left">plasma</td>
-<td align="left">mg/(hr*ng/mL)</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">plasma</td>
-<td align="left">mg/(hr*mg/L)</td>
-<td align="left">clr.last</td>
-<td align="left">urine</td>
-<td align="left">mg/(hr*mg/L)</td>
-<td align="right">1</td>
-</tr>
-<tr class="odd">
-<td align="left">urine</td>
-<td align="left">mg/(hr*ng/mL)</td>
-<td align="left">clr.last</td>
-<td align="left">plasma</td>
-<td align="left">mg/(hr*ng/mL)</td>
-<td align="right">1</td>
 </tr>
 <tr class="even">
 <td align="left">urine</td>
 <td align="left">mg/(hr*mg/L)</td>
 <td align="left">clr.last</td>
+<td align="left">L/hr</td>
+<td align="right">1</td>
+<td align="left">NA</td>
+</tr>
+<tr class="odd">
+<td align="left">plasma</td>
+<td align="left">mg/(hr*ng/mL)</td>
+<td align="left">clr.last</td>
+<td align="left">L/hr</td>
+<td align="right">1000</td>
+<td align="left">plasma</td>
+</tr>
+<tr class="even">
+<td align="left">plasma</td>
+<td align="left">mg/(hr*mg/L)</td>
+<td align="left">clr.last</td>
+<td align="left">L/hr</td>
+<td align="right">1</td>
+<td align="left">urine</td>
+</tr>
+<tr class="odd">
+<td align="left">urine</td>
+<td align="left">mg/(hr*ng/mL)</td>
+<td align="left">clr.last</td>
+<td align="left">L/hr</td>
+<td align="right">1000</td>
+<td align="left">plasma</td>
+</tr>
+<tr class="even">
 <td align="left">urine</td>
 <td align="left">mg/(hr*mg/L)</td>
+<td align="left">clr.last</td>
+<td align="left">L/hr</td>
 <td align="right">1</td>
+<td align="left">urine</td>
 </tr>
 </tbody>
 </table>

@@ -892,6 +892,9 @@ print(results_obj)
     ## $allow_partial_missing_units
     ## [1] FALSE
     ## 
+    ## $auto_convert_units
+    ## [1] TRUE
+    ## 
     ## $hl_method
     ## [1] "log-linear"
     ## 
@@ -913,7 +916,7 @@ print(results_obj)
     ## attr(,"class")
     ## [1] "PKNCAresults" "list"        
     ## attr(,"provenance")
-    ## Provenance hash 1010dd656fa2060bf5d457ba131dbe6d generated on 2026-12-10 11:50:49.910447 with R version 4.6.2 (2026-10-29).
+    ## Provenance hash 1010dd656fa2060bf5d457ba131dbe6d generated on 2026-12-10 13:22:49.73782 with R version 4.6.2 (2026-10-29).
 
 ``` r
 

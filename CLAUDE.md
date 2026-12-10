@@ -68,7 +68,9 @@ as.data.frame(my.results)
   `time.nominal`, `exclude`, `exclude_half.life` / `include_half.life`
 - **Unit args:** `concu`, `amountu`, `timeu` accept scalar values (e.g.,
   `"ng/mL"`) or column names in the data; `concu_pref`, `amountu_pref`,
-  `timeu_pref` set preferred reporting units
+  `timeu_pref` set preferred reporting units; `volumeu_pref` (a value
+  only) sets the volume part of the automatically converted volume,
+  clearance and collected-volume units
 
 ### PKNCAdose - Dosing Data
 
