@@ -756,7 +756,7 @@ add.interval.col <- function(name,
         "amount", "amount_dose", "amount_time",
         "conc", "conc_dosenorm",
         "dose",
-        "volume",
+        "volume", "collected_volume",
         "auc", "aumc",
         "auc_dosenorm", "aumc_dosenorm",
         "clearance", "renal_clearance"

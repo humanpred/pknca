@@ -212,7 +212,7 @@ pknca_timeu_extra_col <- function(o_conc) {
   carried <-
     c(
       unlist(o_conc$columns$groups), o_conc$columns$subject,
-      o_conc$columns$concentration, o_conc$columns$time, o_conc$columns$volume,
+      o_conc$columns$concentration, o_conc$columns$time, o_conc$columns[["volume"]],
       o_conc$columns$duration, o_conc$columns$include_half.life,
       o_conc$columns$exclude_half.life, o_conc$columns$lloq
     )
