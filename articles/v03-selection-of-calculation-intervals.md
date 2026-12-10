@@ -953,7 +953,7 @@ information about the parameter, see the documentation for the function.
 | tobit_residual |  |  | unitless | Tobit fit residual SD, log-conc | See the parameter name: half.life |
 | tobit.residual |  |  | unitless | Tobit fit residual SD, log-conc | See the parameter name: half.life |
 | totdose | $`Dose_{\text{total}} = \sum_i Dose_i`$ |  | dose | Total dose given in interval | pk.calc.totdose |
-| volpk | $`V_{\text{urine}} = \sum_i V_i`$ |  | volume | Sum of urine volumes for interval | pk.calc.volpk |
+| volpk | $`V_{\text{urine}} = \sum_i V_i`$ |  | collected_volume | Sum of urine volumes for interval | pk.calc.volpk |
 | vss.all | $`V_{ss,\text{all}} = CL_{\text{all}} \cdot MRT_{\text{all}}`$ |  | volume | Vss, calc from AUCall | pk.calc.vss |
 | vss.inf.obs | $`V_{ss,\text{obs}} = CL_{\text{obs}} \cdot MRT_{\text{obs}}`$ |  | volume | Vss, observed Clast | pk.calc.vss |
 | vss.inf.pred | $`V_{ss,\text{pred}} = CL_{\text{pred}} \cdot MRT_{\text{pred}}`$ |  | volume | Vss, predicted Clast | pk.calc.vss |

@@ -3896,7 +3896,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $volpk$unit_type
-#> [1] "volume"
+#> [1] "collected_volume"
 #> 
 #> $volpk$pretty_name
 #> [1] "Total urine volume"

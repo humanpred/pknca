@@ -392,50 +392,50 @@ pknca_units_table() # only parameters that are unitless
 #> 257     <NA>               vss.int.last
 #> 258     <NA>              vss.ivint.all
 #> 259     <NA>             vss.ivint.last
-#> 260     <NA>                      volpk
-#> 261     <NA>                     vz.all
-#> 262     <NA>                 vz.int.all
-#> 263     <NA>                vz.int.last
-#> 264     <NA>                  vz.iv.all
-#> 265     <NA>                 vz.iv.last
-#> 266     <NA>               vz.ivint.all
-#> 267     <NA>              vz.ivint.last
-#> 268     <NA>                    vz.last
-#> 269     <NA>                 vss.iv.all
-#> 270     <NA>            vss.sparse.last
-#> 271     <NA>                 vz.inf.obs
-#> 272     <NA>                vz.inf.pred
-#> 273     <NA>             vz.int.inf.obs
-#> 274     <NA>            vz.int.inf.pred
-#> 275     <NA>              vz.iv.inf.obs
-#> 276     <NA>             vz.iv.inf.pred
-#> 277     <NA>          vz.ivint.inf.pred
-#> 278     <NA>           vz.ivint.inf.obs
-#> 279     <NA>             vz.sparse.last
-#> 280     <NA>                vss.inf.obs
-#> 281     <NA>               vss.inf.pred
-#> 282     <NA>             vss.iv.inf.obs
-#> 283     <NA>            vss.iv.inf.pred
-#> 284     <NA>             vss.md.inf.obs
-#> 285     <NA>            vss.md.inf.pred
-#> 286     <NA>           vss.ivmd.inf.obs
-#> 287     <NA>          vss.ivmd.inf.pred
-#> 288     <NA>            vss.int.inf.obs
-#> 289     <NA>           vss.int.inf.pred
-#> 290     <NA>         vss.ivint.inf.pred
-#> 291     <NA>          vss.ivint.inf.obs
-#> 292     <NA>                 vss.iv.obs
-#> 293     <NA>                vss.iv.pred
-#> 294     <NA>               vss.ivmd.obs
-#> 295     <NA>              vss.ivmd.pred
-#> 296     <NA>                 vss.md.obs
-#> 297     <NA>                vss.md.pred
-#> 298     <NA>                    vss.obs
-#> 299     <NA>                   vss.pred
-#> 300     <NA>                  vz.iv.obs
-#> 301     <NA>                 vz.iv.pred
-#> 302     <NA>                     vz.obs
-#> 303     <NA>                    vz.pred
+#> 260     <NA>                     vz.all
+#> 261     <NA>                 vz.int.all
+#> 262     <NA>                vz.int.last
+#> 263     <NA>                  vz.iv.all
+#> 264     <NA>                 vz.iv.last
+#> 265     <NA>               vz.ivint.all
+#> 266     <NA>              vz.ivint.last
+#> 267     <NA>                    vz.last
+#> 268     <NA>                 vss.iv.all
+#> 269     <NA>            vss.sparse.last
+#> 270     <NA>                 vz.inf.obs
+#> 271     <NA>                vz.inf.pred
+#> 272     <NA>             vz.int.inf.obs
+#> 273     <NA>            vz.int.inf.pred
+#> 274     <NA>              vz.iv.inf.obs
+#> 275     <NA>             vz.iv.inf.pred
+#> 276     <NA>          vz.ivint.inf.pred
+#> 277     <NA>           vz.ivint.inf.obs
+#> 278     <NA>             vz.sparse.last
+#> 279     <NA>                vss.inf.obs
+#> 280     <NA>               vss.inf.pred
+#> 281     <NA>             vss.iv.inf.obs
+#> 282     <NA>            vss.iv.inf.pred
+#> 283     <NA>             vss.md.inf.obs
+#> 284     <NA>            vss.md.inf.pred
+#> 285     <NA>           vss.ivmd.inf.obs
+#> 286     <NA>          vss.ivmd.inf.pred
+#> 287     <NA>            vss.int.inf.obs
+#> 288     <NA>           vss.int.inf.pred
+#> 289     <NA>         vss.ivint.inf.pred
+#> 290     <NA>          vss.ivint.inf.obs
+#> 291     <NA>                 vss.iv.obs
+#> 292     <NA>                vss.iv.pred
+#> 293     <NA>               vss.ivmd.obs
+#> 294     <NA>              vss.ivmd.pred
+#> 295     <NA>                 vss.md.obs
+#> 296     <NA>                vss.md.pred
+#> 297     <NA>                    vss.obs
+#> 298     <NA>                   vss.pred
+#> 299     <NA>                  vz.iv.obs
+#> 300     <NA>                 vz.iv.pred
+#> 301     <NA>                     vz.obs
+#> 302     <NA>                    vz.pred
+#> 303     <NA>                      volpk
 #> 304     <NA>                    auclast
 #> 305     <NA>                 auclast_se
 #> 306     <NA>                     aucall
@@ -799,50 +799,50 @@ pknca_units_table(
 #> 257      (mg/kg)/(ng/mL)               vss.int.last
 #> 258      (mg/kg)/(ng/mL)              vss.ivint.all
 #> 259      (mg/kg)/(ng/mL)             vss.ivint.last
-#> 260      (mg/kg)/(ng/mL)                      volpk
-#> 261      (mg/kg)/(ng/mL)                     vz.all
-#> 262      (mg/kg)/(ng/mL)                 vz.int.all
-#> 263      (mg/kg)/(ng/mL)                vz.int.last
-#> 264      (mg/kg)/(ng/mL)                  vz.iv.all
-#> 265      (mg/kg)/(ng/mL)                 vz.iv.last
-#> 266      (mg/kg)/(ng/mL)               vz.ivint.all
-#> 267      (mg/kg)/(ng/mL)              vz.ivint.last
-#> 268      (mg/kg)/(ng/mL)                    vz.last
-#> 269      (mg/kg)/(ng/mL)                 vss.iv.all
-#> 270      (mg/kg)/(ng/mL)            vss.sparse.last
-#> 271      (mg/kg)/(ng/mL)                 vz.inf.obs
-#> 272      (mg/kg)/(ng/mL)                vz.inf.pred
-#> 273      (mg/kg)/(ng/mL)             vz.int.inf.obs
-#> 274      (mg/kg)/(ng/mL)            vz.int.inf.pred
-#> 275      (mg/kg)/(ng/mL)              vz.iv.inf.obs
-#> 276      (mg/kg)/(ng/mL)             vz.iv.inf.pred
-#> 277      (mg/kg)/(ng/mL)          vz.ivint.inf.pred
-#> 278      (mg/kg)/(ng/mL)           vz.ivint.inf.obs
-#> 279      (mg/kg)/(ng/mL)             vz.sparse.last
-#> 280      (mg/kg)/(ng/mL)                vss.inf.obs
-#> 281      (mg/kg)/(ng/mL)               vss.inf.pred
-#> 282      (mg/kg)/(ng/mL)             vss.iv.inf.obs
-#> 283      (mg/kg)/(ng/mL)            vss.iv.inf.pred
-#> 284      (mg/kg)/(ng/mL)             vss.md.inf.obs
-#> 285      (mg/kg)/(ng/mL)            vss.md.inf.pred
-#> 286      (mg/kg)/(ng/mL)           vss.ivmd.inf.obs
-#> 287      (mg/kg)/(ng/mL)          vss.ivmd.inf.pred
-#> 288      (mg/kg)/(ng/mL)            vss.int.inf.obs
-#> 289      (mg/kg)/(ng/mL)           vss.int.inf.pred
-#> 290      (mg/kg)/(ng/mL)         vss.ivint.inf.pred
-#> 291      (mg/kg)/(ng/mL)          vss.ivint.inf.obs
-#> 292      (mg/kg)/(ng/mL)                 vss.iv.obs
-#> 293      (mg/kg)/(ng/mL)                vss.iv.pred
-#> 294      (mg/kg)/(ng/mL)               vss.ivmd.obs
-#> 295      (mg/kg)/(ng/mL)              vss.ivmd.pred
-#> 296      (mg/kg)/(ng/mL)                 vss.md.obs
-#> 297      (mg/kg)/(ng/mL)                vss.md.pred
-#> 298      (mg/kg)/(ng/mL)                    vss.obs
-#> 299      (mg/kg)/(ng/mL)                   vss.pred
-#> 300      (mg/kg)/(ng/mL)                  vz.iv.obs
-#> 301      (mg/kg)/(ng/mL)                 vz.iv.pred
-#> 302      (mg/kg)/(ng/mL)                     vz.obs
-#> 303      (mg/kg)/(ng/mL)                    vz.pred
+#> 260      (mg/kg)/(ng/mL)                     vz.all
+#> 261      (mg/kg)/(ng/mL)                 vz.int.all
+#> 262      (mg/kg)/(ng/mL)                vz.int.last
+#> 263      (mg/kg)/(ng/mL)                  vz.iv.all
+#> 264      (mg/kg)/(ng/mL)                 vz.iv.last
+#> 265      (mg/kg)/(ng/mL)               vz.ivint.all
+#> 266      (mg/kg)/(ng/mL)              vz.ivint.last
+#> 267      (mg/kg)/(ng/mL)                    vz.last
+#> 268      (mg/kg)/(ng/mL)                 vss.iv.all
+#> 269      (mg/kg)/(ng/mL)            vss.sparse.last
+#> 270      (mg/kg)/(ng/mL)                 vz.inf.obs
+#> 271      (mg/kg)/(ng/mL)                vz.inf.pred
+#> 272      (mg/kg)/(ng/mL)             vz.int.inf.obs
+#> 273      (mg/kg)/(ng/mL)            vz.int.inf.pred
+#> 274      (mg/kg)/(ng/mL)              vz.iv.inf.obs
+#> 275      (mg/kg)/(ng/mL)             vz.iv.inf.pred
+#> 276      (mg/kg)/(ng/mL)          vz.ivint.inf.pred
+#> 277      (mg/kg)/(ng/mL)           vz.ivint.inf.obs
+#> 278      (mg/kg)/(ng/mL)             vz.sparse.last
+#> 279      (mg/kg)/(ng/mL)                vss.inf.obs
+#> 280      (mg/kg)/(ng/mL)               vss.inf.pred
+#> 281      (mg/kg)/(ng/mL)             vss.iv.inf.obs
+#> 282      (mg/kg)/(ng/mL)            vss.iv.inf.pred
+#> 283      (mg/kg)/(ng/mL)             vss.md.inf.obs
+#> 284      (mg/kg)/(ng/mL)            vss.md.inf.pred
+#> 285      (mg/kg)/(ng/mL)           vss.ivmd.inf.obs
+#> 286      (mg/kg)/(ng/mL)          vss.ivmd.inf.pred
+#> 287      (mg/kg)/(ng/mL)            vss.int.inf.obs
+#> 288      (mg/kg)/(ng/mL)           vss.int.inf.pred
+#> 289      (mg/kg)/(ng/mL)         vss.ivint.inf.pred
+#> 290      (mg/kg)/(ng/mL)          vss.ivint.inf.obs
+#> 291      (mg/kg)/(ng/mL)                 vss.iv.obs
+#> 292      (mg/kg)/(ng/mL)                vss.iv.pred
+#> 293      (mg/kg)/(ng/mL)               vss.ivmd.obs
+#> 294      (mg/kg)/(ng/mL)              vss.ivmd.pred
+#> 295      (mg/kg)/(ng/mL)                 vss.md.obs
+#> 296      (mg/kg)/(ng/mL)                vss.md.pred
+#> 297      (mg/kg)/(ng/mL)                    vss.obs
+#> 298      (mg/kg)/(ng/mL)                   vss.pred
+#> 299      (mg/kg)/(ng/mL)                  vz.iv.obs
+#> 300      (mg/kg)/(ng/mL)                 vz.iv.pred
+#> 301      (mg/kg)/(ng/mL)                     vz.obs
+#> 302      (mg/kg)/(ng/mL)                    vz.pred
+#> 303           mg/(ng/mL)                      volpk
 #> 304             hr*ng/mL                    auclast
 #> 305             hr*ng/mL                 auclast_se
 #> 306             hr*ng/mL                     aucall
@@ -1213,50 +1213,50 @@ pknca_units_table(
 #> 257      (mg/kg)/(ng/mL)               vss.int.last                mL/kg
 #> 258      (mg/kg)/(ng/mL)              vss.ivint.all                mL/kg
 #> 259      (mg/kg)/(ng/mL)             vss.ivint.last                mL/kg
-#> 260      (mg/kg)/(ng/mL)                      volpk                mL/kg
-#> 261      (mg/kg)/(ng/mL)                     vz.all                mL/kg
-#> 262      (mg/kg)/(ng/mL)                 vz.int.all                mL/kg
-#> 263      (mg/kg)/(ng/mL)                vz.int.last                mL/kg
-#> 264      (mg/kg)/(ng/mL)                  vz.iv.all                mL/kg
-#> 265      (mg/kg)/(ng/mL)                 vz.iv.last                mL/kg
-#> 266      (mg/kg)/(ng/mL)               vz.ivint.all                mL/kg
-#> 267      (mg/kg)/(ng/mL)              vz.ivint.last                mL/kg
-#> 268      (mg/kg)/(ng/mL)                    vz.last                mL/kg
-#> 269      (mg/kg)/(ng/mL)                 vss.iv.all                mL/kg
-#> 270      (mg/kg)/(ng/mL)            vss.sparse.last                mL/kg
-#> 271      (mg/kg)/(ng/mL)                 vz.inf.obs                mL/kg
-#> 272      (mg/kg)/(ng/mL)                vz.inf.pred                mL/kg
-#> 273      (mg/kg)/(ng/mL)             vz.int.inf.obs                mL/kg
-#> 274      (mg/kg)/(ng/mL)            vz.int.inf.pred                mL/kg
-#> 275      (mg/kg)/(ng/mL)              vz.iv.inf.obs                mL/kg
-#> 276      (mg/kg)/(ng/mL)             vz.iv.inf.pred                mL/kg
-#> 277      (mg/kg)/(ng/mL)          vz.ivint.inf.pred                mL/kg
-#> 278      (mg/kg)/(ng/mL)           vz.ivint.inf.obs                mL/kg
-#> 279      (mg/kg)/(ng/mL)             vz.sparse.last                mL/kg
-#> 280      (mg/kg)/(ng/mL)                vss.inf.obs                mL/kg
-#> 281      (mg/kg)/(ng/mL)               vss.inf.pred                mL/kg
-#> 282      (mg/kg)/(ng/mL)             vss.iv.inf.obs                mL/kg
-#> 283      (mg/kg)/(ng/mL)            vss.iv.inf.pred                mL/kg
-#> 284      (mg/kg)/(ng/mL)             vss.md.inf.obs                mL/kg
-#> 285      (mg/kg)/(ng/mL)            vss.md.inf.pred                mL/kg
-#> 286      (mg/kg)/(ng/mL)           vss.ivmd.inf.obs                mL/kg
-#> 287      (mg/kg)/(ng/mL)          vss.ivmd.inf.pred                mL/kg
-#> 288      (mg/kg)/(ng/mL)            vss.int.inf.obs                mL/kg
-#> 289      (mg/kg)/(ng/mL)           vss.int.inf.pred                mL/kg
-#> 290      (mg/kg)/(ng/mL)         vss.ivint.inf.pred                mL/kg
-#> 291      (mg/kg)/(ng/mL)          vss.ivint.inf.obs                mL/kg
-#> 292      (mg/kg)/(ng/mL)                 vss.iv.obs                mL/kg
-#> 293      (mg/kg)/(ng/mL)                vss.iv.pred                mL/kg
-#> 294      (mg/kg)/(ng/mL)               vss.ivmd.obs                mL/kg
-#> 295      (mg/kg)/(ng/mL)              vss.ivmd.pred                mL/kg
-#> 296      (mg/kg)/(ng/mL)                 vss.md.obs                mL/kg
-#> 297      (mg/kg)/(ng/mL)                vss.md.pred                mL/kg
-#> 298      (mg/kg)/(ng/mL)                    vss.obs                mL/kg
-#> 299      (mg/kg)/(ng/mL)                   vss.pred                mL/kg
-#> 300      (mg/kg)/(ng/mL)                  vz.iv.obs                mL/kg
-#> 301      (mg/kg)/(ng/mL)                 vz.iv.pred                mL/kg
-#> 302      (mg/kg)/(ng/mL)                     vz.obs                mL/kg
-#> 303      (mg/kg)/(ng/mL)                    vz.pred                mL/kg
+#> 260      (mg/kg)/(ng/mL)                     vz.all                mL/kg
+#> 261      (mg/kg)/(ng/mL)                 vz.int.all                mL/kg
+#> 262      (mg/kg)/(ng/mL)                vz.int.last                mL/kg
+#> 263      (mg/kg)/(ng/mL)                  vz.iv.all                mL/kg
+#> 264      (mg/kg)/(ng/mL)                 vz.iv.last                mL/kg
+#> 265      (mg/kg)/(ng/mL)               vz.ivint.all                mL/kg
+#> 266      (mg/kg)/(ng/mL)              vz.ivint.last                mL/kg
+#> 267      (mg/kg)/(ng/mL)                    vz.last                mL/kg
+#> 268      (mg/kg)/(ng/mL)                 vss.iv.all                mL/kg
+#> 269      (mg/kg)/(ng/mL)            vss.sparse.last                mL/kg
+#> 270      (mg/kg)/(ng/mL)                 vz.inf.obs                mL/kg
+#> 271      (mg/kg)/(ng/mL)                vz.inf.pred                mL/kg
+#> 272      (mg/kg)/(ng/mL)             vz.int.inf.obs                mL/kg
+#> 273      (mg/kg)/(ng/mL)            vz.int.inf.pred                mL/kg
+#> 274      (mg/kg)/(ng/mL)              vz.iv.inf.obs                mL/kg
+#> 275      (mg/kg)/(ng/mL)             vz.iv.inf.pred                mL/kg
+#> 276      (mg/kg)/(ng/mL)          vz.ivint.inf.pred                mL/kg
+#> 277      (mg/kg)/(ng/mL)           vz.ivint.inf.obs                mL/kg
+#> 278      (mg/kg)/(ng/mL)             vz.sparse.last                mL/kg
+#> 279      (mg/kg)/(ng/mL)                vss.inf.obs                mL/kg
+#> 280      (mg/kg)/(ng/mL)               vss.inf.pred                mL/kg
+#> 281      (mg/kg)/(ng/mL)             vss.iv.inf.obs                mL/kg
+#> 282      (mg/kg)/(ng/mL)            vss.iv.inf.pred                mL/kg
+#> 283      (mg/kg)/(ng/mL)             vss.md.inf.obs                mL/kg
+#> 284      (mg/kg)/(ng/mL)            vss.md.inf.pred                mL/kg
+#> 285      (mg/kg)/(ng/mL)           vss.ivmd.inf.obs                mL/kg
+#> 286      (mg/kg)/(ng/mL)          vss.ivmd.inf.pred                mL/kg
+#> 287      (mg/kg)/(ng/mL)            vss.int.inf.obs                mL/kg
+#> 288      (mg/kg)/(ng/mL)           vss.int.inf.pred                mL/kg
+#> 289      (mg/kg)/(ng/mL)         vss.ivint.inf.pred                mL/kg
+#> 290      (mg/kg)/(ng/mL)          vss.ivint.inf.obs                mL/kg
+#> 291      (mg/kg)/(ng/mL)                 vss.iv.obs                mL/kg
+#> 292      (mg/kg)/(ng/mL)                vss.iv.pred                mL/kg
+#> 293      (mg/kg)/(ng/mL)               vss.ivmd.obs                mL/kg
+#> 294      (mg/kg)/(ng/mL)              vss.ivmd.pred                mL/kg
+#> 295      (mg/kg)/(ng/mL)                 vss.md.obs                mL/kg
+#> 296      (mg/kg)/(ng/mL)                vss.md.pred                mL/kg
+#> 297      (mg/kg)/(ng/mL)                    vss.obs                mL/kg
+#> 298      (mg/kg)/(ng/mL)                   vss.pred                mL/kg
+#> 299      (mg/kg)/(ng/mL)                  vz.iv.obs                mL/kg
+#> 300      (mg/kg)/(ng/mL)                 vz.iv.pred                mL/kg
+#> 301      (mg/kg)/(ng/mL)                     vz.obs                mL/kg
+#> 302      (mg/kg)/(ng/mL)                    vz.pred                mL/kg
+#> 303           mg/(ng/mL)                      volpk           mg/(ng/mL)
 #> 304             hr*ng/mL                    auclast             hr*ng/mL
 #> 305             hr*ng/mL                 auclast_se             hr*ng/mL
 #> 306             hr*ng/mL                     aucall             hr*ng/mL
@@ -1660,7 +1660,7 @@ pknca_units_table(
 #> 300             1e+06
 #> 301             1e+06
 #> 302             1e+06
-#> 303             1e+06
+#> 303             1e+00
 #> 304             1e+00
 #> 305             1e+00
 #> 306             1e+00
@@ -2033,50 +2033,50 @@ pknca_units_table(
 #> 257      (mg/kg)/(mg/L)               vss.int.last      (mg/kg)/(mg/L)
 #> 258      (mg/kg)/(mg/L)              vss.ivint.all      (mg/kg)/(mg/L)
 #> 259      (mg/kg)/(mg/L)             vss.ivint.last      (mg/kg)/(mg/L)
-#> 260      (mg/kg)/(mg/L)                      volpk      (mg/kg)/(mg/L)
-#> 261      (mg/kg)/(mg/L)                     vz.all      (mg/kg)/(mg/L)
-#> 262      (mg/kg)/(mg/L)                 vz.int.all      (mg/kg)/(mg/L)
-#> 263      (mg/kg)/(mg/L)                vz.int.last      (mg/kg)/(mg/L)
-#> 264      (mg/kg)/(mg/L)                  vz.iv.all      (mg/kg)/(mg/L)
-#> 265      (mg/kg)/(mg/L)                 vz.iv.last      (mg/kg)/(mg/L)
-#> 266      (mg/kg)/(mg/L)               vz.ivint.all      (mg/kg)/(mg/L)
-#> 267      (mg/kg)/(mg/L)              vz.ivint.last      (mg/kg)/(mg/L)
-#> 268      (mg/kg)/(mg/L)                    vz.last      (mg/kg)/(mg/L)
-#> 269      (mg/kg)/(mg/L)                 vss.iv.all      (mg/kg)/(mg/L)
-#> 270      (mg/kg)/(mg/L)            vss.sparse.last      (mg/kg)/(mg/L)
-#> 271      (mg/kg)/(mg/L)                 vz.inf.obs      (mg/kg)/(mg/L)
-#> 272      (mg/kg)/(mg/L)                vz.inf.pred      (mg/kg)/(mg/L)
-#> 273      (mg/kg)/(mg/L)             vz.int.inf.obs      (mg/kg)/(mg/L)
-#> 274      (mg/kg)/(mg/L)            vz.int.inf.pred      (mg/kg)/(mg/L)
-#> 275      (mg/kg)/(mg/L)              vz.iv.inf.obs      (mg/kg)/(mg/L)
-#> 276      (mg/kg)/(mg/L)             vz.iv.inf.pred      (mg/kg)/(mg/L)
-#> 277      (mg/kg)/(mg/L)          vz.ivint.inf.pred      (mg/kg)/(mg/L)
-#> 278      (mg/kg)/(mg/L)           vz.ivint.inf.obs      (mg/kg)/(mg/L)
-#> 279      (mg/kg)/(mg/L)             vz.sparse.last      (mg/kg)/(mg/L)
-#> 280      (mg/kg)/(mg/L)                vss.inf.obs      (mg/kg)/(mg/L)
-#> 281      (mg/kg)/(mg/L)               vss.inf.pred      (mg/kg)/(mg/L)
-#> 282      (mg/kg)/(mg/L)             vss.iv.inf.obs      (mg/kg)/(mg/L)
-#> 283      (mg/kg)/(mg/L)            vss.iv.inf.pred      (mg/kg)/(mg/L)
-#> 284      (mg/kg)/(mg/L)             vss.md.inf.obs      (mg/kg)/(mg/L)
-#> 285      (mg/kg)/(mg/L)            vss.md.inf.pred      (mg/kg)/(mg/L)
-#> 286      (mg/kg)/(mg/L)           vss.ivmd.inf.obs      (mg/kg)/(mg/L)
-#> 287      (mg/kg)/(mg/L)          vss.ivmd.inf.pred      (mg/kg)/(mg/L)
-#> 288      (mg/kg)/(mg/L)            vss.int.inf.obs      (mg/kg)/(mg/L)
-#> 289      (mg/kg)/(mg/L)           vss.int.inf.pred      (mg/kg)/(mg/L)
-#> 290      (mg/kg)/(mg/L)         vss.ivint.inf.pred      (mg/kg)/(mg/L)
-#> 291      (mg/kg)/(mg/L)          vss.ivint.inf.obs      (mg/kg)/(mg/L)
-#> 292      (mg/kg)/(mg/L)                 vss.iv.obs      (mg/kg)/(mg/L)
-#> 293      (mg/kg)/(mg/L)                vss.iv.pred      (mg/kg)/(mg/L)
-#> 294      (mg/kg)/(mg/L)               vss.ivmd.obs      (mg/kg)/(mg/L)
-#> 295      (mg/kg)/(mg/L)              vss.ivmd.pred      (mg/kg)/(mg/L)
-#> 296      (mg/kg)/(mg/L)                 vss.md.obs      (mg/kg)/(mg/L)
-#> 297      (mg/kg)/(mg/L)                vss.md.pred      (mg/kg)/(mg/L)
-#> 298      (mg/kg)/(mg/L)                    vss.obs      (mg/kg)/(mg/L)
-#> 299      (mg/kg)/(mg/L)                   vss.pred      (mg/kg)/(mg/L)
-#> 300      (mg/kg)/(mg/L)                  vz.iv.obs      (mg/kg)/(mg/L)
-#> 301      (mg/kg)/(mg/L)                 vz.iv.pred      (mg/kg)/(mg/L)
-#> 302      (mg/kg)/(mg/L)                     vz.obs      (mg/kg)/(mg/L)
-#> 303      (mg/kg)/(mg/L)                    vz.pred      (mg/kg)/(mg/L)
+#> 260      (mg/kg)/(mg/L)                     vz.all      (mg/kg)/(mg/L)
+#> 261      (mg/kg)/(mg/L)                 vz.int.all      (mg/kg)/(mg/L)
+#> 262      (mg/kg)/(mg/L)                vz.int.last      (mg/kg)/(mg/L)
+#> 263      (mg/kg)/(mg/L)                  vz.iv.all      (mg/kg)/(mg/L)
+#> 264      (mg/kg)/(mg/L)                 vz.iv.last      (mg/kg)/(mg/L)
+#> 265      (mg/kg)/(mg/L)               vz.ivint.all      (mg/kg)/(mg/L)
+#> 266      (mg/kg)/(mg/L)              vz.ivint.last      (mg/kg)/(mg/L)
+#> 267      (mg/kg)/(mg/L)                    vz.last      (mg/kg)/(mg/L)
+#> 268      (mg/kg)/(mg/L)                 vss.iv.all      (mg/kg)/(mg/L)
+#> 269      (mg/kg)/(mg/L)            vss.sparse.last      (mg/kg)/(mg/L)
+#> 270      (mg/kg)/(mg/L)                 vz.inf.obs      (mg/kg)/(mg/L)
+#> 271      (mg/kg)/(mg/L)                vz.inf.pred      (mg/kg)/(mg/L)
+#> 272      (mg/kg)/(mg/L)             vz.int.inf.obs      (mg/kg)/(mg/L)
+#> 273      (mg/kg)/(mg/L)            vz.int.inf.pred      (mg/kg)/(mg/L)
+#> 274      (mg/kg)/(mg/L)              vz.iv.inf.obs      (mg/kg)/(mg/L)
+#> 275      (mg/kg)/(mg/L)             vz.iv.inf.pred      (mg/kg)/(mg/L)
+#> 276      (mg/kg)/(mg/L)          vz.ivint.inf.pred      (mg/kg)/(mg/L)
+#> 277      (mg/kg)/(mg/L)           vz.ivint.inf.obs      (mg/kg)/(mg/L)
+#> 278      (mg/kg)/(mg/L)             vz.sparse.last      (mg/kg)/(mg/L)
+#> 279      (mg/kg)/(mg/L)                vss.inf.obs      (mg/kg)/(mg/L)
+#> 280      (mg/kg)/(mg/L)               vss.inf.pred      (mg/kg)/(mg/L)
+#> 281      (mg/kg)/(mg/L)             vss.iv.inf.obs      (mg/kg)/(mg/L)
+#> 282      (mg/kg)/(mg/L)            vss.iv.inf.pred      (mg/kg)/(mg/L)
+#> 283      (mg/kg)/(mg/L)             vss.md.inf.obs      (mg/kg)/(mg/L)
+#> 284      (mg/kg)/(mg/L)            vss.md.inf.pred      (mg/kg)/(mg/L)
+#> 285      (mg/kg)/(mg/L)           vss.ivmd.inf.obs      (mg/kg)/(mg/L)
+#> 286      (mg/kg)/(mg/L)          vss.ivmd.inf.pred      (mg/kg)/(mg/L)
+#> 287      (mg/kg)/(mg/L)            vss.int.inf.obs      (mg/kg)/(mg/L)
+#> 288      (mg/kg)/(mg/L)           vss.int.inf.pred      (mg/kg)/(mg/L)
+#> 289      (mg/kg)/(mg/L)         vss.ivint.inf.pred      (mg/kg)/(mg/L)
+#> 290      (mg/kg)/(mg/L)          vss.ivint.inf.obs      (mg/kg)/(mg/L)
+#> 291      (mg/kg)/(mg/L)                 vss.iv.obs      (mg/kg)/(mg/L)
+#> 292      (mg/kg)/(mg/L)                vss.iv.pred      (mg/kg)/(mg/L)
+#> 293      (mg/kg)/(mg/L)               vss.ivmd.obs      (mg/kg)/(mg/L)
+#> 294      (mg/kg)/(mg/L)              vss.ivmd.pred      (mg/kg)/(mg/L)
+#> 295      (mg/kg)/(mg/L)                 vss.md.obs      (mg/kg)/(mg/L)
+#> 296      (mg/kg)/(mg/L)                vss.md.pred      (mg/kg)/(mg/L)
+#> 297      (mg/kg)/(mg/L)                    vss.obs      (mg/kg)/(mg/L)
+#> 298      (mg/kg)/(mg/L)                   vss.pred      (mg/kg)/(mg/L)
+#> 299      (mg/kg)/(mg/L)                  vz.iv.obs      (mg/kg)/(mg/L)
+#> 300      (mg/kg)/(mg/L)                 vz.iv.pred      (mg/kg)/(mg/L)
+#> 301      (mg/kg)/(mg/L)                     vz.obs      (mg/kg)/(mg/L)
+#> 302      (mg/kg)/(mg/L)                    vz.pred      (mg/kg)/(mg/L)
+#> 303           mg/(mg/L)                      volpk           mg/(mg/L)
 #> 304             hr*mg/L                    auclast             hr*mg/L
 #> 305             hr*mg/L                 auclast_se             hr*mg/L
 #> 306             hr*mg/L                     aucall             hr*mg/L
@@ -2848,50 +2848,50 @@ pknca_units_table(
 #> 257      (mg/kg)/(ng/mL)               vss.int.last       (mg/kg)/(ng/mL)
 #> 258      (mg/kg)/(ng/mL)              vss.ivint.all       (mg/kg)/(ng/mL)
 #> 259      (mg/kg)/(ng/mL)             vss.ivint.last       (mg/kg)/(ng/mL)
-#> 260      (mg/kg)/(ng/mL)                      volpk       (mg/kg)/(ng/mL)
-#> 261      (mg/kg)/(ng/mL)                     vz.all       (mg/kg)/(ng/mL)
-#> 262      (mg/kg)/(ng/mL)                 vz.int.all       (mg/kg)/(ng/mL)
-#> 263      (mg/kg)/(ng/mL)                vz.int.last       (mg/kg)/(ng/mL)
-#> 264      (mg/kg)/(ng/mL)                  vz.iv.all       (mg/kg)/(ng/mL)
-#> 265      (mg/kg)/(ng/mL)                 vz.iv.last       (mg/kg)/(ng/mL)
-#> 266      (mg/kg)/(ng/mL)               vz.ivint.all       (mg/kg)/(ng/mL)
-#> 267      (mg/kg)/(ng/mL)              vz.ivint.last       (mg/kg)/(ng/mL)
-#> 268      (mg/kg)/(ng/mL)                    vz.last       (mg/kg)/(ng/mL)
-#> 269      (mg/kg)/(ng/mL)                 vss.iv.all       (mg/kg)/(ng/mL)
-#> 270      (mg/kg)/(ng/mL)            vss.sparse.last       (mg/kg)/(ng/mL)
-#> 271      (mg/kg)/(ng/mL)                 vz.inf.obs       (mg/kg)/(ng/mL)
-#> 272      (mg/kg)/(ng/mL)                vz.inf.pred       (mg/kg)/(ng/mL)
-#> 273      (mg/kg)/(ng/mL)             vz.int.inf.obs       (mg/kg)/(ng/mL)
-#> 274      (mg/kg)/(ng/mL)            vz.int.inf.pred       (mg/kg)/(ng/mL)
-#> 275      (mg/kg)/(ng/mL)              vz.iv.inf.obs       (mg/kg)/(ng/mL)
-#> 276      (mg/kg)/(ng/mL)             vz.iv.inf.pred       (mg/kg)/(ng/mL)
-#> 277      (mg/kg)/(ng/mL)          vz.ivint.inf.pred       (mg/kg)/(ng/mL)
-#> 278      (mg/kg)/(ng/mL)           vz.ivint.inf.obs       (mg/kg)/(ng/mL)
-#> 279      (mg/kg)/(ng/mL)             vz.sparse.last       (mg/kg)/(ng/mL)
-#> 280      (mg/kg)/(ng/mL)                vss.inf.obs       (mg/kg)/(ng/mL)
-#> 281      (mg/kg)/(ng/mL)               vss.inf.pred       (mg/kg)/(ng/mL)
-#> 282      (mg/kg)/(ng/mL)             vss.iv.inf.obs       (mg/kg)/(ng/mL)
-#> 283      (mg/kg)/(ng/mL)            vss.iv.inf.pred       (mg/kg)/(ng/mL)
-#> 284      (mg/kg)/(ng/mL)             vss.md.inf.obs       (mg/kg)/(ng/mL)
-#> 285      (mg/kg)/(ng/mL)            vss.md.inf.pred       (mg/kg)/(ng/mL)
-#> 286      (mg/kg)/(ng/mL)           vss.ivmd.inf.obs       (mg/kg)/(ng/mL)
-#> 287      (mg/kg)/(ng/mL)          vss.ivmd.inf.pred       (mg/kg)/(ng/mL)
-#> 288      (mg/kg)/(ng/mL)            vss.int.inf.obs       (mg/kg)/(ng/mL)
-#> 289      (mg/kg)/(ng/mL)           vss.int.inf.pred       (mg/kg)/(ng/mL)
-#> 290      (mg/kg)/(ng/mL)         vss.ivint.inf.pred       (mg/kg)/(ng/mL)
-#> 291      (mg/kg)/(ng/mL)          vss.ivint.inf.obs       (mg/kg)/(ng/mL)
-#> 292      (mg/kg)/(ng/mL)                 vss.iv.obs       (mg/kg)/(ng/mL)
-#> 293      (mg/kg)/(ng/mL)                vss.iv.pred       (mg/kg)/(ng/mL)
-#> 294      (mg/kg)/(ng/mL)               vss.ivmd.obs       (mg/kg)/(ng/mL)
-#> 295      (mg/kg)/(ng/mL)              vss.ivmd.pred       (mg/kg)/(ng/mL)
-#> 296      (mg/kg)/(ng/mL)                 vss.md.obs       (mg/kg)/(ng/mL)
-#> 297      (mg/kg)/(ng/mL)                vss.md.pred       (mg/kg)/(ng/mL)
-#> 298      (mg/kg)/(ng/mL)                    vss.obs       (mg/kg)/(ng/mL)
-#> 299      (mg/kg)/(ng/mL)                   vss.pred       (mg/kg)/(ng/mL)
-#> 300      (mg/kg)/(ng/mL)                  vz.iv.obs       (mg/kg)/(ng/mL)
-#> 301      (mg/kg)/(ng/mL)                 vz.iv.pred       (mg/kg)/(ng/mL)
-#> 302      (mg/kg)/(ng/mL)                     vz.obs       (mg/kg)/(ng/mL)
-#> 303      (mg/kg)/(ng/mL)                    vz.pred       (mg/kg)/(ng/mL)
+#> 260      (mg/kg)/(ng/mL)                     vz.all       (mg/kg)/(ng/mL)
+#> 261      (mg/kg)/(ng/mL)                 vz.int.all       (mg/kg)/(ng/mL)
+#> 262      (mg/kg)/(ng/mL)                vz.int.last       (mg/kg)/(ng/mL)
+#> 263      (mg/kg)/(ng/mL)                  vz.iv.all       (mg/kg)/(ng/mL)
+#> 264      (mg/kg)/(ng/mL)                 vz.iv.last       (mg/kg)/(ng/mL)
+#> 265      (mg/kg)/(ng/mL)               vz.ivint.all       (mg/kg)/(ng/mL)
+#> 266      (mg/kg)/(ng/mL)              vz.ivint.last       (mg/kg)/(ng/mL)
+#> 267      (mg/kg)/(ng/mL)                    vz.last       (mg/kg)/(ng/mL)
+#> 268      (mg/kg)/(ng/mL)                 vss.iv.all       (mg/kg)/(ng/mL)
+#> 269      (mg/kg)/(ng/mL)            vss.sparse.last       (mg/kg)/(ng/mL)
+#> 270      (mg/kg)/(ng/mL)                 vz.inf.obs       (mg/kg)/(ng/mL)
+#> 271      (mg/kg)/(ng/mL)                vz.inf.pred       (mg/kg)/(ng/mL)
+#> 272      (mg/kg)/(ng/mL)             vz.int.inf.obs       (mg/kg)/(ng/mL)
+#> 273      (mg/kg)/(ng/mL)            vz.int.inf.pred       (mg/kg)/(ng/mL)
+#> 274      (mg/kg)/(ng/mL)              vz.iv.inf.obs       (mg/kg)/(ng/mL)
+#> 275      (mg/kg)/(ng/mL)             vz.iv.inf.pred       (mg/kg)/(ng/mL)
+#> 276      (mg/kg)/(ng/mL)          vz.ivint.inf.pred       (mg/kg)/(ng/mL)
+#> 277      (mg/kg)/(ng/mL)           vz.ivint.inf.obs       (mg/kg)/(ng/mL)
+#> 278      (mg/kg)/(ng/mL)             vz.sparse.last       (mg/kg)/(ng/mL)
+#> 279      (mg/kg)/(ng/mL)                vss.inf.obs       (mg/kg)/(ng/mL)
+#> 280      (mg/kg)/(ng/mL)               vss.inf.pred       (mg/kg)/(ng/mL)
+#> 281      (mg/kg)/(ng/mL)             vss.iv.inf.obs       (mg/kg)/(ng/mL)
+#> 282      (mg/kg)/(ng/mL)            vss.iv.inf.pred       (mg/kg)/(ng/mL)
+#> 283      (mg/kg)/(ng/mL)             vss.md.inf.obs       (mg/kg)/(ng/mL)
+#> 284      (mg/kg)/(ng/mL)            vss.md.inf.pred       (mg/kg)/(ng/mL)
+#> 285      (mg/kg)/(ng/mL)           vss.ivmd.inf.obs       (mg/kg)/(ng/mL)
+#> 286      (mg/kg)/(ng/mL)          vss.ivmd.inf.pred       (mg/kg)/(ng/mL)
+#> 287      (mg/kg)/(ng/mL)            vss.int.inf.obs       (mg/kg)/(ng/mL)
+#> 288      (mg/kg)/(ng/mL)           vss.int.inf.pred       (mg/kg)/(ng/mL)
+#> 289      (mg/kg)/(ng/mL)         vss.ivint.inf.pred       (mg/kg)/(ng/mL)
+#> 290      (mg/kg)/(ng/mL)          vss.ivint.inf.obs       (mg/kg)/(ng/mL)
+#> 291      (mg/kg)/(ng/mL)                 vss.iv.obs       (mg/kg)/(ng/mL)
+#> 292      (mg/kg)/(ng/mL)                vss.iv.pred       (mg/kg)/(ng/mL)
+#> 293      (mg/kg)/(ng/mL)               vss.ivmd.obs       (mg/kg)/(ng/mL)
+#> 294      (mg/kg)/(ng/mL)              vss.ivmd.pred       (mg/kg)/(ng/mL)
+#> 295      (mg/kg)/(ng/mL)                 vss.md.obs       (mg/kg)/(ng/mL)
+#> 296      (mg/kg)/(ng/mL)                vss.md.pred       (mg/kg)/(ng/mL)
+#> 297      (mg/kg)/(ng/mL)                    vss.obs       (mg/kg)/(ng/mL)
+#> 298      (mg/kg)/(ng/mL)                   vss.pred       (mg/kg)/(ng/mL)
+#> 299      (mg/kg)/(ng/mL)                  vz.iv.obs       (mg/kg)/(ng/mL)
+#> 300      (mg/kg)/(ng/mL)                 vz.iv.pred       (mg/kg)/(ng/mL)
+#> 301      (mg/kg)/(ng/mL)                     vz.obs       (mg/kg)/(ng/mL)
+#> 302      (mg/kg)/(ng/mL)                    vz.pred       (mg/kg)/(ng/mL)
+#> 303           mg/(ng/mL)                      volpk            mg/(ng/mL)
 #> 304             hr*ng/mL                    auclast             day*ng/mL
 #> 305             hr*ng/mL                 auclast_se             day*ng/mL
 #> 306             hr*ng/mL                     aucall             day*ng/mL
