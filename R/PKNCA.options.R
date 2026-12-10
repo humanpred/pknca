@@ -469,6 +469,20 @@ pair_r_squared_factors <- function(x, name) {
     x
   },
 
+  auto_convert_units = function(x, default = FALSE, description = FALSE) {
+    if (description)
+      return(paste(
+        "Should units tables convert volumes and clearances to conventional",
+        "units (\"L\" and \"L/<time>\", or \"mL/kg\" and \"mL/kg/<time>\"",
+        "for a dose per kg) and the fraction excreted to a fraction?"
+      ))
+    if (default) {
+      return(TRUE)
+    }
+    checkmate::assert_flag(x)
+    x
+  },
+
   hl_method = function(x, default = FALSE, description = FALSE) {
     choices <- c("log-linear", "tobit")
     if (description)

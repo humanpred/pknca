@@ -30,7 +30,7 @@ test_that("unit conversion tables are created correctly", {
   expect_true(
     all(
       pknca_units_table(
-        concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr"
+        concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr", auto_convert = FALSE
       )$conversion_factor == 1
     )
   )
@@ -39,11 +39,12 @@ test_that("unit conversion tables are created correctly", {
       concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr",
       conversions=data.frame(
         PPORRESU=c("(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)"),
-        PPSTRESU=c("mL/hr/kg", "mL/kg")
-      )
+        PPSTRESU=c("mL/kg/hr", "mL/kg")
+      ),
+      auto_convert = FALSE
     )
   expect_equal(
-    unique(automatic_conversion$conversion_factor[automatic_conversion$PPSTRESU %in% "mL/hr/kg"]),
+    unique(automatic_conversion$conversion_factor[automatic_conversion$PPSTRESU %in% "mL/kg/hr"]),
     1e6,
     tolerance=.Machine$double.eps
   )
@@ -53,7 +54,7 @@ test_that("unit conversion tables are created correctly", {
     tolerance=.Machine$double.eps
   )
   expect_equal(
-    unique(automatic_conversion$conversion_factor[!(automatic_conversion$PPSTRESU %in% c("mL/hr/kg", "mL/kg"))]),
+    unique(automatic_conversion$conversion_factor[!(automatic_conversion$PPSTRESU %in% c("mL/kg/hr", "mL/kg"))]),
     1
   )
 
@@ -63,14 +64,14 @@ test_that("unit conversion tables are created correctly", {
       # Convert clearance and volume units to molar units (assuming
       conversions=data.frame(
         PPORRESU=c("mg/L", "(mg/kg)/(hr*mg/L)", "(mg/kg)/(mg/L)"),
-        PPSTRESU=c("mmol/L", "mL/hr/kg", "mL/kg"),
+        PPSTRESU=c("mmol/L", "mL/kg/hr", "mL/kg"),
         # Manual conversion of concentration units from ng/mL to mmol/L (assuming
         # a molecular weight of 138.121 g/mol)
         conversion_factor=c(1/138.121, NA, NA)
       )
     )
   expect_equal(
-    unique(mixed_conversion$conversion_factor[mixed_conversion$PPSTRESU %in% "mL/hr/kg"]),
+    unique(mixed_conversion$conversion_factor[mixed_conversion$PPSTRESU %in% "mL/kg/hr"]),
     1000,
     tolerance=1e-10
   )
@@ -85,7 +86,7 @@ test_that("unit conversion tables are created correctly", {
     tolerance=1e-10
   )
   expect_equal(
-    unique(mixed_conversion$conversion_factor[!(mixed_conversion$PPSTRESU %in% c("mL/hr/kg", "mL/kg", "mmol/L"))]),
+    unique(mixed_conversion$conversion_factor[!(mixed_conversion$PPSTRESU %in% c("mL/kg/hr", "mL/kg", "mmol/L"))]),
     1
   )
 })
@@ -228,7 +229,7 @@ test_that("Use preferred units (#197)", {
   prep <-
     pknca_units_table(
       concu = "ng/mL", doseu = "mg/kg", timeu = "hr", amountu = "mg",
-      amountu_pref = "kg"
+      amountu_pref = "kg", auto_convert = FALSE
     )
   expect_equal(prep$conversion_factor[prep$PPTESTCD == "clr.inf.obs"], 1e-6)
 
@@ -450,7 +451,7 @@ test_that("pknca_units_table for PKNCAdata", {
     doseu = "mg"
   )
   o_data <- PKNCAdata(o_conc, o_dose)
-  units_table <- expect_no_error(pknca_units_table(o_data))
+  units_table <- expect_no_error(pknca_units_table(o_data, auto_convert = FALSE))
   expect_equal(
     units_table[units_table$PPTESTCD == "cmax.dn",],
     data.frame(
@@ -1238,7 +1239,8 @@ test_that("the same conversions give the same units in one table and in a table 
   units_clr <-
     pknca_units_table(
       concu = "ng/mL", amountu = "mg", timeu = "hr",
-      conversions = data.frame(PPORRESU = "mg", PPSTRESU = "ug")
+      conversions = data.frame(PPORRESU = "mg", PPSTRESU = "ug"),
+      auto_convert = FALSE
     )
   clr_single <- clr_layout_results(units_clr)
   expect_equal(clr_single$PPSTRES, 350/144 * 1000)
@@ -1248,7 +1250,8 @@ test_that("the same conversions give the same units in one table and in a table 
   units_clr_auc <-
     pknca_units_table(
       concu = "ng/mL", amountu = "mg", timeu = "hr",
-      conversions = data.frame(PPORRESU = "hr*ng/mL", PPSTRESU = "hr*ug/mL")
+      conversions = data.frame(PPORRESU = "hr*ng/mL", PPSTRESU = "hr*ug/mL"),
+      auto_convert = FALSE
     )
   clr_auc_single <- clr_layout_results(units_clr_auc)
   expect_equal(clr_auc_single$PPSTRES, 350/0.144)
@@ -1258,7 +1261,8 @@ test_that("the same conversions give the same units in one table and in a table 
   units_f <-
     pknca_units_table(
       concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
-      conversions = data.frame(PPORRESU = "mg", PPSTRESU = "ug")
+      conversions = data.frame(PPORRESU = "mg", PPSTRESU = "ug"),
+      auto_convert = FALSE
     )
   f_single <- f_layout_results(units_f)
   expect_equal(f_layout_results(units_per_group(units_f, "treatment", c("iv", "oral"))), f_single)
@@ -1278,7 +1282,8 @@ test_that("a table without group columns composes only the results that name a r
   units_clr <-
     pknca_units_table(
       concu = "ng/mL", amountu = "mg", timeu = "hr",
-      conversions = data.frame(PPORRESU = "mg", PPSTRESU = "ug")
+      conversions = data.frame(PPORRESU = "mg", PPSTRESU = "ug"),
+      auto_convert = FALSE
     )
   # A renal clearance within one interval names no reference:  the table is
   # used as it is
@@ -1300,7 +1305,8 @@ test_that("a table without group columns composes only the results that name a r
   units_clr_auc <-
     pknca_units_table(
       concu = "ng/mL", amountu = "mg", timeu = "hr",
-      conversions = data.frame(PPORRESU = "hr*ng/mL", PPSTRESU = "hr*ug/mL")
+      conversions = data.frame(PPORRESU = "hr*ng/mL", PPSTRESU = "hr*ug/mL"),
+      auto_convert = FALSE
     )
   composed_auc <- pknca_units_table_compose_single(units_clr_auc, result_ref)
   row_auc_own <- composed_auc[composed_auc$PPTESTCD == "clr.last" & is.na(composed_auc$PCSPEC_ref), ]
@@ -1342,11 +1348,19 @@ test_that("a collected volume converts to a volume unit", {
   units_pref <-
     pknca_units_table(
       concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "h",
-      amountu_pref = "ug", concu_pref = "ng/mL"
+      amountu_pref = "ug", concu_pref = "ng/mL", auto_convert = FALSE
     )
   row_volpk_pref <- units_pref[units_pref$PPTESTCD == "volpk", ]
   expect_equal(row_volpk_pref$PPSTRESU, "ug/(ng/mL)")
   expect_equal(row_volpk_pref$conversion_factor, 0.001)
+  # With automatic conversion, the collected volume is in "L" instead
+  units_pref_auto <-
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "h",
+      amountu_pref = "ug", concu_pref = "ng/mL"
+    )
+  expect_equal(units_pref_auto$PPSTRESU[units_pref_auto$PPTESTCD == "volpk"], "L")
+  expect_equal(units_pref_auto$conversion_factor[units_pref_auto$PPTESTCD == "volpk"], 0.001)
 })
 
 test_that("volpk is reported in the collected volume units", {
@@ -1404,4 +1418,323 @@ test_that("without a volume, no column is taken for the volume", {
   o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 2, cmax = TRUE))
   res <- as.data.frame(pk.nca(o_data))
   expect_equal(res$PPORRES, 2)
+})
+
+test_that("volumes, clearances, collected volumes, and fe convert automatically to conventional units", {
+  skip_if_not_installed("units")
+  units <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "hr")
+  expected <-
+    list(
+      volume = c("L", 1000),
+      clearance = c("L/hr", 1000),
+      renal_clearance = c("L/hr", 0.001),
+      collected_volume = c("L", 0.001),
+      amount_dose = c("fraction", 1e-6)
+    )
+  # Every parameter of each unit type gets the conventional units
+  for (current_type in names(expected)) {
+    for (current_param in pknca_find_units_param(current_type)) {
+      row <- units[units$PPTESTCD == current_param, ]
+      expect_equal(row$PPSTRESU, expected[[current_type]][1], info = current_param)
+      expect_equal(row$conversion_factor, as.numeric(expected[[current_type]][2]), info = current_param)
+    }
+  }
+  # No other parameter is converted
+  other <- units[!(units$PPTESTCD %in% unlist(lapply(names(expected), pknca_find_units_param))), ]
+  expect_equal(other$PPSTRESU, other$PPORRESU)
+  expect_equal(unique(other$conversion_factor), 1)
+})
+
+test_that("a dose per kg gives volumes in mL/kg and clearances in mL/kg/<time>", {
+  skip_if_not_installed("units")
+  units <- pknca_units_table(concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr")
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "vz.inf.obs"], "mL/kg")
+  expect_equal(units$conversion_factor[units$PPTESTCD == "vz.inf.obs"], 1e6)
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "cl.inf.obs"], "mL/kg/hr")
+  expect_equal(units$conversion_factor[units$PPTESTCD == "cl.inf.obs"], 1e6)
+  # The amount excreted is not per kg, so renal clearance is in L/hr
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "clr.last"], "L/hr")
+  expect_equal(units$conversion_factor[units$PPTESTCD == "clr.last"], 1000)
+  # Nor is the collected volume
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "volpk"], "L")
+  expect_equal(units$conversion_factor[units$PPTESTCD == "volpk"], 1000)
+  # An amount over a dose per kg is not a fraction
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "fe"], "mg/(mg/kg)")
+  expect_equal(units$conversion_factor[units$PPTESTCD == "fe"], 1)
+  # The preferred dose units decide whether the dose is per kg
+  units_pref <- pknca_units_table(concu = "ng/mL", doseu = "mg/kg", timeu = "hr", doseu_pref = "ug/kg")
+  expect_equal(units_pref$PPSTRESU[units_pref$PPTESTCD == "vz.inf.obs"], "mL/kg")
+  expect_equal(units_pref$conversion_factor[units_pref$PPTESTCD == "vz.inf.obs"], 1e6)
+})
+
+test_that("automatic clearance units use the time units, and the preferred time units first", {
+  skip_if_not_installed("units")
+  units_timeu <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "min")
+  expect_equal(units_timeu$PPSTRESU[units_timeu$PPTESTCD == "cl.inf.obs"], "L/min")
+  expect_equal(units_timeu$conversion_factor[units_timeu$PPTESTCD == "cl.inf.obs"], 1000)
+  expect_equal(units_timeu$PPSTRESU[units_timeu$PPTESTCD == "clr.last"], "L/min")
+  # Per kg, the time comes last:  mL/kg/<time>
+  units_kg_timeu <- pknca_units_table(concu = "ng/mL", doseu = "mg/kg", timeu = "min")
+  expect_equal(units_kg_timeu$PPSTRESU[units_kg_timeu$PPTESTCD == "cl.inf.obs"], "mL/kg/min")
+  expect_equal(units_kg_timeu$conversion_factor[units_kg_timeu$PPTESTCD == "cl.inf.obs"], 1e6)
+  units_kg_pref <- pknca_units_table(concu = "ng/mL", doseu = "mg/kg", timeu = "hr", timeu_pref = "min")
+  expect_equal(units_kg_pref$PPSTRESU[units_kg_pref$PPTESTCD == "cl.inf.obs"], "mL/kg/min")
+  expect_equal(units_kg_pref$conversion_factor[units_kg_pref$PPTESTCD == "cl.inf.obs"], 1e6/60)
+  units <- pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr", timeu_pref = "min")
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "cl.inf.obs"], "L/min")
+  expect_equal(units$conversion_factor[units$PPTESTCD == "cl.inf.obs"], 1000/60)
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "tmax"], "min")
+  # Without time units, clearances are not converted and volumes still are
+  units_no_time <- pknca_units_table(concu = "ng/mL", doseu = "mg")
+  expect_equal(units_no_time$PPSTRESU[units_no_time$PPTESTCD == "vz.inf.obs"], "L")
+  expect_equal(units_no_time$PPSTRESU[units_no_time$PPTESTCD == "cl.inf.obs"], NA_character_)
+})
+
+test_that("preferred volume units set the volume part of the automatic units", {
+  skip_if_not_installed("units")
+  # Without collected volumes
+  units <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr", volumeu_pref = "mL")
+  expected <-
+    data.frame(
+      PPTESTCD = c("vz.inf.obs", "cl.inf.obs", "clr.last", "fe"),
+      PPSTRESU = c("mL", "mL/hr", "mL/hr", "fraction"),
+      conversion_factor = c(1e6, 1e6, 1e6, 1)
+    )
+  actual <- units[match(expected$PPTESTCD, units$PPTESTCD), names(expected)]
+  rownames(actual) <- NULL
+  expect_equal(actual, expected)
+  # The collected volume converts to the same units; with amountu equal to
+  # doseu, it shares its units with the volume of distribution
+  expect_equal(units$PPORRESU[units$PPTESTCD == "volpk"], "mg/(ng/mL)")
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "volpk"], "mL")
+  expect_equal(units$conversion_factor[units$PPTESTCD == "volpk"], 1e6)
+  # A dose per kg, with preferred time units:  renal clearance is not per kg
+  units_kg <-
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr", timeu_pref = "min", volumeu_pref = "L"
+    )
+  expect_equal(units_kg$PPSTRESU[units_kg$PPTESTCD == "vz.inf.obs"], "L/kg")
+  expect_equal(units_kg$conversion_factor[units_kg$PPTESTCD == "vz.inf.obs"], 1000)
+  expect_equal(units_kg$PPSTRESU[units_kg$PPTESTCD == "cl.inf.obs"], "L/kg/min")
+  expect_equal(units_kg$conversion_factor[units_kg$PPTESTCD == "cl.inf.obs"], 1000/60)
+  expect_equal(units_kg$PPSTRESU[units_kg$PPTESTCD == "clr.last"], "L/min")
+  expect_equal(units_kg$conversion_factor[units_kg$PPTESTCD == "clr.last"], 1000/60)
+  expect_equal(units_kg$PPSTRESU[units_kg$PPTESTCD == "volpk"], "L")
+  expect_equal(units_kg$conversion_factor[units_kg$PPTESTCD == "volpk"], 1000)
+  # The other preferred units do not change the automatic targets
+  units_other_pref <-
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      concu_pref = "ug/mL", amountu_pref = "ug", doseu_pref = "ug", volumeu_pref = "mL"
+    )
+  expect_equal(units_other_pref$PPSTRESU[match(expected$PPTESTCD, units_other_pref$PPTESTCD)], expected$PPSTRESU)
+  # A given conversion still replaces the automatic one
+  units_given <-
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", timeu = "hr", volumeu_pref = "mL",
+      conversions = data.frame(PPORRESU = "mg/(ng/mL)", PPSTRESU = "L")
+    )
+  expect_equal(units_given$PPSTRESU[units_given$PPTESTCD == "vz.inf.obs"], "L")
+  expect_equal(units_given$conversion_factor[units_given$PPTESTCD == "vz.inf.obs"], 1000)
+  expect_equal(units_given$PPSTRESU[units_given$PPTESTCD == "cl.inf.obs"], "mL/hr")
+  # From PKNCAconc(), without collected volumes
+  o_conc <-
+    PKNCAconc(
+      data.frame(id = 1, time = 0:2, conc = c(0, 2, 1)), conc ~ time | id,
+      concu = "ng/mL", timeu = "hr", volumeu_pref = "mL"
+    )
+  o_dose <- PKNCAdose(data.frame(id = 1, time = 0, dose = 1), dose ~ time | id, doseu = "mg")
+  o_data <- PKNCAdata(o_conc, o_dose)
+  expect_equal(o_data$units$PPSTRESU[o_data$units$PPTESTCD == "vz.inf.obs"], "mL")
+  expect_equal(o_data$units$PPSTRESU[o_data$units$PPTESTCD == "cl.inf.obs"], "mL/hr")
+  # PKNCAconc() takes it alone; there are no original volume units
+  expect_equal(o_conc$units[["volumeu_pref"]], "mL", ignore_attr = TRUE)
+  expect_null(o_conc$units[["volumeu"]])
+  expect_null(o_conc$columns[["volumeu"]])
+  # The other preferred units still need their original units
+  expect_error(
+    PKNCAconc(data.frame(id = 1, time = 0:2, conc = c(0, 2, 1)), conc ~ time | id, concu_pref = "ug/mL"),
+    class = "pknca_error_pref_units_without_orig"
+  )
+  # End to end, with urine:  volpk, ae, and clr in mL
+  d_urine <- data.frame(id = 1, time = c(4, 8), duration = 4, conc = c(100, 50), vol = c(1, 2))
+  o_urine <-
+    PKNCAconc(
+      d_urine, conc ~ time | id, volume = "vol", duration = "duration",
+      concu = "ng/mL", amountu = "ng", timeu = "hr", volumeu_pref = "mL"
+    )
+  res <-
+    as.data.frame(pk.nca(PKNCAdata(o_urine, o_dose, intervals = data.frame(start = 0, end = 8, volpk = TRUE))))
+  expect_equal(res$PPORRES[res$PPTESTCD == "volpk"], 3)
+  expect_equal(res$PPORRESU[res$PPTESTCD == "volpk"], "ng/(ng/mL)")
+  expect_equal(res$PPSTRES[res$PPTESTCD == "volpk"], 3)
+  expect_equal(res$PPSTRESU[res$PPTESTCD == "volpk"], "mL")
+})
+
+test_that("preferred volume units are ignored, with a warning, without automatic conversion", {
+  skip_if_not_installed("units")
+  expect_warning(
+    units <-
+      pknca_units_table(
+        concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr", volumeu_pref = "mL", auto_convert = FALSE
+      ),
+    class = "pknca_warning_volumeu_pref_without_auto_convert"
+  )
+  expect_equal(units, pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr", auto_convert = FALSE))
+  # Once from PKNCAdata(), however many unit sets there are
+  o_conc <-
+    PKNCAconc(
+      data.frame(id = rep(1:2, each = 3), time = rep(0:2, 2), conc = c(0, 2, 1), cu = rep(c("ng/mL", "ug/L"), each = 3)),
+      conc ~ time | id, concu = "cu", timeu = "hr", volumeu_pref = "mL"
+    )
+  o_dose <- PKNCAdose(data.frame(id = 1:2, time = 0, dose = 1), dose ~ time | id, doseu = "mg")
+  seen <- new.env(parent = emptyenv())
+  seen$warnings <- character()
+  o_data <-
+    withCallingHandlers(
+      PKNCAdata(o_conc, o_dose, options = list(auto_convert_units = FALSE)),
+      pknca_warning_volumeu_pref_without_auto_convert = function(w) {
+        seen$warnings <- c(seen$warnings, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+  expect_length(seen$warnings, 1)
+  # Two unit sets, and neither volumes nor clearances are converted
+  expect_equal(sort(unique(o_data$units$PPORRESU[o_data$units$PPTESTCD == "cmax"])), c("ng/mL", "ug/L"))
+  mask_vol_cl <- o_data$units$PPTESTCD %in% c("vz.inf.obs", "cl.inf.obs")
+  expect_equal(sum(mask_vol_cl), 4)
+  expect_equal(o_data$units$PPSTRESU[mask_vol_cl], o_data$units$PPORRESU[mask_vol_cl])
+})
+
+test_that("preferred volume units must be a volume", {
+  skip_if_not_installed("units")
+  for (current_auto in c(TRUE, FALSE)) {
+    expect_error(
+      pknca_units_table(
+        concu = "ng/mL", doseu = "mg", timeu = "hr", volumeu_pref = "kg", auto_convert = current_auto
+      ),
+      class = "pknca_error_units_volumeu_pref_not_volume",
+      info = current_auto
+    )
+  }
+  expect_error(
+    pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr", volumeu_pref = "mL/kg"),
+    regexp = "`volumeu_pref` must be a unit of volume, not 'mL/kg'",
+    class = "pknca_error_units_volumeu_pref_not_volume"
+  )
+  # PKNCAconc() checks it, too, so a units table given to PKNCAdata() does not
+  # hide it
+  expect_error(
+    PKNCAconc(data.frame(id = 1, time = 0:2, conc = c(0, 2, 1)), conc ~ time | id, volumeu_pref = "mg"),
+    class = "pknca_error_units_volumeu_pref_not_volume"
+  )
+})
+
+test_that("given conversions and preferred units interact with automatic ones as documented", {
+  skip_if_not_installed("units")
+  # A given conversion replaces the automatic one for its units
+  units <-
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", timeu = "hr",
+      conversions = data.frame(PPORRESU = "mg/(ng/mL)", PPSTRESU = "mL")
+    )
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "vz.inf.obs"], "mL")
+  expect_equal(units$conversion_factor[units$PPTESTCD == "vz.inf.obs"], 1e6)
+  expect_equal(units$PPSTRESU[units$PPTESTCD == "cl.inf.obs"], "L/hr")
+  # ... also with preferred units
+  units_pref <-
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", timeu = "hr", concu_pref = "ug/mL",
+      conversions = data.frame(PPORRESU = "mg/(ng/mL)", PPSTRESU = "mL")
+    )
+  expect_equal(units_pref$PPSTRESU[units_pref$PPTESTCD == "vz.inf.obs"], "mL")
+  expect_equal(units_pref$PPSTRESU[units_pref$PPTESTCD == "cmax"], "ug/mL")
+  # ... and with preferred units that leave the given units as they are
+  units_time_pref <-
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", timeu = "hr", timeu_pref = "min",
+      conversions = data.frame(PPORRESU = "mg/(ng/mL)", PPSTRESU = "mL")
+    )
+  expect_equal(units_time_pref$PPSTRESU[units_time_pref$PPTESTCD == "vz.inf.obs"], "mL")
+  expect_equal(units_time_pref$conversion_factor[units_time_pref$PPTESTCD == "vz.inf.obs"], 1e6)
+  expect_equal(units_time_pref$PPSTRESU[units_time_pref$PPTESTCD == "cl.inf.obs"], "L/min")
+  expect_equal(units_time_pref$PPSTRESU[units_time_pref$PPTESTCD == "tmax"], "min")
+  # An automatic conversion replaces the units composed from preferred units
+  units_pref_only <- pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr", concu_pref = "ug/mL")
+  expect_equal(units_pref_only$PPSTRESU[units_pref_only$PPTESTCD == "vz.inf.obs"], "L")
+  expect_equal(units_pref_only$conversion_factor[units_pref_only$PPTESTCD == "vz.inf.obs"], 1000)
+})
+
+test_that("automatic conversion can be turned off", {
+  units <- pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr", auto_convert = FALSE)
+  expect_equal(names(units), c("PPORRESU", "PPTESTCD"))
+  expect_error(
+    pknca_units_table(concu = "ng/mL", auto_convert = NA),
+    regexp = "auto_convert"
+  )
+  old_auto <- PKNCA.options("auto_convert_units")
+  withr::defer(PKNCA.options(auto_convert_units = old_auto))
+  PKNCA.options(auto_convert_units = FALSE)
+  expect_equal(names(pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr")), c("PPORRESU", "PPTESTCD"))
+  PKNCA.options(auto_convert_units = old_auto)
+  expect_error(PKNCA.options(auto_convert_units = "yes"))
+  # In PKNCAdata(), through its options
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2, 4), conc = c(0, 4, 2, 1))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, concu = "ng/mL", timeu = "hr")
+  o_dose <- PKNCAdose(data.frame(subject = 1, time = 0, dose = 1), dose ~ time | subject, doseu = "mg")
+  o_data_off <- PKNCAdata(o_conc, o_dose, options = list(auto_convert_units = FALSE))
+  expect_false("PPSTRESU" %in% names(o_data_off$units))
+  skip_if_not_installed("units")
+  o_data_on <- PKNCAdata(o_conc, o_dose)
+  expect_equal(o_data_on$units$PPSTRESU[o_data_on$units$PPTESTCD == "cl.inf.obs"], "L/hr")
+})
+
+test_that("units that do not convert, or that another parameter shares, are left alone", {
+  skip_if_not_installed("units")
+  # A dose per m^2 is not per kg, and its volumes and clearances do not convert
+  # to "L" or "L/hr"; nothing else is converted either
+  units <- pknca_units_table(concu = "ng/mL", doseu = "mg/m^2", timeu = "hr")
+  expect_equal(names(units), c("PPORRESU", "PPTESTCD"))
+  units_m2 <- pknca_units_table(concu = "ng/mL", doseu = "mg/m^2", timeu = "hr", timeu_pref = "min")
+  expect_equal(units_m2$PPSTRESU[units_m2$PPTESTCD == "vz.inf.obs"], "(mg/m^2)/(ng/mL)")
+  expect_equal(units_m2$conversion_factor[units_m2$PPTESTCD == "vz.inf.obs"], 1)
+  # Units that a parameter outside the automatic types shares are not converted,
+  # since converting them for fe would convert cmax.dn too
+  units_shared <- data.frame(PPTESTCD = c("fe", "cmax.dn"), PPORRESU = "ng/mg")
+  expect_equal(nrow(pknca_units_auto_conversions(units_shared, doseu = "mg", timeu = "hr")), 0)
+  expect_equal(
+    pknca_units_auto_conversions(units_shared[1, ], doseu = "mg", timeu = "hr"),
+    data.frame(PPORRESU = "ng/mg", PPSTRESU = "fraction", conversion_factor = 1e-6)
+  )
+  # Clearance and renal clearance share units when the amount and dose units
+  # are the same, and both convert
+  units_same <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr")
+  expect_equal(units_same$PPORRESU[units_same$PPTESTCD == "clr.last"], "mg/(hr*ng/mL)")
+  for (current_param in c("cl.inf.obs", "clr.last")) {
+    expect_equal(units_same$PPSTRESU[units_same$PPTESTCD == current_param], "L/hr", info = current_param)
+    expect_equal(units_same$conversion_factor[units_same$PPTESTCD == current_param], 1000, info = current_param)
+  }
+  # Units shared by types with different targets are not converted either
+  units_mixed <- data.frame(PPTESTCD = c("fe", "vz.inf.obs"), PPORRESU = "mg/mg")
+  expect_equal(nrow(pknca_units_auto_conversions(units_mixed, doseu = "mg", timeu = "hr")), 0)
+})
+
+test_that("pk.nca() reports volumes and clearances in the automatic units", {
+  skip_if_not_installed("units")
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2, 4, 8), conc = c(0, 40, 20, 10, 5))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, concu = "ng/mL", timeu = "hr")
+  o_dose <- PKNCAdose(data.frame(subject = 1, time = 0, dose = 1), dose ~ time | subject, doseu = "mg")
+  o_data <-
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE, cl.inf.obs = TRUE, vz.inf.obs = TRUE)
+    )
+  res <- as.data.frame(pk.nca(o_data))
+  for (current_param in c("cl.inf.obs", "vz.inf.obs")) {
+    row <- res[res$PPTESTCD == current_param, ]
+    expect_equal(row$PPSTRES, row$PPORRES * 1000, info = current_param)
+  }
+  expect_equal(res$PPSTRESU[res$PPTESTCD == "cl.inf.obs"], "L/hr")
+  expect_equal(res$PPSTRESU[res$PPTESTCD == "vz.inf.obs"], "L")
+  expect_equal(res$PPSTRESU[res$PPTESTCD == "cmax"], "ng/mL")
 })

@@ -501,7 +501,7 @@ test_that("a linked secondary result is given units", {
 # The unit arguments of PKNCAconc() name DATA COLUMNS here (concu = "conc_units"
 # reads each row's units from the conc_units column), which is how units are
 # stratified per group; a value with no matching column is the unit itself.
-o_data_units_sec <- function(plasma_concu, subjects = 1) {
+o_data_units_sec <- function(plasma_concu, subjects = 1, auto_convert_units = TRUE) {
   d_conc_u <- do.call(rbind, lapply(subjects, function(s) transform(d_conc_sec, subject = s)))
   d_conc_u$conc_units <- ifelse(d_conc_u$PCSPEC %in% "plasma", plasma_concu, "mg/L")
   d_conc_u$time_units <- "hr"
@@ -511,14 +511,17 @@ o_data_units_sec <- function(plasma_concu, subjects = 1) {
       d_conc_u, conc~time|PCSPEC+subject, volume = "vol",
       concu = "conc_units", timeu = "time_units", amountu = "amount_units"
     )
-  PKNCAdata(o_conc_u, intervals = intervals_sec, options = list(auc.method = "linear"))
+  PKNCAdata(
+    o_conc_u, intervals = intervals_sec,
+    options = list(auc.method = "linear", auto_convert_units = auto_convert_units)
+  )
 }
 
 # 6.4-1: a renal clearance divides a urine amount by a plasma AUC, so its units
 # name the plasma group's concentration and not the urine group's
 test_that("a secondary result takes its units from the groups its values came from", {
   skip_if_not_installed("units")
-  expect_no_warning(res <- pk.nca(o_data_units_sec("ng/mL")))
+  expect_no_warning(res <- pk.nca(o_data_units_sec("ng/mL", auto_convert_units = FALSE)))
   d_res <- as.data.frame(res)
   # The value is the raw quotient:  nothing is converted to make one group's
   # units fit a value that did not come from one group
@@ -527,6 +530,15 @@ test_that("a secondary result takes its units from the groups its values came fr
   # The composite is not dimensionless, so it is its own standardized unit
   expect_equal(d_res$PPSTRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*ng/mL)")
   expect_equal(d_res$PPSTRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
+  # With automatic conversion, the composed renal clearance is in "L/hr", as
+  # it is with the same units in both groups
+  d_res_auto <- as.data.frame(pk.nca(o_data_units_sec("ng/mL")))
+  expect_equal(d_res_auto$PPORRESU[d_res_auto$PPTESTCD %in% "clr.last"], "mg/(hr*ng/mL)")
+  expect_equal(d_res_auto$PPSTRESU[d_res_auto$PPTESTCD %in% "clr.last"], "L/hr")
+  expect_equal(d_res_auto$PPSTRES[d_res_auto$PPTESTCD %in% "clr.last"], 350/144 * 1000)
+  d_res_same <- as.data.frame(pk.nca(o_data_units_sec("mg/L")))
+  expect_equal(d_res_same$PPSTRESU[d_res_same$PPTESTCD %in% "clr.last"], "L/hr")
+  expect_equal(d_res_same$PPSTRES[d_res_same$PPTESTCD %in% "clr.last"], d_res_same$PPORRES[d_res_same$PPTESTCD %in% "clr.last"])
   # ... and each source keeps the units of the group it was calculated in
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "auclast"], 144)
   expect_equal(d_res$PPORRESU[d_res$PPTESTCD %in% "auclast"], "hr*ng/mL")
@@ -640,8 +652,10 @@ test_that("a secondary result in units that do not reconcile is still reported",
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
   expect_equal(d_res$PPORRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*IU/mL)")
   expect_true(is.na(d_res$exclude[d_res$PPTESTCD %in% "clr.last"]))
-  # Nothing in these units reduces to a fraction, so nothing standardizes
-  expect_false("PPSTRESU" %in% names(d_res))
+  # Nothing in these units reduces to a fraction or to "L/hr", so the renal
+  # clearance is reported as it is
+  expect_equal(d_res$PPSTRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*IU/mL)")
+  expect_equal(d_res$PPSTRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "ae"], 350)
 })
 
@@ -686,7 +700,8 @@ test_that("a bioavailability across incompatible dose units keeps composite unit
   expect_equal(d_f$PPORRES, (24.5/50)/(41/100))
   expect_equal(d_f$PPORRESU, "((hr*ng/mL)/(mg/kg))/((hr*ng/mL)/mg)")
   # mg and mg/kg are not the same dimension, so the quotient is not a fraction
-  expect_false("PPSTRESU" %in% names(d_res))
+  expect_equal(d_f$PPSTRESU, "((hr*ng/mL)/(mg/kg))/((hr*ng/mL)/mg)")
+  expect_equal(d_f$PPSTRES, (24.5/50)/(41/100))
   expect_equal(d_f$treatment_ref, "ref")
 })
 
@@ -706,7 +721,10 @@ test_that("preferred units reach the composed units of a secondary parameter", {
       concu = "conc_units", timeu = "hr", amountu = "amount_units", timeu_pref = "day"
     )
   o_data_u <-
-    PKNCAdata(o_conc_u, intervals = intervals_sec, options = list(auc.method = "linear"))
+    PKNCAdata(
+      o_conc_u, intervals = intervals_sec,
+      options = list(auc.method = "linear", auto_convert_units = FALSE)
+    )
   d_res <- as.data.frame(pk.nca(o_data_u))
   mask_clr <- d_res$PPTESTCD %in% "clr.last"
   expect_equal(d_res$PPORRES[mask_clr], 350/144)
@@ -714,6 +732,12 @@ test_that("preferred units reach the composed units of a secondary parameter", {
   # A day is 24 hours, so the same clearance per day is 24 times the number
   expect_equal(d_res$PPSTRESU[mask_clr], "mg/(day*ng/mL)")
   expect_equal(d_res$PPSTRES[mask_clr], 350/144*24)
+  # Automatic conversion gives L/day:  24 times per day, and 1000 mL/L
+  o_data_auto <- PKNCAdata(o_conc_u, intervals = intervals_sec, options = list(auc.method = "linear"))
+  d_res_auto <- as.data.frame(pk.nca(o_data_auto))
+  mask_clr_auto <- d_res_auto$PPTESTCD %in% "clr.last"
+  expect_equal(d_res_auto$PPSTRESU[mask_clr_auto], "L/day")
+  expect_equal(d_res_auto$PPSTRES[mask_clr_auto], 350/144*24*1000)
 })
 
 # 6.4-7: the units table keys the reference side on the columns its minimal
@@ -796,7 +820,7 @@ test_that("a units table without reference columns describes results by their ow
 # The reference columns are extra result columns that every reporting path
 # ignores
 test_that("summary() and the CDISC output ignore the reference group columns", {
-  res <- pk.nca(o_data_units_sec("ng/mL"))
+  res <- pk.nca(o_data_units_sec("ng/mL", auto_convert_units = FALSE))
   d_summary <- as.data.frame(summary(res))
   expect_false(any(grepl("_ref$", names(d_summary))))
   # The summary heads each column with the parameter's pretty name and units,

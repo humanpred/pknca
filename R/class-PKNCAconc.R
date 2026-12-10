@@ -133,13 +133,18 @@ PKNCAconc.tbl_df <- function(data, ...) {
 #' @param concu_pref,amountu_pref,timeu_pref Preferred units for reporting (not
 #'   column names).  For a date-time time column, the times are converted
 #'   directly to `timeu_pref`, which then is also `timeu`.
+#' @param volumeu_pref Preferred volume units for reporting (not a column
+#'   name):  with automatic unit conversion, the volume part of the volume,
+#'   clearance, and collected volume (`volpk`) units (see
+#'   [pknca_units_table()]).  It must be a volume.
 #' @export
 PKNCAconc.data.frame <- function(data, formula, subject,
                                  time.nominal, exclude = NULL, duration, volume,
                                  exclude_half.life, include_half.life, lloq,
                                  frac_unbound, sparse = FALSE, ...,
                                  concu = NULL, amountu = NULL, timeu = NULL,
-                                 concu_pref = NULL, amountu_pref = NULL, timeu_pref = NULL) {
+                                 concu_pref = NULL, amountu_pref = NULL, timeu_pref = NULL,
+                                 volumeu_pref = NULL) {
   # The data must have... data
   if (nrow(data) == 0) {
     rlang::abort("data must have at least one row.", class = "pknca_error_data_no_rows")
@@ -296,11 +301,15 @@ PKNCAconc.data.frame <- function(data, formula, subject,
   }
 
   # Unit handling
+  pknca_units_assert_volume(volumeu_pref)
   ret <-
     pknca_set_units(
       ret,
       units_orig = list(concu = concu, amountu = amountu, timeu = timeu),
-      units_pref = list(concu_pref = concu_pref, amountu_pref = amountu_pref, timeu_pref = timeu_pref)
+      units_pref = list(
+        concu_pref = concu_pref, amountu_pref = amountu_pref, timeu_pref = timeu_pref,
+        volumeu_pref = volumeu_pref
+      )
     )
   assert_PKNCAconc(ret)
 }

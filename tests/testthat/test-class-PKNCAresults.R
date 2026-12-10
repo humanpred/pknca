@@ -301,11 +301,14 @@ test_that("units work for calculations and summaries with one set of units acros
   o_data <- PKNCAdata(o_conc, o_dose)
   o_result <- pk.nca(o_data)
 
-  d_units_orig <- pknca_units_table(concu="ng/mL", doseu="mg", amountu="mg", timeu="hr")
+  # Without automatic conversion, the summaries with and without units have
+  # the same values
+  d_units_orig <- pknca_units_table(concu="ng/mL", doseu="mg", amountu="mg", timeu="hr", auto_convert = FALSE)
   d_units_std <-
     pknca_units_table(
       concu="ng/mL", doseu="mg", amountu="mg", timeu="hr",
-      conversions=data.frame(PPORRESU="ng/mL", PPSTRESU="mg/mL")
+      conversions=data.frame(PPORRESU="ng/mL", PPSTRESU="mg/mL"),
+      auto_convert = FALSE
     )
   o_data_orig <- PKNCAdata(o_conc, o_dose, units=d_units_orig)
   o_result_units_orig <- pk.nca(o_data_orig)
