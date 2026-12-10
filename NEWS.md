@@ -1727,7 +1727,6 @@ the generated intervals:
 
 ## Bug fixes
 
-<<<<<<< HEAD
 * `pk.nca()` no longer stops when manually-selected half-life points
   (`include_half.life`) give a `lambda.z` that is not positive (@SAUMYARSH,
   #719).  `pk.calc.half.life()` now gives `lambda.z` as `NA` in that case,
@@ -2160,7 +2159,17 @@ the generated intervals:
   `aucint.last` and `aucint.all` now equal `auclast` and `aucall`, and
   `aucint.inf.obs` and `aucint.inf.pred` extrapolate the region after Tlast with
   the half-life.  When no dosing data are given, the calculation falls back to
-  the previous behavior of interpolating across the whole profile (#508).
+  interpolating across the whole profile, except that `aucint.last` adds no
+  area after Tlast (see the next bullet) (#508).
+
+* Without dosing data, `aucint.last` adds no area after Tlast (@ashjindal96,
+  #783).  Before, an interval ending at a zero
+  concentration measured after Tlast included the area down to that zero, and
+  an interval entirely after Tlast gave `NaN`.  With concentrations of 0, 5,
+  9, 12, 10, 5, 1.6, and 0 at 0, 0.5, 1, 2, 4, 8, 12, and 24 hours,
+  `aucint.last` over 0 to 24 hours is 77.98, equal to `auclast` (it was 87.58,
+  equal to `aucall`), and over 14 to 20 hours it is 0 (it was `NaN`).
+  `aucint.all` does not change.
 
 * Only the start and end of an `aucint` or `aumcint` interval are estimated.  A
   dose within the interval is integrated across using the concentrations
