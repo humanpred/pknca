@@ -12,8 +12,9 @@
 #   route        the parameters downstream of `c0` plus those needing a dose
 #                duration are the intravenous family
 #   dosing       the parameters downstream of an extrapolation to infinity are
-#                single-dose; the ones downstream of the multiple-dose seeds
-#                are multiple-dose
+#                single-dose; the ones downstream of a parameter that declares
+#                its dosing apply to the dosing it declares (the multiple-dose
+#                seeds, and the steady-state-only interval clearances)
 #   AUC basis    get.parameter.deps() of each AUC
 #
 # What cannot be derived is declared:  the concept lives on the calculation
@@ -134,31 +135,31 @@ classify_routes <- function(all_intervals) {
 }
 
 # Which dosing patterns each parameter applies to.  Declared wins and
-# propagates to everything calculated from the declared parameter, so the small
-# set of multiple-dose seeds carries its whole family.
+# propagates to everything calculated from the declared parameter:  a parameter
+# downstream of declared parameters applies to the dosings that all of them
+# apply to, so a small set of seeds carries its whole family.
 classify_dosing <- function(all_intervals) {
-  declared <-
-    vapply(
-      X = all_intervals,
-      FUN = function(x) !is.null(x$selection$dosing),
-      FUN.VALUE = TRUE
-    )
-  seeds <- names(all_intervals)[declared]
-  multiple_seeds <-
-    seeds[vapply(
-      X = seeds,
-      FUN = function(n) !("single" %in% all_intervals[[n]]$selection$dosing),
-      FUN.VALUE = TRUE
-    )]
-  multiple_family <- deps_union(multiple_seeds, all_intervals)
+  declared <- lapply(X = all_intervals, FUN = function(x) x$selection$dosing)
+  declared <- declared[!vapply(X = declared, FUN = is.null, FUN.VALUE = TRUE)]
+  inherited <- list()
+  for (seed in names(declared)) {
+    for (n in deps_union(seed, all_intervals)) {
+      inherited[[n]] <-
+        if (is.null(inherited[[n]])) {
+          declared[[seed]]
+        } else {
+          intersect(inherited[[n]], declared[[seed]])
+        }
+    }
+  }
   infinity_family <- deps_union(pknca_infinity_roots, all_intervals)
   lapply(
     X = stats::setNames(names(all_intervals), names(all_intervals)),
     FUN = function(n) {
-      if (!is.null(all_intervals[[n]]$selection$dosing)) {
-        all_intervals[[n]]$selection$dosing
-      } else if (n %in% multiple_family) {
-        c("multiple", "steady_state")
+      if (!is.null(declared[[n]])) {
+        declared[[n]]
+      } else if (!is.null(inherited[[n]])) {
+        inherited[[n]]
       } else if (n %in% infinity_family) {
         "single"
       } else {

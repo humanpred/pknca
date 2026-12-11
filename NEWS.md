@@ -363,6 +363,17 @@ the generated intervals:
 
 `auto.interval.method = "legacy"` restores all three.
 
+* The interval clearances (`cl.int.*` and `cl.ivint.*`), and the volumes
+  calculated from them (`vz.int.*`, `vss.int.*`, `vz.ivint.*`, `vss.ivint.*`),
+  apply only at steady state.  Before steady state, the dose divided by the AUC
+  over one dosing interval is larger than the clearance, so
+  `pknca_interval_table()` no longer offers them for `dosing = "multiple"` or
+  `"single"`.  A dosing interval generated before the last dose, such as day 1
+  of a multiple-dose study, reports no clearance; the steady-state interval
+  after the last dose still reports `cl.int.inf.obs`.  A parameter that declares
+  its dosing in `add.interval.col(selection = list(dosing = ...))` now passes
+  that dosing on to the parameters calculated from it (with more than one
+  declared ancestor, the dosings all of them allow) (@billdenney).
 * `choose.auc.intervals()` matches sample times to interval boundaries within a
   tolerance rather than exactly.  A sample drawn a little before its nominal
   time, such as a trough at 167.5 hours or a predose sample at -0.05 hours, now

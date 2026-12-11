@@ -28,7 +28,9 @@ vectors, giving one set of rows per interval.}
 \item{dosing}{Was the drug given once (\code{"single"}), repeatedly without
 assuming steady state (\code{"multiple"}), or repeatedly at steady state
 (\code{"steady_state"})?  Asking for \code{"steady_state"} also gives the parameters
-that apply to any repeated dose.  See \code{\link[=pknca_dosing]{pknca_dosing()}}.}
+that apply to any repeated dose, and adds those that apply only at steady
+state, such as the interval clearances (\verb{cl.int.*}), which before steady
+state would exceed the clearance.  See \code{\link[=pknca_dosing]{pknca_dosing()}}.}
 
 \item{route}{How the drug was given; see \code{\link[=pknca_routes]{pknca_routes()}}.}
 

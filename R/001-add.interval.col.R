@@ -579,7 +579,9 @@ interval_cols_aliases_last <- function(current) {
 #'     \item{`dosing`}{The dosing patterns the parameter applies to (see
 #'       [pknca_dosing()]).  Derived as single-dose for anything calculated
 #'       from an extrapolation to infinity.  A declared value propagates to
-#'       every parameter calculated from this one.}
+#'       every parameter calculated from this one; a parameter calculated from
+#'       more than one parameter with a declared value applies to the dosing
+#'       patterns all of them apply to.}
 #'     \item{`secondary`}{`TRUE` for a parameter that needs inputs from more
 #'       than one profile, such as bioavailability, which compares two
 #'       administrations, or renal clearance, which needs an amount excreted

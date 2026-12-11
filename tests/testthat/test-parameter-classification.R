@@ -213,7 +213,7 @@ test_that("the aucint parameters are not single-dose only", {
   # The "inf" in aucint.inf.obs names the extrapolation used for the tail, not
   # the end of the interval:  over a bounded interval it extrapolates to the
   # interval end, which is how AUCtau is calculated at steady state
-  for (p in c("aucint.inf.obs", "aucint.inf.pred", "cl.int.inf.obs")) {
+  for (p in c("aucint.inf.obs", "aucint.inf.pred")) {
     expect_equal(
       pknca_parameter_table(p)$dosing,
       "single,multiple,steady_state",
@@ -222,6 +222,85 @@ test_that("the aucint parameters are not single-dose only", {
   }
   # ... while extrapolating a whole profile to infinity is
   expect_equal(pknca_parameter_table("aucinf.obs")$dosing, "single")
+})
+
+test_that("the interval clearances apply to steady state only", {
+  # Before steady state the dose over the AUC of a dosing interval exceeds the
+  # clearance, and after a single dose over a bounded interval it does too.
+  # Enumerated from the registry so that a new clearance on an interval AUC,
+  # or a new parameter calculated from one, is held to the same rule.
+  all_intervals <- get.interval.cols()
+  interval_aucs <- grep("^aucint\\.|^aucivint\\.", names(all_intervals), value = TRUE)
+  interval_clearances <-
+    names(all_intervals)[vapply(
+      X = all_intervals,
+      FUN = function(x) {
+        identical(x$FUN, "pk.calc.cl") && any(x$depends %in% interval_aucs)
+      },
+      FUN.VALUE = TRUE
+    )]
+  expect_setequal(
+    interval_clearances,
+    c("cl.int.all", "cl.int.last", "cl.int.inf.obs", "cl.int.inf.pred",
+      "cl.ivint.all", "cl.ivint.last", "cl.ivint.inf.obs", "cl.ivint.inf.pred")
+  )
+  downstream <- unique(unlist(lapply(X = interval_clearances, FUN = get.parameter.deps)))
+  expect_setequal(
+    downstream,
+    c(interval_clearances,
+      sub("^cl\\.", "vz.", interval_clearances),
+      sub("^cl\\.", "vss.", interval_clearances))
+  )
+  tbl <- pknca_parameter_table()
+  expect_equal(
+    stats::setNames(tbl$dosing[match(downstream, tbl$parameter)], downstream),
+    stats::setNames(rep("steady_state", length(downstream)), downstream)
+  )
+  # The whole-profile clearances still apply wherever their AUC does
+  expect_equal(pknca_parameter_table("cl.last")$dosing, "single,multiple,steady_state")
+  expect_equal(pknca_parameter_table("cl.inf.obs")$dosing, "single")
+})
+
+test_that("a declared dosing propagates as declared, intersecting declared ancestors", {
+  # Each test parameter is a distinct calculation (its own formalsmap), since
+  # parameters calculated by the same call are treated as one calculation
+  local_interval_cols()
+  add.interval.col(
+    "pknca_test_seed_ss_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = "pknca_test_auc_a_"),
+    selection = list(dosing = "steady_state")
+  )
+  add.interval.col(
+    "pknca_test_seed_rep_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = "pknca_test_auc_b_"),
+    selection = list(dosing = c("multiple", "steady_state"))
+  )
+  add.interval.col(
+    "pknca_test_child_ss_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = "pknca_test_seed_ss_"),
+    depends = "pknca_test_seed_ss_"
+  )
+  add.interval.col(
+    "pknca_test_child_rep_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = "pknca_test_seed_rep_"),
+    depends = "pknca_test_seed_rep_"
+  )
+  add.interval.col(
+    "pknca_test_child_both_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = "pknca_test_seed_ss_", dose = "pknca_test_seed_rep_"),
+    depends = c("pknca_test_seed_ss_", "pknca_test_seed_rep_")
+  )
+  dosing <- PKNCA:::parameter_classification()$dosing
+  expect_equal(dosing[["pknca_test_child_ss_"]], "steady_state")
+  expect_equal(dosing[["pknca_test_child_rep_"]], c("multiple", "steady_state"))
+  expect_equal(dosing[["pknca_test_child_both_"]], "steady_state")
+  # A parameter unrelated to the seeds keeps its own classification
+  expect_equal(dosing[["cmax"]], pknca_dosing())
 })
 
 test_that("a parameter calculated from a sparse parameter is sparse", {

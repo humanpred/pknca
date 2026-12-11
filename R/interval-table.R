@@ -178,21 +178,25 @@ context_parameters <- function(dosing, route, sample_type, tier, auc_basis) {
   # Restrict to the chosen AUC basis:  a parameter built on an AUC that was not
   # chosen would duplicate one that was.
   #
-  # The parameters that declare themselves multiple-dose are exempt.  The mean
-  # residence time and volume at steady state after repeated dosing are built
-  # on the single-dose AUCs by design -- they combine the extrapolation to
-  # infinity with the area over the interval -- so the basis of the interval
-  # does not decide between them.
+  # The repeated-dose parameters built on the single-dose AUCs are exempt.  The
+  # mean residence time and volume at steady state after repeated dosing are
+  # built on them by design -- they combine the extrapolation to infinity with
+  # the area over the interval -- so the basis of the interval does not decide
+  # between them.  A repeated-dose parameter built on an interval AUC (the
+  # interval clearances) follows the basis like any other.
   families <- auc_basis_families()
   basis_dependent <- sort(unique(unlist(families)))
   chosen <- sort(unique(unlist(families[intersect(auc_basis, names(families))])))
-  multiple_dose <-
+  on_interval_auc <- sort(unique(unlist(families[grepl("int\\.", names(families))])))
+  repeated_on_single_dose_auc <-
     params[vapply(
       X = params,
-      FUN = function(n) !("single" %in% classification$dosing[[n]]),
+      FUN = function(n) {
+        !("single" %in% classification$dosing[[n]]) && !(n %in% on_interval_auc)
+      },
       FUN.VALUE = TRUE
     )]
-  params[!(params %in% basis_dependent) | params %in% chosen | params %in% multiple_dose]
+  params[!(params %in% basis_dependent) | params %in% chosen | params %in% repeated_on_single_dose_auc]
 }
 
 # The two choices of AUC basis, each as the name part that differs between its
@@ -285,7 +289,9 @@ resolve_selection <- function(x, available, arg_name) {
 #' @param dosing Was the drug given once (`"single"`), repeatedly without
 #'   assuming steady state (`"multiple"`), or repeatedly at steady state
 #'   (`"steady_state"`)?  Asking for `"steady_state"` also gives the parameters
-#'   that apply to any repeated dose.  See [pknca_dosing()].
+#'   that apply to any repeated dose, and adds those that apply only at steady
+#'   state, such as the interval clearances (`cl.int.*`), which before steady
+#'   state would exceed the clearance.  See [pknca_dosing()].
 #' @param route How the drug was given; see [pknca_routes()].
 #' @param sample_type Were concentrations measured in samples taken at a point
 #'   in time (`"spot"`, the usual case for blood, plasma, and serum) or in a

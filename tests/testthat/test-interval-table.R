@@ -66,6 +66,58 @@ test_that("steady state uses the interval AUCs and their clearance", {
   expect_equal(ret$impute, "start_predose")
 })
 
+test_that("multiple dosing before steady state reports no clearance", {
+  # Before steady state, the dose over the AUC of one dosing interval is larger
+  # than the clearance, so the interval clearances are steady-state only
+  repeated <- sort(c("aucint.last", "aucint.inf.obs", "cmax", "tmax", "ctrough",
+                     "count.conc", "half.life"))
+  expect_equal(
+    params_of(pknca_interval_table(0, 24, dosing = "multiple", route = "extravascular")),
+    sort(c(repeated, "tlag"))
+  )
+  expect_equal(
+    params_of(pknca_interval_table(0, 24, dosing = "steady_state", route = "extravascular")),
+    sort(c(repeated, "tlag", "cl.int.inf.obs"))
+  )
+  ret_multiple <- pknca_interval_table(0, 24, dosing = "multiple", route = "iv_bolus")
+  expect_equal(nrow(ret_multiple), 1L)
+  expect_equal(params_of(ret_multiple), sort(c(repeated, "c0")))
+  ret_ss <- pknca_interval_table(0, 24, dosing = "steady_state", route = "iv_bolus")
+  expect_equal(nrow(ret_ss), 1L)
+  expect_equal(params_of(ret_ss), sort(c(repeated, "c0", "cl.int.inf.obs")))
+  # Every interval clearance, and what is calculated from one, follows the
+  # same rule when all tiers are asked for
+  for (route in pknca_routes()) {
+    for (dosing in c("single", "multiple")) {
+      expect_false(
+        any(grepl("^(cl|vz|vss)\\.(int|ivint)\\.", params_of_all(
+          pknca_interval_table(0, 24, dosing = dosing, route = route, tier = "all")
+        ))),
+        info = paste(route, dosing)
+      )
+    }
+  }
+})
+
+test_that("the interval clearances at steady state follow the chosen AUC basis", {
+  # They apply to repeated dosing only, like the mean residence times after
+  # repeated dosing, but unlike those they are built on an interval AUC, so
+  # the basis still chooses between them
+  ret <- params_of_all(pknca_interval_table(0, 24, dosing = "steady_state", tier = "all"))
+  expect_equal(
+    grep("^cl\\.int\\.", ret, value = TRUE),
+    c("cl.int.inf.obs", "cl.int.last")
+  )
+  ret_pred_all <-
+    params_of_all(
+      pknca_interval_table(0, 24, dosing = "steady_state", tier = "all", auc_type = "all", clast_type = "pred")
+    )
+  expect_equal(
+    grep("^cl\\.int\\.", ret_pred_all, value = TRUE),
+    c("cl.int.all", "cl.int.inf.pred")
+  )
+})
+
 test_that("multiple dosing without steady state uses the minimum to impute", {
   ret <- pknca_interval_table(24, 48, dosing = "multiple", route = "extravascular")
   expect_equal(ret$impute, "start_cmin")
@@ -426,8 +478,9 @@ test_that("auc_type chooses the AUClast or AUCall basis", {
   expect_false(any(c("aucall", "cl.all") %in% requested))
   expect_true(all(c("aucall", "cl.all") %in% requested_all))
   expect_false(any(c("auclast", "cl.last") %in% requested_all))
-  repeated <- pknca_interval_table(0, 24, dosing = "multiple", tier = "all", auc_type = "all")
+  repeated <- pknca_interval_table(0, 24, dosing = "steady_state", tier = "all", auc_type = "all")
   expect_true(all(c("aucint.all", "cl.int.all") %in% params_of_all(repeated)))
+  expect_false(any(c("aucint.last", "cl.int.last") %in% params_of_all(repeated)))
   expect_error(pknca_interval_table(0, 24, auc_type = "inf"), regexp = "should be one of")
 })
 
@@ -471,11 +524,12 @@ test_that("clast_type = \"pred\" gives the predicted twins of the observed param
     for (route in pknca_routes()) {
       info <- paste(dosing, route)
       obs <-
-        if (dosing == "single") {
-          c("aucinf.obs", "aucpext.inf.obs", "cl.inf.obs")
-        } else {
-          c("aucint.inf.obs", "cl.int.inf.obs")
-        }
+        switch(
+          dosing,
+          single = c("aucinf.obs", "aucpext.inf.obs", "cl.inf.obs"),
+          multiple = "aucint.inf.obs",
+          steady_state = c("aucint.inf.obs", "cl.int.inf.obs")
+        )
       params_obs <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
       params_pred <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, clast_type = "pred"))
       expect_equal(setdiff(params_obs, params_pred), obs, info = info)
