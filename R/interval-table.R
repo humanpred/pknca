@@ -77,7 +77,13 @@ pknca_interval_auc_roots <- function() {
 # what is calculated from them) is not one of them.
 repeated_dose_on_single_dose_aucs <- function(params) {
   classification <- parameter_classification()
-  params <- intersect(params, names(classification$dosing))
+  unknown <- setdiff(params, names(classification$dosing))
+  if (length(unknown) > 0) {
+    rlang::abort(
+      sprintf("Not a classified NCA parameter: %s", paste(unknown, collapse = ", ")),
+      class = "pknca_error_invalid_parameter"
+    )
+  }
   families <- auc_basis_families()
   on_interval_auc <- unique(unlist(families[intersect(pknca_interval_auc_roots(), names(families))]))
   repeated_only <-
@@ -91,15 +97,16 @@ repeated_dose_on_single_dose_aucs <- function(params) {
 
 # The parameters that need an interval with a finite end:  an average
 # concentration over an infinite interval is zero (and so is everything
-# calculated from one), and a parameter that applies only to repeated dosing
-# describes a dosing interval.
+# calculated from one), and a repeated-dose parameter built on the single-dose
+# AUCs (see repeated_dose_on_single_dose_aucs()) describes a dosing interval.
+# The interval clearances are not among those, so one named for an interval
+# that ends at infinity is still calculated.
 finite_interval_params <- function() {
   classification <- parameter_classification()
   params <- names(classification$concept)
   average <- params[classification$concept %in% "average_conc"]
   from_average <- unlist(lapply(X = average, FUN = get.parameter.deps))
-  repeated_only <-
-    params[!vapply(X = classification$dosing, FUN = `%in%`, x = "single", FUN.VALUE = TRUE)]
+  repeated_only <- repeated_dose_on_single_dose_aucs(params)
   sort(unique(c(average, from_average, repeated_only)))
 }
 

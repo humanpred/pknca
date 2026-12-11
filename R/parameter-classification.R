@@ -23,7 +23,8 @@
 #
 # Nothing here raises an error for a parameter it cannot classify.  A parameter
 # registered by another package is simply never selected automatically; it
-# remains available by name.  The completeness of PKNCA's own classification is
+# remains available by name.  Declarations that contradict each other (dosings
+# with none in common above one parameter) are an error.  The completeness of PKNCA's own classification is
 # enforced by its test suite, not at run time.
 
 # The roots of extrapolation to infinity.  Everything calculated from one of
@@ -137,11 +138,14 @@ classify_routes <- function(all_intervals) {
 # Which dosing patterns each parameter applies to.  Declared wins and
 # propagates to everything calculated from the declared parameter:  a parameter
 # downstream of declared parameters applies to the dosings that all of them
-# apply to, so a small set of seeds carries its whole family.
+# apply to, so a small set of seeds carries its whole family.  Declared
+# parameters above one parameter that share no dosing contradict each other, and
+# that is an error.
 classify_dosing <- function(all_intervals) {
   declared <- lapply(X = all_intervals, FUN = function(x) x$selection$dosing)
   declared <- declared[!vapply(X = declared, FUN = is.null, FUN.VALUE = TRUE)]
   inherited <- list()
+  inherited_from <- list()
   for (seed in names(declared)) {
     for (n in deps_union(seed, all_intervals)) {
       inherited[[n]] <-
@@ -150,6 +154,20 @@ classify_dosing <- function(all_intervals) {
         } else {
           intersect(inherited[[n]], declared[[seed]])
         }
+      inherited_from[[n]] <- c(inherited_from[[n]], seed)
+    }
+  }
+  for (n in setdiff(names(inherited), names(declared))) {
+    if (length(inherited[[n]]) == 0) {
+      seeds <- inherited_from[[n]]
+      rlang::abort(
+        sprintf(
+          "Parameter '%s' is calculated from parameters that declare dosing patterns with none in common: %s",
+          n,
+          paste0(seeds, " (", vapply(declared[seeds], paste, "", collapse = ", "), ")", collapse = "; ")
+        ),
+        class = "pknca_error_selection_dosing_disjoint"
+      )
     }
   }
   infinity_family <- deps_union(pknca_infinity_roots, all_intervals)

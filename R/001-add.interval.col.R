@@ -581,7 +581,9 @@ interval_cols_aliases_last <- function(current) {
 #'       from an extrapolation to infinity.  A declared value propagates to
 #'       every parameter calculated from this one; a parameter calculated from
 #'       more than one parameter with a declared value applies to the dosing
-#'       patterns all of them apply to.}
+#'       patterns all of them apply to, and it is an error
+#'       (`pknca_error_selection_dosing_disjoint`) when they have none in
+#'       common.}
 #'     \item{`secondary`}{`TRUE` for a parameter that needs inputs from more
 #'       than one profile, such as bioavailability, which compares two
 #'       administrations, or renal clearance, which needs an amount excreted

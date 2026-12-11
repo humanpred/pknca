@@ -358,24 +358,15 @@ the generated intervals:
   AUClast and AUCinf.obs used to be `NA`, excluded with "Requesting an AUC range
   starting (0) before the first measurement", and are now integrated from 0
   hours with a concentration of 0 imputed there.
-* The default set of parameters gains `tlag`, `count_conc`, `aucpext.obs`, and
-  `cl.obs`.  Parameters that were already calculated are unchanged.
+* The default set of parameters gains `tlag`, `count.conc`, `aucpext.inf.obs`,
+  and `cl.inf.obs` for a single dose, and `cl.int.inf.obs` for the
+  steady-state interval after the last dose.  A dosing interval before steady
+  state (between two doses) gains no clearance, because the dose divided by the
+  AUC over one dosing interval is larger than the clearance until steady state.
+  Parameters that were already calculated are unchanged.
 
 `auto.interval.method = "legacy"` restores all three.
 
-* The interval clearances (`cl.int.*` and `cl.ivint.*`), and the volumes
-  calculated from them (`vz.int.*`, `vss.int.*`, `vz.ivint.*`, `vss.ivint.*`),
-  apply only at steady state.  Before steady state, the dose divided by the AUC
-  over one dosing interval is larger than the clearance, so
-  `pknca_interval_table()` no longer offers them for `dosing = "multiple"` or
-  `"single"`.  A dosing interval generated before the last dose, such as day 1
-  of a multiple-dose study, reports no clearance; the steady-state interval
-  after the last dose still reports `cl.int.inf.obs`.  Like the other
-  steady-state parameters, they need an interval with a finite end.  A
-  parameter that declares its dosing in
-  `add.interval.col(selection = list(dosing = ...))` now passes that dosing on
-  to the parameters calculated from it (with more than one declared ancestor,
-  the dosings all of them allow) (@billdenney).
 * `choose.auc.intervals()` matches sample times to interval boundaries within a
   tolerance rather than exactly.  A sample drawn a little before its nominal
   time, such as a trough at 167.5 hours or a predose sample at -0.05 hours, now
@@ -1430,9 +1421,21 @@ the generated intervals:
   argument and a `selection` argument for the few cases that cannot be derived.
   A parameter's concept is declared on its calculation function with
   `pknca_concept()`, so a parameter added by another package can carry one too.
-  Nothing here raises an error:  an unclassified parameter is simply never
-  chosen automatically, and `pknca_check_parameter_classification()` reports
-  those.
+  An unclassified parameter is simply never chosen automatically, and
+  `pknca_check_parameter_classification()` reports those.
+
+* The interval clearances (`cl.int.*` and `cl.ivint.*`), and the volumes
+  calculated from them (`vz.int.*`, `vss.int.*`, `vz.ivint.*`, `vss.ivint.*`),
+  apply only at steady state:  before it, the dose divided by the AUC over one
+  dosing interval is larger than the clearance.  `pknca_interval_table()`
+  offers them only for `dosing = "steady_state"`; naming one in `include`
+  still calculates it for any dosing (@billdenney).
+
+* A dosing declared with `add.interval.col(selection = list(dosing = ...))`
+  passes to every parameter calculated from the declaring parameter.  A
+  parameter calculated from more than one declaring parameter applies to the
+  dosing patterns all of them allow, and declarations with no dosing pattern in
+  common are an error (`pknca_error_selection_dosing_disjoint`) (@billdenney).
 
 * New functions simplify the modification of intervals:
   `interval_add_param()`, `interval_remove_param()`, `interval_add_impute()`,

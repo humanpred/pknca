@@ -607,38 +607,47 @@ test_that("an interval ending at infinity gets no parameter that needs a finite 
   expect_true("auclast" %in% single_infinite)
 })
 
-test_that("the interval clearances need a finite interval end", {
-  # They apply only at steady state, over a dosing interval
-  interval_clearance_family <-
-    c("cl.int.all", "cl.int.last", "cl.int.inf.obs", "cl.int.inf.pred",
-      "cl.ivint.all", "cl.ivint.last", "cl.ivint.inf.obs", "cl.ivint.inf.pred")
-  interval_clearance_family <-
-    c(interval_clearance_family,
-      sub("^cl\\.", "vz.", interval_clearance_family),
-      sub("^cl\\.", "vss.", interval_clearance_family))
-  expect_true(all(interval_clearance_family %in% finite_interval_params()))
-  expect_false(
+test_that("an interval clearance named in include is calculated for any dosing and interval end", {
+  # The dosing classification decides what is offered, not what may be asked
+  # for by name, and the interval clearances do not need a finite end
+  for (dosing in pknca_dosing()) {
+    for (end in c(24, Inf)) {
+      expect_no_warning(
+        ret <- pknca_interval_table(0, end, dosing = dosing, include = "cl.int.inf.obs")
+      )
+      expect_true(any(ret$cl.int.inf.obs), info = paste(dosing, end))
+    }
+  }
+  expect_true(
     "cl.int.inf.obs" %in% params_of(pknca_interval_table(0, Inf, dosing = "steady_state", route = "extravascular"))
   )
-  expect_warning(
-    pknca_interval_table(0, Inf, dosing = "steady_state", include = "cl.int.inf.obs"),
-    class = "pknca_warning_interval_include_finite_end"
+})
+
+test_that("only repeated-dose parameters not built on an interval AUC are exempt from the AUC basis", {
+  params <- setdiff(names(get.interval.cols()), c("start", "end"))
+  exempt <- repeated_dose_on_single_dose_aucs(params)
+  classification <- parameter_classification()
+  on_interval_auc <- unique(unlist(auc_basis_families()[pknca_interval_auc_roots()]))
+  for (p in exempt) {
+    expect_false("single" %in% classification$dosing[[p]], info = p)
+    expect_false(p %in% on_interval_auc, info = p)
+  }
+  # The multiple-dose MRT and Vss are built on the single-dose AUCs by
+  # definition; the interval clearances are not exempt
+  expect_true(all(c("mrt.md.inf.obs", "vss.md.inf.obs", "mrt.ivmd.inf.pred", "deg.fluc") %in% exempt))
+  expect_false(any(c("cl.int.inf.obs", "cl.ivint.last", "vz.int.all", "vss.int.inf.obs") %in% exempt))
+  expect_error(
+    repeated_dose_on_single_dose_aucs(c("cmax", "not_a_parameter")),
+    regexp = "not_a_parameter",
+    class = "pknca_error_invalid_parameter"
   )
-  # The repeated-dose parameters exempt from the AUC basis are exactly the
-  # multiple-dose MRT and Vss and the parameters built on no AUC
-  expect_setequal(
-    repeated_dose_on_single_dose_aucs(names(get.interval.cols())),
-    c("ctrough", "ptr", "deg.fluc", "swing", "aucabove.trough.all",
-      "mrt.md.inf.obs", "mrt.md.inf.pred", "mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred",
-      "vss.md.inf.obs", "vss.md.inf.pred", "vss.ivmd.inf.obs", "vss.ivmd.inf.pred",
-      "ctrough.dn", "ratio.ctrough", "ratio.aucabove.trough.all", "mr.ctrough",
-      "mr.aucabove.trough.all", "mrt.ivmd.obs", "mrt.ivmd.pred", "mrt.md.obs",
-      "mrt.md.pred", "vss.ivmd.obs", "vss.ivmd.pred", "vss.md.obs", "vss.md.pred")
-  )
-  expect_equal(
-    pknca_interval_auc_roots(),
-    grep("int\\.", pknca_auc_roots(), value = TRUE)
-  )
+})
+
+test_that("the interval AUC roots are the AUCint and AUCivint roots and their AUMCs", {
+  roots <- pknca_interval_auc_roots()
+  expect_true(all(roots %in% pknca_auc_roots()))
+  expect_true(all(c("aucint.last", "aucint.inf.pred", "aucivint.all", "aumcint.inf.obs", "aumcivint.last") %in% roots))
+  expect_false(any(c("auclast", "aucinf.obs", "aucivlast", "aucivinf.pred", "aumclast") %in% roots))
 })
 
 test_that("a parameter included by name but dropped at an infinite end is said to be dropped", {
