@@ -100,7 +100,24 @@ administration, <code>pknca_dosing()</code> the dosing patterns, and
 report for at least one context; <code>"uncommon"</code> marks one that is calculated
 only when asked for by name.  <code>"uncommon"</code> is the default, so a parameter
 registered without a tier is never selected automatically.</p>
-    </div>
+<p>The dosing patterns describe the interval a parameter is calculated for:</p><dl><dt><code>"single"</code></dt>
+<dd><p>A single dose, followed to the end of its profile.</p></dd>
+
+<dt><code>"first_dose"</code></dt>
+<dd><p>The interval from the first dose of a repeated-dose
+regimen to the second, such as Day 1 of a study with daily dosing.</p></dd>
+
+<dt><code>"multiple"</code></dt>
+<dd><p>An interval between two doses of a repeated-dose
+regimen, without assuming steady state.  <code>"first_dose"</code> describes the
+first such interval more closely, because nothing was given before
+it.</p></dd>
+
+<dt><code>"steady_state"</code></dt>
+<dd><p>An interval at steady state.</p></dd>
+
+
+</dl></div>
     <div class="section level2">
     <h2 id="route-synonyms">Route synonyms<a class="anchor" aria-label="anchor" href="#route-synonyms"></a></h2>
 

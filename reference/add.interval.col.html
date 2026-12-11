@@ -222,7 +222,29 @@ otherwise.</p></dd>
 <dd><p>The dosing patterns the parameter applies to (see
 <code><a href="pknca_concepts.html">pknca_dosing()</a></code>).  Derived as single-dose for anything calculated
 from an extrapolation to infinity.  A declared value propagates to
-every parameter calculated from this one.</p></dd>
+every parameter calculated from this one; a parameter calculated from
+more than one parameter with a declared value applies to the dosing
+patterns all of them apply to, and it is an error
+(<code>pknca_error_selection_dosing_disjoint</code>) when they have none in
+common.</p></dd>
+
+<dt><code>dosing_propagates</code></dt>
+<dd><p>Whether the declared <code>dosing</code> passes to
+what is calculated from the parameter (<code>TRUE</code>, the default) or not
+(<code>FALSE</code>).  Passed on, it says where the parameter is valid:  the
+interval clearances are not valid before steady state, so neither is
+a volume calculated from one.  Not passed on, it says where the
+parameter is reported:  a half-life fitted within the first dosing
+interval is usually of low quality (with a low span ratio, for
+example), so it is not reported for a first dose, but it is still
+calculated for what needs it, such as the extrapolation of
+<code>aucint.inf.obs</code> to the end of the interval.  A declaration that is
+not passed on applies to the parameter, to the other results of its
+calculation (those registered with no function of their own, such as
+<code>lambda.z</code> for <code>half.life</code>), and to their dose-normalized forms, and
+it takes no part in the intersection above.  Giving it without
+<code>dosing</code> is an error
+(<code>pknca_error_selection_dosing_propagates_without_dosing</code>).</p></dd>
 
 <dt><code>secondary</code></dt>
 <dd><p><code>TRUE</code> for a parameter that needs inputs from more

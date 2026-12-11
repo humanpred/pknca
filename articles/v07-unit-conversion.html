@@ -130,14 +130,14 @@ have units.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">o_nca</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  Interval start Interval end  N AUClast (hr*mg/L) Cmax (mg/L)</span></span>
 <span><span class="co">#&gt;               0          Inf 12       98.7 [22.5] 8.65 [17.0]</span></span>
-<span><span class="co">#&gt;           Tmax (hr)            Tlag (hr) Concentration count (count)</span></span>
-<span><span class="co">#&gt;  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
-<span><span class="co">#&gt;  Half-life (hr) AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)</span></span>
-<span><span class="co">#&gt;     8.18 [2.12]           115 [28.4]                       13.8 [6.34]</span></span>
+<span><span class="co">#&gt;           Tmax (hr) Concentration count (count) Half-life (hr)</span></span>
+<span><span class="co">#&gt;  1.14 [0.630, 3.55]           11.0 [11.0, 11.0]    8.18 [2.12]</span></span>
+<span><span class="co">#&gt;  AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)</span></span>
+<span><span class="co">#&gt;            115 [28.4]                       13.8 [6.34]</span></span>
 <span><span class="co">#&gt;  CL (based on AUCinf,obs) (mL/kg/hr)</span></span>
 <span><span class="co">#&gt;                          39.8 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
+<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
 <p>When units are provided through <code><a href="../reference/PKNCAconc.html">PKNCAconc()</a></code> and
 <code><a href="../reference/PKNCAdose.html">PKNCAdose()</a></code> like this, <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code> builds the
 units table automatically during construction by calling
@@ -157,14 +157,14 @@ columns in the data.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">o_nca</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  Interval start Interval end  N AUClast (hr*mg/L) Cmax (mg/L)</span></span>
 <span><span class="co">#&gt;               0          Inf 12       98.7 [22.5] 8.65 [17.0]</span></span>
-<span><span class="co">#&gt;           Tmax (hr)            Tlag (hr) Concentration count (count)</span></span>
-<span><span class="co">#&gt;  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
-<span><span class="co">#&gt;  Half-life (hr) AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)</span></span>
-<span><span class="co">#&gt;     8.18 [2.12]           115 [28.4]                       13.8 [6.34]</span></span>
+<span><span class="co">#&gt;           Tmax (hr) Concentration count (count) Half-life (hr)</span></span>
+<span><span class="co">#&gt;  1.14 [0.630, 3.55]           11.0 [11.0, 11.0]    8.18 [2.12]</span></span>
+<span><span class="co">#&gt;  AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)</span></span>
+<span><span class="co">#&gt;            115 [28.4]                       13.8 [6.34]</span></span>
 <span><span class="co">#&gt;  CL (based on AUCinf,obs) (mL/kg/hr)</span></span>
 <span><span class="co">#&gt;                          39.8 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
+<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
 <p>And, you can perform automatic unit conversions as long as the unit
 conversions are defined without more information (e.g. convert between
 mass or time units). For more complex conversions, see the information
@@ -179,14 +179,14 @@ below.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">o_nca</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  Interval start Interval end  N AUClast (day*ug/L) Cmax (ug/L)</span></span>
 <span><span class="co">#&gt;               0          Inf 12        4110 [22.5] 8650 [17.0]</span></span>
-<span><span class="co">#&gt;              Tmax (day)           Tlag (day) Concentration count (count)</span></span>
-<span><span class="co">#&gt;  0.0473 [0.0262, 0.148] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
-<span><span class="co">#&gt;  Half-life (day) AUCinf,obs (day*ug/L) AUCpext (based on AUCinf,obs) (%)</span></span>
-<span><span class="co">#&gt;   0.341 [0.0881]           4780 [28.4]                       13.8 [6.34]</span></span>
+<span><span class="co">#&gt;              Tmax (day) Concentration count (count) Half-life (day)</span></span>
+<span><span class="co">#&gt;  0.0473 [0.0262, 0.148]           11.0 [11.0, 11.0]  0.341 [0.0881]</span></span>
+<span><span class="co">#&gt;  AUCinf,obs (day*ug/L) AUCpext (based on AUCinf,obs) (%)</span></span>
+<span><span class="co">#&gt;            4780 [28.4]                       13.8 [6.34]</span></span>
 <span><span class="co">#&gt;  CL (based on AUCinf,obs) (mL/kg/day)</span></span>
 <span><span class="co">#&gt;                            955 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
+<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="steps-to-manually-add-units-to-an-nca-analysis">Steps to manually add units to an NCA analysis<a class="anchor" aria-label="anchor" href="#steps-to-manually-add-units-to-an-nca-analysis"></a>
@@ -222,14 +222,14 @@ the <code>PKNCAdata</code> object. You will add the units with the
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">o_nca</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  Interval start Interval end  N AUClast (hr*mmol/L) Cmax (mmol/L)</span></span>
 <span><span class="co">#&gt;               0          Inf 12        0.548 [22.5] 0.0480 [17.0]</span></span>
-<span><span class="co">#&gt;           Tmax (hr)            Tlag (hr) Concentration count (count)</span></span>
-<span><span class="co">#&gt;  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
-<span><span class="co">#&gt;  Half-life (hr) AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)</span></span>
-<span><span class="co">#&gt;     8.18 [2.12]           0.637 [28.4]                       13.8 [6.34]</span></span>
+<span><span class="co">#&gt;           Tmax (hr) Concentration count (count) Half-life (hr)</span></span>
+<span><span class="co">#&gt;  1.14 [0.630, 3.55]           11.0 [11.0, 11.0]    8.18 [2.12]</span></span>
+<span><span class="co">#&gt;  AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)</span></span>
+<span><span class="co">#&gt;            0.637 [28.4]                       13.8 [6.34]</span></span>
 <span><span class="co">#&gt;  CL (based on AUCinf,obs) (L/kg/hr)</span></span>
 <span><span class="co">#&gt;                       0.0398 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
+<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
 </div>
 </div>
 <div class="section level2">
@@ -385,14 +385,12 @@ argument to <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code> (
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">o_nca_partial</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  Interval start Interval end  N AUClast (hr*mg/L) Cmax (mg/L) Tmax</span></span>
 <span><span class="co">#&gt;               0          Inf 12       98.7 [22.5] 8.65 [17.0]   NC</span></span>
-<span><span class="co">#&gt;             Tlag (hr) Concentration count (count) Half-life (hr)</span></span>
-<span><span class="co">#&gt;  0.000 [0.000, 0.000]           11.0 [11.0, 11.0]    8.18 [2.12]</span></span>
-<span><span class="co">#&gt;  AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)</span></span>
-<span><span class="co">#&gt;            115 [28.4]                       13.8 [6.34]</span></span>
-<span><span class="co">#&gt;  CL (based on AUCinf,obs) (mL/kg/hr)</span></span>
-<span><span class="co">#&gt;                          39.8 [29.4]</span></span>
+<span><span class="co">#&gt;  Concentration count (count) Half-life (hr) AUCinf,obs (hr*mg/L)</span></span>
+<span><span class="co">#&gt;            11.0 [11.0, 11.0]    8.18 [2.12]           115 [28.4]</span></span>
+<span><span class="co">#&gt;  AUCpext (based on AUCinf,obs) (%) CL (based on AUCinf,obs) (mL/kg/hr)</span></span>
+<span><span class="co">#&gt;                        13.8 [6.34]                         39.8 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects; NC: not calculated</span></span></code></pre></div>
+<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects; NC: not calculated</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="how-do-i-add-different-unit-conversions-for-different-analytes">How do I add different unit conversions for different analytes?<a class="anchor" aria-label="anchor" href="#how-do-i-add-different-unit-conversions-for-different-analytes"></a>
@@ -457,17 +455,17 @@ object.</p>
 <span><span class="co">#&gt;  Interval start Interval end      Analyte  N AUClast (hr*mmol/L)  Cmax (mmol/L)</span></span>
 <span><span class="co">#&gt;               0          Inf Theophylline 12        0.548 [22.5]  0.0480 [17.0]</span></span>
 <span><span class="co">#&gt;               0          Inf     Caffeine 12       0.0305 [22.5] 0.00267 [17.0]</span></span>
-<span><span class="co">#&gt;           Tmax (hr)            Tlag (hr) Concentration count (count)</span></span>
-<span><span class="co">#&gt;  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
-<span><span class="co">#&gt;  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]</span></span>
-<span><span class="co">#&gt;  Half-life (hr) AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)</span></span>
-<span><span class="co">#&gt;     8.18 [2.12]           0.637 [28.4]                       13.8 [6.34]</span></span>
-<span><span class="co">#&gt;     8.18 [2.12]          0.0355 [28.4]                       13.8 [6.34]</span></span>
+<span><span class="co">#&gt;           Tmax (hr) Concentration count (count) Half-life (hr)</span></span>
+<span><span class="co">#&gt;  1.14 [0.630, 3.55]           11.0 [11.0, 11.0]    8.18 [2.12]</span></span>
+<span><span class="co">#&gt;  1.14 [0.630, 3.55]           11.0 [11.0, 11.0]    8.18 [2.12]</span></span>
+<span><span class="co">#&gt;  AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)</span></span>
+<span><span class="co">#&gt;            0.637 [28.4]                       13.8 [6.34]</span></span>
+<span><span class="co">#&gt;           0.0355 [28.4]                       13.8 [6.34]</span></span>
 <span><span class="co">#&gt;  CL (based on AUCinf,obs) (L/kg/hr)</span></span>
 <span><span class="co">#&gt;                       0.0398 [29.4]</span></span>
 <span><span class="co">#&gt;                        0.663 [29.4]</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
+<span><span class="co">#&gt; Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="date-and-time-posixct-input">Date and time (POSIXct) input<a class="anchor" aria-label="anchor" href="#date-and-time-posixct-input"></a>
@@ -572,7 +570,7 @@ unit.</p>
 <span><span class="co">#&gt; 3       1     TMAX   1.1200       hr    PT0H    &lt;NA&gt;</span></span>
 <span><span class="co">#&gt; 4       1     TLST  24.3700       hr    PT0H    &lt;NA&gt;</span></span>
 <span><span class="co">#&gt; 5       1     CLST   3.2800     mg/L    PT0H    &lt;NA&gt;</span></span>
-<span><span class="co">#&gt; 6       1     TLAG   0.0000       hr    PT0H    &lt;NA&gt;</span></span>
+<span><span class="co">#&gt; 6       1  CNTCONC  11.0000    count    PT0H    &lt;NA&gt;</span></span>
 <span><span class="co">#&gt;                      PPTPTREF            PPRFTDTC</span></span>
 <span><span class="co">#&gt; 1 LAST DOSE PRIOR TO INTERVAL 2024-01-15T08:00:00</span></span>
 <span><span class="co">#&gt; 2 LAST DOSE PRIOR TO INTERVAL 2024-01-15T08:00:00</span></span>

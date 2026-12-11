@@ -212,14 +212,14 @@ Markdown report or another file for reporting.
 pander::pander(summary(o_result), split.tables = Inf)
 ```
 
-| Interval start | Interval end | AUClast (hr\*mg/L) | Cmax (mg/L) | Tmax (hr) | Tlag (hr) | Concentration count (count) | Half-life (hr) | AUCinf,obs (hr\*mg/L) | AUCpext (based on AUCinf,obs) (%) | CL (based on AUCinf,obs) (L/hr) |
-|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
-| 0 | Inf | 147 | 10.5 | 1.12 | 0.000 | 11.0 | 14.3 | 215 | 31.5 | 0.0187 |
+| Interval start | Interval end | AUClast (hr\*mg/L) | Cmax (mg/L) | Tmax (hr) | Concentration count (count) | Half-life (hr) | AUCinf,obs (hr\*mg/L) | AUCpext (based on AUCinf,obs) (%) | CL (based on AUCinf,obs) (L/hr) |
+|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
+| 0 | Inf | 147 | 10.5 | 1.12 | 11.0 | 14.3 | 215 | 31.5 | 0.0187 |
 
 AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and
-geometric coefficient of variation; Tmax, Tlag, Concentration count:
-median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic
-mean and standard deviation {.table}
+geometric coefficient of variation; Tmax, Concentration count: median
+and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and
+standard deviation {.table}
 
 ### How do I do a simple calculation? Get individual results
 
@@ -292,14 +292,14 @@ NCA results makes a listing.
 pander::pander(summary(o_result), split.tables = Inf)
 ```
 
-| Interval start | Interval end | AUClast (hr\*mg/L) | Cmax (mg/L) | Tmax (hr) | Tlag (hr) | Concentration count (count) | Half-life (hr) | AUCinf,obs (hr\*mg/L) | AUCpext (based on AUCinf,obs) (%) | CL (based on AUCinf,obs) (L/hr) |
-|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
-| 0 | Inf | 147 | 10.5 | 1.12 | 0.000 | 11.0 | 14.3 | 215 | 31.5 | 0.0187 |
+| Interval start | Interval end | AUClast (hr\*mg/L) | Cmax (mg/L) | Tmax (hr) | Concentration count (count) | Half-life (hr) | AUCinf,obs (hr\*mg/L) | AUCpext (based on AUCinf,obs) (%) | CL (based on AUCinf,obs) (L/hr) |
+|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
+| 0 | Inf | 147 | 10.5 | 1.12 | 11.0 | 14.3 | 215 | 31.5 | 0.0187 |
 
 AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and
-geometric coefficient of variation; Tmax, Tlag, Concentration count:
-median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic
-mean and standard deviation {.table}
+geometric coefficient of variation; Tmax, Concentration count: median
+and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and
+standard deviation {.table}
 
 ``` r
 

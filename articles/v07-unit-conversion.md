@@ -60,14 +60,14 @@ o_nca <- pk.nca(o_data)
 summary(o_nca)
 #>  Interval start Interval end  N AUClast (hr*mg/L) Cmax (mg/L)
 #>               0          Inf 12       98.7 [22.5] 8.65 [17.0]
-#>           Tmax (hr)            Tlag (hr) Concentration count (count)
-#>  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
-#>  Half-life (hr) AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)
-#>     8.18 [2.12]           115 [28.4]                       13.8 [6.34]
+#>           Tmax (hr) Concentration count (count) Half-life (hr)
+#>  1.14 [0.630, 3.55]           11.0 [11.0, 11.0]    8.18 [2.12]
+#>  AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)
+#>            115 [28.4]                       13.8 [6.34]
 #>  CL (based on AUCinf,obs) (mL/kg/hr)
 #>                          39.8 [29.4]
 #> 
-#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
+#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
 ```
 
 When units are provided through
@@ -97,14 +97,14 @@ o_nca <- pk.nca(o_data)
 summary(o_nca)
 #>  Interval start Interval end  N AUClast (hr*mg/L) Cmax (mg/L)
 #>               0          Inf 12       98.7 [22.5] 8.65 [17.0]
-#>           Tmax (hr)            Tlag (hr) Concentration count (count)
-#>  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
-#>  Half-life (hr) AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)
-#>     8.18 [2.12]           115 [28.4]                       13.8 [6.34]
+#>           Tmax (hr) Concentration count (count) Half-life (hr)
+#>  1.14 [0.630, 3.55]           11.0 [11.0, 11.0]    8.18 [2.12]
+#>  AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)
+#>            115 [28.4]                       13.8 [6.34]
 #>  CL (based on AUCinf,obs) (mL/kg/hr)
 #>                          39.8 [29.4]
 #> 
-#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
+#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
 ```
 
 And, you can perform automatic unit conversions as long as the unit
@@ -123,14 +123,14 @@ o_nca <- pk.nca(o_data)
 summary(o_nca)
 #>  Interval start Interval end  N AUClast (day*ug/L) Cmax (ug/L)
 #>               0          Inf 12        4110 [22.5] 8650 [17.0]
-#>              Tmax (day)           Tlag (day) Concentration count (count)
-#>  0.0473 [0.0262, 0.148] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
-#>  Half-life (day) AUCinf,obs (day*ug/L) AUCpext (based on AUCinf,obs) (%)
-#>   0.341 [0.0881]           4780 [28.4]                       13.8 [6.34]
+#>              Tmax (day) Concentration count (count) Half-life (day)
+#>  0.0473 [0.0262, 0.148]           11.0 [11.0, 11.0]  0.341 [0.0881]
+#>  AUCinf,obs (day*ug/L) AUCpext (based on AUCinf,obs) (%)
+#>            4780 [28.4]                       13.8 [6.34]
 #>  CL (based on AUCinf,obs) (mL/kg/day)
 #>                            955 [29.4]
 #> 
-#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
+#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
 ```
 
 ### Steps to manually add units to an NCA analysis
@@ -173,14 +173,14 @@ o_nca <- pk.nca(o_data)
 summary(o_nca)
 #>  Interval start Interval end  N AUClast (hr*mmol/L) Cmax (mmol/L)
 #>               0          Inf 12        0.548 [22.5] 0.0480 [17.0]
-#>           Tmax (hr)            Tlag (hr) Concentration count (count)
-#>  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
-#>  Half-life (hr) AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)
-#>     8.18 [2.12]           0.637 [28.4]                       13.8 [6.34]
+#>           Tmax (hr) Concentration count (count) Half-life (hr)
+#>  1.14 [0.630, 3.55]           11.0 [11.0, 11.0]    8.18 [2.12]
+#>  AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)
+#>            0.637 [28.4]                       13.8 [6.34]
 #>  CL (based on AUCinf,obs) (L/kg/hr)
 #>                       0.0398 [29.4]
 #> 
-#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
+#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
 ```
 
 ## Prepare a Unit Assignment and Conversion Table
@@ -357,14 +357,12 @@ o_nca_partial <- pk.nca(o_data_partial)
 summary(o_nca_partial)
 #>  Interval start Interval end  N AUClast (hr*mg/L) Cmax (mg/L) Tmax
 #>               0          Inf 12       98.7 [22.5] 8.65 [17.0]   NC
-#>             Tlag (hr) Concentration count (count) Half-life (hr)
-#>  0.000 [0.000, 0.000]           11.0 [11.0, 11.0]    8.18 [2.12]
-#>  AUCinf,obs (hr*mg/L) AUCpext (based on AUCinf,obs) (%)
-#>            115 [28.4]                       13.8 [6.34]
-#>  CL (based on AUCinf,obs) (mL/kg/hr)
-#>                          39.8 [29.4]
+#>  Concentration count (count) Half-life (hr) AUCinf,obs (hr*mg/L)
+#>            11.0 [11.0, 11.0]    8.18 [2.12]           115 [28.4]
+#>  AUCpext (based on AUCinf,obs) (%) CL (based on AUCinf,obs) (mL/kg/hr)
+#>                        13.8 [6.34]                         39.8 [29.4]
 #> 
-#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects; NC: not calculated
+#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects; NC: not calculated
 ```
 
 ## How do I add different unit conversions for different analytes?
@@ -440,17 +438,17 @@ summary(o_nca)
 #>  Interval start Interval end      Analyte  N AUClast (hr*mmol/L)  Cmax (mmol/L)
 #>               0          Inf Theophylline 12        0.548 [22.5]  0.0480 [17.0]
 #>               0          Inf     Caffeine 12       0.0305 [22.5] 0.00267 [17.0]
-#>           Tmax (hr)            Tlag (hr) Concentration count (count)
-#>  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
-#>  1.14 [0.630, 3.55] 0.000 [0.000, 0.000]           11.0 [11.0, 11.0]
-#>  Half-life (hr) AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)
-#>     8.18 [2.12]           0.637 [28.4]                       13.8 [6.34]
-#>     8.18 [2.12]          0.0355 [28.4]                       13.8 [6.34]
+#>           Tmax (hr) Concentration count (count) Half-life (hr)
+#>  1.14 [0.630, 3.55]           11.0 [11.0, 11.0]    8.18 [2.12]
+#>  1.14 [0.630, 3.55]           11.0 [11.0, 11.0]    8.18 [2.12]
+#>  AUCinf,obs (hr*mmol/L) AUCpext (based on AUCinf,obs) (%)
+#>            0.637 [28.4]                       13.8 [6.34]
+#>           0.0355 [28.4]                       13.8 [6.34]
 #>  CL (based on AUCinf,obs) (L/kg/hr)
 #>                       0.0398 [29.4]
 #>                        0.663 [29.4]
 #> 
-#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Tlag, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
+#> Caption: AUClast, Cmax, AUCinf,obs, CL (based on AUCinf,obs): geometric mean and geometric coefficient of variation; Tmax, Concentration count: median and range; Half-life, AUCpext (based on AUCinf,obs): arithmetic mean and standard deviation; N: number of subjects
 ```
 
 ## Date and time (POSIXct) input
@@ -564,7 +562,7 @@ head(d_cdisc[, c("Subject", "PPTESTCD", "PPORRES", "PPORRESU", "PPSTINT", "PPENI
 #> 3       1     TMAX   1.1200       hr    PT0H    <NA>
 #> 4       1     TLST  24.3700       hr    PT0H    <NA>
 #> 5       1     CLST   3.2800     mg/L    PT0H    <NA>
-#> 6       1     TLAG   0.0000       hr    PT0H    <NA>
+#> 6       1  CNTCONC  11.0000    count    PT0H    <NA>
 #>                      PPTPTREF            PPRFTDTC
 #> 1 LAST DOSE PRIOR TO INTERVAL 2024-01-15T08:00:00
 #> 2 LAST DOSE PRIOR TO INTERVAL 2024-01-15T08:00:00

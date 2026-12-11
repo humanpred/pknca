@@ -804,7 +804,7 @@ get.interval.cols()
 #> [1] "Trapezoidal rule with interpolation at interval boundaries"
 #> 
 #> $aucint.last$tier
-#> [1] "common"
+#> [1] "uncommon"
 #> 
 #> $aucint.last$selection
 #> list()
@@ -1987,7 +1987,9 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $cl.int.all$selection
-#> list()
+#> $cl.int.all$selection$dosing
+#> [1] "steady_state"
+#> 
 #> 
 #> 
 #> $cl.int.last
@@ -2039,7 +2041,9 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $cl.int.last$selection
-#> list()
+#> $cl.int.last$selection$dosing
+#> [1] "steady_state"
+#> 
 #> 
 #> 
 #> $cl.ivint.all
@@ -2091,7 +2095,9 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $cl.ivint.all$selection
-#> list()
+#> $cl.ivint.all$selection$dosing
+#> [1] "steady_state"
+#> 
 #> 
 #> 
 #> $cl.ivint.last
@@ -2143,7 +2149,9 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $cl.ivint.last$selection
-#> list()
+#> $cl.ivint.last$selection$dosing
+#> [1] "steady_state"
+#> 
 #> 
 #> 
 #> $mrt.last
@@ -3459,7 +3467,7 @@ get.interval.cols()
 #> NULL
 #> 
 #> $tlag$tier
-#> [1] "common"
+#> [1] "uncommon"
 #> 
 #> $tlag$selection
 #> $tlag$selection$route
@@ -6159,7 +6167,12 @@ get.interval.cols()
 #> [1] "common"
 #> 
 #> $half.life$selection
-#> list()
+#> $half.life$selection$dosing
+#> [1] "single"       "multiple"     "steady_state"
+#> 
+#> $half.life$selection$dosing_propagates
+#> [1] FALSE
+#> 
 #> 
 #> 
 #> $r.squared
@@ -10662,7 +10675,9 @@ get.interval.cols()
 #> [1] "common"
 #> 
 #> $cl.int.inf.obs$selection
-#> list()
+#> $cl.int.inf.obs$selection$dosing
+#> [1] "steady_state"
+#> 
 #> 
 #> 
 #> $cl.int.inf.pred
@@ -10714,7 +10729,9 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $cl.int.inf.pred$selection
-#> list()
+#> $cl.int.inf.pred$selection$dosing
+#> [1] "steady_state"
+#> 
 #> 
 #> 
 #> $cl.iv.inf.obs
@@ -10876,7 +10893,9 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $cl.ivint.inf.pred$selection
-#> list()
+#> $cl.ivint.inf.pred$selection$dosing
+#> [1] "steady_state"
+#> 
 #> 
 #> 
 #> $cl.ivint.inf.obs
@@ -10928,7 +10947,9 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $cl.ivint.inf.obs$selection
-#> list()
+#> $cl.ivint.inf.obs$selection$dosing
+#> [1] "steady_state"
+#> 
 #> 
 #> 
 #> $f.inf.obs

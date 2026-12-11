@@ -162,12 +162,12 @@ dose_obj <- PKNCAdose(d_dose, Dose~Time|Subject)
 data_obj <- PKNCAdata(conc_obj, dose_obj, impute = "start_predose,start_conc0")
 nca_obj <- pk.nca(data_obj)
 summary(nca_obj)
-#>  start end  N     auclast        cmax               tmax                 tlag
-#>      0 Inf 12 98.6 [22.5] 8.65 [17.0] 1.14 [0.630, 3.55] 0.000 [0.000, 0.000]
-#>         count.conc   half.life aucinf.obs aucpext.inf.obs    cl.inf.obs
-#>  11.0 [11.0, 11.0] 8.18 [2.12] 115 [28.4]     13.8 [6.34] 0.0398 [29.3]
+#>  start end  N     auclast        cmax               tmax        count.conc
+#>      0 Inf 12 98.6 [22.5] 8.65 [17.0] 1.14 [0.630, 3.55] 11.0 [11.0, 11.0]
+#>    half.life aucinf.obs aucpext.inf.obs    cl.inf.obs
+#>  8.18 [2.12] 115 [28.4]     13.8 [6.34] 0.0398 [29.3]
 #> 
-#> Caption: auclast, cmax, aucinf.obs, cl.inf.obs: geometric mean and geometric coefficient of variation; tmax, tlag, count.conc: median and range; half.life, aucpext.inf.obs: arithmetic mean and standard deviation; N: number of subjects
+#> Caption: auclast, cmax, aucinf.obs, cl.inf.obs: geometric mean and geometric coefficient of variation; tmax, count.conc: median and range; half.life, aucpext.inf.obs: arithmetic mean and standard deviation; N: number of subjects
 ```
 
 ## Imputation by calculation interval

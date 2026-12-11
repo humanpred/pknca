@@ -13,8 +13,10 @@ Intervals are selected by the following metrics:
 3.  If more than one dose is administered, an interval is generated
     between any two consecutive doses that have samples at both dose
     times and at least one sample between them. It is a dosing interval
-    when the samples run up to the next dose, and a single-dose profile
-    bounded by the next dose when they stop partway and leave a washout.
+    when the samples run up to the next dose, with the parameters for a
+    first dose after the first dose and for multiple dosing after a
+    later one, and a single-dose profile bounded by the next dose when
+    they stop partway and leave a washout.
 
 4.  For the final dose, the dosing interval (\\\tau\\) is found with
     [`find.tau()`](https://humanpred.github.io/pknca/reference/find.tau.md).

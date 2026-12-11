@@ -167,7 +167,29 @@ add.interval.col(
       [`pknca_dosing()`](https://humanpred.github.io/pknca/reference/pknca_concepts.md)).
       Derived as single-dose for anything calculated from an
       extrapolation to infinity. A declared value propagates to every
-      parameter calculated from this one.
+      parameter calculated from this one; a parameter calculated from
+      more than one parameter with a declared value applies to the
+      dosing patterns all of them apply to, and it is an error
+      (`pknca_error_selection_dosing_disjoint`) when they have none in
+      common.
+
+  `dosing_propagates`
+
+  :   Whether the declared `dosing` passes to what is calculated from
+      the parameter (`TRUE`, the default) or not (`FALSE`). Passed on,
+      it says where the parameter is valid: the interval clearances are
+      not valid before steady state, so neither is a volume calculated
+      from one. Not passed on, it says where the parameter is reported:
+      a half-life fitted within the first dosing interval is usually of
+      low quality (with a low span ratio, for example), so it is not
+      reported for a first dose, but it is still calculated for what
+      needs it, such as the extrapolation of `aucint.inf.obs` to the end
+      of the interval. A declaration that is not passed on applies to
+      the parameter, to the other results of its calculation (those
+      registered with no function of their own, such as `lambda.z` for
+      `half.life`), and to their dose-normalized forms, and it takes no
+      part in the intersection above. Giving it without `dosing` is an
+      error (`pknca_error_selection_dosing_propagates_without_dosing`).
 
   `secondary`
 

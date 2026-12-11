@@ -70,11 +70,11 @@ head(pknca_parameter_table())
 #> 4 extravascular,iv_bolus,iv_infusion,iv_continuous_infusion
 #> 5 extravascular,iv_bolus,iv_infusion,iv_continuous_infusion
 #> 6 extravascular,iv_bolus,iv_infusion,iv_continuous_infusion
-#>                         dosing
-#> 1 single,multiple,steady_state
-#> 2 single,multiple,steady_state
-#> 3 single,multiple,steady_state
-#> 4 single,multiple,steady_state
-#> 5 single,multiple,steady_state
-#> 6 single,multiple,steady_state
+#>                                    dosing
+#> 1 single,first_dose,multiple,steady_state
+#> 2 single,first_dose,multiple,steady_state
+#> 3 single,first_dose,multiple,steady_state
+#> 4 single,first_dose,multiple,steady_state
+#> 5 single,first_dose,multiple,steady_state
+#> 6 single,first_dose,multiple,steady_state
 ```

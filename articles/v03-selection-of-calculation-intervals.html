@@ -263,35 +263,40 @@ the parameters and the imputation that suit its context (see
 <li>A group with no dose times gives no intervals, with a warning.</li>
 <li>A single dose with any sample after it gives one interval from the
 dose to infinity, calculated as a single dose.</li>
-<li>Between two consecutive doses with samples at both dose times and at
-least one sample between them, an interval is generated. It is
-calculated as a dosing interval when the samples run up to the next
-dose, and as a single-dose profile bounded by the next dose when they
-stop partway and leave a washout. This is what distinguishes two
-treatment periods recorded in one group from repeated dosing.</li>
-<li>For the last dose, the dosing interval <code>tau</code> is found
-from the dose times with <code><a href="../reference/find.tau.html">find.tau()</a></code>. When a sample ends it,
-an interval one <code>tau</code> long is generated and calculated as a
-dose at steady state. It starts at the first dose of the last complete
-cycle, which is the last dose itself unless the regimen gives more than
-one dose per <code>tau</code>, so the interval never contains a dose
-that was not recorded. When samples continue beyond it, the half-life is
-calculated from the last dose onward.</li>
-<li>When the dose times change regimen, such as from once to twice
-daily, the intervals follow the segments of the regimen that
-<code><a href="../reference/find.dose.regimen.html">find.dose.regimen()</a></code> reports instead: one steady-state
-interval for each segment at its own period, the interval after the
-first dose, and the interval after any other dose only when that dose is
-sampled densely (at least <code>dense.samples</code> samples within one
-period after it, judged by nominal time when the data carry it). The
-last dose uses the period of the last segment. An earlier segment’s
-steady-state interval runs to the dose that starts its next cycle and,
-like the interval after the last dose, needs only a sample at its end,
-so it may have as few as two samples. A
+</ul>
+<p>The context of each interval is one of the dosing patterns of
+<code><a href="../reference/pknca_concepts.html">pknca_dosing()</a></code>: a <code>"single"</code> dose, the
+<code>"first_dose"</code> of a repeated-dose regimen (to the second
+dose, such as Day 1), a <code>"multiple"</code> dose between two later
+doses, or a dose at <code>"steady_state"</code>. * Between two
+consecutive doses with samples at both dose times and at least one
+sample between them, an interval is generated. It is calculated as a
+dosing interval when the samples run up to the next dose (as a first
+dose after the first dose, and as a multiple dose after a later one),
+and as a single-dose profile bounded by the next dose when they stop
+partway and leave a washout. This is what distinguishes two treatment
+periods recorded in one group from repeated dosing. * For the last dose,
+the dosing interval <code>tau</code> is found from the dose times with
+<code><a href="../reference/find.tau.html">find.tau()</a></code>. When a sample ends it, an interval one
+<code>tau</code> long is generated and calculated as a dose at steady
+state. It starts at the first dose of the last complete cycle, which is
+the last dose itself unless the regimen gives more than one dose per
+<code>tau</code>, so the interval never contains a dose that was not
+recorded. When samples continue beyond it, the half-life is calculated
+from the last dose onward. * When the dose times change regimen, such as
+from once to twice daily, the intervals follow the segments of the
+regimen that <code><a href="../reference/find.dose.regimen.html">find.dose.regimen()</a></code> reports instead: one
+steady-state interval for each segment at its own period, the interval
+after the first dose, and the interval after any other dose only when
+that dose is sampled densely (at least <code>dense.samples</code>
+samples within one period after it, judged by nominal time when the data
+carry it). The last dose uses the period of the last segment. An earlier
+segment’s steady-state interval runs to the dose that starts its next
+cycle and, like the interval after the last dose, needs only a sample at
+its end, so it may have as few as two samples. A
 <code>pknca_warning_intervals_by_segment</code> warning names the
 segments and the intervals. Sparse designs and a single regimen are
-unaffected.</li>
-</ul>
+unaffected.</p>
 <p>Sample and dose times are matched within a tolerance rather than
 exactly, so a trough drawn at 167.5 hours still ends an interval that
 nominally ends at 168 hours, and a predose sample drawn at -0.05 hours
@@ -307,11 +312,11 @@ after the next dose cannot end the interval before it.</p>
 <span>  time.conc <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1</span>, <span class="fl">2</span>, <span class="fl">4</span>, <span class="fl">8</span>, <span class="fl">12</span>, <span class="fl">24</span>, <span class="fl">48</span>, <span class="fl">72</span>, <span class="fl">96</span>, <span class="fl">120</span>,</span>
 <span>                <span class="fl">144</span>, <span class="fl">145</span>, <span class="fl">146</span>, <span class="fl">148</span>, <span class="fl">152</span>, <span class="fl">156</span>, <span class="fl">168</span>, <span class="fl">192</span>, <span class="fl">216</span><span class="op">)</span>,</span>
 <span>  time.dosing <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">144</span>, by <span class="op">=</span> <span class="fl">24</span><span class="op">)</span></span>
-<span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"start"</span>, <span class="st">"end"</span>, <span class="st">"aucint.last"</span>, <span class="st">"cmax"</span>, <span class="st">"half.life"</span>, <span class="st">"impute"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
-<pre><code><span><span class="co">##   start end aucint.last  cmax half.life        impute</span></span>
-<span><span class="co">## 1     0  24        TRUE  TRUE      TRUE    start_cmin</span></span>
-<span><span class="co">## 2   144 168        TRUE  TRUE      TRUE start_predose</span></span>
-<span><span class="co">## 3   144 Inf       FALSE FALSE      TRUE          &lt;NA&gt;</span></span></code></pre>
+<span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"start"</span>, <span class="st">"end"</span>, <span class="st">"aucint.inf.obs"</span>, <span class="st">"cmax"</span>, <span class="st">"ctrough"</span>, <span class="st">"half.life"</span>, <span class="st">"impute"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
+<pre><code><span><span class="co">##   start end aucint.inf.obs  cmax ctrough half.life              impute</span></span>
+<span><span class="co">## 1     0  24           TRUE  TRUE   FALSE     FALSE start_predose_conc0</span></span>
+<span><span class="co">## 2   144 168           TRUE  TRUE    TRUE      TRUE       start_predose</span></span>
+<span><span class="co">## 3   144 Inf          FALSE FALSE   FALSE      TRUE                &lt;NA&gt;</span></span></code></pre>
 <p>Setting the <code>auto.interval.method</code> option to
 <code>"legacy"</code> calculates the parameter lists PKNCA used before
 this was added: the <code>single.dose.aucs</code> option for single-dose
