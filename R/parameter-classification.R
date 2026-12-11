@@ -12,8 +12,11 @@
 #   route        the parameters downstream of `c0` plus those needing a dose
 #                duration are the intravenous family
 #   dosing       the parameters downstream of an extrapolation to infinity are
-#                single-dose; the ones downstream of the multiple-dose seeds
-#                are multiple-dose
+#                single-dose; the ones downstream of a parameter that declares
+#                where it is valid apply to the dosing it declares (the
+#                multiple-dose seeds, and the steady-state-only interval
+#                clearances); and a declaration of where a parameter is
+#                reported (the half-life) covers only its own calculation
 #   AUC basis    get.parameter.deps() of each AUC
 #
 # What cannot be derived is declared:  the concept lives on the calculation
@@ -22,8 +25,9 @@
 #
 # Nothing here raises an error for a parameter it cannot classify.  A parameter
 # registered by another package is simply never selected automatically; it
-# remains available by name.  The completeness of PKNCA's own classification is
-# enforced by its test suite, not at run time.
+# remains available by name.  Declarations that contradict each other (dosings
+# with none in common above one parameter) are an error.  The completeness of
+# PKNCA's own classification is enforced by its test suite, not at run time.
 
 # The roots of extrapolation to infinity.  Everything calculated from one of
 # these needs data after the last dose, so it belongs to single-dose analysis.
@@ -133,32 +137,63 @@ classify_routes <- function(all_intervals) {
   )
 }
 
-# Which dosing patterns each parameter applies to.  Declared wins and
-# propagates to everything calculated from the declared parameter, so the small
-# set of multiple-dose seeds carries its whole family.
+# Which dosing patterns each parameter applies to.  Declared wins.  A
+# declaration that propagates (the default) says where the parameter is valid,
+# and passes to everything calculated from it:  a parameter downstream of
+# declared parameters applies to the dosings that all of them apply to, so a
+# small set of seeds carries its whole family.  Declared parameters above one
+# parameter that share no dosing contradict each other, and that is an error.
+# A declaration that does not propagate says where the parameter is reported;
+# it covers the results of the parameter's own calculation (see
+# dosing_reported_with()) and nothing calculated from them.
 classify_dosing <- function(all_intervals) {
-  declared <-
+  declared <- lapply(X = all_intervals, FUN = function(x) x$selection[["dosing"]])
+  declared <- declared[!vapply(X = declared, FUN = is.null, FUN.VALUE = TRUE)]
+  propagates <-
     vapply(
-      X = all_intervals,
-      FUN = function(x) !is.null(x$selection$dosing),
+      X = names(declared),
+      FUN = function(n) all_intervals[[n]]$selection$dosing_propagates %||% TRUE,
       FUN.VALUE = TRUE
     )
-  seeds <- names(all_intervals)[declared]
-  multiple_seeds <-
-    seeds[vapply(
-      X = seeds,
-      FUN = function(n) !("single" %in% all_intervals[[n]]$selection$dosing),
-      FUN.VALUE = TRUE
-    )]
-  multiple_family <- deps_union(multiple_seeds, all_intervals)
+  for (seed in names(declared)[!propagates]) {
+    for (n in setdiff(dosing_reported_with(seed, all_intervals), names(declared))) {
+      declared[[n]] <- declared[[seed]]
+    }
+  }
+  inherited <- list()
+  inherited_from <- list()
+  for (seed in names(declared)[names(declared) %in% names(propagates)[propagates]]) {
+    for (n in deps_union(seed, all_intervals)) {
+      inherited[[n]] <-
+        if (is.null(inherited[[n]])) {
+          declared[[seed]]
+        } else {
+          intersect(inherited[[n]], declared[[seed]])
+        }
+      inherited_from[[n]] <- c(inherited_from[[n]], seed)
+    }
+  }
+  for (n in setdiff(names(inherited), names(declared))) {
+    if (length(inherited[[n]]) == 0) {
+      seeds <- inherited_from[[n]]
+      rlang::abort(
+        sprintf(
+          "Parameter '%s' is calculated from parameters that declare dosing patterns with none in common: %s",
+          n,
+          paste0(seeds, " (", vapply(declared[seeds], paste, "", collapse = ", "), ")", collapse = "; ")
+        ),
+        class = "pknca_error_selection_dosing_disjoint"
+      )
+    }
+  }
   infinity_family <- deps_union(pknca_infinity_roots, all_intervals)
   lapply(
     X = stats::setNames(names(all_intervals), names(all_intervals)),
     FUN = function(n) {
-      if (!is.null(all_intervals[[n]]$selection$dosing)) {
-        all_intervals[[n]]$selection$dosing
-      } else if (n %in% multiple_family) {
-        c("multiple", "steady_state")
+      if (!is.null(declared[[n]])) {
+        declared[[n]]
+      } else if (!is.null(inherited[[n]])) {
+        inherited[[n]]
       } else if (n %in% infinity_family) {
         "single"
       } else {
@@ -166,6 +201,29 @@ classify_dosing <- function(all_intervals) {
       }
     }
   )
+}
+
+# The parameters a dosing declaration on `seed` that does not propagate covers:
+# the seed, the other results of its calculation (registered with no function
+# of their own and taken from the seed's, such as lambda.z from half.life), and
+# the dose-normalized forms of those, which report the same values per dose
+dosing_reported_with <- function(seed, all_intervals) {
+  outputs <-
+    c(
+      seed,
+      names(all_intervals)[vapply(
+        X = all_intervals,
+        FUN = function(x) is.na(interval_col_fun(x)) && identical(x$depends, seed),
+        FUN.VALUE = TRUE
+      )]
+    )
+  dose_normalized <-
+    names(all_intervals)[vapply(
+      X = all_intervals,
+      FUN = function(x) identical(x$FUN, "pk.calc.dn") && any(x$depends %in% outputs),
+      FUN.VALUE = TRUE
+    )]
+  c(outputs, dose_normalized)
 }
 
 # Spot (blood, plasma, serum) or interval (urine, feces) collection.  A

@@ -392,8 +392,10 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'   \item If more than one dose is administered, an interval is generated
 #'         between any two consecutive doses that have samples at both dose
 #'         times and at least one sample between them.  It is a dosing interval
-#'         when the samples run up to the next dose, and a single-dose profile
-#'         bounded by the next dose when they stop partway and leave a washout.
+#'         when the samples run up to the next dose, with the parameters for a
+#'         first dose after the first dose and for multiple dosing after a
+#'         later one, and a single-dose profile bounded by the next dose when
+#'         they stop partway and leave a washout.
 #'   \item For the final dose, the dosing interval (\eqn{\tau}) is found with
 #'         [find.tau()].  An interval one \eqn{\tau} long is generated when a
 #'         sample was taken at its end, with the parameters for a dose at steady
@@ -641,8 +643,8 @@ interval_hold_warning <- function(cnd, held) {
 
 # The interval between dose `n` and the next one, when samples bound it at both
 # doses and fall between them; an empty list otherwise.  It is a dosing
-# interval when the samples run up to the next dose and a single-dose profile
-# when they stop partway and leave a washout.
+# interval when the samples run up to the next dose (the first dose's, when `n`
+# is 1) and a single-dose profile when they stop partway and leave a washout.
 interval_between_doses <- function(time.conc, time.dosing, n, build, tolerance_fraction) {
   start <- time.dosing[n]
   end <- time.dosing[n + 1]
@@ -658,7 +660,13 @@ interval_between_doses <- function(time.conc, time.dosing, n, build, tolerance_f
     return(list())
   }
   dosing <-
-    if (interval_samples_reach_end(time.conc, start, end)) "multiple" else "single"
+    if (!interval_samples_reach_end(time.conc, start, end)) {
+      "single"
+    } else if (n == 1) {
+      "first_dose"
+    } else {
+      "multiple"
+    }
   build(start=start, end=end, dosing=dosing)
 }
 

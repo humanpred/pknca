@@ -335,8 +335,8 @@ the dosing including dose amount and route.
 When `PKNCAdata()` is given no `intervals`, the intervals it generates now take
 their parameters from `pknca_interval_table()` rather than the hard-coded set of
 AUClast, Cmax, Tmax, and half-life.  Each interval gets the parameters and the
-imputation that suit its context: a single dose, a dosing interval, or the last
-dose at steady state.  Set the new `auto.interval.method` option to go back to
+imputation that suit its context: a single dose, the first dose of a regimen,
+a later dosing interval, or the last dose at steady state.  Set the new `auto.interval.method` option to go back to
 the previous parameter lists:
 
 ``` r
@@ -350,16 +350,25 @@ the generated intervals:
   24 hour window plus a window to infinity, so the interval no longer assumes
   that time is measured in hours.  There is no longer a separate AUClast over 0
   to 24.
-* The single-dose interval now carries `start_predose_conc0` imputation, and a
-  dosing interval carries `start_cmin` or `start_predose`.  **AUC values change
+* The single-dose interval and the first dosing interval now carry
+  `start_predose_conc0` imputation, and a later dosing interval carries
+  `start_cmin` or `start_predose`.  **AUC values change
   when no sample sits at the start of the interval**, because the concentration
   at the start is now imputed rather than the AUC being unavailable.  For a
   profile sampled at 0.25, 1, 2, 4, 8, and 24 hours after a dose at time 0,
   AUClast and AUCinf.obs used to be `NA`, excluded with "Requesting an AUC range
   starting (0) before the first measurement", and are now integrated from 0
   hours with a concentration of 0 imputed there.
-* The default set of parameters gains `tlag`, `count_conc`, `aucpext.obs`, and
-  `cl.obs`.  Parameters that were already calculated are unchanged.
+* The default set of parameters gains `count.conc`, `aucpext.inf.obs`, and
+  `cl.inf.obs` for a single dose.  A dosing interval reports `aucint.inf.obs`,
+  the AUC over the interval extrapolated to its end, in place of `auclast`.
+  The first dosing interval (from the first dose to the second) reports
+  `aucint.inf.obs`, `cmax`, `tmax`, and `count.conc`; a later one adds
+  `ctrough` and `half.life`; and the steady-state interval after the last dose
+  adds `cl.int.inf.obs` too.  A dosing interval before steady state gains no
+  clearance, because the dose divided by the AUC over one dosing interval is
+  larger than the clearance until steady state.  Parameters that were already
+  calculated are unchanged.
 
 `auto.interval.method = "legacy"` restores all three.
 
@@ -1417,9 +1426,50 @@ the generated intervals:
   argument and a `selection` argument for the few cases that cannot be derived.
   A parameter's concept is declared on its calculation function with
   `pknca_concept()`, so a parameter added by another package can carry one too.
-  Nothing here raises an error:  an unclassified parameter is simply never
-  chosen automatically, and `pknca_check_parameter_classification()` reports
-  those.
+  An unclassified parameter is simply never chosen automatically, and
+  `pknca_check_parameter_classification()` reports those.
+
+* `pknca_dosing()` gains `"first_dose"`, the interval from the first dose of a
+  repeated-dose regimen to the second, such as Day 1 of a study with daily
+  dosing.  It is imputed as a single dose is (`start_predose_conc0`, or
+  `start_conc0` when sparse), since nothing was given before it, and it uses
+  the parameters of a dosing interval except the half-life and the other
+  results of its fit (`lambda.z`, `r.squared`, `span.ratio`, `clast.pred`, and
+  the like), the trough and what is calculated from it (`ptr`), and the
+  steady-state measures (`mrt.md.*`, `vss.md.*`, `swing`, `deg.fluc`, and the
+  interval clearances).  A half-life fitted within the first dosing interval
+  is usually of low quality (with a low span ratio, for example), so it is not
+  reported, but it is still calculated for what needs it:  `aucint.inf.obs`
+  extrapolates with it to the end of the interval.  `include` still gives any
+  of them.  The intervals that `PKNCAdata()` chooses
+  automatically use it for the interval after the first dose.  `dosing =
+  "multiple"` still describes a first dosing interval when it is asked for
+  (@billdenney).
+
+* `tlag` and `aucint.last` are no longer in the default sets of
+  `pknca_interval_table()`; they are calculated when asked for by name or with
+  `tier = "all"`.  The default AUC of a dosing interval is `aucint.inf.obs`;
+  `auc_type = "all"` adds `aucint.all` beside it (@billdenney).
+
+* The interval clearances (`cl.int.*` and `cl.ivint.*`), and the volumes
+  calculated from them (`vz.int.*`, `vss.int.*`, `vz.ivint.*`, `vss.ivint.*`),
+  apply only at steady state:  before it, the dose divided by the AUC over one
+  dosing interval is larger than the clearance.  `pknca_interval_table()`
+  offers them only for `dosing = "steady_state"`; naming one in `include`
+  still calculates it for any dosing (@billdenney).
+
+* A dosing declared with `add.interval.col(selection = list(dosing = ...))`
+  says where a parameter is valid, and passes to every parameter calculated
+  from the declaring parameter.  A parameter calculated from more than one
+  declaring parameter applies to the dosing patterns all of them allow, and
+  declarations with no dosing pattern in common are an error
+  (`pknca_error_selection_dosing_disjoint`).  With the new
+  `dosing_propagates = FALSE`, the declaration says instead where the
+  parameter is reported:  it covers the parameter, the other results of its
+  calculation, and their dose-normalized forms, and nothing calculated from
+  them, which is still offered and still calculates the parameter when it
+  needs it.  The half-life uses it, so it is not reported for a first dose
+  while `aucint.inf.obs` still extrapolates with it there (@billdenney).
 
 * New functions simplify the modification of intervals:
   `interval_add_param()`, `interval_remove_param()`, `interval_add_impute()`,

@@ -753,7 +753,14 @@ add.interval.col("half.life",
                  pptestcd_cdisc="LAMZHL",
                  pptest_cdisc="Half-Life Lambda z",
                  formula="$t_{1/2} = \\frac{\\ln(2)}{\\lambda_z}$",
-                 tier = "common")
+                 tier = "common",
+                 # A half-life fitted within the first dosing interval is
+                 # usually of low quality (a low span ratio, for example), so
+                 # it is not reported there; aucint.inf.obs still uses it
+                 selection = list(
+                   dosing = c("single", "multiple", "steady_state"),
+                   dosing_propagates = FALSE
+                 ))
 PKNCA.set.summary(
   name="half.life",
   description="arithmetic mean and standard deviation",

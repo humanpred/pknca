@@ -942,7 +942,8 @@ add.interval.col("cl.int.all",
                  depends = "aucint.all",
                  pptestcd_cdisc = "CLIA",
                  pptest_cdisc = "CL (based on AUCint,all)",
-                 formula = "$CL_{\\text{int,all}} = \\frac{Dose}{AUC_{\\text{int,all}}}$")
+                 formula = "$CL_{\\text{int,all}} = \\frac{Dose}{AUC_{\\text{int,all}}}$",
+                 selection = list(dosing = "steady_state"))
 
 add.interval.col("cl.int.inf.obs",
                  FUN = "pk.calc.cl",
@@ -959,7 +960,8 @@ add.interval.col("cl.int.inf.obs",
                  pptestcd_cdisc = "CLIO",
                  pptest_cdisc = "CL (based on AUCint,inf,obs)",
                  formula = "$CL_{\\text{int,}\\infty\\text{,obs}} = \\frac{Dose}{AUC_{\\text{int,}\\infty\\text{,obs}}}$",
-                 tier = "common")
+                 tier = "common",
+                 selection = list(dosing = "steady_state"))
 
 add.interval.col("cl.int.inf.pred",
                  FUN = "pk.calc.cl",
@@ -971,7 +973,8 @@ add.interval.col("cl.int.inf.pred",
                  depends = "aucint.inf.pred",
                  pptestcd_cdisc = "CLIP",
                  pptest_cdisc = "CL (based on AUCint,inf,pred)",
-                 formula = "$CL_{\\text{int,}\\infty\\text{,pred}} = \\frac{Dose}{AUC_{\\text{int,}\\infty\\text{,pred}}}$")
+                 formula = "$CL_{\\text{int,}\\infty\\text{,pred}} = \\frac{Dose}{AUC_{\\text{int,}\\infty\\text{,pred}}}$",
+                 selection = list(dosing = "steady_state"))
 
 add.interval.col("cl.int.last",
                  FUN = "pk.calc.cl",
@@ -983,7 +986,8 @@ add.interval.col("cl.int.last",
                  depends = "aucint.last",
                  pptestcd_cdisc = "CLIL",
                  pptest_cdisc = "CL (based on AUCint,last)",
-                 formula = "$CL_{\\text{int,last}} = \\frac{Dose}{AUC_{\\text{int,last}}}$")
+                 formula = "$CL_{\\text{int,last}} = \\frac{Dose}{AUC_{\\text{int,last}}}$",
+                 selection = list(dosing = "steady_state"))
 
 add.interval.col("cl.iv.all",
                  FUN = "pk.calc.cl",
@@ -1043,7 +1047,8 @@ add.interval.col("cl.ivint.all",
                  depends = "aucivint.all",
                  pptestcd_cdisc = "CLWA",
                  pptest_cdisc = "CL (IV dose interval, AUCint,all)",
-                 formula = "$CL_{\\text{iv,int,all}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,int,all}}}$")
+                 formula = "$CL_{\\text{iv,int,all}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,int,all}}}$",
+                 selection = list(dosing = "steady_state"))
 
 add.interval.col("cl.ivint.last",
                  FUN = "pk.calc.cl",
@@ -1055,7 +1060,8 @@ add.interval.col("cl.ivint.last",
                  depends = "aucivint.last",
                  pptestcd_cdisc = "CLWL",
                  pptest_cdisc = "CL (IV dose interval, AUCint,last)",
-                 formula = "$CL_{\\text{iv,int,last}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,int,last}}}$")
+                 formula = "$CL_{\\text{iv,int,last}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,int,last}}}$",
+                 selection = list(dosing = "steady_state"))
 
 add.interval.col("cl.ivint.inf.pred",
                  FUN = "pk.calc.cl",
@@ -1067,7 +1073,8 @@ add.interval.col("cl.ivint.inf.pred",
                  depends = "aucivint.inf.pred",
                  pptestcd_cdisc = "CLWP",
                  pptest_cdisc = "CL (IV dose interval, AUCint,inf,pred)",
-                 formula = "$CL_{\\text{iv,int,inf,pred}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,int,inf,pred}}}$")
+                 formula = "$CL_{\\text{iv,int,inf,pred}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,int,inf,pred}}}$",
+                 selection = list(dosing = "steady_state"))
 
 add.interval.col("cl.ivint.inf.obs",
                  FUN = "pk.calc.cl",
@@ -1079,7 +1086,8 @@ add.interval.col("cl.ivint.inf.obs",
                  depends = "aucivint.inf.obs",
                  pptestcd_cdisc = "CLWO",
                  pptest_cdisc = "CL (IV dose interval, AUCint,inf,obs)",
-                 formula = "$CL_{\\text{iv,int,inf,obs}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,int,inf,obs}}}$")
+                 formula = "$CL_{\\text{iv,int,inf,obs}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,int,inf,obs}}}$",
+                 selection = list(dosing = "steady_state"))
 
 add.interval.col("cl.sparse.last",
                  FUN = NA,
@@ -2486,7 +2494,6 @@ add.interval.col("tlag",
                  pptestcd_cdisc="TLAG",
                  pptest_cdisc="Time Until First Nonzero Conc",
                  formula="$T_{\\text{lag}} = t_{i: C_{i+1} > C_i, i = \\min}$",
-                 tier = "common",
                  selection = list(route = "extravascular"))
 
 

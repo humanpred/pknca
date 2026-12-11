@@ -20,9 +20,11 @@
 # single-dose or interval AUCs and AUClast or AUCall, not on AUCinf,obs or
 # AUCinf,pred.  A parameter calculated from no AUC (Cmax, Ctrough, the swing) is
 # consistent with every basis, and so, as pknca_interval_table() treats them,
-# is a parameter that applies only to repeated dosing:  the multiple-dose mean
-# residence time combines the AUC over the dosing interval with the
-# extrapolation to infinity by its definition.  The route and the sample type are
+# is a repeated-dose parameter built on the single-dose AUCs:  the
+# multiple-dose mean residence time combines the AUC over the dosing interval
+# with the extrapolation to infinity by its definition.  The interval
+# clearances apply only at steady state too, but they are built on an interval
+# AUC, so they are judged.  The route and the sample type are
 # not judged:  one interval commonly applies to IV and oral groups of a
 # crossover, or to plasma and urine, and each parameter is only calculated for
 # the profiles it applies to.
@@ -83,11 +85,9 @@ interval_consistent_sets <- function() {
       fits[p, i] <- any(aucs_of[[p]] %in% basis_aucs[[i]])
     }
   }
-  # A parameter that applies only to repeated dosing is not judged (see above)
-  classification <- parameter_classification()
-  repeated_only <-
-    params[!vapply(X = classification$dosing[params], FUN = `%in%`, x = "single", FUN.VALUE = TRUE)]
-  judged <- setdiff(params[rowSums(fits) > 0], repeated_only)
+  # A repeated-dose parameter built on the single-dose AUCs is not judged (see
+  # above)
+  judged <- setdiff(params[rowSums(fits) > 0], repeated_dose_on_single_dose_aucs(params))
   fits <- fits[judged, , drop = FALSE]
   # Which bases each parameter fits when AUCinf,obs and AUCinf,pred are not
   # told apart
@@ -108,7 +108,7 @@ interval_consistent_sets <- function() {
       compatible = tcrossprod(fits * 1) > 0,
       compatible_with_report = tcrossprod(fits_without_clast * 1) > 0,
       judged = judged,
-      is_report = stats::setNames(classification$concept[judged] %in% auc_report_concepts, judged),
+      is_report = stats::setNames(parameter_classification()$concept[judged] %in% auc_report_concepts, judged),
       finite_only = finite_interval_params()
     )
   assign("interval_consistent_sets", list(key = key, value = value), envir = .PKNCAEnv)

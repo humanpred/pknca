@@ -523,8 +523,7 @@ add.interval.col("aucint.last", historical_names = "aucint.last.dose",
                  pptestcd_cdisc="AUCINT",
                  pptest_cdisc="AUC from T1 to T2",
                  formula="$AUC_{\\text{int,last}} = \\sum_{k} AUC_k(C_k, C_{k+1}, t_k, t_{k+1})$",
-                 formula_note="Trapezoidal rule with interpolation at interval boundaries",
-                 tier = "common")
+                 formula_note="Trapezoidal rule with interpolation at interval boundaries")
 
 add.interval.col("aucint.all", historical_names = "aucint.all.dose",
                  FUN="pk.calc.aucint.all",
