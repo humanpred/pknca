@@ -184,9 +184,9 @@ test_that("half-life manual point selection", {
       r.squared = NA_real_,
       adj.r.squared = NA_real_,
       lambda.z.corrxy = NA_real_,
-      lambda.z.time.first = 1L,
-      lambda.z.time.last = 3L,
-      lambda.z.n.points = 3L,
+      lambda.z.time.first = NA_real_,
+      lambda.z.time.last = NA_real_,
+      lambda.z.n.points = NA_integer_,
       clast.pred = NA_real_,
       half.life = NA_real_,
       span.ratio = NA_real_,
@@ -207,12 +207,9 @@ test_that("no half-life value is reported when a manual lambda.z is NA (#784)", 
     class = "pknca_warning_adjr2_2points"
   )
   expect_equal(attr(result, "exclude"), "Negative half-life estimated with manually-selected points")
-  for (col in c("lambda.z", "r.squared", "adj.r.squared", "lambda.z.corrxy", "clast.pred", "half.life", "span.ratio")) {
-    expect_identical(result[[col]], NA_real_, info = col)
-  }
-  expect_equal(result$lambda.z.time.first, 0.5)
-  expect_equal(result$lambda.z.time.last, 1)
-  expect_equal(result$lambda.z.n.points, 2L)
+  fit_cols <- setdiff(names(result), c("tmax", "tlast"))
+  expect_true(all(is.na(unlist(result[fit_cols]))))
+  expect_equal(result$tlast, 1)
 })
 
 test_that("lambda.z.corrxy stays numeric when a single point gives no correlation", {
@@ -1068,10 +1065,9 @@ test_that("pk.calc.half.life tobit manually.selected.points sets exclude for neg
     attr(result, "exclude"),
     "Negative half-life estimated with manually-selected points"
   )
-  for (col in c("lambda.z", "clast.pred", "half.life", "span.ratio", "tobit.residual", "adj.tobit.residual")) {
-    expect_identical(result[[col]], NA_real_, info = col)
-  }
-  expect_equal(result$lambda.z.n.points, 4L)
+  fit_cols <- setdiff(names(result), c("tmax", "tlast"))
+  expect_true(all(is.na(unlist(result[fit_cols]))))
+  expect_true("lambda.z.n.points.blq" %in% fit_cols)
 })
 
 test_that("span.ratio is described as span over half-life, not the inverse (#582)", {

@@ -38,10 +38,9 @@
 #' `TRUE`, `adj.r.squared.factor`, `r.squared.factor`, `min.hl.points`,
 #' `max.hl.points`, `min.hl.start.time`, and `allow.tmax.in.half.life` are
 #' ignored.  If the selected points give a half-life that is not positive,
-#' `lambda.z` and every other value estimated from the fit (such as
-#' `half.life`, `span.ratio`, and `clast.pred`) are `NA`, and the result is
-#' excluded with the reason.  The times and number of the selected points are
-#' still given.
+#' `lambda.z` and every other value from the fit (such as `half.life`,
+#' `span.ratio`, `clast.pred`, and the times and number of points used) are
+#' `NA`, and the result is excluded with the reason.
 #'
 #' @inheritParams assert_conc_time
 #' @inheritParams choose_interval_method
@@ -289,11 +288,6 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       half.life           = NA_real_,
       span.ratio          = NA_real_
     )
-    ret_replacements <- c(
-      "lambda.z", "r.squared", "adj.r.squared", "lambda.z.corrxy",
-      "lambda.z.time.first", "lambda.z.time.last", "lambda.z.n.points",
-      "clast.pred", "half.life", "span.ratio"
-    )
   } else {
     ret <- data.frame(
       lambda.z              = NA_real_,
@@ -307,13 +301,9 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       tobit.residual        = NA_real_,
       adj.tobit.residual    = NA_real_
     )
-    ret_replacements <- c(
-      "lambda.z", "lambda.z.time.first", "lambda.z.time.last",
-      "lambda.z.n.points", "lambda.z.n.points.blq",
-      "clast.pred", "half.life", "span.ratio",
-      "tobit.residual", "adj.tobit.residual"
-    )
   }
+  # The result when no fit is reported
+  ret_template <- ret
 
   # tmax and tlast are always derived from the standard (above-LOQ) data
   if (missing(tmax)) {
@@ -372,12 +362,9 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       attr(ret, "method") <- "Lambda z: Manual selection"
       if (nrow(data) > 0) {
         fit <- fit_half_life(data=data, tlast=ret$tlast)
-        ret[, ret_replacements] <- fit[ret_replacements]
+        ret[, names(ret_template)] <- fit[names(ret_template)]
         if (ret$half.life <= 0) {
-          # Without lambda.z, no value from the fit is reported; the points
-          # that were selected are still described
-          ret[, c("lambda.z", "r.squared", "adj.r.squared", "lambda.z.corrxy",
-                  "clast.pred", "half.life", "span.ratio")] <- NA_real_
+          ret[, names(ret_template)] <- ret_template
           attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
         }
       } else {
@@ -435,7 +422,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
             max(half_lives_for_selection$lambda.z.n.points[mask_best])
       }
       if (any(mask_best)) {
-        ret[, ret_replacements] <- half_lives_for_selection[mask_best, ret_replacements]
+        ret[, names(ret_template)] <- half_lives_for_selection[mask_best, names(ret_template)]
       } else {
         # A well-fitting span with lambda.z <= 0 can anchor the r-squared
         # tolerance so that no span with lambda.z > 0 is within it.
@@ -480,12 +467,10 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
           optim_control = tobit_optim_control
         )
         # Only update if all fit columns are present
-        common_cols <- intersect(ret_replacements, names(fit))
+        common_cols <- intersect(names(ret_template), names(fit))
         ret[, common_cols] <- fit[, common_cols]
         if (!is.na(ret$half.life) && ret$half.life <= 0) {
-          # As for a fit that did not converge (see fit_half_life_tobit())
-          ret[, c("lambda.z", "clast.pred", "half.life", "span.ratio",
-                  "tobit.residual", "adj.tobit.residual")] <- NA_real_
+          ret[, names(ret_template)] <- ret_template
           attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
         }
       } else {
@@ -539,7 +524,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
             all_tobit$lambda.z.n.points == max(all_tobit$lambda.z.n.points[mask_best])
         }
         if (any(mask_best)) {
-          common_cols <- intersect(ret_replacements, names(all_tobit))
+          common_cols <- intersect(names(ret_template), names(all_tobit))
           ret[, common_cols] <- all_tobit[mask_best, common_cols]
         }
       } else {
