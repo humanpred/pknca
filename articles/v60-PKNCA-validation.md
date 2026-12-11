@@ -31,7 +31,7 @@ results: Tests were not run because tests are not installed.
 Sys.Date()
 ```
 
-    ## [1] "2026-12-10"
+    ## [1] "2026-12-11"
 
 ``` r
 
@@ -63,12 +63,12 @@ sessionInfo()
     ## 
     ## loaded via a namespace (and not attached):
     ##  [1] jsonlite_2.0.0    compiler_4.6.2    brio_1.1.5        tidyselect_1.2.1 
-    ##  [5] Rcpp_1.1.2        jquerylib_0.1.4   systemfonts_1.3.5 textshaping_1.1.0
+    ##  [5] Rcpp_1.1.2        jquerylib_0.1.4   systemfonts_1.3.6 textshaping_1.1.0
     ##  [9] yaml_2.3.12       fastmap_1.2.0     lattice_0.23-1    R6_2.6.1         
     ## [13] generics_0.1.4    tibble_3.3.1      desc_1.4.3        units_1.0-1      
     ## [17] bslib_0.12.0      pillar_1.11.1     rlang_1.3.0       cachem_1.1.0     
     ## [21] xfun_0.63         fs_2.1.0          sass_0.5.0        otel_0.3.0       
     ## [25] cli_3.6.6         pkgdown_2.2.1     magrittr_2.0.5    digest_0.6.39    
-    ## [29] grid_4.6.2        lifecycle_1.0.5   nlme_3.1-171      vctrs_0.7.3      
+    ## [29] grid_4.6.2        lifecycle_1.0.5   nlme_3.1-171      vctrs_0.7.4      
     ## [33] evaluate_1.0.5    glue_1.8.1        ragg_1.6.0        rmarkdown_2.32   
     ## [37] tools_4.6.2       pkgconfig_2.0.3   htmltools_0.5.9

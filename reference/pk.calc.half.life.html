@@ -321,7 +321,10 @@ preferred.</p>
 used as-is without any form of point selection.  When
 <code>TRUE</code>, <code>adj.r.squared.factor</code>, <code>r.squared.factor</code>, <code>min.hl.points</code>,
 <code>max.hl.points</code>, <code>min.hl.start.time</code>, and <code>allow.tmax.in.half.life</code> are
-ignored.</p>
+ignored.  If the selected points give a half-life that is not positive,
+<code>lambda.z</code> and every other value from the fit (such as <code>half.life</code>,
+<code>span.ratio</code>, <code>clast.pred</code>, and the times and number of points used) are
+<code>NA</code>, and the result is excluded with the reason.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

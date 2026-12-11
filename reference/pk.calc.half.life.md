@@ -280,7 +280,10 @@ If `manually.selected.points` is `TRUE`, the `conc` and `time` data are
 used as-is without any form of point selection. When `TRUE`,
 `adj.r.squared.factor`, `r.squared.factor`, `min.hl.points`,
 `max.hl.points`, `min.hl.start.time`, and `allow.tmax.in.half.life` are
-ignored.
+ignored. If the selected points give a half-life that is not positive,
+`lambda.z` and every other value from the fit (such as `half.life`,
+`span.ratio`, `clast.pred`, and the times and number of points used) are
+`NA`, and the result is excluded with the reason.
 
 ## References
 
