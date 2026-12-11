@@ -607,6 +607,40 @@ test_that("an interval ending at infinity gets no parameter that needs a finite 
   expect_true("auclast" %in% single_infinite)
 })
 
+test_that("the interval clearances need a finite interval end", {
+  # They apply only at steady state, over a dosing interval
+  interval_clearance_family <-
+    c("cl.int.all", "cl.int.last", "cl.int.inf.obs", "cl.int.inf.pred",
+      "cl.ivint.all", "cl.ivint.last", "cl.ivint.inf.obs", "cl.ivint.inf.pred")
+  interval_clearance_family <-
+    c(interval_clearance_family,
+      sub("^cl\\.", "vz.", interval_clearance_family),
+      sub("^cl\\.", "vss.", interval_clearance_family))
+  expect_true(all(interval_clearance_family %in% finite_interval_params()))
+  expect_false(
+    "cl.int.inf.obs" %in% params_of(pknca_interval_table(0, Inf, dosing = "steady_state", route = "extravascular"))
+  )
+  expect_warning(
+    pknca_interval_table(0, Inf, dosing = "steady_state", include = "cl.int.inf.obs"),
+    class = "pknca_warning_interval_include_finite_end"
+  )
+  # The repeated-dose parameters exempt from the AUC basis are exactly the
+  # multiple-dose MRT and Vss and the parameters built on no AUC
+  expect_setequal(
+    repeated_dose_on_single_dose_aucs(names(get.interval.cols())),
+    c("ctrough", "ptr", "deg.fluc", "swing", "aucabove.trough.all",
+      "mrt.md.inf.obs", "mrt.md.inf.pred", "mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred",
+      "vss.md.inf.obs", "vss.md.inf.pred", "vss.ivmd.inf.obs", "vss.ivmd.inf.pred",
+      "ctrough.dn", "ratio.ctrough", "ratio.aucabove.trough.all", "mr.ctrough",
+      "mr.aucabove.trough.all", "mrt.ivmd.obs", "mrt.ivmd.pred", "mrt.md.obs",
+      "mrt.md.pred", "vss.ivmd.obs", "vss.ivmd.pred", "vss.md.obs", "vss.md.pred")
+  )
+  expect_equal(
+    pknca_interval_auc_roots(),
+    grep("int\\.", pknca_auc_roots(), value = TRUE)
+  )
+})
+
 test_that("a parameter included by name but dropped at an infinite end is said to be dropped", {
   expect_warning(
     ret <- pknca_interval_table(0, Inf, include = c("cav", "ctrough")),

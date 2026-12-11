@@ -27,6 +27,40 @@ test_that("a parameter from a single-dose AUC with an interval AUC warns", {
   )
 })
 
+test_that("the interval clearances are judged, though they apply only at steady state", {
+  # Unlike the multiple-dose MRT and Vss, they are built on an interval AUC
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = 24, cl.int.all = TRUE, aucint.last = TRUE)),
+    "aucint.last with cl.int.all (AUClast mixed with AUCall)",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = 24, cl.int.last = TRUE, cl.last = TRUE)),
+    "cl.int.last with cl.last (single-dose AUCs (AUClast, AUCall, AUCinf) mixed with interval AUCs (AUCint))",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = 24, cl.int.inf.obs = TRUE, vz.int.inf.pred = TRUE)),
+    "cl.int.inf.obs with vz.int.inf.pred (AUCinf,obs mixed with AUCinf,pred)",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = 24, cl.ivint.last = TRUE, aucivint.all = TRUE)),
+    "aucivint.all with cl.ivint.last (AUClast mixed with AUCall)",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = Inf, cl.int.inf.obs = TRUE)),
+    "cl.int.inf.obs (a parameter that needs a finite interval end)",
+    fixed = TRUE
+  )
+  expect_true(
+    all(c("cl.int.last", "cl.int.inf.obs", "cl.ivint.last", "vz.int.all", "vss.int.inf.obs") %in%
+          interval_consistent_sets()$judged)
+  )
+  expect_false(any(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% interval_consistent_sets()$judged))
+})
+
 test_that("parameters from AUCinf,obs and AUCinf,pred warn", {
   expect_match(
     inconsistency_message(data.frame(start = 0, end = Inf, cl.inf.obs = TRUE, vz.inf.pred = TRUE)),

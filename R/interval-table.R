@@ -62,6 +62,33 @@ pknca_auc_roots <- function() {
   intersect(c(ret, sub("^auc", "aumc", ret)), names(get.interval.cols()))
 }
 
+# The interval AUCs and AUMCs among pknca_auc_roots():  the ones that
+# interpolate at both interval boundaries (AUCint, and AUCivint with C0
+# back-extrapolated)
+pknca_interval_auc_roots <- function() {
+  grep("^au(m)?c(iv)?int\\.", pknca_auc_roots(), value = TRUE)
+}
+
+# The repeated-dose parameters built on the single-dose AUCs:  the mean
+# residence time and volume at steady state after repeated dosing combine the
+# extrapolation to infinity with the area over the interval by their
+# definition, so the AUC basis of an interval does not decide between them.  A
+# repeated-dose parameter built on an interval AUC (the interval clearances and
+# what is calculated from them) is not one of them.
+repeated_dose_on_single_dose_aucs <- function(params) {
+  classification <- parameter_classification()
+  params <- intersect(params, names(classification$dosing))
+  families <- auc_basis_families()
+  on_interval_auc <- unique(unlist(families[intersect(pknca_interval_auc_roots(), names(families))]))
+  repeated_only <-
+    vapply(
+      X = classification$dosing[params],
+      FUN = function(d) !("single" %in% d),
+      FUN.VALUE = TRUE
+    )
+  params[repeated_only & !(params %in% on_interval_auc)]
+}
+
 # The parameters that need an interval with a finite end:  an average
 # concentration over an infinite interval is zero (and so is everything
 # calculated from one), and a parameter that applies only to repeated dosing
@@ -178,25 +205,13 @@ context_parameters <- function(dosing, route, sample_type, tier, auc_basis) {
   # Restrict to the chosen AUC basis:  a parameter built on an AUC that was not
   # chosen would duplicate one that was.
   #
-  # The repeated-dose parameters built on the single-dose AUCs are exempt.  The
-  # mean residence time and volume at steady state after repeated dosing are
-  # built on them by design -- they combine the extrapolation to infinity with
-  # the area over the interval -- so the basis of the interval does not decide
-  # between them.  A repeated-dose parameter built on an interval AUC (the
-  # interval clearances) follows the basis like any other.
+  # The repeated-dose parameters built on the single-dose AUCs are exempt (see
+  # repeated_dose_on_single_dose_aucs()).
   families <- auc_basis_families()
   basis_dependent <- sort(unique(unlist(families)))
   chosen <- sort(unique(unlist(families[intersect(auc_basis, names(families))])))
-  on_interval_auc <- sort(unique(unlist(families[grepl("int\\.", names(families))])))
-  repeated_on_single_dose_auc <-
-    params[vapply(
-      X = params,
-      FUN = function(n) {
-        !("single" %in% classification$dosing[[n]]) && !(n %in% on_interval_auc)
-      },
-      FUN.VALUE = TRUE
-    )]
-  params[!(params %in% basis_dependent) | params %in% chosen | params %in% repeated_on_single_dose_auc]
+  exempt <- repeated_dose_on_single_dose_aucs(params)
+  params[!(params %in% basis_dependent) | params %in% chosen | params %in% exempt]
 }
 
 # The two choices of AUC basis, each as the name part that differs between its
