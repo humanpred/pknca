@@ -2381,7 +2381,10 @@ add.interval.col("ctrough",
                  pptest_cdisc="Conc Trough",
                  formula="$C_{\\text{trough}} = C(t_{\\text{end}})$",
                  tier = "common",
-                 selection = list(dosing = c("multiple", "steady_state")))
+                 selection = list(
+                   dosing = c("first_dose", "multiple", "steady_state"),
+                   common_dosing = c("multiple", "steady_state")
+                 ))
 
 
 #' @describeIn pk.calc.ctrough Concentration at the beginning of the interval
@@ -2494,7 +2497,6 @@ add.interval.col("tlag",
                  pptestcd_cdisc="TLAG",
                  pptest_cdisc="Time Until First Nonzero Conc",
                  formula="$T_{\\text{lag}} = t_{i: C_{i+1} > C_i, i = \\min}$",
-                 tier = "common",
                  selection = list(route = "extravascular"))
 
 

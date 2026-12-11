@@ -123,6 +123,13 @@ more than one parameter with a declared value applies to the dosing
 patterns all of them apply to, and it is an error
 (\code{pknca_error_selection_dosing_disjoint}) when they have none in
 common.}
+\item{\code{common_dosing}}{For a parameter with \code{tier = "common"}, the
+dosing patterns whose default report it belongs in (see
+\code{\link[=pknca_dosing]{pknca_dosing()}}); in the other patterns it applies to, it is
+calculated only when asked for.  The default of \code{NULL} makes it common
+for every dosing pattern it applies to.  Giving it with another tier is
+an error (\code{pknca_error_selection_common_dosing_uncommon}).  It does
+not propagate.}
 \item{\code{secondary}}{\code{TRUE} for a parameter that needs inputs from more
 than one profile, such as bioavailability, which compares two
 administrations, or renal clearance, which needs an amount excreted

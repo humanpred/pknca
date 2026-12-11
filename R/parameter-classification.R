@@ -187,6 +187,24 @@ classify_dosing <- function(all_intervals) {
   )
 }
 
+# The dosing patterns whose default report each parameter belongs in:  for a
+# common parameter, the dosing patterns it applies to, or those among them that
+# it declares; for any other parameter, none.  Not propagated, because a
+# parameter that is reported by default for one dosing pattern does not make
+# what is calculated from it reported by default there too.
+classify_common_dosing <- function(all_intervals, dosing) {
+  lapply(
+    X = stats::setNames(names(all_intervals), names(all_intervals)),
+    FUN = function(n) {
+      if (!identical(all_intervals[[n]]$tier, "common")) {
+        character(0)
+      } else {
+        intersect(dosing[[n]], all_intervals[[n]]$selection$common_dosing %||% dosing[[n]])
+      }
+    }
+  )
+}
+
 # Spot (blood, plasma, serum) or interval (urine, feces) collection.  A
 # parameter that needs a sample volume is an interval collection.
 classify_sample_types <- function(all_intervals) {
@@ -271,6 +289,7 @@ parameter_classification <- function() {
           TRUE
         )
     )
+  ret$common_dosing <- classify_common_dosing(all_intervals, dosing = ret$dosing)
   assign(
     "parameter_classification",
     list(key = names(all_intervals), value = ret),
@@ -286,8 +305,9 @@ parameter_classification <- function() {
 #' @returns A data.frame with one row per parameter and columns for the
 #'   `concept`, `tier`, `sample_type`, whether it is `sparse`,
 #'   `dose_normalized`, or `secondary` (needing inputs from more than one
-#'   profile), and the `route` and `dosing` contexts it applies to
-#'   (comma-separated).
+#'   profile), the `route` and `dosing` contexts it applies to, and the
+#'   dosing patterns whose default report it belongs in (`common_dosing`, empty
+#'   for a parameter that is not common), each comma-separated.
 #' @details A parameter whose concept could not be resolved has `NA` for
 #'   `concept`.  That is not an error:  it is calculated normally when asked
 #'   for by name, but it is never selected automatically.
@@ -314,6 +334,7 @@ pknca_parameter_table <- function(param = NULL) {
     dose_normalized = unname(classification$dose_normalized[param]),
     route = vapply(classification$route[param], paste, collapse = ",", FUN.VALUE = ""),
     dosing = vapply(classification$dosing[param], paste, collapse = ",", FUN.VALUE = ""),
+    common_dosing = vapply(classification$common_dosing[param], paste, collapse = ",", FUN.VALUE = ""),
     row.names = NULL
   )
 }

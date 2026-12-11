@@ -25,12 +25,16 @@ pknca_interval_table(
 \item{start, end}{The start and end time of the interval.  Both may be
 vectors, giving one set of rows per interval.}
 
-\item{dosing}{Was the drug given once (\code{"single"}), repeatedly without
-assuming steady state (\code{"multiple"}), or repeatedly at steady state
-(\code{"steady_state"})?  Asking for \code{"steady_state"} also gives the parameters
-that apply to any repeated dose, and adds those that apply only at steady
-state, such as the interval clearances (\verb{cl.int.*}), which before steady
-state would exceed the clearance.  See \code{\link[=pknca_dosing]{pknca_dosing()}}.}
+\item{dosing}{Was the drug given once (\code{"single"}), as the first dose of a
+repeated-dose regimen, up to the second dose (\code{"first_dose"}), repeatedly
+without assuming steady state (\code{"multiple"}), or repeatedly at steady state
+(\code{"steady_state"})?  A first dose is imputed as a single dose is, since
+nothing was given before it, and its parameters are those of a dosing
+interval; by default it reports neither the half-life nor the trough.
+Asking for \code{"steady_state"} also gives the parameters that apply to any
+repeated dose, and adds those that apply only at steady state, such as the
+interval clearances (\verb{cl.int.*}), which before steady state would exceed
+the clearance.  See \code{\link[=pknca_dosing]{pknca_dosing()}}.}
 
 \item{route}{How the drug was given; see \code{\link[=pknca_routes]{pknca_routes()}}.}
 
@@ -44,8 +48,8 @@ the same either way -- the AUCs and AUMCs with a sparse estimator are
 estimated with the sparse methods when the data are sparse, and the rest
 are calculated from the arithmetic-mean profile -- but the imputation
 differs:  the sparse estimators accept only an imputed zero, so a sparse
-single dose imputes zero at the start (\code{"start_conc0"}), and other sparse
-designs impute nothing.}
+single or first dose imputes zero at the start (\code{"start_conc0"}), and
+other sparse designs impute nothing.}
 
 \item{tier}{\code{"common"} (the default) gives the parameters usually reported
 for the context; \code{"all"} gives every parameter it can calculate.}
@@ -69,8 +73,10 @@ its twin from the predicted one (\code{aucinf.pred} for \code{aucinf.obs},
 \item{auc_type}{Is the AUC over the observations the AUC to the last
 measurable concentration (\code{"last"}, giving \code{auclast} or \code{aucint.last} and
 what follows from it) or AUCall (\code{"all"}, giving \code{aucall} or
-\code{aucint.all})?  With \code{tier = "common"}, \code{aucall} or \code{aucint.all} takes the
-place of \code{auclast} or \code{aucint.last}.}
+\code{aucint.all})?  With \code{tier = "common"}, \code{aucall} takes the place of
+\code{auclast} for a single dose.  The common parameters of a repeated dose
+have no AUC over the observations alone (\code{aucint.inf.obs} extrapolates to
+the end of the interval), so there it changes only \code{tier = "all"}.}
 
 \item{...}{Columns to add to every row, typically the groups the interval
 applies to.}
@@ -94,8 +100,9 @@ imputation at the start meaningful.  Pass \code{impute = NA} for an interval
 that starts partway through a profile.
 
 Which AUC the interval is built on follows from \code{dosing}:  a single dose
-uses AUClast and the extrapolation to infinity, and a repeated dose uses
-the AUCint family, which interpolates at both interval boundaries.  The
+uses AUClast and the extrapolation to infinity, and a first, multiple, or
+steady-state dose uses the AUCint family, which interpolates at both
+interval boundaries.  The
 clearance, volume, and mean residence time that follow from that AUC are
 chosen to match.
 

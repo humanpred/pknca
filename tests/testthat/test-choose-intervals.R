@@ -358,23 +358,24 @@ test_that("choose.auc.intervals finds the intervals between doses", {
 })
 
 test_that("choose.auc.intervals gives the parameters for each kind of interval", {
-  # A dosing interval is built on the AUCint family, the last dose is at steady
-  # state, and the terminal interval is the half-life alone.
+  # The first dosing interval is a first dose, built on the AUCint family; the
+  # last dose is at steady state; and the terminal interval is the half-life
+  # alone.
   conc <- sort(unique(c(c(0, 0.5, 1, 2, 4, 8, 12, 24), 48, 72, 96, 120,
                         144 + c(0, 0.5, 1, 2, 4, 8, 12, 24), 144 + c(48, 72, 96))))
   ret <- choose.auc.intervals(conc, seq(0, 144, by=24))
   expect_equal(ret$start, c(0, 144, 144))
   expect_equal(ret$end, c(24, 168, Inf))
-  expect_equal(ret$impute, c("start_cmin", "start_predose", NA_character_))
-  expect_equal(ret$aucint.last, c(TRUE, TRUE, FALSE))
+  expect_equal(ret$impute, c("start_predose_conc0", "start_predose", NA_character_))
+  expect_equal(ret$aucint.inf.obs, c(TRUE, TRUE, FALSE))
   expect_equal(ret$auclast, c(FALSE, FALSE, FALSE))
-  expect_equal(ret$half.life, c(TRUE, TRUE, TRUE))
+  expect_equal(ret$half.life, c(FALSE, TRUE, TRUE))
   expect_equal(ret$cmax, c(TRUE, TRUE, FALSE))
-  expect_equal(ret$ctrough, c(TRUE, TRUE, FALSE))
+  expect_equal(ret$ctrough, c(FALSE, TRUE, FALSE))
   # The first two rows are what the builder gives for those contexts
   expect_equal(
     ret[1, , drop=FALSE],
-    pknca_interval_table(0, 24, dosing="multiple"),
+    pknca_interval_table(0, 24, dosing="first_dose"),
     ignore_attr="row.names"
   )
   expect_equal(
@@ -433,7 +434,7 @@ test_that("choose.auc.intervals gives each dose an interval across a washout", {
   # Each is a single-dose profile, not a dosing interval
   expect_equal(ret$auclast, c(TRUE, TRUE))
   expect_equal(ret$aucinf.obs, c(TRUE, TRUE))
-  expect_equal(ret$aucint.last, c(FALSE, FALSE))
+  expect_equal(ret$aucint.inf.obs, c(FALSE, FALSE))
   expect_equal(ret$half.life, c(TRUE, TRUE))
   # When the samples do run up to the next dose it is a dosing interval again
   ret_dosing <-
@@ -441,7 +442,7 @@ test_that("choose.auc.intervals gives each dose an interval across a washout", {
       sort(unique(c(seq(0, 336, by=24), 336 + dense))),
       c(0, 336)
     )
-  expect_equal(ret_dosing$aucint.last, c(TRUE, FALSE))
+  expect_equal(ret_dosing$aucint.inf.obs, c(TRUE, FALSE))
   expect_equal(ret_dosing$start, c(0, 336))
   expect_equal(ret_dosing$end, c(336, Inf))
 })
@@ -752,20 +753,26 @@ test_that("choose.auc.intervals reads a long empty stretch as a washout", {
   ret_sparse <- choose.auc.intervals(conc_sparse, seq(0, 96, by=24))
   expect_equal(ret_sparse$start, c(0, 24, 48, 72, 96, 96))
   expect_equal(ret_sparse$end, c(24, 48, 72, 96, 120, Inf))
-  expect_equal(ret_sparse$aucint.last, c(rep(TRUE, 5), FALSE))
+  expect_equal(ret_sparse$aucint.inf.obs, c(rep(TRUE, 5), FALSE))
+  # The first is a first dose and the ones after it are multiple doses
+  expect_equal(ret_sparse$ctrough, c(FALSE, TRUE, TRUE, TRUE, TRUE, FALSE))
+  expect_equal(
+    ret_sparse$impute,
+    c("start_predose_conc0", rep("start_cmin", 3), "start_predose", NA_character_)
+  )
   # The last sample at exactly half the interval
   ret_half <-
     choose.auc.intervals(sort(unique(c(0, 1, 2, 4, 8, 12, 24, 25, 26, 28, 36, 48, 72))), c(0, 24, 48))
-  expect_true(ret_half$aucint.last[1])
+  expect_true(ret_half$aucint.inf.obs[1])
   # Twice daily with the last sample at 6 hours of a 12 hour interval
   ret_bid <-
     choose.auc.intervals(sort(unique(c(0, 1, 2, 4, 6, 12, 13, 14, 16, 18, 24, 36))), c(0, 12, 24))
-  expect_true(ret_bid$aucint.last[1])
+  expect_true(ret_bid$aucint.inf.obs[1])
   # Two treatment periods, where nearly four fifths of the span is empty
   ret_washout <-
     choose.auc.intervals(sort(c(dense, 48, 72, 336 + dense, 336 + c(48, 72))), c(0, 336))
   expect_equal(ret_washout$auclast, c(TRUE, TRUE))
-  expect_equal(ret_washout$aucint.last, c(FALSE, FALSE))
+  expect_equal(ret_washout$aucint.inf.obs, c(FALSE, FALSE))
 })
 
 test_that("find.tau matches at the edges of its tolerance", {
@@ -869,11 +876,11 @@ test_that("a two-day twice-daily regimen gives the intervals it should", {
   ret <- choose.auc.intervals(conc, doses)
   expect_equal(ret$start, c(0, 36, 36))
   expect_equal(ret$end, c(12, 48, Inf))
-  # The first interval is a dosing interval, the last is at steady state, and
-  # the terminal phase gives the half-life
-  expect_equal(ret$aucint.last, c(TRUE, TRUE, FALSE))
-  expect_equal(ret$impute, c("start_cmin", "start_predose", NA_character_))
-  expect_equal(ret$half.life, c(TRUE, TRUE, TRUE))
+  # The first interval is a first dose, the last is at steady state, and the
+  # terminal phase gives the half-life
+  expect_equal(ret$aucint.inf.obs, c(TRUE, TRUE, FALSE))
+  expect_equal(ret$impute, c("start_predose_conc0", "start_predose", NA_character_))
+  expect_equal(ret$half.life, c(FALSE, TRUE, TRUE))
   # The 12 to 24 and 24 to 36 intervals have no samples between their doses
   expect_false(any(ret$start %in% c(12, 24)))
 })
@@ -1225,6 +1232,12 @@ test_that("choose.auc.intervals chooses intervals for each segment of a regimen 
   # and the half-life after the last dose
   expect_equal(ret$start, c(0, 48, 120, 120))
   expect_equal(ret$end, c(24, 72, 132, Inf))
+  first_dose_cols <- names(pknca_interval_table(0, 24, dosing = "first_dose"))
+  expect_equal(
+    ret[1, first_dose_cols],
+    pknca_interval_table(0, 24, dosing = "first_dose"),
+    ignore_attr = TRUE
+  )
   steady_state_cols <- names(pknca_interval_table(48, 72, dosing = "steady_state"))
   expect_equal(
     ret[2, steady_state_cols],
@@ -1268,6 +1281,14 @@ test_that("choose.auc.intervals gives an intermediate dose an interval only when
     segment_bounds(conc_three, doses),
     data.frame(start = c(0, 48, 96, 120), end = c(24, 72, 108, 132))
   )
+  # The dose at 96 is not the first, so its interval is a multiple dose
+  ret_three <-
+    withCallingHandlers(
+      choose.auc.intervals(conc_three, doses),
+      pknca_warning_intervals_by_segment = function(w) invokeRestart("muffleWarning")
+    )
+  expect_equal(ret_three$impute, c("start_predose_conc0", "start_predose", "start_cmin", "start_predose"))
+  expect_equal(ret_three$ctrough, c(FALSE, TRUE, TRUE, TRUE))
   expect_error(choose.auc.intervals(conc_two, doses, dense.samples = 0), regexp = "dense.samples")
 })
 

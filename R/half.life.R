@@ -759,7 +759,8 @@ add.interval.col("half.life",
                  pptestcd_cdisc="LAMZHL",
                  pptest_cdisc="Half-Life Lambda z",
                  formula="$t_{1/2} = \\frac{\\ln(2)}{\\lambda_z}$",
-                 tier = "common")
+                 tier = "common",
+                 selection = list(common_dosing = c("single", "multiple", "steady_state")))
 PKNCA.set.summary(
   name="half.life",
   description="arithmetic mean and standard deviation",

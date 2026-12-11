@@ -68,8 +68,10 @@ interval runs from the dose to infinity with the parameters
 \item If more than one dose is administered, an interval is generated
 between any two consecutive doses that have samples at both dose
 times and at least one sample between them.  It is a dosing interval
-when the samples run up to the next dose, and a single-dose profile
-bounded by the next dose when they stop partway and leave a washout.
+when the samples run up to the next dose, with the parameters for a
+first dose after the first dose and for multiple dosing after a
+later one, and a single-dose profile bounded by the next dose when
+they stop partway and leave a washout.
 \item For the final dose, the dosing interval (\eqn{\tau}) is found with
 \code{\link[=find.tau]{find.tau()}}.  An interval one \eqn{\tau} long is generated when a
 sample was taken at its end, with the parameters for a dose at steady

@@ -21,7 +21,7 @@ test_that("single dose, extravascular", {
   expect_equal(
     params_of(ret),
     sort(c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs", "cmax", "tmax",
-           "count.conc", "half.life", "tlag"))
+           "count.conc", "half.life"))
   )
   expect_equal(ret$impute, "start_predose_conc0")
 })
@@ -29,8 +29,7 @@ test_that("single dose, extravascular", {
 test_that("single dose, IV bolus, splits c0 out of the imputation", {
   ret <- pknca_interval_table(0, 24, dosing = "single", route = "iv_bolus")
   expect_equal(nrow(ret), 2L)
-  # tlag is extravascular, so it is gone; c0 appears and is calculated from the
-  # unimputed data
+  # c0 appears and is calculated from the unimputed data
   expect_equal(
     params_of(ret, 1),
     sort(c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs", "cmax", "tmax",
@@ -58,8 +57,8 @@ test_that("steady state uses the interval AUCs and their clearance", {
     pknca_interval_table(144, 168, dosing = "steady_state", route = "extravascular")
   expect_equal(
     params_of(ret),
-    sort(c("aucint.last", "aucint.inf.obs", "cl.int.inf.obs", "cmax", "tmax",
-           "ctrough", "count.conc", "half.life", "tlag"))
+    sort(c("aucint.inf.obs", "cl.int.inf.obs", "cmax", "tmax",
+           "ctrough", "count.conc", "half.life"))
   )
   # Not the single-dose AUCs, which would need data past the last dose
   expect_false(any(c("auclast", "aucinf.obs", "cl.inf.obs") %in% params_of(ret)))
@@ -69,15 +68,15 @@ test_that("steady state uses the interval AUCs and their clearance", {
 test_that("multiple dosing before steady state reports no clearance", {
   # Before steady state, the dose over the AUC of one dosing interval is larger
   # than the clearance, so the interval clearances are steady-state only
-  repeated <- sort(c("aucint.last", "aucint.inf.obs", "cmax", "tmax", "ctrough",
+  repeated <- sort(c("aucint.inf.obs", "cmax", "tmax", "ctrough",
                      "count.conc", "half.life"))
   expect_equal(
     params_of(pknca_interval_table(0, 24, dosing = "multiple", route = "extravascular")),
-    sort(c(repeated, "tlag"))
+    repeated
   )
   expect_equal(
     params_of(pknca_interval_table(0, 24, dosing = "steady_state", route = "extravascular")),
-    sort(c(repeated, "tlag", "cl.int.inf.obs"))
+    sort(c(repeated, "cl.int.inf.obs"))
   )
   ret_multiple <- pknca_interval_table(0, 24, dosing = "multiple", route = "iv_bolus")
   expect_equal(nrow(ret_multiple), 1L)
@@ -88,7 +87,7 @@ test_that("multiple dosing before steady state reports no clearance", {
   # Every interval clearance, and what is calculated from one, follows the
   # same rule when all tiers are asked for
   for (route in pknca_routes()) {
-    for (dosing in c("single", "multiple")) {
+    for (dosing in setdiff(pknca_dosing(), "steady_state")) {
       expect_false(
         any(grepl("^(cl|vz|vss)\\.(int|ivint)\\.", params_of_all(
           pknca_interval_table(0, 24, dosing = dosing, route = route, tier = "all")
@@ -123,6 +122,64 @@ test_that("multiple dosing without steady state uses the minimum to impute", {
   expect_equal(ret$impute, "start_cmin")
 })
 
+test_that("each dosing pattern gives its common parameters and imputation on each route", {
+  # Named by dosing pattern, so a new pattern fails here until its set is
+  # reviewed
+  by_dosing <-
+    list(
+      single = list(
+        params = c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs", "cmax", "tmax", "count.conc", "half.life"),
+        impute = "start_predose_conc0"
+      ),
+      first_dose = list(
+        params = c("aucint.inf.obs", "cmax", "tmax", "count.conc"),
+        impute = "start_predose_conc0"
+      ),
+      multiple = list(
+        params = c("aucint.inf.obs", "cmax", "tmax", "count.conc", "ctrough", "half.life"),
+        impute = "start_cmin"
+      ),
+      steady_state = list(
+        params = c("aucint.inf.obs", "cl.int.inf.obs", "cmax", "tmax", "count.conc", "ctrough", "half.life"),
+        impute = "start_predose"
+      )
+    )
+  expect_setequal(names(by_dosing), pknca_dosing())
+  by_route <- list(extravascular = character(0), iv_bolus = "c0", iv_infusion = "ceoi")
+  for (dosing in names(by_dosing)) {
+    for (route in names(by_route)) {
+      info <- paste(dosing, route)
+      ret <- pknca_interval_table(0, 24, dosing = dosing, route = route)
+      expect_equal(params_of_all(ret), sort(c(by_dosing[[dosing]]$params, by_route[[route]])), info = info)
+      # Before any earlier dose, a predose concentration is not the C0 of this
+      # dose, so c0 is calculated without the imputation
+      if (route == "iv_bolus" && dosing %in% c("single", "first_dose")) {
+        expect_equal(params_of(ret[ret$c0 %in% TRUE, ]), "c0", info = info)
+        expect_equal(ret$impute[ret$c0 %in% TRUE], NA_character_, info = info)
+        expect_equal(nrow(ret), 2L, info = info)
+      } else {
+        expect_equal(nrow(ret), 1L, info = info)
+      }
+      expect_equal(stats::na.omit(unique(ret$impute))[[1]], by_dosing[[dosing]]$impute, info = info)
+    }
+  }
+})
+
+test_that("the common tables give no lag time and no AUCint over the observations", {
+  for (dosing in pknca_dosing()) {
+    for (route in pknca_routes()) {
+      ret <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
+      expect_false(any(c("tlag", "aucint.last", "aucint.all") %in% ret), info = paste(dosing, route))
+    }
+  }
+  # Still given when asked for
+  ret <- pknca_interval_table(0, 24, dosing = "single", route = "extravascular", include = "tlag")
+  expect_true("tlag" %in% params_of(ret))
+  ret <- pknca_interval_table(0, 24, dosing = "first_dose", include = c("aucint.last", "half.life", "ctrough"))
+  expect_true(all(c("aucint.last", "half.life", "ctrough") %in% params_of(ret)))
+  expect_true("tlag" %in% params_of_all(pknca_interval_table(0, 24, dosing = "multiple", tier = "all")))
+})
+
 test_that("an interval collection gives the excreta parameters and no imputation", {
   ret <-
     pknca_interval_table(
@@ -146,7 +203,7 @@ test_that("a sparse design reports the same parameters as the dense one, imputin
   expect_equal(
     params_of(ret),
     sort(c("aucinf.obs", "auclast", "aucpext.inf.obs", "cl.inf.obs", "cmax", "count.conc",
-           "half.life", "tlag", "tmax"))
+           "half.life", "tmax"))
   )
   expect_equal(params_of(ret), params_of(dense))
   expect_equal(unique(ret$impute), "start_conc0")
@@ -155,11 +212,19 @@ test_that("a sparse design reports the same parameters as the dense one, imputin
   preset <- pknca_interval_table(0, 24, preset = "sparse_single_dose")
   expect_equal(params_of(preset), params_of(ret))
   expect_equal(unique(preset$impute), "start_conc0")
-  # Repeated sparse doses would need a nonzero imputation, which the sparse
-  # estimators refuse, so they impute nothing
-  expect_false(
-    "impute" %in% names(pknca_interval_table(0, 24, dosing = "multiple", route = "extravascular", sparse = TRUE))
+  # Nothing was given before a first dose, so it imputes zero too
+  expect_equal(
+    unique(pknca_interval_table(0, 24, dosing = "first_dose", route = "extravascular", sparse = TRUE)$impute),
+    "start_conc0"
   )
+  # Repeated sparse doses after the first would need a nonzero imputation,
+  # which the sparse estimators refuse, so they impute nothing
+  for (dosing in c("multiple", "steady_state")) {
+    expect_false(
+      "impute" %in% names(pknca_interval_table(0, 24, dosing = dosing, route = "extravascular", sparse = TRUE)),
+      info = dosing
+    )
+  }
 })
 
 test_that("no context chooses a parameter that needs sparse data", {
@@ -431,6 +496,108 @@ test_that("a secondary parameter is still available by name", {
 
 # End to end -------------------------------------------------------------
 
+test_that("every dosing pattern has an AUC basis, an imputation, and imputation exclusions", {
+  # Named by dosing pattern, so a new pattern fails here until each is decided
+  expected <-
+    list(
+      single = list(basis = "auclast", impute = "start_predose_conc0", sparse = "start_conc0", c0_excluded = TRUE),
+      first_dose = list(basis = "aucint.last", impute = "start_predose_conc0", sparse = "start_conc0", c0_excluded = TRUE),
+      multiple = list(basis = "aucint.last", impute = "start_cmin", sparse = NA_character_, c0_excluded = FALSE),
+      steady_state = list(basis = "aucint.last", impute = "start_predose", sparse = NA_character_, c0_excluded = FALSE)
+    )
+  expect_setequal(names(expected), pknca_dosing())
+  for (dosing in names(expected)) {
+    expect_equal(context_auc_basis(dosing, clast_type = "obs")[1], expected[[dosing]]$basis, info = dosing)
+    expect_equal(context_impute(dosing, sample_type = "spot", sparse = FALSE), expected[[dosing]]$impute, info = dosing)
+    expect_equal(context_impute(dosing, sample_type = "spot", sparse = TRUE), expected[[dosing]]$sparse, info = dosing)
+    expect_equal(context_impute(dosing, sample_type = "interval", sparse = FALSE), NA_character_, info = dosing)
+    expect_equal(
+      "c0" %in% impute_exclusions(expected[[dosing]]$impute, dosing = dosing),
+      expected[[dosing]]$c0_excluded,
+      info = dosing
+    )
+    # Every pattern gives a valid specification in either tier
+    for (tier in c("common", "all")) {
+      expect_s3_class(pknca_interval_table(0, 24, dosing = dosing, tier = tier), "data.frame")
+    }
+  }
+  expect_error(
+    context_impute("sometimes", sample_type = "spot", sparse = FALSE),
+    class = "pknca_error_internal_dosing_unknown"
+  )
+  expect_error(pknca_interval_table(0, 24, dosing = "sometimes"), regexp = "should be one of")
+})
+
+test_that("a first dose calculates its AUC with the half-life that it does not report", {
+  # The last sample is before the end of the interval, so aucint.inf.obs
+  # extrapolates to 24 hours with lambda.z
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2, 4, 6, 8, 12), conc = c(0, 50, 60, 40, 30, 20, 10))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(data.frame(subject = 1, dose = 100, time = c(0, 24)), dose ~ time | subject)
+  first_dose <- pknca_interval_table(0, 24, dosing = "first_dose")
+  with_half_life <- pknca_interval_table(0, 24, dosing = "first_dose", include = "half.life")
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = first_dose)
+  expect_no_warning(
+    o_result <- pk.nca(o_data),
+    class = "pknca_warning_interval_inconsistent_parameters"
+  )
+  res <- as.data.frame(o_result)
+  res <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  # The half-life is calculated, as every dependency is, and the summary
+  # reports what was asked for
+  expect_true(all(c("aucint.inf.obs", "cmax", "tmax", "count.conc", "half.life") %in% names(res)))
+  expect_equal(
+    setdiff(names(summary(o_result)), c("start", "end", "N")),
+    c("cmax", "tmax", "count.conc", "aucint.inf.obs")
+  )
+  # Extrapolated from 12 to 24 hours with lambda.z
+  expect_false(is.na(res[["half.life"]]))
+  lambda_z <- log(2) / res[["half.life"]]
+  auc_to_12 <- pk.calc.auc.last(conc = d_conc$conc, time = d_conc$time)
+  expect_equal(
+    res[["aucint.inf.obs"]],
+    auc_to_12 + 10 / lambda_z * (1 - exp(-lambda_z * 12)),
+    ignore_attr = TRUE
+  )
+  o_data_half_life <- PKNCAdata(o_conc, o_dose, intervals = with_half_life)
+  res_half_life <- as.data.frame(pk.nca(o_data_half_life))
+  expect_equal(
+    res[["aucint.inf.obs"]],
+    res_half_life$PPORRES[res_half_life$PPTESTCD == "aucint.inf.obs"]
+  )
+})
+
+test_that("a first interval of data that start partway through a regimen uses the predose sample", {
+  # The first dose in the data is not the first of the regimen:  the
+  # concentration before it is not zero, and the imputation carries it to the
+  # dose rather than imputing zero
+  d_conc <- data.frame(subject = 1, time = c(-0.5, 1, 2, 4, 8, 12, 23.5, 25, 26, 28, 32, 36, 47.5),
+                       conc = c(10, 60, 70, 50, 35, 22, 12, 62, 72, 52, 36, 23, 12))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(data.frame(subject = 1, dose = 100, time = c(0, 24)), dose ~ time | subject)
+  o_data <- suppressWarnings(PKNCAdata(o_conc, o_dose))
+  first <- o_data$intervals[o_data$intervals$start == 0, ]
+  expect_equal(first$end, 24)
+  expect_equal(first$impute, "start_predose_conc0")
+  expect_true(first$aucint.inf.obs)
+  res <- as.data.frame(suppressWarnings(pk.nca(o_data)))
+  auc_generated <- res$PPORRES[res$start == 0 & res$PPTESTCD == "aucint.inf.obs"]
+  o_data_predose <-
+    PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 24, aucint.inf.obs = TRUE, impute = "start_predose"))
+  res_predose <- as.data.frame(suppressWarnings(pk.nca(o_data_predose)))
+  expect_equal(auc_generated, res_predose$PPORRES[res_predose$PPTESTCD == "aucint.inf.obs"])
+  o_data_zero <-
+    PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 24, aucint.inf.obs = TRUE, impute = "start_conc0"))
+  res_zero <- as.data.frame(suppressWarnings(pk.nca(o_data_zero)))
+  expect_true(auc_generated > res_zero$PPORRES[res_zero$PPTESTCD == "aucint.inf.obs"])
+})
+
+test_that("multiple dosing still describes a first interval when it is asked for", {
+  ret <- pknca_interval_table(0, 24, dosing = "multiple")
+  expect_equal(params_of(ret), sort(c("aucint.inf.obs", "cmax", "tmax", "count.conc", "ctrough", "half.life")))
+  expect_equal(ret$impute, "start_cmin")
+})
+
 test_that("a generated specification calculates in pk.nca", {
   d_conc <-
     data.frame(
@@ -486,12 +653,14 @@ test_that("auc_type chooses the AUClast or AUCall basis", {
 
 test_that("auc_type = \"all\" with the common tier gives the AUCall counterparts of the common AUClast parameters", {
   # The AUCall parameters are in the uncommon tier, so they come from their
-  # AUClast counterparts in the common tier, in every context
+  # AUClast counterparts in the common tier.  The common repeated-dose tables
+  # have no AUC over the observations alone (the interval AUC is extrapolated
+  # to the end of the interval), so there auc_type changes nothing.
   for (dosing in pknca_dosing()) {
     for (route in pknca_routes()) {
       info <- paste(dosing, route)
-      basis_last <- if (dosing == "single") "auclast" else "aucint.last"
-      basis_all <- if (dosing == "single") "aucall" else "aucint.all"
+      basis_last <- if (dosing == "single") "auclast" else character()
+      basis_all <- if (dosing == "single") "aucall" else character()
       params_last <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
       params_all <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, auc_type = "all"))
       expect_equal(setdiff(params_last, params_all), basis_last, info = info)
@@ -527,6 +696,7 @@ test_that("clast_type = \"pred\" gives the predicted twins of the observed param
         switch(
           dosing,
           single = c("aucinf.obs", "aucpext.inf.obs", "cl.inf.obs"),
+          first_dose = "aucint.inf.obs",
           multiple = "aucint.inf.obs",
           steady_state = c("aucint.inf.obs", "cl.int.inf.obs")
         )
@@ -539,8 +709,8 @@ test_that("clast_type = \"pred\" gives the predicted twins of the observed param
         params_of_all(
           pknca_interval_table(0, 24, dosing = dosing, route = route, clast_type = "pred", auc_type = "all")
         )
-      basis_last <- if (dosing == "single") "auclast" else "aucint.last"
-      basis_all <- if (dosing == "single") "aucall" else "aucint.all"
+      basis_last <- if (dosing == "single") "auclast" else character()
+      basis_all <- if (dosing == "single") "aucall" else character()
       expect_equal(setdiff(params_obs, params_both), sort(c(basis_last, obs)), info = info)
       expect_equal(
         setdiff(params_both, params_obs),
@@ -582,7 +752,7 @@ test_that("a parameter built on the other clast_type is not given beside its twi
       expect_equal("aucpext.inf.pred" %in% params_pred, dosing == "single", info = info)
       expect_equal(
         c("mrt.md.inf.pred", "vss.md.inf.pred") %in% params_pred,
-        rep(dosing != "single", 2),
+        rep(dosing %in% c("multiple", "steady_state"), 2),
         info = info
       )
     }

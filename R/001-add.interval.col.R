@@ -115,6 +115,18 @@ is_pknca_ref <- function(x) {
 #'   report for at least one context; `"uncommon"` marks one that is calculated
 #'   only when asked for by name.  `"uncommon"` is the default, so a parameter
 #'   registered without a tier is never selected automatically.
+#'
+#'   The dosing patterns describe the interval a parameter is calculated for:
+#'   \describe{
+#'     \item{`"single"`}{A single dose, followed to the end of its profile.}
+#'     \item{`"first_dose"`}{The interval from the first dose of a repeated-dose
+#'       regimen to the second, such as Day 1 of a study with daily dosing.}
+#'     \item{`"multiple"`}{An interval between two doses of a repeated-dose
+#'       regimen, without assuming steady state.  `"first_dose"` describes the
+#'       first such interval more closely, because nothing was given before
+#'       it.}
+#'     \item{`"steady_state"`}{An interval at steady state.}
+#'   }
 #' @seealso [pknca_concept()], [add.interval.col()]
 #' @examples
 #' pknca_concepts()
@@ -265,7 +277,7 @@ pknca_match_route <- function(x) {
 #' @rdname pknca_concepts
 #' @export
 pknca_dosing <- function() {
-  c("single", "multiple", "steady_state")
+  c("single", "first_dose", "multiple", "steady_state")
 }
 
 #' @rdname pknca_concepts
@@ -375,7 +387,7 @@ assert_selection <- function(selection, name) {
       class = "pknca_error_selection_not_list"
     )
   }
-  extra <- setdiff(names(selection), c("concept", "route", "dosing", "secondary"))
+  extra <- setdiff(names(selection), c("concept", "route", "dosing", "common_dosing", "secondary"))
   if (length(extra) > 0) {
     rlang::abort(
       sprintf(
@@ -393,6 +405,9 @@ assert_selection <- function(selection, name) {
   }
   if (!is.null(selection$dosing)) {
     checkmate::assert_subset(selection$dosing, pknca_dosing(), empty.ok = FALSE)
+  }
+  if (!is.null(selection$common_dosing)) {
+    checkmate::assert_subset(selection$common_dosing, pknca_dosing(), empty.ok = FALSE)
   }
   if (!is.null(selection$secondary)) {
     checkmate::assert_flag(selection$secondary)
@@ -584,6 +599,13 @@ interval_cols_aliases_last <- function(current) {
 #'       patterns all of them apply to, and it is an error
 #'       (`pknca_error_selection_dosing_disjoint`) when they have none in
 #'       common.}
+#'     \item{`common_dosing`}{For a parameter with `tier = "common"`, the
+#'       dosing patterns whose default report it belongs in (see
+#'       [pknca_dosing()]); in the other patterns it applies to, it is
+#'       calculated only when asked for.  The default of `NULL` makes it common
+#'       for every dosing pattern it applies to.  Giving it with another tier is
+#'       an error (`pknca_error_selection_common_dosing_uncommon`).  It does
+#'       not propagate.}
 #'     \item{`secondary`}{`TRUE` for a parameter that needs inputs from more
 #'       than one profile, such as bioavailability, which compares two
 #'       administrations, or renal clearance, which needs an amount excreted
@@ -751,6 +773,15 @@ add.interval.col <- function(name,
   checkmate::assert_character(x = depends, null.ok = TRUE)
   tier <- match.arg(tier, choices = pknca_tiers())
   selection <- assert_selection(selection, name = name)
+  if (!is.null(selection$common_dosing) && !identical(tier, "common")) {
+    rlang::abort(
+      sprintf(
+        "`selection$common_dosing` for parameter '%s' needs `tier = \"common\"`",
+        name
+      ),
+      class = "pknca_error_selection_common_dosing_uncommon"
+    )
+  }
 
   # `values` must be either a function (used to validate/coerce) or a vector
   # of allowed values -- both are acceptable, so just ensure it was supplied

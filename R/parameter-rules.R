@@ -163,10 +163,12 @@ parameter_spec_is_secondary <- function(spec, all_intervals = get("interval.cols
 
 # The selection of a member made from the base registered as `spec`:  its own
 # concept, and the route, dosing, and sample type the base declares, so the
-# member applies where its base does
+# member applies where its base does.  Where the base is common is not
+# inherited, because the member has a tier of its own.
 rule_member_selection <- function(spec, concept) {
   inherited <- spec$selection
   inherited$concept <- NULL
+  inherited$common_dosing <- NULL
   c(list(concept = concept), inherited)
 }
 
