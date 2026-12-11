@@ -123,13 +123,22 @@ more than one parameter with a declared value applies to the dosing
 patterns all of them apply to, and it is an error
 (\code{pknca_error_selection_dosing_disjoint}) when they have none in
 common.}
-\item{\code{common_dosing}}{For a parameter with \code{tier = "common"}, the
-dosing patterns whose default report it belongs in (see
-\code{\link[=pknca_dosing]{pknca_dosing()}}); in the other patterns it applies to, it is
-calculated only when asked for.  The default of \code{NULL} makes it common
-for every dosing pattern it applies to.  Giving it with another tier is
-an error (\code{pknca_error_selection_common_dosing_uncommon}).  It does
-not propagate.}
+\item{\code{dosing_propagates}}{Whether the declared \code{dosing} passes to
+what is calculated from the parameter (\code{TRUE}, the default) or not
+(\code{FALSE}).  Passed on, it says where the parameter is valid:  the
+interval clearances are not valid before steady state, so neither is
+a volume calculated from one.  Not passed on, it says where the
+parameter is reported:  a half-life fitted within the first dosing
+interval is usually of low quality (with a low span ratio, for
+example), so it is not reported for a first dose, but it is still
+calculated for what needs it, such as the extrapolation of
+\code{aucint.inf.obs} to the end of the interval.  A declaration that is
+not passed on applies to the parameter, to the other results of its
+calculation (those registered with no function of their own, such as
+\code{lambda.z} for \code{half.life}), and to their dose-normalized forms, and
+it takes no part in the intersection above.  Giving it without
+\code{dosing} is an error
+(\code{pknca_error_selection_dosing_propagates_without_dosing}).}
 \item{\code{secondary}}{\code{TRUE} for a parameter that needs inputs from more
 than one profile, such as bioavailability, which compares two
 administrations, or renal clearance, which needs an amount excreted

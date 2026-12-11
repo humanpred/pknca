@@ -14,9 +14,8 @@ parameter.}
 A data.frame with one row per parameter and columns for the
 \code{concept}, \code{tier}, \code{sample_type}, whether it is \code{sparse},
 \code{dose_normalized}, or \code{secondary} (needing inputs from more than one
-profile), the \code{route} and \code{dosing} contexts it applies to, and the
-dosing patterns whose default report it belongs in (\code{common_dosing}, empty
-for a parameter that is not common), each comma-separated.
+profile), and the \code{route} and \code{dosing} contexts it applies to
+(comma-separated).
 }
 \description{
 How each NCA parameter is classified for interval selection

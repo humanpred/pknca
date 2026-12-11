@@ -218,8 +218,7 @@ context_parameters <- function(dosing, route, sample_type, tier, auc_basis) {
   # A deprecated name duplicates the parameter that replaced it
   params <- setdiff(params[keep], names(parameter_renames()))
   if (identical(tier, "common")) {
-    common <- vapply(X = classification$common_dosing[params], FUN = function(d) dosing %in% d, FUN.VALUE = TRUE)
-    params <- params[common]
+    params <- params[classification$tier[params] %in% "common"]
   }
   # Restrict to the chosen AUC basis:  a parameter built on an AUC that was not
   # chosen would duplicate one that was.
@@ -325,7 +324,7 @@ resolve_selection <- function(x, available, arg_name) {
 #'   without assuming steady state (`"multiple"`), or repeatedly at steady state
 #'   (`"steady_state"`)?  A first dose is imputed as a single dose is, since
 #'   nothing was given before it, and its parameters are those of a dosing
-#'   interval; by default it reports neither the half-life nor the trough.
+#'   interval except the half-life, the trough, and the steady-state measures.
 #'   Asking for `"steady_state"` also gives the parameters that apply to any
 #'   repeated dose, and adds those that apply only at steady state, such as the
 #'   interval clearances (`cl.int.*`), which before steady state would exceed
@@ -360,9 +359,10 @@ resolve_selection <- function(x, available, arg_name) {
 #'   measurable concentration (`"last"`, giving `auclast` or `aucint.last` and
 #'   what follows from it) or AUCall (`"all"`, giving `aucall` or
 #'   `aucint.all`)?  With `tier = "common"`, `aucall` takes the place of
-#'   `auclast` for a single dose.  The common parameters of a repeated dose
-#'   have no AUC over the observations alone (`aucint.inf.obs` extrapolates to
-#'   the end of the interval), so there it changes only `tier = "all"`.
+#'   `auclast` for a single dose, and `aucint.all` is added beside
+#'   `aucint.inf.obs` (or `aucint.inf.pred`) for a first, multiple, or
+#'   steady-state dose, as a request from the caller; with `"last"`, those
+#'   common sets have no AUC over the observations alone.
 #' @param ... Columns to add to every row, typically the groups the interval
 #'   applies to.
 #' @returns A data.frame with one or more rows per interval:  `start`, `end`, a
@@ -466,6 +466,11 @@ pknca_interval_table <- function(start, end,
           auc_type = auc_type, clast_type = clast_type, available = available
         )
       )
+    # Asking for AUCall is a request for the AUCall of the basis itself,
+    # which for a repeated dose no common parameter is the twin of
+    if (identical(auc_type, "all")) {
+      params <- union(params, intersect(auc_basis[1], available))
+    }
   }
   params <- union(params, resolve_selection(include, available, "include"))
   params <- setdiff(params, resolve_selection(exclude, available, "exclude"))

@@ -387,7 +387,7 @@ assert_selection <- function(selection, name) {
       class = "pknca_error_selection_not_list"
     )
   }
-  extra <- setdiff(names(selection), c("concept", "route", "dosing", "common_dosing", "secondary"))
+  extra <- setdiff(names(selection), c("concept", "route", "dosing", "dosing_propagates", "secondary"))
   if (length(extra) > 0) {
     rlang::abort(
       sprintf(
@@ -403,11 +403,20 @@ assert_selection <- function(selection, name) {
   if (!is.null(selection$route)) {
     checkmate::assert_subset(selection$route, pknca_routes(), empty.ok = FALSE)
   }
-  if (!is.null(selection$dosing)) {
-    checkmate::assert_subset(selection$dosing, pknca_dosing(), empty.ok = FALSE)
+  if (!is.null(selection[["dosing"]])) {
+    checkmate::assert_subset(selection[["dosing"]], pknca_dosing(), empty.ok = FALSE)
   }
-  if (!is.null(selection$common_dosing)) {
-    checkmate::assert_subset(selection$common_dosing, pknca_dosing(), empty.ok = FALSE)
+  if (!is.null(selection$dosing_propagates)) {
+    checkmate::assert_flag(selection$dosing_propagates)
+    if (is.null(selection[["dosing"]])) {
+      rlang::abort(
+        sprintf(
+          "`selection` for parameter '%s' gives `dosing_propagates` without `dosing`",
+          name
+        ),
+        class = "pknca_error_selection_dosing_propagates_without_dosing"
+      )
+    }
   }
   if (!is.null(selection$secondary)) {
     checkmate::assert_flag(selection$secondary)
@@ -599,13 +608,22 @@ interval_cols_aliases_last <- function(current) {
 #'       patterns all of them apply to, and it is an error
 #'       (`pknca_error_selection_dosing_disjoint`) when they have none in
 #'       common.}
-#'     \item{`common_dosing`}{For a parameter with `tier = "common"`, the
-#'       dosing patterns whose default report it belongs in (see
-#'       [pknca_dosing()]); in the other patterns it applies to, it is
-#'       calculated only when asked for.  The default of `NULL` makes it common
-#'       for every dosing pattern it applies to.  Giving it with another tier is
-#'       an error (`pknca_error_selection_common_dosing_uncommon`).  It does
-#'       not propagate.}
+#'     \item{`dosing_propagates`}{Whether the declared `dosing` passes to
+#'       what is calculated from the parameter (`TRUE`, the default) or not
+#'       (`FALSE`).  Passed on, it says where the parameter is valid:  the
+#'       interval clearances are not valid before steady state, so neither is
+#'       a volume calculated from one.  Not passed on, it says where the
+#'       parameter is reported:  a half-life fitted within the first dosing
+#'       interval is usually of low quality (with a low span ratio, for
+#'       example), so it is not reported for a first dose, but it is still
+#'       calculated for what needs it, such as the extrapolation of
+#'       `aucint.inf.obs` to the end of the interval.  A declaration that is
+#'       not passed on applies to the parameter, to the other results of its
+#'       calculation (those registered with no function of their own, such as
+#'       `lambda.z` for `half.life`), and to their dose-normalized forms, and
+#'       it takes no part in the intersection above.  Giving it without
+#'       `dosing` is an error
+#'       (`pknca_error_selection_dosing_propagates_without_dosing`).}
 #'     \item{`secondary`}{`TRUE` for a parameter that needs inputs from more
 #'       than one profile, such as bioavailability, which compares two
 #'       administrations, or renal clearance, which needs an amount excreted
@@ -773,15 +791,6 @@ add.interval.col <- function(name,
   checkmate::assert_character(x = depends, null.ok = TRUE)
   tier <- match.arg(tier, choices = pknca_tiers())
   selection <- assert_selection(selection, name = name)
-  if (!is.null(selection$common_dosing) && !identical(tier, "common")) {
-    rlang::abort(
-      sprintf(
-        "`selection$common_dosing` for parameter '%s' needs `tier = \"common\"`",
-        name
-      ),
-      class = "pknca_error_selection_common_dosing_uncommon"
-    )
-  }
 
   # `values` must be either a function (used to validate/coerce) or a vector
   # of allowed values -- both are acceptable, so just ensure it was supplied

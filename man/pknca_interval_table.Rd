@@ -30,7 +30,7 @@ repeated-dose regimen, up to the second dose (\code{"first_dose"}), repeatedly
 without assuming steady state (\code{"multiple"}), or repeatedly at steady state
 (\code{"steady_state"})?  A first dose is imputed as a single dose is, since
 nothing was given before it, and its parameters are those of a dosing
-interval; by default it reports neither the half-life nor the trough.
+interval except the half-life, the trough, and the steady-state measures.
 Asking for \code{"steady_state"} also gives the parameters that apply to any
 repeated dose, and adds those that apply only at steady state, such as the
 interval clearances (\verb{cl.int.*}), which before steady state would exceed
@@ -74,9 +74,10 @@ its twin from the predicted one (\code{aucinf.pred} for \code{aucinf.obs},
 measurable concentration (\code{"last"}, giving \code{auclast} or \code{aucint.last} and
 what follows from it) or AUCall (\code{"all"}, giving \code{aucall} or
 \code{aucint.all})?  With \code{tier = "common"}, \code{aucall} takes the place of
-\code{auclast} for a single dose.  The common parameters of a repeated dose
-have no AUC over the observations alone (\code{aucint.inf.obs} extrapolates to
-the end of the interval), so there it changes only \code{tier = "all"}.}
+\code{auclast} for a single dose, and \code{aucint.all} is added beside
+\code{aucint.inf.obs} (or \code{aucint.inf.pred}) for a first, multiple, or
+steady-state dose, as a request from the caller; with \code{"last"}, those
+common sets have no AUC over the observations alone.}
 
 \item{...}{Columns to add to every row, typically the groups the interval
 applies to.}

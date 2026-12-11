@@ -98,10 +98,9 @@ test_that("every ratio is registered when PKNCA is loaded, after the parameters 
     expect_equal(spec$formalsmap, list(test = base, reference = pknca_ref(base)), info = member)
     expect_equal(spec$tier, "uncommon", info = member)
     # The member's own concept, and the route, dosing, and sample type its base
-    # declares; not where the base is common, since the member is uncommon
+    # declares
     base_selection <- all_intervals[[base]]$selection
     base_selection$concept <- NULL
-    base_selection$common_dosing <- NULL
     expect_equal(spec$selection, c(list(concept = "parameter_ratio"), base_selection), info = member)
     # SDTM limits PPTEST to 40 characters
     expect_lte(nchar(spec$desc), 40)
@@ -347,7 +346,6 @@ test_that("every metabolite ratio is registered, with its own concept and names"
     expect_equal(spec$tier, "uncommon", info = member)
     base_selection <- all_intervals[[base]]$selection
     base_selection$concept <- NULL
-    base_selection$common_dosing <- NULL
     expect_equal(spec$selection, c(list(concept = "metabolite_ratio"), base_selection), info = member)
     expect_equal(spec$pptestcd_cdisc, member, info = member)
     expect_equal(spec$pptest_cdisc, spec$desc, info = member)

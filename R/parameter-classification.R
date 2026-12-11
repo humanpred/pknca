@@ -13,8 +13,10 @@
 #                duration are the intravenous family
 #   dosing       the parameters downstream of an extrapolation to infinity are
 #                single-dose; the ones downstream of a parameter that declares
-#                its dosing apply to the dosing it declares (the multiple-dose
-#                seeds, and the steady-state-only interval clearances)
+#                where it is valid apply to the dosing it declares (the
+#                multiple-dose seeds, and the steady-state-only interval
+#                clearances); and a declaration of where a parameter is
+#                reported (the half-life) covers only its own calculation
 #   AUC basis    get.parameter.deps() of each AUC
 #
 # What cannot be derived is declared:  the concept lives on the calculation
@@ -24,8 +26,8 @@
 # Nothing here raises an error for a parameter it cannot classify.  A parameter
 # registered by another package is simply never selected automatically; it
 # remains available by name.  Declarations that contradict each other (dosings
-# with none in common above one parameter) are an error.  The completeness of PKNCA's own classification is
-# enforced by its test suite, not at run time.
+# with none in common above one parameter) are an error.  The completeness of
+# PKNCA's own classification is enforced by its test suite, not at run time.
 
 # The roots of extrapolation to infinity.  Everything calculated from one of
 # these needs data after the last dose, so it belongs to single-dose analysis.
@@ -135,18 +137,32 @@ classify_routes <- function(all_intervals) {
   )
 }
 
-# Which dosing patterns each parameter applies to.  Declared wins and
-# propagates to everything calculated from the declared parameter:  a parameter
-# downstream of declared parameters applies to the dosings that all of them
-# apply to, so a small set of seeds carries its whole family.  Declared
-# parameters above one parameter that share no dosing contradict each other, and
-# that is an error.
+# Which dosing patterns each parameter applies to.  Declared wins.  A
+# declaration that propagates (the default) says where the parameter is valid,
+# and passes to everything calculated from it:  a parameter downstream of
+# declared parameters applies to the dosings that all of them apply to, so a
+# small set of seeds carries its whole family.  Declared parameters above one
+# parameter that share no dosing contradict each other, and that is an error.
+# A declaration that does not propagate says where the parameter is reported;
+# it covers the results of the parameter's own calculation (see
+# dosing_reported_with()) and nothing calculated from them.
 classify_dosing <- function(all_intervals) {
-  declared <- lapply(X = all_intervals, FUN = function(x) x$selection$dosing)
+  declared <- lapply(X = all_intervals, FUN = function(x) x$selection[["dosing"]])
   declared <- declared[!vapply(X = declared, FUN = is.null, FUN.VALUE = TRUE)]
+  propagates <-
+    vapply(
+      X = names(declared),
+      FUN = function(n) all_intervals[[n]]$selection$dosing_propagates %||% TRUE,
+      FUN.VALUE = TRUE
+    )
+  for (seed in names(declared)[!propagates]) {
+    for (n in setdiff(dosing_reported_with(seed, all_intervals), names(declared))) {
+      declared[[n]] <- declared[[seed]]
+    }
+  }
   inherited <- list()
   inherited_from <- list()
-  for (seed in names(declared)) {
+  for (seed in names(declared)[names(declared) %in% names(propagates)[propagates]]) {
     for (n in deps_union(seed, all_intervals)) {
       inherited[[n]] <-
         if (is.null(inherited[[n]])) {
@@ -187,22 +203,27 @@ classify_dosing <- function(all_intervals) {
   )
 }
 
-# The dosing patterns whose default report each parameter belongs in:  for a
-# common parameter, the dosing patterns it applies to, or those among them that
-# it declares; for any other parameter, none.  Not propagated, because a
-# parameter that is reported by default for one dosing pattern does not make
-# what is calculated from it reported by default there too.
-classify_common_dosing <- function(all_intervals, dosing) {
-  lapply(
-    X = stats::setNames(names(all_intervals), names(all_intervals)),
-    FUN = function(n) {
-      if (!identical(all_intervals[[n]]$tier, "common")) {
-        character(0)
-      } else {
-        intersect(dosing[[n]], all_intervals[[n]]$selection$common_dosing %||% dosing[[n]])
-      }
-    }
-  )
+# The parameters a dosing declaration on `seed` that does not propagate covers:
+# the seed, the other results of its calculation (registered with no function
+# of their own and taken from the seed's, such as lambda.z from half.life), and
+# the dose-normalized forms of those, which report the same values per dose
+dosing_reported_with <- function(seed, all_intervals) {
+  outputs <-
+    c(
+      seed,
+      names(all_intervals)[vapply(
+        X = all_intervals,
+        FUN = function(x) is.na(interval_col_fun(x)) && identical(x$depends, seed),
+        FUN.VALUE = TRUE
+      )]
+    )
+  dose_normalized <-
+    names(all_intervals)[vapply(
+      X = all_intervals,
+      FUN = function(x) identical(x$FUN, "pk.calc.dn") && any(x$depends %in% outputs),
+      FUN.VALUE = TRUE
+    )]
+  c(outputs, dose_normalized)
 }
 
 # Spot (blood, plasma, serum) or interval (urine, feces) collection.  A
@@ -289,7 +310,6 @@ parameter_classification <- function() {
           TRUE
         )
     )
-  ret$common_dosing <- classify_common_dosing(all_intervals, dosing = ret$dosing)
   assign(
     "parameter_classification",
     list(key = names(all_intervals), value = ret),
@@ -305,9 +325,8 @@ parameter_classification <- function() {
 #' @returns A data.frame with one row per parameter and columns for the
 #'   `concept`, `tier`, `sample_type`, whether it is `sparse`,
 #'   `dose_normalized`, or `secondary` (needing inputs from more than one
-#'   profile), the `route` and `dosing` contexts it applies to, and the
-#'   dosing patterns whose default report it belongs in (`common_dosing`, empty
-#'   for a parameter that is not common), each comma-separated.
+#'   profile), and the `route` and `dosing` contexts it applies to
+#'   (comma-separated).
 #' @details A parameter whose concept could not be resolved has `NA` for
 #'   `concept`.  That is not an error:  it is calculated normally when asked
 #'   for by name, but it is never selected automatically.
@@ -334,7 +353,6 @@ pknca_parameter_table <- function(param = NULL) {
     dose_normalized = unname(classification$dose_normalized[param]),
     route = vapply(classification$route[param], paste, collapse = ",", FUN.VALUE = ""),
     dosing = vapply(classification$dosing[param], paste, collapse = ",", FUN.VALUE = ""),
-    common_dosing = vapply(classification$common_dosing[param], paste, collapse = ",", FUN.VALUE = ""),
     row.names = NULL
   )
 }

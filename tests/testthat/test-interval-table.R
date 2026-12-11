@@ -175,9 +175,24 @@ test_that("the common tables give no lag time and no AUCint over the observation
   # Still given when asked for
   ret <- pknca_interval_table(0, 24, dosing = "single", route = "extravascular", include = "tlag")
   expect_true("tlag" %in% params_of(ret))
-  ret <- pknca_interval_table(0, 24, dosing = "first_dose", include = c("aucint.last", "half.life", "ctrough"))
-  expect_true(all(c("aucint.last", "half.life", "ctrough") %in% params_of(ret)))
+  ret <- pknca_interval_table(0, 24, dosing = "first_dose", include = c("aucint.last", "half.life", "ctrough", "ptr", "swing"))
+  expect_true(all(c("aucint.last", "half.life", "ctrough", "ptr", "swing") %in% params_of(ret)))
   expect_true("tlag" %in% params_of_all(pknca_interval_table(0, 24, dosing = "multiple", tier = "all")))
+})
+
+test_that("auc_type = \"all\" adds aucint.all to a repeated dose on request and leaves the clearance", {
+  for (dosing in c("first_dose", "multiple", "steady_state")) {
+    ret <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, auc_type = "all"))
+    expect_true(all(c("aucint.all", "aucint.inf.obs") %in% ret), info = dosing)
+    expect_false("aucint.last" %in% ret, info = dosing)
+  }
+  # The interval clearance is extrapolated to the end of the interval, so it
+  # has no AUCall twin and stays as it is
+  steady_state_all <- params_of_all(pknca_interval_table(0, 24, dosing = "steady_state", auc_type = "all"))
+  expect_true("cl.int.inf.obs" %in% steady_state_all)
+  expect_false(any(c("cl.int.all", "cl.int.last") %in% steady_state_all))
+  # It stays uncommon
+  expect_equal(pknca_parameter_table("aucint.all")$tier, "uncommon")
 })
 
 test_that("an interval collection gives the excreta parameters and no imputation", {
@@ -559,8 +574,14 @@ test_that("a first dose calculates its AUC with the half-life that it does not r
     auc_to_12 + 10 / lambda_z * (1 - exp(-lambda_z * 12)),
     ignore_attr = TRUE
   )
-  o_data_half_life <- PKNCAdata(o_conc, o_dose, intervals = with_half_life)
-  res_half_life <- as.data.frame(pk.nca(o_data_half_life))
+  # Not requested by the table
+  expect_false(any(c("half.life", "lambda.z", "span.ratio") %in% params_of_all(first_dose)))
+  # Asked for by name, it is calculated and reported, with the same AUC
+  expect_true("half.life" %in% params_of_all(with_half_life))
+  o_result_half_life <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = with_half_life))
+  res_half_life <- as.data.frame(o_result_half_life)
+  expect_true("half.life" %in% names(summary(o_result_half_life)))
+  expect_equal(res_half_life$PPORRES[res_half_life$PPTESTCD == "half.life"], res[["half.life"]])
   expect_equal(
     res[["aucint.inf.obs"]],
     res_half_life$PPORRES[res_half_life$PPTESTCD == "aucint.inf.obs"]
@@ -653,14 +674,14 @@ test_that("auc_type chooses the AUClast or AUCall basis", {
 
 test_that("auc_type = \"all\" with the common tier gives the AUCall counterparts of the common AUClast parameters", {
   # The AUCall parameters are in the uncommon tier, so they come from their
-  # AUClast counterparts in the common tier.  The common repeated-dose tables
-  # have no AUC over the observations alone (the interval AUC is extrapolated
-  # to the end of the interval), so there auc_type changes nothing.
+  # AUClast counterparts in the common tier.  No common repeated-dose
+  # parameter is an AUC over the observations alone, so there asking for
+  # AUCall adds aucint.all beside the AUC extrapolated to the interval end.
   for (dosing in pknca_dosing()) {
     for (route in pknca_routes()) {
       info <- paste(dosing, route)
       basis_last <- if (dosing == "single") "auclast" else character()
-      basis_all <- if (dosing == "single") "aucall" else character()
+      basis_all <- if (dosing == "single") "aucall" else "aucint.all"
       params_last <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
       params_all <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, auc_type = "all"))
       expect_equal(setdiff(params_last, params_all), basis_last, info = info)
@@ -710,7 +731,7 @@ test_that("clast_type = \"pred\" gives the predicted twins of the observed param
           pknca_interval_table(0, 24, dosing = dosing, route = route, clast_type = "pred", auc_type = "all")
         )
       basis_last <- if (dosing == "single") "auclast" else character()
-      basis_all <- if (dosing == "single") "aucall" else character()
+      basis_all <- if (dosing == "single") "aucall" else "aucint.all"
       expect_equal(setdiff(params_obs, params_both), sort(c(basis_last, obs)), info = info)
       expect_equal(
         setdiff(params_both, params_obs),

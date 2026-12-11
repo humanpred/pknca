@@ -1433,25 +1433,23 @@ the generated intervals:
   repeated-dose regimen to the second, such as Day 1 of a study with daily
   dosing.  It is imputed as a single dose is (`start_predose_conc0`, or
   `start_conc0` when sparse), since nothing was given before it, and it uses
-  the parameters of a dosing interval except the steady-state measures
-  (`mrt.md.*`, `vss.md.*`, `swing`, `deg.fluc`, and the interval clearances).
-  By default it reports neither the half-life nor the trough, which
-  `include` still gives.  The intervals that `PKNCAdata()` chooses
+  the parameters of a dosing interval except the half-life and the other
+  results of its fit (`lambda.z`, `r.squared`, `span.ratio`, `clast.pred`, and
+  the like), the trough and what is calculated from it (`ptr`), and the
+  steady-state measures (`mrt.md.*`, `vss.md.*`, `swing`, `deg.fluc`, and the
+  interval clearances).  A half-life fitted within the first dosing interval
+  is usually of low quality (with a low span ratio, for example), so it is not
+  reported, but it is still calculated for what needs it:  `aucint.inf.obs`
+  extrapolates with it to the end of the interval.  `include` still gives any
+  of them.  The intervals that `PKNCAdata()` chooses
   automatically use it for the interval after the first dose.  `dosing =
   "multiple"` still describes a first dosing interval when it is asked for
   (@billdenney).
 
 * `tlag` and `aucint.last` are no longer in the default sets of
   `pknca_interval_table()`; they are calculated when asked for by name or with
-  `tier = "all"`.  The default AUC of a dosing interval is `aucint.inf.obs`,
-  so with the common tier, `auc_type` now changes only a single dose
-  (@billdenney).
-
-* `add.interval.col(selection = )` gains `common_dosing`:  for a parameter with
-  `tier = "common"`, the dosing patterns whose default report it belongs in.
-  The half-life is common for every dosing pattern except a first dose, and
-  the trough for multiple doses and steady state.  `pknca_parameter_table()`
-  gains a `common_dosing` column (@billdenney).
+  `tier = "all"`.  The default AUC of a dosing interval is `aucint.inf.obs`;
+  `auc_type = "all"` adds `aucint.all` beside it (@billdenney).
 
 * The interval clearances (`cl.int.*` and `cl.ivint.*`), and the volumes
   calculated from them (`vz.int.*`, `vss.int.*`, `vz.ivint.*`, `vss.ivint.*`),
@@ -1461,10 +1459,17 @@ the generated intervals:
   still calculates it for any dosing (@billdenney).
 
 * A dosing declared with `add.interval.col(selection = list(dosing = ...))`
-  passes to every parameter calculated from the declaring parameter.  A
-  parameter calculated from more than one declaring parameter applies to the
-  dosing patterns all of them allow, and declarations with no dosing pattern in
-  common are an error (`pknca_error_selection_dosing_disjoint`) (@billdenney).
+  says where a parameter is valid, and passes to every parameter calculated
+  from the declaring parameter.  A parameter calculated from more than one
+  declaring parameter applies to the dosing patterns all of them allow, and
+  declarations with no dosing pattern in common are an error
+  (`pknca_error_selection_dosing_disjoint`).  With the new
+  `dosing_propagates = FALSE`, the declaration says instead where the
+  parameter is reported:  it covers the parameter, the other results of its
+  calculation, and their dose-normalized forms, and nothing calculated from
+  them, which is still offered and still calculates the parameter when it
+  needs it.  The half-life uses it, so it is not reported for a first dose
+  while `aucint.inf.obs` still extrapolates with it there (@billdenney).
 
 * New functions simplify the modification of intervals:
   `interval_add_param()`, `interval_remove_param()`, `interval_add_impute()`,
