@@ -1756,6 +1756,12 @@ the generated intervals:
   with its exclusion reason, so parameters calculated from `lambda.z` are
   missing, and other intervals and subjects are not affected.
 
+* When manually-selected half-life points give a `lambda.z` that is not
+  positive, every other value from the half-life fit (such as `half.life`,
+  `span.ratio`, `clast.pred`, the fit statistics, and the times and number of
+  points used) is now `NA` with `lambda.z`, instead of numbers from the
+  excluded fit such as a negative half-life (@ashjindal96, #784).
+
 * Arguments of the calculation functions that stopped with an R error (such as
   "argument is of length zero", "missing value where TRUE/FALSE needed", or
   "invalid 'x' length") now give a classed error that names the argument as
