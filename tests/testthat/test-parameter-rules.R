@@ -116,7 +116,7 @@ test_that("every ratio is registered when PKNCA is loaded, after the parameters 
 
 test_that("no generated interval requests a ratio", {
   members <- c(paste0("ratio.", ratio_bases_expected), paste0("mr.", ratio_bases_expected))
-  for (dosing in c("single", "multiple", "steady_state")) {
+  for (dosing in pknca_dosing()) {
     interval_table <- pknca_interval_table(start = 0, end = 24, dosing = dosing, route = "extravascular")
     expect_true(all(members %in% names(interval_table)), info = dosing)
     expect_false(any(unlist(interval_table[members])), info = dosing)
