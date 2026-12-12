@@ -2328,3 +2328,144 @@ test_that("pk.nca() excludes points at or before the end of the last IV infusion
   expect_equal(res_ss$lambda.z.n.points, 3)
   expect_equal(get_halflife_points(o_nca_ss), c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE))
 })
+
+test_that("the end of the last dose is the latest end over all doses", {
+  # Two doses: a manual point after the first dose but before the second is
+  # at or before the end of the last dose.
+  expect_error(
+    pk.calc.half.life(
+      conc = c(10, 5, 2.5),
+      time = c(10, 25, 26),
+      time.dose = c(0, 24),
+      duration.dose = 0,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 10 cannot be at or before the end of the last dose \\(24\\)"
+  )
+
+  # A dose with a missing duration ends no earlier than its dose time, so the
+  # second dose (at 24, duration unknown) still bounds the fit.
+  res_na_duration <- pk.calc.half.life(
+    conc = c(16, 8, 4, 2, 1),
+    time = 23:27,
+    time.dose = c(0, 24),
+    duration.dose = c(2, NA),
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_na_duration$lambda.z.time.first, 25)
+  expect_equal(res_na_duration$lambda.z.n.points, 3L)
+  expect_equal(res_na_duration$lambda.z, log(2), tolerance = 1e-12)
+
+  # All durations missing:  the dose time is the end of the dose.
+  expect_error(
+    pk.calc.half.life(
+      conc = c(20, 10, 5),
+      time = 0:2,
+      time.dose = 0,
+      duration.dose = NA_real_,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 0 cannot be at or before the end of the last dose \\(0\\)"
+  )
+
+  # An empty time.dose leaves the points unfiltered.
+  res_empty_dose <- pk.calc.half.life(
+    conc = c(20, 10, 5),
+    time = 0:2,
+    time.dose = numeric(0),
+    manually.selected.points = TRUE
+  )
+  expect_equal(res_empty_dose$lambda.z.time.first, 0)
+  expect_equal(res_empty_dose$lambda.z, log(2), tolerance = 1e-12)
+})
+
+test_that("tmax at an IV bolus dose time does not remove the next point", {
+  # tmax is the dose time (0), so with allow.tmax.in.half.life = FALSE the
+  # first post-dose point (t = 1) stays eligible and all three are fit.
+  res <- pk.calc.half.life(
+    conc = c(20, 10, 5, 2.5),
+    time = 0:3,
+    time.dose = 0,
+    duration.dose = 0,
+    allow.tmax.in.half.life = FALSE
+  )
+  expect_equal(res$tmax, 0)
+  expect_equal(res$lambda.z.time.first, 1)
+  expect_equal(res$lambda.z.n.points, 3L)
+  expect_equal(res$half.life, 1, tolerance = 1e-12)
+})
+
+test_that("Tobit automatic selection fits the same data as with the pre-dose points removed", {
+  conc <- c(0, 10, 20, 10, 5, 2.5, 0)
+  time <- 0:6
+  after <- time > 2
+  # Removing the points at or before the end of the infusion by hand gives the
+  # same fit as letting the end-of-dose filter remove them.
+  res_ref <- pk.calc.half.life(
+    conc = conc[after], time = time[after], lloq = 0.5, hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE
+  )
+  for (allow_tmax in c(TRUE, FALSE)) {
+    res <- pk.calc.half.life(
+      conc = conc, time = time, lloq = 0.5, hl_method = "tobit",
+      time.dose = 0, duration.dose = 2,
+      allow.tmax.in.half.life = allow_tmax
+    )
+    # With allow.tmax.in.half.life = FALSE, tmax is the end of the infusion
+    # (t = 2), so t = 3 is not mistaken for tmax and stays in the fit.
+    expect_equal(res$tmax, 2)
+    expect_equal(res$lambda.z.time.first, 3)
+    expect_equal(res$lambda.z.n.points, 4L)
+    expect_equal(res$lambda.z, res_ref$lambda.z, tolerance = 1e-8)
+    expect_equal(res$half.life, res_ref$half.life, tolerance = 1e-8)
+  }
+})
+
+test_that("pk.nca() surfaces the manual end-of-dose error for Tobit via include_half.life", {
+  d_conc <- data.frame(
+    conc = c(0, 10, 20, 10, 5, 2.5, 0),
+    time = 0:6,
+    lloq = 0.5,
+    include_hl = c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE)
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time, lloq = "lloq", include_half.life = "include_hl"),
+    PKNCAdose(
+      data.frame(dose = 1, time = 0, duration = 2, route = "intravascular"),
+      dose ~ time, route = "route", duration = "duration"
+    ),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit")
+  )
+  expect_error(
+    pk.nca(o_data),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 2 cannot be at or before the end of the last dose \\(2\\)"
+  )
+})
+
+test_that("with check = FALSE, rows with a missing concentration or time are not fit", {
+  res <- pk.calc.half.life(
+    conc = c(20, NA, 5, 2.5, 1.25, 7),
+    time = c(0:4, NA),
+    check = FALSE
+  )
+  expect_equal(res$lambda.z.time.first, 2)
+  expect_equal(res$lambda.z.time.last, 4)
+  expect_equal(res$lambda.z.n.points, 3L)
+  expect_equal(res$lambda.z, log(2), tolerance = 1e-12)
+})
+
+test_that("the manual end-of-dose error comes before the no-variability exclusion", {
+  expect_error(
+    pk.calc.half.life(
+      conc = c(5, 5, 5),
+      time = 0:2,
+      time.dose = 0,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose"
+  )
+})
