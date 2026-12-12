@@ -812,7 +812,7 @@ test_that("an interval clearance named in include is calculated for any dosing o
       regexp = "need a finite interval end, so they are not given for an interval that ends at infinity: cl.int.inf.obs",
       class = "pknca_warning_interval_include_finite_end"
     )
-    expect_false(any(unlist(ret[intersect("cl.int.inf.obs", names(ret))])), info = dosing)
+    expect_false("cl.int.inf.obs" %in% names(ret), info = dosing)
   }
   expect_true(
     "cl.int.inf.obs" %in% params_of(pknca_interval_table(0, 24, dosing = "steady_state", route = "extravascular"))

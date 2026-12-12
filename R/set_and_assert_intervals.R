@@ -283,7 +283,14 @@ interval_auc_params <- function() {
     return(cached$value)
   }
   roots <- interval_auc_calc_params()
-  basis <- parameter_basis_aucs(stats::setNames(lapply(X = roots, FUN = get.parameter.deps), roots))
+  # auc_basis_families() already holds the named roots; only the others (the
+  # historical aliases and parameters registered with the same function) are
+  # searched here
+  families <- auc_basis_families()
+  families <- families[intersect(roots, names(families))]
+  other_roots <- setdiff(roots, names(families))
+  families <- c(families, stats::setNames(lapply(X = other_roots, FUN = get.parameter.deps), other_roots))
+  basis <- parameter_basis_aucs(families)
   found <- sort(names(basis))
   finite_only <- finite_interval_params(interval_aucs = FALSE)
   value <-

@@ -999,9 +999,9 @@ the generated intervals:
   `vz.all`, and `cl.inf.obs` with `vz.inf.pred`, for example.  Secondary parameters
   (`f.*`, `ratio.*`) and renal clearance (`clr.*`), which name their AUC with
   `pknca_ref()`, are judged by the AUC they reference.  A parameter that needs a
-  finite interval end (an average concentration, or a parameter that applies
-  only to repeated dosing) requested for an interval that ends at infinity is
-  reported too.  The AUCs, AUMCs, and percent extrapolated are not judged
+  finite interval end (an average concentration, a parameter that applies
+  only to repeated dosing, or an interval AUC or AUMC or a parameter calculated
+  from one) requested for an interval that ends at infinity is reported too.  The AUCs, AUMCs, and percent extrapolated are not judged
   against each other, nor against the other parameters on AUCinf,obs or
   AUCinf,pred, because reporting them both ways is common; a parameter
   calculated from no AUC, or that applies only to repeated dosing (whose
@@ -1017,8 +1017,10 @@ the generated intervals:
   either tier (`aucinf.pred`, `aucpext.inf.pred`, and `cl.inf.pred` in the
   common tier for a single dose), and neither tier gives both twins.  An
   interval that ends at infinity no longer gets parameters that need a finite
-  end (an average concentration, which would be zero, or a parameter that
-  applies only to repeated dosing); asking for one of them with `include` gives
+  end (an average concentration, which would be zero, a parameter that
+  applies only to repeated dosing, or an interval AUC or AUMC or a parameter
+  calculated from one, which would equal its non-interval twin); asking for one
+  of them with `include` gives
   the classed warning `pknca_warning_interval_include_finite_end`
   (@billdenney).
 * `PKNCAconc()` has a new `frac_unbound` argument: a value or the name of a
