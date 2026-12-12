@@ -101,9 +101,9 @@ The steps for Tobit regression are:
    this includes a dose such as an infusion that started before the interval
    and is still running at its start.  Under manual selection
    (`include_half.life` or `manually.selected.points = TRUE`), supplying any
-   observation that would enter the fit (including a BLQ observation with an
-   LLOQ) at or before the end of the last dose raises an error
-   (`pknca_error_halflife_manual_before_end_of_dose`).
+   observation with a time and a concentration (including a BLQ observation,
+   whether or not it has an LLOQ) at or before the end of the last dose raises
+   an error (`pknca_error_halflife_manual_before_end_of_dose`).
 3. Restrict candidate points to those after T~max~ (or at or after T~max~ when
    `allow.tmax.in.half.life = TRUE`) and at or after `min.hl.start.time`
    (default 0, which does not restrict them).  T~max~ and T~last~ are
