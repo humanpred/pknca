@@ -324,8 +324,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     data_tobit$mask_blq <- data_tobit$conc < data_tobit$lloq
     data_tobit$log_lloq  <- log(data_tobit$lloq)
     # -Inf for a concentration at or below zero; mask_blq governs usage
-    data_tobit$log_conc <-
-      ifelse(data_tobit$conc > 0, log(pmax(data_tobit$conc, 0)), -Inf)
+    data_tobit$log_conc <- log(pmax(data_tobit$conc, 0))
     # No half-life point may lie at or before the end of the last dose, because
     # the drug is still entering the body.
     data_tobit <-
