@@ -771,11 +771,19 @@ test_that("all interval AUC/AUMC variants and derived parameters use the exact A
   iv_excl <- stats::setNames(res_iv$exclude, res_iv$PPTESTCD)
   iv_meth <- stats::setNames(res_iv$PPANMETH, res_iv$PPTESTCD)
 
-  # Expected AUCall IV values with lin up/log down (C0 = 12.5)
-  auciv_all <- iv_val[["aucivint.all"]]
-  aumciv_all <- iv_val[["aumcivint.all"]]
-  expect_equal(auciv_all, 27.5831953, tolerance = 1e-6)
-  expect_equal(aumciv_all, 35.6678366, tolerance = 1e-6)
+  # AUCall and AUMCall with lin up/log down from C0 = 12.5 (back-extrapolated
+  # from 10 and 8): log-down segments 0-0.5 and 0.5-1 with k = log(1.25)/0.5,
+  # linear 1-2, and the AUCall triangle 2-4 to the BLQ point.  The linear AUMC
+  # is the trapezoid of t*C.
+  k_iv <- log(1.25) / 0.5
+  auciv_all <- (12.5 - 10) / k_iv + (10 - 8) / k_iv + (8 + 9) / 2 + 9 * 2 / 2
+  aumciv_all <-
+    (12.5 * 0 - 10 * 0.5) / k_iv + (12.5 - 10) / k_iv^2 +
+    (10 * 0.5 - 8 * 1) / k_iv + (10 - 8) / k_iv^2 +
+    (8 * 1 + 9 * 2) / 2 +
+    (9 * 2 + 0 * 4) / 2 * 2
+  expect_equal(iv_val[["aucivint.all"]], auciv_all, tolerance = 1e-12)
+  expect_equal(iv_val[["aumcivint.all"]], aumciv_all, tolerance = 1e-12)
   expected_iv <-
     c(
       aucivint.inf.obs = auciv_all,

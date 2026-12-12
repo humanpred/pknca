@@ -1356,3 +1356,37 @@ test_that("Tobit residual exclusion rule factories validate their threshold argu
     expect_error(factory(numeric(0)), regexp = "length 1")
   }
 })
+
+test_that("half-life QC rules drop exactly the interval AUCs to infinity and what reaches the half-life only through them", {
+  affected <- exclude_nca_halflife_affected_parameters()
+  # Every registered interval AUC or AUMC to infinity, so a new one that is not
+  # recognized as a root fails here
+  all_names <- names(get.interval.cols())
+  interval_aucs <- grep("^(aucint|aumcint|aucivint|aumcivint)\\.inf\\.", all_names, value = TRUE)
+  expect_length(interval_aucs, 12L)
+  expect_false(any(interval_aucs %in% affected))
+  expect_equal(
+    sort(setdiff(get.parameter.deps("half.life"), affected)),
+    c(
+      "aucint.inf.obs", "aucint.inf.obs.dose", "aucint.inf.pred",
+      "aucint.inf.pred.dose", "aucivint.inf.obs", "aucivint.inf.pred",
+      "aumcint.inf.obs", "aumcint.inf.obs.dose", "aumcint.inf.pred",
+      "aumcint.inf.pred.dose", "aumcivint.inf.obs", "aumcivint.inf.pred",
+      "cav.int.inf.obs", "cav.int.inf.pred", "cav.ivint.inf.obs", "cav.ivint.inf.pred",
+      "cl.int.inf.obs", "cl.int.inf.pred", "cl.ivint.inf.obs", "cl.ivint.inf.pred",
+      "f.int.inf.obs", "f.int.inf.pred", "f.int.obs", "f.int.pred",
+      "kel.int.inf.obs", "kel.int.inf.pred", "kel.ivint.inf.obs", "kel.ivint.inf.pred",
+      "mr.aucint.inf.obs", "mr.aucint.inf.pred", "mr.aucivint.inf.obs",
+      "mr.aucivint.inf.pred", "mr.cav.int.inf.obs", "mr.cav.int.inf.pred",
+      "mr.cav.ivint.inf.obs", "mr.cav.ivint.inf.pred", "mrt.int.inf.obs",
+      "mrt.int.inf.pred", "mrt.ivint.inf.obs", "mrt.ivint.inf.pred",
+      "ratio.aucint.inf.obs", "ratio.aucint.inf.pred", "ratio.aucivint.inf.obs",
+      "ratio.aucivint.inf.pred", "ratio.cav.int.inf.obs", "ratio.cav.int.inf.pred",
+      "ratio.cav.ivint.inf.obs", "ratio.cav.ivint.inf.pred", "thalf.eff.int.inf.obs",
+      "thalf.eff.int.inf.pred", "thalf.eff.ivint.inf.obs", "thalf.eff.ivint.inf.pred",
+      "vss.int.inf.obs", "vss.int.inf.pred", "vss.ivint.inf.obs", "vss.ivint.inf.pred"
+    )
+  )
+  # Nothing outside the half-life's dependents is added
+  expect_true(all(affected %in% get.parameter.deps("half.life")))
+})
