@@ -882,14 +882,12 @@ add.interval.col(
   formula_note="Satterthwaite approximation for any sampling design (Nedelman and Jia 1998, eq. 6)")
 
 # The interval-specification names that the unified sparse parameters replace.
-# They still calculate, and give the same values they always have, but they are
-# deprecated:  see warn_deprecated_sparse_parameters().
+# Each still calculates and gives the same value as its unified replacement,
+# but is deprecated:  see warn_deprecated_sparse_parameters().
 #
-# `kel.sparse.last` maps to `kel.last` because both are 1/MRT.  Only
-# `vz.sparse.last` changes meaning:  `vz.last` divides the clearance by the
-# terminal rate constant fitted on the mean profile rather than by 1/MRT, which
-# is why `vz.sparse.last` equals `vss.sparse.last` and `vz.last` does not equal
-# `vss.last`.
+# `kel.sparse.last` maps to `kel.last` because both are 1/MRT, and
+# `vz.sparse.last` maps to `vz.last` because both divide clearance by the
+# terminal rate constant (`lambda.z`) fitted on the mean profile.
 deprecated_sparse_parameters <- c(
   sparse_auclast = "auclast",
   sparse_auc_se = "auclast_se",
@@ -911,9 +909,6 @@ warn_deprecated_sparse_parameters <- function(requested) {
   warn_deprecated_parameter_names(
     requested = requested,
     replacements = deprecated_sparse_parameters,
-    notes = c(
-      vz.sparse.last = " (which uses the lambda.z fitted on the mean profile rather than 1/MRT, so the value changes)"
-    ),
     new_name = c("the unified name", "the unified names"),
     class = "pknca_warning_deprecated_sparse_parameter",
     frequency_id = "pknca_deprecated_sparse"
