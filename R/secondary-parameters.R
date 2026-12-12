@@ -1163,9 +1163,33 @@ clear_orphan_ref_pointers <- function(intervals) {
   intervals
 }
 
+# Text key of PPTESTCD, start, end and the group columns, one per row of
+# `values` (a data.frame of results or a list holding one instance).
+secondary_lookup_key <- function(values, group_cols) {
+  cols <- c("PPTESTCD", "start", "end", group_cols)
+  do.call(paste, c(lapply(unname(as.list(values)[cols]), as.character), sep = "\r"))
+}
+
+# Row indices of `results` for each key, so that many lookups in one table cost
+# one pass over it rather than one pass each.
+secondary_lookup_index <- function(results, group_cols) {
+  split(seq_len(nrow(results)), secondary_lookup_key(results, group_cols))
+}
+
 # Row indices of `results` matching `param`, `start`, `end`, and `group_values`
-# across `group_cols`.
-secondary_lookup_idx <- function(results, group_values, start, end, param, group_cols) {
+# across `group_cols`.  With `index` from secondary_lookup_index() (built on the
+# same `results` and `group_cols`), a single `param` is looked up by its key.
+secondary_lookup_idx <- function(results, group_values, start, end, param, group_cols,
+                                 index = NULL) {
+  if (!is.null(index) && length(param) == 1) {
+    key <-
+      secondary_lookup_key(
+        c(list(PPTESTCD = param, start = start, end = end), as.list(group_values)[group_cols]),
+        group_cols
+      )
+    ret <- index[[key]]
+    return(if (is.null(ret)) integer(0) else ret)
+  }
   m <- results$PPTESTCD %in% param & results$start %in% start & results$end %in% end
   for (col in group_cols) {
     m <- m & (results[[col]] %in% group_values[[col]])
@@ -1177,8 +1201,8 @@ secondary_lookup_idx <- function(results, group_values, start, end, param, group
 # list(value, exclude, n) with n the number of matching rows; the caller decides
 # what n != 1 means.
 secondary_lookup <- function(results, group_values, start, end, param, group_cols,
-                             exclude_col = "exclude") {
-  idx <- secondary_lookup_idx(results, group_values, start, end, param, group_cols)
+                             exclude_col = "exclude", index = NULL) {
+  idx <- secondary_lookup_idx(results, group_values, start, end, param, group_cols, index = index)
   list(
     value = if (length(idx) == 1) results$PPORRES[idx] else NA_real_,
     exclude = if (length(idx) == 1) results[[exclude_col]][idx] else NA_character_,
@@ -1297,13 +1321,13 @@ secondary_format_ref_exclude <- function(target, ref_label, exclude) {
 # look up reference exclusions identically.
 secondary_ref_exclusions <- function(results, ref_group, ref_start, ref_end,
                                      ref_targets, ref_label, group_cols,
-                                     exclude_col = "exclude") {
+                                     exclude_col = "exclude", index = NULL) {
   excludes <- character(0)
   for (target in unique(ref_targets)) {
     found <-
       secondary_lookup(
         results, ref_group, ref_start, ref_end, target, group_cols,
-        exclude_col = exclude_col
+        exclude_col = exclude_col, index = index
       )
     if (found$n == 1) {
       excludes <-
@@ -1318,6 +1342,10 @@ secondary_ref_exclusions <- function(results, ref_group, ref_start, ref_end,
 
 # Propagate exclusions from reference parameters to the secondary parameter
 # rows that reference them, repeating until a fixed point for chained links.
+# Reasons are only added:  a reference whose exclusion is later cleared by hand
+# leaves its reason on the secondary row.  A link whose rows are no longer
+# found (filtered out, or group columns renamed or rewritten) is skipped
+# quietly, as the rows it would change are gone.
 propagate_secondary_exclusions <- function(object) {
   links <- object$secondary_links
   if (length(links) == 0) {
@@ -1329,16 +1357,24 @@ propagate_secondary_exclusions <- function(object) {
   if (nrow(results) == 0 || is.null(exclude_col) || !(exclude_col %in% names(results))) {
     return(object)
   }
+  # The keys do not change while exclusions are added, so each set of group
+  # columns is indexed once.
+  indices <- list()
   repeat {
     changed <- FALSE
     for (link in links) {
       if (!all(link$group_cols %in% names(results))) {
         next
       }
+      index_name <- paste(c("groups", link$group_cols), collapse = "\r")
+      if (is.null(indices[[index_name]])) {
+        indices[[index_name]] <- secondary_lookup_index(results, link$group_cols)
+      }
       own_idx <-
         secondary_lookup_idx(
           results, link$own_group, link$own_start, link$own_end,
-          link$param, link$group_cols
+          link$param, link$group_cols,
+          index = indices[[index_name]]
         )
       if (length(own_idx) == 0) {
         next
@@ -1352,7 +1388,8 @@ propagate_secondary_exclusions <- function(object) {
           ref_targets = link$ref_targets,
           ref_label = link$ref_label,
           group_cols = link$group_cols,
-          exclude_col = exclude_col
+          exclude_col = exclude_col,
+          index = indices[[index_name]]
         )
       if (length(ref_excludes) == 0) {
         next
