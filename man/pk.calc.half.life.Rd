@@ -48,8 +48,13 @@ length as \code{dose})}
 interval (typically zero for extravascular and intravascular bolus and
 nonzero for intravascular infusion)}
 
-\item{lloq}{Lower limit of quantification.  A scalar or a vector the same
-length as \code{conc}.  Required when \code{hl_method = "tobit"}.}
+\item{lloq}{Lower limit of quantification.  A numeric scalar or a vector the
+same length as \code{conc} (an all-\code{NA} atomic value is also accepted).
+Required when \code{hl_method = "tobit"}; every non-\code{NA} value must be finite
+and greater than zero.  An observation with \code{NA} \code{lloq} and a measured
+concentration (\verb{> 0}) is treated as above the LLOQ, whereas a zero or
+negative (BLQ) concentration with \code{NA} \code{lloq} cannot be censored and is
+left out of the Tobit fit with a \code{pknca_warning_tobit_lloq_na} warning.}
 
 \item{hl_method}{The method used to estimate the half-life: \code{"log-linear"}
 uses ordinary least-squares regression on log-transformed concentrations,
