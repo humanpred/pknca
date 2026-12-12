@@ -5853,7 +5853,7 @@ test_that("get_halflife_points() supports sparse PK via the mean profile", {
   )
 })
 
-test_that("get_halflife_points() errors cleanly when no half-life is requested or calculated", {
+test_that("get_halflife_points() is NA when no half-life is requested or calculated", {
   o_conc <- PKNCAconc(Theoph, conc ~ Time | Subject)
   o_data_nohl <- PKNCAdata(
     o_conc,
@@ -5861,16 +5861,8 @@ test_that("get_halflife_points() errors cleanly when no half-life is requested o
   )
   o_nca_nohl <- suppressMessages(pk.nca(o_data_nohl))
 
-  expect_error(
-    get_halflife_points(o_data_nohl),
-    class = "pknca_error_no_halflife_points",
-    regexp = "No half-life results are available"
-  )
-  expect_error(
-    get_halflife_points(o_nca_nohl),
-    class = "pknca_error_no_halflife_points",
-    regexp = "No half-life results are available"
-  )
+  expect_equal(get_halflife_points(o_data_nohl), rep(NA, nrow(Theoph)))
+  expect_equal(get_halflife_points(o_nca_nohl), rep(NA, nrow(Theoph)))
   expect_error(
     get_halflife_fit(o_data_nohl),
     class = "pknca_error_no_halflife_fit",
@@ -5880,10 +5872,7 @@ test_that("get_halflife_points() errors cleanly when no half-life is requested o
   # Zero-row intervals table on PKNCAdata
   o_data_empty <- o_data_nohl
   o_data_empty$intervals <- o_data_empty$intervals[0, , drop = FALSE]
-  expect_error(
-    suppressWarnings(get_halflife_points(o_data_empty)),
-    class = "pknca_error_no_halflife_points"
-  )
+  expect_equal(suppressWarnings(get_halflife_points(o_data_empty)), rep(NA, nrow(Theoph)))
 
   # Mixed intervals: one without half-life and one with half-life
   d_one <- data.frame(
