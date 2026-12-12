@@ -5416,14 +5416,14 @@ test_that("select_half_life_fit() enforces tolerance-before-lambda.z-before-poin
     lambda.z = c(0.2, 0.3, 0.25),
     lambda.z.n.points = c(5L, 3L, 4L)
   )
-  # Tolerance 0 / NA selects exact best (id 2, crit 0.999)
+  # Tolerance 0 selects exact best (id 2, crit 0.999); NA is not a tolerance
   expect_equal(
     PKNCA:::select_half_life_fit(cand_max, "crit", "maximize", tolerance = 0)$id,
     2L
   )
-  expect_equal(
-    PKNCA:::select_half_life_fit(cand_max, "crit", "maximize", tolerance = NA)$id,
-    2L
+  expect_error(
+    PKNCA:::select_half_life_fit(cand_max, "crit", "maximize", tolerance = NA),
+    regexp = "tolerance"
   )
   # Tolerance 0.003 excludes id 3 (gap 0.004) -> id 2 wins
   expect_equal(
@@ -5449,7 +5449,7 @@ test_that("select_half_life_fit() enforces tolerance-before-lambda.z-before-poin
     lambda.z.n.points = c(5L, 3L, 4L)
   )
   expect_equal(
-    PKNCA:::select_half_life_fit(cand_min, "crit", "minimize", tolerance = NA)$id,
+    PKNCA:::select_half_life_fit(cand_min, "crit", "minimize", tolerance = 0)$id,
     2L
   )
   expect_equal(
@@ -5473,7 +5473,7 @@ test_that("select_half_life_fit() enforces tolerance-before-lambda.z-before-poin
     lambda.z.n.points = c(3L, 4L, 5L)
   )
   expect_equal(
-    nrow(PKNCA:::select_half_life_fit(cand_anchor, "crit", "minimize", tolerance = NA)),
+    nrow(PKNCA:::select_half_life_fit(cand_anchor, "crit", "minimize", tolerance = 0)),
     0L
   )
   expect_equal(
@@ -5556,7 +5556,7 @@ test_that("select_half_life_fit() enforces tolerance-before-lambda.z-before-poin
   )
   one_valid <- cand_min[2, , drop = FALSE]
   expect_equal(
-    PKNCA:::select_half_life_fit(one_valid, "crit", "minimize", tolerance = NA)$id,
+    PKNCA:::select_half_life_fit(one_valid, "crit", "minimize", tolerance = 0)$id,
     2L
   )
   one_neg <- cand_nonpos[1, , drop = FALSE]
@@ -5604,7 +5604,7 @@ test_that("Tobit selection anchors on lambda.z <= 0 best window and respects adj
   expected_msg <-
     "No valid terminal phase: no span with lambda.z > 0 within the adjusted Tobit residual tolerance of the best fit"
 
-  # Default (adj.tobit.residual.factor = NA) and explicit 0: rising 3-pt window
+  # Default (adj.tobit.residual.factor = 0) and explicit 0: rising 3-pt window
   # anchors the best criterion at 0, so no lambda.z > 0 window survives.
   res_default <- pk.calc.half.life(conc = conc, time = time, lloq = lloq, hl_method = "tobit")
   expect_equal(res_default$half.life, NA_real_)
@@ -5723,3 +5723,23 @@ test_that("pk.nca() Tobit with min.hl.points = 2 cannot select a window with 2 p
   )
 })
 
+test_that("a sole 2-point log-linear span with equal concentrations is judged on lambda.z > 0 alone", {
+  # The 2 points after tmax have equal concentrations, so the span has no
+  # r-squared; its lambda.z (4.2e-16, from the fit of the points latest first)
+  # is rounding noise, and the span is kept because it is positive.
+  conc <- c(41.6888, 22.0633, 22.0633)
+  time <- c(5.5, 9.5, 11)
+  expect_warning(
+    expect_warning(
+      expect_warning(
+        res <- pk.calc.half.life(conc, time, min.hl.points = 2, allow.tmax.in.half.life = FALSE),
+        class = "pknca_warning_halflife_2points"
+      ),
+      class = "pknca_warning_adjr2_2points"
+    ),
+    regexp = "the standard deviation is zero"
+  )
+  expect_equal(res$lambda.z.n.points, 2L)
+  expect_gt(res$lambda.z, 0)
+  expect_lt(res$lambda.z, 1e-15)
+})

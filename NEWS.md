@@ -1658,8 +1658,8 @@ the generated intervals:
   BLQ point is predicted above its LLOQ.  Automatic window selection follows
   the same order as log-linear:  windows with `NA` `adj.tobit.residual` are
   dropped, windows within `adj.tobit.residual.factor` (additive on the
-  criterion scale; default `NA` behaves as `0`, selecting only the exact
-  minimum) of the minimum
+  criterion scale; the default, 0, selects only the exact minimum) of the
+  minimum
   `adj.tobit.residual * n ^ (-tobit_n_points_penalty)` over all candidate
   windows (including any with `lambda.z <= 0`) are retained, `lambda.z > 0` is
   then required, and the largest surviving window (most total points,
@@ -1674,7 +1674,7 @@ the generated intervals:
   observations without an LLOQ are left out of the fit with a
   `pknca_warning_tobit_lloq_na` warning).  New PKNCA options:
   `hl_method` (default `"log-linear"`), `adj.tobit.residual.factor` (default
-  `NA`), `tobit_n_points_penalty` (default 0), and `tobit_optim_control`.  New
+  0), `tobit_n_points_penalty` (default 0), and `tobit_optim_control`.  New
   NCA output columns:
   `tobit_residual`, `adj_tobit_residual`, and `lambda.z.n.points_blq`.
 

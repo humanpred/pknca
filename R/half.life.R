@@ -32,7 +32,7 @@
 #' least `min.hl.points` and at most `max.hl.points` above-LLOQ points and a
 #' first point no earlier than `min.hl.start.time`:  windows with `NA`
 #' `adj.tobit.residual` are excluded, then candidate windows within
-#' `adj.tobit.residual.factor` (`NA`, the default, behaves as `0`) of the
+#' `adj.tobit.residual.factor` (default 0, the exact minimum) of the
 #' minimum `adj.tobit.residual * n ^ (-tobit_n_points_penalty)` over all
 #' candidate windows (where `n` is `lambda.z.n.points`; default penalty 0 uses
 #' `adj.tobit.residual` directly, and positive values favor larger windows) are
@@ -136,9 +136,9 @@
 #'   the two-point fit has an r-squared of 1 and is therefore always selected.
 #' @param adj.tobit.residual.factor The additive allowance on the Tobit
 #'   window-selection criterion (log-concentration SD units) for adding another
-#'   point (Tobit method only).  `NA` (the option default) behaves as `0`,
-#'   selecting only windows matching the exact minimum criterion.  See
-#'   [PKNCA.options()].
+#'   point (Tobit method only).  It is a single non-negative number; the
+#'   option default, 0, selects only windows matching the exact minimum
+#'   criterion.  See [PKNCA.options()].
 #' @param tobit_n_points_penalty Non-negative exponent on the number of points
 #'   (`n = lambda.z.n.points`) in the Tobit window-selection criterion
 #'   `adj.tobit.residual * n ^ (-tobit_n_points_penalty)`.  Zero (the default)
@@ -490,19 +490,25 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       if (length(start_rows) > 0L) {
         ll_fits <- vector("list", length(start_rows))
         for (k in seq_along(start_rows)) {
+          # The points go to the fit latest first; the regression's last digits
+          # depend on that order.
           ll_fits[[k]] <- as.data.frame(
             fit_half_life(
-              data = dfK[start_rows[[k]]:nrow(dfK), , drop = FALSE],
+              data = dfK[nrow(dfK):start_rows[[k]], , drop = FALSE],
               tlast = ret$tlast
             )
           )
         }
         all_ll <- do.call(rbind, ll_fits)
-        # When min.hl.points == 2 and only 2 points are available, adj.r.squared
-        # is NA, so select on r.squared (which is 1 for any non-degenerate
-        # 2-point line) so the sole span still undergoes the lambda.z > 0 check.
-        ll_criterion <-
-          if (min.hl.points == 2 && nrow(dfK) == 2) "r.squared" else r_squared_name
+        # When min.hl.points == 2 and only 2 points are available, the sole span
+        # has no adjusted r-squared (and no r-squared when the 2 concentrations
+        # are equal), so it is judged on lambda.z > 0 alone:  every candidate
+        # gets the same criterion value.
+        ll_criterion <- r_squared_name
+        if (min.hl.points == 2 && nrow(dfK) == 2) {
+          ll_criterion <- "sole_span"
+          all_ll$sole_span <- 1
+        }
         chosen <-
           select_half_life_fit(
             candidates = all_ll,
@@ -709,7 +715,7 @@ hl_candidate_start_rows <- function(counted, min.hl.points, max.hl.points) {
 #   2. require lambda.z > 0;
 #   3. prefer the candidate with the most points (`lambda.z.n.points`).
 # Returns a 1-row data.frame with the chosen candidate, or a 0-row data.frame
-# when no candidate survives.  A `tolerance` of NA behaves as 0.
+# when no candidate survives.
 select_half_life_fit <- function(candidates,
                                  criterion,
                                  direction = c("maximize", "minimize"),
@@ -717,16 +723,13 @@ select_half_life_fit <- function(candidates,
   checkmate::assert_data_frame(candidates)
   checkmate::assert_string(criterion, min.chars = 1)
   direction <- match.arg(direction)
-  checkmate::assert_number(tolerance, lower = 0, finite = TRUE, na.ok = TRUE)
+  checkmate::assert_number(tolerance, lower = 0, finite = TRUE)
   checkmate::assert_names(
     names(candidates),
     must.include = c(criterion, "lambda.z", "lambda.z.n.points")
   )
   if (nrow(candidates) == 0L) {
     return(candidates[0, , drop = FALSE])
-  }
-  if (is.na(tolerance)) {
-    tolerance <- 0
   }
 
   crit <- candidates[[criterion]]
@@ -751,6 +754,9 @@ select_half_life_fit <- function(candidates,
     return(candidates[0, , drop = FALSE])
   }
 
+  # pk.calc.half.life() never gives two candidates the same number of points
+  # (trailing spans and windows with distinct starts); the tie-breaks after the
+  # point count make a direct call with tied counts return one row.
   if (sum(mask) > 1L) {
     n_points <- candidates$lambda.z.n.points
     if (any(!is.na(n_points[mask]))) {

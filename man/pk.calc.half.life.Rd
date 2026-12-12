@@ -115,9 +115,9 @@ the two-point fit has an r-squared of 1 and is therefore always selected.}
 
 \item{adj.tobit.residual.factor}{The additive allowance on the Tobit
 window-selection criterion (log-concentration SD units) for adding another
-point (Tobit method only).  \code{NA} (the option default) behaves as \code{0},
-selecting only windows matching the exact minimum criterion.  See
-\code{\link[=PKNCA.options]{PKNCA.options()}}.}
+point (Tobit method only).  It is a single non-negative number; the
+option default, 0, selects only windows matching the exact minimum
+criterion.  See \code{\link[=PKNCA.options]{PKNCA.options()}}.}
 
 \item{tobit_n_points_penalty}{Non-negative exponent on the number of points
 (\code{n = lambda.z.n.points}) in the Tobit window-selection criterion
@@ -223,7 +223,7 @@ left-censored.  The same selection order applies to candidate windows with at
 least \code{min.hl.points} and at most \code{max.hl.points} above-LLOQ points and a
 first point no earlier than \code{min.hl.start.time}:  windows with \code{NA}
 \code{adj.tobit.residual} are excluded, then candidate windows within
-\code{adj.tobit.residual.factor} (\code{NA}, the default, behaves as \code{0}) of the
+\code{adj.tobit.residual.factor} (default 0, the exact minimum) of the
 minimum \code{adj.tobit.residual * n ^ (-tobit_n_points_penalty)} over all
 candidate windows (where \code{n} is \code{lambda.z.n.points}; default penalty 0 uses
 \code{adj.tobit.residual} directly, and positive values favor larger windows) are
