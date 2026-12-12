@@ -450,7 +450,8 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         half_lives_for_selection[i, names(fit)] <- fit
       }
       # When min.hl.points == 2 and only 2 points are available, adj.r.squared
-      # is NA, so every fit with positive lambda.z passes the r-squared filter.
+      # is NA, so the r-squared filter is skipped and any fit with positive
+      # lambda.z is kept.
       mask_best <-
         half_lives_for_selection$lambda.z > 0 &
         if (min.hl.points == 2 && nrow(half_lives_for_selection) == 2) {
