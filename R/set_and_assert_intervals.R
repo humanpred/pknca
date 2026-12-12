@@ -282,7 +282,7 @@ interval_auc_params <- function() {
   if (!is.null(cached) && identical(cached$key, key)) {
     return(cached$value)
   }
-  roots <- pknca_interval_auc_roots()
+  roots <- interval_auc_calc_params()
   basis <- parameter_basis_aucs(stats::setNames(lapply(X = roots, FUN = get.parameter.deps), roots))
   found <- sort(names(basis))
   finite_only <- finite_interval_params()

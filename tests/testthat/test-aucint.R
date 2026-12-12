@@ -2027,11 +2027,11 @@ test_that("aucint after a later dose ignores earlier doses without concentration
   expect_equal(aucint_with_doses(c(0, 12, 24, 48)), 31.20677, tolerance = 1e-6)
 })
 
-test_that("pknca_interval_auc_roots() holds every registered interval AUC and AUMC", {
+test_that("interval_auc_calc_params() holds every registered interval AUC and AUMC", {
   all_intervals <- get.interval.cols()
   funs <- vapply(X = all_intervals, FUN = interval_col_fun, FUN.VALUE = NA_character_)
   registered <- names(all_intervals)[grepl(x = funs, pattern = "^pk\\.calc\\.aum?c(iv)?\\.?int")]
-  expect_setequal(pknca_interval_auc_roots(), registered)
+  expect_setequal(interval_auc_calc_params(), registered)
   # 16 roots and the 8 historical .dose aliases of aucint.* and aumcint.*
-  expect_length(pknca_interval_auc_roots(), 24)
+  expect_length(interval_auc_calc_params(), 24)
 })

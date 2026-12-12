@@ -115,6 +115,18 @@ is_pknca_ref <- function(x) {
 #'   report for at least one context; `"uncommon"` marks one that is calculated
 #'   only when asked for by name.  `"uncommon"` is the default, so a parameter
 #'   registered without a tier is never selected automatically.
+#'
+#'   The dosing patterns describe the interval a parameter is calculated for:
+#'   \describe{
+#'     \item{`"single"`}{A single dose, followed to the end of its profile.}
+#'     \item{`"first_dose"`}{The interval from the first dose of a repeated-dose
+#'       regimen to the second, such as Day 1 of a study with daily dosing.}
+#'     \item{`"multiple"`}{An interval between two doses of a repeated-dose
+#'       regimen, without assuming steady state.  `"first_dose"` describes the
+#'       first such interval more closely, because nothing was given before
+#'       it.}
+#'     \item{`"steady_state"`}{An interval at steady state.}
+#'   }
 #' @seealso [pknca_concept()], [add.interval.col()]
 #' @examples
 #' pknca_concepts()
@@ -265,7 +277,7 @@ pknca_match_route <- function(x) {
 #' @rdname pknca_concepts
 #' @export
 pknca_dosing <- function() {
-  c("single", "multiple", "steady_state")
+  c("single", "first_dose", "multiple", "steady_state")
 }
 
 #' @rdname pknca_concepts
@@ -375,7 +387,7 @@ assert_selection <- function(selection, name) {
       class = "pknca_error_selection_not_list"
     )
   }
-  extra <- setdiff(names(selection), c("concept", "route", "dosing", "secondary"))
+  extra <- setdiff(names(selection), c("concept", "route", "dosing", "dosing_propagates", "secondary"))
   if (length(extra) > 0) {
     rlang::abort(
       sprintf(
@@ -391,8 +403,20 @@ assert_selection <- function(selection, name) {
   if (!is.null(selection$route)) {
     checkmate::assert_subset(selection$route, pknca_routes(), empty.ok = FALSE)
   }
-  if (!is.null(selection$dosing)) {
-    checkmate::assert_subset(selection$dosing, pknca_dosing(), empty.ok = FALSE)
+  if (!is.null(selection[["dosing"]])) {
+    checkmate::assert_subset(selection[["dosing"]], pknca_dosing(), empty.ok = FALSE)
+  }
+  if (!is.null(selection$dosing_propagates)) {
+    checkmate::assert_flag(selection$dosing_propagates)
+    if (is.null(selection[["dosing"]])) {
+      rlang::abort(
+        sprintf(
+          "`selection` for parameter '%s' gives `dosing_propagates` without `dosing`",
+          name
+        ),
+        class = "pknca_error_selection_dosing_propagates_without_dosing"
+      )
+    }
   }
   if (!is.null(selection$secondary)) {
     checkmate::assert_flag(selection$secondary)
@@ -579,7 +603,27 @@ interval_cols_aliases_last <- function(current) {
 #'     \item{`dosing`}{The dosing patterns the parameter applies to (see
 #'       [pknca_dosing()]).  Derived as single-dose for anything calculated
 #'       from an extrapolation to infinity.  A declared value propagates to
-#'       every parameter calculated from this one.}
+#'       every parameter calculated from this one; a parameter calculated from
+#'       more than one parameter with a declared value applies to the dosing
+#'       patterns all of them apply to, and it is an error
+#'       (`pknca_error_selection_dosing_disjoint`) when they have none in
+#'       common.}
+#'     \item{`dosing_propagates`}{Whether the declared `dosing` passes to
+#'       what is calculated from the parameter (`TRUE`, the default) or not
+#'       (`FALSE`).  Passed on, it says where the parameter is valid:  the
+#'       interval clearances are not valid before steady state, so neither is
+#'       a volume calculated from one.  Not passed on, it says where the
+#'       parameter is reported:  a half-life fitted within the first dosing
+#'       interval is usually of low quality (with a low span ratio, for
+#'       example), so it is not reported for a first dose, but it is still
+#'       calculated for what needs it, such as the extrapolation of
+#'       `aucint.inf.obs` to the end of the interval.  A declaration that is
+#'       not passed on applies to the parameter, to the other results of its
+#'       calculation (those registered with no function of their own, such as
+#'       `lambda.z` for `half.life`), and to their dose-normalized forms, and
+#'       it takes no part in the intersection above.  Giving it without
+#'       `dosing` is an error
+#'       (`pknca_error_selection_dosing_propagates_without_dosing`).}
 #'     \item{`secondary`}{`TRUE` for a parameter that needs inputs from more
 #'       than one profile, such as bioavailability, which compares two
 #'       administrations, or renal clearance, which needs an amount excreted

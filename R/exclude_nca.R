@@ -223,7 +223,7 @@ exclude_nca_halflife_affected_parameters <- function() {
   all_intervals <- get.interval.cols()
   # The roots that do not use the half-life (aucint.last, aucint.all, ...)
   # lead to nothing that half.life reaches, so removing them changes nothing
-  interval_auc_roots <- pknca_interval_auc_roots()
+  interval_auc_roots <- interval_auc_calc_params()
   # Build funmap from the full registry so a companion parameter (FUN = NA)
   # depending on a removed root still resolves cleanly, then search the
   # subgraph without the interval AUC/AUMC roots.
