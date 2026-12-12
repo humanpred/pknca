@@ -1645,6 +1645,26 @@ halflife_only_PKNCAdata <- function(object) {
     }
   object$intervals <- object$intervals[int_to_keep, , drop = FALSE]
   if (nrow(object$intervals) > 0L) {
+    # An interval split across rows that differ only in their imputation (for
+    # example, aucinf.obs with imputation and half.life without) is one
+    # interval in the results unless keep_interval_cols names the imputation
+    # column.  Keep one row for it, the one requesting half.life if any does.
+    id_cols <-
+      union(
+        setdiff(interval_describe_cols(object$intervals), impute_column_names(object$impute)),
+        intersect(object$options$keep_interval_cols, names(object$intervals))
+      )
+    win_key <-
+      pknca_interval_window_key(object$intervals, setdiff(id_cols, c("start", "end")))
+    requests_hl <-
+      if ("half.life" %in% names(object$intervals)) {
+        object$intervals$half.life %in% TRUE
+      } else {
+        rep(FALSE, nrow(object$intervals))
+      }
+    hl_first <- order(!requests_hl)
+    keep_rows <- hl_first[!duplicated(win_key[hl_first])]
+    object$intervals <- object$intervals[sort(keep_rows), , drop = FALSE]
     object$intervals[, "half.life"] <- TRUE
     params_to_ignore <-
       setdiff(
@@ -1853,15 +1873,37 @@ get_halflife_fit.PKNCAresults <- function(object) {
   # Excluded values cannot contribute to a fit
   exclude_col <- object$columns$exclude
   if (!is.null(exclude_col) && exclude_col %in% names(results)) {
-    results$PPORRES[!is.na(results[[exclude_col]])] <- NA_real_
+    results$PPORRES[!is.na(normalize_exclude(results[[exclude_col]]))] <- NA_real_
   }
   # PPORRES is used (rather than PPSTRES) so that the fit is on the same scale
-  # as the concentration and time data.
+  # as the concentration and time data.  Secondary-parameter reference columns
+  # (`<group>_ref` twins and any `<param>_ref` / `<param>_ref_vary` columns)
+  # describe secondary-parameter linkage rather than the half-life grouping.
+  ref_cols <-
+    c(
+      secondary_ref_group_col_names(results),
+      interval_ref_cols(results),
+      interval_ref_vary_cols(results)
+    )
   group_cols <-
     setdiff(
       names(results),
-      c("PPTESTCD", "PPORRES", "PPSTRES", "PPORRESU", "PPSTRESU", "PPANMETH", exclude_col)
+      c("PPTESTCD", "PPORRES", "PPSTRES", "PPORRESU", "PPSTRESU", "PPANMETH", exclude_col, ref_cols)
     )
+  # An interval split across rows that differ only in their imputation gives
+  # its half-life once per row.  Those are the same fit unless the imputation
+  # changed it, and then which one is meant is unknown.
+  results <- results[!duplicated(results[, c(group_cols, "PPTESTCD", "PPORRES")]), , drop = FALSE]
+  if (anyDuplicated(results[, c(group_cols, "PPTESTCD")]) > 0L) {
+    rlang::abort(
+      paste(
+        "An interval has more than one half-life fit, from interval rows that",
+        "differ only in their imputation.  Name the imputation column in the",
+        "keep_interval_cols option to keep them apart."
+      ),
+      class = "pknca_error_halflife_fit_ambiguous"
+    )
+  }
   ret <-
     tidyr::pivot_wider(
       results,
@@ -1904,9 +1946,9 @@ get_halflife_fit.PKNCAresults <- function(object) {
 #' required to extrapolate.
 #'
 #' @inheritParams get_halflife_points
-#' @param tout Times for output.  The same times are used for every group and
-#'   interval.  If `NULL` (the default), `n` equally-spaced times spanning the
-#'   concentrations used for the fit are used instead.
+#' @param tout Finite numeric times for output.  The same times are used for
+#'   every group and interval.  If `NULL` (the default), `n` equally-spaced
+#'   times spanning the concentrations used for the fit are used instead.
 #' @param n The number of equally-spaced times to generate when `tout` is
 #'   `NULL`.  It is ignored when `tout` is given.
 #' @param extrapolate_earlier,extrapolate_later Should concentrations be
@@ -1937,7 +1979,7 @@ get_halflife_fit.PKNCAresults <- function(object) {
 #' @export
 get_halflife_curve <- function(object, tout = NULL, n = 50,
                                extrapolate_earlier = FALSE, extrapolate_later = TRUE) {
-  checkmate::assert_numeric(tout, any.missing = FALSE, min.len = 1, null.ok = TRUE)
+  checkmate::assert_numeric(tout, any.missing = FALSE, finite = TRUE, min.len = 1, null.ok = TRUE)
   checkmate::assert_count(n, positive = TRUE)
   checkmate::assert_flag(extrapolate_earlier)
   checkmate::assert_flag(extrapolate_later)

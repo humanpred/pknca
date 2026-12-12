@@ -259,12 +259,17 @@ group_ref_for_param <- function(group_ref, param) {
 # names separated by commas or spaces; `NA` there takes the `ref_vary` given to
 # PKNCAdata(), and `""` declares that no column varies.
 
+# The `<parameter>_ref` columns of an intervals or results data.frame
+interval_ref_cols <- function(x) {
+  intersect(names(x), paste0(names(get.interval.cols()), "_ref"))
+}
+
 # The intervals column declaring the varying group columns of `param`'s link
 ref_vary_col <- function(param) {
   paste0(param, "_ref_vary")
 }
 
-# The `<parameter>_ref_vary` columns of an intervals data.frame
+# The `<parameter>_ref_vary` columns of an intervals or results data.frame
 interval_ref_vary_cols <- function(intervals) {
   intersect(names(intervals), ref_vary_col(names(get.interval.cols())))
 }
@@ -1471,6 +1476,12 @@ secondary_ref_group_cols <- function(template, ref_group, result_group_cols) {
   template
 }
 
+# The `<group column>_ref` twin columns added to a results data.frame by
+# secondary_ref_group_cols()
+secondary_ref_group_col_names <- function(results) {
+  intersect(paste0(names(results), "_ref"), names(results))
+}
+
 # Compute deferred secondary parameters from the combined results and append
 # their rows.  `results` is the data.frame produced inside pk.nca() (group
 # columns + start/end + keep_interval_cols + PPTESTCD/PPORRES/PPANMETH/exclude);
@@ -1840,7 +1851,7 @@ interval_sync_ref_cols <- function(intervals, param) {
     intervals[[ref_col]] <- intervals$interval_id[rep(NA_integer_, nrow(intervals))]
   }
   if (is.factor(intervals$interval_id)) {
-    all_ref_cols <- intersect(paste0(names(get.interval.cols()), "_ref"), names(intervals))
+    all_ref_cols <- interval_ref_cols(intervals)
     for (col in all_ref_cols) {
       if (is.factor(intervals[[col]]) &&
           !identical(levels(intervals[[col]]), levels(intervals$interval_id))) {
