@@ -110,6 +110,31 @@ get_impute_column <- function(intervals, impute) {
   }
 }
 
+# The imputation column of `intervals` when an interval (the same groups,
+# start, and end) is split into rows with different imputation methods, so
+# that the results keep the methods apart; otherwise `character(0)`.
+impute_split_column <- function(intervals, impute) {
+  impute <- if (is.null(impute)) NA_character_ else impute
+  impute_col <- get_impute_column(intervals = intervals, impute = impute)
+  if (is.null(impute_col) || nrow(intervals) < 2L) {
+    return(character(0))
+  }
+  # "a,b", "a b", NA, and "" name the same methods as their normalized form
+  methods <-
+    impute_paste(impute_split(get_impute_method(intervals = intervals, impute = impute)), empty_na = FALSE)
+  window_cols <- setdiff(interval_describe_cols(intervals), c("start", "end", impute_col))
+  window_methods <-
+    unique(data.frame(
+      window = pknca_interval_window_key(intervals, window_cols),
+      method = methods
+    ))
+  if (anyDuplicated(window_methods$window) > 0L) {
+    impute_col
+  } else {
+    character(0)
+  }
+}
+
 #' Methods for imputation of data with PKNCA
 #' @name PKNCA_impute_method
 #' @return A data.frame with one column named conc with imputed concentrations

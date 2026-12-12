@@ -1528,9 +1528,8 @@ PKNCA.set.summary(
 #'   that fit is marked `TRUE`.  The points are those of the concentration
 #'   data:  a point that imputation adds to an interval (see the `impute`
 #'   argument of [PKNCAdata()]) has no row, so when one enters the fit,
-#'   `lambda.z.n.points` counts it and the result does not.  An error of class
-#'   `pknca_error_no_halflife_points` is raised when no half-life results are
-#'   available.
+#'   `lambda.z.n.points` counts it and the result does not.  When no interval
+#'   calculates a half-life, every value is `NA`.
 #' @examples
 #' o_conc <- PKNCAconc(Theoph, conc~Time|Subject)
 #' o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = Inf, half.life = TRUE))
@@ -1544,15 +1543,11 @@ get_halflife_points <- function(object) {
 #' @export
 get_halflife_points.PKNCAresults <- function(object) {
   splitresults_prep <- as.data.frame(object)
-  if (nrow(splitresults_prep) == 0L || !("half.life" %in% splitresults_prep$PPTESTCD)) {
-    rlang::abort(
-      "No half-life results are available",
-      class = "pknca_error_no_halflife_points"
-    )
-  }
-
   o_conc <- as_PKNCAconc(object)
   conc_df <- as.data.frame(o_conc)
+  if (!("half.life" %in% splitresults_prep$PPTESTCD)) {
+    return(rep(NA, nrow(conc_df)))
+  }
   sparse <- is_sparse_pk(o_conc)
   # Insert a ROWID column into the underlying concentration table (data or
   # data_sparse) so that we can reconstruct the input row order at the end.
@@ -1601,16 +1596,21 @@ get_halflife_points.PKNCAresults <- function(object) {
     if (nrow(ret_current) == 0L || all(is.na(ret_current$hl_used))) {
       next
     }
-    if (any(!is.na(ret[ret_current$rowid]))) {
+    # Half-life calculations over the same rows (overlapping intervals, or an
+    # interval split by imputation) can share one answer only when they agree
+    # on every row they share.
+    previous <- ret[ret_current$rowid]
+    conflict <- !is.na(previous) & !is.na(ret_current$hl_used) & previous != ret_current$hl_used
+    if (any(conflict)) {
       rlang::abort(
         sprintf(
-          "More than one half-life calculation was attempted on the following rows: %s",
-          paste(ret_current$rowid, collapse = ", ")
+          "Half-life calculations on the same rows used different points on the following rows: %s",
+          paste(ret_current$rowid[conflict], collapse = ", ")
         ),
         class = "pknca_error_duplicate_halflife_rows"
       )
     }
-    ret[ret_current$rowid] <- ret_current$hl_used
+    ret[ret_current$rowid] <- dplyr::coalesce(ret_current$hl_used, previous)
   }
   ret
 }
@@ -1620,10 +1620,7 @@ get_halflife_points.PKNCAdata <- function(object) {
   assert_PKNCAdata(object)
   hl_data <- halflife_only_PKNCAdata(object)
   if (nrow(hl_data$intervals) == 0L) {
-    rlang::abort(
-      "No half-life results are available",
-      class = "pknca_error_no_halflife_points"
-    )
+    return(rep(NA, nrow(as.data.frame(as_PKNCAconc(object)))))
   }
   get_halflife_points(pk_nca_run(hl_data))
 }
@@ -1641,26 +1638,6 @@ halflife_only_PKNCAdata <- function(object) {
     }
   object$intervals <- object$intervals[int_to_keep, , drop = FALSE]
   if (nrow(object$intervals) > 0L) {
-    # An interval split across rows that differ only in their imputation (for
-    # example, aucinf.obs with imputation and half.life without) is one
-    # interval in the results unless keep_interval_cols names the imputation
-    # column.  Keep one row for it, the one requesting half.life if any does.
-    id_cols <-
-      union(
-        setdiff(interval_describe_cols(object$intervals), impute_column_names(object$impute)),
-        intersect(object$options$keep_interval_cols, names(object$intervals))
-      )
-    win_key <-
-      pknca_interval_window_key(object$intervals, setdiff(id_cols, c("start", "end")))
-    requests_hl <-
-      if ("half.life" %in% names(object$intervals)) {
-        object$intervals$half.life %in% TRUE
-      } else {
-        rep(FALSE, nrow(object$intervals))
-      }
-    hl_first <- order(!requests_hl)
-    keep_rows <- hl_first[!duplicated(win_key[hl_first])]
-    object$intervals <- object$intervals[sort(keep_rows), , drop = FALSE]
     object$intervals[, "half.life"] <- TRUE
     params_to_ignore <-
       setdiff(
@@ -1815,9 +1792,11 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
 #' drawn with the observed concentrations.
 #'
 #' @inheritParams get_halflife_points
-#' @returns A data.frame with one row for each group and interval where
-#'   half-life was calculated.  Along with the grouping columns and the interval
-#'   `start` and `end` times, it has the columns:
+#' @returns A data.frame with one row for each group and interval of the
+#'   results.  Along with the grouping columns, the interval `start` and `end`
+#'   times, and the interval columns kept in the results (including the
+#'   imputation column when an interval is split by imputation method; see
+#'   [pk.nca()]), it has the columns:
 #'
 #'   * `intercept`: the natural log of the concentration where the line crosses
 #'     time 0
@@ -1825,8 +1804,8 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
 #'   * `time_first`, `time_last`: the first and last times of the concentrations
 #'     used for the fit
 #'
-#'   `intercept` and `slope` are `NA` when the half-life could not be
-#'   calculated or was excluded.
+#'   All four are `NA` when the half-life was not calculated, could not be
+#'   calculated, or was excluded.
 #' @seealso [get_halflife_points()] to see which concentrations were used for
 #'   the fit
 #' @examples
@@ -1844,10 +1823,9 @@ get_halflife_fit.PKNCAdata <- function(object) {
   assert_PKNCAdata(object)
   hl_data <- halflife_only_PKNCAdata(object)
   if (nrow(hl_data$intervals) == 0L) {
-    rlang::abort(
-      "No half-life results are available to make a fit",
-      class = "pknca_error_no_halflife_fit"
-    )
+    # Without a half-life the fit of every interval is NA; the results give the
+    # groups and intervals.
+    return(get_halflife_fit(pk_nca_run(object)))
   }
   get_halflife_fit(pk_nca_run(hl_data))
 }
@@ -1859,13 +1837,6 @@ get_halflife_fit.PKNCAresults <- function(object) {
   fit_params <-
     c("lambda.z", "clast.pred", "tlast", "lambda.z.time.first", "lambda.z.time.last")
   results <- as.data.frame(object)
-  results <- results[results$PPTESTCD %in% fit_params, , drop = FALSE]
-  if (nrow(results) == 0) {
-    rlang::abort(
-      "No half-life results are available to make a fit",
-      class = "pknca_error_no_halflife_fit"
-    )
-  }
   # Excluded values cannot contribute to a fit
   exclude_col <- object$columns$exclude
   if (!is.null(exclude_col) && exclude_col %in% names(results)) {
@@ -1886,37 +1857,20 @@ get_halflife_fit.PKNCAresults <- function(object) {
       names(results),
       c("PPTESTCD", "PPORRES", "PPSTRES", "PPORRESU", "PPSTRESU", "PPANMETH", exclude_col, ref_cols)
     )
-  # An interval split across rows that differ only in their imputation gives
-  # its half-life once per row.  Those are the same fit unless the imputation
-  # changed it, and then which one is meant is unknown.
-  results <- results[!duplicated(results[, c(group_cols, "PPTESTCD", "PPORRES")]), , drop = FALSE]
-  if (anyDuplicated(results[, c(group_cols, "PPTESTCD")]) > 0L) {
-    rlang::abort(
-      paste(
-        "An interval has more than one half-life fit, from interval rows that",
-        "differ only in their imputation.  Name the imputation column in the",
-        "keep_interval_cols option to keep them apart."
-      ),
-      class = "pknca_error_halflife_fit_ambiguous"
-    )
-  }
+  # Every group and interval of the results has a row; one without a
+  # half-life has an NA fit.
+  groups <- unique(results[, group_cols, drop = FALSE])
   ret <-
     tidyr::pivot_wider(
-      results,
+      results[results$PPTESTCD %in% fit_params, , drop = FALSE],
       id_cols = dplyr::all_of(group_cols),
       names_from = "PPTESTCD",
       values_from = "PPORRES"
     )
-  missing_params <- setdiff(fit_params, names(ret))
-  if (length(missing_params) > 0) {
-    rlang::abort(
-      sprintf(
-        "Half-life fit requires the following missing parameters: %s",
-        paste(missing_params, collapse = ", ")
-      ),
-      class = "pknca_error_no_halflife_fit"
-    )
+  for (current_param in setdiff(fit_params, names(ret))) {
+    ret[[current_param]] <- NA_real_
   }
+  ret <- dplyr::left_join(groups, ret, by = group_cols)
 
   # Results times are relative to the start of the interval; shift them to the
   # times in the concentration data.

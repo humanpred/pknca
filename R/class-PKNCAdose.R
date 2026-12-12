@@ -93,6 +93,7 @@ PKNCAdose.data.frame <- function(data, formula, route, rate, duration,
   if (length(parsed_form_raw$groups_left_of_slash) > 0) {
     rlang::abort("formula for PKNCAdose may not include a slash", class = "pknca_error_formula_slash")
   }
+  assert_group_cols_not_ref(parsed_form_raw$groups)
   parsed_form_groups <-
     if (length(parsed_form_raw$groups) > 0) {
       list(
