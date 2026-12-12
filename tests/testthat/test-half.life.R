@@ -1203,12 +1203,12 @@ test_that("pk.calc.half.life tobit with time.dose filters data_tobit", {
 })
 
 test_that("pk.calc.half.life tobit tie-breaking prefers largest window", {
-  # Lines 412-413: when two windows tie on selection_criterion, prefer the one
-  # with more points.
+  # When two windows tie on selection_criterion, the one with more points is
+  # selected.
   # A huge finite LLOQ on row 1 makes it a BLQ row with pnorm(log(1e100))=1
   # (log-likelihood contribution 0 in double precision), so windows j=1 (6 rows)
-  # and j=2 (5 rows) have IDENTICAL tobit.residual — a mathematically guaranteed
-  # tie.  A real BLQ row at the end prevents smaller windows from overfitting.
+  # and j=2 (5 rows) have tobit.residual values that are equal in double
+  # precision.  A real BLQ row at the end prevents smaller windows from overfitting.
   conc <- c(100, 0.53, 0.24, 0.13, 0.076, 0.001)
   time <- 0:5
   lloq <- c(1e100, 0.005, 0.005, 0.005, 0.005, 0.005)

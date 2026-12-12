@@ -54,7 +54,8 @@ Required when \code{hl_method = "tobit"}; every non-\code{NA} value must be fini
 and greater than zero.  An observation with \code{NA} \code{lloq} and a measured
 concentration (\verb{> 0}) is treated as above the LLOQ, whereas a zero or
 negative (BLQ) concentration with \code{NA} \code{lloq} cannot be censored and is
-left out of the Tobit fit with a \code{pknca_warning_tobit_lloq_na} warning.}
+left out of the Tobit fit with a \code{pknca_warning_tobit_lloq_na} warning.
+So with an entirely missing \code{lloq}, no observation is censored.}
 
 \item{hl_method}{The method used to estimate the half-life: \code{"log-linear"}
 uses ordinary least-squares regression on log-transformed concentrations,
