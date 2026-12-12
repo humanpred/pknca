@@ -224,6 +224,13 @@ group that starts before the interval end, including a dose (such as an
 infusion) that started before the interval and is still running at its
 start.  \code{tmax} and \code{tlast}, when not supplied, are computed from the data before the
 end-of-dose filter so that a direct call agrees with \code{\link[=pk.nca]{pk.nca()}}.
+
+\code{conc} and \code{time} may carry \code{units}.  The time arguments (\code{tmax}, \code{tlast},
+\code{time.dose}, \code{duration.dose}, and \code{min.hl.start.time}) are converted to
+\code{time}'s unit and \code{lloq} to \code{conc}'s unit; a plain number is taken to be in
+that unit already, and a \code{units} value is an error when \code{time} (or \code{conc})
+has none.  The calculation uses plain numbers, so the returned data frame has
+plain-numeric columns without \code{units}.
 }
 \references{
 Gabrielsson J, Weiner D.  "Section 2.8.4 Strategies for estimation of

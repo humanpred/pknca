@@ -1599,3 +1599,41 @@ select_minimal_grouping_cols <- function(df, strata_cols) {
   }
   df[strata_cols]
 }
+
+# Convert a `units` vector to plain numbers.  With a `reference`, a `units` `x`
+# is first expressed in the reference's unit, and a plain-number `x` is taken
+# to be in that unit already.  A `units` `x` with a plain-number reference is an
+# error, because its unit cannot be reconciled with the reference's and
+# dropping it would silently change the scale.
+units_as_numeric <- function(x, reference = NULL, arg = "x", reference_arg = "reference",
+                             call = rlang::caller_env()) {
+  if (!inherits(x, "units")) {
+    return(x)
+  }
+  if (!is.null(reference)) {
+    if (!inherits(reference, "units")) {
+      rlang::abort(
+        sprintf(
+          "`%s` has units (%s), so `%s` must have units, too",
+          arg, units::deparse_unit(x), reference_arg
+        ),
+        class = "pknca_error_units_without_reference",
+        call = call
+      )
+    }
+    x_unit <- units::deparse_unit(x)
+    reference_unit <- units::deparse_unit(reference)
+    if (!units::ud_are_convertible(x_unit, reference_unit)) {
+      rlang::abort(
+        sprintf(
+          "`%s` (%s) cannot be converted to the unit of `%s` (%s)",
+          arg, x_unit, reference_arg, reference_unit
+        ),
+        class = "pknca_error_units_incompatible",
+        call = call
+      )
+    }
+    x <- units::set_units(x, units(reference), mode = "standard")
+  }
+  as.numeric(x)
+}

@@ -4465,3 +4465,421 @@ test_that("pk.nca() runs Tobit half-life with a PKNCAconc lloq column holding pa
   )
   expect_equal(res_imp$PPORRES[res_imp$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-3)
 })
+
+test_that("pk.calc.half.life() accepts units inputs in log-linear and Tobit methods", {
+  skip_if_not_installed("units")
+
+  # Log-linear: exact exponential decay with half-life = 1 hr, tmax = 1 hr, tlast = 4 hr
+  time_ll <- c(0, 1, 2, 3, 4)
+  conc_ll <- c(0, 10, 5, 2.5, 1.25)
+  time_ll_u <- units::set_units(time_ll, "hr")
+  conc_ll_u <- units::set_units(conc_ll, "ng/mL")
+
+  plain_ll <- pk.calc.half.life(conc = conc_ll, time = time_ll)
+  expect_equal(plain_ll$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(plain_ll$half.life, 1, tolerance = 1e-12)
+  expect_equal(plain_ll$clast.pred, 1.25, tolerance = 1e-12)
+  expect_equal(plain_ll$tmax, 1)
+  expect_equal(plain_ll$tlast, 4)
+
+  res_ll_time_u <- pk.calc.half.life(conc = conc_ll, time = time_ll_u)
+  res_ll_conc_u <- pk.calc.half.life(conc = conc_ll_u, time = time_ll)
+  res_ll_both_u <- pk.calc.half.life(conc = conc_ll_u, time = time_ll_u)
+  res_ll_nocheck_u <- pk.calc.half.life(conc = conc_ll_u, time = time_ll_u, check = FALSE)
+
+  for (res in list(res_ll_time_u, res_ll_conc_u, res_ll_both_u, res_ll_nocheck_u)) {
+    expect_equal(res, plain_ll)
+    expect_false(any(vapply(res, inherits, logical(1), "units")))
+  }
+
+  # Manual selection with units in log-linear mode
+  plain_ll_man <- pk.calc.half.life(
+    conc = conc_ll[3:5], time = time_ll[3:5], manually.selected.points = TRUE
+  )
+  res_ll_man_u <- pk.calc.half.life(
+    conc = conc_ll_u[3:5], time = time_ll_u[3:5], manually.selected.points = TRUE
+  )
+  expect_equal(res_ll_man_u, plain_ll_man)
+  expect_equal(res_ll_man_u$half.life, 1, tolerance = 1e-12)
+  expect_false(any(vapply(res_ll_man_u, inherits, logical(1), "units")))
+
+  # Tobit: profile with terminal BLQ at t = 5
+  time_t <- c(0, 1, 2, 3, 4, 5)
+  conc_t <- c(0, exp(log(16) - log(2) * (1:4) + c(0, 0.05, -0.1, 0.05)), 0)
+  time_t_u <- units::set_units(time_t, "hr")
+  conc_t_u <- units::set_units(conc_t, "ng/mL")
+  lloq_t_u <- units::set_units(0.5, "ng/mL")
+
+  plain_t <- pk.calc.half.life(
+    conc = conc_t, time = time_t, lloq = 0.5,
+    hl_method = "tobit", allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(plain_t$lambda.z.n.points.blq, 1)
+
+  res_t_time_u <- pk.calc.half.life(
+    conc = conc_t, time = time_t_u, lloq = 0.5,
+    hl_method = "tobit", allow.tmax.in.half.life = TRUE
+  )
+  res_t_conc_u <- pk.calc.half.life(
+    conc = conc_t_u, time = time_t, lloq = 0.5,
+    hl_method = "tobit", allow.tmax.in.half.life = TRUE
+  )
+  res_t_all_u <- pk.calc.half.life(
+    conc = conc_t_u, time = time_t_u, lloq = lloq_t_u,
+    hl_method = "tobit", allow.tmax.in.half.life = TRUE
+  )
+
+  for (res in list(res_t_time_u, res_t_conc_u, res_t_all_u)) {
+    expect_equal(res, plain_t)
+    expect_false(any(vapply(res, inherits, logical(1), "units")))
+  }
+
+  # Manual selection with units in Tobit mode
+  plain_t_man <- pk.calc.half.life(
+    conc = conc_t[-1], time = time_t[-1], lloq = 0.5,
+    hl_method = "tobit", manually.selected.points = TRUE
+  )
+  res_t_man_u <- pk.calc.half.life(
+    conc = conc_t_u[-1], time = time_t_u[-1], lloq = lloq_t_u,
+    hl_method = "tobit", manually.selected.points = TRUE
+  )
+  expect_equal(res_t_man_u, plain_t_man)
+  expect_false(any(vapply(res_t_man_u, inherits, logical(1), "units")))
+})
+
+test_that("pk.calc.half.life() converts tmax and tlast to time's unit", {
+  skip_if_not_installed("units")
+
+  time_ll <- c(0, 1, 2, 3, 4)
+  conc_ll <- c(0, 10, 5, 2.5, 1.25)
+  time_ll_hr <- units::set_units(time_ll, "hr")
+  conc_ll_u <- units::set_units(conc_ll, "ng/mL")
+
+  # Log-linear: tmax = 60 min (1 hr) and tlast = 240 min (4 hr) match plain tmax = 1, tlast = 4
+  plain_ll <- pk.calc.half.life(conc = conc_ll, time = time_ll, tmax = 1, tlast = 4)
+  res_ll_min <- pk.calc.half.life(
+    conc = conc_ll_u,
+    time = time_ll_hr,
+    tmax = units::set_units(60, "min"),
+    tlast = units::set_units(240, "min")
+  )
+  expect_equal(res_ll_min, plain_ll)
+  expect_equal(res_ll_min$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_ll_min$clast.pred, 1.25, tolerance = 1e-12)
+  expect_equal(res_ll_min$lambda.z.time.first, 2)
+  expect_equal(res_ll_min$lambda.z.time.last, 4)
+  expect_false(any(vapply(res_ll_min, inherits, logical(1), "units")))
+
+  # tmax = 120 min (2 hr) with allow.tmax.in.half.life = TRUE excludes t = 1 hr
+  plain_ll_t2 <- pk.calc.half.life(
+    conc = conc_ll, time = time_ll, tmax = 2, tlast = 4,
+    allow.tmax.in.half.life = TRUE
+  )
+  res_ll_t2 <- pk.calc.half.life(
+    conc = conc_ll_u,
+    time = time_ll_hr,
+    tmax = units::set_units(120, "min"),
+    tlast = units::set_units(240, "min"),
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_ll_t2, plain_ll_t2)
+  expect_equal(res_ll_t2$lambda.z.time.first, 2)
+  expect_equal(res_ll_t2$lambda.z.n.points, 3)
+
+  # Tobit: tmax = 60 min (1 hr) and tlast = 240 min (4 hr) match plain tmax = 1, tlast = 4
+  time_t <- c(0, 1, 2, 3, 4, 5)
+  conc_t <- c(0, exp(log(16) - log(2) * (1:4) + c(0, 0.05, -0.1, 0.05)), 0)
+  plain_t <- pk.calc.half.life(
+    conc = conc_t, time = time_t, tmax = 1, tlast = 4, lloq = 0.5,
+    hl_method = "tobit", allow.tmax.in.half.life = TRUE
+  )
+  res_t_min <- pk.calc.half.life(
+    conc = units::set_units(conc_t, "ng/mL"),
+    time = units::set_units(time_t, "hr"),
+    tmax = units::set_units(60, "min"),
+    tlast = units::set_units(240, "min"),
+    lloq = units::set_units(0.5, "ng/mL"),
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_t_min, plain_t)
+  expect_equal(res_t_min$lambda.z.n.points.blq, 1)
+  expect_false(any(vapply(res_t_min, inherits, logical(1), "units")))
+
+  # A units tmax with a plain-number time is refused; a plain-number tmax with
+  # a units time is taken in time's unit
+  expect_error(
+    pk.calc.half.life(
+      conc = conc_ll,
+      time = time_ll,
+      tmax = units::set_units(1, "hr"),
+      tlast = units::set_units(4, "hr")
+    ),
+    class = "pknca_error_units_without_reference"
+  )
+  expect_equal(
+    pk.calc.half.life(
+      conc = conc_ll,
+      time = time_ll_hr,
+      tmax = 1,
+      tlast = 4
+    ),
+    plain_ll
+  )
+
+  # Incompatible units between tmax/tlast and time fail loudly
+  expect_error(
+    pk.calc.half.life(
+      conc = conc_ll,
+      time = time_ll_hr,
+      tmax = units::set_units(1, "kg")
+    ),
+    class = "pknca_error_units_incompatible"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = conc_ll,
+      time = time_ll_hr,
+      tlast = units::set_units(4, "kg")
+    ),
+    class = "pknca_error_units_incompatible"
+  )
+})
+
+test_that("pk.calc.half.life() Tobit converts lloq to conc's unit", {
+  skip_if_not_installed("units")
+
+  # conc at t = 5 is 0.8 ng/mL, which is below lloq = 1 ng/mL (= 0.001 mg/L),
+  # whereas without unit conversion 0.8 > 0.001 would be treated as above LLOQ.
+  time_t <- c(0, 1, 2, 3, 4, 5)
+  conc_t <- c(0, 16, 8.4, 3.6, 2.1, 0.8)
+  conc_ng_ml <- units::set_units(conc_t, "ng/mL")
+  time_hr <- units::set_units(time_t, "hr")
+
+  plain_1 <- pk.calc.half.life(
+    conc = conc_t, time = time_t, lloq = 1,
+    hl_method = "tobit", allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(plain_1$lambda.z.n.points.blq, 1)
+
+  # Scalar lloq in mg/L (0.001 mg/L == 1 ng/mL)
+  res_scalar_mgl <- pk.calc.half.life(
+    conc = conc_ng_ml,
+    time = time_hr,
+    lloq = units::set_units(0.001, "mg/L"),
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_scalar_mgl, plain_1)
+  expect_equal(res_scalar_mgl$lambda.z.n.points.blq, 1)
+  expect_false(any(vapply(res_scalar_mgl, inherits, logical(1), "units")))
+
+  # Vector lloq and partial-NA vector lloq in mg/L
+  res_vec_mgl <- pk.calc.half.life(
+    conc = conc_ng_ml,
+    time = time_hr,
+    lloq = units::set_units(rep(0.001, length(conc_t)), "mg/L"),
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_vec_mgl, plain_1)
+
+  res_partial_na_mgl <- pk.calc.half.life(
+    conc = conc_ng_ml,
+    time = time_hr,
+    lloq = units::set_units(c(NA, 0.001, NA, 0.001, 0.001, 0.001), "mg/L"),
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_partial_na_mgl, plain_1)
+
+  # Incompatible units between lloq and conc fail loudly
+  expect_error(
+    pk.calc.half.life(
+      conc = conc_ng_ml,
+      time = time_hr,
+      lloq = units::set_units(1, "hr"),
+      hl_method = "tobit"
+    ),
+    class = "pknca_error_units_incompatible"
+  )
+})
+
+test_that("pk.calc.half.life() handles degenerate units inputs", {
+  skip_if_not_installed("units")
+
+  # Empty inputs (log-linear and Tobit)
+  expect_warning(
+    expect_warning(
+      expect_warning(
+        res_empty_ll <- pk.calc.half.life(
+          conc = units::set_units(numeric(0), "ng/mL"),
+          time = units::set_units(numeric(0), "hr")
+        ),
+        class = "pknca_warning_no_concentration"
+      ),
+      class = "pknca_warning_no_time"
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_empty_ll$lambda.z, NA_real_)
+  expect_false(any(vapply(res_empty_ll, inherits, logical(1), "units")))
+
+  expect_warning(
+    expect_warning(
+      expect_warning(
+        res_empty_t <- pk.calc.half.life(
+          conc = units::set_units(numeric(0), "ng/mL"),
+          time = units::set_units(numeric(0), "hr"),
+          lloq = units::set_units(0.001, "mg/L"),
+          hl_method = "tobit"
+        ),
+        class = "pknca_warning_no_concentration"
+      ),
+      class = "pknca_warning_no_time"
+    ),
+    class = "pknca_warning_halflife_too_few_points_tobit"
+  )
+  expect_equal(res_empty_t$lambda.z, NA_real_)
+  expect_false(any(vapply(res_empty_t, inherits, logical(1), "units")))
+
+  # All-NA concentrations (log-linear and Tobit)
+  expect_warning(
+    expect_warning(
+      res_na_ll <- pk.calc.half.life(
+        conc = units::set_units(c(NA_real_, NA_real_), "ng/mL"),
+        time = units::set_units(c(0, 1), "hr")
+      ),
+      class = "pknca_warning_all_concentration_missing"
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_na_ll$lambda.z, NA_real_)
+  expect_false(any(vapply(res_na_ll, inherits, logical(1), "units")))
+
+  expect_warning(
+    expect_warning(
+      res_na_t <- pk.calc.half.life(
+        conc = units::set_units(c(NA_real_, NA_real_), "ng/mL"),
+        time = units::set_units(c(0, 1), "hr"),
+        lloq = units::set_units(0.001, "mg/L"),
+        hl_method = "tobit"
+      ),
+      class = "pknca_warning_all_concentration_missing"
+    ),
+    class = "pknca_warning_halflife_too_few_points_tobit"
+  )
+  expect_equal(res_na_t$lambda.z, NA_real_)
+  expect_false(any(vapply(res_na_t, inherits, logical(1), "units")))
+
+  # Single point (log-linear and Tobit)
+  expect_warning(
+    res_one_ll <- pk.calc.half.life(
+      conc = units::set_units(5, "ng/mL"),
+      time = units::set_units(1, "hr"),
+      allow.tmax.in.half.life = TRUE
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_one_ll$lambda.z, NA_real_)
+  expect_equal(res_one_ll$tmax, 1)
+  expect_equal(res_one_ll$tlast, 1)
+  expect_false(any(vapply(res_one_ll, inherits, logical(1), "units")))
+
+  expect_warning(
+    res_one_t <- pk.calc.half.life(
+      conc = units::set_units(5, "ng/mL"),
+      time = units::set_units(1, "hr"),
+      lloq = units::set_units(0.001, "mg/L"),
+      hl_method = "tobit",
+      allow.tmax.in.half.life = TRUE
+    ),
+    class = "pknca_warning_halflife_too_few_points_tobit"
+  )
+  expect_equal(res_one_t$lambda.z, NA_real_)
+  expect_equal(res_one_t$tmax, 1)
+  expect_equal(res_one_t$tlast, 1)
+  expect_false(any(vapply(res_one_t, inherits, logical(1), "units")))
+
+  # NA tmax carrying units leaves no post-Tmax points
+  expect_warning(
+    res_na_tmax <- pk.calc.half.life(
+      conc = units::set_units(c(0, 10, 5, 2.5, 1.25), "ng/mL"),
+      time = units::set_units(c(0, 1, 2, 3, 4), "hr"),
+      tmax = units::set_units(NA_real_, "min")
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_na_tmax$lambda.z, NA_real_)
+  expect_false(any(vapply(res_na_tmax, inherits, logical(1), "units")))
+
+  # Invalid length tmax / tlast with units still raise their classed errors
+  expect_error(
+    pk.calc.half.life(
+      conc = units::set_units(c(0, 10, 5, 2.5, 1.25), "ng/mL"),
+      time = units::set_units(c(0, 1, 2, 3, 4), "hr"),
+      tmax = units::set_units(c(60, 120), "min")
+    ),
+    class = "pknca_error_tmax_invalid"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = units::set_units(c(0, 10, 5, 2.5, 1.25), "ng/mL"),
+      time = units::set_units(c(0, 1, 2, 3, 4), "hr"),
+      tlast = units::set_units(numeric(0), "min")
+    ),
+    class = "pknca_error_tlast_invalid"
+  )
+})
+
+test_that("pk.calc.half.life() converts dose times and min.hl.start.time to time's unit", {
+  skip_if_not_installed("units")
+  time_plain <- 0:8
+  conc_plain <- c(0, 20, 10, 5, 2.5, 1.25, 0.625, 0.3125, 0.15625)
+  time_hr <- units::set_units(time_plain, "hr")
+  conc_u <- units::set_units(conc_plain, "ng/mL")
+
+  # A 3-hour infusion given as 180 min: no point at or before 3 hr
+  plain_dose <- pk.calc.half.life(conc_plain, time_plain, time.dose = 0, duration.dose = 3)
+  res_dose <- pk.calc.half.life(
+    conc_u, time_hr,
+    time.dose = units::set_units(0, "min"),
+    duration.dose = units::set_units(180, "min")
+  )
+  expect_equal(res_dose, plain_dose)
+  expect_equal(res_dose$lambda.z.time.first, 4)
+  expect_equal(res_dose$lambda.z, log(2), tolerance = 1e-12)
+
+  # min.hl.start.time of 300 min is 5 hr
+  plain_start <- pk.calc.half.life(conc_plain, time_plain, min.hl.start.time = 5)
+  res_start <- pk.calc.half.life(conc_u, time_hr, min.hl.start.time = units::set_units(300, "min"))
+  expect_equal(res_start, plain_start)
+  expect_equal(res_start$lambda.z.time.first, 5)
+})
+
+test_that("pk.calc.half.life() refuses a units argument when its reference has no units", {
+  skip_if_not_installed("units")
+  conc <- c(0, 10, 5, 2.5, 1.25)
+  time <- 0:4
+  expect_error(
+    pk.calc.half.life(conc, time, tmax = units::set_units(60, "min")),
+    class = "pknca_error_units_without_reference",
+    regexp = "`tmax` has units (min), so `time` must have units, too",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.half.life(conc, time, time.dose = units::set_units(0, "hr")),
+    class = "pknca_error_units_without_reference"
+  )
+  expect_error(
+    pk.calc.half.life(conc, time, lloq = units::set_units(0.1, "ng/mL"), hl_method = "tobit"),
+    class = "pknca_error_units_without_reference",
+    regexp = "`lloq` has units (ng mL-1), so `conc` must have units, too",
+    fixed = TRUE
+  )
+  # A plain number with a units reference is taken in the reference's unit
+  expect_equal(
+    pk.calc.half.life(units::set_units(conc, "ng/mL"), units::set_units(time, "hr"), tmax = 1),
+    pk.calc.half.life(conc, time, tmax = 1)
+  )
+})

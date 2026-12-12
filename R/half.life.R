@@ -58,6 +58,13 @@
 #' start.  `tmax` and `tlast`, when not supplied, are computed from the data before the
 #' end-of-dose filter so that a direct call agrees with [pk.nca()].
 #'
+#' `conc` and `time` may carry `units`.  The time arguments (`tmax`, `tlast`,
+#' `time.dose`, `duration.dose`, and `min.hl.start.time`) are converted to
+#' `time`'s unit and `lloq` to `conc`'s unit; a plain number is taken to be in
+#' that unit already, and a `units` value is an error when `time` (or `conc`)
+#' has none.  The calculation uses plain numbers, so the returned data frame has
+#' plain-numeric columns without `units`.
+#'
 #' @inheritParams assert_conc_time
 #' @inheritParams choose_interval_method
 #' @inheritParams PKNCA.choose.option
@@ -262,7 +269,34 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
   # --- Data preparation ---
   if (check) {
     assert_conc_time(conc = conc, time = time)
-    data <- clean.conc.blq(conc, time, conc.blq=conc.blq, conc.na=conc.na)
+  }
+  if (!missing(tmax)) {
+    abort_invalid(
+      !is.null(tmax) && length(tmax) != 1, "tmax", "Must have length 1",
+      class = "pknca_error_tmax_invalid"
+    )
+    tmax <- units_as_numeric(tmax, reference = time, arg = "tmax", reference_arg = "time")
+  }
+  if (!missing(tlast)) {
+    abort_invalid(
+      !is.null(tlast) && length(tlast) != 1, "tlast", "Must have length 1",
+      class = "pknca_error_tlast_invalid"
+    )
+    tlast <- units_as_numeric(tlast, reference = time, arg = "tlast", reference_arg = "time")
+  }
+  if (is_tobit) {
+    lloq <- units_as_numeric(lloq, reference = conc, arg = "lloq", reference_arg = "conc")
+  }
+  time.dose <- units_as_numeric(time.dose, reference = time, arg = "time.dose", reference_arg = "time")
+  duration.dose <-
+    units_as_numeric(duration.dose, reference = time, arg = "duration.dose", reference_arg = "time")
+  min.hl.start.time <-
+    units_as_numeric(min.hl.start.time, reference = time, arg = "min.hl.start.time", reference_arg = "time")
+  conc <- units_as_numeric(conc)
+  time <- units_as_numeric(time)
+
+  if (check) {
+    data <- clean.conc.blq(conc, time, conc.blq=conc.blq, conc.na=conc.na, check=FALSE)
   } else {
     data <- data.frame(conc=conc, time=time)
   }
@@ -309,19 +343,11 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
   if (missing(tmax)) {
     ret$tmax <- pk.calc.tmax(data$conc, data$time, first.tmax=first.tmax, check=FALSE)
   } else {
-    abort_invalid(
-      !is.null(tmax) && length(tmax) != 1, "tmax", "Must have length 1",
-      class = "pknca_error_tmax_invalid"
-    )
     ret$tmax <- tmax
   }
   if (missing(tlast)) {
     ret$tlast <- pk.calc.tlast(data$conc, data$time, check=FALSE)
   } else {
-    abort_invalid(
-      !is.null(tlast) && length(tlast) != 1, "tlast", "Must have length 1",
-      class = "pknca_error_tlast_invalid"
-    )
     ret$tlast <- tlast
   }
 

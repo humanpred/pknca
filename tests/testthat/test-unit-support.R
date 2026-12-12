@@ -1738,3 +1738,32 @@ test_that("pk.nca() reports volumes and clearances in the automatic units", {
   expect_equal(res$PPSTRESU[res$PPTESTCD == "vz.inf.obs"], "L")
   expect_equal(res$PPSTRESU[res$PPTESTCD == "cmax"], "ng/mL")
 })
+
+test_that("units_as_numeric() converts to the reference's unit and refuses a mismatch", {
+  skip_if_not_installed("units")
+  expect_identical(units_as_numeric(c(1, 2)), c(1, 2))
+  expect_identical(units_as_numeric(NULL, reference = units::set_units(1, "hr")), NULL)
+  expect_identical(units_as_numeric(units::set_units(c(1, 2), "hr")), c(1, 2))
+  expect_equal(
+    units_as_numeric(units::set_units(90, "min"), reference = units::set_units(1, "hr")),
+    1.5
+  )
+  expect_equal(
+    units_as_numeric(units::set_units(numeric(0), "min"), reference = units::set_units(1, "hr")),
+    numeric(0)
+  )
+  expect_equal(
+    units_as_numeric(units::set_units(NA_real_, "min"), reference = units::set_units(1, "hr")),
+    NA_real_
+  )
+  expect_error(
+    units_as_numeric(units::set_units(1, "min"), reference = 1, arg = "tmax", reference_arg = "time"),
+    class = "pknca_error_units_without_reference"
+  )
+  expect_error(
+    units_as_numeric(units::set_units(1, "kg"), reference = units::set_units(1, "hr"), arg = "tmax", reference_arg = "time"),
+    class = "pknca_error_units_incompatible",
+    regexp = "`tmax` (kg) cannot be converted to the unit of `time` (h)",
+    fixed = TRUE
+  )
+})

@@ -1671,6 +1671,14 @@ the generated intervals:
   between the time and the log-concentration of the lambda z points (numeric
   `NA` when it cannot be computed).
 
+* `pk.calc.half.life()` accepts `units` objects for `conc` and `time` with
+  either method.  `tmax`, `tlast`, `time.dose`, `duration.dose`, and
+  `min.hl.start.time` are converted to the unit of `time`, and `lloq` to the
+  unit of `conc`; a plain number is taken to be in that unit already, and a
+  `units` value is an error (`pknca_error_units_without_reference`) when `time`
+  or `conc` has no units, or (`pknca_error_units_incompatible`) when it cannot
+  be converted.  The result has plain-number columns.
+
 * Half-life point selection can now use the unadjusted r-squared instead of
   the adjusted r-squared:  set the new `r.squared.factor` option, or the
   `pk.calc.half.life()` argument of the same name, to the allowance.  The two
