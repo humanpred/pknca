@@ -83,7 +83,7 @@ apply_r_squared_factor_options <- function(options = list(),
       factors[[n]] <-
         if (check) {
           PKNCA.options(name = n, value = val, check = TRUE)
-        } else if (identical(val, NA)) {
+        } else if (length(val) == 1 && is.na(val)) {
           NA_real_
         } else {
           val

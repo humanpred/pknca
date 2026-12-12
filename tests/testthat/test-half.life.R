@@ -3053,3 +3053,79 @@ test_that("a dose still running at the start bounds the half-life of an interval
   expect_equal(res$lambda.z.n.points, 10)
   expect_equal(res$half.life, 1, tolerance = 1e-12)
 })
+
+test_that("resolve_r_squared_factors() gives the factor in use and the other NA", {
+  expect_equal(
+    resolve_r_squared_factors(adj.r.squared.factor = 0.001, options = list(r.squared.factor = 0.01)),
+    list(adj.r.squared.factor = 0.001, r.squared.factor = NA_real_)
+  )
+  expect_equal(
+    resolve_r_squared_factors(r.squared.factor = 0.002, options = list(adj.r.squared.factor = 0.01)),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.002)
+  )
+  # A given NA hands selection to the other factor, with its tolerance from
+  # options when there is one, or the standard one otherwise.
+  expect_equal(
+    resolve_r_squared_factors(adj.r.squared.factor = NA, options = list(r.squared.factor = 0.01)),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.01)
+  )
+  expect_equal(
+    resolve_r_squared_factors(adj.r.squared.factor = NA),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.0001)
+  )
+  expect_equal(
+    resolve_r_squared_factors(r.squared.factor = NA),
+    list(adj.r.squared.factor = 0.0001, r.squared.factor = NA_real_)
+  )
+  # A given NA for the factor that options sets discards that options value.
+  expect_equal(
+    resolve_r_squared_factors(adj.r.squared.factor = NA, options = list(adj.r.squared.factor = 0.01)),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.0001)
+  )
+  expect_equal(
+    resolve_r_squared_factors(),
+    list(adj.r.squared.factor = 0.0001, r.squared.factor = NA_real_)
+  )
+})
+
+test_that("resolve_r_squared_factors() refuses invalid values in the arguments and in options", {
+  for (bad in list(0, 1, -0.5, 2)) {
+    expect_error(
+      resolve_r_squared_factors(adj.r.squared.factor = bad),
+      class = "pknca_error_adj.r.squared.factor_out_of_bounds"
+    )
+    expect_error(
+      resolve_r_squared_factors(r.squared.factor = bad),
+      class = "pknca_error_r.squared.factor_out_of_bounds"
+    )
+  }
+  expect_error(resolve_r_squared_factors(adj.r.squared.factor = "a"), regexp = "adj.r.squared.factor")
+  expect_error(resolve_r_squared_factors(r.squared.factor = c(0.1, 0.2)), regexp = "r.squared.factor")
+  # An invalid options value is an error even when an argument overrides it.
+  expect_error(
+    resolve_r_squared_factors(adj.r.squared.factor = 0.001, options = list(r.squared.factor = 5)),
+    class = "pknca_error_r.squared.factor_out_of_bounds"
+  )
+})
+
+test_that("the r-squared factors combine global options and the options argument", {
+  on.exit(PKNCA.options(default = TRUE))
+  PKNCA.options(r.squared.factor = 0.002)
+  before <- PKNCA.options()
+  expect_equal(
+    resolve_r_squared_factors(options = list(adj.r.squared.factor = 0.003)),
+    list(adj.r.squared.factor = 0.003, r.squared.factor = NA_real_)
+  )
+  expect_equal(
+    resolve_r_squared_factors(),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.002)
+  )
+  # Resolving does not change the global options.
+  suppressWarnings(
+    pk.calc.half.life(
+      conc = c(10, 5, 2.5, 1.25), time = 1:4,
+      adj.r.squared.factor = 0.001, options = list(r.squared.factor = 0.01)
+    )
+  )
+  expect_equal(PKNCA.options(), before)
+})
