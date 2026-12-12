@@ -1946,6 +1946,13 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.aucpext()` now recycles a scalar argument when the other argument is
+  a vector, instead of indexing the scalar with the vector mask and returning
+  `NA` after the first element (for example, `pk.calc.aucpext(c(1, 2), 4)` now
+  returns `c(75, 50)` instead of `c(75, NA)`, and `pk.calc.aucpext(1, c(2, 4))`
+  returns `c(50, 75)` instead of `c(50, NA)`).  Passing an empty vector with a
+  scalar now returns `numeric(0)` instead of `NA`.
+
 * `pk.nca()` no longer stops when manually-selected half-life points
   (`include_half.life`) give a `lambda.z` that is not positive (@SAUMYARSH,
   #719).  `pk.calc.half.life()` now gives `lambda.z` as `NA` in that case,
