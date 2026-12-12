@@ -1983,7 +1983,13 @@ test_that("an interval split by imputation method keeps a fit for each method", 
   )
   o_data <- PKNCAdata(o_conc, intervals = int_split)
   o_nca <- suppressMessages(pk.nca(o_data))
-  expect_equal(o_nca$data$options$keep_interval_cols, "impute")
+  # The results keep the column without changing the stored options, so a
+  # later calculation on intervals that are not split does not keep it
+  expect_null(o_nca$data$options$keep_interval_cols)
+  expect_equal(interval_keep_cols(o_nca$data), "impute")
+  o_data_unsplit <- as_PKNCAdata(o_nca)
+  o_data_unsplit$intervals <- o_data_unsplit$intervals[2, ]
+  expect_false("impute" %in% names(as.data.frame(suppressMessages(pk.nca(o_data_unsplit)))))
   res_hl <- as.data.frame(o_nca)
   res_hl <- res_hl[res_hl$PPTESTCD %in% "half.life", ]
   expect_equal(res_hl$impute, c("start_conc0", NA_character_))
@@ -6440,4 +6446,21 @@ test_that("a manually selected point before the end of the dose is reported from
       class = "pknca_error_halflife_manual_before_end_of_dose"
     )
   expect_equal(as.character(conditionCall(err)[[1]]), "pk.calc.half.life")
+})
+
+test_that("get_halflife_fit() on PKNCAdata without half-life intervals gives NA fits or no-results errors", {
+  d <- Theoph[Theoph$Subject %in% c(1, 2), ]
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d, conc ~ Time | Subject),
+      intervals = data.frame(start = 0, end = c(24, Inf), cmax = TRUE)
+    )
+  fit <- get_halflife_fit(o_data)
+  expect_equal(as.character(fit$Subject), c("2", "2", "1", "1"))
+  expect_equal(fit$end, c(24, Inf, 24, Inf))
+  expect_true(all(is.na(fit[, c("intercept", "slope", "time_first", "time_last")])))
+  # No intervals at all
+  o_data_none <- o_data
+  o_data_none$intervals <- o_data_none$intervals[0, ]
+  expect_error(suppressWarnings(get_halflife_fit(o_data_none)), class = "pknca_error_no_results")
 })

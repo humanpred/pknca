@@ -1625,6 +1625,19 @@ get_halflife_points.PKNCAdata <- function(object) {
   get_halflife_points(pk_nca_run(hl_data))
 }
 
+# Reduce a PKNCAdata object to calculating only `param` in every interval
+only_parameter_PKNCAdata <- function(object, param) {
+  if (nrow(object$intervals) == 0L) {
+    return(object)
+  }
+  params_to_ignore <-
+    setdiff(intersect(names(get.interval.cols()), names(object$intervals)), c(param, "start", "end"))
+  object$intervals[, params_to_ignore] <- FALSE
+  object$intervals[, param] <- TRUE
+  object$intervals <- unique(object$intervals)
+  object
+}
+
 # Reduce a PKNCAdata object to calculating only half-life, and only for the
 # intervals where half-life (or a parameter depending on it) was requested.
 halflife_only_PKNCAdata <- function(object) {
@@ -1638,14 +1651,7 @@ halflife_only_PKNCAdata <- function(object) {
     }
   object$intervals <- object$intervals[int_to_keep, , drop = FALSE]
   if (nrow(object$intervals) > 0L) {
-    object$intervals[, "half.life"] <- TRUE
-    params_to_ignore <-
-      setdiff(
-        intersect(names(get.interval.cols()), names(object$intervals)),
-        c("half.life", "start", "end")
-      )
-    object$intervals[, params_to_ignore] <- FALSE
-    object$intervals <- unique(object$intervals)
+    object <- only_parameter_PKNCAdata(object, "half.life")
   }
   object
 }
@@ -1823,9 +1829,10 @@ get_halflife_fit.PKNCAdata <- function(object) {
   assert_PKNCAdata(object)
   hl_data <- halflife_only_PKNCAdata(object)
   if (nrow(hl_data$intervals) == 0L) {
-    # Without a half-life the fit of every interval is NA; the results give the
-    # groups and intervals.
-    return(get_halflife_fit(pk_nca_run(object)))
+    # Without a half-life the fit of every interval is NA.  tlast alone gives
+    # the groups and intervals that have results, and pk.nca() stops when there
+    # are none.
+    return(get_halflife_fit(pk.nca(only_parameter_PKNCAdata(object, "tlast"))))
   }
   get_halflife_fit(pk_nca_run(hl_data))
 }

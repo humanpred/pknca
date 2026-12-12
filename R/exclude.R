@@ -45,11 +45,12 @@ exclude.default <- function(object, reason, mask, FUN) {
   # Check inputs
   if (missing(mask) && !missing(FUN)) {
     # operate on one group at a time
+    # Results tell intervals apart by their kept interval columns too
+    keep_cols <- if (inherits(object, "PKNCAresults")) interval_keep_cols(object$data) else NULL
     groupnames <-
       unique(c(
         names(getGroups(object)),
-        intersect(names(object[[dataname]]),
-                  c("start", "end"))
+        intersect(names(object[[dataname]]), c("start", "end", keep_cols))
       ))
     mask <- exclude_by_group(object = object, dataname = dataname, groupnames = groupnames, FUN = FUN)
     if (is.character(mask)) {

@@ -538,3 +538,27 @@ test_that("exclude() gives the same result as the grouped dplyr::mutate() it rep
     exclude_default_main(o_nca, reason = "All", FUN = function(x, ...) TRUE)
   )
 })
+
+test_that("exclude() with FUN keeps intervals split by imputation method apart", {
+  d <- Theoph[Theoph$Subject %in% c(1, 2), ]
+  d_dose <- unique(d[, c("Subject", "Dose")])
+  d_dose$Time <- 0
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d, conc ~ Time | Subject),
+      PKNCAdose(d_dose, Dose ~ Time | Subject),
+      intervals =
+        data.frame(
+          start = 0, end = Inf,
+          aucinf.obs = c(TRUE, FALSE), half.life = c(FALSE, TRUE),
+          impute = c("start_conc0", NA)
+        )
+    )
+  o_nca <- suppressMessages(pk.nca(o_data))
+  o_excl <- exclude(o_nca, FUN = exclude_nca_span.ratio(2))
+  d_excl <- as.data.frame(o_excl)
+  d_excl <- d_excl[d_excl$PPTESTCD %in% "span.ratio", ]
+  expect_equal(as.character(d_excl$Subject), c("2", "2", "1", "1"))
+  expect_equal(d_excl$impute, c("start_conc0", NA, "start_conc0", NA))
+  expect_equal(d_excl$exclude, c(NA, NA, "span.ratio < 2", "span.ratio < 2"))
+})
