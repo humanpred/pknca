@@ -1390,3 +1390,24 @@ test_that("half-life QC rules drop exactly the interval AUCs to infinity and wha
   # Nothing outside the half-life's dependents is added
   expect_true(all(affected %in% get.parameter.deps("half.life")))
 })
+
+test_that("exclude_nca_tmax_coverage checks each imputation method of a split interval once", {
+  d <- Theoph[Theoph$Subject %in% 1:3, ]
+  o_nca <-
+    suppressMessages(pk.nca(PKNCAdata(
+      PKNCAconc(d, conc ~ Time | Subject),
+      intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE, impute = c("start_conc0", NA))
+    )))
+  collected <-
+    collect_conditions(
+      exclude(o_nca, FUN = exclude_nca_tmax_coverage()),
+      "pknca_message_tmax_coverage_few_subjects"
+    )
+  expect_equal(
+    vapply(X = collected$conditions, FUN = conditionMessage, FUN.VALUE = ""),
+    c(
+      "Tmax coverage is not checked for start=0, end=24, impute=start_conc0:  3 subject(s) have a Tmax, fewer than the 4 needed (min_subjects)",
+      "Tmax coverage is not checked for start=0, end=24, impute=NA:  3 subject(s) have a Tmax, fewer than the 4 needed (min_subjects)"
+    )
+  )
+})
