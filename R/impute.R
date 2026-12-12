@@ -135,6 +135,19 @@ impute_split_column <- function(intervals, impute) {
   }
 }
 
+# The interval columns that the results of `data` (a PKNCAdata object) keep:
+# those of the keep_interval_cols option and, when imputation methods split an
+# interval, the imputation column.  Results tell intervals apart by these
+# columns as well as the groups, `start`, and `end`.
+interval_keep_cols <- function(data) {
+  ret <- union(data$options$keep_interval_cols, impute_split_column(data$intervals, data$impute))
+  if (length(ret) == 0L) {
+    NULL
+  } else {
+    ret
+  }
+}
+
 #' Methods for imputation of data with PKNCA
 #' @name PKNCA_impute_method
 #' @return A data.frame with one column named conc with imputed concentrations

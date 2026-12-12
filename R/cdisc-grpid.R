@@ -175,14 +175,17 @@ pknca_interval_window_key <- function(data, group_cols) {
 # Within each combination of the grouping columns, the distinct intervals are
 # numbered from 1 by start and then end, so rows of one interval (one per
 # parameter) share a number.  The numbering only uses the interval windows,
-# so it does not need an `interval_id`.
+# so it does not need an `interval_id`.  Rows with the same window that differ
+# in `window_cols` are different intervals, numbered in the order they appear.
 #
 # @param data A data.frame with the grouping columns, `start`, and `end`
 # @param group_cols The names of the grouping columns in `data`
+# @param window_cols The names of columns in `data` that tell intervals with the
+#   same window apart
 # @returns An integer vector with the interval number of each row of `data`
 # @keywords Internal
 # @noRd
-pknca_interval_number <- function(data, group_cols) {
+pknca_interval_number <- function(data, group_cols, window_cols = character()) {
   if (nrow(data) == 0) {
     return(integer())
   }
@@ -196,6 +199,9 @@ pknca_interval_number <- function(data, group_cols) {
   }
   group_key <- pknca_interval_group_key(data, group_cols)
   window_key <- pknca_interval_window_key(data, group_cols)
+  if (length(window_cols) > 0) {
+    window_key <- paste(window_key, pknca_interval_group_key(data, window_cols), sep = "\r")
+  }
   windows <- data.frame(group_id = match(group_key, unique(group_key)), start = start, end = end)
   first <- !duplicated(window_key)
   distinct <- windows[first, , drop = FALSE]
@@ -341,7 +347,10 @@ pknca_cdisc_add_grpid <- function(ret, x, grpid_cols, grpid_numeric) {
       c(o_conc$columns$subject, o_conc$columns$groups$group_analyte, names(grpid_cols)),
       names(all_rows)
     )
-  number <- pknca_interval_number(all_rows, number_cols)
+  # Intervals with the same window that the results keep apart (by an
+  # imputation method, or a column of keep_interval_cols) are numbered apart
+  window_cols <- intersect(interval_keep_cols(as_PKNCAdata(x)), names(all_rows))
+  number <- pknca_interval_number(all_rows, number_cols, window_cols = window_cols)
   width <- max(2L, nchar(as.character(max(number))))
   group_text <- list()
   for (col in names(grpid_cols)) {
@@ -359,8 +368,8 @@ pknca_cdisc_add_grpid <- function(ret, x, grpid_cols, grpid_numeric) {
   # Total and unbound results of one interval share the interval number, so
   # the unbound ones are marked with a prefix and matched on their label too
   has_frac <- "frac_unbound" %in% names(all_rows)
-  ret_key <- pknca_interval_window_key(as.data.frame(ret), number_cols)
-  all_key <- pknca_interval_window_key(all_rows, number_cols)
+  ret_key <- pknca_interval_window_key(as.data.frame(ret), c(number_cols, window_cols))
+  all_key <- pknca_interval_window_key(all_rows, c(number_cols, window_cols))
   if (has_frac) {
     grpid_all[all_rows$frac_unbound %in% "unbound concentration"] <-
       paste0("UNB.", grpid_all[all_rows$frac_unbound %in% "unbound concentration"])
