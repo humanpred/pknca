@@ -108,7 +108,7 @@ hl_auto_options_md <-
   )
 ```
 
-```{r decision-tree, echo=FALSE, fig.width=8.4, fig.height=5.2, dpi=192, out.width="100%", fig.alt="Decision tree for choosing between automatic curve stripping, exclude_half.life, and include_half.life.  Automatic curve stripping is the default and needs neither column.  exclude_half.life drops the points flagged TRUE and curve strips the rest.  include_half.life keeps only the points flagged TRUE and fits them directly.  In every case, BLQ and zero concentrations and points at or before the end of the last dose are dropped before fitting."}
+```{r decision-tree, echo=FALSE, fig.width=8.4, fig.height=5.2, dpi=192, out.width="100%", fig.alt="Decision tree for choosing between automatic curve stripping, exclude_half.life, and include_half.life.  Automatic curve stripping is the default and needs neither column.  exclude_half.life drops the points flagged TRUE and curve strips the rest.  include_half.life keeps only the points flagged TRUE and fits them directly.  In every case, BLQ and zero concentrations are dropped before fitting.  Points at or before the end of the last dose are dropped from automatic selection, and naming one with include_half.life is an error."}
 # The tree is drawn in the coordinate system of the figure itself (840 wide by
 # 520 tall, y increasing downward) so that positions read as pixels.
 tree_box <- function(x, y, w, h, fill = "white") {
@@ -160,8 +160,8 @@ text(420, 331, "In every case, before any line is fit:", font = 2, cex = cex_bod
 text(
   420, 358,
   paste(
-    "drop BLQ and zero concentrations, and drop points at or before the end of the",
-    "last dose (including infusion duration)",
+    "drop BLQ and zero concentrations; a point at or before the end of the last dose",
+    "is dropped, or is an error when include_half.life names it",
     sep = "\n"
   ),
   cex = cex_body
@@ -197,10 +197,10 @@ Two parts of the tree are easy to overlook:
   removes the flagged points and then runs the usual curve stripping on the
   rest, so `r hl_auto_options_md` still apply to the points that remain.
 * The middle band of the tree applies to `include_half.life` as well.  Naming a
-  point does not force it into the fit; BLQ and zero concentrations, and points
-  at or before the end of the last dose, are dropped first either way.
-  Including eight points that span a four-hour infusion therefore yields a
-  five-point fit, not an eight-point fit.
+  BLQ or zero concentration does not force it into the fit; it is dropped first
+  either way.  Naming a point at or before the end of the last dose (including
+  any infusion duration) is an error, because the drug is still entering the
+  body:  flag only the points after the end of the dose.
 
 ## Column Requirements
 

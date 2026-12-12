@@ -310,7 +310,8 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
 
   # Check manual points against end of dose only when manually.selected.points
   # is a valid truthy condition value; an invalid value is refused below after
-  # the zero-variability early return.
+  # the zero-variability early return.  `if ()` rather than isTRUE() so that
+  # every value `if ()` accepts (such as 1 or "TRUE") counts as it does there.
   manual_selection <-
     is_condition_value(manually.selected.points) &&
       if (manually.selected.points) TRUE else FALSE
@@ -583,7 +584,10 @@ filter_hl_after_dose <- function(data, time.dose, duration.dose,
   if (is.null(time.dose)) {
     return(data)
   }
-  end_dose <- as.numeric(time.dose) + as.numeric(duration.dose)
+  duration_dose <- as.numeric(duration.dose)
+  # A dose with an unknown duration still ends no earlier than its start.
+  end_dose <-
+    as.numeric(time.dose) + ifelse(is.na(duration_dose), 0, duration_dose)
   if (!any(!is.na(end_dose))) {
     return(data)
   }

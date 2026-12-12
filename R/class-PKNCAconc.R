@@ -45,7 +45,9 @@
 #'   drops the flagged points; automatic curve-stripping point selection is
 #'   still performed on the remaining (non-excluded) points and is not bypassed.
 #'   `include_half.life` names the exact points to use, bypassing automatic
-#'   curve-stripping point selection.  Each value is `TRUE`, `FALSE`, or `NA`
+#'   curve-stripping point selection; naming a point at or before the end of
+#'   the last dose (including any infusion duration) is an error, because the
+#'   drug is still entering the body.  Each value is `TRUE`, `FALSE`, or `NA`
 #'   (undefined); the column/vector is treated as "in use" for an interval
 #'   unless it is entirely `NA` (so an all-`FALSE` column still counts as in
 #'   use), so leave it `NA` (rather than `FALSE`) where the mechanism should not
