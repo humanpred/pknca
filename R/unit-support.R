@@ -1607,6 +1607,19 @@ select_minimal_grouping_cols <- function(df, strata_cols) {
 # dropping it would silently change the scale.
 units_as_numeric <- function(x, reference = NULL, arg = "x", reference_arg = "reference",
                              call = rlang::caller_env()) {
+  # A mixed_units object holds a different unit per element; no single unit
+  # can be checked or converted, and it does not inherit from "units".
+  mixed <- c(x = inherits(x, "mixed_units"), reference = inherits(reference, "mixed_units"))
+  if (any(mixed)) {
+    rlang::abort(
+      sprintf(
+        "`%s` has mixed units; give it one unit",
+        c(x = arg, reference = reference_arg)[mixed][1]
+      ),
+      class = "pknca_error_units_mixed",
+      call = call
+    )
+  }
   if (!inherits(x, "units")) {
     return(x)
   }

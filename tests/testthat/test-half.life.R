@@ -4850,6 +4850,16 @@ test_that("pk.calc.half.life() converts dose times and min.hl.start.time to time
   expect_equal(res_dose$lambda.z.time.first, 4)
   expect_equal(res_dose$lambda.z, log(2), tolerance = 1e-12)
 
+  # A vector of dose times in minutes: the latest end (2 hr + 60 min) bounds the fit
+  plain_doses <- pk.calc.half.life(conc_plain, time_plain, time.dose = c(0, 2), duration.dose = c(0, 1))
+  res_doses <- pk.calc.half.life(
+    conc_u, time_hr,
+    time.dose = units::set_units(c(0, 120), "min"),
+    duration.dose = units::set_units(c(0, 60), "min")
+  )
+  expect_equal(res_doses, plain_doses)
+  expect_equal(res_doses$lambda.z.time.first, 4)
+
   # min.hl.start.time of 300 min is 5 hr
   plain_start <- pk.calc.half.life(conc_plain, time_plain, min.hl.start.time = 5)
   res_start <- pk.calc.half.life(conc_u, time_hr, min.hl.start.time = units::set_units(300, "min"))

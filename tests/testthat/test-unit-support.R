@@ -1760,6 +1760,23 @@ test_that("units_as_numeric() converts to the reference's unit and refuses a mis
     units_as_numeric(units::set_units(1, "min"), reference = 1, arg = "tmax", reference_arg = "time"),
     class = "pknca_error_units_without_reference"
   )
+  # A unitless reference converts a unitless or percent value
+  expect_equal(units_as_numeric(units::set_units(60, "1"), reference = units::set_units(1, "1")), 60)
+  expect_equal(units_as_numeric(units::set_units(60, "%"), reference = units::set_units(1, "1")), 0.6)
+  # mixed_units, as x or as the reference, is refused
+  mixed <- units::mixed_units(c(1, 2), c("hr", "min"))
+  expect_error(
+    units_as_numeric(mixed, arg = "time"),
+    class = "pknca_error_units_mixed",
+    regexp = "`time` has mixed units; give it one unit",
+    fixed = TRUE
+  )
+  expect_error(
+    units_as_numeric(units::set_units(1, "hr"), reference = mixed, arg = "tmax", reference_arg = "time"),
+    class = "pknca_error_units_mixed",
+    regexp = "`time` has mixed units; give it one unit",
+    fixed = TRUE
+  )
   expect_error(
     units_as_numeric(units::set_units(1, "kg"), reference = units::set_units(1, "hr"), arg = "tmax", reference_arg = "time"),
     class = "pknca_error_units_incompatible",
