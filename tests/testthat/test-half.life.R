@@ -2179,7 +2179,9 @@ test_that("pk.nca() excludes points at or before the last dose for extravascular
 
 test_that("pk.nca() excludes points at or before the last dose for IV bolus dosing", {
   # Single IV bolus at t = 0 (route = "intravascular", duration = 0): with
-  # allow.tmax.in.half.life = TRUE, t = 0 is still excluded.
+  # allow.tmax.in.half.life = TRUE, t = 0 is still excluded.  The data match
+  # the extravascular test above on purpose:  with a duration of 0 the two
+  # routes give the same boundary, so the results must be the same.
   o_conc <- PKNCAconc(
     data.frame(subject = 1, conc = c(20, 10, 5, 2.5, 1.25), time = 0:4),
     conc ~ time | subject
@@ -2271,7 +2273,9 @@ test_that("pk.nca() excludes points at or before the end of the last IV infusion
   ))
   res_rate <- as.data.frame(o_nca_rate, out_format = "wide")
   expect_equal(res_rate$lambda.z.time.first, 3)
+  expect_equal(res_rate$lambda.z.time.last, 5)
   expect_equal(res_rate$lambda.z.n.points, 3)
+  expect_equal(res_rate$half.life, 1, tolerance = 1e-12)
   expect_equal(get_halflife_points(o_nca_rate), c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE))
 
   # Two-dose interval [0, 24] with 2-hour infusions starting at t = 0 and
@@ -2480,4 +2484,52 @@ test_that("half.life summary uses arithmetic mean and standard deviation", {
   expect_equal(lz_summary$description, "geometric mean and geometric coefficient of variation")
   expect_identical(lz_summary$point, business.geomean)
   expect_identical(lz_summary$spread, business.geocv)
+})
+
+test_that("an intravascular dose with neither duration nor rate is a bolus for half-life", {
+  # PKNCAdose() gives such a dose a duration of 0, so the boundary is the dose
+  # time and the first sample after it (t = 1) enters the fit.
+  o_conc <- PKNCAconc(
+    data.frame(subject = 1, conc = c(20, 10, 5, 2.5, 1.25), time = 0:4),
+    conc ~ time | subject
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 0),
+    dose ~ time | subject,
+    route = "intravascular"
+  )
+  o_nca <- pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  ))
+  res <- as.data.frame(o_nca, out_format = "wide")
+  expect_equal(res$lambda.z.time.first, 1)
+  expect_equal(res$lambda.z.n.points, 4)
+  expect_equal(res$half.life, 1, tolerance = 1e-12)
+})
+
+test_that("the latest end of any dose in the interval bounds the half-life, not the last dose", {
+  # A 10 h infusion at t = 0 ends after a bolus at t = 2, so t = 10 bounds the
+  # fit; the bolus alone would allow t = 3 onward.
+  o_conc <- PKNCAconc(
+    data.frame(subject = 1, time = c(0, 3, 6, 10, 11, 12, 13), conc = 2^-(c(0, 3, 6, 10, 11, 12, 13) - 13)),
+    conc ~ time | subject
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = c(0, 2), duration = c(10, 0)),
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = "duration"
+  )
+  o_nca <- pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = 24, half.life = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  ))
+  res <- as.data.frame(o_nca, out_format = "wide")
+  expect_equal(res$lambda.z.time.first, 11)
+  expect_equal(res$lambda.z.time.last, 13)
+  expect_equal(res$lambda.z.n.points, 3)
+  expect_equal(res$half.life, 1, tolerance = 1e-12)
 })
