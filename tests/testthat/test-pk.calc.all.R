@@ -1961,7 +1961,7 @@ test_that("pk.nca can be run for each parameter independently (#473)", {
   )
   
   # ── Test dense params with dense data ────────────────────────────────────
-  needs_finite <- union(finite_interval_params(), names(interval_auc_params()))
+  needs_finite <- finite_interval_params()
   for (param in dense_params) {
     # A parameter that needs a finite interval end is requested only on the
     # interval that has one

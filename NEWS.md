@@ -1519,7 +1519,8 @@ the generated intervals:
   apply only at steady state:  before it, the dose divided by the AUC over one
   dosing interval is larger than the clearance.  `pknca_interval_table()`
   offers them only for `dosing = "steady_state"`; naming one in `include`
-  still calculates it for any dosing (@billdenney).
+  still calculates it for any dosing over an interval with a finite end
+  (@billdenney).
 
 * A dosing declared with `add.interval.col(selection = list(dosing = ...))`
   says where a parameter is valid, and passes to every parameter calculated

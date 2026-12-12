@@ -553,6 +553,7 @@ test_that("interval_auc_params() enumerates every registered interval-AUC parame
   expect_true(all(non_na_bases %in% names(get.interval.cols())))
   expect_false(any(non_na_bases %in% names(int_map)))
   expect_false(any(non_na_bases %in% finite_interval_params()))
+  expect_true(all(names(interval_auc_params()) %in% finite_interval_params()))
 })
 
 test_that("assert_intervals() refuses interval AUCs with end = Inf and names the base parameter", {

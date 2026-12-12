@@ -285,7 +285,7 @@ interval_auc_params <- function() {
   roots <- interval_auc_calc_params()
   basis <- parameter_basis_aucs(stats::setNames(lapply(X = roots, FUN = get.parameter.deps), roots))
   found <- sort(names(basis))
-  finite_only <- finite_interval_params()
+  finite_only <- finite_interval_params(interval_aucs = FALSE)
   value <-
     vapply(
       X = stats::setNames(nm = found),
