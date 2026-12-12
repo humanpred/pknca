@@ -370,6 +370,15 @@ threshold (see `vignette("v07-post-processing")`).  Their default threshold,
 `NA`, excludes nothing.  Each half-life rule stops with an error on results
 fitted by the other method.
 
+The residual standard deviation mostly reflects the assay noise of a profile
+rather than whether the terminal phase was found, so it is a weak guide to the
+accuracy of the half-life.  Use a residual limit as a guard against grossly
+noisy profiles, not as a quality criterion:  for example, about twice the
+expected standard deviation of the log concentration for
+`max.hl.tobit.residual` (about 2.5 times for `max.hl.adj.tobit.residual`).  In
+simulations, `exclude_nca_span.ratio()` separated accurate from inaccurate Tobit
+half-lives better than either residual rule.
+
 ```{r tobit-exclude, eval=FALSE}
 exclude(o_result, FUN = exclude_nca_max.hl.adj.tobit.residual(0.3))
 ```
