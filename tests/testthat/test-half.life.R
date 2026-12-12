@@ -5704,3 +5704,22 @@ test_that("Tobit selection anchors on lambda.z <= 0 best window and respects adj
     regexp = "adj.tobit.residual.factor"
   )
 })
+
+test_that("pk.nca() Tobit with min.hl.points = 2 cannot select a window with 2 points at or before tlast", {
+  d_conc <- data.frame(subject = 1, time = 0:3, conc = c(10, 5, 2.5, 0))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 1)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject, lloq = 1),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit", min.hl.points = 2)
+  )
+  res <- as.data.frame(pk.nca(o_data))
+  hl_row <- res[res$PPTESTCD == "half.life", ]
+  expect_equal(hl_row$PPORRES, NA_real_)
+  expect_equal(
+    hl_row$exclude,
+    "No valid terminal phase: no Tobit span with a defined adj.tobit.residual"
+  )
+})
+

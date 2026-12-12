@@ -89,7 +89,10 @@ The steps for Tobit regression are:
    through the last measurement.  Concentrations below the LLOQ anywhere
    within the set are retained and treated as left-censored, and a set is only
    fit if it includes at least `min.hl.points` concentrations above the LLOQ
-   (concentrations below the LLOQ do not count toward the minimum).  Each fit
+   (concentrations below the LLOQ do not count toward the minimum).  A set
+   also needs more than 2 points at or before T~last~, without which its
+   adjusted residual (`adj.tobit.residual`, see below) is undefined and it
+   cannot be selected.  Each fit
    is estimated by maximum likelihood with `stats::optim()` (method `"BFGS"`
    with the analytic gradient); the `tobit_optim_control` option passes
    control parameters to the optimizer.
