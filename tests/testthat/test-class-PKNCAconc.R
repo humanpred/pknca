@@ -752,6 +752,13 @@ test_that("PKNCAconc lloq refuses non-numeric classes and caps the listed values
     PKNCAconc(tmp.conc, conc ~ time | ID, lloq = "assay_lloq")$data$assay_lloq,
     rep(NA_real_, n)
   )
+  # A list column is not an entirely missing vector, even when every element
+  # is NA
+  tmp.conc$assay_lloq <- I(as.list(rep(NA, n)))
+  expect_error(
+    PKNCAconc(tmp.conc, conc ~ time | ID, lloq = "assay_lloq"),
+    class = "pknca_error_conc_invalid_lloq"
+  )
   # Five distinct invalid values are all listed; more are cut with "..."
   prefix <- "lloq must be finite and greater than zero (or missing, NA); invalid value(s): "
   expect_identical(

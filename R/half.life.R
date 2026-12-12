@@ -81,6 +81,7 @@
 #'   concentration (`> 0`) is treated as above the LLOQ, whereas a zero or
 #'   negative (BLQ) concentration with `NA` `lloq` cannot be censored and is
 #'   left out of the Tobit fit with a `pknca_warning_tobit_lloq_na` warning.
+#'   So with an entirely missing `lloq`, no observation is censored.
 #' @param hl_method The method used to estimate the half-life: `"log-linear"`
 #'   uses ordinary least-squares regression on log-transformed concentrations,
 #'   and `"tobit"` uses maximum-likelihood Tobit regression that properly
