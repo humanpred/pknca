@@ -83,13 +83,18 @@ pk_nca_run <- function(data, verbose=FALSE) {
       rlang::inform("Setting up options", class = "pknca_message_setup_options")
     }
     # Merge the options into the default options.
-    tmp_options <- PKNCA.options()
+    base_options <- PKNCA.options()
+    tmp_options <- base_options
     tmp_options[names(data$options)] <- data$options
     # Requesting one of the r-squared factors here takes the other out of use,
     # the way PKNCA.options() pairs them when they are set
-    for (n in intersect(names(data$options), c("adj.r.squared.factor", "r.squared.factor"))) {
-      tmp_options <- pair_r_squared_factors(tmp_options, n)
-    }
+    r2_factors <-
+      apply_r_squared_factor_options(
+        options = data$options,
+        base = base_options,
+        check = FALSE
+      )
+    tmp_options[names(r2_factors)] <- r2_factors
     data$options <- tmp_options
     # A working copy: reference intervals gain the source parameters their links
     # need.  The PKNCAresults below keeps the user's own `data`, so the

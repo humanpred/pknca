@@ -1670,9 +1670,15 @@ the generated intervals:
   the adjusted r-squared:  set the new `r.squared.factor` option, or the
   `pk.calc.half.life()` argument of the same name, to the allowance.  The two
   factors are alternatives, so setting either one takes the other out of use
-  and `adj.r.squared.factor` no longer has to be set to `NA` by hand.  Both
-  options now accept `NA`, which selects on the other r-squared.  The default
-  is unchanged:  selection on adjusted r-squared.  Suggested by @cahn88 (#337)
+  and `adj.r.squared.factor` no longer has to be set to `NA` by hand.  In
+  `pk.calc.half.life()`, at most one of `adj.r.squared.factor` and
+  `r.squared.factor` may be given as an argument (giving both stops with
+  `pknca_error_halflife_both_r_squared_factors`), an explicit argument
+  overrides `options` and `PKNCA.options()`, and when both appear in
+  `options` the later one wins (matching `PKNCA.options()` and `pk.nca()`).
+  Both options now accept `NA`, which selects on the other r-squared.  The
+  default is unchanged:  selection on adjusted r-squared.  Suggested by
+  @cahn88 (#337)
 
 * Two new options limit automatic half-life point selection, as the "Lambda Z
   Rules for Best Fit" of Phoenix WinNonlin do:  `max.hl.points` is the most

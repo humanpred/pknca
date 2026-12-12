@@ -60,3 +60,19 @@ Terminal half-life (`half.life`) is summarized with the arithmetic mean and stan
 - **`half.life` default summary.**  `PKNCA.set.summary()` in `R/half.life.R` registers `half.life` with `description = "arithmetic mean and standard deviation"`, `point = business.mean`, and `spread = business.sd`.
 - **Related parameters.**  `lambda.z` (in `R/half.life.R`) and all `thalf.eff.*` parameters (in `R/pk.calc.simple.R`) remain registered with `description = "geometric mean and geometric coefficient of variation"`, `point = business.geomean`, and `spread = business.geocv`.
 - **Regression guard.**  `tests/testthat/test-half.life.R` pins the `description`, `point`, and `spread` summary settings for `half.life` (and `lambda.z`) so that any accidental change fails the test suite.
+
+## 4. Choosing between adjusted r-squared and r-squared
+
+### Decision and reason
+
+`pk.calc.half.life()` accepts both `adj.r.squared.factor` and `r.squared.factor` as formal arguments, and both also exist as PKNCA options.  The two factors select on competing criteria (adjusted versus unadjusted $r^2$), so exactly one is ever in use:
+
+- **At most one formal argument.**  Supplying both `adj.r.squared.factor` and `r.squared.factor` as non-`NULL` arguments to `pk.calc.half.life()` is contradictory rather than an ordered sequence of updates, so it raises a classed error (`pknca_error_halflife_both_r_squared_factors`).
+- **Explicit formal beats `options`.**  When one formal argument is given, it overrides `options` and `PKNCA.options()` and takes the other factor out of use (`NA`), following standard R argument precedence.  Passing `NA` for a formal disables that factor and hands selection to the other factor, keeping any tolerance resolved from `options` or `PKNCA.options()` for the other factor (or falling back to the standard default `0.0001` when both are `NA`).
+- **Order-preserving `options` fallback.**  When neither formal argument is given, `options` is applied on top of `PKNCA.options()` in the order of `names(options)`.  If both factors appear in `options`, the later one wins and takes the earlier one out of use, matching `PKNCA.options()` and `pk.nca()`.
+
+### Behaviour
+
+- **Shared option pairing.**  `apply_r_squared_factor_options()` in `R/PKNCA.options.R` starts from the current `PKNCA.options()` values of `adj.r.squared.factor` and `r.squared.factor` and applies every matching entry of `options` in index order through `pair_r_squared_factors()`.  Both `pk_nca_run()` (in `R/pk.calc.all.R`) and `resolve_r_squared_factors()` (in `R/half.life.R`) use it, so direct `pk.calc.half.life()` calls and `pk.nca()` runs agree for every option order.
+- **Formal resolution in `pk.calc.half.life()`.**  For `hl_method = "log-linear"`, `resolve_r_squared_factors()` checks the two formals first:  both non-`NULL` raises `pknca_error_halflife_both_r_squared_factors`; a single non-`NULL`, non-`NA` formal is validated and paired directly (setting the other factor to `NA_real_` regardless of `options`); a single formal equal to `NA` resolves `options` first and then disables that factor through `pair_r_squared_factors()`; neither formal given delegates directly to `apply_r_squared_factor_options()`.
+- **Unused under Tobit.**  When `hl_method = "tobit"`, neither r-squared factor is consulted.

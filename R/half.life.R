@@ -84,16 +84,25 @@
 #'   on the scale of `time`, which within [pk.nca()] is the time since the start
 #'   of the interval.  The default, 0, does not restrict the points.
 #' @param adj.r.squared.factor The allowance in adjusted r-squared for
-#'   adding another point (log-linear method only).  Giving it takes
-#'   `r.squared.factor` out of use, and setting it to `NA` selects points with
-#'   `r.squared.factor` instead.
+#'   adding another point (log-linear method only).  At most one of
+#'   `adj.r.squared.factor` and `r.squared.factor` may be given as an argument
+#'   (giving both is an error, `pknca_error_halflife_both_r_squared_factors`).
+#'   Giving `adj.r.squared.factor` overrides `options` and [PKNCA.options()]
+#'   and takes `r.squared.factor` out of use; setting it to `NA` selects points
+#'   with `r.squared.factor` instead.  When neither argument is given, `options`
+#'   and [PKNCA.options()] apply (if both appear in `options`, the later one
+#'   wins).
 #' @param r.squared.factor The allowance in r-squared for adding another point
-#'   (log-linear method only).  Giving it takes `adj.r.squared.factor` out of
-#'   use, so exactly one of the two is ever in use; `NA` (the default) selects
-#'   points with `adj.r.squared.factor`.  Unlike the adjusted r-squared, the
-#'   r-squared does not reward more points, so it generally selects fewer of
-#'   them; with `min.hl.points = 2` the two-point fit has an r-squared of 1 and
-#'   is therefore always selected.
+#'   (log-linear method only).  At most one of `adj.r.squared.factor` and
+#'   `r.squared.factor` may be given as an argument (giving both is an error,
+#'   `pknca_error_halflife_both_r_squared_factors`).  Giving `r.squared.factor`
+#'   overrides `options` and [PKNCA.options()] and takes `adj.r.squared.factor`
+#'   out of use; setting it to `NA` (the option default) selects points with
+#'   `adj.r.squared.factor` instead.  When neither argument is given, `options`
+#'   and [PKNCA.options()] apply (if both appear in `options`, the later one
+#'   wins).  Unlike the adjusted r-squared, the r-squared does not reward more
+#'   points, so it generally selects fewer of them; with `min.hl.points = 2`
+#'   the two-point fit has an r-squared of 1 and is therefore always selected.
 #' @param tobit_n_points_penalty The penalty exponent on the number of points
 #'   for Tobit window selection.  See [PKNCA.options()].
 #' @param tobit_optim_control A list of control parameters passed to
@@ -199,28 +208,11 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     PKNCA.choose.option(name="allow.tmax.in.half.life", value=allow.tmax.in.half.life, options=options)
   if (!is_tobit) {
     factors <-
-      list(
-        adj.r.squared.factor =
-          PKNCA.choose.option(name="adj.r.squared.factor", value=adj.r.squared.factor, options=options),
-        r.squared.factor =
-          PKNCA.choose.option(name="r.squared.factor", value=r.squared.factor, options=options)
+      resolve_r_squared_factors(
+        adj.r.squared.factor = adj.r.squared.factor,
+        r.squared.factor = r.squared.factor,
+        options = options
       )
-    # Each factor given here is applied the way PKNCA.options() applies it when
-    # it is set:  it takes the other one out of use, so the last one given wins
-    given <-
-      c(
-        if (!is.null(adj.r.squared.factor) || "adj.r.squared.factor" %in% names(options)) {
-          "adj.r.squared.factor"
-        },
-        if (!is.null(r.squared.factor) || "r.squared.factor" %in% names(options)) {
-          "r.squared.factor"
-        }
-      )
-    requested <- factors
-    for (n in given) {
-      factors[[n]] <- requested[[n]]
-      factors <- pair_r_squared_factors(factors, n)
-    }
     # Points are selected on one r-squared or the other; the NA factor is the
     # one that is not in use.
     if (is.na(factors$adj.r.squared.factor)) {
@@ -624,6 +616,44 @@ filter_hl_after_dose <- function(data, time.dose, duration.dose,
     )
   }
   data[!before_end, , drop = FALSE]
+}
+
+# Resolve the log-linear r-squared selection factors for pk.calc.half.life():
+# - At most one of adj.r.squared.factor and r.squared.factor may be given as a
+#   non-NULL formal argument; giving both is an error.
+# - A single non-NA formal overrides options and PKNCA.options(), taking the
+#   other factor out of use (NA).  A single formal equal to NA disables that
+#   factor and hands selection to the other factor (keeping any tolerance
+#   resolved from options or PKNCA.options(), or falling back to the default).
+# - With neither formal given, options apply on top of PKNCA.options() in the
+#   order of names(options), so the later factor wins.
+resolve_r_squared_factors <- function(adj.r.squared.factor = NULL,
+                                      r.squared.factor = NULL,
+                                      options = list(),
+                                      call = rlang::caller_env()) {
+  has_adj <- !is.null(adj.r.squared.factor)
+  has_r2 <- !is.null(r.squared.factor)
+  if (has_adj && has_r2) {
+    rlang::abort(
+      "Give at most one of adj.r.squared.factor and r.squared.factor, not both",
+      class = "pknca_error_halflife_both_r_squared_factors",
+      call = call
+    )
+  }
+  if (has_adj || has_r2) {
+    given_name <- if (has_adj) "adj.r.squared.factor" else "r.squared.factor"
+    given_val <- if (has_adj) adj.r.squared.factor else r.squared.factor
+    checked_val <- PKNCA.options(name = given_name, value = given_val, check = TRUE)
+    if (!is.na(checked_val)) {
+      factors <- list(adj.r.squared.factor = NA_real_, r.squared.factor = NA_real_)
+      factors[[given_name]] <- checked_val
+      return(pair_r_squared_factors(factors, given_name))
+    }
+    factors <- apply_r_squared_factor_options(options = options)
+    factors[[given_name]] <- NA_real_
+    return(pair_r_squared_factors(factors, given_name))
+  }
+  apply_r_squared_factor_options(options = options)
 }
 
 # Says why points are missing from a too-few-points message when

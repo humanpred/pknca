@@ -64,6 +64,36 @@ pair_r_squared_factors <- function(x, name) {
   x
 }
 
+# Apply any adj.r.squared.factor / r.squared.factor entries from `options` onto
+# `base` in the order they appear in `names(options)`, pairing each entry via
+# `pair_r_squared_factors()` so the later one set wins (matching
+# `PKNCA.options()`).
+apply_r_squared_factor_options <- function(options = list(),
+                                           base = PKNCA.options(),
+                                           check = TRUE) {
+  factors <- list(
+    adj.r.squared.factor = base$adj.r.squared.factor,
+    r.squared.factor = base$r.squared.factor
+  )
+  opt_names <- names(options)
+  if (!is.null(opt_names)) {
+    for (i in which(opt_names %in% c("adj.r.squared.factor", "r.squared.factor"))) {
+      n <- opt_names[[i]]
+      val <- options[[i]]
+      factors[[n]] <-
+        if (check) {
+          PKNCA.options(name = n, value = val, check = TRUE)
+        } else if (identical(val, NA)) {
+          NA_real_
+        } else {
+          val
+        }
+      factors <- pair_r_squared_factors(factors, n)
+    }
+  }
+  factors
+}
+
 .PKNCA.option.check <- list(
   adj.r.squared.factor=function(x, default=FALSE, description=FALSE) {
     check_r_squared_factor_option(
