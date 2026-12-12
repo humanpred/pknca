@@ -585,6 +585,50 @@ test_that("setting one r-squared factor takes the other out of use (#337)", {
   expect_equal(PKNCA.options("r.squared.factor"), 0.0006)
 })
 
+test_that("apply_r_squared_factor_options() preserves option order and handles degenerate inputs", {
+  base_default <- list(adj.r.squared.factor = 0.0001, r.squared.factor = NA_real_)
+
+  # Empty / NULL / unrelated options return base unchanged
+  expect_equal(
+    PKNCA:::apply_r_squared_factor_options(list(), base = base_default),
+    base_default
+  )
+  expect_equal(
+    PKNCA:::apply_r_squared_factor_options(NULL, base = base_default),
+    base_default
+  )
+  expect_equal(
+    PKNCA:::apply_r_squared_factor_options(list(min.hl.points = 4), base = base_default),
+    base_default
+  )
+
+  # Both orders: later one wins
+  expect_equal(
+    PKNCA:::apply_r_squared_factor_options(
+      list(r.squared.factor = 0.0001, adj.r.squared.factor = 0.0002),
+      base = base_default
+    ),
+    list(adj.r.squared.factor = 0.0002, r.squared.factor = NA_real_)
+  )
+  expect_equal(
+    PKNCA:::apply_r_squared_factor_options(
+      list(adj.r.squared.factor = 0.0002, r.squared.factor = 0.0001),
+      base = base_default
+    ),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.0001)
+  )
+
+  # NA hands selection to the other factor, coercing logical NA to NA_real_
+  expect_equal(
+    PKNCA:::apply_r_squared_factor_options(
+      list(adj.r.squared.factor = NA),
+      base = base_default,
+      check = FALSE
+    ),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.0001)
+  )
+})
+
 test_that("PKNCA_options_defaults reads defaults without changing the current options", {
   withr::defer(PKNCA.options(default = TRUE))
   PKNCA.options(default = TRUE)
