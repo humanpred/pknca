@@ -6,7 +6,7 @@ This document records the half-life decisions and the behaviour that follows fro
 
 ### Decision and reason
 
-No observation at or before the end of the last dose (`max(time.dose + duration.dose)`) enters a half-life fit.  Up to and including that time, drug is still entering the body, so those points do not belong to the terminal elimination phase.  Route enters the half-life calculation only through this boundary:  the dose time for extravascular and IV bolus dosing (`duration.dose = 0`), and the end of the infusion (`time.dose + duration.dose`) for IV infusions.
+No observation at or before the end of the last dose (`max(time.dose + duration.dose)`) enters a half-life fit.  Through `pk.nca()`, the doses are those of the group that start before the interval end, including one still running at the interval start (section 2a).  Up to and including that time, drug is still entering the body, so those points do not belong to the terminal elimination phase.  Route enters the half-life calculation only through this boundary:  the dose time for extravascular and IV bolus dosing (`duration.dose = 0`), and the end of the infusion (`time.dose + duration.dose`) for IV infusions.
 
 ### Behaviour
 

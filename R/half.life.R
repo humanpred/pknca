@@ -47,7 +47,10 @@
 #' drug is still entering the body.  Automatic selection drops those points;
 #' manual selection raises a `pknca_error_halflife_manual_before_end_of_dose`
 #' error if any point that would enter the fit lies at or before that time.
-#' `tmax` and `tlast`, when not supplied, are computed from the data before the
+#' Through [pk.nca()], `time.dose` and `duration.dose` are every dose of the
+#' group that starts before the interval end, including a dose (such as an
+#' infusion) that started before the interval and is still running at its
+#' start.  `tmax` and `tlast`, when not supplied, are computed from the data before the
 #' end-of-dose filter so that a direct call agrees with [pk.nca()].
 #'
 #' @inheritParams assert_conc_time

@@ -459,6 +459,15 @@ filter_interval <- function(data, start, end, include_na=FALSE, include_end=TRUE
 # that an infusion starting before the interval start and still running at it
 # bounds the earliest half-life point by its end (`time.dose + duration.dose`).
 hl_doses_before_end <- function(time.dose, duration.dose, start, end) {
+  if (!is.null(duration.dose) && !(length(duration.dose) %in% c(1L, length(time.dose)))) {
+    rlang::abort(
+      sprintf(
+        "duration.dose must have length 1 or the length of time.dose (%d), not %d",
+        length(time.dose), length(duration.dose)
+      ),
+      class = "pknca_error_hl_dose_duration_length"
+    )
+  }
   mask <- (time.dose < end) %in% TRUE
   if (!any(mask)) {
     return(list(time.dose = NA_real_, duration.dose = NA_real_))

@@ -29,7 +29,7 @@ When automatic point selection is performed for curve stripping, the algorithm d
 All sets of points that are applicable according to the current options are selected.
 
 * Drop all BLQ values, then
-* Drop all points at or before the end of the last dose administration, including infusion duration (if dosing information is provided), then
+* Drop all points at or before the end of the last dose administration, including infusion duration (if dosing information is provided); this includes a dose such as an infusion that started before the interval and is still running at its start, then
 * Choose all sets of points that start from the $T_{last}$ and step back:
     * at least `r PKNCA.options("min.hl.points")` points (customizable with `PKNCA.options("min.hl.points")`)
     * at most `PKNCA.options("max.hl.points")` points, which by default (`r format(PKNCA.options("max.hl.points"))`) does not limit them
