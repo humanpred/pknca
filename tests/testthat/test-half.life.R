@@ -3237,15 +3237,18 @@ test_that("pk.calc.half.life() validates hl_method and handles degenerate inputs
   )
   expect_error(
     pk.calc.half.life(conc = conc, time = time, hl_method = 1),
-    regexp = "hl_method"
+    regexp = "Assertion on 'hl_method' failed: Must be of type 'string', not 'double'",
+    fixed = TRUE
   )
   expect_error(
     pk.calc.half.life(conc = conc, time = time, hl_method = NA_character_),
-    regexp = "hl_method"
+    regexp = "Assertion on 'hl_method' failed: May not be NA",
+    fixed = TRUE
   )
   expect_error(
     pk.calc.half.life(conc = conc, time = time, hl_method = c("log-linear", "tobit")),
-    regexp = "hl_method"
+    regexp = "Assertion on 'hl_method' failed: Must have length 1",
+    fixed = TRUE
   )
   expect_error(
     pk.calc.half.life(
@@ -3627,4 +3630,17 @@ test_that("pk.calc.half.life() with check = FALSE handles degenerate NA and nega
     class = "pknca_warning_tobit_too_few_points"
   )
   expect_equal(res_t_single_pos$half.life, NA_real_)
+})
+
+test_that("an invalid manually.selected.points is reported before the point-count bounds", {
+  # The bounds check is skipped only for a valid manual selection, so with an
+  # invalid manually.selected.points the bounds error comes first.
+  expect_error(
+    pk.calc.half.life(
+      conc = c(10, 5, 2.5, 1.25), time = 1:4,
+      manually.selected.points = NA,
+      min.hl.points = 5, max.hl.points = 4
+    ),
+    class = "pknca_error_max_hl_points_not_above_min"
+  )
 })
