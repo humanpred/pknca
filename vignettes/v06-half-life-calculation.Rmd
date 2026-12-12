@@ -98,8 +98,8 @@ between them and what each one changes.
 # Named in both the figure and the text below.  Fail the build if one is
 # renamed or removed rather than describing options that no longer exist.
 hl_auto_options <-
-  c("min.hl.points", "allow.tmax.in.half.life", "adj.r.squared.factor",
-    "r.squared.factor")
+  c("min.hl.points", "max.hl.points", "min.hl.start.time",
+    "allow.tmax.in.half.life", "adj.r.squared.factor", "r.squared.factor")
 stopifnot(all(hl_auto_options %in% names(PKNCA.options())))
 hl_auto_options_md <-
   paste0(
@@ -108,9 +108,9 @@ hl_auto_options_md <-
   )
 ```
 
-```{r decision-tree, echo=FALSE, fig.width=8.4, fig.height=5.2, dpi=192, out.width="100%", fig.alt="Decision tree for choosing between automatic curve stripping, exclude_half.life, and include_half.life.  Automatic curve stripping is the default and needs neither column.  exclude_half.life drops the points flagged TRUE and curve strips the rest.  include_half.life keeps only the points flagged TRUE and fits them directly.  In every case, BLQ and zero concentrations are dropped before fitting.  Points at or before the end of the last dose are dropped from automatic selection, and naming one with include_half.life is an error."}
+```{r decision-tree, echo=FALSE, fig.width=8.4, fig.height=5.4, dpi=192, out.width="100%", fig.alt="Decision tree for choosing between automatic curve stripping, exclude_half.life, and include_half.life.  Automatic curve stripping is the default and needs neither column.  exclude_half.life drops the points flagged TRUE and curve strips the rest.  include_half.life keeps only the points flagged TRUE and fits them directly.  In every case, BLQ and zero concentrations are dropped before fitting.  Points at or before the end of the last dose are dropped from automatic selection, and naming one with include_half.life is an error."}
 # The tree is drawn in the coordinate system of the figure itself (840 wide by
-# 520 tall, y increasing downward) so that positions read as pixels.
+# 540 tall, y increasing downward) so that positions read as pixels.
 tree_box <- function(x, y, w, h, fill = "white") {
   rect(x, y, x + w, y + h, border = "black", lwd = 1.5, col = fill)
 }
@@ -125,7 +125,7 @@ branch_x_left <- branch_x - 125
 
 op <- par(mar = rep(0, 4))
 plot.new()
-plot.window(xlim = c(0, 840), ylim = c(520, 0), xaxs = "i", yaxs = "i")
+plot.window(xlim = c(0, 840), ylim = c(540, 0), xaxs = "i", yaxs = "i")
 
 tree_box(45, 15, 750, 45)
 text(420, 38, "How should the points for the half-life fit be chosen?",
@@ -168,21 +168,22 @@ text(
 )
 for (x in branch_x) tree_arrow(x, 380, 405)
 
-tree_box(15, 405, 530, 100)
-text(280, 428, "Automatic point selection", font = 2, cex = cex_body)
-text(280, 455, "Every allowed set of points is fit and the best is kept, using",
+tree_box(15, 405, 530, 120)
+text(280, 426, "Automatic point selection", font = 2, cex = cex_body)
+text(280, 450, "Every allowed set of points is fit and the best is kept, using",
      cex = cex_body)
-text(280, 477,
+text(280, 488,
      paste(
-       paste(utils::head(hl_auto_options, 2), collapse = ", "),
-       paste(utils::tail(hl_auto_options, -2), collapse = ", "),
+       paste(hl_auto_options[1:2], collapse = ", "),
+       paste(hl_auto_options[3:4], collapse = ", "),
+       paste(hl_auto_options[5:6], collapse = ", "),
        sep = ",\n"
      ),
      cex = cex_body, family = "mono")
 
-tree_box(575, 405, 250, 100)
-text(700, 428, "Manual point selection", font = 2, cex = cex_body)
-text(700, 466,
+tree_box(575, 405, 250, 120)
+text(700, 426, "Manual point selection", font = 2, cex = cex_body)
+text(700, 474,
      sprintf(
        "One fit through exactly those\npoints.  The %d options at\nleft are ignored.",
        length(hl_auto_options)
@@ -195,12 +196,15 @@ Two parts of the tree are easy to overlook:
 
 * Only `include_half.life` turns off automatic selection.  `exclude_half.life`
   removes the flagged points and then runs the usual curve stripping on the
-  rest, so `r hl_auto_options_md` still apply to the points that remain.
+  rest, so `r hl_auto_options_md` still apply to the points that remain,
+  whereas `include_half.life` ignores all of them.
 * The middle band of the tree applies to `include_half.life` as well.  Naming a
   BLQ or zero concentration does not force it into the fit; it is dropped first
-  either way.  Naming a point at or before the end of the last dose (including
-  any infusion duration) is an error, because the drug is still entering the
-  body:  flag only the points after the end of the dose.
+  either way.  Naming a measurable point at or before the end of the last dose
+  (including any infusion duration, or an infusion that started before the
+  interval and is still running at its start) raises an error
+  (`pknca_error_halflife_manual_before_end_of_dose`), because the drug is still
+  entering the body:  flag only the points after the end of the dose.
 
 ## Column Requirements
 
@@ -253,7 +257,7 @@ as.data.frame(result_obj_exclude1)
 
 In other cases, the exact points to use for half-life calculation are known, and automatic point selection with curve stripping should not be performed.
 
-To use only specific points and bypass automatic curve stripping, use the `include_half.life` option as the column name in the concentration dataset for `PKNCAconc()` as illustrated below.
+To use only specific points and bypass automatic curve stripping (ignoring `r hl_auto_options_md`), use the `include_half.life` option as the column name in the concentration dataset for `PKNCAconc()` as illustrated below.
 
 ```{r include-points}
 data_conc$include_hl <- data_conc$Time > 3
