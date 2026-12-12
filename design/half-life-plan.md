@@ -33,3 +33,15 @@ The three dosing routes map onto this boundary through `time.dose` and `duration
 - **Argument flow through `pk.nca()`.**  `PKNCAdose()` sets `duration = 0` by default for extravascular and IV bolus dosing and computes `duration` from `duration` or `dose / rate` for IV infusions.  `pk.nca.intervals()` selects all doses in `[start, end)` (`include_end = FALSE`), `pk.nca.interval()` shifts `time.dose` relative to `interval$start` and passes both `time.dose` and `duration.dose` to `pk.calc.half.life()`, and `filter_hl_after_dose()` removes all points with `time <= max(time.dose + duration.dose)`.
 - **Multiple doses in an interval.**  When an interval contains more than one dose, `max(time.dose + duration.dose)` takes the latest end-of-dose time in that interval, so only observations strictly after the end of the last dose enter the half-life fit.
 - **No `route` argument.**  `pk.calc.half.life()` receives `time.dose` and `duration.dose` without a `route` argument; the end-of-dose filter and the Tmax filter (`allow.tmax.in.half.life`) act independently in sequence.
+
+## 3. Half-life summary statistics
+
+### Decision and reason
+
+Terminal half-life (`half.life`) is summarized with the arithmetic mean and standard deviation (`business.mean` and `business.sd`), while the terminal elimination rate constant (`lambda.z`) and effective half-life parameters (`thalf.eff.*`) use the geometric mean and geometric coefficient of variation (`business.geomean` and `business.geocv`).  This choice is deliberate (maintainer decision) and is not changed to match `lambda.z` or `thalf.eff.*`.  Callers who want a different summary for `half.life` can override it in their session with `PKNCA.set.summary()`.
+
+### Behaviour
+
+- **`half.life` default summary.**  `PKNCA.set.summary()` in `R/half.life.R` registers `half.life` with `description = "arithmetic mean and standard deviation"`, `point = business.mean`, and `spread = business.sd`.
+- **Related parameters.**  `lambda.z` (in `R/half.life.R`) and all `thalf.eff.*` parameters (in `R/pk.calc.simple.R`) remain registered with `description = "geometric mean and geometric coefficient of variation"`, `point = business.geomean`, and `spread = business.geocv`.
+- **Regression guard.**  `tests/testthat/test-half.life.R` pins the `description`, `point`, and `spread` summary settings for `half.life` (and `lambda.z`) so that any accidental change fails the test suite.

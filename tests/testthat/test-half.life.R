@@ -2469,3 +2469,15 @@ test_that("the manual end-of-dose error comes before the no-variability exclusio
     class = "pknca_error_halflife_manual_before_end_of_dose"
   )
 })
+
+test_that("half.life summary uses arithmetic mean and standard deviation", {
+  hl_summary <- PKNCA.set.summary()$half.life
+  expect_equal(hl_summary$description, "arithmetic mean and standard deviation")
+  expect_identical(hl_summary$point, business.mean)
+  expect_identical(hl_summary$spread, business.sd)
+
+  lz_summary <- PKNCA.set.summary()$lambda.z
+  expect_equal(lz_summary$description, "geometric mean and geometric coefficient of variation")
+  expect_identical(lz_summary$point, business.geomean)
+  expect_identical(lz_summary$spread, business.geocv)
+})
