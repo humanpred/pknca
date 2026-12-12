@@ -6443,3 +6443,31 @@ test_that("get_halflife_points() handles degenerate and ungrouped inputs", {
   expect_equal(suppressMessages(get_halflife_points(o_nca_nogrp)), expected_nogrp)
   expect_equal(suppressMessages(get_halflife_points(o_data_nogrp)), expected_nogrp)
 })
+
+test_that("hl_manual_selection() keeps the included points, or all but the excluded ones", {
+  expect_equal(
+    hl_manual_selection(c(TRUE, NA, FALSE, TRUE), c(TRUE, TRUE, FALSE, FALSE), n = 4),
+    list(keep = c(TRUE, FALSE, FALSE, TRUE), manual = TRUE)
+  )
+  expect_equal(
+    hl_manual_selection(NULL, c(TRUE, NA, FALSE, TRUE), n = 4),
+    list(keep = c(FALSE, TRUE, TRUE, FALSE), manual = FALSE)
+  )
+  expect_equal(
+    hl_manual_selection(c(NA, NA), c(NA, NA), n = 2),
+    list(keep = c(TRUE, TRUE), manual = FALSE)
+  )
+  expect_equal(hl_manual_selection(NULL, NULL, n = 0), list(keep = logical(0), manual = FALSE))
+})
+
+test_that("a manually selected point before the end of the dose is reported from pk.calc.half.life()", {
+  err <-
+    expect_error(
+      pk.calc.half.life(
+        conc = c(10, 8, 6, 4, 2, 1), time = 0:5, time.dose = 0, duration.dose = 0,
+        manually.selected.points = TRUE
+      ),
+      class = "pknca_error_halflife_manual_before_end_of_dose"
+    )
+  expect_equal(as.character(conditionCall(err)[[1]]), "pk.calc.half.life")
+})

@@ -8,6 +8,9 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `get_halflife_points()` on results without any half-life now stops with
+  `pknca_error_no_halflife_points` instead of returning `NA` for every row.
+
 * `pk.nca()`, and so `as_PKNCAresults()` on a `PKNCAdata` object, stops with an
   error (`pknca_error_no_results`) when it calculates no results:  when there
   are no intervals (a zero-row table given with `set_intervals()` or assigned
