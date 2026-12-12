@@ -62,6 +62,18 @@ pknca_auc_roots <- function() {
   intersect(c(ret, sub("^auc", "aumc", ret)), names(get.interval.cols()))
 }
 
+# Every registered parameter calculated like an interval AUC or AUMC of
+# pknca_auc_roots() (the ones that interpolate or extrapolate to the interval
+# ends):  the roots themselves, their historical aliases, and any parameter
+# registered with the same calculation function
+pknca_interval_auc_roots <- function() {
+  all_intervals <- get.interval.cols()
+  roots <- pknca_auc_roots()
+  roots <- roots[grepl(x = roots, pattern = "^aum?c(iv)?int\\.")]
+  funs <- vapply(X = all_intervals, FUN = interval_col_fun, FUN.VALUE = NA_character_)
+  names(all_intervals)[funs %in% funs[roots]]
+}
+
 # The parameters that need an interval with a finite end:  an average
 # concentration over an infinite interval is zero (and so is everything
 # calculated from one), and a parameter that applies only to repeated dosing

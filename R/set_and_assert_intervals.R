@@ -272,9 +272,9 @@ interval_auc_base_param <- function(param, all_intervals, finite_only, int_param
 }
 
 # Named character vector of every registered interval-AUC/AUMC parameter and
-# every parameter derived from one (through `depends` or `formalsmap`, including
-# `pknca_ref()`), mapping each name to its base parameter for an infinite end
-# (or NA when none exists).  Cached until the registry changes.
+# every parameter calculated from one (see parameter_basis_aucs()), mapping each
+# name to its base parameter for an infinite end (or NA when none exists).
+# Cached until the registry changes.
 interval_auc_params <- function() {
   all_intervals <- get.interval.cols()
   key <- names(all_intervals)
@@ -282,29 +282,9 @@ interval_auc_params <- function() {
   if (!is.null(cached) && identical(cached$key, key)) {
     return(cached$value)
   }
-  param_names <- setdiff(names(all_intervals), c("start", "end"))
-  funs <- vapply(X = all_intervals[param_names], FUN = interval_col_fun, FUN.VALUE = NA_character_)
-  found <- param_names[funs %in% interval_auc_calc_funs()]
-  refs <-
-    lapply(
-      X = stats::setNames(nm = param_names),
-      FUN = parameter_direct_refs,
-      all_intervals = all_intervals,
-      optional_dose = TRUE
-    )
-  repeat {
-    added <- character(0)
-    for (p in setdiff(param_names, found)) {
-      if (any(refs[[p]] %in% found)) {
-        added <- c(added, p)
-      }
-    }
-    if (length(added) == 0) {
-      break
-    }
-    found <- c(found, added)
-  }
-  found <- sort(unique(found))
+  roots <- pknca_interval_auc_roots()
+  basis <- parameter_basis_aucs(stats::setNames(lapply(X = roots, FUN = get.parameter.deps), roots))
+  found <- sort(names(basis))
   finite_only <- finite_interval_params()
   value <-
     vapply(
@@ -329,11 +309,9 @@ assert_interval_auc_finite_end <- function(intervals) {
   if (nrow(intervals) == 0 || !("end" %in% names(intervals))) {
     return(invisible(intervals))
   }
-  end_num <- pknca_interval_bound_number(intervals$end)
-  if (!is.numeric(end_num)) {
-    return(invisible(intervals))
-  }
-  inf_rows <- (as.numeric(end_num) == Inf) %in% TRUE
+  # as.numeric() drops units and difftime classes and gives POSIXct seconds,
+  # all of which keep Inf
+  inf_rows <- (as.numeric(pknca_interval_bound_number(intervals$end)) == Inf) %in% TRUE
   if (!any(inf_rows)) {
     return(invisible(intervals))
   }

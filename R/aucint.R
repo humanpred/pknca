@@ -736,16 +736,3 @@ PKNCA.set.summary(
   point=business.geomean,
   spread=business.geocv
 )
-
-# The calculation functions of the interval AUC and AUMC parameters, which
-# interpolate or extrapolate at the interval ends (a test checks that every
-# registered interval AUC or AUMC function is listed)
-interval_auc_calc_funs <- function() {
-  c(
-    "pk.calc.aucint.last", "pk.calc.aucint.all",
-    "pk.calc.aucint.inf.obs", "pk.calc.aucint.inf.pred",
-    "pk.calc.aumcint.last", "pk.calc.aumcint.all",
-    "pk.calc.aumcint.inf.obs", "pk.calc.aumcint.inf.pred",
-    "pk.calc.auciv.int", "pk.calc.aumciv.int"
-  )
-}

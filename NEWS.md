@@ -17,7 +17,8 @@ the dosing including dose amount and route.
   `pk.nca()`, including after direct edits to `data$intervals`).  The error
   names the matching non-interval parameter to use instead (for example,
   `aucinf.obs` for `aucint.inf.obs` and `auclast` for `aucint.last`), or asks
-  for a finite interval end when no non-interval parameter exists.
+  for a finite interval end when no non-interval parameter exists
+  (@billdenney).
 
 * When rows of the intervals that differ only in their imputation method split
   an interval (for example, `aucinf.obs` with `impute = "start_conc0"` and

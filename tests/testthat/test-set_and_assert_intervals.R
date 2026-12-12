@@ -759,6 +759,30 @@ test_that("interval AUCs with a POSIXct Inf end are refused", {
   )
 })
 
+test_that("interval AUCs with a difftime Inf end are refused", {
+  d_conc <- data.frame(id = 1, time = as.difftime(c(0, 1, 2, 4), units = "hours"), conc = c(0, 6, 4, 2))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  iv_dt <-
+    data.frame(
+      start = as.difftime(0, units = "hours"),
+      end = as.difftime(Inf, units = "hours"),
+      aucint.inf.obs = TRUE
+    )
+  err <-
+    expect_error(
+      PKNCAdata(o_conc, intervals = iv_dt),
+      class = "pknca_error_aucint_infinite_end"
+    )
+  expect_equal(
+    conditionMessage(err),
+    paste(
+      "Interval AUC parameters cannot be used when `end` is `Inf`:",
+      "  aucint.inf.obs: use aucinf.obs instead",
+      sep = "\n"
+    )
+  )
+})
+
 test_that("newly registered interval-AUC parameters are caught automatically", {
   local_interval_cols()
   d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4, 8), conc = c(0, 6, 8, 4, 2))
