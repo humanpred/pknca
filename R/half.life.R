@@ -847,45 +847,101 @@ fit_half_life <- function(data, tlast) {
   )
 }
 
-#' Negative log-likelihood for Tobit half-life regression
+# Inverse Mills ratio dnorm(z) / pnorm(z) for left-censored Tobit observations.
+# Uses log-space subtraction where accurate and switches to the asymptotic
+# expansion in the far lower tail (z < -60) to avoid catastrophic cancellation
+# when both log density and log CDF are large and negative.
+tobit_inv_mills_ratio <- function(z) {
+  out <- numeric(length(z))
+  extreme_neg <- z < -60
+  if (any(extreme_neg)) {
+    zn <- z[extreme_neg]
+    z2 <- zn * zn
+    out[extreme_neg] <- -zn * (1 + (1 - (2 - (10 - 74 / z2) / z2) / z2) / z2)
+  }
+  rest <- !extreme_neg
+  if (any(rest)) {
+    zr <- z[rest]
+    out[rest] <- exp(stats::dnorm(zr, log = TRUE) - stats::pnorm(zr, log.p = TRUE))
+  }
+  out
+}
+
+#' Negative log-likelihood and gradient for Tobit half-life regression
 #'
-#' Helper function used by `fit_half_life_tobit()` via [stats::optim()].
-#' For observations above the LLOQ, the normal density contributes to the
-#' likelihood.  For censored (BLQ) observations, the normal CDF up to the
+#' Helper functions used by `fit_half_life_tobit()` via [stats::optim()].
+#' Parameterized in Olsen's (1978) coordinates `alpha = a / sigma`,
+#' `beta = b / sigma`, and `h = 1 / sigma` (passed as `log_h = log(h)` so
+#' `h > 0` is unconstrained), where the mean log-concentration is
+#' `a - b * time`.  In `(alpha, beta, h)` the Tobit log-likelihood is globally
+#' concave.  For observations above the LLOQ, the normal density contributes to
+#' the likelihood; for censored (BLQ) observations, the normal CDF up to the
 #' LLOQ contributes.
 #'
-#' @param par A 3-element numeric vector: `c(log_c0, lambda_z, log_resid_error)`
+#' @param par A 3-element numeric vector: `c(alpha, beta, log_h)` where
+#'   `h = exp(log_h) = 1 / sigma`, `alpha = a * h`, and `beta = b * h`.
 #' @param log_conc Natural log of observed concentration (may be `-Inf` for
 #'   BLQ; those values are not used when `mask_blq` is `TRUE`)
-#' @param time Numeric time vector
+#' @param time Numeric time vector (typically centered at a reference time)
 #' @param mask_blq Logical vector; `TRUE` where the observation is below the
 #'   LLOQ
 #' @param log_lloq Natural log of the lower limit of quantification
-#' @return The negative sum of the log-likelihood (a scalar)
+#' @return For `fit_half_life_tobit_LL()`, the negative sum of the
+#'   log-likelihood (a scalar).  For `fit_half_life_tobit_grad()`, a length-3
+#'   numeric vector of partial derivatives with respect to `par`.
 #' @seealso `fit_half_life_tobit()`
 fit_half_life_tobit_LL <- function(par, log_conc, time, mask_blq, log_lloq) {
-  log_c0 <- par[[1]]
-  lambda_z <- par[[2]]
-  resid_error <- exp(par[[3]])
-  est <- log_c0 - lambda_z * time
-  ret <- rep(NA_real_, length(time))
-  if (any(mask_blq)) {
-    ret[mask_blq] <-
-      stats::pnorm(
-        q = log_lloq[mask_blq],
-        mean = est[mask_blq],
-        sd = resid_error,
-        log.p = TRUE
-      )
+  alpha <- par[[1]]
+  beta <- par[[2]]
+  log_h <- par[[3]]
+  h <- exp(log_h)
+  if (!is.finite(h) || h == 0) {
+    return(Inf)
   }
-  ret[!mask_blq] <-
-    stats::dnorm(
-      x = log_conc[!mask_blq],
-      mean = est[!mask_blq],
-      sd = resid_error,
-      log = TRUE
-    )
-  -sum(ret)
+  nll <- 0
+  above_lloq <- !mask_blq
+  if (any(above_lloq)) {
+    r <- h * log_conc[above_lloq] - alpha + beta * time[above_lloq]
+    nll <- nll - sum(log_h + stats::dnorm(r, log = TRUE))
+  }
+  if (any(mask_blq)) {
+    z <- h * log_lloq[mask_blq] - alpha + beta * time[mask_blq]
+    nll <- nll - sum(stats::pnorm(z, log.p = TRUE))
+  }
+  if (is.nan(nll)) Inf else nll
+}
+
+#' @rdname fit_half_life_tobit_LL
+fit_half_life_tobit_grad <- function(par, log_conc, time, mask_blq, log_lloq) {
+  alpha <- par[[1]]
+  beta <- par[[2]]
+  log_h <- par[[3]]
+  h <- exp(log_h)
+  if (!is.finite(h) || h == 0) {
+    return(c(alpha = NA_real_, beta = NA_real_, log_h = NA_real_))
+  }
+  g_alpha <- 0
+  g_beta <- 0
+  g_log_h <- 0
+  above_lloq <- !mask_blq
+  if (any(above_lloq)) {
+    y_u <- log_conc[above_lloq]
+    t_u <- time[above_lloq]
+    r <- h * y_u - alpha + beta * t_u
+    g_alpha <- g_alpha - sum(r)
+    g_beta <- g_beta + sum(r * t_u)
+    g_log_h <- g_log_h - length(y_u) + h * sum(r * y_u)
+  }
+  if (any(mask_blq)) {
+    l_c <- log_lloq[mask_blq]
+    t_c <- time[mask_blq]
+    z <- h * l_c - alpha + beta * t_c
+    lam <- tobit_inv_mills_ratio(z)
+    g_alpha <- g_alpha + sum(lam)
+    g_beta <- g_beta - sum(lam * t_c)
+    g_log_h <- g_log_h - h * sum(lam * l_c)
+  }
+  c(alpha = g_alpha, beta = g_beta, log_h = g_log_h)
 }
 
 #' Perform a Tobit half-life fit given the data.  The function fits the data
@@ -903,14 +959,18 @@ fit_half_life_tobit_LL <- function(par, log_conc, time, mask_blq, log_lloq) {
 #'   `"span.ratio"`, `"tobit.residual"`, and `"adj.tobit.residual"`.
 #'   Returns `NA` for all columns if [stats::optim()] does not converge,
 #'   and emits a warning.
-#' @seealso [pk.calc.half.life()], `fit_half_life_tobit_LL()`
+#' @seealso [pk.calc.half.life()], `fit_half_life_tobit_LL()`,
+#'   `fit_half_life_tobit_grad()`
 fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
-  above_lloq_log_conc <- data$log_conc[!data$mask_blq]
+  above_lloq <- !data$mask_blq
+  above_lloq_log_conc <- data$log_conc[above_lloq]
+  above_lloq_times <- as.numeric(data$time[above_lloq])
+  has_time <- any(!is.na(data$time))
   na_ret <- data.frame(
     lambda.z = NA_real_,
     clast.pred = NA_real_,
-    lambda.z.time.first = min(data$time, na.rm = TRUE),
-    lambda.z.time.last = max(data$time, na.rm = TRUE),
+    lambda.z.time.first = if (has_time) min(data$time, na.rm = TRUE) else NA_real_,
+    lambda.z.time.last = if (has_time) max(data$time, na.rm = TRUE) else NA_real_,
     lambda.z.n.points = nrow(data),
     lambda.z.n.points.blq = sum(data$mask_blq),
     half.life = NA_real_,
@@ -919,14 +979,15 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     adj.tobit.residual = NA_real_
   )
   # Guard: need at least 2 above-LLOQ points for initial parameter estimation
-  if (length(above_lloq_log_conc) < 2) {
+  n_above <- length(above_lloq_log_conc)
+  if (n_above < 2) {
     rlang::warn(
       "Too few above-LLOQ points for Tobit half-life initial parameter estimation",
       class = "pknca_warning_tobit_too_few_points"
     )
     return(na_ret)
   }
-  # Guard: all above-LLOQ log-concentrations identical → no fit possible
+  # Guard: all above-LLOQ log-concentrations identical -> no fit possible
   sd_above <- stats::sd(above_lloq_log_conc)
   if (!is.finite(sd_above) || sd_above == 0) {
     rlang::warn(
@@ -935,37 +996,93 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     )
     return(na_ret)
   }
-  init_lambda_z <-
-    -log(2) *
-    diff(range(above_lloq_log_conc)) /
-    diff(range(data$time[!data$mask_blq]))
-  # Protect against degenerate time range (all above-LLOQ at same time)
-  if (!is.finite(init_lambda_z)) init_lambda_z <- 0.1
-  # Merge user control with a higher default maxit to improve convergence
-  # on challenging data (e.g. near-exact profiles or many BLQ points).
-  effective_control <- c(list(maxit = 2000), optim_control)
-  fit <- stats::optim(
-    par = c(
-      log_c0 = max(above_lloq_log_conc),
-      lambda_z = init_lambda_z,
-      log_resid_error = log(sd_above / 5)
-    ),
-    fn = fit_half_life_tobit_LL,
-    log_conc = data$log_conc,
-    time = as.numeric(data$time),
-    mask_blq = data$mask_blq,
-    log_lloq = data$log_lloq,
-    control = effective_control
-  )
-  # code 0 = converged; any other code = failure
-  if (fit$convergence != 0) {
-    rlang::warn(
-      sprintf("Tobit half-life optimization did not converge (code %s)", fit$convergence),
-      class = "pknca_warning_tobit_no_convergence"
-    )
-    return(na_ret)
+
+  # Center time at the mean above-LLOQ time for numerical conditioning.
+  t_ref <- mean(above_lloq_times)
+  time_c <- as.numeric(data$time) - t_ref
+  t_above_c <- time_c[above_lloq]
+  t_ss <- sum(t_above_c^2)
+
+  # Ordinary least-squares starting values on the above-LLOQ points.
+  # Protect against degenerate time range (all above-LLOQ at the same time).
+  if (t_ss > 0) {
+    ols <- stats::.lm.fit(x = cbind(1, t_above_c), y = above_lloq_log_conc)
+    a0 <- ols$coefficients[[1]]
+    b0 <- -ols$coefficients[[2]]
+    rss <- sum(ols$residuals^2)
+    sigma_ols <- if (n_above > 2) sqrt(rss / (n_above - 2)) else NA_real_
+    t_scale <- sqrt(t_ss / n_above)
+  } else {
+    a0 <- mean(above_lloq_log_conc)
+    b0 <- 0.1
+    rss <- sum((above_lloq_log_conc - a0)^2)
+    sigma_ols <- sd_above
+    t_scale <- 1
   }
-  tobit.residual <- exp(fit$par[["log_resid_error"]])
+
+  # Shift log concentrations and log LLOQs by the OLS baseline y_hat = a0 - b0 * time_c.
+  # This is an affine reparameterization of Olsen's coordinates that diagonalizes
+  # the Hessian at the OLS starting point (alpha = 0, beta = 0).
+  y_hat <- a0 - b0 * time_c
+  y_shift <- data$log_conc - y_hat
+  lloq_shift <- data$log_lloq - y_hat
+
+  # When above-LLOQ points are collinear to machine precision and no BLQ point
+  # is predicted above its LLOQ, the log-likelihood is unbounded as sigma -> 0
+  # along the OLS line (a0, b0), which is the boundary MLE with residual SD 0.
+  scale_y <- max(1, abs(a0), sd_above)
+  exact_tol <- 100 * .Machine$double.eps * scale_y
+  exact_line <- t_ss > 0 && sqrt(rss / n_above) <= exact_tol
+  blq_compatible <- !any(data$mask_blq) || all(lloq_shift[data$mask_blq] >= -exact_tol)
+
+  if (exact_line && blq_compatible) {
+    a_hat <- a0
+    lambda_z <- b0
+    tobit.residual <- 0
+  } else {
+    # Incorporate any BLQ observations whose OLS prediction exceeds LLOQ so the
+    # initial SD is well-scaled even when above-LLOQ residuals are tiny or n == 2.
+    blq_viol <- if (any(data$mask_blq)) pmax(0, -lloq_shift[data$mask_blq]) else numeric(0)
+    n_viol <- sum(blq_viol > 0)
+    sigma0 <-
+      if (n_viol > 0) {
+        sqrt((rss + sum(blq_viol^2)) / (n_above + n_viol))
+      } else if (is.finite(sigma_ols) && sigma_ols > 0) {
+        sigma_ols
+      } else {
+        sd_above / 5
+      }
+    default_control <- list(
+      maxit = 500,
+      reltol = 1e-14,
+      parscale = c(1, 1 / t_scale, 1)
+    )
+    effective_control <- utils::modifyList(default_control, optim_control)
+    fit <- stats::optim(
+      par = c(alpha = 0, beta = 0, log_h = -log(sigma0)),
+      fn = fit_half_life_tobit_LL,
+      gr = fit_half_life_tobit_grad,
+      log_conc = y_shift,
+      time = time_c,
+      mask_blq = data$mask_blq,
+      log_lloq = lloq_shift,
+      method = "BFGS",
+      control = effective_control
+    )
+    # code 0 = converged; any other code = failure
+    if (fit$convergence != 0) {
+      rlang::warn(
+        sprintf("Tobit half-life optimization did not converge (code %s)", fit$convergence),
+        class = "pknca_warning_tobit_no_convergence"
+      )
+      return(na_ret)
+    }
+    h_hat <- exp(fit$par[["log_h"]])
+    tobit.residual <- 1 / h_hat
+    a_hat <- a0 + fit$par[["alpha"]] / h_hat
+    lambda_z <- b0 + fit$par[["beta"]] / h_hat
+  }
+
   # adj.tobit.residual uses only points at or before tlast (analogous to adj.r.squared)
   n_before_tlast <- sum(as.numeric(data$time) <= as.numeric(tlast))
   adj.tobit.residual <-
@@ -974,9 +1091,9 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     } else {
       NA_real_
     }
-  lambda_z <- fit$par[["lambda_z"]]
-  clast_pred <- exp(fit$par[["log_c0"]] - lambda_z * as.numeric(tlast))
-  above_lloq_times <- data$time[!data$mask_blq]
+  # Intercept at time 0 is log_c0 = a_hat + lambda_z * t_ref; evaluating at
+  # tlast - t_ref is algebraically identical and avoids cancellation for large tlast.
+  clast_pred <- exp(a_hat - lambda_z * (as.numeric(tlast) - t_ref))
   ret <- data.frame(
     lambda.z = lambda_z,
     clast.pred = clast_pred,
@@ -989,7 +1106,7 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     adj.tobit.residual = adj.tobit.residual
   )
   # span.ratio uses only above-LLOQ time range (same as reference implementation)
-  ret$span.ratio <- diff(range(as.numeric(above_lloq_times))) / ret$half.life
+  ret$span.ratio <- diff(range(above_lloq_times)) / ret$half.life
   ret
 }
 

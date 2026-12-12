@@ -2,17 +2,21 @@
 % Please edit documentation in R/half.life.R
 \name{fit_half_life_tobit_LL}
 \alias{fit_half_life_tobit_LL}
-\title{Negative log-likelihood for Tobit half-life regression}
+\alias{fit_half_life_tobit_grad}
+\title{Negative log-likelihood and gradient for Tobit half-life regression}
 \usage{
 fit_half_life_tobit_LL(par, log_conc, time, mask_blq, log_lloq)
+
+fit_half_life_tobit_grad(par, log_conc, time, mask_blq, log_lloq)
 }
 \arguments{
-\item{par}{A 3-element numeric vector: \code{c(log_c0, lambda_z, log_resid_error)}}
+\item{par}{A 3-element numeric vector: \code{c(alpha, beta, log_h)} where
+\code{h = exp(log_h) = 1 / sigma}, \code{alpha = a * h}, and \code{beta = b * h}.}
 
 \item{log_conc}{Natural log of observed concentration (may be \code{-Inf} for
 BLQ; those values are not used when \code{mask_blq} is \code{TRUE})}
 
-\item{time}{Numeric time vector}
+\item{time}{Numeric time vector (typically centered at a reference time)}
 
 \item{mask_blq}{Logical vector; \code{TRUE} where the observation is below the
 LLOQ}
@@ -20,12 +24,18 @@ LLOQ}
 \item{log_lloq}{Natural log of the lower limit of quantification}
 }
 \value{
-The negative sum of the log-likelihood (a scalar)
+For \code{fit_half_life_tobit_LL()}, the negative sum of the
+log-likelihood (a scalar).  For \code{fit_half_life_tobit_grad()}, a length-3
+numeric vector of partial derivatives with respect to \code{par}.
 }
 \description{
-Helper function used by \code{fit_half_life_tobit()} via \code{\link[stats:optim]{stats::optim()}}.
-For observations above the LLOQ, the normal density contributes to the
-likelihood.  For censored (BLQ) observations, the normal CDF up to the
+Helper functions used by \code{fit_half_life_tobit()} via \code{\link[stats:optim]{stats::optim()}}.
+Parameterized in Olsen's (1978) coordinates \code{alpha = a / sigma},
+\code{beta = b / sigma}, and \code{h = 1 / sigma} (passed as \code{log_h = log(h)} so
+\code{h > 0} is unconstrained), where the mean log-concentration is
+\code{a - b * time}.  In \verb{(alpha, beta, h)} the Tobit log-likelihood is globally
+concave.  For observations above the LLOQ, the normal density contributes to
+the likelihood; for censored (BLQ) observations, the normal CDF up to the
 LLOQ contributes.
 }
 \seealso{

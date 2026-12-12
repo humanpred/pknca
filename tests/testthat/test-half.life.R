@@ -440,7 +440,7 @@ test_that("manual Tobit half-life rejects fewer than 2 distinct above-LLOQ times
     tlast = 2
   )
   attr(expected_three, "method") <- "Lambda z: Manual selection"
-  expect_equal(res_three, expected_three, tolerance = 1e-3)
+  expect_equal(res_three, expected_three, tolerance = 1e-8)
   expect_null(attr(res_three, "exclude"))
 })
 
@@ -822,35 +822,159 @@ test_that("tobit half-life has an exclude message when no span has lambda.z > 0 
 # ---- Tobit half-life tests ----
 
 test_that("fit_half_life_tobit_LL returns correct negative log-likelihood", {
-  # All above-LLOQ: result should match dnorm log-likelihood
+  # All above-LLOQ in Olsen coordinates: alpha = a / sigma, beta = b / sigma, log_h = -log(sigma)
   log_conc <- log(c(1, 0.5, 0.25))
   time <- c(0, 1, 2)
   mask_blq <- c(FALSE, FALSE, FALSE)
   log_lloq <- rep(log(0.01), 3)
-  # par: log_c0 = log(1) = 0, lambda_z = log(2), log_resid_error = log(0.01)
-  par <- c(log_c0 = 0, lambda_z = log(2), log_resid_error = log(0.01))
+  a <- 0
+  b <- log(2)
+  sigma <- 0.01
+  h <- 1 / sigma
+  par <- c(alpha = a * h, beta = b * h, log_h = log(h))
   ll <- PKNCA:::fit_half_life_tobit_LL(par, log_conc, time, mask_blq, log_lloq)
-  est <- par[["log_c0"]] - par[["lambda_z"]] * time
-  expected_ll <- -sum(dnorm(log_conc, mean = est, sd = exp(par[["log_resid_error"]]), log = TRUE))
-  expect_equal(ll, expected_ll)
+  est <- a - b * time
+  expected_ll <- -sum(dnorm(log_conc, mean = est, sd = sigma, log = TRUE))
+  expect_equal(ll, expected_ll, tolerance = 1e-12)
 })
 
 test_that("fit_half_life_tobit_LL handles BLQ observations", {
-  # One BLQ observation: should use pnorm for that point
-  log_conc <- c(log(1), log(0.5), -Inf)  # third is BLQ
+  # One BLQ observation: uses pnorm for the censored point
+  log_conc <- c(log(1), log(0.5), -Inf)
   time <- c(0, 1, 2)
   lloq_val <- 0.3
   mask_blq <- c(FALSE, FALSE, TRUE)
   log_lloq <- rep(log(lloq_val), 3)
-  par <- c(log_c0 = 0, lambda_z = log(2), log_resid_error = log(0.1))
+  a <- 0
+  b <- log(2)
+  sigma <- 0.1
+  h <- 1 / sigma
+  par <- c(alpha = a * h, beta = b * h, log_h = log(h))
   ll <- PKNCA:::fit_half_life_tobit_LL(par, log_conc, time, mask_blq, log_lloq)
-  est <- par[["log_c0"]] - par[["lambda_z"]] * time
-  sd_val <- exp(par[["log_resid_error"]])
+  est <- a - b * time
   expected_ll <- -(
-    sum(dnorm(log_conc[!mask_blq], mean = est[!mask_blq], sd = sd_val, log = TRUE)) +
-    sum(pnorm(log_lloq[mask_blq], mean = est[mask_blq], sd = sd_val, log.p = TRUE))
+    sum(dnorm(log_conc[!mask_blq], mean = est[!mask_blq], sd = sigma, log = TRUE)) +
+    sum(pnorm(log_lloq[mask_blq], mean = est[mask_blq], sd = sigma, log.p = TRUE))
   )
-  expect_equal(ll, expected_ll)
+  expect_equal(ll, expected_ll, tolerance = 1e-12)
+})
+
+test_that("fit_half_life_tobit_grad matches central finite differences with and without censoring", {
+  fd_grad <- function(par, log_conc, time, mask_blq, log_lloq, eps = 1e-6) {
+    out <- numeric(length(par))
+    for (j in seq_along(par)) {
+      step <- numeric(length(par))
+      step[j] <- eps
+      f_plus <- PKNCA:::fit_half_life_tobit_LL(par + step, log_conc, time, mask_blq, log_lloq)
+      f_minus <- PKNCA:::fit_half_life_tobit_LL(par - step, log_conc, time, mask_blq, log_lloq)
+      out[j] <- (f_plus - f_minus) / (2 * eps)
+    }
+    stats::setNames(out, names(par))
+  }
+
+  par_grid <- list(
+    c(alpha = 0.5, beta = 0.2, log_h = 0.0),
+    c(alpha = -1.2, beta = 0.7, log_h = log(5)),
+    c(alpha = 3.0, beta = -0.3, log_h = log(0.4)),
+    c(alpha = 0.0, beta = 1.5, log_h = log(20))
+  )
+
+  # Uncensored data
+  time_u <- c(-2, -1, 0, 1, 2)
+  log_conc_u <- c(1.1, 0.5, -0.1, -0.8, -1.3)
+  mask_u <- rep(FALSE, 5)
+  log_lloq_u <- rep(log(0.05), 5)
+  for (par in par_grid) {
+    g_ana <- PKNCA:::fit_half_life_tobit_grad(par, log_conc_u, time_u, mask_u, log_lloq_u)
+    g_fd <- fd_grad(par, log_conc_u, time_u, mask_u, log_lloq_u)
+    expect_equal(g_ana, g_fd, tolerance = 1e-6)
+  }
+
+  # Mixed uncensored and censored data (with varying LLOQ)
+  time_m <- c(-2, -1, 0, 1, 2, 3)
+  log_conc_m <- c(1.5, 0.9, 0.2, -0.4, -Inf, -Inf)
+  mask_m <- c(FALSE, FALSE, FALSE, FALSE, TRUE, TRUE)
+  log_lloq_m <- log(c(0.5, 0.5, 0.5, 0.5, 0.6, 0.3))
+  for (par in par_grid) {
+    g_ana <- PKNCA:::fit_half_life_tobit_grad(par, log_conc_m, time_m, mask_m, log_lloq_m)
+    g_fd <- fd_grad(par, log_conc_m, time_m, mask_m, log_lloq_m)
+    expect_equal(g_ana, g_fd, tolerance = 1e-6)
+  }
+
+  # All censored data
+  mask_c <- rep(TRUE, 3)
+  time_c <- c(-1, 0, 1)
+  log_conc_c <- rep(-Inf, 3)
+  log_lloq_c <- log(c(0.5, 0.4, 0.3))
+  for (par in par_grid[1:2]) {
+    g_ana <- PKNCA:::fit_half_life_tobit_grad(par, log_conc_c, time_c, mask_c, log_lloq_c)
+    g_fd <- fd_grad(par, log_conc_c, time_c, mask_c, log_lloq_c)
+    expect_equal(g_ana, g_fd, tolerance = 1e-6)
+  }
+
+  # Far lower tail (z < -60) uses asymptotic expansion cleanly and matches FD
+  par_tail <- c(alpha = 0.0, beta = 0.0, log_h = log(50))
+  g_tail <- PKNCA:::fit_half_life_tobit_grad(
+    par_tail,
+    log_conc = c(0.1, -0.1, -Inf),
+    time = c(-1, 0, 1),
+    mask_blq = c(FALSE, FALSE, TRUE),
+    log_lloq = c(-2, -2, -1.5)
+  )
+  g_tail_fd <- fd_grad(
+    par_tail,
+    log_conc = c(0.1, -0.1, -Inf),
+    time = c(-1, 0, 1),
+    mask_blq = c(FALSE, FALSE, TRUE),
+    log_lloq = c(-2, -2, -1.5)
+  )
+  expect_equal(g_tail, g_tail_fd, tolerance = 1e-5)
+
+  # Extreme negative z where exp(dnorm - pnorm) would cancel or return NaN
+  imr_extreme <- PKNCA:::tobit_inv_mills_ratio(c(-100, -1e10, -1e160))
+  expect_true(all(is.finite(imr_extreme)))
+  expect_equal(imr_extreme[1], 100.009998000999, tolerance = 1e-10)
+  expect_equal(imr_extreme[2], 1e10, tolerance = 1e-12)
+  expect_equal(imr_extreme[3], 1e160, tolerance = 1e-12)
+})
+
+test_that("fit_half_life_tobit_LL and grad handle degenerate inputs", {
+  par <- c(alpha = 0.5, beta = 0.2, log_h = 0)
+  # Empty vectors
+  expect_equal(
+    PKNCA:::fit_half_life_tobit_LL(par, numeric(0), numeric(0), logical(0), numeric(0)),
+    0
+  )
+  expect_equal(
+    PKNCA:::fit_half_life_tobit_grad(par, numeric(0), numeric(0), logical(0), numeric(0)),
+    c(alpha = 0, beta = 0, log_h = 0)
+  )
+  # Single uncensored point
+  expect_equal(
+    PKNCA:::fit_half_life_tobit_LL(par, 0.5, 0, FALSE, -2),
+    -dnorm(0, log = TRUE),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    PKNCA:::fit_half_life_tobit_grad(par, 0.5, 0, FALSE, -2),
+    c(alpha = 0, beta = 0, log_h = -1),
+    tolerance = 1e-12
+  )
+  # Overflowing and underflowing log_h
+  expect_equal(
+    PKNCA:::fit_half_life_tobit_LL(c(0, 0, 1000), 0.5, 0, FALSE, -2),
+    Inf
+  )
+  expect_equal(
+    PKNCA:::fit_half_life_tobit_LL(c(0, 0, -1000), 0.5, 0, FALSE, -2),
+    Inf
+  )
+  expect_true(all(is.na(
+    PKNCA:::fit_half_life_tobit_grad(c(0, 0, 1000), 0.5, 0, FALSE, -2)
+  )))
+  expect_true(all(is.na(
+    PKNCA:::fit_half_life_tobit_grad(c(0, 0, -1000), 0.5, 0, FALSE, -2)
+  )))
 })
 
 test_that("fit_half_life_tobit recovers known parameters (all above-LLOQ)", {
@@ -865,12 +989,199 @@ test_that("fit_half_life_tobit recovers known parameters (all above-LLOQ)", {
     mask_blq = conc < lloq
   )
   result <- PKNCA:::fit_half_life_tobit(data, tlast = 3)
-  expect_equal(result$half.life, 1, tolerance = 0.01)
-  expect_equal(result$lambda.z, log(2), tolerance = 0.01)
+  expect_equal(result$half.life, 1, tolerance = 1e-12)
+  expect_equal(result$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(result$clast.pred, 0.125, tolerance = 1e-12)
   expect_equal(result$lambda.z.n.points, 4L)
   expect_equal(result$lambda.z.n.points.blq, 0L)
-  expect_false(is.na(result$tobit.residual))
-  expect_false(is.na(result$adj.tobit.residual))
+  expect_equal(result$tobit.residual, 0)
+  expect_equal(result$adj.tobit.residual, 0)
+})
+
+test_that("fit_half_life_tobit matches OLS slope and MLE SD when no BLQ points", {
+  time <- c(0, 1, 2, 4, 8, 12)
+  conc <- c(51.4, 41.2, 38.9, 26.1, 15.8, 7.9)
+  ols <- stats::lm(log(conc) ~ time)
+  ols_lambda_z <- -unname(stats::coef(ols)[[2]])
+  ols_sigma_mle <- sqrt(mean(stats::residuals(ols)^2))
+  ols_clast_pred <- exp(unname(stats::predict(ols, newdata = data.frame(time = 12))))
+
+  data <- data.frame(
+    log_conc = log(conc),
+    time = time,
+    log_lloq = rep(log(0.1), length(time)),
+    mask_blq = rep(FALSE, length(time))
+  )
+  fit <- PKNCA:::fit_half_life_tobit(data, tlast = 12)
+  expect_equal(fit$lambda.z, ols_lambda_z, tolerance = 1e-6)
+  expect_equal(fit$tobit.residual, ols_sigma_mle, tolerance = 1e-6)
+  expect_equal(fit$clast.pred, ols_clast_pred, tolerance = 1e-6)
+
+  # Through pk.calc.half.life() with manual selection
+  res_man <- pk.calc.half.life(
+    conc = conc, time = time, lloq = 0.1,
+    hl_method = "tobit", manually.selected.points = TRUE
+  )
+  expect_equal(res_man$lambda.z, ols_lambda_z, tolerance = 1e-6)
+  expect_equal(res_man$tobit.residual, ols_sigma_mle, tolerance = 1e-6)
+  expect_equal(res_man$clast.pred, ols_clast_pred, tolerance = 1e-6)
+})
+
+test_that("Tobit half-life is invariant to time shifts of 0, 100, and 500 h", {
+  base_time <- 0:5
+  conc_exact <- 100 * exp(-0.2 * base_time)
+  conc_noisy <- conc_exact * exp(c(0.03, -0.04, 0.02, -0.01, 0.03, -0.03))
+  ols_noisy <- stats::lm(log(conc_noisy) ~ base_time)
+  expected_noisy_lz <- -unname(stats::coef(ols_noisy)[[2]])
+
+  for (shift in c(0, 100, 500)) {
+    t_shifted <- base_time + shift
+    # Noiseless exponential data
+    res_exact <- pk.calc.half.life(
+      conc = conc_exact, time = t_shifted, lloq = 0.01,
+      hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3
+    )
+    expect_equal(res_exact$lambda.z, 0.2, tolerance = 1e-6)
+    expect_equal(res_exact$half.life, log(2) / 0.2, tolerance = 1e-6)
+    expect_equal(res_exact$clast.pred, conc_exact[length(conc_exact)], tolerance = 1e-6)
+
+    # Noisy data (exercises BFGS optimization at late times)
+    res_noisy <- pk.calc.half.life(
+      conc = conc_noisy, time = t_shifted, lloq = 0.01,
+      hl_method = "tobit", manually.selected.points = TRUE
+    )
+    expect_equal(res_noisy$lambda.z, expected_noisy_lz, tolerance = 1e-6)
+  }
+})
+
+test_that("Tobit half-life on censored data matches an independent Nelder-Mead reference", {
+  # Independent MLE via Nelder-Mead in (a, b, log_sigma) on centred time
+  ref_tobit_mle <- function(conc, time, lloq, start_par) {
+    mask_blq <- conc < lloq
+    log_conc <- log(pmax(conc, 0))
+    log_lloq <- log(lloq)
+    t_ref <- mean(time[!mask_blq])
+    t_c <- time - t_ref
+    nll <- function(p) {
+      a <- p[1]
+      b <- p[2]
+      sigma <- exp(p[3])
+      mu <- a - b * t_c
+      -(
+        sum(stats::dnorm(log_conc[!mask_blq], mean = mu[!mask_blq], sd = sigma, log = TRUE)) +
+        sum(stats::pnorm(log_lloq[mask_blq], mean = mu[mask_blq], sd = sigma, log.p = TRUE))
+      )
+    }
+    opt <- stats::optim(
+      par = start_par,
+      fn = nll,
+      method = "Nelder-Mead",
+      control = list(maxit = 10000, reltol = 1e-14)
+    )
+    list(
+      convergence = opt$convergence,
+      a = opt$par[1],
+      lambda.z = opt$par[2],
+      tobit.residual = exp(opt$par[3]),
+      t_ref = t_ref
+    )
+  }
+
+  # Censored profile with noisy above-LLOQ observations and 2 terminal BLQs
+  time_1 <- c(0, 2, 4, 6, 8, 10, 12)
+  conc_1 <- c(20.4, 13.1, 8.9, 5.2, 3.8, 0, 0)
+  lloq_1 <- rep(2.5, length(time_1))
+  ref_1 <- ref_tobit_mle(conc_1, time_1, lloq_1, c(log(8), 0.2, log(0.1)))
+  expect_equal(ref_1$convergence, 0L)
+
+  res_1 <- pk.calc.half.life(
+    conc = conc_1, time = time_1, lloq = lloq_1,
+    hl_method = "tobit", manually.selected.points = TRUE
+  )
+  expect_equal(res_1$lambda.z, ref_1$lambda.z, tolerance = 1e-6)
+  expect_equal(res_1$half.life, log(2) / ref_1$lambda.z, tolerance = 1e-6)
+  expect_equal(res_1$tobit.residual, ref_1$tobit.residual, tolerance = 1e-6)
+  expect_equal(
+    res_1$clast.pred,
+    exp(ref_1$a - ref_1$lambda.z * (8 - ref_1$t_ref)),
+    tolerance = 1e-6
+  )
+
+  # Same censored profile shifted by +500 h gives identical estimates
+  res_1_shift <- pk.calc.half.life(
+    conc = conc_1, time = time_1 + 500, lloq = lloq_1,
+    hl_method = "tobit", manually.selected.points = TRUE
+  )
+  expect_equal(res_1_shift$lambda.z, ref_1$lambda.z, tolerance = 1e-6)
+  expect_equal(res_1_shift$tobit.residual, ref_1$tobit.residual, tolerance = 1e-6)
+  expect_equal(res_1_shift$clast.pred, res_1$clast.pred, tolerance = 1e-6)
+
+  # 2 above-LLOQ points + 2 BLQ points (0 OLS residual df, finite interior MLE)
+  time_2 <- c(0, 1, 2, 3)
+  conc_2 <- c(1, 0.5, 0, 0)
+  lloq_2 <- rep(0.1, 4)
+  ref_2 <- ref_tobit_mle(conc_2, time_2, lloq_2, c(-0.4, 1.2, log(0.3)))
+  expect_equal(ref_2$convergence, 0L)
+  res_2 <- pk.calc.half.life(
+    conc = conc_2, time = time_2, lloq = lloq_2,
+    hl_method = "tobit", manually.selected.points = TRUE
+  )
+  expect_equal(res_2$lambda.z, ref_2$lambda.z, tolerance = 1e-6)
+  expect_equal(res_2$tobit.residual, ref_2$tobit.residual, tolerance = 1e-6)
+})
+
+test_that("fit_half_life_tobit handles empty, single-point, and exact 2-point inputs", {
+  # Empty data frame
+  empty_df <- data.frame(
+    log_conc = numeric(0),
+    time = numeric(0),
+    log_lloq = numeric(0),
+    mask_blq = logical(0)
+  )
+  expect_warning(
+    res_empty <- PKNCA:::fit_half_life_tobit(empty_df, tlast = NA_real_),
+    class = "pknca_warning_tobit_too_few_points"
+  )
+  expect_true(is.na(res_empty$lambda.z))
+  expect_true(is.na(res_empty$lambda.z.time.first))
+  expect_equal(res_empty$lambda.z.n.points, 0L)
+
+  # Single above-LLOQ point
+  one_df <- data.frame(
+    log_conc = log(1),
+    time = 1,
+    log_lloq = log(0.1),
+    mask_blq = FALSE
+  )
+  expect_warning(
+    res_one <- PKNCA:::fit_half_life_tobit(one_df, tlast = 1),
+    class = "pknca_warning_tobit_too_few_points"
+  )
+  expect_true(is.na(res_one$lambda.z))
+
+  # 2 above-LLOQ points with no BLQ (no OLS residual SD; exact boundary MLE)
+  two_df <- data.frame(
+    log_conc = log(c(1, 0.5)),
+    time = c(0, 1),
+    log_lloq = log(c(0.1, 0.1)),
+    mask_blq = c(FALSE, FALSE)
+  )
+  expect_no_warning(res_two <- PKNCA:::fit_half_life_tobit(two_df, tlast = 1))
+  expect_equal(res_two$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_two$tobit.residual, 0)
+  expect_true(is.na(res_two$adj.tobit.residual))
+
+  # Noiseless 3 above-LLOQ points + compatible BLQ strictly below the line
+  comp_df <- data.frame(
+    log_conc = c(log(c(1, 0.5, 0.25)), -Inf, -Inf),
+    time = 0:4,
+    log_lloq = rep(log(0.2), 5),
+    mask_blq = c(FALSE, FALSE, FALSE, TRUE, TRUE)
+  )
+  expect_no_warning(res_comp <- PKNCA:::fit_half_life_tobit(comp_df, tlast = 2))
+  expect_equal(res_comp$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_comp$tobit.residual, 0)
+  expect_equal(res_comp$lambda.z.n.points.blq, 2L)
 })
 
 test_that("fit_half_life_tobit returns NA with warning on too few above-LLOQ points", {
@@ -933,8 +1244,8 @@ test_that("pk.calc.half.life hl_method='tobit' matches log-linear when no BLQ", 
     allow.tmax.in.half.life = TRUE,
     min.hl.points = 3
   )
-  expect_equal(result_tobit$half.life, result_ll$half.life, tolerance = 0.05)
-  expect_equal(result_tobit$lambda.z, result_ll$lambda.z, tolerance = 0.05)
+  expect_equal(result_tobit$half.life, result_ll$half.life, tolerance = 1e-8)
+  expect_equal(result_tobit$lambda.z, result_ll$lambda.z, tolerance = 1e-8)
   # Tobit-specific columns present
   expect_false(is.na(result_tobit$tobit.residual))
   expect_false(is.na(result_tobit$lambda.z.n.points.blq))
@@ -3707,7 +4018,7 @@ test_that("pk.calc.half.life() with check = FALSE drops NA conc/time in auto and
     )
   )
   expect_equal(res_t_auto_na, res_t_auto_clean)
-  expect_equal(res_t_auto_na$half.life, 1, tolerance = 1e-5)
+  expect_equal(res_t_auto_na$half.life, 1, tolerance = 1e-12)
   expect_equal(res_t_auto_na$lambda.z.n.points, 6L)
   expect_equal(res_t_auto_na$lambda.z.n.points.blq, 2L)
 
@@ -3724,7 +4035,7 @@ test_that("pk.calc.half.life() with check = FALSE drops NA conc/time in auto and
     )
   )
   expect_equal(res_t_man_na, res_t_man_clean)
-  expect_equal(res_t_man_na$half.life, 1, tolerance = 1e-5)
+  expect_equal(res_t_man_na$half.life, 1, tolerance = 1e-12)
   expect_equal(res_t_man_na$lambda.z.n.points, 6L)
   expect_equal(res_t_man_na$lambda.z.n.points.blq, 2L)
 })
@@ -4319,7 +4630,7 @@ test_that("pk.calc.half.life hl_method='tobit' handles NA lloq for measured and 
       hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3
     )
   )
-  expect_equal(res_predose$lambda.z, log(2), tolerance = 1e-3)
+  expect_equal(res_predose$lambda.z, log(2), tolerance = 1e-8)
   expect_equal(res_predose$lambda.z.n.points, 4L)
 
   # Manual selection with NA lloq: measured kept, BLQ dropped with warning
@@ -4332,7 +4643,7 @@ test_that("pk.calc.half.life hl_method='tobit' handles NA lloq for measured and 
     class = "pknca_warning_tobit_lloq_na",
     regexp = "Leaving 1 BLQ observation"
   )
-  expect_equal(res_manual$lambda.z, log(2), tolerance = 1e-3)
+  expect_equal(res_manual$lambda.z, log(2), tolerance = 1e-8)
   expect_equal(res_manual$lambda.z.n.points, 4L)
   expect_equal(res_manual$lambda.z.n.points.blq, 0L)
 
@@ -4417,8 +4728,8 @@ test_that("pk.nca() runs Tobit half-life with a PKNCAconc lloq column holding pa
   expect_no_warning(
     res_meas <- as.data.frame(suppressMessages(pk.nca(o_data_meas)))
   )
-  expect_equal(res_meas$PPORRES[res_meas$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-3)
-  expect_equal(res_meas$PPORRES[res_meas$PPTESTCD == "half.life"], 1, tolerance = 1e-3)
+  expect_equal(res_meas$PPORRES[res_meas$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-8)
+  expect_equal(res_meas$PPORRES[res_meas$PPTESTCD == "half.life"], 1, tolerance = 1e-8)
   expect_equal(res_meas$PPORRES[res_meas$PPTESTCD == "lambda.z.n.points"], 4)
   expect_equal(res_meas$PPORRES[res_meas$PPTESTCD == "lambda.z.n.points.blq"], 0)
 
@@ -4440,8 +4751,8 @@ test_that("pk.nca() runs Tobit half-life with a PKNCAconc lloq column holding pa
     class = "pknca_warning_tobit_lloq_na",
     regexp = "Leaving 1 BLQ observation"
   )
-  expect_equal(res_blq$PPORRES[res_blq$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-3)
-  expect_equal(res_blq$PPORRES[res_blq$PPTESTCD == "half.life"], 1, tolerance = 1e-3)
+  expect_equal(res_blq$PPORRES[res_blq$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-8)
+  expect_equal(res_blq$PPORRES[res_blq$PPTESTCD == "half.life"], 1, tolerance = 1e-8)
   expect_equal(res_blq$PPORRES[res_blq$PPTESTCD == "lambda.z.n.points"], 4)
   expect_equal(res_blq$PPORRES[res_blq$PPTESTCD == "lambda.z.n.points.blq"], 0)
 
@@ -4463,7 +4774,7 @@ test_that("pk.nca() runs Tobit half-life with a PKNCAconc lloq column holding pa
   expect_no_warning(
     res_imp <- as.data.frame(suppressMessages(pk.nca(o_data_imp)))
   )
-  expect_equal(res_imp$PPORRES[res_imp$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-3)
+  expect_equal(res_imp$PPORRES[res_imp$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-8)
 })
 
 test_that("pk.calc.half.life() accepts units inputs in log-linear and Tobit methods", {
