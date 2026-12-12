@@ -6,7 +6,9 @@
 #' considered identical.
 #'
 #' If more than the allowed settings change, then a full recalculation will
-#' occur.
+#' occur.  A full recalculation also occurs when the intervals request a
+#' secondary parameter (see `vignette("v09-secondary-parameters")`), because
+#' it reads results from another group:  a change to either group changes it.
 #'
 #' This function is typically used with Shiny apps which may repeat analyses
 #' with small changes (e.g. point exclusion).
@@ -31,6 +33,13 @@ update.PKNCAresults <- function(object, data, ...) {
     rlang::warn(
       "Full recalculation: changes detected in data other than source concentration or dose data",
       class = "pknca_warning_full_recalculation"
+    )
+    return(pk.nca(data))
+  }
+  if (length(interval_requested_secondary(data$intervals)) > 0) {
+    rlang::inform(
+      "Full recalculation: secondary parameters read results from other groups",
+      class = "pknca_message_full_recalculation_secondary"
     )
     return(pk.nca(data))
   }

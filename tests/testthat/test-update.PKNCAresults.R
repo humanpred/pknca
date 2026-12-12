@@ -289,3 +289,74 @@ test_that("unify_factor_join_keys gives factor keys one set of levels", {
     data.frame(g = ord(c("a", "b"), c("a", "b")), v = c(1, NA), w = 2:3)
   )
 })
+
+test_that("update() recalculates everything when a secondary parameter is requested", {
+  # Subject 1's oral f.inf.obs reads the IV aucinf.obs of another group, so a
+  # change to the oral concentrations alone cannot be recalculated on its own.
+  t_short <- c(0, 1, 2, 4, 8)
+  t_long <- c(0, 1, 2, 4, 8, 16, 32, 48)
+  k <- log(2) / 10
+  d_conc_f <-
+    rbind(
+      data.frame(subject = 1, treatment = "iv", time = t_short, conc = 100 * exp(-k * t_short)),
+      data.frame(
+        subject = 1, treatment = "oral", time = t_long,
+        conc = c(0, 20, 25 * exp(-k * (t_long[-(1:2)] - 2)))
+      ),
+      data.frame(subject = 2, treatment = "iv", time = t_long, conc = 100 * exp(-k * t_long)),
+      data.frame(
+        subject = 2, treatment = "oral", time = t_long,
+        conc = c(0, 30, 40 * exp(-k * (t_long[-(1:2)] - 2)))
+      )
+    )
+  d_dose_f <-
+    expand.grid(subject = 1:2, treatment = c("iv", "oral"), stringsAsFactors = FALSE)
+  d_dose_f$time <- 0
+  d_dose_f$dose <- 100
+  d_dose_f$route <- ifelse(d_dose_f$treatment == "iv", "intravascular", "extravascular")
+
+  intervals_f <-
+    interval_add_secondary(
+      data.frame(
+        treatment = c("iv", "oral"),
+        start = 0, end = Inf,
+        half.life = TRUE, span.ratio = TRUE, aucinf.obs = TRUE, aucpext.inf.obs = TRUE
+      ),
+      param = "f.inf.obs",
+      reference = data.frame(treatment = "iv")
+    )
+  o_data_f <-
+    PKNCAdata(
+      PKNCAconc(d_conc_f, conc ~ time | treatment + subject),
+      PKNCAdose(d_dose_f, dose ~ time | treatment + subject, route = "route"),
+      intervals = intervals_f
+    )
+  res <- suppressWarnings(pk.nca(o_data_f))
+  d_conc_2 <- d_conc_f
+  d_conc_2$conc[d_conc_2$subject == 1 & d_conc_2$treatment == "oral" & d_conc_2$time == 48] <- 1
+  o_data_2 <-
+    PKNCAdata(
+      PKNCAconc(d_conc_2, conc ~ time | treatment + subject),
+      PKNCAdose(d_dose_f, dose ~ time | treatment + subject, route = "route"),
+      intervals = intervals_f
+    )
+  expect_message(
+    res_update <- suppressWarnings(update(res, o_data_2)),
+    class = "pknca_message_full_recalculation_secondary"
+  )
+  res_full <- suppressWarnings(pk.nca(o_data_2))
+  expect_equal(as.data.frame(res_update), as.data.frame(res_full))
+  expect_equal(res_update$secondary_links, res_full$secondary_links)
+  f_before <- as.data.frame(res)
+  f_after <- as.data.frame(res_update)
+  f1_before <- f_before$PPORRES[f_before$PPTESTCD == "f.inf.obs" & f_before$subject == 1]
+  f1_after <- f_after$PPORRES[f_after$PPTESTCD == "f.inf.obs" & f_after$subject == 1]
+  expect_false(isTRUE(all.equal(f1_before, f1_after)))
+  # The links of the recalculated results carry a later exclusion
+  d_excl <- as.data.frame(exclude(res_update, FUN = exclude_nca_span.ratio()))
+  expect_match(
+    d_excl$exclude[d_excl$PPTESTCD == "f.inf.obs" & d_excl$subject == 1],
+    "Reference aucinf.obs (treatment=iv, 0-Inf): span.ratio < 2",
+    fixed = TRUE
+  )
+})
