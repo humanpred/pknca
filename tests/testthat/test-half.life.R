@@ -2900,7 +2900,9 @@ test_that("a dose exactly at the interval end does not bound the interval's half
   expect_equal(res$lambda.z.n.points, 10)
   expect_equal(res$half.life, 1, tolerance = 1e-12)
 
-  # A single dose solely at the interval end (48 h) also imposes no bound on [24, 48].
+  # A single dose solely at the interval end (48 h) also imposes no bound on
+  # [24, 48]:  the fit starts at tmax (relative time 2), the default rule, and
+  # would have no points if the dose at 48 h counted.
   o_dose_end_only <- PKNCAdose(
     data.frame(subject = 1, dose = 100, time = 48, duration = 0),
     dose ~ time | subject,
@@ -3024,5 +3026,30 @@ test_that("the latest end of any dose in the interval bounds the half-life, not 
   expect_equal(res$lambda.z.time.first, 11)
   expect_equal(res$lambda.z.time.last, 13)
   expect_equal(res$lambda.z.n.points, 3)
+  expect_equal(res$half.life, 1, tolerance = 1e-12)
+})
+
+test_that("a dose still running at the start bounds the half-life of an interval to Inf", {
+  times <- 24:36
+  concs <- ifelse(times < 26, 50 + 25 * (times - 24), 100 * 2^(-(times - 26)))
+  o_conc <- PKNCAconc(
+    data.frame(subject = 1, time = times, conc = concs),
+    conc ~ time | subject
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 20, duration = 6),
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = "duration"
+  )
+  o_nca <- pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 24, end = Inf, half.life = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  ))
+  res <- as.data.frame(o_nca, out_format = "wide")
+  expect_equal(res$lambda.z.time.first, 3)
+  expect_equal(res$lambda.z.time.last, 12)
+  expect_equal(res$lambda.z.n.points, 10)
   expect_equal(res$half.life, 1, tolerance = 1e-12)
 })

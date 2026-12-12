@@ -3446,3 +3446,11 @@ test_that("hl_doses_before_end() selects doses starting before the end on the in
     list(time.dose = NA_real_, duration.dose = NA_real_)
   )
 })
+
+test_that("hl_doses_before_end() refuses a duration that does not match the doses", {
+  expect_error(
+    hl_doses_before_end(time.dose = c(0, 12, 24), duration.dose = c(1, 2), start = 0, end = 48),
+    class = "pknca_error_hl_dose_duration_length",
+    regexp = "length 1 or the length of time.dose \\(3\\), not 2"
+  )
+})

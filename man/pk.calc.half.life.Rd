@@ -209,7 +209,10 @@ When \code{time.dose} is given, no point at or before the end of the last dose
 drug is still entering the body.  Automatic selection drops those points;
 manual selection raises a \code{pknca_error_halflife_manual_before_end_of_dose}
 error if any point that would enter the fit lies at or before that time.
-\code{tmax} and \code{tlast}, when not supplied, are computed from the data before the
+Through \code{\link[=pk.nca]{pk.nca()}}, \code{time.dose} and \code{duration.dose} are every dose of the
+group that starts before the interval end, including a dose (such as an
+infusion) that started before the interval and is still running at its
+start.  \code{tmax} and \code{tlast}, when not supplied, are computed from the data before the
 end-of-dose filter so that a direct call agrees with \code{\link[=pk.nca]{pk.nca()}}.
 }
 \references{
