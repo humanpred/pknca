@@ -308,8 +308,9 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
   }
 
   if (is_tobit) {
-    # For Tobit: build a parallel data set keeping BLQ observations.
-    # Only remove NA concentrations/times; do not drop BLQ values.
+    # For Tobit: build a parallel data set keeping BLQ observations.  Only
+    # missing concentrations and times are removed; a zero or negative
+    # concentration is below the LLOQ, so it is a censored observation.
     lloq_vec <- if (length(lloq) == 1) rep(as.numeric(lloq), length(conc)) else as.numeric(lloq)
     keep_tobit <- !is.na(conc) & !is.na(time)
     data_tobit <- data.frame(
@@ -319,7 +320,9 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     )
     data_tobit$mask_blq <- data_tobit$conc < data_tobit$lloq
     data_tobit$log_lloq  <- log(data_tobit$lloq)
-    data_tobit$log_conc  <- log(data_tobit$conc)  # -Inf for 0; mask_blq governs usage
+    # -Inf for a concentration at or below zero; mask_blq governs usage
+    data_tobit$log_conc <-
+      ifelse(data_tobit$conc > 0, log(pmax(data_tobit$conc, 0)), -Inf)
     # No half-life point may lie at or before the end of the last dose, because
     # the drug is still entering the body.
     data_tobit <-

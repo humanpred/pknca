@@ -3407,3 +3407,224 @@ test_that("max.hl.points <= min.hl.points is ignored under manual selection", {
   )
   expect_equal(res_single$half.life, NA_real_)
 })
+
+test_that("pk.calc.half.life() with check = FALSE drops NA conc/time in auto and manual selection", {
+  conc_clean <- c(16, 4, 2, 1)
+  time_clean <- c(0, 2, 3, 4)
+  conc_with_na <- c(16, NA_real_, 4, 2, 1, 7)
+  time_with_na <- c(0, 1, 2, 3, 4, NA_real_)
+
+  # Log-linear automatic selection
+  expect_no_warning(
+    res_ll_auto_clean <- pk.calc.half.life(
+      conc = conc_clean, time = time_clean,
+      allow.tmax.in.half.life = TRUE, check = FALSE
+    )
+  )
+  expect_no_warning(
+    res_ll_auto_na <- pk.calc.half.life(
+      conc = conc_with_na, time = time_with_na,
+      allow.tmax.in.half.life = TRUE, check = FALSE
+    )
+  )
+  expect_equal(res_ll_auto_na, res_ll_auto_clean)
+  expect_equal(res_ll_auto_na$half.life, 1, tolerance = 1e-12)
+  expect_equal(res_ll_auto_na$lambda.z.n.points, 4L)
+
+  # Log-linear manual selection
+  expect_no_warning(
+    res_ll_man_clean <- pk.calc.half.life(
+      conc = conc_clean, time = time_clean,
+      manually.selected.points = TRUE, check = FALSE
+    )
+  )
+  expect_no_warning(
+    res_ll_man_na <- pk.calc.half.life(
+      conc = conc_with_na, time = time_with_na,
+      manually.selected.points = TRUE, check = FALSE
+    )
+  )
+  expect_equal(res_ll_man_na, res_ll_man_clean)
+  expect_equal(res_ll_man_na$half.life, 1, tolerance = 1e-12)
+  expect_equal(res_ll_man_na$lambda.z.n.points, 4L)
+
+  # Tobit automatic and manual selection (retaining BLQ zeros)
+  conc_t_clean <- c(16, 4, 2, 1, 0, 0)
+  time_t_clean <- c(0, 2, 3, 4, 5, 6)
+  conc_t_na <- c(16, NA_real_, 4, 2, 1, 0, 0, 7)
+  time_t_na <- c(0, 1, 2, 3, 4, 5, 6, NA_real_)
+
+  expect_no_warning(
+    res_t_auto_clean <- pk.calc.half.life(
+      conc = conc_t_clean, time = time_t_clean, lloq = 0.5,
+      hl_method = "tobit", allow.tmax.in.half.life = TRUE, check = FALSE
+    )
+  )
+  expect_no_warning(
+    res_t_auto_na <- pk.calc.half.life(
+      conc = conc_t_na, time = time_t_na, lloq = 0.5,
+      hl_method = "tobit", allow.tmax.in.half.life = TRUE, check = FALSE
+    )
+  )
+  expect_equal(res_t_auto_na, res_t_auto_clean)
+  expect_equal(res_t_auto_na$half.life, 1, tolerance = 1e-5)
+  expect_equal(res_t_auto_na$lambda.z.n.points, 6L)
+  expect_equal(res_t_auto_na$lambda.z.n.points.blq, 2L)
+
+  expect_no_warning(
+    res_t_man_clean <- pk.calc.half.life(
+      conc = conc_t_clean, time = time_t_clean, lloq = 0.5,
+      hl_method = "tobit", manually.selected.points = TRUE, check = FALSE
+    )
+  )
+  expect_no_warning(
+    res_t_man_na <- pk.calc.half.life(
+      conc = conc_t_na, time = time_t_na, lloq = 0.5,
+      hl_method = "tobit", manually.selected.points = TRUE, check = FALSE
+    )
+  )
+  expect_equal(res_t_man_na, res_t_man_clean)
+  expect_equal(res_t_man_na$half.life, 1, tolerance = 1e-5)
+  expect_equal(res_t_man_na$lambda.z.n.points, 6L)
+  expect_equal(res_t_man_na$lambda.z.n.points.blq, 2L)
+})
+
+test_that("pk.calc.half.life() drops negative concentrations before log() without warning", {
+  # Log-linear automatic and manual selection with check = FALSE
+  conc_clean <- c(16, 4, 2, 1)
+  time_clean <- c(0, 2, 3, 4)
+  conc_neg <- c(16, -2, 4, 2, -0.5, 1)
+  time_neg <- c(0, 1, 2, 3, 3.5, 4)
+
+  expect_no_warning(
+    res_ll_auto <- pk.calc.half.life(
+      conc = conc_neg, time = time_neg,
+      allow.tmax.in.half.life = TRUE, check = FALSE
+    )
+  )
+  expect_equal(
+    res_ll_auto,
+    pk.calc.half.life(
+      conc = conc_clean, time = time_clean,
+      allow.tmax.in.half.life = TRUE, check = FALSE
+    )
+  )
+  expect_equal(res_ll_auto$half.life, 1, tolerance = 1e-12)
+  expect_equal(res_ll_auto$lambda.z.n.points, 4L)
+
+  expect_no_warning(
+    res_ll_man <- pk.calc.half.life(
+      conc = conc_neg, time = time_neg,
+      manually.selected.points = TRUE, check = FALSE
+    )
+  )
+  expect_equal(
+    res_ll_man,
+    pk.calc.half.life(
+      conc = conc_clean, time = time_clean,
+      manually.selected.points = TRUE, check = FALSE
+    )
+  )
+  expect_equal(res_ll_man$half.life, 1, tolerance = 1e-12)
+  expect_equal(res_ll_man$lambda.z.n.points, 4L)
+
+  # Tobit automatic and manual selection with check = FALSE:  a negative
+  # concentration is below the LLOQ, so it is the same censored observation as
+  # a zero at that time, and log() gives no warning.
+  conc_t_neg <- c(16, 8, -2, 2, 1, -0.5, 0)
+  conc_t_zero <- c(16, 8, 0, 2, 1, 0, 0)
+  time_t <- 0:6
+  for (manual in c(FALSE, TRUE)) {
+    expect_no_warning(
+      res_t_neg <- pk.calc.half.life(
+        conc = conc_t_neg, time = time_t, lloq = 0.5,
+        hl_method = "tobit", allow.tmax.in.half.life = TRUE,
+        manually.selected.points = manual, check = FALSE
+      )
+    )
+    res_t_zero <- pk.calc.half.life(
+      conc = conc_t_zero, time = time_t, lloq = 0.5,
+      hl_method = "tobit", allow.tmax.in.half.life = TRUE,
+      manually.selected.points = manual, check = FALSE
+    )
+    expect_equal(res_t_neg, res_t_zero)
+    expect_equal(res_t_neg$lambda.z.n.points.blq, 3L)
+  }
+})
+
+test_that("pk.calc.half.life() with check = FALSE handles degenerate NA and negative inputs", {
+  # All-negative concentrations:  dropped for log-linear, and all below the
+  # LLOQ (censored) for Tobit, which then has no point above it to start from.
+  expect_warning(
+    res_ll_auto_neg <- pk.calc.half.life(
+      conc = c(-2, -1), time = c(0, 1), check = FALSE
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_ll_auto_neg$half.life, NA_real_)
+
+  expect_warning(
+    res_ll_man_neg <- pk.calc.half.life(
+      conc = c(-2, -1), time = c(0, 1),
+      manually.selected.points = TRUE, check = FALSE
+    ),
+    class = "pknca_warning_no_halflife_data"
+  )
+  expect_equal(res_ll_man_neg$half.life, NA_real_)
+
+  expect_warning(
+    res_t_auto_neg <- pk.calc.half.life(
+      conc = c(-2, -1), time = c(0, 1), lloq = 0.5,
+      hl_method = "tobit", check = FALSE
+    ),
+    class = "pknca_warning_halflife_too_few_points_tobit"
+  )
+  expect_equal(res_t_auto_neg$half.life, NA_real_)
+
+  expect_warning(
+    res_t_man_neg <- pk.calc.half.life(
+      conc = c(-2, -1), time = c(0, 1), lloq = 0.5,
+      hl_method = "tobit", manually.selected.points = TRUE, check = FALSE
+    ),
+    class = "pknca_warning_tobit_too_few_points"
+  )
+  expect_equal(res_t_man_neg$half.life, NA_real_)
+
+  # Empty and all-NA inputs under Tobit manual selection
+  expect_warning(
+    res_t_man_empty <- pk.calc.half.life(
+      conc = numeric(0), time = numeric(0), lloq = 0.5,
+      hl_method = "tobit", manually.selected.points = TRUE, check = FALSE
+    ),
+    class = "pknca_warning_no_halflife_data_tobit"
+  )
+  expect_equal(res_t_man_empty$half.life, NA_real_)
+
+  expect_warning(
+    res_t_man_na <- pk.calc.half.life(
+      conc = c(NA_real_, NA_real_), time = c(0, 1), lloq = 0.5,
+      hl_method = "tobit", manually.selected.points = TRUE, check = FALSE
+    ),
+    class = "pknca_warning_no_halflife_data_tobit"
+  )
+  expect_equal(res_t_man_na$half.life, NA_real_)
+
+  # Single point under check = FALSE (positive and negative)
+  expect_warning(
+    res_t_single_neg <- pk.calc.half.life(
+      conc = -1, time = 1, lloq = 0.5,
+      hl_method = "tobit", manually.selected.points = TRUE, check = FALSE
+    ),
+    class = "pknca_warning_tobit_too_few_points"
+  )
+  expect_equal(res_t_single_neg$half.life, NA_real_)
+
+  expect_warning(
+    res_t_single_pos <- pk.calc.half.life(
+      conc = 5, time = 1, lloq = 0.5,
+      hl_method = "tobit", manually.selected.points = TRUE, check = FALSE
+    ),
+    class = "pknca_warning_tobit_too_few_points"
+  )
+  expect_equal(res_t_single_pos$half.life, NA_real_)
+})
