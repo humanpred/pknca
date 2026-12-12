@@ -8,6 +8,17 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* When rows of the intervals that differ only in their imputation method split
+  an interval (for example, `aucinf.obs` with `impute = "start_conc0"` and
+  `half.life` without imputation), the results keep the imputation column, as
+  if it were named in the `keep_interval_cols` option, so that each method's
+  results stay apart (in `summary()` too) even when their values agree.
+
+* `PKNCAconc()` and `PKNCAdose()` refuse a grouping column named for another
+  grouping column or an NCA parameter followed by `_ref` or `_ref_vary` (for
+  example, `subject_ref` with `subject`), because those names hold the
+  secondary-parameter links (`pknca_error_group_col_ref_reserved`).
+
 * `pk.nca()`, and so `as_PKNCAresults()` on a `PKNCAdata` object, stops with an
   error (`pknca_error_no_results`) when it calculates no results:  when there
   are no intervals (a zero-row table given with `set_intervals()` or assigned
@@ -1755,9 +1766,8 @@ the generated intervals:
   range of the half-life fit for each group and interval so that the fitted
   line can be drawn or predicted from.  Times are given on the same scale as
   the concentration data rather than relative to the interval start.  An
-  interval split into rows that differ only in their imputation gives one fit;
-  when the imputation changed the fit, `pknca_error_halflife_fit_ambiguous`
-  asks for the imputation column in the `keep_interval_cols` option (#342).
+  interval without a half-life has a row with an `NA` fit, and an interval
+  split by imputation method has a fit for each method (#342).
 
 * A new function `get_halflife_curve()` interpolates and extrapolates
   concentrations along the half-life fit.  Give `tout` for specific times or

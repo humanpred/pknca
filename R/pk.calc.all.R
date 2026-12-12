@@ -26,6 +26,14 @@
 #' intervals, or no group gives any results, `pk.nca()` stops with an error of
 #' class `pknca_error_no_results`.
 #'
+#' An interval can be given in several rows of the intervals that differ only
+#' in their imputation method (for example, `aucinf.obs` with
+#' `impute = "start_conc0"` and `half.life` with no imputation).  Each method
+#' gives its own results, even when the values agree, so the results keep the
+#' imputation column (as if it were named in the `keep_interval_cols` option)
+#' to tell them apart, and [summary.PKNCAresults()] summarizes each method
+#' separately.
+#'
 #' @param data A PKNCAdata object
 #' @param verbose Indicate, by `message()`, the current state of calculation.
 #' @returns A `PKNCAresults` object.
@@ -96,6 +104,12 @@ pk_nca_run <- function(data, verbose=FALSE) {
       )
     tmp_options[names(r2_factors)] <- r2_factors
     data$options <- tmp_options
+    # An interval split by imputation method gives results for each method, and
+    # the results name the method so that they stay apart (in summary() too).
+    impute_split_col <- impute_split_column(data$intervals, data$impute)
+    if (length(impute_split_col) > 0L) {
+      data$options$keep_interval_cols <- union(data$options$keep_interval_cols, impute_split_col)
+    }
     # A working copy: reference intervals gain the source parameters their links
     # need.  The PKNCAresults below keeps the user's own `data`, so the
     # expansion never becomes visible in `x$data$intervals`.

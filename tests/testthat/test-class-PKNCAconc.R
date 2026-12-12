@@ -914,3 +914,24 @@ test_that("frac_unbound accepts a column or a constant and validates its values"
     class = "pknca_error_frac_unbound_group_name"
   )
 })
+
+test_that("PKNCAconc() refuses grouping columns named for linkage columns", {
+  d <- data.frame(subject = 1, subject_ref = 1, time = 0:2, conc = c(1, 2, 1))
+  expect_error(
+    PKNCAconc(d, conc ~ time | subject + subject_ref),
+    regexp = "Rename: subject_ref$",
+    class = "pknca_error_group_col_ref_reserved"
+  )
+  d$aucinf.obs_ref_vary <- "a"
+  expect_error(
+    PKNCAconc(d, conc ~ time | aucinf.obs_ref_vary / subject),
+    regexp = "Rename: aucinf.obs_ref_vary$",
+    class = "pknca_error_group_col_ref_reserved"
+  )
+  # Without a matching group column or parameter, the name is an ordinary group
+  d$site_ref <- "x"
+  expect_equal(
+    PKNCAconc(d, conc ~ time | site_ref + subject)$columns$groups$group_vars,
+    c("site_ref", "subject")
+  )
+})
