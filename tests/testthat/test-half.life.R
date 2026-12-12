@@ -3129,3 +3129,281 @@ test_that("the r-squared factors combine global options and the options argument
   )
   expect_equal(PKNCA.options(), before)
 })
+
+test_that("pk.calc.half.life(hl_method = NULL) uses options and PKNCA.options()", {
+  conc <- c(10, 5, 2.5, 1.25, 0, 0)
+  time <- 0:5
+  lloq <- 1.0
+  ll_cols <- c(
+    "lambda.z", "r.squared", "adj.r.squared", "lambda.z.corrxy",
+    "lambda.z.time.first", "lambda.z.time.last", "lambda.z.n.points",
+    "clast.pred", "half.life", "span.ratio", "tmax", "tlast"
+  )
+  tobit_cols <- c(
+    "lambda.z", "lambda.z.time.first", "lambda.z.time.last",
+    "lambda.z.n.points", "lambda.z.n.points.blq", "clast.pred",
+    "half.life", "span.ratio", "tobit.residual", "adj.tobit.residual",
+    "tmax", "tlast"
+  )
+
+  # Default global option ("log-linear"): both omitted and explicit NULL use log-linear
+  res_missing_default <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq, allow.tmax.in.half.life = TRUE
+  )
+  res_null_default <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq, hl_method = NULL,
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_named(res_missing_default, ll_cols)
+  expect_named(res_null_default, ll_cols)
+  expect_equal(res_null_default$lambda.z.n.points, 4L)
+  expect_equal(res_null_default$half.life, 1, tolerance = 1e-12)
+  expect_equal(res_null_default, res_missing_default)
+
+  # options = list(hl_method = "tobit"): both omitted and explicit NULL use Tobit
+  res_missing_opts <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq,
+    options = list(hl_method = "tobit"),
+    allow.tmax.in.half.life = TRUE
+  )
+  res_null_opts <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq,
+    hl_method = NULL,
+    options = list(hl_method = "tobit"),
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_named(res_missing_opts, tobit_cols)
+  expect_named(res_null_opts, tobit_cols)
+  expect_equal(res_null_opts$lambda.z.n.points, 6L)
+  expect_equal(res_null_opts$lambda.z.n.points.blq, 2L)
+  expect_equal(res_null_opts$half.life, 1, tolerance = 1e-6)
+  expect_equal(res_null_opts, res_missing_opts)
+
+  # Explicit argument overrides options
+  res_explicit_ll <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq,
+    hl_method = "log-linear",
+    options = list(hl_method = "tobit"),
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_named(res_explicit_ll, ll_cols)
+  expect_equal(res_explicit_ll$lambda.z.n.points, 4L)
+  expect_equal(res_explicit_ll$half.life, 1, tolerance = 1e-12)
+
+  # Global PKNCA.options(hl_method = "tobit") is respected by both omitted and NULL
+  initial_options <- PKNCA.options()
+  on.exit(assign("options", initial_options, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(hl_method = "tobit")
+
+  res_missing_global <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq, allow.tmax.in.half.life = TRUE
+  )
+  res_null_global <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq, hl_method = NULL,
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_named(res_missing_global, tobit_cols)
+  expect_named(res_null_global, tobit_cols)
+  expect_equal(res_null_global$lambda.z.n.points, 6L)
+  expect_equal(res_null_global$lambda.z.n.points.blq, 2L)
+  expect_equal(res_null_global$half.life, 1, tolerance = 1e-6)
+  expect_equal(res_null_global, res_missing_global)
+
+  # options = list(hl_method = "log-linear") overrides global Tobit when hl_method = NULL
+  res_opts_over_global <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq,
+    hl_method = NULL,
+    options = list(hl_method = "log-linear"),
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_named(res_opts_over_global, ll_cols)
+  expect_equal(res_opts_over_global$lambda.z.n.points, 4L)
+
+  # Explicit hl_method = "log-linear" overrides global Tobit
+  res_arg_over_global <- pk.calc.half.life(
+    conc = conc, time = time, hl_method = "log-linear",
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_named(res_arg_over_global, ll_cols)
+  expect_equal(res_arg_over_global$lambda.z.n.points, 4L)
+})
+
+test_that("pk.calc.half.life() validates hl_method and handles degenerate inputs with hl_method = NULL", {
+  conc <- c(10, 5, 2.5, 1.25)
+  time <- 0:3
+  expect_error(
+    pk.calc.half.life(conc = conc, time = time, hl_method = "invalid"),
+    regexp = 'should be one of "log-linear", "tobit"'
+  )
+  expect_error(
+    pk.calc.half.life(conc = conc, time = time, hl_method = 1),
+    regexp = "hl_method"
+  )
+  expect_error(
+    pk.calc.half.life(conc = conc, time = time, hl_method = NA_character_),
+    regexp = "hl_method"
+  )
+  expect_error(
+    pk.calc.half.life(conc = conc, time = time, hl_method = c("log-linear", "tobit")),
+    regexp = "hl_method"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = conc, time = time, hl_method = NULL,
+      options = list(hl_method = "invalid")
+    ),
+    regexp = 'should be one of "log-linear", "tobit"'
+  )
+
+  # Degenerate inputs with hl_method = NULL and Tobit option still use Tobit
+  tobit_cols <- c(
+    "lambda.z", "lambda.z.time.first", "lambda.z.time.last",
+    "lambda.z.n.points", "lambda.z.n.points.blq", "clast.pred",
+    "half.life", "span.ratio", "tobit.residual", "adj.tobit.residual",
+    "tmax", "tlast"
+  )
+  expect_warning(
+    res_empty <- pk.calc.half.life(
+      conc = numeric(0), time = numeric(0), lloq = 0.1,
+      hl_method = NULL, options = list(hl_method = "tobit"), check = FALSE
+    ),
+    class = "pknca_warning_halflife_too_few_points_tobit"
+  )
+  expect_named(res_empty, tobit_cols)
+  expect_equal(res_empty$half.life, NA_real_)
+
+  expect_warning(
+    res_na <- pk.calc.half.life(
+      conc = c(NA_real_, NA_real_), time = c(0, 1), lloq = 0.1,
+      hl_method = NULL, options = list(hl_method = "tobit"), check = FALSE
+    ),
+    class = "pknca_warning_halflife_too_few_points_tobit"
+  )
+  expect_named(res_na, tobit_cols)
+  expect_equal(res_na$half.life, NA_real_)
+
+  expect_warning(
+    res_single <- pk.calc.half.life(
+      conc = 5, time = 1, lloq = 0.1,
+      hl_method = NULL, options = list(hl_method = "tobit")
+    ),
+    class = "pknca_warning_halflife_too_few_points_tobit"
+  )
+  expect_named(res_single, tobit_cols)
+  expect_equal(res_single$half.life, NA_real_)
+})
+
+test_that("max.hl.points <= min.hl.points is ignored under manual selection", {
+  conc <- c(10, 5, 2.5, 1.25)
+  time <- 0:3
+
+  # Automatic selection still errors for equal or reversed bounds, both methods
+  expect_error(
+    pk.calc.half.life(conc = conc, time = time, min.hl.points = 3, max.hl.points = 3),
+    class = "pknca_error_max_hl_points_not_above_min"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = c(conc, 0), time = 0:4, lloq = 1.0, hl_method = "tobit",
+      min.hl.points = 5, max.hl.points = 4
+    ),
+    class = "pknca_error_max_hl_points_not_above_min"
+  )
+
+  # Manual selection (log-linear): max == min and max < min succeed without error
+  res_eq <- pk.calc.half.life(
+    conc = conc, time = time,
+    manually.selected.points = TRUE,
+    min.hl.points = 3, max.hl.points = 3
+  )
+  expect_equal(res_eq$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_eq$half.life, 1, tolerance = 1e-12)
+  expect_equal(res_eq$lambda.z.n.points, 4L)
+  expect_equal(res_eq$r.squared, 1, tolerance = 1e-12)
+
+  res_lt <- pk.calc.half.life(
+    conc = conc, time = time,
+    manually.selected.points = TRUE,
+    min.hl.points = 5, max.hl.points = 4
+  )
+  expect_equal(res_lt$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_lt$half.life, 1, tolerance = 1e-12)
+  expect_equal(res_lt$lambda.z.n.points, 4L)
+
+  # Same when passed through options or global PKNCA.options()
+  res_opts <- pk.calc.half.life(
+    conc = conc, time = time,
+    manually.selected.points = TRUE,
+    options = list(min.hl.points = 5, max.hl.points = 4)
+  )
+  expect_equal(res_opts, res_lt)
+
+  initial_options <- PKNCA.options()
+  on.exit(assign("options", initial_options, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(min.hl.points = 5, max.hl.points = 4)
+  res_global <- pk.calc.half.life(
+    conc = conc, time = time,
+    manually.selected.points = TRUE
+  )
+  expect_equal(res_global, res_lt)
+  PKNCA.options(default = TRUE)
+
+  # Manual selection (Tobit): max < min succeeds and returns Tobit columns
+  res_tobit <- pk.calc.half.life(
+    conc = c(conc, 0, 0), time = 0:5, lloq = 1.0,
+    hl_method = "tobit",
+    manually.selected.points = TRUE,
+    min.hl.points = 5, max.hl.points = 4
+  )
+  expect_equal(res_tobit$half.life, 1, tolerance = 1e-6)
+  expect_equal(res_tobit$lambda.z.n.points, 6L)
+  expect_equal(res_tobit$lambda.z.n.points.blq, 2L)
+  expect_null(res_tobit$r.squared)
+
+  # Through pk.nca() with include_half.life and min.hl.points >= max.hl.points
+  d_conc <- data.frame(
+    subject = 1,
+    time = 0:4,
+    conc = c(20, 10, 5, 2.5, 1.25),
+    include_hl = c(FALSE, TRUE, TRUE, TRUE, TRUE)
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject, include_half.life = "include_hl"),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(min.hl.points = 5, max.hl.points = 4)
+  )
+  res_nca <- as.data.frame(suppressMessages(pk.nca(o_data)), out_format = "wide")
+  expect_equal(res_nca$half.life, 1, tolerance = 1e-12)
+  expect_equal(res_nca$lambda.z.n.points, 4)
+
+  # Degenerate inputs under manual selection with max.hl.points <= min.hl.points
+  expect_warning(
+    res_empty <- pk.calc.half.life(
+      conc = numeric(0), time = numeric(0),
+      manually.selected.points = TRUE,
+      min.hl.points = 5, max.hl.points = 4, check = FALSE
+    ),
+    class = "pknca_warning_no_halflife_data"
+  )
+  expect_equal(res_empty$half.life, NA_real_)
+
+  expect_warning(
+    res_na <- pk.calc.half.life(
+      conc = c(NA_real_, NA_real_), time = c(0, 1),
+      manually.selected.points = TRUE,
+      min.hl.points = 5, max.hl.points = 4, check = FALSE
+    ),
+    class = "pknca_warning_no_halflife_data"
+  )
+  expect_equal(res_na$half.life, NA_real_)
+
+  expect_warning(
+    res_single <- pk.calc.half.life(
+      conc = 5, time = 1,
+      manually.selected.points = TRUE,
+      min.hl.points = 5, max.hl.points = 4
+    ),
+    class = "pknca_warning_adjr2_2points"
+  )
+  expect_equal(res_single$half.life, NA_real_)
+})

@@ -1648,7 +1648,8 @@ the generated intervals:
 * New `tmin` parameter.
 
 * `pk.calc.half.life()` now supports Tobit regression for half-life estimation
-  via `hl_method = "tobit"`.  Tobit regression treats BLQ observations as
+  via `hl_method = "tobit"` (`hl_method` defaults to `NULL`, using `options` or
+  `PKNCA.options("hl_method")`).  Tobit regression treats BLQ observations as
   left-censored rather than discarding them, which generally improves half-life
   accuracy when some measurements are below the LLOQ.  The new `lloq` argument
   (required for Tobit) accepts a scalar or per-observation vector.  New PKNCA
@@ -1682,12 +1683,12 @@ the generated intervals:
 
 * Two new options limit automatic half-life point selection, as the "Lambda Z
   Rules for Best Fit" of Phoenix WinNonlin do:  `max.hl.points` is the most
-  points a fit may use (`Inf`, the default, for no limit; it must be more than
-  `min.hl.points`), and `min.hl.start.time` is the earliest time a fit may start
-  (0, the default, for no restriction; within `pk.nca()` it is the time since
-  the start of the interval).  Both are also arguments of
-  `pk.calc.half.life()`, apply to the log-linear and Tobit methods, and are
-  ignored for manually selected points.  Suggested by @bachapman (#638)
+  points a fit may use (`Inf`, the default, for no limit; under automatic
+  selection it must be more than `min.hl.points`), and `min.hl.start.time` is
+  the earliest time a fit may start (0, the default, for no restriction; within
+  `pk.nca()` it is the time since the start of the interval).  Both are also
+  arguments of `pk.calc.half.life()`, apply to the log-linear and Tobit methods,
+  and are ignored for manually selected points.  Suggested by @bachapman (#638)
 
 * A new function `get_halflife_fit()` gives the slope, intercept, and time
   range of the half-life fit for each group and interval so that the fitted
