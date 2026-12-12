@@ -435,7 +435,7 @@ test_that("manual Tobit half-life rejects fewer than 2 distinct above-LLOQ times
     half.life = 2 / 3,
     span.ratio = 1.5,
     tobit.residual = log(2) / sqrt(6),
-    adj.tobit.residual = log(2) / (2 * sqrt(6)),
+    adj.tobit.residual = log(2) / sqrt(3),
     tmax = 1,
     tlast = 2
   )
@@ -1284,21 +1284,19 @@ test_that("pk.calc.half.life hl_method='tobit' includes BLQ points and improves 
 })
 
 test_that("pk.calc.half.life hl_method='tobit' lambda.z.n.points counts all (including BLQ)", {
-  conc_obs <- c(1, 0.5, 0, 0)  # last two are BLQ
-  time <- c(0, 1, 2, 3)
+  conc_obs <- c(2, 1, 0.5, 0, 0)  # 3 above-LLOQ and 2 BLQ
+  time <- 0:4
   lloq <- 0.1
 
   result <- pk.calc.half.life(
     conc = conc_obs, time = time, lloq = lloq,
     hl_method = "tobit",
     allow.tmax.in.half.life = TRUE,
-    min.hl.points = 2
+    min.hl.points = 3
   )
-  # lambda.z.n.points should be >= 3 (includes BLQ points)
-  expect_gte(result$lambda.z.n.points, 3L)
-  expect_gte(result$lambda.z.n.points.blq, 1L)
-  expect_equal(result$lambda.z.n.points.blq + (result$lambda.z.n.points - result$lambda.z.n.points.blq),
-               result$lambda.z.n.points)
+  # lambda.z.n.points includes both above-LLOQ and BLQ points
+  expect_equal(result$lambda.z.n.points, 5L)
+  expect_equal(result$lambda.z.n.points.blq, 2L)
 })
 
 test_that("pk.calc.half.life hl_method='tobit' warns with too few above-LLOQ points", {
@@ -1460,24 +1458,22 @@ test_that("pk.calc.half.life drops explicit tmax/tlast when no concentration var
 })
 
 test_that("pk.calc.half.life tobit uses allow.tmax.in.half.life=FALSE", {
-  # Line 356: dfK_all = data_tobit[time > tmax, ] (strict >)
-  # Use data where tmax is at time=1 (last above-LLOQ point before a BLQ)
-  # so that excluding vs. including tmax flips whether min.hl.points is met.
-  conc <- c(0, 2, 1, 0)
-  time <- 0:3
+  # Use data where tmax is at time=1 so excluding vs. including tmax flips
+  # whether min.hl.points is met.
+  conc <- c(0, 4, 2, 1, 0)
+  time <- 0:4
   lloq <- 0.1
-  # FALSE (strict >): keep time > 1 → only conc=1 at time 2 is above-LLOQ
-  # → 1 point < min.hl.points=2 → pknca_warning_halflife_too_few_points_tobit warning
+  # FALSE (strict >): keep time > 1 -> only 2 above-LLOQ points < min.hl.points=3
   expect_warning(
     pk.calc.half.life(conc, time, lloq = lloq, hl_method = "tobit",
-                      allow.tmax.in.half.life = FALSE, min.hl.points = 2),
+                      allow.tmax.in.half.life = FALSE, min.hl.points = 3),
     class = "pknca_warning_halflife_too_few_points_tobit"
   )
-  # TRUE (>=): keep time >= 1 → conc=2 and conc=1 both above-LLOQ
-  # → 2 points meets min.hl.points=2 → fitting succeeds
+  # TRUE (>=): keep time >= 1 -> 3 above-LLOQ points meets min.hl.points=3 -> fits
   result_true <- pk.calc.half.life(conc, time, lloq = lloq, hl_method = "tobit",
-                                   allow.tmax.in.half.life = TRUE, min.hl.points = 2)
+                                   allow.tmax.in.half.life = TRUE, min.hl.points = 3)
   expect_false(is.na(result_true$lambda.z))
+  expect_equal(result_true$lambda.z.n.points, 4L)
 })
 
 test_that("pk.calc.half.life tobit with time.dose filters data_tobit", {
@@ -5203,4 +5199,195 @@ test_that("pk.calc.half.life() refuses a units argument when its reference has n
     pk.calc.half.life(units::set_units(conc, "ng/mL"), units::set_units(time, "hr"), tmax = 1),
     pk.calc.half.life(conc, time, tmax = 1)
   )
+})
+
+test_that("adj.tobit.residual uses sqrt((n - 1) / (n - 2)) for n = 3, n = 10, and NA for n = 2", {
+  # n = 3: residuals (0.1, -0.2, 0.1) are orthogonal to 1 and time, so OLS/Tobit
+  # MLE SD is sqrt(0.02) and adj.tobit.residual = sqrt(0.02) * sqrt(2 / 1) = 0.2.
+  t3 <- c(1, 2, 3)
+  y3 <- c(0, -1, -2) + c(0.1, -0.2, 0.1)
+  d3 <- data.frame(
+    log_conc = y3,
+    time = t3,
+    log_lloq = rep(log(1e-6), 3),
+    mask_blq = rep(FALSE, 3)
+  )
+  fit3 <- PKNCA:::fit_half_life_tobit(d3, tlast = 3)
+  expect_equal(fit3$tobit.residual, sqrt(0.02), tolerance = 1e-7)
+  expect_equal(fit3$adj.tobit.residual, 0.2, tolerance = 1e-7)
+
+  # n = 10: symmetric residuals orthogonal to 1 and time, so sigma_mle = sqrt(0.008)
+  # and adj.tobit.residual = sqrt(0.008) * sqrt(9 / 8) = sqrt(0.009).
+  t10 <- 0:9
+  e10 <- c(0.1, -0.1, -0.1, 0.1, 0, 0, 0.1, -0.1, -0.1, 0.1)
+  y10 <- -0.5 * t10 + e10
+  d10 <- data.frame(
+    log_conc = y10,
+    time = t10,
+    log_lloq = rep(log(1e-6), 10),
+    mask_blq = rep(FALSE, 10)
+  )
+  fit10 <- PKNCA:::fit_half_life_tobit(d10, tlast = 9)
+  expect_equal(fit10$tobit.residual, sqrt(0.008), tolerance = 1e-7)
+  expect_equal(fit10$adj.tobit.residual, sqrt(0.009), tolerance = 1e-7)
+
+  # n = 2 at or before tlast (with BLQ points after tlast so sigma > 0): adj.tobit.residual is NA
+  d2_blq <- data.frame(
+    log_conc = c(log(c(1, 0.5)), -Inf, -Inf),
+    time = 0:3,
+    log_lloq = rep(log(0.1), 4),
+    mask_blq = c(FALSE, FALSE, TRUE, TRUE)
+  )
+  fit2_blq <- PKNCA:::fit_half_life_tobit(d2_blq, tlast = 1)
+  expect_true(is.finite(fit2_blq$tobit.residual))
+  expect_true(is.na(fit2_blq$adj.tobit.residual))
+})
+
+test_that("fit_half_life_tobit() and pk.calc.half.life() handle tlast = NA", {
+  # 3 above-LLOQ points + 1 BLQ point: with tlast = 2, n = 3 (factor sqrt(2));
+  # with tlast = NA, all 4 window points are counted (factor sqrt(3/2)).
+  t_blq <- c(0, 1, 2, 3)
+  c_blq <- c(10, 4.5, 2.6, 0)
+  d_blq <- data.frame(
+    log_conc = log(pmax(c_blq, 0)),
+    time = t_blq,
+    log_lloq = rep(log(1), 4),
+    mask_blq = c_blq < 1
+  )
+  fit_tlast2 <- PKNCA:::fit_half_life_tobit(d_blq, tlast = 2)
+  fit_tlast_na <- PKNCA:::fit_half_life_tobit(d_blq, tlast = NA_real_)
+  expect_equal(fit_tlast_na$lambda.z, fit_tlast2$lambda.z, tolerance = 1e-12)
+  expect_equal(fit_tlast_na$tobit.residual, fit_tlast2$tobit.residual, tolerance = 1e-12)
+  expect_equal(
+    fit_tlast_na$adj.tobit.residual,
+    fit_tlast2$tobit.residual * sqrt(3 / 2),
+    tolerance = 1e-12
+  )
+  expect_true(is.na(fit_tlast_na$clast.pred))
+
+  # Through pk.calc.half.life() with explicit tlast = NA
+  res_tlast_na <- pk.calc.half.life(
+    conc = c_blq,
+    time = t_blq,
+    tlast = NA_real_,
+    lloq = 1,
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE,
+    min.hl.points = 3
+  )
+  expect_equal(res_tlast_na$lambda.z, fit_tlast_na$lambda.z, tolerance = 1e-12)
+  expect_equal(res_tlast_na$adj.tobit.residual, fit_tlast_na$adj.tobit.residual, tolerance = 1e-12)
+  expect_true(is.na(res_tlast_na$clast.pred))
+  expect_null(attr(res_tlast_na, "exclude"))
+})
+
+test_that("Tobit selection uses adj.tobit.residual rather than raw tobit.residual", {
+  # On times 1..4 with log_conc = (-0.5 + 0.35, -1.0 + 0.1, -1.5 - 0.2, -2.0 + 0.1):
+  # - 3-point window (times 2..4): raw sigma = sqrt(0.02) = 0.141421, adj = 0.200000
+  # - 4-point window (times 1..4): raw sigma = sqrt(0.0241875) = 0.155523, adj = sqrt(0.03628125) = 0.190476
+  # Raw residual favors the 3-point window, whereas adj.tobit.residual selects the 4-point window.
+  t_diff <- c(1, 2, 3, 4)
+  y_diff <- c(-0.5 + 0.35, -1.0 + 0.1, -1.5 - 0.2, -2.0 + 0.1)
+  c_diff <- exp(y_diff)
+
+  d4 <- data.frame(log_conc = y_diff, time = t_diff, log_lloq = rep(log(1e-6), 4), mask_blq = rep(FALSE, 4))
+  d3 <- d4[-1, , drop = FALSE]
+  fit4 <- PKNCA:::fit_half_life_tobit(d4, tlast = 4)
+  fit3 <- PKNCA:::fit_half_life_tobit(d3, tlast = 4)
+
+  expect_equal(fit3$tobit.residual, sqrt(0.02), tolerance = 1e-7)
+  expect_equal(fit4$tobit.residual, sqrt(0.0241875), tolerance = 1e-7)
+  expect_lt(fit3$tobit.residual, fit4$tobit.residual)
+  expect_equal(fit3$adj.tobit.residual, 0.2, tolerance = 1e-7)
+  expect_equal(fit4$adj.tobit.residual, sqrt(0.03628125), tolerance = 1e-7)
+  expect_lt(fit4$adj.tobit.residual, fit3$adj.tobit.residual)
+
+  res <- pk.calc.half.life(
+    conc = c_diff,
+    time = t_diff,
+    lloq = 1e-6,
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE,
+    min.hl.points = 3,
+    tobit_n_points_penalty = 0
+  )
+  expect_equal(res$lambda.z.n.points, 4L)
+  expect_equal(res$lambda.z.time.first, 1)
+  expect_equal(res$adj.tobit.residual, sqrt(0.03628125), tolerance = 1e-7)
+})
+
+test_that("positive tobit_n_points_penalty favors a larger window than penalty 0", {
+  # On times 1..4 with log_conc = (-0.5 + 0.45, -1.0 + 0.1, -1.5 - 0.2, -2.0 + 0.1):
+  # - 3-point window: adj = 0.200000; criterion at penalty 0.5 = 0.2 / sqrt(3) = 0.115470
+  # - 4-point window: adj = 0.212794; criterion at penalty 0.5 = 0.212794 / sqrt(4) = 0.106397
+  # Penalty 0 selects 3 points; penalty 0.5 selects 4 points.
+  t_pen <- c(1, 2, 3, 4)
+  y_pen <- c(-0.5 + 0.45, -1.0 + 0.1, -1.5 - 0.2, -2.0 + 0.1)
+  c_pen <- exp(y_pen)
+
+  res_p0 <- pk.calc.half.life(
+    conc = c_pen,
+    time = t_pen,
+    lloq = 1e-6,
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE,
+    min.hl.points = 3,
+    tobit_n_points_penalty = 0
+  )
+  res_p05 <- pk.calc.half.life(
+    conc = c_pen,
+    time = t_pen,
+    lloq = 1e-6,
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE,
+    min.hl.points = 3,
+    tobit_n_points_penalty = 0.5
+  )
+  expect_equal(res_p0$lambda.z.n.points, 3L)
+  expect_equal(res_p0$lambda.z.time.first, 2)
+  expect_equal(res_p05$lambda.z.n.points, 4L)
+  expect_equal(res_p05$lambda.z.time.first, 1)
+})
+
+test_that("Tobit windows with NA adj.tobit.residual cannot be selected, and ties prefer larger windows", {
+  # Only 2 points at or before tlast -> adj.tobit.residual is NA -> excluded
+  res_two <- pk.calc.half.life(
+    conc = c(1, 0.5, 0, 0),
+    time = 0:3,
+    lloq = 0.1,
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE,
+    min.hl.points = 2
+  )
+  expect_true(is.na(res_two$lambda.z))
+  expect_equal(
+    attr(res_two, "exclude"),
+    "No valid terminal phase: no Tobit span with a defined adj.tobit.residual"
+  )
+
+  # Exact exponential decay: 3-point and 4-point windows tie at adj.tobit.residual == 0,
+  # and the 2-point window (adj.tobit.residual = NA) cannot be selected -> 4-point window wins.
+  res_tie <- pk.calc.half.life(
+    conc = c(8, 4, 2, 1, 0),
+    time = 0:4,
+    lloq = 0.6,
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE,
+    min.hl.points = 2
+  )
+  expect_equal(res_tie$lambda.z.n.points, 5L)
+  expect_equal(res_tie$lambda.z.n.points.blq, 1L)
+  expect_equal(res_tie$adj.tobit.residual, 0)
+  expect_equal(res_tie$half.life, 1, tolerance = 1e-12)
+})
+
+test_that("interval registry carries formula metadata for Tobit columns and span.ratio", {
+  cols <- get.interval.cols()
+  for (nm in c("tobit.residual", "adj.tobit.residual", "lambda.z.n.points.blq")) {
+    expect_true(is.character(cols[[nm]]$formula) && nzchar(cols[[nm]]$formula), info = nm)
+    expect_true(is.character(cols[[nm]]$formula_note) && nzchar(cols[[nm]]$formula_note), info = nm)
+  }
+  expect_match(cols[["adj.tobit.residual"]]$formula, "sqrt\\{\\\\frac\\{n-1\\}\\{n-2\\}\\}")
+  expect_match(cols[["span.ratio"]]$formula_note, "tobit", ignore.case = TRUE)
+  expect_match(cols[["span.ratio"]]$formula_note, "above-LLOQ")
 })

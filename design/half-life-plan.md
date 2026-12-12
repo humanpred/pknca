@@ -115,3 +115,22 @@ Each Tobit half-life window is fitted by maximum likelihood using `stats::optim(
 - **Guards and warnings.**  `fit_half_life_tobit()` keeps its existing guards: fewer than 2 above-LLOQ points warns `pknca_warning_tobit_too_few_points` and returns an `NA` fit row; zero variability among above-LLOQ log-concentrations warns `pknca_warning_tobit_no_variability` and returns an `NA` fit row; identical above-LLOQ times fall back to `b0 = 0.1`, `sigma_ols = sd_above`, and `t_scale = 1`.
 - **Optimizer control and convergence.**  `fit_half_life_tobit()` runs `stats::optim(method = "BFGS", gr = fit_half_life_tobit_grad)` with default controls `maxit = 500`, `reltol = 1e-14`, and `parscale = c(1, 1 / t_scale, 1)`, merged with `tobit_optim_control` via `utils::modifyList()` so caller-supplied entries override the defaults.  Non-zero convergence codes emit `pknca_warning_tobit_no_convergence` and return the `NA` fit row.
 - **Back-transformation and return columns.**  From the converged optimum, `h = exp(log_h)`, `tobit.residual = 1 / h` ($\sigma$), `a = a0 + alpha / h`, `lambda.z = b0 + beta / h`, and the intercept at time 0 is `log_c0 = a + lambda.z * t_ref` (`clast.pred` is evaluated equivalently as `exp(a - lambda.z * (tlast - t_ref))` to avoid cancellation when `tlast` is large).  All returned columns and their meanings are unchanged.
+
+## 7. Tobit window selection
+
+### Decision and reason
+
+Automatic window selection for `hl_method = "tobit"` minimizes `adj.tobit.residual * n ^ (-tobit_n_points_penalty)`, where `n` is `lambda.z.n.points` (the total number of points in the candidate window, including BLQ points).
+
+- **Adjusted residual factor.**  `adj.tobit.residual` is defined as
+  $$\hat{\sigma}_{\text{Tobit,adj}} = \hat{\sigma}_{\text{Tobit}} \sqrt{\frac{n_{\text{tlast}} - 1}{n_{\text{tlast}} - 2}},$$
+  where $n_{\text{tlast}}$ is the number of points in the window at or before `tlast` (or all points in the window when `tlast` is `NA`), and is `NA` when $n_{\text{tlast}} \le 2$.  Adjusted $r^2$ applies $(n - 1) / (n - 2)$ to the unexplained-to-total variance ratio so that smaller windows are penalized for consuming degrees of freedom; because `tobit.residual` is a standard deviation rather than a variance, it takes the square root of that factor.  Since $\sqrt{(n_{\text{tlast}} - 1)/(n_{\text{tlast}} - 2)} > 1$ and decreases toward 1 as $n_{\text{tlast}}$ grows, smaller windows are inflated more strongly than larger windows.
+- **Point-count penalty semantics.**  `tobit_n_points_penalty` is constrained to be non-negative (`lower = 0` in `PKNCA.options()`) and enters the criterion as $n^{-\text{tobit\_n\_points\_penalty}}$.  Zero is neutral (selecting purely on `adj.tobit.residual`) and positive values strictly favor larger windows; the penalty never biases selection toward smaller windows.
+- **Default penalty value.**  The current default `tobit_n_points_penalty = 0` came from simulation-estimation under the earlier unadjusted-residual criterion and is being re-estimated separately as part of the Tobit manuscript work.
+- **Undefined adjusted residuals.**  Windows with `adj.tobit.residual` equal to `NA` (those with $n_{\text{tlast}} \le 2$) cannot be selected.
+
+### Behaviour
+
+- **Adjusted residual calculation.**  In `fit_half_life_tobit()`, `n_before_tlast` counts points with `time <= tlast`, or uses `nrow(data)` when `tlast` is missing/`NA` so that missing `tlast` does not error.  `adj.tobit.residual` is `tobit.residual * sqrt((n_before_tlast - 1) / (n_before_tlast - 2))` for `n_before_tlast > 2` and `NA_real_` otherwise.
+- **Window selection.**  In `pk.calc.half.life()`, candidate windows are filtered to `!is.na(lambda.z) & lambda.z > 0 & !is.na(adj.tobit.residual)`.  Among surviving windows, the minimum of `adj.tobit.residual * lambda.z.n.points ^ (-tobit_n_points_penalty)` is selected, breaking ties in favor of the largest window (`max(lambda.z.n.points)`).  When positive `lambda.z` spans exist but every candidate has `NA` `adj.tobit.residual`, the result is `NA` with `exclude = "No valid terminal phase: no Tobit span with a defined adj.tobit.residual"`.
+- **Registry metadata.**  `add.interval.col()` records LaTeX `formula` and `formula_note` metadata for `tobit.residual`, `adj.tobit.residual`, and `lambda.z.n.points.blq`, and adds a `formula_note` to `span.ratio` stating that `hl_method = "tobit"` uses only the above-LLOQ time span.

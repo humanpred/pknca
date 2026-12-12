@@ -683,3 +683,16 @@ test_that("apply_r_squared_factor_options() without checking stores any missing 
     list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.0001)
   )
 })
+
+test_that("tobit_n_points_penalty option validates non-negative values and describes the adj.tobit.residual criterion", {
+  expect_equal(PKNCA.options(tobit_n_points_penalty = 0, check = TRUE), 0)
+  expect_equal(PKNCA.options(tobit_n_points_penalty = 0.5, check = TRUE), 0.5)
+  expect_error(
+    PKNCA.options(tobit_n_points_penalty = -0.1, check = TRUE),
+    regexp = "tobit_n_points_penalty"
+  )
+  desc <- PKNCA.options.describe("tobit_n_points_penalty")
+  expect_match(desc, "adj.tobit.residual", fixed = TRUE)
+  expect_match(desc, "-tobit_n_points_penalty", fixed = TRUE)
+  expect_match(desc, "favor larger windows", fixed = TRUE)
+})

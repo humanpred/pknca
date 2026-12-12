@@ -109,8 +109,11 @@ wins).  Unlike the adjusted r-squared, the r-squared does not reward more
 points, so it generally selects fewer of them; with \code{min.hl.points = 2}
 the two-point fit has an r-squared of 1 and is therefore always selected.}
 
-\item{tobit_n_points_penalty}{The penalty exponent on the number of points
-for Tobit window selection.  See \code{\link[=PKNCA.options]{PKNCA.options()}}.}
+\item{tobit_n_points_penalty}{Non-negative exponent on the number of points
+(\code{n = lambda.z.n.points}) in the Tobit window-selection criterion
+\code{adj.tobit.residual * n ^ (-tobit_n_points_penalty)}.  Zero (the default)
+is neutral and positive values favor larger windows.  See
+\code{\link[=PKNCA.options]{PKNCA.options()}}.}
 
 \item{tobit_optim_control}{A list of control parameters passed to
 \code{\link[stats:optim]{stats::optim()}} for the Tobit fit.  See \code{\link[=PKNCA.options]{PKNCA.options()}}.}
@@ -162,8 +165,13 @@ Additional columns for \code{hl_method = "tobit"}:
 \item{lambda.z.n.points.blq}{number of BLQ points included in the fit}
 \item{tobit.residual}{estimated residual standard deviation from the
 Tobit fit (on the log-concentration scale)}
-\item{adj.tobit.residual}{adjusted Tobit residual (analogous to
-adjusted r-squared; penalizes smaller windows)}
+\item{adj.tobit.residual}{adjusted Tobit residual standard deviation,
+\code{tobit.residual * sqrt((n - 1) / (n - 2))}, where \code{n} is the number of
+window points at or before \code{tlast} (or all points in the window when
+\code{tlast} is \code{NA}), and \code{NA} when \code{n <= 2}.  Because \code{tobit.residual} is a
+standard deviation while adjusted r-squared applies \code{(n - 1) / (n - 2)}
+to a variance ratio, the standard deviation takes the square root of that
+factor, penalizing smaller windows.}
 }
 }
 \description{
@@ -195,8 +203,10 @@ the best r-squared (within \code{r.squared.factor})}
 
 For \code{hl_method = "tobit"}, BLQ observations are retained and treated as
 left-censored.  The best window is the one minimizing
-\code{tobit.residual * n ^ tobit_n_points_penalty} (default: raw \code{tobit.residual})
-among windows with \code{lambda.z > 0}, at least \code{min.hl.points} and at most
+\code{adj.tobit.residual * n ^ (-tobit_n_points_penalty)} (where \code{n} is
+\code{lambda.z.n.points}; default penalty 0 uses \code{adj.tobit.residual} directly,
+and positive values favor larger windows) among windows with \code{lambda.z > 0},
+a non-\code{NA} \code{adj.tobit.residual}, at least \code{min.hl.points} and at most
 \code{max.hl.points} above-LLOQ points, and a first point no earlier than
 \code{min.hl.start.time}.  On ties the largest window (most total points) is
 preferred.

@@ -27,8 +27,10 @@
 #'
 #' For `hl_method = "tobit"`, BLQ observations are retained and treated as
 #' left-censored.  The best window is the one minimizing
-#' `tobit.residual * n ^ tobit_n_points_penalty` (default: raw `tobit.residual`)
-#' among windows with `lambda.z > 0`, at least `min.hl.points` and at most
+#' `adj.tobit.residual * n ^ (-tobit_n_points_penalty)` (where `n` is
+#' `lambda.z.n.points`; default penalty 0 uses `adj.tobit.residual` directly,
+#' and positive values favor larger windows) among windows with `lambda.z > 0`,
+#' a non-`NA` `adj.tobit.residual`, at least `min.hl.points` and at most
 #' `max.hl.points` above-LLOQ points, and a first point no earlier than
 #' `min.hl.start.time`.  On ties the largest window (most total points) is
 #' preferred.
@@ -124,8 +126,11 @@
 #'   wins).  Unlike the adjusted r-squared, the r-squared does not reward more
 #'   points, so it generally selects fewer of them; with `min.hl.points = 2`
 #'   the two-point fit has an r-squared of 1 and is therefore always selected.
-#' @param tobit_n_points_penalty The penalty exponent on the number of points
-#'   for Tobit window selection.  See [PKNCA.options()].
+#' @param tobit_n_points_penalty Non-negative exponent on the number of points
+#'   (`n = lambda.z.n.points`) in the Tobit window-selection criterion
+#'   `adj.tobit.residual * n ^ (-tobit_n_points_penalty)`.  Zero (the default)
+#'   is neutral and positive values favor larger windows.  See
+#'   [PKNCA.options()].
 #' @param tobit_optim_control A list of control parameters passed to
 #'   [stats::optim()] for the Tobit fit.  See [PKNCA.options()].
 #' @inheritParams clean.conc.blq
@@ -164,8 +169,13 @@
 #'   \item{lambda.z.n.points.blq}{number of BLQ points included in the fit}
 #'   \item{tobit.residual}{estimated residual standard deviation from the
 #'     Tobit fit (on the log-concentration scale)}
-#'   \item{adj.tobit.residual}{adjusted Tobit residual (analogous to
-#'     adjusted r-squared; penalizes smaller windows)}
+#'   \item{adj.tobit.residual}{adjusted Tobit residual standard deviation,
+#'     `tobit.residual * sqrt((n - 1) / (n - 2))`, where `n` is the number of
+#'     window points at or before `tlast` (or all points in the window when
+#'     `tlast` is `NA`), and `NA` when `n <= 2`.  Because `tobit.residual` is a
+#'     standard deviation while adjusted r-squared applies `(n - 1) / (n - 2)`
+#'     to a variance ratio, the standard deviation takes the square root of that
+#'     factor, penalizing smaller windows.}
 #'  }
 #' @references
 #'
@@ -601,14 +611,18 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         }
         all_tobit <- do.call(rbind, tobit_fits)
 
-        # Selection criterion: tobit.residual * n_points ^ penalty
+        # Selection criterion: adj.tobit.residual * n_points ^ (-penalty)
         selection_criterion <-
-          all_tobit$tobit.residual *
-          (all_tobit$lambda.z.n.points ^ tobit_n_points_penalty)
-        valid <- !is.na(all_tobit$lambda.z) & all_tobit$lambda.z > 0
+          all_tobit$adj.tobit.residual *
+          (all_tobit$lambda.z.n.points ^ (-tobit_n_points_penalty))
+        valid <-
+          !is.na(all_tobit$lambda.z) &
+          all_tobit$lambda.z > 0 &
+          !is.na(all_tobit$adj.tobit.residual) &
+          !is.na(selection_criterion)
         if (any(valid)) {
-          min_crit <- min(selection_criterion[valid], na.rm = TRUE)
-          mask_best <- valid & !is.na(selection_criterion) & selection_criterion <= min_crit
+          min_crit <- min(selection_criterion[valid])
+          mask_best <- valid & selection_criterion <= min_crit
           if (sum(mask_best) > 1) {
             # On ties prefer the largest window (smallest j = most total points)
             mask_best <- mask_best &
@@ -618,6 +632,10 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
             common_cols <- intersect(names(ret_template), names(all_tobit))
             ret[, common_cols] <- all_tobit[mask_best, common_cols]
           }
+        } else if (any(!is.na(all_tobit$lambda.z) & all_tobit$lambda.z > 0)) {
+          # Positive lambda.z spans exist, but every candidate has NA adj.tobit.residual
+          attr(ret, "exclude") <-
+            "No valid terminal phase: no Tobit span with a defined adj.tobit.residual"
         } else {
           # No span with a positive elimination rate (or no converged fit)
           attr(ret, "exclude") <-
@@ -1083,11 +1101,18 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     lambda_z <- b0 + fit$par[["beta"]] / h_hat
   }
 
-  # adj.tobit.residual uses only points at or before tlast (analogous to adj.r.squared)
-  n_before_tlast <- sum(as.numeric(data$time) <= as.numeric(tlast))
+  # adj.tobit.residual scales the residual SD by the square root of the
+  # adjusted r-squared degrees-of-freedom factor (n - 1) / (n - 2), where n is
+  # the number of window points at or before tlast (all points when tlast is NA).
+  n_before_tlast <-
+    if (length(tlast) == 0 || is.na(tlast)) {
+      nrow(data)
+    } else {
+      sum(as.numeric(data$time) <= as.numeric(tlast), na.rm = TRUE)
+    }
   adj.tobit.residual <-
     if (n_before_tlast > 2) {
-      tobit.residual * (n_before_tlast - 2) / (n_before_tlast - 1)
+      tobit.residual * sqrt((n_before_tlast - 1) / (n_before_tlast - 2))
     } else {
       NA_real_
     }
@@ -1269,7 +1294,8 @@ add.interval.col("span.ratio",
                  depends="half.life",
                  pptestcd_cdisc="LAMZSPN",
                  pptest_cdisc="Lambda z Span",
-                 formula="$\\text{span ratio} = \\frac{t_{\\lambda_z,\\text{last}} - t_{\\lambda_z,\\text{first}}}{t_{1/2}}$")
+                 formula="$\\text{span ratio} = \\frac{t_{\\lambda_z,\\text{last}} - t_{\\lambda_z,\\text{first}}}{t_{1/2}}$",
+                 formula_note="For hl_method = \"tobit\", the time span uses only the above-LLOQ observations in the fit")
 PKNCA.set.summary(
   name="span.ratio",
   description="geometric mean and geometric coefficient of variation",
@@ -1286,7 +1312,9 @@ add.interval.col("tobit.residual", historical_names = "tobit_residual",
                  # No CDISC PKPARMCD code exists for a Tobit-model diagnostic;
                  # sponsor-defined.
                  pptestcd_cdisc="TOBITRSD",
-                 pptest_cdisc="Tobit residual SD")
+                 pptest_cdisc="Tobit residual SD",
+                 formula="$\\hat{\\sigma}_{\\text{Tobit}}$",
+                 formula_note="Maximum-likelihood residual standard deviation of $\\log C$ vs time from the censored Tobit regression")
 PKNCA.set.summary(
   name="tobit.residual",
   description="arithmetic mean and standard deviation",
@@ -1301,7 +1329,9 @@ add.interval.col("adj.tobit.residual", historical_names = "adj_tobit_residual",
                  desc="Adjusted Tobit residual SD",
                  depends="half.life",
                  pptestcd_cdisc="ATOBITRD",
-                 pptest_cdisc="Adjusted Tobit residual SD")
+                 pptest_cdisc="Adjusted Tobit residual SD",
+                 formula="$\\hat{\\sigma}_{\\text{Tobit,adj}} = \\hat{\\sigma}_{\\text{Tobit}} \\sqrt{\\frac{n-1}{n-2}}$",
+                 formula_note="Square root of the adjusted $r^2$ degrees-of-freedom factor $(n-1)/(n-2)$ applied to the residual SD, where $n$ is the number of window points at or before $t_{\\text{last}}$ (all points when $t_{\\text{last}}$ is NA); NA when $n \\le 2$")
 PKNCA.set.summary(
   name="adj.tobit.residual",
   description="arithmetic mean and standard deviation",
@@ -1316,7 +1346,9 @@ add.interval.col("lambda.z.n.points.blq", historical_names = "lambda.z.n.points_
                  desc="BLQ points in Tobit lambda.z",
                  depends="half.life",
                  pptestcd_cdisc="LAMZNBLQ",
-                 pptest_cdisc="Number of BLQ Points for Lambda z")
+                 pptest_cdisc="Number of BLQ Points for Lambda z",
+                 formula="$n_{\\lambda_z,\\text{BLQ}} = \\left| \\{i \\in \\lambda_z : C_i < \\text{LLOQ}_i\\} \\right|$",
+                 formula_note="Count of left-censored (below-LLOQ) observations included in the Tobit half-life fit")
 PKNCA.set.summary(
   name="lambda.z.n.points.blq",
   description="median and range",
