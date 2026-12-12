@@ -1218,6 +1218,23 @@ test_that("half-life exclusion rules refuse the wrong half-life method with a cl
       options = list(hl_method = "tobit")
     )))
 
+  # The condition carries the rule and both methods
+  err <- expect_error(
+    exclude(res_tobit, FUN = exclude_nca_min.hl.r.squared()),
+    class = "pknca_error_exclude_halflife_method_mismatch"
+  )
+  expect_equal(err$rule, "exclude_nca_min.hl.r.squared")
+  expect_equal(err$expected_method, "log-linear")
+  expect_equal(err$actual_method, "tobit")
+
+  # A slice with both sets of parameters is not judged
+  both <- data.frame(PPTESTCD = c("r.squared", "tobit.residual"), PPORRES = c(0.5, 0.5))
+  expect_null(
+    exclude_nca_check_halflife_method(
+      both, expected_method = "tobit", rule_name = "r", suggested_rules = "s"
+    )
+  )
+
   # Log-linear rules applied to Tobit results
   expect_error(
     exclude(res_tobit, FUN = exclude_nca_min.hl.r.squared()),

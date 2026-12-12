@@ -7,7 +7,8 @@
 #' @section Half-life fit rules:
 #'
 #'   The half-life goodness-of-fit rules check that the results were fitted with
-#'   the matching half-life method (`hl_method` in [PKNCA.options()]):
+#'   the matching half-life method (`hl_method` in [PKNCA.options()]), inferred
+#'   for each group from the half-life parameters present in its results:
 #'
 #'   * `exclude_nca_min.hl.r.squared()` and `exclude_nca_min.hl.adj.r.squared()`
 #'     apply to log-linear half-life results and raise
@@ -20,7 +21,8 @@
 #'     contain log-linear half-life parameters (`r.squared` or `adj.r.squared`).
 #'     Their default threshold is `NA`, which excludes nothing.
 #'   * Results without half-life parameters raise no error and are left
-#'     unchanged.
+#'     unchanged, and so are results holding both sets of parameters, which
+#'     [pk.nca()] does not produce.
 #'   * None of the half-life QC rules (`exclude_nca_span.ratio()`,
 #'     `exclude_nca_min.hl.r.squared()`, `exclude_nca_min.hl.adj.r.squared()`,
 #'     `exclude_nca_max.hl.tobit.residual()`, and
