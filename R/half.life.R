@@ -432,14 +432,11 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         fit <- fit_half_life(data=dfK_for_fit[seq_len(i), , drop=FALSE], tlast=ret$tlast)
         half_lives_for_selection[i, names(fit)] <- fit
       }
-      # When min.hl.points == 2 and only 2 points are available, all fits with
-      # positive lambda.z are initially selected (TRUE), and the tie-breaking
-      # block below then picks the one with the most points — which is the
-      # intended behavior in this edge case.
+      # When min.hl.points == 2 and only 2 points are available, adj.r.squared
+      # is NA, so every fit with positive lambda.z passes the r-squared filter.
       mask_best <-
         half_lives_for_selection$lambda.z > 0 &
         if (min.hl.points == 2 && nrow(half_lives_for_selection) == 2) {
-          rlang::warn("2 points used for half-life calculation", class = "pknca_warning_halflife_2points")
           TRUE
         } else {
           half_lives_for_selection[[r_squared_name]] >
@@ -454,6 +451,9 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       }
       if (any(mask_best)) {
         ret[, names(ret_template)] <- half_lives_for_selection[mask_best, names(ret_template)]
+        if (isTRUE(ret$lambda.z.n.points == 2)) {
+          rlang::warn("2 points used for half-life calculation", class = "pknca_warning_halflife_2points")
+        }
       } else {
         # A well-fitting span with lambda.z <= 0 can anchor the r-squared
         # tolerance so that no span with lambda.z > 0 is within it.

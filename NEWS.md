@@ -2350,6 +2350,13 @@ the generated intervals:
   Windows, and a condition raised in a forked worker never reaches the
   caller, so its warnings were lost on every other platform.
 
+* `pk.calc.half.life()` gives the "2 points used for half-life calculation"
+  warning (`pknca_warning_halflife_2points`) when, and only when, a 2-point
+  fit with `lambda.z > 0` is selected.  With `min.hl.points = 2` and two
+  candidate points, it was given even when `lambda.z <= 0` and no half-life
+  was returned; and it was not given when `r.squared.factor` selected a
+  2-point fit from more candidates.
+
 * `pk.calc.half.life()` now attaches an exclusion reason ("No valid
   terminal phase...") when no candidate window survives point selection (for
   example, when a well-fitting window with `lambda.z <= 0` anchors the adjusted

@@ -3893,3 +3893,237 @@ test_that("an invalid manually.selected.points is reported before the point-coun
     class = "pknca_error_max_hl_points_not_above_min"
   )
 })
+
+test_that("pknca_warning_halflife_2points fires only when a 2-point fit with lambda.z > 0 is selected", {
+  # 2 rising points (lambda.z < 0) with explicit tmax = 0: no 2-point warning
+  expect_no_warning(
+    res_rising_tmax <- suppressWarnings(
+      pk.calc.half.life(
+        conc = c(1, 2), time = c(0, 1), tmax = 0,
+        min.hl.points = 2, allow.tmax.in.half.life = TRUE
+      ),
+      classes = "pknca_warning_adjr2_2points"
+    )
+  )
+  expected_no_phase_tmax <- data.frame(
+    lambda.z = NA_real_,
+    r.squared = NA_real_,
+    adj.r.squared = NA_real_,
+    lambda.z.corrxy = NA_real_,
+    lambda.z.time.first = NA_real_,
+    lambda.z.time.last = NA_real_,
+    lambda.z.n.points = NA_integer_,
+    clast.pred = NA_real_,
+    half.life = NA_real_,
+    span.ratio = NA_real_,
+    tlast = 1
+  )
+  attr(expected_no_phase_tmax, "exclude") <-
+    "No valid terminal phase: no span with lambda.z > 0 within the adjusted r-squared tolerance of the best fit"
+  expect_equal(res_rising_tmax, expected_no_phase_tmax)
+
+  # 2 rising post-tmax points (lambda.z < 0) with computed tmax: no 2-point warning
+  expect_no_warning(
+    res_rising <- suppressWarnings(
+      pk.calc.half.life(
+        conc = c(3, 1, 2), time = c(0, 1, 2),
+        min.hl.points = 2, allow.tmax.in.half.life = FALSE
+      ),
+      classes = "pknca_warning_adjr2_2points"
+    )
+  )
+  expected_no_phase <- data.frame(
+    lambda.z = NA_real_,
+    r.squared = NA_real_,
+    adj.r.squared = NA_real_,
+    lambda.z.corrxy = NA_real_,
+    lambda.z.time.first = NA_real_,
+    lambda.z.time.last = NA_real_,
+    lambda.z.n.points = NA_integer_,
+    clast.pred = NA_real_,
+    half.life = NA_real_,
+    span.ratio = NA_real_,
+    tmax = 0,
+    tlast = 2
+  )
+  attr(expected_no_phase, "exclude") <-
+    "No valid terminal phase: no span with lambda.z > 0 within the adjusted r-squared tolerance of the best fit"
+  expect_equal(res_rising, expected_no_phase)
+
+  # 2 flat post-tmax points (lambda.z == 0): no 2-point warning
+  expect_warning(
+    expect_no_warning(
+      res_flat <- suppressWarnings(
+        pk.calc.half.life(
+          conc = c(3, 1, 1), time = c(0, 1, 2),
+          min.hl.points = 2, allow.tmax.in.half.life = FALSE
+        ),
+        classes = "pknca_warning_adjr2_2points"
+      ),
+      class = "pknca_warning_halflife_2points"
+    ),
+    regexp = "the standard deviation is zero"
+  )
+  expect_equal(res_flat, expected_no_phase)
+
+  # 2 post-tmax points at tied times (lambda.z is NA): no 2-point warning
+  expect_warning(
+    expect_no_warning(
+      res_tied <- suppressWarnings(
+        pk.calc.half.life(
+          conc = c(3, 2, 1), time = c(0, 1, 1),
+          min.hl.points = 2, allow.tmax.in.half.life = FALSE, check = FALSE
+        ),
+        classes = "pknca_warning_adjr2_2points"
+      ),
+      class = "pknca_warning_halflife_2points"
+    ),
+    regexp = "the standard deviation is zero"
+  )
+  expected_no_phase_tied <- expected_no_phase
+  expected_no_phase_tied$tlast <- 1
+  expect_equal(res_tied, expected_no_phase_tied)
+
+  # 2 decaying points (lambda.z > 0): warns pknca_warning_halflife_2points with exact result
+  expect_warning(
+    res_valid_2 <- suppressWarnings(
+      pk.calc.half.life(
+        conc = c(1, 0.5), time = c(0, 1),
+        min.hl.points = 2, allow.tmax.in.half.life = TRUE
+      ),
+      classes = "pknca_warning_adjr2_2points"
+    ),
+    class = "pknca_warning_halflife_2points"
+  )
+  expect_equal(
+    res_valid_2,
+    data.frame(
+      lambda.z = log(2),
+      r.squared = 1,
+      adj.r.squared = NA_real_,
+      lambda.z.corrxy = -1,
+      lambda.z.time.first = 0,
+      lambda.z.time.last = 1,
+      lambda.z.n.points = 2L,
+      clast.pred = 0.5,
+      half.life = 1,
+      span.ratio = 1,
+      tmax = 0,
+      tlast = 1
+    ),
+    tolerance = 1e-12
+  )
+
+  # 3+ post-tmax points with r.squared.factor selecting a 2-point fit (lambda.z > 0):
+  # warns pknca_warning_halflife_2points with exact result
+  expect_warning(
+    res_r2_2pt <- suppressWarnings(
+      pk.calc.half.life(
+        conc = c(10, 8, 2, 1), time = c(0, 1, 2, 3),
+        min.hl.points = 2, r.squared.factor = 0.0001
+      ),
+      classes = "pknca_warning_adjr2_2points"
+    ),
+    class = "pknca_warning_halflife_2points"
+  )
+  expect_equal(
+    res_r2_2pt,
+    data.frame(
+      lambda.z = log(2),
+      r.squared = 1,
+      adj.r.squared = NA_real_,
+      lambda.z.corrxy = -1,
+      lambda.z.time.first = 2,
+      lambda.z.time.last = 3,
+      lambda.z.n.points = 2L,
+      clast.pred = 1,
+      half.life = 1,
+      span.ratio = 1,
+      tmax = 0,
+      tlast = 3
+    ),
+    tolerance = 1e-12
+  )
+
+  # 3+ post-tmax points with r.squared.factor where the 2-point fit has lambda.z < 0:
+  # anchors r.squared = 1, no valid terminal phase, no 2-point warning
+  expect_no_warning(
+    res_r2_neg <- suppressWarnings(
+      pk.calc.half.life(
+        conc = c(10, 5, 1, 2), time = c(0, 1, 2, 3),
+        min.hl.points = 2, r.squared.factor = 0.0001
+      ),
+      classes = "pknca_warning_adjr2_2points"
+    )
+  )
+  expect_equal(res_r2_neg$half.life, NA_real_)
+  expect_equal(
+    attr(res_r2_neg, "exclude"),
+    "No valid terminal phase: no span with lambda.z > 0 within the r-squared tolerance of the best fit"
+  )
+
+  # 3+ post-tmax points on exact exponential with min.hl.points = 2 and r.squared.factor:
+  # tie-breaker picks 3-point fit, so no 2-point warning
+  expect_no_warning(
+    res_r2_3pt <- suppressWarnings(
+      pk.calc.half.life(
+        conc = c(8, 4, 2, 1), time = c(0, 1, 2, 3),
+        min.hl.points = 2, r.squared.factor = 0.0001
+      ),
+      classes = "pknca_warning_adjr2_2points"
+    )
+  )
+  expect_equal(res_r2_3pt$lambda.z.n.points, 3L)
+  expect_equal(res_r2_3pt$half.life, 1, tolerance = 1e-12)
+
+  # Degenerate inputs (empty, NA, single point, and 2 rising points whose tmax
+  # leaves 1 point) with min.hl.points = 2: warn too-few-points, never
+  # pknca_warning_halflife_2points
+  expect_warning(
+    expect_no_warning(
+      res_empty <- pk.calc.half.life(
+        conc = numeric(0), time = numeric(0),
+        min.hl.points = 2, check = FALSE
+      ),
+      class = "pknca_warning_halflife_2points"
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_empty$half.life, NA_real_)
+
+  expect_warning(
+    expect_no_warning(
+      res_na <- pk.calc.half.life(
+        conc = c(NA_real_, NA_real_), time = c(0, 1),
+        min.hl.points = 2, check = FALSE
+      ),
+      class = "pknca_warning_halflife_2points"
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_na$half.life, NA_real_)
+
+  expect_warning(
+    expect_no_warning(
+      res_single <- pk.calc.half.life(
+        conc = 1, time = 0,
+        min.hl.points = 2, allow.tmax.in.half.life = TRUE
+      ),
+      class = "pknca_warning_halflife_2points"
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_single$half.life, NA_real_)
+
+  expect_warning(
+    expect_no_warning(
+      res_rising_no_tmax <- pk.calc.half.life(
+        conc = c(1, 2), time = c(0, 1),
+        min.hl.points = 2, allow.tmax.in.half.life = TRUE
+      ),
+      class = "pknca_warning_halflife_2points"
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_rising_no_tmax$half.life, NA_real_)
+})
