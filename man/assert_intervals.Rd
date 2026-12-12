@@ -29,5 +29,10 @@ or the groups, or a \code{pknca_error_secondary_id_conflict} error is raised.
 The \verb{<parameter>_ref_vary} columns (see \code{\link[=interval_add_secondary]{interval_add_secondary()}}) must
 name group columns of the concentration data other than the subject, or a
 \code{pknca_error_secondary_ref_vary_invalid} error is raised.
+Interval AUC and AUMC parameters (\verb{aucint.*}, \verb{aumcint.*}, \verb{aucivint.*},
+\verb{aumcivint.*}) and any parameter derived from them cannot be requested on a
+row whose \code{end} is \code{Inf}:  requesting one raises
+\code{pknca_error_aucint_infinite_end} naming the non-interval parameter to use
+instead (or asking for a finite interval end when none exists).
 It will return the intervals argument unchanged, or it will raise an error.
 }

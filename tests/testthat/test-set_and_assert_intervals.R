@@ -430,3 +430,395 @@ test_that("a table with no rows is refused by PKNCAdata() and accepted by set_in
     regexp = "No intervals given, so no NCA results can be calculated."
   )
 })
+
+test_that("interval_auc_params() enumerates every registered interval-AUC parameter and its base", {
+  int_map <- interval_auc_params()
+  expected_mapped <- c(
+    aucint.all = "aucall",
+    aucint.all.dose = "aucall",
+    aucint.inf.obs = "aucinf.obs",
+    aucint.inf.obs.dose = "aucinf.obs",
+    aucint.inf.pred = "aucinf.pred",
+    aucint.inf.pred.dose = "aucinf.pred",
+    aucint.last = "auclast",
+    aucint.last.dose = "auclast",
+    aucivint.all = "aucivall",
+    aucivint.inf.obs = "aucivinf.obs",
+    aucivint.inf.pred = "aucivinf.pred",
+    aucivint.last = "aucivlast",
+    aucivpbext.int.all = "aucivpbext.all",
+    aucivpbext.int.last = "aucivpbext.last",
+    aucivpbextint.all = "aucivpbext.all",
+    aucivpbextint.last = "aucivpbext.last",
+    aumcint.all = "aumcall",
+    aumcint.all.dose = "aumcall",
+    aumcint.inf.obs = "aumcinf.obs",
+    aumcint.inf.obs.dose = "aumcinf.obs",
+    aumcint.inf.pred = "aumcinf.pred",
+    aumcint.inf.pred.dose = "aumcinf.pred",
+    aumcint.last = "aumclast",
+    aumcint.last.dose = "aumclast",
+    aumcivint.all = "aumcivall",
+    aumcivint.inf.obs = "aumcivinf.obs",
+    aumcivint.inf.pred = "aumcivinf.pred",
+    aumcivint.last = "aumcivlast",
+    cl.int.all = "cl.all",
+    cl.int.inf.obs = "cl.inf.obs",
+    cl.int.inf.pred = "cl.inf.pred",
+    cl.int.last = "cl.last",
+    cl.ivint.all = "cl.iv.all",
+    cl.ivint.inf.obs = "cl.iv.inf.obs",
+    cl.ivint.inf.pred = "cl.iv.inf.pred",
+    cl.ivint.last = "cl.iv.last",
+    clr.int.all = "clr.all",
+    clr.int.inf.obs = "clr.inf.obs",
+    clr.int.inf.pred = "clr.inf.pred",
+    clr.int.last = "clr.last",
+    f.int.all = "f.all",
+    f.int.inf.obs = "f.inf.obs",
+    f.int.inf.pred = "f.inf.pred",
+    f.int.last = "f.last",
+    f.int.obs = "f.inf.obs",
+    f.int.pred = "f.inf.pred",
+    kel.int.all = "kel.all",
+    kel.int.inf.obs = "kel.inf.obs",
+    kel.int.inf.pred = "kel.inf.pred",
+    kel.int.last = "kel.last",
+    kel.ivint.all = "kel.iv.all",
+    kel.ivint.inf.obs = "kel.iv.inf.obs",
+    kel.ivint.inf.pred = "kel.iv.inf.pred",
+    kel.ivint.last = "kel.iv.last",
+    mr.aucint.all = "mr.aucall",
+    mr.aucint.inf.obs = "mr.aucinf.obs",
+    mr.aucint.inf.pred = "mr.aucinf.pred",
+    mr.aucint.last = "mr.auclast",
+    mr.aucivint.all = "mr.aucivall",
+    mr.aucivint.inf.obs = "mr.aucivinf.obs",
+    mr.aucivint.inf.pred = "mr.aucivinf.pred",
+    mr.aucivint.last = "mr.aucivlast",
+    mrt.int.all = "mrt.all",
+    mrt.int.inf.obs = "mrt.inf.obs",
+    mrt.int.inf.pred = "mrt.inf.pred",
+    mrt.int.last = "mrt.last",
+    mrt.ivint.all = "mrt.iv.all",
+    mrt.ivint.inf.obs = "mrt.iv.inf.obs",
+    mrt.ivint.inf.pred = "mrt.iv.inf.pred",
+    mrt.ivint.last = "mrt.iv.last",
+    ratio.aucint.all = "ratio.aucall",
+    ratio.aucint.inf.obs = "ratio.aucinf.obs",
+    ratio.aucint.inf.pred = "ratio.aucinf.pred",
+    ratio.aucint.last = "ratio.auclast",
+    ratio.aucivint.all = "ratio.aucivall",
+    ratio.aucivint.inf.obs = "ratio.aucivinf.obs",
+    ratio.aucivint.inf.pred = "ratio.aucivinf.pred",
+    ratio.aucivint.last = "ratio.aucivlast",
+    thalf.eff.int.all = "thalf.eff.all",
+    thalf.eff.int.inf.obs = "thalf.eff.inf.obs",
+    thalf.eff.int.inf.pred = "thalf.eff.inf.pred",
+    thalf.eff.int.last = "thalf.eff.last",
+    thalf.eff.ivint.all = "thalf.eff.iv.all",
+    thalf.eff.ivint.inf.obs = "thalf.eff.iv.inf.obs",
+    thalf.eff.ivint.inf.pred = "thalf.eff.iv.inf.pred",
+    thalf.eff.ivint.last = "thalf.eff.iv.last",
+    vss.int.all = "vss.all",
+    vss.int.inf.obs = "vss.inf.obs",
+    vss.int.inf.pred = "vss.inf.pred",
+    vss.int.last = "vss.last",
+    vss.ivint.all = "vss.iv.all",
+    vss.ivint.inf.obs = "vss.iv.inf.obs",
+    vss.ivint.inf.pred = "vss.iv.inf.pred",
+    vss.ivint.last = "vss.iv.last",
+    vz.int.all = "vz.all",
+    vz.int.inf.obs = "vz.inf.obs",
+    vz.int.inf.pred = "vz.inf.pred",
+    vz.int.last = "vz.last",
+    vz.ivint.all = "vz.iv.all",
+    vz.ivint.inf.obs = "vz.iv.inf.obs",
+    vz.ivint.inf.pred = "vz.iv.inf.pred",
+    vz.ivint.last = "vz.iv.last"
+  )
+  expected_unmapped <- c(
+    "cav.int.all", "cav.int.inf.obs", "cav.int.inf.pred", "cav.int.last",
+    "cav.ivint.all", "cav.ivint.inf.obs", "cav.ivint.inf.pred", "cav.ivint.last",
+    "mr.cav.int.all", "mr.cav.int.inf.obs", "mr.cav.int.inf.pred", "mr.cav.int.last",
+    "mr.cav.ivint.all", "mr.cav.ivint.inf.obs", "mr.cav.ivint.inf.pred", "mr.cav.ivint.last",
+    "ratio.cav.int.all", "ratio.cav.int.inf.obs", "ratio.cav.int.inf.pred", "ratio.cav.int.last",
+    "ratio.cav.ivint.all", "ratio.cav.ivint.inf.obs", "ratio.cav.ivint.inf.pred", "ratio.cav.ivint.last"
+  )
+  expected_all <- c(expected_mapped, stats::setNames(rep(NA_character_, length(expected_unmapped)), expected_unmapped))
+  expected_all <- expected_all[sort(names(expected_all))]
+
+  expect_identical(int_map, expected_all)
+  non_na_bases <- unname(int_map[!is.na(int_map)])
+  expect_true(all(non_na_bases %in% names(get.interval.cols())))
+  expect_false(any(non_na_bases %in% names(int_map)))
+  expect_false(any(non_na_bases %in% finite_interval_params()))
+})
+
+test_that("assert_intervals() refuses interval AUCs with end = Inf and names the base parameter", {
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4, 8), conc = c(0, 6, 8, 4, 2))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 8, cmax = TRUE))
+
+  # Representative mappings from every family
+  expected_pairs <- c(
+    aucint.last = "auclast",
+    aucint.all = "aucall",
+    aucint.inf.obs = "aucinf.obs",
+    aucint.inf.pred = "aucinf.pred",
+    aucint.last.dose = "auclast",
+    aucint.all.dose = "aucall",
+    aucint.inf.obs.dose = "aucinf.obs",
+    aucint.inf.pred.dose = "aucinf.pred",
+    aumcint.last = "aumclast",
+    aumcint.all = "aumcall",
+    aumcint.inf.obs = "aumcinf.obs",
+    aumcint.inf.pred = "aumcinf.pred",
+    aumcint.last.dose = "aumclast",
+    aucivint.last = "aucivlast",
+    aucivint.all = "aucivall",
+    aucivint.inf.obs = "aucivinf.obs",
+    aucivint.inf.pred = "aucivinf.pred",
+    aumcivint.last = "aumcivlast",
+    aumcivint.all = "aumcivall",
+    aumcivint.inf.obs = "aumcivinf.obs",
+    aumcivint.inf.pred = "aumcivinf.pred",
+    aucivpbext.int.last = "aucivpbext.last",
+    aucivpbextint.all = "aucivpbext.all",
+    ratio.aucint.last = "ratio.auclast",
+    ratio.aucint.inf.pred = "ratio.aucinf.pred",
+    ratio.aucivint.inf.obs = "ratio.aucivinf.obs",
+    mr.aucint.all = "mr.aucall",
+    mr.aucivint.last = "mr.aucivlast",
+    cl.int.inf.obs = "cl.inf.obs",
+    cl.ivint.last = "cl.iv.last",
+    clr.int.inf.pred = "clr.inf.pred",
+    f.int.last = "f.last",
+    f.int.obs = "f.inf.obs",
+    kel.int.all = "kel.all",
+    mrt.ivint.inf.obs = "mrt.iv.inf.obs",
+    thalf.eff.int.last = "thalf.eff.last",
+    vss.int.inf.pred = "vss.inf.pred",
+    vz.ivint.all = "vz.iv.all"
+  )
+  for (param in names(expected_pairs)) {
+    iv <- data.frame(start = 0, end = Inf)
+    iv[[param]] <- TRUE
+    err <-
+      expect_error(
+        assert_intervals(iv, o_data),
+        class = "pknca_error_aucint_infinite_end",
+        info = param
+      )
+    expect_equal(
+      conditionMessage(err),
+      sprintf(
+        "Interval AUC parameters cannot be used when `end` is `Inf`:\n  %s: use %s instead",
+        param, expected_pairs[[param]]
+      ),
+      info = param
+    )
+  }
+
+  # Parameters with no infinite-end base ask for a finite end
+  for (param in c("cav.int.inf.obs", "cav.int.last", "ratio.cav.int.inf.pred", "mr.cav.ivint.all")) {
+    iv <- data.frame(start = 0, end = Inf)
+    iv[[param]] <- TRUE
+    err <-
+      expect_error(
+        assert_intervals(iv, o_data),
+        class = "pknca_error_aucint_infinite_end",
+        info = param
+      )
+    expect_equal(
+      conditionMessage(err),
+      sprintf(
+        "Interval AUC parameters cannot be used when `end` is `Inf`:\n  %s: give the interval a finite end",
+        param
+      ),
+      info = param
+    )
+  }
+
+  # Multiple offending columns are reported together in one message
+  iv_multi <-
+    data.frame(
+      start = 0, end = Inf,
+      aucint.inf.pred = TRUE,
+      cav.int.inf.obs = TRUE,
+      ratio.aucint.last = TRUE,
+      aucint.all = FALSE,
+      aucint.last = NA
+    )
+  err_multi <-
+    expect_error(
+      assert_intervals(iv_multi, o_data),
+      class = "pknca_error_aucint_infinite_end"
+    )
+  expect_equal(
+    conditionMessage(err_multi),
+    paste(
+      "Interval AUC parameters cannot be used when `end` is `Inf`:",
+      "  aucint.inf.pred: use aucinf.pred instead",
+      "  cav.int.inf.obs: give the interval a finite end",
+      "  ratio.aucint.last: use ratio.auclast instead",
+      sep = "\n"
+    )
+  )
+})
+
+test_that("interval AUCs with end = Inf error in PKNCAdata(), set_intervals(), and pk.nca() after hand edits", {
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4, 8), conc = c(0, 6, 8, 4, 2))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  iv_bad <- data.frame(start = 0, end = Inf, aucint.inf.pred = TRUE)
+  expected_msg <-
+    paste(
+      "Interval AUC parameters cannot be used when `end` is `Inf`:",
+      "  aucint.inf.pred: use aucinf.pred instead",
+      sep = "\n"
+    )
+
+  # PKNCAdata()
+  err_data <-
+    expect_error(
+      PKNCAdata(o_conc, intervals = iv_bad),
+      class = "pknca_error_aucint_infinite_end"
+    )
+  expect_equal(conditionMessage(err_data), expected_msg)
+
+  # set_intervals()
+  o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 8, aucint.inf.pred = TRUE))
+  err_set <-
+    expect_error(
+      set_intervals(o_data, iv_bad),
+      class = "pknca_error_aucint_infinite_end"
+    )
+  expect_equal(conditionMessage(err_set), expected_msg)
+
+  # Hand-edited intervals before pk.nca(): changing end to Inf
+  o_data_edited_end <- o_data
+  o_data_edited_end$intervals$end <- Inf
+  err_nca_end <-
+    expect_error(
+      pk.nca(o_data_edited_end),
+      class = "pknca_error_aucint_infinite_end"
+    )
+  expect_equal(conditionMessage(err_nca_end), expected_msg)
+
+  # Hand-edited intervals before pk.nca(): turning on an interval AUC on an Inf row
+  o_data_inf <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = Inf, aucinf.pred = TRUE))
+  o_data_inf$intervals$aucint.inf.pred <- TRUE
+  err_nca_col <-
+    expect_error(
+      pk.nca(o_data_inf),
+      class = "pknca_error_aucint_infinite_end"
+    )
+  expect_equal(conditionMessage(err_nca_col), expected_msg)
+
+  # FALSE and NA on the Inf row are ignored by assert_intervals(); finite rows
+  # with FALSE on the Inf row succeed through PKNCAdata()
+  iv_mixed_na <-
+    data.frame(
+      start = c(0, 0, 0),
+      end = c(8, Inf, Inf),
+      aucint.last = c(TRUE, FALSE, NA),
+      auclast = c(FALSE, TRUE, TRUE)
+    )
+  expect_identical(assert_intervals(iv_mixed_na, o_data), iv_mixed_na)
+  iv_mixed_false <-
+    data.frame(
+      start = c(0, 0),
+      end = c(8, Inf),
+      aucint.last = c(TRUE, FALSE),
+      auclast = c(FALSE, TRUE)
+    )
+  expect_s3_class(PKNCAdata(o_conc, intervals = iv_mixed_false), "PKNCAdata")
+
+  # Zero-row intervals with an interval-AUC column do not error in assert_intervals()
+  iv_empty <- iv_bad[0, , drop = FALSE]
+  expect_identical(assert_intervals(iv_empty, o_data), iv_empty)
+})
+
+test_that("interval AUCs with a POSIXct Inf end are refused", {
+  t0 <- as.POSIXct("2025-01-01 08:00:00", tz = "UTC")
+  d_conc <- data.frame(id = 1, time = t0 + c(0, 1, 2, 4) * 3600, conc = c(0, 6, 4, 2))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  iv_dt <- data.frame(start = t0, end = as.POSIXct(Inf, origin = "1970-01-01", tz = "UTC"), aucint.last = TRUE)
+  err <-
+    expect_error(
+      PKNCAdata(o_conc, intervals = iv_dt),
+      class = "pknca_error_aucint_infinite_end"
+    )
+  expect_equal(
+    conditionMessage(err),
+    paste(
+      "Interval AUC parameters cannot be used when `end` is `Inf`:",
+      "  aucint.last: use auclast instead",
+      sep = "\n"
+    )
+  )
+})
+
+test_that("newly registered interval-AUC parameters are caught automatically", {
+  local_interval_cols()
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4, 8), conc = c(0, 6, 8, 4, 2))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+
+  # Direct registration using an interval-AUC FUN
+  add.interval.col(
+    name = "custom.aucint.only",
+    FUN = "pk.calc.aucint.last",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Custom AUCint",
+    desc = "Custom interval AUC",
+    formalsmap = list(conc = "conc.group", time = "time.group", time.dose = "time.dose.group")
+  )
+  # Derived via `depends`
+  add.interval.col(
+    name = "custom.from.aucint",
+    FUN = "pk.calc.cl",
+    values = c(FALSE, TRUE),
+    unit_type = "clearance",
+    pretty_name = "Custom derived",
+    desc = "Derived from aucint.last",
+    depends = "aucint.last",
+    formalsmap = list(auc = "aucint.last")
+  )
+  # Derived via `pknca_ref()`
+  add.interval.col(
+    name = "custom.ref.aucint",
+    FUN = "pk.calc.clr",
+    values = c(FALSE, TRUE),
+    unit_type = "renal_clearance",
+    pretty_name = "Custom ref",
+    desc = "Refers to aucint.last",
+    depends = "ae",
+    formalsmap = list(auc = pknca_ref("aucint.last"))
+  )
+
+  expect_true(all(c("custom.aucint.only", "custom.from.aucint", "custom.ref.aucint") %in% names(interval_auc_params())))
+  err <-
+    expect_error(
+      PKNCAdata(
+        o_conc,
+        intervals = data.frame(
+          start = 0, end = Inf,
+          custom.aucint.only = TRUE,
+          custom.from.aucint = TRUE,
+          custom.ref.aucint = TRUE
+        )
+      ),
+      class = "pknca_error_aucint_infinite_end"
+    )
+  expect_equal(
+    conditionMessage(err),
+    paste(
+      "Interval AUC parameters cannot be used when `end` is `Inf`:",
+      "  custom.aucint.only: give the interval a finite end",
+      "  custom.from.aucint: give the interval a finite end",
+      "  custom.ref.aucint: give the interval a finite end",
+      sep = "\n"
+    )
+  )
+})

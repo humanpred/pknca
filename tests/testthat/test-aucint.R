@@ -492,28 +492,32 @@ test_that("aucint.inf.pred works when the interval ends at infinity (#620)", {
   )
 })
 
-test_that("pk.nca calculates aucint.inf.pred with an infinite interval end (#620)", {
+test_that("PKNCAdata rejects aucint.inf.obs and aucint.inf.pred with an infinite interval end", {
   d_conc <- data.frame(subject = 1, time = c(1, 2, 4, 8), conc = c(50, 40, 8, 2))
   d_dose <- data.frame(subject = 1, dose = 100, time = 0)
   o_conc <- PKNCAconc(d_conc, conc~time|subject)
   o_dose <- PKNCAdose(d_dose, dose~time|subject)
-  o_data <-
-    PKNCAdata(
-      o_conc, o_dose,
-      intervals =
-        data.frame(
-          start = 0, end = Inf,
-          aucint.inf.obs = TRUE, aucint.inf.pred = TRUE,
-          lambda.z = TRUE, clast.obs = TRUE, clast.pred = TRUE
-        )
+  err <-
+    expect_error(
+      PKNCAdata(
+        o_conc, o_dose,
+        intervals =
+          data.frame(
+            start = 0, end = Inf,
+            aucint.inf.obs = TRUE, aucint.inf.pred = TRUE,
+            lambda.z = TRUE, clast.obs = TRUE, clast.pred = TRUE
+          )
+      ),
+      class = "pknca_error_aucint_infinite_end"
     )
-  o_nca <- pk.nca(o_data)
-  res <- as.data.frame(o_nca)
-  value <- function(x) res$PPORRES[res$PPTESTCD %in% x]
-  expect_equal(value("aucint.inf.obs"), 131.08069, tolerance = 1e-6)
   expect_equal(
-    value("aucint.inf.obs") - value("aucint.inf.pred"),
-    (value("clast.obs") - value("clast.pred")) / value("lambda.z")
+    conditionMessage(err),
+    paste(
+      "Interval AUC parameters cannot be used when `end` is `Inf`:",
+      "  aucint.inf.obs: use aucinf.obs instead",
+      "  aucint.inf.pred: use aucinf.pred instead",
+      sep = "\n"
+    )
   )
 })
 
@@ -813,7 +817,7 @@ test_that("all interval AUC/AUMC variants and derived parameters use the exact A
   expect_true(is.na(iv_val[["vz.ivint.inf.obs"]]))
   expect_true(is.na(iv_val[["vz.ivint.inf.pred"]]))
 
-  # Infinite end without a half-life stays NA for all eight interval variants
+  # Requesting interval AUCs/AUMCs with end = Inf in PKNCAdata() is refused
   intervals_inf <-
     data.frame(
       start = 0, end = Inf,
@@ -822,21 +826,38 @@ test_that("all interval AUC/AUMC variants and derived parameters use the exact A
       aucivint.inf.obs = TRUE, aucivint.inf.pred = TRUE,
       aumcivint.inf.obs = TRUE, aumcivint.inf.pred = TRUE
     )
-  res_inf <-
-    suppressWarnings(as.data.frame(pk.nca(PKNCAdata(
-      PKNCAconc(d_conc_iv, conc ~ time | subject),
-      PKNCAdose(d_dose_iv, dose ~ time | subject, route = "intravascular"),
-      intervals = intervals_inf
-    ))))
-  inf_val <- stats::setNames(res_inf$PPORRES, res_inf$PPTESTCD)
-  inf_excl <- stats::setNames(res_inf$exclude, res_inf$PPTESTCD)
-  for (param in c(
-    "aucint.inf.obs", "aucint.inf.pred", "aumcint.inf.obs", "aumcint.inf.pred",
-    "aucivint.inf.obs", "aucivint.inf.pred", "aumcivint.inf.obs", "aumcivint.inf.pred"
-  )) {
-    expect_true(is.na(inf_val[[param]]), info = param)
-    expect_match(inf_excl[[param]], "the half-life is NA", fixed = TRUE, info = param)
-  }
+  err_inf <-
+    expect_error(
+      PKNCAdata(
+        PKNCAconc(d_conc_iv, conc ~ time | subject),
+        PKNCAdose(d_dose_iv, dose ~ time | subject, route = "intravascular"),
+        intervals = intervals_inf
+      ),
+      class = "pknca_error_aucint_infinite_end"
+    )
+  expect_equal(
+    conditionMessage(err_inf),
+    paste(
+      "Interval AUC parameters cannot be used when `end` is `Inf`:",
+      "  aucint.inf.obs: use aucinf.obs instead",
+      "  aucint.inf.pred: use aucinf.pred instead",
+      "  aumcint.inf.obs: use aumcinf.obs instead",
+      "  aumcint.inf.pred: use aumcinf.pred instead",
+      "  aucivint.inf.obs: use aucivinf.obs instead",
+      "  aucivint.inf.pred: use aucivinf.pred instead",
+      "  aumcivint.inf.obs: use aumcivinf.obs instead",
+      "  aumcivint.inf.pred: use aumcivinf.pred instead",
+      sep = "\n"
+    )
+  )
+  # Direct calls with an infinite end and NA half-life stay NA
+  direct_inf <-
+    pk.calc.aucint.inf.obs(
+      conc = d_conc_iv$conc, time = d_conc_iv$time,
+      start = 0, end = Inf, lambda.z = NA_real_, clast.obs = 10
+    )
+  expect_true(is.na(direct_inf))
+  expect_equal(attr(direct_inf, "exclude"), "the half-life is NA")
 })
 
 test_that("pk.calc.aucint and wrappers: method attribute is set and propagated", {
@@ -1171,7 +1192,7 @@ test_that("pk.nca calculates the interval parameters without dose data (#367, #5
   d_conc <- data.frame(conc = 2^(0:-5), time = 0:5)
   o_conc <- PKNCAconc(d_conc, conc~time)
   int_params <- c("aucint.last", "aucint.all", "aumcint.last", "aumcint.all")
-  d_interval <- data.frame(start = 0, end = Inf)
+  d_interval <- data.frame(start = 0, end = 5)
   d_interval[int_params] <- TRUE
   o_data <- PKNCAdata(o_conc, intervals = d_interval)
   suppressMessages(suppressWarnings(o_nca <- pk.nca(o_data)))
@@ -2004,4 +2025,10 @@ test_that("aucint after a later dose ignores earlier doses without concentration
   }
   expect_equal(aucint_with_doses(c(0, 12, 24, 48)), aucint_with_doses(c(24, 48)))
   expect_equal(aucint_with_doses(c(0, 12, 24, 48)), 31.20677, tolerance = 1e-6)
+})
+
+test_that("interval_auc_calc_funs() lists every registered interval AUC and AUMC function", {
+  funs <- vapply(X = get.interval.cols(), FUN = interval_col_fun, FUN.VALUE = NA_character_)
+  registered <- sort(unique(funs[grepl(x = funs, pattern = "^pk\\.calc\\.aum?c(iv)?\\.?int")]))
+  expect_equal(registered, sort(interval_auc_calc_funs()))
 })

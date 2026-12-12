@@ -43,6 +43,16 @@
 #' ends.  The extrapolation that was used is reported in the method (`PPANMETH`)
 #' column.
 #'
+#' # Finite interval end in interval specifications
+#'
+#' In an interval specification checked by [assert_intervals()] (via
+#' [PKNCAdata()], [set_intervals()], or [pk.nca()]), interval AUC and AUMC
+#' parameters (`aucint.*`, `aumcint.*`, `aucivint.*`, `aumcivint.*`) and
+#' parameters derived from them cannot be requested on a row whose `end` is
+#' `Inf` (`pknca_error_aucint_infinite_end`).  Use the matching non-interval
+#' parameter (`auclast`, `aucall`, `aucinf.obs`, `aucinf.pred`, `auciv*`, and
+#' so on) for an infinite interval, or give the interval a finite `end`.
+#'
 #' # The time origin of the AUMC
 #'
 #' The AUMC is weighted by the time since `start`, which is what `aumclast`
@@ -726,3 +736,16 @@ PKNCA.set.summary(
   point=business.geomean,
   spread=business.geocv
 )
+
+# The calculation functions of the interval AUC and AUMC parameters, which
+# interpolate or extrapolate at the interval ends (a test checks that every
+# registered interval AUC or AUMC function is listed)
+interval_auc_calc_funs <- function() {
+  c(
+    "pk.calc.aucint.last", "pk.calc.aucint.all",
+    "pk.calc.aucint.inf.obs", "pk.calc.aucint.inf.pred",
+    "pk.calc.aumcint.last", "pk.calc.aumcint.all",
+    "pk.calc.aumcint.inf.obs", "pk.calc.aumcint.inf.pred",
+    "pk.calc.auciv.int", "pk.calc.aumciv.int"
+  )
+}

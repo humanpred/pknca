@@ -8,6 +8,17 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Requesting an interval AUC or AUMC parameter (`aucint.*`, `aumcint.*`,
+  `aucivint.*`, `aumcivint.*`, or their historical `.dose` aliases) or any
+  parameter derived from one (such as `cl.int.*`, `clr.int.*`, `f.int.*`,
+  `ratio.aucint.*`, `mr.aucint.*`, or `cav.int.*`) on an interval with
+  `end = Inf` is now an error (`pknca_error_aucint_infinite_end`) raised by
+  `assert_intervals()` (and therefore by `PKNCAdata()`, `set_intervals()`, and
+  `pk.nca()`, including after direct edits to `data$intervals`).  The error
+  names the matching non-interval parameter to use instead (for example,
+  `aucinf.obs` for `aucint.inf.obs` and `auclast` for `aucint.last`), or asks
+  for a finite interval end when no non-interval parameter exists.
+
 * When rows of the intervals that differ only in their imputation method split
   an interval (for example, `aucinf.obs` with `impute = "start_conc0"` and
   `half.life` without imputation), the results keep the imputation column, as
@@ -354,8 +365,6 @@ the dosing including dose amount and route.
   concentration within an interval; the method (`PPANMETH`) column still says
   when the half-life was used.  Parameters that also depend on the half-life
   another way, such as `aucinf.obs` and `vz.int.inf.*`, are still excluded.
-  This holds for an interval to infinity too, where `aucint.inf.obs` equals
-  `aucinf.obs` but only `aucinf.obs` is excluded.
   The set is computed from the parameter registry, so a parameter added later
   follows the same rule (@billdenney).
 

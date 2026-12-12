@@ -221,14 +221,11 @@ exclude_nca_options_used <- function(fun) {
 # another route is kept.
 exclude_nca_halflife_affected_parameters <- function() {
   all_intervals <- get.interval.cols()
-  interval_auc_funs <- c(
-    "pk.calc.aucint.inf.obs", "pk.calc.aucint.inf.pred",
-    "pk.calc.aumcint.inf.obs", "pk.calc.aumcint.inf.pred",
-    "pk.calc.auciv.int", "pk.calc.aumciv.int"
-  )
   interval_funs <-
     vapply(X = all_intervals, FUN = interval_col_fun, FUN.VALUE = NA_character_)
-  interval_auc_roots <- names(interval_funs)[interval_funs %in% interval_auc_funs]
+  # The roots that do not use the half-life (aucint.last, aucint.all, ...)
+  # lead to nothing that half.life reaches, so removing them changes nothing
+  interval_auc_roots <- names(interval_funs)[interval_funs %in% interval_auc_calc_funs()]
   # Build funmap from the full registry so a companion parameter (FUN = NA)
   # depending on a removed root still resolves cleanly, then search the
   # subgraph without the interval AUC/AUMC roots.

@@ -854,7 +854,11 @@ add.interval.col <- function(name,
 # stale by itself, and keeping it saves a re-sort when a parameter is
 # registered again in place.
 interval_cols_cache_names <- function() {
-  c("parameter_classification", "auc_basis_families", "interval.cols_derived", "interval_consistent_sets")
+  c(
+    "parameter_classification", "auc_basis_families",
+    "interval.cols_derived", "interval_consistent_sets",
+    "interval_auc_params"
+  )
 }
 
 # Clear the values cached from the registry (see interval_cols_cache_names())
