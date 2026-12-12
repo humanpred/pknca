@@ -492,14 +492,15 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         for (k in seq_along(start_rows)) {
           # The points go to the fit latest first; the regression's last digits
           # depend on that order.
-          ll_fits[[k]] <- as.data.frame(
+          ll_fits[[k]] <-
             fit_half_life(
               data = dfK[nrow(dfK):start_rows[[k]], , drop = FALSE],
               tlast = ret$tlast
             )
-          )
         }
-        all_ll <- do.call(rbind, ll_fits)
+        # Binding the fits' lists at once is much faster than making each a
+        # data.frame first
+        all_ll <- as.data.frame(dplyr::bind_rows(ll_fits))
         # When min.hl.points == 2 and only 2 points are available, the sole span
         # has no adjusted r-squared (and no r-squared when the 2 concentrations
         # are equal), so it is judged on lambda.z > 0 alone:  every candidate
