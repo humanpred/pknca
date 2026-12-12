@@ -1098,8 +1098,8 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     } else {
       NA_real_
     }
-  # Intercept at time 0 is log_c0 = a_hat + lambda_z * t_ref; evaluating at
-  # tlast - t_ref is algebraically identical and avoids cancellation for large tlast.
+  # The intercept at time 0 is `a_hat + lambda_z * t_ref`; evaluating at
+  # `tlast - t_ref` gives the same value without cancellation for a large tlast.
   clast_pred <- exp(a_hat - lambda_z * (as.numeric(tlast) - t_ref))
   ret <- data.frame(
     lambda.z = lambda_z,
