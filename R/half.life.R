@@ -643,6 +643,9 @@ resolve_r_squared_factors <- function(adj.r.squared.factor = NULL,
       call = call
     )
   }
+  # options are checked even when a given factor overrides them, so an invalid
+  # value there is an error rather than silently ignored.
+  from_options <- apply_r_squared_factor_options(options = options)
   if (has_adj || has_r2) {
     given_name <- if (has_adj) "adj.r.squared.factor" else "r.squared.factor"
     given_val <- if (has_adj) adj.r.squared.factor else r.squared.factor
@@ -652,11 +655,11 @@ resolve_r_squared_factors <- function(adj.r.squared.factor = NULL,
       factors[[given_name]] <- checked_val
       return(pair_r_squared_factors(factors, given_name))
     }
-    factors <- apply_r_squared_factor_options(options = options)
+    factors <- from_options
     factors[[given_name]] <- NA_real_
     return(pair_r_squared_factors(factors, given_name))
   }
-  apply_r_squared_factor_options(options = options)
+  from_options
 }
 
 # Says why points are missing from a too-few-points message when

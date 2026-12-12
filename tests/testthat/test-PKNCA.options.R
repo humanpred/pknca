@@ -672,3 +672,14 @@ test_that("PKNCA.options() names the flag it refuses and keeps a number as befor
   # Anything that works as a condition, as before
   expect_equal(PKNCA.options(default = as.Date("2020-01-01")), PKNCA.options(default = TRUE))
 })
+
+test_that("apply_r_squared_factor_options() without checking stores any missing value as NA_real_", {
+  expect_identical(
+    apply_r_squared_factor_options(
+      options = list(adj.r.squared.factor = NA_integer_),
+      base = list(adj.r.squared.factor = 0.0001, r.squared.factor = NA_real_),
+      check = FALSE
+    ),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.0001)
+  )
+})
