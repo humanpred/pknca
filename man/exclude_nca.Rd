@@ -99,7 +99,8 @@ Exclude NCA parameters based on examining the parameter set.
 
 
 The half-life goodness-of-fit rules check that the results were fitted with
-the matching half-life method (\code{hl_method} in \code{\link[=PKNCA.options]{PKNCA.options()}}):
+the matching half-life method (\code{hl_method} in \code{\link[=PKNCA.options]{PKNCA.options()}}), inferred
+for each group from the half-life parameters present in its results:
 \itemize{
 \item \code{exclude_nca_min.hl.r.squared()} and \code{exclude_nca_min.hl.adj.r.squared()}
 apply to log-linear half-life results and raise
@@ -112,7 +113,8 @@ and raise \code{pknca_error_exclude_halflife_method_mismatch} if the results
 contain log-linear half-life parameters (\code{r.squared} or \code{adj.r.squared}).
 Their default threshold is \code{NA}, which excludes nothing.
 \item Results without half-life parameters raise no error and are left
-unchanged.
+unchanged, and so are results holding both sets of parameters, which
+\code{\link[=pk.nca]{pk.nca()}} does not produce.
 }
 }
 
