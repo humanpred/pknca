@@ -331,16 +331,14 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
   conc <- units_as_numeric(conc)
   time <- units_as_numeric(time)
 
-  if (check) {
-    data <- clean.conc.blq(conc, time, conc.blq=conc.blq, conc.na=conc.na, check=FALSE)
-  } else {
-    data <- data.frame(conc=conc, time=time)
-  }
-
-  # Filter out missing and non-positive concentrations. as.numeric() handles
-  # units objects.
-  data <- data[!is.na(data$conc) & !is.na(data$time) & as.numeric(data$conc) > 0, , drop = FALSE]
-  data$log_conc <- log(data$conc)
+  points <-
+    hl_fit_points(
+      conc = conc, time = time, lloq = lloq, is_tobit = is_tobit,
+      time.dose = time.dose, duration.dose = duration.dose,
+      manual_selection = manual_selection,
+      check = check, conc.blq = conc.blq, conc.na = conc.na
+    )
+  data <- points$data_measured
 
   # Build return skeleton.  Column order must match existing behaviour for the
   # log-linear method (tests compare whole data frames including column order).
@@ -387,43 +385,8 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     ret$tlast <- tlast
   }
 
-  if (is_tobit) {
-    # For Tobit: build a parallel data set keeping BLQ observations.  Only
-    # missing concentrations and times are removed; a zero or negative
-    # concentration is below the LLOQ, so it is a censored observation.
-    lloq_vec <- if (length(lloq) == 1) rep(as.numeric(lloq), length(conc)) else as.numeric(lloq)
-    keep_tobit <- !is.na(conc) & !is.na(time)
-    data_tobit <- data.frame(
-      conc = as.numeric(conc)[keep_tobit],
-      time = as.numeric(time)[keep_tobit],
-      lloq = lloq_vec[keep_tobit]
-    )
-    # Measured concentrations (> 0) with NA lloq are treated as above the LLOQ;
-    # BLQ observations (<= 0) with NA lloq are dropped before fitting.
-    data_tobit$mask_blq <- !is.na(data_tobit$lloq) & data_tobit$conc < data_tobit$lloq
-    data_tobit$log_lloq <- log(data_tobit$lloq)
-    # -Inf for a concentration at or below zero; mask_blq governs usage
-    data_tobit$log_conc <- log(pmax(data_tobit$conc, 0))
-    # No half-life point may lie at or before the end of the last dose, because
-    # the drug is still entering the body.
-    data_tobit <-
-      filter_hl_after_dose(
-        data = data_tobit,
-        time.dose = time.dose,
-        duration.dose = duration.dose,
-        manually.selected.points = manual_selection
-      )
-  }
-
-  # No half-life point may lie at or before the end of the last dose, because
-  # the drug is still entering the body.
-  data <-
-    filter_hl_after_dose(
-      data = data,
-      time.dose = time.dose,
-      duration.dose = duration.dose,
-      manually.selected.points = !is_tobit && manual_selection
-    )
+  data_tobit <- points$data_tobit
+  data <- points$data
 
   # When all concentrations are the same (non-zero) value cannot compute half-life (#503)
   if (isTRUE(stats::sd(data$log_conc[is.finite(data$log_conc)], na.rm = TRUE) == 0)) {
@@ -899,6 +862,77 @@ hl_start_time_note <- function(min.hl.start.time) {
     sprintf(" at or after min.hl.start.time=%g", min.hl.start.time)
   } else {
     ""
+  }
+}
+
+# The points a half-life fit chooses its window from.  For the log-linear
+# method these are the concentrations above zero after the BLQ and missing-value
+# rules (`check = TRUE`); for Tobit, every observation with a concentration and
+# a time, with its LLOQ (a concentration at or below zero is censored).  Neither
+# keeps a point at or before the end of the last dose, because the drug is
+# still entering the body.  `idx` is each point's position in `conc`, and
+# `data_measured` is the log-linear set before the end-of-dose filter, from
+# which tmax and tlast are found.
+hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
+                          manual_selection, check, conc.blq, conc.na) {
+  idx <- seq_along(conc)
+  if (check) {
+    data <-
+      clean.conc.blq(conc, time, idx = idx, conc.blq = conc.blq, conc.na = conc.na, check = FALSE)
+  } else {
+    data <- data.frame(conc = conc, time = time, idx = idx)
+  }
+  # as.numeric() handles units objects
+  data <- data[!is.na(data$conc) & !is.na(data$time) & as.numeric(data$conc) > 0, , drop = FALSE]
+  data$log_conc <- log(data$conc)
+  data_measured <- data
+
+  data_tobit <- NULL
+  if (is_tobit) {
+    lloq_vec <- if (length(lloq) == 1) rep(as.numeric(lloq), length(conc)) else as.numeric(lloq)
+    keep_tobit <- !is.na(conc) & !is.na(time)
+    data_tobit <- data.frame(
+      conc = as.numeric(conc)[keep_tobit],
+      time = as.numeric(time)[keep_tobit],
+      lloq = lloq_vec[keep_tobit],
+      idx = idx[keep_tobit]
+    )
+    # Measured concentrations (> 0) with NA lloq are treated as above the LLOQ;
+    # BLQ observations (<= 0) with NA lloq are dropped before fitting.
+    data_tobit$mask_blq <- !is.na(data_tobit$lloq) & data_tobit$conc < data_tobit$lloq
+    data_tobit$log_lloq <- log(data_tobit$lloq)
+    # -Inf for a concentration at or below zero; mask_blq governs usage
+    data_tobit$log_conc <- log(pmax(data_tobit$conc, 0))
+    data_tobit <-
+      filter_hl_after_dose(
+        data = data_tobit,
+        time.dose = time.dose,
+        duration.dose = duration.dose,
+        manually.selected.points = manual_selection
+      )
+  }
+  data <-
+    filter_hl_after_dose(
+      data = data,
+      time.dose = time.dose,
+      duration.dose = duration.dose,
+      manually.selected.points = !is_tobit && manual_selection
+    )
+  list(data_measured = data_measured, data = data, data_tobit = data_tobit)
+}
+
+# Which observations a half-life calculation receives:  with include_half.life
+# only the included points, which the fit then uses as given (`manual`);
+# otherwise every point but those with exclude_half.life.
+hl_manual_selection <- function(include_half.life, exclude_half.life, n) {
+  uses_include <- !is.null(include_half.life) && !all(is.na(include_half.life))
+  uses_exclude <- !is.null(exclude_half.life) && !all(is.na(exclude_half.life))
+  if (uses_include) {
+    list(keep = include_half.life %in% TRUE, manual = TRUE)
+  } else if (uses_exclude) {
+    list(keep = !(exclude_half.life %in% TRUE), manual = FALSE)
+  } else {
+    list(keep = rep(TRUE, n), manual = FALSE)
   }
 }
 
@@ -1488,44 +1522,73 @@ PKNCA.set.summary(
 #' Determine which concentrations were used for half-life calculation
 #'
 #' @param object A PKNCAresults or PKNCAdata object
-#' @returns A logical vector with `TRUE` if the point was used for half-life
-#'   (including concentrations below the limit of quantification within the
-#'   range of times for calculation), `FALSE` if it was not used for half-life
-#'   but the half-life was calculated for the interval, and `NA` if half-life
-#'   was not calculated for the interval. If a row is excluded from all
-#'   calculations, it is set to `NA` as well.
+#' @returns A logical vector with one value per row of the concentration data:
+#'   `TRUE` if the observation was used in a half-life fit that was not
+#'   excluded, `FALSE` if it was not used in an interval where half-life was
+#'   calculated (including observations outside the fitted time range, missing
+#'   concentrations, BLQ or zero concentrations under `"log-linear"` half-life,
+#'   BLQ concentrations without an LLOQ under `"tobit"` half-life, and every
+#'   observation in an interval whose half-life failed or was excluded), and
+#'   `NA` if half-life was not calculated for the interval or if the row was
+#'   excluded from all calculations.  For sparse PK, half-life is fitted on the
+#'   mean profile, and every non-missing individual sample at a time used in
+#'   that fit is marked `TRUE`.  An error of class
+#'   `pknca_error_no_halflife_points` is raised when no half-life results are
+#'   available.
 #' @examples
 #' o_conc <- PKNCAconc(Theoph, conc~Time|Subject)
 #' o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = Inf, half.life = TRUE))
 #' o_nca <- pk.nca(o_data)
 #' get_halflife_points(o_nca)
 #' @export
-#' 
 get_halflife_points <- function(object) {
   UseMethod("get_halflife_points")
 }
 
 #' @export
 get_halflife_points.PKNCAresults <- function(object) {
-  # Insert a ROWID column so that we can reconstruct the order at the end
-  rowid_col <- paste0(max(names(as.data.frame(as_PKNCAconc(object)))), "ROWID")
-  object$data$conc$data[[rowid_col]] <- seq_len(nrow(as.data.frame(as_PKNCAconc(object))))
+  splitresults_prep <- as.data.frame(object)
+  if (nrow(splitresults_prep) == 0L || !("half.life" %in% splitresults_prep$PPTESTCD)) {
+    rlang::abort(
+      "No half-life results are available",
+      class = "pknca_error_no_halflife_points"
+    )
+  }
+
+  o_conc <- as_PKNCAconc(object)
+  conc_df <- as.data.frame(o_conc)
+  sparse <- is_sparse_pk(o_conc)
+  # Insert a ROWID column into the underlying concentration table (data or
+  # data_sparse) so that we can reconstruct the input row order at the end.
+  rowid_col <- paste0(max(names(conc_df)), "ROWID")
+  object$data$conc[[getDataName(o_conc)]][[rowid_col]] <- seq_len(nrow(conc_df))
 
   # Find the concentrations and results that go together
   splitdata <- full_join_PKNCAdata(as_PKNCAdata(object), extra_conc_cols = rowid_col)
-  splitresults_prep <- as.data.frame(object)
+  nest_keep <- c(intersect(names(splitresults_prep), names(splitdata)), "start", "end")
   splitresults <-
     tidyr::nest(
       splitresults_prep,
-      data_results = !c(intersect(names(splitresults_prep), names(splitdata)), "start", "end")
+      data_results = !dplyr::all_of(nest_keep)
     )
+  join_cols <- intersect(names(splitdata), names(splitresults))
   base_results <-
-    dplyr::inner_join(
-      splitdata, splitresults,
-      by = intersect(names(splitdata), names(splitresults))
-    )
+    if (length(join_cols) > 0L) {
+      join_unify_factor_keys(
+        splitdata, splitresults,
+        by = join_cols, join_fun = dplyr::inner_join
+      )
+    } else {
+      tidyr::crossing(splitdata, splitresults)
+    }
 
-  ret <- rep(NA, nrow(as.data.frame(as_PKNCAconc(object))))
+  exclude_col <- object$columns$exclude
+  options <- object$data$options
+  if (is.null(options)) {
+    options <- list()
+  }
+
+  ret <- rep(NA, nrow(conc_df))
   for (idx in seq_len(nrow(base_results))) {
     ret_current <-
       get_halflife_points_single(
@@ -1533,8 +1596,15 @@ get_halflife_points.PKNCAresults <- function(object) {
         results = base_results$data_results[[idx]],
         time_start = base_results$start[[idx]],
         time_end = base_results$end[[idx]],
-        rowid_col = rowid_col
+        rowid_col = rowid_col,
+        data_dose = base_results$data_dose[[idx]],
+        options = options,
+        exclude_col = exclude_col,
+        conc_sparse = if (sparse) base_results$data_sparse_conc[[idx]] else NULL
       )
+    if (nrow(ret_current) == 0L || all(is.na(ret_current$hl_used))) {
+      next
+    }
     if (any(!is.na(ret[ret_current$rowid]))) {
       rlang::abort(
         sprintf(
@@ -1551,51 +1621,170 @@ get_halflife_points.PKNCAresults <- function(object) {
 
 #' @export
 get_halflife_points.PKNCAdata <- function(object) {
-  get_halflife_points(pk_nca_run(halflife_only_PKNCAdata(object)))
+  assert_PKNCAdata(object)
+  hl_data <- halflife_only_PKNCAdata(object)
+  if (nrow(hl_data$intervals) == 0L) {
+    rlang::abort(
+      "No half-life results are available",
+      class = "pknca_error_no_halflife_points"
+    )
+  }
+  get_halflife_points(pk_nca_run(hl_data))
 }
 
 # Reduce a PKNCAdata object to calculating only half-life, and only for the
 # intervals where half-life (or a parameter depending on it) was requested.
 halflife_only_PKNCAdata <- function(object) {
-  hl_dep_cols <- c("half.life" ,get.parameter.deps("half.life"))
-  int_to_keep <- rowSums(object$intervals[, hl_dep_cols]) > 0
-  object$intervals <- object$intervals[int_to_keep, ]
-  object$intervals[, "half.life"] <- TRUE
-  params_to_ignore <- setdiff(names(get.interval.cols()), c("half.life", "start", "end"))
-  object$intervals[, params_to_ignore] <- FALSE
-  object$intervals <- unique(object$intervals)
+  hl_dep_cols <-
+    intersect(c("half.life", get.parameter.deps("half.life")), names(object$intervals))
+  int_to_keep <-
+    if (length(hl_dep_cols) == 0L || nrow(object$intervals) == 0L) {
+      rep(FALSE, nrow(object$intervals))
+    } else {
+      rowSums(object$intervals[, hl_dep_cols, drop = FALSE], na.rm = TRUE) > 0
+    }
+  object$intervals <- object$intervals[int_to_keep, , drop = FALSE]
+  if (nrow(object$intervals) > 0L) {
+    object$intervals[, "half.life"] <- TRUE
+    params_to_ignore <-
+      setdiff(
+        intersect(names(get.interval.cols()), names(object$intervals)),
+        c("half.life", "start", "end")
+      )
+    object$intervals[, params_to_ignore] <- FALSE
+    object$intervals <- unique(object$intervals)
+  }
   object
 }
 
+# Test whether each time in `times` matches any time in `target` within
+# floating-point tolerance (`time_same()`).
+time_in_times <- function(times, target) {
+  if (length(times) == 0L) {
+    return(logical(0))
+  }
+  if (length(target) == 0L) {
+    return(rep(FALSE, length(times)))
+  }
+  out <- rep(FALSE, length(times))
+  for (t_ref in target) {
+    out <- out | (time_same(times, t_ref) %in% TRUE)
+  }
+  out
+}
+
+# Which rows of one interval's concentrations entered its half-life fit:  `NA`
+# for every row when half-life was not calculated, `FALSE` for every row when
+# the fit failed or was excluded, and otherwise `TRUE` for the points of the
+# selected window.  The points are prepared by hl_manual_selection() and
+# hl_fit_points(), as pk.nca() prepares them, and the window is the span from
+# lambda.z.time.first to lambda.z.time.last (relative to `time_start`,
+# compared with time_same()).
+hl_used_in_profile <- function(conc_included, results, time_start, time_end,
+                               data_dose = NULL, options = list(),
+                               exclude_col = "exclude") {
+  n_rows <- nrow(conc_included)
+  if (!("half.life" %in% results$PPTESTCD)) {
+    return(rep(NA, n_rows))
+  }
+  hl_used <- rep(FALSE, n_rows)
+  if (n_rows == 0L) {
+    return(hl_used)
+  }
+  # Excluded half-life results have no usable fit, matching get_halflife_fit().
+  if (!is.null(exclude_col) && exclude_col %in% names(results)) {
+    results$PPORRES[!is.na(normalize_exclude(results[[exclude_col]]))] <- NA_real_
+  }
+  result_of <- stats::setNames(results$PPORRES, results$PPTESTCD)
+  fit_values <- result_of[c("half.life", "lambda.z.time.first", "lambda.z.time.last")]
+  if (anyNA(fit_values)) {
+    return(hl_used)
+  }
+
+  # pk.nca() calculates on the interval's data sorted by time
+  ord <- order(as.numeric(conc_included$time))
+  work <- conc_included[ord, , drop = FALSE]
+  selection <-
+    hl_manual_selection(work[["include_half.life"]], work[["exclude_half.life"]], n = nrow(work))
+  work <- work[selection$keep, , drop = FALSE]
+  rows <- ord[selection$keep]
+  if (nrow(work) == 0L) {
+    return(hl_used)
+  }
+  hl_doses <- list(time.dose = NULL, duration.dose = NULL)
+  if (is.data.frame(data_dose) && nrow(data_dose) > 0L) {
+    hl_doses <-
+      hl_doses_before_end(
+        time.dose = as.numeric(data_dose$time),
+        duration.dose = if (is.null(data_dose[["duration"]])) 0 else as.numeric(data_dose[["duration"]]),
+        start = time_start,
+        end = time_end
+      )
+  }
+  is_tobit <- identical(PKNCA.choose.option(name = "hl_method", options = options), "tobit")
+  points <-
+    hl_fit_points(
+      conc = as.numeric(work$conc),
+      time = as.numeric(work$time) - time_start,
+      lloq = if (is.null(work[["lloq"]])) NULL else as.numeric(work[["lloq"]]),
+      is_tobit = is_tobit,
+      time.dose = hl_doses$time.dose,
+      duration.dose = hl_doses$duration.dose,
+      manual_selection = selection$manual,
+      check = TRUE,
+      conc.blq = PKNCA.choose.option(name = "conc.blq", options = options),
+      conc.na = PKNCA.choose.option(name = "conc.na", options = options)
+    )
+  candidates <- if (is_tobit) points$data_tobit else points$data
+  in_window <-
+    (candidates$time > fit_values[["lambda.z.time.first"]] |
+       time_same(candidates$time, fit_values[["lambda.z.time.first"]])) &
+    (candidates$time < fit_values[["lambda.z.time.last"]] |
+       time_same(candidates$time, fit_values[["lambda.z.time.last"]]))
+  hl_used[rows[candidates$idx[in_window %in% TRUE]]] <- TRUE
+  hl_used
+}
+
 # Get the half-life points for a single interval
-get_halflife_points_single <- function(conc, results, time_start, time_end, rowid_col) {
+get_halflife_points_single <- function(conc, results, time_start, time_end,
+                                       rowid_col, data_dose = NULL,
+                                       options = list(),
+                                       exclude_col = "exclude",
+                                       conc_sparse = NULL) {
   checkmate::assert_number(time_start, na.ok = FALSE, finite = TRUE, null.ok = FALSE)
   checkmate::assert_number(time_end, na.ok = FALSE, null.ok = FALSE)
   checkmate::assert_true(time_start < time_end)
   # Values for the current group outside of the interval time range are not
   # included in the current half-life calculations.
-  conc_included <- conc[conc$time >= time_start & conc$time <= time_end, ]
-  ret <- data.frame(hl_used = NA, rowid = conc_included[[rowid_col]])
-  if ("half.life" %in% results$PPTESTCD) {
-    # "include_half.life" and "exclude_half.life" columns are present in conc, if
-    # they apply. That comes from `full_join_PKNCAdata()`
-    if ("include_half.life" %in% names(conc_included) && !all(is.na(conc_included$include_half.life))) {
-      ret$hl_used <- conc_included$include_half.life %in% TRUE
+  conc_included <-
+    if (is.null(conc)) {
+      data.frame()
     } else {
-      # Shift the time by time_start to account for the fact that
-      # lambda.z.time.first and lambda.z.time.last are relative to the start of the interval
-      time_first <- time_start + results$PPORRES[results$PPTESTCD %in% "lambda.z.time.first"]
-      time_last <- time_start + results$PPORRES[results$PPTESTCD %in% "lambda.z.time.last"]
-      excluded <-
-        if ("exclude_half.life" %in% names(conc_included)) {
-          conc_included$exclude_half.life %in% TRUE
-        } else {
-          FALSE
-        }
-      ret$hl_used <- (time_first <= conc_included$time) & (conc_included$time <= time_last) & !excluded
+      filter_interval(conc, start = time_start, end = time_end)
     }
+  profile_used <-
+    hl_used_in_profile(
+      conc_included = conc_included,
+      results = results,
+      time_start = time_start,
+      time_end = time_end,
+      data_dose = data_dose,
+      options = options,
+      exclude_col = exclude_col
+    )
+  if (!is.null(conc_sparse)) {
+    sparse_included <- filter_interval(conc_sparse, start = time_start, end = time_end)
+    if (!("half.life" %in% results$PPTESTCD)) {
+      hl_used <- rep(NA, nrow(sparse_included))
+    } else {
+      used_times <- as.numeric(conc_included$time[profile_used %in% TRUE])
+      hl_used <-
+        !is.na(sparse_included$conc) &
+        time_in_times(as.numeric(sparse_included$time), used_times)
+    }
+    return(data.frame(hl_used = hl_used, rowid = sparse_included[[rowid_col]]))
   }
-  ret
+  data.frame(hl_used = profile_used, rowid = conc_included[[rowid_col]])
 }
 
 #' Get the half-life fit line for each interval
@@ -1636,7 +1825,15 @@ get_halflife_fit <- function(object) {
 
 #' @export
 get_halflife_fit.PKNCAdata <- function(object) {
-  get_halflife_fit(pk_nca_run(halflife_only_PKNCAdata(object)))
+  assert_PKNCAdata(object)
+  hl_data <- halflife_only_PKNCAdata(object)
+  if (nrow(hl_data$intervals) == 0L) {
+    rlang::abort(
+      "No half-life results are available to make a fit",
+      class = "pknca_error_no_halflife_fit"
+    )
+  }
+  get_halflife_fit(pk_nca_run(hl_data))
 }
 
 #' @export

@@ -1543,24 +1543,17 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
           call_args$time.dose <- hl_doses$time.dose
           call_args$duration.dose <- hl_doses$duration.dose
         }
-        # Apply manual inclusion and exclusion
-        uses_include_hl <- !is.null(include_half.life) && !all(is.na(include_half.life))
-        uses_exclude_hl <- !is.null(exclude_half.life) && !all(is.na(exclude_half.life))
-        # Keep a per-observation lloq aligned with conc when points are manually
-        # included or excluded (a scalar lloq is broadcast by pk.calc.half.life).
+        # Apply manual inclusion and exclusion.  Keep a per-observation lloq
+        # aligned with conc (a scalar lloq is broadcast by pk.calc.half.life).
         lloq_is_vector <-
           !is.null(call_args$lloq) && length(call_args$lloq) == length(call_args$conc)
-        if (uses_include_hl) {
-          include_tf <- include_half.life %in% TRUE
-          call_args$conc <- call_args$conc[include_tf]
-          call_args$time <- call_args$time[include_tf]
-          if (lloq_is_vector) call_args$lloq <- call_args$lloq[include_tf]
+        hl_selection <-
+          hl_manual_selection(include_half.life, exclude_half.life, n = length(call_args$conc))
+        call_args$conc <- call_args$conc[hl_selection$keep]
+        call_args$time <- call_args$time[hl_selection$keep]
+        if (lloq_is_vector) call_args$lloq <- call_args$lloq[hl_selection$keep]
+        if (hl_selection$manual) {
           call_args$manually.selected.points <- TRUE
-        } else if (uses_exclude_hl) {
-          exclude_tf <- exclude_half.life %in% TRUE
-          call_args$conc <- call_args$conc[!exclude_tf]
-          call_args$time <- call_args$time[!exclude_tf]
-          if (lloq_is_vector) call_args$lloq <- call_args$lloq[!exclude_tf]
         }
       }
       # Do the calculation
