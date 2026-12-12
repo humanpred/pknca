@@ -1754,14 +1754,18 @@ the generated intervals:
 * A new function `get_halflife_fit()` gives the slope, intercept, and time
   range of the half-life fit for each group and interval so that the fitted
   line can be drawn or predicted from.  Times are given on the same scale as
-  the concentration data rather than relative to the interval start (#342).
+  the concentration data rather than relative to the interval start.  An
+  interval split into rows that differ only in their imputation gives one fit;
+  when the imputation changed the fit, `pknca_error_halflife_fit_ambiguous`
+  asks for the imputation column in the `keep_interval_cols` option (#342).
 
 * A new function `get_halflife_curve()` interpolates and extrapolates
   concentrations along the half-life fit.  Give `tout` for specific times or
   `n` for equally-spaced times, as with `stats::approx()`.  Extrapolation
   after the last concentration used for the fit is done by default and
   extrapolation before the first is not; both are controlled by the
-  `extrapolate_later` and `extrapolate_earlier` arguments (#342).
+  `extrapolate_later` and `extrapolate_earlier` arguments.  `tout` must be
+  finite (#342).
 
 * `get_halflife_points()` can now be used on PKNCAdata objects to see which
   points would be used for half-life calculation, raising a
