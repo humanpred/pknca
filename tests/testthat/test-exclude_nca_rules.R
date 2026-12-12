@@ -43,7 +43,22 @@ test_that("pknca_exclude_rules gives arguments, defaults, and options", {
   expect_true(span_ratio$callable_with_defaults)
   # The threshold falls back to its option, as it does in use
   expect_equal(span_ratio$options[[1]], "min.span.ratio")
-  expect_equal(span_ratio$affected_parameters[[1]], sort(get.parameter.deps("half.life")))
+  hl_affected <- exclude_nca_halflife_affected_parameters()
+  expect_equal(span_ratio$affected_parameters[[1]], hl_affected)
+  # Interval AUCs/AUMCs and parameters derived only from them are omitted;
+  # parameters with another route to half.life (e.g. via lambda.z directly) stay
+  expect_false(any(c(
+    "aucint.inf.obs", "aucint.inf.pred",
+    "aumcint.inf.obs", "aumcint.inf.pred",
+    "aucivint.inf.obs", "aucivint.inf.pred",
+    "aumcivint.inf.obs", "aumcivint.inf.pred",
+    "cl.int.inf.obs", "cav.int.inf.obs", "mrt.int.inf.obs",
+    "vss.int.inf.obs", "kel.int.inf.obs", "thalf.eff.int.inf.obs"
+  ) %in% hl_affected))
+  expect_true(all(c(
+    "half.life", "lambda.z", "aucinf.obs", "aucinf.pred",
+    "vz.int.inf.obs", "vz.int.inf.pred", "vz.ivint.inf.obs", "vz.ivint.inf.pred"
+  ) %in% hl_affected))
 
   pext <- get_rule("exclude_nca_max.aucinf.pext")
   expect_equal(pext$options[[1]], "max.aucinf.pext")
@@ -61,13 +76,13 @@ test_that("pknca_exclude_rules gives arguments, defaults, and options", {
   expect_equal(tobit_res$arguments[[1]]$default, "NA")
   expect_true(tobit_res$callable_with_defaults)
   expect_equal(tobit_res$options[[1]], character())
-  expect_equal(tobit_res$affected_parameters[[1]], sort(get.parameter.deps("half.life")))
+  expect_equal(tobit_res$affected_parameters[[1]], hl_affected)
 
   adj_tobit_res <- get_rule("exclude_nca_max.hl.adj.tobit.residual")
   expect_equal(adj_tobit_res$arguments[[1]]$default, "NA")
   expect_true(adj_tobit_res$callable_with_defaults)
   expect_equal(adj_tobit_res$options[[1]], character())
-  expect_equal(adj_tobit_res$affected_parameters[[1]], sort(get.parameter.deps("half.life")))
+  expect_equal(adj_tobit_res$affected_parameters[[1]], hl_affected)
 
   # Rules that need an argument have no defaults to describe
   by_param <- get_rule("exclude_nca_by_param")
@@ -92,7 +107,7 @@ test_that("the exclusion function describes itself", {
   # A threshold given by the user is not an option
   fun_given <- exclude_nca_span.ratio(min.span.ratio = 3)
   expect_equal(exclude_nca_options_used(fun_given), character())
-  expect_equal(exclude_nca_affected_parameters(fun_given), sort(get.parameter.deps("half.life")))
+  expect_equal(exclude_nca_affected_parameters(fun_given), exclude_nca_halflife_affected_parameters())
   fun_by_param <- exclude_nca_by_param("cmax", max_thr = 10, affected_parameters = c("tmax", "cmax"))
   expect_equal(exclude_nca_affected_parameters(fun_by_param), c("cmax", "tmax"))
   fun_count <- exclude_nca_count_conc_measured(min_count = 3, exclude_param_pattern = "^auclast$")

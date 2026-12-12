@@ -330,6 +330,21 @@ the dosing including dose amount and route.
   `aucivint.inf.*`, and `aumcivint.inf.*` do the same, and the IV forms report
   the method of the interval AUC they start from (@billdenney).
 
+* The half-life exclusion rules (`exclude_nca_span.ratio()`,
+  `exclude_nca_min.hl.r.squared()`, `exclude_nca_min.hl.adj.r.squared()`, and
+  the new Tobit residual rules) no longer exclude the interval AUCs and AUMCs
+  to infinity (`aucint.inf.*`, `aumcint.inf.*`, `aucivint.inf.*`,
+  `aumcivint.inf.*`, and their dose-normalized forms) or the parameters that
+  depend on the half-life only through them (such as `cl.int.inf.*`,
+  `cav.int.inf.*`, `mrt.int.inf.*`, `vss.int.inf.*`, `kel.int.inf.*`,
+  `thalf.eff.int.inf.*`, and `f.int.*`).  A half-life that fits poorly can
+  still extrapolate well over the short span after the last measurable
+  concentration within an interval; the method (`PPANMETH`) column still says
+  when the half-life was used.  Parameters that also depend on the half-life
+  another way, such as `aucinf.obs` and `vz.int.inf.*`, are still excluded.
+  The set is computed from the parameter registry, so a parameter added later
+  follows the same rule (@billdenney).
+
 * On R 4.1 and 4.2, an argument that must be one value now gives its classed
   error (see "Bug fixes") when it is given a longer value, as it does on R 4.3
   and later (@billdenney).  R before 4.3 used the first element of the value

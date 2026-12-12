@@ -21,6 +21,16 @@
 #'     Their default threshold is `NA`, which excludes nothing.
 #'   * Results without half-life parameters raise no error and are left
 #'     unchanged.
+#'   * None of the half-life QC rules (`exclude_nca_span.ratio()`,
+#'     `exclude_nca_min.hl.r.squared()`, `exclude_nca_min.hl.adj.r.squared()`,
+#'     `exclude_nca_max.hl.tobit.residual()`, and
+#'     `exclude_nca_max.hl.adj.tobit.residual()`) exclude interval AUCs or AUMCs
+#'     (`aucint.inf.*`, `aumcint.inf.*`, `aucivint.inf.*`, `aumcivint.inf.*`) or
+#'     parameters whose only dependency on the half-life runs through them (such
+#'     as `cl.int.inf.*`, `cav.int.inf.*`, `mrt.int.inf.*`, `vss.int.inf.*`,
+#'     `kel.int.inf.*`, and `thalf.eff.int.inf.*`).  Parameters that also depend
+#'     on the half-life by another route (such as `vz.int.inf.*`, which depends
+#'     on `lambda.z` directly, or `aucinf.*`) are still excluded.
 #' @section Tmax coverage:
 #'
 #'   `exclude_nca_tmax_coverage()` compares each subject's samples with the
@@ -190,34 +200,43 @@ exclude_nca_options_used <- function(fun) {
   attr(fun, "pknca_options", exact = TRUE)
 }
 
-# A parameter that depends on the half-life is excluded with it, but a
-# calculation that could have used the half-life and did not must not be (#270):
-# an AUCint over an interval that ends at or before Tlast is interpolated
-# throughout, so no exclusion of the half-life reaches it.  pk.calc.auxcint()
-# reports the extrapolation it used in the method column, and that is what says
-# whether the half-life entered the result.  A result that reports no
-# extrapolation says nothing either way, so it keeps the exclusion.
-exclude_nca_halflife_dependent <- function(FUN) {
-  ret_fun <- function(x, ...) {
-    ret <- FUN(x, ...)
-    if ("PPANMETH" %in% names(x)) {
-      reports_extrapolation <-
-        grepl(pattern = pknca_extrap_method_prefix, x = x$PPANMETH, fixed = TRUE)
-      used_halflife <-
-        grepl(
-          pattern = paste0(pknca_extrap_method_prefix, pknca_extrap_method_halflife),
-          x = x$PPANMETH,
-          fixed = TRUE
-        )
-      ret[reports_extrapolation & !used_halflife] <- NA_character_
-    }
-    ret
-  }
-  exclude_nca_describe(
-    ret_fun,
-    affected = exclude_nca_affected_parameters(FUN),
-    options = exclude_nca_options_used(FUN)
+# Parameters that half-life QC exclusion rules (span.ratio, r.squared,
+# adj.r.squared, tobit.residual, adj.tobit.residual) can exclude.
+#
+# Interval AUCs and AUMCs that extrapolate with the half-life (aucint.inf.*,
+# aumcint.inf.*, aucivint.inf.*, aumcivint.inf.*) and any parameter reached from
+# half.life only through them (such as cl.int.inf.*, cav.int.inf.*,
+# mrt.int.inf.*, vss.int.inf.*, kel.int.inf.*, thalf.eff.int.inf.*, and any
+# newly registered parameter built on them) are never excluded by half-life QC
+# rules:  a poor half-life fit can still give good extrapolation over the short
+# span after Tlast within a finite interval.  Parameters that also depend on the
+# half-life by another route (such as vz.int.inf.*, which depends on lambda.z
+# directly, or aucinf.*) stay in the affected set.
+#
+# Computed from the parameter registry by searching the dependency graph from
+# "half.life" with the interval AUC/AUMC roots removed, so any parameter
+# reachable only through those roots is omitted while any parameter reachable by
+# another route is kept.
+exclude_nca_halflife_affected_parameters <- function() {
+  all_intervals <- get.interval.cols()
+  interval_auc_funs <- c(
+    "pk.calc.aucint.inf.obs", "pk.calc.aucint.inf.pred",
+    "pk.calc.aumcint.inf.obs", "pk.calc.aumcint.inf.pred",
+    "pk.calc.auciv.int", "pk.calc.aumciv.int"
   )
+  interval_funs <- vapply(X = all_intervals, FUN = interval_col_fun, FUN.VALUE = NA_character_)
+  interval_auc_roots <- names(interval_funs)[interval_funs %in% interval_auc_funs]
+  # Build funmap from the full registry so a companion parameter (FUN = NA)
+  # depending on a removed root still resolves cleanly, then search the
+  # subgraph without the interval AUC/AUMC roots.
+  funmap <-
+    lapply(
+      X = all_intervals,
+      FUN = get.parameter.deps_helper_funmap,
+      all_intervals = all_intervals
+    )
+  keep <- setdiff(names(all_intervals), interval_auc_roots)
+  sort(get.parameter.deps_helper_searchdeps("half.life", funmap[keep], all_intervals[keep]))
 }
 
 # Parameters (with their deprecated names) that only a Tobit or only a
@@ -290,12 +309,10 @@ exclude_nca_span.ratio <- function(min.span.ratio) {
   if (missing(min.span.ratio)) {
     min.span.ratio <- exclude_nca_option("min.span.ratio")
   }
-  exclude_nca_halflife_dependent(
-    exclude_nca_by_param(
-      parameter = "span.ratio",
-      min_thr = min.span.ratio,
-      affected_parameters = get.parameter.deps("half.life")
-    )
+  exclude_nca_by_param(
+    parameter = "span.ratio",
+    min_thr = min.span.ratio,
+    affected_parameters = exclude_nca_halflife_affected_parameters()
   )
 }
 pknca_register_exclude_rule(
@@ -397,12 +414,10 @@ exclude_nca_min.hl.r.squared <- function(min.hl.r.squared) {
     min.hl.r.squared <- exclude_nca_option("min.hl.r.squared")
   }
   exclude_nca_halflife_method(
-    exclude_nca_halflife_dependent(
-      exclude_nca_by_param(
-        parameter = "r.squared",
-        min_thr = min.hl.r.squared,
-        affected_parameters = get.parameter.deps("half.life")
-      )
+    exclude_nca_by_param(
+      parameter = "r.squared",
+      min_thr = min.hl.r.squared,
+      affected_parameters = exclude_nca_halflife_affected_parameters()
     ),
     expected_method = "log-linear",
     rule_name = "exclude_nca_min.hl.r.squared",
@@ -420,12 +435,10 @@ pknca_register_exclude_rule(
 #' @export
 exclude_nca_min.hl.adj.r.squared <- function(min.hl.adj.r.squared = 0.9) {
   exclude_nca_halflife_method(
-    exclude_nca_halflife_dependent(
-      exclude_nca_by_param(
-        parameter = "adj.r.squared",
-        min_thr = min.hl.adj.r.squared,
-        affected_parameters = get.parameter.deps("half.life")
-      )
+    exclude_nca_by_param(
+      parameter = "adj.r.squared",
+      min_thr = min.hl.adj.r.squared,
+      affected_parameters = exclude_nca_halflife_affected_parameters()
     ),
     expected_method = "log-linear",
     rule_name = "exclude_nca_min.hl.adj.r.squared",
@@ -445,12 +458,10 @@ exclude_nca_max.hl.tobit.residual <- function(max.hl.tobit.residual = NA) {
   checkmate::assert_number(max.hl.tobit.residual, lower = 0, finite = TRUE, na.ok = TRUE)
   max_thr <- if (is.na(max.hl.tobit.residual)) NULL else max.hl.tobit.residual
   exclude_nca_halflife_method(
-    exclude_nca_halflife_dependent(
-      exclude_nca_by_param(
-        parameter = "tobit.residual",
-        max_thr = max_thr,
-        affected_parameters = get.parameter.deps("half.life")
-      )
+    exclude_nca_by_param(
+      parameter = "tobit.residual",
+      max_thr = max_thr,
+      affected_parameters = exclude_nca_halflife_affected_parameters()
     ),
     expected_method = "tobit",
     rule_name = "exclude_nca_max.hl.tobit.residual",
@@ -470,12 +481,10 @@ exclude_nca_max.hl.adj.tobit.residual <- function(max.hl.adj.tobit.residual = NA
   checkmate::assert_number(max.hl.adj.tobit.residual, lower = 0, finite = TRUE, na.ok = TRUE)
   max_thr <- if (is.na(max.hl.adj.tobit.residual)) NULL else max.hl.adj.tobit.residual
   exclude_nca_halflife_method(
-    exclude_nca_halflife_dependent(
-      exclude_nca_by_param(
-        parameter = "adj.tobit.residual",
-        max_thr = max_thr,
-        affected_parameters = get.parameter.deps("half.life")
-      )
+    exclude_nca_by_param(
+      parameter = "adj.tobit.residual",
+      max_thr = max_thr,
+      affected_parameters = exclude_nca_halflife_affected_parameters()
     ),
     expected_method = "tobit",
     rule_name = "exclude_nca_max.hl.adj.tobit.residual",
