@@ -62,17 +62,51 @@ pknca_auc_roots <- function() {
   intersect(c(ret, sub("^auc", "aumc", ret)), names(get.interval.cols()))
 }
 
+# The interval AUCs and AUMCs among pknca_auc_roots():  the ones that
+# interpolate at both interval boundaries (AUCint, and AUCivint with C0
+# back-extrapolated)
+pknca_interval_auc_roots <- function() {
+  grep("^au(m)?c(iv)?int\\.", pknca_auc_roots(), value = TRUE)
+}
+
+# The repeated-dose parameters built on the single-dose AUCs:  the mean
+# residence time and volume at steady state after repeated dosing combine the
+# extrapolation to infinity with the area over the interval by their
+# definition, so the AUC basis of an interval does not decide between them.  A
+# repeated-dose parameter built on an interval AUC (the interval clearances and
+# what is calculated from them) is not one of them.
+repeated_dose_on_single_dose_aucs <- function(params) {
+  classification <- parameter_classification()
+  unknown <- setdiff(params, names(classification$dosing))
+  if (length(unknown) > 0) {
+    rlang::abort(
+      sprintf("Not a classified NCA parameter: %s", paste(unknown, collapse = ", ")),
+      class = "pknca_error_invalid_parameter"
+    )
+  }
+  families <- auc_basis_families()
+  on_interval_auc <- unique(unlist(families[intersect(pknca_interval_auc_roots(), names(families))]))
+  repeated_only <-
+    vapply(
+      X = classification$dosing[params],
+      FUN = function(d) !("single" %in% d),
+      FUN.VALUE = TRUE
+    )
+  params[repeated_only & !(params %in% on_interval_auc)]
+}
+
 # The parameters that need an interval with a finite end:  an average
 # concentration over an infinite interval is zero (and so is everything
-# calculated from one), and a parameter that applies only to repeated dosing
-# describes a dosing interval.
+# calculated from one), and a repeated-dose parameter built on the single-dose
+# AUCs (see repeated_dose_on_single_dose_aucs()) describes a dosing interval.
+# The interval clearances are not among those, so one named for an interval
+# that ends at infinity is still calculated.
 finite_interval_params <- function() {
   classification <- parameter_classification()
   params <- names(classification$concept)
   average <- params[classification$concept %in% "average_conc"]
   from_average <- unlist(lapply(X = average, FUN = get.parameter.deps))
-  repeated_only <-
-    params[!vapply(X = classification$dosing, FUN = `%in%`, x = "single", FUN.VALUE = TRUE)]
+  repeated_only <- repeated_dose_on_single_dose_aucs(params)
   sort(unique(c(average, from_average, repeated_only)))
 }
 
@@ -80,20 +114,31 @@ finite_interval_params <- function() {
 # that starts partway through a profile has nothing to impute to, and an
 # excreta analysis has no concentration to impute.  A sparse design takes only
 # an imputed zero (the imputation the sparse estimators accept), so it imputes
-# zero at the start of a single dose and nothing otherwise.
+# zero at the start of a first dose and nothing otherwise.
 context_impute <- function(dosing, sample_type, sparse) {
   if (!identical(sample_type, "spot")) {
     return(NA_character_)
   }
   if (isTRUE(sparse)) {
-    return(if (identical(dosing, "single")) "start_conc0" else NA_character_)
+    return(if (dosing_is_first(dosing)) "start_conc0" else NA_character_)
   }
   switch(
     dosing,
     single = "start_predose_conc0",
+    first_dose = "start_predose_conc0",
     multiple = "start_cmin",
-    steady_state = "start_predose"
+    steady_state = "start_predose",
+    rlang::abort(
+      sprintf("Please report a bug.  No imputation is defined for dosing '%s'", dosing),
+      class = "pknca_error_internal_dosing_unknown"
+    )
   )
+}
+
+# Is no dose given before the interval?  Then the concentration before its dose
+# is zero, or contamination when it is not.
+dosing_is_first <- function(dosing) {
+  dosing %in% c("single", "first_dose")
 }
 
 # Parameters that must not be calculated from an imputed concentration, because
@@ -134,7 +179,7 @@ impute_exclusions_method <- function(impute, dosing) {
       end_conc_drop = "ctrough",
       character(0)
     )
-  if (identical(dosing, "single") &&
+  if (dosing_is_first(dosing) &&
       impute %in% c("start_predose", "start_predose_conc0")) {
     # A predose concentration is the C0 of the current dose only once a
     # previous dose has been given; before the first dose it is contamination
@@ -178,21 +223,13 @@ context_parameters <- function(dosing, route, sample_type, tier, auc_basis) {
   # Restrict to the chosen AUC basis:  a parameter built on an AUC that was not
   # chosen would duplicate one that was.
   #
-  # The parameters that declare themselves multiple-dose are exempt.  The mean
-  # residence time and volume at steady state after repeated dosing are built
-  # on the single-dose AUCs by design -- they combine the extrapolation to
-  # infinity with the area over the interval -- so the basis of the interval
-  # does not decide between them.
+  # The repeated-dose parameters built on the single-dose AUCs are exempt (see
+  # repeated_dose_on_single_dose_aucs()).
   families <- auc_basis_families()
   basis_dependent <- sort(unique(unlist(families)))
   chosen <- sort(unique(unlist(families[intersect(auc_basis, names(families))])))
-  multiple_dose <-
-    params[vapply(
-      X = params,
-      FUN = function(n) !("single" %in% classification$dosing[[n]]),
-      FUN.VALUE = TRUE
-    )]
-  params[!(params %in% basis_dependent) | params %in% chosen | params %in% multiple_dose]
+  exempt <- repeated_dose_on_single_dose_aucs(params)
+  params[!(params %in% basis_dependent) | params %in% chosen | params %in% exempt]
 }
 
 # The two choices of AUC basis, each as the name part that differs between its
@@ -282,10 +319,16 @@ resolve_selection <- function(x, available, arg_name) {
 #'
 #' @param start,end The start and end time of the interval.  Both may be
 #'   vectors, giving one set of rows per interval.
-#' @param dosing Was the drug given once (`"single"`), repeatedly without
-#'   assuming steady state (`"multiple"`), or repeatedly at steady state
-#'   (`"steady_state"`)?  Asking for `"steady_state"` also gives the parameters
-#'   that apply to any repeated dose.  See [pknca_dosing()].
+#' @param dosing Was the drug given once (`"single"`), as the first dose of a
+#'   repeated-dose regimen, up to the second dose (`"first_dose"`), repeatedly
+#'   without assuming steady state (`"multiple"`), or repeatedly at steady state
+#'   (`"steady_state"`)?  A first dose is imputed as a single dose is, since
+#'   nothing was given before it, and its parameters are those of a dosing
+#'   interval except the half-life, the trough, and the steady-state measures.
+#'   Asking for `"steady_state"` also gives the parameters that apply to any
+#'   repeated dose, and adds those that apply only at steady state, such as the
+#'   interval clearances (`cl.int.*`), which before steady state would exceed
+#'   the clearance.  See [pknca_dosing()].
 #' @param route How the drug was given; see [pknca_routes()].
 #' @param sample_type Were concentrations measured in samples taken at a point
 #'   in time (`"spot"`, the usual case for blood, plasma, and serum) or in a
@@ -296,8 +339,8 @@ resolve_selection <- function(x, available, arg_name) {
 #'   estimated with the sparse methods when the data are sparse, and the rest
 #'   are calculated from the arithmetic-mean profile -- but the imputation
 #'   differs:  the sparse estimators accept only an imputed zero, so a sparse
-#'   single dose imputes zero at the start (`"start_conc0"`), and other sparse
-#'   designs impute nothing.
+#'   single or first dose imputes zero at the start (`"start_conc0"`), and
+#'   other sparse designs impute nothing.
 #' @param tier `"common"` (the default) gives the parameters usually reported
 #'   for the context; `"all"` gives every parameter it can calculate.
 #' @param include,exclude NCA parameters or concepts (see [pknca_concepts()])
@@ -315,8 +358,11 @@ resolve_selection <- function(x, available, arg_name) {
 #' @param auc_type Is the AUC over the observations the AUC to the last
 #'   measurable concentration (`"last"`, giving `auclast` or `aucint.last` and
 #'   what follows from it) or AUCall (`"all"`, giving `aucall` or
-#'   `aucint.all`)?  With `tier = "common"`, `aucall` or `aucint.all` takes the
-#'   place of `auclast` or `aucint.last`.
+#'   `aucint.all`)?  With `tier = "common"`, `aucall` takes the place of
+#'   `auclast` for a single dose, and `aucint.all` is added beside
+#'   `aucint.inf.obs` (or `aucint.inf.pred`) for a first, multiple, or
+#'   steady-state dose, as a request from the caller; with `"last"`, those
+#'   common sets have no AUC over the observations alone.
 #' @param ... Columns to add to every row, typically the groups the interval
 #'   applies to.
 #' @returns A data.frame with one or more rows per interval:  `start`, `end`, a
@@ -329,8 +375,9 @@ resolve_selection <- function(x, available, arg_name) {
 #'   that starts partway through a profile.
 #'
 #'   Which AUC the interval is built on follows from `dosing`:  a single dose
-#'   uses AUClast and the extrapolation to infinity, and a repeated dose uses
-#'   the AUCint family, which interpolates at both interval boundaries.  The
+#'   uses AUClast and the extrapolation to infinity, and a first, multiple, or
+#'   steady-state dose uses the AUCint family, which interpolates at both
+#'   interval boundaries.  The
 #'   clearance, volume, and mean residence time that follow from that AUC are
 #'   chosen to match.
 #'
@@ -419,6 +466,11 @@ pknca_interval_table <- function(start, end,
           auc_type = auc_type, clast_type = clast_type, available = available
         )
       )
+    # Asking for AUCall is a request for the AUCall of the basis itself,
+    # which for a repeated dose no common parameter is the twin of
+    if (identical(auc_type, "all")) {
+      params <- union(params, intersect(auc_basis[1], available))
+    }
   }
   params <- union(params, resolve_selection(include, available, "include"))
   params <- setdiff(params, resolve_selection(exclude, available, "exclude"))
