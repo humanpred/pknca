@@ -1653,7 +1653,9 @@ the generated intervals:
   accuracy when some measurements are below the LLOQ; a zero or negative
   concentration is such an observation.  Each candidate window is fitted by
   BFGS with an analytic gradient in Olsen's globally concave parameterization,
-  using centered times and ordinary least-squares starting values.  The new
+  using centered times and ordinary least-squares starting values;
+  `tobit.residual` is 0 when the above-LLOQ points lie exactly on a line and no
+  BLQ point is predicted above its LLOQ.  The new
   `lloq` argument (required for Tobit) accepts a positive finite numeric scalar
   or per-observation vector (missing values are allowed:  measured
   concentrations with `NA` `lloq` are treated as above the LLOQ, while BLQ

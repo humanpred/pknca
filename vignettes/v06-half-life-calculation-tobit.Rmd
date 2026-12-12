@@ -90,8 +90,9 @@ The steps for Tobit regression are:
    within the set are retained and treated as left-censored, and a set is only
    fit if it includes at least `min.hl.points` concentrations above the LLOQ
    (concentrations below the LLOQ do not count toward the minimum).  Each fit
-   is estimated by maximum likelihood with `stats::optim()`; the
-   `tobit_optim_control` option passes control parameters to the optimizer.
+   is estimated by maximum likelihood with `stats::optim()` (method `"BFGS"`
+   with the analytic gradient); the `tobit_optim_control` option passes
+   control parameters to the optimizer.
 3. Select the best half-life with the following criteria, in order:
     1. Sets of points where the $\lambda_z$ value (slope for the half-life
        line) is not positive are removed from consideration; in other words,
@@ -272,9 +273,12 @@ PKNCA.options(tobit_n_points_penalty = 0.5)
 PKNCA.options(default = TRUE)  # reset
 ```
 
-The `tobit_optim_control` option passes a list of control parameters directly
-to `stats::optim()`.  This is rarely needed but can help when the default
-optimization settings fail to converge for unusual concentration-time profiles.
+The `tobit_optim_control` option passes a list of control parameters to
+`stats::optim()`, which uses the `"BFGS"` method.  Its entries replace the
+defaults (`maxit = 500`, `reltol = 1e-14`, and a `parscale` of length 3), and
+controls that only the Nelder-Mead method uses have no effect.  This is rarely
+needed but can help when the default optimization settings fail to converge
+for unusual concentration-time profiles.
 
 ```{r optim-control, eval=FALSE}
 # Increase the maximum number of iterations
