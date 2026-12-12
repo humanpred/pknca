@@ -1205,15 +1205,15 @@ test_that("pk.calc.half.life tobit with time.dose filters data_tobit", {
 test_that("pk.calc.half.life tobit tie-breaking prefers largest window", {
   # Lines 412-413: when two windows tie on selection_criterion, prefer the one
   # with more points.
-  # lloq=Inf trick: a BLQ row with lloq=Inf contributes pnorm(Inf)=1 → log(1)=0
-  # to the Tobit log-likelihood, so windows j=1 (row 1 included) and j=2
-  # (row 1 excluded) have IDENTICAL tobit.residual — a mathematically guaranteed
+  # A huge finite LLOQ on row 1 makes it a BLQ row with pnorm(log(1e100))=1
+  # (log-likelihood contribution 0 in double precision), so windows j=1 (6 rows)
+  # and j=2 (5 rows) have IDENTICAL tobit.residual — a mathematically guaranteed
   # tie.  A real BLQ row at the end prevents smaller windows from overfitting.
   conc <- c(100, 0.53, 0.24, 0.13, 0.076, 0.001)
   time <- 0:5
-  lloq <- c(Inf, 0.005, 0.005, 0.005, 0.005, 0.005)
+  lloq <- c(1e100, 0.005, 0.005, 0.005, 0.005, 0.005)
 
-  # Verify the tie: fit with vs without the lloq=Inf row must give equal residual
+  # Verify the tie: fit with vs without the large-lloq row must give equal residual
   d <- data.frame(
     conc    = as.numeric(conc), time = as.numeric(time),
     lloq    = as.numeric(lloq),
@@ -1224,7 +1224,7 @@ test_that("pk.calc.half.life tobit tie-breaking prefers largest window", {
   fit_j1 <- PKNCA:::fit_half_life_tobit(d,      tlast = 5)
   fit_j2 <- PKNCA:::fit_half_life_tobit(d[-1, ], tlast = 5)
   expect_equal(fit_j1$tobit.residual, fit_j2$tobit.residual,
-               info = "lloq=Inf row contributes 0 to LL; residuals must be identical")
+               info = "large-lloq row contributes 0 to LL; residuals must be identical")
 
   # Tie-breaking must select window j=1 (6 rows) over j=2 (5 rows)
   result <- pk.calc.half.life(
@@ -4143,4 +4143,301 @@ test_that("hl_too_few_points_exclusion() requires min.hl.points for automatic se
     class = "pknca_warning_halflife_too_few_points"
   )
   expect_equal(msg, "Too few points for half-life calculation (min.hl.points=3 with only 1 points)")
+})
+
+test_that("pk.calc.half.life validates lloq when hl_method='tobit'", {
+  conc <- c(8, 4, 2, 1)
+  time <- c(0, 1, 2, 3)
+
+  # NULL lloq
+  expect_error(
+    pk.calc.half.life(conc = conc, time = time, lloq = NULL, hl_method = "tobit"),
+    class = "pknca_error_lloq_required_tobit"
+  )
+
+  # Non-numeric lloq (character, logical, factor, list, empty character)
+  for (bad_type in list("0.1", c("0.1", NA, "0.1", "0.1"), TRUE, factor("a"), list(0.1), character(0))) {
+    expect_error(
+      pk.calc.half.life(conc = conc, time = time, lloq = bad_type, hl_method = "tobit"),
+      class = "pknca_error_lloq_not_numeric"
+    )
+  }
+
+  # Wrong length (not 1 and not length(conc))
+  for (bad_len in list(c(0.1, 0.2), c(0.1, 0.2, 0.3), rep(0.1, 5), numeric(0))) {
+    expect_error(
+      pk.calc.half.life(conc = conc, time = time, lloq = bad_len, hl_method = "tobit"),
+      class = "pknca_error_lloq_length"
+    )
+  }
+  expect_error(
+    pk.calc.half.life(conc = numeric(0), time = numeric(0), lloq = c(0.1, 0.2), hl_method = "tobit", check = FALSE),
+    class = "pknca_error_lloq_length"
+  )
+
+  # Non-positive, infinite, or NaN values (scalar and vector)
+  for (bad_val in list(0, -0.5, Inf, -Inf, NaN, c(0.1, 0, 0.1, 0.1), c(0.1, -1, 0.1, 0.1), c(0.1, Inf, 0.1, 0.1), c(0.1, NaN, 0.1, 0.1))) {
+    expect_error(
+      pk.calc.half.life(conc = conc, time = time, lloq = bad_val, hl_method = "tobit"),
+      class = "pknca_error_lloq_not_positive"
+    )
+  }
+
+  # lloq is ignored for log-linear half-life
+  expect_no_error(
+    res_ll <- pk.calc.half.life(
+      conc = conc, time = time, lloq = -1,
+      hl_method = "log-linear", allow.tmax.in.half.life = TRUE
+    )
+  )
+  expect_equal(res_ll$lambda.z, log(2), tolerance = 1e-12)
+})
+
+test_that("pk.calc.half.life hl_method='tobit' handles NA lloq for measured and BLQ points", {
+  conc <- c(8, 4, 2, 1)
+  time <- c(0, 1, 2, 3)
+
+  # Measured (> 0) concentrations with partial NA lloq: treated as above LLOQ, no warning
+  expect_no_warning(
+    res_partial <- pk.calc.half.life(
+      conc = conc, time = time, lloq = c(0.1, NA, 0.1, NA),
+      hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3
+    )
+  )
+  expect_equal(res_partial$lambda.z, log(2), tolerance = 1e-6)
+  expect_equal(res_partial$half.life, 1, tolerance = 1e-6)
+  expect_equal(res_partial$lambda.z.n.points, 4L)
+  expect_equal(res_partial$lambda.z.n.points.blq, 0L)
+
+  # All-NA lloq (scalar logical NA, scalar NA_real_, and vector NA) with measured concentrations
+  for (na_lloq in list(NA, NA_real_, rep(NA, 4))) {
+    expect_no_warning(
+      res_all_na <- pk.calc.half.life(
+        conc = conc, time = time, lloq = na_lloq,
+        hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3
+      )
+    )
+    expect_equal(res_all_na$lambda.z, log(2), tolerance = 1e-6)
+    expect_equal(res_all_na$lambda.z.n.points, 4L)
+    expect_equal(res_all_na$lambda.z.n.points.blq, 0L)
+  }
+
+  # One terminal BLQ (0) with NA lloq: dropped with one classed warning stating count
+  expect_warning(
+    res_drop_one <- pk.calc.half.life(
+      conc = c(8, 4, 2, 1, 0), time = c(0, 1, 2, 3, 4),
+      lloq = c(0.1, 0.1, 0.1, 0.1, NA),
+      hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3
+    ),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation without an LLOQ out of the Tobit half-life fit"
+  )
+  expect_equal(res_drop_one$lambda.z, log(2), tolerance = 1e-6)
+  expect_equal(res_drop_one$half.life, 1, tolerance = 1e-6)
+  expect_equal(res_drop_one$lambda.z.n.points, 4L)
+  expect_equal(res_drop_one$lambda.z.n.points.blq, 0L)
+
+  # Two terminal BLQ (0 and negative) with NA lloq: one warning per call naming 2 observations
+  seen <- new.env(parent = emptyenv())
+  seen$warnings <- character()
+  res_drop_two <- withCallingHandlers(
+    pk.calc.half.life(
+      conc = c(8, 4, 2, 1, 0, -0.1), time = c(0, 1, 2, 3, 4, 5),
+      lloq = c(0.1, 0.1, 0.1, 0.1, NA, NA),
+      hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3,
+      check = FALSE
+    ),
+    pknca_warning_tobit_lloq_na = function(w) {
+      seen$warnings <- c(seen$warnings, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_equal(
+    seen$warnings,
+    "Leaving 2 BLQ observations without an LLOQ out of the Tobit half-life fit"
+  )
+  expect_equal(res_drop_two$lambda.z, log(2), tolerance = 1e-6)
+  expect_equal(res_drop_two$lambda.z.n.points, 4L)
+  expect_equal(res_drop_two$lambda.z.n.points.blq, 0L)
+
+  # Mix of valid BLQ (with positive lloq) and BLQ with NA lloq: keeps the valid BLQ
+  # and matches the fit with the NA-lloq BLQ omitted
+  conc_mix <- c(10.2, 4.9, 2.6, 1.23, 0, 0)
+  time_mix <- c(0, 1, 2, 3, 4, 5)
+  expect_warning(
+    res_mix <- pk.calc.half.life(
+      conc = conc_mix, time = time_mix,
+      lloq = c(1, 1, 1, 1, 1, NA),
+      hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3
+    ),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation"
+  )
+  res_mix_ref <- pk.calc.half.life(
+    conc = conc_mix[1:5], time = time_mix[1:5],
+    lloq = rep(1, 5),
+    hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3
+  )
+  expect_equal(res_mix, res_mix_ref)
+  expect_equal(res_mix$lambda.z.n.points.blq, 1L)
+
+  # Orthogonal residuals c(0, d, -2d, d) around log(16) - log(2)*t on t = 1:4
+  # give an exact analytical MLE of lambda.z = log(2) (half.life = 1) with a
+  # finite nonzero residual SD so optim() converges cleanly at any time offset.
+  conc_post <- exp(log(16) - log(2) * (1:4) + c(0, 0.05, -0.1, 0.05))
+
+  # Predose / pre-Tmax BLQ with NA lloq does not enter the fit and does not warn
+  expect_no_warning(
+    res_predose <- pk.calc.half.life(
+      conc = c(0, conc_post), time = c(0, 1, 2, 3, 4),
+      time.dose = 0,
+      lloq = c(NA, 0.1, 0.1, 0.1, 0.1),
+      hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3
+    )
+  )
+  expect_equal(res_predose$lambda.z, log(2), tolerance = 1e-3)
+  expect_equal(res_predose$lambda.z.n.points, 4L)
+
+  # Manual selection with NA lloq: measured kept, BLQ dropped with warning
+  expect_warning(
+    res_manual <- pk.calc.half.life(
+      conc = c(conc_post, 0), time = c(1, 2, 3, 4, 5),
+      lloq = c(0.1, NA, 0.1, NA, NA),
+      hl_method = "tobit", manually.selected.points = TRUE
+    ),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation"
+  )
+  expect_equal(res_manual$lambda.z, log(2), tolerance = 1e-3)
+  expect_equal(res_manual$lambda.z.n.points, 4L)
+  expect_equal(res_manual$lambda.z.n.points.blq, 0L)
+
+  # Manual selection where all observations are BLQ with NA lloq
+  expect_warning(
+    expect_warning(
+      res_manual_empty <- pk.calc.half.life(
+        conc = c(0, 0), time = c(1, 2), lloq = NA,
+        hl_method = "tobit", manually.selected.points = TRUE
+      ),
+      class = "pknca_warning_no_halflife_data_tobit"
+    ),
+    class = "pknca_warning_tobit_lloq_na"
+  )
+  expect_equal(res_manual_empty$lambda.z, NA_real_)
+})
+
+test_that("pk.calc.half.life hl_method='tobit' handles degenerate inputs with lloq", {
+  # Empty input with scalar lloq or empty numeric lloq
+  for (lloq_empty in list(0.1, numeric(0))) {
+    expect_warning(
+      res_empty <- pk.calc.half.life(
+        conc = numeric(0), time = numeric(0), lloq = lloq_empty,
+        hl_method = "tobit", check = FALSE
+      ),
+      class = "pknca_warning_halflife_too_few_points_tobit"
+    )
+    expect_equal(res_empty$lambda.z, NA_real_)
+  }
+
+  # All-NA concentrations with partial NA lloq
+  expect_warning(
+    res_na <- pk.calc.half.life(
+      conc = c(NA_real_, NA_real_), time = c(0, 1), lloq = c(0.1, NA),
+      hl_method = "tobit", check = FALSE
+    ),
+    class = "pknca_warning_halflife_too_few_points_tobit"
+  )
+  expect_equal(res_na$lambda.z, NA_real_)
+
+  # Single point with NA lloq
+  expect_warning(
+    res_one <- pk.calc.half.life(
+      conc = 5, time = 1, lloq = NA,
+      hl_method = "tobit", allow.tmax.in.half.life = TRUE
+    ),
+    class = "pknca_warning_halflife_too_few_points_tobit"
+  )
+  expect_equal(res_one$lambda.z, NA_real_)
+
+  # All-zero concentrations with NA lloq (automatic selection)
+  expect_warning(
+    res_zero <- pk.calc.half.life(
+      conc = c(0, 0, 0), time = c(0, 1, 2), lloq = NA,
+      hl_method = "tobit"
+    ),
+    class = "pknca_warning_halflife_too_few_points_tobit"
+  )
+  expect_equal(res_zero$lambda.z, NA_real_)
+})
+
+test_that("pk.nca() runs Tobit half-life with a PKNCAconc lloq column holding partial NAs", {
+  d_dose <- data.frame(subject = 1L, time = 0, dose = 100)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  # Orthogonal residuals around log(16) - log(2)*t on t = 1:4 give exact MLE
+  # lambda.z = log(2), half.life = 1, with nonzero residual SD.
+  conc_post <- exp(log(16) - log(2) * (1:4) + c(0, 0.05, -0.1, 0.05))
+
+  # Partial NA on measured rows and predose BLQ row: no warning, exact lambda.z
+  d_conc_meas <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2, 3, 4),
+    conc = c(0, conc_post),
+    my_lloq = c(NA, 0.1, NA, 0.1, NA)
+  )
+  o_data_meas <- PKNCAdata(
+    PKNCAconc(d_conc_meas, conc ~ time | subject, lloq = "my_lloq"),
+    o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3)
+  )
+  expect_no_warning(
+    res_meas <- as.data.frame(suppressMessages(pk.nca(o_data_meas)))
+  )
+  expect_equal(res_meas$PPORRES[res_meas$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-3)
+  expect_equal(res_meas$PPORRES[res_meas$PPTESTCD == "half.life"], 1, tolerance = 1e-3)
+  expect_equal(res_meas$PPORRES[res_meas$PPTESTCD == "lambda.z.n.points"], 4)
+  expect_equal(res_meas$PPORRES[res_meas$PPTESTCD == "lambda.z.n.points.blq"], 0)
+
+  # Partial NA on a terminal BLQ row: warns pknca_warning_tobit_lloq_na and fits remaining points
+  d_conc_blq <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2, 3, 4, 5),
+    conc = c(0, conc_post, 0),
+    my_lloq = c(0.1, 0.1, NA, 0.1, 0.1, NA)
+  )
+  o_data_blq <- PKNCAdata(
+    PKNCAconc(d_conc_blq, conc ~ time | subject, lloq = "my_lloq"),
+    o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3)
+  )
+  expect_warning(
+    res_blq <- as.data.frame(suppressMessages(pk.nca(o_data_blq))),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation"
+  )
+  expect_equal(res_blq$PPORRES[res_blq$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-3)
+  expect_equal(res_blq$PPORRES[res_blq$PPTESTCD == "half.life"], 1, tolerance = 1e-3)
+  expect_equal(res_blq$PPORRES[res_blq$PPTESTCD == "lambda.z.n.points"], 4)
+  expect_equal(res_blq$PPORRES[res_blq$PPTESTCD == "lambda.z.n.points.blq"], 0)
+
+  # Imputation (start_conc0) with varying LLOQ adds conc=0, lloq=NA at time=0;
+  # Tobit half-life succeeds without a spurious warning
+  d_conc_imp <- data.frame(
+    subject = 1L,
+    time = c(1, 2, 3, 4),
+    conc = conc_post,
+    my_lloq = c(0.5, 0.5, 0.1, 0.1)
+  )
+  o_data_imp <- PKNCAdata(
+    PKNCAconc(d_conc_imp, conc ~ time | subject, lloq = "my_lloq"),
+    o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    impute = "start_conc0",
+    options = list(hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3)
+  )
+  expect_no_warning(
+    res_imp <- as.data.frame(suppressMessages(pk.nca(o_data_imp)))
+  )
+  expect_equal(res_imp$PPORRES[res_imp$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-3)
 })

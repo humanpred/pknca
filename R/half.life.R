@@ -67,8 +67,13 @@
 #' @param tlast Time of last concentration above the limit of
 #'   quantification (will be calculated and included in the return data
 #'   frame if not given)
-#' @param lloq Lower limit of quantification.  A scalar or a vector the same
-#'   length as `conc`.  Required when `hl_method = "tobit"`.
+#' @param lloq Lower limit of quantification.  A numeric scalar or a vector the
+#'   same length as `conc` (an all-`NA` atomic value is also accepted).
+#'   Required when `hl_method = "tobit"`; every non-`NA` value must be finite
+#'   and greater than zero.  An observation with `NA` `lloq` and a measured
+#'   concentration (`> 0`) is treated as above the LLOQ, whereas a zero or
+#'   negative (BLQ) concentration with `NA` `lloq` cannot be censored and is
+#'   left out of the Tobit fit with a `pknca_warning_tobit_lloq_na` warning.
 #' @param hl_method The method used to estimate the half-life: `"log-linear"`
 #'   uses ordinary least-squares regression on log-transformed concentrations,
 #'   and `"tobit"` uses maximum-likelihood Tobit regression that properly
@@ -244,6 +249,14 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     if (is.null(lloq)) {
       rlang::abort("lloq must be provided when hl_method is 'tobit'", class = "pknca_error_lloq_required_tobit")
     }
+    lloq <-
+      pknca_lloq_check_values(
+        lloq,
+        expected_length = length(conc),
+        class_not_numeric = "pknca_error_lloq_not_numeric",
+        class_length = "pknca_error_lloq_length",
+        class_not_positive = "pknca_error_lloq_not_positive"
+      )
   }
 
   # --- Data preparation ---
@@ -323,8 +336,10 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       time = as.numeric(time)[keep_tobit],
       lloq = lloq_vec[keep_tobit]
     )
-    data_tobit$mask_blq <- data_tobit$conc < data_tobit$lloq
-    data_tobit$log_lloq  <- log(data_tobit$lloq)
+    # Measured concentrations (> 0) with NA lloq are treated as above the LLOQ;
+    # BLQ observations (<= 0) with NA lloq are dropped before fitting.
+    data_tobit$mask_blq <- !is.na(data_tobit$lloq) & data_tobit$conc < data_tobit$lloq
+    data_tobit$log_lloq <- log(data_tobit$lloq)
     # -Inf for a concentration at or below zero; mask_blq governs usage
     data_tobit$log_conc <- log(pmax(data_tobit$conc, 0))
     # No half-life point may lie at or before the end of the last dose, because
@@ -478,22 +493,9 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
 
   # ---- Tobit method ----
   } else {
-    # Data frame for Tobit: all non-NA points after tmax (including BLQ),
-    # sorted ascending by time
-    if (allow.tmax.in.half.life) {
-      dfK_all <- data_tobit[(data_tobit$time >= ret$tmax) %in% TRUE, ]
-    } else {
-      dfK_all <- data_tobit[(data_tobit$time > ret$tmax) %in% TRUE, ]
-    }
-    if (min.hl.start.time > 0) {
-      dfK_all <- dfK_all[dfK_all$time >= min.hl.start.time, ]
-    }
-    dfK_all <- dfK_all[order(dfK_all$time), ]
-
-    n_above_lloq <- sum(!dfK_all$mask_blq)
-
     if (manually.selected.points) {
       attr(ret, "method") <- "Lambda z: Manual selection"
+      data_tobit <- drop_tobit_blq_na_lloq(data_tobit)
       # Use data_tobit as-is (all non-NA points, no tmax filter applied again)
       if (nrow(data_tobit) == 0) {
         rlang::warn(
@@ -529,64 +531,80 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
           }
         }
       }
-    } else if (n_above_lloq >= min.hl.points) {
-      # Identify valid starting indices: those leaving >= min.hl.points above-LLOQ
-      # points from the start through the end of dfK_all.
-      above_lloq_idx <- which(!dfK_all$mask_blq)
-      # The last valid starting row is the one at position
-      # (n_above_lloq - min.hl.points + 1) in above_lloq_idx
-      max_start_row <- above_lloq_idx[n_above_lloq - min.hl.points + 1]
-      # A window starting after the (n_above_lloq - max.hl.points)th above-LLOQ
-      # point holds at most max.hl.points of them
-      min_start_row <-
-        if (n_above_lloq > max.hl.points) {
-          above_lloq_idx[n_above_lloq - max.hl.points] + 1
-        } else {
-          1
-        }
-
-      start_rows <- min_start_row:max_start_row
-      tobit_fits <- vector("list", length(start_rows))
-      for (k in seq_along(start_rows)) {
-        tobit_fits[[k]] <- fit_half_life_tobit(
-          data = dfK_all[start_rows[k]:nrow(dfK_all), , drop = FALSE],
-          tlast = ret$tlast,
-          optim_control = tobit_optim_control
-        )
+    } else {
+      # Data frame for Tobit: all non-NA points after tmax (including BLQ),
+      # sorted ascending by time
+      if (allow.tmax.in.half.life) {
+        dfK_all <- data_tobit[(data_tobit$time >= ret$tmax) %in% TRUE, ]
+      } else {
+        dfK_all <- data_tobit[(data_tobit$time > ret$tmax) %in% TRUE, ]
       }
-      all_tobit <- do.call(rbind, tobit_fits)
+      if (min.hl.start.time > 0) {
+        dfK_all <- dfK_all[dfK_all$time >= min.hl.start.time, ]
+      }
+      dfK_all <- dfK_all[order(dfK_all$time), ]
+      dfK_all <- drop_tobit_blq_na_lloq(dfK_all)
 
-      # Selection criterion: tobit.residual * n_points ^ penalty
-      selection_criterion <-
-        all_tobit$tobit.residual *
-        (all_tobit$lambda.z.n.points ^ tobit_n_points_penalty)
-      valid <- !is.na(all_tobit$lambda.z) & all_tobit$lambda.z > 0
-      if (any(valid)) {
-        min_crit <- min(selection_criterion[valid], na.rm = TRUE)
-        mask_best <- valid & !is.na(selection_criterion) & selection_criterion <= min_crit
-        if (sum(mask_best) > 1) {
-          # On ties prefer the largest window (smallest j = most total points)
-          mask_best <- mask_best &
-            all_tobit$lambda.z.n.points == max(all_tobit$lambda.z.n.points[mask_best])
+      n_above_lloq <- sum(!dfK_all$mask_blq)
+      if (n_above_lloq >= min.hl.points) {
+        # Identify valid starting indices: those leaving >= min.hl.points above-LLOQ
+        # points from the start through the end of dfK_all.
+        above_lloq_idx <- which(!dfK_all$mask_blq)
+        # The last valid starting row is the one at position
+        # (n_above_lloq - min.hl.points + 1) in above_lloq_idx
+        max_start_row <- above_lloq_idx[n_above_lloq - min.hl.points + 1]
+        # A window starting after the (n_above_lloq - max.hl.points)th above-LLOQ
+        # point holds at most max.hl.points of them
+        min_start_row <-
+          if (n_above_lloq > max.hl.points) {
+            above_lloq_idx[n_above_lloq - max.hl.points] + 1
+          } else {
+            1
+          }
+
+        start_rows <- min_start_row:max_start_row
+        tobit_fits <- vector("list", length(start_rows))
+        for (k in seq_along(start_rows)) {
+          tobit_fits[[k]] <- fit_half_life_tobit(
+            data = dfK_all[start_rows[k]:nrow(dfK_all), , drop = FALSE],
+            tlast = ret$tlast,
+            optim_control = tobit_optim_control
+          )
         }
-        if (any(mask_best)) {
-          common_cols <- intersect(names(ret_template), names(all_tobit))
-          ret[, common_cols] <- all_tobit[mask_best, common_cols]
+        all_tobit <- do.call(rbind, tobit_fits)
+
+        # Selection criterion: tobit.residual * n_points ^ penalty
+        selection_criterion <-
+          all_tobit$tobit.residual *
+          (all_tobit$lambda.z.n.points ^ tobit_n_points_penalty)
+        valid <- !is.na(all_tobit$lambda.z) & all_tobit$lambda.z > 0
+        if (any(valid)) {
+          min_crit <- min(selection_criterion[valid], na.rm = TRUE)
+          mask_best <- valid & !is.na(selection_criterion) & selection_criterion <= min_crit
+          if (sum(mask_best) > 1) {
+            # On ties prefer the largest window (smallest j = most total points)
+            mask_best <- mask_best &
+              all_tobit$lambda.z.n.points == max(all_tobit$lambda.z.n.points[mask_best])
+          }
+          if (any(mask_best)) {
+            common_cols <- intersect(names(ret_template), names(all_tobit))
+            ret[, common_cols] <- all_tobit[mask_best, common_cols]
+          }
+        } else {
+          # No span with a positive elimination rate (or no converged fit)
+          attr(ret, "exclude") <-
+            "No valid terminal phase: no Tobit span with lambda.z > 0"
         }
       } else {
-        # No span with a positive elimination rate (or no converged fit)
         attr(ret, "exclude") <-
-          "No valid terminal phase: no Tobit span with lambda.z > 0"
+          hl_too_few_points_exclusion(
+            n = n_above_lloq,
+            is_tobit = TRUE,
+            manual = FALSE,
+            min.hl.points = min.hl.points,
+            min.hl.start.time = min.hl.start.time
+          )
       }
-    } else {
-      attr(ret, "exclude") <-
-        hl_too_few_points_exclusion(
-          n = n_above_lloq,
-          is_tobit = TRUE,
-          manual = FALSE,
-          min.hl.points = min.hl.points,
-          min.hl.start.time = min.hl.start.time
-        )
     }
   }
 
@@ -597,6 +615,28 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
 }
 
 pknca_concept(pk.calc.half.life) <- "half_life"
+
+# Drop BLQ observations (conc <= 0) that have a missing LLOQ, because a
+# censored observation needs a limit for the Tobit likelihood.  Measured
+# concentrations (conc > 0) with a missing LLOQ are kept as above-LLOQ
+# observations.  Signals one classed warning per call with the count dropped.
+drop_tobit_blq_na_lloq <- function(data, call = rlang::caller_env()) {
+  drop <- is.na(data$lloq) & data$conc <= 0
+  n_drop <- sum(drop)
+  if (n_drop > 0L) {
+    rlang::warn(
+      sprintf(
+        "Leaving %d BLQ %s without an LLOQ out of the Tobit half-life fit",
+        n_drop,
+        ngettext(n_drop, "observation", "observations")
+      ),
+      class = "pknca_warning_tobit_lloq_na",
+      call = call
+    )
+    data <- data[!drop, , drop = FALSE]
+  }
+  data
+}
 
 # Exclude points at or before the latest end of any dose
 # (max(time.dose + duration.dose)), because the drug is still entering the body.

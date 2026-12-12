@@ -1652,7 +1652,11 @@ the generated intervals:
   left-censored rather than discarding them, which generally improves half-life
   accuracy when some measurements are below the LLOQ; a zero or negative
   concentration is such an observation.  The new `lloq` argument
-  (required for Tobit) accepts a scalar or per-observation vector.  New PKNCA
+  (required for Tobit) accepts a positive finite numeric scalar or
+  per-observation vector (missing values are allowed:  measured concentrations
+  with `NA` `lloq` are treated as above the LLOQ, while BLQ observations
+  without an LLOQ are left out of the fit with a `pknca_warning_tobit_lloq_na`
+  warning).  New PKNCA
   options: `hl_method` (default `"log-linear"`), `tobit_n_points_penalty`
   (default 0), and `tobit_optim_control`.  New NCA output columns:
   `tobit_residual`, `adj_tobit_residual`, and `lambda.z.n.points_blq`.
