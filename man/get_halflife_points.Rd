@@ -20,7 +20,10 @@ observation in an interval whose half-life failed or was excluded), and
 \code{NA} if half-life was not calculated for the interval or if the row was
 excluded from all calculations.  For sparse PK, half-life is fitted on the
 mean profile, and every non-missing individual sample at a time used in
-that fit is marked \code{TRUE}.  An error of class
+that fit is marked \code{TRUE}.  The points are those of the concentration
+data:  a point that imputation adds to an interval (see the \code{impute}
+argument of \code{\link[=PKNCAdata]{PKNCAdata()}}) has no row, so when one enters the fit,
+\code{lambda.z.n.points} counts it and the result does not.  An error of class
 \code{pknca_error_no_halflife_points} is raised when no half-life results are
 available.
 }

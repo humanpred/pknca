@@ -336,7 +336,8 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       conc = conc, time = time, lloq = lloq, is_tobit = is_tobit,
       time.dose = time.dose, duration.dose = duration.dose,
       manual_selection = manual_selection,
-      check = check, conc.blq = conc.blq, conc.na = conc.na
+      check = check, conc.blq = conc.blq, conc.na = conc.na,
+      call = rlang::current_env()
     )
   data <- points$data_measured
 
@@ -872,9 +873,11 @@ hl_start_time_note <- function(min.hl.start.time) {
 # keeps a point at or before the end of the last dose, because the drug is
 # still entering the body.  `idx` is each point's position in `conc`, and
 # `data_measured` is the log-linear set before the end-of-dose filter, from
-# which tmax and tlast are found.
+# which tmax and tlast are found.  `call` is the function an error is reported
+# from.
 hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
-                          manual_selection, check, conc.blq, conc.na) {
+                          manual_selection, check, conc.blq, conc.na,
+                          call = rlang::caller_env()) {
   idx <- seq_along(conc)
   if (check) {
     data <-
@@ -908,7 +911,8 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
         data = data_tobit,
         time.dose = time.dose,
         duration.dose = duration.dose,
-        manually.selected.points = manual_selection
+        manually.selected.points = manual_selection,
+        call = call
       )
   }
   data <-
@@ -916,7 +920,8 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
       data = data,
       time.dose = time.dose,
       duration.dose = duration.dose,
-      manually.selected.points = !is_tobit && manual_selection
+      manually.selected.points = !is_tobit && manual_selection,
+      call = call
     )
   list(data_measured = data_measured, data = data, data_tobit = data_tobit)
 }
@@ -1532,7 +1537,10 @@ PKNCA.set.summary(
 #'   `NA` if half-life was not calculated for the interval or if the row was
 #'   excluded from all calculations.  For sparse PK, half-life is fitted on the
 #'   mean profile, and every non-missing individual sample at a time used in
-#'   that fit is marked `TRUE`.  An error of class
+#'   that fit is marked `TRUE`.  The points are those of the concentration
+#'   data:  a point that imputation adds to an interval (see the `impute`
+#'   argument of [PKNCAdata()]) has no row, so when one enters the fit,
+#'   `lambda.z.n.points` counts it and the result does not.  An error of class
 #'   `pknca_error_no_halflife_points` is raised when no half-life results are
 #'   available.
 #' @examples
