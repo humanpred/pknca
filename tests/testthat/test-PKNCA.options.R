@@ -95,7 +95,7 @@ test_that("PKNCA.options", {
       auto_convert_units = TRUE,
       hl_method = "log-linear",
       sparse_lambda_z_se = "delta",
-      adj.tobit.residual.factor = NA_real_,
+      adj.tobit.residual.factor = 0,
       tobit_n_points_penalty = 0,
       tobit_optim_control = list()
     )
@@ -698,12 +698,18 @@ test_that("tobit_n_points_penalty option validates non-negative values and descr
   expect_match(desc, "favor larger windows", fixed = TRUE)
 })
 
-test_that("adj.tobit.residual.factor option validates NA or non-negative finite numbers", {
+test_that("adj.tobit.residual.factor option validates non-negative finite numbers", {
   withr::defer(PKNCA.options(default = TRUE))
 
-  expect_identical(PKNCA_options_defaults("adj.tobit.residual.factor"), NA_real_)
-  expect_identical(PKNCA.options(adj.tobit.residual.factor = NA, check = TRUE), NA_real_)
-  expect_identical(PKNCA.options(adj.tobit.residual.factor = NA_real_, check = TRUE), NA_real_)
+  expect_identical(PKNCA_options_defaults("adj.tobit.residual.factor"), 0)
+  expect_error(
+    PKNCA.options(adj.tobit.residual.factor = NA, check = TRUE),
+    regexp = "adj.tobit.residual.factor"
+  )
+  expect_error(
+    PKNCA.options(adj.tobit.residual.factor = NA_real_, check = TRUE),
+    regexp = "adj.tobit.residual.factor"
+  )
   expect_equal(PKNCA.options(adj.tobit.residual.factor = 0, check = TRUE), 0)
   expect_equal(PKNCA.options(adj.tobit.residual.factor = 0.05, check = TRUE), 0.05)
 
@@ -734,11 +740,11 @@ test_that("adj.tobit.residual.factor option validates NA or non-negative finite 
 
   PKNCA.options(adj.tobit.residual.factor = 0.1)
   expect_equal(PKNCA.options("adj.tobit.residual.factor"), 0.1)
-  PKNCA.options(adj.tobit.residual.factor = NA)
-  expect_identical(PKNCA.options("adj.tobit.residual.factor"), NA_real_)
+  PKNCA.options(adj.tobit.residual.factor = 0)
+  expect_identical(PKNCA.options("adj.tobit.residual.factor"), 0)
 
   desc <- PKNCA.options.describe("adj.tobit.residual.factor")
   expect_match(desc, "adj.tobit.residual.factor", fixed = TRUE)
   expect_match(desc, "lambda.z > 0", fixed = TRUE)
-  expect_match(desc, "behaves as 0", fixed = TRUE)
+  expect_match(desc, "The default, 0, selects only windows matching the exact minimum", fixed = TRUE)
 })

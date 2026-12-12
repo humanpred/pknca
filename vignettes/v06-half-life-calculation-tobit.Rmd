@@ -74,7 +74,8 @@ LLOQ are retained in the estimate as left-censored values.  The second change
 is that the adjusted r-squared is not possible to calculate when including
 points below the LLOQ, so the adjusted residual standard deviation of the Tobit
 fit (`adj.tobit.residual`) is minimized instead.  Neither
-`adj.r.squared.factor` nor `r.squared.factor` applies to `hl_method = "tobit"`.
+`adj.r.squared.factor` nor `r.squared.factor` applies to `hl_method = "tobit"`;
+its tolerance is `adj.tobit.residual.factor` (default 0, the exact best set).
 
 The selection method below results in effectively the same estimates for
 half-life when all points are above the LLOQ and improved estimates for
@@ -96,14 +97,14 @@ The steps for Tobit regression are:
    is estimated by maximum likelihood with `stats::optim()` (method `"BFGS"`
    with the analytic gradient); the `tobit_optim_control` option passes
    control parameters to the optimizer.
-3. Select the best half-life with the following criteria, in order:
-    1. Sets of points where the $\lambda_z$ value (slope for the half-life
-       line) is not positive, or where `adj.tobit.residual` is `NA` (at most 2
-       points at or before T~last~), are removed from consideration; in other
-       words, the half-life slope must be decreasing and the adjusted residual
-       must be defined.
-    2. Among the remaining sets, select the set minimizing
-       `adj.tobit.residual * n ^ (-tobit_n_points_penalty)`, where
+3. Select the best half-life with the following criteria, in order (the same
+   order as the semi-log regression):
+    1. Sets of points where `adj.tobit.residual` is `NA` (at most 2 points at
+       or before T~last~) are removed from consideration.
+    2. Keep the set with the smallest
+       `adj.tobit.residual * n ^ (-tobit_n_points_penalty)` over all remaining
+       sets, whatever their $\lambda_z$, and every set strictly within
+       `adj.tobit.residual.factor` of it, where
        `adj.tobit.residual = tobit.residual * sqrt((n_tlast - 1) / (n_tlast - 2))`
        adjusts the residual standard deviation of the Tobit fit on the
        log-concentration scale using the square root of the adjusted r-squared
@@ -114,8 +115,10 @@ The steps for Tobit regression are:
        controls any additional preference for larger windows:  0 is neutral
        (selecting on `adj.tobit.residual` directly) and positive values favor
        larger windows.
-    3. If more than one set ties on the selection criterion, select the set
-       with the most points included.
+    3. Among those, sets where the $\lambda_z$ value (slope for the half-life
+       line) is not positive are removed; in other words, the half-life slope
+       must be decreasing.  If none remain, no half-life is calculated.
+    4. Select the remaining set with the most points included.
 
 # Comparison of Tobit and semi-log regression
 
