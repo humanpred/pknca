@@ -659,7 +659,9 @@ test_that("get_halflife_points method (1: PKNCAdata, 2: PKNCAresults)", {
   )
 
   ## Test include_half.life ----
-  o_conc <- PKNCAconc(d_conc, conc~Time|Subject, include_half.life = "incl")
+  # Selecting decreasing points (Time = 1.12 and 24.37) produces a valid fit
+  d_conc$incl_valid <- c(FALSE, FALSE, FALSE, TRUE, rep(NA, 6), TRUE)
+  o_conc <- PKNCAconc(d_conc, conc~Time|Subject, include_half.life = "incl_valid")
   o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = Inf, half.life = TRUE))
   o_nca <- suppressMessages(suppressWarnings(pk.nca(o_data)))
 
@@ -668,8 +670,19 @@ test_that("get_halflife_points method (1: PKNCAdata, 2: PKNCAresults)", {
   expect_equal(hl_points1, hl_points2)
   expect_equal(
     hl_points1,
-    c(FALSE, TRUE, rep(FALSE, 8), TRUE)
+    c(FALSE, FALSE, FALSE, TRUE, rep(FALSE, 6), TRUE)
   )
+
+  # Selecting increasing points (Time = 0.25, conc = 2.84 and Time = 24.37,
+  # conc = 3.28) fails with a negative half-life, so no points are marked used.
+  o_conc_neg <- PKNCAconc(d_conc, conc~Time|Subject, include_half.life = "incl")
+  o_data_neg <- PKNCAdata(o_conc_neg, intervals = data.frame(start = 0, end = Inf, half.life = TRUE))
+  o_nca_neg <- suppressMessages(suppressWarnings(pk.nca(o_data_neg)))
+
+  hl_points1_neg <- suppressMessages(suppressWarnings(get_halflife_points(o_data_neg)))
+  hl_points2_neg <- suppressMessages(get_halflife_points(o_nca_neg))
+  expect_equal(hl_points1_neg, hl_points2_neg)
+  expect_equal(hl_points1_neg, rep(FALSE, 11))
 
   ## Test exclude ----
   o_conc <- PKNCAconc(d_conc, conc~Time|Subject, exclude = "excl_txt")
@@ -729,11 +742,11 @@ test_that("get_halflife_points method (1: PKNCAdata, 2: PKNCAresults)", {
   o_nca <- suppressMessages(pk.nca(o_data))
   hl_points1 <- suppressMessages(get_halflife_points(o_data))
   hl_points2 <- suppressMessages(get_halflife_points(o_nca))
-  # Note that BLQ times are included
+  # BLQ at time 5 is not used in the log-linear fit (lambda.z.n.points == 5)
   expect_equal(hl_points1, hl_points2)
   expect_equal(
     d_conc$time[which(hl_points2)],
-    1:6,
+    c(1, 2, 3, 4, 6),
     info = "get_halflife_points uses lambda.z.time.last, not tlast"
   )
   ## with exclusion of Tlast ----
@@ -5747,4 +5760,404 @@ test_that("a sole 2-point log-linear span with equal concentrations is judged on
   expect_equal(res$lambda.z.n.points, 2L)
   expect_gt(res$lambda.z, 0)
   expect_lt(res$lambda.z, 1e-15)
+})
+
+test_that("get_halflife_points() supports sparse PK via the mean profile", {
+  # Grouped sparse PK with exact log-linear mean profile (32 * 2^(-t) for t = 1..6):
+  # - t = 0: all BLQ (mean = 0, before tmax)
+  # - t = 1: peak (mean = 16, tmax)
+  # - t = 2: 1/3 BLQ (<= 50%, mean = 8, used -> all 3 samples TRUE)
+  # - t = 3: one NA conc (mean = 4, used -> non-NA samples TRUE, NA FALSE)
+  # - t = 4: one row excluded from all calculations (mean = 2, used -> excluded NA, others TRUE)
+  # - t = 5: 2/3 BLQ (> 50%, mean = 0, not used under log-linear -> all 3 FALSE)
+  # - t = 6: all positive (mean = 0.5, used -> all 3 TRUE)
+  d_sparse <- data.frame(
+    trt = "A",
+    subject = seq_len(21),
+    time = rep(0:6, each = 3),
+    conc = c(
+      0, 0, 0,
+      15, 16, 17,
+      0, 12, 12,
+      4, NA, 4,
+      2, 99, 2,
+      0, 0, 1,
+      0.5, 0.5, 0.5
+    ),
+    excl = c(rep(NA_character_, 13), "outlier", rep(NA_character_, 7)),
+    lloq = 1.5
+  )
+  o_conc <- PKNCAconc(
+    d_sparse, conc ~ time | trt + subject,
+    sparse = TRUE, exclude = "excl", lloq = "lloq"
+  )
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  o_nca <- suppressMessages(pk.nca(o_data))
+
+  expected_ll <- c(
+    FALSE, FALSE, FALSE,
+    FALSE, FALSE, FALSE,
+    TRUE,  TRUE,  TRUE,
+    TRUE,  FALSE, TRUE,
+    TRUE,  NA,    TRUE,
+    FALSE, FALSE, FALSE,
+    TRUE,  TRUE,  TRUE
+  )
+  expect_equal(suppressMessages(get_halflife_points(o_nca)), expected_ll)
+  expect_equal(suppressMessages(get_halflife_points(o_data)), expected_ll)
+
+  # Under Tobit, the >50% BLQ mean point at t = 5 (mean = 0 < lloq = 1.5) is
+  # left-censored and enters the fit, so its non-NA samples are TRUE.
+  o_data_tobit <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit")
+  )
+  o_nca_tobit <- suppressMessages(pk.nca(o_data_tobit))
+  expected_tobit <- c(
+    FALSE, FALSE, FALSE,
+    FALSE, FALSE, FALSE,
+    TRUE,  TRUE,  TRUE,
+    TRUE,  FALSE, TRUE,
+    TRUE,  NA,    TRUE,
+    TRUE,  TRUE,  TRUE,
+    TRUE,  TRUE,  TRUE
+  )
+  expect_equal(suppressMessages(get_halflife_points(o_nca_tobit)), expected_tobit)
+  expect_equal(suppressMessages(get_halflife_points(o_data_tobit)), expected_tobit)
+
+  # Single-group sparse PK (no group columns left after dropping subject)
+  d_sparse_nogrp <- data.frame(
+    subject = seq_len(10),
+    time = rep(c(0, 1, 2, 4, 8), each = 2),
+    conc = c(0, 0, 16, 16, 8, 8, 4, 4, 2, 2)
+  )
+  o_conc_ng <- PKNCAconc(d_sparse_nogrp, conc ~ time | subject, sparse = TRUE)
+  o_data_ng <- PKNCAdata(
+    o_conc_ng,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  o_nca_ng <- suppressMessages(pk.nca(o_data_ng))
+  expected_ng <- c(FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
+  expect_equal(suppressMessages(get_halflife_points(o_nca_ng)), expected_ng)
+  expect_equal(suppressMessages(get_halflife_points(o_data_ng)), expected_ng)
+
+  # Excluded sparse half-life marks all non-excluded interval rows FALSE
+  o_nca_ng_excl <- exclude(o_nca_ng, FUN = exclude_nca_span.ratio(100))
+  expect_equal(
+    suppressMessages(get_halflife_points(o_nca_ng_excl)),
+    rep(FALSE, 10)
+  )
+})
+
+test_that("get_halflife_points() errors cleanly when no half-life is requested or calculated", {
+  o_conc <- PKNCAconc(Theoph, conc ~ Time | Subject)
+  o_data_nohl <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE)
+  )
+  o_nca_nohl <- suppressMessages(pk.nca(o_data_nohl))
+
+  expect_error(
+    get_halflife_points(o_data_nohl),
+    class = "pknca_error_no_halflife_points",
+    regexp = "No half-life results are available"
+  )
+  expect_error(
+    get_halflife_points(o_nca_nohl),
+    class = "pknca_error_no_halflife_points",
+    regexp = "No half-life results are available"
+  )
+  expect_error(
+    get_halflife_fit(o_data_nohl),
+    class = "pknca_error_no_halflife_fit",
+    regexp = "No half-life results are available to make a fit"
+  )
+
+  # Zero-row intervals table on PKNCAdata
+  o_data_empty <- o_data_nohl
+  o_data_empty$intervals <- o_data_empty$intervals[0, , drop = FALSE]
+  expect_error(
+    suppressWarnings(get_halflife_points(o_data_empty)),
+    class = "pknca_error_no_halflife_points"
+  )
+
+  # Mixed intervals: one without half-life and one with half-life
+  d_one <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2, 4, 8, 12, 14, 16, 18, 20),
+    conc = c(0, 16, 8, 4, 2, 1, 16, 8, 4, 2)
+  )
+  o_conc_one <- PKNCAconc(d_one, conc ~ time | subject)
+  # Non-overlapping: [0, 11] has cmax only (NA), [12, 24] has half.life
+  o_data_mix <- PKNCAdata(
+    o_conc_one,
+    intervals = data.frame(
+      start = c(0, 12),
+      end = c(11, 24),
+      cmax = c(TRUE, FALSE),
+      half.life = c(FALSE, TRUE)
+    )
+  )
+  o_nca_mix <- suppressMessages(pk.nca(o_data_mix))
+  expected_mix <- c(NA, NA, NA, NA, NA, FALSE, FALSE, TRUE, TRUE, TRUE)
+  expect_equal(suppressMessages(get_halflife_points(o_nca_mix)), expected_mix)
+  expect_equal(suppressMessages(get_halflife_points(o_data_mix)), expected_mix)
+
+  # Overlapping where only one interval requests half.life (order: half.life first)
+  o_data_ov <- PKNCAdata(
+    o_conc_one,
+    intervals = data.frame(
+      start = c(12, 0),
+      end = c(24, 24),
+      half.life = c(TRUE, FALSE),
+      cmax = c(FALSE, TRUE)
+    )
+  )
+  o_nca_ov <- suppressMessages(pk.nca(o_data_ov))
+  expect_equal(suppressMessages(get_halflife_points(o_nca_ov)), expected_mix)
+  expect_equal(suppressMessages(get_halflife_points(o_data_ov)), expected_mix)
+})
+
+test_that("get_halflife_points() with include_half.life returns only points actually used", {
+  # 4-hour IV infusion with include_half.life flagging predose BLQ, during-infusion
+  # BLQ, middle NA, middle BLQ, trailing BLQ, plus 4 valid post-infusion points:
+  # only the 4 positive post-infusion points enter the log-linear fit.
+  d_conc <- data.frame(
+    subject = 1,
+    time = c(0, 2, 4, 5, 6, 7, 8, 9, 10, 12),
+    conc = c(0, 0, 20, 16, NA, 8, 0, 4, 2, 0),
+    incl = c(TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
+  )
+  d_dose <- data.frame(subject = 1, dose = 100, time = 0, duration = 4)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, include_half.life = "incl")
+  o_dose <- PKNCAdose(
+    d_dose, dose ~ time | subject,
+    route = "intravascular", duration = "duration"
+  )
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  o_nca <- suppressMessages(pk.nca(o_data))
+
+  expected <- c(FALSE, FALSE, FALSE, TRUE, FALSE, TRUE, FALSE, TRUE, TRUE, FALSE)
+  expect_equal(suppressMessages(get_halflife_points(o_nca)), expected)
+  expect_equal(suppressMessages(get_halflife_points(o_data)), expected)
+  res_wide <- as.data.frame(o_nca, out_format = "wide")
+  expect_equal(sum(expected), res_wide$lambda.z.n.points)
+
+  # Failed manual fit: all FALSE include_half.life -> all FALSE
+  d_conc_allf <- d_conc
+  d_conc_allf$incl <- FALSE
+  o_data_allf <- PKNCAdata(
+    PKNCAconc(d_conc_allf, conc ~ time | subject, include_half.life = "incl"),
+    o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  o_nca_allf <- suppressMessages(suppressWarnings(pk.nca(o_data_allf)))
+  expect_equal(
+    suppressMessages(suppressWarnings(get_halflife_points(o_data_allf))),
+    rep(FALSE, nrow(d_conc_allf))
+  )
+  expect_equal(
+    suppressMessages(get_halflife_points(o_nca_allf)),
+    rep(FALSE, nrow(d_conc_allf))
+  )
+
+  # Failed manual fit: only 1 positive point flagged -> all FALSE
+  d_conc_one <- d_conc
+  d_conc_one$incl <- c(FALSE, FALSE, FALSE, TRUE, TRUE, FALSE, TRUE, FALSE, FALSE, FALSE)
+  o_data_one <- PKNCAdata(
+    PKNCAconc(d_conc_one, conc ~ time | subject, include_half.life = "incl"),
+    o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  o_nca_one <- suppressMessages(suppressWarnings(pk.nca(o_data_one)))
+  expect_equal(
+    suppressMessages(suppressWarnings(get_halflife_points(o_data_one))),
+    rep(FALSE, nrow(d_conc_one))
+  )
+  expect_equal(
+    suppressMessages(get_halflife_points(o_nca_one)),
+    rep(FALSE, nrow(d_conc_one))
+  )
+
+  # Manual selection under Tobit: post-dose BLQ with LLOQ IS used; NA conc and
+  # BLQ with NA LLOQ are not used.
+  d_tobit <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2, 3, 4, 5, 6),
+    conc = c(0, 16, 8, NA, 4, 0, 0),
+    lloq = c(1, 1, 1, 1, 1, 1, NA_real_),
+    incl = c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
+  )
+  o_data_tobit <- PKNCAdata(
+    PKNCAconc(d_tobit, conc ~ time | subject, include_half.life = "incl", lloq = "lloq"),
+    PKNCAdose(data.frame(subject = 1, dose = 100, time = 0), dose ~ time | subject),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit")
+  )
+  o_nca_tobit <- suppressMessages(suppressWarnings(pk.nca(o_data_tobit)))
+  expected_tobit <- c(FALSE, TRUE, TRUE, FALSE, TRUE, TRUE, FALSE)
+  expect_equal(suppressMessages(get_halflife_points(o_nca_tobit)), expected_tobit)
+  expect_equal(
+    suppressMessages(suppressWarnings(get_halflife_points(o_data_tobit))),
+    expected_tobit
+  )
+})
+
+test_that("get_halflife_points() tolerates floating-point error on start + lambda.z.time", {
+  # IEEE 754: 0.3 + (0.9 - 0.3) > 0.9 by 1 ULP, so an exact <= drops t = 0.9
+  expect_gt(0.3 + (0.9 - 0.3), 0.9)
+  d_first <- data.frame(
+    subject = 1,
+    time = c(0.3, 0.9, 1.5, 2.1, 2.7),
+    conc = c(20, 10, 5, 2.5, 1.25)
+  )
+  o_data_first <- PKNCAdata(
+    PKNCAconc(d_first, conc ~ time | subject),
+    intervals = data.frame(start = 0.3, end = 3, half.life = TRUE)
+  )
+  o_nca_first <- suppressMessages(pk.nca(o_data_first))
+  expected_first <- c(FALSE, TRUE, TRUE, TRUE, TRUE)
+  expect_equal(suppressMessages(get_halflife_points(o_nca_first)), expected_first)
+  expect_equal(suppressMessages(get_halflife_points(o_data_first)), expected_first)
+
+  # IEEE 754: 0.2 + (0.9 - 0.2) < 0.9 by 1 ULP, so an exact <= drops t = 0.9
+  expect_lt(0.2 + (0.9 - 0.2), 0.9)
+  d_last <- data.frame(
+    subject = 1,
+    time = c(0.2, 0.34, 0.48, 0.62, 0.76, 0.9),
+    conc = c(32, 16, 8, 4, 2, 1)
+  )
+  o_data_last <- PKNCAdata(
+    PKNCAconc(d_last, conc ~ time | subject),
+    intervals = data.frame(start = 0.2, end = 1, half.life = TRUE)
+  )
+  o_nca_last <- suppressMessages(pk.nca(o_data_last))
+  expected_last <- c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE)
+  expect_equal(suppressMessages(get_halflife_points(o_nca_last)), expected_last)
+  expect_equal(suppressMessages(get_halflife_points(o_data_last)), expected_last)
+})
+
+test_that("get_halflife_points() marks NA concentrations inside the fitted range FALSE", {
+  d_na <- data.frame(
+    subject = 1,
+    time = 0:6,
+    conc = c(0, 16, 8, NA, 2, 1, 0.5),
+    lloq = 0.25
+  )
+  o_conc <- PKNCAconc(d_na, conc ~ time | subject, lloq = "lloq")
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  o_nca <- suppressMessages(pk.nca(o_data))
+  expected <- c(FALSE, FALSE, TRUE, FALSE, TRUE, TRUE, TRUE)
+  expect_equal(suppressMessages(get_halflife_points(o_nca)), expected)
+  expect_equal(suppressMessages(get_halflife_points(o_data)), expected)
+
+  # Same under Tobit (NA concentration is not used, whereas BLQ with LLOQ is)
+  d_na_tobit <- data.frame(
+    subject = 1,
+    time = 0:7,
+    conc = c(0, 16, 8, NA, 2, 1, 0.5, 0),
+    lloq = 0.25
+  )
+  o_data_tobit <- PKNCAdata(
+    PKNCAconc(d_na_tobit, conc ~ time | subject, lloq = "lloq"),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit")
+  )
+  o_nca_tobit <- suppressMessages(pk.nca(o_data_tobit))
+  expected_tobit <- c(FALSE, FALSE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE)
+  expect_equal(suppressMessages(get_halflife_points(o_nca_tobit)), expected_tobit)
+  expect_equal(suppressMessages(get_halflife_points(o_data_tobit)), expected_tobit)
+})
+
+test_that("get_halflife_points() respects results$exclude", {
+  o_conc <- PKNCAconc(Theoph, conc ~ Time | Subject)
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE, cmax = TRUE)
+  )
+  o_nca <- suppressMessages(pk.nca(o_data))
+  hl_pts <- suppressMessages(get_halflife_points(o_nca))
+
+  # Exclude half-life for subjects with span.ratio < 2.5 (only subjects 6 and 2 remain)
+  o_nca_excl <- exclude(o_nca, FUN = exclude_nca_span.ratio(2.5))
+  hl_pts_excl <- suppressMessages(get_halflife_points(o_nca_excl))
+  kept_subjects <- Theoph$Subject %in% c("6", "2")
+  expected_excl <- ifelse(kept_subjects, hl_pts, FALSE)
+  expect_equal(hl_pts_excl, expected_excl)
+
+  # Excluding a non-half-life parameter leaves get_halflife_points() unchanged
+  o_nca_excl_cmax <- exclude(
+    o_nca,
+    mask = as.data.frame(o_nca)$PPTESTCD == "cmax",
+    reason = "cmax excluded"
+  )
+  expect_equal(suppressMessages(get_halflife_points(o_nca_excl_cmax)), hl_pts)
+
+  # Excluding an include_half.life result marks all rows FALSE
+  d_manual <- data.frame(
+    subject = 1,
+    time = 0:4,
+    conc = c(0, 16, 8, 4, 2),
+    incl = c(FALSE, TRUE, TRUE, TRUE, TRUE)
+  )
+  o_nca_manual <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_manual, conc ~ time | subject, include_half.life = "incl"),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )))
+  expect_equal(get_halflife_points(o_nca_manual), c(FALSE, TRUE, TRUE, TRUE, TRUE))
+  o_nca_manual_excl <- exclude(
+    o_nca_manual,
+    mask = as.data.frame(o_nca_manual)$PPTESTCD == "half.life",
+    reason = "manual exclusion"
+  )
+  expect_equal(get_halflife_points(o_nca_manual_excl), rep(FALSE, 5))
+})
+
+test_that("get_halflife_points() handles degenerate and ungrouped inputs", {
+  # Single observation (cannot fit half-life -> FALSE)
+  d_single <- data.frame(subject = 1, time = 1, conc = 10)
+  o_data_single <- PKNCAdata(
+    PKNCAconc(d_single, conc ~ time | subject),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  o_nca_single <- suppressMessages(suppressWarnings(pk.nca(o_data_single)))
+  expect_equal(suppressMessages(get_halflife_points(o_nca_single)), FALSE)
+  expect_equal(
+    suppressMessages(suppressWarnings(get_halflife_points(o_data_single))),
+    FALSE
+  )
+
+  # All-NA concentrations (cannot fit half-life -> all FALSE)
+  d_allna <- data.frame(subject = 1, time = 0:3, conc = rep(NA_real_, 4))
+  o_data_allna <- PKNCAdata(
+    suppressWarnings(PKNCAconc(d_allna, conc ~ time | subject)),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  o_nca_allna <- suppressMessages(suppressWarnings(pk.nca(o_data_allna)))
+  expect_equal(suppressMessages(get_halflife_points(o_nca_allna)), rep(FALSE, 4))
+  expect_equal(
+    suppressMessages(suppressWarnings(get_halflife_points(o_data_allna))),
+    rep(FALSE, 4)
+  )
+
+  # Ungrouped dense PK (no grouping columns in formula)
+  d_nogrp <- data.frame(time = 0:4, conc = c(0, 16, 8, 4, 2))
+  o_data_nogrp <- PKNCAdata(
+    PKNCAconc(d_nogrp, conc ~ time),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  o_nca_nogrp <- suppressMessages(pk.nca(o_data_nogrp))
+  expected_nogrp <- c(FALSE, FALSE, TRUE, TRUE, TRUE)
+  expect_equal(suppressMessages(get_halflife_points(o_nca_nogrp)), expected_nogrp)
+  expect_equal(suppressMessages(get_halflife_points(o_data_nogrp)), expected_nogrp)
 })
