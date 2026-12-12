@@ -30,5 +30,6 @@ Perform a Tobit half-life fit given the data.  The function fits the data
 using maximum likelihood without any point selection or validation.
 }
 \seealso{
-\code{\link[=pk.calc.half.life]{pk.calc.half.life()}}, \code{fit_half_life_tobit_LL()}
+\code{\link[=pk.calc.half.life]{pk.calc.half.life()}}, \code{fit_half_life_tobit_LL()},
+\code{fit_half_life_tobit_grad()}
 }
