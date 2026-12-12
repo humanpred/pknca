@@ -1749,6 +1749,20 @@ the generated intervals:
   `PKNCAdata(options = list(hl_method = "tobit"))`) can be used in a full
   analysis.
 
+* Two new exclusion rules check the Tobit half-life fit:
+  `exclude_nca_max.hl.tobit.residual(max.hl.tobit.residual = NA)` and
+  `exclude_nca_max.hl.adj.tobit.residual(max.hl.adj.tobit.residual = NA)`.
+  Their default `NA` excludes nothing so the selected half-life stands; when
+  given a non-negative finite threshold, they exclude half-life-dependent
+  parameters whose `tobit.residual` or `adj.tobit.residual` exceeds the
+  threshold.  All four half-life goodness-of-fit exclusion rules now verify
+  that the results were fitted with the matching `hl_method` and stop with
+  `pknca_error_exclude_halflife_method_mismatch` otherwise
+  (`exclude_nca_min.hl.r.squared()` and `exclude_nca_min.hl.adj.r.squared()`
+  reject Tobit results; `exclude_nca_max.hl.tobit.residual()` and
+  `exclude_nca_max.hl.adj.tobit.residual()` reject log-linear results; results
+  without half-life parameters give no error).
+
 * `pk.calc.half.life()` now also returns `lambda.z.corrxy`, the correlation
   between the time and the log-concentration of the lambda z points (numeric
   `NA` when it cannot be computed).

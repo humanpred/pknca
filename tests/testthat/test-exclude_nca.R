@@ -965,3 +965,270 @@ test_that("an error while an exclude_nca_tmax_coverage rule prepares leaves it u
     c(rep(NA_character_, 15), rep(tmax_coverage_reason_nominal, 3))
   )
 })
+
+test_that("exclude_nca_max.hl.tobit.residual and exclude_nca_max.hl.adj.tobit.residual exclude over threshold and NA excludes nothing", {
+  # Subject 1 lies on an exact exponential line with a compatible BLQ tail
+  # (tobit.residual = 0, adj.tobit.residual = 0); subject 2 has noise so
+  # tobit.residual (~0.143) and adj.tobit.residual (~0.175) are positive and distinct.
+  d_conc <-
+    rbind(
+      data.frame(
+        subject = 1,
+        time = c(0, 1, 2, 4, 8, 12, 24),
+        conc = c(0, 16, 8, 4, 1, 0.25, 0)
+      ),
+      data.frame(
+        subject = 2,
+        time = c(0, 1, 2, 4, 8, 12, 24),
+        conc = c(0, 10, 8, 4, 2, 0.5, 0)
+      )
+    )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, lloq = 0.25)
+  o_data <-
+    PKNCAdata(
+      o_conc,
+      intervals = data.frame(
+        start = 0, end = Inf,
+        cmax = TRUE, auclast = TRUE, aucinf.obs = TRUE, aucpext.inf.obs = TRUE
+      ),
+      options = list(hl_method = "tobit")
+    )
+  res_tobit <- suppressMessages(pk.nca(o_data))
+  res_df <- as.data.frame(res_tobit)
+
+  # Confirm the fixture's residual ordering so the threshold tests are informative
+  s1_res <- res_df$PPORRES[res_df$subject == 1 & res_df$PPTESTCD == "tobit.residual"]
+  s2_res <- res_df$PPORRES[res_df$subject == 2 & res_df$PPTESTCD == "tobit.residual"]
+  s2_adj <- res_df$PPORRES[res_df$subject == 2 & res_df$PPTESTCD == "adj.tobit.residual"]
+  expect_equal(s1_res, 0)
+  expect_gt(s2_res, 0.1)
+  expect_lt(s2_res, 0.16)
+  expect_gt(s2_adj, 0.16)
+
+  # Default NA (and explicit NA_real_) excludes nothing
+  expect_equal(
+    as.data.frame(exclude(res_tobit, FUN = exclude_nca_max.hl.tobit.residual()))$exclude,
+    rep(NA_character_, nrow(res_df))
+  )
+  expect_equal(
+    as.data.frame(exclude(res_tobit, FUN = exclude_nca_max.hl.tobit.residual(NA_real_)))$exclude,
+    rep(NA_character_, nrow(res_df))
+  )
+  expect_equal(
+    as.data.frame(exclude(res_tobit, FUN = exclude_nca_max.hl.adj.tobit.residual()))$exclude,
+    rep(NA_character_, nrow(res_df))
+  )
+  expect_equal(
+    as.data.frame(exclude(res_tobit, FUN = exclude_nca_max.hl.adj.tobit.residual(NA_real_)))$exclude,
+    rep(NA_character_, nrow(res_df))
+  )
+
+  # Threshold 0.05 excludes only subject 2's half-life-dependent rows
+  hl_deps <- get.parameter.deps("half.life")
+  expected_s2_mask <- res_df$subject == 2 & res_df$PPTESTCD %in% hl_deps
+
+  excl_tobit <- as.data.frame(exclude(res_tobit, FUN = exclude_nca_max.hl.tobit.residual(0.05)))
+  expect_equal(
+    excl_tobit$exclude,
+    ifelse(expected_s2_mask, "tobit.residual > 0.05", NA_character_)
+  )
+  # Non-half-life parameters remain unexcluded for both subjects
+  expect_true(all(is.na(excl_tobit$exclude[excl_tobit$PPTESTCD %in% c("cmax", "tmax", "tlast", "auclast")])))
+
+  excl_adj <- as.data.frame(exclude(res_tobit, FUN = exclude_nca_max.hl.adj.tobit.residual(0.05)))
+  expect_equal(
+    excl_adj$exclude,
+    ifelse(expected_s2_mask, "adj.tobit.residual > 0.05", NA_character_)
+  )
+
+  # Threshold 0.16 lies between subject 2's tobit.residual (~0.143) and
+  # adj.tobit.residual (~0.175): only the adjusted rule excludes subject 2
+  excl_between_raw <- as.data.frame(exclude(res_tobit, FUN = exclude_nca_max.hl.tobit.residual(0.16)))
+  expect_equal(excl_between_raw$exclude, rep(NA_character_, nrow(res_df)))
+
+  excl_between_adj <- as.data.frame(exclude(res_tobit, FUN = exclude_nca_max.hl.adj.tobit.residual(0.16)))
+  expect_equal(
+    excl_between_adj$exclude,
+    ifelse(expected_s2_mask, "adj.tobit.residual > 0.16", NA_character_)
+  )
+
+  # Threshold 0 excludes subject 2 (positive residual) and keeps subject 1 (exact line, residual 0)
+  excl_zero <- as.data.frame(exclude(res_tobit, FUN = exclude_nca_max.hl.tobit.residual(0)))
+  expect_equal(
+    excl_zero$exclude,
+    ifelse(expected_s2_mask, "tobit.residual > 0", NA_character_)
+  )
+})
+
+test_that("Tobit residual exclusions respect exclude_nca_halflife_dependent for AUCint", {
+  d_conc <-
+    data.frame(
+      subject = 1,
+      time = c(0, 0.5, 1, 2, 4, 8, 12, 24),
+      conc = c(0, 8, 10, 7, 4, 2, 1.2, 0.4)
+    )
+  d_dose <- data.frame(subject = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, lloq = 0.2)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  intervals <-
+    data.frame(
+      start = c(0, 0),
+      end = c(12, 36),
+      aucint.inf.obs = TRUE,
+      aucint.inf.pred = TRUE,
+      half.life = TRUE
+    )
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = intervals, options = list(hl_method = "tobit"))
+  my_result <- pk.nca(o_data)
+  for (FUN in list(exclude_nca_max.hl.tobit.residual(0), exclude_nca_max.hl.adj.tobit.residual(0))) {
+    excluded <- as.data.frame(exclude(my_result, FUN = FUN))
+    expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "half.life" & excluded$end == 12]))
+    expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "half.life" & excluded$end == 36]))
+    expect_true(is.na(excluded$exclude[excluded$PPTESTCD == "aucint.inf.obs" & excluded$end == 12]))
+    expect_true(is.na(excluded$exclude[excluded$PPTESTCD == "aucint.inf.pred" & excluded$end == 12]))
+    expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "aucint.inf.obs" & excluded$end == 36]))
+    expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "aucint.inf.pred" & excluded$end == 36]))
+  }
+})
+
+test_that("half-life exclusion rules refuse the wrong half-life method with a classed error", {
+  d_conc <-
+    data.frame(
+      subject = 1,
+      time = c(0, 1, 2, 4, 8, 12, 24),
+      conc = c(0, 10, 8, 4, 2, 0.5, 0)
+    )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, lloq = 0.25)
+  res_ll <-
+    suppressMessages(pk.nca(PKNCAdata(
+      o_conc,
+      intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+    )))
+  res_tobit <-
+    suppressMessages(pk.nca(PKNCAdata(
+      o_conc,
+      intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+      options = list(hl_method = "tobit")
+    )))
+
+  # Log-linear rules applied to Tobit results
+  expect_error(
+    exclude(res_tobit, FUN = exclude_nca_min.hl.r.squared()),
+    class = "pknca_error_exclude_halflife_method_mismatch",
+    regexp = "exclude_nca_max\\.hl\\.tobit\\.residual\\(\\)"
+  )
+  expect_error(
+    exclude(res_tobit, FUN = exclude_nca_min.hl.adj.r.squared()),
+    class = "pknca_error_exclude_halflife_method_mismatch",
+    regexp = "exclude_nca_max\\.hl\\.adj\\.tobit\\.residual\\(\\)"
+  )
+
+  # Tobit rules applied to log-linear results (both default NA and numeric threshold)
+  expect_error(
+    exclude(res_ll, FUN = exclude_nca_max.hl.tobit.residual()),
+    class = "pknca_error_exclude_halflife_method_mismatch",
+    regexp = "exclude_nca_min\\.hl\\.r\\.squared\\(\\)"
+  )
+  expect_error(
+    exclude(res_ll, FUN = exclude_nca_max.hl.tobit.residual(0.1)),
+    class = "pknca_error_exclude_halflife_method_mismatch",
+    regexp = "exclude_nca_min\\.hl\\.r\\.squared\\(\\)"
+  )
+  expect_error(
+    exclude(res_ll, FUN = exclude_nca_max.hl.adj.tobit.residual()),
+    class = "pknca_error_exclude_halflife_method_mismatch",
+    regexp = "exclude_nca_min\\.hl\\.adj\\.r\\.squared\\(\\)"
+  )
+  expect_error(
+    exclude(res_ll, FUN = exclude_nca_max.hl.adj.tobit.residual(0.1)),
+    class = "pknca_error_exclude_halflife_method_mismatch",
+    regexp = "exclude_nca_min\\.hl\\.adj\\.r\\.squared\\(\\)"
+  )
+
+  # Method detection also works via individual indicator parameters (including
+  # lambda.z.n.points.blq alone and deprecated aliases) and failed NA fits
+  for (tobit_param in c("tobit.residual", "adj.tobit.residual", "lambda.z.n.points.blq", "tobit_residual", "adj_tobit_residual", "lambda.z.n.points_blq")) {
+    slice <- data.frame(PPTESTCD = tobit_param, PPORRES = NA_real_)
+    expect_error(
+      exclude_nca_min.hl.r.squared()(slice),
+      class = "pknca_error_exclude_halflife_method_mismatch"
+    )
+    expect_error(
+      exclude_nca_min.hl.adj.r.squared()(slice),
+      class = "pknca_error_exclude_halflife_method_mismatch"
+    )
+  }
+  for (ll_param in c("r.squared", "adj.r.squared")) {
+    slice <- data.frame(PPTESTCD = ll_param, PPORRES = NA_real_)
+    expect_error(
+      exclude_nca_max.hl.tobit.residual()(slice),
+      class = "pknca_error_exclude_halflife_method_mismatch"
+    )
+    expect_error(
+      exclude_nca_max.hl.adj.tobit.residual()(slice),
+      class = "pknca_error_exclude_halflife_method_mismatch"
+    )
+  }
+})
+
+test_that("half-life exclusion rules do not error on results without half-life or degenerate slices", {
+  d_conc <- data.frame(subject = 1, time = 0:4, conc = c(0, 4, 3, 2, 1))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, lloq = 0.5)
+  res_no_hl_ll <-
+    suppressMessages(pk.nca(PKNCAdata(
+      o_conc,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+    )))
+  res_no_hl_tobit <-
+    suppressMessages(pk.nca(PKNCAdata(
+      o_conc,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE),
+      options = list(hl_method = "tobit")
+    )))
+
+  for (res_no_hl in list(res_no_hl_ll, res_no_hl_tobit)) {
+    for (rule_fun in list(
+      exclude_nca_min.hl.r.squared(),
+      exclude_nca_min.hl.adj.r.squared(),
+      exclude_nca_max.hl.tobit.residual(),
+      exclude_nca_max.hl.tobit.residual(0.1),
+      exclude_nca_max.hl.adj.tobit.residual(),
+      exclude_nca_max.hl.adj.tobit.residual(0.1)
+    )) {
+      expect_equal(exclude(res_no_hl, FUN = rule_fun), res_no_hl)
+    }
+  }
+
+  # Degenerate direct slices: empty, single non-half-life row, single NA row, NA residual
+  empty_slice <- data.frame(PPTESTCD = character(), PPORRES = numeric())
+  single_cmax <- data.frame(PPTESTCD = "cmax", PPORRES = 5)
+  single_na <- data.frame(PPTESTCD = NA_character_, PPORRES = NA_real_)
+  na_tobit <- data.frame(PPTESTCD = c("tobit.residual", "adj.tobit.residual", "half.life"), PPORRES = c(NA_real_, NA_real_, NA_real_))
+
+  for (rule_fun in list(
+    exclude_nca_min.hl.r.squared(),
+    exclude_nca_min.hl.adj.r.squared(),
+    exclude_nca_max.hl.tobit.residual(),
+    exclude_nca_max.hl.tobit.residual(0.1),
+    exclude_nca_max.hl.adj.tobit.residual(),
+    exclude_nca_max.hl.adj.tobit.residual(0.1)
+  )) {
+    expect_equal(rule_fun(empty_slice), character())
+    expect_equal(rule_fun(single_cmax), NA_character_)
+    expect_equal(rule_fun(single_na), NA_character_)
+  }
+  expect_equal(exclude_nca_max.hl.tobit.residual(0.1)(na_tobit), rep(NA_character_, 3))
+  expect_equal(exclude_nca_max.hl.adj.tobit.residual(0.1)(na_tobit), rep(NA_character_, 3))
+})
+
+test_that("Tobit residual exclusion rule factories validate their threshold argument", {
+  for (factory in list(exclude_nca_max.hl.tobit.residual, exclude_nca_max.hl.adj.tobit.residual)) {
+    expect_error(factory(-0.1), regexp = ">= 0")
+    expect_error(factory(Inf), regexp = "finite")
+    expect_error(factory(-Inf), regexp = "finite")
+    expect_error(factory("0.1"), regexp = "number")
+    expect_error(factory(c(0.1, 0.2)), regexp = "length 1")
+    expect_error(factory(NULL), regexp = "number")
+    expect_error(factory(numeric(0)), regexp = "length 1")
+  }
+})
