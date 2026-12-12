@@ -97,7 +97,9 @@
 #'   and `allow.tmax.in.half.life` to be ignored.
 #' @param min.hl.points The minimum number of points that must be
 #'   included to calculate the half-life.  For `hl_method = "tobit"` this
-#'   counts only above-LLOQ points.
+#'   counts only above-LLOQ points, and a window also needs more than 2
+#'   points at or before `tlast` for a defined `adj.tobit.residual`, without
+#'   which it cannot be selected.
 #' @param max.hl.points The maximum number of points that automatic point
 #'   selection may use (`Inf`, the default, for no maximum).  Under automatic
 #'   point selection, it must be more than `min.hl.points`.  For
@@ -1112,7 +1114,7 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
   # adjusted r-squared degrees-of-freedom factor (n - 1) / (n - 2), where n is
   # the number of window points at or before tlast (all points when tlast is NA).
   n_before_tlast <-
-    if (length(tlast) == 0 || is.na(tlast)) {
+    if (is.na(tlast)) {
       nrow(data)
     } else {
       sum(as.numeric(data$time) <= as.numeric(tlast), na.rm = TRUE)

@@ -75,7 +75,9 @@ and \code{allow.tmax.in.half.life} to be ignored.}
 
 \item{min.hl.points}{The minimum number of points that must be
 included to calculate the half-life.  For \code{hl_method = "tobit"} this
-counts only above-LLOQ points.}
+counts only above-LLOQ points, and a window also needs more than 2
+points at or before \code{tlast} for a defined \code{adj.tobit.residual}, without
+which it cannot be selected.}
 
 \item{max.hl.points}{The maximum number of points that automatic point
 selection may use (\code{Inf}, the default, for no maximum).  Under automatic
