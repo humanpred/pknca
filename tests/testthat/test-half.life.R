@@ -946,26 +946,36 @@ test_that("pk.calc.half.life tobit uses allow.tmax.in.half.life=FALSE", {
 })
 
 test_that("pk.calc.half.life tobit with time.dose filters data_tobit", {
-  # Lines 185-187: when time.dose is given, data_tobit is filtered to
-  # time > max(end.dose).
+  # Automatic selection filters data_tobit to time > max(time.dose + duration.dose)
   conc <- c(4, 3, 2, 1)
   time <- c(1, 2, 3, 4)
   lloq <- 0.1
   # end.dose = time.dose + duration.dose = 0 + 4 = 4: all conc times <= 4
   # so data_tobit becomes empty after filtering time > 4
-  # With manually.selected.points=TRUE and empty data_tobit, we expect a warning
   expect_warning(
     result <- pk.calc.half.life(
       conc = conc, time = time, lloq = lloq,
       hl_method = "tobit",
       time.dose = 0, duration.dose = 4,
-      manually.selected.points = TRUE,
       allow.tmax.in.half.life = TRUE,
       check = FALSE
     ),
-    regexp = "No data to manually fit for half-life"
+    class = "pknca_warning_halflife_too_few_points_tobit"
   )
   expect_true(is.na(result$lambda.z))
+
+  # With manually.selected.points = TRUE and empty data_tobit (all NA), we expect a warning
+  expect_warning(
+    result_empty <- pk.calc.half.life(
+      conc = rep(NA_real_, 4), time = time, lloq = lloq,
+      hl_method = "tobit",
+      manually.selected.points = TRUE,
+      check = FALSE
+    ),
+    class = "pknca_warning_no_halflife_data_tobit",
+    regexp = "No data to manually fit for half-life"
+  )
+  expect_true(is.na(result_empty$lambda.z))
 })
 
 test_that("pk.calc.half.life tobit tie-breaking prefers largest window", {
@@ -1793,4 +1803,319 @@ test_that("pk.calc.half.life() names the input it refuses and keeps what gave a 
   equal_conc <- pk.calc.half.life(conc = c(5, 5, 5, 5), time = 1:4, manually.selected.points = NA)
   expect_equal(equal_conc$half.life, NA_real_)
   expect_equal(attr(equal_conc, "exclude"), "No point variability in concentrations for half-life calculation")
+})
+
+test_that("pk.calc.half.life() excludes points at or before the end of the dose under automatic selection", {
+  # Point at t = 2 (exact end of a 2-hour infusion) is excluded even with
+  # allow.tmax.in.half.life = TRUE, for both log-linear and Tobit.
+  res_ll <- pk.calc.half.life(
+    conc = c(0, 10, 20, 10, 5, 2.5),
+    time = 0:5,
+    time.dose = 0,
+    duration.dose = 2,
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_ll$tmax, 2)
+  expect_equal(res_ll$tlast, 5)
+  expect_equal(res_ll$lambda.z.time.first, 3)
+  expect_equal(res_ll$lambda.z.time.last, 5)
+  expect_equal(res_ll$lambda.z.n.points, 3L)
+  expect_equal(res_ll$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_ll$half.life, 1, tolerance = 1e-12)
+
+  res_tobit <- pk.calc.half.life(
+    conc = c(0, 10, 20, 10, 5, 2.5, 0),
+    time = 0:6,
+    lloq = 0.5,
+    hl_method = "tobit",
+    time.dose = 0,
+    duration.dose = 2,
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_tobit$tmax, 2)
+  expect_equal(res_tobit$tlast, 5)
+  expect_equal(res_tobit$lambda.z.time.first, 3)
+  expect_equal(res_tobit$lambda.z.time.last, 6)
+  expect_equal(res_tobit$lambda.z.n.points, 4L)
+})
+
+test_that("pk.calc.half.life() computes tmax and tlast before the end-of-dose filter", {
+  # Infusion peak at end of infusion (t = 2): direct call reports tmax = 2 and
+  # fits t = 3, 4, 5 even when allow.tmax.in.half.life = FALSE, matching pk.nca().
+  res_direct <- pk.calc.half.life(
+    conc = c(0, 10, 20, 10, 5, 2.5),
+    time = 0:5,
+    time.dose = 0,
+    duration.dose = 2,
+    allow.tmax.in.half.life = FALSE
+  )
+  expect_equal(res_direct$tmax, 2)
+  expect_equal(res_direct$tlast, 5)
+  expect_equal(res_direct$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_direct$half.life, 1, tolerance = 1e-12)
+  expect_equal(res_direct$lambda.z.time.first, 3)
+  expect_equal(res_direct$lambda.z.time.last, 5)
+  expect_equal(res_direct$lambda.z.n.points, 3L)
+
+  o_conc <- PKNCAconc(data.frame(conc = c(0, 10, 20, 10, 5, 2.5), time = 0:5), conc ~ time)
+  o_dose <- PKNCAdose(
+    data.frame(dose = 100, time = 0, duration = 2, route = "intravascular"),
+    dose ~ time,
+    route = "route",
+    duration = "duration"
+  )
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE, tmax = TRUE, tlast = TRUE),
+    options = list(allow.tmax.in.half.life = FALSE)
+  )
+  res_nca <- as.data.frame(pk.nca(o_data), out_format = "wide")
+  expect_equal(res_direct$tmax, res_nca$tmax)
+  expect_equal(res_direct$tlast, res_nca$tlast)
+  expect_equal(res_direct$lambda.z, res_nca$lambda.z, tolerance = 1e-12)
+
+  # When the only positive concentrations occur at or before the end of dose,
+  # tmax and tlast still reflect the pre-filter data.
+  expect_warning(
+    res_no_post <- pk.calc.half.life(
+      conc = c(0, 10, 20, 0, 0),
+      time = 0:4,
+      time.dose = 0,
+      duration.dose = 2
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_no_post$tmax, 2)
+  expect_equal(res_no_post$tlast, 2)
+  expect_true(is.na(res_no_post$lambda.z))
+})
+
+test_that("pk.calc.half.life() errors on manually selected points at or before the end of the dose", {
+  # Log-linear: IV bolus point at dose time (t = 0)
+  expect_error(
+    pk.calc.half.life(
+      conc = c(20, 10, 5, 2.5),
+      time = 0:3,
+      time.dose = 0,
+      duration.dose = 0,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 0.*\\(0\\)"
+  )
+
+  # Log-linear: infusion point at end of infusion (t = 2)
+  expect_error(
+    pk.calc.half.life(
+      conc = c(20, 10, 5, 2.5),
+      time = 2:5,
+      time.dose = 0,
+      duration.dose = 2,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 2.*\\(2\\)"
+  )
+
+  # Log-linear: only points that would enter the fit count (conc = 0 at t = 0 is
+  # ignored, while conc > 0 at t = 1 and t = 2 are both named)
+  expect_error(
+    pk.calc.half.life(
+      conc = c(0, 10, 20, 10, 5, 2.5),
+      time = 0:5,
+      time.dose = 0,
+      duration.dose = 2,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at times 1, 2.*\\(2\\)"
+  )
+
+  # Log-linear: conc = 0 and conc = NA at or before end of dose do not error
+  res_ignored <- pk.calc.half.life(
+    conc = c(0, NA, 10, 5, 2.5),
+    time = c(0, 2, 3, 4, 5),
+    time.dose = 0,
+    duration.dose = 2,
+    manually.selected.points = TRUE
+  )
+  expect_equal(res_ignored$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_ignored$lambda.z.time.first, 3)
+  expect_equal(res_ignored$lambda.z.n.points, 3L)
+
+  # Tobit: IV bolus point at dose time (t = 0)
+  expect_error(
+    pk.calc.half.life(
+      conc = c(20, 10, 5, 2.5, 0),
+      time = 0:4,
+      lloq = 0.5,
+      hl_method = "tobit",
+      time.dose = 0,
+      duration.dose = 0,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 0.*\\(0\\)"
+  )
+
+  # Tobit: BLQ point (conc = 0) at dose time counts because BLQ enters Tobit fit
+  expect_error(
+    pk.calc.half.life(
+      conc = c(0, 10, 5, 2.5, 0),
+      time = 0:4,
+      lloq = 0.5,
+      hl_method = "tobit",
+      time.dose = 0,
+      duration.dose = 0,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 0.*\\(0\\)"
+  )
+
+  # Tobit: NA concentration at dose time does not enter the fit and does not error
+  res_tobit_na <- pk.calc.half.life(
+    conc = c(NA, 10, 5, 2.5, 0),
+    time = 0:4,
+    lloq = 0.5,
+    hl_method = "tobit",
+    time.dose = 0,
+    duration.dose = 0,
+    manually.selected.points = TRUE
+  )
+  expect_equal(res_tobit_na$lambda.z.time.first, 1)
+  expect_equal(res_tobit_na$lambda.z.n.points, 4L)
+
+  # Tobit: infusion point at end of infusion (t = 2)
+  expect_error(
+    pk.calc.half.life(
+      conc = c(20, 10, 5, 2.5, 0),
+      time = 2:6,
+      lloq = 0.5,
+      hl_method = "tobit",
+      time.dose = 0,
+      duration.dose = 2,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 2.*\\(2\\)"
+  )
+})
+
+test_that("pk.nca() surfaces the manual end-of-dose error via include_half.life", {
+  # IV bolus: selecting t = 0 (conc > 0) fails
+  d_conc_bolus <- data.frame(
+    conc = c(20, 10, 5, 2.5),
+    time = 0:3,
+    include_hl = c(TRUE, TRUE, TRUE, TRUE)
+  )
+  d_dose_bolus <- data.frame(dose = 100, time = 0, route = "intravascular")
+  o_data_bolus <- PKNCAdata(
+    PKNCAconc(d_conc_bolus, conc ~ time, include_half.life = "include_hl"),
+    PKNCAdose(d_dose_bolus, dose ~ time, route = "route"),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  expect_error(
+    pk.nca(o_data_bolus),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 0.*\\(0\\)"
+  )
+
+  # IV infusion: selecting t = 2 (end of infusion) fails
+  d_conc_inf <- data.frame(
+    conc = c(0, 10, 20, 10, 5, 2.5),
+    time = 0:5,
+    include_hl = c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE)
+  )
+  d_dose_inf <- data.frame(dose = 100, time = 0, duration = 2, route = "intravascular")
+  o_data_inf <- PKNCAdata(
+    PKNCAconc(d_conc_inf, conc ~ time, include_half.life = "include_hl"),
+    PKNCAdose(d_dose_inf, dose ~ time, route = "route", duration = "duration"),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  expect_error(
+    pk.nca(o_data_inf),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 2.*\\(2\\)"
+  )
+})
+
+test_that("pk.calc.half.life() end-of-dose handling works on degenerate inputs", {
+  # Empty input with time.dose given
+  expect_warning(
+    res_empty_auto <- pk.calc.half.life(
+      conc = numeric(0),
+      time = numeric(0),
+      time.dose = 0,
+      duration.dose = 2,
+      check = FALSE
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_true(is.na(res_empty_auto$lambda.z))
+
+  expect_warning(
+    res_empty_manual <- pk.calc.half.life(
+      conc = numeric(0),
+      time = numeric(0),
+      time.dose = 0,
+      duration.dose = 2,
+      manually.selected.points = TRUE,
+      check = FALSE
+    ),
+    class = "pknca_warning_no_halflife_data"
+  )
+  expect_true(is.na(res_empty_manual$lambda.z))
+
+  # All NA concentrations at or before end of dose do not trigger manual error
+  expect_warning(
+    res_na_manual <- pk.calc.half.life(
+      conc = c(NA_real_, NA_real_),
+      time = c(0, 2),
+      time.dose = 0,
+      duration.dose = 2,
+      manually.selected.points = TRUE,
+      check = FALSE
+    ),
+    class = "pknca_warning_no_halflife_data"
+  )
+  expect_true(is.na(res_na_manual$lambda.z))
+
+  # Single positive point at end of dose triggers manual error
+  expect_error(
+    pk.calc.half.life(
+      conc = 10,
+      time = 2,
+      time.dose = 0,
+      duration.dose = 2,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 2.*\\(2\\)"
+  )
+
+  # Single positive point after end of dose does not trigger manual error
+  expect_warning(
+    res_single <- pk.calc.half.life(
+      conc = 10,
+      time = 3,
+      time.dose = 0,
+      duration.dose = 2,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_warning_adjr2_2points"
+  )
+  expect_equal(res_single$tmax, 3)
+  expect_equal(res_single$tlast, 3)
+  expect_true(is.na(res_single$lambda.z))
+
+  # NA or empty time.dose leaves points unfiltered
+  res_na_dose <- pk.calc.half.life(
+    conc = c(20, 10, 5),
+    time = 0:2,
+    time.dose = NA_real_,
+    manually.selected.points = TRUE
+  )
+  expect_equal(res_na_dose$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_na_dose$lambda.z.time.first, 0)
 })

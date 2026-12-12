@@ -42,6 +42,14 @@
 #' `span.ratio`, `clast.pred`, and the times and number of points used) are
 #' `NA`, and the result is excluded with the reason.
 #'
+#' When `time.dose` is given, no point at or before the end of the last dose
+#' (`max(time.dose + duration.dose)`) may enter the half-life fit, because the
+#' drug is still entering the body.  Automatic selection drops those points;
+#' manual selection raises a `pknca_error_halflife_manual_before_end_of_dose`
+#' error if any point that would enter the fit lies at or before that time.
+#' `tmax` and `tlast`, when not supplied, are computed from the data before the
+#' end-of-dose filter so that a direct call agrees with [pk.nca()].
+#'
 #' @inheritParams assert_conc_time
 #' @inheritParams choose_interval_method
 #' @inheritParams PKNCA.choose.option
@@ -242,36 +250,10 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     data <- data.frame(conc=conc, time=time)
   }
 
-  if (is_tobit) {
-    # For Tobit: build a parallel data set keeping BLQ observations.
-    # Only remove NA concentrations/times; do not drop BLQ values.
-    lloq_vec <- if (length(lloq) == 1) rep(as.numeric(lloq), length(conc)) else as.numeric(lloq)
-    keep_tobit <- !is.na(conc) & !is.na(time)
-    data_tobit <- data.frame(
-      conc = as.numeric(conc)[keep_tobit],
-      time = as.numeric(time)[keep_tobit],
-      lloq = lloq_vec[keep_tobit]
-    )
-    data_tobit$mask_blq <- data_tobit$conc < data_tobit$lloq
-    data_tobit$log_lloq  <- log(data_tobit$lloq)
-    data_tobit$log_conc  <- log(data_tobit$conc)  # -Inf for 0; mask_blq governs usage
-    if (!is.null(time.dose)) {
-      end.dose <- as.numeric(time.dose) + as.numeric(duration.dose)
-      if (any(!is.na(end.dose))) {
-        data_tobit <- data_tobit[data_tobit$time > max(end.dose, na.rm = TRUE), ]
-      }
-    }
-  }
-
+  # Filter out missing and non-positive concentrations. as.numeric() handles
+  # units objects.
+  data <- data[!is.na(data$conc) & !is.na(data$time) & as.numeric(data$conc) > 0, , drop = FALSE]
   data$log_conc <- log(data$conc)
-  # Filter out points with 0 concentration. as.numeric() to handle units objects
-  data <- data[as.numeric(data$conc) > 0, ]
-  if (!is.null(time.dose)) {
-    end.dose <- as.numeric(time.dose) + as.numeric(duration.dose)
-    if (any(!is.na(end.dose))) {
-      data <- data[as.numeric(data$time) > max(end.dose, na.rm = TRUE), ]
-    }
-  }
 
   # Build return skeleton.  Column order must match existing behaviour for the
   # log-linear method (tests compare whole data frames including column order).
@@ -305,7 +287,8 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
   # The result when no fit is reported
   ret_template <- ret
 
-  # tmax and tlast are always derived from the standard (above-LOQ) data
+  # tmax and tlast are derived from the standard (above-LOQ) data before the
+  # end-of-dose filter so that a direct call agrees with pk.nca().
   if (missing(tmax)) {
     ret$tmax <- pk.calc.tmax(data$conc, data$time, first.tmax=first.tmax, check=FALSE)
   } else {
@@ -324,6 +307,47 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     )
     ret$tlast <- tlast
   }
+
+  # Check manual points against end of dose only when manually.selected.points
+  # is a valid truthy condition value; an invalid value is refused below after
+  # the zero-variability early return.
+  manual_selection <-
+    is_condition_value(manually.selected.points) &&
+      if (manually.selected.points) TRUE else FALSE
+
+  if (is_tobit) {
+    # For Tobit: build a parallel data set keeping BLQ observations.
+    # Only remove NA concentrations/times; do not drop BLQ values.
+    lloq_vec <- if (length(lloq) == 1) rep(as.numeric(lloq), length(conc)) else as.numeric(lloq)
+    keep_tobit <- !is.na(conc) & !is.na(time)
+    data_tobit <- data.frame(
+      conc = as.numeric(conc)[keep_tobit],
+      time = as.numeric(time)[keep_tobit],
+      lloq = lloq_vec[keep_tobit]
+    )
+    data_tobit$mask_blq <- data_tobit$conc < data_tobit$lloq
+    data_tobit$log_lloq  <- log(data_tobit$lloq)
+    data_tobit$log_conc  <- log(data_tobit$conc)  # -Inf for 0; mask_blq governs usage
+    # No half-life point may lie at or before the end of the last dose, because
+    # the drug is still entering the body.
+    data_tobit <-
+      filter_hl_after_dose(
+        data = data_tobit,
+        time.dose = time.dose,
+        duration.dose = duration.dose,
+        manually.selected.points = manual_selection
+      )
+  }
+
+  # No half-life point may lie at or before the end of the last dose, because
+  # the drug is still entering the body.
+  data <-
+    filter_hl_after_dose(
+      data = data,
+      time.dose = time.dose,
+      duration.dose = duration.dose,
+      manually.selected.points = !is_tobit && manual_selection
+    )
 
   # When all concentrations are the same (non-zero) value cannot compute half-life (#503)
   if (isTRUE(stats::sd(data$log_conc[is.finite(data$log_conc)], na.rm = TRUE) == 0)) {
@@ -549,6 +573,40 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
 }
 
 pknca_concept(pk.calc.half.life) <- "half_life"
+
+# Exclude points at or before the end of the last dose, because the drug is
+# still entering the body.  Under manual selection, supplying a point at or
+# before that time is an error rather than silently dropping it.
+filter_hl_after_dose <- function(data, time.dose, duration.dose,
+                                 manually.selected.points = FALSE,
+                                 call = rlang::caller_env()) {
+  if (is.null(time.dose)) {
+    return(data)
+  }
+  end_dose <- as.numeric(time.dose) + as.numeric(duration.dose)
+  if (!any(!is.na(end_dose))) {
+    return(data)
+  }
+  last_end_dose <- max(end_dose, na.rm = TRUE)
+  before_end <- as.numeric(data$time) <= last_end_dose
+  if (manually.selected.points && any(before_end)) {
+    bad_times <- data$time[before_end]
+    rlang::abort(
+      sprintf(
+        paste0(
+          "Manually selected half-life %s %s cannot be at or before ",
+          "the end of the last dose (%s)"
+        ),
+        ngettext(length(bad_times), "point at time", "points at times"),
+        paste(bad_times, collapse = ", "),
+        last_end_dose
+      ),
+      class = "pknca_error_halflife_manual_before_end_of_dose",
+      call = call
+    )
+  }
+  data[!before_end, , drop = FALSE]
+}
 
 # Says why points are missing from a too-few-points message when
 # min.hl.start.time removed some

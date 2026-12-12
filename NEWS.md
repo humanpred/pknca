@@ -166,6 +166,16 @@ the dosing including dose amount and route.
 * `include_half.life` and `exclude_half.life` cannot both be used for the same
   interval; doing so is an error (#406).
 
+* `pk.calc.half.life()` with `manually.selected.points = TRUE` (and `pk.nca()`
+  with `include_half.life`) now raises an error
+  (`pknca_error_halflife_manual_before_end_of_dose`) when a selected point that
+  would enter the fit lies at or before the end of the last dose
+  (`max(time.dose + duration.dose)`), naming the offending times and the
+  end-of-dose time; previously such points were silently dropped.  In direct
+  calls to `pk.calc.half.life()`, `tmax` and `tlast` (when not supplied) are
+  now computed before the end-of-dose filter so that they agree with `pk.nca()`
+  (for example, when peak concentration occurs at the end of an infusion).
+
 * `group_vars()` on a `PKNCAresults` object now includes `start` and `end`,
   so code that groups or joins results by `group_vars()` also matches on the
   interval.
