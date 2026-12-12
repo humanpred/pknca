@@ -3416,3 +3416,33 @@ test_that("a BLQ or missing value after Tlast replaced by a number is the last m
   expect_equal(v36[["aucint.inf.obs"]], 92.13246, tolerance = 1e-6)
   expect_equal(v36[["aucint.inf.pred"]], 91.71311, tolerance = 1e-6)
 })
+
+test_that("hl_doses_before_end() selects doses starting before the end on the interval scale", {
+  # Doses at 20 (6 h), 30 (1 h), and 48 (interval end) for the interval [24, 48]
+  expect_equal(
+    hl_doses_before_end(time.dose = c(20, 30, 48), duration.dose = c(6, 1, 2), start = 24, end = 48),
+    list(time.dose = c(-4, 6), duration.dose = c(6, 1))
+  )
+  # A scalar duration applies to every selected dose; NULL means no duration.
+  expect_equal(
+    hl_doses_before_end(time.dose = c(0, 12), duration.dose = 2, start = 0, end = 24),
+    list(time.dose = c(0, 12), duration.dose = c(2, 2))
+  )
+  expect_equal(
+    hl_doses_before_end(time.dose = c(0, 12), duration.dose = NULL, start = 0, end = 24),
+    list(time.dose = c(0, 12), duration.dose = c(0, 0))
+  )
+  # Missing dose times are dropped; nothing before the end gives NA.
+  expect_equal(
+    hl_doses_before_end(time.dose = c(NA, 2), duration.dose = c(1, 3), start = 0, end = 24),
+    list(time.dose = 2, duration.dose = 3)
+  )
+  expect_equal(
+    hl_doses_before_end(time.dose = c(24, NA), duration.dose = c(1, 1), start = 0, end = 24),
+    list(time.dose = NA_real_, duration.dose = NA_real_)
+  )
+  expect_equal(
+    hl_doses_before_end(time.dose = numeric(0), duration.dose = numeric(0), start = 0, end = 24),
+    list(time.dose = NA_real_, duration.dose = NA_real_)
+  )
+})

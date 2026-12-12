@@ -181,6 +181,13 @@ the dosing including dose amount and route.
   longer ignored when finding the end of the last dose.  With `check = FALSE`,
   rows with a missing concentration or time are dropped before the fit.
 
+* In `pk.nca()`, a dose (such as an infusion) that started before an interval
+  and is still running at its start now bounds the earliest half-life point by
+  its end (`time.dose + duration.dose`), using the latest end of any dose of the
+  group starting before the interval end.  Previously, only doses starting
+  within the interval were passed to `pk.calc.half.life()`.  Other parameters
+  keep the interval's own doses.
+
 * `group_vars()` on a `PKNCAresults` object now includes `start` and `end`,
   so code that groups or joins results by `group_vars()` also matches on the
   interval.

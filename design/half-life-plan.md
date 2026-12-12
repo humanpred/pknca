@@ -22,17 +22,32 @@ The dosing route enters the half-life calculation only through the earliest time
 
 The three dosing routes map onto this boundary through `time.dose` and `duration.dose`, which `PKNCAdose()` always populates and `pk.nca()` passes to `pk.calc.half.life()` for every interval:
 
-- **Extravascular dosing.**  `duration.dose` is `0`, so the boundary is the time of the last dose in the interval (`max(time.dose)`).
-- **IV bolus.**  `duration.dose` is `0`, so the boundary is the time of the last dose in the interval (`max(time.dose)`).
-- **IV infusion.**  `duration.dose` is the infusion duration (supplied via `duration` or derived from `dose / rate`), so the boundary is the end of the last infusion in the interval (`max(time.dose + duration.dose)`).
+- **Extravascular dosing.**  `duration.dose` is `0`, so the boundary is the latest dose time before the interval end (`max(time.dose)`).
+- **IV bolus.**  `duration.dose` is `0`, so the boundary is the latest dose time before the interval end (`max(time.dose)`).
+- **IV infusion.**  `duration.dose` is the infusion duration (supplied via `duration` or derived from `dose / rate`), so the boundary is the latest infusion end among doses starting before the interval end (`max(time.dose + duration.dose)`).
 
 `allow.tmax.in.half.life` stays route-independent because the two filters serve separate purposes.  The end-of-dose filter excludes observations taken while drug is still entering the body, which cannot belong to the terminal elimination phase.  `allow.tmax.in.half.life` controls whether the observed peak concentration *after* dosing may enter the terminal regression (for example, after an oral dose where absorption slows near Tmax, or after an IV bolus when the first post-dose sample is the observed Cmax).  Keeping the two rules separate avoids route-specific overrides of `allow.tmax.in.half.life` while guaranteeing that no point at or before the end of dosing enters the fit even when `allow.tmax.in.half.life = TRUE`.
 
 ### Behaviour
 
-- **Argument flow through `pk.nca()`.**  `PKNCAdose()` sets `duration = 0` by default for extravascular and IV bolus dosing and computes `duration` from `duration` or `dose / rate` for IV infusions.  `pk.nca.intervals()` selects all doses in `[start, end)` (`include_end = FALSE`), `pk.nca.interval()` shifts `time.dose` relative to `interval$start` and passes both `time.dose` and `duration.dose` to `pk.calc.half.life()`, and `filter_hl_after_dose()` removes all points with `time <= max(time.dose + duration.dose)`.
-- **Multiple doses in an interval.**  When an interval contains more than one dose, `max(time.dose + duration.dose)` takes the latest end-of-dose time in that interval, so only observations strictly after the end of the last dose enter the half-life fit.
+- **Argument flow through `pk.nca()`.**  `PKNCAdose()` sets `duration = 0` by default for extravascular and IV bolus dosing and computes `duration` from `duration` or `dose / rate` for IV infusions.  `pk.nca.intervals()` selects the interval's own doses in `[start, end)` (`include_end = FALSE`) for general parameters and passes the group's full dose vectors (`time.dose.group`, `duration.dose.group`) to `pk.nca.interval()`.  For `half.life`, `pk.nca.interval()` uses `hl_doses_before_end()` to select every non-missing dose of the group starting before `interval$end`, shifts `time.dose` relative to `interval$start`, and passes both `time.dose` and `duration.dose` to `pk.calc.half.life()`.  `filter_hl_after_dose()` then removes all points with `time <= max(time.dose + duration.dose)`.
+- **Multiple doses.**  When more than one dose starts before the interval end, `max(time.dose + duration.dose)` takes the latest end-of-dose time across all of them, so only observations strictly after the latest dose end enter the half-life fit.
 - **No `route` argument.**  `pk.calc.half.life()` receives `time.dose` and `duration.dose` without a `route` argument; the end-of-dose filter and the Tmax filter (`allow.tmax.in.half.life`) act independently in sequence.
+
+## 2a. A dose still running at the interval start
+
+### Decision and reason
+
+An infusion (or other dose with duration) that starts before an interval's start and is still running at or after the interval start bounds the earliest half-life point by its end (`time.dose + duration.dose`).  The bound is the latest end of any dose of the group that starts before the interval end, including doses that started before the interval start.  Drug is still entering the body while that infusion runs, so observations at or before its end cannot belong to the terminal elimination phase.
+
+Only half-life receives this wider dose set; other parameters (such as clearance and dose normalization) keep the interval's own `[start, end)` doses so that dose amounts attributed to an interval do not change.
+
+### Behaviour
+
+- **Spanning infusion.**  In `pk.nca.interval()`, `pk.calc.half.life()` receives every non-missing dose of the group with `time.dose.group < interval$end`, shifted by `interval$start`, paired with `duration.dose.group`.  For example, with interval `[24, 48]` and a 6 h infusion starting at 20 h (ending at 26 h, relative time 2 h), no observation at or before relative time 2 enters the fit, even with `allow.tmax.in.half.life = TRUE`.
+- **Manual selection.**  Under `include_half.life`, flagging an observation at or before a spanning infusion's end raises `pknca_error_halflife_manual_before_end_of_dose` (wrapped in `pknca_error_interval_calculation` by `pk.nca()`).
+- **Overlapping doses.**  Taking `max(time.dose + duration.dose)` over all doses starting before `interval$end` ensures that an earlier, longer infusion whose end is later than a shorter dose inside the interval still bounds the fit by the earlier infusion's end.
+- **Boundary and prior doses.**  A dose starting exactly at `interval$end` belongs to the next interval and is not included (`time.dose.group < end`).  A dose that both started and ended before `interval$start` (such as a prior bolus or extravascular dose) has a negative relative end and does not filter any observation in the interval.  When a group has no dose information, no dose bound is applied.
 
 ## 3. Half-life summary statistics
 

@@ -453,6 +453,30 @@ filter_interval <- function(data, start, end, include_na=FALSE, include_end=TRUE
   data[mask_na | mask_time, ]
 }
 
+# Select all doses of a group that start before `end` (excluding NA times and a
+# dose exactly at `end`, which belongs to the next interval) and shift their
+# start times to be relative to `start`.  Half-life uses this wider dose set so
+# that an infusion starting before the interval start and still running at it
+# bounds the earliest half-life point by its end (`time.dose + duration.dose`).
+hl_doses_before_end <- function(time.dose, duration.dose, start, end) {
+  mask <- (time.dose < end) %in% TRUE
+  if (!any(mask)) {
+    return(list(time.dose = NA_real_, duration.dose = NA_real_))
+  }
+  duration <-
+    if (is.null(duration.dose)) {
+      rep(0, sum(mask))
+    } else if (length(duration.dose) == 1L) {
+      rep(duration.dose, sum(mask))
+    } else {
+      duration.dose[mask]
+    }
+  list(
+    time.dose = time.dose[mask] - start,
+    duration.dose = duration
+  )
+}
+
 #' Determine if there are any sparse or dense calculations requested within an interval
 #'
 #' A calculation is sparse when only sparse data can produce it, which is a
@@ -1466,8 +1490,25 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
           }
         }
       }
-      # Apply manual inclusion and exclusion
       if (n %in% "half.life") {
+        # Half-life cannot use points while any dose is still being given, so
+        # it receives every dose of the group starting before the interval end
+        # (including an infusion that started before the interval start and is
+        # still running at it), shifted to the interval's time scale.  Other
+        # parameters keep only the interval's own doses (for dose amounts,
+        # clearance, and dose normalization).
+        if (!is.null(time.dose.group)) {
+          hl_doses <-
+            hl_doses_before_end(
+              time.dose = time.dose.group,
+              duration.dose = duration.dose.group,
+              start = interval$start[1],
+              end = interval$end[1]
+            )
+          call_args$time.dose <- hl_doses$time.dose
+          call_args$duration.dose <- hl_doses$duration.dose
+        }
+        # Apply manual inclusion and exclusion
         uses_include_hl <- !is.null(include_half.life) && !all(is.na(include_half.life))
         uses_exclude_hl <- !is.null(exclude_half.life) && !all(is.na(exclude_half.life))
         # Keep a per-observation lloq aligned with conc when points are manually

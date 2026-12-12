@@ -2481,3 +2481,240 @@ test_that("half.life summary uses arithmetic mean and standard deviation", {
   expect_identical(lz_summary$point, business.geomean)
   expect_identical(lz_summary$spread, business.geocv)
 })
+
+test_that("a dose still running at interval start bounds half-life in pk.nca()", {
+  # Interval [24, 48] with a 6 h infusion at 20 h (ends at 26 h, relative time 2)
+  # and no dose starting inside [24, 48].  Samples every hour from 24 to 36 sit
+  # on an exact exponential (half-life = 1 h) from t = 26 onward.
+  times <- 24:36
+  concs <- ifelse(times < 26, 50 + 25 * (times - 24), 100 * 2^(-(times - 26)))
+  o_conc <- PKNCAconc(
+    data.frame(subject = 1, time = times, conc = concs),
+    conc ~ time | subject
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 20, duration = 6),
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = "duration"
+  )
+  o_nca <- pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 24, end = 48, half.life = TRUE, totdose = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  ))
+  # totdose is excluded ("Dose is missing"), and the wide format would split on
+  # that, so read the values from the long format.
+  res_long <- as.data.frame(o_nca)
+  res <- as.list(stats::setNames(res_long$PPORRES, res_long$PPTESTCD))
+  # Infusion ends at relative time 2, so the point at relative time 2 is
+  # excluded even with allow.tmax.in.half.life = TRUE.
+  expect_equal(res$tmax, 2)
+  expect_equal(res$lambda.z.time.first, 3)
+  expect_equal(res$lambda.z.time.last, 12)
+  expect_equal(res$lambda.z.n.points, 10)
+  expect_equal(res$half.life, 1, tolerance = 1e-12)
+  expect_equal(get_halflife_points(o_nca), c(FALSE, FALSE, FALSE, rep(TRUE, 10)))
+  # Other parameters keep only the interval's own doses (no dose starts in [24, 48]).
+  expect_true(is.na(res$totdose))
+  expect_equal(res_long$exclude[res_long$PPTESTCD == "totdose"], "Dose is missing")
+})
+
+test_that("include_half.life flagging a point during a spanning infusion raises a classed error", {
+  times <- 24:36
+  concs <- ifelse(times < 26, 50 + 25 * (times - 24), 100 * 2^(-(times - 26)))
+  # Flag t = 25 (relative time 1, during the infusion ending at relative time 2)
+  o_conc_during <- PKNCAconc(
+    data.frame(
+      subject = 1,
+      time = times,
+      conc = concs,
+      include_hl = times %in% c(25, 27, 28, 29, 30)
+    ),
+    conc ~ time | subject,
+    include_half.life = "include_hl"
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 20, duration = 6),
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = "duration"
+  )
+  o_data_during <- PKNCAdata(
+    o_conc_during, o_dose,
+    intervals = data.frame(start = 24, end = 48, half.life = TRUE)
+  )
+  expect_error(
+    pk.nca(o_data_during),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 1 cannot be at or before the end of the last dose \\(2\\)"
+  )
+
+  # Flag t = 26 (relative time 2, exact end of the spanning infusion)
+  o_conc_at_end <- PKNCAconc(
+    data.frame(
+      subject = 1,
+      time = times,
+      conc = concs,
+      include_hl = times %in% c(26, 27, 28, 29, 30)
+    ),
+    conc ~ time | subject,
+    include_half.life = "include_hl"
+  )
+  o_data_at_end <- PKNCAdata(
+    o_conc_at_end, o_dose,
+    intervals = data.frame(start = 24, end = 48, half.life = TRUE)
+  )
+  expect_error(
+    pk.nca(o_data_at_end),
+    class = "pknca_error_halflife_manual_before_end_of_dose",
+    regexp = "at time 2 cannot be at or before the end of the last dose \\(2\\)"
+  )
+})
+
+test_that("an earlier longer infusion bounds half-life past a shorter dose inside the interval", {
+  # Dose 1: 10 h infusion at 20 h -> ends at 30 h (relative time 6 in [24, 48])
+  # Dose 2: 1 h infusion at 25 h -> ends at 26 h (relative time 2 in [24, 48])
+  # The latest end across all doses before 48 h is 30 h (relative time 6).
+  times <- 24:36
+  concs <- 100 * 2^(-(times - 24))
+  o_conc <- PKNCAconc(
+    data.frame(subject = 1, time = times, conc = concs),
+    conc ~ time | subject
+  )
+  o_dose <- PKNCAdose(
+    data.frame(
+      subject = 1,
+      dose = c(200, 50),
+      time = c(20, 25),
+      duration = c(10, 1)
+    ),
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = "duration"
+  )
+  o_nca <- pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 24, end = 48, half.life = TRUE, totdose = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  ))
+  res <- as.data.frame(o_nca, out_format = "wide")
+  expect_equal(res$lambda.z.time.first, 7)
+  expect_equal(res$lambda.z.time.last, 12)
+  expect_equal(res$lambda.z.n.points, 6)
+  expect_equal(res$half.life, 1, tolerance = 1e-12)
+  expect_equal(get_halflife_points(o_nca), c(rep(FALSE, 7), rep(TRUE, 6)))
+  # totdose still counts only the dose starting inside [24, 48] (dose = 50).
+  expect_equal(res$totdose, 50)
+})
+
+test_that("a dose exactly at the interval end does not bound the interval's half-life", {
+  times <- 24:36
+  concs <- ifelse(times < 26, 50 + 25 * (times - 24), 100 * 2^(-(times - 26)))
+  o_conc <- PKNCAconc(
+    data.frame(subject = 1, time = times, conc = concs),
+    conc ~ time | subject
+  )
+  # Spanning infusion at 20 h (ends at 26 h, relative 2) plus a next-interval
+  # dose at exactly 48 h (interval end): the dose at 48 h must not exclude the
+  # interval's points, while the spanning infusion still sets the bound at 2.
+  o_dose <- PKNCAdose(
+    data.frame(
+      subject = 1,
+      dose = c(100, 100),
+      time = c(20, 48),
+      duration = c(6, 2)
+    ),
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = "duration"
+  )
+  o_nca <- pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 24, end = 48, half.life = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  ))
+  res <- as.data.frame(o_nca, out_format = "wide")
+  expect_equal(res$lambda.z.time.first, 3)
+  expect_equal(res$lambda.z.time.last, 12)
+  expect_equal(res$lambda.z.n.points, 10)
+  expect_equal(res$half.life, 1, tolerance = 1e-12)
+
+  # A single dose solely at the interval end (48 h) also imposes no bound on [24, 48].
+  o_dose_end_only <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 48, duration = 0),
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = "duration"
+  )
+  o_nca_end_only <- pk.nca(PKNCAdata(
+    o_conc, o_dose_end_only,
+    intervals = data.frame(start = 24, end = 48, half.life = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  ))
+  res_end_only <- as.data.frame(o_nca_end_only, out_format = "wide")
+  expect_equal(res_end_only$lambda.z.time.first, 2)
+  expect_equal(res_end_only$lambda.z.n.points, 11)
+  expect_equal(res_end_only$half.life, 1, tolerance = 1e-12)
+})
+
+test_that("an already-ended bolus or extravascular dose before interval start changes nothing", {
+  times <- 24:36
+  concs <- 100 * 2^(-(times - 24))
+  o_conc <- PKNCAconc(
+    data.frame(subject = 1, time = times, conc = concs),
+    conc ~ time | subject
+  )
+  interval_df <- data.frame(start = 24, end = 48, half.life = TRUE)
+  opts <- list(allow.tmax.in.half.life = TRUE)
+
+  o_nca_nodose <- pk.nca(PKNCAdata(o_conc, intervals = interval_df, options = opts))
+  res_nodose <- as.data.frame(o_nca_nodose)
+
+  o_dose_bolus <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 20),
+    dose ~ time | subject,
+    route = "intravascular"
+  )
+  res_bolus <- as.data.frame(
+    pk.nca(PKNCAdata(o_conc, o_dose_bolus, intervals = interval_df, options = opts))
+  )
+
+  o_dose_ev <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 20),
+    dose ~ time | subject,
+    route = "extravascular"
+  )
+  res_ev <- as.data.frame(
+    pk.nca(PKNCAdata(o_conc, o_dose_ev, intervals = interval_df, options = opts))
+  )
+
+  expect_equal(res_bolus, res_nodose)
+  expect_equal(res_ev, res_nodose)
+  expect_equal(res_bolus$PPORRES[res_bolus$PPTESTCD == "lambda.z.time.first"], 0)
+  expect_equal(res_bolus$PPORRES[res_bolus$PPTESTCD == "lambda.z.n.points"], 13)
+  expect_equal(res_bolus$PPORRES[res_bolus$PPTESTCD == "half.life"], 1, tolerance = 1e-12)
+})
+
+test_that("hl_doses_before_end handles degenerate inputs", {
+  expect_equal(
+    hl_doses_before_end(numeric(0), numeric(0), start = 24, end = 48),
+    list(time.dose = NA_real_, duration.dose = NA_real_)
+  )
+  expect_equal(
+    hl_doses_before_end(NA_real_, NA_real_, start = 24, end = 48),
+    list(time.dose = NA_real_, duration.dose = NA_real_)
+  )
+  expect_equal(
+    hl_doses_before_end(20, 6, start = 24, end = 48),
+    list(time.dose = -4, duration.dose = 6)
+  )
+  expect_equal(
+    hl_doses_before_end(c(20, 48), NULL, start = 24, end = 48),
+    list(time.dose = -4, duration.dose = 0)
+  )
+  expect_equal(
+    hl_doses_before_end(c(0, 20), 6, start = 24, end = Inf),
+    list(time.dose = c(-24, -4), duration.dose = c(6, 6))
+  )
+})
