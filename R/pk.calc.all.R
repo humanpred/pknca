@@ -104,19 +104,16 @@ pk_nca_run <- function(data, verbose=FALSE) {
       )
     tmp_options[names(r2_factors)] <- r2_factors
     data$options <- tmp_options
-    # An interval split by imputation method gives results for each method, and
-    # the results name the method so that they stay apart (in summary() too).
-    impute_split_col <- impute_split_column(data$intervals, data$impute)
-    if (length(impute_split_col) > 0L) {
-      data$options$keep_interval_cols <- union(data$options$keep_interval_cols, impute_split_col)
-    }
     # A working copy: reference intervals gain the source parameters their links
-    # need.  The PKNCAresults below keeps the user's own `data`, so the
-    # expansion never becomes visible in `x$data$intervals`.
-    results <- if (is_frac_unbound_pk(data = data)) {
-      pk_nca_frac_unbound(data = data, verbose = verbose)
+    # need, and the results keep the columns of interval_keep_cols().  The
+    # PKNCAresults below keeps the user's own `data`, so neither becomes visible
+    # in `x$data`.
+    data_calc <- data
+    data_calc$options["keep_interval_cols"] <- list(interval_keep_cols(data))
+    results <- if (is_frac_unbound_pk(data = data_calc)) {
+      pk_nca_frac_unbound(data = data_calc, verbose = verbose)
     } else {
-      pk_nca_calculate(data = data, verbose = verbose)
+      pk_nca_calculate(data = data_calc, verbose = verbose)
     }
   }
   PKNCAresults(

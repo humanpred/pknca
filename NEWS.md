@@ -12,7 +12,10 @@ the dosing including dose amount and route.
   an interval (for example, `aucinf.obs` with `impute = "start_conc0"` and
   `half.life` without imputation), the results keep the imputation column, as
   if it were named in the `keep_interval_cols` option, so that each method's
-  results stay apart (in `summary()` too) even when their values agree.
+  results stay apart even when their values agree.  `summary()`, `exclude()`
+  with `FUN` (which stopped with "Should not see more than one" on such
+  results), and the CDISC `PPGRPID` treat each method as its own interval, as
+  they do for intervals told apart by a `keep_interval_cols` column.
 
 * `PKNCAconc()` and `PKNCAdose()` refuse a grouping column named for another
   grouping column or an NCA parameter followed by `_ref` or `_ref_vary` (for

@@ -490,3 +490,24 @@ test_that("an output without rows has a PPGRPID column without rows", {
   o_nca$result <- o_nca$result[0, ]
   expect_equal(as.data.frame(o_nca, out_format = "cdisc", grpid_cols = c(Part = ""))$PPGRPID, character())
 })
+
+test_that("PPGRPID numbers intervals split by imputation method apart", {
+  d <- Theoph[Theoph$Subject %in% c(1, 2), ]
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d, conc ~ Time | Subject),
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE, impute = c("start_conc0", NA))
+    )
+  o_nca <- suppressMessages(pk.nca(o_data))
+  d_cdisc <- as.data.frame(o_nca, out_format = "cdisc")
+  d_cmax <- d_cdisc[d_cdisc$PPTESTCD %in% "CMAX", ]
+  expect_equal(d_cmax$impute, c("start_conc0", NA, "start_conc0", NA))
+  expect_equal(d_cmax$PPGRPID, c("I01", "I02", "I01", "I02"))
+  expect_equal(anyDuplicated(d_cdisc[, c("Subject", "PPGRPID", "PPTESTCD")]), 0L)
+})
+
+test_that("pknca_interval_number() numbers same-window rows apart by window_cols", {
+  d <- data.frame(g = c("a", "a", "a", "b"), start = 0, end = c(24, 24, 48, 24), m = c("x", "y", "x", "x"))
+  expect_equal(pknca_interval_number(d, "g"), c(1L, 1L, 2L, 1L))
+  expect_equal(pknca_interval_number(d, "g", window_cols = "m"), c(1L, 2L, 3L, 1L))
+})
