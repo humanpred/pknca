@@ -712,7 +712,7 @@ test_that("get_halflife_points method (1: PKNCAdata, 2: PKNCAresults)", {
     c(FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, FALSE, TRUE, FALSE)
   )
 
-  ## Multiple, overlapping half-life calculations gives an error ----
+  ## Overlapping half-life calculations that use different points give an error ----
   o_conc <- PKNCAconc(d_conc, conc~Time|Subject)
   o_data <-
     PKNCAdata(
@@ -725,7 +725,7 @@ test_that("get_halflife_points method (1: PKNCAdata, 2: PKNCAresults)", {
     )
   o_nca <- suppressMessages(suppressWarnings(pk.nca(o_data)))
 
-  exp_error <- "More than one half-life calculation was attempted on the following rows: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11"
+  exp_error <- "Half-life calculations on the same rows used different points on the following rows: 8$"
   expect_error(suppressMessages(get_halflife_points(o_data)), regexp = exp_error)
   expect_error(suppressMessages(get_halflife_points(o_nca)), regexp = exp_error)
 
@@ -1738,16 +1738,16 @@ test_that("get_halflife_fit works with units", {
   expect_equal(hl_fit_units, hl_fit_nounits)
 })
 
-test_that("get_halflife_fit errors when no half-life was calculated", {
+test_that("get_halflife_fit gives NA fits when no half-life was calculated", {
   o_conc <- PKNCAconc(Theoph, conc~Time|Subject)
   o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 24, cmax = TRUE))
   o_nca <- suppressMessages(pk.nca(o_data))
 
-  expect_error(
-    get_halflife_fit(o_nca),
-    regexp = "No half-life results are available to make a fit",
-    class = "pknca_error_no_halflife_fit"
-  )
+  fit <- get_halflife_fit(o_nca)
+  expect_named(fit, c("Subject", "start", "end", "intercept", "slope", "time_first", "time_last"))
+  expect_equal(nrow(fit), 12)
+  expect_true(all(is.na(fit[, c("intercept", "slope", "time_first", "time_last")])))
+  expect_equal(get_halflife_fit(o_data), fit)
 })
 
 test_that("get_halflife_curve spans the fit and lies on the fit line", {
@@ -1968,13 +1968,11 @@ test_that("get_halflife_fit and get_halflife_curve exclude secondary _ref and _r
   expect_equal(fit_uref$slope, -log(2), tolerance = 1e-12)
 })
 
-test_that("get_halflife_fit and get_halflife_curve handle split-imputation intervals", {
-  # Classic split imputation: aucinf.obs with start_conc0 and half.life with NA
-  d_conc <- data.frame(
-    subject = 1,
-    time = c(1, 2, 3, 4),
-    conc = c(8, 4, 2, 1)
-  )
+test_that("an interval split by imputation method keeps a fit for each method", {
+  # aucinf.obs with start_conc0 and half.life without imputation:  both rows
+  # calculate the half-life, and the results keep the imputation to tell them
+  # apart even though the fits agree.
+  d_conc <- data.frame(subject = 1, time = c(1, 2, 3, 4), conc = c(8, 4, 2, 1))
   o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
   int_split <- data.frame(
     start = c(0, 0),
@@ -1985,32 +1983,43 @@ test_that("get_halflife_fit and get_halflife_curve handle split-imputation inter
   )
   o_data <- PKNCAdata(o_conc, intervals = int_split)
   o_nca <- suppressMessages(pk.nca(o_data))
+  expect_equal(o_nca$data$options$keep_interval_cols, "impute")
+  res_hl <- as.data.frame(o_nca)
+  res_hl <- res_hl[res_hl$PPTESTCD %in% "half.life", ]
+  expect_equal(res_hl$impute, c("start_conc0", NA_character_))
+  expect_equal(res_hl$PPORRES, c(1, 1))
 
   fit_nca <- get_halflife_fit(o_nca)
-  fit_data <- get_halflife_fit(o_data)
-  expect_equal(fit_nca, fit_data)
-  expect_named(fit_nca, c("subject", "start", "end", "intercept", "slope", "time_first", "time_last"))
-  expect_equal(nrow(fit_nca), 1)
-  expect_equal(fit_nca$intercept, log(16), tolerance = 1e-12)
-  expect_equal(fit_nca$slope, -log(2), tolerance = 1e-12)
-  expect_equal(fit_nca$time_first, 2)
-  expect_equal(fit_nca$time_last, 4)
+  expect_named(
+    fit_nca,
+    c("subject", "start", "end", "impute", "intercept", "slope", "time_first", "time_last")
+  )
+  expect_equal(fit_nca$impute, c("start_conc0", NA_character_))
+  expect_equal(fit_nca$intercept, rep(log(16), 2), tolerance = 1e-12)
+  expect_equal(fit_nca$slope, rep(-log(2), 2), tolerance = 1e-12)
+  expect_equal(fit_nca$time_first, c(2, 2))
+  expect_equal(fit_nca$time_last, c(4, 4))
+  expect_equal(get_halflife_fit(o_data), fit_nca)
 
   curve_nca <- get_halflife_curve(o_nca, tout = c(1, 2, 4, 5))
-  expect_equal(curve_nca$conc, c(NA_real_, 4, 1, 0.5), tolerance = 1e-12)
+  expect_equal(curve_nca$impute, rep(c("start_conc0", NA_character_), each = 4))
+  expect_equal(curve_nca$conc, rep(c(NA_real_, 4, 1, 0.5), 2), tolerance = 1e-12)
   expect_equal(get_halflife_curve(o_data, tout = c(1, 2, 4, 5)), curve_nca)
 
-  # The two split-imputation rows give different half-life fits (impute = NA
-  # gives time_first = 1, while "start_predose" moves the predose sample to
-  # t = 0 and gives time_first = 0).  The results cannot say which interval row
-  # each came from, so they stop; the PKNCAdata method calculates only the row
-  # that requested half.life.
-  d_diff <- data.frame(
-    subject = 1,
-    time = c(-0.1, 1, 2, 3),
-    conc = c(16, 8, 4, 2)
-  )
-  o_conc_diff <- PKNCAconc(d_diff, conc ~ time | subject)
+  # Both fits used the same rows, so the points are reported once
+  expect_equal(get_halflife_points(o_nca), c(FALSE, TRUE, TRUE, TRUE))
+  expect_equal(get_halflife_points(o_data), c(FALSE, TRUE, TRUE, TRUE))
+
+  # Rows with the same imputation method do not split the interval
+  int_same <- int_split
+  int_same$impute <- c("start_conc0", "start_conc0")
+  o_nca_same <- suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = int_same)))
+  expect_null(o_nca_same$data$options$keep_interval_cols)
+
+  # The imputation changes the fit (start_predose moves the predose sample to
+  # time 0 and allow.tmax.in.half.life lets it into the fit):  each method has
+  # its own fit.
+  d_diff <- data.frame(subject = 1, time = c(-0.1, 1, 2, 3), conc = c(16, 8, 4, 2))
   int_diff <- data.frame(
     start = c(0, 0),
     end = c(Inf, Inf),
@@ -2020,60 +2029,19 @@ test_that("get_halflife_fit and get_halflife_curve handle split-imputation inter
   )
   o_data_diff <-
     PKNCAdata(
-      o_conc_diff,
+      PKNCAconc(d_diff, conc ~ time | subject),
       intervals = int_diff,
       options = list(allow.tmax.in.half.life = TRUE)
     )
   o_nca_diff <- suppressMessages(pk.nca(o_data_diff))
-  expect_error(get_halflife_fit(o_nca_diff), class = "pknca_error_halflife_fit_ambiguous")
-  expect_error(get_halflife_curve(o_nca_diff), class = "pknca_error_halflife_fit_ambiguous")
-  fit_diff_data <- get_halflife_fit(o_data_diff)
-  expect_equal(nrow(fit_diff_data), 1)
-  expect_equal(fit_diff_data$time_first, 1)
-  expect_equal(fit_diff_data$time_last, 3)
-  expect_equal(fit_diff_data$slope, -log(2), tolerance = 1e-12)
-  expect_equal(fit_diff_data$intercept, log(16), tolerance = 1e-12)
+  fit_diff <- get_halflife_fit(o_nca_diff)
+  expect_equal(fit_diff$impute, c("start_predose", NA_character_))
+  expect_equal(fit_diff$time_first, c(0, 1))
+  expect_equal(fit_diff$time_last, c(3, 3))
+  expect_equal(fit_diff$intercept, c(log(16), log(16)), tolerance = 1e-12)
+  expect_equal(get_halflife_fit(o_data_diff), fit_diff)
 
-  # With keep_interval_cols = "impute", both rows are distinct and both fits are kept
-  o_data_keep <-
-    PKNCAdata(
-      o_conc_diff,
-      intervals = int_diff,
-      options = list(allow.tmax.in.half.life = TRUE, keep_interval_cols = "impute")
-    )
-  o_nca_keep <- suppressMessages(pk.nca(o_data_keep))
-  fit_keep_nca <- get_halflife_fit(o_nca_keep)
-  fit_keep_data <- get_halflife_fit(o_data_keep)
-  expect_equal(fit_keep_nca, fit_keep_data)
-  expect_named(
-    fit_keep_nca,
-    c("subject", "start", "end", "impute", "intercept", "slope", "time_first", "time_last")
-  )
-  expect_equal(fit_keep_nca$impute, c("start_predose", NA_character_))
-  expect_equal(fit_keep_nca$time_first, c(0, 1))
-  expect_equal(fit_keep_nca$time_last, c(3, 3))
-
-  # Split imputation with manual selection keeps PPANMETH pairing intact
-  d_man <- data.frame(
-    subject = 1,
-    time = c(1, 2, 3, 4),
-    conc = c(8, 4, 2, 1),
-    inc_hl = c(FALSE, TRUE, TRUE, TRUE)
-  )
-  o_data_man <-
-    PKNCAdata(
-      PKNCAconc(d_man, conc ~ time | subject, include_half.life = "inc_hl"),
-      intervals = int_split
-    )
-  o_nca_man <- suppressMessages(pk.nca(o_data_man))
-  fit_man <- get_halflife_fit(o_nca_man)
-  expect_equal(fit_man, get_halflife_fit(o_data_man))
-  expect_equal(nrow(fit_man), 1)
-  expect_equal(fit_man$time_first, 2)
-  expect_equal(fit_man$slope, -log(2), tolerance = 1e-12)
-
-  # A tlast-only split row adds nothing; a separate tlast-only interval has a
-  # row with no fit
+  # An interval of tlast only has no fit
   int_tlast <- data.frame(
     start = c(0, 0, 0),
     end = c(Inf, Inf, 3),
@@ -2081,17 +2049,38 @@ test_that("get_halflife_fit and get_halflife_curve handle split-imputation inter
     half.life = c(FALSE, TRUE, FALSE),
     impute = c("start_conc0", NA_character_, NA_character_)
   )
-  o_data_tlast <- PKNCAdata(o_conc, intervals = int_tlast)
-  o_nca_tlast <- suppressMessages(pk.nca(o_data_tlast))
+  o_nca_tlast <- suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = int_tlast)))
   fit_tlast <- get_halflife_fit(o_nca_tlast)
-  expect_equal(fit_tlast$end, c(Inf, 3))
-  expect_equal(fit_tlast[1, ], fit_nca, ignore_attr = TRUE)
-  expect_equal(unlist(fit_tlast[2, c("intercept", "slope", "time_first", "time_last")]), c(intercept = NA_real_, slope = NA_real_, time_first = NA_real_, time_last = NA_real_))
-  expect_equal(get_halflife_fit(o_data_tlast), fit_nca)
+  expect_equal(fit_tlast$end, c(Inf, Inf, 3))
+  expect_equal(fit_tlast$impute, c("start_conc0", NA_character_, NA_character_))
+  expect_equal(fit_tlast$intercept, c(NA_real_, log(16), NA_real_), tolerance = 1e-12)
+  expect_equal(fit_tlast$time_first, c(NA_real_, 2, NA_real_))
+})
+
+test_that("get_halflife_points() stops when half-life fits of the same rows disagree", {
+  # The 0-Inf interval fits the slow phase (times 4 to 6) and the 0-4 interval
+  # the fast one (times 2 to 4), so they disagree about times 2 and 3.
+  d_conc <- data.frame(time = 1:6, conc = c(100, 50, 25, 12.5, 10, 8))
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time),
+      intervals = data.frame(start = 0, end = c(Inf, 4), half.life = TRUE)
+    )
+  o_nca <- suppressMessages(pk.nca(o_data))
+  hl_res <- as.data.frame(o_nca)
+  expect_equal(
+    hl_res$PPORRES[hl_res$PPTESTCD %in% "lambda.z.time.first"],
+    c(4, 2)
+  )
+  expect_error(
+    get_halflife_points(o_nca),
+    regexp = "used different points on the following rows: 2, 3",
+    class = "pknca_error_duplicate_halflife_rows"
+  )
 })
 
 test_that("get_halflife_fit and get_halflife_curve handle degenerate inputs", {
-  # Empty results and tlast-only results both error with pknca_error_no_halflife_fit
+  # Results without a half-life give NA fits
   d_conc <- data.frame(time = c(0, 1, 2, 3, 4), conc = c(0, 8, 4, 2, 1))
   o_conc <- PKNCAconc(d_conc, conc ~ time)
   o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = Inf, half.life = TRUE))
@@ -2116,21 +2105,18 @@ test_that("get_halflife_fit and get_halflife_curve handle degenerate inputs", {
   # Empty results table
   o_nca_empty <- o_nca
   o_nca_empty$result <- o_nca_empty$result[0, , drop = FALSE]
-  expect_error(
-    get_halflife_fit(o_nca_empty),
-    regexp = "No half-life results are available to make a fit",
-    class = "pknca_error_no_halflife_fit"
-  )
+  fit_empty <- get_halflife_fit(o_nca_empty)
+  expect_named(fit_empty, c("start", "end", "intercept", "slope", "time_first", "time_last"))
+  expect_equal(nrow(fit_empty), 0)
 
   # tlast-only results (no half.life calculated)
   o_nca_tlast <-
     suppressMessages(pk.nca(
       PKNCAdata(o_conc, intervals = data.frame(start = 0, end = Inf, tlast = TRUE))
     ))
-  expect_error(
+  expect_equal(
     get_halflife_fit(o_nca_tlast),
-    regexp = "Half-life fit requires the following missing parameters",
-    class = "pknca_error_no_halflife_fit"
+    data.frame(start = 0, end = Inf, intercept = NA_real_, slope = NA_real_, time_first = NA_real_, time_last = NA_real_)
   )
 
   # Single concentration point (unestimable half-life -> all-NA fit row)
@@ -6150,11 +6136,6 @@ test_that("get_halflife_points() is NA when no half-life is requested or calcula
 
   expect_equal(get_halflife_points(o_data_nohl), rep(NA, nrow(Theoph)))
   expect_equal(get_halflife_points(o_nca_nohl), rep(NA, nrow(Theoph)))
-  expect_error(
-    get_halflife_fit(o_data_nohl),
-    class = "pknca_error_no_halflife_fit",
-    regexp = "No half-life results are available to make a fit"
-  )
 
   # Zero-row intervals table on PKNCAdata
   o_data_empty <- o_data_nohl

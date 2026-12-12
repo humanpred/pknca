@@ -10,9 +10,11 @@ get_halflife_fit(object)
 \item{object}{A PKNCAresults or PKNCAdata object}
 }
 \value{
-A data.frame with one row for each group and interval where
-half-life was calculated.  Along with the grouping columns and the interval
-\code{start} and \code{end} times, it has the columns:
+A data.frame with one row for each group and interval of the
+results.  Along with the grouping columns, the interval \code{start} and \code{end}
+times, and the interval columns kept in the results (including the
+imputation column when an interval is split by imputation method; see
+\code{\link[=pk.nca]{pk.nca()}}), it has the columns:
 \itemize{
 \item \code{intercept}: the natural log of the concentration where the line crosses
 time 0
@@ -21,8 +23,8 @@ time 0
 used for the fit
 }
 
-\code{intercept} and \code{slope} are \code{NA} when the half-life could not be
-calculated or was excluded.
+All four are \code{NA} when the half-life was not calculated, could not be
+calculated, or was excluded.
 }
 \description{
 The half-life fit is the log-linear regression of concentration on time,

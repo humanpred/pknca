@@ -163,6 +163,9 @@ PKNCAconc.data.frame <- function(data, formula, subject,
     )
   }
   parsed_form_raw <- parse_formula_to_cols(form = formula)
+  assert_group_cols_not_ref(
+    c(parsed_form_raw$groups, parsed_form_raw$groups_left_of_slash, parsed_form_raw$groups_right_of_slash)
+  )
   parsed_form_groups <-
     if (length(parsed_form_raw$groups) > 0) {
       list(
