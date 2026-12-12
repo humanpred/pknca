@@ -226,7 +226,8 @@ exclude_nca_halflife_affected_parameters <- function() {
     "pk.calc.aumcint.inf.obs", "pk.calc.aumcint.inf.pred",
     "pk.calc.auciv.int", "pk.calc.aumciv.int"
   )
-  interval_funs <- vapply(X = all_intervals, FUN = interval_col_fun, FUN.VALUE = NA_character_)
+  interval_funs <-
+    vapply(X = all_intervals, FUN = interval_col_fun, FUN.VALUE = NA_character_)
   interval_auc_roots <- names(interval_funs)[interval_funs %in% interval_auc_funs]
   # Build funmap from the full registry so a companion parameter (FUN = NA)
   # depending on a removed root still resolves cleanly, then search the

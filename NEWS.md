@@ -342,6 +342,8 @@ the dosing including dose amount and route.
   concentration within an interval; the method (`PPANMETH`) column still says
   when the half-life was used.  Parameters that also depend on the half-life
   another way, such as `aucinf.obs` and `vz.int.inf.*`, are still excluded.
+  This holds for an interval to infinity too, where `aucint.inf.obs` equals
+  `aucinf.obs` but only `aucinf.obs` is excluded.
   The set is computed from the parameter registry, so a parameter added later
   follows the same rule (@billdenney).
 
