@@ -37,6 +37,18 @@ A \code{tier} of \code{"common"} marks a parameter that belongs in a default
 report for at least one context; \code{"uncommon"} marks one that is calculated
 only when asked for by name.  \code{"uncommon"} is the default, so a parameter
 registered without a tier is never selected automatically.
+
+The dosing patterns describe the interval a parameter is calculated for:
+\describe{
+\item{\code{"single"}}{A single dose, followed to the end of its profile.}
+\item{\code{"first_dose"}}{The interval from the first dose of a repeated-dose
+regimen to the second, such as Day 1 of a study with daily dosing.}
+\item{\code{"multiple"}}{An interval between two doses of a repeated-dose
+regimen, without assuming steady state.  \code{"first_dose"} describes the
+first such interval more closely, because nothing was given before
+it.}
+\item{\code{"steady_state"}}{An interval at steady state.}
+}
 }
 \section{Route synonyms}{
 
