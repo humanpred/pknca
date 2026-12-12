@@ -2119,3 +2119,212 @@ test_that("pk.calc.half.life() end-of-dose handling works on degenerate inputs",
   expect_equal(res_na_dose$lambda.z, log(2), tolerance = 1e-12)
   expect_equal(res_na_dose$lambda.z.time.first, 0)
 })
+
+test_that("pk.nca() excludes points at or before the last dose for extravascular dosing", {
+  # Single extravascular dose at t = 0 (duration = 0): even with
+  # allow.tmax.in.half.life = TRUE and a positive concentration at t = 0 on the
+  # exact exponential line, t = 0 is excluded.
+  o_conc <- PKNCAconc(
+    data.frame(subject = 1, conc = c(20, 10, 5, 2.5, 1.25), time = 0:4),
+    conc ~ time | subject
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 0),
+    dose ~ time | subject,
+    route = "extravascular"
+  )
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  )
+  o_nca <- pk.nca(o_data)
+  res <- as.data.frame(o_nca, out_format = "wide")
+  expect_equal(res$lambda.z.time.first, 1)
+  expect_equal(res$lambda.z.time.last, 4)
+  expect_equal(res$lambda.z.n.points, 4)
+  expect_equal(res$half.life, 1, tolerance = 1e-12)
+  expect_equal(get_halflife_points(o_nca), c(FALSE, TRUE, TRUE, TRUE, TRUE))
+
+  # Two-dose interval [0, 24] with doses at t = 0 and t = 12: tmax is at t = 1
+  # and conc at t = 12 sits on the terminal exponential, so only the second dose
+  # excludes t = 12.
+  o_conc_2d <- PKNCAconc(
+    data.frame(
+      subject = 1,
+      time = c(0, 1, 2, 4, 8, 12, 13, 14, 15, 16),
+      conc = c(0, 100, 50, 25, 12.5, 40, 20, 10, 5, 2.5)
+    ),
+    conc ~ time | subject
+  )
+  o_dose_2d <- PKNCAdose(
+    data.frame(subject = 1, dose = c(100, 100), time = c(0, 12)),
+    dose ~ time | subject,
+    route = "extravascular"
+  )
+  o_nca_2d <- pk.nca(PKNCAdata(
+    o_conc_2d, o_dose_2d,
+    intervals = data.frame(start = 0, end = 24, half.life = TRUE)
+  ))
+  res_2d <- as.data.frame(o_nca_2d, out_format = "wide")
+  expect_equal(res_2d$lambda.z.time.first, 13)
+  expect_equal(res_2d$lambda.z.time.last, 16)
+  expect_equal(res_2d$lambda.z.n.points, 4)
+  expect_equal(res_2d$half.life, 1, tolerance = 1e-12)
+  expect_equal(
+    get_halflife_points(o_nca_2d),
+    c(FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE)
+  )
+})
+
+test_that("pk.nca() excludes points at or before the last dose for IV bolus dosing", {
+  # Single IV bolus at t = 0 (route = "intravascular", duration = 0): with
+  # allow.tmax.in.half.life = TRUE, t = 0 is still excluded.
+  o_conc <- PKNCAconc(
+    data.frame(subject = 1, conc = c(20, 10, 5, 2.5, 1.25), time = 0:4),
+    conc ~ time | subject
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 0),
+    dose ~ time | subject,
+    route = "intravascular"
+  )
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  )
+  o_nca <- pk.nca(o_data)
+  res <- as.data.frame(o_nca, out_format = "wide")
+  expect_equal(res$lambda.z.time.first, 1)
+  expect_equal(res$lambda.z.time.last, 4)
+  expect_equal(res$lambda.z.n.points, 4)
+  expect_equal(res$half.life, 1, tolerance = 1e-12)
+  expect_equal(get_halflife_points(o_nca), c(FALSE, TRUE, TRUE, TRUE, TRUE))
+
+  # Two-dose interval [0, 24] with IV boluses at t = 0 and t = 12: the last
+  # dose at t = 12 excludes the point at t = 12 even though tmax = 0.
+  o_conc_2d <- PKNCAconc(
+    data.frame(
+      subject = 1,
+      time = c(0, 1, 2, 4, 8, 12, 13, 14, 15, 16),
+      conc = c(160, 100, 50, 25, 12.5, 40, 20, 10, 5, 2.5)
+    ),
+    conc ~ time | subject
+  )
+  o_dose_2d <- PKNCAdose(
+    data.frame(subject = 1, dose = c(100, 100), time = c(0, 12)),
+    dose ~ time | subject,
+    route = "intravascular"
+  )
+  o_nca_2d <- pk.nca(PKNCAdata(
+    o_conc_2d, o_dose_2d,
+    intervals = data.frame(start = 0, end = 24, half.life = TRUE)
+  ))
+  res_2d <- as.data.frame(o_nca_2d, out_format = "wide")
+  expect_equal(res_2d$lambda.z.time.first, 13)
+  expect_equal(res_2d$lambda.z.time.last, 16)
+  expect_equal(res_2d$lambda.z.n.points, 4)
+  expect_equal(res_2d$half.life, 1, tolerance = 1e-12)
+  expect_equal(
+    get_halflife_points(o_nca_2d),
+    c(FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE)
+  )
+})
+
+test_that("pk.nca() excludes points at or before the end of the last IV infusion", {
+  # Single IV infusion from t = 0 to t = 2: with allow.tmax.in.half.life = TRUE,
+  # the peak at the end of infusion (t = 2) is excluded.
+  o_conc <- PKNCAconc(
+    data.frame(subject = 1, conc = c(0, 10, 20, 10, 5, 2.5), time = 0:5),
+    conc ~ time | subject
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 0),
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = 2
+  )
+  o_nca <- pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  ))
+  res <- as.data.frame(o_nca, out_format = "wide")
+  expect_equal(res$lambda.z.time.first, 3)
+  expect_equal(res$lambda.z.time.last, 5)
+  expect_equal(res$lambda.z.n.points, 3)
+  expect_equal(res$half.life, 1, tolerance = 1e-12)
+  expect_equal(get_halflife_points(o_nca), c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE))
+
+  # Infusion specified by rate (dose = 100, rate = 50 gives duration = 2)
+  o_dose_rate <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 0),
+    dose ~ time | subject,
+    route = "intravascular",
+    rate = 50
+  )
+  o_nca_rate <- pk.nca(PKNCAdata(
+    o_conc, o_dose_rate,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  ))
+  res_rate <- as.data.frame(o_nca_rate, out_format = "wide")
+  expect_equal(res_rate$lambda.z.time.first, 3)
+  expect_equal(res_rate$lambda.z.n.points, 3)
+  expect_equal(get_halflife_points(o_nca_rate), c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE))
+
+  # Two-dose interval [0, 24] with 2-hour infusions starting at t = 0 and
+  # t = 12: tmax is at t = 2 (end of first infusion), and t = 14 (end of second
+  # infusion) sits on the terminal exponential, so only the end of the last
+  # infusion (12 + 2 = 14) excludes t = 14.
+  o_conc_2d <- PKNCAconc(
+    data.frame(
+      subject = 1,
+      time = c(0, 2, 4, 8, 12, 13, 14, 15, 16, 17),
+      conc = c(0, 100, 50, 25, 10, 20, 40, 20, 10, 5)
+    ),
+    conc ~ time | subject
+  )
+  o_dose_2d <- PKNCAdose(
+    data.frame(subject = 1, dose = c(100, 100), time = c(0, 12), duration = c(2, 2)),
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = "duration"
+  )
+  o_nca_2d <- pk.nca(PKNCAdata(
+    o_conc_2d, o_dose_2d,
+    intervals = data.frame(start = 0, end = 24, half.life = TRUE)
+  ))
+  res_2d <- as.data.frame(o_nca_2d, out_format = "wide")
+  expect_equal(res_2d$lambda.z.time.first, 15)
+  expect_equal(res_2d$lambda.z.time.last, 17)
+  expect_equal(res_2d$lambda.z.n.points, 3)
+  expect_equal(res_2d$half.life, 1, tolerance = 1e-12)
+  expect_equal(
+    get_halflife_points(o_nca_2d),
+    c(FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE)
+  )
+
+  # Non-zero interval start [24, 48] with infusion from t = 24 to t = 26:
+  # interval-relative lambda.z.time.first is after 2.
+  o_conc_ss <- PKNCAconc(
+    data.frame(subject = 1, conc = c(0, 10, 20, 10, 5, 2.5), time = 24:29),
+    conc ~ time | subject
+  )
+  o_dose_ss <- PKNCAdose(
+    data.frame(subject = 1, dose = 100, time = 24),
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = 2
+  )
+  o_nca_ss <- pk.nca(PKNCAdata(
+    o_conc_ss, o_dose_ss,
+    intervals = data.frame(start = 24, end = 48, half.life = TRUE),
+    options = list(allow.tmax.in.half.life = TRUE)
+  ))
+  res_ss <- as.data.frame(o_nca_ss, out_format = "wide")
+  expect_equal(res_ss$lambda.z.time.first, 3)
+  expect_equal(res_ss$lambda.z.n.points, 3)
+  expect_equal(get_halflife_points(o_nca_ss), c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE))
+})

@@ -574,9 +574,18 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
 
 pknca_concept(pk.calc.half.life) <- "half_life"
 
-# Exclude points at or before the end of the last dose, because the drug is
-# still entering the body.  Under manual selection, supplying a point at or
-# before that time is an error rather than silently dropping it.
+# Exclude points at or before the end of the last dose in the interval
+# (max(time.dose + duration.dose)), because the drug is still entering the body.
+# This filter is the only way the dosing route enters the half-life calculation
+# (there is no route argument, and allow.tmax.in.half.life stays
+# route-independent):
+#   - extravascular dosing: duration.dose is 0, so the boundary is the last dose
+#     time in the interval;
+#   - IV bolus: duration.dose is 0, so the boundary is the last dose time;
+#   - IV infusion: duration.dose > 0, so the boundary is the end of the last
+#     infusion (time.dose + duration.dose).
+# Under manual selection, supplying a point at or before that time is an error
+# rather than silently dropping it.
 filter_hl_after_dose <- function(data, time.dose, duration.dose,
                                  manually.selected.points = FALSE,
                                  call = rlang::caller_env()) {
