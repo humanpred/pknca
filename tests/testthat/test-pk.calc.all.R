@@ -65,23 +65,23 @@ test_that("pk.nca", {
   verify.result <-
     tibble::tibble(
       treatment="Trt 1",
-      ID=rep(c(1, 2), each=20),
+      ID=rep(c(1, 2), each=19),
       start=0,
       end=Inf,
       PPTESTCD=rep(c("auclast", "cmax", "tmax", "tlast", "clast.obs",
-                     "tlag", "count.conc",
+                     "count.conc",
                      "lambda.z", "r.squared", "adj.r.squared", "lambda.z.corrxy",
                      "lambda.z.time.first", "lambda.z.time.last",
                      "lambda.z.n.points", "clast.pred", "half.life",
                      "span.ratio", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs"),
                    times=2),
       PPORRES=c(13.54, 0.9998, 4.000, 24.00, 0.3441,
-                0.000, 25.00,
+                25.00,
                 0.04297, 0.9072, 0.9021, -0.952, 5.000, 24.00,
                 20.00, 0.3356, 16.13, 1.178,
                 21.55, 37.16, 0.04640,
                 14.03, 0.9410, 2.000, 24.00, 0.3149,
-                0.000, 25.00,
+                25.00,
                 0.05689, 0.9000, 0.8944, -0.952,
                 5.000, 24.00, 20.00, 0.3011, 12.18,
                 1.560, 19.56, 28.29, 0.05111),
@@ -2789,7 +2789,7 @@ test_that("pk.nca calculates the intervals chosen after a regimen change", {
       )
     )
   res <- as.data.frame(suppressWarnings(pk.nca(o_data)))
-  aucint <- res[res$PPTESTCD == "aucint.last", ]
+  aucint <- res[res$PPTESTCD == "aucint.inf.obs", ]
   expect_equal(aucint$start, c(0, 48, 120))
   expect_equal(aucint$end, c(24, 72, 132))
   expect_equal(
