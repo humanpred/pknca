@@ -564,8 +564,10 @@ apply_r_squared_factor_options <- function(options = list(),
   tobit_optim_control = function(x, default = FALSE, description = FALSE) {
     if (description)
       return(paste(
-        "A list of control parameters passed to stats::optim() when fitting the",
-        "Tobit regression half-life.  See ?stats::optim for available options."))
+        "A list of control parameters passed to stats::optim() (method \"BFGS\")",
+        "when fitting the Tobit regression half-life.  Its entries replace the",
+        "defaults maxit = 500, reltol = 1e-14, and a length-3 parscale; controls",
+        "that only Nelder-Mead uses have no effect.  See ?stats::optim."))
     if (default)
       return(list())
     checkmate::assert_list(x, .var.name = "tobit_optim_control")

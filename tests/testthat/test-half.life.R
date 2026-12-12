@@ -1013,18 +1013,18 @@ test_that("fit_half_life_tobit matches OLS slope and MLE SD when no BLQ points",
     mask_blq = rep(FALSE, length(time))
   )
   fit <- PKNCA:::fit_half_life_tobit(data, tlast = 12)
-  expect_equal(fit$lambda.z, ols_lambda_z, tolerance = 1e-6)
-  expect_equal(fit$tobit.residual, ols_sigma_mle, tolerance = 1e-6)
-  expect_equal(fit$clast.pred, ols_clast_pred, tolerance = 1e-6)
+  expect_equal(fit$lambda.z, ols_lambda_z, tolerance = 1e-8)
+  expect_equal(fit$tobit.residual, ols_sigma_mle, tolerance = 1e-8)
+  expect_equal(fit$clast.pred, ols_clast_pred, tolerance = 1e-8)
 
   # Through pk.calc.half.life() with manual selection
   res_man <- pk.calc.half.life(
     conc = conc, time = time, lloq = 0.1,
     hl_method = "tobit", manually.selected.points = TRUE
   )
-  expect_equal(res_man$lambda.z, ols_lambda_z, tolerance = 1e-6)
-  expect_equal(res_man$tobit.residual, ols_sigma_mle, tolerance = 1e-6)
-  expect_equal(res_man$clast.pred, ols_clast_pred, tolerance = 1e-6)
+  expect_equal(res_man$lambda.z, ols_lambda_z, tolerance = 1e-8)
+  expect_equal(res_man$tobit.residual, ols_sigma_mle, tolerance = 1e-8)
+  expect_equal(res_man$clast.pred, ols_clast_pred, tolerance = 1e-8)
 })
 
 test_that("Tobit half-life is invariant to time shifts of 0, 100, and 500 h", {
@@ -1543,30 +1543,6 @@ test_that("pk.calc.half.life tobit tie-breaking prefers largest window", {
   )
   expect_false(is.na(result$lambda.z))
   expect_equal(result$lambda.z.n.points, 6L)
-})
-
-test_that("fit_half_life_tobit handles degenerate time range (all above-LLOQ at same time)", {
-  # Line 567: init_lambda_z is set to 0.1 when all above-LLOQ points share the
-  # same time (diff(range(time)) = 0), making the ratio non-finite.
-  # Two above-LLOQ points at time=2 with different concentrations → sd != 0.
-  data_degenerate <- data.frame(
-    conc    = c(2, 1),
-    time    = c(2, 2),
-    lloq    = c(0.1, 0.1),
-    mask_blq = c(FALSE, FALSE),
-    log_lloq = log(c(0.1, 0.1)),
-    log_conc = log(c(2, 1))
-  )
-  # Verify that neither early-exit guard fired (sd=0 or too-few-points),
-  # confirming that execution reached the degenerate-time fallback at line 567.
-  expect_no_condition(
-    result <- withCallingHandlers(
-      PKNCA:::fit_half_life_tobit(data_degenerate, tlast = 2),
-      pknca_tobit_no_variability = function(e) stop("guard fired unexpectedly: no_variability"),
-      pknca_tobit_too_few_points = function(e) stop("guard fired unexpectedly: too_few_points")
-    )
-  )
-  expect_true(is.data.frame(result))
 })
 
 test_that("fit_half_life_tobit warns on optimization non-convergence", {
@@ -5390,4 +5366,44 @@ test_that("interval registry carries formula metadata for Tobit columns and span
   expect_match(cols[["adj.tobit.residual"]]$formula, "sqrt\\{\\\\frac\\{n-1\\}\\{n-2\\}\\}")
   expect_match(cols[["span.ratio"]]$formula_note, "tobit", ignore.case = TRUE)
   expect_match(cols[["span.ratio"]]$formula_note, "above-LLOQ")
+})
+
+test_that("fit_half_life_tobit fits a finite residual SD when the exact-line boundary does not apply", {
+  tobit_data <- function(conc, time, lloq) {
+    data.frame(
+      log_conc = log(pmax(conc, 0)), time = time,
+      log_lloq = log(lloq), mask_blq = conc < lloq
+    )
+  }
+  # 2 above-LLOQ points on a line, but the BLQ point at t = 2 is predicted at
+  # 2.5, above its LLOQ of 1:  the fit is interior (independent Nelder-Mead
+  # reference:  lambda.z 1.28482027, residual SD 0.30059512)
+  fit_viol <- fit_half_life_tobit(tobit_data(c(10, 5, 0), 0:2, c(0.1, 0.1, 1)), tlast = 1)
+  expect_equal(fit_viol$lambda.z, 1.28482027, tolerance = 1e-8)
+  expect_equal(fit_viol$tobit.residual, 0.30059512, tolerance = 1e-7)
+
+  # 3 points 1e-6 off a line are above the exact-line tolerance:  the fit is
+  # the OLS line with the maximum-likelihood SD sqrt(RSS / n)
+  conc_near <- c(10, 5, 2.5 * (1 + 1e-6))
+  ols <- stats::lm(log(conc_near) ~ c(0, 1, 2))
+  fit_near <- fit_half_life_tobit(tobit_data(conc_near, 0:2, rep(0.1, 3)), tlast = 2)
+  expect_equal(fit_near$lambda.z, -unname(stats::coef(ols)[[2]]), tolerance = 1e-10)
+  expect_equal(fit_near$tobit.residual, sqrt(mean(stats::residuals(ols)^2)), tolerance = 1e-6)
+  expect_gt(fit_near$tobit.residual, 0)
+})
+
+test_that("fit_half_life_tobit refuses above-LLOQ points all at one time", {
+  data <- data.frame(
+    log_conc = log(c(10, 5)), time = c(1, 1),
+    log_lloq = log(c(0.1, 0.1)), mask_blq = c(FALSE, FALSE)
+  )
+  expect_warning(
+    fit <- fit_half_life_tobit(data, tlast = 1),
+    class = "pknca_warning_tobit_too_few_points",
+    regexp = "Too few distinct above-LLOQ times for Tobit half-life (at least 2 required)",
+    fixed = TRUE
+  )
+  expect_equal(fit$lambda.z, NA_real_)
+  expect_equal(fit$tobit.residual, NA_real_)
+  expect_equal(fit$lambda.z.n.points, 2L)
 })

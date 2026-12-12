@@ -132,7 +132,9 @@
 #'   is neutral and positive values favor larger windows.  See
 #'   [PKNCA.options()].
 #' @param tobit_optim_control A list of control parameters passed to
-#'   [stats::optim()] for the Tobit fit.  See [PKNCA.options()].
+#'   [stats::optim()] (method `"BFGS"`) for the Tobit fit; its entries replace
+#'   the defaults `maxit = 500`, `reltol = 1e-14`, and a length-3 `parscale`.
+#'   See [PKNCA.options()].
 #' @inheritParams clean.conc.blq
 #' @inheritParams pk.calc.tmax
 #' @param allow.tmax.in.half.life Allow the concentration point for tmax
@@ -168,7 +170,10 @@
 #'  \describe{
 #'   \item{lambda.z.n.points.blq}{number of BLQ points included in the fit}
 #'   \item{tobit.residual}{estimated residual standard deviation from the
-#'     Tobit fit (on the log-concentration scale)}
+#'     Tobit fit (on the log-concentration scale); 0 when the above-LLOQ points
+#'     lie exactly on a line and no BLQ point is predicted above its LLOQ,
+#'     where the likelihood has its supremum as the standard deviation goes to
+#'     0}
 #'   \item{adj.tobit.residual}{adjusted Tobit residual standard deviation,
 #'     `tobit.residual * sqrt((n - 1) / (n - 2))`, where `n` is the number of
 #'     window points at or before `tlast` (or all points in the window when
@@ -1021,26 +1026,28 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
   t_above_c <- time_c[above_lloq]
   t_ss <- sum(t_above_c^2)
 
-  # Ordinary least-squares starting values on the above-LLOQ points.
-  # Protect against degenerate time range (all above-LLOQ at the same time).
-  if (t_ss > 0) {
-    ols <- stats::.lm.fit(x = cbind(1, t_above_c), y = above_lloq_log_conc)
-    a0 <- ols$coefficients[[1]]
-    b0 <- -ols$coefficients[[2]]
-    rss <- sum(ols$residuals^2)
-    sigma_ols <- if (n_above > 2) sqrt(rss / (n_above - 2)) else NA_real_
-    t_scale <- sqrt(t_ss / n_above)
-  } else {
-    a0 <- mean(above_lloq_log_conc)
-    b0 <- 0.1
-    rss <- sum((above_lloq_log_conc - a0)^2)
-    sigma_ols <- sd_above
-    t_scale <- 1
+  # Above-LLOQ points at a single time give no slope (the likelihood has no
+  # finite maximum in lambda.z).
+  if (t_ss == 0) {
+    rlang::warn(
+      "Too few distinct above-LLOQ times for Tobit half-life (at least 2 required)",
+      class = "pknca_warning_tobit_too_few_points"
+    )
+    return(na_ret)
   }
 
+  # Ordinary least-squares starting values on the above-LLOQ points.
+  ols <- stats::.lm.fit(x = cbind(1, t_above_c), y = above_lloq_log_conc)
+  a0 <- ols$coefficients[[1]]
+  b0 <- -ols$coefficients[[2]]
+  rss <- sum(ols$residuals^2)
+  sigma_ols <- if (n_above > 2) sqrt(rss / (n_above - 2)) else NA_real_
+  t_scale <- sqrt(t_ss / n_above)
+
   # Shift log concentrations and log LLOQs by the OLS baseline y_hat = a0 - b0 * time_c.
-  # This is an affine reparameterization of Olsen's coordinates that diagonalizes
-  # the Hessian at the OLS starting point (alpha = 0, beta = 0).
+  # This is an affine reparameterization of Olsen's coordinates; at the OLS
+  # starting point (alpha = 0, beta = 0) the Hessian of the above-LLOQ part is
+  # diagonal (centred times and the OLS normal equations).
   y_hat <- a0 - b0 * time_c
   y_shift <- data$log_conc - y_hat
   lloq_shift <- data$log_lloq - y_hat
@@ -1050,7 +1057,7 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
   # along the OLS line (a0, b0), which is the boundary MLE with residual SD 0.
   scale_y <- max(1, abs(a0), sd_above)
   exact_tol <- 100 * .Machine$double.eps * scale_y
-  exact_line <- t_ss > 0 && sqrt(rss / n_above) <= exact_tol
+  exact_line <- sqrt(rss / n_above) <= exact_tol
   blq_compatible <- !any(data$mask_blq) || all(lloq_shift[data$mask_blq] >= -exact_tol)
 
   if (exact_line && blq_compatible) {
@@ -1116,8 +1123,8 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     } else {
       NA_real_
     }
-  # Intercept at time 0 is log_c0 = a_hat + lambda_z * t_ref; evaluating at
-  # tlast - t_ref is algebraically identical and avoids cancellation for large tlast.
+  # The intercept at time 0 is `a_hat + lambda_z * t_ref`; evaluating at
+  # `tlast - t_ref` gives the same value without cancellation for a large tlast.
   clast_pred <- exp(a_hat - lambda_z * (as.numeric(tlast) - t_ref))
   ret <- data.frame(
     lambda.z = lambda_z,
