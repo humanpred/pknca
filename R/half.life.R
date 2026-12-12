@@ -1528,9 +1528,8 @@ PKNCA.set.summary(
 #'   that fit is marked `TRUE`.  The points are those of the concentration
 #'   data:  a point that imputation adds to an interval (see the `impute`
 #'   argument of [PKNCAdata()]) has no row, so when one enters the fit,
-#'   `lambda.z.n.points` counts it and the result does not.  An error of class
-#'   `pknca_error_no_halflife_points` is raised when no half-life results are
-#'   available.
+#'   `lambda.z.n.points` counts it and the result does not.  When no interval
+#'   calculates a half-life, every value is `NA`.
 #' @examples
 #' o_conc <- PKNCAconc(Theoph, conc~Time|Subject)
 #' o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = Inf, half.life = TRUE))
@@ -1544,15 +1543,11 @@ get_halflife_points <- function(object) {
 #' @export
 get_halflife_points.PKNCAresults <- function(object) {
   splitresults_prep <- as.data.frame(object)
-  if (nrow(splitresults_prep) == 0L || !("half.life" %in% splitresults_prep$PPTESTCD)) {
-    rlang::abort(
-      "No half-life results are available",
-      class = "pknca_error_no_halflife_points"
-    )
-  }
-
   o_conc <- as_PKNCAconc(object)
   conc_df <- as.data.frame(o_conc)
+  if (!("half.life" %in% splitresults_prep$PPTESTCD)) {
+    return(rep(NA, nrow(conc_df)))
+  }
   sparse <- is_sparse_pk(o_conc)
   # Insert a ROWID column into the underlying concentration table (data or
   # data_sparse) so that we can reconstruct the input row order at the end.
@@ -1620,10 +1615,7 @@ get_halflife_points.PKNCAdata <- function(object) {
   assert_PKNCAdata(object)
   hl_data <- halflife_only_PKNCAdata(object)
   if (nrow(hl_data$intervals) == 0L) {
-    rlang::abort(
-      "No half-life results are available",
-      class = "pknca_error_no_halflife_points"
-    )
+    return(rep(NA, nrow(as.data.frame(as_PKNCAconc(object)))))
   }
   get_halflife_points(pk_nca_run(hl_data))
 }

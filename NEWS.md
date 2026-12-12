@@ -8,9 +8,6 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
-* `get_halflife_points()` on results without any half-life now stops with
-  `pknca_error_no_halflife_points` instead of returning `NA` for every row.
-
 * `pk.nca()`, and so `as_PKNCAresults()` on a `PKNCAdata` object, stops with an
   error (`pknca_error_no_results`) when it calculates no results:  when there
   are no intervals (a zero-row table given with `set_intervals()` or assigned
@@ -1771,9 +1768,7 @@ the generated intervals:
   finite (#342).
 
 * `get_halflife_points()` can now be used on PKNCAdata objects to see which
-  points would be used for half-life calculation, raising a
-  `pknca_error_no_halflife_points` error when no interval requests a half-life
-  (#476)
+  points would be used for half-life calculation (#476)
 
 * `pknca_units_table()` is now an S3 generic with a `PKNCAdata` method.  When
   called on a `PKNCAdata` object it automatically builds the unit conversion
@@ -2458,9 +2453,8 @@ the generated intervals:
   * compares `start + lambda.z.time.first` and `start + lambda.z.time.last`
     against observation times within floating-point tolerance (`time_same()`),
     so boundary observations are not dropped by round-trip arithmetic;
-  * raises a classed error (`pknca_error_no_halflife_points`) when no half-life
-    results are available, and skips non-half-life intervals instead of raising
-    a false duplicate-row error when they overlap a half-life interval.
+  * skips non-half-life intervals instead of raising a false duplicate-row
+    error when they overlap a half-life interval.
 
 * `pk.nca()` no longer errors on unsorted concentration-time data.
   Group-level concentration data are now sorted by time before calculation, so
