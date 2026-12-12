@@ -681,10 +681,9 @@ exclude_nca_tmax_coverage_prepare <- function(object, cache) {
   prepared <- list(object = object, seen = new.env(parent = emptyenv()), groups = list())
   o_conc <- as_PKNCAconc(object)
   prepared$sparse <- is_sparse_pk(object)
-  # The groups that exclude() calls the rule with (see exclude.default())
   results <- as.data.frame(object)
-  prepared$call_cols <-
-    unique(c(names(getGroups(object)), intersect(names(results), c("start", "end"))))
+  # The groups that exclude() calls the rule with
+  prepared$call_cols <- exclude_group_cols(object)
   if (prepared$sparse) {
     rm(list = ls(cache), envir = cache)
     list2env(prepared, envir = cache)

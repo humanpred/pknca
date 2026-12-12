@@ -2797,8 +2797,8 @@ test_that("the Tobit half-life works for sparse data with the LLOQ of the mean p
   means <- tapply(d_sparse$conc, d_sparse$time, mean)
   means[["24"]] <- 0
   expected <- pk.calc.half.life(conc = unname(means), time = times, lloq = 0.3, hl_method = "tobit")
-  expect_equal(res$PPORRES[res$PPTESTCD == "half.life"], expected$half.life, tolerance = 1e-6)
-  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z"], expected$lambda.z, tolerance = 1e-6)
+  expect_equal(res$PPORRES[res$PPTESTCD == "half.life"], expected$half.life)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z"], expected$lambda.z)
   expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points"], expected$lambda.z.n.points)
   expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points"], 5)
   expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.time.first"], expected$lambda.z.time.first)
