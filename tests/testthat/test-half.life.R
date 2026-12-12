@@ -4128,6 +4128,30 @@ test_that("pknca_warning_halflife_2points fires only when a 2-point fit with lam
   expect_equal(res_rising_no_tmax$half.life, NA_real_)
 })
 
+test_that("manual 2-point log-linear and Tobit fits do not give the automatic 2-point warning", {
+  # pknca_warning_halflife_2points is about automatic point selection; a
+  # manual selection of 2 points is the user's choice.
+  expect_no_warning(
+    res_manual <- suppressWarnings(
+      pk.calc.half.life(conc = c(10, 5), time = c(1, 2), manually.selected.points = TRUE),
+      classes = "pknca_warning_adjr2_2points"
+    ),
+    class = "pknca_warning_halflife_2points"
+  )
+  expect_equal(res_manual$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_manual$lambda.z.n.points, 2L)
+
+  expect_no_warning(
+    res_tobit <- pk.calc.half.life(
+      conc = c(30, 15), time = c(8, 9), lloq = 1,
+      hl_method = "tobit", manually.selected.points = TRUE
+    ),
+    class = "pknca_warning_halflife_2points"
+  )
+  expect_equal(res_tobit$lambda.z, log(2), tolerance = 1e-6)
+  expect_equal(res_tobit$lambda.z.n.points, 2L)
+})
+
 test_that("two manual points at one time with one concentration report no variability", {
   expect_no_warning(
     res <- pk.calc.half.life(conc = c(30, 30), time = c(8, 8), manually.selected.points = TRUE, check = FALSE)
