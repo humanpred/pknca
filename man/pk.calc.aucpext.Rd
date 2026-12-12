@@ -15,8 +15,11 @@ above the limit of quantification}
 \value{
 The numeric value of the AUC percent extrapolated, or \code{NA_real_}
 if \code{aucinf} or \code{auclast} is \code{NA} or \code{aucinf} is zero (a negative value is
-calculated, with a warning).  A result of length one that is \code{NA} because of missing or unusable data
-has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.
+calculated, with a warning).  A scalar argument is recycled to the length
+of the other; two arguments of different lengths, both longer than one,
+are an error, and an empty argument gives an empty result.  A result of
+length one that is \code{NA} because of missing or unusable data has the
+reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.
 }
 \description{
 Calculate the AUC percent extrapolated
