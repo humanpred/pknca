@@ -20,6 +20,7 @@ pk.calc.half.life(
   min.hl.start.time = NULL,
   adj.r.squared.factor = NULL,
   r.squared.factor = NULL,
+  adj.tobit.residual.factor = NULL,
   tobit_n_points_penalty = NULL,
   tobit_optim_control = NULL,
   conc.blq = NULL,
@@ -67,8 +68,9 @@ entry in \code{options} or \code{\link[=PKNCA.options]{PKNCA.options()}} (whose 
 \code{time}) been manually selected?  The impact of setting this to
 \code{TRUE} is that no selection for the best points will be done.  When
 \code{TRUE}, this option causes the options of \code{adj.r.squared.factor},
-\code{r.squared.factor}, \code{min.hl.points}, \code{max.hl.points}, \code{min.hl.start.time},
-and \code{allow.tmax.in.half.life} to be ignored.}
+\code{r.squared.factor}, \code{adj.tobit.residual.factor},
+\code{tobit_n_points_penalty}, \code{min.hl.points}, \code{max.hl.points},
+\code{min.hl.start.time}, and \code{allow.tmax.in.half.life} to be ignored.}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
@@ -108,6 +110,12 @@ and \code{\link[=PKNCA.options]{PKNCA.options()}} apply (if both appear in \code
 wins).  Unlike the adjusted r-squared, the r-squared does not reward more
 points, so it generally selects fewer of them; with \code{min.hl.points = 2}
 the two-point fit has an r-squared of 1 and is therefore always selected.}
+
+\item{adj.tobit.residual.factor}{The additive allowance on the Tobit
+window-selection criterion (log-concentration SD units) for adding another
+point (Tobit method only).  \code{NA} (the option default) behaves as \code{0},
+selecting only windows matching the exact minimum criterion.  See
+\code{\link[=PKNCA.options]{PKNCA.options()}}.}
 
 \item{tobit_n_points_penalty}{Non-negative exponent on the number of points
 (\code{n = lambda.z.n.points}) in the Tobit window-selection criterion
@@ -200,25 +208,30 @@ following rules in order:
 \itemize{
 \item{At least \code{min.hl.points} and at most \code{max.hl.points} points included,
 the first of them no earlier than \code{min.hl.start.time}}
-\item{A \code{lambda.z} > 0 and at the same time the best adjusted r-squared
-(within \code{adj.r.squared.factor}) or, when \code{adj.r.squared.factor} is \code{NA},
-the best r-squared (within \code{r.squared.factor})}
-\item{The one with the most points included}
+\item{Within \code{adj.r.squared.factor} of the best adjusted r-squared over all
+candidate spans (including any with \code{lambda.z <= 0}), or within
+\code{r.squared.factor} of the best r-squared when \code{adj.r.squared.factor} is
+\code{NA}}
+\item{A \code{lambda.z} > 0}
+\item{The span with the most points included}
 }
 
 For \code{hl_method = "tobit"}, BLQ observations are retained and treated as
-left-censored.  The best window is the one minimizing
-\code{adj.tobit.residual * n ^ (-tobit_n_points_penalty)} (where \code{n} is
-\code{lambda.z.n.points}; default penalty 0 uses \code{adj.tobit.residual} directly,
-and positive values favor larger windows) among windows with \code{lambda.z > 0},
-a non-\code{NA} \code{adj.tobit.residual}, at least \code{min.hl.points} and at most
-\code{max.hl.points} above-LLOQ points, and a first point no earlier than
-\code{min.hl.start.time}.  On ties the largest window (most total points) is
-preferred.
+left-censored.  The same selection order applies to candidate windows with at
+least \code{min.hl.points} and at most \code{max.hl.points} above-LLOQ points and a
+first point no earlier than \code{min.hl.start.time}:  windows with \code{NA}
+\code{adj.tobit.residual} are excluded, then candidate windows within
+\code{adj.tobit.residual.factor} (\code{NA}, the default, behaves as \code{0}) of the
+minimum \code{adj.tobit.residual * n ^ (-tobit_n_points_penalty)} over all
+candidate windows (where \code{n} is \code{lambda.z.n.points}; default penalty 0 uses
+\code{adj.tobit.residual} directly, and positive values favor larger windows) are
+retained, then \code{lambda.z > 0} is required, and the largest surviving window
+(most total points) is selected.
 
 If \code{manually.selected.points} is \code{TRUE}, the \code{conc} and \code{time} data are
 used as-is without any form of point selection.  When
-\code{TRUE}, \code{adj.r.squared.factor}, \code{r.squared.factor}, \code{min.hl.points},
+\code{TRUE}, \code{adj.r.squared.factor}, \code{r.squared.factor},
+\code{adj.tobit.residual.factor}, \code{tobit_n_points_penalty}, \code{min.hl.points},
 \code{max.hl.points}, \code{min.hl.start.time}, and \code{allow.tmax.in.half.life} are
 ignored.  If the selected points give a half-life that is not positive,
 \code{lambda.z} and every other value from the fit (such as \code{half.life},

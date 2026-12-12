@@ -1655,21 +1655,27 @@ the generated intervals:
   BFGS with an analytic gradient in Olsen's globally concave parameterization,
   using centered times and ordinary least-squares starting values;
   `tobit.residual` is 0 when the above-LLOQ points lie exactly on a line and no
-  BLQ point is predicted above its LLOQ.  Automatic window selection minimizes
-  `adj.tobit.residual * n ^ (-tobit_n_points_penalty)` (where `n` is
-  `lambda.z.n.points` and
+  BLQ point is predicted above its LLOQ.  Automatic window selection follows
+  the same order as log-linear:  windows with `NA` `adj.tobit.residual` are
+  dropped, windows within `adj.tobit.residual.factor` (additive on the
+  criterion scale; default `NA` behaves as `0`, selecting only the exact
+  minimum) of the minimum
+  `adj.tobit.residual * n ^ (-tobit_n_points_penalty)` over all candidate
+  windows (including any with `lambda.z <= 0`) are retained, `lambda.z > 0` is
+  then required, and the largest surviving window (most total points,
+  `n = lambda.z.n.points`) is chosen.  Here
   `adj.tobit.residual = tobit.residual * sqrt((n_tlast - 1) / (n_tlast - 2))`
   uses the points at or before `tlast`, or all points when `tlast` is `NA`, and
-  is `NA` for `n_tlast <= 2`); `tobit_n_points_penalty >= 0` is neutral at 0
-  and favors larger windows when positive, and windows with `NA`
-  `adj.tobit.residual` cannot be selected.  The new
+  is `NA` for `n_tlast <= 2`; `tobit_n_points_penalty >= 0` is neutral at 0
+  and favors larger windows when positive.  The new
   `lloq` argument (required for Tobit) accepts a positive finite numeric scalar
   or per-observation vector (missing values are allowed:  measured
   concentrations with `NA` `lloq` are treated as above the LLOQ, while BLQ
   observations without an LLOQ are left out of the fit with a
   `pknca_warning_tobit_lloq_na` warning).  New PKNCA options:
-  `hl_method` (default `"log-linear"`), `tobit_n_points_penalty`
-  (default 0), and `tobit_optim_control`.  New NCA output columns:
+  `hl_method` (default `"log-linear"`), `adj.tobit.residual.factor` (default
+  `NA`), `tobit_n_points_penalty` (default 0), and `tobit_optim_control`.  New
+  NCA output columns:
   `tobit_residual`, `adj_tobit_residual`, and `lambda.z.n.points_blq`.
 
 * `PKNCAconc()` gains an `lloq` argument (a column name or a numeric scalar)

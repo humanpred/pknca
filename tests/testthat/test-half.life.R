@@ -815,7 +815,7 @@ test_that("tobit half-life has an exclude message when no span has lambda.z > 0 
   expect_equal(result$half.life, NA_real_)
   expect_equal(
     attr(result, "exclude"),
-    "No valid terminal phase: no Tobit span with lambda.z > 0"
+    "No valid terminal phase: no span with lambda.z > 0 within the adjusted Tobit residual tolerance of the best fit"
   )
 })
 
@@ -5406,4 +5406,301 @@ test_that("fit_half_life_tobit refuses above-LLOQ points all at one time", {
   expect_equal(fit$lambda.z, NA_real_)
   expect_equal(fit$tobit.residual, NA_real_)
   expect_equal(fit$lambda.z.n.points, 2L)
+})
+
+test_that("select_half_life_fit() enforces tolerance-before-lambda.z-before-points for both directions", {
+  # Maximize (log-linear style): tolerance including vs excluding a larger span
+  cand_max <- data.frame(
+    id = 1:3,
+    crit = c(0.990, 0.999, 0.995),
+    lambda.z = c(0.2, 0.3, 0.25),
+    lambda.z.n.points = c(5L, 3L, 4L)
+  )
+  # Tolerance 0 / NA selects exact best (id 2, crit 0.999)
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_max, "crit", "maximize", tolerance = 0)$id,
+    2L
+  )
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_max, "crit", "maximize", tolerance = NA)$id,
+    2L
+  )
+  # Tolerance 0.003 excludes id 3 (gap 0.004) -> id 2 wins
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_max, "crit", "maximize", tolerance = 0.003)$id,
+    2L
+  )
+  # Tolerance 0.005 includes id 3 (gap 0.004, 4 pts) but not id 1 (gap 0.009) -> id 3 wins
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_max, "crit", "maximize", tolerance = 0.005)$id,
+    3L
+  )
+  # Tolerance 0.01 includes all three -> id 1 (5 pts) wins
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_max, "crit", "maximize", tolerance = 0.01)$id,
+    1L
+  )
+
+  # Minimize (Tobit style): tolerance including vs excluding a larger span
+  cand_min <- data.frame(
+    id = 1:3,
+    crit = c(0.25, 0.10, 0.15),
+    lambda.z = c(0.2, 0.3, 0.25),
+    lambda.z.n.points = c(5L, 3L, 4L)
+  )
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_min, "crit", "minimize", tolerance = NA)$id,
+    2L
+  )
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_min, "crit", "minimize", tolerance = 0.04)$id,
+    2L
+  )
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_min, "crit", "minimize", tolerance = 0.06)$id,
+    3L
+  )
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_min, "crit", "minimize", tolerance = 0.16)$id,
+    1L
+  )
+
+  # Best candidate has lambda.z <= 0: anchors the tolerance before lambda.z > 0
+  cand_anchor <- data.frame(
+    id = 1:3,
+    crit = c(0.00, 0.12, 0.20),
+    lambda.z = c(-0.1, 0.2, 0.3),
+    lambda.z.n.points = c(3L, 4L, 5L)
+  )
+  expect_equal(
+    nrow(PKNCA:::select_half_life_fit(cand_anchor, "crit", "minimize", tolerance = NA)),
+    0L
+  )
+  expect_equal(
+    nrow(PKNCA:::select_half_life_fit(cand_anchor, "crit", "minimize", tolerance = 0.10)),
+    0L
+  )
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_anchor, "crit", "minimize", tolerance = 0.15)$id,
+    2L
+  )
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_anchor, "crit", "minimize", tolerance = 0.25)$id,
+    3L
+  )
+
+  # Ties on criterion prefer most points; ties on both points and criterion return one row
+  cand_tie <- data.frame(
+    id = 1:3,
+    crit = c(0.0, 0.0, 0.0),
+    lambda.z = c(0.2, 0.3, 0.4),
+    lambda.z.n.points = c(3L, 5L, 4L)
+  )
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_tie, "crit", "minimize", tolerance = 0)$id,
+    2L
+  )
+  cand_same_n <- data.frame(
+    id = 1:3,
+    crit = c(0.12, 0.10, 0.10),
+    lambda.z = c(0.2, 0.3, 0.4),
+    lambda.z.n.points = c(4L, 4L, 4L)
+  )
+  chosen_same_n <- PKNCA:::select_half_life_fit(cand_same_n, "crit", "minimize", tolerance = 0.05)
+  expect_equal(nrow(chosen_same_n), 1L)
+  expect_equal(chosen_same_n$id, 2L)
+
+  # All lambda.z <= 0 (negative, zero, NA) returns 0 rows
+  cand_nonpos <- data.frame(
+    id = 1:3,
+    crit = c(0.1, 0.2, 0.3),
+    lambda.z = c(-0.2, 0, NA_real_),
+    lambda.z.n.points = c(3L, 4L, 5L)
+  )
+  expect_equal(
+    nrow(PKNCA:::select_half_life_fit(cand_nonpos, "crit", "minimize", tolerance = 1)),
+    0L
+  )
+  expect_equal(
+    nrow(PKNCA:::select_half_life_fit(cand_nonpos, "crit", "maximize", tolerance = 1)),
+    0L
+  )
+
+  # NA / non-finite criteria are dropped before finding the best criterion
+  cand_na <- data.frame(
+    id = 1:3,
+    crit = c(NA_real_, 0.2, NaN),
+    lambda.z = c(0.5, 0.3, 0.4),
+    lambda.z.n.points = c(6L, 4L, 5L)
+  )
+  expect_equal(
+    PKNCA:::select_half_life_fit(cand_na, "crit", "minimize", tolerance = 1)$id,
+    2L
+  )
+  cand_all_na <- data.frame(
+    id = 1:2,
+    crit = c(NA_real_, NA_real_),
+    lambda.z = c(0.5, 0.3),
+    lambda.z.n.points = c(3L, 4L)
+  )
+  expect_equal(
+    nrow(PKNCA:::select_half_life_fit(cand_all_na, "crit", "minimize", tolerance = 1)),
+    0L
+  )
+
+  # Degenerate inputs: empty table and single row
+  empty_cand <- cand_min[0, , drop = FALSE]
+  expect_equal(
+    nrow(PKNCA:::select_half_life_fit(empty_cand, "crit", "minimize", tolerance = 0)),
+    0L
+  )
+  one_valid <- cand_min[2, , drop = FALSE]
+  expect_equal(
+    PKNCA:::select_half_life_fit(one_valid, "crit", "minimize", tolerance = NA)$id,
+    2L
+  )
+  one_neg <- cand_nonpos[1, , drop = FALSE]
+  expect_equal(
+    nrow(PKNCA:::select_half_life_fit(one_neg, "crit", "minimize", tolerance = 1)),
+    0L
+  )
+})
+
+test_that("hl_candidate_start_rows() and filter_hl_candidates() handle log-linear, Tobit, and degenerate inputs", {
+  # Degenerate inputs
+  expect_identical(PKNCA:::hl_candidate_start_rows(logical(0), min.hl.points = 3, max.hl.points = Inf), integer(0))
+  expect_identical(PKNCA:::hl_candidate_start_rows(c(TRUE), min.hl.points = 2, max.hl.points = Inf), integer(0))
+  expect_identical(PKNCA:::hl_candidate_start_rows(c(FALSE, FALSE, FALSE), min.hl.points = 2, max.hl.points = Inf), integer(0))
+
+  # Log-linear (all rows counted)
+  expect_identical(PKNCA:::hl_candidate_start_rows(rep(TRUE, 5), min.hl.points = 3, max.hl.points = Inf), 1:3)
+  expect_identical(PKNCA:::hl_candidate_start_rows(rep(TRUE, 6), min.hl.points = 3, max.hl.points = 4), 3:4)
+
+  # Tobit (only above-LLOQ rows counted; windows may start at leading BLQ rows)
+  counted_tobit <- c(TRUE, FALSE, TRUE, TRUE, FALSE)
+  expect_identical(PKNCA:::hl_candidate_start_rows(counted_tobit, min.hl.points = 2, max.hl.points = 2), 2:3)
+  expect_identical(PKNCA:::hl_candidate_start_rows(counted_tobit, min.hl.points = 2, max.hl.points = Inf), 1:3)
+
+  # filter_hl_candidates() degenerate inputs (empty, NA tmax, single row)
+  empty_df <- data.frame(time = numeric(0), conc = numeric(0))
+  expect_equal(nrow(PKNCA:::filter_hl_candidates(empty_df, tmax = 1, allow.tmax.in.half.life = FALSE, min.hl.start.time = 0)), 0L)
+  d_unsorted <- data.frame(time = c(4, 1, 3, 2), conc = c(1, 10, 2, 5))
+  expect_equal(
+    PKNCA:::filter_hl_candidates(d_unsorted, tmax = NA_real_, allow.tmax.in.half.life = TRUE, min.hl.start.time = 0),
+    d_unsorted[0, , drop = FALSE]
+  )
+  filtered <- PKNCA:::filter_hl_candidates(d_unsorted, tmax = 1, allow.tmax.in.half.life = FALSE, min.hl.start.time = 2)
+  expect_equal(filtered$time, c(2, 3, 4))
+})
+
+test_that("Tobit selection anchors on lambda.z <= 0 best window and respects adj.tobit.residual.factor", {
+  # Post-tmax points (t = 2..6): conc = c(10, 4, 2, 2.1, 2.205).
+  # - 3-point window (t = 4..6): exact rising exponential -> lambda.z = -log(1.05) < 0, adj.tobit.residual = 0
+  # - 4-point window (t = 3..6): lambda.z > 0, adj.tobit.residual ~= 0.248853
+  # - 5-point window (t = 2..6): lambda.z > 0, adj.tobit.residual ~= 0.378662
+  time <- 0:6
+  conc <- c(0, 20, 10, 4, 2, 2.1, 2.205)
+  lloq <- 0.5
+  expected_msg <-
+    "No valid terminal phase: no span with lambda.z > 0 within the adjusted Tobit residual tolerance of the best fit"
+
+  # Default (adj.tobit.residual.factor = NA) and explicit 0: rising 3-pt window
+  # anchors the best criterion at 0, so no lambda.z > 0 window survives.
+  res_default <- pk.calc.half.life(conc = conc, time = time, lloq = lloq, hl_method = "tobit")
+  expect_equal(res_default$half.life, NA_real_)
+  expect_equal(res_default$lambda.z, NA_real_)
+  expect_equal(attr(res_default, "exclude"), expected_msg)
+
+  res_zero <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq,
+    hl_method = "tobit", adj.tobit.residual.factor = 0
+  )
+  expect_equal(res_zero, res_default)
+
+  # Tolerance smaller than the 4-point window's criterion (0.248853): still excluded
+  res_small <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq,
+    hl_method = "tobit", adj.tobit.residual.factor = 0.20
+  )
+  expect_equal(res_small$half.life, NA_real_)
+  expect_equal(attr(res_small, "exclude"), expected_msg)
+
+  # Tolerance reaching the 4-point window (0.248853) but not the 5-point window (0.378662)
+  res_4pt <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq,
+    hl_method = "tobit", adj.tobit.residual.factor = 0.30
+  )
+  expect_null(attr(res_4pt, "exclude"))
+  expect_equal(res_4pt$lambda.z.n.points, 4L)
+  expect_equal(res_4pt$lambda.z.time.first, 3)
+  expect_equal(res_4pt$lambda.z, 0.173791, tolerance = 1e-5)
+  expect_equal(res_4pt$adj.tobit.residual, 0.248853, tolerance = 1e-5)
+
+  # Tolerance reaching both positive windows prefers the larger (5-point) window
+  res_5pt <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq,
+    hl_method = "tobit", adj.tobit.residual.factor = 0.40
+  )
+  expect_null(attr(res_5pt, "exclude"))
+  expect_equal(res_5pt$lambda.z.n.points, 5L)
+  expect_equal(res_5pt$lambda.z.time.first, 2)
+  expect_equal(res_5pt$lambda.z, 0.366807, tolerance = 1e-5)
+  expect_equal(res_5pt$adj.tobit.residual, 0.378662, tolerance = 1e-5)
+
+  # Resolving via options list and global PKNCA.options() matches the formal argument
+  res_opt <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq,
+    hl_method = "tobit",
+    options = list(adj.tobit.residual.factor = 0.30)
+  )
+  expect_equal(res_opt, res_4pt)
+
+  withr::defer(PKNCA.options(default = TRUE))
+  PKNCA.options(adj.tobit.residual.factor = 0.30)
+  res_global <- pk.calc.half.life(conc = conc, time = time, lloq = lloq, hl_method = "tobit")
+  expect_equal(res_global, res_4pt)
+  PKNCA.options(default = TRUE)
+
+  # Tolerance applies to the penalized criterion when tobit_n_points_penalty > 0:
+  # at penalty = 0.5, the 4-point criterion is 0.248853 / sqrt(4) ~= 0.124427 < 0.15
+  # and the 5-point criterion is 0.378662 / sqrt(5) ~= 0.169343 > 0.15.
+  res_pen <- pk.calc.half.life(
+    conc = conc, time = time, lloq = lloq,
+    hl_method = "tobit",
+    tobit_n_points_penalty = 0.5,
+    adj.tobit.residual.factor = 0.15
+  )
+  expect_null(attr(res_pen, "exclude"))
+  expect_equal(res_pen$lambda.z.n.points, 4L)
+  expect_equal(res_pen$lambda.z.time.first, 3)
+
+  # Profile with a censored BLQ observation and a rising tail:
+  # default excludes; tolerance reaching the full 7-point window selects it with 1 BLQ point
+  time_blq <- 0:6
+  conc_blq <- c(20, 10, 5, 0, 1.0, 1.1, 1.21)
+  res_blq_na <- pk.calc.half.life(
+    conc = conc_blq, time = time_blq, lloq = 0.5,
+    hl_method = "tobit", allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_blq_na$half.life, NA_real_)
+  expect_equal(attr(res_blq_na, "exclude"), expected_msg)
+
+  res_blq_tol <- pk.calc.half.life(
+    conc = conc_blq, time = time_blq, lloq = 0.5,
+    hl_method = "tobit", allow.tmax.in.half.life = TRUE,
+    adj.tobit.residual.factor = 0.95
+  )
+  expect_null(attr(res_blq_tol, "exclude"))
+  expect_equal(res_blq_tol$lambda.z.n.points, 7L)
+  expect_equal(res_blq_tol$lambda.z.n.points.blq, 1L)
+  expect_equal(res_blq_tol$lambda.z, 0.515690, tolerance = 1e-4)
+
+  # Invalid adj.tobit.residual.factor is rejected under Tobit
+  expect_error(
+    pk.calc.half.life(
+      conc = conc, time = time, lloq = lloq,
+      hl_method = "tobit", adj.tobit.residual.factor = -0.1
+    ),
+    regexp = "adj.tobit.residual.factor"
+  )
 })

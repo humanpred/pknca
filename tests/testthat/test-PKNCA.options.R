@@ -95,6 +95,7 @@ test_that("PKNCA.options", {
       auto_convert_units = TRUE,
       hl_method = "log-linear",
       sparse_lambda_z_se = "delta",
+      adj.tobit.residual.factor = NA_real_,
       tobit_n_points_penalty = 0,
       tobit_optim_control = list()
     )
@@ -695,4 +696,49 @@ test_that("tobit_n_points_penalty option validates non-negative values and descr
   expect_match(desc, "adj.tobit.residual", fixed = TRUE)
   expect_match(desc, "-tobit_n_points_penalty", fixed = TRUE)
   expect_match(desc, "favor larger windows", fixed = TRUE)
+})
+
+test_that("adj.tobit.residual.factor option validates NA or non-negative finite numbers", {
+  withr::defer(PKNCA.options(default = TRUE))
+
+  expect_identical(PKNCA_options_defaults("adj.tobit.residual.factor"), NA_real_)
+  expect_identical(PKNCA.options(adj.tobit.residual.factor = NA, check = TRUE), NA_real_)
+  expect_identical(PKNCA.options(adj.tobit.residual.factor = NA_real_, check = TRUE), NA_real_)
+  expect_equal(PKNCA.options(adj.tobit.residual.factor = 0, check = TRUE), 0)
+  expect_equal(PKNCA.options(adj.tobit.residual.factor = 0.05, check = TRUE), 0.05)
+
+  expect_error(
+    PKNCA.options(adj.tobit.residual.factor = -0.01, check = TRUE),
+    regexp = "adj.tobit.residual.factor"
+  )
+  expect_error(
+    PKNCA.options(adj.tobit.residual.factor = Inf, check = TRUE),
+    regexp = "adj.tobit.residual.factor"
+  )
+  expect_error(
+    PKNCA.options(adj.tobit.residual.factor = "0.01", check = TRUE),
+    regexp = "adj.tobit.residual.factor"
+  )
+  expect_error(
+    PKNCA.options(adj.tobit.residual.factor = c(0.01, 0.02), check = TRUE),
+    regexp = "adj.tobit.residual.factor"
+  )
+  expect_error(
+    PKNCA.options(adj.tobit.residual.factor = numeric(0), check = TRUE),
+    regexp = "adj.tobit.residual.factor"
+  )
+  expect_error(
+    PKNCA.options(adj.tobit.residual.factor = NULL, check = TRUE),
+    regexp = "adj.tobit.residual.factor"
+  )
+
+  PKNCA.options(adj.tobit.residual.factor = 0.1)
+  expect_equal(PKNCA.options("adj.tobit.residual.factor"), 0.1)
+  PKNCA.options(adj.tobit.residual.factor = NA)
+  expect_identical(PKNCA.options("adj.tobit.residual.factor"), NA_real_)
+
+  desc <- PKNCA.options.describe("adj.tobit.residual.factor")
+  expect_match(desc, "adj.tobit.residual.factor", fixed = TRUE)
+  expect_match(desc, "lambda.z > 0", fixed = TRUE)
+  expect_match(desc, "behaves as 0", fixed = TRUE)
 })

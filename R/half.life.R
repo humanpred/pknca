@@ -19,25 +19,30 @@
 #' \itemize{
 #'  \item{At least `min.hl.points` and at most `max.hl.points` points included,
 #'  the first of them no earlier than `min.hl.start.time`}
-#'  \item{A `lambda.z` > 0 and at the same time the best adjusted r-squared
-#'  (within `adj.r.squared.factor`) or, when `adj.r.squared.factor` is `NA`,
-#'  the best r-squared (within `r.squared.factor`)}
-#'  \item{The one with the most points included}
+#'  \item{Within `adj.r.squared.factor` of the best adjusted r-squared over all
+#'  candidate spans (including any with `lambda.z <= 0`), or within
+#'  `r.squared.factor` of the best r-squared when `adj.r.squared.factor` is
+#'  `NA`}
+#'  \item{A `lambda.z` > 0}
+#'  \item{The span with the most points included}
 #' }
 #'
 #' For `hl_method = "tobit"`, BLQ observations are retained and treated as
-#' left-censored.  The best window is the one minimizing
-#' `adj.tobit.residual * n ^ (-tobit_n_points_penalty)` (where `n` is
-#' `lambda.z.n.points`; default penalty 0 uses `adj.tobit.residual` directly,
-#' and positive values favor larger windows) among windows with `lambda.z > 0`,
-#' a non-`NA` `adj.tobit.residual`, at least `min.hl.points` and at most
-#' `max.hl.points` above-LLOQ points, and a first point no earlier than
-#' `min.hl.start.time`.  On ties the largest window (most total points) is
-#' preferred.
+#' left-censored.  The same selection order applies to candidate windows with at
+#' least `min.hl.points` and at most `max.hl.points` above-LLOQ points and a
+#' first point no earlier than `min.hl.start.time`:  windows with `NA`
+#' `adj.tobit.residual` are excluded, then candidate windows within
+#' `adj.tobit.residual.factor` (`NA`, the default, behaves as `0`) of the
+#' minimum `adj.tobit.residual * n ^ (-tobit_n_points_penalty)` over all
+#' candidate windows (where `n` is `lambda.z.n.points`; default penalty 0 uses
+#' `adj.tobit.residual` directly, and positive values favor larger windows) are
+#' retained, then `lambda.z > 0` is required, and the largest surviving window
+#' (most total points) is selected.
 #'
 #' If `manually.selected.points` is `TRUE`, the `conc` and `time` data are
 #' used as-is without any form of point selection.  When
-#' `TRUE`, `adj.r.squared.factor`, `r.squared.factor`, `min.hl.points`,
+#' `TRUE`, `adj.r.squared.factor`, `r.squared.factor`,
+#' `adj.tobit.residual.factor`, `tobit_n_points_penalty`, `min.hl.points`,
 #' `max.hl.points`, `min.hl.start.time`, and `allow.tmax.in.half.life` are
 #' ignored.  If the selected points give a half-life that is not positive,
 #' `lambda.z` and every other value from the fit (such as `half.life`,
@@ -93,8 +98,9 @@
 #'   `time`) been manually selected?  The impact of setting this to
 #'   `TRUE` is that no selection for the best points will be done.  When
 #'   `TRUE`, this option causes the options of `adj.r.squared.factor`,
-#'   `r.squared.factor`, `min.hl.points`, `max.hl.points`, `min.hl.start.time`,
-#'   and `allow.tmax.in.half.life` to be ignored.
+#'   `r.squared.factor`, `adj.tobit.residual.factor`,
+#'   `tobit_n_points_penalty`, `min.hl.points`, `max.hl.points`,
+#'   `min.hl.start.time`, and `allow.tmax.in.half.life` to be ignored.
 #' @param min.hl.points The minimum number of points that must be
 #'   included to calculate the half-life.  For `hl_method = "tobit"` this
 #'   counts only above-LLOQ points.
@@ -126,6 +132,11 @@
 #'   wins).  Unlike the adjusted r-squared, the r-squared does not reward more
 #'   points, so it generally selects fewer of them; with `min.hl.points = 2`
 #'   the two-point fit has an r-squared of 1 and is therefore always selected.
+#' @param adj.tobit.residual.factor The additive allowance on the Tobit
+#'   window-selection criterion (log-concentration SD units) for adding another
+#'   point (Tobit method only).  `NA` (the option default) behaves as `0`,
+#'   selecting only windows matching the exact minimum criterion.  See
+#'   [PKNCA.options()].
 #' @param tobit_n_points_penalty Non-negative exponent on the number of points
 #'   (`n = lambda.z.n.points`) in the Tobit window-selection criterion
 #'   `adj.tobit.residual * n ^ (-tobit_n_points_penalty)`.  Zero (the default)
@@ -203,6 +214,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
                               min.hl.start.time=NULL,
                               adj.r.squared.factor=NULL,
                               r.squared.factor=NULL,
+                              adj.tobit.residual.factor=NULL,
                               tobit_n_points_penalty=NULL,
                               tobit_optim_control=NULL,
                               conc.blq=NULL,
@@ -265,6 +277,12 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       r_squared_factor <- factors$adj.r.squared.factor
     }
   } else {
+    adj.tobit.residual.factor <-
+      PKNCA.choose.option(
+        name = "adj.tobit.residual.factor",
+        value = adj.tobit.residual.factor,
+        options = options
+      )
     tobit_n_points_penalty <-
       PKNCA.choose.option(name="tobit_n_points_penalty", value=tobit_n_points_penalty, options=options)
     tobit_optim_control <-
@@ -424,20 +442,6 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
 
   # ---- Log-linear method ----
   if (!is_tobit) {
-    # Data frame to use for computation of half-life
-    if (allow.tmax.in.half.life) {
-      # A missing Tmax leaves no point after it (`%in% TRUE`), so too few points
-      dfK <- data[(as.numeric(data$time) >= as.numeric(ret$tmax)) %in% TRUE, ]
-    } else {
-      dfK <- data[(as.numeric(data$time) > as.numeric(ret$tmax)) %in% TRUE, ]
-    }
-    # Every candidate span ends at the last point, so a span that may not start
-    # before min.hl.start.time cannot include any point before it (0 does not
-    # restrict the span, even for negative times)
-    if (min.hl.start.time > 0) {
-      dfK <- dfK[as.numeric(dfK$time) >= min.hl.start.time, ]
-    }
-
     if (manually.selected.points) {
       attr(ret, "method") <- "Lambda z: Manual selection"
       if (nrow(data) == 0) {
@@ -467,71 +471,67 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
           }
         }
       }
-    } else if (nrow(dfK) >= min.hl.points) {
-      half_lives_for_selection <-
-        data.frame(
-          r.squared        = -Inf,
-          adj.r.squared    = -Inf,
-          clast.pred       = NA_real_,
-          lambda.z         = -Inf,
-          lambda.z.n.points = NA_integer_,
-          lambda.z.time.first = dfK$time,
-          lambda.z.time.last  = NA_real_,
-          log_conc         = dfK$log_conc,
-          span.ratio       = NA_real_,
-          half.life        = NA_real_
-        )
-      half_lives_for_selection <-
-        half_lives_for_selection[order(-half_lives_for_selection$lambda.z.time.first), ]
-      dfK_for_fit <- data.frame(
-        log_conc = half_lives_for_selection$log_conc,
-        time     = half_lives_for_selection$lambda.z.time.first
-      )
-      for (i in min.hl.points:min(nrow(half_lives_for_selection), max.hl.points)) {
-        fit <- fit_half_life(data=dfK_for_fit[seq_len(i), , drop=FALSE], tlast=ret$tlast)
-        half_lives_for_selection[i, names(fit)] <- fit
-      }
-      # When min.hl.points == 2 and only 2 points are available, adj.r.squared
-      # is NA, so the r-squared filter is skipped and any fit with positive
-      # lambda.z is kept.
-      mask_best <-
-        half_lives_for_selection$lambda.z > 0 &
-        if (min.hl.points == 2 && nrow(half_lives_for_selection) == 2) {
-          TRUE
-        } else {
-          half_lives_for_selection[[r_squared_name]] >
-            (max(half_lives_for_selection[[r_squared_name]], na.rm=TRUE) - r_squared_factor)
-        }
-      mask_best[is.na(mask_best)] <- FALSE
-      if (sum(mask_best) > 1) {
-        mask_best <-
-          mask_best &
-          half_lives_for_selection$lambda.z.n.points ==
-            max(half_lives_for_selection$lambda.z.n.points[mask_best])
-      }
-      if (any(mask_best)) {
-        ret[, names(ret_template)] <- half_lives_for_selection[mask_best, names(ret_template)]
-        if (isTRUE(ret$lambda.z.n.points == 2)) {
-          rlang::warn("2 points used for half-life calculation", class = "pknca_warning_halflife_2points")
-        }
-      } else {
-        # A well-fitting span with lambda.z <= 0 can anchor the r-squared
-        # tolerance so that no span with lambda.z > 0 is within it.
-        attr(ret, "exclude") <-
-          sprintf(
-            "No valid terminal phase: no span with lambda.z > 0 within the %s tolerance of the best fit",
-            r_squared_label
-          )
-      }
     } else {
-      attr(ret, "exclude") <-
-        hl_too_few_points_exclusion(
-          n = nrow(dfK),
-          is_tobit = FALSE,
-          manual = FALSE,
-          min.hl.points = min.hl.points,
+      dfK <-
+        filter_hl_candidates(
+          data = data,
+          tmax = ret$tmax,
+          allow.tmax.in.half.life = allow.tmax.in.half.life,
           min.hl.start.time = min.hl.start.time
         )
+      start_rows <-
+        hl_candidate_start_rows(
+          counted = rep(TRUE, nrow(dfK)),
+          min.hl.points = min.hl.points,
+          max.hl.points = max.hl.points
+        )
+      if (length(start_rows) > 0L) {
+        ll_fits <- vector("list", length(start_rows))
+        for (k in seq_along(start_rows)) {
+          ll_fits[[k]] <- as.data.frame(
+            fit_half_life(
+              data = dfK[start_rows[[k]]:nrow(dfK), , drop = FALSE],
+              tlast = ret$tlast
+            )
+          )
+        }
+        all_ll <- do.call(rbind, ll_fits)
+        # When min.hl.points == 2 and only 2 points are available, adj.r.squared
+        # is NA, so select on r.squared (which is 1 for any non-degenerate
+        # 2-point line) so the sole span still undergoes the lambda.z > 0 check.
+        ll_criterion <-
+          if (min.hl.points == 2 && nrow(dfK) == 2) "r.squared" else r_squared_name
+        chosen <-
+          select_half_life_fit(
+            candidates = all_ll,
+            criterion = ll_criterion,
+            direction = "maximize",
+            tolerance = r_squared_factor
+          )
+        if (nrow(chosen) == 1L) {
+          ret[, names(ret_template)] <- chosen[, names(ret_template)]
+          if (isTRUE(ret$lambda.z.n.points == 2)) {
+            rlang::warn("2 points used for half-life calculation", class = "pknca_warning_halflife_2points")
+          }
+        } else {
+          # A well-fitting span with lambda.z <= 0 can anchor the r-squared
+          # tolerance so that no span with lambda.z > 0 is within it.
+          attr(ret, "exclude") <-
+            sprintf(
+              "No valid terminal phase: no span with lambda.z > 0 within the %s tolerance of the best fit",
+              r_squared_label
+            )
+        }
+      } else {
+        attr(ret, "exclude") <-
+          hl_too_few_points_exclusion(
+            n = nrow(dfK),
+            is_tobit = FALSE,
+            manual = FALSE,
+            min.hl.points = min.hl.points,
+            min.hl.start.time = min.hl.start.time
+          )
+      }
     }
 
   # ---- Tobit method ----
@@ -575,41 +575,26 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         }
       }
     } else {
-      # Data frame for Tobit: all non-NA points after tmax (including BLQ),
-      # sorted ascending by time
-      if (allow.tmax.in.half.life) {
-        dfK_all <- data_tobit[(data_tobit$time >= ret$tmax) %in% TRUE, ]
-      } else {
-        dfK_all <- data_tobit[(data_tobit$time > ret$tmax) %in% TRUE, ]
-      }
-      if (min.hl.start.time > 0) {
-        dfK_all <- dfK_all[dfK_all$time >= min.hl.start.time, ]
-      }
-      dfK_all <- dfK_all[order(dfK_all$time), ]
+      dfK_all <-
+        filter_hl_candidates(
+          data = data_tobit,
+          tmax = ret$tmax,
+          allow.tmax.in.half.life = allow.tmax.in.half.life,
+          min.hl.start.time = min.hl.start.time
+        )
       dfK_all <- drop_tobit_blq_na_lloq(dfK_all)
 
-      n_above_lloq <- sum(!dfK_all$mask_blq)
-      if (n_above_lloq >= min.hl.points) {
-        # Identify valid starting indices: those leaving >= min.hl.points above-LLOQ
-        # points from the start through the end of dfK_all.
-        above_lloq_idx <- which(!dfK_all$mask_blq)
-        # The last valid starting row is the one at position
-        # (n_above_lloq - min.hl.points + 1) in above_lloq_idx
-        max_start_row <- above_lloq_idx[n_above_lloq - min.hl.points + 1]
-        # A window starting after the (n_above_lloq - max.hl.points)th above-LLOQ
-        # point holds at most max.hl.points of them
-        min_start_row <-
-          if (n_above_lloq > max.hl.points) {
-            above_lloq_idx[n_above_lloq - max.hl.points] + 1
-          } else {
-            1
-          }
-
-        start_rows <- min_start_row:max_start_row
+      start_rows <-
+        hl_candidate_start_rows(
+          counted = !dfK_all$mask_blq,
+          min.hl.points = min.hl.points,
+          max.hl.points = max.hl.points
+        )
+      if (length(start_rows) > 0L) {
         tobit_fits <- vector("list", length(start_rows))
         for (k in seq_along(start_rows)) {
           tobit_fits[[k]] <- fit_half_life_tobit(
-            data = dfK_all[start_rows[k]:nrow(dfK_all), , drop = FALSE],
+            data = dfK_all[start_rows[[k]]:nrow(dfK_all), , drop = FALSE],
             tlast = ret$tlast,
             optim_control = tobit_optim_control
           )
@@ -617,39 +602,32 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         all_tobit <- do.call(rbind, tobit_fits)
 
         # Selection criterion: adj.tobit.residual * n_points ^ (-penalty)
-        selection_criterion <-
+        all_tobit$selection_criterion <-
           all_tobit$adj.tobit.residual *
           (all_tobit$lambda.z.n.points ^ (-tobit_n_points_penalty))
-        valid <-
-          !is.na(all_tobit$lambda.z) &
-          all_tobit$lambda.z > 0 &
-          !is.na(all_tobit$adj.tobit.residual) &
-          !is.na(selection_criterion)
-        if (any(valid)) {
-          min_crit <- min(selection_criterion[valid])
-          mask_best <- valid & selection_criterion <= min_crit
-          if (sum(mask_best) > 1) {
-            # On ties prefer the largest window (smallest j = most total points)
-            mask_best <- mask_best &
-              all_tobit$lambda.z.n.points == max(all_tobit$lambda.z.n.points[mask_best])
-          }
-          if (any(mask_best)) {
-            common_cols <- intersect(names(ret_template), names(all_tobit))
-            ret[, common_cols] <- all_tobit[mask_best, common_cols]
-          }
-        } else if (any(!is.na(all_tobit$lambda.z) & all_tobit$lambda.z > 0)) {
+        chosen <-
+          select_half_life_fit(
+            candidates = all_tobit,
+            criterion = "selection_criterion",
+            direction = "minimize",
+            tolerance = adj.tobit.residual.factor
+          )
+        if (nrow(chosen) == 1L) {
+          common_cols <- intersect(names(ret_template), names(chosen))
+          ret[, common_cols] <- chosen[, common_cols]
+        } else if (all(is.na(all_tobit$selection_criterion)) &&
+                   any(!is.na(all_tobit$lambda.z) & all_tobit$lambda.z > 0)) {
           # Positive lambda.z spans exist, but every candidate has NA adj.tobit.residual
           attr(ret, "exclude") <-
             "No valid terminal phase: no Tobit span with a defined adj.tobit.residual"
         } else {
-          # No span with a positive elimination rate (or no converged fit)
           attr(ret, "exclude") <-
-            "No valid terminal phase: no Tobit span with lambda.z > 0"
+            "No valid terminal phase: no span with lambda.z > 0 within the adjusted Tobit residual tolerance of the best fit"
         }
       } else {
         attr(ret, "exclude") <-
           hl_too_few_points_exclusion(
-            n = n_above_lloq,
+            n = sum(!dfK_all$mask_blq),
             is_tobit = TRUE,
             manual = FALSE,
             min.hl.points = min.hl.points,
@@ -666,6 +644,130 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
 }
 
 pknca_concept(pk.calc.half.life) <- "half_life"
+
+# Filter candidate half-life observations to those at/after tmax and
+# min.hl.start.time, sorted ascending by time.  Shared between log-linear and
+# Tobit automatic selection; Tobit subsequently drops BLQ rows without an LLOQ
+# via drop_tobit_blq_na_lloq().
+filter_hl_candidates <- function(data, tmax, allow.tmax.in.half.life, min.hl.start.time) {
+  time_num <- as.numeric(data$time)
+  tmax_num <- as.numeric(tmax)
+  # A missing Tmax leaves no point after it (`%in% TRUE`), so too few points
+  keep <-
+    if (allow.tmax.in.half.life) {
+      (time_num >= tmax_num) %in% TRUE
+    } else {
+      (time_num > tmax_num) %in% TRUE
+    }
+  # Every candidate span ends at the last point, so a span that may not start
+  # before min.hl.start.time cannot include any point before it (0 does not
+  # restrict the span, even for negative times).
+  if (min.hl.start.time > 0) {
+    keep <- keep & ((time_num >= min.hl.start.time) %in% TRUE)
+  }
+  out <- data[keep, , drop = FALSE]
+  out[order(as.numeric(out$time)), , drop = FALSE]
+}
+
+# Enumerate starting row indices for trailing half-life candidate windows in
+# time-ascending data; each window runs from `start_row` through `nrow(data)`.
+#
+# Shared across methods: both log-linear and Tobit enumerate every trailing
+# window whose count of qualifying points lies in [min.hl.points, max.hl.points].
+# Where the two methods differ: log-linear drops BLQ rows before candidate
+# selection, so every row qualifies (`counted = rep(TRUE, nrow(dfK))`) and each
+# start row corresponds to a trailing span of k points; Tobit keeps BLQ rows as
+# left-censored observations, so only above-LLOQ rows (`counted = !mask_blq`)
+# count toward min.hl.points and max.hl.points, and windows may start at a BLQ
+# row preceding the earliest counted observation.
+hl_candidate_start_rows <- function(counted, min.hl.points, max.hl.points) {
+  checkmate::assert_logical(counted, any.missing = FALSE)
+  checkmate::assert_number(min.hl.points, lower = 1, finite = TRUE)
+  checkmate::assert_number(max.hl.points, lower = min.hl.points)
+  counted_idx <- which(counted)
+  n_counted <- length(counted_idx)
+  if (n_counted < min.hl.points) {
+    return(integer(0))
+  }
+  max_start_row <- counted_idx[[n_counted - min.hl.points + 1L]]
+  min_start_row <-
+    if (n_counted > max.hl.points) {
+      counted_idx[[n_counted - max.hl.points]] + 1L
+    } else {
+      1L
+    }
+  seq.int(min_start_row, max_start_row)
+}
+
+# Select the best half-life candidate fit using one rule for both log-linear
+# and Tobit regression:
+#   1. drop candidates whose criterion is NA or non-finite, then keep the best
+#      and those strictly within `tolerance` of it over all remaining
+#      candidates (including any with lambda.z <= 0);
+#   2. require lambda.z > 0;
+#   3. prefer the candidate with the most points (`lambda.z.n.points`).
+# Returns a 1-row data.frame with the chosen candidate, or a 0-row data.frame
+# when no candidate survives.  A `tolerance` of NA behaves as 0.
+select_half_life_fit <- function(candidates,
+                                 criterion,
+                                 direction = c("maximize", "minimize"),
+                                 tolerance = 0) {
+  checkmate::assert_data_frame(candidates)
+  checkmate::assert_string(criterion, min.chars = 1)
+  direction <- match.arg(direction)
+  checkmate::assert_number(tolerance, lower = 0, finite = TRUE, na.ok = TRUE)
+  checkmate::assert_names(
+    names(candidates),
+    must.include = c(criterion, "lambda.z", "lambda.z.n.points")
+  )
+  if (nrow(candidates) == 0L) {
+    return(candidates[0, , drop = FALSE])
+  }
+  if (is.na(tolerance)) {
+    tolerance <- 0
+  }
+
+  crit <- candidates[[criterion]]
+  has_crit <- is.finite(crit)
+  if (!any(has_crit)) {
+    return(candidates[0, , drop = FALSE])
+  }
+
+  # Strictly within the tolerance, as the log-linear selection always was; the
+  # best candidate itself is always kept, so a tolerance of 0 keeps the best.
+  within_tol <-
+    if (direction == "maximize") {
+      best <- max(crit[has_crit])
+      has_crit & (crit > best - tolerance | crit == best)
+    } else {
+      best <- min(crit[has_crit])
+      has_crit & (crit < best + tolerance | crit == best)
+    }
+
+  mask <- within_tol & !is.na(candidates$lambda.z) & (candidates$lambda.z > 0)
+  if (!any(mask)) {
+    return(candidates[0, , drop = FALSE])
+  }
+
+  if (sum(mask) > 1L) {
+    n_points <- candidates$lambda.z.n.points
+    if (any(!is.na(n_points[mask]))) {
+      max_points <- max(n_points[mask], na.rm = TRUE)
+      mask <- mask & !is.na(n_points) & (n_points == max_points)
+    }
+    if (sum(mask) > 1L) {
+      best_remaining <-
+        if (direction == "maximize") max(crit[mask]) else min(crit[mask])
+      mask <- mask & (crit == best_remaining)
+    }
+    if (sum(mask) > 1L) {
+      chosen_idx <- which(mask)[[1L]]
+      mask <- seq_len(nrow(candidates)) == chosen_idx
+    }
+  }
+
+  candidates[mask, , drop = FALSE]
+}
 
 # Drop BLQ observations (conc <= 0) that have a missing LLOQ, because a
 # censored observation needs a limit for the Tobit likelihood.  Measured

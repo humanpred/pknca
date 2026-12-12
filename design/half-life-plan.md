@@ -132,5 +132,25 @@ Automatic window selection for `hl_method = "tobit"` minimizes `adj.tobit.residu
 ### Behaviour
 
 - **Adjusted residual calculation.**  In `fit_half_life_tobit()`, `n_before_tlast` counts points with `time <= tlast`, or uses `nrow(data)` when `tlast` is missing/`NA` so that missing `tlast` does not error.  `adj.tobit.residual` is `tobit.residual * sqrt((n_before_tlast - 1) / (n_before_tlast - 2))` for `n_before_tlast > 2` and `NA_real_` otherwise.
-- **Window selection.**  In `pk.calc.half.life()`, candidate windows are filtered to `!is.na(lambda.z) & lambda.z > 0 & !is.na(adj.tobit.residual)`.  Among surviving windows, the minimum of `adj.tobit.residual * lambda.z.n.points ^ (-tobit_n_points_penalty)` is selected, breaking ties in favor of the largest window (`max(lambda.z.n.points)`).  When positive `lambda.z` spans exist but every candidate has `NA` `adj.tobit.residual`, the result is `NA` with `exclude = "No valid terminal phase: no Tobit span with a defined adj.tobit.residual"`.
+- **Window selection.**  In `pk.calc.half.life()`, the Tobit criterion `adj.tobit.residual * lambda.z.n.points ^ (-tobit_n_points_penalty)` is minimized through the shared selection routine in Section 8 (`select_half_life_fit()`), using `adj.tobit.residual.factor` as the tolerance (`NA` behaves as `0`).  Candidates with `NA` `adj.tobit.residual` are dropped before computing the best criterion.  When positive `lambda.z` spans exist but every candidate has `NA` `adj.tobit.residual`, the result is `NA` with `exclude = "No valid terminal phase: no Tobit span with a defined adj.tobit.residual"`.
 - **Registry metadata.**  `add.interval.col()` records LaTeX `formula` and `formula_note` metadata for `tobit.residual`, `adj.tobit.residual`, and `lambda.z.n.points.blq`, and adds a `formula_note` to `span.ratio` stating that `hl_method = "tobit"` uses only the above-LLOQ time span.
+
+## 8. One selection rule for both methods
+
+### Decision and reason
+
+Automatic half-life window selection uses one shared rule and one top-level selection function (`select_half_life_fit()`) for both `hl_method = "log-linear"` and `hl_method = "tobit"`:
+
+1. Drop candidates whose criterion is `NA` (or non-finite), then retain all candidates within the additive tolerance of the best criterion over **all** remaining candidates, including any with `lambda.z <= 0`.
+2. Require `lambda.z > 0`.
+3. Prefer the surviving candidate with the most points (`lambda.z.n.points`).
+
+Checking the tolerance over all candidates before requiring `lambda.z > 0` prevents either method from picking a poorly fitting positive-slope span when a non-eliminating span (for example, a flat or rising tail) fits the terminal data substantially better.  Giving `hl_method = "tobit"` the additive tolerance option `adj.tobit.residual.factor` (on the criterion scale, log-concentration SD units) aligns it directly with `adj.r.squared.factor` and `r.squared.factor` on the $r^2$ scale.  Its default is `NA`, which behaves as `0` and selects only windows matching the exact minimum criterion.
+
+Candidate filtering (`filter_hl_candidates()`) and trailing-window start-row enumeration (`hl_candidate_start_rows()`) are shared across both methods because both filter observations by `tmax` / `allow.tmax.in.half.life` and `min.hl.start.time` and enumerate trailing windows whose qualifying point count lies in `[min.hl.points, max.hl.points]`.  What differs stays outside those helpers:  log-linear drops BLQ points beforehand so every remaining row qualifies, whereas Tobit retains BLQ points as censored observations, drops uncensorable BLQ rows without an LLOQ (`drop_tobit_blq_na_lloq()`), and counts only above-LLOQ rows toward `min.hl.points` and `max.hl.points` (allowing windows to start on a preceding BLQ row).
+
+### Behaviour
+
+- **New option and argument.**  `PKNCA.options()` defines `adj.tobit.residual.factor` with default `NA_real_`, validated as `NA` or a single finite non-negative number.  `pk.calc.half.life()` accepts `adj.tobit.residual.factor` (resolved with `PKNCA.choose.option()` when `hl_method = "tobit"` and ignored when `manually.selected.points = TRUE`).
+- **Shared selection (`select_half_life_fit()`).**  Takes the candidate fits data frame, the criterion column name, the optimization direction (`"maximize"` for log-linear, `"minimize"` for Tobit), and `tolerance` (`NA` treated as `0`), and returns either the chosen 1-row data frame or a 0-row data frame.  For log-linear when `min.hl.points == 2` and only 2 post-Tmax points exist (so `adj.r.squared` is `NA`), `pk.calc.half.life()` passes `"r.squared"` as the criterion so the sole 2-point span still undergoes the `lambda.z > 0` check while preserving `adj.r.squared = NA`.
+- **Exclusion messages.**  When no candidate survives `select_half_life_fit()`, log-linear reports `"No valid terminal phase: no span with lambda.z > 0 within the <adjusted r-squared|r-squared> tolerance of the best fit"` and Tobit mirrors it with `"No valid terminal phase: no span with lambda.z > 0 within the adjusted Tobit residual tolerance of the best fit"`.  When every Tobit candidate has `NA` `adj.tobit.residual` despite at least one candidate having `lambda.z > 0`, Tobit retains the more specific reason `"No valid terminal phase: no Tobit span with a defined adj.tobit.residual"`.
