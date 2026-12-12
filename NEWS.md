@@ -1788,7 +1788,13 @@ the generated intervals:
   positive, every other value from the half-life fit (such as `half.life`,
   `span.ratio`, `clast.pred`, the fit statistics, and the times and number of
   points used) is now `NA` with `lambda.z`, instead of numbers from the
-  excluded fit such as a negative half-life (@ashjindal96, #784).
+  excluded fit such as a negative half-life (@ashjindal96, #784).  Likewise,
+  manual selection with fewer than two distinct times (or fewer than two
+  distinct above-LLOQ times for `hl_method = "tobit"`) now returns `NA` for
+  every value from the fit with a too-few-points exclusion reason and warning
+  (`pknca_warning_halflife_too_few_points` or
+  `pknca_warning_halflife_too_few_points_tobit`) without attempting a fit,
+  instead of fitting a degenerate single point or tied times.
 
 * With `check = FALSE`, `pk.calc.half.life()` removes missing concentrations
   and times, and for the log-linear method non-positive concentrations, before

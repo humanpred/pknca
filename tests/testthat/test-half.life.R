@@ -215,9 +215,233 @@ test_that("no half-life value is reported when a manual lambda.z is NA (#784)", 
 test_that("lambda.z.corrxy stays numeric when a single point gives no correlation", {
   expect_warning(
     single_point <- pk.calc.half.life(conc = 5, time = 1, manually.selected.points = TRUE),
-    regexp = "n must be > 2 for adj.r.squared"
+    class = "pknca_warning_halflife_too_few_points"
   )
   expect_identical(single_point$lambda.z.corrxy, NA_real_)
+
+  expect_warning(
+    single_fit <- PKNCA:::fit_half_life(
+      data = data.frame(log_conc = log(5), time = 1),
+      tlast = 1
+    ),
+    class = "pknca_warning_adjr2_2points"
+  )
+  expect_identical(single_fit$lambda.z.corrxy, NA_real_)
+})
+
+expected_empty_manual_ll <- function(tmax_val, tlast_val) {
+  res <- data.frame(
+    lambda.z = NA_real_,
+    r.squared = NA_real_,
+    adj.r.squared = NA_real_,
+    lambda.z.corrxy = NA_real_,
+    lambda.z.time.first = NA_real_,
+    lambda.z.time.last = NA_real_,
+    lambda.z.n.points = NA_integer_,
+    clast.pred = NA_real_,
+    half.life = NA_real_,
+    span.ratio = NA_real_,
+    tmax = tmax_val,
+    tlast = tlast_val
+  )
+  attr(res, "method") <- "Lambda z: Manual selection"
+  attr(res, "exclude") <-
+    "Too few points for half-life calculation (only 1 distinct time; at least 2 required)"
+  res
+}
+
+expected_empty_manual_tobit <- function(tmax_val, tlast_val, n_distinct = 1) {
+  res <- data.frame(
+    lambda.z = NA_real_,
+    lambda.z.time.first = NA_real_,
+    lambda.z.time.last = NA_real_,
+    lambda.z.n.points = NA_integer_,
+    lambda.z.n.points.blq = NA_integer_,
+    clast.pred = NA_real_,
+    half.life = NA_real_,
+    span.ratio = NA_real_,
+    tobit.residual = NA_real_,
+    adj.tobit.residual = NA_real_,
+    tmax = tmax_val,
+    tlast = tlast_val
+  )
+  attr(res, "method") <- "Lambda z: Manual selection"
+  attr(res, "exclude") <- sprintf(
+    "Too few above-LLOQ points for Tobit half-life (only %g distinct %s; at least 2 required)",
+    n_distinct, ngettext(n_distinct, "time", "times")
+  )
+  res
+}
+
+fail_if_fit_called <- function(...) {
+  stop("half-life fitter must not be called with fewer than 2 distinct times")
+}
+
+test_that("manual log-linear half-life rejects fewer than 2 distinct times and fits 3 points with 2 tied", {
+  # One point and two tied times must not call fit_half_life() / stats::.lm.fit()
+  with_mocked_bindings(
+    fit_half_life = fail_if_fit_called,
+    {
+      expect_warning(
+        res_one <- pk.calc.half.life(conc = 30, time = 8, manually.selected.points = TRUE),
+        class = "pknca_warning_halflife_too_few_points",
+        regexp = "Too few points for half-life calculation \\(only 1 distinct time; at least 2 required\\)"
+      )
+      expect_equal(res_one, expected_empty_manual_ll(8, 8))
+
+      expect_warning(
+        res_tied <- pk.calc.half.life(
+          conc = c(30, 15),
+          time = c(8, 8),
+          manually.selected.points = TRUE,
+          check = FALSE
+        ),
+        class = "pknca_warning_halflife_too_few_points",
+        regexp = "Too few points for half-life calculation \\(only 1 distinct time; at least 2 required\\)"
+      )
+      expect_equal(res_tied, expected_empty_manual_ll(8, 8))
+
+      # Supplied tmax and tlast are dropped from the empty result
+      expect_warning(
+        res_supplied <- pk.calc.half.life(
+          conc = 30,
+          time = 8,
+          tmax = 8,
+          tlast = 8,
+          manually.selected.points = TRUE
+        ),
+        class = "pknca_warning_halflife_too_few_points"
+      )
+      expected_no_tmax_tlast <- expected_empty_manual_ll(8, 8)
+      expected_no_tmax_tlast$tmax <- NULL
+      expected_no_tmax_tlast$tlast <- NULL
+      expect_equal(res_supplied, expected_no_tmax_tlast)
+    }
+  )
+
+  # Three points of which two are tied: 2 distinct times, fits normally
+  expect_no_warning(
+    res_three <- pk.calc.half.life(
+      conc = c(8, 4, 2),
+      time = c(1, 1, 2),
+      manually.selected.points = TRUE,
+      check = FALSE
+    )
+  )
+  expected_three <- data.frame(
+    lambda.z = 1.5 * log(2),
+    r.squared = 0.75,
+    adj.r.squared = 0.5,
+    lambda.z.corrxy = -sqrt(0.75),
+    lambda.z.time.first = 1,
+    lambda.z.time.last = 2,
+    lambda.z.n.points = 3L,
+    clast.pred = 2,
+    half.life = 2 / 3,
+    span.ratio = 1.5,
+    tmax = 1,
+    tlast = 2
+  )
+  attr(expected_three, "method") <- "Lambda z: Manual selection"
+  expect_equal(res_three, expected_three, tolerance = 1e-12)
+  expect_null(attr(res_three, "exclude"))
+})
+
+test_that("manual Tobit half-life rejects fewer than 2 distinct above-LLOQ times and fits 3 points with 2 tied", {
+  # Fewer than 2 distinct above-LLOQ times must not call fit_half_life_tobit()
+  with_mocked_bindings(
+    fit_half_life_tobit = fail_if_fit_called,
+    {
+      # One above-LLOQ point
+      expect_warning(
+        res_one <- pk.calc.half.life(
+          conc = 30,
+          time = 8,
+          lloq = 1,
+          hl_method = "tobit",
+          manually.selected.points = TRUE
+        ),
+        class = "pknca_warning_halflife_too_few_points_tobit",
+        regexp = "Too few above-LLOQ points for Tobit half-life \\(only 1 distinct time; at least 2 required\\)"
+      )
+      expect_equal(res_one, expected_empty_manual_tobit(8, 8, n_distinct = 1))
+
+      # Two above-LLOQ points at the same time
+      expect_warning(
+        res_tied <- pk.calc.half.life(
+          conc = c(30, 15),
+          time = c(8, 8),
+          lloq = 1,
+          hl_method = "tobit",
+          manually.selected.points = TRUE,
+          check = FALSE
+        ),
+        class = "pknca_warning_halflife_too_few_points_tobit",
+        regexp = "Too few above-LLOQ points for Tobit half-life \\(only 1 distinct time; at least 2 required\\)"
+      )
+      expect_equal(res_tied, expected_empty_manual_tobit(8, 8, n_distinct = 1))
+
+      # Two above-LLOQ points at the same time plus a BLQ point at a later time:
+      # distinct times are counted over above-LLOQ points only (1 < 2)
+      expect_warning(
+        res_tied_blq <- pk.calc.half.life(
+          conc = c(30, 15, 0),
+          time = c(8, 8, 12),
+          lloq = 1,
+          hl_method = "tobit",
+          manually.selected.points = TRUE,
+          check = FALSE
+        ),
+        class = "pknca_warning_halflife_too_few_points_tobit",
+        regexp = "Too few above-LLOQ points for Tobit half-life \\(only 1 distinct time; at least 2 required\\)"
+      )
+      expect_equal(res_tied_blq, expected_empty_manual_tobit(8, 8, n_distinct = 1))
+
+      # All BLQ points at distinct times: 0 distinct above-LLOQ times
+      expect_warning(
+        res_all_blq <- pk.calc.half.life(
+          conc = c(0, 0),
+          time = c(8, 12),
+          lloq = 1,
+          hl_method = "tobit",
+          manually.selected.points = TRUE
+        ),
+        class = "pknca_warning_halflife_too_few_points_tobit",
+        regexp = "Too few above-LLOQ points for Tobit half-life \\(only 0 distinct times; at least 2 required\\)"
+      )
+      na_missing <- structure(NA, exclude = "All concentrations are missing")
+      expect_equal(res_all_blq, expected_empty_manual_tobit(na_missing, na_missing, n_distinct = 0))
+    }
+  )
+
+  # Three above-LLOQ points of which two are tied: 2 distinct times, fits normally
+  expect_no_warning(
+    res_three <- pk.calc.half.life(
+      conc = c(8, 4, 2),
+      time = c(1, 1, 2),
+      lloq = 0.5,
+      hl_method = "tobit",
+      manually.selected.points = TRUE,
+      check = FALSE
+    )
+  )
+  expected_three <- data.frame(
+    lambda.z = 1.5 * log(2),
+    lambda.z.time.first = 1,
+    lambda.z.time.last = 2,
+    lambda.z.n.points = 3L,
+    lambda.z.n.points.blq = 0L,
+    clast.pred = 2,
+    half.life = 2 / 3,
+    span.ratio = 1.5,
+    tobit.residual = log(2) / sqrt(6),
+    adj.tobit.residual = log(2) / (2 * sqrt(6)),
+    tmax = 1,
+    tlast = 2
+  )
+  attr(expected_three, "method") <- "Lambda z: Manual selection"
+  expect_equal(res_three, expected_three, tolerance = 1e-3)
+  expect_null(attr(res_three, "exclude"))
 })
 
 test_that("two-point half-life succeeds (fix #114)", {
@@ -1964,12 +2188,13 @@ test_that("a manual lambda.z that is not positive does not stop pk.nca() (issue 
     )
   o_dose <- PKNCAdose(data.frame(ID = 1:2, time = 0, dose = 100), dose ~ time | ID)
   negative <- "Negative half-life estimated with manually-selected points"
-  run <- function(include_hl, intervals) {
+  run <- function(include_hl, intervals,
+                  suppress_classes = "pknca_warning_adjr2_2points") {
     d_conc$include_hl <- include_hl
     o_conc <- PKNCAconc(d_conc, conc ~ time | ID, include_half.life = "include_hl")
     suppressWarnings(
       as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals))),
-      classes = "pknca_warning_adjr2_2points"
+      classes = suppress_classes
     )
   }
 
@@ -1995,11 +2220,15 @@ test_that("a manual lambda.z that is not positive does not stop pk.nca() (issue 
         data.frame(
           start = 0, end = c(Inf, 10), half.life = c(TRUE, FALSE),
           aucinf.obs = c(TRUE, FALSE), aucint.inf.pred = c(FALSE, TRUE)
-        )
+        ),
+      suppress_classes = "pknca_warning_halflife_too_few_points"
     )
   expect_true(all(one_point$PPORRES[one_point$PPTESTCD == "aucinf.obs"] > 0))
   partial <- one_point[one_point$end == 10, ]
-  expect_equal(unique(partial$exclude[partial$PPTESTCD == "lambda.z"]), negative)
+  expect_equal(
+    unique(partial$exclude[partial$PPTESTCD == "lambda.z"]),
+    "Too few points for half-life calculation (only 1 distinct time; at least 2 required)"
+  )
   expect_equal(
     partial$PPORRES[partial$PPTESTCD == "aucint.inf.pred"],
     rep(530.99153016, 2),
@@ -2359,11 +2588,15 @@ test_that("pk.calc.half.life() end-of-dose handling works on degenerate inputs",
       duration.dose = 2,
       manually.selected.points = TRUE
     ),
-    class = "pknca_warning_adjr2_2points"
+    class = "pknca_warning_halflife_too_few_points"
   )
   expect_equal(res_single$tmax, 3)
   expect_equal(res_single$tlast, 3)
   expect_true(is.na(res_single$lambda.z))
+  expect_equal(
+    attr(res_single, "exclude"),
+    "Too few points for half-life calculation (only 1 distinct time; at least 2 required)"
+  )
 
   # NA or empty time.dose leaves points unfiltered
   res_na_dose <- pk.calc.half.life(
@@ -3406,9 +3639,13 @@ test_that("max.hl.points <= min.hl.points is ignored under manual selection", {
       manually.selected.points = TRUE,
       min.hl.points = 5, max.hl.points = 4
     ),
-    class = "pknca_warning_adjr2_2points"
+    class = "pknca_warning_halflife_too_few_points"
   )
   expect_equal(res_single$half.life, NA_real_)
+  expect_equal(
+    attr(res_single, "exclude"),
+    "Too few points for half-life calculation (only 1 distinct time; at least 2 required)"
+  )
 })
 
 test_that("pk.calc.half.life() with check = FALSE drops NA conc/time in auto and manual selection", {
@@ -3589,9 +3826,13 @@ test_that("pk.calc.half.life() with check = FALSE handles degenerate NA and nega
       conc = c(-2, -1), time = c(0, 1), lloq = 0.5,
       hl_method = "tobit", manually.selected.points = TRUE, check = FALSE
     ),
-    class = "pknca_warning_tobit_too_few_points"
+    class = "pknca_warning_halflife_too_few_points_tobit"
   )
   expect_equal(res_t_man_neg$half.life, NA_real_)
+  expect_equal(
+    attr(res_t_man_neg, "exclude"),
+    "Too few above-LLOQ points for Tobit half-life (only 0 distinct times; at least 2 required)"
+  )
 
   # Empty and all-NA inputs under Tobit manual selection
   expect_warning(
@@ -3618,18 +3859,26 @@ test_that("pk.calc.half.life() with check = FALSE handles degenerate NA and nega
       conc = -1, time = 1, lloq = 0.5,
       hl_method = "tobit", manually.selected.points = TRUE, check = FALSE
     ),
-    class = "pknca_warning_tobit_too_few_points"
+    class = "pknca_warning_halflife_too_few_points_tobit"
   )
   expect_equal(res_t_single_neg$half.life, NA_real_)
+  expect_equal(
+    attr(res_t_single_neg, "exclude"),
+    "Too few above-LLOQ points for Tobit half-life (only 0 distinct times; at least 2 required)"
+  )
 
   expect_warning(
     res_t_single_pos <- pk.calc.half.life(
       conc = 5, time = 1, lloq = 0.5,
       hl_method = "tobit", manually.selected.points = TRUE, check = FALSE
     ),
-    class = "pknca_warning_tobit_too_few_points"
+    class = "pknca_warning_halflife_too_few_points_tobit"
   )
   expect_equal(res_t_single_pos$half.life, NA_real_)
+  expect_equal(
+    attr(res_t_single_pos, "exclude"),
+    "Too few above-LLOQ points for Tobit half-life (only 1 distinct time; at least 2 required)"
+  )
 })
 
 test_that("an invalid manually.selected.points is reported before the point-count bounds", {

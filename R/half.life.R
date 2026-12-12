@@ -40,7 +40,10 @@
 #' ignored.  If the selected points give a half-life that is not positive,
 #' `lambda.z` and every other value from the fit (such as `half.life`,
 #' `span.ratio`, `clast.pred`, and the times and number of points used) are
-#' `NA`, and the result is excluded with the reason.
+#' `NA`, and the result is excluded with the reason.  If fewer than two
+#' distinct times are available (for `hl_method = "tobit"`, fewer than two
+#' distinct above-LLOQ times), no fit is attempted, every value from the fit is
+#' `NA`, and the result is excluded with a too-few-points warning.
 #'
 #' When `time.dose` is given, no point at or before the end of the last dose
 #' (`max(time.dose + duration.dose)`) may enter the half-life fit, because the
@@ -379,14 +382,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
 
     if (manually.selected.points) {
       attr(ret, "method") <- "Lambda z: Manual selection"
-      if (nrow(data) > 0) {
-        fit <- fit_half_life(data=data, tlast=ret$tlast)
-        ret[, names(ret_template)] <- fit[names(ret_template)]
-        if (ret$half.life <= 0) {
-          ret[, names(ret_template)] <- ret_template
-          attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
-        }
-      } else {
+      if (nrow(data) == 0) {
         rlang::warn(
           "No data to manually fit for half-life (all concentrations may be 0 or excluded)",
           class = "pknca_warning_no_halflife_data"
@@ -395,6 +391,23 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
           ret,
           exclude = "No data to manually fit for half-life (all concentrations may be 0 or excluded)"
         )
+      } else {
+        n_distinct_times <- length(unique(as.numeric(data$time)))
+        if (n_distinct_times < 2) {
+          attr(ret, "exclude") <-
+            warn_hl_too_few_points(
+              n = n_distinct_times,
+              is_tobit = FALSE,
+              manual = TRUE
+            )
+        } else {
+          fit <- fit_half_life(data=data, tlast=ret$tlast)
+          ret[, names(ret_template)] <- fit[names(ret_template)]
+          if (ret$half.life <= 0) {
+            ret[, names(ret_template)] <- ret_template
+            attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
+          }
+        }
       }
     } else if (nrow(dfK) >= min.hl.points) {
       half_lives_for_selection <-
@@ -453,11 +466,13 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       }
     } else {
       attr(ret, "exclude") <-
-        sprintf(
-          "Too few points for half-life calculation (min.hl.points=%g with only %g points%s)",
-          min.hl.points, nrow(dfK), hl_start_time_note(min.hl.start.time)
+        warn_hl_too_few_points(
+          n = nrow(dfK),
+          is_tobit = FALSE,
+          manual = FALSE,
+          min.hl.points = min.hl.points,
+          min.hl.start.time = min.hl.start.time
         )
-      rlang::warn(attr(ret, "exclude"), class = "pknca_warning_halflife_too_few_points")
     }
 
   # ---- Tobit method ----
@@ -479,20 +494,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     if (manually.selected.points) {
       attr(ret, "method") <- "Lambda z: Manual selection"
       # Use data_tobit as-is (all non-NA points, no tmax filter applied again)
-      if (nrow(data_tobit) > 0) {
-        fit <- fit_half_life_tobit(
-          data = data_tobit,
-          tlast = ret$tlast,
-          optim_control = tobit_optim_control
-        )
-        # Only update if all fit columns are present
-        common_cols <- intersect(names(ret_template), names(fit))
-        ret[, common_cols] <- fit[, common_cols]
-        if (!is.na(ret$half.life) && ret$half.life <= 0) {
-          ret[, names(ret_template)] <- ret_template
-          attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
-        }
-      } else {
+      if (nrow(data_tobit) == 0) {
         rlang::warn(
           "No data to manually fit for half-life (all concentrations may be 0 or excluded)",
           class = "pknca_warning_no_halflife_data_tobit"
@@ -501,6 +503,30 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
           ret,
           exclude = "No data to manually fit for half-life (all concentrations may be 0 or excluded)"
         )
+      } else {
+        n_distinct_times <-
+          length(unique(as.numeric(data_tobit$time[!data_tobit$mask_blq])))
+        if (n_distinct_times < 2) {
+          attr(ret, "exclude") <-
+            warn_hl_too_few_points(
+              n = n_distinct_times,
+              is_tobit = TRUE,
+              manual = TRUE
+            )
+        } else {
+          fit <- fit_half_life_tobit(
+            data = data_tobit,
+            tlast = ret$tlast,
+            optim_control = tobit_optim_control
+          )
+          # Only update if all fit columns are present
+          common_cols <- intersect(names(ret_template), names(fit))
+          ret[, common_cols] <- fit[, common_cols]
+          if (!is.na(ret$half.life) && ret$half.life <= 0) {
+            ret[, names(ret_template)] <- ret_template
+            attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
+          }
+        }
       }
     } else if (n_above_lloq >= min.hl.points) {
       # Identify valid starting indices: those leaving >= min.hl.points above-LLOQ
@@ -553,11 +579,13 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       }
     } else {
       attr(ret, "exclude") <-
-        sprintf(
-          "Too few above-LLOQ points for Tobit half-life (min.hl.points=%g with only %g above-LLOQ points%s)",
-          min.hl.points, n_above_lloq, hl_start_time_note(min.hl.start.time)
+        warn_hl_too_few_points(
+          n = n_above_lloq,
+          is_tobit = TRUE,
+          manual = FALSE,
+          min.hl.points = min.hl.points,
+          min.hl.start.time = min.hl.start.time
         )
-      rlang::warn(attr(ret, "exclude"), class = "pknca_warning_halflife_too_few_points_tobit")
     }
   }
 
@@ -669,6 +697,45 @@ hl_start_time_note <- function(min.hl.start.time) {
   } else {
     ""
   }
+}
+
+# Emit the too-few-points warning for pk.calc.half.life() and return the
+# exclusion text.  Manual selection ignores min.hl.points and min.hl.start.time
+# and requires at least two distinct times (above LLOQ for Tobit).
+warn_hl_too_few_points <- function(n, is_tobit = FALSE, manual = FALSE,
+                                   min.hl.points = NULL, min.hl.start.time = 0) {
+  stem <-
+    if (is_tobit) {
+      "Too few above-LLOQ points for Tobit half-life"
+    } else {
+      "Too few points for half-life calculation"
+    }
+  detail <-
+    if (manual) {
+      sprintf(
+        "only %g distinct %s; at least 2 required",
+        n, ngettext(n, "time", "times")
+      )
+    } else if (is_tobit) {
+      sprintf(
+        "min.hl.points=%g with only %g above-LLOQ points%s",
+        min.hl.points, n, hl_start_time_note(min.hl.start.time)
+      )
+    } else {
+      sprintf(
+        "min.hl.points=%g with only %g points%s",
+        min.hl.points, n, hl_start_time_note(min.hl.start.time)
+      )
+    }
+  msg <- sprintf("%s (%s)", stem, detail)
+  warn_class <-
+    if (is_tobit) {
+      "pknca_warning_halflife_too_few_points_tobit"
+    } else {
+      "pknca_warning_halflife_too_few_points"
+    }
+  rlang::warn(msg, class = warn_class)
+  msg
 }
 
 #' Perform the half-life fit given the data.  The function simply fits
