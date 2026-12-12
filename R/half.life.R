@@ -43,7 +43,9 @@
 #' `NA`, and the result is excluded with the reason.  If fewer than two
 #' distinct times are available (for `hl_method = "tobit"`, fewer than two
 #' distinct above-LLOQ times), no fit is attempted, every value from the fit is
-#' `NA`, and the result is excluded with a too-few-points warning.
+#' `NA`, and the result is excluded with a too-few-points warning.  Points that all have the same
+#' concentration are excluded for having no variability before this check, so
+#' two points at one time with one concentration give that reason instead.
 #'
 #' When `time.dose` is given, no point at or before the end of the last dose
 #' (`max(time.dose + duration.dose)`) may enter the half-life fit, because the
@@ -394,7 +396,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         n_distinct_times <- length(unique(as.numeric(data$time)))
         if (n_distinct_times < 2) {
           attr(ret, "exclude") <-
-            warn_hl_too_few_points(
+            hl_too_few_points_exclusion(
               n = n_distinct_times,
               is_tobit = FALSE,
               manual = TRUE
@@ -465,7 +467,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       }
     } else {
       attr(ret, "exclude") <-
-        warn_hl_too_few_points(
+        hl_too_few_points_exclusion(
           n = nrow(dfK),
           is_tobit = FALSE,
           manual = FALSE,
@@ -507,7 +509,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
           length(unique(as.numeric(data_tobit$time[!data_tobit$mask_blq])))
         if (n_distinct_times < 2) {
           attr(ret, "exclude") <-
-            warn_hl_too_few_points(
+            hl_too_few_points_exclusion(
               n = n_distinct_times,
               is_tobit = TRUE,
               manual = TRUE
@@ -578,7 +580,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       }
     } else {
       attr(ret, "exclude") <-
-        warn_hl_too_few_points(
+        hl_too_few_points_exclusion(
           n = n_above_lloq,
           is_tobit = TRUE,
           manual = FALSE,
@@ -698,11 +700,15 @@ hl_start_time_note <- function(min.hl.start.time) {
   }
 }
 
-# Emit the too-few-points warning for pk.calc.half.life() and return the
-# exclusion text.  Manual selection ignores min.hl.points and min.hl.start.time
-# and requires at least two distinct times (above LLOQ for Tobit).
-warn_hl_too_few_points <- function(n, is_tobit = FALSE, manual = FALSE,
-                                   min.hl.points = NULL, min.hl.start.time = 0) {
+# The too-few-points exclusion text for pk.calc.half.life(), given with its
+# classed warning.  Manual selection ignores min.hl.points and
+# min.hl.start.time and requires at least two distinct times (above LLOQ for
+# Tobit); automatic selection reports min.hl.points.
+hl_too_few_points_exclusion <- function(n, is_tobit = FALSE, manual = FALSE,
+                                        min.hl.points = NULL, min.hl.start.time = 0) {
+  if (!manual) {
+    checkmate::assert_number(min.hl.points)
+  }
   stem <-
     if (is_tobit) {
       "Too few above-LLOQ points for Tobit half-life"
