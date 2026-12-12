@@ -3893,3 +3893,20 @@ test_that("an invalid manually.selected.points is reported before the point-coun
     class = "pknca_error_max_hl_points_not_above_min"
   )
 })
+
+test_that("two manual points at one time with one concentration report no variability", {
+  expect_no_warning(
+    res <- pk.calc.half.life(conc = c(30, 30), time = c(8, 8), manually.selected.points = TRUE, check = FALSE)
+  )
+  expect_equal(res$half.life, NA_real_)
+  expect_equal(attr(res, "exclude"), "No point variability in concentrations for half-life calculation")
+})
+
+test_that("hl_too_few_points_exclusion() requires min.hl.points for automatic selection", {
+  expect_error(hl_too_few_points_exclusion(n = 1, manual = FALSE), regexp = "min.hl.points")
+  expect_warning(
+    msg <- hl_too_few_points_exclusion(n = 1, manual = FALSE, min.hl.points = 3),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(msg, "Too few points for half-life calculation (min.hl.points=3 with only 1 points)")
+})
