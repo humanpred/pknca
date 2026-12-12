@@ -375,7 +375,10 @@ test_that("exclusions on the source values carry through the linkage", {
   exclude_auc <- d_res$exclude[d_res$PPTESTCD %in% "aucinf.obs"]
   expect_false(is.na(exclude_auc))
   expect_match(exclude_auc, "half-life")
-  expect_equal(d_res$exclude[d_res$PPTESTCD %in% "clr.inf.obs"], exclude_auc)
+  expect_equal(
+    d_res$exclude[d_res$PPTESTCD %in% "clr.inf.obs"],
+    sprintf("Reference aucinf.obs (PCSPEC=plasma, 0-6): %s", exclude_auc)
+  )
   # Every exclusion PKNCA sets during a calculation leaves the value NA, so what
   # crosses the linkage here is the reason rather than a number
   expect_true(is.na(d_res$PPORRES[d_res$PPTESTCD %in% "clr.inf.obs"]))
@@ -1611,7 +1614,10 @@ test_that("a metabolite ratio links a metabolite to its parent", {
     d_res_x$exclude[d_res_x$PPTESTCD %in% "aucinf.obs" & d_res_x$Analyte %in% "parent"]
   expect_false(is.na(exclude_parent))
   expect_match(exclude_parent, "half-life")
-  expect_equal(d_res_x$exclude[d_res_x$PPTESTCD %in% "ratio.aucinf.obs"], exclude_parent)
+  expect_equal(
+    d_res_x$exclude[d_res_x$PPTESTCD %in% "ratio.aucinf.obs"],
+    sprintf("Reference aucinf.obs (Analyte=parent, 0-Inf): %s", exclude_parent)
+  )
   expect_true(is.na(d_res_x$PPORRES[d_res_x$PPTESTCD %in% "ratio.aucinf.obs"]))
 })
 
@@ -3751,4 +3757,340 @@ test_that("interval_add_secondary() rejects arguments it does not take", {
     class = "pknca_error_unknown_argument",
     regexp = "^Unknown argument\\(s\\) to interval_add_secondary\\(\\): refid\\.$"
   )
+})
+
+# Post-hoc exclusion propagation across secondary links -------------------
+
+test_that("post-hoc exclude_nca_span.ratio() propagates from reference IV interval to oral f.inf.obs", {
+  # Subject 1: IV terminal phase spans 2-8 h with t1/2 ~ 10 h (span.ratio < 2);
+  # oral terminal phase spans 2-48 h with t1/2 ~ 10 h (span.ratio > 2).
+  # Subject 2: both IV and oral have long terminal spans (span.ratio > 2).
+  t_short <- c(0, 1, 2, 4, 8)
+  t_long <- c(0, 1, 2, 4, 8, 16, 32, 48)
+  k <- log(2) / 10
+  d_conc_f <-
+    rbind(
+      data.frame(subject = 1, treatment = "iv", time = t_short, conc = 100 * exp(-k * t_short)),
+      data.frame(
+        subject = 1, treatment = "oral", time = t_long,
+        conc = c(0, 20, 25 * exp(-k * (t_long[-(1:2)] - 2)))
+      ),
+      data.frame(subject = 2, treatment = "iv", time = t_long, conc = 100 * exp(-k * t_long)),
+      data.frame(
+        subject = 2, treatment = "oral", time = t_long,
+        conc = c(0, 30, 40 * exp(-k * (t_long[-(1:2)] - 2)))
+      )
+    )
+  d_dose_f <-
+    expand.grid(subject = 1:2, treatment = c("iv", "oral"), stringsAsFactors = FALSE)
+  d_dose_f$time <- 0
+  d_dose_f$dose <- 100
+  d_dose_f$route <- ifelse(d_dose_f$treatment == "iv", "intravascular", "extravascular")
+
+  intervals_f <-
+    interval_add_secondary(
+      data.frame(
+        treatment = c("iv", "oral"),
+        start = 0, end = Inf,
+        half.life = TRUE, span.ratio = TRUE, aucinf.obs = TRUE, aucpext.inf.obs = TRUE
+      ),
+      param = "f.inf.obs",
+      reference = data.frame(treatment = "iv")
+    )
+  o_data_f <-
+    PKNCAdata(
+      PKNCAconc(d_conc_f, conc ~ time | treatment + subject),
+      PKNCAdose(d_dose_f, dose ~ time | treatment + subject, route = "route"),
+      intervals = intervals_f
+    )
+  res <- pk.nca(o_data_f)
+  d_before <- as.data.frame(res)
+
+  # Confirm fixture setup: only subject 1 IV has span.ratio < 2; both f.inf.obs
+  # are calculated and unexcluded before exclude().
+  expect_lt(
+    d_before$PPORRES[d_before$subject == 1 & d_before$treatment == "iv" & d_before$PPTESTCD == "span.ratio"],
+    2
+  )
+  expect_gt(
+    d_before$PPORRES[d_before$subject == 1 & d_before$treatment == "oral" & d_before$PPTESTCD == "span.ratio"],
+    2
+  )
+  expect_gt(
+    d_before$PPORRES[d_before$subject == 2 & d_before$treatment == "iv" & d_before$PPTESTCD == "span.ratio"],
+    2
+  )
+  expect_equal(
+    d_before$exclude[d_before$PPTESTCD == "f.inf.obs"],
+    c(NA_character_, NA_character_)
+  )
+
+  res_excl <- exclude(res, FUN = exclude_nca_span.ratio())
+  d_after <- as.data.frame(res_excl)
+
+  # Subject 1 IV aucinf.obs is excluded; subject 1 oral aucinf.obs stays unexcluded
+  expect_equal(
+    d_after$exclude[d_after$subject == 1 & d_after$treatment == "iv" & d_after$PPTESTCD == "aucinf.obs"],
+    "span.ratio < 2"
+  )
+  expect_true(
+    is.na(d_after$exclude[d_after$subject == 1 & d_after$treatment == "oral" & d_after$PPTESTCD == "aucinf.obs"])
+  )
+  # Subject 1 oral f.inf.obs is excluded with a reason naming the IV reference
+  expect_equal(
+    d_after$exclude[d_after$subject == 1 & d_after$treatment == "oral" & d_after$PPTESTCD == "f.inf.obs"],
+    "Reference aucinf.obs (treatment=iv, 0-Inf): span.ratio < 2"
+  )
+  # Subject 2 oral f.inf.obs stays unexcluded
+  expect_true(
+    is.na(d_after$exclude[d_after$subject == 2 & d_after$treatment == "oral" & d_after$PPTESTCD == "f.inf.obs"])
+  )
+
+  # summary() excludes subject 1's f.inf.obs and summarizes only subject 2's
+  s_after <- as.data.frame(summary(res_excl))
+  s_oral <- s_after[s_after$treatment == "oral", ]
+  f_s2 <- d_after$PPORRES[d_after$subject == 2 & d_after$treatment == "oral" & d_after$PPTESTCD == "f.inf.obs"]
+  expect_equal(s_oral$f.inf.obs, sprintf("%.3f, n=1", f_s2))
+
+  # Single-subject case: when the sole subject's f.inf.obs is excluded, summary()
+  # reports NC rather than the excluded value
+  res_s1 <- dplyr::filter(res, subject == 1)
+  res_s1_excl <- exclude(res_s1, FUN = exclude_nca_span.ratio())
+  expect_equal(
+    as.data.frame(summary(res_s1_excl))$f.inf.obs[as.data.frame(summary(res_s1_excl))$treatment == "oral"],
+    "NC"
+  )
+
+  # Repeated exclude() calls are idempotent and append distinct new reasons cleanly
+  res_excl_twice <- exclude(res_excl, FUN = exclude_nca_span.ratio())
+  expect_equal(
+    as.data.frame(res_excl_twice)$exclude[
+      as.data.frame(res_excl_twice)$subject == 1 &
+        as.data.frame(res_excl_twice)$treatment == "oral" &
+        as.data.frame(res_excl_twice)$PPTESTCD == "f.inf.obs"
+    ],
+    "Reference aucinf.obs (treatment=iv, 0-Inf): span.ratio < 2"
+  )
+  res_excl_two_rules <- exclude(res_excl, FUN = exclude_nca_max.aucinf.pext(1))
+  expect_equal(
+    as.data.frame(res_excl_two_rules)$exclude[
+      as.data.frame(res_excl_two_rules)$subject == 1 &
+        as.data.frame(res_excl_two_rules)$treatment == "oral" &
+        as.data.frame(res_excl_two_rules)$PPTESTCD == "f.inf.obs"
+    ],
+    "Reference aucinf.obs (treatment=iv, 0-Inf): span.ratio < 2; aucpext > 1; Reference aucinf.obs (treatment=iv, 0-Inf): aucpext > 1"
+  )
+})
+
+test_that("post-hoc exclusions propagate from plasma aucinf.obs to urine clr.inf.obs", {
+  t_short <- c(0, 1, 2, 4, 8)
+  k <- log(2) / 10
+  d_conc_clr <-
+    rbind(
+      data.frame(subject = 1, PCSPEC = "plasma", time = t_short, conc = 100 * exp(-k * t_short), vol = NA_real_),
+      data.frame(subject = 1, PCSPEC = "urine", time = c(0, 4), conc = c(5, 3), vol = c(100, 150))
+    )
+  o_conc_clr <- PKNCAconc(d_conc_clr, conc ~ time | PCSPEC + subject, volume = "vol")
+
+  # Explicit linkage via interval_add_secondary()
+  intervals_clr <-
+    interval_add_secondary(
+      data.frame(
+        PCSPEC = c("plasma", "urine"),
+        start = 0, end = Inf,
+        half.life = c(TRUE, FALSE),
+        span.ratio = c(TRUE, FALSE),
+        aucinf.obs = c(TRUE, FALSE),
+        ae = c(FALSE, TRUE)
+      ),
+      param = "clr.inf.obs",
+      reference = data.frame(PCSPEC = "plasma")
+    )
+  res_exp <- pk.nca(PKNCAdata(o_conc_clr, intervals = intervals_clr))
+  res_exp_excl <- exclude(res_exp, FUN = exclude_nca_span.ratio())
+  d_exp <- as.data.frame(res_exp_excl)
+
+  expect_equal(
+    d_exp$exclude[d_exp$PCSPEC == "plasma" & d_exp$PPTESTCD == "aucinf.obs"],
+    "span.ratio < 2"
+  )
+  expect_true(is.na(d_exp$exclude[d_exp$PCSPEC == "urine" & d_exp$PPTESTCD == "ae"]))
+  expect_equal(
+    d_exp$exclude[d_exp$PCSPEC == "urine" & d_exp$PPTESTCD == "clr.inf.obs"],
+    "Reference aucinf.obs (PCSPEC=plasma, 0-Inf): span.ratio < 2"
+  )
+
+  # Manual mask exclusion on plasma aucinf.obs also propagates to clr.inf.obs
+  mask_plasma_auc <- res_exp$result$PCSPEC == "plasma" & res_exp$result$PPTESTCD == "aucinf.obs"
+  res_mask <- exclude(res_exp, reason = "Unreliable plasma tail", mask = mask_plasma_auc)
+  expect_equal(
+    as.data.frame(res_mask)$exclude[as.data.frame(res_mask)$PPTESTCD == "clr.inf.obs"],
+    "Reference aucinf.obs (PCSPEC=plasma, 0-Inf): Unreliable plasma tail"
+  )
+
+  # Automatic linkage (no _ref column in user intervals) also propagates
+  intervals_auto <-
+    data.frame(
+      PCSPEC = "urine", start = 0, end = Inf,
+      ae = TRUE, clr.inf.obs = TRUE
+    )
+  res_auto <- suppressMessages(pk.nca(PKNCAdata(o_conc_clr, intervals = intervals_auto)))
+  res_auto_excl <- exclude(res_auto, FUN = exclude_nca_span.ratio())
+  expect_equal(
+    as.data.frame(res_auto_excl)$exclude[as.data.frame(res_auto_excl)$PPTESTCD == "clr.inf.obs"],
+    "Reference aucinf.obs (PCSPEC=plasma, 0-Inf): span.ratio < 2"
+  )
+
+  # Interval-AUC renal clearance (clr.int.inf.obs) is not excluded when
+  # exclude_nca_span.ratio() leaves plasma aucint.inf.obs unexcluded
+  intervals_int <-
+    interval_add_secondary(
+      data.frame(
+        PCSPEC = c("plasma", "urine"),
+        start = 0, end = 12,
+        half.life = c(TRUE, FALSE),
+        span.ratio = c(TRUE, FALSE),
+        aucint.inf.obs = c(TRUE, FALSE),
+        ae = c(FALSE, TRUE)
+      ),
+      param = "clr.int.inf.obs",
+      reference = data.frame(PCSPEC = "plasma")
+    )
+  res_int <- suppressWarnings(pk.nca(PKNCAdata(o_conc_clr, intervals = intervals_int)))
+  res_int_excl <- exclude(res_int, FUN = exclude_nca_span.ratio())
+  d_int <- as.data.frame(res_int_excl)
+  expect_equal(
+    d_int$exclude[d_int$PCSPEC == "plasma" & d_int$PPTESTCD == "half.life"],
+    "span.ratio < 2"
+  )
+  expect_true(is.na(d_int$exclude[d_int$PCSPEC == "plasma" & d_int$PPTESTCD == "aucint.inf.obs"]))
+  expect_true(is.na(d_int$exclude[d_int$PCSPEC == "urine" & d_int$PPTESTCD == "clr.int.inf.obs"]))
+})
+
+test_that("post-hoc exclusion propagation handles ref_vary, no-op exclude(), and filtered results", {
+  # Crossover with ref_vary = "period": oral in period 2 references IV in period 1
+  intervals_f <-
+    interval_add_secondary(
+      intervals_period, param = "f.inf.obs", reference = data.frame(treatment = "iv"),
+      ref_vary = "period"
+    )
+  o_data_p <-
+    PKNCAdata(
+      o_conc_period, o_dose_period, intervals = intervals_f,
+      options = list(auc.method = "linear")
+    )
+  res_p <- pk.nca(o_data_p)
+  mask_iv_s1 <-
+    res_p$result$subject == 1 &
+    res_p$result$treatment == "iv" &
+    res_p$result$PPTESTCD == "aucinf.obs"
+  res_p_excl <- exclude(res_p, reason = "Bad IV fit", mask = mask_iv_s1)
+  d_p <- as.data.frame(res_p_excl)
+  expect_equal(
+    d_p$exclude[d_p$subject == 1 & d_p$treatment == "oral" & d_p$PPTESTCD == "f.inf.obs"],
+    "Reference aucinf.obs (treatment=iv, period=1, 0-Inf): Bad IV fit"
+  )
+  expect_true(
+    is.na(d_p$exclude[d_p$subject == 2 & d_p$treatment == "oral" & d_p$PPTESTCD == "f.inf.obs"])
+  )
+
+  # Filtering out the reference interval before exclude() does not error
+  res_oral_only <- dplyr::filter(res_p, treatment == "oral")
+  expect_no_error(res_oral_excl <- exclude(res_oral_only, reason = "None", mask = rep(FALSE, nrow(res_oral_only$result))))
+  expect_true(all(is.na(as.data.frame(res_oral_excl)$exclude)))
+
+  # When a reference was already excluded during pk.nca(), a no-op exclude()
+  # neither duplicates the reason nor invalidates provenance
+  d_conc_x <- data.frame(
+    subject = 1,
+    PCSPEC = rep(c("plasma", "urine"), times = c(3, 2)),
+    time = c(0, 2, 4, 0, 6),
+    conc = c(10, 8, 7, 2, 1),
+    vol = c(NA, NA, NA, 100, 150)
+  )
+  intervals_x <- data.frame(
+    PCSPEC = c("plasma", "urine"),
+    start = 0, end = 6,
+    interval_id = c("plasma06", NA),
+    aucinf.obs = c(TRUE, FALSE),
+    ae = c(FALSE, TRUE),
+    clr.inf.obs = c(FALSE, TRUE),
+    clr.inf.obs_ref = c(NA, "plasma06")
+  )
+  res_x <- suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_x, conc ~ time | PCSPEC + subject, volume = "vol"),
+    intervals = intervals_x,
+    options = list(auc.method = "linear")
+  )))
+  res_x_noop <- exclude(res_x, reason = "Nothing", mask = rep(FALSE, nrow(res_x$result)))
+  expect_equal(as.data.frame(res_x_noop)$exclude, as.data.frame(res_x)$exclude)
+  expect_true(checkProvenance(res_x_noop))
+
+  # With frac_unbound, excluding a reference row in total concentration affects
+  # only total concentration's secondary result and leaves unbound untouched
+  d_conc_fu <-
+    rbind(
+      data.frame(subject = 1, treatment = "iv", time = c(0, 1, 2, 4, 8), conc = c(100, 70, 50, 25, 12.5), fu = 0.2),
+      data.frame(subject = 1, treatment = "oral", time = c(0, 1, 2, 4, 8), conc = c(0, 20, 30, 15, 7.5), fu = 0.2)
+    )
+  d_dose_fu <- data.frame(subject = 1, treatment = c("iv", "oral"), time = 0, dose = 100)
+  intervals_fu <-
+    interval_add_secondary(
+      data.frame(treatment = c("iv", "oral"), start = 0, end = Inf, auclast = TRUE),
+      param = "f.last",
+      reference = data.frame(treatment = "iv")
+    )
+  res_fu <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_fu, conc ~ time | treatment + subject, frac_unbound = "fu"),
+    PKNCAdose(d_dose_fu, dose ~ time | treatment + subject),
+    intervals = intervals_fu
+  ))
+  mask_total_iv <-
+    res_fu$result$frac_unbound == "total concentration" &
+    res_fu$result$treatment == "iv" &
+    res_fu$result$PPTESTCD == "auclast"
+  res_fu_excl <- exclude(res_fu, reason = "Bad total IV", mask = mask_total_iv)
+  d_fu <- as.data.frame(res_fu_excl)
+  expect_equal(
+    d_fu$exclude[d_fu$frac_unbound == "total concentration" & d_fu$PPTESTCD == "f.last"],
+    "Reference auclast (treatment=iv, 0-Inf): Bad total IV"
+  )
+  expect_true(
+    is.na(d_fu$exclude[d_fu$frac_unbound == "unbound concentration" & d_fu$PPTESTCD == "f.last"])
+  )
+})
+
+test_that("secondary reference exclusion helpers handle degenerate inputs", {
+  expect_equal(secondary_format_ref_exclude("aucinf.obs", "0-Inf", NA_character_), character(0))
+  expect_equal(secondary_format_ref_exclude("aucinf.obs", "0-Inf", ""), character(0))
+  expect_equal(secondary_format_ref_exclude("aucinf.obs", "0-Inf", NULL), character(0))
+  expect_equal(
+    secondary_format_ref_exclude("aucinf.obs", "treatment=iv, 0-Inf", "a; b; a"),
+    c(
+      "Reference aucinf.obs (treatment=iv, 0-Inf): a",
+      "Reference aucinf.obs (treatment=iv, 0-Inf): b"
+    )
+  )
+
+  # Empty results and missing links return the object unchanged
+  empty_obj <- PKNCAresults(
+    result = data.frame(
+      subject = numeric(0), start = numeric(0), end = numeric(0),
+      PPTESTCD = character(0), PPORRES = numeric(0), exclude = character(0)
+    ),
+    data = list(),
+    exclude = "exclude"
+  )
+  expect_identical(propagate_secondary_exclusions(empty_obj), empty_obj)
+  empty_obj$secondary_links <- list(list(
+    param = "f.inf.obs",
+    own_group = data.frame(subject = 1),
+    own_start = 0, own_end = Inf,
+    ref_group = data.frame(subject = 1),
+    ref_start = 0, ref_end = Inf,
+    ref_targets = "aucinf.obs",
+    ref_label = "0-Inf",
+    group_cols = "subject"
+  ))
+  expect_identical(propagate_secondary_exclusions(empty_obj), empty_obj)
 })

@@ -268,10 +268,18 @@ pk_nca_frac_unbound <- function(data, verbose) {
       data_calc = data_unbound_calc,
       verbose = verbose
     )
-  dplyr::bind_rows(
-    results_total,
+  results_unbound_labeled <-
     pk_nca_add_frac_unbound_group(results = results_unbound, label = "unbound concentration")
-  )
+  combined <- dplyr::bind_rows(results_total, results_unbound_labeled)
+  links <-
+    c(
+      attr(results_total, "secondary_links", exact = TRUE),
+      attr(results_unbound_labeled, "secondary_links", exact = TRUE)
+    )
+  if (length(links) > 0) {
+    attr(combined, "secondary_links") <- links
+  }
+  combined
 }
 
 #' Concentration representation used for the frac_unbound checks
@@ -379,11 +387,24 @@ pk_nca_keep_unbound_intervals <- function(splitdata, sparse) {
 #' Keeps the class of `results` (a tibble stays a tibble).
 #' @keywords Internal
 #' @noRd
+secondary_link_add_frac_unbound <- function(link, label) {
+  link$own_group$frac_unbound <- label
+  link$ref_group$frac_unbound <- label
+  link$group_cols <- c("frac_unbound", link$group_cols)
+  link
+}
+
 pk_nca_add_frac_unbound_group <- function(results, label) {
   if (nrow(results) == 0) {
     return(results)
   }
-  tibble::add_column(results, frac_unbound = rep(label, nrow(results)), .before = 1)
+  links <- attr(results, "secondary_links", exact = TRUE)
+  ret <- tibble::add_column(results, frac_unbound = rep(label, nrow(results)), .before = 1)
+  if (length(links) > 0) {
+    attr(ret, "secondary_links") <-
+      lapply(X = links, FUN = secondary_link_add_frac_unbound, label = label)
+  }
+  ret
 }
 
 #' Convert the grouping info and list of results for each group into a results

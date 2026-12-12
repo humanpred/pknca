@@ -1163,18 +1163,25 @@ clear_orphan_ref_pointers <- function(intervals) {
   intervals
 }
 
-# The single result value of `param` for one instance.  Returns
-# list(value, exclude, n) with n the number of matching rows; the caller decides
-# what n != 1 means.
-secondary_lookup <- function(results, group_values, start, end, param, group_cols) {
+# Row indices of `results` matching `param`, `start`, `end`, and `group_values`
+# across `group_cols`.
+secondary_lookup_idx <- function(results, group_values, start, end, param, group_cols) {
   m <- results$PPTESTCD %in% param & results$start %in% start & results$end %in% end
   for (col in group_cols) {
     m <- m & (results[[col]] %in% group_values[[col]])
   }
-  idx <- which(m)
+  which(m)
+}
+
+# The single result value of `param` for one instance.  Returns
+# list(value, exclude, n) with n the number of matching rows; the caller decides
+# what n != 1 means.
+secondary_lookup <- function(results, group_values, start, end, param, group_cols,
+                             exclude_col = "exclude") {
+  idx <- secondary_lookup_idx(results, group_values, start, end, param, group_cols)
   list(
     value = if (length(idx) == 1) results$PPORRES[idx] else NA_real_,
-    exclude = if (length(idx) == 1) results$exclude[idx] else NA_character_,
+    exclude = if (length(idx) == 1) results[[exclude_col]][idx] else NA_character_,
     n = length(idx)
   )
 }
@@ -1237,10 +1244,10 @@ secondary_template <- function(results, mask, group_values, result_group_cols) {
   ][1, , drop = FALSE]
 }
 
-# "Reference interval: PCSPEC=plasma, 0-24" -- how the reference differs from
-# the requesting interval's own values, and its times.  The interval_id is tracking information
-# rather than part of the analysis method, so it is not part of PPANMETH.
-secondary_ppanmeth <- function(override_cols, own_group, ref_group, ref_start, ref_end) {
+# Short description of a reference interval relative to the requesting
+# interval:  differing group column values and the reference interval times,
+# e.g. "PCSPEC=plasma, 0-24" or "0-24".
+secondary_ref_label <- function(override_cols, own_group, ref_group, ref_start, ref_end) {
   differing <-
     override_cols[
       vapply(
@@ -1254,7 +1261,118 @@ secondary_ppanmeth <- function(override_cols, own_group, ref_group, ref_start, r
       if (length(differing) > 0) name_value_text(ref_group[differing]),
       sprintf("%s-%s", format(ref_start), format(ref_end))
     )
-  sprintf("Reference interval: %s", paste(details, collapse = ", "))
+  paste(details, collapse = ", ")
+}
+
+# "Reference interval: PCSPEC=plasma, 0-24" -- how the reference differs from
+# the requesting interval's own values, and its times.  The interval_id is tracking information
+# rather than part of the analysis method, so it is not part of PPANMETH.
+secondary_ppanmeth <- function(override_cols, own_group, ref_group, ref_start, ref_end) {
+  sprintf(
+    "Reference interval: %s",
+    secondary_ref_label(override_cols, own_group, ref_group, ref_start, ref_end)
+  )
+}
+
+# Format exclusion reason(s) carried from one referenced parameter, prefixing
+# each individual reason with the referenced parameter and interval label so
+# repeated propagation deduplicates cleanly under combine_exclude_reasons().
+secondary_format_ref_exclude <- function(target, ref_label, exclude) {
+  reasons <- stats::na.omit(as.character(exclude))
+  reasons <- reasons[nzchar(reasons)]
+  if (length(reasons) == 0) {
+    return(character(0))
+  }
+  parts <- unique(unlist(strsplit(reasons, split = "; ", fixed = TRUE)))
+  parts <- parts[nzchar(parts)]
+  if (length(parts) == 0) {
+    return(character(0))
+  }
+  sprintf("Reference %s (%s): %s", target, ref_label, parts)
+}
+
+# Collect formatted exclusion reasons from a link's reference parameter rows in
+# `results`.  Shared by pk_nca_secondary() during pk.nca() and by
+# propagate_secondary_exclusions() after exclude() so both paths format and
+# look up reference exclusions identically.
+secondary_ref_exclusions <- function(results, ref_group, ref_start, ref_end,
+                                     ref_targets, ref_label, group_cols,
+                                     exclude_col = "exclude") {
+  excludes <- character(0)
+  for (target in unique(ref_targets)) {
+    found <-
+      secondary_lookup(
+        results, ref_group, ref_start, ref_end, target, group_cols,
+        exclude_col = exclude_col
+      )
+    if (found$n == 1) {
+      excludes <-
+        c(
+          excludes,
+          secondary_format_ref_exclude(target, ref_label, found$exclude)
+        )
+    }
+  }
+  excludes
+}
+
+# Propagate exclusions from reference parameters to the secondary parameter
+# rows that reference them, repeating until a fixed point for chained links.
+propagate_secondary_exclusions <- function(object) {
+  links <- object$secondary_links
+  if (length(links) == 0) {
+    return(object)
+  }
+  dataname <- getDataName(object)
+  results <- object[[dataname]]
+  exclude_col <- object$columns$exclude
+  if (nrow(results) == 0 || is.null(exclude_col) || !(exclude_col %in% names(results))) {
+    return(object)
+  }
+  repeat {
+    changed <- FALSE
+    for (link in links) {
+      if (!all(link$group_cols %in% names(results))) {
+        next
+      }
+      own_idx <-
+        secondary_lookup_idx(
+          results, link$own_group, link$own_start, link$own_end,
+          link$param, link$group_cols
+        )
+      if (length(own_idx) == 0) {
+        next
+      }
+      ref_excludes <-
+        secondary_ref_exclusions(
+          results = results,
+          ref_group = link$ref_group,
+          ref_start = link$ref_start,
+          ref_end = link$ref_end,
+          ref_targets = link$ref_targets,
+          ref_label = link$ref_label,
+          group_cols = link$group_cols,
+          exclude_col = exclude_col
+        )
+      if (length(ref_excludes) == 0) {
+        next
+      }
+      for (idx in own_idx) {
+        current <- results[[exclude_col]][idx]
+        current_nonempty <- if (is.na(current) || !nzchar(current)) NULL else current
+        updated <- combine_exclude_reasons(c(current_nonempty, ref_excludes), NULL)
+        if (!identical(updated, current)) {
+          results[[exclude_col]][idx] <- updated
+          changed <- TRUE
+        }
+      }
+    }
+    if (!changed) {
+      break
+    }
+  }
+  object[[dataname]] <- results
+  object
 }
 
 stop_secondary_ambiguous <- function(param, target, group_values) {
@@ -1347,6 +1465,7 @@ pk_nca_secondary <- function(results, data_calc) {
   # parameter:  one warning per parameter is raised for all of them together.
   auto_reasons <- list()
   new_rows <- list()
+  resolved_links <- list()
   for (i in which(present)) {
     p <- params[i]
     rc <- ref_cols[i]
@@ -1478,6 +1597,15 @@ pk_nca_secondary <- function(results, data_calc) {
         # An automatic link whose reference is ambiguous has no reference group
         # to read values from.
         ref_formals <- if (is.null(failed_reason)) names(info$ref_args) else character(0)
+        ref_label <-
+          if (is.null(ref_group)) {
+            NULL
+          } else {
+            secondary_ref_label(
+              unique(c(override_cols, names(entry_override), free_cols)), own_group, ref_group,
+              current_intervals$start[ref_row_k], current_intervals$end[ref_row_k]
+            )
+          }
         for (formal in ref_formals) {
           found <-
             secondary_lookup(
@@ -1501,7 +1629,37 @@ pk_nca_secondary <- function(results, data_calc) {
               )
           }
           inputs[[formal]] <- found$value
-          excludes <- c(excludes, found$exclude)
+        }
+        if (length(ref_formals) > 0) {
+          ref_targets <- unique(unname(info$ref_args))
+          excludes <-
+            c(
+              excludes,
+              secondary_ref_exclusions(
+                results = results,
+                ref_group = ref_group,
+                ref_start = current_intervals$start[ref_row_k],
+                ref_end = current_intervals$end[ref_row_k],
+                ref_targets = ref_targets,
+                ref_label = ref_label,
+                group_cols = result_group_cols
+              )
+            )
+          if (is.null(failed_reason)) {
+            resolved_links[[length(resolved_links) + 1L]] <-
+              list(
+                param = p,
+                own_group = own_group,
+                own_start = current_intervals$start[r],
+                own_end = current_intervals$end[r],
+                ref_group = ref_group,
+                ref_start = current_intervals$start[ref_row_k],
+                ref_end = current_intervals$end[ref_row_k],
+                ref_targets = ref_targets,
+                ref_label = ref_label,
+                group_cols = result_group_cols
+              )
+          }
         }
         if (is.null(failed_reason)) {
           value <- do.call(info$fun, inputs)
@@ -1523,13 +1681,10 @@ pk_nca_secondary <- function(results, data_calc) {
         template$PPTESTCD <- p
         template$PPORRES <- value
         template$PPANMETH <-
-          if (is.null(ref_group)) {
+          if (is.null(ref_label)) {
             NA_character_
           } else {
-            secondary_ppanmeth(
-              unique(c(override_cols, names(entry_override), free_cols)), own_group, ref_group,
-              current_intervals$start[ref_row_k], current_intervals$end[ref_row_k]
-            )
+            sprintf("Reference interval: %s", ref_label)
           }
         template$exclude <- excl
         new_rows[[length(new_rows) + 1L]] <- template
@@ -1593,7 +1748,11 @@ pk_nca_secondary <- function(results, data_calc) {
       class = "pknca_warning_secondary_auto_reference"
     )
   }
-  if (length(new_rows) == 0) results else dplyr::bind_rows(results, new_rows)
+  ret <- if (length(new_rows) == 0) results else dplyr::bind_rows(results, new_rows)
+  if (length(resolved_links) > 0) {
+    attr(ret, "secondary_links") <- resolved_links
+  }
+  ret
 }
 
 # Authoring the linkage ---------------------------------------------------

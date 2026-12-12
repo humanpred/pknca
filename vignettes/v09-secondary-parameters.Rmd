@@ -614,7 +614,10 @@ kable(
 ```
 
 This is the property that post-hoc division of a results table does not have:
-an excluded input cannot quietly become a reported clearance.
+an excluded input cannot quietly become a reported clearance.  Exclusions
+applied afterward with `exclude()` (such as `exclude_nca_span.ratio()` or
+`exclude_nca_max.aucinf.pext()`) propagate across links the same way, adding a
+reason that names the reference parameter and interval.
 
 # Units that differ between the two profiles
 
@@ -828,10 +831,6 @@ support a link.
 * The CDISC `PPTESTCD` of a ratio or a metabolite ratio other than the six
   existing ratios is its name until a controlled-terminology code is
   confirmed.
-* `exclude()` and the `exclude_nca_*()` functions work on a finished
-  `PKNCAresults` and cannot reach across groups, so an exclusion applied after
-  the calculation does not propagate along a link the way one set during the
-  calculation does.
 
 # See also
 
