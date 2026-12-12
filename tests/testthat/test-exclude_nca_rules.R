@@ -57,6 +57,18 @@ test_that("pknca_exclude_rules gives arguments, defaults, and options", {
   expect_equal(adj_r_squared$arguments[[1]]$default, "0.9")
   expect_equal(adj_r_squared$options[[1]], character())
 
+  tobit_res <- get_rule("exclude_nca_max.hl.tobit.residual")
+  expect_equal(tobit_res$arguments[[1]]$default, "NA")
+  expect_true(tobit_res$callable_with_defaults)
+  expect_equal(tobit_res$options[[1]], character())
+  expect_equal(tobit_res$affected_parameters[[1]], sort(get.parameter.deps("half.life")))
+
+  adj_tobit_res <- get_rule("exclude_nca_max.hl.adj.tobit.residual")
+  expect_equal(adj_tobit_res$arguments[[1]]$default, "NA")
+  expect_true(adj_tobit_res$callable_with_defaults)
+  expect_equal(adj_tobit_res$options[[1]], character())
+  expect_equal(adj_tobit_res$affected_parameters[[1]], sort(get.parameter.deps("half.life")))
+
   # Rules that need an argument have no defaults to describe
   by_param <- get_rule("exclude_nca_by_param")
   expect_equal(by_param$arguments[[1]]$argument, c("parameter", "min_thr", "max_thr", "affected_parameters"))
@@ -156,19 +168,25 @@ excluded_on_fixture <- function(rule_fun, fixture, rule) {
 test_that("each rule created with its defaults excludes exactly its listed parameters", {
   rules <- pknca_exclude_rules()
   fixture <- exclude_rules_fixture()
+  # Rules whose default threshold is NA intentionally exclude nothing by default
+  default_noop_rules <- c("exclude_nca_max.hl.tobit.residual", "exclude_nca_max.hl.adj.tobit.residual")
   for (idx in which(rules$callable_with_defaults)) {
-    rule_fun <- getExportedValue("PKNCA", rules$rule[idx])()
-    expect_equal(excluded_on_fixture(rule_fun, fixture, rules$rule[idx]), rules$affected_parameters[[idx]], info = rules$rule[idx])
+    rule_name <- rules$rule[idx]
+    rule_fun <- getExportedValue("PKNCA", rule_name)()
+    expected <- if (rule_name %in% default_noop_rules) character() else rules$affected_parameters[[idx]]
+    expect_equal(excluded_on_fixture(rule_fun, fixture, rule_name), expected, info = rule_name)
   }
 })
 
 test_that("every rule's affected-parameter attribute is what it excludes", {
-  # Rules that need arguments are created with them here, so that every
-  # registered rule is checked
+  # Rules that need arguments (or default to NA) are given thresholds here, so
+  # that every registered rule is checked
   arguments <-
     list(
       exclude_nca_by_param = list(parameter = "span.ratio", min_thr = 2, affected_parameters = c("span.ratio", "half.life")),
-      exclude_nca_count_conc_measured = list(min_count = 3)
+      exclude_nca_count_conc_measured = list(min_count = 3),
+      exclude_nca_max.hl.tobit.residual = list(max.hl.tobit.residual = 1),
+      exclude_nca_max.hl.adj.tobit.residual = list(max.hl.adj.tobit.residual = 1)
     )
   fixture <- exclude_rules_fixture()
   registered <- names(get("exclude_rules", envir = .PKNCAEnv))

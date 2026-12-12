@@ -4,6 +4,23 @@
 #'   `pknca_affected_parameters` attribute lists the parameters it can exclude,
 #'   and its `pknca_options` attribute lists the [PKNCA.options()] entries its
 #'   thresholds came from (see [pknca_exclude_rules()]).
+#' @section Half-life fit rules:
+#'
+#'   The half-life goodness-of-fit rules check that the results were fitted with
+#'   the matching half-life method (`hl_method` in [PKNCA.options()]):
+#'
+#'   * `exclude_nca_min.hl.r.squared()` and `exclude_nca_min.hl.adj.r.squared()`
+#'     apply to log-linear half-life results and raise
+#'     `pknca_error_exclude_halflife_method_mismatch` if the results contain
+#'     Tobit-only half-life parameters (`tobit.residual`, `adj.tobit.residual`,
+#'     or `lambda.z.n.points.blq`).
+#'   * `exclude_nca_max.hl.tobit.residual()` and
+#'     `exclude_nca_max.hl.adj.tobit.residual()` apply to Tobit half-life results
+#'     and raise `pknca_error_exclude_halflife_method_mismatch` if the results
+#'     contain log-linear half-life parameters (`r.squared` or `adj.r.squared`).
+#'     Their default threshold is `NA`, which excludes nothing.
+#'   * Results without half-life parameters raise no error and are left
+#'     unchanged.
 #' @section Tmax coverage:
 #'
 #'   `exclude_nca_tmax_coverage()` compares each subject's samples with the
@@ -203,6 +220,70 @@ exclude_nca_halflife_dependent <- function(FUN) {
   )
 }
 
+# Parameters (with their deprecated names) that only a Tobit or only a
+# log-linear half-life fit reports.
+exclude_nca_halflife_method_params <- function() {
+  tobit <- c("tobit.residual", "adj.tobit.residual", "lambda.z.n.points.blq")
+  log_linear <- c("r.squared", "adj.r.squared")
+  list(
+    tobit = unique(unlist(lapply(X = tobit, FUN = parameter_and_deprecated_names))),
+    "log-linear" = unique(unlist(lapply(X = log_linear, FUN = parameter_and_deprecated_names)))
+  )
+}
+
+# Abort when the half-life method found in one group's results slice `x`
+# disagrees with `expected_method`.  A slice without half-life fit rows, or
+# with both parameter sets, is not rejected.
+exclude_nca_check_halflife_method <- function(x, expected_method, rule_name, suggested_rules) {
+  params <- exclude_nca_halflife_method_params()
+  has_tobit <- any(x$PPTESTCD %in% params$tobit)
+  has_log_linear <- any(x$PPTESTCD %in% params[["log-linear"]])
+  actual_method <-
+    if (has_tobit && !has_log_linear) {
+      "tobit"
+    } else if (has_log_linear && !has_tobit) {
+      "log-linear"
+    } else {
+      NA_character_
+    }
+  if (!is.na(actual_method) && !identical(actual_method, expected_method)) {
+    method_label <- c("log-linear" = "log-linear", "tobit" = "Tobit")
+    rlang::abort(
+      sprintf(
+        "%s() applies to %s half-life results, but these results were fitted with the %s method; use %s instead.",
+        rule_name,
+        method_label[[expected_method]],
+        method_label[[actual_method]],
+        suggested_rules
+      ),
+      class = "pknca_error_exclude_halflife_method_mismatch",
+      rule = rule_name,
+      expected_method = expected_method,
+      actual_method = actual_method
+    )
+  }
+  invisible(NULL)
+}
+
+# Wrap a half-life exclusion function so that it rejects results fitted with the
+# other half-life method while preserving its self-description attributes.
+exclude_nca_halflife_method <- function(FUN, expected_method, rule_name, suggested_rules) {
+  ret_fun <- function(x, ...) {
+    exclude_nca_check_halflife_method(
+      x = x,
+      expected_method = expected_method,
+      rule_name = rule_name,
+      suggested_rules = suggested_rules
+    )
+    FUN(x, ...)
+  }
+  exclude_nca_describe(
+    ret_fun,
+    affected = exclude_nca_affected_parameters(FUN),
+    options = exclude_nca_options_used(FUN)
+  )
+}
+
 #' @eval pknca_rd_exclude_rule("exclude_nca_span.ratio")
 #' @export
 exclude_nca_span.ratio <- function(min.span.ratio) {
@@ -315,12 +396,17 @@ exclude_nca_min.hl.r.squared <- function(min.hl.r.squared) {
   if (missing(min.hl.r.squared)) {
     min.hl.r.squared <- exclude_nca_option("min.hl.r.squared")
   }
-  exclude_nca_halflife_dependent(
-    exclude_nca_by_param(
-      parameter = "r.squared",
-      min_thr = min.hl.r.squared,
-      affected_parameters = get.parameter.deps("half.life")
-    )
+  exclude_nca_halflife_method(
+    exclude_nca_halflife_dependent(
+      exclude_nca_by_param(
+        parameter = "r.squared",
+        min_thr = min.hl.r.squared,
+        affected_parameters = get.parameter.deps("half.life")
+      )
+    ),
+    expected_method = "log-linear",
+    rule_name = "exclude_nca_min.hl.r.squared",
+    suggested_rules = "exclude_nca_max.hl.tobit.residual() or exclude_nca_max.hl.adj.tobit.residual()"
   )
 }
 pknca_register_exclude_rule(
@@ -333,12 +419,17 @@ pknca_register_exclude_rule(
 #' @eval pknca_rd_exclude_rule("exclude_nca_min.hl.adj.r.squared")
 #' @export
 exclude_nca_min.hl.adj.r.squared <- function(min.hl.adj.r.squared = 0.9) {
-  exclude_nca_halflife_dependent(
-    exclude_nca_by_param(
-      parameter = "adj.r.squared",
-      min_thr = min.hl.adj.r.squared,
-      affected_parameters = get.parameter.deps("half.life")
-    )
+  exclude_nca_halflife_method(
+    exclude_nca_halflife_dependent(
+      exclude_nca_by_param(
+        parameter = "adj.r.squared",
+        min_thr = min.hl.adj.r.squared,
+        affected_parameters = get.parameter.deps("half.life")
+      )
+    ),
+    expected_method = "log-linear",
+    rule_name = "exclude_nca_min.hl.adj.r.squared",
+    suggested_rules = "exclude_nca_max.hl.adj.tobit.residual() or exclude_nca_max.hl.tobit.residual()"
   )
 }
 pknca_register_exclude_rule(
@@ -346,6 +437,56 @@ pknca_register_exclude_rule(
   description = "Exclude based on half-life adjusted r-squared",
   arguments =
     c(min.hl.adj.r.squared = "The minimum acceptable adjusted r-squared for half-life (uses 0.9 if not provided).")
+)
+
+#' @eval pknca_rd_exclude_rule("exclude_nca_max.hl.tobit.residual")
+#' @export
+exclude_nca_max.hl.tobit.residual <- function(max.hl.tobit.residual = NA) {
+  checkmate::assert_number(max.hl.tobit.residual, lower = 0, finite = TRUE, na.ok = TRUE)
+  max_thr <- if (is.na(max.hl.tobit.residual)) NULL else max.hl.tobit.residual
+  exclude_nca_halflife_method(
+    exclude_nca_halflife_dependent(
+      exclude_nca_by_param(
+        parameter = "tobit.residual",
+        max_thr = max_thr,
+        affected_parameters = get.parameter.deps("half.life")
+      )
+    ),
+    expected_method = "tobit",
+    rule_name = "exclude_nca_max.hl.tobit.residual",
+    suggested_rules = "exclude_nca_min.hl.r.squared() or exclude_nca_min.hl.adj.r.squared()"
+  )
+}
+pknca_register_exclude_rule(
+  name = "exclude_nca_max.hl.tobit.residual",
+  description = "Exclude based on half-life Tobit residual standard deviation",
+  arguments =
+    c(max.hl.tobit.residual = "The maximum acceptable Tobit residual standard deviation for half-life (NA, the default, excludes nothing).")
+)
+
+#' @eval pknca_rd_exclude_rule("exclude_nca_max.hl.adj.tobit.residual")
+#' @export
+exclude_nca_max.hl.adj.tobit.residual <- function(max.hl.adj.tobit.residual = NA) {
+  checkmate::assert_number(max.hl.adj.tobit.residual, lower = 0, finite = TRUE, na.ok = TRUE)
+  max_thr <- if (is.na(max.hl.adj.tobit.residual)) NULL else max.hl.adj.tobit.residual
+  exclude_nca_halflife_method(
+    exclude_nca_halflife_dependent(
+      exclude_nca_by_param(
+        parameter = "adj.tobit.residual",
+        max_thr = max_thr,
+        affected_parameters = get.parameter.deps("half.life")
+      )
+    ),
+    expected_method = "tobit",
+    rule_name = "exclude_nca_max.hl.adj.tobit.residual",
+    suggested_rules = "exclude_nca_min.hl.adj.r.squared() or exclude_nca_min.hl.r.squared()"
+  )
+}
+pknca_register_exclude_rule(
+  name = "exclude_nca_max.hl.adj.tobit.residual",
+  description = "Exclude based on half-life adjusted Tobit residual standard deviation",
+  arguments =
+    c(max.hl.adj.tobit.residual = "The maximum acceptable adjusted Tobit residual standard deviation for half-life (NA, the default, excludes nothing).")
 )
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_tmax_early")
