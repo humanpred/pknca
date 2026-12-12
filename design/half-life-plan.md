@@ -23,7 +23,7 @@ The dosing route enters the half-life calculation only through the earliest time
 The three dosing routes map onto this boundary through `time.dose` and `duration.dose`, which `PKNCAdose()` always populates and `pk.nca()` passes to `pk.calc.half.life()` for every interval:
 
 - **Extravascular dosing.**  `duration.dose` is `0`, so the boundary is the latest dose time before the interval end (`max(time.dose)`).
-- **IV bolus.**  `duration.dose` is `0`, so the boundary is the latest dose time before the interval end (`max(time.dose)`).
+- **IV bolus.**  `duration.dose` is `0`, so the boundary is the latest dose time before the interval end (`max(time.dose)`).  An intravascular dose given with neither `duration` nor `rate` is a bolus:  `PKNCAdose()` sets its duration to 0.
 - **IV infusion.**  `duration.dose` is the infusion duration (supplied via `duration` or derived from `dose / rate`), so the boundary is the latest infusion end among doses starting before the interval end (`max(time.dose + duration.dose)`).
 
 `allow.tmax.in.half.life` stays route-independent because the two filters serve separate purposes.  The end-of-dose filter excludes observations taken while drug is still entering the body, which cannot belong to the terminal elimination phase.  `allow.tmax.in.half.life` controls whether the observed peak concentration *after* dosing may enter the terminal regression (for example, after an oral dose where absorption slows near Tmax, or after an IV bolus when the first post-dose sample is the observed Cmax).  Keeping the two rules separate avoids route-specific overrides of `allow.tmax.in.half.life` while guaranteeing that no point at or before the end of dosing enters the fit even when `allow.tmax.in.half.life = TRUE`.
