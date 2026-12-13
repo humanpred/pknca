@@ -1925,6 +1925,14 @@ the generated intervals:
 
 ## Bug fixes
 
+* Dose-aware interpolation (`interp.extrap.conc.dose()`, and therefore
+  `pk.calc.aucint*()` and `pk.calc.aumcint*()` with dosing data) now includes a
+  concentration measured at the time of the next dose (the trough) as the
+  right-hand neighbor when interpolating within a dosing interval.  Previously
+  that sample was dropped because its dose count was already incremented, so
+  times between the previous measurement and the next dose were extrapolated
+  (giving 0 for `AUClast`) instead of interpolated.
+
 * Direct calls to `pk.calc.auc()`, `pk.calc.aumc()`, and their `.last`, `.all`,
   and `.inf.*` siblings with a custom `interval` now keep the profile sorted by
   time when `interval[1]` is an observed time (fixing wrong end-point

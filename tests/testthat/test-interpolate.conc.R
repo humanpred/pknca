@@ -1245,3 +1245,113 @@ test_that("interp.extrap.conc.dose() gives NA when no concentration is measured"
   expect_equal(warnings_empty, c("No concentration data given", "No time data given"))
   expect_equal(ret_empty, expected)
 })
+
+test_that("interp.extrap.conc.dose includes the trough measured at the next dose", {
+  # Verifier s01: segment 2..12 log-down from 5 to 2 evaluated at t = 6
+  res_s01 <-
+    interp.extrap.conc.dose(
+      conc = c(0, 10, 5, 2, 12, 6),
+      time = c(0, 1, 2, 12, 13, 14),
+      time.dose = c(0, 12),
+      time.out = 6,
+      auc.type = "AUClast"
+    )
+  expect_equal(as.numeric(res_s01), 3.465724, tolerance = 1e-4)
+  expect_identical(attr(res_s01, "Method"), "Interpolation")
+
+  # Linear interpolation uses the same right-hand trough
+  res_lin <-
+    interp.extrap.conc.dose(
+      conc = c(0, 10, 5, 2, 12, 6),
+      time = c(0, 1, 2, 12, 13, 14),
+      time.dose = c(0, 12),
+      time.out = 6,
+      method = "linear",
+      auc.type = "AUClast"
+    )
+  expect_equal(res_lin, structure(3.8, Method = "Interpolation"))
+
+  # Multiple requested times in the same interval use observed concentrations
+  res_multi <-
+    interp.extrap.conc.dose(
+      conc = c(0, 10, 5, 2, 12, 6),
+      time = c(0, 1, 2, 12, 13, 14),
+      time.dose = c(0, 12),
+      time.out = c(4, 8),
+      auc.type = "AUClast"
+    )
+  expect_equal(
+    as.numeric(res_multi),
+    c(5 * (2 / 5)^0.2, 5 * (2 / 5)^0.6),
+    tolerance = 1e-6
+  )
+  expect_identical(attr(res_multi, "Method"), c("Interpolation", "Interpolation"))
+
+  # BLQ trough at the next dose forms the AUCall triangle (both when it is the
+  # last sample under default conc.blq and when kept mid-profile)
+  res_aucall <-
+    interp.extrap.conc.dose(
+      conc = c(0, 10, 5, 0),
+      time = c(0, 1, 2, 12),
+      time.dose = c(0, 12),
+      time.out = 7,
+      auc.type = "AUCall"
+    )
+  expect_equal(res_aucall, structure(2.5, Method = "Interpolation"))
+  res_aucall_keep <-
+    interp.extrap.conc.dose(
+      conc = c(0, 10, 5, 0, 12, 6),
+      time = c(0, 1, 2, 12, 13, 14),
+      time.dose = c(0, 12),
+      time.out = 7,
+      auc.type = "AUCall",
+      conc.blq = "keep"
+    )
+  expect_equal(res_aucall_keep, structure(2.5, Method = "Interpolation"))
+
+  # IV bolus interval includes the trough at the next dose and excludes predose
+  res_iv <-
+    interp.extrap.conc.dose(
+      conc = c(3, 10, 4, 2, 15, 6),
+      time = c(0, 1, 4, 8, 9, 12),
+      time.dose = c(0, 8),
+      route.dose = "intravascular",
+      duration.dose = 0,
+      time.out = 6,
+      auc.type = "AUClast"
+    )
+  expect_equal(as.numeric(res_iv), 2 * sqrt(2), tolerance = 1e-6)
+  expect_identical(attr(res_iv, "Method"), "Interpolation")
+
+  # Interpolation before the first dose includes the sample at the first dose
+  res_predose <-
+    interp.extrap.conc.dose(
+      conc = c(4, 2, 10),
+      time = c(-2, 0, 1),
+      time.dose = 0,
+      time.out = -1,
+      auc.type = "AUClast"
+    )
+  expect_equal(as.numeric(res_predose), 2 * sqrt(2), tolerance = 1e-6)
+  expect_identical(attr(res_predose, "Method"), "Interpolation")
+
+  # Regression: requesting the exact next-dose time returns the observed trough
+  res_at_dose <-
+    interp.extrap.conc.dose(
+      conc = c(0, 10, 5, 2, 12, 6),
+      time = c(0, 1, 2, 12, 13, 14),
+      time.dose = c(0, 12),
+      time.out = 12,
+      auc.type = "AUClast"
+    )
+  expect_equal(res_at_dose, structure(2, Method = "Observed concentration"))
+
+  # Degenerate single concentration at a dose time
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = 3, time = 0, time.dose = 0, time.out = c(-1, 0),
+      auc.type = "AUClast"
+    ),
+    structure(c(0, 3), Method = c("Before all events", "Observed concentration"))
+  )
+})

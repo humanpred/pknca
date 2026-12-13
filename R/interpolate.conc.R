@@ -510,6 +510,18 @@ interp.extrap.conc.dose <- function(conc, time,
 
 # Dose-aware interpolation/extrapolation functions ####
 
+# Observed concentrations in the dosing interval of `current_idx`, including a
+# sample measured at the next dose time (`dose_count_prev` equals the current
+# `dose_count`).
+iecd_dose_interval_conc <- function(data_all, current_idx) {
+  current_dose <- data_all$dose_count[current_idx]
+  mask <-
+    data_all$conc_event &
+    (data_all$dose_count %in% current_dose |
+      data_all$dose_count_prev %in% current_dose)
+  data_all[mask, c("conc", "time"), drop = FALSE]
+}
+
 # Impossible combinations ####
 iecd_impossible_select <- function(x) {
   x$event_before %in% "output_only" | # Restricted in code
@@ -559,8 +571,7 @@ iecd_interp_select <- function(x) {
         x$event_after %in% "conc_dose")
 }
 iecd_interp_value <- function(data_all, current_idx, ...) {
-  tmp_conc <- data_all[!is.na(data_all$conc) &
-                         data_all$dose_count %in% data_all$dose_count[current_idx],]
+  tmp_conc <- iecd_dose_interval_conc(data_all, current_idx)
   # interp.extrap.conc() rather than interpolate.conc() because the
   # concentrations on both sides of the output time may both be after Tlast (a
   # run of values below the limit of quantification), and that is extrapolation.
@@ -623,9 +634,7 @@ iecd_iv_conc_select <- function(x) {
     x$event_after %in% c("conc_dose", "conc")
 }
 iecd_iv_conc_value <- function(data_all, current_idx, ...) {
-  tmp_conc <- data_all[data_all$conc_event &
-                         (data_all$dose_count %in% data_all$dose_count[current_idx] |
-                            data_all$dose_count_prev %in%  data_all$dose_count[current_idx]),]
+  tmp_conc <- iecd_dose_interval_conc(data_all, current_idx)
   tmp_dose <- data_all[data_all$dose_event &
                          data_all$dose_count %in% data_all$dose_count[current_idx],]
   pk.calc.c0(conc=tmp_conc$conc, time=tmp_conc$time,
@@ -653,10 +662,7 @@ iecd_afteriv_conc_select <- function(x) {
     x$event_after %in% c("conc_dose", "conc")
 }
 iecd_afteriv_conc_value <- function(data_all, current_idx, ...) {
-  tmp_conc <- data_all[data_all$conc_event &
-                         (data_all$dose_count %in% data_all$dose_count[current_idx] |
-                            data_all$dose_count_prev %in%  data_all$dose_count[current_idx]),
-                       c("conc", "time")]
+  tmp_conc <- iecd_dose_interval_conc(data_all, current_idx)
   tmp_dose <- data_all[data_all$dose_event &
                          data_all$dose_count %in% data_all$dose_count[current_idx],]
   tmp_conc <- rbind(

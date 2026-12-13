@@ -2248,3 +2248,75 @@ test_that("pk.nca returns NA with exclude reason for an all-NA subject on aucint
   expect_identical(subj2$PPORRES, rep(NA_real_, 3))
   expect_identical(subj2$exclude, rep("No data for AUC calculation", 3))
 })
+
+test_that("pk.nca aucint interpolates using the trough measured at the next dose", {
+  # Steady-state profile with doses at 0 and 24 and trough measured at 24
+  d_ss <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2, 4, 8, 12, 24),
+    conc = c(3, 10, 8, 5, 3.5, 3.2, 3)
+  )
+  co_ss <- PKNCAconc(d_ss, conc ~ time | subject)
+  do_ss <- PKNCAdose(
+    data.frame(subject = 1, time = c(0, 24), dose = 100),
+    dose ~ time | subject
+  )
+  res_ss <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        co_ss, do_ss,
+        intervals = data.frame(start = 0, end = c(12, 18, 24), aucint.last = TRUE)
+      )
+    )
+  )
+  # Hand calculation (lin up/log down):
+  # [0, 12] = 6.5 + 2/log(10/8) + 6/log(8/5) + 6/log(5/3.5) + 1.2/log(3.5/3.2)
+  expected_0_12 <- 58.44178
+  # Segment [12, 24] log-down from 3.2 to 3 at t = 18: c18 = sqrt(3.2 * 3)
+  c18 <- 3.2 * (3 / 3.2)^((18 - 12) / (24 - 12))
+  expected_12_18 <- (3.2 - c18) * (18 - 12) / log(3.2 / c18)
+  expected_0_18 <- expected_0_12 + expected_12_18
+  # Regression: [0, 24] ends at the next dose time (exact measured trough)
+  expected_0_24 <- expected_0_12 + (3.2 - 3) * (24 - 12) / log(3.2 / 3)
+
+  expect_equal(
+    res_ss$PPORRES[res_ss$end == 12],
+    expected_0_12,
+    tolerance = 1e-3
+  )
+  expect_equal(
+    res_ss$PPORRES[res_ss$end == 18],
+    expected_0_18,
+    tolerance = 1e-3
+  )
+  expect_equal(
+    res_ss$PPORRES[res_ss$end == 24],
+    expected_0_24,
+    tolerance = 1e-3
+  )
+
+  # Multiple doses at 0 and 8 with trough measured at 8
+  d_md <- data.frame(
+    subject = 1,
+    time = c(0, 1, 4, 8, 9, 12),
+    conc = c(0, 10, 2, 1, 12, 3)
+  )
+  co_md <- PKNCAconc(d_md, conc ~ time | subject)
+  do_md <- PKNCAdose(
+    data.frame(subject = 1, time = c(0, 8), dose = 100),
+    dose ~ time | subject
+  )
+  res_md <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        co_md, do_md,
+        intervals = data.frame(start = 0, end = c(4, 6, 8), aucint.last = TRUE)
+      )
+    )
+  )
+  # [0, 4] = 5 + 24/log(5) = 19.912; [4, 6] log-down 2 -> 1 at 6 (sqrt(2)): +3.380
+  expect_equal(res_md$PPORRES[res_md$end == 4], 19.912, tolerance = 1e-2)
+  expect_equal(res_md$PPORRES[res_md$end == 6], 23.29, tolerance = 1e-2)
+  # Regression: [0, 8] ends at the next dose time (19.912 + 4/log(2) = 25.683)
+  expect_equal(res_md$PPORRES[res_md$end == 8], 25.683, tolerance = 1e-2)
+})
