@@ -1945,32 +1945,36 @@ the generated intervals:
 
 ## Bug fixes
 
-* Dose-aware interpolation (`interp.extrap.conc.dose()`, and therefore
-  `pk.calc.aucint*()` and `pk.calc.aumcint*()` with dosing data) now includes a
-  concentration measured at the time of the next dose (the trough) as the
-  right-hand neighbor when interpolating within a dosing interval.  Previously
-  that sample was dropped because its dose count was already incremented, so
-  times between the previous measurement and the next dose were extrapolated
-  (giving 0 for `AUClast`) instead of interpolated.
+* `interp.extrap.conc.dose()`, and `pk.calc.aucint.last()` and the other
+  interval AUCs given dose times, interpolate a time between the last sample of
+  a dosing interval and a sample taken at the next dose, instead of stopping
+  with the error that `interpolate.conc()` does not extrapolate.
 
-* Direct calls to `pk.calc.auc()`, `pk.calc.aumc()`, and their `.last`, `.all`,
-  and `.inf.*` siblings with a custom `interval` now keep the profile sorted by
-  time when `interval[1]` is an observed time (fixing wrong end-point
-  interpolation when no sample lies strictly between `interval[1]` and
-  `interval[2]`), forward `lambda.z`, `clast`, and `options` to both boundary
-  interpolations, align `clast` with the subsetted interval's `tlast` when
-  subsetting or extrapolation moves `tlast`, and return `NA` with an exclusion
-  reason instead of raising `pknca_error_internal_tlast` when `lambda.z` (or
-  `clast`) is `NA` on an interval starting after `tlast`.  `pk.nca()` always
-  uses `interval = c(0, Inf)` and is unaffected.
+* `pk.calc.auc()`, `pk.calc.aumc()`, and their `.last`, `.all`, and `.inf.*`
+  forms, called with an `interval` other than `c(0, Inf)`, keep the samples in
+  time order.  With the start at a sample time and no sample between the start
+  and the end, the end concentration came from the wrong sample:
+  `pk.calc.auc(c(0, 1, 10, 2, 1), c(0, 1, 2, 4, 8), interval = c(2, 3))` gave
+  4.65 instead of 6.87, the value of `pk.calc.aucint.last()`, and other
+  intervals stopped with an error that the times must be sorted.  The
+  concentrations at both ends use `lambda.z`, `clast`, and `options`, and Clast
+  is taken from the same samples as Tlast, so AUCinf over a finite interval is
+  the AUC to the end plus the tail extrapolated from the concentration there,
+  where it used the tail from Clast (on `c(1, 3)` above, with `lambda.z = 0.2`,
+  34.73 instead of 17.37); a missing `lambda.z` after Tlast gives `NA` with a
+  reason.  `pk.nca()` always uses `c(0, Inf)` and is unaffected.
 
-* IV back-extrapolated AUC and AUMC calculations (`pk.calc.auxciv()`,
-  `pk.calc.auciv()`, `pk.calc.aumciv()`, and `aucivlast`, `aucivall`,
-  `aucivinf.obs`, `aucivinf.pred`, and their AUMC equivalents) now forward
-  `options` (such as `options = list(auc.method = "linear")` on `PKNCAdata()`
-  or in direct calls) when integrating the `[0, t1]` back-extrapolated segment.
-  Previously, that segment ignored `options` and used the global `auc.method`
-  option instead.
+* `pk.calc.aucint.last()` and the other interval AUCs follow `conc.blq` and
+  `conc.na` given as arguments when estimating the concentrations at the ends
+  of the interval.  They followed only `options` there, so with
+  `conc.blq = "keep"` an end next to a BLQ sample was interpolated as if the
+  BLQ sample were dropped (31.78 instead of 11.92 in one example).
+
+* The IV AUCs back-extrapolated to C0 (`aucivlast`, `aucivall`,
+  `aucivinf.obs`, and `aucivinf.pred`, from `pk.calc.auciv()`) follow
+  `auc.method` given in `options` to `PKNCAdata()` or to the call on the
+  segment from time 0, which used the global option:  with `auc.method =
+  "linear"`, `aucivlast` was 29.43 (lin up/log down) instead of 30.
 
 * Interval AUC and AUMC functions (`pk.calc.aucint.*`, `pk.calc.aumcint.*`),
   the interpolation functions (`interp.extrap.conc()`,

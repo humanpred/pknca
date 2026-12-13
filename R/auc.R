@@ -238,10 +238,12 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
     # All concentrations are BLQ (note that this has to be checked
     # after full subsetting and interpolation to ensure that it is
     # still true)
+    # nocov start
     rlang::abort(
       "Unknown error with NA tlast but non-BLQ concentrations",
       class = "pknca_error_internal_tlast"
-    )  # nocov
+    )
+    # nocov end
   } else {
     if (!is.na(tlast_orig) && tlast != tlast_orig) {
       clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)

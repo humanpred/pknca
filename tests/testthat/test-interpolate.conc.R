@@ -1247,7 +1247,7 @@ test_that("interp.extrap.conc.dose() gives NA when no concentration is measured"
 })
 
 test_that("interp.extrap.conc.dose includes the trough measured at the next dose", {
-  # Verifier s01: segment 2..12 log-down from 5 to 2 evaluated at t = 6
+  # Log down from 5 at 2 to the trough of 2 at the next dose (12), at 6
   res_s01 <-
     interp.extrap.conc.dose(
       conc = c(0, 10, 5, 2, 12, 6),
@@ -1256,7 +1256,7 @@ test_that("interp.extrap.conc.dose includes the trough measured at the next dose
       time.out = 6,
       auc.type = "AUClast"
     )
-  expect_equal(as.numeric(res_s01), 3.465724, tolerance = 1e-4)
+  expect_equal(as.numeric(res_s01), 5 * (2 / 5)^(4 / 10), tolerance = 1e-10)
   expect_identical(attr(res_s01, "Method"), "Interpolation")
 
   # Linear interpolation uses the same right-hand trough
@@ -1335,7 +1335,7 @@ test_that("interp.extrap.conc.dose includes the trough measured at the next dose
   expect_equal(as.numeric(res_predose), 2 * sqrt(2), tolerance = 1e-6)
   expect_identical(attr(res_predose, "Method"), "Interpolation")
 
-  # Regression: requesting the exact next-dose time returns the observed trough
+  # The next dose time itself returns the observed trough
   res_at_dose <-
     interp.extrap.conc.dose(
       conc = c(0, 10, 5, 2, 12, 6),
