@@ -398,11 +398,13 @@ get.parameter.deps_helper_funmap <- function(x, all_intervals) {
 # Helper function to get.parameter.deps to name the calculation in a function
 # map entry:  two parameters share a calculation when their entries are
 # identical.  A parameter with no calculation (such as "start") shares none.
+# "digits17" keeps numbers that differ only past 15 significant digits apart.
 get.parameter.deps_helper_funkey <- function(x) {
   if (is.na(x[[1]])) {
     return(NA_character_)
   }
-  paste(deparse(x), collapse = "\n")
+  control <- c("keepNA", "keepInteger", "niceNames", "showAttributes", "digits17")
+  paste(deparse(x, control = control), collapse = "\n")
 }
 
 # The index get.parameter.deps() searches, built once per state of the
