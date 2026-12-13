@@ -169,6 +169,9 @@ pk.calc.auxcint <- function(conc, time,
   } else {
     data <- data.frame(conc, time)
   }
+  if (nrow(data) == 0 || all(is.na(data$conc))) {
+    return(structure(NA_real_, exclude = "No data for AUC calculation"))
+  }
   if (missing(clast)) {
     # Clast is that of the concentrations Tlast is found from, after conc.blq
     # and conc.na are applied

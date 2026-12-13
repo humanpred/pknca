@@ -1925,6 +1925,15 @@ the generated intervals:
 
 ## Bug fixes
 
+* Interval AUC and AUMC functions (`pk.calc.aucint.*`, `pk.calc.aumcint.*`),
+  the interpolation functions (`interp.extrap.conc()`,
+  `interp.extrap.conc.dose()`, and `interpolate.conc()`), and `superposition()`
+  no longer treat a profile with no non-missing concentration as all zero.  The
+  interval AUC and AUMC give `NA` with the exclusion reason "No data for AUC
+  calculation" (as `auclast` does), the interpolation functions give `NA`, and
+  `superposition()` stops with `pknca_error_superposition_no_data`.  A profile
+  of zeros (all BLQ) still gives zero.
+
 * AUC to infinity starting at the last measured concentration no longer returns
   `NA`.  An interval AUC or AUMC to infinity starting after the last measured
   concentration (such as `aucint.inf.obs` from 6 to infinity when Tlast is 4)

@@ -2104,3 +2104,133 @@ test_that("an interval to infinity starting after tlast integrates the tail from
   pred <- pk.calc.aucint.inf.pred(c(8, 4, 2, 1), 0:3, start = 3, end = Inf, clast.pred = 1.1, lambda.z = log(2))
   expect_equal(as.numeric(pred), 1.1 / log(2), tolerance = 1e-8)
 })
+
+test_that("pk.calc.aucint.* and pk.calc.aumcint.* return NA for all-NA and 0 for all-zero", {
+  expect_warning(
+    ref_na <- pk.calc.auc.last(c(NA_real_, NA_real_), c(0, 1)),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_identical(
+    ref_na,
+    structure(NA_real_, exclude = "No data for AUC calculation")
+  )
+
+  cases <- list(
+    list(fun = pk.calc.aucint.last, extra = list()),
+    list(fun = pk.calc.aucint.all, extra = list()),
+    list(
+      fun = pk.calc.aucint.inf.obs,
+      extra = list(lambda.z = 0.1, clast.obs = NA_real_)
+    ),
+    list(
+      fun = pk.calc.aucint.inf.pred,
+      extra = list(lambda.z = 0.1, clast.pred = NA_real_)
+    ),
+    list(fun = pk.calc.aumcint.last, extra = list()),
+    list(fun = pk.calc.aumcint.all, extra = list()),
+    list(
+      fun = pk.calc.aumcint.inf.obs,
+      extra = list(lambda.z = 0.1, clast.obs = NA_real_)
+    ),
+    list(
+      fun = pk.calc.aumcint.inf.pred,
+      extra = list(lambda.z = 0.1, clast.pred = NA_real_)
+    )
+  )
+
+  for (case in cases) {
+    # All-NA concentrations
+    expect_warning(
+      res_na <- do.call(
+        case$fun,
+        c(
+          list(
+            conc = c(NA_real_, NA_real_), time = c(0, 1), start = 0, end = 1
+          ),
+          case$extra
+        )
+      ),
+      class = "pknca_warning_all_concentration_missing"
+    )
+    expect_identical(res_na, ref_na)
+
+    # Single NA point
+    expect_warning(
+      res_single_na <- do.call(
+        case$fun,
+        c(list(conc = NA_real_, time = 0, start = 0, end = 1), case$extra)
+      ),
+      class = "pknca_warning_all_concentration_missing"
+    )
+    expect_identical(res_single_na, ref_na)
+
+    # All-BLQ dropped by conc.blq = "drop"
+    res_blq_drop <- do.call(
+      case$fun,
+      c(
+        list(
+          conc = c(0, 0), time = c(0, 1), start = 0, end = 1,
+          conc.blq = "drop"
+        ),
+        case$extra
+      )
+    )
+    expect_identical(res_blq_drop, ref_na)
+
+    # All-NA with check = FALSE
+    res_na_nocheck <- do.call(
+      case$fun,
+      c(
+        list(
+          conc = c(NA_real_, NA_real_), time = c(0, 1), start = 0, end = 1,
+          check = FALSE
+        ),
+        case$extra
+      )
+    )
+    expect_identical(res_na_nocheck, ref_na)
+
+    # Control: all-zero concentrations still return 0 with "DO NOT EXCLUDE"
+    res_zero <- do.call(
+      case$fun,
+      c(list(conc = c(0, 0), time = c(0, 1), start = 0, end = 1), case$extra)
+    )
+    expect_identical(res_zero, structure(0, exclude = "DO NOT EXCLUDE"))
+
+    # Control: single zero point still returns 0 with "DO NOT EXCLUDE"
+    res_single_zero <- do.call(
+      case$fun,
+      c(list(conc = 0, time = 0, start = 0, end = 1), case$extra)
+    )
+    expect_identical(res_single_zero, structure(0, exclude = "DO NOT EXCLUDE"))
+  }
+})
+
+test_that("pk.nca returns NA with exclude reason for an all-NA subject on aucint", {
+  d_conc <- data.frame(
+    subject = c(1, 1, 1, 2, 2, 2),
+    time = c(0, 1, 2, 0, 1, 2),
+    conc = c(0, 5, 2, NA_real_, NA_real_, NA_real_)
+  )
+  d_dose <- data.frame(subject = c(1, 2), time = 0, dose = 100)
+  conc_obj <- PKNCAconc(d_conc, conc ~ time | subject)
+  dose_obj <- PKNCAdose(d_dose, dose ~ time | subject)
+  intervals <- data.frame(
+    start = 0, end = 2,
+    auclast = TRUE, aucint.last = TRUE, aucint.all = TRUE
+  )
+  data_obj <- PKNCAdata(conc_obj, dose_obj, intervals = intervals)
+
+  res_df <- suppressWarnings(as.data.frame(pk.nca(data_obj)))
+
+  # Subject 1 is unaffected
+  subj1 <- res_df[res_df$subject == 1, ]
+  expected_s1 <- 2.5 + 3 / log(5 / 2)
+  expect_equal(subj1$PPORRES, rep(expected_s1, 3), tolerance = 1e-8)
+  expect_identical(subj1$exclude, rep(NA_character_, 3))
+
+  # Subject 2 gets NA and the same exclusion reason across auclast and aucint.*
+  subj2 <- res_df[res_df$subject == 2, ]
+  expect_identical(subj2$PPORRES, rep(NA_real_, 3))
+  expect_identical(subj2$exclude, rep("No data for AUC calculation", 3))
+})
