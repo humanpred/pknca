@@ -272,6 +272,8 @@ pk.calc.auxcint <- function(conc, time,
           clast = clast,
           lambda.z = lambda.z,
           options = options,
+          # The data are already cleaned as the caller asked
+          check = FALSE,
           ...
         )
     } else {
@@ -283,6 +285,7 @@ pk.calc.auxcint <- function(conc, time,
           auc.type = auc_type_calc,
           clast = clast, lambda.z = lambda.z,
           options = options,
+          check = FALSE,
           # arguments specific to interp.extrap.conc.dose
           time.dose = time.dose,
           route.dose = route,
@@ -308,6 +311,7 @@ pk.calc.auxcint <- function(conc, time,
               auc.type = "AUCinf",
               clast = clast, lambda.z = lambda.z,
               options = options,
+              check = FALSE,
               time.dose = time.dose,
               route.dose = route,
               duration.dose = duration.dose,

@@ -2248,3 +2248,14 @@ test_that("pk.nca returns NA with exclude reason for an all-NA subject on aucint
   expect_identical(subj2$PPORRES, rep(NA_real_, 3))
   expect_identical(subj2$exclude, rep("No data for AUC calculation", 3))
 })
+
+test_that("conc.blq given as an argument applies to the interval ends", {
+  conc <- c(0, 65.38, 0, 59.89, 18.08, 0, 0)
+  time <- c(0, 1, 2, 4, 6, 12, 24)
+  by_argument <- pk.calc.aucint.last(conc, time, start = 1.5, end = 2.5, conc.blq = "keep", method = "linear")
+  by_option <- pk.calc.aucint.last(conc, time, start = 1.5, end = 2.5, options = list(conc.blq = "keep"), method = "linear")
+  # The interval is linear from 32.69 at 1.5 to 0 at 2 and 0 to 14.97 at 2.5
+  expect_equal(as.numeric(by_argument), 0.5 * (65.38 / 2) / 2 + 0.5 * (59.89 / 4) / 2, tolerance = 1e-8)
+  expect_equal(by_argument, by_option)
+})
+
