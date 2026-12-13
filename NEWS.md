@@ -1925,6 +1925,17 @@ the generated intervals:
 
 ## Bug fixes
 
+* Direct calls to `pk.calc.auc()`, `pk.calc.aumc()`, and their `.last`, `.all`,
+  and `.inf.*` siblings with a custom `interval` now keep the profile sorted by
+  time when `interval[1]` is an observed time (fixing wrong end-point
+  interpolation when no sample lies strictly between `interval[1]` and
+  `interval[2]`), forward `lambda.z`, `clast`, and `options` to both boundary
+  interpolations, align `clast` with the subsetted interval's `tlast` when
+  subsetting or extrapolation moves `tlast`, and return `NA` with an exclusion
+  reason instead of raising `pknca_error_internal_tlast` when `lambda.z` (or
+  `clast`) is `NA` on an interval starting after `tlast`.  `pk.nca()` always
+  uses `interval = c(0, Inf)` and is unaffected.
+
 * IV back-extrapolated AUC and AUMC calculations (`pk.calc.auxciv()`,
   `pk.calc.auciv()`, `pk.calc.aumciv()`, and `aucivlast`, `aucivall`,
   `aucivinf.obs`, `aucivinf.pred`, and their AUMC equivalents) now forward
