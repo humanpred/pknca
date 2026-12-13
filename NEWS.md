@@ -8,6 +8,15 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `pk.calc.time_above()` (the `time.above` parameter) cleans concentrations
+  as the AUC does, following the `conc.blq` and `conc.na` options (or
+  arguments), instead of dropping missing values and keeping every zero.  With
+  the default `conc.blq` (`middle = "drop"`), a BLQ concentration between
+  measured ones is dropped, which changes the result:  for concentrations 6, 0,
+  6, 0 at times 1 to 4 above 5, it is 2.17 instead of 0.5 (`conc.blq = "keep"`
+  gives 0.5).  It also accepts `auc.method = "lin-log"`, where it used to stop
+  with an internal error.
+
 * Requesting an interval AUC or AUMC parameter (`aucint.*`, `aumcint.*`,
   `aucivint.*`, `aumcivint.*`, or their historical `.dose` aliases) or any
   parameter derived from one (such as `cl.int.*`, `clr.int.*`, `f.int.*`,
