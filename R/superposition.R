@@ -26,7 +26,13 @@
 #' @param check.blq Must the first concentration measurement be below the limit
 #'   of quantification?
 #' @param steady.state.tol The tolerance for assessing if steady-state has been
-#'   achieved (between 0 and 1, exclusive).
+#'   achieved (between 0 and 1, exclusive).  Once all dosing-interval times lie
+#'   in the extrapolation tail, superposition stops when the estimated
+#'   remaining relative distance to steady-state is below `steady.state.tol`:
+#'   for `auc.type = "AUCinf"`, the maximum relative increment across nonzero
+#'   concentrations multiplied by \eqn{r / (1 - r)} where
+#'   \eqn{r = \exp(-\lambda_z \tau)}; for `"AUClast"` and `"AUCall"`, when the
+#'   increment reaches zero.
 #' @param ... Additional arguments passed to the `half.life` function if
 #'   required to compute `lambda.z`.
 #' @returns A data frame with columns named "conc" and "time".
@@ -262,10 +268,18 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
     current.tol <- steady.state.tol + 1
     tau.count <- 0
     # Generous backstop so that a case that cannot reach steady-state errors
-    # instead of looping forever (normal convergence takes far fewer
-    # intervals; the default steady.state.tol needs at most ~1000 even for
-    # negligible accumulation decay).
+    # instead of looping forever.
     max.tau.count <- 10000L
+    # Determine where the extrapolation tail starts: after tlast for AUCinf and
+    # AUClast, and at or after the first BLQ following tlast for AUCall.
+    if (identical(auc.type, "AUCall") && any(time > tlast)) {
+      tail.time <- min(time[time > tlast])
+      tail.strict <- FALSE
+    } else {
+      tail.time <- tlast
+      tail.strict <- TRUE
+    }
+    max.dose.time <- max(dose.times)
     # Stop either for reaching steady-state or for reaching the requested number of doses
     while (tau.count < n.tau &
            !is.na(current.tol) &
@@ -277,43 +291,42 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
           ").  Check the lambda.z, tau, and steady.state.tol inputs, or use a finite n.tau."
         )
       }
-      prev.conc <- ret$conc
+      inc.conc <- rep(0, nrow(ret))
       # Perform the dosing for a single dosing interval.
       for (i in seq_along(dose.times)) {
         tmp.time <- ret$time - dose.times[i] + (tau * tau.count)
         # For the first dosing interval, make sure that we do not
         # assign concentrations before the dose is given.
         mask.time <- tmp.time >= 0
-        # Update the current concentration (previous concentration +
-        # new concentration scaled by the relative dose)
-        ret$conc[mask.time] <-
-          (ret$conc[mask.time] +
-           dose.scaling[i]*
-           interp.extrap.conc(
-             conc = conc, time = time,
-             time.out=tmp.time[mask.time],
-             lambda.z=lambda.z, clast=clast,
-             options=options, check=FALSE,
-             method = method, auc.type = auc.type
-           )
+        # Accumulate the concentration increment from this dosing interval
+        inc.conc[mask.time] <-
+          inc.conc[mask.time] +
+          dose.scaling[i] *
+          interp.extrap.conc(
+            conc = conc, time = time,
+            time.out = tmp.time[mask.time],
+            lambda.z = lambda.z, clast = clast,
+            options = options, check = FALSE,
+            method = method, auc.type = auc.type
           )
       }
+      ret$conc <- ret$conc + inc.conc
       tau.count <- tau.count + 1
-      zero.conc <- ret$conc %in% 0
-      if (!any(zero.conc)) {
-        current.tol <- max(1-(prev.conc/ret$conc))
-      } else if ((tau*(tau.count - 1) - max(dose.times)) > tlast) {
-        # The dosing interval just added drew all of its concentrations from
-        # times after tlast, where extrapolation may be zero (e.g. with
-        # auc.type="AUClast").  A concentration that is still zero can
-        # therefore never become nonzero (a structural zero), so assess
-        # steady-state on the nonzero concentrations only.
-        current.tol <- max(1-(prev.conc[!zero.conc]/ret$conc[!zero.conc]))
+      min.time <- tau * (tau.count - 1) - max.dose.time
+      past.tail <- if (tail.strict) {
+        min.time > tail.time
       } else {
-        # A zero concentration may still become nonzero from a later dosing
-        # interval; prevent division by 0 and do not yet assess steady-state.
-        current.tol <- steady.state.tol + 1
+        min.time >= tail.time
       }
+      current.tol <-
+        superposition_remaining_tol(
+          conc = ret$conc,
+          inc.conc = inc.conc,
+          lambda.z = lambda.z,
+          tau = tau,
+          auc.type = auc.type,
+          past.tail = past.tail
+        )
     }
     if (!is.na(current.tol) && current.tol < steady.state.tol && any(ret$conc %in% 0)) {
       warning(
@@ -324,4 +337,51 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
     }
   }
   ret
+}
+
+#' Estimate remaining relative distance to steady-state for superposition
+#'
+#' Computes the maximum over nonzero concentrations of the relative increment
+#' multiplied by \eqn{r / (1 - r)} where \eqn{r = \exp(-\lambda_z \tau)} once
+#' all dosing-interval times lie in the extrapolation tail.
+#'
+#' @param conc Current cumulative concentration vector.
+#' @param inc.conc Concentration increment added in the latest dosing interval.
+#' @param lambda.z Terminal elimination rate constant (or `NA`).
+#' @param tau Dosing interval duration.
+#' @param auc.type Extrapolation method (`"AUCinf"`, `"AUClast"`, or
+#'   `"AUCall"`).
+#' @param past.tail Logical scalar; `TRUE` when every time evaluated in the
+#'   latest dosing interval lies in the extrapolation tail.
+#' @returns Scalar numeric estimated remaining relative distance to
+#'   steady-state, `Inf` when steady-state cannot yet be assessed, or
+#'   `NA_real_` on empty or missing inputs.
+#' @keywords Internal
+#' @noRd
+superposition_remaining_tol <- function(conc, inc.conc, lambda.z, tau,
+                                        auc.type, past.tail) {
+  if (!past.tail) {
+    return(Inf)
+  }
+  if (length(conc) == 0) {
+    return(NA_real_)
+  }
+  nonzero <- !(conc %in% 0)
+  if (!any(nonzero)) {
+    return(0)
+  }
+  inc.rel <- max(abs(inc.conc[nonzero] / conc[nonzero]))
+  if (is.na(inc.rel)) {
+    return(NA_real_)
+  }
+  if (inc.rel == 0 || !identical(auc.type, "AUCinf")) {
+    return(inc.rel)
+  }
+  if (is.na(lambda.z)) {
+    return(Inf)
+  }
+  # r / (1 - r) for r = exp(-lambda.z * tau) equals 1 / expm1(lambda.z * tau),
+  # avoiding cancellation for small lambda.z * tau and returning 0 when
+  # lambda.z * tau overflows or is Inf.
+  inc.rel / expm1(lambda.z * tau)
 }

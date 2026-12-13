@@ -8,6 +8,15 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `superposition()` to steady state (`n.tau = Inf`) stops when the distance
+  still to go is within `steady.state.tol`, where it stopped when the last
+  dosing interval added less than `steady.state.tol`.  With a half-life long
+  compared with `tau`, that stopped short:  with `tau = 24` and the default
+  `steady.state.tol = 1e-3`, the steady-state trough was 0.4% low at a 100 h
+  half-life, 2.8% at 500 h, and 6.5% at 1200 h.  The distance to go is
+  estimated once every time in a dosing interval is after Tlast, so short
+  half-lives can take an interval or two more than they did.
+
 * Partial `AUCall` intervals that overlap the observed `tlast`-to-next-sample
   triangle (`pk.calc.auc(..., auc.type = "AUCall")`, `pk.calc.auc.all()`,
   `pk.calc.aucint.all()`, and the matching `AUMC` and `aucint.inf.*`
