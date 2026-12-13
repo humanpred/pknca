@@ -8,6 +8,17 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Partial `AUCall` intervals that overlap the observed `tlast`-to-next-sample
+  triangle (`pk.calc.auc(..., auc.type = "AUCall")`, `pk.calc.auc.all()`,
+  `pk.calc.aucint.all()`, and the matching `AUMC` and `aucint.inf.*`
+  no-half-life fallback calculations) now integrate every sub-segment of that
+  triangle linearly under all `auc.method` choices, so partial `AUCall`
+  intervals are additive.  Previously, an interpolated endpoint inside the
+  triangle became the truncated interval's `tlast` and used the logarithmic
+  trapezoidal rule under `"lin up/log down"` and `"lin-log"` (for example,
+  `[5, 6]` on a linear drop from 1 at t = 5 to 0 at t = 7 changes from
+  `0.5 / log(2)` = 0.7213 to 0.75, so `[5, 6] + [6, 7] = [5, 7] = 1`).
+
 * `pk.calc.time_above()` (the `time.above` parameter) cleans concentrations
   as the AUC does, following the `conc.blq` and `conc.na` options (or
   arguments), instead of dropping missing values and keeping every zero.  With

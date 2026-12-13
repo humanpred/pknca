@@ -305,15 +305,18 @@ test_that("AUCint respects auc.type and does the correct calculations for each A
     ignore_attr = "method"
   )
   
+  # [3, 3.5] is a sub-segment of the observed [3, 4] AUCall triangle (1 -> 0),
+  # so it integrates linearly (0.5 * (1 + 0.5) / 2 = 0.375) rather than as a
+  # log-down AUClast segment.
   expect_equal(
     pk.calc.aucint(
       conc = concdata_blq$conc, time = concdata_blq$time,
       interval = c(0, 3.5), auc.type = "AUCall"
     ),
     pk.calc.auc(
-      conc = c(concdata$conc, 0.5), time = c(concdata$time, 3.5),
-      interval = c(0, 4), auc.type = "AUClast"
-    ),
+      conc = concdata$conc, time = concdata$time,
+      interval = c(0, 3), auc.type = "AUClast"
+    ) + 0.375,
     info = "AUCall traces correctly",
     ignore_attr = "method"
   )
@@ -2319,4 +2322,134 @@ test_that("pk.nca aucint interpolates using the trough measured at the next dose
   expect_equal(res_md$PPORRES[res_md$end == 6], 23.29, tolerance = 1e-2)
   # Regression: [0, 8] ends at the next dose time (19.912 + 4/log(2) = 25.683)
   expect_equal(res_md$PPORRES[res_md$end == 8], 25.683, tolerance = 1e-2)
+})
+
+test_that("pk.calc.aucint.all is additive over partial intervals in the post-tlast triangle", {
+  conc <- c(0, 2, 0, 1, 2, 1, 0)
+  time <- c(0:5, 7)
+
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    auc_5_6 <- pk.calc.aucint.all(conc, time, start = 5, end = 6, method = method)
+    auc_6_7 <- pk.calc.aucint.all(conc, time, start = 6, end = 7, method = method)
+    auc_5_7 <- pk.calc.aucint.all(conc, time, start = 5, end = 7, method = method)
+    auc_sub <- pk.calc.aucint.all(conc, time, start = 5.2, end = 6.4, method = method)
+
+    expect_equal(as.numeric(auc_5_6), 0.75, tolerance = 1e-12, info = method)
+    expect_equal(as.numeric(auc_6_7), 0.25, tolerance = 1e-12, info = method)
+    expect_equal(as.numeric(auc_5_7), 1, tolerance = 1e-12, info = method)
+    expect_equal(
+      as.numeric(auc_5_6) + as.numeric(auc_6_7),
+      as.numeric(auc_5_7),
+      tolerance = 1e-12,
+      info = method
+    )
+    expect_equal(as.numeric(auc_sub), 0.72, tolerance = 1e-12, info = method)
+
+    # Additivity over a grid of split points inside the post-tlast triangle
+    tri_grid <- c(5, 5.2, 5.75, 6, 6.4, 6.8, 7)
+    tri_sum <- 0
+    for (i in seq_len(length(tri_grid) - 1L)) {
+      tri_sum <- tri_sum + as.numeric(
+        pk.calc.aucint.all(
+          conc, time,
+          start = tri_grid[i], end = tri_grid[i + 1L],
+          method = method
+        )
+      )
+    }
+    expect_equal(tri_sum, 1, tolerance = 1e-12, info = paste(method, "tri_grid"))
+  }
+
+  # Additivity over a grid spanning the full profile for local-rule methods
+  full_grid <- c(0, 0.5, 1, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7)
+  for (method in c("linear", "lin up/log down")) {
+    full_val <- as.numeric(
+      pk.calc.aucint.all(conc, time, start = 0, end = 7, method = method)
+    )
+    grid_sum <- 0
+    for (i in seq_len(length(full_grid) - 1L)) {
+      grid_sum <- grid_sum + as.numeric(
+        pk.calc.aucint.all(
+          conc, time,
+          start = full_grid[i], end = full_grid[i + 1L],
+          method = method
+        )
+      )
+    }
+    expect_equal(grid_sum, full_val, tolerance = 1e-12, info = paste(method, "full_grid"))
+  }
+
+  # AUClast is unchanged: post-tlast segments contribute zero
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(conc, time, start = 5, end = 6)),
+    0
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(conc, time, start = 6, end = 7)),
+    0
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(conc, time, start = 0, end = 6)),
+    as.numeric(pk.calc.aucint.last(conc, time, start = 0, end = 5)),
+    tolerance = 1e-12
+  )
+
+  # AUCinf fallback to AUCall when lambda.z is NA also integrates linearly
+  expect_equal(
+    as.numeric(
+      pk.calc.aucint.inf.obs(conc, time, start = 5, end = 6, lambda.z = NA_real_)
+    ),
+    0.75,
+    tolerance = 1e-12
+  )
+
+  # Dose-aware partial AUCall inside the first dose's post-tlast triangle
+  conc_md <- c(0, 2, 1, 0, 0, 2, 1, 0)
+  time_md <- c(0, 1, 2, 4, 6, 7, 8, 10)
+  expect_equal(
+    as.numeric(
+      pk.calc.aucint.all(conc_md, time_md, start = 2, end = 3, time.dose = c(0, 6))
+    ),
+    0.75,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(
+      pk.calc.aucint.all(conc_md, time_md, start = 2.5, end = 3.5, time.dose = c(0, 6))
+    ),
+    0.5,
+    tolerance = 1e-12
+  )
+
+  # Degenerate inputs for pk.calc.aucint.all
+  expect_warning(
+    expect_warning(
+      aucint_empty <- pk.calc.aucint.all(numeric(), numeric(), start = 0, end = 1),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_equal(
+    aucint_empty,
+    structure(
+      NA_real_,
+      exclude = "no concentration data before the dose after the interval"
+    )
+  )
+  expect_warning(
+    aucint_na <- pk.calc.aucint.all(c(NA_real_, NA_real_), c(0, 1), start = 0, end = 1),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(
+    aucint_na,
+    structure(NA_real_, exclude = "No data for AUC calculation")
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(c(0, 0), c(0, 1), start = 0, end = 1)),
+    0
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(1, 0, start = 0, end = 1)),
+    0
+  )
 })

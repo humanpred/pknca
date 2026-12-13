@@ -149,9 +149,36 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options)
     return(ret)
   }
 
+  # For AUCall on a partial interval, `tlast` may be the observed Tlast of the
+  # full profile rather than a time inside this interval.  When the entire
+  # interval lies after `tlast`, sub-segments before the first BLQ belong to
+  # the Tlast-to-next-sample triangle and integrate linearly.
+  if (auc.type == "AUCall" && tlast < min(time)) {
+    first_zero <- which(conc %in% 0)
+    n_linear <-
+      if (length(first_zero) > 0L) {
+        first_zero[1L] - 1L
+      } else {
+        length(conc) - 1L
+      }
+    ret[idx_1] <- "zero"
+    if (n_linear > 0L) {
+      ret[seq_len(n_linear)] <- "linear"
+    }
+    ret[length(ret)] <- "zero"
+    return(ret)
+  }
+
   # Where is tlast in the data?  Must be checked after the all-zeros early
   # return above, since tlast is NA when all concentrations are zero.
-  idx_tlast <- which(time == tlast)
+  idx_tlast <-
+    if (auc.type == "AUCall" && tlast > max(time)) {
+      # The entire interval ends before the observed Tlast, so every segment
+      # follows the ordinary integration method.
+      length(conc)
+    } else {
+      which(time == tlast)
+    }
   if (length(idx_tlast) != 1) {
     tlast_detail <-
       if (length(idx_tlast) == 0) {
@@ -200,7 +227,15 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options)
   # what happens at tlast?
   if (idx_tlast < length(conc)) {
     if (auc.type == "AUCall") {
-      ret[idx_tlast] <- "linear"
+      after_tlast <- seq(idx_tlast + 1L, length(conc))
+      first_zero_after <- after_tlast[conc[after_tlast] %in% 0]
+      last_tri_end <-
+        if (length(first_zero_after) > 0L) {
+          first_zero_after[1L]
+        } else {
+          length(conc)
+        }
+      ret[seq(idx_tlast, last_tri_end - 1L)] <- "linear"
     } else {
       ret[idx_tlast] <- "zero"
     }

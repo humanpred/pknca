@@ -341,3 +341,99 @@ test_that("choose_interval_method handles single-point and empty inputs", {
     expect_identical(res_empty, character(0))
   }
 })
+
+test_that("choose_interval_method handles AUCall with observed tlast outside or before interval end", {
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    # Interval contains observed tlast and ends inside the post-tlast triangle
+    expect_equal(
+      choose_interval_method(
+        conc = c(0, 2, 1, 0.5), time = c(0, 1, 5, 6), tlast = 5,
+        method = method, auc.type = "AUCall", options = list()
+      ),
+      c("linear", if (method == "linear") "linear" else "log", "linear", "zero"),
+      info = paste(method, "ends inside triangle")
+    )
+
+    # Interval starts and ends strictly inside the post-tlast triangle (tlast < min(time))
+    expect_equal(
+      choose_interval_method(
+        conc = c(0.9, 0.3), time = c(5.2, 6.4), tlast = 5,
+        method = method, auc.type = "AUCall", options = list()
+      ),
+      c("linear", "zero"),
+      info = paste(method, "strictly inside triangle")
+    )
+
+    # Interval starts inside the triangle and continues past the first BLQ
+    expect_equal(
+      choose_interval_method(
+        conc = c(0.5, 0, 0), time = c(6, 7, 8), tlast = 5,
+        method = method, auc.type = "AUCall", options = list()
+      ),
+      c("linear", "zero", "zero"),
+      info = paste(method, "starts inside triangle past BLQ")
+    )
+
+    # Multiple sub-segments after tlast before the first BLQ
+    expect_equal(
+      choose_interval_method(
+        conc = c(1, 0.5, 0, 0), time = c(5, 6, 7, 8), tlast = 5,
+        method = method, auc.type = "AUCall", options = list()
+      ),
+      c("linear", "linear", "zero", "zero"),
+      info = paste(method, "multiple sub-segments after tlast")
+    )
+
+    # Interval ends strictly before observed tlast (tlast > max(time))
+    expect_equal(
+      choose_interval_method(
+        conc = c(0, 2, 1), time = c(0, 1, 2), tlast = 5,
+        method = method, auc.type = "AUCall", options = list()
+      ),
+      c("linear", if (method == "linear") "linear" else "log", "zero"),
+      info = paste(method, "ends before tlast")
+    )
+
+    # Single point after or before observed tlast
+    expect_equal(
+      choose_interval_method(
+        conc = 0.5, time = 6, tlast = 5,
+        method = method, auc.type = "AUCall", options = list()
+      ),
+      "zero",
+      info = paste(method, "single point after tlast")
+    )
+    expect_equal(
+      choose_interval_method(
+        conc = 2, time = 1, tlast = 5,
+        method = method, auc.type = "AUCall", options = list()
+      ),
+      "zero",
+      info = paste(method, "single point before tlast")
+    )
+  }
+
+  # AUClast and AUCinf still error when tlast is not in time, and AUCall still
+  # errors when tlast lies strictly inside (min(time), max(time)) without matching
+  expect_error(
+    choose_interval_method(
+      conc = c(0.9, 0.3), time = c(5.2, 6.4), tlast = 5,
+      method = "lin up/log down", auc.type = "AUClast", options = list()
+    ),
+    class = "pknca_error_tlast_not_unique"
+  )
+  expect_error(
+    choose_interval_method(
+      conc = c(0, 2, 1), time = c(0, 1, 2), tlast = 5,
+      method = "lin up/log down", auc.type = "AUCinf", options = list()
+    ),
+    class = "pknca_error_tlast_not_unique"
+  )
+  expect_error(
+    choose_interval_method(
+      conc = c(1, 2, 0), time = c(0, 0.1 + 0.2, 1), tlast = 0.3,
+      method = "lin up/log down", auc.type = "AUCall", options = list()
+    ),
+    class = "pknca_error_tlast_not_unique"
+  )
+})

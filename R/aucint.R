@@ -356,6 +356,10 @@ pk.calc.auxcint <- function(conc, time,
       # The extrapolated concentrations are the half-life's description of the
       # profile after Tlast, so they are integrated as though measured.
       max(time_interp)
+    } else if (auc_type_calc %in% "AUCall" && !is.na(tlast)) {
+      # Keep the observed Tlast of the profile so sub-segments of the observed
+      # Tlast-to-next-sample triangle integrate linearly.
+      tlast
     } else {
       pk.calc.tlast(conc = conc_interp, time = time_interp, check = FALSE)
     }
