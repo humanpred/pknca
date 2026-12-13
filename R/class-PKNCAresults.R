@@ -15,12 +15,6 @@
 #' @family PKNCA objects
 #' @export
 PKNCAresults <- function(result, data, exclude = NULL) {
-  result <-
-    pknca_unit_conversion(
-      result = result,
-      units = data$units,
-      allow_partial_missing_units = data$options$allow_partial_missing_units
-    )
   # Add all the parts into the object
   ret <- list(result=result,
               data=data)
@@ -30,6 +24,14 @@ PKNCAresults <- function(result, data, exclude = NULL) {
     # The replicates of a sparse bootstrap (see sparse_bootstrap())
     class(ret) <- c("PKNCAresults_sparse_bootstrap", class(ret))
   }
+  # Unit conversion is the last step so that it is the same step that a user
+  # reruns with other units on an existing PKNCAresults object
+  ret <-
+    pknca_unit_conversion_results(
+      ret,
+      units = data$units,
+      allow_partial_missing_units = PKNCA.choose.option(name = "allow_partial_missing_units", options = data$options)
+    )
   addProvenance(ret)
 }
 

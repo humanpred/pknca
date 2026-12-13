@@ -145,7 +145,7 @@ test_that("every PKNCAresults method is classified as modifying or read-only", {
   # a modifying one must also be added to modifying_results_operations.
   modifying <- c(
     "filter", "mutate", "group_by", "ungroup", "inner_join", "left_join",
-    "right_join", "full_join", "normalize", "update"
+    "right_join", "full_join", "normalize", "pknca_unit_conversion", "update"
   )
   read_only <- c(
     "as.data.frame", "as_PKNCAconc", "as_PKNCAdata", "as_PKNCAdose",
@@ -161,10 +161,14 @@ test_that("every PKNCAresults method is classified as modifying or read-only", {
   # A stale entry in either list is caught
   expect_equal(setdiff(c(modifying, read_only), generics), character(0))
   # exclude() dispatches to its default method, so it is not in the method list
-  # and is tested in modifying_results_operations only.  update() recalculates
-  # and stamps a new provenance, so it is not a marking operation.
+  # and is tested in modifying_results_operations only.  update() and
+  # pknca_unit_conversion() recalculate and stamp a new provenance, so they are
+  # not marking operations.
   expect_equal(
-    setdiff(c(modifying, "exclude"), c("update", names(modifying_results_operations))),
+    setdiff(
+      c(modifying, "exclude"),
+      c("update", "pknca_unit_conversion", names(modifying_results_operations))
+    ),
     character(0)
   )
 })
