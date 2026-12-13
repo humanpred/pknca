@@ -1979,13 +1979,11 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
-* IV back-extrapolated AUC and AUMC calculations (`pk.calc.auxciv()`,
-  `pk.calc.auciv()`, `pk.calc.aumciv()`, and `aucivlast`, `aucivall`,
-  `aucivinf.obs`, `aucivinf.pred`, and their AUMC equivalents) now forward
-  `options` (such as `options = list(auc.method = "linear")` on `PKNCAdata()`
-  or in direct calls) when integrating the `[0, t1]` back-extrapolated segment.
-  Previously, that segment ignored `options` and used the global `auc.method`
-  option instead.
+* The IV AUCs back-extrapolated to C0 (`aucivlast`, `aucivall`,
+  `aucivinf.obs`, and `aucivinf.pred`, from `pk.calc.auciv()`) follow
+  `auc.method` given in `options` to `PKNCAdata()` or to the call on the
+  segment from time 0, which used the global option:  with `auc.method =
+  "linear"`, `aucivlast` was 29.43 (lin up/log down) instead of 30.
 
 * Interval AUC and AUMC functions (`pk.calc.aucint.*`, `pk.calc.aumcint.*`),
   the interpolation functions (`interp.extrap.conc()`,
