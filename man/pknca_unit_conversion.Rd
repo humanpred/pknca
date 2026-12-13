@@ -37,7 +37,11 @@ option of the \code{PKNCAdata} object used to calculate it (see
 \value{
 \code{object} with its units assigned and converted.  For a
 \code{PKNCAresults} object, \code{units} also becomes the units table of its
-\code{PKNCAdata} object, so that the object describes its own units.
+\code{PKNCAdata} object, so that the object describes its own units.  Its
+provenance is renewed when it was valid; when the object was modified
+after it was made (for example by \code{\link[dplyr:filter]{dplyr::filter()}}), the provenance hash
+is marked \code{"unit converted from <hash>"} instead, so \code{\link[=checkProvenance]{checkProvenance()}}
+still gives \code{FALSE}.
 }
 \description{
 \code{\link[=pk.nca]{pk.nca()}} runs this as the last step of making its results, with the units

@@ -1330,7 +1330,11 @@ pknca_unit_reconcile_factor <- function(from, to) {
 #' @param ... Passed to the methods
 #' @returns `object` with its units assigned and converted.  For a
 #'   `PKNCAresults` object, `units` also becomes the units table of its
-#'   `PKNCAdata` object, so that the object describes its own units.
+#'   `PKNCAdata` object, so that the object describes its own units.  Its
+#'   provenance is renewed when it was valid; when the object was modified
+#'   after it was made (for example by [dplyr::filter()]), the provenance hash
+#'   is marked `"unit converted from <hash>"` instead, so [checkProvenance()]
+#'   still gives `FALSE`.
 #' @examples
 #' d_conc <- as.data.frame(datasets::Theoph)[datasets::Theoph$Subject == 1, ]
 #' o_conc <- PKNCAconc(d_conc, conc~Time|Subject, concu = "mg/L", timeu = "hr")
@@ -1359,23 +1363,21 @@ pknca_unit_conversion.PKNCAresults <- function(object, units = object$data$units
   if (is.null(units)) {
     return(object)
   }
-  ret <- pknca_unit_conversion_results(object, units = units, allow_partial_missing_units = allow_partial_missing_units)
-  addProvenance(ret, replace = TRUE)
-}
-
-# The conversion of a PKNCAresults object without its provenance, which
-# PKNCAresults() adds once, after the conversion
-pknca_unit_conversion_results <- function(object, units, allow_partial_missing_units) {
-  if (!is.null(units)) {
-    object$result <-
-      pknca_unit_conversion(
-        object = object$result,
-        units = units,
-        allow_partial_missing_units = allow_partial_missing_units
-      )
-    object$data$units <- units
+  ret <- object
+  ret$result <-
+    pknca_unit_conversion(
+      object = ret$result,
+      units = units,
+      allow_partial_missing_units = allow_partial_missing_units
+    )
+  ret$data$units <- units
+  if (isTRUE(checkProvenance(object))) {
+    addProvenance(ret, replace = TRUE)
+  } else {
+    # A modification made before the conversion stays recorded, and an object
+    # without provenance (as PKNCAresults() builds it) stays without
+    mark_provenance_modified(ret, original = object, verb = "unit converted")
   }
-  object
 }
 
 #' @rdname pknca_unit_conversion

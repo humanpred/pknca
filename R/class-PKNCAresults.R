@@ -26,13 +26,7 @@ PKNCAresults <- function(result, data, exclude = NULL) {
   }
   # Unit conversion is the last step so that it is the same step that a user
   # reruns with other units on an existing PKNCAresults object
-  ret <-
-    pknca_unit_conversion_results(
-      ret,
-      units = data$units,
-      allow_partial_missing_units = PKNCA.choose.option(name = "allow_partial_missing_units", options = data$options)
-    )
-  addProvenance(ret)
+  addProvenance(pknca_unit_conversion(ret))
 }
 
 #' Extract the parameter results from a PKNCAresults and return them as a
