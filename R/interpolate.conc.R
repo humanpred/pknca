@@ -566,9 +566,7 @@ iecd_before_value <- function(data_all, current_idx, conc.origin=0, ...) {
 iecd_interp_select <- function(x) {
   x$event_before %in% c("conc_dose_iv_bolus_after", "conc_dose", "conc") &
     x$event %in% "output_only" &
-    x$event_after %in% c("conc_dose", "conc") &
-    !(x$event_before %in% "conc_dose" &
-        x$event_after %in% "conc_dose")
+    x$event_after %in% c("conc_dose", "conc")
 }
 iecd_interp_value <- function(data_all, current_idx, ...) {
   tmp_conc <- iecd_dose_interval_conc(data_all, current_idx)
@@ -692,10 +690,13 @@ iecd_dose_noconc_select <- function(x) {
     x$event_before %in% c("conc_dose", "dose") &
     x$event %in% "dose" &
     !(x$event_after %in% "output_only")
+  # Between a sample at one dose and a sample at the next, the dosing interval
+  # has both, so that is interpolation.
   dose_around <-
     x$event_before %in% c("dose", "conc_dose") &
     x$event %in% "output_only" &
-    x$event_after %in% c("dose", "conc_dose")
+    x$event_after %in% c("dose", "conc_dose") &
+    !(x$event_before %in% "conc_dose" & x$event_after %in% "conc_dose")
   dose_current | dose_around
 }
 
