@@ -93,8 +93,9 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
     # and conc.na are applied
     clast <- pk.calc.clast.obs(conc = data$conc, time = data$time, check = FALSE)
   }
-  if (nrow(data) == 0) {
-    # All the data were missing
+  if (nrow(data) == 0 || all(is.na(data$conc))) {
+    # All the data were missing (with check = FALSE, missing values are not
+    # removed above)
     return(
       structure(
         NA_real_,
@@ -109,7 +110,7 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
       )
     )
   } else if (all(data$conc %in% c(0, NA))) {
-    # All the data were missing or 0 before excluding points
+    # Every measured concentration is 0
     return(structure(0, exclude="DO NOT EXCLUDE"))
   }
 
