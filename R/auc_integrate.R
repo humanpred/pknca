@@ -135,8 +135,8 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options)
 
   ret <- rep(NA_character_, length(conc))
   # Handle all interpolation
-  idx_1 <- seq(1, length(conc) - 1)
-  idx_2 <- idx_1 + 1
+  idx_1 <- seq_len(max(0L, length(conc) - 1L))
+  idx_2 <- idx_1 + 1L
   mask_zero <- conc[idx_1] == 0 & conc[idx_2] == 0
   # %in% 0 is used throughout instead of == 0 because BLQ concentrations are
   # cleaned to exactly 0 upstream (by clean.conc.blq()), making exact equality
@@ -193,8 +193,9 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options)
   }
   ret[c(mask_zero, FALSE)] <- "zero"
   # What happens after tlast?
-  if (idx_tlast < (length(ret) - 1)) {
-    ret[seq(idx_tlast + 1, length(ret) - 1)] <- "zero"
+  n_after_tlast <- length(ret) - 1L - idx_tlast
+  if (n_after_tlast > 0L) {
+    ret[idx_tlast + seq_len(n_after_tlast)] <- "zero"
   }
   # what happens at tlast?
   if (idx_tlast < length(conc)) {
@@ -226,7 +227,7 @@ auc_integrate <- function(conc, time, clast, tlast, lambda.z, interval_method, f
   assert_lambdaz(lambda.z = lambda.z)
   interval_method_within <- interval_method[-length(interval_method)]
   interval_method_extrap <- interval_method[length(interval_method)]
-  idx_1 <- seq_len(length(conc) - 1)
+  idx_1 <- seq_len(max(0L, length(conc) - 1L))
   idx_1_linear <- idx_1[interval_method_within == "linear"]
   idx_1_log <- idx_1[interval_method_within == "log"]
 

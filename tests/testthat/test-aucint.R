@@ -2035,3 +2035,72 @@ test_that("interval_auc_calc_params() holds every registered interval AUC and AU
   # 16 roots and the 8 historical .dose aliases of aucint.* and aumcint.*
   expect_length(interval_auc_calc_params(), 24)
 })
+
+test_that("aucint.inf.obs starting at tlast returns the extrapolated tail", {
+  # start == tlast with end = Inf leaves one point in the interval, so only the
+  # terminal tail clast / lambda.z contributes.
+  for (method in c("lin up/log down", "linear", "lin-log")) {
+    result_inf <- pk.calc.aucint.inf.obs(
+      conc = c(8, 4, 2, 1),
+      time = 0:3,
+      start = 3,
+      end = Inf,
+      clast.obs = 1,
+      lambda.z = log(2),
+      method = method
+    )
+    expect_equal(as.numeric(result_inf), 1 / log(2), tolerance = 1e-8, info = method)
+    expect_null(attr(result_inf, "exclude"), info = method)
+
+    # start == tlast with a finite end integrates the exponential decay from
+    # clast.obs at t = 3 to clast.obs * exp(-log(2) * 2) = 0.25 at t = 5.
+    result_fin <- pk.calc.aucint.inf.obs(
+      conc = c(8, 4, 2, 1),
+      time = 0:3,
+      start = 3,
+      end = 5,
+      clast.obs = 1,
+      lambda.z = log(2),
+      method = method
+    )
+    expect_equal(as.numeric(result_fin), 0.75 / log(2), tolerance = 1e-8, info = method)
+    expect_null(attr(result_fin, "exclude"), info = method)
+  }
+
+  # Zero-length conc retains the empty-data NA result with its exclusion reason
+  expect_warning(
+    expect_warning(
+      result_empty <- pk.calc.aucint.inf.obs(
+        conc = numeric(0),
+        time = numeric(0),
+        start = 3,
+        end = Inf,
+        clast.obs = 1,
+        lambda.z = log(2)
+      ),
+      class = "pknca_warning_no_time"
+    ),
+    class = "pknca_warning_no_concentration"
+  )
+  expect_identical(
+    result_empty,
+    structure(NA_real_, exclude = "no concentration data before the dose after the interval")
+  )
+})
+
+test_that("an interval to infinity starting after tlast integrates the tail from its start", {
+  conc <- c(0, 10, 4, 2)
+  time <- c(0, 1, 2, 4)
+  after <- pk.calc.aucint.inf.obs(conc, time, start = 6, end = Inf, clast.obs = 2, lambda.z = 0.2)
+  expect_equal(as.numeric(after), 2 * exp(-0.4) / 0.2, tolerance = 1e-8)
+  # The pieces add up to the whole
+  before <- pk.calc.aucint.inf.obs(conc, time, start = 0, end = 6, clast.obs = 2, lambda.z = 0.2)
+  whole <- pk.calc.aucint.inf.obs(conc, time, start = 0, end = Inf, clast.obs = 2, lambda.z = 0.2)
+  expect_equal(as.numeric(before) + as.numeric(after), as.numeric(whole), tolerance = 1e-8)
+  # The AUMC weights the time since the start of the interval
+  aumc_after <- pk.calc.aumcint.inf.obs(c(8, 4, 2, 1), 0:3, start = 4, end = Inf, clast.obs = 1, lambda.z = log(2))
+  expect_equal(as.numeric(aumc_after), 0.5 / log(2)^2, tolerance = 1e-8)
+  # At tlast, the tail of aucint.inf.pred starts from clast.pred
+  pred <- pk.calc.aucint.inf.pred(c(8, 4, 2, 1), 0:3, start = 3, end = Inf, clast.pred = 1.1, lambda.z = log(2))
+  expect_equal(as.numeric(pred), 1.1 / log(2), tolerance = 1e-8)
+})

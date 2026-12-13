@@ -1925,6 +1925,12 @@ the generated intervals:
 
 ## Bug fixes
 
+* AUC to infinity starting at the last measured concentration no longer returns
+  `NA`.  An interval AUC or AUMC to infinity starting after the last measured
+  concentration (such as `aucint.inf.obs` from 6 to infinity when Tlast is 4)
+  integrates the tail from the concentration extrapolated to its start, so the
+  intervals before and after the start add up to the whole.
+
 * `pk.calc.aucpext()` now recycles a scalar argument when the other argument is
   a vector, instead of indexing the scalar with the vector mask and returning
   `NA` after the first element (for example, `pk.calc.aucpext(c(1, 2), 4)` now
