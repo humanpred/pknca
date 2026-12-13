@@ -2103,6 +2103,20 @@ test_that("an interval to infinity starting after tlast integrates the tail from
   # At tlast, the tail of aucint.inf.pred starts from clast.pred
   pred <- pk.calc.aucint.inf.pred(c(8, 4, 2, 1), 0:3, start = 3, end = Inf, clast.pred = 1.1, lambda.z = log(2))
   expect_equal(as.numeric(pred), 1.1 / log(2), tolerance = 1e-8)
+  aumc_pred <- pk.calc.aumcint.inf.pred(c(8, 4, 2, 1), 0:3, start = 4, end = Inf, clast.pred = 1.1, lambda.z = log(2))
+  expect_equal(as.numeric(aumc_pred), 1.1 * 0.5 / log(2)^2, tolerance = 1e-8)
+  # The tail is the same whatever the integration method
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    expect_equal(
+      as.numeric(pk.calc.aucint.inf.obs(conc, time, start = 6, end = Inf, clast.obs = 2, lambda.z = 0.2, method = method)),
+      2 * exp(-0.4) / 0.2,
+      tolerance = 1e-8,
+      info = method
+    )
+  }
+  # Concentrations below the limit after tlast do not move the tail
+  blq_after <- pk.calc.aucint.inf.obs(c(0, 10, 6, 4, 0, 0), 0:5, start = 4.5, end = Inf, clast.obs = 4, lambda.z = 0.3)
+  expect_equal(as.numeric(blq_after), 4 * exp(-0.3 * 1.5) / 0.3, tolerance = 1e-8)
 })
 
 test_that("pk.calc.aucint.* and pk.calc.aumcint.* return NA for all-NA and 0 for all-zero", {
