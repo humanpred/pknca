@@ -387,7 +387,11 @@ assert_selection <- function(selection, name) {
       class = "pknca_error_selection_not_list"
     )
   }
-  extra <- setdiff(names(selection), c("concept", "route", "dosing", "dosing_propagates", "secondary"))
+  extra <-
+    setdiff(
+      names(selection),
+      c("concept", "route", "dosing", "dosing_propagates", "secondary")
+    )
   if (length(extra) > 0) {
     rlang::abort(
       sprintf(
@@ -602,10 +606,11 @@ interval_cols_aliases_last <- function(current) {
 #'       otherwise.}
 #'     \item{`dosing`}{The dosing patterns the parameter applies to (see
 #'       [pknca_dosing()]).  Derived as single-dose for anything calculated
-#'       from an extrapolation to infinity.  A declared value propagates to
+#'       from an extrapolation to infinity.  By default (`dosing_propagates =
+#'       TRUE`; see `dosing_propagates` below), a declared value propagates to
 #'       every parameter calculated from this one; a parameter calculated from
-#'       more than one parameter with a declared value applies to the dosing
-#'       patterns all of them apply to, and it is an error
+#'       more than one parameter with a propagating declaration applies to the
+#'       dosing patterns all of them apply to, and it is an error
 #'       (`pknca_error_selection_dosing_disjoint`) when they have none in
 #'       common.}
 #'     \item{`dosing_propagates`}{Whether the declared `dosing` passes to
@@ -617,12 +622,20 @@ interval_cols_aliases_last <- function(current) {
 #'       interval is usually of low quality (with a low span ratio, for
 #'       example), so it is not reported for a first dose, but it is still
 #'       calculated for what needs it, such as the extrapolation of
-#'       `aucint.inf.obs` to the end of the interval.  A declaration that is
-#'       not passed on applies to the parameter, to the other results of its
-#'       calculation (those registered with no function of their own, such as
-#'       `lambda.z` for `half.life`), and to their dose-normalized forms, and
-#'       it takes no part in the intersection above.  Giving it without
-#'       `dosing` is an error
+#'       `aucint.inf.obs` to the end of the interval.  For a first dose, a
+#'       half-life that cannot be estimated is visible only in
+#'       `as.data.frame()` (with its `exclude` reason) and in the warning from
+#'       [pk.nca()], not in `summary()`, and `aucint.inf.obs` then extrapolates
+#'       with the `AUCall` tail.  A declaration with `dosing_propagates =
+#'       FALSE` covers:  the declaring parameter itself; any other result of
+#'       its calculation that has no calculation function of its own (`FUN`
+#'       and `FUN_sparse` both `NA`) and depends on the declaring parameter
+#'       alone (such as `lambda.z` for `half.life`); and any dose-normalized
+#'       form whose function is `pk.calc.dn` and that depends on any of those
+#'       results.  A covered parameter with its own `dosing` declaration keeps
+#'       its own declaration, and a non-propagating declaration takes no part
+#'       in the intersection of propagating declarations above.  Giving it
+#'       without `dosing` is an error
 #'       (`pknca_error_selection_dosing_propagates_without_dosing`).}
 #'     \item{`secondary`}{`TRUE` for a parameter that needs inputs from more
 #'       than one profile, such as bioavailability, which compares two
