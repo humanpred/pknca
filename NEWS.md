@@ -356,12 +356,13 @@ analysis that relied on the generated intervals:
   applied none.  For dense data, the single-dose interval and the first dosing
   interval carry `start_predose_conc0`, a later dosing interval before steady
   state carries `start_cmin`, and the steady-state interval after the last dose
-  carries `start_predose`.  For an IV bolus, `c0` is split onto its own row
-  with no imputation on a single dose or the first dosing interval (before an
-  earlier dose, a predose concentration is not `c0`) and shares the imputed row
-  on later dosing intervals.  For a sparse design (`sparse = TRUE`, new since
-  0.12.1), the single-dose interval and the first dosing interval impute
-  `start_conc0` and later dosing intervals impute nothing.  **AUC values change
+  carries `start_predose`.  For a dense IV bolus, `c0` is split onto its own
+  row with no imputation on a single dose or the first dosing interval (before
+  an earlier dose, a predose concentration is not `c0`) and shares the imputed
+  row on later dosing intervals.  For a sparse design (`sparse = TRUE`), the
+  single-dose interval and the first dosing interval impute `start_conc0` and
+  later dosing intervals impute nothing; an IV bolus keeps `c0` on that same
+  row.  **AUC values change
   when no sample sits at the start of the interval**, because the concentration
   at the start is now imputed rather than the AUC being unavailable.  For a
   profile sampled at 0.25, 1, 2, 4, 8, and 24 hours after a dose at time 0,
@@ -386,9 +387,9 @@ analysis that relied on the generated intervals:
     (for example, doses at 48 and 72 hours with a predose sample at 47.9 hours),
     its interval is still treated as a first dose:  `start_predose_conc0`
     carries the predose sample to the dose time rather than imputing zero, and
-    `ctrough` and `half.life` are not requested.  PKNCA 0.12.1 generated only
-    the steady-state interval there (`[72, 96]` with `auclast`, `cmax`, and
-    `tmax`).
+    `ctrough` and `half.life` are not requested.  Without a sample at 48 hours
+    exactly, PKNCA 0.12.1 generated only the steady-state interval there
+    (`[72, 96]` with `auclast`, `cmax`, and `tmax`).
   - Of the parameters PKNCA 0.12.1 calculated, `cmax`, `tmax`, `half.life`,
     and `aucinf.obs` keep their values when a sample sits at the start of the
     interval.  `auclast` is not unchanged:  for a single dose it runs to

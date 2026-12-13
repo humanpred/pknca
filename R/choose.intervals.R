@@ -390,9 +390,10 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'         interval runs from the dose to infinity with the parameters
 #'         [pknca_interval_table()] gives for a single dose (`auclast`, `cmax`,
 #'         `tmax`, `count.conc`, `half.life`, `aucinf.obs`, `aucpext.inf.obs`,
-#'         and `cl.inf.obs`, plus `c0` on its own row with no imputation for an
-#'         IV bolus or `ceoi` for an IV infusion; imputed with
-#'         `"start_predose_conc0"`, or `"start_conc0"` when `sparse = TRUE`).
+#'         and `cl.inf.obs`, plus `ceoi` for an IV infusion or `c0` for an IV
+#'         bolus; imputed with `"start_predose_conc0"`, or `"start_conc0"` when
+#'         `sparse = TRUE`).  A dense IV bolus has `c0` on its own row with no
+#'         imputation; a sparse one has it on the imputed row.
 #'   \item If more than one dose is administered, an interval is generated
 #'         between any two consecutive doses that have samples at both dose
 #'         times and at least one sample between them.  It is a dosing interval
@@ -400,18 +401,18 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'         bounded by the next dose when they stop partway and leave a washout.
 #'         For a dosing interval, the first recorded dose gets `"first_dose"`
 #'         parameters (`cmax`, `tmax`, `count.conc`, and `aucint.inf.obs`, plus
-#'         `c0` on its own row with no imputation for an IV bolus or `ceoi` for
-#'         an IV infusion; no `ctrough` or `half.life`) with
-#'         `"start_predose_conc0"` imputation (or `"start_conc0"` when
+#'         `ceoi` for an IV infusion, or `c0` for an IV bolus on its own row
+#'         with no imputation when the data are dense; no `ctrough` or
+#'         `half.life`)
+#'         with `"start_predose_conc0"` imputation (or `"start_conc0"` when
 #'         `sparse = TRUE`).  Even when recording starts mid-regimen so the
 #'         first recorded dose is not the regimen's first dose, its interval is
 #'         still treated as a first dose:  `"start_predose_conc0"` carries any
 #'         predose sample to the dose time, and `ctrough` and `half.life` are
-#'         not requested.  A later dosing
-#'         interval before the last dose gets `"multiple"` parameters (adding
-#'         `ctrough` and `half.life`, with `c0` on the same row for an IV bolus)
-#'         with `"start_cmin"` imputation (or no imputation when `sparse =
-#'         TRUE`).
+#'         not requested.  A later dosing interval before the last dose gets
+#'         `"multiple"` parameters (adding `ctrough` and `half.life`, with
+#'         `ceoi` or `c0` on the same row for IV dosing) with `"start_cmin"`
+#'         imputation (or no imputation when `sparse = TRUE`).
 #'   \item For the final dose, the dosing interval (\eqn{\tau}) is found with
 #'         [find.tau()].  An interval one \eqn{\tau} long is generated when a
 #'         sample was taken at its end, with the parameters for a dose at steady
