@@ -18,7 +18,7 @@ the dosing including dose amount and route.
   names the matching non-interval parameter to use instead (for example,
   `aucinf.obs` for `aucint.inf.obs` and `auclast` for `aucint.last`), or asks
   for a finite interval end when no non-interval parameter exists
-  (@billdenney).
+  (@billdenney, #815).
 
 * When rows of the intervals that differ only in their imputation method split
   an interval (for example, `aucinf.obs` with `impute = "start_conc0"` and
@@ -27,12 +27,14 @@ the dosing including dose amount and route.
   results stay apart even when their values agree.  `summary()`, `exclude()`
   with `FUN` (which stopped with "Should not see more than one" on such
   results), and the CDISC `PPGRPID` treat each method as its own interval, as
-  they do for intervals told apart by a `keep_interval_cols` column.
+  they do for intervals told apart by a `keep_interval_cols` column
+  (@billdenney, #812).
 
 * `PKNCAconc()` and `PKNCAdose()` refuse a grouping column named for another
   grouping column or an NCA parameter followed by `_ref` or `_ref_vary` (for
   example, `subject_ref` with `subject`), because those names hold the
-  secondary-parameter links (`pknca_error_group_col_ref_reserved`).
+  secondary-parameter links (`pknca_error_group_col_ref_reserved`)
+  (@billdenney, #812).
 
 * `pk.nca()`, and so `as_PKNCAresults()` on a `PKNCAdata` object, stops with an
   error (`pknca_error_no_results`) when it calculates no results:  when there
@@ -204,14 +206,14 @@ the dosing including dose amount and route.
   `tmax` is that time, and with `allow.tmax.in.half.life = FALSE` the first
   point after it stays eligible for the fit.  A dose with a missing
   `duration.dose` ends no earlier than its dose time, so such a dose is no
-  longer ignored when finding the end of the last dose.
+  longer ignored when finding the end of the last dose (@billdenney, #791).
 
 * In `pk.nca()`, a dose (such as an infusion) that started before an interval
   and is still running at its start now bounds the earliest half-life point by
   its end (`time.dose + duration.dose`), using the latest end of any dose of the
   group starting before the interval end.  Previously, only doses starting
   within the interval were passed to `pk.calc.half.life()`.  Other parameters
-  keep the interval's own doses.
+  keep the interval's own doses (@billdenney, #797).
 
 * `group_vars()` on a `PKNCAresults` object now includes `start` and `end`,
   so code that groups or joins results by `group_vars()` also matches on the
@@ -285,7 +287,8 @@ the dosing including dose amount and route.
   same values as their unified replacements, warning once per session with the
   unified name to use instead; the old names keep working.  The functions
   behind them (`pk.calc.sparse_auclast()`, `var_sparse_auc()`, `cov_holder()`,
-  and the rest) are not deprecated:  they are what the unified estimators call.
+  and the rest) are not deprecated:  they are what the unified estimators call
+  (@billdenney, #810).
 
 * On sparse data, both `vz.last` and the deprecated `vz.sparse.last` divide
   sparse clearance by the `lambda.z` fitted on the arithmetic-mean profile (the
@@ -294,7 +297,7 @@ the dosing including dose amount and route.
   rules) rather than by `1/MRT`.  All eleven deprecated sparse parameter names
   therefore match their unified replacements -- `kel.last`, like the rest of
   PKNCA's `kel` family, is `1/MRT`, so it matches `kel.sparse.last`; ask for
-  `lambda.z` for the terminal rate constant itself.
+  `lambda.z` for the terminal rate constant itself (@billdenney, #810).
 
 * The `.dose` interval parameters (`aucint.last.dose`, `aumcint.inf.pred.dose`,
   and the rest of the `*int.*.dose` family) are deprecated now that every
@@ -367,7 +370,7 @@ the dosing including dose amount and route.
   when the half-life was used.  Parameters that also depend on the half-life
   another way, such as `aucinf.obs` and `vz.int.inf.*`, are still excluded.
   The set is computed from the parameter registry, so a parameter added later
-  follows the same rule (@billdenney).
+  follows the same rule (@billdenney, #806).
 
 * On R 4.1 and 4.2, an argument that must be one value now gives its classed
   error (see "Bug fixes") when it is given a longer value, as it does on R 4.3
@@ -1007,7 +1010,7 @@ the generated intervals:
   calculated from no AUC, or that applies only to repeated dosing (whose
   definitions combine bases, as in `pknca_interval_table()`), is not judged;
   and routes and sample types are not judged, because one interval commonly
-  covers both arms of a crossover or plasma and urine (@billdenney).
+  covers both arms of a crossover or plasma and urine (@billdenney, #815).
 * `pknca_interval_table()` has a new `auc_type` argument (`"last"`, the
   default, or `"all"`) to build an interval on AUCall (`aucall` or
   `aucint.all` and the parameters calculated from it; with the default `tier =
@@ -1022,7 +1025,7 @@ the generated intervals:
   calculated from one, which would equal its non-interval twin); asking for one
   of them with `include` gives
   the classed warning `pknca_warning_interval_include_finite_end`
-  (@billdenney).
+  (@billdenney, #815).
 * `PKNCAconc()` has a new `frac_unbound` argument: a value or the name of a
   column, greater than 0 and at most 1, with `NA` where fraction unbound does
   not apply (for example, urine).  When it is given, `pk.nca()` calculates the
@@ -1349,7 +1352,7 @@ the generated intervals:
   secondary result with a reason naming the reference parameter and interval,
   both during `pk.nca()` and when applied afterward with `exclude()` (#76).
   `update()` recalculates all groups when the intervals request a secondary
-  parameter, since a change to either group changes it.
+  parameter, since a change to either group changes it (@billdenney, #808).
 
 * `interval_add_secondary()` writes that linkage for you:  given the parameter
   and a data.frame describing the reference profile (the plasma profile for a
@@ -1522,7 +1525,7 @@ the generated intervals:
   dosing interval is larger than the clearance.  `pknca_interval_table()`
   offers them only for `dosing = "steady_state"`; naming one in `include`
   still calculates it for any dosing over an interval with a finite end
-  (@billdenney).
+  (@billdenney, #815).
 
 * A dosing declared with `add.interval.col(selection = list(dosing = ...))`
   says where a parameter is valid, and passes to every parameter calculated
@@ -1771,7 +1774,8 @@ the generated intervals:
   `hl_method` (default `"log-linear"`), `adj.tobit.residual.factor` (default
   0), `tobit_n_points_penalty` (default 0), and `tobit_optim_control`.  New
   NCA output columns:
-  `tobit_residual`, `adj_tobit_residual`, and `lambda.z.n.points_blq`.
+  `tobit_residual`, `adj_tobit_residual`, and `lambda.z.n.points_blq`
+  (@billdenney, #796, #798, #801, #803, #804, #805).
 
 * `PKNCAconc()` gains an `lloq` argument (a column name or a numeric scalar)
   that `pk.nca()` passes to `pk.calc.half.life()`, so the Tobit half-life
@@ -1791,7 +1795,7 @@ the generated intervals:
   (`exclude_nca_min.hl.r.squared()` and `exclude_nca_min.hl.adj.r.squared()`
   reject Tobit results; `exclude_nca_max.hl.tobit.residual()` and
   `exclude_nca_max.hl.adj.tobit.residual()` reject log-linear results; results
-  without half-life parameters give no error).
+  without half-life parameters give no error) (@billdenney, #807).
 
 * `pk.calc.half.life()` now also returns `lambda.z.corrxy`, the correlation
   between the time and the log-concentration of the lambda z points (numeric
@@ -1803,7 +1807,7 @@ the generated intervals:
   unit of `conc`; a plain number is taken to be in that unit already, and a
   `units` value is an error (`pknca_error_units_without_reference`) when `time`
   or `conc` has no units, or (`pknca_error_units_incompatible`) when it cannot
-  be converted.  The result has plain-number columns.
+  be converted.  The result has plain-number columns (@billdenney, #802).
 
 * Half-life point selection can now use the unadjusted r-squared instead of
   the adjusted r-squared:  set the new `r.squared.factor` option, or the
@@ -1817,7 +1821,7 @@ the generated intervals:
   `options` the later one wins (matching `PKNCA.options()` and `pk.nca()`).
   Both options now accept `NA`, which selects on the other r-squared.  The
   default is unchanged:  selection on adjusted r-squared.  Suggested by
-  @cahn88 (#337)
+  @cahn88 (#337, #795)
 
 * Two new options limit automatic half-life point selection, as the "Lambda Z
   Rules for Best Fit" of Phoenix WinNonlin do:  `max.hl.points` is the most
@@ -1826,14 +1830,15 @@ the generated intervals:
   the earliest time a fit may start (0, the default, for no restriction; within
   `pk.nca()` it is the time since the start of the interval).  Both are also
   arguments of `pk.calc.half.life()`, apply to the log-linear and Tobit methods,
-  and are ignored for manually selected points.  Suggested by @bachapman (#638)
+  and are ignored for manually selected points.  Suggested by @bachapman
+  (#638, #798)
 
 * A new function `get_halflife_fit()` gives the slope, intercept, and time
   range of the half-life fit for each group and interval so that the fitted
   line can be drawn or predicted from.  Times are given on the same scale as
   the concentration data rather than relative to the interval start.  An
   interval without a half-life has a row with an `NA` fit, and an interval
-  split by imputation method has a fit for each method (#342).
+  split by imputation method has a fit for each method (#342, #812).
 
 * A new function `get_halflife_curve()` interpolates and extrapolates
   concentrations along the half-life fit.  Give `tout` for specific times or
@@ -1841,7 +1846,7 @@ the generated intervals:
   after the last concentration used for the fit is done by default and
   extrapolation before the first is not; both are controlled by the
   `extrapolate_later` and `extrapolate_earlier` arguments.  `tout` must be
-  finite (#342).
+  finite (#342, #812).
 
 * `get_halflife_points()` can now be used on PKNCAdata objects to see which
   points would be used for half-life calculation (#476)
@@ -1925,7 +1930,7 @@ the generated intervals:
   `NA` after the first element (for example, `pk.calc.aucpext(c(1, 2), 4)` now
   returns `c(75, 50)` instead of `c(75, NA)`, and `pk.calc.aucpext(1, c(2, 4))`
   returns `c(50, 75)` instead of `c(50, NA)`).  Passing an empty vector with a
-  scalar now returns `numeric(0)` instead of `NA`.
+  scalar now returns `numeric(0)` instead of `NA` (@billdenney, #809).
 
 * `pk.nca()` no longer stops when manually-selected half-life points
   (`include_half.life`) give a `lambda.z` that is not positive (@SAUMYARSH,
@@ -1943,13 +1948,14 @@ the generated intervals:
   every value from the fit with a too-few-points exclusion reason and warning
   (`pknca_warning_halflife_too_few_points` or
   `pknca_warning_halflife_too_few_points_tobit`) without attempting a fit,
-  instead of fitting a degenerate single point or tied times.
+  instead of fitting a degenerate single point or tied times
+  (@billdenney, #799).
 
 * With `check = FALSE`, `pk.calc.half.life()` removes missing concentrations
   and times, and non-positive concentrations, before taking logarithms.  An
   `NA` concentration left an all-`NA` row that stopped manual selection in
   `stats::.lm.fit()`, and a negative concentration warned `"NaNs produced"`
-  from `log()`.
+  from `log()` (@billdenney, #796).
 
 * Arguments of the calculation functions that stopped with an R error (such as
   "argument is of length zero", "missing value where TRUE/FALSE needed", or
@@ -2503,7 +2509,7 @@ the generated intervals:
   fit with `lambda.z > 0` is selected.  With `min.hl.points = 2` and two
   candidate points, it was given even when `lambda.z <= 0` and no half-life
   was returned; and it was not given when `r.squared.factor` selected a
-  2-point fit from more candidates.
+  2-point fit from more candidates (@billdenney, #800).
 
 * `pk.calc.half.life()` now attaches an exclusion reason ("No valid
   terminal phase...") when no candidate window survives point selection (for
@@ -2515,7 +2521,7 @@ the generated intervals:
   times outside of any interval to `NA` (#470)
 
 * `get_halflife_points()` now reports only observations that actually entered a
-  half-life fit that was not excluded:
+  half-life fit that was not excluded (@billdenney, #811):
   * supports sparse PK data by mapping the times used in the arithmetic-mean
     profile fit back to the non-missing individual samples in `data_sparse`;
   * with `include_half.life`, returns only the observations actually used
