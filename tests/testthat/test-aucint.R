@@ -2271,28 +2271,29 @@ test_that("pk.nca aucint interpolates using the trough measured at the next dose
   )
   # Hand calculation (lin up/log down):
   # [0, 12] = 6.5 + 2/log(10/8) + 6/log(8/5) + 6/log(5/3.5) + 1.2/log(3.5/3.2)
-  expected_0_12 <- 58.44178
+  expected_0_12 <-
+    6.5 + 2 / log(10 / 8) + 6 / log(8 / 5) + 6 / log(5 / 3.5) + 1.2 / log(3.5 / 3.2)
   # Segment [12, 24] log-down from 3.2 to 3 at t = 18: c18 = sqrt(3.2 * 3)
   c18 <- 3.2 * (3 / 3.2)^((18 - 12) / (24 - 12))
   expected_12_18 <- (3.2 - c18) * (18 - 12) / log(3.2 / c18)
   expected_0_18 <- expected_0_12 + expected_12_18
-  # Regression: [0, 24] ends at the next dose time (exact measured trough)
+  # [0, 24] ends at the next dose, at the measured trough
   expected_0_24 <- expected_0_12 + (3.2 - 3) * (24 - 12) / log(3.2 / 3)
 
   expect_equal(
     res_ss$PPORRES[res_ss$end == 12],
     expected_0_12,
-    tolerance = 1e-3
+    tolerance = 1e-10
   )
   expect_equal(
     res_ss$PPORRES[res_ss$end == 18],
     expected_0_18,
-    tolerance = 1e-3
+    tolerance = 1e-10
   )
   expect_equal(
     res_ss$PPORRES[res_ss$end == 24],
     expected_0_24,
-    tolerance = 1e-3
+    tolerance = 1e-10
   )
 
   # Multiple doses at 0 and 8 with trough measured at 8
@@ -2314,9 +2315,39 @@ test_that("pk.nca aucint interpolates using the trough measured at the next dose
       )
     )
   )
-  # [0, 4] = 5 + 24/log(5) = 19.912; [4, 6] log-down 2 -> 1 at 6 (sqrt(2)): +3.380
-  expect_equal(res_md$PPORRES[res_md$end == 4], 19.912, tolerance = 1e-2)
-  expect_equal(res_md$PPORRES[res_md$end == 6], 23.29, tolerance = 1e-2)
-  # Regression: [0, 8] ends at the next dose time (19.912 + 4/log(2) = 25.683)
-  expect_equal(res_md$PPORRES[res_md$end == 8], 25.683, tolerance = 1e-2)
+  # Linear up from 0 to 10, then log down from 10 at 1 to 2 at 4
+  expected_0_4 <- 5 + 24 / log(5)
+  # Log down from 2 at 4 to the trough of 1 at 8, which is sqrt(2) at 6
+  expected_0_6 <- expected_0_4 + (2 - sqrt(2)) * 2 / log(2 / sqrt(2))
+  expected_0_8 <- expected_0_4 + 4 / log(2)
+  expect_equal(res_md$PPORRES[res_md$end == 4], expected_0_4, tolerance = 1e-10)
+  expect_equal(res_md$PPORRES[res_md$end == 6], expected_0_6, tolerance = 1e-10)
+  expect_equal(res_md$PPORRES[res_md$end == 8], expected_0_8, tolerance = 1e-10)
 })
+
+test_that("conc.blq given as an argument applies to the interval ends", {
+  conc <- c(0, 65.38, 0, 59.89, 18.08, 0, 0)
+  time <- c(0, 1, 2, 4, 6, 12, 24)
+  by_argument <- pk.calc.aucint.last(conc, time, start = 1.5, end = 2.5, conc.blq = "keep", method = "linear")
+  by_option <- pk.calc.aucint.last(conc, time, start = 1.5, end = 2.5, options = list(conc.blq = "keep"), method = "linear")
+  # The interval is linear from 32.69 at 1.5 to 0 at 2 and 0 to 14.97 at 2.5
+  expect_equal(as.numeric(by_argument), 0.5 * (65.38 / 2) / 2 + 0.5 * (59.89 / 4) / 2, tolerance = 1e-8)
+  expect_equal(by_argument, by_option)
+})
+
+test_that("aucint interpolates between samples taken only at dose times", {
+  d_conc <- data.frame(subject = 1, time = c(0, 8, 9, 12), conc = c(5, 4, 10, 6))
+  d_dose <- data.frame(subject = 1, time = c(0, 8), dose = 100)
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject),
+      PKNCAdose(d_dose, dose ~ time | subject),
+      intervals = data.frame(start = 0, end = c(4, 8), aucint.last = TRUE)
+    )
+  res <- as.data.frame(pk.nca(o_data))
+  # Log down from 5 at 0 to the trough of 4 at 8, which is sqrt(20) at 4
+  c4 <- sqrt(20)
+  expect_equal(res$PPORRES[res$end == 4], (5 - c4) * 4 / log(5 / c4), tolerance = 1e-10)
+  expect_equal(res$PPORRES[res$end == 8], 8 / log(5 / 4), tolerance = 1e-10)
+})
+
