@@ -437,3 +437,106 @@ test_that("choose_interval_method handles AUCall with observed tlast outside or 
     class = "pknca_error_tlast_not_unique"
   )
 })
+
+test_that("choose_interval_method matches rules documented in vignette v23", {
+  # Vignette v23 Example 1: last measured concentration above LLOQ (Tlast = 6)
+  conc_above <- c(0, 1.8, 3, 2, 1, 0.5, 0.25)
+  time_short <- 0:6
+  expect_equal(
+    choose_interval_method(
+      conc = conc_above, time = time_short, tlast = 6,
+      method = "lin up/log down", auc.type = "AUCinf", options = list()
+    ),
+    c("linear", "linear", "log", "log", "log", "log", "extrap_log")
+  )
+  expect_equal(
+    choose_interval_method(
+      conc = conc_above, time = time_short, tlast = 6,
+      method = "lin up/log down", auc.type = "AUCall", options = list()
+    ),
+    c("linear", "linear", "log", "log", "log", "log", "zero")
+  )
+
+  # Vignette v23 Example 2: last measured concentration below LLOQ (Tlast = 5)
+  conc_below <- c(0, 1.8, 3, 2, 1, 0.5, 0)
+  expect_equal(
+    choose_interval_method(
+      conc = conc_below, time = time_short, tlast = 5,
+      method = "lin up/log down", auc.type = "AUClast", options = list()
+    ),
+    c("linear", "linear", "log", "log", "log", "zero", "zero")
+  )
+  expect_equal(
+    choose_interval_method(
+      conc = conc_below, time = time_short, tlast = 5,
+      method = "lin up/log down", auc.type = "AUCall", options = list()
+    ),
+    c("linear", "linear", "log", "log", "log", "linear", "zero")
+  )
+  expect_equal(
+    choose_interval_method(
+      conc = conc_below, time = time_short, tlast = 5,
+      method = "lin up/log down", auc.type = "AUCinf", options = list()
+    ),
+    c("linear", "linear", "log", "log", "log", "zero", "extrap_log")
+  )
+
+  # Vignette v23 Example 3: increases and decreases after Tmax with middle zeros
+  conc_mid <- c(0, 1.8, 0, 0, 3, 2, 2.5, 0, 0, 2.5, 1, 0.5, 0)
+  time_mid <- 0:12
+  expect_equal(
+    choose_interval_method(
+      conc = conc_mid, time = time_mid, tlast = 11,
+      method = "lin up/log down", auc.type = "AUCall", options = list()
+    ),
+    c(
+      "linear", "linear", "zero", "linear",
+      "log", "linear", "linear", "zero",
+      "linear", "log", "log", "linear",
+      "zero"
+    )
+  )
+  expect_equal(
+    choose_interval_method(
+      conc = conc_mid, time = time_mid, tlast = 11,
+      method = "linear", auc.type = "AUClast", options = list()
+    ),
+    c(
+      "linear", "linear", "zero", "linear",
+      "linear", "linear", "linear", "zero",
+      "linear", "linear", "linear", "zero",
+      "zero"
+    )
+  )
+  expect_equal(
+    choose_interval_method(
+      conc = conc_mid, time = time_mid, tlast = 11,
+      method = "lin-log", auc.type = "AUCinf", options = list()
+    ),
+    c(
+      "linear", "linear", "zero", "linear",
+      "log", "log", "linear", "zero",
+      "linear", "log", "log", "zero",
+      "extrap_log"
+    )
+  )
+
+  # Edge rules stated in v23: decreasing to nonzero before Tmax and equal
+  # nonzero concentrations (Tmax = 2)
+  conc_edge <- c(2, 1, 3, 3, 2)
+  time_edge <- 0:4
+  expect_equal(
+    choose_interval_method(
+      conc = conc_edge, time = time_edge, tlast = 4,
+      method = "lin up/log down", auc.type = "AUClast", options = list()
+    ),
+    c("log", "linear", "linear", "log", "zero")
+  )
+  expect_equal(
+    choose_interval_method(
+      conc = conc_edge, time = time_edge, tlast = 4,
+      method = "lin-log", auc.type = "AUClast", options = list()
+    ),
+    c("linear", "linear", "linear", "log", "zero")
+  )
+})
