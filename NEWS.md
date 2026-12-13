@@ -1986,7 +1986,10 @@ analysis that relied on the generated intervals:
   interval AUC and AUMC give `NA` with the exclusion reason "No data for AUC
   calculation" (as `auclast` does), the interpolation functions give `NA`, and
   `superposition()` stops with `pknca_error_superposition_no_data`.  A profile
-  of zeros (all BLQ) still gives zero.
+  of zeros (all BLQ) still gives zero, unless `conc.blq = "drop"` removes every
+  point, which gives `NA` "No data for AUC calculation" as `auclast` does.
+  `pk.calc.auc.last()` and its siblings with `check = FALSE` give the same `NA`
+  for an all-missing profile instead of zero.
 
 * AUC to infinity starting at the last measured concentration no longer returns
   `NA`.  Called directly, `pk.calc.aucint.inf.obs()` and its siblings starting
