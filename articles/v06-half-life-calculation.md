@@ -23,7 +23,9 @@ are selected.
 
 - Drop all BLQ values, then
 - Drop all points at or before the end of the last dose administration,
-  including infusion duration (if dosing information is provided), then
+  including infusion duration (if dosing information is provided); this
+  includes a dose such as an infusion that started before the interval
+  and is still running at its start, then
 - Choose all sets of points that start from the $`T_{last}`$ and step
   back:
   - at least 3 points (customizable with

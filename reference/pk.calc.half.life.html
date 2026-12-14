@@ -187,19 +187,28 @@ of the interval.  The default, 0, does not restrict the points.</p></dd>
 
 <dt id="arg-adj-r-squared-factor">adj.r.squared.factor<a class="anchor" aria-label="anchor" href="#arg-adj-r-squared-factor"></a></dt>
 <dd><p>The allowance in adjusted r-squared for
-adding another point (log-linear method only).  Giving it takes
-<code>r.squared.factor</code> out of use, and setting it to <code>NA</code> selects points with
-<code>r.squared.factor</code> instead.</p></dd>
+adding another point (log-linear method only).  At most one of
+<code>adj.r.squared.factor</code> and <code>r.squared.factor</code> may be given as an argument
+(giving both is an error, <code>pknca_error_halflife_both_r_squared_factors</code>).
+Giving <code>adj.r.squared.factor</code> overrides <code>options</code> and <code><a href="PKNCA.options.html">PKNCA.options()</a></code>
+and takes <code>r.squared.factor</code> out of use; setting it to <code>NA</code> selects points
+with <code>r.squared.factor</code> instead.  When neither argument is given, <code>options</code>
+and <code><a href="PKNCA.options.html">PKNCA.options()</a></code> apply (if both appear in <code>options</code>, the later one
+wins).</p></dd>
 
 
 <dt id="arg-r-squared-factor">r.squared.factor<a class="anchor" aria-label="anchor" href="#arg-r-squared-factor"></a></dt>
 <dd><p>The allowance in r-squared for adding another point
-(log-linear method only).  Giving it takes <code>adj.r.squared.factor</code> out of
-use, so exactly one of the two is ever in use; <code>NA</code> (the default) selects
-points with <code>adj.r.squared.factor</code>.  Unlike the adjusted r-squared, the
-r-squared does not reward more points, so it generally selects fewer of
-them; with <code>min.hl.points = 2</code> the two-point fit has an r-squared of 1 and
-is therefore always selected.</p></dd>
+(log-linear method only).  At most one of <code>adj.r.squared.factor</code> and
+<code>r.squared.factor</code> may be given as an argument (giving both is an error,
+<code>pknca_error_halflife_both_r_squared_factors</code>).  Giving <code>r.squared.factor</code>
+overrides <code>options</code> and <code><a href="PKNCA.options.html">PKNCA.options()</a></code> and takes <code>adj.r.squared.factor</code>
+out of use; setting it to <code>NA</code> (the option default) selects points with
+<code>adj.r.squared.factor</code> instead.  When neither argument is given, <code>options</code>
+and <code><a href="PKNCA.options.html">PKNCA.options()</a></code> apply (if both appear in <code>options</code>, the later one
+wins).  Unlike the adjusted r-squared, the r-squared does not reward more
+points, so it generally selects fewer of them; with <code>min.hl.points = 2</code>
+the two-point fit has an r-squared of 1 and is therefore always selected.</p></dd>
 
 
 <dt id="arg-tobit-n-points-penalty">tobit_n_points_penalty<a class="anchor" aria-label="anchor" href="#arg-tobit-n-points-penalty"></a></dt>
@@ -330,7 +339,10 @@ ignored.  If the selected points give a half-life that is not positive,
 drug is still entering the body.  Automatic selection drops those points;
 manual selection raises a <code>pknca_error_halflife_manual_before_end_of_dose</code>
 error if any point that would enter the fit lies at or before that time.
-<code>tmax</code> and <code>tlast</code>, when not supplied, are computed from the data before the
+Through <code><a href="pk.nca.html">pk.nca()</a></code>, <code>time.dose</code> and <code>duration.dose</code> are every dose of the
+group that starts before the interval end, including a dose (such as an
+infusion) that started before the interval and is still running at its
+start.  <code>tmax</code> and <code>tlast</code>, when not supplied, are computed from the data before the
 end-of-dose filter so that a direct call agrees with <code><a href="pk.nca.html">pk.nca()</a></code>.</p>
     </div>
     <div class="section level2">

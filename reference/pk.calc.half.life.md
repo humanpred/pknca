@@ -118,19 +118,33 @@ pk.calc.half.life(
 - adj.r.squared.factor:
 
   The allowance in adjusted r-squared for adding another point
-  (log-linear method only). Giving it takes `r.squared.factor` out of
-  use, and setting it to `NA` selects points with `r.squared.factor`
-  instead.
+  (log-linear method only). At most one of `adj.r.squared.factor` and
+  `r.squared.factor` may be given as an argument (giving both is an
+  error, `pknca_error_halflife_both_r_squared_factors`). Giving
+  `adj.r.squared.factor` overrides `options` and
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md)
+  and takes `r.squared.factor` out of use; setting it to `NA` selects
+  points with `r.squared.factor` instead. When neither argument is
+  given, `options` and
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md)
+  apply (if both appear in `options`, the later one wins).
 
 - r.squared.factor:
 
   The allowance in r-squared for adding another point (log-linear method
-  only). Giving it takes `adj.r.squared.factor` out of use, so exactly
-  one of the two is ever in use; `NA` (the default) selects points with
-  `adj.r.squared.factor`. Unlike the adjusted r-squared, the r-squared
-  does not reward more points, so it generally selects fewer of them;
-  with `min.hl.points = 2` the two-point fit has an r-squared of 1 and
-  is therefore always selected.
+  only). At most one of `adj.r.squared.factor` and `r.squared.factor`
+  may be given as an argument (giving both is an error,
+  `pknca_error_halflife_both_r_squared_factors`). Giving
+  `r.squared.factor` overrides `options` and
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md)
+  and takes `adj.r.squared.factor` out of use; setting it to `NA` (the
+  option default) selects points with `adj.r.squared.factor` instead.
+  When neither argument is given, `options` and
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md)
+  apply (if both appear in `options`, the later one wins). Unlike the
+  adjusted r-squared, the r-squared does not reward more points, so it
+  generally selects fewer of them; with `min.hl.points = 2` the
+  two-point fit has an r-squared of 1 and is therefore always selected.
 
 - tobit_n_points_penalty:
 
@@ -290,9 +304,13 @@ dose (`max(time.dose + duration.dose)`) may enter the half-life fit,
 because the drug is still entering the body. Automatic selection drops
 those points; manual selection raises a
 `pknca_error_halflife_manual_before_end_of_dose` error if any point that
-would enter the fit lies at or before that time. `tmax` and `tlast`,
-when not supplied, are computed from the data before the end-of-dose
-filter so that a direct call agrees with
+would enter the fit lies at or before that time. Through
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md),
+`time.dose` and `duration.dose` are every dose of the group that starts
+before the interval end, including a dose (such as an infusion) that
+started before the interval and is still running at its start. `tmax`
+and `tlast`, when not supplied, are computed from the data before the
+end-of-dose filter so that a direct call agrees with
 [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md).
 
 ## References
