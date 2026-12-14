@@ -244,7 +244,7 @@ to choose between them and what each one changes.</p>
 <div class="section level3">
 <h3 id="choosing-a-point-selection-method">Choosing a Point Selection Method<a class="anchor" aria-label="anchor" href="#choosing-a-point-selection-method"></a>
 </h3>
-<p><img src="v06-half-life-calculation_files/figure-html/decision-tree-1.png" class="r-plt" alt="Decision tree for choosing between automatic curve stripping, exclude_half.life, and include_half.life.  Automatic curve stripping is the default and needs neither column.  exclude_half.life drops the points flagged TRUE and curve strips the rest.  include_half.life keeps only the points flagged TRUE and fits them directly.  In every case, BLQ and zero concentrations and points at or before the end of the last dose are dropped before fitting." width="100%"></p>
+<p><img src="v06-half-life-calculation_files/figure-html/decision-tree-1.png" class="r-plt" alt="Decision tree for choosing between automatic curve stripping, exclude_half.life, and include_half.life.  Automatic curve stripping is the default and needs neither column.  exclude_half.life drops the points flagged TRUE and curve strips the rest.  include_half.life keeps only the points flagged TRUE and fits them directly.  In every case, BLQ and zero concentrations are dropped before fitting.  Points at or before the end of the last dose are dropped from automatic selection, and naming one with include_half.life is an error." width="100%"></p>
 <p>Two parts of the tree are easy to overlook:</p>
 <ul>
 <li>Only <code>include_half.life</code> turns off automatic selection.
@@ -254,11 +254,11 @@ the usual curve stripping on the rest, so <code>min.hl.points</code>,
 and <code>r.squared.factor</code> still apply to the points that
 remain.</li>
 <li>The middle band of the tree applies to
-<code>include_half.life</code> as well. Naming a point does not force it
-into the fit; BLQ and zero concentrations, and points at or before the
-end of the last dose, are dropped first either way. Including eight
-points that span a four-hour infusion therefore yields a five-point fit,
-not an eight-point fit.</li>
+<code>include_half.life</code> as well. Naming a BLQ or zero
+concentration does not force it into the fit; it is dropped first either
+way. Naming a point at or before the end of the last dose (including any
+infusion duration) is an error, because the drug is still entering the
+body: flag only the points after the end of the dose.</li>
 </ul>
 </div>
 <div class="section level3">

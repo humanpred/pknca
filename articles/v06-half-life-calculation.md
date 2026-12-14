@@ -133,9 +133,10 @@ exclude_half.life, and include_half.life. Automatic curve stripping is
 the default and needs neither column. exclude_half.life drops the points
 flagged TRUE and curve strips the rest. include_half.life keeps only the
 points flagged TRUE and fits them directly. In every case, BLQ and zero
-concentrations and points at or before the end of the last dose are
-dropped before
-fitting.](v06-half-life-calculation_files/figure-html/decision-tree-1.png)
+concentrations are dropped before fitting. Points at or before the end
+of the last dose are dropped from automatic selection, and naming one
+with include_half.life is an
+error.](v06-half-life-calculation_files/figure-html/decision-tree-1.png)
 
 Two parts of the tree are easy to overlook:
 
@@ -145,10 +146,11 @@ Two parts of the tree are easy to overlook:
   `allow.tmax.in.half.life`, `adj.r.squared.factor`, and
   `r.squared.factor` still apply to the points that remain.
 - The middle band of the tree applies to `include_half.life` as well.
-  Naming a point does not force it into the fit; BLQ and zero
-  concentrations, and points at or before the end of the last dose, are
-  dropped first either way. Including eight points that span a four-hour
-  infusion therefore yields a five-point fit, not an eight-point fit.
+  Naming a BLQ or zero concentration does not force it into the fit; it
+  is dropped first either way. Naming a point at or before the end of
+  the last dose (including any infusion duration) is an error, because
+  the drug is still entering the body: flag only the points after the
+  end of the dose.
 
 ### Column Requirements
 

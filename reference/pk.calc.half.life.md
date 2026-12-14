@@ -285,6 +285,16 @@ ignored. If the selected points give a half-life that is not positive,
 `span.ratio`, `clast.pred`, and the times and number of points used) are
 `NA`, and the result is excluded with the reason.
 
+When `time.dose` is given, no point at or before the end of the last
+dose (`max(time.dose + duration.dose)`) may enter the half-life fit,
+because the drug is still entering the body. Automatic selection drops
+those points; manual selection raises a
+`pknca_error_halflife_manual_before_end_of_dose` error if any point that
+would enter the fit lies at or before that time. `tmax` and `tlast`,
+when not supplied, are computed from the data before the end-of-dose
+filter so that a direct call agrees with
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md).
+
 ## References
 
 Gabrielsson J, Weiner D. "Section 2.8.4 Strategies for estimation of
