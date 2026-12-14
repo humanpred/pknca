@@ -64,11 +64,11 @@
 #'   frame if not given)
 #' @param lloq Lower limit of quantification.  A scalar or a vector the same
 #'   length as `conc`.  Required when `hl_method = "tobit"`.
-#' @param hl_method The method used to estimate the half-life.
-#'   `"log-linear"` (default) uses ordinary least-squares regression on
-#'   log-transformed concentrations.  `"tobit"` uses maximum-likelihood Tobit
-#'   regression that properly accounts for BLQ observations.  The global default
-#'   can be changed via `PKNCA.options(hl_method = "tobit")`.
+#' @param hl_method The method used to estimate the half-life: `"log-linear"`
+#'   uses ordinary least-squares regression on log-transformed concentrations,
+#'   and `"tobit"` uses maximum-likelihood Tobit regression that properly
+#'   accounts for BLQ observations.  `NULL` (the default) uses the `hl_method`
+#'   entry in `options` or [PKNCA.options()] (whose default is `"log-linear"`).
 #' @param manually.selected.points Have the input points (`conc` and
 #'   `time`) been manually selected?  The impact of setting this to
 #'   `TRUE` is that no selection for the best points will be done.  When
@@ -79,9 +79,9 @@
 #'   included to calculate the half-life.  For `hl_method = "tobit"` this
 #'   counts only above-LLOQ points.
 #' @param max.hl.points The maximum number of points that automatic point
-#'   selection may use (`Inf`, the default, for no maximum).  It must be more
-#'   than `min.hl.points`.  For `hl_method = "tobit"` this counts only
-#'   above-LLOQ points.
+#'   selection may use (`Inf`, the default, for no maximum).  Under automatic
+#'   point selection, it must be more than `min.hl.points`.  For
+#'   `hl_method = "tobit"` this counts only above-LLOQ points.
 #' @param min.hl.start.time The earliest time at which automatic point
 #'   selection may start the half-life:  points before it are not used.  It is
 #'   on the scale of `time`, which within [pk.nca()] is the time since the start
@@ -162,7 +162,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
                               time.dose=NULL,
                               duration.dose=0,
                               lloq=NULL,
-                              hl_method=c("log-linear", "tobit"),
+                              hl_method=NULL,
                               manually.selected.points=FALSE,
                               options=list(),
                               min.hl.points=NULL,
@@ -177,13 +177,17 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
                               first.tmax=NULL,
                               allow.tmax.in.half.life=NULL,
                               check=TRUE) {
-  # Resolve hl_method: explicit argument takes match.arg; missing uses PKNCA.options
-  if (missing(hl_method)) {
-    hl_method <- PKNCA.choose.option(name = "hl_method", value = NULL, options = options)
-  } else {
-    hl_method <- match.arg(hl_method)
-  }
+  hl_method <-
+    PKNCA.choose.option(name="hl_method", value=hl_method, options=options)
   is_tobit <- hl_method == "tobit"
+
+  # Evaluate manually.selected.points as a logical only when it is a valid
+  # condition value; an invalid value is refused below after the
+  # zero-variability early return.  `if ()` rather than isTRUE() so that every
+  # value `if ()` accepts (such as 1 or "TRUE") counts as it does there.
+  manual_selection <-
+    is_condition_value(manually.selected.points) &&
+      if (manually.selected.points) TRUE else FALSE
 
   # Resolve remaining options
   min.hl.points <-
@@ -192,7 +196,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     PKNCA.choose.option(name="max.hl.points", value=max.hl.points, options=options)
   min.hl.start.time <-
     PKNCA.choose.option(name="min.hl.start.time", value=min.hl.start.time, options=options)
-  if (max.hl.points <= min.hl.points) {
+  if (!manual_selection && max.hl.points <= min.hl.points) {
     rlang::abort(
       sprintf(
         "max.hl.points (%g) must be more than min.hl.points (%g)",
@@ -302,14 +306,6 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     )
     ret$tlast <- tlast
   }
-
-  # Check manual points against end of dose only when manually.selected.points
-  # is a valid truthy condition value; an invalid value is refused below after
-  # the zero-variability early return.  `if ()` rather than isTRUE() so that
-  # every value `if ()` accepts (such as 1 or "TRUE") counts as it does there.
-  manual_selection <-
-    is_condition_value(manually.selected.points) &&
-      if (manually.selected.points) TRUE else FALSE
 
   if (is_tobit) {
     # For Tobit: build a parallel data set keeping BLQ observations.

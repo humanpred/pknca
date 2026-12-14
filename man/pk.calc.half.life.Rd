@@ -12,7 +12,7 @@ pk.calc.half.life(
   time.dose = NULL,
   duration.dose = 0,
   lloq = NULL,
-  hl_method = c("log-linear", "tobit"),
+  hl_method = NULL,
   manually.selected.points = FALSE,
   options = list(),
   min.hl.points = NULL,
@@ -51,11 +51,11 @@ nonzero for intravascular infusion)}
 \item{lloq}{Lower limit of quantification.  A scalar or a vector the same
 length as \code{conc}.  Required when \code{hl_method = "tobit"}.}
 
-\item{hl_method}{The method used to estimate the half-life.
-\code{"log-linear"} (default) uses ordinary least-squares regression on
-log-transformed concentrations.  \code{"tobit"} uses maximum-likelihood Tobit
-regression that properly accounts for BLQ observations.  The global default
-can be changed via \code{PKNCA.options(hl_method = "tobit")}.}
+\item{hl_method}{The method used to estimate the half-life: \code{"log-linear"}
+uses ordinary least-squares regression on log-transformed concentrations,
+and \code{"tobit"} uses maximum-likelihood Tobit regression that properly
+accounts for BLQ observations.  \code{NULL} (the default) uses the \code{hl_method}
+entry in \code{options} or \code{\link[=PKNCA.options]{PKNCA.options()}} (whose default is \code{"log-linear"}).}
 
 \item{manually.selected.points}{Have the input points (\code{conc} and
 \code{time}) been manually selected?  The impact of setting this to
@@ -72,9 +72,9 @@ included to calculate the half-life.  For \code{hl_method = "tobit"} this
 counts only above-LLOQ points.}
 
 \item{max.hl.points}{The maximum number of points that automatic point
-selection may use (\code{Inf}, the default, for no maximum).  It must be more
-than \code{min.hl.points}.  For \code{hl_method = "tobit"} this counts only
-above-LLOQ points.}
+selection may use (\code{Inf}, the default, for no maximum).  Under automatic
+point selection, it must be more than \code{min.hl.points}.  For
+\code{hl_method = "tobit"} this counts only above-LLOQ points.}
 
 \item{min.hl.start.time}{The earliest time at which automatic point
 selection may start the half-life:  points before it are not used.  It is
