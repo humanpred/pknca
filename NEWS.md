@@ -178,8 +178,7 @@ the dosing including dose amount and route.
   `tmax` is that time, and with `allow.tmax.in.half.life = FALSE` the first
   point after it stays eligible for the fit.  A dose with a missing
   `duration.dose` ends no earlier than its dose time, so such a dose is no
-  longer ignored when finding the end of the last dose.  With `check = FALSE`,
-  rows with a missing concentration or time are dropped before the fit.
+  longer ignored when finding the end of the last dose.
 
 * In `pk.nca()`, a dose (such as an infusion) that started before an interval
   and is still running at its start now bounds the earliest half-life point by
@@ -1710,7 +1709,8 @@ the generated intervals:
   via `hl_method = "tobit"` (`hl_method` defaults to `NULL`, using `options` or
   `PKNCA.options("hl_method")`).  Tobit regression treats BLQ observations as
   left-censored rather than discarding them, which generally improves half-life
-  accuracy when some measurements are below the LLOQ.  The new `lloq` argument
+  accuracy when some measurements are below the LLOQ; a zero or negative
+  concentration is such an observation.  The new `lloq` argument
   (required for Tobit) accepts a scalar or per-observation vector.  New PKNCA
   options: `hl_method` (default `"log-linear"`), `tobit_n_points_penalty`
   (default 0), and `tobit_optim_control`.  New NCA output columns:
@@ -1849,6 +1849,12 @@ the generated intervals:
   `span.ratio`, `clast.pred`, the fit statistics, and the times and number of
   points used) is now `NA` with `lambda.z`, instead of numbers from the
   excluded fit such as a negative half-life (@ashjindal96, #784).
+
+* With `check = FALSE`, `pk.calc.half.life()` removes missing concentrations
+  and times, and non-positive concentrations, before taking logarithms.  An
+  `NA` concentration left an all-`NA` row that stopped manual selection in
+  `stats::.lm.fit()`, and a negative concentration warned `"NaNs produced"`
+  from `log()`.
 
 * Arguments of the calculation functions that stopped with an R error (such as
   "argument is of length zero", "missing value where TRUE/FALSE needed", or
