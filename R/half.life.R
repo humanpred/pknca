@@ -47,7 +47,10 @@
 #' drug is still entering the body.  Automatic selection drops those points;
 #' manual selection raises a `pknca_error_halflife_manual_before_end_of_dose`
 #' error if any point that would enter the fit lies at or before that time.
-#' `tmax` and `tlast`, when not supplied, are computed from the data before the
+#' Through [pk.nca()], `time.dose` and `duration.dose` are every dose of the
+#' group that starts before the interval end, including a dose (such as an
+#' infusion) that started before the interval and is still running at its
+#' start.  `tmax` and `tlast`, when not supplied, are computed from the data before the
 #' end-of-dose filter so that a direct call agrees with [pk.nca()].
 #'
 #' @inheritParams assert_conc_time
@@ -575,16 +578,21 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
 
 pknca_concept(pk.calc.half.life) <- "half_life"
 
-# Exclude points at or before the end of the last dose in the interval
+# Exclude points at or before the latest end of any dose
 # (max(time.dose + duration.dose)), because the drug is still entering the body.
-# This filter is the only way the dosing route enters the half-life calculation
-# (there is no route argument, and allow.tmax.in.half.life stays
+# Through pk.nca(), time.dose and duration.dose cover every dose of the group
+# that starts before the interval end (including an infusion that started before
+# the interval start and is still running at it), shifted to the interval's time
+# scale.  This filter is the only way the dosing route enters the half-life
+# calculation (there is no route argument, and allow.tmax.in.half.life stays
 # route-independent):
-#   - extravascular dosing: duration.dose is 0, so the boundary is the last dose
-#     time in the interval;
-#   - IV bolus: duration.dose is 0, so the boundary is the last dose time;
-#   - IV infusion: duration.dose > 0, so the boundary is the end of the last
-#     infusion (time.dose + duration.dose).
+#   - extravascular dosing: duration.dose is 0, so the boundary is the latest
+#     dose time before the interval end;
+#   - IV bolus: duration.dose is 0, so the boundary is the latest dose time
+#     before the interval end;
+#   - IV infusion: duration.dose > 0, so the boundary is the latest infusion end
+#     (max(time.dose + duration.dose)) among doses starting before the interval
+#     end.
 # Under manual selection, supplying a point at or before that time is an error
 # rather than silently dropping it.
 filter_hl_after_dose <- function(data, time.dose, duration.dose,
