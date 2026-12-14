@@ -832,6 +832,9 @@ add.interval.col("half.life",
                    dosing = c("single", "multiple", "steady_state"),
                    dosing_propagates = FALSE
                  ))
+# Half-life is deliberately summarized with the arithmetic mean and standard
+# deviation, unlike lambda.z (and effective half-life, thalf.eff.*), which use
+# the geometric mean and geometric coefficient of variation.
 PKNCA.set.summary(
   name="half.life",
   description="arithmetic mean and standard deviation",

@@ -2474,6 +2474,18 @@ test_that("the manual end-of-dose error comes before the no-variability exclusio
   )
 })
 
+test_that("half.life summary uses arithmetic mean and standard deviation", {
+  hl_summary <- PKNCA.set.summary()$half.life
+  expect_equal(hl_summary$description, "arithmetic mean and standard deviation")
+  expect_identical(hl_summary$point, business.mean)
+  expect_identical(hl_summary$spread, business.sd)
+
+  lz_summary <- PKNCA.set.summary()$lambda.z
+  expect_equal(lz_summary$description, "geometric mean and geometric coefficient of variation")
+  expect_identical(lz_summary$point, business.geomean)
+  expect_identical(lz_summary$spread, business.geocv)
+})
+
 test_that("an intravascular dose with neither duration nor rate is a bolus for half-life", {
   # PKNCAdose() gives such a dose a duration of 0, so the boundary is the dose
   # time and the first sample after it (t = 1) enters the fit.
