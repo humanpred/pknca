@@ -1416,14 +1416,13 @@ test_that("giving one r-squared factor takes the other out of use (#337)", {
     )$lambda.z.n.points,
     3
   )
-  # Giving both applies them in turn, as PKNCA.options() does, so the last one
-  # given wins rather than the two conflicting
-  expect_equal(
+  # Giving both formals is an error
+  expect_error(
     pk.calc.half.life(
       conc = theoph_6_conc, time = theoph_6_time,
       adj.r.squared.factor = 0.0001, r.squared.factor = 0.0001
-    )$lambda.z.n.points,
-    3
+    ),
+    class = "pknca_error_halflife_both_r_squared_factors"
   )
   # ...and the same the other way around, over a global r-squared selection
   initial_options <- PKNCA.options()
@@ -1482,6 +1481,263 @@ test_that("a one-sided r-squared factor in PKNCAdata() options is paired (#337)"
   expect_equal(o_nca$data$options$adj.r.squared.factor, NA_real_)
   res <- as.data.frame(o_nca)
   expect_equal(res$PPORRES[res$PPTESTCD %in% "lambda.z.n.points"], 3)
+})
+
+test_that("pk.calc.half.life() formal r-squared factor beats options", {
+  # On theoph_6: adj.r.squared.factor = 0.0002 picks 7 points (hl = 7.89499787),
+  # while r.squared.factor = 0.0001 picks 3 points (hl = 7.56910659).
+  res_adj <-
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = 0.0002,
+      options = list(r.squared.factor = 0.0001)
+    )
+  expect_equal(res_adj$lambda.z.n.points, 7)
+  expect_equal(res_adj$half.life, 7.89499786796582, tolerance = 1e-8)
+
+  res_r2 <-
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      r.squared.factor = 0.0001,
+      options = list(adj.r.squared.factor = 0.0002)
+    )
+  expect_equal(res_r2$lambda.z.n.points, 3)
+  expect_equal(res_r2$half.life, 7.56910658907534, tolerance = 1e-8)
+
+  # Formal tolerance also overrides both factors appearing in options
+  res_adj_over_both <-
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = 0.0002,
+      options = list(adj.r.squared.factor = 0.00001, r.squared.factor = 0.0001)
+    )
+  expect_equal(res_adj_over_both$lambda.z.n.points, 7)
+  expect_equal(res_adj_over_both$half.life, 7.89499786796582, tolerance = 1e-8)
+
+  # Formal tolerance overrides a different value of the same factor in options
+  res_tight_adj <-
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = 0.00001,
+      options = list(adj.r.squared.factor = 0.0001)
+    )
+  expect_equal(res_tight_adj$lambda.z.n.points, 3)
+
+  # Explicit NULL for one formal leaves the other formal in charge
+  expect_equal(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = NULL, r.squared.factor = 0.0001,
+      options = list(adj.r.squared.factor = 0.0002)
+    )$lambda.z.n.points,
+    3
+  )
+  expect_equal(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = 0.0002, r.squared.factor = NULL,
+      options = list(r.squared.factor = 0.0001)
+    )$lambda.z.n.points,
+    7
+  )
+
+  # Formal NA hands selection to the other factor, keeping its options tolerance
+  # (r.squared.factor = 0.001 picks 7 points; the default 0.0001 picks 3)
+  expect_equal(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = NA,
+      options = list(r.squared.factor = 0.001)
+    )$lambda.z.n.points,
+    7
+  )
+  expect_equal(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = NA,
+      options = list(adj.r.squared.factor = 0.0002)
+    )$lambda.z.n.points,
+    3
+  )
+  expect_equal(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      r.squared.factor = NA,
+      options = list(r.squared.factor = 0.0001)
+    )$lambda.z.n.points,
+    7
+  )
+})
+
+test_that("pk.calc.half.life() errors when both r-squared factor formals are given", {
+  expect_error(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = 0.0002, r.squared.factor = 0.0001
+    ),
+    class = "pknca_error_halflife_both_r_squared_factors"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = 0.0002, r.squared.factor = NA
+    ),
+    class = "pknca_error_halflife_both_r_squared_factors"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = NA, r.squared.factor = 0.0001
+    ),
+    class = "pknca_error_halflife_both_r_squared_factors"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = NA, r.squared.factor = NA
+    ),
+    class = "pknca_error_halflife_both_r_squared_factors"
+  )
+})
+
+test_that("two r-squared factors in options resolve in order and match pk.nca()", {
+  d_conc <- data.frame(conc = theoph_6_conc, time = theoph_6_time, subject = 6)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  intervals <- data.frame(start = 0, end = Inf, half.life = TRUE)
+
+  # r.squared.factor first, adj.r.squared.factor second -> adj.r.squared wins (7 points)
+  opts_r2_then_adj <- list(r.squared.factor = 0.0001, adj.r.squared.factor = 0.0002)
+  direct_adj <-
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      options = opts_r2_then_adj
+    )
+  o_nca_adj <-
+    suppressMessages(pk.nca(
+      PKNCAdata(o_conc, intervals = intervals, options = opts_r2_then_adj)
+    ))
+  df_nca_adj <- as.data.frame(o_nca_adj)
+
+  expect_equal(o_nca_adj$data$options$adj.r.squared.factor, 0.0002)
+  expect_equal(o_nca_adj$data$options$r.squared.factor, NA_real_)
+  expect_equal(direct_adj$lambda.z.n.points, 7)
+  expect_equal(df_nca_adj$PPORRES[df_nca_adj$PPTESTCD %in% "lambda.z.n.points"], 7)
+  expect_equal(direct_adj$half.life, 7.89499786796582, tolerance = 1e-8)
+  expect_equal(
+    df_nca_adj$PPORRES[df_nca_adj$PPTESTCD %in% "half.life"],
+    7.89499786796582,
+    tolerance = 1e-8
+  )
+
+  # adj.r.squared.factor first, r.squared.factor second -> r.squared wins (3 points)
+  opts_adj_then_r2 <- list(adj.r.squared.factor = 0.0002, r.squared.factor = 0.0001)
+  direct_r2 <-
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      options = opts_adj_then_r2
+    )
+  o_nca_r2 <-
+    suppressMessages(pk.nca(
+      PKNCAdata(o_conc, intervals = intervals, options = opts_adj_then_r2)
+    ))
+  df_nca_r2 <- as.data.frame(o_nca_r2)
+
+  expect_equal(o_nca_r2$data$options$adj.r.squared.factor, NA_real_)
+  expect_equal(o_nca_r2$data$options$r.squared.factor, 0.0001)
+  expect_equal(direct_r2$lambda.z.n.points, 3)
+  expect_equal(df_nca_r2$PPORRES[df_nca_r2$PPTESTCD %in% "lambda.z.n.points"], 3)
+  expect_equal(direct_r2$half.life, 7.56910658907534, tolerance = 1e-8)
+  expect_equal(
+    df_nca_r2$PPORRES[df_nca_r2$PPTESTCD %in% "half.life"],
+    7.56910658907534,
+    tolerance = 1e-8
+  )
+})
+
+test_that("neither r-squared factor given uses PKNCA.options() defaults", {
+  initial_options <- PKNCA.options()
+  on.exit(assign("options", initial_options, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+
+  d_conc <- data.frame(conc = theoph_6_conc, time = theoph_6_time, subject = 6)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  intervals <- data.frame(start = 0, end = Inf, half.life = TRUE)
+
+  direct_default <- pk.calc.half.life(conc = theoph_6_conc, time = theoph_6_time)
+  df_nca_default <-
+    as.data.frame(suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = intervals))))
+  expect_equal(direct_default$lambda.z.n.points, 7)
+  expect_equal(df_nca_default$PPORRES[df_nca_default$PPTESTCD %in% "lambda.z.n.points"], 7)
+  expect_equal(direct_default$half.life, 7.89499786796582, tolerance = 1e-8)
+  expect_equal(
+    df_nca_default$PPORRES[df_nca_default$PPTESTCD %in% "half.life"],
+    7.89499786796582,
+    tolerance = 1e-8
+  )
+
+  # Global PKNCA.options() setting applies when neither formal nor options is given
+  PKNCA.options(r.squared.factor = 0.0001)
+  direct_global_r2 <- pk.calc.half.life(conc = theoph_6_conc, time = theoph_6_time)
+  df_nca_global_r2 <-
+    as.data.frame(suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = intervals))))
+  expect_equal(direct_global_r2$lambda.z.n.points, 3)
+  expect_equal(df_nca_global_r2$PPORRES[df_nca_global_r2$PPTESTCD %in% "lambda.z.n.points"], 3)
+})
+
+test_that("pk.calc.half.life() r-squared factor resolution handles degenerate inputs", {
+  # Both formals still error on empty, all-NA, and single-point inputs
+  expect_error(
+    pk.calc.half.life(
+      conc = numeric(), time = numeric(),
+      adj.r.squared.factor = 0.0001, r.squared.factor = 0.0001
+    ),
+    class = "pknca_error_halflife_both_r_squared_factors"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = c(NA_real_, NA_real_), time = c(0, 1),
+      adj.r.squared.factor = 0.0001, r.squared.factor = 0.0001
+    ),
+    class = "pknca_error_halflife_both_r_squared_factors"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = 10, time = 1,
+      adj.r.squared.factor = 0.0001, r.squared.factor = 0.0001
+    ),
+    class = "pknca_error_halflife_both_r_squared_factors"
+  )
+
+  # Valid factor resolution proceeds cleanly to too-few-points warning on degenerate inputs
+  expect_warning(
+    res_empty <- pk.calc.half.life(
+      conc = numeric(), time = numeric(),
+      r.squared.factor = 0.0001,
+      options = list(adj.r.squared.factor = 0.0002),
+      check = FALSE
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_empty$half.life, NA_real_)
+
+  suppressWarnings(expect_warning(
+    res_na <- pk.calc.half.life(
+      conc = c(NA_real_, NA_real_), time = c(0, 1),
+      options = list(r.squared.factor = 0.0001, adj.r.squared.factor = 0.0002)
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  ))
+  expect_equal(res_na$half.life, NA_real_)
+
+  expect_warning(
+    res_single <- pk.calc.half.life(
+      conc = 10, time = 1,
+      adj.r.squared.factor = 0.0002,
+      options = list(r.squared.factor = 0.0001)
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_single$half.life, NA_real_)
 })
 
 test_that("a 2-point fit is always the best unadjusted r-squared (#337)", {
@@ -2796,4 +3052,80 @@ test_that("a dose still running at the start bounds the half-life of an interval
   expect_equal(res$lambda.z.time.last, 12)
   expect_equal(res$lambda.z.n.points, 10)
   expect_equal(res$half.life, 1, tolerance = 1e-12)
+})
+
+test_that("resolve_r_squared_factors() gives the factor in use and the other NA", {
+  expect_equal(
+    resolve_r_squared_factors(adj.r.squared.factor = 0.001, options = list(r.squared.factor = 0.01)),
+    list(adj.r.squared.factor = 0.001, r.squared.factor = NA_real_)
+  )
+  expect_equal(
+    resolve_r_squared_factors(r.squared.factor = 0.002, options = list(adj.r.squared.factor = 0.01)),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.002)
+  )
+  # A given NA hands selection to the other factor, with its tolerance from
+  # options when there is one, or the standard one otherwise.
+  expect_equal(
+    resolve_r_squared_factors(adj.r.squared.factor = NA, options = list(r.squared.factor = 0.01)),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.01)
+  )
+  expect_equal(
+    resolve_r_squared_factors(adj.r.squared.factor = NA),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.0001)
+  )
+  expect_equal(
+    resolve_r_squared_factors(r.squared.factor = NA),
+    list(adj.r.squared.factor = 0.0001, r.squared.factor = NA_real_)
+  )
+  # A given NA for the factor that options sets discards that options value.
+  expect_equal(
+    resolve_r_squared_factors(adj.r.squared.factor = NA, options = list(adj.r.squared.factor = 0.01)),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.0001)
+  )
+  expect_equal(
+    resolve_r_squared_factors(),
+    list(adj.r.squared.factor = 0.0001, r.squared.factor = NA_real_)
+  )
+})
+
+test_that("resolve_r_squared_factors() refuses invalid values in the arguments and in options", {
+  for (bad in list(0, 1, -0.5, 2)) {
+    expect_error(
+      resolve_r_squared_factors(adj.r.squared.factor = bad),
+      class = "pknca_error_adj.r.squared.factor_out_of_bounds"
+    )
+    expect_error(
+      resolve_r_squared_factors(r.squared.factor = bad),
+      class = "pknca_error_r.squared.factor_out_of_bounds"
+    )
+  }
+  expect_error(resolve_r_squared_factors(adj.r.squared.factor = "a"), regexp = "adj.r.squared.factor")
+  expect_error(resolve_r_squared_factors(r.squared.factor = c(0.1, 0.2)), regexp = "r.squared.factor")
+  # An invalid options value is an error even when an argument overrides it.
+  expect_error(
+    resolve_r_squared_factors(adj.r.squared.factor = 0.001, options = list(r.squared.factor = 5)),
+    class = "pknca_error_r.squared.factor_out_of_bounds"
+  )
+})
+
+test_that("the r-squared factors combine global options and the options argument", {
+  on.exit(PKNCA.options(default = TRUE))
+  PKNCA.options(r.squared.factor = 0.002)
+  before <- PKNCA.options()
+  expect_equal(
+    resolve_r_squared_factors(options = list(adj.r.squared.factor = 0.003)),
+    list(adj.r.squared.factor = 0.003, r.squared.factor = NA_real_)
+  )
+  expect_equal(
+    resolve_r_squared_factors(),
+    list(adj.r.squared.factor = NA_real_, r.squared.factor = 0.002)
+  )
+  # Resolving does not change the global options.
+  suppressWarnings(
+    pk.calc.half.life(
+      conc = c(10, 5, 2.5, 1.25), time = 1:4,
+      adj.r.squared.factor = 0.001, options = list(r.squared.factor = 0.01)
+    )
+  )
+  expect_equal(PKNCA.options(), before)
 })

@@ -82,17 +82,26 @@ on the scale of \code{time}, which within \code{\link[=pk.nca]{pk.nca()}} is the
 of the interval.  The default, 0, does not restrict the points.}
 
 \item{adj.r.squared.factor}{The allowance in adjusted r-squared for
-adding another point (log-linear method only).  Giving it takes
-\code{r.squared.factor} out of use, and setting it to \code{NA} selects points with
-\code{r.squared.factor} instead.}
+adding another point (log-linear method only).  At most one of
+\code{adj.r.squared.factor} and \code{r.squared.factor} may be given as an argument
+(giving both is an error, \code{pknca_error_halflife_both_r_squared_factors}).
+Giving \code{adj.r.squared.factor} overrides \code{options} and \code{\link[=PKNCA.options]{PKNCA.options()}}
+and takes \code{r.squared.factor} out of use; setting it to \code{NA} selects points
+with \code{r.squared.factor} instead.  When neither argument is given, \code{options}
+and \code{\link[=PKNCA.options]{PKNCA.options()}} apply (if both appear in \code{options}, the later one
+wins).}
 
 \item{r.squared.factor}{The allowance in r-squared for adding another point
-(log-linear method only).  Giving it takes \code{adj.r.squared.factor} out of
-use, so exactly one of the two is ever in use; \code{NA} (the default) selects
-points with \code{adj.r.squared.factor}.  Unlike the adjusted r-squared, the
-r-squared does not reward more points, so it generally selects fewer of
-them; with \code{min.hl.points = 2} the two-point fit has an r-squared of 1 and
-is therefore always selected.}
+(log-linear method only).  At most one of \code{adj.r.squared.factor} and
+\code{r.squared.factor} may be given as an argument (giving both is an error,
+\code{pknca_error_halflife_both_r_squared_factors}).  Giving \code{r.squared.factor}
+overrides \code{options} and \code{\link[=PKNCA.options]{PKNCA.options()}} and takes \code{adj.r.squared.factor}
+out of use; setting it to \code{NA} (the option default) selects points with
+\code{adj.r.squared.factor} instead.  When neither argument is given, \code{options}
+and \code{\link[=PKNCA.options]{PKNCA.options()}} apply (if both appear in \code{options}, the later one
+wins).  Unlike the adjusted r-squared, the r-squared does not reward more
+points, so it generally selects fewer of them; with \code{min.hl.points = 2}
+the two-point fit has an r-squared of 1 and is therefore always selected.}
 
 \item{tobit_n_points_penalty}{The penalty exponent on the number of points
 for Tobit window selection.  See \code{\link[=PKNCA.options]{PKNCA.options()}}.}
