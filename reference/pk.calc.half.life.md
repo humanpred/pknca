@@ -17,7 +17,7 @@ pk.calc.half.life(
   time.dose = NULL,
   duration.dose = 0,
   lloq = NULL,
-  hl_method = c("log-linear", "tobit"),
+  hl_method = NULL,
   manually.selected.points = FALSE,
   options = list(),
   min.hl.points = NULL,
@@ -73,11 +73,13 @@ pk.calc.half.life(
 
 - hl_method:
 
-  The method used to estimate the half-life. `"log-linear"` (default)
-  uses ordinary least-squares regression on log-transformed
-  concentrations. `"tobit"` uses maximum-likelihood Tobit regression
-  that properly accounts for BLQ observations. The global default can be
-  changed via `PKNCA.options(hl_method = "tobit")`.
+  The method used to estimate the half-life: `"log-linear"` uses
+  ordinary least-squares regression on log-transformed concentrations,
+  and `"tobit"` uses maximum-likelihood Tobit regression that properly
+  accounts for BLQ observations. `NULL` (the default) uses the
+  `hl_method` entry in `options` or
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md)
+  (whose default is `"log-linear"`).
 
 - manually.selected.points:
 
@@ -102,9 +104,9 @@ pk.calc.half.life(
 - max.hl.points:
 
   The maximum number of points that automatic point selection may use
-  (`Inf`, the default, for no maximum). It must be more than
-  `min.hl.points`. For `hl_method = "tobit"` this counts only above-LLOQ
-  points.
+  (`Inf`, the default, for no maximum). Under automatic point selection,
+  it must be more than `min.hl.points`. For `hl_method = "tobit"` this
+  counts only above-LLOQ points.
 
 - min.hl.start.time:
 
