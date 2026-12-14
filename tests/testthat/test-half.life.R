@@ -2733,13 +2733,26 @@ test_that("the manual end-of-dose error comes before the no-variability exclusio
 test_that("half.life summary uses arithmetic mean and standard deviation", {
   hl_summary <- PKNCA.set.summary()$half.life
   expect_equal(hl_summary$description, "arithmetic mean and standard deviation")
-  expect_identical(hl_summary$point, business.mean)
-  expect_identical(hl_summary$spread, business.sd)
+  # The functions are compared by their results, not with identical(): covr
+  # instruments the package functions after the summary registry stored them,
+  # so the stored closures and the namespace closures differ under coverage.
+  # x = c(1, 4, 16) separates the arithmetic (mean 7) from the geometric (4)
+  # statistics.
+  x <- c(1, 4, 16)
+  expect_identical(hl_summary$point(x), business.mean(x))
+  expect_equal(hl_summary$point(x), 7, ignore_attr = TRUE)
+  expect_identical(hl_summary$spread(x), business.sd(x))
+  expect_equal(hl_summary$spread(x), sqrt(63), ignore_attr = TRUE)
 
   lz_summary <- PKNCA.set.summary()$lambda.z
   expect_equal(lz_summary$description, "geometric mean and geometric coefficient of variation")
-  expect_identical(lz_summary$point, business.geomean)
-  expect_identical(lz_summary$spread, business.geocv)
+  expect_identical(lz_summary$point(x), business.geomean(x))
+  expect_equal(lz_summary$point(x), 4, ignore_attr = TRUE)
+  expect_identical(lz_summary$spread(x), business.geocv(x))
+  expect_equal(
+    lz_summary$spread(x), sqrt(exp((2 * log(2))^2) - 1) * 100,
+    ignore_attr = TRUE
+  )
 })
 
 test_that("a dose still running at interval start bounds half-life in pk.nca()", {
