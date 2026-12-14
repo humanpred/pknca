@@ -15,6 +15,7 @@ This directory contains internal design review documents for the PKNCA package. 
 | [registry-rules-plan.md](registry-rules-plan.md) | Ratios and metabolite ratios by rule, molar ratios through units, historical parameter names, and SE/DF companions (decisions of 2026-11-13) |
 | [ctrough-predose-plan.md](ctrough-predose-plan.md) | Ctrough falls back to the start of a multiple-dose interval when the end is not estimable (decided):  the decisions verbatim, which end cases fall back, the start value (sample at the dose time, half-life extrapolation, the `predose_window` option), the half-life dependency, `PPANMETH`, everything that moves from `NA`, and what the code waits for |
 | [uloq-plan.md](uloq-plan.md) | Concentrations above the upper limit of quantification:  the `uloq` argument, `Inf` as the marker, `PPULOQ`, AUCs not calculated, half-life, and compatibility (for decision) |
+| [half-life-plan.md](half-life-plan.md) | Half-life calculation decisions and the behaviour that follows from them |
 
 ## Audit Date
 
