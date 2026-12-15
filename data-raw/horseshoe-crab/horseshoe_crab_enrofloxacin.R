@@ -6,6 +6,17 @@
 
 library(readxl)
 
+# Convert text to numbers, stopping on any value that is neither missing nor a
+# number (`as.numeric()` alone would make it NA with only a warning).
+as_numeric_strict <- function(x, what) {
+  ret <- suppressWarnings(as.numeric(x))
+  bad <- !is.na(x) & is.na(ret)
+  if (any(bad)) {
+    stop("Unparseable ", what, ": ", paste(unique(x[bad]), collapse = ", "))
+  }
+  ret
+}
+
 read_crab <- function(path) {
   # Row 1 holds the column names and row 2 the Phoenix units; "-" marks a
   # missing sample.
@@ -15,10 +26,10 @@ read_crab <- function(path) {
   )
   names(ret) <- c("time", "analyte", "subject", "conc")
   ret <- as.data.frame(ret)
+  stopifnot(!anyNA(ret$time), !anyNA(ret$subject), !anyNA(ret$conc))
   ret$conc[ret$conc %in% "-"] <- NA_character_
-  ret$time <- as.numeric(ret$time)
-  ret$conc <- as.numeric(ret$conc)
-  stopifnot(!anyNA(ret$time))
+  ret$time <- as_numeric_strict(ret$time, what = paste("time in", path))
+  ret$conc <- as_numeric_strict(ret$conc, what = paste("concentration in", path))
   ret
 }
 
@@ -39,6 +50,7 @@ stopifnot(
 )
 
 horseshoe_crab_enrofloxacin <- rbind(d_enro, d_cipro)
+stopifnot(grepl("^Crab_[0-9]+$", horseshoe_crab_enrofloxacin$subject))
 horseshoe_crab_enrofloxacin$subject <-
   as.integer(sub("^Crab_", "", horseshoe_crab_enrofloxacin$subject))
 horseshoe_crab_enrofloxacin$analyte <- tolower(horseshoe_crab_enrofloxacin$analyte)
@@ -60,5 +72,13 @@ horseshoe_crab_enrofloxacin <-
     c("subject", "analyte", "time", "conc", "concu", "timeu", "dose", "doseu", "route")
   ]
 rownames(horseshoe_crab_enrofloxacin) <- NULL
+
+stopifnot(
+  !anyDuplicated(horseshoe_crab_enrofloxacin[, c("subject", "analyte", "time")]),
+  all(is.finite(horseshoe_crab_enrofloxacin$time)),
+  all(horseshoe_crab_enrofloxacin$time > 0),
+  all(is.finite(horseshoe_crab_enrofloxacin$conc[!is.na(horseshoe_crab_enrofloxacin$conc)])),
+  all(horseshoe_crab_enrofloxacin$conc >= 0, na.rm = TRUE)
+)
 
 usethis::use_data(horseshoe_crab_enrofloxacin, overwrite = TRUE, compress = "xz")

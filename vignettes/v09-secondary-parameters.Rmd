@@ -382,9 +382,10 @@ The first sample is at 0.5 hours, so the AUC from time 0 needs a concentration
 at the time of the dose.  The `start_conc0` imputation supplies zero (see
 `vignette("v08-data-imputation", package = "PKNCA")`).  Zero is right for the
 metabolite, which is not present until it is formed.  For the intravascular
-parent it is low, so the parent's AUC from 0 to 0.5 hours is about half of
-what back-extrapolation would give; that is 0.4% to 1.6% of its `aucinf.obs`
-here, and it raises `mr.aucinf.obs` by as much.
+parent it is low:  the imputed AUC from 0 to 0.5 hours is 0.4% to 1.6% of the
+parent's `aucinf.obs` here, and a back-extrapolated starting concentration
+would add about as much again.  The parent's `aucinf.obs` is low by that
+difference, so `mr.aucinf.obs` is overstated by up to roughly 2%.
 
 ```{r crab-intervals}
 intervals_crab <-
