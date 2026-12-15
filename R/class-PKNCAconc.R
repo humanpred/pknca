@@ -443,12 +443,44 @@ setDuration.PKNCAconc <- function(object, duration, ...) {
   object
 }
 
-# Validate the values of the LLOQ column of a PKNCAconc object.  Returns the
+# Validate LLOQ values for PKNCAconc() and pk.calc.half.life().  Returns the
 # values as stored (a units column stays a units column, an integer column stays
-# integer), except that an entirely missing vector of any class (a logical `NA`
-# read from a file with no LLOQ) becomes `NA_real_`.  The checks use the plain
-# numbers so that no method of the column's class is needed.
-pknca_lloq_check_values <- function(x) {
+# integer), except that an entirely missing atomic vector of any class (such as
+# a logical `NA` read from a file with no LLOQ) becomes `NA_real_`.  The checks
+# use the plain numbers so that no method of the column's class is needed.  When
+# `expected_length` is given, `x` must have length 1 or `expected_length`.
+pknca_lloq_check_values <- function(x,
+                                    expected_length = NULL,
+                                    class_not_numeric = "pknca_error_conc_invalid_lloq",
+                                    class_length = "pknca_error_lloq_length",
+                                    class_not_positive = "pknca_error_conc_invalid_lloq",
+                                    call = rlang::caller_env()) {
+  is_all_na <-
+    is.atomic(x) &&
+    length(x) > 0 &&
+    all(is.na(x)) &&
+    (!is.numeric(x) || !any(is.nan(as.numeric(x))))
+  if (!is.numeric(x) && !is_all_na) {
+    rlang::abort(
+      sprintf(
+        "lloq must be numeric (or entirely missing, NA); its class is '%s'",
+        paste(class(x), collapse = "', '")
+      ),
+      class = class_not_numeric,
+      call = call
+    )
+  }
+  if (!is.null(expected_length) && length(x) != 1L && length(x) != expected_length) {
+    rlang::abort(
+      sprintf(
+        "lloq must have length 1 or the same length as conc (%d), not %d",
+        expected_length,
+        length(x)
+      ),
+      class = class_length,
+      call = call
+    )
+  }
   if (is.numeric(x)) {
     values <- as.numeric(x)
     # NA is allowed; NaN, Inf, zero, and negative values are not.
@@ -461,19 +493,12 @@ pknca_lloq_check_values <- function(x) {
           paste(as.character(utils::head(shown, 5)), collapse = ", "),
           if (length(shown) > 5) ", ..." else ""
         ),
-        class = "pknca_error_conc_invalid_lloq"
+        class = class_not_positive,
+        call = call
       )
     }
-  } else if (!all(is.na(x))) {
-    rlang::abort(
-      sprintf(
-        "lloq must be numeric (or entirely missing, NA); its class is '%s'",
-        paste(class(x), collapse = "', '")
-      ),
-      class = "pknca_error_conc_invalid_lloq"
-    )
   }
-  if (all(is.na(x))) {
+  if (is_all_na) {
     x <- rep(NA_real_, length(x))
   }
   x

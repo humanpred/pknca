@@ -76,3 +76,22 @@ Terminal half-life (`half.life`) is summarized with the arithmetic mean and stan
 - **Shared option pairing.**  `apply_r_squared_factor_options()` in `R/PKNCA.options.R` starts from the current `PKNCA.options()` values of `adj.r.squared.factor` and `r.squared.factor` and applies every matching entry of `options` in index order through `pair_r_squared_factors()`.  Both `pk_nca_run()` (in `R/pk.calc.all.R`) and `resolve_r_squared_factors()` (in `R/half.life.R`) use it, so direct `pk.calc.half.life()` calls and `pk.nca()` runs agree for every option order.
 - **Formal resolution in `pk.calc.half.life()`.**  For `hl_method = "log-linear"`, `resolve_r_squared_factors()` checks the two formals first:  both non-`NULL` raises `pknca_error_halflife_both_r_squared_factors`; a single non-`NULL`, non-`NA` formal is validated and paired directly (setting the other factor to `NA_real_` regardless of `options`); a single formal equal to `NA` resolves `options` first and then disables that factor through `pair_r_squared_factors()`; neither formal given delegates directly to `apply_r_squared_factor_options()`.
 - **Unused under Tobit.**  When `hl_method = "tobit"`, neither r-squared factor is consulted.
+
+## 5. Tobit observations without a limit of quantification
+
+### Decision and reason
+
+Under `hl_method = "tobit"`, `lloq` is validated as a numeric scalar or a vector of length `length(conc)` whose non-missing values are finite and strictly positive (an entirely missing atomic value is accepted and coerced to `NA_real_`, matching `PKNCAconc()`).  Partial-`NA` `lloq` vectors arise naturally in PKNCA:  `PKNCAconc()` permits missing `lloq` entries, imputation adds rows with `NA` `lloq` when a profile's LLOQ is not constant, and sparse mean profiles carry `NA` at any time whose samples have no LLOQ.
+
+When an observation enters the Tobit candidate set with a missing `lloq`:
+
+- **Measured concentration (`conc > 0`, non-`NA`).**  Treated as above the LLOQ (`mask_blq = FALSE`).  The concentration is a measurement and enters the normal density term of the Tobit likelihood; only left-censoring requires the limit.
+- **BLQ concentration (`conc <= 0`, non-`NA`).**  A zero or negative concentration is BLQ and cannot be left-censored without a finite positive limit, so it is dropped from the Tobit fit with one classed warning (`pknca_warning_tobit_lloq_na`) per call reporting how many observations were left out.
+
+Dropping uncensorable BLQ observations is performed on the Tobit candidate set—after `filter_hl_after_dose()`, the `tmax` filter (`allow.tmax.in.half.life`), and `min.hl.start.time` under automatic selection, and after `filter_hl_after_dose()` under manual selection—so that predose or pre-Tmax BLQ rows without an LLOQ (such as imputed predose zero concentrations) do not trigger a spurious warning, and every call emits at most one warning rather than one per candidate window.
+
+### Behaviour
+
+- **Validation in `pk.calc.half.life()`.**  When `hl_method = "tobit"`, `pk.calc.half.life()` rejects `NULL` (`pknca_error_lloq_required_tobit`), non-numeric values other than all-`NA` atomic vectors (`pknca_error_lloq_not_numeric`), lengths other than `1` or `length(conc)` (`pknca_error_lloq_length`), and any non-`NA` value that is `NaN`, infinite, or `<= 0` (`pknca_error_lloq_not_positive`), reusing `pknca_lloq_check_values()`.  Validation is skipped when `hl_method = "log-linear"`.
+- **Classification.**  For surviving rows in `data_tobit`, `mask_blq` is `!is.na(lloq) & conc < lloq`, which is always `TRUE` or `FALSE` (never `NA`).  Every censored row has a finite positive `lloq` (so `log_lloq[mask_blq]` is finite), and every uncensored row has `conc > 0` (so `log_conc[!mask_blq]` is finite).
+- **Leaving out BLQ rows without an LLOQ.**  `drop_tobit_blq_na_lloq()` removes rows with `is.na(lloq) & conc <= 0` from the Tobit candidate data (`dfK_all` for automatic selection, `data_tobit` for manual selection) and signals `pknca_warning_tobit_lloq_na` once per call when at least one row is dropped, naming the count.
