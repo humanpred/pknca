@@ -113,6 +113,33 @@ test_that("every operation that modifies a PKNCAresults marks its provenance", {
   }
 })
 
+test_that("pknca_unit_conversion renews valid provenance and keeps modification markers", {
+  myresult <- make_part_results()
+  original_hash <- attr(myresult, "provenance", exact = TRUE)$hash
+  units_ng <- data.frame(PPTESTCD = c("cmax", "auclast"), PPORRESU = c("ng/mL", "hr*ng/mL"))
+
+  # Valid provenance is renewed for the converted object
+  converted <- pknca_unit_conversion(myresult, units = units_ng)
+  expect_true(checkProvenance(converted))
+  expect_false(identical(attr(converted, "provenance", exact = TRUE)$hash, original_hash))
+
+  # A modification made before the conversion stays recorded
+  filtered <- filter(myresult, part == "SAD")
+  converted_filtered <- pknca_unit_conversion(filtered, units = units_ng)
+  expect_false(checkProvenance(converted_filtered))
+  expect_equal(
+    attr(converted_filtered, "provenance", exact = TRUE)$hash,
+    paste("unit converted from filtered from", original_hash)
+  )
+  # A conversion that changes nothing adds no marker
+  expect_identical(pknca_unit_conversion(converted_filtered), converted_filtered)
+
+  # An object without provenance stays without
+  no_prov <- myresult
+  attr(no_prov, "provenance") <- NULL
+  expect_true(is.na(checkProvenance(pknca_unit_conversion(no_prov, units = units_ng))))
+})
+
 test_that("successive modifications of a PKNCAresults nest their provenance markers", {
   myresult <- make_part_results()
   original_hash <- attr(myresult, "provenance", exact = TRUE)$hash
@@ -145,7 +172,7 @@ test_that("every PKNCAresults method is classified as modifying or read-only", {
   # a modifying one must also be added to modifying_results_operations.
   modifying <- c(
     "filter", "mutate", "group_by", "ungroup", "inner_join", "left_join",
-    "right_join", "full_join", "normalize", "update"
+    "right_join", "full_join", "normalize", "pknca_unit_conversion", "update"
   )
   read_only <- c(
     "as.data.frame", "as_PKNCAconc", "as_PKNCAdata", "as_PKNCAdose",
@@ -163,8 +190,13 @@ test_that("every PKNCAresults method is classified as modifying or read-only", {
   # exclude() dispatches to its default method, so it is not in the method list
   # and is tested in modifying_results_operations only.  update() recalculates
   # and stamps a new provenance, so it is not a marking operation.
+  # pknca_unit_conversion() renews valid provenance and marks only an object
+  # that was already modified, so it has its own test.
   expect_equal(
-    setdiff(c(modifying, "exclude"), c("update", names(modifying_results_operations))),
+    setdiff(
+      c(modifying, "exclude"),
+      c("update", "pknca_unit_conversion", names(modifying_results_operations))
+    ),
     character(0)
   )
 })
