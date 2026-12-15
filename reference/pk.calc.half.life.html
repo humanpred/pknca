@@ -333,7 +333,12 @@ used as-is without any form of point selection.  When
 ignored.  If the selected points give a half-life that is not positive,
 <code>lambda.z</code> and every other value from the fit (such as <code>half.life</code>,
 <code>span.ratio</code>, <code>clast.pred</code>, and the times and number of points used) are
-<code>NA</code>, and the result is excluded with the reason.</p>
+<code>NA</code>, and the result is excluded with the reason.  If fewer than two
+distinct times are available (for <code>hl_method = "tobit"</code>, fewer than two
+distinct above-LLOQ times), no fit is attempted, every value from the fit is
+<code>NA</code>, and the result is excluded with a too-few-points warning.  Points that all have the same
+concentration are excluded for having no variability before this check, so
+two points at one time with one concentration give that reason instead.</p>
 <p>When <code>time.dose</code> is given, no point at or before the end of the last dose
 (<code>max(time.dose + duration.dose)</code>) may enter the half-life fit, because the
 drug is still entering the body.  Automatic selection drops those points;
