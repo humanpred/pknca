@@ -42,6 +42,12 @@ Other contributors:
 
 - Natalie Sang <nataliesang143@gmail.com> \[contributor\]
 
+- Saumya Singh \[contributor\]
+
+- Mark Papich ([ORCID](https://orcid.org/0000-0002-7591-7898))
+  (contributed the horseshoe_crab_enrofloxacin data) \[data
+  contributor\]
+
 ## Examples
 
 ``` r

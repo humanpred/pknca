@@ -1388,6 +1388,413 @@ thing:</p>
 <p>A plain data.frame with no <code>parameter</code> column applies to
 every secondary parameter.</p>
 </div>
+<div class="section level3">
+<h3 id="metabolite-ratios-in-a-study-enrofloxacin-in-horseshoe-crabs">Metabolite ratios in a study: enrofloxacin in horseshoe crabs<a class="anchor" aria-label="anchor" href="#metabolite-ratios-in-a-study-enrofloxacin-in-horseshoe-crabs"></a>
+</h3>
+<p>The <code>horseshoe_crab_enrofloxacin</code> data set, contributed by
+Mark Papich, holds the hemolymph concentrations of enrofloxacin and of
+its metabolite ciprofloxacin after a single 5 mg/kg injection of
+enrofloxacin into twelve Atlantic horseshoe crabs (Kirby et al. 2018;
+see <code><a href="../reference/horseshoe_crab_enrofloxacin.html">?horseshoe_crab_enrofloxacin</a></code>). Both analytes are in one
+data set, told apart by the <code>analyte</code> column, and the units
+are columns of the data:</p>
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">horseshoe_crab_enrofloxacin</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   subject      analyte time      conc concu timeu dose doseu         route</span></span>
+<span><span class="co">#&gt; 1       2 enrofloxacin  0.5 10.230418 ug/mL    hr    5 mg/kg intravascular</span></span>
+<span><span class="co">#&gt; 2       2 enrofloxacin  1.5 11.004863 ug/mL    hr    5 mg/kg intravascular</span></span>
+<span><span class="co">#&gt; 3       2 enrofloxacin  4.0  9.176163 ug/mL    hr    5 mg/kg intravascular</span></span>
+<span><span class="co">#&gt; 4       2 enrofloxacin 10.0  7.600195 ug/mL    hr    5 mg/kg intravascular</span></span>
+<span><span class="co">#&gt; 5       2 enrofloxacin 24.0  6.045890 ug/mL    hr    5 mg/kg intravascular</span></span>
+<span><span class="co">#&gt; 6       2 enrofloxacin 48.0  3.726167 ug/mL    hr    5 mg/kg intravascular</span></span></code></pre></div>
+<p>The analyte goes into the grouping of the concentrations, after the
+subject. The dose is of the parent only, and it is the same for both
+analytes of a crab, so the dosing data are one row per crab with no
+analyte. The formula <code>dose~.|subject</code> gives no time column,
+which places the dose at time 0:</p>
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">o_conc_crab</span> <span class="op">&lt;-</span></span>
+<span>  <span class="fu"><a href="../reference/PKNCAconc.html">PKNCAconc</a></span><span class="op">(</span></span>
+<span>    <span class="va">horseshoe_crab_enrofloxacin</span>, <span class="va">conc</span><span class="op">~</span><span class="va">time</span><span class="op">|</span><span class="va">subject</span><span class="op">/</span><span class="va">analyte</span>,</span>
+<span>    concu <span class="op">=</span> <span class="st">"concu"</span>, timeu <span class="op">=</span> <span class="st">"timeu"</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="va">d_dose_crab</span> <span class="op">&lt;-</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span></span>
+<span>    <span class="va">horseshoe_crab_enrofloxacin</span><span class="op">[</span></span>
+<span>      <span class="va">horseshoe_crab_enrofloxacin</span><span class="op">$</span><span class="va">analyte</span> <span class="op">==</span> <span class="st">"enrofloxacin"</span>,</span>
+<span>      <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"subject"</span>, <span class="st">"dose"</span>, <span class="st">"doseu"</span>, <span class="st">"route"</span><span class="op">)</span></span>
+<span>    <span class="op">]</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="va">o_dose_crab</span> <span class="op">&lt;-</span></span>
+<span>  <span class="fu"><a href="../reference/PKNCAdose.html">PKNCAdose</a></span><span class="op">(</span><span class="va">d_dose_crab</span>, <span class="va">dose</span><span class="op">~</span><span class="va">.</span><span class="op">|</span><span class="va">subject</span>, doseu <span class="op">=</span> <span class="st">"doseu"</span>, route <span class="op">=</span> <span class="st">"route"</span><span class="op">)</span></span></code></pre></div>
+<p>Each analyte is given its own intervals row: <code>cmax</code> and
+<code>aucinf.obs</code> for both, and the metabolite ratios
+<code>mr.cmax</code> and <code>mr.aucinf.obs</code> for the metabolite.
+The first sample is at 0.5 hours, so the AUC from time 0 needs a
+concentration at the time of the dose. The <code>start_conc0</code>
+imputation supplies zero (see
+<code><a href="../articles/v08-data-imputation.html">vignette("v08-data-imputation", package = "PKNCA")</a></code>). Zero
+is right for the metabolite, which is not present until it is formed.
+For the intravascular parent it is low: the imputed AUC from 0 to 0.5
+hours is 0.4% to 1.6% of the parent’s <code>aucinf.obs</code> here, and
+a back-extrapolated starting concentration would add about as much
+again. The parent’s <code>aucinf.obs</code> is low by that difference,
+so <code>mr.aucinf.obs</code> is overstated by up to roughly 2%.</p>
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">intervals_crab</span> <span class="op">&lt;-</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>    analyte <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"enrofloxacin"</span>, <span class="st">"ciprofloxacin"</span><span class="op">)</span>,</span>
+<span>    start <span class="op">=</span> <span class="fl">0</span>,</span>
+<span>    end <span class="op">=</span> <span class="cn">Inf</span>,</span>
+<span>    cmax <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>    aucinf.obs <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>    mr.cmax <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">FALSE</span>, <span class="cn">TRUE</span><span class="op">)</span>,</span>
+<span>    mr.aucinf.obs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">FALSE</span>, <span class="cn">TRUE</span><span class="op">)</span>,</span>
+<span>    impute <span class="op">=</span> <span class="st">"start_conc0"</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">intervals_crab</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<colgroup>
+<col width="18%">
+<col width="8%">
+<col width="5%">
+<col width="6%">
+<col width="14%">
+<col width="10%">
+<col width="18%">
+<col width="16%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">analyte</th>
+<th align="right">start</th>
+<th align="right">end</th>
+<th align="left">cmax</th>
+<th align="left">aucinf.obs</th>
+<th align="left">mr.cmax</th>
+<th align="left">mr.aucinf.obs</th>
+<th align="left">impute</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">enrofloxacin</td>
+<td align="right">0</td>
+<td align="right">Inf</td>
+<td align="left">TRUE</td>
+<td align="left">TRUE</td>
+<td align="left">FALSE</td>
+<td align="left">FALSE</td>
+<td align="left">start_conc0</td>
+</tr>
+<tr class="even">
+<td align="left">ciprofloxacin</td>
+<td align="right">0</td>
+<td align="right">Inf</td>
+<td align="left">TRUE</td>
+<td align="left">TRUE</td>
+<td align="left">TRUE</td>
+<td align="left">TRUE</td>
+<td align="left">start_conc0</td>
+</tr>
+</tbody>
+</table>
+<p><code>group_ref</code> names the parent:</p>
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">o_data_crab</span> <span class="op">&lt;-</span></span>
+<span>  <span class="fu"><a href="../reference/PKNCAdata.html">PKNCAdata</a></span><span class="op">(</span></span>
+<span>    <span class="va">o_conc_crab</span>, <span class="va">o_dose_crab</span>,</span>
+<span>    intervals <span class="op">=</span> <span class="va">intervals_crab</span>,</span>
+<span>    group_ref <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>analyte <span class="op">=</span> <span class="st">"enrofloxacin"</span><span class="op">)</span></span>
+<span>  <span class="op">)</span></span>
+<span><span class="va">o_nca_crab</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pk.nca.html">pk.nca</a></span><span class="op">(</span><span class="va">o_data_crab</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Secondary parameter 'mr.cmax': using (analyte=enrofloxacin, 0-Inf) as the reference interval 'autoref1'.</span></span>
+<span><span class="co">#&gt; Secondary parameter 'mr.aucinf.obs': using (analyte=enrofloxacin, 0-Inf) as the reference interval 'autoref1'.</span></span>
+<span><span class="co">#&gt; Warning: Too few points for half-life calculation (min.hl.points=3 with only 2</span></span>
+<span><span class="co">#&gt; points)</span></span>
+<span><span class="co">#&gt; Warning: Too few points for half-life calculation (min.hl.points=3 with only 0</span></span>
+<span><span class="co">#&gt; points)</span></span>
+<span><span class="co">#&gt; Warning: Too few points for half-life calculation (min.hl.points=3 with only 2</span></span>
+<span><span class="co">#&gt; points)</span></span></code></pre></div>
+<p>The ratios are reported on the metabolite’s rows, with the parent’s
+group in the <code>_ref</code> columns (<code>analyte_ref</code> and
+<code>subject_ref</code>):</p>
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">d_crab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">o_nca_crab</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span></span>
+<span>  <span class="va">d_crab</span><span class="op">[</span></span>
+<span>    <span class="va">d_crab</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"mr.cmax"</span>, <span class="st">"mr.aucinf.obs"</span><span class="op">)</span>,</span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"subject"</span>, <span class="st">"analyte"</span>, <span class="st">"PPTESTCD"</span>, <span class="st">"PPORRES"</span>, <span class="st">"PPORRESU"</span>,</span>
+<span>      <span class="st">"analyte_ref"</span>, <span class="st">"exclude"</span><span class="op">)</span></span>
+<span>  <span class="op">]</span>,</span>
+<span>  digits <span class="op">=</span> <span class="fl">3</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<colgroup>
+<col width="3%">
+<col width="6%">
+<col width="6%">
+<col width="3%">
+<col width="4%">
+<col width="5%">
+<col width="70%">
+</colgroup>
+<thead><tr class="header">
+<th align="right">subject</th>
+<th align="left">analyte</th>
+<th align="left">PPTESTCD</th>
+<th align="right">PPORRES</th>
+<th align="left">PPORRESU</th>
+<th align="left">analyte_ref</th>
+<th align="left">exclude</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">2</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.233</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">3</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.079</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="odd">
+<td align="right">5</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.214</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">7</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.243</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="odd">
+<td align="right">8</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.273</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">9</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.373</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="odd">
+<td align="right">11</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.299</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">12</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.177</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="odd">
+<td align="right">13</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.226</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">14</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.176</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="odd">
+<td align="right">15</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.148</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">16</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.cmax</td>
+<td align="right">0.357</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="odd">
+<td align="right">2</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">0.815</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">3</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">NA</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">Too few points for half-life calculation
+(min.hl.points=3 with only 0 points); Too few points for half-life
+calculation (min.hl.points=3 with only 2 points)</td>
+</tr>
+<tr class="odd">
+<td align="right">5</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">0.604</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">7</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">0.906</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="odd">
+<td align="right">8</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">1.189</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">9</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">1.483</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="odd">
+<td align="right">11</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">1.306</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">12</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">0.804</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="odd">
+<td align="right">13</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">0.651</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">14</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">NA</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">Too few points for half-life calculation
+(min.hl.points=3 with only 2 points)</td>
+</tr>
+<tr class="odd">
+<td align="right">15</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">0.436</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+<tr class="even">
+<td align="right">16</td>
+<td align="left">ciprofloxacin</td>
+<td align="left">mr.aucinf.obs</td>
+<td align="right">1.590</td>
+<td align="left">g/g</td>
+<td align="left">enrofloxacin</td>
+<td align="left">NA</td>
+</tr>
+</tbody>
+</table>
+<p>A ratio is missing when either of its parts is. Crab 3 has no samples
+from 10 hours on, so neither analyte has a half-life and neither has
+<code>aucinf.obs</code>. Ciprofloxacin in crab 14 peaks at 72 hours,
+which leaves two samples after the peak, too few for a half-life. The
+<code>exclude</code> column carries the reason from whichever part was
+missing. The summary gives the geometric mean ratio of each:</p>
+<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">o_nca_crab</span><span class="op">)</span></span>
+<span><span class="co">#&gt;  Interval start Interval end       analyte  N Cmax (ug/mL)</span></span>
+<span><span class="co">#&gt;               0          Inf  enrofloxacin 12  9.75 [20.9]</span></span>
+<span><span class="co">#&gt;               0          Inf ciprofloxacin 12  2.12 [43.9]</span></span>
+<span><span class="co">#&gt;  AUCinf,obs (hr*ug/mL) Metabolite to parent ratio of Cmax (g/g)</span></span>
+<span><span class="co">#&gt;       342 [47.0], n=11                                        .</span></span>
+<span><span class="co">#&gt;       296 [34.8], n=10                             0.217 [44.2]</span></span>
+<span><span class="co">#&gt;  Metabolite to parent ratio of AUCinf,obs (g/g)</span></span>
+<span><span class="co">#&gt;                                               .</span></span>
+<span><span class="co">#&gt;                              0.906 [44.1], n=10</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; Caption: Cmax, AUCinf,obs, Metabolite to parent ratio of Cmax, Metabolite to parent ratio of AUCinf,obs: geometric mean and geometric coefficient of variation; N: number of subjects; n: number of measurements included in summary</span></span></code></pre></div>
+<p>Ciprofloxacin is eliminated more slowly than enrofloxacin, and its
+<code>aucinf.obs</code> is extrapolated by a larger share past the last
+sample; check <code>aucpext.obs</code> and the half-life fit before
+relying on an <code>mr.aucinf.obs</code> from such a profile. Both
+concentrations are in <code>ug/mL</code>, so the ratios are of masses
+(<code>g/g</code>); <a href="#a-molar-metabolite-ratio">A molar
+metabolite ratio</a> below shows how to report them in moles.</p>
+</div>
 </div>
 <div class="section level2">
 <h2 id="writing-the-linkage-into-the-intervals">Writing the linkage into the intervals<a class="anchor" aria-label="anchor" href="#writing-the-linkage-into-the-intervals"></a>
@@ -1400,7 +1807,7 @@ reach.</p>
 <code><a href="../reference/check.interval.specification.html">check.interval.specification()</a></code>, which fills in every
 registered parameter, so it is a few hundred columns wide. These
 examples show only the columns that say something:</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">kable_intervals</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">intervals</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">says_something</span> <span class="op">&lt;-</span></span>
 <span>    <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span></span>
@@ -1410,7 +1817,7 @@ examples show only the columns that say something:</p>
 <span>    <span class="op">)</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">intervals</span><span class="op">[</span>, <span class="va">says_something</span>, drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="op">}</span></span></code></pre></div>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">intervals_plain</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>    PCSPEC <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"plasma"</span>, <span class="st">"urine"</span><span class="op">)</span>,</span>
@@ -1475,7 +1882,7 @@ request and the pointer, and nothing else changed.</p>
 interval: each of its columns must match (and), and any of its rows may
 match (or). When nothing matches, the reference interval is created and
 the creation is reported:</p>
-<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">intervals_urine_only</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>PCSPEC <span class="op">=</span> <span class="st">"urine"</span>, start <span class="op">=</span> <span class="fl">0</span>, end <span class="op">=</span> <span class="fl">24</span>, ae <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="fu">kable_intervals</span><span class="op">(</span></span>
@@ -1536,7 +1943,7 @@ the link reads from it.</p>
 <code>end</code>, the same call links intervals in time rather than
 across groups. An accumulation ratio compares a dosing interval with the
 first one:</p>
-<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc_acc</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>    subject <span class="op">=</span> <span class="fl">1</span>,</span>
@@ -1587,7 +1994,7 @@ first one:</p>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">o_data_acc</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="../reference/PKNCAdata.html">PKNCAdata</a></span><span class="op">(</span></span>
 <span>    <span class="fu"><a href="../reference/PKNCAconc.html">PKNCAconc</a></span><span class="op">(</span><span class="va">d_conc_acc</span>, <span class="va">conc</span><span class="op">~</span><span class="va">time</span><span class="op">|</span><span class="va">subject</span><span class="op">)</span>,</span>
@@ -1661,7 +2068,7 @@ with a warning, so the helper never silently re-points an analysis.</p>
 <p>Bioavailability compares two administrations, so its reference is the
 other treatment rather than another specimen. Both the dose and the AUC
 come from the reference interval:</p>
-<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc_f</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>    treatment <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"ref"</span>, <span class="st">"test"</span><span class="op">)</span>, each <span class="op">=</span> <span class="fl">5</span><span class="op">)</span>,</span>
@@ -1778,7 +2185,7 @@ come from the reference interval:</p>
 </tbody>
 </table>
 <p>The result is the ratio of the dose-normalized exposures:</p>
-<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">value_of</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">param</span>, <span class="va">trt</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">d_f</span><span class="op">$</span><span class="va">PPORRES</span><span class="op">[</span><span class="va">d_f</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="va">param</span> <span class="op">&amp;</span> <span class="va">d_f</span><span class="op">$</span><span class="va">treatment</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="va">trt</span><span class="op">]</span></span>
 <span><span class="op">}</span></span>
@@ -1787,7 +2194,7 @@ come from the reference interval:</p>
 <span><span class="co">#&gt; [1] 0.809551</span></span></code></pre></div>
 <p>Bioavailability names the AUC it is built on, because which AUC was
 used changes the answer and is not recoverable from the number:</p>
-<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">f_params</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"f.inf.obs"</span>, <span class="st">"f.inf.pred"</span>, <span class="st">"f.last"</span>, <span class="st">"f.int.inf.obs"</span>, <span class="st">"f.int.inf.pred"</span>,</span>
 <span>    <span class="st">"f.int.last"</span>, <span class="st">"f.int.all"</span><span class="op">)</span></span>
@@ -1854,7 +2261,7 @@ usually grouped by period as well, and the reference treatment was given
 in a different period than the test treatment, so the IV profile for an
 oral profile in period 2 is not in period 2. <code>ref_vary</code> names
 the group columns in which the reference may differ:</p>
-<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc_period</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>    subject <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">2</span>, each <span class="op">=</span> <span class="fl">10</span><span class="op">)</span>,</span>
@@ -1905,7 +2312,7 @@ the group columns in which the reference may differ:</p>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">o_data_period</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="../reference/PKNCAdata.html">PKNCAdata</a></span><span class="op">(</span></span>
 <span>    <span class="fu"><a href="../reference/PKNCAconc.html">PKNCAconc</a></span><span class="op">(</span><span class="va">d_conc_period</span>, <span class="va">conc</span><span class="op">~</span><span class="va">time</span><span class="op">|</span><span class="va">treatment</span><span class="op">+</span><span class="va">period</span><span class="op">+</span><span class="va">subject</span><span class="op">)</span>,</span>
@@ -1978,7 +2385,7 @@ declares that nothing varies.</p>
 result. Here the plasma profile has too few points for a half-life, so
 the <code>aucinf.obs</code> that extrapolates with it is excluded, and
 the renal clearance built on that AUC inherits the reason:</p>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc_x</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>    subject <span class="op">=</span> <span class="fl">1</span>,</span>
@@ -2067,7 +2474,7 @@ and another from the reference interval, so when units are given per
 group its units are a quotient of the two groups’ units. The urine
 collection below is reported in mg/L and the plasma profile in
 ng/mL:</p>
-<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc_u</span> <span class="op">&lt;-</span> <span class="va">d_conc</span></span>
 <span><span class="va">d_conc_u</span><span class="op">$</span><span class="va">cu</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">d_conc_u</span><span class="op">$</span><span class="va">PCSPEC</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="st">"plasma"</span>, <span class="st">"ng/mL"</span>, <span class="st">"mg/L"</span><span class="op">)</span></span>
 <span><span class="va">d_conc_u</span><span class="op">$</span><span class="va">tu</span> <span class="op">&lt;-</span> <span class="st">"hr"</span></span>
@@ -2128,7 +2535,7 @@ reference came from in a <code>&lt;group column&gt;_ref</code> column
 (above, <code>PCSPEC_ref</code> is <code>plasma</code> on the renal
 clearance and <code>NA</code> on everything else), and the units table
 carries a row for each pair of groups:</p>
-<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">u</span> <span class="op">&lt;-</span> <span class="va">o_data_u</span><span class="op">$</span><span class="va">units</span></span>
 <span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">u</span><span class="op">[</span><span class="va">u</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auclast"</span>, <span class="st">"ae"</span>, <span class="st">"clr.last"</span><span class="op">)</span>, <span class="op">]</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
 <table style="width:100%;" class="table">
@@ -2244,7 +2651,7 @@ quotient is dimensionless, and the table also gives it a
 <code>PPSTRESU</code> of <code>fraction</code> with the factor that
 turns the raw quotient into the number it stands for. Here the
 metabolite is reported in ng/mL and the parent in mg/L:</p>
-<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc_r</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>    subject <span class="op">=</span> <span class="fl">1</span>,</span>
@@ -2340,7 +2747,7 @@ to <code>nmol/L</code> with its own factor (1 ng/mL is 1000/MW
 <code>nmol/L</code>), with the analyte column added and the tables bound
 together. Here the parent is 325.8 <code>g/mol</code> and the metabolite
 341.8 <code>g/mol</code>:</p>
-<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">units_analyte</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">analyte</span>, <span class="va">mw</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span></span>
 <span>    analyte <span class="op">=</span> <span class="va">analyte</span>,</span>
@@ -2438,7 +2845,7 @@ tissue (<code>cpm/g</code>), stays a <code>fraction</code>.</p>
 bioavailability between a dose in mg and a dose in mg/kg is not
 dimensionless, and the units say so instead of reporting the number as a
 <code>fraction</code>:</p>
-<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc_fu</span> <span class="op">&lt;-</span> <span class="va">d_conc_f</span></span>
 <span><span class="va">d_conc_fu</span><span class="op">$</span><span class="va">cu</span> <span class="op">&lt;-</span> <span class="st">"ng/mL"</span></span>
 <span><span class="va">d_conc_fu</span><span class="op">$</span><span class="va">tu</span> <span class="op">&lt;-</span> <span class="st">"hr"</span></span>
@@ -2487,14 +2894,14 @@ composite units stand. Nothing is <code>NA</code> for unit reasons.</p>
 <p><code>PPANMETH</code> discloses the reference interval on every
 linked result: how it differs from the interval reporting the result,
 and its times.</p>
-<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_linked</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">results_linked</span><span class="op">)</span></span>
 <span><span class="va">d_linked</span><span class="op">$</span><span class="va">PPANMETH</span><span class="op">[</span><span class="va">d_linked</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="st">"clr.last"</span><span class="op">]</span></span>
 <span><span class="co">#&gt; [1] "Reference interval: PCSPEC=plasma, 0-24"</span></span></code></pre></div>
 <p>Secondary parameters are summarized like any other parameter, on the
 interval that requested them. Rows that did not request the parameter
 are <code>.</code>:</p>
-<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb40"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">results_linked</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <thead><tr class="header">

@@ -68,8 +68,15 @@ pk.calc.half.life(
 
 - lloq:
 
-  Lower limit of quantification. A scalar or a vector the same length as
-  `conc`. Required when `hl_method = "tobit"`.
+  Lower limit of quantification. A numeric scalar or a vector the same
+  length as `conc` (an all-`NA` atomic value is also accepted). Required
+  when `hl_method = "tobit"`; every non-`NA` value must be finite and
+  greater than zero. An observation with `NA` `lloq` and a measured
+  concentration (`> 0`) is treated as above the LLOQ, whereas a zero or
+  negative (BLQ) concentration with `NA` `lloq` cannot be censored and
+  is left out of the Tobit fit with a `pknca_warning_tobit_lloq_na`
+  warning. So with an entirely missing `lloq`, no observation is
+  censored.
 
 - hl_method:
 
@@ -320,6 +327,13 @@ started before the interval and is still running at its start. `tmax`
 and `tlast`, when not supplied, are computed from the data before the
 end-of-dose filter so that a direct call agrees with
 [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md).
+
+`conc` and `time` may carry `units`. The time arguments (`tmax`,
+`tlast`, `time.dose`, `duration.dose`, and `min.hl.start.time`) are
+converted to `time`'s unit and `lloq` to `conc`'s unit; a plain number
+is taken to be in that unit already, and a `units` value is an error
+when `time` (or `conc`) has none. The calculation uses plain numbers, so
+the returned data frame has plain-numeric columns without `units`.
 
 ## References
 

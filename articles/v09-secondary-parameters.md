@@ -532,6 +532,181 @@ PKNCAdata(
 A plain data.frame with no `parameter` column applies to every secondary
 parameter.
 
+### Metabolite ratios in a study: enrofloxacin in horseshoe crabs
+
+The `horseshoe_crab_enrofloxacin` data set, contributed by Mark Papich,
+holds the hemolymph concentrations of enrofloxacin and of its metabolite
+ciprofloxacin after a single 5 mg/kg injection of enrofloxacin into
+twelve Atlantic horseshoe crabs (Kirby et al. 2018; see
+[`?horseshoe_crab_enrofloxacin`](https://humanpred.github.io/pknca/reference/horseshoe_crab_enrofloxacin.md)).
+Both analytes are in one data set, told apart by the `analyte` column,
+and the units are columns of the data:
+
+``` r
+
+head(horseshoe_crab_enrofloxacin)
+#>   subject      analyte time      conc concu timeu dose doseu         route
+#> 1       2 enrofloxacin  0.5 10.230418 ug/mL    hr    5 mg/kg intravascular
+#> 2       2 enrofloxacin  1.5 11.004863 ug/mL    hr    5 mg/kg intravascular
+#> 3       2 enrofloxacin  4.0  9.176163 ug/mL    hr    5 mg/kg intravascular
+#> 4       2 enrofloxacin 10.0  7.600195 ug/mL    hr    5 mg/kg intravascular
+#> 5       2 enrofloxacin 24.0  6.045890 ug/mL    hr    5 mg/kg intravascular
+#> 6       2 enrofloxacin 48.0  3.726167 ug/mL    hr    5 mg/kg intravascular
+```
+
+The analyte goes into the grouping of the concentrations, after the
+subject. The dose is of the parent only, and it is the same for both
+analytes of a crab, so the dosing data are one row per crab with no
+analyte. The formula `dose~.|subject` gives no time column, which places
+the dose at time 0:
+
+``` r
+
+o_conc_crab <-
+  PKNCAconc(
+    horseshoe_crab_enrofloxacin, conc~time|subject/analyte,
+    concu = "concu", timeu = "timeu"
+  )
+d_dose_crab <-
+  unique(
+    horseshoe_crab_enrofloxacin[
+      horseshoe_crab_enrofloxacin$analyte == "enrofloxacin",
+      c("subject", "dose", "doseu", "route")
+    ]
+  )
+o_dose_crab <-
+  PKNCAdose(d_dose_crab, dose~.|subject, doseu = "doseu", route = "route")
+```
+
+Each analyte is given its own intervals row: `cmax` and `aucinf.obs` for
+both, and the metabolite ratios `mr.cmax` and `mr.aucinf.obs` for the
+metabolite. The first sample is at 0.5 hours, so the AUC from time 0
+needs a concentration at the time of the dose. The `start_conc0`
+imputation supplies zero (see
+[`vignette("v08-data-imputation", package = "PKNCA")`](https://humanpred.github.io/pknca/articles/v08-data-imputation.md)).
+Zero is right for the metabolite, which is not present until it is
+formed. For the intravascular parent it is low: the imputed AUC from 0
+to 0.5 hours is 0.4% to 1.6% of the parent’s `aucinf.obs` here, and a
+back-extrapolated starting concentration would add about as much again.
+The parent’s `aucinf.obs` is low by that difference, so `mr.aucinf.obs`
+is overstated by up to roughly 2%.
+
+``` r
+
+intervals_crab <-
+  data.frame(
+    analyte = c("enrofloxacin", "ciprofloxacin"),
+    start = 0,
+    end = Inf,
+    cmax = TRUE,
+    aucinf.obs = TRUE,
+    mr.cmax = c(FALSE, TRUE),
+    mr.aucinf.obs = c(FALSE, TRUE),
+    impute = "start_conc0"
+  )
+kable(intervals_crab)
+```
+
+| analyte       | start | end | cmax | aucinf.obs | mr.cmax | mr.aucinf.obs | impute      |
+|:--------------|------:|----:|:-----|:-----------|:--------|:--------------|:------------|
+| enrofloxacin  |     0 | Inf | TRUE | TRUE       | FALSE   | FALSE         | start_conc0 |
+| ciprofloxacin |     0 | Inf | TRUE | TRUE       | TRUE    | TRUE          | start_conc0 |
+
+`group_ref` names the parent:
+
+``` r
+
+o_data_crab <-
+  PKNCAdata(
+    o_conc_crab, o_dose_crab,
+    intervals = intervals_crab,
+    group_ref = data.frame(analyte = "enrofloxacin")
+  )
+o_nca_crab <- pk.nca(o_data_crab)
+#> Secondary parameter 'mr.cmax': using (analyte=enrofloxacin, 0-Inf) as the reference interval 'autoref1'.
+#> Secondary parameter 'mr.aucinf.obs': using (analyte=enrofloxacin, 0-Inf) as the reference interval 'autoref1'.
+#> Warning: Too few points for half-life calculation (min.hl.points=3 with only 2
+#> points)
+#> Warning: Too few points for half-life calculation (min.hl.points=3 with only 0
+#> points)
+#> Warning: Too few points for half-life calculation (min.hl.points=3 with only 2
+#> points)
+```
+
+The ratios are reported on the metabolite’s rows, with the parent’s
+group in the `_ref` columns (`analyte_ref` and `subject_ref`):
+
+``` r
+
+d_crab <- as.data.frame(o_nca_crab)
+kable(
+  d_crab[
+    d_crab$PPTESTCD %in% c("mr.cmax", "mr.aucinf.obs"),
+    c("subject", "analyte", "PPTESTCD", "PPORRES", "PPORRESU",
+      "analyte_ref", "exclude")
+  ],
+  digits = 3, row.names = FALSE
+)
+```
+
+| subject | analyte | PPTESTCD | PPORRES | PPORRESU | analyte_ref | exclude |
+|---:|:---|:---|---:|:---|:---|:---|
+| 2 | ciprofloxacin | mr.cmax | 0.233 | g/g | enrofloxacin | NA |
+| 3 | ciprofloxacin | mr.cmax | 0.079 | g/g | enrofloxacin | NA |
+| 5 | ciprofloxacin | mr.cmax | 0.214 | g/g | enrofloxacin | NA |
+| 7 | ciprofloxacin | mr.cmax | 0.243 | g/g | enrofloxacin | NA |
+| 8 | ciprofloxacin | mr.cmax | 0.273 | g/g | enrofloxacin | NA |
+| 9 | ciprofloxacin | mr.cmax | 0.373 | g/g | enrofloxacin | NA |
+| 11 | ciprofloxacin | mr.cmax | 0.299 | g/g | enrofloxacin | NA |
+| 12 | ciprofloxacin | mr.cmax | 0.177 | g/g | enrofloxacin | NA |
+| 13 | ciprofloxacin | mr.cmax | 0.226 | g/g | enrofloxacin | NA |
+| 14 | ciprofloxacin | mr.cmax | 0.176 | g/g | enrofloxacin | NA |
+| 15 | ciprofloxacin | mr.cmax | 0.148 | g/g | enrofloxacin | NA |
+| 16 | ciprofloxacin | mr.cmax | 0.357 | g/g | enrofloxacin | NA |
+| 2 | ciprofloxacin | mr.aucinf.obs | 0.815 | g/g | enrofloxacin | NA |
+| 3 | ciprofloxacin | mr.aucinf.obs | NA | g/g | enrofloxacin | Too few points for half-life calculation (min.hl.points=3 with only 0 points); Too few points for half-life calculation (min.hl.points=3 with only 2 points) |
+| 5 | ciprofloxacin | mr.aucinf.obs | 0.604 | g/g | enrofloxacin | NA |
+| 7 | ciprofloxacin | mr.aucinf.obs | 0.906 | g/g | enrofloxacin | NA |
+| 8 | ciprofloxacin | mr.aucinf.obs | 1.189 | g/g | enrofloxacin | NA |
+| 9 | ciprofloxacin | mr.aucinf.obs | 1.483 | g/g | enrofloxacin | NA |
+| 11 | ciprofloxacin | mr.aucinf.obs | 1.306 | g/g | enrofloxacin | NA |
+| 12 | ciprofloxacin | mr.aucinf.obs | 0.804 | g/g | enrofloxacin | NA |
+| 13 | ciprofloxacin | mr.aucinf.obs | 0.651 | g/g | enrofloxacin | NA |
+| 14 | ciprofloxacin | mr.aucinf.obs | NA | g/g | enrofloxacin | Too few points for half-life calculation (min.hl.points=3 with only 2 points) |
+| 15 | ciprofloxacin | mr.aucinf.obs | 0.436 | g/g | enrofloxacin | NA |
+| 16 | ciprofloxacin | mr.aucinf.obs | 1.590 | g/g | enrofloxacin | NA |
+
+A ratio is missing when either of its parts is. Crab 3 has no samples
+from 10 hours on, so neither analyte has a half-life and neither has
+`aucinf.obs`. Ciprofloxacin in crab 14 peaks at 72 hours, which leaves
+two samples after the peak, too few for a half-life. The `exclude`
+column carries the reason from whichever part was missing. The summary
+gives the geometric mean ratio of each:
+
+``` r
+
+summary(o_nca_crab)
+#>  Interval start Interval end       analyte  N Cmax (ug/mL)
+#>               0          Inf  enrofloxacin 12  9.75 [20.9]
+#>               0          Inf ciprofloxacin 12  2.12 [43.9]
+#>  AUCinf,obs (hr*ug/mL) Metabolite to parent ratio of Cmax (g/g)
+#>       342 [47.0], n=11                                        .
+#>       296 [34.8], n=10                             0.217 [44.2]
+#>  Metabolite to parent ratio of AUCinf,obs (g/g)
+#>                                               .
+#>                              0.906 [44.1], n=10
+#> 
+#> Caption: Cmax, AUCinf,obs, Metabolite to parent ratio of Cmax, Metabolite to parent ratio of AUCinf,obs: geometric mean and geometric coefficient of variation; N: number of subjects; n: number of measurements included in summary
+```
+
+Ciprofloxacin is eliminated more slowly than enrofloxacin, and its
+`aucinf.obs` is extrapolated by a larger share past the last sample;
+check `aucpext.obs` and the half-life fit before relying on an
+`mr.aucinf.obs` from such a profile. Both concentrations are in `ug/mL`,
+so the ratios are of masses (`g/g`); [A molar metabolite
+ratio](#a-molar-metabolite-ratio) below shows how to report them in
+moles.
+
 ## Writing the linkage into the intervals
 
 [`interval_add_secondary()`](https://humanpred.github.io/pknca/reference/interval_add_secondary.md)

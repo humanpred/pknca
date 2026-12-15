@@ -139,8 +139,14 @@ nonzero for intravascular infusion)</p></dd>
 
 
 <dt id="arg-lloq">lloq<a class="anchor" aria-label="anchor" href="#arg-lloq"></a></dt>
-<dd><p>Lower limit of quantification.  A scalar or a vector the same
-length as <code>conc</code>.  Required when <code>hl_method = "tobit"</code>.</p></dd>
+<dd><p>Lower limit of quantification.  A numeric scalar or a vector the
+same length as <code>conc</code> (an all-<code>NA</code> atomic value is also accepted).
+Required when <code>hl_method = "tobit"</code>; every non-<code>NA</code> value must be finite
+and greater than zero.  An observation with <code>NA</code> <code>lloq</code> and a measured
+concentration (<code>&gt; 0</code>) is treated as above the LLOQ, whereas a zero or
+negative (BLQ) concentration with <code>NA</code> <code>lloq</code> cannot be censored and is
+left out of the Tobit fit with a <code>pknca_warning_tobit_lloq_na</code> warning.
+So with an entirely missing <code>lloq</code>, no observation is censored.</p></dd>
 
 
 <dt id="arg-hl-method">hl_method<a class="anchor" aria-label="anchor" href="#arg-hl-method"></a></dt>
@@ -349,6 +355,12 @@ group that starts before the interval end, including a dose (such as an
 infusion) that started before the interval and is still running at its
 start.  <code>tmax</code> and <code>tlast</code>, when not supplied, are computed from the data before the
 end-of-dose filter so that a direct call agrees with <code><a href="pk.nca.html">pk.nca()</a></code>.</p>
+<p><code>conc</code> and <code>time</code> may carry <code>units</code>.  The time arguments (<code>tmax</code>, <code>tlast</code>,
+<code>time.dose</code>, <code>duration.dose</code>, and <code>min.hl.start.time</code>) are converted to
+<code>time</code>'s unit and <code>lloq</code> to <code>conc</code>'s unit; a plain number is taken to be in
+that unit already, and a <code>units</code> value is an error when <code>time</code> (or <code>conc</code>)
+has none.  The calculation uses plain numbers, so the returned data frame has
+plain-numeric columns without <code>units</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
