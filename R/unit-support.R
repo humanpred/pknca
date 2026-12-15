@@ -1305,17 +1305,89 @@ pknca_unit_reconcile_factor <- function(from, to) {
   }
 }
 
-#' Perform unit conversion (if possible) on PKNCA results
+#' Assign units to PKNCA results and convert them to the preferred units
 #'
-#' @param result The results data.frame
-#' @param units The unit conversion table
+#' [pk.nca()] runs this as the last step of making its results, with the units
+#' table of the [PKNCAdata()] object.  Run it again on the results to report
+#' them in other units without recalculating:  give a new `units` table, made
+#' with [pknca_units_table()] (for example with its `conversions` argument).
+#'
+#' The original results (`PPORRES`) are never changed.  The units columns
+#' (`PPORRESU`, `PPSTRESU`) and the converted results (`PPSTRES`) are replaced
+#' each time, so a conversion is always from the original results and a second
+#' conversion does not compound the first.
+#'
+#' @param object The results:  a `PKNCAresults` object or a data.frame with
+#'   `PPTESTCD` and `PPORRES` columns (and the grouping columns of the units
+#'   table, if it has any)
+#' @param units The units table, as made by [pknca_units_table()].  For a
+#'   `PKNCAresults` object, the default is the units table of the `PKNCAdata`
+#'   object used to calculate it.  When `NULL`, `object` is returned unchanged.
 #' @param allow_partial_missing_units Should missing units be allowed for some
-#'   but not all parameters?
-#' @returns The result table with units converted
-#' @keywords Internal
-pknca_unit_conversion <- function(result, units, allow_partial_missing_units = FALSE) {
-  ret <- result
+#'   but not all parameters?  For a `PKNCAresults` object, the default is the
+#'   option of the `PKNCAdata` object used to calculate it (see
+#'   [PKNCA.options()]).
+#' @param ... Passed to the methods
+#' @returns `object` with its units assigned and converted.  For a
+#'   `PKNCAresults` object, `units` also becomes the units table of its
+#'   `PKNCAdata` object, so that the object describes its own units.  Its
+#'   provenance is renewed when it was valid; when the object was modified
+#'   after it was made (for example by [dplyr::filter()]), the provenance hash
+#'   is marked `"unit converted from <hash>"` instead, so [checkProvenance()]
+#'   still gives `FALSE`.
+#' @examples
+#' d_conc <- as.data.frame(datasets::Theoph)[datasets::Theoph$Subject == 1, ]
+#' o_conc <- PKNCAconc(d_conc, conc~Time|Subject, concu = "mg/L", timeu = "hr")
+#' o_dose <- PKNCAdose(d_conc[d_conc$Time == 0, ], Dose~Time|Subject, doseu = "mg/kg")
+#' o_nca <- pk.nca(PKNCAdata(o_conc, o_dose))
+#' if (requireNamespace("units", quietly = TRUE)) {
+#'   # Report the concentrations in ng/mL instead of mg/L
+#'   units_ng <-
+#'     pknca_units_table(
+#'       as_PKNCAdata(o_nca),
+#'       conversions = data.frame(PPORRESU = "mg/L", PPSTRESU = "ng/mL")
+#'     )
+#'   o_nca_ng <- pknca_unit_conversion(o_nca, units = units_ng)
+#'   as.data.frame(o_nca_ng)[as.data.frame(o_nca_ng)$PPTESTCD == "cmax", ]
+#' }
+#' @seealso [pknca_units_table()]
+#' @export
+pknca_unit_conversion <- function(object, ...) {
+  UseMethod("pknca_unit_conversion")
+}
+
+#' @rdname pknca_unit_conversion
+#' @export
+pknca_unit_conversion.PKNCAresults <- function(object, units = object$data$units, ...,
+                                               allow_partial_missing_units = PKNCA.choose.option(name = "allow_partial_missing_units", options = object$data$options)) {
+  if (is.null(units)) {
+    return(object)
+  }
+  ret <- object
+  ret$result <-
+    pknca_unit_conversion(
+      object = ret$result,
+      units = units,
+      allow_partial_missing_units = allow_partial_missing_units
+    )
+  ret$data$units <- units
+  if (isTRUE(checkProvenance(object))) {
+    addProvenance(ret, replace = TRUE)
+  } else {
+    # A modification made before the conversion stays recorded, and an object
+    # without provenance (as PKNCAresults() builds it) stays without
+    mark_provenance_modified(ret, original = object, verb = "unit converted")
+  }
+}
+
+#' @rdname pknca_unit_conversion
+#' @export
+pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_missing_units = FALSE) {
+  ret <- object
   if (!is.null(units)) {
+    # Units from an earlier conversion are replaced, never joined beside the new
+    # ones
+    ret <- ret[, setdiff(names(ret), c("PPORRESU", "PPSTRESU", "PPSTRES")), drop = FALSE]
     units <- pknca_units_table_join_pairs(units, ret)
     # A result that names no reference group (nothing linked two intervals, or a
     # secondary parameter was calculated within one interval) can only be

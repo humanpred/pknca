@@ -2966,13 +2966,18 @@ test_that("the manual end-of-dose error comes before the no-variability exclusio
 test_that("half.life summary uses arithmetic mean and standard deviation", {
   hl_summary <- PKNCA.set.summary()$half.life
   expect_equal(hl_summary$description, "arithmetic mean and standard deviation")
-  expect_identical(hl_summary$point, business.mean)
-  expect_identical(hl_summary$spread, business.sd)
+  # The functions are checked by their values rather than with
+  # expect_identical(), since covr instruments the namespace functions but not
+  # the copies stored in the summary settings.  With x = c(1, 2, 4), the
+  # arithmetic and geometric statistics all differ.
+  x <- c(1, 2, 4)
+  expect_equal(hl_summary$point(x), 7/3, ignore_attr = TRUE)
+  expect_equal(hl_summary$spread(x), sqrt(7/3), ignore_attr = TRUE)
 
   lz_summary <- PKNCA.set.summary()$lambda.z
   expect_equal(lz_summary$description, "geometric mean and geometric coefficient of variation")
-  expect_identical(lz_summary$point, business.geomean)
-  expect_identical(lz_summary$spread, business.geocv)
+  expect_equal(lz_summary$point(x), 2, ignore_attr = TRUE)
+  expect_equal(lz_summary$spread(x), 100 * sqrt(exp(log(2)^2) - 1), ignore_attr = TRUE)
 })
 
 test_that("a dose still running at interval start bounds half-life in pk.nca()", {
