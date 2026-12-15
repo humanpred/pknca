@@ -365,6 +365,105 @@ test_that("pknca_unit_conversion", {
   )
 })
 
+test_that("pknca_unit_conversion replaces the units of an earlier conversion of a data.frame", {
+  results <- data.frame(PPORRES = 2, PPTESTCD = "cmax")
+  d_u_ug <- data.frame(PPTESTCD = "cmax", PPORRESU = "ng/mL", conversion_factor = 0.001, PPSTRESU = "ug/mL")
+  d_u_pg <- data.frame(PPTESTCD = "cmax", PPORRESU = "ng/mL", conversion_factor = 1000, PPSTRESU = "pg/mL")
+  results_ug <- pknca_unit_conversion(results, units = d_u_ug)
+  # The second conversion is from PPORRES, not from the PPSTRES of the first
+  expect_equal(
+    pknca_unit_conversion(results_ug, units = d_u_pg),
+    data.frame(PPORRES = 2, PPTESTCD = "cmax", PPORRESU = "ng/mL", PPSTRESU = "pg/mL", PPSTRES = 2000)
+  )
+  # A table without conversions removes the converted results
+  expect_equal(
+    pknca_unit_conversion(results_ug, units = data.frame(PPTESTCD = "cmax", PPORRESU = "ng/mL")),
+    data.frame(PPORRES = 2, PPTESTCD = "cmax", PPORRESU = "ng/mL")
+  )
+  # No units table leaves the results as they are
+  expect_identical(pknca_unit_conversion(results_ug, units = NULL), results_ug)
+})
+
+test_that("pknca_unit_conversion reruns on a PKNCAresults object", {
+  skip_if_not_installed("units")
+  d_conc <- as.data.frame(Theoph[Theoph$Subject %in% Theoph$Subject[1], ])
+  o_conc <- PKNCAconc(d_conc, conc~Time|Subject, concu = "mg/L", timeu = "hr")
+  o_dose <- PKNCAdose(d_conc[d_conc$Time == 0, ], Dose~Time|Subject, doseu = "mg/kg")
+  d_interval <- data.frame(start = 0, end = Inf, cmax = TRUE, tmax = TRUE, auclast = TRUE)
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = d_interval)
+  o_nca <- pk.nca(o_data)
+  expect_true(checkProvenance(o_nca))
+
+  # Rerunning with the object's own units table changes nothing but the
+  # provenance
+  o_nca_same <- pknca_unit_conversion(o_nca)
+  expect_true(checkProvenance(o_nca_same))
+  expect_identical(o_nca_same$result, o_nca$result)
+  expect_identical(o_nca_same$data, o_nca$data)
+
+  # Converting to other units
+  units_ng <-
+    pknca_units_table(
+      o_data,
+      conversions = data.frame(PPORRESU = c("mg/L", "hr*mg/L"), PPSTRESU = c("ng/mL", "hr*ng/mL"))
+    )
+  o_nca_ng <- pknca_unit_conversion(o_nca, units = units_ng)
+  expect_s3_class(o_nca_ng, "PKNCAresults")
+  expect_true(checkProvenance(o_nca_ng))
+  expect_identical(o_nca_ng$data$units, units_ng)
+  expect_identical(names(o_nca_ng$result), names(o_nca$result))
+  d_ng <- o_nca_ng$result
+  d_ng <- d_ng[match(c("cmax", "tmax", "auclast"), d_ng$PPTESTCD), ]
+  expect_equal(o_nca_ng$result$PPORRES, o_nca$result$PPORRES)
+  expect_equal(d_ng$PPORRESU, c("mg/L", "hr", "hr*mg/L"))
+  expect_equal(d_ng$PPSTRESU, c("ng/mL", "hr", "hr*ng/mL"))
+  expect_equal(d_ng$PPSTRES, d_ng$PPORRES * c(1000, 1, 1000))
+  # The same as calculating with the new units table from the start
+  o_nca_ng_direct <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = d_interval, units = units_ng))
+  expect_identical(o_nca_ng$result, o_nca_ng_direct$result)
+
+  # Converting back gives the original results
+  o_nca_back <- pknca_unit_conversion(o_nca_ng, units = o_data$units)
+  expect_identical(o_nca_back$result, o_nca$result)
+  expect_identical(o_nca_back$data, o_nca$data)
+
+  # No units table leaves the object as it is
+  expect_identical(pknca_unit_conversion(o_nca, units = NULL), o_nca)
+})
+
+test_that("pknca_unit_conversion on a PKNCAresults object uses its allow_partial_missing_units option", {
+  d_conc <- as.data.frame(Theoph[Theoph$Subject %in% Theoph$Subject[1], ])
+  o_conc <- PKNCAconc(d_conc, conc~Time|Subject)
+  o_dose <- PKNCAdose(d_conc[d_conc$Time == 0, ], Dose~Time|Subject)
+  d_interval <- data.frame(start = 0, end = Inf, cmax = TRUE, tmax = TRUE)
+  units_cmax_only <- data.frame(PPTESTCD = "cmax", PPORRESU = "mg/L")
+
+  o_nca <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = d_interval))
+  expect_error(
+    pknca_unit_conversion(o_nca, units = units_cmax_only),
+    class = "pknca_error_units_partial_missing"
+  )
+  expect_warning(
+    o_nca_tmax_missing <-
+      pknca_unit_conversion(o_nca, units = units_cmax_only, allow_partial_missing_units = TRUE),
+    class = "pknca_warning_units_partial_missing"
+  )
+  expect_equal(
+    o_nca_tmax_missing$result$PPORRESU[match(c("cmax", "tmax"), o_nca_tmax_missing$result$PPTESTCD)],
+    c("mg/L", NA)
+  )
+
+  o_nca_allow <-
+    pk.nca(PKNCAdata(
+      o_conc, o_dose, intervals = d_interval,
+      options = list(allow_partial_missing_units = TRUE)
+    ))
+  expect_warning(
+    pknca_unit_conversion(o_nca_allow, units = units_cmax_only),
+    class = "pknca_warning_units_partial_missing"
+  )
+})
+
 # Tests for pknca_units_table for PKNCAdata
 test_that("pknca_units_table for PKNCAdata", {
   skip_if_not_installed("units")
