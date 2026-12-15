@@ -202,7 +202,12 @@ used as-is without any form of point selection.  When
 ignored.  If the selected points give a half-life that is not positive,
 \code{lambda.z} and every other value from the fit (such as \code{half.life},
 \code{span.ratio}, \code{clast.pred}, and the times and number of points used) are
-\code{NA}, and the result is excluded with the reason.
+\code{NA}, and the result is excluded with the reason.  If fewer than two
+distinct times are available (for \code{hl_method = "tobit"}, fewer than two
+distinct above-LLOQ times), no fit is attempted, every value from the fit is
+\code{NA}, and the result is excluded with a too-few-points warning.  Points that all have the same
+concentration are excluded for having no variability before this check, so
+two points at one time with one concentration give that reason instead.
 
 When \code{time.dose} is given, no point at or before the end of the last dose
 (\code{max(time.dose + duration.dose)}) may enter the half-life fit, because the
