@@ -2,22 +2,75 @@
 % Please edit documentation in R/unit-support.R
 \name{pknca_unit_conversion}
 \alias{pknca_unit_conversion}
-\title{Perform unit conversion (if possible) on PKNCA results}
+\alias{pknca_unit_conversion.PKNCAresults}
+\alias{pknca_unit_conversion.data.frame}
+\title{Assign units to PKNCA results and convert them to the preferred units}
 \usage{
-pknca_unit_conversion(result, units, allow_partial_missing_units = FALSE)
+pknca_unit_conversion(object, ...)
+
+\method{pknca_unit_conversion}{PKNCAresults}(
+  object,
+  units = object$data$units,
+  ...,
+  allow_partial_missing_units = PKNCA.choose.option(name = "allow_partial_missing_units",
+    options = object$data$options)
+)
+
+\method{pknca_unit_conversion}{data.frame}(object, units, ..., allow_partial_missing_units = FALSE)
 }
 \arguments{
-\item{result}{The results data.frame}
+\item{object}{The results:  a \code{PKNCAresults} object or a data.frame with
+\code{PPTESTCD} and \code{PPORRES} columns (and the grouping columns of the units
+table, if it has any)}
 
-\item{units}{The unit conversion table}
+\item{...}{Passed to the methods}
+
+\item{units}{The units table, as made by \code{\link[=pknca_units_table]{pknca_units_table()}}.  For a
+\code{PKNCAresults} object, the default is the units table of the \code{PKNCAdata}
+object used to calculate it.  When \code{NULL}, \code{object} is returned unchanged.}
 
 \item{allow_partial_missing_units}{Should missing units be allowed for some
-but not all parameters?}
+but not all parameters?  For a \code{PKNCAresults} object, the default is the
+option of the \code{PKNCAdata} object used to calculate it (see
+\code{\link[=PKNCA.options]{PKNCA.options()}}).}
 }
 \value{
-The result table with units converted
+\code{object} with its units assigned and converted.  For a
+\code{PKNCAresults} object, \code{units} also becomes the units table of its
+\code{PKNCAdata} object, so that the object describes its own units.  Its
+provenance is renewed when it was valid; when the object was modified
+after it was made (for example by \code{\link[dplyr:filter]{dplyr::filter()}}), the provenance hash
+is marked \code{"unit converted from <hash>"} instead, so \code{\link[=checkProvenance]{checkProvenance()}}
+still gives \code{FALSE}.
 }
 \description{
-Perform unit conversion (if possible) on PKNCA results
+\code{\link[=pk.nca]{pk.nca()}} runs this as the last step of making its results, with the units
+table of the \code{\link[=PKNCAdata]{PKNCAdata()}} object.  Run it again on the results to report
+them in other units without recalculating:  give a new \code{units} table, made
+with \code{\link[=pknca_units_table]{pknca_units_table()}} (for example with its \code{conversions} argument).
 }
-\keyword{Internal}
+\details{
+The original results (\code{PPORRES}) are never changed.  The units columns
+(\code{PPORRESU}, \code{PPSTRESU}) and the converted results (\code{PPSTRES}) are replaced
+each time, so a conversion is always from the original results and a second
+conversion does not compound the first.
+}
+\examples{
+d_conc <- as.data.frame(datasets::Theoph)[datasets::Theoph$Subject == 1, ]
+o_conc <- PKNCAconc(d_conc, conc~Time|Subject, concu = "mg/L", timeu = "hr")
+o_dose <- PKNCAdose(d_conc[d_conc$Time == 0, ], Dose~Time|Subject, doseu = "mg/kg")
+o_nca <- pk.nca(PKNCAdata(o_conc, o_dose))
+if (requireNamespace("units", quietly = TRUE)) {
+  # Report the concentrations in ng/mL instead of mg/L
+  units_ng <-
+    pknca_units_table(
+      as_PKNCAdata(o_nca),
+      conversions = data.frame(PPORRESU = "mg/L", PPSTRESU = "ng/mL")
+    )
+  o_nca_ng <- pknca_unit_conversion(o_nca, units = units_ng)
+  as.data.frame(o_nca_ng)[as.data.frame(o_nca_ng)$PPTESTCD == "cmax", ]
+}
+}
+\seealso{
+\code{\link[=pknca_units_table]{pknca_units_table()}}
+}
