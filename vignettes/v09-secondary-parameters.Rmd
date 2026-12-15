@@ -341,6 +341,111 @@ PKNCAdata(
 A plain data.frame with no `parameter` column applies to every secondary
 parameter.
 
+## Metabolite ratios in a study:  enrofloxacin in horseshoe crabs
+
+The `horseshoe_crab_enrofloxacin` data set, contributed by Mark Papich, holds
+the hemolymph concentrations of enrofloxacin and of its metabolite
+ciprofloxacin after a single 5 mg/kg injection of enrofloxacin into twelve
+Atlantic horseshoe crabs (Kirby et al. 2018; see
+`?horseshoe_crab_enrofloxacin`).  Both analytes are in one data set, told apart
+by the `analyte` column, and the units are columns of the data:
+
+```{r crab-data}
+head(horseshoe_crab_enrofloxacin)
+```
+
+The analyte goes into the grouping of the concentrations, after the subject.
+The dose is of the parent only, and it is the same for both analytes of a
+crab, so the dosing data are one row per crab with no analyte.  The formula
+`dose~.|subject` gives no time column, which places the dose at time 0:
+
+```{r crab-objects}
+o_conc_crab <-
+  PKNCAconc(
+    horseshoe_crab_enrofloxacin, conc~time|subject/analyte,
+    concu = "concu", timeu = "timeu"
+  )
+d_dose_crab <-
+  unique(
+    horseshoe_crab_enrofloxacin[
+      horseshoe_crab_enrofloxacin$analyte == "enrofloxacin",
+      c("subject", "dose", "doseu", "route")
+    ]
+  )
+o_dose_crab <-
+  PKNCAdose(d_dose_crab, dose~.|subject, doseu = "doseu", route = "route")
+```
+
+Each analyte is given its own intervals row:  `cmax` and `aucinf.obs` for both,
+and the metabolite ratios `mr.cmax` and `mr.aucinf.obs` for the metabolite.
+The first sample is at 0.5 hours, so the AUC from time 0 needs a concentration
+at the time of the dose.  The `start_conc0` imputation supplies zero (see
+`vignette("v08-data-imputation", package = "PKNCA")`).  Zero is right for the
+metabolite, which is not present until it is formed.  For the intravascular
+parent it is low, so the parent's AUC from 0 to 0.5 hours is about half of
+what back-extrapolation would give; that is 0.4% to 1.6% of its `aucinf.obs`
+here, and it raises `mr.aucinf.obs` by as much.
+
+```{r crab-intervals}
+intervals_crab <-
+  data.frame(
+    analyte = c("enrofloxacin", "ciprofloxacin"),
+    start = 0,
+    end = Inf,
+    cmax = TRUE,
+    aucinf.obs = TRUE,
+    mr.cmax = c(FALSE, TRUE),
+    mr.aucinf.obs = c(FALSE, TRUE),
+    impute = "start_conc0"
+  )
+kable(intervals_crab)
+```
+
+`group_ref` names the parent:
+
+```{r crab-nca}
+o_data_crab <-
+  PKNCAdata(
+    o_conc_crab, o_dose_crab,
+    intervals = intervals_crab,
+    group_ref = data.frame(analyte = "enrofloxacin")
+  )
+o_nca_crab <- pk.nca(o_data_crab)
+```
+
+The ratios are reported on the metabolite's rows, with the parent's group in
+the `_ref` columns (`analyte_ref` and `subject_ref`):
+
+```{r crab-ratios}
+d_crab <- as.data.frame(o_nca_crab)
+kable(
+  d_crab[
+    d_crab$PPTESTCD %in% c("mr.cmax", "mr.aucinf.obs"),
+    c("subject", "analyte", "PPTESTCD", "PPORRES", "PPORRESU",
+      "analyte_ref", "exclude")
+  ],
+  digits = 3, row.names = FALSE
+)
+```
+
+A ratio is missing when either of its parts is.  Crab 3 has no samples from
+10 hours on, so neither analyte has a half-life and neither has `aucinf.obs`.
+Ciprofloxacin in crab 14 peaks at 72 hours, which leaves two samples after
+the peak, too few for a half-life.  The `exclude` column carries the reason from
+whichever part was missing.  The summary gives the geometric mean ratio of
+each:
+
+```{r crab-summary}
+summary(o_nca_crab)
+```
+
+Ciprofloxacin is eliminated more slowly than enrofloxacin, and its
+`aucinf.obs` is extrapolated by a larger share past the last sample; check
+`aucpext.obs` and the half-life fit before relying on an `mr.aucinf.obs` from
+such a profile.  Both concentrations are in `ug/mL`, so the ratios are of
+masses (`g/g`); [A molar metabolite ratio](#a-molar-metabolite-ratio) below
+shows how to report them in moles.
+
 # Writing the linkage into the intervals
 
 `interval_add_secondary()` writes the same linkage the engine derives, but
