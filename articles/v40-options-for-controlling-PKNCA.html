@@ -1951,9 +1951,10 @@ the raw Tobit residual with no point-count penalty.</p>
 <div class="section level3">
 <h3 id="tobit_optim_control">tobit_optim_control<a class="anchor" aria-label="anchor" href="#tobit_optim_control"></a>
 </h3>
-<p>A list of control parameters passed to stats::optim() when fitting
-the Tobit regression half-life. See ?stats::optim for available
-options.</p>
+<p>A list of control parameters passed to stats::optim() (method “BFGS”)
+when fitting the Tobit regression half-life. Its entries replace the
+defaults maxit = 500, reltol = 1e-14, and a length-3 parscale; controls
+that only Nelder-Mead uses have no effect. See ?stats::optim.</p>
 <p>list()</p>
 </div>
 </div>

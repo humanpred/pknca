@@ -224,7 +224,9 @@ for Tobit window selection.  See <code><a href="PKNCA.options.html">PKNCA.option
 
 <dt id="arg-tobit-optim-control">tobit_optim_control<a class="anchor" aria-label="anchor" href="#arg-tobit-optim-control"></a></dt>
 <dd><p>A list of control parameters passed to
-<code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">stats::optim()</a></code> for the Tobit fit.  See <code><a href="PKNCA.options.html">PKNCA.options()</a></code>.</p></dd>
+<code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">stats::optim()</a></code> (method <code>"BFGS"</code>) for the Tobit fit; its entries replace
+the defaults <code>maxit = 500</code>, <code>reltol = 1e-14</code>, and a length-3 <code>parscale</code>.
+See <code><a href="PKNCA.options.html">PKNCA.options()</a></code>.</p></dd>
 
 
 <dt id="arg-conc-blq">conc.blq<a class="anchor" aria-label="anchor" href="#arg-conc-blq"></a></dt>
@@ -302,7 +304,10 @@ half-life points</p></dd>
 
 <dt>tobit.residual</dt>
 <dd><p>estimated residual standard deviation from the
-Tobit fit (on the log-concentration scale)</p></dd>
+Tobit fit (on the log-concentration scale); 0 when the above-LLOQ points
+lie exactly on a line and no BLQ point is predicted above its LLOQ,
+where the likelihood has its supremum as the standard deviation goes to
+0</p></dd>
 
 <dt>adj.tobit.residual</dt>
 <dd><p>adjusted Tobit residual (analogous to

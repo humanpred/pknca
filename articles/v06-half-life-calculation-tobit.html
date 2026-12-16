@@ -179,7 +179,8 @@ below the LLOQ anywhere within the set are retained and treated as
 left-censored, and a set is only fit if it includes at least
 <code>min.hl.points</code> concentrations above the LLOQ (concentrations
 below the LLOQ do not count toward the minimum). Each fit is estimated
-by maximum likelihood with <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">stats::optim()</a></code>; the
+by maximum likelihood with <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">stats::optim()</a></code> (method
+<code>"BFGS"</code> with the analytic gradient); the
 <code>tobit_optim_control</code> option passes control parameters to the
 optimizer.</li>
 <li>Select the best half-life with the following criteria, in order:
@@ -263,7 +264,6 @@ regression produce essentially the same answer.</p>
 <span>  hl_method <span class="op">=</span> <span class="st">"tobit"</span>,</span>
 <span>  allow.tmax.in.half.life <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Tobit half-life optimization did not converge (code 10)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"Log-linear half-life:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">hl_loglinear</span><span class="op">$</span><span class="va">half.life</span>, <span class="fl">3</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Log-linear half-life: 1</span></span>
@@ -384,20 +384,20 @@ LLOQ.</p>
 <span><span class="va">o_result</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pk.nca.html">pk.nca</a></span><span class="op">(</span><span class="va">o_data</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">o_result</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"PPTESTCD"</span>, <span class="st">"PPORRES"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 12 × 2</span></span></span>
-<span><span class="co">#&gt;    PPTESTCD               PPORRES</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> tmax                  0   <span style="color: #949494;"> </span>   </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> tlast                 3   <span style="color: #949494;">e</span>+ 0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> lambda.z              6.93<span style="color: #949494;">e</span><span style="color: #BB0000;">- 1</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> lambda.z.time.first   1   <span style="color: #949494;">e</span>+ 0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> lambda.z.time.last    5   <span style="color: #949494;">e</span>+ 0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> lambda.z.n.points     5   <span style="color: #949494;">e</span>+ 0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> lambda.z.n.points.blq 2   <span style="color: #949494;">e</span>+ 0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> clast.pred            1.25<span style="color: #949494;">e</span>+ 0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> half.life             1   <span style="color: #949494;">e</span>+ 0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> span.ratio            2   <span style="color: #949494;">e</span>+ 0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">11</span> tobit.residual        1.32<span style="color: #949494;">e</span><span style="color: #BB0000;">-16</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">12</span> adj.tobit.residual    6.60<span style="color: #949494;">e</span><span style="color: #BB0000;">-17</span></span></span></code></pre></div>
+<span><span class="co">#&gt;    PPTESTCD              PPORRES</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> tmax                    0    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> tlast                   3    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> lambda.z                0.693</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> lambda.z.time.first     1    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> lambda.z.time.last      5    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> lambda.z.n.points       5    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> lambda.z.n.points.blq   2    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> clast.pred              1.25 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> half.life               1    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> span.ratio              2    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">11</span> tobit.residual          0    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">12</span> adj.tobit.residual      0</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="controlling-tobit-point-selection">Controlling Tobit point selection<a class="anchor" aria-label="anchor" href="#controlling-tobit-point-selection"></a>
@@ -412,9 +412,13 @@ lower residual to be preferred.</p>
 <span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>tobit_n_points_penalty <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>default <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>  <span class="co"># reset</span></span></code></pre></div>
 <p>The <code>tobit_optim_control</code> option passes a list of control
-parameters directly to <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">stats::optim()</a></code>. This is rarely
-needed but can help when the default optimization settings fail to
-converge for unusual concentration-time profiles.</p>
+parameters to <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">stats::optim()</a></code>, which uses the
+<code>"BFGS"</code> method. Its entries replace the defaults
+(<code>maxit = 500</code>, <code>reltol = 1e-14</code>, and a
+<code>parscale</code> of length 3), and controls that only the
+Nelder-Mead method uses have no effect. This is rarely needed but can
+help when the default optimization settings fail to converge for unusual
+concentration-time profiles.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Increase the maximum number of iterations</span></span>
 <span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>tobit_optim_control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>maxit <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span><span class="op">)</span></span>

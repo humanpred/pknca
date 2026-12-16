@@ -164,8 +164,9 @@ pk.calc.half.life(
 - tobit_optim_control:
 
   A list of control parameters passed to
-  [`stats::optim()`](https://rdrr.io/r/stats/optim.html) for the Tobit
-  fit. See
+  [`stats::optim()`](https://rdrr.io/r/stats/optim.html) (method
+  `"BFGS"`) for the Tobit fit; its entries replace the defaults
+  `maxit = 500`, `reltol = 1e-14`, and a length-3 `parscale`. See
   [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md).
 
 - conc.blq:
@@ -263,7 +264,9 @@ Additional columns for `hl_method = "tobit"`:
 - tobit.residual:
 
   estimated residual standard deviation from the Tobit fit (on the
-  log-concentration scale)
+  log-concentration scale); 0 when the above-LLOQ points lie exactly on
+  a line and no BLQ point is predicted above its LLOQ, where the
+  likelihood has its supremum as the standard deviation goes to 0
 
 - adj.tobit.residual:
 

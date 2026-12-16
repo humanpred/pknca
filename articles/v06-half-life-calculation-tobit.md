@@ -89,9 +89,9 @@ The steps for Tobit regression are:
     `min.hl.points` concentrations above the LLOQ (concentrations below
     the LLOQ do not count toward the minimum). Each fit is estimated by
     maximum likelihood with
-    [`stats::optim()`](https://rdrr.io/r/stats/optim.html); the
-    `tobit_optim_control` option passes control parameters to the
-    optimizer.
+    [`stats::optim()`](https://rdrr.io/r/stats/optim.html) (method
+    `"BFGS"` with the analytic gradient); the `tobit_optim_control`
+    option passes control parameters to the optimizer.
 3.  Select the best half-life with the following criteria, in order:
     1.  Sets of points where the $`\lambda_z`$ value (slope for the
         half-life line) is not positive are removed from consideration;
@@ -170,7 +170,6 @@ hl_tobit <- pk.calc.half.life(
   hl_method = "tobit",
   allow.tmax.in.half.life = TRUE
 )
-#> Warning: Tobit half-life optimization did not converge (code 10)
 
 cat("Log-linear half-life:", round(hl_loglinear$half.life, 3), "\n")
 #> Log-linear half-life: 1
@@ -300,20 +299,20 @@ o_data <- PKNCAdata(
 o_result <- pk.nca(o_data)
 as.data.frame(o_result)[, c("PPTESTCD", "PPORRES")]
 #> # A tibble: 12 × 2
-#>    PPTESTCD               PPORRES
-#>    <chr>                    <dbl>
-#>  1 tmax                  0       
-#>  2 tlast                 3   e+ 0
-#>  3 lambda.z              6.93e- 1
-#>  4 lambda.z.time.first   1   e+ 0
-#>  5 lambda.z.time.last    5   e+ 0
-#>  6 lambda.z.n.points     5   e+ 0
-#>  7 lambda.z.n.points.blq 2   e+ 0
-#>  8 clast.pred            1.25e+ 0
-#>  9 half.life             1   e+ 0
-#> 10 span.ratio            2   e+ 0
-#> 11 tobit.residual        1.32e-16
-#> 12 adj.tobit.residual    6.60e-17
+#>    PPTESTCD              PPORRES
+#>    <chr>                   <dbl>
+#>  1 tmax                    0    
+#>  2 tlast                   3    
+#>  3 lambda.z                0.693
+#>  4 lambda.z.time.first     1    
+#>  5 lambda.z.time.last      5    
+#>  6 lambda.z.n.points       5    
+#>  7 lambda.z.n.points.blq   2    
+#>  8 clast.pred              1.25 
+#>  9 half.life               1    
+#> 10 span.ratio              2    
+#> 11 tobit.residual          0    
+#> 12 adj.tobit.residual      0
 ```
 
 ### Controlling Tobit point selection
@@ -331,10 +330,13 @@ PKNCA.options(tobit_n_points_penalty = 0.5)
 PKNCA.options(default = TRUE)  # reset
 ```
 
-The `tobit_optim_control` option passes a list of control parameters
-directly to [`stats::optim()`](https://rdrr.io/r/stats/optim.html). This
-is rarely needed but can help when the default optimization settings
-fail to converge for unusual concentration-time profiles.
+The `tobit_optim_control` option passes a list of control parameters to
+[`stats::optim()`](https://rdrr.io/r/stats/optim.html), which uses the
+`"BFGS"` method. Its entries replace the defaults (`maxit = 500`,
+`reltol = 1e-14`, and a `parscale` of length 3), and controls that only
+the Nelder-Mead method uses have no effect. This is rarely needed but
+can help when the default optimization settings fail to converge for
+unusual concentration-time profiles.
 
 ``` r
 

@@ -365,7 +365,8 @@ and bug reports.
   validation.
 
 - [`fit_half_life_tobit_LL()`](https://humanpred.github.io/pknca/reference/fit_half_life_tobit_LL.md)
-  : Negative log-likelihood for Tobit half-life regression
+  [`fit_half_life_tobit_grad()`](https://humanpred.github.io/pknca/reference/fit_half_life_tobit_LL.md)
+  : Negative log-likelihood and gradient for Tobit half-life regression
 
 - [`formula(`*`<PKNCAconc>`*`)`](https://humanpred.github.io/pknca/reference/formula.PKNCAconc.md)
   [`formula(`*`<PKNCAdose>`*`)`](https://humanpred.github.io/pknca/reference/formula.PKNCAconc.md)
