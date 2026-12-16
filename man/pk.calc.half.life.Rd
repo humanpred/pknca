@@ -113,7 +113,9 @@ the two-point fit has an r-squared of 1 and is therefore always selected.}
 for Tobit window selection.  See \code{\link[=PKNCA.options]{PKNCA.options()}}.}
 
 \item{tobit_optim_control}{A list of control parameters passed to
-\code{\link[stats:optim]{stats::optim()}} for the Tobit fit.  See \code{\link[=PKNCA.options]{PKNCA.options()}}.}
+\code{\link[stats:optim]{stats::optim()}} (method \code{"BFGS"}) for the Tobit fit; its entries replace
+the defaults \code{maxit = 500}, \code{reltol = 1e-14}, and a length-3 \code{parscale}.
+See \code{\link[=PKNCA.options]{PKNCA.options()}}.}
 
 \item{conc.blq}{How to handle a BLQ value that is between above LOQ values?
 See details for description.}
@@ -161,7 +163,10 @@ Additional columns for \code{hl_method = "tobit"}:
 \describe{
 \item{lambda.z.n.points.blq}{number of BLQ points included in the fit}
 \item{tobit.residual}{estimated residual standard deviation from the
-Tobit fit (on the log-concentration scale)}
+Tobit fit (on the log-concentration scale); 0 when the above-LLOQ points
+lie exactly on a line and no BLQ point is predicted above its LLOQ,
+where the likelihood has its supremum as the standard deviation goes to
+0}
 \item{adj.tobit.residual}{adjusted Tobit residual (analogous to
 adjusted r-squared; penalizes smaller windows)}
 }
