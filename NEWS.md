@@ -647,6 +647,12 @@ the generated intervals:
 
 ## New features
 
+* A new data set, `horseshoe_crab_enrofloxacin`, holds hemolymph
+  concentrations of enrofloxacin and its metabolite ciprofloxacin in one data
+  set, from Kirby et al. (2018, J Vet Pharmacol Ther 41:349-353), generously
+  contributed by Mark Papich (@billdenney).  The secondary parameters vignette
+  uses it for the metabolite ratios `mr.cmax` and `mr.aucinf.obs`.
+
 * `pknca_unit_conversion()` is now an exported S3 generic with methods for
   `PKNCAresults` objects and data.frames (@billdenney).  It is the last step of
   making a `PKNCAresults` object, and it can be rerun on existing results with
