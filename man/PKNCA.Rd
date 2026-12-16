@@ -59,6 +59,8 @@ Other contributors:
 \itemize{
   \item Sridhar Duvvuri [contributor]
   \item Natalie Sang \email{nataliesang143@gmail.com} [contributor]
+  \item Saumya Singh [contributor]
+  \item Mark Papich (\href{https://orcid.org/0000-0002-7591-7898}{ORCID}) (contributed the horseshoe_crab_enrofloxacin data) [data contributor]
 }
 
 }
