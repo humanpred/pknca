@@ -81,7 +81,6 @@
 |---------|---------|-------|
 | `checkmate` | any | Input validation throughout |
 | `dplyr` | ≥1.1.0 | Data manipulation, S3 generics |
-| `digest` | any | Provenance hash computation |
 | `nlme` | any | `getGroups` generic (re-exported) |
 | `purrr` | any | `pmap()` in `pk.calc.all.R` |
 | `rlang` | any | Tidy eval, condition handling |

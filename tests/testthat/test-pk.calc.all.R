@@ -11,8 +11,11 @@ test_that("pk.nca", {
   expect_equal(names(myresult),
                c("result", "data", "columns"),
                info="Make sure that the result has the expected names (and only the expected names) in it.")
-  expect_true(checkProvenance(myresult),
-              info="Provenance works on results")
+  expect_s3_class(attr(myresult, "provenance", exact = TRUE), "provenance")
+  expect_named(
+    attr(myresult, "provenance", exact = TRUE),
+    c("sessionInfo", "datetime", "sysInfo")
+  )
 
   mydata.failure <- mydata
   # There's no way to automatically make a PKNCAdata object with no intervals,

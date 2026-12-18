@@ -20,7 +20,6 @@ test_that("dplyr filter", {
   filtered <- filter(myresult, PPTESTCD == "auclast")
   filtered_manual <- myresult
   filtered_manual$result <- filtered_manual$result[filtered_manual$result$PPTESTCD == "auclast", ]
-  filtered_manual <- set_provenance_marker(filtered_manual, "filtered", myresult)
   expect_equal(filtered, filtered_manual)
 
   filtered <- filter(myconc, ID == 1)
@@ -55,7 +54,6 @@ test_that("dplyr left_join", {
     msg_join_id,
     fixed = TRUE
   )
-  joined_manual <- set_provenance_marker(joined_manual, "left-joined", myresult)
   expect_equal(joined, joined_manual)
 
   expect_message(
@@ -83,7 +81,6 @@ test_that("dplyr mutate", {
   mutated <- mutate(myresult, foo="bar")
   mutated_manual <- myresult
   mutated_manual$result <- mutate(mutated_manual$result, foo="bar")
-  mutated_manual <- set_provenance_marker(mutated_manual, "mutated", myresult)
   expect_equal(mutated, mutated_manual)
 
   mutated <- mutate(myconc, foo="bar")
@@ -166,12 +163,14 @@ test_that("dplyr filter on start or end filters the result table only", {
 test_that("dplyr filter that references no column changes nothing", {
   myresult <- make_part_results()
   expect_identical(filter(myresult, TRUE), myresult)
-  expect_true(checkProvenance(filter(myresult, TRUE)))
   # Position-based filters do not name a column and are not applied to the data
   filtered <- filter(myresult, dplyr::row_number() <= 2)
   expect_equal(nrow(filtered$result), 2)
   expect_equal(filtered$data, myresult$data)
-  expect_false(checkProvenance(filtered))
+  expect_identical(
+    attr(filtered, "provenance", exact = TRUE),
+    attr(myresult, "provenance", exact = TRUE)
+  )
 })
 
 test_that("dplyr filter keeps the surviving groups in slots that share only some group columns", {
