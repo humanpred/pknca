@@ -190,7 +190,8 @@ classify_dosing <- function(all_intervals) {
       )
     }
   }
-  infinity_family <- deps_union(pknca_infinity_roots(all_intervals), all_intervals)
+  infinity_family <-
+    deps_union(pknca_infinity_roots(all_intervals), all_intervals)
   lapply(
     X = stats::setNames(names(all_intervals), names(all_intervals)),
     FUN = function(n) {
