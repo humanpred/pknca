@@ -30,7 +30,27 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
   if (check) {
     assert_conc_time(conc = conc, time = time)
   }
-  checkmate::assert_number(time.dose, na.ok = TRUE, finite = FALSE)
+  # Several dose times mean several dose rows in the interval, which has its
+  # own explanation; it is also the generic invalid time.dose error.
+  if (length(time.dose) > 1L) {
+    rlang::abort(
+      message = paste0(
+        "pk.calc.c0() requires a single dose time per interval, but ",
+        length(time.dose), " were supplied."
+      ),
+      class = c("pknca_error_dose_not_scalar", "pknca_error_time_dose_invalid"),
+      call = NULL,
+      body = c(
+        "x" = "C0 is extrapolated back to one dose time.",
+        "i" = "Define separate intervals so that each contains at most one dose row."
+      )
+    )
+  }
+  abort_check(
+    checkmate::check_number(time.dose, na.ok = TRUE, finite = FALSE),
+    .var.name = "time.dose",
+    class = "pknca_error_time_dose_invalid"
+  )
   if (is.na(time.dose)) {
     rlang::warn("time.dose is NA", class = "pknca_warning_timedose_na")
     return(structure(NA_real_, exclude = "dose time is missing"))

@@ -6,7 +6,8 @@ test_that("pk.calc.c0", {
   )
   expect_error(
     pk.calc.c0(5:1, 0:4, time.dose = 1:2),
-    regexp = "Must have length 1"
+    regexp = "requires a single dose time per interval",
+    class = "pknca_error_dose_not_scalar"
   )
   expect_error(
     pk.calc.c0(5:1, 0:4, time.dose = "1"),
@@ -167,4 +168,52 @@ test_that("aucivint is unchanged when every concentration after the bolus is mis
     ),
     structure(NA_real_, exclude = "No concentration after the IV bolus dose in the interval")
   )
+})
+
+test_that("pk.calc.c0 signals classed errors for non-scalar and non-numeric time.dose", {
+  expect_error(
+    pk.calc.c0(5:1, 0:4, time.dose = c(0, 2)),
+    class = "pknca_error_dose_not_scalar",
+    regexp = "requires a single dose time per interval, but 2 were supplied"
+  )
+  expect_error(
+    pk.calc.c0(5:1, 0:4, time.dose = c(NA_real_, NA_real_)),
+    class = "pknca_error_dose_not_scalar",
+    regexp = "but 2 were supplied"
+  )
+  expect_error(
+    pk.calc.c0(5:1, 0:4, time.dose = numeric(0)),
+    class = "pknca_error_time_dose_invalid",
+    regexp = "Must have length 1"
+  )
+  expect_error(
+    pk.calc.c0(5:1, 0:4, time.dose = "1"),
+    class = "pknca_error_time_dose_invalid",
+    regexp = "Must be of type 'number'"
+  )
+})
+
+test_that("pk.nca diagnoses a two-dose interval for c0 without asking for a bug report", {
+  d_conc <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8, 12, 13, 16, 24),
+    conc = c(20, 14, 10, 6, 3, 1.5, 18, 9, 2)
+  )
+  d_dose <- data.frame(ID = 1, time = c(0, 12), dose = c(50, 50))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | ID)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | ID, route = "intravascular", duration = 0)
+  for (param in c("c0", "cl.iv.last")) {
+    iv <- data.frame(start = 0, end = 24)
+    iv[[param]] <- TRUE
+    err <- expect_error(
+      pk.nca(PKNCAdata(o_conc, o_dose, intervals = iv)),
+      class = "purrr_error_indexed"
+    )
+    expect_true(rlang::cnd_inherits(err, "pknca_error_interval_calculation"), info = param)
+    expect_true(rlang::cnd_inherits(err, "pknca_error_dose_not_scalar"), info = param)
+    expect_false(
+      grepl("Please report a bug", conditionMessage(err$parent), fixed = TRUE),
+      info = param
+    )
+  }
 })

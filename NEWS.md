@@ -2059,6 +2059,15 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.vz()` accepts a scalar `cl` with a vector `lambda.z` instead of
+  stopping with "'cl' and 'lambda.z' must be the same length".
+
+* With more than one dose in an interval, `c0` and the IV parameters
+  calculated from it (such as `cl.iv.last` and `mrt.iv.all`) stop with an
+  error that says to define one interval per dose
+  (`pknca_error_dose_not_scalar`), as `ceoi` does, instead of an assertion
+  failure on `time.dose` that asked for a bug report.
+
 * With more than one dose in an interval, the dose-normalized parameters
   (`*.dn`) and fraction excreted (`fe`) now divide by the total dose of the
   interval (`totdose`) instead of stopping with an error.  A zero dose gives

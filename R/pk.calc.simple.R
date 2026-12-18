@@ -1130,6 +1130,9 @@ add.interval.col("cl.sparse.last",
 #' @export
 pk.calc.f <- function(dose1, auc1, dose2, auc2) {
   ret <- (auc2/dose2)/(auc1/dose1)
+  if (length(ret) == 0L) {
+    return(numeric(0))
+  }
   # A missing AUC carries its own reason from its calculation
   ret[is.na(auc1)] <- NA_real_
   ret <- na_with_reason(ret, mask = is.na(dose1) | is.na(dose2), reason = "Dose is missing")
@@ -1698,12 +1701,17 @@ add.interval.col("mrt.ivmd.inf.pred", historical_names = "mrt.ivmd.pred",
 #' @export
 pk.calc.vz <- function(cl, lambda.z) {
   assert_lambdaz(lambda.z)
-  # Ensure that cl is either a scalar or the same length as AUC
-  # (more complex repeating patterns while valid for general R are
-  # likely errors here).
-  if (!(length(cl) %in% c(1, length(lambda.z))) ||
-      !(length(lambda.z) %in% c(1, length(cl))))
-    rlang::abort("'cl' and 'lambda.z' must be the same length", class = "pknca_error_cl_lambdaz_length")
+  # Ensure that each input is either a scalar or the same length as the other
+  # (more complex repeating patterns while valid for general R are likely
+  # errors here).
+  if (length(cl) != 1L &&
+      length(lambda.z) != 1L &&
+      length(cl) != length(lambda.z)) {
+    rlang::abort(
+      "'cl' and 'lambda.z' must be the same length",
+      class = "pknca_error_cl_lambdaz_length"
+    )
+  }
   cl/lambda.z
 }
 
