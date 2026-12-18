@@ -847,6 +847,18 @@ test_that("assert_impute_method resolves and validates imputation specifications
     assert_impute_method("method", intervals = data.frame(start = 0, end = 24, method = "bad_method")),
     class = "pknca_error_impute_funs_not_found"
   )
+  # A misspelled method string is an error even where no interval uses it:
+  # every row has its own method, or there are no intervals
+  expect_error(
+    assert_impute_method("bad_method", intervals = intervals_impute),
+    regexp = "bad_method",
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_error(
+    assert_impute_method("bad_method", intervals = intervals_impute[0, ]),
+    regexp = "bad_method",
+    class = "pknca_error_impute_funs_not_found"
+  )
   # Specifications must be scalars
   expect_error(assert_impute_method(c("start_conc0", "start_cmin")), regexp = "impute")
 })

@@ -266,7 +266,7 @@ assert_interval_edit_dots <- function(fun, ...) {
 interval_edit_impute <- function(intervals, target_impute, after, target_params,
                                  target_groups, add, impute_col = "impute") {
   checkmate::assert_character(target_impute, len = 1)
-  if (is.na(target_impute) || target_impute %in% "") {
+  if (is_impute_empty(target_impute)) {
     rlang::warn(
       "No impute method specified.  No changes made.",
       class = "pknca_warning_interval_impute_none_specified"

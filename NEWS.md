@@ -15,7 +15,11 @@ the dosing including dose amount and route.
   `""`.  When both fall through, no imputation is performed (`NA_character_`),
   and `get_impute_method()` always returns one value per row of `intervals`.
   Previously, a method-string `impute` argument ignored an existing `"impute"`
-  column and returned a single value.  When `PKNCAdata()` generates intervals
+  column and returned a single value, and `impute = ""` meant no imputation
+  even with an `"impute"` column; `""` now falls back to the column as `NA`
+  does, so an intervals column is turned off by removing it or setting its
+  rows to `NA`.  A method string is checked even when no interval uses it.
+  When `PKNCAdata()` generates intervals
   automatically, the interval builder writes its context default into the
   `impute` column only when `impute` is `NA`, `""`, or `NULL`; a method string
   leaves the generated intervals without a column default so the argument
