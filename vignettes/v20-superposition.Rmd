@@ -79,7 +79,7 @@ knitr::kable(head(steady_state, n=14),
              caption="Superposition at steady-state")
 ```
 
-The output is a `r class(steady_state)` including all the grouping factors as columns, a column for `conc`entration, and a column for `time`.  Time point selection ensures that the beginning and end of the interval are included and that every measured time that contributes to the interval is included.  The points at the beginning and end of the interval are very similar:  dosing intervals are added until the estimated distance still to go to steady-state is within the `steady.state.tol` argument (default `r formals(PKNCA:::superposition.numeric)$steady.state.tol`).
+The output is a `r class(steady_state)` including all the grouping factors as columns, a column for `conc`entration, and a column for `time`.  Time point selection ensures that the beginning and end of the interval are included and that every measured time that contributes to the interval is included.  The points at the beginning and end of the interval are equal:  dosing intervals are added until every time in one is after T~last~, and the rest of the accumulation is then summed exactly with the half-life.
 
 # Nonstandard Superposition Computations
 

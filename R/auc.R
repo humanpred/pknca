@@ -198,6 +198,7 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
     # BLQ measurements do not enter the integration.
     data <- data[data$time <= tlast_orig, , drop = FALSE]
   }
+  data_profile <- data
   # Replace any existing boundary rows with the estimated values and keep data
   # sorted by time.
   data <- data[!(data$time %in% interval_start), , drop = FALSE]
@@ -245,18 +246,11 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
     if (!is.na(tlast_orig) && tlast != tlast_orig) {
       clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
     }
-    # For AUCall, keep the observed Tlast of the full profile so sub-segments
-    # of the observed Tlast-to-next-sample triangle integrate linearly.
-    tlast_method <-
-      if (auc.type %in% "AUCall" && !is.na(tlast_orig)) {
-        tlast_orig
-      } else {
-        tlast
-      }
     interval_method <-
-      choose_interval_method(
-        conc = data$conc, time = data$time, tlast = tlast_method,
-        method = method, auc.type = auc.type, options = options
+      choose_interval_method_profile(
+        conc = data$conc, time = data$time, tlast = tlast,
+        method = method, auc.type = auc.type, options = options,
+        profile_conc = data_profile$conc, profile_time = data_profile$time
       )
     if (auc.type %in% "AUCinf" && !is.na(tlast_orig) && nrow(data) > 1) {
       # Extrapolated segments after tlast_orig follow exponential decay, so

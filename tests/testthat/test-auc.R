@@ -1312,3 +1312,22 @@ test_that("pk.calc.auc AUCall is additive over partial intervals in the post-tla
     0
   )
 })
+
+test_that("interval AUCs add up across a fall to a BLQ sample within the profile", {
+  conc <- c(0, 4, 0, 6)
+  time <- 0:3
+  for (fun_name in c("pk.calc.auc.all", "pk.calc.auc.last")) {
+    auc_fun <- get(fun_name)
+    first <- auc_fun(conc, time, interval = c(1, 1.5), method = "lin up/log down", conc.blq = "keep")
+    second <- auc_fun(conc, time, interval = c(1.5, 2), method = "lin up/log down", conc.blq = "keep")
+    whole <- auc_fun(conc, time, interval = c(1, 2), method = "lin up/log down", conc.blq = "keep")
+    expect_equal(as.numeric(first), 1.5, info = fun_name)
+    expect_equal(as.numeric(second), 0.5, info = fun_name)
+    expect_equal(as.numeric(whole), 2, info = fun_name)
+  }
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(conc, time, start = 1, end = 1.5, method = "lin up/log down", conc.blq = "keep")),
+    1.5
+  )
+})
+

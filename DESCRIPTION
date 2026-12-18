@@ -7,7 +7,9 @@ Authors@R: c(
     person("Clare", "Buckeridge", email="clare.buckeridge@pfizer.com", role="aut"),
     person("Gerardo Jose", "Rodriguez", email="gerardo.jrac@gmail.com", role="aut", comment=c(ORCID="0000-0003-1413-0060")),
     person("Sridhar", "Duvvuri", role="ctb"),
-    person("Natalie", "Sang", email="nataliesang143@gmail.com", role="ctb"))
+    person("Natalie", "Sang", email="nataliesang143@gmail.com", role="ctb"),
+    person("Saumya", "Singh", role="ctb"),
+    person("Mark", "Papich", role="dtc", comment=c(ORCID="0000-0002-7591-7898", "contributed the horseshoe_crab_enrofloxacin data")))
 Depends:
     R (>= 4.1)
 Imports:
@@ -58,3 +60,4 @@ Config/testthat/start-first: pk.calc.all, half.life, update.PKNCAresults,
 Encoding: UTF-8
 Language: en-US
 Config/roxygen2/version: 8.1.1
+LazyData: true
