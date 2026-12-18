@@ -11,7 +11,11 @@ test_that("update.PKNCAresults", {
   d_dose <- generate.dose(d_conc)
   o_conc <- PKNCAconc(d_conc, formula=conc~time|treatment+ID)
   o_dose <- PKNCAdose(d_dose, formula=dose~time|treatment+ID)
-  o_data <- PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = Inf, half.life = TRUE))
+  o_data <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE, cl.last = TRUE)
+  )
   o_result <- pk.nca(o_data)
 
   expect_message(
@@ -21,7 +25,7 @@ test_that("update.PKNCAresults", {
   o_data_changed <-
     PKNCAdata(
       o_conc, o_dose,
-      intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+      intervals = data.frame(start = 0, end = Inf, half.life = TRUE, cl.last = TRUE),
       units = pknca_units_table(concu = "foo", doseu = "bar", timeu = "baz")
     )
 
@@ -30,7 +34,7 @@ test_that("update.PKNCAresults", {
     regexp = "changes detected in data other than source concentration or dose data"
   )
 
-  # Change concentration ----
+  # Change concentration and dose ----
   d_conc_changed <- d_conc
   d_conc_changed$conc[2] <- 1
   d_dose_changed <- d_dose
@@ -38,11 +42,12 @@ test_that("update.PKNCAresults", {
   o_conc_changed <- PKNCAconc(d_conc_changed, formula=conc~time|treatment+ID)
   o_dose_changed <- PKNCAdose(d_dose_changed, formula=dose~time|treatment+ID)
 
-  o_data_chconc <- PKNCAdata(o_conc_changed, o_dose, intervals = data.frame(start = 0, end = Inf, half.life = TRUE))
-  o_data_chdose <- PKNCAdata(o_conc, o_dose_changed, intervals = data.frame(start = 0, end = Inf, half.life = TRUE))
+  intervals_test <- data.frame(start = 0, end = Inf, half.life = TRUE, cl.last = TRUE)
+  o_data_chconc <- PKNCAdata(o_conc_changed, o_dose, intervals = intervals_test)
+  o_data_chdose <- PKNCAdata(o_conc, o_dose_changed, intervals = intervals_test)
 
   o_conc_changed_reordered <- PKNCAconc(d_conc_changed[order(-d_conc_changed$ID), ], formula=conc~time|treatment+ID)
-  o_data_chconc_reordered <- PKNCAdata(o_conc_changed_reordered, o_dose, intervals = data.frame(start = 0, end = Inf, half.life = TRUE))
+  o_data_chconc_reordered <- PKNCAdata(o_conc_changed_reordered, o_dose, intervals = intervals_test)
 
   o_nca_chconc_reordered <- pk.nca(o_data_chconc_reordered)
   result_reorder <- o_nca_chconc_reordered$result
@@ -51,6 +56,22 @@ test_that("update.PKNCAresults", {
     result_update[order(result_update$treatment, result_update$ID, result_update$start, result_update$end, result_update$PPTESTCD), ],
     result_reorder[order(result_reorder$treatment, result_reorder$ID, result_reorder$start, result_reorder$end, result_reorder$PPTESTCD), ]
   )
+
+  expect_no_warning(o_nca_chdose_update <- update(o_result, o_data_chdose))
+  result_chdose_update <- o_nca_chdose_update$result
+  result_chdose_full <- pk.nca(o_data_chdose)$result
+  expect_equal(
+    result_chdose_update[order(result_chdose_update$treatment, result_chdose_update$ID, result_chdose_update$start, result_chdose_update$end, result_chdose_update$PPTESTCD), ],
+    result_chdose_full[order(result_chdose_full$treatment, result_chdose_full$ID, result_chdose_full$start, result_chdose_full$end, result_chdose_full$PPTESTCD), ]
+  )
+  orig_df <- as.data.frame(o_result)
+  upd_df <- as.data.frame(o_nca_chdose_update)
+  cl_id1_orig <- orig_df$PPORRES[orig_df$ID == 1 & orig_df$PPTESTCD == "cl.last"]
+  cl_id1_upd <- upd_df$PPORRES[upd_df$ID == 1 & upd_df$PPTESTCD == "cl.last"]
+  cl_id2_orig <- orig_df$PPORRES[orig_df$ID == 2 & orig_df$PPTESTCD == "cl.last"]
+  cl_id2_upd <- upd_df$PPORRES[upd_df$ID == 2 & upd_df$PPTESTCD == "cl.last"]
+  expect_identical(cl_id1_upd, cl_id1_orig)
+  expect_equal(cl_id2_upd, cl_id2_orig * 2, tolerance = 1e-12)
 })
 
 test_that("update() keeps concentration data", {
@@ -359,4 +380,285 @@ test_that("update() recalculates everything when a secondary parameter is reques
     "Reference aucinf.obs (treatment=iv, 0-Inf): span.ratio < 2",
     fixed = TRUE
   )
+})
+
+make_three_subject_conc <- function() {
+  data.frame(
+    Subject = rep(1:3, each = 4),
+    time = rep(c(0, 1, 2, 4), 3),
+    conc = c(
+      0, 10, 6, 2,
+      0, 12, 8, 4,
+      0, 8, 4, 1
+    )
+  )
+}
+
+make_three_subject_dose <- function() {
+  data.frame(Subject = 1:3, time = 0, dose = 100)
+}
+
+test_that("update() works on data without doses", {
+  d_conc <- make_three_subject_conc()
+  intervals <- data.frame(start = 0, end = Inf, cmax = TRUE, auclast = TRUE)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    intervals = intervals
+  )
+  o_res <- pk.nca(o_data)
+
+  # Edit Subject 1 only; Subjects 2 and 3 are retained unchanged
+  d_conc_edit <- d_conc
+  d_conc_edit$conc[d_conc_edit$Subject == 1 & d_conc_edit$time == 1] <- 50
+  o_data_edit <- PKNCAdata(
+    PKNCAconc(d_conc_edit, conc ~ time | Subject),
+    intervals = intervals
+  )
+
+  expect_no_warning(o_res_upd <- update(o_res, data = o_data_edit))
+  df_orig <- as.data.frame(o_res)
+  df_upd <- as.data.frame(o_res_upd)
+
+  cmax_upd <- df_upd[df_upd$PPTESTCD == "cmax", ]
+  cmax_upd <- cmax_upd[order(cmax_upd$Subject), ]
+  expect_equal(cmax_upd$Subject, c(1L, 2L, 3L))
+  expect_equal(cmax_upd$PPORRES, c(50, 12, 8))
+
+  unchanged_orig <- as.data.frame(df_orig[df_orig$Subject %in% c(2, 3), , drop = FALSE])
+  unchanged_upd <- as.data.frame(df_upd[df_upd$Subject %in% c(2, 3), , drop = FALSE])
+  rownames(unchanged_orig) <- NULL
+  rownames(unchanged_upd) <- NULL
+  expect_identical(unchanged_upd, unchanged_orig)
+
+  # Delete Subject 3 on no-dose data
+  d_conc_del <- d_conc[d_conc$Subject != 3, , drop = FALSE]
+  o_data_del <- PKNCAdata(
+    PKNCAconc(d_conc_del, conc ~ time | Subject),
+    intervals = intervals
+  )
+  expect_no_warning(o_res_del <- update(o_res, data = o_data_del))
+  df_del <- as.data.frame(o_res_del)
+  expect_equal(sort(unique(df_del$Subject)), c(1L, 2L))
+  expect_equal(
+    df_del$PPORRES[df_del$PPTESTCD == "cmax"][order(df_del$Subject[df_del$PPTESTCD == "cmax"])],
+    c(10, 12)
+  )
+
+  # Adding a dose object triggers a full recalculation
+  o_data_with_dose <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(make_three_subject_dose(), dose ~ time | Subject),
+    intervals = intervals
+  )
+  expect_warning(
+    update(o_res, data = o_data_with_dose),
+    class = "pknca_warning_full_recalculation"
+  )
+})
+
+test_that("update() drops deleted subjects when deleting only or deleting and editing", {
+  d_conc <- make_three_subject_conc()
+  d_dose <- make_three_subject_dose()
+  intervals <- data.frame(start = 0, end = Inf, cmax = TRUE, auclast = TRUE)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject),
+    intervals = intervals
+  )
+  o_res <- pk.nca(o_data)
+  df_orig <- as.data.frame(o_res)
+
+  # Delete Subject 3 only
+  o_data_del <- PKNCAdata(
+    PKNCAconc(d_conc[d_conc$Subject != 3, , drop = FALSE], conc ~ time | Subject),
+    PKNCAdose(d_dose[d_dose$Subject != 3, , drop = FALSE], dose ~ time | Subject),
+    intervals = intervals
+  )
+  expect_no_warning(o_res_del <- update(o_res, data = o_data_del))
+  df_del <- as.data.frame(o_res_del)
+  expect_equal(sort(unique(df_del$Subject)), c(1L, 2L))
+  expect_false(3L %in% df_del$Subject)
+  kept_orig <- as.data.frame(df_orig[df_orig$Subject %in% c(1L, 2L), , drop = FALSE])
+  kept_del <- as.data.frame(df_del)
+  rownames(kept_orig) <- NULL
+  rownames(kept_del) <- NULL
+  expect_identical(kept_del, kept_orig)
+  expect_identical(o_res_del$data$conc, o_data_del$conc)
+  expect_identical(o_res_del$data$dose, o_data_del$dose)
+
+  # Delete Subject 3 and edit Subject 1
+  d_conc_edit <- d_conc[d_conc$Subject != 3, , drop = FALSE]
+  d_conc_edit$conc[d_conc_edit$Subject == 1 & d_conc_edit$time == 1] <- 99
+  o_data_del_edit <- PKNCAdata(
+    PKNCAconc(d_conc_edit, conc ~ time | Subject),
+    PKNCAdose(d_dose[d_dose$Subject != 3, , drop = FALSE], dose ~ time | Subject),
+    intervals = intervals
+  )
+  expect_no_warning(o_res_del_edit <- update(o_res, data = o_data_del_edit))
+  df_del_edit <- as.data.frame(o_res_del_edit)
+  expect_equal(sort(unique(df_del_edit$Subject)), c(1L, 2L))
+  expect_false(3L %in% df_del_edit$Subject)
+
+  # Subject 1 recalculated with exact expected values (lin up/log down)
+  s1_cmax <- df_del_edit$PPORRES[df_del_edit$Subject == 1L & df_del_edit$PPTESTCD == "cmax"]
+  s1_auc <- df_del_edit$PPORRES[df_del_edit$Subject == 1L & df_del_edit$PPTESTCD == "auclast"]
+  expect_equal(s1_cmax, 99)
+  expected_s1_auc <- 49.5 + (99 - 6) / log(99 / 6) + 2 * (6 - 2) / log(6 / 2)
+  expect_equal(s1_auc, expected_s1_auc, tolerance = 1e-10)
+
+  # Subject 2 is identical to the old results
+  s2_orig <- as.data.frame(df_orig[df_orig$Subject == 2L, , drop = FALSE])
+  s2_upd <- as.data.frame(df_del_edit[df_del_edit$Subject == 2L, , drop = FALSE])
+  rownames(s2_orig) <- NULL
+  rownames(s2_upd) <- NULL
+  expect_identical(s2_upd, s2_orig)
+})
+
+test_that("update() recalculates a subject whose dose row is deleted", {
+  d_conc <- make_three_subject_conc()
+  d_dose <- make_three_subject_dose()
+  intervals <- data.frame(start = 0, end = Inf, cmax = TRUE, cl.last = TRUE)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject),
+    intervals = intervals
+  )
+  o_res <- pk.nca(o_data)
+
+  o_data_del_dose <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose[d_dose$Subject != 3, , drop = FALSE], dose ~ time | Subject),
+    intervals = intervals
+  )
+  expect_no_warning(o_res_upd <- update(o_res, data = o_data_del_dose))
+  df_upd <- as.data.frame(o_res_upd)
+  s3_cl <- df_upd$PPORRES[df_upd$Subject == 3L & df_upd$PPTESTCD == "cl.last"]
+  expect_true(is.na(s3_cl))
+  expect_equal(
+    df_upd$PPORRES[df_upd$Subject == 3L & df_upd$PPTESTCD == "cmax"],
+    8
+  )
+  df_orig <- as.data.frame(o_res)
+  expect_identical(
+    df_upd$PPORRES[df_upd$Subject == 1L & df_upd$PPTESTCD == "cl.last"],
+    df_orig$PPORRES[df_orig$Subject == 1L & df_orig$PPTESTCD == "cl.last"]
+  )
+})
+
+test_that("update() errors with pknca_error_no_results when all groups are deleted", {
+  d_conc <- make_three_subject_conc()
+  d_dose <- make_three_subject_dose()
+  intervals <- data.frame(start = 0, end = Inf, cmax = TRUE, auclast = TRUE)
+
+  # Grouped with dose
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject),
+    intervals = intervals
+  )
+  o_res <- pk.nca(o_data)
+  o_data_empty <- o_data
+  o_data_empty$conc$data <- o_data_empty$conc$data[0, , drop = FALSE]
+  o_data_empty$dose$data <- o_data_empty$dose$data[0, , drop = FALSE]
+  expect_error(
+    update(o_res, data = o_data_empty),
+    class = "pknca_error_no_results",
+    regexp = "deletion"
+  )
+
+  # Grouped without dose
+  o_data_nd <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    intervals = intervals
+  )
+  o_res_nd <- pk.nca(o_data_nd)
+  o_data_nd_empty <- o_data_nd
+  o_data_nd_empty$conc$data <- o_data_nd_empty$conc$data[0, , drop = FALSE]
+  expect_error(
+    update(o_res_nd, data = o_data_nd_empty),
+    class = "pknca_error_no_results",
+    regexp = "deletion"
+  )
+
+  # Ungrouped
+  d_conc_u <- d_conc[d_conc$Subject == 1L, c("time", "conc"), drop = FALSE]
+  o_data_u <- PKNCAdata(
+    PKNCAconc(d_conc_u, conc ~ time),
+    intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+  )
+  o_res_u <- pk.nca(o_data_u)
+  o_data_u_empty <- o_data_u
+  o_data_u_empty$conc$data <- o_data_u_empty$conc$data[0, , drop = FALSE]
+  expect_error(
+    update(o_res_u, data = o_data_u_empty),
+    class = "pknca_error_no_results",
+    regexp = "deletion"
+  )
+})
+
+test_that("update() works on ungrouped data without deprecation warnings", {
+  d_conc_u <- data.frame(time = c(0, 1, 2, 4), conc = c(0, 10, 6, 2))
+  d_dose_u <- data.frame(time = 0, dose = 100)
+  intervals <- data.frame(start = 0, end = Inf, cmax = TRUE)
+
+  # Ungrouped with dose
+  o_data_u <- PKNCAdata(
+    PKNCAconc(d_conc_u, conc ~ time),
+    PKNCAdose(d_dose_u, dose ~ time),
+    intervals = intervals
+  )
+  o_res_u <- pk.nca(o_data_u)
+  d_conc_u2 <- d_conc_u
+  d_conc_u2$conc[2] <- 50
+  o_data_u2 <- PKNCAdata(
+    PKNCAconc(d_conc_u2, conc ~ time),
+    PKNCAdose(d_dose_u, dose ~ time),
+    intervals = intervals
+  )
+  expect_no_warning(o_res_u2 <- update(o_res_u, data = o_data_u2))
+  expect_equal(as.data.frame(o_res_u2)$PPORRES, 50)
+
+  # Ungrouped without dose
+  o_data_und <- PKNCAdata(
+    PKNCAconc(d_conc_u, conc ~ time),
+    intervals = intervals
+  )
+  o_res_und <- pk.nca(o_data_und)
+  o_data_und2 <- PKNCAdata(
+    PKNCAconc(d_conc_u2, conc ~ time),
+    intervals = intervals
+  )
+  expect_no_warning(o_res_und2 <- update(o_res_und, data = o_data_und2))
+  expect_equal(as.data.frame(o_res_und2)$PPORRES, 50)
+
+  # Single-point ungrouped profile
+  o_data_pt <- PKNCAdata(
+    PKNCAconc(data.frame(time = 0, conc = 5), conc ~ time),
+    intervals = intervals
+  )
+  o_res_pt <- pk.nca(o_data_pt)
+  o_data_pt2 <- PKNCAdata(
+    PKNCAconc(data.frame(time = 0, conc = 9), conc ~ time),
+    intervals = intervals
+  )
+  expect_no_warning(o_res_pt2 <- update(o_res_pt, data = o_data_pt2))
+  expect_equal(as.data.frame(o_res_pt2)$PPORRES, 9)
+})
+
+test_that("filter_changed_inner_join handles NULL, empty, and NA keys", {
+  d <- data.frame(Subject = c("1", "2", NA_character_), conc = c(10, 20, 30))
+  expect_identical(
+    PKNCA:::filter_changed_inner_join(d, NULL),
+    d[0, , drop = FALSE]
+  )
+  expect_identical(
+    PKNCA:::filter_changed_inner_join(d, data.frame(Subject = character(0))),
+    d[0, , drop = FALSE]
+  )
+  expect_identical(
+    PKNCA:::filter_changed_inner_join(d[0, , drop = FALSE], data.frame(Subject = "1")),
+    d[0, , drop = FALSE]
+  )
+  matched_na <- PKNCA:::filter_changed_inner_join(d, data.frame(Subject = NA_character_))
+  expect_equal(matched_na$conc, 30)
 })
