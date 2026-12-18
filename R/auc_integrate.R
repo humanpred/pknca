@@ -122,7 +122,8 @@ extrapolate_conc_lambdaz <- function(clast, lambda.z, tlast, time_out) {
 #'   value in the vector) and how to extrapolate after `tlast` (the last item in
 #'   the vector).  Possible values in the vector are: 'zero', 'linear', 'log',
 #'   and 'extrap_log'
-choose_interval_method <- function(conc, time, tlast, method, auc.type, options, tmax) {
+choose_interval_method <- function(conc, time, tlast, method, auc.type, options,
+                                   tmax) {
   # Input checking
   checkmate::assert_numeric(conc, any.missing = FALSE)
   checkmate::assert_numeric(time, any.missing = FALSE, len = length(conc))
@@ -181,7 +182,8 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options,
     # check = FALSE: aucint integrates from both clast.obs and clast.pred at
     # tlast, so time may be duplicated.
     if (missing(tmax)) {
-      tmax <- pk.calc.tmax(conc = conc, time = time, options = options, check = FALSE)
+      tmax <-
+        pk.calc.tmax(conc = conc, time = time, options = options, check = FALSE)
     }
     mask_pre_tmax <- time[idx_2] <= tmax
     mask_post_tmax <- !mask_pre_tmax
@@ -242,17 +244,18 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options,
 #' @keywords Internal
 #' @noRd
 choose_interval_method_profile <- function(conc, time, tlast, method, auc.type,
-                                           options, profile_conc,
-                                           profile_time, time_dose = numeric()) {
+                                           options, profile_conc, profile_time,
+                                           time_dose = numeric()) {
   ret <-
     choose_interval_method(
       conc = conc, time = time, tlast = tlast,
       method = method, auc.type = auc.type, options = options
     )
-  # Unchecked input may hold missing concentrations or repeated times, which
-  # do not define segments.
+  # Unchecked input may hold missing values or repeated or unsorted times,
+  # which do not define segments.
   if (length(conc) < 2 || length(profile_conc) < 2 ||
-      anyNA(profile_conc) || anyDuplicated(profile_time) > 0) {
+      anyNA(profile_conc) || anyNA(profile_time) ||
+      is.unsorted(profile_time, strictly = TRUE)) {
     return(ret)
   }
   profile_tlast <-
@@ -283,7 +286,8 @@ choose_interval_method_profile <- function(conc, time, tlast, method, auc.type,
   mask_mapped <- mask_mapped & !(segment %in% segment_dose)
   ret[idx_1[mask_mapped]] <- profile_method[segment[mask_mapped]]
   if (method == "lin-log") {
-    tmax <- pk.calc.tmax(conc = conc, time = time, options = options, check = FALSE)
+    tmax <-
+      pk.calc.tmax(conc = conc, time = time, options = options, check = FALSE)
     mask_pre_tmax <- mask_mapped & time[idx_2] <= tmax & ret[idx_1] %in% "log"
     ret[idx_1[mask_pre_tmax]] <- "linear"
   }

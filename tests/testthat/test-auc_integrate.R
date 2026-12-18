@@ -385,8 +385,16 @@ test_that("choose_interval_method_profile gives a piece its profile segment's me
     ),
     c("log", "zero")
   )
-  # Unchecked profiles with a missing value or a repeated time are not mapped
-  for (profile in list(list(conc = c(0, 4, NA, 6), time = 0:3), list(conc = c(0, 4, 0, 6), time = c(0, 1, 1, 3)))) {
+  # Unchecked profiles with a missing value or a repeated or unsorted time are
+  # not mapped
+  unchecked_profiles <-
+    list(
+      list(conc = c(0, 4, NA, 6), time = 0:3),
+      list(conc = c(0, 4, 0, 6), time = c(0, 1, 1, 3)),
+      list(conc = c(0, 4, 0, 6), time = c(0, 1, NA, 3)),
+      list(conc = c(0, 4, 0, 6), time = c(1, 0, 2, 3))
+    )
+  for (profile in unchecked_profiles) {
     expect_equal(
       choose_interval_method_profile(
         conc = c(4, 2), time = c(1, 1.5), tlast = 1.5,
