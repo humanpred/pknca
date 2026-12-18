@@ -629,6 +629,71 @@ test_that("a dosing that does not propagate covers the results of its calculatio
   expect_equal(dosing[["pknca_test_from_valid_below_"]], c("single", "first_dose"))
 })
 
+test_that("a non-propagating dosing does not intersect with propagating declarations or override a covered result's own dosing", {
+  local_interval_cols()
+  add.interval.col(
+    "pknca_test_np_seed_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = "pknca_test_auc_np_"),
+    selection = list(dosing = c("single", "steady_state"), dosing_propagates = FALSE)
+  )
+  add.interval.col(
+    "pknca_test_prop_seed_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = "pknca_test_auc_prop_"),
+    selection = list(dosing = c("multiple", "steady_state"))
+  )
+  # Below both a non-propagating declaration and a propagating one: gets the
+  # propagating set only, not the intersection ("steady_state")
+  add.interval.col(
+    "pknca_test_below_both_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = "pknca_test_np_seed_", dose = "pknca_test_prop_seed_"),
+    depends = c("pknca_test_np_seed_", "pknca_test_prop_seed_")
+  )
+  # Non-propagating beside a disjoint propagating declaration: no error, gets
+  # the propagating set
+  add.interval.col(
+    "pknca_test_prop_disjoint_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = "pknca_test_auc_disjoint_"),
+    selection = list(dosing = "first_dose")
+  )
+  add.interval.col(
+    "pknca_test_below_disjoint_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = "pknca_test_np_seed_", dose = "pknca_test_prop_disjoint_"),
+    depends = c("pknca_test_np_seed_", "pknca_test_prop_disjoint_")
+  )
+  # Covered results of the non-propagating seed: one without its own
+  # declaration inherits the seed's dosing, while covered results with their
+  # own declarations keep their own
+  add.interval.col(
+    "pknca_test_np_out_default_", FUN = NA, values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    depends = "pknca_test_np_seed_"
+  )
+  add.interval.col(
+    "pknca_test_np_out_own_", FUN = NA, values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    depends = "pknca_test_np_seed_",
+    selection = list(dosing = c("multiple", "steady_state"))
+  )
+  add.interval.col(
+    "pknca_test_np_dn_own_", FUN = "pk.calc.dn", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(parameter = "pknca_test_np_seed_"),
+    depends = "pknca_test_np_seed_",
+    selection = list(dosing = "single")
+  )
+  expect_no_error(dosing <- PKNCA:::parameter_classification()$dosing)
+  expect_equal(dosing[["pknca_test_below_both_"]], c("multiple", "steady_state"))
+  expect_equal(dosing[["pknca_test_below_disjoint_"]], "first_dose")
+  expect_equal(dosing[["pknca_test_np_out_default_"]], c("single", "steady_state"))
+  expect_equal(dosing[["pknca_test_np_out_own_"]], c("multiple", "steady_state"))
+  expect_equal(dosing[["pknca_test_np_dn_own_"]], "single")
+})
+
 test_that("the half-life is not offered for a first dose, and what is calculated from it is", {
   # Whether a parameter is reported for a dosing pattern does not decide
   # whether what is calculated from it is:  aucint.inf.obs extrapolates with
