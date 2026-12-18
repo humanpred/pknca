@@ -50,8 +50,10 @@ PKNCAresults <- function(result, data, exclude = NULL) {
 #'   parameters can resolve to the same PPTESTCD (every AUCint variant to
 #'   "AUCINT", for example) -- so `pknca_parameter` is the only column that
 #'   still identifies which PKNCA calculation produced a row.
-#'   Route-dependent parameters (e.g. CL, VZ, MRT) are resolved using the
-#'   route information from the dose data.
+#'   Route-dependent parameters (e.g. CL, VZ, MRT) are resolved per result row
+#'   from the last included dose at or before the interval start, or with none,
+#'   the first dose in the interval (the group's included doses when doses have
+#'   no time).
 #'
 #'   Each row also gets its time point reference, as SDTMIG 3.4 defines it:
 #'   PPSTINT and PPENINT give the interval start and end as ISO 8601
@@ -325,6 +327,9 @@ pknca_cdisc_add_interval_reference <- function(ret, x) {
 # @keywords Internal
 # @noRd
 pknca_cdisc_interval_reference <- function(ret, x) {
+  if (nrow(ret) == 0L) {
+    return(data.frame(time = numeric(0), type = character(0)))
+  }
   o_conc <- as_PKNCAconc(x)
   o_dose <- as_PKNCAdose(x)
   has_dose_time <-
@@ -335,24 +340,18 @@ pknca_cdisc_interval_reference <- function(ret, x) {
       names(ret)
     )
   rows <- as.data.frame(ret)[, groups, drop = FALSE]
-  rows$.row_id <- seq_len(nrow(rows))
-  rows$.start <- ret$start
   ref <- data.frame(time = rep(NA_real_, nrow(rows)), type = rep(NA_character_, nrow(rows)))
   has_dose <- rep(FALSE, nrow(rows))
   if (has_dose_time) {
-    dose_data <- as.data.frame(o_dose)
-    doses <- dose_data[, groups, drop = FALSE]
-    doses$.dose_time <- dose_data[[o_dose$columns$time]]
-    doses <- doses[is.na(normalize_exclude(o_dose)) & !is.na(doses$.dose_time), , drop = FALSE]
-    # merge() with no groups pairs every row with every dose
-    row_doses <- merge(rows, doses, by = groups)
-    has_dose[row_doses$.row_id] <- TRUE
-    prior_doses <- row_doses[row_doses$.dose_time <= row_doses$.start, , drop = FALSE]
-    if (nrow(prior_doses) > 0) {
-      last_dose <- stats::aggregate(.dose_time ~ .row_id, data = prior_doses, FUN = max)
-      ref$time[last_dose$.row_id] <- last_dose$.dose_time
-      ref$type[last_dose$.row_id] <- "dose"
-    }
+    dose_match <- pknca_cdisc_governing_dose(
+      ret = ret,
+      o_dose = o_dose,
+      groups = groups,
+      has_dose_time = TRUE
+    )
+    has_dose <- dose_match$has_dose
+    ref$time <- dose_match$time
+    ref$type[!is.na(ref$time)] <- "dose"
   }
   if (!all(has_dose)) {
     conc_data <- as.data.frame(o_conc)
@@ -510,6 +509,192 @@ resolve_cdisc_value <- function(value, route, sparse = FALSE) {
   as.character(value)
 }
 
+# Match each result row to the included dose that governs its interval
+#
+# When `has_dose_time` is TRUE, the governing dose is the last included dose
+# (with a non-missing time) at or before `ret$start` within `groups`; `time`
+# is its time.  For the route only, an interval with no such dose takes the
+# first included dose within [start, end), the dose `pk.nca()` gives the
+# interval's calculation.  When
+# `has_dose_time` is FALSE, all included doses of the group govern the row and
+# `time` is NA.  The route is resolved with `dose_route_for_intervals()`, and
+# the per-key lookup table is joined back to `ret` with `pknca_join_keyed()` so
+# row order and row count are preserved.
+#
+# @param ret The result data.frame
+# @param o_dose A PKNCAdose object
+# @param groups Character vector of grouping column names shared by `ret` and
+#   `o_dose`
+# @param has_dose_time Logical scalar: does `o_dose` have a time column to
+#   compare against `ret$start`?
+# @param route_values Optional vector of route values (one per row of
+#   `o_dose`), or `NULL` when only dose presence and time are needed
+# @param duration_values Optional vector of dose durations (one per row of
+#   `o_dose`), passed to `dose_route_for_intervals()` when `route_values` is
+#   given
+# @returns A data.frame with one row per row of `ret` and columns `has_dose`
+#   (logical), `time` (numeric), and (when `route_values` is non-NULL) `route`
+#   (character: `"extravascular"` or `"intravascular"`)
+# @keywords Internal
+# @noRd
+pknca_cdisc_governing_dose <- function(
+  ret,
+  o_dose,
+  groups,
+  has_dose_time,
+  route_values = NULL,
+  duration_values = NULL
+) {
+  checkmate::assert_data_frame(ret)
+  checkmate::assert_character(groups, any.missing = FALSE)
+  checkmate::assert_flag(has_dose_time)
+  n_ret <- nrow(ret)
+  need_route <- !is.null(route_values)
+  if (n_ret == 0L) {
+    out <- data.frame(
+      has_dose = logical(0),
+      time = numeric(0),
+      stringsAsFactors = FALSE
+    )
+    if (need_route) {
+      out$route <- character(0)
+    }
+    return(out)
+  }
+
+  dose_data <- as.data.frame(o_dose)
+  keep <- is.na(normalize_exclude(o_dose))
+  dose_time <- if (has_dose_time) dose_data[[o_dose$columns$time]] else NULL
+  if (has_dose_time) {
+    keep <- keep & !is.na(dose_time)
+    dose_time <- dose_time[keep]
+  }
+  dose_groups_df <- dose_data[keep, groups, drop = FALSE]
+  if (need_route) {
+    route_values <- route_values[keep]
+    if (!is.null(duration_values)) {
+      duration_values <- duration_values[keep]
+    }
+  }
+
+  # Without groups or dose times, all included doses apply to every row
+  if (!has_dose_time && length(groups) == 0L) {
+    out <- data.frame(
+      has_dose = rep(nrow(dose_groups_df) > 0L, n_ret),
+      time = rep(NA_real_, n_ret),
+      stringsAsFactors = FALSE
+    )
+    if (need_route) {
+      interval_route <- dose_route_for_intervals(
+        route = route_values,
+        duration = duration_values
+      )
+      out$route <- rep(pknca_match_route(interval_route)$dose_route, n_ret)
+    }
+    assert_join_row_count(result = out, expected_nrow = n_ret, type = "left")
+    return(out)
+  }
+
+  key_cols <- if (has_dose_time) c(groups, "start", "end") else groups
+  ret_keys <- as.data.frame(ret)[, key_cols, drop = FALSE]
+  lookup <- ret_keys[!duplicated(ret_keys), , drop = FALSE]
+  n_keys <- nrow(lookup)
+
+  has_dose <- rep(FALSE, n_keys)
+  last_time <- rep(NA_real_, n_keys)
+  interval_route <- if (need_route) rep("extravascular", n_keys) else NULL
+
+  if (nrow(dose_groups_df) > 0L) {
+    dose_group_key <- pknca_interval_group_key(dose_groups_df, groups)
+    unique_dose_keys <- unique(dose_group_key)
+    doses_by_group <- split(
+      seq_len(nrow(dose_groups_df)),
+      match(dose_group_key, unique_dose_keys)
+    )
+    lookup_group_idx <- match(
+      pknca_interval_group_key(lookup, groups),
+      unique_dose_keys
+    )
+    for (i in seq_len(n_keys)) {
+      g_idx <- lookup_group_idx[i]
+      if (is.na(g_idx)) {
+        next
+      }
+      idx <- doses_by_group[[g_idx]]
+      has_dose[i] <- TRUE
+      if (has_dose_time) {
+        start_i <- lookup$start[i]
+        if (is.na(start_i)) {
+          next
+        }
+        prior <- idx[dose_time[idx] <= start_i]
+        if (length(prior) > 0L) {
+          max_time <- max(dose_time[prior])
+          last_time[i] <- max_time
+          last_idx <- prior[dose_time[prior] == max_time]
+        } else {
+          within <- idx[dose_time[idx] < lookup$end[i]]
+          if (length(within) == 0L) {
+            next
+          }
+          last_idx <- within[dose_time[within] == min(dose_time[within])]
+        }
+        if (need_route) {
+          interval_route[i] <- dose_route_for_intervals(
+            route = route_values[last_idx],
+            duration = if (is.null(duration_values)) {
+              NULL
+            } else {
+              duration_values[last_idx]
+            }
+          )
+        }
+      } else if (need_route) {
+        interval_route[i] <- dose_route_for_intervals(
+          route = route_values[idx],
+          duration = if (is.null(duration_values)) {
+            NULL
+          } else {
+            duration_values[idx]
+          }
+        )
+      }
+    }
+  }
+
+  # Pick internal column names that cannot collide with any key column
+  val_names <- utils::tail(
+    make.unique(c(key_cols, ".has_dose", ".dose_time", ".dose_route")),
+    3L
+  )
+  col_has_dose <- val_names[1L]
+  col_time <- val_names[2L]
+  col_route <- val_names[3L]
+
+  lookup[[col_has_dose]] <- has_dose
+  lookup[[col_time]] <- last_time
+  if (need_route) {
+    lookup[[col_route]] <- pknca_match_route(interval_route)$dose_route
+  }
+
+  joined <- pknca_join_keyed(
+    x = ret_keys,
+    y = lookup,
+    by = key_cols,
+    relationship = "many-to-one",
+    type = "left"
+  )
+  out <- data.frame(
+    has_dose = joined[[col_has_dose]],
+    time = joined[[col_time]],
+    stringsAsFactors = FALSE
+  )
+  if (need_route) {
+    out$route <- joined[[col_route]]
+  }
+  out
+}
+
 # Get the route of administration for each row in the results
 #
 # @param ret The long-format result data.frame
@@ -519,7 +704,9 @@ resolve_cdisc_value <- function(value, route, sparse = FALSE) {
 # @noRd
 pknca_cdisc_get_route <- function(ret, x) {
   default_route <- "extravascular"
-  # Check if dose data is available
+  if (nrow(ret) == 0L) {
+    return(character(0))
+  }
   dose <- pknca_results_dose(x)
   if (is.null(dose)) {
     return(rep(default_route, nrow(ret)))
@@ -530,34 +717,33 @@ pknca_cdisc_get_route <- function(ret, x) {
   if (is.null(route_data)) {
     return(rep(default_route, nrow(ret)))
   }
-  # Get the dose data with route and group columns
-  dose_df <- as.data.frame(dose)
-  route_col <- dose$columns$route
-  group_cols <- unlist(dose$columns$groups)
-  # If route is a scalar (same for all), return it for all rows
-  if (length(unique(route_data[[1]])) == 1) {
-    return(rep(tolower(route_data[[1]][1]), nrow(ret)))
-  }
-  # Route varies by group: merge with results on group columns
-  # Use only group columns that exist in both datasets
-  merge_cols <- intersect(group_cols, names(ret))
-  if (length(merge_cols) == 0) {
-    return(rep(default_route, nrow(ret)))
-  }
-  # Get unique route per group combination
-  dose_route <- unique(dose_df[, c(merge_cols, route_col), drop = FALSE])
-  names(dose_route)[names(dose_route) == route_col] <- ".route_cdisc"
-  merged <- merge(
-    data.frame(.row_id = seq_len(nrow(ret)), ret[, merge_cols, drop = FALSE]),
-    dose_route,
-    by = merge_cols,
-    all.x = TRUE,
-    sort = FALSE
+  duration_data <- getAttributeColumn(
+    object = dose, attr_name = "duration", warn_missing = character()
   )
-  merged <- merged[order(merged$.row_id), ]
-  routes <- tolower(as.character(merged$.route_cdisc))
-  routes[is.na(routes)] <- default_route
-  routes
+  o_conc <- pknca_results_conc(x)
+  has_dose_time <-
+    length(dose$columns$time) == 1L && all(c("start", "end") %in% names(ret))
+  groups <-
+    if (is.null(o_conc)) {
+      intersect(unlist(dose$columns$groups), names(ret))
+    } else {
+      intersect(
+        pknca_datetime_ref_groups(
+          o_conc, dose,
+          has_dose_time = TRUE, check_subject = FALSE
+        ),
+        names(ret)
+      )
+    }
+  dose_match <- pknca_cdisc_governing_dose(
+    ret = ret,
+    o_dose = dose,
+    groups = groups,
+    has_dose_time = has_dose_time,
+    route_values = route_data[[1]],
+    duration_values = if (is.null(duration_data)) NULL else duration_data[[1]]
+  )
+  dose_match$route
 }
 
 #' @rdname getDataName

@@ -1110,3 +1110,302 @@ test_that("CDISC interval reference: column order", {
     )
   )
 })
+
+test_that("CDISC route resolves per interval for multi-route subjects", {
+  d_conc <- data.frame(
+    Subject = rep(1:2, each = 6),
+    time = rep(c(0, 1, 2, 24, 25, 26), 2),
+    conc = c(0, 5, 3, 0, 6, 2, 0, 4, 2, 0, 0, 0) + 0.1
+  )
+  d_dose <- data.frame(
+    Subject = c(1, 1, 2),
+    time = c(0, 24, 0),
+    dose = 100,
+    route = c("intravascular", "extravascular", "extravascular")
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject, route = "route"),
+    intervals = data.frame(
+      start = c(0, 24),
+      end = c(24, 48),
+      cmax = TRUE,
+      auclast = TRUE,
+      cl.last = TRUE,
+      vz.obs = FALSE,
+      half.life = FALSE
+    )
+  )
+  o_nca <- pk.nca(o_data)
+  res_df <- as.data.frame(o_nca)
+  routes <- pknca_cdisc_get_route(res_df, o_nca)
+
+  expect_equal(nrow(res_df), 12L)
+  expect_equal(length(routes), nrow(res_df))
+  expect_equal(
+    routes,
+    c(rep("intravascular", 3L), rep("extravascular", 9L))
+  )
+
+  d_cdisc <- as.data.frame(o_nca, out_format = "cdisc")
+  expect_equal(
+    d_cdisc[, c("Subject", "start", "end", "pknca_parameter", "PPTESTCD")],
+    data.frame(
+      Subject = rep(c(1, 2), each = 6L),
+      start = rep(c(0, 24, 0, 24), each = 3L),
+      end = rep(c(24, 48, 24, 48), each = 3L),
+      pknca_parameter = rep(c("auclast", "cmax", "cl.last"), 4L),
+      PPTESTCD = c(
+        "AUCLST", "CMAX", "CLLST",
+        "AUCLST", "CMAX", "CLFLST",
+        "AUCLST", "CMAX", "CLFLST",
+        "AUCLST", "CMAX", "CLFLST"
+      )
+    ),
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    d_cdisc$PPSTINT,
+    c(rep("PT0H", 9L), rep("PT24H", 3L))
+  )
+  expect_equal(
+    d_cdisc$PPENINT,
+    c(rep("PT24H", 9L), rep("PT48H", 3L))
+  )
+})
+
+test_that("CDISC route ignores excluded doses", {
+  d_conc <- data.frame(
+    Subject = rep(1, 6),
+    time = c(0, 1, 2, 24, 25, 26),
+    conc = c(0, 5, 3, 0, 6, 2) + 0.1
+  )
+  d_dose <- data.frame(
+    Subject = c(1, 1),
+    time = c(0, 24),
+    dose = 100,
+    route = c("extravascular", "intravascular"),
+    excl = c(NA, "Not given")
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject, route = "route", exclude = "excl"),
+    intervals = data.frame(start = c(0, 24), end = c(24, 48), cl.last = TRUE)
+  )
+  o_nca <- pk.nca(o_data)
+  res_df <- as.data.frame(o_nca)
+  routes <- pknca_cdisc_get_route(res_df, o_nca)
+
+  expect_equal(routes, rep("extravascular", nrow(res_df)))
+  d_cdisc <- as.data.frame(o_nca, out_format = "cdisc")
+  expect_equal(
+    d_cdisc$PPTESTCD[d_cdisc$pknca_parameter == "cl.last"],
+    c("CLFLST", "CLFLST")
+  )
+  expect_equal(
+    d_cdisc$PPSTINT[d_cdisc$pknca_parameter == "cl.last"],
+    c("PT0H", "PT24H")
+  )
+
+  # When the only IV dose is excluded, the route falls back to extravascular
+  d_dose_all_excl <- data.frame(
+    Subject = 1,
+    time = 0,
+    dose = 100,
+    route = "intravascular",
+    excl = "Missed dose"
+  )
+  o_data_all_excl <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(
+      d_dose_all_excl,
+      dose ~ time | Subject,
+      route = "route",
+      exclude = "excl"
+    ),
+    intervals = data.frame(start = 0, end = 24, cl.last = TRUE)
+  )
+  o_nca_all_excl <- suppressWarnings(pk.nca(o_data_all_excl))
+  expect_equal(
+    pknca_cdisc_get_route(as.data.frame(o_nca_all_excl), o_nca_all_excl),
+    rep("extravascular", nrow(as.data.frame(o_nca_all_excl)))
+  )
+  d_cdisc_all_excl <- as.data.frame(o_nca_all_excl, out_format = "cdisc")
+  expect_equal(
+    d_cdisc_all_excl$PPTESTCD[d_cdisc_all_excl$pknca_parameter == "cl.last"],
+    "CLFLST"
+  )
+  expect_equal(
+    d_cdisc_all_excl$PPTPTREF,
+    rep("FIRST OBSERVATION", nrow(d_cdisc_all_excl))
+  )
+})
+
+test_that("CDISC route and interval reference preserve non-syntactic group names", {
+  d_conc <- data.frame(
+    "my group" = rep(1:2, each = 6),
+    time = rep(c(0, 1, 2, 24, 25, 26), 2),
+    conc = c(0, 5, 3, 0, 6, 2, 0, 4, 2, 0, 0, 0) + 0.1,
+    check.names = FALSE
+  )
+  d_dose <- data.frame(
+    "my group" = c(1, 1, 2),
+    time = c(0, 24, 0),
+    dose = 100,
+    route = c("intravascular", "extravascular", "extravascular"),
+    check.names = FALSE
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | `my group`),
+    PKNCAdose(d_dose, dose ~ time | `my group`, route = "route"),
+    intervals = data.frame(start = c(0, 24), end = c(24, 48), cl.last = TRUE)
+  )
+  o_nca <- pk.nca(o_data)
+  res_df <- as.data.frame(o_nca)
+  routes <- pknca_cdisc_get_route(res_df, o_nca)
+
+  expect_equal(length(routes), nrow(res_df))
+  expect_equal(
+    routes,
+    c(rep("intravascular", 2L), rep("extravascular", 6L))
+  )
+
+  d_cdisc <- as.data.frame(o_nca, out_format = "cdisc")
+  expect_true("my group" %in% names(d_cdisc))
+  cl_rows <- d_cdisc[d_cdisc$pknca_parameter == "cl.last", ]
+  expect_equal(cl_rows[["my group"]], c(1, 1, 2, 2))
+  expect_equal(cl_rows$start, c(0, 24, 0, 24))
+  expect_equal(cl_rows$PPTESTCD, c("CLLST", "CLFLST", "CLFLST", "CLFLST"))
+  expect_equal(cl_rows$PPSTINT, c("PT0H", "PT0H", "PT0H", "PT24H"))
+  expect_equal(cl_rows$PPENINT, c("PT24H", "PT24H", "PT24H", "PT48H"))
+  expect_equal(cl_rows$PPTPTREF, rep("LAST DOSE PRIOR TO INTERVAL", 4L))
+})
+
+test_that("CDISC route is unchanged for single-route multi-subject data", {
+  d_conc <- data.frame(
+    Subject = rep(1:2, each = 4),
+    time = rep(0:3, 2),
+    conc = c(5, 3, 2, 1, 4, 2.5, 1.5, 0.8)
+  )
+  d_dose <- data.frame(Subject = 1:2, time = c(0, 0), dose = c(100, 100))
+
+  o_nca_ev <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject, route = "extravascular"),
+    intervals = data.frame(start = 0, end = 3, cl.last = TRUE)
+  ))
+  d_cdisc_ev <- as.data.frame(o_nca_ev, out_format = "cdisc")
+  expect_equal(
+    d_cdisc_ev$PPTESTCD[d_cdisc_ev$pknca_parameter == "cl.last"],
+    c("CLFLST", "CLFLST")
+  )
+
+  o_nca_iv <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(
+      d_dose,
+      dose ~ time | Subject,
+      route = "intravascular",
+      duration = 0.5
+    ),
+    intervals = data.frame(start = 0, end = 3, cl.last = TRUE)
+  ))
+  d_cdisc_iv <- as.data.frame(o_nca_iv, out_format = "cdisc")
+  expect_equal(
+    d_cdisc_iv$PPTESTCD[d_cdisc_iv$pknca_parameter == "cl.last"],
+    c("CLLST", "CLLST")
+  )
+})
+
+test_that("CDISC route and interval reference handle degenerate and edge-case inputs", {
+  d_conc <- data.frame(
+    Subject = rep(1, 6),
+    time = c(0, 1, 2, 24, 25, 26),
+    conc = c(5, 3, 2, 6, 4, 2)
+  )
+  d_dose <- data.frame(
+    Subject = c(1, 1),
+    time = c(0, 24),
+    dose = 100,
+    route = c("intravascular", "extravascular")
+  )
+  o_nca <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject, route = "route"),
+    intervals = data.frame(start = c(0, 24), end = c(24, 48), cl.last = TRUE)
+  ))
+  res_df <- as.data.frame(o_nca)
+
+  # Empty (0-row) results
+  empty_res <- res_df[0, , drop = FALSE]
+  expect_equal(pknca_cdisc_get_route(empty_res, o_nca), character(0))
+  expect_equal(
+    pknca_cdisc_interval_reference(empty_res, o_nca),
+    data.frame(time = numeric(0), type = character(0))
+  )
+
+  # Single-row results
+  one_row <- res_df[1, , drop = FALSE]
+  expect_equal(pknca_cdisc_get_route(one_row, o_nca), "intravascular")
+  expect_equal(
+    pknca_cdisc_interval_reference(one_row, o_nca),
+    data.frame(time = 0, type = "dose")
+  )
+
+  # NA interval start
+  na_start <- one_row
+  na_start$start <- NA_real_
+  expect_equal(pknca_cdisc_get_route(na_start, o_nca), "extravascular")
+  expect_equal(
+    pknca_cdisc_interval_reference(na_start, o_nca),
+    data.frame(time = NA_real_, type = NA_character_)
+  )
+
+  # Ungrouped data (no grouping columns) with multiple doses and routes
+  o_nca_ungrp <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time),
+    PKNCAdose(d_dose, dose ~ time, route = "route"),
+    intervals = data.frame(start = c(0, 24), end = c(24, 48), cl.last = TRUE)
+  ))
+  d_cdisc_ungrp <- as.data.frame(o_nca_ungrp, out_format = "cdisc")
+  cl_ungrp <- d_cdisc_ungrp[d_cdisc_ungrp$pknca_parameter == "cl.last", ]
+  expect_equal(cl_ungrp$PPTESTCD, c("CLLST", "CLFLST"))
+  expect_equal(cl_ungrp$PPSTINT, c("PT0H", "PT0H"))
+  expect_equal(cl_ungrp$PPENINT, c("PT24H", "PT24H"))
+
+  # Dose without a time column resolves per group
+  d_conc_notime <- data.frame(
+    Subject = rep(1:2, each = 3),
+    time = rep(0:2, 2),
+    conc = c(5, 3, 1, 4, 2, 1)
+  )
+  d_dose_notime <- data.frame(
+    Subject = 1:2,
+    dose = c(100, 100),
+    route = c("intravascular", "extravascular")
+  )
+  o_nca_notime <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_notime, conc ~ time | Subject),
+    PKNCAdose(d_dose_notime, dose ~ . | Subject, route = "route"),
+    intervals = data.frame(start = 0, end = 2, cl.last = TRUE)
+  ))
+  d_cdisc_notime <- as.data.frame(o_nca_notime, out_format = "cdisc")
+  expect_equal(
+    d_cdisc_notime$PPTESTCD[d_cdisc_notime$pknca_parameter == "cl.last"],
+    c("CLLST", "CLFLST")
+  )
+})
+
+test_that("CDISC route of an interval with no dose at or before its start comes from its first dose", {
+  d_conc <- data.frame(Subject = 1, time = c(0, 1, 2, 4, 8, 12, 24), conc = c(0, 10, 8, 5, 3, 2, 1))
+  d_dose <- data.frame(Subject = 1, time = 0.5, dose = 100, route = "intravascular")
+  o_data <-
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | Subject),
+      PKNCAdose(d_dose, dose ~ time | Subject, route = "route"),
+      intervals = data.frame(start = 0, end = 24, cl.last = TRUE, auclast = TRUE)
+    )
+  o_result <- suppressWarnings(pk.nca(o_data))
+  d_cdisc <- as.data.frame(o_result, out_format = "cdisc")
+  expect_equal(d_cdisc$PPTESTCD[d_cdisc$pknca_parameter == "cl.last"], "CLLST")
+})

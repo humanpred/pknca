@@ -1149,7 +1149,10 @@ the generated intervals:
 * CDISC output (#403):
   * `as.data.frame.PKNCAresults()` gains `out_format = "cdisc"`, which
     translates PPTESTCD to CDISC standard codes and adds a PPTEST column.
-    Route-dependent translations are resolved from the dose data.  It keeps
+    Route-dependent translations are resolved per result row from the last
+    included dose at or before the interval start, or with none, the first
+    dose in the interval (the group's included doses when doses have no
+    time).  It keeps
     the original PKNCA parameter name in a `pknca_parameter` column, placed
     just before `PPTESTCD`:  the translation is many-to-one (`aucint.last` and
     `aucint.inf.obs` both resolve to `AUCINT`, for example), so
