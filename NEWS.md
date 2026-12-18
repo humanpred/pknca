@@ -708,6 +708,11 @@ the generated intervals:
 
 ### Bug fixes
 
+* `roundString()` formats two or more values that meet `sci_range` with a
+  scalar `digits` (for example, `roundString(c(1e7, 1e8), digits = 2,
+  sci_range = 5)`) instead of stopping with "the condition has length > 1", and
+  returns `character(0)` for an empty input instead of `logical(0)`.
+
 * `pk.calc.ceoi()` is more robust (#695, @billdenney):
   an interval with more than one dose row now gives a clear error saying to use
   a separate interval for each infusion, instead of R's "the condition has

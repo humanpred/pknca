@@ -51,6 +51,58 @@ test_that("Rounding", {
   expect_equal(roundString(c(1e7, 1e10), digits=c(-3, -9), sci_range=5),
                c("1.0000e7", "1.0e10"),
                info="Different numbers of digits for rounding work with roundString")
+  expect_equal(
+    roundString(c(1e7, 1e8), digits = 2, sci_range = 5),
+    c("1.000000000e7", "1.0000000000e8")
+  )
+  expect_equal(
+    roundString(c(1e7, 1e7), digits = 2, sci_range = 5),
+    c("1.000000000e7", "1.000000000e7")
+  )
+  expect_equal(
+    roundString(c(-1e7, -1e8), digits = 2, sci_range = 5),
+    c("-1.000000000e7", "-1.0000000000e8")
+  )
+  expect_equal(
+    roundString(c(1e-7, 1e-8), digits = 10, sci_range = 5),
+    c("1.000e-7", "1.00e-8")
+  )
+  expect_equal(
+    roundString(
+      c(1e7, 5, 1e-7, 1e8, NA, NaN, Inf, -Inf, 0),
+      digits = 2,
+      sci_range = 5
+    ),
+    c(
+      "1.000000000e7", "5.00", "0.00", "1.0000000000e8",
+      "NA", "NaN", "Inf", "-Inf", "0.00"
+    )
+  )
+  expect_equal(
+    roundString(c(1e7, 1e8), digits = 2, sci_range = 5, sci_sep = "x10^"),
+    c("1.000000000x10^7", "1.0000000000x10^8")
+  )
+  # Degenerate inputs
+  expect_identical(
+    roundString(numeric(0), digits = 2, sci_range = 5),
+    character(0)
+  )
+  expect_identical(
+    roundString(numeric(0), digits = numeric(0), sci_range = 5),
+    character(0)
+  )
+  expect_identical(
+    roundString(NA_real_, digits = 2, sci_range = 5),
+    "NA"
+  )
+  expect_identical(
+    roundString(1e7, digits = 2, sci_range = 5),
+    "1.000000000e7"
+  )
+  expect_error(
+    roundString(1, c(2, 3)),
+    class = "pknca_error_digits_length"
+  )
 })
 
 test_that("Significance", {
