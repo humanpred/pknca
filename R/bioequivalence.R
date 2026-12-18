@@ -1434,12 +1434,16 @@ print.be_within_var <- function(x, ...) {
 # happen in be_table (which calls the unchanged .be_* deciders).
 
 # NCA parameters that are not log-normal exposure metrics, for which the
-# log-transformed average-BE model is inappropriate (be_dataset() warns).
-.be_nonlognormal_params <- c(
-  "tmax", "tlst", "tlag", "tmin", "tlast", "tfirst", "tmax.last",
-  "half.life", "lambda.z", "lambda.z.n.points", "lambda.z.time.first",
-  "span.ratio", "r.squared", "adj.r.squared"
-)
+# log-transformed average-BE model is inappropriate (be_dataset() warns):  the
+# times, and the half-life with its fit, found by the concept of each
+# registered parameter.
+.be_nonlognormal_params <- function() {
+  concept <- parameter_classification()$concept
+  names(concept)[concept %in% c(
+    "peak_time", "lag_time", "min_time", "last_time", "first_time",
+    "half_life"
+  )]
+}
 
 #' Build and validate a bioequivalence dataset
 #'
@@ -1727,7 +1731,7 @@ be_dataset.default <- function(object, reference_col, reference_value,
   # Bioequivalence assumes log-normal exposure metrics (Cmax, AUC).  Warn for
   # time/rate parameters where the log-normal model is inappropriate (Tmax, for
   # example, uses non-parametric methods).
-  flagged <- present[tolower(present) %in% .be_nonlognormal_params]
+  flagged <- present[tolower(present) %in% .be_nonlognormal_params()]
   if (length(flagged) > 0) {
     rlang::warn(
       sprintf(

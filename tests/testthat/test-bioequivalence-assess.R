@@ -1211,7 +1211,32 @@ test_that("be_dataset warns for non-log-normal endpoints (e.g. Tmax)", {
   d <- be_replicate_long(generate_be_replicate(16, 9, "2x2"), "tmax")
   expect_warning(
     be_dataset(d, "treatment", "R", "tmax"),
-    "not log-normal"
+    "not log-normal",
+    class = "pknca_warning_be_nonlognormal_endpoint"
+  )
+  # The half-life fit statistics are not exposure metrics either, and the
+  # match ignores case
+  d_corrxy <- be_replicate_long(generate_be_replicate(16, 9, "2x2"), "LAMBDA.Z.CORRXY")
+  expect_warning(
+    be_dataset(d_corrxy, "treatment", "R", "LAMBDA.Z.CORRXY"),
+    "LAMBDA.Z.CORRXY",
+    class = "pknca_warning_be_nonlognormal_endpoint"
+  )
+  d_cmax <- be_replicate_long(generate_be_replicate(16, 9, "2x2"), "cmax")
+  expect_no_warning(be_dataset(d_cmax, "treatment", "R", "cmax"))
+})
+
+test_that("the parameters that are not log-normal exposure metrics", {
+  expect_setequal(
+    .be_nonlognormal_params(),
+    c(
+      "tmax", "tlag", "tmin", "tlast", "tfirst",
+      "half.life", "lambda.z", "lambda.z.n.points", "lambda.z.time.first",
+      "lambda.z.time.last", "span.ratio", "r.squared", "adj.r.squared",
+      "lambda.z.corrxy", "tobit.residual", "adj.tobit.residual",
+      "lambda.z.n.points.blq",
+      "tobit_residual", "adj_tobit_residual", "lambda.z.n.points_blq"
+    )
   )
 })
 
