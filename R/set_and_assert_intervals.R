@@ -100,6 +100,11 @@ units_tables_equal <- function(x, y) {
 #'  The `<parameter>_ref_vary` columns (see [interval_add_secondary()]) must
 #'  name group columns of the concentration data other than the subject, or a
 #'  `pknca_error_secondary_ref_vary_invalid` error is raised.
+#'  Interval AUC and AUMC parameters (`aucint.*`, `aumcint.*`, `aucivint.*`,
+#'  `aumcivint.*`) and any parameter derived from them cannot be requested on a
+#'  row whose `end` is `Inf`:  requesting one raises
+#'  `pknca_error_aucint_infinite_end` naming the non-interval parameter to use
+#'  instead (or asking for a finite interval end when none exists).
 #'  It will return the intervals argument unchanged, or it will raise an error.
 #'  
 #' @param intervals Proposed intervals
@@ -183,6 +188,9 @@ assert_intervals <- function(intervals, data) {
   # columns of the data
   assert_interval_ref_vary(intervals, as_PKNCAconc(data))
 
+  # Interval AUC/AUMC parameters require a finite interval end
+  assert_interval_auc_finite_end(intervals)
+
   # Name only what the specification itself asks for, not the dependencies it
   # drags in, so that the user is told about the columns they wrote
   requested <- interval_requested_params(intervals, expand = FALSE)
@@ -238,6 +246,108 @@ assert_impute_columns_character <- function(intervals, impute) {
         impute_col
       ),
       class = "pknca_error_interval_impute_not_character"
+    )
+  }
+  invisible(intervals)
+}
+
+# Map an interval-AUC parameter to its non-interval counterpart when one is
+# registered and valid for an infinite interval end; otherwise return NA.
+# Historical aliases (such as aucint.last.dose -> aucint.last,
+# aucivpbextint.last -> aucivpbext.int.last, f.int.obs -> f.int.inf.obs)
+# resolve through their canonical parameter name first.
+interval_auc_base_param <- function(param, all_intervals, finite_only, int_params) {
+  canonical <- all_intervals[[param]]$historical_of %||% param
+  candidate <- sub("au(m?)c(iv)?int\\.", "au\\1c\\2", canonical)
+  candidate <- sub("\\.ivint\\.", ".iv.", candidate)
+  candidate <- sub("\\.int\\.", ".", candidate)
+  if (!identical(candidate, canonical) &&
+      (candidate %in% names(all_intervals)) &&
+      !(candidate %in% finite_only) &&
+      !(candidate %in% int_params)) {
+    candidate
+  } else {
+    NA_character_
+  }
+}
+
+# Named character vector of every registered interval-AUC/AUMC parameter and
+# every parameter calculated from one (see parameter_basis_aucs()), mapping each
+# name to its base parameter for an infinite end (or NA when none exists).
+# Cached until the registry changes.
+interval_auc_params <- function() {
+  all_intervals <- get.interval.cols()
+  key <- names(all_intervals)
+  cached <- get0("interval_auc_params", envir = .PKNCAEnv)
+  if (!is.null(cached) && identical(cached$key, key)) {
+    return(cached$value)
+  }
+  roots <- interval_auc_calc_params()
+  # auc_basis_families() already holds the named roots; only the others (the
+  # historical aliases and parameters registered with the same function) are
+  # searched here
+  families <- auc_basis_families()
+  families <- families[intersect(roots, names(families))]
+  other_roots <- setdiff(roots, names(families))
+  families <- c(families, stats::setNames(lapply(X = other_roots, FUN = get.parameter.deps), other_roots))
+  basis <- parameter_basis_aucs(families)
+  found <- sort(names(basis))
+  finite_only <- finite_interval_params(interval_aucs = FALSE)
+  value <-
+    vapply(
+      X = stats::setNames(nm = found),
+      FUN = interval_auc_base_param,
+      all_intervals = all_intervals,
+      finite_only = finite_only,
+      int_params = found,
+      FUN.VALUE = NA_character_
+    )
+  assign(
+    "interval_auc_params",
+    list(key = key, value = value),
+    envir = .PKNCAEnv
+  )
+  value
+}
+
+# Stop when any interval row with `end == Inf` requests an interval-AUC/AUMC
+# parameter or a parameter derived from one.
+assert_interval_auc_finite_end <- function(intervals) {
+  if (nrow(intervals) == 0 || !("end" %in% names(intervals))) {
+    return(invisible(intervals))
+  }
+  # as.numeric() drops units and difftime classes and gives POSIXct seconds,
+  # all of which keep Inf
+  inf_rows <- (as.numeric(pknca_interval_bound_number(intervals$end)) == Inf) %in% TRUE
+  if (!any(inf_rows)) {
+    return(invisible(intervals))
+  }
+  int_map <- interval_auc_params()
+  candidates <- intersect(names(intervals), names(int_map))
+  if (length(candidates) == 0) {
+    return(invisible(intervals))
+  }
+  offending <- character(0)
+  for (p in candidates) {
+    col <- intervals[[p]]
+    if (is.logical(col) && any(col[inf_rows] %in% TRUE)) {
+      offending <- c(offending, p)
+    }
+  }
+  if (length(offending) > 0) {
+    bases <- unname(int_map[offending])
+    lines <-
+      ifelse(
+        is.na(bases),
+        sprintf("  %s: give the interval a finite end", offending),
+        sprintf("  %s: use %s instead", offending, bases)
+      )
+    rlang::abort(
+      paste0(
+        "Interval AUC parameters cannot be used when `end` is `Inf`:\n",
+        paste(lines, collapse = "\n")
+      ),
+      class = "pknca_error_aucint_infinite_end"
     )
   }
   invisible(intervals)

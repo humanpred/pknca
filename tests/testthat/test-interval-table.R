@@ -910,18 +910,26 @@ test_that("an interval ending at infinity gets no parameter that needs a finite 
   expect_true("auclast" %in% single_infinite)
 })
 
-test_that("an interval clearance named in include is calculated for any dosing and interval end", {
+test_that("an interval clearance named in include is calculated for any dosing over a finite interval", {
   # The dosing classification decides what is offered, not what may be asked
-  # for by name, and the interval clearances do not need a finite end
+  # for by name.  At an infinite end an interval clearance would equal the
+  # clearance (cl.int.inf.obs is cl.inf.obs), so it needs a finite end.
   for (dosing in pknca_dosing()) {
-    for (end in c(24, Inf)) {
-      expect_no_warning(
-        ret <- pknca_interval_table(0, end, dosing = dosing, include = "cl.int.inf.obs")
-      )
-      expect_true(any(ret$cl.int.inf.obs), info = paste(dosing, end))
-    }
+    expect_no_warning(
+      ret <- pknca_interval_table(0, 24, dosing = dosing, include = "cl.int.inf.obs")
+    )
+    expect_true(any(ret$cl.int.inf.obs), info = dosing)
+    expect_warning(
+      ret <- pknca_interval_table(0, Inf, dosing = dosing, include = "cl.int.inf.obs"),
+      regexp = "need a finite interval end, so they are not given for an interval that ends at infinity: cl.int.inf.obs",
+      class = "pknca_warning_interval_include_finite_end"
+    )
+    expect_identical(ret$cl.int.inf.obs, rep(FALSE, nrow(ret)), info = dosing)
   }
   expect_true(
+    "cl.int.inf.obs" %in% params_of(pknca_interval_table(0, 24, dosing = "steady_state", route = "extravascular"))
+  )
+  expect_false(
     "cl.int.inf.obs" %in% params_of(pknca_interval_table(0, Inf, dosing = "steady_state", route = "extravascular"))
   )
 })

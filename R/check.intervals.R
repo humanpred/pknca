@@ -7,7 +7,11 @@
 #'
 #' `start` and `end` time must always be given as columns, and the `start` must
 #' be before the `end`.  Other columns define the parameters to be calculated
-#' and the groupings to apply the intervals to.
+#' and the groupings to apply the intervals to.  Interval AUC and AUMC
+#' parameters (`aucint.*`, `aumcint.*`, `aucivint.*`, `aumcivint.*`) and
+#' parameters derived from them require a finite `end`; requesting them with
+#' `end = Inf` is refused by [assert_intervals()] (via [PKNCAdata()],
+#' [set_intervals()], and [pk.nca()]) with `pknca_error_aucint_infinite_end`.
 #'
 #' Data are selected for calculation within an interval by the time of the
 #' measurement or dose: a row is included when its time is at or after `start`

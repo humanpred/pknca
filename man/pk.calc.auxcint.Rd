@@ -278,6 +278,16 @@ ends.  The extrapolation that was used is reported in the method (\code{PPANMETH
 column.
 }
 
+\section{Finite interval end in interval specifications}{
+In an interval specification checked by \code{\link[=assert_intervals]{assert_intervals()}} (via
+\code{\link[=PKNCAdata]{PKNCAdata()}}, \code{\link[=set_intervals]{set_intervals()}}, or \code{\link[=pk.nca]{pk.nca()}}), interval AUC and AUMC
+parameters (\verb{aucint.*}, \verb{aumcint.*}, \verb{aucivint.*}, \verb{aumcivint.*}) and
+parameters derived from them cannot be requested on a row whose \code{end} is
+\code{Inf} (\code{pknca_error_aucint_infinite_end}).  Use the matching non-interval
+parameter (\code{auclast}, \code{aucall}, \code{aucinf.obs}, \code{aucinf.pred}, \verb{auciv*}, and
+so on) for an infinite interval, or give the interval a finite \code{end}.
+}
+
 \section{The time origin of the AUMC}{
 The AUMC is weighted by the time since \code{start}, which is what \code{aumclast}
 gives for the interval's own data in \code{\link[=pk.nca]{pk.nca()}} (where times are relative to

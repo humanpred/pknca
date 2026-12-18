@@ -95,19 +95,31 @@ repeated_dose_on_single_dose_aucs <- function(params) {
   params[repeated_only & !(params %in% on_interval_auc)]
 }
 
+# Every registered parameter calculated by the function of one of
+# pknca_interval_auc_roots():  the roots, their historical aliases, and any
+# parameter registered with the same calculation function
+interval_auc_calc_params <- function() {
+  all_intervals <- get.interval.cols()
+  funs <- vapply(X = all_intervals, FUN = interval_col_fun, FUN.VALUE = NA_character_)
+  names(all_intervals)[funs %in% funs[pknca_interval_auc_roots()]]
+}
+
 # The parameters that need an interval with a finite end:  an average
 # concentration over an infinite interval is zero (and so is everything
 # calculated from one), and a repeated-dose parameter built on the single-dose
 # AUCs (see repeated_dose_on_single_dose_aucs()) describes a dosing interval.
-# The interval clearances are not among those, so one named for an interval
-# that ends at infinity is still calculated.
-finite_interval_params <- function() {
+#
+# `interval_aucs = TRUE` adds the interval AUCs and AUMCs and everything
+# calculated from them (see interval_auc_params()), which are refused at an
+# infinite end because there they equal the non-interval parameters.
+finite_interval_params <- function(interval_aucs = TRUE) {
   classification <- parameter_classification()
   params <- names(classification$concept)
   average <- params[classification$concept %in% "average_conc"]
   from_average <- unlist(lapply(X = average, FUN = get.parameter.deps))
   repeated_only <- repeated_dose_on_single_dose_aucs(params)
-  sort(unique(c(average, from_average, repeated_only)))
+  interval_auc <- if (interval_aucs) names(interval_auc_params()) else character()
+  sort(unique(c(average, from_average, repeated_only, interval_auc)))
 }
 
 # The imputation an interval needs, assuming it starts at a dose.  An interval
@@ -400,8 +412,10 @@ resolve_selection <- function(x, available, arg_name) {
 #'
 #'   An interval that ends at infinity gets no parameter that needs a finite
 #'   end:  no average concentration (which would be zero) or anything
-#'   calculated from one, and no parameter that applies only to repeated
-#'   dosing.
+#'   calculated from one, no parameter that applies only to repeated
+#'   dosing, and no interval AUC (`aucint.*`, `aumcint.*`, `aucivint.*`,
+#'   `aumcivint.*`) or anything calculated from one, which there would equal
+#'   the non-interval parameter (`aucint.inf.obs` is `aucinf.obs`).
 #' @seealso [pknca_parameter_table()] for how each parameter is classified,
 #'   [PKNCAdata()], and the vignette "Selection of Calculation Intervals"
 #' @examples

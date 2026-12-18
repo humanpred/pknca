@@ -116,12 +116,13 @@ interval_consistent_sets <- function() {
 }
 
 # The AUCs each parameter is calculated from (an AUC is calculated from
-# itself).  auc_basis_families() follows `depends`; a parameter that takes an
-# AUC through pknca_ref() (renal clearance) and the parameters calculated from
-# it are added by following every parameter's references until none is added.
-parameter_basis_aucs <- function() {
+# itself), for the AUC families given as a list named by the AUC of the
+# parameters found from it by get.parameter.deps().  auc_basis_families()
+# follows `depends`; a parameter that takes an AUC through pknca_ref() (renal
+# clearance) and the parameters calculated from it are added by following every
+# parameter's references until none is added.
+parameter_basis_aucs <- function(families = auc_basis_families()) {
   all_intervals <- get.interval.cols()
-  families <- auc_basis_families()
   ret <- list()
   for (root in names(families)) {
     for (p in families[[root]]) {
