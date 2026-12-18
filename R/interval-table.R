@@ -51,15 +51,28 @@ auc_basis_families <- function() {
 # Every AUC and AUMC a parameter could be built on.  A parameter downstream of
 # one of these is only offered when that one was chosen; a parameter downstream
 # of none of them is offered whatever the basis.
+#
+# They are the areas (unit type "auc" or "aumc") of the whole profile (to the
+# last measurement, to the last time, or to infinity) or of an interval, with
+# or without the IV back-extrapolation, under their current names.  The unit
+# type leaves out the standard errors, degrees of freedom and dose-normalized
+# forms, and the name the sparse and partial areas.
 pknca_auc_roots <- function() {
-  ret <-
-    c(
-      "auclast", "aucall", "aucinf.obs", "aucinf.pred",
-      "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
-      "aucivlast", "aucivall", "aucivinf.obs", "aucivinf.pred",
-      "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred"
+  all_intervals <- get.interval.cols()
+  current <-
+    setdiff(names(all_intervals), names(parameter_renames(all_intervals)))
+  unit_type <-
+    vapply(
+      X = all_intervals[current],
+      FUN = getElement,
+      name = "unit_type",
+      FUN.VALUE = ""
     )
-  intersect(c(ret, sub("^auc", "aumc", ret)), names(get.interval.cols()))
+  grep(
+    x = current[unit_type %in% c("auc", "aumc")],
+    pattern = "^aum?c(iv)?(last|all|inf\\.(obs|pred)|int\\.[a-z.]+)$",
+    value = TRUE
+  )
 }
 
 # The interval AUCs and AUMCs among pknca_auc_roots():  the ones that
