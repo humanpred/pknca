@@ -768,8 +768,8 @@ analysis that relied on the generated intervals:
   "the condition has length > 1"; a negative `duration.dose` is now an error;
   and the new `time.dose` argument (default 0) locates the end of an infusion
   that starts after the interval start, as `time.dose + duration.dose`.
-  Because it now uses the dose time, `ceoi` requires the dose time, so data without dose times
-  no longer get `ceoi`.
+  Because it now uses the dose time, `ceoi` requires the dose time, so data
+  without dose times no longer get `ceoi`.
 
 * `pk.tss()` and `pk.tss.monoexponential()` no longer stop with "subscript out
   of bounds" when the population model with a Tss by treatment has the lowest
