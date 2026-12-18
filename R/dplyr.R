@@ -27,19 +27,19 @@ dplyr::ungroup
 #' @export
 dplyr::mutate
 
-join_maker_PKNCA <- function(join_fun, verb) {
+join_maker_PKNCA <- function(join_fun) {
   function(x, y, by = NULL, copy = FALSE, suffix = c(".x", ".y"), ..., keep = FALSE) { # nocov start
     dataname <- getDataName(x)
     ret <- x
     ret[[dataname]] <- join_fun(x=x[[dataname]], y=y, by = by, copy = copy, suffix = suffix, ..., keep = keep)
-    mark_provenance_modified(ret, x, verb)
+    ret
   } # nocov end
 }
 filter_PKNCA <- function(.data, ..., .by = NULL, .preserve=FALSE) {
   dataname <- getDataName(.data)
   ret <- .data
   ret[[dataname]] <- dplyr::filter(.data[[dataname]], ..., .by = {{ .by }}, .preserve=.preserve)
-  mark_provenance_modified(ret, .data, "filtered")
+  ret
 }
 
 # Columns that the expressions of a dplyr verb name and that the table has.
@@ -139,25 +139,25 @@ filter_PKNCAresults <- function(.data, ..., .by = NULL, .preserve=FALSE) {
       ret$data$intervals <- filter_results_slot(intervals, keep)
     }
   }
-  mark_provenance_modified(ret, .data, "filtered")
+  ret
 }
 mutate_PKNCA <- function(.data, ...) {
   dataname <- getDataName(.data)
   ret <- .data
   ret[[dataname]] <- dplyr::mutate(.data[[dataname]], ...)
-  mark_provenance_modified(ret, .data, "mutated")
+  ret
 }
 group_by_PKNCA <- function(.data, ..., .add = FALSE, .drop = dplyr::group_by_drop_default(.data)) {
   dataname <- getDataName(.data)
   ret <- .data
   ret[[dataname]] <- dplyr::group_by(.data[[dataname]], ..., .add = FALSE, .drop = .drop)
-  mark_provenance_modified(ret, .data, "grouped")
+  ret
 }
 ungroup_PKNCA <- function(x, ...) {
   dataname <- getDataName(x)
   ret <- x
   ret[[dataname]] <- dplyr::ungroup(x[[dataname]], ...)
-  mark_provenance_modified(ret, x, "ungrouped")
+  ret
 }
 
 #' dplyr joins for PKNCA
@@ -165,42 +165,42 @@ ungroup_PKNCA <- function(x, ...) {
 #' @inheritParams dplyr::inner_join
 #' @family dplyr verbs
 #' @export
-inner_join.PKNCAresults <- join_maker_PKNCA(dplyr::inner_join, "inner-joined")
+inner_join.PKNCAresults <- join_maker_PKNCA(dplyr::inner_join)
 #' @rdname inner_join.PKNCAresults
 #' @export
-left_join.PKNCAresults <- join_maker_PKNCA(dplyr::left_join, "left-joined")
+left_join.PKNCAresults <- join_maker_PKNCA(dplyr::left_join)
 #' @rdname inner_join.PKNCAresults
 #' @export
-right_join.PKNCAresults <- join_maker_PKNCA(dplyr::right_join, "right-joined")
+right_join.PKNCAresults <- join_maker_PKNCA(dplyr::right_join)
 #' @rdname inner_join.PKNCAresults
 #' @export
-full_join.PKNCAresults <- join_maker_PKNCA(dplyr::full_join, "full-joined")
+full_join.PKNCAresults <- join_maker_PKNCA(dplyr::full_join)
 
 #' @rdname inner_join.PKNCAresults
 #' @export
-inner_join.PKNCAconc <- join_maker_PKNCA(dplyr::inner_join, "inner-joined")
+inner_join.PKNCAconc <- join_maker_PKNCA(dplyr::inner_join)
 #' @rdname inner_join.PKNCAresults
 #' @export
-left_join.PKNCAconc <- join_maker_PKNCA(dplyr::left_join, "left-joined")
+left_join.PKNCAconc <- join_maker_PKNCA(dplyr::left_join)
 #' @rdname inner_join.PKNCAresults
 #' @export
-right_join.PKNCAconc <- join_maker_PKNCA(dplyr::right_join, "right-joined")
+right_join.PKNCAconc <- join_maker_PKNCA(dplyr::right_join)
 #' @rdname inner_join.PKNCAresults
 #' @export
-full_join.PKNCAconc <- join_maker_PKNCA(dplyr::full_join, "full-joined")
+full_join.PKNCAconc <- join_maker_PKNCA(dplyr::full_join)
 
 #' @rdname inner_join.PKNCAresults
 #' @export
-inner_join.PKNCAdose <- join_maker_PKNCA(dplyr::inner_join, "inner-joined")
+inner_join.PKNCAdose <- join_maker_PKNCA(dplyr::inner_join)
 #' @rdname inner_join.PKNCAresults
 #' @export
-left_join.PKNCAdose <- join_maker_PKNCA(dplyr::left_join, "left-joined")
+left_join.PKNCAdose <- join_maker_PKNCA(dplyr::left_join)
 #' @rdname inner_join.PKNCAresults
 #' @export
-right_join.PKNCAdose <- join_maker_PKNCA(dplyr::right_join, "right-joined")
+right_join.PKNCAdose <- join_maker_PKNCA(dplyr::right_join)
 #' @rdname inner_join.PKNCAresults
 #' @export
-full_join.PKNCAdose <- join_maker_PKNCA(dplyr::full_join, "full-joined")
+full_join.PKNCAdose <- join_maker_PKNCA(dplyr::full_join)
 
 #' dplyr filtering for PKNCA
 #'
@@ -232,14 +232,9 @@ full_join.PKNCAdose <- join_maker_PKNCA(dplyr::full_join, "full-joined")
 #' data were not filtered.  The columns `start` and `end` belong to the result
 #' table, so a filter on them leaves the data unchanged.
 #'
-#' `mutate()` and the joins change only the result table; assigning into the
-#' object directly is the caller's responsibility and is not tracked.
-#'
-#' A `PKNCAresults` object that a PKNCA dplyr verb changes (`filter()`,
-#' `mutate()`, `group_by()`, `ungroup()`, and the joins) no longer matches the
-#' hash that [checkProvenance()] verifies: the hash is replaced by a marker such
-#' as `"filtered from <hash>"` and [checkProvenance()] returns `FALSE`.  A call
-#' that leaves the object identical keeps its provenance.
+#' `mutate()` and the joins change only the result table.  Modifying a
+#' `PKNCAresults` object with a dplyr verb leaves its provenance as the record
+#' of the session that created the object.
 #'
 #' @inheritParams dplyr::filter
 #' @family dplyr verbs

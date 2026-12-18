@@ -217,15 +217,10 @@ remains of the engine is a set of smaller items, each 10% or less.  Ranked:
    remains its own pull request and now clearly leads the ranking.
 2. **Provenance is a visible fixed cost per `pk.nca()` call (new)**.
    `addProvenance()` runs `utils::sessionInfo()` (which reads DESCRIPTION
-   metadata for attached packages — the `gzfile`/`file.exists` samples) and
-   `digest::digest(as.character(object), serialize = FALSE)` (the
-   `as.character.default`/`deparse` samples, converting the whole results
-   frame to character).  Together ~5% of A and B and ~9% of C; the share
-   grows as everything else shrinks and is largest for small or repeated
-   calls.  Possible fixes: memoize `sessionInfo()` per session, or hash a
-   faster serialization of the object.  Changing the hash input changes the
-   stored hash, which affects `checkProvenance()` on previously saved
-   results — a compatibility decision for the maintainer, not a drive-by.
+   metadata for attached packages — the `gzfile`/`file.exists` samples).
+   Provenance carries no hash (`checkProvenance()` is defunct), so the
+   `digest::digest(as.character(object))` cost measured here is gone; what
+   remains is `sessionInfo()`, which could be memoized per session.
 3. **Sort each group's concentration data once, not once per interval
    (new)**.  `pk.nca.intervals()` re-sorts the interval's subset
    (`conc_data_interval[order(conc_data_interval$time), ]`) inside the

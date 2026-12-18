@@ -213,7 +213,6 @@ test_that("exclude.default", {
   # Check exclusion for PKNCAresults class
   result_obj_not_1 <- result_obj
   result_obj_not_1$result$exclude[result_obj_not_1$result$ID == 1] <- "Not 1"
-  result_obj_not_1 <- set_provenance_marker(result_obj_not_1, "excluded", result_obj)
   expect_equal(
     exclude(result_obj, reason="Not 1", FUN=function(x, ...) x$ID == 1),
     result_obj_not_1,
@@ -510,7 +509,7 @@ exclude_default_main <- function(object, reason, mask, FUN) {
   }
   ret_object <- object
   ret_object[[dataname]][,object$columns$exclude] <- ret
-  mark_provenance_modified(ret_object, object, "excluded")
+  ret_object
 }
 
 test_that("exclude() gives the same result as the grouped dplyr::mutate() it replaced", {

@@ -25,11 +25,3 @@ make_part_results <- function(dose_groups = c("part", "ID"), intervals_part = TR
   )
   pk.nca(PKNCAdata(my_conc, my_dose, intervals = intervals))
 }
-
-# The provenance of `expected` as it should be after an operation named by
-# `verb` was applied to `original`
-set_provenance_marker <- function(expected, verb, original) {
-  attr(expected, "provenance")$hash <-
-    paste(verb, "from", attr(original, "provenance", exact = TRUE)$hash)
-  expected
-}
