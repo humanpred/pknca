@@ -195,3 +195,15 @@ Both `pk_nca_secondary()` (during `pk.nca()`) and `exclude()` (post-hoc) share t
 - **Shared reference-exclusion helpers.**  `secondary_ref_label()` formats the reference interval relative to the requesting interval (shared with `secondary_ppanmeth()`).  `secondary_format_ref_exclude()` splits `"; "`-joined exclusion reasons and prefixes each with `"Reference <param> (<label>): "`.  `secondary_ref_exclusions()` looks up each referenced parameter in `results` via `secondary_lookup()` and returns the formatted reasons.
 - **Recorded links.**  When `pk_nca_secondary()` resolves a secondary parameter against its reference interval (explicitly linked, automatically derived, `ref_vary`, or `frac_unbound`), it records the resolved link metadata (`param`, `own_group`, `own_start`, `own_end`, `ref_group`, `ref_start`, `ref_end`, `ref_targets`, `ref_label`, `group_cols`) on the returned results and `PKNCAresults()` stores it in `secondary_links` when non-empty.  `PKNCAresults` objects without secondary parameters keep their exact existing structure (`c("result", "data", "columns")`).
 - **Post-hoc propagation.**  At the end of `exclude.default()` on a `PKNCAresults` object (before `mark_provenance_modified()`), `propagate_secondary_exclusions()` iterates over `secondary_links` to a fixed point, merges reference exclusions via `combine_exclude_reasons()`, and leaves results unchanged when no new exclusion applies.
+
+## 12. Sparse Vz uses lambda.z from the mean profile
+
+### Decision and reason
+
+`vz.sparse.last` calculates $V_{z,\text{sparse,last}} = CL_{\text{sparse,last}} / \lambda_z$ using `lambda.z` fitted on the sparse arithmetic-mean profile, matching its registered formula and its unified replacement `vz.last`.  Mapping `lambda.z` to `kel.sparse.last` (`1 / mrt.sparse.last`) would make `vz.sparse.last` numerically identical to `vss.sparse.last` (`cl.sparse.last * mrt.sparse.last`) and disconnect it from half-life estimation and half-life exclusion rules.
+
+### Behaviour
+
+- **Registration.**  In `R/pk.calc.simple.R`, `add.interval.col("vz.sparse.last", ...)` maps `formalsmap_sparse = list(cl = "cl.sparse.last")` (leaving `pk.calc.vz()`'s `lambda.z` formal mapped to `"lambda.z"`) and declares `depends = c("cl.sparse.last", "lambda.z")`.
+- **Calculation and exclusions.**  On sparse data, `lambda.z` is fitted on the arithmetic-mean profile via `pk.calc.half.life()`, so `vz.sparse.last` equals `cl.sparse.last / lambda.z` (and matches `vz.last`), is `NA` whenever `lambda.z` cannot be estimated, inherits exclusions set on `lambda.z`, and belongs to `get.parameter.deps("half.life")` and `exclude_nca_halflife_affected_parameters()` so half-life QC exclusion rules reach it.
+- **Deprecation warning.**  Because all eleven deprecated sparse parameter names produce the same values as their unified replacements, `warn_deprecated_sparse_parameters()` in `R/sparse.R` emits no value-change note for `vz.sparse.last`.

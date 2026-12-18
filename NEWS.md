@@ -255,21 +255,19 @@ the dosing including dose amount and route.
   `mrt.sparse.last`, `kel.sparse.last`, `vss.sparse.last`, and `vz.sparse.last`
   -- are deprecated.  Only the first three were in a release (PKNCA 0.12.1 and
   earlier); the other eight were added during this development version and are
-  deprecated before their first release.  They still calculate and still give
-  the values they always gave, warning once per session with the unified name to
-  use instead; the old names keep working.  The
-  functions behind them (`pk.calc.sparse_auclast()`, `var_sparse_auc()`,
-  `cov_holder()`, and the rest) are not deprecated:  they are what the unified
-  estimators call.
+  deprecated before their first release.  They still calculate and give the
+  same values as their unified replacements, warning once per session with the
+  unified name to use instead; the old names keep working.  The functions
+  behind them (`pk.calc.sparse_auclast()`, `var_sparse_auc()`, `cov_holder()`,
+  and the rest) are not deprecated:  they are what the unified estimators call.
 
-* `vz.last` on sparse data is not the same quantity as the deprecated
-  `vz.sparse.last`.  `vz.sparse.last` divided the clearance by `1/MRT`, which
-  made Vz numerically identical to Vss; `vz.last` divides by the `lambda.z`
-  fitted on the arithmetic-mean profile, which is the standard toxicokinetic
-  approach and is `NA` when the mean profile has too few points after its peak
-  to fit one.  Re-run any comparison that used `vz.sparse.last`.  The other ten
-  replacements give unchanged values -- `kel.last`, like the rest of PKNCA's
-  `kel` family, is `1/MRT`, so it matches `kel.sparse.last`; ask for
+* On sparse data, both `vz.last` and the deprecated `vz.sparse.last` divide
+  sparse clearance by the `lambda.z` fitted on the arithmetic-mean profile (the
+  standard toxicokinetic approach, returning `NA` when the mean profile has too
+  few points after its peak to fit one, and excluded by half-life exclusion
+  rules) rather than by `1/MRT`.  All eleven deprecated sparse parameter names
+  therefore match their unified replacements -- `kel.last`, like the rest of
+  PKNCA's `kel` family, is `1/MRT`, so it matches `kel.sparse.last`; ask for
   `lambda.z` for the terminal rate constant itself.
 
 * The `.dose` interval parameters (`aucint.last.dose`, `aumcint.inf.pred.dose`,
