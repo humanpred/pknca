@@ -544,6 +544,28 @@ apply_r_squared_factor_options <- function(options = list(),
     x
   },
 
+  adj.tobit.residual.factor = function(x, default = FALSE, description = FALSE) {
+    if (description)
+      return(paste(
+        "During the calculation of lambda.z with hl_method = \"tobit\", all",
+        "candidate windows with a selection criterion within",
+        "adj.tobit.residual.factor of the best (minimum) criterion over all",
+        "candidates are considered acceptable; among those with lambda.z > 0,",
+        "the window using the most points is selected.  The allowance is",
+        "additive on the criterion scale (log-concentration SD units).",
+        "The default, 0, selects only windows matching the exact minimum",
+        "criterion."))
+    if (default)
+      return(0)
+    checkmate::assert_number(
+      x,
+      lower = 0,
+      finite = TRUE,
+      .var.name = "adj.tobit.residual.factor"
+    )
+    x
+  },
+
   tobit_n_points_penalty = function(x, default = FALSE, description = FALSE) {
     if (description)
       return(paste(
