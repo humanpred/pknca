@@ -563,23 +563,35 @@ add.interval.col("thalf.eff.iv.all",
 #' @param aucinf the area under the curve from time 0 to infinity
 #' @returns The numeric value of the AUC percent extrapolated, or `NA_real_`
 #'   if `aucinf` or `auclast` is `NA` or `aucinf` is zero (a negative value is
-#'   calculated, with a warning).  A result of length one that is `NA` because of missing or unusable data
-#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
+#'   calculated, with a warning).  A scalar argument is recycled to the length
+#'   of the other; two arguments of different lengths, both longer than one,
+#'   are an error, and an empty argument gives an empty result.  A result of
+#'   length one that is `NA` because of missing or unusable data has the
+#'   reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @family Half-life and elimination
 #' @export
 pk.calc.aucpext <- function(auclast, aucinf) {
-  scalar_auclast <- length(auclast) == 1
-  scalar_aucinf <- length(aucinf) == 1
-  if (scalar_auclast || scalar_aucinf) {
-    # no length checking needs to occur
-  } else if ((!scalar_auclast && !scalar_aucinf) &&
-             length(auclast) != length(aucinf)) {
+  len_auclast <- length(auclast)
+  len_aucinf <- length(aucinf)
+  if (len_auclast != 1L && len_aucinf != 1L && len_auclast != len_aucinf) {
     rlang::abort(
       "auclast and aucinf must either be a scalar or the same length.",
       class = "pknca_error_auclast_aucinf_length"
     )
   }
-  ret <- rep(NA_real_, max(c(length(auclast), length(aucinf))))
+  n <-
+    if (len_auclast == 0L || len_aucinf == 0L) {
+      0L
+    } else {
+      max(len_auclast, len_aucinf)
+    }
+  if (len_auclast != n) {
+    auclast <- rep(auclast, length.out = n)
+  }
+  if (len_aucinf != n) {
+    aucinf <- rep(aucinf, length.out = n)
+  }
+  ret <- rep(NA_real_, n)
   mask_na <-
     is.na(auclast) |
     is.na(aucinf)
