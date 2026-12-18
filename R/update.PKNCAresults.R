@@ -290,6 +290,10 @@ combine_updated_results <- function(old_df, new_df) {
   shared_cols <- intersect(names(old_df), names(new_df))
   unified <- unify_factor_join_keys(old_df, new_df, by = shared_cols)
   combined <- dplyr::bind_rows(unified$x, unified$y)
+  # The recalculated rows have the columns of a full pk.nca() on the new data,
+  # so their order leads.  When the retained rows have every column of the
+  # recalculated rows and more (a column the new data no longer gives), the
+  # retained rows' order, which bind_rows() keeps, places those columns.
   new_is_strict_subset <-
     all(names(new_df) %in% names(old_df)) &&
     !all(names(old_df) %in% names(new_df))
