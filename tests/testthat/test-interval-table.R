@@ -588,6 +588,63 @@ test_that("a first dose calculates its AUC with the half-life that it does not r
   )
 })
 
+test_that("a failed half-life fit at a first dose is visible in as.data.frame and warnings, not summary", {
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2, 4), conc = c(0, 5, 8, 9))
+  d_dose <- data.frame(subject = 1, time = c(0, 24), dose = 1)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  o_data_fd <- PKNCAdata(o_conc, o_dose, intervals = pknca_interval_table(0, 24, dosing = "first_dose"))
+  expect_warning(
+    o_result_fd <- pk.nca(o_data_fd),
+    regexp = "Too few points for half-life calculation \\(min\\.hl\\.points=3 with only 0 points\\)"
+  )
+  res_fd <- as.data.frame(o_result_fd)
+  auc_row <- res_fd[res_fd$PPTESTCD == "aucint.inf.obs", ]
+  expect_equal(auc_row$PPORRES, 26)
+  expect_equal(
+    auc_row$PPANMETH,
+    paste(
+      "Imputation: start_predose_conc0.",
+      "AUC: lin up/log down.",
+      "Interpolation: dose-aware.",
+      "Extrapolation: AUCall (half-life not estimable)"
+    )
+  )
+  hl_row <- res_fd[res_fd$PPTESTCD == "half.life", ]
+  expect_equal(hl_row$PPORRES, NA_real_)
+  expect_equal(
+    hl_row$exclude,
+    "Too few points for half-life calculation (min.hl.points=3 with only 0 points)"
+  )
+  sum_fd <- summary(o_result_fd)
+  expect_equal(
+    names(sum_fd),
+    c("start", "end", "N", "cmax", "tmax", "count.conc", "aucint.inf.obs")
+  )
+  expect_equal(
+    as.data.frame(sum_fd),
+    data.frame(
+      start = 0, end = 24, N = "1", cmax = "9.00", tmax = "4.00",
+      count.conc = "4.00", aucint.inf.obs = "26.0"
+    ),
+    ignore_attr = "caption"
+  )
+
+  # With dosing = "multiple", half.life and ctrough are requested and appear as NC
+  o_data_md <- PKNCAdata(o_conc, o_dose, intervals = pknca_interval_table(0, 24, dosing = "multiple"))
+  expect_warning(
+    o_result_md <- pk.nca(o_data_md),
+    regexp = "Too few points for half-life calculation \\(min\\.hl\\.points=3 with only 0 points\\)"
+  )
+  sum_md <- summary(o_result_md)
+  expect_equal(
+    names(sum_md),
+    c("start", "end", "N", "cmax", "tmax", "ctrough", "count.conc", "half.life", "aucint.inf.obs")
+  )
+  expect_equal(sum_md$half.life, "NC")
+  expect_equal(sum_md$ctrough, "NC")
+})
+
 test_that("a first interval of data that start partway through a regimen uses the predose sample", {
   # The first dose in the data is not the first of the regimen:  the
   # concentration before it is not zero, and the imputation carries it to the
@@ -601,6 +658,8 @@ test_that("a first interval of data that start partway through a regimen uses th
   expect_equal(first$end, 24)
   expect_equal(first$impute, "start_predose_conc0")
   expect_true(first$aucint.inf.obs)
+  expect_false(first$ctrough)
+  expect_false(first$half.life)
   res <- as.data.frame(suppressWarnings(pk.nca(o_data)))
   auc_generated <- res$PPORRES[res$start == 0 & res$PPTESTCD == "aucint.inf.obs"]
   o_data_predose <-
@@ -705,6 +764,59 @@ test_that("auc_type = \"all\" with the common tier gives the AUCall counterparts
   expect_true(
     all(c("aucall", "auclast") %in% params_of_all(pknca_interval_table(0, 24, auc_type = "all", include = "auclast")))
   )
+})
+
+test_that("first_dose at tier = \"all\" contains none of the half-life family", {
+  # The half-life family is what its non-propagating first-dose exclusion
+  # covers
+  hl_family <- dosing_reported_with("half.life", get.interval.cols())
+  expect_true(
+    all(c("half.life", "lambda.z", "r.squared", "adj.r.squared", "span.ratio", "clast.pred", "clast.pred.dn") %in% hl_family)
+  )
+  offered <- params_of_all(pknca_interval_table(0, 24, tier = "all", dosing = "first_dose"))
+  expect_equal(intersect(offered, hl_family), character())
+})
+
+test_that("auc_type = \"all\" handles exclude, tier = \"all\", interval collections, and infinite ends", {
+  # Excluding aucint.all on a repeated dose drops it and leaves the default set
+  for (dosing in c("first_dose", "multiple", "steady_state")) {
+    ret_excl <- pknca_interval_table(0, 24, dosing = dosing, auc_type = "all", exclude = "aucint.all")
+    ret_last <- pknca_interval_table(0, 24, dosing = dosing, auc_type = "last")
+    expect_false("aucint.all" %in% params_of_all(ret_excl), info = dosing)
+    expect_equal(ret_excl, ret_last, info = dosing)
+  }
+  # At tier = "all", no parameter column is duplicated and no parameter is
+  # requested on more than one row
+  for (dosing in pknca_dosing()) {
+    tbl <- pknca_interval_table(0, 24, dosing = dosing, tier = "all", auc_type = "all")
+    expect_equal(anyDuplicated(names(tbl)), 0L, info = dosing)
+    param_cols <- setdiff(intersect(names(tbl), names(get.interval.cols())), c("start", "end"))
+    expect_true(all(colSums(tbl[, param_cols, drop = FALSE] == TRUE) <= 1L), info = dosing)
+    offered <- params_of_all(tbl)
+    if (dosing == "single") {
+      expect_true("aucall" %in% offered, info = dosing)
+      expect_false("auclast" %in% offered, info = dosing)
+    } else {
+      expect_true("aucint.all" %in% offered, info = dosing)
+      expect_false("aucint.last" %in% offered, info = dosing)
+    }
+  }
+  # Interval sample type (urine/feces) has no AUC basis, at either tier
+  for (dosing in pknca_dosing()) {
+    for (tier in c("common", "all")) {
+      expect_equal(
+        pknca_interval_table(0, 24, dosing = dosing, sample_type = "interval", tier = tier, auc_type = "all"),
+        pknca_interval_table(0, 24, dosing = dosing, sample_type = "interval", tier = tier, auc_type = "last"),
+        info = paste(dosing, tier)
+      )
+    }
+  }
+  # Infinite end (a single dose; a dosing interval has a finite end):  aucall
+  # takes the place of auclast
+  single_inf_last <- params_of_all(pknca_interval_table(0, Inf, dosing = "single", auc_type = "last"))
+  single_inf_all <- params_of_all(pknca_interval_table(0, Inf, dosing = "single", auc_type = "all"))
+  expect_equal(setdiff(single_inf_all, single_inf_last), "aucall")
+  expect_equal(setdiff(single_inf_last, single_inf_all), "auclast")
 })
 
 test_that("clast_type = \"pred\" gives the predicted twins of the observed parameters", {
@@ -851,6 +963,21 @@ test_that("a parameter included by name but dropped at an infinite end is said t
   # The same request with a finite end gives them, silently
   expect_no_warning(ret_finite <- pknca_interval_table(0, 24, include = c("cav", "ctrough")))
   expect_true(any(ret_finite$cav) && any(ret_finite$ctrough))
+  # A concept expands to what the context offers: half_life adds nothing for a
+  # first dose, while naming half.life adds it; average_conc at an infinite end
+  # warns naming the context parameters that were dropped
+  expect_no_warning(
+    ret_concept <- pknca_interval_table(0, 24, dosing = "first_dose", include = "half_life")
+  )
+  expect_equal(ret_concept, pknca_interval_table(0, 24, dosing = "first_dose"))
+  ret_named <- pknca_interval_table(0, 24, dosing = "first_dose", include = "half.life")
+  expect_equal(setdiff(params_of_all(ret_named), params_of_all(ret_concept)), "half.life")
+  expect_warning(
+    ret_avg_inf <- pknca_interval_table(0, Inf, include = "average_conc"),
+    regexp = "need a finite interval end, so they are not given for an interval that ends at infinity: cav\\.last, cav\\.last\\.dn",
+    class = "pknca_warning_interval_include_finite_end"
+  )
+  expect_equal(ret_avg_inf, pknca_interval_table(0, Inf))
 })
 
 test_that("a chain of imputation methods excludes what any of its methods excludes", {
