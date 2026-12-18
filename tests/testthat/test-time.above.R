@@ -420,3 +420,10 @@ test_that("time above with check = FALSE skips a missing concentration", {
     2 + 1 / 6
   )
 })
+
+test_that("time above counts a fall to a negative concentration", {
+  expect_equal(
+    suppressWarnings(pk.calc.time_above(c(3, -1), c(23, 26), conc_above = 2, method = "lin up/log down")),
+    (3 - 2) / 4 * 3
+  )
+})

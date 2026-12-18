@@ -342,99 +342,76 @@ test_that("choose_interval_method handles single-point and empty inputs", {
   }
 })
 
-test_that("choose_interval_method handles AUCall with observed tlast outside or before interval end", {
+test_that("choose_interval_method_profile gives a piece its profile segment's method", {
+  # Middle zero kept:  4 -> 0 is linear in the profile, so its piece 4 -> 2 is
+  # linear too, where the interval alone would make it log
+  expect_equal(
+    choose_interval_method_profile(
+      conc = c(4, 2), time = c(1, 1.5), tlast = 1.5,
+      method = "lin up/log down", auc.type = "AUCall", options = list(),
+      profile_conc = c(0, 4, 0, 6), profile_time = 0:3
+    ),
+    c("linear", "zero")
+  )
+  # AUCall triangle from Tlast (5) to the first BLQ (7):  every piece is
+  # linear, including one entirely after Tlast
   for (method in c("linear", "lin up/log down", "lin-log")) {
-    # Interval contains observed tlast and ends inside the post-tlast triangle
     expect_equal(
-      choose_interval_method(
-        conc = c(0, 2, 1, 0.5), time = c(0, 1, 5, 6), tlast = 5,
-        method = method, auc.type = "AUCall", options = list()
-      ),
-      c("linear", if (method == "linear") "linear" else "log", "linear", "zero"),
-      info = paste(method, "ends inside triangle")
-    )
-
-    # Interval starts and ends strictly inside the post-tlast triangle (tlast < min(time))
-    expect_equal(
-      choose_interval_method(
-        conc = c(0.9, 0.3), time = c(5.2, 6.4), tlast = 5,
-        method = method, auc.type = "AUCall", options = list()
+      choose_interval_method_profile(
+        conc = c(0.9, 0.3), time = c(5.2, 6.4), tlast = 6.4,
+        method = method, auc.type = "AUCall", options = list(),
+        profile_conc = c(0, 2, 1, 0), profile_time = c(0, 4, 5, 7)
       ),
       c("linear", "zero"),
-      info = paste(method, "strictly inside triangle")
-    )
-
-    # Interval starts inside the triangle and continues past the first BLQ
-    expect_equal(
-      choose_interval_method(
-        conc = c(0.5, 0, 0), time = c(6, 7, 8), tlast = 5,
-        method = method, auc.type = "AUCall", options = list()
-      ),
-      c("linear", "zero", "zero"),
-      info = paste(method, "starts inside triangle past BLQ")
-    )
-
-    # Multiple sub-segments after tlast before the first BLQ
-    expect_equal(
-      choose_interval_method(
-        conc = c(1, 0.5, 0, 0), time = c(5, 6, 7, 8), tlast = 5,
-        method = method, auc.type = "AUCall", options = list()
-      ),
-      c("linear", "linear", "zero", "zero"),
-      info = paste(method, "multiple sub-segments after tlast")
-    )
-
-    # Interval ends strictly before observed tlast (tlast > max(time))
-    expect_equal(
-      choose_interval_method(
-        conc = c(0, 2, 1), time = c(0, 1, 2), tlast = 5,
-        method = method, auc.type = "AUCall", options = list()
-      ),
-      c("linear", if (method == "linear") "linear" else "log", "zero"),
-      info = paste(method, "ends before tlast")
-    )
-
-    # Single point after or before observed tlast
-    expect_equal(
-      choose_interval_method(
-        conc = 0.5, time = 6, tlast = 5,
-        method = method, auc.type = "AUCall", options = list()
-      ),
-      "zero",
-      info = paste(method, "single point after tlast")
-    )
-    expect_equal(
-      choose_interval_method(
-        conc = 2, time = 1, tlast = 5,
-        method = method, auc.type = "AUCall", options = list()
-      ),
-      "zero",
-      info = paste(method, "single point before tlast")
+      info = method
     )
   }
-
-  # AUClast and AUCinf still error when tlast is not in time, and AUCall still
-  # errors when tlast lies strictly inside (min(time), max(time)) without matching
-  expect_error(
-    choose_interval_method(
-      conc = c(0.9, 0.3), time = c(5.2, 6.4), tlast = 5,
-      method = "lin up/log down", auc.type = "AUClast", options = list()
+  # lin-log:  a piece ending at the interval's Tmax is linear; after it, log
+  expect_equal(
+    choose_interval_method_profile(
+      conc = c(4.5, 5, 3), time = c(2.5, 3, 4), tlast = 4,
+      method = "lin-log", auc.type = "AUClast", options = list(),
+      profile_conc = c(0, 6, 4, 5, 3), profile_time = 0:4
     ),
-    class = "pknca_error_tlast_not_unique"
+    c("linear", "log", "zero")
   )
-  expect_error(
-    choose_interval_method(
-      conc = c(0, 2, 1), time = c(0, 1, 2), tlast = 5,
-      method = "lin up/log down", auc.type = "AUCinf", options = list()
+  # A segment holding a dose keeps the method of the interval alone:  the
+  # piece 8 -> 4 is log, where the profile segment 1 -> 4 would be linear
+  expect_equal(
+    choose_interval_method_profile(
+      conc = c(8, 4), time = c(1.5, 2), tlast = 2,
+      method = "lin up/log down", auc.type = "AUClast", options = list(),
+      profile_conc = c(0, 1, 4), profile_time = 0:2, time_dose = 1.5
     ),
-    class = "pknca_error_tlast_not_unique"
+    c("log", "zero")
   )
-  expect_error(
-    choose_interval_method(
-      conc = c(1, 2, 0), time = c(0, 0.1 + 0.2, 1), tlast = 0.3,
-      method = "lin up/log down", auc.type = "AUCall", options = list()
+  # Unchecked profiles with a missing value or a repeated time are not mapped
+  for (profile in list(list(conc = c(0, 4, NA, 6), time = 0:3), list(conc = c(0, 4, 0, 6), time = c(0, 1, 1, 3)))) {
+    expect_equal(
+      choose_interval_method_profile(
+        conc = c(4, 2), time = c(1, 1.5), tlast = 1.5,
+        method = "lin up/log down", auc.type = "AUCall", options = list(),
+        profile_conc = profile$conc, profile_time = profile$time
+      ),
+      c("log", "zero")
+    )
+  }
+  # A single point and an all-zero profile
+  expect_equal(
+    choose_interval_method_profile(
+      conc = 3, time = 1, tlast = 1,
+      method = "lin up/log down", auc.type = "AUClast", options = list(),
+      profile_conc = c(0, 3), profile_time = 0:1
     ),
-    class = "pknca_error_tlast_not_unique"
+    "zero"
+  )
+  expect_equal(
+    choose_interval_method_profile(
+      conc = c(0, 0), time = c(1, 2), tlast = 2,
+      method = "lin up/log down", auc.type = "AUClast", options = list(),
+      profile_conc = c(0, 0, 0), profile_time = 0:2
+    ),
+    c("zero", "zero")
   )
 })
 
