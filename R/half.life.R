@@ -1306,7 +1306,11 @@ add.interval.col("half.life",
                  tier = "common",
                  # A half-life fitted within the first dosing interval is
                  # usually of low quality (a low span ratio, for example), so
-                 # it is not reported there; aucint.inf.obs still uses it
+                 # it is not reported there; aucint.inf.obs still uses it.
+                 # When the half-life cannot be estimated for a first dose, the
+                 # failure appears only in as.data.frame() (with its exclude
+                 # reason) and in the warning from pk.nca(), not in summary(),
+                 # and aucint.inf.obs extrapolates with the AUCall tail.
                  selection = list(
                    dosing = c("single", "multiple", "steady_state"),
                    dosing_propagates = FALSE
