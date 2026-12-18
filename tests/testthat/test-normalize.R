@@ -49,12 +49,22 @@ test_that("normalize.PKNCAresults appends normalized parameters", {
   )
 })
 
-test_that("normalize.data.frame drops rows of groups that are not in the normalization table", {
+test_that("normalize.data.frame errors for groups that are not in the normalization table", {
   df <- data.frame(ID = 1:3, PPTESTCD = "cmax", PPORRES = c(10, 20, 30), PPORRESU = "ng/mL")
   norm_table <- data.frame(ID = 1:2, normalization = c(2, 4), unit = "kg")
-  res <- normalize(df, norm_table, parameters = "cmax", suffix = ".wn")
+  expect_error(
+    normalize(df, norm_table, parameters = "cmax", suffix = ".wn"),
+    class = "pknca_error_norm_table_uncovered_groups",
+    regexp = "no row for these groups of the results:\nID\n3",
+    fixed = TRUE
+  )
+  # Only the rows of the requested parameters need a row of the table
+  df_other <- rbind(df, data.frame(ID = 4, PPTESTCD = "auclast", PPORRES = 1, PPORRESU = "ng*h/mL"))
+  res <- normalize(df_other[1:2, ], norm_table, parameters = "cmax", suffix = ".wn")
   expect_equal(res$ID, 1:2)
   expect_equal(res$PPORRES, c(5, 5))
+  res_cmax <- normalize(df_other[c(1:2, 4), ], norm_table, parameters = "cmax", suffix = ".wn")
+  expect_equal(res_cmax$PPORRES, c(5, 5))
 })
 
 test_that("normalize.data.frame errors for missing group", {
@@ -507,15 +517,19 @@ test_that("normalize.data.frame handles ungrouped tables on grouped data and deg
   expect_equal(res_single$PPORRES, 5)
   expect_equal(res_single$PPORRESU, "(ng/mL)/kg")
 
-  # Empty parameter match or empty parameters returns 0 rows cleanly
-  res_empty_param <- normalize(
-    df,
-    data.frame(ID = 1:2, normalization = c(2, 4), unit = "kg"),
-    parameters = "auclast",
-    suffix = ".n"
+  # A parameter that is not in the results is an error; no parameters give 0
+  # rows
+  expect_error(
+    normalize(
+      df,
+      data.frame(ID = 1:2, normalization = c(2, 4), unit = "kg"),
+      parameters = c("cmax", "auclast"),
+      suffix = ".n"
+    ),
+    class = "pknca_error_norm_parameters_not_found",
+    regexp = "The parameters to normalize are not in the results: auclast",
+    fixed = TRUE
   )
-  expect_equal(nrow(res_empty_param), 0L)
-  expect_equal(names(res_empty_param), names(df))
 
   res_zero_params <- normalize(
     df,
@@ -526,7 +540,8 @@ test_that("normalize.data.frame handles ungrouped tables on grouped data and deg
   expect_equal(nrow(res_zero_params), 0L)
   expect_equal(names(res_zero_params), names(df))
 
-  # 0-row ungrouped norm_table errors; 0-row grouped norm_table returns 0 rows
+  # A 0-row table errors:  ungrouped, it is not one row; grouped, it covers no
+  # group
   expect_error(
     normalize(
       df,
@@ -536,25 +551,36 @@ test_that("normalize.data.frame handles ungrouped tables on grouped data and deg
     ),
     class = "pknca_error_norm_table_not_single_row"
   )
-  res_zero_norm <- normalize(
-    df,
-    data.frame(ID = integer(0), normalization = numeric(0), unit = character(0)),
-    parameters = "cmax",
-    suffix = ".n"
+  expect_error(
+    normalize(
+      df,
+      data.frame(ID = integer(0), normalization = numeric(0), unit = character(0)),
+      parameters = "cmax",
+      suffix = ".n"
+    ),
+    class = "pknca_error_norm_table_uncovered_groups"
   )
-  expect_equal(nrow(res_zero_norm), 0L)
-  expect_equal(names(res_zero_norm), names(df))
 
-  # 0-row data with 1-row ungrouped table returns 0 rows; with grouped table errors
+  # 0-row data:  no parameter to normalize gives 0 rows, a requested parameter
+  # is not in the results, and a grouped table has groups not in the data
   df_zero <- df[0, , drop = FALSE]
   res_zero_df <- normalize(
     df_zero,
     data.frame(normalization = 2, unit = "kg"),
-    parameters = "cmax",
+    parameters = character(0),
     suffix = ".n"
   )
   expect_equal(nrow(res_zero_df), 0L)
   expect_equal(names(res_zero_df), names(df))
+  expect_error(
+    normalize(
+      df_zero,
+      data.frame(normalization = 2, unit = "kg"),
+      parameters = "cmax",
+      suffix = ".n"
+    ),
+    class = "pknca_error_norm_parameters_not_found"
+  )
   expect_error(
     normalize(
       df_zero,
@@ -578,7 +604,7 @@ test_that("normalize.data.frame handles ungrouped tables on grouped data and deg
     parameters = "cmax",
     suffix = ".n"
   )
-  expect_true(is.na(res_na$PPORRES))
+  expect_equal(res_na$PPORRES, NA_real_)
   expect_equal(res_na$PPORRESU, "(ng/mL)/kg")
 })
 
