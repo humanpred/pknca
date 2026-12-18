@@ -42,10 +42,19 @@ pknca_interval_table(
   at steady state (`"steady_state"`)? A first dose is imputed as a
   single dose is, since nothing was given before it, and its parameters
   are those of a dosing interval except the half-life, the trough, and
-  the steady-state measures. Asking for `"steady_state"` also gives the
-  parameters that apply to any repeated dose, and adds those that apply
-  only at steady state, such as the interval clearances (`cl.int.*`),
-  which before steady state would exceed the clearance. See
+  the steady-state measures. Although `half.life` is not requested for
+  `"first_dose"`, `aucint.inf.obs` still calculates it as a dependency
+  to extrapolate to the interval end; when the half-life cannot be
+  estimated, that failure is visible only in
+  [`as.data.frame()`](https://rdrr.io/r/base/as.data.frame.html) (with
+  its `exclude` reason) and in the warning from
+  [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md),
+  not in [`summary()`](https://rdrr.io/r/base/summary.html), and
+  `aucint.inf.obs` then extrapolates with the `AUCall` tail. Asking for
+  `"steady_state"` also gives the parameters that apply to any repeated
+  dose, and adds those that apply only at steady state, such as the
+  interval clearances (`cl.int.*`), which before steady state would
+  exceed the clearance. See
   [`pknca_dosing()`](https://humanpred.github.io/pknca/reference/pknca_concepts.md).
 
 - route:
@@ -80,8 +89,17 @@ pknca_interval_table(
 
   NCA parameters or concepts (see
   [`pknca_concepts()`](https://humanpred.github.io/pknca/reference/pknca_concepts.md))
-  to add to or remove from what the context gives. A parameter named in
-  both is an error.
+  to add to or remove from what the context gives. A parameter name in
+  `include` is calculated whenever the interval can give it (an interval
+  ending at infinity cannot give a parameter that needs a finite end,
+  which is dropped with a `pknca_warning_interval_include_finite_end`
+  warning). A concept in `include` or `exclude` expands to the
+  parameters of that concept that the context (`dosing`, `route`,
+  `sample_type`, and AUC basis, across both tiers) offers – so
+  `include = "half_life"` adds nothing for `dosing = "first_dose"` while
+  `include = "half.life"` adds `half.life`, and a concept whose offered
+  parameters need a finite end drops them with the same warning when
+  `end = Inf`. A parameter or concept named in both is an error.
 
 - impute:
 
@@ -105,14 +123,17 @@ pknca_interval_table(
 
 - auc_type:
 
-  Is the AUC over the observations the AUC to the last measurable
-  concentration (`"last"`, giving `auclast` or `aucint.last` and what
-  follows from it) or AUCall (`"all"`, giving `aucall` or `aucint.all`)?
-  With `tier = "common"`, `aucall` takes the place of `auclast` for a
-  single dose, and `aucint.all` is added beside `aucint.inf.obs` (or
-  `aucint.inf.pred`) for a first, multiple, or steady-state dose, as a
-  request from the caller; with `"last"`, those common sets have no AUC
-  over the observations alone.
+  Which AUC over the observations to build the interval on: the AUC to
+  the last measurable concentration (`"last"`, the default) or AUCall
+  (`"all"`). With `tier = "common"`, a single dose gets `auclast` for
+  `"last"` and `aucall` for `"all"`; a first, multiple, or steady-state
+  dose gets only the extrapolated interval AUC (`aucint.inf.obs`, or
+  `aucint.inf.pred` with `clast_type = "pred"`) for `"last"`, and adds
+  `aucint.all` beside it for `"all"`. With `tier = "all"`, `"last"`
+  gives `auclast` (single dose) or `aucint.last` (repeated dose) and
+  what follows from it, and `"all"` gives `aucall` or `aucint.all` and
+  what follows from it instead. Has no effect for interval collections
+  (`sample_type = "interval"`).
 
 - ...:
 

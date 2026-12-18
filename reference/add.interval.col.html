@@ -221,10 +221,10 @@ otherwise.</p></dd>
 <dt><code>dosing</code></dt>
 <dd><p>The dosing patterns the parameter applies to (see
 <code><a href="pknca_concepts.html">pknca_dosing()</a></code>).  Derived as single-dose for anything calculated
-from an extrapolation to infinity.  A declared value propagates to
+from an extrapolation to infinity.  By default (<code>dosing_propagates = TRUE</code>; see <code>dosing_propagates</code> below), a declared value propagates to
 every parameter calculated from this one; a parameter calculated from
-more than one parameter with a declared value applies to the dosing
-patterns all of them apply to, and it is an error
+more than one parameter with a propagating declaration applies to the
+dosing patterns all of them apply to, and it is an error
 (<code>pknca_error_selection_dosing_disjoint</code>) when they have none in
 common.</p></dd>
 
@@ -238,12 +238,19 @@ parameter is reported:  a half-life fitted within the first dosing
 interval is usually of low quality (with a low span ratio, for
 example), so it is not reported for a first dose, but it is still
 calculated for what needs it, such as the extrapolation of
-<code>aucint.inf.obs</code> to the end of the interval.  A declaration that is
-not passed on applies to the parameter, to the other results of its
-calculation (those registered with no function of their own, such as
-<code>lambda.z</code> for <code>half.life</code>), and to their dose-normalized forms, and
-it takes no part in the intersection above.  Giving it without
-<code>dosing</code> is an error
+<code>aucint.inf.obs</code> to the end of the interval.  For a first dose, a
+half-life that cannot be estimated is visible only in
+<code><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame()</a></code> (with its <code>exclude</code> reason) and in the warning from
+<code><a href="pk.nca.html">pk.nca()</a></code>, not in <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, and <code>aucint.inf.obs</code> then extrapolates
+with the <code>AUCall</code> tail.  A declaration with <code>dosing_propagates = FALSE</code> covers:  the declaring parameter itself; any other result of
+its calculation that has no calculation function of its own (<code>FUN</code>
+and <code>FUN_sparse</code> both <code>NA</code>) and depends on the declaring parameter
+alone (such as <code>lambda.z</code> for <code>half.life</code>); and any dose-normalized
+form whose function is <code>pk.calc.dn</code> and that depends on any of those
+results.  A covered parameter with its own <code>dosing</code> declaration keeps
+its own declaration, and a non-propagating declaration takes no part
+in the intersection of propagating declarations above.  Giving it
+without <code>dosing</code> is an error
 (<code>pknca_error_selection_dosing_propagates_without_dosing</code>).</p></dd>
 
 <dt><code>secondary</code></dt>

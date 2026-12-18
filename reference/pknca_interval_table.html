@@ -109,10 +109,15 @@ without assuming steady state (<code>"multiple"</code>), or repeatedly at steady
 (<code>"steady_state"</code>)?  A first dose is imputed as a single dose is, since
 nothing was given before it, and its parameters are those of a dosing
 interval except the half-life, the trough, and the steady-state measures.
-Asking for <code>"steady_state"</code> also gives the parameters that apply to any
-repeated dose, and adds those that apply only at steady state, such as the
-interval clearances (<code>cl.int.*</code>), which before steady state would exceed
-the clearance.  See <code><a href="pknca_concepts.html">pknca_dosing()</a></code>.</p></dd>
+Although <code>half.life</code> is not requested for <code>"first_dose"</code>, <code>aucint.inf.obs</code>
+still calculates it as a dependency to extrapolate to the interval end;
+when the half-life cannot be estimated, that failure is visible only in
+<code><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame()</a></code> (with its <code>exclude</code> reason) and in the warning from
+<code><a href="pk.nca.html">pk.nca()</a></code>, not in <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, and <code>aucint.inf.obs</code> then extrapolates
+with the <code>AUCall</code> tail.  Asking for <code>"steady_state"</code> also gives the
+parameters that apply to any repeated dose, and adds those that apply only
+at steady state, such as the interval clearances (<code>cl.int.*</code>), which before
+steady state would exceed the clearance.  See <code><a href="pknca_concepts.html">pknca_dosing()</a></code>.</p></dd>
 
 
 <dt id="arg-route">route<a class="anchor" aria-label="anchor" href="#arg-route"></a></dt>
@@ -143,8 +148,17 @@ for the context; <code>"all"</code> gives every parameter it can calculate.</p><
 
 <dt id="arg-include-exclude">include, exclude<a class="anchor" aria-label="anchor" href="#arg-include-exclude"></a></dt>
 <dd><p>NCA parameters or concepts (see <code><a href="pknca_concepts.html">pknca_concepts()</a></code>)
-to add to or remove from what the context gives.  A parameter named in
-both is an error.</p></dd>
+to add to or remove from what the context gives.  A parameter name in
+<code>include</code> is calculated whenever the interval can give it (an interval
+ending at infinity cannot give a parameter that needs a finite end, which
+is dropped with a <code>pknca_warning_interval_include_finite_end</code> warning).  A
+concept in <code>include</code> or <code>exclude</code> expands to the parameters of that
+concept that the context (<code>dosing</code>, <code>route</code>, <code>sample_type</code>, and AUC basis,
+across both tiers) offers – so <code>include = "half_life"</code> adds nothing for
+<code>dosing = "first_dose"</code> while <code>include = "half.life"</code> adds <code>half.life</code>,
+and a concept whose offered parameters need a finite end drops them with
+the same warning when <code>end = Inf</code>.  A parameter or concept named in both
+is an error.</p></dd>
 
 
 <dt id="arg-impute">impute<a class="anchor" aria-label="anchor" href="#arg-impute"></a></dt>
@@ -166,14 +180,16 @@ its twin from the predicted one (<code>aucinf.pred</code> for <code>aucinf.obs</
 
 
 <dt id="arg-auc-type">auc_type<a class="anchor" aria-label="anchor" href="#arg-auc-type"></a></dt>
-<dd><p>Is the AUC over the observations the AUC to the last
-measurable concentration (<code>"last"</code>, giving <code>auclast</code> or <code>aucint.last</code> and
-what follows from it) or AUCall (<code>"all"</code>, giving <code>aucall</code> or
-<code>aucint.all</code>)?  With <code>tier = "common"</code>, <code>aucall</code> takes the place of
-<code>auclast</code> for a single dose, and <code>aucint.all</code> is added beside
-<code>aucint.inf.obs</code> (or <code>aucint.inf.pred</code>) for a first, multiple, or
-steady-state dose, as a request from the caller; with <code>"last"</code>, those
-common sets have no AUC over the observations alone.</p></dd>
+<dd><p>Which AUC over the observations to build the interval on:
+the AUC to the last measurable concentration (<code>"last"</code>, the default) or
+AUCall (<code>"all"</code>).  With <code>tier = "common"</code>, a single dose gets <code>auclast</code>
+for <code>"last"</code> and <code>aucall</code> for <code>"all"</code>; a first, multiple, or steady-state
+dose gets only the extrapolated interval AUC (<code>aucint.inf.obs</code>, or
+<code>aucint.inf.pred</code> with <code>clast_type = "pred"</code>) for <code>"last"</code>, and adds
+<code>aucint.all</code> beside it for <code>"all"</code>.  With <code>tier = "all"</code>, <code>"last"</code> gives
+<code>auclast</code> (single dose) or <code>aucint.last</code> (repeated dose) and what follows
+from it, and <code>"all"</code> gives <code>aucall</code> or <code>aucint.all</code> and what follows from
+it instead.  Has no effect for interval collections (<code>sample_type = "interval"</code>).</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
