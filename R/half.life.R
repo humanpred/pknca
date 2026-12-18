@@ -1,3 +1,37 @@
+# The columns of the half-life result, empty, for the log-linear or the Tobit
+# fit.  The column order is that of the log-linear result in earlier versions.
+# The columns that only one method reports tell the methods' results apart
+# (exclude_nca_halflife_method_params()).
+hl_result_skeleton <- function(is_tobit) {
+  if (!is_tobit) {
+    data.frame(
+      lambda.z            = NA_real_,
+      r.squared           = NA_real_,
+      adj.r.squared       = NA_real_,
+      lambda.z.corrxy     = NA_real_,
+      lambda.z.time.first = NA_real_,
+      lambda.z.time.last  = NA_real_,
+      lambda.z.n.points   = NA_integer_,
+      clast.pred          = NA_real_,
+      half.life           = NA_real_,
+      span.ratio          = NA_real_
+    )
+  } else {
+    data.frame(
+      lambda.z              = NA_real_,
+      lambda.z.time.first   = NA_real_,
+      lambda.z.time.last    = NA_real_,
+      lambda.z.n.points     = NA_integer_,
+      lambda.z.n.points.blq = NA_integer_,
+      clast.pred            = NA_real_,
+      half.life             = NA_real_,
+      span.ratio            = NA_real_,
+      tobit.residual        = NA_real_,
+      adj.tobit.residual    = NA_real_
+    )
+  }
+}
+
 #' Compute the half-life and associated parameters
 #'
 #' The terminal elimination half-life is estimated from the final points in the
@@ -341,35 +375,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     )
   data <- points$data_measured
 
-  # Build return skeleton.  Column order must match existing behaviour for the
-  # log-linear method (tests compare whole data frames including column order).
-  if (!is_tobit) {
-    ret <- data.frame(
-      lambda.z            = NA_real_,
-      r.squared           = NA_real_,
-      adj.r.squared       = NA_real_,
-      lambda.z.corrxy     = NA_real_,
-      lambda.z.time.first = NA_real_,
-      lambda.z.time.last  = NA_real_,
-      lambda.z.n.points   = NA_integer_,
-      clast.pred          = NA_real_,
-      half.life           = NA_real_,
-      span.ratio          = NA_real_
-    )
-  } else {
-    ret <- data.frame(
-      lambda.z              = NA_real_,
-      lambda.z.time.first   = NA_real_,
-      lambda.z.time.last    = NA_real_,
-      lambda.z.n.points     = NA_integer_,
-      lambda.z.n.points.blq = NA_integer_,
-      clast.pred            = NA_real_,
-      half.life             = NA_real_,
-      span.ratio            = NA_real_,
-      tobit.residual        = NA_real_,
-      adj.tobit.residual    = NA_real_
-    )
-  }
+  ret <- hl_result_skeleton(is_tobit = is_tobit)
   # The result when no fit is reported
   ret_template <- ret
 

@@ -1218,6 +1218,24 @@ test_that("half-life exclusion rules refuse the wrong half-life method with a cl
       options = list(hl_method = "tobit")
     )))
 
+  # The parameters of one method are those only its fit reports
+  ppt_ll <- unique(as.data.frame(res_ll)$PPTESTCD)
+  ppt_tobit <- unique(as.data.frame(res_tobit)$PPTESTCD)
+  params <- exclude_nca_halflife_method_params()
+  expect_setequal(
+    params[["log-linear"]],
+    c("r.squared", "adj.r.squared", "lambda.z.corrxy")
+  )
+  expect_setequal(
+    params$tobit,
+    c(
+      "tobit.residual", "adj.tobit.residual", "lambda.z.n.points.blq",
+      "tobit_residual", "adj_tobit_residual", "lambda.z.n.points_blq"
+    )
+  )
+  expect_setequal(intersect(ppt_ll, params$tobit), character())
+  expect_setequal(intersect(ppt_tobit, params[["log-linear"]]), character())
+
   # The condition carries the rule and both methods
   err <- expect_error(
     exclude(res_tobit, FUN = exclude_nca_min.hl.r.squared()),
@@ -1282,7 +1300,7 @@ test_that("half-life exclusion rules refuse the wrong half-life method with a cl
       class = "pknca_error_exclude_halflife_method_mismatch"
     )
   }
-  for (ll_param in c("r.squared", "adj.r.squared")) {
+  for (ll_param in c("r.squared", "adj.r.squared", "lambda.z.corrxy")) {
     slice <- data.frame(PPTESTCD = ll_param, PPORRES = NA_real_)
     expect_error(
       exclude_nca_max.hl.tobit.residual()(slice),

@@ -245,8 +245,10 @@ exclude_nca_halflife_affected_parameters <- function() {
 # Parameters (with their deprecated names) that only a Tobit or only a
 # log-linear half-life fit reports.
 exclude_nca_halflife_method_params <- function() {
-  tobit <- c("tobit.residual", "adj.tobit.residual", "lambda.z.n.points.blq")
-  log_linear <- c("r.squared", "adj.r.squared")
+  cols_tobit <- names(hl_result_skeleton(is_tobit = TRUE))
+  cols_log_linear <- names(hl_result_skeleton(is_tobit = FALSE))
+  tobit <- setdiff(cols_tobit, cols_log_linear)
+  log_linear <- setdiff(cols_log_linear, cols_tobit)
   list(
     tobit = unique(unlist(lapply(X = tobit, FUN = parameter_and_deprecated_names))),
     "log-linear" = unique(unlist(lapply(X = log_linear, FUN = parameter_and_deprecated_names)))
