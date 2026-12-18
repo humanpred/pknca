@@ -110,10 +110,10 @@ setAttributeColumn <- function(object, attr_name, col_or_value, col_name, defaul
   # existing column named attr_name.
   explicit_value <- FALSE
   if (!missing(col_or_value)) {
-    if (is.character(col_or_value) &&
+    if ((is.character(col_or_value) || is.factor(col_or_value)) &&
         length(col_or_value) > 0 &&
         all(col_or_value %in% names(object[[dataname]]))) {
-      col_name <- col_or_value
+      col_name <- as.character(col_or_value)
     } else {
       explicit_value <- TRUE
       default_value <- col_or_value
