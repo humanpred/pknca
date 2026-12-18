@@ -10,50 +10,58 @@ get_impute_method(intervals, impute)
 \item{intervals}{the data.frame of intervals}
 
 \item{impute}{the imputation definition -- either the name of a column in
-\code{intervals} (character scalar), \code{NA} to look for a generic \code{"impute"}
-column, or the imputation method string.  Must be an atomic scalar; a list
-(even of length 1) is rejected.}
+\code{intervals} (character scalar), a fallback imputation method string
+(comma- or space-separated method names), or \code{NA} / \code{""} to fall back to
+the \code{"impute"} column (or no imputation if absent).  Must be an atomic
+scalar; a list (even of length 1) is rejected.}
 }
 \value{
-A character vector of imputation specifications:  one per row of
-\code{intervals} when read from a column, and of length one otherwise (the
-method string, or \code{NA_character_} for no imputation).  A column that is
-not character is an error, except that a column of only \code{NA} (which is
-logical when made with \code{NA}) is read as no imputation.
+A character vector of imputation specifications with one element
+per row of \code{intervals} (\code{NA_character_} for rows with no imputation).  A
+column that is not character is an error, except that a column of only
+\code{NA} (which is logical when made with \code{NA}) is treated as empty and falls
+back to \code{impute} or \code{NA_character_}.
 }
 \description{
 \code{get_impute_method()} is the rule \code{\link[=pk.nca]{pk.nca()}} uses to find the imputation
-methods for each interval, from the \code{impute} argument of \code{\link[=PKNCAdata]{PKNCAdata()}} and
-the intervals.  It reads \code{impute} one of three ways, in this order:
+methods for each interval, from the \code{intervals} data.frame and the \code{impute}
+argument of \code{\link[=PKNCAdata]{PKNCAdata()}}.  For each row of \code{intervals}, it resolves the
+imputation in this order:
 }
 \details{
 \enumerate{
-\item If \code{impute} is the name of a column in \code{intervals}, the methods are that
-column's values, one per interval.  The name may be any column name, not
-only \code{"impute"}.
-\item Otherwise, if \code{impute} is \code{NA} and \code{intervals} has a column named
-\code{"impute"}, the methods are that column's values, one per interval.
-\item Otherwise \code{impute} is itself the method (or comma- or space-separated
-methods) for every interval, and the result is \code{impute} as a single
-value.  An \code{NA} that finds no \code{"impute"} column therefore gives a single
-\code{NA_character_}, meaning no imputation.
+\item Read the intervals imputation column (see \code{\link[=get_impute_column]{get_impute_column()}}):  the
+column named by \code{impute} when \code{impute} is non-empty and matches a column
+name in \code{intervals}, otherwise the \code{"impute"} column if \code{intervals} has
+one.  When that column's value for the row is neither \code{NA} nor \code{""}, use
+it.
+\item Otherwise, when \code{impute} is a method string (not a column name in
+\code{intervals}, and neither \code{NA} nor \code{""}), fall back to \code{impute}.
+\item Otherwise (both the column, if present, and the argument are \code{NA} or
+\code{""}), no imputation (\code{NA_character_}).
 }
 
 \code{get_impute_method()} only reads the specification.  It does not check that
 the methods exist; \code{\link[=assert_impute_method]{assert_impute_method()}} does.  \code{\link[=get_impute_column]{get_impute_column()}}
-gives the name of the column the methods are read from, which tells a column
-from a method string even for an intervals table with one row.
+gives the name of the column (if any) read in step 1.
 }
 \examples{
-intervals <- data.frame(start = 0, end = 24, impute = "start_conc0")
-# The column named by `impute`
-get_impute_method(intervals, impute = "impute")
-# NA finds the column named "impute"
-get_impute_method(intervals, impute = NA)
-# NA without an "impute" column means no imputation
-get_impute_method(intervals[, c("start", "end")], impute = NA)
-# Anything else is the method for every interval
+intervals <- data.frame(
+  start = c(0, 24, 48),
+  end = c(24, 48, 72),
+  impute = c("start_conc0", NA, "")
+)
+# Column values win; NA and "" rows fall back to the method argument
 get_impute_method(intervals, impute = "start_predose")
+# NA or "" argument uses the "impute" column (empty rows get no imputation)
+get_impute_method(intervals, impute = NA)
+get_impute_method(intervals, impute = "")
+# Naming a column selects that column with no method fallback
+intervals$my_impute <- c("start_cmin", NA, "")
+get_impute_method(intervals, impute = "my_impute")
+# Without an "impute" column, the method applies to every row (or NA)
+get_impute_method(intervals[, c("start", "end")], impute = "start_predose")
+get_impute_method(intervals[, c("start", "end")], impute = NA)
 }
 \seealso{
 Other Imputation:

@@ -30,7 +30,7 @@ as output from \code{prepare_PKNCAintervals()}}
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
 
-\item{impute}{The column name in \code{data_intervals} to use for imputation}
+\item{impute}{The imputation specification passed to \code{\link[=get_impute_method]{get_impute_method()}}}
 
 \item{data_sparse_conc}{For sparse PK, a data.frame or tibble of the pooled
 individual samples (including a \code{subject} column) as output from
