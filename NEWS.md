@@ -13,6 +13,8 @@ the dosing including dose amount and route.
   and time (`datetime`), and system information (`sysInfo`) of the session that
   created the object, and `print.provenance()` no longer prints a hash.
   Objects saved by earlier versions keep their `hash` field, which is ignored.
+  `pknca_unit_conversion()` on a `PKNCAresults` object keeps its provenance
+  rather than recording a new one; `update()` still records a new one.
 
 * `PKNCAdose()` now uses existing `route` and `duration` columns in `data` when
   those arguments are omitted (with a message) and validates them, instead of
@@ -23,6 +25,8 @@ the dosing including dose amount and route.
   invalid `route` or `duration` column without overriding it now either uses
   those values or stops with a validation error (`pknca_error_invalid_route`,
   `pknca_error_dose_invalid_duration`, or `pknca_error_conc_invalid_duration`).
+  `setDuration()` on a `PKNCAconc` with no `duration` column and no
+  `duration` argument says that it assumes point concentration measurements.
 
 * `superposition()` to steady state (`n.tau = Inf`) gives the exact steady
   state.  Once every time in a dosing interval is after Tlast, each further
