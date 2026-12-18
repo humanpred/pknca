@@ -336,20 +336,27 @@ test_that("a missing group value is its own group for an exclusion function", {
 # treatments, with nominal times; in treatment 1, subject 1 has only its 0- and
 # 24-hour samples, so its Tmax is 24 hours, which the Tmax-coverage rule
 # excludes, and it has too few measured concentrations for its AUC.
-exclude_rules_multi_group_nca <- function() {
+exclude_rules_multi_group_nca <- function(hl_method = "log-linear") {
   my_conc <- generate.conc(nsub = 6, ntreat = 2, time.points = c(0, 0.5, 1, 2, 4, 8, 12, 24))
   my_dose <- generate.dose(my_conc)
   my_conc$time_nominal <- my_conc$time
   my_conc <- my_conc[!(my_conc$treatment == "Trt 1" & my_conc$ID == 1 & my_conc$time > 0 & my_conc$time < 24), ]
+  o_conc <-
+    if (identical(hl_method, "tobit")) {
+      PKNCAconc(my_conc, conc ~ time | treatment + ID, time.nominal = "time_nominal", lloq = 0.01)
+    } else {
+      PKNCAconc(my_conc, conc ~ time | treatment + ID, time.nominal = "time_nominal")
+    }
   o_data <-
     PKNCAdata(
-      PKNCAconc(my_conc, conc ~ time | treatment + ID, time.nominal = "time_nominal"),
+      o_conc,
       PKNCAdose(my_dose, dose ~ time | treatment + ID),
       intervals =
         rbind(
           data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE, auclast = TRUE, half.life = FALSE, aucinf.obs = FALSE),
           data.frame(start = 0, end = Inf, cmax = FALSE, tmax = FALSE, auclast = FALSE, half.life = TRUE, aucinf.obs = TRUE)
-        )
+        ),
+      options = list(hl_method = hl_method)
     )
   suppressWarnings(suppressMessages(pk.nca(o_data)))
 }
@@ -360,15 +367,28 @@ exclude_rules_multi_group_arguments <- function() {
   list(
     exclude_nca_by_param = list(parameter = "cmax", max_thr = 0.9, affected_parameters = c("cmax", "tmax")),
     exclude_nca_count_conc_measured = list(min_count = 3),
+    exclude_nca_max.hl.tobit.residual = list(max.hl.tobit.residual = 0.01),
+    exclude_nca_max.hl.adj.tobit.residual = list(max.hl.adj.tobit.residual = 0.01),
     exclude_nca_span.ratio = list(min.span.ratio = 4),
     exclude_nca_tmax_early = list(tmax_early = 3)
   )
 }
 
+# Rules that require Tobit half-life results
+exclude_rules_tobit_only <- function() {
+  c("exclude_nca_max.hl.tobit.residual", "exclude_nca_max.hl.adj.tobit.residual")
+}
+
 # The rules that exclude rows of exclude_rules_multi_group_nca() with the
 # arguments of exclude_rules_multi_group_arguments()
 exclude_rules_multi_group_triggered <- function() {
-  c("exclude_nca_count_conc_measured", "exclude_nca_tmax_coverage", "exclude_nca_tmax_early")
+  c(
+    "exclude_nca_count_conc_measured",
+    "exclude_nca_max.hl.tobit.residual",
+    "exclude_nca_max.hl.adj.tobit.residual",
+    "exclude_nca_tmax_coverage",
+    "exclude_nca_tmax_early"
+  )
 }
 
 # The exclude column of a PKNCAresults object after every group (the groups of
@@ -390,12 +410,15 @@ exclude_by_group_oracle <- function(object, FUN) {
 
 test_that("every exclusion rule gives the same result as applying it to each group on its own", {
   o_nca <- exclude_rules_multi_group_nca()
+  o_nca_tobit <- exclude_rules_multi_group_nca(hl_method = "tobit")
   arguments <- exclude_rules_multi_group_arguments()
+  tobit_rules <- exclude_rules_tobit_only()
   for (rule in names(get("exclude_rules", envir = .PKNCAEnv))) {
+    current_nca <- if (rule %in% tobit_rules) o_nca_tobit else o_nca
     rule_args <- if (is.null(arguments[[rule]])) list() else arguments[[rule]]
     rule_fun <- do.call(getExportedValue("PKNCA", rule), rule_args)
-    expected <- suppressWarnings(suppressMessages(exclude_by_group_oracle(o_nca, rule_fun)))
-    actual <- suppressWarnings(suppressMessages(exclude(o_nca, FUN = rule_fun)))$result$exclude
+    expected <- suppressWarnings(suppressMessages(exclude_by_group_oracle(current_nca, rule_fun)))
+    actual <- suppressWarnings(suppressMessages(exclude(current_nca, FUN = rule_fun)))$result$exclude
     expect_equal(actual, expected, info = rule)
     # The fixture triggers these rules, so their comparison is not only of NA
     # values
@@ -492,11 +515,14 @@ exclude_default_main <- function(object, reason, mask, FUN) {
 
 test_that("exclude() gives the same result as the grouped dplyr::mutate() it replaced", {
   o_nca <- exclude_rules_multi_group_nca()
+  o_nca_tobit <- exclude_rules_multi_group_nca(hl_method = "tobit")
   arguments <- exclude_rules_multi_group_arguments()
+  tobit_rules <- exclude_rules_tobit_only()
   for (rule in names(get("exclude_rules", envir = .PKNCAEnv))) {
+    current_nca <- if (rule %in% tobit_rules) o_nca_tobit else o_nca
     rule_args <- if (is.null(arguments[[rule]])) list() else arguments[[rule]]
-    expected <- suppressWarnings(suppressMessages(exclude_default_main(o_nca, FUN = do.call(getExportedValue("PKNCA", rule), rule_args))))
-    actual <- suppressWarnings(suppressMessages(exclude(o_nca, FUN = do.call(getExportedValue("PKNCA", rule), rule_args))))
+    expected <- suppressWarnings(suppressMessages(exclude_default_main(current_nca, FUN = do.call(getExportedValue("PKNCA", rule), rule_args))))
+    actual <- suppressWarnings(suppressMessages(exclude(current_nca, FUN = do.call(getExportedValue("PKNCA", rule), rule_args))))
     expect_equal(actual, expected, info = rule)
     if (rule %in% exclude_rules_multi_group_triggered()) {
       expect_true(any(!is.na(actual$result$exclude)), info = rule)
