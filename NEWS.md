@@ -8,6 +8,16 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `PKNCAdose()` now uses existing `route` and `duration` columns in `data` when
+  those arguments are omitted (with a message) and validates them, instead of
+  overwriting them with `"extravascular"` and `0` as it used to while printing
+  that it was using them.  `setRoute()` and `setDuration()` (on both
+  `PKNCAdose` and `PKNCAconc`) behave the same way; passing an explicit value
+  still replaces the column.  Code that passed data containing an unrelated or
+  invalid `route` or `duration` column without overriding it now either uses
+  those values or stops with a validation error (`pknca_error_invalid_route`,
+  `pknca_error_dose_invalid_duration`, or `pknca_error_conc_invalid_duration`).
+
 * `superposition()` to steady state (`n.tau = Inf`) gives the exact steady
   state.  Once every time in a dosing interval is after Tlast, each further
   interval adds the last one's amount times `exp(-lambda.z * tau)`, so the rest

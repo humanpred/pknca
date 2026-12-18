@@ -10,13 +10,17 @@
 #'   column name from the `data` (checked first) or a character string of either
 #'   `"extravascular"` or `"intravascular"` (checked second).  If given as a
 #'   column name, then every value of the column must be either
-#'   `"extravascular"` or `"intravascular"`.
+#'   `"extravascular"` or `"intravascular"`.  If omitted, an existing `route`
+#'   column in `data` is used (with a message) and validated; otherwise
+#'   `"extravascular"` is assumed.  A value given here replaces an existing
+#'   `route` column.
 #' @param rate,duration (optional) for `"intravascular"` dosing, the rate or
 #'   duration of dosing.  If given as a character string, it is the name of a
 #'   column from the `data`, and if given as a number, it is the value for all
-#'   doses.  Only one may be given, and if neither is given, then the dose is
-#'   assumed to be a bolus (`duration=0`).  If `rate` is given, then the dose
-#'   amount must be given (the left hand side of the `formula`;
+#'   doses.  Only one may be given; if neither is given, an existing `duration`
+#'   column in `data` is used (with a message) and validated, or otherwise the
+#'   dose is assumed to be a bolus (`duration = 0`).  If `rate` is given, then
+#'   the dose amount must be given (the left hand side of the `formula`;
 #'   `pknca_error_rate_without_dose` otherwise), and the duration of each dose
 #'   is its amount divided by its rate.  A missing dose amount or rate, or a
 #'   rate of zero, gives no valid duration (`pknca_error_dose_invalid_duration`).
