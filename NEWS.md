@@ -2538,6 +2538,24 @@ analysis that relied on the generated intervals:
 * `get_halflife_points()` now correctly accounts for start time != 0 and sets
   times outside of any interval to `NA` (#470)
 
+* `get_halflife_points()` now reports only observations that actually entered a
+  half-life fit that was not excluded:
+  * supports sparse PK data by mapping the times used in the arithmetic-mean
+    profile fit back to the non-missing individual samples in `data_sparse`;
+  * with `include_half.life`, returns only the observations actually used
+    (excluding missing concentrations, BLQ/zero concentrations under
+    `"log-linear"`, BLQ concentrations without an LLOQ under `"tobit"`,
+    observations at or before the end of the last dose, and failed fits) rather
+    than returning the input flags verbatim;
+  * marks missing concentrations, BLQ/zero concentrations under `"log-linear"`,
+    and intervals whose half-life failed or was excluded via `exclude()` as
+    `FALSE` (matching `get_halflife_fit()`);
+  * compares `start + lambda.z.time.first` and `start + lambda.z.time.last`
+    against observation times within floating-point tolerance (`time_same()`),
+    so boundary observations are not dropped by round-trip arithmetic;
+  * skips non-half-life intervals instead of raising a false duplicate-row
+    error when they overlap a half-life interval.
+
 * `pk.nca()` no longer errors on unsorted concentration-time data.
   Group-level concentration data are now sorted by time before calculation, so
   parameters that use the full group (e.g. `aucint.all` and the other `aucint*`
