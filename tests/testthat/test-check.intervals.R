@@ -536,3 +536,43 @@ test_that("get.parameter.deps() follows depends within an interval, not pknca_re
   expect_false("clr.inf.obs" %in% get.parameter.deps("half.life"))
   expect_true("cl.inf.obs" %in% get.parameter.deps("aucinf.obs"))
 })
+
+test_that("get.parameter.deps() follows a registration made after a search", {
+  before <- get.parameter.deps("aucinf.pred")
+  expect_false("pknca_test_deps_cl_" %in% before)
+  local({
+    local_interval_cols()
+    add.interval.col(
+      "pknca_test_deps_cl_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+      unit_type = "clearance", pretty_name = "Test", desc = "Test",
+      formalsmap = list(auc = "aucinf.pred"), depends = "aucinf.pred"
+    )
+    add.interval.col(
+      "pknca_test_deps_out_", FUN = NA, values = c(FALSE, TRUE),
+      unit_type = "clearance", pretty_name = "Test", desc = "Test",
+      depends = "pknca_test_deps_cl_"
+    )
+    expect_equal(
+      setdiff(get.parameter.deps("aucinf.pred"), before),
+      c("pknca_test_deps_cl_", "pknca_test_deps_out_")
+    )
+  })
+  # Restoring the registry drops the registered parameters from the search
+  expect_equal(get.parameter.deps("aucinf.pred"), before)
+})
+
+test_that("get.parameter.deps() tells apart calls that differ only in a number's last digits", {
+  local_interval_cols()
+  add.interval.col(
+    "pknca_test_deps_a_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = 0.3)
+  )
+  add.interval.col(
+    "pknca_test_deps_b_", FUN = "pk.calc.cl", values = c(FALSE, TRUE),
+    unit_type = "clearance", pretty_name = "Test", desc = "Test",
+    formalsmap = list(auc = 0.1 + 0.2)
+  )
+  expect_equal(get.parameter.deps("pknca_test_deps_a_"), "pknca_test_deps_a_")
+  expect_equal(get.parameter.deps("pknca_test_deps_b_"), "pknca_test_deps_b_")
+})
