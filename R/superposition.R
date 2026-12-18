@@ -25,10 +25,10 @@
 #'   0, and the `max(additional.times)` must be <= `tau`.
 #' @param check.blq Must the first concentration measurement be below the limit
 #'   of quantification?
-#' @param steady.state.tol A number between 0 and 1, exclusive, which does not
-#'   change the result.  With `n.tau = Inf`, dosing intervals are added until
-#'   every time in one is after Tlast; the rest of the accumulation is then
-#'   summed exactly (a geometric series in \eqn{\exp(-\lambda_z \tau)} for
+#' @param steady.state.tol `r lifecycle::badge("deprecated")` The steady
+#'   state is computed exactly:  with `n.tau = Inf`, dosing intervals are added
+#'   until every time in one is after Tlast, and the rest of the accumulation is
+#'   then summed (a geometric series in \eqn{\exp(-\lambda_z \tau)} for
 #'   `auc.type = "AUCinf"`, and zero for `"AUClast"` and `"AUCall"`).
 #' @param ... Additional arguments passed to the `half.life` function if
 #'   required to compute `lambda.z`.
@@ -108,7 +108,7 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
                                   check.blq=TRUE,
                                   method = NULL,
                                   auc.type = "AUCinf",
-                                  steady.state.tol=1e-3, ...) {
+                                  steady.state.tol = lifecycle::deprecated(), ...) {
   # Check the inputs
   # Concentration and time
   assert_conc_time(conc = conc, time = time)
@@ -189,15 +189,12 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
     }
     checkmate::assert_numeric(additional.times, lower = 0, upper = tau)
   }
-  # steady.state.tol
-  checkmate::assert_number(steady.state.tol, na.ok = FALSE)
-  if (steady.state.tol <= 0 || steady.state.tol >= 1)
-    rlang::abort(
-      "steady.state.tol must be between 0 and 1, exclusive.",
-      class = "pknca_error_superposition_steady_state_tol_range"
+  if (lifecycle::is_present(steady.state.tol)) {
+    lifecycle::deprecate_warn(
+      when = "0.13.0",
+      what = "superposition(steady.state.tol = )",
+      details = "The steady state is computed exactly, so the tolerance has no effect."
     )
-  if (steady.state.tol > 0.01) {
-    rlang::warn("steady.state.tol is usually <= 0.01", class = "pknca_warning_superposition_steady_state_tol_large")
   }
   # We get all or none of lambda.z, clast, and tlast
   has.lambda.z <- !missing(lambda.z)
