@@ -1331,3 +1331,10 @@ test_that("interval AUCs add up across a fall to a BLQ sample within the profile
   )
 })
 
+test_that("an interval AUC of unchecked, unsorted data integrates without mapping", {
+  expect_equal(
+    as.numeric(pk.calc.auc(c(1, 2, 3, 2), c(3, 1, 2, 0), interval = c(0, 2.5), check = FALSE)),
+    4.5
+  )
+})
+
