@@ -1,5 +1,5 @@
 # The columns of the half-life result, empty, for the log-linear or the Tobit
-# fit.  The column order is that of the log-linear result in earlier versions.
+# fit.  Tests compare whole log-linear results, column order included.
 # The columns that only one method reports tell the methods' results apart
 # (exclude_nca_halflife_method_params()).
 hl_result_skeleton <- function(is_tobit) {
