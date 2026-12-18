@@ -29,17 +29,21 @@
 # with none in common above one parameter) are an error.  The completeness of
 # PKNCA's own classification is enforced by its test suite, not at run time.
 
-# The roots of extrapolation to infinity.  Everything calculated from one of
-# these needs data after the last dose, so it belongs to single-dose analysis.
+# The roots of extrapolation to infinity, the AUC and AUMC of a profile
+# extrapolated to infinity.  Everything calculated from one of these needs data
+# after the last dose, so it belongs to single-dose analysis.
 #
 # The aucint parameters are deliberately absent.  The "inf" in aucint.inf.obs
 # names the extrapolation used for the tail, not the end of the interval:  over
 # a bounded interval it extrapolates to the interval end, which is how AUCtau
 # is calculated at steady state.
-pknca_infinity_roots <- c(
-  "aucinf.obs", "aucinf.pred",
-  "aucivinf.obs", "aucivinf.pred"
-)
+pknca_infinity_roots <- function(all_intervals) {
+  grep(
+    x = names(all_intervals),
+    pattern = "^aum?c(iv)?inf\\.(obs|pred)$",
+    value = TRUE
+  )
+}
 
 # Union of get.parameter.deps() over several parameters, skipping any that are
 # not registered (another package may have removed one).
@@ -186,7 +190,7 @@ classify_dosing <- function(all_intervals) {
       )
     }
   }
-  infinity_family <- deps_union(pknca_infinity_roots, all_intervals)
+  infinity_family <- deps_union(pknca_infinity_roots(all_intervals), all_intervals)
   lapply(
     X = stats::setNames(names(all_intervals), names(all_intervals)),
     FUN = function(n) {
