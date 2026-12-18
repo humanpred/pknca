@@ -662,3 +662,359 @@ test_that("filter_changed_inner_join handles NULL, empty, and NA keys", {
   matched_na <- PKNCA:::filter_changed_inner_join(d, data.frame(Subject = NA_character_))
   expect_equal(matched_na$conc, 30)
 })
+
+sort_results_by_cols <- function(df, cols) {
+  df <- as.data.frame(df)
+  ord <- do.call(order, df[, cols, drop = FALSE])
+  df <- df[ord, , drop = FALSE]
+  rownames(df) <- NULL
+  df
+}
+
+test_that("update() combines retained and recalculated rows when one group has an impute split", {
+  d_conc <- data.frame(
+    Subject = rep(1:2, each = 5),
+    time = rep(c(-0.1, 0, 1, 2, 4), 2),
+    conc = c(
+      0, NA, 10, 6, 2,
+      0, 0, 12, 8, 4
+    )
+  )
+  d_dose <- data.frame(Subject = 1:2, time = 0, dose = 100)
+
+  # Subject 1 has an interval split by imputation; Subject 2 has a single row
+  # with no imputation.
+  intervals_na <- data.frame(
+    Subject = c(1L, 1L, 2L),
+    start = 0,
+    end = 4,
+    impute = c("start_predose", NA_character_, NA_character_),
+    auclast = c(TRUE, FALSE, TRUE),
+    cmax = c(FALSE, TRUE, TRUE)
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject),
+    intervals = intervals_na
+  )
+  res_orig <- pk.nca(o_data)
+
+  d_conc_edit <- d_conc
+  d_conc_edit$conc[d_conc_edit$Subject == 2L & d_conc_edit$time == 1] <- 20
+  o_data_edit <- PKNCAdata(
+    PKNCAconc(d_conc_edit, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject),
+    intervals = intervals_na
+  )
+
+  expect_no_warning(res_upd <- update(res_orig, o_data_edit))
+  res_full <- pk.nca(o_data_edit)
+
+  sort_cols <- c("Subject", "start", "end", "PPTESTCD")
+  expect_equal(
+    sort_results_by_cols(res_upd, sort_cols),
+    sort_results_by_cols(res_full, sort_cols),
+    tolerance = 1e-10
+  )
+  expect_identical(names(as.data.frame(res_upd)), names(as.data.frame(res_full)))
+  # Retained rows come before recalculated rows
+  expect_equal(as.data.frame(res_upd)$Subject, c(1L, 1L, 2L, 2L))
+  # Non-vacuous: Subject 2 changed while Subject 1 stayed identical
+  df_orig <- as.data.frame(res_orig)
+  df_upd <- as.data.frame(res_upd)
+  expect_equal(
+    df_upd$PPORRES[df_upd$Subject == 2L & df_upd$PPTESTCD == "cmax"],
+    20
+  )
+  expect_false(identical(
+    df_orig$PPORRES[df_orig$Subject == 2L & df_orig$PPTESTCD == "auclast"],
+    df_upd$PPORRES[df_upd$Subject == 2L & df_upd$PPTESTCD == "auclast"]
+  ))
+  expect_identical(
+    as.data.frame(df_upd[df_upd$Subject == 1L, , drop = FALSE]),
+    as.data.frame(df_orig[df_orig$Subject == 1L, , drop = FALSE])
+  )
+
+  # Same split on Subject 1, with a non-NA impute value on Subject 2's single
+  # interval row: recalculated rows keep Subject 2's impute value.
+  intervals_non_na <- data.frame(
+    Subject = c(1L, 1L, 2L),
+    start = 0,
+    end = 4,
+    impute = c("start_predose", NA_character_, "start_conc0"),
+    auclast = c(TRUE, FALSE, TRUE),
+    cmax = c(FALSE, TRUE, TRUE)
+  )
+  o_data_2 <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject),
+    intervals = intervals_non_na
+  )
+  res_orig_2 <- pk.nca(o_data_2)
+  o_data_2_edit <- PKNCAdata(
+    PKNCAconc(d_conc_edit, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject),
+    intervals = intervals_non_na
+  )
+
+  expect_no_warning(res_upd_2 <- update(res_orig_2, o_data_2_edit))
+  res_full_2 <- pk.nca(o_data_2_edit)
+  expect_equal(
+    sort_results_by_cols(res_upd_2, sort_cols),
+    sort_results_by_cols(res_full_2, sort_cols),
+    tolerance = 1e-10
+  )
+  df_upd_2 <- as.data.frame(res_upd_2)
+  expect_identical(
+    df_upd_2$impute[df_upd_2$Subject == 2L],
+    c("start_conc0", "start_conc0")
+  )
+})
+
+test_that("combine_updated_results handles differing columns, factors, and empty inputs", {
+  old_with_extra <- data.frame(
+    Subject = 1L,
+    start = 0,
+    end = 4,
+    impute = "start_predose",
+    PPTESTCD = "auclast",
+    PPORRES = 10
+  )
+  new_without_extra <- data.frame(
+    Subject = 2L,
+    start = 0,
+    end = 4,
+    PPTESTCD = "auclast",
+    PPORRES = 20
+  )
+
+  # Extra column only in old_df stays in old_df's column position with typed NA
+  res_old_extra <- PKNCA:::combine_updated_results(old_with_extra, new_without_extra)
+  expect_identical(names(res_old_extra), names(old_with_extra))
+  expect_identical(res_old_extra$Subject, c(1L, 2L))
+  expect_identical(res_old_extra$impute, c("start_predose", NA_character_))
+
+  # Extra column only in new_df takes new_df's column position with typed NA
+  res_new_extra <- PKNCA:::combine_updated_results(new_without_extra, old_with_extra)
+  expect_identical(names(res_new_extra), names(old_with_extra))
+  expect_identical(res_new_extra$Subject, c(2L, 1L))
+  expect_identical(res_new_extra$impute, c(NA_character_, "start_predose"))
+
+  # Extra columns on both sides keep new_df's columns first, then old_df's extras
+  old_side <- data.frame(Subject = 1L, only_old = 1.5, PPORRES = 10)
+  new_side <- data.frame(Subject = 2L, only_new = "a", PPORRES = 20)
+  res_both <- PKNCA:::combine_updated_results(old_side, new_side)
+  expect_identical(names(res_both), c("Subject", "only_new", "PPORRES", "only_old"))
+  expect_identical(res_both$only_new, c(NA_character_, "a"))
+  expect_identical(res_both$only_old, c(1.5, NA_real_))
+
+  # Ordered factors with differing levels unify without error
+  old_ord <- data.frame(
+    Subject = factor("2", levels = c("2", "1"), ordered = TRUE),
+    PPORRES = 10
+  )
+  new_ord <- data.frame(
+    Subject = factor("1", levels = "1", ordered = TRUE),
+    PPORRES = 20
+  )
+  res_ord <- PKNCA:::combine_updated_results(old_ord, new_ord)
+  expect_true(is.ordered(res_ord$Subject))
+  expect_identical(levels(res_ord$Subject), c("2", "1"))
+  expect_identical(as.character(res_ord$Subject), c("2", "1"))
+
+  # Degenerate inputs: empty old, empty new, both empty, NA values
+  empty_old <- old_with_extra[0, , drop = FALSE]
+  empty_new <- new_without_extra[0, , drop = FALSE]
+  expect_identical(
+    PKNCA:::combine_updated_results(empty_old, new_without_extra),
+    new_without_extra
+  )
+  expect_identical(
+    PKNCA:::combine_updated_results(old_with_extra, empty_new),
+    old_with_extra
+  )
+  expect_identical(
+    PKNCA:::combine_updated_results(empty_old, empty_new),
+    empty_new
+  )
+  na_row <- data.frame(Subject = NA_integer_, PPORRES = NA_real_)
+  res_na <- PKNCA:::combine_updated_results(na_row, na_row)
+  expect_identical(nrow(res_na), 2L)
+  expect_true(all(is.na(res_na$PPORRES)))
+})
+
+test_that("update() recalculates in full for plasma auclast and urine clr.last", {
+  d_conc <- data.frame(
+    subject = rep(c(1L, 2L), each = 5),
+    PCSPEC = rep(c("plasma", "plasma", "plasma", "urine", "urine"), 2),
+    time = rep(c(0, 12, 24, 0, 12), 2),
+    conc = c(
+      10, 6, 2, 2, 1,
+      20, 10, 4, 3, 2
+    ),
+    vol = rep(c(NA_real_, NA_real_, NA_real_, 100, 150), 2)
+  )
+  intervals <- data.frame(
+    PCSPEC = c("plasma", "urine"),
+    start = 0,
+    end = 24,
+    interval_id = c("plasma024", NA_character_),
+    auclast = c(TRUE, FALSE),
+    ae = c(FALSE, TRUE),
+    clr.last = c(FALSE, TRUE),
+    clr.last_ref = c(NA_character_, "plasma024")
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | PCSPEC + subject, volume = "vol"),
+    intervals = intervals
+  )
+  res_orig <- pk.nca(o_data)
+  sort_cols <- c("PCSPEC", "subject", "start", "end", "PPTESTCD")
+
+  # Editing neither gives pknca_message_no_changes
+  expect_message(
+    res_same <- update(res_orig, o_data),
+    class = "pknca_message_no_changes"
+  )
+  expect_identical(as.data.frame(res_same), as.data.frame(res_orig))
+
+  # Editing the plasma group recalculates in full and updates clr.last
+  d_conc_plasma <- d_conc
+  d_conc_plasma$conc[
+    d_conc_plasma$subject == 1L &
+      d_conc_plasma$PCSPEC == "plasma" &
+      d_conc_plasma$time == 12
+  ] <- 8
+  o_data_plasma <- PKNCAdata(
+    PKNCAconc(d_conc_plasma, conc ~ time | PCSPEC + subject, volume = "vol"),
+    intervals = intervals
+  )
+  expect_message(
+    res_upd_plasma <- update(res_orig, o_data_plasma),
+    class = "pknca_message_full_recalculation_secondary"
+  )
+  res_full_plasma <- pk.nca(o_data_plasma)
+  expect_equal(
+    sort_results_by_cols(res_upd_plasma, sort_cols),
+    sort_results_by_cols(res_full_plasma, sort_cols),
+    tolerance = 1e-10
+  )
+  df_orig <- as.data.frame(res_orig)
+  df_plasma <- as.data.frame(res_upd_plasma)
+  expect_false(isTRUE(all.equal(
+    df_orig$PPORRES[df_orig$subject == 1L & df_orig$PPTESTCD == "auclast"],
+    df_plasma$PPORRES[df_plasma$subject == 1L & df_plasma$PPTESTCD == "auclast"]
+  )))
+  expect_false(isTRUE(all.equal(
+    df_orig$PPORRES[df_orig$subject == 1L & df_orig$PPTESTCD == "clr.last"],
+    df_plasma$PPORRES[df_plasma$subject == 1L & df_plasma$PPTESTCD == "clr.last"]
+  )))
+
+  # Editing only the urine group recalculates in full and updates clr.last
+  d_conc_urine <- d_conc
+  d_conc_urine$conc[
+    d_conc_urine$subject == 1L &
+      d_conc_urine$PCSPEC == "urine" &
+      d_conc_urine$time == 0
+  ] <- 5
+  o_data_urine <- PKNCAdata(
+    PKNCAconc(d_conc_urine, conc ~ time | PCSPEC + subject, volume = "vol"),
+    intervals = intervals
+  )
+  expect_message(
+    res_upd_urine <- update(res_orig, o_data_urine),
+    class = "pknca_message_full_recalculation_secondary"
+  )
+  res_full_urine <- pk.nca(o_data_urine)
+  expect_equal(
+    sort_results_by_cols(res_upd_urine, sort_cols),
+    sort_results_by_cols(res_full_urine, sort_cols),
+    tolerance = 1e-10
+  )
+  df_urine <- as.data.frame(res_upd_urine)
+  expect_equal(
+    df_urine$PPORRES[df_urine$subject == 1L & df_urine$PPTESTCD == "auclast"],
+    df_orig$PPORRES[df_orig$subject == 1L & df_orig$PPTESTCD == "auclast"],
+    tolerance = 1e-10
+  )
+  expect_false(isTRUE(all.equal(
+    df_orig$PPORRES[df_orig$subject == 1L & df_orig$PPTESTCD == "clr.last"],
+    df_urine$PPORRES[df_urine$subject == 1L & df_urine$PPTESTCD == "clr.last"]
+  )))
+})
+
+test_that("update() recalculates in full when editing the iv reference group for f.inf.obs", {
+  t_long <- c(0, 1, 2, 4, 8, 16, 32, 48)
+  k <- log(2) / 10
+  d_conc_f <- rbind(
+    data.frame(subject = 1L, treatment = "iv", time = t_long, conc = 100 * exp(-k * t_long)),
+    data.frame(
+      subject = 1L,
+      treatment = "oral",
+      time = t_long,
+      conc = c(0, 20, 25 * exp(-k * (t_long[-(1:2)] - 2)))
+    ),
+    data.frame(subject = 2L, treatment = "iv", time = t_long, conc = 100 * exp(-k * t_long)),
+    data.frame(
+      subject = 2L,
+      treatment = "oral",
+      time = t_long,
+      conc = c(0, 30, 40 * exp(-k * (t_long[-(1:2)] - 2)))
+    )
+  )
+  d_dose_f <- expand.grid(
+    subject = 1:2,
+    treatment = c("iv", "oral"),
+    stringsAsFactors = FALSE
+  )
+  d_dose_f$time <- 0
+  d_dose_f$dose <- 100
+  d_dose_f$route <- ifelse(d_dose_f$treatment == "iv", "intravascular", "extravascular")
+
+  intervals_f <- interval_add_secondary(
+    data.frame(
+      treatment = c("iv", "oral"),
+      start = 0,
+      end = Inf,
+      half.life = TRUE,
+      aucinf.obs = TRUE
+    ),
+    param = "f.inf.obs",
+    reference = data.frame(treatment = "iv")
+  )
+  o_data_f <- PKNCAdata(
+    PKNCAconc(d_conc_f, conc ~ time | treatment + subject),
+    PKNCAdose(d_dose_f, dose ~ time | treatment + subject, route = "route"),
+    intervals = intervals_f
+  )
+  res_orig <- pk.nca(o_data_f)
+
+  # Edit the iv reference group for subject 1
+  d_conc_iv <- d_conc_f
+  d_conc_iv$conc[
+    d_conc_iv$subject == 1L & d_conc_iv$treatment == "iv" & d_conc_iv$time == 1
+  ] <- 150
+  o_data_iv <- PKNCAdata(
+    PKNCAconc(d_conc_iv, conc ~ time | treatment + subject),
+    PKNCAdose(d_dose_f, dose ~ time | treatment + subject, route = "route"),
+    intervals = intervals_f
+  )
+
+  expect_message(
+    res_upd <- update(res_orig, o_data_iv),
+    class = "pknca_message_full_recalculation_secondary"
+  )
+  res_full <- pk.nca(o_data_iv)
+  sort_cols <- c("treatment", "subject", "start", "end", "PPTESTCD")
+  expect_equal(
+    sort_results_by_cols(res_upd, sort_cols),
+    sort_results_by_cols(res_full, sort_cols),
+    tolerance = 1e-10
+  )
+  df_orig <- as.data.frame(res_orig)
+  df_upd <- as.data.frame(res_upd)
+  expect_false(isTRUE(all.equal(
+    df_orig$PPORRES[df_orig$subject == 1L & df_orig$PPTESTCD == "f.inf.obs"],
+    df_upd$PPORRES[df_upd$subject == 1L & df_upd$PPTESTCD == "f.inf.obs"]
+  )))
+})
