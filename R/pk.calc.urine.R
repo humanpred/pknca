@@ -195,13 +195,16 @@ add.interval.col("clr.inf.pred", historical_names = "clr.pred",
 
 #' Calculate fraction excreted (typically in urine or feces)
 #'
-#' @details fe is `sum(ae)/dose`
+#' @details `fe` is `sum(ae) / dose`.  The units for `ae` and `dose` should be
+#'   the same so that `ae / dose` is a unitless fraction.  When called through
+#'   [pk.nca()], `dose` is the total dose in the interval (`totdose`, the sum
+#'   of all doses in the interval).
 #'
 #' @param ae The amount excreted (as a numeric scalar or vector)
 #' @param dose The dose (as a numeric scalar or vector)
-#' @returns The fraction of dose excreted
-#' @details   The units for `ae` and `dose` should be the same so that `ae/dose`
-#'   is a unitless fraction.
+#' @returns The fraction of dose excreted.  A missing or zero `dose` gives
+#'   `NA`; a result of length one has the reason (`"Dose is missing"` or
+#'   `"Dose is zero"`) in its `"exclude"` attribute, which [pk.nca()] reports.
 #' @seealso [pk.calc.ae()], [pk.calc.clr()]
 #' @family Urine/Excretion parameters
 #' @export
@@ -209,7 +212,7 @@ pk.calc.fe <- function(ae, dose) {
   if (length(ae) == 0) {
     return(NA_real_)
   }
-  sum(ae)/dose
+  pk.calc.dn(parameter = sum(ae), dose = dose)
 }
 
 pknca_concept(pk.calc.fe) <- "excreted_fraction"
@@ -218,7 +221,8 @@ add.interval.col("fe",
                  unit_type="amount_dose",
                  pretty_name="Fraction excreted",
                  values=c(FALSE, TRUE),
-                 depends="ae",
+                 formalsmap=list(dose="totdose"),
+                 depends=c("ae", "totdose"),
                  desc="Fraction of dose excreted",
                  pptestcd_cdisc="FREXINT",
                  pptest_cdisc="Fract Excr from T1 to T2",

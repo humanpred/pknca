@@ -207,15 +207,18 @@ test_that("dose_normalized marks exactly the pk.calc.dn parameters", {
   expect_equal(sort(tbl$parameter[tbl$dose_normalized]), sort(from_dn))
 })
 
-test_that("a dose-normalized parameter takes the concept of its base parameter", {
-  expect_equal(
-    pknca_parameter_table("auclast.dn")$concept,
-    pknca_parameter_table("auclast")$concept
-  )
-  expect_equal(
-    pknca_parameter_table("cmax.dn")$concept,
-    pknca_parameter_table("cmax")$concept
-  )
+test_that("every dose-normalized parameter takes the concept of its base parameter", {
+  all_intervals <- get.interval.cols()
+  dose_normalized <- PKNCA:::parameter_classification()$dose_normalized
+  dn_params <- names(dose_normalized)[dose_normalized]
+  expect_length(dn_params, 15)
+  concepts <- PKNCA:::parameter_classification()$concept
+  for (p in dn_params) {
+    base <- all_intervals[[p]]$formalsmap$parameter
+    expect_equal(concepts[[p]], concepts[[base]], info = p)
+    expect_false(is.na(concepts[[p]]), info = p)
+    expect_false(identical(concepts[[p]], "total_dose"), info = p)
+  }
 })
 
 test_that("clast.pred is a concentration, not a half-life diagnostic", {

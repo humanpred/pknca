@@ -9,15 +9,20 @@ pk.calc.dn(parameter, dose)
 \arguments{
 \item{parameter}{Parameter to dose normalize}
 
-\item{dose}{Dose in units compatible with the area under the curve}
+\item{dose}{Dose in units compatible with \code{parameter}}
 }
 \value{
-a number for dose normalized AUC.  A result of length one has the
-reason in its "exclude" attribute when it is \code{NA} because the dose is
-missing, or \code{NaN} because the parameter and the dose are both zero.
+A number for the dose-normalized parameter.  A missing or zero
+\code{dose} gives \code{NA}; a result of length one has the reason (\code{"Dose is missing"} or \code{"Dose is zero"}) in its \code{"exclude"} attribute, which
+\code{\link[=pk.nca]{pk.nca()}} reports.
 }
 \description{
 Determine dose normalized NCA parameter
+}
+\details{
+Direct calls are vectorized over \code{parameter} and \code{dose}
+(\code{parameter / dose}).  When called through \code{\link[=pk.nca]{pk.nca()}}, \code{dose} is the total
+dose in the interval (\code{totdose}, the sum of all doses in the interval).
 }
 \examples{
 pk.calc.dn(90, 10)
