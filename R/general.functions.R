@@ -38,6 +38,21 @@ check.conversion <- function(x, FUN, ...) {
   ret
 }
 
+# Format a single rounded non-zero value in scientific notation with `digits`
+# decimal places on the original scale (`digits + logval` in the mantissa).
+format_sci_scalar <- function(x, digits, sci_sep) {
+  logval <- floor(log10(abs(x)))
+  paste0(
+    formatC(
+      x / 10^logval,
+      format = "f",
+      digits = max(0, digits + logval)
+    ),
+    sci_sep,
+    formatC(logval, format = "d")
+  )
+}
+
 #' Round a value to a defined number of digits printing out trailing zeros, if
 #' applicable.
 #'
@@ -64,7 +79,7 @@ roundString <- function(x, digits=0, sci_range=Inf, sci_sep="e", si_range) {
     mask_na <- is.na(x)
     mask_aschar <- is.nan(x) | is.infinite(x)
     mask_manip <- !(mask_na | mask_aschar)
-    ret <- rep(NA, length(x))
+    ret <- rep(NA_character_, length(x))
     # Put in the special values
     if (any(mask_na)) {
       ret[mask_na] <- "NA"
@@ -79,12 +94,14 @@ roundString <- function(x, digits=0, sci_range=Inf, sci_sep="e", si_range) {
         abs(log10(abs(xtmp))) >= sci_range
       mask_no_sci <- !mask_sci
       if (any(mask_sci)) {
-        logval <- floor(log10(abs(xtmp[mask_sci])))
         ret[mask_manip][mask_sci] <-
-          paste0(
-            formatC(xtmp[mask_sci]/10^logval, format="f", digits=digits + logval),
-            sci_sep,
-            formatC(logval, format="d"))
+          vapply(
+            X = xtmp[mask_sci],
+            FUN = format_sci_scalar,
+            FUN.VALUE = character(1),
+            digits = digits,
+            sci_sep = sci_sep
+          )
       }
       if (any(mask_no_sci)) {
         if (digits < 0) {
@@ -98,7 +115,17 @@ roundString <- function(x, digits=0, sci_range=Inf, sci_sep="e", si_range) {
     }
     ret
   } else if (length(x) == length(digits)) {
-    mapply(roundString, x, digits=digits, sci_range=sci_range, sci_sep=sci_sep)
+    if (length(x) == 0) {
+      character(0)
+    } else {
+      mapply(
+        roundString,
+        x,
+        digits = digits,
+        sci_range = sci_range,
+        sci_sep = sci_sep
+      )
+    }
   } else {
     rlang::abort("digits must either be a scalar or the same length as x", class = "pknca_error_digits_length")
   }
