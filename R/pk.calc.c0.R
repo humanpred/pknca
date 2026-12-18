@@ -4,7 +4,9 @@
 #' @inheritParams clean.conc.blq
 #' @param time.dose The time when dosing occurred
 #' @param method The order of methods to test (see details)
-#' @returns The estimated concentration at time 0.
+#' @returns The estimated concentration at time 0.  With more than one
+#'   `time.dose` (more than one dose in the interval), `NA` with the reason in
+#'   its "exclude" attribute:  define one interval per dose.
 #'
 #' @family NCA parameters for concentrations during the intervals
 #' @details Methods available for interpolation are below, and each
@@ -30,24 +32,8 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
   if (check) {
     assert_conc_time(conc = conc, time = time)
   }
-  # Several dose times mean several dose rows in the interval, which has its
-  # own explanation; it is also the generic invalid time.dose error.
   if (length(time.dose) > 1L) {
-    rlang::abort(
-      message = paste0(
-        "pk.calc.c0() requires a single dose time per interval, but ",
-        length(time.dose), " were supplied."
-      ),
-      class = c("pknca_error_dose_not_scalar", "pknca_error_time_dose_invalid"),
-      call = NULL,
-      body = c(
-        "x" = "C0 is extrapolated back to one dose time.",
-        "i" = paste(
-          "Define separate intervals so that each contains at most one dose",
-          "row."
-        )
-      )
-    )
+    return(na_multiple_doses())
   }
   abort_check(
     checkmate::check_number(time.dose, na.ok = TRUE, finite = FALSE),

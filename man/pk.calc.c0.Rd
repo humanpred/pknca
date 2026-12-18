@@ -39,7 +39,9 @@ pk.calc.c0.method.cmin(conc, time, time.dose = 0, check = TRUE)
 \item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
 }
 \value{
-The estimated concentration at time 0.
+The estimated concentration at time 0.  With more than one
+\code{time.dose} (more than one dose in the interval), \code{NA} with the reason in
+its "exclude" attribute:  define one interval per dose.
 }
 \description{
 Estimate the concentration at dosing time for an IV bolus dose.
