@@ -307,43 +307,17 @@ test_that("superposition inputs", {
                              additional.times=c(0, 25)),
                regexp="Element 2 is not <= 24")
   
-  # steady.state.tol scalar
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=c(1, 2)),
-               regexp="Must have length 1")
-  # steady.state.tol numeric
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol="1"),
-               regexp="Must be of type 'number'")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol="1"),
-               regexp="Must be of type 'number'")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=factor("1")),
-               regexp="Must be of type 'number'")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=NA),
-               regexp="May not be NA")
-
-  # steady.state.tol range
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=0),
-               regexp="steady.state.tol must be between 0 and 1, exclusive.")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=1),
-               regexp="steady.state.tol must be between 0 and 1, exclusive.")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=-1),
-               regexp="steady.state.tol must be between 0 and 1, exclusive.")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=2),
-               regexp="steady.state.tol must be between 0 and 1, exclusive.")
-  suppressWarnings(
-    expect_warning(
-      superposition(conc=c(0, 2), time=c(0, 1), tau=24, steady.state.tol=0.1),
-      regexp="steady.state.tol is usually <= 0.01",
-      fixed=TRUE
-    )
+  # steady.state.tol has no effect
+  lifecycle::expect_deprecated(
+    v_tol <-
+      superposition(
+        conc = c(0, 2, 1), time = 0:2, tau = 24,
+        lambda.z = 0.1, clast.pred = 1, tlast = 2, steady.state.tol = 0.1
+      )
+  )
+  expect_equal(
+    v_tol,
+    superposition(conc = c(0, 2, 1), time = 0:2, tau = 24, lambda.z = 0.1, clast.pred = 1, tlast = 2)
   )
 
   # Combinations of lambda.z, clast.pred, tlast
@@ -813,8 +787,7 @@ test_that("superposition sums the steady-state tail exactly for a negligible lam
   res <-
     superposition(
       conc = c(0, 1, 0.5), time = 0:2, tau = 1,
-      lambda.z = 1e-8, clast.pred = 0.5, tlast = 2,
-      steady.state.tol = 1e-8
+      lambda.z = 1e-8, clast.pred = 0.5, tlast = 2
     )
   expect_equal(res$conc[res$time == 0], 1 + 0.5 / -expm1(-1e-8), tolerance = 1e-10)
   expect_equal(res$conc[res$time == 1], 1 + 0.5 / -expm1(-1e-8), tolerance = 1e-10)
@@ -968,26 +941,21 @@ test_that("superposition errors on all-NA or empty concentrations and keeps all-
   )
 })
 
-test_that("superposition steady-state stopping rule achieves steady.state.tol for long half-lives", {
+test_that("superposition gives the exact steady state for long half-lives", {
   tau <- 24
   tt <- c(0, 1, 6, 12, 24)
   for (thalf in c(100, 500, 1200)) {
     k <- log(2) / thalf
     cc <- c(0, exp(-k * tt[-1]))
     analytic_tau <- exp(-k * tau) / (1 - exp(-k * tau))
-    for (tol in c(1e-3, 1e-5)) {
-      res <-
-        superposition(
-          conc = cc, time = tt, tau = tau, n.tau = Inf,
-          steady.state.tol = tol,
-          lambda.z = k, clast.pred = exp(-k * 24), tlast = 24,
-          method = "linear"
-        )
-      obs_tau <- res$conc[res$time == tau]
-      obs_zero <- res$conc[res$time == 0]
-      expect_equal(obs_tau, analytic_tau, tolerance = 1e-10)
-      expect_equal(obs_zero, analytic_tau, tolerance = 1e-10)
-    }
+    res <-
+      superposition(
+        conc = cc, time = tt, tau = tau, n.tau = Inf,
+        lambda.z = k, clast.pred = exp(-k * 24), tlast = 24,
+        method = "linear"
+      )
+    expect_equal(res$conc[res$time == tau], analytic_tau, tolerance = 1e-10, info = thalf)
+    expect_equal(res$conc[res$time == 0], analytic_tau, tolerance = 1e-10, info = thalf)
   }
   # Also verify when lambda.z is estimated automatically rather than supplied
   k_100 <- log(2) / 100
@@ -995,8 +963,7 @@ test_that("superposition steady-state stopping rule achieves steady.state.tol fo
   analytic_100 <- exp(-k_100 * tau) / (1 - exp(-k_100 * tau))
   res_auto <-
     superposition(
-      conc = cc_100, time = tt, tau = tau, n.tau = Inf,
-      steady.state.tol = 1e-3, method = "linear"
+      conc = cc_100, time = tt, tau = tau, n.tau = Inf, method = "linear"
     )
   expect_equal(res_auto$conc[res_auto$time == tau], analytic_100, tolerance = 1e-10)
 })
@@ -1023,7 +990,6 @@ test_that("superposition with a short half-life stops at the first interval in t
   res <-
     superposition(
       conc = cc, time = tt, tau = tau, n.tau = Inf,
-      steady.state.tol = 1e-3,
       lambda.z = k, clast.pred = exp(-k * 24), tlast = 24,
       method = "linear"
     )
