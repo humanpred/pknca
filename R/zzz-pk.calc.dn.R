@@ -98,6 +98,9 @@ local({
 # sourced last.
 register_parameter_rule_members()
 
+# The summaries of the families of parameters (see R/summary-families.R)
+set_summary_families()
+
 # The parameters of the package itself, as opposed to those registered after it
 # is loaded (see set_intervals())
 assign("interval.cols_package", names(get("interval.cols", envir = .PKNCAEnv)), envir = .PKNCAEnv)

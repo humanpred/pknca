@@ -445,7 +445,7 @@ add.interval.col("erlst",
                  formula_note="The last collection with a nonzero excretion rate, ordered by collection midpoint")
 
 PKNCA.set.summary(
-  name = c("volpk", "ae", "clr.last", "clr.int.inf.pred", "clr.int.inf.obs", "clr.int.all", "clr.int.last", "clr.all", "clr.inf.obs", "clr.inf.pred", "fe", "ermax", "erint", "erlst"),
+  name = c("volpk", "ae", "fe", "ermax", "erint", "erlst"),
   description = "geometric mean and geometric coefficient of variation",
   point = business.geomean,
   spread = business.geocv
