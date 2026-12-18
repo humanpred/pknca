@@ -186,7 +186,7 @@ be_regulator <- function(name = c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVN
   # the documentation above).  These are intentionally internalized (not pulled
   # from PowerTOST) so PKNCA stands alone.  `widen_like` and `pe_only_like`
   # name the endpoints judged like Cmax ("cmax") or like AUC ("auc"); see
-  # .be_cmax_like_params and .be_auc_like_params.
+  # .be_cmax_like_params() and .be_auc_like_params().
   reg <-
     switch(
       name,
@@ -1239,24 +1239,25 @@ print.be_within_var <- function(x, ...) {
 
 # The PKNCA parameters that the bioequivalence guidances judge like Cmax and
 # like AUC (see be_regulator() for the guidance sections), with their
-# dose-normalized forms.  The standard errors and degrees of freedom of the
-# sparse AUCs are not endpoints.
-.be_cmax_like_params <- c(
-  "cmax", "cmax.dn", "cmin", "cmin.dn", "ctrough", "ctrough.dn", "ermax"
-)
-.be_auc_like_params <- c(
-  "auclast", "auclast.dn", "aucall", "aucall.dn",
-  "aucinf.obs", "aucinf.obs.dn", "aucinf.pred", "aucinf.pred.dn",
-  "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
-  "aucint.last.dose", "aucint.all.dose", "aucint.inf.obs.dose", "aucint.inf.pred.dose",
-  "aucivlast", "aucivall", "aucivinf.obs", "aucivinf.pred", "aucivint.last", "aucivint.all",
-  "aucivint.inf.obs", "aucivint.inf.pred",
-  "sparse_auclast",
-  "cav", "cav.dn", "cav.last", "cav.last.dn", "cav.int.last", "cav.int.all", "cav.int.inf.obs", "cav.int.inf.pred",
-  "cav.all", "cav.iv.last", "cav.iv.all",
-  "cav.ivint.last", "cav.ivint.all", "cav.ivint.inf.obs", "cav.ivint.inf.pred",
-  "ae", "fe"
-)
+# dose-normalized forms and historical names, found by the concept of each
+# registered parameter.  Rmax is the only excretion rate the guidances judge.
+.be_cmax_like_params <- function() {
+  concept <- parameter_classification()$concept
+  c(
+    names(concept)[concept %in% c("peak_conc", "min_conc", "trough_conc")],
+    "ermax"
+  )
+}
+# The standard errors and degrees of freedom of the sparse AUCs are not
+# endpoints.
+.be_auc_like_params <- function() {
+  concept <- parameter_classification()$concept
+  ret <-
+    names(concept)[concept %in% c(
+      "auc", "average_conc", "excreted_amount", "excreted_fraction"
+    )]
+  grep(x = ret, pattern = "_(se|df)$", value = TRUE, invert = TRUE)
+}
 
 # Whether an endpoint is judged like Cmax ("cmax"), like AUC ("auc"), or like
 # neither ("other"), from the PKNCA parameter it names directly or by its CDISC
@@ -1267,8 +1268,8 @@ print.be_within_var <- function(x, ...) {
     return(NA_character_)
   }
   like <- c(
-    if (any(params %in% .be_cmax_like_params)) "cmax",
-    if (any(params %in% .be_auc_like_params)) "auc"
+    if (any(params %in% .be_cmax_like_params())) "cmax",
+    if (any(params %in% .be_auc_like_params())) "auc"
   )
   if (length(like) == 1) like else "other"
 }
