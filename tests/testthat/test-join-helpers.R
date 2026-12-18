@@ -116,15 +116,15 @@ test_that("pknca_join_keyed errors when keys are missing or empty", {
   )
   expect_error(
     pknca_join_keyed(x, y, by = NA_character_),
-    regexp = "Contains missing values"
+    class = "pknca_error_join_keys_invalid"
   )
   expect_error(
     pknca_join_keyed(x, y, by = ""),
-    regexp = "at least 1 characters"
+    class = "pknca_error_join_keys_invalid"
   )
   expect_error(
     pknca_join_keyed(x, y, by = c(subject = "subject")),
-    regexp = "May not have names"
+    class = "pknca_error_join_keys_invalid"
   )
 })
 
@@ -302,4 +302,15 @@ test_that("assert_join_row_count enforces row-count invariants", {
     class = "pknca_error_join_row_count",
     regexp = "from 2 to 3"
   )
+})
+
+test_that("pknca_join_keyed() rejects a malformed `by` with a classed error", {
+  x <- data.frame(a = 1:2, b = 3:4)
+  y <- data.frame(a = 1:2, c = 5:6)
+  for (by in list(NA_character_, c("a", NA), "", c(a = "a"), c("a", "a"), 1)) {
+    expect_error(
+      pknca_join_keyed(x = x, y = y, by = by),
+      class = "pknca_error_join_keys_invalid"
+    )
+  }
 })

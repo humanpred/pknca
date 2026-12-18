@@ -273,13 +273,23 @@ pknca_join_keyed <- function(
       class = "pknca_error_join_keys_missing"
     )
   }
-  checkmate::assert_character(
-    by,
-    any.missing = FALSE,
-    min.chars = 1L,
-    unique = TRUE,
-    names = "unnamed"
-  )
+  by_valid <-
+    checkmate::test_character(
+      by,
+      any.missing = FALSE,
+      min.chars = 1L,
+      unique = TRUE,
+      names = "unnamed"
+    )
+  if (!by_valid) {
+    rlang::abort(
+      paste(
+        "`by` must name each join key column once, as an unnamed character",
+        "vector with no missing or empty values."
+      ),
+      class = "pknca_error_join_keys_invalid"
+    )
+  }
   relationship <- match.arg(relationship)
   type <- match.arg(type)
   checkmate::assert_character(
