@@ -17,6 +17,8 @@ the dosing including dose amount and route.
   invalid `route` or `duration` column without overriding it now either uses
   those values or stops with a validation error (`pknca_error_invalid_route`,
   `pknca_error_dose_invalid_duration`, or `pknca_error_conc_invalid_duration`).
+  `setDuration()` on a `PKNCAconc` with no `duration` column and no
+  `duration` argument says that it assumes point concentration measurements.
 
 * `superposition()` to steady state (`n.tau = Inf`) gives the exact steady
   state.  Once every time in a dosing interval is after Tlast, each further

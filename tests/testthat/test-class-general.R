@@ -339,3 +339,10 @@ test_that("getDataName.default returns NULL", {
   expect_null(getDataName(TRUE),
               info="getDataName.default returns NULL (logical)")
 })
+
+test_that("setAttributeColumn() takes a factor naming a column as the column name", {
+  object <- structure(list(data = data.frame(A = 1:3, B = 4:6)), class = "PKNCAconc")
+  ret <- setAttributeColumn(object = object, attr_name = "A", col_or_value = factor("B"))
+  expect_equal(ret$columns$A, "B")
+  expect_equal(ret$data, data.frame(A = 1:3, B = 4:6))
+})
