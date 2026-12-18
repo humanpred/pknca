@@ -227,11 +227,12 @@ The default value is: delta
 
 ### tobit_n_points_penalty
 
-The penalty exponent applied to the number of points when selecting the
-best Tobit regression half-life fit. The selection criterion is
-tobit.residual \* n_points ^ tobit_n_points_penalty, and the window
-minimizing this criterion is selected. A value of 0 (the default) uses
-the raw Tobit residual with no point-count penalty.
+The non-negative penalty exponent applied to the number of points (n =
+lambda.z.n.points) when selecting the best Tobit regression half-life
+fit. The selection criterion is adj.tobit.residual \* n ^
+(-tobit_n_points_penalty), and the window minimizing this criterion is
+selected. A value of 0 (the default) is neutral (selecting on
+adj.tobit.residual directly), and positive values favor larger windows.
 
 The default value is: 0
 

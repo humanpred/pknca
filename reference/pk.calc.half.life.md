@@ -106,7 +106,9 @@ pk.calc.half.life(
 
   The minimum number of points that must be included to calculate the
   half-life. For `hl_method = "tobit"` this counts only above-LLOQ
-  points.
+  points, and a window also needs more than 2 points at or before
+  `tlast` for a defined `adj.tobit.residual`, without which it cannot be
+  selected.
 
 - max.hl.points:
 
@@ -157,8 +159,10 @@ pk.calc.half.life(
 
 - tobit_n_points_penalty:
 
-  The penalty exponent on the number of points for Tobit window
-  selection. See
+  Non-negative exponent on the number of points
+  (`n = lambda.z.n.points`) in the Tobit window-selection criterion
+  `adj.tobit.residual * n ^ (-tobit_n_points_penalty)`. Zero (the
+  default) is neutral and positive values favor larger windows. See
   [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md).
 
 - tobit_optim_control:
@@ -270,8 +274,13 @@ Additional columns for `hl_method = "tobit"`:
 
 - adj.tobit.residual:
 
-  adjusted Tobit residual (analogous to adjusted r-squared; penalizes
-  smaller windows)
+  adjusted Tobit residual standard deviation,
+  `tobit.residual * sqrt((n - 1) / (n - 2))`, where `n` is the number of
+  window points at or before `tlast` (or all points in the window when
+  `tlast` is `NA`), and `NA` when `n <= 2`. Because `tobit.residual` is
+  a standard deviation while adjusted r-squared applies
+  `(n - 1) / (n - 2)` to a variance ratio, the standard deviation takes
+  the square root of that factor, penalizing smaller windows.
 
 ## Details
 
@@ -296,8 +305,10 @@ following rules in order:
 
 For `hl_method = "tobit"`, BLQ observations are retained and treated as
 left-censored. The best window is the one minimizing
-`tobit.residual * n ^ tobit_n_points_penalty` (default: raw
-`tobit.residual`) among windows with `lambda.z > 0`, at least
+`adj.tobit.residual * n ^ (-tobit_n_points_penalty)` (where `n` is
+`lambda.z.n.points`; default penalty 0 uses `adj.tobit.residual`
+directly, and positive values favor larger windows) among windows with
+`lambda.z > 0`, a non-`NA` `adj.tobit.residual`, at least
 `min.hl.points` and at most `max.hl.points` above-LLOQ points, and a
 first point no earlier than `min.hl.start.time`. On ties the largest
 window (most total points) is preferred.

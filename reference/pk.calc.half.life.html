@@ -174,7 +174,9 @@ and <code>allow.tmax.in.half.life</code> to be ignored.</p></dd>
 <dt id="arg-min-hl-points">min.hl.points<a class="anchor" aria-label="anchor" href="#arg-min-hl-points"></a></dt>
 <dd><p>The minimum number of points that must be
 included to calculate the half-life.  For <code>hl_method = "tobit"</code> this
-counts only above-LLOQ points.</p></dd>
+counts only above-LLOQ points, and a window also needs more than 2
+points at or before <code>tlast</code> for a defined <code>adj.tobit.residual</code>, without
+which it cannot be selected.</p></dd>
 
 
 <dt id="arg-max-hl-points">max.hl.points<a class="anchor" aria-label="anchor" href="#arg-max-hl-points"></a></dt>
@@ -218,8 +220,11 @@ the two-point fit has an r-squared of 1 and is therefore always selected.</p></d
 
 
 <dt id="arg-tobit-n-points-penalty">tobit_n_points_penalty<a class="anchor" aria-label="anchor" href="#arg-tobit-n-points-penalty"></a></dt>
-<dd><p>The penalty exponent on the number of points
-for Tobit window selection.  See <code><a href="PKNCA.options.html">PKNCA.options()</a></code>.</p></dd>
+<dd><p>Non-negative exponent on the number of points
+(<code>n = lambda.z.n.points</code>) in the Tobit window-selection criterion
+<code>adj.tobit.residual * n ^ (-tobit_n_points_penalty)</code>.  Zero (the default)
+is neutral and positive values favor larger windows.  See
+<code><a href="PKNCA.options.html">PKNCA.options()</a></code>.</p></dd>
 
 
 <dt id="arg-tobit-optim-control">tobit_optim_control<a class="anchor" aria-label="anchor" href="#arg-tobit-optim-control"></a></dt>
@@ -310,8 +315,13 @@ where the likelihood has its supremum as the standard deviation goes to
 0</p></dd>
 
 <dt>adj.tobit.residual</dt>
-<dd><p>adjusted Tobit residual (analogous to
-adjusted r-squared; penalizes smaller windows)</p></dd>
+<dd><p>adjusted Tobit residual standard deviation,
+<code>tobit.residual * sqrt((n - 1) / (n - 2))</code>, where <code>n</code> is the number of
+window points at or before <code>tlast</code> (or all points in the window when
+<code>tlast</code> is <code>NA</code>), and <code>NA</code> when <code>n &lt;= 2</code>.  Because <code>tobit.residual</code> is a
+standard deviation while adjusted r-squared applies <code>(n - 1) / (n - 2)</code>
+to a variance ratio, the standard deviation takes the square root of that
+factor, penalizing smaller windows.</p></dd>
 
 
 </dl></div>
@@ -332,8 +342,10 @@ the best r-squared (within <code>r.squared.factor</code>)</p></li>
 <li><p>The one with the most points included</p></li>
 </ul><p>For <code>hl_method = "tobit"</code>, BLQ observations are retained and treated as
 left-censored.  The best window is the one minimizing
-<code>tobit.residual * n ^ tobit_n_points_penalty</code> (default: raw <code>tobit.residual</code>)
-among windows with <code>lambda.z &gt; 0</code>, at least <code>min.hl.points</code> and at most
+<code>adj.tobit.residual * n ^ (-tobit_n_points_penalty)</code> (where <code>n</code> is
+<code>lambda.z.n.points</code>; default penalty 0 uses <code>adj.tobit.residual</code> directly,
+and positive values favor larger windows) among windows with <code>lambda.z &gt; 0</code>,
+a non-<code>NA</code> <code>adj.tobit.residual</code>, at least <code>min.hl.points</code> and at most
 <code>max.hl.points</code> above-LLOQ points, and a first point no earlier than
 <code>min.hl.start.time</code>.  On ties the largest window (most total points) is
 preferred.</p>

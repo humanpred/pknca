@@ -6618,7 +6618,7 @@ get.interval.cols()
 #> [1] "$\\text{span ratio} = \\frac{t_{\\lambda_z,\\text{last}} - t_{\\lambda_z,\\text{first}}}{t_{1/2}}$"
 #> 
 #> $span.ratio$formula_note
-#> NULL
+#> [1] "For hl_method = \"tobit\", the time span uses only the above-LLOQ observations in the fit"
 #> 
 #> $span.ratio$tier
 #> [1] "uncommon"
@@ -6665,10 +6665,10 @@ get.interval.cols()
 #> [1] "Tobit residual SD"
 #> 
 #> $tobit.residual$formula
-#> NULL
+#> [1] "$\\hat{\\sigma}_{\\text{Tobit}}$"
 #> 
 #> $tobit.residual$formula_note
-#> NULL
+#> [1] "Maximum-likelihood residual standard deviation of $\\log C$ vs time from the censored Tobit regression"
 #> 
 #> $tobit.residual$tier
 #> [1] "uncommon"
@@ -6718,10 +6718,10 @@ get.interval.cols()
 #> [1] "Adjusted Tobit residual SD"
 #> 
 #> $adj.tobit.residual$formula
-#> NULL
+#> [1] "$\\hat{\\sigma}_{\\text{Tobit,adj}} = \\hat{\\sigma}_{\\text{Tobit}} \\sqrt{\\frac{n-1}{n-2}}$"
 #> 
 #> $adj.tobit.residual$formula_note
-#> NULL
+#> [1] "Square root of the adjusted $r^2$ degrees-of-freedom factor $(n-1)/(n-2)$ applied to the residual SD, where $n$ is the number of window points at or before $t_{\\text{last}}$ (all points when $t_{\\text{last}}$ is NA); NA when $n \\le 2$"
 #> 
 #> $adj.tobit.residual$tier
 #> [1] "uncommon"
@@ -6771,10 +6771,10 @@ get.interval.cols()
 #> [1] "Number of BLQ Points for Lambda z"
 #> 
 #> $lambda.z.n.points.blq$formula
-#> NULL
+#> [1] "$n_{\\lambda_z,\\text{BLQ}} = \\left| \\{i \\in \\lambda_z : C_i < \\text{LLOQ}_i\\} \\right|$"
 #> 
 #> $lambda.z.n.points.blq$formula_note
-#> NULL
+#> [1] "Count of left-censored (below-LLOQ) observations included in the Tobit half-life fit"
 #> 
 #> $lambda.z.n.points.blq$tier
 #> [1] "uncommon"
@@ -19477,10 +19477,10 @@ get.interval.cols()
 #> [1] "Adjusted Tobit residual SD"
 #> 
 #> $adj_tobit_residual$formula
-#> NULL
+#> [1] "$\\hat{\\sigma}_{\\text{Tobit,adj}} = \\hat{\\sigma}_{\\text{Tobit}} \\sqrt{\\frac{n-1}{n-2}}$"
 #> 
 #> $adj_tobit_residual$formula_note
-#> NULL
+#> [1] "Square root of the adjusted $r^2$ degrees-of-freedom factor $(n-1)/(n-2)$ applied to the residual SD, where $n$ is the number of window points at or before $t_{\\text{last}}$ (all points when $t_{\\text{last}}$ is NA); NA when $n \\le 2$"
 #> 
 #> $adj_tobit_residual$tier
 #> [1] "uncommon"
@@ -21626,10 +21626,10 @@ get.interval.cols()
 #> [1] "Number of BLQ Points for Lambda z"
 #> 
 #> $lambda.z.n.points_blq$formula
-#> NULL
+#> [1] "$n_{\\lambda_z,\\text{BLQ}} = \\left| \\{i \\in \\lambda_z : C_i < \\text{LLOQ}_i\\} \\right|$"
 #> 
 #> $lambda.z.n.points_blq$formula_note
-#> NULL
+#> [1] "Count of left-censored (below-LLOQ) observations included in the Tobit half-life fit"
 #> 
 #> $lambda.z.n.points_blq$tier
 #> [1] "uncommon"
@@ -22464,10 +22464,10 @@ get.interval.cols()
 #> [1] "Tobit residual SD"
 #> 
 #> $tobit_residual$formula
-#> NULL
+#> [1] "$\\hat{\\sigma}_{\\text{Tobit}}$"
 #> 
 #> $tobit_residual$formula_note
-#> NULL
+#> [1] "Maximum-likelihood residual standard deviation of $\\log C$ vs time from the censored Tobit regression"
 #> 
 #> $tobit_residual$tier
 #> [1] "uncommon"

@@ -699,8 +699,20 @@ function.</p>
 <tbody>
 <tr class="odd">
 <td align="left">adj_tobit_residual</td>
-<td align="left"></td>
-<td align="left"></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>σ</mi><mo accent="true">̂</mo></mover><mtext mathvariant="normal">Tobit,adj</mtext></msub><mo>=</mo><msub><mover><mi>σ</mi><mo accent="true">̂</mo></mover><mtext mathvariant="normal">Tobit</mtext></msub><msqrt><mfrac><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow><mrow><mi>n</mi><mo>−</mo><mn>2</mn></mrow></mfrac></msqrt></mrow><annotation encoding="application/x-tex">\hat{\sigma}_{\text{Tobit,adj}} = \hat{\sigma}_{\text{Tobit}} \sqrt{\frac{n-1}{n-2}}</annotation></semantics></math></td>
+<td align="left">Square root of the adjusted
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mn>2</mn></msup><annotation encoding="application/x-tex">r^2</annotation></semantics></math>
+degrees-of-freedom factor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>2</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(n-1)/(n-2)</annotation></semantics></math>
+applied to the residual SD, where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+is the number of window points at or before
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mtext mathvariant="normal">last</mtext></msub><annotation encoding="application/x-tex">t_{\text{last}}</annotation></semantics></math>
+(all points when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mtext mathvariant="normal">last</mtext></msub><annotation encoding="application/x-tex">t_{\text{last}}</annotation></semantics></math>
+is NA); NA when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>≤</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">n \le 2</annotation></semantics></math>
+</td>
 <td align="left">unitless</td>
 <td align="left">Adjusted Tobit residual SD</td>
 <td align="left">See the parameter name: half.life</td>
@@ -715,8 +727,20 @@ function.</p>
 </tr>
 <tr class="odd">
 <td align="left">adj.tobit.residual</td>
-<td align="left"></td>
-<td align="left"></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>σ</mi><mo accent="true">̂</mo></mover><mtext mathvariant="normal">Tobit,adj</mtext></msub><mo>=</mo><msub><mover><mi>σ</mi><mo accent="true">̂</mo></mover><mtext mathvariant="normal">Tobit</mtext></msub><msqrt><mfrac><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow><mrow><mi>n</mi><mo>−</mo><mn>2</mn></mrow></mfrac></msqrt></mrow><annotation encoding="application/x-tex">\hat{\sigma}_{\text{Tobit,adj}} = \hat{\sigma}_{\text{Tobit}} \sqrt{\frac{n-1}{n-2}}</annotation></semantics></math></td>
+<td align="left">Square root of the adjusted
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mn>2</mn></msup><annotation encoding="application/x-tex">r^2</annotation></semantics></math>
+degrees-of-freedom factor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>2</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(n-1)/(n-2)</annotation></semantics></math>
+applied to the residual SD, where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+is the number of window points at or before
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mtext mathvariant="normal">last</mtext></msub><annotation encoding="application/x-tex">t_{\text{last}}</annotation></semantics></math>
+(all points when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mtext mathvariant="normal">last</mtext></msub><annotation encoding="application/x-tex">t_{\text{last}}</annotation></semantics></math>
+is NA); NA when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>≤</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">n \le 2</annotation></semantics></math>
+</td>
 <td align="left">unitless</td>
 <td align="left">Adjusted Tobit residual SD</td>
 <td align="left">See the parameter name: half.life</td>
@@ -2361,16 +2385,22 @@ ordered by collection midpoint</td>
 </tr>
 <tr class="even">
 <td align="left">lambda.z.n.points_blq</td>
-<td align="left"></td>
-<td align="left"></td>
+<td align="left"><span class="math inline">$n_{\lambda_z,\text{BLQ}} =
+\left&amp;#124; \{i \in \lambda_z : C_i &lt; \text{LLOQ}_i\}
+\right&amp;#124;$</span></td>
+<td align="left">Count of left-censored (below-LLOQ) observations
+included in the Tobit half-life fit</td>
 <td align="left">count</td>
 <td align="left">BLQ points in Tobit lambda.z</td>
 <td align="left">See the parameter name: half.life</td>
 </tr>
 <tr class="odd">
 <td align="left">lambda.z.n.points.blq</td>
-<td align="left"></td>
-<td align="left"></td>
+<td align="left"><span class="math inline">$n_{\lambda_z,\text{BLQ}} =
+\left&amp;#124; \{i \in \lambda_z : C_i &lt; \text{LLOQ}_i\}
+\right&amp;#124;$</span></td>
+<td align="left">Count of left-censored (below-LLOQ) observations
+included in the Tobit half-life fit</td>
 <td align="left">count</td>
 <td align="left">BLQ points in Tobit lambda.z</td>
 <td align="left">See the parameter name: half.life</td>
@@ -3252,7 +3282,8 @@ on time over the terminal points</td>
 <tr class="odd">
 <td align="left">span.ratio</td>
 <td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext mathvariant="normal">span ratio</mtext><mo>=</mo><mfrac><mrow><msub><mi>t</mi><mrow><msub><mi>λ</mi><mi>z</mi></msub><mo>,</mo><mtext mathvariant="normal">last</mtext></mrow></msub><mo>−</mo><msub><mi>t</mi><mrow><msub><mi>λ</mi><mi>z</mi></msub><mo>,</mo><mtext mathvariant="normal">first</mtext></mrow></msub></mrow><msub><mi>t</mi><mrow><mn>1</mn><mi>/</mi><mn>2</mn></mrow></msub></mfrac></mrow><annotation encoding="application/x-tex">\text{span ratio} = \frac{t_{\lambda_z,\text{last}} - t_{\lambda_z,\text{first}}}{t_{1/2}}</annotation></semantics></math></td>
-<td align="left"></td>
+<td align="left">For hl_method = “tobit”, the time span uses only the
+above-LLOQ observations in the fit</td>
 <td align="left">fraction</td>
 <td align="left">Ratio of lambda.z time span to half-life</td>
 <td align="left">See the parameter name: half.life</td>
@@ -3536,16 +3567,20 @@ concentrations</td>
 </tr>
 <tr class="even">
 <td align="left">tobit_residual</td>
-<td align="left"></td>
-<td align="left"></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>σ</mi><mo accent="true">̂</mo></mover><mtext mathvariant="normal">Tobit</mtext></msub><annotation encoding="application/x-tex">\hat{\sigma}_{\text{Tobit}}</annotation></semantics></math></td>
+<td align="left">Maximum-likelihood residual standard deviation of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mi>C</mi></mrow><annotation encoding="application/x-tex">\log C</annotation></semantics></math>
+vs time from the censored Tobit regression</td>
 <td align="left">unitless</td>
 <td align="left">Tobit fit residual SD, log-conc</td>
 <td align="left">See the parameter name: half.life</td>
 </tr>
 <tr class="odd">
 <td align="left">tobit.residual</td>
-<td align="left"></td>
-<td align="left"></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>σ</mi><mo accent="true">̂</mo></mover><mtext mathvariant="normal">Tobit</mtext></msub><annotation encoding="application/x-tex">\hat{\sigma}_{\text{Tobit}}</annotation></semantics></math></td>
+<td align="left">Maximum-likelihood residual standard deviation of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mi>C</mi></mrow><annotation encoding="application/x-tex">\log C</annotation></semantics></math>
+vs time from the censored Tobit regression</td>
 <td align="left">unitless</td>
 <td align="left">Tobit fit residual SD, log-conc</td>
 <td align="left">See the parameter name: half.life</td>

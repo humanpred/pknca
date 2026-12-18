@@ -608,9 +608,9 @@ information about the parameter, see the documentation for the function.
 
 | Parameter Name | Formula | Formula Note | Unit Type | Parameter Description | Function for Calculation |
 |:---|:---|:---|:---|:---|:---|
-| adj_tobit_residual |  |  | unitless | Adjusted Tobit residual SD | See the parameter name: half.life |
+| adj_tobit_residual | $`\hat{\sigma}_{\text{Tobit,adj}} = \hat{\sigma}_{\text{Tobit}} \sqrt{\frac{n-1}{n-2}}`$ | Square root of the adjusted $`r^2`$ degrees-of-freedom factor $`(n-1)/(n-2)`$ applied to the residual SD, where $`n`$ is the number of window points at or before $`t_{\text{last}}`$ (all points when $`t_{\text{last}}`$ is NA); NA when $`n \le 2`$ | unitless | Adjusted Tobit residual SD | See the parameter name: half.life |
 | adj.r.squared | $`r^2_{adj} = 1 - (1 - r^2) \frac{n-1}{n-2}`$ |  | unitless | Adjusted R-sq of half-life fit | See the parameter name: half.life |
-| adj.tobit.residual |  |  | unitless | Adjusted Tobit residual SD | See the parameter name: half.life |
+| adj.tobit.residual | $`\hat{\sigma}_{\text{Tobit,adj}} = \hat{\sigma}_{\text{Tobit}} \sqrt{\frac{n-1}{n-2}}`$ | Square root of the adjusted $`r^2`$ degrees-of-freedom factor $`(n-1)/(n-2)`$ applied to the residual SD, where $`n`$ is the number of window points at or before $`t_{\text{last}}`$ (all points when $`t_{\text{last}}`$ is NA); NA when $`n \le 2`$ | unitless | Adjusted Tobit residual SD | See the parameter name: half.life |
 | ae | $`AE = \sum_i C_i V_i`$ |  | amount | Amount excreted (urine/feces) | pk.calc.ae |
 | aucabove.predose.all | $`AUC_{\text{above,predose}} = \int \max(C(t) - C_{\text{start}},\; 0)\; dt`$ |  | auc | AUC above predose, floor at 0 | pk.calc.aucabove |
 | aucabove.trough.all | $`AUC_{\text{above,trough}} = \int \max(C(t) - C_{\text{trough}},\; 0)\; dt`$ |  | auc | AUC above trough, floor at 0 | pk.calc.aucabove |
@@ -809,8 +809,8 @@ information about the parameter, see the documentation for the function.
 | lambda.z | $`\lambda_z = -\text{slope of } \log(C) \text{ vs } t`$ |  | inverse_time | Terminal elim rate (lambda.z) | See the parameter name: half.life |
 | lambda.z.corrxy | $`r_{t,\log C} = \text{cor}(t_{\lambda_z}, \log C_{\lambda_z})`$ |  | unitless | Corr(time,log-conc) for lambda.z | See the parameter name: half.life |
 | lambda.z.n.points | \$n\_{\lambda_z} = \left&#124; t\_{\lambda_z} \right&#124;\$ |  | count | Number of points used, lambda.z | See the parameter name: half.life |
-| lambda.z.n.points_blq |  |  | count | BLQ points in Tobit lambda.z | See the parameter name: half.life |
-| lambda.z.n.points.blq |  |  | count | BLQ points in Tobit lambda.z | See the parameter name: half.life |
+| lambda.z.n.points_blq | \$n\_{\lambda_z,\text{BLQ}} = \left&#124; \\i \in \lambda_z : C_i \< \text{LLOQ}\_i\\ \right&#124;\$ | Count of left-censored (below-LLOQ) observations included in the Tobit half-life fit | count | BLQ points in Tobit lambda.z | See the parameter name: half.life |
+| lambda.z.n.points.blq | \$n\_{\lambda_z,\text{BLQ}} = \left&#124; \\i \in \lambda_z : C_i \< \text{LLOQ}\_i\\ \right&#124;\$ | Count of left-censored (below-LLOQ) observations included in the Tobit half-life fit | count | BLQ points in Tobit lambda.z | See the parameter name: half.life |
 | lambda.z.time.first | $`\lambda_z t_{\text{first}} = \min\left(t_{\lambda_z}\right)`$ |  | time | First time point for lambda.z | See the parameter name: half.life |
 | lambda.z.time.last | $`\lambda_z t_{\text{last}} = \max\left(t_{\lambda_z}\right)`$ |  | time | Last time point for lambda.z | See the parameter name: half.life |
 | mr.ae |  |  | fraction | Metabolite to parent ratio of ae | pk.calc.ratio |
@@ -920,7 +920,7 @@ information about the parameter, see the documentation for the function.
 | ratio.cmin |  |  | fraction | Ratio of Cmin to reference | pk.calc.ratio |
 | ratio.cstart |  |  | fraction | Ratio of Cstart to reference | pk.calc.ratio |
 | ratio.ctrough |  |  | fraction | Ratio of Ctrough to reference | pk.calc.ratio |
-| span.ratio | $`\text{span ratio} = \frac{t_{\lambda_z,\text{last}} - t_{\lambda_z,\text{first}}}{t_{1/2}}`$ |  | fraction | Ratio of lambda.z time span to half-life | See the parameter name: half.life |
+| span.ratio | $`\text{span ratio} = \frac{t_{\lambda_z,\text{last}} - t_{\lambda_z,\text{first}}}{t_{1/2}}`$ | For hl_method = “tobit”, the time span uses only the above-LLOQ observations in the fit | fraction | Ratio of lambda.z time span to half-life | See the parameter name: half.life |
 | sparse_auc_df | $`df = \frac{\left(tr(M\Omega)\right)^2}{tr\left(\left(M\Omega\right)^2\right)}`$ | Satterthwaite approximation for any sampling design (Nedelman and Jia 1998, eq. 6) | count | DF for sparse AUC to last conc above LOQ | See the parameter name: sparse_auclast |
 | sparse_auc_se | $`SE(AUC_{\text{sparse}}) = \sqrt{\sum_{i,j} w_i w_j \hat{\sigma}_{ij} / n}`$ | Variance from weighted covariance across subjects (Nedelman and Jia 1998, Holder 2001) | auc | SE of sparse AUC to last conc above LOQ | See the parameter name: sparse_auclast |
 | sparse_auclast | $`AUC_{\text{sparse}} = \sum_k \frac{\bar{C}_k + \bar{C}_{k+1}}{2} \Delta t_k`$ | Linear trapezoidal using population mean concentrations | auc | Sparse AUC to last conc above LOQ | pk.calc.sparse_auclast |
@@ -955,8 +955,8 @@ information about the parameter, see the documentation for the function.
 | tlast | $`T_{\text{last}} = t_{i: C_i > 0, i = \max}`$ |  | time | Time of last conc above LOQ | pk.calc.tlast |
 | tmax | $`T_{\max} = t_{i: C_i = C_{\max}}`$ |  | time | Time of maximum observed conc | pk.calc.tmax |
 | tmin |  |  | time | Time of minimum observed conc | pk.calc.tmin |
-| tobit_residual |  |  | unitless | Tobit fit residual SD, log-conc | See the parameter name: half.life |
-| tobit.residual |  |  | unitless | Tobit fit residual SD, log-conc | See the parameter name: half.life |
+| tobit_residual | $`\hat{\sigma}_{\text{Tobit}}`$ | Maximum-likelihood residual standard deviation of $`\log C`$ vs time from the censored Tobit regression | unitless | Tobit fit residual SD, log-conc | See the parameter name: half.life |
+| tobit.residual | $`\hat{\sigma}_{\text{Tobit}}`$ | Maximum-likelihood residual standard deviation of $`\log C`$ vs time from the censored Tobit regression | unitless | Tobit fit residual SD, log-conc | See the parameter name: half.life |
 | totdose | $`Dose_{\text{total}} = \sum_i Dose_i`$ |  | dose | Total dose given in interval | pk.calc.totdose |
 | volpk | $`V_{\text{urine}} = \sum_i V_i`$ |  | collected_volume | Sum of urine volumes for interval | pk.calc.volpk |
 | vss.all | $`V_{ss,\text{all}} = CL_{\text{all}} \cdot MRT_{\text{all}}`$ |  | volume | Vss, calc from AUCall | pk.calc.vss |

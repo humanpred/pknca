@@ -6678,7 +6678,7 @@ Calculation Intervals"</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "$\\text{span ratio} = \\frac{t_{\\lambda_z,\\text{last}} - t_{\\lambda_z,\\text{first}}}{t_{1/2}}$"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $span.ratio$formula_note</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "For hl_method = \"tobit\", the time span uses only the above-LLOQ observations in the fit"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $span.ratio$tier</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "uncommon"</span>
@@ -6725,10 +6725,10 @@ Calculation Intervals"</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Tobit residual SD"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $tobit.residual$formula</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "$\\hat{\\sigma}_{\\text{Tobit}}$"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $tobit.residual$formula_note</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Maximum-likelihood residual standard deviation of $\\log C$ vs time from the censored Tobit regression"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $tobit.residual$tier</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "uncommon"</span>
@@ -6778,10 +6778,10 @@ Calculation Intervals"</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Adjusted Tobit residual SD"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $adj.tobit.residual$formula</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "$\\hat{\\sigma}_{\\text{Tobit,adj}} = \\hat{\\sigma}_{\\text{Tobit}} \\sqrt{\\frac{n-1}{n-2}}$"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $adj.tobit.residual$formula_note</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Square root of the adjusted $r^2$ degrees-of-freedom factor $(n-1)/(n-2)$ applied to the residual SD, where $n$ is the number of window points at or before $t_{\\text{last}}$ (all points when $t_{\\text{last}}$ is NA); NA when $n \\le 2$"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $adj.tobit.residual$tier</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "uncommon"</span>
@@ -6831,10 +6831,10 @@ Calculation Intervals"</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Number of BLQ Points for Lambda z"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $lambda.z.n.points.blq$formula</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "$n_{\\lambda_z,\\text{BLQ}} = \\left| \\{i \\in \\lambda_z : C_i &lt; \\text{LLOQ}_i\\} \\right|$"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $lambda.z.n.points.blq$formula_note</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Count of left-censored (below-LLOQ) observations included in the Tobit half-life fit"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $lambda.z.n.points.blq$tier</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "uncommon"</span>
@@ -19537,10 +19537,10 @@ Calculation Intervals"</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Adjusted Tobit residual SD"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $adj_tobit_residual$formula</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "$\\hat{\\sigma}_{\\text{Tobit,adj}} = \\hat{\\sigma}_{\\text{Tobit}} \\sqrt{\\frac{n-1}{n-2}}$"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $adj_tobit_residual$formula_note</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Square root of the adjusted $r^2$ degrees-of-freedom factor $(n-1)/(n-2)$ applied to the residual SD, where $n$ is the number of window points at or before $t_{\\text{last}}$ (all points when $t_{\\text{last}}$ is NA); NA when $n \\le 2$"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $adj_tobit_residual$tier</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "uncommon"</span>
@@ -21686,10 +21686,10 @@ Calculation Intervals"</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Number of BLQ Points for Lambda z"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $lambda.z.n.points_blq$formula</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "$n_{\\lambda_z,\\text{BLQ}} = \\left| \\{i \\in \\lambda_z : C_i &lt; \\text{LLOQ}_i\\} \\right|$"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $lambda.z.n.points_blq$formula_note</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Count of left-censored (below-LLOQ) observations included in the Tobit half-life fit"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $lambda.z.n.points_blq$tier</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "uncommon"</span>
@@ -22524,10 +22524,10 @@ Calculation Intervals"</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Tobit residual SD"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $tobit_residual$formula</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "$\\hat{\\sigma}_{\\text{Tobit}}$"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $tobit_residual$formula_note</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "Maximum-likelihood residual standard deviation of $\\log C$ vs time from the censored Tobit regression"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $tobit_residual$tier</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "uncommon"</span>
