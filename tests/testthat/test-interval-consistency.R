@@ -328,9 +328,7 @@ test_that("the consistent sets follow the registry", {
   original <- get("interval.cols", envir = PKNCA:::.PKNCAEnv)
   on.exit({
     assign("interval.cols", original, envir = PKNCA:::.PKNCAEnv)
-    for (cache_name in c("parameter_classification", "auc_basis_families", "interval.cols_derived", "interval_consistent_sets")) {
-      if (exists(cache_name, envir = PKNCA:::.PKNCAEnv)) rm(list = cache_name, envir = PKNCA:::.PKNCAEnv)
-    }
+    PKNCA:::interval_cols_clear_caches()
   })
   add.interval.col(
     "cl.test.consistency",
