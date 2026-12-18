@@ -388,18 +388,37 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'         `"pknca_warning_no_dose_times_for_group"` warning is given.
 #'   \item If only one dose is administered and any sample follows it, the
 #'         interval runs from the dose to infinity with the parameters
-#'         [pknca_interval_table()] gives for a single dose.
+#'         [pknca_interval_table()] gives for a single dose (`auclast`, `cmax`,
+#'         `tmax`, `count.conc`, `half.life`, `aucinf.obs`, `aucpext.inf.obs`,
+#'         and `cl.inf.obs`, plus `ceoi` for an IV infusion or `c0` for an IV
+#'         bolus; imputed with `"start_predose_conc0"`, or `"start_conc0"` when
+#'         `sparse = TRUE`).  A dense IV bolus has `c0` on its own row with no
+#'         imputation; a sparse one has it on the imputed row.
 #'   \item If more than one dose is administered, an interval is generated
 #'         between any two consecutive doses that have samples at both dose
 #'         times and at least one sample between them.  It is a dosing interval
-#'         when the samples run up to the next dose, with the parameters for a
-#'         first dose after the first dose and for multiple dosing after a
-#'         later one, and a single-dose profile bounded by the next dose when
-#'         they stop partway and leave a washout.
+#'         when the samples run up to the next dose, and a single-dose profile
+#'         bounded by the next dose when they stop partway and leave a washout.
+#'         For a dosing interval, the first recorded dose gets `"first_dose"`
+#'         parameters (`cmax`, `tmax`, `count.conc`, and `aucint.inf.obs`, plus
+#'         `ceoi` for an IV infusion, or `c0` for an IV bolus on its own row
+#'         with no imputation when the data are dense; no `ctrough` or
+#'         `half.life`)
+#'         with `"start_predose_conc0"` imputation (or `"start_conc0"` when
+#'         `sparse = TRUE`).  Even when recording starts mid-regimen so the
+#'         first recorded dose is not the regimen's first dose, its interval is
+#'         still treated as a first dose:  `"start_predose_conc0"` carries any
+#'         predose sample to the dose time, and `ctrough` and `half.life` are
+#'         not requested.  A later dosing interval before the last dose gets
+#'         `"multiple"` parameters (adding `ctrough` and `half.life`, with
+#'         `ceoi` or `c0` on the same row for IV dosing) with `"start_cmin"`
+#'         imputation (or no imputation when `sparse = TRUE`).
 #'   \item For the final dose, the dosing interval (\eqn{\tau}) is found with
 #'         [find.tau()].  An interval one \eqn{\tau} long is generated when a
 #'         sample was taken at its end, with the parameters for a dose at steady
-#'         state.  It starts at the first dose of the last complete cycle, which
+#'         state (adding `cl.int.inf.obs` to the multiple-dose set, with
+#'         `"start_predose"` imputation, or no imputation when `sparse = TRUE`).
+#'         It starts at the first dose of the last complete cycle, which
 #'         is the last dose itself unless the regimen gives more than one dose
 #'         per \eqn{\tau}, so that the interval never contains a dose that was
 #'         not recorded.
@@ -482,7 +501,8 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'   change of regimen
 #' @param conc The concentrations at `time.conc`, or `NULL`.  Used only to leave
 #'   samples without a concentration out of the dense-sampling count.
-#' @param sparse Is this a sparse sampling design?  A sparse design imputes
+#' @param sparse Is this a sparse sampling design?  A sparse single or first
+#'   dose imputes `"start_conc0"`, and later sparse dosing intervals impute
 #'   nothing; see [pknca_interval_table()].
 #' @returns A data frame with columns for `start`, `end`, and the parameters to
 #'   calculate.  See [check.interval.specification()] for column definitions.
