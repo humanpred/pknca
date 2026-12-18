@@ -7,6 +7,8 @@
 \alias{exclude_nca_count_conc_measured}
 \alias{exclude_nca_min.hl.r.squared}
 \alias{exclude_nca_min.hl.adj.r.squared}
+\alias{exclude_nca_max.hl.tobit.residual}
+\alias{exclude_nca_max.hl.adj.tobit.residual}
 \alias{exclude_nca_tmax_early}
 \alias{exclude_nca_tmax_0}
 \alias{exclude_nca_tmax_coverage}
@@ -26,6 +28,10 @@ exclude_nca_min.hl.r.squared(min.hl.r.squared)
 
 exclude_nca_min.hl.adj.r.squared(min.hl.adj.r.squared = 0.9)
 
+exclude_nca_max.hl.tobit.residual(max.hl.tobit.residual = NA)
+
+exclude_nca_max.hl.adj.tobit.residual(max.hl.adj.tobit.residual = NA)
+
 exclude_nca_tmax_early(tmax_early = 0)
 
 exclude_nca_tmax_0()
@@ -44,6 +50,10 @@ exclude_nca_tmax_coverage(min_subjects = 4, k_warn = 1.5, k_exclude = 3)
 \item{min.hl.r.squared}{The minimum acceptable r-squared value for half-life (uses PKNCA.options("min.hl.r.squared") if not provided).}
 
 \item{min.hl.adj.r.squared}{The minimum acceptable adjusted r-squared for half-life (uses 0.9 if not provided).}
+
+\item{max.hl.tobit.residual}{The maximum acceptable Tobit residual standard deviation for half-life (NA, the default, excludes nothing).}
+
+\item{max.hl.adj.tobit.residual}{The maximum acceptable adjusted Tobit residual standard deviation for half-life (NA, the default, excludes nothing).}
 
 \item{tmax_early}{The time for Tmax which is considered too early to be a valid NCA result; a Tmax below it is excluded (a Tmax equal to it is not)}
 
@@ -74,6 +84,10 @@ Exclude NCA parameters based on examining the parameter set.
 
 \item \code{exclude_nca_min.hl.adj.r.squared()}: Exclude based on half-life adjusted r-squared
 
+\item \code{exclude_nca_max.hl.tobit.residual()}: Exclude based on half-life Tobit residual standard deviation
+
+\item \code{exclude_nca_max.hl.adj.tobit.residual()}: Exclude based on half-life adjusted Tobit residual standard deviation
+
 \item \code{exclude_nca_tmax_early()}: Exclude based on implausibly early Tmax (a Tmax below tmax_early; the default of 0 excludes only a negative Tmax, so use exclude_nca_tmax_0() to exclude a Tmax of 0 as well)
 
 \item \code{exclude_nca_tmax_0()}: Exclude based on a Tmax of 0 or less (unlike exclude_nca_tmax_early() with its default of 0, which excludes only a Tmax below 0)
@@ -81,6 +95,29 @@ Exclude NCA parameters based on examining the parameter set.
 \item \code{exclude_nca_tmax_coverage()}: Exclude based on whether a subject has a sample within Tukey's fences around the Tmax values of its group; the rule flags a subject with no sample within the inner fences, and excludes only a subject with no sample within the outer fences
 
 }}
+\section{Half-life fit rules}{
+
+
+The half-life goodness-of-fit rules check that the results were fitted with
+the matching half-life method (\code{hl_method} in \code{\link[=PKNCA.options]{PKNCA.options()}}), inferred
+for each group from the half-life parameters present in its results:
+\itemize{
+\item \code{exclude_nca_min.hl.r.squared()} and \code{exclude_nca_min.hl.adj.r.squared()}
+apply to log-linear half-life results and raise
+\code{pknca_error_exclude_halflife_method_mismatch} if the results contain
+Tobit-only half-life parameters (\code{tobit.residual}, \code{adj.tobit.residual},
+or \code{lambda.z.n.points.blq}).
+\item \code{exclude_nca_max.hl.tobit.residual()} and
+\code{exclude_nca_max.hl.adj.tobit.residual()} apply to Tobit half-life results
+and raise \code{pknca_error_exclude_halflife_method_mismatch} if the results
+contain log-linear half-life parameters (\code{r.squared} or \code{adj.r.squared}).
+Their default threshold is \code{NA}, which excludes nothing.
+\item Results without half-life parameters raise no error and are left
+unchanged, and so are results holding both sets of parameters, which
+\code{\link[=pk.nca]{pk.nca()}} does not produce.
+}
+}
+
 \section{Tmax coverage}{
 
 

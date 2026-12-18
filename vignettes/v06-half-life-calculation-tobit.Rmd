@@ -300,3 +300,17 @@ for unusual concentration-time profiles.
 PKNCA.options(tobit_optim_control = list(maxit = 1000))
 PKNCA.options(default = TRUE)  # reset
 ```
+
+## Excluding poor Tobit fits
+
+The half-life r-squared exclusion rules do not apply to Tobit results; the
+Tobit rules are `exclude_nca_max.hl.tobit.residual()` and
+`exclude_nca_max.hl.adj.tobit.residual()`, which exclude the half-life and the
+parameters that depend on it when the residual standard deviation is above a
+threshold (see `vignette("v07-post-processing")`).  Their default threshold,
+`NA`, excludes nothing.  Each half-life rule stops with an error on results
+fitted by the other method.
+
+```{r tobit-exclude, eval=FALSE}
+exclude(o_result, FUN = exclude_nca_max.hl.adj.tobit.residual(0.3))
+```
