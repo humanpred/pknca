@@ -92,7 +92,7 @@ test_that("every registered *.dn parameter divides by totdose in a two-dose inte
   all_cols <- get.interval.cols()
   dose_normalized <- PKNCA:::parameter_classification()$dose_normalized
   dn_params <- names(dose_normalized)[dose_normalized]
-  expect_true(length(dn_params) >= 14)
+  expect_length(dn_params, 15)
   expect_true(all(c("auclast.dn", "cmax.dn", "cav.last.dn", "ctrough.dn") %in% dn_params))
 
   # Positive concentrations throughout so every parameter (including cmin.dn) is positive
