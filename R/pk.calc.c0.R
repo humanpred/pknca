@@ -42,7 +42,10 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
       call = NULL,
       body = c(
         "x" = "C0 is extrapolated back to one dose time.",
-        "i" = "Define separate intervals so that each contains at most one dose row."
+        "i" = paste(
+          "Define separate intervals so that each contains at most one dose",
+          "row."
+        )
       )
     )
   }
