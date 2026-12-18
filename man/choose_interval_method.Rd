@@ -5,7 +5,7 @@
 \title{Choose how to interpolate, extrapolate, or integrate data in each
 concentration interval}
 \usage{
-choose_interval_method(conc, time, tlast, method, auc.type, options)
+choose_interval_method(conc, time, tlast, method, auc.type, options, tmax)
 }
 \arguments{
 \item{conc}{Measured concentrations}
@@ -23,6 +23,9 @@ and 'AUCall'.}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
+
+\item{tmax}{For \code{method = "lin-log"}, the time of the maximum concentration
+(calculated from \code{conc} and \code{time}, if not provided)}
 }
 \value{
 A character vector of methods for interpolation/extrapolation

@@ -8,16 +8,20 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
-* Partial `AUCall` intervals that overlap the observed `tlast`-to-next-sample
-  triangle (`pk.calc.auc(..., auc.type = "AUCall")`, `pk.calc.auc.all()`,
-  `pk.calc.aucint.all()`, and the matching `AUMC` and `aucint.inf.*`
-  no-half-life fallback calculations) now integrate every sub-segment of that
-  triangle linearly under all `auc.method` choices, so partial `AUCall`
-  intervals are additive.  Previously, an interpolated endpoint inside the
-  triangle became the truncated interval's `tlast` and used the logarithmic
-  trapezoidal rule under `"lin up/log down"` and `"lin-log"` (for example,
-  `[5, 6]` on a linear drop from 1 at t = 5 to 0 at t = 7 changes from
-  `0.5 / log(2)` = 0.7213 to 0.75, so `[5, 6] + [6, 7] = [5, 7] = 1`).
+* An AUC or AUMC over an interval that starts or ends between two samples
+  (`pk.calc.auc()`, `pk.calc.aumc()` and their forms with an `interval`,
+  `pk.calc.aucint*()`, `pk.calc.aumcint*()` and `pk.calc.aucabove()`)
+  integrates each part of the segment between those samples by the method of
+  the whole segment, so the parts add up to the whole.  The method was chosen
+  for the part alone, which changed it in two cases.  For AUCall, the line from
+  Clast down to the first BLQ sample after it was integrated as log in part:
+  with 1 at time 5 and BLQ at 7, `[5, 6]` gave 0.721 instead of 0.75, and
+  `[5, 6]` plus `[6, 7]` did not equal `[5, 7]`.  With `conc.blq = "keep"`, a
+  fall to a BLQ sample within the profile was integrated as log in part (4 at
+  time 1 and BLQ at 2 gave 1.44 instead of 1.5 over `[1, 1.5]`).  With
+  `"lin-log"`, a part ending at or before the interval's own Tmax is linear,
+  as before, so an interval cut after a second peak can still differ from the
+  sum of its parts.
 
 * `pk.calc.time_above()` (the `time.above` parameter) cleans concentrations
   as the AUC does, following the `conc.blq` and `conc.na` options (or
