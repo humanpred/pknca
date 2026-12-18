@@ -2065,8 +2065,9 @@ analysis that relied on the generated intervals:
   `NA` with the reason "Dose is zero" instead of `Inf` or `NaN` for
   `pk.calc.dn()` and `pk.calc.fe()`, and a missing dose for `pk.calc.fe()`
   gives the reason "Dose is missing".  As for any parameter calculated from
-  another, `totdose` is now among the results of an interval that requests one
-  of them (`as.data.frame(filter_requested = TRUE)` leaves it out).
+  another, `totdose` is now among the results of an interval that requests a
+  dose-normalized parameter or `fe`, and in the wide and CDISC outputs
+  (`as.data.frame(filter_requested = TRUE)` leaves it out).
 
 * `roundString()` formats two or more values that meet `sci_range` with a
   scalar `digits` (for example, `roundString(c(1e7, 1e8), digits = 2,
