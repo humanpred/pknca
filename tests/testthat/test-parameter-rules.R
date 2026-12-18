@@ -156,6 +156,8 @@ test_that("a name the rule does not make says why", {
     c(
       ratio.aumclast = "'aumclast' is an AUMC",
       ratio.cmax.dn = "'cmax.dn' is dose-normalized",
+      ratio.auclast.dn = "'auclast.dn' is dose-normalized",
+      ratio.aumclast.dn = "'aumclast.dn' is dose-normalized",
       ratio.ratio.cmax = "'ratio.cmax' is calculated with a value from a reference interval",
       ratio.cav = "'cav' is an earlier name of 'cav.last', and a ratio is made only of the current name \\('ratio.cav.last'\\)",
       ratio.auclast_se = "'auclast_se' is not calculated by a function of its own",

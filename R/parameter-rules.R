@@ -251,7 +251,7 @@ ratio_refusal_text <- function(base, spec, prefix) {
     )
   } else if (parameter_spec_is_secondary(spec)) {
     sprintf("'%s' is calculated with a value from a reference interval, and a ratio is not made of it", base)
-  } else if (spec$unit_type %in% c("conc_dosenorm", "auc_dosenorm", "aumc_dosenorm")) {
+  } else if (endsWith(spec$unit_type, "_dosenorm")) {
     sprintf("'%s' is dose-normalized, and a ratio is made of the parameter before dose normalization", base)
   } else if (spec$unit_type %in% "aumc") {
     sprintf("'%s' is an AUMC, and a ratio is made only of a concentration, an AUC, or an amount", base)
