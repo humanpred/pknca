@@ -224,17 +224,19 @@ exclude_nca_halflife_affected_parameters <- function() {
   # The roots that do not use the half-life (aucint.last, aucint.all, ...)
   # lead to nothing that half.life reaches, so removing them changes nothing
   interval_auc_roots <- interval_auc_calc_params()
-  # Build funmap from the full registry so a companion parameter (FUN = NA)
-  # depending on a removed root still resolves cleanly, then search the
-  # subgraph without the interval AUC/AUMC roots.
-  funmap <-
-    lapply(
-      X = all_intervals,
-      FUN = get.parameter.deps_helper_funmap,
-      all_intervals = all_intervals
-    )
+  # The dependency index is built from the full registry, so a companion
+  # parameter (FUN = NA) depending on a removed root still resolves cleanly;
+  # the search then runs on the subgraph without the interval AUC/AUMC roots.
+  index <- parameter_deps_index()
   keep <- setdiff(names(all_intervals), interval_auc_roots)
-  sort(get.parameter.deps_helper_searchdeps("half.life", funmap[keep], all_intervals[keep]))
+  mask_edge <- index$from %in% keep & index$to %in% keep
+  index_keep <-
+    list(
+      fun_key = index$fun_key[keep],
+      from = index$from[mask_edge],
+      to = index$to[mask_edge]
+    )
+  sort(get.parameter.deps_helper_searchdeps("half.life", index_keep))
 }
 
 # Parameters (with their deprecated names) that only a Tobit or only a
