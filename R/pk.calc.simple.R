@@ -2688,6 +2688,8 @@ add.interval.col("ceoi",
 #' @param conc_above The concentration threshold to calculate AUC above.
 #'   Must be finite (`Inf`/`-Inf` are not allowed); if `NA`, no AUC is
 #'   calculated.
+#' @param ... Passed to [pk.calc.auxc()], such as `interval`, `method`, and
+#'   `conc.blq`
 #' @returns The AUC of the concentration above the limit
 #' @export
 pk.calc.aucabove <- function(conc, time, conc_above = NA_real_, ..., options=list()) {

@@ -758,17 +758,18 @@ test_that("superposition reaches steady-state despite structural zero concentrat
   expect_identical(v_ss, v_1)
 
   # With auc.type="AUCinf" on the same subject, all concentrations become
-  # positive and steady-state is reached silently within steady.state.tol.
+  # positive and the exact steady state is reached silently; it is periodic,
+  # so the concentrations at 0 and tau are equal.
   expect_silent(
     v_aucinf <- superposition(conc=d_theoph_6$conc, time=d_theoph_6$Time, tau=24)
   )
   expect_equal(
     v_aucinf,
     data.frame(
-      conc=c(1.03341891793282, 2.29920994631984, 4.06211301957492,
-             7.37417409784126, 7.18471724566314, 6.28536201936919,
-             5.60623950426031, 4.57894872451772, 3.91996536761872,
-             3.13720129253031, 1.04731948046261, 1.03361737415698),
+      conc=c(1.0336448446649362, 2.299430580470458, 4.0623277297773663,
+             7.3743783276047132, 7.1849062907233074, 6.2855271571169498,
+             5.606385157984465, 4.5790709222601427, 3.9200659255537391,
+             3.1372793841147915, 1.047347315132227, 1.0336448446649362),
       time=c(0, 0.27, 0.58, 1.15, 2.03, 3.57, 5, 7, 9.22, 12.1, 23.85, 24)
     )
   )
@@ -806,19 +807,17 @@ test_that("superposition reaches steady-state despite structural zero concentrat
   expect_true(all(is.finite(v_obj$conc)))
 })
 
-test_that("superposition errors instead of hanging when steady-state cannot be reached", {
-  # A negligible lambda.z makes each added dosing interval contribute ~clast,
-  # so the relative change shrinks only like 1/n.tau and steady.state.tol=1e-8
-  # cannot be reached within the iteration cap.
-  expect_error(
+test_that("superposition sums the steady-state tail exactly for a negligible lambda.z", {
+  # Each dose adds 1 at one interval, 0.5 at two, and 0.5 * r^(k - 2) after,
+  # with r = exp(-1e-8), so the steady state is 1 + 0.5 / (1 - r)
+  res <-
     superposition(
-      conc=c(0, 1, 0.5), time=0:2, tau=1,
-      lambda.z=1e-8, clast.pred=0.5, tlast=2,
-      steady.state.tol=1e-8
-    ),
-    regexp="Superposition did not reach steady-state within 10000 dosing intervals",
-    fixed=TRUE
-  )
+      conc = c(0, 1, 0.5), time = 0:2, tau = 1,
+      lambda.z = 1e-8, clast.pred = 0.5, tlast = 2,
+      steady.state.tol = 1e-8
+    )
+  expect_equal(res$conc[res$time == 0], 1 + 0.5 / -expm1(-1e-8), tolerance = 1e-10)
+  expect_equal(res$conc[res$time == 1], 1 + 0.5 / -expm1(-1e-8), tolerance = 1e-10)
 })
 
 test_that("superposition warns about structural zeros for a single profile (issue 580)", {
@@ -890,8 +889,8 @@ test_that("superposition drops missing concentrations before calculating (#308)"
   )
   expect_equal(
     superposition(conc = conc, time = time, tau = 12)$conc[1],
-    166.7860832,
-    tolerance = 1e-6
+    166.9380116,
+    tolerance = 1e-9
   )
   # An NA among otherwise-zero concentrations reached `all(conc == 0)` as NA
   expect_equal(
@@ -986,8 +985,8 @@ test_that("superposition steady-state stopping rule achieves steady.state.tol fo
         )
       obs_tau <- res$conc[res$time == tau]
       obs_zero <- res$conc[res$time == 0]
-      expect_lt(abs(obs_tau - analytic_tau) / analytic_tau, tol)
-      expect_lt(abs(obs_zero - analytic_tau) / analytic_tau, tol)
+      expect_equal(obs_tau, analytic_tau, tolerance = 1e-10)
+      expect_equal(obs_zero, analytic_tau, tolerance = 1e-10)
     }
   }
   # Also verify when lambda.z is estimated automatically rather than supplied
@@ -999,10 +998,7 @@ test_that("superposition steady-state stopping rule achieves steady.state.tol fo
       conc = cc_100, time = tt, tau = tau, n.tau = Inf,
       steady.state.tol = 1e-3, method = "linear"
     )
-  expect_lt(
-    abs(res_auto$conc[res_auto$time == tau] - analytic_100) / analytic_100,
-    1e-3
-  )
+  expect_equal(res_auto$conc[res_auto$time == tau], analytic_100, tolerance = 1e-10)
 })
 
 # Counts the calls to interp.extrap.conc(), one per dose per dosing interval
@@ -1034,10 +1030,7 @@ test_that("superposition with a short half-life stops at the first interval in t
   # The third interval (times 48 to 72 after the dose) is the first entirely
   # after Tlast (24)
   expect_equal(superposition_interp_calls$n, 3L)
-  expect_lt(
-    abs(res$conc[res$time == tau] - analytic_tau) / analytic_tau,
-    1e-3
-  )
+  expect_equal(res$conc[res$time == tau], analytic_tau, tolerance = 1e-10)
 })
 
 test_that("superposition covers delayed peaks, AUCall triangles, finite n.tau, and degenerate inputs", {
@@ -1050,8 +1043,8 @@ test_that("superposition covers delayed peaks, AUCall triangles, finite n.tau, a
       lambda.z = log(1000) / 2, clast.pred = 0.01, tlast = 10
     )
   expected_delay <- 0.1 + 0.2 + 10 + 1 + 0.01 / (1 - 0.001)
-  expect_equal(res_delay$conc[res_delay$time == 0], expected_delay, tolerance = 1e-3)
-  expect_equal(res_delay$conc[res_delay$time == 2], expected_delay, tolerance = 1e-3)
+  expect_equal(res_delay$conc[res_delay$time == 0], expected_delay, tolerance = 1e-10)
+  expect_equal(res_delay$conc[res_delay$time == 2], expected_delay, tolerance = 1e-10)
 
   # AUCall with a post-tlast BLQ spans multiple dosing intervals across the
   # linear triangle from t=4 (conc=1) to t=11 (conc=0).
@@ -1089,57 +1082,20 @@ test_that("superposition covers delayed peaks, AUCall triangles, finite n.tau, a
   expect_equal(
     res_single$conc,
     c(10 / (1 - exp(-k_single * 24)), 10 * exp(-k_single * 24) / (1 - exp(-k_single * 24))),
-    tolerance = 1e-3
-  )
-
-  # Direct degenerate checks on superposition_remaining_tol()
-  expect_identical(
-    superposition_remaining_tol(
-      conc = numeric(0), inc.conc = numeric(0),
-      lambda.z = 0.1, tau = 24, auc.type = "AUCinf", past.tail = TRUE
-    ),
-    NA_real_
-  )
-  expect_identical(
-    superposition_remaining_tol(
-      conc = c(1, NA_real_), inc.conc = c(0.1, 0.1),
-      lambda.z = 0.1, tau = 24, auc.type = "AUCinf", past.tail = TRUE
-    ),
-    NA_real_
-  )
-  expect_identical(
-    superposition_remaining_tol(
-      conc = c(0, 0), inc.conc = c(0, 0),
-      lambda.z = 0.1, tau = 24, auc.type = "AUCinf", past.tail = TRUE
-    ),
-    0
-  )
-  expect_identical(
-    superposition_remaining_tol(
-      conc = 10, inc.conc = 1,
-      lambda.z = 0.1, tau = 24, auc.type = "AUCinf", past.tail = FALSE
-    ),
-    Inf
-  )
-  expect_identical(
-    superposition_remaining_tol(
-      conc = 10, inc.conc = 1,
-      lambda.z = NA_real_, tau = 24, auc.type = "AUCinf", past.tail = TRUE
-    ),
-    Inf
-  )
-  expect_identical(
-    superposition_remaining_tol(
-      conc = 10, inc.conc = 1,
-      lambda.z = Inf, tau = 24, auc.type = "AUCinf", past.tail = TRUE
-    ),
-    0
-  )
-  expect_equal(
-    superposition_remaining_tol(
-      conc = 10, inc.conc = 1,
-      lambda.z = 0.1, tau = 24, auc.type = "AUCinf", past.tail = TRUE
-    ),
-    0.1 / expm1(2.4)
+    tolerance = 1e-10
   )
 })
+
+test_that("superposition reaches steady state for a half-life far longer than tau", {
+  # Thousands of dosing intervals would be needed to add the accumulation one
+  # at a time; the tail is summed instead
+  k <- log(2) / 15000
+  tt <- c(0, 1, 6, 12)
+  res <-
+    superposition(
+      conc = c(0, exp(-k * tt[-1])), time = tt, tau = 12,
+      lambda.z = k, clast.pred = exp(-k * 12), tlast = 12, method = "linear"
+    )
+  expect_equal(res$conc[res$time == 12], exp(-k * 12) / -expm1(-k * 12), tolerance = 1e-10)
+})
+
