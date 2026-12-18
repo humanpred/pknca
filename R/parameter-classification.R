@@ -80,7 +80,17 @@ classify_concepts <- function(all_intervals) {
       break
     }
     for (n in unresolved) {
-      inherited <- unique(stats::na.omit(ret[all_intervals[[n]]$depends]))
+      spec <- all_intervals[[n]]
+      # A dose-normalized parameter depends on both its base parameter and
+      # totdose; its concept comes from the base parameter.
+      sources <-
+        if (identical(spec$FUN, "pk.calc.dn") &&
+            checkmate::test_string(spec$formalsmap$parameter)) {
+          spec$formalsmap$parameter
+        } else {
+          spec$depends
+        }
+      inherited <- unique(stats::na.omit(ret[sources]))
       if (length(inherited) == 1) {
         ret[[n]] <- inherited
       }

@@ -1471,10 +1471,9 @@ test_that("a reason is given with a single value only, never beside a valid valu
   expect_equal(pk.calc.totdose(c(1, 2)), 3)
 })
 
-test_that("a dose-normalized zero over a zero dose stays NaN and says why", {
-  expect_equal(pk.calc.dn(0, 0), structure(NaN, exclude = "Dose is zero"))
-  # A nonzero value over a zero dose is infinite, as before, with no reason
-  expect_identical(pk.calc.dn(1, 0), Inf)
+test_that("a dose-normalized value over a zero dose is NA and says why", {
+  expect_equal(pk.calc.dn(0, 0), structure(NA_real_, exclude = "Dose is zero"))
+  expect_equal(pk.calc.dn(1, 0), structure(NA_real_, exclude = "Dose is zero"))
 })
 
 test_that("ctrough for an interval with no finite end says so", {
