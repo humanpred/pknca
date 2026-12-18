@@ -11,7 +11,9 @@ normalize_by_col(object, col, unit, parameters, suffix)
 
 \item{col}{The column name from PKNCAconc to use for the normalization groups}
 
-\item{unit}{The unit of the previous column for normalization. Can be a column name in PKNCAconc or a single value.}
+\item{unit}{The unit of the previous column for normalization. Can be a
+column name in PKNCAconc (with a single non-missing unit across groups), a
+single character value, or \code{NULL} when \code{object} has no unit columns.}
 
 \item{parameters}{Character vector of parameter names to normalize}
 

@@ -499,16 +499,19 @@ secondary_unit_sides <- function(param) {
   )
 }
 
-# One unit string divided by another, in the style of the rest of the table
+# One or more unit strings divided by another, in the style of the rest of the
+# table; any missing numerator or denominator gives NA_character_
 pknca_units_quotient <- function(numerator, denominator) {
-  if (is.na(numerator) || is.na(denominator)) {
-    NA_character_
-  } else {
-    sprintf(
-      "%s/%s",
-      pknca_units_add_paren(numerator), pknca_units_add_paren(denominator)
-    )
+  if (length(numerator) == 0L || length(denominator) == 0L) {
+    return(character(0))
   }
+  ret <- sprintf(
+    "%s/%s",
+    pknca_units_add_paren(numerator),
+    pknca_units_add_paren(denominator)
+  )
+  ret[is.na(numerator) | is.na(denominator)] <- NA_character_
+  ret
 }
 
 # The units of one side of a secondary parameter's quotient under one unit set.

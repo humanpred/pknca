@@ -2,7 +2,13 @@
 #' Normalize parameters in a PKNCAresults object or data.frame
 #'
 #' @param object A PKNCAresults object or result data.frame
-#' @param norm_table data.frame with group columns, normalization values (`normalization`), and units (`unit`)
+#' @param norm_table data.frame with optional group columns matching group
+#'   columns of `object`, a positive finite numeric `normalization` column, and
+#'   (required when `object` has unit columns `PPORRESU` or `PPSTRESU`) a
+#'   non-missing character `unit` column.  Each row's unit labels the results
+#'   it normalizes, so the units of the results may differ by group.  A table
+#'   with no group columns must have a single row, which is applied to all
+#'   requested rows.
 #' @param parameters character vector of parameter names to normalize
 #' @param suffix character value to add for the normalized parameter names
 #' @return For a data.frame, a data.frame with one row for each row of the
@@ -25,96 +31,179 @@ normalize.PKNCAresults <- function(object, norm_table, parameters, suffix) {
   ret
 }
 
-#' @export
-normalize.data.frame <- function(object, norm_table, parameters, suffix) {
-  
-  # Identify common columns for grouping
-  common_colnames <- setdiff(
-    intersect(names(object), names(norm_table)),
-    c("unit", "normalization")
+#' Validate a normalization table against a results data.frame
+#'
+#' @param object Result data.frame
+#' @param norm_table Normalization data.frame
+#' @returns Character vector of group column names in `norm_table` (empty when
+#'   `norm_table` has no group columns)
+#' @keywords Internal
+#' @noRd
+validate_norm_table <- function(object, norm_table) {
+  checkmate::assert_data_frame(object)
+  checkmate::assert_names(
+    names(object),
+    must.include = c("PPTESTCD", "PPORRES")
   )
-  
-  # ---- Validate norm_table ----
-  if (length(common_colnames) > 0) {
-    
-    # Check for missing groups
-    missing_groups <- join_unify_factor_keys(norm_table, object, by = common_colnames, join_fun = dplyr::anti_join)
-    if (nrow(missing_groups) > 0) {
-      df_error_string <- paste(
-        paste(names(missing_groups), collapse = "\t"),
-        paste(apply(missing_groups, 1, paste, collapse = "\t"), collapse = "\n"),
-        sep = "\n"
-      )
+  checkmate::assert_data_frame(norm_table)
+
+  has_units <- any(c("PPORRESU", "PPSTRESU") %in% names(object))
+  required_cols <- c("normalization", if (has_units) "unit")
+  missing_cols <- setdiff(required_cols, names(norm_table))
+  if (length(missing_cols) > 0L) {
+    rlang::abort(
+      sprintf(
+        "The normalization table is missing required column(s): %s",
+        paste(missing_cols, collapse = ", ")
+      ),
+      class = "pknca_error_norm_table_columns"
+    )
+  }
+
+  norm_group_cols <- setdiff(names(norm_table), c("normalization", "unit"))
+  result_cols <- c(
+    "PPTESTCD", "PPORRES", "PPORRESU", "PPSTRES", "PPSTRESU",
+    "PPANMETH", "exclude", secondary_ref_group_col_names(object)
+  )
+  valid_group_cols <- setdiff(names(object), result_cols)
+  unknown_groups <- setdiff(norm_group_cols, valid_group_cols)
+  if (length(unknown_groups) > 0L) {
+    rlang::abort(
+      sprintf(
+        "The normalization table contains unknown group column(s): %s",
+        paste(unknown_groups, collapse = ", ")
+      ),
+      class = "pknca_error_norm_table_unknown_groups"
+    )
+  }
+
+  norm_vals <- norm_table$normalization
+  invalid_norm <-
+    !is.numeric(norm_vals) ||
+    any(!is.finite(norm_vals)) ||
+    any(norm_vals <= 0)
+  if (invalid_norm) {
+    rlang::abort(
+      "`norm_table$normalization` must contain finite positive numbers.",
+      class = "pknca_error_norm_table_value"
+    )
+  }
+
+  if ("unit" %in% names(norm_table)) {
+    unit_vals <- norm_table$unit
+    invalid_unit <-
+      !is.character(unit_vals) ||
+      anyNA(unit_vals) ||
+      any(!nzchar(trimws(unit_vals)))
+    if (invalid_unit) {
       rlang::abort(
-        sprintf(
-          "The normalization table contains groups not present in the data:\n%s",
-          df_error_string
+        paste(
+          "`norm_table$unit` must contain non-missing, non-empty character",
+          "strings."
         ),
-        class = "pknca_error_norm_table_missing_groups"
+        class = "pknca_error_norm_table_value"
       )
     }
-    
-    # Check for duplicate groups
-    if (any(duplicated(norm_table[, common_colnames, drop = FALSE]))) {
-      rlang::abort(
-        "The normalization table contains duplicate groups.",
-        class = "pknca_error_norm_table_duplicate_groups"
-      )
-    }
-    
-  } else {
-    # Ungrouped case
-    if (nrow(norm_table) != 1) {
+  }
+
+  if (length(norm_group_cols) == 0L) {
+    if (nrow(norm_table) != 1L) {
       rlang::abort(
         "Normalization table must be a single row for ungrouped data.",
         class = "pknca_error_norm_table_not_single_row"
       )
     }
-  }
-  
-  # ---- Filter relevant parameters (base R) ----
-  df <- object[object$PPTESTCD %in% parameters, , drop = FALSE]
-  
-  # ---- Join normalization values ----
-  if (length(common_colnames) == 0) {
-    # Cartesian join
-    df <- merge(df, norm_table, by = NULL)
   } else {
-    df <- join_unify_factor_keys(df, norm_table, by = common_colnames, join_fun = dplyr::inner_join)
-  }
-  
-  # ---- Apply normalization (base R) ----
-  df$PPORRES <- df$PPORRES / df$normalization
-  df$PPTESTCD <- paste0(df$PPTESTCD, suffix)
-  
-  if ("PPORRESU" %in% names(df)) {
-    df$PPORRESU <- sprintf(
-      "%s/%s",
-      pknca_units_add_paren(df$PPORRESU),
-      pknca_units_add_paren(df$unit)
+    if (any(duplicated(norm_table[, norm_group_cols, drop = FALSE]))) {
+      rlang::abort(
+        "The normalization table contains duplicate groups.",
+        class = "pknca_error_norm_table_duplicate_groups"
+      )
+    }
+
+    missing_groups <- anti_join_by_value(
+      norm_table, object, by = norm_group_cols
     )
-  }
-  
-  if ("PPSTRES" %in% names(df)) {
-    df$PPSTRES <- df$PPSTRES / df$normalization
-    
-    if ("PPSTRESU" %in% names(df)) {
-      df$PPSTRESU <- sprintf(
-        "%s/%s",
-        pknca_units_add_paren(df$PPSTRESU),
-        pknca_units_add_paren(df$unit)
+    if (nrow(missing_groups) > 0L) {
+      missing_rows <- apply(missing_groups, 1, paste, collapse = "\t")
+      df_error_string <- paste(
+        paste(names(missing_groups), collapse = "\t"),
+        paste(missing_rows, collapse = "\n"),
+        sep = "\n"
+      )
+      rlang::abort(
+        paste0(
+          "The normalization table contains groups not present in the data:\n",
+          df_error_string
+        ),
+        class = "pknca_error_norm_table_missing_groups"
       )
     }
   }
-  
-  # ---- Return original column order ----
+
+  norm_group_cols
+}
+
+#' @export
+normalize.data.frame <- function(object, norm_table, parameters, suffix) {
+  norm_group_cols <- validate_norm_table(
+    object = object, norm_table = norm_table
+  )
+  checkmate::assert_character(parameters, any.missing = FALSE)
+  checkmate::assert_string(suffix)
+
+  df <- object[object$PPTESTCD %in% parameters, , drop = FALSE]
+  has_norm_unit <- "unit" %in% names(norm_table)
+
+  if (length(norm_group_cols) > 0L) {
+    extra_names <- make.unique(c(names(df), "normalization", "unit"))
+    val_col <- extra_names[length(extra_names) - 1L]
+    unit_col <- extra_names[length(extra_names)]
+    norm_join <- norm_table[, norm_group_cols, drop = FALSE]
+    norm_join[[val_col]] <- norm_table$normalization
+    if (has_norm_unit) {
+      norm_join[[unit_col]] <- norm_table$unit
+    }
+    df <- pknca_join_keyed(
+      x = df,
+      y = norm_join,
+      by = norm_group_cols,
+      relationship = "many-to-one",
+      type = "inner"
+    )
+    norm_vals <- df[[val_col]]
+    norm_units <- if (has_norm_unit) df[[unit_col]] else NULL
+  } else {
+    norm_vals <- rep(norm_table$normalization, nrow(df))
+    norm_units <- if (has_norm_unit) rep(norm_table$unit, nrow(df)) else NULL
+  }
+
+  if (nrow(df) > 0L) {
+    df$PPORRES <- df$PPORRES / norm_vals
+    df$PPTESTCD <- paste0(df$PPTESTCD, suffix)
+
+    if ("PPORRESU" %in% names(df)) {
+      df$PPORRESU <- pknca_units_quotient(df$PPORRESU, norm_units)
+    }
+
+    if ("PPSTRES" %in% names(df)) {
+      df$PPSTRES <- df$PPSTRES / norm_vals
+    }
+
+    if ("PPSTRESU" %in% names(df)) {
+      df$PPSTRESU <- pknca_units_quotient(df$PPSTRESU, norm_units)
+    }
+  }
+
   df[, names(object), drop = FALSE]
 }
 
 #' Normalize PKNCA results by a column of the concentration data
 #' @param object A PKNCAresults object
 #' @param col The column name from PKNCAconc to use for the normalization groups
-#' @param unit The unit of the previous column for normalization. Can be a column name in PKNCAconc or a single value.
+#' @param unit The unit of the previous column for normalization. Can be a
+#'   column name in PKNCAconc (with a single non-missing unit across groups), a
+#'   single character value, or `NULL` when `object` has no unit columns.
 #' @param parameters Character vector of parameter names to normalize
 #' @param suffix Suffix to add to the normalized parameter code names
 #' @importFrom dplyr group_vars
@@ -123,6 +212,7 @@ normalize.data.frame <- function(object, norm_table, parameters, suffix) {
 #' @export
 normalize_by_col <- function(object, col, unit, parameters, suffix){
   assert_PKNCAresults(object)
+  checkmate::assert_string(col)
   obj_conc_cols <- names(as.data.frame(as_PKNCAconc(object)))
   if (!col %in% obj_conc_cols) {
     rlang::abort(
@@ -135,14 +225,25 @@ normalize_by_col <- function(object, col, unit, parameters, suffix){
   }
   conc <- as_PKNCAconc(object)
   conc_groups <- dplyr::group_vars(conc)
-  if (unit %in% obj_conc_cols) {
-    norm_table <- unique(as.data.frame(conc)[, c(conc_groups, col, unit)])
-    names(norm_table)[names(norm_table) == col] <- "normalization"
-    names(norm_table)[names(norm_table) == unit] <- "unit"
-  } else {
+  if (is.null(unit)) {
     norm_table <- unique(as.data.frame(conc)[, c(conc_groups, col)])
     names(norm_table)[names(norm_table) == col] <- "normalization"
-    norm_table$unit <- unit
+  } else {
+    if (length(unit) != 1L || (!is.character(unit) && !is.na(unit))) {
+      rlang::abort(
+        "`unit` must be a single character string or `NULL`.",
+        class = "pknca_error_norm_table_value"
+      )
+    }
+    if (!is.na(unit) && unit %in% obj_conc_cols) {
+      norm_table <- unique(as.data.frame(conc)[, c(conc_groups, col, unit)])
+      names(norm_table)[names(norm_table) == col] <- "normalization"
+      names(norm_table)[names(norm_table) == unit] <- "unit"
+    } else {
+      norm_table <- unique(as.data.frame(conc)[, c(conc_groups, col)])
+      names(norm_table)[names(norm_table) == col] <- "normalization"
+      norm_table$unit <- unit
+    }
   }
   # Check there are no duplicate groups with different normalization values
   if (any(duplicated(norm_table[, conc_groups, drop = FALSE]))) {
