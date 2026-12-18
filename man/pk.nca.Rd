@@ -41,6 +41,14 @@ A group without an interval or without concentration data in an interval
 (for example, placebo) gives a warning and no results.  When there are no
 intervals, or no group gives any results, \code{pk.nca()} stops with an error of
 class \code{pknca_error_no_results}.
+
+An interval can be given in several rows of the intervals that differ only
+in their imputation method (for example, \code{aucinf.obs} with
+\code{impute = "start_conc0"} and \code{half.life} with no imputation).  Each method
+gives its own results, even when the values agree, so the results keep the
+imputation column (as if it were named in the \code{keep_interval_cols} option)
+to tell them apart, and \code{\link[=summary.PKNCAresults]{summary.PKNCAresults()}} summarizes each method
+separately.
 }
 \seealso{
 \code{\link[=PKNCAdata]{PKNCAdata()}}, \code{\link[=PKNCA.options]{PKNCA.options()}}, \code{\link[=summary.PKNCAresults]{summary.PKNCAresults()}},

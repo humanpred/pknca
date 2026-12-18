@@ -1608,16 +1608,21 @@ get_halflife_points.PKNCAresults <- function(object) {
     if (nrow(ret_current) == 0L || all(is.na(ret_current$hl_used))) {
       next
     }
-    if (any(!is.na(ret[ret_current$rowid]))) {
+    # Half-life calculations over the same rows (overlapping intervals, or an
+    # interval split by imputation) can share one answer only when they agree
+    # on every row they share.
+    previous <- ret[ret_current$rowid]
+    conflict <- !is.na(previous) & !is.na(ret_current$hl_used) & previous != ret_current$hl_used
+    if (any(conflict)) {
       rlang::abort(
         sprintf(
-          "More than one half-life calculation was attempted on the following rows: %s",
-          paste(ret_current$rowid, collapse = ", ")
+          "Half-life calculations on the same rows used different points on the following rows: %s",
+          paste(ret_current$rowid[conflict], collapse = ", ")
         ),
         class = "pknca_error_duplicate_halflife_rows"
       )
     }
-    ret[ret_current$rowid] <- ret_current$hl_used
+    ret[ret_current$rowid] <- dplyr::coalesce(ret_current$hl_used, previous)
   }
   ret
 }
@@ -1630,6 +1635,19 @@ get_halflife_points.PKNCAdata <- function(object) {
     return(rep(NA, nrow(as.data.frame(as_PKNCAconc(object)))))
   }
   get_halflife_points(pk_nca_run(hl_data))
+}
+
+# Reduce a PKNCAdata object to calculating only `param` in every interval
+only_parameter_PKNCAdata <- function(object, param) {
+  if (nrow(object$intervals) == 0L) {
+    return(object)
+  }
+  params_to_ignore <-
+    setdiff(intersect(names(get.interval.cols()), names(object$intervals)), c(param, "start", "end"))
+  object$intervals[, params_to_ignore] <- FALSE
+  object$intervals[, param] <- TRUE
+  object$intervals <- unique(object$intervals)
+  object
 }
 
 # Reduce a PKNCAdata object to calculating only half-life, and only for the
@@ -1645,14 +1663,7 @@ halflife_only_PKNCAdata <- function(object) {
     }
   object$intervals <- object$intervals[int_to_keep, , drop = FALSE]
   if (nrow(object$intervals) > 0L) {
-    object$intervals[, "half.life"] <- TRUE
-    params_to_ignore <-
-      setdiff(
-        intersect(names(get.interval.cols()), names(object$intervals)),
-        c("half.life", "start", "end")
-      )
-    object$intervals[, params_to_ignore] <- FALSE
-    object$intervals <- unique(object$intervals)
+    object <- only_parameter_PKNCAdata(object, "half.life")
   }
   object
 }
@@ -1799,9 +1810,11 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
 #' drawn with the observed concentrations.
 #'
 #' @inheritParams get_halflife_points
-#' @returns A data.frame with one row for each group and interval where
-#'   half-life was calculated.  Along with the grouping columns and the interval
-#'   `start` and `end` times, it has the columns:
+#' @returns A data.frame with one row for each group and interval of the
+#'   results.  Along with the grouping columns, the interval `start` and `end`
+#'   times, and the interval columns kept in the results (including the
+#'   imputation column when an interval is split by imputation method; see
+#'   [pk.nca()]), it has the columns:
 #'
 #'   * `intercept`: the natural log of the concentration where the line crosses
 #'     time 0
@@ -1809,8 +1822,8 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
 #'   * `time_first`, `time_last`: the first and last times of the concentrations
 #'     used for the fit
 #'
-#'   `intercept` and `slope` are `NA` when the half-life could not be
-#'   calculated or was excluded.
+#'   All four are `NA` when the half-life was not calculated, could not be
+#'   calculated, or was excluded.
 #' @seealso [get_halflife_points()] to see which concentrations were used for
 #'   the fit
 #' @examples
@@ -1828,10 +1841,10 @@ get_halflife_fit.PKNCAdata <- function(object) {
   assert_PKNCAdata(object)
   hl_data <- halflife_only_PKNCAdata(object)
   if (nrow(hl_data$intervals) == 0L) {
-    rlang::abort(
-      "No half-life results are available to make a fit",
-      class = "pknca_error_no_halflife_fit"
-    )
+    # Without a half-life the fit of every interval is NA.  tlast alone gives
+    # the groups and intervals that have results, and pk.nca() stops when there
+    # are none.
+    return(get_halflife_fit(pk.nca(only_parameter_PKNCAdata(object, "tlast"))))
   }
   get_halflife_fit(pk_nca_run(hl_data))
 }
@@ -1843,42 +1856,40 @@ get_halflife_fit.PKNCAresults <- function(object) {
   fit_params <-
     c("lambda.z", "clast.pred", "tlast", "lambda.z.time.first", "lambda.z.time.last")
   results <- as.data.frame(object)
-  results <- results[results$PPTESTCD %in% fit_params, , drop = FALSE]
-  if (nrow(results) == 0) {
-    rlang::abort(
-      "No half-life results are available to make a fit",
-      class = "pknca_error_no_halflife_fit"
-    )
-  }
   # Excluded values cannot contribute to a fit
   exclude_col <- object$columns$exclude
   if (!is.null(exclude_col) && exclude_col %in% names(results)) {
-    results$PPORRES[!is.na(results[[exclude_col]])] <- NA_real_
+    results$PPORRES[!is.na(normalize_exclude(results[[exclude_col]]))] <- NA_real_
   }
   # PPORRES is used (rather than PPSTRES) so that the fit is on the same scale
-  # as the concentration and time data.
+  # as the concentration and time data.  Secondary-parameter reference columns
+  # (`<group>_ref` twins and any `<param>_ref` / `<param>_ref_vary` columns)
+  # describe secondary-parameter linkage rather than the half-life grouping.
+  ref_cols <-
+    c(
+      secondary_ref_group_col_names(results),
+      interval_ref_cols(results),
+      interval_ref_vary_cols(results)
+    )
   group_cols <-
     setdiff(
       names(results),
-      c("PPTESTCD", "PPORRES", "PPSTRES", "PPORRESU", "PPSTRESU", "PPANMETH", exclude_col)
+      c("PPTESTCD", "PPORRES", "PPSTRES", "PPORRESU", "PPSTRESU", "PPANMETH", exclude_col, ref_cols)
     )
+  # Every group and interval of the results has a row; one without a
+  # half-life has an NA fit.
+  groups <- unique(results[, group_cols, drop = FALSE])
   ret <-
     tidyr::pivot_wider(
-      results,
+      results[results$PPTESTCD %in% fit_params, , drop = FALSE],
       id_cols = dplyr::all_of(group_cols),
       names_from = "PPTESTCD",
       values_from = "PPORRES"
     )
-  missing_params <- setdiff(fit_params, names(ret))
-  if (length(missing_params) > 0) {
-    rlang::abort(
-      sprintf(
-        "Half-life fit requires the following missing parameters: %s",
-        paste(missing_params, collapse = ", ")
-      ),
-      class = "pknca_error_no_halflife_fit"
-    )
+  for (current_param in setdiff(fit_params, names(ret))) {
+    ret[[current_param]] <- NA_real_
   }
+  ret <- dplyr::left_join(groups, ret, by = group_cols)
 
   # Results times are relative to the start of the interval; shift them to the
   # times in the concentration data.
@@ -1904,9 +1915,9 @@ get_halflife_fit.PKNCAresults <- function(object) {
 #' required to extrapolate.
 #'
 #' @inheritParams get_halflife_points
-#' @param tout Times for output.  The same times are used for every group and
-#'   interval.  If `NULL` (the default), `n` equally-spaced times spanning the
-#'   concentrations used for the fit are used instead.
+#' @param tout Finite numeric times for output.  The same times are used for
+#'   every group and interval.  If `NULL` (the default), `n` equally-spaced
+#'   times spanning the concentrations used for the fit are used instead.
 #' @param n The number of equally-spaced times to generate when `tout` is
 #'   `NULL`.  It is ignored when `tout` is given.
 #' @param extrapolate_earlier,extrapolate_later Should concentrations be
@@ -1937,7 +1948,7 @@ get_halflife_fit.PKNCAresults <- function(object) {
 #' @export
 get_halflife_curve <- function(object, tout = NULL, n = 50,
                                extrapolate_earlier = FALSE, extrapolate_later = TRUE) {
-  checkmate::assert_numeric(tout, any.missing = FALSE, min.len = 1, null.ok = TRUE)
+  checkmate::assert_numeric(tout, any.missing = FALSE, finite = TRUE, min.len = 1, null.ok = TRUE)
   checkmate::assert_count(n, positive = TRUE)
   checkmate::assert_flag(extrapolate_earlier)
   checkmate::assert_flag(extrapolate_later)

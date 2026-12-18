@@ -15,9 +15,9 @@ get_halflife_curve(
 \arguments{
 \item{object}{A PKNCAresults or PKNCAdata object}
 
-\item{tout}{Times for output.  The same times are used for every group and
-interval.  If \code{NULL} (the default), \code{n} equally-spaced times spanning the
-concentrations used for the fit are used instead.}
+\item{tout}{Finite numeric times for output.  The same times are used for
+every group and interval.  If \code{NULL} (the default), \code{n} equally-spaced
+times spanning the concentrations used for the fit are used instead.}
 
 \item{n}{The number of equally-spaced times to generate when \code{tout} is
 \code{NULL}.  It is ignored when \code{tout} is given.}

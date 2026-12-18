@@ -1751,3 +1751,23 @@ test_that("a user's imputation method and end_conc_drop receive a missing start 
   without_row <- impute_test_nca_all(d_conc[-1, ], impute = "end_conc_drop", conc_na = "drop")
   expect_equal(with_row, without_row)
 })
+
+test_that("impute_split_column() names the imputation column only when methods split an interval", {
+  ints <- data.frame(start = 0, end = c(Inf, Inf, 24), impute = c("start_conc0", NA, NA))
+  expect_equal(impute_split_column(ints, impute = NA_character_), "impute")
+  expect_equal(impute_split_column(ints[2:3, ], impute = NA_character_), character(0))
+  # The same methods written differently do not split the interval
+  ints_same <- data.frame(start = 0, end = Inf, imp = c("start_conc0,start_predose", "start_conc0 start_predose"))
+  expect_equal(impute_split_column(ints_same, impute = "imp"), character(0))
+  ints_na <- data.frame(start = 0, end = Inf, imp = c(NA, ""))
+  expect_equal(impute_split_column(ints_na, impute = "imp"), character(0))
+  # A named imputation column, and groups that keep intervals apart
+  ints_grp <- data.frame(treatment = c("a", "b"), start = 0, end = Inf, imp = c("start_conc0", NA))
+  expect_equal(impute_split_column(ints_grp, impute = "imp"), character(0))
+  ints_grp$treatment <- "a"
+  expect_equal(impute_split_column(ints_grp, impute = "imp"), "imp")
+  # No imputation column, or a single row
+  expect_equal(impute_split_column(data.frame(start = 0, end = Inf), impute = "start_conc0"), character(0))
+  expect_equal(impute_split_column(ints[1, ], impute = NA_character_), character(0))
+  expect_equal(impute_split_column(ints, impute = NULL), "impute")
+})

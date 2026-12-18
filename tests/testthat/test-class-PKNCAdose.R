@@ -709,3 +709,18 @@ test_that("setDuration() with a rate takes the dose column by default, or the do
   # A missing dose amount gives no duration
   expect_error(setDuration(o_dose, rate = 5, dose = NA), class = "pknca_error_rate_without_dose")
 })
+
+test_that("PKNCAdose() refuses grouping columns named for linkage columns", {
+  d <- data.frame(subject = 1, subject_ref = 1, time = 0, dose = 1)
+  expect_error(
+    PKNCAdose(d, dose ~ time | subject + subject_ref),
+    regexp = "Rename: subject_ref$",
+    class = "pknca_error_group_col_ref_reserved"
+  )
+  d$cl.obs_ref <- 1
+  expect_error(
+    PKNCAdose(d, dose ~ time | cl.obs_ref + subject),
+    regexp = "Rename: cl.obs_ref$",
+    class = "pknca_error_group_col_ref_reserved"
+  )
+})

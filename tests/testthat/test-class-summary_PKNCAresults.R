@@ -536,12 +536,16 @@ test_that("a summary row with more than one sparse estimate is an error (#170)",
     regexp = "Cannot summarize 2 standard errors in one summary row",
     class = "pknca_error_summary_multiple_spread"
   )
-  # Intervals with the same start and end that nothing in the summary tells apart
+  # Intervals split by imputation method keep the method in the results, so
+  # each method is summarized on its own row
   res_dup <-
     sparse_summary_results(
       intervals = data.frame(start = 0, end = 24, auclast = TRUE, impute = c(NA, "start_conc0"))
     )
-  expect_error(summary(res_dup), class = "pknca_error_summary_multiple_spread")
+  o_summary_dup <- as.data.frame(summary(res_dup))
+  expect_equal(o_summary_dup$impute, rep(c(NA, "start_conc0"), 2))
+  expect_equal(o_summary_dup$treatment, rep(c("A", "B"), each = 2))
+  expect_equal(o_summary_dup$auclast, rep(c("51.3 [1.57]", "41.0 [1.25]"), each = 2))
   # A kept interval column tells them apart, so each row has one estimate
   res_kept <-
     sparse_summary_results(
