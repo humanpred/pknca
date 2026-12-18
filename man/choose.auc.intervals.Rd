@@ -30,7 +30,8 @@ choose.auc.intervals(
 
 \item{route}{How the drug was given, as one of \code{\link[=pknca_routes]{pknca_routes()}}.}
 
-\item{sparse}{Is this a sparse sampling design?  A sparse design imputes
+\item{sparse}{Is this a sparse sampling design?  A sparse single or first
+dose imputes \code{"start_conc0"}, and later sparse dosing intervals impute
 nothing; see \code{\link[=pknca_interval_table]{pknca_interval_table()}}.}
 
 \item{timeu}{The time unit of \code{time.conc} and \code{time.dosing}; \code{NULL} when it is
@@ -64,18 +65,37 @@ Intervals are selected by the following metrics:
 \code{"pknca_warning_no_dose_times_for_group"} warning is given.
 \item If only one dose is administered and any sample follows it, the
 interval runs from the dose to infinity with the parameters
-\code{\link[=pknca_interval_table]{pknca_interval_table()}} gives for a single dose.
+\code{\link[=pknca_interval_table]{pknca_interval_table()}} gives for a single dose (\code{auclast}, \code{cmax},
+\code{tmax}, \code{count.conc}, \code{half.life}, \code{aucinf.obs}, \code{aucpext.inf.obs},
+and \code{cl.inf.obs}, plus \code{ceoi} for an IV infusion or \code{c0} for an IV
+bolus; imputed with \code{"start_predose_conc0"}, or \code{"start_conc0"} when
+\code{sparse = TRUE}).  A dense IV bolus has \code{c0} on its own row with no
+imputation; a sparse one has it on the imputed row.
 \item If more than one dose is administered, an interval is generated
 between any two consecutive doses that have samples at both dose
 times and at least one sample between them.  It is a dosing interval
-when the samples run up to the next dose, with the parameters for a
-first dose after the first dose and for multiple dosing after a
-later one, and a single-dose profile bounded by the next dose when
-they stop partway and leave a washout.
+when the samples run up to the next dose, and a single-dose profile
+bounded by the next dose when they stop partway and leave a washout.
+For a dosing interval, the first recorded dose gets \code{"first_dose"}
+parameters (\code{cmax}, \code{tmax}, \code{count.conc}, and \code{aucint.inf.obs}, plus
+\code{ceoi} for an IV infusion, or \code{c0} for an IV bolus on its own row
+with no imputation when the data are dense; no \code{ctrough} or
+\code{half.life})
+with \code{"start_predose_conc0"} imputation (or \code{"start_conc0"} when
+\code{sparse = TRUE}).  Even when recording starts mid-regimen so the
+first recorded dose is not the regimen's first dose, its interval is
+still treated as a first dose:  \code{"start_predose_conc0"} carries any
+predose sample to the dose time, and \code{ctrough} and \code{half.life} are
+not requested.  A later dosing interval before the last dose gets
+\code{"multiple"} parameters (adding \code{ctrough} and \code{half.life}, with
+\code{ceoi} or \code{c0} on the same row for IV dosing) with \code{"start_cmin"}
+imputation (or no imputation when \code{sparse = TRUE}).
 \item For the final dose, the dosing interval (\eqn{\tau}) is found with
 \code{\link[=find.tau]{find.tau()}}.  An interval one \eqn{\tau} long is generated when a
 sample was taken at its end, with the parameters for a dose at steady
-state.  It starts at the first dose of the last complete cycle, which
+state (adding \code{cl.int.inf.obs} to the multiple-dose set, with
+\code{"start_predose"} imputation, or no imputation when \code{sparse = TRUE}).
+It starts at the first dose of the last complete cycle, which
 is the last dose itself unless the regimen gives more than one dose
 per \eqn{\tau}, so that the interval never contains a dose that was
 not recorded.
