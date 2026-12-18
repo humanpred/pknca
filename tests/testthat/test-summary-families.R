@@ -48,3 +48,24 @@ test_that("a parameter registered in a family gets the family's summary", {
   )
   expect_identical(summaries[["aucivpbext.pknca_test"]]$spread, business.sd)
 })
+
+test_that("a standard error in a family keeps the summary it registers", {
+  local_interval_cols()
+  add.interval.col(
+    "vz.pknca_test_se", FUN = NA, values = c(FALSE, TRUE),
+    unit_type = "volume", pretty_name = "Test", desc = "Test",
+    depends = "vz.inf.obs"
+  )
+  PKNCA.set.summary(
+    name = "vz.pknca_test_se",
+    description = "estimate and standard error",
+    point = business.mean,
+    spread = summary_spread_one_se,
+    spread_for = "vz.inf.obs"
+  )
+  PKNCA:::set_summary_families()
+  expect_equal(
+    PKNCA.set.summary()[["vz.pknca_test_se"]]$description,
+    "estimate and standard error"
+  )
+})
