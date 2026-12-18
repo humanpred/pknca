@@ -31,10 +31,15 @@ without assuming steady state (\code{"multiple"}), or repeatedly at steady state
 (\code{"steady_state"})?  A first dose is imputed as a single dose is, since
 nothing was given before it, and its parameters are those of a dosing
 interval except the half-life, the trough, and the steady-state measures.
-Asking for \code{"steady_state"} also gives the parameters that apply to any
-repeated dose, and adds those that apply only at steady state, such as the
-interval clearances (\verb{cl.int.*}), which before steady state would exceed
-the clearance.  See \code{\link[=pknca_dosing]{pknca_dosing()}}.}
+Although \code{half.life} is not requested for \code{"first_dose"}, \code{aucint.inf.obs}
+still calculates it as a dependency to extrapolate to the interval end;
+when the half-life cannot be estimated, that failure is visible only in
+\code{as.data.frame()} (with its \code{exclude} reason) and in the warning from
+\code{\link[=pk.nca]{pk.nca()}}, not in \code{summary()}, and \code{aucint.inf.obs} then extrapolates
+with the \code{AUCall} tail.  Asking for \code{"steady_state"} also gives the
+parameters that apply to any repeated dose, and adds those that apply only
+at steady state, such as the interval clearances (\verb{cl.int.*}), which before
+steady state would exceed the clearance.  See \code{\link[=pknca_dosing]{pknca_dosing()}}.}
 
 \item{route}{How the drug was given; see \code{\link[=pknca_routes]{pknca_routes()}}.}
 
@@ -55,8 +60,17 @@ other sparse designs impute nothing.}
 for the context; \code{"all"} gives every parameter it can calculate.}
 
 \item{include, exclude}{NCA parameters or concepts (see \code{\link[=pknca_concepts]{pknca_concepts()}})
-to add to or remove from what the context gives.  A parameter named in
-both is an error.}
+to add to or remove from what the context gives.  A parameter name in
+\code{include} is calculated whenever the interval can give it (an interval
+ending at infinity cannot give a parameter that needs a finite end, which
+is dropped with a \code{pknca_warning_interval_include_finite_end} warning).  A
+concept in \code{include} or \code{exclude} expands to the parameters of that
+concept that the context (\code{dosing}, \code{route}, \code{sample_type}, and AUC basis,
+across both tiers) offers -- so \code{include = "half_life"} adds nothing for
+\code{dosing = "first_dose"} while \code{include = "half.life"} adds \code{half.life},
+and a concept whose offered parameters need a finite end drops them with
+the same warning when \code{end = Inf}.  A parameter or concept named in both
+is an error.}
 
 \item{impute}{The imputation to use, as for \code{\link[=PKNCAdata]{PKNCAdata()}}.  The default of
 \code{NULL} chooses one from the context; \code{NA} uses none.}
@@ -70,14 +84,16 @@ parameter extrapolated from the observed last concentration is replaced by
 its twin from the predicted one (\code{aucinf.pred} for \code{aucinf.obs},
 \code{cl.inf.pred} for \code{cl.inf.obs}), in either tier.}
 
-\item{auc_type}{Is the AUC over the observations the AUC to the last
-measurable concentration (\code{"last"}, giving \code{auclast} or \code{aucint.last} and
-what follows from it) or AUCall (\code{"all"}, giving \code{aucall} or
-\code{aucint.all})?  With \code{tier = "common"}, \code{aucall} takes the place of
-\code{auclast} for a single dose, and \code{aucint.all} is added beside
-\code{aucint.inf.obs} (or \code{aucint.inf.pred}) for a first, multiple, or
-steady-state dose, as a request from the caller; with \code{"last"}, those
-common sets have no AUC over the observations alone.}
+\item{auc_type}{Which AUC over the observations to build the interval on:
+the AUC to the last measurable concentration (\code{"last"}, the default) or
+AUCall (\code{"all"}).  With \code{tier = "common"}, a single dose gets \code{auclast}
+for \code{"last"} and \code{aucall} for \code{"all"}; a first, multiple, or steady-state
+dose gets only the extrapolated interval AUC (\code{aucint.inf.obs}, or
+\code{aucint.inf.pred} with \code{clast_type = "pred"}) for \code{"last"}, and adds
+\code{aucint.all} beside it for \code{"all"}.  With \code{tier = "all"}, \code{"last"} gives
+\code{auclast} (single dose) or \code{aucint.last} (repeated dose) and what follows
+from it, and \code{"all"} gives \code{aucall} or \code{aucint.all} and what follows from
+it instead.  Has no effect for interval collections (\code{sample_type = "interval"}).}
 
 \item{...}{Columns to add to every row, typically the groups the interval
 applies to.}

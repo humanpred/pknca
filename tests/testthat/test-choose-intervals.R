@@ -827,6 +827,90 @@ test_that("choose.auc.intervals handles a sparse design", {
     unique(choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0)$impute),
     "start_predose_conc0"
   )
+  # A repeated-dose sparse design gives the first interval start_conc0 and no
+  # imputation on later intervals
+  dense <- c(0, 1, 2, 4, 8, 12, 24)
+  ret_two <- choose.auc.intervals(sort(unique(c(dense, 24 + dense))), c(0, 24), sparse = TRUE)
+  expect_equal(ret_two$start, c(0, 24))
+  expect_equal(ret_two$end, c(24, 48))
+  expect_equal(ret_two$impute, c("start_conc0", NA_character_))
+  expect_equal(
+    ret_two[1, , drop = FALSE],
+    pknca_interval_table(0, 24, dosing = "first_dose", sparse = TRUE),
+    ignore_attr = "row.names"
+  )
+  ss_sparse <- pknca_interval_table(24, 48, dosing = "steady_state", sparse = TRUE)
+  expect_equal(
+    ret_two[2, names(ss_sparse), drop = FALSE],
+    ss_sparse,
+    ignore_attr = "row.names"
+  )
+})
+
+test_that("choose.auc.intervals gives first_dose for duplicate dose times, unequal intervals, and skips unsampled dose 1", {
+  dense <- c(0, 1, 2, 4, 8, 12, 24)
+  # Duplicate dose times: deduplicated first, so the first interval is first_dose
+  ret_dup <- choose.auc.intervals(
+    sort(unique(c(dense, 24 + dense, 48 + dense))),
+    c(0, 0, 24, 48)
+  )
+  expect_equal(ret_dup$start, c(0, 24, 48))
+  expect_equal(ret_dup$end, c(24, 48, 72))
+  expect_equal(ret_dup$impute, c("start_predose_conc0", "start_cmin", "start_predose"))
+  expect_equal(
+    ret_dup[1, , drop = FALSE],
+    pknca_interval_table(0, 24, dosing = "first_dose"),
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    ret_dup[2, , drop = FALSE],
+    pknca_interval_table(24, 48, dosing = "multiple"),
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    ret_dup[3, , drop = FALSE],
+    pknca_interval_table(48, 72, dosing = "steady_state"),
+    ignore_attr = "row.names"
+  )
+
+  # Unequal dosing intervals (8 h and 16 h twice daily): the first interval is
+  # still first_dose
+  doses_unequal <- c(0, 8, 24, 32, 48, 56)
+  conc_unequal <- sort(unique(c(0, 1, 2, 4, 8, 9, 10, 12, 16, 24, 25, 28, 32, 48, 56, 72)))
+  expect_no_warning(ret_unequal <- choose.auc.intervals(conc_unequal, doses_unequal))
+  expect_equal(ret_unequal$start, c(0, 8, 24, 48))
+  expect_equal(ret_unequal$end, c(8, 24, 32, 72))
+  expect_equal(ret_unequal$impute, c("start_predose_conc0", "start_cmin", "start_cmin", "start_predose"))
+  expect_equal(
+    ret_unequal[1, , drop = FALSE],
+    pknca_interval_table(0, 8, dosing = "first_dose"),
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    ret_unequal[2, , drop = FALSE],
+    pknca_interval_table(8, 24, dosing = "multiple"),
+    ignore_attr = "row.names"
+  )
+
+  # Dose 1 with no samples before dose 2: no interval for dose 1, and dose 2's
+  # interval is multiple (not first_dose)
+  ret_no_d1 <- choose.auc.intervals(
+    sort(unique(c(24 + dense, 48 + dense))),
+    c(0, 24, 48)
+  )
+  expect_equal(ret_no_d1$start, c(24, 48))
+  expect_equal(ret_no_d1$end, c(48, 72))
+  expect_equal(ret_no_d1$impute, c("start_cmin", "start_predose"))
+  expect_equal(
+    ret_no_d1[1, , drop = FALSE],
+    pknca_interval_table(24, 48, dosing = "multiple"),
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    ret_no_d1[2, , drop = FALSE],
+    pknca_interval_table(48, 72, dosing = "steady_state"),
+    ignore_attr = "row.names"
+  )
 })
 
 test_that("PKNCAdata passes an infusion route and sparseness into the intervals", {
