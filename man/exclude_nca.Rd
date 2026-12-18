@@ -21,7 +21,7 @@ exclude_nca_max.aucinf.pext(max.aucinf.pext)
 exclude_nca_count_conc_measured(
   min_count,
   exclude_param_pattern = c("^aucall", "^aucinf", "^aucint", "^auciv", "^auclast",
-    "^aumc", "^sparse_auc")
+    "^aumc", "^sparse_aum?c")
 )
 
 exclude_nca_min.hl.r.squared(min.hl.r.squared)
