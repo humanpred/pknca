@@ -578,7 +578,11 @@ assert_impute_method <- function(impute, intervals = data.frame()) {
     intervals <- data.frame(row.names = 1L)
   }
   ret <- get_impute_method(intervals = intervals, impute = impute)
-  PKNCA_impute_fun_list(ret)
+  # A method string is checked even when every interval has its own method, so
+  # that a misspelled one is not accepted unused
+  impute_is_method <-
+    !is_impute_empty(impute) && !(impute %in% names(intervals))
+  PKNCA_impute_fun_list(c(ret, if (impute_is_method) as.character(impute)))
   invisible(ret)
 }
 
