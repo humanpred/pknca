@@ -1,0 +1,305 @@
+test_that("pknca_join_keyed many-to-one preserves row count and key order", {
+  x <- data.frame(
+    subject = c("S2", "S1", "S2", "S3"),
+    time = c(0, 0, 24, 0),
+    conc = c(10, 5, 2, 8)
+  )
+  y <- data.frame(
+    subject = c("S1", "S2"),
+    route = c("extravascular", "intravascular")
+  )
+
+  res_left <- pknca_join_keyed(x, y, by = "subject")
+  expect_identical(nrow(res_left), nrow(x))
+  expect_identical(
+    res_left,
+    data.frame(
+      subject = c("S2", "S1", "S2", "S3"),
+      time = c(0, 0, 24, 0),
+      conc = c(10, 5, 2, 8),
+      route = c("intravascular", "extravascular", "intravascular", NA_character_)
+    )
+  )
+
+  res_inner <- pknca_join_keyed(x, y, by = "subject", type = "inner")
+  expect_identical(
+    res_inner,
+    data.frame(
+      subject = c("S2", "S1", "S2"),
+      time = c(0, 0, 24),
+      conc = c(10, 5, 2),
+      route = c("intravascular", "extravascular", "intravascular")
+    )
+  )
+})
+
+test_that("pknca_join_keyed matches factor, ordered, and character keys", {
+  # factor x vs character y
+  x_fac <- data.frame(
+    subject = factor(c("S2", "S1", "S2"), levels = c("S3", "S2", "S1")),
+    val = c(1, 2, 3)
+  )
+  y_chr <- data.frame(
+    subject = c("S1", "S2"),
+    route = c("ev", "iv")
+  )
+  res_fac_chr <- pknca_join_keyed(x_fac, y_chr, by = "subject")
+  expect_identical(nrow(res_fac_chr), 3L)
+  expect_identical(res_fac_chr$subject, c("S2", "S1", "S2"))
+  expect_identical(res_fac_chr$route, c("iv", "ev", "iv"))
+
+  # character x vs factor y
+  x_chr <- data.frame(subject = c("S2", "S1"), val = c(10, 20))
+  y_fac <- data.frame(
+    subject = factor(c("S1", "S2"), levels = c("S1", "S2")),
+    route = c("ev", "iv")
+  )
+  res_chr_fac <- pknca_join_keyed(x_chr, y_fac, by = "subject")
+  expect_identical(res_chr_fac$subject, c("S2", "S1"))
+  expect_identical(res_chr_fac$route, c("iv", "ev"))
+
+  # ordered factor x vs ordered factor y with differing levels
+  x_ord <- data.frame(
+    subject = factor(c("S2", "S1"), levels = c("S2", "S1"), ordered = TRUE),
+    val = c(1, 2)
+  )
+  y_ord <- data.frame(
+    subject = factor(c("S1", "S2", "S3"), levels = c("S1", "S2", "S3"), ordered = TRUE),
+    route = c("ev", "iv", "ev")
+  )
+  res_ord <- pknca_join_keyed(x_ord, y_ord, by = "subject")
+  expect_identical(
+    res_ord$subject,
+    factor(c("S2", "S1"), levels = c("S1", "S2", "S3"), ordered = TRUE)
+  )
+  expect_identical(res_ord$route, c("iv", "ev"))
+
+  # unordered factor x vs ordered factor y
+  x_unord <- data.frame(
+    subject = factor(c("S2", "S1"), levels = c("S2", "S1")),
+    val = c(1, 2)
+  )
+  res_mix <- pknca_join_keyed(x_unord, y_ord, by = "subject")
+  expect_identical(
+    res_mix$subject,
+    factor(c("S2", "S1"), levels = c("S1", "S2", "S3"))
+  )
+  expect_identical(res_mix$route, c("iv", "ev"))
+})
+
+test_that("pknca_join_keyed errors when keys are missing or empty", {
+  x <- data.frame(subject = c(1L, 2L), val = c(10, 20))
+  y <- data.frame(subject = c(1L, 2L), route = c("iv", "ev"))
+
+  expect_error(
+    pknca_join_keyed(x, y, by = "missing_col"),
+    class = "pknca_error_join_keys_missing",
+    regexp = "`x` \\(missing_col\\) and `y` \\(missing_col\\)"
+  )
+  expect_error(
+    pknca_join_keyed(x, y, by = "route"),
+    class = "pknca_error_join_keys_missing",
+    regexp = "`x` \\(route\\)"
+  )
+  expect_error(
+    pknca_join_keyed(x, y, by = "val"),
+    class = "pknca_error_join_keys_missing",
+    regexp = "`y` \\(val\\)"
+  )
+  expect_error(
+    pknca_join_keyed(x, y, by = character(0)),
+    class = "pknca_error_join_keys_missing"
+  )
+  expect_error(
+    pknca_join_keyed(x, y, by = NULL),
+    class = "pknca_error_join_keys_missing"
+  )
+  expect_error(
+    pknca_join_keyed(x, y, by = NA_character_),
+    regexp = "Contains missing values"
+  )
+  expect_error(
+    pknca_join_keyed(x, y, by = ""),
+    regexp = "at least 1 characters"
+  )
+  expect_error(
+    pknca_join_keyed(x, y, by = c(subject = "subject")),
+    regexp = "May not have names"
+  )
+})
+
+test_that("pknca_join_keyed errors when y or x keys violate uniqueness", {
+  x <- data.frame(subject = c(1L, 1L, 2L), time = c(0, 24, 0))
+  y_dup <- data.frame(
+    subject = c(1L, 1L, 2L),
+    route = c("intravascular", "extravascular", "extravascular")
+  )
+
+  expect_error(
+    pknca_join_keyed(x, y_dup, by = "subject"),
+    class = "pknca_error_join_keys_not_unique",
+    regexp = "`y`.*subject=1"
+  )
+
+  # Composite key reports the first offending key combination
+  x_comp <- data.frame(study = c("A", "A"), subject = c(1L, 2L), val = 1:2)
+  y_comp_dup <- data.frame(
+    study = c("A", "A", "A"),
+    subject = c(1L, 2L, 2L),
+    route = c("iv", "ev", "iv")
+  )
+  expect_error(
+    pknca_join_keyed(x_comp, y_comp_dup, by = c("study", "subject")),
+    class = "pknca_error_join_keys_not_unique",
+    regexp = "study=A, subject=2"
+  )
+
+  # Duplicate key in y errors even when not present in x
+  x_sub <- data.frame(subject = 2L, val = 10)
+  expect_error(
+    pknca_join_keyed(x_sub, y_dup, by = "subject"),
+    class = "pknca_error_join_keys_not_unique",
+    regexp = "subject=1"
+  )
+
+  # one-to-one requires x to be unique on by as well
+  y_uniq <- data.frame(subject = c(1L, 2L), route = c("iv", "ev"))
+  expect_error(
+    pknca_join_keyed(x, y_uniq, by = "subject", relationship = "one-to-one"),
+    class = "pknca_error_join_keys_not_unique",
+    regexp = "`x`.*subject=1"
+  )
+  expect_identical(
+    pknca_join_keyed(
+      data.frame(subject = c(2L, 1L), val = c(20, 10)),
+      y_uniq,
+      by = "subject",
+      relationship = "one-to-one"
+    ),
+    data.frame(subject = c(2L, 1L), val = c(20, 10), route = c("ev", "iv"))
+  )
+})
+
+test_that("pknca_join_keyed never matches on columns outside by", {
+  # Non-key column UNIT has different values in x and y; it must not be used
+  # as a join key and both columns are preserved with suffixes.
+  x <- data.frame(subject = c(1L, 2L), UNIT = c("ng/mL", "ug/L"), conc = c(10, 5))
+  y <- data.frame(subject = c(1L, 2L), UNIT = c("mg", "g"), dose = c(100, 1))
+
+  res <- pknca_join_keyed(x, y, by = "subject")
+  expect_identical(
+    res,
+    data.frame(
+      subject = c(1L, 2L),
+      UNIT.x = c("ng/mL", "ug/L"),
+      conc = c(10, 5),
+      UNIT.y = c("mg", "g"),
+      dose = c(100, 1)
+    )
+  )
+
+  res_custom <- pknca_join_keyed(
+    x,
+    y,
+    by = "subject",
+    suffix = c("_conc", "_dose")
+  )
+  expect_identical(
+    names(res_custom),
+    c("subject", "UNIT_conc", "conc", "UNIT_dose", "dose")
+  )
+  expect_identical(res_custom$UNIT_conc, c("ng/mL", "ug/L"))
+  expect_identical(res_custom$UNIT_dose, c("mg", "g"))
+})
+
+test_that("pknca_join_keyed handles 0-row, single-row, and NA-key inputs", {
+  x0 <- data.frame(subject = character(0), conc = numeric(0))
+  y0 <- data.frame(subject = character(0), route = character(0))
+  x1 <- data.frame(subject = "S1", conc = 5)
+  y1 <- data.frame(subject = "S1", route = "iv")
+  y1_other <- data.frame(subject = "S2", route = "ev")
+
+  # 0-row x with non-empty y
+  expect_identical(
+    pknca_join_keyed(x0, y1, by = "subject", type = "left"),
+    data.frame(subject = character(0), conc = numeric(0), route = character(0))
+  )
+  expect_identical(
+    pknca_join_keyed(x0, y1, by = "subject", type = "inner"),
+    data.frame(subject = character(0), conc = numeric(0), route = character(0))
+  )
+
+  # Non-empty x with 0-row y
+  expect_identical(
+    pknca_join_keyed(x1, y0, by = "subject", type = "left"),
+    data.frame(subject = "S1", conc = 5, route = NA_character_)
+  )
+  expect_identical(
+    pknca_join_keyed(x1, y0, by = "subject", type = "inner"),
+    data.frame(subject = character(0), conc = numeric(0), route = character(0))
+  )
+
+  # Both 0-row
+  expect_identical(
+    pknca_join_keyed(x0, y0, by = "subject", type = "left"),
+    data.frame(subject = character(0), conc = numeric(0), route = character(0))
+  )
+  expect_identical(
+    pknca_join_keyed(x0, y0, by = "subject", type = "inner"),
+    data.frame(subject = character(0), conc = numeric(0), route = character(0))
+  )
+
+  # Single-row match and non-match
+  expect_identical(
+    pknca_join_keyed(x1, y1, by = "subject", relationship = "one-to-one"),
+    data.frame(subject = "S1", conc = 5, route = "iv")
+  )
+  expect_identical(
+    pknca_join_keyed(x1, y1_other, by = "subject", type = "left"),
+    data.frame(subject = "S1", conc = 5, route = NA_character_)
+  )
+  expect_identical(
+    pknca_join_keyed(x1, y1_other, by = "subject", type = "inner"),
+    data.frame(subject = character(0), conc = numeric(0), route = character(0))
+  )
+
+  # NA keys: single NA in y matches NA in x; duplicate NA in y errors
+  x_na <- data.frame(subject = c("S1", NA_character_), conc = c(5, 1))
+  y_na <- data.frame(subject = c("S1", NA_character_), route = c("iv", "ev"))
+  expect_identical(
+    pknca_join_keyed(x_na, y_na, by = "subject"),
+    data.frame(subject = c("S1", NA_character_), conc = c(5, 1), route = c("iv", "ev"))
+  )
+  y_dup_na <- data.frame(subject = c(NA_character_, NA_character_), route = c("iv", "ev"))
+  expect_error(
+    pknca_join_keyed(x_na, y_dup_na, by = "subject"),
+    class = "pknca_error_join_keys_not_unique",
+    regexp = "subject=NA"
+  )
+})
+
+test_that("assert_join_row_count enforces row-count invariants", {
+  df2 <- data.frame(a = 1:2)
+  df3 <- data.frame(a = 1:3)
+  df1 <- data.frame(a = 1L)
+
+  expect_null(assert_join_row_count(df2, expected_nrow = 2L, type = "left"))
+  expect_null(assert_join_row_count(df1, expected_nrow = 2L, type = "inner"))
+  expect_null(assert_join_row_count(df2, expected_nrow = 2L, type = "inner"))
+
+  expect_error(
+    assert_join_row_count(df3, expected_nrow = 2L, type = "left"),
+    class = "pknca_error_join_row_count",
+    regexp = "from 2 to 3"
+  )
+  expect_error(
+    assert_join_row_count(df1, expected_nrow = 2L, type = "left"),
+    class = "pknca_error_join_row_count",
+    regexp = "from 2 to 1"
+  )
+  expect_error(
+    assert_join_row_count(df3, expected_nrow = 2L, type = "inner"),
+    class = "pknca_error_join_row_count",
+    regexp = "from 2 to 3"
+  )
+})

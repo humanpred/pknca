@@ -132,3 +132,179 @@ left_join_by_value <- function(x, y, by) {
   ret[[rowid_col]] <- NULL
   ret
 }
+
+#' Assert that join key columns exist in both tables
+#'
+#' @param x,y Data.frames to join
+#' @param by Character vector of join key column names
+#' @returns `NULL`, invisibly, or aborts with `pknca_error_join_keys_missing`
+#' @keywords Internal
+#' @noRd
+assert_join_keys_exist <- function(x, y, by) {
+  if (length(by) == 0L) {
+    rlang::abort(
+      "`by` must specify at least one join key column.",
+      class = "pknca_error_join_keys_missing"
+    )
+  }
+  missing_x <- setdiff(by, names(x))
+  missing_y <- setdiff(by, names(y))
+  if (length(missing_x) > 0L || length(missing_y) > 0L) {
+    parts <- c(
+      if (length(missing_x) > 0L) {
+        sprintf("`x` (%s)", paste(missing_x, collapse = ", "))
+      },
+      if (length(missing_y) > 0L) {
+        sprintf("`y` (%s)", paste(missing_y, collapse = ", "))
+      }
+    )
+    rlang::abort(
+      sprintf(
+        "Join key column(s) missing from %s.",
+        paste(parts, collapse = " and ")
+      ),
+      class = "pknca_error_join_keys_missing"
+    )
+  }
+  invisible(NULL)
+}
+
+#' Assert that join key combinations are unique in a table
+#'
+#' @param data A data.frame
+#' @param by Non-empty character vector of join key column names in `data`
+#' @param table_name Label for `data` in the error message (e.g. `"x"`, `"y"`)
+#' @returns `NULL`, invisibly, or aborts with `pknca_error_join_keys_not_unique`
+#' @keywords Internal
+#' @noRd
+assert_join_keys_unique <- function(data, by, table_name) {
+  keys <- as.data.frame(data[, by, drop = FALSE])
+  dup_idx <- which(duplicated(keys))
+  if (length(dup_idx) > 0L) {
+    first_key <- name_value_text(keys[dup_idx[1L], , drop = FALSE])
+    rlang::abort(
+      sprintf(
+        "Join keys are not unique in `%s`; first duplicate key: %s",
+        table_name,
+        first_key
+      ),
+      class = "pknca_error_join_keys_not_unique"
+    )
+  }
+  invisible(NULL)
+}
+
+#' Assert that a keyed join did not violate the expected row-count invariant
+#'
+#' A left join must return the exact row count of `x`, and an inner join must
+#' not return more rows than `x`.
+#'
+#' @param result The data.frame returned by the join
+#' @param expected_nrow Non-negative integer row count of `x`
+#' @param type Join type, `"left"` or `"inner"`
+#' @returns `NULL`, invisibly, or aborts with `pknca_error_join_row_count`
+#' @keywords Internal
+#' @noRd
+assert_join_row_count <- function(
+  result,
+  expected_nrow,
+  type = c("left", "inner")
+) {
+  checkmate::assert_data_frame(result)
+  checkmate::assert_count(expected_nrow)
+  type <- match.arg(type)
+  if (type == "left" && nrow(result) != expected_nrow) {
+    rlang::abort(
+      sprintf(
+        "Left join changed row count from %d to %d.",
+        expected_nrow,
+        nrow(result)
+      ),
+      class = "pknca_error_join_row_count"
+    )
+  }
+  if (type == "inner" && nrow(result) > expected_nrow) {
+    rlang::abort(
+      sprintf(
+        "Inner join increased row count from %d to %d.",
+        expected_nrow,
+        nrow(result)
+      ),
+      class = "pknca_error_join_row_count"
+    )
+  }
+  invisible(NULL)
+}
+
+#' Keyed join that validates keys and cannot multiply rows
+#'
+#' Joins `x` and `y` strictly on `by` using [join_unify_factor_keys()],
+#' ensuring that every key column exists in both tables, that keys satisfy the
+#' declared `relationship`, and that the join cannot increase the row count of
+#' `x`.  Columns outside `by` are never used for matching; overlapping non-key
+#' column names receive `suffix`.
+#'
+#' @param x,y Data.frames to join
+#' @param by Non-empty unnamed character vector of join key column names
+#'   present in both `x` and `y`
+#' @param relationship Expected key cardinality: `"many-to-one"` (requires `y`
+#'   unique on `by`) or `"one-to-one"` (requires both `x` and `y` unique on
+#'   `by`)
+#' @param type Join type: `"left"` (preserves `nrow(x)` and row order of `x`)
+#'   or `"inner"` (keeps matching rows of `x` in their original order)
+#' @param suffix Length-2 character vector of distinct suffixes appended to
+#'   overlapping non-key column names in `x` and `y`
+#' @returns A data.frame with the joined columns and row order of `x`
+#' @keywords Internal
+#' @noRd
+pknca_join_keyed <- function(
+  x,
+  y,
+  by,
+  relationship = c("many-to-one", "one-to-one"),
+  type = c("left", "inner"),
+  suffix = c(".x", ".y")
+) {
+  checkmate::assert_data_frame(x)
+  checkmate::assert_data_frame(y)
+  if (is.null(by)) {
+    rlang::abort(
+      "`by` must specify at least one join key column.",
+      class = "pknca_error_join_keys_missing"
+    )
+  }
+  checkmate::assert_character(
+    by,
+    any.missing = FALSE,
+    min.chars = 1L,
+    unique = TRUE,
+    names = "unnamed"
+  )
+  relationship <- match.arg(relationship)
+  type <- match.arg(type)
+  checkmate::assert_character(
+    suffix,
+    len = 2L,
+    any.missing = FALSE,
+    unique = TRUE
+  )
+
+  assert_join_keys_exist(x = x, y = y, by = by)
+  assert_join_keys_unique(data = y, by = by, table_name = "y")
+  if (relationship == "one-to-one") {
+    assert_join_keys_unique(data = x, by = by, table_name = "x")
+  }
+
+  join_fun <- if (type == "left") dplyr::left_join else dplyr::inner_join
+  ret <-
+    join_unify_factor_keys(
+      x = x,
+      y = y,
+      by = by,
+      join_fun = join_fun,
+      relationship = relationship,
+      suffix = suffix
+    )
+  assert_join_row_count(result = ret, expected_nrow = nrow(x), type = type)
+  ret
+}
