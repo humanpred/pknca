@@ -25,6 +25,7 @@ pk.calc.half.life(
   min.hl.start.time = NULL,
   adj.r.squared.factor = NULL,
   r.squared.factor = NULL,
+  adj.tobit.residual.factor = NULL,
   tobit_n_points_penalty = NULL,
   tobit_optim_control = NULL,
   conc.blq = NULL,
@@ -93,9 +94,10 @@ pk.calc.half.life(
   Have the input points (`conc` and `time`) been manually selected? The
   impact of setting this to `TRUE` is that no selection for the best
   points will be done. When `TRUE`, this option causes the options of
-  `adj.r.squared.factor`, `r.squared.factor`, `min.hl.points`,
-  `max.hl.points`, `min.hl.start.time`, and `allow.tmax.in.half.life` to
-  be ignored.
+  `adj.r.squared.factor`, `r.squared.factor`,
+  `adj.tobit.residual.factor`, `tobit_n_points_penalty`,
+  `min.hl.points`, `max.hl.points`, `min.hl.start.time`, and
+  `allow.tmax.in.half.life` to be ignored.
 
 - options:
 
@@ -156,6 +158,14 @@ pk.calc.half.life(
   adjusted r-squared, the r-squared does not reward more points, so it
   generally selects fewer of them; with `min.hl.points = 2` the
   two-point fit has an r-squared of 1 and is therefore always selected.
+
+- adj.tobit.residual.factor:
+
+  The additive allowance on the Tobit window-selection criterion
+  (log-concentration SD units) for adding another point (Tobit method
+  only). It is a single non-negative number; the option default, 0,
+  selects only windows matching the exact minimum criterion. See
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md).
 
 - tobit_n_points_penalty:
 
@@ -297,36 +307,42 @@ following rules in order:
 - At least `min.hl.points` and at most `max.hl.points` points included,
   the first of them no earlier than `min.hl.start.time`
 
-- A `lambda.z` \> 0 and at the same time the best adjusted r-squared
-  (within `adj.r.squared.factor`) or, when `adj.r.squared.factor` is
-  `NA`, the best r-squared (within `r.squared.factor`)
+- Within `adj.r.squared.factor` of the best adjusted r-squared over all
+  candidate spans (including any with `lambda.z <= 0`), or within
+  `r.squared.factor` of the best r-squared when `adj.r.squared.factor`
+  is `NA`
 
-- The one with the most points included
+- A `lambda.z` \> 0
+
+- The span with the most points included
 
 For `hl_method = "tobit"`, BLQ observations are retained and treated as
-left-censored. The best window is the one minimizing
-`adj.tobit.residual * n ^ (-tobit_n_points_penalty)` (where `n` is
-`lambda.z.n.points`; default penalty 0 uses `adj.tobit.residual`
-directly, and positive values favor larger windows) among windows with
-`lambda.z > 0`, a non-`NA` `adj.tobit.residual`, at least
-`min.hl.points` and at most `max.hl.points` above-LLOQ points, and a
-first point no earlier than `min.hl.start.time`. On ties the largest
-window (most total points) is preferred.
+left-censored. The same selection order applies to candidate windows
+with at least `min.hl.points` and at most `max.hl.points` above-LLOQ
+points and a first point no earlier than `min.hl.start.time`: windows
+with `NA` `adj.tobit.residual` are excluded, then candidate windows
+within `adj.tobit.residual.factor` (default 0, the exact minimum) of the
+minimum `adj.tobit.residual * n ^ (-tobit_n_points_penalty)` over all
+candidate windows (where `n` is `lambda.z.n.points`; default penalty 0
+uses `adj.tobit.residual` directly, and positive values favor larger
+windows) are retained, then `lambda.z > 0` is required, and the largest
+surviving window (most total points) is selected.
 
 If `manually.selected.points` is `TRUE`, the `conc` and `time` data are
 used as-is without any form of point selection. When `TRUE`,
-`adj.r.squared.factor`, `r.squared.factor`, `min.hl.points`,
-`max.hl.points`, `min.hl.start.time`, and `allow.tmax.in.half.life` are
-ignored. If the selected points give a half-life that is not positive,
-`lambda.z` and every other value from the fit (such as `half.life`,
-`span.ratio`, `clast.pred`, and the times and number of points used) are
-`NA`, and the result is excluded with the reason. If fewer than two
-distinct times are available (for `hl_method = "tobit"`, fewer than two
-distinct above-LLOQ times), no fit is attempted, every value from the
-fit is `NA`, and the result is excluded with a too-few-points warning.
-Points that all have the same concentration are excluded for having no
-variability before this check, so two points at one time with one
-concentration give that reason instead.
+`adj.r.squared.factor`, `r.squared.factor`, `adj.tobit.residual.factor`,
+`tobit_n_points_penalty`, `min.hl.points`, `max.hl.points`,
+`min.hl.start.time`, and `allow.tmax.in.half.life` are ignored. If the
+selected points give a half-life that is not positive, `lambda.z` and
+every other value from the fit (such as `half.life`, `span.ratio`,
+`clast.pred`, and the times and number of points used) are `NA`, and the
+result is excluded with the reason. If fewer than two distinct times are
+available (for `hl_method = "tobit"`, fewer than two distinct above-LLOQ
+times), no fit is attempted, every value from the fit is `NA`, and the
+result is excluded with a too-few-points warning. Points that all have
+the same concentration are excluded for having no variability before
+this check, so two points at one time with one concentration give that
+reason instead.
 
 When `time.dose` is given, no point at or before the end of the last
 dose (`max(time.dose + duration.dose)`) may enter the half-life fit,

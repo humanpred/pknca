@@ -19,6 +19,10 @@ exclude_nca_min.hl.r.squared(min.hl.r.squared)
 
 exclude_nca_min.hl.adj.r.squared(min.hl.adj.r.squared = 0.9)
 
+exclude_nca_max.hl.tobit.residual(max.hl.tobit.residual = NA)
+
+exclude_nca_max.hl.adj.tobit.residual(max.hl.adj.tobit.residual = NA)
+
 exclude_nca_tmax_early(tmax_early = 0)
 
 exclude_nca_tmax_0()
@@ -55,6 +59,16 @@ exclude_nca_tmax_coverage(min_subjects = 4, k_warn = 1.5, k_exclude = 3)
 
   The minimum acceptable adjusted r-squared for half-life (uses 0.9 if
   not provided).
+
+- max.hl.tobit.residual:
+
+  The maximum acceptable Tobit residual standard deviation for half-life
+  (NA, the default, excludes nothing).
+
+- max.hl.adj.tobit.residual:
+
+  The maximum acceptable adjusted Tobit residual standard deviation for
+  half-life (NA, the default, excludes nothing).
 
 - tmax_early:
 
@@ -102,6 +116,12 @@ entries its thresholds came from (see
 - `exclude_nca_min.hl.adj.r.squared()`: Exclude based on half-life
   adjusted r-squared
 
+- `exclude_nca_max.hl.tobit.residual()`: Exclude based on half-life
+  Tobit residual standard deviation
+
+- `exclude_nca_max.hl.adj.tobit.residual()`: Exclude based on half-life
+  adjusted Tobit residual standard deviation
+
 - `exclude_nca_tmax_early()`: Exclude based on implausibly early Tmax (a
   Tmax below tmax_early; the default of 0 excludes only a negative Tmax,
   so use exclude_nca_tmax_0() to exclude a Tmax of 0 as well)
@@ -114,6 +134,32 @@ entries its thresholds came from (see
   a sample within Tukey's fences around the Tmax values of its group;
   the rule flags a subject with no sample within the inner fences, and
   excludes only a subject with no sample within the outer fences
+
+## Half-life fit rules
+
+The half-life goodness-of-fit rules check that the results were fitted
+with the matching half-life method (`hl_method` in
+[`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md)),
+inferred for each group from the half-life parameters present in its
+results:
+
+- `exclude_nca_min.hl.r.squared()` and
+  `exclude_nca_min.hl.adj.r.squared()` apply to log-linear half-life
+  results and raise `pknca_error_exclude_halflife_method_mismatch` if
+  the results contain Tobit-only half-life parameters (`tobit.residual`,
+  `adj.tobit.residual`, or `lambda.z.n.points.blq`).
+
+- `exclude_nca_max.hl.tobit.residual()` and
+  `exclude_nca_max.hl.adj.tobit.residual()` apply to Tobit half-life
+  results and raise `pknca_error_exclude_halflife_method_mismatch` if
+  the results contain log-linear half-life parameters (`r.squared` or
+  `adj.r.squared`). Their default threshold is `NA`, which excludes
+  nothing.
+
+- Results without half-life parameters raise no error and are left
+  unchanged, and so are results holding both sets of parameters, which
+  [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)
+  does not produce.
 
 ## Tmax coverage
 

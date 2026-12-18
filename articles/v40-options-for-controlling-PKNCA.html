@@ -1939,6 +1939,18 @@ Options are: “delta”, “none”</p>
 <p>The default value is: delta</p>
 </div>
 <div class="section level3">
+<h3 id="adj-tobit-residual-factor">adj.tobit.residual.factor<a class="anchor" aria-label="anchor" href="#adj-tobit-residual-factor"></a>
+</h3>
+<p>During the calculation of lambda.z with hl_method = “tobit”, all
+candidate windows with a selection criterion within
+adj.tobit.residual.factor of the best (minimum) criterion over all
+candidates are considered acceptable; among those with lambda.z &gt; 0,
+the window using the most points is selected. The allowance is additive
+on the criterion scale (log-concentration SD units). The default, 0,
+selects only windows matching the exact minimum criterion.</p>
+<p>The default value is: 0</p>
+</div>
+<div class="section level3">
 <h3 id="tobit_n_points_penalty">tobit_n_points_penalty<a class="anchor" aria-label="anchor" href="#tobit_n_points_penalty"></a>
 </h3>
 <p>The non-negative penalty exponent applied to the number of points (n

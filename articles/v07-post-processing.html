@@ -159,7 +159,12 @@ concentrations for AUC calculation
 (<code><a href="../reference/exclude_nca.html">exclude_nca_count_conc_measured()</a></code>), a low half-life
 r-squared or adjusted r-squared
 (<code><a href="../reference/exclude_nca.html">exclude_nca_min.hl.r.squared()</a></code> and
-<code><a href="../reference/exclude_nca.html">exclude_nca_min.hl.adj.r.squared()</a></code>), an implausibly early
+<code><a href="../reference/exclude_nca.html">exclude_nca_min.hl.adj.r.squared()</a></code>, for the log-linear
+half-life), a high Tobit residual standard deviation
+(<code><a href="../reference/exclude_nca.html">exclude_nca_max.hl.tobit.residual()</a></code> and
+<code><a href="../reference/exclude_nca.html">exclude_nca_max.hl.adj.tobit.residual()</a></code>, for the Tobit
+half-life; each half-life rule stops with an error on results fitted by
+the other method), an implausibly early
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>T</mi><mrow><mi>m</mi><mi>a</mi><mi>x</mi></mrow></msub><annotation encoding="application/x-tex">T_{max}</annotation></semantics></math>
 (<code><a href="../reference/exclude_nca.html">exclude_nca_tmax_early()</a></code> and
 <code><a href="../reference/exclude_nca.html">exclude_nca_tmax_0()</a></code>), and samples far from the usual

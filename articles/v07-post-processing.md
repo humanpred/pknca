@@ -70,8 +70,13 @@ too few measured concentrations for AUC calculation
 a low half-life r-squared or adjusted r-squared
 ([`exclude_nca_min.hl.r.squared()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
 and
-[`exclude_nca_min.hl.adj.r.squared()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)),
-an implausibly early $`T_{max}`$
+[`exclude_nca_min.hl.adj.r.squared()`](https://humanpred.github.io/pknca/reference/exclude_nca.md),
+for the log-linear half-life), a high Tobit residual standard deviation
+([`exclude_nca_max.hl.tobit.residual()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
+and
+[`exclude_nca_max.hl.adj.tobit.residual()`](https://humanpred.github.io/pknca/reference/exclude_nca.md),
+for the Tobit half-life; each half-life rule stops with an error on
+results fitted by the other method), an implausibly early $`T_{max}`$
 ([`exclude_nca_tmax_early()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
 and
 [`exclude_nca_tmax_0()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)),

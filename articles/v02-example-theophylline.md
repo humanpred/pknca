@@ -901,6 +901,9 @@ print(results_obj)
     ## $sparse_lambda_z_se
     ## [1] "delta"
     ## 
+    ## $adj.tobit.residual.factor
+    ## [1] 0
+    ## 
     ## $tobit_n_points_penalty
     ## [1] 0
     ## 
@@ -916,7 +919,7 @@ print(results_obj)
     ## attr(,"class")
     ## [1] "PKNCAresults" "list"        
     ## attr(,"provenance")
-    ## Provenance hash 1010dd656fa2060bf5d457ba131dbe6d generated on 2026-12-18 19:42:14.759485 with R version 4.6.2 (2026-10-29).
+    ## Provenance hash 1010dd656fa2060bf5d457ba131dbe6d generated on 2026-12-18 19:49:32.625879 with R version 4.6.2 (2026-10-29).
 
 ``` r
 

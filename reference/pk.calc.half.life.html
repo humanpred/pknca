@@ -94,6 +94,7 @@ selection of the points for calculation (unless <code>manually.selected.points</
 <span>  min.hl.start.time <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  adj.r.squared.factor <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  r.squared.factor <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  adj.tobit.residual.factor <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  tobit_n_points_penalty <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  tobit_optim_control <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  conc.blq <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -162,8 +163,9 @@ entry in <code>options</code> or <code><a href="PKNCA.options.html">PKNCA.option
 <code>time</code>) been manually selected?  The impact of setting this to
 <code>TRUE</code> is that no selection for the best points will be done.  When
 <code>TRUE</code>, this option causes the options of <code>adj.r.squared.factor</code>,
-<code>r.squared.factor</code>, <code>min.hl.points</code>, <code>max.hl.points</code>, <code>min.hl.start.time</code>,
-and <code>allow.tmax.in.half.life</code> to be ignored.</p></dd>
+<code>r.squared.factor</code>, <code>adj.tobit.residual.factor</code>,
+<code>tobit_n_points_penalty</code>, <code>min.hl.points</code>, <code>max.hl.points</code>,
+<code>min.hl.start.time</code>, and <code>allow.tmax.in.half.life</code> to be ignored.</p></dd>
 
 
 <dt id="arg-options">options<a class="anchor" aria-label="anchor" href="#arg-options"></a></dt>
@@ -217,6 +219,14 @@ and <code><a href="PKNCA.options.html">PKNCA.options()</a></code> apply (if both
 wins).  Unlike the adjusted r-squared, the r-squared does not reward more
 points, so it generally selects fewer of them; with <code>min.hl.points = 2</code>
 the two-point fit has an r-squared of 1 and is therefore always selected.</p></dd>
+
+
+<dt id="arg-adj-tobit-residual-factor">adj.tobit.residual.factor<a class="anchor" aria-label="anchor" href="#arg-adj-tobit-residual-factor"></a></dt>
+<dd><p>The additive allowance on the Tobit
+window-selection criterion (log-concentration SD units) for adding another
+point (Tobit method only).  It is a single non-negative number; the
+option default, 0, selects only windows matching the exact minimum
+criterion.  See <code><a href="PKNCA.options.html">PKNCA.options()</a></code>.</p></dd>
 
 
 <dt id="arg-tobit-n-points-penalty">tobit_n_points_penalty<a class="anchor" aria-label="anchor" href="#arg-tobit-n-points-penalty"></a></dt>
@@ -336,22 +346,27 @@ after tmax (based on the value of <code>allow.tmax.in.half.life</code>).</p>
 following rules in order:</p>
 <ul><li><p>At least <code>min.hl.points</code> and at most <code>max.hl.points</code> points included,
 the first of them no earlier than <code>min.hl.start.time</code></p></li>
-<li><p>A <code>lambda.z</code> &gt; 0 and at the same time the best adjusted r-squared
-(within <code>adj.r.squared.factor</code>) or, when <code>adj.r.squared.factor</code> is <code>NA</code>,
-the best r-squared (within <code>r.squared.factor</code>)</p></li>
-<li><p>The one with the most points included</p></li>
+<li><p>Within <code>adj.r.squared.factor</code> of the best adjusted r-squared over all
+candidate spans (including any with <code>lambda.z &lt;= 0</code>), or within
+<code>r.squared.factor</code> of the best r-squared when <code>adj.r.squared.factor</code> is
+<code>NA</code></p></li>
+<li><p>A <code>lambda.z</code> &gt; 0</p></li>
+<li><p>The span with the most points included</p></li>
 </ul><p>For <code>hl_method = "tobit"</code>, BLQ observations are retained and treated as
-left-censored.  The best window is the one minimizing
-<code>adj.tobit.residual * n ^ (-tobit_n_points_penalty)</code> (where <code>n</code> is
-<code>lambda.z.n.points</code>; default penalty 0 uses <code>adj.tobit.residual</code> directly,
-and positive values favor larger windows) among windows with <code>lambda.z &gt; 0</code>,
-a non-<code>NA</code> <code>adj.tobit.residual</code>, at least <code>min.hl.points</code> and at most
-<code>max.hl.points</code> above-LLOQ points, and a first point no earlier than
-<code>min.hl.start.time</code>.  On ties the largest window (most total points) is
-preferred.</p>
+left-censored.  The same selection order applies to candidate windows with at
+least <code>min.hl.points</code> and at most <code>max.hl.points</code> above-LLOQ points and a
+first point no earlier than <code>min.hl.start.time</code>:  windows with <code>NA</code>
+<code>adj.tobit.residual</code> are excluded, then candidate windows within
+<code>adj.tobit.residual.factor</code> (default 0, the exact minimum) of the
+minimum <code>adj.tobit.residual * n ^ (-tobit_n_points_penalty)</code> over all
+candidate windows (where <code>n</code> is <code>lambda.z.n.points</code>; default penalty 0 uses
+<code>adj.tobit.residual</code> directly, and positive values favor larger windows) are
+retained, then <code>lambda.z &gt; 0</code> is required, and the largest surviving window
+(most total points) is selected.</p>
 <p>If <code>manually.selected.points</code> is <code>TRUE</code>, the <code>conc</code> and <code>time</code> data are
 used as-is without any form of point selection.  When
-<code>TRUE</code>, <code>adj.r.squared.factor</code>, <code>r.squared.factor</code>, <code>min.hl.points</code>,
+<code>TRUE</code>, <code>adj.r.squared.factor</code>, <code>r.squared.factor</code>,
+<code>adj.tobit.residual.factor</code>, <code>tobit_n_points_penalty</code>, <code>min.hl.points</code>,
 <code>max.hl.points</code>, <code>min.hl.start.time</code>, and <code>allow.tmax.in.half.life</code> are
 ignored.  If the selected points give a half-life that is not positive,
 <code>lambda.z</code> and every other value from the fit (such as <code>half.life</code>,

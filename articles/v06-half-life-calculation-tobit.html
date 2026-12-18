@@ -164,7 +164,9 @@ is not possible to calculate when including points below the LLOQ, so
 the adjusted residual standard deviation of the Tobit fit
 (<code>adj.tobit.residual</code>) is minimized instead. Neither
 <code>adj.r.squared.factor</code> nor <code>r.squared.factor</code>
-applies to <code>hl_method = "tobit"</code>.</p>
+applies to <code>hl_method = "tobit"</code>; its tolerance is
+<code>adj.tobit.residual.factor</code> (default 0, the exact best
+set).</p>
 <p>The selection method below results in effectively the same estimates
 for half-life when all points are above the LLOQ and improved estimates
 for half-life when some points are below the LLOQ. Future research may
@@ -185,17 +187,18 @@ it cannot be selected. Each fit is estimated by maximum likelihood with
 <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">stats::optim()</a></code> (method <code>"BFGS"</code> with the
 analytic gradient); the <code>tobit_optim_control</code> option passes
 control parameters to the optimizer.</li>
-<li>Select the best half-life with the following criteria, in order:
+<li>Select the best half-life with the following criteria, in order (the
+same order as the semi-log regression):
 <ol style="list-style-type: decimal">
-<li>Sets of points where the
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\lambda_z</annotation></semantics></math>
-value (slope for the half-life line) is not positive, or where
-<code>adj.tobit.residual</code> is <code>NA</code> (at most 2 points at
-or before T<sub>last</sub>), are removed from consideration; in other
-words, the half-life slope must be decreasing and the adjusted residual
-must be defined.</li>
-<li>Among the remaining sets, select the set minimizing
-<code>adj.tobit.residual * n ^ (-tobit_n_points_penalty)</code>, where
+<li>Sets of points where <code>adj.tobit.residual</code> is
+<code>NA</code> (at most 2 points at or before T<sub>last</sub>) are
+removed from consideration.</li>
+<li>Keep the set with the smallest
+<code>adj.tobit.residual * n ^ (-tobit_n_points_penalty)</code> over all
+remaining sets, whatever their
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\lambda_z</annotation></semantics></math>,
+and every set strictly within <code>adj.tobit.residual.factor</code> of
+it, where
 <code>adj.tobit.residual = tobit.residual * sqrt((n_tlast - 1) / (n_tlast - 2))</code>
 adjusts the residual standard deviation of the Tobit fit on the
 log-concentration scale using the square root of the adjusted r-squared
@@ -207,8 +210,12 @@ set. The <code>tobit_n_points_penalty</code> option (default 0, must be
 non-negative) controls any additional preference for larger windows: 0
 is neutral (selecting on <code>adj.tobit.residual</code> directly) and
 positive values favor larger windows.</li>
-<li>If more than one set ties on the selection criterion, select the set
-with the most points included.</li>
+<li>Among those, sets where the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\lambda_z</annotation></semantics></math>
+value (slope for the half-life line) is not positive are removed; in
+other words, the half-life slope must be decreasing. If none remain, no
+half-life is calculated.</li>
+<li>Select the remaining set with the most points included.</li>
 </ol>
 </li>
 </ol>
@@ -436,6 +443,21 @@ concentration-time profiles.</p>
 <code class="sourceCode R"><span><span class="co"># Increase the maximum number of iterations</span></span>
 <span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>tobit_optim_control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>maxit <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>default <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>  <span class="co"># reset</span></span></code></pre></div>
+</div>
+<div class="section level3">
+<h3 id="excluding-poor-tobit-fits">Excluding poor Tobit fits<a class="anchor" aria-label="anchor" href="#excluding-poor-tobit-fits"></a>
+</h3>
+<p>The half-life r-squared exclusion rules do not apply to Tobit
+results; the Tobit rules are
+<code><a href="../reference/exclude_nca.html">exclude_nca_max.hl.tobit.residual()</a></code> and
+<code><a href="../reference/exclude_nca.html">exclude_nca_max.hl.adj.tobit.residual()</a></code>, which exclude the
+half-life and the parameters that depend on it when the residual
+standard deviation is above a threshold (see
+<code><a href="../articles/v07-post-processing.html">vignette("v07-post-processing")</a></code>). Their default threshold,
+<code>NA</code>, excludes nothing. Each half-life rule stops with an
+error on results fitted by the other method.</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/exclude.html">exclude</a></span><span class="op">(</span><span class="va">o_result</span>, FUN <span class="op">=</span> <span class="fu"><a href="../reference/exclude_nca.html">exclude_nca_max.hl.adj.tobit.residual</a></span><span class="op">(</span><span class="fl">0.3</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 </div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -225,6 +225,18 @@ Options are: “delta”, “none”
 
 The default value is: delta
 
+### adj.tobit.residual.factor
+
+During the calculation of lambda.z with hl_method = “tobit”, all
+candidate windows with a selection criterion within
+adj.tobit.residual.factor of the best (minimum) criterion over all
+candidates are considered acceptable; among those with lambda.z \> 0,
+the window using the most points is selected. The allowance is additive
+on the criterion scale (log-concentration SD units). The default, 0,
+selects only windows matching the exact minimum criterion.
+
+The default value is: 0
+
 ### tobit_n_points_penalty
 
 The non-negative penalty exponent applied to the number of points (n =

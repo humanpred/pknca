@@ -328,6 +328,8 @@ and bug reports.
   [`exclude_nca_count_conc_measured()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
   [`exclude_nca_min.hl.r.squared()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
   [`exclude_nca_min.hl.adj.r.squared()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
+  [`exclude_nca_max.hl.tobit.residual()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
+  [`exclude_nca_max.hl.adj.tobit.residual()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
   [`exclude_nca_tmax_early()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
   [`exclude_nca_tmax_0()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
   [`exclude_nca_tmax_coverage()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)

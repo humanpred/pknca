@@ -404,6 +404,9 @@ PKNCA.options()
 #> $sparse_lambda_z_se
 #> [1] "delta"
 #> 
+#> $adj.tobit.residual.factor
+#> [1] 0
+#> 
 #> $tobit_n_points_penalty
 #> [1] 0
 #> 
