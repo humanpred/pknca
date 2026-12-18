@@ -9,7 +9,13 @@ normalize(object, norm_table, parameters, suffix)
 \arguments{
 \item{object}{A PKNCAresults object or result data.frame}
 
-\item{norm_table}{data.frame with group columns, normalization values (\code{normalization}), and units (\code{unit})}
+\item{norm_table}{data.frame with optional group columns matching group
+columns of \code{object}, a positive finite numeric \code{normalization} column, and
+(required when \code{object} has unit columns \code{PPORRESU} or \code{PPSTRESU}) a
+non-missing character \code{unit} column.  Each row's unit labels the results
+it normalizes, so the units of the results may differ by group.  A table
+with no group columns must have a single row, which is applied to all
+requested rows.}
 
 \item{parameters}{character vector of parameter names to normalize}
 

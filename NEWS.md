@@ -1994,9 +1994,13 @@ analysis that relied on the generated intervals:
 
 * New post-processing functions normalize PKNCA result parameters by any column
   of the `PKNCAconc` data (`normalize_by_col()`) or by a custom normalization
-  table (`normalize()`).  With ungrouped data, `norm_table` must have exactly
-  one row; with grouped data, every group must be in `norm_table`, so no
-  result rows are dropped silently.
+  table (`normalize()`).  The normalization table must include a positive
+  finite `normalization` column (and a non-missing `unit` column when the
+  results carry units, which labels each group's results, so units may differ
+  by group), and every other column must match a group column of the data.  A
+  table with no group columns applies its single row to all results; a grouped
+  table must match unique groups present in the data, and missing parameter
+  units stay `NA`.
 
 * `update()` on a `PKNCAresults` object recalculates the results with new
   concentration or dose data, running only the groups whose data changed, for
