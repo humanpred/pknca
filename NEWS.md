@@ -763,13 +763,13 @@ analysis that relied on the generated intervals:
 ### Bug fixes
 
 * `pk.calc.ceoi()` is more robust (#695, @billdenney):
-  an interval with more than one dose row now gives a clear error saying to use
-  a separate interval for each infusion, instead of R's "the condition has
-  length > 1"; a negative `duration.dose` is now an error; and the new
-  `time.dose` argument (default 0) locates the end of an infusion that starts
-  after the interval start, as `time.dose + duration.dose`.  Because it now
-  uses the dose time, `ceoi` requires the dose time, so data without dose times
-  no longer get `ceoi`.
+  an interval with more than one dose row now gives `NA` with the reason "More
+  than one dose in the interval (use one interval per dose)", instead of R's
+  "the condition has length > 1"; a negative `duration.dose` is now an error;
+  and the new `time.dose` argument (default 0) locates the end of an infusion
+  that starts after the interval start, as `time.dose + duration.dose`.
+  Because it now uses the dose time, `ceoi` requires the dose time, so data
+  without dose times no longer get `ceoi`.
 
 * `pk.tss()` and `pk.tss.monoexponential()` no longer stop with "subscript out
   of bounds" when the population model with a Tss by treatment has the lowest
@@ -2063,14 +2063,21 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
-* `pk.calc.vz()` accepts a scalar `cl` with a vector `lambda.z` instead of
-  stopping with "'cl' and 'lambda.z' must be the same length".
+* `pk.calc.vz()` accepts a single `cl` with several `lambda.z`, or several
+  `cl` with a single `lambda.z`, instead of stopping with "'cl' and
+  'lambda.z' must be the same length"; an empty one with a single value of the
+  other gives an empty result.
 
-* With more than one dose in an interval, `c0` and the IV parameters
-  calculated from it (such as `cl.iv.last` and `mrt.iv.all`) stop with an
-  error that says to define one interval per dose
-  (`pknca_error_dose_not_scalar`), as `ceoi` does, instead of an assertion
-  failure on `time.dose` that asked for a bug report.
+* With more than one dose in an interval, `c0` and the parameters calculated
+  from it (such as `aucivlast`, `cl.iv.last` and `mrt.iv.all`) are `NA` with
+  the reason "More than one dose in the interval (use one interval per dose)",
+  as `ceoi` is, instead of stopping `pk.nca()` for every subject with
+  "time.dose must be a scalar".  `pk.calc.c0()` with an invalid `time.dose`
+  (empty, not a number, or infinite) stops with the class
+  `pknca_error_time_dose_invalid`.
+
+* `pk.calc.f()` gives an empty result when any input is empty; before, the
+  result was empty or a single `NA` depending on which input was empty.
 
 * With more than one dose in an interval, the dose-normalized parameters
   (`*.dn`) and fraction excreted (`fe`) now divide by the total dose of the
