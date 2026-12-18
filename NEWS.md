@@ -714,6 +714,21 @@ the generated intervals:
 
 ## New features
 
+* A new data set, `horseshoe_crab_enrofloxacin`, holds hemolymph
+  concentrations of enrofloxacin and its metabolite ciprofloxacin in one data
+  set, from Kirby et al. (2018, J Vet Pharmacol Ther 41:349-353), generously
+  contributed by Mark Papich (@billdenney).  The secondary parameters vignette
+  uses it for the metabolite ratios `mr.cmax` and `mr.aucinf.obs`.
+
+* `pknca_unit_conversion()` is now an exported S3 generic with methods for
+  `PKNCAresults` objects and data.frames (@billdenney).  It is the last step of
+  making a `PKNCAresults` object, and it can be rerun on existing results with
+  a new units table (made with `pknca_units_table()`) to report them in other
+  units without recalculating.  The conversion is always from the original
+  results (`PPORRES`), so converting again replaces the earlier units rather
+  than compounding them, and the new units table becomes the units table of
+  the results' `PKNCAdata` object.
+
 * A ratio of any concentration, AUC, or amount to its value in a reference
   interval is available as `ratio.<base>`, made by a rule from the base
   parameter instead of being registered by name (@billdenney, #770).  The base
