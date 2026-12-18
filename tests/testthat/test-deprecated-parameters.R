@@ -268,10 +268,14 @@ test_that("interval_cols_clear_caches() clears every cache of the registry, and 
   # Fill every cache
   PKNCA:::parameter_classification()
   PKNCA:::interval_consistent_sets()
+  get.parameter.deps("half.life")
   cache_names <- PKNCA:::interval_cols_cache_names()
   expect_equal(
     cache_names,
-    c("parameter_classification", "auc_basis_families", "interval.cols_derived", "interval_consistent_sets")
+    c(
+      "parameter_classification", "auc_basis_families", "interval.cols_derived",
+      "interval_consistent_sets", "parameter_deps_index"
+    )
   )
   for (cache_name in cache_names) {
     if (!exists(cache_name, envir = PKNCA:::.PKNCAEnv, inherits = FALSE)) {
