@@ -547,11 +547,13 @@ apply_r_squared_factor_options <- function(options = list(),
   tobit_n_points_penalty = function(x, default = FALSE, description = FALSE) {
     if (description)
       return(paste(
-        "The penalty exponent applied to the number of points when selecting the best",
-        "Tobit regression half-life fit.  The selection criterion is",
-        "tobit.residual * n_points ^ tobit_n_points_penalty, and the window",
+        "The non-negative penalty exponent applied to the number of points",
+        "(n = lambda.z.n.points) when selecting the best Tobit regression",
+        "half-life fit.  The selection criterion is",
+        "adj.tobit.residual * n ^ (-tobit_n_points_penalty), and the window",
         "minimizing this criterion is selected.  A value of 0 (the default)",
-        "uses the raw Tobit residual with no point-count penalty."))
+        "is neutral (selecting on adj.tobit.residual directly), and positive",
+        "values favor larger windows."))
     if (default)
       return(0)
     checkmate::assert_number(x, lower = 0, na.ok = FALSE, .var.name = "tobit_n_points_penalty"
