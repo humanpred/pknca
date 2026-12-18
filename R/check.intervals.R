@@ -696,6 +696,12 @@ parameter_source_inputs <- function(x, all_intervals = get.interval.cols(),
 #'   `"dose"`, `"time.dose"`, `"duration.dose"`, and so on) and the other
 #'   arguments of the calculation functions, such as `"options"`, `"check"`,
 #'   and `"manually.selected.points"`.
+#'
+#'   Both directions follow `depends`, which links parameters calculated in
+#'   the same interval.  A secondary parameter that reads `x` from another
+#'   interval through [pknca_ref()] (such as `clr.inf.obs` reading the plasma
+#'   `aucinf.obs`) is not listed; [exclude()] carries an exclusion of `x` to it
+#'   through the link recorded when the results were calculated.
 #' @family Interval specifications
 #' @export
 get.parameter.deps <- function(x, recursive = FALSE) {

@@ -1363,8 +1363,11 @@ analysis that relied on the generated intervals:
   The reference interval supplies the cross-profile input (the plasma AUC for
   renal clearance, the reference dose and AUC for bioavailability), it gains
   the source parameter it needs without any change to the intervals the user
-  gets back, and exclusions on the source values carry through to the secondary
-  result (#76).
+  gets back, and exclusions on the reference values carry through to the
+  secondary result with a reason naming the reference parameter and interval,
+  both during `pk.nca()` and when applied afterward with `exclude()` (#76).
+  `update()` recalculates all groups when the intervals request a secondary
+  parameter, since a change to either group changes it.
 
 * `interval_add_secondary()` writes that linkage for you:  given the parameter
   and a data.frame describing the reference profile (the plasma profile for a

@@ -529,6 +529,14 @@ test_that("set_requires_inputs() caches outside the registry until the registry 
   expect_true(set_requires_inputs("pknca_test_requires")[[1]]$requires_dose_time)
 })
 
+test_that("get.parameter.deps() follows depends within an interval, not pknca_ref() links", {
+  # clr.inf.obs reads aucinf.obs from the plasma interval through pknca_ref();
+  # exclude() reaches it through the recorded secondary link instead.
+  expect_false("clr.inf.obs" %in% get.parameter.deps("aucinf.obs"))
+  expect_false("clr.inf.obs" %in% get.parameter.deps("half.life"))
+  expect_true("cl.inf.obs" %in% get.parameter.deps("aucinf.obs"))
+})
+
 test_that("get.parameter.deps() follows a registration made after a search", {
   before <- get.parameter.deps("aucinf.pred")
   expect_false("pknca_test_deps_cl_" %in% before)

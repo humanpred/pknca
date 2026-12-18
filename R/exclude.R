@@ -19,6 +19,11 @@
 #'   logical vector equivalent to `mask` or a character vector with the reason
 #'   text given when data should be excluded or `NA_character_` when the data
 #'   should be included (for the current exclusion test).
+#'
+#'   On a `PKNCAresults` object, exclusions on a reference interval's parameter
+#'   propagate to any secondary parameters (such as bioavailability, renal
+#'   clearance, or parameter ratios) that reference it, with a reason naming the
+#'   reference parameter and interval.
 #' @examples
 #' myconc <- PKNCAconc(data.frame(subject=1,
 #'                                time=0:6,
@@ -94,6 +99,9 @@ exclude.default <- function(object, reason, mask, FUN) {
   }
   ret_object <- object
   ret_object[[dataname]][,object$columns$exclude] <- ret
+  if (inherits(ret_object, "PKNCAresults")) {
+    ret_object <- propagate_secondary_exclusions(ret_object)
+  }
   mark_provenance_modified(ret_object, object, "excluded")
 }
 
