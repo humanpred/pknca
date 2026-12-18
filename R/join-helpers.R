@@ -238,7 +238,7 @@ assert_join_row_count <- function(
 
 #' Keyed join that validates keys and cannot multiply rows
 #'
-#' Joins `x` and `y` strictly on `by` using [join_unify_factor_keys()],
+#' Joins `x` and `y` strictly on `by` using `join_unify_factor_keys()`,
 #' ensuring that every key column exists in both tables, that keys satisfy the
 #' declared `relationship`, and that the join cannot increase the row count of
 #' `x`.  Columns outside `by` are never used for matching; overlapping non-key
