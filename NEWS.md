@@ -2860,6 +2860,13 @@ analysis that relied on the generated intervals:
   dense single-dose data set spends about half as long as it did, and a
   multiple-dose one with several intervals per subject about two thirds.
 
+* `PKNCAdata()` and `get.parameter.deps()` are faster, with the same results.
+  `get.parameter.deps()` indexes the registered parameters once per state of
+  the registry instead of comparing every pair of them on each call.  For the
+  Theoph data, the first `PKNCAdata()` call of a session takes about 1.7
+  seconds instead of 6.6, and later calls about 1 second instead of 3
+  (@billdenney).
+
 * PKNCA still requires only R 4.1, and continuous integration now tests R 4.1.
   `%||%`, which base R provides only from R 4.4, is imported from rlang.  The
   bioequivalence functions use the suggested packages `lme4`, `lmerTest`, and
