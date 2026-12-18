@@ -8,25 +8,29 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
-* `superposition()` to steady state (`n.tau = Inf`) stops when the distance
-  still to go is within `steady.state.tol`, where it stopped when the last
-  dosing interval added less than `steady.state.tol`.  With a half-life long
-  compared with `tau`, that stopped short:  with `tau = 24` and the default
-  `steady.state.tol = 1e-3`, the steady-state trough was 0.4% low at a 100 h
-  half-life, 2.8% at 500 h, and 6.5% at 1200 h.  The distance to go is
-  estimated once every time in a dosing interval is after Tlast, so short
-  half-lives can take an interval or two more than they did.
+* `superposition()` to steady state (`n.tau = Inf`) gives the exact steady
+  state.  Once every time in a dosing interval is after Tlast, each further
+  interval adds the last one's amount times `exp(-lambda.z * tau)`, so the rest
+  is summed in one step.  It stopped when the last dosing interval added less
+  than `steady.state.tol`, which with a half-life long compared with `tau` was
+  short of steady state:  with `tau = 24`, the trough was 0.4% low at a 100 h
+  half-life, 2.8% at 500 h, and 6.5% at 1200 h.  `steady.state.tol` no longer
+  changes the result.
 
-* Partial `AUCall` intervals that overlap the observed `tlast`-to-next-sample
-  triangle (`pk.calc.auc(..., auc.type = "AUCall")`, `pk.calc.auc.all()`,
-  `pk.calc.aucint.all()`, and the matching `AUMC` and `aucint.inf.*`
-  no-half-life fallback calculations) now integrate every sub-segment of that
-  triangle linearly under all `auc.method` choices, so partial `AUCall`
-  intervals are additive.  Previously, an interpolated endpoint inside the
-  triangle became the truncated interval's `tlast` and used the logarithmic
-  trapezoidal rule under `"lin up/log down"` and `"lin-log"` (for example,
-  `[5, 6]` on a linear drop from 1 at t = 5 to 0 at t = 7 changes from
-  `0.5 / log(2)` = 0.7213 to 0.75, so `[5, 6] + [6, 7] = [5, 7] = 1`).
+* An AUC or AUMC over an interval that starts or ends between two samples
+  (`pk.calc.auc()`, `pk.calc.aumc()` and their forms with an `interval`,
+  `pk.calc.aucint*()`, `pk.calc.aumcint*()` and `pk.calc.aucabove()`)
+  integrates each part of the segment between those samples by the method of
+  the whole segment, so the parts add up to the whole.  The method was chosen
+  for the part alone, which changed it in two cases.  For AUCall, the line from
+  Clast down to the first BLQ sample after it was integrated as log in part:
+  with 1 at time 5 and BLQ at 7, `[5, 6]` gave 0.721 instead of 0.75, and
+  `[5, 6]` plus `[6, 7]` did not equal `[5, 7]`.  With `conc.blq = "keep"`, a
+  fall to a BLQ sample within the profile was integrated as log in part (4 at
+  time 1 and BLQ at 2 gave 1.44 instead of 1.5 over `[1, 1.5]`).  With
+  `"lin-log"`, a part ending at or before the interval's own Tmax is linear,
+  as before, so an interval cut after a second peak can still differ from the
+  sum of its parts.
 
 * `pk.calc.time_above()` (the `time.above` parameter) cleans concentrations
   as the AUC does, following the `conc.blq` and `conc.na` options (or
@@ -35,7 +39,8 @@ the dosing including dose amount and route.
   measured ones is dropped, which changes the result:  for concentrations 6, 0,
   6, 0 at times 1 to 4 above 5, it is 2.17 instead of 0.5 (`conc.blq = "keep"`
   gives 0.5).  It also accepts `auc.method = "lin-log"`, where it used to stop
-  with an internal error.
+  with an internal error, and with `lin up/log down` it counts a fall through
+  the threshold to a negative concentration, which it missed.
 
 * Requesting an interval AUC or AUMC parameter (`aucint.*`, `aumcint.*`,
   `aucivint.*`, `aumcivint.*`, or their historical `.dose` aliases) or any
@@ -717,6 +722,21 @@ the generated intervals:
   record (@billdenney).
 
 ## New features
+
+* A new data set, `horseshoe_crab_enrofloxacin`, holds hemolymph
+  concentrations of enrofloxacin and its metabolite ciprofloxacin in one data
+  set, from Kirby et al. (2018, J Vet Pharmacol Ther 41:349-353), generously
+  contributed by Mark Papich (@billdenney).  The secondary parameters vignette
+  uses it for the metabolite ratios `mr.cmax` and `mr.aucinf.obs`.
+
+* `pknca_unit_conversion()` is now an exported S3 generic with methods for
+  `PKNCAresults` objects and data.frames (@billdenney).  It is the last step of
+  making a `PKNCAresults` object, and it can be rerun on existing results with
+  a new units table (made with `pknca_units_table()`) to report them in other
+  units without recalculating.  The conversion is always from the original
+  results (`PPORRES`), so converting again replaces the earlier units rather
+  than compounding them, and the new units table becomes the units table of
+  the results' `PKNCAdata` object.
 
 * A ratio of any concentration, AUC, or amount to its value in a reference
   interval is available as `ratio.<base>`, made by a rule from the base

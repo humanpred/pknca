@@ -80,14 +80,11 @@ of quantification?}
 \item{auc.type}{The type of AUC to compute.  Choices are 'AUCinf', 'AUClast',
 and 'AUCall'.}
 
-\item{steady.state.tol}{The tolerance for assessing if steady-state has been
-achieved (between 0 and 1, exclusive).  Once all dosing-interval times lie
-in the extrapolation tail, superposition stops when the estimated
-remaining relative distance to steady-state is below \code{steady.state.tol}:
-for \code{auc.type = "AUCinf"}, the maximum relative increment across nonzero
-concentrations multiplied by \eqn{r / (1 - r)} where
-\eqn{r = \exp(-\lambda_z \tau)}; for \code{"AUClast"} and \code{"AUCall"}, when the
-increment reaches zero.}
+\item{steady.state.tol}{A number between 0 and 1, exclusive, which does not
+change the result.  With \code{n.tau = Inf}, dosing intervals are added until
+every time in one is after Tlast; the rest of the accumulation is then
+summed exactly (a geometric series in \eqn{\exp(-\lambda_z \tau)} for
+\code{auc.type = "AUCinf"}, and zero for \code{"AUClast"} and \code{"AUCall"}).}
 }
 \value{
 A data frame with columns named "conc" and "time".
