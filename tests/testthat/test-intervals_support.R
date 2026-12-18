@@ -641,6 +641,70 @@ describe("interval_add_impute and interval_remove_impute with a named impute col
     expect_identical(result$impute, NA_character_)
   })
 
+  it("hoists a fallback method string into NA/'' rows before editing", {
+    ivals_mixed <-
+      data.frame(
+        start = c(0, 12, 24),
+        end = c(12, 24, 36),
+        auclast = TRUE,
+        impute = c("start_conc0", NA, "")
+      )
+    o_mixed <-
+      PKNCA::PKNCAdata(
+        o_conc_named, o_dose_named,
+        intervals = ivals_mixed,
+        impute = "start_predose"
+      )
+    res_add <- interval_add_impute(o_mixed, target_impute = "end_conc_drop")
+    expect_identical(res_add$impute, NA_character_)
+    expect_identical(
+      res_add$intervals$impute,
+      c("start_conc0,end_conc_drop", "start_predose,end_conc_drop", "start_predose,end_conc_drop")
+    )
+    res_rm_fb <- interval_remove_impute(o_mixed, target_impute = "start_predose")
+    expect_identical(res_rm_fb$impute, NA_character_)
+    expect_identical(
+      res_rm_fb$intervals$impute,
+      c("start_conc0", NA_character_, NA_character_)
+    )
+    res_rm_col <- interval_remove_impute(o_mixed, target_impute = "start_conc0")
+    expect_identical(res_rm_col$impute, NA_character_)
+    expect_identical(
+      res_rm_col$intervals$impute,
+      c(NA_character_, "start_predose", "start_predose")
+    )
+    expect_warning(
+      expect_equal(
+        interval_remove_impute(o_mixed, target_impute = "not_used"),
+        o_mixed
+      ),
+      class = "pknca_warning_interval_impute_no_change"
+    )
+  })
+
+  it("warns for empty-string whole-dataset impute or absent method", {
+    o_empty <-
+      PKNCA::PKNCAdata(
+        o_conc_named, o_dose_named,
+        intervals = intervals_named[, 1:4]
+      )
+    o_empty$impute <- ""
+    expect_warning(
+      expect_equal(interval_remove_impute(o_empty, target_impute = "start_conc0"), o_empty),
+      class = "pknca_warning_interval_impute_absent"
+    )
+    o_str <-
+      PKNCA::PKNCAdata(
+        o_conc_named, o_dose_named,
+        intervals = intervals_named[, 1:4],
+        impute = "start_conc0"
+      )
+    expect_warning(
+      expect_equal(interval_remove_impute(o_str, target_impute = "not_used"), o_str),
+      class = "pknca_warning_interval_impute_no_change"
+    )
+  })
+
   it("converts an all-NA logical named column to character", {
     long <- interval_longer(cbind(intervals_named[, 1:4], my = NA), impute_col = "my")
     expect_identical(long$my, c(NA_character_, NA_character_))

@@ -10,30 +10,33 @@ get_impute_column(intervals, impute)
 \item{intervals}{the data.frame of intervals}
 
 \item{impute}{the imputation definition -- either the name of a column in
-\code{intervals} (character scalar), \code{NA} to look for a generic \code{"impute"}
-column, or the imputation method string.  Must be an atomic scalar; a list
-(even of length 1) is rejected.}
+\code{intervals} (character scalar), a fallback imputation method string
+(comma- or space-separated method names), or \code{NA} / \code{""} to fall back to
+the \code{"impute"} column (or no imputation if absent).  Must be an atomic
+scalar; a list (even of length 1) is rejected.}
 }
 \value{
-The name of the column of \code{intervals} that the methods come from
-(character scalar):  \code{impute} when it names a column of \code{intervals}, or
-\code{"impute"} when \code{impute} is \code{NA} and \code{intervals} has a column named
-\code{"impute"}.  \code{NULL} when \code{impute} is itself the method string, or is \code{NA}
-and there is no \code{"impute"} column, so there is no column.
+The name of the column of \code{intervals} read first (character
+scalar):  \code{impute} when it is non-empty and names a column of \code{intervals},
+or \code{"impute"} when \code{intervals} has a column named \code{"impute"}.  \code{NULL} when
+neither holds.
 }
 \description{
-\code{get_impute_column()} applies the first two of the three readings of
-\code{impute} described in \code{\link[=get_impute_method]{get_impute_method()}} and says which column
-\code{\link[=get_impute_method]{get_impute_method()}} reads the methods from.  It does not read the column,
-so it does not check that the column is character.
+\code{get_impute_column()} identifies the column of \code{intervals} (if any) that
+\code{\link[=get_impute_method]{get_impute_method()}} reads first for each row.  It does not read the
+column, so it does not check that the column is character.
 }
 \examples{
-intervals <- data.frame(start = 0, end = 24, impute = "start_conc0", my_impute = "start_cmin")
+intervals <- data.frame(
+  start = 0, end = 24,
+  impute = "start_conc0", my_impute = "start_cmin"
+)
 get_impute_column(intervals, impute = "my_impute")
 get_impute_column(intervals, impute = NA)
-# A method string is not a column
+# Even with a method string, an existing "impute" column is read first
 get_impute_column(intervals, impute = "start_predose")
-# NA without an "impute" column is not a column either
+# Without an "impute" column, a method string or NA reads no column
+get_impute_column(intervals[, c("start", "end")], impute = "start_predose")
 get_impute_column(intervals[, c("start", "end")], impute = NA)
 }
 \seealso{

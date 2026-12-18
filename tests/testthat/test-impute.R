@@ -947,7 +947,7 @@ test_that("an unregistered user-defined imputation method still works by name", 
   )
 })
 
-test_that("get_impute_method reads the three forms of impute", {
+test_that("get_impute_method reads the intervals column and falls back to the argument", {
   two_rows <-
     data.frame(start = c(0, 24), end = c(24, 48), my_impute = c("start_conc0", "start_predose"))
   # A named column gives its values, one per interval
@@ -965,7 +965,7 @@ test_that("get_impute_method reads the three forms of impute", {
     get_impute_method(intervals = both, impute = "impute"),
     c("a", "b")
   )
-  # NA reads the generic "impute" column when there is one
+  # NA or "" reads the generic "impute" column when there is one
   expect_identical(
     get_impute_method(intervals = both, impute = NA),
     c("a", "b")
@@ -974,24 +974,32 @@ test_that("get_impute_method reads the three forms of impute", {
     get_impute_method(intervals = both, impute = NA_character_),
     c("a", "b")
   )
-  # NA without an "impute" column is a single NA_character_ (no imputation),
-  # whatever the number of intervals and even if another column holds methods
+  expect_identical(
+    get_impute_method(intervals = both, impute = ""),
+    c("a", "b")
+  )
+  # NA or "" without an "impute" column is NA_character_ per row, even if
+  # another column holds methods
   expect_identical(
     get_impute_method(intervals = two_rows, impute = NA),
-    NA_character_
+    c(NA_character_, NA_character_)
   )
   expect_identical(
     get_impute_method(intervals = two_rows, impute = NA_character_),
-    NA_character_
+    c(NA_character_, NA_character_)
   )
-  # Any other value is the method for every interval, as a single value
+  expect_identical(
+    get_impute_method(intervals = two_rows, impute = ""),
+    c(NA_character_, NA_character_)
+  )
+  # Any other value without an "impute" column is the method for every row
   expect_identical(
     get_impute_method(intervals = two_rows, impute = "start_conc0"),
-    "start_conc0"
+    c("start_conc0", "start_conc0")
   )
   expect_identical(
     get_impute_method(intervals = two_rows, impute = "start_predose,start_conc0"),
-    "start_predose,start_conc0"
+    c("start_predose,start_conc0", "start_predose,start_conc0")
   )
   # A column that is not character is an error, whether numeric or a factor
   expect_error(
@@ -1005,7 +1013,14 @@ test_that("get_impute_method reads the three forms of impute", {
     ),
     class = "pknca_error_interval_impute_not_character"
   )
-  # A column of only NA, even if logical, is no imputation
+  expect_error(
+    get_impute_method(
+      intervals = data.frame(start = 0, end = 24, impute = 1),
+      impute = "start_predose"
+    ),
+    class = "pknca_error_interval_impute_not_character"
+  )
+  # A column of only NA, even if logical, falls back to the argument or NA
   expect_identical(
     get_impute_method(intervals = cbind(two_rows, empty = NA), impute = "empty"),
     c(NA_character_, NA_character_)
@@ -1013,6 +1028,10 @@ test_that("get_impute_method reads the three forms of impute", {
   expect_identical(
     get_impute_method(intervals = cbind(two_rows, impute = NA), impute = NA),
     c(NA_character_, NA_character_)
+  )
+  expect_identical(
+    get_impute_method(intervals = cbind(two_rows, impute = NA), impute = "start_predose"),
+    c("start_predose", "start_predose")
   )
   expect_identical(
     get_impute_method(intervals = cbind(two_rows, empty = NA_character_), impute = "empty"),
@@ -1134,20 +1153,24 @@ test_that("get_impute_column names the column that get_impute_method reads", {
   expect_identical(get_impute_column(two_rows, impute = "my_impute"), "my_impute")
   expect_identical(get_impute_column(both, impute = "my_impute"), "my_impute")
   expect_identical(get_impute_column(both, impute = "impute"), "impute")
-  # NA finds the "impute" column, if there is one
+  # NA or "" finds the "impute" column, if there is one
   expect_identical(get_impute_column(both, impute = NA), "impute")
   expect_identical(get_impute_column(both, impute = NA_character_), "impute")
+  expect_identical(get_impute_column(both, impute = ""), "impute")
   expect_null(get_impute_column(two_rows, impute = NA))
   expect_null(get_impute_column(two_rows, impute = NA_character_))
-  # A method string is not a column
+  expect_null(get_impute_column(two_rows, impute = ""))
+  # A method string still reads an existing "impute" column first, and NULL
+  # when no "impute" column exists
   expect_null(get_impute_column(two_rows, impute = "start_conc0"))
-  expect_null(get_impute_column(both, impute = "start_conc0"))
+  expect_identical(get_impute_column(both, impute = "start_conc0"), "impute")
   expect_null(get_impute_column(two_rows, impute = "start_predose,start_conc0"))
   # One row: the column is still told from a method string, and NA both ways
   one_row <- two_rows[1, ]
   one_row_both <- both[1, ]
   expect_identical(get_impute_column(one_row, impute = "my_impute"), "my_impute")
   expect_null(get_impute_column(one_row, impute = "start_conc0"))
+  expect_identical(get_impute_column(one_row_both, impute = "start_conc0"), "impute")
   expect_identical(get_impute_column(one_row_both, impute = NA), "impute")
   expect_identical(get_impute_column(one_row_both, impute = NA_character_), "impute")
   expect_null(get_impute_column(one_row, impute = NA))
@@ -1156,7 +1179,8 @@ test_that("get_impute_column names the column that get_impute_method reads", {
   zero_rows <- both[0, ]
   expect_identical(get_impute_column(zero_rows, impute = "my_impute"), "my_impute")
   expect_identical(get_impute_column(zero_rows, impute = "impute"), "impute")
-  expect_null(get_impute_column(zero_rows, impute = "start_conc0"))
+  expect_identical(get_impute_column(zero_rows, impute = "start_conc0"), "impute")
+  expect_null(get_impute_column(two_rows[0, ], impute = "start_conc0"))
   expect_identical(get_impute_column(zero_rows, impute = NA), "impute")
   expect_null(get_impute_column(two_rows[0, ], impute = NA))
   expect_null(get_impute_column(two_rows[0, ], impute = NA_character_))
@@ -1205,16 +1229,24 @@ test_that("get_impute_column is exported and agrees with get_impute_method", {
   }
   expect_identical(get_impute_column(intervals, impute = "other"), "other")
   expect_identical(get_impute_column(intervals, impute = NA), "impute")
+  # When "impute" is present and non-empty, column values beat a method string
   for (setting in list("start_predose", "nothing_here", "start_predose,start_conc0")) {
-    expect_null(get_impute_column(intervals, impute = setting))
+    expect_identical(get_impute_column(intervals, impute = setting), "impute")
     expect_identical(
       get_impute_method(intervals, impute = setting),
-      as.character(setting)
+      intervals$impute
     )
   }
   no_impute <- intervals[c("start", "end", "other")]
+  for (setting in list("start_predose", "nothing_here", "start_predose,start_conc0")) {
+    expect_null(get_impute_column(no_impute, impute = setting))
+    expect_identical(
+      get_impute_method(no_impute, impute = setting),
+      rep(as.character(setting), nrow(no_impute))
+    )
+  }
   expect_null(get_impute_column(no_impute, impute = NA))
-  expect_identical(get_impute_method(no_impute, impute = NA), NA_character_)
+  expect_identical(get_impute_method(no_impute, impute = NA), c(NA_character_, NA_character_))
 })
 
 test_that("get_impute_column and get_impute_method on a zero-row table", {
@@ -1222,14 +1254,17 @@ test_that("get_impute_column and get_impute_method on a zero-row table", {
     data.frame(
       start = 0, end = 24, impute = "start_conc0", other = "start_cmin", numeric = 1
     )[0, ]
-  # A named column or the "impute" column: no values, from a column
+  # One value per row means character(0) on a zero-row table in every case
   expect_identical(get_impute_method(intervals, impute = "other"), character(0))
   expect_identical(get_impute_method(intervals, impute = NA), character(0))
-  # A method string or NA without the column: one value, from no column
-  expect_identical(get_impute_method(intervals, impute = "start_predose"), "start_predose")
+  expect_identical(get_impute_method(intervals, impute = "start_predose"), character(0))
+  expect_identical(
+    get_impute_method(intervals[c("start", "end")], impute = "start_predose"),
+    character(0)
+  )
   expect_identical(
     get_impute_method(intervals[c("start", "end")], impute = NA),
-    NA_character_
+    character(0)
   )
   # A column that is not character is refused even without rows
   expect_error(
@@ -1770,4 +1805,239 @@ test_that("impute_split_column() names the imputation column only when methods s
   expect_equal(impute_split_column(data.frame(start = 0, end = Inf), impute = "start_conc0"), character(0))
   expect_equal(impute_split_column(ints[1, ], impute = NA_character_), character(0))
   expect_equal(impute_split_column(ints, impute = NULL), "impute")
+  # Fallback method string: splits when resolved methods differ, not when equal
+  ints_fb <- data.frame(start = 0, end = c(24, 24), impute = c("start_conc0", NA))
+  expect_equal(impute_split_column(ints_fb, impute = "start_predose"), "impute")
+  expect_equal(impute_split_column(ints_fb, impute = "start_conc0"), character(0))
+})
+
+test_that("get_impute_method resolves column then argument per row with NA/'' fallback", {
+  # Column value wins over argument
+  expect_identical(
+    get_impute_method(
+      data.frame(start = 0, end = 24, impute = "start_conc0"),
+      impute = "start_predose"
+    ),
+    "start_conc0"
+  )
+  # Column NA falls back to argument
+  expect_identical(
+    get_impute_method(
+      data.frame(start = 0, end = 24, impute = NA_character_),
+      impute = "start_predose"
+    ),
+    "start_predose"
+  )
+  expect_identical(
+    get_impute_method(
+      data.frame(start = 0, end = 24, impute = NA),
+      impute = "start_predose"
+    ),
+    "start_predose"
+  )
+  # Column "" falls back to argument
+  expect_identical(
+    get_impute_method(
+      data.frame(start = 0, end = 24, impute = ""),
+      impute = "start_predose"
+    ),
+    "start_predose"
+  )
+  # Argument NA or "" with column present uses the column (empty rows -> NA)
+  ivals_mixed <-
+    data.frame(
+      start = c(0, 24, 48),
+      end = c(24, 48, 72),
+      impute = c("start_conc0", NA, "")
+    )
+  expect_identical(
+    get_impute_method(ivals_mixed, impute = NA),
+    c("start_conc0", NA_character_, NA_character_)
+  )
+  expect_identical(
+    get_impute_method(ivals_mixed, impute = ""),
+    c("start_conc0", NA_character_, NA_character_)
+  )
+  # Both NA / "" gives NA_character_ per row
+  expect_identical(
+    get_impute_method(
+      data.frame(start = c(0, 24), end = c(24, 48), impute = c(NA_character_, "")),
+      impute = NA
+    ),
+    c(NA_character_, NA_character_)
+  )
+  expect_identical(
+    get_impute_method(
+      data.frame(start = c(0, 24), end = c(24, 48), impute = c(NA_character_, "")),
+      impute = ""
+    ),
+    c(NA_character_, NA_character_)
+  )
+  expect_identical(
+    get_impute_method(
+      data.frame(start = c(0, 24), end = c(24, 48)),
+      impute = NA
+    ),
+    c(NA_character_, NA_character_)
+  )
+  expect_identical(
+    get_impute_method(
+      data.frame(start = c(0, 24), end = c(24, 48)),
+      impute = ""
+    ),
+    c(NA_character_, NA_character_)
+  )
+  # Mixed rows (some set, some NA, some "") with a method argument
+  expect_identical(
+    get_impute_method(ivals_mixed, impute = "start_predose"),
+    c("start_conc0", "start_predose", "start_predose")
+  )
+  # Naming a column selects that column with no fallback method string
+  ivals_named <-
+    data.frame(
+      start = c(0, 24, 48),
+      end = c(24, 48, 72),
+      impute = c("a", "b", "c"),
+      my_col = c("start_cmin", NA, "")
+    )
+  expect_identical(
+    get_impute_method(ivals_named, impute = "my_col"),
+    c("start_cmin", NA_character_, NA_character_)
+  )
+  expect_identical(
+    get_impute_method(ivals_mixed, impute = "impute"),
+    c("start_conc0", NA_character_, NA_character_)
+  )
+})
+
+test_that("pk.nca applies per-row fallback from intervals column to PKNCAdata impute argument", {
+  # Three dosing windows, each with a predose sample 0.1 h before the dose
+  # (within 5% of 4 h = 0.2 h) and no sample at the dose time:
+  #   start_conc0   -> (0, 0), (1, 10), (4, 4) -> linear AUC = 5 + 21 = 26
+  #   start_predose -> (0, 4), (1, 10), (4, 4) -> linear AUC = 7 + 21 = 28
+  d_conc <- data.frame(
+    subject = 1,
+    time = c(-0.1, 1, 4, 23.9, 25, 28, 47.9, 49, 52),
+    conc = c(4, 10, 4, 4, 10, 4, 4, 10, 4)
+  )
+  d_dose <- data.frame(subject = 1, time = c(0, 24, 48), dose = c(100, 100, 100))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  d_intervals <- data.frame(
+    start = c(0, 24, 48),
+    end = c(4, 28, 52),
+    aucint.last = TRUE,
+    impute = c("start_conc0", NA, "")
+  )
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = d_intervals,
+    impute = "start_predose",
+    options = list(auc.method = "linear")
+  )
+  res <- as.data.frame(pk.nca(o_data))
+  auc_rows <- res[res$PPTESTCD == "aucint.last", ]
+  auc_rows <- auc_rows[order(auc_rows$start), ]
+  expect_equal(auc_rows$PPORRES, c(26, 28, 28))
+})
+
+test_that("PKNCAdata generated intervals follow Q4 imputation rules", {
+  # Repeated-dose profile with predose sample at -0.5 h (conc = 4) and no
+  # sample at t = 0:
+  #   start_conc0         -> linear AUC 0-24 = 5 + 27 + 28 + 20 + 36 = 116
+  #   start_predose_conc0 -> linear AUC 0-24 = 7 + 27 + 28 + 20 + 36 = 118
+  d_conc <- data.frame(
+    subject = 1,
+    time = c(-0.5, 1, 4, 8, 12, 24),
+    conc = c(4, 10, 8, 6, 4, 2)
+  )
+  d_dose_single <- data.frame(subject = 1, time = 0, dose = 100)
+  d_dose_two <- data.frame(subject = 1, time = c(0, 24), dose = c(100, 100))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose_single <- PKNCAdose(d_dose_single, dose ~ time | subject)
+  o_dose_two <- PKNCAdose(d_dose_two, dose ~ time | subject)
+
+  # Single dose with impute = NA or "" gets builder default "start_predose_conc0"
+  for (arg in list(NA, NA_character_, "", NULL)) {
+    d_single <- PKNCAdata(
+      o_conc, o_dose_single,
+      impute = arg,
+      options = list(auc.method = "linear")
+    )
+    expect_identical(d_single$impute, NA_character_)
+    expect_identical(d_single$intervals$impute, "start_predose_conc0")
+    expect_identical(
+      get_impute_method(d_single$intervals, d_single$impute),
+      "start_predose_conc0"
+    )
+    res_single <- as.data.frame(pk.nca(d_single))
+    expect_equal(
+      res_single$PPORRES[res_single$PPTESTCD == "auclast"],
+      118
+    )
+  }
+
+  # Method string leaves generated intervals without a column default so the
+  # argument applies to every generated interval
+  d_two_conc0 <- PKNCAdata(
+    o_conc, o_dose_two,
+    impute = "start_conc0",
+    options = list(auc.method = "linear")
+  )
+  expect_identical(d_two_conc0$impute, "start_conc0")
+  expect_false("impute" %in% names(d_two_conc0$intervals))
+  expect_identical(
+    get_impute_method(d_two_conc0$intervals, d_two_conc0$impute),
+    "start_conc0"
+  )
+  res_two_conc0 <- as.data.frame(pk.nca(d_two_conc0))
+  expect_equal(
+    res_two_conc0$PPORRES[res_two_conc0$PPTESTCD == "aucint.inf.obs"],
+    116
+  )
+
+  # Same two-dose data with impute = NA uses the builder default
+  # "start_predose_conc0" -> 118
+  d_two_na <- PKNCAdata(
+    o_conc, o_dose_two,
+    impute = NA,
+    options = list(auc.method = "linear")
+  )
+  expect_identical(d_two_na$intervals$impute, "start_predose_conc0")
+  res_two_na <- as.data.frame(pk.nca(d_two_na))
+  expect_equal(
+    res_two_na$PPORRES[res_two_na$PPTESTCD == "aucint.inf.obs"],
+    118
+  )
+
+  # User-supplied intervals column beats a method-string argument
+  d_user <- PKNCAdata(
+    o_conc, o_dose_two,
+    intervals = data.frame(
+      start = 0, end = 24, aucint.inf.obs = TRUE, impute = "start_predose"
+    ),
+    impute = "start_conc0",
+    options = list(auc.method = "linear")
+  )
+  res_user <- as.data.frame(pk.nca(d_user))
+  expect_equal(
+    res_user$PPORRES[res_user$PPTESTCD == "aucint.inf.obs"],
+    118
+  )
+})
+
+test_that("pknca_interval_table and choose.auc.intervals treat empty-string impute like NA", {
+  expect_false(
+    "impute" %in% names(pknca_interval_table(0, 24, dosing = "single", impute = ""))
+  )
+  expect_false(
+    "impute" %in% names(choose.auc.intervals(c(0, 1, 2, 4), 0, impute = NA))
+  )
+  expect_false(
+    "impute" %in% names(choose.auc.intervals(c(0, 1, 2, 4), 0, impute = ""))
+  )
+  expect_identical(
+    choose.auc.intervals(c(0, 1, 2, 4), 0, impute = NULL)$impute,
+    "start_predose_conc0"
+  )
 })

@@ -911,7 +911,7 @@ parameter_dispatch <- function(spec, has_sparse_conc) {
 #'   output from `prepare_PKNCAdose()`
 #' @param data_intervals A data.frame or tibble with standardized column names
 #'   as output from `prepare_PKNCAintervals()`
-#' @param impute The column name in `data_intervals` to use for imputation
+#' @param impute The imputation specification passed to [get_impute_method()]
 #' @param warning_prefix The text naming the group, put before each dose regimen
 #'   warning
 #' @inheritParams PKNCAdata

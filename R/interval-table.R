@@ -373,7 +373,7 @@ resolve_selection <- function(x, available, arg_name) {
 #'   the same warning when `end = Inf`.  A parameter or concept named in both
 #'   is an error.
 #' @param impute The imputation to use, as for [PKNCAdata()].  The default of
-#'   `NULL` chooses one from the context; `NA` uses none.
+#'   `NULL` chooses one from the context; `NA` or `""` uses none.
 #' @param preset A named set of arguments to start from; see
 #'   [pknca_presets()].  Arguments given explicitly override the preset.
 #' @param clast_type Should the extrapolation to infinity use the observed
@@ -516,6 +516,9 @@ pknca_interval_table <- function(start, end,
     impute <- context_impute(dosing = dosing, sample_type = sample_type, sparse = sparse)
   }
   checkmate::assert_string(impute, na.ok = TRUE)
+  if (is_impute_empty(impute)) {
+    impute <- NA_character_
+  }
   excluded_from_impute <- intersect(params, impute_exclusions(impute, dosing = dosing))
 
   n_intervals <- max(length(start), length(end))

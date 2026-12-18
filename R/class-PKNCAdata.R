@@ -6,13 +6,19 @@
 #' @inheritParams PKNCA.choose.option
 #' @param data.conc Concentration data as a `PKNCAconc` object or a data frame
 #' @param data.dose Dosing data as a `PKNCAdose` object (see details)
-#' @param impute Methods for imputation.  `NA` (or `NULL`) to search for the
-#'   column named "impute" in the intervals or no imputation if that column does
-#'   not exist, a comma-or space-separated list of names (`""` for no
-#'   imputation), or the name of a column in
-#'   the `intervals` data.frame (any column name works, not only `"impute"`, and
-#'   the column must be character).  [get_impute_method()] gives the exact rule.
-#'   See `vignette("v08-data-imputation", package="PKNCA")` for more details.
+#' @param impute Methods for imputation.  Per interval row, PKNCA reads the
+#'   imputation column of `intervals` first (the column named by `impute` when
+#'   `impute` matches a column name in `intervals`, otherwise the `"impute"`
+#'   column when present), and falls back to the `impute` argument when the
+#'   column is absent or a row's value is `NA` or `""`.  An `NA`, `NULL`, or
+#'   `""` argument falls back to the intervals column, and if both fall
+#'   through, no imputation is performed.  When `intervals` is omitted and
+#'   generated automatically, `NA`, `NULL`, or `""` writes the builder's
+#'   context-specific default into the `impute` column, whereas a method
+#'   string leaves the generated intervals without a column default so the
+#'   argument applies to every generated interval.  [get_impute_method()]
+#'   gives the exact rule.  See
+#'   `vignette("v08-data-imputation", package = "PKNCA")` for more details.
 #' @param formula.conc Formula for making a `PKNCAconc` object with `data.conc`.
 #'   This must be given if `data.conc` is a data.frame, and it must not be given
 #'   if `data.conc` is a `PKNCAconc` object.
@@ -267,7 +273,14 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
   # Check the intervals
   if (missing(intervals) && identical(ret$dose, NA)) {
     rlang::abort("If data.dose is not given, intervals must be given", class = "pknca_error_missing_intervals")
-  } else if (missing(intervals)) {
+  }
+  # NULL, logical NA, and "" fall back to the intervals column (or, when
+  # intervals are generated, the builder's context defaults).
+  if (is.null(impute) || identical(impute, NA) || identical(impute, "")) {
+    impute <- NA_character_
+  }
+  checkmate::assert_character(impute, len = 1)
+  if (missing(intervals)) {
     # Generate the intervals for each grouping of concentration and
     # dosing.
     if (length(ret$dose$columns$time) == 0) {
@@ -326,7 +339,8 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
                 data_conc=current_conc,
                 data_sparse_conc=n_conc_dose[["data_sparse_conc"]][[idx]],
                 group=current_group
-              )
+              ),
+            impute = if (is_impute_empty(impute)) NULL else NA_character_
             )
           )
         # choose.auc.intervals() uses single.dose.aucs for one dose time
@@ -373,12 +387,6 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
       pknca_warn_single_dose_aucs_unit(o_conc = ret$conc, options = options)
     }
   }
-  # A logical NA and NULL are the default:  the "impute" column of the
-  # intervals when there is one, else no imputation.
-  if (is.null(impute) || identical(impute, NA)) {
-    impute <- NA_character_
-  }
-  checkmate::assert_character(impute, len = 1)
   # The intervals check allows the column that the imputation setting names, so
   # it sees the setting; the setting itself is stored after the units
   ret_with_impute <- ret
@@ -537,8 +545,8 @@ print.PKNCAdata <- function(x, ...) {
   if (!is.null(x$units)) {
     cat("With units\n")
   }
-  # PKNCAdata() stores NA_character_ when no imputation is requested
-  if (!is.null(x$impute) && !all(is.na(x$impute))) {
+  # PKNCAdata() stores NA_character_ when no argument-level imputation is set
+  if (!is_impute_empty(x$impute)) {
     cat(sprintf("With imputation: %s\n", x$impute))
   }
   if (!is.null(x$group_ref)) {

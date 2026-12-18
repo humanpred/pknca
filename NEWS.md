@@ -8,6 +8,20 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Per-row imputation resolution in `get_impute_method()`, `pk.nca()`,
+  `interval_add_impute()`, and `interval_remove_impute()` now reads the
+  intervals column first and falls back to the `impute` argument of
+  `PKNCAdata()` per row when the column is absent or a row's value is `NA` or
+  `""`.  When both fall through, no imputation is performed (`NA_character_`),
+  and `get_impute_method()` always returns one value per row of `intervals`.
+  Previously, a method-string `impute` argument ignored an existing `"impute"`
+  column and returned a single value.  When `PKNCAdata()` generates intervals
+  automatically, the interval builder writes its context default into the
+  `impute` column only when `impute` is `NA`, `""`, or `NULL`; a method string
+  leaves the generated intervals without a column default so the argument
+  applies to every generated interval.  `choose.auc.intervals()` gained an
+  `impute` argument forwarded to `pknca_interval_table()`.
+
 * `checkProvenance()` is defunct and provenance no longer carries a hash; the
   `provenance` attribute records the session information (`sessionInfo`), date
   and time (`datetime`), and system information (`sysInfo`) of the session that
@@ -1676,17 +1690,18 @@ analysis that relied on the generated intervals:
   column of the intervals.  (@billdenney)
 
 * `get_impute_method()` is now exported, so that other packages read the
-  `impute` argument of `PKNCAdata()` the way `pk.nca()` does:  a name that is
-  a column of the intervals gives that column's methods, `NA` gives the
-  `"impute"` column's methods or, without that column, a single `NA_character_`
-  (no imputation), and any other value is the method for every interval.
-  (@billdenney)
+  `impute` argument of `PKNCAdata()` the way `pk.nca()` does:  per interval
+  row, a non-empty value in the imputation column (the column named by `impute`
+  when it matches a column in `intervals`, otherwise `"impute"` when present)
+  wins, `NA` or `""` falls back to a method-string `impute` argument, and if
+  both fall through no imputation (`NA_character_`) is returned, with one value
+  per row of `intervals`.  (@billdenney)
 
 * `get_impute_column()` is now exported beside `get_impute_method()`.  It gives
-  the name of the intervals column that the `impute` argument of `PKNCAdata()`
-  takes the imputation methods from, or `NULL` when `impute` is a method string
-  or `NA` with no `"impute"` column, so other packages can tell a column from a
-  method string without reading `impute` themselves.  (@billdenney)
+  the name of the intervals column that `get_impute_method()` reads first (the
+  column named by a non-empty `impute`, else `"impute"` when present), or
+  `NULL` when neither holds, so other packages can inspect the column without
+  reading `impute` themselves.  (@billdenney)
 
 * `PKNCA_options_defaults()` returns the default value of one or more options
   (or all of them) without changing the current options, unlike
