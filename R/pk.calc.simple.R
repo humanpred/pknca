@@ -32,6 +32,15 @@ na_with_reason <- function(ret, mask, reason) {
   ret
 }
 
+# The result of a concentration at one dose (C0 or Ceoi) for an interval with
+# more than one dose
+na_multiple_doses <- function() {
+  structure(
+    NA_real_,
+    exclude = "More than one dose in the interval (use one interval per dose)"
+  )
+}
+
 #' Determine maximum observed PK concentration
 #'
 #' @inheritParams assert_conc_time
@@ -1126,7 +1135,8 @@ add.interval.col("cl.sparse.last",
 #' @param auc2 The AUC from 0 to infinity or 0 to tau administered in route or
 #'   method 2
 #' @returns The bioavailability.  A result of length one that is `NA` because of missing or unusable data
-#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
+#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.  An
+#'   empty input gives an empty result.
 #' @export
 pk.calc.f <- function(dose1, auc1, dose2, auc2) {
   ret <- (auc2/dose2)/(auc1/dose1)
@@ -2581,15 +2591,14 @@ add.interval.col("swing",
 
 #' Determine the concentration at the end of infusion
 #'
-#' @details An interval with more than one dose row gives an error (class
-#'   `pknca_error_ceoi_multiple_doses`); use a separate interval for each
-#'   infusion.
+#' @details An interval with more than one dose row gives `NA` with the reason
+#'   in its "exclude" attribute; use a separate interval for each infusion.
 #'
 #' @inheritParams assert_conc_time
 #' @inheritParams clean.conc.blq
 #' @param duration.dose The duration for the dosing administration (typically
-#'   from IV infusion).  Only one dose row is supported within an interval, and
-#'   the duration must be non-negative (zero for a bolus) or `NA`.
+#'   from IV infusion).  The duration must be non-negative (zero for a bolus)
+#'   or `NA`.
 #' @param time.dose The time of the dose relative to the start of the interval.
 #'   It locates the end of an infusion that starts after the interval start
 #'   (the end of infusion is `time.dose + duration.dose`).
@@ -2600,21 +2609,8 @@ add.interval.col("swing",
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.ceoi <- function(conc, time, duration.dose=NA, time.dose=0, check=TRUE) {
-  # Several durations mean several dose rows in the interval, which has its own
-  # explanation; it is also the generic invalid duration.dose error.
-  if (length(duration.dose) > 1L) {
-    rlang::abort(
-      message = paste0(
-        "pk.calc.ceoi() requires a single dose duration per interval, but ",
-        length(duration.dose), " were supplied."
-      ),
-      class = c("pknca_error_ceoi_multiple_doses", "pknca_error_duration_dose_invalid"),
-      call = NULL,
-      body = c(
-        "x" = "Multiple end-of-infusion (CeOI) measures within one interval are not supported.",
-        "i" = "Define separate intervals so that each contains at most one infusion dose row."
-      )
-    )
+  if (length(duration.dose) > 1L || length(time.dose) > 1L) {
+    return(na_multiple_doses())
   }
   abort_invalid(
     length(duration.dose) == 0L, "duration.dose", "Must have length 1",
