@@ -60,13 +60,6 @@ pk.calc.time_above <- function(conc, time,
       )
     )
   }
-  if (!(method %in% c("linear", "lin up/log down", "lin-log"))) {
-    # Should be caught by the method assignment above
-    rlang::abort(
-      sprintf("Invalid 'method', please report this as a bug: %s", method),
-      class = "pknca_error_internal_invalid_time_above_method"
-    ) # nocov
-  }
   seg_method <-
     choose_interval_method(
       conc = data$conc,

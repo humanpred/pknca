@@ -26,7 +26,8 @@ the dosing including dose amount and route.
   measured ones is dropped, which changes the result:  for concentrations 6, 0,
   6, 0 at times 1 to 4 above 5, it is 2.17 instead of 0.5 (`conc.blq = "keep"`
   gives 0.5).  It also accepts `auc.method = "lin-log"`, where it used to stop
-  with an internal error.
+  with an internal error, and with `lin up/log down` it counts a fall through
+  the threshold to a negative concentration, which it missed.
 
 * Requesting an interval AUC or AUMC parameter (`aucint.*`, `aumcint.*`,
   `aucivint.*`, `aumcivint.*`, or their historical `.dose` aliases) or any
