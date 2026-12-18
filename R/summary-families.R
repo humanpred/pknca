@@ -1,8 +1,10 @@
 # The summaries of the families of parameters, set from the registry so that a
-# parameter registered in a family is summarized as the rest of it is.  It runs
-# once every parameter is registered (from R/zzz-pk.calc.dn.R), because
-# PKNCA.set.summary() accepts only registered names.  The parameters outside
-# these families are summarized where they are registered.
+# parameter PKNCA registers in a family is summarized as the rest of it is.  It
+# runs once every parameter is registered (from R/zzz-pk.calc.dn.R), because
+# PKNCA.set.summary() accepts only registered names; a parameter another package
+# registers later sets its own summary.  The parameters outside these families,
+# and the standard errors and degrees of freedom of any family (summarized with
+# their estimates), are summarized where they are registered.
 set_summary_families <- function() {
   all_intervals <- get.interval.cols()
   current <-
@@ -23,6 +25,8 @@ set_summary_families <- function() {
       # The peak-trough ratio and the bioavailabilities
       grep(x = current, pattern = "^(ptr|f\\.[a-z.]+)$", value = TRUE)
     )
+  geometric <-
+    grep(x = geometric, pattern = "_(se|df)$", value = TRUE, invert = TRUE)
   arithmetic <-
     c(
       # The degrees of freedom of the sparse areas
