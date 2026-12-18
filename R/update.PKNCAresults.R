@@ -89,16 +89,19 @@ update.PKNCAresults <- function(object, data, ...) {
     )
   }
   data_new$intervals <- intervals_changed
+  # Compute kept interval columns from the full intervals (for example, an
+  # imputation split on an unchanged group) so recalculated rows carry the same
+  # interval columns and values as a full pk.nca() run.
+  keep_cols <- interval_keep_cols(data)
+  if (length(keep_cols) > 0L) {
+    data_new$options["keep_interval_cols"] <- list(keep_cols)
+  }
   result_new <- pk_nca_run(data_new)
   result_new_df <- as.data.frame(result_new)
-  result_combined <-
-    if (nrow(result_old_df_keep) == 0L) {
-      result_new_df
-    } else if (nrow(result_new_df) == 0L) {
-      result_old_df_keep
-    } else {
-      rbind(result_old_df_keep, result_new_df)
-    }
+  result_combined <- combine_updated_results(
+    old_df = result_old_df_keep,
+    new_df = result_new_df
+  )
   if (nrow(result_combined) == 0L) {
     rlang::abort(
       paste(
@@ -270,4 +273,29 @@ filter_changed_inner_join <- function(data, changed) {
       type = "inner"
     )
   }
+}
+
+# Combine retained old results and recalculated results column-safely while
+# preserving row order (retained rows, then recalculated rows) and unifying
+# factor levels across shared columns.
+combine_updated_results <- function(old_df, new_df) {
+  checkmate::assert_data_frame(old_df)
+  checkmate::assert_data_frame(new_df)
+  if (nrow(old_df) == 0L) {
+    return(new_df)
+  }
+  if (nrow(new_df) == 0L) {
+    return(old_df)
+  }
+  shared_cols <- intersect(names(old_df), names(new_df))
+  unified <- unify_factor_join_keys(old_df, new_df, by = shared_cols)
+  combined <- dplyr::bind_rows(unified$x, unified$y)
+  new_is_strict_subset <-
+    all(names(new_df) %in% names(old_df)) &&
+    !all(names(old_df) %in% names(new_df))
+  if (!new_is_strict_subset) {
+    col_order <- c(names(new_df), setdiff(names(old_df), names(new_df)))
+    combined <- combined[, col_order, drop = FALSE]
+  }
+  combined
 }
