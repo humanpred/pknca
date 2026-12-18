@@ -117,10 +117,10 @@ calculated from \code{c0} or needing a dose duration, and as any route
 otherwise.}
 \item{\code{dosing}}{The dosing patterns the parameter applies to (see
 \code{\link[=pknca_dosing]{pknca_dosing()}}).  Derived as single-dose for anything calculated
-from an extrapolation to infinity.  A declared value propagates to
+from an extrapolation to infinity.  By default (\code{dosing_propagates = TRUE}; see \code{dosing_propagates} below), a declared value propagates to
 every parameter calculated from this one; a parameter calculated from
-more than one parameter with a declared value applies to the dosing
-patterns all of them apply to, and it is an error
+more than one parameter with a propagating declaration applies to the
+dosing patterns all of them apply to, and it is an error
 (\code{pknca_error_selection_dosing_disjoint}) when they have none in
 common.}
 \item{\code{dosing_propagates}}{Whether the declared \code{dosing} passes to
@@ -132,12 +132,19 @@ parameter is reported:  a half-life fitted within the first dosing
 interval is usually of low quality (with a low span ratio, for
 example), so it is not reported for a first dose, but it is still
 calculated for what needs it, such as the extrapolation of
-\code{aucint.inf.obs} to the end of the interval.  A declaration that is
-not passed on applies to the parameter, to the other results of its
-calculation (those registered with no function of their own, such as
-\code{lambda.z} for \code{half.life}), and to their dose-normalized forms, and
-it takes no part in the intersection above.  Giving it without
-\code{dosing} is an error
+\code{aucint.inf.obs} to the end of the interval.  For a first dose, a
+half-life that cannot be estimated is visible only in
+\code{as.data.frame()} (with its \code{exclude} reason) and in the warning from
+\code{\link[=pk.nca]{pk.nca()}}, not in \code{summary()}, and \code{aucint.inf.obs} then extrapolates
+with the \code{AUCall} tail.  A declaration with \code{dosing_propagates = FALSE} covers:  the declaring parameter itself; any other result of
+its calculation that has no calculation function of its own (\code{FUN}
+and \code{FUN_sparse} both \code{NA}) and depends on the declaring parameter
+alone (such as \code{lambda.z} for \code{half.life}); and any dose-normalized
+form whose function is \code{pk.calc.dn} and that depends on any of those
+results.  A covered parameter with its own \code{dosing} declaration keeps
+its own declaration, and a non-propagating declaration takes no part
+in the intersection of propagating declarations above.  Giving it
+without \code{dosing} is an error
 (\code{pknca_error_selection_dosing_propagates_without_dosing}).}
 \item{\code{secondary}}{\code{TRUE} for a parameter that needs inputs from more
 than one profile, such as bioavailability, which compares two
