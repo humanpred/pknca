@@ -399,47 +399,67 @@ get.parameter.deps_helper_funmap <- function(x, all_intervals) {
   # changes to the formal arguments made.
   append(list(retfun), x$formalsmap)
 }
-# Helper function to get.parameter.deps to find all parameters that are defined
-# by the same function
-get.parameter.deps_helper_samefun <- function(n, funmap) {
-  mask.funmap <- rep(FALSE, length(funmap))
-  for (current in n) {
-    for (i in seq_len(length(funmap))) {
-      mask.funmap[i] <-
-        mask.funmap[i] |
-        !any(
-          is.na(funmap[[current]][[1]]),
-          is.na(funmap[[i]][[1]])
-        ) &
-        identical(funmap[[current]], funmap[[i]])
-    }
+# Helper function to get.parameter.deps to name the calculation in a function
+# map entry:  two parameters share a calculation when their entries are
+# identical.  A parameter with no calculation (such as "start") shares none.
+# "digits17" keeps numbers that differ only past 15 significant digits apart.
+get.parameter.deps_helper_funkey <- function(x) {
+  if (is.na(x[[1]])) {
+    return(NA_character_)
   }
-  names(funmap)[mask.funmap]
+  control <- c("keepNA", "keepInteger", "niceNames", "showAttributes", "digits17")
+  paste(deparse(x, control = control), collapse = "\n")
 }
-# Helper function to get.parameter.deps to search all dependencies
-get.parameter.deps_helper_searchdeps <- function(current, funmap, all_intervals) {
-  # Find any parameters using the same function
-  start <- get.parameter.deps_helper_samefun(current, funmap)
-  # Find any parameters that depend on the current parameter
-  ret <-
-    vapply(
-      X = all_intervals,
-      FUN = function(x) {
-        any(x$depends %in% start)
-      },
-      FUN.VALUE = TRUE
-    )
-  # Extract their names
-  added <- setdiff(names(ret)[ret], start)
-  if (length(added) > 0) {
-    # Find any parameters that depend on any of those parameters
-    unique(
-      c(start, added,
-        get.parameter.deps_helper_searchdeps(added, funmap, all_intervals))
-    )
-  } else {
-    c(start, added)
+
+# The index get.parameter.deps() searches, built once per state of the
+# registry:  the calculation of each parameter
+# (get.parameter.deps_helper_funkey()) and each dependency as a pair of
+# parameter names (`from` depends on `to`)
+parameter_deps_index <- function() {
+  all_intervals <- get.interval.cols()
+  key <- names(all_intervals)
+  cached <- get0("parameter_deps_index", envir = .PKNCAEnv)
+  if (!is.null(cached) && identical(cached$key, key)) {
+    return(cached$value)
   }
+  funmap <-
+    lapply(
+      X = all_intervals,
+      FUN = get.parameter.deps_helper_funmap,
+      all_intervals = all_intervals
+    )
+  depends <- lapply(X = all_intervals, FUN = "[[", "depends")
+  value <-
+    list(
+      fun_key = vapply(X = funmap, FUN = get.parameter.deps_helper_funkey, FUN.VALUE = ""),
+      from = rep(names(depends), lengths(depends)),
+      to = unlist(depends, use.names = FALSE)
+    )
+  assign("parameter_deps_index", list(key = key, value = value), envir = .PKNCAEnv)
+  value
+}
+
+# Helper function to get.parameter.deps to find all parameters that are
+# calculated by the same function call as any of `n`
+get.parameter.deps_helper_samefun <- function(n, index) {
+  keys <- index$fun_key[n]
+  names(index$fun_key)[index$fun_key %in% keys[!is.na(keys)]]
+}
+
+# Helper function to get.parameter.deps to search all dependencies:  the
+# parameters calculated with `current`, those that depend on them, and so on
+# downstream
+get.parameter.deps_helper_searchdeps <- function(current, index) {
+  ret <- character(0)
+  visited <- character(0)
+  while (length(current) > 0) {
+    visited <- c(visited, current)
+    start <- get.parameter.deps_helper_samefun(current, index)
+    added <- setdiff(unique(index$from[index$to %in% start]), start)
+    ret <- c(ret, start, added)
+    current <- setdiff(added, visited)
+  }
+  unique(ret)
 }
 
 # The inputs a calculation can require, each mapped to the source-input names
@@ -700,13 +720,7 @@ get.parameter.deps <- function(x, recursive = FALSE) {
   if (recursive) {
     return(sort(parameter_source_inputs(x, all_intervals = all_intervals, optional_dose = TRUE)))
   }
-  funmap <-
-    lapply(
-      X=all_intervals,
-      FUN=get.parameter.deps_helper_funmap,
-      all_intervals=all_intervals
-    )
-  sort(get.parameter.deps_helper_searchdeps(x, funmap, all_intervals))
+  sort(get.parameter.deps_helper_searchdeps(x, parameter_deps_index()))
 }
 
 #' Get interval bounds as numbers for comparison
