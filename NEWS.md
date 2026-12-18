@@ -8,6 +8,12 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `checkProvenance()` is defunct and provenance no longer carries a hash; the
+  `provenance` attribute records the session information (`sessionInfo`), date
+  and time (`datetime`), and system information (`sysInfo`) of the session that
+  created the object, and `print.provenance()` no longer prints a hash.
+  Objects saved by earlier versions keep their `hash` field, which is ignored.
+
 * `PKNCAdose()` now uses existing `route` and `duration` columns in `data` when
   those arguments are omitted (with a message) and validates them, instead of
   overwriting them with `"extravascular"` and `0` as it used to while printing
@@ -2947,12 +2953,6 @@ the generated intervals:
   same values come from the weighted sum of each animal's samples instead of
   matrices over every pair of measurements.  Other designs use the general
   calculation as before.
-
-* A `PKNCAresults` object that `filter()`, `mutate()`, `group_by()`,
-  `ungroup()`, the joins, `exclude()`, or `normalize()` changes after the run
-  no longer vouches for itself: its provenance hash becomes a marker such as
-  `"filtered from <hash>"` and `checkProvenance()` returns `FALSE`.  Calls that
-  leave the object identical keep its provenance.  (@billdenney)
 
 * `PKNCAdata()` warns (`pknca_warning_single_dose_aucs_unit`) when it
   generates single-dose intervals from the default `single.dose.aucs` option,

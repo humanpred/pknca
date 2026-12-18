@@ -4000,7 +4000,7 @@ test_that("post-hoc exclusion propagation handles ref_vary, no-op exclude(), and
   expect_true(all(is.na(as.data.frame(res_oral_excl)$exclude)))
 
   # When a reference was already excluded during pk.nca(), a no-op exclude()
-  # neither duplicates the reason nor invalidates provenance
+  # does not duplicate the reason and keeps the original provenance
   d_conc_x <- data.frame(
     subject = 1,
     PCSPEC = rep(c("plasma", "urine"), times = c(3, 2)),
@@ -4024,7 +4024,10 @@ test_that("post-hoc exclusion propagation handles ref_vary, no-op exclude(), and
   )))
   res_x_noop <- exclude(res_x, reason = "Nothing", mask = rep(FALSE, nrow(res_x$result)))
   expect_equal(as.data.frame(res_x_noop)$exclude, as.data.frame(res_x)$exclude)
-  expect_true(checkProvenance(res_x_noop))
+  expect_identical(
+    attr(res_x_noop, "provenance", exact = TRUE),
+    attr(res_x, "provenance", exact = TRUE)
+  )
 
   # With frac_unbound, excluding a reference row in total concentration affects
   # only total concentration's secondary result and leaves unbound untouched
