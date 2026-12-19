@@ -15,11 +15,13 @@
 #'   input not in `.scalar` is an error whenever `n != 1` (both `n > 1` and
 #'   `n == 0`).
 #'
-#' @param ... Named vector inputs to check and optionally recycle.  Unnamed
-#'   inputs raise a `pknca_error_recycle_unnamed` programming error.
+#' @param ... Named inputs to check and optionally recycle: atomic vectors or
+#'   S3 vectors (not data frames, matrices or lists).  Unnamed inputs raise a
+#'   `pknca_error_recycle_unnamed` programming error; the names must be
+#'   unique.
 #' @param .scalar Character vector of argument names in `...` that may be
-#'   recycled from length 1 to the common length.  Defaults to all argument
-#'   names in `...`; pass `character()` to require every input to have the
+#'   recycled from length 1 to the common length; each must name an input.
+#'   Defaults to all argument names in `...`; pass `character()` to require every input to have the
 #'   same length with no recycling.
 #' @param .message Single non-empty character string describing the length
 #'   requirement, shown before the observed lengths on error.
@@ -44,6 +46,9 @@ pknca_recycle <- function(...,
       class = "pknca_error_recycle_unnamed"
     )
   }
+  if (length(inputs) > 0L) {
+    checkmate::assert_names(arg_names, type = "unique", .var.name = "...")
+  }
   checkmate::assert_string(.message, min.chars = 1L)
   checkmate::assert_character(
     .class,
@@ -55,6 +60,7 @@ pknca_recycle <- function(...,
     return(list())
   }
   checkmate::assert_character(.scalar, any.missing = FALSE)
+  checkmate::assert_subset(.scalar, arg_names)
   lens <- lengths(inputs)
   is_scalar_ok <- arg_names %in% .scalar
   non_one <- unique(lens[lens != 1L])

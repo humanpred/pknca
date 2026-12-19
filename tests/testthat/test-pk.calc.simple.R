@@ -378,6 +378,12 @@ test_that("pk.calc.aucpext", {
     class = "pknca_warning_aucpext_aucinf_auclast_positive"
   )
   expect_equal(v4, c(50, NA_real_))
+  expect_warning(expect_warning(
+    v5 <- pk.calc.aucpext(c(1, 2), c(0, 0)),
+    class = "pknca_warning_aucpext_aucinf_le_auclast"),
+    class = "pknca_warning_aucpext_aucinf_auclast_positive"
+  )
+  expect_equal(v5, c(NA_real_, NA_real_))
   # Degenerate empty inputs
   expect_equal(pk.calc.aucpext(numeric(0), numeric(0)), numeric(0))
 })

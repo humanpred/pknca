@@ -1948,8 +1948,9 @@ analysis that relied on the generated intervals:
 
 * `pk.calc.aucpext()` now requires `auclast` and `aucinf` to be the same length
   without recycling: passing a scalar with a longer vector, which previously
-  gave `NA` after the first element, or an empty vector with a scalar, is now
-  an error (`pknca_error_auclast_aucinf_length`).
+  gave `NA` after the first element, or an empty vector with a scalar, which
+  previously gave `NA`, is now an error
+  (`pknca_error_auclast_aucinf_length`).
 
 * `pk.nca()` no longer stops when manually-selected half-life points
   (`include_half.life`) give a `lambda.z` that is not positive (@SAUMYARSH,

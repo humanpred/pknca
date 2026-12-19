@@ -253,6 +253,21 @@ test_that("pknca_recycle rejects unnamed inputs with pknca_error_recycle_unnamed
   )
 })
 
+test_that("pknca_recycle rejects duplicated names and unknown .scalar names", {
+  expect_error(
+    pknca_recycle(a = 1:2, a = 1, .message = "msg", .class = "pknca_error_test"),
+    regexp = "unique"
+  )
+  # A misspelt .scalar name is a programming error, not a length error
+  expect_error(
+    pknca_recycle(
+      a = 1, b = 2:3, .scalar = "zz",
+      .message = "msg", .class = "pknca_error_test"
+    ),
+    regexp = "zz"
+  )
+})
+
 test_that("pknca_recycle preserves S3 vector classes when recycling", {
   fac <- factor("a", levels = c("a", "b"))
   res_fac <- pknca_recycle(
