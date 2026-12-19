@@ -1109,12 +1109,7 @@ var_sparse_aumc <- function(sparse_pk) {
     mean_i <- moment_sparse_pk[[idx]]$mean
     moment_conc <- conc_i * time_i
     moment_sparse_pk[[idx]]$conc <- moment_conc
-    moment_sparse_pk[[idx]]$mean <-
-      if (identical(mean_i, mean(conc_i))) {
-        mean(moment_conc)
-      } else {
-        mean_i * time_i
-      }
+    moment_sparse_pk[[idx]]$mean <- mean_i * time_i
   }
   # Variance of AUMC via the weighted sum of the moment means (equation 7.vii
   # of Nedelman and Jia 1998, applied to moment data, with the Holder

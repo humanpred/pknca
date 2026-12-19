@@ -761,12 +761,6 @@ test_that("pk.calc.sparse_auc and pk.calc.sparse_aumc use their options argument
   expect_equal(as.numeric(r_default$sparse_auc_se), 1.0408, tolerance = 1e-4)
   expect_equal(as.numeric(r_keep$sparse_auclast), 4)
   expect_equal(as.numeric(r_keep$sparse_auc_se), 0.8165, tolerance = 1e-4)
-  # The variance weights follow the cleaned mean profile, so dropping the middle
-  # BLQ changes the standard error relative to conc.blq = "keep"
-  expect_false(isTRUE(all.equal(
-    as.numeric(r_default$sparse_auc_se),
-    as.numeric(r_keep$sparse_auc_se)
-  )))
 
   # The same forwarding applies to the sparse AUMC.  Moment profile:
   # t*C = (0,0), (1,3), (2,0), (3,6); default drops the middle zero
@@ -784,10 +778,6 @@ test_that("pk.calc.sparse_auc and pk.calc.sparse_aumc use their options argument
   expect_equal(as.numeric(ra_default$sparse_aumc_se), sqrt(3.75), tolerance = 1e-4)
   expect_equal(as.numeric(ra_keep$sparse_aumclast), 6)
   expect_equal(as.numeric(ra_keep$sparse_aumc_se), sqrt(25/12), tolerance = 1e-4)
-  expect_false(isTRUE(all.equal(
-    as.numeric(ra_default$sparse_aumc_se),
-    as.numeric(ra_keep$sparse_aumc_se)
-  )))
 })
 
 test_that("per-PKNCAdata options affect sparse_auclast and match the global-option route", {
@@ -1580,7 +1570,6 @@ test_that("sparse AUC, AUMC, AUCinf, and IV estimators clean middle BLQ consiste
   expect_equal(res_keep_opt$auclast, 4)
   expect_equal(res_keep_opt$auclast_se, 0.8165, tolerance = 1e-4)
   expect_equal(res_keep_arg, res_keep_opt)
-  expect_false(isTRUE(all.equal(res_last$auclast_se, res_keep_opt$auclast_se)))
 
   # AUCinf,obs uses the same cleaned profile, so aucinf.obs >= auclast
   res_inf <-
@@ -2053,8 +2042,21 @@ test_that("pk.nca() propagates conc.blq to sparse auclast, aumclast, and aucinf.
   expect_equal(unname(val_keep["auclast_se"]), dir_last_keep$auclast_se, tolerance = 1e-12)
   expect_equal(unname(val_keep["auclast_df"]), dir_last_keep$auclast_df, tolerance = 1e-12)
 
-  expect_false(isTRUE(all.equal(unname(val_drop["auclast"]), unname(val_keep["auclast"]))))
-  expect_false(isTRUE(all.equal(unname(val_drop["auclast_se"]), unname(val_keep["auclast_se"]))))
+  # Means at t = 0:5 are 0, 8, 0.5, 4, 2, 1 with per-time variances of the
+  # means (0, 1, 0.75, 1, 0.25, 0.25) / 3.  Dropping the middle BLQ gives
+  # weights (0.5, 1.5, 0, 1.5, 1, 0.5); keeping it gives (0.5, 1, 1, 1, 1, 0.5).
+  expect_equal(unname(val_drop["auclast"]), 20.5)
+  expect_equal(
+    unname(val_drop["auclast_se"]),
+    sqrt(sum(c(0.5, 1.5, 1.5, 1, 0.5)^2 * c(0, 1, 1, 0.25, 0.25) / 3)),
+    tolerance = 1e-12
+  )
+  expect_equal(unname(val_keep["auclast"]), 14.5)
+  expect_equal(
+    unname(val_keep["auclast_se"]),
+    sqrt(sum(c(0.5, 1, 1, 1, 1, 0.5)^2 * c(0, 1, 0.75, 1, 0.25, 0.25) / 3)),
+    tolerance = 1e-12
+  )
 
   expect_equal(unname(val_num["auclast"]), dir_last_num$auclast)
   expect_equal(unname(val_num["auclast_se"]), dir_last_num$auclast_se, tolerance = 1e-12)
@@ -2102,7 +2104,8 @@ test_that("pk.nca() propagates conc.blq to sparse auclast, aumclast, and aucinf.
   expect_equal(unname(val_keep["aucinf.obs"]), dir_inf_keep$aucinf.obs, tolerance = 1e-12)
   expect_equal(unname(val_keep["aucinf.obs_se"]), dir_inf_keep$aucinf.obs_se, tolerance = 1e-12)
   expect_equal(unname(val_keep["aucinf.obs_df"]), dir_inf_keep$aucinf.obs_df, tolerance = 1e-12)
-  expect_false(isTRUE(all.equal(unname(val_drop["aucinf.obs_se"]), unname(val_keep["aucinf.obs_se"]))))
+  expect_equal(unname(val_drop["aucinf.obs_se"]), 1.44479687179583, tolerance = 1e-10)
+  expect_equal(unname(val_keep["aucinf.obs_se"]), 1.26128045055792, tolerance = 1e-10)
 
   expect_equal(unname(val_drop["aumcinf.obs"]), dir_minf_drop$aumcinf.obs, tolerance = 1e-12)
   expect_equal(unname(val_drop["aumcinf.obs_se"]), dir_minf_drop$aumcinf.obs_se, tolerance = 1e-12)
