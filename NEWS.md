@@ -20,11 +20,11 @@ the dosing including dose amount and route.
   interval whose length is not `tau` (`end - start != tau`) gives `NA` with
   the reason "The interval is not one dosing interval (end - start must equal
   tau)"; before, the result used the AUC to the end of the interval as if it
-  were the AUC over `tau`.  Because these parameters are built on interval AUCs, they
-  are now judged by the interval AUC-basis consistency check, refused at
-  `end = Inf` (`pknca_error_aucint_infinite_end`), and offered only for
-  `dosing = "steady_state"` in `pknca_interval_table()`.  The documentation
-  for `pk.calc.mrt.md()` and
+  were the AUC over `tau`.  Because these parameters are built on interval
+  AUCs, they are now judged by the interval AUC-basis consistency check,
+  refused at `end = Inf` (`pknca_error_aucint_infinite_end`), and offered
+  only for `dosing = "steady_state"` in `pknca_interval_table()`.  The
+  documentation for `pk.calc.mrt.md()` and
   `vignette("v03-selection-of-calculation-intervals")` now states that the
   steady-state MRT equation holds for linear (time-invariant) PK and takes the
   steady-state extrapolated `aucinf`, not a single-dose AUC.
