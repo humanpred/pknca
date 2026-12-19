@@ -464,9 +464,10 @@ test_that(".be_rsabe_bound matches the PowerTOST RSABE/NTID criterion formula", 
 # be_assess: expanding-limits frameworks (no oracle dependency) --------------
 
 test_that("be_assess (EMA) reproduces the reference scaling decision", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40), "cmax")
-  # model_type = "anova" uses base-R fixed effects (no modeling-package dependency) and
-  # matches the reference implementation's Method A exactly.
   res <- be_assess(d, "treatment", "R", "cmax", regulator = "EMA", model_type = "anova")
   expect_s3_class(res, "be_assess")
   expect_equal(res$gmr_percent, 88.359573, tolerance = 1e-5)
@@ -478,6 +479,9 @@ test_that("be_assess (EMA) reproduces the reference scaling decision", {
 })
 
 test_that("be_assess applies HC, GCC, and ABE limits correctly", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   g <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
   d <- be_replicate_long(g)
   hc <- be_assess(d, "treatment", "R", "auclast", regulator = "HC", model_type = "anova")
@@ -514,6 +518,9 @@ test_that("every regulator documents its endpoint rules and source", {
 })
 
 test_that("Health Canada judges Cmax by its point estimate alone", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   # The 90% CI is 75.6-103.2%, so Cmax passes on its point estimate (88.4%)
   # although its interval is outside 80.00-125.00%.
   g <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
@@ -539,6 +546,9 @@ test_that("Health Canada judges Cmax by its point estimate alone", {
 })
 
 test_that("a widened endpoint below the switching variability uses ABE", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   d <- be_replicate_long(generate_be_replicate(24, 2024, "full", cv_wr = 0.12, cv_wt = 0.12, gmr = 1.02), "cmax")
   res <- be_assess(d, "treatment", "R", "cmax", regulator = "EMA", model_type = "anova")
   expect_lt(res$cvwr_percent, 30)
@@ -548,6 +558,9 @@ test_that("a widened endpoint below the switching variability uses ABE", {
 })
 
 test_that("widen_endpoints adds endpoints and widen_default drops the framework's own", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   g <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
   d <- rbind(be_replicate_long(g, "cmax"), be_replicate_long(g, "auclast"))
   endpoints <- c("cmax", "auclast")
@@ -581,6 +594,9 @@ test_that("widen_endpoints adds endpoints and widen_default drops the framework'
 })
 
 test_that("be_compare adds widen_endpoints to each framework's own choice", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   # A partial AUC (aucint.last) of a modified-release product is judged like AUC,
   # so the EMA and GCC widen it only when it is named.
   g <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
@@ -612,6 +628,9 @@ test_that("be_compare adds widen_endpoints to each framework's own choice", {
 })
 
 test_that("a factor endpoint column is classified by its label", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"), "cmax")
   ds <- be_dataset(d, "treatment", "R", "cmax")
   ds_ep <- ds$data[ds$data$PPTESTCD == "cmax", ]
@@ -674,6 +693,9 @@ test_that("an endpoint is judged by its PKNCA name or its CDISC code", {
 })
 
 test_that("CDISC-coded, steady-state, and urinary endpoints follow the Cmax and AUC rules", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   g <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
   endpoints <- c("CMAX", "AUCLST", "ctrough", "ermax", "ae")
   d <- do.call(rbind, lapply(endpoints, be_replicate_long, d = g))
@@ -703,6 +725,9 @@ test_that("widen_endpoints and widen_default are checked against the endpoints a
     class = "pknca_error_be_widen_endpoints_not_abel"
   )
   # Arguments that change nothing are accepted for any framework.
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   expect_identical(
     be_assess(d, "treatment", "R", "cmax", regulator = "FDA", widen_endpoints = character())$rule,
     "RSABE"
@@ -727,6 +752,9 @@ test_that("widen_endpoints and widen_default are checked against the endpoints a
 })
 
 test_that("an endpoint that is not a PKNCA parameter keeps 80.00-125.00% with a warning", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"), "peak")
   expect_warning(
     res <- be_assess(d, "treatment", "R", "peak", regulator = "EMA", model_type = "anova"),
@@ -751,6 +779,9 @@ test_that("an endpoint that is not a PKNCA parameter keeps 80.00-125.00% with a 
 })
 
 test_that("the caption names each endpoint's rule and the source guidance", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   g <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
   d <- rbind(be_replicate_long(g, "cmax"), be_replicate_long(g, "auclast"))
   for (rg in c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVNTID")) {
@@ -776,6 +807,9 @@ test_that("print.be_regulator shows the endpoint rules and the source", {
 # be_assess: FDA reference-scaled family (no oracle dependency) ---------------
 
 test_that("be_assess (FDA RSABE) computes the linearized criterion", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40))
   res <- be_assess(d, "treatment", "R", "auclast", regulator = "FDA")
   # Linearized Howe/Hyslop bound on the intra-subject contrasts; the expected
@@ -791,6 +825,9 @@ test_that("be_assess (FDA RSABE) computes the linearized criterion", {
 })
 
 test_that("be_assess (FDA RSABE) uses the FDA within-subject variance for a partial replicate", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   dp <- be_replicate_long(generate_be_replicate(24, 20240501, "partial", cv_wr = 0.45, cv_wt = 0.40))
   res <- be_assess(dp, "treatment", "R", "auclast", regulator = "FDA")
   # From the SAS transcription of the FDA progesterone guidance.
@@ -804,6 +841,9 @@ test_that("be_assess (FDA RSABE) uses the FDA within-subject variance for a part
 })
 
 test_that("be_assess (FDA RSABE) falls back to unscaled ABE when swR < 0.294", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   d <- be_replicate_long(generate_be_replicate(24, 2024, "full", cv_wr = 0.12, cv_wt = 0.12, gmr = 1.02))
   res <- be_assess(d, "treatment", "R", "auclast", regulator = "FDA")
   # Below the switch the criterion is not used and the conventional limits apply.
@@ -814,6 +854,9 @@ test_that("be_assess (FDA RSABE) falls back to unscaled ABE when swR < 0.294", {
 })
 
 test_that("be_assess (NTID) enforces all three gates", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   # High variability: scaled bound and ratio pass, but the conventional CI dips
   # below 80% so NTID fails.
   d_hi <- be_replicate_long(generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40))
@@ -831,6 +874,9 @@ test_that("be_assess (NTID) enforces all three gates", {
 })
 
 test_that("be_assess (HVNTID) is unscaled: conventional CI plus the ratio bound", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   # HVNTID has no reference-scaled bound (criterion is NA); it needs the
   # conventional 90% CI within 80-125% and swT/swR upper bound <= 2.5.
   d_hi <- be_replicate_long(generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40))
@@ -849,10 +895,16 @@ test_that("be_assess errors when the design cannot support the framework", {
     "fully replicated"
   )
   # But RSABE and ABEL only need a replicated reference and still work.
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   expect_true(is.finite(be_assess(dp, "treatment", "R", "auclast", regulator = "FDA")$criterion))
 })
 
 test_that("be_assess warns about and skips missing endpoints", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"))
   expect_warning(
     res <- be_assess(d, "treatment", "R", c("auclast", "cmax"), regulator = "FDA"),
@@ -866,6 +918,9 @@ test_that("be_assess warns about and skips missing endpoints", {
 })
 
 test_that("be_assess (EMA) fails a widened endpoint on the point-estimate constraint", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   # The geometric mean ratio is above 125% while its confidence interval lies
   # within the (capped) widened limits, so only the point-estimate constraint
   # fails the decision.
@@ -895,6 +950,9 @@ test_that("be_assess method B (mixed model) matches method A on a balanced desig
 # be_compare ----------------------------------------------------------------
 
 test_that("be_compare assesses one dataset under several frameworks", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   g <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
   d <- rbind(be_replicate_long(g, "cmax"), be_replicate_long(g, "auclast"))
   cmp <- be_compare(
@@ -924,6 +982,9 @@ test_that("be_compare assesses one dataset under several frameworks", {
 })
 
 test_that("be_compare skips frameworks the design cannot support", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   dp <- be_replicate_long(generate_be_replicate(30, 505, "partial", cv_wr = 0.40))
   expect_warning(
     cmp <- be_compare(dp, "treatment", "R", "auclast", regulators = c("EMA", "FDA", "NTID"), model_type = "anova"),
@@ -935,6 +996,9 @@ test_that("be_compare skips frameworks the design cannot support", {
 # S3 methods and the full PKNCAresults pipeline ------------------------------
 
 test_that("be_assess S3 methods print and summarize without error", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"))
   res <- be_assess(d, "treatment", "R", "auclast", regulator = "FDA")
   expect_output(print(res), "Bioequivalence assessment: FDA")
@@ -1290,12 +1354,15 @@ test_that("a replicated formulation without within-subject degrees of freedom is
   )
   # Each expanding-limits framework on the endpoint it widens, so its decision
   # needs the reference variance.
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   for (case in list(c("EMA", "cmax"), c("GCC", "cmax"), c("HC", "auclast"))) {
     expect_error(
-      expect_warning(
+      suppressWarnings(expect_warning(
         be_assess(be_replicate_long(d, case[2]), "treatment", "R", case[2], regulator = case[1], model_type = "anova"),
         class = "pknca_warning_be_few_replicated_subjects"
-      ),
+      )),
       regexp = "no residual degrees of freedom",
       class = "pknca_error_be_within_var_no_df",
       label = case[1]
@@ -1324,6 +1391,9 @@ be_test_cmax_params <- function() {
 }
 
 test_that("every scaling decision stops when a within-subject variance it needs is missing", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   p <- be_test_cmax_params()
   passes <- c(EMA = TRUE, GCC = TRUE, HC = TRUE, FDA = TRUE, NTID = FALSE, HVNTID = FALSE)
   for (rg in names(passes)) {
@@ -1360,6 +1430,9 @@ test_that("every scaling decision stops when a within-subject variance it needs 
 })
 
 test_that("every decision stops when an estimate it uses is not finite", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   p <- be_test_cmax_params()
   p_auc <- p
   p_auc$endpoint <- "auclast"
@@ -1469,9 +1542,9 @@ test_that("be_assess results are invariant to session contrasts across all model
   # Each row pairs a model_type with a compatible dataset, regulator, and
   # optional package requirement.
   model_table <- list(
-    list(name = "anova_2x2", model_type = "anova", data = d_2x2, endpoint = "auclast", regulator = "ABE", pkgs = character()),
-    list(name = "isc_abe", model_type = "isc", data = d_rep, endpoint = "cmax", regulator = "ABE", pkgs = character()),
-    list(name = "isc_fda", model_type = "isc", data = d_rep, endpoint = "cmax", regulator = "FDA", pkgs = character()),
+    list(name = "anova_2x2", model_type = "anova", data = d_2x2, endpoint = "auclast", regulator = "ABE", pkgs = c("lme4", "lmerTest", "emmeans")),
+    list(name = "isc_abe", model_type = "isc", data = d_rep, endpoint = "cmax", regulator = "ABE", pkgs = c("lme4", "lmerTest", "emmeans")),
+    list(name = "isc_fda", model_type = "isc", data = d_rep, endpoint = "cmax", regulator = "FDA", pkgs = c("lme4", "lmerTest", "emmeans")),
     list(name = "lmer_2x2", model_type = "lmer", data = d_2x2, endpoint = "auclast", regulator = "ABE", pkgs = c("lme4", "lmerTest", "emmeans")),
     list(name = "nlme_rep", model_type = "nlme", data = d_rep, endpoint = "cmax", regulator = "EMA", pkgs = "emmeans"),
     list(name = "gls_par", model_type = "gls", data = d_par, endpoint = "auclast", regulator = "ABE", pkgs = "emmeans")
@@ -1528,6 +1601,9 @@ test_that("be_assess results are invariant to session contrasts across all model
 })
 
 test_that("treatments coded 0/1 match exact closed-form GMR and CI under contr.sum and contr.SAS", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   # Exact balanced 2x2 derivation in be_exact_2x2_01():
   #   pe_log = log(1.25) -> GMR = 125%
   #   SE = sqrt(0.005), df = 2, alpha = 0.10 ->
@@ -1674,4 +1750,273 @@ test_that("contrast helpers handle non-default contrasts, aliasing, and degenera
   wv_sas <- be_within_var(d_rep, "PK", "subject", "period", "treatment", "0", model_type = "nlme")
   expect_equal(wv_sas$swR, wv_ref$swR, tolerance = 1e-10)
   expect_equal(wv_sas$swT, wv_ref$swT, tolerance = 1e-10)
+})
+
+# Arm geometric means from lmer for anova/isc with repeated subjects ----------
+
+be_mock_no_lme4 <- function(pkg) {
+  if (identical(pkg, "lme4")) {
+    return(FALSE)
+  }
+  requireNamespace(pkg, quietly = TRUE)
+}
+
+be_mock_no_lmertest <- function(pkg) {
+  if (identical(pkg, "lmerTest")) {
+    return(FALSE)
+  }
+  requireNamespace(pkg, quietly = TRUE)
+}
+
+be_mock_no_emmeans <- function(pkg) {
+  if (identical(pkg, "emmeans")) {
+    return(FALSE)
+  }
+  requireNamespace(pkg, quietly = TRUE)
+}
+
+be_counting_fit_single <- function(ds_ep, model_type = c("lmer", "nlme", "anova", "isc", "gls"),
+                                   scaling = TRUE, call_state, real_fit_single) {
+  if (identical(model_type, "lmer")) {
+    call_state$n_lmer <- call_state$n_lmer + 1L
+  }
+  real_fit_single(ds_ep, model_type = model_type, scaling = scaling)
+}
+
+be_assert_arm_cols_equal <- function(actual, expected, tolerance = 1e-10, label = NULL) {
+  arm_cols <- c(
+    "gm_reference", "gm_reference_lower", "gm_reference_upper",
+    "gm_test", "gm_test_lower", "gm_test_upper"
+  )
+  for (col in arm_cols) {
+    expect_equal(
+      actual[[col]], expected[[col]],
+      tolerance = tolerance,
+      label = paste(label, col)
+    )
+  }
+}
+
+test_that("anova and isc arm geometric means match lmer on the 24-subject full replicate", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
+
+  g <- generate_be_replicate(
+    nsub = 24, seed = 20240501, design = "full",
+    bsv = 0.40, cv_wr = 0.10, cv_wt = 0.10, gmr = 1.0
+  )
+  d <- be_replicate_long(g, "cmax")
+
+  r_anova <- be_assess(d, "treatment", "R", "cmax", regulator = "ABE", model_type = "anova")
+  r_lmer <- be_assess(d, "treatment", "R", "cmax", regulator = "ABE", model_type = "lmer")
+  r_isc <- suppressWarnings(be_assess(d, "treatment", "R", "cmax", regulator = "FDA"))
+
+  # Arm geometric means and CIs of anova and isc equal lmer's.
+  be_assert_arm_cols_equal(r_anova, r_lmer, tolerance = 1e-10, label = "anova")
+  be_assert_arm_cols_equal(r_isc, r_lmer, tolerance = 1e-10, label = "isc")
+
+  # Pinned lmer arm columns (incorporating between-subject variability).
+  expect_equal(
+    c(r_lmer$gm_reference, r_lmer$gm_reference_lower, r_lmer$gm_reference_upper),
+    c(91.724502739788, 81.382622798453, 103.380600348768),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    c(r_lmer$gm_test, r_lmer$gm_test_lower, r_lmer$gm_test_upper),
+    c(87.958840377673, 78.041536497100, 99.136407967473),
+    tolerance = 1e-8
+  )
+
+  # GMR and CI of anova and isc remain unchanged from each type's own model.
+  expect_equal(
+    c(r_anova$gmr_percent, r_anova$ci_lower, r_anova$ci_upper),
+    c(95.894594955943, 92.332374797397, 99.594247001037),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    c(r_isc$gmr_percent, r_isc$ci_lower, r_isc$ci_upper),
+    c(95.894594955943, 91.782303000922, 100.191137518874),
+    tolerance = 1e-8
+  )
+
+  # Identity for lmer: gm_test / gm_reference == gmr_percent / 100.
+  expect_equal(
+    r_lmer$gm_test / r_lmer$gm_reference,
+    r_lmer$gmr_percent / 100,
+    tolerance = 1e-8
+  )
+
+  # Captions document that arm geometric means come from lmer.
+  expect_match(attr(r_anova, "caption"), "lmerTest::lmer", fixed = TRUE)
+  expect_match(
+    attr(r_anova, "caption"),
+    "gm_test / gm_reference equals gmr_percent / 100 only for complete balanced data",
+    fixed = TRUE
+  )
+  expect_match(attr(r_isc, "caption"), "lmerTest::lmer", fixed = TRUE)
+  expect_match(
+    attr(r_isc, "caption"),
+    "gm_test / gm_reference equals gmr_percent / 100 only for complete balanced data",
+    fixed = TRUE
+  )
+})
+
+test_that("anova and isc arm geometric means match lmer with a dropout", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
+
+  g <- generate_be_replicate(
+    nsub = 24, seed = 20240501, design = "full",
+    bsv = 0.40, cv_wr = 0.10, cv_wt = 0.10, gmr = 1.0
+  )
+  g$PK[g$subject == "3" & g$period %in% c(2, 3, 4)] <- NA
+  d <- be_replicate_long(g, "cmax")
+  d <- d[!is.na(d$PPORRES), ]
+  d$PPORRES[d$subject == "3"] <- d$PPORRES[d$subject == "3"] * 10
+
+  r_lmer <- be_assess(d, "treatment", "R", "cmax", regulator = "ABE", model_type = "lmer")
+  r_anova <- be_assess(d, "treatment", "R", "cmax", regulator = "ABE", model_type = "anova")
+  r_isc <- suppressWarnings(be_assess(d, "treatment", "R", "cmax", regulator = "FDA"))
+
+  # lmer identity holds even with an extreme single-period dropout.
+  expect_equal(
+    r_lmer$gm_test / r_lmer$gm_reference,
+    r_lmer$gmr_percent / 100,
+    tolerance = 1e-8
+  )
+  # anova and isc arm geometric means equal lmer's, while keeping their own GMRs.
+  be_assert_arm_cols_equal(r_anova, r_lmer, tolerance = 1e-10, label = "dropout_anova")
+  be_assert_arm_cols_equal(r_isc, r_lmer, tolerance = 1e-10, label = "dropout_isc")
+  expect_equal(r_anova$gmr_percent, 95.217029163069, tolerance = 1e-8)
+  expect_equal(r_isc$gmr_percent, 95.624643159067, tolerance = 1e-8)
+})
+
+test_that("anova arm geometric means match lmer on 2x2x2, partial replicate, and multi-arm crossover", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
+
+  d_2x2 <- be_replicate_long(
+    generate_be_replicate(nsub = 24, seed = 20240501, design = "2x2", bsv = 0.40, cv_wr = 0.15, cv_wt = 0.15),
+    "auclast"
+  )
+  r_2x2_anova <- be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova")
+  r_2x2_lmer <- be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "lmer")
+  be_assert_arm_cols_equal(r_2x2_anova, r_2x2_lmer, tolerance = 1e-10, label = "2x2x2")
+  expect_equal(
+    r_2x2_lmer$gm_test / r_2x2_lmer$gm_reference,
+    r_2x2_lmer$gmr_percent / 100,
+    tolerance = 1e-8
+  )
+
+  d_part <- be_replicate_long(
+    generate_be_replicate(nsub = 24, seed = 20240501, design = "partial", bsv = 0.40, cv_wr = 0.25, cv_wt = 0.25),
+    "cmax"
+  )
+  r_part_anova <- be_assess(d_part, "treatment", "R", "cmax", regulator = "ABE", model_type = "anova")
+  r_part_lmer <- be_assess(d_part, "treatment", "R", "cmax", regulator = "ABE", model_type = "lmer")
+  be_assert_arm_cols_equal(r_part_anova, r_part_lmer, tolerance = 1e-10, label = "partial")
+  expect_equal(
+    r_part_lmer$gm_test / r_part_lmer$gm_reference,
+    r_part_lmer$gmr_percent / 100,
+    tolerance = 1e-8
+  )
+
+  # Multi-arm Williams crossover (2 test formulations): arm columns match lmer
+  # and lmer is fit only once per endpoint.
+  d_will <- generate_be_williams()
+  r_will_lmer <- be_assess(d_will, "treatment", "R", "auclast", regulator = "ABE", model_type = "lmer")
+  real_fit_single <- be_fit_model_single
+  call_state <- new.env(parent = emptyenv())
+  call_state$n_lmer <- 0L
+  spy <- purrr::partial(
+    be_counting_fit_single,
+    call_state = call_state,
+    real_fit_single = real_fit_single
+  )
+  local_mocked_bindings(be_fit_model_single = spy)
+  r_will_anova <- be_assess(d_will, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova")
+  expect_identical(call_state$n_lmer, 1L)
+  be_assert_arm_cols_equal(r_will_anova, r_will_lmer, tolerance = 1e-10, label = "williams")
+})
+
+test_that("parallel anova keeps subject-free lm arm columns and does not require lme4", {
+  skip_if_not_installed("emmeans")
+
+  d_par <- generate_be_parallel()
+  local_mocked_bindings(.be_has_package = be_mock_no_lme4)
+  res <- be_assess(d_par, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova")
+
+  expect_equal(
+    res$gm_reference,
+    c(88.675668424502, 88.675668424502),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    res$gm_reference_lower,
+    c(76.613635782032, 76.613635782032),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    res$gm_reference_upper,
+    c(102.636744624725, 102.636744624725),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    res$gm_test,
+    c(148.487092627959, 89.730065624738),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    res$gm_test_lower,
+    c(128.289261699978, 77.524609496736),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    res$gm_test_upper,
+    c(171.864865265711, 103.857145870032),
+    tolerance = 1e-8
+  )
+  expect_no_match(attr(res, "caption"), "lmerTest::lmer", fixed = TRUE)
+})
+
+test_that("crossover anova and isc stop with the lmer package errors when lme4/lmerTest/emmeans are unavailable", {
+  d_2x2 <- be_replicate_long(
+    generate_be_replicate(nsub = 16, seed = 20240501, design = "2x2"),
+    "auclast"
+  )
+  d_full <- be_replicate_long(
+    generate_be_replicate(nsub = 24, seed = 20240501, design = "full"),
+    "cmax"
+  )
+
+  local_mocked_bindings(.be_has_package = be_mock_no_lme4)
+  expect_error(
+    be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
+    class = "pknca_error_be_missing_lme4"
+  )
+  expect_error(
+    be_assess(d_full, "treatment", "R", "cmax", regulator = "FDA"),
+    class = "pknca_error_be_missing_lme4"
+  )
+
+  local_mocked_bindings(.be_has_package = be_mock_no_lmertest)
+  expect_error(
+    be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
+    class = "pknca_error_be_missing_lme4"
+  )
+
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  local_mocked_bindings(.be_has_package = be_mock_no_emmeans)
+  expect_error(
+    be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
+    class = "pknca_error_be_lmer_missing_emmeans"
+  )
+  expect_error(
+    be_assess(d_full, "treatment", "R", "cmax", regulator = "FDA"),
+    class = "pknca_error_be_lmer_missing_emmeans"
+  )
 })
