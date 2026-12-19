@@ -61,7 +61,6 @@ test_that("addProvenance records sessionInfo, datetime, and sysInfo without a ha
 
   expect_s3_class(prov, "provenance")
   expect_named(prov, c("sessionInfo", "datetime", "sysInfo"))
-  expect_false("hash" %in% names(prov))
   expect_s3_class(prov$datetime, "POSIXct")
   expect_true(
     as.numeric(difftime(Sys.time(), prov$datetime, units = "secs")) < 5
