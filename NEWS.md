@@ -1610,7 +1610,10 @@ analysis that relied on the generated intervals:
   for a calculation interval.  `pknca_parameter_table()` shows the
   classification:  the `concept` a parameter computes, its reporting `tier`,
   and the route, dosing, and sample-collection contexts it applies to.  Most of
-  it is derived from the existing registry; `add.interval.col()` gains a `tier`
+  it is derived from the existing registry (for routes, parameters descending
+  from `c0` or another bolus-only seed apply only to `"iv_bolus"`, even when
+  they also use a dose duration, while other parameters needing a dose duration
+  apply to every intravenous route); `add.interval.col()` gains a `tier`
   argument and a `selection` argument for the few cases that cannot be derived.
   A parameter's concept is declared on its calculation function with
   `pknca_concept()`, so a parameter added by another package can carry one too.
