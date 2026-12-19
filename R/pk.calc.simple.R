@@ -1472,7 +1472,7 @@ add.interval.col("mrt.sparse.last",
                  pptest_cdisc = "MRT (for sparse data, AUClast)")
 
 
-#' @describeIn pk.calc.mrt MRT for an IV infusion
+#' @describeIn pk.calc.mrt MRT for an IV infusion or IV bolus
 #' @export
 pk.calc.mrt.iv <- function(auc, aumc, duration.dose, dose = NULL, time.dose = NULL) {
   mit <- pk_mean_input_time(dose, time.dose, duration.dose)
@@ -1542,6 +1542,15 @@ add.interval.col("mrt.iv.inf.obs", historical_names = "mrt.iv.obs",
                  desc="IV MRT, AUCinf,obs/AUMCinf,obs",
                  formalsmap=list(auc="aucinf.obs", aumc="aumcinf.obs"),
                  depends=c("aucinf.obs", "aumcinf.obs"),
+                 by_route = list(
+                   iv_bolus = list(
+                     formalsmap = list(
+                       auc = "aucivinf.obs",
+                       aumc = "aumcivinf.obs"
+                     ),
+                     depends = c("aucivinf.obs", "aumcivinf.obs")
+                   )
+                 ),
                  pptestcd_cdisc="MRTIBIFO",
                  pptest_cdisc="MRT Intravasc Infinity Obs",
                  formula="$MRT_{\\text{iv,obs}} = \\frac{AUMC_{\\infty,\\text{obs}}}{AUC_{\\infty,\\text{obs}}} - \\text{MIT}$")
@@ -1554,6 +1563,15 @@ add.interval.col("mrt.iv.inf.pred", historical_names = "mrt.iv.pred",
                  desc="IV MRT, AUCinf,pred/AUMCinf,pred",
                  formalsmap=list(auc="aucinf.pred", aumc="aumcinf.pred"),
                  depends=c("aucinf.pred", "aumcinf.pred"),
+                 by_route = list(
+                   iv_bolus = list(
+                     formalsmap = list(
+                       auc = "aucivinf.pred",
+                       aumc = "aumcivinf.pred"
+                     ),
+                     depends = c("aucivinf.pred", "aumcivinf.pred")
+                   )
+                 ),
                  pptestcd_cdisc="MRTIBIFP",
                  pptest_cdisc="MRT Intravasc Infinity Pred",
                  formula="$MRT_{\\text{iv,pred}} = \\frac{AUMC_{\\infty,\\text{pred}}}{AUC_{\\infty,\\text{pred}}} - \\text{MIT}$")
@@ -1566,6 +1584,15 @@ add.interval.col("mrt.iv.last",
                  desc="IV MRT, AUClast/AUMClast",
                  formalsmap=list(auc="auclast", aumc="aumclast"),
                  depends=c("auclast", "aumclast"),
+                 by_route = list(
+                   iv_bolus = list(
+                     formalsmap = list(
+                       auc = "aucivlast",
+                       aumc = "aumcivlast"
+                     ),
+                     depends = c("aucivlast", "aumcivlast")
+                   )
+                 ),
                  pptestcd_cdisc="MRTIBLST",
                  pptest_cdisc="MRT Intravasc to Last Nonzero Conc",
                  formula="$MRT_{\\text{iv,last}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$")
@@ -1722,7 +1749,7 @@ add.interval.col("mrt.md.inf.pred", historical_names = "mrt.md.pred",
 
 
 #' @describeIn pk.calc.mrt MRT for steady-state multiple-dose data with linear
-#'   (time-invariant) kinetics given as an IV infusion
+#'   (time-invariant) kinetics given as an IV infusion or IV bolus
 #'
 #' @details mrt.ivmd is mrt.md less the mean input time, the same correction
 #'   that mrt.iv applies to the single-dose MRT (half of the infusion duration
@@ -1774,6 +1801,18 @@ add.interval.col("mrt.ivmd.inf.obs", historical_names = "mrt.ivmd.obs",
                    aucinf = "aucinf.obs"
                  ),
                  depends = c("aucint.inf.obs", "aumcint.inf.obs", "aucinf.obs"),
+                 by_route = list(
+                   iv_bolus = list(
+                     formalsmap = list(
+                       auctau = "aucivint.inf.obs",
+                       aumctau = "aumcivint.inf.obs",
+                       aucinf = "aucivinf.obs"
+                     ),
+                     depends = c(
+                       "aucivint.inf.obs", "aumcivint.inf.obs", "aucivinf.obs"
+                     )
+                   )
+                 ),
                  pptestcd_cdisc="MRTMO",
                  pptest_cdisc="MRT (IV infusion, MD, AUCinf,obs)",
                  formula = paste0(
@@ -1799,6 +1838,19 @@ add.interval.col("mrt.ivmd.inf.pred", historical_names = "mrt.ivmd.pred",
                  ),
                  depends = c(
                    "aucint.inf.pred", "aumcint.inf.pred", "aucinf.pred"
+                 ),
+                 by_route = list(
+                   iv_bolus = list(
+                     formalsmap = list(
+                       auctau = "aucivint.inf.pred",
+                       aumctau = "aumcivint.inf.pred",
+                       aucinf = "aucivinf.pred"
+                     ),
+                     depends = c(
+                       "aucivint.inf.pred", "aumcivint.inf.pred",
+                       "aucivinf.pred"
+                     )
+                   )
                  ),
                  pptestcd_cdisc="MRTMP",
                  pptest_cdisc="MRT (IV infusion, MD, AUCinf,pred)",
@@ -1954,8 +2006,9 @@ add.interval.col("vz.iv.inf.obs", historical_names = "vz.iv.obs",
                  desc = "IV Vz, observed AUCinf",
                  formalsmap = list(cl = "cl.iv.inf.obs"),
                  depends = c("cl.iv.inf.obs", "lambda.z"),
-                 pptestcd_cdisc = "VZVO",
-                 pptest_cdisc = "Vz (for IV dosing, AUCinf,obs)",
+                 # Shares the plain intravascular vz.inf.obs CDISC code
+                 pptestcd_cdisc = "VZO",
+                 pptest_cdisc = "Vz Obs",
                  formula = "$V_{z,\\text{iv,obs}} = \\frac{CL_{\\text{iv,obs}}}{\\lambda_z}$")
 
 add.interval.col("vz.iv.inf.pred", historical_names = "vz.iv.pred",
@@ -1966,8 +2019,9 @@ add.interval.col("vz.iv.inf.pred", historical_names = "vz.iv.pred",
                  desc = "IV Vz, predicted AUCinf",
                  formalsmap = list(cl = "cl.iv.inf.pred"),
                  depends = c("cl.iv.inf.pred", "lambda.z"),
-                 pptestcd_cdisc = "VZVP",
-                 pptest_cdisc = "Vz (for IV dosing, AUCinf,pred)",
+                 # Shares the plain intravascular vz.inf.pred CDISC code
+                 pptestcd_cdisc = "VZP",
+                 pptest_cdisc = "Vz Pred",
                  formula = "$V_{z,\\text{iv,pred}} = \\frac{CL_{\\text{iv,pred}}}{\\lambda_z}$")
 
 add.interval.col("vz.ivint.all",
@@ -2098,6 +2152,15 @@ add.interval.col("vss.iv.inf.obs", historical_names = "vss.iv.obs",
                  desc="IV Vss, observed Clast",
                  formalsmap=list(cl="cl.inf.obs", mrt="mrt.iv.inf.obs"),
                  depends=c("cl.inf.obs", "mrt.iv.inf.obs"),
+                 by_route = list(
+                   iv_bolus = list(
+                     formalsmap = list(
+                       cl = "cl.iv.inf.obs",
+                       mrt = "mrt.iv.inf.obs"
+                     ),
+                     depends = c("cl.iv.inf.obs", "mrt.iv.inf.obs")
+                   )
+                 ),
                  pptestcd_cdisc="VSSIVO",
                  pptest_cdisc="Vss (for IV dosing, based on AUCinf,obs)",
                  formula="$V_{ss,\\text{iv,obs}} = CL_{\\text{obs}} \\cdot MRT_{\\text{iv,obs}}$")
@@ -2110,6 +2173,15 @@ add.interval.col("vss.iv.inf.pred", historical_names = "vss.iv.pred",
                  desc="IV Vss, predicted Clast",
                  formalsmap=list(cl="cl.inf.pred", mrt="mrt.iv.inf.pred"),
                  depends=c("cl.inf.pred", "mrt.iv.inf.pred"),
+                 by_route = list(
+                   iv_bolus = list(
+                     formalsmap = list(
+                       cl = "cl.iv.inf.pred",
+                       mrt = "mrt.iv.inf.pred"
+                     ),
+                     depends = c("cl.iv.inf.pred", "mrt.iv.inf.pred")
+                   )
+                 ),
                  pptestcd_cdisc="VSSIVP",
                  pptest_cdisc="Vss (for IV dosing, AUCinf,pred)",
                  formula="$V_{ss,\\text{iv,pred}} = CL_{\\text{pred}} \\cdot MRT_{\\text{iv,pred}}$")
@@ -2122,6 +2194,15 @@ add.interval.col("vss.iv.last",
                  desc="IV Vss, calc from AUClast",
                  formalsmap=list(cl="cl.last", mrt="mrt.iv.last"),
                  depends=c("cl.last", "mrt.iv.last"),
+                 by_route = list(
+                   iv_bolus = list(
+                     formalsmap = list(
+                       cl = "cl.iv.last",
+                       mrt = "mrt.iv.last"
+                     ),
+                     depends = c("cl.iv.last", "mrt.iv.last")
+                   )
+                 ),
                  pptestcd_cdisc="VSSIVLST",
                  pptest_cdisc="Vss (for IV dosing, based on AUClast)",
                  formula="$V_{ss,\\text{iv,last}} = CL_{\\text{last}} \\cdot MRT_{\\text{iv,last}}$")
@@ -2172,6 +2253,15 @@ add.interval.col("vss.ivmd.inf.obs", historical_names = "vss.ivmd.obs",
                    cl = "cl.int.inf.obs", mrt = "mrt.ivmd.inf.obs"
                  ),
                  depends = c("cl.int.inf.obs", "mrt.ivmd.inf.obs"),
+                 by_route = list(
+                   iv_bolus = list(
+                     formalsmap = list(
+                       cl = "cl.ivint.inf.obs",
+                       mrt = "mrt.ivmd.inf.obs"
+                     ),
+                     depends = c("cl.ivint.inf.obs", "mrt.ivmd.inf.obs")
+                   )
+                 ),
                  pptestcd_cdisc="VSSMO",
                  pptest_cdisc="Vss (IV infusion, MD, AUCinf,obs)",
                  formula = paste0(
@@ -2190,6 +2280,15 @@ add.interval.col("vss.ivmd.inf.pred", historical_names = "vss.ivmd.pred",
                    cl = "cl.int.inf.pred", mrt = "mrt.ivmd.inf.pred"
                  ),
                  depends = c("cl.int.inf.pred", "mrt.ivmd.inf.pred"),
+                 by_route = list(
+                   iv_bolus = list(
+                     formalsmap = list(
+                       cl = "cl.ivint.inf.pred",
+                       mrt = "mrt.ivmd.inf.pred"
+                     ),
+                     depends = c("cl.ivint.inf.pred", "mrt.ivmd.inf.pred")
+                   )
+                 ),
                  pptestcd_cdisc="VSSMP",
                  pptest_cdisc="Vss (IV infusion, MD, AUCinf,pred)",
                  formula = paste0(

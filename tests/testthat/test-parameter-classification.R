@@ -498,15 +498,32 @@ test_that("classify_routes() keeps C0-based duration parameters bolus-only and p
   }
 })
 
-test_that("every parameter descending from c0 is bolus-only unless it declares otherwise", {
+test_that("every parameter descending from c0 on a non-bolus route is bolus-only unless it declares otherwise", {
   all_intervals <- get.interval.cols()
   routes <- PKNCA:::classify_routes(all_intervals)
-  from_c0 <- intersect(get.parameter.deps("c0"), names(routes))
-  expect_gt(length(from_c0), 0L)
-  for (p in from_c0) {
+  from_c0_inf <- intersect(
+    PKNCA:::parameter_deps_for_route("c0", route = "iv_infusion"),
+    names(routes)
+  )
+  expect_gt(length(from_c0_inf), 0L)
+  for (p in from_c0_inf) {
     declared <- all_intervals[[p]]$selection$route
     expected <- if (is.null(declared)) "iv_bolus" else declared
     expect_equal(routes[[p]], expected, info = p)
+  }
+  # Parameters descending from c0 only through a by_route$iv_bolus override
+  # stay on all IV routes
+  all_iv <- c("iv_bolus", "iv_infusion", "iv_continuous_infusion")
+  bolus_only_override <- setdiff(
+    intersect(get.parameter.deps("c0"), names(routes)),
+    from_c0_inf
+  )
+  expect_true(all(c(
+    "mrt.iv.inf.obs", "vss.iv.inf.obs", "kel.iv.inf.obs",
+    "thalf.eff.iv.inf.obs", "mrt.ivmd.inf.obs", "vss.ivmd.inf.obs"
+  ) %in% bolus_only_override))
+  for (p in bolus_only_override) {
+    expect_equal(routes[[p]], all_iv, info = p)
   }
 })
 
@@ -560,11 +577,16 @@ test_that("the bolus-only set is exactly what back-extrapolation reaches", {
       vapply(classification$route, identical, TRUE, y = "iv_bolus")
     ]
   # The c0 parameter, and the IV interval AUCs and AUMCs that back-extrapolate
-  # C0 of the dose that starts the interval themselves
+  # C0 of the dose that starts the interval themselves (evaluated on a
+  # non-bolus route so parameters that use C0 only via by_route$iv_bolus stay
+  # on all IV routes)
   seeds <- c("c0", "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred",
              "aumcivint.last", "aumcivint.all", "aumcivint.inf.obs", "aumcivint.inf.pred")
   from_back_extrapolation <-
-    intersect(unique(unlist(lapply(seeds, get.parameter.deps))), names(classification$route))
+    intersect(
+      unique(unlist(lapply(seeds, PKNCA:::parameter_deps_for_route, route = "iv_infusion"))),
+      names(classification$route)
+    )
   expect_equal(sort(bolus_only), sort(from_back_extrapolation))
   bolus_only_current <- setdiff(bolus_only, names(parameter_renames()))
   expect_length(bolus_only_current, 109L)

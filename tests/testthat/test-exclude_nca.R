@@ -176,6 +176,66 @@ test_that("exclude_nca_max.aucinf.pext judges the IV bolus AUCs by aucivpext alo
   expect_equal(unique(df_excl$exclude[!is.na(df_excl$exclude)]), "aucpext > 60")
 })
 
+test_that("exclude_nca_max.aucinf.pext judges route-switching IV MRT/Vss by aucpext for infusions and aucivpext for boluses", {
+  # Short IV infusion profile where aucpext.inf.obs > 20%
+  d_inf <- data.frame(
+    id = 1,
+    time = c(0, 0.5, 1, 2, 3, 4),
+    conc = c(0, 40, 80, 72, 62, 48)
+  )
+  o_data_inf <- PKNCAdata(
+    PKNCAconc(d_inf, conc ~ time | id),
+    PKNCAdose(
+      data.frame(id = 1, time = 0, dose = 100, dur = 1), dose ~ time | id,
+      route = "intravascular", duration = "dur"
+    ),
+    intervals = data.frame(
+      start = 0, end = Inf,
+      aucpext.inf.obs = TRUE, mrt.iv.inf.obs = TRUE, vss.iv.inf.obs = TRUE
+    )
+  )
+  res_inf <- pk.nca(o_data_inf)
+  df_inf_excl <- as.data.frame(
+    exclude(res_inf, FUN = exclude_nca_max.aucinf.pext(20))
+  )
+  exc_inf <- stats::setNames(df_inf_excl$exclude, df_inf_excl$PPTESTCD)
+  expect_equal(exc_inf[["mrt.iv.inf.obs"]], "aucpext > 20")
+  expect_equal(exc_inf[["vss.iv.inf.obs"]], "aucpext > 20")
+
+  # Bolus with both aucpext.inf.obs (> 60%) and aucivpext.inf.obs (< 60%):
+  # route-switching mrt.iv.inf.obs and vss.iv.inf.obs are judged by aucivpext alone
+  o_data_bolus <- PKNCAdata(
+    PKNCAconc(
+      data.frame(id = 1, time = c(0, 0.25, 0.5, 1, 2), conc = c(0, 80, 72, 62, 48)),
+      conc ~ time | id
+    ),
+    PKNCAdose(
+      data.frame(id = 1, time = 0, dose = 100), dose ~ time | id,
+      route = "intravascular", duration = 0
+    ),
+    intervals = data.frame(
+      start = 0, end = Inf,
+      aucpext.inf.obs = TRUE, aucivpext.inf.obs = TRUE,
+      mrt.iv.inf.obs = TRUE, vss.iv.inf.obs = TRUE
+    )
+  )
+  res_bolus <- pk.nca(o_data_bolus)
+  df_bolus_excl <- as.data.frame(
+    exclude(res_bolus, FUN = exclude_nca_max.aucinf.pext(60))
+  )
+  exc_bolus <- stats::setNames(df_bolus_excl$exclude, df_bolus_excl$PPTESTCD)
+  expect_equal(exc_bolus[["aucpext.inf.obs"]], "aucpext > 60")
+  expect_true(is.na(exc_bolus[["mrt.iv.inf.obs"]]))
+  expect_true(is.na(exc_bolus[["vss.iv.inf.obs"]]))
+
+  df_bolus_excl20 <- as.data.frame(
+    exclude(res_bolus, FUN = exclude_nca_max.aucinf.pext(20))
+  )
+  exc_bolus20 <- stats::setNames(df_bolus_excl20$exclude, df_bolus_excl20$PPTESTCD)
+  expect_equal(exc_bolus20[["mrt.iv.inf.obs"]], "aucivpext > 20")
+  expect_equal(exc_bolus20[["vss.iv.inf.obs"]], "aucivpext > 20")
+})
+
 test_that("exclude_nca_count_conc_measured", {
   my_conc <- PKNCAconc(data.frame(conc=c(1.1^(c(3:0, -Inf)), 1.1), time=0:5, subject = 1), conc~time|subject)
   my_data <- PKNCAdata(my_conc, intervals=data.frame(start=0, end=Inf, aucinf.obs=TRUE, aucpext.inf.obs=TRUE, count.conc.measured = TRUE))

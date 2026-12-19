@@ -347,35 +347,50 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
   }
   # Exclude for both obs and pred, on the plain and IV bolus bases.  The IV
   # bolus AUCs are built on the plain ones, so the plain percent extrapolated
-  # does not exclude them:  `aucivpext.inf.*` judges them.
+  # does not exclude them:  `aucivpext.inf.*` judges them.  Route-switching
+  # parameters (such as mrt.iv.* and vss.iv.*) are judged by `aucivpext.inf.*`
+  # when the C0 basis is present and by `aucpext.inf.*` otherwise.
+  plain_obs_deps <- exclude_nca_plain_aucinf_deps("aucinf.obs", "aucivinf.obs")
+  plain_pred_deps <-
+    exclude_nca_plain_aucinf_deps("aucinf.pred", "aucivinf.pred")
+  iv_obs_deps <- get.parameter.deps("aucivinf.obs")
+  iv_pred_deps <- get.parameter.deps("aucivinf.pred")
+  dual_obs <- intersect(plain_obs_deps, iv_obs_deps)
+  dual_pred <- intersect(plain_pred_deps, iv_pred_deps)
   exc_obs <-
     exclude_nca_by_param(
       parameter = "aucpext.inf.obs",
       max_thr = max.aucinf.pext,
-      affected_parameters =
-        exclude_nca_plain_aucinf_deps("aucinf.obs", "aucivinf.obs")
+      affected_parameters = plain_obs_deps
     )
   exc_pred <-
     exclude_nca_by_param(
       parameter = "aucpext.inf.pred",
       max_thr = max.aucinf.pext,
-      affected_parameters =
-        exclude_nca_plain_aucinf_deps("aucinf.pred", "aucivinf.pred")
+      affected_parameters = plain_pred_deps
     )
   exc_iv_obs <-
     exclude_nca_by_param(
       parameter = "aucivpext.inf.obs",
       max_thr = max.aucinf.pext,
-      affected_parameters = get.parameter.deps("aucivinf.obs")
+      affected_parameters = iv_obs_deps
     )
   exc_iv_pred <-
     exclude_nca_by_param(
       parameter = "aucivpext.inf.pred",
       max_thr = max.aucinf.pext,
-      affected_parameters = get.parameter.deps("aucivinf.pred")
+      affected_parameters = iv_pred_deps
     )
   ret_fun <- function(x, ...) {
-    res_plain <- dplyr::coalesce(exc_obs(x, ...), exc_pred(x, ...))
+    res_obs <- exc_obs(x, ...)
+    if (any(x$PPTESTCD %in% c("aucivinf.obs", "aucivpext.inf.obs"))) {
+      res_obs[x$PPTESTCD %in% dual_obs] <- NA_character_
+    }
+    res_pred <- exc_pred(x, ...)
+    if (any(x$PPTESTCD %in% c("aucivinf.pred", "aucivpext.inf.pred"))) {
+      res_pred[x$PPTESTCD %in% dual_pred] <- NA_character_
+    }
+    res_plain <- dplyr::coalesce(res_obs, res_pred)
     if (any(!is.na(res_plain))) {
       res_plain[!is.na(res_plain)] <- sprintf("aucpext > %g", max.aucinf.pext)
     }

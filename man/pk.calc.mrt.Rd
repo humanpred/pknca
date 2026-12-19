@@ -108,13 +108,13 @@ everything derived from it are high by the mean input time.
 }
 \section{Functions}{
 \itemize{
-\item \code{pk.calc.mrt.iv()}: MRT for an IV infusion
+\item \code{pk.calc.mrt.iv()}: MRT for an IV infusion or IV bolus
 
 \item \code{pk.calc.mrt.md()}: MRT for steady-state multiple-dose data with linear
 (time-invariant) kinetics
 
 \item \code{pk.calc.mrt.md.iv()}: MRT for steady-state multiple-dose data with linear
-(time-invariant) kinetics given as an IV infusion
+(time-invariant) kinetics given as an IV infusion or IV bolus
 
 }}
 \concept{Mean residence time}

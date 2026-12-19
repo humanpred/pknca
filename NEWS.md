@@ -12,7 +12,9 @@ the dosing including dose amount and route.
   `mrt.ivmd.inf.obs`, `mrt.ivmd.inf.pred`, `vss.md.inf.obs`,
   `vss.md.inf.pred`, `vss.ivmd.inf.obs`, `vss.ivmd.inf.pred`, and their
   historical aliases) now use the interval AUC, AUMC, and clearance over the
-  dosing interval (`aucint.inf.*`, `aumcint.inf.*`, and `cl.int.inf.*`)
+  dosing interval (`aucint.inf.*`, `aumcint.inf.*`, and `cl.int.inf.*`, or the
+  C0-back-extrapolated `aucivint.inf.*`, `aumcivint.inf.*`, `aucivinf.*`, and
+  `cl.ivint.inf.*` for an IV bolus in `mrt.ivmd.*` and `vss.ivmd.*`)
   instead of `auclast`, `aumclast`, and `cl.last`.  When the last measurable
   sample precedes the end of the interval (`tlast < tau`), values change
   because `auctau` and `aumctau` are extrapolated to the end of the interval,
@@ -840,7 +842,11 @@ analysis that relied on the generated intervals:
   `pknca_routes()`.  `pk.nca()`, `pknca_interval_table()`, route
   classification, and interval consistency checks resolve each parameter's
   inputs for the interval's route, so only the dependencies needed for that
-  route are calculated and reported.
+  route are calculated and reported.  `mrt.iv.{last,inf.obs,inf.pred}`,
+  `vss.iv.{last,inf.obs,inf.pred}`, `mrt.ivmd.*`, and `vss.ivmd.*` use
+  `by_route$iv_bolus` so IV boluses compute MRT and Vss on the
+  C0-back-extrapolated basis (needing no `t = 0` sample and not integrating a
+  predose zero row) while infusions keep the plain basis.
 
 * New parameters `aucivpext.inf.obs` (common tier) and `aucivpext.inf.pred`
   give the percent of the AUC extrapolated after Tlast for an IV bolus, on
@@ -1281,8 +1287,12 @@ analysis that relied on the generated intervals:
     CDISC PKPARMCD code and a `pptest_cdisc` matching its decode text exactly,
     except three that have no CDISC PP parameter code at all (`count.conc`,
     `cl.int.inf.obs`, and `cl.ivint.inf.obs`); see their `add.interval.col()`
-    registrations.  The C0-back-extrapolated IV bolus parameters share the
-    CDISC codes of their plain counterparts, except `cl.ivint.inf.obs`.  The
+    registrations.  The C0-back-extrapolated IV bolus parameters (`auciv*`,
+    `aumciv*`, `aucivpext.inf.*`, `cl.iv.inf.*`, and `vz.iv.inf.*`) share the
+    CDISC codes of their plain counterparts wherever those are real CT codes
+    (`AUCLST`, `AUCALL`, `AUCIFO`, `AUCIFP`, `AUCINT`, `AUCPEO`, `AUCPEP`,
+    `AUMCLST`, `AUMCIFO`, `AUMCIFP`, `CLO`, `CLP`, `VZO`, and `VZP`), while
+    `cl.ivint.inf.obs` keeps a sponsor code like `cl.int.inf.obs`.  The
     percent back-extrapolated `aucivpbext.inf.obs` and `aucivpbext.inf.pred`
     are `AUCPBEO` and `AUCPBEP`.  CDISC
     has one "AUC from T1 to T2" code regardless of the extrapolation basis, and
@@ -1660,8 +1670,9 @@ analysis that relied on the generated intervals:
   and what was collected.  Given only a start, an end, `dosing`, and `route` it
   chooses the parameters usually reported for that context, the AUC they are
   built on (the C0-back-extrapolated `auciv*`/`aucivint.*` family and its
-  `cl.iv.*`, `cl.ivint.*`, `vz.iv.*`, `vz.ivint.*`, `vss.ivint.*`,
-  `aucivpext.*`, and `aucivpbext.*` derivatives for `route = "iv_bolus"`, and
+  `cl.iv.*`, `cl.ivint.*`, `vz.iv.*`, `vz.ivint.*`, `mrt.iv.*`, `vss.iv.*`,
+  `mrt.ivint.*`, `vss.ivint.*`, `mrt.ivmd.*`, `vss.ivmd.*`, `aucivpext.*`, and
+  `aucivpbext.*` derivatives for `route = "iv_bolus"`, and
   the plain family for infusions and extravascular routes), and the imputation
   to calculate them from, and it keeps a parameter out of the imputation when
   the imputed value would become the answer.  `pknca_presets()` gives named

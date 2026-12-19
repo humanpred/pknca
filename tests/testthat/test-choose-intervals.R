@@ -909,6 +909,41 @@ test_that("governing_route resolves bolus, infusion, continuous infusion, and de
     class = "pknca_warning_multiple_dose_routes"
   )
   expect_equal(tied_route, "iv_bolus")
+  # Loading bolus plus maintenance infusion inside [start, end) is an infusion
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 2),
+      time.dose = c(0, 2),
+      start = 0,
+      end = Inf,
+      last_sample_time = 24
+    ),
+    "iv_infusion"
+  )
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 24),
+      time.dose = c(0, 0),
+      start = 0,
+      end = 24,
+      last_sample_time = 24
+    ),
+    "iv_continuous_infusion"
+  )
+  # An infusion starting at `end` belongs to the next interval, not [start, end)
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 2),
+      time.dose = c(0, 24),
+      start = 0,
+      end = 24,
+      last_sample_time = 24
+    ),
+    "iv_bolus"
+  )
 })
 
 test_that("auto-generated intervals use each governing dose's recorded route in a mixed-route group", {

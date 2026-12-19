@@ -421,7 +421,7 @@ test_that("pk.calc.all with duration.conc required", {
                                            mrt.iv.last=TRUE))
   myresult <- pk.nca(mydata)
   expect_equal(myresult$result$PPORRES[myresult$result$PPTESTCD %in% "mrt.iv.last"],
-               c(10.41263, 10.17515),
+               c(10.14837, 9.92487),
                tolerance=1e-5,
                info="duration.conc is used when requested")
 })
