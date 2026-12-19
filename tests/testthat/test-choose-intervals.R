@@ -2183,3 +2183,246 @@ test_that("concentrations given for dense sampling are checked when used", {
     choose.auc.intervals(c(0, 1, 2, 24), c(0, 24, 48))
   )
 })
+
+# Parameter columns set to TRUE on one row of an interval specification
+true_interval_params <- function(intervals, row) {
+  pcols <- interval_param_cols(intervals)
+  keep <- vapply(
+    X = intervals[row, pcols, drop = FALSE],
+    FUN = isTRUE,
+    FUN.VALUE = logical(1)
+  )
+  sort(pcols[keep])
+}
+
+test_that("regimen-change intervals keep all imputation-split rows for iv_bolus", {
+  td <- c(0, 24, 48, 72, 84, 96, 108, 120)
+  tc <- c(
+    0, 23.9, 24, 47.9, 48, 71.9, 72, 83.9, 84, 95.9, 96,
+    107.9, 108, 119.9, 120, 121, 122, 124
+  )
+  expect_warning(
+    ret_iv <- choose.auc.intervals(tc, td, route = "iv_bolus"),
+    regexp = "Intervals chosen: 0 to 24; 48 to 72; 120 to Inf$",
+    class = "pknca_warning_intervals_by_segment"
+  )
+  expect_equal(ret_iv$start, c(0, 0, 48, 48, 120, 120))
+  expect_equal(ret_iv$end, c(24, 24, 72, 72, Inf, Inf))
+  expect_equal(
+    ret_iv$impute,
+    c(
+      NA_character_, "start_predose_conc0",
+      NA_character_, "start_predose",
+      NA_character_, "start_predose_conc0"
+    )
+  )
+  expect_equal(true_interval_params(ret_iv, 1L), "c0")
+  expect_equal(
+    true_interval_params(ret_iv, 2L),
+    sort(c("cmax", "tmax", "count.conc", "aucivint.inf.obs"))
+  )
+  expect_equal(true_interval_params(ret_iv, 3L), "c0")
+  expect_equal(
+    true_interval_params(ret_iv, 4L),
+    sort(c(
+      "cmax", "tmax", "ctrough", "count.conc", "half.life",
+      "aucivint.inf.obs", "cl.ivint.inf.obs"
+    ))
+  )
+  expect_equal(true_interval_params(ret_iv, 5L), "c0")
+  expect_equal(
+    true_interval_params(ret_iv, 6L),
+    sort(c(
+      "cmax", "tmax", "count.conc", "aucivlast", "half.life",
+      "aucivinf.obs", "aucivpbext.inf.obs", "aucivpext.inf.obs",
+      "cl.iv.inf.obs"
+    ))
+  )
+  expect_equal(
+    ret_iv[1:2, , drop = FALSE],
+    pknca_interval_table(0, 24, dosing = "first_dose", route = "iv_bolus"),
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    ret_iv[3:4, , drop = FALSE],
+    pknca_interval_table(48, 72, dosing = "steady_state", route = "iv_bolus"),
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    ret_iv[5:6, , drop = FALSE],
+    pknca_interval_table(120, Inf, dosing = "single", route = "iv_bolus"),
+    ignore_attr = "row.names"
+  )
+
+  # Extravascular version is unchanged
+  expect_warning(
+    ret_ev <- choose.auc.intervals(tc, td, route = "extravascular"),
+    regexp = "Intervals chosen: 0 to 24; 48 to 72; 120 to Inf$",
+    class = "pknca_warning_intervals_by_segment"
+  )
+  expect_equal(ret_ev$start, c(0, 48, 120))
+  expect_equal(ret_ev$end, c(24, 72, Inf))
+  expect_equal(
+    ret_ev$impute,
+    c("start_predose_conc0", "start_predose", "start_predose_conc0")
+  )
+  expect_equal(
+    ret_ev[1, , drop = FALSE],
+    pknca_interval_table(0, 24, dosing = "first_dose", route = "extravascular"),
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    ret_ev[2, , drop = FALSE],
+    pknca_interval_table(48, 72, dosing = "steady_state", route = "extravascular"),
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    ret_ev[3, , drop = FALSE],
+    pknca_interval_table(120, Inf, dosing = "single", route = "extravascular"),
+    ignore_attr = "row.names"
+  )
+})
+
+test_that("regimen-change steady-state interval supersedes coinciding dosing interval for iv_bolus and extravascular", {
+  dense <- c(0.5, 1, 2, 4, 8)
+  doses <- c(0, 24, 48, 72, 84, 96, 108, 120)
+  conc <- sort(unique(c(doses, dense, 48 + dense, 120 + c(dense, 12, 24, 36))))
+
+  # Extravascular: 48-72 is one steady-state row (not duplicated with start_cmin)
+  expect_warning(
+    ret_ev <- choose.auc.intervals(conc, doses, route = "extravascular"),
+    regexp = "Intervals chosen: 0 to 24; 48 to 72; 120 to 132; 120 to Inf$",
+    class = "pknca_warning_intervals_by_segment"
+  )
+  expect_equal(ret_ev$start, c(0, 48, 120, 120))
+  expect_equal(ret_ev$end, c(24, 72, 132, Inf))
+  expect_equal(
+    ret_ev$impute,
+    c("start_predose_conc0", "start_predose", "start_predose", NA_character_)
+  )
+  expect_equal(ret_ev$cl.int.inf.obs, c(FALSE, TRUE, TRUE, FALSE))
+
+  # IV bolus: 48-72 has its two steady-state rows (c0 and start_predose), not
+  # a duplicate start_cmin row and without dropping c0
+  expect_warning(
+    ret_iv <- choose.auc.intervals(conc, doses, route = "iv_bolus"),
+    regexp = "Intervals chosen: 0 to 24; 48 to 72; 120 to 132; 120 to Inf$",
+    class = "pknca_warning_intervals_by_segment"
+  )
+  expect_equal(ret_iv$start, c(0, 0, 48, 48, 120, 120, 120))
+  expect_equal(ret_iv$end, c(24, 24, 72, 72, 132, 132, Inf))
+  expect_equal(
+    ret_iv$impute,
+    c(
+      NA_character_, "start_predose_conc0",
+      NA_character_, "start_predose",
+      NA_character_, "start_predose",
+      NA_character_
+    )
+  )
+  expect_equal(
+    ret_iv[3:4, , drop = FALSE],
+    pknca_interval_table(48, 72, dosing = "steady_state", route = "iv_bolus"),
+    ignore_attr = "row.names"
+  )
+  expect_equal(true_interval_params(ret_iv, 7L), "half.life")
+
+  # Washout between doses in the segment path keeps both IV bolus rows
+  tc_washout <- c(
+    0, 1, 2, 3, 24, 47.9, 48, 71.9, 72, 83.9, 84, 95.9, 96,
+    107.9, 108, 119.9, 120, 121, 122, 124
+  )
+  expect_warning(
+    ret_wash <- choose.auc.intervals(tc_washout, doses, route = "iv_bolus"),
+    class = "pknca_warning_intervals_by_segment"
+  )
+  expect_equal(
+    ret_wash[ret_wash$start == 0 & ret_wash$end == 24, , drop = FALSE],
+    pknca_interval_table(0, 24, dosing = "single", route = "iv_bolus"),
+    ignore_attr = "row.names"
+  )
+})
+
+test_that("pk.nca returns cmax and c0 for the last dose after an iv_bolus regimen change", {
+  td <- c(0, 24, 48, 72, 84, 96, 108, 120)
+  tc <- c(
+    0, 23.9, 24, 47.9, 48, 71.9, 72, 83.9, 84, 95.9, 96,
+    107.9, 108, 119.9, 120, 121, 122, 124
+  )
+  conc_vals <- c(
+    0, 2.5, 2, 2.5, 2, 2.5, 2, 2.5, 2, 2.5, 2,
+    2.5, 2, 2.5, 2, 80, 64, 40.96
+  )
+  d_conc <- data.frame(id = 1, time = tc, conc = conc_vals)
+  d_dose <- data.frame(id = 1, time = td, dose = 100)
+  expect_warning(
+    o_data <- PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0)
+    ),
+    class = "pknca_warning_intervals_by_segment"
+  )
+  res <- suppressWarnings(pk.nca(o_data))
+  res_df <- as.data.frame(res)
+  last_rows <- res_df[res_df$start == 120 & is.infinite(res_df$end), ]
+  cmax_val <- last_rows$PPORRES[
+    last_rows$PPTESTCD == "cmax" & last_rows$impute %in% "start_predose_conc0"
+  ]
+  c0_val <- last_rows$PPORRES[
+    last_rows$PPTESTCD == "c0" & is.na(last_rows$impute)
+  ]
+  expect_equal(cmax_val, 80)
+  expect_equal(c0_val, 100, tolerance = 1e-6)
+  sum_df <- as.data.frame(summary(res))
+  sum_last <- sum_df[sum_df$start == 120 & is.infinite(sum_df$end), ]
+  expect_equal(nrow(sum_last), 2L)
+  expect_true(all(c("c0", "cmax", "aucivlast") %in% names(sum_last)))
+})
+
+test_that("combine_segment_intervals and merge_interval_rows handle degenerate and duplicate rows", {
+  # Degenerate empty inputs
+  expect_equal(
+    combine_segment_intervals(list(), list()),
+    empty_interval_specification()
+  )
+  expect_equal(
+    combine_segment_intervals(list(list()), list(empty_interval_specification())),
+    empty_interval_specification()
+  )
+  expect_equal(
+    merge_interval_rows(empty_interval_specification()),
+    empty_interval_specification()
+  )
+  single_row <- check.interval.specification(
+    data.frame(start = 0, end = 24, cmax = TRUE)
+  )
+  expect_equal(merge_interval_rows(single_row), single_row)
+
+  # Duplicate (start, end, impute) rows OR their logical parameter requests
+  # while distinct impute rows for the same (start, end) stay separate
+  r1 <- check.interval.specification(
+    data.frame(start = 0, end = 24, c0 = TRUE, impute = NA_character_)
+  )
+  r2 <- check.interval.specification(
+    data.frame(start = 0, end = 24, half.life = TRUE, impute = NA_character_)
+  )
+  r3 <- check.interval.specification(
+    data.frame(start = 0, end = 24, cmax = TRUE, impute = "start_predose")
+  )
+  merged <- merge_interval_rows(dplyr::bind_rows(r1, r2, r3))
+  expect_equal(nrow(merged), 2L)
+  expect_equal(merged$impute, c(NA_character_, "start_predose"))
+  expect_equal(true_interval_params(merged, 1L), c("c0", "half.life"))
+  expect_equal(true_interval_params(merged, 2L), "cmax")
+
+  # combine_segment_intervals merges duplicate pieces in chosen and replaces
+  # matching (start, end) pieces from between
+  b1 <- check.interval.specification(
+    data.frame(start = 0, end = 24, cmax = TRUE, impute = "start_cmin")
+  )
+  combined <- combine_segment_intervals(list(b1), list(r1, r2, r3))
+  expect_equal(nrow(combined), 2L)
+  expect_equal(combined$impute, c(NA_character_, "start_predose"))
+  expect_equal(true_interval_params(combined, 1L), c("c0", "half.life"))
+  expect_equal(true_interval_params(combined, 2L), "cmax")
+})
