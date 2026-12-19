@@ -494,19 +494,20 @@ analysis that relied on the generated intervals:
   applied none.  For dense data, the single-dose interval and the first dosing
   interval carry `start_predose_conc0`, a later dosing interval before steady
   state carries `start_cmin`, and the steady-state interval after the last dose
-  carries `start_predose`.  For a dense IV bolus, `c0` is split onto its own
-  row with no imputation on a single dose or the first dosing interval (before
-  an earlier dose, a predose concentration is not `c0`) and shares the imputed
-  row on later dosing intervals.  For a sparse design (`sparse = TRUE`), the
+  carries `start_predose`.  For a sparse design (`sparse = TRUE`), the
   single-dose interval and the first dosing interval impute `start_conc0` and
-  later dosing intervals impute nothing; an IV bolus keeps `c0` on that same
-  row.  **AUC values change
-  when no sample sits at the start of the interval**, because the concentration
-  at the start is now imputed rather than the AUC being unavailable.  For a
-  profile sampled at 0.25, 1, 2, 4, 8, and 24 hours after a dose at time 0,
-  `auclast` and `aucinf.obs` used to be `NA`, excluded with "Requesting an AUC
-  range starting (0) before the first measurement", and are now integrated from
-  0 hours with a concentration of 0 imputed there.
+  later dosing intervals impute nothing.  For an IV bolus (dense or sparse),
+  `c0` is never calculated from imputed concentrations:  whenever an interval
+  carries imputation, `c0` is split onto its own row with no imputation, and
+  `pk.nca()` also evaluates `c0` (and any parameter depending on `c0` alone)
+  from the unimputed data even when imputation is supplied via `PKNCAdata()`,
+  `interval_add_impute()`, or a hand-written `impute` column.  **AUC values
+  change when no sample sits at the start of the interval**, because the
+  concentration at the start is now imputed rather than the AUC being
+  unavailable.  For a profile sampled at 0.25, 1, 2, 4, 8, and 24 hours after a
+  dose at time 0, `auclast` and `aucinf.obs` used to be `NA`, excluded with
+  "Requesting an AUC range starting (0) before the first measurement", and are
+  now integrated from 0 hours with a concentration of 0 imputed there.
 * The default parameter sets change from PKNCA 0.12.1:
   - A single dose (`[0, Inf]`) calculates `auclast`, `cmax`, `tmax`,
     `count.conc`, `half.life`, `aucinf.obs`, `aucpext.inf.obs`, and `cl.inf.obs`

@@ -16,6 +16,7 @@ This directory contains internal design review documents for the PKNCA package. 
 | [ctrough-predose-plan.md](ctrough-predose-plan.md) | Ctrough falls back to the start of a multiple-dose interval when the end is not estimable (decided):  the decisions verbatim, which end cases fall back, the start value (sample at the dose time, half-life extrapolation, the `predose_window` option), the half-life dependency, `PPANMETH`, everything that moves from `NA`, and what the code waits for |
 | [uloq-plan.md](uloq-plan.md) | Concentrations above the upper limit of quantification:  the `uloq` argument, `Inf` as the marker, `PPULOQ`, AUCs not calculated, half-life, and compatibility (for decision) |
 | [half-life-plan.md](half-life-plan.md) | Half-life calculation decisions and the behaviour that follows from them |
+| [iv-auc-basis.md](iv-auc-basis.md) | IV bolus AUC basis and `c0` imputation decisions and the behaviour that follows from them |
 
 ## Audit Date
 
