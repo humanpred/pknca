@@ -2215,6 +2215,16 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pknca_units_table()` now wraps any non-bare unit string (including
+  whitespace-delimited or exponentiated strings such as `"ng mL-1"`,
+  `"mg kg-1"`, `"mL-1"`, and `"m2"`) in parentheses when composing derived
+  units, without double-wrapping strings that are already enclosed in outer
+  parentheses.  Previously, only strings containing `*` or `/` were wrapped, so
+  `concu = "ng mL-1"` with `doseu = "mg"` produced `"mg/ng mL-1"` for `vz.*`,
+  `vss.*`, and `volpk`, which `units` parsed as `mg/(ng*mL)` and converted to
+  `"L"` with factor `1e-9` instead of `1e3` (off by `1e12`), and
+  `doseu = "mg kg-1"` produced labels such as `"(ng/mL)/mg kg-1"`.
+
 * Sparse AUC and AUMC variance weights and point estimates
   (`pk.calc.sparse_auc()`, `pk.calc.sparse_aumc()`, `pk.calc.auclast_sparse()`,
   `pk.calc.aucall_sparse()`, `pk.calc.aucinf.obs_sparse()`,

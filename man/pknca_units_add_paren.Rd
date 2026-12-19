@@ -7,12 +7,17 @@
 pknca_units_add_paren(unit)
 }
 \arguments{
-\item{unit}{The text of the unit}
+\item{unit}{A character vector of unit strings}
 }
 \value{
-The unit with parentheses around it, if needed
+A character vector of the same length, with compound unit strings
+wrapped in parentheses and \code{NA} values preserved
 }
 \description{
-Add parentheses to a unit value, if needed
+Wraps any unit string that is not a single bare unit token (anything
+containing whitespace, \code{*}, \code{/}, \code{^}, \code{(}, \verb{)}, or a digit or sign
+following a letter, such as \code{"ng mL-1"}, \code{"mL-1"}, or \code{"m2"}), leaving
+single tokens and strings already enclosed in a matching pair of outer
+parentheses unchanged.
 }
 \keyword{Internal}

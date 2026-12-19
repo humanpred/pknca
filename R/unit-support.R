@@ -569,6 +569,8 @@ secondary_unit_sides <- function(param) {
 # One or more unit strings divided by another, in the style of the rest of the
 # table; any missing numerator or denominator gives NA_character_
 pknca_units_quotient <- function(numerator, denominator) {
+  checkmate::assert_character(numerator)
+  checkmate::assert_character(denominator)
   if (length(numerator) == 0L || length(denominator) == 0L) {
     return(character(0))
   }
@@ -1020,12 +1022,7 @@ pknca_units_table_time <- function(timeu) {
   if (useless(timeu)) {
     timeu <- NA_character_
   }
-  inverse_timeu <-
-    if (is.na(timeu)) {
-      NA_character_
-    } else {
-      sprintf("1/%s", pknca_units_add_paren(timeu))
-    }
+  inverse_timeu <- pknca_units_quotient("1", timeu)
   rbind(
     data.frame(
       PPORRESU=timeu,
@@ -1062,7 +1059,7 @@ pknca_units_table_amount_dose <- function(amountu, doseu) {
   if (useless(amountu) || useless(doseu)) {
     amount_doseu <- NA_character_
   } else {
-    amount_doseu <- sprintf("%s/%s", pknca_units_add_paren(amountu), pknca_units_add_paren(doseu))
+    amount_doseu <- pknca_units_quotient(amountu, doseu)
   }
   data.frame(
     PPORRESU=amount_doseu,
@@ -1085,8 +1082,8 @@ pknca_units_table_conc_dose <- function(concu, doseu) {
     conc_dosenorm <- NA_character_
     volume <- NA_character_
   } else {
-    conc_dosenorm <- sprintf("%s/%s", pknca_units_add_paren(concu), pknca_units_add_paren(doseu))
-    volume <- sprintf("%s/%s", pknca_units_add_paren(doseu), pknca_units_add_paren(concu))
+    conc_dosenorm <- pknca_units_quotient(concu, doseu)
+    volume <- pknca_units_quotient(doseu, concu)
   }
   rbind(
     data.frame(
@@ -1109,7 +1106,7 @@ pknca_units_table_conc_amount <- function(concu, amountu) {
   if (useless(concu) || useless(amountu)) {
     collected_volume <- NA_character_
   } else {
-    collected_volume <- sprintf("%s/%s", pknca_units_add_paren(amountu), pknca_units_add_paren(concu))
+    collected_volume <- pknca_units_quotient(amountu, concu)
   }
   data.frame(
     PPORRESU = collected_volume,
@@ -1122,8 +1119,9 @@ pknca_units_table_conc_time <- function(concu, timeu) {
     auc <- NA_character_
     aumc <- NA_character_
   } else {
-    auc <- sprintf("%s*%s", timeu, concu)
-    aumc <- sprintf("%s^2*%s", pknca_units_add_paren(timeu), concu)
+    time_part <- pknca_units_add_paren(timeu)
+    auc <- sprintf("%s*%s", time_part, concu)
+    aumc <- sprintf("%s^2*%s", time_part, concu)
   }
   rbind(
     data.frame(
@@ -1146,9 +1144,12 @@ pknca_units_table_conc_time_dose <- function(concu, timeu, doseu) {
       clearance <-
       NA_character_
   } else {
-    auc_dosenorm <- sprintf("(%s*%s)/%s", timeu, concu, pknca_units_add_paren(doseu))
-    aumc_dosenorm <- sprintf("(%s^2*%s)/%s", pknca_units_add_paren(timeu), concu, pknca_units_add_paren(doseu))
-    clearance <- sprintf("%s/(%s*%s)", pknca_units_add_paren(doseu), timeu, concu)
+    time_part <- pknca_units_add_paren(timeu)
+    auc_unit <- sprintf("%s*%s", time_part, concu)
+    aumc_unit <- sprintf("%s^2*%s", time_part, concu)
+    auc_dosenorm <- pknca_units_quotient(auc_unit, doseu)
+    aumc_dosenorm <- pknca_units_quotient(aumc_unit, doseu)
+    clearance <- pknca_units_quotient(doseu, auc_unit)
   }
   rbind(
     data.frame(
@@ -1173,7 +1174,8 @@ pknca_units_table_conc_time_amount <- function(concu, timeu, amountu) {
   if (useless(concu) || useless(timeu) || useless(amountu)) {
     renal_clearance <- NA_character_
   } else {
-    renal_clearance <- sprintf("%s/(%s*%s)", pknca_units_add_paren(amountu), timeu, concu)
+    auc_unit <- sprintf("%s*%s", pknca_units_add_paren(timeu), concu)
+    renal_clearance <- pknca_units_quotient(amountu, auc_unit)
   }
   data.frame(
     # Renal clearance units
@@ -1186,7 +1188,7 @@ pknca_units_table_time_amount <- function(timeu, amountu) {
   if (useless(timeu) || useless(amountu)) {
     time_amount <- NA_character_
   } else {
-    time_amount <- sprintf("%s/%s", pknca_units_add_paren(amountu), pknca_units_add_paren(timeu))
+    time_amount <- pknca_units_quotient(amountu, timeu)
   }
   data.frame(
     PPORRESU = time_amount,
@@ -1204,25 +1206,44 @@ pknca_units_table_time_amount <- function(timeu, amountu) {
 pknca_units_auto_conversions <- function(units, doseu, timeu, volumeu = NULL) {
   ret <- data.frame(PPORRESU = character(), PPSTRESU = character(), conversion_factor = numeric())
   weight_based <- !useless(doseu) && grepl("/kg", doseu, fixed = TRUE)
-  time_part <- if (useless(timeu)) NA_character_ else pknca_units_add_paren(timeu)
-  volume_part <- if (useless(volumeu)) NA_character_ else pknca_units_add_paren(volumeu)
-  volume_std <- choose_first(volume_part, if (weight_based) "mL" else "L")
-  renal_volume_std <- choose_first(volume_part, "L")
+  time_std <- if (useless(timeu)) NA_character_ else timeu
+  volume_raw <- if (useless(volumeu)) NA_character_ else volumeu
+  volume_std <- choose_first(volume_raw, if (weight_based) "mL" else "L")
+  renal_volume_std <- choose_first(volume_raw, "L")
+  volume_target <-
+    if (weight_based) {
+      pknca_units_quotient(volume_std, "kg")
+    } else {
+      volume_std
+    }
   clearance_std <-
-    if (is.na(time_part)) {
+    if (is.na(time_std)) {
       NA_character_
     } else if (weight_based) {
-      sprintf("%s/kg/%s", volume_std, time_part)
+      sprintf(
+        "%s/kg/%s",
+        pknca_units_add_paren(volume_std),
+        pknca_units_add_paren(time_std)
+      )
     } else {
-      sprintf("%s/%s", volume_std, time_part)
+      pknca_units_quotient(volume_std, time_std)
+    }
+  renal_clearance_std <-
+    if (is.na(time_std)) {
+      NA_character_
+    } else {
+      pknca_units_quotient(renal_volume_std, time_std)
     }
   targets <-
     data.frame(
-      unit_type = c("volume", "clearance", "renal_clearance", "collected_volume", "amount_dose"),
+      unit_type = c(
+        "volume", "clearance", "renal_clearance",
+        "collected_volume", "amount_dose"
+      ),
       PPSTRESU = c(
-        if (weight_based) sprintf("%s/kg", volume_std) else volume_std,
+        volume_target,
         clearance_std,
-        if (is.na(time_part)) NA_character_ else sprintf("%s/%s", renal_volume_std, time_part),
+        renal_clearance_std,
         renal_volume_std,
         "fraction"
       )
@@ -1314,14 +1335,52 @@ pknca_find_units_param <- function(unit_type) {
   ret
 }
 
+# Whether a single non-NA unit string is already enclosed in one matching pair
+# of outer parentheses (for example "(ng/mL)", but not "(ng/mL)/(mg/kg)")
+pknca_units_is_parenthesized <- function(unit) {
+  if (!startsWith(unit, "(") || !endsWith(unit, ")")) {
+    return(FALSE)
+  }
+  chars <- strsplit(unit, split = "", fixed = TRUE)[[1L]]
+  n <- length(chars)
+  if (n < 2L) {
+    return(FALSE)
+  }
+  depth <- cumsum((chars == "(") - (chars == ")"))
+  all(depth[-n] >= 1L) && depth[n] == 0L
+}
+
 #' Add parentheses to a unit value, if needed
 #'
-#' @param unit The text of the unit
-#' @returns The unit with parentheses around it, if needed
+#' Wraps any unit string that is not a single bare unit token (anything
+#' containing whitespace, `*`, `/`, `^`, `(`, `)`, or a digit or sign
+#' following a letter, such as `"ng mL-1"`, `"mL-1"`, or `"m2"`), leaving
+#' single tokens and strings already enclosed in a matching pair of outer
+#' parentheses unchanged.
+#'
+#' @param unit A character vector of unit strings
+#' @returns A character vector of the same length, with compound unit strings
+#'   wrapped in parentheses and `NA` values preserved
 #' @keywords Internal
 pknca_units_add_paren <- function(unit) {
-  mask_paren <- grepl(x=unit, pattern="[*/]")
-  ifelse(mask_paren, yes=paste0("(", unit, ")"), no=unit)
+  checkmate::assert_character(unit)
+  if (length(unit) == 0L) {
+    return(character(0))
+  }
+  pattern <- "[[:space:]*/^()]|[[:alpha:]\u00b5\u03bc][0-9+-]"
+  mask_paren <- !is.na(unit) & grepl(pattern = pattern, x = unit)
+  if (any(mask_paren)) {
+    already_wrapped <- vapply(
+      X = unit[mask_paren],
+      FUN = pknca_units_is_parenthesized,
+      FUN.VALUE = logical(1L),
+      USE.NAMES = FALSE
+    )
+    mask_paren[mask_paren] <- !already_wrapped
+  }
+  ret <- unit
+  ret[mask_paren] <- paste0("(", unit[mask_paren], ")")
+  ret
 }
 
 #' Find the factor converting a value from one unit to another
