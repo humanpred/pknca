@@ -47,8 +47,7 @@ and last time and the number of points of the half-life fit to the mean
 profile}
 
 \item{...}{Additional arguments.  Only \code{conc.blq} (see \code{\link[=clean.conc.blq]{clean.conc.blq()}})
-is accepted here (wrappers also forward \code{method}, where only \code{"linear"}
-is supported); any other argument raises
+is accepted; any other argument raises
 \code{pknca_error_sparse_unused_argument}.}
 
 \item{options}{List of changes to the default PKNCA options (see
@@ -69,6 +68,12 @@ standard error of Yuan (1993) and its extension to the AUMC.  The
 error adds the uncertainty of \code{lambda.z} with the delta method (\code{"delta"},
 the default) or treats it as known (\code{"none"}, Yuan's method); see
 \code{vignette("v24-sparse-auc-to-infinity")}.
+}
+\details{
+The sparse variance theory is defined for the linear trapezoidal
+rule only, so these use the linear trapezoidal rule on the BLQ-cleaned
+mean profile and ignore the \code{auc.method} option; \code{\link[=pk.nca]{pk.nca()}} says so when
+the option is set to anything else.
 }
 \section{Functions}{
 \itemize{

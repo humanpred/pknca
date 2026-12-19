@@ -229,4 +229,13 @@ When calculating the mean concentration at a time point (see `sparse_mean()`), i
 
 ## Only the linear trapezoidal method is supported
 
-The sparse variance theory is derived for a fixed-weight linear combination of the per-time-point means, so the sparse estimators are defined with the linear trapezoidal method only.  Calling `pk.calc.sparse_auc()` with any other `method` is an error, and within `pk.nca()` the sparse estimators always use the linear method:  the `auc.method` option does not apply to them, and `pk.nca()` says so once per run when the option asks for anything else.  Parameters that fall back to the mean profile, such as `aucinf.obs`, do follow `auc.method`.
+The sparse variance theory is derived for a fixed-weight linear combination of
+the per-time-point means, so the sparse estimators use the linear trapezoidal
+rule only.  Calling `pk.calc.sparse_auc()` or `pk.calc.sparse_aumc()` with any
+other `method` is an error, and within `pk.nca()` every sparse estimator --
+including `aucinf.obs` and `aumcinf.obs` (and their IV bolus counterparts) --
+integrates the BLQ-cleaned mean profile with the linear trapezoidal rule and
+ignores `auc.method`; `pk.nca()` says so once per run when `auc.method` asks
+for anything else.  AUC and AUMC parameters without a sparse estimator that
+fall back to the mean profile, such as `aucinf.pred`, `aumcinf.pred`, and
+`aucint.*`, do follow `auc.method`.
