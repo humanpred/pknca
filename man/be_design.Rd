@@ -20,16 +20,27 @@ formulation.}
 \value{
 An object of class \code{be_design}: a list with elements \code{design} (one
 of \code{"parallel"}, \code{"2x2x2"}, \code{"full_replicate"}, \code{"partial_replicate"},
-\code{"other"}),
-\code{n_sequences}, \code{n_periods}, \code{n_treatments}, \code{n_subjects}, \code{sequences},
-\code{treatments}, \code{reference}, \code{replicate_reference}, \code{replicate_test},
-\code{reps_reference}, \code{reps_test}, \code{balanced}, and \code{feasible} (a named logical
-vector for \code{abe}, \code{abel}, \code{rsabe}, \code{ntid}, \code{hvntid}).  \code{reps_reference} is
-the median, over subjects, of the number of times a subject received the
-reference.  \code{reps_test} is the same median computed separately for each
-test formulation; with several test formulations it is the smallest of
-those medians, so \code{replicate_test} is \code{TRUE} only when every test
-formulation is replicated.
+\code{"other"}), \code{n_sequences}, \code{n_periods}, \code{n_treatments}, \code{n_subjects},
+\code{sequences}, \code{treatments}, \code{reference}, \code{replicate_reference},
+\code{replicate_test}, \code{reps_reference}, \code{reps_test}, \code{n_replicated_reference},
+\code{n_replicated_test}, \code{balanced}, \code{feasible} (a named logical vector for
+\code{abe}, \code{abel}, \code{rsabe}, \code{ntid}, \code{hvntid}), and \code{recommended_model_type}.
+A formulation is replicated when at least one sequence gives it two or
+more times together with another formulation (\code{replicate_reference} for
+the reference, and \code{replicate_test} when every test formulation is
+replicated in at least one sequence); the RR and TT sequences of Balaam's
+design do not replicate, so it is \code{"2x2x2"}.  A design where no subject
+receives two formulations (RR/TT) is \code{"parallel"}, with repeated measures.
+\code{n_replicated_reference} is the number of subjects who received the
+reference at least twice and the test at least once; \code{n_replicated_test}
+is the same count per test
+formulation (the smallest across test formulations when there are
+several).  \code{reps_reference} and \code{reps_test} are informational medians,
+over subjects, of the number of administrations (the smallest
+per-formulation median for \code{reps_test}).  When \code{replicate_reference} is
+\code{TRUE} and \code{n_replicated_reference < 12}, a warning of class
+\code{pknca_warning_be_few_replicated_subjects} is signaled without changing
+\code{design} or \code{feasible}.
 }
 \description{
 \code{be_design()} inspects the treatment-by-period pattern of a crossover study
@@ -40,11 +51,13 @@ therapeutic index frameworks additionally require the test to be replicated.
 }
 \examples{
 d <- data.frame(
-  subject = rep(1:4, each = 4),
-  period = rep(1:4, times = 4),
-  sequence = rep(c("TRTR", "RTRT"), each = 8),
-  treatment = c("T", "R", "T", "R", "R", "T", "R", "T",
-                "T", "R", "T", "R", "R", "T", "R", "T")
+  subject = rep(1:12, each = 4),
+  period = rep(1:4, times = 12),
+  sequence = rep(c("TRTR", "RTRT"), each = 24),
+  treatment = c(
+    rep(c("T", "R", "T", "R"), 6),
+    rep(c("R", "T", "R", "T"), 6)
+  )
 )
 be_design(d, "subject", "sequence", "period", "treatment", reference_value = "R")
 }

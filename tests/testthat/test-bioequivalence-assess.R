@@ -942,7 +942,7 @@ test_that("be_assess S3 methods print and summarize without error", {
   expect_false(inherits(as.data.frame(res), "be_assess"))
   expect_output(print(summary(res)), "pass = bioequivalent")
   expect_output(print(be_regulator("EMA")), "regulator: EMA")
-  expect_output(print(be_design(generate_be_replicate(8, 1, "full"), "subject", "sequence", "period", "treatment", "R")), "full_replicate")
+  expect_output(print(be_design(generate_be_replicate(12, 1, "full"), "subject", "sequence", "period", "treatment", "R")), "full_replicate")
   expect_output(print(be_within_var(generate_be_replicate(8, 1, "full"), "PK", "subject", "period", "treatment", "R")), "Within-subject")
 })
 
@@ -1292,7 +1292,10 @@ test_that("a replicated formulation without within-subject degrees of freedom is
   # needs the reference variance.
   for (case in list(c("EMA", "cmax"), c("GCC", "cmax"), c("HC", "auclast"))) {
     expect_error(
-      be_assess(be_replicate_long(d, case[2]), "treatment", "R", case[2], regulator = case[1], model_type = "anova"),
+      expect_warning(
+        be_assess(be_replicate_long(d, case[2]), "treatment", "R", case[2], regulator = case[1], model_type = "anova"),
+        class = "pknca_warning_be_few_replicated_subjects"
+      ),
       regexp = "no residual degrees of freedom",
       class = "pknca_error_be_within_var_no_df",
       label = case[1]
