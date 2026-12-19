@@ -571,8 +571,149 @@ test_that("pk.calc.mrt.iv requires one result and consistent dose inputs (#694)"
 
 test_that("pk.calc.mrt.md", {
   expect_equal(pk.calc.mrt.md(1, 2, 1.5, 24), 2 + 24*0.5)
-  expect_equal(pk.calc.mrt.md(0, 2, 1.5, 24), structure(NA_real_, exclude = "AUC is zero or negative"),
-               info="auctau <= 0 becomes NA (not Inf)")
+  expect_equal(
+    pk.calc.mrt.md(auctau = 10, aumctau = 41.80, aucinf = 15.82, tau = 10),
+    10,
+    tolerance = 0.01
+  )
+  expect_equal(
+    pk.calc.mrt.md(0, 2, 1.5, 24),
+    structure(NA_real_, exclude = "AUC is zero or negative"),
+    info = "auctau <= 0 becomes NA (not Inf)"
+  )
+  expect_equal(
+    pk.calc.mrt.md(NA_real_, 2, 1.5, 24),
+    NA_real_,
+    info = "missing auctau stays NA without overwriting its reason"
+  )
+  expect_equal(
+    pk.calc.mrt.md(1, 2, 1.5, NA_real_),
+    structure(NA_real_, exclude = "The dosing interval (tau) is not known")
+  )
+  expect_error(
+    pk.calc.mrt.md(numeric(0), numeric(0), numeric(0), 24),
+    class = "pknca_error_mrt.md_not_scalar"
+  )
+})
+
+ss_bolus_conc <- function(t, dose = 1, k = 0.1, tau = 10) {
+  dose * exp(-k * t) / (1 - exp(-k * tau))
+}
+
+ss_bolus_t_conc <- function(t, dose = 1, k = 0.1, tau = 10) {
+  t * ss_bolus_conc(t, dose = dose, k = k, tau = tau)
+}
+
+test_that("multiple-dose MRT and Vss use the interval AUC/AUMC basis when tlast < tau", {
+  # Steady-state one-compartment IV bolus: k = 0.1, tau = 10, D = 1 (true MRT = 10, Vss = 1)
+  k <- 0.1
+  tau <- 10
+  dose <- 1
+  auctau_exact <- stats::integrate(ss_bolus_conc, lower = 0, upper = tau, dose = dose, k = k, tau = tau)$value
+  aumctau_exact <- stats::integrate(ss_bolus_t_conc, lower = 0, upper = tau, dose = dose, k = k, tau = tau)$value
+  aucinf_ss_exact <- auctau_exact + ss_bolus_conc(tau, dose = dose, k = k, tau = tau) / k
+  expect_equal(
+    pk.calc.mrt.md(auctau_exact, aumctau_exact, aucinf_ss_exact, tau),
+    10,
+    tolerance = 1e-10
+  )
+
+  o_dose <- PKNCAdose(
+    data.frame(ID = 1, time = 0, dose = dose),
+    dose ~ time | ID,
+    route = "intravascular",
+    duration = 0
+  )
+  iv_obs <- data.frame(
+    start = 0, end = tau, tau = tau,
+    aucint.inf.obs = TRUE, aumcint.inf.obs = TRUE,
+    mrt.md.inf.obs = TRUE, vss.md.inf.obs = TRUE,
+    mrt.ivmd.inf.obs = TRUE, vss.ivmd.inf.obs = TRUE
+  )
+  iv_pred <- data.frame(
+    start = 0, end = tau, tau = tau,
+    aucint.inf.pred = TRUE, aumcint.inf.pred = TRUE,
+    mrt.md.inf.pred = TRUE, vss.md.inf.pred = TRUE,
+    mrt.ivmd.inf.pred = TRUE, vss.ivmd.inf.pred = TRUE
+  )
+
+  # Sample at tau (tlast = 10)
+  times_full <- seq(0, 10, by = 0.5)
+  co_full <- PKNCAconc(
+    data.frame(ID = 1, time = times_full, conc = ss_bolus_conc(times_full, dose, k, tau)),
+    conc ~ time | ID
+  )
+  res_full_obs <- as.data.frame(pk.nca(PKNCAdata(
+    co_full, o_dose, intervals = iv_obs, options = list(auc.method = "linear")
+  )))
+  vals_full_obs <- stats::setNames(res_full_obs$PPORRES, res_full_obs$PPTESTCD)
+  expect_equal(vals_full_obs[["aucint.inf.obs"]], auctau_exact, tolerance = 0.02)
+  expect_equal(vals_full_obs[["aumcint.inf.obs"]], aumctau_exact, tolerance = 0.05)
+  expect_equal(vals_full_obs[["mrt.md.inf.obs"]], 10, tolerance = 0.02)
+  expect_equal(vals_full_obs[["vss.md.inf.obs"]], 1, tolerance = 0.02)
+  expect_equal(vals_full_obs[["mrt.ivmd.inf.obs"]], 10, tolerance = 0.02)
+  expect_equal(vals_full_obs[["vss.ivmd.inf.obs"]], 1, tolerance = 0.02)
+
+  # Last sample at 8 h (tlast = 8 < tau = 10)
+  times_trunc <- seq(0, 8, by = 0.5)
+  co_trunc <- PKNCAconc(
+    data.frame(ID = 1, time = times_trunc, conc = ss_bolus_conc(times_trunc, dose, k, tau)),
+    conc ~ time | ID
+  )
+  res_trunc_obs <- as.data.frame(pk.nca(PKNCAdata(
+    co_trunc, o_dose, intervals = iv_obs, options = list(auc.method = "linear")
+  )))
+  vals_trunc_obs <- stats::setNames(res_trunc_obs$PPORRES, res_trunc_obs$PPTESTCD)
+  expect_equal(vals_trunc_obs[["aucint.inf.obs"]], auctau_exact, tolerance = 0.02)
+  expect_equal(vals_trunc_obs[["aumcint.inf.obs"]], aumctau_exact, tolerance = 0.05)
+  expect_equal(vals_trunc_obs[["mrt.md.inf.obs"]], 10, tolerance = 0.02)
+  expect_equal(vals_trunc_obs[["vss.md.inf.obs"]], 1, tolerance = 0.02)
+  expect_equal(vals_trunc_obs[["mrt.ivmd.inf.obs"]], 10, tolerance = 0.02)
+  expect_equal(vals_trunc_obs[["vss.ivmd.inf.obs"]], 1, tolerance = 0.02)
+
+  res_trunc_pred <- as.data.frame(pk.nca(PKNCAdata(
+    co_trunc, o_dose, intervals = iv_pred, options = list(auc.method = "linear")
+  )))
+  vals_trunc_pred <- stats::setNames(res_trunc_pred$PPORRES, res_trunc_pred$PPTESTCD)
+  expect_equal(vals_trunc_pred[["mrt.md.inf.pred"]], 10, tolerance = 0.02)
+  expect_equal(vals_trunc_pred[["vss.md.inf.pred"]], 1, tolerance = 0.02)
+  expect_equal(vals_trunc_pred[["mrt.ivmd.inf.pred"]], 10, tolerance = 0.02)
+  expect_equal(vals_trunc_pred[["vss.ivmd.inf.pred"]], 1, tolerance = 0.02)
+})
+
+test_that("multiple-dose MRT and Vss registry entries depend on interval AUCs", {
+  ic <- get.interval.cols()
+  for (p in c("mrt.md.inf.obs", "mrt.ivmd.inf.obs")) {
+    expect_setequal(
+      ic[[p]]$depends,
+      c("aucint.inf.obs", "aumcint.inf.obs", "aucinf.obs")
+    )
+    expect_false(any(c("auclast", "aumclast") %in% ic[[p]]$depends))
+    expect_equal(
+      ic[[p]]$formalsmap,
+      list(
+        auctau = "aucint.inf.obs",
+        aumctau = "aumcint.inf.obs",
+        aucinf = "aucinf.obs"
+      )
+    )
+  }
+  for (p in c("mrt.md.inf.pred", "mrt.ivmd.inf.pred")) {
+    expect_setequal(
+      ic[[p]]$depends,
+      c("aucint.inf.pred", "aumcint.inf.pred", "aucinf.pred")
+    )
+    expect_false(any(c("auclast", "aumclast") %in% ic[[p]]$depends))
+  }
+  expect_setequal(ic[["vss.md.inf.obs"]]$depends, c("cl.int.inf.obs", "mrt.md.inf.obs"))
+  expect_setequal(ic[["vss.md.inf.pred"]]$depends, c("cl.int.inf.pred", "mrt.md.inf.pred"))
+  expect_setequal(ic[["vss.ivmd.inf.obs"]]$depends, c("cl.int.inf.obs", "mrt.ivmd.inf.obs"))
+  expect_setequal(ic[["vss.ivmd.inf.pred"]]$depends, c("cl.int.inf.pred", "mrt.ivmd.inf.pred"))
+  expect_false("cl.last" %in% ic[["vss.md.inf.obs"]]$depends)
+  # Single-dose MRT family is unchanged
+  expect_setequal(ic[["mrt.inf.obs"]]$depends, c("aucinf.obs", "aumcinf.obs"))
+  expect_setequal(ic[["mrt.last"]]$depends, c("auclast", "aumclast"))
+  expect_setequal(ic[["mrt.iv.inf.obs"]]$depends, c("aucinf.obs", "aumcinf.obs"))
 })
 
 test_that("pk.calc.mrt.md.iv", {

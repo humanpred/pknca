@@ -9,9 +9,7 @@
 # percent extrapolated is calculated from AUClast and AUCinf, for example), and
 # two parameters are consistent when one basis holds both.  So `aucint.all` (a
 # repeated-dose basis with AUCall) and `cav.last` (calculated from AUClast) are
-# not, nor are `cl.inf.obs` (AUCinf,obs) and `vz.inf.pred` (AUCinf,pred).  The
-# multiple-dose mean residence time is calculated from the single-dose AUCs, so
-# it is consistent with them.
+# not, nor are `cl.inf.obs` (AUCinf,obs) and `vz.inf.pred` (AUCinf,pred).
 #
 # The AUCs and AUMCs, and their percent extrapolated (the AUC reports), are not
 # judged against each other, because reporting AUClast with AUCall, or
@@ -20,11 +18,12 @@
 # single-dose or interval AUCs and AUClast or AUCall, not on AUCinf,obs or
 # AUCinf,pred.  A parameter calculated from no AUC (Cmax, Ctrough, the swing) is
 # consistent with every basis, and so, as pknca_interval_table() treats them,
-# is a repeated-dose parameter built on the single-dose AUCs:  the
-# multiple-dose mean residence time combines the AUC over the dosing interval
-# with the extrapolation to infinity by its definition.  The interval
-# clearances apply only at steady state too, but they are built on an interval
-# AUC, so they are judged.  The route and the sample type are
+# is a repeated-dose parameter built on the single-dose AUCs (such as
+# `deg.fluc`).  The interval clearances and the multiple-dose MRT and Vss are
+# built on interval AUCs, so they are judged; because the multiple-dose MRT and
+# Vss combine an interval AUC with the extrapolation to infinity, they fit both
+# the repeated-dose and single-dose bases on their own Clast basis (obs or
+# pred).  The route and the sample type are
 # not judged:  one interval commonly applies to IV and oral groups of a
 # crossover, or to plasma and urine, and each parameter is only calculated for
 # the profiles it applies to.

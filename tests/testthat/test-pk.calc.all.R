@@ -2234,32 +2234,38 @@ test_that("mrt.ivmd and vss.ivmd correct the multiple-dose MRT for the infusion 
       data.frame(subj=1, time=0, dose=100, duration=duration),
       dose~time|subj, route="intravascular", duration="duration"
     )
-  interval <-
+  interval_obs <-
     data.frame(
-      start=0, end=tau, tau=tau, cl.last=TRUE,
+      start=0, end=tau, tau=tau, cl.int.inf.obs=TRUE,
       mrt.md.inf.obs=TRUE, vss.md.inf.obs=TRUE,
-      mrt.ivmd.inf.obs=TRUE, vss.ivmd.inf.obs=TRUE,
+      mrt.ivmd.inf.obs=TRUE, vss.ivmd.inf.obs=TRUE
+    )
+  interval_pred <-
+    data.frame(
+      start=0, end=tau, tau=tau, cl.int.inf.pred=TRUE,
       mrt.ivmd.inf.pred=TRUE, vss.ivmd.inf.pred=TRUE
     )
-  res <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals=interval)))
-  value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  res_obs <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals=interval_obs)))
+  res_pred <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals=interval_pred)))
+  value_obs <- stats::setNames(res_obs$PPORRES, res_obs$PPTESTCD)
+  value_pred <- stats::setNames(res_pred$PPORRES, res_pred$PPTESTCD)
 
   # The IV form hits the true MRT and Vss; the non-IV form is high by
-  # duration/2 and by cl.last*duration/2 respectively.
-  expect_equal(value[["mrt.ivmd.inf.obs"]], 20, tolerance=1e-3)
-  expect_equal(value[["vss.ivmd.inf.obs"]], 10, tolerance=1e-3)
-  expect_equal(value[["mrt.ivmd.inf.obs"]], value[["mrt.md.inf.obs"]] - duration/2)
+  # duration/2 and by cl.int.inf.obs*duration/2 respectively.
+  expect_equal(value_obs[["mrt.ivmd.inf.obs"]], 20, tolerance=1e-3)
+  expect_equal(value_obs[["vss.ivmd.inf.obs"]], 10, tolerance=1e-3)
+  expect_equal(value_obs[["mrt.ivmd.inf.obs"]], value_obs[["mrt.md.inf.obs"]] - duration/2)
   expect_equal(
-    value[["vss.md.inf.obs"]] - value[["vss.ivmd.inf.obs"]],
-    value[["cl.last"]]*duration/2
+    value_obs[["vss.md.inf.obs"]] - value_obs[["vss.ivmd.inf.obs"]],
+    value_obs[["cl.int.inf.obs"]]*duration/2
   )
-  expect_equal(value[["vss.ivmd.inf.obs"]], value[["cl.last"]]*value[["mrt.ivmd.inf.obs"]])
-  expect_equal(value[["vss.ivmd.inf.pred"]], value[["cl.last"]]*value[["mrt.ivmd.inf.pred"]])
+  expect_equal(value_obs[["vss.ivmd.inf.obs"]], value_obs[["cl.int.inf.obs"]]*value_obs[["mrt.ivmd.inf.obs"]])
+  expect_equal(value_pred[["vss.ivmd.inf.pred"]], value_pred[["cl.int.inf.pred"]]*value_pred[["mrt.ivmd.inf.pred"]])
 
   # tau reaches the IV form the same way it reaches the non-IV form.  The
   # warning is the same for every requested parameter that takes tau, so it is
   # given once for the group; collect them all so that none escapes.
-  interval_no_tau <- interval
+  interval_no_tau <- interval_obs
   interval_no_tau$tau <- NULL
   warn_class <- character()
   res_na <-
@@ -2275,8 +2281,16 @@ test_that("mrt.ivmd and vss.ivmd correct the multiple-dose MRT for the infusion 
   value_na <- stats::setNames(res_na$PPORRES, res_na$PPTESTCD)
   expect_equal(value_na[["mrt.ivmd.inf.obs"]], NA_real_)
   expect_equal(value_na[["vss.ivmd.inf.obs"]], NA_real_)
-  expect_equal(value_na[["mrt.ivmd.inf.pred"]], NA_real_)
-  expect_equal(value_na[["vss.ivmd.inf.pred"]], NA_real_)
+
+  interval_pred_no_tau <- interval_pred
+  interval_pred_no_tau$tau <- NULL
+  expect_warning(
+    res_pred_na <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals=interval_pred_no_tau))),
+    class="pknca_warning_tau_undetermined"
+  )
+  value_pred_na <- stats::setNames(res_pred_na$PPORRES, res_pred_na$PPTESTCD)
+  expect_equal(value_pred_na[["mrt.ivmd.inf.pred"]], NA_real_)
+  expect_equal(value_pred_na[["vss.ivmd.inf.pred"]], NA_real_)
 })
 
 # One-compartment model (k = 0.2/h, V = 10 L) with segments of constant-rate
@@ -2501,24 +2515,33 @@ test_that("mrt.ivmd and vss.ivmd give one correct value for a multi-segment infu
       data.frame(subj=1, time=segs$start, dose=segs$dose, duration=segs$dur),
       dose~time|subj, route="intravascular", duration="duration"
     )
-  res <-
+  res_obs <-
     as.data.frame(pk.nca(PKNCAdata(
       o_conc, o_dose,
       intervals=data.frame(
-        start=0, end=tau, tau=tau, cl.last=TRUE,
-        mrt.md.obs=TRUE, mrt.ivmd.obs=TRUE, vss.ivmd.obs=TRUE,
+        start=0, end=tau, tau=tau, cl.int.inf.obs=TRUE,
+        mrt.md.obs=TRUE, mrt.ivmd.obs=TRUE, vss.ivmd.obs=TRUE
+      )
+    )))
+  res_pred <-
+    as.data.frame(pk.nca(PKNCAdata(
+      o_conc, o_dose,
+      intervals=data.frame(
+        start=0, end=tau, tau=tau, cl.int.inf.pred=TRUE,
         mrt.ivmd.pred=TRUE, vss.ivmd.pred=TRUE
       )
     )))
-  expect_false(any(duplicated(res$PPTESTCD)))
-  value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  expect_false(any(duplicated(res_obs$PPTESTCD)))
+  expect_false(any(duplicated(res_pred$PPTESTCD)))
+  value_obs <- stats::setNames(res_obs$PPORRES, res_obs$PPTESTCD)
+  value_pred <- stats::setNames(res_pred$PPORRES, res_pred$PPTESTCD)
   # MIT = (50*1 + 50*(2 + 2))/100
   mit <- 2.5
-  expect_equal(value[["mrt.ivmd.obs"]], value[["mrt.md.obs"]] - mit)
-  expect_equal(value[["mrt.ivmd.obs"]], 20, tolerance=1e-3)
-  expect_equal(value[["vss.ivmd.obs"]], 10, tolerance=1e-3)
-  expect_equal(value[["vss.ivmd.obs"]], value[["cl.last"]]*value[["mrt.ivmd.obs"]])
-  expect_equal(value[["vss.ivmd.pred"]], value[["cl.last"]]*value[["mrt.ivmd.pred"]])
+  expect_equal(value_obs[["mrt.ivmd.obs"]], value_obs[["mrt.md.obs"]] - mit)
+  expect_equal(value_obs[["mrt.ivmd.obs"]], 20, tolerance=1e-3)
+  expect_equal(value_obs[["vss.ivmd.obs"]], 10, tolerance=1e-3)
+  expect_equal(value_obs[["vss.ivmd.obs"]], value_obs[["cl.int.inf.obs"]]*value_obs[["mrt.ivmd.obs"]])
+  expect_equal(value_pred[["vss.ivmd.pred"]], value_pred[["cl.int.inf.pred"]]*value_pred[["mrt.ivmd.pred"]])
 })
 
 test_that("an I()-wrapped formalsmap value is passed to the function as a constant", {
@@ -2662,8 +2685,8 @@ test_that("a calculation function returning one value per column of a one-row da
 pk_nca_tau_used <- function(o_conc, o_dose, intervals) {
   res <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals)))
   value <- stats::setNames(res$PPORRES, res$PPTESTCD)
-  (value[["mrt.md.inf.obs"]] - value[["aumclast"]] / value[["auclast"]]) *
-    value[["auclast"]] / (value[["aucinf.obs"]] - value[["auclast"]])
+  (value[["mrt.md.inf.obs"]] - value[["aumcint.inf.obs"]] / value[["aucint.inf.obs"]]) *
+    value[["aucint.inf.obs"]] / (value[["aucinf.obs"]] - value[["aucint.inf.obs"]])
 }
 
 test_that("pk.nca matches a detected tau to the nominal intervals for the time unit", {

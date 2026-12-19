@@ -5,8 +5,8 @@
 \alias{pk.calc.mrt.iv}
 \alias{pk.calc.mrt.md}
 \alias{pk.calc.mrt.md.iv}
-\title{Calculate the mean residence time (MRT) for single-dose data or linear
-multiple-dose data.}
+\title{Calculate the mean residence time (MRT) for single-dose or multiple-dose
+data.}
 \usage{
 pk.calc.mrt(auc, aumc)
 
@@ -46,8 +46,8 @@ be at the interval start (time 0).}
 
 \item{aumctau}{the AUMC from time 0 to the end of the dosing interval (tau).}
 
-\item{aucinf}{the AUC from time 0 to infinity (typically using single-dose
-data)}
+\item{aucinf}{the AUC from time 0 to infinity at steady state (i.e. \code{auctau}
+plus the tail extrapolated after \code{tau}, not a single-dose AUC).}
 
 \item{tau}{The dosing interval}
 }
@@ -59,8 +59,8 @@ The mean residence time.  A result of length one that is \code{NA} because of mi
 has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.
 }
 \description{
-Calculate the mean residence time (MRT) for single-dose data or linear
-multiple-dose data.
+Calculate the mean residence time (MRT) for single-dose or multiple-dose
+data.
 }
 \details{
 mrt is \code{aumc/auc - MIT} where \code{MIT} is the mean input time of the
@@ -75,20 +75,17 @@ as the AUMC): \code{MIT = sum(dose*(time.dose + duration.dose/2))/sum(dose)}.
 A bolus (\code{duration.dose = 0}) contributes its dose time.  The result is a
 single value per interval.
 
-mrt.md is \code{aumctau/auctau + tau*(aucinf-auctau)/auctau} and should
-only be used for multiple dosing with equal intervals between doses.
-Note that if \code{aucinf == auctau} (as would be the assumption with
-linear kinetics), the equation becomes the same as the single-dose MRT.
-
-These are the parameters to use when PK are nonlinear.  With linear PK,
-MRT and Vss can be measured from a single dose and the single-dose
-parameters (\code{mrt.inf.obs}, \code{vss.inf.obs}, and similar) describe steady state as
-well.  When PK are nonlinear they do not, so MRT and Vss have to be
-measured over a steady-state dosing interval, which is what these
-parameters do.  The ratio \code{aumctau/auctau} on its own (\code{mrt.last} over a
-dosing interval) is not MRT at steady state and underestimates it
-substantially; the \code{tau*(aucinf-auctau)/auctau} term accounts for the drug
-still in the body at the end of the interval.
+\code{mrt.md} is \code{aumctau/auctau + tau*(aucinf - auctau)/auctau} and
+applies to steady-state multiple dosing with equal intervals (\code{tau}) under
+linear (time-invariant) kinetics.  The relation follows from linear
+superposition: \code{aucinf} is the area to infinity at steady state (\code{auctau}
+plus the tail extrapolated after \code{tau}), not a single-dose AUC.  When PK
+are linear, this equation recovers the same MRT (and Vss) from a
+steady-state dosing interval as from a single-dose profile; it does not
+apply when PK are nonlinear.  The ratio \code{aumctau/auctau} on its own
+(\code{mrt.int.last} or \code{mrt.last} over a dosing interval) leaves out the drug
+still in the body at the end of the interval and underestimates MRT
+substantially; the \code{tau*(aucinf - auctau)/auctau} term accounts for it.
 
 Within \code{\link[=pk.nca]{pk.nca()}}, \code{tau} is detected from the dose times of the group with
 \code{\link[=find.tau]{find.tau()}}.  When the dosing data hold a single dose (a common
@@ -107,10 +104,11 @@ everything derived from it are high by the mean input time.
 \itemize{
 \item \code{pk.calc.mrt.iv()}: MRT for an IV infusion
 
-\item \code{pk.calc.mrt.md()}: MRT for multiple-dose data with nonlinear kinetics
+\item \code{pk.calc.mrt.md()}: MRT for steady-state multiple-dose data with linear
+(time-invariant) kinetics
 
-\item \code{pk.calc.mrt.md.iv()}: MRT for multiple-dose data with nonlinear kinetics
-given as an IV infusion
+\item \code{pk.calc.mrt.md.iv()}: MRT for steady-state multiple-dose data with linear
+(time-invariant) kinetics given as an IV infusion
 
 }}
 \concept{Mean residence time}
