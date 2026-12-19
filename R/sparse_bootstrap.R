@@ -247,7 +247,8 @@ sparse_bootstrap_animals <- function(conc, groups) {
   bootstrap <- conc$bootstrap
   data <- as.data.frame(conc)
   data <- data[data[[bootstrap$replicate_col]] == "original", , drop = FALSE]
-  unique(data.frame(data[groups], .subject = data[[bootstrap$subject]]))
+  orig_subject <- conc_original_subject_col(conc)
+  unique(data.frame(data[groups], .subject = data[[orig_subject]]))
 }
 
 # The number of animals for each combination of `key_cols` in `animals` (from

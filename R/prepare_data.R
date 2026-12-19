@@ -32,6 +32,9 @@ full_join_PKNCAconc_PKNCAdose <- function(o_conc, o_dose, extra_cols_conc = char
   if (is_bootstrap && !identical(o_dose, NA)) {
     # Each bootstrap replicate inherits the group-level dosing of the original
     # subjects, keyed on the shared group columns and the replicate column.
+    # A left join drops dose-only groups (treatments with no concentrations):
+    # those groups were never bootstrapped, so a full join against the
+    # replicate-crossed dose table would fabricate n_boot + 1 empty rows.
     replicate_col <- o_conc$bootstrap$replicate_col
     if (!(replicate_col %in% names(n_dose))) {
       replicates <- unique(n_conc[, replicate_col, drop = FALSE])
@@ -54,6 +57,49 @@ full_join_PKNCAconc_PKNCAdose <- function(o_conc, o_dose, extra_cols_conc = char
   } else {
     tidyr::crossing(n_conc, n_dose)
   }
+}
+
+# Verify that grouping columns of `o_dose` absent from `o_conc` do not create
+# multiple dose groups for one concentration group.  Such unmatched keys would
+# multiply rows when joining doses or trigger a misleading nonuniform-units
+# error when building the units table.
+assert_dose_join_keys <- function(o_conc, o_dose) {
+  checkmate::assert_class(o_conc, "PKNCAconc")
+  if (identical(o_dose, NA)) {
+    return(invisible(NULL))
+  }
+  checkmate::assert_class(o_dose, "PKNCAdose")
+  conc_groups <- dplyr::group_vars(o_conc)
+  dose_groups <- dplyr::group_vars(o_dose)
+  if (is_sparse_pk(o_conc)) {
+    conc_groups <- setdiff(conc_groups, o_conc$columns$subject)
+    dose_groups <- setdiff(dose_groups, conc_original_subject_col(o_conc))
+  }
+  unmatched <- setdiff(dose_groups, conc_groups)
+  if (length(unmatched) == 0L) {
+    return(invisible(NULL))
+  }
+  shared <- intersect(dose_groups, conc_groups)
+  dose_keys <- unique(as.data.frame(o_dose)[, dose_groups, drop = FALSE])
+  is_ambiguous <-
+    if (length(shared) == 0L) {
+      nrow(dose_keys) > 1L
+    } else {
+      anyDuplicated(dose_keys[, shared, drop = FALSE]) > 0L
+    }
+  if (is_ambiguous) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "Dose grouping column(s) not present in concentration groups (%s)",
+          "produce multiple dose groups per concentration group."
+        ),
+        paste(unmatched, collapse = ", ")
+      ),
+      class = "pknca_error_dose_unmatched_groups"
+    )
+  }
+  invisible(NULL)
 }
 
 #' Convert a PKNCAdata object into a data.frame for analysis

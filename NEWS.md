@@ -1872,19 +1872,27 @@ analysis that relied on the generated intervals:
   together, and paired groups (such as the treatments of a crossover) and
   analytes are resampled together.  It returns a sparse `PKNCAconc` object with
   the original data and the replicates (200 by default) as a new group, storing
-  the random seed, and supports both a subject column in the formula and one
-  supplied via `subject =` (requiring a non-analyte subject column, otherwise
-  aborting with `pknca_error_sparse_bootstrap_subject`).  When combined with a
-  `PKNCAdose` object in `PKNCAdata()`, doses and units match on the original
-  subject and group columns so each replicate inherits its group's dosing and
-  units without multiplying rows.  `pk.nca()` calculates every parameter for
-  every replicate, and its results are a `PKNCAresults_sparse_bootstrap`
-  object:  `summary()` summarizes the replicates the way it summarizes the
-  subjects of dense data (with `N` the number of animals in the study and the
-  number of replicates in the caption), and `be_assess()` and `be_compare()`
-  give the ratio of a test to a reference group with the percentile interval of
-  the replicate ratios for bioequivalence (the `"ABE"` and `"descriptive"`
-  frameworks).  `be_assess()` and `be_dataset()` are now S3 generics.  (#295)
+  the random seed.  `pk.nca()` calculates every parameter for every replicate,
+  and its results are a `PKNCAresults_sparse_bootstrap` object:  `summary()`
+  summarizes the replicates the way it summarizes the subjects of dense data
+  (with `N` the number of animals in the study and the number of replicates in
+  the caption), and `be_assess()` and `be_compare()` give the ratio of a test
+  to a reference group with the percentile interval of the replicate ratios
+  for bioequivalence (the `"ABE"` and `"descriptive"` frameworks).
+  `be_assess()` and `be_dataset()` are now S3 generics.  It supports both a
+  subject column in the formula and one supplied via `subject =` (requiring a
+  non-analyte subject column, otherwise aborting with
+  `pknca_error_sparse_bootstrap_subject`), and `PKNCAdata()` matches doses and
+  units on the original subject and group columns so each replicate inherits
+  its group's dosing and units without multiplying rows.  (#295)
+
+* With sparse PK, `PKNCAdata()` and `pknca_units_table()` ignore the subject
+  column when building the units table because samples are pooled across
+  subjects, so subjects in the same sparse group must share the same
+  concentration and dose units (`pknca_error_units_nonuniform_groups`).
+  Grouping columns in `PKNCAdose` that are absent from the concentration
+  groups and split a concentration group into multiple dose groups abort in
+  `PKNCAdata()` with `pknca_error_dose_unmatched_groups`.
 
 * With sparse PK, `aucall` and `aumcall` are now sparse estimators like
   `auclast` and `aumclast`, with standard errors and degrees of freedom in the

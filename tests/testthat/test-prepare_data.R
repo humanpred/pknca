@@ -427,4 +427,99 @@ test_that("full_join_PKNCAconc_PKNCAdose() keys sparse bootstrap joins on origin
     )
   expect_equal(nrow(joined_excl), 4L)
   expect_true(all(vapply(joined_excl$data_dose, FUN = is.null, FUN.VALUE = logical(1))))
+
+  # Dose group with no concentrations is dropped by the bootstrap left join
+  d_conc_trt <- data.frame(d_sparse, trt = "active")
+  d_dose_extra_trt <-
+    rbind(
+      data.frame(id = 1:6, trt = "active", dose = 100, time = 0),
+      data.frame(id = 7:12, trt = "placebo", dose = 0, time = 0)
+    )
+  o_boot_trt <-
+    sparse_bootstrap(
+      PKNCAconc(d_conc_trt, conc ~ time | trt + id, sparse = TRUE),
+      n_boot = 2, seed = 1
+    )
+  joined_extra_trt <-
+    full_join_PKNCAconc_PKNCAdose(
+      o_boot_trt,
+      PKNCAdose(d_dose_extra_trt, dose ~ time | trt + id)
+    )
+  expect_equal(nrow(joined_extra_trt), 3L)
+  expect_equal(unique(joined_extra_trt$trt), "active")
+  expect_setequal(joined_extra_trt$bootstrap, c("original", "bootstrap1", "bootstrap2"))
+  expect_equal(
+    vapply(joined_extra_trt$data_dose, FUN = "[[", FUN.VALUE = numeric(1), "dose"),
+    rep(100, 3L)
+  )
+})
+
+test_that("assert_dose_join_keys() catches unmatched dose keys and allows valid joins", {
+  d_sparse <-
+    data.frame(
+      id = 1:6,
+      trt = rep("A", 6),
+      time = rep(c(0, 1, 2), each = 2),
+      conc = c(0, 0, 4, 6, 2, 3)
+    )
+  o_conc <- PKNCAconc(d_sparse, conc ~ time | id, sparse = TRUE)
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 2, seed = 1)
+
+  # NA dose and ungrouped dose pass
+  expect_null(assert_dose_join_keys(o_boot, NA))
+  expect_null(
+    assert_dose_join_keys(
+      o_boot,
+      PKNCAdose(data.frame(dose = 100, time = 0), dose ~ time)
+    )
+  )
+
+  # Single-value unmatched dose key does not multiply rows and passes
+  expect_null(
+    assert_dose_join_keys(
+      o_boot,
+      PKNCAdose(data.frame(other_id = 1L, dose = 100, time = 0), dose ~ time | other_id)
+    )
+  )
+
+  # Multi-value unmatched dose key aborts and names the column
+  o_dose_other <-
+    PKNCAdose(
+      data.frame(other_id = 1:6, dose = 100, time = 0),
+      dose ~ time | other_id
+    )
+  expect_error(
+    assert_dose_join_keys(o_boot, o_dose_other),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "other_id"
+  )
+
+  # Shared group column plus multi-value unmatched key aborts and names the key
+  o_boot_trt <-
+    sparse_bootstrap(
+      PKNCAconc(d_sparse, conc ~ time | trt + id, sparse = TRUE),
+      n_boot = 2, seed = 1
+    )
+  o_dose_trt_other <-
+    PKNCAdose(
+      data.frame(trt = "A", other_id = 1:6, dose = 100, time = 0),
+      dose ~ time | trt + other_id
+    )
+  expect_error(
+    assert_dose_join_keys(o_boot_trt, o_dose_trt_other),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "other_id"
+  )
+
+  # Dense 1-to-1 extra dose column per shared subject key is allowed
+  d_dense_conc <-
+    data.frame(id = rep(1:2, each = 3), time = rep(0:2, 2), conc = c(0, 4, 2, 0, 6, 3))
+  d_dense_dose <-
+    data.frame(id = 1:2, arm = c("A", "B"), time = 0, dose = c(100, 200))
+  expect_null(
+    assert_dose_join_keys(
+      PKNCAconc(d_dense_conc, conc ~ time | id),
+      PKNCAdose(d_dense_dose, dose ~ time | arm + id)
+    )
+  )
 })
