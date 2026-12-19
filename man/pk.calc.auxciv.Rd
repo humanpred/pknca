@@ -144,11 +144,12 @@ When \code{auciv} is less than \code{auc} by more than \code{sqrt(.Machine$doubl
 times the larger of the two, the concentration at the dose time (measured,
 or imputed for the interval) is above the C0 that \code{auciv} used, and the
 result is \code{NA} with that reason and a \code{pknca_warning_auciv_pbext_negative}
-warning; within the tolerance, the result is 0.  In \code{\link[=pk.nca]{pk.nca()}} only the
-interval forms give this, after an earlier dose, where the value at the
-dose time is the trough and C0 is back-extrapolated.  The other forms use a nonzero measured value at the
-dose time as C0 (the first method of \code{\link[=pk.calc.c0]{pk.calc.c0()}}), so they reach it only
-when called directly with an \code{auciv} from a lower \code{c0}.
+warning; within the tolerance, the result is 0.  In \code{\link[=pk.nca]{pk.nca()}} a
+concentration at the dose time is above C0 only when it was imputed (such
+as a predose concentration that \code{"start_predose"} carried to the dose time
+above the back-extrapolated C0):  a measured one is C0 when it is above
+the next concentration (see \code{\link[=pk.calc.c0]{pk.calc.c0()}}), and is at or below C0
+otherwise.
 }
 \section{Functions}{
 \itemize{

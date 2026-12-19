@@ -23,6 +23,18 @@ return the imputed trough or minimum instead of back-extrapolating from the
 post-dose samples, corrupting `c0` and every IV bolus parameter that depends
 on it (`auciv*`, `aumciv*`, `cl.iv.*`, `vz.iv.*`, `mrt.iv.*`, `vss.iv.*`).
 
+### A concentration measured at the dose time
+
+A nonzero concentration measured at the dose time is `c0` only when it is
+above the first concentration after the dose (the `"c0_above_c1"` method of
+`pk.calc.c0()`, first in its default order).  At or below it, it is a trough
+measured before the dose, as when a steady-state predose sample is recorded at
+the dose time, and `c0` is back-extrapolated.  After an IV bolus the
+concentration rises above the trough, so a value at the dose time that is not
+above the next one cannot be the concentration just after the bolus.  The
+interval forms (`aucivint.*`, `aumcivint.*`) calculate their C0 with
+`pk.calc.c0()` in the same way, so they agree with `c0`.
+
 ### Behaviour
 
 - **Interval builder (`pknca_interval_table()`).**  `impute_exclusions_method()`

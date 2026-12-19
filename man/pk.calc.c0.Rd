@@ -4,6 +4,7 @@
 \alias{pk.calc.c0}
 \alias{pk.calc.c0.method.logslope}
 \alias{pk.calc.c0.method.c0}
+\alias{pk.calc.c0.method.c0_above_c1}
 \alias{pk.calc.c0.method.c1}
 \alias{pk.calc.c0.method.set0}
 \alias{pk.calc.c0.method.cmin}
@@ -13,13 +14,15 @@ pk.calc.c0(
   conc,
   time,
   time.dose = 0,
-  method = c("c0", "logslope", "c1", "cmin", "set0"),
+  method = c("c0_above_c1", "logslope", "c1", "cmin", "set0"),
   check = TRUE
 )
 
 pk.calc.c0.method.logslope(conc, time, time.dose = 0, check = TRUE)
 
 pk.calc.c0.method.c0(conc, time, time.dose = 0, check = TRUE)
+
+pk.calc.c0.method.c0_above_c1(conc, time, time.dose = 0, check = TRUE)
 
 pk.calc.c0.method.c1(conc, time, time.dose = 0, check = TRUE)
 
@@ -51,7 +54,14 @@ Methods available for interpolation are below, and each
 has its own specific function.
 
 \describe{
-\item{\code{c0}}{If the observed \code{conc} at \code{time.dose} is nonzero, return that.  This method should usually be used first for single-dose IV bolus data in case nominal time zero is measured.}
+\item{\code{c0_above_c1}}{If the observed \code{conc} at \code{time.dose} is nonzero and
+above the first concentration measured after \code{time.dose}, return that.
+One at or below it is a trough measured before the dose (as at steady
+state when the predose sample is recorded at the dose time), not the
+concentration after the bolus.  This method should usually be used
+first for IV bolus data in case nominal time zero is measured.}
+\item{\code{c0}}{If the observed \code{conc} at \code{time.dose} is nonzero, return that,
+whatever the concentrations after it.  It is not in the default order.}
 \item{\code{logslope}}{Compute the semilog line between the first two measured times, and use that line to extrapolate backward to \code{time.dose}}
 \item{\code{c1}}{Use the first point after \code{time.dose}}
 \item{\code{cmin}}{Set c0 to cmin during the interval.  This method should usually be used for multiple-dose oral data and IV infusion data.}
@@ -71,6 +81,9 @@ after time.dose.  This method will return \code{NA} if the second
 
 \item \code{pk.calc.c0.method.c0()}: Use \code{C0} = \code{conc[time \%in\% time.dose]} if it is
 nonzero.
+
+\item \code{pk.calc.c0.method.c0_above_c1()}: Use \code{C0} = \code{conc[time \%in\% time.dose]} if it is
+nonzero and above the first concentration measured after \code{time.dose}.
 
 \item \code{pk.calc.c0.method.c1()}: Use \code{C0} = \code{C1}.
 

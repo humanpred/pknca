@@ -164,19 +164,16 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   dose (see [pk.calc.auxcint()]), which is the trough rather than the
 #'   concentration just after the bolus.  The segment from the start of the
 #'   interval to the first concentration after the dose is replaced by the one
-#'   starting from \eqn{C_0}, which is back-extrapolated with the methods of
-#'   [pk.calc.c0()] from the concentrations after the dose that are within the
-#'   interval and before the next dose (with BLQ and missing concentrations
-#'   handled as the AUCint handles them).  After an earlier dose, a
-#'   concentration measured at the dose time is taken to be measured before the
-#'   dose (the trough), as for [interp.extrap.conc.dose()], so it is not used as
-#'   \eqn{C_0}.  At the first dose there is no profile before it, so a nonzero
-#'   concentration measured at the dose time is \eqn{C_0}, as for
-#'   [pk.calc.c0()] and `aucivlast`:  the AUXCint already starts from it and is
-#'   returned unchanged.  A concentration that imputation put at the dose time
-#'   (`conc` differing from `conc.measured` there) is not a measurement of
-#'   \eqn{C_0}:  the measured one is used, or \eqn{C_0} is back-extrapolated
-#'   when none was measured.
+#'   starting from \eqn{C_0}, which is calculated with the methods of
+#'   [pk.calc.c0()] from the concentrations from the dose time to the end of the
+#'   interval or the next dose (with BLQ and missing concentrations
+#'   handled as the AUCint handles them).  As for [pk.calc.c0()] and
+#'   `aucivlast`, a nonzero concentration measured at the dose time is
+#'   \eqn{C_0} when it is above the first concentration after the dose (the
+#'   AUXCint then already starts from it and is returned unchanged); at or
+#'   below it, it is the trough measured before the dose.  A concentration that
+#'   imputation put at the dose time is not a measurement of \eqn{C_0}:  the
+#'   concentrations measured before imputation (`conc.measured`) are used.
 #'
 #'   An interval that starts at an IV infusion has nothing to back-extrapolate,
 #'   so the AUXCint is returned unchanged; an interval that does not start at an
@@ -282,38 +279,6 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
     clean.conc.blq(
       conc = conc[mask_window], time = time[mask_window], options = options, check = FALSE
     )
-  # The first dose has no profile before it, so a nonzero concentration
-  # measured at its time is the concentration just after the bolus, C0, as for
-  # pk.calc.c0() and aucivlast.  The AUXCint already starts from it, so it is
-  # the AUXCint unchanged.  After an earlier dose, that concentration is the
-  # trough of the profile before the dose.
-  earlier_dose <- any(!is.na(time.dose) & time.dose < start)
-  conc_at_start <- data$conc[data$time == start]
-  # C0 is never an imputed concentration (see design/iv-auc-basis.md):  a
-  # concentration at the start is C0 only when it was measured there.
-  # Imputation sets only the concentration at the start (and drops the one at
-  # the end), so the concentrations after the start are measured ones.
-  mask_window_measured <- time.measured <= window_end
-  data_measured <-
-    clean.conc.blq(
-      conc = conc.measured[mask_window_measured],
-      time = time.measured[mask_window_measured],
-      options = options, check = FALSE
-    )
-  conc_measured_start <- data_measured$conc[data_measured$time == start]
-  c0_measured <-
-    !earlier_dose && length(conc_measured_start) == 1 &&
-    !(conc_measured_start %in% 0)
-  if (c0_measured && identical(conc_at_start, conc_measured_start)) {
-    return(
-      auxciv_int_result(
-        auxc, auc.type,
-        halflife_enters =
-          identical(auc.type, "AUCinf") && !function_value_same(fun_auxcint, method_args_without, auxc),
-        fun_auxcint = fun_auxcint, method_args = method_args
-      )
-    )
-  }
   # The profile after the dose at the start of the interval:  within the
   # interval and before the next dose
   next_dose <- min(c(time.dose[!is.na(time.dose) & time.dose > start], Inf))
@@ -326,17 +291,46 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
       )
     )
   }
+  # C0 is calculated as pk.calc.c0() calculates it, from the concentrations
+  # measured from the start to the end of the interval or the next dose:  a
+  # nonzero concentration measured at the start is C0 when it is above the
+  # first one after it, and is otherwise the trough before the dose, so C0 is
+  # back-extrapolated.  They are the concentrations before imputation, as an
+  # imputed concentration is never C0 (see design/iv-auc-basis.md); imputation
+  # sets only the concentration at the start (and drops the one at the end),
+  # so those after the start are measured either way.
+  mask_window_measured <- time.measured <= window_end
+  data_measured <-
+    clean.conc.blq(
+      conc = conc.measured[mask_window_measured],
+      time = time.measured[mask_window_measured],
+      options = options, check = FALSE
+    )
+  data_measured <-
+    data_measured[
+      data_measured$time >= start & data_measured$time <= min(end, next_dose),
+      ,
+      drop = FALSE
+    ]
   c0 <-
-    if (c0_measured) {
-      conc_measured_start
-    } else {
-      pk.calc.c0(
-        conc = data_after$conc, time = data_after$time, time.dose = start,
-        check = FALSE
-      )
-    }
+    pk.calc.c0(
+      conc = data_measured$conc, time = data_measured$time, time.dose = start,
+      check = FALSE
+    )
   if (is.na(c0)) {
     return(auxciv_int_result(structure(NA_real_, exclude = "c0 is not calculated"), auc.type))
+  }
+  conc_at_start <- data$conc[data$time == start]
+  if (length(conc_at_start) == 1 && isTRUE(c0 == conc_at_start)) {
+    # The AUXCint already starts from C0
+    return(
+      auxciv_int_result(
+        auxc, auc.type,
+        halflife_enters =
+          identical(auc.type, "AUCinf") && !function_value_same(fun_auxcint, method_args_without, auxc),
+        fun_auxcint = fun_auxcint, method_args = method_args
+      )
+    )
   }
   # Both segments come from the same AUXCint function, so they use its time
   # scale and integration method.  The trough segment interpolates the same
@@ -746,11 +740,12 @@ add.interval.col(
 #'   times the larger of the two, the concentration at the dose time (measured,
 #'   or imputed for the interval) is above the C0 that `auciv` used, and the
 #'   result is `NA` with that reason and a `pknca_warning_auciv_pbext_negative`
-#'   warning; within the tolerance, the result is 0.  In [pk.nca()] only the
-#'   interval forms give this, after an earlier dose, where the value at the
-#'   dose time is the trough and C0 is back-extrapolated.  The other forms use a nonzero measured value at the
-#'   dose time as C0 (the first method of [pk.calc.c0()]), so they reach it only
-#'   when called directly with an `auciv` from a lower `c0`.
+#'   warning; within the tolerance, the result is 0.  In [pk.nca()] a
+#'   concentration at the dose time is above C0 only when it was imputed (such
+#'   as a predose concentration that `"start_predose"` carried to the dose time
+#'   above the back-extrapolated C0):  a measured one is C0 when it is above
+#'   the next concentration (see [pk.calc.c0()]), and is at or below C0
+#'   otherwise.
 #' @param auc The AUC calculated without C0 back-extrapolation 
 #' @param auciv The AUC calculated using `c0`
 #' @returns `pk.calc.auciv_pbext`: The AUC percent back-extrapolated

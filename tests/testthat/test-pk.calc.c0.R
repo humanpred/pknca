@@ -29,9 +29,9 @@ test_that("pk.calc.c0", {
   )
 
   # Simple calculations
-  expect_equal(pk.calc.c0(1:5, 0:4), 1,
+  expect_equal(pk.calc.c0(5:1, 0:4), 5,
                info="When there is a nonzero concentration at the default time of dosing")
-  expect_equal(pk.calc.c0(1:5, 0:4, time.dose=1), 2,
+  expect_equal(pk.calc.c0(5:1, 0:4, time.dose=1), 4,
                info="When there is a nonzero concentration at the nondefault time of dosing")
   # It will fall through to subsequent methods if applicable
   expect_equal(pk.calc.c0(c(0, 2, 1, 0.5), 0:3),
@@ -216,7 +216,35 @@ test_that("pk.nca() gives c0 NA with a reason for a two-dose interval and calcul
     intervals = data.frame(start = c(0, 12), end = c(24, 24), c0 = TRUE)
   )))
   expect_equal(res$start, c(0, 12))
-  # The second interval's C0 is the concentration measured at its dose
-  expect_equal(res$PPORRES, c(NA, 1.5))
+  # The concentration measured at the second dose (1.5) is below the one after
+  # it, so it is the trough, and C0 is back-extrapolated from 18 and 9
+  expect_equal(res$PPORRES, c(NA, 18 * 2^(1 / 3)))
   expect_equal(res$exclude, c("More than one dose in the interval (use one interval per dose)", NA))
+})
+
+test_that("pk.calc.c0 takes a concentration at the dose time as C0 only when it is above the next one", {
+  # A trough measured at the dose time, below the concentration after the bolus
+  expect_equal(pk.calc.c0(c(2, 80, 64, 41), c(0, 0.25, 0.5, 1)), 100)
+  expect_equal(pk.calc.c0.method.c0_above_c1(c(2, 80, 64, 41), c(0, 0.25, 0.5, 1)), NA)
+  # Equal to the next one is not above it
+  expect_equal(pk.calc.c0.method.c0_above_c1(c(80, 80, 64), c(0, 0.25, 0.5)), NA)
+  # Above the next one, it is C0
+  expect_equal(pk.calc.c0(c(90, 80, 64, 41), c(0, 0.25, 0.5, 1)), 90)
+  expect_equal(pk.calc.c0.method.c0_above_c1(c(90, 80, 64), c(0, 0.25, 0.5)), 90)
+  # With nothing measured after the dose time there is nothing to compare
+  expect_equal(pk.calc.c0.method.c0_above_c1(c(5, 90), c(-1, 0)), NA)
+  expect_equal(pk.calc.c0.method.c0_above_c1(c(90, NA), c(0, 1)), NA)
+  # A zero at the dose time is not C0
+  expect_equal(pk.calc.c0.method.c0_above_c1(c(0, 80, 64), c(0, 0.25, 0.5)), NA)
+  # The input checks
+  expect_error(
+    pk.calc.c0.method.c0_above_c1(5:1, 4:0),
+    regexp = "Must be sorted"
+  )
+  # The c0 method, given explicitly, takes any nonzero concentration there
+  expect_equal(pk.calc.c0(c(2, 80, 64), c(0, 0.25, 0.5), method = "c0"), 2)
+  expect_error(
+    pk.calc.c0(c(2, 80, 64), c(0, 0.25, 0.5), method = "blah"),
+    regexp = "should be one of"
+  )
 })
