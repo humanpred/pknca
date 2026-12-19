@@ -1447,7 +1447,10 @@ analysis that relied on the generated intervals:
   informational medians.  When `replicate_reference` is `TRUE` and
   `n_replicated_reference < 12`, `be_design()` warns with
   `pknca_warning_be_few_replicated_subjects` without changing `design` or
-  `feasible`.
+  `feasible`; `be_compare()` collapses repeated occurrences across regulators
+  to one warning.  `be_assess()` fits repeated-measures parallel designs
+  (`RR`/`TT`) without a sequence fixed effect, comparing treatments between
+  subjects with a subject random effect.
 
 * The intra-subject contrasts used by the FDA RSABE, NTID, and HVNTID
   frameworks follow the FDA progesterone and warfarin guidances:  only subjects
