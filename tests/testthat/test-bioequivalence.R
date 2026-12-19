@@ -681,6 +681,8 @@ test_that("covariates enter the lmer crossover model", {
 })
 
 test_that("covariates with an intra-subject-contrast framework warn that they do not affect the ratio", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
   skip_if_not_installed("emmeans")
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"))
   d$WT <- as.numeric(d$subject) + 60
@@ -1356,6 +1358,9 @@ test_that("be_fit_model_single() names a scaling it refuses and keeps a number a
     regexp = "Assertion on 'subject' failed",
     fixed = TRUE
   )
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
   expect_equal(
     be_extract_param(be_fit_model_single(ds$data, "anova", scaling = 1), ds$data),
     be_extract_param(be_fit_model_single(ds$data, "anova", scaling = TRUE), ds$data)

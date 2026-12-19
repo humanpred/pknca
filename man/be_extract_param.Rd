@@ -28,7 +28,11 @@ the regulatory decision needs.  It always computes the intra-subject-contrast
 (ISC) point estimate and the FDA within-formulation standard deviations, then
 dispatches on the model type to extract the model-based geometric means, the
 geometric mean ratio and its confidence interval, and the model's
-within-formulation standard deviations.
+within-formulation standard deviations.  For \code{"anova"} and \code{"isc"} in
+designs with repeated subjects, arm geometric means and their confidence
+intervals are extracted from the \code{"lmer"} mixed model (requiring \code{lme4},
+\code{lmerTest}, and \code{emmeans}), while parallel designs use the subject-free \code{lm}
+fit.
 }
 \seealso{
 Other Bioequivalence:

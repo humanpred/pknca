@@ -126,8 +126,13 @@ one row per endpoint and test formulation and the columns \code{endpoint},
 \code{design}, \code{units} (the endpoint's measurement units; the column
 is omitted with a warning when units are not provided), the reference and
 test geometric means with their 90\% confidence intervals on the measurement
-scale (\code{gm_reference}, \code{gm_reference_lower}, \code{gm_reference_upper}, \code{gm_test},
-\code{gm_test_lower}, \code{gm_test_upper}), \code{gmr_percent}, \code{ci_lower}, \code{ci_upper},
+scale (\code{gm_reference}, \code{gm_reference_lower}, \code{gm_reference_upper},
+\code{gm_test}, \code{gm_test_lower}, \code{gm_test_upper}; for \code{model_type = "anova"}
+and \code{"isc"} in designs with repeated subjects these come from the \code{"lmer"}
+mixed model with subject as a random effect, requiring \code{lme4}, \code{lmerTest},
+and \code{emmeans}, so \code{gm_test / gm_reference} equals \code{gmr_percent / 100} only
+for complete balanced data, while parallel designs keep the subject-free
+\code{lm} fit), \code{gmr_percent}, \code{ci_lower}, \code{ci_upper},
 \code{cvwr_percent}, \code{cvwt_percent}, \code{swr}, \code{rule}, \code{limit_lower},
 \code{limit_upper}, \code{criterion}, \code{regulator}, \code{model_type}, and \code{pass}.  \code{rule}
 names the criterion the row's decision used: \code{"ABE"} (the confidence
