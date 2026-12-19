@@ -331,7 +331,7 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
   if (missing(max.aucinf.pext)) {
     max.aucinf.pext <- exclude_nca_option("max.aucinf.pext")
   }
-  # Exclude for both obs and pred
+  # Exclude for both obs and pred, on the plain and IV bolus bases
   exc_obs <-
     exclude_nca_by_param(
       parameter = "aucpext.inf.obs",
@@ -344,34 +344,60 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
       max_thr = max.aucinf.pext,
       affected_parameters = get.parameter.deps("aucinf.pred")
     )
-  ret_fun <- function(x, ...) {
-    res_obs <- exc_obs(x, ...)
-    res_pred <- exc_pred(x, ...)
-    # Combine results, prioritizing non-NA from either
-    is.obs <- grepl(paste0("aucpext.inf.obs > ", max.aucinf.pext), res_obs)
-    is.pred <- grepl(paste0("aucpext.inf.pred > ", max.aucinf.pext), res_pred)
-    ret <- ifelse(
-      is.obs | is.pred,
-      gsub(
-        pattern = paste0("aucpext...+ > ", max.aucinf.pext),
-        replacement = paste0("aucpext > ", max.aucinf.pext),
-        x = dplyr::coalesce(res_obs, res_pred)
-      ),
-      res_obs
+  exc_iv_obs <-
+    exclude_nca_by_param(
+      parameter = "aucivpext.inf.obs",
+      max_thr = max.aucinf.pext,
+      affected_parameters = get.parameter.deps("aucivinf.obs")
     )
-    ret
+  exc_iv_pred <-
+    exclude_nca_by_param(
+      parameter = "aucivpext.inf.pred",
+      max_thr = max.aucinf.pext,
+      affected_parameters = get.parameter.deps("aucivinf.pred")
+    )
+  ret_fun <- function(x, ...) {
+    res_plain <- dplyr::coalesce(exc_obs(x, ...), exc_pred(x, ...))
+    if (any(!is.na(res_plain))) {
+      res_plain[!is.na(res_plain)] <- sprintf("aucpext > %g", max.aucinf.pext)
+    }
+    res_iv <- dplyr::coalesce(exc_iv_obs(x, ...), exc_iv_pred(x, ...))
+    if (any(!is.na(res_iv))) {
+      res_iv[!is.na(res_iv)] <- sprintf("aucivpext > %g", max.aucinf.pext)
+    }
+    dplyr::coalesce(res_iv, res_plain)
   }
   exclude_nca_describe(
     ret_fun,
-    affected = c(exclude_nca_affected_parameters(exc_obs), exclude_nca_affected_parameters(exc_pred)),
-    options = c(exclude_nca_options_used(exc_obs), exclude_nca_options_used(exc_pred))
+    affected = c(
+      exclude_nca_affected_parameters(exc_obs),
+      exclude_nca_affected_parameters(exc_pred),
+      exclude_nca_affected_parameters(exc_iv_obs),
+      exclude_nca_affected_parameters(exc_iv_pred)
+    ),
+    options = c(
+      exclude_nca_options_used(exc_obs),
+      exclude_nca_options_used(exc_pred),
+      exclude_nca_options_used(exc_iv_obs),
+      exclude_nca_options_used(exc_iv_pred)
+    )
   )
 }
 pknca_register_exclude_rule(
   name = "exclude_nca_max.aucinf.pext",
-  description = "Exclude based on the percent of AUC extrapolated to infinity (both observed and predicted)",
+  description = paste(
+    "Exclude based on the percent of AUC extrapolated to infinity",
+    "(observed and predicted, plain and IV bolus)"
+  ),
   arguments =
-    c(max.aucinf.pext = 'The maximum acceptable percent AUC extrapolation (uses PKNCA.options("max.aucinf.pext") if not provided).')
+    c(
+      max.aucinf.pext = paste(
+        "The maximum acceptable percent AUC extrapolation for",
+        "aucpext.inf.obs, aucpext.inf.pred, aucivpext.inf.obs, and",
+        "aucivpext.inf.pred",
+        '(uses PKNCA.options("max.aucinf.pext") if not provided).'
+      )
+    )
 )
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_count_conc_measured")

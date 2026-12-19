@@ -74,10 +74,10 @@ interval runs from the dose to infinity with the parameters
 \code{tmax}, \code{count.conc}, \code{half.life}, \code{aucinf.obs}, \code{aucpext.inf.obs},
 and \code{cl.inf.obs}, plus \code{ceoi} for an IV infusion; for an IV bolus,
 the C0-back-extrapolated counterparts \code{aucivlast}, \code{aucivinf.obs},
-\code{aucivpbext.inf.obs}, and \code{cl.iv.inf.obs}, plus \code{c0} on its own row
-with no imputation whenever the interval carries imputation; imputed
-with \code{"start_predose_conc0"}, or \code{"start_conc0"} when
-\code{sparse = TRUE}).
+\code{aucivpext.inf.obs}, \code{aucivpbext.inf.obs}, and \code{cl.iv.inf.obs}, plus
+\code{c0} on its own row with no imputation whenever the interval carries
+imputation; imputed with \code{"start_predose_conc0"}, or \code{"start_conc0"}
+when \code{sparse = TRUE}).
 \item If more than one dose is administered, an interval is generated
 between any two consecutive doses that have samples at both dose
 times and at least one sample between them.  It is a dosing interval

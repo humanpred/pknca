@@ -34,8 +34,8 @@ test_that("single dose, IV bolus, uses the C0-back-extrapolated family and split
   expect_equal(params_of(ret, 1), "c0")
   expect_equal(
     params_of(ret, 2),
-    sort(c("aucivlast", "aucivinf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs",
-           "cmax", "tmax", "count.conc", "half.life"))
+    sort(c("aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs",
+           "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"))
   )
   expect_equal(ret$impute, c(NA_character_, "start_predose_conc0"))
 })
@@ -137,7 +137,7 @@ test_that("each dosing pattern gives its common parameters and imputation on eac
     list(
       single = list(
         plain = c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs", "cmax", "tmax", "count.conc", "half.life"),
-        iv_bolus = c("aucivlast", "aucivinf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"),
+        iv_bolus = c("aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"),
         impute = "start_predose_conc0"
       ),
       first_dose = list(
@@ -874,7 +874,7 @@ test_that("clast_type = \"pred\" gives the predicted twins of the observed param
         if (route == "iv_bolus") {
           switch(
             dosing,
-            single = c("aucivinf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs"),
+            single = c("aucivinf.obs", "aucivpbext.inf.obs", "aucivpext.inf.obs", "cl.iv.inf.obs"),
             first_dose = "aucivint.inf.obs",
             multiple = "aucivint.inf.obs",
             steady_state = c("aucivint.inf.obs", "cl.ivint.inf.obs")
@@ -940,6 +940,7 @@ test_that("a parameter built on the other clast_type is not given beside its twi
       expect_equal(params_pred, sort(sub("inf.obs", "inf.pred", params_obs, fixed = TRUE)), info = info)
       if (route == "iv_bolus") {
         expect_equal("aucivpbext.inf.pred" %in% params_pred, dosing == "single", info = info)
+        expect_equal("aucivpext.inf.pred" %in% params_pred, dosing == "single", info = info)
         expect_equal("mrt.ivint.inf.pred" %in% params_pred, dosing != "single", info = info)
         expect_equal("vss.ivint.inf.pred" %in% params_pred, dosing == "steady_state", info = info)
       } else {
@@ -1239,13 +1240,14 @@ test_that("IV bolus default pk.nca() uses C0-back-extrapolated AUC and CL while 
   )
   dat_bolus <- PKNCAdata(cc, dd_bolus)
   bolus_params <- params_of_all(dat_bolus$intervals)
-  expect_true(all(c("aucivlast", "aucivinf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs", "c0") %in% bolus_params))
-  expect_false(any(c("auclast", "aucinf.obs", "cl.inf.obs") %in% bolus_params))
+  expect_true(all(c("aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs", "c0") %in% bolus_params))
+  expect_false(any(c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs") %in% bolus_params))
 
   o_res_bolus <- pk.nca(dat_bolus)
   res_bolus <- as.data.frame(o_res_bolus)
   res_bolus_req <- as.data.frame(o_res_bolus, filter_requested = TRUE)
-  expect_false(any(c("auclast", "aucinf.obs", "cl.inf.obs") %in% res_bolus_req$PPTESTCD))
+  expect_false("aucpext.inf.obs" %in% res_bolus$PPTESTCD)
+  expect_false(any(c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs") %in% res_bolus_req$PPTESTCD))
   val_bolus <- stats::setNames(res_bolus_req$PPORRES, res_bolus_req$PPTESTCD)
   lambda_z_bolus <- res_bolus$PPORRES[res_bolus$PPTESTCD == "lambda.z"]
 
@@ -1257,11 +1259,19 @@ test_that("IV bolus default pk.nca() uses C0-back-extrapolated AUC and CL while 
     log(d$conc[-nrow(d)] / d$conc[-1]) * diff(d$time)
   expected_aucivlast <- seg0 + sum(obs_segs)
   expected_aucivinf_obs <- expected_aucivlast + 0.7 / lambda_z_bolus
+  expected_aucivpext_obs <- 100 * (1 - expected_aucivlast / expected_aucivinf_obs)
   expected_cl_iv <- 100 / expected_aucivinf_obs
 
   expect_equal(val_bolus[["c0"]], c0_expected, tolerance = 1e-6)
   expect_equal(val_bolus[["aucivlast"]], expected_aucivlast, tolerance = 1e-6)
   expect_equal(val_bolus[["aucivlast"]], 117.1528, tolerance = 1e-3)
+  expect_equal(
+    val_bolus[["aucivpext.inf.obs"]],
+    100 * (1 - val_bolus[["aucivlast"]] / val_bolus[["aucivinf.obs"]]),
+    tolerance = 1e-12
+  )
+  expect_equal(val_bolus[["aucivpext.inf.obs"]], expected_aucivpext_obs, tolerance = 1e-6)
+  expect_equal(val_bolus[["aucivpext.inf.obs"]], 0.983655, tolerance = 1e-5)
   expect_equal(val_bolus[["cl.iv.inf.obs"]], expected_cl_iv, tolerance = 1e-6)
   expect_equal(val_bolus[["cl.iv.inf.obs"]], 0.845, tolerance = 1e-3)
 
@@ -1350,6 +1360,11 @@ test_that("sparse IV bolus intervals with start_conc0 calculate C0-back-extrapol
   expect_false(is.na(val_sp[["aucivinf.obs"]]))
   expect_false(is.na(val_sp[["aucivinf.obs_se"]]))
   expect_false(is.na(val_sp[["aucivpbext.inf.obs"]]))
+  expect_equal(
+    val_sp[["aucivpext.inf.obs"]],
+    100 * (1 - val_sp[["aucivlast"]] / val_sp[["aucivinf.obs"]]),
+    tolerance = 1e-12
+  )
   expect_equal(val_sp[["cl.iv.inf.obs"]], 100 / val_sp[["aucivinf.obs"]], tolerance = 1e-6)
 })
 

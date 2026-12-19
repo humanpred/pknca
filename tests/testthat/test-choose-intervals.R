@@ -253,8 +253,10 @@ test_that("choose.auc.intervals builds the single-dose interval from the builder
   expect_equal(ret_bolus, pknca_interval_table(0, Inf, dosing="single", route="iv_bolus"))
   expect_true(any(ret_bolus$c0))
   expect_true(any(ret_bolus$aucivlast))
+  expect_true(any(ret_bolus$aucivpext.inf.obs))
   expect_true(any(ret_bolus$cl.iv.inf.obs))
   expect_false(any(ret_bolus$auclast))
+  expect_false(any(ret_bolus$aucpext.inf.obs))
   expect_false(any(ret_bolus$cl.inf.obs))
   expect_false(any(choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, route="extravascular")$c0))
   # A sparse single dose imputes only a zero, which the sparse estimators accept

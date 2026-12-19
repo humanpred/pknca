@@ -126,8 +126,8 @@ single dose uses AUClast and the extrapolation to infinity, and a first,
 multiple, or steady-state dose uses the AUCint family, which interpolates
 at both interval boundaries.  An IV bolus (\code{route = "iv_bolus"}) uses the
 C0-back-extrapolated family (\code{aucivlast}, \code{aucivinf.obs}, \verb{aucivint.*},
-\verb{cl.iv.*}, \verb{cl.ivint.*}, \verb{aucivpbext.*}), while infusions and
-extravascular routes use the plain family.  The clearance, volume, and
+\verb{cl.iv.*}, \verb{cl.ivint.*}, \verb{aucivpext.*}, \verb{aucivpbext.*}), while infusions
+and extravascular routes use the plain family.  The clearance, volume, and
 mean residence time that follow from that AUC are chosen to match.
 
 An interval that ends at infinity gets no parameter that needs a finite

@@ -1564,6 +1564,7 @@ test_that("every registered parameter gives a reason with each NA in pk.nca()", 
   known_without_reason <- c(
     "aucivinf.obs", "aucivinf.pred", "aumcivinf.obs", "aumcivinf.pred",
     "cl.iv.inf.obs", "cl.iv.inf.pred", "cl.iv.obs", "cl.iv.pred",
+    "aucivpext.inf.obs", "aucivpext.inf.pred",
     "aucivpbext.last", "aucivpbext.all", "aucivpbext.inf.obs", "aucivpbext.inf.pred",
     "aucivpbext.int.last", "aucivpbext.int.all",
     "aucivpbextlast", "aucivpbextall", "aucivpbextinf.obs", "aucivpbextinf.pred",

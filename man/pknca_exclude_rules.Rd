@@ -36,7 +36,7 @@ falls back to its option, as it does in use).
    Rule \tab Description \tab PKNCA.options() used \cr
    \code{\link[=exclude_nca_by_param]{exclude_nca_by_param()}} \tab Exclude based on NCA parameter thresholds \tab (set by its arguments) \cr
    \code{\link[=exclude_nca_count_conc_measured]{exclude_nca_count_conc_measured()}} \tab Exclude based on the count of concentrations measured and not below the lower limit of quantification (affects AUC and AUMC parameters) \tab (set by its arguments) \cr
-   \code{\link[=exclude_nca_max.aucinf.pext]{exclude_nca_max.aucinf.pext()}} \tab Exclude based on the percent of AUC extrapolated to infinity (both observed and predicted) \tab \code{max.aucinf.pext} \cr
+   \code{\link[=exclude_nca_max.aucinf.pext]{exclude_nca_max.aucinf.pext()}} \tab Exclude based on the percent of AUC extrapolated to infinity (observed and predicted, plain and IV bolus) \tab \code{max.aucinf.pext} \cr
    \code{\link[=exclude_nca_max.hl.adj.tobit.residual]{exclude_nca_max.hl.adj.tobit.residual()}} \tab Exclude based on half-life adjusted Tobit residual standard deviation \tab (none) \cr
    \code{\link[=exclude_nca_max.hl.tobit.residual]{exclude_nca_max.hl.tobit.residual()}} \tab Exclude based on half-life Tobit residual standard deviation \tab (none) \cr
    \code{\link[=exclude_nca_min.hl.adj.r.squared]{exclude_nca_min.hl.adj.r.squared()}} \tab Exclude based on half-life adjusted r-squared \tab (none) \cr

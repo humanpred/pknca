@@ -655,6 +655,45 @@ add.interval.col("aucpext.inf.pred", historical_names = "aucpext.pred",
                  pptest_cdisc="AUC %Extrapolation Pred",
                  formula="$\\%AUC_{\\text{ext,pred}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\text{last}}}{AUC_{\\infty,\\text{pred}}}\\right)$")
 
+add.interval.col(
+  name = "aucivpext.inf.obs",
+  FUN = "pk.calc.aucpext",
+  values = c(FALSE, TRUE),
+  unit_type = "%",
+  pretty_name = "AUCpext (for IV dosing, based on AUCinf,obs)",
+  desc = "% AUCinf extrap after Tlast, IV, obs",
+  formalsmap = list(auclast = "aucivlast", aucinf = "aucivinf.obs"),
+  depends = c("aucivlast", "aucivinf.obs"),
+  # Shares the plain aucpext.inf.obs CDISC code
+  pptestcd_cdisc = "AUCPEO",
+  pptest_cdisc = "AUC %Extrapolation Obs",
+  formula = paste0(
+    "$\\%AUC_{\\text{iv,ext,obs}} = 100 \\cdot \\left(1 - ",
+    "\\frac{AUC_{\\text{iv,last}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}",
+    "\\right)$"
+  ),
+  tier = "common"
+)
+
+add.interval.col(
+  name = "aucivpext.inf.pred",
+  FUN = "pk.calc.aucpext",
+  values = c(FALSE, TRUE),
+  unit_type = "%",
+  pretty_name = "AUCpext (for IV dosing, based on AUCinf,pred)",
+  desc = "% AUCinf extrap after Tlast, IV, pred",
+  formalsmap = list(auclast = "aucivlast", aucinf = "aucivinf.pred"),
+  depends = c("aucivlast", "aucivinf.pred"),
+  # Shares the plain aucpext.inf.pred CDISC code
+  pptestcd_cdisc = "AUCPEP",
+  pptest_cdisc = "AUC %Extrapolation Pred",
+  formula = paste0(
+    "$\\%AUC_{\\text{iv,ext,pred}} = 100 \\cdot \\left(1 - ",
+    "\\frac{AUC_{\\text{iv,last}}}{AUC_{\\text{iv,}\\infty\\text{,pred}}}",
+    "\\right)$"
+  )
+)
+
 
 #' Calculate the elimination rate (Kel)
 #'
@@ -1042,10 +1081,9 @@ add.interval.col("cl.iv.inf.obs", historical_names = "cl.iv.obs",
                  desc = "IV clearance, AUCinf,obs",
                  formalsmap = list(auc = "aucivinf.obs"),
                  depends = "aucivinf.obs",
-                 # No CDISC PKPARMCD term tells this apart from CLO, so the
-                 # code is sponsor-defined
-                 pptestcd_cdisc = "CLVO",
-                 pptest_cdisc = "CL (for IV dosing, AUCinf,obs)",
+                 # Shares the plain intravascular cl.inf.obs CDISC code
+                 pptestcd_cdisc = "CLO",
+                 pptest_cdisc = "Total CL Obs",
                  formula = "$CL_{\\text{iv,obs}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}$",
                  tier = "common")
 
@@ -1057,8 +1095,9 @@ add.interval.col("cl.iv.inf.pred", historical_names = "cl.iv.pred",
                  desc = "IV clearance, AUCinf,pred",
                  formalsmap = list(auc = "aucivinf.pred"),
                  depends = "aucivinf.pred",
-                 pptestcd_cdisc = "CLVP",
-                 pptest_cdisc = "CL (for IV dosing, AUCinf,pred)",
+                 # Shares the plain intravascular cl.inf.pred CDISC code
+                 pptestcd_cdisc = "CLP",
+                 pptest_cdisc = "Total CL Pred",
                  formula = "$CL_{\\text{iv,pred}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,}\\infty\\text{,pred}}}$")
 
 add.interval.col("cl.ivint.all",
@@ -2972,11 +3011,12 @@ PKNCA.set.summary(
 )
 
 #===============================================================================
-# PERCENTAGE / FLUCTUATION PARAMETERS   - count: 4
+# PERCENTAGE / FLUCTUATION PARAMETERS   - count: 6
 #===============================================================================
 PKNCA.set.summary(
   name = c(
     "aucpext.inf.obs", "aucpext.inf.pred",
+    "aucivpext.inf.obs", "aucivpext.inf.pred",
     "deg.fluc", "swing"
   ),
   description = "arithmetic mean and standard deviation",

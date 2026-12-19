@@ -54,6 +54,55 @@ test_that("pk.calc.auciv_pbext calculates percent back-extrapolation correctly",
   )
 })
 
+test_that("aucivpext.inf.obs and aucivpext.inf.pred calculate % extrapolated on the IV bolus basis", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0.25, 0.5, 1, 2, 4, 8),
+    conc = c(80, 64, 41, 17, 3.4, 0.7)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0)
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = pknca_interval_table(
+      0, Inf, dosing = "single", route = "iv_bolus",
+      include = "aucivpext.inf.pred"
+    )
+  )
+  res <- as.data.frame(pk.nca(o_data))
+  vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  expect_equal(
+    vals[["aucivpext.inf.obs"]],
+    100 * (1 - vals[["aucivlast"]] / vals[["aucivinf.obs"]]),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    vals[["aucivpext.inf.pred"]],
+    100 * (1 - vals[["aucivlast"]] / vals[["aucivinf.pred"]]),
+    tolerance = 1e-12
+  )
+  expect_equal(vals[["aucivpext.inf.obs"]], 0.983655, tolerance = 1e-5)
+  expect_equal(vals[["aucivpext.inf.pred"]], 0.748228, tolerance = 1e-5)
+
+  # Degenerate inputs (single point and all-NA): aucivpext.inf.* is NA
+  d_single <- data.frame(id = 1, time = 1, conc = 10)
+  res_single <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_single, conc ~ time | id), o_dose,
+    intervals = data.frame(start = 0, end = Inf, aucivpext.inf.obs = TRUE, aucivpext.inf.pred = TRUE)
+  ))))
+  expect_true(is.na(res_single$PPORRES[res_single$PPTESTCD == "aucivpext.inf.obs"]))
+  expect_true(is.na(res_single$PPORRES[res_single$PPTESTCD == "aucivpext.inf.pred"]))
+
+  d_na <- data.frame(id = 1, time = c(0.25, 0.5, 1), conc = c(NA_real_, NA_real_, NA_real_))
+  res_na <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_na, conc ~ time | id), o_dose,
+    intervals = data.frame(start = 0, end = Inf, aucivpext.inf.obs = TRUE, aucivpext.inf.pred = TRUE)
+  ))))
+  expect_true(is.na(res_na$PPORRES[res_na$PPTESTCD == "aucivpext.inf.obs"]))
+  expect_true(is.na(res_na$PPORRES[res_na$PPTESTCD == "aucivpext.inf.pred"]))
+})
+
 # ============================================================================
 # pk.calc.aumciv Tests
 # ============================================================================

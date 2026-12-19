@@ -78,9 +78,9 @@ Interval specifications generated for an IV bolus (`route = "iv_bolus"`) use
 the C0-back-extrapolated AUC and AUMC family (`auciv*`, `aumciv*`, and the
 interval forms `aucivint.*`, `aumcivint.*`) and the parameters calculated from
 them (`cl.iv.*`, `vz.iv.*`, `cl.ivint.*`, `vz.ivint.*`, `vss.ivint.*`,
-`mrt.ivint.*`, `aucivpbext.*`, `cav.iv.*`, `cav.ivint.*`).  Infusions
-(`"iv_infusion"`, `"iv_continuous_infusion"`) and extravascular routes keep
-the plain family (`auclast`, `aucinf.obs`, `aucpext.inf.obs`, `cl.inf.obs`,
+`mrt.ivint.*`, `aucivpext.*`, `aucivpbext.*`, `cav.iv.*`, `cav.ivint.*`).
+Infusions (`"iv_infusion"`, `"iv_continuous_infusion"`) and extravascular routes
+keep the plain family (`auclast`, `aucinf.obs`, `aucpext.inf.obs`, `cl.inf.obs`,
 `aucint.inf.obs`, `cl.int.inf.obs`, and their derivatives).
 
 After an IV bolus, drug enters the bloodstream immediately at the dose time,
@@ -103,14 +103,24 @@ triangle.
   `auc*`/`aumc*` and `aucint.*`/`aumcint.*` roots.
 - **Common tier for the bolus basis.**  The bolus counterparts of the plain
   common-tier AUC, extrapolation, and clearance parameters are classified in
-  the `"common"` tier:  `aucivlast`, `aucivinf.obs`, `aucivpbext.inf.obs`,
-  `cl.iv.inf.obs` (single dose), `aucivint.inf.obs` (`first_dose`, `multiple`,
-  `steady_state`), and `cl.ivint.inf.obs` (`steady_state`).  Because all six
-  apply only to `"iv_bolus"`, extravascular and infusion tables are unchanged.
-  As for the plain family, `auc_type = "all"` and `clast_type = "pred"`
-  substitute their twins (`aucivall`, `aucivinf.pred`, `aucivpbext.inf.pred`,
+  the `"common"` tier:  `aucivlast`, `aucivinf.obs`, `aucivpext.inf.obs`,
+  `aucivpbext.inf.obs`, `cl.iv.inf.obs` (single dose), `aucivint.inf.obs`
+  (`first_dose`, `multiple`, `steady_state`), and `cl.ivint.inf.obs`
+  (`steady_state`).  `aucpext.inf.*` is on the plain basis and `aucivpbext.*`
+  measures the back-extrapolated initial share rather than the extrapolated
+  tail, so `aucivpext.inf.obs` supplies the extrapolated tail percentage on
+  the C0 basis (and `exclude_nca_max.aucinf.pext()` checks `aucivpext.inf.*`
+  as well).  Because all seven apply only to `"iv_bolus"`, extravascular and
+  infusion tables are unchanged.  As for the plain family, `auc_type = "all"`
+  and `clast_type = "pred"` substitute their twins (`aucivall`,
+  `aucivinf.pred`, `aucivpext.inf.pred`, `aucivpbext.inf.pred`,
   `cl.iv.inf.pred`, `aucivint.all`, `aucivint.inf.pred`, `cl.ivint.inf.pred`)
-  via `common_basis_counterparts()`.
+  via `common_basis_counterparts()`.  In CDISC output, the C0-back-extrapolated
+  AUC, percent extrapolated, and clearance parameters share the standard CDISC
+  PKPARMCD codes of their plain counterparts (`AUCLST`, `AUCALL`, `AUCIFO`,
+  `AUCIFP`, `AUCINT`, `AUCPEO`, `AUCPEP`, `CLO`, `CLP`), with `pknca_parameter`
+  identifying the PKNCA parameter, while `cl.ivint.inf.obs` keeps its
+  sponsor-defined code like `cl.int.inf.obs`.
 - **Plain parameters excluded from bolus defaults, reachable by name.**  In
   `pknca_interval_table()` (and therefore `choose.auc.intervals()` and
   `PKNCAdata()`), `context_parameters()` restricts basis-dependent parameters
@@ -131,6 +141,7 @@ triangle.
   unimputed row) and no imputation on later repeated doses.  `aucivlast`,
   `aucivall`, `aucivinf.obs`, and their `aumciv*` forms use the sparse
   estimators (producing `_se` and `_df` companions); the remaining IV bolus
-  parameters (`aucivinf.pred`, `aucivint.*`, `aucivpbext.*`, `cl.iv.*`,
-  `cl.ivint.*`, `vz.iv.*`, `vz.ivint.*`, `vss.ivint.*`, `c0`) are calculated
-  from the arithmetic-mean profile.
+  parameters (`aucivinf.pred`, `aucivint.*`, `aucivpext.*`, `aucivpbext.*`,
+  `cl.iv.*`, `cl.ivint.*`, `vz.iv.*`, `vz.ivint.*`, `vss.ivint.*`, `c0`) are
+  calculated from the arithmetic-mean profile (with `aucivpext.inf.obs` using
+  the sparse `aucivlast` and `aucivinf.obs` estimates).
