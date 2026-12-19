@@ -422,7 +422,8 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
 #' The concentration at time 0 of a sparse mean profile after an IV bolus
 #'
 #' The methods of [pk.calc.c0()] are tried in its default order on the mean
-#' profile (`"c0"` does not apply, since there is no concentration at time 0):
+#' profile (`"c0_above_c1"` does not apply, since there is no concentration at
+#' time 0):
 #' `"logslope"`, `"c1"`, `"cmin"`, then `"set0"`.  The first that gives a value
 #' is used, with its gradient with respect to the means.  With `"logslope"`,
 #' \eqn{C_0 = \bar{y}_1 (\bar{y}_1/\bar{y}_2)^{t_1/(t_2 - t_1)}}, so

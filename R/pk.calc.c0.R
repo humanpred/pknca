@@ -13,7 +13,14 @@
 #' has its own specific function.
 #'
 #' \describe{
-#'   \item{`c0`}{If the observed `conc` at `time.dose` is nonzero, return that.  This method should usually be used first for single-dose IV bolus data in case nominal time zero is measured.}
+#'   \item{`c0_above_c1`}{If the observed `conc` at `time.dose` is nonzero and
+#'     above the first concentration measured after `time.dose`, return that.
+#'     One at or below it is a trough measured before the dose (as at steady
+#'     state when the predose sample is recorded at the dose time), not the
+#'     concentration after the bolus.  This method should usually be used
+#'     first for IV bolus data in case nominal time zero is measured.}
+#'   \item{`c0`}{If the observed `conc` at `time.dose` is nonzero, return that,
+#'     whatever the concentrations after it.  It is not in the default order.}
 #'   \item{`logslope`}{Compute the semilog line between the first two measured times, and use that line to extrapolate backward to `time.dose`}
 #'   \item{`c1`}{Use the first point after `time.dose`}
 #'   \item{`cmin`}{Set c0 to cmin during the interval.  This method should usually be used for multiple-dose oral data and IV infusion data.}
@@ -26,7 +33,9 @@
 #' returns 0 in that case.
 #' @export
 pk.calc.c0 <- function(conc, time, time.dose=0,
-                       method=c("c0", "logslope", "c1", "cmin", "set0"),
+                       method=c(
+                         "c0_above_c1", "logslope", "c1", "cmin", "set0"
+                       ),
                        check=TRUE) {
   # Check the inputs
   if (check) {
@@ -38,7 +47,7 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
       .var.name = "time.dose",
       class = "pknca_error_time_dose_invalid"
     )
-    match.arg(method, several.ok = TRUE)
+    match.arg(method, choices = c0_methods, several.ok = TRUE)
     return(na_multiple_doses())
   }
   abort_check(
@@ -59,7 +68,7 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
     # caller who lists set0 gets it.
     return(structure(NA_real_, exclude = "All concentrations are missing"))
   }
-  method <- match.arg(method, several.ok=TRUE)
+  method <- match.arg(method, choices = c0_methods, several.ok = TRUE)
   # Find the value
   ret <- NA
   while (is.na(ret) &&
@@ -80,6 +89,9 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
 }
 
 pknca_concept(pk.calc.c0) <- "initial_conc"
+
+# Every method of pk.calc.c0(), including those not in its default order
+c0_methods <- c("c0_above_c1", "c0", "logslope", "c1", "cmin", "set0")
 
 #' @describeIn pk.calc.c0 Semilog regress the first and second points
 #' after time.dose.  This method will return `NA` if the second
@@ -126,6 +138,28 @@ pk.calc.c0.method.c0 <- function(conc, time, time.dose=0, check=TRUE) {
   }
 }
 
+#' @describeIn pk.calc.c0 Use `C0` = `conc[time %in% time.dose]` if it is
+#'   nonzero and above the first concentration measured after `time.dose`.
+pk.calc.c0.method.c0_above_c1 <- function(conc, time, time.dose = 0,
+                                          check = TRUE) {
+  if (check) {
+    assert_conc_time(conc = conc, time = time)
+  }
+  c0 <-
+    pk.calc.c0.method.c0(
+      conc = conc, time = time, time.dose = time.dose, check = FALSE
+    )
+  c1 <-
+    pk.calc.c0.method.c1(
+      conc = conc, time = time, time.dose = time.dose, check = FALSE
+    )
+  if (length(c0) == 1L && isTRUE(c0 > c1)) {
+    c0
+  } else {
+    NA
+  }
+}
+
 #' @describeIn pk.calc.c0 Use `C0` = `C1`.
 pk.calc.c0.method.c1 <- function(conc, time, time.dose=0, check=TRUE) {
   if (check) {
@@ -162,8 +196,16 @@ add.interval.col("c0",
                  depends=NULL,
                  pptestcd_cdisc="C0",
                  pptest_cdisc="Initial Conc",
-                 formula="$C_0 = \\text{if measured, } C_{t=0}; \\text{ else, } C_0 = C_1 \\exp\\left(-\\frac{\\ln(C_2) - \\ln(C_1)}{t_2-t_1} (t_1 - t_{\\text{dose}})\\right)$",
-                 formula_note="Methods are tried in order: c0, logslope, c1, cmin, set0; the formula shows c0 and logslope",
+                 formula=paste0(
+                   "$C_0 = \\text{if measured and above } C_1\\text{, } ",
+                   "C_{t=0}; \\text{ else, } C_0 = C_1 \\exp\\left(",
+                   "-\\frac{\\ln(C_2) - \\ln(C_1)}{t_2-t_1} ",
+                   "(t_1 - t_{\\text{dose}})\\right)$"
+                 ),
+                 formula_note=paste(
+                   "Methods are tried in order: c0_above_c1, logslope, c1,",
+                   "cmin, set0; the formula shows c0_above_c1 and logslope"
+                 ),
                  tier = "common")
 PKNCA.set.summary(
   name="c0",

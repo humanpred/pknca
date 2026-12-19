@@ -113,19 +113,16 @@ concentration at the start of the interval from the profile before the
 dose (see \code{\link[=pk.calc.auxcint]{pk.calc.auxcint()}}), which is the trough rather than the
 concentration just after the bolus.  The segment from the start of the
 interval to the first concentration after the dose is replaced by the one
-starting from \eqn{C_0}, which is back-extrapolated with the methods of
-\code{\link[=pk.calc.c0]{pk.calc.c0()}} from the concentrations after the dose that are within the
-interval and before the next dose (with BLQ and missing concentrations
-handled as the AUCint handles them).  After an earlier dose, a
-concentration measured at the dose time is taken to be measured before the
-dose (the trough), as for \code{\link[=interp.extrap.conc.dose]{interp.extrap.conc.dose()}}, so it is not used as
-\eqn{C_0}.  At the first dose there is no profile before it, so a nonzero
-concentration measured at the dose time is \eqn{C_0}, as for
-\code{\link[=pk.calc.c0]{pk.calc.c0()}} and \code{aucivlast}:  the AUXCint already starts from it and is
-returned unchanged.  A concentration that imputation put at the dose time
-(\code{conc} differing from \code{conc.measured} there) is not a measurement of
-\eqn{C_0}:  the measured one is used, or \eqn{C_0} is back-extrapolated
-when none was measured.
+starting from \eqn{C_0}, which is calculated with the methods of
+\code{\link[=pk.calc.c0]{pk.calc.c0()}} from the concentrations from the dose time to the end of the
+interval or the next dose (with BLQ and missing concentrations
+handled as the AUCint handles them).  As for \code{\link[=pk.calc.c0]{pk.calc.c0()}} and
+\code{aucivlast}, a nonzero concentration measured at the dose time is
+\eqn{C_0} when it is above the first concentration after the dose (the
+AUXCint then already starts from it and is returned unchanged); at or
+below it, it is the trough measured before the dose.  A concentration that
+imputation put at the dose time is not a measurement of \eqn{C_0}:  the
+concentrations measured before imputation (\code{conc.measured}) are used.
 
 An interval that starts at an IV infusion has nothing to back-extrapolate,
 so the AUXCint is returned unchanged; an interval that does not start at an
