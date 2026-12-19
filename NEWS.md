@@ -2000,13 +2000,14 @@ analysis that relied on the generated intervals:
   results carry units, which labels each group's results, so units may differ
   by group), and every other column must match a group column of the data.  A
   table with no group columns applies its single row to all results; a grouped
-  table must match unique groups present in the data, and missing parameter
-  units stay `NA`.  `normalize_by_col()` supports ungrouped data, normalizing
-  by a grouping column, sparse PK results, and concentration datasets with
-  groups that have no interval rows.  Normalized parameters added to a
-  `PKNCAresults` object are kept by `as.data.frame(..., filter_requested =
-  TRUE)` and summarized by `summary()` using their base parameter's summary
-  instructions.
+  table must match unique groups present in the data and have a row for every
+  group of the results being normalized, the requested parameters must be in
+  the results, and missing parameter units stay `NA`.  `normalize_by_col()`
+  supports ungrouped data, normalizing by a grouping column, sparse PK
+  results, and concentration datasets with groups that have no interval rows.
+  Normalized parameters added to a `PKNCAresults` object are kept by
+  `as.data.frame(..., filter_requested = TRUE)` and summarized by `summary()`
+  using their base parameter's summary instructions.
 
 * `update()` on a `PKNCAresults` object recalculates the results with new
   concentration or dose data, running only the groups whose data changed, for

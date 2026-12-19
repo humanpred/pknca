@@ -12,12 +12,13 @@
 #' @param parameters character vector of parameter names to normalize
 #' @param suffix character value to add for the normalized parameter names
 #' @return For a data.frame, a data.frame with one row for each row of the
-#'   requested `parameters` whose group is in `norm_table`, with the
-#'   normalized values and units and the parameter names (`PPTESTCD`) extended
-#'   with `suffix`.  The original rows are not included, and rows of a group
-#'   that is not in `norm_table` are dropped.  For a PKNCAresults object, the
-#'   PKNCAresults object with those rows added to its results (the original
-#'   rows are kept); the normalized parameters are kept by
+#'   requested `parameters`, with the normalized values and units and the
+#'   parameter names (`PPTESTCD`) extended with `suffix`.  The original rows
+#'   are not included.  A requested parameter that is not in the results, or a
+#'   group of the requested rows that is not in `norm_table`, is an error;
+#'   filter the results first to normalize only some groups.  For a
+#'   PKNCAresults object, the PKNCAresults object with those rows added to its
+#'   results (the original rows are kept); the normalized parameters are kept by
 #'   `as.data.frame(..., filter_requested = TRUE)` and summarized by
 #'   `summary()` using their base parameter's summary instructions.
 #' @export
@@ -223,16 +224,10 @@ validate_norm_table <- function(object, norm_table) {
       norm_table, object, by = norm_group_cols
     )
     if (nrow(missing_groups) > 0L) {
-      missing_rows <- apply(missing_groups, 1, paste, collapse = "\t")
-      df_error_string <- paste(
-        paste(names(missing_groups), collapse = "\t"),
-        paste(missing_rows, collapse = "\n"),
-        sep = "\n"
-      )
       rlang::abort(
         paste0(
           "The normalization table contains groups not present in the data:\n",
-          df_error_string
+          format_group_rows(missing_groups)
         ),
         class = "pknca_error_norm_table_missing_groups"
       )
@@ -240,6 +235,16 @@ validate_norm_table <- function(object, norm_table) {
   }
 
   norm_group_cols
+}
+
+# The rows of the data.frame `groups` as text:  a line of column names, then a
+# line for each row, separated by tabs
+format_group_rows <- function(groups) {
+  paste(
+    paste(names(groups), collapse = "\t"),
+    paste(apply(groups, 1, paste, collapse = "\t"), collapse = "\n"),
+    sep = "\n"
+  )
 }
 
 #' @export
@@ -250,7 +255,32 @@ normalize.data.frame <- function(object, norm_table, parameters, suffix) {
   checkmate::assert_character(parameters, any.missing = FALSE)
   checkmate::assert_string(suffix)
 
+  missing_parameters <- setdiff(parameters, object$PPTESTCD)
+  if (length(missing_parameters) > 0L) {
+    rlang::abort(
+      paste(
+        "The parameters to normalize are not in the results:",
+        paste(missing_parameters, collapse = ", ")
+      ),
+      class = "pknca_error_norm_parameters_not_found"
+    )
+  }
   df <- object[object$PPTESTCD %in% parameters, , drop = FALSE]
+  if (length(norm_group_cols) > 0L) {
+    uncovered <- unique(anti_join_by_value(
+      df[, norm_group_cols, drop = FALSE], norm_table, by = norm_group_cols
+    ))
+    if (nrow(uncovered) > 0L) {
+      rlang::abort(
+        paste0(
+          "The normalization table has no row for these groups of the ",
+          "results:\n",
+          format_group_rows(uncovered)
+        ),
+        class = "pknca_error_norm_table_uncovered_groups"
+      )
+    }
+  }
   has_norm_unit <- "unit" %in% names(norm_table)
 
   if (length(norm_group_cols) > 0L) {

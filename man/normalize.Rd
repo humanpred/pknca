@@ -23,12 +23,13 @@ requested rows.}
 }
 \value{
 For a data.frame, a data.frame with one row for each row of the
-requested \code{parameters} whose group is in \code{norm_table}, with the
-normalized values and units and the parameter names (\code{PPTESTCD}) extended
-with \code{suffix}.  The original rows are not included, and rows of a group
-that is not in \code{norm_table} are dropped.  For a PKNCAresults object, the
-PKNCAresults object with those rows added to its results (the original
-rows are kept); the normalized parameters are kept by
+requested \code{parameters}, with the normalized values and units and the
+parameter names (\code{PPTESTCD}) extended with \code{suffix}.  The original rows
+are not included.  A requested parameter that is not in the results, or a
+group of the requested rows that is not in \code{norm_table}, is an error;
+filter the results first to normalize only some groups.  For a
+PKNCAresults object, the PKNCAresults object with those rows added to its
+results (the original rows are kept); the normalized parameters are kept by
 \code{as.data.frame(..., filter_requested = TRUE)} and summarized by
 \code{summary()} using their base parameter's summary instructions.
 }
