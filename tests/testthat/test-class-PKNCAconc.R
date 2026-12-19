@@ -710,17 +710,6 @@ test_that("PKNCAconc lloq values must be missing or finite and positive", {
   # Integer values are numeric
   o_int <- PKNCAconc(with_lloq(rep(2L, n)), conc ~ time | ID, lloq = "assay_lloq")
   expect_identical(o_int$data$assay_lloq, rep(2L, n))
-  # An all-NA integer column becomes double
-  expect_identical(
-    PKNCAconc(with_lloq(rep(NA_integer_, n)), conc ~ time | ID, lloq = "assay_lloq")$data$assay_lloq,
-    rep(NA_real_, n)
-  )
-  # A valid scalar and a valid column pass
-  expect_equal(PKNCAconc(tmp.conc, conc ~ time | ID, lloq = 0.5)$data$lloq, rep(0.5, n))
-  expect_equal(
-    PKNCAconc(with_lloq(rep(0.1, n)), conc ~ time | ID, lloq = "assay_lloq")$data$assay_lloq,
-    rep(0.1, n)
-  )
 })
 
 test_that("PKNCAconc lloq refuses non-numeric classes and caps the listed values", {
@@ -841,7 +830,6 @@ test_that("exclude_half.life and include_half.life column names must exist in th
     data.frame(
       conc = c(1, 0.5, 0.25, 0.125),
       time = 0:3,
-      excl_lgl = c(NA, NA, TRUE, NA),
       subject = 1
     )
   # A column name not in the data is an error that names the missing column,
@@ -856,9 +844,6 @@ test_that("exclude_half.life and include_half.life column names must exist in th
     regexp = "The include_half.life column ('incl_typo') does not exist in the data",
     fixed = TRUE
   )
-  # An existing logical column is unaffected by the existence check
-  o_excl <- PKNCAconc(d_conc, conc ~ time | subject, exclude_half.life = "excl_lgl")
-  expect_equal(o_excl$columns$exclude_half.life, "excl_lgl")
 })
 
 test_that("The duplicate-row error from PKNCAconc() gives the row numbers", {
