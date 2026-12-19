@@ -381,9 +381,6 @@ be_dataset.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refe
       class = "pknca_error_be_bootstrap_groups"
     )
   }
-  if (!any(endpoints %in% as.character(data$PPTESTCD))) {
-    .be_check_endpoints(data[0, , drop = FALSE], endpoints)
-  }
   has_value <- .be_positive_mask(data, value_unit_cols$value, endpoints)
   data <- data[has_value, , drop = FALSE]
   analyzed <- data[data$PPTESTCD %in% endpoints, , drop = FALSE]
@@ -453,25 +450,46 @@ sparse_bootstrap_n_compared <- function(ds, test) {
 }
 
 # Validate `min_replicates` and convert it to a required count out of `n_boot`:
-# a value in (0, 1] is a fraction (minimum ceiling(fraction * n_boot)) and a
-# value > 1 must be a whole count.
+# `NULL` is the default fraction 0.9, a value in (0, 1] is a fraction (minimum
+# ceiling(fraction * n_boot)) and a value > 1 must be a whole count.  The
+# product is rounded before ceiling() so that, for example, 0.06 * 50
+# (3.0000000000000004 in floating point) requires 3 replicates, not 4.
 sparse_bootstrap_min_replicates <- function(min_replicates, n_boot) {
-  assert_number_between(
-    min_replicates,
-    lower = 0,
-    finite = TRUE,
-    .var.name = "min_replicates"
-  )
-  if (min_replicates <= 1) {
-    as.integer(ceiling(min_replicates * n_boot))
-  } else {
-    checkmate::assert_count(
-      min_replicates,
-      positive = TRUE,
-      .var.name = "min_replicates"
-    )
-    as.integer(round(min_replicates))
+  if (is.null(min_replicates)) {
+    min_replicates <- 0.9
   }
+  valid <-
+    checkmate::test_number(min_replicates, finite = TRUE) &&
+    min_replicates > 0 &&
+    (min_replicates <= 1 || min_replicates == round(min_replicates))
+  if (!valid) {
+    rlang::abort(
+      paste(
+        "`min_replicates` must be one number: a fraction of `n_boot` in",
+        "(0, 1] or a whole count greater than 1."
+      ),
+      class = "pknca_error_be_min_replicates_invalid"
+    )
+  }
+  if (min_replicates <= 1) {
+    ceiling(round(min_replicates * n_boot, 8))
+  } else {
+    as.numeric(min_replicates)
+  }
+}
+
+# `min_replicates` applies only to sparse-bootstrap results
+.be_assert_no_min_replicates <- function(min_replicates) {
+  if (!is.null(min_replicates)) {
+    rlang::abort(
+      paste(
+        "`min_replicates` applies only to sparse-bootstrap results",
+        "(`PKNCAresults_sparse_bootstrap`)."
+      ),
+      class = "pknca_error_be_min_replicates_not_bootstrap"
+    )
+  }
+  invisible(NULL)
 }
 
 #' @describeIn be_assess Bioequivalence from the percentile intervals of a
@@ -484,7 +502,7 @@ be_assess.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refer
                                                     covariates = NULL, heteroscedastic = FALSE,
                                                     widen_endpoints = NULL,
                                                     widen_default = TRUE,
-                                                    min_replicates = 0.9,
+                                                    min_replicates = NULL,
                                                     ...) {
   assert_numeric_between(alpha, lower = 0, upper = 1)
   n_boot <- as_PKNCAconc(object)$bootstrap$n_boot
@@ -521,18 +539,8 @@ be_assess.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refer
   for (current_endpoint in ds$endpoints) {
     reference <- sparse_bootstrap_values(ds$data, ds$reference_value, current_endpoint)
     if (length(reference) == 0L) {
-      rlang::abort(
-        sprintf(
-          paste(
-            "Reference value '%s' has no usable (positive, non-missing)",
-            "values for endpoint '%s'."
-          ),
-          ds$reference_value, current_endpoint
-        ),
-        class = c(
-          "pknca_error_be_reference_unusable",
-          "pknca_error_be_not_estimable"
-        )
+      .be_abort_reference_unusable(
+        ds$reference_value, sprintf("endpoint '%s'", current_endpoint)
       )
     }
     reference_interval <- sparse_bootstrap_interval(reference, probs)
@@ -556,7 +564,7 @@ be_assess.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refer
           sprintf(
             paste(
               "Endpoint '%s' (%s vs %s) has only %d of %d surviving",
-              "bootstrap replicates (minimum required: %d)."
+              "bootstrap replicates (minimum required: %.0f)."
             ),
             current_endpoint, current_test, ds$reference_value,
             n_surviving, n_boot, n_min

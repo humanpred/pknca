@@ -1913,16 +1913,15 @@ analysis that relied on the generated intervals:
   the caption), and `be_assess()` and `be_compare()` give the ratio of a test
   to a reference group with the percentile interval of the replicate ratios
   for bioequivalence (the `"ABE"` and `"descriptive"` frameworks).  The
-  `min_replicates` argument (default `0.9`: a fraction in `(0, 1]` of `n_boot`
-  or a whole count greater than `1`) requires at least that many finite
-  replicate ratios per endpoint and test formulation, aborting with
+  `min_replicates` argument (a fraction in `(0, 1]` of `n_boot`, `0.9` by
+  default, or a whole count greater than `1`) requires at least that many
+  finite replicate ratios per endpoint and test formulation, aborting with
   `pknca_error_be_bootstrap_too_few_replicates` below it (and
-  `pknca_error_be_min_replicates_not_bootstrap` when a non-default value is
-  given for non-bootstrap inputs); the caption reports the surviving replicate
+  `pknca_error_be_min_replicates_not_bootstrap` when it is given for data that
+  are not a sparse bootstrap); the caption reports the surviving replicate
   count out of `n_boot`.  `be_assess()` and `be_dataset()` are now S3 generics.
-  It supports both a
-  subject column in the formula and one supplied via `subject =` (requiring a
-  non-analyte subject column, otherwise aborting with
+  It supports both a subject column in the formula and one supplied via
+  `subject =` (requiring a non-analyte subject column, otherwise aborting with
   `pknca_error_sparse_bootstrap_subject`), and `PKNCAdata()` matches doses and
   units on the original subject and group columns so each replicate inherits
   its group's dosing and units without multiplying rows.  (#295)

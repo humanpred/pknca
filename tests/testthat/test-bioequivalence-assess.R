@@ -2424,7 +2424,6 @@ test_that("sparse bootstrap BE path rejects mixed or partially missing units", {
 })
 
 test_that("be_dataset() and be_assess() warn on non-positive values and error on unusable reference or missing test levels", {
-  # Build the deterministic 2x2 crossover without anonymous functions
   set.seed(123)
   nsub <- 24L
   seqs <- rep(c("RT", "TR"), length.out = nsub)
@@ -2537,10 +2536,15 @@ test_that("be_dataset() and be_assess() warn on non-positive values and error on
   )
   expect_no_warning(be_assess(d_extra, "form", "R", "auclast"))
 
-  # Default min_replicates = 0.9 is accepted for dense inputs
-  expect_equal(
+  # Any min_replicates on non-bootstrap inputs is an error, including the
+  # value that is the bootstrap default
+  expect_error(
     be_assess(d, "form", "R", "auclast", min_replicates = 0.9),
-    res_base
+    class = "pknca_error_be_min_replicates_not_bootstrap"
+  )
+  expect_error(
+    be_assess(d, "form", "R", "auclast", min_replicates = 0.8),
+    class = "pknca_error_be_min_replicates_not_bootstrap"
   )
 
   # be_compare() collapses repeated pknca_warning_be_nonpositive_dropped warnings

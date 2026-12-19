@@ -20,7 +20,7 @@ be_compare(
   heteroscedastic = FALSE,
   widen_endpoints = NULL,
   widen_default = TRUE,
-  min_replicates = 0.9
+  min_replicates = NULL
 )
 }
 \arguments{
@@ -94,12 +94,13 @@ Cmax by its point estimate.  \code{FALSE} for another framework is an error;
 
 \item{min_replicates}{For sparse-bootstrap results
 (\code{PKNCAresults_sparse_bootstrap}), the minimum number of finite bootstrap
-replicate ratios required per endpoint and test formulation (default
-\code{0.9}).  A value in \verb{(0, 1]} is a fraction of \code{n_boot} (the required count
-is \code{ceiling(min_replicates * n_boot)}, so \code{1} requires every replicate); a
-value greater than \code{1} must be a whole count.  Fewer surviving replicates
-stop with \code{pknca_error_be_bootstrap_too_few_replicates}.  For
-non-bootstrap inputs, a non-default value stops with
+replicate ratios required per endpoint and test formulation; \code{NULL} (the
+default) is \code{0.9}.  A value in \verb{(0, 1]} is a fraction of \code{n_boot} (the
+required count is \code{ceiling(min_replicates * n_boot)}, so \code{1} requires every
+replicate); a value greater than \code{1} must be a whole count; anything else
+stops with \code{pknca_error_be_min_replicates_invalid}.  Fewer surviving
+replicates stop with \code{pknca_error_be_bootstrap_too_few_replicates}.  For
+inputs that are not a sparse bootstrap, any value stops with
 \code{pknca_error_be_min_replicates_not_bootstrap}.}
 }
 \value{
