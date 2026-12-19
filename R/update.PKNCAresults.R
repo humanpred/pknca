@@ -13,6 +13,10 @@
 #' This function is typically used with Shiny apps which may repeat analyses
 #' with small changes (e.g. point exclusion).
 #'
+#' The rows that [normalize()] added are not recalculated:  `update()` drops
+#' them with a warning (class `pknca_warning_update_normalized_dropped`); call
+#' [normalize()] or [normalize_by_col()] again on the updated results.
+#'
 #' @param object The PKNCAresults data
 #' @param data The new PKNCAdata object
 #' @param ... Ignored
@@ -28,6 +32,17 @@ update.PKNCAresults <- function(object, data, ...) {
   if (identical(as_PKNCAdata(object), data)) {
     rlang::inform("No changes detected in data", class = "pknca_message_no_changes")
     return(object)
+  }
+  if (length(object$normalized_parameters) > 0L) {
+    rlang::warn(
+      paste0(
+        "update() drops the normalized parameters (",
+        paste(names(object$normalized_parameters), collapse = ", "),
+        "); normalize the updated results again"
+      ),
+      class = "pknca_warning_update_normalized_dropped"
+    )
+    object <- drop_normalized_parameters(object)
   }
   if (!identical(strip_source_data(as_PKNCAdata(object)), strip_source_data(data))) {
     rlang::warn(

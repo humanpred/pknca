@@ -1018,3 +1018,57 @@ test_that("update() recalculates in full when editing the iv reference group for
     df_upd$PPORRES[df_upd$subject == 1L & df_upd$PPTESTCD == "f.inf.obs"]
   )))
 })
+
+test_that("update() drops normalized parameters with a warning", {
+  d_conc <- generate.conc(2, 1, c(0, 2, 6, 12, 24))
+  d_conc$wt <- ifelse(d_conc$ID == 1, 50, 80)
+  d_dose <- generate.dose(d_conc)
+  o_conc <- PKNCAconc(d_conc, formula = conc ~ time | treatment + ID)
+  o_dose <- PKNCAdose(d_dose, formula = dose ~ time | treatment + ID)
+  intervals <- data.frame(start = 0, end = Inf, cmax = TRUE)
+  o_result <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals))
+  o_norm <- normalize_by_col(o_result, "wt", "kg", "cmax", ".wt")
+  expect_equal(sum(o_norm$result$PPTESTCD == "cmax.wt"), 2L)
+
+  # Only subject 2 changes; subject 1 loses its normalized row too
+  d_conc_changed <- d_conc
+  d_conc_changed$conc[d_conc_changed$ID == 2 & d_conc_changed$time == 2] <- 100
+  o_data_changed <-
+    PKNCAdata(PKNCAconc(d_conc_changed, formula = conc ~ time | treatment + ID), o_dose, intervals = intervals)
+  expect_warning(
+    o_updated <- update(o_norm, o_data_changed),
+    class = "pknca_warning_update_normalized_dropped",
+    regexp = "drops the normalized parameters (cmax.wt)",
+    fixed = TRUE
+  )
+  expect_null(o_updated$normalized_parameters)
+  expect_equal(
+    as.data.frame(o_updated),
+    as.data.frame(suppressMessages(update(o_result, o_data_changed)))
+  )
+  expect_equal(o_updated$result$PPTESTCD, c("cmax", "cmax"))
+
+  # A full recalculation drops them with the same warning
+  o_data_units <-
+    PKNCAdata(
+      PKNCAconc(d_conc_changed, formula = conc ~ time | treatment + ID), o_dose,
+      intervals = intervals,
+      units = pknca_units_table(concu = "foo", doseu = "bar", timeu = "baz")
+    )
+  expect_warning(
+    expect_warning(
+      o_full <- update(o_norm, o_data_units),
+      class = "pknca_warning_full_recalculation"
+    ),
+    class = "pknca_warning_update_normalized_dropped"
+  )
+  expect_null(o_full$normalized_parameters)
+  expect_false("cmax.wt" %in% o_full$result$PPTESTCD)
+
+  # With no change to the data, the normalized rows are kept
+  expect_message(
+    o_same <- update(o_norm, as_PKNCAdata(o_norm)),
+    class = "pknca_message_no_changes"
+  )
+  expect_identical(o_same, o_norm)
+})

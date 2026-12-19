@@ -40,6 +40,14 @@ normalize.PKNCAresults <- function(object, norm_table, parameters, suffix) {
   ret
 }
 
+# `object` without the rows that normalize() added and its record of them
+drop_normalized_parameters <- function(object) {
+  normalized <- object$result$PPTESTCD %in% names(object$normalized_parameters)
+  object$result <- object$result[!normalized, , drop = FALSE]
+  object$normalized_parameters <- NULL
+  object
+}
+
 # Resolve a normalized parameter name back to its root base parameter
 resolve_normalized_base <- function(parameter, normalized_parameters) {
   if (!is.null(normalized_parameters) &&
