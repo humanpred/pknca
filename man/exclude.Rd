@@ -38,6 +38,11 @@ PKNCAconc object), \code{FUN(current_group, object)}, and it must return a
 logical vector equivalent to \code{mask} or a character vector with the reason
 text given when data should be excluded or \code{NA_character_} when the data
 should be included (for the current exclusion test).
+
+On a \code{PKNCAresults} object, exclusions on a reference interval's parameter
+propagate to any secondary parameters (such as bioavailability, renal
+clearance, or parameter ratios) that reference it, with a reason naming the
+reference parameter and interval.
 }
 \section{Methods (by class)}{
 \itemize{

@@ -34,6 +34,12 @@ The leaves are the data the calculation reads (\code{"conc"}, \code{"time"},
 \code{"dose"}, \code{"time.dose"}, \code{"duration.dose"}, and so on) and the other
 arguments of the calculation functions, such as \code{"options"}, \code{"check"},
 and \code{"manually.selected.points"}.
+
+Both directions follow \code{depends}, which links parameters calculated in
+the same interval.  A secondary parameter that reads \code{x} from another
+interval through \code{\link[=pknca_ref]{pknca_ref()}} (such as \code{clr.inf.obs} reading the plasma
+\code{aucinf.obs}) is not listed; \code{\link[=exclude]{exclude()}} carries an exclusion of \code{x} to it
+through the link recorded when the results were calculated.
 }
 \seealso{
 Other Interval specifications:

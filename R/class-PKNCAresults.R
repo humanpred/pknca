@@ -15,10 +15,17 @@
 #' @family PKNCA objects
 #' @export
 PKNCAresults <- function(result, data, exclude = NULL) {
+  secondary_links <- attr(result, "secondary_links", exact = TRUE)
+  if (!is.null(secondary_links)) {
+    attr(result, "secondary_links") <- NULL
+  }
   # Add all the parts into the object
   ret <- list(result=result,
               data=data)
   ret <- setExcludeColumn(ret, exclude = exclude, dataname = "result")
+  if (length(secondary_links) > 0) {
+    ret$secondary_links <- secondary_links
+  }
   class(ret) <- c("PKNCAresults", class(ret))
   if (inherits(data, "PKNCAdata") && !is.null(as_PKNCAconc(data)$bootstrap)) {
     # The replicates of a sparse bootstrap (see sparse_bootstrap())

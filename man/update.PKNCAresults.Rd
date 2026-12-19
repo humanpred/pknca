@@ -24,7 +24,9 @@ considered identical.
 }
 \details{
 If more than the allowed settings change, then a full recalculation will
-occur.
+occur.  A full recalculation also occurs when the intervals request a
+secondary parameter (see \code{vignette("v09-secondary-parameters")}), because
+it reads results from another group:  a change to either group changes it.
 
 This function is typically used with Shiny apps which may repeat analyses
 with small changes (e.g. point exclusion).
