@@ -12,7 +12,7 @@ pk.calc.mrt(auc, aumc)
 
 pk.calc.mrt.iv(auc, aumc, duration.dose, dose = NULL, time.dose = NULL)
 
-pk.calc.mrt.md(auctau, aumctau, aucinf, tau)
+pk.calc.mrt.md(auctau, aumctau, aucinf, tau, start = NULL, end = NULL)
 
 pk.calc.mrt.md.iv(
   auctau,
@@ -21,7 +21,9 @@ pk.calc.mrt.md.iv(
   tau,
   duration.dose,
   dose = NULL,
-  time.dose = NULL
+  time.dose = NULL,
+  start = NULL,
+  end = NULL
 )
 }
 \arguments{
@@ -50,6 +52,10 @@ be at the interval start (time 0).}
 plus the tail extrapolated after \code{tau}, not a single-dose AUC).}
 
 \item{tau}{The dosing interval}
+
+\item{start, end}{The start and end of the interval, which must be one dosing
+interval apart (\code{end - start} equal to \code{tau}).  When either is \code{NULL}, the
+length of the interval is not checked.}
 }
 \value{
 the numeric value of the mean residence time.  A result of length one that is \code{NA} because of missing or unusable data

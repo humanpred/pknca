@@ -1654,12 +1654,17 @@ add.interval.col("mrt.ivint.inf.obs",
 #' @param aucinf the AUC from time 0 to infinity at steady state (i.e. `auctau`
 #'   plus the tail extrapolated after `tau`, not a single-dose AUC).
 #' @inheritParams assert_dosetau
+#' @param start,end The start and end of the interval, which must be one dosing
+#'   interval apart (`end - start` equal to `tau`).  When either is `NULL`, the
+#'   length of the interval is not checked.
 #' @returns The mean residence time.  A result of length one that is `NA` because of missing or unusable data
 #'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @export
-pk.calc.mrt.md <- function(auctau, aumctau, aucinf, tau) {
+pk.calc.mrt.md <- function(auctau, aumctau, aucinf, tau, start = NULL,
+                           end = NULL) {
   pk.calc.mrt.md.iv(
-    auctau=auctau, aumctau=aumctau, aucinf=aucinf, tau=tau, duration.dose=0
+    auctau=auctau, aumctau=aumctau, aucinf=aucinf, tau=tau, duration.dose=0,
+    start = start, end = end
   )
 }
 
@@ -1725,12 +1730,28 @@ add.interval.col("mrt.md.inf.pred", historical_names = "mrt.md.pred",
 #'   everything derived from it are high by the mean input time.
 #'
 #' @export
-pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose, dose = NULL, time.dose = NULL) {
+pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose,
+                              dose = NULL, time.dose = NULL,
+                              start = NULL, end = NULL) {
   mit <- pk_mean_input_time(dose, time.dose, duration.dose)
   ret <- aumctau/auctau + tau*(aucinf-auctau)/auctau - as.numeric(mit)
   # A missing AUC carries its own reason from its calculation
   ret[is.na(auctau)] <- NA_real_
   ret <- na_with_reason(ret, mask = !is.na(auctau) & is.na(tau), reason = "The dosing interval (tau) is not known")
+  if (!is.null(start) && !is.null(end)) {
+    # `auctau` and `aumctau` are the interval AUC and AUMC, which are over
+    # exactly one dosing interval only when the interval is `tau` long (a
+    # missing start or end cannot show that it is)
+    is_tau <-
+      abs(end - start - tau) <= sqrt(.Machine$double.eps) * pmax(abs(tau), 1)
+    not_tau <- !is.na(auctau) & !is.na(tau) & !(is_tau %in% TRUE)
+    ret <-
+      na_with_reason(
+        ret, mask = not_tau,
+        reason =
+          "The interval is not one dosing interval (end - start must equal tau)"
+      )
+  }
   ret <- na_with_reason(ret, mask = !is.na(auctau) & is.na(mit), reason = attr(mit, "exclude"))
   ret <- na_with_reason(ret, mask = !is.na(auctau) & auctau <= 0, reason = "AUC is zero or negative")
   if (length(ret) != 1) {
