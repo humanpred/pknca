@@ -1435,7 +1435,7 @@ test_that("be_compare collapses pknca_warning_be_few_replicated_subjects to one 
   expect_identical(
     sum(vapply(
       cmp_no_u$warnings, inherits, logical(1),
-      what = "pknca_be_units_missing"
+      what = "pknca_warning_be_units_missing"
     )),
     1L
   )
