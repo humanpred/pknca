@@ -32,9 +32,9 @@ replicated in at least one sequence); the RR and TT sequences of Balaam's
 design do not replicate, so it is \code{"2x2x2"}.  A design where no subject
 receives two formulations (RR/TT) is \code{"parallel"}, with repeated measures.
 \code{n_replicated_reference} is the number of subjects who received the
-reference at least twice and the test at least once; \code{n_replicated_test}
-is the same count per test
-formulation (the smallest across test formulations when there are
+reference at least twice and another formulation at least once;
+\code{n_replicated_test} is the same count per test formulation (the smallest
+across test formulations when there are
 several).  \code{reps_reference} and \code{reps_test} are informational medians,
 over subjects, of the number of administrations (the smallest
 per-formulation median for \code{reps_test}).  When \code{replicate_reference} is

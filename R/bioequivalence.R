@@ -398,6 +398,15 @@ be_expand_limits <- function(swR, regulator) {
   )
 }
 
+# TRUE when no subject receives more than one treatment (a parallel design,
+# single-period or repeated-measures such as RR/TT).
+.be_no_crossover <- function(trt, subj) {
+  trt_per_subj <- tapply(
+    as.character(trt), as.character(subj), dplyr::n_distinct, na.rm = TRUE
+  )
+  max(as.numeric(trt_per_subj)) <= 1
+}
+
 # Build a subject's treatment pattern (for example "TRTR"), ordering the
 # subject's rows by period.  `idx` are the subject's row indices into the
 # period (`per`) and treatment (`trt`) vectors.
@@ -457,9 +466,9 @@ be_expand_limits <- function(swR, regulator) {
 #'   design do not replicate, so it is `"2x2x2"`.  A design where no subject
 #'   receives two formulations (RR/TT) is `"parallel"`, with repeated measures.
 #'   `n_replicated_reference` is the number of subjects who received the
-#'   reference at least twice and the test at least once; `n_replicated_test`
-#'   is the same count per test
-#'   formulation (the smallest across test formulations when there are
+#'   reference at least twice and another formulation at least once;
+#'   `n_replicated_test` is the same count per test formulation (the smallest
+#'   across test formulations when there are
 #'   several).  `reps_reference` and `reps_test` are informational medians,
 #'   over subjects, of the number of administrations (the smallest
 #'   per-formulation median for `reps_test`).  When `replicate_reference` is
@@ -570,9 +579,8 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
   obs_per_subj <- table(subj)
   parallel <- max(as.numeric(obs_per_subj)) <= 1
   # Without a subject who receives two formulations (RR/TT), the treatments are
-  # compared between subjects as in a parallel design, with repeated measures
-  trt_per_subj <- tapply(trt, subj, dplyr::n_distinct, na.rm = TRUE)
-  no_crossover <- max(as.numeric(trt_per_subj)) <= 1
+  # compared between subjects as in a parallel design, with repeated measures.
+  no_crossover <- .be_no_crossover(trt, subj)
 
   design <-
     if (n_treatments != 2) {
@@ -679,13 +687,16 @@ print.be_design <- function(x, ...) {
   }
   arm$.subject <- droplevels(arm$.subject)
   arm$.period <- droplevels(arm$.period)
+  if (nlevels(arm$.subject) <= 1) {
+    return(.be_arm_var_na(df = 0))
+  }
   if (by_sequence) {
     arm$.sequence <- droplevels(factor(arm$.sequence))
   }
   fit_formula <-
     if (nlevels(arm$.period) <= 1) {
       .logval ~ .subject
-    } else if (by_sequence) {
+    } else if (by_sequence && nlevels(arm$.sequence) > 1) {
       .logval ~ .subject + .sequence:.period
     } else {
       .logval ~ .subject + .period
@@ -1924,12 +1935,17 @@ print.be_dataset <- function(x, ...) {
 }
 
 # Build the average-BE fixed-effects model formula from the standardized
-# columns, dropping the sequence term when it is absent or single-level, and
-# for a parallel design, where the sequence is the treatment arm.  Covariates
-# are appended as additive fixed effects.
+# columns, dropping the sequence term when it is absent or single-level, or
+# when no subject receives more than one treatment (a parallel design,
+# single-period or repeated-measures such as RR/TT), where sequence is
+# confounded with treatment.  Covariates are appended as additive fixed
+# effects.
 .be_model_formula <- function(ds_ep, random) {
   terms <- character()
-  if (!.be_is_parallel(ds_ep) && nlevels(droplevels(ds_ep$.sequence)) > 1) {
+  if (
+    !.be_no_crossover(ds_ep$.trt, ds_ep$.subject) &&
+      nlevels(droplevels(ds_ep$.sequence)) > 1
+  ) {
     terms <- c(terms, ".sequence")
   }
   if (nlevels(droplevels(ds_ep$.period)) > 1) terms <- c(terms, ".period")
@@ -3111,6 +3127,20 @@ print.summary_be_assess <- function(x, ...) {
   invisible(x)
 }
 
+# Warning classes that be_compare() collapses across its per-regulator calls to
+# be_assess(), re-signaling each distinct warning once after the loop.
+.be_compare_collapsed_warnings <- c(
+  "pknca_be_units_missing",
+  "pknca_warning_be_few_replicated_subjects"
+)
+
+# Keep a warning whose class matches `classes` in `collector` and muffle it.
+.be_collect_collapsed_warning <- function(cnd, collector, classes) {
+  if (inherits(cnd, classes)) {
+    pknca_keep_regimen_warning(cnd, collector)
+  }
+}
+
 #' Compare a bioequivalence dataset across regulatory frameworks
 #'
 #' `be_compare()` runs [be_assess()] under several regulatory frameworks and
@@ -3170,41 +3200,44 @@ be_compare <- function(object, reference_col, reference_value,
   .be_check_widening(widen_endpoints, widen_default, ds$endpoints)
   results <- list()
   failures <- list()
-  units_missing <- FALSE
-  for (rg in regulators) {
-    # Only the expanding-limits frameworks widen; each adds `widen_endpoints`
-    # to its own choice of endpoints.
-    abel <- identical(be_regulator(rg)$scaling, "abel")
-    # Collapse the per-regulator "units missing" warning into one (below).
-    res <- withCallingHandlers(
-      try(
+  held_warnings <- pknca_regimen_warning_collector()
+  keep_warning <- purrr::partial(
+    .be_collect_collapsed_warning,
+    collector = held_warnings,
+    classes = .be_compare_collapsed_warnings
+  )
+  withCallingHandlers(
+    for (rg in regulators) {
+      # Only the expanding-limits frameworks widen; each adds `widen_endpoints`
+      # to its own choice of endpoints.
+      abel <- identical(be_regulator(rg)$scaling, "abel")
+      res <- try(
         be_assess(
-          object, reference_col = reference_col, reference_value = reference_value,
-          endpoints = endpoints, regulator = rg, model_type = model_type, alpha = alpha,
-          subject = subject, sequence = sequence, period = period, design = design,
-          covariates = covariates, heteroscedastic = heteroscedastic,
+          object, reference_col = reference_col,
+          reference_value = reference_value, endpoints = endpoints,
+          regulator = rg, model_type = model_type, alpha = alpha,
+          subject = subject, sequence = sequence, period = period,
+          design = design, covariates = covariates,
+          heteroscedastic = heteroscedastic,
           widen_endpoints = if (abel) widen_endpoints,
           widen_default = if (abel) widen_default else TRUE
         ),
         silent = TRUE
-      ),
-      pknca_be_units_missing = function(w) {
-        units_missing <<- TRUE
-        invokeRestart("muffleWarning")
-      }
-    )
-    if (inherits(res, "try-error")) {
-      failures[[rg]] <- attr(res, "condition")
-      rlang::warn(
-        sprintf("Skipping %s: %s", rg, conditionMessage(failures[[rg]])),
-        class = "pknca_warning_be_skipped_framework"
       )
-    } else {
-      results[[rg]] <- as.data.frame(res)
-    }
-  }
-  if (units_missing) {
-    .be_warn_units_missing()
+      if (inherits(res, "try-error")) {
+        failures[[rg]] <- attr(res, "condition")
+        rlang::warn(
+          sprintf("Skipping %s: %s", rg, conditionMessage(failures[[rg]])),
+          class = "pknca_warning_be_skipped_framework"
+        )
+      } else {
+        results[[rg]] <- as.data.frame(res)
+      }
+    },
+    warning = keep_warning
+  )
+  for (cnd in held_warnings$conditions) {
+    rlang::cnd_signal(cnd)
   }
   if (length(results) == 0) {
     if (all(vapply(failures, inherits, logical(1), what = "pknca_error_be_not_estimable"))) {
