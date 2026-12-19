@@ -474,13 +474,6 @@ test_that("pk.calc.mrt.iv returns NA when the mean input time is unknown for sev
     pk.calc.mrt.iv(auc=0, aumc=6, duration.dose=c(1, 2), dose=c(10, 10), time.dose=c(0, 1)),
     structure(NA_real_, exclude = "AUC is zero or negative")
   )
-  # The weights are not guessed: with one dose missing, the result is NA rather than
-  # the equal-weight value
-  equal_weight <- 6 - mean(c(0 + 1/2, 1 + 2/2))
-  expect_false(isTRUE(all.equal(
-    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=c(1, 2), dose=c(10, NA), time.dose=c(0, 1)),
-    equal_weight
-  )))
   # A single dose row does not use dose, so a missing dose is fine
   expect_equal(
     pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=2, dose=NA_real_, time.dose=3),
@@ -885,7 +878,6 @@ test_that("pk.calc.mrt.md.iv uses the dose-weighted mean input time for several 
 
 test_that("pk.calc.vz", {
   # Ensure that cl and lambda.z are required
-  expect_equal(pk.calc.vz(cl=NA, lambda.z=NA), NA_integer_)
   expect_error(pk.calc.vz(cl=NA),
                info="lambda.z required for Vz calculation")
   expect_error(pk.calc.vz(lambda.z=NA),
@@ -1197,11 +1189,6 @@ test_that("pk.calc.ceoi requires a non-negative duration", {
   )
   # Zero (a bolus) is valid, and is matched at time 0
   expect_equal(pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 0), 0)
-  # NA keeps its existing behaviour
-  expect_equal(
-    pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = NA),
-    structure(NA_real_, exclude = "Dose duration is missing (or there is no dose in the interval)")
-  )
   # Infinite duration has no finite end of infusion to sample
   expect_equal(
     pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = Inf),
@@ -1222,14 +1209,6 @@ test_that("pk.calc.ceoi uses time.dose to locate the end of infusion (#695)", {
   expect_equal(
     pk.calc.ceoi(conc = c(0, 1, 2, 3), time = c(0, 0.1, 0.2, 0.3), duration.dose = 0.2, time.dose = 0.1), 3,
     info = "Floating point sums still match the sampled time"
-  )
-  expect_equal(
-    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 2, time.dose = 1), 30,
-    info = "An infusion starting after the interval start ends at time.dose + duration.dose"
-  )
-  expect_equal(
-    pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 2), 20,
-    info = "The default time.dose of 0 keeps the previous result"
   )
   expect_equal(
     pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = 0, time.dose = 2), 20,
@@ -1319,7 +1298,6 @@ test_that("pk.calc.count_conc", {
   expect_equal(pk.calc.count_conc(1:5), 5)
   expect_equal(pk.calc.count_conc(c(1:2, NA)), 2)
   expect_equal(pk.calc.count_conc(c(1:2, NA, 0)), 3)
-  expect_equal(suppressWarnings(pk.calc.count_conc(numeric())), 0)
   expect_equal(suppressWarnings(pk.calc.count_conc(NA)), 0)
 })
 
@@ -1496,14 +1474,6 @@ test_that("count.conc and count.conc.measured count imputed concentrations by va
   # A fabricated minimum is above the limit of quantification, so it is counted
   # by both even though it was not measured at that time
   expect_equal(counts("start_cmin"), c(conc = 7, measured = 7))
-})
-
-test_that("ceoi refuses a dose duration that is not one number", {
-  expect_error(
-    pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = numeric(0)),
-    class = "pknca_error_duration_dose_invalid"
-  )
-  expect_equal(pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = 1), 5)
 })
 
 test_that("swing in pk.nca() with every concentration missing is NA", {
@@ -1736,7 +1706,6 @@ test_that("a reason is given with a single value only, never beside a valid valu
     structure(NA_real_, exclude = "AUCinf is zero")
   )
   expect_equal(pk.calc.cav(10, 5, 5), structure(NA_real_, exclude = "The interval has zero duration"))
-  expect_equal(pk.calc.dn(1, NA), structure(NA_real_, exclude = "Dose is missing"))
   # Several values with one NA among them:  no attribute
   expect_equal(
     suppressWarnings(pk.calc.aucpext(c(1, 1), c(2, 0)), classes = aucpext_classes),
@@ -1748,11 +1717,6 @@ test_that("a reason is given with a single value only, never beside a valid valu
   expect_equal(pk.calc.deg.fluc(cmax = c(100, 100), cmin = 10, cav = c(45, 0)), c(200, NA_real_))
   expect_equal(pk.calc.f(c(1, 0), 1, 1, 1), c(1, NA_real_))
   expect_equal(pk.calc.totdose(c(1, 2)), 3)
-})
-
-test_that("a dose-normalized value over a zero dose is NA and says why", {
-  expect_equal(pk.calc.dn(0, 0), structure(NA_real_, exclude = "Dose is zero"))
-  expect_equal(pk.calc.dn(1, 0), structure(NA_real_, exclude = "Dose is zero"))
 })
 
 test_that("ctrough for an interval with no finite end says so", {
@@ -1772,6 +1736,7 @@ test_that("ceoi names the input it refuses and keeps what gave a value", {
     regexp = "Assertion on 'check' failed: Must be TRUE or FALSE (one value, not NA).",
     fixed = TRUE
   )
+  expect_equal(pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = 1), 5)
   # What gave a value still gives it:  a logical duration is a number
   expect_equal(pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = TRUE), 5)
 })

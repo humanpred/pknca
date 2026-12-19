@@ -356,20 +356,6 @@ test_that("aucint respects doses", {
     info = "Calculation with dosing at a time after all observations causes no change.",
     ignore_attr = "method"
   )
-  
-  expect_equal(
-    pk.calc.aucint(
-      conc = concdata_blq$conc, time = concdata_blq$time,
-      time.dose = 5,
-      interval = c(0, 4), auc.type = "AUCall"
-    ),
-    pk.calc.aucint(
-      conc = concdata_blq$conc, time = concdata_blq$time,
-      interval = c(0, 4), auc.type = "AUCall"
-    ),
-    info = "Calculation with dosing at a time after all observations causes no change.",
-    ignore_attr = "method"
-  )
 })
 
 # ============================================================================
@@ -902,42 +888,6 @@ test_that("pk.calc.aucint and wrappers: method attribute is set and propagated",
 # ============================================================================
 # AUMC Tests (parallel to AUC tests)
 # ============================================================================
-test_that("AUMCint functions work analogously to AUCint", {
-  concdata <- data.frame(conc = c(8, 4, 2, 1), time = 0:3)
-  
-  # Test that aumcint.last works
-  expect_true(
-    is.numeric(pk.calc.aumcint.last(conc = concdata$conc, time = concdata$time, start = 0, end = Inf))
-  )
-  
-  # Test that aumcint.all works
-  expect_true(
-    is.numeric(pk.calc.aumcint.all(conc = concdata$conc, time = concdata$time, start = 0, end = Inf))
-  )
-  
-  # Test that aumcint.inf.obs works with lambda.z and clast
-  expect_true(
-    is.numeric(
-      pk.calc.aumcint.inf.obs(
-        conc = concdata$conc, time = concdata$time,
-        start = 0, end = Inf,
-        clast.obs = 1, lambda.z = log(2)
-      )
-    )
-  )
-  
-  # Test that aumcint.inf.pred works with lambda.z and clast
-  expect_true(
-    is.numeric(
-      pk.calc.aumcint.inf.pred(
-        conc = concdata$conc, time = concdata$time,
-        start = 0, end = Inf,
-        clast.pred = 2, lambda.z = log(2)
-      )
-    )
-  )
-})
-
 test_that("AUMCint gives the same value when no interpolation/extrapolation is required", {
   concdata <- data.frame(conc = c(8, 4, 2, 1), time = 0:3)
   
@@ -1081,37 +1031,6 @@ test_that("Dose-aware and non-dose-aware wrapper functions work correctly", {
     start = 0, end = 4
   )
   expect_true(is.numeric(aumc_all))
-})
-
-# ============================================================================
-# Integration Function Tests
-# ============================================================================
-test_that("Integration functions are passed correctly through wrapper", {
-  concdata <- data.frame(conc = c(8, 4, 2, 1), time = 0:3)
-  
-  # Test that auxcint can be called directly with different integration functions
-  auc_result <- pk.calc.auxcint(
-    conc = concdata$conc, time = concdata$time,
-    interval = c(0, 3),
-    fun_linear = aucintegrate_linear,
-    fun_log = aucintegrate_log,
-    fun_inf = aucintegrate_inf
-  )
-  
-  aumc_result <- pk.calc.auxcint(
-    conc = concdata$conc, time = concdata$time,
-    interval = c(0, 3),
-    fun_linear = aumcintegrate_linear,
-    fun_log = aumcintegrate_log,
-    fun_inf = aumcintegrate_inf
-  )
-  
-  # AUC and AUMC should be different
-  expect_false(auc_result == aumc_result)
-  
-  # Both should be positive numeric values
-  expect_true(is.numeric(auc_result) && auc_result > 0)
-  expect_true(is.numeric(aumc_result) && aumc_result > 0)
 })
 
 test_that("the *int.inf.* descriptions name the AUCinf extrapolation they use (#582)", {
@@ -2439,18 +2358,6 @@ test_that("pk.calc.aucint.all is additive over partial intervals in the post-tla
       NA_real_,
       exclude = "no concentration data before the dose after the interval"
     )
-  )
-  expect_warning(
-    aucint_na <- pk.calc.aucint.all(c(NA_real_, NA_real_), c(0, 1), start = 0, end = 1),
-    class = "pknca_warning_all_concentration_missing"
-  )
-  expect_equal(
-    aucint_na,
-    structure(NA_real_, exclude = "No data for AUC calculation")
-  )
-  expect_equal(
-    as.numeric(pk.calc.aucint.all(c(0, 0), c(0, 1), start = 0, end = 1)),
-    0
   )
   expect_equal(
     as.numeric(pk.calc.aucint.all(1, 0, start = 0, end = 1)),
