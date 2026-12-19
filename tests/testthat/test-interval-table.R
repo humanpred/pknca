@@ -1135,6 +1135,11 @@ test_that("infusion interval tables exclude C0-based bolus-only parameters while
   # Bolus uses the C0-back-extrapolated family and excludes plain AUCs/CL
   expect_true(all(c(single_bolus_duration, "aucivall", "cl.iv.inf.obs", "vz.iv.inf.obs") %in% single_bolus))
   expect_false(any(c("aucall", "auclast", "cl.inf.obs") %in% single_bolus))
+  # MRT and Vss to infinity and to Clast are calculated from the plain AUCs, so
+  # they are not offered beside the AUCs with C0 back-extrapolated
+  expect_false(
+    any(c("mrt.iv.last", "mrt.iv.inf.obs", "vss.iv.last", "vss.iv.inf.obs") %in% single_bolus)
+  )
 
   for (inf_route in c("iv_infusion", "iv_continuous_infusion")) {
     for (dosing in pknca_dosing()) {

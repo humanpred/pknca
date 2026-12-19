@@ -146,6 +146,36 @@ test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.in
   expect_true(all(is.na(df_pred_excl$exclude[!in_pred_deps])))
 })
 
+test_that("exclude_nca_max.aucinf.pext judges the IV bolus AUCs by aucivpext alone", {
+  # The plain percent extrapolated is above 60 and the IV bolus one below
+  o_data <- PKNCAdata(
+    PKNCAconc(
+      data.frame(id = 1, time = c(0, 0.25, 0.5, 1, 2), conc = c(0, 80, 72, 62, 48)),
+      conc ~ time | id
+    ),
+    PKNCAdose(
+      data.frame(id = 1, time = 0, dose = 100), dose ~ time | id,
+      route = "intravascular", duration = 0
+    ),
+    intervals =
+      data.frame(
+        start = 0, end = Inf,
+        aucpext.inf.obs = TRUE, cl.inf.obs = TRUE,
+        aucivpext.inf.obs = TRUE, cl.iv.inf.obs = TRUE
+      )
+  )
+  res <- pk.nca(o_data)
+  df_res <- as.data.frame(res)
+  value <- stats::setNames(df_res$PPORRES, df_res$PPTESTCD)
+  expect_equal(round(value[["aucpext.inf.obs"]], 1), 60.4)
+  expect_equal(round(value[["aucivpext.inf.obs"]], 1), 58.3)
+
+  df_excl <- as.data.frame(exclude(res, FUN = exclude_nca_max.aucinf.pext(60)))
+  excluded <- df_excl$PPTESTCD[!is.na(df_excl$exclude)]
+  expect_setequal(excluded, c("aucinf.obs", "aucpext.inf.obs", "cl.inf.obs"))
+  expect_equal(unique(df_excl$exclude[!is.na(df_excl$exclude)]), "aucpext > 60")
+})
+
 test_that("exclude_nca_count_conc_measured", {
   my_conc <- PKNCAconc(data.frame(conc=c(1.1^(c(3:0, -Inf)), 1.1), time=0:5, subject = 1), conc~time|subject)
   my_data <- PKNCAdata(my_conc, intervals=data.frame(start=0, end=Inf, aucinf.obs=TRUE, aucpext.inf.obs=TRUE, count.conc.measured = TRUE))

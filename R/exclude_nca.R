@@ -331,18 +331,26 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
   if (missing(max.aucinf.pext)) {
     max.aucinf.pext <- exclude_nca_option("max.aucinf.pext")
   }
-  # Exclude for both obs and pred, on the plain and IV bolus bases
+  # Exclude for both obs and pred, on the plain and IV bolus bases.  The IV
+  # bolus AUCs are built on the plain ones, so the plain percent extrapolated
+  # does not exclude them:  `aucivpext.inf.*` judges them.
   exc_obs <-
     exclude_nca_by_param(
       parameter = "aucpext.inf.obs",
       max_thr = max.aucinf.pext,
-      affected_parameters = get.parameter.deps("aucinf.obs")
+      affected_parameters =
+        setdiff(
+          get.parameter.deps("aucinf.obs"), get.parameter.deps("aucivinf.obs")
+        )
     )
   exc_pred <-
     exclude_nca_by_param(
       parameter = "aucpext.inf.pred",
       max_thr = max.aucinf.pext,
-      affected_parameters = get.parameter.deps("aucinf.pred")
+      affected_parameters =
+        setdiff(
+          get.parameter.deps("aucinf.pred"), get.parameter.deps("aucivinf.pred")
+        )
     )
   exc_iv_obs <-
     exclude_nca_by_param(

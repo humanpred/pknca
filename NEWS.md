@@ -1094,9 +1094,11 @@ analysis that relied on the generated intervals:
   `aucivint.all` are); the segment they replace starts from the concentration
   that `aucint.inf.*` estimated at the start with the half-life, so over an
   interval that ends at a sample they equal `aucivint.last`, as do the AUMC
-  forms and what is calculated from them.  The new parameters are in the `"uncommon"` tier, so
-  `pknca_interval_table()` offers the ones matching the interval's AUC basis
-  when `tier = "all"` or when `include` names them or their concept.  CDISC
+  forms and what is calculated from them.  The new parameters other than
+  `aucivint.inf.obs`, which is common-tier for an IV bolus, are in the
+  `"uncommon"` tier, so `pknca_interval_table()` offers the ones matching the
+  interval's AUC basis when `tier = "all"` or when `include` names them or
+  their concept.  CDISC
   PKPARMCD has no codes for the `cav.*` parameters, so they carry
   sponsor-defined PPTESTCD codes (`CAVGALL`, `CAVGIVL`, `CAVGIVA`, `CAVGIVIL`,
   `CAVGIVIA`, `CAVGIVIO`, `CAVGIVIP`), while `aucivint.inf.obs` and
