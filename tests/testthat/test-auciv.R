@@ -1516,3 +1516,75 @@ test_that("pk.calc.auxciv() forwards options to the [0, t1] segment", {
   expect_equal(as.numeric(auciv_single), 15, tolerance = 1e-10)
   expect_equal(attr(auciv_single, "method"), "AUC: linear")
 })
+
+test_that("pk.calc.auciv.int() takes C0 only from a concentration measured at the start", {
+  conc <- c(80, 64, 41, 17, 3.4, 0.7)
+  time <- c(0.25, 0.5, 1, 2, 4, 8)
+  # Back-extrapolated from the first two samples:  80 * 80 / 64
+  expected <-
+    as.numeric(pk.calc.auc.last(conc = c(100, conc), time = c(0, time)))
+  time_start <- c(0, time)
+  # A predose trough carried to the start of the first dose is not C0
+  conc_trough <- c(2, conc)
+  auc_trough <-
+    pk.calc.aucint.last(conc = conc_trough, time = time_start, start = 0, end = 8)
+  expect_equal(
+    as.numeric(pk.calc.auciv.int(
+      conc = conc_trough, time = time_start, start = 0, end = 8, time.dose = 0,
+      route = "intravascular", duration.dose = 0, auc = auc_trough,
+      conc.measured = conc_trough, time.measured = c(-0.1, time)
+    )),
+    expected
+  )
+  # Without the measured concentrations, the one at the start is measured
+  expect_equal(
+    pk.calc.auciv.int(
+      conc = conc_trough, time = time_start, start = 0, end = 8, time.dose = 0,
+      route = "intravascular", duration.dose = 0, auc = auc_trough
+    ),
+    auc_trough
+  )
+  # A measured C0 that imputation set to 0 is still C0
+  conc_zero <- c(0, conc)
+  auc_zero <-
+    pk.calc.aucint.last(conc = conc_zero, time = time_start, start = 0, end = 8)
+  expect_equal(
+    as.numeric(pk.calc.auciv.int(
+      conc = conc_zero, time = time_start, start = 0, end = 8, time.dose = 0,
+      route = "intravascular", duration.dose = 0, auc = auc_zero,
+      conc.measured = c(100, conc), time.measured = time_start
+    )),
+    expected
+  )
+})
+
+test_that("the IV interval AUC and AUMC agree with aucivlast and aumcivlast under every start imputation", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(-0.1, 0.25, 0.5, 1, 2, 4, 8),
+    conc = c(2, 80, 64, 41, 17, 3.4, 0.7)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <-
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0)
+  expected_auc <-
+    as.numeric(pk.calc.auc.last(
+      conc = c(100, d_conc$conc[-1]), time = c(0, d_conc$time[-1])
+    ))
+  for (current_impute in c(NA, "start_conc0", "start_predose", "start_cmin", "start_predose,start_cmin")) {
+    intervals <-
+      data.frame(
+        start = 0, end = 8, aucivlast = TRUE, aucivint.last = TRUE,
+        aumcivlast = TRUE, aumcivint.last = TRUE, impute = current_impute
+      )
+    res <-
+      as.data.frame(suppressWarnings(pk.nca(
+        PKNCAdata(o_conc, o_dose, intervals = intervals, impute = "impute")
+      )))
+    value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(value[["aucivint.last"]], expected_auc, info = current_impute)
+    expect_equal(value[["aucivlast"]], expected_auc, info = current_impute)
+    expect_equal(value[["aumcivint.last"]], value[["aumcivlast"]], info = current_impute)
+  }
+})

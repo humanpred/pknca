@@ -15,6 +15,8 @@ pk.calc.auxciv.int(
   time.dose,
   route = "extravascular",
   duration.dose = 0,
+  conc.measured = conc,
+  time.measured = time,
   auxc,
   fun_auxcint_last,
   options = list(),
@@ -33,6 +35,8 @@ pk.calc.auciv.int(
   time.dose,
   route = "extravascular",
   duration.dose = 0,
+  conc.measured = conc,
+  time.measured = time,
   auc,
   options = list(),
   auc.type = "AUClast",
@@ -48,6 +52,8 @@ pk.calc.aumciv.int(
   time.dose,
   route = "extravascular",
   duration.dose = 0,
+  conc.measured = conc,
+  time.measured = time,
   aumc,
   options = list(),
   auc.type = "AUClast",
@@ -64,6 +70,10 @@ pk.calc.aumciv.int(
 for the group (\code{route} and \code{duration.dose} default to an extravascular
 dose, as for \code{\link[=pk.calc.aucint]{pk.calc.aucint()}}, so a bolus must be given as
 \code{"intravascular"} with a duration of zero)}
+
+\item{conc.measured, time.measured}{The concentrations and times of the
+group before imputation (the same as \code{conc} and \code{time} without it), to
+tell a measured concentration at the dose time from an imputed one}
 
 \item{auxc}{The AUXC over the interval from the AUCint or AUMCint family}
 
@@ -112,7 +122,10 @@ dose (the trough), as for \code{\link[=interp.extrap.conc.dose]{interp.extrap.co
 \eqn{C_0}.  At the first dose there is no profile before it, so a nonzero
 concentration measured at the dose time is \eqn{C_0}, as for
 \code{\link[=pk.calc.c0]{pk.calc.c0()}} and \code{aucivlast}:  the AUXCint already starts from it and is
-returned unchanged.
+returned unchanged.  A concentration that imputation put at the dose time
+(\code{conc} differing from \code{conc.measured} there) is not a measurement of
+\eqn{C_0}:  the measured one is used, or \eqn{C_0} is back-extrapolated
+when none was measured.
 
 An interval that starts at an IV infusion has nothing to back-extrapolate,
 so the AUXCint is returned unchanged; an interval that does not start at an

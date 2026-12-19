@@ -1203,6 +1203,7 @@ c0_only_params <- function(params, all_intervals = get.interval.cols()) {
 pk_nca_source_map <- function(conc, time, volume, duration.conc,
                               dose, time.dose, duration.dose, route,
                               conc.group, time.group,
+                              conc.group.measured, time.group.measured,
                               volume.group, duration.conc.group,
                               dose.group, time.dose.group,
                               duration.dose.group, route.group,
@@ -1221,6 +1222,8 @@ pk_nca_source_map <- function(conc, time, volume, duration.conc,
     route = route,
     conc.group = conc.group,
     time.group = time.group,
+    conc.group.measured = conc.group.measured,
+    time.group.measured = time.group.measured,
     volume.group = volume.group,
     duration.conc.group = duration.conc.group,
     dose.group = dose.group,
@@ -1362,6 +1365,10 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   # `c0` and parameters depending on `c0` alone are never calculated from
   # imputed concentrations (see design/iv-auc-basis.md).
   apply_imputation <- has_imputation && any(!(to_calculate %in% c0_only))
+  # The group's concentrations before imputation, for a calculation that tells
+  # a measured concentration from an imputed one
+  conc.group.measured <- conc.group
+  time.group.measured <- time.group
   source_map_unimputed <- NULL
   if (apply_imputation && length(c0_only) > 0L) {
     source_map_unimputed <-
@@ -1370,6 +1377,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
         duration.conc = duration.conc, dose = dose, time.dose = time.dose,
         duration.dose = duration.dose, route = route,
         conc.group = conc.group, time.group = time.group,
+        conc.group.measured = conc.group.measured,
+        time.group.measured = time.group.measured,
         volume.group = volume.group, duration.conc.group = duration.conc.group,
         dose.group = dose.group, time.dose.group = time.dose.group,
         duration.dose.group = duration.dose.group, route.group = route.group,
@@ -1488,7 +1497,10 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   if (sparse_impute_changed) {
     calculated_sparsely <-
       setdiff(
-        names(dispatch)[vapply(dispatch, function(x) x$calculable && x$sparse, FUN.VALUE = TRUE)],
+        names(dispatch)[
+          vapply(dispatch, `[[`, TRUE, "calculable") &
+            vapply(dispatch, `[[`, TRUE, "sparse")
+        ],
         c0_only
       )
     if (length(calculated_sparsely) > 0) {
@@ -1509,6 +1521,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       duration.conc = duration.conc, dose = dose, time.dose = time.dose,
       duration.dose = duration.dose, route = route,
       conc.group = conc.group, time.group = time.group,
+      conc.group.measured = conc.group.measured,
+      time.group.measured = time.group.measured,
       volume.group = volume.group, duration.conc.group = duration.conc.group,
       dose.group = dose.group, time.dose.group = time.dose.group,
       duration.dose.group = duration.dose.group, route.group = route.group,

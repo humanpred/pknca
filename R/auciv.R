@@ -173,7 +173,10 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   \eqn{C_0}.  At the first dose there is no profile before it, so a nonzero
 #'   concentration measured at the dose time is \eqn{C_0}, as for
 #'   [pk.calc.c0()] and `aucivlast`:  the AUXCint already starts from it and is
-#'   returned unchanged.
+#'   returned unchanged.  A concentration that imputation put at the dose time
+#'   (`conc` differing from `conc.measured` there) is not a measurement of
+#'   \eqn{C_0}:  the measured one is used, or \eqn{C_0} is back-extrapolated
+#'   when none was measured.
 #'
 #'   An interval that starts at an IV infusion has nothing to back-extrapolate,
 #'   so the AUXCint is returned unchanged; an interval that does not start at an
@@ -182,6 +185,9 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   Like the AUMCint, the AUMC is weighted by the time since `start`.
 #'
 #' @param conc,time All concentrations and their times for the group
+#' @param conc.measured,time.measured The concentrations and times of the
+#'   group before imputation (the same as `conc` and `time` without it), to
+#'   tell a measured concentration at the dose time from an imputed one
 #' @param start,end The start and end of the interval
 #' @param time.dose,route,duration.dose The dose times, routes, and durations
 #'   for the group (`route` and `duration.dose` default to an extravascular
@@ -206,6 +212,7 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #' @export
 pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extravascular",
                                duration.dose = 0,
+                               conc.measured = conc, time.measured = time,
                                auxc, fun_auxcint_last, options = list(),
                                auc.type = "AUClast", lambda.z = NA, clast = NA, fun_auxcint = NULL,
                                auxc_name = "auxc") {
@@ -282,7 +289,22 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   # trough of the profile before the dose.
   earlier_dose <- any(!is.na(time.dose) & time.dose < start)
   conc_at_start <- data$conc[data$time == start]
-  if (!earlier_dose && length(conc_at_start) == 1 && !(conc_at_start %in% 0)) {
+  # C0 is never an imputed concentration (see design/iv-auc-basis.md):  a
+  # concentration at the start is C0 only when it was measured there.
+  # Imputation sets only the concentration at the start (and drops the one at
+  # the end), so the concentrations after the start are measured ones.
+  mask_window_measured <- time.measured <= window_end
+  data_measured <-
+    clean.conc.blq(
+      conc = conc.measured[mask_window_measured],
+      time = time.measured[mask_window_measured],
+      options = options, check = FALSE
+    )
+  conc_measured_start <- data_measured$conc[data_measured$time == start]
+  c0_measured <-
+    !earlier_dose && length(conc_measured_start) == 1 &&
+    !(conc_measured_start %in% 0)
+  if (c0_measured && identical(conc_at_start, conc_measured_start)) {
     return(
       auxciv_int_result(
         auxc, auc.type,
@@ -304,7 +326,15 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
       )
     )
   }
-  c0 <- pk.calc.c0(conc = data_after$conc, time = data_after$time, time.dose = start, check = FALSE)
+  c0 <-
+    if (c0_measured) {
+      conc_measured_start
+    } else {
+      pk.calc.c0(
+        conc = data_after$conc, time = data_after$time, time.dose = start,
+        check = FALSE
+      )
+    }
   if (is.na(c0)) {
     return(auxciv_int_result(structure(NA_real_, exclude = "c0 is not calculated"), auc.type))
   }
@@ -415,10 +445,12 @@ muffle_warning_condition <- function(cnd) {
 #' @export
 pk.calc.auciv.int <- function(conc, time, start, end, time.dose, route = "extravascular",
                               duration.dose = 0,
+                              conc.measured = conc, time.measured = time,
                               auc, options = list(), auc.type = "AUClast", lambda.z = NA, clast = NA) {
   pk.calc.auxciv.int(
     conc = conc, time = time, start = start, end = end,
     time.dose = time.dose, route = route, duration.dose = duration.dose,
+    conc.measured = conc.measured, time.measured = time.measured,
     auxc = auc, fun_auxcint_last = pk.calc.aucint.last, options = options,
     auc.type = auc.type, lambda.z = lambda.z, clast = clast, fun_auxcint = pk.calc.aucint,
     auxc_name = "auc"
@@ -433,10 +465,12 @@ pknca_concept(pk.calc.auciv.int) <- "auc"
 #' @export
 pk.calc.aumciv.int <- function(conc, time, start, end, time.dose, route = "extravascular",
                                duration.dose = 0,
+                               conc.measured = conc, time.measured = time,
                                aumc, options = list(), auc.type = "AUClast", lambda.z = NA, clast = NA) {
   pk.calc.auxciv.int(
     conc = conc, time = time, start = start, end = end,
     time.dose = time.dose, route = route, duration.dose = duration.dose,
+    conc.measured = conc.measured, time.measured = time.measured,
     auxc = aumc, fun_auxcint_last = pk.calc.aumcint.last, options = options,
     auc.type = auc.type, lambda.z = lambda.z, clast = clast, fun_auxcint = pk.calc.aumcint,
     auxc_name = "aumc"
@@ -580,7 +614,10 @@ add.interval.col(
   desc = "AUCint,last, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc = "aucint.last", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group"),
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
   pptestcd_cdisc="AUCIVILT",
@@ -596,7 +633,10 @@ add.interval.col(
   desc = "AUCint,all, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc = "aucint.all", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group"),
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
   pptestcd_cdisc="AUCIVINA",
@@ -612,7 +652,10 @@ add.interval.col(
   desc = "AUCint,inf,obs, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc = "aucint.inf.obs", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group",
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured",
                     auc.type = I("AUCinf"), lambda.z = "lambda.z", clast = "clast.obs"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
@@ -629,7 +672,10 @@ add.interval.col(
   desc = "AUCint,inf,pred, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc = "aucint.inf.pred", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group",
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured",
                     auc.type = I("AUCinf"), lambda.z = "lambda.z", clast = "clast.pred"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
@@ -972,7 +1018,10 @@ add.interval.col(
   desc = "AUMCint,last, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumcint.last", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group"),
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
   pptestcd_cdisc = "AUMCIVIL",
@@ -988,7 +1037,10 @@ add.interval.col(
   desc = "AUMCint,inf,pred, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumcint.inf.pred", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group",
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured",
                     auc.type = I("AUCinf"), lambda.z = "lambda.z", clast = "clast.pred"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
@@ -1005,7 +1057,10 @@ add.interval.col(
   desc = "AUMCint,inf,obs, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumcint.inf.obs", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group",
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured",
                     auc.type = I("AUCinf"), lambda.z = "lambda.z", clast = "clast.obs"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
@@ -1022,7 +1077,10 @@ add.interval.col(
   desc = "AUMCint,all, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumcint.all", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group"),
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
   pptestcd_cdisc = "AUMCIVIA",
