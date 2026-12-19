@@ -88,11 +88,17 @@ by the downstream fitters.
 \details{
 The endpoint value is taken from the \code{PPSTRES} column when present, otherwise
 \code{PPORRES}.  The measurement units are read from the matching units column --
-\code{PPSTRESU} for \code{PPSTRES}, or \code{PPORRESU} for \code{PPORRES} -- which a \code{PKNCAresults}
-object provides automatically; a plain data.frame supplies units the same way
-by including the corresponding \code{PPSTRESU}/\code{PPORRESU} column.  When no units
-column is present, units are unavailable and the \code{units} column is omitted
-from the assessment table.
+\code{PPSTRESU} for \code{PPSTRES}, or \code{PPORRESU} for \code{PPORRES} -- which a
+\code{PKNCAresults} object provides automatically; a plain data.frame supplies
+units the same way by including the corresponding \code{PPSTRESU}/\code{PPORRESU}
+column.  Units may differ between endpoints, but every analyzed row of a
+given endpoint must share one unit:  more than one distinct non-\code{NA} unit
+within an endpoint stops with \code{pknca_error_be_units_mixed} (no conversion is
+performed), and a mix of \code{NA} and non-\code{NA} units within an endpoint stops
+with \code{pknca_error_be_units_partial_missing} (a subclass of
+\code{pknca_error_be_units_mixed}).  When no units column is present or all units
+are \code{NA}, units are unavailable, a \code{pknca_warning_be_units_missing} warning
+is signaled, and the \code{units} column is omitted from the assessment table.
 
 The subject, period, treatment, and (when present) sequence may not be
 missing in any row of the requested endpoints that is analyzed, and each

@@ -208,7 +208,7 @@ test_that("be_assess() of a sparse bootstrap gives the percentile interval of th
   o_nca_boot <- suppressMessages(pk.nca(PKNCAdata(o_boot, intervals = d_intervals)))
   expect_warning(
     result <- be_assess(o_nca_boot, reference_col = "treatment", reference_value = "R", endpoints = "auclast", alpha = 0.2),
-    class = "pknca_be_units_missing"
+    class = "pknca_warning_be_units_missing"
   )
   expect_s3_class(result, "be_assess")
   values <- as.data.frame(o_nca_boot)

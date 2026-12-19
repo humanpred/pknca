@@ -396,6 +396,7 @@ be_dataset.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refe
   data$.replicate <- data[[bootstrap$replicate_col]]
   data$.value <- data[[value_unit_cols$value]]
   data$.units <- if (!is.na(value_unit_cols$units)) as.character(data[[value_unit_cols$units]]) else NA_character_
+  .be_check_units(data, present)
   structure(
     list(
       data = data,
@@ -483,19 +484,22 @@ be_assess.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refer
   for (current_endpoint in ds$endpoints) {
     reference <- sparse_bootstrap_values(ds$data, ds$reference_value, current_endpoint)
     reference_interval <- sparse_bootstrap_interval(reference, probs)
+    ep_units <- .be_endpoint_unit(
+      ds$data$.units[ds$data$PPTESTCD == current_endpoint],
+      current_endpoint
+    )
     for (current_test in ds$test_levels) {
       test <- sparse_bootstrap_values(ds$data, current_test, current_endpoint)
       test_interval <- sparse_bootstrap_interval(test, probs)
       both <- intersect(names(test), names(reference))
       ratio_interval <- sparse_bootstrap_interval(test[both]/reference[both], probs)
-      units <- unique(ds$data$.units[ds$data$PPTESTCD == current_endpoint])
       # The columns that be_table() reads for a framework without reference
       # scaling, with no within-subject variances
       params[[length(params) + 1]] <-
         data.frame(
           endpoint = current_endpoint, test = current_test,
           n = sparse_bootstrap_n_compared(ds, current_test),
-          units = units[1],
+          units = ep_units,
           gm_reference = reference_interval$estimate,
           gm_reference_lower = reference_interval$lower,
           gm_reference_upper = reference_interval$upper,
