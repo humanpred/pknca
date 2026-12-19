@@ -2083,9 +2083,6 @@ analysis that relied on the generated intervals:
   (empty, not a number, or infinite) stops with the class
   `pknca_error_time_dose_invalid`.
 
-* `pk.calc.f()` gives an empty result when any input is empty; before, the
-  result was empty or a single `NA` depending on which input was empty.
-
 * With more than one dose in an interval, the dose-normalized parameters
   (`*.dn`) and fraction excreted (`fe`) now divide by the total dose of the
   interval (`totdose`) instead of stopping with an error.  A zero dose gives
