@@ -1722,6 +1722,14 @@ print.be_within_var <- function(x, ...) {
 #' subject, sequence, period, treatment, or value columns, and it may not be
 #' missing in any row that is analyzed.
 #'
+#' Non-positive (`<= 0`) values in the requested endpoints are dropped with a
+#' `pknca_warning_be_nonpositive_dropped` warning naming the number dropped.
+#' If no usable (positive, non-missing) values remain for the reference
+#' formulation, `be_dataset()` stops with `pknca_error_be_reference_unusable`;
+#' if no test formulations with usable values remain, it stops with
+#' `pknca_error_be_no_test_levels` (both inherit from
+#' `pknca_error_be_not_estimable`).
+#'
 #' @inheritParams be_assess
 #' @returns An object of class `be_dataset`: a list with `data` (the
 #'   standardized long frame, including a `.units` column and one `.cov_<name>`
@@ -1795,7 +1803,10 @@ be_dataset.default <- function(object, reference_col, reference_value,
     )
   }
 
-  has_value <- !is.na(data[[value_col]]) & data[[value_col]] > 0
+  if (!any(endpoints %in% as.character(data$PPTESTCD))) {
+    .be_check_endpoints(data[0, , drop = FALSE], endpoints)
+  }
+  has_value <- .be_positive_mask(data, value_col, endpoints)
   design_rows <- .be_design_rows(
     data[data$PPTESTCD %in% endpoints, , drop = FALSE],
     has_value = has_value[data$PPTESTCD %in% endpoints],
@@ -1829,6 +1840,7 @@ be_dataset.default <- function(object, reference_col, reference_value,
       class = "pknca_error_be_covariate_missing"
     )
   }
+  .be_check_usable_treatments(analyzed, reference_col, reference_value)
   # Only covariates requested here become standardized `.cov_` columns.
   data <- data[, !startsWith(names(data), ".cov_"), drop = FALSE]
   for (cv in covariates) {
@@ -1944,6 +1956,74 @@ be_dataset.default <- function(object, reference_col, reference_value,
       NA_character_
     }
   list(value = value_col, units = unit_col)
+}
+
+# Logical mask of rows with a positive, non-missing value in `value_col`.
+# Signals `pknca_warning_be_nonpositive_dropped` when any rows of the
+# requested `endpoints` have non-positive (<= 0) values that are dropped.
+.be_positive_mask <- function(data, value_col, endpoints) {
+  val <- data[[value_col]]
+  nonpositive <- data$PPTESTCD %in% endpoints & !is.na(val) & val <= 0
+  n_dropped <- sum(nonpositive)
+  if (n_dropped > 0L) {
+    rlang::warn(
+      sprintf(
+        ngettext(
+          n_dropped,
+          paste(
+            "Dropped %d non-positive (<= 0) value from the bioequivalence",
+            "dataset."
+          ),
+          paste(
+            "Dropped %d non-positive (<= 0) values from the bioequivalence",
+            "dataset."
+          )
+        ),
+        n_dropped
+      ),
+      class = "pknca_warning_be_nonpositive_dropped"
+    )
+  }
+  !is.na(val) & val > 0
+}
+
+# Stop when, after filtering to positive, non-missing rows of the requested
+# endpoints, the reference has no usable values or no test levels remain.
+# Both errors inherit from `pknca_error_be_not_estimable`.
+.be_check_usable_treatments <- function(data, reference_col, reference_value) {
+  present_trts <- unique(as.character(data[[reference_col]]))
+  present_trts <- present_trts[!is.na(present_trts)]
+  if (!(reference_value %in% present_trts)) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "Reference value '%s' in column '%s' has no usable (positive,",
+          "non-missing) values for the requested endpoints."
+        ),
+        reference_value, reference_col
+      ),
+      class = c(
+        "pknca_error_be_reference_unusable",
+        "pknca_error_be_not_estimable"
+      )
+    )
+  }
+  if (length(setdiff(present_trts, reference_value)) == 0L) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "No test levels with usable values remain in column '%s' beside",
+          "reference '%s'."
+        ),
+        reference_col, reference_value
+      ),
+      class = c(
+        "pknca_error_be_no_test_levels",
+        "pknca_error_be_not_estimable"
+      )
+    )
+  }
+  invisible(data)
 }
 
 # The reference value as a character string, after checking that it is in the
@@ -3144,15 +3224,63 @@ be_fit_models <- function(object, reference_col, reference_value,
   sprintf("%s %s and %s otherwise", true_desc, qualifier, false_desc)
 }
 
+# Describe the bootstrap replicate count(s) for .be_caption().
+.be_bootstrap_caption_desc <- function(n_boot, n_surviving = NULL) {
+  if (is.null(n_surviving) || length(n_surviving) == 0L) {
+    return(sprintf(
+      paste(
+        "%d replicates of a stratified nonparametric bootstrap",
+        "(Shen and Machado 2017)"
+      ),
+      n_boot
+    ))
+  }
+  unique_n <- unique(as.integer(n_surviving))
+  if (length(unique_n) == 1L) {
+    return(sprintf(
+      ngettext(
+        n_boot,
+        paste(
+          "%d of %d replicate of a stratified nonparametric bootstrap",
+          "(Shen and Machado 2017)"
+        ),
+        paste(
+          "%d of %d replicates of a stratified nonparametric bootstrap",
+          "(Shen and Machado 2017)"
+        )
+      ),
+      unique_n, n_boot
+    ))
+  }
+  parts <- sprintf(
+    ngettext(
+      n_boot,
+      "%d of %d replicate for %s",
+      "%d of %d replicates for %s"
+    ),
+    as.integer(n_surviving), n_boot, names(n_surviving)
+  )
+  sprintf(
+    paste(
+      "the surviving replicates of a stratified nonparametric bootstrap",
+      "(Shen and Machado 2017): %s"
+    ),
+    paste(parts, collapse = ", ")
+  )
+}
+
 # A methods caption documenting the model, any covariates, the regulatory
 # decision rule (or that no decision was applied), and its source guidance.
 # `endpoint_rules` (from .be_endpoint_rules()) names the endpoints under each
 # rule of an expanding-limits framework.  `repeated` and `has_fda` are logical
 # scalars or endpoint-named logical vectors indicating which endpoints have
-# repeated subjects and which use the FDA mixed-effects model.
+# repeated subjects and which use the FDA mixed-effects model.  `n_surviving`
+# is an optional integer vector (named by endpoint or comparison) of surviving
+# bootstrap replicates.
 .be_caption <- function(reg, model_type, alpha, covariates = character(),
                         n_boot = NA_integer_, endpoint_rules = NULL,
-                        repeated = FALSE, has_fda = FALSE) {
+                        repeated = FALSE, has_fda = FALSE,
+                        n_surviving = NULL) {
   ci <- sprintf("%g%% CI", 100 * (1 - alpha))
   lmer_desc <- paste(
     "a mixed-effects model",
@@ -3171,7 +3299,7 @@ be_fit_models <- function(object, reference_col, reference_value,
       gls = "a generalized least-squares model with treatment-specific residual variances (nlme::gls, Satterthwaite degrees of freedom from emmeans)",
       anova = ,
       isc = "a fixed-effects ANOVA",
-      bootstrap = sprintf("%d replicates of a stratified nonparametric bootstrap (Shen and Machado 2017)", n_boot)
+      bootstrap = .be_bootstrap_caption_desc(n_boot, n_surviving)
     )
   point <-
     if (identical(model_type, "bootstrap")) {
@@ -3437,7 +3565,11 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' independently; for a crossover, give the treatment column as `paired` to
 #' [sparse_bootstrap()].  There is no within-subject variance, so only the
 #' `"ABE"` and `"descriptive"` frameworks apply, and the results may have no
-#' groups other than `reference_col` (filter them first).
+#' groups other than `reference_col` (filter them first).  Each endpoint and
+#' test comparison requires at least `min_replicates` surviving (finite)
+#' bootstrap replicate ratios, otherwise `be_assess()` stops with
+#' `pknca_error_be_bootstrap_too_few_replicates`; the caption reports the
+#' surviving replicate count out of `n_boot`.
 #'
 #' @references
 #' Shen M, Machado SG.  Bioequivalence evaluation of sparse sampling
@@ -3502,6 +3634,15 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   the protocol did not specify widening in advance; Health Canada still judges
 #'   Cmax by its point estimate.  `FALSE` for another framework is an error;
 #'   [be_compare()] applies it to the expanding-limits frameworks only.
+#' @param min_replicates For sparse-bootstrap results
+#'   (`PKNCAresults_sparse_bootstrap`), the minimum number of finite bootstrap
+#'   replicate ratios required per endpoint and test formulation (default
+#'   `0.9`).  A value in `(0, 1]` is a fraction of `n_boot` (the required count
+#'   is `ceiling(min_replicates * n_boot)`, so `1` requires every replicate); a
+#'   value greater than `1` must be a whole count.  Fewer surviving replicates
+#'   stop with `pknca_error_be_bootstrap_too_few_replicates`.  For
+#'   non-bootstrap inputs, a non-default value stops with
+#'   `pknca_error_be_min_replicates_not_bootstrap`.
 #' @returns An object of class `be_assess` (a data.frame), ordered by endpoint
 #'   (in the order requested) then by test formulation (reference-first), with
 #'   one row per endpoint and test formulation and the columns `endpoint`,
@@ -3565,7 +3706,16 @@ be_assess.default <- function(object, reference_col, reference_value,
                               regulator = "ABE", model_type = NULL, alpha = 0.10,
                               subject = NULL, sequence = NULL, period = NULL, design = NULL,
                               covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
-                              widen_default = TRUE, ...) {
+                              widen_default = TRUE, min_replicates = 0.9, ...) {
+  if (!identical(min_replicates, 0.9)) {
+    rlang::abort(
+      paste(
+        "`min_replicates` applies only to sparse-bootstrap results",
+        "(`PKNCAresults_sparse_bootstrap`)."
+      ),
+      class = "pknca_error_be_min_replicates_not_bootstrap"
+    )
+  }
   dots <- list(...)
   out <- .be_fit_models(
     object, reference_col = reference_col, reference_value = reference_value,
@@ -3648,7 +3798,8 @@ print.summary_be_assess <- function(x, ...) {
 # be_assess(), re-signaling each distinct warning once after the loop.
 .be_compare_collapsed_warnings <- c(
   "pknca_warning_be_units_missing",
-  "pknca_warning_be_few_replicated_subjects"
+  "pknca_warning_be_few_replicated_subjects",
+  "pknca_warning_be_nonpositive_dropped"
 )
 
 # Keep a warning whose class matches `classes` in `collector` and muffle it.
@@ -3699,7 +3850,7 @@ be_compare <- function(object, reference_col, reference_value,
                        model_type = NULL, alpha = 0.10,
                        subject = NULL, sequence = NULL, period = NULL, design = NULL,
                        covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
-                       widen_default = TRUE) {
+                       widen_default = TRUE, min_replicates = 0.9) {
   # Input errors are raised here, once; inside the per-framework loop below they
   # would be reported as every framework being skipped.  The choices come from
   # be_regulator() and be_fit_model_single() so there is one list of each.
@@ -3708,6 +3859,20 @@ be_compare <- function(object, reference_col, reference_value,
   checkmate::assert_choice(model_type, choices = eval(formals(be_fit_model_single)$model_type), null.ok = TRUE)
   assert_numeric_between(alpha, lower = 0, upper = 1)
   checkmate::assert_flag(heteroscedastic)
+  if (inherits(object, "PKNCAresults_sparse_bootstrap")) {
+    sparse_bootstrap_min_replicates(
+      min_replicates,
+      as_PKNCAconc(object)$bootstrap$n_boot
+    )
+  } else if (!identical(min_replicates, 0.9)) {
+    rlang::abort(
+      paste(
+        "`min_replicates` applies only to sparse-bootstrap results",
+        "(`PKNCAresults_sparse_bootstrap`)."
+      ),
+      class = "pknca_error_be_min_replicates_not_bootstrap"
+    )
+  }
   # be_dataset() validates the data, columns, and covariates; be_assess()
   # repeats its warnings for each framework, so they are not shown twice.
   ds <- suppressWarnings(
@@ -3739,6 +3904,7 @@ be_compare <- function(object, reference_col, reference_value,
           heteroscedastic = heteroscedastic,
           widen_endpoints = if (abel) widen_endpoints,
           widen_default = if (abel) widen_default else TRUE,
+          min_replicates = min_replicates,
           .lmer_cache = lmer_cache
         ),
         silent = TRUE

@@ -237,7 +237,7 @@ test_that("be_assess() of a sparse bootstrap gives the percentile interval of th
   # drawn together, so every replicate ratio is 1.1 and the products pass
   expect_equal(c(result$ci_lower, result$ci_upper), c(110, 110))
   expect_true(result$pass)
-  expect_match(attr(result, "caption"), "percentile interval of 40 replicates", fixed = TRUE)
+  expect_match(attr(result, "caption"), "percentile interval of 40 of 40 replicates", fixed = TRUE)
   # No regulatory decision with the descriptive framework
   descriptive <- suppressWarnings(be_assess(o_nca_boot, "treatment", "R", endpoints = "auclast", regulator = "descriptive"))
   expect_false("pass" %in% names(descriptive))
@@ -601,5 +601,282 @@ test_that("PKNCAdata() and pk.nca() handle unmatched dose keys, excluded doses, 
     df_extra$PPORRES[df_extra$bootstrap == "original" & df_extra$PPTESTCD == "cl.last"],
     100 / 6.25,
     tolerance = 1e-12
+  )
+})
+
+test_that("be_assess() on a sparse bootstrap enforces min_replicates and reports surviving counts", {
+  d_two <- rbind(
+    data.frame(d_boot_serial, formulation = "reference"),
+    data.frame(
+      time = d_boot_serial$time,
+      conc = d_boot_serial$conc * c(0.9, 1.05, 1.1),
+      animal = d_boot_serial$animal + 100L,
+      formulation = "test"
+    )
+  )
+  o_conc <- PKNCAconc(
+    d_two, conc ~ time | formulation + animal,
+    sparse = TRUE, concu = "ng/mL", timeu = "hr"
+  )
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 20, seed = 3)
+  d_int <- data.frame(start = 0, end = 24, auclast = TRUE, cmax = TRUE)
+  o_nca <- suppressMessages(
+    pk.nca(PKNCAdata(o_boot, intervals = d_int, options = list(progress = FALSE)))
+  )
+  reps <- paste0("bootstrap", seq_len(20))
+
+  # 19 of 20 replicate cmax values set to NA (1 surviving): typed error with exact counts
+  r_1 <- o_nca
+  r_1$result$PPORRES[
+    r_1$result$PPTESTCD == "cmax" & r_1$result$bootstrap %in% reps[-1]
+  ] <- NA_real_
+  err_1 <- expect_error(
+    be_assess(r_1, "formulation", "reference", endpoints = "cmax"),
+    class = "pknca_error_be_bootstrap_too_few_replicates"
+  )
+  expect_s3_class(err_1, "pknca_error_be_not_estimable")
+  expect_match(conditionMessage(err_1), "1 of 20", fixed = TRUE)
+  expect_match(conditionMessage(err_1), "minimum required: 18", fixed = TRUE)
+
+  # Default min_replicates = 0.9 on 20 replicates requires 18:
+  # 18 surviving passes and caption states "18 of 20 replicates"
+  r_18 <- o_nca
+  r_18$result$PPORRES[
+    r_18$result$PPTESTCD == "cmax" & r_18$result$bootstrap %in% reps[19:20]
+  ] <- NA_real_
+  res_18 <- be_assess(r_18, "formulation", "reference", endpoints = "cmax")
+  expect_match(attr(res_18, "caption"), "18 of 20 replicates", fixed = TRUE)
+
+  # 17 surviving fails the default 0.9 threshold
+  r_17 <- o_nca
+  r_17$result$PPORRES[
+    r_17$result$PPTESTCD == "cmax" & r_17$result$bootstrap %in% reps[18:20]
+  ] <- NA_real_
+  err_17 <- expect_error(
+    be_assess(r_17, "formulation", "reference", endpoints = "cmax"),
+    class = "pknca_error_be_bootstrap_too_few_replicates"
+  )
+  expect_match(conditionMessage(err_17), "17 of 20", fixed = TRUE)
+  expect_match(conditionMessage(err_17), "minimum required: 18", fixed = TRUE)
+
+  # Whole count min_replicates = 5: 5 surviving passes, 4 surviving errors
+  r_5 <- o_nca
+  r_5$result$PPORRES[
+    r_5$result$PPTESTCD == "cmax" & r_5$result$bootstrap %in% reps[6:20]
+  ] <- NA_real_
+  res_5 <- be_assess(
+    r_5, "formulation", "reference", endpoints = "cmax", min_replicates = 5
+  )
+  expect_match(attr(res_5, "caption"), "5 of 20 replicates", fixed = TRUE)
+  r_4 <- o_nca
+  r_4$result$PPORRES[
+    r_4$result$PPTESTCD == "cmax" & r_4$result$bootstrap %in% reps[5:20]
+  ] <- NA_real_
+  err_4 <- expect_error(
+    be_assess(
+      r_4, "formulation", "reference", endpoints = "cmax", min_replicates = 5
+    ),
+    class = "pknca_error_be_bootstrap_too_few_replicates"
+  )
+  expect_match(conditionMessage(err_4), "4 of 20", fixed = TRUE)
+  expect_match(conditionMessage(err_4), "minimum required: 5", fixed = TRUE)
+
+  # min_replicates = 1 requires every replicate (20 of 20)
+  res_all <- be_assess(
+    o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = 1
+  )
+  expect_match(attr(res_all, "caption"), "20 of 20 replicates", fixed = TRUE)
+  r_19 <- o_nca
+  r_19$result$PPORRES[
+    r_19$result$PPTESTCD == "cmax" & r_19$result$bootstrap == reps[20]
+  ] <- NA_real_
+  err_19 <- expect_error(
+    be_assess(
+      r_19, "formulation", "reference", endpoints = "cmax", min_replicates = 1
+    ),
+    class = "pknca_error_be_bootstrap_too_few_replicates"
+  )
+  expect_match(conditionMessage(err_19), "19 of 20", fixed = TRUE)
+  expect_match(conditionMessage(err_19), "minimum required: 20", fixed = TRUE)
+
+  # Multiple endpoints with different surviving counts report each in the caption
+  res_both <- be_assess(
+    r_18, "formulation", "reference", endpoints = c("auclast", "cmax")
+  )
+  expect_match(
+    attr(res_both, "caption"),
+    "20 of 20 replicates for auclast, 18 of 20 replicates for cmax",
+    fixed = TRUE
+  )
+
+  # Inf in a replicate does not count as a surviving finite replicate
+  r_inf <- r_18
+  r_inf$result$PPORRES[
+    r_inf$result$PPTESTCD == "cmax" &
+      r_inf$result$formulation == "reference" &
+      r_inf$result$bootstrap == reps[1]
+  ] <- Inf
+  err_inf <- expect_error(
+    be_assess(r_inf, "formulation", "reference", endpoints = "cmax"),
+    class = "pknca_error_be_bootstrap_too_few_replicates"
+  )
+  expect_match(conditionMessage(err_inf), "17 of 20", fixed = TRUE)
+
+  # Validation of min_replicates (non-positive, non-whole count, NA, Inf, vector)
+  expect_error(
+    be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = 0),
+    class = "pknca_error_numeric_between"
+  )
+  expect_error(
+    be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = -0.5),
+    class = "pknca_error_numeric_between"
+  )
+  expect_error(
+    be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = 1.5),
+    regexp = "min_replicates"
+  )
+  expect_error(
+    be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = NA_real_),
+    regexp = "min_replicates"
+  )
+  expect_error(
+    be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = Inf),
+    regexp = "min_replicates"
+  )
+  expect_error(
+    be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = c(0.8, 0.9)),
+    regexp = "min_replicates"
+  )
+  expect_error(
+    be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = 25),
+    class = "pknca_error_be_bootstrap_too_few_replicates"
+  )
+
+  # be_compare() forwards min_replicates and re-signals too_few_replicates when all fail
+  cmp_5 <- be_compare(
+    r_5, "formulation", "reference", endpoints = "cmax",
+    regulators = c("ABE", "descriptive"), min_replicates = 5
+  )
+  expect_identical(cmp_5$regulator, c("ABE", "descriptive"))
+  expect_error(
+    suppressWarnings(
+      be_compare(
+        r_17, "formulation", "reference", endpoints = "cmax",
+        regulators = c("ABE", "descriptive")
+      )
+    ),
+    class = "pknca_error_be_bootstrap_too_few_replicates"
+  )
+
+  # Single-replicate degenerate bootstrap (n_boot = 1)
+  o_nca_1 <- suppressMessages(
+    pk.nca(PKNCAdata(
+      sparse_bootstrap(o_conc, n_boot = 1, seed = 3),
+      intervals = d_int,
+      options = list(progress = FALSE)
+    ))
+  )
+  res_single <- be_assess(o_nca_1, "formulation", "reference", endpoints = "cmax")
+  expect_match(attr(res_single, "caption"), "1 of 1 replicate", fixed = TRUE)
+  r_single_na <- o_nca_1
+  r_single_na$result$PPORRES[
+    r_single_na$result$PPTESTCD == "cmax" & r_single_na$result$bootstrap == "bootstrap1"
+  ] <- NA_real_
+  expect_error(
+    be_assess(r_single_na, "formulation", "reference", endpoints = "cmax"),
+    class = "pknca_error_be_bootstrap_too_few_replicates"
+  )
+})
+
+test_that("be_assess() on a sparse bootstrap gives typed errors and warns on non-positive drops", {
+  d_two <- rbind(
+    data.frame(d_boot_serial, formulation = "reference"),
+    data.frame(
+      time = d_boot_serial$time,
+      conc = d_boot_serial$conc * c(0.9, 1.05, 1.1),
+      animal = d_boot_serial$animal + 100L,
+      formulation = "test"
+    )
+  )
+  o_conc <- PKNCAconc(
+    d_two, conc ~ time | formulation + animal,
+    sparse = TRUE, concu = "ng/mL", timeu = "hr"
+  )
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 20, seed = 3)
+  d_int <- data.frame(start = 0, end = 24, auclast = TRUE, cmax = TRUE)
+  o_nca <- suppressMessages(
+    pk.nca(PKNCAdata(o_boot, intervals = d_int, options = list(progress = FALSE)))
+  )
+
+  # No test levels (only reference rows, or all test values NA)
+  r_ref_only <- o_nca
+  r_ref_only$result <- o_nca$result[o_nca$result$formulation == "reference", ]
+  err_no_test <- expect_error(
+    be_assess(r_ref_only, "formulation", "reference", endpoints = "cmax"),
+    class = "pknca_error_be_no_test_levels"
+  )
+  expect_s3_class(err_no_test, "pknca_error_be_not_estimable")
+
+  r_test_na <- o_nca
+  r_test_na$result$PPORRES[r_test_na$result$formulation == "test"] <- NA_real_
+  expect_error(
+    be_assess(r_test_na, "formulation", "reference", endpoints = "cmax"),
+    class = "pknca_error_be_no_test_levels"
+  )
+
+  # Reference with no usable values (all NA, all zero, or all NA for one endpoint)
+  r_ref_na <- o_nca
+  r_ref_na$result$PPORRES[r_ref_na$result$formulation == "reference"] <- NA_real_
+  err_ref_na <- expect_error(
+    be_assess(r_ref_na, "formulation", "reference", endpoints = "cmax"),
+    class = "pknca_error_be_reference_unusable"
+  )
+  expect_s3_class(err_ref_na, "pknca_error_be_not_estimable")
+
+  r_ref_zero <- o_nca
+  r_ref_zero$result$PPORRES[r_ref_zero$result$formulation == "reference"] <- 0
+  expect_error(
+    expect_warning(
+      be_assess(r_ref_zero, "formulation", "reference", endpoints = "cmax"),
+      class = "pknca_warning_be_nonpositive_dropped",
+      regexp = "21"
+    ),
+    class = "pknca_error_be_reference_unusable"
+  )
+
+  r_ep_ref_na <- o_nca
+  r_ep_ref_na$result$PPORRES[
+    r_ep_ref_na$result$formulation == "reference" &
+      r_ep_ref_na$result$PPTESTCD == "cmax"
+  ] <- NA_real_
+  expect_error(
+    be_assess(r_ep_ref_na, "formulation", "reference", endpoints = c("auclast", "cmax")),
+    class = "pknca_error_be_reference_unusable"
+  )
+
+  # Non-positive replicate values warn with exact count and are dropped
+  r_nonpos <- o_nca
+  r_nonpos$result$PPORRES[
+    r_nonpos$result$PPTESTCD == "cmax" &
+      r_nonpos$result$formulation == "test" &
+      r_nonpos$result$bootstrap == "bootstrap1"
+  ] <- 0
+  r_nonpos$result$PPORRES[
+    r_nonpos$result$PPTESTCD == "cmax" &
+      r_nonpos$result$formulation == "test" &
+      r_nonpos$result$bootstrap == "bootstrap2"
+  ] <- -1
+  expect_warning(
+    res_nonpos <- be_assess(
+      r_nonpos, "formulation", "reference", endpoints = "cmax"
+    ),
+    class = "pknca_warning_be_nonpositive_dropped",
+    regexp = "2"
+  )
+  expect_match(attr(res_nonpos, "caption"), "18 of 20 replicates", fixed = TRUE)
+
+  # Non-positive values in an unrequested endpoint do not warn
+  expect_no_warning(
+    be_assess(r_nonpos, "formulation", "reference", endpoints = "auclast")
   )
 })
