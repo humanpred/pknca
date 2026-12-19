@@ -605,9 +605,10 @@ interval_cols_aliases_last <- function(current) {
 #'       carries no [pknca_concept()] and the concept cannot be taken from
 #'       `depends`.}
 #'     \item{`route`}{The routes of administration the parameter applies to
-#'       (see [pknca_routes()]).  Derived as intravenous for anything
-#'       calculated from `c0` or needing a dose duration, and as any route
-#'       otherwise.}
+#'       (see [pknca_routes()]).  Derived as IV bolus for anything calculated
+#'       from `c0` or from a parameter declared bolus-only (even when it also
+#'       needs a dose duration), as intravenous for anything else needing a
+#'       dose duration, and as any route otherwise.}
 #'     \item{`dosing`}{The dosing patterns the parameter applies to (see
 #'       [pknca_dosing()]).  Derived as single-dose for anything calculated
 #'       from an extrapolation to infinity.  By default (`dosing_propagates =

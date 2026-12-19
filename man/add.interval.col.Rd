@@ -116,9 +116,10 @@ the parameter applies.  Every element is optional, and the default of
 carries no \code{\link[=pknca_concept]{pknca_concept()}} and the concept cannot be taken from
 \code{depends}.}
 \item{\code{route}}{The routes of administration the parameter applies to
-(see \code{\link[=pknca_routes]{pknca_routes()}}).  Derived as intravenous for anything
-calculated from \code{c0} or needing a dose duration, and as any route
-otherwise.}
+(see \code{\link[=pknca_routes]{pknca_routes()}}).  Derived as IV bolus for anything calculated
+from \code{c0} or from a parameter declared bolus-only (even when it also
+needs a dose duration), as intravenous for anything else needing a
+dose duration, and as any route otherwise.}
 \item{\code{dosing}}{The dosing patterns the parameter applies to (see
 \code{\link[=pknca_dosing]{pknca_dosing()}}).  Derived as single-dose for anything calculated
 from an extrapolation to infinity.  By default (\code{dosing_propagates = TRUE}; see \code{dosing_propagates} below), a declared value propagates to

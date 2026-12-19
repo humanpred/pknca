@@ -22,7 +22,7 @@ Mean residence time (MRT) is the average time a drug molecule remains in the bod
 
 For intravenous (IV) infusions, this input time must be accounted for to obtain the corrected MRT. PKNCA provides the following parameters for IV dosing:
 
--   **`mrt.iv.*`** calculates MRT for IV administration (`mrt.iv.obs`, `mrt.iv.pred`,     `mrt.iv.last`, and `mrt.iv.all`), as well as `mrt.ivint.all` and `mrt.ivint.last`     for intervals within the concentration-time profile.
+-   **`mrt.iv.*`** calculates MRT for IV administration: `mrt.iv.inf.obs`, `mrt.iv.inf.pred`, and `mrt.iv.last` for any IV route, and `mrt.iv.all` and the `mrt.ivint.*` parameters (for intervals within the concentration-time profile) for an IV bolus only, because they use the AUC and AUMC back-extrapolated to C0.  The same holds for the `vss`, `kel`, and `thalf.eff` parameters built on them.
 -   **`vss.iv.*`** calculates the steady-state volume of distribution (Vss) as           clearance multiplied by the corresponding `mrt.iv.*` parameter.
 -   **`kel.iv.*`** and **`thalf.eff.iv.*`** calculate the elimination rate and           effective half-life, respectively, using `mrt.iv.*`.
 -   **`mrt.ivmd.*`** and **`vss.ivmd.*`** calculate MRT and Vss for multiple-dose IV     infusions (see `?pk.calc.mrt.md.iv`).
