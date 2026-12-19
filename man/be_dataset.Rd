@@ -98,7 +98,7 @@ performed), and a mix of \code{NA} and non-\code{NA} units within an endpoint st
 with \code{pknca_error_be_units_partial_missing} (a subclass of
 \code{pknca_error_be_units_mixed}).  When no units column is present or all units
 are \code{NA}, units are unavailable, a \code{pknca_warning_be_units_missing} warning
-is signaled, and the \code{units} column is omitted from the assessment table.
+is signaled, and the \code{units} column of the assessment table is \code{NA}.
 
 The subject, period, treatment, and (when present) sequence may not be
 missing in any row of the requested endpoints that is analyzed, and each

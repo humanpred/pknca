@@ -211,6 +211,10 @@ test_that("be_assess() of a sparse bootstrap gives the percentile interval of th
     class = "pknca_warning_be_units_missing"
   )
   expect_s3_class(result, "be_assess")
+  expect_true("units" %in% names(result))
+  expect_identical(result$units, NA_character_)
+  expect_identical(format(result)$units, NA_character_)
+  expect_output(print(result), "auclast")
   values <- as.data.frame(o_nca_boot)
   values <- values[values$PPTESTCD == "auclast", ]
   test <- values[values$treatment == "T", ]
@@ -237,6 +241,7 @@ test_that("be_assess() of a sparse bootstrap gives the percentile interval of th
   # No regulatory decision with the descriptive framework
   descriptive <- suppressWarnings(be_assess(o_nca_boot, "treatment", "R", endpoints = "auclast", regulator = "descriptive"))
   expect_false("pass" %in% names(descriptive))
+  expect_identical(descriptive$units, NA_character_)
   # Reference scaling needs within-subject variability
   expect_error(
     be_assess(o_nca_boot, "treatment", "R", endpoints = "auclast", regulator = "EMA"),
@@ -268,6 +273,7 @@ test_that("be_assess() of a sparse bootstrap gives the percentile interval of th
   # be_compare() keeps the frameworks that apply
   compared <- suppressWarnings(be_compare(o_nca_boot, "treatment", "R", endpoints = "auclast", regulators = c("ABE", "EMA")))
   expect_equal(compared$regulator, "ABE")
+  expect_identical(compared$units, NA_character_)
 })
 
 test_that("be_assess() of a sparse bootstrap counts a parallel design's groups separately", {
@@ -440,6 +446,7 @@ test_that("sparse_bootstrap() handles a subject column outside the formula and v
   be_res <- be_assess(o_nca, reference_col = "treatment", reference_value = "R", endpoints = "auclast")
   expect_equal(be_res$n, 18)
   expect_equal(be_res$gmr_percent, 110, tolerance = 1e-12)
+  expect_identical(be_res$units, "h*ng/mL")
 
   # Ungrouped with subject outside the formula
   o_ungrp <- PKNCAconc(d_boot_serial, conc ~ time, subject = "animal", sparse = TRUE)

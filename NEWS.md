@@ -1412,8 +1412,9 @@ analysis that relied on the generated intervals:
   between endpoints but must be consistent within each endpoint: `be_dataset()`
   stops with `pknca_error_be_units_mixed` for mixed units and
   `pknca_error_be_units_partial_missing` when only some rows lack a unit, while
-  all-missing or absent units signal `pknca_warning_be_units_missing`.  See the
-  new `vignette("v50-bioequivalence")`.  Based on work by @Sang-j111 (#490)
+  all-missing or absent units signal `pknca_warning_be_units_missing` and keep
+  the `units` column as `NA`.  See the new `vignette("v50-bioequivalence")`.
+  Based on work by @Sang-j111 (#490)
 
 * `be_assess()`, `be_compare()`, and `be_fit_models()` gain three options for
   treatment comparisons beyond a bioequivalence decision:

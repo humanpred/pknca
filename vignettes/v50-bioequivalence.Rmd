@@ -76,8 +76,11 @@ EMA ANOVA estimator.  The two agree for a `TRTR`/`RTRT` full replicate.  The uns
 80.00-125.00% criterion of the FDA frameworks (RSABE below the switching
 variability, NTID, and HVNTID) uses the guidance's mixed-effects model, with
 correlated treatment random effects per subject, a residual variance per
-treatment, and Satterthwaite degrees of freedom; with complete data it gives the
-same ratio and interval as the intra-subject contrasts.
+treatment, and Satterthwaite degrees of freedom; for a complete `TRTR`/`RTRT`
+full replicate with a positive-definite between-subject covariance estimate it
+gives the same ratio and interval as the intra-subject contrasts, whereas
+incomplete data, a singular between-subject covariance estimate, or a
+three-period design (`TRR`/`RTR`/`RRT`, `TRT`/`RTR`) can differ.
 
 | Regulator | Design required | Auto `model_type` | Notes |
 |---|---|---|---|
