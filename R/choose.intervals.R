@@ -416,6 +416,10 @@ dose_route_for_intervals <- function(route=NULL, duration=NULL,
 # Route class of the governing dose(s) for an interval [start, end), combining
 # governing_dose_indices(), NA-route filtering, and dose_route_for_intervals().
 # When dose times are absent (or `start` is NULL), all non-NA routes govern.
+# The C0-back-extrapolated bolus class (`"iv_bolus"`) applies only when the
+# interval holds a single dose (the governing dose(s) plus any doses with times
+# in (governing time, end), or every dose given when dose times are absent);
+# c0 is not calculated for more than one dose, so bolus inputs would give NA.
 governing_route <- function(route, duration = NULL, time.dose = NULL,
                             start = NULL, end = Inf,
                             last_sample_time = NULL) {
@@ -428,8 +432,8 @@ governing_route <- function(route, duration = NULL, time.dose = NULL,
     !all(is.na(time.dose)) &&
     !is.null(start)
   if (has_times) {
-    idx <- governing_dose_indices(time.dose, start = start, end = end)
-    idx <- idx[!is.na(route[idx])]
+    idx_gov <- governing_dose_indices(time.dose, start = start, end = end)
+    idx <- idx_gov[!is.na(route[idx_gov])]
     if (length(idx) == 0L) {
       return("extravascular")
     }
@@ -452,34 +456,43 @@ governing_route <- function(route, duration = NULL, time.dose = NULL,
       time.dose = t_gov,
       last_sample_time = last_sample_time
     )
-  # An interval starting at an IV bolus that also includes an IV infusion
-  # segment inside [start, end) (such as a loading bolus plus a maintenance
-  # infusion) is an infusion interval rather than a pure bolus.
-  if (identical(ret, "iv_bolus") && !is.null(duration)) {
-    dur_all <-
-      if (length(duration) == length(route)) {
-        duration
-      } else if (length(duration) == 1L) {
-        rep(duration, length(route))
+  # c0 is not calculated when an interval holds more than one dose, so the
+  # C0-back-extrapolated bolus inputs would give NA; fall back to the
+  # plain-basis class (continuous infusion if any held IV dose is one, else
+  # infusion).
+  if (identical(ret, "iv_bolus")) {
+    held <-
+      if (has_times) {
+        gov_time <- time.dose[idx[1L]]
+        later <-
+          if (!is.null(end) && length(end) == 1L && !is.na(end)) {
+            which(!is.na(time.dose) & time.dose > gov_time & time.dose < end)
+          } else {
+            integer(0)
+          }
+        unique(c(idx_gov, later))
       } else {
-        NULL
+        seq_along(route)
       }
-    if (!is.null(dur_all)) {
-      in_ivl <-
-        if (has_times) {
-          !is.na(time.dose) & time.dose >= start & time.dose < end
+    if (length(held) > 1L) {
+      ret <- "iv_infusion"
+      dur_all <-
+        if (is.null(duration)) {
+          NULL
+        } else if (length(duration) == length(route)) {
+          duration
+        } else if (length(duration) == 1L) {
+          rep(duration, length(route))
         } else {
-          rep(TRUE, length(route))
+          NULL
         }
-      iv_inf_idx <-
-        which(
-          in_ivl &
-            tolower(as.character(route)) %in% "intravascular" &
-            !is.na(dur_all) &
-            dur_all > 0
-        )
-      if (length(iv_inf_idx) > 0L) {
-        ret <- "iv_infusion"
+      if (!is.null(dur_all)) {
+        iv_inf_idx <-
+          held[
+            tolower(as.character(route[held])) %in% "intravascular" &
+              !is.na(dur_all[held]) &
+              dur_all[held] > 0
+          ]
         for (k in iv_inf_idx) {
           rk <-
             dose_route_for_intervals(
@@ -506,8 +519,8 @@ interval_route_for_build <- function(route, time.conc, time_dosing,
                                      duration.dosing, start, end,
                                      route.dosing = NULL) {
   if (is.null(route.dosing)) {
-    if (is.null(duration.dosing) ||
-        !(route %in% c("iv_bolus", "iv_infusion"))) {
+    if (!(route %in% c("iv_bolus", "iv_infusion")) ||
+        (is.null(duration.dosing) && identical(route, "iv_infusion"))) {
       return(route)
     }
     # Without recorded dose routes, every dose takes the intravenous `route`

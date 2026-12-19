@@ -234,6 +234,43 @@ test_that("exclude_nca_max.aucinf.pext judges route-switching IV MRT/Vss by aucp
   exc_bolus20 <- stats::setNames(df_bolus_excl20$exclude, df_bolus_excl20$PPTESTCD)
   expect_equal(exc_bolus20[["mrt.iv.inf.obs"]], "aucivpext > 20")
   expect_equal(exc_bolus20[["vss.iv.inf.obs"]], "aucivpext > 20")
+
+  # Single bolus requesting aucpext.inf.obs and mrt.iv.inf.obs without
+  # aucivpext.inf.obs: plain aucpext.inf.obs still judges mrt.iv.inf.obs
+  o_data_bolus_no_ivpext <- PKNCAdata(
+    PKNCAconc(
+      data.frame(id = 1, time = c(0, 0.25, 0.5, 1, 2), conc = c(0, 80, 72, 62, 48)),
+      conc ~ time | id
+    ),
+    PKNCAdose(
+      data.frame(id = 1, time = 0, dose = 100), dose ~ time | id,
+      route = "intravascular", duration = 0
+    ),
+    intervals = data.frame(
+      start = 0, end = Inf,
+      aucpext.inf.obs = TRUE, mrt.iv.inf.obs = TRUE, vss.iv.inf.obs = TRUE
+    )
+  )
+  res_bolus_no_ivpext <- pk.nca(o_data_bolus_no_ivpext)
+  df_no_ivpext <- as.data.frame(
+    exclude(res_bolus_no_ivpext, FUN = exclude_nca_max.aucinf.pext(20))
+  )
+  exc_no_ivpext <- stats::setNames(df_no_ivpext$exclude, df_no_ivpext$PPTESTCD)
+  expect_equal(exc_no_ivpext[["aucpext.inf.obs"]], "aucpext > 20")
+  expect_equal(exc_no_ivpext[["mrt.iv.inf.obs"]], "aucpext > 20")
+  expect_equal(exc_no_ivpext[["vss.iv.inf.obs"]], "aucpext > 20")
+
+  # Same when aucivpext.inf.obs is present but NA
+  res_bolus_na_ivpext <- res_bolus
+  res_bolus_na_ivpext$result$PPORRES[
+    res_bolus_na_ivpext$result$PPTESTCD == "aucivpext.inf.obs"
+  ] <- NA_real_
+  df_na_ivpext <- as.data.frame(
+    exclude(res_bolus_na_ivpext, FUN = exclude_nca_max.aucinf.pext(20))
+  )
+  exc_na_ivpext <- stats::setNames(df_na_ivpext$exclude, df_na_ivpext$PPTESTCD)
+  expect_equal(exc_na_ivpext[["mrt.iv.inf.obs"]], "aucpext > 20")
+  expect_equal(exc_na_ivpext[["vss.iv.inf.obs"]], "aucpext > 20")
 })
 
 test_that("exclude_nca_count_conc_measured", {

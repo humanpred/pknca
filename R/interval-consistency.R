@@ -332,12 +332,14 @@ intervals_route_classes <- function(intervals, o_dose, o_conc = NULL) {
       duration = d_vals,
       USE.NAMES = FALSE
     )
+  has_bolus <- any(base_classes == "iv_bolus")
   has_infusion <- any(base_classes == "iv_infusion")
   has_conc_time <-
     has_dose_time &&
     has_conc &&
     length(o_conc$columns$time) == 1L
   if (length(unique(base_classes)) == 1L &&
+      !has_bolus &&
       (!has_infusion || !has_conc_time)) {
     return(rep(base_classes[1L], n_rows))
   }
@@ -380,8 +382,18 @@ intervals_route_classes <- function(intervals, o_dose, o_conc = NULL) {
       next
     }
     if (!has_dose_time) {
-      u <- unique(base_classes[matched])
-      work_ret[i] <- if (length(u) == 1L) u else NA_character_
+      row_classes <- character(0)
+      for (g_key in unique(dose_full_key[matched])) {
+        g_idx <- matched[dose_full_key[matched] == g_key]
+        u_g <-
+          suppressWarnings(
+            governing_route(route = r_vals[g_idx], duration = d_vals[g_idx]),
+            classes = "pknca_warning_multiple_dose_routes"
+          )
+        row_classes <- unique(c(row_classes, u_g))
+      }
+      work_ret[i] <-
+        if (length(row_classes) == 1L) row_classes else NA_character_
       next
     }
     if (is.na(start_num[i]) || is.na(end_num[i])) {
