@@ -1070,7 +1070,7 @@ test_that("infusion interval tables exclude C0-based bolus-only parameters while
     pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "all")
   )
   expect_equal(intersect(single_inf, bolus_only), character(0))
-  expect_true("mrt.iv.inf.obs" %in% single_inf)
+  expect_true(all(c("mrt.iv.inf.obs", "vss.iv.inf.obs") %in% single_inf))
 
   single_bolus <- params_of_all(
     pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "all")
