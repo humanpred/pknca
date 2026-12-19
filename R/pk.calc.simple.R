@@ -1875,12 +1875,9 @@ add.interval.col("mrt.ivmd.inf.pred", historical_names = "mrt.ivmd.pred",
 #' @export
 pk.calc.vz <- function(cl, lambda.z) {
   assert_lambdaz(lambda.z)
-  # Ensure that each input is either a scalar or the same length as the other
-  # (more complex repeating patterns while valid for general R are likely
-  # errors here).
-  if (length(cl) != 1L &&
-      length(lambda.z) != 1L &&
-      length(cl) != length(lambda.z)) {
+  # cl and lambda.z are both calculated for each interval, so they pair
+  # element-wise and neither is recycled
+  if (length(cl) != length(lambda.z)) {
     rlang::abort(
       "'cl' and 'lambda.z' must be the same length",
       class = "pknca_error_cl_lambdaz_length"
