@@ -14,7 +14,8 @@ the dosing including dose amount and route.
   historical aliases) now use the interval AUC, AUMC, and clearance over the
   dosing interval (`aucint.inf.*`, `aumcint.inf.*`, and `cl.int.inf.*`, or the
   C0-back-extrapolated `aucivint.inf.*`, `aumcivint.inf.*`, `aucivinf.*`, and
-  `cl.ivint.inf.*` for an IV bolus in `mrt.ivmd.*` and `vss.ivmd.*`)
+  `cl.ivint.inf.*` for an interval holding a single IV bolus in `mrt.ivmd.*`
+  and `vss.ivmd.*`)
   instead of `auclast`, `aumclast`, and `cl.last`.  When the last measurable
   sample precedes the end of the interval (`tlast < tau`), values change
   because `auctau` and `aumctau` are extrapolated to the end of the interval,
@@ -844,9 +845,10 @@ analysis that relied on the generated intervals:
   inputs for the interval's route, so only the dependencies needed for that
   route are calculated and reported.  `mrt.iv.{last,inf.obs,inf.pred}`,
   `vss.iv.{last,inf.obs,inf.pred}`, `mrt.ivmd.*`, and `vss.ivmd.*` use
-  `by_route$iv_bolus` so IV boluses compute MRT and Vss on the
-  C0-back-extrapolated basis (needing no `t = 0` sample and not integrating a
-  predose zero row) while infusions keep the plain basis.
+  `by_route$iv_bolus` so an interval holding a single IV bolus computes MRT
+  and Vss on the C0-back-extrapolated basis (needing no `t = 0` sample and not
+  integrating a predose zero row), while infusions and intervals holding more
+  than one dose keep the plain basis with the mean input time.
 
 * New parameters `aucivpext.inf.obs` (common tier) and `aucivpext.inf.pred`
   give the percent of the AUC extrapolated after Tlast for an IV bolus, on

@@ -723,3 +723,69 @@ test_that("intervals_route_classes resolves routes with POSIXct times and relati
     class = "pknca_warning_interval_inconsistent_parameters"
   )
 })
+
+test_that("intervals_route_classes resolves multi-bolus intervals to plain-basis iv_infusion", {
+  d_conc_2b <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8, 12, 13, 14, 16, 24),
+    conc = c(10, 8, 6, 4, 2, 1, 9, 7, 5, 1.5)
+  )
+  d_dose_2b <- data.frame(ID = 1, time = c(0, 12), dose = c(50, 50))
+  o_conc_2b <- PKNCAconc(d_conc_2b, conc ~ time | ID)
+  o_dose_2b <- PKNCAdose(
+    d_dose_2b, dose ~ time | ID,
+    route = "intravascular", duration = 0
+  )
+  iv_2b <- data.frame(
+    start = c(0, 0),
+    end = c(12, Inf),
+    aucinf.obs = c(FALSE, TRUE),
+    mrt.iv.inf.obs = c(TRUE, TRUE)
+  )
+  expect_equal(
+    PKNCA:::intervals_route_classes(iv_2b, o_dose_2b, o_conc_2b),
+    c("iv_bolus", "iv_infusion")
+  )
+  expect_no_warning(
+    PKNCAdata(
+      o_conc_2b, o_dose_2b,
+      intervals = data.frame(
+        start = 0, end = Inf, aucinf.obs = TRUE, mrt.iv.inf.obs = TRUE
+      )
+    )
+  )
+
+  # Untimed doses: one bolus row per group across two groups stays iv_bolus;
+  # grouped rows resolve per group and mixed ungrouped rows collapse to NA
+  o_dose_untimed_1each <- PKNCAdose(
+    data.frame(ID = c(1, 2), dose = c(50, 50)),
+    dose ~ . | ID,
+    route = "intravascular", duration = 0
+  )
+  expect_equal(
+    PKNCA:::intervals_route_classes(
+      data.frame(start = 0, end = Inf, mrt.iv.inf.obs = TRUE),
+      o_dose_untimed_1each
+    ),
+    "iv_bolus"
+  )
+  o_dose_untimed_mix <- PKNCAdose(
+    data.frame(ID = c(1, 2), dose = c(50, 50), dur = c(0, 2)),
+    dose ~ . | ID,
+    route = "intravascular", duration = "dur"
+  )
+  expect_equal(
+    PKNCA:::intervals_route_classes(
+      data.frame(start = 0, end = Inf, mrt.iv.inf.obs = TRUE),
+      o_dose_untimed_mix
+    ),
+    NA_character_
+  )
+  expect_equal(
+    PKNCA:::intervals_route_classes(
+      data.frame(ID = c(1, 2), start = 0, end = Inf, mrt.iv.inf.obs = TRUE),
+      o_dose_untimed_mix
+    ),
+    c("iv_bolus", "iv_infusion")
+  )
+})

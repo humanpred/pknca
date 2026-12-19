@@ -349,7 +349,8 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
   # bolus AUCs are built on the plain ones, so the plain percent extrapolated
   # does not exclude them:  `aucivpext.inf.*` judges them.  Route-switching
   # parameters (such as mrt.iv.* and vss.iv.*) are judged by `aucivpext.inf.*`
-  # when the C0 basis is present and by `aucpext.inf.*` otherwise.
+  # only when that result is present and not NA in the interval, and by
+  # `aucpext.inf.*` otherwise.
   plain_obs_deps <- exclude_nca_plain_aucinf_deps("aucinf.obs", "aucivinf.obs")
   plain_pred_deps <-
     exclude_nca_plain_aucinf_deps("aucinf.pred", "aucivinf.pred")
@@ -383,11 +384,11 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
     )
   ret_fun <- function(x, ...) {
     res_obs <- exc_obs(x, ...)
-    if (any(x$PPTESTCD %in% c("aucivinf.obs", "aucivpext.inf.obs"))) {
+    if (any(x$PPTESTCD == "aucivpext.inf.obs" & !is.na(x$PPORRES))) {
       res_obs[x$PPTESTCD %in% dual_obs] <- NA_character_
     }
     res_pred <- exc_pred(x, ...)
-    if (any(x$PPTESTCD %in% c("aucivinf.pred", "aucivpext.inf.pred"))) {
+    if (any(x$PPTESTCD == "aucivpext.inf.pred" & !is.na(x$PPORRES))) {
       res_pred[x$PPTESTCD %in% dual_pred] <- NA_character_
     }
     res_plain <- dplyr::coalesce(res_obs, res_pred)

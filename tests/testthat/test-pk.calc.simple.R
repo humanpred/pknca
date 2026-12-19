@@ -1946,8 +1946,12 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
   all_cols <- get.interval.cols()
   ns <- asNamespace("PKNCA")
   dose_formals <- c("dose", "dose1", "dose2", "time.dose")
-  # Concentrations at one dose, and the parameters calculated from them
-  one_dose_params <- c(get.parameter.deps("c0"), get.parameter.deps("ceoi"))
+  # Concentrations at one dose, and the parameters calculated from them on a
+  # multi-dose interval (which resolves to the plain infusion basis)
+  one_dose_params <- c(
+    PKNCA:::parameter_deps_for_route("c0", route = "iv_infusion"),
+    get.parameter.deps("ceoi")
+  )
 
   ev_params <- character(0)
   iv_params <- character(0)
@@ -1995,9 +1999,7 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
   expect_equal(
     one_dose_dose_params,
     c("c0", "ceoi", "cl.iv.all", "cl.iv.inf.obs", "cl.iv.inf.pred",
-      "cl.iv.last", "cl.iv.obs", "cl.iv.pred", "mrt.iv.all",
-      "mrt.iv.inf.obs", "mrt.iv.inf.pred", "mrt.iv.last",
-      "mrt.iv.obs", "mrt.iv.pred")
+      "cl.iv.last", "cl.iv.obs", "cl.iv.pred", "mrt.iv.all")
   )
   expect_equal(sparse_params, "cl.sparse.last")
   expect_equal(
@@ -2054,8 +2056,7 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
   }
 
   # The steady-state MRT over an interval of two dosing intervals is NA with its
-  # reason (for two boluses, C0 also refuses more than one dose in the interval;
-  # for two infusions, only the interval length mismatch applies)
+  # reason
   res_tau <- two_dose_results(
     co_iv, d_dose_even, one_tau_params,
     route = "intravascular", duration = 0
@@ -2063,27 +2064,10 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
   for (p in one_tau_params) {
     expect_equal(
       res_tau$exclude[res_tau$PPTESTCD == p],
-      paste(
-        "More than one dose in the interval (use one interval per dose)",
-        "c0 is not calculated",
-        "The interval is not one dosing interval (end - start must equal tau)",
-        sep = "; "
-      ),
-      info = p
-    )
-    expect_equal(res_tau$PPORRES[res_tau$PPTESTCD == p], NA_real_, info = p)
-  }
-  res_tau_inf <- two_dose_results(
-    co_iv, d_dose_even, one_tau_params,
-    route = "intravascular", duration = 1
-  )
-  for (p in one_tau_params) {
-    expect_equal(
-      res_tau_inf$exclude[res_tau_inf$PPTESTCD == p],
       "The interval is not one dosing interval (end - start must equal tau)",
       info = p
     )
-    expect_equal(res_tau_inf$PPORRES[res_tau_inf$PPTESTCD == p], NA_real_, info = p)
+    expect_equal(res_tau$PPORRES[res_tau$PPTESTCD == p], NA_real_, info = p)
   }
 
   # A concentration at one dose is NA with its reason, as is every parameter

@@ -897,7 +897,8 @@ test_that("governing_route resolves bolus, infusion, continuous infusion, and de
     ),
     "extravascular"
   )
-  # Tied mixed-route doses warn and take the first dose's route
+  # Tied mixed-route doses warn and fall back from iv_bolus because the
+  # interval holds more than one dose
   expect_warning(
     tied_route <- governing_route(
       route = c("intravascular", "extravascular"),
@@ -908,7 +909,75 @@ test_that("governing_route resolves bolus, infusion, continuous infusion, and de
     ),
     class = "pknca_warning_multiple_dose_routes"
   )
-  expect_equal(tied_route, "iv_bolus")
+  expect_equal(tied_route, "iv_infusion")
+  # Single bolus in [0, Inf) stays iv_bolus
+  expect_equal(
+    governing_route(
+      route = "intravascular",
+      duration = 0,
+      time.dose = 0,
+      start = 0,
+      end = Inf,
+      last_sample_time = 24
+    ),
+    "iv_bolus"
+  )
+  # Two boluses inside [0, Inf) resolve to plain-basis iv_infusion (with or
+  # without explicit duration)
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 0),
+      time.dose = c(0, 12),
+      start = 0,
+      end = Inf,
+      last_sample_time = 36
+    ),
+    "iv_infusion"
+  )
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = NULL,
+      time.dose = c(0, 12),
+      start = 0,
+      end = Inf,
+      last_sample_time = 36
+    ),
+    "iv_infusion"
+  )
+  # Two boluses where the second starts at `end`: [0, 12) holds only one bolus
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 0),
+      time.dose = c(0, 12),
+      start = 0,
+      end = 12,
+      last_sample_time = 12
+    ),
+    "iv_bolus"
+  )
+  # Bolus at 0 and 2 h infusion at 168 in [0, Inf) resolves to iv_infusion
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 2),
+      time.dose = c(0, 168),
+      start = 0,
+      end = Inf,
+      last_sample_time = 192
+    ),
+    "iv_infusion"
+  )
+  # Without dose times, more than one bolus dose resolves to iv_infusion
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 0)
+    ),
+    "iv_infusion"
+  )
   # Loading bolus plus maintenance infusion inside [start, end) is an infusion
   expect_equal(
     governing_route(

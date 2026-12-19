@@ -2516,6 +2516,119 @@ test_that("mrt.iv and vss.iv handle a bolus plus an infusion in one interval (#6
   expect_equal(value[["vss.iv.obs"]], value[["cl.obs"]]*value[["mrt.iv.obs"]])
 })
 
+test_that("IV bolus C0 basis applies only to single-bolus intervals, while multi-dose intervals keep the plain basis", {
+  # Single bolus in [0, Inf): D = 100, V = 10, k = 0.2 -> truth MRT = 5, Vss = 10
+  segs_one <- data.frame(start = 0, dur = 0, dose = 100)
+  tt_one <- c(0.25, 0.5, 1, 2, 4, 6, 8, 12, 24)
+  res_one <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(
+      data.frame(ID = 1, time = tt_one, conc = conc_one_comp_segments(tt_one, segs_one)),
+      conc ~ time | ID
+    ),
+    PKNCAdose(
+      data.frame(ID = 1, time = 0, dose = 100),
+      dose ~ time | ID,
+      route = "intravascular",
+      duration = 0
+    ),
+    intervals = data.frame(
+      start = 0, end = Inf,
+      mrt.iv.inf.obs = TRUE, vss.iv.inf.obs = TRUE
+    )
+  ))))
+  val_one <- stats::setNames(res_one$PPORRES, res_one$PPTESTCD)
+  expect_true("c0" %in% res_one$PPTESTCD)
+  expect_equal(val_one[["mrt.iv.inf.obs"]], 5, tolerance = 1e-2)
+  expect_equal(val_one[["vss.iv.inf.obs"]], 10, tolerance = 1e-2)
+  expect_equal(
+    val_one[["mrt.iv.inf.obs"]],
+    val_one[["aumcivinf.obs"]] / val_one[["aucivinf.obs"]]
+  )
+  expect_equal(
+    val_one[["vss.iv.inf.obs"]],
+    val_one[["cl.iv.inf.obs"]] * val_one[["mrt.iv.inf.obs"]]
+  )
+
+  # Two boluses (0 and 12) in [0, Inf): plain basis with MIT, not NA
+  segs_two <- data.frame(start = c(0, 12), dur = c(0, 0), dose = c(50, 50))
+  tt_two <- c(0, 0.5, 1, 2, 4, 8, 12, 12.5, 13, 14, 16, 20, 24, 36)
+  conc_two <-
+    ifelse(tt_two == 0, 5, conc_one_comp_segments(tt_two, segs_two))
+  res_two <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(
+      data.frame(ID = 1, time = tt_two, conc = conc_two),
+      conc ~ time | ID
+    ),
+    PKNCAdose(
+      data.frame(ID = 1, time = segs_two$start, dose = segs_two$dose),
+      dose ~ time | ID,
+      route = "intravascular",
+      duration = 0
+    ),
+    intervals = data.frame(
+      start = 0, end = Inf,
+      aucinf.obs = TRUE, aumcinf.obs = TRUE, cl.inf.obs = TRUE,
+      mrt.iv.inf.obs = TRUE, vss.iv.inf.obs = TRUE
+    )
+  ))))
+  val_two <- stats::setNames(res_two$PPORRES, res_two$PPTESTCD)
+  exc_two <- stats::setNames(res_two$exclude, res_two$PPTESTCD)
+  mit_two <- (50 * 0 + 50 * 12) / 100
+  expect_false("c0" %in% res_two$PPTESTCD)
+  expect_false(is.na(val_two[["mrt.iv.inf.obs"]]))
+  expect_true(is.na(exc_two[["mrt.iv.inf.obs"]]))
+  expect_equal(
+    val_two[["mrt.iv.inf.obs"]],
+    val_two[["aumcinf.obs"]] / val_two[["aucinf.obs"]] - mit_two
+  )
+  expect_equal(
+    val_two[["vss.iv.inf.obs"]],
+    val_two[["cl.inf.obs"]] * val_two[["mrt.iv.inf.obs"]]
+  )
+
+  # Bolus at 0 and 2 h infusion at 168 in [0, Inf): plain basis with MIT, not NA
+  segs_day7 <- data.frame(start = c(0, 168), dur = c(0, 2), dose = c(100, 100))
+  tt_day7 <- c(
+    0, 0.5, 1, 2, 4, 8, 12, 24,
+    168, 169, 170, 171, 172, 174, 176, 180, 192
+  )
+  conc_day7 <-
+    ifelse(tt_day7 == 0, 10, conc_one_comp_segments(tt_day7, segs_day7))
+  res_day7 <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(
+      data.frame(ID = 1, time = tt_day7, conc = conc_day7),
+      conc ~ time | ID
+    ),
+    PKNCAdose(
+      data.frame(
+        ID = 1, time = segs_day7$start, dose = segs_day7$dose, dur = segs_day7$dur
+      ),
+      dose ~ time | ID,
+      route = "intravascular",
+      duration = "dur"
+    ),
+    intervals = data.frame(
+      start = 0, end = Inf,
+      aucinf.obs = TRUE, aumcinf.obs = TRUE, cl.inf.obs = TRUE,
+      mrt.iv.inf.obs = TRUE, vss.iv.inf.obs = TRUE
+    )
+  ))))
+  val_day7 <- stats::setNames(res_day7$PPORRES, res_day7$PPTESTCD)
+  exc_day7 <- stats::setNames(res_day7$exclude, res_day7$PPTESTCD)
+  mit_day7 <- (100 * 0 + 100 * (168 + 1)) / 200
+  expect_false("c0" %in% res_day7$PPTESTCD)
+  expect_false(is.na(val_day7[["mrt.iv.inf.obs"]]))
+  expect_true(is.na(exc_day7[["mrt.iv.inf.obs"]]))
+  expect_equal(
+    val_day7[["mrt.iv.inf.obs"]],
+    val_day7[["aumcinf.obs"]] / val_day7[["aucinf.obs"]] - mit_day7
+  )
+  expect_equal(
+    val_day7[["vss.iv.inf.obs"]],
+    val_day7[["cl.inf.obs"]] * val_day7[["mrt.iv.inf.obs"]]
+  )
+})
+
 test_that("mrt.ivmd and vss.ivmd give one correct value for a multi-segment infusion (#694)", {
   # The steady-state profile (CL=0.5, V=10, k=0.05, 100 q24h) given as 50 mg over
   # 2 h from time 0 and 50 mg over 4 h from time 2.  The true MRT is 20 and the
@@ -4074,13 +4187,25 @@ test_that("interval_route_class() handles degenerate inputs, CDISC preference, a
     ),
     "iv_bolus"
   )
-  # Latest dose <= start takes precedence over a dose strictly inside (start, end)
+  # Latest dose <= start takes precedence over a dose strictly inside (start, end);
+  # with a second dose held in (0, 8), an IV bolus resolves to plain-basis iv_infusion
   expect_equal(
     PKNCA:::interval_route_class(
       route = "extravascular", duration.dose = 0, time.dose = 2,
       route.group = c("intravascular", "extravascular"),
       duration.dose.group = c(0, 0),
       time.dose.group = c(0, 2),
+      start = 1, end = 8
+    ),
+    "iv_infusion"
+  )
+  # When the later dose is at or after end, [1, 8) holds only the prior bolus
+  expect_equal(
+    PKNCA:::interval_route_class(
+      route = NA_character_, duration.dose = NA_real_,
+      route.group = c("intravascular", "extravascular"),
+      duration.dose.group = c(0, 0),
+      time.dose.group = c(0, 12),
       start = 1, end = 8
     ),
     "iv_bolus"
@@ -4103,6 +4228,7 @@ test_that("interval_route_class() handles degenerate inputs, CDISC preference, a
     "iv_bolus"
   )
   # Tied governing doses with mixed routes warn via dose_route_for_intervals()
+  # and resolve from iv_bolus to plain-basis iv_infusion (more than one dose)
   expect_warning(
     tied <- PKNCA:::interval_route_class(
       route = NA_character_, duration.dose = NA_real_,
@@ -4113,7 +4239,7 @@ test_that("interval_route_class() handles degenerate inputs, CDISC preference, a
     ),
     class = "pknca_warning_multiple_dose_routes"
   )
-  expect_equal(tied, "iv_bolus")
+  expect_equal(tied, "iv_infusion")
 })
 
 test_that("c0_only_params() follows route-specific depends", {
