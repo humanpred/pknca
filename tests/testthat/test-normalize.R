@@ -954,12 +954,10 @@ test_that("normalized rows are kept by filter_requested without mutating the reg
   expect_equal(sort(unique(df_dep_req$PPTESTCD)), c("auclast.wt", "cl.last"))
   expect_true("auclast.wt" %in% names(summary(res_dep_norm)))
 
-  # Non-matching parameter produces no rows and leaves normalized_parameters unset
-  res_noop <- normalize_by_col(res_dep, "wt", NULL, "aucall", ".wt")
-  expect_null(res_noop$normalized_parameters)
-  expect_equal(
-    as.data.frame(res_noop, filter_requested = TRUE),
-    as.data.frame(res_dep, filter_requested = TRUE)
+  # A parameter that is not in the results is an error
+  expect_error(
+    normalize_by_col(res_dep, "wt", NULL, "aucall", ".wt"),
+    class = "pknca_error_norm_parameters_not_found"
   )
 })
 
