@@ -338,6 +338,10 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   o_dose <- as_PKNCAdose(concu)
 
   has_dose <- !is.null(o_dose) && !all(is.na(o_dose))
+  unit_display_labels <- pknca_unit_display_labels(
+    o_conc = o_conc,
+    o_dose = if (has_dose) o_dose else NULL
+  )
 
   # If needed, ensure that the PKNCA objects have the required unit columns
   o_conc <- ensure_column_unit_exists(o_conc, c("concu", "timeu", "amountu"))
@@ -399,6 +403,14 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
     d_doseu[[doseu_col]] <- dose_df[[o_dose$columns$doseu]]
     d_doseu <- unique(d_doseu)
     join_cols <- intersect(group_conc_cols, group_dose_cols)
+    if (length(join_cols) > 0L) {
+      assert_dose_units_unique(
+        d_doseu = d_doseu,
+        join_cols = join_cols,
+        doseu_col = doseu_col,
+        doseu_label = unit_display_labels[["doseu"]]
+      )
+    }
     groups_units_tbl <-
       if (length(join_cols) == 0L) {
         dplyr::cross_join(d_concu, d_doseu)
@@ -442,10 +454,11 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   }
   if (nrow(mismatching_units_groups) > 0) {
     display_cols <- names(mismatching_units_groups)
+    group_display_cols <- setdiff(display_cols, internal_unit_cols)
     unit_idx <- match(internal_unit_cols, display_cols)
-    non_clashing <- !(names(internal_unit_cols) %in% display_cols)
-    display_cols[unit_idx[non_clashing]] <-
-      names(internal_unit_cols)[non_clashing]
+    mapped_labels <- unname(unit_display_labels[names(internal_unit_cols)])
+    non_clashing <- !(mapped_labels %in% group_display_cols)
+    display_cols[unit_idx[non_clashing]] <- mapped_labels[non_clashing]
     names(mismatching_units_groups) <- display_cols
     mismatching_units_groups_msg <- name_value_text(mismatching_units_groups)
     rlang::abort(
@@ -1445,21 +1458,17 @@ pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_m
       units <- units[is.na(units[[col]]), setdiff(names(units), col), drop = FALSE]
     }
     # Key explicitly by PPTESTCD and any group/_ref columns of `units`, never
-    # by unit-value columns.
+    # by unit-value columns.  The units table that PKNCAdata() builds holds
+    # group values as character, so keys are matched as character.
     unit_value_cols <- c("PPORRESU", "PPSTRESU", "conversion_factor")
     unit_key_cols <- setdiff(names(units), unit_value_cols)
-    assert_join_keys_exist(x = ret, y = units, by = unit_key_cols)
-    assert_join_keys_unique(
-      data = units,
+    ret <- pknca_join_keyed(
+      x = ret,
+      y = units,
       by = unit_key_cols,
-      table_name = "units"
-    )
-    # The units table that PKNCAdata() builds holds group values as character
-    ret <- left_join_by_value(ret, units, by = unit_key_cols)
-    assert_join_row_count(
-      result = ret,
-      expected_nrow = nrow(object),
-      type = "left"
+      relationship = "many-to-one",
+      type = "left",
+      match_as_character = TRUE
     )
     abort_mr_units_unmatched(ret, units, allow_partial_missing_units = allow_partial_missing_units)
     mask_missing_units <- is.na(ret$PPORRESU)
@@ -1658,6 +1667,66 @@ units_text <- function(units) {
   }
 }
 
+# Map each unit role to the user's column name when units came from a column,
+# or to the role name when units were synthesised from a scalar or left NA.
+pknca_unit_display_labels <- function(o_conc, o_dose = NULL) {
+  conc_roles <- c("concu", "amountu", "timeu")
+  labels <- stats::setNames(conc_roles, conc_roles)
+  for (role in conc_roles) {
+    if (!is.null(o_conc$columns[[role]])) {
+      labels[[role]] <- o_conc$columns[[role]]
+    }
+  }
+  if (!is.null(o_dose)) {
+    labels[["doseu"]] <-
+      if (!is.null(o_dose$columns[["doseu"]])) {
+        o_dose$columns[["doseu"]]
+      } else {
+        "doseu"
+      }
+  }
+  labels
+}
+
+# Abort with a units-specific error when a shared dose group has more than one
+# dose unit value before joining onto the concentration unit table.
+assert_dose_units_unique <- function(d_doseu, join_cols, doseu_col,
+                                     doseu_label) {
+  keys <- d_doseu[, join_cols, drop = FALSE]
+  dup_idx <- which(duplicated(keys))
+  if (length(dup_idx) == 0L) {
+    return(invisible(NULL))
+  }
+  first_group <- keys[dup_idx[1L], , drop = FALSE]
+  first_group_msg <- name_value_text(first_group)
+  mask_first <- rep(TRUE, nrow(keys))
+  for (col in join_cols) {
+    val <- first_group[[col]][[1L]]
+    if (is.na(val)) {
+      mask_first <- mask_first & is.na(keys[[col]])
+    } else {
+      mask_first <- mask_first & (keys[[col]] %in% val)
+    }
+  }
+  offending_units <- unique(as.character(d_doseu[[doseu_col]][mask_first]))
+  offending_units_text <- paste(
+    ifelse(is.na(offending_units), "NA", offending_units),
+    collapse = ", "
+  )
+  rlang::abort(
+    sprintf(
+      paste0(
+        "Dose units in `%s` must be uniform within each group; ",
+        "found multiple values (%s) for: %s"
+      ),
+      doseu_label,
+      offending_units_text,
+      first_group_msg
+    ),
+    class = "pknca_error_units_nonuniform_groups"
+  )
+}
+
 # Prefix internal unit column names and disambiguate against `existing_cols`
 # so they cannot collide with user group or unit columns.
 pknca_internal_unit_cols <- function(existing_cols, unit_names) {
@@ -1672,9 +1741,8 @@ pknca_internal_unit_cols <- function(existing_cols, unit_names) {
     return(stats::setNames(character(0), character(0)))
   }
   prefixed <- paste0(".pknca_unit_", unit_names)
-  unique_names <- make.unique(c(existing_cols, prefixed))
   stats::setNames(
-    unique_names[seq_along(prefixed) + length(existing_cols)],
+    pknca_unique_names(existing_names = existing_cols, new_names = prefixed),
     unit_names
   )
 }

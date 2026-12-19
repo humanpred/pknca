@@ -314,3 +314,191 @@ test_that("pknca_join_keyed() rejects a malformed `by` with a classed error", {
     )
   }
 })
+
+test_that("pknca_join_keyed(match_as_character = TRUE) matches mixed key types", {
+  # integer x vs character y (left and inner), preserving integer x
+  x_int <- data.frame(subject = c(2L, 1L, 2L, 3L), val = c(10, 20, 30, 40))
+  y_chr <- data.frame(subject = c("1", "2"), unit = c("ng/mL", "ug/mL"))
+  res_int_left <- pknca_join_keyed(
+    x_int,
+    y_chr,
+    by = "subject",
+    match_as_character = TRUE
+  )
+  expect_identical(
+    res_int_left,
+    data.frame(
+      subject = c(2L, 1L, 2L, 3L),
+      val = c(10, 20, 30, 40),
+      unit = c("ug/mL", "ng/mL", "ug/mL", NA_character_)
+    )
+  )
+  res_int_inner <- pknca_join_keyed(
+    x_int,
+    y_chr,
+    by = "subject",
+    type = "inner",
+    match_as_character = TRUE
+  )
+  expect_identical(
+    res_int_inner,
+    data.frame(
+      subject = c(2L, 1L, 2L),
+      val = c(10, 20, 30),
+      unit = c("ug/mL", "ng/mL", "ug/mL")
+    )
+  )
+
+  # character x vs integer y, preserving character x
+  x_chr <- data.frame(subject = c("2", "1"), val = c(10, 20))
+  y_int <- data.frame(subject = c(1L, 2L), unit = c("ng/mL", "ug/mL"))
+  expect_identical(
+    pknca_join_keyed(
+      x_chr,
+      y_int,
+      by = "subject",
+      relationship = "one-to-one",
+      match_as_character = TRUE
+    ),
+    data.frame(subject = c("2", "1"), val = c(10, 20), unit = c("ug/mL", "ng/mL"))
+  )
+
+  # factor x vs character y preserves factor class and original level order
+  x_fac <- data.frame(
+    subject = factor(c("b", "a", "b"), levels = c("c", "b", "a")),
+    val = c(1, 2, 3)
+  )
+  y_fac_chr <- data.frame(subject = c("a", "b"), unit = c("mg", "ug"))
+  res_fac <- pknca_join_keyed(
+    x_fac,
+    y_fac_chr,
+    by = "subject",
+    match_as_character = TRUE
+  )
+  expect_identical(
+    res_fac,
+    data.frame(
+      subject = factor(c("b", "a", "b"), levels = c("c", "b", "a")),
+      val = c(1, 2, 3),
+      unit = c("ug", "mg", "ug")
+    )
+  )
+
+  # numeric x vs character y preserves numeric type on x
+  x_num <- data.frame(dose = c(2.5, 1, 2.5, 4), val = c(10, 20, 30, 40))
+  y_num_chr <- data.frame(dose = c("1", "2.5"), label = c("low", "mid"))
+  expect_identical(
+    pknca_join_keyed(
+      x_num,
+      y_num_chr,
+      by = "dose",
+      match_as_character = TRUE
+    ),
+    data.frame(
+      dose = c(2.5, 1, 2.5, 4),
+      val = c(10, 20, 30, 40),
+      label = c("mid", "low", "mid", NA_character_)
+    )
+  )
+
+  # Overlapping non-key columns receive suffix without matching on them
+  x_ov <- data.frame(subject = c(1L, 2L), UNIT = c("ng/mL", "ug/L"))
+  y_ov <- data.frame(subject = c("1", "2"), UNIT = c("mg", "g"))
+  expect_identical(
+    pknca_join_keyed(
+      x_ov,
+      y_ov,
+      by = "subject",
+      suffix = c("_conc", "_dose"),
+      match_as_character = TRUE
+    ),
+    data.frame(
+      subject = c(1L, 2L),
+      UNIT_conc = c("ng/mL", "ug/L"),
+      UNIT_dose = c("mg", "g")
+    )
+  )
+})
+
+test_that("pknca_join_keyed(match_as_character = TRUE) enforces key checks and edge cases", {
+  x_int <- data.frame(subject = c(1L, 1L, 2L), val = c(10, 20, 30))
+  y_dup <- data.frame(subject = c("1", "1", "2"), unit = c("mg", "ug", "mg"))
+  expect_error(
+    pknca_join_keyed(x_int, y_dup, by = "subject", match_as_character = TRUE),
+    class = "pknca_error_join_keys_not_unique",
+    regexp = "`y`.*subject=1"
+  )
+
+  # one-to-one still enforces uniqueness on x
+  y_uniq <- data.frame(subject = c("1", "2"), unit = c("mg", "ug"))
+  expect_error(
+    pknca_join_keyed(
+      x_int,
+      y_uniq,
+      by = "subject",
+      relationship = "one-to-one",
+      match_as_character = TRUE
+    ),
+    class = "pknca_error_join_keys_not_unique",
+    regexp = "`x`.*subject=1"
+  )
+
+  # Numeric keys in y that format to the same text fail uniqueness check
+  y_text_dup <- data.frame(
+    dose = c(1, 1 + 1e-16),
+    label = c("a", "b")
+  )
+  expect_error(
+    pknca_join_keyed(
+      data.frame(dose = "1", val = 1),
+      y_text_dup,
+      by = "dose",
+      match_as_character = TRUE
+    ),
+    class = "pknca_error_join_keys_not_unique",
+    regexp = "`y`.*dose=1"
+  )
+
+  # Missing key column and invalid match_as_character flag
+  expect_error(
+    pknca_join_keyed(x_int, y_uniq, by = "missing", match_as_character = TRUE),
+    class = "pknca_error_join_keys_missing"
+  )
+  expect_error(
+    pknca_join_keyed(x_int, y_uniq, by = "subject", match_as_character = NA)
+  )
+  expect_error(
+    pknca_join_keyed(x_int, y_uniq, by = "subject", match_as_character = "yes")
+  )
+
+  # 0-row, single-row, and NA-key inputs preserve x key types
+  x0 <- data.frame(
+    subject = factor(character(0), levels = c("b", "a")),
+    val = numeric(0)
+  )
+  y0 <- data.frame(subject = character(0), unit = character(0))
+  expect_identical(
+    pknca_join_keyed(x0, y_uniq, by = "subject", match_as_character = TRUE),
+    data.frame(
+      subject = factor(character(0), levels = c("b", "a")),
+      val = numeric(0),
+      unit = character(0)
+    )
+  )
+  expect_identical(
+    pknca_join_keyed(
+      data.frame(subject = 1L, val = 5),
+      y0,
+      by = "subject",
+      type = "inner",
+      match_as_character = TRUE
+    ),
+    data.frame(subject = integer(0), val = numeric(0), unit = character(0))
+  )
+  x_na <- data.frame(subject = c(1L, NA_integer_), val = c(5, 1))
+  y_na <- data.frame(subject = c("1", NA_character_), unit = c("mg", "ug"))
+  expect_identical(
+    pknca_join_keyed(x_na, y_na, by = "subject", match_as_character = TRUE),
+    data.frame(subject = c(1L, NA_integer_), val = c(5, 1), unit = c("mg", "ug"))
+  )
+})

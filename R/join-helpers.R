@@ -103,6 +103,48 @@ semi_join_by_value <- function(x, y, by) {
   join_rows_by_value(x, y, by = by, join_fun = dplyr::semi_join)
 }
 
+#' Convert join-key columns to character so mixed types match by text
+#'
+#' @param data A data.frame
+#' @param cols Column names to coerce to character
+#' @returns `data` with each column in `cols` converted to character
+#' @noRd
+coerce_keys_as_character <- function(data, cols) {
+  for (nm in cols) {
+    data[[nm]] <- as.character(data[[nm]])
+  }
+  data
+}
+
+#' A `dplyr` join matching key columns by their values as text
+#'
+#' Coerces every key column in `by` to character on both sides before calling
+#' `join_fun`, then restores the key columns of `x` (types, classes, and factor
+#' levels) on the returned rows.
+#'
+#' @inheritParams unify_factor_join_keys
+#' @param join_fun A `dplyr` join, such as [dplyr::left_join()] or
+#'   [dplyr::inner_join()]
+#' @param ... Passed to `join_fun`
+#' @returns The result of `join_fun` with the key columns of `x` unchanged
+#' @noRd
+join_by_value <- function(x, y, by, join_fun, ...) {
+  rowid_col <-
+    pknca_unique_names(
+      existing_names = c(names(x), names(y)),
+      new_names = ".pknca_rowid"
+    )[[1L]]
+  tracking <- coerce_keys_as_character(x, cols = by)
+  y_text <- coerce_keys_as_character(y, cols = by)
+  tracking[[rowid_col]] <- seq_len(nrow(x))
+  ret <- join_fun(tracking, y_text, by = by, ...)
+  for (nm in by) {
+    ret[[nm]] <- x[[nm]][ret[[rowid_col]]]
+  }
+  ret[[rowid_col]] <- NULL
+  ret
+}
+
 #' `dplyr::left_join()` matching key columns by their values as text
 #'
 #' The units table that `PKNCAdata()` builds holds group values as character,
@@ -117,20 +159,7 @@ semi_join_by_value <- function(x, y, by) {
 #'   of `x` unchanged
 #' @noRd
 left_join_by_value <- function(x, y, by) {
-  rowid_col <- paste0(max(c(names(x), names(y))), "X")
-  tracking <- x
-  y_text <- y
-  for (nm in by) {
-    tracking[[nm]] <- as.character(tracking[[nm]])
-    y_text[[nm]] <- as.character(y_text[[nm]])
-  }
-  tracking[[rowid_col]] <- seq_len(nrow(x))
-  ret <- dplyr::left_join(tracking, y_text, by = by)
-  for (nm in by) {
-    ret[[nm]] <- x[[nm]][ret[[rowid_col]]]
-  }
-  ret[[rowid_col]] <- NULL
-  ret
+  join_by_value(x = x, y = y, by = by, join_fun = dplyr::left_join)
 }
 
 #' Assert that join key columns exist in both tables
@@ -238,11 +267,10 @@ assert_join_row_count <- function(
 
 #' Keyed join that validates keys and cannot multiply rows
 #'
-#' Joins `x` and `y` strictly on `by` using `join_unify_factor_keys()`,
-#' ensuring that every key column exists in both tables, that keys satisfy the
-#' declared `relationship`, and that the join cannot increase the row count of
-#' `x`.  Columns outside `by` are never used for matching; overlapping non-key
-#' column names receive `suffix`.
+#' Joins `x` and `y` strictly on `by`, ensuring that every key column exists in
+#' both tables, that keys satisfy the declared `relationship`, and that the join
+#' cannot increase the row count of `x`.  Columns outside `by` are never used
+#' for matching; overlapping non-key column names receive `suffix`.
 #'
 #' @param x,y Data.frames to join
 #' @param by Non-empty unnamed character vector of join key column names
@@ -254,6 +282,11 @@ assert_join_row_count <- function(
 #'   or `"inner"` (keeps matching rows of `x` in their original order)
 #' @param suffix Length-2 character vector of distinct suffixes appended to
 #'   overlapping non-key column names in `x` and `y`
+#' @param match_as_character Logical flag (default `FALSE`).  When `FALSE`, keys
+#'   are matched with `join_unify_factor_keys()` (unifying factor levels only).
+#'   When `TRUE`, key columns on both sides are coerced to character for
+#'   matching and uniqueness checks, and the key columns of `x` are restored to
+#'   their original types and factor levels on the returned rows.
 #' @returns A data.frame with the joined columns and row order of `x`
 #' @keywords Internal
 #' @noRd
@@ -263,7 +296,8 @@ pknca_join_keyed <- function(
   by,
   relationship = c("many-to-one", "one-to-one"),
   type = c("left", "inner"),
-  suffix = c(".x", ".y")
+  suffix = c(".x", ".y"),
+  match_as_character = FALSE
 ) {
   checkmate::assert_data_frame(x)
   checkmate::assert_data_frame(y)
@@ -298,23 +332,44 @@ pknca_join_keyed <- function(
     any.missing = FALSE,
     unique = TRUE
   )
+  checkmate::assert_flag(match_as_character)
 
   assert_join_keys_exist(x = x, y = y, by = by)
-  assert_join_keys_unique(data = y, by = by, table_name = "y")
-  if (relationship == "one-to-one") {
-    assert_join_keys_unique(data = x, by = by, table_name = "x")
+  if (match_as_character) {
+    y_check <- coerce_keys_as_character(y[, by, drop = FALSE], cols = by)
+    assert_join_keys_unique(data = y_check, by = by, table_name = "y")
+    if (relationship == "one-to-one") {
+      x_check <- coerce_keys_as_character(x[, by, drop = FALSE], cols = by)
+      assert_join_keys_unique(data = x_check, by = by, table_name = "x")
+    }
+  } else {
+    assert_join_keys_unique(data = y, by = by, table_name = "y")
+    if (relationship == "one-to-one") {
+      assert_join_keys_unique(data = x, by = by, table_name = "x")
+    }
   }
 
   join_fun <- if (type == "left") dplyr::left_join else dplyr::inner_join
   ret <-
-    join_unify_factor_keys(
-      x = x,
-      y = y,
-      by = by,
-      join_fun = join_fun,
-      relationship = relationship,
-      suffix = suffix
-    )
+    if (match_as_character) {
+      join_by_value(
+        x = x,
+        y = y,
+        by = by,
+        join_fun = join_fun,
+        relationship = relationship,
+        suffix = suffix
+      )
+    } else {
+      join_unify_factor_keys(
+        x = x,
+        y = y,
+        by = by,
+        join_fun = join_fun,
+        relationship = relationship,
+        suffix = suffix
+      )
+    }
   assert_join_row_count(result = ret, expected_nrow = nrow(x), type = type)
   ret
 }

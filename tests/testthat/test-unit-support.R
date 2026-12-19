@@ -2233,7 +2233,36 @@ test_that("pknca_units_table.PKNCAdata() errors on non-unique dose units per gro
   d_int <- data.frame(start = 0, end = 4, cmax = TRUE)
   expect_error(
     PKNCAdata(o_conc, o_dose_dup, intervals = d_int),
-    class = "pknca_error_join_keys_not_unique"
+    class = "pknca_error_units_nonuniform_groups",
+    regexp = "Dose units in `UNIT` must be uniform within each group; found multiple values (mg, ug) for: subject=1",
+    fixed = TRUE
+  )
+
+  # Composite grouping key with custom dose unit column and an NA value reports
+  # the dose unit column name, offending values, and first offending group
+  d_conc_comp <- data.frame(
+    study = rep("A", 4),
+    subject = rep(c(1L, 2L), each = 2),
+    time = rep(0:1, 2),
+    conc = c(0, 5, 0, 6),
+    cu = "ng/mL"
+  )
+  d_dose_comp <- data.frame(
+    study = c("A", "A", "A"),
+    subject = c(1L, 2L, 2L),
+    time = c(0, 0, 1),
+    dose = c(10, 10, 10),
+    du = c("mg", "mg", NA_character_)
+  )
+  expect_error(
+    PKNCAdata(
+      PKNCAconc(d_conc_comp, conc ~ time | study + subject, concu = "cu", timeu = "hr"),
+      PKNCAdose(d_dose_comp, dose ~ time | study + subject, doseu = "du"),
+      intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+    ),
+    class = "pknca_error_units_nonuniform_groups",
+    regexp = "Dose units in `du` must be uniform within each group; found multiple values (mg, NA) for: study=A, subject=2",
+    fixed = TRUE
   )
 
   # Repeated doses with identical units collapse cleanly to one row per group
@@ -2260,6 +2289,70 @@ test_that("pknca_units_table.PKNCAdata() errors on non-unique dose units per gro
     intervals = data.frame(start = 0, end = 1, cmax = TRUE)
   )
   expect_null(o_na$units)
+})
+
+test_that("pknca_error_units_nonuniform_groups names user unit columns, not roles", {
+  d_conc <- data.frame(
+    subject = 1L,
+    time = 0:3,
+    conc = c(0, 10, 5, 2),
+    cu = c("ng/mL", "ng/mL", "ug/mL", "ug/mL")
+  )
+  d_dose <- data.frame(subject = 1L, time = 0, dose = 100, du = "mg")
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, concu = "cu", timeu = "hr")
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject, doseu = "du")
+
+  err_msg <- expect_error(
+    PKNCAdata(o_conc, o_dose),
+    class = "pknca_error_units_nonuniform_groups"
+  )
+  expect_true(
+    grepl(
+      "subject=1, cu=ng/mL, amountu=NA, timeu=hr, du=mg",
+      conditionMessage(err_msg),
+      fixed = TRUE
+    )
+  )
+  expect_true(
+    grepl(
+      "subject=1, cu=ug/mL, amountu=NA, timeu=hr, du=mg",
+      conditionMessage(err_msg),
+      fixed = TRUE
+    )
+  )
+
+  # Shared user column name UNIT appears for both conc and dose
+  d_conc_u <- d_conc
+  names(d_conc_u)[names(d_conc_u) == "cu"] <- "UNIT"
+  d_dose_u <- d_dose
+  names(d_dose_u)[names(d_dose_u) == "du"] <- "UNIT"
+  err_shared <- expect_error(
+    PKNCAdata(
+      PKNCAconc(d_conc_u, conc ~ time | subject, concu = "UNIT", timeu = "hr"),
+      PKNCAdose(d_dose_u, dose ~ time | subject, doseu = "UNIT")
+    ),
+    class = "pknca_error_units_nonuniform_groups"
+  )
+  expect_true(
+    grepl(
+      "subject=1, UNIT=ng/mL, amountu=NA, timeu=hr, UNIT=mg",
+      conditionMessage(err_shared),
+      fixed = TRUE
+    )
+  )
+
+  # Without dose data, user conc column name is still preserved
+  err_nodose <- expect_error(
+    PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 3, cmax = TRUE)),
+    class = "pknca_error_units_nonuniform_groups"
+  )
+  expect_true(
+    grepl(
+      "subject=1, cu=ng/mL, amountu=NA, timeu=hr",
+      conditionMessage(err_nodose),
+      fixed = TRUE
+    )
+  )
 })
 
 test_that("pknca_unit_conversion() validates explicit keys and preserves row count", {
