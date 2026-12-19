@@ -1122,6 +1122,17 @@ test_that("be_assess keeps the units column as NA with a warning when units are 
   p <- be_extract_param(fit, ds$data)
   expect_true("units" %in% names(p))
   expect_identical(p$units, NA_character_)
+  # A fit without the attribute, or with conflicting units, is checked the
+  # same way as the data
+  fit_no_attr <- fit
+  attr(fit_no_attr, "units") <- NULL
+  expect_identical(be_extract_param(fit_no_attr, ds$data)$units, NA_character_)
+  fit_two <- fit
+  attr(fit_two, "units") <- c("mg/L", "ng/mL")
+  expect_error(
+    be_extract_param(fit_two, ds$data),
+    class = "pknca_error_be_units_mixed"
+  )
   p$endpoint <- "auclast"
   tab_na <- be_table(p, "ABE", design = "full_replicate", model_type = "anova")
   expect_true("units" %in% names(tab_na))
@@ -2424,7 +2435,6 @@ test_that("sparse bootstrap BE path rejects mixed or partially missing units", {
 })
 
 test_that("be_dataset() and be_assess() warn on non-positive values and error on unusable reference or missing test levels", {
-  # Build the deterministic 2x2 crossover without anonymous functions
   set.seed(123)
   nsub <- 24L
   seqs <- rep(c("RT", "TR"), length.out = nsub)
@@ -2537,10 +2547,15 @@ test_that("be_dataset() and be_assess() warn on non-positive values and error on
   )
   expect_no_warning(be_assess(d_extra, "form", "R", "auclast"))
 
-  # Default min_replicates = 0.9 is accepted for dense inputs
-  expect_equal(
+  # Any min_replicates on non-bootstrap inputs is an error, including the
+  # value that is the bootstrap default
+  expect_error(
     be_assess(d, "form", "R", "auclast", min_replicates = 0.9),
-    res_base
+    class = "pknca_error_be_min_replicates_not_bootstrap"
+  )
+  expect_error(
+    be_assess(d, "form", "R", "auclast", min_replicates = 0.8),
+    class = "pknca_error_be_min_replicates_not_bootstrap"
   )
 
   # be_compare() collapses repeated pknca_warning_be_nonpositive_dropped warnings

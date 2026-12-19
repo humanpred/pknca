@@ -1803,9 +1803,6 @@ be_dataset.default <- function(object, reference_col, reference_value,
     )
   }
 
-  if (!any(endpoints %in% as.character(data$PPTESTCD))) {
-    .be_check_endpoints(data[0, , drop = FALSE], endpoints)
-  }
   has_value <- .be_positive_mask(data, value_col, endpoints)
   design_rows <- .be_design_rows(
     data[data$PPTESTCD %in% endpoints, , drop = FALSE],
@@ -1959,9 +1956,13 @@ be_dataset.default <- function(object, reference_col, reference_value,
 }
 
 # Logical mask of rows with a positive, non-missing value in `value_col`.
+# None of the requested `endpoints` in the data is the endpoints error.
 # Signals `pknca_warning_be_nonpositive_dropped` when any rows of the
 # requested `endpoints` have non-positive (<= 0) values that are dropped.
 .be_positive_mask <- function(data, value_col, endpoints) {
+  if (!any(endpoints %in% as.character(data$PPTESTCD))) {
+    .be_check_endpoints(data[0, , drop = FALSE], endpoints)
+  }
   val <- data[[value_col]]
   nonpositive <- data$PPTESTCD %in% endpoints & !is.na(val) & val <= 0
   n_dropped <- sum(nonpositive)
@@ -1994,18 +1995,9 @@ be_dataset.default <- function(object, reference_col, reference_value,
   present_trts <- unique(as.character(data[[reference_col]]))
   present_trts <- present_trts[!is.na(present_trts)]
   if (!(reference_value %in% present_trts)) {
-    rlang::abort(
-      sprintf(
-        paste(
-          "Reference value '%s' in column '%s' has no usable (positive,",
-          "non-missing) values for the requested endpoints."
-        ),
-        reference_value, reference_col
-      ),
-      class = c(
-        "pknca_error_be_reference_unusable",
-        "pknca_error_be_not_estimable"
-      )
+    .be_abort_reference_unusable(
+      sprintf("%s (column '%s')", reference_value, reference_col),
+      "the requested endpoints"
     )
   }
   if (length(setdiff(present_trts, reference_value)) == 0L) {
@@ -2024,6 +2016,24 @@ be_dataset.default <- function(object, reference_col, reference_value,
     )
   }
   invisible(data)
+}
+
+# Stop because the reference has no positive, non-missing values for `what`
+# (the requested endpoints, or one endpoint)
+.be_abort_reference_unusable <- function(reference_value, what) {
+  rlang::abort(
+    sprintf(
+      paste(
+        "Reference value '%s' has no usable (positive, non-missing) values",
+        "for %s."
+      ),
+      reference_value, what
+    ),
+    class = c(
+      "pknca_error_be_reference_unusable",
+      "pknca_error_be_not_estimable"
+    )
+  )
 }
 
 # The reference value as a character string, after checking that it is in the
@@ -2524,12 +2534,9 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
   # varIdent model (nlme); none for gls (parallel).
   wv <- model_part$within
   isc_ref_var <- .be_isc_arm_var(ds_ep, reference_value)
-  units <- attr(fit, "units")
-  if (is.null(units) || length(units) == 0L || is.na(units)) {
-    units <- NA_character_
-  } else {
-    units <- as.character(units)
-  }
+  units <- .be_endpoint_unit(
+    attr(fit, "units"), paste(unique(ds_ep$PPTESTCD), collapse = ", ")
+  )
   rows <- list()
   for (tl in test_levels) {
     isc <- .be_isc_or_na(ds_ep, reference_value, tl, alpha)
@@ -3636,12 +3643,13 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   [be_compare()] applies it to the expanding-limits frameworks only.
 #' @param min_replicates For sparse-bootstrap results
 #'   (`PKNCAresults_sparse_bootstrap`), the minimum number of finite bootstrap
-#'   replicate ratios required per endpoint and test formulation (default
-#'   `0.9`).  A value in `(0, 1]` is a fraction of `n_boot` (the required count
-#'   is `ceiling(min_replicates * n_boot)`, so `1` requires every replicate); a
-#'   value greater than `1` must be a whole count.  Fewer surviving replicates
-#'   stop with `pknca_error_be_bootstrap_too_few_replicates`.  For
-#'   non-bootstrap inputs, a non-default value stops with
+#'   replicate ratios required per endpoint and test formulation; `NULL` (the
+#'   default) is `0.9`.  A value in `(0, 1]` is a fraction of `n_boot` (the
+#'   required count is `ceiling(min_replicates * n_boot)`, so `1` requires every
+#'   replicate); a value greater than `1` must be a whole count; anything else
+#'   stops with `pknca_error_be_min_replicates_invalid`.  Fewer surviving
+#'   replicates stop with `pknca_error_be_bootstrap_too_few_replicates`.  For
+#'   inputs that are not a sparse bootstrap, any value stops with
 #'   `pknca_error_be_min_replicates_not_bootstrap`.
 #' @returns An object of class `be_assess` (a data.frame), ordered by endpoint
 #'   (in the order requested) then by test formulation (reference-first), with
@@ -3706,16 +3714,8 @@ be_assess.default <- function(object, reference_col, reference_value,
                               regulator = "ABE", model_type = NULL, alpha = 0.10,
                               subject = NULL, sequence = NULL, period = NULL, design = NULL,
                               covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
-                              widen_default = TRUE, min_replicates = 0.9, ...) {
-  if (!identical(min_replicates, 0.9)) {
-    rlang::abort(
-      paste(
-        "`min_replicates` applies only to sparse-bootstrap results",
-        "(`PKNCAresults_sparse_bootstrap`)."
-      ),
-      class = "pknca_error_be_min_replicates_not_bootstrap"
-    )
-  }
+                              widen_default = TRUE, min_replicates = NULL, ...) {
+  .be_assert_no_min_replicates(min_replicates)
   dots <- list(...)
   out <- .be_fit_models(
     object, reference_col = reference_col, reference_value = reference_value,
@@ -3850,7 +3850,7 @@ be_compare <- function(object, reference_col, reference_value,
                        model_type = NULL, alpha = 0.10,
                        subject = NULL, sequence = NULL, period = NULL, design = NULL,
                        covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
-                       widen_default = TRUE, min_replicates = 0.9) {
+                       widen_default = TRUE, min_replicates = NULL) {
   # Input errors are raised here, once; inside the per-framework loop below they
   # would be reported as every framework being skipped.  The choices come from
   # be_regulator() and be_fit_model_single() so there is one list of each.
@@ -3864,14 +3864,8 @@ be_compare <- function(object, reference_col, reference_value,
       min_replicates,
       as_PKNCAconc(object)$bootstrap$n_boot
     )
-  } else if (!identical(min_replicates, 0.9)) {
-    rlang::abort(
-      paste(
-        "`min_replicates` applies only to sparse-bootstrap results",
-        "(`PKNCAresults_sparse_bootstrap`)."
-      ),
-      class = "pknca_error_be_min_replicates_not_bootstrap"
-    )
+  } else {
+    .be_assert_no_min_replicates(min_replicates)
   }
   # be_dataset() validates the data, columns, and covariates; be_assess()
   # repeats its warnings for each framework, so they are not shown twice.

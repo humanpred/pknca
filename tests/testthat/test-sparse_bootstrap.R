@@ -722,30 +722,42 @@ test_that("be_assess() on a sparse bootstrap enforces min_replicates and reports
   )
   expect_match(conditionMessage(err_inf), "17 of 20", fixed = TRUE)
 
+  # The required count is rounded before ceiling(): 0.06 * 50 is
+  # 3.0000000000000004 in floating point but requires 3 replicates
+  expect_identical(sparse_bootstrap_min_replicates(0.06, 50L), 3)
+  expect_identical(sparse_bootstrap_min_replicates(NULL, 20L), 18)
+  expect_identical(sparse_bootstrap_min_replicates(1, 20L), 20)
+  expect_identical(sparse_bootstrap_min_replicates(5L, 20L), 5)
+  expect_identical(sparse_bootstrap_min_replicates(3e9, 20L), 3e9)
+
   # Validation of min_replicates (non-positive, non-whole count, NA, Inf, vector)
   expect_error(
+    sparse_bootstrap_min_replicates("0.9", 20L),
+    class = "pknca_error_be_min_replicates_invalid"
+  )
+  expect_error(
     be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = 0),
-    class = "pknca_error_numeric_between"
+    class = "pknca_error_be_min_replicates_invalid"
   )
   expect_error(
     be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = -0.5),
-    class = "pknca_error_numeric_between"
+    class = "pknca_error_be_min_replicates_invalid"
   )
   expect_error(
     be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = 1.5),
-    regexp = "min_replicates"
+    class = "pknca_error_be_min_replicates_invalid"
   )
   expect_error(
     be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = NA_real_),
-    regexp = "min_replicates"
+    class = "pknca_error_be_min_replicates_invalid"
   )
   expect_error(
     be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = Inf),
-    regexp = "min_replicates"
+    class = "pknca_error_be_min_replicates_invalid"
   )
   expect_error(
     be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = c(0.8, 0.9)),
-    regexp = "min_replicates"
+    class = "pknca_error_be_min_replicates_invalid"
   )
   expect_error(
     be_assess(o_nca, "formulation", "reference", endpoints = "cmax", min_replicates = 25),
