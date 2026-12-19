@@ -17,7 +17,12 @@ the dosing including dose amount and route.
   names it.  For a trough of 2 at the dose time followed by 80 and 64 at 0.25
   and 0.5 hours, `c0` was 2 and is now 100, and the parameters calculated
   from it (`aucivlast`, `cl.iv.last`, `mrt.iv.last`, and the others) change
-  with it.
+  with it.  `pk.calc.c0()` now applies the BLQ and missing-value rules
+  (`conc.blq`, `conc.na`) before its methods, as the AUCs do, and takes
+  `options`:  for 10, 0, 30, and 20 at 0, 0.5, 1, and 2 hours, the BLQ zero
+  is dropped, 10 is the trough, and `c0` is 45 (from 30 and 20), where it
+  was 10.  The sparse IV AUCs and AUMCs (`pk.calc.aucivlast_sparse()` and
+  the others) take a mean at time 0 as C0 by the same rule.
 
 * Per-row imputation resolution in `get_impute_method()`, `pk.nca()`,
   `interval_add_impute()`, and `interval_remove_impute()` now reads the
@@ -1732,8 +1737,8 @@ analysis that relied on the generated intervals:
   keeps a concentration measured at the start time.  The chain
   `"start_predose,start_conc0"` cannot express this because `start_conc0`
   overwrites whatever `start_predose` shifted.  Keeping a measured start
-  concentration matters after an intravenous bolus dose, where it is the C0 for
-  that dose.
+  concentration matters after an intravenous bolus dose, where it may be the C0
+  for that dose.
 
 * New imputation method `PKNCA_impute_method_end_conc_drop()` drops a
   concentration observed exactly at the end of the interval from that interval

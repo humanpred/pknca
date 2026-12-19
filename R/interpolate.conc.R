@@ -637,9 +637,9 @@ iecd_iv_conc_value <- function(data_all, current_idx, ...) {
   tmp_conc <- iecd_dose_interval_conc(data_all, current_idx)
   tmp_dose <- data_all[data_all$dose_event &
                          data_all$dose_count %in% data_all$dose_count[current_idx],]
-  pk.calc.c0(conc=tmp_conc$conc, time=tmp_conc$time,
-             time.dose=tmp_dose$time,
-             method=c("logslope", "c1"))
+  c0_first_method(conc=tmp_conc$conc, time=tmp_conc$time,
+                  time.dose=tmp_dose$time,
+                  method=c("logslope", "c1"))
 }
 
 # Immediately after an IV bolus without a concentration next ####
@@ -669,9 +669,9 @@ iecd_afteriv_conc_value <- function(data_all, current_idx, ...) {
     data.frame(
       time=tmp_dose$time,
       conc=
-        pk.calc.c0(conc=tmp_conc$conc, time=tmp_conc$time,
-                   time.dose=tmp_dose$time,
-                   method=c("logslope", "c1"))),
+        c0_first_method(conc=tmp_conc$conc, time=tmp_conc$time,
+                        time.dose=tmp_dose$time,
+                        method=c("logslope", "c1"))),
     tmp_conc)
   interpolate.conc(conc=tmp_conc$conc,
                    time=tmp_conc$time,

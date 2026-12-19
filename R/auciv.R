@@ -291,31 +291,19 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
       )
     )
   }
-  # C0 is calculated as pk.calc.c0() calculates it, from the concentrations
-  # measured from the start to the end of the interval or the next dose:  a
-  # nonzero concentration measured at the start is C0 when it is above the
-  # first one after it, and is otherwise the trough before the dose, so C0 is
+  # C0 is calculated as the `c0` parameter calculates it, with pk.calc.c0()
+  # (which applies the BLQ rules) from the concentrations measured from the
+  # start to the end of the interval or the next dose:  a nonzero
+  # concentration measured at the start is C0 when it is above the first one
+  # after it, and is otherwise the trough before the dose, so C0 is
   # back-extrapolated.  They are the concentrations before imputation, as an
-  # imputed concentration is never C0 (see design/iv-auc-basis.md); imputation
-  # sets only the concentration at the start (and drops the one at the end),
-  # so those after the start are measured either way.
-  mask_window_measured <- time.measured <= window_end
-  data_measured <-
-    clean.conc.blq(
-      conc = conc.measured[mask_window_measured],
-      time = time.measured[mask_window_measured],
-      options = options, check = FALSE
-    )
-  data_measured <-
-    data_measured[
-      data_measured$time >= start & data_measured$time <= min(end, next_dose),
-      ,
-      drop = FALSE
-    ]
+  # imputed concentration is never C0 (see design/iv-auc-basis.md).
+  mask_c0 <-
+    (time.measured >= start & time.measured <= min(end, next_dose)) %in% TRUE
   c0 <-
     pk.calc.c0(
-      conc = data_measured$conc, time = data_measured$time, time.dose = start,
-      check = FALSE
+      conc = conc.measured[mask_c0], time = time.measured[mask_c0],
+      time.dose = start, check = FALSE, options = options
     )
   if (is.na(c0)) {
     return(auxciv_int_result(structure(NA_real_, exclude = "c0 is not calculated"), auc.type))
@@ -485,9 +473,10 @@ pknca_concept(pk.calc.aumciv.int) <- "aumc"
 #' [pk.calc.aucinf.obs_sparse()]).  \eqn{C_0} is
 #' a function of the means, so its uncertainty is added to the standard error
 #' with the delta method.  With the linear trapezoidal rule, the AUMC from time
-#' 0 to the first sample does not depend on \eqn{C_0}.  A nonzero concentration
-#' measured at time 0 is used as \eqn{C_0}; a zero there, measured or imputed
-#' (as by the `start_conc0` imputation), is not, as for [pk.calc.c0()].
+#' 0 to the first sample does not depend on \eqn{C_0}.  As for [pk.calc.c0()],
+#' a nonzero mean concentration at time 0 is used as \eqn{C_0} when it is
+#' above the next mean; a zero there, measured or imputed (as by the
+#' `start_conc0` imputation), or a trough at or below the next mean, is not.
 #'
 #' @inheritParams pk.calc.aucinf.obs_sparse
 #' @returns A data.frame with the point estimate, its standard error, and the
