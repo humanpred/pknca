@@ -335,60 +335,51 @@ test_that("pk.calc.aucpext", {
                info="Percent extrapolated is NA when input aucinf is NA.")
   expect_error(pk.calc.aucpext(1:2, 1:3),
                class = "pknca_error_auclast_aucinf_length",
-               regexp="auclast and aucinf must either be a scalar or the same length.",
-               info="aucpext input length checks require consistency.")
+               regexp = "auclast and aucinf must be the same length \\(auclast: 2, aucinf: 3\\)\\.",
+               info = "aucpext input length checks require equal lengths.")
   expect_error(pk.calc.aucpext(1:3, 1:2),
-               class = "pknca_error_auclast_aucinf_length")
+               class = "pknca_error_auclast_aucinf_length",
+               regexp = "auclast and aucinf must be the same length \\(auclast: 3, aucinf: 2\\)\\.")
+  expect_error(pk.calc.aucpext(c(1, 2), 4),
+               class = "pknca_error_auclast_aucinf_length",
+               regexp = "auclast and aucinf must be the same length \\(auclast: 2, aucinf: 1\\)\\.")
+  expect_error(pk.calc.aucpext(1, c(2, 4)),
+               class = "pknca_error_auclast_aucinf_length",
+               regexp = "auclast and aucinf must be the same length \\(auclast: 1, aucinf: 2\\)\\.")
   expect_error(pk.calc.aucpext(numeric(0), 1:2),
-               class = "pknca_error_auclast_aucinf_length")
+               class = "pknca_error_auclast_aucinf_length",
+               regexp = "auclast and aucinf must be the same length \\(auclast: 0, aucinf: 2\\)\\.")
   expect_error(pk.calc.aucpext(1:2, numeric(0)),
-               class = "pknca_error_auclast_aucinf_length")
-  expect_equal(pk.calc.aucpext(c(1, 2), 4),
+               class = "pknca_error_auclast_aucinf_length",
+               regexp = "auclast and aucinf must be the same length \\(auclast: 2, aucinf: 0\\)\\.")
+  expect_error(pk.calc.aucpext(numeric(0), 4),
+               class = "pknca_error_auclast_aucinf_length",
+               regexp = "auclast and aucinf must be the same length \\(auclast: 0, aucinf: 1\\)\\.")
+  expect_error(pk.calc.aucpext(1, numeric(0)),
+               class = "pknca_error_auclast_aucinf_length",
+               regexp = "auclast and aucinf must be the same length \\(auclast: 1, aucinf: 0\\)\\.")
+  expect_equal(pk.calc.aucpext(c(1, 2), c(4, 4)),
                c(75, 50),
-               info="Percent extrapolated works with vector/scalar input.")
-  expect_equal(pk.calc.aucpext(1, c(2, 4)),
-               c(50, 75),
-               info="Percent extrapolated works with scalar/vector input.")
-  expect_equal(pk.calc.aucpext(c(1, 2, NA), 4),
+               info = "Percent extrapolated works with equal-length vectors.")
+  expect_equal(pk.calc.aucpext(c(1, 2, NA), c(4, 4, 4)),
                c(75, 50, NA_real_),
-               info="Percent extrapolated handles NA in vector/scalar input.")
-  expect_equal(pk.calc.aucpext(1, c(2, 4, NA)),
-               c(50, 75, NA_real_),
-               info="Percent extrapolated handles NA in scalar/vector input.")
-  expect_equal(pk.calc.aucpext(c(1, 2), NA),
-               c(NA_real_, NA_real_))
-  expect_equal(pk.calc.aucpext(NA, c(2, 4)),
-               c(NA_real_, NA_real_))
+               info = "Percent extrapolated handles NA in equal-length vectors.")
   expect_equal(pk.calc.aucpext(c(1, 1), c(2, NA)),
                c(50, NA_real_),
-               info="Percent extrapolated works with vector/vector input.")
+               info = "Percent extrapolated works with vector/vector input.")
   expect_warning(
-    v3 <- pk.calc.aucpext(c(1, 4), 2),
+    v3 <- pk.calc.aucpext(c(1, 4), c(2, 2)),
     class = "pknca_warning_aucpext_aucinf_le_auclast"
   )
   expect_equal(v3, c(50, -100))
-  expect_warning(
-    v4 <- pk.calc.aucpext(2, c(4, 1)),
-    class = "pknca_warning_aucpext_aucinf_le_auclast"
-  )
-  expect_equal(v4, c(50, -100))
   expect_warning(expect_warning(
-    v5 <- pk.calc.aucpext(c(1, 2), 0),
+    v4 <- pk.calc.aucpext(c(1, 1), c(2, 0)),
     class = "pknca_warning_aucpext_aucinf_le_auclast"),
     class = "pknca_warning_aucpext_aucinf_auclast_positive"
   )
-  expect_equal(v5, c(NA_real_, NA_real_))
-  expect_warning(expect_warning(
-    v6 <- pk.calc.aucpext(1, c(2, 0)),
-    class = "pknca_warning_aucpext_aucinf_le_auclast"),
-    class = "pknca_warning_aucpext_aucinf_auclast_positive"
-  )
-  expect_equal(v6, c(50, NA_real_))
+  expect_equal(v4, c(50, NA_real_))
   # Degenerate empty inputs
   expect_equal(pk.calc.aucpext(numeric(0), numeric(0)), numeric(0))
-  expect_equal(pk.calc.aucpext(numeric(0), 4), numeric(0))
-  expect_equal(pk.calc.aucpext(1, numeric(0)), numeric(0))
-  expect_equal(pk.calc.aucpext(numeric(0), 0), numeric(0))
 })
 
 test_that("pk.calc.mrt", {
