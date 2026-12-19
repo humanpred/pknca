@@ -110,3 +110,11 @@ generate_be_williams <- function(nsub = 18, seed = 20260928,
   }
   do.call(rbind, rows)
 }
+
+# Skip a test unless the suggested packages required for the lmer
+# bioequivalence model are installed.
+skip_if_no_be_mixed <- function() {
+  testthat::skip_if_not_installed("lme4")
+  testthat::skip_if_not_installed("lmerTest")
+  testthat::skip_if_not_installed("emmeans")
+}

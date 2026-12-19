@@ -2348,17 +2348,26 @@ be_fit_model_gls <- function(ds_ep) {
 #' @family Bioequivalence
 #' @export
 be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
+  .be_extract_param(fit, ds_ep, alpha = alpha)
+}
+
+# Internal implementation of be_extract_param(); accepts an optional per-call
+# `lmer_cache` environment created by be_compare() so lmer is fit once per
+# endpoint across regulators.
+.be_extract_param <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
   ds_ep <- .be_prepare_model_data(ds_ep)
   reference_value <- levels(ds_ep$.trt)[1]
   test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
   model_part <-
     switch(
       fit$model_type,
-      lmer = be_extract_param_lmer(fit, alpha),
+      lmer = .be_lmer_part_cached(fit, ds_ep, alpha, lmer_cache = lmer_cache),
       nlme = be_extract_param_nlme(fit, alpha),
       gls = be_extract_param_gls(fit, ds_ep, alpha),
-      anova = be_extract_param_anova(fit, ds_ep, alpha),
-      isc = be_extract_param_isc(fit, ds_ep, alpha)
+      anova = be_extract_param_anova(
+        fit, ds_ep, alpha, lmer_cache = lmer_cache
+      ),
+      isc = be_extract_param_isc(fit, ds_ep, alpha, lmer_cache = lmer_cache)
     )
   # Within-formulation variances: from the ANOVA fits (lmer/anova) or the
   # varIdent model (nlme); none for gls (parallel).
@@ -2540,25 +2549,91 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
                    emm_mode = "satterthwaite")
 }
 
+# Stable non-empty key for one endpoint's lmer cache entry in be_compare().
+.be_lmer_cache_key <- function(ds_ep) {
+  paste0("ep:", paste(unique(as.character(ds_ep$PPTESTCD)), collapse = "\r"))
+}
+
+# Fit the lmer model for one endpoint, reusing a cached fit inside be_compare()
+# when `lmer_cache` is an environment.  Within-formulation variances are
+# computed lazily when a scaling framework needs them.
+.be_lmer_fit_cached <- function(ds_ep, scaling = TRUE, lmer_cache = NULL) {
+  if (!is.environment(lmer_cache)) {
+    return(be_fit_model_single(ds_ep, "lmer", scaling = scaling))
+  }
+  key <- .be_lmer_cache_key(ds_ep)
+  if (!exists(key, envir = lmer_cache, inherits = FALSE)) {
+    fit <- be_fit_model_single(ds_ep, "lmer", scaling = scaling)
+    entry <- list(fit = fit, has_scaling = isTRUE(scaling), lmer_part = NULL)
+    assign(key, entry, envir = lmer_cache)
+    return(fit)
+  }
+  entry <- get(key, envir = lmer_cache, inherits = FALSE)
+  fit <- entry$fit
+  if (isTRUE(scaling) && !entry$has_scaling) {
+    within <- .be_fit_within(.be_prepare_model_data(ds_ep), scaling = TRUE)
+    fit$ref_var <- within$ref_var
+    fit$test_var <- within$test_var
+    entry$fit <- fit
+    entry$has_scaling <- TRUE
+    assign(key, entry, envir = lmer_cache)
+  } else if (!isTRUE(scaling) && entry$has_scaling) {
+    within <- .be_fit_within(ds_ep, scaling = FALSE)
+    fit$ref_var <- within$ref_var
+    fit$test_var <- within$test_var
+  }
+  fit
+}
+
+# Extract emmeans parameters from an lmer fit, reusing the cached extraction
+# inside be_compare() when `lmer_cache` is an environment while keeping the
+# call's own within-formulation variances.
+.be_lmer_part_cached <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
+  if (!is.environment(lmer_cache)) {
+    return(be_extract_param_lmer(fit, alpha))
+  }
+  key <- .be_lmer_cache_key(ds_ep)
+  entry <-
+    if (exists(key, envir = lmer_cache, inherits = FALSE)) {
+      get(key, envir = lmer_cache, inherits = FALSE)
+    } else {
+      NULL
+    }
+  if (!is.null(entry) && !is.null(entry$lmer_part)) {
+    part <- entry$lmer_part
+    part$within <- list(ref_var = fit$ref_var, test_var = fit$test_var)
+    return(part)
+  }
+  part <- be_extract_param_lmer(fit, alpha)
+  if (!is.null(entry)) {
+    entry$lmer_part <- part
+    assign(key, entry, envir = lmer_cache)
+  }
+  part
+}
+
 # Internal extractor dispatched by be_extract_param().  For repeated-measures
 # designs, arm geometric means and their CIs come from the lmer mixed model
-# (subject as random effect), fit once per endpoint; parallel designs keep the
-# subject-free lm fit.  The GMR and CI come from the intra-subject ANOVA
-# contrast and are estimated first so a contrast without degrees of freedom
-# stops before the geometric means.
-be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10) {
+# (subject as random effect), fit once per endpoint per be_assess() call and
+# once per endpoint across all regulators in be_compare() (via `lmer_cache`);
+# parallel designs keep the subject-free lm fit.  The GMR and CI come from
+# the intra-subject ANOVA contrast and are estimated first so a contrast
+# without degrees of freedom stops before the geometric means.
+be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10,
+                                   lmer_cache = NULL) {
   reference_value <- levels(ds_ep$.trt)[1]
   test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
   ests <- lapply(
-    stats::setNames(test_levels, test_levels),
-    .be_anova_est,
-    work = ds_ep,
-    reference_value = reference_value,
-    alpha = alpha
+    stats::setNames(test_levels, test_levels), .be_anova_est,
+    work = ds_ep, reference_value = reference_value, alpha = alpha
   )
   if (!.be_is_parallel(ds_ep)) {
-    lmer_fit <- be_fit_model_single(ds_ep, "lmer", scaling = FALSE)
-    lmer_part <- be_extract_param_lmer(lmer_fit, alpha)
+    lmer_fit <- .be_lmer_fit_cached(
+      ds_ep, scaling = FALSE, lmer_cache = lmer_cache
+    )
+    lmer_part <- .be_lmer_part_cached(
+      lmer_fit, ds_ep, alpha, lmer_cache = lmer_cache
+    )
     contrasts <- list()
     for (tl in test_levels) {
       est <- ests[[tl]]
@@ -2598,19 +2673,12 @@ be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10) {
     est <- ests[[tl]]
     t_arm <- if (is.null(arm[[tl]])) na_arm else arm[[tl]]
     contrasts[[tl]] <- list(
-      gm_test = t_arm$gm,
-      gm_test_lower = t_arm$lower,
-      gm_test_upper = t_arm$upper,
-      gmr_percent = est$gmr_percent,
-      ci_lower = est$ci_lower,
-      ci_upper = est$ci_upper,
-      df = est$df
+      gm_test = t_arm$gm, gm_test_lower = t_arm$lower, gm_test_upper = t_arm$upper,
+      gmr_percent = est$gmr_percent, ci_lower = est$ci_lower, ci_upper = est$ci_upper, df = est$df
     )
   }
   list(
-    gm_reference = ref$gm,
-    gm_reference_lower = ref$lower,
-    gm_reference_upper = ref$upper,
+    gm_reference = ref$gm, gm_reference_lower = ref$lower, gm_reference_upper = ref$upper,
     contrasts = contrasts,
     within = list(ref_var = fit$ref_var, test_var = fit$test_var)
   )
@@ -2621,8 +2689,8 @@ be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10) {
 # for parallel); the ratio, its confidence interval, and its degrees of freedom
 # come from the FDA mixed model when it was fit, and are missing, with the
 # model's error message, when it failed.
-be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10) {
-  part <- be_extract_param_anova(fit, ds_ep, alpha)
+be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
+  part <- be_extract_param_anova(fit, ds_ep, alpha, lmer_cache = lmer_cache)
   if (is.null(fit$fda)) {
     return(part)
   }
@@ -2804,6 +2872,27 @@ be_fit_models <- function(object, reference_col, reference_value,
                           subject = NULL, sequence = NULL, period = NULL, design = NULL,
                           covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
                           widen_default = TRUE) {
+  .be_fit_models(
+    object = object, reference_col = reference_col,
+    reference_value = reference_value, endpoints = endpoints,
+    regulator = regulator, model_type = model_type, alpha = alpha,
+    subject = subject, sequence = sequence, period = period, design = design,
+    covariates = covariates, heteroscedastic = heteroscedastic,
+    widen_endpoints = widen_endpoints, widen_default = widen_default
+  )
+}
+
+# Internal implementation of be_fit_models(); accepts an optional per-call
+# `lmer_cache` environment created by be_compare().
+.be_fit_models <- function(object, reference_col, reference_value,
+                           endpoints = c(
+                             "cmax", "aucinf.obs", "aucinf.pred", "auclast"
+                           ),
+                           regulator = "ABE", model_type = NULL, alpha = 0.10,
+                           subject = NULL, sequence = NULL, period = NULL,
+                           design = NULL, covariates = NULL,
+                           heteroscedastic = FALSE, widen_endpoints = NULL,
+                           widen_default = TRUE, lmer_cache = NULL) {
   assert_numeric_between(alpha, lower = 0, upper = 1)
   checkmate::assert_flag(heteroscedastic)
   reg <- be_regulator(regulator)
@@ -2837,16 +2926,23 @@ be_fit_models <- function(object, reference_col, reference_value,
   }
 
   params <- list()
-  any_repeated <- FALSE
-  any_fda <- FALSE
+  ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
+  ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   for (ep in ds$endpoints) {
     ds_ep <- ds$data[!is.na(ds$data$PPTESTCD) & ds$data$PPTESTCD == ep, , drop = FALSE]
     .be_check_endpoint_estimable(ds_ep)
     .be_check_endpoint_repeated(ds_ep, model_type, ep)
-    any_repeated <- any_repeated || !.be_is_parallel(ds_ep)
-    fit <- be_fit_model_single(ds_ep, model_type, scaling = reg$scaling != "none")
-    any_fda <- any_fda || !is.null(fit$fda)
-    p <- be_extract_param(fit, ds_ep, alpha)
+    ep_repeated[[ep]] <- !.be_is_parallel(ds_ep)
+    fit <-
+      if (identical(model_type, "lmer")) {
+        .be_lmer_fit_cached(
+          ds_ep, scaling = reg$scaling != "none", lmer_cache = lmer_cache
+        )
+      } else {
+        be_fit_model_single(ds_ep, model_type, scaling = reg$scaling != "none")
+      }
+    ep_fda[[ep]] <- !is.null(fit$fda)
+    p <- .be_extract_param(fit, ds_ep, alpha, lmer_cache = lmer_cache)
     p$endpoint <- ep
     params[[length(params) + 1]] <- p
   }
@@ -2859,8 +2955,8 @@ be_fit_models <- function(object, reference_col, reference_value,
     endpoint_rules = .be_endpoint_rules(
       ds$endpoints, reg, widen_endpoints, widen_default
     ),
-    repeated = any_repeated,
-    has_fda = any_fda
+    repeated = ep_repeated,
+    has_fda = ep_fda
   )
   .be_table_finish(tbl, ds, caption = caption)
 }
@@ -2943,10 +3039,35 @@ be_fit_models <- function(object, reference_col, reference_value,
   )
 }
 
+# Describe a model choice that may vary across endpoints.  `flag` is a logical
+# vector (named by endpoint when several endpoints are assessed).  When every
+# endpoint agrees, return `true_desc` or `false_desc`; when endpoints differ,
+# name which endpoints use each model (or qualify with `qualifier` if unnamed).
+.be_endpoint_model_desc <- function(flag, true_desc, false_desc, qualifier) {
+  if (length(flag) > 0 && all(flag)) {
+    return(true_desc)
+  }
+  if (!any(flag)) {
+    return(false_desc)
+  }
+  nms <- names(flag)
+  if (!is.null(nms) && length(nms) == length(flag) &&
+      !anyNA(nms) && all(nzchar(nms))) {
+    return(sprintf(
+      "%s for %s and %s for %s",
+      true_desc, paste(nms[flag], collapse = ", "),
+      false_desc, paste(nms[!flag], collapse = ", ")
+    ))
+  }
+  sprintf("%s %s and %s otherwise", true_desc, qualifier, false_desc)
+}
+
 # A methods caption documenting the model, any covariates, the regulatory
 # decision rule (or that no decision was applied), and its source guidance.
 # `endpoint_rules` (from .be_endpoint_rules()) names the endpoints under each
-# rule of an expanding-limits framework.
+# rule of an expanding-limits framework.  `repeated` and `has_fda` are logical
+# scalars or endpoint-named logical vectors indicating which endpoints have
+# repeated subjects and which use the FDA mixed-effects model.
 .be_caption <- function(reg, model_type, alpha, covariates = character(),
                         n_boot = NA_integer_, endpoint_rules = NULL,
                         repeated = FALSE, has_fda = FALSE) {
@@ -2981,14 +3102,20 @@ be_fit_models <- function(object, reference_col, reference_value,
       )
     } else if (identical(reg$est_method, "isc")) {
       arm_desc <-
-        if (model_type %in% c("anova", "isc") && repeated) {
-          lmer_desc
+        if (model_type %in% c("anova", "isc")) {
+          .be_endpoint_model_desc(
+            repeated, lmer_desc, model_desc,
+            "for endpoints with repeated subjects"
+          )
         } else {
           model_desc
         }
       unscaled_desc <-
         if (identical(model_type, "isc")) {
-          fda_desc
+          .be_endpoint_model_desc(
+            has_fda, fda_desc, model_desc,
+            "for endpoints with replicated treatments"
+          )
         } else {
           model_desc
         }
@@ -3007,21 +3134,39 @@ be_fit_models <- function(object, reference_col, reference_value,
         ),
         ci, arm_desc, unscaled_desc, ci
       )
-    } else if (model_type %in% c("anova", "isc") && repeated) {
+    } else if (model_type %in% c("anova", "isc") && any(repeated)) {
+      arm_desc <- .be_endpoint_model_desc(
+        repeated, lmer_desc, model_desc,
+        "for endpoints with repeated subjects"
+      )
       ratio_desc <-
-        if (identical(model_type, "isc") && has_fda) {
-          fda_desc
+        if (identical(model_type, "isc")) {
+          .be_endpoint_model_desc(
+            has_fda, fda_desc, model_desc,
+            "for endpoints with replicated treatments"
+          )
         } else {
           model_desc
+        }
+      ratio_note <-
+        if (all(repeated)) {
+          paste(
+            "(so gm_test / gm_reference equals gmr_percent / 100 only",
+            "for complete balanced data)."
+          )
+        } else {
+          paste(
+            "(for endpoints whose arm means and ratio come from different",
+            "models, gm_test / gm_reference equals gmr_percent / 100 only",
+            "for complete balanced data)."
+          )
         }
       sprintf(
         paste(
           "Geometric means (with %s) are least-squares means from %s;",
-          "the geometric mean ratio and its %s come from %s",
-          "(so gm_test / gm_reference equals gmr_percent / 100 only",
-          "for complete balanced data)."
+          "the geometric mean ratio and its %s come from %s %s"
         ),
-        ci, lmer_desc, ci, ratio_desc
+        ci, arm_desc, ci, ratio_desc, ratio_note
       )
     } else {
       sprintf(
@@ -3335,12 +3480,13 @@ be_assess.default <- function(object, reference_col, reference_value,
                               subject = NULL, sequence = NULL, period = NULL, design = NULL,
                               covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
                               widen_default = TRUE, ...) {
-  out <- be_fit_models(
+  dots <- list(...)
+  out <- .be_fit_models(
     object, reference_col = reference_col, reference_value = reference_value,
     endpoints = endpoints, regulator = regulator, model_type = model_type, alpha = alpha,
     subject = subject, sequence = sequence, period = period, design = design,
     covariates = covariates, heteroscedastic = heteroscedastic, widen_endpoints = widen_endpoints,
-    widen_default = widen_default
+    widen_default = widen_default, lmer_cache = dots[[".lmer_cache"]]
   )
   .be_assess_object(out, alpha)
 }
@@ -3485,6 +3631,7 @@ be_compare <- function(object, reference_col, reference_value,
   .be_check_widening(widen_endpoints, widen_default, ds$endpoints)
   results <- list()
   failures <- list()
+  lmer_cache <- new.env(parent = emptyenv())
   held_warnings <- pknca_regimen_warning_collector()
   keep_warning <- purrr::partial(
     .be_collect_collapsed_warning,
@@ -3505,7 +3652,8 @@ be_compare <- function(object, reference_col, reference_value,
           design = design, covariates = covariates,
           heteroscedastic = heteroscedastic,
           widen_endpoints = if (abel) widen_endpoints,
-          widen_default = if (abel) widen_default else TRUE
+          widen_default = if (abel) widen_default else TRUE,
+          .lmer_cache = lmer_cache
         ),
         silent = TRUE
       )
