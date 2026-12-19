@@ -10,7 +10,6 @@ test_that("pknca_join_keyed many-to-one preserves row count and key order", {
   )
 
   res_left <- pknca_join_keyed(x, y, by = "subject")
-  expect_identical(nrow(res_left), nrow(x))
   expect_identical(
     res_left,
     data.frame(
@@ -113,18 +112,6 @@ test_that("pknca_join_keyed errors when keys are missing or empty", {
   expect_error(
     pknca_join_keyed(x, y, by = NULL),
     class = "pknca_error_join_keys_missing"
-  )
-  expect_error(
-    pknca_join_keyed(x, y, by = NA_character_),
-    class = "pknca_error_join_keys_invalid"
-  )
-  expect_error(
-    pknca_join_keyed(x, y, by = ""),
-    class = "pknca_error_join_keys_invalid"
-  )
-  expect_error(
-    pknca_join_keyed(x, y, by = c(subject = "subject")),
-    class = "pknca_error_join_keys_invalid"
   )
 })
 

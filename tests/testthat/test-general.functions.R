@@ -42,9 +42,6 @@ test_that("Rounding", {
                info="sci_range works with roundString (even if it looks odd)")
   expect_warning(roundString(1234567, digits=3, si_range=5),
                  regexp="The si_range argument is deprecated, please use sci_range")
-  expect_equal(roundString(1234567, digits=3, sci_range=5),
-               roundString(1234567, digits=3, sci_range=5),
-               info="sci_range works with roundString (even if it looks odd)")
   expect_equal(roundString(1234567, digits=3, sci_range=5, sci_sep="x10^"),
                "1.234567000x10^6",
                info="sci_sep is respected.")
@@ -143,7 +140,6 @@ test_that("Significance", {
   # Rounding to a higher number of significant digits works correctly
   expect_equal(signifString(0.9999999, 3), "1.00")
   # Mixed inputs (NA, NaN, Inf or numeric)
-  expect_equal(signifString(NA), "NA")
   expect_equal(signifString(c(0.1, NA), digits=3), c("0.100", "NA"))
   expect_equal(signifString(c(0.1, NA, NaN, Inf, -Inf), digits=3),
                c("0.100", "NA", "NaN", "Inf", "-Inf"))

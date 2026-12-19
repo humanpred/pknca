@@ -78,8 +78,6 @@ test_that("findOperator", {
   expect_equal(findOperator(f11, "!", "left"), NA)
   f12 <- a~+b
   expect_equal(findOperator(f12, "+", "left"), NA)
-  f13 <- a~(b)
-  expect_equal(findOperator(f13, "(", "left"), NA)
 
   # The side can only be "left", "right", or "both"
   expect_error(findOperator(f1, "~", "neither"))

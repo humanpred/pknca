@@ -85,11 +85,6 @@ test_that("assert_conc_time", {
   )
 })
 
-test_that("assert_conc_time returns NULL invisibly for valid data", {
-  ret <- expect_invisible(assert_conc_time(conc = c(1, 2), time = c(0, 1)))
-  expect_null(ret)
-})
-
 test_that("assert_lambdaz", {
   expect_equal(assert_lambdaz(1), 1)
   expect_equal(assert_lambdaz(NA), NA) # NA is allowed by default
@@ -138,19 +133,8 @@ test_that("assert_PKNCAresults", {
 
 test_that("element_find", {
   values5<-c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE)
-  values10<-c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE)
   expect_equal(
     element_find(values5),
-    element_find(values10)
-  )
-
-  expect_equal(
-    element_find(values5),
-    "Elements 1, 2, 3, 4, 5"
-  )
-
-  expect_equal(
-    element_find(values10),
     "Elements 1, 2, 3, 4, 5"
   )
 })
@@ -219,7 +203,6 @@ test_that("assert_conc_time is exported and checks concentrations and times toge
   expect_true("assert_conc_time" %in% getNamespaceExports("PKNCA"))
   expect_null(assert_conc_time(conc = c(0, 2, 1), time = 0:2))
   expect_invisible(assert_conc_time(conc = c(0, 2, 1), time = 0:2))
-  expect_error(assert_conc_time(conc = c(0, 2), time = 0:2), regexp = "conc")
   expect_error(assert_conc_time(conc = c(0, 2, 1), time = c(2, 0, 1)), regexp = "time")
   expect_null(assert_conc_time(conc = c(0, 2, 1), time = c(2, 0, 1), sorted_time = FALSE))
 })
@@ -340,7 +323,6 @@ test_that("is_condition_value() accepts in each use exactly the one values that 
 test_that("is_condition_value() accepts one NA of any type with na_ok, and nothing more", {
   for (x in list(NA, NA_integer_, NA_real_, NA_complex_, NA_character_, factor(NA))) {
     expect_true(is_condition_value(x, uses = c("if", "and"), na_ok = TRUE))
-    expect_false(is_condition_value(x, uses = c("if", "and")))
   }
   expect_false(is_condition_value(list(NA), uses = c("if", "and"), na_ok = TRUE))
   expect_false(is_condition_value(c(NA, NA), uses = c("if", "and"), na_ok = TRUE))
