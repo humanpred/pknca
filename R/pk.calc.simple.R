@@ -2609,19 +2609,16 @@ add.interval.col("swing",
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.ceoi <- function(conc, time, duration.dose=NA, time.dose=0, check=TRUE) {
-  if (length(duration.dose) > 1L || length(time.dose) > 1L) {
-    return(na_multiple_doses())
-  }
   abort_invalid(
     length(duration.dose) == 0L, "duration.dose", "Must have length 1",
     class = "pknca_error_duration_dose_invalid"
   )
   # --- Validation: duration.dose must be non-negative (or NA) ---
-  if (length(duration.dose) == 1L && !is.na(duration.dose) && duration.dose < 0) {
+  if (any(!is.na(duration.dose) & duration.dose < 0)) {
     rlang::abort(
       message = paste0(
         "duration.dose must be non-negative (zero or greater); got ",
-        duration.dose, "."
+        paste(duration.dose, collapse = ", "), "."
       ),
       class = "pknca_error_ceoi_negative_duration",
       call = NULL
@@ -2631,18 +2628,22 @@ pk.calc.ceoi <- function(conc, time, duration.dose=NA, time.dose=0, check=TRUE) 
     !is_condition_value(check), "check", "Must be TRUE or FALSE (one value, not NA)",
     class = "pknca_error_check_invalid"
   )
-  # --- Validation: time.dose must be a single finite value (or NA) ---
+  # --- Validation: time.dose must be finite values (or NA) ---
   abort_invalid(
-    length(time.dose) != 1L, "time.dose", "Must have length 1",
+    length(time.dose) == 0L, "time.dose", "Must have length 1",
     class = "pknca_error_time_dose_invalid"
   )
   abort_invalid(
-    !is.na(time.dose) && !is.finite(time.dose), "time.dose", "Must be finite (or NA)",
+    any(!is.na(time.dose) & !is.finite(time.dose)), "time.dose",
+    "Must be finite (or NA)",
     class = "pknca_error_time_dose_invalid"
   )
   
   if (check) {
     assert_conc_time(conc = conc, time = time)
+  }
+  if (length(duration.dose) > 1L || length(time.dose) > 1L) {
+    return(na_multiple_doses())
   }
   
   if (is.na(duration.dose)) {

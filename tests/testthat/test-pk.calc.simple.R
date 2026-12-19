@@ -869,6 +869,24 @@ test_that("pk.calc.ceoi is NA with a reason for more than one dose row (#695)", 
     pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = c(1, 2)),
     structure(NA_real_, exclude = "More than one dose in the interval (use one interval per dose)")
   )
+  # The other inputs are still checked
+  expect_error(
+    pk.calc.ceoi(c(1, 2), c(0, 1), duration.dose = c(-1, 1), time.dose = c(0, 1)),
+    class = "pknca_error_ceoi_negative_duration",
+    regexp = "got -1, 1."
+  )
+  expect_error(
+    pk.calc.ceoi(c(1, 2), c(0, 1), duration.dose = 1, time.dose = c(0, Inf)),
+    class = "pknca_error_time_dose_invalid"
+  )
+  expect_error(
+    pk.calc.ceoi(c(1, 2), c(0, 1), duration.dose = 1, time.dose = c(0, 1), check = "x"),
+    class = "pknca_error_check_invalid"
+  )
+  expect_error(
+    pk.calc.ceoi(c(2, 1), c(1, 0), duration.dose = 1, time.dose = c(0, 1)),
+    regexp = "Must be sorted"
+  )
 })
 
 test_that("pk.calc.ceoi is unchanged for a single infusion", {
@@ -1618,6 +1636,14 @@ test_that("pk.nca uses total dose for f.*, cl.*, mrt.iv.*, vz.*, vss.*, and totd
   )
 })
 
+# The warnings that requesting many parameters together in one interval gives
+two_dose_warning_classes <- c(
+  "pknca_warning_deprecated_parameter",
+  "pknca_warning_deprecated_sparse_parameter",
+  "pknca_warning_interval_inconsistent_parameters",
+  "pknca_warning_interval_nothing_calculated"
+)
+
 # pk.nca() results with the doses in `d_dose` (subject ID 1) and every one of
 # `params` requested in one 0-24 interval; `...` goes to PKNCAdose()
 two_dose_results <- function(o_conc, d_dose, params, ...) {
@@ -1626,12 +1652,7 @@ two_dose_results <- function(o_conc, d_dose, params, ...) {
   o_dose <- PKNCAdose(d_dose, dose ~ time | ID, ...)
   suppressMessages(suppressWarnings(
     as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals))),
-    classes = c(
-      "pknca_warning_deprecated_parameter",
-      "pknca_warning_deprecated_sparse_parameter",
-      "pknca_warning_interval_inconsistent_parameters",
-      "pknca_warning_interval_nothing_calculated"
-    )
+    classes = two_dose_warning_classes
   ))
 }
 
@@ -1677,7 +1698,8 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
     formal_names <- character(0)
     for (slot in c("FUN", "FUN_sparse")) {
       fun_nm <- spec[[slot]]
-      if (is.character(fun_nm) && !is.na(fun_nm) && exists(fun_nm, envir = ns)) {
+      if (is.character(fun_nm) && !is.na(fun_nm)) {
+        expect_true(exists(fun_nm, envir = ns), info = nm)
         formal_names <- c(formal_names, names(formals(get(fun_nm, envir = ns))))
       }
     }
@@ -1769,7 +1791,7 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
       if (p %in% c("c0", "ceoi")) {
         "More than one dose in the interval (use one interval per dose)"
       } else {
-        paste0("More than one dose in the interval (use one interval per dose); c0 is not calculated")
+        "More than one dose in the interval (use one interval per dose); c0 is not calculated"
       },
       info = p
     )
@@ -1804,7 +1826,7 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
       as.data.frame(pk.nca(PKNCAdata(
         co_f, o_dose_f, intervals = iv_f, group_ref = data.frame(trt = "IV")
       ))),
-      classes = "pknca_warning_interval_nothing_calculated"
+      classes = two_dose_warning_classes
     ))
     f_values[[dosing]] <- two_dose_values(res_f[res_f$trt == "PO", ])
   }
