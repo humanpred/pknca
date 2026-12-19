@@ -184,6 +184,16 @@ Their default threshold is <code>NA</code>, which excludes nothing.</p></li>
 <li><p>Results without half-life parameters raise no error and are left
 unchanged, and so are results holding both sets of parameters, which
 <code><a href="pk.nca.html">pk.nca()</a></code> does not produce.</p></li>
+<li><p>None of the half-life QC rules (<code>exclude_nca_span.ratio()</code>,
+<code>exclude_nca_min.hl.r.squared()</code>, <code>exclude_nca_min.hl.adj.r.squared()</code>,
+<code>exclude_nca_max.hl.tobit.residual()</code>, and
+<code>exclude_nca_max.hl.adj.tobit.residual()</code>) exclude interval AUCs or AUMCs
+(<code>aucint.inf.*</code>, <code>aumcint.inf.*</code>, <code>aucivint.inf.*</code>, <code>aumcivint.inf.*</code>) or
+parameters whose only dependency on the half-life runs through them (such
+as <code>cl.int.inf.*</code>, <code>cav.int.inf.*</code>, <code>mrt.int.inf.*</code>, <code>vss.int.inf.*</code>,
+<code>kel.int.inf.*</code>, and <code>thalf.eff.int.inf.*</code>).  Parameters that also depend
+on the half-life by another route (such as <code>vz.int.inf.*</code>, which depends
+on <code>lambda.z</code> directly, or <code>aucinf.*</code>) are still excluded.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="tmax-coverage">Tmax coverage<a class="anchor" aria-label="anchor" href="#tmax-coverage"></a></h2>

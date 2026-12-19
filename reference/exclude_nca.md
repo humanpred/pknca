@@ -161,6 +161,19 @@ results:
   [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)
   does not produce.
 
+- None of the half-life QC rules (`exclude_nca_span.ratio()`,
+  `exclude_nca_min.hl.r.squared()`,
+  `exclude_nca_min.hl.adj.r.squared()`,
+  `exclude_nca_max.hl.tobit.residual()`, and
+  `exclude_nca_max.hl.adj.tobit.residual()`) exclude interval AUCs or
+  AUMCs (`aucint.inf.*`, `aumcint.inf.*`, `aucivint.inf.*`,
+  `aumcivint.inf.*`) or parameters whose only dependency on the
+  half-life runs through them (such as `cl.int.inf.*`, `cav.int.inf.*`,
+  `mrt.int.inf.*`, `vss.int.inf.*`, `kel.int.inf.*`, and
+  `thalf.eff.int.inf.*`). Parameters that also depend on the half-life
+  by another route (such as `vz.int.inf.*`, which depends on `lambda.z`
+  directly, or `aucinf.*`) are still excluded.
+
 ## Tmax coverage
 
 `exclude_nca_tmax_coverage()` compares each subject's samples with the
