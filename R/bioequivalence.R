@@ -2003,6 +2003,8 @@ be_dataset.default <- function(object, reference_col, reference_value,
     return(NA_character_)
   }
   units <- as.character(units)
+  # A blank unit (as from an empty CSV cell) is a missing unit
+  units[!is.na(units) & !nzchar(trimws(units))] <- NA_character_
   missing_mask <- is.na(units)
   present_units <- sort(unique(units[!missing_mask]))
   if (length(present_units) > 1L) {
@@ -2012,7 +2014,8 @@ be_dataset.default <- function(object, reference_col, reference_value,
           "Endpoint '%s' has mixed units (%s); all rows of an endpoint must",
           "share one unit (convert units before bioequivalence assessment)."
         ),
-        endpoint, paste(present_units, collapse = ", ")
+        endpoint,
+        paste(encodeString(present_units, quote = "'"), collapse = ", ")
       ),
       class = "pknca_error_be_units_mixed"
     )
@@ -2216,7 +2219,9 @@ print.be_dataset <- function(x, ...) {
 #'   `model`, (for lmer/anova/isc) `ref_var`/`test_var` within-formulation
 #'   ANOVA variances, and (for isc with repeated measures) `fda`, the FDA
 #'   mixed-model estimates.  The endpoint's measurement units are attached as a `units`
-#'   attribute (`NULL` when not provided).  An endpoint with fewer than two
+#'   attribute (`NULL` when not provided); an endpoint whose rows have more
+#'   than one unit, or a unit on some rows only, stops with
+#'   `pknca_error_be_units_mixed`.  An endpoint with fewer than two
 #'   subjects, or without values for both the reference and a test
 #'   formulation, stops with an error of class `pknca_error_be_not_estimable`
 #'   before any model is fit, as does a mixed model that `lme4::lmer()` cannot

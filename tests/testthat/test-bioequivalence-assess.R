@@ -2145,6 +2145,32 @@ test_that("BE assessment rejects mixed or partially missing units within one end
   expect_match(conditionMessage(err_mixed), "auclast", fixed = TRUE)
   expect_match(conditionMessage(err_mixed), "ng/mL", fixed = TRUE)
   expect_match(conditionMessage(err_mixed), "ug/mL", fixed = TRUE)
+  # Each unit is quoted, so units differing only by spaces are distinguishable
+  d_space <- d_ok
+  d_space$PPORRESU[d_space$treatment == "T"] <- " mg/L"
+  err_space <- expect_error(
+    be_assess(d_space, "treatment", "R", "auclast", regulator = "ABE"),
+    class = "pknca_error_be_units_mixed"
+  )
+  expect_match(conditionMessage(err_space), "(' mg/L', 'mg/L')", fixed = TRUE)
+
+  # A blank unit is a missing unit
+  d_blank <- d_ok
+  d_blank$PPORRESU[1] <- ""
+  err_blank <- expect_error(
+    be_assess(d_blank, "treatment", "R", "auclast", regulator = "ABE"),
+    class = "pknca_error_be_units_partial_missing"
+  )
+  expect_match(conditionMessage(err_blank), "1 row", fixed = TRUE)
+  d_all_blank <- d_ok
+  d_all_blank$PPORRESU <- ""
+  expect_warning(
+    res_all_blank <- be_assess(
+      d_all_blank, "treatment", "R", "auclast", regulator = "ABE"
+    ),
+    class = "pknca_warning_be_units_missing"
+  )
+  expect_false("units" %in% names(res_all_blank))
 
   # Mixed distinct non-NA units plus an NA row -> pknca_error_be_units_mixed
   d_mixed_na <- d_mixed

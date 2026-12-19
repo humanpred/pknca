@@ -396,7 +396,9 @@ be_dataset.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refe
   data$.replicate <- data[[bootstrap$replicate_col]]
   data$.value <- data[[value_unit_cols$value]]
   data$.units <- if (!is.na(value_unit_cols$units)) as.character(data[[value_unit_cols$units]]) else NA_character_
-  .be_check_units(data, present)
+  # Failed replicates (missing values) are not analysed, so their units are not
+  # checked
+  .be_check_units(data[!is.na(data$.value), , drop = FALSE], present)
   structure(
     list(
       data = data,
