@@ -110,12 +110,14 @@ classify_concepts <- function(all_intervals) {
 #
 #   `c0` is the concentration back-extrapolated to the time of an intravenous
 #   bolus.  There is no back-extrapolated triangle for an infusion, so what is
-#   calculated from `c0` alone -- the auciv, aumciv, and aucivpbext families
-#   and the clearances and volumes taken from them -- is bolus-only.
+#   calculated from `c0` (or from a parameter declared bolus-only) -- the
+#   auciv, aumciv, and aucivpbext families and everything taken from them,
+#   even when it also needs a dose duration -- is bolus-only.
 #
-#   A dose duration makes a parameter infusion-capable, and it still applies
-#   to a bolus because the duration is then zero.  So anything needing one
-#   applies to every intravenous route, whether or not it also uses `c0`.
+#   Otherwise, a dose duration makes a parameter infusion-capable, and it
+#   still applies to a bolus because the duration is then zero.  So anything
+#   needing a dose duration without descending from `c0` (or a bolus-only
+#   seed) applies to every intravenous route.
 #
 # `ceoi` declares itself, because a continuous infusion never reaches an end
 # of infusion.
@@ -141,10 +143,10 @@ classify_routes <- function(all_intervals) {
       declared <- all_intervals[[n]]$selection$route
       if (!is.null(declared)) {
         declared
-      } else if (n %in% needs_duration) {
-        iv_routes
       } else if (n %in% back_extrapolated) {
         "iv_bolus"
+      } else if (n %in% needs_duration) {
+        iv_routes
       } else {
         pknca_routes()
       }

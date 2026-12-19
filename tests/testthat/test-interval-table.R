@@ -1045,3 +1045,45 @@ test_that("the interval table splits a chain's rows as it splits its methods' ro
   auc_row <- which(unlist(chain[, "aucint.last"]) %in% TRUE)
   expect_equal(chain$impute[auc_row], "start_predose,start_cmin")
 })
+
+test_that("infusion interval tables exclude C0-based bolus-only parameters while keeping plain IV MRT/Vss", {
+  classification <- PKNCA:::parameter_classification()
+  bolus_only <-
+    names(classification$route)[
+      vapply(classification$route, identical, TRUE, y = "iv_bolus")
+    ]
+  single_bolus_duration <- c("mrt.iv.all", "vss.iv.all", "kel.iv.all", "thalf.eff.iv.all")
+  ss_bolus_duration <- c(
+    "mrt.ivint.all", "vss.ivint.all", "kel.ivint.all", "thalf.eff.ivint.all",
+    "mrt.ivint.inf.obs", "vss.ivint.inf.obs", "kel.ivint.inf.obs", "thalf.eff.ivint.inf.obs"
+  )
+
+  single_inf <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "all")
+  )
+  expect_equal(intersect(single_inf, bolus_only), character(0))
+  expect_true("mrt.iv.inf.obs" %in% single_inf)
+
+  single_bolus <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "all")
+  )
+  expect_true(all(c(single_bolus_duration, "mrt.iv.inf.obs") %in% single_bolus))
+
+  for (inf_route in c("iv_infusion", "iv_continuous_infusion")) {
+    for (dosing in pknca_dosing()) {
+      offered <- params_of_all(
+        pknca_interval_table(0, 24, dosing, route = inf_route, tier = "all", auc_type = "all")
+      )
+      expect_equal(
+        intersect(offered, bolus_only),
+        character(0),
+        info = paste(inf_route, dosing)
+      )
+    }
+  }
+
+  ss_bolus <- params_of_all(
+    pknca_interval_table(0, 24, "steady_state", route = "iv_bolus", tier = "all", auc_type = "all")
+  )
+  expect_true(all(ss_bolus_duration %in% ss_bolus))
+})
