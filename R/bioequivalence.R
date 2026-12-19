@@ -380,10 +380,22 @@ be_expand_limits <- function(swR, regulator) {
   )
 }
 
-# Median, over subjects, of the number of times a subject received `level`.
-# Subjects who never received it count as zero.
-.be_median_reps <- function(level, trt, subj) {
-  as.numeric(stats::median(tapply(!is.na(trt) & trt == level, subj, sum)))
+# Replication counts for one formulation `level`: the median administrations per
+# subject, the count of subjects who received `level` at least twice and another
+# formulation at least once, and whether any sequence does so.  Repeats in a
+# subject who never crosses over (the RR and TT sequences of Balaam's design)
+# give no within-subject contrast with the other formulation, so they do not
+# replicate it.  Subjects who never received `level` count as zero.
+.be_rep_counts <- function(level, trt, subj, subj_seq) {
+  given <- !is.na(trt)
+  by_subj <- as.integer(tapply(given & trt == level, subj, sum))
+  other_by_subj <- as.integer(tapply(given & trt != level, subj, sum))
+  crossing_rep <- by_subj >= 2L & other_by_subj >= 1L
+  list(
+    median = as.numeric(stats::median(by_subj)),
+    n_replicated = sum(crossing_rep),
+    replicated = any(tapply(crossing_rep, subj_seq, any))
+  )
 }
 
 # Build a subject's treatment pattern (for example "TRTR"), ordering the
@@ -433,25 +445,38 @@ be_expand_limits <- function(swR, regulator) {
 #'   formulation.
 #' @returns An object of class `be_design`: a list with elements `design` (one
 #'   of `"parallel"`, `"2x2x2"`, `"full_replicate"`, `"partial_replicate"`,
-#'   `"other"`),
-#'   `n_sequences`, `n_periods`, `n_treatments`, `n_subjects`, `sequences`,
-#'   `treatments`, `reference`, `replicate_reference`, `replicate_test`,
-#'   `reps_reference`, `reps_test`, `balanced`, and `feasible` (a named logical
-#'   vector for `abe`, `abel`, `rsabe`, `ntid`, `hvntid`).  `reps_reference` is
-#'   the median, over subjects, of the number of times a subject received the
-#'   reference.  `reps_test` is the same median computed separately for each
-#'   test formulation; with several test formulations it is the smallest of
-#'   those medians, so `replicate_test` is `TRUE` only when every test
-#'   formulation is replicated.
+#'   `"other"`), `n_sequences`, `n_periods`, `n_treatments`, `n_subjects`,
+#'   `sequences`, `treatments`, `reference`, `replicate_reference`,
+#'   `replicate_test`, `reps_reference`, `reps_test`, `n_replicated_reference`,
+#'   `n_replicated_test`, `balanced`, `feasible` (a named logical vector for
+#'   `abe`, `abel`, `rsabe`, `ntid`, `hvntid`), and `recommended_model_type`.
+#'   A formulation is replicated when at least one sequence gives it two or
+#'   more times together with another formulation (`replicate_reference` for
+#'   the reference, and `replicate_test` when every test formulation is
+#'   replicated in at least one sequence); the RR and TT sequences of Balaam's
+#'   design do not replicate, so it is `"2x2x2"`.  A design where no subject
+#'   receives two formulations (RR/TT) is `"parallel"`, with repeated measures.
+#'   `n_replicated_reference` is the number of subjects who received the
+#'   reference at least twice and the test at least once; `n_replicated_test`
+#'   is the same count per test
+#'   formulation (the smallest across test formulations when there are
+#'   several).  `reps_reference` and `reps_test` are informational medians,
+#'   over subjects, of the number of administrations (the smallest
+#'   per-formulation median for `reps_test`).  When `replicate_reference` is
+#'   `TRUE` and `n_replicated_reference < 12`, a warning of class
+#'   `pknca_warning_be_few_replicated_subjects` is signaled without changing
+#'   `design` or `feasible`.
 #' @family Bioequivalence
 #' @seealso [be_assess()]
 #' @examples
 #' d <- data.frame(
-#'   subject = rep(1:4, each = 4),
-#'   period = rep(1:4, times = 4),
-#'   sequence = rep(c("TRTR", "RTRT"), each = 8),
-#'   treatment = c("T", "R", "T", "R", "R", "T", "R", "T",
-#'                 "T", "R", "T", "R", "R", "T", "R", "T")
+#'   subject = rep(1:12, each = 4),
+#'   period = rep(1:4, times = 12),
+#'   sequence = rep(c("TRTR", "RTRT"), each = 24),
+#'   treatment = c(
+#'     rep(c("T", "R", "T", "R"), 6),
+#'     rep(c("R", "T", "R", "T"), 6)
+#'   )
 #' )
 #' be_design(d, "subject", "sequence", "period", "treatment", reference_value = "R")
 #' @export
@@ -479,8 +504,6 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
   .be_check_one_row_per_period(subj, per, "pknca_error_be_design_duplicate_period", .be_one_endpoint_msg)
   # Per-subject treatment pattern, ordered by period -- the realized sequence.
   patterns <- tapply(seq_len(nrow(data)), subj, .be_subject_pattern, per = per, trt = trt)
-  # Per-subject replication counts of the reference.
-  reps_ref_by_subj <- tapply(trt == reference_value, subj, sum)
 
   n_subjects <- length(unique(subj))
   n_periods <- length(unique(per))
@@ -493,20 +516,63 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
     }
   n_sequences <- length(seq_values)
 
-  reps_reference <- as.numeric(stats::median(reps_ref_by_subj, na.rm = TRUE))
-  # Replication is counted per test formulation: pooling the test formulations
-  # would read a three-treatment crossover (each given once) as test-replicated.
+  subj_seq <-
+    if (!is.na(sequence)) {
+      tapply(as.character(data[[sequence]]), subj, `[`, 1)
+    } else {
+      patterns
+    }
+  seq_for_rep <- ifelse(
+    is.na(subj_seq), as.character(patterns), as.character(subj_seq)
+  )
+
+  # A formulation is replicated when at least one sequence gives it two or more
+  # times together with another formulation.  Test replication is evaluated per
+  # test formulation so that a three-treatment crossover giving each
+  # formulation once is not marked test-replicated.
+  ref_rep <- .be_rep_counts(reference_value, trt, subj, seq_for_rep)
+  reps_reference <- ref_rep$median
+  n_replicated_reference <- ref_rep$n_replicated
+  replicate_reference <- ref_rep$replicated
+
   test_levels <- setdiff(treatments, reference_value)
-  reps_test_each <- vapply(test_levels, .be_median_reps, numeric(1), trt = trt, subj = subj)
-  reps_test <- if (length(test_levels) == 0) 0 else min(reps_test_each)
-  replicate_reference <- reps_reference >= 2
-  replicate_test <- reps_test >= 2
+  if (length(test_levels) == 0L) {
+    reps_test <- 0
+    n_replicated_test <- 0L
+    replicate_test <- FALSE
+  } else {
+    test_rep <- lapply(
+      test_levels, .be_rep_counts,
+      trt = trt, subj = subj, subj_seq = seq_for_rep
+    )
+    reps_test <- min(vapply(test_rep, "[[", numeric(1), "median"))
+    n_replicated_test <- min(vapply(test_rep, "[[", integer(1), "n_replicated"))
+    replicate_test <- all(vapply(test_rep, "[[", logical(1), "replicated"))
+  }
+
+  if (replicate_reference && n_replicated_reference < 12L) {
+    rlang::warn(
+      sprintf(
+        paste(
+          "Only %d subject(s) received the reference formulation at least",
+          "twice (minimum 12 recommended for reference-scaled",
+          "bioequivalence)."
+        ),
+        n_replicated_reference
+      ),
+      class = "pknca_warning_be_few_replicated_subjects"
+    )
+  }
 
   # A parallel design has a single measurement per subject (no within-subject
   # repeated measures); it is analyzed by a fixed-effects model, while any design
   # with repeated measures (crossover or replicate) uses a mixed model.
   obs_per_subj <- table(subj)
   parallel <- max(as.numeric(obs_per_subj)) <= 1
+  # Without a subject who receives two formulations (RR/TT), the treatments are
+  # compared between subjects as in a parallel design, with repeated measures
+  trt_per_subj <- tapply(trt, subj, dplyr::n_distinct, na.rm = TRUE)
+  no_crossover <- max(as.numeric(trt_per_subj)) <= 1
 
   design <-
     if (n_treatments != 2) {
@@ -515,7 +581,7 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
       "full_replicate"
     } else if (replicate_reference && !replicate_test) {
       "partial_replicate"
-    } else if (parallel) {
+    } else if (no_crossover) {
       "parallel"
     } else if (n_periods == 2) {
       "2x2x2"
@@ -525,12 +591,6 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
 
   # Balanced when every sequence has the same number of subjects and every
   # subject contributes the modal number of observations.
-  subj_seq <-
-    if (!is.na(sequence)) {
-      tapply(as.character(data[[sequence]]), subj, `[`, 1)
-    } else {
-      patterns
-    }
   seq_sizes <- table(subj_seq)
   balanced <-
     length(unique(as.numeric(seq_sizes))) == 1 &&
@@ -564,6 +624,8 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
       replicate_test = replicate_test,
       reps_reference = reps_reference,
       reps_test = reps_test,
+      n_replicated_reference = n_replicated_reference,
+      n_replicated_test = n_replicated_test,
       balanced = balanced,
       feasible = feasible,
       recommended_model_type = recommended_model_type
@@ -581,9 +643,12 @@ print.be_design <- function(x, ...) {
     x$n_treatments, x$n_subjects, if (x$balanced) ", balanced" else ", unbalanced"
   ))
   cat(sprintf(
-    "  Reference \"%s\" replicated: %s (%g/subject); test replicated: %s (%g/subject)\n",
-    x$reference, x$replicate_reference, x$reps_reference,
-    x$replicate_test, x$reps_test
+    paste0(
+      "  Reference \"%s\" replicated: %s (%d subject(s) >= 2, median %g); ",
+      "test replicated: %s (%d subject(s) >= 2, median %g)\n"
+    ),
+    x$reference, x$replicate_reference, x$n_replicated_reference,
+    x$reps_reference, x$replicate_test, x$n_replicated_test, x$reps_test
   ))
   feasible_names <- toupper(names(x$feasible))[x$feasible]
   cat(sprintf("  Feasible frameworks: %s\n", paste(feasible_names, collapse = ", ")))
