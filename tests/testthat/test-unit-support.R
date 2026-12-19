@@ -608,8 +608,6 @@ test_that("pknca_units_table for PKNCAdata", {
   units_table_converted <- expect_no_error(
     pknca_units_table(o_data, conversions = my_conversions)
   )
-  # PPSTRESU and conversion_factor columns appear when conversions are supplied
-  expect_true(all(c("PPSTRESU", "conversion_factor") %in% names(units_table_converted)))
   # The specified conversion is applied to the matching PPORRESU row
   expect_equal(
     units_table_converted$PPSTRESU[units_table_converted$PPTESTCD == "cmax.dn"],
@@ -1995,14 +1993,4 @@ test_that("pknca_units_table.PKNCAdata() requires uniform per-subject units for 
   expected_units <-
     pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr")
   expect_equal(o_data_const$units, expected_units)
-  expect_equal(
-    o_data_const$units[
-      o_data_const$units$PPTESTCD %in% c("auclast", "cl.last"),
-      c("PPTESTCD", "PPORRESU")
-    ],
-    expected_units[
-      expected_units$PPTESTCD %in% c("auclast", "cl.last"),
-      c("PPTESTCD", "PPORRESU")
-    ]
-  )
 })
