@@ -82,18 +82,23 @@ is an error.}
 (\code{"obs"}) or predicted (\code{"pred"}) last concentration?  With \code{"pred"}, each
 parameter extrapolated from the observed last concentration is replaced by
 its twin from the predicted one (\code{aucinf.pred} for \code{aucinf.obs},
-\code{cl.inf.pred} for \code{cl.inf.obs}), in either tier.}
+\code{cl.inf.pred} for \code{cl.inf.obs}, and their \code{iv} counterparts for
+\code{route = "iv_bolus"}), in either tier.}
 
 \item{auc_type}{Which AUC over the observations to build the interval on:
 the AUC to the last measurable concentration (\code{"last"}, the default) or
 AUCall (\code{"all"}).  With \code{tier = "common"}, a single dose gets \code{auclast}
-for \code{"last"} and \code{aucall} for \code{"all"}; a first, multiple, or steady-state
-dose gets only the extrapolated interval AUC (\code{aucint.inf.obs}, or
-\code{aucint.inf.pred} with \code{clast_type = "pred"}) for \code{"last"}, and adds
-\code{aucint.all} beside it for \code{"all"}.  With \code{tier = "all"}, \code{"last"} gives
-\code{auclast} (single dose) or \code{aucint.last} (repeated dose) and what follows
-from it, and \code{"all"} gives \code{aucall} or \code{aucint.all} and what follows from
-it instead.  Has no effect for interval collections (\code{sample_type = "interval"}).}
+(\code{aucivlast} for \code{route = "iv_bolus"}) for \code{"last"} and \code{aucall}
+(\code{aucivall} for \code{"iv_bolus"}) for \code{"all"}; a first, multiple, or
+steady-state dose gets only the extrapolated interval AUC
+(\code{aucint.inf.obs}, or \code{aucivint.inf.obs} for \code{"iv_bolus"}, and the
+\code{.pred} twin with \code{clast_type = "pred"}) for \code{"last"}, and adds
+\code{aucint.all} (\code{aucivint.all} for \code{"iv_bolus"}) beside it for \code{"all"}.
+With \code{tier = "all"}, \code{"last"} gives \code{auclast} (\code{aucivlast}) for a single
+dose or \code{aucint.last} (\code{aucivint.last}) for a repeated dose and what
+follows from it, and \code{"all"} gives \code{aucall} (\code{aucivall}) or \code{aucint.all}
+(\code{aucivint.all}) and what follows from it instead.  Has no effect for
+interval collections (\code{sample_type = "interval"}).}
 
 \item{...}{Columns to add to every row, typically the groups the interval
 applies to.}
@@ -116,12 +121,14 @@ The interval is assumed to start at a dose, which is what makes an
 imputation at the start meaningful.  Pass \code{impute = NA} for an interval
 that starts partway through a profile.
 
-Which AUC the interval is built on follows from \code{dosing}:  a single dose
-uses AUClast and the extrapolation to infinity, and a first, multiple, or
-steady-state dose uses the AUCint family, which interpolates at both
-interval boundaries.  The
-clearance, volume, and mean residence time that follow from that AUC are
-chosen to match.
+Which AUC the interval is built on follows from \code{dosing} and \code{route}:  a
+single dose uses AUClast and the extrapolation to infinity, and a first,
+multiple, or steady-state dose uses the AUCint family, which interpolates
+at both interval boundaries.  An IV bolus (\code{route = "iv_bolus"}) uses the
+C0-back-extrapolated family (\code{aucivlast}, \code{aucivinf.obs}, \verb{aucivint.*},
+\verb{cl.iv.*}, \verb{cl.ivint.*}, \verb{aucivpbext.*}), while infusions and
+extravascular routes use the plain family.  The clearance, volume, and
+mean residence time that follow from that AUC are chosen to match.
 
 An interval that ends at infinity gets no parameter that needs a finite
 end:  no average concentration (which would be zero) or anything

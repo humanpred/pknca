@@ -72,10 +72,12 @@ Intervals are selected by the following metrics:
 interval runs from the dose to infinity with the parameters
 \code{\link[=pknca_interval_table]{pknca_interval_table()}} gives for a single dose (\code{auclast}, \code{cmax},
 \code{tmax}, \code{count.conc}, \code{half.life}, \code{aucinf.obs}, \code{aucpext.inf.obs},
-and \code{cl.inf.obs}, plus \code{ceoi} for an IV infusion or \code{c0} for an IV
-bolus; imputed with \code{"start_predose_conc0"}, or \code{"start_conc0"} when
-\code{sparse = TRUE}).  An IV bolus has \code{c0} on its own row with no
-imputation whenever the interval carries imputation.
+and \code{cl.inf.obs}, plus \code{ceoi} for an IV infusion; for an IV bolus,
+the C0-back-extrapolated counterparts \code{aucivlast}, \code{aucivinf.obs},
+\code{aucivpbext.inf.obs}, and \code{cl.iv.inf.obs}, plus \code{c0} on its own row
+with no imputation whenever the interval carries imputation; imputed
+with \code{"start_predose_conc0"}, or \code{"start_conc0"} when
+\code{sparse = TRUE}).
 \item If more than one dose is administered, an interval is generated
 between any two consecutive doses that have samples at both dose
 times and at least one sample between them.  It is a dosing interval
@@ -83,8 +85,9 @@ when the samples run up to the next dose, and a single-dose profile
 bounded by the next dose when they stop partway and leave a washout.
 For a dosing interval, the first recorded dose gets \code{"first_dose"}
 parameters (\code{cmax}, \code{tmax}, \code{count.conc}, and \code{aucint.inf.obs}, plus
-\code{ceoi} for an IV infusion, or \code{c0} for an IV bolus on its own row
-with no imputation; no \code{ctrough} or \code{half.life})
+\code{ceoi} for an IV infusion; for an IV bolus, \code{aucivint.inf.obs} in
+place of \code{aucint.inf.obs} and \code{c0} on its own row with no
+imputation; no \code{ctrough} or \code{half.life})
 with \code{"start_predose_conc0"} imputation (or \code{"start_conc0"} when
 \code{sparse = TRUE}).  Even when recording starts mid-regimen so the
 first recorded dose is not the regimen's first dose, its interval is
@@ -92,13 +95,14 @@ still treated as a first dose:  \code{"start_predose_conc0"} carries any
 predose sample to the dose time, and \code{ctrough} and \code{half.life} are
 not requested.  A later dosing interval before the last dose gets
 \code{"multiple"} parameters (adding \code{ctrough} and \code{half.life}, with
-\code{ceoi} for an IV infusion, or \code{c0} on its own unimputed row for a
-dense IV bolus) with \code{"start_cmin"}
+\code{ceoi} for an IV infusion, or \code{aucivint.inf.obs} and \code{c0} on its own
+unimputed row for a dense IV bolus) with \code{"start_cmin"}
 imputation (or no imputation when \code{sparse = TRUE}).
 \item For the final dose, the dosing interval (\eqn{\tau}) is found with
 \code{\link[=find.tau]{find.tau()}}.  An interval one \eqn{\tau} long is generated when a
 sample was taken at its end, with the parameters for a dose at steady
-state (adding \code{cl.int.inf.obs} to the multiple-dose set, with
+state (adding \code{cl.int.inf.obs}, or \code{cl.ivint.inf.obs} for an IV
+bolus, to the multiple-dose set, with
 \code{"start_predose"} imputation and \code{c0} on its own unimputed row for a
 dense IV bolus, or no imputation when \code{sparse = TRUE}).
 It starts at the first dose of the last complete cycle, which

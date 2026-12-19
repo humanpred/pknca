@@ -26,17 +26,18 @@ test_that("single dose, extravascular", {
   expect_equal(ret$impute, "start_predose_conc0")
 })
 
-test_that("single dose, IV bolus, splits c0 out of the imputation", {
+test_that("single dose, IV bolus, uses the C0-back-extrapolated family and splits c0 out of the imputation", {
   ret <- pknca_interval_table(0, 24, dosing = "single", route = "iv_bolus")
   expect_equal(nrow(ret), 2L)
-  # c0 appears and is calculated from the unimputed data
+  # IV bolus uses the C0-back-extrapolated AUC and clearance family; c0 is
+  # calculated from the unimputed data on its own row
+  expect_equal(params_of(ret, 1), "c0")
   expect_equal(
-    params_of(ret, 1),
-    sort(c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs", "cmax", "tmax",
-           "count.conc", "half.life"))
+    params_of(ret, 2),
+    sort(c("aucivlast", "aucivinf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs",
+           "cmax", "tmax", "count.conc", "half.life"))
   )
-  expect_equal(params_of(ret, 2), "c0")
-  expect_equal(ret$impute, c("start_predose_conc0", NA_character_))
+  expect_equal(ret$impute, c(NA_character_, "start_predose_conc0"))
 })
 
 test_that("single dose, IV infusion, adds ceoi and no c0", {
@@ -78,15 +79,17 @@ test_that("multiple dosing before steady state reports no clearance", {
     params_of(pknca_interval_table(0, 24, dosing = "steady_state", route = "extravascular")),
     sort(c(repeated, "cl.int.inf.obs"))
   )
+  repeated_iv <- sort(c("aucivint.inf.obs", "cmax", "tmax", "ctrough",
+                        "count.conc", "half.life"))
   ret_multiple <- pknca_interval_table(0, 24, dosing = "multiple", route = "iv_bolus")
   expect_equal(nrow(ret_multiple), 2L)
   expect_equal(params_of(ret_multiple, 1), "c0")
-  expect_equal(params_of(ret_multiple, 2), repeated)
+  expect_equal(params_of(ret_multiple, 2), repeated_iv)
   expect_equal(ret_multiple$impute, c(NA_character_, "start_cmin"))
   ret_ss <- pknca_interval_table(0, 24, dosing = "steady_state", route = "iv_bolus")
   expect_equal(nrow(ret_ss), 2L)
   expect_equal(params_of(ret_ss, 1), "c0")
-  expect_equal(params_of(ret_ss, 2), sort(c(repeated, "cl.int.inf.obs")))
+  expect_equal(params_of(ret_ss, 2), sort(c(repeated_iv, "cl.ivint.inf.obs")))
   expect_equal(ret_ss$impute, c(NA_character_, "start_predose"))
   # Every interval clearance, and what is calculated from one, follows the
   # same rule when all tiers are asked for
@@ -128,33 +131,44 @@ test_that("multiple dosing without steady state uses the minimum to impute", {
 
 test_that("each dosing pattern gives its common parameters and imputation on each route", {
   # Named by dosing pattern, so a new pattern fails here until its set is
-  # reviewed
+  # reviewed.  IV bolus uses the C0-back-extrapolated family; infusions and
+  # extravascular routes keep the plain family.
   by_dosing <-
     list(
       single = list(
-        params = c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs", "cmax", "tmax", "count.conc", "half.life"),
+        plain = c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs", "cmax", "tmax", "count.conc", "half.life"),
+        iv_bolus = c("aucivlast", "aucivinf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"),
         impute = "start_predose_conc0"
       ),
       first_dose = list(
-        params = c("aucint.inf.obs", "cmax", "tmax", "count.conc"),
+        plain = c("aucint.inf.obs", "cmax", "tmax", "count.conc"),
+        iv_bolus = c("aucivint.inf.obs", "cmax", "tmax", "count.conc"),
         impute = "start_predose_conc0"
       ),
       multiple = list(
-        params = c("aucint.inf.obs", "cmax", "tmax", "count.conc", "ctrough", "half.life"),
+        plain = c("aucint.inf.obs", "cmax", "tmax", "count.conc", "ctrough", "half.life"),
+        iv_bolus = c("aucivint.inf.obs", "cmax", "tmax", "count.conc", "ctrough", "half.life"),
         impute = "start_cmin"
       ),
       steady_state = list(
-        params = c("aucint.inf.obs", "cl.int.inf.obs", "cmax", "tmax", "count.conc", "ctrough", "half.life"),
+        plain = c("aucint.inf.obs", "cl.int.inf.obs", "cmax", "tmax", "count.conc", "ctrough", "half.life"),
+        iv_bolus = c("aucivint.inf.obs", "cl.ivint.inf.obs", "cmax", "tmax", "count.conc", "ctrough", "half.life"),
         impute = "start_predose"
       )
     )
   expect_setequal(names(by_dosing), pknca_dosing())
-  by_route <- list(extravascular = character(0), iv_bolus = "c0", iv_infusion = "ceoi")
+  by_route <- list(
+    extravascular = character(0),
+    iv_bolus = "c0",
+    iv_infusion = "ceoi",
+    iv_continuous_infusion = character(0)
+  )
   for (dosing in names(by_dosing)) {
     for (route in names(by_route)) {
       info <- paste(dosing, route)
       ret <- pknca_interval_table(0, 24, dosing = dosing, route = route)
-      expect_equal(params_of_all(ret), sort(c(by_dosing[[dosing]]$params, by_route[[route]])), info = info)
+      expected_base <- if (route == "iv_bolus") by_dosing[[dosing]]$iv_bolus else by_dosing[[dosing]]$plain
+      expect_equal(params_of_all(ret), sort(c(expected_base, by_route[[route]])), info = info)
       # c0 is back-extrapolated from post-dose samples, never calculated from an
       # imputed start concentration
       if (route == "iv_bolus") {
@@ -173,7 +187,10 @@ test_that("the common tables give no lag time and no AUCint over the observation
   for (dosing in pknca_dosing()) {
     for (route in pknca_routes()) {
       ret <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
-      expect_false(any(c("tlag", "aucint.last", "aucint.all") %in% ret), info = paste(dosing, route))
+      expect_false(
+        any(c("tlag", "aucint.last", "aucint.all", "aucivint.last", "aucivint.all") %in% ret),
+        info = paste(dosing, route)
+      )
     }
   }
   # Still given when asked for
@@ -419,9 +436,21 @@ test_that("presets are named argument sets", {
 test_that("a preset supplies arguments and explicit arguments win", {
   be <- pknca_interval_table(0, 24, preset = "bioequivalence")
   expect_true(all(c("aucall", "clast.obs", "tlast") %in% params_of(be)))
-  # The preset is extravascular; asking for IV bolus overrides it
+  # The preset is extravascular; asking for IV bolus overrides it and switches
+  # the default basis to the C0-back-extrapolated family while keeping explicit
+  # preset inclusions
   iv <- pknca_interval_table(0, 24, preset = "bioequivalence", route = "iv_bolus")
-  expect_false("tlag" %in% params_of(iv))
+  expect_false("tlag" %in% params_of_all(iv))
+  expect_true(all(c("aucivlast", "aucivinf.obs", "cl.iv.inf.obs", "c0", "aucall", "clast.obs", "tlast") %in% params_of_all(iv)))
+  expect_false(any(c("auclast", "aucinf.obs", "cl.inf.obs") %in% params_of_all(iv)))
+  # Single-dose, steady-state, and sparse presets also switch to the IV bolus
+  # basis when route = "iv_bolus" is supplied
+  iv_sd <- pknca_interval_table(0, 24, preset = "single_dose", route = "iv_bolus")
+  expect_equal(iv_sd, pknca_interval_table(0, 24, dosing = "single", route = "iv_bolus"))
+  iv_ss <- pknca_interval_table(0, 24, preset = "steady_state", route = "iv_bolus")
+  expect_equal(iv_ss, pknca_interval_table(0, 24, dosing = "steady_state", route = "iv_bolus"))
+  iv_sp <- pknca_interval_table(0, 24, preset = "sparse_single_dose", route = "iv_bolus")
+  expect_equal(iv_sp, pknca_interval_table(0, 24, dosing = "single", route = "iv_bolus", sparse = TRUE))
 })
 
 test_that("an unknown preset is an error", {
@@ -524,14 +553,17 @@ test_that("every dosing pattern has an AUC basis, an imputation, and imputation 
   # Named by dosing pattern, so a new pattern fails here until each is decided
   expected <-
     list(
-      single = list(basis = "auclast", impute = "start_predose_conc0", sparse = "start_conc0", c0_excluded = TRUE),
-      first_dose = list(basis = "aucint.last", impute = "start_predose_conc0", sparse = "start_conc0", c0_excluded = TRUE),
-      multiple = list(basis = "aucint.last", impute = "start_cmin", sparse = NA_character_, c0_excluded = TRUE),
-      steady_state = list(basis = "aucint.last", impute = "start_predose", sparse = NA_character_, c0_excluded = TRUE)
+      single = list(basis = "auclast", iv_basis = "aucivlast", impute = "start_predose_conc0", sparse = "start_conc0", c0_excluded = TRUE),
+      first_dose = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_predose_conc0", sparse = "start_conc0", c0_excluded = TRUE),
+      multiple = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_cmin", sparse = NA_character_, c0_excluded = TRUE),
+      steady_state = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_predose", sparse = NA_character_, c0_excluded = TRUE)
     )
   expect_setequal(names(expected), pknca_dosing())
   for (dosing in names(expected)) {
     expect_equal(context_auc_basis(dosing, clast_type = "obs")[1], expected[[dosing]]$basis, info = dosing)
+    expect_equal(context_auc_basis(dosing, clast_type = "obs", route = "iv_bolus")[1], expected[[dosing]]$iv_basis, info = dosing)
+    expect_equal(context_auc_basis(dosing, clast_type = "obs", route = "iv_infusion")[1], expected[[dosing]]$basis, info = dosing)
+    expect_equal(context_auc_basis(dosing, clast_type = "obs", route = "iv_continuous_infusion")[1], expected[[dosing]]$basis, info = dosing)
     expect_equal(context_impute(dosing, sample_type = "spot", sparse = FALSE), expected[[dosing]]$impute, info = dosing)
     expect_equal(context_impute(dosing, sample_type = "spot", sparse = TRUE), expected[[dosing]]$sparse, info = dosing)
     expect_equal(context_impute(dosing, sample_type = "interval", sparse = FALSE), NA_character_, info = dosing)
@@ -717,7 +749,10 @@ test_that("a parameter kept out of the imputation gives the unimputed answer", {
               route = "intravascular")
   c0_from <- function(intervals) {
     o_data <- suppressMessages(PKNCAdata(o_conc, o_dose, intervals = intervals))
-    res <- as.data.frame(suppressMessages(suppressWarnings(pk.nca(o_data))))
+    res <- as.data.frame(
+      suppressMessages(suppressWarnings(pk.nca(o_data))),
+      filter_requested = TRUE
+    )
     res$PPORRES[res$PPTESTCD == "c0"]
   }
   generated <- pknca_interval_table(0, 24, dosing = "single", route = "iv_bolus")
@@ -748,8 +783,9 @@ test_that("auc_type = \"all\" with the common tier gives the AUCall counterparts
   for (dosing in pknca_dosing()) {
     for (route in pknca_routes()) {
       info <- paste(dosing, route)
-      basis_last <- if (dosing == "single") "auclast" else character()
-      basis_all <- if (dosing == "single") "aucall" else "aucint.all"
+      prefix <- if (route == "iv_bolus") "auciv" else "auc"
+      basis_last <- if (dosing == "single") paste0(prefix, "last") else character()
+      basis_all <- if (dosing == "single") paste0(prefix, "all") else paste0(prefix, "int.all")
       params_last <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
       params_all <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, auc_type = "all"))
       expect_equal(setdiff(params_last, params_all), basis_last, info = info)
@@ -835,13 +871,23 @@ test_that("clast_type = \"pred\" gives the predicted twins of the observed param
     for (route in pknca_routes()) {
       info <- paste(dosing, route)
       obs <-
-        switch(
-          dosing,
-          single = c("aucinf.obs", "aucpext.inf.obs", "cl.inf.obs"),
-          first_dose = "aucint.inf.obs",
-          multiple = "aucint.inf.obs",
-          steady_state = c("aucint.inf.obs", "cl.int.inf.obs")
-        )
+        if (route == "iv_bolus") {
+          switch(
+            dosing,
+            single = c("aucivinf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs"),
+            first_dose = "aucivint.inf.obs",
+            multiple = "aucivint.inf.obs",
+            steady_state = c("aucivint.inf.obs", "cl.ivint.inf.obs")
+          )
+        } else {
+          switch(
+            dosing,
+            single = c("aucinf.obs", "aucpext.inf.obs", "cl.inf.obs"),
+            first_dose = "aucint.inf.obs",
+            multiple = "aucint.inf.obs",
+            steady_state = c("aucint.inf.obs", "cl.int.inf.obs")
+          )
+        }
       params_obs <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
       params_pred <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, clast_type = "pred"))
       expect_equal(setdiff(params_obs, params_pred), obs, info = info)
@@ -851,8 +897,9 @@ test_that("clast_type = \"pred\" gives the predicted twins of the observed param
         params_of_all(
           pknca_interval_table(0, 24, dosing = dosing, route = route, clast_type = "pred", auc_type = "all")
         )
-      basis_last <- if (dosing == "single") "auclast" else character()
-      basis_all <- if (dosing == "single") "aucall" else "aucint.all"
+      prefix <- if (route == "iv_bolus") "auciv" else "auc"
+      basis_last <- if (dosing == "single") paste0(prefix, "last") else character()
+      basis_all <- if (dosing == "single") paste0(prefix, "all") else paste0(prefix, "int.all")
       expect_equal(setdiff(params_obs, params_both), sort(c(basis_last, obs)), info = info)
       expect_equal(
         setdiff(params_both, params_obs),
@@ -891,12 +938,18 @@ test_that("a parameter built on the other clast_type is not given beside its twi
       expect_equal(grep("inf.pred", params_obs, fixed = TRUE, value = TRUE), character(), info = info)
       expect_equal(grep("inf.obs", params_pred, fixed = TRUE, value = TRUE), character(), info = info)
       expect_equal(params_pred, sort(sub("inf.obs", "inf.pred", params_obs, fixed = TRUE)), info = info)
-      expect_equal("aucpext.inf.pred" %in% params_pred, dosing == "single", info = info)
-      expect_equal(
-        c("mrt.md.inf.pred", "vss.md.inf.pred") %in% params_pred,
-        rep(dosing == "steady_state", 2),
-        info = info
-      )
+      if (route == "iv_bolus") {
+        expect_equal("aucivpbext.inf.pred" %in% params_pred, dosing == "single", info = info)
+        expect_equal("mrt.ivint.inf.pred" %in% params_pred, dosing != "single", info = info)
+        expect_equal("vss.ivint.inf.pred" %in% params_pred, dosing == "steady_state", info = info)
+      } else {
+        expect_equal("aucpext.inf.pred" %in% params_pred, dosing == "single", info = info)
+        expect_equal(
+          c("mrt.md.inf.pred", "vss.md.inf.pred") %in% params_pred,
+          rep(dosing == "steady_state", 2),
+          info = info
+        )
+      }
     }
   }
   # Both choices of basis at once with every parameter
@@ -1078,7 +1131,9 @@ test_that("infusion interval tables exclude C0-based bolus-only parameters while
   single_bolus <- params_of_all(
     pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "all")
   )
-  expect_true(all(c(single_bolus_duration, "mrt.iv.inf.obs") %in% single_bolus))
+  # Bolus uses the C0-back-extrapolated family and excludes plain AUCs/CL
+  expect_true(all(c(single_bolus_duration, "aucivall", "cl.iv.inf.obs", "vz.iv.inf.obs") %in% single_bolus))
+  expect_false(any(c("aucall", "auclast", "cl.inf.obs") %in% single_bolus))
 
   for (inf_route in c("iv_infusion", "iv_continuous_infusion")) {
     for (dosing in pknca_dosing()) {
@@ -1131,12 +1186,17 @@ test_that("IV bolus c0 is back-extrapolated rather than imputed at steady state 
   expect_equal(c0_mult$PPORRES, expected_c0)
   expect_true(is.na(c0_mult$impute))
 
-  # Single-dose behaviour is unchanged
+  # Single-dose behaviour: c0 is requested on the unimputed row and also
+  # computed unimputed as a dependency of aucivlast/aucivinf.obs on the imputed
+  # row
   iv_single <- pknca_interval_table(0, 8, dosing = "single", route = "iv_bolus")
-  res_single <- as.data.frame(pk.nca(PKNCAdata(o_conc_ss, o_dose, intervals = iv_single)))
-  c0_single <- res_single[res_single$PPTESTCD == "c0", ]
+  o_res_single <- pk.nca(PKNCAdata(o_conc_ss, o_dose, intervals = iv_single))
+  res_single_req <- as.data.frame(o_res_single, filter_requested = TRUE)
+  c0_single <- res_single_req[res_single_req$PPTESTCD == "c0", ]
   expect_equal(c0_single$PPORRES, expected_c0)
   expect_true(is.na(c0_single$impute))
+  res_single_all <- as.data.frame(o_res_single)
+  expect_true(all(res_single_all$PPORRES[res_single_all$PPTESTCD == "c0"] == expected_c0))
 })
 
 test_that("steady-state interval table selects multiple-dose MRT and Vss on the interval AUC basis", {
@@ -1159,4 +1219,171 @@ test_that("steady-state interval table selects multiple-dose MRT and Vss on the 
     pknca_interval_table(0, 24, dosing = "multiple", tier = "all")
   )
   expect_false(any(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% mult_obs))
+})
+
+test_that("IV bolus default pk.nca() uses C0-back-extrapolated AUC and CL while infusion keeps plain family", {
+  d <- data.frame(
+    id = 1,
+    time = c(0.25, 0.5, 1, 2, 4, 8),
+    conc = c(80, 64, 41, 17, 3.4, 0.7)
+  )
+  cc <- PKNCAconc(d, conc ~ time | id)
+
+  # IV bolus (duration = 0): default intervals request aucivlast / cl.iv.inf.obs,
+  # not plain auclast / cl.inf.obs
+  dd_bolus <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+  dat_bolus <- PKNCAdata(cc, dd_bolus)
+  bolus_params <- params_of_all(dat_bolus$intervals)
+  expect_true(all(c("aucivlast", "aucivinf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs", "c0") %in% bolus_params))
+  expect_false(any(c("auclast", "aucinf.obs", "cl.inf.obs") %in% bolus_params))
+
+  o_res_bolus <- pk.nca(dat_bolus)
+  res_bolus <- as.data.frame(o_res_bolus)
+  res_bolus_req <- as.data.frame(o_res_bolus, filter_requested = TRUE)
+  expect_false(any(c("auclast", "aucinf.obs", "cl.inf.obs") %in% res_bolus_req$PPTESTCD))
+  val_bolus <- stats::setNames(res_bolus_req$PPORRES, res_bolus_req$PPTESTCD)
+  lambda_z_bolus <- res_bolus$PPORRES[res_bolus$PPTESTCD == "lambda.z"]
+
+  # Exact expected value: log-linear back-extrapolated C0 segment [0, 0.25] plus
+  # lin-up/log-down trapezoids over the observed samples [0.25, 8]
+  c0_expected <- exp(log(80) - (log(64) - log(80)) / (0.5 - 0.25) * 0.25)
+  seg0 <- (c0_expected - 80) / log(c0_expected / 80) * 0.25
+  obs_segs <- (d$conc[-nrow(d)] - d$conc[-1]) /
+    log(d$conc[-nrow(d)] / d$conc[-1]) * diff(d$time)
+  expected_aucivlast <- seg0 + sum(obs_segs)
+  expected_aucivinf_obs <- expected_aucivlast + 0.7 / lambda_z_bolus
+  expected_cl_iv <- 100 / expected_aucivinf_obs
+
+  expect_equal(val_bolus[["c0"]], c0_expected, tolerance = 1e-6)
+  expect_equal(val_bolus[["aucivlast"]], expected_aucivlast, tolerance = 1e-6)
+  expect_equal(val_bolus[["aucivlast"]], 117.1528, tolerance = 1e-3)
+  expect_equal(val_bolus[["cl.iv.inf.obs"]], expected_cl_iv, tolerance = 1e-6)
+  expect_equal(val_bolus[["cl.iv.inf.obs"]], 0.845, tolerance = 1e-3)
+
+  # Same data as an IV infusion (duration = 1): keeps plain auclast / cl.inf.obs
+  dd_inf <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 1
+  )
+  dat_inf <- PKNCAdata(cc, dd_inf)
+  inf_params <- params_of_all(dat_inf$intervals)
+  expect_true(all(c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs", "ceoi") %in% inf_params))
+  expect_false(any(c("aucivlast", "aucivinf.obs", "cl.iv.inf.obs", "c0") %in% inf_params))
+  res_inf <- as.data.frame(pk.nca(dat_inf))
+  val_inf <- stats::setNames(res_inf$PPORRES, res_inf$PPTESTCD)
+  expect_equal(val_inf[["auclast"]], 0.5 * 0.25 * 80 + sum(obs_segs), tolerance = 1e-6)
+  expect_equal(val_inf[["cl.inf.obs"]], 100 / val_inf[["aucinf.obs"]], tolerance = 1e-6)
+})
+
+test_that("pknca_interval_table() returns exact AUC/CL/Vz sets for route = 'iv_bolus' across dosings", {
+  # Exact AUC, CL, and Vz parameter names at common and all tiers
+  expected_common <- list(
+    single = c("aucivlast", "aucivinf.obs", "cl.iv.inf.obs"),
+    first_dose = "aucivint.inf.obs",
+    multiple = "aucivint.inf.obs",
+    steady_state = c("aucivint.inf.obs", "cl.ivint.inf.obs")
+  )
+  expected_all <- list(
+    single = c("aucivlast", "aucivinf.obs", "cl.iv.last", "cl.iv.inf.obs", "vz.iv.last", "vz.iv.inf.obs"),
+    first_dose = c("aucivint.last", "aucivint.inf.obs"),
+    multiple = c("aucivint.last", "aucivint.inf.obs"),
+    steady_state = c(
+      "aucivint.last", "aucivint.inf.obs",
+      "cl.ivint.last", "cl.ivint.inf.obs",
+      "vz.ivint.last", "vz.ivint.inf.obs"
+    )
+  )
+  for (dosing in pknca_dosing()) {
+    common_params <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = "iv_bolus"))
+    common_mask <- grepl("^(auc|cl\\.|vz\\.)", common_params) & !grepl("above|pext|pbext", common_params)
+    expect_setequal(common_params[common_mask], expected_common[[dosing]])
+
+    all_params <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = "iv_bolus", tier = "all"))
+    all_mask <- grepl("^(auc|cl\\.|vz\\.)", all_params) & !grepl("above|pext|pbext", all_params)
+    expect_setequal(all_params[all_mask], expected_all[[dosing]])
+  }
+
+  # Plain parameters are still reachable via include =
+  with_plain <- pknca_interval_table(
+    0, 24, dosing = "single", route = "iv_bolus",
+    include = c("auclast", "cl.inf.obs")
+  )
+  expect_true(all(c("auclast", "cl.inf.obs", "aucivlast", "cl.iv.inf.obs") %in% params_of_all(with_plain)))
+})
+
+test_that("sparse IV bolus intervals with start_conc0 calculate C0-back-extrapolated parameters", {
+  d_sp <- data.frame(
+    id = rep(1:3, each = 6),
+    time = rep(c(0.25, 0.5, 1, 2, 4, 8), 3),
+    conc = c(
+      80, 64, 41, 17, 3.4, 0.7,
+      82, 62, 40, 18, 3.2, 0.8,
+      78, 66, 42, 16, 3.6, 0.6
+    )
+  )
+  cc_sp <- PKNCAconc(d_sp, conc ~ time | id, sparse = TRUE)
+  dd_sp <- PKNCAdose(
+    data.frame(id = 1:3, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+  dat_sp <- PKNCAdata(cc_sp, dd_sp)
+  expect_equal(
+    as.data.frame(dat_sp$intervals),
+    pknca_interval_table(0, Inf, dosing = "single", route = "iv_bolus", sparse = TRUE),
+    ignore_attr = "row.names"
+  )
+  expect_equal(dat_sp$intervals$impute, c(NA_character_, "start_conc0"))
+  res_sp <- as.data.frame(suppressMessages(pk.nca(dat_sp)))
+  val_sp <- stats::setNames(res_sp$PPORRES, res_sp$PPTESTCD)
+  expect_equal(val_sp[["c0"]], 100, tolerance = 1e-6)
+  expect_false(is.na(val_sp[["aucivlast"]]))
+  expect_false(is.na(val_sp[["aucivlast_se"]]))
+  expect_false(is.na(val_sp[["aucivinf.obs"]]))
+  expect_false(is.na(val_sp[["aucivinf.obs_se"]]))
+  expect_false(is.na(val_sp[["aucivpbext.inf.obs"]]))
+  expect_equal(val_sp[["cl.iv.inf.obs"]], 100 / val_sp[["aucivinf.obs"]], tolerance = 1e-6)
+})
+
+test_that("context_auc_basis() switches roots by route, dosing, auc_type, and clast_type", {
+  expect_equal(
+    context_auc_basis("single", "obs", "last", "iv_bolus"),
+    c("aucivlast", "aucivinf.obs", "aumcivlast", "aumcivinf.obs")
+  )
+  expect_equal(
+    context_auc_basis("single", "pred", "all", "iv_bolus"),
+    c("aucivall", "aucivinf.pred", "aumcivall", "aumcivinf.pred")
+  )
+  for (dosing in c("first_dose", "multiple", "steady_state")) {
+    expect_equal(
+      context_auc_basis(dosing, "obs", "last", "iv_bolus"),
+      c("aucivint.last", "aucivint.inf.obs", "aumcivint.last", "aumcivint.inf.obs"),
+      info = dosing
+    )
+    expect_equal(
+      context_auc_basis(dosing, "pred", "all", "iv_bolus"),
+      c("aucivint.all", "aucivint.inf.pred", "aumcivint.all", "aumcivint.inf.pred"),
+      info = dosing
+    )
+  }
+  for (r in c("extravascular", "iv_infusion", "iv_continuous_infusion")) {
+    expect_equal(
+      context_auc_basis("single", "obs", "last", r),
+      c("auclast", "aucinf.obs", "aumclast", "aumcinf.obs"),
+      info = r
+    )
+    expect_equal(
+      context_auc_basis("steady_state", "obs", "last", r),
+      c("aucint.last", "aucint.inf.obs", "aumcint.last", "aumcint.inf.obs"),
+      info = r
+    )
+  }
 })

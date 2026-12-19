@@ -247,10 +247,15 @@ test_that("choose.auc.intervals builds the single-dose interval from the builder
     choose.auc.intervals(c(0, 0.25, 0.5, 1, 2, 7), 0),
     pknca_interval_table(0, Inf, dosing="single")
   )
-  # The route comes through to the parameters:  a bolus is back-extrapolated
-  # c0 is split onto its own row because it must not come from the imputed
-  # concentration at the start of the interval
-  expect_true(any(choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, route="iv_bolus")$c0))
+  # The route comes through to the parameters:  a bolus uses the
+  # C0-back-extrapolated family and splits c0 onto its own unimputed row
+  ret_bolus <- choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, route="iv_bolus")
+  expect_equal(ret_bolus, pknca_interval_table(0, Inf, dosing="single", route="iv_bolus"))
+  expect_true(any(ret_bolus$c0))
+  expect_true(any(ret_bolus$aucivlast))
+  expect_true(any(ret_bolus$cl.iv.inf.obs))
+  expect_false(any(ret_bolus$auclast))
+  expect_false(any(ret_bolus$cl.inf.obs))
   expect_false(any(choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, route="extravascular")$c0))
   # A sparse single dose imputes only a zero, which the sparse estimators accept
   expect_equal(
@@ -383,6 +388,46 @@ test_that("choose.auc.intervals gives the parameters for each kind of interval",
     pknca_interval_table(144, 168, dosing="steady_state"),
     ignore_attr="row.names"
   )
+})
+
+test_that("choose.auc.intervals agrees with pknca_interval_table for route = 'iv_bolus'", {
+  # Repeated daily dosing with dense profiles on Day 1, Day 2, and Day 7
+  dense <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  conc <- sort(unique(c(dense, 24 + dense, 72, 96, 120, 144 + dense, 144 + c(48, 72))))
+  ret <- choose.auc.intervals(conc, seq(0, 144, by=24), route="iv_bolus")
+  expect_equal(
+    ret[ret$start == 0 & ret$end == 24, , drop=FALSE],
+    pknca_interval_table(0, 24, dosing="first_dose", route="iv_bolus"),
+    ignore_attr="row.names"
+  )
+  expect_equal(
+    ret[ret$start == 24 & ret$end == 48, , drop=FALSE],
+    pknca_interval_table(24, 48, dosing="multiple", route="iv_bolus"),
+    ignore_attr="row.names"
+  )
+  expect_equal(
+    ret[ret$start == 144 & ret$end == 168, , drop=FALSE],
+    pknca_interval_table(144, 168, dosing="steady_state", route="iv_bolus"),
+    ignore_attr="row.names"
+  )
+  expect_false(any(ret$aucint.inf.obs))
+  expect_false(any(ret$cl.int.inf.obs))
+  expect_true(any(ret$aucivint.inf.obs))
+  expect_true(any(ret$cl.ivint.inf.obs))
+
+  # Sparse IV bolus agrees with pknca_interval_table(..., sparse = TRUE)
+  ret_sp <- choose.auc.intervals(conc, seq(0, 144, by=24), route="iv_bolus", sparse=TRUE)
+  expect_equal(
+    ret_sp[ret_sp$start == 0 & ret_sp$end == 24, , drop=FALSE],
+    pknca_interval_table(0, 24, dosing="first_dose", route="iv_bolus", sparse=TRUE),
+    ignore_attr="row.names"
+  )
+  expect_equal(
+    ret_sp[ret_sp$start == 144 & ret_sp$end == 168, setdiff(names(ret_sp), "impute"), drop=FALSE],
+    pknca_interval_table(144, 168, dosing="steady_state", route="iv_bolus", sparse=TRUE),
+    ignore_attr="row.names"
+  )
+  expect_true(all(is.na(ret_sp$impute[ret_sp$start == 144 & ret_sp$end == 168])))
 })
 
 test_that("choose.auc.intervals matches sample times within a tolerance", {
