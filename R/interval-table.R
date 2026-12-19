@@ -419,8 +419,8 @@ resolve_selection <- function(x, available, arg_name) {
 #'   multiple, or steady-state dose uses the AUCint family, which interpolates
 #'   at both interval boundaries.  An IV bolus (`route = "iv_bolus"`) uses the
 #'   C0-back-extrapolated family (`aucivlast`, `aucivinf.obs`, `aucivint.*`,
-#'   `cl.iv.*`, `cl.ivint.*`, `aucivpbext.*`), while infusions and
-#'   extravascular routes use the plain family.  The clearance, volume, and
+#'   `cl.iv.*`, `cl.ivint.*`, `aucivpext.*`, `aucivpbext.*`), while infusions
+#'   and extravascular routes use the plain family.  The clearance, volume, and
 #'   mean residence time that follow from that AUC are chosen to match.
 #'
 #'   An interval that ends at infinity gets no parameter that needs a finite

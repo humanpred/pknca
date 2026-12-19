@@ -1,17 +1,12 @@
 # A few common-tier parameters have no CDISC PKPARMCD equivalent at all (a
-# sample count, a clearance based on an interval AUC extrapolated to infinity,
-# and the C0-back-extrapolated IV bolus parameter codes -- CDISC assigns no
-# separate PP parameter codes to these).  See the comments at their
-# add.interval.col() registrations.  Listed here explicitly so a *new*
+# sample count and clearances based on an interval AUC extrapolated to
+# infinity -- CDISC assigns no PP parameter codes to these).  See the comments
+# at their add.interval.col() registrations.  Listed here explicitly so a *new*
 # common-tier parameter without a valid CT mapping fails the test below instead
 # of being silently accepted.
 known_cdisc_gap_common <- c(
   "count.conc",
   "cl.int.inf.obs",
-  "aucivlast",
-  "aucivinf.obs",
-  "aucivint.inf.obs",
-  "cl.iv.inf.obs",
   "cl.ivint.inf.obs"
 )
 
@@ -126,4 +121,58 @@ test_that("pknca_cdisc_codes()'s in_ct is NA with a message when cdiscdata is un
     class = "pknca_message_cdiscdata_unavailable"
   )
   expect_equal(ret, c(NA, NA))
+})
+
+test_that("out_format = 'cdisc' maps default IV bolus parameters to plain CDISC codes", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0.25, 0.5, 1, 2, 4, 8),
+    conc = c(80, 64, 41, 17, 3.4, 0.7)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0)
+  o_res <- pk.nca(PKNCAdata(o_conc, o_dose))
+  cdisc_req <- as.data.frame(o_res, filter_requested = TRUE, out_format = "cdisc")
+
+  idx <- match(
+    c("aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs"),
+    cdisc_req$pknca_parameter
+  )
+  expect_false(anyNA(idx))
+  expect_equal(
+    cdisc_req$PPTESTCD[idx],
+    c("AUCLST", "AUCIFO", "AUCPEO", "AUCPBEO", "CLO")
+  )
+  expect_equal(
+    cdisc_req$PPTEST[idx],
+    c(
+      "AUC to Last Nonzero Conc",
+      "AUC Infinity Obs",
+      "AUC %Extrapolation Obs",
+      "AUC %Back Extrapolation Obs",
+      "Total CL Obs"
+    )
+  )
+
+  # Uncommon C0-back-extrapolated counterparts share plain CDISC codes too
+  codes <- pknca_cdisc_codes()
+  expected_codes <- data.frame(
+    parameter = c(
+      "aucivall", "aucivinf.pred", "aucivpext.inf.pred", "cl.iv.inf.pred",
+      "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred"
+    ),
+    pptestcd_cdisc = c(
+      "AUCALL", "AUCIFP", "AUCPEP", "CLP",
+      "AUCINT", "AUCINT", "AUCINT", "AUCINT"
+    ),
+    pptest_cdisc = c(
+      "AUC All", "AUC Infinity Pred", "AUC %Extrapolation Pred", "Total CL Pred",
+      "AUC from T1 to T2", "AUC from T1 to T2", "AUC from T1 to T2", "AUC from T1 to T2"
+    ),
+    stringsAsFactors = FALSE
+  )
+  matched <- codes[match(expected_codes$parameter, codes$parameter), ]
+  expect_equal(matched$pptestcd_cdisc, expected_codes$pptestcd_cdisc)
+  expect_equal(matched$pptest_cdisc, expected_codes$pptest_cdisc)
 })

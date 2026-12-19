@@ -87,7 +87,8 @@ test_that("the common tier is exactly the reviewed set", {
       "cmax", "tmax", "ctrough", "count.conc",
       # Exposure
       "auclast", "aucinf.obs", "aucint.inf.obs", "aucpext.inf.obs",
-      "aucivlast", "aucivinf.obs", "aucivint.inf.obs", "aucivpbext.inf.obs",
+      "aucivlast", "aucivinf.obs", "aucivint.inf.obs",
+      "aucivpext.inf.obs", "aucivpbext.inf.obs",
       # Terminal phase
       "half.life",
       # Disposition
@@ -450,6 +451,8 @@ test_that("back-extrapolation to c0 is bolus-only", {
   all_iv <- "iv_bolus,iv_infusion,iv_continuous_infusion"
   expect_equal(pknca_parameter_table("c0")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("aucivinf.obs")$route, "iv_bolus")
+  expect_equal(pknca_parameter_table("aucivpext.inf.obs")$route, "iv_bolus")
+  expect_equal(pknca_parameter_table("aucivpext.inf.pred")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("cl.iv.inf.obs")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("vz.iv.inf.obs")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("mrt.ivint.all")$route, "iv_bolus")
@@ -564,7 +567,7 @@ test_that("the bolus-only set is exactly what back-extrapolation reaches", {
     intersect(unique(unlist(lapply(seeds, get.parameter.deps))), names(classification$route))
   expect_equal(sort(bolus_only), sort(from_back_extrapolation))
   bolus_only_current <- setdiff(bolus_only, names(parameter_renames()))
-  expect_length(bolus_only_current, 107L)
+  expect_length(bolus_only_current, 109L)
   # 15 of them are the ratios, and 15 the metabolite ratios, of the others that
   # have one
   expect_equal(

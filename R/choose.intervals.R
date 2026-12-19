@@ -392,10 +392,10 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'         `tmax`, `count.conc`, `half.life`, `aucinf.obs`, `aucpext.inf.obs`,
 #'         and `cl.inf.obs`, plus `ceoi` for an IV infusion; for an IV bolus,
 #'         the C0-back-extrapolated counterparts `aucivlast`, `aucivinf.obs`,
-#'         `aucivpbext.inf.obs`, and `cl.iv.inf.obs`, plus `c0` on its own row
-#'         with no imputation whenever the interval carries imputation; imputed
-#'         with `"start_predose_conc0"`, or `"start_conc0"` when
-#'         `sparse = TRUE`).
+#'         `aucivpext.inf.obs`, `aucivpbext.inf.obs`, and `cl.iv.inf.obs`, plus
+#'         `c0` on its own row with no imputation whenever the interval carries
+#'         imputation; imputed with `"start_predose_conc0"`, or `"start_conc0"`
+#'         when `sparse = TRUE`).
 #'   \item If more than one dose is administered, an interval is generated
 #'         between any two consecutive doses that have samples at both dose
 #'         times and at least one sample between them.  It is a dosing interval
