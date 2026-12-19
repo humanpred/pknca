@@ -525,7 +525,7 @@ test_that("classify_routes() handles empty, single-parameter, and custom registr
     values = c(FALSE, TRUE),
     unit_type = "time",
     pretty_name = "Test C0 duration",
-    desc = "Test parameter descending from c0 that also needs dose duration",
+    desc = "Test: from c0, needs a dose duration",
     formalsmap = list(auc = "aucivall", aumc = "aumcivall"),
     depends = c("aucivall", "aumcivall")
   )
@@ -535,7 +535,7 @@ test_that("classify_routes() handles empty, single-parameter, and custom registr
     values = c(FALSE, TRUE),
     unit_type = "time",
     pretty_name = "Test C0 declared",
-    desc = "Test parameter descending from c0 with a declared route",
+    desc = "Test: from c0, declared route",
     formalsmap = list(auc = "aucivall", aumc = "aumcivall"),
     depends = c("aucivall", "aumcivall"),
     selection = list(route = "iv_infusion")
