@@ -15,7 +15,8 @@ pk.calc.c0(
   time,
   time.dose = 0,
   method = c("c0_above_c1", "logslope", "c1", "cmin", "set0"),
-  check = TRUE
+  check = TRUE,
+  options = list()
 )
 
 pk.calc.c0.method.logslope(conc, time, time.dose = 0, check = TRUE)
@@ -40,6 +41,9 @@ pk.calc.c0.method.cmin(conc, time, time.dose = 0, check = TRUE)
 \item{method}{The order of methods to test (see details)}
 
 \item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
+
+\item{options}{List of changes to the default PKNCA options (see
+\code{PKNCA.options()})}
 }
 \value{
 The estimated concentration at time 0.  With more than one
@@ -67,6 +71,12 @@ whatever the concentrations after it.  It is not in the default order.}
 \item{\code{cmin}}{Set c0 to cmin during the interval.  This method should usually be used for multiple-dose oral data and IV infusion data.}
 \item{\code{set0}}{Set c0 to zero (regardless of any other data).  This method should usually be used first for single-dose oral data.}
 }
+
+The methods see the concentrations after the BLQ and missing-value rules
+(\code{conc.blq} and \code{conc.na} of \code{\link[=PKNCA.options]{PKNCA.options()}}, applied with
+\code{\link[=clean.conc.blq]{clean.conc.blq()}}), as the AUCs do:  a BLQ value just after the dose is
+dropped by the default rules rather than taken as the concentration after
+the bolus.
 
 With the default \code{method} and no measured concentration (every \code{conc} is
 \code{NA}), the result is \code{NA}:  the other methods need a measurement, and \code{set0}

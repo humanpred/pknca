@@ -231,7 +231,8 @@ sparse_pk_weighted <- function(sparse_pk) {
 #'
 #' The area starts at time 0.  Without a concentration at time 0 (measured or
 #' imputed), the result is `NA`, except for an IV bolus (`iv_bolus = TRUE`):
-#' then, and when the mean at time 0 is zero (as an imputed zero is),
+#' then, and when the mean at time 0 is zero (as an imputed zero is) or not
+#' above the next mean (a trough),
 #' \eqn{C_0} is estimated from the mean profile as [pk.calc.c0()] does
 #' (see `sparse_c0()`), and the AUC from time 0 to the first sample is added.
 #' \eqn{C_0} is a smooth function of the means, so its gradient adds to the
@@ -287,9 +288,18 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   # The area starts at time 0 (the start of the interval in pk.nca()), as for
   # the sparse AUClast
   time_first <- min(sparse_pk_attribute(sparse_pk, "time"))
-  if (iv_bolus && time_first == 0 && sparse_pk[[1]]$mean == 0) {
-    # As in pk.calc.c0(), a zero at time 0 (measured or imputed, as by
-    # start_conc0) is not C0 after an IV bolus, so C0 is back-extrapolated
+  means <- sparse_pk_attribute(sparse_pk, "mean")
+  c0_at_zero <-
+    pk.calc.c0.method.c0_above_c1(
+      conc = means, time = sparse_pk_attribute(sparse_pk, "time"),
+      time.dose = 0, check = FALSE
+    )
+  if (iv_bolus && time_first == 0 && is.na(c0_at_zero) &&
+      (length(means) > 1 || means[1] == 0)) {
+    # As in pk.calc.c0(), a mean at time 0 is C0 after an IV bolus only when
+    # it is above the next mean:  a zero (measured or imputed, as by
+    # start_conc0) or a trough is not, so C0 is back-extrapolated.  A lone
+    # nonzero mean has nothing to compare with, and is kept.
     mask_after_zero <- time > 0
     if (!any(mask_after_zero)) {
       return(na_ret)
@@ -441,7 +451,10 @@ sparse_c0 <- function(sparse_pk) {
   means <- sparse_pk_attribute(sparse_pk, "mean")
   gradient <- rep(0, length(means))
   for (method in c("logslope", "c1", "cmin", "set0")) {
-    c0 <- pk.calc.c0(conc = means, time = times, time.dose = 0, method = method, check = FALSE)
+    c0 <-
+      c0_first_method(
+        conc = means, time = times, time.dose = 0, method = method
+      )
     if (!is.na(c0)) {
       break
     }

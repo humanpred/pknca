@@ -4,6 +4,7 @@
 #' @inheritParams clean.conc.blq
 #' @param time.dose The time when dosing occurred
 #' @param method The order of methods to test (see details)
+#' @inheritParams PKNCA.choose.option
 #' @returns The estimated concentration at time 0.  With more than one
 #'   `time.dose` (more than one dose in the interval), `NA` with the reason in
 #'   its "exclude" attribute:  define one interval per dose.
@@ -27,6 +28,12 @@
 #'   \item{`set0`}{Set c0 to zero (regardless of any other data).  This method should usually be used first for single-dose oral data.}
 #' }
 #'
+#' The methods see the concentrations after the BLQ and missing-value rules
+#' (`conc.blq` and `conc.na` of [PKNCA.options()], applied with
+#' [clean.conc.blq()]), as the AUCs do:  a BLQ value just after the dose is
+#' dropped by the default rules rather than taken as the concentration after
+#' the bolus.
+#'
 #' With the default `method` and no measured concentration (every `conc` is
 #' `NA`), the result is `NA`:  the other methods need a measurement, and `set0`
 #' is not used to make up a C0.  Giving `method` explicitly with `set0` in it
@@ -36,7 +43,7 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
                        method=c(
                          "c0_above_c1", "logslope", "c1", "cmin", "set0"
                        ),
-                       check=TRUE) {
+                       check=TRUE, options = list()) {
   # Check the inputs
   if (check) {
     assert_conc_time(conc = conc, time = time)
@@ -69,7 +76,20 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
     return(structure(NA_real_, exclude = "All concentrations are missing"))
   }
   method <- match.arg(method, choices = c0_methods, several.ok = TRUE)
-  # Find the value
+  # The concentrations after the BLQ and missing-value rules, as the AUCs use
+  # them, so that a BLQ value after the dose is not the concentration that the
+  # one at the dose time is compared with
+  data <-
+    clean.conc.blq(conc = conc, time = time, options = options, check = FALSE)
+  c0_first_method(
+    conc = data$conc, time = data$time, time.dose = time.dose, method = method
+  )
+}
+
+# The value of the first of `method` (pk.calc.c0() methods) that gives one, NA
+# when none does.  The concentrations are used as given:  pk.calc.c0() checks
+# and cleans them first.
+c0_first_method <- function(conc, time, time.dose, method) {
   ret <- NA
   while (is.na(ret) &&
          length(method) > 0) {

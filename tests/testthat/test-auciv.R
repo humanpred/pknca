@@ -818,6 +818,15 @@ test_that("a zero at time 0 does not become the sparse IV bolus C0", {
   expect_equal(res$PPORRES[res$PPTESTCD == "aucivlast_se"], expected$aucivlast_se)
 })
 
+test_that("a trough at time 0 below the next mean does not become the sparse IV bolus C0", {
+  # As for pk.calc.c0(), a mean at time 0 at or below the next one is the
+  # trough before the dose, so C0 is back-extrapolated as without it
+  expected <- pk.calc.aucivlast_sparse(conc = d_sparse_iv$conc, time = d_sparse_iv$time, subject = d_sparse_iv$subject)
+  d_trough <- rbind(data.frame(time = 0, conc = c(2.1, 1.9, 2.2, 1.8), subject = 101:104), d_sparse_iv)
+  result <- pk.calc.aucivlast_sparse(conc = d_trough$conc, time = d_trough$time, subject = d_trough$subject)
+  expect_equal(result, expected)
+})
+
 test_that("a sparse IV bolus with a measured time 0 uses it", {
   d_zero <- rbind(data.frame(time = 0, conc = c(12.1, 11.4, 12.8, 11.9), subject = 101:104), d_sparse_iv)
   result <- pk.calc.aucivlast_sparse(conc = d_zero$conc, time = d_zero$time, subject = d_zero$subject)
@@ -1584,4 +1593,26 @@ test_that("the IV interval AUC and AUMC agree with aucivlast and aumcivlast unde
     expect_equal(value[["aucivlast"]], expected_auc, info = current_impute)
     expect_equal(value[["aumcivint.last"]], value[["aumcivlast"]], info = current_impute)
   }
+})
+
+test_that("c0 and the IV AUCs compare the concentration at the dose time with the next one after BLQ cleaning", {
+  # The zero at 0.5 is BLQ in the middle of the profile, which the default
+  # rules drop, so 10 is compared with 30:  it is the trough, and C0 is
+  # back-extrapolated from 30 and 20 (30 * 30 / 20)
+  d_conc <- data.frame(id = 1, time = c(0, 0.5, 1, 2), conc = c(10, 0, 30, 20))
+  d_dose <- data.frame(id = 1, time = 0, dose = 1)
+  res <-
+    as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0),
+      intervals =
+        data.frame(
+          start = 0, end = 2, c0 = TRUE, aucivlast = TRUE, aucivint.last = TRUE,
+          aumcivlast = TRUE, aumcivint.last = TRUE
+        )
+    )))
+  value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  expect_equal(value[["c0"]], 45)
+  expect_equal(value[["aucivint.last"]], value[["aucivlast"]])
+  expect_equal(value[["aumcivint.last"]], value[["aumcivlast"]])
 })

@@ -248,3 +248,19 @@ test_that("pk.calc.c0 takes a concentration at the dose time as C0 only when it 
     regexp = "should be one of"
   )
 })
+
+test_that("pk.calc.c0 applies the BLQ and missing-value rules before its methods", {
+  # The BLQ zero after the dose is dropped by the default rule for BLQ values in
+  # the middle of the profile, so 10 is compared with 30
+  expect_equal(pk.calc.c0(c(10, 0, 30, 20), c(0, 0.5, 1, 2)), 45)
+  # Keeping BLQ values in the middle, 10 is above the zero after it
+  expect_equal(
+    pk.calc.c0(
+      c(10, 0, 30, 20), c(0, 0.5, 1, 2),
+      options = list(conc.blq = list(first = "keep", middle = "keep", last = "keep"))
+    ),
+    10
+  )
+  # A missing concentration after the dose is skipped
+  expect_equal(pk.calc.c0(c(2, NA, 80, 64), c(0, 0.1, 0.25, 0.5)), 100)
+})

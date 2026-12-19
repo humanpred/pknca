@@ -18,8 +18,9 @@ baseline concentration needed to integrate an area from the start of the
 interval—the carried-forward predose trough (`start_predose`), the interval
 minimum (`start_cmin`), or zero (`start_conc0`).  None of those imputed start
 points is an observation of the post-bolus concentration `c0`.  Passing an
-imputed start point into `pk.calc.c0()` causes its first method (`c0`) to
-return the imputed trough or minimum instead of back-extrapolating from the
+imputed start point into `pk.calc.c0()` lets its methods that read the
+concentration at the dose time (`c0_above_c1`, or `c0` when named) return the
+imputed trough or minimum instead of back-extrapolating from the
 post-dose samples, corrupting `c0` and every IV bolus parameter that depends
 on it (`auciv*`, `aumciv*`, `cl.iv.*`, `vz.iv.*`, `mrt.iv.*`, `vss.iv.*`).
 
@@ -56,15 +57,15 @@ interval forms (`aucivint.*`, `aumcivint.*`) calculate their C0 with
   `c0`.
 - **Interval AUCs with C0 back-extrapolated (`aucivint.*`, `aumcivint.*`).**
   They calculate C0 themselves, from the group's data, and combine it with the
-  imputed interval AUC.  `pk.calc.auxciv.int()` reads the group's
-  concentrations before imputation (the `"conc.group.measured"` and
-  `"time.group.measured"` sources) to decide whether the concentration at the
-  start is a measured C0:  only a nonzero concentration measured at the start
-  of a first dose is.  Otherwise C0 is back-extrapolated from the
-  concentrations after the start, which imputation does not set.  The segment
+  imputed interval AUC.  `pk.calc.auxciv.int()` calculates C0 with
+  `pk.calc.c0()` from the group's concentrations before imputation (the
+  `"conc.group.measured"` and `"time.group.measured"` sources), from the start
+  to the end of the interval or the next dose, as `c0` is calculated:  a
+  nonzero concentration measured at the start is C0 when it is above the next
+  one, and C0 is back-extrapolated otherwise.  The segment
   of the imputed AUC that C0 replaces is still taken from the imputed data, so
   that the two cancel.
 - **Unimputed intervals.**  When an interval has no imputation, `c0` is
-  calculated directly from the interval's data as before; a nonzero
-  concentration actually measured at the dose time in the unimputed data is
-  still returned by `pk.calc.c0()`.
+  calculated directly from the interval's data; a nonzero concentration
+  measured at the dose time is returned by `pk.calc.c0()` when it is above the
+  next one (see "A concentration measured at the dose time" above).
