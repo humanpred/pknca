@@ -198,7 +198,8 @@ test_that("add.interval.col", {
       formula=NULL,
       formula_note=NULL,
       tier="uncommon",
-      selection=list()
+      selection=list(),
+      by_route=list()
     )
   )
   expect_equal(
@@ -222,7 +223,8 @@ test_that("add.interval.col", {
       formula=NULL,
       formula_note=NULL,
       tier="uncommon",
-      selection=list()
+      selection=list(),
+      by_route=list()
     )
   )
   expect_equal(
@@ -246,7 +248,8 @@ test_that("add.interval.col", {
       formula=NULL,
       formula_note=NULL,
       tier="uncommon",
-      selection=list()
+      selection=list(),
+      by_route=list()
     )
   )
 })
@@ -688,4 +691,190 @@ test_that("add.interval.col drops the values cached from the registry", {
     pretty_name = "test", desc = "test"
   )
   expect_false(exists("interval.cols_derived", envir = PKNCA:::.PKNCAEnv, inherits = FALSE))
+})
+
+test_that("add.interval.col validates by_route with classed errors", {
+  local_interval_cols()
+  # Wrong type or unnamed/duplicate route names
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test", by_route = 1
+    ),
+    class = "pknca_error_by_route_not_list"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test", by_route = list(list(depends = "auclast"))
+    ),
+    class = "pknca_error_by_route_not_list"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv_bolus = list(), iv_bolus = list())
+    ),
+    class = "pknca_error_by_route_not_list"
+  )
+  # Sparse-only parameter and FUN = NA parameter
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = NA, FUN_sparse = "mean",
+      unit_type = "conc", pretty_name = "test",
+      by_route = list(iv_bolus = list(depends = "cmax"))
+    ),
+    class = "pknca_error_by_route_sparse_only"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = NA, unit_type = "conc",
+      pretty_name = "test",
+      by_route = list(iv_bolus = list(depends = "cmax"))
+    ),
+    class = "pknca_error_by_route_with_na_fun"
+  )
+  # Empty by_route is allowed when FUN is NA or sparse-only
+  expect_no_error(
+    add.interval.col(
+      name = "pknca_test_br_empty", FUN = NA, FUN_sparse = "mean",
+      unit_type = "conc", pretty_name = "test", by_route = list()
+    )
+  )
+  # Unknown route name
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(oral = list(depends = "auclast"))
+    ),
+    class = "pknca_error_by_route_unknown_route"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv = list(depends = "aucivlast"))
+    ),
+    class = "pknca_error_by_route_unknown_route"
+  )
+  # Route entry wrong type or unnamed
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv_bolus = "aucivlast")
+    ),
+    class = "pknca_error_by_route_entry_not_list"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv_bolus = list("aucivlast"))
+    ),
+    class = "pknca_error_by_route_entry_not_list"
+  )
+  # Unknown element in route entry
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv_bolus = list(FUN = "mean"))
+    ),
+    class = "pknca_error_by_route_unknown_element"
+  )
+  # Invalid formalsmap inside by_route
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv_bolus = list(formalsmap = "aucivlast"))
+    ),
+    class = "pknca_error_by_route_formalsmap_invalid"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv_bolus = list(formalsmap = list("aucivlast")))
+    ),
+    class = "pknca_error_by_route_formalsmap_invalid"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv_bolus = list(formalsmap = list(not_a_formal = "aucivlast")))
+    ),
+    class = "pknca_error_formalsmap_invalid_names"
+  )
+  # pknca_ref() is refused inside by_route formalsmap
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(
+        iv_bolus = list(formalsmap = list(auc = pknca_ref("aucivlast")))
+      )
+    ),
+    class = "pknca_error_by_route_pknca_ref"
+  )
+  # Invalid depends inside by_route
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv_bolus = list(depends = 1))
+    ),
+    class = "pknca_error_by_route_depends_invalid"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv_bolus = list(depends = NA_character_))
+    ),
+    class = "pknca_error_by_route_depends_invalid"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      pretty_name = "test",
+      by_route = list(iv_bolus = list(depends = ""))
+    ),
+    class = "pknca_error_by_route_depends_invalid"
+  )
+  # Valid registration stores by_route and keeps unspecified fields from default
+  add.interval.col(
+    name = "pknca_test_br_ok",
+    FUN = "pk.calc.cl",
+    unit_type = "clearance",
+    pretty_name = "test",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast",
+    by_route = list(
+      iv_bolus = list(formalsmap = list(auc = "aucivlast"), depends = "aucivlast"),
+      iv_infusion = list(formalsmap = list(auc = "aucall")),
+      extravascular = list(depends = NULL)
+    )
+  )
+  stored <- get.interval.cols()[["pknca_test_br_ok"]]
+  expect_equal(
+    stored$by_route$iv_bolus,
+    list(formalsmap = list(auc = "aucivlast"), depends = "aucivlast")
+  )
+  expect_equal(PKNCA:::spec_depends_for_route(stored, "iv_bolus"), "aucivlast")
+  expect_equal(PKNCA:::spec_depends_for_route(stored, "iv_infusion"), "auclast")
+  expect_null(PKNCA:::spec_depends_for_route(stored, "extravascular"))
+  expect_equal(
+    PKNCA:::spec_formalsmap_for_route(stored, "iv_infusion"),
+    list(auc = "aucall")
+  )
+  expect_equal(
+    PKNCA:::spec_formalsmap_for_route(stored, "extravascular"),
+    list(auc = "auclast")
+  )
+  expect_setequal(PKNCA:::spec_all_depends(stored), c("auclast", "aucivlast"))
 })

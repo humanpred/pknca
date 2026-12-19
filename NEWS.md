@@ -574,6 +574,10 @@ analysis that relied on the generated intervals:
 
 `auto.interval.method = "legacy"` restores all three.
 
+* An IV infusion whose duration lasts at least through the last concentration
+  sample of its interval (`dose time + duration >= last sample time`) gets the
+  continuous-infusion parameters (no `ceoi`), while a shorter infusion gets the
+  infusion parameters (with `ceoi`).
 * `choose.auc.intervals()` matches sample times to interval boundaries within a
   tolerance rather than exactly.  A sample drawn a little before its nominal
   time, such as a trough at 167.5 hours or a predose sample at -0.05 hours, now
@@ -830,6 +834,13 @@ analysis that relied on the generated intervals:
   record (@billdenney).
 
 ## New features
+
+* `add.interval.col()` gained a `by_route` argument to supply route-specific
+  `formalsmap` and `depends` overrides keyed by route class from
+  `pknca_routes()`.  `pk.nca()`, `pknca_interval_table()`, route
+  classification, and interval consistency checks resolve each parameter's
+  inputs for the interval's route, so only the dependencies needed for that
+  route are calculated and reported.
 
 * New parameters `aucivpext.inf.obs` (common tier) and `aucivpext.inf.pred`
   give the percent of the AUC extrapolated after Tlast for an IV bolus, on

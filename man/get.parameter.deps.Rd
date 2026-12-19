@@ -35,6 +35,12 @@ The leaves are the data the calculation reads (\code{"conc"}, \code{"time"},
 arguments of the calculation functions, such as \code{"options"}, \code{"check"},
 and \code{"manually.selected.points"}.
 
+For a parameter registered with route-specific inputs (the \code{by_route}
+argument of \code{\link[=add.interval.col]{add.interval.col()}}), both directions take the union over
+every route:  with \code{recursive = FALSE}, a parameter that depends on \code{x}
+for any route is included, and with \code{recursive = TRUE}, every input used
+on any route is included.
+
 Both directions follow \code{depends}, which links parameters calculated in
 the same interval.  A secondary parameter that reads \code{x} from another
 interval through \code{\link[=pknca_ref]{pknca_ref()}} (such as \code{clr.inf.obs} reading the plasma

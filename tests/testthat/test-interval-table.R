@@ -1407,3 +1407,89 @@ test_that("context_auc_basis() switches roots by route, dosing, auc_type, and cl
     )
   }
 })
+
+pknca_test_tbl_by_route <- function(auc) {
+  auc * 2
+}
+
+test_that("pknca_interval_table() selects by_route parameters using the table's route", {
+  local_interval_cols()
+  base_bolus_last <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "last")
+  )
+  base_bolus_all <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "all")
+  )
+  base_inf_last <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "last")
+  )
+  base_inf_all <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "all")
+  )
+
+  assign("pknca_test_tbl_by_route", pknca_test_tbl_by_route, envir = globalenv())
+  withr::defer(rm("pknca_test_tbl_by_route", envir = globalenv()))
+
+  # Uses auclast on non-bolus routes and aucivlast on iv_bolus
+  add.interval.col(
+    "pknca_test_tbl_br_auc",
+    FUN = "pknca_test_tbl_by_route",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test table route AUC",
+    desc = "Test table route AUC",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast",
+    selection = list(concept = "auc"),
+    by_route = list(
+      iv_bolus = list(
+        formalsmap = list(auc = "aucivlast"),
+        depends = "aucivlast"
+      )
+    )
+  )
+  # Uses cmax (no AUC) on non-bolus routes and aucivlast on iv_bolus
+  add.interval.col(
+    "pknca_test_tbl_br_cmax",
+    FUN = "pknca_test_tbl_by_route",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test table route Cmax",
+    desc = "Test table route Cmax",
+    formalsmap = list(auc = "cmax"),
+    depends = "cmax",
+    selection = list(concept = "peak_conc"),
+    by_route = list(
+      iv_bolus = list(
+        formalsmap = list(auc = "aucivlast"),
+        depends = "aucivlast"
+      )
+    )
+  )
+
+  # Offered on both iv_bolus and iv_infusion when auc_type = "last", not "all";
+  # pknca_test_tbl_br_cmax is not AUC-basis-dependent on non-bolus routes so it
+  # stays offered on iv_infusion even with auc_type = "all".
+  bolus_last <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "last")
+  )
+  bolus_all <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "all")
+  )
+  inf_last <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "last")
+  )
+  inf_all <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "all")
+  )
+  expect_setequal(
+    bolus_last,
+    c(base_bolus_last, "pknca_test_tbl_br_auc", "pknca_test_tbl_br_cmax")
+  )
+  expect_setequal(bolus_all, base_bolus_all)
+  expect_setequal(
+    inf_last,
+    c(base_inf_last, "pknca_test_tbl_br_auc", "pknca_test_tbl_br_cmax")
+  )
+  expect_setequal(inf_all, c(base_inf_all, "pknca_test_tbl_br_cmax"))
+})

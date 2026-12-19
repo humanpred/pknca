@@ -37,18 +37,31 @@ context_auc_basis <- function(dosing, clast_type, auc_type = "last",
 
 # What each AUC root is the basis for, cached because walking the dependency
 # graph for every root is too slow to redo per interval.  Dropped when the
-# registry changes, alongside the classification; the recorded parameter names
-# additionally invalidate it when a registry is restored by assigning a saved
-# copy, which bypasses add.interval.col().
-auc_basis_families <- function() {
-  key <- names(get.interval.cols())
+# registry changes, alongside the classification; recording the registry object
+# invalidates it when a saved copy is restored directly.
+auc_basis_families <- function(route = NULL) {
+  if (!is.null(route)) {
+    route <- match.arg(route, choices = pknca_routes())
+  }
+  all_intervals <- get.interval.cols()
+  route_key <- route %||% ".all"
   cached <- get0("auc_basis_families", envir = .PKNCAEnv)
-  if (!is.null(cached) && identical(cached$key, key)) {
-    return(cached$value)
+  if (!is.null(cached) && identical(cached$registry, all_intervals)) {
+    hit <- cached$by_route[[route_key]]
+    if (!is.null(hit)) {
+      return(hit)
+    }
+  } else {
+    cached <- list(registry = all_intervals, by_route = list())
   }
   roots <- pknca_auc_roots()
-  ret <- stats::setNames(lapply(X = roots, FUN = get.parameter.deps), roots)
-  assign("auc_basis_families", list(key = key, value = ret), envir = .PKNCAEnv)
+  ret <-
+    stats::setNames(
+      lapply(X = roots, FUN = parameter_deps_for_route, route = route),
+      roots
+    )
+  cached$by_route[[route_key]] <- ret
+  assign("auc_basis_families", cached, envir = .PKNCAEnv)
   ret
 }
 
@@ -79,7 +92,7 @@ pknca_interval_auc_roots <- function() {
 # decide between them.  A repeated-dose parameter built on an interval AUC (the
 # interval clearances, the multiple-dose MRT and Vss, and what is calculated
 # from them) is not one of them.
-repeated_dose_on_single_dose_aucs <- function(params) {
+repeated_dose_on_single_dose_aucs <- function(params, route = NULL) {
   classification <- parameter_classification()
   unknown <- setdiff(params, names(classification$dosing))
   if (length(unknown) > 0) {
@@ -88,7 +101,7 @@ repeated_dose_on_single_dose_aucs <- function(params) {
       class = "pknca_error_invalid_parameter"
     )
   }
-  families <- auc_basis_families()
+  families <- auc_basis_families(route = route)
   on_interval_auc <- unique(unlist(families[intersect(pknca_interval_auc_roots(), names(families))]))
   repeated_only <-
     vapply(
@@ -116,13 +129,19 @@ interval_auc_calc_params <- function() {
 # `interval_aucs = TRUE` adds the interval AUCs and AUMCs and everything
 # calculated from them (see interval_auc_params()), which are refused at an
 # infinite end because there they equal the non-interval parameters.
-finite_interval_params <- function(interval_aucs = TRUE) {
+finite_interval_params <- function(interval_aucs = TRUE, route = NULL) {
   classification <- parameter_classification()
   params <- names(classification$concept)
   average <- params[classification$concept %in% "average_conc"]
-  from_average <- unlist(lapply(X = average, FUN = get.parameter.deps))
-  repeated_only <- repeated_dose_on_single_dose_aucs(params)
-  interval_auc <- if (interval_aucs) names(interval_auc_params()) else character()
+  from_average <-
+    unlist(lapply(X = average, FUN = parameter_deps_for_route, route = route))
+  repeated_only <- repeated_dose_on_single_dose_aucs(params, route = route)
+  interval_auc <-
+    if (interval_aucs) {
+      names(interval_auc_params(route = route))
+    } else {
+      character()
+    }
   sort(unique(c(average, from_average, repeated_only, interval_auc)))
 }
 
@@ -238,10 +257,10 @@ context_parameters <- function(dosing, route, sample_type, tier, auc_basis) {
   #
   # The repeated-dose parameters built on the single-dose AUCs are exempt (see
   # repeated_dose_on_single_dose_aucs()).
-  families <- auc_basis_families()
+  families <- auc_basis_families(route = route)
   basis_dependent <- sort(unique(unlist(families)))
   chosen <- sort(unique(unlist(families[intersect(auc_basis, names(families))])))
-  exempt <- repeated_dose_on_single_dose_aucs(params)
+  exempt <- repeated_dose_on_single_dose_aucs(params, route = route)
   params[!(params %in% basis_dependent) | params %in% chosen | params %in% exempt]
 }
 
@@ -261,8 +280,8 @@ basis_name_parts <- function(auc_type, clast_type) {
 # The name of each parameter on the chosen basis.  Only a parameter calculated
 # from an AUC root of the other alternative is renamed, so a name that merely
 # contains "last" (`tlast`, `clast.obs`) is left alone.
-basis_twin_names <- function(params, auc_type, clast_type) {
-  families <- auc_basis_families()
+basis_twin_names <- function(params, auc_type, clast_type, route = NULL) {
+  families <- auc_basis_families(route = route)
   ret <- stats::setNames(params, params)
   for (part in basis_name_parts(auc_type = auc_type, clast_type = clast_type)) {
     roots <- names(families)[endsWith(names(families), part[["from"]])]
@@ -276,8 +295,11 @@ basis_twin_names <- function(params, auc_type, clast_type) {
 # The parameters built on the other alternative of a basis whose twin on the
 # chosen basis is a parameter too, such as `aucpext.inf.obs` (built on AUClast
 # and AUCinf,obs) when the extrapolation uses the predicted last concentration
-basis_twin_duplicates <- function(params, auc_type, clast_type) {
-  twins <- basis_twin_names(params, auc_type = auc_type, clast_type = clast_type)
+basis_twin_duplicates <- function(params, auc_type, clast_type, route = NULL) {
+  twins <-
+    basis_twin_names(
+      params, auc_type = auc_type, clast_type = clast_type, route = route
+    )
   params[twins != params & twins %in% names(get.interval.cols())]
 }
 
@@ -299,7 +321,13 @@ common_basis_counterparts <- function(dosing, route, sample_type, auc_type,
       dosing = dosing, route = route, sample_type = sample_type,
       tier = "common", auc_basis = basis_default
     )
-  twins <- basis_twin_names(params_default, auc_type = auc_type, clast_type = clast_type)
+  twins <-
+    basis_twin_names(
+      params_default,
+      auc_type = auc_type,
+      clast_type = clast_type,
+      route = route
+    )
   intersect(unname(twins[twins != params_default]), available)
 }
 
@@ -504,7 +532,13 @@ pknca_interval_table <- function(start, end,
       tier = tier, auc_basis = auc_basis
     )
   # A parameter whose twin on the chosen basis exists would duplicate it
-  params <- setdiff(params, basis_twin_duplicates(params, auc_type = auc_type, clast_type = clast_type))
+  params <-
+    setdiff(
+      params,
+      basis_twin_duplicates(
+        params, auc_type = auc_type, clast_type = clast_type, route = route
+      )
+    )
   if (identical(tier, "common") && !(identical(auc_type, "last") && identical(clast_type, "obs"))) {
     params <-
       union(
@@ -557,7 +591,7 @@ pknca_interval_table <- function(start, end,
   }
   # An interval that ends at infinity cannot give a parameter that needs a
   # finite end; one that was asked for by name or concept is said to be dropped
-  finite_only <- finite_interval_params()
+  finite_only <- finite_interval_params(route = route)
   if (any(is.infinite(interval_ends))) {
     dropped <- intersect(resolve_selection(include, available, "include"), finite_only)
     if (length(dropped) > 0) {

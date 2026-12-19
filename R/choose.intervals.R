@@ -304,16 +304,52 @@ pknca_emit_regimen_warnings <- function(collector, prefix) {
   invisible(NULL)
 }
 
+# Indices of the dose(s) governing an interval [start, end).
+# Prefers the latest dose(s) at or before `start` (`dose_time <= start`, all
+# ties kept); when none exists, falls back to the earliest dose(s) strictly
+# before `end` (`dose_time < end`, all ties kept).  Missing `dose_time` values
+# are ignored, and a missing `start` gives no governing doses.
+governing_dose_indices <- function(dose_time, start, end = Inf) {
+  if (is.null(dose_time) || length(dose_time) == 0L ||
+      length(start) != 1L || is.na(start)) {
+    return(integer(0))
+  }
+  valid <- which(!is.na(dose_time))
+  if (length(valid) == 0L) {
+    return(integer(0))
+  }
+  prior <- valid[dose_time[valid] <= start]
+  if (length(prior) > 0L) {
+    max_time <- max(dose_time[prior])
+    return(prior[dose_time[prior] == max_time])
+  }
+  if (length(end) != 1L || is.na(end)) {
+    return(integer(0))
+  }
+  within <- valid[dose_time[valid] < end]
+  if (length(within) == 0L) {
+    return(integer(0))
+  }
+  min_time <- min(dose_time[within])
+  within[dose_time[within] == min_time]
+}
+
 # The route to build an interval for, from the route and duration recorded with
 # the doses.  `PKNCAdose()` records the route as extravascular or intravascular
 # and the way the drug entered the vein as a duration, while the parameter
-# classification names the two separately (see `pknca_routes()`).  A group
-# giving more than one route is described by the route of its first dose.
-dose_route_for_intervals <- function(route=NULL, duration=NULL) {
+# classification names the two separately (see `pknca_routes()`).  When
+# `time.dose` and `last_sample_time` are given, an intravascular infusion whose
+# end (`time.dose + duration`) reaches or passes `last_sample_time` is
+# `"iv_continuous_infusion"`.  A group giving more than one route is described
+# by the route of its first dose.
+dose_route_for_intervals <- function(route=NULL, duration=NULL,
+                                     time.dose=NULL,
+                                     last_sample_time=NULL) {
   if (is.null(route) || length(route) == 0 || all(is.na(route))) {
     return("extravascular")
   }
-  route <- tolower(route[!is.na(route)])
+  keep <- !is.na(route)
+  route <- tolower(route[keep])
   if (length(unique(route)) > 1) {
     rlang::warn(
       sprintf(
@@ -327,10 +363,63 @@ dose_route_for_intervals <- function(route=NULL, duration=NULL) {
   if (!identical(route, "intravascular")) {
     return("extravascular")
   }
-  bolus <-
-    is.null(duration) || length(duration) == 0 ||
-    is.na(duration[1]) || isTRUE(duration[1] == 0)
-  if (bolus) "iv_bolus" else "iv_infusion"
+  dur <-
+    if (!is.null(duration) && length(duration) == length(keep)) {
+      duration[keep][1]
+    } else if (!is.null(duration) && length(duration) > 0) {
+      duration[1]
+    } else {
+      NA_real_
+    }
+  bolus <- is.na(dur) || isTRUE(dur == 0)
+  if (bolus) {
+    return("iv_bolus")
+  }
+  dose_t <-
+    if (!is.null(time.dose) && length(time.dose) == length(keep)) {
+      time.dose[keep][1]
+    } else if (!is.null(time.dose) && length(time.dose) > 0) {
+      time.dose[1]
+    } else {
+      NA_real_
+    }
+  if (!is.null(last_sample_time) && length(last_sample_time) == 1L &&
+      !is.na(last_sample_time) && !is.na(dose_t)) {
+    end_infusion <- dose_t + dur
+    if (end_infusion >= last_sample_time ||
+        (is.finite(end_infusion) && is.finite(last_sample_time) &&
+         time_same(end_infusion, last_sample_time))) {
+      return("iv_continuous_infusion")
+    }
+  }
+  "iv_infusion"
+}
+
+# Resolve the route for one interval built by choose.auc.intervals() when dose
+# durations are available, upgrading an intravascular infusion to
+# `"iv_continuous_infusion"` if its governing dose lasts through the interval's
+# last concentration sample.
+interval_route_for_build <- function(route, time.conc, time_dosing,
+                                     duration.dosing, start, end) {
+  if (is.null(duration.dosing) ||
+      !(route %in% c("iv_bolus", "iv_infusion"))) {
+    return(route)
+  }
+  gov <- governing_dose_indices(time_dosing, start = start, end = end)
+  if (length(gov) == 0L) {
+    return(route)
+  }
+  at_end <- if (is.finite(end)) time_same(time.conc, end) else FALSE
+  in_ivl <-
+    (time.conc >= start | time_same(time.conc, start)) &
+    (time.conc <= end | at_end)
+  last_t <- if (any(in_ivl)) max(time.conc[in_ivl]) else NULL
+  dose_route_for_intervals(
+    route = rep("intravascular", length(gov)),
+    duration = duration.dosing[gov],
+    time.dose = time_dosing[gov],
+    last_sample_time = last_t
+  )
 }
 
 # The parameters PKNCA chose for an automatically generated interval before
@@ -512,6 +601,11 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #' @param impute Imputation passed to [pknca_interval_table()] when building
 #'   intervals.  `NULL` (the default) writes each interval's context default;
 #'   `NA` or `""` leaves imputation unset; a method string writes that method.
+#' @param duration.dosing Optional numeric vector of dose durations (length 1
+#'   or the length of `time.dosing`).  When given for an intravascular route,
+#'   each interval whose governing infusion lasts at least through the last
+#'   sample in the interval (`time.dosing + duration.dosing >= last sample`)
+#'   uses `"iv_continuous_infusion"` (no `ceoi`).
 #' @returns A data frame with columns for `start`, `end`, and the parameters to
 #'   calculate.  See [check.interval.specification()] for column definitions.
 #'   The data frame may have zero rows if no intervals could be found.
@@ -539,7 +633,8 @@ choose.auc.intervals <- function(time.conc, time.dosing,
                                  time.dosing.nominal=NULL,
                                  dense.samples=3,
                                  conc=NULL,
-                                 impute=NULL) {
+                                 impute=NULL,
+                                 duration.dosing=NULL) {
   # Check inputs
   single.dose.aucs <- PKNCA.choose.option(name="single.dose.aucs", value=single.dose.aucs, options=options)
   tolerance_fraction <-
@@ -552,6 +647,7 @@ choose.auc.intervals <- function(time.conc, time.dosing,
   if (!is.null(impute)) {
     checkmate::assert_string(impute, na.ok = TRUE)
   }
+  checkmate::assert_numeric(duration.dosing, null.ok = TRUE)
   if (anyNA(time.conc)) {
     rlang::abort("time.conc may not have any NA values", class = "pknca_error_timeconc_na")
   }
@@ -562,6 +658,26 @@ choose.auc.intervals <- function(time.conc, time.dosing,
   # The samples as given, for judging dense sampling after a change of regimen
   samples_given <- list(time=as.numeric(time.conc), nominal=time.conc.nominal, conc=conc)
   time_dosing_given <- as.numeric(time.dosing)
+  duration_dosing_given <- NULL
+  if (!is.null(duration.dosing) && length(time_dosing_given) > 0L) {
+    if (length(duration.dosing) == 1L) {
+      duration_dosing_given <-
+        rep(as.numeric(duration.dosing), length(time_dosing_given))
+    } else if (length(duration.dosing) == length(time_dosing_given)) {
+      duration_dosing_given <- as.numeric(duration.dosing)
+    } else {
+      rlang::abort(
+        sprintf(
+          paste0(
+            "`duration.dosing` must have length 1 or %d ",
+            "(the length of `time.dosing`), not %d"
+          ),
+          length(time_dosing_given), length(duration.dosing)
+        ),
+        class = "pknca_error_duration_dosing_length"
+      )
+    }
+  }
   time.dosing <- interval_dose_times(time_dosing_given)$time
   time.conc <- sort_unique_time(as.numeric(time.conc))
   ret <- empty_interval_specification()
@@ -581,8 +697,17 @@ choose.auc.intervals <- function(time.conc, time.dosing,
     if (identical(method, "legacy")) {
       return(legacy_interval_table(start=start, end=end))
     }
+    ivl_route <-
+      interval_route_for_build(
+        route = route,
+        time.conc = time.conc,
+        time_dosing = time_dosing_given,
+        duration.dosing = duration_dosing_given,
+        start = start,
+        end = end
+      )
     pknca_interval_table(
-      start=start, end=end, dosing=dosing, route=route, sparse=sparse,
+      start=start, end=end, dosing=dosing, route=ivl_route, sparse=sparse,
       tier="common", impute=impute
     )
   }

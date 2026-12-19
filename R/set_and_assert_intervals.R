@@ -197,7 +197,12 @@ assert_intervals <- function(intervals, data) {
   warn_deprecated_sparse_parameters(requested)
   warn_deprecated_renamed_parameters(requested)
   # Parameters that no single context gives together
-  warn_inconsistent_interval_parameters(intervals)
+  warn_inconsistent_interval_parameters(
+    intervals,
+    route = intervals_route_classes(
+      intervals, as_PKNCAdose(data), as_PKNCAconc(data)
+    )
+  )
 
   # A standard error or degrees of freedom that only a sparse estimator produces
   # would silently give nothing with dense data, so say so instead.  The
@@ -272,27 +277,42 @@ interval_auc_base_param <- function(param, all_intervals, finite_only, int_param
 }
 
 # Named character vector of every registered interval-AUC/AUMC parameter and
-# every parameter calculated from one (see parameter_basis_aucs()), mapping each
-# name to its base parameter for an infinite end (or NA when none exists).
-# Cached until the registry changes.
-interval_auc_params <- function() {
+# every parameter calculated from one (see parameter_basis_aucs()), mapping
+# each name to its base parameter for an infinite end (or NA when none
+# exists).  Cached until the registry changes.
+interval_auc_params <- function(route = NULL) {
+  if (!is.null(route)) {
+    route <- match.arg(route, choices = pknca_routes())
+  }
   all_intervals <- get.interval.cols()
-  key <- names(all_intervals)
+  route_key <- route %||% ".all"
   cached <- get0("interval_auc_params", envir = .PKNCAEnv)
-  if (!is.null(cached) && identical(cached$key, key)) {
-    return(cached$value)
+  if (!is.null(cached) && identical(cached$registry, all_intervals)) {
+    hit <- cached$by_route[[route_key]]
+    if (!is.null(hit)) {
+      return(hit)
+    }
+  } else {
+    cached <- list(registry = all_intervals, by_route = list())
   }
   roots <- interval_auc_calc_params()
   # auc_basis_families() already holds the named roots; only the others (the
   # historical aliases and parameters registered with the same function) are
   # searched here
-  families <- auc_basis_families()
+  families <- auc_basis_families(route = route)
   families <- families[intersect(roots, names(families))]
   other_roots <- setdiff(roots, names(families))
-  families <- c(families, stats::setNames(lapply(X = other_roots, FUN = get.parameter.deps), other_roots))
-  basis <- parameter_basis_aucs(families)
+  families <-
+    c(
+      families,
+      stats::setNames(
+        lapply(X = other_roots, FUN = parameter_deps_for_route, route = route),
+        other_roots
+      )
+    )
+  basis <- parameter_basis_aucs(families, route = route)
   found <- sort(names(basis))
-  finite_only <- finite_interval_params(interval_aucs = FALSE)
+  finite_only <- finite_interval_params(interval_aucs = FALSE, route = route)
   value <-
     vapply(
       X = stats::setNames(nm = found),
@@ -302,11 +322,8 @@ interval_auc_params <- function() {
       int_params = found,
       FUN.VALUE = NA_character_
     )
-  assign(
-    "interval_auc_params",
-    list(key = key, value = value),
-    envir = .PKNCAEnv
-  )
+  cached$by_route[[route_key]] <- value
+  assign("interval_auc_params", cached, envir = .PKNCAEnv)
   value
 }
 

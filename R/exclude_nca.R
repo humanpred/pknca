@@ -325,6 +325,20 @@ pknca_register_exclude_rule(
     c(min.span.ratio = 'The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).')
 )
 
+# Parameters depending on `plain_param` without going through `iv_param` on
+# at least one route.  A parameter that uses `plain_param` on an infusion and
+# `iv_param` on an IV bolus is kept here so `aucpext.inf.*` still excludes it
+# on infusions while `aucivpext.inf.*` excludes it on boluses.
+exclude_nca_plain_aucinf_deps <- function(plain_param, iv_param) {
+  ret <- character(0)
+  for (r in pknca_routes()) {
+    plain_deps <- parameter_deps_for_route(plain_param, route = r)
+    iv_deps <- parameter_deps_for_route(iv_param, route = r)
+    ret <- union(ret, setdiff(plain_deps, iv_deps))
+  }
+  sort(ret)
+}
+
 #' @eval pknca_rd_exclude_rule("exclude_nca_max.aucinf.pext")
 #' @export
 exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
@@ -339,18 +353,14 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
       parameter = "aucpext.inf.obs",
       max_thr = max.aucinf.pext,
       affected_parameters =
-        setdiff(
-          get.parameter.deps("aucinf.obs"), get.parameter.deps("aucivinf.obs")
-        )
+        exclude_nca_plain_aucinf_deps("aucinf.obs", "aucivinf.obs")
     )
   exc_pred <-
     exclude_nca_by_param(
       parameter = "aucpext.inf.pred",
       max_thr = max.aucinf.pext,
       affected_parameters =
-        setdiff(
-          get.parameter.deps("aucinf.pred"), get.parameter.deps("aucivinf.pred")
-        )
+        exclude_nca_plain_aucinf_deps("aucinf.pred", "aucivinf.pred")
     )
   exc_iv_obs <-
     exclude_nca_by_param(

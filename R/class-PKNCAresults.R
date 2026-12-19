@@ -635,17 +635,18 @@ pknca_cdisc_governing_dose <- function(
         if (is.na(start_i)) {
           next
         }
-        prior <- idx[dose_time[idx] <= start_i]
-        if (length(prior) > 0L) {
-          max_time <- max(dose_time[prior])
-          last_time[i] <- max_time
-          last_idx <- prior[dose_time[prior] == max_time]
-        } else {
-          within <- idx[dose_time[idx] < lookup$end[i]]
-          if (length(within) == 0L) {
-            next
-          }
-          last_idx <- within[dose_time[within] == min(dose_time[within])]
+        gov <- governing_dose_indices(
+          dose_time = dose_time[idx],
+          start = start_i,
+          end = lookup$end[i]
+        )
+        if (length(gov) == 0L) {
+          next
+        }
+        last_idx <- idx[gov]
+        gov_time <- dose_time[last_idx[1L]]
+        if (gov_time <= start_i) {
+          last_time[i] <- gov_time
         }
         if (need_route) {
           interval_route[i] <- dose_route_for_intervals(

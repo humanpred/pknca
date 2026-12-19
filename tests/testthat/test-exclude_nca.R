@@ -1505,3 +1505,51 @@ test_that("exclude_nca_tmax_coverage checks each imputation method of a split in
     )
   )
 })
+
+pknca_test_excl_by_route <- function(auc) {
+  auc * 2
+}
+
+test_that("exclude_nca_max.aucinf.pext excludes a route-switching parameter on both infusions and boluses", {
+  local_interval_cols()
+  assign("pknca_test_excl_by_route", pknca_test_excl_by_route, envir = globalenv())
+  withr::defer(rm("pknca_test_excl_by_route", envir = globalenv()))
+
+  add.interval.col(
+    "pknca_test_excl_br",
+    FUN = "pknca_test_excl_by_route",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test excl by route",
+    desc = "Test excl by route",
+    formalsmap = list(auc = "aucinf.obs"),
+    depends = "aucinf.obs",
+    by_route = list(
+      iv_bolus = list(
+        formalsmap = list(auc = "aucivinf.obs"),
+        depends = "aucivinf.obs"
+      )
+    )
+  )
+
+  rule <- exclude_nca_max.aucinf.pext(20)
+  # Infusion result has aucpext.inf.obs > 20 (no aucivpext.inf.obs)
+  slice_inf <- data.frame(
+    PPTESTCD = c("cmax", "aucpext.inf.obs", "aucinf.obs", "pknca_test_excl_br"),
+    PPORRES = c(10, 30, 100, 200)
+  )
+  expect_equal(
+    rule(slice_inf),
+    c(NA_character_, "aucpext > 20", "aucpext > 20", "aucpext > 20")
+  )
+
+  # Bolus result has aucivpext.inf.obs > 20 (no aucpext.inf.obs)
+  slice_bolus <- data.frame(
+    PPTESTCD = c("cmax", "aucivpext.inf.obs", "aucivinf.obs", "pknca_test_excl_br"),
+    PPORRES = c(10, 30, 120, 240)
+  )
+  expect_equal(
+    rule(slice_bolus),
+    c(NA_character_, "aucivpext > 20", "aucivpext > 20", "aucivpext > 20")
+  )
+})

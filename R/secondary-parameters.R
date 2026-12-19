@@ -624,7 +624,7 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc, group_re
         # The parameter's dependencies stay requested, as they are for a linked
         # request, so that the row has results to report the failure on:  a
         # request alone on its row would otherwise give no result at all
-        deps <- get.interval.cols()[[p]]$depends
+        deps <- spec_all_depends(get.interval.cols()[[p]])
         intervals <- interval_ensure_param_cols(intervals, deps)
         for (dep in deps) {
           intervals[[dep]][r] <- TRUE
@@ -698,8 +698,9 @@ secondary_ref_created_text <- function(param, linked) {
 interval_expanded_params <- function(interval_row) {
   all_intervals <- get.interval.cols()
   for (n in rev(names(all_intervals))) {
-    if (isTRUE(interval_row[[n]]) && length(all_intervals[[n]]$depends) > 0) {
-      interval_row[all_intervals[[n]]$depends] <- TRUE
+    deps <- spec_all_depends(all_intervals[[n]])
+    if (isTRUE(interval_row[[n]]) && length(deps) > 0) {
+      interval_row[deps] <- TRUE
     }
   }
   interval_row
