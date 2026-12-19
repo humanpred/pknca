@@ -2376,7 +2376,15 @@ test_that("pk.nca returns cmax and c0 for the last dose after an iv_bolus regime
   sum_df <- as.data.frame(summary(res))
   sum_last <- sum_df[sum_df$start == 120 & is.infinite(sum_df$end), ]
   expect_equal(nrow(sum_last), 2L)
-  expect_true(all(c("c0", "cmax", "aucivlast") %in% names(sum_last)))
+  expect_equal(
+    names(sum_last),
+    c(
+      "start", "end", "impute", "N", "c0", "cmax", "tmax", "ctrough",
+      "count.conc", "aucivlast", "half.life", "aucivint.inf.obs",
+      "aucivinf.obs", "aucivpbext.inf.obs", "aucivpext.inf.obs",
+      "cl.iv.inf.obs", "cl.ivint.inf.obs"
+    )
+  )
 })
 
 test_that("combine_segment_intervals and merge_interval_rows handle degenerate and duplicate rows", {
@@ -2414,6 +2422,14 @@ test_that("combine_segment_intervals and merge_interval_rows handle degenerate a
   expect_equal(merged$impute, c(NA_character_, "start_predose"))
   expect_equal(true_interval_params(merged, 1L), c("c0", "half.life"))
   expect_equal(true_interval_params(merged, 2L), "cmax")
+
+  # Identical rows collapse to one
+  expect_equal(merge_interval_rows(dplyr::bind_rows(r3, r3, r3)), r3)
+  # Duplicate rows without parameter columns cannot be merged
+  expect_error(
+    merge_interval_rows(data.frame(start = c(0, 0), end = c(24, 24))),
+    class = "pknca_error_interval_no_param_cols"
+  )
 
   # combine_segment_intervals merges duplicate pieces in chosen and replaces
   # matching (start, end) pieces from between
