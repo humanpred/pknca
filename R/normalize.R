@@ -17,7 +17,9 @@
 #'   with `suffix`.  The original rows are not included, and rows of a group
 #'   that is not in `norm_table` are dropped.  For a PKNCAresults object, the
 #'   PKNCAresults object with those rows added to its results (the original
-#'   rows are kept).
+#'   rows are kept); the normalized parameters are kept by
+#'   `as.data.frame(..., filter_requested = TRUE)` and summarized by
+#'   `summary()` using their base parameter's summary instructions.
 #' @export
 normalize <- function(object, norm_table, parameters, suffix) {
   UseMethod("normalize", object)
@@ -28,7 +30,103 @@ normalize.PKNCAresults <- function(object, norm_table, parameters, suffix) {
   norm_parameters <- normalize(as.data.frame(object), norm_table, parameters, suffix)
   ret <- object
   ret$result <- rbind(object$result, norm_parameters)
+  ret$normalized_parameters <- record_normalized_parameters(
+    existing = object$normalized_parameters,
+    parameters = parameters,
+    suffix = suffix,
+    produced = unique(norm_parameters$PPTESTCD)
+  )
   ret
+}
+
+# Resolve a normalized parameter name back to its root base parameter
+resolve_normalized_base <- function(parameter, normalized_parameters) {
+  if (!is.null(normalized_parameters) &&
+      parameter %in% names(normalized_parameters)) {
+    unname(normalized_parameters[[parameter]])
+  } else {
+    parameter
+  }
+}
+
+# Record the mapping from each produced normalized parameter name to its root
+# base parameter name on a PKNCAresults object
+record_normalized_parameters <- function(existing,
+                                         parameters,
+                                         suffix,
+                                         produced) {
+  if (length(produced) == 0L) {
+    return(existing)
+  }
+  base_params <- unique(parameters)
+  new_names <- paste0(base_params, suffix)
+  keep <- new_names %in% produced
+  if (!any(keep)) {
+    return(existing)
+  }
+  base_params <- base_params[keep]
+  new_names <- new_names[keep]
+  roots <- vapply(
+    X = base_params,
+    FUN = resolve_normalized_base,
+    FUN.VALUE = character(1),
+    normalized_parameters = existing
+  )
+  new_map <- stats::setNames(unname(roots), new_names)
+  if (is.null(existing)) {
+    return(new_map)
+  }
+  c(existing[setdiff(names(existing), names(new_map))], new_map)
+}
+
+# Logical mask over rows of `intervals` whose shared key columns match `rows`
+matched_intervals <- function(intervals, rows) {
+  if (nrow(intervals) == 0L || nrow(rows) == 0L) {
+    return(rep(FALSE, nrow(intervals)))
+  }
+  join_cols <- intersect(names(intervals), names(rows))
+  if (length(join_cols) == 0L) {
+    return(rep(TRUE, nrow(intervals)))
+  }
+  idx_col <- utils::tail(make.unique(c(names(intervals), ".row_idx")), 1L)
+  tagged <- intervals[, join_cols, drop = FALSE]
+  tagged[[idx_col]] <- seq_len(nrow(intervals))
+  kept <- semi_join_by_value(
+    tagged,
+    unique(rows[, join_cols, drop = FALSE]),
+    by = join_cols
+  )
+  seq_len(nrow(intervals)) %in% kept[[idx_col]]
+}
+
+# Copy of a PKNCAresults object's intervals with logical columns for any
+# normalized parameters present in its results, without modifying `$data` or
+# the parameter registry
+intervals_with_normalized <- function(object) {
+  intervals <- as_PKNCAdata(object)$intervals
+  norm_map <- object$normalized_parameters
+  if (length(norm_map) == 0L || !is.data.frame(intervals)) {
+    return(intervals)
+  }
+  res_df <- as.data.frame(object)
+  for (norm_param in names(norm_map)) {
+    base_param <- unname(norm_map[[norm_param]])
+    norm_rows <- res_df[res_df$PPTESTCD %in% norm_param, , drop = FALSE]
+    has_rows <- matched_intervals(intervals, norm_rows)
+    base_requested <-
+      base_param %in% names(intervals) && any(intervals[[base_param]])
+    mask <- if (base_requested) {
+      intervals[[base_param]] & has_rows
+    } else {
+      has_rows
+    }
+    if (norm_param %in% names(intervals)) {
+      intervals[[norm_param]] <- intervals[[norm_param]] | mask
+    } else {
+      intervals[[norm_param]] <- mask
+    }
+  }
+  intervals
 }
 
 #' Validate a normalization table against a results data.frame
@@ -213,7 +311,9 @@ normalize.data.frame <- function(object, norm_table, parameters, suffix) {
 normalize_by_col <- function(object, col, unit, parameters, suffix){
   assert_PKNCAresults(object)
   checkmate::assert_string(col)
-  obj_conc_cols <- names(as.data.frame(as_PKNCAconc(object)))
+  conc <- as_PKNCAconc(object)
+  conc_df <- as.data.frame(conc)
+  obj_conc_cols <- names(conc_df)
   if (!col %in% obj_conc_cols) {
     rlang::abort(
       sprintf(
@@ -223,30 +323,43 @@ normalize_by_col <- function(object, col, unit, parameters, suffix){
       class = "pknca_error_norm_col_not_found"
     )
   }
-  conc <- as_PKNCAconc(object)
+  if (!is.null(unit) &&
+      (length(unit) != 1L || (!is.character(unit) && !is.na(unit)))) {
+    rlang::abort(
+      "`unit` must be a single character string or `NULL`.",
+      class = "pknca_error_norm_table_value"
+    )
+  }
   conc_groups <- dplyr::group_vars(conc)
-  if (is.null(unit)) {
-    norm_table <- unique(as.data.frame(conc)[, c(conc_groups, col)])
-    names(norm_table)[names(norm_table) == col] <- "normalization"
-  } else {
-    if (length(unit) != 1L || (!is.character(unit) && !is.na(unit))) {
-      rlang::abort(
-        "`unit` must be a single character string or `NULL`.",
-        class = "pknca_error_norm_table_value"
-      )
-    }
+  if (is_sparse_pk(object)) {
+    # Sparse results aggregate across subjects, so the subject column is not a
+    # grouping column of the results.
+    conc_groups <- setdiff(conc_groups, conc$columns$subject)
+  }
+  norm_table <- conc_df[, conc_groups, drop = FALSE]
+  norm_table$normalization <- conc_df[[col]]
+  if (!is.null(unit)) {
     if (!is.na(unit) && unit %in% obj_conc_cols) {
-      norm_table <- unique(as.data.frame(conc)[, c(conc_groups, col, unit)])
-      names(norm_table)[names(norm_table) == col] <- "normalization"
-      names(norm_table)[names(norm_table) == unit] <- "unit"
+      norm_table$unit <- conc_df[[unit]]
     } else {
-      norm_table <- unique(as.data.frame(conc)[, c(conc_groups, col)])
-      names(norm_table)[names(norm_table) == col] <- "normalization"
       norm_table$unit <- unit
     }
   }
-  # Check there are no duplicate groups with different normalization values
-  if (any(duplicated(norm_table[, conc_groups, drop = FALSE]))) {
+  norm_table <- unique(norm_table)
+  if (length(conc_groups) > 0L) {
+    result_groups <- unique(
+      as.data.frame(object)[, conc_groups, drop = FALSE]
+    )
+    norm_table <- semi_join_by_value(
+      norm_table,
+      result_groups,
+      by = conc_groups
+    )
+    has_dup <- any(duplicated(norm_table[, conc_groups, drop = FALSE]))
+  } else {
+    has_dup <- nrow(norm_table) > 1L
+  }
+  if (has_dup) {
     rlang::abort(
       "There is at least one concentration group with multiple normalization values",
       class = "pknca_error_norm_multiple_values"

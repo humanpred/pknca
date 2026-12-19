@@ -28,7 +28,9 @@ normalized values and units and the parameter names (\code{PPTESTCD}) extended
 with \code{suffix}.  The original rows are not included, and rows of a group
 that is not in \code{norm_table} are dropped.  For a PKNCAresults object, the
 PKNCAresults object with those rows added to its results (the original
-rows are kept).
+rows are kept); the normalized parameters are kept by
+\code{as.data.frame(..., filter_requested = TRUE)} and summarized by
+\code{summary()} using their base parameter's summary instructions.
 }
 \description{
 Normalize parameters in a PKNCAresults object or data.frame
