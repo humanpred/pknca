@@ -1726,12 +1726,41 @@ test_that("sparse AUC and AUMC reject unused arguments in dots", {
     class = "pknca_error_sparse_unused_argument"
   )
   expect_error(
+    pk.calc.auclast_sparse(d_579$conc, d_579$time, d_579$id, lambda.z = 0.5),
+    class = "pknca_error_sparse_unused_argument"
+  )
+  expect_error(
+    pk.calc.aumclast_sparse(d_579$conc, d_579$time, d_579$id, lambda.z = 0.5),
+    class = "pknca_error_sparse_unused_argument"
+  )
+  expect_error(
     pk.calc.sparse_auc(d_579$conc, d_579$time, d_579$id, "linear", "AUClast", 1),
     class = "pknca_error_sparse_unused_argument"
   )
 })
 
 test_that("sparse AUC and AUMC handle degenerate inputs after BLQ cleaning", {
+  # All-BLQ concentrations with default conc.blq: area is 0, SE is 0, df is NA
+  res_blq_auc <- pk.calc.auclast_sparse(rep(0, 6), rep(0:1, each = 3), 1:6)
+  expect_equal(res_blq_auc$auclast, 0)
+  expect_equal(res_blq_auc$auclast_se, 0)
+  expect_equal(res_blq_auc$auclast_df, NA_real_)
+
+  res_blq_aumc <- pk.calc.aumclast_sparse(rep(0, 6), rep(0:1, each = 3), 1:6)
+  expect_equal(res_blq_aumc$aumclast, 0)
+  expect_equal(res_blq_aumc$aumclast_se, 0)
+  expect_equal(res_blq_aumc$aumclast_df, NA_real_)
+
+  res_blq_inf <-
+    pk.calc.aucinf.obs_sparse(
+      rep(0, 6), rep(0:1, each = 3), 1:6,
+      lambda.z = 0.5, lambda.z.time.first = 0,
+      lambda.z.time.last = 1, lambda.z.n.points = 2
+    )
+  expect_equal(res_blq_inf$aucinf.obs, NA_real_)
+  expect_equal(res_blq_inf$aucinf.obs_se, NA_real_)
+  expect_equal(res_blq_inf$aucinf.obs_df, NA_real_)
+
   # All-NA concentrations
   res_na_auc <-
     suppressWarnings(
@@ -1742,6 +1771,16 @@ test_that("sparse AUC and AUMC handle degenerate inputs after BLQ cleaning", {
   expect_equal(as.numeric(res_na_auc$sparse_auc), NA_real_)
   expect_equal(as.numeric(res_na_auc$sparse_auc_se), NA_real_)
   expect_equal(as.numeric(res_na_auc$sparse_auc_df), NA_real_)
+
+  res_na_aumc <-
+    suppressWarnings(
+      pk.calc.sparse_aumc(
+        conc = c(NA_real_, NA_real_), time = c(0, 1), subject = c(1, 2)
+      )
+    )
+  expect_equal(as.numeric(res_na_aumc$sparse_aumc), NA_real_)
+  expect_equal(as.numeric(res_na_aumc$sparse_aumc_se), NA_real_)
+  expect_equal(as.numeric(res_na_aumc$sparse_aumc_df), NA_real_)
 
   res_na_inf <-
     suppressWarnings(
@@ -1763,6 +1802,7 @@ test_that("sparse AUC and AUMC handle degenerate inputs after BLQ cleaning", {
     )
   expect_equal(as.numeric(res_drop_auc$sparse_auc), NA_real_)
   expect_equal(as.numeric(res_drop_auc$sparse_auc_se), NA_real_)
+  expect_equal(as.numeric(res_drop_auc$sparse_auc_df), NA_real_)
 
   res_drop_aumc <-
     pk.calc.sparse_aumc(
@@ -1771,6 +1811,7 @@ test_that("sparse AUC and AUMC handle degenerate inputs after BLQ cleaning", {
     )
   expect_equal(as.numeric(res_drop_aumc$sparse_aumc), NA_real_)
   expect_equal(as.numeric(res_drop_aumc$sparse_aumc_se), NA_real_)
+  expect_equal(as.numeric(res_drop_aumc$sparse_aumc_df), NA_real_)
 
   res_drop_iv <-
     pk.calc.aucivlast_sparse(
@@ -1779,8 +1820,19 @@ test_that("sparse AUC and AUMC handle degenerate inputs after BLQ cleaning", {
     )
   expect_equal(res_drop_iv$aucivlast, NA_real_)
   expect_equal(res_drop_iv$aucivlast_se, NA_real_)
+  expect_equal(res_drop_iv$aucivlast_df, NA_real_)
 
-  # Single time point remaining after BLQ drop
+  # Single time point (raw and remaining after BLQ drop)
+  res_one_auc <- pk.calc.auclast_sparse(c(2, 3, 4), rep(0, 3), 1:3)
+  expect_equal(res_one_auc$auclast, NA_real_)
+  expect_equal(res_one_auc$auclast_se, NA_real_)
+  expect_equal(res_one_auc$auclast_df, NA_real_)
+
+  res_one_aumc <- pk.calc.aumclast_sparse(c(2, 3, 4), rep(0, 3), 1:3)
+  expect_equal(res_one_aumc$aumclast, NA_real_)
+  expect_equal(res_one_aumc$aumclast_se, NA_real_)
+  expect_equal(res_one_aumc$aumclast_df, NA_real_)
+
   res_single <-
     pk.calc.sparse_auc(
       conc = c(5, 6, 0, 0), time = c(0, 0, 1, 1), subject = 1:4,
@@ -1788,4 +1840,308 @@ test_that("sparse AUC and AUMC handle degenerate inputs after BLQ cleaning", {
     )
   expect_equal(as.numeric(res_single$sparse_auc), NA_real_)
   expect_equal(as.numeric(res_single$sparse_auc_se), NA_real_)
+  expect_equal(as.numeric(res_single$sparse_auc_df), NA_real_)
+})
+
+test_that("sparse AUC and AUMC handle BLQ at first time only and at last time only", {
+  # BLQ at t = 0 only; default conc.blq keeps t = 0.
+  # Means: (0, 0), (1, 3), (2, 2); weights: (0.5, 1, 0.5); n = 3 per time.
+  # AUClast = 1*3 + 0.5*2 = 4; var terms a = (0, 1^2 * 1/3, 0.5^2 * 1/3) = (0, 1/3, 1/12);
+  # total var = 5/12, df = (5/12)^2 / ((1/3)^2/2 + (1/12)^2/2) = 50/17.
+  # Moments t*C: (0,0,0), (2,3,4) [mean 3, var/3 = 1/3], (2,4,6) [mean 4, var/3 = 4/3].
+  # AUMClast = 1*3 + 0.5*4 = 5; var terms a = (0, 1/3, 1/3); total var = 2/3, df = 4.
+  d_first <-
+    data.frame(
+      id = 1:9,
+      time = rep(0:2, each = 3),
+      conc = c(0, 0, 0,  2, 3, 4,  1, 2, 3)
+    )
+  res_first_auc <- pk.calc.auclast_sparse(d_first$conc, d_first$time, d_first$id)
+  expect_equal(res_first_auc$auclast, 4)
+  expect_equal(res_first_auc$auclast_se, sqrt(5 / 12), tolerance = 1e-12)
+  expect_equal(res_first_auc$auclast_df, 50 / 17, tolerance = 1e-12)
+
+  res_first_aumc <- pk.calc.aumclast_sparse(d_first$conc, d_first$time, d_first$id)
+  expect_equal(res_first_aumc$aumclast, 5)
+  expect_equal(res_first_aumc$aumclast_se, sqrt(2 / 3), tolerance = 1e-12)
+  expect_equal(res_first_aumc$aumclast_df, 4, tolerance = 1e-12)
+
+  # BLQ at t = 2 only; default conc.blq keeps t = 2.
+  # Means: (0, 5), (1, 3), (2, 0); n = 3 per time, var/3 = 1/3 at t = 0 and t = 1.
+  # AUClast weights (0.5, 0.5, 0): estimate = 4, var = 1/12 + 1/12 = 1/6, df = 4.
+  # AUCall weights (0.5, 1, 0): estimate = 5.5, var = 1/12 + 1/3 = 5/12, df = 50/17.
+  # AUMClast weights (0.5, 0.5, 0), t*C at t = 0 is 0 and at t = 1 is (2, 3, 4):
+  # estimate = 1.5, var = 1/12, df = 2.
+  # AUMCall weights (0.5, 1, 0): estimate = 3, var = 1/3, df = 2.
+  d_last <-
+    data.frame(
+      id = 1:9,
+      time = rep(0:2, each = 3),
+      conc = c(4, 5, 6,  2, 3, 4,  0, 0, 0)
+    )
+  res_last_auclast <- pk.calc.auclast_sparse(d_last$conc, d_last$time, d_last$id)
+  expect_equal(res_last_auclast$auclast, 4)
+  expect_equal(res_last_auclast$auclast_se, sqrt(1 / 6), tolerance = 1e-12)
+  expect_equal(res_last_auclast$auclast_df, 4, tolerance = 1e-12)
+
+  res_last_aucall <- pk.calc.aucall_sparse(d_last$conc, d_last$time, d_last$id)
+  expect_equal(res_last_aucall$aucall, 5.5)
+  expect_equal(res_last_aucall$aucall_se, sqrt(5 / 12), tolerance = 1e-12)
+  expect_equal(res_last_aucall$aucall_df, 50 / 17, tolerance = 1e-12)
+
+  res_last_aumclast <- pk.calc.aumclast_sparse(d_last$conc, d_last$time, d_last$id)
+  expect_equal(res_last_aumclast$aumclast, 1.5)
+  expect_equal(res_last_aumclast$aumclast_se, sqrt(1 / 12), tolerance = 1e-12)
+  expect_equal(res_last_aumclast$aumclast_df, 2, tolerance = 1e-12)
+
+  res_last_aumcall <- pk.calc.aumcall_sparse(d_last$conc, d_last$time, d_last$id)
+  expect_equal(res_last_aumcall$aumcall, 3)
+  expect_equal(res_last_aumcall$aumcall_se, sqrt(1 / 3), tolerance = 1e-12)
+  expect_equal(res_last_aumcall$aumcall_df, 2, tolerance = 1e-12)
+})
+
+test_that("sparse AUC and AUMC treat numeric BLQ replacement as a known constant", {
+  # Serial sacrifice with >50% BLQ at t = 2 replaced by known constant 0.5.
+  # Cleaned means: (0, 0), (1, 3), (2, 0.5), (3, 2); weights: (0.5, 1, 1, 0.5).
+  #
+  # AUClast = 0.5*0 + 1*3 + 1*0.5 + 0.5*2 = 4.5.
+  # Per-time variance of the mean (n = 3):
+  #   t = 0: 0
+  #   t = 1: var(2, 3, 4) / 3 = 1/3 -> w^2 * v = 1^2 * (1/3) = 1/3
+  #   t = 2: known constant 0.5     -> 0
+  #   t = 3: var(1, 2, 3) / 3 = 1/3 -> w^2 * v = 0.5^2 * (1/3) = 1/12
+  # Total var = 1/3 + 1/12 = 5/12; SE = sqrt(5/12);
+  # df = (5/12)^2 / ((1/3)^2 / 2 + (1/12)^2 / 2) = 50/17.
+  #
+  # AUMClast moments t*mean: (0, 0), (1, 3), (2, 1), (3, 6).
+  # AUMClast = 0.5*0 + 1*3 + 1*1 + 0.5*6 = 7.
+  # Per-time variance of the moment mean (n = 3):
+  #   t = 0: 0
+  #   t = 1: var(2, 3, 4) / 3 = 1/3 -> w^2 * v = 1^2 * (1/3) = 1/3
+  #   t = 2: known constant 2 * 0.5 -> 0
+  #   t = 3: var(3, 6, 9) / 3 = 3   -> w^2 * v = 0.5^2 * 3 = 3/4
+  # Total var = 1/3 + 3/4 = 13/12; SE = sqrt(13/12);
+  # df = (13/12)^2 / ((1/3)^2 / 2 + (3/4)^2 / 2) = 338/97.
+  d_579 <-
+    data.frame(
+      id = 1:12,
+      conc = c(0, 0, 0,   2, 3, 4,   0, 0, 1.5,   1, 2, 3),
+      time = c(0, 0, 0,   1, 1, 1,   2, 2, 2,     3, 3, 3)
+    )
+  blq_mid <- list(first = "keep", middle = 0.5, last = "keep")
+
+  res_auc <- pk.calc.auclast_sparse(d_579$conc, d_579$time, d_579$id, conc.blq = blq_mid)
+  expect_equal(res_auc$auclast, 4.5)
+  expect_equal(res_auc$auclast_se, sqrt(5 / 12), tolerance = 1e-12)
+  expect_equal(res_auc$auclast_df, 50 / 17, tolerance = 1e-12)
+
+  res_aumc <- pk.calc.aumclast_sparse(d_579$conc, d_579$time, d_579$id, conc.blq = blq_mid)
+  expect_equal(res_aumc$aumclast, 7)
+  expect_equal(res_aumc$aumclast_se, sqrt(13 / 12), tolerance = 1e-12)
+  expect_equal(res_aumc$aumclast_df, 338 / 97, tolerance = 1e-12)
+
+  # Complete design (4 subjects across all times): replaced t = 2 has zero
+  # variance and zero covariance with other times.
+  # Weights (0.5, 1, 1, 0.5).  Subject AUC weighted sums (t = 2 fixed at 0.5):
+  # (6, 6.5, 8.5, 4) -> mean = 6.25, var/4 = 41/48, df = 3.
+  # Subject AUMC weighted sums (t = 2 fixed at 2*0.5 = 1):
+  # (9.5, 9, 13, 5.5) -> mean = 9.25, var/4 = 113/48, df = 3.
+  y_comp <-
+    rbind(
+      c(0, 4, 0,   3),
+      c(0, 5, 0,   2),
+      c(0, 6, 1.5, 4),
+      c(0, 3, 0,   1)
+    )
+  d_comp <-
+    data.frame(
+      id = rep(1:4, 4),
+      time = rep(0:3, each = 4),
+      conc = as.vector(y_comp)
+    )
+  res_comp_auc <- pk.calc.auclast_sparse(d_comp$conc, d_comp$time, d_comp$id, conc.blq = blq_mid)
+  expect_equal(res_comp_auc$auclast, 6.25)
+  expect_equal(res_comp_auc$auclast_se, sqrt(41 / 48), tolerance = 1e-12)
+  expect_equal(res_comp_auc$auclast_df, 3, tolerance = 1e-12)
+
+  res_comp_aumc <- pk.calc.aumclast_sparse(d_comp$conc, d_comp$time, d_comp$id, conc.blq = blq_mid)
+  expect_equal(res_comp_aumc$aumclast, 9.25)
+  expect_equal(res_comp_aumc$aumclast_se, sqrt(113 / 48), tolerance = 1e-12)
+  expect_equal(res_comp_aumc$aumclast_df, 3, tolerance = 1e-12)
+
+  # Single subject at the replaced BLQ time does not turn SE/df into NA
+  d_n1 <-
+    data.frame(
+      id = 1:10,
+      time = c(0, 0, 0,  1, 1, 1,  2,  3, 3, 3),
+      conc = c(0, 0, 0,  2, 3, 4,  0,  1, 2, 3)
+    )
+  res_n1_auc <- pk.calc.auclast_sparse(d_n1$conc, d_n1$time, d_n1$id, conc.blq = blq_mid)
+  expect_equal(res_n1_auc$auclast, 4.5)
+  expect_equal(res_n1_auc$auclast_se, sqrt(5 / 12), tolerance = 1e-12)
+  expect_equal(res_n1_auc$auclast_df, 50 / 17, tolerance = 1e-12)
+
+  # All-BLQ replaced with numeric 0.5: known profile with SE = 0, df = NA
+  res_all_num <- pk.calc.auclast_sparse(rep(0, 6), rep(0:1, each = 3), 1:6, conc.blq = 0.5)
+  expect_equal(res_all_num$auclast, 0.5)
+  expect_equal(res_all_num$auclast_se, 0)
+  expect_equal(res_all_num$auclast_df, NA_real_)
+})
+
+test_that("pk.nca() propagates conc.blq to sparse auclast, aumclast, and aucinf.obs", {
+  # 6 times (0:5), middle BLQ at t = 2 (>50% BLQ), exact exponential decay
+  # (means 4, 2, 1 at t = 3, 4, 5) giving lambda.z = log(2) and half.life = 1.
+  d_hl <-
+    data.frame(
+      id = 1:18,
+      time = rep(0:5, each = 3),
+      conc = c(
+        0, 0, 0,
+        7, 8, 9,
+        0, 0, 1.5,
+        3, 4, 5,
+        1.5, 2, 2.5,
+        0.5, 1, 1.5
+      )
+    )
+  o_conc <- PKNCAconc(d_hl, conc ~ time | id, sparse = TRUE)
+  d_intervals <-
+    data.frame(
+      start = 0, end = Inf,
+      auclast = TRUE, aumclast = TRUE,
+      aucinf.obs = TRUE, aumcinf.obs = TRUE,
+      half.life = TRUE
+    )
+  blq_drop <- list(first = "keep", middle = "drop", last = "keep")
+  blq_num <- list(first = "keep", middle = 0.5, last = "keep")
+
+  res_drop <-
+    as.data.frame(
+      suppressMessages(
+        pk.nca(PKNCAdata(o_conc, intervals = d_intervals, options = list(conc.blq = blq_drop)))
+      )
+    )
+  res_keep <-
+    as.data.frame(
+      suppressMessages(
+        pk.nca(PKNCAdata(o_conc, intervals = d_intervals, options = list(conc.blq = "keep")))
+      )
+    )
+  res_num <-
+    as.data.frame(
+      suppressMessages(
+        pk.nca(PKNCAdata(o_conc, intervals = d_intervals, options = list(conc.blq = blq_num)))
+      )
+    )
+
+  # Helper map from PPTESTCD to PPORRES
+  val_drop <- stats::setNames(res_drop$PPORRES, res_drop$PPTESTCD)
+  val_keep <- stats::setNames(res_keep$PPORRES, res_keep$PPTESTCD)
+  val_num <- stats::setNames(res_num$PPORRES, res_num$PPTESTCD)
+
+  # Direct calls for comparison
+  dir_last_drop <- pk.calc.auclast_sparse(d_hl$conc, d_hl$time, d_hl$id, conc.blq = blq_drop)
+  dir_last_keep <- pk.calc.auclast_sparse(d_hl$conc, d_hl$time, d_hl$id, conc.blq = "keep")
+  dir_last_num <- pk.calc.auclast_sparse(d_hl$conc, d_hl$time, d_hl$id, conc.blq = blq_num)
+  dir_mlast_num <- pk.calc.aumclast_sparse(d_hl$conc, d_hl$time, d_hl$id, conc.blq = blq_num)
+
+  expect_equal(unname(val_drop["auclast"]), dir_last_drop$auclast)
+  expect_equal(unname(val_drop["auclast_se"]), dir_last_drop$auclast_se, tolerance = 1e-12)
+  expect_equal(unname(val_drop["auclast_df"]), dir_last_drop$auclast_df, tolerance = 1e-12)
+
+  expect_equal(unname(val_keep["auclast"]), dir_last_keep$auclast)
+  expect_equal(unname(val_keep["auclast_se"]), dir_last_keep$auclast_se, tolerance = 1e-12)
+  expect_equal(unname(val_keep["auclast_df"]), dir_last_keep$auclast_df, tolerance = 1e-12)
+
+  expect_false(isTRUE(all.equal(unname(val_drop["auclast"]), unname(val_keep["auclast"]))))
+  expect_false(isTRUE(all.equal(unname(val_drop["auclast_se"]), unname(val_keep["auclast_se"]))))
+
+  expect_equal(unname(val_num["auclast"]), dir_last_num$auclast)
+  expect_equal(unname(val_num["auclast_se"]), dir_last_num$auclast_se, tolerance = 1e-12)
+  expect_equal(unname(val_num["auclast_df"]), dir_last_num$auclast_df, tolerance = 1e-12)
+  expect_equal(unname(val_num["aumclast"]), dir_mlast_num$aumclast)
+  expect_equal(unname(val_num["aumclast_se"]), dir_mlast_num$aumclast_se, tolerance = 1e-12)
+  expect_equal(unname(val_num["aumclast_df"]), dir_mlast_num$aumclast_df, tolerance = 1e-12)
+
+  # aucinf.obs and aumcinf.obs through pk.nca() match direct calls
+  expect_equal(unname(val_drop["lambda.z"]), log(2), tolerance = 1e-12)
+  dir_inf_drop <-
+    pk.calc.aucinf.obs_sparse(
+      d_hl$conc, d_hl$time, d_hl$id,
+      lambda.z = unname(val_drop["lambda.z"]),
+      lambda.z.time.first = unname(val_drop["lambda.z.time.first"]),
+      lambda.z.time.last = unname(val_drop["lambda.z.time.last"]),
+      lambda.z.n.points = unname(val_drop["lambda.z.n.points"]),
+      conc.blq = blq_drop
+    )
+  dir_inf_keep <-
+    pk.calc.aucinf.obs_sparse(
+      d_hl$conc, d_hl$time, d_hl$id,
+      lambda.z = unname(val_keep["lambda.z"]),
+      lambda.z.time.first = unname(val_keep["lambda.z.time.first"]),
+      lambda.z.time.last = unname(val_keep["lambda.z.time.last"]),
+      lambda.z.n.points = unname(val_keep["lambda.z.n.points"]),
+      conc.blq = "keep"
+    )
+  dir_minf_drop <-
+    pk.calc.aumcinf.obs_sparse(
+      d_hl$conc, d_hl$time, d_hl$id,
+      lambda.z = unname(val_drop["lambda.z"]),
+      lambda.z.time.first = unname(val_drop["lambda.z.time.first"]),
+      lambda.z.time.last = unname(val_drop["lambda.z.time.last"]),
+      lambda.z.n.points = unname(val_drop["lambda.z.n.points"]),
+      conc.blq = blq_drop
+    )
+
+  expect_equal(unname(val_drop["aucinf.obs"]), 20.5 + 1 / log(2), tolerance = 1e-12)
+  expect_equal(unname(val_drop["aucinf.obs"]), dir_inf_drop$aucinf.obs, tolerance = 1e-12)
+  expect_equal(unname(val_drop["aucinf.obs_se"]), dir_inf_drop$aucinf.obs_se, tolerance = 1e-12)
+  expect_equal(unname(val_drop["aucinf.obs_df"]), dir_inf_drop$aucinf.obs_df, tolerance = 1e-12)
+
+  expect_equal(unname(val_keep["aucinf.obs"]), 14.5 + 1 / log(2), tolerance = 1e-12)
+  expect_equal(unname(val_keep["aucinf.obs"]), dir_inf_keep$aucinf.obs, tolerance = 1e-12)
+  expect_equal(unname(val_keep["aucinf.obs_se"]), dir_inf_keep$aucinf.obs_se, tolerance = 1e-12)
+  expect_equal(unname(val_keep["aucinf.obs_df"]), dir_inf_keep$aucinf.obs_df, tolerance = 1e-12)
+  expect_false(isTRUE(all.equal(unname(val_drop["aucinf.obs_se"]), unname(val_keep["aucinf.obs_se"]))))
+
+  expect_equal(unname(val_drop["aumcinf.obs"]), dir_minf_drop$aumcinf.obs, tolerance = 1e-12)
+  expect_equal(unname(val_drop["aumcinf.obs_se"]), dir_minf_drop$aumcinf.obs_se, tolerance = 1e-12)
+  expect_equal(unname(val_drop["aumcinf.obs_df"]), dir_minf_drop$aumcinf.obs_df, tolerance = 1e-12)
+})
+
+test_that("non-extrapolated sparse IV estimators reject a lambda.z argument", {
+  d_iv <- data.frame(
+    id = 1:9,
+    time = rep(0:2, each = 3),
+    conc = c(4, 5, 6, 2, 3, 4, 1, 2, 3)
+  )
+  expect_error(
+    pk.calc.aucivlast_sparse(
+      conc = d_iv$conc, time = d_iv$time, subject = d_iv$id, lambda.z = 1
+    ),
+    class = "pknca_error_sparse_unused_argument",
+    regexp = "lambda.z"
+  )
+  expect_error(
+    pk.calc.aucivall_sparse(
+      conc = d_iv$conc, time = d_iv$time, subject = d_iv$id, lambda.z = 1
+    ),
+    class = "pknca_error_sparse_unused_argument",
+    regexp = "lambda.z"
+  )
+  expect_error(
+    pk.calc.aumcivlast_sparse(
+      conc = d_iv$conc, time = d_iv$time, subject = d_iv$id,
+      lambda.z.n.points = 3
+    ),
+    class = "pknca_error_sparse_unused_argument",
+    regexp = "lambda.z.n.points"
+  )
+  expect_error(
+    pk.calc.aumcivall_sparse(
+      conc = d_iv$conc, time = d_iv$time, subject = d_iv$id, lambda.z = 1
+    ),
+    class = "pknca_error_sparse_unused_argument",
+    regexp = "lambda.z"
+  )
 })

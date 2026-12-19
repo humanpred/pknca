@@ -2180,11 +2180,13 @@ analysis that relied on the generated intervals:
   profile with `clean.conc.blq()` using the active `conc.blq` setting before
   computing weights and areas.  When a middle BLQ mean is dropped by the
   default rule, the standard error and degrees of freedom match the dropped
-  estimator rather than the `"keep"` weights, and `aucinf.obs` / `aumcinf.obs`
-  integrate the same cleaned profile as `auclast` / `aumclast` so
+  estimator rather than the `"keep"` weights; numeric BLQ replacements enter as
+  known constants (zero variance and covariance); and `aucinf.obs` /
+  `aumcinf.obs` integrate the same cleaned profile as `auclast` / `aumclast` so
   `aucinf.obs >= auclast`.  These functions also honor `conc.blq` passed
-  directly in `...` and raise `pknca_error_sparse_unused_argument` for other
-  unused arguments (such as `interval` or `conc.na`) instead of ignoring them.
+  directly in `...` and raise `pknca_error_sparse_unused_argument` for
+  arguments they cannot use (such as `interval`, `conc.na` or `lambda.z` where
+  it does not apply) instead of ignoring them.
 
 * `PKNCAdata()` stops with `pknca_error_dose_unmatched_groups`, naming the
   columns, when grouping columns of the doses that the concentrations lack

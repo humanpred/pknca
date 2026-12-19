@@ -548,8 +548,8 @@ pk.calc.aucinf.obs_sparse <- function(conc, time, subject, lambda.z,
   sparse_auxc_result(
     conc=conc, time=time, subject=subject, lambda.z=lambda.z,
     lambda.z.time.first=lambda.z.time.first, lambda.z.time.last=lambda.z.time.last,
-    lambda.z.n.points=lambda.z.n.points, moment=FALSE, extrapolate=TRUE,
-    name="aucinf.obs", ..., options=options
+    lambda.z.n.points=lambda.z.n.points, moment=FALSE, extrapolate=TRUE, name="aucinf.obs",
+    ..., options=options
   )
 }
 
@@ -561,8 +561,8 @@ pk.calc.aumcinf.obs_sparse <- function(conc, time, subject, lambda.z,
   sparse_auxc_result(
     conc=conc, time=time, subject=subject, lambda.z=lambda.z,
     lambda.z.time.first=lambda.z.time.first, lambda.z.time.last=lambda.z.time.last,
-    lambda.z.n.points=lambda.z.n.points, moment=TRUE, extrapolate=TRUE,
-    name="aumcinf.obs", ..., options=options
+    lambda.z.n.points=lambda.z.n.points, moment=TRUE, extrapolate=TRUE, name="aumcinf.obs",
+    ..., options=options
   )
 }
 
