@@ -885,6 +885,32 @@ test_that("governing_route resolves bolus, infusion, continuous infusion, and de
     ),
     "iv_infusion"
   )
+  # A dose without a route (or without a time, when times are given) is not
+  # counted as held, so a single bolus stays a bolus
+  expect_equal(
+    governing_route(
+      route = c("intravascular", NA),
+      duration = c(0, 0),
+      time.dose = c(0, 6),
+      start = 0,
+      end = Inf
+    ),
+    "iv_bolus"
+  )
+  expect_equal(
+    governing_route(route = c("intravascular", NA), duration = c(0, 0)),
+    "iv_bolus"
+  )
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 0),
+      time.dose = c(0, NA),
+      start = 0,
+      end = Inf
+    ),
+    "iv_bolus"
+  )
   # Per-interval route switches across doses in one group
   expect_equal(
     governing_route(

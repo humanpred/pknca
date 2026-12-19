@@ -459,20 +459,25 @@ governing_route <- function(route, duration = NULL, time.dose = NULL,
   # c0 is not calculated when an interval holds more than one dose, so the
   # C0-back-extrapolated bolus inputs would give NA; fall back to the
   # plain-basis class (continuous infusion if any held IV dose is one, else
-  # infusion).
+  # infusion).  The interval holds the governing dose(s) and every later dose
+  # before `end`; a dose without a route, or without a time when times are
+  # given, cannot be placed and is not counted.
   if (identical(ret, "iv_bolus")) {
     held <-
       if (has_times) {
         gov_time <- time.dose[idx[1L]]
         later <-
           if (!is.null(end) && length(end) == 1L && !is.na(end)) {
-            which(!is.na(time.dose) & time.dose > gov_time & time.dose < end)
+            which(
+              !is.na(route) & !is.na(time.dose) &
+                time.dose > gov_time & time.dose < end
+            )
           } else {
             integer(0)
           }
-        unique(c(idx_gov, later))
+        unique(c(idx, later))
       } else {
-        seq_along(route)
+        idx
       }
     if (length(held) > 1L) {
       ret <- "iv_infusion"
