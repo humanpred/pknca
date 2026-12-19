@@ -11,7 +11,6 @@ known_cdisc_gap_common <- c(
   "aucivlast",
   "aucivinf.obs",
   "aucivint.inf.obs",
-  "aucivpbext.inf.obs",
   "cl.iv.inf.obs",
   "cl.ivint.inf.obs"
 )

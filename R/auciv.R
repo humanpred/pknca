@@ -856,8 +856,8 @@ add.interval.col(
   desc = "Back-extrap %, IV, AUCinf,obs",
   sparse = FALSE,
   formalsmap = list(auc="aucinf.obs", auciv="aucivinf.obs"),
-  pptestcd_cdisc="AUCIVPEI",
-  pptest_cdisc="AUCbext (based on AUCinf,obs)",
+  pptestcd_cdisc="AUCPBEO",
+  pptest_cdisc="AUC %Back Extrapolation Obs",
   formula = "$\\%AUC_{\\text{bext,}\\infty\\text{,obs}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\infty,\\text{obs}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}\\right)$",
   tier = "common")
 
@@ -870,8 +870,8 @@ add.interval.col(
   desc = "Back-extrap %, IV, AUCinf,pred",
   sparse = FALSE,
   formalsmap = list(auc="aucinf.pred", auciv="aucivinf.pred"),
-  pptestcd_cdisc="AUCIVPEP",
-  pptest_cdisc="AUCbext (based on AUCinf,pred)",
+  pptestcd_cdisc="AUCPBEP",
+  pptest_cdisc="AUC %Back Extrapolation Pred",
   formula = "$\\%AUC_{\\text{bext,}\\infty\\text{,pred}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\infty,\\text{pred}}}{AUC_{\\text{iv,}\\infty\\text{,pred}}}\\right)$")
 
 
