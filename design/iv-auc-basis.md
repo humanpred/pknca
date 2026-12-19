@@ -277,7 +277,8 @@ names across all IV routes and register `by_route$iv_bolus` overrides:
   bolus basis (`by_route$iv_bolus`) applies only when an interval holds a
   single dose and it is an IV bolus.  The doses an interval holds are its
   governing dose(s) plus every dose with a time inside `(governing time, end)`,
-  or every dose given when dose times are absent.  Because `c0` is not
+  or every dose given when dose times are absent; a dose without a route, or
+  without a time when times are given, is not counted.  Because `c0` is not
   calculated when an interval holds more than one dose, selecting the bolus
   inputs on a multi-dose interval would give `NA`.  When the governing route
   class is `"iv_bolus"` and the interval holds more than one dose (such as two
@@ -289,7 +290,10 @@ names across all IV routes and register `by_route$iv_bolus` overrides:
   (`intervals_route_classes()`), CDISC output
   (`pknca_cdisc_governing_dose()`), and interval generation
   (`choose.auc.intervals()`) all agree and multi-dose intervals keep the plain
-  basis with the mean input time.
+  basis with the mean input time.  The class only chooses the inputs: a
+  generated interval holds one dose, so the `"iv_infusion"` class of a
+  multi-bolus interval never adds `ceoi` to a default table, and a requested
+  `ceoi` is `NA` there for holding more than one dose.
 - **Infusions and downstream parameters.**  Infusions, continuous infusions,
   and multi-dose intervals use the default plain inputs
   (`aucinf.*`/`aumcinf.*`, `auclast`/`aumclast`,
