@@ -45,17 +45,42 @@
   subj <- droplevels(factor(ds_ep$.subject))
   seq_id <- .be_isc_sequence(ds_ep, subj, derived = all(is.na(ds_ep$.sequence)))
   ds_ep$.sequence <- factor(seq_id[as.integer(subj)])
-  ds_ep$.trt <- droplevels(ds_ep$.trt)
-  fixed <- .be_model_formula(ds_ep[, !startsWith(names(ds_ep), ".cov_"), drop = FALSE], random = FALSE)
-  X <- stats::model.matrix(fixed, data = ds_ep)
-  qx <- qr(X)
-  X <- X[, sort(qx$pivot[seq_len(qx$rank)]), drop = FALSE]
-  test_cols <- paste0(".trt", levels(ds_ep$.trt)[-1])
-  if (!all(test_cols %in% colnames(X))) {
-    rlang::abort(
-      "The treatment effect is aliased with the sequence or period effects, so the FDA mixed model cannot estimate it.",
-      class = c("pknca_error_be_fda_model_aliased", "pknca_error_be_fda_model")
+  ds_ep$.period <- droplevels(factor(ds_ep$.period))
+  ref_level <- levels(ds_ep$.trt)[1]
+  ds_ep$.trt <- .be_trt_factor(ds_ep$.trt, ref_level, drop = TRUE)
+  ds_ep <- .be_set_factor_contrasts(ds_ep)
+  fixed <- .be_model_formula(
+    ds_ep[, !startsWith(names(ds_ep), ".cov_"), drop = FALSE],
+    random = FALSE
+  )
+  mf <- stats::model.frame(fixed, data = ds_ep)
+  trms <- stats::terms(mf)
+  X_full <- stats::model.matrix(trms, data = mf)
+  qx <- qr(X_full)
+  keep <- sort(qx$pivot[seq_len(qx$rank)])
+  X <- X_full[, keep, drop = FALSE]
+  test_levels <- levels(ds_ep$.trt)[-1]
+  contrast_vecs <- stats::setNames(
+    vector("list", length(test_levels)),
+    test_levels
+  )
+  for (tl in test_levels) {
+    cvec <- .be_trt_contrast_vec(
+      trms, mf, test_level = tl, reference_value = ref_level
     )
+    if (!.be_contrast_estimable(X_full, cvec, keep)) {
+      rlang::abort(
+        paste(
+          "The treatment effect is aliased with the sequence or period",
+          "effects, so the FDA mixed model cannot estimate it."
+        ),
+        class = c(
+          "pknca_error_be_fda_model_aliased",
+          "pknca_error_be_fda_model"
+        )
+      )
+    }
+    contrast_vecs[[tl]] <- unname(cvec[keep])
   }
   trt_idx <- as.integer(ds_ep$.trt)
   k <- nlevels(ds_ep$.trt)
@@ -66,7 +91,7 @@
     trt_idx = trt_idx, k = k, levels = levels(ds_ep$.trt),
     replicated = vapply(seq_len(k), .be_fda_is_replicated, logical(1), trt_idx = trt_idx, subj = subj),
     gi = which(lower.tri(diag(k), diag = TRUE), arr.ind = TRUE),
-    n_g = k * (k + 1) / 2, test_cols = test_cols
+    n_g = k * (k + 1) / 2, contrast_vecs = contrast_vecs
   )
 }
 
@@ -360,8 +385,8 @@
     )
   }
   contrasts <- list()
-  for (j in seq_along(d$test_cols)) {
-    cvec <- as.numeric(colnames(d$X) == d$test_cols[j])
+  for (tl in names(d$contrast_vecs)) {
+    cvec <- d$contrast_vecs[[tl]]
     cc <- drop(fit$C %*% cvec)
     f <- sum(cvec * cc)
     # d f / d theta_j = c' C M_j C c, carried to the SAS scale.
@@ -373,7 +398,11 @@
         class = c("pknca_error_be_fda_model_df", "pknca_error_be_fda_model")
       )
     }
-    contrasts[[d$levels[j + 1]]] <- list(pe_log = sum(cvec * fit$beta), se = sqrt(f), df = df)
+    contrasts[[tl]] <- list(
+      pe_log = sum(cvec * fit$beta),
+      se = sqrt(f),
+      df = df
+    )
   }
   list(contrasts = contrasts, loglik = fit$loglik, theta = theta, u = best$par)
 }

@@ -390,7 +390,9 @@ be_dataset.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refe
       class = "pknca_error_be_bootstrap_intervals"
     )
   }
-  data$.trt <- stats::relevel(factor(as.character(data[[reference_col]])), ref = reference_value)
+  data$.trt <- .be_trt_factor(
+    data[[reference_col]], reference_value, drop = TRUE
+  )
   data$.replicate <- data[[bootstrap$replicate_col]]
   data$.value <- data[[value_unit_cols$value]]
   data$.units <- if (!is.na(value_unit_cols$units)) as.character(data[[value_unit_cols$units]]) else NA_character_
