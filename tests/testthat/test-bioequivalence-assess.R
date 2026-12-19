@@ -1122,6 +1122,17 @@ test_that("be_assess keeps the units column as NA with a warning when units are 
   p <- be_extract_param(fit, ds$data)
   expect_true("units" %in% names(p))
   expect_identical(p$units, NA_character_)
+  # A fit without the attribute, or with conflicting units, is checked the
+  # same way as the data
+  fit_no_attr <- fit
+  attr(fit_no_attr, "units") <- NULL
+  expect_identical(be_extract_param(fit_no_attr, ds$data)$units, NA_character_)
+  fit_two <- fit
+  attr(fit_two, "units") <- c("mg/L", "ng/mL")
+  expect_error(
+    be_extract_param(fit_two, ds$data),
+    class = "pknca_error_be_units_mixed"
+  )
   p$endpoint <- "auclast"
   tab_na <- be_table(p, "ABE", design = "full_replicate", model_type = "anova")
   expect_true("units" %in% names(tab_na))
