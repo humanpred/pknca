@@ -413,7 +413,7 @@ pknca_register_impute_method(
     paste(
       "A concentration measured at the start time is kept as-is, which is what",
       "distinguishes this from `start_conc0`:  a measured concentration at the",
-      "time of an intravenous bolus dose is the C0 for that dose, and",
+      "time of an intravenous bolus dose may be the C0 for that dose, and",
       '`start_conc0` would replace it with 0.  The chain',
       '`"start_predose,start_conc0"` cannot express this, because `start_conc0`',
       "overwrites whatever `start_predose` shifted."

@@ -4,6 +4,7 @@
 \alias{pk.calc.c0}
 \alias{pk.calc.c0.method.logslope}
 \alias{pk.calc.c0.method.c0}
+\alias{pk.calc.c0.method.c0_above_c1}
 \alias{pk.calc.c0.method.c1}
 \alias{pk.calc.c0.method.set0}
 \alias{pk.calc.c0.method.cmin}
@@ -13,13 +14,16 @@ pk.calc.c0(
   conc,
   time,
   time.dose = 0,
-  method = c("c0", "logslope", "c1", "cmin", "set0"),
-  check = TRUE
+  method = c("c0_above_c1", "logslope", "c1", "cmin", "set0"),
+  check = TRUE,
+  options = list()
 )
 
 pk.calc.c0.method.logslope(conc, time, time.dose = 0, check = TRUE)
 
 pk.calc.c0.method.c0(conc, time, time.dose = 0, check = TRUE)
+
+pk.calc.c0.method.c0_above_c1(conc, time, time.dose = 0, check = TRUE)
 
 pk.calc.c0.method.c1(conc, time, time.dose = 0, check = TRUE)
 
@@ -37,6 +41,9 @@ pk.calc.c0.method.cmin(conc, time, time.dose = 0, check = TRUE)
 \item{method}{The order of methods to test (see details)}
 
 \item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
+
+\item{options}{List of changes to the default PKNCA options (see
+\code{PKNCA.options()})}
 }
 \value{
 The estimated concentration at time 0.  With more than one
@@ -51,12 +58,25 @@ Methods available for interpolation are below, and each
 has its own specific function.
 
 \describe{
-\item{\code{c0}}{If the observed \code{conc} at \code{time.dose} is nonzero, return that.  This method should usually be used first for single-dose IV bolus data in case nominal time zero is measured.}
+\item{\code{c0_above_c1}}{If the observed \code{conc} at \code{time.dose} is nonzero and
+above the first concentration measured after \code{time.dose}, return that.
+One at or below it is a trough measured before the dose (as at steady
+state when the predose sample is recorded at the dose time), not the
+concentration after the bolus.  This method should usually be used
+first for IV bolus data in case nominal time zero is measured.}
+\item{\code{c0}}{If the observed \code{conc} at \code{time.dose} is nonzero, return that,
+whatever the concentrations after it.  It is not in the default order.}
 \item{\code{logslope}}{Compute the semilog line between the first two measured times, and use that line to extrapolate backward to \code{time.dose}}
 \item{\code{c1}}{Use the first point after \code{time.dose}}
 \item{\code{cmin}}{Set c0 to cmin during the interval.  This method should usually be used for multiple-dose oral data and IV infusion data.}
 \item{\code{set0}}{Set c0 to zero (regardless of any other data).  This method should usually be used first for single-dose oral data.}
 }
+
+The methods see the concentrations after the BLQ and missing-value rules
+(\code{conc.blq} and \code{conc.na} of \code{\link[=PKNCA.options]{PKNCA.options()}}, applied with
+\code{\link[=clean.conc.blq]{clean.conc.blq()}}), as the AUCs do:  a BLQ value just after the dose is
+dropped by the default rules rather than taken as the concentration after
+the bolus.
 
 With the default \code{method} and no measured concentration (every \code{conc} is
 \code{NA}), the result is \code{NA}:  the other methods need a measurement, and \code{set0}
@@ -71,6 +91,9 @@ after time.dose.  This method will return \code{NA} if the second
 
 \item \code{pk.calc.c0.method.c0()}: Use \code{C0} = \code{conc[time \%in\% time.dose]} if it is
 nonzero.
+
+\item \code{pk.calc.c0.method.c0_above_c1()}: Use \code{C0} = \code{conc[time \%in\% time.dose]} if it is
+nonzero and above the first concentration measured after \code{time.dose}.
 
 \item \code{pk.calc.c0.method.c1()}: Use \code{C0} = \code{C1}.
 

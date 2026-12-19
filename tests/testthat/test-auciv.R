@@ -373,30 +373,14 @@ test_that("an IV infusion at the first dose is unchanged", {
   auciv_test_expect_unchanged(value, info = "infusion")
 })
 
-test_that("after an earlier dose, a trough above the back-extrapolated C0 gives a missing percent back-extrapolated", {
-  # The trough measured at 12 (10) is above the C0 back-extrapolated from 13
-  # and 14 (5 and 4.5), so the IV AUCint is below the AUCint
+test_that("after an earlier dose, a concentration at the dose time above the next one is C0", {
+  # The concentration measured at 12 (10) is above the one at 13 (5), so it is
+  # C0, as for pk.calc.c0(), and the IV AUCint is the AUCint
   d_conc <- data.frame(time = c(0, 1, 2, 4, 8, 12, 13, 14, 16, 24), conc = c(0, 16, 13, 8, 3.5, 10, 5, 4.5, 3, 1))
-  # One warning for each of aucivpbext.int.last and aucivpbext.int.all
-  expect_warning(
-    expect_warning(
-      res <- auciv_test_dose_time(d_conc, d_dose = data.frame(time = c(0, 12), dose = 1), start = 12, end = 24),
-      class = "pknca_warning_auciv_pbext_negative"
-    ),
-    class = "pknca_warning_auciv_pbext_negative"
-  )
-  expect_equal(unname(res$value["aucint.last"]), 33.92182401, tolerance = 1e-9)
-  expect_equal(unname(res$value["aucivint.last"]), 31.98124968, tolerance = 1e-9)
-  expect_equal(unname(res$value["aumcint.last"]), 138.02076032, tolerance = 1e-9)
-  expect_equal(unname(res$value["aumcivint.last"]), 137.41755333, tolerance = 1e-9)
-  for (current in c("aucivpbext.int.last", "aucivpbext.int.all")) {
-    expect_equal(unname(res$value[current]), NA_real_, info = current)
-    expect_equal(
-      unname(res$exclude[current]),
-      "The concentration at the dose time (measured or imputed) is above C0",
-      info = current
-    )
-  }
+  res <- auciv_test_dose_time(d_conc, d_dose = data.frame(time = c(0, 12), dose = 1), start = 12, end = 24)
+  expect_equal(unname(res$value["aucivint.last"]), 33.92182401, tolerance = 1e-9)
+  expect_equal(unname(res$value["aumcivint.last"]), 138.02076032, tolerance = 1e-9)
+  auciv_test_expect_unchanged(res$value, info = "above the next concentration")
 })
 
 
@@ -832,6 +816,15 @@ test_that("a zero at time 0 does not become the sparse IV bolus C0", {
     )))))
   expect_equal(res$PPORRES[res$PPTESTCD == "aucivlast"], expected$aucivlast)
   expect_equal(res$PPORRES[res$PPTESTCD == "aucivlast_se"], expected$aucivlast_se)
+})
+
+test_that("a trough at time 0 below the next mean does not become the sparse IV bolus C0", {
+  # As for pk.calc.c0(), a mean at time 0 at or below the next one is the
+  # trough before the dose, so C0 is back-extrapolated as without it
+  expected <- pk.calc.aucivlast_sparse(conc = d_sparse_iv$conc, time = d_sparse_iv$time, subject = d_sparse_iv$subject)
+  d_trough <- rbind(data.frame(time = 0, conc = c(2.1, 1.9, 2.2, 1.8), subject = 101:104), d_sparse_iv)
+  result <- pk.calc.aucivlast_sparse(conc = d_trough$conc, time = d_trough$time, subject = d_trough$subject)
+  expect_equal(result, expected)
 })
 
 test_that("a sparse IV bolus with a measured time 0 uses it", {
@@ -1515,4 +1508,111 @@ test_that("pk.calc.auxciv() forwards options to the [0, t1] segment", {
   )
   expect_equal(as.numeric(auciv_single), 15, tolerance = 1e-10)
   expect_equal(attr(auciv_single, "method"), "AUC: linear")
+})
+
+test_that("pk.calc.auciv.int() takes C0 only from a concentration measured at the start", {
+  conc <- c(80, 64, 41, 17, 3.4, 0.7)
+  time <- c(0.25, 0.5, 1, 2, 4, 8)
+  # Back-extrapolated from the first two samples:  80 * 80 / 64
+  expected <-
+    as.numeric(pk.calc.auc.last(conc = c(100, conc), time = c(0, time)))
+  time_start <- c(0, time)
+  # A predose trough carried to the start of the first dose is not C0
+  conc_trough <- c(2, conc)
+  auc_trough <-
+    pk.calc.aucint.last(conc = conc_trough, time = time_start, start = 0, end = 8)
+  expect_equal(
+    as.numeric(pk.calc.auciv.int(
+      conc = conc_trough, time = time_start, start = 0, end = 8, time.dose = 0,
+      route = "intravascular", duration.dose = 0, auc = auc_trough,
+      conc.measured = conc_trough, time.measured = c(-0.1, time)
+    )),
+    expected
+  )
+  # A predose sample above the first one after the dose, carried to the start,
+  # is not C0 either; without the measured concentrations, it is taken as
+  # measured, and as C0
+  conc_high <- c(90, conc)
+  auc_high <-
+    pk.calc.aucint.last(conc = conc_high, time = time_start, start = 0, end = 8)
+  expect_equal(
+    as.numeric(pk.calc.auciv.int(
+      conc = conc_high, time = time_start, start = 0, end = 8, time.dose = 0,
+      route = "intravascular", duration.dose = 0, auc = auc_high,
+      conc.measured = conc_high, time.measured = c(-0.1, time)
+    )),
+    expected
+  )
+  expect_equal(
+    pk.calc.auciv.int(
+      conc = conc_high, time = time_start, start = 0, end = 8, time.dose = 0,
+      route = "intravascular", duration.dose = 0, auc = auc_high
+    ),
+    auc_high
+  )
+  # A measured C0 that imputation set to 0 is still C0
+  conc_zero <- c(0, conc)
+  auc_zero <-
+    pk.calc.aucint.last(conc = conc_zero, time = time_start, start = 0, end = 8)
+  expect_equal(
+    as.numeric(pk.calc.auciv.int(
+      conc = conc_zero, time = time_start, start = 0, end = 8, time.dose = 0,
+      route = "intravascular", duration.dose = 0, auc = auc_zero,
+      conc.measured = c(100, conc), time.measured = time_start
+    )),
+    expected
+  )
+})
+
+test_that("the IV interval AUC and AUMC agree with aucivlast and aumcivlast under every start imputation", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(-0.1, 0.25, 0.5, 1, 2, 4, 8),
+    conc = c(2, 80, 64, 41, 17, 3.4, 0.7)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <-
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0)
+  expected_auc <-
+    as.numeric(pk.calc.auc.last(
+      conc = c(100, d_conc$conc[-1]), time = c(0, d_conc$time[-1])
+    ))
+  for (current_impute in c(NA, "start_conc0", "start_predose", "start_cmin", "start_predose,start_cmin")) {
+    intervals <-
+      data.frame(
+        start = 0, end = 8, aucivlast = TRUE, aucivint.last = TRUE,
+        aumcivlast = TRUE, aumcivint.last = TRUE, impute = current_impute
+      )
+    res <-
+      as.data.frame(suppressWarnings(pk.nca(
+        PKNCAdata(o_conc, o_dose, intervals = intervals, impute = "impute")
+      )))
+    value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(value[["aucivint.last"]], expected_auc, info = current_impute)
+    expect_equal(value[["aucivlast"]], expected_auc, info = current_impute)
+    expect_equal(value[["aumcivint.last"]], value[["aumcivlast"]], info = current_impute)
+  }
+})
+
+test_that("c0 and the IV AUCs compare the concentration at the dose time with the next one after BLQ cleaning", {
+  # The zero at 0.5 is BLQ in the middle of the profile, which the default
+  # rules drop, so 10 is compared with 30:  it is the trough, and C0 is
+  # back-extrapolated from 30 and 20 (30 * 30 / 20)
+  d_conc <- data.frame(id = 1, time = c(0, 0.5, 1, 2), conc = c(10, 0, 30, 20))
+  d_dose <- data.frame(id = 1, time = 0, dose = 1)
+  res <-
+    as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0),
+      intervals =
+        data.frame(
+          start = 0, end = 2, c0 = TRUE, aucivlast = TRUE, aucivint.last = TRUE,
+          aumcivlast = TRUE, aumcivint.last = TRUE
+        )
+    )))
+  value <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  expect_equal(value[["c0"]], 45)
+  expect_equal(value[["aucivint.last"]], value[["aucivlast"]])
+  expect_equal(value[["aumcivint.last"]], value[["aumcivlast"]])
 })
