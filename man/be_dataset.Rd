@@ -113,6 +113,14 @@ Each covariate is copied to a standardized column named \verb{.cov_<name>}
 (character columns become factors).  A covariate may not be one of the
 subject, sequence, period, treatment, or value columns, and it may not be
 missing in any row that is analyzed.
+
+Non-positive (\verb{<= 0}) values in the requested endpoints are dropped with a
+\code{pknca_warning_be_nonpositive_dropped} warning naming the number dropped.
+If no usable (positive, non-missing) values remain for the reference
+formulation, \code{be_dataset()} stops with \code{pknca_error_be_reference_unusable};
+if no test formulations with usable values remain, it stops with
+\code{pknca_error_be_no_test_levels} (both inherit from
+\code{pknca_error_be_not_estimable}).
 }
 \section{Methods (by class)}{
 \itemize{
