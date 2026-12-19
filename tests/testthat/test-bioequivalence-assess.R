@@ -1546,8 +1546,8 @@ test_that("treatments coded 0/1 match exact closed-form GMR and CI under contr.s
     expect_equal(c(res$ci_lower, res$ci_upper), expected_ci, tolerance = 1e-10, label = cname)
   }
 
-  # Balanced 24-subject 2x2 crossover with treatments coded "0"/"1" (seed 123,
-  # matching the bug report).  Because every subject receives one "0" and one
+  # Balanced 24-subject 2x2 crossover with treatments coded "0"/"1" (seed
+  # 123).  Because every subject receives one "0" and one
   # "1" and each period has 12 "0" and 12 "1", subject and period effects
   # cancel identically in the treatment contrast, so the exact GMR is
   # 100 * exp(mean(log(y_1)) - mean(log(y_0))) = 101.150290233293.
@@ -1574,6 +1574,17 @@ test_that("treatments coded 0/1 match exact closed-form GMR and CI under contr.s
     )
     expect_equal(res$gmr_percent, hand_gmr, tolerance = 1e-10, label = cname)
   }
+  # A numeric treatment column with a numeric reference gives the same ratio
+  d24_num <- d24
+  d24_num$form <- as.numeric(d24_num$form)
+  for (cname in c("contr.treatment", "contr.sum", "contr.SAS")) {
+    res <- be_assess_with_contrasts(
+      c(cname, "contr.poly"),
+      d24_num, "form", 0, "auclast",
+      regulator = "ABE", model_type = "anova"
+    )
+    expect_equal(res$gmr_percent, hand_gmr, tolerance = 1e-10, label = cname)
+  }
 })
 
 test_that("contrast helpers handle non-default contrasts, aliasing, and degenerate inputs", {
@@ -1581,6 +1592,14 @@ test_that("contrast helpers handle non-default contrasts, aliasing, and degenera
   # under contr.sum, and handles single-level and NA inputs cleanly.
   withr::local_options(contrasts = c("contr.sum", "contr.poly"))
   f_num <- .be_trt_factor(c(0, 1, 0, 1), 0)
+  # be_dataset() returns the treatment without contrasts; fits set them
+  d_rep <- be_replicate_long(generate_be_replicate(24, 20240501, "full"), "cmax")
+  ds_rep <- be_dataset(d_rep, "treatment", "R", "cmax")
+  expect_equal(levels(ds_rep$data$.trt), c("R", "T"))
+  expect_null(attr(ds_rep$data$.trt, "contrasts"))
+  expect_null(
+    attr(.be_trt_factor(c(0, 1), 0, contrasts = FALSE), "contrasts")
+  )
   expect_identical(levels(f_num), c("0", "1"))
   expect_equal(attr(f_num, "contrasts"), stats::contr.treatment(c("0", "1")))
 

@@ -1455,8 +1455,11 @@ print.be_within_var <- function(x, ...) {
 # explicit treatment contrasts so model fits do not depend on
 # `options("contrasts")`.  Converting through `as.character()` preserves
 # numeric-looking levels (such as "0" and "1").  When `drop` is FALSE and `x`
-# is already a factor, its existing levels are kept.
-.be_trt_factor <- function(x, reference_value, drop = FALSE) {
+# is already a factor, its existing levels are kept.  `contrasts = FALSE`
+# leaves the contrasts unset, for the data that `be_dataset()` returns; the
+# fitting paths set them.
+.be_trt_factor <- function(x, reference_value, drop = FALSE,
+                           contrasts = TRUE) {
   ref <- as.character(reference_value)
   x_chr <- as.character(x)
   out <-
@@ -1465,7 +1468,7 @@ print.be_within_var <- function(x, ...) {
     } else {
       stats::relevel(factor(x_chr), ref = ref)
     }
-  if (nlevels(out) >= 2) {
+  if (contrasts && nlevels(out) >= 2) {
     stats::contrasts(out) <- stats::contr.treatment
   }
   out
@@ -1574,7 +1577,9 @@ print.be_within_var <- function(x, ...) {
     X[, drop_idx, drop = FALSE]
   )
   diff_val <- cvec[drop_idx] - drop(crossprod(coef_drop, cvec[keep]))
-  tol <- 1e-10 * max(1, max(abs(cvec)))
+  # Scaled by the design so that a large-valued covariate column does not
+  # turn the least-squares rounding error into a false "not estimable"
+  tol <- 1e-10 * max(1, max(abs(cvec))) * max(1, max(abs(X[, keep])))
   all(is.finite(diff_val)) && max(abs(diff_val)) <= tol
 }
 
@@ -1829,7 +1834,7 @@ be_dataset.default <- function(object, reference_col, reference_value,
     if (!is.na(sequence)) factor(as.character(data[[sequence]])) else factor(rep(NA_character_, nrow(data)))
   data$.period <- factor(as.character(data[[period]]))
   data$.trt <- .be_trt_factor(
-    data[[reference_col]], reference_value, drop = TRUE
+    data[[reference_col]], reference_value, drop = TRUE, contrasts = FALSE
   )
   data$.logval <- log(data[[value_col]])
   data$.units <- if (!is.na(unit_col)) as.character(data[[unit_col]]) else NA_character_
