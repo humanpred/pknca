@@ -391,7 +391,7 @@ be_dataset.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refe
     )
   }
   data$.trt <- .be_trt_factor(
-    data[[reference_col]], reference_value, drop = TRUE
+    data[[reference_col]], reference_value, drop = TRUE, contrasts = FALSE
   )
   data$.replicate <- data[[bootstrap$replicate_col]]
   data$.value <- data[[value_unit_cols$value]]
