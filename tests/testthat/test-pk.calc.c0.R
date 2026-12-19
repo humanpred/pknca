@@ -174,6 +174,19 @@ test_that("pk.calc.c0 is NA with a reason for more than one dose time", {
     pk.calc.c0(5:1, 0:4, time.dose = c(NA_real_, NA_real_)),
     structure(NA_real_, exclude = "More than one dose in the interval (use one interval per dose)")
   )
+  # The other inputs are still checked
+  expect_error(
+    pk.calc.c0(5:1, 0:4, time.dose = c("0", "2")),
+    class = "pknca_error_time_dose_invalid"
+  )
+  expect_error(
+    pk.calc.c0(5:1, 0:4, time.dose = c(0, 2), method = "blah"),
+    regexp = "should be one of"
+  )
+  expect_error(
+    pk.calc.c0(5:1, 4:0, time.dose = c(0, 2)),
+    regexp = "Must be sorted"
+  )
 })
 
 test_that("pk.calc.c0 signals a classed error for an invalid time.dose", {

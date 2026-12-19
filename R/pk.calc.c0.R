@@ -33,6 +33,12 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
     assert_conc_time(conc = conc, time = time)
   }
   if (length(time.dose) > 1L) {
+    abort_check(
+      checkmate::check_numeric(time.dose),
+      .var.name = "time.dose",
+      class = "pknca_error_time_dose_invalid"
+    )
+    match.arg(method, several.ok = TRUE)
     return(na_multiple_doses())
   }
   abort_check(
