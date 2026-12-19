@@ -2444,12 +2444,9 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
   # varIdent model (nlme); none for gls (parallel).
   wv <- model_part$within
   isc_ref_var <- .be_isc_arm_var(ds_ep, reference_value)
-  units <- attr(fit, "units")
-  if (is.null(units) || length(units) == 0L || is.na(units)) {
-    units <- NA_character_
-  } else {
-    units <- as.character(units)
-  }
+  units <- .be_endpoint_unit(
+    attr(fit, "units"), paste(unique(ds_ep$PPTESTCD), collapse = ", ")
+  )
   rows <- list()
   for (tl in test_levels) {
     isc <- .be_isc_or_na(ds_ep, reference_value, tl, alpha)
