@@ -42,6 +42,16 @@ on it (`auciv*`, `aumciv*`, `cl.iv.*`, `vz.iv.*`, `mrt.iv.*`, `vss.iv.*`).
   imputed `auclast` and imputed `conc`/`time`, so `pk.calc.auxciv()` replaces
   the imputed initial segment with the segment starting from the back-extrapolated
   `c0`.
+- **Interval AUCs with C0 back-extrapolated (`aucivint.*`, `aumcivint.*`).**
+  They calculate C0 themselves, from the group's data, and combine it with the
+  imputed interval AUC.  `pk.calc.auxciv.int()` reads the group's
+  concentrations before imputation (the `"conc.group.measured"` and
+  `"time.group.measured"` sources) to decide whether the concentration at the
+  start is a measured C0:  only a nonzero concentration measured at the start
+  of a first dose is.  Otherwise C0 is back-extrapolated from the
+  concentrations after the start, which imputation does not set.  The segment
+  of the imputed AUC that C0 replaces is still taken from the imputed data, so
+  that the two cancel.
 - **Unimputed intervals.**  When an interval has no imputation, `c0` is
   calculated directly from the interval's data as before; a nonzero
   concentration actually measured at the dose time in the unimputed data is

@@ -2325,6 +2325,13 @@ analysis that relied on the generated intervals:
   * With the measured value below it (19), `aucivint.last` moves from 90.24681
     to 89.92156 and `aumcivint.last` from 403.24728 to 403.14225, with the
     `.all` and `.inf` forms, and `aucivpbext.int.last` from 0.36 to 0.
+  * A concentration that the interval's imputation put at the dose time is
+    not measured, so it is not C0 (`pk.calc.auciv.int()` reads the group's
+    concentrations before imputation from the new `formalsmap` sources
+    `"conc.group.measured"` and `"time.group.measured"`):  with a predose
+    sample carried to the dose time by `"start_predose"`, `aucivint.last`
+    back-extrapolates C0 and equals `aucivlast`, and a measured C0 that
+    `"start_conc0"` sets to 0 is still C0.
   * After an earlier dose the measured value is still the trough.  A trough
     above the back-extrapolated C0 now gives a missing percent
     back-extrapolated with the reason "The concentration measured at the dose

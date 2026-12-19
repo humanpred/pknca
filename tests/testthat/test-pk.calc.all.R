@@ -3597,6 +3597,11 @@ test_that("pk.nca() computes c0 from unimputed data regardless of how imputation
   expect_equal(res_meas0$PPORRES[res_meas0$PPTESTCD == "c0"], 95)
 })
 
+# A parameter calculated from c0 alone, for the test below
+helper_c0_first_time <- function(c0, time) {
+  c0 + min(time)
+}
+
 test_that("parameters depending on c0 alone use unimputed data and degenerate inputs behave cleanly", {
   d_post <- data.frame(
     id = 1,
@@ -3614,11 +3619,8 @@ test_that("parameters depending on c0 alone use unimputed data and degenerate in
 
   # Custom parameter depending on c0 alone receives unimputed conc/time and c0
   local_interval_cols()
-  helper_c0_first_time <- function(c0, time) {
-    c0 + min(time)
-  }
   assign("pknca_test_c0_first_time", helper_c0_first_time, envir = globalenv())
-  on.exit(rm("pknca_test_c0_first_time", envir = globalenv()), add = TRUE)
+  withr::defer(rm("pknca_test_c0_first_time", envir = globalenv()))
   add.interval.col(
     "c0_plus_tfirst",
     FUN = "pknca_test_c0_first_time",
