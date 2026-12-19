@@ -609,23 +609,32 @@ test_that("get.parameter.deps() uses the union over routes while parameter_deps_
   )
   # Union over routes (exported get.parameter.deps) includes the parameter for
   # both aucivlast and auclast, and recursive = TRUE takes the union of inputs
-  expect_setequal(get.parameter.deps("aucivlast"), c(base_aucivlast, "pknca_test_br_dep"))
-  expect_setequal(get.parameter.deps("auclast"), c(base_auclast, "pknca_test_br_dep"))
-  expect_setequal(get.parameter.deps("c0"), c(base_c0, "pknca_test_br_dep"))
+  expect_equal(
+    get.parameter.deps("aucivlast"),
+    sort(c(base_aucivlast, "pknca_test_br_dep"))
+  )
+  expect_equal(
+    get.parameter.deps("auclast"),
+    sort(c(base_auclast, "pknca_test_br_dep"))
+  )
+  expect_equal(
+    get.parameter.deps("c0"),
+    sort(c(base_c0, "pknca_test_br_dep"))
+  )
   expect_equal(get.parameter.deps("pknca_test_br_dep"), "pknca_test_br_dep")
-  expect_setequal(
+  expect_equal(
     get.parameter.deps("pknca_test_br_dep", recursive = TRUE),
-    union(base_aucivlast_inputs, base_auclast_inputs)
+    sort(union(base_aucivlast_inputs, base_auclast_inputs))
   )
 
   # Per-route graph includes it under aucivlast/c0 only for iv_bolus
-  expect_setequal(
+  expect_equal(
     PKNCA:::parameter_deps_for_route("aucivlast", "iv_bolus"),
-    c(base_aucivlast, "pknca_test_br_dep")
+    sort(c(base_aucivlast, "pknca_test_br_dep"))
   )
-  expect_setequal(
+  expect_equal(
     PKNCA:::parameter_deps_for_route("c0", "iv_bolus"),
-    c(base_c0, "pknca_test_br_dep")
+    sort(c(base_c0, "pknca_test_br_dep"))
   )
   expect_equal(
     PKNCA:::parameter_deps_for_route("aucivlast", "iv_infusion"),
@@ -639,17 +648,17 @@ test_that("get.parameter.deps() uses the union over routes while parameter_deps_
     PKNCA:::parameter_deps_for_route("aucivlast", "extravascular"),
     base_aucivlast
   )
-  expect_setequal(
+  expect_equal(
     PKNCA:::parameter_deps_for_route("auclast", "iv_bolus"),
-    c(base_auclast, "pknca_test_br_dep")
+    sort(c(base_auclast, "pknca_test_br_dep"))
   )
-  expect_setequal(
+  expect_equal(
     PKNCA:::parameter_deps_for_route("auclast", "iv_infusion"),
-    c(base_auclast, "pknca_test_br_dep")
+    sort(c(base_auclast, "pknca_test_br_dep"))
   )
-  expect_setequal(
+  expect_equal(
     PKNCA:::parameter_deps_for_route("auclast", "extravascular"),
-    c(base_auclast, "pknca_test_br_dep")
+    sort(c(base_auclast, "pknca_test_br_dep"))
   )
 
   # Invalid parameter name errors cleanly

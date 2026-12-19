@@ -519,7 +519,7 @@ lists:
 PKNCA.options(auto.interval.method = "legacy")
 ```
 
-**Default results change.**  Three things differ from PKNCA 0.12.1 for an
+**Default results change.**  Four things differ from PKNCA 0.12.1 for an
 analysis that relied on the generated intervals:
 
 * Single-dose data gets one interval from the dose to infinity instead of a 0 to
@@ -571,13 +571,13 @@ analysis that relied on the generated intervals:
     interval.  `auclast` is not unchanged:  for a single dose it runs to
     infinity instead of to 24 hours, and a dosing interval no longer calculates
     it (it reports `aucint.inf.obs` instead).
-
-`auto.interval.method = "legacy"` restores all three.
-
 * An IV infusion whose duration lasts at least through the last concentration
   sample of its interval (`dose time + duration >= last sample time`) gets the
   continuous-infusion parameters (no `ceoi`), while a shorter infusion gets the
   infusion parameters (with `ceoi`).
+
+`auto.interval.method = "legacy"` restores all four.
+
 * `choose.auc.intervals()` matches sample times to interval boundaries within a
   tolerance rather than exactly.  A sample drawn a little before its nominal
   time, such as a trough at 167.5 hours or a predose sample at -0.05 hours, now

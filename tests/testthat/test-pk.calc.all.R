@@ -3757,9 +3757,9 @@ test_that("pk.nca() resolves by_route formalsmap and depends per interval route"
     duration = 0
   )
   res_bolus <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_bolus, intervals = ivl)))
-  expect_setequal(
-    res_bolus$PPTESTCD,
-    c("auclast", "c0", "aucivlast", "pknca_test_route_param")
+  expect_equal(
+    sort(res_bolus$PPTESTCD),
+    c("aucivlast", "auclast", "c0", "pknca_test_route_param")
   )
   auciv_val <- res_bolus$PPORRES[res_bolus$PPTESTCD == "aucivlast"]
   auclast_val <- res_bolus$PPORRES[res_bolus$PPTESTCD == "auclast"]
@@ -3778,7 +3778,10 @@ test_that("pk.nca() resolves by_route formalsmap and depends per interval route"
     duration = 1
   )
   res_inf <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_inf, intervals = ivl)))
-  expect_setequal(res_inf$PPTESTCD, c("auclast", "pknca_test_route_param"))
+  expect_equal(
+    sort(res_inf$PPTESTCD),
+    c("auclast", "pknca_test_route_param")
+  )
   expect_equal(
     res_inf$PPORRES[res_inf$PPTESTCD == "pknca_test_route_param"],
     res_inf$PPORRES[res_inf$PPTESTCD == "auclast"] * 2,
@@ -3792,7 +3795,10 @@ test_that("pk.nca() resolves by_route formalsmap and depends per interval route"
     route = "extravascular"
   )
   res_ev <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_ev, intervals = ivl)))
-  expect_setequal(res_ev$PPTESTCD, c("auclast", "pknca_test_route_param"))
+  expect_equal(
+    sort(res_ev$PPTESTCD),
+    c("auclast", "pknca_test_route_param")
+  )
   expect_equal(
     res_ev$PPORRES[res_ev$PPTESTCD == "pknca_test_route_param"],
     res_ev$PPORRES[res_ev$PPTESTCD == "auclast"] * 2,
@@ -3805,7 +3811,10 @@ test_that("pk.nca() resolves by_route formalsmap and depends per interval route"
     res_nodose <- as.data.frame(pk.nca(PKNCAdata(o_conc, intervals = ivl))),
     class = "pknca_message_missing_dose"
   )
-  expect_setequal(res_nodose$PPTESTCD, c("auclast", "pknca_test_route_param"))
+  expect_equal(
+    sort(res_nodose$PPTESTCD),
+    c("auclast", "pknca_test_route_param")
+  )
   expect_equal(
     res_nodose$PPORRES[res_nodose$PPTESTCD == "pknca_test_route_param"],
     res_nodose$PPORRES[res_nodose$PPTESTCD == "auclast"] * 2,
@@ -3899,9 +3908,9 @@ test_that("pk.nca() switches by_route inputs across intervals when route changes
 
   # Interval [0, 12] (IV bolus): uses aucivlast and reports c0/aucivlast
   r_bolus <- res[res$start == 0 & res$end == 12, ]
-  expect_setequal(
-    r_bolus$PPTESTCD,
-    c("auclast", "c0", "aucivlast", "pknca_test_route_multi")
+  expect_equal(
+    sort(r_bolus$PPTESTCD),
+    c("aucivlast", "auclast", "c0", "pknca_test_route_multi")
   )
   expect_equal(
     r_bolus$PPORRES[r_bolus$PPTESTCD == "pknca_test_route_multi"],
@@ -3911,7 +3920,10 @@ test_that("pk.nca() switches by_route inputs across intervals when route changes
 
   # Interval [12, 24] (IV infusion): uses auclast, no c0/aucivlast
   r_inf <- res[res$start == 12 & res$end == 24, ]
-  expect_setequal(r_inf$PPTESTCD, c("auclast", "pknca_test_route_multi"))
+  expect_equal(
+    sort(r_inf$PPTESTCD),
+    c("auclast", "pknca_test_route_multi")
+  )
   expect_equal(
     r_inf$PPORRES[r_inf$PPTESTCD == "pknca_test_route_multi"],
     r_inf$PPORRES[r_inf$PPTESTCD == "auclast"] * 2,
@@ -3920,7 +3932,10 @@ test_that("pk.nca() switches by_route inputs across intervals when route changes
 
   # Interval [24, 36] (extravascular): uses auclast, no c0/aucivlast
   r_ev <- res[res$start == 24 & res$end == 36, ]
-  expect_setequal(r_ev$PPTESTCD, c("auclast", "pknca_test_route_multi"))
+  expect_equal(
+    sort(r_ev$PPTESTCD),
+    c("auclast", "pknca_test_route_multi")
+  )
   expect_equal(
     r_ev$PPORRES[r_ev$PPTESTCD == "pknca_test_route_multi"],
     r_ev$PPORRES[r_ev$PPTESTCD == "auclast"] * 2,
@@ -3929,7 +3944,10 @@ test_that("pk.nca() switches by_route inputs across intervals when route changes
 
   # Partial interval [1, 8] (no dose inside; prior dose at t = 0 is IV bolus)
   r_part_bolus <- res[res$start == 1 & res$end == 8, ]
-  expect_setequal(r_part_bolus$PPTESTCD, c("cmax", "pknca_test_route_partial"))
+  expect_equal(
+    sort(r_part_bolus$PPTESTCD),
+    c("cmax", "pknca_test_route_partial")
+  )
   expect_equal(
     r_part_bolus$PPORRES[r_part_bolus$PPTESTCD == "pknca_test_route_partial"],
     41 * 2,
@@ -3938,7 +3956,10 @@ test_that("pk.nca() switches by_route inputs across intervals when route changes
 
   # Partial interval [13, 20] (no dose inside; prior dose at t = 12 is infusion)
   r_part_inf <- res[res$start == 13 & res$end == 20, ]
-  expect_setequal(r_part_inf$PPTESTCD, c("cmin", "pknca_test_route_partial"))
+  expect_equal(
+    sort(r_part_inf$PPTESTCD),
+    c("cmin", "pknca_test_route_partial")
+  )
   expect_equal(
     r_part_inf$PPORRES[r_part_inf$PPTESTCD == "pknca_test_route_partial"],
     0.7 * 2,
@@ -3984,7 +4005,10 @@ test_that("pk.nca() selects by_route$iv_continuous_infusion only when infusion l
     duration = 24
   )
   res_cont <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_cont, intervals = ivl)))
-  expect_setequal(res_cont$PPTESTCD, c("cmax", "pknca_test_cont_param"))
+  expect_equal(
+    sort(res_cont$PPTESTCD),
+    c("cmax", "pknca_test_cont_param")
+  )
   expect_equal(
     res_cont$PPORRES[res_cont$PPTESTCD == "pknca_test_cont_param"],
     20,
@@ -3999,7 +4023,10 @@ test_that("pk.nca() selects by_route$iv_continuous_infusion only when infusion l
     duration = 1
   )
   res_inf <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_inf, intervals = ivl)))
-  expect_setequal(res_inf$PPTESTCD, c("auclast", "pknca_test_cont_param"))
+  expect_equal(
+    sort(res_inf$PPTESTCD),
+    c("auclast", "pknca_test_cont_param")
+  )
   expect_equal(
     res_inf$PPORRES[res_inf$PPTESTCD == "pknca_test_cont_param"],
     res_inf$PPORRES[res_inf$PPTESTCD == "auclast"] * 2,

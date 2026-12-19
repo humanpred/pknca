@@ -277,9 +277,9 @@ interval_auc_base_param <- function(param, all_intervals, finite_only, int_param
 }
 
 # Named character vector of every registered interval-AUC/AUMC parameter and
-# every parameter calculated from one (see parameter_basis_aucs()), mapping
-# each name to its base parameter for an infinite end (or NA when none
-# exists).  Cached until the registry changes.
+# every parameter calculated from one (see parameter_basis_aucs()), mapping each
+# name to its base parameter for an infinite end (or NA when none exists).
+# Cached until the registry changes.
 interval_auc_params <- function(route = NULL) {
   if (!is.null(route)) {
     route <- match.arg(route, choices = pknca_routes())

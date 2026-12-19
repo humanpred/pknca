@@ -464,10 +464,8 @@ parameter_deps_index <- function(route = NULL) {
   value
 }
 
-# Parameters depending on `x` for one route class (from pknca_routes()), or
-# the union over every route when `route` is NULL.
-parameter_deps_for_route <- function(x, route = NULL) {
-  all_intervals <- get.interval.cols()
+# Confirm that `x` names a registered NCA parameter and return the registry.
+assert_deps_parameter <- function(x, all_intervals = get.interval.cols()) {
   if (!(x %in% names(all_intervals))) {
     rlang::abort(
       paste0(
@@ -477,6 +475,13 @@ parameter_deps_for_route <- function(x, route = NULL) {
       class = "pknca_error_invalid_parameter"
     )
   }
+  invisible(all_intervals)
+}
+
+# Parameters depending on `x` for one route class (from pknca_routes()), or
+# the union over every route when `route` is NULL.
+parameter_deps_for_route <- function(x, route = NULL) {
+  assert_deps_parameter(x)
   sort(
     get.parameter.deps_helper_searchdeps(
       x, parameter_deps_index(route = route)
@@ -819,14 +824,8 @@ parameter_source_inputs <- function(x, all_intervals = get.interval.cols(),
 #' @export
 get.parameter.deps <- function(x, recursive = FALSE) {
   checkmate::assert_flag(recursive)
-  all_intervals <- get.interval.cols()
-  if (!(x %in% names(all_intervals))) {
-    rlang::abort(
-      "`x` must be the name of an NCA parameter listed by the function `get.interval.cols()`",
-      class = "pknca_error_invalid_parameter"
-    )
-  }
   if (recursive) {
+    all_intervals <- assert_deps_parameter(x)
     return(sort(parameter_source_inputs(x, all_intervals = all_intervals, optional_dose = TRUE)))
   }
   parameter_deps_for_route(x, route = NULL)

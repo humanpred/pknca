@@ -173,18 +173,27 @@ cases to undo those dependencies.
   Otherwise a nonzero duration is `"iv_infusion"` and a zero or missing
   duration is `"iv_bolus"`.  Without `time.dose` or `last_sample_time`,
   `dose_route_for_intervals()` cannot identify a continuous infusion and
-  returns `"iv_infusion"` for nonzero duration.  `choose.auc.intervals()` /
-  `PKNCAdata()` (via `duration.dosing`), `interval_route_class()`, and
-  `intervals_route_classes()` all pass the dose times and interval last sample
-  times so continuous-infusion intervals use the `"iv_continuous_infusion"`
-  parameter table (no `ceoi`) and `by_route$iv_continuous_infusion` overrides.
-- **Shared dose-matching helper (`governing_dose_indices()`).**  Given dose
-  times and an interval `[start, end)`, `governing_dose_indices()` returns the
-  indices of the governing doses using the existing CDISC rule:  all doses tied
-  at the latest dose time `<= start`, falling back when none exists to all
-  doses tied at the earliest dose time strictly `< end`.  `interval_route_class()`,
-  `intervals_route_classes()`, and `pknca_cdisc_governing_dose()` all share
-  this helper.
+  returns `"iv_infusion"` for nonzero duration.  `choose.auc.intervals()` takes
+  `duration.dosing` and `route.dosing` (forwarded by `PKNCAdata()`), and
+  `interval_route_for_build()`, `interval_route_class()`,
+  `intervals_route_classes()`, and CDISC output (`pknca_cdisc_governing_dose()`)
+  all pass the dose times and interval last sample times (via
+  `interval_last_sample_time()` and `governing_route()`) so every path applies
+  the same continuous-infusion rule:  continuous-infusion intervals use the
+  `"iv_continuous_infusion"` parameter table (no `ceoi`),
+  `by_route$iv_continuous_infusion` overrides, and `"iv_continuous_infusion"`
+  as the CDISC governing route class.
+- **Shared dose-matching and last-sample helpers (`governing_dose_indices()`,
+  `interval_last_sample_time()`, `governing_route()`).**  Given dose times and
+  an interval `[start, end)`, `governing_dose_indices()` returns the indices of
+  the governing doses using the existing CDISC rule:  all doses tied at the
+  latest dose time `<= start`, falling back when none exists to all doses tied
+  at the earliest dose time strictly `< end`.  `interval_last_sample_time()`
+  finds the latest sample time in `[start, end]` within `time_same()`.
+  `governing_route()` combines `governing_dose_indices()`, `NA`-route filtering,
+  and `dose_route_for_intervals()`, and is shared by `interval_route_for_build()`,
+  `interval_route_class()`, `intervals_route_classes()`, and
+  `pknca_cdisc_governing_dose()`.
 
 ### Mechanism
 

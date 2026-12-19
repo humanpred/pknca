@@ -876,5 +876,8 @@ test_that("add.interval.col validates by_route with classed errors", {
     PKNCA:::spec_formalsmap_for_route(stored, "extravascular"),
     list(auc = "auclast")
   )
-  expect_setequal(PKNCA:::spec_all_depends(stored), c("auclast", "aucivlast"))
+  expect_equal(
+    sort(PKNCA:::spec_all_depends(stored)),
+    c("aucivlast", "auclast")
+  )
 })

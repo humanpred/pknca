@@ -17,7 +17,8 @@ choose.auc.intervals(
   dense.samples = 3,
   conc = NULL,
   impute = NULL,
-  duration.dosing = NULL
+  duration.dosing = NULL,
+  route.dosing = NULL
 )
 }
 \arguments{
@@ -64,6 +65,12 @@ or the length of \code{time.dosing}).  When given for an intravascular route,
 each interval whose governing infusion lasts at least through the last
 sample in the interval (\verb{time.dosing + duration.dosing >= last sample})
 uses \code{"iv_continuous_infusion"} (no \code{ceoi}).}
+
+\item{route.dosing}{Optional character vector of recorded dose routes
+(length 1 or the length of \code{time.dosing}, \code{"extravascular"} or
+\code{"intravascular"} as recorded by \code{\link[=PKNCAdose]{PKNCAdose()}}).  When given, each
+interval's route is resolved from its governing dose's route and duration
+rather than from \code{route} alone.}
 }
 \value{
 A data frame with columns for \code{start}, \code{end}, and the parameters to

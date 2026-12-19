@@ -37,8 +37,9 @@ context_auc_basis <- function(dosing, clast_type, auc_type = "last",
 
 # What each AUC root is the basis for, cached because walking the dependency
 # graph for every root is too slow to redo per interval.  Dropped when the
-# registry changes, alongside the classification; recording the registry object
-# invalidates it when a saved copy is restored directly.
+# registry changes, alongside the classification; the recorded parameter names
+# additionally invalidate it when a registry is restored by assigning a saved
+# copy, which bypasses add.interval.col().
 auc_basis_families <- function(route = NULL) {
   if (!is.null(route)) {
     route <- match.arg(route, choices = pknca_routes())
@@ -137,11 +138,7 @@ finite_interval_params <- function(interval_aucs = TRUE, route = NULL) {
     unlist(lapply(X = average, FUN = parameter_deps_for_route, route = route))
   repeated_only <- repeated_dose_on_single_dose_aucs(params, route = route)
   interval_auc <-
-    if (interval_aucs) {
-      names(interval_auc_params(route = route))
-    } else {
-      character()
-    }
+    if (interval_aucs) names(interval_auc_params(route)) else character()
   sort(unique(c(average, from_average, repeated_only, interval_auc)))
 }
 

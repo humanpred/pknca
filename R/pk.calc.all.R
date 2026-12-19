@@ -1196,10 +1196,10 @@ spec_has_by_route <- function(spec) {
   length(spec$by_route) > 0L
 }
 
-# Route class for one interval (one of pknca_routes()), reusing
-# governing_dose_indices() and dose_route_for_intervals().  Uses the group's
-# doses when present (matching pknca_cdisc_governing_dose()), falling back to
-# the interval's own dose arguments in direct pk.nca.interval() calls.
+# Route class for one interval (one of pknca_routes()), delegating to
+# governing_route().  Uses the group's doses when present (matching
+# pknca_cdisc_governing_dose()), falling back to the interval's own dose
+# arguments in direct pk.nca.interval() calls.
 interval_route_class <- function(route, duration.dose,
                                  time.dose = NULL,
                                  route.group = NULL,
@@ -1212,40 +1212,12 @@ interval_route_class <- function(route, duration.dose,
     !is.null(route.group) &&
     length(route.group) > 0L &&
     !all(is.na(route.group))
-  r_vec <- if (use_group) route.group else route
-  d_vec <- if (use_group) duration.dose.group else duration.dose
-  t_vec <- if (use_group) time.dose.group else time.dose
-  if (is.null(r_vec) || length(r_vec) == 0L || all(is.na(r_vec))) {
-    return("extravascular")
-  }
-  has_times <-
-    !is.null(t_vec) &&
-    length(t_vec) == length(r_vec) &&
-    !all(is.na(t_vec)) &&
-    length(start) == 1L &&
-    !is.na(start)
-  if (has_times) {
-    idx <- governing_dose_indices(t_vec, start = start, end = end)
-    idx <- idx[!is.na(r_vec[idx])]
-    if (length(idx) == 0L) {
-      return("extravascular")
-    }
-  } else {
-    idx <- which(!is.na(r_vec))
-  }
-  dur <-
-    if (!is.null(d_vec) && length(d_vec) == length(r_vec)) {
-      d_vec[idx]
-    } else if (!is.null(d_vec) && length(d_vec) == 1L) {
-      d_vec
-    } else {
-      NULL
-    }
-  t_gov <- if (has_times) t_vec[idx] else NULL
-  dose_route_for_intervals(
-    route = r_vec[idx],
-    duration = dur,
-    time.dose = t_gov,
+  governing_route(
+    route = if (use_group) route.group else route,
+    duration = if (use_group) duration.dose.group else duration.dose,
+    time.dose = if (use_group) time.dose.group else time.dose,
+    start = start,
+    end = end,
     last_sample_time = last_sample_time
   )
 }
@@ -1440,7 +1412,10 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       )
     )
   if (needs_route) {
-    last_sample_time <- if (any(!is.na(time))) max(time, na.rm = TRUE) else NULL
+    last_sample_time <-
+      interval_last_sample_time(
+        time, start = interval$start[1], end = interval$end[1]
+      )
     interval_route <-
       interval_route_class(
         route = route,

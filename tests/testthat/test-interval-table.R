@@ -1482,14 +1482,17 @@ test_that("pknca_interval_table() selects by_route parameters using the table's 
   inf_all <- params_of_all(
     pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "all")
   )
-  expect_setequal(
-    bolus_last,
-    c(base_bolus_last, "pknca_test_tbl_br_auc", "pknca_test_tbl_br_cmax")
+  expect_equal(
+    sort(bolus_last),
+    sort(c(base_bolus_last, "pknca_test_tbl_br_auc", "pknca_test_tbl_br_cmax"))
   )
-  expect_setequal(bolus_all, base_bolus_all)
-  expect_setequal(
-    inf_last,
-    c(base_inf_last, "pknca_test_tbl_br_auc", "pknca_test_tbl_br_cmax")
+  expect_equal(sort(bolus_all), sort(base_bolus_all))
+  expect_equal(
+    sort(inf_last),
+    sort(c(base_inf_last, "pknca_test_tbl_br_auc", "pknca_test_tbl_br_cmax"))
   )
-  expect_setequal(inf_all, c(base_inf_all, "pknca_test_tbl_br_cmax"))
+  expect_equal(
+    sort(inf_all),
+    sort(c(base_inf_all, "pknca_test_tbl_br_cmax"))
+  )
 })

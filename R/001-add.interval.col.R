@@ -1220,12 +1220,6 @@ spec_formalsmap_for_route <- function(spec, route = NULL) {
   spec$formalsmap
 }
 
-# Whether `spec`'s formalsmap contains a pknca_ref() reference to another
-# interval (`by_route` formalsmaps may not contain pknca_ref()).
-spec_has_pknca_ref <- function(spec) {
-  any(vapply(interval_col_formalsmap(spec), is_pknca_ref, TRUE))
-}
-
 # Does a registry entry have a dense calculation function?  `start` and `end`
 # have neither, and a parameter registered with `FUN = NA` is either calculated
 # only by its sparse estimator or produced as a column of another parameter's

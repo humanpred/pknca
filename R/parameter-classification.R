@@ -112,28 +112,6 @@ classify_concepts <- function(all_intervals) {
   ret
 }
 
-# Helper for classify_routes(): the routes a single parameter applies to,
-# using the per-route dependency graphs for non-bolus routes.
-classify_route_one <- function(n, all_intervals, back_extrapolated_by_route,
-                               needs_duration_ev) {
-  declared <- all_intervals[[n]]$selection$route
-  if (!is.null(declared)) {
-    return(declared)
-  }
-  routes <- pknca_routes()
-  keep <- rep(TRUE, length(routes))
-  names(keep) <- routes
-  for (r in setdiff(routes, "iv_bolus")) {
-    if (n %in% back_extrapolated_by_route[[r]]) {
-      keep[[r]] <- FALSE
-    }
-  }
-  if (n %in% needs_duration_ev) {
-    keep[["extravascular"]] <- FALSE
-  }
-  routes[keep]
-}
-
 # Which routes each parameter applies to.  Declared wins.  Otherwise a
 # parameter is judged on each route using that route's own dependency graph:
 #
@@ -151,25 +129,21 @@ classify_route_one <- function(n, all_intervals, back_extrapolated_by_route,
 # `ceoi` declares itself, because a continuous infusion never reaches an end
 # of infusion.
 classify_routes <- function(all_intervals) {
-  specs_ev <-
-    set_requires_inputs(names(all_intervals), route = "extravascular")
-  needs_duration_ev <-
-    names(specs_ev)[
-      vapply(specs_ev, function(x) isTRUE(x$requires_dose_dur), TRUE)
-    ]
+  specs <- set_requires_inputs(names(all_intervals), route = "extravascular")
+  needs_duration <-
+    names(specs)[vapply(specs, function(x) isTRUE(x$requires_dose_dur), TRUE)]
   # Back-extrapolation to C0 needs a bolus, whether from the c0 parameter or
-  # within a parameter declared bolus-only (the IV interval AUCs
-  # back-extrapolate C0 of the dose that starts the interval themselves)
+  # within a parameter declared bolus-only (the IV interval AUCs back-extrapolate
+  # C0 of the dose that starts the interval themselves), and so does everything
+  # calculated from one
   bolus_seeds <-
-    names(all_intervals)[
-      vapply(
-        X = all_intervals,
-        FUN = function(x) identical(x$selection$route, "iv_bolus"),
-        FUN.VALUE = TRUE
-      )
-    ]
+    names(all_intervals)[vapply(
+      X = all_intervals,
+      FUN = function(x) identical(x$selection$route, "iv_bolus"),
+      FUN.VALUE = TRUE
+    )]
   non_bolus <- setdiff(pknca_routes(), "iv_bolus")
-  back_extrapolated_by_route <-
+  back_extrapolated <-
     stats::setNames(
       lapply(
         X = non_bolus,
@@ -181,10 +155,23 @@ classify_routes <- function(all_intervals) {
     )
   lapply(
     X = stats::setNames(names(all_intervals), names(all_intervals)),
-    FUN = classify_route_one,
-    all_intervals = all_intervals,
-    back_extrapolated_by_route = back_extrapolated_by_route,
-    needs_duration_ev = needs_duration_ev
+    FUN = function(n) {
+      declared <- all_intervals[[n]]$selection$route
+      if (!is.null(declared)) {
+        return(declared)
+      }
+      routes <- pknca_routes()
+      keep <- stats::setNames(rep(TRUE, length(routes)), routes)
+      for (r in non_bolus) {
+        if (n %in% back_extrapolated[[r]]) {
+          keep[[r]] <- FALSE
+        }
+      }
+      if (n %in% needs_duration) {
+        keep[["extravascular"]] <- FALSE
+      }
+      routes[keep]
+    }
   )
 }
 
@@ -322,7 +309,7 @@ classify_secondary <- function(all_intervals) {
         all_intervals,
         function(x) {
           isTRUE(x$selection$secondary) ||
-            any(vapply(x$formalsmap, is_pknca_ref, TRUE))
+            any(vapply(interval_col_formalsmap(x), is_pknca_ref, TRUE))
         },
         TRUE
       )

@@ -4130,5 +4130,8 @@ test_that("interval_expanded_params() expands by_route dependencies with the uni
   expanded <- PKNCA:::interval_expanded_params(row)
   param_cols <- setdiff(names(get.interval.cols()), c("start", "end"))
   active <- param_cols[vapply(expanded[param_cols], isTRUE, TRUE)]
-  expect_setequal(active, c("pknca_test_sec_br", "auclast", "aucivlast", "c0"))
+  expect_equal(
+    sort(active),
+    c("aucivlast", "auclast", "c0", "pknca_test_sec_br")
+  )
 })

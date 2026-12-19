@@ -151,7 +151,7 @@ parameter_rule_refusals <- function(name) {
 # Is the registry entry `spec` a secondary parameter (calculated with a value
 # from another interval), or calculated from one?
 parameter_spec_is_secondary <- function(spec, all_intervals = get("interval.cols", envir = .PKNCAEnv)) {
-  if (spec_has_pknca_ref(spec)) {
+  if (any(vapply(X = spec$formalsmap, FUN = is_pknca_ref, FUN.VALUE = TRUE))) {
     return(TRUE)
   }
   any(vapply(
