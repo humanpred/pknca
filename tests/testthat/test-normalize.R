@@ -1046,3 +1046,30 @@ test_that("normalize_by_col works for sparse PK results", {
   expect_equal(df_sp1$PPTESTCD, c("cmax", "cmax.wt"))
   expect_equal(df_sp1$PPORRES, c(11, 11 / 50))
 })
+
+test_that("normalize() errors for a normalized name that is already a parameter", {
+  df <- data.frame(
+    ID = c(1, 2, 1, 2),
+    PPTESTCD = c("cmax", "cmax", "cmax.wt", "cmax.wt"),
+    PPORRES = c(10, 20, 5, 10)
+  )
+  norm_table <- data.frame(ID = 1:2, normalization = c(2, 4))
+  # Already in the results
+  expect_error(
+    normalize(df, norm_table, parameters = "cmax", suffix = ".wt"),
+    class = "pknca_error_norm_parameter_name_taken",
+    regexp = "choose another suffix: cmax.wt",
+    fixed = TRUE
+  )
+  # A registered parameter, whether or not it is in the results
+  expect_error(
+    normalize(df, norm_table, parameters = "cmax", suffix = ".dn"),
+    class = "pknca_error_norm_parameter_name_taken",
+    regexp = "choose another suffix: cmax.dn",
+    fixed = TRUE
+  )
+  expect_equal(
+    normalize(df, norm_table, parameters = "cmax", suffix = ".kg")$PPTESTCD,
+    c("cmax.kg", "cmax.kg")
+  )
+})

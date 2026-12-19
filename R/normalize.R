@@ -16,11 +16,19 @@
 #'   parameter names (`PPTESTCD`) extended with `suffix`.  The original rows
 #'   are not included.  A requested parameter that is not in the results, or a
 #'   group of the requested rows that is not in `norm_table`, is an error;
-#'   filter the results first to normalize only some groups.  For a
-#'   PKNCAresults object, the PKNCAresults object with those rows added to its
-#'   results (the original rows are kept); the normalized parameters are kept by
-#'   `as.data.frame(..., filter_requested = TRUE)` and summarized by
-#'   `summary()` using their base parameter's summary instructions.
+#'   filter the results first to normalize only some groups.  A normalized name
+#'   (`parameters` with `suffix`) that is already in the results or is a
+#'   registered parameter is an error.  For a PKNCAresults object, the
+#'   PKNCAresults object with those rows added to its results (the original
+#'   rows are kept), and each normalized parameter recorded with its base
+#'   parameter in its `normalized_parameters` element; the normalized
+#'   parameters are kept by `as.data.frame(..., filter_requested = TRUE)` and
+#'   summarized by `summary()` using their base parameter's summary
+#'   instructions.  For sparse PK, the standard errors and degrees of freedom
+#'   (`*_se`, `*_df`) are not normalized with their parameters, so a normalized
+#'   sparse parameter is summarized without its standard error.  In the CDISC
+#'   output (`as.data.frame(out_format = "cdisc")`), a normalized parameter
+#'   has its PKNCA name as `PPTESTCD` and no `PPTEST`.
 #' @export
 normalize <- function(object, norm_table, parameters, suffix) {
   UseMethod("normalize", object)
@@ -271,6 +279,21 @@ normalize.data.frame <- function(object, norm_table, parameters, suffix) {
         paste(missing_parameters, collapse = ", ")
       ),
       class = "pknca_error_norm_parameters_not_found"
+    )
+  }
+  # A normalized name that is already a parameter would mix two quantities
+  # under one name in the results and their summary
+  new_names <- paste0(parameters, suffix)
+  taken <-
+    new_names[new_names %in% c(object$PPTESTCD, names(get.interval.cols()))]
+  if (length(taken) > 0L) {
+    rlang::abort(
+      paste(
+        "The normalized parameter names are already parameter names; choose",
+        "another suffix:",
+        paste(unique(taken), collapse = ", ")
+      ),
+      class = "pknca_error_norm_parameter_name_taken"
     )
   }
   df <- object[object$PPTESTCD %in% parameters, , drop = FALSE]
