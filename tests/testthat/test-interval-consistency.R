@@ -508,3 +508,218 @@ test_that("interval consistency check judges by_route parameters on the interval
     class = "pknca_warning_interval_inconsistent_parameters"
   )
 })
+
+test_that("route-switching IV MRT and Vss are consistent with their auciv counterparts and flag mixed bases", {
+  # Consistent bolus single-dose and steady-state requests
+  expect_no_warning(
+    warn_inconsistent_interval_parameters(
+      data.frame(
+        start = 0, end = Inf,
+        aucivlast = TRUE, aucivinf.obs = TRUE,
+        cl.iv.inf.obs = TRUE, vz.iv.inf.obs = TRUE,
+        mrt.iv.last = TRUE, mrt.iv.inf.obs = TRUE,
+        vss.iv.last = TRUE, vss.iv.inf.obs = TRUE
+      ),
+      route = "iv_bolus"
+    )
+  )
+  expect_no_warning(
+    warn_inconsistent_interval_parameters(
+      data.frame(
+        start = 0, end = 24,
+        aucivint.inf.obs = TRUE, cl.ivint.inf.obs = TRUE,
+        mrt.ivmd.inf.obs = TRUE, vss.ivmd.inf.obs = TRUE
+      ),
+      route = "iv_bolus"
+    )
+  )
+  # Consistent infusion requests
+  expect_no_warning(
+    warn_inconsistent_interval_parameters(
+      data.frame(
+        start = 0, end = Inf,
+        auclast = TRUE, aucinf.obs = TRUE,
+        cl.inf.obs = TRUE, vz.inf.obs = TRUE,
+        mrt.iv.last = TRUE, mrt.iv.inf.obs = TRUE,
+        vss.iv.last = TRUE, vss.iv.inf.obs = TRUE
+      ),
+      route = "iv_infusion"
+    )
+  )
+  # Mixed bases are flagged
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = Inf, mrt.iv.inf.obs = TRUE, cl.iv.inf.pred = TRUE)),
+    "cl.iv.inf.pred with mrt.iv.inf.obs (AUCinf,obs mixed with AUCinf,pred)",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = Inf, vss.iv.inf.obs = TRUE, cl.iv.inf.pred = TRUE)),
+    "cl.iv.inf.pred with vss.iv.inf.obs (AUCinf,obs mixed with AUCinf,pred)",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = 24, mrt.iv.last = TRUE, aucivall = TRUE)),
+    "aucivall with mrt.iv.last (AUClast mixed with AUCall)",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = 24, vss.iv.last = TRUE, cl.ivint.inf.obs = TRUE)),
+    "cl.ivint.inf.obs with vss.iv.last (single-dose AUCs (AUClast, AUCall, AUCinf) mixed with interval AUCs (AUCint))",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = 24, mrt.ivmd.inf.obs = TRUE, cl.ivint.inf.pred = TRUE)),
+    "cl.ivint.inf.pred with mrt.ivmd.inf.obs (AUCinf,obs mixed with AUCinf,pred)",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = 24, vss.ivmd.inf.obs = TRUE, cl.ivint.inf.pred = TRUE)),
+    "cl.ivint.inf.pred with vss.ivmd.inf.obs (AUCinf,obs mixed with AUCinf,pred)",
+    fixed = TRUE
+  )
+})
+
+test_that("intervals_route_classes resolves routes with POSIXct times and relative numeric intervals", {
+  t0 <- as.POSIXct("2025-01-01 08:00:00", tz = "UTC")
+
+  # Single IV bolus subject with POSIXct times and relative numeric interval [0, 24]
+  d_conc_bolus <- data.frame(
+    ID = 1,
+    time = t0 + c(0.25, 0.5, 1, 2, 4, 8, 24) * 3600,
+    conc = 10 * exp(-0.2 * c(0.25, 0.5, 1, 2, 4, 8, 24))
+  )
+  d_dose_bolus <- data.frame(ID = 1, time = t0, dose = 100)
+  o_conc_bolus <- PKNCAconc(d_conc_bolus, conc ~ time | ID)
+  o_dose_bolus <- PKNCAdose(
+    d_dose_bolus, dose ~ time | ID,
+    route = "intravascular", duration = 0
+  )
+  iv_bolus <- data.frame(
+    start = 0, end = 24,
+    aucivlast = TRUE, mrt.iv.last = TRUE, vss.iv.last = TRUE
+  )
+  expect_equal(
+    PKNCA:::intervals_route_classes(iv_bolus, o_dose_bolus, o_conc_bolus),
+    "iv_bolus"
+  )
+  expect_no_warning(
+    PKNCAdata(o_conc_bolus, o_dose_bolus, intervals = iv_bolus)
+  )
+
+  # Mixed bolus (ID 1) and infusion (ID 2) with POSIXct times and relative
+  # numeric intervals [0, 24]: exercises the non-trivial dose-matching path
+  d_conc_mix <- rbind(
+    d_conc_bolus,
+    data.frame(
+      ID = 2,
+      time = t0 + c(0, 0.5, 1, 2, 4, 8, 24) * 3600,
+      conc = c(0, 30, 50, 40, 20, 5, 0.5)
+    )
+  )
+  d_dose_mix <- data.frame(
+    ID = c(1, 2),
+    time = c(t0, t0),
+    dose = c(100, 100),
+    route = c("intravascular", "intravascular"),
+    dur = c(0, 1)
+  )
+  o_conc_mix <- PKNCAconc(d_conc_mix, conc ~ time | ID)
+  o_dose_mix <- PKNCAdose(
+    d_dose_mix, dose ~ time | ID,
+    route = "route", duration = "dur"
+  )
+  iv_mix <- data.frame(
+    ID = c(1, 2),
+    start = c(0, 0),
+    end = c(24, 24),
+    aucivlast = c(TRUE, FALSE),
+    auclast = c(FALSE, TRUE),
+    mrt.iv.last = c(TRUE, TRUE),
+    vss.iv.last = c(TRUE, TRUE)
+  )
+  expect_equal(
+    PKNCA:::intervals_route_classes(iv_mix, o_dose_mix, o_conc_mix),
+    c("iv_bolus", "iv_infusion")
+  )
+  expect_no_warning(
+    PKNCAdata(o_conc_mix, o_dose_mix, intervals = iv_mix)
+  )
+
+  # Continuous infusion (duration 4 h, last sample at 4 h) with POSIXct times
+  # and relative numeric interval [0, 4]
+  d_conc_ci <- data.frame(
+    ID = 1,
+    time = t0 + c(0, 1, 2, 4) * 3600,
+    conc = c(0, 10, 20, 30)
+  )
+  d_dose_ci <- data.frame(ID = 1, time = t0, dose = 100, dur = 4)
+  o_conc_ci <- PKNCAconc(d_conc_ci, conc ~ time | ID)
+  o_dose_ci <- PKNCAdose(
+    d_dose_ci, dose ~ time | ID,
+    route = "intravascular", duration = "dur"
+  )
+  expect_equal(
+    PKNCA:::intervals_route_classes(
+      data.frame(start = 0, end = 4, mrt.iv.last = TRUE),
+      o_dose_ci, o_conc_ci
+    ),
+    "iv_continuous_infusion"
+  )
+
+  # Ungrouped POSIXct interval spanning both bolus and infusion collapses to NA
+  iv_dt_ungrouped <- data.frame(
+    start = t0, end = t0 + 24 * 3600, mrt.iv.last = TRUE
+  )
+  expect_equal(
+    PKNCA:::intervals_route_classes(iv_dt_ungrouped, o_dose_mix, o_conc_mix),
+    NA_character_
+  )
+
+  # Confirm by_route consistency check resolves iv_bolus with POSIXct times and
+  # relative numeric interval [0, 24]
+  local_interval_cols()
+  assign("pknca_test_consist_by_route", pknca_test_consist_by_route, envir = globalenv())
+  withr::defer(rm("pknca_test_consist_by_route", envir = globalenv()))
+  add.interval.col(
+    "pknca_test_consist_dt_br",
+    FUN = "pknca_test_consist_by_route",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test consistency dt by route",
+    desc = "Test consistency dt by route",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast",
+    selection = list(concept = "clearance"),
+    by_route = list(
+      iv_bolus = list(
+        formalsmap = list(auc = "aucivall"),
+        depends = "aucivall"
+      )
+    )
+  )
+  # Consistent on each route: bolus with aucivall, infusion with auclast
+  iv_dt_br_ok <- data.frame(
+    ID = c(1, 2),
+    start = c(0, 0),
+    end = c(24, 24),
+    aucivall = c(TRUE, FALSE),
+    auclast = c(FALSE, TRUE),
+    pknca_test_consist_dt_br = c(TRUE, TRUE)
+  )
+  expect_no_warning(
+    PKNCAdata(o_conc_mix, o_dose_mix, intervals = iv_dt_br_ok)
+  )
+  # Inconsistent on bolus row: bolus with auclast instead of aucivall
+  iv_dt_br_bad <- data.frame(
+    ID = c(1, 2),
+    start = c(0, 0),
+    end = c(24, 24),
+    auclast = c(TRUE, TRUE),
+    pknca_test_consist_dt_br = c(TRUE, TRUE)
+  )
+  expect_warning(
+    PKNCAdata(o_conc_mix, o_dose_mix, intervals = iv_dt_br_bad),
+    regexp = "AUClast mixed with AUCall",
+    class = "pknca_warning_interval_inconsistent_parameters"
+  )
+})

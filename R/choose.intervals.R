@@ -445,12 +445,58 @@ governing_route <- function(route, duration = NULL, time.dose = NULL,
       NULL
     }
   t_gov <- if (has_times) time.dose[idx] else NULL
-  dose_route_for_intervals(
-    route = route[idx],
-    duration = dur,
-    time.dose = t_gov,
-    last_sample_time = last_sample_time
-  )
+  ret <-
+    dose_route_for_intervals(
+      route = route[idx],
+      duration = dur,
+      time.dose = t_gov,
+      last_sample_time = last_sample_time
+    )
+  # An interval starting at an IV bolus that also includes an IV infusion
+  # segment inside [start, end) (such as a loading bolus plus a maintenance
+  # infusion) is an infusion interval rather than a pure bolus.
+  if (identical(ret, "iv_bolus") && !is.null(duration)) {
+    dur_all <-
+      if (length(duration) == length(route)) {
+        duration
+      } else if (length(duration) == 1L) {
+        rep(duration, length(route))
+      } else {
+        NULL
+      }
+    if (!is.null(dur_all)) {
+      in_ivl <-
+        if (has_times) {
+          !is.na(time.dose) & time.dose >= start & time.dose < end
+        } else {
+          rep(TRUE, length(route))
+        }
+      iv_inf_idx <-
+        which(
+          in_ivl &
+            tolower(as.character(route)) %in% "intravascular" &
+            !is.na(dur_all) &
+            dur_all > 0
+        )
+      if (length(iv_inf_idx) > 0L) {
+        ret <- "iv_infusion"
+        for (k in iv_inf_idx) {
+          rk <-
+            dose_route_for_intervals(
+              route = route[k],
+              duration = dur_all[k],
+              time.dose = if (has_times) time.dose[k] else NULL,
+              last_sample_time = last_sample_time
+            )
+          if (identical(rk, "iv_continuous_infusion")) {
+            ret <- rk
+            break
+          }
+        }
+      }
+    }
+  }
+  ret
 }
 
 # Resolve the route for one interval built by choose.auc.intervals() from the

@@ -941,8 +941,9 @@ add.interval.col(
   desc = "AUMClast, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumclast", auc.type = I("AUClast"), lambda.z = NULL, clast = NULL),
-  pptestcd_cdisc = "AUMCIVL",
-  pptest_cdisc = "AUMClast (IV dosing)"
+  # Shares the plain aumclast CDISC code
+  pptestcd_cdisc = "AUMCLST",
+  pptest_cdisc = "AUMC to Last Nonzero Conc"
 )
 
 add.interval.col(
@@ -1093,8 +1094,9 @@ add.interval.col(
   desc = "AUMCinf,obs, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumcinf.obs", auc.type = I("AUCinf"), clast = "clast.obs"),
-  pptestcd_cdisc = "AUMCIVIS",
-  pptest_cdisc = "AUMCinf,obs (IV dosing)"
+  # Shares the plain aumcinf.obs CDISC code
+  pptestcd_cdisc = "AUMCIFO",
+  pptest_cdisc = "AUMC Infinity Obs"
 )
 
 add.interval.col(
@@ -1129,8 +1131,9 @@ add.interval.col(
   desc = "AUMCinf,pred, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumcinf.pred", auc.type = I("AUCinf"), clast = "clast.pred"),
-  pptestcd_cdisc = "AUMCIVIP",
-  pptest_cdisc = "AUMCinf,pred (IV dosing)"
+  # Shares the plain aumcinf.pred CDISC code
+  pptestcd_cdisc = "AUMCIFP",
+  pptest_cdisc = "AUMC Infinity Pred"
 )
 
 
