@@ -523,3 +523,47 @@ test_that("assert_dose_join_keys() catches unmatched dose keys and allows valid 
     )
   )
 })
+
+test_that("PKNCAdata() refuses dose groups that split a dense concentration group", {
+  d_conc <- data.frame(
+    id = rep(1:2, each = 4),
+    time = rep(c(0, 1, 2, 4), 2),
+    conc = c(0, 4, 3, 1, 0, 5, 4, 2)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  d_int <- data.frame(start = 0, end = 4, auclast = TRUE)
+  # One formulation per subject joins without error
+  d_dose_one <- data.frame(id = 1:2, form = c("T", "R"), time = 0, dose = 10)
+  o_data_one <- PKNCAdata(
+    o_conc, PKNCAdose(d_dose_one, dose ~ time | id + form),
+    intervals = d_int
+  )
+  expect_equal(nrow(as.data.frame(pk.nca(o_data_one))), 2L)
+  # Two formulations per subject, which the concentrations do not record
+  d_dose_two <- data.frame(
+    id = rep(1:2, each = 2), form = rep(c("T", "R"), 2), time = 0, dose = 10
+  )
+  o_dose_two <- PKNCAdose(d_dose_two, dose ~ time | id + form)
+  expect_error(
+    PKNCAdata(o_conc, o_dose_two, intervals = d_int),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "(form)"
+  )
+  expect_error(
+    PKNCAdata(
+      o_conc, o_dose_two, intervals = d_int,
+      units = pknca_units_table(concu = "ng/mL", timeu = "hr")
+    ),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "(form)"
+  )
+  # Doses grouped only by a treatment the concentrations lack
+  d_dose_trt <- data.frame(trt = c("A", "B"), time = 0, dose = 10)
+  expect_error(
+    PKNCAdata(
+      o_conc, PKNCAdose(d_dose_trt, dose ~ time | trt), intervals = d_int
+    ),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "(trt)"
+  )
+})

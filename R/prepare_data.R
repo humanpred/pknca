@@ -92,7 +92,9 @@ assert_dose_join_keys <- function(o_conc, o_dose) {
       sprintf(
         paste(
           "Dose grouping column(s) not present in concentration groups (%s)",
-          "produce multiple dose groups per concentration group."
+          "produce multiple dose groups per concentration group.  Add the",
+          "column(s) to the concentration groups or remove them from the dose",
+          "groups."
         ),
         paste(unmatched, collapse = ", ")
       ),

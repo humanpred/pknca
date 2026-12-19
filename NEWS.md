@@ -1890,9 +1890,6 @@ analysis that relied on the generated intervals:
   column when building the units table because samples are pooled across
   subjects, so subjects in the same sparse group must share the same
   concentration and dose units (`pknca_error_units_nonuniform_groups`).
-  Grouping columns in `PKNCAdose` that are absent from the concentration
-  groups and split a concentration group into multiple dose groups abort in
-  `PKNCAdata()` with `pknca_error_dose_unmatched_groups`.
 
 * With sparse PK, `aucall` and `aumcall` are now sparse estimators like
   `auclast` and `aumclast`, with standard errors and degrees of freedom in the
@@ -2175,6 +2172,15 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `PKNCAdata()` stops with `pknca_error_dose_unmatched_groups`, naming the
+  columns, when grouping columns of the doses that the concentrations lack
+  give one concentration group more than one dose group (for example a
+  crossover whose doses are grouped by period or formulation while the
+  concentrations are not, or doses grouped only by a treatment that the
+  concentrations lack).  Before, each concentration profile was joined to
+  every one of its dose groups, giving duplicated results, or the units table
+  stopped with a misleading non-uniform-units error.
 
 * `pk.calc.vz()` accepts a single `cl` with several `lambda.z`, or several
   `cl` with a single `lambda.z`, instead of stopping with "'cl' and
