@@ -647,17 +647,21 @@ analysis that relied on the generated intervals:
   segment's steady-state interval ends at the dose that starts its next cycle,
   so it never contains a later dose, and like the interval after the last dose
   it needs only a sample at its end.  The last dose uses the last segment's
-  period even when an earlier segment has more doses.  A new
-  `"pknca_warning_intervals_by_segment"` warning, also a
-  `"pknca_warning_tau_regimen_change"` warning, names the segments and the
-  intervals.  **Results change for dense data with a regimen change:**  the
-  last-dose interval used the period of the segment with the most doses, and
-  every sampled dosing interval got an interval.  Sparse data and a single
-  regimen keep their intervals, except where the interval for the last dose
-  used to contain a later recorded dose (see the next item).  `choose.auc.intervals()` gains the
-  `time.conc.nominal`, `time.dosing.nominal`, `dense.samples`, and `conc`
-  arguments; the nominal times are checked (numeric, one per time) only when
-  they are used.  (@billdenney)
+  period even when an earlier segment has more doses.  When a dosing interval
+  coincides with a segment's steady-state interval, the steady-state interval
+  supersedes it while keeping every imputation-split row of each interval (such
+  as the unimputed `c0` row alongside the imputed primary row for an IV bolus).
+  A new `"pknca_warning_intervals_by_segment"` warning, also a
+  `"pknca_warning_tau_regimen_change"` warning, names the segments and each
+  distinct interval window.  **Results change for dense data with a regimen
+  change:**  the last-dose interval used the period of the segment with the
+  most doses, and every sampled dosing interval got an interval.  Sparse data
+  and a single regimen keep their intervals, except where the interval for the
+  last dose used to contain a later recorded dose (see the next item).
+  `choose.auc.intervals()` gains the `time.conc.nominal`,
+  `time.dosing.nominal`, `dense.samples`, and `conc` arguments; the nominal
+  times are checked (numeric, one per time) only when they are used.
+  (@billdenney)
 * The interval for the last dose no longer contains a later recorded dose, for
   sparse and dense data and with or without a change of regimen.  When dose
   times are recorded a little early it starts at the dose that begins the last
