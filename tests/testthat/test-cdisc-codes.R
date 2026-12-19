@@ -176,3 +176,30 @@ test_that("out_format = 'cdisc' maps default IV bolus parameters to plain CDISC 
   expect_equal(matched$pptestcd_cdisc, expected_codes$pptestcd_cdisc)
   expect_equal(matched$pptest_cdisc, expected_codes$pptest_cdisc)
 })
+
+test_that("out_format = 'cdisc' keeps a plain and an IV bolus AUC sharing a code apart", {
+  o_res <- pk.nca(PKNCAdata(
+    PKNCAconc(
+      data.frame(
+        id = 1,
+        time = c(0, 0.25, 0.5, 1, 2, 4, 8),
+        conc = c(0, 80, 64, 41, 17, 3.4, 0.7)
+      ),
+      conc ~ time | id
+    ),
+    PKNCAdose(
+      data.frame(id = 1, time = 0, dose = 100), dose ~ time | id,
+      route = "intravascular", duration = 0
+    ),
+    intervals = data.frame(start = 0, end = Inf, auclast = TRUE, aucivlast = TRUE)
+  ))
+  cdisc <- as.data.frame(o_res, filter_requested = TRUE, out_format = "cdisc")
+  expect_equal(sort(cdisc$pknca_parameter), c("aucivlast", "auclast"))
+  expect_equal(cdisc$PPTESTCD, c("AUCLST", "AUCLST"))
+  # aucivlast replaces the first segment from zero with one from C0
+  expect_gt(
+    cdisc$PPORRES[cdisc$pknca_parameter == "aucivlast"],
+    cdisc$PPORRES[cdisc$pknca_parameter == "auclast"]
+  )
+  expect_true(all(is.na(cdisc$exclude)))
+})
