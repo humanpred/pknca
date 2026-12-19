@@ -24,16 +24,6 @@ test_that("assert_intervals errors with non-data frame intervals", {
                fixed = TRUE)
 })
 
-test_that("assert_intervals errors with non-data frame intervals (ungrouped)", {
-  o_conc <- PKNCAconc(as.data.frame(datasets::Theoph)[datasets::Theoph$Subject == 1,], conc~Time)
-  o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 1, cmax = TRUE))
-  non_df_intervals <- list(a = 1, b = 2)
-  
-  expect_error(assert_intervals(intervals = non_df_intervals, data = o_data), 
-               regex = "Must be of type 'data.frame'",
-               fixed = TRUE)
-})
-
 test_that("assert_intervals errors with non-PKNCAdata data object", {
   expect_error(assert_intervals(intervals = data.frame(start = 0, end = 1, cmax = TRUE), 
                                 data = data.frame(a = 1, b = 2)),

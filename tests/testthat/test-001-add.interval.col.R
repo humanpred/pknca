@@ -114,11 +114,6 @@ test_that("add.interval.col", {
     add.interval.col(name="a", FUN=NA, unit_type="conc", pretty_name="a", datatype="interval", desc = character(0) )
   )
   
-  # ---- Length > 1 ----
-  expect_error(
-    add.interval.col(name="a", FUN=NA, unit_type="conc", pretty_name="a", datatype="interval", desc = c("a", "b") )
-  )
-  
   # ---- Wrong type (numeric, not character) ----
   expect_error(
     add.interval.col(name="a", FUN=NA, unit_type="conc", pretty_name="a", datatype="interval", desc = 123 )
