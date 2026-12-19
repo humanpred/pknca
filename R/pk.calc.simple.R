@@ -1042,9 +1042,12 @@ add.interval.col("cl.iv.inf.obs", historical_names = "cl.iv.obs",
                  desc = "IV clearance, AUCinf,obs",
                  formalsmap = list(auc = "aucivinf.obs"),
                  depends = "aucivinf.obs",
+                 # No CDISC PKPARMCD term tells this apart from CLO, so the
+                 # code is sponsor-defined
                  pptestcd_cdisc = "CLVO",
                  pptest_cdisc = "CL (for IV dosing, AUCinf,obs)",
-                 formula = "$CL_{\\text{iv,obs}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}$")
+                 formula = "$CL_{\\text{iv,obs}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}$",
+                 tier = "common")
 
 add.interval.col("cl.iv.inf.pred", historical_names = "cl.iv.pred",
                  FUN = "pk.calc.cl",
@@ -1105,9 +1108,12 @@ add.interval.col("cl.ivint.inf.obs",
                  desc = "IV clearance, AUCint,inf,obs",
                  formalsmap = list(auc = "aucivint.inf.obs"),
                  depends = "aucivint.inf.obs",
+                 # No CDISC PKPARMCD term is a clearance from an interval AUC
+                 # extrapolated to infinity, so the code is sponsor-defined
                  pptestcd_cdisc = "CLWO",
                  pptest_cdisc = "CL (IV dose interval, AUCint,inf,obs)",
                  formula = "$CL_{\\text{iv,int,inf,obs}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,int,inf,obs}}}$",
+                 tier = "common",
                  selection = list(dosing = "steady_state"))
 
 add.interval.col("cl.sparse.last",

@@ -673,10 +673,13 @@ analysis that relied on the generated intervals:
   than 106 to 130.
 * `choose.auc.intervals()` gains `route` and `sparse` arguments, and
   `PKNCAdata()` passes the route recorded with the doses, so an intravenous
-  bolus is back-extrapolated to `c0` and a sparse design imputes `start_conc0`
-  for a single or first dose and nothing for later dosing intervals.  A group
-  giving more than one route gives a new `"pknca_warning_multiple_dose_routes"`
-  warning and uses the first dose's route.
+  bolus uses the C0-back-extrapolated family (`c0`, `aucivlast`,
+  `aucivinf.obs`, `aucivpbext.inf.obs`, `cl.iv.inf.obs`, `aucivint.inf.obs`,
+  `cl.ivint.inf.obs`), an infusion keeps the plain family plus `ceoi`, and a
+  sparse design imputes `start_conc0` for a single or first dose and nothing
+  for later dosing intervals.  A group giving more than one route gives a new
+  `"pknca_warning_multiple_dose_routes"` warning and uses the first dose's
+  route.
 * `choose.auc.intervals()` passes `options` to `find.tau()`, so `tau.choices`
   given to `PKNCAdata(options = )` is honored when intervals are chosen.
 * A concentration group with no dose rows gives no intervals with a
@@ -1627,9 +1630,13 @@ analysis that relied on the generated intervals:
   of the analysis:  when the interval runs, how the drug was given, how often,
   and what was collected.  Given only a start, an end, `dosing`, and `route` it
   chooses the parameters usually reported for that context, the AUC they are
-  built on, and the imputation to calculate them from, and it keeps a parameter
-  out of the imputation when the imputed value would become the answer.
-  `pknca_presets()` gives named argument sets for common analyses.
+  built on (the C0-back-extrapolated `auciv*`/`aucivint.*` family and its
+  `cl.iv.*`, `cl.ivint.*`, `vz.iv.*`, `vz.ivint.*`, `vss.ivint.*`, and
+  `aucivpbext.*` derivatives for `route = "iv_bolus"`, and the plain family
+  for infusions and extravascular routes), and the imputation to calculate them
+  from, and it keeps a parameter out of the imputation when the imputed value
+  would become the answer.  `pknca_presets()` gives named argument sets for
+  common analyses.
 
 * `pknca_interval_table()` with `sparse = TRUE` (and the `sparse_single_dose`
   preset) now gives the same parameters as the matching dense design.  A

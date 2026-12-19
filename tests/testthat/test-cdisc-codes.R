@@ -1,10 +1,20 @@
 # A few common-tier parameters have no CDISC PKPARMCD equivalent at all (a
-# sample count and a clearance based on an interval AUC extrapolated to
-# infinity -- CDISC assigns no PP parameter code to either concept).  See the
-# comments at their add.interval.col() registrations.  Listed here explicitly
-# so a *new* common-tier parameter without a valid CT mapping fails the test
-# below instead of being silently accepted.
-known_cdisc_gap_common <- c("count.conc", "cl.int.inf.obs")
+# sample count, a clearance based on an interval AUC extrapolated to infinity,
+# and the C0-back-extrapolated IV bolus parameter codes -- CDISC assigns no
+# separate PP parameter codes to these).  See the comments at their
+# add.interval.col() registrations.  Listed here explicitly so a *new*
+# common-tier parameter without a valid CT mapping fails the test below instead
+# of being silently accepted.
+known_cdisc_gap_common <- c(
+  "count.conc",
+  "cl.int.inf.obs",
+  "aucivlast",
+  "aucivinf.obs",
+  "aucivint.inf.obs",
+  "aucivpbext.inf.obs",
+  "cl.iv.inf.obs",
+  "cl.ivint.inf.obs"
+)
 
 test_that("common-tier CDISC codes are valid PKPARMCD codes with matching decode text", {
   skip_if_not_installed("cdiscdata")
