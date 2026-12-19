@@ -687,6 +687,7 @@ print.be_design <- function(x, ...) {
   }
   arm$.subject <- droplevels(arm$.subject)
   arm$.period <- droplevels(arm$.period)
+  # One subject leaves no residual degrees of freedom
   if (nlevels(arm$.subject) <= 1) {
     return(.be_arm_var_na(df = 0))
   }
@@ -699,6 +700,7 @@ print.be_design <- function(x, ...) {
     } else if (by_sequence && nlevels(arm$.sequence) > 1) {
       .logval ~ .subject + .sequence:.period
     } else {
+      # Also for one sequence, where period within sequence is the period
       .logval ~ .subject + .period
     }
   fit <- stats::lm(fit_formula, data = arm)
