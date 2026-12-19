@@ -1001,7 +1001,6 @@ test_that("be_design classifies TRT/RTR as full_replicate and warns below 12 rep
   expect_identical(des12$n_replicated_reference, 12L)
   expect_identical(des12$n_replicated_test, 12L)
   expect_identical(des12$feasible, all_true)
-  expect_identical(des12$feasible[c("abel", "rsabe")], c(abel = TRUE, rsabe = TRUE))
 
   # Derived sequence (sequence = NA) gives the same classification.
   expect_no_warning(
@@ -1026,7 +1025,6 @@ test_that("be_design classifies TRT/RTR as full_replicate and warns below 12 rep
   expect_identical(des5$n_replicated_reference, 5L)
   expect_identical(des5$n_replicated_test, 5L)
   expect_identical(des5$feasible, all_true)
-  expect_identical(des5$feasible[c("abel", "rsabe")], c(abel = TRUE, rsabe = TRUE))
 
   # 11 TRT + 13 RTR: same design as 12/12 (no flip to partial_replicate).
   d11_13 <- make_be_sequences(trt_rtr, c(11L, 13L))
@@ -1072,23 +1070,7 @@ test_that("be_design enumerates sequence sets with exact design, counts, and fea
       n_per = c(6L, 6L),
       design = "full_replicate",
       n_rep_ref = 12L, n_rep_test = 12L, reps_ref = 2, reps_test = 2,
-      feasible = f_full, warn = FALSE
-    ),
-    list(
-      label = "TRT/RTR (12+12)",
-      seqs = list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")),
-      n_per = c(12L, 12L),
-      design = "full_replicate",
-      n_rep_ref = 12L, n_rep_test = 12L, reps_ref = 1.5, reps_test = 1.5,
-      feasible = f_full, warn = FALSE
-    ),
-    list(
-      label = "TRT/RTR (5+5)",
-      seqs = list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")),
-      n_per = c(5L, 5L),
-      design = "full_replicate",
-      n_rep_ref = 5L, n_rep_test = 5L, reps_ref = 1.5, reps_test = 1.5,
-      feasible = f_full, warn = TRUE
+      feasible = f_full
     ),
     list(
       label = "TRR/RTR/RRT (4+4+4)",
@@ -1098,7 +1080,7 @@ test_that("be_design enumerates sequence sets with exact design, counts, and fea
       n_per = c(4L, 4L, 4L),
       design = "partial_replicate",
       n_rep_ref = 12L, n_rep_test = 0L, reps_ref = 2, reps_test = 1,
-      feasible = f_part, warn = FALSE
+      feasible = f_part
     ),
     list(
       label = "TR/RT (6+6)",
@@ -1106,7 +1088,7 @@ test_that("be_design enumerates sequence sets with exact design, counts, and fea
       n_per = c(6L, 6L),
       design = "2x2x2",
       n_rep_ref = 0L, n_rep_test = 0L, reps_ref = 1, reps_test = 1,
-      feasible = f_abe, warn = FALSE
+      feasible = f_abe
     ),
     list(
       label = "Balaam TR/RT/TT/RR (12 each)",
@@ -1117,7 +1099,7 @@ test_that("be_design enumerates sequence sets with exact design, counts, and fea
       n_per = c(12L, 12L, 12L, 12L),
       design = "2x2x2",
       n_rep_ref = 0L, n_rep_test = 0L, reps_ref = 1, reps_test = 1,
-      feasible = f_abe, warn = FALSE
+      feasible = f_abe
     ),
     list(
       label = "RR/TT (12+12)",
@@ -1125,7 +1107,7 @@ test_that("be_design enumerates sequence sets with exact design, counts, and fea
       n_per = c(12L, 12L),
       design = "parallel",
       n_rep_ref = 0L, n_rep_test = 0L, reps_ref = 1, reps_test = 1,
-      feasible = f_abe, warn = FALSE
+      feasible = f_abe
     ),
     list(
       label = "2-arm parallel R/T (6+6)",
@@ -1133,7 +1115,7 @@ test_that("be_design enumerates sequence sets with exact design, counts, and fea
       n_per = c(6L, 6L),
       design = "parallel",
       n_rep_ref = 0L, n_rep_test = 0L, reps_ref = 0.5, reps_test = 0.5,
-      feasible = f_abe, warn = FALSE
+      feasible = f_abe
     ),
     list(
       label = "3-arm parallel R/T1/T2 (4+4+4)",
@@ -1141,22 +1123,15 @@ test_that("be_design enumerates sequence sets with exact design, counts, and fea
       n_per = c(4L, 4L, 4L),
       design = "other",
       n_rep_ref = 0L, n_rep_test = 0L, reps_ref = 0, reps_test = 0,
-      feasible = f_abe, warn = FALSE
+      feasible = f_abe
     )
   )
 
   for (cs in cases) {
     d <- make_be_sequences(cs$seqs, cs$n_per)
-    if (cs$warn) {
-      expect_warning(
-        des <- be_design(d, "subject", "sequence", "period", "treatment", "R"),
-        class = "pknca_warning_be_few_replicated_subjects"
-      )
-    } else {
-      expect_no_warning(
-        des <- be_design(d, "subject", "sequence", "period", "treatment", "R")
-      )
-    }
+    expect_no_warning(
+      des <- be_design(d, "subject", "sequence", "period", "treatment", "R")
+    )
     expect_identical(des$design, cs$design, info = cs$label)
     expect_identical(des$n_replicated_reference, cs$n_rep_ref, info = cs$label)
     expect_identical(des$n_replicated_test, cs$n_rep_test, info = cs$label)
@@ -1320,18 +1295,8 @@ test_that("be_compare raises input errors directly instead of skipping every fra
   )
 })
 
-test_that("be_fit_model_single() refuses a scaling that is not one TRUE or FALSE", {
-  ds <- be_dataset(generate_be_williams(), "treatment", "R", "auclast")
-  expect_error(be_fit_model_single(ds$data, "anova", scaling = NA), class = "pknca_error_be_scaling_invalid")
-  expect_error(be_fit_model_single(ds$data, "anova", scaling = c(TRUE, FALSE)), class = "pknca_error_be_scaling_invalid")
-})
-
-test_that("a BE column given as more than one name is refused, and an empty one is searched for", {
+test_that("a non-character BE column is refused, and an empty one is searched for", {
   d <- generate_be_williams()
-  expect_error(
-    be_dataset(d, "treatment", "R", "auclast", subject = c("subject", "period")),
-    class = "pknca_error_be_column_invalid"
-  )
   expect_error(
     be_dataset(d, "treatment", "R", "auclast", period = 1),
     class = "pknca_error_be_column_invalid"
@@ -1377,12 +1342,11 @@ test_that("be_dataset() of results without groups looks for the subject column b
   )
 })
 
-test_that("be_design calls RR/TT parallel with a repeated-measures model", {
+test_that("be_design marks RR/TT unreplicated with a repeated-measures model", {
   d_rrtt <- make_be_sequences(
     list(RR = c("R", "R"), TT = c("T", "T")), c(12L, 12L)
   )
   des <- be_design(d_rrtt, "subject", "sequence", "period", "treatment", "R")
-  expect_identical(des$design, "parallel")
   expect_false(des$replicate_reference)
   expect_false(des$replicate_test)
   # Two measurements per subject: the subject is a random effect

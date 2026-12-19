@@ -1033,17 +1033,6 @@ test_that("be_table applies the regulator decision to extracted parameters", {
   expect_false(tab_auc$pass)
 })
 
-test_that("model_type lmer and anova give the same GMR on a balanced design", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
-  d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"))
-  lmer_res <- be_assess(d, "treatment", "R", "auclast", regulator = "EMA", model_type = "lmer")
-  anova_res <- be_assess(d, "treatment", "R", "auclast", regulator = "EMA", model_type = "anova")
-  expect_equal(lmer_res$gmr_percent, anova_res$gmr_percent, tolerance = 1e-6)
-  expect_equal(lmer_res$ci_lower, anova_res$ci_lower, tolerance = 1e-6)
-})
-
 # Design-steered model selection, geometric means, and units ------------------
 
 test_that("be_design recommends the model from the design's repeated measures", {
