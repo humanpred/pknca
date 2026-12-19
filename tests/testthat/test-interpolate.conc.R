@@ -745,7 +745,7 @@ test_that("interp.extrap.conc", {
     exp(mean(log(c(1, 0.5))))
   )
 
-  # Ensure that NA for time.out results in NA output
+  # Ensure that NA for time.out results in NA output and a warning
   expect_warning(
     expect_equal(
       interp.extrap.conc(
@@ -755,16 +755,6 @@ test_that("interp.extrap.conc", {
         method="lin up/log down"
       ),
       c(exp(mean(log(c(1, 0.5)))), NA)
-    )
-  )
-
-  # Ensure a warning with NA for time.out
-  expect_warning(
-    interp.extrap.conc(
-      conc=c(0, 1, 0.5, 1, 0),
-      time=0:4,
-      time.out=c(1.5, NA),
-      method="lin up/log down"
     ),
     regexp="An interpolation/extrapolation time is NA"
   )
