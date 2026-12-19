@@ -1,0 +1,48 @@
+# IV bolus AUC basis and C0 decisions
+
+This document records the decisions on back-extrapolated IV bolus parameters
+and the behaviour that follows from them.
+
+## 1. c0 is never imputed
+
+### Decision and reason
+
+`c0` is never calculated from imputed concentrations, regardless of the dosing
+pattern, the imputation method, or how the interval specification was built.
+
+For an IV bolus dose, `c0` represents the instantaneous concentration at the
+dose time immediately after injection, estimated by back-extrapolating the
+post-dose samples (or taking an actual nonzero post-bolus measurement at the
+dose time).  An interval's start imputation rule supplies the pre-dose or
+baseline concentration needed to integrate an area from the start of the
+interval—the carried-forward predose trough (`start_predose`), the interval
+minimum (`start_cmin`), or zero (`start_conc0`).  None of those imputed start
+points is an observation of the post-bolus concentration `c0`.  Passing an
+imputed start point into `pk.calc.c0()` causes its first method (`c0`) to
+return the imputed trough or minimum instead of back-extrapolating from the
+post-dose samples, corrupting `c0` and every IV bolus parameter that depends
+on it (`auciv*`, `aumciv*`, `cl.iv.*`, `vz.iv.*`, `mrt.iv.*`, `vss.iv.*`).
+
+### Behaviour
+
+- **Interval builder (`pknca_interval_table()`).**  `impute_exclusions_method()`
+  excludes `c0` from every imputation method and every dosing pattern
+  (`single`, `first_dose`, `multiple`, `steady_state`), for both dense and
+  sparse tables.  Whenever the interval carries any imputation, `c0` is placed
+  on its own row with `impute = NA_character_`.
+- **Run-time guard (`pk.nca.interval()`).**  Even when an interval row requests
+  `c0` (directly, as a dependency of `auciv*`/`aumciv*`, or as a dependency of
+  a secondary parameter such as `ratio.c0` or `mr.c0`) alongside an imputation
+  supplied by `PKNCAdata(impute = ...)`, `interval_add_impute()`, or a
+  hand-written `impute` column, `pk.nca.interval()` evaluates `c0` and any
+  parameter that depends on `c0` alone (`c0_only_params()`) from the unimputed
+  data sources and omits the `"Imputation: ..."` prefix from their `PPANMETH`.
+  Parameters that combine `c0` with an imputed AUC (such as `aucivlast`, which
+  depends on both `auclast` and `c0`) receive the unimputed `c0` alongside the
+  imputed `auclast` and imputed `conc`/`time`, so `pk.calc.auxciv()` replaces
+  the imputed initial segment with the segment starting from the back-extrapolated
+  `c0`.
+- **Unimputed intervals.**  When an interval has no imputation, `c0` is
+  calculated directly from the interval's data as before; a nonzero
+  concentration actually measured at the dose time in the unimputed data is
+  still returned by `pk.calc.c0()`.
