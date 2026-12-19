@@ -2215,11 +2215,6 @@ analysis that relied on the generated intervals:
   every one of its dose groups, giving duplicated results, or the units table
   stopped with a misleading non-uniform-units error.
 
-* `pk.calc.vz()` accepts a single `cl` with several `lambda.z`, or several
-  `cl` with a single `lambda.z`, instead of stopping with "'cl' and
-  'lambda.z' must be the same length"; an empty one with a single value of the
-  other gives an empty result.
-
 * With more than one dose in an interval, `c0` and the parameters calculated
   from it (such as `aucivlast`, `cl.iv.last` and `mrt.iv.all`) are `NA` with
   the reason "More than one dose in the interval (use one interval per dose)",
