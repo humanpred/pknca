@@ -356,6 +356,20 @@ test_that("aucint respects doses", {
     info = "Calculation with dosing at a time after all observations causes no change.",
     ignore_attr = "method"
   )
+  
+  expect_equal(
+    pk.calc.aucint(
+      conc = concdata_blq$conc, time = concdata_blq$time,
+      time.dose = 5,
+      interval = c(0, 4), auc.type = "AUCall"
+    ),
+    pk.calc.aucint(
+      conc = concdata_blq$conc, time = concdata_blq$time,
+      interval = c(0, 4), auc.type = "AUCall"
+    ),
+    info = "Calculation with dosing at a time after all observations causes no change.",
+    ignore_attr = "method"
+  )
 })
 
 # ============================================================================
@@ -1031,6 +1045,37 @@ test_that("Dose-aware and non-dose-aware wrapper functions work correctly", {
     start = 0, end = 4
   )
   expect_true(is.numeric(aumc_all))
+})
+
+# ============================================================================
+# Integration Function Tests
+# ============================================================================
+test_that("Integration functions are passed correctly through wrapper", {
+  concdata <- data.frame(conc = c(8, 4, 2, 1), time = 0:3)
+  
+  # Test that auxcint can be called directly with different integration functions
+  auc_result <- pk.calc.auxcint(
+    conc = concdata$conc, time = concdata$time,
+    interval = c(0, 3),
+    fun_linear = aucintegrate_linear,
+    fun_log = aucintegrate_log,
+    fun_inf = aucintegrate_inf
+  )
+  
+  aumc_result <- pk.calc.auxcint(
+    conc = concdata$conc, time = concdata$time,
+    interval = c(0, 3),
+    fun_linear = aumcintegrate_linear,
+    fun_log = aumcintegrate_log,
+    fun_inf = aumcintegrate_inf
+  )
+  
+  # AUC and AUMC should be different
+  expect_false(auc_result == aumc_result)
+  
+  # Both should be positive numeric values
+  expect_true(is.numeric(auc_result) && auc_result > 0)
+  expect_true(is.numeric(aumc_result) && aumc_result > 0)
 })
 
 test_that("the *int.inf.* descriptions name the AUCinf extrapolation they use (#582)", {

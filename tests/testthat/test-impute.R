@@ -427,6 +427,12 @@ test_that("PKNCA_impute_method_end_conc_drop", {
     PKNCA_impute_method_end_conc_drop(conc = c(10, 5, 1), time = c(0, 12, 23), end = 24),
     data.frame(conc = c(10, 5, 1), time = c(0, 12, 23))
   )
+  # Only the end point is dropped, earlier points are untouched
+  expect_equal(
+    PKNCA_impute_method_end_conc_drop(conc = c(10, 8, 6, 100), time = c(0, 1, 2, 24), end = 24),
+    data.frame(conc = c(10, 8, 6), time = c(0, 1, 2)),
+    ignore_attr = TRUE
+  )
   # Works through the impute column of pk.nca: the boundary point (a foreign
   # spike mimicking the next dose's C0) is removed for that interval only.
   clean <- data.frame(
@@ -628,6 +634,13 @@ test_that("start_conc0 imputation works (fix #257)", {
   expect_false(is.na(df_myres$PPORRES[df_myres$PPTESTCD == "auclast"]))
 })
 
+test_that("PKNCA_impute_fun_list", {
+  PKNCA_impute_method_character <- "A"
+  expect_error(PKNCA_impute_fun_list("character"),
+               regexp = "The following imputation functions were not found: PKNCA_impute_method_character"
+  )
+})
+
 test_that("PKNCA_impute_fun_list errors when imputation name resolves to a non-function", {
   # The lookup searches namespaces and the search path, not local frames, so
   # the non-function object goes in .GlobalEnv where the lookup reaches it.
@@ -637,6 +650,33 @@ test_that("PKNCA_impute_fun_list errors when imputation name resolves to a non-f
   expect_error(
     PKNCA_impute_fun_list("notafun_cov_test"),
     regexp = "The following imputation functions were not found"
+  )
+})
+
+test_that("get_impute_method", {
+  ivals <- data.frame(start = 0, end = 24, impute = "start_conc0")
+  
+  # impute names a column in intervals directly
+  expect_equal(
+    get_impute_method(intervals = data.frame(start = 0, end = 24, myimpute = "start_conc0"), impute = "myimpute"),
+    "start_conc0"
+  )
+  # impute is NA and a generic "impute" column exists
+  expect_equal(
+    get_impute_method(intervals = ivals, impute = NA),
+    "start_conc0"
+  )
+  # impute is NA and no "impute" column exists -- returns NA itself
+  expect_equal(
+    get_impute_method(intervals = data.frame(start = 0, end = 24), impute = NA_character_),
+    NA_character_
+  )
+  
+  # the checkmate::assert_scalar() tightening 
+  expect_error(
+    get_impute_method(intervals = ivals, impute = list("start_conc0")),
+    regexp = "Assertion on 'impute' failed: Must be of type 'atomic scalar', not 'list'.",
+    fixed = TRUE
   )
 })
 
@@ -671,6 +711,11 @@ test_that("PKNCA_impute_method_start_predose_conc0 keeps a measured start concen
   expect_equal(
     do.call(PKNCA_impute_method_start_predose_conc0, args),
     data.frame(conc = c(9, 1, 2), time = c(0, 1, 2))
+  )
+  # start_conc0 would have replaced it
+  expect_equal(
+    PKNCA_impute_method_start_conc0(conc = c(9, 1, 2), time = c(0, 1, 2), start = 0),
+    data.frame(conc = c(0, 1, 2), time = c(0, 1, 2))
   )
 })
 
@@ -1171,8 +1216,40 @@ test_that("get_impute_column names the column that get_impute_method reads", {
   }
 })
 
-test_that("get_impute_column is exported", {
+test_that("get_impute_column is exported and agrees with get_impute_method", {
   expect_true("get_impute_column" %in% getNamespaceExports("PKNCA"))
+  intervals <-
+    data.frame(
+      start = c(0, 24), end = c(24, 48),
+      impute = c("start_conc0", "start_predose"), other = c("start_cmin", "start_conc0")
+    )
+  for (setting in list("impute", "other", NA, NA_character_)) {
+    column <- get_impute_column(intervals, impute = setting)
+    expect_identical(
+      get_impute_method(intervals, impute = setting),
+      intervals[[column]]
+    )
+  }
+  expect_identical(get_impute_column(intervals, impute = "other"), "other")
+  expect_identical(get_impute_column(intervals, impute = NA), "impute")
+  # When "impute" is present and non-empty, column values beat a method string
+  for (setting in list("start_predose", "nothing_here", "start_predose,start_conc0")) {
+    expect_identical(get_impute_column(intervals, impute = setting), "impute")
+    expect_identical(
+      get_impute_method(intervals, impute = setting),
+      intervals$impute
+    )
+  }
+  no_impute <- intervals[c("start", "end", "other")]
+  for (setting in list("start_predose", "nothing_here", "start_predose,start_conc0")) {
+    expect_null(get_impute_column(no_impute, impute = setting))
+    expect_identical(
+      get_impute_method(no_impute, impute = setting),
+      rep(as.character(setting), nrow(no_impute))
+    )
+  }
+  expect_null(get_impute_column(no_impute, impute = NA))
+  expect_identical(get_impute_method(no_impute, impute = NA), c(NA_character_, NA_character_))
 })
 
 test_that("get_impute_column and get_impute_method on a zero-row table", {
@@ -1452,7 +1529,7 @@ test_that("start imputations with a missing start concentration and a predose sa
       include_half.life = c(TRUE, FALSE, TRUE), exclude_half.life = c(TRUE, FALSE, FALSE), lloq = c(9, 1, 1)
     )
   args_absent <- lapply(X = args, FUN = `[`, -1)
-  methods <- c("PKNCA_impute_method_start_predose", "PKNCA_impute_method_start_predose_conc0")
+  methods <- c("PKNCA_impute_method_start_cmin", "PKNCA_impute_method_start_predose", "PKNCA_impute_method_start_predose_conc0")
   for (current in methods) {
     expect_equal(
       do.call(impute_test_obs_chain, c(list(impute_funs = current, predose = TRUE, predose_time = -1, end = 2), args)),
@@ -1740,6 +1817,13 @@ test_that("get_impute_method resolves column then argument per row with NA/'' fa
   expect_identical(
     get_impute_method(
       data.frame(start = 0, end = 24, impute = NA_character_),
+      impute = "start_predose"
+    ),
+    "start_predose"
+  )
+  expect_identical(
+    get_impute_method(
+      data.frame(start = 0, end = 24, impute = NA),
       impute = "start_predose"
     ),
     "start_predose"

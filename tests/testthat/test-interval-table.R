@@ -29,9 +29,45 @@ test_that("single dose, IV bolus, uses the C0-back-extrapolated family and split
   expect_equal(ret$impute, c(NA_character_, "start_predose_conc0"))
 })
 
+test_that("single dose, IV infusion, adds ceoi and no c0", {
+  ret <- pknca_interval_table(0, 24, dosing = "single", route = "iv_infusion")
+  expect_equal(nrow(ret), 1L)
+  expect_true("ceoi" %in% params_of(ret))
+  expect_false("c0" %in% params_of(ret))
+})
+
+test_that("a continuous infusion has no end of infusion concentration", {
+  ret <-
+    pknca_interval_table(0, 24, dosing = "single", route = "iv_continuous_infusion")
+  expect_false("ceoi" %in% params_of(ret))
+})
+
+test_that("steady state uses the interval AUCs and their clearance", {
+  ret <-
+    pknca_interval_table(144, 168, dosing = "steady_state", route = "extravascular")
+  expect_equal(
+    params_of(ret),
+    sort(c("aucint.inf.obs", "cl.int.inf.obs", "cmax", "tmax",
+           "ctrough", "count.conc", "half.life"))
+  )
+  # Not the single-dose AUCs, which would need data past the last dose
+  expect_false(any(c("auclast", "aucinf.obs", "cl.inf.obs") %in% params_of(ret)))
+  expect_equal(ret$impute, "start_predose")
+})
+
 test_that("multiple dosing before steady state reports no clearance", {
   # Before steady state, the dose over the AUC of one dosing interval is larger
   # than the clearance, so the interval clearances are steady-state only
+  repeated <- sort(c("aucint.inf.obs", "cmax", "tmax", "ctrough",
+                     "count.conc", "half.life"))
+  expect_equal(
+    params_of(pknca_interval_table(0, 24, dosing = "multiple", route = "extravascular")),
+    repeated
+  )
+  expect_equal(
+    params_of(pknca_interval_table(0, 24, dosing = "steady_state", route = "extravascular")),
+    sort(c(repeated, "cl.int.inf.obs"))
+  )
   repeated_iv <- sort(c("aucivint.inf.obs", "cmax", "tmax", "ctrough",
                         "count.conc", "half.life"))
   ret_multiple <- pknca_interval_table(0, 24, dosing = "multiple", route = "iv_bolus")
@@ -63,6 +99,11 @@ test_that("the interval clearances at steady state follow the chosen AUC basis",
     grep("^cl\\.int\\.", ret_pred_all, value = TRUE),
     c("cl.int.all", "cl.int.inf.pred")
   )
+})
+
+test_that("multiple dosing without steady state uses the minimum to impute", {
+  ret <- pknca_interval_table(24, 48, dosing = "multiple", route = "extravascular")
+  expect_equal(ret$impute, "start_cmin")
 })
 
 test_that("each dosing pattern gives its common parameters and imputation on each route", {

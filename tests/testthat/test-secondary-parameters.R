@@ -466,6 +466,20 @@ test_that("clr without its AUC and without a reference is not calculated", {
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "ae"], 450)
 })
 
+# 17: a secondary result takes the units of its own group
+test_that("a linked secondary result is given units", {
+  o_conc_u <-
+    PKNCAconc(
+      d_conc_sec, conc~time|PCSPEC+subject, volume = "vol",
+      concu = "ng/mL", timeu = "hr", amountu = "mg"
+    )
+  o_data_u <- PKNCAdata(o_conc_u, intervals = intervals_sec, options = list(auc.method = "linear"))
+  res <- pk.nca(o_data_u)
+  d_res <- as.data.frame(res)
+  expect_equal(d_res$PPORRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*ng/mL)")
+  expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
+})
+
 # The renal-clearance fixture with units given per group:  the plasma
 # concentrations are reported in `plasma_concu` and the urine collection in
 # mg/L, so the AUC the renal clearance divides by is not in the concentration
@@ -2078,30 +2092,47 @@ d_conc_serum <-
   )
 o_conc_serum <- PKNCAconc(d_conc_serum, conc~time|PCSPEC+subject, volume = "vol")
 
-# 5.7.1 & 5.7.2: the renal clearance of a urine-only specification, whose
-# created reference interval is ephemeral
+# 5.7.1: the renal clearance of a urine-only specification
 test_that("the reference interval of a urine-only specification is found", {
   o_data_auto <-
     PKNCAdata(o_conc_sec, intervals = intervals_sec_urine, options = list(auc.method = "linear"))
-  message_text <-
-    conditionMessage(
-      expect_message(
-        res <- pk.nca(o_data_auto),
-        class = "pknca_message_secondary_ref_created"
-      )
-    )
-  expect_match(message_text, "clr.last", fixed = TRUE)
-  expect_match(message_text, "created reference interval", fixed = TRUE)
-  expect_match(message_text, "PCSPEC=plasma, 0-24", fixed = TRUE)
+  expect_message(
+    res <- pk.nca(o_data_auto),
+    class = "pknca_message_secondary_ref_created"
+  )
   d_res <- as.data.frame(res)
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
+  # ... the same value the hand-written linkage gives
+  d_explicit <- as.data.frame(pk.nca(o_data_sec))
+  expect_equal(
+    d_res$PPORRES[d_res$PPTESTCD %in% "clr.last"],
+    d_explicit$PPORRES[d_explicit$PPTESTCD %in% "clr.last"]
+  )
   expect_equal(
     d_res$PPANMETH[d_res$PPTESTCD %in% "clr.last"],
     "Reference interval: PCSPEC=plasma, 0-24"
   )
-  # The created reference interval never reaches the returned intervals
+  # The message names the parameter, the reference, and that it was created
+  message_text <-
+    conditionMessage(
+      expect_message(pk.nca(o_data_auto), class = "pknca_message_secondary_ref_created")
+    )
+  expect_match(message_text, "clr.last", fixed = TRUE)
+  expect_match(message_text, "created reference interval", fixed = TRUE)
+  expect_match(message_text, "PCSPEC=plasma, 0-24", fixed = TRUE)
+})
+
+# 5.7.2: the created reference interval is the engine's, not the user's
+test_that("a found reference interval never reaches the returned intervals", {
+  o_data_auto <-
+    PKNCAdata(o_conc_sec, intervals = intervals_sec_urine, options = list(auc.method = "linear"))
+  expect_message(
+    res <- pk.nca(o_data_auto),
+    class = "pknca_message_secondary_ref_created"
+  )
   expect_identical(res$data$intervals, check.interval.specification(intervals_sec_urine))
   # The machinery result is visible but is not one of the requested parameters
+  d_res <- as.data.frame(res)
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "auclast"], 144)
   expect_false("auclast" %in% as.data.frame(res, filter_requested = TRUE)$PPTESTCD)
   expect_false("auclast" %in% names(as.data.frame(summary(res))))

@@ -2246,7 +2246,23 @@ test_that("r.squared.factor selection is used by pk.nca() (#337)", {
 })
 
 test_that("giving one r-squared factor takes the other out of use (#337)", {
-  # Giving adj.r.squared.factor overrides a global r-squared selection
+  # Giving r.squared.factor alone is enough; adj.r.squared.factor keeps its
+  # non-NA default but is no longer what selects the points
+  expect_equal(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time, r.squared.factor = 0.0001
+    )$lambda.z.n.points,
+    3
+  )
+  # Giving both formals is an error
+  expect_error(
+    pk.calc.half.life(
+      conc = theoph_6_conc, time = theoph_6_time,
+      adj.r.squared.factor = 0.0001, r.squared.factor = 0.0001
+    ),
+    class = "pknca_error_halflife_both_r_squared_factors"
+  )
+  # ...and the same the other way around, over a global r-squared selection
   initial_options <- PKNCA.options()
   on.exit(assign("options", initial_options, envir = PKNCA:::.PKNCAEnv))
   PKNCA.options(r.squared.factor = 0.0001)
@@ -3781,6 +3797,10 @@ test_that("an already-ended bolus or extravascular dose before interval start ch
 
 test_that("hl_doses_before_end handles degenerate inputs", {
   expect_equal(
+    hl_doses_before_end(numeric(0), numeric(0), start = 24, end = 48),
+    list(time.dose = NA_real_, duration.dose = NA_real_)
+  )
+  expect_equal(
     hl_doses_before_end(NA_real_, NA_real_, start = 24, end = 48),
     list(time.dose = NA_real_, duration.dose = NA_real_)
   )
@@ -4091,7 +4111,11 @@ test_that("max.hl.points <= min.hl.points is ignored under manual selection", {
   conc <- c(10, 5, 2.5, 1.25)
   time <- 0:3
 
-  # Automatic selection errors for reversed bounds under Tobit
+  # Automatic selection still errors for equal or reversed bounds, both methods
+  expect_error(
+    pk.calc.half.life(conc = conc, time = time, min.hl.points = 3, max.hl.points = 3),
+    class = "pknca_error_max_hl_points_not_above_min"
+  )
   expect_error(
     pk.calc.half.life(
       conc = c(conc, 0), time = 0:4, lloq = 1.0, hl_method = "tobit",
@@ -4727,6 +4751,12 @@ test_that("pk.calc.half.life validates lloq when hl_method='tobit'", {
   conc <- c(8, 4, 2, 1)
   time <- c(0, 1, 2, 3)
 
+  # NULL lloq
+  expect_error(
+    pk.calc.half.life(conc = conc, time = time, lloq = NULL, hl_method = "tobit"),
+    class = "pknca_error_lloq_required_tobit"
+  )
+
   # Non-numeric lloq (character, logical, factor, list, empty character)
   for (bad_type in list("0.1", c("0.1", NA, "0.1", "0.1"), TRUE, factor("a"), list(0.1), character(0))) {
     expect_error(
@@ -5154,7 +5184,17 @@ test_that("pk.calc.half.life() converts tmax and tlast to time's unit", {
   expect_equal(res_t_min$lambda.z.n.points.blq, 1)
   expect_false(any(vapply(res_t_min, inherits, logical(1), "units")))
 
-  # A plain-number tmax and tlast with a units time are taken in time's unit
+  # A units tmax with a plain-number time is refused; a plain-number tmax with
+  # a units time is taken in time's unit
+  expect_error(
+    pk.calc.half.life(
+      conc = conc_ll,
+      time = time_ll,
+      tmax = units::set_units(1, "hr"),
+      tlast = units::set_units(4, "hr")
+    ),
+    class = "pknca_error_units_without_reference"
+  )
   expect_equal(
     pk.calc.half.life(
       conc = conc_ll,

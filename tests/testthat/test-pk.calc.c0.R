@@ -239,6 +239,10 @@ test_that("pk.calc.c0 takes a concentration at the dose time as C0 only when it 
   )
   # The c0 method, given explicitly, takes any nonzero concentration there
   expect_equal(pk.calc.c0(c(2, 80, 64), c(0, 0.25, 0.5), method = "c0"), 2)
+  expect_error(
+    pk.calc.c0(c(2, 80, 64), c(0, 0.25, 0.5), method = "blah"),
+    regexp = "should be one of"
+  )
 })
 
 test_that("pk.calc.c0 applies the BLQ and missing-value rules before its methods", {

@@ -202,6 +202,13 @@ test_that("PKNCA.options", {
                                            foo=5),
                              check=TRUE),
                regexp="When given as a list, conc.blq must only have elements named 'first', 'middle' and 'last' or 'before.tmax' and 'after.tmax'.")
+  expect_error(PKNCA.options(conc.blq=list(first="drop", middle=5),
+                             check=TRUE),
+               regexp="When given as a list, conc.blq must include all elements named 'first', 'middle' and 'last' or 'before.tmax' and 'after.tmax'.")
+
+  # Confirm that before.tmax and after.tmax must be specified together
+  expect_error(PKNCA.options(conc.blq=list(after.tmax="drop"), check=TRUE),
+               regexp="When given as a list, conc.blq must include all elements named 'first', 'middle' and 'last' or 'before.tmax' and 'after.tmax'.")
 
   # Confirm that before.tmax and after.tmax work correctly
   expect_equal(PKNCA.options(conc.blq=list(before.tmax="drop", after.tmax="keep"),
