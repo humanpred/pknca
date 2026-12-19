@@ -40,6 +40,15 @@ leaves are the data the calculation reads (`"conc"`, `"time"`, `"dose"`,
 the calculation functions, such as `"options"`, `"check"`, and
 `"manually.selected.points"`.
 
+Both directions follow `depends`, which links parameters calculated in
+the same interval. A secondary parameter that reads `x` from another
+interval through
+[`pknca_ref()`](https://humanpred.github.io/pknca/reference/pknca_ref.md)
+(such as `clr.inf.obs` reading the plasma `aucinf.obs`) is not listed;
+[`exclude()`](https://humanpred.github.io/pknca/reference/exclude.md)
+carries an exclusion of `x` to it through the link recorded when the
+results were calculated.
+
 ## See also
 
 Other Interval specifications:

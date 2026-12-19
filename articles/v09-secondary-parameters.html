@@ -1529,13 +1529,13 @@ group in the <code>_ref</code> columns (<code>analyte_ref</code> and
 <span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <colgroup>
-<col width="3%">
-<col width="6%">
-<col width="6%">
+<col width="2%">
+<col width="5%">
+<col width="5%">
+<col width="2%">
 <col width="3%">
 <col width="4%">
-<col width="5%">
-<col width="70%">
+<col width="76%">
 </colgroup>
 <thead><tr class="header">
 <th align="right">subject</th>
@@ -1672,8 +1672,9 @@ group in the <code>_ref</code> columns (<code>analyte_ref</code> and
 <td align="left">g/g</td>
 <td align="left">enrofloxacin</td>
 <td align="left">Too few points for half-life calculation
-(min.hl.points=3 with only 0 points); Too few points for half-life
-calculation (min.hl.points=3 with only 2 points)</td>
+(min.hl.points=3 with only 0 points); Reference aucinf.obs
+(analyte=enrofloxacin, 0-Inf): Too few points for half-life calculation
+(min.hl.points=3 with only 2 points)</td>
 </tr>
 <tr class="odd">
 <td align="right">5</td>
@@ -2421,10 +2422,10 @@ the renal clearance built on that AUC inherits the reason:</p>
 <span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <colgroup>
-<col width="6%">
-<col width="11%">
-<col width="7%">
-<col width="74%">
+<col width="4%">
+<col width="8%">
+<col width="5%">
+<col width="81%">
 </colgroup>
 <thead><tr class="header">
 <th align="left">PCSPEC</th>
@@ -2457,14 +2458,19 @@ the renal clearance built on that AUC inherits the reason:</p>
 <td align="left">urine</td>
 <td align="left">clr.inf.obs</td>
 <td align="right">NA</td>
-<td align="left">Too few points for half-life calculation
-(min.hl.points=3 with only 2 points)</td>
+<td align="left">Reference aucinf.obs (PCSPEC=plasma, 0-6): Too few
+points for half-life calculation (min.hl.points=3 with only 2
+points)</td>
 </tr>
 </tbody>
 </table>
 <p>This is the property that post-hoc division of a results table does
-not have: an excluded input cannot quietly become a reported
-clearance.</p>
+not have: an excluded input cannot quietly become a reported clearance.
+Exclusions applied afterward with <code><a href="../reference/exclude.html">exclude()</a></code> (such as
+<code><a href="../reference/exclude_nca.html">exclude_nca_span.ratio()</a></code> or
+<code><a href="../reference/exclude_nca.html">exclude_nca_max.aucinf.pext()</a></code>) propagate across links the
+same way, adding a reason that names the reference parameter and
+interval.</p>
 </div>
 <div class="section level2">
 <h2 id="units-that-differ-between-the-two-profiles">Units that differ between the two profiles<a class="anchor" aria-label="anchor" href="#units-that-differ-between-the-two-profiles"></a>
@@ -2952,11 +2958,6 @@ from the route of administration; give it with <code>group_ref</code>, a
 <li>The CDISC <code>PPTESTCD</code> of a ratio or a metabolite ratio
 other than the six existing ratios is its name until a
 controlled-terminology code is confirmed.</li>
-<li>
-<code><a href="../reference/exclude.html">exclude()</a></code> and the <code>exclude_nca_*()</code>
-functions work on a finished <code>PKNCAresults</code> and cannot reach
-across groups, so an exclusion applied after the calculation does not
-propagate along a link the way one set during the calculation does.</li>
 </ul>
 </div>
 <div class="section level2">

@@ -200,11 +200,16 @@ is calculated:
   from the reference interval and does not.
 
 Exclusions cross the link with no help from the function. As for any
-parameter, the `exclude` reasons of all of the inputs – from either
-interval – are joined with `"; "`, the `exclude` attribute the function
-set on its own return value is added to them, and `"DO NOT EXCLUDE"` on
-the return value clears all of them. An excluded plasma AUC therefore
-cannot quietly become a reported renal clearance.
+parameter, the `exclude` reasons of the inputs are joined with `"; "`;
+each reason that comes from the reference interval is prefixed with the
+parameter and interval it came from (for example,
+`"Reference aucinf.obs (PCSPEC=plasma, 0-24): span.ratio < 2"`). The
+`exclude` attribute the function set on its own return value is added to
+them, and `"DO NOT EXCLUDE"` on the return value clears all of them. An
+exclusion added later with
+[`exclude()`](https://humanpred.github.io/pknca/reference/exclude.md)
+crosses the link the same way. An excluded plasma AUC therefore cannot
+quietly become a reported renal clearance.
 
 Units are the one thing a new secondary parameter does not get for free.
 Where units are given per group, the two intervals can report theirs

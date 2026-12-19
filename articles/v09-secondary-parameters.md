@@ -664,7 +664,7 @@ kable(
 | 15 | ciprofloxacin | mr.cmax | 0.148 | g/g | enrofloxacin | NA |
 | 16 | ciprofloxacin | mr.cmax | 0.357 | g/g | enrofloxacin | NA |
 | 2 | ciprofloxacin | mr.aucinf.obs | 0.815 | g/g | enrofloxacin | NA |
-| 3 | ciprofloxacin | mr.aucinf.obs | NA | g/g | enrofloxacin | Too few points for half-life calculation (min.hl.points=3 with only 0 points); Too few points for half-life calculation (min.hl.points=3 with only 2 points) |
+| 3 | ciprofloxacin | mr.aucinf.obs | NA | g/g | enrofloxacin | Too few points for half-life calculation (min.hl.points=3 with only 0 points); Reference aucinf.obs (analyte=enrofloxacin, 0-Inf): Too few points for half-life calculation (min.hl.points=3 with only 2 points) |
 | 5 | ciprofloxacin | mr.aucinf.obs | 0.604 | g/g | enrofloxacin | NA |
 | 7 | ciprofloxacin | mr.aucinf.obs | 0.906 | g/g | enrofloxacin | NA |
 | 8 | ciprofloxacin | mr.aucinf.obs | 1.189 | g/g | enrofloxacin | NA |
@@ -1057,10 +1057,18 @@ kable(
 | plasma | half.life | NA | Too few points for half-life calculation (min.hl.points=3 with only 2 points) |
 | plasma | aucinf.obs | NA | Too few points for half-life calculation (min.hl.points=3 with only 2 points) |
 | urine | ae | 350 | NA |
-| urine | clr.inf.obs | NA | Too few points for half-life calculation (min.hl.points=3 with only 2 points) |
+| urine | clr.inf.obs | NA | Reference aucinf.obs (PCSPEC=plasma, 0-6): Too few points for half-life calculation (min.hl.points=3 with only 2 points) |
 
 This is the property that post-hoc division of a results table does not
 have: an excluded input cannot quietly become a reported clearance.
+Exclusions applied afterward with
+[`exclude()`](https://humanpred.github.io/pknca/reference/exclude.md)
+(such as
+[`exclude_nca_span.ratio()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
+or
+[`exclude_nca_max.aucinf.pext()`](https://humanpred.github.io/pknca/reference/exclude_nca.md))
+propagate across links the same way, adding a reason that names the
+reference parameter and interval.
 
 ## Units that differ between the two profiles
 
@@ -1335,11 +1343,6 @@ to support a link.
 - The CDISC `PPTESTCD` of a ratio or a metabolite ratio other than the
   six existing ratios is its name until a controlled-terminology code is
   confirmed.
-- [`exclude()`](https://humanpred.github.io/pknca/reference/exclude.md)
-  and the `exclude_nca_*()` functions work on a finished `PKNCAresults`
-  and cannot reach across groups, so an exclusion applied after the
-  calculation does not propagate along a link the way one set during the
-  calculation does.
 
 ## See also
 

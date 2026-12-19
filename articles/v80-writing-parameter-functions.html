@@ -326,12 +326,16 @@ parameter, so it is filled from the interval calculating
 <code>auc</code> comes from the reference interval and does not.</li>
 </ul>
 <p>Exclusions cross the link with no help from the function. As for any
-parameter, the <code>exclude</code> reasons of all of the inputs – from
-either interval – are joined with <code>"; "</code>, the
-<code>exclude</code> attribute the function set on its own return value
-is added to them, and <code>"DO NOT EXCLUDE"</code> on the return value
-clears all of them. An excluded plasma AUC therefore cannot quietly
-become a reported renal clearance.</p>
+parameter, the <code>exclude</code> reasons of the inputs are joined
+with <code>"; "</code>; each reason that comes from the reference
+interval is prefixed with the parameter and interval it came from (for
+example,
+<code>"Reference aucinf.obs (PCSPEC=plasma, 0-24): span.ratio &lt; 2"</code>).
+The <code>exclude</code> attribute the function set on its own return
+value is added to them, and <code>"DO NOT EXCLUDE"</code> on the return
+value clears all of them. An exclusion added later with
+<code><a href="../reference/exclude.html">exclude()</a></code> crosses the link the same way. An excluded plasma
+AUC therefore cannot quietly become a reported renal clearance.</p>
 <p>Units are the one thing a new secondary parameter does not get for
 free. Where units are given per group, the two intervals can report
 theirs differently, and <code>pknca_units_table</code> composes the

@@ -103,6 +103,11 @@ The leaves are the data the calculation reads (<code>"conc"</code>, <code>"time"
 <code>"dose"</code>, <code>"time.dose"</code>, <code>"duration.dose"</code>, and so on) and the other
 arguments of the calculation functions, such as <code>"options"</code>, <code>"check"</code>,
 and <code>"manually.selected.points"</code>.</p>
+<p>Both directions follow <code>depends</code>, which links parameters calculated in
+the same interval.  A secondary parameter that reads <code>x</code> from another
+interval through <code><a href="pknca_ref.html">pknca_ref()</a></code> (such as <code>clr.inf.obs</code> reading the plasma
+<code>aucinf.obs</code>) is not listed; <code><a href="exclude.html">exclude()</a></code> carries an exclusion of <code>x</code> to it
+through the link recorded when the results were calculated.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

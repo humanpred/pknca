@@ -102,7 +102,9 @@ considered identical.</p>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>If more than the allowed settings change, then a full recalculation will
-occur.</p>
+occur.  A full recalculation also occurs when the intervals request a
+secondary parameter (see <code><a href="../articles/v09-secondary-parameters.html">vignette("v09-secondary-parameters")</a></code>), because
+it reads results from another group:  a change to either group changes it.</p>
 <p>This function is typically used with Shiny apps which may repeat analyses
 with small changes (e.g. point exclusion).</p>
     </div>

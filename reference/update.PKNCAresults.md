@@ -33,7 +33,11 @@ The PKNCAresults with updated new data
 ## Details
 
 If more than the allowed settings change, then a full recalculation will
-occur.
+occur. A full recalculation also occurs when the intervals request a
+secondary parameter (see
+[`vignette("v09-secondary-parameters")`](https://humanpred.github.io/pknca/articles/v09-secondary-parameters.md)),
+because it reads results from another group: a change to either group
+changes it.
 
 This function is typically used with Shiny apps which may repeat
 analyses with small changes (e.g. point exclusion).
