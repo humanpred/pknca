@@ -95,9 +95,34 @@ sparse_bootstrap <- function(object, n_boot = 200, seed = NULL, paired = NULL,
   subject_col <- object$columns$subject
   group_cols <- object$columns$groups$group_vars
   analyte_cols <- object$columns$groups$group_analyte
+  data <- as.data.frame(object)
+  if (
+    length(subject_col) != 1L ||
+    is.na(subject_col) ||
+    !(subject_col %in% names(data))
+  ) {
+    rlang::abort(
+      paste(
+        "sparse_bootstrap() requires a subject column in the PKNCAconc",
+        "object; include the subject in the formula or pass `subject =`"
+      ),
+      class = "pknca_error_sparse_bootstrap_subject"
+    )
+  }
+  if (subject_col %in% analyte_cols) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "The subject column ('%s') cannot be an analyte column in",
+          "sparse_bootstrap()"
+        ),
+        subject_col
+      ),
+      class = "pknca_error_sparse_bootstrap_subject"
+    )
+  }
   checkmate::assert_subset(paired, choices = setdiff(group_cols, subject_col))
   subject_col_new <- paste0(replicate_col, "_subject")
-  data <- as.data.frame(object)
   clash <- intersect(c(replicate_col, subject_col_new), names(data))
   if (length(clash) > 0) {
     rlang::abort(
@@ -135,8 +160,18 @@ sparse_bootstrap <- function(object, n_boot = 200, seed = NULL, paired = NULL,
   ret$data_sparse <- do.call(rbind, c(list(original), replicates))
   rownames(ret$data_sparse) <- NULL
   idx_subject <- which(group_cols == subject_col)
-  ret$columns$groups$group_vars <-
-    append(group_cols[-idx_subject], c(replicate_col, subject_col_new), after = idx_subject - 1)
+  if (length(idx_subject) == 1L) {
+    ret$columns$groups$group_vars <-
+      append(
+        group_cols[-idx_subject],
+        c(replicate_col, subject_col_new),
+        after = idx_subject - 1L
+      )
+  } else {
+    # Subject is a data column outside the formula; keep the bootstrap subject
+    # outside the formula as well and add only the replicate grouping column.
+    ret$columns$groups$group_vars <- c(group_cols, replicate_col)
+  }
   ret$columns$subject <- subject_col_new
   ret$formula <-
     stats::as.formula(
@@ -152,6 +187,17 @@ sparse_bootstrap <- function(object, n_boot = 200, seed = NULL, paired = NULL,
       replicate_col = replicate_col, subject = subject_col
     )
   ret
+}
+
+# Subject column identifying the original subjects of a PKNCAconc object (the
+# pre-bootstrap subject column for a sparse bootstrap, or the object's subject
+# column otherwise).
+conc_original_subject_col <- function(o_conc) {
+  if (!is.null(o_conc$bootstrap) && !is.null(o_conc$bootstrap$subject)) {
+    o_conc$bootstrap$subject
+  } else {
+    o_conc$columns$subject
+  }
 }
 
 # The strata of one resampling group:  the animals grouped by the set of times

@@ -14,15 +14,40 @@
 #' @noRd
 full_join_PKNCAconc_PKNCAdose <- function(o_conc, o_dose, extra_cols_conc = character()) {
   checkmate::assert_class(o_conc, "PKNCAconc")
+  is_bootstrap <- !is.null(o_conc$bootstrap)
   if (identical(o_dose, NA)) {
     # Whether this matters depends on which parameters were requested, which is
     # only known where the intervals are; full_join_PKNCAdata() reports it.
     n_dose <- tibble::tibble(data_dose=list(NA))
   } else {
     checkmate::assert_class(o_dose, "PKNCAdose")
-    n_dose <- prepare_PKNCAdose(o_dose, sparse=is_sparse_pk(o_conc), subject_col=o_conc$columns$subject)
+    n_dose <-
+      prepare_PKNCAdose(
+        o_dose,
+        sparse = is_sparse_pk(o_conc),
+        subject_col = conc_original_subject_col(o_conc)
+      )
   }
   n_conc <- prepare_PKNCAconc(o_conc, extra_cols = extra_cols_conc)
+  if (is_bootstrap && !identical(o_dose, NA)) {
+    # Each bootstrap replicate inherits the group-level dosing of the original
+    # subjects, keyed on the shared group columns and the replicate column.
+    replicate_col <- o_conc$bootstrap$replicate_col
+    if (!(replicate_col %in% names(n_dose))) {
+      replicates <- unique(n_conc[, replicate_col, drop = FALSE])
+      n_dose <- tidyr::crossing(n_dose, replicates)
+    }
+    shared_groups <- intersect(names(n_conc), names(n_dose))
+    return(
+      pknca_join_keyed(
+        x = n_conc,
+        y = n_dose,
+        by = shared_groups,
+        relationship = "many-to-one",
+        type = "left"
+      )
+    )
+  }
   shared_groups <- intersect(names(n_conc), names(n_dose))
   if (length(shared_groups) > 0) {
     join_unify_factor_keys(n_conc, n_dose, by = shared_groups, join_fun = dplyr::full_join)

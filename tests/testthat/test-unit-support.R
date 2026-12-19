@@ -1896,3 +1896,48 @@ test_that("units_as_numeric() converts to the reference's unit and refuses a mis
     fixed = TRUE
   )
 })
+
+test_that("pknca_units_table.PKNCAdata() drops subject columns for sparse and bootstrap PK", {
+  d_sparse <-
+    data.frame(
+      id = 1:6,
+      trt = rep("A", 6),
+      time = rep(c(0, 1, 2), each = 2),
+      conc = c(0, 0, 4, 6, 2, 3)
+    )
+  d_dose <- data.frame(id = 1:6, trt = rep("A", 6), dose = 100, time = 0)
+  d_int <- data.frame(start = 0, end = 2, auclast = TRUE, cl.last = TRUE)
+
+  # Sparse bootstrap with units and subject-grouped dose
+  o_conc <- PKNCAconc(d_sparse, conc ~ time | id, sparse = TRUE, concu = "ng/mL", timeu = "hr")
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, doseu = "mg")
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 2, seed = 1)
+  o_data_boot <- PKNCAdata(o_boot, o_dose, intervals = d_int)
+  expect_true(is.data.frame(o_data_boot$units))
+  expect_equal(
+    o_data_boot$units$PPORRESU[o_data_boot$units$PPTESTCD == "cl.last"],
+    "mg/(hr*ng/mL)"
+  )
+
+  # Non-bootstrap sparse with subject outside formula and subject-grouped dose
+  o_conc_out <-
+    PKNCAconc(
+      d_sparse, conc ~ time | trt,
+      subject = "id", sparse = TRUE, concu = "ng/mL", timeu = "hr"
+    )
+  o_dose_trt <- PKNCAdose(d_dose, dose ~ time | trt + id, doseu = "mg")
+  o_data_out <- PKNCAdata(o_conc_out, o_dose_trt, intervals = d_int)
+  expect_equal(
+    o_data_out$units$PPORRESU[o_data_out$units$PPTESTCD == "cl.last"],
+    "mg/(hr*ng/mL)"
+  )
+
+  # Conflicting doseu across subjects in the same sparse group still aborts
+  d_dose_bad <- d_dose
+  d_dose_bad$doseu <- c("mg", rep("ug", 5))
+  o_dose_bad <- PKNCAdose(d_dose_bad, dose ~ time | id, doseu = "doseu")
+  expect_error(
+    PKNCAdata(o_boot, o_dose_bad, intervals = d_int),
+    class = "pknca_error_units_nonuniform_groups"
+  )
+})
