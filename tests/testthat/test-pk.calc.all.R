@@ -2172,6 +2172,24 @@ test_that("mrt.md and vss.md get tau from the intervals or the dose times (#151)
     res_override$exclude[res_override$PPTESTCD == "mrt.md.inf.obs"],
     "The interval is not one dosing interval (end - start must equal tau)"
   )
+  # With tau = 12 and an interval 12 hours long, the tau column is used in
+  # place of the detected 24
+  interval_override_12 <-
+    data.frame(
+      start=3*tau, end=3*tau + 12, tau=12,
+      aucint.inf.obs=TRUE, aumcint.inf.obs=TRUE, aucinf.obs=TRUE,
+      mrt.md.inf.obs=TRUE
+    )
+  res_override_12 <-
+    as.data.frame(pk.nca(PKNCAdata(o_conc_4, o_dose_4, intervals=interval_override_12)))
+  value_override_12 <- stats::setNames(res_override_12$PPORRES, res_override_12$PPTESTCD)
+  expect_equal(
+    value_override_12[["mrt.md.inf.obs"]],
+    value_override_12[["aumcint.inf.obs"]]/value_override_12[["aucint.inf.obs"]] +
+      12*(value_override_12[["aucinf.obs"]] - value_override_12[["aucint.inf.obs"]]) /
+        value_override_12[["aucint.inf.obs"]]
+  )
+  expect_false(is.na(value_override_12[["mrt.md.inf.obs"]]))
 
   # Without a tau column and without repeating doses, the parameter is NA
   # rather than silently falling back to the single-dose equation.

@@ -571,6 +571,11 @@ test_that("pk.calc.mrt.iv requires one result and consistent dose inputs (#694)"
 
 test_that("pk.calc.mrt.md", {
   expect_equal(pk.calc.mrt.md(1, 2, 1.5, 24), 2 + 24*0.5)
+  expect_equal(
+    pk.calc.mrt.md(auctau = 10, aumctau = 41.80, aucinf = 15.82, tau = 10),
+    10,
+    tolerance = 0.01
+  )
   # The interval must be one dosing interval long
   expect_equal(
     pk.calc.mrt.md(1, 2, 1.5, 24, start = 48, end = 72),
@@ -578,6 +583,13 @@ test_that("pk.calc.mrt.md", {
   )
   expect_equal(
     pk.calc.mrt.md(1, 2, 1.5, 24, start = 48, end = 60),
+    structure(
+      NA_real_,
+      exclude = "The interval is not one dosing interval (end - start must equal tau)"
+    )
+  )
+  expect_equal(
+    pk.calc.mrt.md(1, 2, 1.5, 24, start = 48, end = NA_real_),
     structure(
       NA_real_,
       exclude = "The interval is not one dosing interval (end - start must equal tau)"

@@ -1695,10 +1695,11 @@ pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose,
   ret <- na_with_reason(ret, mask = !is.na(auctau) & is.na(tau), reason = "The dosing interval (tau) is not known")
   if (!is.null(start) && !is.null(end)) {
     # `auctau` and `aumctau` are the interval AUC and AUMC, which are over
-    # exactly one dosing interval only when the interval is `tau` long
-    not_tau <-
-      !is.na(auctau) & !is.na(tau) &
-      !(abs(end - start - tau) <= sqrt(.Machine$double.eps) * pmax(abs(tau), 1))
+    # exactly one dosing interval only when the interval is `tau` long (a
+    # missing start or end cannot show that it is)
+    is_tau <-
+      abs(end - start - tau) <= sqrt(.Machine$double.eps) * pmax(abs(tau), 1)
+    not_tau <- !is.na(auctau) & !is.na(tau) & !(is_tau %in% TRUE)
     ret <-
       na_with_reason(
         ret, mask = not_tau,
