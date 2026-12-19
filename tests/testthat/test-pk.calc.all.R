@@ -2160,16 +2160,17 @@ test_that("mrt.md and vss.md get tau from the intervals or the dose times (#151)
   expect_equal(value_4[["mrt.md.inf.obs"]], value_1[["mrt.md.inf.obs"]])
   expect_equal(value_4[["vss.md.inf.obs"]], value_1[["vss.md.inf.obs"]])
 
-  # A tau column overrides detection
+  # A tau column overrides detection:  with tau = 12 the 24-hour interval is
+  # not one dosing interval
   interval_override <- interval_detect
   interval_override$tau <- 12
   res_override <-
     as.data.frame(pk.nca(PKNCAdata(o_conc_4, o_dose_4, intervals=interval_override)))
   value_override <- stats::setNames(res_override$PPORRES, res_override$PPTESTCD)
+  expect_equal(value_override[["mrt.md.inf.obs"]], NA_real_)
   expect_equal(
-    value_override[["mrt.md.inf.obs"]],
-    value_1[["aumclast"]]/value_1[["auclast"]] +
-      12*(value_1[["aucinf.obs"]] - value_1[["auclast"]])/value_1[["auclast"]]
+    res_override$exclude[res_override$PPTESTCD == "mrt.md.inf.obs"],
+    "The interval is not one dosing interval (end - start must equal tau)"
   )
 
   # Without a tau column and without repeating doses, the parameter is NA
@@ -2707,8 +2708,11 @@ test_that("pk.nca matches a detected tau to the nominal intervals for the time u
     pk_nca_tau_used(PKNCAconc(d_conc, conc~time, concu = "ng/mL", timeu = "hr"), o_dose, intervals),
     24
   )
+  # The interval is one tau long, so a different tau gives NA
+  intervals_24.5 <- intervals
+  intervals_24.5$end <- 97.5 + 24.5
   expect_equal(
-    pk_nca_tau_used(PKNCAconc(d_conc, conc~time, concu = "ng/mL", timeu = "not_a_unit"), o_dose, intervals),
+    pk_nca_tau_used(PKNCAconc(d_conc, conc~time, concu = "ng/mL", timeu = "not_a_unit"), o_dose, intervals_24.5),
     24.5
   )
   # The unit as a column, and as a column that is also a grouping column
@@ -2737,10 +2741,13 @@ test_that("pk.nca matches a detected tau to the time unit for sparse PK", {
       start = 97.5, end = 121.5,
       auclast = TRUE, aumclast = TRUE, aucinf.obs = TRUE, mrt.md.inf.obs = TRUE
     )
+  # The interval is one tau long, so a different tau gives NA
+  intervals_24.5 <- intervals
+  intervals_24.5$end <- 97.5 + 24.5
   expect_equal(
     pk_nca_tau_used(
       PKNCAconc(d_conc, conc~time|subject, sparse = TRUE, concu = "ng/mL", timeu = "not_a_unit"),
-      o_dose, intervals
+      o_dose, intervals_24.5
     ),
     24.5
   )

@@ -571,10 +571,17 @@ test_that("pk.calc.mrt.iv requires one result and consistent dose inputs (#694)"
 
 test_that("pk.calc.mrt.md", {
   expect_equal(pk.calc.mrt.md(1, 2, 1.5, 24), 2 + 24*0.5)
+  # The interval must be one dosing interval long
   expect_equal(
-    pk.calc.mrt.md(auctau = 10, aumctau = 41.80, aucinf = 15.82, tau = 10),
-    10,
-    tolerance = 0.01
+    pk.calc.mrt.md(1, 2, 1.5, 24, start = 48, end = 72),
+    2 + 24*0.5
+  )
+  expect_equal(
+    pk.calc.mrt.md(1, 2, 1.5, 24, start = 48, end = 60),
+    structure(
+      NA_real_,
+      exclude = "The interval is not one dosing interval (end - start must equal tau)"
+    )
   )
   expect_equal(
     pk.calc.mrt.md(0, 2, 1.5, 24),
@@ -679,6 +686,33 @@ test_that("multiple-dose MRT and Vss use the interval AUC/AUMC basis when tlast 
   expect_equal(vals_trunc_pred[["vss.md.inf.pred"]], 1, tolerance = 0.02)
   expect_equal(vals_trunc_pred[["mrt.ivmd.inf.pred"]], 10, tolerance = 0.02)
   expect_equal(vals_trunc_pred[["vss.ivmd.inf.pred"]], 1, tolerance = 0.02)
+
+  # aucinf.obs less the interval AUC is the tail after tau
+  expect_equal(
+    vals_trunc_obs[["aucinf.obs"]] - vals_trunc_obs[["aucint.inf.obs"]],
+    aucinf_ss_exact - auctau_exact,
+    tolerance = 0.02
+  )
+
+  # An interval longer than tau is not one dosing interval
+  times_long <- seq(0, 14, by = 0.5)
+  co_long <- PKNCAconc(
+    data.frame(ID = 1, time = times_long, conc = ss_bolus_conc(times_long, dose, k, tau)),
+    conc ~ time | ID
+  )
+  iv_long <- iv_obs
+  iv_long$end <- 14
+  res_long <- as.data.frame(pk.nca(PKNCAdata(
+    co_long, o_dose, intervals = iv_long, options = list(auc.method = "linear")
+  )))
+  for (current in c("mrt.md.inf.obs", "vss.md.inf.obs", "mrt.ivmd.inf.obs", "vss.ivmd.inf.obs")) {
+    expect_equal(res_long$PPORRES[res_long$PPTESTCD == current], NA_real_, info = current)
+    expect_equal(
+      res_long$exclude[res_long$PPTESTCD == current],
+      "The interval is not one dosing interval (end - start must equal tau)",
+      info = current
+    )
+  }
 })
 
 test_that("multiple-dose MRT and Vss registry entries depend on interval AUCs", {
@@ -1724,11 +1758,8 @@ test_that("pk.nca uses total dose for f.*, cl.*, mrt.iv.*, vz.*, vss.*, and totd
   )))
   vals_ivi <- stats::setNames(res_ivi$PPORRES, res_ivi$PPTESTCD)
   expect_equal(vals_ivi[["mrt.iv.last"]], 950 / 92.5 - 6.5, tolerance = 1e-10)
-  expect_equal(
-    vals_ivi[["mrt.ivmd.inf.obs"]],
-    950 / 92.5 + 12 * (auc_inf_expected - 92.5) / 92.5 - 6.5,
-    tolerance = 1e-10
-  )
+  # The interval is two dosing intervals (tau = 12) long
+  expect_equal(vals_ivi[["mrt.ivmd.inf.obs"]], NA_real_)
 
   # Bioavailability with two doses in both target (50 + 50 = 100) and reference (25 + 25 = 50)
   d_f_conc <- rbind(
@@ -1832,6 +1863,7 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
   urine_params <- character(0)
   sparse_params <- character(0)
   f_params <- character(0)
+  one_tau_params <- character(0)
   weighted <- character(0)
 
   for (nm in sort(names(all_cols))) {
@@ -1853,6 +1885,9 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
     }
     if (is.na(spec$FUN)) {
       sparse_params <- c(sparse_params, nm)
+    } else if (identical(spec$FUN, "pk.calc.mrt.md.iv")) {
+      # Over one dosing interval only, which a two-dose interval is not
+      one_tau_params <- c(one_tau_params, nm)
     } else if (nm %in% one_dose_params) {
       one_dose_dose_params <- c(one_dose_dose_params, nm)
     } else if ("dose1" %in% formal_names) {
@@ -1871,6 +1906,10 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
       "cl.iv.last", "cl.iv.obs", "cl.iv.pred", "mrt.iv.all")
   )
   expect_equal(sparse_params, "cl.sparse.last")
+  expect_equal(
+    one_tau_params,
+    c("mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred", "mrt.ivmd.obs", "mrt.ivmd.pred")
+  )
   expect_equal(urine_params, "fe")
   expect_equal(length(f_params), 12L)
   expect_true(all(c("aucint.last", "half.life", "totdose", "cmax.dn") %in% ev_params))
@@ -1918,6 +1957,21 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
     if (identical(spec$FUN, "pk.calc.cl")) {
       expect_equal(even[[p]], 100 / even[[spec$formalsmap$auc]], info = p)
     }
+  }
+
+  # The steady-state MRT over an interval of two dosing intervals is NA with its
+  # reason
+  res_tau <- two_dose_results(
+    co_iv, d_dose_even, one_tau_params,
+    route = "intravascular", duration = 0
+  )
+  for (p in one_tau_params) {
+    expect_equal(
+      res_tau$exclude[res_tau$PPTESTCD == p],
+      "The interval is not one dosing interval (end - start must equal tau)",
+      info = p
+    )
+    expect_equal(res_tau$PPORRES[res_tau$PPTESTCD == p], NA_real_, info = p)
   }
 
   # A concentration at one dose is NA with its reason, as is every parameter
