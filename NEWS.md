@@ -1401,7 +1401,10 @@ analysis that relied on the generated intervals:
   `be_regulator()`, and `be_expand_limits()` are also exported.  All regulatory
   constants and criteria are internalized, so no additional packages are
   required beyond `lme4`/`lmerTest`/`emmeans` (suggested) for the average-BE
-  model.  See the new `vignette("v50-bioequivalence")`.  Based on work by
+  model.  Model fits set explicit treatment contrasts on their factors and
+  extract treatment effects by contrast vector, so results do not depend on
+  `options("contrasts")` or treatment level names.  See the new
+  `vignette("v50-bioequivalence")`.  Based on work by
   @Sang-j111 (#490)
 
 * `be_assess()`, `be_compare()`, and `be_fit_models()` gain three options for
