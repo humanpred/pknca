@@ -2006,3 +2006,290 @@ test_that("pknca_units_table.PKNCAdata() requires uniform per-subject units for 
     ]
   )
 })
+
+test_that("pknca_units_table.PKNCAdata() keeps conc and dose units apart when sharing a column name", {
+  d_conc <- data.frame(
+    subject = 1,
+    time = 0:4,
+    conc = c(0, 10, 6, 3, 1),
+    UNIT = "ng/mL"
+  )
+  d_dose <- data.frame(subject = 1, time = 0, dose = 100, UNIT = "mg")
+  o <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject, concu = "UNIT", timeu = "hr"),
+    PKNCAdose(d_dose, dose ~ time | subject, doseu = "UNIT")
+  )
+
+  u_no_auto <- pknca_units_table(o, auto_convert = FALSE)
+  expect_identical(u_no_auto$PPORRESU[u_no_auto$PPTESTCD == "totdose"], "mg")
+  expect_identical(
+    u_no_auto$PPORRESU[u_no_auto$PPTESTCD == "vz.obs"],
+    "mg/(ng/mL)"
+  )
+  expect_identical(
+    u_no_auto$PPORRESU[u_no_auto$PPTESTCD == "vz.inf.obs"],
+    "mg/(ng/mL)"
+  )
+  expect_identical(
+    u_no_auto$PPORRESU[u_no_auto$PPTESTCD == "cl.obs"],
+    "mg/(hr*ng/mL)"
+  )
+  expect_identical(
+    u_no_auto$PPORRESU[u_no_auto$PPTESTCD == "cl.inf.obs"],
+    "mg/(hr*ng/mL)"
+  )
+  expect_identical(u_no_auto$PPORRESU[u_no_auto$PPTESTCD == "cmax"], "ng/mL")
+  expect_identical(
+    u_no_auto$PPORRESU[u_no_auto$PPTESTCD == "auclast"],
+    "hr*ng/mL"
+  )
+
+  skip_if_not_installed("units")
+  u_auto <- pknca_units_table(o, auto_convert = TRUE)
+  expect_identical(u_auto$PPORRESU[u_auto$PPTESTCD == "totdose"], "mg")
+  expect_identical(u_auto$PPSTRESU[u_auto$PPTESTCD == "totdose"], "mg")
+  expect_equal(u_auto$conversion_factor[u_auto$PPTESTCD == "totdose"], 1)
+
+  expect_identical(u_auto$PPORRESU[u_auto$PPTESTCD == "vz.obs"], "mg/(ng/mL)")
+  expect_identical(u_auto$PPSTRESU[u_auto$PPTESTCD == "vz.obs"], "L")
+  expect_equal(u_auto$conversion_factor[u_auto$PPTESTCD == "vz.obs"], 1000)
+
+  expect_identical(
+    u_auto$PPORRESU[u_auto$PPTESTCD == "cl.obs"],
+    "mg/(hr*ng/mL)"
+  )
+  expect_identical(u_auto$PPSTRESU[u_auto$PPTESTCD == "cl.obs"], "L/hr")
+  expect_equal(u_auto$conversion_factor[u_auto$PPTESTCD == "cl.obs"], 1000)
+})
+
+test_that("pknca_units_table.PKNCAdata() avoids collisions with internal unit column names", {
+  d_conc <- data.frame(subject = 1, time = 0:4, conc = c(0, 10, 6, 3, 1))
+  o_conc <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    concu = "ng/mL",
+    timeu = "hr",
+    amountu = "ug"
+  )
+
+  for (dose_col in c("timeu", "amountu", "concu")) {
+    d_dose <- data.frame(subject = 1, time = 0, dose = 100)
+    d_dose[[dose_col]] <- "mg"
+    o_dose <- PKNCAdose(d_dose, dose ~ time | subject, doseu = dose_col)
+    o <- PKNCAdata(o_conc, o_dose)
+    u <- pknca_units_table(o, auto_convert = FALSE)
+    expect_identical(
+      u$PPORRESU[u$PPTESTCD == "totdose"],
+      "mg",
+      info = dose_col
+    )
+    expect_identical(
+      u$PPORRESU[u$PPTESTCD == "vz.obs"],
+      "mg/(ng/mL)",
+      info = dose_col
+    )
+    expect_identical(
+      u$PPORRESU[u$PPTESTCD == "cl.obs"],
+      "mg/(hr*ng/mL)",
+      info = dose_col
+    )
+    expect_identical(
+      u$PPORRESU[u$PPTESTCD == "ae"],
+      "ug",
+      info = dose_col
+    )
+    expect_identical(
+      u$PPORRESU[u$PPTESTCD == "tmax"],
+      "hr",
+      info = dose_col
+    )
+    expect_identical(
+      u$PPORRESU[u$PPTESTCD == "cmax"],
+      "ng/mL",
+      info = dose_col
+    )
+  }
+
+  # Concentration column named doseu does not collide with scalar doseu
+  d_conc_doseu <- d_conc
+  d_conc_doseu$doseu <- "ng/mL"
+  o_doseu_col <- PKNCAdata(
+    PKNCAconc(
+      d_conc_doseu,
+      conc ~ time | subject,
+      concu = "doseu",
+      timeu = "hr"
+    ),
+    PKNCAdose(
+      data.frame(subject = 1, time = 0, dose = 100),
+      dose ~ time | subject,
+      doseu = "mg"
+    )
+  )
+  u_doseu_col <- pknca_units_table(o_doseu_col, auto_convert = FALSE)
+  expect_identical(u_doseu_col$PPORRESU[u_doseu_col$PPTESTCD == "cmax"], "ng/mL")
+  expect_identical(u_doseu_col$PPORRESU[u_doseu_col$PPTESTCD == "totdose"], "mg")
+
+  # Grouping column named timeu or .pknca_unit_concu stays intact
+  d_conc_grp <- data.frame(
+    timeu = rep(c("G1", "G2"), each = 3),
+    time = rep(0:2, 2),
+    conc = c(0, 10, 5, 0, 20, 10),
+    cu = rep(c("ng/mL", "ug/mL"), each = 3)
+  )
+  d_dose_grp <- data.frame(
+    timeu = c("G1", "G2"),
+    time = 0,
+    dose = 100,
+    du = c("mg", "ug")
+  )
+  o_grp <- PKNCAdata(
+    PKNCAconc(d_conc_grp, conc ~ time | timeu, concu = "cu", timeu = "hr"),
+    PKNCAdose(d_dose_grp, dose ~ time | timeu, doseu = "du")
+  )
+  u_grp <- pknca_units_table(o_grp, auto_convert = FALSE)
+  cmax_rows <- u_grp[u_grp$PPTESTCD == "cmax" & is.na(u_grp$timeu_ref), ]
+  totdose_rows <- u_grp[u_grp$PPTESTCD == "totdose" & is.na(u_grp$timeu_ref), ]
+  expect_identical(cmax_rows$timeu, c("G1", "G2"))
+  expect_identical(cmax_rows$PPORRESU, c("ng/mL", "ug/mL"))
+  expect_identical(totdose_rows$timeu, c("G1", "G2"))
+  expect_identical(totdose_rows$PPORRESU, c("mg", "ug"))
+
+  # ensure_column_unit_exists prefixes internal columns and avoids collisions
+  o_ensured <- ensure_column_unit_exists(o_conc, c("concu", "timeu", "amountu"))
+  expect_identical(o_ensured$columns$concu, ".pknca_unit_concu")
+  expect_identical(o_ensured$columns$timeu, ".pknca_unit_timeu")
+  expect_identical(o_ensured$columns$amountu, ".pknca_unit_amountu")
+  expect_identical(ensure_column_unit_exists(o_conc, character(0)), o_conc)
+
+  # pknca_internal_unit_cols handles empty and colliding names
+  expect_identical(
+    pknca_internal_unit_cols(character(0), character(0)),
+    stats::setNames(character(0), character(0))
+  )
+  expect_identical(
+    pknca_internal_unit_cols(c(".pknca_unit_concu"), c("concu", "doseu")),
+    c(concu = ".pknca_unit_concu.1", doseu = ".pknca_unit_doseu")
+  )
+})
+
+test_that("pknca_units_table.PKNCAdata() preserves grouped subject strata with shared unit column", {
+  d_conc <- data.frame(
+    subject = rep(c(1L, 2L), each = 3),
+    time = rep(0:2, 2),
+    conc = c(0, 10, 5, 0, 20, 10),
+    UNIT = rep(c("ng/mL", "ug/mL"), each = 3)
+  )
+  d_dose <- data.frame(
+    subject = c(1L, 2L),
+    time = 0,
+    dose = c(100, 50),
+    UNIT = c("mg", "ug")
+  )
+  o <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject, concu = "UNIT", timeu = "hr"),
+    PKNCAdose(d_dose, dose ~ time | subject, doseu = "UNIT")
+  )
+  u <- pknca_units_table(o, auto_convert = FALSE)
+  u_primary <- u[is.na(u$subject_ref), ]
+
+  expect_identical(
+    u_primary$subject[u_primary$PPTESTCD == "cmax"],
+    c("1", "2")
+  )
+  expect_identical(
+    u_primary$PPORRESU[u_primary$PPTESTCD == "cmax"],
+    c("ng/mL", "ug/mL")
+  )
+  expect_identical(
+    u_primary$PPORRESU[u_primary$PPTESTCD == "totdose"],
+    c("mg", "ug")
+  )
+  expect_identical(
+    u_primary$PPORRESU[u_primary$PPTESTCD == "vz.obs"],
+    c("mg/(ng/mL)", "ug/(ug/mL)")
+  )
+  expect_identical(
+    u_primary$PPORRESU[u_primary$PPTESTCD == "cl.obs"],
+    c("mg/(hr*ng/mL)", "ug/(hr*ug/mL)")
+  )
+})
+
+test_that("pknca_units_table.PKNCAdata() errors on non-unique dose units per group", {
+  d_conc <- data.frame(
+    subject = 1L,
+    time = 0:4,
+    conc = c(0, 10, 6, 3, 1),
+    UNIT = "ng/mL"
+  )
+  d_dose_dup <- data.frame(
+    subject = 1L,
+    time = c(0, 2),
+    dose = c(100, 100),
+    UNIT = c("mg", "ug")
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, concu = "UNIT", timeu = "hr")
+  o_dose_dup <- PKNCAdose(d_dose_dup, dose ~ time | subject, doseu = "UNIT")
+  d_int <- data.frame(start = 0, end = 4, cmax = TRUE)
+  expect_error(
+    PKNCAdata(o_conc, o_dose_dup, intervals = d_int),
+    class = "pknca_error_join_keys_not_unique"
+  )
+
+  # Repeated doses with identical units collapse cleanly to one row per group
+  d_dose_same <- data.frame(
+    subject = 1L,
+    time = c(0, 2),
+    dose = c(100, 100),
+    UNIT = c("mg", "mg")
+  )
+  o_same <- PKNCAdata(
+    o_conc,
+    PKNCAdose(d_dose_same, dose ~ time | subject, doseu = "UNIT"),
+    intervals = d_int
+  )
+  u_same <- pknca_units_table(o_same, auto_convert = FALSE)
+  expect_identical(u_same$PPORRESU[u_same$PPTESTCD == "totdose"], "mg")
+
+  # Single-row data with all-NA unit column returns NULL
+  d_conc_na <- data.frame(subject = 1L, time = 0, conc = 5, UNIT = NA_character_)
+  d_dose_na <- data.frame(subject = 1L, time = 0, dose = 10, UNIT = NA_character_)
+  o_na <- PKNCAdata(
+    PKNCAconc(d_conc_na, conc ~ time | subject, concu = "UNIT"),
+    PKNCAdose(d_dose_na, dose ~ time | subject, doseu = "UNIT"),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  )
+  expect_null(o_na$units)
+})
+
+test_that("pknca_unit_conversion() validates explicit keys and preserves row count", {
+  results <- data.frame(PPORRES = c(1, 2), PPTESTCD = c("cmax", "tmax"))
+
+  # Duplicate keys in units table raise typed join error
+  dup_units <- data.frame(
+    PPTESTCD = c("cmax", "cmax", "tmax"),
+    PPORRESU = c("ng/mL", "ug/mL", "hr")
+  )
+  expect_error(
+    pknca_unit_conversion(results, units = dup_units),
+    class = "pknca_error_join_keys_not_unique"
+  )
+
+  # Missing group key in results raises typed join error
+  grouped_units <- data.frame(
+    analyte = c("A", "B"),
+    PPTESTCD = c("cmax", "cmax"),
+    PPORRESU = c("ng/mL", "ug/mL")
+  )
+  expect_error(
+    pknca_unit_conversion(results, units = grouped_units),
+    class = "pknca_error_join_keys_missing"
+  )
+
+  # Zero-row results preserve 0 rows with PPORRESU added
+  empty_results <- data.frame(PPORRES = numeric(0), PPTESTCD = character(0))
+  u_valid <- data.frame(PPTESTCD = "cmax", PPORRESU = "ng/mL")
+  res_empty <- pknca_unit_conversion(empty_results, units = u_valid)
+  expect_identical(nrow(res_empty), 0L)
+  expect_identical(names(res_empty), c("PPORRES", "PPTESTCD", "PPORRESU"))
+})

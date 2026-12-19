@@ -312,9 +312,12 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
       )
     }
     ret <-
-      dplyr::left_join(
-        ret, conversions,
-        by=intersect(names(ret), names(conversions))
+      pknca_join_keyed(
+        x = ret,
+        y = conversions,
+        by = "PPORRESU",
+        relationship = "many-to-one",
+        type = "left"
       )
     # anything that does not have a specific conversion factor is assumed to be
     # in the correct units, and a unit conversion factor is used to keep the
@@ -352,16 +355,8 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
     # grouping column of the results or units table.
     group_conc_cols <- setdiff(group_conc_cols, o_conc$columns$subject)
   }
-  concu_col <- o_conc$columns$concu
-  amountu_col <- o_conc$columns$amountu
-  timeu_col <- o_conc$columns$timeu
-
-  d_concu <- as.data.frame(o_conc) %>%
-    dplyr::select(dplyr::any_of(c(group_conc_cols, concu_col, amountu_col, timeu_col))) %>%
-    unique()
-
+  group_dose_cols <- character(0)
   if (has_dose) {
-    # When a dose is present, join dose units with concentration unit columns
     o_dose <- ensure_column_unit_exists(o_dose, c("doseu"))
     group_dose_cols <- dplyr::group_vars(o_dose)
     if (is_sparse_pk(o_conc)) {
@@ -370,27 +365,69 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
         conc_original_subject_col(o_conc)
       )
     }
-    doseu_col <- o_dose$columns$doseu
-    d_doseu <- as.data.frame(o_dose) %>%
-      dplyr::select(dplyr::any_of(c(group_dose_cols, doseu_col))) %>%
-      unique()
-    join_cols <- intersect(names(d_concu), names(d_doseu))
+  }
+  # Rename unit columns to prefixed internal names disjoint from group columns
+  # so shared user column names (for example concu="UNIT", doseu="UNIT") stay
+  # separate across the join.
+  unit_roles <-
+    if (has_dose) {
+      c("concu", "amountu", "timeu", "doseu")
+    } else {
+      c("concu", "amountu", "timeu")
+    }
+  internal_unit_cols <-
+    pknca_internal_unit_cols(
+      existing_cols = unique(c(group_conc_cols, group_dose_cols)),
+      unit_names = unit_roles
+    )
+  concu_col <- internal_unit_cols[["concu"]]
+  amountu_col <- internal_unit_cols[["amountu"]]
+  timeu_col <- internal_unit_cols[["timeu"]]
+
+  conc_df <- as.data.frame(o_conc)
+  d_concu <- conc_df[, group_conc_cols, drop = FALSE]
+  d_concu[[concu_col]] <- conc_df[[o_conc$columns$concu]]
+  d_concu[[amountu_col]] <- conc_df[[o_conc$columns$amountu]]
+  d_concu[[timeu_col]] <- conc_df[[o_conc$columns$timeu]]
+  d_concu <- unique(d_concu)
+
+  if (has_dose) {
+    # When a dose is present, join dose units with concentration unit columns
+    doseu_col <- internal_unit_cols[["doseu"]]
+    dose_df <- as.data.frame(o_dose)
+    d_doseu <- dose_df[, group_dose_cols, drop = FALSE]
+    d_doseu[[doseu_col]] <- dose_df[[o_dose$columns$doseu]]
+    d_doseu <- unique(d_doseu)
+    join_cols <- intersect(group_conc_cols, group_dose_cols)
     groups_units_tbl <-
-      if (length(join_cols) == 0) {
+      if (length(join_cols) == 0L) {
         dplyr::cross_join(d_concu, d_doseu)
       } else {
-        join_unify_factor_keys(d_concu, d_doseu, by = join_cols, join_fun = dplyr::left_join)
-      } %>%
-      dplyr::mutate(dplyr::across(dplyr::everything(), ~ as.character(.))) %>%
-      unique()
-    all_unit_cols <- c(concu_col, amountu_col, timeu_col, doseu_col)
+        pknca_join_keyed(
+          x = d_concu,
+          y = d_doseu,
+          by = join_cols,
+          relationship = "many-to-one",
+          type = "left"
+        )
+      }
+    groups_units_tbl <-
+      dplyr::mutate(
+        groups_units_tbl,
+        dplyr::across(dplyr::everything(), as.character)
+      )
+    groups_units_tbl <- unique(groups_units_tbl)
+    all_unit_cols <- unname(internal_unit_cols)
   } else {
     # When no dose is present, dose-related parameters are excluded entirely
     doseu_col <- NULL
-    groups_units_tbl <- d_concu %>%
-      dplyr::mutate(dplyr::across(dplyr::everything(), ~ as.character(.))) %>%
-      unique()
-    all_unit_cols <- c(concu_col, amountu_col, timeu_col)
+    groups_units_tbl <-
+      dplyr::mutate(
+        d_concu,
+        dplyr::across(dplyr::everything(), as.character)
+      )
+    groups_units_tbl <- unique(groups_units_tbl)
+    all_unit_cols <- unname(internal_unit_cols)
   }
 
   # Check that at least for each concentration group units are uniform
@@ -404,6 +441,12 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
     mismatching_units_groups <- groups_units_tbl[mask_duplicated_groups, , drop = FALSE]
   }
   if (nrow(mismatching_units_groups) > 0) {
+    display_cols <- names(mismatching_units_groups)
+    unit_idx <- match(internal_unit_cols, display_cols)
+    non_clashing <- !(names(internal_unit_cols) %in% display_cols)
+    display_cols[unit_idx[non_clashing]] <-
+      names(internal_unit_cols)[non_clashing]
+    names(mismatching_units_groups) <- display_cols
     mismatching_units_groups_msg <- name_value_text(mismatching_units_groups)
     rlang::abort(
       sprintf(
@@ -1401,8 +1444,23 @@ pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_m
     for (col in setdiff(grep("_ref$", names(units), value = TRUE), names(ret))) {
       units <- units[is.na(units[[col]]), setdiff(names(units), col), drop = FALSE]
     }
+    # Key explicitly by PPTESTCD and any group/_ref columns of `units`, never
+    # by unit-value columns.
+    unit_value_cols <- c("PPORRESU", "PPSTRESU", "conversion_factor")
+    unit_key_cols <- setdiff(names(units), unit_value_cols)
+    assert_join_keys_exist(x = ret, y = units, by = unit_key_cols)
+    assert_join_keys_unique(
+      data = units,
+      by = unit_key_cols,
+      table_name = "units"
+    )
     # The units table that PKNCAdata() builds holds group values as character
-    ret <- left_join_by_value(ret, units, by = intersect(names(ret), names(units)))
+    ret <- left_join_by_value(ret, units, by = unit_key_cols)
+    assert_join_row_count(
+      result = ret,
+      expected_nrow = nrow(object),
+      type = "left"
+    )
     abort_mr_units_unmatched(ret, units, allow_partial_missing_units = allow_partial_missing_units)
     mask_missing_units <- is.na(ret$PPORRESU)
     if (any(mask_missing_units)) {
@@ -1600,6 +1658,27 @@ units_text <- function(units) {
   }
 }
 
+# Prefix internal unit column names and disambiguate against `existing_cols`
+# so they cannot collide with user group or unit columns.
+pknca_internal_unit_cols <- function(existing_cols, unit_names) {
+  checkmate::assert_character(existing_cols, any.missing = FALSE)
+  checkmate::assert_character(
+    unit_names,
+    any.missing = FALSE,
+    min.chars = 1L,
+    unique = TRUE
+  )
+  if (length(unit_names) == 0L) {
+    return(stats::setNames(character(0), character(0)))
+  }
+  prefixed <- paste0(".pknca_unit_", unit_names)
+  unique_names <- make.unique(c(existing_cols, prefixed))
+  stats::setNames(
+    unique_names[seq_along(prefixed) + length(existing_cols)],
+    unit_names
+  )
+}
+
 #' Ensure Unit Columns Exist in PKNCA Object
 #'
 #' Checks if specified unit columns exist in a PKNCA object (either PKNCAconc or PKNCAdose).
@@ -1620,7 +1699,7 @@ ensure_column_unit_exists <- function(pknca_obj, unit_name) {
   for (unit in unit_name) {
     if (is.null(pknca_obj$columns[[unit]])) {
       cur_names <- names(pknca_obj[[dataname]])
-      unit_colname <- make.unique(c(cur_names, unit))[length(cur_names) + 1L]
+      unit_colname <- pknca_internal_unit_cols(cur_names, unit)[[unit]]
       pknca_obj$columns[[unit]] <- unit_colname
       if (!is.null(pknca_obj$units[[unit]])) {
         pknca_obj[[dataname]][[unit_colname]] <- pknca_obj$units[[unit]]

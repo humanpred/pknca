@@ -2129,10 +2129,16 @@ analysis that relied on the generated intervals:
   called on a `PKNCAdata` object it automatically builds the unit conversion
   table from any unit columns stored in the underlying `PKNCAconc` and
   `PKNCAdose` objects, supporting per-analyte or per-specimen unit
-  stratification.  The table is also built automatically on `PKNCAdata()`
+  stratification.  The concentration and dose unit tables are joined on shared
+  grouping columns only with internal unit columns kept distinct, so
+  concentration and dose data may share a unit column name (for example
+  `UNIT`) or use names such as `timeu`, `amountu`, `concu`, or `doseu` without
+  colliding.  The table is also built automatically on `PKNCAdata()`
   construction when no `units` argument is supplied.  Unit columns with more
   than one value (including `NA`) within a concentration group are an error
-  naming the groups.
+  naming the groups (`pknca_error_units_nonuniform_groups`, or
+  `pknca_error_join_keys_not_unique` when a shared dose group has multiple
+  dose unit values).
 
 * New post-processing functions normalize PKNCA result parameters by any column
   of the `PKNCAconc` data (`normalize_by_col()`) or by a custom normalization
