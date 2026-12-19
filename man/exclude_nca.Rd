@@ -115,6 +115,16 @@ Their default threshold is \code{NA}, which excludes nothing.
 \item Results without half-life parameters raise no error and are left
 unchanged, and so are results holding both sets of parameters, which
 \code{\link[=pk.nca]{pk.nca()}} does not produce.
+\item None of the half-life QC rules (\code{exclude_nca_span.ratio()},
+\code{exclude_nca_min.hl.r.squared()}, \code{exclude_nca_min.hl.adj.r.squared()},
+\code{exclude_nca_max.hl.tobit.residual()}, and
+\code{exclude_nca_max.hl.adj.tobit.residual()}) exclude interval AUCs or AUMCs
+(\verb{aucint.inf.*}, \verb{aumcint.inf.*}, \verb{aucivint.inf.*}, \verb{aumcivint.inf.*}) or
+parameters whose only dependency on the half-life runs through them (such
+as \verb{cl.int.inf.*}, \verb{cav.int.inf.*}, \verb{mrt.int.inf.*}, \verb{vss.int.inf.*},
+\verb{kel.int.inf.*}, and \verb{thalf.eff.int.inf.*}).  Parameters that also depend
+on the half-life by another route (such as \verb{vz.int.inf.*}, which depends
+on \code{lambda.z} directly, or \verb{aucinf.*}) are still excluded.
 }
 }
 

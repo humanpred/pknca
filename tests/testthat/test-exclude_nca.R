@@ -254,7 +254,7 @@ test_that("exclude_nca_by_param works as expected", {
   )
 })
 
-test_that("a half-life exclusion only reaches an AUCint that used the half-life (#270)", {
+test_that("half-life QC rules never exclude interval AUCs/AUMCs or parameters derived only from them", {
   d_conc <-
     data.frame(
       subject = 1,
@@ -264,43 +264,82 @@ test_that("a half-life exclusion only reaches an AUCint that used the half-life 
   d_dose <- data.frame(subject = 1, time = 0, dose = 100)
   o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
   o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
-  # The first interval ends before tlast (24), so it only interpolates; the
-  # second reaches past tlast and has to extrapolate with the half-life.
+  # The first interval ends before Tlast (24), so it only interpolates; the
+  # second reaches past Tlast and extrapolates with the half-life.
   intervals <-
     data.frame(
       start = c(0, 0),
       end = c(12, 36),
+      aucinf.obs = TRUE,
       aucint.inf.obs = TRUE,
       aucint.inf.pred = TRUE,
+      aumcint.inf.obs = TRUE,
+      aumcint.inf.pred = TRUE,
+      cl.int.inf.obs = TRUE,
+      cav.int.inf.obs = TRUE,
+      mrt.int.inf.obs = TRUE,
+      vss.int.inf.obs = TRUE,
+      kel.int.inf.obs = TRUE,
+      thalf.eff.int.inf.obs = TRUE,
+      vz.int.inf.obs = TRUE,
       half.life = TRUE,
       span.ratio = TRUE
     )
-  o_data <- PKNCAdata(o_conc, o_dose, intervals = intervals)
-  my_result <- pk.nca(o_data)
-  # The span ratio is well below the threshold, so the half-life is excluded in
-  # both intervals
-  excluded <- as.data.frame(exclude(my_result, FUN = exclude_nca_span.ratio(min.span.ratio = 5)))
-  exclusion <- function(param, interval_end) {
-    excluded$exclude[excluded$PPTESTCD %in% param & excluded$end %in% interval_end]
-  }
-  expect_equal(exclusion("half.life", 12), "span.ratio < 5")
-  expect_equal(exclusion("half.life", 36), "span.ratio < 5")
-  expect_equal(exclusion("aucint.inf.obs", 12), NA_character_)
-  expect_equal(exclusion("aucint.inf.pred", 12), NA_character_)
-  expect_equal(exclusion("aucint.inf.obs", 36), "span.ratio < 5")
-  expect_equal(exclusion("aucint.inf.pred", 36), "span.ratio < 5")
+  # Requesting both aucinf.obs and interval-AUC derived parameters in one
+  # interval intentionally mixes AUC bases to compare their exclusions together
+  o_data <- suppressWarnings(PKNCAdata(o_conc, o_dose, intervals = intervals))
+  my_result <- suppressWarnings(pk.nca(o_data))
+  res_df <- as.data.frame(my_result)
+  # The method column still records that the half-life was used on the
+  # post-Tlast interval (and not on the pre-Tlast interval)
+  expect_match(
+    res_df$PPANMETH[res_df$PPTESTCD == "aucint.inf.obs" & res_df$end == 36],
+    "Extrapolation: half-life",
+    fixed = TRUE
+  )
+  expect_match(
+    res_df$PPANMETH[res_df$PPTESTCD == "aucint.inf.obs" & res_df$end == 12],
+    "Extrapolation: none",
+    fixed = TRUE
+  )
 
-  # The same split for the other half-life exclusions
-  for (FUN in list(exclude_nca_min.hl.r.squared(1), exclude_nca_min.hl.adj.r.squared(1))) {
-    excluded <- as.data.frame(exclude(my_result, FUN = FUN))
-    expect_true(is.na(exclusion("aucint.inf.obs", 12)))
-    expect_false(is.na(exclusion("aucint.inf.obs", 36)))
+  # Thresholds no half-life meets: exclude half.life, aucinf.obs, and
+  # vz.int.inf.obs (which depends on lambda.z directly), but never the interval
+  # AUCs/AUMCs or parameters derived only from them.
+  kept_params <- c(
+    "aucint.inf.obs", "aucint.inf.pred",
+    "aumcint.inf.obs", "aumcint.inf.pred",
+    "cl.int.inf.obs", "cav.int.inf.obs", "mrt.int.inf.obs",
+    "vss.int.inf.obs", "kel.int.inf.obs", "thalf.eff.int.inf.obs"
+  )
+  excluded_params <- c("half.life", "aucinf.obs", "vz.int.inf.obs")
+  rules <- list(
+    list(fun = exclude_nca_span.ratio(min.span.ratio = 5), reason = "span.ratio < 5"),
+    list(fun = exclude_nca_min.hl.r.squared(1), reason = "r.squared < 1"),
+    list(fun = exclude_nca_min.hl.adj.r.squared(1), reason = "adj.r.squared < 1")
+  )
+  for (rule in rules) {
+    excluded <- as.data.frame(exclude(my_result, FUN = rule$fun))
+    for (interval_end in c(12, 36)) {
+      for (param in excluded_params) {
+        expect_equal(
+          excluded$exclude[excluded$PPTESTCD == param & excluded$end == interval_end],
+          rule$reason,
+          info = paste(rule$reason, param, interval_end)
+        )
+      }
+      for (param in kept_params) {
+        expect_equal(
+          excluded$exclude[excluded$PPTESTCD == param & excluded$end == interval_end],
+          NA_character_,
+          info = paste(rule$reason, param, interval_end)
+        )
+      }
+    }
   }
 })
 
-test_that("a result with no extrapolation reported keeps a half-life exclusion (#270)", {
-  # aucinf.obs and the rest of the half-life family do not report an
-  # extrapolation, so they are excluded with the half-life as they always were
+test_that("a parameter depending on the half-life directly keeps a half-life exclusion", {
   my_conc <- PKNCAconc(data.frame(conc = c(1.1^(3:0), 1.1), time = 0:4, subject = 1), conc~time|subject)
   my_data <- PKNCAdata(my_conc, intervals = data.frame(start = 0, end = Inf, aucinf.obs = TRUE))
   suppressMessages(my_result <- pk.nca(my_data))
@@ -311,15 +350,70 @@ test_that("a result with no extrapolation reported keeps a half-life exclusion (
   )
 })
 
-test_that("a half-life exclusion is kept when the method column is not there (#270)", {
-  # exclude() always passes the method column, but the returned function is
-  # usable on its own, and without the column there is nothing to say that the
-  # half-life was unused
+test_that("half-life exclusion rules omit interval AUCs and derived parameters without a method column", {
+  slice <-
+    data.frame(
+      PPTESTCD = c("span.ratio", "aucinf.obs", "vz.int.inf.obs", "aucint.inf.obs", "cl.int.inf.obs"),
+      PPORRES = c(1, 5, 10, 4, 2)
+    )
   expect_equal(
-    exclude_nca_span.ratio(2)(
-      data.frame(PPTESTCD = c("span.ratio", "aucint.inf.obs"), PPORRES = c(1, 5))
-    ),
-    rep("span.ratio < 2", 2)
+    exclude_nca_span.ratio(2)(slice),
+    c("span.ratio < 2", "span.ratio < 2", "span.ratio < 2", NA_character_, NA_character_)
+  )
+  # Degenerate slices
+  expect_equal(
+    exclude_nca_span.ratio(2)(data.frame(PPTESTCD = character(), PPORRES = numeric())),
+    character()
+  )
+  expect_equal(
+    exclude_nca_span.ratio(2)(data.frame(PPTESTCD = "aucint.inf.obs", PPORRES = NA_real_)),
+    NA_character_
+  )
+})
+
+test_that("exclude_nca_halflife_affected_parameters() derives exclusions dynamically from the registry", {
+  saved <- get("interval.cols", envir = PKNCA:::.PKNCAEnv)
+  withr::defer(assign("interval.cols", saved, envir = PKNCA:::.PKNCAEnv))
+
+  # New parameter depending only on an interval AUC (e.g. dose-normalized)
+  add.interval.col(
+    name = "pknca_test_aucint_dn",
+    FUN = "pk.calc.dn",
+    unit_type = "auc_dosenorm",
+    pretty_name = "Test interval AUC DN",
+    depends = "aucint.inf.obs"
+  )
+  # New parameter depending on both an interval AUC and lambda.z directly
+  add.interval.col(
+    name = "pknca_test_mixed_hl",
+    FUN = "pk.calc.vz",
+    unit_type = "volume",
+    pretty_name = "Test mixed half-life param",
+    depends = c("aucint.inf.obs", "lambda.z")
+  )
+  # Companion parameter (FUN = NA) depending on an interval AUC
+  add.interval.col(
+    name = "pknca_test_aucint_companion",
+    FUN = NA,
+    unit_type = "auc",
+    pretty_name = "Test interval AUC companion",
+    depends = "aucint.inf.obs"
+  )
+
+  affected <- exclude_nca_halflife_affected_parameters()
+  expect_false("pknca_test_aucint_dn" %in% affected)
+  expect_false("pknca_test_aucint_companion" %in% affected)
+  expect_true("pknca_test_mixed_hl" %in% affected)
+
+  # Direct evaluation with a rule confirms the dynamic set is enforced
+  slice <-
+    data.frame(
+      PPTESTCD = c("span.ratio", "pknca_test_aucint_dn", "pknca_test_aucint_companion", "pknca_test_mixed_hl"),
+      PPORRES = c(1, 2, 3, 4)
+    )
+  expect_equal(
+    exclude_nca_span.ratio(2)(slice),
+    c("span.ratio < 2", NA_character_, NA_character_, "span.ratio < 2")
   )
 })
 
@@ -1060,7 +1154,7 @@ test_that("exclude_nca_max.hl.tobit.residual and exclude_nca_max.hl.adj.tobit.re
   )
 })
 
-test_that("Tobit residual exclusions respect exclude_nca_halflife_dependent for AUCint", {
+test_that("Tobit residual exclusions never exclude interval AUCs or parameters derived only from them", {
   d_conc <-
     data.frame(
       subject = 1,
@@ -1074,20 +1168,33 @@ test_that("Tobit residual exclusions respect exclude_nca_halflife_dependent for 
     data.frame(
       start = c(0, 0),
       end = c(12, 36),
+      aucinf.obs = TRUE,
       aucint.inf.obs = TRUE,
       aucint.inf.pred = TRUE,
+      cl.int.inf.obs = TRUE,
+      cav.int.inf.obs = TRUE,
+      vz.int.inf.obs = TRUE,
       half.life = TRUE
     )
-  o_data <- PKNCAdata(o_conc, o_dose, intervals = intervals, options = list(hl_method = "tobit"))
-  my_result <- pk.nca(o_data)
+  o_data <- suppressWarnings(PKNCAdata(o_conc, o_dose, intervals = intervals, options = list(hl_method = "tobit")))
+  my_result <- suppressWarnings(pk.nca(o_data))
+  res_df <- as.data.frame(my_result)
+  expect_match(
+    res_df$PPANMETH[res_df$PPTESTCD == "aucint.inf.obs" & res_df$end == 36],
+    "Extrapolation: half-life",
+    fixed = TRUE
+  )
   for (FUN in list(exclude_nca_max.hl.tobit.residual(0), exclude_nca_max.hl.adj.tobit.residual(0))) {
     excluded <- as.data.frame(exclude(my_result, FUN = FUN))
-    expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "half.life" & excluded$end == 12]))
-    expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "half.life" & excluded$end == 36]))
-    expect_true(is.na(excluded$exclude[excluded$PPTESTCD == "aucint.inf.obs" & excluded$end == 12]))
-    expect_true(is.na(excluded$exclude[excluded$PPTESTCD == "aucint.inf.pred" & excluded$end == 12]))
-    expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "aucint.inf.obs" & excluded$end == 36]))
-    expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "aucint.inf.pred" & excluded$end == 36]))
+    for (interval_end in c(12, 36)) {
+      expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "half.life" & excluded$end == interval_end]))
+      expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "aucinf.obs" & excluded$end == interval_end]))
+      expect_false(is.na(excluded$exclude[excluded$PPTESTCD == "vz.int.inf.obs" & excluded$end == interval_end]))
+      expect_true(is.na(excluded$exclude[excluded$PPTESTCD == "aucint.inf.obs" & excluded$end == interval_end]))
+      expect_true(is.na(excluded$exclude[excluded$PPTESTCD == "aucint.inf.pred" & excluded$end == interval_end]))
+      expect_true(is.na(excluded$exclude[excluded$PPTESTCD == "cl.int.inf.obs" & excluded$end == interval_end]))
+      expect_true(is.na(excluded$exclude[excluded$PPTESTCD == "cav.int.inf.obs" & excluded$end == interval_end]))
+    }
   }
 })
 
@@ -1248,4 +1355,38 @@ test_that("Tobit residual exclusion rule factories validate their threshold argu
     expect_error(factory(NULL), regexp = "number")
     expect_error(factory(numeric(0)), regexp = "length 1")
   }
+})
+
+test_that("half-life QC rules drop exactly the interval AUCs to infinity and what reaches the half-life only through them", {
+  affected <- exclude_nca_halflife_affected_parameters()
+  # Every registered interval AUC or AUMC to infinity, so a new one that is not
+  # recognized as a root fails here
+  all_names <- names(get.interval.cols())
+  interval_aucs <- grep("^(aucint|aumcint|aucivint|aumcivint)\\.inf\\.", all_names, value = TRUE)
+  expect_length(interval_aucs, 12L)
+  expect_false(any(interval_aucs %in% affected))
+  expect_equal(
+    sort(setdiff(get.parameter.deps("half.life"), affected)),
+    c(
+      "aucint.inf.obs", "aucint.inf.obs.dose", "aucint.inf.pred",
+      "aucint.inf.pred.dose", "aucivint.inf.obs", "aucivint.inf.pred",
+      "aumcint.inf.obs", "aumcint.inf.obs.dose", "aumcint.inf.pred",
+      "aumcint.inf.pred.dose", "aumcivint.inf.obs", "aumcivint.inf.pred",
+      "cav.int.inf.obs", "cav.int.inf.pred", "cav.ivint.inf.obs", "cav.ivint.inf.pred",
+      "cl.int.inf.obs", "cl.int.inf.pred", "cl.ivint.inf.obs", "cl.ivint.inf.pred",
+      "f.int.inf.obs", "f.int.inf.pred", "f.int.obs", "f.int.pred",
+      "kel.int.inf.obs", "kel.int.inf.pred", "kel.ivint.inf.obs", "kel.ivint.inf.pred",
+      "mr.aucint.inf.obs", "mr.aucint.inf.pred", "mr.aucivint.inf.obs",
+      "mr.aucivint.inf.pred", "mr.cav.int.inf.obs", "mr.cav.int.inf.pred",
+      "mr.cav.ivint.inf.obs", "mr.cav.ivint.inf.pred", "mrt.int.inf.obs",
+      "mrt.int.inf.pred", "mrt.ivint.inf.obs", "mrt.ivint.inf.pred",
+      "ratio.aucint.inf.obs", "ratio.aucint.inf.pred", "ratio.aucivint.inf.obs",
+      "ratio.aucivint.inf.pred", "ratio.cav.int.inf.obs", "ratio.cav.int.inf.pred",
+      "ratio.cav.ivint.inf.obs", "ratio.cav.ivint.inf.pred", "thalf.eff.int.inf.obs",
+      "thalf.eff.int.inf.pred", "thalf.eff.ivint.inf.obs", "thalf.eff.ivint.inf.pred",
+      "vss.int.inf.obs", "vss.int.inf.pred", "vss.ivint.inf.obs", "vss.ivint.inf.pred"
+    )
+  )
+  # Nothing outside the half-life's dependents is added
+  expect_true(all(affected %in% get.parameter.deps("half.life")))
 })

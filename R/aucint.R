@@ -407,10 +407,9 @@ pk.calc.auxcint <- function(conc, time,
 }
 
 # How pk.calc.auxcint() names, in the method (PPANMETH) column, the way it
-# handled the interval after Tlast.  The half-life exclusions in exclude_nca.R
-# match this text to tell an AUCint that used the half-life from one that only
-# interpolated (#270), so the writer and the reader share it rather than each
-# spelling it out.
+# handled the interval after Tlast.  pk.calc.auxciv.int() shares these constants
+# when replacing the half-life entry with "none" for an IV bolus whose start
+# concentration came from C0 rather than the half-life.
 pknca_extrap_method_prefix <- "Extrapolation: "
 pknca_extrap_method_halflife <- "half-life"
 

@@ -683,6 +683,162 @@ test_that("aucint.inf.* falls back to AUCall when the half-life is not estimable
   }
 })
 
+test_that("all interval AUC/AUMC variants and derived parameters use the exact AUCall fallback when half-life is not estimable", {
+  # Extravascular profile: rising to Tmax = 3 with BLQ at 4, so half-life is
+  # not estimable and AUCall adds a non-zero triangle over [3, 4] (AUClast = 5,
+  # AUCall = 7; AUMClast = 11, AUMCall = 17).
+  d_conc_ev <- data.frame(subject = 1, time = c(0, 1, 2, 3, 4), conc = c(0, 1, 2, 4, 0))
+  d_dose_ev <- data.frame(subject = 1, time = 0, dose = 100)
+  intervals_ev <-
+    data.frame(
+      start = 0, end = 5,
+      aucint.inf.obs = TRUE, aucint.inf.pred = TRUE,
+      aumcint.inf.obs = TRUE, aumcint.inf.pred = TRUE,
+      cl.int.inf.obs = TRUE, cl.int.inf.pred = TRUE,
+      cav.int.inf.obs = TRUE, cav.int.inf.pred = TRUE,
+      mrt.int.inf.obs = TRUE, mrt.int.inf.pred = TRUE,
+      vss.int.inf.obs = TRUE, vss.int.inf.pred = TRUE,
+      kel.int.inf.obs = TRUE, kel.int.inf.pred = TRUE,
+      thalf.eff.int.inf.obs = TRUE, thalf.eff.int.inf.pred = TRUE,
+      vz.int.inf.obs = TRUE, vz.int.inf.pred = TRUE
+    )
+  res_ev <-
+    suppressWarnings(as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc_ev, conc ~ time | subject),
+      PKNCAdose(d_dose_ev, dose ~ time | subject),
+      intervals = intervals_ev
+    ))))
+  ev_val <- stats::setNames(res_ev$PPORRES, res_ev$PPTESTCD)
+  ev_excl <- stats::setNames(res_ev$exclude, res_ev$PPTESTCD)
+  ev_meth <- stats::setNames(res_ev$PPANMETH, res_ev$PPTESTCD)
+
+  # Exact analytic AUCall fallback values for (0,0)-(1,1)-(2,2)-(3,4)-(4,0) on [0, 5]
+  expected_ev <-
+    c(
+      aucint.inf.obs = 7,
+      aucint.inf.pred = 7,
+      aumcint.inf.obs = 17,
+      aumcint.inf.pred = 17,
+      cl.int.inf.obs = 100 / 7,
+      cl.int.inf.pred = 100 / 7,
+      cav.int.inf.obs = 7 / 5,
+      cav.int.inf.pred = 7 / 5,
+      mrt.int.inf.obs = 17 / 7,
+      mrt.int.inf.pred = 17 / 7,
+      vss.int.inf.obs = (100 / 7) * (17 / 7),
+      vss.int.inf.pred = (100 / 7) * (17 / 7),
+      kel.int.inf.obs = 7 / 17,
+      kel.int.inf.pred = 7 / 17,
+      thalf.eff.int.inf.obs = log(2) * 17 / 7,
+      thalf.eff.int.inf.pred = log(2) * 17 / 7
+    )
+  for (param in names(expected_ev)) {
+    expect_equal(ev_val[[param]], expected_ev[[param]], tolerance = 1e-12, info = param)
+    expect_equal(ev_excl[[param]], NA_character_, info = param)
+  }
+  for (param in c("aucint.inf.obs", "aucint.inf.pred", "aumcint.inf.obs", "aumcint.inf.pred")) {
+    expect_match(ev_meth[[param]], "Extrapolation: AUCall (half-life not estimable)", fixed = TRUE, info = param)
+  }
+  # vz.* depends directly on lambda.z and stays NA
+  expect_true(is.na(ev_val[["vz.int.inf.obs"]]))
+  expect_true(is.na(ev_val[["vz.int.inf.pred"]]))
+
+  # IV bolus profile: declining first two points so C0 is back-extrapolated,
+  # only 2 points after Tmax so half-life is not estimable, and BLQ at t = 4.
+  d_conc_iv <- data.frame(subject = 1, time = c(0.5, 1, 2, 4), conc = c(10, 8, 9, 0))
+  d_dose_iv <- data.frame(subject = 1, time = 0, dose = 100)
+  intervals_iv <-
+    data.frame(
+      start = 0, end = 6,
+      aucivint.all = TRUE, aumcivint.all = TRUE,
+      aucivint.inf.obs = TRUE, aucivint.inf.pred = TRUE,
+      aumcivint.inf.obs = TRUE, aumcivint.inf.pred = TRUE,
+      cl.ivint.inf.obs = TRUE, cl.ivint.inf.pred = TRUE,
+      cav.ivint.inf.obs = TRUE, cav.ivint.inf.pred = TRUE,
+      mrt.ivint.inf.obs = TRUE, mrt.ivint.inf.pred = TRUE,
+      vss.ivint.inf.obs = TRUE, vss.ivint.inf.pred = TRUE,
+      kel.ivint.inf.obs = TRUE, kel.ivint.inf.pred = TRUE,
+      thalf.eff.ivint.inf.obs = TRUE, thalf.eff.ivint.inf.pred = TRUE,
+      vz.ivint.inf.obs = TRUE, vz.ivint.inf.pred = TRUE
+    )
+  res_iv <-
+    suppressWarnings(as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc_iv, conc ~ time | subject),
+      PKNCAdose(d_dose_iv, dose ~ time | subject, route = "intravascular"),
+      intervals = intervals_iv
+    ))))
+  iv_val <- stats::setNames(res_iv$PPORRES, res_iv$PPTESTCD)
+  iv_excl <- stats::setNames(res_iv$exclude, res_iv$PPTESTCD)
+  iv_meth <- stats::setNames(res_iv$PPANMETH, res_iv$PPTESTCD)
+
+  # AUCall and AUMCall with lin up/log down from C0 = 12.5 (back-extrapolated
+  # from 10 and 8): log-down segments 0-0.5 and 0.5-1 with k = log(1.25)/0.5,
+  # linear 1-2, and the AUCall triangle 2-4 to the BLQ point.  The linear AUMC
+  # is the trapezoid of t*C.
+  k_iv <- log(1.25) / 0.5
+  auciv_all <- (12.5 - 10) / k_iv + (10 - 8) / k_iv + (8 + 9) / 2 + 9 * 2 / 2
+  aumciv_all <-
+    (12.5 * 0 - 10 * 0.5) / k_iv + (12.5 - 10) / k_iv^2 +
+    (10 * 0.5 - 8 * 1) / k_iv + (10 - 8) / k_iv^2 +
+    (8 * 1 + 9 * 2) / 2 +
+    (9 * 2 + 0 * 4) / 2 * 2
+  expect_equal(iv_val[["aucivint.all"]], auciv_all, tolerance = 1e-12)
+  expect_equal(iv_val[["aumcivint.all"]], aumciv_all, tolerance = 1e-12)
+  expected_iv <-
+    c(
+      aucivint.inf.obs = auciv_all,
+      aucivint.inf.pred = auciv_all,
+      aumcivint.inf.obs = aumciv_all,
+      aumcivint.inf.pred = aumciv_all,
+      cl.ivint.inf.obs = 100 / auciv_all,
+      cl.ivint.inf.pred = 100 / auciv_all,
+      cav.ivint.inf.obs = auciv_all / 6,
+      cav.ivint.inf.pred = auciv_all / 6,
+      mrt.ivint.inf.obs = aumciv_all / auciv_all,
+      mrt.ivint.inf.pred = aumciv_all / auciv_all,
+      vss.ivint.inf.obs = (100 / auciv_all) * (aumciv_all / auciv_all),
+      vss.ivint.inf.pred = (100 / auciv_all) * (aumciv_all / auciv_all),
+      kel.ivint.inf.obs = auciv_all / aumciv_all,
+      kel.ivint.inf.pred = auciv_all / aumciv_all,
+      thalf.eff.ivint.inf.obs = log(2) * aumciv_all / auciv_all,
+      thalf.eff.ivint.inf.pred = log(2) * aumciv_all / auciv_all
+    )
+  for (param in names(expected_iv)) {
+    expect_equal(iv_val[[param]], expected_iv[[param]], tolerance = 1e-12, info = param)
+    expect_equal(iv_excl[[param]], NA_character_, info = param)
+  }
+  for (param in c("aucivint.inf.obs", "aucivint.inf.pred", "aumcivint.inf.obs", "aumcivint.inf.pred")) {
+    expect_match(iv_meth[[param]], "Extrapolation: AUCall (half-life not estimable)", fixed = TRUE, info = param)
+  }
+  expect_true(is.na(iv_val[["vz.ivint.inf.obs"]]))
+  expect_true(is.na(iv_val[["vz.ivint.inf.pred"]]))
+
+  # Infinite end without a half-life stays NA for all eight interval variants
+  intervals_inf <-
+    data.frame(
+      start = 0, end = Inf,
+      aucint.inf.obs = TRUE, aucint.inf.pred = TRUE,
+      aumcint.inf.obs = TRUE, aumcint.inf.pred = TRUE,
+      aucivint.inf.obs = TRUE, aucivint.inf.pred = TRUE,
+      aumcivint.inf.obs = TRUE, aumcivint.inf.pred = TRUE
+    )
+  res_inf <-
+    suppressWarnings(as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc_iv, conc ~ time | subject),
+      PKNCAdose(d_dose_iv, dose ~ time | subject, route = "intravascular"),
+      intervals = intervals_inf
+    ))))
+  inf_val <- stats::setNames(res_inf$PPORRES, res_inf$PPTESTCD)
+  inf_excl <- stats::setNames(res_inf$exclude, res_inf$PPTESTCD)
+  for (param in c(
+    "aucint.inf.obs", "aucint.inf.pred", "aumcint.inf.obs", "aumcint.inf.pred",
+    "aucivint.inf.obs", "aucivint.inf.pred", "aumcivint.inf.obs", "aumcivint.inf.pred"
+  )) {
+    expect_true(is.na(inf_val[[param]]), info = param)
+    expect_match(inf_excl[[param]], "the half-life is NA", fixed = TRUE, info = param)
+  }
+})
+
 test_that("pk.calc.aucint and wrappers: method attribute is set and propagated", {
   aucint_params <- c("aucint", "aucint.last", "aucint.inf.obs", "aucint.inf.pred", "aucint.all")
   auc_methods <- c("linear", "lin up/log down", "lin-log")

@@ -1238,7 +1238,8 @@ test_that("aucivint.inf.* say the half-life only when it enters their value", {
   method <- stats::setNames(d_res$PPANMETH, d_res$PPTESTCD)
   excl <- stats::setNames(d_res$exclude, d_res$PPTESTCD)
   expect_match(method[["aucint.inf.obs"]], "Extrapolation: half-life", fixed = TRUE)
-  expect_equal(excl[["aucint.inf.obs"]], "span.ratio < 1000")
+  expect_equal(excl[["half.life"]], "span.ratio < 1000")
+  expect_equal(excl[["aucint.inf.obs"]], NA_character_)
   expect_equal(value[["aucivint.inf.obs"]], value[["aucivint.last"]])
   expect_equal(value[["aucivint.inf.obs"]], 66.61689, tolerance = 1e-6)
   expect_equal(value[["aumcivint.inf.obs"]], value[["aumcivint.last"]])
@@ -1248,11 +1249,18 @@ test_that("aucivint.inf.* say the half-life only when it enters their value", {
   }
 })
 
-test_that("the half-life exclusions of exclude() treat aucivint.inf.* as aucint.inf.*", {
+test_that("half-life QC exclusions never exclude aucivint.inf.* or parameters derived only from them", {
   # A bolus with a usable half-life, over an interval ending at the last sample
   # (no extrapolation) and one ending after it (the half-life extrapolates)
   t <- c(0.5, 1, 2, 4, 8, 12, 24)
-  intervals <- data.frame(start = 0, end = c(24, 48), aucint.inf.obs = TRUE, aucivint.inf.obs = TRUE)
+  intervals <-
+    data.frame(
+      start = 0, end = c(24, 48),
+      aucint.inf.obs = TRUE, aucivint.inf.obs = TRUE,
+      aumcivint.inf.obs = TRUE, cl.ivint.inf.obs = TRUE,
+      cav.ivint.inf.obs = TRUE, mrt.ivint.inf.obs = TRUE,
+      vss.ivint.inf.obs = TRUE, vz.ivint.inf.obs = TRUE
+    )
   res <-
     pk.nca(PKNCAdata(
       PKNCAconc(data.frame(id = 1, time = t, conc = 10 * exp(-0.15 * t)), conc ~ time | id),
@@ -1261,11 +1269,20 @@ test_that("the half-life exclusions of exclude() treat aucivint.inf.* as aucint.
     ))
   # A span ratio no half-life meets
   d_excl <- as.data.frame(exclude(res, FUN = exclude_nca_span.ratio(1000)))
-  for (param in c("aucint.inf.obs", "aucivint.inf.obs")) {
+  for (param in c("half.life", "vz.ivint.inf.obs")) {
+    excl <- d_excl$exclude[d_excl$PPTESTCD %in% param]
+    names(excl) <- d_excl$end[d_excl$PPTESTCD %in% param]
+    expect_equal(excl[["24"]], "span.ratio < 1000", info = param)
+    expect_equal(excl[["48"]], "span.ratio < 1000", info = param)
+  }
+  for (param in c(
+    "aucint.inf.obs", "aucivint.inf.obs", "aumcivint.inf.obs",
+    "cl.ivint.inf.obs", "cav.ivint.inf.obs", "mrt.ivint.inf.obs", "vss.ivint.inf.obs"
+  )) {
     excl <- d_excl$exclude[d_excl$PPTESTCD %in% param]
     names(excl) <- d_excl$end[d_excl$PPTESTCD %in% param]
     expect_true(is.na(excl[["24"]]), info = param)
-    expect_equal(excl[["48"]], "span.ratio < 1000", info = param)
+    expect_true(is.na(excl[["48"]]), info = param)
   }
 })
 
