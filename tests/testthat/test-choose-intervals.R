@@ -946,8 +946,22 @@ test_that("auto-generated intervals use each governing dose's recorded route in 
     pknca_interval_table(24, 48, dosing = "steady_state", route = "extravascular"),
     ignore_attr = TRUE
   )
-  iv_bolus_cols <- grep("^(c0|auciv|cl\\.iv)", names(ivl24), value = TRUE)
-  expect_false(any(unlist(ivl24[iv_bolus_cols])))
+  expect_equal(ivl0$c0, c(TRUE, FALSE))
+  expect_false(any(ivl24$c0))
+
+  # A factor route column gives the same intervals
+  d_dose_factor <- d_dose
+  d_dose_factor$route <- factor(d_dose_factor$route)
+  expect_warning(
+    o_data_factor <- PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(
+        d_dose_factor, dose ~ time | id, route = "route", duration = "duration"
+      )
+    ),
+    class = "pknca_warning_multiple_dose_routes"
+  )
+  expect_equal(o_data_factor$intervals, ivls)
 
   # route.dosing length validation on choose.auc.intervals()
   expect_error(

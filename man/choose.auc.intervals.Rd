@@ -66,11 +66,12 @@ each interval whose governing infusion lasts at least through the last
 sample in the interval (\verb{time.dosing + duration.dosing >= last sample})
 uses \code{"iv_continuous_infusion"} (no \code{ceoi}).}
 
-\item{route.dosing}{Optional character vector of recorded dose routes
-(length 1 or the length of \code{time.dosing}, \code{"extravascular"} or
+\item{route.dosing}{Optional character (or factor) vector of recorded dose
+routes (length 1 or the length of \code{time.dosing}, \code{"extravascular"} or
 \code{"intravascular"} as recorded by \code{\link[=PKNCAdose]{PKNCAdose()}}).  When given, each
 interval's route is resolved from its governing dose's route and duration
-rather than from \code{route} alone.}
+rather than from \code{route} alone.  When omitted, every dose is taken to
+have the route given by \code{route}.}
 }
 \value{
 A data frame with columns for \code{start}, \code{end}, and the parameters to

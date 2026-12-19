@@ -325,8 +325,8 @@ classify_secondary <- function(all_intervals) {
 # Classify every registered parameter, caching the result until the registry
 # changes.  add.interval.col() drops the cache, but a registry restored by
 # assigning a saved copy back into the package environment (tests and other
-# packages do this) bypasses it, so the cache also records the parameter names
-# it was computed from and is recomputed when they differ.
+# packages do this) bypasses it, so the cache also records the registry it was
+# computed from and is recomputed when it differs.
 parameter_classification <- function() {
   full_intervals <- get.interval.cols()
   all_intervals <-

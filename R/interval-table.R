@@ -37,8 +37,8 @@ context_auc_basis <- function(dosing, clast_type, auc_type = "last",
 
 # What each AUC root is the basis for, cached because walking the dependency
 # graph for every root is too slow to redo per interval.  Dropped when the
-# registry changes, alongside the classification; the recorded parameter names
-# additionally invalidate it when a registry is restored by assigning a saved
+# registry changes, alongside the classification; the recorded registry
+# additionally invalidates it when a registry is restored by assigning a saved
 # copy, which bypasses add.interval.col().
 auc_basis_families <- function(route = NULL) {
   if (!is.null(route)) {

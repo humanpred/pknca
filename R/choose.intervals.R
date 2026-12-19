@@ -464,6 +464,7 @@ interval_route_for_build <- function(route, time.conc, time_dosing,
         !(route %in% c("iv_bolus", "iv_infusion"))) {
       return(route)
     }
+    # Without recorded dose routes, every dose takes the intravenous `route`
     route.dosing <- rep("intravascular", length(time_dosing))
   }
   gov <- governing_dose_indices(time_dosing, start = start, end = end)
@@ -665,11 +666,12 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'   each interval whose governing infusion lasts at least through the last
 #'   sample in the interval (`time.dosing + duration.dosing >= last sample`)
 #'   uses `"iv_continuous_infusion"` (no `ceoi`).
-#' @param route.dosing Optional character vector of recorded dose routes
-#'   (length 1 or the length of `time.dosing`, `"extravascular"` or
+#' @param route.dosing Optional character (or factor) vector of recorded dose
+#'   routes (length 1 or the length of `time.dosing`, `"extravascular"` or
 #'   `"intravascular"` as recorded by [PKNCAdose()]).  When given, each
 #'   interval's route is resolved from its governing dose's route and duration
-#'   rather than from `route` alone.
+#'   rather than from `route` alone.  When omitted, every dose is taken to
+#'   have the route given by `route`.
 #' @returns A data frame with columns for `start`, `end`, and the parameters to
 #'   calculate.  See [check.interval.specification()] for column definitions.
 #'   The data frame may have zero rows if no intervals could be found.
@@ -713,6 +715,9 @@ choose.auc.intervals <- function(time.conc, time.dosing,
     checkmate::assert_string(impute, na.ok = TRUE)
   }
   checkmate::assert_numeric(duration.dosing, null.ok = TRUE)
+  if (is.factor(route.dosing)) {
+    route.dosing <- as.character(route.dosing)
+  }
   checkmate::assert_character(route.dosing, null.ok = TRUE)
   if (anyNA(time.conc)) {
     rlang::abort("time.conc may not have any NA values", class = "pknca_error_timeconc_na")

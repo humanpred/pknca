@@ -400,16 +400,18 @@ intervals_route_classes <- function(intervals, o_dose, o_conc = NULL) {
         )
       u_g <-
         suppressWarnings(
-          vapply(
-            X = last_times,
+          as.character(mapply(
             FUN = governing_route,
-            route = r_vals[g_idx],
-            duration = d_vals[g_idx],
-            time.dose = dose_time[g_idx],
-            start = start_num[i],
-            end = end_num[i],
-            FUN.VALUE = ""
-          ),
+            last_sample_time = last_times,
+            MoreArgs = list(
+              route = r_vals[g_idx],
+              duration = d_vals[g_idx],
+              time.dose = dose_time[g_idx],
+              start = start_num[i],
+              end = end_num[i]
+            ),
+            USE.NAMES = FALSE
+          )),
           classes = "pknca_warning_multiple_dose_routes"
         )
       row_classes <- unique(c(row_classes, u_g))

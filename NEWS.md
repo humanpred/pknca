@@ -679,15 +679,15 @@ analysis that relied on the generated intervals:
   interval no longer gets an interval that contains a dose that was never
   recorded.  Twice-daily doses ending at 106 hours give 96 to 120 hours rather
   than 106 to 130.
-* `choose.auc.intervals()` gains `route` and `sparse` arguments, and
-  `PKNCAdata()` passes the route recorded with the doses, so an intravenous
-  bolus uses the C0-back-extrapolated family (`c0`, `aucivlast`,
+* `choose.auc.intervals()` gains `route`, `sparse` and `route.dosing`
+  arguments, and `PKNCAdata()` passes the routes recorded with the doses, so
+  an intravenous bolus uses the C0-back-extrapolated family (`c0`, `aucivlast`,
   `aucivinf.obs`, `aucivpext.inf.obs`, `aucivpbext.inf.obs`, `cl.iv.inf.obs`,
   `aucivint.inf.obs`, `cl.ivint.inf.obs`), an infusion keeps the plain family
   plus `ceoi`, and a sparse design imputes `start_conc0` for a single or first
   dose and nothing for later dosing intervals.  A group giving more than one
-  route gives a new `"pknca_warning_multiple_dose_routes"` warning and uses the
-  first dose's route.
+  route gives a new `"pknca_warning_multiple_dose_routes"` warning, and each
+  generated interval uses the route of the dose that governs it.
 * `choose.auc.intervals()` passes `options` to `find.tau()`, so `tau.choices`
   given to `PKNCAdata(options = )` is honored when intervals are chosen.
 * A concentration group with no dose rows gives no intervals with a
