@@ -1259,34 +1259,25 @@ is_nonempty_interval_piece <- function(x) {
 # Merge rows of an interval table that share every non-parameter column
 # (start, end, impute, and any grouping columns) by OR-ing their logical
 # parameter requests.  Rows with different imputation methods for the same
-# (start, end) stay separate.
+# (start, end) stay separate.  Each row takes the long-form row number of the
+# first row with its key, so interval_wider() puts their requests in one row.
 merge_interval_rows <- function(intervals) {
   if (nrow(intervals) < 2L) {
     return(intervals)
   }
-  param_cols <- interval_param_cols(intervals)
-  id_cols <- setdiff(names(intervals), param_cols)
-  extra_cols <- setdiff(id_cols, c("start", "end"))
-  row_keys <- pknca_interval_window_key(intervals, extra_cols)
+  key_cols <- setdiff(names(intervals), interval_param_cols(intervals))
+  row_keys <-
+    pknca_interval_window_key(intervals, setdiff(key_cols, c("start", "end")))
   if (!anyDuplicated(row_keys)) {
     return(intervals)
   }
-  unique_keys <- unique(row_keys)
-  first_idx <- match(unique_keys, row_keys)
-  out <- intervals[first_idx, , drop = FALSE]
-  for (k in seq_along(unique_keys)) {
-    rows_k <- which(row_keys == unique_keys[k])
-    if (length(rows_k) == 1L) {
-      next
-    }
-    for (col in param_cols) {
-      if (is.logical(intervals[[col]])) {
-        out[[col]][k] <- any(intervals[[col]][rows_k], na.rm = TRUE)
-      }
-    }
+  long <- interval_longer(intervals)
+  if (nrow(long) == 0L) {
+    return(intervals[!duplicated(row_keys), , drop = FALSE])
   }
-  rownames(out) <- NULL
-  out
+  first_row <- match(row_keys, row_keys)
+  long[[pknca_interval_row_col]] <- first_row[long[[pknca_interval_row_col]]]
+  interval_wider(unique(long), template = intervals)
 }
 
 # Combine dosing-interval tables (`between`) with segment steady-state and
@@ -1296,7 +1287,8 @@ merge_interval_rows <- function(intervals) {
 # interval in `between` shares (start, end) with a steady-state interval in
 # `chosen`, `chosen` supersedes it in full; any remaining rows with the same
 # row identity (start, end, impute) are merged by OR-ing their parameter
-# requests.
+# requests.  Superseding by window relies on each piece being a whole
+# interval table from pknca_interval_table(), with all of its split rows.
 combine_segment_intervals <- function(between, chosen) {
   between <- Filter(is_nonempty_interval_piece, between)
   chosen <- Filter(is_nonempty_interval_piece, chosen)
