@@ -21,8 +21,8 @@
 #'   unique.
 #' @param .scalar Character vector of argument names in `...` that may be
 #'   recycled from length 1 to the common length; each must name an input.
-#'   Defaults to all argument names in `...`; pass `character()` to require every input to have the
-#'   same length with no recycling.
+#'   Defaults to all argument names in `...`; pass `character()` to require
+#'   every input to have the same length with no recycling.
 #' @param .message Single non-empty character string describing the length
 #'   requirement, shown before the observed lengths on error.
 #' @param .class Non-empty character vector of condition classes for
