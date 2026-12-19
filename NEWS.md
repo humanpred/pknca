@@ -1255,7 +1255,12 @@ analysis that relied on the generated intervals:
   * Every `"common"` tier parameter has a `pptestcd_cdisc` that is a real
     CDISC PKPARMCD code and a `pptest_cdisc` matching its decode text exactly,
     except two that have no CDISC PP parameter code at all (`count_conc` and
-    `cl.int.inf.obs`; see their `add.interval.col()` registrations).  CDISC
+    `cl.int.inf.obs`) and the IV bolus parameters with C0 back-extrapolated
+    that no CDISC code tells apart from their plain counterparts
+    (`aucivlast`, `aucivinf.obs`, `aucivint.inf.obs`, `cl.iv.inf.obs`, and
+    `cl.ivint.inf.obs`); see their `add.interval.col()` registrations.  The
+    percent back-extrapolated `aucivpbext.inf.obs` and `aucivpbext.inf.pred`
+    are `AUCPBEO` and `AUCPBEP`.  CDISC
     has one "AUC from T1 to T2" code regardless of the extrapolation basis, and
     no code for a sparsely estimated AUClast, so those parameters share a code
     and `PPANMETH` records the method.  Every registered `pptestcd_cdisc` is at
