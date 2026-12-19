@@ -703,6 +703,7 @@ print.be_design <- function(x, ...) {
       # Also for one sequence, where period within sequence is the period
       .logval ~ .subject + .period
     }
+  arm <- .be_set_factor_contrasts(arm, include_subject = TRUE)
   fit <- stats::lm(fit_formula, data = arm)
   df <- fit$df.residual
   if (df < 1) {
@@ -883,7 +884,8 @@ be_within_var <- function(data, value, subject, period, treatment, reference_val
 # varIdent).  Returns the within-subject variances for the reference and the
 # single test formulation.  nlme is a hard dependency of PKNCA (in Imports).
 .be_within_var_mixed <- function(work, reference_value, test_levels) {
-  work$.trt <- factor(work$.trt)
+  work$.trt <- .be_trt_factor(work$.trt, reference_value, drop = TRUE)
+  work <- .be_set_factor_contrasts(work)
   model <-
     nlme::lme(
       .logval ~ .trt + .period,
@@ -1449,15 +1451,189 @@ print.be_within_var <- function(x, ...) {
   invisible(df)
 }
 
+# Build a treatment factor with `reference_value` as its first level and
+# explicit treatment contrasts so model fits do not depend on
+# `options("contrasts")`.  Converting through `as.character()` preserves
+# numeric-looking levels (such as "0" and "1").  When `drop` is FALSE and `x`
+# is already a factor, its existing levels are kept.  `contrasts = FALSE`
+# leaves the contrasts unset, for the data that `be_dataset()` returns; the
+# fitting paths set them.
+.be_trt_factor <- function(x, reference_value, drop = FALSE,
+                           contrasts = TRUE) {
+  ref <- as.character(reference_value)
+  x_chr <- as.character(x)
+  out <-
+    if (!drop && is.factor(x)) {
+      stats::relevel(factor(x_chr, levels = levels(x)), ref = ref)
+    } else {
+      stats::relevel(factor(x_chr), ref = ref)
+    }
+  if (contrasts && nlevels(out) >= 2) {
+    stats::contrasts(out) <- stats::contr.treatment
+  }
+  out
+}
+
+# Set explicit treatment contrasts on unordered modeling factor columns in
+# `data` (`.trt`, `.sequence`, `.period`, unordered `.cov_*` columns without
+# explicit contrasts, and `.subject` when `include_subject` is TRUE) so model
+# fits and numerical optimizers do not depend on `options("contrasts")`.
+.be_set_factor_contrasts <- function(data, include_subject = FALSE) {
+  design_cols <- c(
+    ".trt", ".sequence", ".period",
+    if (include_subject) ".subject"
+  )
+  cov_cols <- grep("^\\.cov_", names(data), value = TRUE)
+  for (nm in intersect(c(design_cols, cov_cols), names(data))) {
+    col <- data[[nm]]
+    if (!is.factor(col) || is.ordered(col) || nlevels(col) < 2) {
+      next
+    }
+    if (nm %in% design_cols || is.null(attr(col, "contrasts"))) {
+      stats::contrasts(data[[nm]]) <- stats::contr.treatment
+    }
+  }
+  data
+}
+
+# Prepare `ds_ep` for fitting or extraction by ensuring `.trt` (reference
+# level first) and the other unordered modeling factors carry explicit
+# treatment contrasts.  Unused levels of `.sequence` and `.period` are dropped
+# first so model frames do not drop their contrasts.
+.be_prepare_model_data <- function(ds_ep) {
+  if (".trt" %in% names(ds_ep) && nlevels(ds_ep$.trt) >= 1) {
+    ds_ep$.trt <- .be_trt_factor(ds_ep$.trt, levels(ds_ep$.trt)[1])
+  }
+  for (nm in intersect(c(".sequence", ".period"), names(ds_ep))) {
+    if (is.factor(ds_ep[[nm]])) {
+      ds_ep[[nm]] <- droplevels(ds_ep[[nm]])
+    }
+  }
+  .be_set_factor_contrasts(ds_ep)
+}
+
+# Contrast vector for `test_level` minus `reference_value` in the columns of
+# the fixed-effects design matrix defined by `terms_obj` and `data`, built
+# from two model-matrix rows that differ only in `.trt` rather than by
+# pasting coefficient names.
+.be_trt_contrast_vec <- function(terms_obj, data, test_level, reference_value,
+                                 contrasts_arg = NULL, xlev = NULL) {
+  ref <- as.character(reference_value)
+  test <- as.character(test_level)
+  if (nrow(data) == 0L || !(".trt" %in% names(data))) {
+    rlang::abort(
+      paste(
+        "Cannot build a treatment contrast vector without a non-empty model",
+        "frame containing `.trt`."
+      ),
+      class = "pknca_error_be_trt_not_estimable"
+    )
+  }
+  trt_levels <-
+    if (!is.null(xlev) && ".trt" %in% names(xlev)) {
+      xlev[[".trt"]]
+    } else {
+      levels(data$.trt)
+    }
+  if (!(ref %in% trt_levels) || !(test %in% trt_levels)) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "Cannot build treatment contrast '%s' versus '%s':",
+          "level not present in the model."
+        ),
+        test, ref
+      ),
+      class = "pknca_error_be_trt_not_estimable"
+    )
+  }
+  nd <- data[c(1L, 1L), , drop = FALSE]
+  nd$.trt <- factor(c(ref, test), levels = trt_levels)
+  if (!is.null(attr(data$.trt, "contrasts"))) {
+    stats::contrasts(nd$.trt) <- attr(data$.trt, "contrasts")
+  }
+  mm <- stats::model.matrix(
+    stats::delete.response(terms_obj),
+    data = nd,
+    contrasts.arg = contrasts_arg,
+    xlev = xlev
+  )
+  drop(mm[2L, , drop = FALSE] - mm[1L, , drop = FALSE])
+}
+
+# TRUE when contrast vector `cvec` lies in the row space of design matrix `X`
+# (i.e. is estimable) given the full-rank column indices `keep`.
+.be_contrast_estimable <- function(X, cvec, keep) {
+  p <- ncol(X)
+  if (length(keep) == p) {
+    return(TRUE)
+  }
+  if (length(keep) == 0L) {
+    return(all(cvec == 0))
+  }
+  drop_idx <- setdiff(seq_len(p), keep)
+  coef_drop <- qr.coef(
+    qr(X[, keep, drop = FALSE]),
+    X[, drop_idx, drop = FALSE]
+  )
+  diff_val <- cvec[drop_idx] - drop(crossprod(coef_drop, cvec[keep]))
+  # Scaled by the design so that a large-valued covariate column does not
+  # turn the least-squares rounding error into a false "not estimable"
+  tol <- 1e-10 * max(1, max(abs(cvec))) * max(1, max(abs(X[, keep])))
+  all(is.finite(diff_val)) && max(abs(diff_val)) <= tol
+}
+
+# Extract the log-scale treatment contrast (`test_level` minus
+# `reference_value`), its variance, standard error, and degrees of freedom
+# from a fitted `lm` model using a contrast vector applied to `coef()` and
+# `vcov()`.
+.be_trt_contrast <- function(model, test_level, reference_value) {
+  mf <- stats::model.frame(model)
+  cvec <- .be_trt_contrast_vec(
+    stats::terms(model),
+    data = mf,
+    test_level = test_level,
+    reference_value = reference_value,
+    contrasts_arg = model$contrasts,
+    xlev = model$xlevels
+  )
+  X <- stats::model.matrix(model)
+  beta <- stats::coef(model)
+  keep <- which(!is.na(beta))
+  if (!.be_contrast_estimable(X, cvec, keep)) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "The effect of treatment '%s' is not estimable;",
+          "it is aliased with a design term or covariate."
+        ),
+        as.character(test_level)
+      ),
+      class = "pknca_error_be_trt_not_estimable"
+    )
+  }
+  c_keep <- cvec[keep]
+  vc <- stats::vcov(model)[keep, keep, drop = FALSE]
+  est <- sum(c_keep * beta[keep])
+  var <- drop(crossprod(c_keep, vc %*% c_keep))
+  list(
+    estimate = est,
+    variance = var,
+    se = sqrt(var),
+    df = model$df.residual
+  )
+}
+
 # Fixed-effects ANOVA average-BE estimate (Method A): subject as a fixed effect,
 # reproducing replicateBE::method.A's geometric mean ratio and CI.  A parallel
 # design has one observation per subject, so subject would be aliased with
 # treatment; there the model is treatment (plus covariates) alone.
 .be_anova_est <- function(work, reference_value, test_level, alpha) {
   w <- work[work$.trt %in% c(reference_value, test_level), , drop = FALSE]
-  w$.trt <- stats::relevel(factor(w$.trt), ref = reference_value)
+  w$.trt <- .be_trt_factor(w$.trt, reference_value, drop = TRUE)
   w$.subject <- droplevels(w$.subject)
   w$.period <- droplevels(w$.period)
+  w <- .be_set_factor_contrasts(w, include_subject = TRUE)
   design_terms <-
     if (.be_is_parallel(w)) {
       ".trt"
@@ -1479,20 +1655,10 @@ print.be_within_var <- function(x, ...) {
   }
   fit_formula <- stats::reformulate(c(design_terms, covariate_terms), response = ".logval")
   model <- stats::lm(fit_formula, data = w)
-  cf <- summary(model)$coefficients
-  term <- paste0(".trt", test_level)
-  if (!(term %in% rownames(cf))) {
-    rlang::abort(
-      sprintf(
-        "The effect of treatment '%s' is not estimable; it is aliased with a design term or covariate.",
-        test_level
-      ),
-      class = "pknca_error_be_trt_not_estimable"
-    )
-  }
-  est <- cf[term, "Estimate"]
-  se <- cf[term, "Std. Error"]
-  df <- model$df.residual
+  ctr <- .be_trt_contrast(model, test_level, reference_value)
+  est <- ctr$estimate
+  se <- ctr$se
+  df <- ctr$df
   .be_check_contrast_df(df, test_level, reference_value, "fixed-effects ANOVA")
   ci <- exp(est + c(-1, 1) * stats::qt(1 - alpha / 2, df) * se) * 100
   list(
@@ -1667,7 +1833,9 @@ be_dataset.default <- function(object, reference_col, reference_value,
   data$.sequence <-
     if (!is.na(sequence)) factor(as.character(data[[sequence]])) else factor(rep(NA_character_, nrow(data)))
   data$.period <- factor(as.character(data[[period]]))
-  data$.trt <- stats::relevel(factor(as.character(data[[reference_col]])), ref = reference_value)
+  data$.trt <- .be_trt_factor(
+    data[[reference_col]], reference_value, drop = TRUE, contrasts = FALSE
+  )
   data$.logval <- log(data[[value_col]])
   data$.units <- if (!is.na(unit_col)) as.character(data[[unit_col]]) else NA_character_
 
@@ -1977,10 +2145,10 @@ print.be_dataset <- function(x, ...) {
 #' @param ds_ep The standardized single-endpoint data.frame from [be_dataset()]
 #'   (`be_dataset(...)$data` filtered to one endpoint).
 #' @param model_type One of `"lmer"`, `"nlme"`, `"anova"`, `"isc"` (the FDA
-#'   path: `"anova"` for the geometric means plus, for a replicate design, the
-#'   FDA mixed-effects model for the ratio), or `"gls"` (generalized least
-#'   squares with treatment-specific residual variances, for parallel
-#'   designs).
+#'   path: for a replicate design, the FDA mixed-effects model for the unscaled
+#'   ratio; arm geometric means come from `"lmer"` for repeated subjects via
+#'   [be_extract_param()]), or `"gls"` (generalized least squares with
+#'   treatment-specific residual variances, for parallel designs).
 #' @param scaling Logical; whether reference scaling is needed (controls whether
 #'   the within-formulation variances are estimated).
 #' @returns An object of class `be_fit`: a list with `model_type`, the fitted
@@ -2001,6 +2169,7 @@ be_fit_model_single <- function(ds_ep, model_type = c("lmer", "nlme", "anova", "
     class = "pknca_error_be_scaling_invalid"
   )
   .be_check_endpoint_estimable(ds_ep)
+  ds_ep <- .be_prepare_model_data(ds_ep)
   fit <-
     switch(
       model_type,
@@ -2034,9 +2203,15 @@ be_fit_model_single <- function(ds_ep, model_type = c("lmer", "nlme", "anova", "
   )
 }
 
+# Wrapper around requireNamespace() so tests can simulate missing Suggested
+# packages without mocking base::requireNamespace().
+.be_has_package <- function(pkg) {
+  requireNamespace(pkg, quietly = TRUE)
+}
+
 # Internal fitter dispatched by be_fit_model_single().
 be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
-  if (!requireNamespace("lme4", quietly = TRUE) || !requireNamespace("lmerTest", quietly = TRUE)) {
+  if (!.be_has_package("lme4") || !.be_has_package("lmerTest")) {
     rlang::abort(
       "The 'lme4' and 'lmerTest' packages are required for model_type = 'lmer'; install them with install.packages(c('lme4', 'lmerTest')).",
       class = "pknca_error_be_missing_lme4"
@@ -2073,11 +2248,11 @@ be_fit_model_anova <- function(ds_ep, scaling = TRUE) {
   c(list(model = model), .be_fit_within(ds_ep, scaling))
 }
 
-# Internal fitter dispatched by be_fit_model_single().  The fixed-effects ANOVA
-# gives the geometric means; for a replicate design the FDA mixed model (see
-# .be_fda_mixed()) gives the unscaled ratio, and a design without a replicated
-# formulation keeps the ANOVA ratio.  An error from the mixed model is kept as
-# `fda$error` and raised only by a decision that needs the unscaled ratio.
+# Internal fitter dispatched by be_fit_model_single().  For a replicate design
+# the FDA mixed model (see .be_fda_mixed()) gives the unscaled ratio, and a
+# design without a replicated formulation keeps the ANOVA ratio.  An error from
+# the mixed model is kept as `fda$error` and raised only by a decision that
+# needs the unscaled ratio.
 be_fit_model_isc <- function(ds_ep, scaling = TRUE) {
   fit <- be_fit_model_anova(ds_ep, scaling = scaling)
   if (any(duplicated(paste(ds_ep$.subject, ds_ep$.trt)))) {
@@ -2154,7 +2329,11 @@ be_fit_model_gls <- function(ds_ep) {
 #' (ISC) point estimate and the FDA within-formulation standard deviations, then
 #' dispatches on the model type to extract the model-based geometric means, the
 #' geometric mean ratio and its confidence interval, and the model's
-#' within-formulation standard deviations.
+#' within-formulation standard deviations.  For `"anova"` and `"isc"` in
+#' designs with repeated subjects, arm geometric means and their confidence
+#' intervals are extracted from the `"lmer"` mixed model (requiring `lme4`,
+#' `lmerTest`, and `emmeans`), while parallel designs use the subject-free `lm`
+#' fit.
 #'
 #' @param fit A `be_fit` object from [be_fit_model_single()].
 #' @param ds_ep The standardized single-endpoint data.frame from [be_dataset()].
@@ -2169,16 +2348,26 @@ be_fit_model_gls <- function(ds_ep) {
 #' @family Bioequivalence
 #' @export
 be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
+  .be_extract_param(fit, ds_ep, alpha = alpha)
+}
+
+# Internal implementation of be_extract_param(); accepts an optional per-call
+# `lmer_cache` environment created by be_compare() so lmer is fit once per
+# endpoint across regulators.
+.be_extract_param <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
+  ds_ep <- .be_prepare_model_data(ds_ep)
   reference_value <- levels(ds_ep$.trt)[1]
   test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
   model_part <-
     switch(
       fit$model_type,
-      lmer = be_extract_param_lmer(fit, alpha),
+      lmer = .be_lmer_part_cached(fit, ds_ep, alpha, lmer_cache = lmer_cache),
       nlme = be_extract_param_nlme(fit, alpha),
       gls = be_extract_param_gls(fit, ds_ep, alpha),
-      anova = be_extract_param_anova(fit, ds_ep, alpha),
-      isc = be_extract_param_isc(fit, ds_ep, alpha)
+      anova = be_extract_param_anova(
+        fit, ds_ep, alpha, lmer_cache = lmer_cache
+      ),
+      isc = be_extract_param_isc(fit, ds_ep, alpha, lmer_cache = lmer_cache)
     )
   # Within-formulation variances: from the ANOVA fits (lmer/anova) or the
   # varIdent model (nlme); none for gls (parallel).
@@ -2241,6 +2430,15 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
   as.numeric(lev == test_level) - as.numeric(lev == reference_value)
 }
 
+# Muffle base R's model.frame.default() warning when emmeans passes `xlev` on
+# a data frame whose factors carry explicit contrasts (emmeans reapplies the
+# model's own contrasts on the next step).
+.be_muffle_contrasts_dropped <- function(w) {
+  if (startsWith(conditionMessage(w), "contrasts dropped from factor ")) {
+    invokeRestart("muffleWarning")
+  }
+}
+
 # Shared emmeans extraction for the lmer, nlme, and gls model types.  Returns
 # the reference geometric mean (with confidence interval) and, per test level,
 # the test geometric mean (with confidence interval) and the geometric mean
@@ -2254,7 +2452,10 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
   if (!is.null(lmer_df)) emm_args$lmer.df <- lmer_df
   if (!is.null(data)) emm_args$data <- data
   if (!is.null(emm_mode)) emm_args$mode <- emm_mode
-  emm <- do.call(emmeans::emmeans, emm_args)
+  emm <- withCallingHandlers(
+    do.call(emmeans::emmeans, emm_args),
+    warning = .be_muffle_contrasts_dropped
+  )
   arm <- .be_arm_gm_from_emm(emm, alpha)
   ctr_coef <-
     stats::setNames(
@@ -2286,7 +2487,7 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
 
 # Error unless emmeans (Suggests) is installed; the class names the model type.
 .be_require_emmeans <- function(model_type) {
-  if (!requireNamespace("emmeans", quietly = TRUE)) {
+  if (!.be_has_package("emmeans")) {
     rlang::abort(
       "The 'emmeans' package is required to extract bioequivalence parameters; install it with install.packages('emmeans').",
       class = paste0("pknca_error_be_", model_type, "_missing_emmeans")
@@ -2348,20 +2549,120 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
                    emm_mode = "satterthwaite")
 }
 
-# Internal extractor dispatched by be_extract_param().
-be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10) {
+# Stable non-empty key for one endpoint's lmer cache entry in be_compare().
+.be_lmer_cache_key <- function(ds_ep) {
+  paste0("ep:", paste(unique(as.character(ds_ep$PPTESTCD)), collapse = "\r"))
+}
+
+# Fit the lmer model for one endpoint, reusing a cached fit inside be_compare()
+# when `lmer_cache` is an environment.  Within-formulation variances are
+# computed lazily when a scaling framework needs them.
+.be_lmer_fit_cached <- function(ds_ep, scaling = TRUE, lmer_cache = NULL) {
+  if (!is.environment(lmer_cache)) {
+    return(be_fit_model_single(ds_ep, "lmer", scaling = scaling))
+  }
+  key <- .be_lmer_cache_key(ds_ep)
+  if (!exists(key, envir = lmer_cache, inherits = FALSE)) {
+    fit <- be_fit_model_single(ds_ep, "lmer", scaling = scaling)
+    entry <- list(fit = fit, has_scaling = isTRUE(scaling), lmer_part = NULL)
+    assign(key, entry, envir = lmer_cache)
+    return(fit)
+  }
+  entry <- get(key, envir = lmer_cache, inherits = FALSE)
+  fit <- entry$fit
+  if (isTRUE(scaling) && !entry$has_scaling) {
+    within <- .be_fit_within(.be_prepare_model_data(ds_ep), scaling = TRUE)
+    fit$ref_var <- within$ref_var
+    fit$test_var <- within$test_var
+    entry$fit <- fit
+    entry$has_scaling <- TRUE
+    assign(key, entry, envir = lmer_cache)
+  } else if (!isTRUE(scaling) && entry$has_scaling) {
+    within <- .be_fit_within(ds_ep, scaling = FALSE)
+    fit$ref_var <- within$ref_var
+    fit$test_var <- within$test_var
+  }
+  fit
+}
+
+# Extract emmeans parameters from an lmer fit, reusing the cached extraction
+# inside be_compare() when `lmer_cache` is an environment while keeping the
+# call's own within-formulation variances.
+.be_lmer_part_cached <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
+  if (!is.environment(lmer_cache)) {
+    return(be_extract_param_lmer(fit, alpha))
+  }
+  key <- .be_lmer_cache_key(ds_ep)
+  entry <-
+    if (exists(key, envir = lmer_cache, inherits = FALSE)) {
+      get(key, envir = lmer_cache, inherits = FALSE)
+    } else {
+      NULL
+    }
+  if (!is.null(entry) && !is.null(entry$lmer_part)) {
+    part <- entry$lmer_part
+    part$within <- list(ref_var = fit$ref_var, test_var = fit$test_var)
+    return(part)
+  }
+  part <- be_extract_param_lmer(fit, alpha)
+  if (!is.null(entry)) {
+    entry$lmer_part <- part
+    assign(key, entry, envir = lmer_cache)
+  }
+  part
+}
+
+# Internal extractor dispatched by be_extract_param().  For repeated-measures
+# designs, arm geometric means and their CIs come from the lmer mixed model
+# (subject as random effect), fit once per endpoint per be_assess() call and
+# once per endpoint across all regulators in be_compare() (via `lmer_cache`);
+# parallel designs keep the subject-free lm fit.  The GMR and CI come from
+# the intra-subject ANOVA contrast and are estimated first so a contrast
+# without degrees of freedom stops before the geometric means.
+be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10,
+                                   lmer_cache = NULL) {
   reference_value <- levels(ds_ep$.trt)[1]
   test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
-  # The geometric mean ratio and CI come from the intra-subject ANOVA contrast;
-  # they are estimated first so that a contrast without degrees of freedom
-  # stops before the geometric means.  The geometric means (with confidence
-  # intervals) come from the fixed-effects model of all formulations, which has
-  # at least the degrees of freedom of each contrast.
-  ests <- lapply(stats::setNames(test_levels, test_levels), .be_anova_est,
-                 work = ds_ep, reference_value = reference_value, alpha = alpha)
+  ests <- lapply(
+    stats::setNames(test_levels, test_levels), .be_anova_est,
+    work = ds_ep, reference_value = reference_value, alpha = alpha
+  )
+  if (!.be_is_parallel(ds_ep)) {
+    lmer_fit <- .be_lmer_fit_cached(
+      ds_ep, scaling = FALSE, lmer_cache = lmer_cache
+    )
+    lmer_part <- .be_lmer_part_cached(
+      lmer_fit, ds_ep, alpha, lmer_cache = lmer_cache
+    )
+    contrasts <- list()
+    for (tl in test_levels) {
+      est <- ests[[tl]]
+      lm_c <- lmer_part$contrasts[[tl]]
+      contrasts[[tl]] <- list(
+        gm_test = lm_c$gm_test,
+        gm_test_lower = lm_c$gm_test_lower,
+        gm_test_upper = lm_c$gm_test_upper,
+        gmr_percent = est$gmr_percent,
+        ci_lower = est$ci_lower,
+        ci_upper = est$ci_upper,
+        df = est$df
+      )
+    }
+    return(list(
+      gm_reference = lmer_part$gm_reference,
+      gm_reference_lower = lmer_part$gm_reference_lower,
+      gm_reference_upper = lmer_part$gm_reference_upper,
+      contrasts = contrasts,
+      within = list(ref_var = fit$ref_var, test_var = fit$test_var)
+    ))
+  }
   arm <-
-    if (requireNamespace("emmeans", quietly = TRUE)) {
-      .be_arm_gm_from_emm(emmeans::emmeans(fit$model, specs = ".trt"), alpha)
+    if (.be_has_package("emmeans")) {
+      emm <- withCallingHandlers(
+        emmeans::emmeans(fit$model, specs = ".trt"),
+        warning = .be_muffle_contrasts_dropped
+      )
+      .be_arm_gm_from_emm(emm, alpha)
     } else {
       list()
     }
@@ -2383,12 +2684,13 @@ be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10) {
   )
 }
 
-# Internal extractor dispatched by be_extract_param().  The geometric means
-# come from the fixed-effects ANOVA; the ratio, its confidence interval, and
-# its degrees of freedom come from the FDA mixed model when it was fit, and are
-# missing, with the model's error message, when it failed.
-be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10) {
-  part <- be_extract_param_anova(fit, ds_ep, alpha)
+# Internal extractor dispatched by be_extract_param().  Arm geometric means
+# come from be_extract_param_anova() (the lmer fit for repeated subjects, lm
+# for parallel); the ratio, its confidence interval, and its degrees of freedom
+# come from the FDA mixed model when it was fit, and are missing, with the
+# model's error message, when it failed.
+be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
+  part <- be_extract_param_anova(fit, ds_ep, alpha, lmer_cache = lmer_cache)
   if (is.null(fit$fda)) {
     return(part)
   }
@@ -2570,6 +2872,27 @@ be_fit_models <- function(object, reference_col, reference_value,
                           subject = NULL, sequence = NULL, period = NULL, design = NULL,
                           covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
                           widen_default = TRUE) {
+  .be_fit_models(
+    object = object, reference_col = reference_col,
+    reference_value = reference_value, endpoints = endpoints,
+    regulator = regulator, model_type = model_type, alpha = alpha,
+    subject = subject, sequence = sequence, period = period, design = design,
+    covariates = covariates, heteroscedastic = heteroscedastic,
+    widen_endpoints = widen_endpoints, widen_default = widen_default
+  )
+}
+
+# Internal implementation of be_fit_models(); accepts an optional per-call
+# `lmer_cache` environment created by be_compare().
+.be_fit_models <- function(object, reference_col, reference_value,
+                           endpoints = c(
+                             "cmax", "aucinf.obs", "aucinf.pred", "auclast"
+                           ),
+                           regulator = "ABE", model_type = NULL, alpha = 0.10,
+                           subject = NULL, sequence = NULL, period = NULL,
+                           design = NULL, covariates = NULL,
+                           heteroscedastic = FALSE, widen_endpoints = NULL,
+                           widen_default = TRUE, lmer_cache = NULL) {
   assert_numeric_between(alpha, lower = 0, upper = 1)
   checkmate::assert_flag(heteroscedastic)
   reg <- be_regulator(regulator)
@@ -2603,12 +2926,23 @@ be_fit_models <- function(object, reference_col, reference_value,
   }
 
   params <- list()
+  ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
+  ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   for (ep in ds$endpoints) {
     ds_ep <- ds$data[!is.na(ds$data$PPTESTCD) & ds$data$PPTESTCD == ep, , drop = FALSE]
     .be_check_endpoint_estimable(ds_ep)
     .be_check_endpoint_repeated(ds_ep, model_type, ep)
-    fit <- be_fit_model_single(ds_ep, model_type, scaling = reg$scaling != "none")
-    p <- be_extract_param(fit, ds_ep, alpha)
+    ep_repeated[[ep]] <- !.be_is_parallel(ds_ep)
+    fit <-
+      if (identical(model_type, "lmer")) {
+        .be_lmer_fit_cached(
+          ds_ep, scaling = reg$scaling != "none", lmer_cache = lmer_cache
+        )
+      } else {
+        be_fit_model_single(ds_ep, model_type, scaling = reg$scaling != "none")
+      }
+    ep_fda[[ep]] <- !is.null(fit$fda)
+    p <- .be_extract_param(fit, ds_ep, alpha, lmer_cache = lmer_cache)
     p$endpoint <- ep
     params[[length(params) + 1]] <- p
   }
@@ -2618,7 +2952,11 @@ be_fit_models <- function(object, reference_col, reference_value,
   )
   caption <- .be_caption(
     reg, model_type, alpha, ds$columns$covariates,
-    endpoint_rules = .be_endpoint_rules(ds$endpoints, reg, widen_endpoints, widen_default)
+    endpoint_rules = .be_endpoint_rules(
+      ds$endpoints, reg, widen_endpoints, widen_default
+    ),
+    repeated = ep_repeated,
+    has_fda = ep_fda
   )
   .be_table_finish(tbl, ds, caption = caption)
 }
@@ -2701,17 +3039,52 @@ be_fit_models <- function(object, reference_col, reference_value,
   )
 }
 
+# Describe a model choice that may vary across endpoints.  `flag` is a logical
+# vector (named by endpoint when several endpoints are assessed).  When every
+# endpoint agrees, return `true_desc` or `false_desc`; when endpoints differ,
+# name which endpoints use each model (or qualify with `qualifier` if unnamed).
+.be_endpoint_model_desc <- function(flag, true_desc, false_desc, qualifier) {
+  if (length(flag) > 0 && all(flag)) {
+    return(true_desc)
+  }
+  if (!any(flag)) {
+    return(false_desc)
+  }
+  nms <- names(flag)
+  if (!is.null(nms) && length(nms) == length(flag) &&
+      !anyNA(nms) && all(nzchar(nms))) {
+    return(sprintf(
+      "%s for %s and %s for %s",
+      true_desc, paste(nms[flag], collapse = ", "),
+      false_desc, paste(nms[!flag], collapse = ", ")
+    ))
+  }
+  sprintf("%s %s and %s otherwise", true_desc, qualifier, false_desc)
+}
+
 # A methods caption documenting the model, any covariates, the regulatory
 # decision rule (or that no decision was applied), and its source guidance.
 # `endpoint_rules` (from .be_endpoint_rules()) names the endpoints under each
-# rule of an expanding-limits framework.
-.be_caption <- function(reg, model_type, alpha, covariates = character(), n_boot = NA_integer_,
-                        endpoint_rules = NULL) {
+# rule of an expanding-limits framework.  `repeated` and `has_fda` are logical
+# scalars or endpoint-named logical vectors indicating which endpoints have
+# repeated subjects and which use the FDA mixed-effects model.
+.be_caption <- function(reg, model_type, alpha, covariates = character(),
+                        n_boot = NA_integer_, endpoint_rules = NULL,
+                        repeated = FALSE, has_fda = FALSE) {
   ci <- sprintf("%g%% CI", 100 * (1 - alpha))
+  lmer_desc <- paste(
+    "a mixed-effects model",
+    "(lmerTest::lmer, Satterthwaite degrees of freedom)"
+  )
+  fda_desc <- paste(
+    "the FDA mixed-effects model",
+    "(treatment-specific between- and within-subject variances,",
+    "REML, Satterthwaite degrees of freedom)"
+  )
   model_desc <-
     switch(
       model_type,
-      lmer = "a mixed-effects model (lmerTest::lmer, Satterthwaite degrees of freedom)",
+      lmer = lmer_desc,
       nlme = "a mixed-effects model with treatment-specific residual variances (nlme::lme)",
       gls = "a generalized least-squares model with treatment-specific residual variances (nlme::gls, Satterthwaite degrees of freedom from emmeans)",
       anova = ,
@@ -2728,22 +3101,72 @@ be_fit_models <- function(object, reference_col, reference_value,
         ci, model_desc
       )
     } else if (identical(reg$est_method, "isc")) {
+      arm_desc <-
+        if (model_type %in% c("anova", "isc")) {
+          .be_endpoint_model_desc(
+            repeated, lmer_desc, model_desc,
+            "for endpoints with repeated subjects"
+          )
+        } else {
+          model_desc
+        }
       unscaled_desc <-
         if (identical(model_type, "isc")) {
-          "the FDA mixed-effects model (treatment-specific between- and within-subject variances, REML, Satterthwaite degrees of freedom)"
+          .be_endpoint_model_desc(
+            has_fda, fda_desc, model_desc,
+            "for endpoints with replicated treatments"
+          )
         } else {
           model_desc
         }
       sprintf(
         paste(
           "Geometric means (with %s) are least-squares means from %s.",
-          "The reference-scaled criterion uses intra-subject contrasts, and the unscaled",
-          "80.00-125.00%% criterion uses %s; the ratio and %s shown are the ones the decision used.",
-          "n counts the subjects behind the ratio shown: for the intra-subject contrasts, those with every",
-          "test and reference administration their sequence calls for; for the model, every subject with",
-          "the test or the reference formulation."
+          "The reference-scaled criterion uses intra-subject contrasts,",
+          "and the unscaled 80.00-125.00%% criterion uses %s;",
+          "the ratio and %s shown are the ones the decision used",
+          "(so gm_test / gm_reference equals gmr_percent / 100 only",
+          "for complete balanced data).",
+          "n counts the subjects behind the ratio shown: for the",
+          "intra-subject contrasts, those with every test and reference",
+          "administration their sequence calls for; for the model,",
+          "every subject with the test or the reference formulation."
         ),
-        ci, model_desc, unscaled_desc, ci
+        ci, arm_desc, unscaled_desc, ci
+      )
+    } else if (model_type %in% c("anova", "isc") && any(repeated)) {
+      arm_desc <- .be_endpoint_model_desc(
+        repeated, lmer_desc, model_desc,
+        "for endpoints with repeated subjects"
+      )
+      ratio_desc <-
+        if (identical(model_type, "isc")) {
+          .be_endpoint_model_desc(
+            has_fda, fda_desc, model_desc,
+            "for endpoints with replicated treatments"
+          )
+        } else {
+          model_desc
+        }
+      ratio_note <-
+        if (all(repeated)) {
+          paste(
+            "(so gm_test / gm_reference equals gmr_percent / 100 only",
+            "for complete balanced data)."
+          )
+        } else {
+          paste(
+            "(for endpoints whose arm means and ratio come from different",
+            "models, gm_test / gm_reference equals gmr_percent / 100 only",
+            "for complete balanced data)."
+          )
+        }
+      sprintf(
+        paste(
+          "Geometric means (with %s) are least-squares means from %s;",
+          "the geometric mean ratio and its %s come from %s %s"
+        ),
+        ci, arm_desc, ci, ratio_desc, ratio_note
       )
     } else {
       sprintf(
@@ -3004,8 +3427,13 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   `design`, `units` (the endpoint's measurement units; the column
 #'   is omitted with a warning when units are not provided), the reference and
 #'   test geometric means with their 90% confidence intervals on the measurement
-#'   scale (`gm_reference`, `gm_reference_lower`, `gm_reference_upper`, `gm_test`,
-#'   `gm_test_lower`, `gm_test_upper`), `gmr_percent`, `ci_lower`, `ci_upper`,
+#'   scale (`gm_reference`, `gm_reference_lower`, `gm_reference_upper`,
+#'   `gm_test`, `gm_test_lower`, `gm_test_upper`; for `model_type = "anova"`
+#'   and `"isc"` in designs with repeated subjects these come from the `"lmer"`
+#'   mixed model with subject as a random effect, requiring `lme4`, `lmerTest`,
+#'   and `emmeans`, so `gm_test / gm_reference` equals `gmr_percent / 100` only
+#'   for complete balanced data, while parallel designs keep the subject-free
+#'   `lm` fit), `gmr_percent`, `ci_lower`, `ci_upper`,
 #'   `cvwr_percent`, `cvwt_percent`, `swr`, `rule`, `limit_lower`,
 #'   `limit_upper`, `criterion`, `regulator`, `model_type`, and `pass`.  `rule`
 #'   names the criterion the row's decision used: `"ABE"` (the confidence
@@ -3052,12 +3480,13 @@ be_assess.default <- function(object, reference_col, reference_value,
                               subject = NULL, sequence = NULL, period = NULL, design = NULL,
                               covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
                               widen_default = TRUE, ...) {
-  out <- be_fit_models(
+  dots <- list(...)
+  out <- .be_fit_models(
     object, reference_col = reference_col, reference_value = reference_value,
     endpoints = endpoints, regulator = regulator, model_type = model_type, alpha = alpha,
     subject = subject, sequence = sequence, period = period, design = design,
     covariates = covariates, heteroscedastic = heteroscedastic, widen_endpoints = widen_endpoints,
-    widen_default = widen_default
+    widen_default = widen_default, lmer_cache = dots[[".lmer_cache"]]
   )
   .be_assess_object(out, alpha)
 }
@@ -3202,6 +3631,7 @@ be_compare <- function(object, reference_col, reference_value,
   .be_check_widening(widen_endpoints, widen_default, ds$endpoints)
   results <- list()
   failures <- list()
+  lmer_cache <- new.env(parent = emptyenv())
   held_warnings <- pknca_regimen_warning_collector()
   keep_warning <- purrr::partial(
     .be_collect_collapsed_warning,
@@ -3222,7 +3652,8 @@ be_compare <- function(object, reference_col, reference_value,
           design = design, covariates = covariates,
           heteroscedastic = heteroscedastic,
           widen_endpoints = if (abel) widen_endpoints,
-          widen_default = if (abel) widen_default else TRUE
+          widen_default = if (abel) widen_default else TRUE,
+          .lmer_cache = lmer_cache
         ),
         silent = TRUE
       )

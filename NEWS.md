@@ -1401,8 +1401,15 @@ analysis that relied on the generated intervals:
   `be_regulator()`, and `be_expand_limits()` are also exported.  All regulatory
   constants and criteria are internalized, so no additional packages are
   required beyond `lme4`/`lmerTest`/`emmeans` (suggested) for the average-BE
-  model.  See the new `vignette("v50-bioequivalence")`.  Based on work by
-  @Sang-j111 (#490)
+  model.  Model fits set explicit treatment contrasts on their factors and
+  extract treatment effects by contrast vector, so results do not depend on
+  `options("contrasts")` or treatment level names.  For `model_type = "anova"`
+  and `"isc"` with repeated subjects, arm geometric means and their confidence
+  intervals come from the `"lmer"` mixed model (requiring `lme4`, `lmerTest`,
+  and `emmeans`; a mixed model that cannot be fitted stops with
+  `pknca_error_be_lmer_failed`, and `lme4`'s singular-fit messages can appear),
+  while parallel designs keep the subject-free `lm` fit.  See the new
+  `vignette("v50-bioequivalence")`.  Based on work by @Sang-j111 (#490)
 
 * `be_assess()`, `be_compare()`, and `be_fit_models()` gain three options for
   treatment comparisons beyond a bioequivalence decision:
@@ -1479,8 +1486,9 @@ analysis that relied on the generated intervals:
   `RANDOM TRT/TYPE=FA0(2)`, `REPEATED/GRP=TRT`, `DDFM=SATTERTH`): correlated
   treatment random effects for each subject, a residual variance per
   treatment, REML, and Satterthwaite degrees of freedom, fit by subject so
-  that large studies stay fast; the fixed-effects ANOVA gives the geometric
-  means, and a design without a replicated formulation keeps the ANOVA ratio.
+  that large studies stay fast; the `"lmer"` mixed model gives the geometric
+  means for repeated subjects, and a design without a replicated formulation
+  keeps the ANOVA ratio.
   The reference-scaled criterion keeps the intra-subject contrasts, and each
   row of `be_assess()` shows the ratio and interval that its decision used.
   When the mixed model cannot be fit (too few subjects, a formulation whose
@@ -2211,11 +2219,6 @@ analysis that relied on the generated intervals:
   concentrations lack).  Before, each concentration profile was joined to
   every one of its dose groups, giving duplicated results, or the units table
   stopped with a misleading non-uniform-units error.
-
-* `pk.calc.vz()` accepts a single `cl` with several `lambda.z`, or several
-  `cl` with a single `lambda.z`, instead of stopping with "'cl' and
-  'lambda.z' must be the same length"; an empty one with a single value of the
-  other gives an empty result.
 
 * With more than one dose in an interval, `c0` and the parameters calculated
   from it (such as `aucivlast`, `cl.iv.last` and `mrt.iv.all`) are `NA` with

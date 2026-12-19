@@ -1741,12 +1741,26 @@ test_that("ceoi names the input it refuses and keeps what gave a value", {
   expect_equal(pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = TRUE), 5)
 })
 
-test_that("pk.calc.vz accepts a scalar with a vector and handles degenerate inputs", {
-  expect_equal(pk.calc.vz(cl = 10, lambda.z = c(0.5, 0.25)), c(20, 40))
-  expect_equal(pk.calc.vz(cl = c(10, 20), lambda.z = 0.5), c(20, 40))
+test_that("pk.calc.vz requires equal lengths and handles degenerate inputs", {
+  expect_equal(pk.calc.vz(cl = c(10, 20), lambda.z = c(0.5, 0.25)), c(20, 80))
   expect_equal(pk.calc.vz(cl = numeric(0), lambda.z = numeric(0)), numeric(0))
-  expect_equal(pk.calc.vz(cl = numeric(0), lambda.z = 0.5), numeric(0))
-  expect_equal(pk.calc.vz(cl = 10, lambda.z = numeric(0)), numeric(0))
+  # cl and lambda.z are both calculated, so a single value is not recycled
+  expect_error(
+    pk.calc.vz(cl = 10, lambda.z = c(0.5, 0.25)),
+    class = "pknca_error_cl_lambdaz_length"
+  )
+  expect_error(
+    pk.calc.vz(cl = c(10, 20), lambda.z = 0.5),
+    class = "pknca_error_cl_lambdaz_length"
+  )
+  expect_error(
+    pk.calc.vz(cl = numeric(0), lambda.z = 0.5),
+    class = "pknca_error_cl_lambdaz_length"
+  )
+  expect_error(
+    pk.calc.vz(cl = 10, lambda.z = numeric(0)),
+    class = "pknca_error_cl_lambdaz_length"
+  )
   expect_error(
     pk.calc.vz(cl = c(10, 20), lambda.z = c(0.5, 0.25, 0.1)),
     class = "pknca_error_cl_lambdaz_length"
