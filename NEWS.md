@@ -1406,9 +1406,10 @@ analysis that relied on the generated intervals:
   `options("contrasts")` or treatment level names.  For `model_type = "anova"`
   and `"isc"` with repeated subjects, arm geometric means and their confidence
   intervals come from the `"lmer"` mixed model (requiring `lme4`, `lmerTest`,
-  and `emmeans`), while parallel designs keep the subject-free `lm` fit.  See
-  the new `vignette("v50-bioequivalence")`.  Based on work by
-  @Sang-j111 (#490)
+  and `emmeans`; a mixed model that cannot be fitted stops with
+  `pknca_error_be_lmer_failed`, and `lme4`'s singular-fit messages can appear),
+  while parallel designs keep the subject-free `lm` fit.  See the new
+  `vignette("v50-bioequivalence")`.  Based on work by @Sang-j111 (#490)
 
 * `be_assess()`, `be_compare()`, and `be_fit_models()` gain three options for
   treatment comparisons beyond a bioequivalence decision:

@@ -311,9 +311,7 @@ test_that("be_dataset warns about and skips a missing endpoint", {
 # Average-BE end-to-end (requires the modeling packages) ---------------------
 
 test_that("be_assess (ABE) returns the expected structure for a 2x2 crossover", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   res <- be_assess(make_be_df(test_effect = 0), reference_col = "form", reference_value = "R",
                    endpoints = "auclast", regulator = "ABE")
   expect_s3_class(res, "be_assess")
@@ -330,9 +328,7 @@ test_that("be_assess (ABE) returns the expected structure for a 2x2 crossover", 
 })
 
 test_that("be_fit_models is the engine and matches be_assess values", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   d <- make_be_df()
   tbl <- be_fit_models(d, reference_col = "form", reference_value = "R",
                        endpoints = "auclast", regulator = "ABE")
@@ -344,9 +340,7 @@ test_that("be_fit_models is the engine and matches be_assess values", {
 })
 
 test_that("be_assess classifies the design from each endpoint's rows", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   # Two endpoints of a 2x2 crossover: each subject has two rows per period in
   # the long data, but each endpoint has one.
   d <- rbind(make_be_df(endpoint = "auclast"), make_be_df(seed = 124, endpoint = "cmax"))
@@ -383,9 +377,7 @@ test_that("be_assess classifies a parallel design with several endpoints as para
 })
 
 test_that("a missing endpoint value does not change the design", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   # A full replicate where aucinf.obs could not be calculated for most
   # administrations (for example, lambda.z was not estimable).
   full <- generate_be_replicate(24, 20240501, "full")
@@ -469,9 +461,7 @@ test_that("be_compare raises the design errors of the data once", {
 })
 
 test_that("be_assess confidence interval widens with smaller alpha", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   d <- make_be_df()
   ci90 <- be_assess(d, reference_col = "form", reference_value = "R",
                     endpoints = "auclast", regulator = "ABE", alpha = 0.10)
@@ -482,9 +472,7 @@ test_that("be_assess confidence interval widens with smaller alpha", {
 })
 
 test_that("be_assess works end-to-end from a PKNCAresults object", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   conc_data <- simulate_be_conc()
   dose_data <- conc_data[conc_data$time == 0, c("subject", "sequence", "period", "form")]
   dose_data$dose <- 100
@@ -526,9 +514,7 @@ test_that("be_regulator marks only the descriptive framework as making no decisi
 })
 
 test_that("descriptive mode returns the ABE estimates with no decision columns", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   d <- make_be_df(test_effect = 0.2)
   abe <- be_assess(d, "form", "R", "auclast", regulator = "ABE")
   desc <- be_assess(d, "form", "R", "auclast", regulator = "descriptive")
@@ -550,9 +536,7 @@ test_that("descriptive mode returns the ABE estimates with no decision columns",
 })
 
 test_that("be_compare stacks descriptive rows with missing decision columns", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   d <- make_be_df(test_effect = 0.2)
   cmp <- be_compare(d, "form", "R", "auclast", regulators = c("ABE", "descriptive"))
   expect_identical(cmp$regulator, c("ABE", "descriptive"))
@@ -662,9 +646,7 @@ test_that("covariates enter the fixed-effects parallel model as additive terms",
 })
 
 test_that("covariates enter the lmer crossover model", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   d <- make_be_df(test_effect = 0.1)
   # a period-varying covariate (for example a baseline measured each period)
   set.seed(5)
@@ -681,9 +663,7 @@ test_that("covariates enter the lmer crossover model", {
 })
 
 test_that("covariates with an intra-subject-contrast framework warn that they do not affect the ratio", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"))
   d$WT <- as.numeric(d$subject) + 60
   expect_warning(
@@ -1215,9 +1195,7 @@ test_that("be_design handles degenerate single-row and NA-treatment inputs", {
 })
 
 test_that("be_assess (EMA) runs ABEL on a TRT/RTR design with hand-checkable limits", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
 
   set.seed(20261219)
   d <- make_be_sequences(
@@ -1358,9 +1336,7 @@ test_that("be_fit_model_single() names a scaling it refuses and keeps a number a
     regexp = "Assertion on 'subject' failed",
     fixed = TRUE
   )
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   expect_equal(
     be_extract_param(be_fit_model_single(ds$data, "anova", scaling = 1), ds$data),
     be_extract_param(be_fit_model_single(ds$data, "anova", scaling = TRUE), ds$data)
@@ -1410,9 +1386,7 @@ collect_be_warnings <- function(expr) {
 }
 
 test_that("be_compare collapses pknca_warning_be_few_replicated_subjects to one warning", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
 
   set.seed(20261219)
   d5 <- make_be_sequences(
@@ -1481,9 +1455,7 @@ test_that("be_compare collapses pknca_warning_be_few_replicated_subjects to one 
 })
 
 test_that("be_assess fits RR/TT repeated-measures parallel data with exact GMR", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
 
   d_rrtt <- make_be_sequences(
     list(RR = c("R", "R"), TT = c("T", "T")), c(12L, 12L)

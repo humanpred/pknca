@@ -298,9 +298,7 @@ test_that("the FDA mixed model stops on degenerate input and failed fits", {
 })
 
 test_that("model_type = 'isc' uses the FDA mixed model for a replicate design and the ANOVA otherwise", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   full <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
   incomplete <- full[-c(which(full$subject == "5")[4], which(full$subject == "8")[2]), ]
   ds <- be_dataset(be_replicate_long(incomplete), "treatment", "R", "auclast")
@@ -329,9 +327,7 @@ test_that("model_type = 'isc' uses the FDA mixed model for a replicate design an
 })
 
 test_that("an FDA mixed model failure stops only the decisions that need the unscaled criterion", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   local_mocked_bindings(.be_fda_mixed = fda_failing_mixed)
   # High variability: FDA RSABE decides on the reference-scaled bound alone.
   hi <- be_replicate_long(generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40))
@@ -379,9 +375,7 @@ test_that("the FDA deciders apply the unscaled criterion to the unscaled estimat
 })
 
 test_that("the FDA unscaled criteria use the FDA mixed model and report its interval", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   full <- generate_be_replicate(24, 2024, "full", cv_wr = 0.12, cv_wt = 0.12, gmr = 1.02)
   incomplete <- full[-c(which(full$subject == "5")[4], which(full$subject == "8")[2]), ]
   long <- be_replicate_long(incomplete)
@@ -408,9 +402,7 @@ test_that("the FDA unscaled criteria use the FDA mixed model and report its inte
 })
 
 test_that("n counts the subjects behind the ratio each FDA row shows", {
-  skip_if_not_installed("lme4")
-  skip_if_not_installed("lmerTest")
-  skip_if_not_installed("emmeans")
+  skip_if_no_be_mixed()
   # Subject 5 loses a reference administration: it leaves the intra-subject
   # contrasts (23 subjects) but stays in the mixed model and the expanding-limits
   # frameworks (24 subjects).
