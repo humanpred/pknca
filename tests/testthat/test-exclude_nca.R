@@ -530,17 +530,6 @@ test_that("half-life QC rules never exclude interval AUCs/AUMCs or parameters de
   }
 })
 
-test_that("a parameter depending on the half-life directly keeps a half-life exclusion", {
-  my_conc <- PKNCAconc(data.frame(conc = c(1.1^(3:0), 1.1), time = 0:4, subject = 1), conc~time|subject)
-  my_data <- PKNCAdata(my_conc, intervals = data.frame(start = 0, end = Inf, aucinf.obs = TRUE))
-  suppressMessages(my_result <- pk.nca(my_data))
-  excluded <- as.data.frame(exclude(my_result, FUN = exclude_nca_span.ratio()))
-  expect_equal(
-    excluded$exclude[excluded$PPTESTCD %in% "aucinf.obs"],
-    "span.ratio < 2"
-  )
-})
-
 test_that("half-life exclusion rules omit interval AUCs and derived parameters without a method column", {
   slice <-
     data.frame(

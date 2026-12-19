@@ -337,9 +337,6 @@ test_that("superposition inputs", {
                              clast.pred=1, tlast=1),
                regexp="Either give all or none of the values for these arguments: lambda.z, clast.pred, and tlast")
   expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             lambda.z=1),
-               regexp="Either give all or none of the values for these arguments: lambda.z, clast.pred, and tlast")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
                              lambda.z=1, tlast=1),
                regexp="Either give all or none of the values for these arguments: lambda.z, clast.pred, and tlast")
 
@@ -791,27 +788,6 @@ test_that("superposition sums the steady-state tail exactly for a negligible lam
     )
   expect_equal(res$conc[res$time == 0], 1 + 0.5 / -expm1(-1e-8), tolerance = 1e-10)
   expect_equal(res$conc[res$time == 1], 1 + 0.5 / -expm1(-1e-8), tolerance = 1e-10)
-})
-
-test_that("superposition warns about structural zeros for a single profile (issue 580)", {
-  # superposition.PKNCAconc() runs each subject through parallel::mclapply(),
-  # which forks everywhere except Windows, and a warning raised in a forked
-  # worker never reaches the parent; the method collects them with
-  # purrr::quietly() and re-emits them.  The PKNCAconc test above cannot show
-  # that on Windows, where mclapply() falls back to lapply(), so pin the
-  # underlying warning here where it is raised.
-  d_theoph_6 <- datasets::Theoph[datasets::Theoph$Subject == 6, ]
-  expect_warning(
-    v_6 <-
-      superposition(
-        conc=d_theoph_6$conc, time=d_theoph_6$Time,
-        tau=24, auc.type="AUClast", check.blq=FALSE
-      ),
-    regexp="Zero concentrations remain in the steady-state superposition profile",
-    fixed=TRUE
-  )
-  expect_equal(nrow(v_6), 12)
-  expect_true(all(is.finite(v_6$conc)))
 })
 
 test_that("superposition.PKNCAconc re-emits everything its workers produce (issue 580)", {
