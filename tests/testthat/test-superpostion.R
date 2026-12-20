@@ -1097,15 +1097,37 @@ r_file_namespace_packages <- function(path) {
   pd$text[pd$token == "SYMBOL_PACKAGE"]
 }
 
+undeclared_namespace_packages <- function(r_files, description_path) {
+  dcf <- read.dcf(description_path)
+  declared <- c(
+    description_field_packages(dcf, "Imports"),
+    description_field_packages(dcf, "Suggests"),
+    "base",
+    "PKNCA"
+  )
+  used <- sort(unique(unlist(
+    lapply(r_files, FUN = r_file_namespace_packages),
+    use.names = FALSE
+  )))
+  if (length(used) == 0L) {
+    return(character())
+  }
+  setdiff(used, declared)
+}
+
 test_that("superposition.PKNCAconc re-raises worker errors with their original class", {
   conc_theoph <- PKNCAconc(datasets::Theoph, conc ~ Time | Subject)
-  expect_no_warning(
+  err_default <- expect_no_warning(
     expect_error(
       superposition(conc_theoph, tau = 24),
       class = "pknca_error_superposition_blq"
     )
   )
-  withr::with_options(
+  call_default <- conditionCall(err_default)
+  expect_true(is.call(call_default))
+  expect_lt(nchar(paste(deparse(call_default), collapse = "\n")), 200L)
+
+  err_serial <- withr::with_options(
     list(mc.cores = 1L),
     expect_no_warning(
       expect_error(
@@ -1114,6 +1136,24 @@ test_that("superposition.PKNCAconc re-raises worker errors with their original c
       )
     )
   )
+  call_serial <- conditionCall(err_serial)
+  expect_true(is.call(call_serial))
+  expect_lt(nchar(paste(deparse(call_serial), collapse = "\n")), 200L)
+
+  if (.Platform$OS.type != "windows") {
+    err_forked <- withr::with_options(
+      list(mc.cores = 2L),
+      expect_no_warning(
+        expect_error(
+          superposition(conc_theoph, tau = 24),
+          class = "pknca_error_superposition_blq"
+        )
+      )
+    )
+    call_forked <- conditionCall(err_forked)
+    expect_true(is.call(call_forked))
+    expect_lt(nchar(paste(deparse(call_forked), collapse = "\n")), 200L)
+  }
 
   # Degenerate all-NA profile emits its warning and error classes intact
   expect_warning(
@@ -1282,14 +1322,13 @@ test_that("superposition_unwrap_results reports unexpected worker failures", {
 
 test_that("every pkg:: namespace used in R/ is declared in DESCRIPTION", {
   pkg_dir <- test_path("..", "..")
+  desc_path <- file.path(pkg_dir, "DESCRIPTION")
   skip_if_not(
-    file.exists(file.path(pkg_dir, "DESCRIPTION")) &&
-      dir.exists(file.path(pkg_dir, "R")),
+    file.exists(desc_path) && dir.exists(file.path(pkg_dir, "R")),
     "The package source is needed"
   )
-  dcf <- read.dcf(file.path(pkg_dir, "DESCRIPTION"))
+  dcf <- read.dcf(desc_path)
   imports <- description_field_packages(dcf, "Imports")
-  suggests <- description_field_packages(dcf, "Suggests")
   r_files <- list.files(
     file.path(pkg_dir, "R"),
     pattern = "\\.[Rr]$",
@@ -1298,21 +1337,35 @@ test_that("every pkg:: namespace used in R/ is declared in DESCRIPTION", {
   used_pkgs <- sort(unique(unlist(lapply(r_files, FUN = r_file_namespace_packages))))
   expect_true("parallel" %in% imports)
   expect_true("parallel" %in% used_pkgs)
-  expect_equal(
-    setdiff(used_pkgs, c(imports, suggests, "base", "PKNCA")),
-    character()
-  )
+  expect_equal(undeclared_namespace_packages(r_files, desc_path), character())
 
-  # Verify the parser extracts :: and ::: calls while ignoring comments/strings
+  # Verify the helper flags undeclared namespaces while ignoring comments,
+  # strings, and declared packages.
   sample_r <- withr::local_tempfile(fileext = ".R")
   writeLines(
     c(
       "# commentpkg::ignored()",
       "x <- 'stringpkg::ignored()'",
-      "y <- realpkg::fun(otherpkg:::internal())"
+      "y <- parallel::mclapply(list(), identity)",
+      "z <- fabricatedpkg::fun(otherfabricated:::internal())"
     ),
     con = sample_r
   )
-  expect_equal(r_file_namespace_packages(sample_r), c("realpkg", "otherpkg"))
+  expect_equal(
+    r_file_namespace_packages(sample_r),
+    c("parallel", "fabricatedpkg", "otherfabricated")
+  )
+  expect_equal(
+    undeclared_namespace_packages(sample_r, desc_path),
+    c("fabricatedpkg", "otherfabricated")
+  )
+  expect_equal(
+    undeclared_namespace_packages(c(r_files, sample_r), desc_path),
+    c("fabricatedpkg", "otherfabricated")
+  )
+  expect_equal(
+    undeclared_namespace_packages(character(), desc_path),
+    character()
+  )
 })
 
