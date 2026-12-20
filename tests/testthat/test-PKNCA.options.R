@@ -17,9 +17,10 @@ test_that("PKNCA.options", {
                list(min.hl.points=3,
                     min.hl.r.squared=0.9))
   # The returned options are in the order they were requested
-  expect_equal(PKNCA.options("min.hl.points", "min.hl.r.squared"),
-               list(min.hl.points=3,
-                    min.hl.r.squared=0.9))
+  expect_equal(
+    PKNCA.options("min.hl.r.squared", "min.hl.points"),
+    list(min.hl.r.squared = 0.9, min.hl.points = 3)
+  )
 
   # Asking for an option using the name argument works the same as
   # asking for one with a string.
@@ -27,8 +28,13 @@ test_that("PKNCA.options", {
                PKNCA.options("single.dose.aucs"))
   # You can request more than one option by using string inputs
   # combined with a single "name" argument.
-  expect_equal(PKNCA.options("first.tmax", name="single.dose.aucs"),
-               PKNCA.options("first.tmax", name="single.dose.aucs"))
+  expect_equal(
+    PKNCA.options("first.tmax", name = "single.dose.aucs"),
+    list(
+      first.tmax = TRUE,
+      single.dose.aucs = PKNCA_options_defaults("single.dose.aucs")
+    )
+  )
   # You cannot both set an option and give it with a name.
   expect_error(PKNCA.options(foo="var", name="foo", value="bar"),
                regexp="Cannot give an option name both with the name argument and as a named argument.")
@@ -65,7 +71,7 @@ test_that("PKNCA.options", {
         middle = "drop",
         last = "keep"
       ),
-      debug = NULL,
+      debug = FALSE,
       first.tmax = TRUE,
       first.tmin = TRUE,
       allow.tmax.in.half.life = FALSE,
@@ -747,4 +753,317 @@ test_that("adj.tobit.residual.factor option validates non-negative finite number
   expect_match(desc, "adj.tobit.residual.factor", fixed = TRUE)
   expect_match(desc, "lambda.z > 0", fixed = TRUE)
   expect_match(desc, "The default, 0, selects only windows matching the exact minimum", fixed = TRUE)
+})
+
+pknca_test_debug_boom <- function(conc, time) {
+  rlang::abort("boom", class = "pknca_test_debug_boom")
+}
+
+test_that("debug option validates as a flag and controls error wrapping in pk.nca()", {
+  saved_options <- PKNCA.options()
+  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+
+  expect_identical(PKNCA.options("debug"), FALSE)
+  expect_identical(PKNCA.options(debug = FALSE, check = TRUE), FALSE)
+  expect_identical(PKNCA.options(debug = TRUE, check = TRUE), TRUE)
+
+  PKNCA.options(debug = TRUE)
+  expect_identical(PKNCA.options("debug"), TRUE)
+
+  for (bad in list(NULL, "yes", c(TRUE, FALSE), NA, 1, logical(0))) {
+    expect_error(
+      PKNCA.options(debug = bad),
+      class = "pknca_error_invalid_option_debug"
+    )
+  }
+  # Failed assignments do not delete or overwrite the stored debug option
+  expect_identical(PKNCA.options("debug"), TRUE)
+
+  local_interval_cols()
+  assign("pknca_test_debug_boom", pknca_test_debug_boom, envir = .GlobalEnv)
+  withr::defer(rm("pknca_test_debug_boom", envir = .GlobalEnv))
+  add.interval.col(
+    "badpar_debug_test",
+    FUN = "pknca_test_debug_boom",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "bad",
+    desc = "Test parameter that always errors"
+  )
+  d_conc <- data.frame(subject = 1, time = 0:4, conc = c(0, 10, 6, 3, 1))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 1)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = data.frame(start = 0, end = 4, cmax = TRUE, badpar_debug_test = TRUE)
+  )
+
+  PKNCA.options(debug = FALSE)
+  expect_error(
+    pk.nca(o_data),
+    class = "pknca_error_interval_calculation"
+  )
+
+  PKNCA.options(debug = TRUE)
+  err_raw <- expect_error(
+    pk.nca(o_data),
+    class = "pknca_test_debug_boom"
+  )
+  expect_false(inherits(err_raw$parent, "pknca_error_interval_calculation"))
+})
+
+test_that("NULL-valued options can be stored, queried, and round-tripped", {
+  saved_options <- PKNCA.options()
+  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+
+  expect_null(PKNCA.options("keep_interval_cols"))
+  PKNCA.options(keep_interval_cols = c("arm", "period"))
+  expect_equal(PKNCA.options("keep_interval_cols"), c("arm", "period"))
+  PKNCA.options(keep_interval_cols = NULL)
+  expect_true("keep_interval_cols" %in% names(PKNCA.options()))
+  expect_null(PKNCA.options("keep_interval_cols"))
+  expect_null(PKNCA.options(name = "keep_interval_cols", value = NULL, check = TRUE))
+  expect_null(
+    PKNCA.choose.option(
+      "keep_interval_cols",
+      options = list(keep_interval_cols = NULL)
+    )
+  )
+  expect_identical(
+    PKNCA.options("keep_interval_cols", "auc.method"),
+    list(keep_interval_cols = NULL, auc.method = "lin up/log down")
+  )
+  for (bad in list(123, NA_character_, "")) {
+    expect_error(
+      PKNCA.options(keep_interval_cols = bad, check = TRUE),
+      class = "pknca_error_invalid_option_keep_interval_cols"
+    )
+  }
+
+  # All defaults round-trip through do.call(PKNCA.options, PKNCA.options())
+  defaults <- PKNCA.options()
+  do.call(PKNCA.options, defaults)
+  expect_identical(PKNCA.options(), defaults)
+})
+
+test_that("PKNCA.options() query forms handle value = NULL, vectors, and unknown names", {
+  saved_options <- PKNCA.options()
+  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+
+  expect_identical(
+    PKNCA.options(name = "auc.method", value = NULL),
+    "lin up/log down"
+  )
+  PKNCA.options(keep_interval_cols = "arm")
+  expect_identical(
+    PKNCA.options(name = "keep_interval_cols", value = NULL),
+    "arm"
+  )
+
+  expect_identical(
+    PKNCA.options(c("min.hl.points", "auc.method")),
+    list(min.hl.points = 3, auc.method = "lin up/log down")
+  )
+  expect_identical(
+    PKNCA.options(name = c("min.hl.points", "auc.method")),
+    list(min.hl.points = 3, auc.method = "lin up/log down")
+  )
+  expect_error(
+    PKNCA.options(c("min.hl.points", "bad_opt_1", "bad_opt_2")),
+    regexp = "bad_opt_1, bad_opt_2",
+    class = "pknca_error_unknown_options"
+  )
+  for (bad_query in list(character(0), NA_character_, NULL, 123)) {
+    expect_error(
+      PKNCA.options(bad_query),
+      class = "pknca_error_unknown_options"
+    )
+  }
+
+  expect_error(
+    PKNCA.options("auc.method", check = TRUE),
+    class = "pknca_error_invalid_option_check"
+  )
+  expect_error(
+    PKNCA.options(name = "auc.method", check = TRUE),
+    class = "pknca_error_invalid_option_check"
+  )
+  expect_error(
+    PKNCA.options(name = c("min.hl.points", "auc.method"), value = 4),
+    class = "pknca_error_invalid_option_set"
+  )
+
+  expect_error(
+    PKNCA.options.describe("nonexistent"),
+    regexp = "nonexistent",
+    class = "pknca_error_unknown_options"
+  )
+  for (bad_name in list(NA_character_, character(0), c("auc.method", "debug"), 1)) {
+    expect_error(
+      PKNCA.options.describe(bad_name),
+      class = "pknca_error_unknown_options"
+    )
+  }
+})
+
+test_that("option validators reject degenerate and out-of-range inputs with classed errors", {
+  saved_options <- PKNCA.options()
+  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+
+  # conc.na
+  for (bad in list(c("drop", "keep"), c(0, 1), NULL, numeric(0), NA, Inf, "foo", list(1))) {
+    expect_error(
+      PKNCA.options(conc.na = bad, check = TRUE),
+      class = "pknca_error_invalid_option_conc_na"
+    )
+  }
+  expect_error(
+    PKNCA.options(name = "conc.na", value = NULL, check = TRUE),
+    class = "pknca_error_invalid_option_conc_na"
+  )
+
+  # min.hl.points
+  for (bad in list(Inf, -Inf, NA_real_, NULL, numeric(0))) {
+    expect_error(
+      PKNCA.options(min.hl.points = bad, check = TRUE),
+      class = "pknca_error_invalid_option_min_hl_points"
+    )
+  }
+
+  # min.span.ratio
+  for (bad in list(Inf, 0, -1, NA_real_, NULL, numeric(0))) {
+    expect_error(
+      PKNCA.options(min.span.ratio = bad, check = TRUE),
+      class = "pknca_error_invalid_option_min_span_ratio"
+    )
+  }
+
+  # max.aucinf.pext in (0, 100]
+  expect_warning(
+    expect_identical(PKNCA.options(max.aucinf.pext = 100, check = TRUE), 100),
+    class = "pknca_warning_max_aucinf_pext_large"
+  )
+  for (bad in list(Inf, 150, 100.01, 0, -5, NA_real_, NULL, numeric(0))) {
+    expect_error(
+      PKNCA.options(max.aucinf.pext = bad, check = TRUE),
+      class = "pknca_error_invalid_option_max_aucinf_pext"
+    )
+  }
+
+  # tobit_n_points_penalty
+  for (bad in list(Inf, -0.1, NA_real_, NULL, numeric(0))) {
+    expect_error(
+      PKNCA.options(tobit_n_points_penalty = bad, check = TRUE),
+      class = "pknca_error_invalid_option_tobit_n_points_penalty"
+    )
+  }
+
+  # tau.choices
+  expect_identical(PKNCA.options(tau.choices = NA, check = TRUE), NA)
+  expect_identical(
+    PKNCA.options(tau.choices = c(twice = 12, daily = 24), check = TRUE),
+    c(twice = 12, daily = 24)
+  )
+  for (bad in list(numeric(0), c(-24, 0, Inf), c(-24, 0), 0, Inf, NA_real_, NULL, c(NA, 1))) {
+    expect_error(
+      PKNCA.options(tau.choices = bad, check = TRUE),
+      class = "pknca_error_invalid_option_tau_choices"
+    )
+  }
+
+  # progress
+  expect_identical(PKNCA.options(progress = TRUE, check = TRUE), TRUE)
+  expect_identical(PKNCA.options(progress = FALSE, check = TRUE), FALSE)
+  expect_identical(PKNCA.options(progress = "Running NCA", check = TRUE), "Running NCA")
+  expect_identical(
+    PKNCA.options(progress = list(name = "Running NCA"), check = TRUE),
+    list(name = "Running NCA")
+  )
+  expect_identical(PKNCA.options(progress = list(), check = TRUE), list())
+  for (bad in list(123, c(TRUE, FALSE), NA, NA_character_, NULL, c("a", "b"), list(1), data.frame(a = 1), logical(0))) {
+    expect_error(
+      PKNCA.options(progress = bad, check = TRUE),
+      class = "pknca_error_invalid_option_progress"
+    )
+  }
+
+  # min.hl.points < max.hl.points at option-set time
+  expect_error(
+    PKNCA.options(min.hl.points = 5, max.hl.points = 4),
+    class = "pknca_error_invalid_option_hl_points"
+  )
+  expect_error(
+    PKNCA.options(min.hl.points = 3, max.hl.points = 3),
+    class = "pknca_error_max_hl_points_not_above_min"
+  )
+  expect_identical(PKNCA.options("min.hl.points"), 3)
+  expect_identical(PKNCA.options("max.hl.points"), Inf)
+
+  PKNCA.options(max.hl.points = 4)
+  expect_error(
+    PKNCA.options(min.hl.points = 4),
+    class = "pknca_error_invalid_option_hl_points"
+  )
+  expect_identical(PKNCA.options("min.hl.points"), 3)
+  expect_identical(PKNCA.options("max.hl.points"), 4)
+
+  # Raising or lowering both together in one call succeeds
+  PKNCA.options(min.hl.points = 5, max.hl.points = 6)
+  expect_identical(PKNCA.options("min.hl.points"), 5)
+  expect_identical(PKNCA.options("max.hl.points"), 6)
+  PKNCA.options(max.hl.points = 4, min.hl.points = 3)
+  expect_identical(PKNCA.options("min.hl.points"), 3)
+  expect_identical(PKNCA.options("max.hl.points"), 4)
+
+  # Single-option check = TRUE stays independent of global state
+  expect_identical(PKNCA.options(max.hl.points = 3, check = TRUE), 3)
+})
+
+test_that("PKNCA.set.summary() validates rounding list structure and digit values", {
+  local_interval_cols()
+
+  for (bad in list(
+    list(3),
+    list(signif = "bad"),
+    list(round = 1:2),
+    list(signif = 0),
+    list(signif = -1),
+    list(round = 1.5),
+    list(round = NA_real_),
+    list(round = Inf),
+    list(signif = NULL),
+    list()
+  )) {
+    expect_error(
+      PKNCA.set.summary(
+        name = "cmax",
+        description = "x",
+        point = business.mean,
+        spread = business.sd,
+        rounding = bad
+      ),
+      class = "pknca_error_invalid_option_rounding"
+    )
+  }
+
+  res_round0 <- PKNCA.set.summary(
+    name = "cmax",
+    description = "x",
+    point = business.mean,
+    spread = business.sd,
+    rounding = list(round = 0)
+  )
+  expect_identical(res_round0$cmax$rounding, list(round = 0))
+  res_round_neg <- PKNCA.set.summary(
+    name = "cmax",
+    description = "x",
+    point = business.mean,
+    spread = business.sd,
+    rounding = list(round = -1)
+  )
+  expect_identical(res_round_neg$cmax$rounding, list(round = -1))
 })

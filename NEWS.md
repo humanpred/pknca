@@ -2229,6 +2229,32 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `PKNCA.options()` and `pk.nca()` fix several option-handling bugs and
+  tighten option validation:
+  * `debug` now defaults to `FALSE` and is validated as a single non-`NA`
+    logical (`pknca_error_invalid_option_debug`).  `PKNCA.options(debug =
+    FALSE)` no longer enables debugging mode in `pk.nca()`, and
+    `PKNCA.options(debug = NULL)` no longer deletes the option.
+  * Setting an option whose default is `NULL` (such as
+    `PKNCA.options(keep_interval_cols = NULL)` or via `PKNCAdata(options = )`)
+    now stores `NULL` instead of removing the option or failing validation.
+  * `PKNCA.options(name = ..., value = NULL)` returns the single named option
+    as documented instead of all options, vector queries such as
+    `PKNCA.options(c("min.hl.points", "auc.method"))` return the requested
+    list (and raise `pknca_error_unknown_options` listing all unknown names),
+    and `PKNCA.options.describe()` raises `pknca_error_unknown_options` for an
+    unknown option name.
+  * `PKNCA.options()`, `PKNCAdata(options = )`, and `PKNCA.set.summary()` now
+    validate `conc.na` (scalar), `min.hl.points` (finite, and strictly less
+    than `max.hl.points` when options are set), `min.span.ratio` (finite),
+    `max.aucinf.pext` (in `(0, 100]`), `tau.choices` (`NA` or non-empty finite
+    positive numbers), `progress` (flag, single string, or named list), and
+    `rounding` (named `"signif"`/`"round"` integer digits) with classed
+    `pknca_error_invalid_option_*` errors, and `PKNCAdata()` validates option
+    names before checking values so names like `"check"` or `"default"` give
+    `pknca_error_invalid_option_check` instead of colliding with
+    `PKNCA.options()` formals.
+
 * `pknca_units_table()` now parenthesizes unit strings with spaces, `"."`, or a
   signed exponent when composing derived units (the `vz.*` and `vss.*`
   conversion factor for `concu = "ng mL-1"` with `doseu = "mg"` was wrong by
