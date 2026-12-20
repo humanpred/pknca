@@ -1799,11 +1799,18 @@ test_that(".be_lmer_part_cached falls back to extracting when the cache lacks th
 })
 
 test_that("be_assess parallel ANOVA returns NA arm geometric means when emmeans is unavailable", {
+  skip_if_not_installed("emmeans")
   d <- generate_be_parallel(n_per_arm = 10, seed = 20260927)
   res_full <- be_assess(
     d, "treatment", "R", "auclast",
     regulator = "ABE", model_type = "anova"
   )
+  expect_false(anyNA(res_full$gm_reference))
+  expect_false(anyNA(res_full$gm_reference_lower))
+  expect_false(anyNA(res_full$gm_reference_upper))
+  expect_false(anyNA(res_full$gm_test))
+  expect_false(anyNA(res_full$gm_test_lower))
+  expect_false(anyNA(res_full$gm_test_upper))
   local_mocked_bindings(.be_has_package = be_without_emmeans)
   res_no_emm <- be_assess(
     d, "treatment", "R", "auclast",

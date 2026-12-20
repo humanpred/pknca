@@ -6646,15 +6646,18 @@ test_that("get_halflife_points() handles NULL options, mixed sparse intervals, a
     conc = c(0, 0, 10, 10, 5, 5, 2.5, 2.5, 1.25, 1.25),
     subject = seq_len(10)
   )
-  o_nca_sparse <- suppressWarnings(pk.nca(PKNCAdata(
-    PKNCAconc(d_sparse, conc ~ time | subject, sparse = TRUE),
-    intervals = data.frame(
-      start = c(0, 1, 20),
-      end = c(1, 8, 30),
-      cmax = c(TRUE, FALSE, FALSE),
-      half.life = c(FALSE, TRUE, TRUE)
-    )
-  )))
+  expect_warning(
+    o_nca_sparse <- pk.nca(PKNCAdata(
+      PKNCAconc(d_sparse, conc ~ time | subject, sparse = TRUE),
+      intervals = data.frame(
+        start = c(0, 1, 20),
+        end = c(1, 8, 30),
+        cmax = c(TRUE, FALSE, FALSE),
+        half.life = c(FALSE, TRUE, TRUE)
+      )
+    )),
+    class = "pknca_warning_no_data_for_interval"
+  )
   expect_equal(
     get_halflife_points(o_nca_sparse),
     c(NA, NA, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
