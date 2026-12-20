@@ -1073,3 +1073,93 @@ test_that("normalize() errors for a normalized name that is already a parameter"
     c("cmax.kg", "cmax.kg")
   )
 })
+
+test_that("normalize() and record_normalized_parameters() preserve existing map when nothing is produced", {
+  d_conc <- data.frame(
+    ID = rep(1:2, each = 2),
+    time = rep(0:1, 2),
+    conc = c(10, 5, 20, 10)
+  )
+  o_res <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | ID),
+      intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+    )
+  )
+  norm_table <- data.frame(ID = 1:2, normalization = c(2, 4))
+
+  # Empty parameters produces no rows and keeps normalized_parameters NULL
+  res_empty <- normalize(o_res, norm_table, parameters = character(0), suffix = ".wn")
+  expect_identical(res_empty$result, o_res$result)
+  expect_null(res_empty$normalized_parameters)
+
+  # On an already-normalized result, empty parameters preserves existing map
+  res_norm <- normalize(o_res, norm_table, parameters = "cmax", suffix = ".wn")
+  res_norm_empty <- normalize(res_norm, norm_table, parameters = character(0), suffix = ".x")
+  expect_identical(res_norm_empty$result, res_norm$result)
+  expect_identical(res_norm_empty$normalized_parameters, c(cmax.wn = "cmax"))
+
+  # Direct helper: produced names that do not match parameters + suffix leave existing unchanged
+  expect_identical(
+    PKNCA:::record_normalized_parameters(
+      existing = c(cmax.wn = "cmax"),
+      parameters = "cmax",
+      suffix = ".wn",
+      produced = "auclast.wn"
+    ),
+    c(cmax.wn = "cmax")
+  )
+  expect_null(
+    PKNCA:::record_normalized_parameters(
+      existing = NULL,
+      parameters = "cmax",
+      suffix = ".wn",
+      produced = "auclast.wn"
+    )
+  )
+})
+
+test_that("matched_intervals() handles empty tables and disjoint column names", {
+  d_conc <- data.frame(
+    ID = rep(1:2, each = 2),
+    time = rep(0:1, 2),
+    conc = c(10, 5, 20, 10)
+  )
+  o_res <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | ID),
+      intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+    )
+  )
+  o_norm <- normalize(o_res, data.frame(ID = 1:2, normalization = c(2, 4)), parameters = "cmax", suffix = ".wn")
+  # Filtering out all normalized rows leaves 0 rows for cmax.wn while keeping the map
+  o_norm_filt <- dplyr::filter(o_norm, PPTESTCD != "cmax.wn")
+  df_req <- as.data.frame(o_norm_filt, filter_requested = TRUE)
+  expect_equal(df_req$PPTESTCD, c("cmax", "cmax"))
+  expect_equal(df_req$PPORRES, c(10, 20))
+
+  # Empty intervals or empty rows return FALSE per interval row
+  expect_identical(
+    PKNCA:::matched_intervals(
+      intervals = data.frame(start = c(0, 2)),
+      rows = data.frame(start = numeric(0))
+    ),
+    c(FALSE, FALSE)
+  )
+  expect_identical(
+    PKNCA:::matched_intervals(
+      intervals = data.frame(start = numeric(0)),
+      rows = data.frame(start = 0)
+    ),
+    logical(0)
+  )
+
+  # Disjoint column names match every interval row
+  expect_identical(
+    PKNCA:::matched_intervals(
+      intervals = data.frame(a = 1:2),
+      rows = data.frame(b = 1)
+    ),
+    c(TRUE, TRUE)
+  )
+})

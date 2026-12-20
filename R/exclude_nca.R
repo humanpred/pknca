@@ -889,7 +889,8 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
   subjects <- vector(mode = "list", length = nrow(peers))
   for (idx_peer in seq_len(nrow(peers))) {
     rows <- subject_rows[[peer_subject_key[idx_peer]]]
-    if (is.null(rows)) rows <- integer()
+    # pk.nca() skips intervals with no samples, so every peer has a row.
+    if (is.null(rows)) rows <- integer() # nocov
     rows <- rows[!is.na(group_conc[[cache$conc_col]][rows]) & !group_excluded[rows]]
     subjects[[idx_peer]] <-
       exclude_nca_tmax_coverage_subject_samples(
