@@ -87,10 +87,13 @@ units_tables_equal <- function(x, y) {
 #'  Assert Intervals
 #'
 #'  Verifies that an interval definition is valid for a PKNCAdata object.
-#'  Valid means that intervals are a data.frame (or data.frame-like object), 
-#'  that the column names are either the groupings of the PKNCAconc part of 
-#'  the PKNCAdata object or that they are one of the NCA parameters allowed 
-#'  (i.e. names(get.interval.cols())). 
+#'  Valid means that intervals are a data.frame (or data.frame-like object)
+#'  with `start` and `end` columns (missing either raises
+#'  `pknca_error_interval_missing_cols`), and that the column names are the
+#'  groupings of the PKNCAconc part of the PKNCAdata object, one of the NCA
+#'  parameters allowed (i.e. `names(get.interval.cols())`), or a column named
+#'  by the `keep_interval_cols` option (from `data$options` or
+#'  [PKNCA.options()]).
 #'  The column that the `impute` setting of the PKNCAdata object names (see
 #'  [get_impute_method()]) is also allowed, and it must be a character column,
 #'  or a `pknca_error_interval_impute_not_character` error is raised.
@@ -116,6 +119,12 @@ assert_intervals <- function(intervals, data) {
   checkmate::assert_data_frame(intervals)
   checkmate::assert_class(data, classes = "PKNCAdata")
 
+  keep_interval_cols <-
+    PKNCA.choose.option(
+      name = "keep_interval_cols",
+      value = NULL,
+      options = data$options
+    )
   allowed_columns <-
     c(
       names(getGroups.PKNCAdata(data)),
@@ -129,8 +138,7 @@ assert_intervals <- function(intervals, data) {
       "interval_time_kind",
       paste0(secondary_parameter_names(), "_ref"),
       ref_vary_col(secondary_parameter_names()),
-      # If not used, data$options$keep_interval_cols will be NULL
-      data$options$keep_interval_cols
+      keep_interval_cols
     )
   
   invalid_columns <- setdiff(names(intervals), allowed_columns)
@@ -169,15 +177,15 @@ assert_intervals <- function(intervals, data) {
     )
   }
 
+  assert_interval_required_cols(intervals)
+
   assert_impute_columns_character(intervals, impute = data$impute)
 
   # Interval times are numbers, or date-times for date-time data
-  if (all(c("start", "end") %in% names(intervals))) {
-    if (is_datetime_date(intervals$start) || is_datetime_date(intervals$end)) {
-      assert_interval_times_datetime(intervals, data)
-    } else {
-      assert_interval_times_numeric(intervals)
-    }
+  if (is_datetime_date(intervals$start) || is_datetime_date(intervals$end)) {
+    assert_interval_times_datetime(intervals, data)
+  } else {
+    assert_interval_times_numeric(intervals)
   }
 
   # One interval_id identifies one interval, so it cannot be reused for rows
