@@ -161,7 +161,10 @@ included if not given as an input)}
 \item{clast.pred}{Concentration at tlast as predicted by the half-life
 line}
 \item{half.life}{half-life}
-\item{span.ratio}{ratio of the above-LLOQ time span to the half-life}
+\item{span.ratio}{ratio of the above-LLOQ time span to the half-life
+(registered with \code{unit_type = "unitless"} because it is a ratio of two
+durations rather than a fraction of a whole, so converting \code{"fraction"}
+to \code{"\%"} leaves it unchanged)}
 }
 
 Additional columns for \code{hl_method = "log-linear"}:

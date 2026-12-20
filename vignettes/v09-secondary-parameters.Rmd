@@ -772,12 +772,13 @@ another interval;  the rest describe each pair.  The table is an ordinary
 `PKNCAdata(units = )` argument, so these rows can be edited or replaced like any
 other unit assignment.
 
-## A ratio standardizes to a fraction
+## A ratio standardizes to unitless
 
 When both sides of the quotient are convertible into one another the quotient is
-dimensionless, and the table also gives it a `PPSTRESU` of `fraction` with the
-factor that turns the raw quotient into the number it stands for.  Here the
-metabolite is reported in ng/mL and the parent in mg/L:
+dimensionless, and the table also gives it a `PPSTRESU` of `unitless` (for
+`ratio.*`) or `fraction` (for bioavailability `f.*`) with the factor that turns
+the raw quotient into the number it stands for.  Here the metabolite is reported
+in ng/mL and the parent in mg/L:
 
 ```{r units-ratio}
 d_conc_r <-
@@ -873,8 +874,8 @@ conversion, as above:  a table that converts only the concentration gives a
 molar `mr.cmax` and a mass `mr.auclast`.  The kind of amount is read from what
 the unit measures (its numerator):  a mass such as `ng/mL`, or an amount of
 substance such as `nmol/L` or `nM`.  A metabolite ratio of anything else, such
-as an activity (`IU/mL`) or a count per gram of tissue (`cpm/g`), stays a
-`fraction`.
+as an activity (`IU/mL`) or a count per gram of tissue (`cpm/g`), stays
+`unitless`.
 
 ## A quotient that is not a fraction
 

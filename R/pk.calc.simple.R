@@ -2679,7 +2679,10 @@ add.interval.col("cstart",
 
 #' Determine the peak-to-trough ratio
 #'
-#' @details ptr is `cmax/ctrough`.
+#' @details `ptr` is `cmax/ctrough`.  It is registered with
+#'   `unit_type = "unitless"` because it is a ratio of two concentrations
+#'   rather than a fraction of a whole, so converting `"fraction"` to `"%"`
+#'   leaves it unchanged.
 #'
 #' @param cmax The maximum observed concentration
 #' @param ctrough The last concentration in an interval
@@ -2696,7 +2699,7 @@ pknca_concept(pk.calc.ptr) <- "fluctuation"
 add.interval.col("ptr",
                  FUN="pk.calc.ptr",
                  values=c(FALSE, TRUE),
-                 unit_type="fraction",
+                 unit_type="unitless",
                  pretty_name="Peak-to-trough ratio",
                  desc="Peak-to-trough ratio",
                  depends=c("cmax", "ctrough"),

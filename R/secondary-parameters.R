@@ -411,6 +411,13 @@ assert_ref_vary_arg <- function(ref_vary) {
 
 #' Calculate the ratio of a parameter between two intervals
 #'
+#' @details Parameters built on `pk.calc.ratio()` (`ratio.*` and `mr.*`) are
+#'   registered with `unit_type = "unitless"` because they are ratios of two
+#'   quantities rather than fractions of a whole, so converting `"fraction"` to
+#'   `"%"` leaves them unchanged.  Metabolite ratios (`mr.*`) take `"g/g"` or
+#'   `"mol/mol"` when their base units identify a mass or amount of substance,
+#'   and `"unitless"` otherwise.
+#'
 #' @param test The parameter value in the current (test) interval
 #' @param reference The parameter value in the reference interval
 #' @returns `test/reference`, or `NA` where the reference is missing or is not
