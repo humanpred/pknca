@@ -125,7 +125,7 @@ test_that("checkProvenance is defunct", {
   )
 })
 
-test_that("print.provenance prints without a hash and ignores legacy hash fields", {
+test_that("print.provenance prints without a hash, ignores legacy hash fields, and returns x invisibly", {
   fakeprov <- structure(
     list(
       datetime = "b",
@@ -134,12 +134,11 @@ test_that("print.provenance prints without a hash and ignores legacy hash fields
     class = c("provenance", "list")
   )
   expect_output(
-    expect_equal(
-      withVisible(print(fakeprov)),
-      list(value = "Provenance generated on b with c.", visible = FALSE)
-    ),
+    res_fake <- withVisible(print(fakeprov)),
     regexp = "^Provenance generated on b with c\\.$"
   )
+  expect_false(res_fake$visible)
+  expect_identical(res_fake$value, fakeprov)
 
   # Objects saved by earlier versions carry a hash field, which is ignored
   oldprov <- structure(
@@ -151,12 +150,31 @@ test_that("print.provenance prints without a hash and ignores legacy hash fields
     class = c("provenance", "list")
   )
   expect_output(
-    expect_equal(
-      withVisible(print(oldprov)),
-      list(value = "Provenance generated on b with c.", visible = FALSE)
-    ),
+    res_old <- withVisible(print(oldprov)),
     regexp = "^Provenance generated on b with c\\.$"
   )
+  expect_false(res_old$visible)
+  expect_identical(res_old$value, oldprov)
+
+  # Degenerate provenance objects still return x invisibly
+  na_prov <- structure(
+    list(
+      datetime = NA,
+      sessionInfo = list(R.version = c(version.string = NA_character_))
+    ),
+    class = c("provenance", "list")
+  )
+  expect_output(
+    res_na <- withVisible(print(na_prov)),
+    regexp = "^Provenance generated on NA with NA\\.$"
+  )
+  expect_false(res_na$visible)
+  expect_identical(res_na$value, na_prov)
+
+  empty_prov <- structure(list(), class = c("provenance", "list"))
+  invisible(utils::capture.output(res_empty <- withVisible(print(empty_prov))))
+  expect_false(res_empty$visible)
+  expect_identical(res_empty$value, empty_prov)
 })
 
 test_that("modifying operations on PKNCAresults keep the original provenance", {
