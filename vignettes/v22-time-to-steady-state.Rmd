@@ -55,7 +55,7 @@ Examine the data graphically.
 
 ```{r superposition-fig}
 library(ggplot2)
-ggplot(steady_state_noise, aes(x=time, y=conc, groups=Subject)) + geom_line()
+ggplot(steady_state_noise, aes(x=time, y=conc, group=Subject)) + geom_line()
 ```
 
 ## Estimate time to Steady State
