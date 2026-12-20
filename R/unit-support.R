@@ -289,11 +289,15 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
       )
     # PPSTRESU may be duplicated because some differing original units may
     # converge (e.g. cmax.dn and vss)
+    # checkmate::assert_names() at entry and the pref/auto conversion builders
+    # already restrict conversions to these three columns.
+    # nocov start
     if (length(setdiff(names(conversions), c("PPORRESU", "PPSTRESU", "conversion_factor"))) != 0)
       rlang::abort(
         "conversions must only have columns named 'PPORRESU', 'PPSTRESU', and 'conversion_factor'",
         class = "pknca_error_units_conversions_extra_cols"
       )
+    # nocov end
     if (any(is.na(conversions$conversion_factor)) && !requireNamespace("units", quietly=TRUE)) {
       rlang::abort("The units package is required for automatic unit conversion", class = "pknca_error_missing_units_package")  # nocov
     }
@@ -1473,7 +1477,8 @@ pknca_units_is_parenthesized <- function(unit) {
   chars <- strsplit(unit, split = "", fixed = TRUE)[[1L]]
   n <- length(chars)
   if (n < 2L) {
-    return(FALSE)
+    # startsWith(unit, "(") and endsWith(unit, ")") require at least two chars.
+    return(FALSE) # nocov
   }
   depth <- cumsum((chars == "(") - (chars == ")"))
   all(depth[-n] >= 1L) && depth[n] == 0L
