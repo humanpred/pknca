@@ -349,7 +349,8 @@ pknca_datetime_quietly <- function(expr, warn) {
 #'
 #' Numeric durations are already in the time unit of the analysis.  Durations
 #' given as difftime are converted exactly to that unit:  the unit of the
-#' concentration data, or hours for date-time data without units.
+#' concentration data, or hours for date-time data without `timeu` (labelled
+#' `"hr"` in the units table when other units are given).
 #'
 #' @param data A PKNCAdata object, after any date-time conversion
 #' @returns `data` with numeric durations

@@ -1402,17 +1402,16 @@ analysis that relied on the generated intervals:
   `amountu`, or `doseu`) are given without `timeu` or `timeu_pref`, the units
   table built by `PKNCAdata()` and `pknca_units_table()` uses `"hr"` for the
   converted hours (and no units table is built when no units are given).
-  Numeric durations are in that unit and
-  difftime durations are converted to it.  The results keep the converted
-  data, with the reference of each group in `results$data$time_reference`, and
-  `as.data.frame(out_format = "cdisc")` reports it as PPRFTDTC (formatted by
-  lubridate, which PKNCA now imports).  A subject without an included dose
-  time (or all subjects, without dosing data) uses its first concentration as
-  the reference instead, with a warning when dosing data exist, and the
-  `time_reference_type` column records which kind of reference each group
-  has.  Mixing numeric and date-time times, mixing time zones, and a dose
-  formula without the subject of dense data are errors; sparse data use one
-  reference per group.  (@billdenney)
+  Numeric durations are in that unit and difftime durations are converted to
+  it.  The results keep the converted data, with the reference of each group
+  in `results$data$time_reference`, and `as.data.frame(out_format = "cdisc")`
+  reports it as PPRFTDTC (formatted by lubridate, which PKNCA now imports).
+  A subject without an included dose time (or all subjects, without dosing
+  data) uses its first concentration as the reference instead, with a warning
+  when dosing data exist, and the `time_reference_type` column records which
+  kind of reference each group has.  Mixing numeric and date-time times,
+  mixing time zones, and a dose formula without the subject of dense data are
+  errors; sparse data use one reference per group.  (@billdenney)
 
 * With date-time data, intervals may be given as date-times (POSIXct, or Date
   for 08:00 on that date).  `PKNCAdata()` and `set_intervals()` check them, and
