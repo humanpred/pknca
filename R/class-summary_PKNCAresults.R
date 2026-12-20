@@ -255,7 +255,11 @@ get_summary_PKNCAresults_drop_group <- function(object, drop_group) {
   ret <-
     unique(
       setdiff(
-        c("start", "end", interval_keep_cols(as_PKNCAdata(object)), names(all_group_cols)),
+        c(
+          "start", "end",
+          interval_keep_cols(object$data),
+          names(all_group_cols)
+        ),
         drop_group
       )
     )

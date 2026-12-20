@@ -18,9 +18,9 @@ The PKNCAresults with updated new data
 }
 \description{
 The only thing that can change in the update is the concentration or dose
-data. All other items (column definitions, etc) must remain the same. If
-options are not set in \code{data}, then the default PKNCA options will be
-considered identical.
+data. All other items (column definitions, etc) must remain the same.
+Options not set in \code{data} are filled from the current \code{\link[=PKNCA.options]{PKNCA.options()}}
+before comparing with the options used to compute \code{object}.
 }
 \details{
 If more than the allowed settings change, then a full recalculation will
