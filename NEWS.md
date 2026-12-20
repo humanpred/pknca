@@ -8,6 +8,24 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `PKNCA.options()`, `PKNCAdata(options = )`, and `PKNCA.set.summary()` apply
+  stricter option validation, and every option validator now signals a classed
+  `pknca_error_invalid_option_<name>` error inheriting from
+  `pknca_error_invalid_option`.  Inputs that were previously accepted (or
+  warned on) and now error:
+  * `debug` now defaults to `FALSE` (was `NULL`) and must be a single non-`NA`
+    logical; `debug = NULL` errors instead of deleting the option.
+  * `NULL` for any option whose default is not `NULL` (including `auc.method`).
+  * `max.aucinf.pext` above `100` (used to warn) or `Inf`.
+  * `Inf` for `min.span.ratio`, `min.hl.points`, or `tobit_n_points_penalty`.
+  * `tau.choices` with zero, negative, or infinite values, or empty.
+  * `progress` other than a logical flag, a title string, or a named list.
+  * `max.hl.points` not strictly greater than `min.hl.points` at set time.
+  * `PKNCAdata(options = )` names that are not PKNCA options (such as `check`
+    or `default`), which now signal `pknca_error_invalid_option_check`.
+  * `conc.na` vectors of length > 1, and `PKNCA.set.summary(rounding = )`
+    lists without a single integer under `"signif"` (>= 1) or `"round"`.
+
 * `span.ratio`, `ptr`, and the ratio parameter families (`ratio.*` and `mr.*`)
   now use `unit_type = "unitless"` rather than `"fraction"`, because they are
   ratios of two quantities rather than fractions of a whole.  In
@@ -2229,12 +2247,9 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
-* `PKNCA.options()` and `pk.nca()` fix several option-handling bugs and
-  tighten option validation:
-  * `debug` now defaults to `FALSE` and is validated as a single non-`NA`
-    logical (`pknca_error_invalid_option_debug`).  `PKNCA.options(debug =
-    FALSE)` no longer enables debugging mode in `pk.nca()`, and
-    `PKNCA.options(debug = NULL)` no longer deletes the option.
+* `PKNCA.options()` and `pk.nca()` fix option-handling bugs:
+  * `PKNCA.options(debug = FALSE)` no longer enables debugging mode in
+    `pk.nca()`.
   * Setting an option whose default is `NULL` (such as
     `PKNCA.options(keep_interval_cols = NULL)` or via `PKNCAdata(options = )`)
     now stores `NULL` instead of removing the option or failing validation.
@@ -2244,16 +2259,6 @@ analysis that relied on the generated intervals:
     list (and raise `pknca_error_unknown_options` listing all unknown names),
     and `PKNCA.options.describe()` raises `pknca_error_unknown_options` for an
     unknown option name.
-  * `PKNCA.options()`, `PKNCAdata(options = )`, and `PKNCA.set.summary()` now
-    validate `conc.na` (scalar), `min.hl.points` (finite, and strictly less
-    than `max.hl.points` when options are set), `min.span.ratio` (finite),
-    `max.aucinf.pext` (in `(0, 100]`), `tau.choices` (`NA` or non-empty finite
-    positive numbers), `progress` (flag, single string, or named list), and
-    `rounding` (named `"signif"`/`"round"` integer digits) with classed
-    `pknca_error_invalid_option_*` errors, and `PKNCAdata()` validates option
-    names before checking values so names like `"check"` or `"default"` give
-    `pknca_error_invalid_option_check` instead of colliding with
-    `PKNCA.options()` formals.
 
 * `pknca_units_table()` now parenthesizes unit strings with spaces, `"."`, or a
   signed exponent when composing derived units (the `vz.*` and `vss.*`

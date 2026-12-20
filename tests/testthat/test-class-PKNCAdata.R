@@ -693,6 +693,11 @@ test_that("PKNCAdata() validates options without colliding with PKNCA.options() 
     PKNCAdata(o_conc, o_dose, options = list(debug = NULL)),
     class = "pknca_error_invalid_option_debug"
   )
+  err_auc_null <- expect_error(
+    PKNCAdata(o_conc, o_dose, options = list(auc.method = NULL)),
+    class = "pknca_error_invalid_option_auc_method"
+  )
+  expect_s3_class(err_auc_null, "pknca_error_invalid_option")
 
   for (bad_name in c("check", "default", "name", "value")) {
     bad_opts <- setNames(list(TRUE), bad_name)

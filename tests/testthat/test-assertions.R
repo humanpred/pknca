@@ -377,3 +377,18 @@ test_that("every flag refuses a value longer than one with its classed error, on
     )
   }
 })
+
+test_that("assert_aucmethod() validates choices and rejects NULL and degenerate inputs", {
+  expect_identical(assert_aucmethod(), "lin up/log down")
+  expect_identical(assert_aucmethod("lin up/log down"), "lin up/log down")
+  expect_identical(assert_aucmethod("linear"), "linear")
+  expect_identical(assert_aucmethod("lin-log"), "lin-log")
+
+  for (bad in list(NULL, NA_character_, character(0), "", 123, c("linear", "lin-log"), "foo")) {
+    err <- expect_error(
+      assert_aucmethod(bad),
+      class = "pknca_error_invalid_option_auc_method"
+    )
+    expect_s3_class(err, "pknca_error_invalid_option")
+  }
+})

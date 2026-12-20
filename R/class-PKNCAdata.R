@@ -237,7 +237,7 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
     assert_dose_join_keys(o_conc = ret$conc, o_dose = ret$dose)
   }
   # Check the options
-  assert_pknca_options_list(options)
+  validate_pknca_options(options)
   ret$options <- options
 
   # Which profiles the automatic reference finder may use for secondary

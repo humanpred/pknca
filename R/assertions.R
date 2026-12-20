@@ -217,8 +217,14 @@ abort_check <- function(check_result, .var.name, class, call = rlang::caller_env
 #' @param method The method for integration (one of 'lin up/log down',
 #'   'lin-log', or 'linear')
 #' @returns `method` or an informative error
-assert_aucmethod <- function(method = c("lin up/log down", "linear", "lin-log")) {
-  match.arg(method)
+assert_aucmethod <- function(
+  method = c("lin up/log down", "linear", "lin-log")
+) {
+  choices <- eval(formals(assert_aucmethod)$method)
+  if (missing(method)) {
+    return(choices[[1]])
+  }
+  match_option_choice(method, choices = choices, name = "auc.method")
 }
 
 #' Assert that a character vector only contains PKNCA parameter names

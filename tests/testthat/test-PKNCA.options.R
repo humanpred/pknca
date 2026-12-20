@@ -1067,3 +1067,185 @@ test_that("PKNCA.set.summary() validates rounding list structure and digit value
   )
   expect_identical(res_round_neg$cmax$rounding, list(round = -1))
 })
+
+pknca_test_invalid_option_value <- function(opt) {
+  if (identical(opt, "single.dose.aucs")) {
+    data.frame()
+  } else if (opt %in% c("progress", "keep_interval_cols")) {
+    123
+  } else {
+    "not_a_valid_option_value"
+  }
+}
+
+test_that("auc.method rejects NULL and invalid inputs with classed errors", {
+  saved_options <- PKNCA.options()
+  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+
+  d_conc <- data.frame(subject = 1, time = 0:4, conc = c(0, 10, 6, 3, 1))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 1)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  for (bad in list(NULL, NA_character_, character(0), "", 123, c("linear", "lin-log"), "foo")) {
+    err_chk <- expect_error(
+      PKNCA.options(auc.method = bad, check = TRUE),
+      class = "pknca_error_invalid_option_auc_method"
+    )
+    expect_s3_class(err_chk, "pknca_error_invalid_option")
+    err_set <- expect_error(
+      PKNCA.options(auc.method = bad),
+      class = "pknca_error_invalid_option_auc_method"
+    )
+    expect_s3_class(err_set, "pknca_error_invalid_option")
+    err_dat <- expect_error(
+      PKNCAdata(o_conc, o_dose, options = list(auc.method = bad)),
+      class = "pknca_error_invalid_option_auc_method"
+    )
+    expect_s3_class(err_dat, "pknca_error_invalid_option")
+  }
+  expect_identical(PKNCA.options("auc.method"), "lin up/log down")
+})
+
+test_that("every option in .PKNCA.option.check handles NULL and invalid values with classed errors", {
+  saved_options <- PKNCA.options()
+  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+  defaults <- PKNCA.options()
+
+  d_conc <- data.frame(subject = 1, time = 0:4, conc = c(0, 10, 6, 3, 1))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 1)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  opt_names <- names(PKNCA:::.PKNCA.option.check)
+  expect_true(length(opt_names) > 0)
+
+  for (opt in opt_names) {
+    expected_class <- paste0(
+      "pknca_error_invalid_option_",
+      gsub(".", "_", opt, fixed = TRUE)
+    )
+    opt_null <- setNames(list(NULL), opt)
+
+    if (is.null(PKNCA_options_defaults(opt))) {
+      do.call(PKNCA.options, opt_null)
+      expect_true(opt %in% names(PKNCA.options()), info = opt)
+      expect_null(PKNCA.options(opt))
+      expect_null(PKNCA.options(name = opt, value = NULL, check = TRUE))
+      o_data <- PKNCAdata(o_conc, o_dose, options = opt_null)
+      expect_identical(o_data$options, opt_null)
+    } else {
+      err_null_set <- expect_error(
+        do.call(PKNCA.options, opt_null),
+        class = expected_class,
+        info = paste("NULL set:", opt)
+      )
+      expect_s3_class(err_null_set, "pknca_error_invalid_option")
+
+      err_null_chk <- expect_error(
+        PKNCA.options(name = opt, value = NULL, check = TRUE),
+        class = expected_class,
+        info = paste("NULL check:", opt)
+      )
+      expect_s3_class(err_null_chk, "pknca_error_invalid_option")
+
+      err_null_dat <- expect_error(
+        PKNCAdata(o_conc, o_dose, options = opt_null),
+        class = expected_class,
+        info = paste("NULL PKNCAdata:", opt)
+      )
+      expect_s3_class(err_null_dat, "pknca_error_invalid_option")
+    }
+
+    bad_val <- pknca_test_invalid_option_value(opt)
+    opt_bad <- setNames(list(bad_val), opt)
+
+    err_bad_chk <- expect_error(
+      PKNCA.options(name = opt, value = bad_val, check = TRUE),
+      class = expected_class,
+      info = paste("invalid check:", opt)
+    )
+    expect_s3_class(err_bad_chk, "pknca_error_invalid_option")
+
+    err_bad_set <- expect_error(
+      do.call(PKNCA.options, opt_bad),
+      class = expected_class,
+      info = paste("invalid set:", opt)
+    )
+    expect_s3_class(err_bad_set, "pknca_error_invalid_option")
+
+    err_bad_dat <- expect_error(
+      PKNCAdata(o_conc, o_dose, options = opt_bad),
+      class = expected_class,
+      info = paste("invalid PKNCAdata:", opt)
+    )
+    expect_s3_class(err_bad_dat, "pknca_error_invalid_option")
+  }
+
+  # Restore and verify global options match defaults
+  expect_identical(PKNCA.options(), defaults)
+
+  # String-choice options reject both wrong types and unknown choices
+  for (opt in c("auc.method", "auto.interval.method", "hl_method", "sparse_lambda_z_se")) {
+    expected_class <- paste0(
+      "pknca_error_invalid_option_",
+      gsub(".", "_", opt, fixed = TRUE)
+    )
+    for (bad in list(123, NA_character_, character(0), "", "not_a_valid_choice")) {
+      err <- expect_error(
+        PKNCA.options(name = opt, value = bad, check = TRUE),
+        class = expected_class
+      )
+      expect_s3_class(err, "pknca_error_invalid_option")
+    }
+  }
+
+  # conc.blq list/scalar degenerate values and single.dose.aucs edge cases
+  for (bad_blq in list(NA, numeric(0), list(), list(first = "drop", middle = "keep", last = NULL), list(first = "drop", middle = "keep", last = Inf))) {
+    err <- expect_error(
+      PKNCA.options(conc.blq = bad_blq, check = TRUE),
+      class = "pknca_error_invalid_option_conc_blq"
+    )
+    expect_s3_class(err, "pknca_error_invalid_option")
+  }
+
+  err_df <- expect_error(
+    PKNCA.options(single.dose.aucs = data.frame(), check = TRUE),
+    class = "pknca_error_invalid_option_single_dose_aucs"
+  )
+  expect_s3_class(err_df, "pknca_error_interval_no_rows")
+  expect_s3_class(err_df, "pknca_error_invalid_option")
+
+  expect_warning(
+    err_fun <- expect_error(
+      PKNCA.options(single.dose.aucs = stats::median, check = TRUE),
+      class = "pknca_error_invalid_option_single_dose_aucs"
+    ),
+    class = "pknca_warning_interval_not_df"
+  )
+  expect_s3_class(err_fun, "pknca_error_invalid_option")
+})
+
+test_that("validate_pknca_options() handles empty, base, and unknown option lists", {
+  defaults <- PKNCA_options_defaults()
+  expect_identical(PKNCA:::validate_pknca_options(list()), list())
+  expect_identical(PKNCA:::validate_pknca_options(list(), base = defaults), defaults)
+
+  updated <- PKNCA:::validate_pknca_options(
+    list(min.hl.points = 4, max.hl.points = 6),
+    base = defaults
+  )
+  expect_identical(updated$min.hl.points, 4)
+  expect_identical(updated$max.hl.points, 6)
+
+  expect_error(
+    PKNCA:::validate_pknca_options(
+      list(bad_a = 1, bad_b = 2),
+      unknown_class = "pknca_error_invalid_option_set"
+    ),
+    regexp = "Invalid setting for PKNCA: bad_a, bad_b",
+    class = "pknca_error_invalid_option_set"
+  )
+})
