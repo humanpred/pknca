@@ -859,3 +859,78 @@ test_that("newly registered interval-AUC parameters are caught automatically", {
     )
   )
 })
+
+test_that("set_intervals preserves manual or edited units tables when new parameters are requested", {
+  local_interval_cols()
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(0, 2, 1))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 100)
+  o_conc_u <- PKNCAconc(d_conc, conc ~ time | subject, concu = "ng/mL", timeu = "hr")
+  o_dose_u <- PKNCAdose(d_dose, dose ~ time | subject, doseu = "mg")
+  o_data_u <- PKNCAdata(
+    o_conc_u, o_dose_u,
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  )
+
+  # Register a parameter after o_data_u was built so its unit is absent from
+  # o_data_u$units
+  add.interval.col(
+    "pknca_test_unit_param",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test unit",
+    desc = "Test unit"
+  )
+  iv_new <- data.frame(
+    start = 0, end = 2, cmax = TRUE, pknca_test_unit_param = TRUE
+  )
+
+  # An unedited auto-built units table gains the newly registered parameter
+  res_built <- set_intervals(o_data_u, iv_new)
+  expect_true("pknca_test_unit_param" %in% res_built$units$PPTESTCD)
+
+  # A manual units table on data without base units (rebuilt is NULL) is kept
+  o_data_manual <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE),
+    units = data.frame(PPTESTCD = "cmax", PPORRESU = "ng/mL")
+  )
+  expect_identical(
+    set_intervals(o_data_manual, iv_new)$units,
+    o_data_manual$units
+  )
+
+  # A units table with different columns than pknca_units_table() is kept
+  o_data_extra_col <- o_data_u
+  o_data_extra_col$units$custom_col <- 1
+  expect_identical(
+    set_intervals(o_data_extra_col, iv_new)$units,
+    o_data_extra_col$units
+  )
+
+  # An edited auto-built units table (modified unit value) is kept
+  o_data_edited <- o_data_u
+  o_data_edited$units$PPORRESU[o_data_edited$units$PPTESTCD == "cmax"] <- "ug/mL"
+  expect_identical(
+    set_intervals(o_data_edited, iv_new)$units,
+    o_data_edited$units
+  )
+
+  # An auto-built units table with an added row (different row count) is kept
+  o_data_extra_row <- o_data_u
+  o_data_extra_row$units <- rbind(
+    o_data_extra_row$units,
+    o_data_extra_row$units[1, , drop = FALSE]
+  )
+  expect_identical(
+    set_intervals(o_data_extra_row, iv_new)$units,
+    o_data_extra_row$units
+  )
+  expect_false(
+    PKNCA:::units_tables_equal(
+      o_data_u$units,
+      o_data_u$units[-1, , drop = FALSE]
+    )
+  )
+})

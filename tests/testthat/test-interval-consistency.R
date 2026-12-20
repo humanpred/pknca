@@ -789,3 +789,142 @@ test_that("intervals_route_classes resolves multi-bolus intervals to plain-basis
     c("iv_bolus", "iv_infusion")
   )
 })
+
+pknca_test_pair_cross_fun <- function(x, y) {
+  x + y
+}
+
+test_that("pair_reason uses the generic fallback when dimensions overlap but no basis fits both", {
+  local_interval_cols()
+  assign("pknca_test_pair_cross_fun", pknca_test_pair_cross_fun, envir = globalenv())
+  withr::defer(rm("pknca_test_pair_cross_fun", envir = globalenv()))
+  add.interval.col(
+    "pknca_test_cross_a",
+    FUN = "pknca_test_pair_cross_fun",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Cross A",
+    desc = "Cross A",
+    formalsmap = list(x = "auclast", y = "aucint.all"),
+    depends = c("auclast", "aucint.all"),
+    selection = list(concept = "clearance")
+  )
+  add.interval.col(
+    "pknca_test_cross_b",
+    FUN = "pknca_test_pair_cross_fun",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Cross B",
+    desc = "Cross B",
+    formalsmap = list(x = "aucall", y = "aucint.last"),
+    depends = c("aucall", "aucint.last"),
+    selection = list(concept = "clearance")
+  )
+  expect_warning(
+    warn_inconsistent_interval_parameters(
+      data.frame(
+        start = 0, end = 24,
+        pknca_test_cross_a = TRUE,
+        pknca_test_cross_b = TRUE
+      )
+    ),
+    regexp = "pknca_test_cross_a with pknca_test_cross_b \\(not calculated on one basis\\) \\(1 interval\\)",
+    class = "pknca_warning_interval_inconsistent_parameters"
+  )
+})
+
+test_that("intervals_route_classes handles edge cases and expanded uniform POSIXct rows", {
+  d_conc_sub1 <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4),
+    conc = c(0, 10, 20, 30)
+  )
+  d_dose_sub12 <- data.frame(
+    ID = c(1, 2),
+    time = c(0, 0),
+    dose = c(100, 100),
+    dur = c(4, 4)
+  )
+  o_conc_sub1 <- PKNCAconc(d_conc_sub1, conc ~ time | ID)
+  o_dose_sub12 <- PKNCAdose(
+    d_dose_sub12, dose ~ time | ID,
+    route = "intravascular", duration = "dur"
+  )
+  iv_sub12 <- data.frame(
+    ID = c(1, 2), start = c(0, 0), end = c(4, 4), mrt.iv.last = TRUE
+  )
+
+  # Zero-row intervals return character(0)
+  expect_identical(
+    PKNCA:::intervals_route_classes(iv_sub12[0, , drop = FALSE], o_dose_sub12),
+    character(0)
+  )
+
+  # Missing route attribute defaults to extravascular; missing duration
+  # attribute treats intravascular doses as bolus
+  o_dose_no_route <- dplyr::mutate(o_dose_sub12, route = NULL)
+  expect_identical(
+    PKNCA:::intervals_route_classes(iv_sub12, o_dose_no_route),
+    c("extravascular", "extravascular")
+  )
+  o_dose_no_dur <- dplyr::mutate(o_dose_sub12, dur = NULL)
+  expect_identical(
+    PKNCA:::intervals_route_classes(iv_sub12, o_dose_no_dur),
+    c("iv_bolus", "iv_bolus")
+  )
+
+  # Infusion group without matching concentration rows falls back to iv_infusion
+  # while a matched continuous infusion resolves to iv_continuous_infusion
+  expect_identical(
+    PKNCA:::intervals_route_classes(iv_sub12, o_dose_sub12, o_conc_sub1),
+    c("iv_continuous_infusion", "iv_infusion")
+  )
+
+  # Interval row whose group is absent from o_dose defaults to extravascular,
+  # and rows with NA start or end remain NA_character_
+  o_dose_b1 <- PKNCAdose(
+    data.frame(ID = 1, time = 0, dose = 100),
+    dose ~ time | ID,
+    route = "intravascular", duration = 0
+  )
+  expect_identical(
+    PKNCA:::intervals_route_classes(
+      data.frame(ID = c(1, 2), start = c(0, 0), end = c(24, 24)),
+      o_dose_b1
+    ),
+    c("iv_bolus", "extravascular")
+  )
+  expect_identical(
+    PKNCA:::intervals_route_classes(
+      data.frame(ID = c(1, 1), start = c(NA_real_, 0), end = c(24, NA_real_)),
+      o_dose_b1
+    ),
+    c(NA_character_, NA_character_)
+  )
+
+  # Ungrouped POSIXct interval expanded across multiple groups collapses back
+  # to the shared route class when all groups agree
+  t0 <- as.POSIXct("2025-01-01 08:00:00", tz = "UTC")
+  d_conc_dt <- data.frame(
+    ID = rep(1:2, each = 3),
+    time = c(t0 + c(0, 1, 24) * 3600, t0 + c(2, 3, 26) * 3600),
+    conc = c(10, 5, 1, 12, 6, 2)
+  )
+  d_dose_dt <- data.frame(
+    ID = c(1, 2),
+    time = c(t0, t0 + 2 * 3600),
+    dose = c(100, 100)
+  )
+  o_conc_dt <- PKNCAconc(d_conc_dt, conc ~ time | ID)
+  o_dose_dt <- PKNCAdose(
+    d_dose_dt, dose ~ time | ID,
+    route = "intravascular", duration = 0
+  )
+  iv_dt_ungrp <- data.frame(
+    start = t0, end = t0 + 24 * 3600, mrt.iv.last = TRUE
+  )
+  expect_identical(
+    PKNCA:::intervals_route_classes(iv_dt_ungrp, o_dose_dt, o_conc_dt),
+    "iv_bolus"
+  )
+})

@@ -686,3 +686,50 @@ test_that("get.parameter.deps() uses the union over routes while parameter_deps_
     class = "pknca_error_invalid_parameter"
   )
 })
+
+test_that("check.interval.specification handles _ref columns when interval_id is absent", {
+  iv_char <- data.frame(
+    start = 0, end = 24, cmax = TRUE,
+    ratio.cmax = FALSE, ratio.cmax_ref = NA_character_
+  )
+  checked_char <- check.interval.specification(iv_char)
+  expect_true("interval_id" %in% names(checked_char))
+  expect_identical(checked_char$interval_id, NA_character_)
+
+  # Factor pointer columns preserve class and factor levels on the added column
+  iv_fac <- data.frame(
+    start = 0, end = 24, cmax = TRUE,
+    ratio.cmax = FALSE,
+    ratio.cmax_ref = factor(NA, levels = c("r1", "r2"))
+  )
+  checked_fac <- check.interval.specification(iv_fac)
+  expect_true(is.factor(checked_fac$interval_id))
+  expect_identical(levels(checked_fac$interval_id), c("r1", "r2"))
+  expect_true(is.na(checked_fac$interval_id))
+
+  # A non-NA pointer with no interval_id column errors as an unknown reference
+  iv_non_na <- data.frame(
+    start = 0, end = 24, cmax = TRUE,
+    ratio.cmax = TRUE, ratio.cmax_ref = "r1"
+  )
+  expect_error(
+    check.interval.specification(iv_non_na),
+    regexp = "Column 'ratio.cmax_ref' references interval_id value\\(s\\) that no interval has: r1",
+    class = "pknca_error_secondary_ref_unknown"
+  )
+})
+
+test_that("parameter_direct_refs and parameter_source_inputs handle unknown names and cycles", {
+  expect_identical(
+    PKNCA:::parameter_direct_refs("not_a_param", get.interval.cols(), optional_dose = TRUE),
+    character(0)
+  )
+  cyclic <- list(
+    a = list(FUN = NA, depends = c("b", "conc")),
+    b = list(FUN = NA, depends = "a")
+  )
+  expect_identical(
+    PKNCA:::parameter_source_inputs("a", all_intervals = cyclic),
+    "conc"
+  )
+})
