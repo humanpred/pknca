@@ -85,13 +85,14 @@ kg.
 }
 
 The dose is per kg when its units (\code{doseu_pref}, or \code{doseu} when there is
-no \code{doseu_pref}) contain \code{"/kg"}.  \verb{<time>} is \code{timeu_pref}, or \code{timeu}
-when there is no \code{timeu_pref}.  \code{volumeu_pref} replaces \code{"L"} and \code{"mL"}
-in all of these:  with \code{volumeu_pref = "mL"}, volumes and collected
-volumes are in \code{"mL"}, and clearances and renal clearances in
-\code{"mL/<time>"}.  The other preferred units (\code{concu_pref}, \code{amountu_pref})
-do not change these targets.  \code{volumeu_pref} is used only by automatic
-conversion; with \code{auto_convert = FALSE}, it is ignored with a warning
+no \code{doseu_pref}) have \code{"kg"} in the denominator (such as \code{"mg/kg"} or
+\code{"mg kg-1"}).  \verb{<time>} is \code{timeu_pref}, or \code{timeu} when there is no
+\code{timeu_pref}.  \code{volumeu_pref} replaces \code{"L"} and \code{"mL"} in all of these:
+with \code{volumeu_pref = "mL"}, volumes and collected volumes are in \code{"mL"},
+and clearances and renal clearances in \code{"mL/<time>"}.  The other
+preferred units (\code{concu_pref}, \code{amountu_pref}) do not change these
+targets.  \code{volumeu_pref} is used only by automatic conversion; with
+\code{auto_convert = FALSE}, it is ignored with a warning
 (\code{pknca_warning_volumeu_pref_without_auto_convert}).
 
 A unit is converted only when the \code{units} package can convert it to the

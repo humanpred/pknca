@@ -42,13 +42,14 @@
 #'   * The fraction excreted (`fe`):  `"fraction"`.
 #'
 #'   The dose is per kg when its units (`doseu_pref`, or `doseu` when there is
-#'   no `doseu_pref`) contain `"/kg"`.  `<time>` is `timeu_pref`, or `timeu`
-#'   when there is no `timeu_pref`.  `volumeu_pref` replaces `"L"` and `"mL"`
-#'   in all of these:  with `volumeu_pref = "mL"`, volumes and collected
-#'   volumes are in `"mL"`, and clearances and renal clearances in
-#'   `"mL/<time>"`.  The other preferred units (`concu_pref`, `amountu_pref`)
-#'   do not change these targets.  `volumeu_pref` is used only by automatic
-#'   conversion; with `auto_convert = FALSE`, it is ignored with a warning
+#'   no `doseu_pref`) have `"kg"` in the denominator (such as `"mg/kg"` or
+#'   `"mg kg-1"`).  `<time>` is `timeu_pref`, or `timeu` when there is no
+#'   `timeu_pref`.  `volumeu_pref` replaces `"L"` and `"mL"` in all of these:
+#'   with `volumeu_pref = "mL"`, volumes and collected volumes are in `"mL"`,
+#'   and clearances and renal clearances in `"mL/<time>"`.  The other
+#'   preferred units (`concu_pref`, `amountu_pref`) do not change these
+#'   targets.  `volumeu_pref` is used only by automatic conversion; with
+#'   `auto_convert = FALSE`, it is ignored with a warning
 #'   (`pknca_warning_volumeu_pref_without_auto_convert`).
 #'
 #'   A unit is converted only when the `units` package can convert it to the
@@ -902,34 +903,124 @@ pknca_units_amount_basis <- function(unit) {
   }
 }
 
-# The factors of a single unit string's numerator and denominator, for reading
-# what a unit measures and what it is per.  Parentheses are ignored; factors
-# are separated by "*", ".", "\u00b7" or whitespace; everything after the
-# first "/" is in the denominator; and a factor with a negative exponent
-# ("mL-1", "kg^-1") is in the denominator, without its exponent.  So "ng/mL",
-# "ng mL-1" and "ng.mL^-1" all have the numerator "ng" and the denominator
-# "mL", and "mg/kg/day" has the denominator "kg" and "day".
-pknca_units_split <- function(unit) {
-  flat <- gsub("[()]", "", unit)
-  slash <- regexpr("/", flat, fixed = TRUE)
-  if (slash > 0) {
-    num <- substr(flat, 1, slash - 1)
-    den <- substr(flat, slash + 1, nchar(flat))
-  } else {
-    num <- flat
-    den <- ""
+# Attach a non-unitary positive exponent to each factor of a parenthesized
+# group, leaving an empty vector empty
+pknca_units_append_exponent <- function(factors, caret, exp_mag) {
+  if (length(factors) == 0L || identical(sub("^0+", "", exp_mag), "1")) {
+    return(factors)
   }
-  sep <- "[[:space:]*.\u00b7/]+"
-  num_factors <- strsplit(trimws(num), split = sep)[[1]]
-  den_factors <- strsplit(trimws(den), split = sep)[[1]]
-  num_factors <- num_factors[nzchar(num_factors)]
-  den_factors <- den_factors[nzchar(den_factors)]
-  negative_power <- "\\^?-[0-9]+$"
-  negative <- grepl(negative_power, num_factors)
-  list(
-    numerator = num_factors[!negative],
-    denominator = c(den_factors, sub(negative_power, "", num_factors[negative]))
-  )
+  paste0(factors, caret, exp_mag)
+}
+
+# The factors of a single unit string's numerator and denominator, for reading
+# what a unit measures and what it is per.  Factors are separated by "*", ".",
+# "\u00b7" or whitespace; "/" places the following factor or parenthesized
+# group in the denominator (inverting nested divisions); and a unit factor with
+# a negative exponent ("mL-1", "kg^-1") moves to the opposite side (dropping an
+# exponent of -1 and keeping the magnitude of any other power).  So "ng/mL",
+# "ng mL-1" and "ng.mL^-1" all have numerator "ng" and denominator "mL",
+# "mg/kg/day" and "mg/(kg*day)" have denominator c("kg", "day"), and
+# "(hr/2)*ng/mL" has numerator c("hr", "ng") and denominator c("2", "mL").
+pknca_units_split <- function(unit) {
+  checkmate::assert_string(unit, na.ok = TRUE)
+  empty <- list(numerator = character(0), denominator = character(0))
+  if (is.na(unit) || !nzchar(trimws(unit))) {
+    return(empty)
+  }
+  normalized <- gsub("\\^\\(([+-]?[0-9]+)\\)", "^\\1", unit)
+  # Keep "." inside decimal numbers (such as "0.1") while splitting on "."
+  # between unit symbols (such as "ng.mL-1")
+  token_pattern <- "[()/]|(?:[0-9]+\\.[0-9]+|[^[:space:]*.\u00b7/()])+"
+  matches <- gregexpr(token_pattern, normalized, perl = TRUE)
+  tokens <- regmatches(normalized, matches)[[1L]]
+  if (length(tokens) == 0L) {
+    return(empty)
+  }
+  num <- character(0)
+  den <- character(0)
+  paren_inv <- logical(0)
+  paren_num_start <- integer(0)
+  paren_den_start <- integer(0)
+  div_next <- FALSE
+  pure_number <-
+    "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
+  group_exp <- "^\\^?([+-]?[0-9]+)$"
+  neg_power <- "^([[:alpha:]\u00b5\u03bc].*?)(\\^?)-([0-9]+)$"
+  pos_one <- "^([[:alpha:]\u00b5\u03bc].*?)(?:\\^\\+?1|\\+1)$"
+  i <- 1L
+  n_tok <- length(tokens)
+  while (i <= n_tok) {
+    tok <- tokens[i]
+    depth <- length(paren_inv)
+    current_inv <- if (depth > 0L) paren_inv[depth] else FALSE
+    if (tok == "/") {
+      div_next <- TRUE
+    } else if (tok == "(") {
+      paren_inv <- c(paren_inv, xor(current_inv, div_next))
+      paren_num_start <- c(paren_num_start, length(num))
+      paren_den_start <- c(paren_den_start, length(den))
+      div_next <- FALSE
+    } else if (tok == ")") {
+      div_next <- FALSE
+      if (depth > 0L) {
+        num_start <- paren_num_start[depth]
+        den_start <- paren_den_start[depth]
+        paren_inv <- paren_inv[-depth]
+        paren_num_start <- paren_num_start[-depth]
+        paren_den_start <- paren_den_start[-depth]
+        if (i < n_tok && grepl(group_exp, tokens[i + 1L], perl = TRUE)) {
+          exp_tok <- tokens[i + 1L]
+          i <- i + 1L
+          g_num <-
+            if (length(num) > num_start) {
+              num[(num_start + 1L):length(num)]
+            } else {
+              character(0)
+            }
+          g_den <-
+            if (length(den) > den_start) {
+              den[(den_start + 1L):length(den)]
+            } else {
+              character(0)
+            }
+          caret <- if (startsWith(exp_tok, "^")) "^" else ""
+          exp_mag <- sub("^\\^?[+-]?", "", exp_tok)
+          g_num <- pknca_units_append_exponent(g_num, caret, exp_mag)
+          g_den <- pknca_units_append_exponent(g_den, caret, exp_mag)
+          if (grepl("-", exp_tok, fixed = TRUE)) {
+            num <- c(num[seq_len(num_start)], g_den)
+            den <- c(den[seq_len(den_start)], g_num)
+          } else {
+            num <- c(num[seq_len(num_start)], g_num)
+            den <- c(den[seq_len(den_start)], g_den)
+          }
+        }
+      }
+    } else {
+      in_den <- xor(current_inv, div_next)
+      # A numeric scale factor after "/" (such as "mg/100 kg") keeps the
+      # following unit in the denominator, matching udunits
+      if (!grepl(pure_number, tok, perl = TRUE)) {
+        div_next <- FALSE
+      }
+      if (grepl(neg_power, tok, perl = TRUE)) {
+        in_den <- !in_den
+        base <- sub(neg_power, "\\1", tok, perl = TRUE)
+        caret <- sub(neg_power, "\\2", tok, perl = TRUE)
+        exp_mag <- sub(neg_power, "\\3", tok, perl = TRUE)
+        tok <- pknca_units_append_exponent(base, caret, exp_mag)
+      } else if (grepl(pos_one, tok, perl = TRUE)) {
+        tok <- sub(pos_one, "\\1", tok, perl = TRUE)
+      }
+      if (in_den) {
+        den <- c(den, tok)
+      } else {
+        num <- c(num, tok)
+      }
+    }
+    i <- i + 1L
+  }
+  list(numerator = num, denominator = den)
 }
 
 # The units of a ratio of two amounts in the units `own` and `ref`:  "g/g" for
