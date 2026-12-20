@@ -152,19 +152,6 @@ sparse_mean <- function(sparse_pk, sparse_mean_method=c("arithmetic mean, <=50% 
       )
     frac_blq <- numerator/denominator
     ret[frac_blq > 0.5] <- 0
-  } else if (sparse_mean_method == "arithmetic mean") {
-    # do nothing
-  } else {
-    # match.arg() restricts sparse_mean_method to the two methods above.
-    # nocov start
-    rlang::abort(
-      sprintf(
-        "Invalid sparse_mean_method: %s",
-        sparse_mean_method
-      ),
-      class = "pknca_error_invalid_sparse_mean_method"
-    )
-    # nocov end
   }
   sparse_pk <- sparse_pk_attribute(sparse_pk, mean=ret)
   sparse_pk <- sparse_pk_attribute(sparse_pk, mean_method=rep(sparse_mean_method, length(ret)))
@@ -394,10 +381,6 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   c0 <- list(c0 = NA_real_, gradient = numeric(), method = NA_character_)
   if (time_first > 0 && iv_bolus) {
     c0 <- sparse_c0(sparse_pk)
-    if (is.na(c0$c0)) {
-      # sparse_c0() ends with "set0", which always returns 0.
-      return(na_ret) # nocov
-    }
     # C0 enters the mean profile as a known (imputed) concentration; its
     # uncertainty is in its gradient below
     c0_entry <-

@@ -1329,20 +1329,6 @@ secondary_ref_label <- function(override_cols, own_group, ref_group, ref_start, 
   paste(details, collapse = ", ")
 }
 
-# "Reference interval: PCSPEC=plasma, 0-24" -- how the reference differs from
-# the requesting interval's own values, and its times.  The interval_id is tracking information
-# rather than part of the analysis method, so it is not part of PPANMETH.
-# No internal caller invokes this helper; pk_nca_secondary() formats PPANMETH
-# directly from secondary_ref_label().
-# nocov start
-secondary_ppanmeth <- function(override_cols, own_group, ref_group, ref_start, ref_end) {
-  sprintf(
-    "Reference interval: %s",
-    secondary_ref_label(override_cols, own_group, ref_group, ref_start, ref_end)
-  )
-}
-# nocov end
-
 # Format exclusion reason(s) carried from one referenced parameter, prefixing
 # each individual reason with the referenced parameter and interval label so
 # repeated propagation deduplicates cleanly under combine_exclude_reasons().
