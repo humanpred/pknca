@@ -1355,3 +1355,45 @@ test_that("interp.extrap.conc.dose includes the trough measured at the next dose
     structure(c(0, 3), Method = c("Before all events", "Observed concentration"))
   )
 })
+
+test_that("interpolate.conc uses linear interpolation across a negative endpoint", {
+  conc <- c(0, 10, -2, 4, 2)
+  time <- c(0, 1, 2, 4, 8)
+  for (method in c("lin up/log down", "lin-log")) {
+    # Decreasing step into a negative endpoint: linear midpoint of 10 and -2 is 4
+    expect_warning(
+      c_down <- interpolate.conc(
+        conc = conc, time = time, time.out = 1.5, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(c_down, 4, info = method)
+
+    # Rising step out of a negative endpoint: linear midpoint of -2 and 4 is 1
+    expect_warning(
+      c_up <- interpolate.conc(
+        conc = conc, time = time, time.out = 3, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(c_up, 1, info = method)
+
+    # Positive declining step on the same profile still uses log interpolation
+    expect_warning(
+      c_pos <- interpolate.conc(
+        conc = conc, time = time, time.out = 6, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(c_pos, 2 * sqrt(2), tolerance = 1e-10, info = method)
+
+    # All-negative profile interpolates linearly
+    expect_warning(
+      c_allneg <- interpolate.conc(
+        conc = c(-1, -3), time = c(0, 1), time.out = 0.5, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(c_allneg, -2, info = paste(method, "all negative"))
+  }
+})

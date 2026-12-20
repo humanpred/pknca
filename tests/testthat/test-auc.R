@@ -1338,3 +1338,123 @@ test_that("an interval AUC of unchecked, unsorted data integrates without mappin
   )
 })
 
+test_that("negative concentrations use linear steps for lin up/log down and lin-log", {
+  # Steps: (0,0)->(1,10) lin=5, (1,10)->(2,-2) lin=4, (2,-2)->(4,4) lin=2,
+  # (4,4)->(8,2) log=8/log(2).
+  expected_auclast <- 11 + 8 / log(2)
+  # Moment steps: 5 + 3 + 12 + 32 / log(2)^2.
+  expected_aumclast <- 20 + 32 / log(2)^2
+  expected_mrt <- expected_aumclast / expected_auclast
+  expected_cav <- expected_auclast / 8
+  expected_deg_fluc <- 100 * (10 - (-2)) / expected_cav
+
+  expect_warning(
+    o_conc <- PKNCAconc(
+      data.frame(
+        subject = "1",
+        time = c(0, 1, 2, 4, 8),
+        conc = c(0, 10, -2, 4, 2)
+      ),
+      conc ~ time | subject
+    ),
+    class = "pknca_warning_negative_concentration"
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = "1", time = 0, dose = 100),
+    dose ~ time | subject
+  )
+  ivl_finite <- data.frame(
+    start = 0, end = 8,
+    auclast = TRUE, mrt.last = TRUE, deg.fluc = TRUE
+  )
+  ivl_inf <- data.frame(
+    start = 0, end = Inf,
+    auclast = TRUE, mrt.last = TRUE, deg.fluc = TRUE
+  )
+
+  for (method in c("lin up/log down", "lin-log")) {
+    # Finite interval: auclast, aumclast, mrt.last, cav.last, and deg.fluc are
+    # all finite exact values with no exclusions.
+    o_data_fin <- PKNCAdata(
+      o_conc, o_dose,
+      intervals = ivl_finite,
+      options = list(auc.method = method)
+    )
+    suppressWarnings(
+      expect_warning(
+        res_fin_obj <- pk.nca(o_data_fin),
+        class = "pknca_warning_negative_concentration"
+      ),
+      classes = "pknca_warning_negative_concentration"
+    )
+    res_fin <- as.data.frame(res_fin_obj)
+    vals_fin <- stats::setNames(res_fin$PPORRES, res_fin$PPTESTCD)
+    expect_equal(unname(vals_fin["auclast"]), expected_auclast, tolerance = 1e-10, info = method)
+    expect_equal(unname(vals_fin["aumclast"]), expected_aumclast, tolerance = 1e-10, info = method)
+    expect_equal(unname(vals_fin["mrt.last"]), expected_mrt, tolerance = 1e-10, info = method)
+    expect_equal(unname(vals_fin["cav.last"]), expected_cav, tolerance = 1e-10, info = method)
+    expect_equal(unname(vals_fin["deg.fluc"]), expected_deg_fluc, tolerance = 1e-10, info = method)
+    expect_true(all(is.na(res_fin$exclude)), info = method)
+
+    # Infinite interval: auclast, aumclast, and mrt.last are finite; cav.last is
+    # 0 (auclast / Inf), so deg.fluc is NA with an explicit exclusion reason.
+    o_data_inf <- suppressWarnings(
+      PKNCAdata(
+        o_conc, o_dose,
+        intervals = ivl_inf,
+        options = list(auc.method = method)
+      ),
+      classes = "pknca_warning_interval_inconsistent_parameters"
+    )
+    suppressWarnings(
+      expect_warning(
+        res_inf_obj <- suppressWarnings(
+          pk.nca(o_data_inf),
+          classes = "pknca_warning_interval_inconsistent_parameters"
+        ),
+        class = "pknca_warning_negative_concentration"
+      ),
+      classes = "pknca_warning_negative_concentration"
+    )
+    res_inf <- as.data.frame(res_inf_obj)
+    vals_inf <- stats::setNames(res_inf$PPORRES, res_inf$PPTESTCD)
+    excl_inf <- stats::setNames(res_inf$exclude, res_inf$PPTESTCD)
+    expect_equal(unname(vals_inf["auclast"]), expected_auclast, tolerance = 1e-10, info = method)
+    expect_equal(unname(vals_inf["aumclast"]), expected_aumclast, tolerance = 1e-10, info = method)
+    expect_equal(unname(vals_inf["mrt.last"]), expected_mrt, tolerance = 1e-10, info = method)
+    expect_equal(unname(vals_inf["cav.last"]), 0, info = method)
+    expect_true(is.na(vals_inf["deg.fluc"]), info = method)
+    expect_identical(unname(excl_inf["deg.fluc"]), "Cav is zero", info = method)
+  }
+
+  # lin-log with a negative concentration after tmax (tmax = 1):
+  # (0,0)->(1,10) lin=5, (1,10)->(2,6) log=4/log(10/6), (2,6)->(3,-2) lin=2,
+  # (3,-2)->(4,4) lin=1, (4,4)->(6,6) log=4/log(6/4).
+  expect_warning(
+    auc_linlog <- pk.calc.auc.last(
+      conc = c(0, 10, 6, -2, 4, 6),
+      time = c(0, 1, 2, 3, 4, 6),
+      method = "lin-log"
+    ),
+    class = "pknca_warning_negative_concentration"
+  )
+  expect_equal(
+    as.numeric(auc_linlog),
+    8 + 4 / log(10 / 6) + 4 / log(6 / 4),
+    tolerance = 1e-10
+  )
+
+  # All-negative profile uses linear integration without NaN.
+  for (method in c("lin up/log down", "lin-log")) {
+    expect_warning(
+      auc_allneg <- pk.calc.auc.last(
+        conc = c(-1, -3),
+        time = c(0, 1),
+        method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(as.numeric(auc_allneg), -2, info = method)
+  }
+})
+

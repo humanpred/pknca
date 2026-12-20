@@ -7,6 +7,10 @@
 #' Extrapolation after Tlast uses `lambda.z` with Clast,obs (`.inf.obs`) or
 #' Clast,pred (`.inf.pred`).
 #'
+#' For `"lin up/log down"` and `"lin-log"`, logarithmic trapezoidal integration
+#' is used only when both endpoints of a step are strictly positive and
+#' distinct; otherwise linear integration is used.
+#'
 #' If all conc input are zero, then the AU(M)C is zero.
 #'
 #' You probably do not want to call `pk.calc.auxc()`.  Usually, you will call
@@ -254,16 +258,16 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
       )
     if (auc.type %in% "AUCinf" && !is.na(tlast_orig) && nrow(data) > 1) {
       # Extrapolated segments after tlast_orig follow exponential decay, so
-      # integrate them logarithmically whenever endpoints are positive and
-      # distinct.
-      idx_extrap <-
-        which(
-          data$time[-1] > tlast_orig &
-            data$conc[-1] > 0 &
-            data$conc[-nrow(data)] > 0 &
-            data$conc[-1] != data$conc[-nrow(data)]
+      # integrate them logarithmically whenever choose_interval_method() allows
+      # a log step (both endpoints strictly positive and distinct).
+      extrap_method <-
+        choose_interval_method(
+          conc = data$conc, time = data$time, tlast = tlast,
+          method = "lin-log", auc.type = auc.type, options = options,
+          tmax = -Inf
         )
-      interval_method[idx_extrap] <- "log"
+      idx_extrap <- which(data$time[-1] > tlast_orig)
+      interval_method[idx_extrap] <- extrap_method[idx_extrap]
     }
     ret <-
       auc_integrate(

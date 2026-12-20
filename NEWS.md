@@ -2273,6 +2273,15 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `choose_interval_method()` now assigns `"log"` only when both endpoints of a
+  step are strictly positive (and distinct), for both `"lin up/log down"` and
+  `"lin-log"`, falling back to linear integration and interpolation otherwise.
+  Previously, a step with a negative endpoint was marked `"log"`, producing
+  `NaN` in AUC, AUMC, and `interpolate.conc()` (and unexplained `NA` in
+  `mrt.last`, `deg.fluc`, and derived parameters).  `pk.calc.time_above()`,
+  `pk.calc.auxc()`, and `pk.calc.auxcint()` now rely on
+  `choose_interval_method()` as the single source of this rule.
+
 * `assert_intervals()` (and therefore `PKNCAdata()`, `set_intervals()`, and
   `pk.nca()`) now reads `keep_interval_cols` through `PKNCA.choose.option()`,
   so setting `PKNCA.options(keep_interval_cols = ...)` globally allows those
