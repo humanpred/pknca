@@ -68,7 +68,7 @@ interval forms (`aucivint.*`, `aumcivint.*`) calculate their C0 with
   unimputed `conc` and `time` sources (`source_map_unimputed`), while passing
   its `auc` and `auciv` inputs from the imputed row.  `pk.calc.auciv_pbext()`
   therefore tests the unimputed data for a measured concentration at the
-  interval start (time 0 relative to the dose) and returns `NA` with the reason
+  interval start and returns `NA` with the reason
   `"Percent back-extrapolated requires a measured concentration at time 0"`
   whenever no concentration was measured there, even when an imputation added a
   start point (including on hand-written imputed interval rows).
