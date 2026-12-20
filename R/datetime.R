@@ -21,7 +21,8 @@ is_datetime_date <- function(x) {
 #' @param time_col The name of the time column (for messages)
 #' @param data The concentration data (to reject a column name as `timeu`)
 #' @returns `timeu`, set to `timeu_pref` when that was given.  When neither was
-#'   given, it stays `NULL`, and the time is in hours without units.
+#'   given, it stays `NULL`, and times convert to hours (using `"hr"` in
+#'   [pknca_units_table()] when other units are given).
 #' @keywords Internal
 #' @noRd
 pknca_datetime_timeu <- function(time, timeu, timeu_pref, time_col, data) {

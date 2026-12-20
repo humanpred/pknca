@@ -1398,7 +1398,11 @@ analysis that relied on the generated intervals:
   the grouping variables shared by the concentration and dose formulas (for
   example, each subject's first dose in each study part), directly in the
   preferred time unit:  `timeu_pref` (which takes precedence over `timeu`),
-  otherwise `timeu`, otherwise hours.  Numeric durations are in that unit and
+  otherwise `timeu`, otherwise hours.  When other units (such as `concu`,
+  `amountu`, or `doseu`) are given without `timeu` or `timeu_pref`, the units
+  table built by `PKNCAdata()` and `pknca_units_table()` uses `"hr"` for the
+  converted hours (and no units table is built when no units are given).
+  Numeric durations are in that unit and
   difftime durations are converted to it.  The results keep the converted
   data, with the reference of each group in `results$data$time_reference`, and
   `as.data.frame(out_format = "cdisc")` reports it as PPRFTDTC (formatted by

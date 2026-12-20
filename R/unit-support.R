@@ -477,6 +477,17 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   units.are.all.na <- all(is.na(groups_units_tbl[, all_unit_cols]))
   if (units.are.all.na) return(NULL)
 
+  # Date-time and Date inputs convert to hours (or explicit timeu/timeu_pref);
+  # when other units are given without timeu, supply that converted time unit.
+  is_datetime_data <-
+    is_datetime_date(conc_df[[o_conc$columns$time]]) ||
+    !is.null(concu$time_reference)
+  if (is_datetime_data && anyNA(groups_units_tbl[[timeu_col]])) {
+    mask_na_timeu <- is.na(groups_units_tbl[[timeu_col]])
+    groups_units_tbl[[timeu_col]][mask_na_timeu] <-
+      as.character(pknca_datetime_time_unit(o_conc))
+  }
+
   # Reduce to the minimal set of grouping columns that identify each unique unit
   # combination.  A simpler alternative would be to retain all grouping columns
   # (treatment, subject, analyte, specimen, ...) and skip this step entirely,
