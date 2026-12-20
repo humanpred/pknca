@@ -224,21 +224,18 @@ join_site_walk_expr <- function(expr, local_vars = character(0)) {
   # Assignment: walk value first, then bind a simple target symbol locally
   if (
     !is.null(head_sym) &&
-      head_sym %in% c("<-", "=", "<<-", "->", "->>") &&
+      head_sym %in% c("<-", "=", "<<-") &&
       length(expr) >= 3L
   ) {
-    is_right <- head_sym %in% c("->", "->>")
-    lhs_idx <- if (is_right) 3L else 2L
-    rhs_idx <- if (is_right) 2L else 3L
     hits <- character(0)
     new_locals <- local_vars
-    if (!identical(expr[[rhs_idx]], quote(expr = ))) {
-      res_rhs <- join_site_walk_expr(expr[[rhs_idx]], local_vars = local_vars)
+    if (!identical(expr[[3L]], quote(expr = ))) {
+      res_rhs <- join_site_walk_expr(expr[[3L]], local_vars = local_vars)
       hits <- c(hits, res_rhs$hits)
       new_locals <- res_rhs$local_vars
     }
-    if (!identical(expr[[lhs_idx]], quote(expr = ))) {
-      lhs <- expr[[lhs_idx]]
+    if (!identical(expr[[2L]], quote(expr = ))) {
+      lhs <- expr[[2L]]
       if (is.symbol(lhs)) {
         new_locals <- union(new_locals, as.character(lhs))
       } else if (is.character(lhs) && length(lhs) == 1L) {
@@ -1248,7 +1245,7 @@ test_that("join-site scanner matches each *_join, cross_join, expand.grid, expan
   }
 })
 
-test_that("join-site scanner matches join symbols used as values and join strings in do.call()/match.fun()", {
+test_that("join-site scanner matches join symbols used as values and join-name strings, ignoring non-join forms", {
   value_cases <- list(
     list(code = "fn <- function(xs) Reduce(merge, xs)", match = "merge"),
     list(code = "fn <- function(xs) Reduce(base::merge, xs)", match = "merge"),
@@ -1456,7 +1453,7 @@ test_that("join-site scanner scopes local bindings across if, switch, loops, cal
   )
   expect_identical(scoped$count, c(2L, 1L, 1L, 2L, 1L))
 
-  # Right-assignment (->) binds like <- (and respects if-branch scoping)
+  # Right-assignment (->) parses as <- and follows the same binding and if-branch scoping
   right_assign <- join_site_scan_snippet(
     c(
       "f_bound <- function(xs) { NULL -> merge; Reduce(merge, xs) }",
