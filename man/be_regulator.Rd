@@ -55,18 +55,17 @@ allows the same widening for Cmax,ss, Ctau,ss, and partial AUCs
 section 6.8.2.2).  Cmax,ss and Ctau,ss are judged like Cmax; PKNCA cannot
 tell a partial AUC from AUC(0-tau) by its name, so name it in the
 \code{widen_endpoints} argument of \code{\link[=be_assess]{be_assess()}}.
-\item \strong{HC} -- Health Canada.  ABEL for \strong{AUC} and the parameters judged like
-it: the 90\% confidence
-interval within limits widened as \verb{exp(+/- 0.76 * swR)} when
-\code{swR > 0.294} (\verb{CVwR > 30\%}), capped at 66.7-150.0\% (\verb{CVwR = 57.4\%}), with
-the ratio of geometric means within 80.0-125.0\%
+\item \strong{HC} -- Health Canada
 (\href{https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html}{Comparative Bioavailability Standards: Formulations Used for Systemic Effects},
-section 2.1.1.8, effective 2018; incorporates the 2016 Policy on
-Bioequivalence Standards for Highly Variable Drug Products).  \strong{Cmax},
-and the parameters judged like it, \strong{is judged by its point estimate
-alone}: the ratio of geometric means within 80.0-125.0\%, with no
-requirement on its confidence interval (same guidance, sections 2.1 and
-2.1.1.1).  Health Canada requires the relative mean Cmin
+effective 2018).  ABEL for \strong{AUC} and the parameters judged like it: the
+90\% confidence interval within limits widened as \verb{exp(+/- 0.76 * swR)}
+when \code{swR > 0.294} (\verb{CVwR > 30\%}), capped at 66.7-150.0\% (\verb{CVwR = 57.4\%}),
+with the ratio of geometric means within 80.0-125.0\% (section 2.1.1.8,
+which incorporates the 2016 Policy on Bioequivalence Standards for Highly
+Variable Drug Products).  \strong{Cmax}, and the parameters judged like it,
+\strong{is judged by its point estimate alone}: the ratio of geometric means
+within 80.0-125.0\%, with no requirement on its confidence interval
+(sections 2.1 and 2.1.1.1).  Health Canada requires the relative mean Cmin
 at steady state to be at least 80.0\%, with no upper limit; judged like
 Cmax, it must also be at most 125.0\%.  Health Canada no longer uses
 urinary data.  These are the standards for drugs that are not critical
