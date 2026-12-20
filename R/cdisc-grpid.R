@@ -349,7 +349,7 @@ pknca_cdisc_add_grpid <- function(ret, x, grpid_cols, grpid_numeric) {
     )
   # Intervals with the same window that the results keep apart (by an
   # imputation method, or a column of keep_interval_cols) are numbered apart
-  window_cols <- intersect(interval_keep_cols(as_PKNCAdata(x)), names(all_rows))
+  window_cols <- intersect(interval_keep_cols(x$data), names(all_rows))
   number <- pknca_interval_number(all_rows, number_cols, window_cols = window_cols)
   width <- max(2L, nchar(as.character(max(number))))
   group_text <- list()
