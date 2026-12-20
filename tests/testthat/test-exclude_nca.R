@@ -99,15 +99,22 @@ test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.in
   pext_high <- df_high_raw$PPORRES[df_high_raw$PPTESTCD == "aucivpext.inf.obs"]
   expect_gt(pext_high, 20)
 
+  no_t0_reason <-
+    "Percent back-extrapolated requires a measured concentration at time 0"
+
   res_high_excl <- exclude(res_high, FUN = exclude_nca_max.aucinf.pext(20))
   df_high_excl <- as.data.frame(res_high_excl)
   iv_obs_deps <- get.parameter.deps("aucivinf.obs")
   in_deps <- df_high_excl$PPTESTCD %in% iv_obs_deps
   expect_true(all(c("aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs") %in% df_high_excl$PPTESTCD[in_deps]))
-  expect_equal(
-    df_high_excl$exclude[in_deps],
-    rep("aucivpext > 20", sum(in_deps))
+  # Without a measured t = 0 sample, aucivpbext.inf.obs already carries the
+  # measured-t0 exclusion reason before aucivpext > 20 is appended.
+  expected_high_excl <- ifelse(
+    df_high_excl$PPTESTCD[in_deps] == "aucivpbext.inf.obs",
+    paste(no_t0_reason, "aucivpext > 20", sep = "; "),
+    "aucivpext > 20"
   )
+  expect_equal(df_high_excl$exclude[in_deps], expected_high_excl)
   # Parameters outside aucivinf.obs's dependants (including plain aucinf.obs)
   # are not excluded
   expect_true(all(is.na(df_high_excl$exclude[!in_deps])))
@@ -125,7 +132,10 @@ test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.in
   )
   res_low <- pk.nca(o_data_low)
   res_low_excl <- exclude(res_low, FUN = exclude_nca_max.aucinf.pext(20))
-  expect_true(all(is.na(as.data.frame(res_low_excl)$exclude)))
+  df_low_excl <- as.data.frame(res_low_excl)
+  is_low_pbext <- df_low_excl$PPTESTCD == "aucivpbext.inf.obs"
+  expect_identical(df_low_excl$exclude[is_low_pbext], no_t0_reason)
+  expect_true(all(is.na(df_low_excl$exclude[!is_low_pbext])))
 
   # Predicted-Clast bolus profile checks aucivpext.inf.pred
   iv_pred <- pknca_interval_table(0, Inf, dosing = "single", route = "iv_bolus", clast_type = "pred")
@@ -139,10 +149,12 @@ test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.in
   iv_pred_deps <- get.parameter.deps("aucivinf.pred")
   in_pred_deps <- df_pred_excl$PPTESTCD %in% iv_pred_deps
   expect_true(all(c("aucivinf.pred", "aucivpext.inf.pred", "cl.iv.inf.pred") %in% df_pred_excl$PPTESTCD[in_pred_deps]))
-  expect_equal(
-    df_pred_excl$exclude[in_pred_deps],
-    rep("aucivpext > 20", sum(in_pred_deps))
+  expected_pred_excl <- ifelse(
+    df_pred_excl$PPTESTCD[in_pred_deps] == "aucivpbext.inf.pred",
+    paste(no_t0_reason, "aucivpext > 20", sep = "; "),
+    "aucivpext > 20"
   )
+  expect_equal(df_pred_excl$exclude[in_pred_deps], expected_pred_excl)
   expect_true(all(is.na(df_pred_excl$exclude[!in_pred_deps])))
 })
 

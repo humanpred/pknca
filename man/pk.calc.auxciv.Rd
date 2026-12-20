@@ -138,20 +138,23 @@ The calculation for back-extrapolation is \code{100*(1 - auc/auciv)}.  It
 requires a measured concentration at time 0; without one, \code{auc} does not
 describe the observed part of \code{auciv} (it either cannot be calculated or,
 for the \code{aucint} family, already extrapolates back to time 0 with
-\code{conc.origin}), so \code{NA} is returned.  When both \code{auc} and \code{auciv} are 0
-(as on an all-zero profile), \code{0} is returned because nothing was
-back-extrapolated.
+\code{conc.origin}), so \code{NA} is returned.  In \code{\link[=pk.nca]{pk.nca()}}, an imputed point at
+the interval start (time 0 relative to the dose) is not taken as measured:
+\verb{aucivpbext.*} checks the unimputed concentrations and returns \code{NA} unless
+a concentration was measured at the interval start.  When both \code{auc} and
+\code{auciv} are 0 (as on an all-zero profile), \code{0} is returned because nothing
+was back-extrapolated.
 
 When \code{auciv} is less than \code{auc} by more than \code{sqrt(.Machine$double.eps)}
 times the larger of the two, the concentration at the dose time (measured,
-or imputed for the interval) is above the C0 that \code{auciv} used, and the
-result is \code{NA} with that reason and a \code{pknca_warning_auciv_pbext_negative}
-warning; within the tolerance, the result is 0.  In \code{\link[=pk.nca]{pk.nca()}} a
-concentration at the dose time is above C0 only when it was imputed (such
-as a predose concentration that \code{"start_predose"} carried to the dose time
-above the back-extrapolated C0):  a measured one is C0 when it is above
-the next concentration (see \code{\link[=pk.calc.c0]{pk.calc.c0()}}), and is at or below C0
-otherwise.
+or replaced by an imputation for the interval) is above the C0 that
+\code{auciv} used, and the result is \code{NA} with that reason and a
+\code{pknca_warning_auciv_pbext_negative} warning; within the tolerance, the
+result is 0.  With the default \code{\link[=pk.calc.c0]{pk.calc.c0()}} methods in \code{\link[=pk.nca]{pk.nca()}}, a
+measured concentration at the dose time is C0 when it is above the next
+concentration and is at or below C0 otherwise, so \code{auciv < auc} occurs
+only in direct calls or if a custom imputation alters a measured
+concentration at the dose time to lie above C0.
 }
 \section{Functions}{
 \itemize{

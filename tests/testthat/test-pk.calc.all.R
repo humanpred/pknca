@@ -4272,3 +4272,174 @@ test_that("c0_only_params() follows route-specific depends", {
     character(0)
   )
 })
+
+test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
+  dose_amt <- 100
+  vol <- 10
+  ke <- 0.2
+  times <- c(0.25, 0.5, 1, 2, 4, 8, 12, 24)
+  concs <- (dose_amt / vol) * exp(-ke * times)
+  no_t0_reason <-
+    "Percent back-extrapolated requires a measured concentration at time 0"
+
+  o_dose <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = dose_amt),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+
+  # Default IV bolus table (start_predose_conc0) with no t = 0 sample:
+  # aucivpbext.inf.obs is NA with the measured-t0 reason and emits no
+  # pknca_warning_auc_before_first warning.
+  o_conc_no_t0 <- PKNCAconc(
+    data.frame(id = 1, time = times, conc = concs),
+    conc ~ time | id
+  )
+  expect_no_warning(
+    res_no_t0 <- as.data.frame(pk.nca(PKNCAdata(o_conc_no_t0, o_dose)))
+  )
+  row_no_t0 <- res_no_t0[res_no_t0$PPTESTCD == "aucivpbext.inf.obs", ]
+  expect_equal(nrow(row_no_t0), 1L)
+  expect_identical(row_no_t0$PPORRES, NA_real_)
+  expect_identical(row_no_t0$exclude, no_t0_reason)
+  expect_equal(
+    res_no_t0$PPORRES[res_no_t0$PPTESTCD == "aucivinf.obs"],
+    50,
+    tolerance = 1e-12
+  )
+
+  # Measured t = 0 sample at C = 10 (= C0): aucinf.obs == aucivinf.obs == 50,
+  # so aucivpbext.inf.obs is exactly 0.
+  o_conc_t0_10 <- PKNCAconc(
+    data.frame(id = 1, time = c(0, times), conc = c(10, concs)),
+    conc ~ time | id
+  )
+  expect_no_warning(
+    res_t0_10 <- as.data.frame(pk.nca(PKNCAdata(o_conc_t0_10, o_dose)))
+  )
+  row_t0_10 <- res_t0_10[res_t0_10$PPTESTCD == "aucivpbext.inf.obs", ]
+  expect_equal(row_t0_10$PPORRES, 0, tolerance = 1e-12)
+  expect_identical(row_t0_10$exclude, NA_character_)
+
+  # Measured t = 0 sample at C = 0: linear [0, 0.25] gives
+  # 0.5 * 0.25 * 10 * exp(-0.05) = 1.25 * exp(-0.05), plus [0.25, Inf) =
+  # 50 * exp(-0.05), so aucinf.obs = 51.25 * exp(-0.05), aucivinf.obs = 50,
+  # and aucivpbext.inf.obs = 100 * (1 - 1.025 * exp(-0.05)).
+  expected_pbext_t0_0 <- 100 * (1 - 1.025 * exp(-0.05))
+  o_conc_t0_0 <- PKNCAconc(
+    data.frame(id = 1, time = c(0, times), conc = c(0, concs)),
+    conc ~ time | id
+  )
+  expect_no_warning(
+    res_t0_0 <- as.data.frame(pk.nca(PKNCAdata(o_conc_t0_0, o_dose)))
+  )
+  row_t0_0 <- res_t0_0[res_t0_0$PPTESTCD == "aucivpbext.inf.obs", ]
+  expect_equal(row_t0_0$PPORRES, expected_pbext_t0_0, tolerance = 1e-12)
+  expect_identical(row_t0_0$exclude, NA_character_)
+
+  # Hand-written interval row with aucivpbext.inf.obs = TRUE and
+  # impute = "start_conc0" on a no-t0 profile gives NA with the reason.
+  ivl_hand <- data.frame(
+    start = 0, end = Inf,
+    aucivpbext.inf.obs = TRUE,
+    impute = "start_conc0"
+  )
+  expect_no_warning(
+    res_hand <- as.data.frame(pk.nca(
+      PKNCAdata(o_conc_no_t0, o_dose, intervals = ivl_hand)
+    ))
+  )
+  row_hand <- res_hand[res_hand$PPTESTCD == "aucivpbext.inf.obs", ]
+  expect_identical(row_hand$PPORRES, NA_real_)
+  expect_identical(row_hand$exclude, no_t0_reason)
+
+  # A missing (NA) concentration at t = 0 is not a measured concentration
+  # under default conc.na = "drop", even after start_predose_conc0 imputes 0.
+  o_conc_t0_na <- PKNCAconc(
+    data.frame(id = 1, time = c(0, times), conc = c(NA_real_, concs)),
+    conc ~ time | id
+  )
+  expect_no_warning(
+    res_t0_na <- as.data.frame(pk.nca(PKNCAdata(o_conc_t0_na, o_dose)))
+  )
+  row_t0_na <- res_t0_na[res_t0_na$PPTESTCD == "aucivpbext.inf.obs", ]
+  expect_identical(row_t0_na$PPORRES, NA_real_)
+  expect_identical(row_t0_na$exclude, no_t0_reason)
+
+  # Non-zero interval start: aucivpbext.int.last (which does not expand c0)
+  # is also guarded when start = 24 has no measured sample at t = 24.
+  o_dose_24 <- PKNCAdose(
+    data.frame(id = 1, time = c(0, 24), dose = c(dose_amt, dose_amt)),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+  o_conc_24 <- PKNCAconc(
+    data.frame(
+      id = 1,
+      time = c(0, 4, 24 + times),
+      conc = c(10, 4.5, concs)
+    ),
+    conc ~ time | id
+  )
+  res_24 <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc_24, o_dose_24,
+    intervals = data.frame(
+      start = 24, end = 48,
+      aucivpbext.int.last = TRUE,
+      impute = "start_cmin"
+    )
+  )))
+  row_24 <- res_24[res_24$PPTESTCD == "aucivpbext.int.last", ]
+  expect_identical(row_24$PPORRES, NA_real_)
+  expect_identical(row_24$exclude, no_t0_reason)
+
+  # Degenerate: single post-dose point with start_conc0 gives NA with the
+  # measured-t0 reason (no pknca_warning_auc_before_first).
+  o_conc_single <- PKNCAconc(
+    data.frame(id = 1, time = 1, conc = 10),
+    conc ~ time | id
+  )
+  expect_no_warning(
+    res_single <- as.data.frame(pk.nca(PKNCAdata(
+      o_conc_single, o_dose,
+      intervals = data.frame(
+        start = 0, end = Inf,
+        aucivpbext.last = TRUE,
+        impute = "start_conc0"
+      )
+    )))
+  )
+  row_single <- res_single[res_single$PPTESTCD == "aucivpbext.last", ]
+  expect_identical(row_single$PPORRES, NA_real_)
+  expect_identical(row_single$exclude, no_t0_reason)
+
+  # Custom parameter registered with FUN = "pk.calc.auciv_pbext" is guarded
+  # automatically through params_by_fun().
+  local_interval_cols()
+  add.interval.col(
+    "pknca_test_custom_pbext",
+    FUN = "pk.calc.auciv_pbext",
+    values = c(FALSE, TRUE),
+    unit_type = "%",
+    pretty_name = "Custom AUCbext",
+    desc = "Custom back-extrap %",
+    depends = c("auclast", "aucivlast"),
+    formalsmap = list(auc = "auclast", auciv = "aucivlast")
+  )
+  expect_no_warning(
+    res_custom_pbext <- as.data.frame(pk.nca(PKNCAdata(
+      o_conc_no_t0, o_dose,
+      intervals = data.frame(
+        start = 0, end = Inf,
+        pknca_test_custom_pbext = TRUE,
+        impute = "start_conc0"
+      )
+    )))
+  )
+  row_custom <-
+    res_custom_pbext[res_custom_pbext$PPTESTCD == "pknca_test_custom_pbext", ]
+  expect_identical(row_custom$PPORRES, NA_real_)
+  expect_identical(row_custom$exclude, no_t0_reason)
+})

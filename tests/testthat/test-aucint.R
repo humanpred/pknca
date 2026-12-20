@@ -1931,16 +1931,10 @@ test_that("the IV interval forms under each start imputation after an earlier IV
       expect_equal(res[[p]], res[[inf_pairs[[p]]]], tolerance = 1e-12, info = paste(current_impute, p))
     }
   }
-  # The percent back-extrapolated is relative to the imputed start
-  res_cmin <- aucint_impute_params(d_conc, d_dose, aucint_iv_intervals("start_cmin", requested), route = "intravascular")
-  expect_equal(
-    res_cmin[["aucivpbext.int.last"]],
-    100 * (1 - res_cmin[["aucint.last"]] / res_cmin[["aucivint.last"]]),
-    tolerance = 1e-12
-  )
-  expect_equal(res_cmin[["aucivpbext.int.last"]], 2.007688, tolerance = 1e-6)
-  # ... and not calculated where the imputed start is above C0
-  for (current_impute in c("start_predose", "start_predose_conc0")) {
+  # No concentration was measured at t = 24, so aucivpbext.int.last is NA with
+  # the measured-t0 reason under every start imputation (and never emits
+  # pknca_warning_auciv_pbext_negative from an imputed start above C0)
+  for (current_impute in c("start_predose", "start_cmin", "start_predose_conc0", "start_conc0")) {
     o_data <-
       withCallingHandlers(
         PKNCAdata(
@@ -1950,18 +1944,21 @@ test_that("the IV interval forms under each start imputation after an earlier IV
         ),
         pknca_warning_interval_inconsistent_parameters = muffle_warning_condition
       )
-    expect_warning(
+    expect_no_warning(
       res <-
         withCallingHandlers(
           as.data.frame(pk.nca(o_data)),
           pknca_warning_interval_inconsistent_parameters = muffle_warning_condition
-        ),
-      class = "pknca_warning_auciv_pbext_negative"
+        )
     )
-    expect_true(is.na(res$PPORRES[res$PPTESTCD == "aucivpbext.int.last"]), info = current_impute)
-    expect_equal(
+    expect_identical(
+      res$PPORRES[res$PPTESTCD == "aucivpbext.int.last"],
+      NA_real_,
+      info = current_impute
+    )
+    expect_identical(
       res$exclude[res$PPTESTCD == "aucivpbext.int.last"],
-      "The concentration at the dose time (measured or imputed) is above C0",
+      "Percent back-extrapolated requires a measured concentration at time 0",
       info = current_impute
     )
   }
