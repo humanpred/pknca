@@ -42,9 +42,8 @@ aucaboveintegrate_log <- function(conc.1, conc.2, time.1, time.2, conc_above) {
   ret <- aucaboveintegrate_linear(conc.1, conc.2, time.1, time.2, conc_above)
   conc_high <- pmax(conc.1, conc.2)
   conc_low <- pmin(conc.1, conc.2)
-  # pk.calc.aucabove() shifts negative values positive before calling
-  # pk.calc.auxc(), so choose_interval_method() sees shifted concentrations;
-  # re-check positivity on the unshifted endpoints here.
+  # Guard direct calls as well as steps where both endpoints are at or below
+  # conc_above (which have zero area above conc_above).
   mask_log <- conc_low > 0 & conc_high > conc_low & conc_high > conc_above
   conc_high <- conc_high[mask_log]
   conc_low <- conc_low[mask_log]
@@ -304,8 +303,11 @@ choose_interval_method_profile <- function(conc, time, tlast, method, auc.type,
 #' @inheritParams pk.calc.auxc
 #' @param clast The last concentration above the limit of quantification
 #' @param interval_method The method for integrating each interval of `conc`
+#' @param fun_args Named list of extra arguments passed to `fun_linear` and
+#'   `fun_log`
 #' @keywords Internal
-auc_integrate <- function(conc, time, clast, tlast, lambda.z, interval_method, fun_linear, fun_log, fun_inf) {
+auc_integrate <- function(conc, time, clast, tlast, lambda.z, interval_method,
+                          fun_linear, fun_log, fun_inf, fun_args = list()) {
   assert_lambdaz(lambda.z = lambda.z)
   interval_method_within <- interval_method[-length(interval_method)]
   interval_method_extrap <- interval_method[length(interval_method)]
@@ -315,10 +317,26 @@ auc_integrate <- function(conc, time, clast, tlast, lambda.z, interval_method, f
 
   ret <-
     c(
-      fun_linear(conc[idx_1_linear], conc[idx_1_linear + 1],
-                 time[idx_1_linear], time[idx_1_linear + 1]),
-      fun_log(conc[idx_1_log], conc[idx_1_log + 1],
-              time[idx_1_log], time[idx_1_log + 1])
+      do.call(
+        fun_linear,
+        c(
+          list(
+            conc[idx_1_linear], conc[idx_1_linear + 1],
+            time[idx_1_linear], time[idx_1_linear + 1]
+          ),
+          fun_args
+        )
+      ),
+      do.call(
+        fun_log,
+        c(
+          list(
+            conc[idx_1_log], conc[idx_1_log + 1],
+            time[idx_1_log], time[idx_1_log + 1]
+          ),
+          fun_args
+        )
+      )
     )
 
   if (interval_method_extrap %in% "extrap_log") {
