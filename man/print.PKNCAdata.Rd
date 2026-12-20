@@ -11,6 +11,9 @@
 
 \item{...}{Arguments passed on to \code{\link[=print.PKNCAconc]{print.PKNCAconc()}} and \code{\link[=print.PKNCAdose]{print.PKNCAdose()}}}
 }
+\value{
+\code{x}, invisibly.
+}
 \description{
 Print a PKNCAdata object
 }

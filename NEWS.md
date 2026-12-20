@@ -2267,6 +2267,13 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `summary.PKNCAdose()` now summarizes a `PKNCAdose` object (its formula,
+  nominal time column, route, duration, and nested groups) instead of crashing
+  with `no applicable method for 'is_sparse_pk'` via an alias to
+  `summary.PKNCAconc()`.  `print.PKNCAconc()`, `print.PKNCAdose()`, and
+  `print.PKNCAdata()` (and their `summary()` methods) now return `x` invisibly
+  instead of the printed head data frame, options list, or `NULL`.
+
 * `superposition()` on a `PKNCAconc` object now re-raises worker errors,
   warnings, and messages with their original condition classes instead of
   failing with a subscript error on `parallel::mclapply()` worker failures or

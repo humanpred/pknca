@@ -989,3 +989,46 @@ test_that("setDuration.PKNCAconc keeps an existing duration column and validates
     )
   }
 })
+
+test_that("print.PKNCAconc and summary.PKNCAconc return x invisibly", {
+  tmp.conc <- generate.conc(nsub = 2, ntreat = 2, time.points = 0:4)
+  myconc <- PKNCAconc(tmp.conc, formula = conc ~ time | treatment + ID)
+
+  invisible(utils::capture.output(res_print <- withVisible(print(myconc))))
+  expect_false(res_print$visible)
+  expect_identical(res_print$value, myconc)
+
+  invisible(utils::capture.output(
+    res_print_n0 <- withVisible(print(myconc, n = 0))
+  ))
+  expect_false(res_print_n0$visible)
+  expect_identical(res_print_n0$value, myconc)
+
+  invisible(utils::capture.output(
+    res_print_sum <- withVisible(print(myconc, summarize = TRUE))
+  ))
+  expect_false(res_print_sum$visible)
+  expect_identical(res_print_sum$value, myconc)
+
+  invisible(utils::capture.output(res_summary <- withVisible(summary(myconc))))
+  expect_false(res_summary$visible)
+  expect_identical(res_summary$value, myconc)
+
+  # Degenerate inputs: single point with NA concentration and empty data
+  expect_warning(
+    conc_single <- PKNCAconc(
+      data.frame(conc = NA_real_, time = 0, id = 1),
+      conc ~ time | id
+    ),
+    regexp = "All concentration data are missing"
+  )
+  invisible(utils::capture.output(res_single <- withVisible(print(conc_single))))
+  expect_false(res_single$visible)
+  expect_identical(res_single$value, conc_single)
+
+  conc_empty <- conc_single
+  conc_empty$data <- conc_empty$data[0, , drop = FALSE]
+  invisible(utils::capture.output(res_empty <- withVisible(summary(conc_empty))))
+  expect_false(res_empty$visible)
+  expect_identical(res_empty$value, conc_empty)
+})

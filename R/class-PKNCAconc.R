@@ -517,6 +517,7 @@ pknca_lloq_check_values <- function(x,
 #' @param summarize Summarize the nested number of groups
 #' @param \dots Arguments passed to `print.formula` and
 #' `print.data.frame`
+#' @returns `x` (or `object`), invisibly.
 #' @export
 print.PKNCAconc <- function(x, n=6, summarize=FALSE, ...) {
   cat(sprintf("Formula for concentration:\n "))
@@ -537,20 +538,7 @@ print.PKNCAconc <- function(x, n=6, summarize=FALSE, ...) {
     cat("Nominal time column is not specified.\n")
   }
   if (summarize) {
-    cat("\n")
-    grp <- getGroups(x)
-    if (ncol(grp) > 0) {
-      tmp_summary <- data.frame(Group.Name=names(grp),
-                                Count=0)
-      for (i in seq_len(ncol(grp))) {
-        tmp_summary$Count[i] <- nrow(unique(grp[,1:i,drop=FALSE]))
-      }
-      cat("Group summary:\n")
-      names(tmp_summary) <- gsub("\\.", " ", names(tmp_summary))
-      print.data.frame(tmp_summary, row.names=FALSE)
-    } else {
-      cat("No groups.\n")
-    }
+    print_group_summary(x)
   }
   if (n != 0) {
     if (n >= nrow(data_current)) {
@@ -564,6 +552,7 @@ print.PKNCAconc <- function(x, n=6, summarize=FALSE, ...) {
     }
     print.data.frame(utils::head(data_current, n=n), ..., row.names=FALSE)
   }
+  invisible(x)
 }
 
 #' @rdname is_sparse_pk
