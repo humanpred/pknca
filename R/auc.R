@@ -91,7 +91,7 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
 # and `fun_log`.  When `integrate_zero` is TRUE (used by pk.calc.aucabove()
 # with a negative threshold), all-zero profiles and zero-to-zero segments
 # inside the interval are integrated linearly rather than short-circuited to 0,
-# while step methods and boundary interpolation still use the unshifted
+# while step methods and boundary interpolation follow the measured
 # concentrations.
 auxc_calculate <- function(conc, time, interval = c(0, Inf),
                            clast,
