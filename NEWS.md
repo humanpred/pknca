@@ -2277,9 +2277,11 @@ analysis that relied on the generated intervals:
   `pk.nca()`) now reads `keep_interval_cols` through `PKNCA.choose.option()`,
   so setting `PKNCA.options(keep_interval_cols = ...)` globally allows those
   interval columns instead of aborting with
-  `pknca_error_invalid_interval_columns`.  `assert_intervals()` and
-  `set_intervals()` also require `start` and `end` columns (raising
-  `pknca_error_interval_missing_cols`), including for zero-row tables.
+  `pknca_error_invalid_interval_columns`, and `update()`, `exclude()`,
+  `summary()`, and CDISC output now resolve `keep_interval_cols` the same way.
+  `assert_intervals()` and `set_intervals()` also require `start` and `end`
+  columns (raising `pknca_error_interval_missing_cols`), including for zero-row
+  tables.
 
 * `superposition()` on a `PKNCAconc` object now keeps the condition classes of
   worker errors, warnings, and messages (the `Theoph` example now stops with

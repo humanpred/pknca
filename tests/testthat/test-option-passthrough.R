@@ -521,12 +521,39 @@ test_that("direct pk.calc.auc* sub-interval, no-t0 auciv, aucabove, and time.abo
   abv_glob <- stats::setNames(abv_glob_df$PPORRES, abv_glob_df$PPTESTCD)
   PKNCA.options(default = TRUE)
 
-  expect_true(all(is.finite(c(
-    auc_sub_per, aumc_sub_per, auc_inf_sub_per,
-    auciv_no0_per, aumciv_no0_per, auciv_no0_na_per
-  ))))
+  # Hand-computed exact values for each direct call
+  lz_expected <- -unname(
+    stats::coef(stats::lm(log(c(30, 6, 1.5, 0.3)) ~ c(4, 8, 12, 16)))[2]
+  )
+  # [2, 4] linear (150) + [4, 6] linear with C(6) = 18 (48) = 198
+  expect_equal(as.numeric(auc_sub_per), 198, tolerance = 1e-12)
+  # [2, 4] log (90 / log(2)) + [4, 6] log with C(6) = 6 * sqrt(5)
+  expect_equal(
+    as.numeric(auc_sub_log),
+    90 / log(2) + 4 * (30 - 6 * sqrt(5)) / log(5),
+    tolerance = 1e-12
+  )
+  # [2, 4] linear AUMC (360) + [4, 6] linear AUMC (228) = 588
+  expect_equal(as.numeric(aumc_sub_per), 588, tolerance = 1e-12)
+  # Linear AUC on [2, 16] (150 + 72 + 15 + 3.6 = 240.6) + Clast / lambda.z
+  expect_equal(
+    as.numeric(auc_inf_sub_per),
+    240.6 + 0.3 / lz_expected,
+    tolerance = 1e-12
+  )
+  # c0 = 250; linear AUC on [0, 0.5, 1, 2, 4]: 87.5 + 35 + 30 + 30 = 182.5
+  expect_equal(as.numeric(auciv_no0_per), 182.5, tolerance = 1e-12)
+  expect_equal(as.numeric(auciv_no0_na_per), 182.5, tolerance = 1e-12)
+  # c0 = 250; linear AUMC on [0, 0.5, 1, 2, 4]: 12.5 + 22.5 + 40 + 80 = 155
+  expect_equal(as.numeric(aumciv_no0_per), 155, tolerance = 1e-12)
+  # c0 = 250; log AUC on [0, 0.5, 1, 2, 4]: (75 + 30) / log(2.5) + 40 / log(2)
+  expect_equal(
+    as.numeric(auciv_no0_log),
+    105 / log(2.5) + 40 / log(2),
+    tolerance = 1e-12
+  )
+
   expect_equal(auc_sub_per, auc_sub_glob, tolerance = 1e-12)
-  expect_gt(abs(auc_sub_per - auc_sub_log), 1)
   expect_equal(aumc_sub_per, aumc_sub_glob, tolerance = 1e-12)
   expect_equal(auc_inf_sub_per, auc_inf_sub_glob, tolerance = 1e-12)
   expect_equal(auciv_no0_per, auciv_no0_glob, tolerance = 1e-12)
@@ -537,16 +564,39 @@ test_that("direct pk.calc.auc* sub-interval, no-t0 auciv, aucabove, and time.abo
     as.numeric(auciv_no0_na_per),
     tolerance = 1e-12
   )
-  expect_gt(abs(auciv_no0_per - auciv_no0_log), 1)
 
   extra_params <- c("aucabove.predose.all", "aucabove.trough.all", "time.above")
+  expected_abv_lin <- c(346.5 + 64 / 9, 376.3, 8 + 8 / 9 - 3 / 196)
+  expected_abv_linlog <- c(
+    124.5 + (98 - 4 * log(3)) / log(2) + 96 / log(5),
+    135.7 + 99 / log(2) + 100.8 / log(5),
+    8 + 2 * log(6 / 5) / log(2) - 3 / 196
+  )
+  # Under lin up/log down, [0.5, 1] (100 -> 40, pre-Tmax) uses log instead of
+  # linear, reducing both aucabove.* values by 35 - 30 / log(2.5)
+  diff_pre_tmax <- 35 - 30 / log(2.5)
+  expected_abv_log <- expected_abv_linlog - c(diff_pre_tmax, diff_pre_tmax, 0)
+
+  expect_equal(
+    unname(abv_per[extra_params]),
+    expected_abv_lin,
+    tolerance = 1e-12
+  )
   expect_equal(
     unname(abv_per[extra_params]),
     unname(abv_glob[extra_params]),
     tolerance = 1e-12
   )
-  expect_true(all(abs(abv_per[extra_params] - abv_log[extra_params]) > 0.1))
-  expect_true(all(is.finite(abv_linlog[extra_params])))
+  expect_equal(
+    unname(abv_log[extra_params]),
+    expected_abv_log,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    unname(abv_linlog[extra_params]),
+    expected_abv_linlog,
+    tolerance = 1e-12
+  )
 })
 
 test_that("per-data options override globals for max.missing, keep_interval_cols, conc.blq, and conc.na", {
