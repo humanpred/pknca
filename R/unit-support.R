@@ -874,16 +874,19 @@ secondary_unit_side_factor <- function(unit_table, formals_used, args, has_std) 
 # The kind of amount a unit measures:  "g" for a mass, "mol" for an amount of
 # substance, and NA for anything else (an activity such as "IU/g", a count, an
 # equivalent such as "ng eq/mL", a volume, or a missing unit).  The amount is
-# read from the unit's numerator (the part before its first "/" outside
-# parentheses), which, apart from time units (the "hr" of "hr*ng/mL"), must be
-# one symbol:  a mass or an amount of substance with an optional SI prefix
+# read from the unit's numerator (from pknca_units_split(), so "ng/mL" and
+# "ng mL-1" are both "ng"), which, apart from time units (the "hr" of
+# "hr*ng/mL"), must be one symbol:  a mass or an amount of substance with an optional SI prefix
 # ("ng", "mcg", "nmol", and "nM" for nmol/L), matched as written.  It does not
 # need the units package.
 pknca_units_amount_basis <- function(unit) {
   if (length(unit) != 1 || is.na(unit)) {
     return(NA_character_)
   }
-  symbols <- strsplit(pknca_units_numerator(as.character(unit)), split = "[^A-Za-z\u00b5\u03bc]+")[[1]]
+  symbols <- unlist(strsplit(
+    pknca_units_split(as.character(unit))$numerator,
+    split = "[^A-Za-z\u00b5\u03bc]+"
+  ))
   time_symbols <- c("s", "sec", "min", "h", "hr", "hour", "hours", "d", "day", "days", "wk", "week", "weeks", "y", "yr", "year", "years")
   symbols <- symbols[nzchar(symbols) & !(symbols %in% time_symbols)]
   if (length(symbols) != 1) {
@@ -899,17 +902,34 @@ pknca_units_amount_basis <- function(unit) {
   }
 }
 
-# The part of a unit before its first "/" outside parentheses, which is what
-# the unit measures ("hr*ng" of "hr*ng/mL"); the whole unit when it has none
-pknca_units_numerator <- function(unit) {
-  chars <- strsplit(unit, split = "")[[1]]
-  depth <- cumsum((chars == "(") - (chars == ")"))
-  slash <- which(chars == "/" & depth == 0)
-  if (length(slash) == 0) {
-    unit
+# The factors of a single unit string's numerator and denominator, for reading
+# what a unit measures and what it is per.  Parentheses are ignored; factors
+# are separated by "*", ".", "\u00b7" or whitespace; everything after the
+# first "/" is in the denominator; and a factor with a negative exponent
+# ("mL-1", "kg^-1") is in the denominator, without its exponent.  So "ng/mL",
+# "ng mL-1" and "ng.mL^-1" all have the numerator "ng" and the denominator
+# "mL", and "mg/kg/day" has the denominator "kg" and "day".
+pknca_units_split <- function(unit) {
+  flat <- gsub("[()]", "", unit)
+  slash <- regexpr("/", flat, fixed = TRUE)
+  if (slash > 0) {
+    num <- substr(flat, 1, slash - 1)
+    den <- substr(flat, slash + 1, nchar(flat))
   } else {
-    substr(unit, 1, slash[1] - 1)
+    num <- flat
+    den <- ""
   }
+  sep <- "[[:space:]*.\u00b7/]+"
+  num_factors <- strsplit(trimws(num), split = sep)[[1]]
+  den_factors <- strsplit(trimws(den), split = sep)[[1]]
+  num_factors <- num_factors[nzchar(num_factors)]
+  den_factors <- den_factors[nzchar(den_factors)]
+  negative_power <- "\\^?-[0-9]+$"
+  negative <- grepl(negative_power, num_factors)
+  list(
+    numerator = num_factors[!negative],
+    denominator = c(den_factors, sub(negative_power, "", num_factors[negative]))
+  )
 }
 
 # The units of a ratio of two amounts in the units `own` and `ref`:  "g/g" for
@@ -1205,7 +1225,8 @@ pknca_units_table_time_amount <- function(timeu, amountu) {
 # same target.
 pknca_units_auto_conversions <- function(units, doseu, timeu, volumeu = NULL) {
   ret <- data.frame(PPORRESU = character(), PPSTRESU = character(), conversion_factor = numeric())
-  weight_based <- !useless(doseu) && grepl("/kg", doseu, fixed = TRUE)
+  weight_based <-
+    !useless(doseu) && "kg" %in% pknca_units_split(doseu)$denominator
   time_std <- if (useless(timeu)) NA_character_ else timeu
   volume_raw <- if (useless(volumeu)) NA_character_ else volumeu
   volume_std <- choose_first(volume_raw, if (weight_based) "mL" else "L")
@@ -1353,10 +1374,11 @@ pknca_units_is_parenthesized <- function(unit) {
 #' Add parentheses to a unit value, if needed
 #'
 #' Wraps any unit string that is not a single bare unit token (anything
-#' containing whitespace, `*`, `/`, `^`, `(`, `)`, or a digit or sign
-#' following a letter, such as `"ng mL-1"`, `"mL-1"`, or `"m2"`), leaving
-#' single tokens and strings already enclosed in a matching pair of outer
-#' parentheses unchanged.
+#' containing whitespace, `*`, `.`, `\u00b7`, `/`, `^`, `(`, `)`, or a signed
+#' exponent following a letter, such as `"ng mL-1"`, `"ng.mL"`, or `"mL-1"`),
+#' leaving single tokens and strings already enclosed in a matching pair of
+#' outer parentheses unchanged.  A positive exponent written as a bare digit
+#' (`"cm3"`, `"m2"`) binds more tightly than `/`, so it is not wrapped.
 #'
 #' @param unit A character vector of unit strings
 #' @returns A character vector of the same length, with compound unit strings
@@ -1367,7 +1389,7 @@ pknca_units_add_paren <- function(unit) {
   if (length(unit) == 0L) {
     return(character(0))
   }
-  pattern <- "[[:space:]*/^()]|[[:alpha:]\u00b5\u03bc][0-9+-]"
+  pattern <- "[[:space:]*./^()\u00b7]|[[:alpha:]\u00b5\u03bc][+-][0-9]"
   mask_paren <- !is.na(unit) & grepl(pattern = pattern, x = unit)
   if (any(mask_paren)) {
     already_wrapped <- vapply(

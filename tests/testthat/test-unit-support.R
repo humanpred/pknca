@@ -155,11 +155,16 @@ test_that("pknca_units_add_paren", {
   expect_identical(pknca_units_add_paren("mg kg-1"), "(mg kg-1)")
   expect_identical(pknca_units_add_paren("hr*ng/mL"), "(hr*ng/mL)")
   expect_identical(pknca_units_add_paren("mL-1"), "(mL-1)")
-  expect_identical(pknca_units_add_paren("m2"), "(m2)")
+  expect_identical(pknca_units_add_paren("ng.mL"), "(ng.mL)")
+  expect_identical(pknca_units_add_paren("mg\u00b7h"), "(mg\u00b7h)")
   expect_identical(pknca_units_add_paren("s+1"), "(s+1)")
   expect_identical(pknca_units_add_paren("hr^2"), "(hr^2)")
   expect_identical(pknca_units_add_paren("60 s"), "(60 s)")
-  expect_identical(pknca_units_add_paren("\u00b5m2"), "(\u00b5m2)")
+  # A bare positive digit exponent binds more tightly than "/", so it is not
+  # wrapped
+  expect_identical(pknca_units_add_paren("m2"), "m2")
+  expect_identical(pknca_units_add_paren("cm3"), "cm3")
+  expect_identical(pknca_units_add_paren("\u00b5m2"), "\u00b5m2")
 
   # Already fully parenthesised strings are not wrapped twice
   expect_identical(pknca_units_add_paren("(ng/mL)"), "(ng/mL)")
@@ -904,8 +909,36 @@ test_that("pknca_units_amount_basis() reads the kind of amount from the unit's n
   for (i in seq_len(nrow(known))) {
     expect_equal(pknca_units_amount_basis(known$unit[i]), known$basis[i], info = known$unit[i])
   }
-  expect_equal(pknca_units_numerator("(hr^2)*ug/L"), "(hr^2)*ug")
-  expect_equal(pknca_units_numerator("ng"), "ng")
+  expect_identical(
+    pknca_units_split("(hr^2)*ug/L"),
+    list(numerator = c("hr^2", "ug"), denominator = "L")
+  )
+  expect_identical(
+    pknca_units_split("ng"),
+    list(numerator = "ng", denominator = character(0))
+  )
+  # Whitespace, ".", and negative exponents are read like "/"
+  for (unit in c("ng/mL", "ng mL-1", "ng.mL-1", "ng mL^-1", "(ng/mL)")) {
+    expect_identical(
+      pknca_units_split(unit),
+      list(numerator = "ng", denominator = "mL"),
+      info = unit
+    )
+  }
+  expect_identical(
+    pknca_units_split("mg/kg/day"),
+    list(numerator = "mg", denominator = c("kg", "day"))
+  )
+  expect_identical(
+    pknca_units_split("mg kg-1 day-1"),
+    list(numerator = "mg", denominator = c("kg", "day"))
+  )
+  expect_equal(pknca_units_amount_basis("ng mL-1"), "g")
+  expect_equal(pknca_units_amount_basis("nmol L-1"), "mol")
+  expect_equal(pknca_units_amount_basis("ng.mL-1"), "g")
+  expect_equal(pknca_units_amount_basis("ng eq mL-1"), NA_character_)
+  expect_equal(pknca_units_amount_ratio("ng mL-1", "ug/L"), "g/g")
+  expect_equal(pknca_units_amount_ratio("nmol L-1", "nM"), "mol/mol")
   expect_equal(pknca_units_amount_ratio("ng/mL", "ug/L"), "g/g")
   expect_equal(pknca_units_amount_ratio("nmol/L", "nM"), "mol/mol")
   expect_equal(pknca_units_amount_ratio("ng/mL", "nmol/L"), NA_character_)
@@ -2581,14 +2614,14 @@ test_that("whitespace-delimited and compound unit strings compose and convert ac
     tolerance = 1e-12
   )
   expect_identical(u_cm3$PPSTRESU[u_cm3$PPTESTCD == "volpk"], "cm3")
-  expect_identical(u_cm3$PPSTRESU[u_cm3$PPTESTCD == "cl.obs"], "(cm3)/hr")
+  expect_identical(u_cm3$PPSTRESU[u_cm3$PPTESTCD == "cl.obs"], "cm3/hr")
   expect_equal(
     u_cm3$conversion_factor[u_cm3$PPTESTCD == "cl.obs"],
     1e6,
     tolerance = 1e-12
   )
   expect_equal(
-    as.numeric(units::set_units(units::as_units("(cm3)/hr"), "mL/hr", mode = "standard")),
+    as.numeric(units::set_units(units::as_units("cm3/hr"), "mL/hr", mode = "standard")),
     1,
     tolerance = 1e-12
   )
@@ -2597,11 +2630,66 @@ test_that("whitespace-delimited and compound unit strings compose and convert ac
     concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr",
     volumeu_pref = "cm3"
   )
-  expect_identical(u_cm3_kg$PPSTRESU[u_cm3_kg$PPTESTCD == "vz.obs"], "(cm3)/kg")
-  expect_identical(u_cm3_kg$PPSTRESU[u_cm3_kg$PPTESTCD == "cl.obs"], "(cm3)/kg/hr")
+  expect_identical(u_cm3_kg$PPSTRESU[u_cm3_kg$PPTESTCD == "vz.obs"], "cm3/kg")
+  expect_identical(u_cm3_kg$PPSTRESU[u_cm3_kg$PPTESTCD == "cl.obs"], "cm3/kg/hr")
   expect_equal(
-    as.numeric(units::set_units(units::as_units("(cm3)/kg/hr"), "mL/kg/hr", mode = "standard")),
+    as.numeric(units::set_units(units::as_units("cm3/kg/hr"), "mL/kg/hr", mode = "standard")),
     1,
     tolerance = 1e-12
   )
+})
+
+test_that("unit strings with '.' products and per-kg doses written with exponents compose and convert like '/'", {
+  u_dot <- pknca_units_table(
+    concu = "ng.mL-1", doseu = "mg", amountu = "mg", timeu = "hr"
+  )
+  u_slash <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr"
+  )
+  expect_identical(
+    u_dot$PPORRESU[u_dot$PPTESTCD == "vz.obs"], "mg/(ng.mL-1)"
+  )
+  for (param in c("vz.obs", "vss.obs", "cl.obs", "volpk")) {
+    expect_identical(
+      u_dot$PPSTRESU[u_dot$PPTESTCD == param],
+      u_slash$PPSTRESU[u_slash$PPTESTCD == param],
+      info = param
+    )
+    expect_equal(
+      u_dot$conversion_factor[u_dot$PPTESTCD == param],
+      u_slash$conversion_factor[u_slash$PPTESTCD == param],
+      tolerance = 1e-12,
+      info = param
+    )
+  }
+
+  # A dose per kg written with a negative exponent converts to mL/kg and
+  # mL/kg/hr, the same as one written with "/"
+  u_kg_exp <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg kg-1", amountu = "mg", timeu = "hr"
+  )
+  u_kg_slash <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr"
+  )
+  for (param in c("vz.obs", "vss.obs", "cl.obs")) {
+    expect_identical(
+      u_kg_exp$PPSTRESU[u_kg_exp$PPTESTCD == param],
+      u_kg_slash$PPSTRESU[u_kg_slash$PPTESTCD == param],
+      info = param
+    )
+    expect_equal(
+      u_kg_exp$conversion_factor[u_kg_exp$PPTESTCD == param],
+      u_kg_slash$conversion_factor[u_kg_slash$PPTESTCD == param],
+      tolerance = 1e-12,
+      info = param
+    )
+  }
+  expect_identical(
+    u_kg_exp$PPSTRESU[u_kg_exp$PPTESTCD == "cl.obs"], "mL/kg/hr"
+  )
+  # A dose that is not per kg is not weight-based
+  u_mg <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr"
+  )
+  expect_identical(u_mg$PPSTRESU[u_mg$PPTESTCD == "cl.obs"], "L/hr")
 })
