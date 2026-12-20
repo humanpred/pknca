@@ -277,12 +277,24 @@ test_that("time_calc() validates units and rejects 'auto'", {
     time_calc(c(0, 12), c(0.5, 13), units = "bogus"),
     class = "pknca_error_time_calc_units"
   )
-  expect_equal(
+  expected_num <- data.frame(
+    event_number_before = c(1L, 2L),
+    event_number_after = c(2L, NA_integer_),
+    time_after_event = c(0.5, 1),
+    time_before_event = c(-11.5, NA_real_),
+    time_after_first = c(0.5, 13)
+  )
+  expect_identical(
+    time_calc(c(0, 12), c(0.5, 13), units = "hours"),
+    expected_num
+  )
+  expect_identical(
     time_calc(c(0, 12), c(0.5, 13), units = "hours"),
     time_calc(c(0, 12), c(0.5, 13))
   )
 
   bad_units <- list(
+    "hr",
     "",
     NA_character_,
     character(0),

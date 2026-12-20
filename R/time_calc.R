@@ -37,31 +37,6 @@ time_calc <- function(time_event, time_obs, units=NULL) {
   UseMethod("time_calc")
 }
 
-#' Validate the `units` argument for [time_calc()]
-#'
-#' @param units Candidate unit value
-#' @param allow_null Is `NULL` accepted?
-#' @returns `units`, invisibly, or aborts with `pknca_error_time_calc_units`
-#' @keywords Internal
-#' @noRd
-assert_time_calc_units <- function(units, allow_null = TRUE) {
-  valid_units <- c("secs", "mins", "hours", "days", "weeks")
-  if (allow_null && is.null(units)) {
-    return(invisible(units))
-  }
-  if (!checkmate::test_choice(units, choices = valid_units)) {
-    choices_txt <- paste0("\"", valid_units, "\"", collapse = ", ")
-    msg <-
-      if (allow_null) {
-        sprintf("`units` must be `NULL` or one of %s.", choices_txt)
-      } else {
-        sprintf("`units` must be one of %s.", choices_txt)
-      }
-    rlang::abort(msg, class = "pknca_error_time_calc_units")
-  }
-  invisible(units)
-}
-
 #' @export
 time_calc.numeric <- function(time_event, time_obs, units=NULL) {
   assert_time_calc_units(units, allow_null = TRUE)
