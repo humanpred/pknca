@@ -6,27 +6,44 @@ R/001-add.interval.col.R	interval_cols_refresh_aliases	1	Intersects registry ali
 R/PKNCA.options.R	PKNCA.set.summary	1	Orders historical parameter names in the summary registry list (no table join)
 R/check.intervals.R	assert_interval_ids_identify_one	1	Selects registered parameter columns present in an intervals data.frame (no table join)
 R/check.intervals.R	requested_parameters	1	Selects registered parameter columns present in an intervals data.frame (no table join)
-R/class-PKNCAresults.R	as.data.frame.PKNCAresults	1	Computes shared key columns for filtering requested interval rows via join_unify_factor_keys()
+R/class-PKNCAresults.R	as.data.frame.PKNCAresults	2	Computes shared key columns and passes dplyr::inner_join to join_unify_factor_keys() to filter requested interval rows
 R/class-summary_PKNCAresults.R	get_summary_PKNCAresults_caption	1	Filters caption description list names to summarized parameters (no table join)
-R/class-summary_PKNCAresults.R	summarize_PKNCAresults_group	4	Selects shared group and parameter columns for single-group filtering via join_unify_factor_keys()
+R/class-summary_PKNCAresults.R	summarize_PKNCAresults_group	6	Selects shared group and parameter columns and passes dplyr::inner_join to join_unify_factor_keys() for single-group filtering
 R/class-summary_PKNCAresults.R	summary.PKNCAresults	1	Selects registered and normalized parameter columns present in intervals (no table join)
-R/datetime.R	assert_interval_times_datetime	1	Computes shared group columns between intervals and reference time groups for datetime validation
-R/datetime.R	pknca_interval_times_to_numeric	2	Computes shared group columns and crosses ungrouped intervals with reference times via dplyr::cross_join() for datetime conversion
+R/datetime.R	assert_interval_times_datetime	2	Computes shared group columns and passes dplyr::left_join to join_unify_factor_keys() against unique reference groups for datetime validation
+R/datetime.R	pknca_datetime_match_reference	1	Left-joins group keys onto unique time reference rows via join_unify_factor_keys(join_fun = dplyr::left_join, relationship = "many-to-one")
+R/datetime.R	pknca_interval_times_to_numeric	3	Computes shared group columns and matches intervals to reference times via join_unify_factor_keys(join_fun = dplyr::inner_join) or dplyr::cross_join() for datetime conversion
+R/dplyr.R	<top-level>	4	Re-exports dplyr::inner_join, dplyr::left_join, dplyr::right_join, and dplyr::full_join generics
 R/dplyr.R	filter_results_slot	1	Computes shared columns to propagate dplyr filter results across PKNCA slots via semi_join_by_value()
+R/dplyr.R	full_join.PKNCAconc	1	User-facing dplyr::full_join S3 method for PKNCAconc constructed via join_maker_PKNCA()
+R/dplyr.R	full_join.PKNCAdose	1	User-facing dplyr::full_join S3 method for PKNCAdose constructed via join_maker_PKNCA()
+R/dplyr.R	full_join.PKNCAresults	1	User-facing dplyr::full_join S3 method for PKNCAresults constructed via join_maker_PKNCA()
+R/dplyr.R	inner_join.PKNCAconc	1	User-facing dplyr::inner_join S3 method for PKNCAconc constructed via join_maker_PKNCA()
+R/dplyr.R	inner_join.PKNCAdose	1	User-facing dplyr::inner_join S3 method for PKNCAdose constructed via join_maker_PKNCA()
+R/dplyr.R	inner_join.PKNCAresults	1	User-facing dplyr::inner_join S3 method for PKNCAresults constructed via join_maker_PKNCA()
+R/dplyr.R	left_join.PKNCAconc	1	User-facing dplyr::left_join S3 method for PKNCAconc constructed via join_maker_PKNCA()
+R/dplyr.R	left_join.PKNCAdose	1	User-facing dplyr::left_join S3 method for PKNCAdose constructed via join_maker_PKNCA()
+R/dplyr.R	left_join.PKNCAresults	1	User-facing dplyr::left_join S3 method for PKNCAresults constructed via join_maker_PKNCA()
+R/dplyr.R	right_join.PKNCAconc	1	User-facing dplyr::right_join S3 method for PKNCAconc constructed via join_maker_PKNCA()
+R/dplyr.R	right_join.PKNCAdose	1	User-facing dplyr::right_join S3 method for PKNCAdose constructed via join_maker_PKNCA()
+R/dplyr.R	right_join.PKNCAresults	1	User-facing dplyr::right_join S3 method for PKNCAresults constructed via join_maker_PKNCA()
 R/exclude.R	exclude_group_cols	1	Selects interval boundary and kept columns present in the data table (no table join)
 R/half.life.R	get_halflife_fit.PKNCAresults	1	Left-joins pivoted half-life fit parameters onto unique group and interval keys (one-to-one on group_cols)
-R/half.life.R	get_halflife_points.PKNCAresults	3	Pairs nested concentration data with nested results by shared group keys or crossing when ungrouped
+R/half.life.R	get_halflife_points.PKNCAresults	4	Pairs nested concentration data with nested results by shared group keys via join_unify_factor_keys(join_fun = dplyr::inner_join) or tidyr::crossing() when ungrouped
 R/half.life.R	only_parameter_PKNCAdata	1	Selects registered parameter columns in intervals to disable non-target parameters (no table join)
 R/half.life.R	pk.calc.half.life	2	Copies matching fit result columns into the return template (no table join)
 R/interpolate.conc.R	interp.extrap.conc.dose	3	Intentionally expands IV bolus events and builds a combined event timeline with outer merge(all = TRUE)
 R/interval-consistency.R	interval_consistent_sets	1	Builds the dosing, AUC-type, and clast-type basis parameter-consistency grid via expand.grid() (no data table join)
 R/intervals_support.R	interval_param_cols	1	Selects registered parameter columns present in an intervals data.frame (no table join)
 R/intervals_support.R	interval_wider	1	Orders pivoted columns to match the template column order (no table join)
+R/join-helpers.R	anti_join_by_value	1	Filtering anti-join wrapper passing dplyr::anti_join to join_rows_by_value() (cannot increase row count)
+R/join-helpers.R	left_join_by_value	1	Text-keyed left-join helper passing dplyr::left_join to join_by_value()
+R/join-helpers.R	semi_join_by_value	1	Filtering semi-join wrapper passing dplyr::semi_join to join_rows_by_value() (cannot increase row count)
 R/missing_samples.R	pknca_nominal_sample_status	3	Expands subject-by-schedule grid via dplyr::cross_join() or many-to-many dplyr::inner_join() and left-joins summarized unique key status codes
 R/missing_samples.R	pknca_semi_join	1	Filtering dplyr::semi_join() helper on explicit key columns (cannot increase row count)
 R/normalize.R	matched_intervals	1	Computes shared key columns between intervals and normalized rows for semi_join_by_value()
-R/prepare_data.R	full_join_PKNCAconc_PKNCAdose	4	Crosses bootstrap replicates onto dose groups and combines conc and dose groups by shared keys or crossing
-R/prepare_data.R	full_join_PKNCAdata	2	Combines nested conc-dose groups with nested intervals by shared keys or crossing when ungrouped
+R/prepare_data.R	full_join_PKNCAconc_PKNCAdose	5	Crosses bootstrap replicates onto dose groups and combines conc and dose groups via join_unify_factor_keys(join_fun = dplyr::full_join) or tidyr::crossing()
+R/prepare_data.R	full_join_PKNCAdata	3	Combines nested conc-dose groups with nested intervals via join_unify_factor_keys(join_fun = dplyr::full_join) or tidyr::crossing() when ungrouped
 R/secondary-parameters.R	clear_orphan_ref_pointers	1	Selects registered parameter columns present in intervals to clear unused _ref pointers (no table join)
 R/secondary-parameters.R	interval_deferred_params	1	Selects registered parameter columns present in an interval row (no table join)
 R/secondary-parameters.R	interval_ref_cols	1	Selects <parameter>_ref columns present in an intervals or results data.frame (no table join)
