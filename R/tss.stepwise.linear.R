@@ -6,8 +6,12 @@
 #' the performance of the test changes (see reference).
 #'
 #' The model is fit with a different magnitude by treatment (as a factor, if
-#' given) and a random slope by subject (if given).  A minimum of `min.points`
-#' is required to fit the model.
+#' given) and a random intercept and slope by subject (if given).  A minimum of
+#' `min.points` is required to fit the model.  The slope test uses a t interval
+#' on the residual degrees of freedom (`lm()` and `confint()` without `subject`;
+#' `nlme::intervals()` with `subject`).  An exact plateau (a zero slope fitted
+#' exactly) counts as steady state, and zero residual degrees of freedom gives
+#' `"insufficient_data"`.
 #'
 #' @param \dots See [pk.tss.data.prep()]
 #' @param check See [pk.tss.data.prep()]

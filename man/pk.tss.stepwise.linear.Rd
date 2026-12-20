@@ -43,8 +43,12 @@ the performance of the test changes (see reference).
 }
 \details{
 The model is fit with a different magnitude by treatment (as a factor, if
-given) and a random slope by subject (if given).  A minimum of \code{min.points}
-is required to fit the model.
+given) and a random intercept and slope by subject (if given).  A minimum of
+\code{min.points} is required to fit the model.  The slope test uses a t interval
+on the residual degrees of freedom (\code{lm()} and \code{confint()} without \code{subject};
+\code{nlme::intervals()} with \code{subject}).  An exact plateau (a zero slope fitted
+exactly) counts as steady state, and zero residual degrees of freedom gives
+\code{"insufficient_data"}.
 }
 \references{
 Maganti L, Panebianco DL, Maes AL.  Evaluation of Methods for
