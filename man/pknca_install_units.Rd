@@ -10,12 +10,13 @@ pknca_install_units()
 \code{NULL}, invisibly
 }
 \description{
-Adds \code{"fraction"} (a dimensionless unit, for fraction excreted) and \code{"mcg"}
-(an alias of \code{"ug"}, the spelling clinical data commonly use) to the
-\code{units} package.  \code{units::install_unit()} changes the udunits database of the
-R session, so these units are also available to every other package that uses
-\code{units} once PKNCA is loaded.  Installing a unit again with the same
-definition does nothing, and \code{"mcg"} is not installed when udunits already
-defines it.
+Adds \code{"fraction"} (a dimensionless unit, for fraction excreted and
+bioavailability), \code{"unitless"} (a dimensionless unit, for ratios and other
+unitless parameters), and \code{"mcg"} (an alias of \code{"ug"}, the spelling clinical
+data commonly use) to the \code{units} package.  \code{units::install_unit()} changes
+the udunits database of the R session, so these units are also available to
+every other package that uses \code{units} once PKNCA is loaded.  Installing a
+unit again with the same definition does nothing, and \code{"mcg"} is not
+installed when udunits already defines it.
 }
 \keyword{Internal}
