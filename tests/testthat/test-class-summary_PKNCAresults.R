@@ -1042,3 +1042,84 @@ test_that("summary.PKNCAresults() merges PKNCAdata options over current global o
   PKNCA.options(max.missing = 0.2)
   expect_equal(summary(res_b)$cmax, "NC")
 })
+
+test_that("pk.nca(as_PKNCAdata(res)) keeps summary() responsive to global max.missing", {
+  old_max_missing <- PKNCA.options("max.missing")
+  withr::defer(PKNCA.options(max.missing = old_max_missing))
+
+  d_conc <- data.frame(
+    Subject = 1:10,
+    time = 0,
+    conc = c(NA_real_, NA_real_, NA_real_, as.numeric(4:10))
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject)
+  iv <- data.frame(start = 0, end = 1, cmax = TRUE)
+  expected_n7 <- as_summary_PKNCAresults(
+    data.frame(start = 0, end = 1, N = "10", cmax = "6.70 [33.7], n=7"),
+    caption = paste(
+      "cmax: geometric mean and geometric coefficient of variation;",
+      "N: number of subjects;",
+      "n: number of measurements included in summary"
+    )
+  )
+  expected_nc <- as_summary_PKNCAresults(
+    data.frame(start = 0, end = 1, N = "10", cmax = "NC"),
+    caption = paste(
+      "cmax: geometric mean and geometric coefficient of variation;",
+      "N: number of subjects;",
+      "NC: not calculated"
+    )
+  )
+
+  # Round trip with no user options: global max.missing still controls summary()
+  PKNCA.options(max.missing = 0.5)
+  res <- suppressWarnings(pk.nca(PKNCAdata(o_conc, intervals = iv)))
+  res_rt <- suppressWarnings(pk.nca(as_PKNCAdata(res)))
+  expect_null(res_rt$user_options)
+  expect_equal(summary(res_rt), expected_n7)
+  PKNCA.options(max.missing = 0.2)
+  expect_equal(summary(res_rt), expected_nc)
+
+  # Round trip with explicit user options: user option still wins over global
+  PKNCA.options(max.missing = 0.5)
+  res_opt <- suppressWarnings(
+    pk.nca(PKNCAdata(o_conc, intervals = iv, options = list(max.missing = 0.2)))
+  )
+  res_opt_rt <- suppressWarnings(pk.nca(as_PKNCAdata(res_opt)))
+  expect_identical(res_opt_rt$user_options, list(max.missing = 0.2))
+  expect_equal(summary(res_opt_rt), expected_nc)
+})
+
+test_that("summary() and CDISC PPGRPID read keep_interval_cols from calculation snapshot", {
+  d_conc <- data.frame(
+    Subject = c(1, 1, 1, 2, 2, 2),
+    time = c(0, 1, 2, 0, 1, 2),
+    conc = c(0, 10, 5, 0, 20, 10)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject)
+  iv <- data.frame(
+    start = c(0, 0),
+    end = c(2, 2),
+    cmax = c(TRUE, TRUE),
+    label = c("a", "b")
+  )
+  res <- pk.nca(
+    PKNCAdata(
+      o_conc,
+      intervals = iv,
+      options = list(keep_interval_cols = "label")
+    )
+  )
+  # Strip user_options (as in a saved object from an earlier version) so only
+  # data$options carries keep_interval_cols.
+  res$user_options <- NULL
+  expect_identical(as_PKNCAdata(res)$options, list())
+  s <- summary(res)
+  expect_equal(s$label, c("a", "b"))
+  expect_equal(s$cmax, c("14.1 [52.1]", "14.1 [52.1]"))
+  cdisc <- as.data.frame(res, out_format = "cdisc")
+  expect_equal(
+    cdisc$PPGRPID[cdisc$Subject == 1],
+    c("I01", "I02")
+  )
+})

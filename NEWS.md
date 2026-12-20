@@ -2262,7 +2262,11 @@ analysis that relied on the generated intervals:
   summarization.  Options explicitly passed to `PKNCAdata(options = )` take
   precedence over the current `PKNCA.options()` at summary time, while all
   other options are read from the current `PKNCA.options()` rather than the
-  snapshot recorded during `pk.nca()`.
+  snapshot recorded during `pk.nca()`.  `as_PKNCAdata()` on a `PKNCAresults`
+  object returns those per-analysis options (an empty list when none were
+  given) rather than the full snapshot, so round-tripping through `pk.nca()`
+  or `update()` preserves this behavior, and `update()` merges `data$options`
+  over `PKNCA.options()` when checking whether options changed.
 
 * `PKNCA.options()` and `pk.nca()` fix option-handling bugs:
   * `PKNCA.options(debug = FALSE)` no longer enables debugging mode in

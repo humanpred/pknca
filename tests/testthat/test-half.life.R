@@ -6607,3 +6607,31 @@ test_that("get_halflife_fit() on PKNCAdata without half-life intervals gives NA 
   o_data_none$intervals <- o_data_none$intervals[0, ]
   expect_error(suppressWarnings(get_halflife_fit(o_data_none)), class = "pknca_error_no_results")
 })
+
+test_that("get_halflife_points() on PKNCAresults uses the options pk.nca() ran with", {
+  old_allow_tmax <- PKNCA.options("allow.tmax.in.half.life")
+  withr::defer(PKNCA.options(allow.tmax.in.half.life = old_allow_tmax))
+
+  d_conc <- data.frame(
+    Subject = 1,
+    time = c(1, 2, 3, 4),
+    conc = c(8, 4, 2, 1)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject)
+  iv <- data.frame(start = 0, end = Inf, half.life = TRUE)
+
+  PKNCA.options(allow.tmax.in.half.life = TRUE)
+  o_data <- PKNCAdata(o_conc, intervals = iv)
+  o_nca <- suppressMessages(pk.nca(o_data))
+  expect_identical(as_PKNCAdata(o_nca)$options, list())
+
+  # Changing the global option after pk.nca() does not alter the points
+  # reported for the existing results, while re-running on as_PKNCAdata()
+  # uses the new global option.
+  PKNCA.options(allow.tmax.in.half.life = FALSE)
+  expect_identical(get_halflife_points(o_nca), c(TRUE, TRUE, TRUE, TRUE))
+  expect_identical(
+    suppressMessages(get_halflife_points(as_PKNCAdata(o_nca))),
+    c(FALSE, TRUE, TRUE, TRUE)
+  )
+})

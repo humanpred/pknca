@@ -1068,7 +1068,7 @@ test_that("update() drops normalized parameters with a warning", {
 
   # With no change to the data, the normalized rows are kept
   expect_message(
-    o_same <- update(o_norm, o_data),
+    o_same <- update(o_norm, as_PKNCAdata(o_norm)),
     class = "pknca_message_no_changes"
   )
   expect_identical(o_same, o_norm)
@@ -1181,28 +1181,85 @@ test_that("update() sets user_options from the new data on every path", {
     )
   )
 
-  # Reverse: option-less results updated with partial options list always
-  # triggers full recalculation because update() only expands empty options,
-  # so a 1-element options list never matches the stored full options snapshot.
+  # Equal user options (via as_PKNCAdata() or a fresh PKNCAdata) take the
+  # no-change path and keep user_options intact.
+  PKNCA.options(max.missing = 0.2)
+  expect_message(
+    upd_opt_rt <- update(res_opt, as_PKNCAdata(res_opt)),
+    class = "pknca_message_no_changes"
+  )
+  expect_identical(upd_opt_rt, res_opt)
+  expect_message(
+    upd_opt_same <- update(
+      res_opt,
+      PKNCAdata(o_conc, intervals = iv, options = list(max.missing = 0.2))
+    ),
+    class = "pknca_message_no_changes"
+  )
+  expect_identical(upd_opt_same, res_opt)
+
+  # Matching user options with changed conc take the incremental path without
+  # full recalculation and keep user_options.
+  expect_no_warning(
+    upd_opt_incr <- update(
+      res_opt,
+      PKNCAdata(
+        PKNCAconc(d_conc_edit, conc ~ time | Subject),
+        intervals = iv,
+        options = list(max.missing = 0.2)
+      )
+    )
+  )
+  expect_identical(upd_opt_incr$user_options, list(max.missing = 0.2))
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(upd_opt_incr), expected_nc)
+
+  # Round-tripping option-less results via as_PKNCAdata() takes the no-change
+  # path and keeps user_options absent so summary() follows global options.
   PKNCA.options(max.missing = 0.2)
   res_plain <- suppressWarnings(pk.nca(PKNCAdata(o_conc, intervals = iv)))
   expect_null(res_plain$user_options)
-  expect_warning(
-    upd_rev_partial <- suppressWarnings(
-      update(
-        res_plain,
-        PKNCAdata(o_conc, intervals = iv, options = list(max.missing = 0.2))
-      ),
-      classes = "pknca_warning_all_concentration_missing"
+  expect_message(
+    upd_plain_rt <- update(res_plain, as_PKNCAdata(res_plain)),
+    class = "pknca_message_no_changes"
+  )
+  expect_identical(upd_plain_rt, res_plain)
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(upd_plain_rt), expected_n7)
+
+  # Reverse: option-less results updated with a partial options list matching
+  # the stored snapshot take the no-change path and record user_options.
+  PKNCA.options(max.missing = 0.2)
+  expect_message(
+    upd_rev_partial <- update(
+      res_plain,
+      PKNCAdata(o_conc, intervals = iv, options = list(max.missing = 0.2))
     ),
-    class = "pknca_warning_full_recalculation"
+    class = "pknca_message_no_changes"
   )
   expect_identical(upd_rev_partial$user_options, list(max.missing = 0.2))
   PKNCA.options(max.missing = 0.5)
   expect_equal(summary(upd_rev_partial), expected_nc)
 
-  # Reverse on the no-change path is reachable when data$options supplies the
-  # full option list matching the stored snapshot.
+  # Reverse with a different option value triggers full recalculation and
+  # records the new user_options.
+  PKNCA.options(max.missing = 0.2)
+  expect_warning(
+    upd_rev_diff <- suppressWarnings(
+      update(
+        res_plain,
+        PKNCAdata(o_conc, intervals = iv, options = list(max.missing = 0.25))
+      ),
+      classes = "pknca_warning_all_concentration_missing"
+    ),
+    class = "pknca_warning_full_recalculation"
+  )
+  expect_identical(upd_rev_diff$user_options, list(max.missing = 0.25))
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(upd_rev_diff), expected_nc)
+
+  # Reverse on the no-change path with a full option list matching the stored
+  # snapshot also records user_options.
   PKNCA.options(max.missing = 0.2)
   full_opts <- PKNCA.options()
   data_full_opts <- PKNCAdata(o_conc, intervals = iv, options = full_opts)
