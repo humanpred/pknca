@@ -15,10 +15,10 @@ wrapped in parentheses and \code{NA} values preserved
 }
 \description{
 Wraps any unit string that is not a single bare unit token (anything
-containing whitespace, \code{*}, \code{.}, \verb{\\u00b7}, \code{/}, \code{^}, \code{(}, \verb{)}, or a signed
-exponent following a letter, such as \code{"ng mL-1"}, \code{"ng.mL"}, or \code{"mL-1"}),
-leaving single tokens and strings already enclosed in a matching pair of
-outer parentheses unchanged.  A positive exponent written as a bare digit
-(\code{"cm3"}, \code{"m2"}) binds more tightly than \code{/}, so it is not wrapped.
+containing whitespace, \code{*}, \code{.}, a middle dot, \code{/}, \code{^}, \code{(}, \verb{)}, or a
+signed exponent following a letter, such as \code{"ng mL-1"}, \code{"ng.mL"}, or
+\code{"mL-1"}), leaving single tokens and strings already enclosed in a matching
+pair of outer parentheses unchanged.  A positive exponent written as a bare
+digit (\code{"cm3"}, \code{"m2"}) binds more tightly than \code{/}, so it is not wrapped.
 }
 \keyword{Internal}
