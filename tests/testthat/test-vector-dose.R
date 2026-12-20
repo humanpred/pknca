@@ -4,18 +4,17 @@
 
 # Parameters whose calculation function is scalar by design and raises a typed
 # pknca_error_* condition on a two-dose interval.  Each entry is a list with
-# `reason` and `error_class`.  Currently empty:
-# - pk.calc.erint(ae, start, end) receives scalar `ae` (already summed per
-#   interval) and has no dose formal, so it produces a single finite value on a
-#   two-dose interval.
-# - Single-dose-by-design IV parameters (c0, ceoi, cl.iv.*, mrt.iv.all) return
-#   NA_real_ with an explicit exclude reason rather than aborting so other
-#   intervals of the same subject still calculate.
+# `reason` and `error_class`.  Empty because pk.calc.erint(ae, start, end)
+# receives scalar `ae` (already summed per interval) and has no dose formal,
+# and single-dose-by-design IV parameters (c0, ceoi, cl.iv.*, mrt.iv.all)
+# return NA_real_ with an explicit exclude reason rather than aborting so other
+# intervals of the same subject still calculate.
 VECTOR_DOSE_SCALAR_EXCEPTIONS <- stats::setNames(list(), character(0))
 
-# Known remaining gaps in the vector-dose gate.  Each entry names the
-# parameter, rule it exempts, and reason.  The gate fails if a listed gap
-# passes, so this list only shrinks.
+# Known remaining gaps in the vector-dose gate.  Each entry is named by the
+# parameter and is a list with `reason` and `error_class`, matching
+# `VECTOR_DOSE_SCALAR_EXCEPTIONS`.  The gate fails if a listed gap passes or
+# fails with a different error class, so this list only shrinks.
 VECTOR_DOSE_KNOWN_GAPS <- stats::setNames(list(), character(0))
 
 VECTOR_DOSE_EXPECTED_WARNINGS <- c(
@@ -262,12 +261,28 @@ vector_dose_fixtures <- function() {
   )
 }
 
+vector_dose_select_fixture <- function(param, fixtures, route_iv = NULL) {
+  param_routes <- PKNCA:::parameter_classification()$route[[param]]
+  if ("extravascular" %in% param_routes) {
+    return(list(name = "ev", fixture = fixtures$ev))
+  }
+  use_bolus <- identical(route_iv, "bolus") ||
+    (is.null(route_iv) &&
+      !("iv_infusion" %in% param_routes) &&
+      ("iv_bolus" %in% param_routes))
+  if (use_bolus) {
+    list(name = "iv_bolus", fixture = fixtures$iv_bolus)
+  } else {
+    list(name = "iv_inf", fixture = fixtures$iv_inf)
+  }
+}
+
 vector_dose_run_single_param <- function(
   param,
   spec,
   fixtures,
   two_doses = TRUE,
-  route_iv = "infusion",
+  route_iv = NULL,
   tau = NULL
 ) {
   fnames <- vector_dose_fun_formals(spec, slot = "FUN")
@@ -277,7 +292,9 @@ vector_dose_run_single_param <- function(
   withCallingHandlers(
     tryCatch(
       {
+        fx_name <- NULL
         if (is_sec && ("ae" %in% fnames)) {
+          fx_name <- "renal"
           fx <- fixtures$renal
           iv <- data.frame(
             matrix = c("plasma", "urine"),
@@ -295,6 +312,7 @@ vector_dose_run_single_param <- function(
           df <- as.data.frame(pk.nca(o_data))
           sub <- df[df$matrix == "urine" & df$PPTESTCD == param, , drop = FALSE]
         } else if (is_sec) {
+          fx_name <- "bioavail"
           fx <- fixtures$bioavail
           iv <- data.frame(
             trt = c("IV", "PO"),
@@ -312,6 +330,7 @@ vector_dose_run_single_param <- function(
           df <- as.data.frame(pk.nca(o_data))
           sub <- df[df$trt == "PO" & df$PPTESTCD == param, , drop = FALSE]
         } else if ("ae" %in% fnames) {
+          fx_name <- "urine"
           fx <- fixtures$urine
           iv <- data.frame(start = 0, end = 24)
           iv[[param]] <- TRUE
@@ -323,12 +342,13 @@ vector_dose_run_single_param <- function(
           df <- as.data.frame(pk.nca(o_data))
           sub <- df[df$PPTESTCD == param, , drop = FALSE]
         } else {
-          is_iv <- grepl("iv", param) || ("duration.dose" %in% fnames)
-          fx <- if (is_iv) {
-            if (identical(route_iv, "bolus")) fixtures$iv_bolus else fixtures$iv_inf
-          } else {
-            fixtures$ev
-          }
+          fx_choice <- vector_dose_select_fixture(
+            param = param,
+            fixtures = fixtures,
+            route_iv = route_iv
+          )
+          fx_name <- fx_choice$name
+          fx <- fx_choice$fixture
           iv <- data.frame(start = 0, end = 24)
           if (!is.null(tau)) {
             iv$tau <- tau
@@ -342,7 +362,7 @@ vector_dose_run_single_param <- function(
           df <- as.data.frame(pk.nca(o_data))
           sub <- df[df$PPTESTCD == param, , drop = FALSE]
         }
-        list(ok = TRUE, df = df, row = sub)
+        list(ok = TRUE, df = df, row = sub, fixture = fx_name)
       },
       error = vector_dose_capture_error
     ),
@@ -351,11 +371,11 @@ vector_dose_run_single_param <- function(
   )
 }
 
-vector_dose_check_exception_list <- function(exceptions, enumerated, fixtures, all_cols = get.interval.cols()) {
-  exc_names <- as.character(names(exceptions))
-  expect_identical(setdiff(exc_names, enumerated), character(0))
-  for (p in exc_names) {
-    entry <- exceptions[[p]]
+vector_dose_validate_error_entries <- function(entries, enumerated) {
+  entry_names <- as.character(names(entries))
+  expect_identical(setdiff(entry_names, enumerated), character(0))
+  for (p in entry_names) {
+    entry <- entries[[p]]
     expect_true(
       is.character(entry$reason) && length(entry$reason) == 1L && nzchar(entry$reason),
       info = p
@@ -364,6 +384,19 @@ vector_dose_check_exception_list <- function(exceptions, enumerated, fixtures, a
       is.character(entry$error_class) && length(entry$error_class) == 1L && nzchar(entry$error_class),
       info = p
     )
+  }
+}
+
+vector_dose_matches_known_gap <- function(param, err, known_gaps) {
+  (param %in% names(known_gaps)) &&
+    vector_dose_has_error_class(err, known_gaps[[param]]$error_class)
+}
+
+vector_dose_check_exception_list <- function(exceptions, enumerated, fixtures, all_cols = get.interval.cols()) {
+  vector_dose_validate_error_entries(exceptions, enumerated)
+  exc_names <- as.character(names(exceptions))
+  for (p in exc_names) {
+    entry <- exceptions[[p]]
     res <- vector_dose_run_single_param(
       param = p,
       spec = all_cols[[p]],
@@ -390,7 +423,119 @@ vector_dose_param_val <- function(df, testcd, filter_col = NULL, filter_val = NU
   }
   vals <- df$PPORRES[mask]
   expect_length(vals, 1L)
+  expect_true(is.finite(vals[1]), info = testcd)
   vals[1]
+}
+
+vector_dose_check_value_oracle <- function(
+  param,
+  spec,
+  res2,
+  val1,
+  fixtures,
+  c0_dependents
+) {
+  val2 <- res2$row$PPORRES[1]
+  excl2 <- res2$row$exclude[1]
+
+  if (PKNCA:::is_dose_normalized(spec)) {
+    base_param <- spec$formalsmap$parameter
+    base_val2 <- vector_dose_param_val(res2$df, base_param)
+    expect_true(is.na(excl2), info = param)
+    expect_equal(val2, base_val2 / 100, tolerance = 1e-10, info = param)
+    expect_equal(val2, val1, tolerance = 1e-10, info = param)
+  } else if (identical(spec$FUN, "pk.calc.fe")) {
+    ae_val2 <- vector_dose_param_val(res2$df, "ae")
+    expect_true(is.na(excl2), info = param)
+    expect_equal(val2, ae_val2 / 100, tolerance = 1e-10, info = param)
+    expect_equal(val2, 3.5, tolerance = 1e-10, info = param)
+    expect_equal(val2, val1, tolerance = 1e-10, info = param)
+  } else if (identical(spec$FUN, "pk.calc.totdose")) {
+    expect_equal(val2, 100, info = param)
+    expect_equal(val2, val1, info = param)
+    expect_true(is.na(excl2), info = param)
+  } else if (identical(spec$FUN, "pk.calc.cl")) {
+    if (param %in% c0_dependents) {
+      expect_identical(val2, NA_real_, info = param)
+      expect_identical(
+        excl2,
+        "More than one dose in the interval (use one interval per dose); c0 is not calculated",
+        info = param
+      )
+    } else {
+      auc_val2 <- vector_dose_param_val(res2$df, spec$formalsmap$auc)
+      expect_true(is.na(excl2), info = param)
+      expect_equal(val2, 100 / auc_val2, tolerance = 1e-10, info = param)
+      expect_equal(val2, val1, tolerance = 1e-10, info = param)
+    }
+  } else if (identical(spec$FUN, "pk.calc.f")) {
+    auc_ref_name <- spec$formalsmap$auc1$param
+    auc_tgt_name <- spec$formalsmap$auc2
+    auc_ref <- vector_dose_param_val(res2$df, auc_ref_name, "trt", "IV")
+    auc_tgt <- vector_dose_param_val(res2$df, auc_tgt_name, "trt", "PO")
+    expect_true(is.na(excl2), info = param)
+    expect_equal(val2, (auc_tgt / 100) / (auc_ref / 50), tolerance = 1e-10, info = param)
+    expect_equal(val2, val1, tolerance = 1e-10, info = param)
+  } else if (identical(spec$FUN, "pk.calc.mrt.iv")) {
+    if (param %in% c0_dependents) {
+      expect_identical(val2, NA_real_, info = param)
+      expect_identical(
+        excl2,
+        "More than one dose in the interval (use one interval per dose); c0 is not calculated",
+        info = param
+      )
+    } else {
+      # Two doses of 50 at t = 0 and t = 12 have dose-weighted MIT = 6 h for
+      # boluses (duration 0) and 6.5 h for 1-h infusions (both 6 h greater
+      # than the single-dose MIT).
+      expected_mit <- if (identical(res2$fixture, "iv_bolus")) 6 else 6.5
+      auc_val2 <- vector_dose_param_val(res2$df, spec$formalsmap$auc)
+      aumc_val2 <- vector_dose_param_val(res2$df, spec$formalsmap$aumc)
+      expect_true(is.na(excl2), info = param)
+      expect_equal(
+        val2,
+        aumc_val2 / auc_val2 - expected_mit,
+        tolerance = 1e-10,
+        info = param
+      )
+      expect_equal(val2, val1 - 6, tolerance = 1e-10, info = param)
+    }
+  } else if (identical(spec$FUN, "pk.calc.mrt.md.iv")) {
+    # Doses at 0 and 12 give tau = 12, so [0, 24] spans two dosing intervals.
+    expect_identical(val2, NA_real_, info = param)
+    expect_identical(
+      excl2,
+      "The interval is not one dosing interval (end - start must equal tau)",
+      info = param
+    )
+    # With tau = 24 specified explicitly, both doses fall within one interval
+    # and contribute a dose-weighted MIT of 6.5 h.
+    res2_tau <- vector_dose_run_single_param(
+      param = param, spec = spec, fixtures = fixtures,
+      two_doses = TRUE, tau = 24
+    )
+    res1_tau <- vector_dose_run_single_param(
+      param = param, spec = spec, fixtures = fixtures,
+      two_doses = FALSE, tau = 24
+    )
+    expect_true(isTRUE(res2_tau$ok), info = param)
+    expect_equal(nrow(res2_tau$row), 1L, info = param)
+    v2_tau <- res2_tau$row$PPORRES[1]
+    v1_tau <- res1_tau$row$PPORRES[1]
+    auctau <- vector_dose_param_val(res2_tau$df, spec$formalsmap$auctau)
+    aumctau <- vector_dose_param_val(res2_tau$df, spec$formalsmap$aumctau)
+    aucinf <- vector_dose_param_val(res2_tau$df, spec$formalsmap$aucinf)
+    expect_true(is.na(res2_tau$row$exclude[1]), info = param)
+    expect_equal(
+      v2_tau,
+      aumctau / auctau + 24 * (aucinf - auctau) / auctau - 6.5,
+      tolerance = 1e-10,
+      info = param
+    )
+    expect_equal(v2_tau, v1_tau - 6, tolerance = 1e-10, info = param)
+  } else {
+    fail(sprintf("no value oracle for FUN %s", spec$FUN))
+  }
 }
 
 vector_dose_bad_scalar_fn <- function(cmax, dose) {
@@ -405,6 +550,14 @@ vector_dose_scalar_abort_fn <- function(cmax, dose) {
     )
   }
   cmax / dose
+}
+
+vector_dose_unoracled_fn <- function(cmax, dose) {
+  cmax / sum(dose)
+}
+
+vector_dose_bolus_fn <- function(cmax, dose) {
+  cmax / sum(dose)
 }
 
 test_that("registry gate: every parameter with a dose formal returns one valid row on a two-dose interval", {
@@ -432,9 +585,14 @@ test_that("registry gate: every parameter with a dose formal returns one valid r
     all_cols = all_cols
   )
 
-  # Known-gap keys must refer to enumerated parameters.
+  # Known-gap entries must refer to enumerated parameters and declare both a
+  # reason and an error class (matching the exception list).
+  vector_dose_validate_error_entries(VECTOR_DOSE_KNOWN_GAPS, params)
   gap_names <- as.character(names(VECTOR_DOSE_KNOWN_GAPS))
-  expect_identical(setdiff(gap_names, params), character(0))
+  expect_identical(
+    intersect(gap_names, as.character(names(VECTOR_DOSE_SCALAR_EXCEPTIONS))),
+    character(0)
+  )
   c0_dependents <- PKNCA:::parameter_deps_for_route("c0", route = "iv_infusion")
 
   active_params <- setdiff(params, as.character(names(VECTOR_DOSE_SCALAR_EXCEPTIONS)))
@@ -449,9 +607,18 @@ test_that("registry gate: every parameter with a dose formal returns one valid r
       two_doses = TRUE
     )
     if (!isTRUE(res2$ok)) {
-      if (p %in% names(VECTOR_DOSE_KNOWN_GAPS)) {
+      if (vector_dose_matches_known_gap(p, res2$error, VECTOR_DOSE_KNOWN_GAPS)) {
         triggered_gaps <- c(triggered_gaps, p)
         next
+      }
+      if (p %in% gap_names) {
+        fail(sprintf(
+          "%s failed with unexpected error class: expected %s, got [%s] %s",
+          p,
+          VECTOR_DOSE_KNOWN_GAPS[[p]]$error_class,
+          paste(class(res2$error), collapse = "|"),
+          conditionMessage(res2$error)
+        ))
       }
       fail(sprintf(
         "%s failed on two-dose interval: [%s] %s",
@@ -482,101 +649,14 @@ test_that("registry gate: every parameter with a dose formal returns one valid r
       val1 <- res1$row$PPORRES[1]
     }
 
-    if (PKNCA:::is_dose_normalized(spec)) {
-      base_param <- spec$formalsmap$parameter
-      base_val2 <- vector_dose_param_val(res2$df, base_param)
-      expect_true(is.finite(val2), info = p)
-      expect_true(is.na(excl2), info = p)
-      expect_equal(val2, base_val2 / 100, tolerance = 1e-10, info = p)
-      expect_equal(val2, val1, tolerance = 1e-10, info = p)
-    } else if (identical(spec$FUN, "pk.calc.fe")) {
-      ae_val2 <- vector_dose_param_val(res2$df, "ae")
-      expect_true(is.finite(val2), info = p)
-      expect_true(is.na(excl2), info = p)
-      expect_equal(val2, ae_val2 / 100, tolerance = 1e-10, info = p)
-      expect_equal(val2, 3.5, tolerance = 1e-10, info = p)
-      expect_equal(val2, val1, tolerance = 1e-10, info = p)
-    } else if (identical(spec$FUN, "pk.calc.totdose")) {
-      expect_equal(val2, 100, info = p)
-      expect_equal(val2, val1, info = p)
-      expect_true(is.na(excl2), info = p)
-    } else if (identical(spec$FUN, "pk.calc.cl")) {
-      if (p %in% c0_dependents) {
-        expect_identical(val2, NA_real_, info = p)
-        expect_identical(
-          excl2,
-          "More than one dose in the interval (use one interval per dose); c0 is not calculated",
-          info = p
-        )
-      } else {
-        auc_val2 <- vector_dose_param_val(res2$df, spec$formalsmap$auc)
-        expect_true(is.finite(val2), info = p)
-        expect_true(is.na(excl2), info = p)
-        expect_equal(val2, 100 / auc_val2, tolerance = 1e-10, info = p)
-        expect_equal(val2, val1, tolerance = 1e-10, info = p)
-      }
-    } else if (identical(spec$FUN, "pk.calc.f")) {
-      auc_ref_name <- spec$formalsmap$auc1$param
-      auc_tgt_name <- spec$formalsmap$auc2
-      auc_ref <- vector_dose_param_val(res2$df, auc_ref_name, "trt", "IV")
-      auc_tgt <- vector_dose_param_val(res2$df, auc_tgt_name, "trt", "PO")
-      expect_true(is.finite(val2), info = p)
-      expect_true(is.na(excl2), info = p)
-      expect_equal(val2, (auc_tgt / 100) / (auc_ref / 50), tolerance = 1e-10, info = p)
-      expect_equal(val2, val1, tolerance = 1e-10, info = p)
-    } else if (identical(spec$FUN, "pk.calc.mrt.iv")) {
-      if (p %in% c0_dependents) {
-        expect_identical(val2, NA_real_, info = p)
-        expect_identical(
-          excl2,
-          "More than one dose in the interval (use one interval per dose); c0 is not calculated",
-          info = p
-        )
-      } else {
-        # Two 1-h infusions of 50 at t = 0 and t = 12 have dose-weighted MIT =
-        # (50 * 0.5 + 50 * 12.5) / 100 = 6.5 (6 h greater than single-dose MIT = 0.5).
-        auc_val2 <- vector_dose_param_val(res2$df, spec$formalsmap$auc)
-        aumc_val2 <- vector_dose_param_val(res2$df, spec$formalsmap$aumc)
-        expect_true(is.finite(val2), info = p)
-        expect_true(is.na(excl2), info = p)
-        expect_equal(val2, aumc_val2 / auc_val2 - 6.5, tolerance = 1e-10, info = p)
-        expect_equal(val2, val1 - 6, tolerance = 1e-10, info = p)
-      }
-    } else if (identical(spec$FUN, "pk.calc.mrt.md.iv")) {
-      # Doses at 0 and 12 give tau = 12, so [0, 24] spans two dosing intervals.
-      expect_identical(val2, NA_real_, info = p)
-      expect_identical(
-        excl2,
-        "The interval is not one dosing interval (end - start must equal tau)",
-        info = p
-      )
-      # With tau = 24 specified explicitly, both doses fall within one interval
-      # and contribute a dose-weighted MIT of 6.5 h.
-      res2_tau <- vector_dose_run_single_param(
-        param = p, spec = spec, fixtures = fixtures,
-        two_doses = TRUE, tau = 24
-      )
-      res1_tau <- vector_dose_run_single_param(
-        param = p, spec = spec, fixtures = fixtures,
-        two_doses = FALSE, tau = 24
-      )
-      expect_true(isTRUE(res2_tau$ok), info = p)
-      expect_equal(nrow(res2_tau$row), 1L, info = p)
-      v2_tau <- res2_tau$row$PPORRES[1]
-      v1_tau <- res1_tau$row$PPORRES[1]
-      auctau <- vector_dose_param_val(res2_tau$df, spec$formalsmap$auctau)
-      aumctau <- vector_dose_param_val(res2_tau$df, spec$formalsmap$aumctau)
-      aucinf <- vector_dose_param_val(res2_tau$df, spec$formalsmap$aucinf)
-      expect_true(is.finite(v2_tau), info = p)
-      expect_true(is.na(res2_tau$row$exclude[1]), info = p)
-      expect_equal(
-        v2_tau,
-        aumctau / auctau + 24 * (aucinf - auctau) / auctau - 6.5,
-        tolerance = 1e-10,
-        info = p
-      )
-      expect_equal(v2_tau, v1_tau - 6, tolerance = 1e-10, info = p)
-    }
+    vector_dose_check_value_oracle(
+      param = p,
+      spec = spec,
+      res2 = res2,
+      val1 = val1,
+      fixtures = fixtures,
+      c0_dependents = c0_dependents
+    )
   }
 
   stale_gaps <- setdiff(gap_names, triggered_gaps)
@@ -615,7 +695,6 @@ test_that("sibling ae-based, sparse dose, and IV bolus multi-dose parameters ret
     expect_equal(nrow(res2$row), 1L, info = p)
     val2 <- res2$row$PPORRES[1]
     val1 <- res1$row$PPORRES[1]
-    expect_true(is.finite(val2), info = p)
     expect_true(is.na(res2$row$exclude[1]), info = p)
     expect_equal(val2, val1, tolerance = 1e-10, info = p)
     if (identical(spec$FUN, "pk.calc.clr")) {
@@ -625,6 +704,8 @@ test_that("sibling ae-based, sparse dose, and IV bolus multi-dose parameters ret
       expect_equal(val2, 350 / auc_ref, tolerance = 1e-10, info = p)
     } else if (identical(spec$FUN, "pk.calc.erint")) {
       expect_equal(val2, 350 / 24, tolerance = 1e-10, info = p)
+    } else {
+      fail(sprintf("no value oracle for FUN %s", spec$FUN))
     }
   }
 
@@ -632,6 +713,7 @@ test_that("sibling ae-based, sparse dose, and IV bolus multi-dose parameters ret
   sparse_params <- vector_dose_enumerate_sparse_params(all_cols)
   expect_true("cl.sparse.last" %in% sparse_params)
   for (p in sparse_params) {
+    spec <- all_cols[[p]]
     iv <- data.frame(start = 0, end = 24)
     iv[[p]] <- TRUE
     res2 <- without_sparse_deprecation(without_sparse_auc_method_note(
@@ -649,11 +731,14 @@ test_that("sibling ae-based, sparse dose, and IV bolus multi-dose parameters ret
     sub2 <- res2[res2$PPTESTCD == p, , drop = FALSE]
     sub1 <- res1[res1$PPTESTCD == p, , drop = FALSE]
     expect_equal(nrow(sub2), 1L, info = p)
-    expect_true(is.finite(sub2$PPORRES[1]), info = p)
     expect_true(is.na(sub2$exclude[1]), info = p)
     expect_equal(sub2$PPORRES[1], sub1$PPORRES[1], tolerance = 1e-10, info = p)
-    auc_sp <- vector_dose_param_val(res2, all_cols[[p]]$formalsmap_sparse$auc)
-    expect_equal(sub2$PPORRES[1], 100 / auc_sp, tolerance = 1e-10, info = p)
+    if (identical(spec$FUN_sparse, "pk.calc.cl")) {
+      auc_sp <- vector_dose_param_val(res2, spec$formalsmap_sparse$auc)
+      expect_equal(sub2$PPORRES[1], 100 / auc_sp, tolerance = 1e-10, info = p)
+    } else {
+      fail(sprintf("no value oracle for FUN %s", spec$FUN_sparse))
+    }
   }
 
   # IV bolus two-dose interval: cl.ivint.* matches single-dose total, while
@@ -707,7 +792,17 @@ test_that("vector-dose gate catches a newly registered scalar-dose parameter and
 
   assign("vector_dose_bad_scalar_fn", vector_dose_bad_scalar_fn, envir = globalenv())
   assign("vector_dose_scalar_abort_fn", vector_dose_scalar_abort_fn, envir = globalenv())
-  withr::defer(rm(list = c("vector_dose_bad_scalar_fn", "vector_dose_scalar_abort_fn"), envir = globalenv()))
+  assign("vector_dose_unoracled_fn", vector_dose_unoracled_fn, envir = globalenv())
+  assign("vector_dose_bolus_fn", vector_dose_bolus_fn, envir = globalenv())
+  withr::defer(rm(
+    list = c(
+      "vector_dose_bad_scalar_fn",
+      "vector_dose_scalar_abort_fn",
+      "vector_dose_unoracled_fn",
+      "vector_dose_bolus_fn"
+    ),
+    envir = globalenv()
+  ))
 
   add.interval.col(
     "test.scalar.dn",
@@ -727,12 +822,41 @@ test_that("vector-dose gate catches a newly registered scalar-dose parameter and
     desc = "Test param rejecting multiple doses",
     depends = "cmax"
   )
+  add.interval.col(
+    "test.active.dn",
+    FUN = "vector_dose_unoracled_fn",
+    values = c(FALSE, TRUE),
+    unit_type = "conc_dosenorm",
+    pretty_name = "Test unoracled dose param",
+    desc = "Test param without a value oracle",
+    depends = "cmax"
+  )
+  add.interval.col(
+    "test.bolus.dn",
+    FUN = "vector_dose_bolus_fn",
+    values = c(FALSE, TRUE),
+    unit_type = "conc_dosenorm",
+    pretty_name = "Test bolus dose param",
+    desc = "Test bolus param without iv in name",
+    depends = "cmax",
+    selection = list(route = "iv_bolus")
+  )
 
   all_cols <- get.interval.cols()
   enumerated <- vector_dose_enumerate_params(all_cols)
-  expect_true(all(c("test.scalar.dn", "test.scalar.abort") %in% enumerated))
+  expect_true(all(c(
+    "test.scalar.dn", "test.scalar.abort", "test.active.dn", "test.bolus.dn"
+  ) %in% enumerated))
 
   fixtures <- vector_dose_fixtures()
+
+  # Fixture selection follows registry routes, not parameter names: a name
+  # containing "iv" ("test.active.dn") stays on the extravascular fixture while
+  # a bolus-only parameter without "iv" ("test.bolus.dn") selects iv_bolus.
+  expect_identical(vector_dose_select_fixture("test.active.dn", fixtures)$name, "ev")
+  expect_identical(vector_dose_select_fixture("test.bolus.dn", fixtures)$name, "iv_bolus")
+  expect_identical(vector_dose_select_fixture("cl.ivint.last", fixtures)$name, "iv_bolus")
+  expect_identical(vector_dose_select_fixture("mrt.iv.last", fixtures)$name, "iv_inf")
 
   # A scalar-dose bug passes on one dose (cmax / 100 = 0.11) and fails with
   # pknca_error_calc_result_shape on two doses.
@@ -753,6 +877,51 @@ test_that("vector-dose gate catches a newly registered scalar-dose parameter and
   )
   expect_false(isTRUE(res_two$ok))
   expect_true(vector_dose_has_error_class(res_two$error, "pknca_error_calc_result_shape"))
+
+  # Known-gap matching requires both the parameter and the declared error class.
+  test_gaps_match <- list(
+    test.scalar.dn = list(
+      reason = "Synthetic gap with matching error class",
+      error_class = "pknca_error_calc_result_shape"
+    )
+  )
+  test_gaps_wrong_class <- list(
+    test.scalar.dn = list(
+      reason = "Synthetic gap with wrong error class",
+      error_class = "pknca_error_other"
+    )
+  )
+  vector_dose_validate_error_entries(test_gaps_match, enumerated)
+  expect_true(vector_dose_matches_known_gap("test.scalar.dn", res_two$error, test_gaps_match))
+  expect_false(vector_dose_matches_known_gap("test.scalar.dn", res_two$error, test_gaps_wrong_class))
+
+  # A dose-taking function that returns one finite row but has no value oracle
+  # fails the gate with the missing-oracle message.
+  res_unoracled2 <- vector_dose_run_single_param(
+    param = "test.active.dn",
+    spec = all_cols[["test.active.dn"]],
+    fixtures = fixtures,
+    two_doses = TRUE
+  )
+  res_unoracled1 <- vector_dose_run_single_param(
+    param = "test.active.dn",
+    spec = all_cols[["test.active.dn"]],
+    fixtures = fixtures,
+    two_doses = FALSE
+  )
+  expect_true(isTRUE(res_unoracled2$ok))
+  expect_equal(res_unoracled2$row$PPORRES[1], 0.11)
+  expect_failure(
+    vector_dose_check_value_oracle(
+      param = "test.active.dn",
+      spec = all_cols[["test.active.dn"]],
+      res2 = res_unoracled2,
+      val1 = res_unoracled1$row$PPORRES[1],
+      fixtures = fixtures,
+      c0_dependents = PKNCA:::parameter_deps_for_route("c0", route = "iv_infusion")
+    ),
+    message = "no value oracle for FUN vector_dose_unoracled_fn"
+  )
 
   # A declared scalar-by-design exception is verified to raise its typed error.
   test_exceptions <- list(
