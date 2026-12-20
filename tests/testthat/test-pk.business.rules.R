@@ -70,3 +70,81 @@ test_that("summary_spread_one_se gives the one standard error and refuses more",
     class = "pknca_error_summary_multiple_spread"
   )
 })
+
+test_that("pk.business() honors max.missing argument, options, and global option", {
+  old_max_missing <- PKNCA.options("max.missing")
+  withr::defer(PKNCA.options(max.missing = old_max_missing))
+  PKNCA.options(max.missing = 0.5)
+
+  # Explicit max.missing = 0.2 rejects 25% and 30% missing, accepts 20%
+  f_low <- pk.business(mean, max.missing = 0.2)
+  expect_identical(f_low(c(1, 2, 3, NA)), NA_real_)
+  expect_identical(f_low(c(1:7, NA, NA, NA)), NA_real_)
+  expect_equal(f_low(c(1, 2, 3, 4, NA)), structure(2.5, n = 4))
+  # Factory argument wins over call-time options
+  expect_identical(
+    f_low(c(1, 2, 3, NA), options = list(max.missing = 0.5)),
+    NA_real_
+  )
+
+  # Explicit max.missing = 0.8 warns once at creation and allows 60% missing
+  expect_warning(
+    f_high <- pk.business(mean, max.missing = 0.8),
+    regexp = "max.missing is usually <= 0.5",
+    class = "pknca_warning_max_missing_large"
+  )
+  expect_no_warning(
+    res_high <- f_high(c(1, 2, NA, NA, NA))
+  )
+  expect_equal(res_high, structure(1.5, n = 2))
+
+  # Omitted or NULL max.missing resolves options first, then global option
+  f_default <- pk.business(mean)
+  expect_equal(f_default(c(1, 2, 3, NA)), structure(2, n = 3))
+  expect_identical(
+    f_default(c(1, 2, 3, NA), options = list(max.missing = 0.2)),
+    NA_real_
+  )
+  expect_identical(
+    business.mean(c(1, 2, 3, NA), options = list(max.missing = 0.2)),
+    NA_real_
+  )
+  PKNCA.options(max.missing = 0.2)
+  expect_identical(f_default(c(1, 2, 3, NA)), NA_real_)
+  expect_equal(
+    f_default(c(1, 2, 3, NA), options = list(max.missing = 0.4)),
+    structure(2, n = 3)
+  )
+})
+
+test_that("pk.business() validates max.missing and handles degenerate inputs", {
+  expect_error(
+    pk.business(mean, max.missing = -0.1),
+    class = "pknca_error_max.missing_out_of_bounds"
+  )
+  expect_error(
+    pk.business(mean, max.missing = 1),
+    class = "pknca_error_max.missing_out_of_bounds"
+  )
+  expect_error(
+    pk.business(mean, max.missing = "0.2"),
+    class = "pknca_error_invalid_option_max_missing"
+  )
+  expect_error(
+    pk.business(mean, max.missing = NA),
+    class = "pknca_error_invalid_option_max_missing"
+  )
+
+  f_zero <- pk.business(mean, max.missing = 0)
+  expect_identical(f_zero(numeric(0)), NA_real_)
+  expect_identical(f_zero(NA_real_), NA_real_)
+  expect_equal(f_zero(5), structure(5, n = 1))
+  expect_identical(f_zero(c(5, NA)), NA_real_)
+
+  f_zero_missing <- pk.business(mean, zero.missing = TRUE, max.missing = 0.2)
+  expect_identical(f_zero_missing(c(0, 1, 2, 3)), NA_real_)
+  expect_equal(
+    business.cv(c(1, 2, 3)),
+    structure(100 * stats::sd(c(1, 2, 3)) / mean(c(1, 2, 3)), n = 3)
+  )
+})

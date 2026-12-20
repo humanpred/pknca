@@ -13,28 +13,31 @@
 \title{Generate functions to do the named function (e.g. mean) applying
 the business rules.}
 \usage{
-business.mean(x, ...)
+business.mean(x, ..., options = list())
 
-business.sd(x, ...)
+business.sd(x, ..., options = list())
 
-business.cv(x, ...)
+business.cv(x, ..., options = list())
 
-business.geomean(x, ...)
+business.geomean(x, ..., options = list())
 
-business.geocv(x, ...)
+business.geocv(x, ..., options = list())
 
-business.min(x, ...)
+business.min(x, ..., options = list())
 
-business.max(x, ...)
+business.max(x, ..., options = list())
 
-business.median(x, ...)
+business.median(x, ..., options = list())
 
-business.range(x, ...)
+business.range(x, ..., options = list())
 }
 \arguments{
 \item{x}{vector to be passed to the various functions}
 
 \item{...}{Additional arguments to be passed to the underlying function.}
+
+\item{options}{List of changes to the default PKNCA options (see
+\code{PKNCA.options()})}
 }
 \value{
 The value of the various functions or NA if too many values are

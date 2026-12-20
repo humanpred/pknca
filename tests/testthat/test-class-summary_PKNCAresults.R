@@ -829,3 +829,88 @@ test_that("summary.PKNCAresults includes normalized parameters", {
   expect_equal(names(s1), c("start", "end", "cmax", "cmax.wt"))
   expect_equal(s1$cmax.wt, "0.200")
 })
+
+test_that("summary.PKNCAresults() respects max.missing from PKNCAdata options and global options", {
+  old_max_missing <- PKNCA.options("max.missing")
+  withr::defer(PKNCA.options(max.missing = old_max_missing))
+  PKNCA.options(max.missing = 0.5)
+
+  d_conc <- data.frame(
+    Subject = 1:10,
+    time = 0,
+    conc = c(NA, NA, NA, 4:10)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject)
+  iv <- data.frame(start = 0, end = 1, cmax = TRUE)
+
+  # Default max.missing (0.5): 30% missing is summarized
+  res_default <- suppressWarnings(
+    pk.nca(PKNCAdata(o_conc, intervals = iv))
+  )
+  expect_equal(
+    summary(res_default),
+    as_summary_PKNCAresults(
+      data.frame(
+        start = 0,
+        end = 1,
+        N = "10",
+        cmax = "6.70 [33.7], n=7"
+      ),
+      caption = paste(
+        "cmax: geometric mean and geometric coefficient of variation;",
+        "N: number of subjects;",
+        "n: number of measurements included in summary"
+      )
+    )
+  )
+
+  # Per-analysis options = list(max.missing = 0.2): 30% missing is not calculated
+  res_opt <- suppressWarnings(
+    pk.nca(
+      PKNCAdata(o_conc, intervals = iv, options = list(max.missing = 0.2))
+    )
+  )
+  expected_nc <- as_summary_PKNCAresults(
+    data.frame(
+      start = 0,
+      end = 1,
+      N = "10",
+      cmax = "NC"
+    ),
+    caption = paste(
+      "cmax: geometric mean and geometric coefficient of variation;",
+      "N: number of subjects;",
+      "NC: not calculated"
+    )
+  )
+  expect_equal(summary(res_opt), expected_nc)
+  expect_equal(summary(res_opt, not_calculated = "NA")$cmax, "NA")
+
+  # Global PKNCA.options(max.missing = 0.2): same result
+  PKNCA.options(max.missing = 0.2)
+  res_global <- suppressWarnings(
+    pk.nca(PKNCAdata(o_conc, intervals = iv))
+  )
+  expect_equal(summary(res_global), expected_nc)
+
+  # Custom summary function with explicit max.missing wins over analysis options;
+  # plain functions without an options formal still run
+  PKNCA.options(max.missing = 0.5)
+  orig_cmax <- PKNCA.set.summary()$cmax
+  withr::defer(
+    PKNCA.set.summary(
+      name = "cmax",
+      description = orig_cmax$description,
+      point = orig_cmax$point,
+      spread = orig_cmax$spread,
+      rounding = orig_cmax$rounding
+    )
+  )
+  PKNCA.set.summary(
+    name = "cmax",
+    description = "arithmetic mean",
+    point = pk.business(mean, max.missing = 0.4),
+    rounding = list(signif = 3)
+  )
+  expect_equal(summary(res_opt)$cmax, "7.00, n=7")
+})

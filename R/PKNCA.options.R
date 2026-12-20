@@ -278,6 +278,25 @@ validate_pknca_options <- function(
   out
 }
 
+# Merge a per-analysis option list over `base` (the current global options by
+# default), pairing `adj.r.squared.factor` and `r.squared.factor` the way
+# `PKNCA.options()` does when they are set.
+merge_pknca_options <- function(options = list(), base = PKNCA.options()) {
+  if (length(options) == 0L) {
+    return(base)
+  }
+  merged <- base
+  merged[names(options)] <- options
+  r2_factors <-
+    apply_r_squared_factor_options(
+      options = options,
+      base = base,
+      check = FALSE
+    )
+  merged[names(r2_factors)] <- r2_factors
+  merged
+}
+
 .PKNCA.option.check <- list(
   adj.r.squared.factor=function(x, default=FALSE, description=FALSE) {
     check_r_squared_factor_option(

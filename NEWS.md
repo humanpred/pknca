@@ -2252,6 +2252,16 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pk.business()` now honors its `max.missing` argument (checking it with the
+  `max.missing` option check) instead of unconditionally overwriting it with
+  `PKNCA.options("max.missing")`.  When `max.missing` is omitted or `NULL`, the
+  returned function accepts an `options` argument and resolves `max.missing`
+  through `PKNCA.choose.option()`, and `summary.PKNCAresults()` now passes the
+  analysis options (`object$data$options` merged over `PKNCA.options()`) to
+  summary functions that accept `options`, so
+  `PKNCAdata(options = list(max.missing = ...))` takes effect during
+  summarization.
+
 * `PKNCA.options()` and `pk.nca()` fix option-handling bugs:
   * `PKNCA.options(debug = FALSE)` no longer enables debugging mode in
     `pk.nca()`.

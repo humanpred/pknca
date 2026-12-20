@@ -90,20 +90,7 @@ pk_nca_run <- function(data, verbose=FALSE) {
     if (verbose) {
       rlang::inform("Setting up options", class = "pknca_message_setup_options")
     }
-    # Merge the options into the default options.
-    base_options <- PKNCA.options()
-    tmp_options <- base_options
-    tmp_options[names(data$options)] <- data$options
-    # Requesting one of the r-squared factors here takes the other out of use,
-    # the way PKNCA.options() pairs them when they are set
-    r2_factors <-
-      apply_r_squared_factor_options(
-        options = data$options,
-        base = base_options,
-        check = FALSE
-      )
-    tmp_options[names(r2_factors)] <- r2_factors
-    data$options <- tmp_options
+    data$options <- merge_pknca_options(options = data$options)
     # A working copy: reference intervals gain the source parameters their links
     # need, and the results keep the columns of interval_keep_cols().  The
     # PKNCAresults below keeps the user's own `data`, so neither becomes visible

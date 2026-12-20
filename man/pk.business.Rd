@@ -3,10 +3,9 @@
 \name{pk.business}
 \alias{pk.business}
 \title{Run any function with a maximum missing fraction of X and 0s possibly
-counting as missing.  The maximum fraction missing comes from
-\code{PKNCA.options("max.missing")}.}
+counting as missing.}
 \usage{
-pk.business(FUN, zero.missing = FALSE, max.missing)
+pk.business(FUN, zero.missing = FALSE, max.missing = NULL)
 }
 \arguments{
 \item{FUN}{function to run.  The function is called as \code{FUN(x, ...)} with
@@ -16,15 +15,20 @@ missing values removed.}
 them in the missing count.}
 
 \item{max.missing}{The maximum fraction of the data allowed to be missing (a
-number between 0 and 1, inclusive).}
+number \verb{>= 0} and \verb{< 1}), or \code{NULL} (the default) to resolve it from
+\code{options} or \code{PKNCA.options("max.missing")}.}
 }
 \value{
-A version of FUN that can be called with parameters that are checked
-for missingness (and zeros) with missing (and zeros) removed before the
-call.  If \code{max.missing} is exceeded, then NA is returned.
+A function \verb{function(x, ..., options = list())} that checks
+missingness (and zeros when \code{zero.missing = TRUE}), removes them before
+calling \code{FUN(x, ...)}, and returns \code{NA_real_} if \code{max.missing} is exceeded
+or \code{x} is empty.
 }
 \description{
-Note that all missing values are removed prior to calling the function.
+When \code{max.missing} is \code{NULL} (the default), the maximum fraction missing is
+resolved at call time from the returned function's \code{options} argument or
+\code{PKNCA.options("max.missing")} via \code{\link[=PKNCA.choose.option]{PKNCA.choose.option()}}.  Note that all
+missing values are removed prior to calling the function.
 }
 \examples{
 my_mean <- pk.business(FUN=mean)
