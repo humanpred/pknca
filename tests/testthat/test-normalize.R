@@ -1089,15 +1089,24 @@ test_that("normalize() errors when a normalized name collides with a column", {
     regexp = "choose another suffix: cmax.wn",
     fixed = TRUE
   )
-  res_df_ok <- normalize(df_col, norm_table, parameters = "cmax", suffix = ".wt")
+  res_df_ok <- normalize(
+    df_col, norm_table, parameters = "cmax", suffix = ".wt"
+  )
   expect_equal(res_df_ok$PPTESTCD, c("cmax.wt", "cmax.wt"))
   expect_equal(res_df_ok$PPORRES, c(5, 5))
 
-  # Empty parameters must not collide even if suffix matches a column or parameter
+  # Empty parameters must not collide even if suffix matches a column or
+  # parameter
   res_df_empty <- normalize(
     df_col, norm_table, parameters = character(0), suffix = "ID"
   )
   expect_equal(nrow(res_df_empty), 0L)
+  expect_equal(names(res_df_empty), names(df_col))
+  res_df_empty_param <- normalize(
+    df_col, norm_table, parameters = character(0), suffix = "cmax"
+  )
+  expect_equal(nrow(res_df_empty_param), 0L)
+  expect_equal(names(res_df_empty_param), names(df_col))
 
   # PKNCAresults method: character grouping column colliding with cmax.wn
   d_conc_chr <- data.frame(
@@ -1130,6 +1139,12 @@ test_that("normalize() errors when a normalized name collides with a column", {
   expect_equal(nrow(df_norm_chr), 4L)
   expect_equal(df_norm_chr$PPTESTCD, c("cmax", "cmax", "cmax.wt", "cmax.wt"))
   expect_equal(df_norm_chr$PPORRES, c(10, 20, 5, 5))
+  expect_equal(
+    normalize(
+      o_res_chr, norm_table, parameters = character(0), suffix = "cmax"
+    ),
+    o_res_chr
+  )
 
   # PKNCAresults method: logical grouping column colliding with cmax.wn
   d_conc_lgl <- data.frame(
@@ -1162,7 +1177,8 @@ test_that("normalize() errors when a normalized name collides with a column", {
   expect_equal(df_norm_lgl$PPTESTCD, c("cmax", "cmax", "cmax.wt", "cmax.wt"))
   expect_equal(df_norm_lgl$PPORRES, c(10, 20, 5, 5))
 
-  # PKNCAresults method: column present in intervals only (secondary _ref column)
+  # PKNCAresults method: column present in intervals only (secondary _ref
+  # column)
   d_conc_sec <- data.frame(
     ID = rep(1:2, each = 4),
     period = rep(c(1L, 1L, 2L, 2L), 2),
@@ -1185,7 +1201,9 @@ test_that("normalize() errors when a normalized name collides with a column", {
   expect_false("ratio.cmax_ref" %in% names(as.data.frame(o_res_sec)))
   expect_true("ratio.cmax_ref" %in% names(as_PKNCAdata(o_res_sec)$intervals))
   expect_error(
-    normalize(o_res_sec, norm_table, parameters = "ratio.cmax", suffix = "_ref"),
+    normalize(
+      o_res_sec, norm_table, parameters = "ratio.cmax", suffix = "_ref"
+    ),
     class = "pknca_error_norm_parameter_name_taken",
     regexp = "choose another suffix: ratio.cmax_ref",
     fixed = TRUE

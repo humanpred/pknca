@@ -17,7 +17,9 @@ it normalizes, so the units of the results may differ by group.  A table
 with no group columns must have a single row, which is applied to all
 requested rows.}
 
-\item{parameters}{character vector of parameter names to normalize}
+\item{parameters}{character vector of parameter names to normalize. An empty
+vector returns no rows (data.frame method) or the results unchanged
+(PKNCAresults method).}
 
 \item{suffix}{character value to add for the normalized parameter names}
 }

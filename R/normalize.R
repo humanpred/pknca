@@ -9,7 +9,9 @@
 #'   it normalizes, so the units of the results may differ by group.  A table
 #'   with no group columns must have a single row, which is applied to all
 #'   requested rows.
-#' @param parameters character vector of parameter names to normalize
+#' @param parameters character vector of parameter names to normalize. An empty
+#'   vector returns no rows (data.frame method) or the results unchanged
+#'   (PKNCAresults method).
 #' @param suffix character value to add for the normalized parameter names
 #' @return For a data.frame, a data.frame with one row for each row of the
 #'   requested `parameters`, with the normalized values and units and the
