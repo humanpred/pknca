@@ -1,0 +1,868 @@
+# Gate tests guarding against joins that change the row count of result,
+# dosing, or unit tables:
+#   1. Behavioural checks on ambiguous join keys across CDISC route lookup,
+#      sparse bootstrap with dosing, colliding conc/dose unit column names,
+#      subject-stratified units tables, group-less normalize(), and update()
+#      with deleted groups.
+#   2. Structural check over R/ against tests/testthat/fixtures/join-sites.txt
+#      so new raw join sites direct authors to pknca_join_keyed().
+
+RAW_JOIN_PATTERNS <- c(
+  "merge(" = "(^|(?<![::$@]) )merge \\(|(^| )base :: merge \\(",
+  "dplyr::left_join(" = "(^| )dplyr :: left_join \\(",
+  "dplyr::inner_join(" = "(^| )dplyr :: inner_join \\(",
+  "dplyr::full_join(" = "(^| )dplyr :: full_join \\(",
+  "tidyr::crossing(" = "(^| )tidyr :: crossing \\(",
+  "intersect(names(" = "(^| )intersect \\( names \\("
+)
+
+join_site_top_level_name <- function(expr) {
+  if (
+    is.call(expr) &&
+      length(expr) >= 3L &&
+      as.character(expr[[1L]]) %in% c("<-", "=", "<<-")
+  ) {
+    lhs <- expr[[2L]]
+    if (is.symbol(lhs)) {
+      return(as.character(lhs))
+    }
+    if (is.character(lhs) && length(lhs) == 1L) {
+      return(lhs)
+    }
+  }
+  "<top-level>"
+}
+
+join_site_match_stream <- function(stream) {
+  hits <- vapply(
+    RAW_JOIN_PATTERNS,
+    FUN = grepl,
+    FUN.VALUE = logical(1),
+    x = stream,
+    perl = TRUE
+  )
+  names(RAW_JOIN_PATTERNS)[hits]
+}
+
+join_site_scan_file <- function(path, rel_path = basename(path)) {
+  empty <- data.frame(
+    file = character(0),
+    fn = character(0),
+    matches = character(0),
+    stringsAsFactors = FALSE
+  )
+  exprs <- parse(path, keep.source = TRUE)
+  if (length(exprs) == 0L) {
+    return(empty)
+  }
+  pd <- utils::getParseData(exprs)
+  srcrefs <- attr(exprs, "srcref")
+  term <- pd[pd$terminal & pd$token != "COMMENT", , drop = FALSE]
+  if (nrow(term) == 0L) {
+    return(empty)
+  }
+  term$text[term$token == "STR_CONST"] <- "<STR>"
+
+  found_by_fn <- list()
+  for (i in seq_along(exprs)) {
+    sr <- srcrefs[[i]]
+    l1 <- sr[1L]
+    c1 <- sr[2L]
+    l2 <- sr[3L]
+    c2 <- sr[4L]
+    in_expr <- (term$line1 > l1 | (term$line1 == l1 & term$col1 >= c1)) &
+      (term$line2 < l2 | (term$line2 == l2 & term$col2 <= c2))
+    stream <- paste(term$text[in_expr], collapse = " ")
+    hits <- join_site_match_stream(stream)
+    if (length(hits) > 0L) {
+      fn <- join_site_top_level_name(exprs[[i]])
+      found_by_fn[[fn]] <- unique(c(found_by_fn[[fn]], hits))
+    }
+  }
+  if (length(found_by_fn) == 0L) {
+    return(empty)
+  }
+  fns <- sort(names(found_by_fn), method = "radix")
+  matches <- vapply(
+    found_by_fn[fns],
+    FUN = paste,
+    FUN.VALUE = character(1),
+    collapse = ", "
+  )
+  data.frame(
+    file = rep(rel_path, length(fns)),
+    fn = fns,
+    matches = unname(matches),
+    stringsAsFactors = FALSE
+  )
+}
+
+join_site_scan_dir <- function(r_dir, prefix = "R") {
+  r_files <- sort(
+    list.files(r_dir, pattern = "\\.R$", full.names = TRUE),
+    method = "radix"
+  )
+  if (length(r_files) == 0L) {
+    return(data.frame(
+      file = character(0),
+      fn = character(0),
+      matches = character(0),
+      stringsAsFactors = FALSE
+    ))
+  }
+  parts <- vector("list", length(r_files))
+  for (i in seq_along(r_files)) {
+    rel <- if (nzchar(prefix)) {
+      paste(prefix, basename(r_files[i]), sep = "/")
+    } else {
+      basename(r_files[i])
+    }
+    parts[[i]] <- join_site_scan_file(path = r_files[i], rel_path = rel)
+  }
+  out <- do.call(rbind, parts)
+  rownames(out) <- NULL
+  out
+}
+
+join_site_read_allowlist <- function(path) {
+  lines <- readLines(path, warn = FALSE)
+  keep <- nzchar(trimws(lines)) & !grepl("^\\s*#", lines)
+  data_lines <- lines[keep]
+  if (length(data_lines) == 0L) {
+    return(data.frame(
+      file = character(0),
+      fn = character(0),
+      reason = character(0),
+      stringsAsFactors = FALSE
+    ))
+  }
+  parts <- strsplit(data_lines, split = "\t", fixed = TRUE)
+  n_fields <- lengths(parts)
+  if (any(n_fields != 3L)) {
+    bad <- which(n_fields != 3L)
+    rlang::abort(
+      sprintf(
+        "Malformed allow-list row(s) in %s (expected 3 tab-separated columns): %s",
+        path,
+        paste(bad, collapse = ", ")
+      ),
+      class = "pknca_error_test_join_allowlist_format"
+    )
+  }
+  out <- data.frame(
+    file = trimws(vapply(parts, FUN = "[[", FUN.VALUE = character(1), 1L)),
+    fn = trimws(vapply(parts, FUN = "[[", FUN.VALUE = character(1), 2L)),
+    reason = trimws(vapply(parts, FUN = "[[", FUN.VALUE = character(1), 3L)),
+    stringsAsFactors = FALSE
+  )
+  if (any(!nzchar(out$file) | !nzchar(out$fn) | !nzchar(out$reason))) {
+    rlang::abort(
+      sprintf("Empty field(s) in join allow-list %s.", path),
+      class = "pknca_error_test_join_allowlist_format"
+    )
+  }
+  keys <- join_site_key(out)
+  if (anyDuplicated(keys) > 0L) {
+    dups <- unique(keys[duplicated(keys)])
+    rlang::abort(
+      sprintf(
+        "Duplicate entries in join allow-list %s: %s",
+        path,
+        paste(dups, collapse = ", ")
+      ),
+      class = "pknca_error_test_join_allowlist_duplicate"
+    )
+  }
+  out
+}
+
+join_site_key <- function(df) {
+  paste(df$file, df$fn, sep = "::")
+}
+
+join_site_unlisted_message <- function(unlisted_df) {
+  if (nrow(unlisted_df) == 0L) {
+    return("")
+  }
+  items <- sprintf(
+    "  - %s :: %s [%s]",
+    unlisted_df$file,
+    unlisted_df$fn,
+    unlisted_df$matches
+  )
+  paste(
+    c(
+      "New raw join site(s) found in R/ that are not on tests/testthat/fixtures/join-sites.txt.",
+      "Use pknca_join_keyed() instead so join keys are validated and row counts cannot multiply.",
+      "If a non-keyed operation is required, add a justified entry to tests/testthat/fixtures/join-sites.txt:",
+      items
+    ),
+    collapse = "\n"
+  )
+}
+
+join_site_count_unique_subjects <- function(df) {
+  length(unique(df$subject))
+}
+
+# --- Layer 1: Behavioural tests on ambiguous join keys -----------------------
+
+test_that("CDISC route lookup and translation preserve exact row counts when a subject has two routes", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  d_conc <- data.frame(
+    Subject = rep(1:2, each = 6L),
+    time = rep(c(0, 1, 2, 24, 25, 26), 2L),
+    conc = c(0.1, 5.1, 3.1, 0.1, 6.1, 2.1, 0.1, 4.1, 2.1, 0.1, 3.1, 1.1)
+  )
+  # Subject 1 receives IV at t = 0 and EV at t = 24; Subject 2 receives EV at t = 0
+  d_dose <- data.frame(
+    Subject = c(1L, 1L, 2L),
+    time = c(0, 24, 0),
+    dose = c(100, 100, 100),
+    route = c("intravascular", "extravascular", "extravascular")
+  )
+  ivl <- data.frame(
+    start = c(0, 24),
+    end = c(24, 48),
+    cmax = TRUE,
+    auclast = TRUE,
+    cl.last = TRUE
+  )
+  # 2 subjects x 2 intervals x 3 parameters = 12 result rows
+  expected_nrow <- 2L * 2L * 3L
+
+  res <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | Subject),
+      PKNCAdose(d_dose, dose ~ time | Subject, route = "route"),
+      intervals = ivl
+    )
+  )
+  res_df <- as.data.frame(res)
+  routes <- PKNCA:::pknca_cdisc_get_route(res_df, res)
+  cdisc_df <- as.data.frame(res, out_format = "cdisc")
+
+  expect_identical(nrow(res_df), expected_nrow)
+  expect_identical(length(routes), expected_nrow)
+  expect_identical(nrow(cdisc_df), expected_nrow)
+
+  # Each interval resolves its own governing route without bleeding into Subject 2
+  cl_mask <- res_df$PPTESTCD == "cl.last"
+  cl_routes <- routes[cl_mask]
+  cl_cdisc <- cdisc_df$PPTESTCD[cdisc_df$pknca_parameter == "cl.last"]
+  cl_keys <- paste(res_df$Subject[cl_mask], res_df$start[cl_mask], sep = ":")
+  names(cl_routes) <- cl_keys
+  names(cl_cdisc) <- paste(
+    cdisc_df$Subject[cdisc_df$pknca_parameter == "cl.last"],
+    cdisc_df$start[cdisc_df$pknca_parameter == "cl.last"],
+    sep = ":"
+  )
+  expect_identical(
+    cl_routes[c("1:0", "1:24", "2:0", "2:24")],
+    c(
+      "1:0" = "intravascular",
+      "1:24" = "extravascular",
+      "2:0" = "extravascular",
+      "2:24" = "extravascular"
+    )
+  )
+  expect_identical(
+    cl_cdisc[c("1:0", "1:24", "2:0", "2:24")],
+    c("1:0" = "CLLST", "1:24" = "CLFLST", "2:0" = "CLFLST", "2:24" = "CLFLST")
+  )
+
+  # Excluded IV dose at the same time as an included EV dose does not multiply rows
+  d_dose_excl <- data.frame(
+    Subject = c(1L, 1L, 1L, 2L),
+    time = c(0, 24, 24, 0),
+    dose = c(100, 100, 100, 100),
+    route = c("intravascular", "intravascular", "extravascular", "extravascular"),
+    exclude = c(NA_character_, "not administered", NA_character_, NA_character_)
+  )
+  res_excl <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | Subject),
+      PKNCAdose(d_dose_excl, dose ~ time | Subject, route = "route", exclude = "exclude"),
+      intervals = ivl
+    )
+  )
+  res_excl_df <- as.data.frame(res_excl)
+  expect_identical(nrow(res_excl_df), expected_nrow)
+  expect_identical(length(PKNCA:::pknca_cdisc_get_route(res_excl_df, res_excl)), expected_nrow)
+  expect_identical(nrow(as.data.frame(res_excl, out_format = "cdisc")), expected_nrow)
+})
+
+test_that("sparse bootstrap with a dose preserves exact replicate and animal counts without cross-multiplication", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  n_animals <- 18L
+  n_boot <- 3L
+  n_replicates <- n_boot + 1L
+  d_sparse <- data.frame(
+    id = seq_len(n_animals),
+    time = rep(c(0, 1, 2, 4, 8, 24), each = 3L),
+    conc = c(0, 0, 0, 5, 6, 4, 8, 7, 9, 6, 5, 7, 3, 2.5, 3.5, 0.6, 0.4, 0.5)
+  )
+  d_dose <- data.frame(id = seq_len(n_animals), dose = 100, time = 0)
+  o_conc <- PKNCAconc(d_sparse, conc ~ time | id, sparse = TRUE)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, route = "intravascular")
+  b_conc <- sparse_bootstrap(o_conc, n_boot = n_boot, seed = 1L)
+
+  # auclast (+ auclast_se, auclast_df), cmax, cl.last => 5 rows per replicate
+  ivl <- data.frame(start = 0, end = 24, auclast = TRUE, cmax = TRUE, cl.last = TRUE)
+  n_params <- 5L
+  expected_nrow <- n_replicates * n_params
+
+  dat <- PKNCAdata(b_conc, o_dose, intervals = ivl)
+  fj <- PKNCA:::full_join_PKNCAdata(dat)
+  expect_identical(nrow(fj), n_replicates)
+  expect_identical(
+    vapply(fj$data_sparse_conc, FUN = join_site_count_unique_subjects, FUN.VALUE = integer(1)),
+    rep(n_animals, n_replicates)
+  )
+
+  res <- without_sparse_auc_method_note(pk.nca(dat))
+  res_df <- as.data.frame(res)
+  expect_identical(nrow(res_df), expected_nrow)
+  rep_counts <- as.integer(table(res_df$bootstrap))
+  expect_identical(rep_counts, rep(n_params, n_replicates))
+  expect_identical(as.integer(as.data.frame(summary(res))$N), n_animals)
+
+  # Same design with units on both conc and dose
+  o_conc_u <- PKNCAconc(
+    d_sparse, conc ~ time | id,
+    sparse = TRUE, concu = "ng/mL", timeu = "hr"
+  )
+  o_dose_u <- PKNCAdose(
+    d_dose, dose ~ time | id,
+    route = "intravascular", doseu = "mg"
+  )
+  b_conc_u <- sparse_bootstrap(o_conc_u, n_boot = n_boot, seed = 1L)
+  dat_u <- PKNCAdata(b_conc_u, o_dose_u, intervals = ivl)
+  res_u <- without_sparse_auc_method_note(pk.nca(dat_u))
+  res_u_df <- as.data.frame(res_u)
+  expect_identical(nrow(res_u_df), expected_nrow)
+  expect_identical(as.integer(table(res_u_df$bootstrap)), rep(n_params, n_replicates))
+  expect_identical(as.integer(as.data.frame(summary(res_u))$N), n_animals)
+
+  # Two-treatment sparse bootstrap with dose and units:
+  # 2 treatments x 3 replicates (original + 2 boots) x 5 parameters = 30 rows
+  d_sp2 <- rbind(
+    data.frame(
+      trt = "A", id = 1:6, time = rep(c(0, 1, 4), each = 2L),
+      conc = c(0, 0, 10, 12, 4, 5), concu = "ng/mL", timeu = "hr"
+    ),
+    data.frame(
+      trt = "B", id = 7:12, time = rep(c(0, 1, 4), each = 2L),
+      conc = c(0, 0, 20, 22, 8, 9), concu = "ng/mL", timeu = "hr"
+    )
+  )
+  d_dose2 <- data.frame(
+    trt = rep(c("A", "B"), each = 6L),
+    id = 1:12,
+    time = 0,
+    dose = 100,
+    doseu = "mg"
+  )
+  b2 <- sparse_bootstrap(
+    PKNCAconc(d_sp2, conc ~ time | trt + id, sparse = TRUE, concu = "concu", timeu = "timeu"),
+    n_boot = 2L,
+    seed = 1L
+  )
+  od2 <- PKNCAdose(d_dose2, dose ~ time | trt + id, doseu = "doseu", route = "intravascular")
+  dat2 <- PKNCAdata(
+    b2, od2,
+    intervals = data.frame(start = 0, end = 4, auclast = TRUE, cmax = TRUE, cl.last = TRUE)
+  )
+  res2 <- without_sparse_auc_method_note(pk.nca(dat2))
+  res2_df <- as.data.frame(res2)
+  expect_identical(nrow(res2_df), 2L * 3L * 5L)
+  expect_identical(as.integer(table(res2_df$trt, res2_df$bootstrap)), rep(5L, 6L))
+  expect_identical(as.integer(as.data.frame(summary(res2))$N), c(6L, 6L))
+})
+
+test_that("colliding conc and dose unit column names preserve exact units table and result row counts", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  d_conc_collide <- data.frame(
+    subject = rep(1:2, each = 5L),
+    time = rep(0:4, 2L),
+    conc = rep(c(0, 10, 6, 3, 1), 2L),
+    UNIT = "ng/mL"
+  )
+  d_dose_collide <- data.frame(subject = 1:2, time = 0, dose = 100, UNIT = "mg")
+  ivl <- data.frame(start = 0, end = 4, cmax = TRUE, auclast = TRUE, cl.last = TRUE)
+
+  o_collide <- PKNCAdata(
+    PKNCAconc(d_conc_collide, conc ~ time | subject, concu = "UNIT", timeu = "hr"),
+    PKNCAdose(d_dose_collide, dose ~ time | subject, doseu = "UNIT"),
+    intervals = ivl
+  )
+
+  d_conc_clean <- d_conc_collide
+  names(d_conc_clean)[names(d_conc_clean) == "UNIT"] <- "CONCU"
+  d_dose_clean <- d_dose_collide
+  names(d_dose_clean)[names(d_dose_clean) == "UNIT"] <- "DOSEU"
+  o_clean <- PKNCAdata(
+    PKNCAconc(d_conc_clean, conc ~ time | subject, concu = "CONCU", timeu = "hr"),
+    PKNCAdose(d_dose_clean, dose ~ time | subject, doseu = "DOSEU"),
+    intervals = ivl
+  )
+
+  u_collide <- pknca_units_table(o_collide)
+  u_clean <- pknca_units_table(o_clean)
+  expect_identical(nrow(u_collide), nrow(u_clean))
+  expect_identical(u_collide, u_clean)
+  expect_identical(u_collide$PPORRESU[u_collide$PPTESTCD == "totdose"], "mg")
+  expect_identical(u_collide$PPORRESU[u_collide$PPTESTCD == "cmax"], "ng/mL")
+  expect_identical(u_collide$PPORRESU[u_collide$PPTESTCD == "cl.last"], "mg/(hr*ng/mL)")
+
+  # 2 subjects x 1 interval x 3 parameters = 6 rows
+  res_collide <- as.data.frame(pk.nca(o_collide))
+  expect_identical(nrow(res_collide), 2L * 3L)
+
+  # Dose column named `timeu` collides with the default synthesized conc timeu column
+  d_conc_notimeu <- d_conc_clean[, c("subject", "time", "conc")]
+  d_dose_timeu <- data.frame(subject = 1:2, time = 0, dose = 100, timeu = "mg")
+  o_timeu <- PKNCAdata(
+    PKNCAconc(d_conc_notimeu, conc ~ time | subject, concu = "ng/mL", timeu = "hr"),
+    PKNCAdose(d_dose_timeu, dose ~ time | subject, doseu = "timeu"),
+    intervals = ivl
+  )
+  u_timeu <- pknca_units_table(o_timeu)
+  expect_identical(nrow(u_timeu), nrow(u_clean))
+  expect_identical(u_timeu$PPORRESU[u_timeu$PPTESTCD == "totdose"], "mg")
+  expect_identical(nrow(as.data.frame(pk.nca(o_timeu))), 2L * 3L)
+})
+
+test_that("subject-stratified units tables preserve exact row counts across joins and conversions", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 5L),
+    time = rep(0:4, 2L),
+    conc = c(0, 10, 6, 3, 1, 0, 20, 12, 6, 2),
+    concu = rep(c("ng/mL", "ug/mL"), each = 5L),
+    timeu = "hr"
+  )
+  d_dose <- data.frame(
+    subject = 1:2,
+    time = 0,
+    dose = c(100, 200),
+    doseu = c("mg", "ug")
+  )
+  ivl <- data.frame(start = 0, end = 4, cmax = TRUE, auclast = TRUE, cl.last = TRUE)
+
+  o_strata <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject, concu = "concu", timeu = "timeu"),
+    PKNCAdose(d_dose, dose ~ time | subject, doseu = "doseu"),
+    intervals = ivl
+  )
+  u_strata <- pknca_units_table(o_strata)
+  u_single <- pknca_units_table(concu = "ng/mL", timeu = "hr", doseu = "mg")
+
+  expect_true("subject" %in% names(u_strata))
+  expect_true("subject_ref" %in% names(u_strata))
+  # Non-reference rows: one complete unit table per subject
+  expect_identical(nrow(u_strata[is.na(u_strata$subject_ref), , drop = FALSE]), 2L * nrow(u_single))
+
+  # Joining units onto results without secondary parameters keeps 2 subjects x 3 params = 6 rows
+  res_strata <- as.data.frame(pk.nca(o_strata))
+  expect_identical(nrow(res_strata), 2L * 3L)
+  expect_identical(
+    res_strata$PPORRESU[res_strata$PPTESTCD == "cmax"],
+    c("ng/mL", "ug/mL")
+  )
+
+  # Colliding UNIT column names combined with differing per-subject units
+  d_conc_col <- d_conc
+  names(d_conc_col)[names(d_conc_col) == "concu"] <- "UNIT"
+  d_dose_col <- d_dose
+  names(d_dose_col)[names(d_dose_col) == "doseu"] <- "UNIT"
+  o_col_strata <- PKNCAdata(
+    PKNCAconc(d_conc_col, conc ~ time | subject, concu = "UNIT", timeu = "timeu"),
+    PKNCAdose(d_dose_col, dose ~ time | subject, doseu = "UNIT"),
+    intervals = ivl
+  )
+  u_col_strata <- pknca_units_table(o_col_strata)
+  expect_identical(nrow(u_col_strata), nrow(u_strata))
+  expect_identical(u_col_strata, u_strata)
+  expect_identical(nrow(as.data.frame(pk.nca(o_col_strata))), 2L * 3L)
+
+  # Manual subject-stratified units table (both integer and character subject keys)
+  u_single2 <- pknca_units_table(concu = "ug/mL", timeu = "hr", doseu = "ug")
+  u_manual_int <- rbind(
+    transform(u_single, subject = 1L),
+    transform(u_single2, subject = 2L)
+  )
+  u_manual_chr <- transform(u_manual_int, subject = as.character(subject))
+  o_base_conc <- PKNCAconc(d_conc[, c("subject", "time", "conc")], conc ~ time | subject)
+  o_base_dose <- PKNCAdose(d_dose[, c("subject", "time", "dose")], dose ~ time | subject)
+  expect_identical(
+    nrow(as.data.frame(pk.nca(PKNCAdata(o_base_conc, o_base_dose, intervals = ivl, units = u_manual_int)))),
+    2L * 3L
+  )
+  expect_identical(
+    nrow(as.data.frame(pk.nca(PKNCAdata(o_base_conc, o_base_dose, intervals = ivl, units = u_manual_chr)))),
+    2L * 3L
+  )
+
+  # Subject-stratified units with a secondary parameter (analyte parent/M1):
+  # 2 subjects x (2 analytes x 2 primary params + 1 secondary param) = 10 rows
+  d_sec <- rbind(
+    data.frame(subject = 1L, analyte = "parent", time = 0:3, conc = c(0, 10, 6, 2), concu = "ng/mL", timeu = "hr"),
+    data.frame(subject = 1L, analyte = "M1", time = 0:3, conc = c(0, 5, 3, 1), concu = "ng/mL", timeu = "hr"),
+    data.frame(subject = 2L, analyte = "parent", time = 0:3, conc = c(0, 20, 12, 4), concu = "ug/mL", timeu = "hr"),
+    data.frame(subject = 2L, analyte = "M1", time = 0:3, conc = c(0, 10, 6, 2), concu = "ug/mL", timeu = "hr")
+  )
+  d_sec_dose <- data.frame(subject = 1:2, time = 0, dose = 100, doseu = c("mg", "g"))
+  iv_sec <- data.frame(
+    analyte = c("parent", "M1"),
+    interval_id = c("parent", "M1"),
+    start = 0,
+    end = 3,
+    cmax = c(TRUE, TRUE),
+    auclast = c(TRUE, TRUE),
+    mr.auclast = c(FALSE, TRUE),
+    mr.auclast_ref = c(NA_character_, "parent"),
+    mr.auclast_ref_vary = c(NA_character_, "analyte")
+  )
+  o_sec <- PKNCAdata(
+    PKNCAconc(d_sec, conc ~ time | subject / analyte, concu = "concu", timeu = "timeu"),
+    PKNCAdose(d_sec_dose, dose ~ time | subject, doseu = "doseu"),
+    intervals = iv_sec
+  )
+  res_sec <- as.data.frame(pk.nca(o_sec))
+  expect_identical(nrow(res_sec), 2L * (2L * 2L + 1L))
+
+  # Sparse data with differing per-subject dose units aborts rather than cross-joining
+  d_sp <- data.frame(
+    id = 1:6,
+    time = rep(c(0, 1, 2), each = 2L),
+    conc = c(0, 0, 10, 12, 5, 6),
+    concu = "ng/mL",
+    timeu = "hr"
+  )
+  d_sp_dose_mix <- data.frame(
+    id = 1:6,
+    time = 0,
+    dose = 100,
+    doseu = c("mg", "mg", "mg", "ug", "ug", "ug")
+  )
+  expect_error(
+    PKNCAdata(
+      PKNCAconc(d_sp, conc ~ time | id, sparse = TRUE, concu = "concu", timeu = "timeu"),
+      PKNCAdose(d_sp_dose_mix, dose ~ time | id, doseu = "doseu"),
+      intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+    ),
+    class = "pknca_error_units_nonuniform_groups"
+  )
+})
+
+test_that("normalize() with a group-less table preserves exact row counts and rejects ambiguous tables", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 5L),
+    time = rep(0:4, 2L),
+    conc = c(0, 10, 6, 3, 1, 0, 20, 12, 6, 2)
+  )
+  d_dose <- data.frame(subject = 1:2, time = 0, dose = 100)
+  ivl <- data.frame(start = 0, end = 4, cmax = TRUE, auclast = TRUE, cl.last = TRUE)
+  res <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject, concu = "ng/mL", timeu = "hr"),
+      PKNCAdose(d_dose, dose ~ time | subject, doseu = "mg"),
+      intervals = ivl
+    )
+  )
+  res_df <- as.data.frame(res)
+  # 2 subjects x 3 parameters = 6 original rows
+  expect_identical(nrow(res_df), 6L)
+
+  # 1-row group-less norm_table applied to 2 parameters across 2 subjects => 4 normalized rows
+  nt_single <- data.frame(normalization = 70, unit = "kg")
+  norm_df <- normalize(res_df, nt_single, parameters = c("cmax", "auclast"), suffix = ".wt")
+  expect_identical(nrow(norm_df), 2L * 2L)
+
+  norm_res <- normalize(res, nt_single, parameters = c("cmax", "auclast"), suffix = ".wt")
+  expect_identical(nrow(as.data.frame(norm_res)), 6L + 4L)
+  expect_identical(nrow(as.data.frame(norm_res, filter_requested = TRUE)), 6L + 4L)
+
+  # Ungrouped concentration data with group-less normalization table and normalize_by_col()
+  d_conc_u <- data.frame(time = c(0, 1, 2, 4), conc = c(0, 10, 6, 2), wt = 70)
+  d_dose_u <- data.frame(time = 0, dose = 100)
+  res_u <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc_u, conc ~ time),
+      PKNCAdose(d_dose_u, dose ~ time),
+      intervals = data.frame(start = 0, end = 4, cmax = TRUE, auclast = TRUE)
+    )
+  )
+  expect_identical(nrow(as.data.frame(res_u)), 2L)
+  res_u_norm <- normalize(
+    res_u,
+    data.frame(normalization = 70),
+    parameters = c("cmax", "auclast"),
+    suffix = ".wt"
+  )
+  expect_identical(nrow(as.data.frame(res_u_norm)), 2L + 2L)
+  expect_identical(nrow(as.data.frame(res_u_norm, filter_requested = TRUE)), 2L + 2L)
+
+  res_u_col <- normalize_by_col(res_u, col = "wt", unit = NULL, parameters = "cmax", suffix = ".wt")
+  expect_identical(nrow(as.data.frame(res_u_col)), 2L + 1L)
+
+  # Multi-row group-less table aborts instead of cross-joining
+  nt_multi <- data.frame(normalization = c(70, 80), unit = c("kg", "kg"))
+  expect_error(
+    normalize(res_df, nt_multi, parameters = "cmax", suffix = ".wt"),
+    class = "pknca_error_norm_table_not_single_row"
+  )
+
+  # Misspelled group column aborts instead of silently cross-joining
+  nt_bad_col <- data.frame(Subject = 1:2, normalization = c(70, 80), unit = c("kg", "kg"))
+  expect_error(
+    normalize(res_df, nt_bad_col, parameters = "cmax", suffix = ".wt"),
+    class = "pknca_error_norm_table_unknown_groups"
+  )
+})
+
+test_that("update() with deleted groups preserves exact row counts for remaining groups", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  d_conc <- data.frame(
+    Subject = rep(1:3, each = 5L),
+    time = rep(c(0, 1, 2, 4, 8), 3L),
+    conc = c(
+      0, 10, 6, 3, 1,
+      0, 12, 7, 3.5, 1.2,
+      0, 8, 5, 2.5, 0.8
+    )
+  )
+  d_dose <- data.frame(Subject = 1:3, time = 0, dose = 100)
+  ivl <- data.frame(start = 0, end = 8, cmax = TRUE, auclast = TRUE)
+
+  o0 <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject),
+    intervals = ivl
+  )
+  r0 <- pk.nca(o0)
+  # 3 subjects x 2 parameters = 6 rows
+  expect_identical(nrow(as.data.frame(r0)), 3L * 2L)
+
+  # Delete Subject 3 only => 2 subjects x 2 parameters = 4 rows
+  d_conc_del <- d_conc[d_conc$Subject != 3L, , drop = FALSE]
+  d_dose_del <- d_dose[d_dose$Subject != 3L, , drop = FALSE]
+  o_del <- PKNCAdata(
+    PKNCAconc(d_conc_del, conc ~ time | Subject),
+    PKNCAdose(d_dose_del, dose ~ time | Subject),
+    intervals = ivl
+  )
+  r_del <- update(r0, data = o_del)
+  df_del <- as.data.frame(r_del)
+  expect_identical(nrow(df_del), 2L * 2L)
+  expect_identical(sort(unique(df_del$Subject)), c(1L, 2L))
+
+  # Delete Subject 3 and edit Subject 1 => 2 subjects x 2 parameters = 4 rows,
+  # Subject 3 absent, Subject 1 recalculated, Subject 2 unchanged
+  d_conc_del_edit <- d_conc_del
+  d_conc_del_edit$conc[d_conc_del_edit$Subject == 1L & d_conc_del_edit$time == 1] <- 25
+  o_del_edit <- PKNCAdata(
+    PKNCAconc(d_conc_del_edit, conc ~ time | Subject),
+    PKNCAdose(d_dose_del, dose ~ time | Subject),
+    intervals = ivl
+  )
+  r_del_edit <- update(r0, data = o_del_edit)
+  df_del_edit <- as.data.frame(r_del_edit)
+  expect_identical(nrow(df_del_edit), 2L * 2L)
+  expect_identical(sort(unique(df_del_edit$Subject)), c(1L, 2L))
+  expect_equal(
+    df_del_edit$PPORRES[df_del_edit$Subject == 1L & df_del_edit$PPTESTCD == "cmax"],
+    25
+  )
+  expect_equal(
+    df_del_edit$PPORRES[df_del_edit$Subject == 2L & df_del_edit$PPTESTCD == "cmax"],
+    12
+  )
+
+  # Deleting all subjects aborts with pknca_error_no_results
+  o_empty <- o0
+  o_empty$conc$data <- o0$conc$data[0, , drop = FALSE]
+  o_empty$dose$data <- o0$dose$data[0, , drop = FALSE]
+  expect_error(
+    update(r0, data = o_empty),
+    class = "pknca_error_no_results"
+  )
+})
+
+# --- Layer 2: Structural gate over R/ raw join sites -------------------------
+
+test_that("join-site scanner handles degenerate files, comments, strings, multi-line calls, and line-independent matching", {
+  tmp_dir <- withr::local_tempdir()
+
+  # Empty file and comment/string/non-join file produce 0 matches
+  empty_f <- file.path(tmp_dir, "empty.R")
+  writeLines(character(0), empty_f)
+  expect_identical(nrow(join_site_scan_file(empty_f, "R/empty.R")), 0L)
+
+  clean_f <- file.path(tmp_dir, "clean.R")
+  writeLines(
+    c(
+      "# merge(a, b) dplyr::left_join(a, b) intersect(names(a), names(b))",
+      "#' @details tidyr::crossing(a, b) dplyr::inner_join(a, b)",
+      "safe_fn <- function(x, y) {",
+      "  msg <- \"merge(x, y) dplyr::full_join(x, y)\"",
+      "  z <- my_merge(x, y)",
+      "  w <- x$merge(y)",
+      "  pknca_join_keyed(x, y, by = \"id\")",
+      "}"
+    ),
+    clean_f
+  )
+  expect_identical(nrow(join_site_scan_file(clean_f, "R/clean.R")), 0L)
+
+  # Empty directory returns 0 rows
+  empty_dir <- file.path(tmp_dir, "empty_sub")
+  dir.create(empty_dir)
+  expect_identical(nrow(join_site_scan_dir(empty_dir)), 0L)
+
+  # Detects all six raw join patterns (including multi-line calls, base::merge,
+  # and top-level calls) by enclosing function
+  raw_f <- file.path(tmp_dir, "raw.R")
+  writeLines(
+    c(
+      "f_merge <- function(a, b) merge(a, b)",
+      "f_base_merge <- function(a, b) base::merge(a, b)",
+      "f_left <- function(a, b) dplyr::left_join(a, b, by = \"id\")",
+      "f_inner <- function(a, b) dplyr::inner_join(a, b, by = \"id\")",
+      "f_full <- function(a, b) dplyr::full_join(a, b, by = \"id\")",
+      "f_cross <- function(a, b) tidyr::crossing(a, b)",
+      "f_int <- function(a, b) {",
+      "  intersect(",
+      "    names(a),",
+      "    names(b)",
+      "  )",
+      "}",
+      "merge(x, y)"
+    ),
+    raw_f
+  )
+  scanned <- join_site_scan_file(raw_f, "R/raw.R")
+  expect_identical(
+    scanned$fn,
+    c("<top-level>", "f_base_merge", "f_cross", "f_full", "f_inner", "f_int", "f_left", "f_merge")
+  )
+  expect_identical(
+    scanned$matches,
+    c(
+      "merge(",
+      "merge(",
+      "tidyr::crossing(",
+      "dplyr::full_join(",
+      "dplyr::inner_join(",
+      "intersect(names(",
+      "dplyr::left_join(",
+      "merge("
+    )
+  )
+
+  # Shifting line numbers inside the same function yields identical (file, fn) keys
+  raw_shifted <- file.path(tmp_dir, "raw_shifted.R")
+  writeLines(c("", "", "# padding", "", readLines(raw_f)), raw_shifted)
+  scanned_shifted <- join_site_scan_file(raw_shifted, "R/raw.R")
+  expect_identical(scanned_shifted, scanned)
+
+  # Unlisted failure message names the site and directs the author to pknca_join_keyed()
+  msg <- join_site_unlisted_message(scanned[scanned$fn == "f_cross", , drop = FALSE])
+  expect_true(grepl("R/raw.R :: f_cross", msg, fixed = TRUE))
+  expect_true(grepl("tidyr::crossing(", msg, fixed = TRUE))
+  expect_true(grepl("pknca_join_keyed()", msg, fixed = TRUE))
+  expect_identical(join_site_unlisted_message(scanned[0, , drop = FALSE]), "")
+
+  # Allow-list reader validates column count, non-empty fields, and duplicate keys
+  empty_allow <- file.path(tmp_dir, "empty_allow.txt")
+  writeLines(c("# comment only", ""), empty_allow)
+  expect_identical(nrow(join_site_read_allowlist(empty_allow)), 0L)
+
+  bad_cols <- file.path(tmp_dir, "bad_cols.txt")
+  writeLines("R/a.R\tfn_only_two_cols", bad_cols)
+  expect_error(
+    join_site_read_allowlist(bad_cols),
+    class = "pknca_error_test_join_allowlist_format"
+  )
+
+  bad_empty <- file.path(tmp_dir, "bad_empty.txt")
+  writeLines("R/a.R\tfn\t   ", bad_empty)
+  expect_error(
+    join_site_read_allowlist(bad_empty),
+    class = "pknca_error_test_join_allowlist_format"
+  )
+
+  bad_dup <- file.path(tmp_dir, "bad_dup.txt")
+  writeLines(
+    c("R/a.R\tfn\treason one", "R/a.R\tfn\treason two"),
+    bad_dup
+  )
+  expect_error(
+    join_site_read_allowlist(bad_dup),
+    class = "pknca_error_test_join_allowlist_duplicate"
+  )
+})
+
+test_that("R/ has no unlisted raw join sites outside tests/testthat/fixtures/join-sites.txt", {
+  testthat::skip_on_cran()
+  r_dir <- testthat::test_path("..", "..", "R")
+  testthat::skip_if_not(
+    dir.exists(r_dir),
+    "R/ source directory is absent from installed packages"
+  )
+
+  allowlist_path <- testthat::test_path("fixtures", "join-sites.txt")
+  expect_true(file.exists(allowlist_path))
+
+  allowlist <- join_site_read_allowlist(allowlist_path)
+  scanned <- join_site_scan_dir(r_dir = r_dir, prefix = "R")
+
+  allow_keys <- join_site_key(allowlist)
+  scan_keys <- join_site_key(scanned)
+
+  unlisted <- scanned[!(scan_keys %in% allow_keys), , drop = FALSE]
+  expect_identical(
+    nrow(unlisted),
+    0L,
+    info = join_site_unlisted_message(unlisted)
+  )
+
+  stale <- allowlist[!(allow_keys %in% scan_keys), , drop = FALSE]
+  expect_identical(
+    nrow(stale),
+    0L,
+    info = paste(
+      c(
+        "Remove stale entry/entries from tests/testthat/fixtures/join-sites.txt:",
+        sprintf("  - %s :: %s", stale$file, stale$fn)
+      ),
+      collapse = "\n"
+    )
+  )
+})
