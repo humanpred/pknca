@@ -116,10 +116,12 @@ superposition_run_worker <- function(profile, dots) {
   output <- utils::capture.output(
     result <- tryCatch(
       withCallingHandlers(
-        do.call(
-          "superposition.numeric",
-          c(list(conc = profile$conc, time = profile$time), dots),
-          quote = TRUE
+        rlang::inject(
+          superposition.numeric(
+            conc = profile$conc,
+            time = profile$time,
+            !!!dots
+          )
         ),
         warning = on_warning,
         message = on_message

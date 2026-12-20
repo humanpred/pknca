@@ -899,6 +899,107 @@ test_that("pk.tss.stepwise.linear treats an exact plateau as steady state at tim
   expect_equal(tss_test_check_estimates(res_tiny)$status, "not_reached")
 })
 
+test_that(
+  "pk.tss.stepwise.linear exact fits skip confint under any locale",
+  {
+  withr::local_envvar(LANGUAGE = "fr")
+
+  # Exact plateau gives [0, 0] and Tss = 0 without warning
+  expect_no_warning(
+    iv_plateau <-
+      pk.tss.stepwise.linear_interval(
+        modeldata = data.frame(conc = rep(5, 4), time = 0:3),
+        formula.to.fit = conc ~ time,
+        level = 0.95
+      )
+  )
+  expect_identical(iv_plateau[1], iv_plateau[2])
+  expect_identical(iv_plateau[3], iv_plateau[2])
+  expect_equal(iv_plateau, c(0, 0, 0))
+
+  expect_no_warning(
+    res_plateau <-
+      pk.tss.stepwise.linear(
+        conc = rep(5, 5),
+        time = 0:4,
+        time.dosing = 0:4
+      )
+  )
+  expect_equal(
+    res_plateau,
+    data.frame(tss.stepwise.linear = 0),
+    ignore_attr = "estimates"
+  )
+
+  # Exact linear rise gives [slope, slope] and NA (not_reached) without warning
+  expect_no_warning(
+    iv_line <-
+      pk.tss.stepwise.linear_interval(
+        modeldata = data.frame(conc = 1:5, time = 0:4),
+        formula.to.fit = conc ~ time,
+        level = 0.95
+      )
+  )
+  expect_identical(iv_line[1], iv_line[2])
+  expect_identical(iv_line[3], iv_line[2])
+  expect_equal(iv_line, c(1, 1, 1))
+
+  expect_no_warning(
+    res_line <-
+      pk.tss.stepwise.linear(
+        conc = 1:5,
+        time = 0:4,
+        time.dosing = 0:4
+      )
+  )
+  expect_equal(
+    res_line,
+    data.frame(tss.stepwise.linear = NA_real_),
+    ignore_attr = "estimates"
+  )
+  expect_equal(tss_test_check_estimates(res_line)$status, "not_reached")
+
+  # Exact plateau across two treatments gives Tss = 0 without warning
+  expect_no_warning(
+    res_trt <-
+      pk.tss.stepwise.linear(
+        conc = c(rep(5, 4), rep(10, 4)),
+        time = rep(0:3, 2),
+        treatment = rep(c("A", "B"), each = 4),
+        time.dosing = 0:3
+      )
+  )
+  expect_equal(
+    res_trt,
+    data.frame(tss.stepwise.linear = 0),
+    ignore_attr = "estimates"
+  )
+
+  # Aliased time with zero residuals still aborts as non-finite CI without
+  # raising a perfect-fit warning
+  expect_no_warning(
+    expect_error(
+      pk.tss.stepwise.linear_interval(
+        modeldata = data.frame(conc = c(5, 5, 5), time = c(0, 0, 0)),
+        formula.to.fit = conc ~ time,
+        level = 0.95
+      ),
+      class = "pknca_error_tss_stepwise_nonfinite_ci"
+    )
+  )
+
+  # Degenerate inputs to concentration tolerance helper return 0 without warning
+  expect_no_warning(
+    expect_identical(tss_conc_tol(data.frame(conc = numeric(0))), 0)
+  )
+  expect_no_warning(
+    expect_identical(
+      tss_conc_tol(data.frame(conc = c(NA_real_, NA_real_))),
+      0
+    )
+  )
+})
+
 test_that("pk.tss.stepwise.linear subject branch uses nlme::intervals unchanged", {
   tmpdata <- generate.data()
   current_data <- tmpdata[tmpdata$time >= 7, ]

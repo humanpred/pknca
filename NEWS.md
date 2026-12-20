@@ -8,6 +8,12 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `pk.tss.stepwise.linear()` (and `pk.tss()` with the stepwise-linear method)
+  without `subject` now tests the slope with the t interval on the residual
+  degrees of freedom instead of the z interval 0.12.1 used, so steady state is
+  found earlier on few points (in the single-subject Theoph example, 36 rather
+  than 60); the false-positive rate for a zero slope is now the nominal 5%.
+
 * `as_PKNCAdata()` on a `PKNCAresults` object now returns only the options
   given to `PKNCAdata(options = )` (an empty list when none were given),
   instead of every option `pk.nca()` used as in 0.12.1; the options a
@@ -2267,6 +2273,12 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `superposition()` on a `PKNCAconc` object now keeps the condition classes of
+  worker errors, warnings, and messages (the `Theoph` example now stops with
+  `pknca_error_superposition_blq` instead of a subscript error); an unexpected
+  worker failure stops with `pknca_error_superposition_worker`, and `parallel`
+  is now in `Imports`.
+
 * `summary.PKNCAdose()` now summarizes a `PKNCAdose` object (its formula,
   nominal time column, route, duration, and nested groups) instead of crashing
   with `no applicable method for 'is_sparse_pk'` via an alias to
@@ -3166,16 +3178,14 @@ analysis that relied on the generated intervals:
 * Printing a `PKNCAdata` object no longer reports "With imputation: NA" when no
   imputation was requested.  (@billdenney)
 
-* `pk.tss.stepwise.linear()` without subjects now fits `stats::lm()` and takes
-  the exact t confidence interval (`stats::confint()` using the residual
-  degrees of freedom) instead of a z-based `glm` interval, so it no longer
-  needs the MASS package on R < 4.4 (where its error was swallowed) and has
-  nominal coverage at small sample sizes.  Zero residual degrees of freedom
-  reports `"insufficient_data"` instead of stopping with an error, and an exact
-  plateau (zero slope and interval `[0, 0]`) is recognized as steady state.
-  When steady state is not found and some model fits failed, a
-  `pknca_warning_tss_stepwise_fit_failed` warning names the failures instead of
-  the `NA` being silent.  (@billdenney)
+* `pk.tss.stepwise.linear()` without subjects now fits `stats::lm()` instead of
+  `stats::glm()` (see Breaking changes for the resulting t-interval change), so
+  it no longer needs the MASS package on R < 4.4 (where its error was
+  swallowed).  Zero residual degrees of freedom reports `"insufficient_data"`
+  instead of stopping with an error, and an exact plateau (zero slope and
+  interval `[0, 0]`) is recognized as steady state.  When steady state is not
+  found and some model fits failed, a `pknca_warning_tss_stepwise_fit_failed`
+  warning names the failures instead of the `NA` being silent.  (@billdenney)
 
 * `exclude_nca_by_param()` (and so the `exclude_nca_*()` rules built on it) no
   longer needs testthat:  the threshold checks used checkmate's testthat
