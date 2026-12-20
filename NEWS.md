@@ -2285,9 +2285,14 @@ analysis that relied on the generated intervals:
   `NaN` in AUC, AUMC, and `interpolate.conc()` (and unexplained `NA` in
   `mrt.last`, `deg.fluc`, and derived parameters).  `pk.calc.time_above()`,
   `pk.calc.auxc()`, `pk.calc.auxcint()`, and `pk.calc.aucabove()` now rely on
-  `choose_interval_method()` on the original concentrations as the single
-  source of this rule, and `pk.calc.c0.method.logslope()` now requires `c2 > 0`
-  (returning `NA` rather than `NaN` with a warning when `c2` is negative).
+  `choose_interval_method()` on the measured concentrations as the single
+  source of this rule; `pk.calc.aucabove()` now also warns
+  `pknca_warning_negative_concentration` for negative concentrations (as
+  `pk.calc.auc()` does) and changes results on partial intervals with a
+  negative threshold (interpolating boundaries on the measured concentrations
+  rather than the shifted values).  `pk.calc.c0.method.logslope()` now requires
+  `c2 > 0` (returning `NA` rather than `NaN` with a warning when `c2` is
+  negative).
 
 * `assert_intervals()` (and therefore `PKNCAdata()`, `set_intervals()`, and
   `pk.nca()`) now reads `keep_interval_cols` through `PKNCA.choose.option()`,
