@@ -877,9 +877,9 @@ secondary_unit_side_factor <- function(unit_table, formals_used, args, has_std) 
 # equivalent such as "ng eq/mL", a volume, or a missing unit).  The amount is
 # read from the unit's numerator (from pknca_units_split(), so "ng/mL" and
 # "ng mL-1" are both "ng"), which, apart from time units (the "hr" of
-# "hr*ng/mL"), must be one symbol:  a mass or an amount of substance with an optional SI prefix
-# ("ng", "mcg", "nmol", and "nM" for nmol/L), matched as written.  It does not
-# need the units package.
+# "hr*ng/mL"), must be one symbol:  a mass or an amount of substance with an
+# optional SI prefix ("ng", "mcg", "nmol", and "nM" for nmol/L), matched as
+# written.  It does not need the units package.
 pknca_units_amount_basis <- function(unit) {
   if (length(unit) != 1 || is.na(unit)) {
     return(NA_character_)
@@ -1465,11 +1465,11 @@ pknca_units_is_parenthesized <- function(unit) {
 #' Add parentheses to a unit value, if needed
 #'
 #' Wraps any unit string that is not a single bare unit token (anything
-#' containing whitespace, `*`, `.`, `\u00b7`, `/`, `^`, `(`, `)`, or a signed
-#' exponent following a letter, such as `"ng mL-1"`, `"ng.mL"`, or `"mL-1"`),
-#' leaving single tokens and strings already enclosed in a matching pair of
-#' outer parentheses unchanged.  A positive exponent written as a bare digit
-#' (`"cm3"`, `"m2"`) binds more tightly than `/`, so it is not wrapped.
+#' containing whitespace, `*`, `.`, a middle dot, `/`, `^`, `(`, `)`, or a
+#' signed exponent following a letter, such as `"ng mL-1"`, `"ng.mL"`, or
+#' `"mL-1"`), leaving single tokens and strings already enclosed in a matching
+#' pair of outer parentheses unchanged.  A positive exponent written as a bare
+#' digit (`"cm3"`, `"m2"`) binds more tightly than `/`, so it is not wrapped.
 #'
 #' @param unit A character vector of unit strings
 #' @returns A character vector of the same length, with compound unit strings
