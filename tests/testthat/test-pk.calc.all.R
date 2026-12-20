@@ -3655,6 +3655,7 @@ test_that("c0_only_params() selects c0 and parameters depending on c0 alone", {
   )
   expect_true("pknca_test_c0_only" %in% c0_only_params(names(get.interval.cols())))
 
+  c0_only_before_fun <- c0_only_params(names(get.interval.cols()))
   add.interval.col(
     "pknca_test_c0_fun",
     FUN = "pk.calc.c0",
@@ -3673,11 +3674,14 @@ test_that("c0_only_params() selects c0 and parameters depending on c0 alone", {
     depends = "pknca_test_c0_fun",
     formalsmap = list(parameter = "pknca_test_c0_fun")
   )
-  expect_true(
-    all(
-      c("pknca_test_c0_fun", "pknca_test_c0_fun_dep") %in%
-        c0_only_params(names(get.interval.cols()))
-    )
+  c0_only_after_fun <- c0_only_params(names(get.interval.cols()))
+  expect_setequal(
+    setdiff(c0_only_after_fun, c0_only_before_fun),
+    c("pknca_test_c0_fun", "pknca_test_c0_fun_dep")
+  )
+  expect_setequal(
+    c0_only_after_fun,
+    c(c0_only_before_fun, "pknca_test_c0_fun", "pknca_test_c0_fun_dep")
   )
   expect_equal(c0_only_params(character(0), all_intervals = list()), character(0))
   expect_equal(c0_only_params("c0", all_intervals = list()), "c0")
