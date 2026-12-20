@@ -794,12 +794,11 @@ test_that("superposition sums the steady-state tail exactly for a negligible lam
 })
 
 test_that("superposition warns about structural zeros for a single profile (issue 580)", {
-  # superposition.PKNCAconc() runs each subject through parallel::mclapply(),
-  # which forks everywhere except Windows, and a warning raised in a forked
-  # worker never reaches the parent; the method collects them with
-  # purrr::quietly() and re-emits them.  The PKNCAconc test above cannot show
-  # that on Windows, where mclapply() falls back to lapply(), so pin the
-  # underlying warning here where it is raised.
+  # superposition.PKNCAconc() runs each subject through parallel::mclapply()
+  # with superposition_run_worker(), which captures conditions from forked
+  # workers so superposition_unwrap_results() can re-signal them in the
+  # parent.  Pin the underlying structural-zero warning directly on
+  # superposition.numeric(), where it is raised.
   d_theoph_6 <- datasets::Theoph[datasets::Theoph$Subject == 6, ]
   expect_warning(
     v_6 <-
@@ -816,9 +815,10 @@ test_that("superposition warns about structural zeros for a single profile (issu
 
 test_that("superposition.PKNCAconc re-emits everything its workers produce (issue 580)", {
   # parallel::mclapply() forks everywhere except Windows, and conditions raised
-  # in a forked worker never reach the parent.  purrr::quietly() collects the
-  # warnings, messages, and printed output so the method can re-emit them.
-  # Mock the calculation so all three are produced regardless of the data.
+  # in a forked worker never reach the parent.  superposition_run_worker()
+  # captures worker warnings, messages, and printed output so
+  # superposition_unwrap_results() can re-emit them in the parent.  Mock
+  # superposition.numeric() so all three are produced regardless of the data.
   d_theoph_6_10 <-
     datasets::Theoph[datasets::Theoph$Subject %in% c(6, 10), ]
   conc_obj <- PKNCAconc(conc~Time|Subject, data=d_theoph_6_10)
