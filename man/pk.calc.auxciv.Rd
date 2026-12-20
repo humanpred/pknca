@@ -138,7 +138,9 @@ The calculation for back-extrapolation is \code{100*(1 - auc/auciv)}.  It
 requires a measured concentration at time 0; without one, \code{auc} does not
 describe the observed part of \code{auciv} (it either cannot be calculated or,
 for the \code{aucint} family, already extrapolates back to time 0 with
-\code{conc.origin}), so \code{NA} is returned.
+\code{conc.origin}), so \code{NA} is returned.  When both \code{auc} and \code{auciv} are 0
+(as on an all-zero profile), \code{0} is returned because nothing was
+back-extrapolated.
 
 When \code{auciv} is less than \code{auc} by more than \code{sqrt(.Machine$double.eps)}
 times the larger of the two, the concentration at the dose time (measured,
