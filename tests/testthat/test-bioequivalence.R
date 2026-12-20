@@ -1637,3 +1637,306 @@ test_that("be_design handles dropouts, unbalanced partial replicates, and NA per
   expect_equal(des_natrt$reps_test, 1)
   expect_identical(des_natrt$feasible, f_full)
 })
+
+be_without_emmeans <- function(pkg) {
+  pkg != "emmeans"
+}
+
+test_that("print.be_regulator prints the swR switch for the FDA framework", {
+  fda <- be_regulator("FDA")
+  out <- capture.output(ret <- print(fda))
+  expect_identical(ret, fda)
+  expect_true("  swR switch:         0.294" %in% out)
+  expect_true("  CV switch:          30%" %in% out)
+  expect_true("  Point estimate:     isc" %in% out)
+})
+
+test_that("be_design classifies a 2-treatment 3-period test-replicated crossover as other", {
+  d_rtt <- make_be_sequences(
+    list(RTT = c("R", "T", "T"), TTR = c("T", "T", "R")),
+    c(4L, 4L)
+  )
+  expect_no_warning(
+    des <- be_design(d_rtt, "subject", "sequence", "period", "treatment", "R")
+  )
+  expect_identical(des$design, "other")
+  expect_identical(des$n_treatments, 2L)
+  expect_identical(des$n_periods, 3L)
+  expect_false(des$replicate_reference)
+  expect_true(des$replicate_test)
+  expect_identical(des$n_replicated_reference, 0L)
+  expect_identical(des$n_replicated_test, 8L)
+  expect_identical(
+    des$feasible,
+    c(abe = TRUE, abel = FALSE, rsabe = FALSE, ntid = FALSE, hvntid = FALSE)
+  )
+})
+
+test_that(".be_arm_var fits subject-only variance when only one period level is present", {
+  arm <- data.frame(
+    .subject = factor(rep(1:4, each = 2L)),
+    .period = factor(rep("1", 8L)),
+    .logval = c(4.0, 4.2, 4.5, 4.1, 3.8, 4.0, 4.3, 4.7)
+  )
+  res <- .be_arm_var(arm)
+  diffs <- c(0.2, -0.4, 0.2, 0.4)
+  s2w_exp <- mean(diffs^2 / 2)
+  expect_equal(res$s2w, s2w_exp, tolerance = 1e-12)
+  expect_equal(res$sw, sqrt(s2w_exp), tolerance = 1e-12)
+  expect_identical(res$df, 4L)
+  expect_equal(res$cv, sqrt(exp(s2w_exp) - 1) * 100, tolerance = 1e-12)
+})
+
+test_that("be_within_var aborts when the reference formulation is absent or has no usable values", {
+  d <- data.frame(
+    subject = rep(1:4, each = 2L),
+    period = rep(1:2, 4L),
+    treatment = rep(c("R", "T"), each = 4L),
+    PK = c(100, 110, 90, 95, 105, 100, 120, 115)
+  )
+  expect_error(
+    be_within_var(d, "PK", "subject", "period", "treatment", "Z"),
+    regexp = "Reference value 'Z' not found in data.",
+    fixed = TRUE,
+    class = "pknca_error_be_within_var_ref_not_found"
+  )
+  d_bad_ref <- d
+  d_bad_ref$PK[d_bad_ref$treatment == "R"] <- c(NA_real_, 0, -5, NA_real_)
+  expect_error(
+    be_within_var(d_bad_ref, "PK", "subject", "period", "treatment", "R"),
+    regexp = "Reference value 'R' not found in data.",
+    fixed = TRUE,
+    class = "pknca_error_be_within_var_ref_not_found"
+  )
+})
+
+test_that("be_within_var leaves test variability NA when multiple test formulations are present", {
+  d <- data.frame(
+    subject = rep(1:6, each = 4L),
+    period = rep(1:4, times = 6L),
+    treatment = c(
+      rep(c("R", "R", "T1", "T2"), 3L),
+      rep(c("T1", "R", "T2", "R"), 3L)
+    ),
+    PK = exp(c(
+      4.6, 4.7, 4.5, 4.4,
+      4.8, 4.6, 4.9, 4.7,
+      4.5, 4.8, 4.6, 4.5,
+      4.7, 4.9, 4.8, 4.6,
+      4.4, 4.5, 4.3, 4.7,
+      4.6, 4.4, 4.5, 4.6
+    ))
+  )
+  wv <- be_within_var(d, "PK", "subject", "period", "treatment", "R")
+  ref_rows <- d[d$treatment == "R", , drop = FALSE]
+  fit_ref <- stats::lm(
+    log(PK) ~ factor(subject) + factor(period),
+    data = ref_rows
+  )
+  s2w_exp <- stats::deviance(fit_ref) / fit_ref$df.residual
+  expect_equal(wv$s2wR, s2w_exp, tolerance = 1e-12)
+  expect_equal(wv$swR, sqrt(s2w_exp), tolerance = 1e-12)
+  expect_identical(wv$df_wR, fit_ref$df.residual)
+  expect_true(is.na(wv$swT))
+  expect_true(is.na(wv$s2wT))
+  expect_true(is.na(wv$cvwt_percent))
+  expect_true(is.na(wv$df_wT))
+  expect_true(is.na(wv$sw_ratio))
+  expect_true(is.na(wv$sw_ratio_ci_upper))
+})
+
+test_that(".be_anova_est omits period from the repeated-measures model when only one period is present", {
+  work <- data.frame(
+    .subject = factor(rep(1:6, each = 2L)),
+    .period = factor(rep("1", 12L)),
+    .trt = factor(rep(c("R", "T"), times = 6L), levels = c("R", "T")),
+    .logval = c(4.0, 4.15, 4.5, 4.55, 3.8, 3.92, 4.2, 4.30, 4.6, 4.78, 4.1, 4.22)
+  )
+  est <- .be_anova_est(work, "R", "T", alpha = 0.10)
+  diffs <- work$.logval[work$.trt == "T"] - work$.logval[work$.trt == "R"]
+  tt <- stats::t.test(diffs, conf.level = 0.90)
+  expect_equal(est$pe_log, mean(diffs), tolerance = 1e-12)
+  expect_equal(est$se, stats::sd(diffs) / sqrt(length(diffs)), tolerance = 1e-12)
+  expect_identical(est$df, 5L)
+  expect_equal(est$gmr_percent, exp(mean(diffs)) * 100, tolerance = 1e-12)
+  expect_equal(
+    c(est$ci_lower, est$ci_upper),
+    exp(as.numeric(tt$conf.int)) * 100,
+    tolerance = 1e-10
+  )
+})
+
+test_that("print.be_dataset prints row count, reference, test count, and endpoints", {
+  ds <- be_dataset(
+    make_be_df(nsub = 4, endpoint = "auclast"),
+    reference_col = "form", reference_value = "R", endpoints = "auclast"
+  )
+  out <- capture.output(ret <- print(ds))
+  expect_identical(ret, ds)
+  expect_identical(
+    out,
+    c(
+      'Bioequivalence dataset: 8 row(s), reference "R", 1 test level(s)',
+      "  Endpoints: auclast"
+    )
+  )
+})
+
+test_that(".be_lmer_part_cached falls back to extracting when the cache lacks the endpoint key", {
+  skip_if_no_be_mixed()
+  ds <- be_dataset(
+    make_be_df(nsub = 8, endpoint = "auclast"),
+    reference_col = "form", reference_value = "R", endpoints = "auclast"
+  )
+  fit <- be_fit_model_single(ds$data, "lmer", scaling = FALSE)
+  empty_cache <- new.env(parent = emptyenv())
+  part_cached <- .be_lmer_part_cached(
+    fit, ds$data, alpha = 0.10, lmer_cache = empty_cache
+  )
+  part_direct <- be_extract_param_lmer(fit, alpha = 0.10)
+  expect_equal(part_cached, part_direct)
+  expect_identical(ls(empty_cache), character(0))
+})
+
+test_that("be_assess parallel ANOVA returns NA arm geometric means when emmeans is unavailable", {
+  d <- generate_be_parallel(n_per_arm = 10, seed = 20260927)
+  res_full <- be_assess(
+    d, "treatment", "R", "auclast",
+    regulator = "ABE", model_type = "anova"
+  )
+  local_mocked_bindings(.be_has_package = be_without_emmeans)
+  res_no_emm <- be_assess(
+    d, "treatment", "R", "auclast",
+    regulator = "ABE", model_type = "anova"
+  )
+  expect_true(all(is.na(res_no_emm$gm_reference)))
+  expect_true(all(is.na(res_no_emm$gm_reference_lower)))
+  expect_true(all(is.na(res_no_emm$gm_reference_upper)))
+  expect_true(all(is.na(res_no_emm$gm_test)))
+  expect_true(all(is.na(res_no_emm$gm_test_lower)))
+  expect_true(all(is.na(res_no_emm$gm_test_upper)))
+  expect_equal(res_no_emm$gmr_percent, res_full$gmr_percent, tolerance = 1e-12)
+  expect_equal(res_no_emm$ci_lower, res_full$ci_lower, tolerance = 1e-12)
+  expect_equal(res_no_emm$ci_upper, res_full$ci_upper, tolerance = 1e-12)
+  expect_identical(res_no_emm$pass, res_full$pass)
+})
+
+test_that("be_assess validates the design argument and checks ABE feasibility", {
+  d <- make_be_df(nsub = 6, endpoint = "auclast")
+  expect_error(
+    be_assess(d, "form", "R", "auclast", design = "2x2x2"),
+    regexp = "`design` must be a `be_design` object from `be_design()`.",
+    fixed = TRUE,
+    class = "pknca_error_be_invalid_design"
+  )
+  d_one <- data.frame(
+    subject = 1:2, sequence = "R", period = 1L, treatment = "R"
+  )
+  des_one <- be_design(d_one, "subject", "sequence", "period", "treatment", "R")
+  expect_error(
+    be_assess(d, "form", "R", "auclast", regulator = "ABE", design = des_one),
+    regexp = paste(
+      "The ABE framework requires both a test and reference formulation,",
+      "which the other design does not provide."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+})
+
+test_that("be_assess warns and updates the caption for FDA with model_type = 'lmer' and covariates", {
+  skip_if_no_be_mixed()
+  d <- be_replicate_long(
+    generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40),
+    endpoint = "auclast"
+  )
+  set.seed(20261220)
+  subj_wt <- stats::setNames(
+    round(stats::rnorm(24, mean = 70, sd = 10)),
+    levels(d$subject)
+  )
+  d$WT <- unname(subj_wt[as.character(d$subject)])
+
+  expect_warning(
+    res_fda <- be_assess(
+      d, "treatment", "R", "auclast",
+      regulator = "FDA", model_type = "lmer", covariates = "WT"
+    ),
+    regexp = paste(
+      "The FDA framework decides its reference-scaled criterion with",
+      "intra-subject contrasts, which do not use covariates; covariates",
+      "enter the geometric means and the unscaled criterion."
+    ),
+    fixed = TRUE,
+    class = "pknca_warning_be_covariates_isc"
+  )
+  expect_identical(res_fda$regulator, "FDA")
+  expect_identical(res_fda$model_type, "lmer")
+  res_abe <- be_assess(
+    d, "treatment", "R", "auclast",
+    regulator = "ABE", model_type = "lmer", covariates = "WT"
+  )
+  expect_equal(res_fda$gm_reference, res_abe$gm_reference, tolerance = 1e-12)
+  expect_equal(res_fda$gm_test, res_abe$gm_test, tolerance = 1e-12)
+
+  cap <- attr(res_fda, "caption")
+  expect_match(
+    cap,
+    paste(
+      "Geometric means (with 90% CI) are least-squares means from",
+      "a mixed-effects model (lmerTest::lmer, Satterthwaite degrees of freedom)."
+    ),
+    fixed = TRUE
+  )
+  expect_match(
+    cap,
+    paste(
+      "and the unscaled 80.00-125.00% criterion uses a mixed-effects model",
+      "(lmerTest::lmer, Satterthwaite degrees of freedom);"
+    ),
+    fixed = TRUE
+  )
+  expect_match(
+    cap,
+    "Covariates do not enter the intra-subject contrasts.",
+    fixed = TRUE
+  )
+})
+
+test_that("be_assess caption and .be_endpoint_model_desc use the false description when no endpoint matches", {
+  expect_identical(
+    .be_endpoint_model_desc(c(auclast = FALSE), "A", "B", "when true"),
+    "B"
+  )
+  expect_identical(
+    .be_endpoint_model_desc(logical(0), "A", "B", "when true"),
+    "B"
+  )
+  skip_if_no_be_mixed()
+  d <- make_be_df(nsub = 12, endpoint = "auclast")
+  res <- be_assess(
+    d, "form", "R", "auclast",
+    regulator = "ABE", model_type = "isc"
+  )
+  expect_identical(res$model_type, "isc")
+  expect_match(
+    attr(res, "caption"),
+    "the geometric mean ratio and its 90% CI come from a fixed-effects ANOVA",
+    fixed = TRUE
+  )
+})
+
+test_that(".be_bootstrap_caption_desc falls back to n_boot when surviving counts are omitted", {
+  expected <- paste(
+    "200 replicates of a stratified nonparametric bootstrap",
+    "(Shen and Machado 2017)"
+  )
+  expect_identical(.be_bootstrap_caption_desc(200L), expected)
+  expect_identical(.be_bootstrap_caption_desc(200L, integer(0)), expected)
+  cap <- .be_caption(be_regulator("ABE"), "bootstrap", 0.10, n_boot = 200L)
+  expect_match(
+    cap,
+    sprintf("each 90%% CI is the percentile interval of %s.", expected),
+    fixed = TRUE
+  )
+})
