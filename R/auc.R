@@ -446,7 +446,7 @@ unify_sparse_result <- function(x, name, method) {
     rlang::abort(
       "Please report a bug.  A sparse estimator must return a three-column data.frame of estimate, standard error, and degrees of freedom.",
       class = "pknca_error_internal_sparse_result_shape"
-    )  # nocov
+    )
   }
   ret <-
     stats::setNames(

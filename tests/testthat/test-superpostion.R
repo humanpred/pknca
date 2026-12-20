@@ -1065,3 +1065,36 @@ test_that("superposition reaches steady state for a half-life far longer than ta
   expect_equal(res$conc[res$time == 12], exp(-k * 12) / -expm1(-k * 12), tolerance = 1e-10)
 })
 
+test_that("superposition.PKNCAconc() matches superposition.numeric() with mc.cores = 1", {
+  withr::local_options(list(mc.cores = 1L))
+  d_conc <- data.frame(
+    subject = rep(c(1, 2), each = 5),
+    time = rep(c(0, 1, 2, 4, 8), 2),
+    conc = c(0, 8, 4, 2, 1, 0, 16, 8, 4, 2)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  res <- superposition(o_conc, tau = 8, n.tau = 2)
+  exp_1 <- superposition(
+    conc = d_conc$conc[d_conc$subject == 1],
+    time = d_conc$time[d_conc$subject == 1],
+    tau = 8,
+    n.tau = 2
+  )
+  exp_2 <- superposition(
+    conc = d_conc$conc[d_conc$subject == 2],
+    time = d_conc$time[d_conc$subject == 2],
+    tau = 8,
+    n.tau = 2
+  )
+  expect_equal(
+    as.data.frame(res[res$subject == 1, c("conc", "time")]),
+    exp_1,
+    ignore_attr = "row.names"
+  )
+  expect_equal(
+    as.data.frame(res[res$subject == 2, c("conc", "time")]),
+    exp_2,
+    ignore_attr = "row.names"
+  )
+})
+

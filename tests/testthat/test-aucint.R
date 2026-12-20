@@ -185,6 +185,22 @@ test_that("AUCint gives a warning and NA when it cannot interpolate or extrapola
     before_time, NA_real_,
     info = "When you cannot interpolate a point, you get NA"
   )
+
+  expect_warning(
+    expect_warning(
+      before_time_na_lz <-
+        pk.calc.aucint.last(
+          conc = concdata$conc,
+          time = concdata$time,
+          interval = c(-1, 4),
+          time.dose = c(-1.5, -0.5)
+        ),
+      class = "pknca_warning_missing_interpolated_concentrations",
+      regexp = "may be due to interpolating or extrapolating over a dose with lambda\\.z=NA.*-1"
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose"
+  )
+  expect_equal(before_time_na_lz, NA_real_)
 })
 
 # ============================================================================
