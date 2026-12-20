@@ -3197,6 +3197,80 @@ test_that("frac_unbound CDISC output keeps total and unbound rows apart", {
   expect_equal(total$PPTESTCD, cd_plain$PPTESTCD)
 })
 
+test_that("frac_unbound with all-NA or out-of-interval values returns only total concentration results", {
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, time = 0, dose = 10),
+    dose ~ time | subject
+  )
+  ivl <- data.frame(start = 0, end = 2, cmax = TRUE)
+
+  # All-NA frac_unbound skips the unbound calculation and returns total rows
+  d_allna <- data.frame(
+    subject = 1, time = c(0, 1, 2), conc = c(0, 5, 2), fu = NA_real_
+  )
+  o_data_allna <- PKNCAdata(
+    PKNCAconc(d_allna, conc ~ time | subject, frac_unbound = "fu"),
+    o_dose,
+    intervals = ivl
+  )
+  expect_null(PKNCA:::pk_nca_frac_unbound_data(o_data_allna))
+  expect_no_warning(res_allna <- pk.nca(o_data_allna))
+  df_allna <- as.data.frame(res_allna)
+  expect_equal(df_allna$frac_unbound, "total concentration")
+  expect_equal(df_allna$PPTESTCD, "cmax")
+  expect_equal(df_allna$PPORRES, 5)
+
+  # Non-NA frac_unbound only outside all intervals leaves no unbound intervals
+  d_outside <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2, 10),
+    conc = c(0, 5, 2, 1),
+    fu = c(NA_real_, NA_real_, NA_real_, 0.5)
+  )
+  o_data_outside <- PKNCAdata(
+    PKNCAconc(d_outside, conc ~ time | subject, frac_unbound = "fu"),
+    o_dose,
+    intervals = ivl
+  )
+  expect_no_warning(res_outside <- pk.nca(o_data_outside))
+  df_outside <- as.data.frame(res_outside)
+  expect_equal(df_outside$frac_unbound, "total concentration")
+  expect_equal(df_outside$PPTESTCD, "cmax")
+  expect_equal(df_outside$PPORRES, 5)
+})
+
+test_that("pk_nca_add_frac_unbound_group returns empty results unchanged", {
+  empty_df <- data.frame(PPTESTCD = character(0), PPORRES = numeric(0))
+  expect_identical(
+    PKNCA:::pk_nca_add_frac_unbound_group(empty_df, "total concentration"),
+    empty_df
+  )
+  expect_identical(
+    PKNCA:::pk_nca_add_frac_unbound_group(data.frame(), "total concentration"),
+    data.frame()
+  )
+
+  # When a frac_unbound analysis produces no results for any interval, pk.nca()
+  # aborts with pknca_error_no_results after the empty-interval warning.
+  d_fu <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(0, 5, 2), fu = 0.5)
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, time = 0, dose = 10),
+    dose ~ time | subject
+  )
+  o_data_empty <- PKNCAdata(
+    PKNCAconc(d_fu, conc ~ time | subject, frac_unbound = "fu"),
+    o_dose,
+    intervals = data.frame(start = 10, end = 20, cmax = TRUE)
+  )
+  expect_warning(
+    expect_error(
+      pk.nca(o_data_empty),
+      class = "pknca_error_no_results"
+    ),
+    class = "pknca_warning_no_data_for_interval"
+  )
+})
+
 test_that("running an NCA does not change the parameter registry", {
   before <- get.interval.cols()
 
@@ -4271,4 +4345,71 @@ test_that("c0_only_params() follows route-specific depends", {
     PKNCA:::c0_only_params(c("auclast", "pknca_test_c0_route"), route = "iv_infusion"),
     character(0)
   )
+})
+
+test_that("secondary parameters accept reference values supplied as kept interval columns", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 4, 8),
+    conc = c(10, 20, 30),
+    volume = c(1, 2, 1)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  ivl <- data.frame(start = 0, end = 8, clr.last = TRUE, auc = 10)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id, volume = "volume"),
+    PKNCAdose(d_dose, dose ~ time | id),
+    intervals = ivl,
+    options = list(keep_interval_cols = "auc")
+  )
+  res <- as.data.frame(pk.nca(o_data))
+  # ae = 10 * 1 + 20 * 2 + 30 * 1 = 80; clr.last = ae / auc = 80 / 10 = 8
+  expect_equal(res$PPTESTCD, c("ae", "clr.last"))
+  expect_equal(res$PPORRES, c(80, 8))
+  expect_equal(res$auc, c(10, 10))
+})
+
+test_that("pk.nca.interval returns a zero-row data frame when no parameters are requested", {
+  expect_warning(
+    ivl_none <- check.interval.specification(
+      data.frame(start = 0, end = 4, cmax = FALSE)
+    ),
+    class = "pknca_warning_interval_nothing_calculated"
+  )
+  res_none <- pk.nca.interval(
+    conc = c(0, 5, 4),
+    time = c(0, 1, 2),
+    volume = NA,
+    duration.conc = NA,
+    dose = 100,
+    time.dose = 0,
+    duration.dose = NA,
+    route = "extravascular",
+    interval = ivl_none
+  )
+  expect_equal(nrow(res_none), 0L)
+  expect_equal(names(res_none), c("PPTESTCD", "PPORRES"))
+  expect_identical(attr(res_none, "sparse", exact = TRUE), logical(0))
+
+  # In pk.nca(), an interval with no parameters requested produces no rows
+  # while sibling intervals still calculate normally.
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 4, 6, 8),
+    conc = c(0, 5, 4, 2, 1, 0.5)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  expect_warning(
+    o_data <- PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(d_dose, dose ~ time | id),
+      intervals = data.frame(start = c(0, 4), end = c(4, 8), cmax = c(TRUE, FALSE))
+    ),
+    class = "pknca_warning_interval_nothing_calculated"
+  )
+  res <- as.data.frame(pk.nca(o_data))
+  expect_equal(res$start, 0)
+  expect_equal(res$end, 4)
+  expect_equal(res$PPTESTCD, "cmax")
+  expect_equal(res$PPORRES, 5)
 })

@@ -713,3 +713,26 @@ test_that("PKNCAdata() validates options without colliding with PKNCA.options() 
     class = "pknca_error_invalid_option_hl_points"
   )
 })
+
+test_that("PKNCAdata() requires PPTESTCD and PPORRESU columns in units", {
+  d_conc <- data.frame(subject = 1, time = 0:4, conc = c(0, 10, 6, 3, 1))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 1)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  for (bad_units in list(
+    data.frame(PPTESTCD = "cmax"),
+    data.frame(PPORRESU = "ng/mL"),
+    data.frame(other = "x")
+  )) {
+    expect_error(
+      PKNCAdata(o_conc, o_dose, units = bad_units),
+      regexp = "must have at least names 'PPTESTCD' and 'PPORRESU'",
+      class = "pknca_error_units_missing_cols"
+    )
+  }
+
+  good_units <- data.frame(PPTESTCD = "cmax", PPORRESU = "ng/mL")
+  o_data <- PKNCAdata(o_conc, o_dose, units = good_units)
+  expect_identical(o_data$units, good_units)
+})
