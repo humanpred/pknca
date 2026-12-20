@@ -70,13 +70,50 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
                          conc.na=NULL,
                          check=TRUE,
                          fun_linear, fun_log, fun_inf, .clast_name = "clast") {
+  auxc_calculate(
+    conc = conc, time = time, interval = interval,
+    clast = clast,
+    lambda.z = lambda.z,
+    auc.type = auc.type,
+    options = options,
+    method = method,
+    conc.blq = conc.blq,
+    conc.na = conc.na,
+    check = check,
+    fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
+    .clast_name = .clast_name,
+    .call = rlang::caller_env()
+  )
+}
+
+# Shared implementation for pk.calc.auxc() and pk.calc.aucabove().
+# `fun_args` forwards extra arguments (such as `conc_above`) to `fun_linear`
+# and `fun_log`.  When `integrate_zero` is TRUE (used by pk.calc.aucabove()
+# with a negative threshold), all-zero profiles and zero-to-zero segments
+# inside the interval are integrated linearly rather than short-circuited to 0,
+# while step methods and boundary interpolation still use the unshifted
+# concentrations.
+auxc_calculate <- function(conc, time, interval = c(0, Inf),
+                           clast,
+                           lambda.z = NA,
+                           auc.type = c("AUClast", "AUCinf", "AUCall"),
+                           options = list(),
+                           method = NULL,
+                           conc.blq = NULL,
+                           conc.na = NULL,
+                           check = TRUE,
+                           fun_linear, fun_log, fun_inf,
+                           fun_args = list(),
+                           integrate_zero = FALSE,
+                           .clast_name = "clast",
+                           .call = rlang::caller_env()) {
   # Check the inputs
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
   # The errors name the argument of the calling function (pk.calc.auc() and
   # the others), which has the same name
   abort_invalid(
     !is_condition_value(check), "check", "Must be TRUE or FALSE (one value, not NA)",
-    class = "pknca_error_check_invalid", call = rlang::caller_env()
+    class = "pknca_error_check_invalid", call = .call
   )
   if (check) {
     assert_conc_time(conc = conc, time = time)
@@ -110,7 +147,7 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
         exclude="AUC cannot be calculated with only one measured concentration"
       )
     )
-  } else if (all(data$conc %in% c(0, NA))) {
+  } else if (!integrate_zero && all(data$conc %in% c(0, NA))) {
     # Every measured concentration is 0
     return(structure(0, exclude="DO NOT EXCLUDE"))
   }
@@ -122,16 +159,16 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
     # concentration and time checks, which its default relies on
     abort_invalid(
       !(is.numeric(lambda.z) || all(is.na(lambda.z))), "lambda.z", "Must be numeric (or NA)",
-      class = "pknca_error_lambdaz_invalid", call = rlang::caller_env()
+      class = "pknca_error_lambdaz_invalid", call = .call
     )
     abort_invalid(
       length(lambda.z) == 0, "lambda.z", "Must have length 1, but has length 0",
-      class = "pknca_error_lambdaz_invalid", call = rlang::caller_env()
+      class = "pknca_error_lambdaz_invalid", call = .call
     )
     abort_invalid(
       length(clast) == 0 || ((is.character(clast) || is.list(clast)) && !all(is.na(clast))),
       .clast_name, "Must be a number (or NA)",
-      class = "pknca_error_clast_invalid", call = rlang::caller_env()
+      class = "pknca_error_clast_invalid", call = .call
     )
   }
 
@@ -229,8 +266,20 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
   # subsetting or extrapolation moves tlast away from the original profile.
   tlast <- pk.calc.tlast(data$conc, data$time, check = FALSE)
   if (all(data$conc %in% 0)) {
-    # All the data were missing or 0 after excluding points
-    ret <- structure(0, exclude = "DO NOT EXCLUDE")
+    if (integrate_zero) {
+      interval_method <- c(rep("linear", max(0L, nrow(data) - 1L)), "zero")
+      ret <-
+        auc_integrate(
+          conc = data$conc, time = data$time,
+          clast = clast, tlast = tlast, lambda.z = lambda.z,
+          interval_method = interval_method,
+          fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
+          fun_args = fun_args
+        )
+    } else {
+      # All the data were missing or 0 after excluding points
+      ret <- structure(0, exclude = "DO NOT EXCLUDE")
+    }
   } else if (is.na(tlast)) {
     if (auc.type %in% "AUCinf" && anyNA(lambda.z)) {
       return(structure(NA_real_, exclude = "the half-life is NA"))
@@ -269,12 +318,18 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
       idx_extrap <- which(data$time[-1] > tlast_orig)
       interval_method[idx_extrap] <- extrap_method[idx_extrap]
     }
+    if (integrate_zero && length(interval_method) > 1L) {
+      idx_within <- seq_len(length(interval_method) - 1L)
+      is_zero <- interval_method[idx_within] == "zero"
+      interval_method[idx_within[is_zero]] <- "linear"
+    }
     ret <-
       auc_integrate(
         conc = data$conc, time = data$time,
         clast = clast, tlast = tlast, lambda.z = lambda.z,
         interval_method = interval_method,
-        fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf
+        fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
+        fun_args = fun_args
       )
   }
   # Add method details as an attribute
