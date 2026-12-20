@@ -332,25 +332,188 @@ CONDITION_CLASS_PREFIXES <- c(
   inform = "pknca_message_"
 )
 
-# Bare stop() / warning() calls outside # nocov permitted in R/.  This list may
-# only shrink: removing a listed call fails the stale-entry check until it is
-# deleted here.
-BARE_CONDITION_ALLOWLIST <- c(
-  "R/superposition.R::superposition.numeric::warning" =
+# Bare stop() / warning() calls outside # nocov permitted in R/, with the exact
+# number of sites allowed per key.  The gate fails if the scanned count is
+# higher (new bare call) or lower (stale entry or count).
+BARE_CONDITION_ALLOWLIST <- data.frame(
+  key = c(
+    "R/superposition.R::superposition.numeric::warning",
+    "R/bioequivalence.R::.be_abort_lmer_failed::stop"
+  ),
+  count = c(1L, 1L),
+  reason = c(
     "unclassed steady-state zero-concentration warning (01-auc:G25, 10-literature:G19)",
-  "R/bioequivalence.R::.be_abort_lmer_failed::stop" =
     "re-signals an already-classed pknca_error_* condition object"
+  ),
+  stringsAsFactors = FALSE
 )
 
 # rlang::abort()/warn()/inform() calls whose class is forwarded from a
-# condition collected from PKNCA itself (not a static string or parameter).
-# This list may only shrink.
-CONDITION_REEMITTER_ALLOWLIST <- c(
-  "R/choose.intervals.R::pknca_emit_regimen_warnings::inform" =
+# condition collected from PKNCA itself (not a static string or parameter),
+# with the exact number of sites allowed per key.  The gate fails if the
+# scanned count is higher (new re-emitter) or lower (stale entry or count).
+CONDITION_REEMITTER_ALLOWLIST <- data.frame(
+  key = c(
+    "R/choose.intervals.R::pknca_emit_regimen_warnings::inform",
+    "R/choose.intervals.R::pknca_emit_regimen_warnings::warn"
+  ),
+  count = c(1L, 1L),
+  reason = c(
     "re-emits pknca_message_* conditions collected by pknca_collect_regimen_warnings()",
-  "R/choose.intervals.R::pknca_emit_regimen_warnings::warn" =
     "re-emits pknca_warning_* conditions collected by pknca_collect_regimen_warnings()"
+  ),
+  stringsAsFactors = FALSE
 )
+
+cond_empty_allowlist <- function() {
+  data.frame(
+    key = character(0),
+    count = integer(0),
+    reason = character(0),
+    stringsAsFactors = FALSE
+  )
+}
+
+cond_validate_allowlist <- function(allowlist) {
+  req_cols <- c("key", "count", "reason")
+  if (!checkmate::test_data_frame(allowlist) || !all(req_cols %in% names(allowlist))) {
+    rlang::abort(
+      "Condition allow-list must be a data.frame with columns key, count, and reason.",
+      class = "pknca_error_test_cond_allowlist_format"
+    )
+  }
+  if (nrow(allowlist) == 0L) {
+    return(cond_empty_allowlist())
+  }
+  if (
+    !checkmate::test_character(allowlist$key, any.missing = FALSE) ||
+      any(!nzchar(trimws(allowlist$key)))
+  ) {
+    rlang::abort(
+      "Condition allow-list keys must be non-empty, non-NA character strings.",
+      class = "pknca_error_test_cond_allowlist_format"
+    )
+  }
+  if (
+    !checkmate::test_integerish(allowlist$count, lower = 1L, any.missing = FALSE)
+  ) {
+    rlang::abort(
+      "Condition allow-list counts must be positive integers.",
+      class = "pknca_error_test_cond_allowlist_format"
+    )
+  }
+  if (
+    !checkmate::test_character(allowlist$reason, any.missing = FALSE) ||
+      any(!nzchar(trimws(allowlist$reason)))
+  ) {
+    rlang::abort(
+      "Condition allow-list reasons must be non-empty, non-NA character strings.",
+      class = "pknca_error_test_cond_allowlist_format"
+    )
+  }
+  if (anyDuplicated(allowlist$key) > 0L) {
+    dups <- unique(allowlist$key[duplicated(allowlist$key)])
+    rlang::abort(
+      sprintf("Duplicate keys in condition allow-list: %s", paste(dups, collapse = ", ")),
+      class = "pknca_error_test_cond_allowlist_duplicate"
+    )
+  }
+  data.frame(
+    key = allowlist$key,
+    count = as.integer(allowlist$count),
+    reason = allowlist$reason,
+    stringsAsFactors = FALSE
+  )
+}
+
+# Compare scanned condition sites against a key-and-count allow-list.
+# Keys with scanned count > expected fail as `new` (including unlisted keys
+# where expected is 0); keys with scanned count < expected fail as `stale`
+# (including removed keys where actual is 0).
+cond_diff_allowlist <- function(sites, allowlist) {
+  req_site_cols <- c("file", "fn", "line", "call", "key")
+  if (
+    !checkmate::test_data_frame(sites) ||
+      !all(req_site_cols %in% names(sites)) ||
+      !checkmate::test_character(sites$key, any.missing = FALSE)
+  ) {
+    rlang::abort(
+      "Scanned condition sites must be a data.frame with columns file, fn, line, call, and non-NA character key.",
+      class = "pknca_error_test_cond_sites_format"
+    )
+  }
+  allowlist <- cond_validate_allowlist(allowlist)
+
+  empty_counts <- data.frame(
+    key = character(0),
+    expected = integer(0),
+    actual = integer(0),
+    lines = character(0),
+    stringsAsFactors = FALSE
+  )
+
+  all_keys <- unique(c(allowlist$key, sites$key))
+  if (length(all_keys) == 0L) {
+    return(list(counts = empty_counts, new = empty_counts, stale = empty_counts))
+  }
+
+  expected <- integer(length(all_keys))
+  actual <- integer(length(all_keys))
+  lines_str <- character(length(all_keys))
+
+  allow_idx <- match(all_keys, allowlist$key)
+  has_allow <- !is.na(allow_idx)
+  expected[has_allow] <- allowlist$count[allow_idx[has_allow]]
+
+  for (i in seq_along(all_keys)) {
+    hit <- which(sites$key == all_keys[i])
+    actual[i] <- length(hit)
+    if (length(hit) > 0L) {
+      lines_str[i] <- paste(sites$line[hit], collapse = ", ")
+    }
+  }
+
+  counts <- data.frame(
+    key = all_keys,
+    expected = expected,
+    actual = actual,
+    lines = lines_str,
+    stringsAsFactors = FALSE
+  )
+  new_df <- counts[counts$actual > counts$expected, , drop = FALSE]
+  stale_df <- counts[counts$actual < counts$expected, , drop = FALSE]
+  rownames(new_df) <- NULL
+  rownames(stale_df) <- NULL
+
+  list(counts = counts, new = new_df, stale = stale_df)
+}
+
+cond_format_allowlist_new <- function(diff_df, header) {
+  if (nrow(diff_df) == 0L) {
+    return("")
+  }
+  items <- sprintf(
+    "  - %s (allow-list: %d, scanned: %d; line(s): %s)",
+    diff_df$key,
+    diff_df$expected,
+    diff_df$actual,
+    diff_df$lines
+  )
+  paste(c(header, items), collapse = "\n")
+}
+
+cond_format_allowlist_stale <- function(diff_df, header) {
+  if (nrow(diff_df) == 0L) {
+    return("")
+  }
+  items <- sprintf(
+    "  - %s (allow-list: %d, scanned: %d)",
+    diff_df$key,
+    diff_df$expected,
+    diff_df$actual
+  )
+  paste(c(header, items), collapse = "\n")
+}
 
 cond_return_null <- function(e) {
   NULL
@@ -695,6 +858,7 @@ cond_scan_dir <- function(
   prefix = "R",
   reemitter_allowlist = CONDITION_REEMITTER_ALLOWLIST
 ) {
+  reemitter_allowlist <- cond_validate_allowlist(reemitter_allowlist)
   r_files <- sort(
     list.files(r_dir, pattern = "\\.R$", full.names = TRUE),
     method = "radix"
@@ -780,7 +944,7 @@ cond_scan_dir <- function(
 
   ctx <- list(fn_defs = fn_defs, calls_by_fn = calls_by_fn)
   bad_rlang <- list()
-  reemitter_hits <- character()
+  reemitter_rows <- list()
 
   for (rec in rlang_calls) {
     pref <- CONDITION_CLASS_PREFIXES[[rec$call]]
@@ -798,8 +962,15 @@ cond_scan_dir <- function(
     }
     ok <- cond_expr_has_prefix(cls_info$expr, pref, rec$fn, ctx)
     if (!ok) {
-      if (rec$key %in% names(reemitter_allowlist)) {
-        reemitter_hits <- c(reemitter_hits, rec$key)
+      if (rec$key %in% reemitter_allowlist$key) {
+        reemitter_rows[[length(reemitter_rows) + 1L]] <- data.frame(
+          file = rec$file,
+          fn = rec$fn,
+          line = rec$line,
+          call = rec$call,
+          key = rec$key,
+          stringsAsFactors = FALSE
+        )
       } else {
         bad_rlang[[length(bad_rlang) + 1L]] <- data.frame(
           file = rec$file,
@@ -826,7 +997,7 @@ cond_scan_dir <- function(
     reason = character(0),
     stringsAsFactors = FALSE
   )
-  empty_bare <- data.frame(
+  empty_sites <- data.frame(
     file = character(0),
     fn = character(0),
     line = integer(0),
@@ -838,10 +1009,17 @@ cond_scan_dir <- function(
   list(
     n_rlang = length(rlang_calls),
     bad_rlang = if (length(bad_rlang) == 0L) empty_bad else do.call(rbind, bad_rlang),
-    bare = if (length(bare_rows) == 0L) empty_bare else do.call(rbind, bare_rows),
-    reemitter_hits = unique(reemitter_hits)
+    bare = if (length(bare_rows) == 0L) empty_sites else do.call(rbind, bare_rows),
+    reemitters = if (length(reemitter_rows) == 0L) empty_sites else do.call(rbind, reemitter_rows)
   )
 }
+
+test_that("condition allow-lists are well formed", {
+  bare_al <- cond_validate_allowlist(BARE_CONDITION_ALLOWLIST)
+  expect_identical(bare_al, BARE_CONDITION_ALLOWLIST)
+  reemit_al <- cond_validate_allowlist(CONDITION_REEMITTER_ALLOWLIST)
+  expect_identical(reemit_al, CONDITION_REEMITTER_ALLOWLIST)
+})
 
 test_that("condition scanner handles degenerate dirs, comments, strings, # nocov, and method calls", {
   tmp_dir <- withr::local_tempdir()
@@ -849,10 +1027,11 @@ test_that("condition scanner handles degenerate dirs, comments, strings, # nocov
   # Empty directory
   empty_sub <- file.path(tmp_dir, "empty_sub")
   dir.create(empty_sub)
-  res_empty <- cond_scan_dir(empty_sub, reemitter_allowlist = character())
+  res_empty <- cond_scan_dir(empty_sub, reemitter_allowlist = cond_empty_allowlist())
   expect_identical(res_empty$n_rlang, 0L)
   expect_identical(nrow(res_empty$bad_rlang), 0L)
   expect_identical(nrow(res_empty$bare), 0L)
+  expect_identical(nrow(res_empty$reemitters), 0L)
 
   # Empty file, comments, strings, # nocov inline & block, method call, valid rlang calls
   clean_sub <- file.path(tmp_dir, "clean_sub")
@@ -881,10 +1060,11 @@ test_that("condition scanner handles degenerate dirs, comments, strings, # nocov
     ),
     file.path(clean_sub, "clean.R")
   )
-  res_clean <- cond_scan_dir(clean_sub, reemitter_allowlist = character())
+  res_clean <- cond_scan_dir(clean_sub, reemitter_allowlist = cond_empty_allowlist())
   expect_identical(res_clean$n_rlang, 5L)
   expect_identical(nrow(res_clean$bad_rlang), 0L)
   expect_identical(nrow(res_clean$bare), 0L)
+  expect_identical(nrow(res_clean$reemitters), 0L)
 })
 
 test_that("condition scanner flags missing classes, wrong prefixes, bad helper callers, and bare stop/warning", {
@@ -909,7 +1089,7 @@ test_that("condition scanner flags missing classes, wrong prefixes, bad helper c
     ),
     file.path(tmp_dir, "bad.R")
   )
-  res_bad <- cond_scan_dir(tmp_dir, reemitter_allowlist = character())
+  res_bad <- cond_scan_dir(tmp_dir, reemitter_allowlist = cond_empty_allowlist())
   expect_identical(res_bad$n_rlang, 7L)
   expect_identical(nrow(res_bad$bad_rlang), 7L)
   expect_identical(
@@ -918,6 +1098,180 @@ test_that("condition scanner flags missing classes, wrong prefixes, bad helper c
   )
   expect_identical(nrow(res_bad$bare), 3L)
   expect_identical(res_bad$bare$call, c("stop", "warning", "stop"))
+  expect_identical(nrow(res_bad$reemitters), 0L)
+})
+
+test_that("condition allow-list enforces exact site counts per key for bare calls and re-emitters", {
+  tmp_dir <- withr::local_tempdir()
+  writeLines(
+    c(
+      "dup_fn <- function(x) {",
+      "  warning('first bare warning')",
+      "  warning('second bare warning')",
+      "  rlang::warn('first reemitter', class = x)",
+      "  rlang::warn('second reemitter', class = x)",
+      "}"
+    ),
+    file.path(tmp_dir, "dup.R")
+  )
+  bare_key <- "R/dup.R::dup_fn::warning"
+  reemit_key <- "R/dup.R::dup_fn::warn"
+
+  # Two bare calls in one function: count 1 fails as new, count 2 passes,
+  # count 3 fails as stale, and an empty allow-list fails as new.
+  reemit_one <- data.frame(
+    key = reemit_key,
+    count = 1L,
+    reason = "single re-emitter allowed",
+    stringsAsFactors = FALSE
+  )
+  scan <- cond_scan_dir(tmp_dir, prefix = "R", reemitter_allowlist = reemit_one)
+  expect_identical(nrow(scan$bad_rlang), 0L)
+  expect_identical(nrow(scan$bare), 2L)
+  expect_identical(scan$bare$key, c(bare_key, bare_key))
+  expect_identical(scan$bare$line, c(2L, 3L))
+  expect_identical(nrow(scan$reemitters), 2L)
+  expect_identical(scan$reemitters$key, c(reemit_key, reemit_key))
+  expect_identical(scan$reemitters$line, c(4L, 5L))
+
+  bare_one <- data.frame(
+    key = bare_key,
+    count = 1L,
+    reason = "single bare warning allowed",
+    stringsAsFactors = FALSE
+  )
+  diff_bare_more <- cond_diff_allowlist(scan$bare, bare_one)
+  expect_identical(nrow(diff_bare_more$new), 1L)
+  expect_identical(diff_bare_more$new$key, bare_key)
+  expect_identical(diff_bare_more$new$expected, 1L)
+  expect_identical(diff_bare_more$new$actual, 2L)
+  expect_identical(diff_bare_more$new$lines, "2, 3")
+  expect_identical(nrow(diff_bare_more$stale), 0L)
+
+  bare_two <- data.frame(
+    key = bare_key,
+    count = 2L,
+    reason = "two bare warnings allowed",
+    stringsAsFactors = FALSE
+  )
+  diff_bare_exact <- cond_diff_allowlist(scan$bare, bare_two)
+  expect_identical(nrow(diff_bare_exact$new), 0L)
+  expect_identical(nrow(diff_bare_exact$stale), 0L)
+
+  bare_three <- data.frame(
+    key = bare_key,
+    count = 3L,
+    reason = "three bare warnings allowed",
+    stringsAsFactors = FALSE
+  )
+  diff_bare_fewer <- cond_diff_allowlist(scan$bare, bare_three)
+  expect_identical(nrow(diff_bare_fewer$new), 0L)
+  expect_identical(nrow(diff_bare_fewer$stale), 1L)
+  expect_identical(diff_bare_fewer$stale$key, bare_key)
+  expect_identical(diff_bare_fewer$stale$expected, 3L)
+  expect_identical(diff_bare_fewer$stale$actual, 2L)
+
+  diff_bare_unlisted <- cond_diff_allowlist(scan$bare, cond_empty_allowlist())
+  expect_identical(nrow(diff_bare_unlisted$new), 1L)
+  expect_identical(diff_bare_unlisted$new$expected, 0L)
+  expect_identical(diff_bare_unlisted$new$actual, 2L)
+  expect_identical(nrow(diff_bare_unlisted$stale), 0L)
+
+  # Same exact-count contract for re-emitters
+  diff_reemit_more <- cond_diff_allowlist(scan$reemitters, reemit_one)
+  expect_identical(nrow(diff_reemit_more$new), 1L)
+  expect_identical(diff_reemit_more$new$key, reemit_key)
+  expect_identical(diff_reemit_more$new$expected, 1L)
+  expect_identical(diff_reemit_more$new$actual, 2L)
+  expect_identical(diff_reemit_more$new$lines, "4, 5")
+  expect_identical(nrow(diff_reemit_more$stale), 0L)
+
+  reemit_two <- data.frame(
+    key = reemit_key,
+    count = 2L,
+    reason = "two re-emitters allowed",
+    stringsAsFactors = FALSE
+  )
+  diff_reemit_exact <- cond_diff_allowlist(scan$reemitters, reemit_two)
+  expect_identical(nrow(diff_reemit_exact$new), 0L)
+  expect_identical(nrow(diff_reemit_exact$stale), 0L)
+
+  reemit_three <- data.frame(
+    key = reemit_key,
+    count = 3L,
+    reason = "three re-emitters allowed",
+    stringsAsFactors = FALSE
+  )
+  diff_reemit_fewer <- cond_diff_allowlist(scan$reemitters, reemit_three)
+  expect_identical(nrow(diff_reemit_fewer$new), 0L)
+  expect_identical(nrow(diff_reemit_fewer$stale), 1L)
+  expect_identical(diff_reemit_fewer$stale$expected, 3L)
+  expect_identical(diff_reemit_fewer$stale$actual, 2L)
+
+  # Degenerate inputs: empty sites + empty allow-list, empty sites + entry,
+  # single site + matching entry, formatting helpers
+  empty_sites <- scan$bare[0L, , drop = FALSE]
+  diff_both_empty <- cond_diff_allowlist(empty_sites, cond_empty_allowlist())
+  expect_identical(nrow(diff_both_empty$new), 0L)
+  expect_identical(nrow(diff_both_empty$stale), 0L)
+
+  diff_removed <- cond_diff_allowlist(empty_sites, bare_one)
+  expect_identical(nrow(diff_removed$new), 0L)
+  expect_identical(nrow(diff_removed$stale), 1L)
+  expect_identical(diff_removed$stale$expected, 1L)
+  expect_identical(diff_removed$stale$actual, 0L)
+
+  diff_single <- cond_diff_allowlist(scan$bare[1L, , drop = FALSE], bare_one)
+  expect_identical(nrow(diff_single$new), 0L)
+  expect_identical(nrow(diff_single$stale), 0L)
+
+  expect_identical(cond_format_allowlist_new(diff_both_empty$new, "hdr"), "")
+  expect_identical(cond_format_allowlist_stale(diff_both_empty$stale, "hdr"), "")
+  expect_true(grepl("allow-list: 1, scanned: 2; line\\(s\\): 2, 3", cond_format_allowlist_new(diff_bare_more$new, "hdr")))
+  expect_true(grepl("allow-list: 3, scanned: 2", cond_format_allowlist_stale(diff_bare_fewer$stale, "hdr")))
+
+  # Validation errors for malformed allow-lists and site tables
+  expect_error(
+    cond_validate_allowlist(c("a" = "reason")),
+    class = "pknca_error_test_cond_allowlist_format"
+  )
+  expect_error(
+    cond_validate_allowlist(data.frame(key = NA_character_, count = 1L, reason = "r", stringsAsFactors = FALSE)),
+    class = "pknca_error_test_cond_allowlist_format"
+  )
+  expect_error(
+    cond_validate_allowlist(data.frame(key = bare_key, count = 0L, reason = "r", stringsAsFactors = FALSE)),
+    class = "pknca_error_test_cond_allowlist_format"
+  )
+  expect_error(
+    cond_validate_allowlist(data.frame(key = bare_key, count = 1.5, reason = "r", stringsAsFactors = FALSE)),
+    class = "pknca_error_test_cond_allowlist_format"
+  )
+  expect_error(
+    cond_validate_allowlist(data.frame(key = bare_key, count = NA_integer_, reason = "r", stringsAsFactors = FALSE)),
+    class = "pknca_error_test_cond_allowlist_format"
+  )
+  expect_error(
+    cond_validate_allowlist(data.frame(key = bare_key, count = 1L, reason = "   ", stringsAsFactors = FALSE)),
+    class = "pknca_error_test_cond_allowlist_format"
+  )
+  expect_error(
+    cond_validate_allowlist(
+      data.frame(
+        key = c(bare_key, bare_key),
+        count = c(1L, 2L),
+        reason = c("r1", "r2"),
+        stringsAsFactors = FALSE
+      )
+    ),
+    class = "pknca_error_test_cond_allowlist_duplicate"
+  )
+  bad_sites <- scan$bare[1L, , drop = FALSE]
+  bad_sites$key <- NA_character_
+  expect_error(
+    cond_diff_allowlist(bad_sites, bare_one),
+    class = "pknca_error_test_cond_sites_format"
+  )
 })
 
 test_that("every rlang condition in R/ uses its pknca_* class prefix and bare stop/warning stay on the allow-list", {
@@ -955,47 +1309,51 @@ test_that("every rlang condition in R/ uses its pknca_* class prefix and bare st
     )
   )
 
-  stale_reemitters <- setdiff(names(CONDITION_REEMITTER_ALLOWLIST), scan$reemitter_hits)
-  expect_identical(
-    stale_reemitters,
-    character(0),
-    info = paste(
-      "Remove stale entry/entries from CONDITION_REEMITTER_ALLOWLIST:",
-      paste(stale_reemitters, collapse = ", ")
-    )
+  reemitter_diff <- cond_diff_allowlist(
+    sites = scan$reemitters,
+    allowlist = CONDITION_REEMITTER_ALLOWLIST
   )
-
-  unlisted_bare <- scan$bare[
-    !(scan$bare$key %in% names(BARE_CONDITION_ALLOWLIST)),
-    ,
-    drop = FALSE
-  ]
   expect_identical(
-    nrow(unlisted_bare),
+    nrow(reemitter_diff$new),
     0L,
-    info = paste(
-      c(
-        "New bare stop()/warning() outside # nocov found in R/.",
-        "Use rlang::abort()/rlang::warn() with a pknca_error_*/pknca_warning_* class instead:",
-        sprintf(
-          "  - %s:%d (%s) %s()",
-          unlisted_bare$file,
-          unlisted_bare$line,
-          unlisted_bare$fn,
-          unlisted_bare$call
-        )
-      ),
-      collapse = "\n"
+    info = cond_format_allowlist_new(
+      reemitter_diff$new,
+      header = c(
+        "New condition re-emitter call(s) above CONDITION_REEMITTER_ALLOWLIST count in R/.",
+        "Pass an explicit pknca_* class or update CONDITION_REEMITTER_ALLOWLIST:"
+      )
+    )
+  )
+  expect_identical(
+    nrow(reemitter_diff$stale),
+    0L,
+    info = cond_format_allowlist_stale(
+      reemitter_diff$stale,
+      header = "Lower or remove stale count(s) in CONDITION_REEMITTER_ALLOWLIST:"
     )
   )
 
-  stale_bare <- setdiff(names(BARE_CONDITION_ALLOWLIST), scan$bare$key)
+  bare_diff <- cond_diff_allowlist(
+    sites = scan$bare,
+    allowlist = BARE_CONDITION_ALLOWLIST
+  )
   expect_identical(
-    stale_bare,
-    character(0),
-    info = paste(
-      "Remove stale entry/entries from BARE_CONDITION_ALLOWLIST:",
-      paste(stale_bare, collapse = ", ")
+    nrow(bare_diff$new),
+    0L,
+    info = cond_format_allowlist_new(
+      bare_diff$new,
+      header = c(
+        "New bare stop()/warning() outside # nocov found in R/.",
+        "Use rlang::abort()/rlang::warn() with a pknca_error_*/pknca_warning_* class instead:"
+      )
+    )
+  )
+  expect_identical(
+    nrow(bare_diff$stale),
+    0L,
+    info = cond_format_allowlist_stale(
+      bare_diff$stale,
+      header = "Lower or remove stale count(s) in BARE_CONDITION_ALLOWLIST:"
     )
   )
 })
