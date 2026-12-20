@@ -14,115 +14,134 @@
 # single-sample profiles.
 
 # Named list of remaining gaps in the degenerate sweep.  Each entry names the
-# input, parameter, rule it exempts, and reason.  The gate fails if an entry
-# stops violating its rule, so this list only shrinks.
+# input, parameter, rule it exempts, observed outcome, and reason.  The gate
+# fails if an entry stops violating its rule with that exact outcome, so this
+# list only shrinks.
 DEGENERATE_SWEEP_KNOWN_GAPS <- list(
-  "all_zero::aucivpbext.last::all_zero_auc_valid" = list(
+  "all_zero::aucivpbext.last::all_zero_auc_valid::nan" = list(
     input = "all_zero",
     param = "aucivpbext.last",
     rule = "all_zero_auc_valid",
+    outcome = "nan",
     reason = "pk.calc.auciv_pbext() divides 0 / 0 without a zero-AUC guard and returns NaN with no exclude reason"
   ),
-  "negative_conc::auclast::no_unexplained_na_or_nan" = list(
+  "negative_conc::auclast::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "auclast",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "log-down trapezoidal integration takes log() of a negative concentration and returns NaN"
   ),
-  "negative_conc::aucall::no_unexplained_na_or_nan" = list(
+  "negative_conc::aucall::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "aucall",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "log-down trapezoidal integration takes log() of a negative concentration and returns NaN"
   ),
-  "negative_conc::aumclast::no_unexplained_na_or_nan" = list(
+  "negative_conc::aumclast::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "aumclast",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "log-down trapezoidal integration takes log() of a negative concentration and returns NaN"
   ),
-  "negative_conc::aumcall::no_unexplained_na_or_nan" = list(
+  "negative_conc::aumcall::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "aumcall",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "log-down trapezoidal integration takes log() of a negative concentration and returns NaN"
   ),
-  "negative_conc::cl.last::no_unexplained_na_or_nan" = list(
+  "negative_conc::cl.last::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "cl.last",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "propagates NaN from auclast on a negative concentration"
   ),
-  "negative_conc::mrt.last::no_unexplained_na_or_nan" = list(
+  "negative_conc::mrt.last::no_unexplained_na_or_nan::na_no_reason" = list(
     input = "negative_conc",
     param = "mrt.last",
     rule = "no_unexplained_na_or_nan",
+    outcome = "na_no_reason",
     reason = "turns NaN from auclast/aumclast into NA without an exclusion reason"
   ),
-  "negative_conc::vss.last::no_unexplained_na_or_nan" = list(
+  "negative_conc::vss.last::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "vss.last",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "propagates NaN from cl.last on a negative concentration"
   ),
-  "negative_conc::cav.last::no_unexplained_na_or_nan" = list(
+  "negative_conc::cav.last::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "cav.last",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "propagates NaN from auclast on a negative concentration"
   ),
-  "negative_conc::deg.fluc::no_unexplained_na_or_nan" = list(
+  "negative_conc::deg.fluc::no_unexplained_na_or_nan::na_no_reason" = list(
     input = "negative_conc",
     param = "deg.fluc",
     rule = "no_unexplained_na_or_nan",
+    outcome = "na_no_reason",
     reason = "turns NaN from cav.last into NA without an exclusion reason"
   ),
-  "negative_conc::aucivlast::no_unexplained_na_or_nan" = list(
+  "negative_conc::aucivlast::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "aucivlast",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "propagates NaN from auclast on a negative concentration"
   ),
-  "negative_conc::aucivpbext.last::no_unexplained_na_or_nan" = list(
+  "negative_conc::aucivpbext.last::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "aucivpbext.last",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "propagates NaN from auclast/aucivlast on a negative concentration"
   ),
-  "negative_conc::aumcivlast::no_unexplained_na_or_nan" = list(
+  "negative_conc::aumcivlast::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "aumcivlast",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "propagates NaN from aumclast on a negative concentration"
   ),
-  "negative_conc::thalf.eff.last::no_unexplained_na_or_nan" = list(
+  "negative_conc::thalf.eff.last::no_unexplained_na_or_nan::na_no_reason" = list(
     input = "negative_conc",
     param = "thalf.eff.last",
     rule = "no_unexplained_na_or_nan",
+    outcome = "na_no_reason",
     reason = "propagates unexplained NA from mrt.last on a negative concentration"
   ),
-  "negative_conc::kel.last::no_unexplained_na_or_nan" = list(
+  "negative_conc::kel.last::no_unexplained_na_or_nan::na_no_reason" = list(
     input = "negative_conc",
     param = "kel.last",
     rule = "no_unexplained_na_or_nan",
+    outcome = "na_no_reason",
     reason = "propagates unexplained NA from mrt.last on a negative concentration"
   ),
-  "negative_conc::mrt.iv.last::no_unexplained_na_or_nan" = list(
+  "negative_conc::mrt.iv.last::no_unexplained_na_or_nan::na_no_reason" = list(
     input = "negative_conc",
     param = "mrt.iv.last",
     rule = "no_unexplained_na_or_nan",
+    outcome = "na_no_reason",
     reason = "turns NaN from auclast/aumclast into NA without an exclusion reason"
   ),
-  "negative_conc::vz.all::no_unexplained_na_or_nan" = list(
+  "negative_conc::vz.all::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "vz.all",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "propagates NaN from cl.all on a negative concentration"
   ),
-  "negative_conc::auclast.dn::no_unexplained_na_or_nan" = list(
+  "negative_conc::auclast.dn::no_unexplained_na_or_nan::nan" = list(
     input = "negative_conc",
     param = "auclast.dn",
     rule = "no_unexplained_na_or_nan",
+    outcome = "nan",
     reason = "propagates NaN from auclast on a negative concentration"
   )
 )
@@ -545,7 +564,7 @@ degenerate_make_violation <- function(sub_df, rule) {
     paste0("value=", sub_df$value, ", exclude=", sub_df$exclude)
   )
   data.frame(
-    key = paste(sub_df$input, sub_df$param, rule, sep = "::"),
+    key = paste(sub_df$input, sub_df$param, rule, sub_df$outcome, sep = "::"),
     input = sub_df$input,
     param = sub_df$param,
     rule = rep(rule, nrow(sub_df)),
@@ -622,7 +641,7 @@ degenerate_check_rules <- function(grid, ptab) {
 }
 
 degenerate_gap_key <- function(entry) {
-  paste(entry$input, entry$param, entry$rule, sep = "::")
+  paste(entry$input, entry$param, entry$rule, entry$outcome, sep = "::")
 }
 
 test_that("degenerate-input registry sweep upholds fail-loud and empty-after-cleaning contracts", {
@@ -645,6 +664,7 @@ test_that("degenerate-input registry sweep upholds fail-loud and empty-after-cle
 
   # Verify finite-end all-NA interval-AUC parameters return NA with a reason
   sub_na_fin <- grid[grid$input == "all_na_finite", , drop = FALSE]
+  expect_equal(nrow(sub_na_fin), 13L)
   expect_true(all(sub_na_fin$outcome == "na_with_reason"))
 
   # Every known-gap entry must refer to a swept (input, param) pair and match
@@ -667,20 +687,20 @@ test_that("degenerate-input registry sweep upholds fail-loud and empty-after-cle
     0L,
     info = paste(
       sprintf(
-        "%s [%s] (%s)",
-        unexpected$key, unexpected$outcome, unexpected$detail
+        "%s (%s)",
+        unexpected$key, unexpected$detail
       ),
       collapse = "\n"
     )
   )
 
-  # Known gaps only shrink: fail if any listed entry passes.
+  # Known gaps only shrink: fail if any listed entry passes or changes outcome.
   stale_gaps <- setdiff(names(DEGENERATE_SWEEP_KNOWN_GAPS), violations$key)
   expect_identical(
     stale_gaps,
     character(0),
     info = paste(
-      "Remove passing entries from DEGENERATE_SWEEP_KNOWN_GAPS:",
+      "Remove or update entries in DEGENERATE_SWEEP_KNOWN_GAPS:",
       paste(stale_gaps, collapse = ", ")
     )
   )
@@ -745,6 +765,7 @@ test_that("vectors emptied by cleaning do not trigger vacuous all()/any() in AUC
     0
   )
   sup_zero <- superposition(conc = c_zero, time = t_vec, tau = 12)
+  expect_equal(nrow(sup_zero), 6L)
   expect_equal(sup_zero$conc, rep(0, nrow(sup_zero)))
 
   # All-NA concentrations in superposition: typed error, never all-zero output
@@ -787,6 +808,7 @@ test_that("vectors emptied by cleaning do not trigger vacuous all()/any() in AUC
       )
     )
   )
+  expect_equal(nrow(res_drop), 6L)
   expect_true(all(is.na(res_drop$PPORRES)))
   expect_true(all(!is.na(res_drop$exclude) & nzchar(res_drop$exclude)))
 })
@@ -840,4 +862,57 @@ test_that("degenerate_classify_error distinguishes diagnosed pknca_error_* chain
   expect_identical(degenerate_classify_error(err_diagnosed), "typed_error")
   expect_identical(degenerate_classify_error(err_ivl_diagnosed), "typed_error")
   expect_identical(degenerate_classify_error(err_purrr_typed), "typed_error")
+})
+
+test_that("degenerate gap keys include outcome so a changed failure mode is flagged as stale", {
+  entry <- list(
+    input = "negative_conc",
+    param = "mrt.last",
+    rule = "no_unexplained_na_or_nan",
+    outcome = "na_no_reason"
+  )
+  gap_key <- degenerate_gap_key(entry)
+  expect_identical(
+    gap_key,
+    "negative_conc::mrt.last::no_unexplained_na_or_nan::na_no_reason"
+  )
+
+  same_input <- data.frame(
+    input = "negative_conc",
+    param = "mrt.last",
+    outcome = "na_no_reason",
+    value = NA_real_,
+    exclude = NA_character_,
+    error_class = "",
+    error_msg = "",
+    stringsAsFactors = FALSE
+  )
+  same_v <- degenerate_make_violation(same_input, "no_unexplained_na_or_nan")
+  expect_identical(same_v$key, gap_key)
+  expect_identical(setdiff(gap_key, same_v$key), character(0))
+
+  empty_v <- degenerate_make_violation(
+    same_input[0, , drop = FALSE],
+    "no_unexplained_na_or_nan"
+  )
+  expect_equal(nrow(empty_v), 0L)
+  expect_identical(empty_v$key, character(0))
+
+  changed_input <- data.frame(
+    input = "negative_conc",
+    param = "mrt.last",
+    outcome = "nan",
+    value = NaN,
+    exclude = NA_character_,
+    error_class = "",
+    error_msg = "",
+    stringsAsFactors = FALSE
+  )
+  changed_v <- degenerate_make_violation(changed_input, "no_unexplained_na_or_nan")
+  expect_identical(
+    changed_v$key,
+    "negative_conc::mrt.last::no_unexplained_na_or_nan::nan"
+  )
+  expect_identical(setdiff(gap_key, changed_v$key), gap_key)
+  expect_identical(setdiff(changed_v$key, gap_key), changed_v$key)
 })
