@@ -2282,9 +2282,11 @@ analysis that relied on the generated intervals:
 * `summary.PKNCAdose()` now summarizes a `PKNCAdose` object (its formula,
   nominal time column, route, duration, and nested groups) instead of crashing
   with `no applicable method for 'is_sparse_pk'` via an alias to
-  `summary.PKNCAconc()`.  `print.PKNCAconc()`, `print.PKNCAdose()`, and
-  `print.PKNCAdata()` (and their `summary()` methods) now return `x` invisibly
-  instead of the printed head data frame, options list, or `NULL`.
+  `summary.PKNCAconc()`, and `summary.PKNCAconc()` now forwards `...` to
+  `print.PKNCAconc()`.  `print.PKNCAconc()`, `print.PKNCAdose()`,
+  `print.PKNCAdata()` (and their `summary()` methods), and `print.provenance()`
+  now return `x` invisibly instead of the printed head data frame, options
+  list, `NULL`, or printed text.
 
 * `superposition()` on a `PKNCAconc` object now re-raises worker errors,
   warnings, and messages with their original condition classes instead of
