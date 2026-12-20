@@ -563,8 +563,8 @@ is_sparse_pk.PKNCAconc <- function(object) {
 
 #' @rdname print.PKNCAconc
 #' @export
-summary.PKNCAconc <- function(object, n=0, summarize=TRUE, ...) {
-  print.PKNCAconc(object, n=n, summarize=summarize)
+summary.PKNCAconc <- function(object, n = 0, summarize = TRUE, ...) {
+  print.PKNCAconc(object, n = n, summarize = summarize, ...)
 }
 
 #' @export

@@ -1032,3 +1032,56 @@ test_that("print.PKNCAconc and summary.PKNCAconc return x invisibly", {
   expect_false(res_empty$visible)
   expect_identical(res_empty$value, conc_empty)
 })
+
+test_that("summary.PKNCAconc forwards ... to print.PKNCAconc", {
+  d_conc <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2),
+    conc = c(0, 1.2345678, 2.3456789)
+  )
+  myconc <- PKNCAconc(d_conc, conc ~ time | subject)
+
+  # Arguments to print.formula (showEnv = FALSE hides the local environment tag)
+  out_with_env <- utils::capture.output(summary(myconc))
+  out_no_env <- utils::capture.output(
+    res_no_env <- withVisible(summary(myconc, showEnv = FALSE))
+  )
+  expect_true(any(grepl("^<environment:", out_with_env)))
+  expect_false(any(grepl("^<environment:", out_no_env)))
+  expect_false(res_no_env$visible)
+  expect_identical(res_no_env$value, myconc)
+
+  # Arguments to print.data.frame (digits controls printed precision)
+  out_digits <- utils::capture.output(
+    res_digits <- withVisible(summary(myconc, n = 2, digits = 2))
+  )
+  out_print <- utils::capture.output(
+    print(myconc, n = 2, summarize = TRUE, digits = 2)
+  )
+  expect_identical(out_digits, out_print)
+  expect_true(any(grepl("1\\.2$", sub("\\s+<NA>$", "", out_digits))))
+  expect_false(any(grepl("1\\.234568", out_digits)))
+  expect_false(res_digits$visible)
+  expect_identical(res_digits$value, myconc)
+
+  # Degenerate single-row and empty inputs with forwarded arguments
+  conc_single <- PKNCAconc(
+    data.frame(subject = 1, time = 0, conc = 1.2345678),
+    conc ~ time | subject
+  )
+  out_single <- utils::capture.output(
+    res_single <- withVisible(summary(conc_single, n = 1, digits = 2))
+  )
+  expect_true(any(grepl("1\\.2", out_single)))
+  expect_false(any(grepl("1\\.234568", out_single)))
+  expect_false(res_single$visible)
+  expect_identical(res_single$value, conc_single)
+
+  conc_empty <- conc_single
+  conc_empty$data <- conc_empty$data[0, , drop = FALSE]
+  out_empty <- utils::capture.output(
+    res_empty <- withVisible(summary(conc_empty, n = 1, digits = 2))
+  )
+  expect_false(res_empty$visible)
+  expect_identical(res_empty$value, conc_empty)
+})

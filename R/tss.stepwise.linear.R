@@ -221,32 +221,43 @@ pk.tss.stepwise.linear_interval <- function(modeldata, formula.to.fit, level) {
         class = "pknca_error_tss_stepwise_insufficient_df"
       )
     }
+    slope <- stats::coef(current.model)[["time"]]
+    rss <- sum(stats::residuals(current.model)^2)
+    resvar <- rss / current.model$df.residual
+    # On an exact (or floating-point-exact) linear fit, summary.lm() warns in
+    # the active locale; return [slope, slope] directly without calling
+    # confint().
     ci <-
-      as.vector(
-        withCallingHandlers(
-          stats::confint(current.model, "time", level = level),
-          warning = tss_muffle_perfect_fit
-        )
-      )
+      if (is.finite(resvar) && sqrt(resvar) <= tss_conc_tol(modeldata)) {
+        c(slope, slope)
+      } else {
+        as.vector(stats::confint(current.model, "time", level = level))
+      }
     if (any(!is.finite(ci))) {
       rlang::abort(
         "Could not compute a finite confidence interval for the time slope",
         class = "pknca_error_tss_stepwise_nonfinite_ci"
       )
     }
-    c(ci[1], stats::coef(current.model)[["time"]], ci[2])
+    c(ci[1], slope, ci[2])
   }
 }
 
-#' Muffle the summary.lm warning on an exact linear fit
+#' Concentration-scale tolerance for floating-point-exact fits
 #'
-#' @param w A warning condition signaled while computing the lm confidence
-#'   interval
+#' @param modeldata The subset of trough data fitted for one start time
+#' @returns Non-negative numeric scalar tolerance on the concentration scale
 #' @keywords Internal
 #' @noRd
-tss_muffle_perfect_fit <- function(w) {
-  if (grepl("essentially perfect fit", conditionMessage(w), fixed = TRUE)) {
-    invokeRestart("muffleWarning")
+tss_conc_tol <- function(modeldata) {
+  if (length(modeldata$conc) == 0 || all(is.na(modeldata$conc))) {
+    return(0)
+  }
+  conc_scale <- max(abs(modeldata$conc), na.rm = TRUE)
+  if (is.finite(conc_scale)) {
+    100 * .Machine$double.eps * conc_scale
+  } else {
+    0
   }
 }
 
@@ -265,10 +276,9 @@ tss_interval_includes_zero <- function(interval, modeldata) {
   lower <- interval[1]
   upper <- interval[3]
   time_span <- diff(range(modeldata$time, na.rm = TRUE))
-  conc_scale <- max(abs(modeldata$conc), na.rm = TRUE)
   slope_tol <-
-    if (is.finite(time_span) && time_span > 0 && is.finite(conc_scale)) {
-      100 * .Machine$double.eps * conc_scale / time_span
+    if (is.finite(time_span) && time_span > 0) {
+      tss_conc_tol(modeldata) / time_span
     } else {
       0
     }
