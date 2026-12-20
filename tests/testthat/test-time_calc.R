@@ -97,7 +97,10 @@ test_that("Numeric time_calc() is successful with all vector combinations of num
       time_before_event=c(-1, 0, -9, -1, 0, -9, -1, 0, NA_real_),
       time_after_first=c(-1, 0, 1, 9, 10, 11, 19, 20, 21)
     ),
-    info="Duplicated events are counted as the first for event_number_before and the last for event_number_after."
+    info = paste(
+      "Duplicated events are counted as the last for event_number_before",
+      "and the first for event_number_after."
+    )
   )
   expect_equal(
     time_calc(time_event=c(0, 10, 10, 20, NA_real_), time_obs=c(-1, 0, 1, 9, 10, 11, 19, 20, 21)),
@@ -140,7 +143,8 @@ test_that("POSIXt objects work", {
       time_after_event=NA_real_,
       time_before_event=-16/60,
       time_after_first=-16/60
-    )
+    ),
+    info="Mixed POSIXlt and POSIXct inputs work"
   )
   expect_equal(
     time_calc(
@@ -156,21 +160,6 @@ test_that("POSIXt objects work", {
       time_after_first=-16/1440
     ),
     info="Units are respected"
-  )
-  expect_equal(
-    time_calc(
-      time_event=as.POSIXlt("2019-07-30 06:16"),
-      time_obs=as.POSIXct("2019-07-30 06:00"),
-      units="hours"
-    ),
-    data.frame(
-      event_number_before=NA_integer_,
-      event_number_after=1L,
-      time_after_event=NA_real_,
-      time_before_event=-16/60,
-      time_after_first=-16/60
-    ),
-    info="Mixed POSIXlt and POSIXct inputs work"
   )
   expect_error(
     time_calc(
@@ -233,5 +222,220 @@ test_that("difftime", {
     info="Units are not inherited from the difftime object."
     # because they could differ, and the default automatic selection may not
     # match the user's desire.
+  )
+})
+
+test_that("time_calc() validates units and rejects 'auto'", {
+  e <- as.POSIXct(c("2024-01-01 00:00", "2024-01-01 12:00"), tz = "UTC")
+  o <- as.POSIXct(
+    c("2024-01-01 00:30", "2024-01-01 13:00", "2024-01-03 00:00"),
+    tz = "UTC"
+  )
+  expect_error(
+    time_calc(e, o, units = "auto"),
+    class = "pknca_error_time_calc_units"
+  )
+  expect_equal(
+    time_calc(e, o, units = "mins"),
+    data.frame(
+      event_number_before = c(1L, 2L, 2L),
+      event_number_after = c(2L, NA_integer_, NA_integer_),
+      time_after_event = c(30, 60, 2160),
+      time_before_event = c(-690, NA_real_, NA_real_),
+      time_after_first = c(30, 780, 2880)
+    )
+  )
+  expect_error(
+    time_calc(e, o, units = "bogus"),
+    class = "pknca_error_time_calc_units"
+  )
+  expect_error(
+    time_calc(e, o, units = NULL),
+    class = "pknca_error_time_calc_posixt_missing_units"
+  )
+
+  d_e <- as.difftime(c(0, 12), units = "hours")
+  d_o <- as.difftime(c(0.5, 13), units = "hours")
+  expect_error(
+    time_calc(d_e, d_o, units = "auto"),
+    class = "pknca_error_time_calc_units"
+  )
+  expect_error(
+    time_calc(d_e, d_o, units = "bogus"),
+    class = "pknca_error_time_calc_units"
+  )
+  expect_error(
+    time_calc(d_e, d_o, units = NULL),
+    class = "pknca_error_time_calc_difftime_missing_units"
+  )
+
+  expect_error(
+    time_calc(c(0, 12), c(0.5, 13), units = "auto"),
+    class = "pknca_error_time_calc_units"
+  )
+  expect_error(
+    time_calc(c(0, 12), c(0.5, 13), units = "bogus"),
+    class = "pknca_error_time_calc_units"
+  )
+  expect_equal(
+    time_calc(c(0, 12), c(0.5, 13), units = "hours"),
+    time_calc(c(0, 12), c(0.5, 13))
+  )
+
+  bad_units <- list(
+    "",
+    NA_character_,
+    character(0),
+    c("secs", "mins"),
+    1,
+    factor("hours")
+  )
+  for (u in bad_units) {
+    expect_error(
+      time_calc(e, o, units = u),
+      class = "pknca_error_time_calc_units"
+    )
+    expect_error(
+      time_calc(d_e, d_o, units = u),
+      class = "pknca_error_time_calc_units"
+    )
+    expect_error(
+      time_calc(c(0, 12), c(0.5, 13), units = u),
+      class = "pknca_error_time_calc_units"
+    )
+  }
+
+  for (u in c("secs", "mins", "hours", "days", "weeks")) {
+    expect_s3_class(time_calc(e, o, units = u), "data.frame")
+    expect_s3_class(time_calc(d_e, d_o, units = u), "data.frame")
+  }
+})
+
+test_that("time_calc() handles zero-length observations and NA/empty events", {
+  empty_res <- data.frame(
+    event_number_before = integer(0),
+    event_number_after = integer(0),
+    time_after_event = numeric(0),
+    time_before_event = numeric(0),
+    time_after_first = numeric(0)
+  )
+  na_row <- data.frame(
+    event_number_before = NA_integer_,
+    event_number_after = NA_integer_,
+    time_after_event = NA_real_,
+    time_before_event = NA_real_,
+    time_after_first = NA_real_
+  )
+
+  expect_no_warning(
+    expect_identical(time_calc(NA_real_, numeric(0)), empty_res)
+  )
+  expect_no_warning(
+    expect_identical(time_calc(0, numeric(0)), empty_res)
+  )
+  expect_no_warning(
+    expect_warning(
+      expect_identical(time_calc(numeric(0), numeric(0)), empty_res),
+      class = "pknca_warning_time_calc_no_events"
+    )
+  )
+
+  obs_ct <- as.POSIXct("2024-01-01 00:00", tz = "UTC")
+  empty_ct <- as.POSIXct(character(0), tz = "UTC")
+  na_ct <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
+  empty_lt <- as.POSIXlt(character(0), tz = "UTC")
+  na_lt <- as.POSIXlt(NA_real_, origin = "1970-01-01", tz = "UTC")
+
+  expect_no_warning(
+    expect_identical(
+      time_calc(na_ct, obs_ct, units = "hours"),
+      na_row
+    )
+  )
+  expect_no_warning(
+    expect_identical(
+      time_calc(na_lt, obs_ct, units = "hours"),
+      na_row
+    )
+  )
+  expect_no_warning(
+    expect_warning(
+      expect_identical(
+        time_calc(empty_ct, obs_ct, units = "hours"),
+        na_row
+      ),
+      class = "pknca_warning_time_calc_no_events"
+    )
+  )
+  expect_no_warning(
+    expect_warning(
+      expect_identical(
+        time_calc(empty_lt, obs_ct, units = "hours"),
+        na_row
+      ),
+      class = "pknca_warning_time_calc_no_events"
+    )
+  )
+  expect_no_warning(
+    expect_identical(
+      time_calc(obs_ct, empty_ct, units = "hours"),
+      empty_res
+    )
+  )
+  expect_no_warning(
+    expect_identical(
+      time_calc(na_ct, empty_ct, units = "hours"),
+      empty_res
+    )
+  )
+  expect_no_warning(
+    expect_warning(
+      expect_identical(
+        time_calc(empty_ct, empty_ct, units = "hours"),
+        empty_res
+      ),
+      class = "pknca_warning_time_calc_no_events"
+    )
+  )
+
+  empty_dt <- as.difftime(numeric(0), units = "hours")
+  na_dt <- as.difftime(NA_real_, units = "hours")
+  one_dt <- as.difftime(1, units = "hours")
+  expect_no_warning(
+    expect_identical(
+      time_calc(na_dt, empty_dt, units = "hours"),
+      empty_res
+    )
+  )
+  expect_no_warning(
+    expect_warning(
+      expect_identical(
+        time_calc(empty_dt, one_dt, units = "hours"),
+        na_row
+      ),
+      class = "pknca_warning_time_calc_no_events"
+    )
+  )
+  expect_no_warning(
+    expect_warning(
+      expect_identical(
+        time_calc(empty_dt, empty_dt, units = "hours"),
+        empty_res
+      ),
+      class = "pknca_warning_time_calc_no_events"
+    )
+  )
+})
+
+test_that("time_calc() tie case picks last before and first after", {
+  expect_equal(
+    time_calc(c(0, 10, 10, 20), 10),
+    data.frame(
+      event_number_before = 3L,
+      event_number_after = 2L,
+      time_after_event = 0,
+      time_before_event = 0,
+      time_after_first = 10
+    )
   )
 })

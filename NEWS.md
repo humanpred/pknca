@@ -2252,6 +2252,16 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `time_calc()` now validates `units` against `NULL` (numeric inputs only) and
+  `c("secs", "mins", "hours", "days", "weeks")`, stopping with
+  `pknca_error_time_calc_units` for `"auto"` or any other value instead of
+  silently mixing units across `time_event` and `time_obs`.  Zero-length
+  `time_obs` now returns a zero-row data frame with the expected columns when
+  `time_event` is empty or `NA`, empty or all-`NA` `POSIXt` events no longer
+  emit a base `min()` warning, and the documented return column names
+  (`time_after_event`, `time_before_event`, and `time_after_first`) and sign
+  convention now match the returned data frame.
+
 * `pk.business()` now honors its `max.missing` argument (checking it with the
   `max.missing` option check) instead of unconditionally overwriting it with
   `PKNCA.options("max.missing")`.  When `max.missing` is omitted or `NULL`, the
