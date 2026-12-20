@@ -2919,7 +2919,10 @@ add.interval.col("ceoi",
 #' `conc_above` are interpolated using the AUC calculation method.
 #'
 #' Logarithmic interpolation is only used between two positive concentrations
-#' that are not equal. Otherwise, linear interpolation is used.
+#' that are not equal. Otherwise, linear interpolation is used. Negative
+#' concentrations signal a `pknca_warning_negative_concentration` warning
+#' during input checking (as in [pk.calc.auc()]), unless `check = FALSE` is
+#' passed in `...`.
 #' @inheritParams pk.calc.time_above
 #' @param conc_above The concentration threshold to calculate AUC above.
 #'   Must be finite (`Inf`/`-Inf` are not allowed); if `NA`, no AUC is
