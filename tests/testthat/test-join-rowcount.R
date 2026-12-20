@@ -8,13 +8,28 @@
 #      so new raw join sites direct authors to pknca_join_keyed().
 
 RAW_JOIN_PATTERNS <- c(
-  "merge(" = "(^|(?<![::$@]) )merge \\(|(^| )base :: merge \\(",
-  "dplyr::left_join(" = "(^| )dplyr :: left_join \\(",
-  "dplyr::inner_join(" = "(^| )dplyr :: inner_join \\(",
-  "dplyr::full_join(" = "(^| )dplyr :: full_join \\(",
-  "tidyr::crossing(" = "(^| )tidyr :: crossing \\(",
-  "intersect(names(" = "(^| )intersect \\( names \\("
+  "merge(" = "(^|(?<![::$@]) )(?:base :::? )?merge \\(",
+  "*_join(" = "(^|(?<![::$@]) )(?:[A-Za-z.][A-Za-z0-9._]* :::? )?[A-Za-z.][A-Za-z0-9._]*_join \\(",
+  "crossing(" = "(^|(?<![::$@]) )(?:tidyr :::? )?crossing \\(",
+  "expand.grid(" = "(^|(?<![::$@]) )(?:base :::? )?expand\\.grid \\(",
+  "expand_grid(" = "(^|(?<![::$@]) )(?:tidyr :::? )?expand_grid \\(",
+  "intersect(names(" = "(^|(?<![::$@]) )(?:base :::? )?intersect \\( (?:base :::? )?names \\("
 )
+
+JOIN_SITE_EXEMPT_KEYS <- c(
+  "R/join-helpers.R::pknca_join_keyed",
+  "R/join-helpers.R::join_rows_by_value"
+)
+
+join_site_empty_scan <- function() {
+  data.frame(
+    file = character(0),
+    fn = character(0),
+    count = integer(0),
+    matches = character(0),
+    stringsAsFactors = FALSE
+  )
+}
 
 join_site_top_level_name <- function(expr) {
   if (
@@ -33,24 +48,27 @@ join_site_top_level_name <- function(expr) {
   "<top-level>"
 }
 
+join_site_count_pattern <- function(pattern, stream) {
+  m <- gregexpr(pattern, stream, perl = TRUE)[[1L]]
+  if (length(m) == 1L && m[1L] == -1L) {
+    0L
+  } else {
+    length(m)
+  }
+}
+
 join_site_match_stream <- function(stream) {
-  hits <- vapply(
+  counts <- vapply(
     RAW_JOIN_PATTERNS,
-    FUN = grepl,
-    FUN.VALUE = logical(1),
-    x = stream,
-    perl = TRUE
+    FUN = join_site_count_pattern,
+    FUN.VALUE = integer(1),
+    stream = stream
   )
-  names(RAW_JOIN_PATTERNS)[hits]
+  counts[counts > 0L]
 }
 
 join_site_scan_file <- function(path, rel_path = basename(path)) {
-  empty <- data.frame(
-    file = character(0),
-    fn = character(0),
-    matches = character(0),
-    stringsAsFactors = FALSE
-  )
+  empty <- join_site_empty_scan()
   exprs <- parse(path, keep.source = TRUE)
   if (length(exprs) == 0L) {
     return(empty)
@@ -63,8 +81,13 @@ join_site_scan_file <- function(path, rel_path = basename(path)) {
   }
   term$text[term$token == "STR_CONST"] <- "<STR>"
 
-  found_by_fn <- list()
+  found_matches <- list()
+  found_counts <- integer(0)
   for (i in seq_along(exprs)) {
+    fn <- join_site_top_level_name(exprs[[i]])
+    if (paste(rel_path, fn, sep = "::") %in% JOIN_SITE_EXEMPT_KEYS) {
+      next
+    }
     sr <- srcrefs[[i]]
     l1 <- sr[1L]
     c1 <- sr[2L]
@@ -73,18 +96,20 @@ join_site_scan_file <- function(path, rel_path = basename(path)) {
     in_expr <- (term$line1 > l1 | (term$line1 == l1 & term$col1 >= c1)) &
       (term$line2 < l2 | (term$line2 == l2 & term$col2 <= c2))
     stream <- paste(term$text[in_expr], collapse = " ")
-    hits <- join_site_match_stream(stream)
-    if (length(hits) > 0L) {
-      fn <- join_site_top_level_name(exprs[[i]])
-      found_by_fn[[fn]] <- unique(c(found_by_fn[[fn]], hits))
+    counts <- join_site_match_stream(stream)
+    total <- sum(counts)
+    if (total > 0L) {
+      found_matches[[fn]] <- unique(c(found_matches[[fn]], names(counts)))
+      prev <- if (fn %in% names(found_counts)) found_counts[[fn]] else 0L
+      found_counts[[fn]] <- prev + total
     }
   }
-  if (length(found_by_fn) == 0L) {
+  if (length(found_matches) == 0L) {
     return(empty)
   }
-  fns <- sort(names(found_by_fn), method = "radix")
+  fns <- sort(names(found_matches), method = "radix")
   matches <- vapply(
-    found_by_fn[fns],
+    found_matches[fns],
     FUN = paste,
     FUN.VALUE = character(1),
     collapse = ", "
@@ -92,6 +117,7 @@ join_site_scan_file <- function(path, rel_path = basename(path)) {
   data.frame(
     file = rep(rel_path, length(fns)),
     fn = fns,
+    count = unname(found_counts[fns]),
     matches = unname(matches),
     stringsAsFactors = FALSE
   )
@@ -103,12 +129,7 @@ join_site_scan_dir <- function(r_dir, prefix = "R") {
     method = "radix"
   )
   if (length(r_files) == 0L) {
-    return(data.frame(
-      file = character(0),
-      fn = character(0),
-      matches = character(0),
-      stringsAsFactors = FALSE
-    ))
+    return(join_site_empty_scan())
   }
   parts <- vector("list", length(r_files))
   for (i in seq_along(r_files)) {
@@ -132,35 +153,53 @@ join_site_read_allowlist <- function(path) {
     return(data.frame(
       file = character(0),
       fn = character(0),
+      count = integer(0),
       reason = character(0),
       stringsAsFactors = FALSE
     ))
   }
   parts <- strsplit(data_lines, split = "\t", fixed = TRUE)
   n_fields <- lengths(parts)
-  if (any(n_fields != 3L)) {
-    bad <- which(n_fields != 3L)
+  if (any(n_fields != 4L)) {
+    bad <- which(n_fields != 4L)
     rlang::abort(
       sprintf(
-        "Malformed allow-list row(s) in %s (expected 3 tab-separated columns): %s",
+        "Malformed allow-list row(s) in %s (expected 4 tab-separated columns): %s",
         path,
         paste(bad, collapse = ", ")
       ),
       class = "pknca_error_test_join_allowlist_format"
     )
   }
-  out <- data.frame(
-    file = trimws(vapply(parts, FUN = "[[", FUN.VALUE = character(1), 1L)),
-    fn = trimws(vapply(parts, FUN = "[[", FUN.VALUE = character(1), 2L)),
-    reason = trimws(vapply(parts, FUN = "[[", FUN.VALUE = character(1), 3L)),
-    stringsAsFactors = FALSE
-  )
-  if (any(!nzchar(out$file) | !nzchar(out$fn) | !nzchar(out$reason))) {
+  file_col <- trimws(vapply(parts, FUN = "[[", FUN.VALUE = character(1), 1L))
+  fn_col <- trimws(vapply(parts, FUN = "[[", FUN.VALUE = character(1), 2L))
+  count_raw <- trimws(vapply(parts, FUN = "[[", FUN.VALUE = character(1), 3L))
+  reason_col <- trimws(vapply(parts, FUN = "[[", FUN.VALUE = character(1), 4L))
+  if (any(!nzchar(file_col) | !nzchar(fn_col) | !nzchar(count_raw) | !nzchar(reason_col))) {
     rlang::abort(
       sprintf("Empty field(s) in join allow-list %s.", path),
       class = "pknca_error_test_join_allowlist_format"
     )
   }
+  count_col <- suppressWarnings(as.integer(count_raw))
+  bad_count <- !grepl("^[1-9][0-9]*$", count_raw) | is.na(count_col) | count_col < 1L
+  if (any(bad_count)) {
+    rlang::abort(
+      sprintf(
+        "Invalid site count in join allow-list %s on row(s): %s (expected a positive integer).",
+        path,
+        paste(which(bad_count), collapse = ", ")
+      ),
+      class = "pknca_error_test_join_allowlist_format"
+    )
+  }
+  out <- data.frame(
+    file = file_col,
+    fn = fn_col,
+    count = count_col,
+    reason = reason_col,
+    stringsAsFactors = FALSE
+  )
   keys <- join_site_key(out)
   if (anyDuplicated(keys) > 0L) {
     dups <- unique(keys[duplicated(keys)])
@@ -185,9 +224,10 @@ join_site_unlisted_message <- function(unlisted_df) {
     return("")
   }
   items <- sprintf(
-    "  - %s :: %s [%s]",
+    "  - %s :: %s (count: %d) [%s]",
     unlisted_df$file,
     unlisted_df$fn,
+    unlisted_df$count,
     unlisted_df$matches
   )
   paste(
@@ -199,6 +239,79 @@ join_site_unlisted_message <- function(unlisted_df) {
     ),
     collapse = "\n"
   )
+}
+
+join_site_count_mismatches <- function(scanned, allowlist) {
+  empty <- data.frame(
+    file = character(0),
+    fn = character(0),
+    expected_count = integer(0),
+    actual_count = integer(0),
+    matches = character(0),
+    stringsAsFactors = FALSE
+  )
+  scan_keys <- join_site_key(scanned)
+  allow_keys <- join_site_key(allowlist)
+  shared <- intersect(scan_keys, allow_keys)
+  if (length(shared) == 0L) {
+    return(empty)
+  }
+  s_idx <- match(shared, scan_keys)
+  a_idx <- match(shared, allow_keys)
+  diff_mask <- scanned$count[s_idx] != allowlist$count[a_idx]
+  if (!any(diff_mask)) {
+    return(empty)
+  }
+  s_bad <- s_idx[diff_mask]
+  a_bad <- a_idx[diff_mask]
+  data.frame(
+    file = scanned$file[s_bad],
+    fn = scanned$fn[s_bad],
+    expected_count = allowlist$count[a_bad],
+    actual_count = scanned$count[s_bad],
+    matches = scanned$matches[s_bad],
+    stringsAsFactors = FALSE
+  )
+}
+
+join_site_count_mismatch_message <- function(mismatch_df) {
+  if (nrow(mismatch_df) == 0L) {
+    return("")
+  }
+  items <- sprintf(
+    "  - %s :: %s (allow-list: %d, scanned: %d) [%s]",
+    mismatch_df$file,
+    mismatch_df$fn,
+    mismatch_df$expected_count,
+    mismatch_df$actual_count,
+    mismatch_df$matches
+  )
+  has_added <- any(mismatch_df$actual_count > mismatch_df$expected_count)
+  has_stale <- any(mismatch_df$actual_count < mismatch_df$expected_count)
+  guidance <- c(
+    "Raw join site count(s) in R/ do not match tests/testthat/fixtures/join-sites.txt.",
+    if (has_added) {
+      paste(
+        "For added site(s), use pknca_join_keyed() instead, or update the",
+        "count and reason in tests/testthat/fixtures/join-sites.txt."
+      )
+    },
+    if (has_stale) {
+      paste(
+        "For removed site(s), lower the stale count in",
+        "tests/testthat/fixtures/join-sites.txt."
+      )
+    },
+    items
+  )
+  paste(guidance, collapse = "\n")
+}
+
+join_site_scan_snippet <- function(code_lines, rel_path = "R/snippet.R") {
+  tmp_f <- tempfile(fileext = ".R")
+  on.exit(unlink(tmp_f), add = TRUE)
+  writeLines(code_lines, tmp_f)
+  join_site_scan_file(tmp_f, rel_path = rel_path)
 }
 
 join_site_count_unique_subjects <- function(df) {
@@ -728,12 +841,17 @@ test_that("join-site scanner handles degenerate files, comments, strings, multi-
   clean_f <- file.path(tmp_dir, "clean.R")
   writeLines(
     c(
-      "# merge(a, b) dplyr::left_join(a, b) intersect(names(a), names(b))",
-      "#' @details tidyr::crossing(a, b) dplyr::inner_join(a, b)",
+      "# merge(a, b) dplyr::cross_join(a, b) expand.grid(a, b) tidyr::expand_grid(a, b)",
+      "#' @details tidyr::crossing(a, b) semi_join(a, b) anti_join(a, b) right_join(a, b) nest_join(a, b)",
       "safe_fn <- function(x, y) {",
-      "  msg <- \"merge(x, y) dplyr::full_join(x, y)\"",
+      "  msg <- \"merge(x, y) dplyr::cross_join(x, y) expand.grid(x, y) expand_grid(x, y)\"",
       "  z <- my_merge(x, y)",
       "  w <- x$merge(y)",
+      "  u <- x$left_join(y)",
+      "  v <- x@right_join(y)",
+      "  g1 <- x$expand.grid(y)",
+      "  g2 <- x$expand_grid(y)",
+      "  g3 <- x$crossing(y)",
       "  pknca_join_keyed(x, y, by = \"id\")",
       "}"
     ),
@@ -746,8 +864,8 @@ test_that("join-site scanner handles degenerate files, comments, strings, multi-
   dir.create(empty_dir)
   expect_identical(nrow(join_site_scan_dir(empty_dir)), 0L)
 
-  # Detects all six raw join patterns (including multi-line calls, base::merge,
-  # and top-level calls) by enclosing function
+  # Detects raw join patterns (including multi-line calls, base::merge,
+  # and top-level calls) by enclosing function with exact per-function counts
   raw_f <- file.path(tmp_dir, "raw.R")
   writeLines(
     c(
@@ -772,61 +890,209 @@ test_that("join-site scanner handles degenerate files, comments, strings, multi-
     scanned$fn,
     c("<top-level>", "f_base_merge", "f_cross", "f_full", "f_inner", "f_int", "f_left", "f_merge")
   )
+  expect_identical(scanned$count, rep(1L, 8L))
   expect_identical(
     scanned$matches,
     c(
       "merge(",
       "merge(",
-      "tidyr::crossing(",
-      "dplyr::full_join(",
-      "dplyr::inner_join(",
+      "crossing(",
+      "*_join(",
+      "*_join(",
       "intersect(names(",
-      "dplyr::left_join(",
+      "*_join(",
       "merge("
     )
   )
 
-  # Shifting line numbers inside the same function yields identical (file, fn) keys
+  # Shifting line numbers inside the same function yields identical (file, fn, count) rows
   raw_shifted <- file.path(tmp_dir, "raw_shifted.R")
   writeLines(c("", "", "# padding", "", readLines(raw_f)), raw_shifted)
   scanned_shifted <- join_site_scan_file(raw_shifted, "R/raw.R")
   expect_identical(scanned_shifted, scanned)
 
-  # Unlisted failure message names the site and directs the author to pknca_join_keyed()
+  # Unlisted failure message names the site, count, and directs to pknca_join_keyed()
   msg <- join_site_unlisted_message(scanned[scanned$fn == "f_cross", , drop = FALSE])
   expect_true(grepl("R/raw.R :: f_cross", msg, fixed = TRUE))
-  expect_true(grepl("tidyr::crossing(", msg, fixed = TRUE))
+  expect_true(grepl("count: 1", msg, fixed = TRUE))
+  expect_true(grepl("crossing(", msg, fixed = TRUE))
   expect_true(grepl("pknca_join_keyed()", msg, fixed = TRUE))
   expect_identical(join_site_unlisted_message(scanned[0, , drop = FALSE]), "")
 
-  # Allow-list reader validates column count, non-empty fields, and duplicate keys
+  # Allow-list reader validates column count, count integers, non-empty fields, and duplicates
   empty_allow <- file.path(tmp_dir, "empty_allow.txt")
   writeLines(c("# comment only", ""), empty_allow)
-  expect_identical(nrow(join_site_read_allowlist(empty_allow)), 0L)
+  empty_al <- join_site_read_allowlist(empty_allow)
+  expect_identical(nrow(empty_al), 0L)
+  expect_identical(names(empty_al), c("file", "fn", "count", "reason"))
+
+  valid_allow <- file.path(tmp_dir, "valid_allow.txt")
+  writeLines("R/a.R\tfn_a\t2\tTwo justified sites", valid_allow)
+  parsed_al <- join_site_read_allowlist(valid_allow)
+  expect_identical(parsed_al$file, "R/a.R")
+  expect_identical(parsed_al$fn, "fn_a")
+  expect_identical(parsed_al$count, 2L)
+  expect_identical(parsed_al$reason, "Two justified sites")
 
   bad_cols <- file.path(tmp_dir, "bad_cols.txt")
-  writeLines("R/a.R\tfn_only_two_cols", bad_cols)
+  writeLines("R/a.R\tfn_only_three_cols\treason", bad_cols)
   expect_error(
     join_site_read_allowlist(bad_cols),
     class = "pknca_error_test_join_allowlist_format"
   )
 
   bad_empty <- file.path(tmp_dir, "bad_empty.txt")
-  writeLines("R/a.R\tfn\t   ", bad_empty)
+  writeLines("R/a.R\tfn\t1\t   ", bad_empty)
   expect_error(
     join_site_read_allowlist(bad_empty),
     class = "pknca_error_test_join_allowlist_format"
   )
 
+  bad_counts <- c("0", "-1", "1.5", "two", "01")
+  for (bc in bad_counts) {
+    bad_cnt_f <- file.path(tmp_dir, paste0("bad_cnt_", bc, ".txt"))
+    writeLines(sprintf("R/a.R\tfn\t%s\treason", bc), bad_cnt_f)
+    expect_error(
+      join_site_read_allowlist(bad_cnt_f),
+      class = "pknca_error_test_join_allowlist_format"
+    )
+  }
+
   bad_dup <- file.path(tmp_dir, "bad_dup.txt")
   writeLines(
-    c("R/a.R\tfn\treason one", "R/a.R\tfn\treason two"),
+    c("R/a.R\tfn\t1\treason one", "R/a.R\tfn\t2\treason two"),
     bad_dup
   )
   expect_error(
     join_site_read_allowlist(bad_dup),
     class = "pknca_error_test_join_allowlist_duplicate"
   )
+})
+
+test_that("join-site scanner matches each *_join, cross_join, expand.grid, expand_grid, and crossing pattern once", {
+  cases <- list(
+    list(code = "fn <- function(a, b) dplyr::cross_join(a, b)", match = "*_join("),
+    list(code = "fn <- function(a, b) cross_join(a, b)", match = "*_join("),
+    list(code = "fn <- function(a, b) dplyr::semi_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) semi_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) dplyr::anti_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) anti_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) dplyr::right_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) right_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) dplyr::nest_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) nest_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) left_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) inner_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) full_join(a, b, by = \"id\")", match = "*_join("),
+    list(code = "fn <- function(a, b) otherpkg::custom_join(a, b)", match = "*_join("),
+    list(code = "fn <- function(a, b) custom_join(a, b)", match = "*_join("),
+    list(code = "fn <- function(a, b) expand.grid(a = a, b = b)", match = "expand.grid("),
+    list(code = "fn <- function(a, b) base::expand.grid(a = a, b = b)", match = "expand.grid("),
+    list(code = "fn <- function(a, b) tidyr::expand_grid(a = a, b = b)", match = "expand_grid("),
+    list(code = "fn <- function(a, b) expand_grid(a = a, b = b)", match = "expand_grid("),
+    list(code = "fn <- function(a, b) crossing(a = a, b = b)", match = "crossing("),
+    list(code = "fn <- function(a, b) tidyr::crossing(a = a, b = b)", match = "crossing(")
+  )
+  for (case in cases) {
+    res <- join_site_scan_snippet(case$code)
+    expect_identical(nrow(res), 1L, info = case$code)
+    expect_identical(res$fn, "fn", info = case$code)
+    expect_identical(res$count, 1L, info = case$code)
+    expect_identical(res$matches, case$match, info = case$code)
+  }
+})
+
+test_that("join-site scanner exempts pknca_join_keyed() and join_rows_by_value() only in R/join-helpers.R", {
+  exempt_only <- join_site_scan_snippet(
+    c(
+      "pknca_join_keyed <- function(x, y, by) dplyr::left_join(x, y, by = by)",
+      "join_rows_by_value <- function(x, y, by) dplyr::semi_join(x, y, by = by)"
+    ),
+    rel_path = "R/join-helpers.R"
+  )
+  expect_identical(nrow(exempt_only), 0L)
+
+  # Other functions in R/join-helpers.R are still scanned
+  mixed_helpers <- join_site_scan_snippet(
+    c(
+      "pknca_join_keyed <- function(x, y, by) dplyr::left_join(x, y, by = by)",
+      "join_rows_by_value <- function(x, y, by) dplyr::semi_join(x, y, by = by)",
+      "other_helper <- function(x, y, by) dplyr::right_join(x, y, by = by)"
+    ),
+    rel_path = "R/join-helpers.R"
+  )
+  expect_identical(mixed_helpers$fn, "other_helper")
+  expect_identical(mixed_helpers$count, 1L)
+
+  # Same function names outside R/join-helpers.R are not exempted
+  other_file <- join_site_scan_snippet(
+    c(
+      "pknca_join_keyed <- function(x, y, by) dplyr::left_join(x, y, by = by)",
+      "join_rows_by_value <- function(x, y, by) dplyr::semi_join(x, y, by = by)"
+    ),
+    rel_path = "R/other.R"
+  )
+  expect_identical(other_file$fn, c("join_rows_by_value", "pknca_join_keyed"))
+  expect_identical(other_file$count, c(1L, 1L))
+})
+
+test_that("join-site scanner counts multiple sites per function and detects added or removed sites", {
+  multi <- join_site_scan_snippet(
+    c(
+      "f_two_same <- function(a, b, c) {",
+      "  x <- dplyr::left_join(a, b, by = \"id\")",
+      "  dplyr::left_join(x, c, by = \"id\")",
+      "}",
+      "f_nested_merge <- function(a, b, c) merge(merge(a, b), c)",
+      "f_mixed <- function(a, b) {",
+      "  cols <- intersect(names(a), names(b))",
+      "  dplyr::cross_join(a, b)",
+      "}",
+      "left_join(a, b)",
+      "right_join(a, b)"
+    ),
+    rel_path = "R/multi.R"
+  )
+  expect_identical(
+    multi$fn,
+    c("<top-level>", "f_mixed", "f_nested_merge", "f_two_same")
+  )
+  expect_identical(multi$count, c(2L, 2L, 2L, 2L))
+
+  allow_exact <- data.frame(
+    file = rep("R/multi.R", 4L),
+    fn = c("<top-level>", "f_mixed", "f_nested_merge", "f_two_same"),
+    count = c(2L, 2L, 2L, 2L),
+    reason = rep("test", 4L),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(nrow(join_site_count_mismatches(multi, allow_exact)), 0L)
+  expect_identical(
+    join_site_count_mismatch_message(join_site_count_mismatches(multi, allow_exact)),
+    ""
+  )
+
+  # Second join added to a listed function (allow-list says 1, scanned finds 2)
+  allow_too_low <- allow_exact
+  allow_too_low$count[allow_too_low$fn == "f_two_same"] <- 1L
+  mm_added <- join_site_count_mismatches(multi, allow_too_low)
+  expect_identical(mm_added$fn, "f_two_same")
+  expect_identical(mm_added$expected_count, 1L)
+  expect_identical(mm_added$actual_count, 2L)
+  msg_added <- join_site_count_mismatch_message(mm_added)
+  expect_true(grepl("allow-list: 1, scanned: 2", msg_added, fixed = TRUE))
+  expect_true(grepl("pknca_join_keyed()", msg_added, fixed = TRUE))
+
+  # Site removed from a listed function (allow-list says 3, scanned finds 2)
+  allow_too_high <- allow_exact
+  allow_too_high$count[allow_too_high$fn == "f_mixed"] <- 3L
+  mm_stale <- join_site_count_mismatches(multi, allow_too_high)
+  expect_identical(mm_stale$fn, "f_mixed")
+  expect_identical(mm_stale$expected_count, 3L)
+  expect_identical(mm_stale$actual_count, 2L)
+  msg_stale <- join_site_count_mismatch_message(mm_stale)
+  expect_true(grepl("allow-list: 3, scanned: 2", msg_stale, fixed = TRUE))
+  expect_true(grepl("stale count", msg_stale, fixed = TRUE))
 })
 
 test_that("R/ has no unlisted raw join sites outside tests/testthat/fixtures/join-sites.txt", {
@@ -864,5 +1130,12 @@ test_that("R/ has no unlisted raw join sites outside tests/testthat/fixtures/joi
       ),
       collapse = "\n"
     )
+  )
+
+  mismatches <- join_site_count_mismatches(scanned = scanned, allowlist = allowlist)
+  expect_identical(
+    nrow(mismatches),
+    0L,
+    info = join_site_count_mismatch_message(mismatches)
   )
 })
