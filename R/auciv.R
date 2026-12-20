@@ -749,16 +749,19 @@ add.interval.col(
 #'   (as on an all-zero profile), `0` is returned because nothing was
 #'   back-extrapolated.
 #'
+#'   In [pk.nca()] with interval tables built by [pknca_interval_table()] (the
+#'   default intervals of [PKNCAdata()] and [choose.auc.intervals()]),
+#'   `aucivpbext.*` parameters are excluded from imputation and placed on an
+#'   `impute = NA` row, so they never see an imputed concentration at time 0.
+#'
 #'   When `auciv` is less than `auc` by more than `sqrt(.Machine$double.eps)`
-#'   times the larger of the two, the concentration at the dose time (measured,
-#'   or imputed for the interval) is above the C0 that `auciv` used, and the
-#'   result is `NA` with that reason and a `pknca_warning_auciv_pbext_negative`
-#'   warning; within the tolerance, the result is 0.  In [pk.nca()] a
-#'   concentration at the dose time is above C0 only when it was imputed (such
-#'   as a predose concentration that `"start_predose"` carried to the dose time
-#'   above the back-extrapolated C0):  a measured one is C0 when it is above
-#'   the next concentration (see [pk.calc.c0()]), and is at or below C0
-#'   otherwise.
+#'   times the larger of the two, the concentration at the dose time is above
+#'   the C0 that `auciv` used, and the result is `NA` with that reason and a
+#'   `pknca_warning_auciv_pbext_negative` warning; within the tolerance, the
+#'   result is 0.  This path can be reached in direct calls (or on a manually
+#'   imputed interval row where a carried-forward predose concentration exceeds
+#'   C0):  a measured concentration at the dose time is C0 when it is above the
+#'   next concentration (see [pk.calc.c0()]), and is at or below C0 otherwise.
 #' @param auc The AUC calculated without C0 back-extrapolation 
 #' @param auciv The AUC calculated using `c0`
 #' @returns `pk.calc.auciv_pbext`: The AUC percent back-extrapolated

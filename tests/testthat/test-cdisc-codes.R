@@ -132,7 +132,10 @@ test_that("out_format = 'cdisc' maps default IV bolus parameters to plain CDISC 
   d_dose <- data.frame(id = 1, time = 0, dose = 100)
   o_conc <- PKNCAconc(d_conc, conc ~ time | id)
   o_dose <- PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0)
-  o_res <- pk.nca(PKNCAdata(o_conc, o_dose))
+  expect_warning(
+    o_res <- pk.nca(PKNCAdata(o_conc, o_dose)),
+    class = "pknca_warning_auc_before_first"
+  )
   cdisc_req <- as.data.frame(o_res, filter_requested = TRUE, out_format = "cdisc")
 
   idx <- match(

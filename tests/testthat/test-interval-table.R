@@ -26,15 +26,15 @@ test_that("single dose, extravascular", {
   expect_equal(ret$impute, "start_predose_conc0")
 })
 
-test_that("single dose, IV bolus, uses the C0-back-extrapolated family and splits c0 out of the imputation", {
+test_that("single dose, IV bolus, uses the C0-back-extrapolated family and splits c0 and aucivpbext out of the imputation", {
   ret <- pknca_interval_table(0, 24, dosing = "single", route = "iv_bolus")
   expect_equal(nrow(ret), 2L)
-  # IV bolus uses the C0-back-extrapolated AUC and clearance family; c0 is
-  # calculated from the unimputed data on its own row
-  expect_equal(params_of(ret, 1), "c0")
+  # IV bolus uses the C0-back-extrapolated AUC and clearance family; c0 and
+  # aucivpbext.inf.obs are calculated from the unimputed data on their own row
+  expect_equal(params_of(ret, 1), c("aucivpbext.inf.obs", "c0"))
   expect_equal(
     params_of(ret, 2),
-    sort(c("aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs",
+    sort(c("aucivlast", "aucivinf.obs", "aucivpext.inf.obs",
            "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"))
   )
   expect_equal(ret$impute, c(NA_character_, "start_predose_conc0"))
@@ -169,10 +169,16 @@ test_that("each dosing pattern gives its common parameters and imputation on eac
       ret <- pknca_interval_table(0, 24, dosing = dosing, route = route)
       expected_base <- if (route == "iv_bolus") by_dosing[[dosing]]$iv_bolus else by_dosing[[dosing]]$plain
       expect_equal(params_of_all(ret), sort(c(expected_base, by_route[[route]])), info = info)
-      # c0 is back-extrapolated from post-dose samples, never calculated from an
-      # imputed start concentration
+      # c0 and aucivpbext.* are never calculated from an imputed start
+      # concentration
       if (route == "iv_bolus") {
-        expect_equal(params_of(ret[ret$c0 %in% TRUE, ]), "c0", info = info)
+        expected_unimputed <-
+          if (identical(dosing, "single")) {
+            c("aucivpbext.inf.obs", "c0")
+          } else {
+            "c0"
+          }
+        expect_equal(params_of(ret[ret$c0 %in% TRUE, ]), expected_unimputed, info = info)
         expect_equal(ret$impute[ret$c0 %in% TRUE], NA_character_, info = info)
         expect_equal(nrow(ret), 2L, info = info)
       } else {
@@ -1056,13 +1062,15 @@ test_that("a parameter included by name but dropped at an infinite end is said t
 
 test_that("a chain of imputation methods excludes what any of its methods excludes", {
   c0_only_set <- c("c0", "ratio.c0", "mr.c0")
-  start_cmin_set <- c("count.conc.measured", "tfirst", "cmin", "tmin", c0_only_set)
-  # Every non-empty imputation method excludes c0 and every c0-only parameter
-  expect_equal(impute_exclusions("start_predose"), c("count.conc.measured", c0_only_set))
-  expect_equal(impute_exclusions("start_predose_conc0"), c("count.conc.measured", c0_only_set))
-  expect_equal(impute_exclusions("start_conc0"), c("count.conc.measured", c0_only_set))
+  pbext_set <- auciv_pbext_params()
+  always_excluded <- c(c0_only_set, pbext_set)
+  start_cmin_set <- c("count.conc.measured", "tfirst", "cmin", "tmin", always_excluded)
+  # Every non-empty imputation method excludes c0-only and aucivpbext.* parameters
+  expect_equal(impute_exclusions("start_predose"), c("count.conc.measured", always_excluded))
+  expect_equal(impute_exclusions("start_predose_conc0"), c("count.conc.measured", always_excluded))
+  expect_equal(impute_exclusions("start_conc0"), c("count.conc.measured", always_excluded))
   expect_equal(impute_exclusions("start_cmin"), start_cmin_set)
-  expect_equal(impute_exclusions("end_conc_drop"), c("ctrough", c0_only_set))
+  expect_equal(impute_exclusions("end_conc_drop"), c("ctrough", always_excluded))
   expect_equal(impute_exclusions(NA_character_), character(0))
   expect_equal(impute_exclusions(""), character(0))
   expect_equal(impute_exclusions(NA_character_, route = "iv_bolus"), character(0))
@@ -1082,11 +1090,12 @@ test_that("a chain of imputation methods excludes what any of its methods exclud
   )
   expect_setequal(
     impute_exclusions("start_predose,end_conc_drop"),
-    c("count.conc.measured", "ctrough", c0_only_set)
+    c("count.conc.measured", "ctrough", always_excluded)
   )
-  # An unknown method excludes only the c0-only parameters here, and the chain
-  # is refused where every method is checked, as an unknown single method is
-  expect_equal(impute_exclusions("start_misspelled"), c0_only_set)
+  # An unknown method excludes only the always-excluded parameters here, and
+  # the chain is refused where every method is checked, as an unknown single
+  # method is
+  expect_equal(impute_exclusions("start_misspelled"), always_excluded)
   expect_setequal(impute_exclusions("start_cmin,start_misspelled"), start_cmin_set)
   expect_error(assert_impute_method("start_misspelled"), class = "pknca_error_impute_funs_not_found")
   expect_error(assert_impute_method("start_cmin,start_misspelled"), class = "pknca_error_impute_funs_not_found")
@@ -1210,7 +1219,10 @@ test_that("IV bolus c0 is back-extrapolated rather than imputed at steady state 
   # computed unimputed as a dependency of aucivlast/aucivinf.obs on the imputed
   # row
   iv_single <- pknca_interval_table(0, 8, dosing = "single", route = "iv_bolus")
-  o_res_single <- pk.nca(PKNCAdata(o_conc_ss, o_dose, intervals = iv_single))
+  expect_warning(
+    o_res_single <- pk.nca(PKNCAdata(o_conc_ss, o_dose, intervals = iv_single)),
+    class = "pknca_warning_auc_before_first"
+  )
   res_single_req <- as.data.frame(o_res_single, filter_requested = TRUE)
   c0_single <- res_single_req[res_single_req$PPTESTCD == "c0", ]
   expect_equal(c0_single$PPORRES, expected_c0)
@@ -1262,13 +1274,19 @@ test_that("IV bolus default pk.nca() uses C0-back-extrapolated AUC and CL while 
   expect_true(all(c("aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs", "c0") %in% bolus_params))
   expect_false(any(c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs") %in% bolus_params))
 
-  o_res_bolus <- pk.nca(dat_bolus)
+  expect_warning(
+    o_res_bolus <- pk.nca(dat_bolus),
+    class = "pknca_warning_auc_before_first"
+  )
   res_bolus <- as.data.frame(o_res_bolus)
   res_bolus_req <- as.data.frame(o_res_bolus, filter_requested = TRUE)
   expect_false("aucpext.inf.obs" %in% res_bolus$PPTESTCD)
   expect_false(any(c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs") %in% res_bolus_req$PPTESTCD))
   val_bolus <- stats::setNames(res_bolus_req$PPORRES, res_bolus_req$PPTESTCD)
-  lambda_z_bolus <- res_bolus$PPORRES[res_bolus$PPTESTCD == "lambda.z"]
+  lambda_z_bolus <- res_bolus$PPORRES[
+    res_bolus$PPTESTCD == "lambda.z" & !is.na(res_bolus$impute)
+  ]
+  expect_true(is.na(val_bolus[["aucivpbext.inf.obs"]]))
 
   # Exact expected value: log-linear back-extrapolated C0 segment [0, 0.25] plus
   # lin-up/log-down trapezoids over the observed samples [0.25, 8]
@@ -1371,14 +1389,22 @@ test_that("sparse IV bolus intervals with start_conc0 calculate C0-back-extrapol
     ignore_attr = "row.names"
   )
   expect_equal(dat_sp$intervals$impute, c(NA_character_, "start_conc0"))
-  res_sp <- as.data.frame(suppressMessages(pk.nca(dat_sp)))
+  expect_warning(
+    res_sp <- as.data.frame(suppressMessages(pk.nca(dat_sp))),
+    class = "pknca_warning_auc_before_first"
+  )
   val_sp <- stats::setNames(res_sp$PPORRES, res_sp$PPTESTCD)
   expect_equal(val_sp[["c0"]], 100, tolerance = 1e-6)
   expect_false(is.na(val_sp[["aucivlast"]]))
   expect_false(is.na(val_sp[["aucivlast_se"]]))
   expect_false(is.na(val_sp[["aucivinf.obs"]]))
   expect_false(is.na(val_sp[["aucivinf.obs_se"]]))
-  expect_false(is.na(val_sp[["aucivpbext.inf.obs"]]))
+  expect_true(is.na(val_sp[["aucivpbext.inf.obs"]]))
+  expect_true(grepl(
+    "Percent back-extrapolated requires a measured concentration at time 0",
+    res_sp$exclude[res_sp$PPTESTCD == "aucivpbext.inf.obs"],
+    fixed = TRUE
+  ))
   expect_equal(
     val_sp[["aucivpext.inf.obs"]],
     100 * (1 - val_sp[["aucivlast"]] / val_sp[["aucivinf.obs"]]),
@@ -1567,11 +1593,11 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   expect_equal(tbl$start, c(0, 0))
   expect_equal(tbl$end, c(24, 24))
   expect_equal(tbl$impute, c(NA_character_, "start_predose_conc0"))
-  expect_equal(params_of(tbl, 1), c("c0", "mr.c0", "ratio.c0"))
+  expect_equal(params_of(tbl, 1), c("aucivpbext.inf.obs", "c0", "mr.c0", "ratio.c0"))
   expect_equal(
     params_of(tbl, 2),
     sort(c(
-      "aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs",
+      "aucivlast", "aucivinf.obs", "aucivpext.inf.obs",
       "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"
     ))
   )
@@ -1600,7 +1626,13 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
     )
     expect_equal(nrow(ret_d), 2L, info = dosing)
     expect_true(is.na(ret_d$impute[1]), info = dosing)
-    expect_equal(params_of(ret_d, 1), c("c0", "mr.c0", "ratio.c0"), info = dosing)
+    expected_row1 <-
+      if (identical(dosing, "single")) {
+        c("aucivpbext.inf.obs", "c0", "mr.c0", "ratio.c0")
+      } else {
+        c("c0", "mr.c0", "ratio.c0")
+      }
+    expect_equal(params_of(ret_d, 1), expected_row1, info = dosing)
     expect_equal(
       intersect(params_of(ret_d, 2), c("c0", "mr.c0", "ratio.c0")),
       character(0),
@@ -1682,7 +1714,10 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   expect_equal(tbl_custom_bolus$impute, c(NA_character_, "start_predose_conc0"))
   expect_equal(
     params_of(tbl_custom_bolus, 1),
-    sort(c("c0", "pknca_test_c0_only_tbl", "pknca_test_c0_route_tbl"))
+    sort(c(
+      "aucivpbext.inf.obs", "c0",
+      "pknca_test_c0_only_tbl", "pknca_test_c0_route_tbl"
+    ))
   )
 
   tbl_custom_inf <- pknca_interval_table(
@@ -1694,4 +1729,163 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   expect_equal(nrow(tbl_custom_inf), 1L)
   expect_equal(tbl_custom_inf$impute, "start_predose_conc0")
   expect_true("pknca_test_c0_route_tbl" %in% params_of(tbl_custom_inf, 1))
+})
+
+test_that("auciv_pbext_params() reads pk.calc.auciv_pbext parameters from the registry", {
+  expect_equal(auciv_pbext_params(list()), character(0))
+  expect_equal(auciv_pbext_params(get.interval.cols()["cmax"]), character(0))
+  expect_setequal(
+    auciv_pbext_params(),
+    c(
+      "aucivpbext.last", "aucivpbext.all",
+      "aucivpbext.int.last", "aucivpbext.int.all",
+      "aucivpbext.inf.obs", "aucivpbext.inf.pred",
+      "aucivpbextlast", "aucivpbextall",
+      "aucivpbextint.last", "aucivpbextint.all",
+      "aucivpbextinf.obs", "aucivpbextinf.pred"
+    )
+  )
+
+  local_interval_cols()
+  add.interval.col(
+    "pknca_test_pbext_custom",
+    FUN = "pk.calc.auciv_pbext",
+    values = c(FALSE, TRUE),
+    unit_type = "%",
+    pretty_name = "Custom pbext",
+    desc = "Custom percent back-extrapolated",
+    depends = c("auclast", "aucivlast"),
+    formalsmap = list(auc = "auclast", auciv = "aucivlast"),
+    selection = list(concept = "auc_extrapolation")
+  )
+  expect_true("pknca_test_pbext_custom" %in% auciv_pbext_params())
+  tbl_custom <- pknca_interval_table(
+    0, 24,
+    dosing = "single",
+    route = "iv_bolus",
+    include = "pknca_test_pbext_custom"
+  )
+  expect_true("pknca_test_pbext_custom" %in% params_of(tbl_custom, 1))
+  expect_true(is.na(tbl_custom$impute[1]))
+  expect_false("pknca_test_pbext_custom" %in% params_of(tbl_custom, 2))
+})
+
+test_that("pknca_interval_table() places every aucivpbext.* on impute = NA and pk.nca() sees only measured t = 0", {
+  # Every aucivpbext.* sits on the impute = NA row across bases and dosings
+  tbl_single_last_obs <- pknca_interval_table(
+    0, 24, dosing = "single", route = "iv_bolus", tier = "all"
+  )
+  expect_equal(tbl_single_last_obs$impute, c(NA_character_, "start_predose_conc0"))
+  expect_true(all(c("aucivpbext.last", "aucivpbext.inf.obs") %in% params_of(tbl_single_last_obs, 1)))
+  expect_false(any(c("aucivpbext.last", "aucivpbext.inf.obs") %in% params_of(tbl_single_last_obs, 2)))
+
+  tbl_single_all_pred <- pknca_interval_table(
+    0, 24, dosing = "single", route = "iv_bolus", tier = "all",
+    auc_type = "all", clast_type = "pred"
+  )
+  expect_equal(tbl_single_all_pred$impute, c(NA_character_, "start_predose_conc0"))
+  expect_true(all(c("aucivpbext.all", "aucivpbext.inf.pred") %in% params_of(tbl_single_all_pred, 1)))
+  expect_false(any(c("aucivpbext.all", "aucivpbext.inf.pred") %in% params_of(tbl_single_all_pred, 2)))
+
+  tbl_ss_last <- pknca_interval_table(
+    0, 24, dosing = "steady_state", route = "iv_bolus", tier = "all"
+  )
+  expect_setequal(tbl_ss_last$impute, c(NA_character_, "start_predose"))
+  ss_last_na <- which(is.na(tbl_ss_last$impute))
+  ss_last_imp <- which(!is.na(tbl_ss_last$impute))
+  expect_true("aucivpbext.int.last" %in% params_of(tbl_ss_last, ss_last_na))
+  expect_false("aucivpbext.int.last" %in% params_of(tbl_ss_last, ss_last_imp))
+
+  tbl_ss_all <- pknca_interval_table(
+    0, 24, dosing = "steady_state", route = "iv_bolus", tier = "all",
+    auc_type = "all"
+  )
+  expect_setequal(tbl_ss_all$impute, c(NA_character_, "start_predose"))
+  ss_all_na <- which(is.na(tbl_ss_all$impute))
+  ss_all_imp <- which(!is.na(tbl_ss_all$impute))
+  expect_true("aucivpbext.int.all" %in% params_of(tbl_ss_all, ss_all_na))
+  expect_false("aucivpbext.int.all" %in% params_of(tbl_ss_all, ss_all_imp))
+
+  # 1-compartment IV bolus: D = 100, V = 10, k = 0.2 -> C(t) = 10 * exp(-0.2*t)
+  dose_amt <- 100
+  vol <- 10
+  ke <- 0.2
+  times <- c(0.25, 0.5, 1, 2, 4, 6, 8, 12, 16, 24, 36)
+  concs <- (dose_amt / vol) * exp(-ke * times)
+  o_dose <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = dose_amt),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+
+  # Without a t = 0 sample, default intervals put aucivpbext.inf.obs on the
+  # impute = NA row so pk.nca() returns NA with the missing-t0 reason
+  o_conc_no_t0 <- PKNCAconc(
+    data.frame(id = 1, time = times, conc = concs),
+    conc ~ time | id
+  )
+  o_data_no_t0 <- PKNCAdata(o_conc_no_t0, o_dose)
+  expect_equal(o_data_no_t0$intervals$impute, c(NA_character_, "start_predose_conc0"))
+  expect_equal(o_data_no_t0$intervals$aucivpbext.inf.obs, c(TRUE, FALSE))
+
+  expect_warning(
+    o_res_no_t0 <- pk.nca(o_data_no_t0),
+    class = "pknca_warning_auc_before_first"
+  )
+  df_no_t0 <- as.data.frame(o_res_no_t0, filter_requested = TRUE)
+  row_pbext_no_t0 <- df_no_t0[df_no_t0$PPTESTCD == "aucivpbext.inf.obs", , drop = FALSE]
+  expect_equal(nrow(row_pbext_no_t0), 1L)
+  expect_true(is.na(row_pbext_no_t0$impute))
+  expect_true(is.na(row_pbext_no_t0$PPORRES))
+  expect_equal(
+    row_pbext_no_t0$exclude,
+    paste(
+      "Requesting an AUC range starting (0) before the first measurement (0.25) is not allowed",
+      "Percent back-extrapolated requires a measured concentration at time 0",
+      sep = "; "
+    )
+  )
+  # The imputed row still computes aucivinf.obs = D / (V * k) = 50 and CL = 2
+  expect_equal(
+    df_no_t0$PPORRES[df_no_t0$PPTESTCD == "aucivinf.obs"],
+    50,
+    tolerance = 1e-10
+  )
+  expect_equal(
+    df_no_t0$PPORRES[df_no_t0$PPTESTCD == "cl.iv.inf.obs"],
+    2,
+    tolerance = 1e-10
+  )
+
+  # With a measured t = 0 sample C(0) = 10 (> C(0.25)): c0 = 10, so
+  # aucinf.obs == aucivinf.obs == 50 and aucivpbext.inf.obs == 0
+  o_conc_t0_10 <- PKNCAconc(
+    data.frame(id = 1, time = c(0, times), conc = c(10, concs)),
+    conc ~ time | id
+  )
+  o_res_t0_10 <- expect_no_warning(pk.nca(PKNCAdata(o_conc_t0_10, o_dose)))
+  df_t0_10 <- as.data.frame(o_res_t0_10, filter_requested = TRUE)
+  row_pbext_10 <- df_t0_10[df_t0_10$PPTESTCD == "aucivpbext.inf.obs", , drop = FALSE]
+  expect_equal(nrow(row_pbext_10), 1L)
+  expect_true(is.na(row_pbext_10$impute))
+  expect_equal(row_pbext_10$PPORRES, 0, tolerance = 1e-12)
+  expect_true(is.na(row_pbext_10$exclude))
+
+  # With a measured t = 0 sample C(0) = 0 (<= C(0.25)): c0 is back-extrapolated
+  # as 10 (aucivinf.obs = 50), while aucinf.obs integrates [0, 0.25] linearly
+  # from 0 to C(0.25) = 10 * exp(-0.05) plus the exact [0.25, Inf) tail
+  # 50 * exp(-0.05), giving 100 * (1 - 1.025 * exp(-0.05))
+  o_conc_t0_0 <- PKNCAconc(
+    data.frame(id = 1, time = c(0, times), conc = c(0, concs)),
+    conc ~ time | id
+  )
+  o_res_t0_0 <- expect_no_warning(pk.nca(PKNCAdata(o_conc_t0_0, o_dose)))
+  df_t0_0 <- as.data.frame(o_res_t0_0, filter_requested = TRUE)
+  row_pbext_0 <- df_t0_0[df_t0_0$PPTESTCD == "aucivpbext.inf.obs", , drop = FALSE]
+  expected_pbext_0 <- 100 * (1 - (0.5 * 0.25 * 10 * exp(-0.05) + 50 * exp(-0.05)) / 50)
+  expect_equal(nrow(row_pbext_0), 1L)
+  expect_true(is.na(row_pbext_0$impute))
+  expect_equal(row_pbext_0$PPORRES, expected_pbext_0, tolerance = 1e-10)
+  expect_true(is.na(row_pbext_0$exclude))
 })

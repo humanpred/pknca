@@ -142,16 +142,19 @@ for the \code{aucint} family, already extrapolates back to time 0 with
 (as on an all-zero profile), \code{0} is returned because nothing was
 back-extrapolated.
 
+In \code{\link[=pk.nca]{pk.nca()}} with interval tables built by \code{\link[=pknca_interval_table]{pknca_interval_table()}} (the
+default intervals of \code{\link[=PKNCAdata]{PKNCAdata()}} and \code{\link[=choose.auc.intervals]{choose.auc.intervals()}}),
+\verb{aucivpbext.*} parameters are excluded from imputation and placed on an
+\code{impute = NA} row, so they never see an imputed concentration at time 0.
+
 When \code{auciv} is less than \code{auc} by more than \code{sqrt(.Machine$double.eps)}
-times the larger of the two, the concentration at the dose time (measured,
-or imputed for the interval) is above the C0 that \code{auciv} used, and the
-result is \code{NA} with that reason and a \code{pknca_warning_auciv_pbext_negative}
-warning; within the tolerance, the result is 0.  In \code{\link[=pk.nca]{pk.nca()}} a
-concentration at the dose time is above C0 only when it was imputed (such
-as a predose concentration that \code{"start_predose"} carried to the dose time
-above the back-extrapolated C0):  a measured one is C0 when it is above
-the next concentration (see \code{\link[=pk.calc.c0]{pk.calc.c0()}}), and is at or below C0
-otherwise.
+times the larger of the two, the concentration at the dose time is above
+the C0 that \code{auciv} used, and the result is \code{NA} with that reason and a
+\code{pknca_warning_auciv_pbext_negative} warning; within the tolerance, the
+result is 0.  This path can be reached in direct calls (or on a manually
+imputed interval row where a carried-forward predose concentration exceeds
+C0):  a measured concentration at the dose time is C0 when it is above the
+next concentration (see \code{\link[=pk.calc.c0]{pk.calc.c0()}}), and is at or below C0 otherwise.
 }
 \section{Functions}{
 \itemize{
