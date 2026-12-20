@@ -1,47 +1,51 @@
 # Explicit allow-list of raw join and name-intersection sites in R/.
-# Format: tab-separated columns: file<TAB>function<TAB>reason
-# Matching is by (file, enclosing top-level function), independent of line numbers.
+# Format: tab-separated columns: file<TAB>function<TAB>count<TAB>reason
+# Matching is by (file, enclosing top-level function) with an exact per-function site count, independent of line numbers.
 # Use pknca_join_keyed() for joins on result, group, or lookup tables.
-R/001-add.interval.col.R	interval_cols_refresh_aliases	Intersects registry alias names when refreshing historical parameter aliases (no table join)
-R/PKNCA.options.R	PKNCA.set.summary	Orders historical parameter names in the summary registry list (no table join)
-R/check.intervals.R	assert_interval_ids_identify_one	Selects registered parameter columns present in an intervals data.frame (no table join)
-R/check.intervals.R	requested_parameters	Selects registered parameter columns present in an intervals data.frame (no table join)
-R/class-PKNCAresults.R	as.data.frame.PKNCAresults	Computes shared key columns for filtering requested interval rows via join_unify_factor_keys()
-R/class-summary_PKNCAresults.R	get_summary_PKNCAresults_caption	Filters caption description list names to summarized parameters (no table join)
-R/class-summary_PKNCAresults.R	summarize_PKNCAresults_group	Selects shared group and parameter columns for single-group filtering via join_unify_factor_keys()
-R/class-summary_PKNCAresults.R	summary.PKNCAresults	Selects registered and normalized parameter columns present in intervals (no table join)
-R/datetime.R	assert_interval_times_datetime	Computes shared group columns between intervals and reference time groups for datetime validation
-R/datetime.R	pknca_interval_times_to_numeric	Computes shared group columns between intervals and reference times for many-to-many datetime conversion
-R/dplyr.R	filter_results_slot	Computes shared columns to propagate dplyr filter results across PKNCA slots via semi_join_by_value()
-R/exclude.R	exclude_group_cols	Selects interval boundary and kept columns present in the data table (no table join)
-R/half.life.R	get_halflife_fit.PKNCAresults	Left-joins pivoted half-life fit parameters onto unique group and interval keys (one-to-one on group_cols)
-R/half.life.R	get_halflife_points.PKNCAresults	Pairs nested concentration data with nested results by shared group keys or crossing when ungrouped
-R/half.life.R	only_parameter_PKNCAdata	Selects registered parameter columns in intervals to disable non-target parameters (no table join)
-R/half.life.R	pk.calc.half.life	Copies matching fit result columns into the return template (no table join)
-R/interpolate.conc.R	interp.extrap.conc.dose	Intentionally expands IV bolus events and builds a combined event timeline with outer merge(all = TRUE)
-R/intervals_support.R	interval_param_cols	Selects registered parameter columns present in an intervals data.frame (no table join)
-R/intervals_support.R	interval_wider	Orders pivoted columns to match the template column order (no table join)
-R/missing_samples.R	pknca_nominal_sample_status	Expands subject-by-schedule grid (many-to-many) and left-joins summarized unique key status codes
-R/normalize.R	matched_intervals	Computes shared key columns between intervals and normalized rows for semi_join_by_value()
-R/prepare_data.R	full_join_PKNCAconc_PKNCAdose	Crosses bootstrap replicates onto dose groups and combines conc and dose groups by shared keys or crossing
-R/prepare_data.R	full_join_PKNCAdata	Combines nested conc-dose groups with nested intervals by shared keys or crossing when ungrouped
-R/secondary-parameters.R	clear_orphan_ref_pointers	Selects registered parameter columns present in intervals to clear unused _ref pointers (no table join)
-R/secondary-parameters.R	interval_deferred_params	Selects registered parameter columns present in an interval row (no table join)
-R/secondary-parameters.R	interval_ref_cols	Selects <parameter>_ref columns present in an intervals or results data.frame (no table join)
-R/secondary-parameters.R	interval_ref_vary_cols	Selects <parameter>_ref_vary columns present in an intervals or results data.frame (no table join)
-R/secondary-parameters.R	interval_requested_secondary	Selects secondary parameter columns present in intervals (no table join)
-R/secondary-parameters.R	pk_nca_secondary	Selects registered parameter columns and override group columns present in intervals (no table join)
-R/set_and_assert_intervals.R	assert_interval_auc_finite_end	Selects interval-AUC parameter columns present in intervals (no table join)
-R/set_and_assert_intervals.R	assert_intervals	Matches renamed parameter hint names against invalid interval column names (no table join)
-R/sparse.R	warn_deprecated_parameter_names	Matches deprecated sparse parameter names against requested parameter names (no table join)
-R/sparse_bootstrap.R	be_assess.PKNCAresults_sparse_bootstrap	Aligns named replicate vectors for test and reference arms by replicate name (no table join)
-R/tss.R	pk.tss	Combines monoexponential and stepwise-linear Tss summary tables via outer merge(all = TRUE)
-R/tss.R	pk.tss.data.prep	Filters concentration records to deduplicated (subject, time) dosing rows via merge()
-R/tss.monoexponential.R	pk.tss.monoexponential	Combines population and individual monoexponential Tss summary tables via merge()
-R/tss.monoexponential.R	pk.tss.monoexponential.individual	Combines single and individual gnls Tss tables via merge(all = TRUE) and orders group columns
-R/unit-support.R	pknca_units_table.default	Left-joins preferred unit labels by unique PPTESTCD to build conversion mappings
-R/unit-support.R	pknca_units_table_compose_single	Intentionally crosses composed secondary unit rows with unique _ref group combinations via merge(by = NULL)
-R/unit-support.R	units_of_group	Iterates over shared group columns to build a logical filter mask on the units table (no table join)
-R/update.PKNCAresults.R	combine_updated_results	Computes shared columns between retained and recalculated results to unify factor levels before bind_rows()
-R/update.PKNCAresults.R	filter_changed_inner_join	Computes shared key columns between data and changed groups before pknca_join_keyed()
-R/update.PKNCAresults.R	find_changed_group	Full-joins nested old and new group tables by group_col to detect added, deleted, and modified groups
+R/001-add.interval.col.R	interval_cols_refresh_aliases	1	Intersects registry alias names when refreshing historical parameter aliases (no table join)
+R/PKNCA.options.R	PKNCA.set.summary	1	Orders historical parameter names in the summary registry list (no table join)
+R/check.intervals.R	assert_interval_ids_identify_one	1	Selects registered parameter columns present in an intervals data.frame (no table join)
+R/check.intervals.R	requested_parameters	1	Selects registered parameter columns present in an intervals data.frame (no table join)
+R/class-PKNCAresults.R	as.data.frame.PKNCAresults	1	Computes shared key columns for filtering requested interval rows via join_unify_factor_keys()
+R/class-summary_PKNCAresults.R	get_summary_PKNCAresults_caption	1	Filters caption description list names to summarized parameters (no table join)
+R/class-summary_PKNCAresults.R	summarize_PKNCAresults_group	4	Selects shared group and parameter columns for single-group filtering via join_unify_factor_keys()
+R/class-summary_PKNCAresults.R	summary.PKNCAresults	1	Selects registered and normalized parameter columns present in intervals (no table join)
+R/datetime.R	assert_interval_times_datetime	1	Computes shared group columns between intervals and reference time groups for datetime validation
+R/datetime.R	pknca_interval_times_to_numeric	2	Computes shared group columns and crosses ungrouped intervals with reference times via dplyr::cross_join() for datetime conversion
+R/dplyr.R	filter_results_slot	1	Computes shared columns to propagate dplyr filter results across PKNCA slots via semi_join_by_value()
+R/exclude.R	exclude_group_cols	1	Selects interval boundary and kept columns present in the data table (no table join)
+R/half.life.R	get_halflife_fit.PKNCAresults	1	Left-joins pivoted half-life fit parameters onto unique group and interval keys (one-to-one on group_cols)
+R/half.life.R	get_halflife_points.PKNCAresults	3	Pairs nested concentration data with nested results by shared group keys or crossing when ungrouped
+R/half.life.R	only_parameter_PKNCAdata	1	Selects registered parameter columns in intervals to disable non-target parameters (no table join)
+R/half.life.R	pk.calc.half.life	2	Copies matching fit result columns into the return template (no table join)
+R/interpolate.conc.R	interp.extrap.conc.dose	3	Intentionally expands IV bolus events and builds a combined event timeline with outer merge(all = TRUE)
+R/interval-consistency.R	interval_consistent_sets	1	Builds the dosing, AUC-type, and clast-type basis parameter-consistency grid via expand.grid() (no data table join)
+R/intervals_support.R	interval_param_cols	1	Selects registered parameter columns present in an intervals data.frame (no table join)
+R/intervals_support.R	interval_wider	1	Orders pivoted columns to match the template column order (no table join)
+R/missing_samples.R	pknca_nominal_sample_status	3	Expands subject-by-schedule grid via dplyr::cross_join() or many-to-many dplyr::inner_join() and left-joins summarized unique key status codes
+R/missing_samples.R	pknca_semi_join	1	Filtering dplyr::semi_join() helper on explicit key columns (cannot increase row count)
+R/normalize.R	matched_intervals	1	Computes shared key columns between intervals and normalized rows for semi_join_by_value()
+R/prepare_data.R	full_join_PKNCAconc_PKNCAdose	4	Crosses bootstrap replicates onto dose groups and combines conc and dose groups by shared keys or crossing
+R/prepare_data.R	full_join_PKNCAdata	2	Combines nested conc-dose groups with nested intervals by shared keys or crossing when ungrouped
+R/secondary-parameters.R	clear_orphan_ref_pointers	1	Selects registered parameter columns present in intervals to clear unused _ref pointers (no table join)
+R/secondary-parameters.R	interval_deferred_params	1	Selects registered parameter columns present in an interval row (no table join)
+R/secondary-parameters.R	interval_ref_cols	1	Selects <parameter>_ref columns present in an intervals or results data.frame (no table join)
+R/secondary-parameters.R	interval_ref_vary_cols	1	Selects <parameter>_ref_vary columns present in an intervals or results data.frame (no table join)
+R/secondary-parameters.R	interval_requested_secondary	1	Selects secondary parameter columns present in intervals (no table join)
+R/secondary-parameters.R	pk_nca_secondary	2	Selects registered parameter columns and override group columns present in intervals (no table join)
+R/set_and_assert_intervals.R	assert_interval_auc_finite_end	1	Selects interval-AUC parameter columns present in intervals (no table join)
+R/set_and_assert_intervals.R	assert_intervals	1	Matches renamed parameter hint names against invalid interval column names (no table join)
+R/sparse.R	warn_deprecated_parameter_names	1	Matches deprecated sparse parameter names against requested parameter names (no table join)
+R/sparse_bootstrap.R	be_assess.PKNCAresults_sparse_bootstrap	1	Aligns named replicate vectors for test and reference arms by replicate name (no table join)
+R/tss.R	pk.tss	1	Combines monoexponential and stepwise-linear Tss summary tables via outer merge(all = TRUE)
+R/tss.R	pk.tss.data.prep	1	Filters concentration records to deduplicated (subject, time) dosing rows via merge()
+R/tss.monoexponential.R	pk.tss.monoexponential	1	Combines population and individual monoexponential Tss summary tables via merge()
+R/tss.monoexponential.R	pk.tss.monoexponential.individual	2	Combines single and individual gnls Tss tables via merge(all = TRUE) and orders group columns
+R/unit-support.R	pknca_units_table.PKNCAdata	1	Crosses unique concentration and dose unit rows via dplyr::cross_join() when conc and dose share no group columns
+R/unit-support.R	pknca_units_table.default	1	Left-joins preferred unit labels by unique PPTESTCD to build conversion mappings
+R/unit-support.R	pknca_units_table_compose_single	1	Intentionally crosses composed secondary unit rows with unique _ref group combinations via merge(by = NULL)
+R/unit-support.R	units_of_group	1	Iterates over shared group columns to build a logical filter mask on the units table (no table join)
+R/update.PKNCAresults.R	combine_updated_results	1	Computes shared columns between retained and recalculated results to unify factor levels before bind_rows()
+R/update.PKNCAresults.R	filter_changed_inner_join	1	Computes shared key columns between data and changed groups before pknca_join_keyed()
+R/update.PKNCAresults.R	filter_changed_row_ids	2	Calls internal helper filter_changed_inner_join() (which delegates to pknca_join_keyed()) for concentration and dose tables
+R/update.PKNCAresults.R	find_changed_group	1	Full-joins nested old and new group tables by group_col to detect added, deleted, and modified groups
