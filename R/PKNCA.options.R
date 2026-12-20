@@ -1177,11 +1177,18 @@ PKNCA.options.describe <- function(name) {
 #'   already been defined (see [add.interval.col()]).
 #' @param description A single-line description of the summary
 #' @param point The function to calculate the point estimate for the summary.
-#'   The function will be called as `point(x)` and must return a scalar value
+#'   The function will be called as `point(x)` (or `point(x, options = ...)` if
+#'   it declares an `options` argument) and must return a scalar value
 #'   (typically a number, NA, or a string).
 #' @param spread Optional.  The function to calculate the spread (or
-#'   variability).  The function will be called as `spread(x)` and must return a
-#'   scalar or two-long vector (typically a number, NA, or a string).
+#'   variability).  The function will be called as `spread(x)` (or
+#'   `spread(x, options = ...)` if it declares an `options` argument) and must
+#'   return a scalar or two-long vector (typically a number, NA, or a string).
+#' @details When [summary.PKNCAresults()] calls `point` or `spread`, it passes
+#'   an `options` argument (the per-analysis `PKNCAdata(options = )` merged
+#'   over the current [PKNCA.options()]) only if the function declares an
+#'   `options` formal (as functions returned by [pk.business()] do).  Other
+#'   functions are called with `x` alone.
 #' @param rounding Instructions for how to round the value of point and spread.
 #'   It may either be a list or a function.  If it is a list, then it must have
 #'   a single entry with a name of either "signif" or "round" and a value of the

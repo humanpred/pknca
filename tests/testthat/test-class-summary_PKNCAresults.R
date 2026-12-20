@@ -914,3 +914,121 @@ test_that("summary.PKNCAresults() respects max.missing from PKNCAdata options an
   )
   expect_equal(summary(res_opt)$cmax, "7.00, n=7")
 })
+
+# Wrapper around business.mean() without an `options` formal, verifying that
+# summary.PKNCAresults() does not forward `options` when not declared.
+user_wrap_business_mean <- function(x, ...) {
+  business.mean(x, ...)
+}
+
+test_that("summary.PKNCAresults() merges PKNCAdata options over current global options", {
+  old_max_missing <- PKNCA.options("max.missing")
+  withr::defer(PKNCA.options(max.missing = old_max_missing))
+  PKNCA.options(max.missing = 0.5)
+
+  d_conc <- data.frame(
+    Subject = 1:10,
+    time = 0,
+    conc = c(NA, NA, NA, 4:10)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject)
+  iv <- data.frame(start = 0, end = 1, cmax = TRUE)
+
+  expected_n7 <- as_summary_PKNCAresults(
+    data.frame(
+      start = 0,
+      end = 1,
+      N = "10",
+      cmax = "6.70 [33.7], n=7"
+    ),
+    caption = paste(
+      "cmax: geometric mean and geometric coefficient of variation;",
+      "N: number of subjects;",
+      "n: number of measurements included in summary"
+    )
+  )
+  expected_nc <- as_summary_PKNCAresults(
+    data.frame(
+      start = 0,
+      end = 1,
+      N = "10",
+      cmax = "NC"
+    ),
+    caption = paste(
+      "cmax: geometric mean and geometric coefficient of variation;",
+      "N: number of subjects;",
+      "NC: not calculated"
+    )
+  )
+
+  # (a) global max.missing = 0.2 at pk.nca(), reset to default before summary()
+  PKNCA.options(max.missing = 0.2)
+  res_a <- suppressWarnings(pk.nca(PKNCAdata(o_conc, intervals = iv)))
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(res_a), expected_n7)
+
+  # (b) default at pk.nca(), global max.missing = 0.2 set before summary()
+  res_b <- suppressWarnings(pk.nca(PKNCAdata(o_conc, intervals = iv)))
+  PKNCA.options(max.missing = 0.2)
+  expect_equal(summary(res_b), expected_nc)
+
+  # (c) PKNCAdata(options = list(max.missing = 0.2)) wins over global default
+  # and over global 0.8 at summary time
+  PKNCA.options(max.missing = 0.5)
+  res_c <- suppressWarnings(
+    pk.nca(
+      PKNCAdata(o_conc, intervals = iv, options = list(max.missing = 0.2))
+    )
+  )
+  expect_equal(summary(res_c), expected_nc)
+  expect_warning(
+    PKNCA.options(max.missing = 0.8),
+    class = "pknca_warning_max_missing_large"
+  )
+  expect_equal(summary(res_c), expected_nc)
+
+  # Setting a different analysis option does not freeze max.missing at pk.nca()
+  PKNCA.options(max.missing = 0.5)
+  res_other_opt <- suppressWarnings(
+    pk.nca(
+      PKNCAdata(o_conc, intervals = iv, options = list(min.hl.points = 4))
+    )
+  )
+  PKNCA.options(max.missing = 0.2)
+  expect_equal(summary(res_other_opt), expected_nc)
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(res_other_opt), expected_n7)
+
+  # update() full recalculation keeps empty user_options rather than recording
+  # the global snapshot as user options
+  PKNCA.options(max.missing = 0.2)
+  res_upd <- suppressWarnings(
+    update(res_b, PKNCAdata(o_conc, intervals = iv))
+  )
+  PKNCA.options(max.missing = 0.5)
+  expect_null(res_upd$user_options)
+  expect_equal(summary(res_upd), expected_n7)
+
+  # User summary function wrapping business.mean() without an options formal
+  # runs without error and reads global max.missing
+  orig_cmax <- PKNCA.set.summary()$cmax
+  withr::defer(
+    PKNCA.set.summary(
+      name = "cmax",
+      description = orig_cmax$description,
+      point = orig_cmax$point,
+      spread = orig_cmax$spread,
+      rounding = orig_cmax$rounding
+    )
+  )
+  PKNCA.set.summary(
+    name = "cmax",
+    description = "arithmetic mean",
+    point = user_wrap_business_mean,
+    rounding = list(signif = 3)
+  )
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(res_c)$cmax, "7.00, n=7")
+  PKNCA.options(max.missing = 0.2)
+  expect_equal(summary(res_b)$cmax, "NC")
+})

@@ -10,6 +10,13 @@
 #' gives the summary used.  A summary row with more than one sparse estimate is
 #' an error, since each standard error describes one estimate.
 #'
+#' Options used during summarization (such as `max.missing`) are taken from the
+#' options passed to `PKNCAdata(options = )` first, with all other options
+#' taken from the current [PKNCA.options()] at summary time.  A summary `point`
+#' or `spread` function receives these merged options as an `options` argument
+#' only if it declares an `options` formal (as functions created by
+#' [pk.business()] do).
+#'
 #' @param object The results to summarize
 #' @param drop_group Which group(s) should be dropped from the formula?
 #' @param drop_param Which parameters should be excluded from the summary?
@@ -197,7 +204,9 @@ summary.PKNCAresults <- function(object, ...,
     )
 
   # Calculation ####
-  summary_options <- merge_pknca_options(options = object$data$options)
+  summary_options <- merge_pknca_options(
+    options = object$user_options %||% list()
+  )
   ret <-
     summarize_PKNCAresults_object(
       data = raw_results,

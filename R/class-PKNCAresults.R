@@ -11,10 +11,19 @@
 #'   from calculations and summarization.  If given, the column should have
 #'   values of `NA` or `""` for concentrations to include and non-empty text for
 #'   concentrations to exclude.
+#' @param user_options Optional named list of per-analysis options supplied to
+#'   [PKNCAdata()], stored separately from `data$options` so
+#'   [summary.PKNCAresults()] can merge them over the current
+#'   [PKNCA.options()].
 #' @returns A PKNCAresults object with each of the above within.
 #' @family PKNCA objects
 #' @export
-PKNCAresults <- function(result, data, exclude = NULL) {
+PKNCAresults <- function(result, data, exclude = NULL, user_options = NULL) {
+  checkmate::assert_list(
+    user_options,
+    names = if (length(user_options) > 0L) "named" else NULL,
+    null.ok = TRUE
+  )
   secondary_links <- attr(result, "secondary_links", exact = TRUE)
   if (!is.null(secondary_links)) {
     attr(result, "secondary_links") <- NULL
@@ -25,6 +34,9 @@ PKNCAresults <- function(result, data, exclude = NULL) {
   ret <- setExcludeColumn(ret, exclude = exclude, dataname = "result")
   if (length(secondary_links) > 0) {
     ret$secondary_links <- secondary_links
+  }
+  if (length(user_options) > 0L) {
+    ret$user_options <- user_options
   }
   class(ret) <- c("PKNCAresults", class(ret))
   if (inherits(data, "PKNCAdata") && !is.null(as_PKNCAconc(data)$bootstrap)) {

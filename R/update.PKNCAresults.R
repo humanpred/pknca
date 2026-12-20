@@ -26,6 +26,7 @@ update.PKNCAresults <- function(object, data, ...) {
   # Ensure that the right types of inputs are given
   assert_PKNCAresults(object)
   assert_PKNCAdata(data)
+  user_options <- data$options
   if (length(data$options) == 0) {
     data$options <- PKNCA.options()
   }
@@ -49,6 +50,7 @@ update.PKNCAresults <- function(object, data, ...) {
       "Full recalculation: changes detected in data other than source concentration or dose data",
       class = "pknca_warning_full_recalculation"
     )
+    data$options <- user_options
     return(pk.nca(data))
   }
   if (length(interval_requested_secondary(data$intervals)) > 0) {
@@ -56,6 +58,7 @@ update.PKNCAresults <- function(object, data, ...) {
       "Full recalculation: secondary parameters read results from other groups",
       class = "pknca_message_full_recalculation_secondary"
     )
+    data$options <- user_options
     return(pk.nca(data))
   }
   # detect changed groups
