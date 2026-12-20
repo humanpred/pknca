@@ -8,6 +8,13 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `as_PKNCAdata()` on a `PKNCAresults` object now returns only the options
+  given to `PKNCAdata(options = )` (an empty list when none were given),
+  instead of every option `pk.nca()` used as in 0.12.1; the options a
+  calculation ran with remain in `res$data$options`.  Calling
+  `pk.nca(as_PKNCAdata(res))` therefore uses the current `PKNCA.options()` for
+  anything the analysis did not set.
+
 * `time_calc()` stops with `pknca_error_time_calc_units` for `units` other
   than `"secs"`, `"mins"`, `"hours"`, `"days"`, or `"weeks"`, including
   `"auto"` (which mixed seconds and minutes for date-times) and values numeric
