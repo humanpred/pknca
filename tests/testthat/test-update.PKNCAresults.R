@@ -1026,7 +1026,8 @@ test_that("update() drops normalized parameters with a warning", {
   o_conc <- PKNCAconc(d_conc, formula = conc ~ time | treatment + ID)
   o_dose <- PKNCAdose(d_dose, formula = dose ~ time | treatment + ID)
   intervals <- data.frame(start = 0, end = Inf, cmax = TRUE)
-  o_result <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals))
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = intervals)
+  o_result <- pk.nca(o_data)
   o_norm <- normalize_by_col(o_result, "wt", "kg", "cmax", ".wt")
   expect_equal(sum(o_norm$result$PPTESTCD == "cmax.wt"), 2L)
 
@@ -1067,8 +1068,149 @@ test_that("update() drops normalized parameters with a warning", {
 
   # With no change to the data, the normalized rows are kept
   expect_message(
-    o_same <- update(o_norm, as_PKNCAdata(o_norm)),
+    o_same <- update(o_norm, o_data),
     class = "pknca_message_no_changes"
   )
   expect_identical(o_same, o_norm)
+})
+
+test_that("update() sets user_options from the new data on every path", {
+  old_max_missing <- PKNCA.options("max.missing")
+  withr::defer(PKNCA.options(max.missing = old_max_missing))
+
+  d_conc <- data.frame(
+    Subject = 1:10,
+    time = 0,
+    conc = c(NA_real_, NA_real_, NA_real_, as.numeric(4:10))
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject)
+  iv <- data.frame(start = 0, end = 1, cmax = TRUE)
+  caption_n <- paste(
+    "cmax: geometric mean and geometric coefficient of variation;",
+    "N: number of subjects;",
+    "n: number of measurements included in summary"
+  )
+  caption_nc <- paste(
+    "cmax: geometric mean and geometric coefficient of variation;",
+    "N: number of subjects;",
+    "NC: not calculated"
+  )
+  expected_n7 <- as_summary_PKNCAresults(
+    data.frame(start = 0, end = 1, N = "10", cmax = "6.70 [33.7], n=7"),
+    caption = caption_n
+  )
+  expected_nc <- as_summary_PKNCAresults(
+    data.frame(start = 0, end = 1, N = "10", cmax = "NC"),
+    caption = caption_nc
+  )
+
+  # Build results with explicit max.missing = 0.2 while global is also 0.2 so
+  # option-less new data compares equal on options and avoids full recalc.
+  PKNCA.options(max.missing = 0.2)
+  res_opt <- suppressWarnings(
+    pk.nca(
+      PKNCAdata(o_conc, intervals = iv, options = list(max.missing = 0.2))
+    )
+  )
+  expect_identical(res_opt$user_options, list(max.missing = 0.2))
+
+  # No-change path: option-less data drops user_options so summary() follows
+  # the global option.
+  expect_message(
+    upd_same <- update(res_opt, PKNCAdata(o_conc, intervals = iv)),
+    class = "pknca_message_no_changes"
+  )
+  expect_null(upd_same$user_options)
+  expect_false("user_options" %in% names(upd_same))
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(upd_same), expected_n7)
+
+  # No-group-change path (reordered rows): drops user_options
+  PKNCA.options(max.missing = 0.2)
+  d_conc_reord <- d_conc[rev(seq_len(nrow(d_conc))), ]
+  expect_message(
+    upd_reord <- update(
+      res_opt,
+      PKNCAdata(PKNCAconc(d_conc_reord, conc ~ time | Subject), intervals = iv)
+    ),
+    regexp = "No changes detected within any group"
+  )
+  expect_null(upd_reord$user_options)
+  expect_false("user_options" %in% names(upd_reord))
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(upd_reord), expected_n7)
+
+  # Deletion-only path: drops user_options
+  PKNCA.options(max.missing = 0.2)
+  d_conc_del <- d_conc[d_conc$Subject != 10, ]
+  expect_no_warning(
+    upd_del <- update(
+      res_opt,
+      PKNCAdata(PKNCAconc(d_conc_del, conc ~ time | Subject), intervals = iv)
+    )
+  )
+  expect_null(upd_del$user_options)
+  expect_false("user_options" %in% names(upd_del))
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(
+    summary(upd_del),
+    as_summary_PKNCAresults(
+      data.frame(start = 0, end = 1, N = "9", cmax = "6.27 [30.9], n=6"),
+      caption = caption_n
+    )
+  )
+
+  # Incremental recalculation path: drops user_options
+  PKNCA.options(max.missing = 0.2)
+  d_conc_edit <- d_conc
+  d_conc_edit$conc[10] <- 20
+  expect_no_warning(
+    upd_incr <- update(
+      res_opt,
+      PKNCAdata(PKNCAconc(d_conc_edit, conc ~ time | Subject), intervals = iv)
+    )
+  )
+  expect_null(upd_incr$user_options)
+  expect_false("user_options" %in% names(upd_incr))
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(
+    summary(upd_incr),
+    as_summary_PKNCAresults(
+      data.frame(start = 0, end = 1, N = "10", cmax = "7.40 [55.5], n=7"),
+      caption = caption_n
+    )
+  )
+
+  # Reverse: option-less results updated with partial options list always
+  # triggers full recalculation because update() only expands empty options,
+  # so a 1-element options list never matches the stored full options snapshot.
+  PKNCA.options(max.missing = 0.2)
+  res_plain <- suppressWarnings(pk.nca(PKNCAdata(o_conc, intervals = iv)))
+  expect_null(res_plain$user_options)
+  expect_warning(
+    upd_rev_partial <- suppressWarnings(
+      update(
+        res_plain,
+        PKNCAdata(o_conc, intervals = iv, options = list(max.missing = 0.2))
+      ),
+      classes = "pknca_warning_all_concentration_missing"
+    ),
+    class = "pknca_warning_full_recalculation"
+  )
+  expect_identical(upd_rev_partial$user_options, list(max.missing = 0.2))
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(upd_rev_partial), expected_nc)
+
+  # Reverse on the no-change path is reachable when data$options supplies the
+  # full option list matching the stored snapshot.
+  PKNCA.options(max.missing = 0.2)
+  full_opts <- PKNCA.options()
+  data_full_opts <- PKNCAdata(o_conc, intervals = iv, options = full_opts)
+  expect_message(
+    upd_rev_full <- update(res_plain, data_full_opts),
+    class = "pknca_message_no_changes"
+  )
+  expect_identical(upd_rev_full$user_options, full_opts)
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(upd_rev_full), expected_nc)
 })

@@ -1009,6 +1009,16 @@ test_that("summary.PKNCAresults() merges PKNCAdata options over current global o
   expect_null(res_upd$user_options)
   expect_equal(summary(res_upd), expected_n7)
 
+  # Results object without user_options (as saved by an older version, even
+  # when data$options recorded max.missing = 0.2) summarizes with current globals
+  res_legacy <- res_c
+  res_legacy$user_options <- NULL
+  expect_false("user_options" %in% names(res_legacy))
+  PKNCA.options(max.missing = 0.5)
+  expect_equal(summary(res_legacy), expected_n7)
+  PKNCA.options(max.missing = 0.2)
+  expect_equal(summary(res_legacy), expected_nc)
+
   # User summary function wrapping business.mean() without an options formal
   # runs without error and reads global max.missing
   orig_cmax <- PKNCA.set.summary()$cmax

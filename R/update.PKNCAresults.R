@@ -30,6 +30,8 @@ update.PKNCAresults <- function(object, data, ...) {
   if (length(data$options) == 0) {
     data$options <- PKNCA.options()
   }
+  # Keep the new data's own options (absent when empty) on every return path
+  object$user_options <- if (length(user_options) > 0L) user_options else NULL
   if (identical(as_PKNCAdata(object), data)) {
     rlang::inform("No changes detected in data", class = "pknca_message_no_changes")
     return(object)
