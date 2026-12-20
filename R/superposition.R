@@ -64,38 +64,113 @@ superposition.PKNCAconc <- function(conc, ...) {
   # time columns
   nested_data <- prepare_PKNCAconc(conc)
   # parallel::mclapply() forks on every platform except Windows, and a
-  # condition raised in a forked worker never reaches the parent, so collect
-  # each worker's conditions with the result and re-emit them below.
-  # purrr::quietly() also captures messages and printed output, so those are
-  # re-emitted as well; otherwise adding a message() to the calculation later
-  # would silently discard it on every platform.
-  quiet_superposition <- purrr::quietly(superposition.numeric)
+  # condition raised in a forked worker never reaches the parent, so each
+  # worker captures its conditions and printed output for re-signalling below.
   tmp_results <-
     parallel::mclapply(
-      X=seq_len(nrow(nested_data)),
-      FUN=function(idx) {
-        quiet_superposition(
-          conc=nested_data$data_conc[[idx]]$conc,
-          time=nested_data$data_conc[[idx]]$time,
-          ...
-        )
-      }
+      X = nested_data$data_conc,
+      FUN = superposition_run_worker,
+      dots = list(...)
     )
-  for (current_warning in unlist(lapply(tmp_results, FUN="[[", "warnings"))) {
-    warning(current_warning, call.=FALSE)
+  nested_data$data_conc <- superposition_unwrap_results(tmp_results)
+  tidyr::unnest(nested_data, cols = "data_conc")
+}
+
+# Record a warning or message condition from a superposition worker and muffle
+# it so the parent process can re-signal it with its class intact.
+superposition_record_condition <- function(cnd, state, slot) {
+  state[[slot]][[length(state[[slot]]) + 1L]] <- cnd
+  rlang::cnd_muffle(cnd)
+}
+
+# Record an error condition from a superposition worker and return NULL as the
+# failed calculation result.
+superposition_record_error <- function(cnd, state) {
+  state$error <- cnd
+  NULL
+}
+
+# Run superposition.numeric() for one grouped profile, capturing its result,
+# error condition, warnings, messages, and printed output so they cross
+# parallel::mclapply() without losing condition classes.
+superposition_run_worker <- function(profile, dots) {
+  state <- new.env(parent = emptyenv())
+  state$warnings <- list()
+  state$messages <- list()
+  state$error <- NULL
+  on_warning <- purrr::partial(
+    superposition_record_condition,
+    state = state,
+    slot = "warnings"
+  )
+  on_message <- purrr::partial(
+    superposition_record_condition,
+    state = state,
+    slot = "messages"
+  )
+  on_error <- purrr::partial(
+    superposition_record_error,
+    state = state
+  )
+  result <- NULL
+  output <- utils::capture.output(
+    result <- tryCatch(
+      withCallingHandlers(
+        do.call(
+          "superposition.numeric",
+          c(list(conc = profile$conc, time = profile$time), dots),
+          quote = TRUE
+        ),
+        warning = on_warning,
+        message = on_message
+      ),
+      error = on_error
+    )
+  )
+  list(
+    result = result,
+    error = state$error,
+    warnings = state$warnings,
+    messages = state$messages,
+    output = output
+  )
+}
+
+# Validate and unwrap parallel::mclapply() worker results, re-signalling any
+# captured conditions with their original classes.
+superposition_unwrap_results <- function(tmp_results) {
+  for (current in tmp_results) {
+    if (is.null(current)) {
+      rlang::abort(
+        "A superposition worker failed without returning a result.",
+        class = "pknca_error_superposition_worker"
+      )
+    }
+    if (inherits(current, "try-error")) {
+      parent <- attr(current, "condition")
+      if (!inherits(parent, "condition")) {
+        parent <- NULL
+      }
+      rlang::abort(
+        "A superposition worker failed unexpectedly.",
+        class = "pknca_error_superposition_worker",
+        parent = parent
+      )
+    }
+    for (current_warning in current$warnings) {
+      rlang::cnd_signal(current_warning)
+    }
+    for (current_message in current$messages) {
+      rlang::cnd_signal(current_message)
+    }
+    if (length(current$output) > 0L) {
+      writeLines(current$output)
+    }
+    if (!is.null(current$error)) {
+      rlang::cnd_signal(current$error)
+    }
   }
-  # `messages` keep their trailing newline; `output` has it stripped.
-  for (current_message in unlist(lapply(tmp_results, FUN="[[", "messages"))) {
-    message(current_message, appendLF=FALSE)
-  }
-  current_output <- unlist(lapply(tmp_results, FUN="[[", "output"))
-  current_output <- current_output[nzchar(current_output)]
-  if (length(current_output) > 0) {
-    writeLines(current_output)
-  }
-  # Replace the concentration data with the new results
-  nested_data$data_conc <- lapply(tmp_results, FUN="[[", "result")
-  tidyr::unnest(nested_data, cols="data_conc")
+  lapply(tmp_results, FUN = "[[", "result")
 }
 
 #' @rdname superposition

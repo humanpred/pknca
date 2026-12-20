@@ -2267,6 +2267,13 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `superposition()` on a `PKNCAconc` object now re-raises worker errors,
+  warnings, and messages with their original condition classes instead of
+  failing with a subscript error on `parallel::mclapply()` worker failures or
+  downgrading warnings to plain strings; an unexpected worker failure (a
+  `try-error` or `NULL` from `parallel::mclapply()`) aborts with
+  `pknca_error_superposition_worker`.
+
 * In `time_calc()`, a zero-length `time_obs` gives zero rows, empty or all-`NA`
   date-time events give `NA` rows without a warning from `min()`, and the help
   page names the returned columns.
