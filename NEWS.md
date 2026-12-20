@@ -2284,8 +2284,10 @@ analysis that relied on the generated intervals:
   Previously, a step with a negative endpoint was marked `"log"`, producing
   `NaN` in AUC, AUMC, and `interpolate.conc()` (and unexplained `NA` in
   `mrt.last`, `deg.fluc`, and derived parameters).  `pk.calc.time_above()`,
-  `pk.calc.auxc()`, and `pk.calc.auxcint()` now rely on
-  `choose_interval_method()` as the single source of this rule.
+  `pk.calc.auxc()`, `pk.calc.auxcint()`, and `pk.calc.aucabove()` now rely on
+  `choose_interval_method()` on the original concentrations as the single
+  source of this rule, and `pk.calc.c0.method.logslope()` now requires `c2 > 0`
+  (returning `NA` rather than `NaN` with a warning when `c2` is negative).
 
 * `assert_intervals()` (and therefore `PKNCAdata()`, `set_intervals()`, and
   `pk.nca()`) now reads `keep_interval_cols` through `PKNCA.choose.option()`,
