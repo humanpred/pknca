@@ -170,7 +170,16 @@ impute_split_column <- function(intervals, impute) {
 # interval, the imputation column.  Results tell intervals apart by these
 # columns as well as the groups, `start`, and `end`.
 interval_keep_cols <- function(data) {
-  ret <- union(data$options$keep_interval_cols, impute_split_column(data$intervals, data$impute))
+  keep_interval_cols <-
+    PKNCA.choose.option(
+      name = "keep_interval_cols",
+      value = NULL,
+      options = data$options
+    )
+  ret <- union(
+    keep_interval_cols,
+    impute_split_column(data$intervals, data$impute)
+  )
   if (length(ret) == 0L) {
     NULL
   } else {

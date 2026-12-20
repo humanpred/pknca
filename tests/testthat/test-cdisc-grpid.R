@@ -511,3 +511,30 @@ test_that("pknca_interval_number() numbers same-window rows apart by window_cols
   expect_equal(pknca_interval_number(d, "g"), c(1L, 1L, 2L, 1L))
   expect_equal(pknca_interval_number(d, "g", window_cols = "m"), c(1L, 2L, 3L, 1L))
 })
+
+test_that("CDISC output keeps and numbers global keep_interval_cols apart", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(keep_interval_cols = "visit")
+
+  d_conc <- data.frame(Subject = 1, time = c(0, 1, 2), conc = c(0, 10, 5))
+  iv <- data.frame(
+    start = c(0, 0),
+    end = c(2, 2),
+    cmax = c(TRUE, TRUE),
+    visit = c("Day1", "Day2")
+  )
+  res <- pk.nca(PKNCAdata(PKNCAconc(d_conc, conc ~ time | Subject), intervals = iv))
+  d_cdisc <- as.data.frame(res, out_format = "cdisc")
+  expect_identical(d_cdisc$visit, c("Day1", "Day2"))
+  expect_identical(d_cdisc$PPGRPID, c("I01", "I02"))
+  expect_equal(d_cdisc$PPORRES, c(10, 10))
+
+  # Unmerged data$options falls back to global PKNCA.options()
+  res_unmerged <- res
+  res_unmerged$data$options <- list()
+  d_unmerged <- as.data.frame(res_unmerged, out_format = "cdisc")
+  expect_identical(d_unmerged$visit, c("Day1", "Day2"))
+  expect_identical(d_unmerged$PPGRPID, c("I01", "I02"))
+})

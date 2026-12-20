@@ -7,8 +7,13 @@
 #      never select a parameter that descends from c0 or a bolus-only seed on
 #      that route's dependency graph.
 #   3. On iv_bolus tables, c0 is always on an impute = NA row and is never
-#      imputed at run time; any c0 descendant sitting on an imputed row is
-#      tracked in IV_BOLUS_C0_IMPUTE_KNOWN_GAPS.
+#      imputed at run time.  By design (design/iv-auc-basis.md), composite
+#      c0 + AUC parameters stay on imputed rows for the table configurations
+#      enumerated in IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW while
+#      pk.nca.interval() guards c0 via c0_only_params() (verified by an exact
+#      run-time test).  The remaining table-level gap (secondary
+#      c0_only_params() ratio.c0 and mr.c0 placed on the imputed row when
+#      included explicitly) is tracked in IV_BOLUS_C0_IMPUTE_KNOWN_GAPS.
 #   4. pknca_check_parameter_classification() reports zero unclassified
 #      parameters.
 #   5. Analytic 1-compartment truth cases for IV bolus (with and without a
@@ -25,72 +30,47 @@ IV_BOLUS_PLAIN_AUC_EXCEPTIONS <- c(
   )
 )
 
-# Known gaps against the strict table-level rule that every selected parameter
-# descending from c0 sits on an impute = NA row for route = "iv_bolus".  Each
-# entry names the case, the exempted assertion, and the reason.  The gate fails
-# if any entry stops triggering, so this list only shrinks.
+# By design (design/iv-auc-basis.md), composite c0 + AUC parameters stay on the
+# imputed row so their AUC uses the imputed interval start while
+# pk.nca.interval() evaluates c0 from unimputed data via c0_only_params().
+# Each listed table configuration must place exactly its selected
+# registry-derived c0 + AUC composites on imputed rows; every other
+# configuration must place zero c0 descendants on imputed rows.
+IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW <- c(
+  "single::common::sparse=FALSE" = paste(
+    "single-dose common dense table places single-dose auciv* composites",
+    "on start_predose_conc0"
+  ),
+  "single::common::sparse=TRUE" = paste(
+    "single-dose common sparse table places single-dose auciv* composites",
+    "on start_conc0"
+  ),
+  "single::all::sparse=FALSE" = paste(
+    "single-dose all dense table places single-dose auciv*/aumciv*",
+    "composites on start_predose_conc0"
+  ),
+  "single::all::sparse=TRUE" = paste(
+    "single-dose all sparse table places single-dose auciv*/aumciv*",
+    "composites on start_conc0"
+  ),
+  "steady_state::all::sparse=FALSE" = paste(
+    "steady-state all dense table places mrt.ivmd.inf.* and vss.ivmd.inf.*",
+    "on start_predose"
+  )
+)
+
+# Known gaps against the rule that every c0_only_params() member sits on an
+# impute = NA row for route = "iv_bolus" (design/iv-auc-basis.md).  Each entry
+# names the case, the exact expected offending parameter set, and the reason.
+# The gate fails if the observed set differs from `params`, so entries fail as
+# stale when a fix moves them to impute = NA.
 IV_BOLUS_C0_IMPUTE_KNOWN_GAPS <- list(
-  "single::common::sparse=FALSE" = list(
-    case = "pknca_interval_table(0, 24, dosing = 'single', route = 'iv_bolus')",
-    assertion = "all_c0_descendants_impute_na",
-    reason = paste(
-      "composite c0 + AUC parameters (auciv*, cl.iv.*, aucivpext.*,",
-      "aucivpbext.*) stay on the start_predose_conc0 row while c0 is",
-      "split to impute = NA and guarded at run time by c0_only_params()"
-    )
-  ),
-  "single::common::sparse=TRUE" = list(
-    case = paste(
-      "pknca_interval_table(0, 24, dosing = 'single', route = 'iv_bolus',",
-      "sparse = TRUE)"
-    ),
-    assertion = "all_c0_descendants_impute_na",
-    reason = paste(
-      "composite c0 + AUC parameters stay on the start_conc0 row while",
-      "c0 is split to impute = NA and guarded at run time by c0_only_params()"
-    )
-  ),
-  "single::all::sparse=FALSE" = list(
-    case = paste(
-      "pknca_interval_table(0, 24, dosing = 'single', route = 'iv_bolus',",
-      "tier = 'all')"
-    ),
-    assertion = "all_c0_descendants_impute_na",
-    reason = paste(
-      "composite c0 + AUC parameters stay on the start_predose_conc0 row",
-      "while c0 is split to impute = NA and guarded at run time by",
-      "c0_only_params()"
-    )
-  ),
-  "single::all::sparse=TRUE" = list(
-    case = paste(
-      "pknca_interval_table(0, 24, dosing = 'single', route = 'iv_bolus',",
-      "tier = 'all', sparse = TRUE)"
-    ),
-    assertion = "all_c0_descendants_impute_na",
-    reason = paste(
-      "composite c0 + AUC parameters stay on the start_conc0 row while",
-      "c0 is split to impute = NA and guarded at run time by c0_only_params()"
-    )
-  ),
-  "steady_state::all::sparse=FALSE" = list(
-    case = paste(
-      "pknca_interval_table(0, 24, dosing = 'steady_state',",
-      "route = 'iv_bolus', tier = 'all')"
-    ),
-    assertion = "all_c0_descendants_impute_na",
-    reason = paste(
-      "mrt.ivmd.inf.* and vss.ivmd.inf.* combine aucivint.* with",
-      "aucivinf.* (descending from c0) and stay on the start_predose row",
-      "while c0 is split to impute = NA"
-    )
-  ),
   "single::include_c0_secondary::sparse=FALSE" = list(
     case = paste(
       "pknca_interval_table(0, 24, dosing = 'single', route = 'iv_bolus',",
       "include = c('ratio.c0', 'mr.c0'))"
     ),
-    assertion = "c0_only_params_impute_na",
+    params = c("ratio.c0", "mr.c0"),
     reason = paste(
       "impute_exclusions_method() excludes only 'c0', not secondary",
       "c0_only_params() (ratio.c0, mr.c0); pk.nca.interval() still guards",
@@ -343,7 +323,7 @@ test_that("non-bolus interval tables never select c0 or bolus-only descendants",
   }
 })
 
-test_that("iv_bolus c0 rows are unimputed and any imputed c0 descendants are tracked", {
+test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the design set", {
   all_intervals <- get.interval.cols()
   all_names <- setdiff(names(all_intervals), c("start", "end"))
   c0_desc <- PKNCA:::parameter_deps_for_route("c0", route = "iv_bolus")
@@ -355,14 +335,21 @@ test_that("iv_bolus c0 rows are unimputed and any imputed c0 descendants are tra
   families_bolus <- PKNCA:::auc_basis_families(route = "iv_bolus")
   iv_roots <- grep("^au(m)?civ", names(families_bolus), value = TRUE)
   on_iv <- unique(unlist(families_bolus[iv_roots], use.names = FALSE))
+  # Registry-derived composite set: c0 descendants that also depend on an IV
+  # AUC/AUMC root (disjoint from c0_only_params())
+  c0_composites <- intersect(c0_desc, on_iv)
+  expect_true(length(c0_composites) > 0L)
+  expect_setequal(intersect(c0_composites, c0_only), character(0))
 
+  seen_composite_configs <- character(0)
   triggered_gaps <- character(0)
 
   for (dosing in pknca_dosing()) {
     for (tier in c("common", "all")) {
       for (sparse in c(FALSE, TRUE)) {
-        gap_key <- sprintf("%s::%s::sparse=%s", dosing, tier, sparse)
-        saw_imputed_c0_desc <- FALSE
+        cfg_key <- sprintf("%s::%s::sparse=%s", dosing, tier, sparse)
+        is_composite_cfg <-
+          cfg_key %in% names(IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW)
 
         for (auc_type in c("last", "all")) {
           for (clast_type in c("obs", "pred")) {
@@ -378,39 +365,36 @@ test_that("iv_bolus c0 rows are unimputed and any imputed c0 descendants are tra
             )
             ctx <- sprintf(
               "%s auc=%s clast=%s",
-              gap_key, auc_type, clast_type
+              cfg_key, auc_type, clast_type
             )
+            selected <- PKNCA:::interval_requested_params(tbl, expand = FALSE)
             imputed <- iv_basis_imputed_params(tbl)
             unimputed <- iv_basis_unimputed_params(tbl)
 
             # c0 (and every selected c0-only parameter) is always on impute = NA
             expect_true("c0" %in% unimputed, info = ctx)
-            expect_equal(intersect(imputed, c0_only), character(0), info = ctx)
+            expect_setequal(intersect(imputed, c0_only), character(0))
 
             c0_desc_imputed <- intersect(imputed, c0_desc)
-            if (gap_key %in% names(IV_BOLUS_C0_IMPUTE_KNOWN_GAPS)) {
-              # Even for exempted composite cases, every imputed c0 descendant
-              # must also belong to an IV AUC family (never a c0-only param)
-              expect_equal(
-                setdiff(c0_desc_imputed, on_iv),
-                character(0),
-                info = ctx
-              )
-              if (length(c0_desc_imputed) > 0L) {
-                saw_imputed_c0_desc <- TRUE
-              }
+            if (is_composite_cfg) {
+              expected_composites <- intersect(selected, c0_composites)
+              expect_true(length(expected_composites) > 0L, info = ctx)
+              expect_setequal(c0_desc_imputed, expected_composites)
+              seen_composite_configs <- union(seen_composite_configs, cfg_key)
             } else {
-              expect_equal(c0_desc_imputed, character(0), info = ctx)
+              expect_setequal(c0_desc_imputed, character(0))
             }
           }
-        }
-
-        if (saw_imputed_c0_desc) {
-          triggered_gaps <- c(triggered_gaps, gap_key)
         }
       }
     }
   }
+
+  # Every listed composite configuration must still produce imputed composites
+  expect_setequal(
+    seen_composite_configs,
+    names(IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW)
+  )
 
   # Secondary c0-only parameters (ratio.c0, mr.c0) included explicitly
   sec_gap_key <- "single::include_c0_secondary::sparse=FALSE"
@@ -421,16 +405,16 @@ test_that("iv_bolus c0 rows are unimputed and any imputed c0 descendants are tra
     route = "iv_bolus",
     include = c("ratio.c0", "mr.c0")
   )
-  sec_imputed <- intersect(
-    iv_basis_imputed_params(tbl_sec),
-    c("ratio.c0", "mr.c0")
-  )
+  expect_true("c0" %in% iv_basis_unimputed_params(tbl_sec))
+  sec_imputed <- intersect(iv_basis_imputed_params(tbl_sec), c0_only)
   if (sec_gap_key %in% names(IV_BOLUS_C0_IMPUTE_KNOWN_GAPS)) {
-    if (length(sec_imputed) > 0L) {
-      triggered_gaps <- c(triggered_gaps, sec_gap_key)
-    }
+    expect_setequal(
+      sec_imputed,
+      IV_BOLUS_C0_IMPUTE_KNOWN_GAPS[[sec_gap_key]]$params
+    )
+    triggered_gaps <- c(triggered_gaps, sec_gap_key)
   } else {
-    expect_equal(sec_imputed, character(0))
+    expect_setequal(sec_imputed, character(0))
   }
 
   # Every known gap must still fire so resolved gaps are removed immediately
@@ -460,6 +444,16 @@ test_that("pk.nca() never imputes c0 across iv_bolus dosing patterns", {
     duration = 0
   )
 
+  # Single-dose tables expand c0 as a dependency of auciv* on the imputed row
+  # alongside the unimputed c0 row (2 rows); repeated-dose common tables use
+  # aucivint.*, which computes C0 internally without expanding c0 (1 row).
+  expected_c0_rows <- c(
+    single = 2L,
+    first_dose = 1L,
+    multiple = 1L,
+    steady_state = 1L
+  )
+
   for (dosing in pknca_dosing()) {
     ivl <- pknca_interval_table(
       start = 0,
@@ -470,7 +464,7 @@ test_that("pk.nca() never imputes c0 across iv_bolus dosing patterns", {
     o_res <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = ivl))
     df_all <- as.data.frame(o_res)
     c0_rows <- df_all[df_all$PPTESTCD == "c0", , drop = FALSE]
-    expect_true(nrow(c0_rows) >= 1L, info = dosing)
+    expect_equal(nrow(c0_rows), expected_c0_rows[[dosing]], info = dosing)
     expect_equal(
       c0_rows$PPORRES,
       rep(expected_c0, nrow(c0_rows)),
@@ -481,6 +475,124 @@ test_that("pk.nca() never imputes c0 across iv_bolus dosing patterns", {
       any(grepl("^Imputation:", c0_rows$PPANMETH)),
       info = dosing
     )
+  }
+})
+
+test_that("pk.nca.interval() guard computes unimputed c0 alongside imputed-start cl.iv.last", {
+  # Exact 1-compartment decay C(t) = 16 * 2^(-t) with no t = 0 sample
+  dose_amt <- 255
+  times_post <- c(1, 2, 4, 8)
+  concs_post <- c(8, 4, 1, 0.0625)
+
+  # Hand-computed exact values under default lin up/log down:
+  # c0 back-extrapolated by logslope from (1, 8) and (2, 4):
+  #   exp(log(8) - (log(4) - log(8)) / (2 - 1) * 1) = 16
+  expected_c0 <- 16
+  # Post-dose log-trapezoidal area over [1, 8]:
+  #   [1, 2]: (8 - 4) / log(8 / 4) * 1 = 4 / log(2)
+  #   [2, 4]: (4 - 1) / log(4 / 1) * 2 = 3 / log(2)
+  #   [4, 8]: (1 - 0.0625) / log(1 / 0.0625) * 4 = 0.9375 / log(2)
+  auc_post <- (127 / 16) / log(2)
+  # Without a predose sample, start_predose_conc0 imputes conc(0) = 0;
+  # [0, 1] linear up from 0 to 8 adds 0.5 * (0 + 8) * 1 = 4
+  expected_auclast_conc0 <- 4 + auc_post
+  # With predose (t = -0.1, conc = 20 > c1 = 8) within max_shift = 0.4,
+  # start_predose_conc0 shifts conc(0) = 20; [0, 1] log down adds 12 / log(2.5).
+  # Without the c0_only_params() guard, c0_above_c1 would return 20 instead of 16.
+  expected_auclast_predose <- 12 / log(2.5) + auc_post
+  # aucivlast replaces the imputed [0, 1] segment with c0 = 16 to 8 (log down:
+  # (16 - 8) / log(16 / 8) * 1 = 8 / log(2)), giving (255 / 16) / log(2),
+  # so cl.iv.last = 255 / ((255 / 16) / log(2)) = 16 * log(2)
+  expected_aucivlast <- (255 / 16) / log(2)
+  expected_cl_iv_last <- 16 * log(2)
+
+  o_dose <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = dose_amt),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+  o_conc_no_predose <- PKNCAconc(
+    data.frame(id = 1, time = times_post, conc = concs_post),
+    conc ~ time | id
+  )
+  o_conc_predose <- PKNCAconc(
+    data.frame(id = 1, time = c(-0.1, times_post), conc = c(20, concs_post)),
+    conc ~ time | id
+  )
+
+  # Default single-dose iv_bolus table (impute = "start_predose_conc0")
+  ivl_tbl <- pknca_interval_table(
+    start = 0,
+    end = 8,
+    dosing = "single",
+    route = "iv_bolus",
+    include = "cl.iv.last"
+  )
+  df_tbl <- as.data.frame(
+    pk.nca(PKNCAdata(o_conc_no_predose, o_dose, intervals = ivl_tbl))
+  )
+  c0_tbl <- df_tbl[df_tbl$PPTESTCD == "c0", , drop = FALSE]
+  expect_equal(nrow(c0_tbl), 2L)
+  expect_equal(c0_tbl$PPORRES, c(expected_c0, expected_c0), tolerance = 1e-12)
+  expect_false(any(grepl("^Imputation:", c0_tbl$PPANMETH)))
+
+  auclast_tbl <- df_tbl[df_tbl$PPTESTCD == "auclast", , drop = FALSE]
+  expect_equal(nrow(auclast_tbl), 1L)
+  expect_equal(auclast_tbl$PPORRES, expected_auclast_conc0, tolerance = 1e-12)
+  expect_true(grepl("^Imputation: start_predose_conc0", auclast_tbl$PPANMETH))
+
+  aucivlast_tbl <- df_tbl[df_tbl$PPTESTCD == "aucivlast", , drop = FALSE]
+  expect_equal(nrow(aucivlast_tbl), 1L)
+  expect_equal(aucivlast_tbl$PPORRES, expected_aucivlast, tolerance = 1e-12)
+
+  cl_tbl <- df_tbl[df_tbl$PPTESTCD == "cl.iv.last", , drop = FALSE]
+  expect_equal(nrow(cl_tbl), 1L)
+  expect_equal(cl_tbl$PPORRES, expected_cl_iv_last, tolerance = 1e-12)
+  expect_equal(cl_tbl$PPANMETH, "Imputation: start_predose_conc0")
+
+  # Single imputed row requesting c0 and cl.iv.last together exercises the
+  # run-time guard both when conc(0) = 0 is imputed and when a predose
+  # concentration above c1 (20 > 8) is shifted to t = 0
+  ivl_direct <- data.frame(
+    start = 0,
+    end = 8,
+    c0 = TRUE,
+    cl.iv.last = TRUE,
+    impute = "start_predose_conc0"
+  )
+  direct_cases <- list(
+    no_predose = list(
+      conc = o_conc_no_predose,
+      auclast = expected_auclast_conc0
+    ),
+    predose_above_c1 = list(
+      conc = o_conc_predose,
+      auclast = expected_auclast_predose
+    )
+  )
+  for (case_name in names(direct_cases)) {
+    cc <- direct_cases[[case_name]]
+    df_dir <- as.data.frame(
+      pk.nca(PKNCAdata(cc$conc, o_dose, intervals = ivl_direct))
+    )
+    c0_dir <- df_dir[df_dir$PPTESTCD == "c0", , drop = FALSE]
+    expect_equal(nrow(c0_dir), 1L, info = case_name)
+    expect_equal(c0_dir$PPORRES, expected_c0, tolerance = 1e-12, info = case_name)
+    expect_false(grepl("^Imputation:", c0_dir$PPANMETH), info = case_name)
+
+    auclast_dir <- df_dir[df_dir$PPTESTCD == "auclast", , drop = FALSE]
+    expect_equal(nrow(auclast_dir), 1L, info = case_name)
+    expect_equal(auclast_dir$PPORRES, cc$auclast, tolerance = 1e-12, info = case_name)
+
+    aucivlast_dir <- df_dir[df_dir$PPTESTCD == "aucivlast", , drop = FALSE]
+    expect_equal(nrow(aucivlast_dir), 1L, info = case_name)
+    expect_equal(aucivlast_dir$PPORRES, expected_aucivlast, tolerance = 1e-12, info = case_name)
+
+    cl_dir <- df_dir[df_dir$PPTESTCD == "cl.iv.last", , drop = FALSE]
+    expect_equal(nrow(cl_dir), 1L, info = case_name)
+    expect_equal(cl_dir$PPORRES, expected_cl_iv_last, tolerance = 1e-12, info = case_name)
+    expect_equal(cl_dir$PPANMETH, "Imputation: start_predose_conc0", info = case_name)
   }
 })
 
