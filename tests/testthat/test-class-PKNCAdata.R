@@ -847,11 +847,7 @@ test_that("every registered S3 print method for a PKNCA class returns invisibly"
     expect_s3_class(obj, cls)
     invisible(utils::capture.output(res <- withVisible(print(obj))))
     expect_false(res$visible, info = cls)
-    if (identical(cls, "provenance")) {
-      expect_true(is.character(res$value), info = cls)
-    } else {
-      expect_identical(res$value, obj, info = cls)
-    }
+    expect_identical(res$value, obj, info = cls)
     fn <- utils::getS3method("print", cls)
     fn_body <- body(fn)
     last_expr <- fn_body[[length(fn_body)]]
