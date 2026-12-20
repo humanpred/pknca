@@ -7,15 +7,6 @@
 #   2. Structural check over R/ against tests/testthat/fixtures/join-sites.txt
 #      so new raw join sites direct authors to pknca_join_keyed().
 
-RAW_JOIN_PATTERNS <- c(
-  "merge(" = "(^|(?<![::$@]) )(?:base :::? )?merge \\(",
-  "*_join(" = "(^|(?<![::$@]) )(?:[A-Za-z.][A-Za-z0-9._]* :::? )?[A-Za-z.][A-Za-z0-9._]*_join \\(",
-  "crossing(" = "(^|(?<![::$@]) )(?:tidyr :::? )?crossing \\(",
-  "expand.grid(" = "(^|(?<![::$@]) )(?:base :::? )?expand\\.grid \\(",
-  "expand_grid(" = "(^|(?<![::$@]) )(?:tidyr :::? )?expand_grid \\(",
-  "intersect(names(" = "(^|(?<![::$@]) )(?:base :::? )?intersect \\( (?:base :::? )?names \\("
-)
-
 JOIN_SITE_EXEMPT_KEYS <- c(
   "R/join-helpers.R::pknca_join_keyed",
   "R/join-helpers.R::join_rows_by_value"
@@ -48,23 +39,324 @@ join_site_top_level_name <- function(expr) {
   "<top-level>"
 }
 
-join_site_count_pattern <- function(pattern, stream) {
-  m <- gregexpr(pattern, stream, perl = TRUE)[[1L]]
-  if (length(m) == 1L && m[1L] == -1L) {
-    0L
-  } else {
-    length(m)
+# Unwrap a bare symbol or pkg::sym / pkg:::sym expression into list(pkg, name).
+join_site_unwrap_ns <- function(expr) {
+  if (is.symbol(expr)) {
+    return(list(pkg = NULL, name = as.character(expr)))
   }
+  if (
+    is.call(expr) &&
+      length(expr) == 3L &&
+      is.symbol(expr[[1L]]) &&
+      as.character(expr[[1L]]) %in% c("::", ":::")
+  ) {
+    pkg <-
+      if (is.symbol(expr[[2L]]) || is.character(expr[[2L]])) {
+        as.character(expr[[2L]])
+      } else {
+        NULL
+      }
+    nm <-
+      if (is.symbol(expr[[3L]]) || is.character(expr[[3L]])) {
+        as.character(expr[[3L]])
+      } else {
+        NULL
+      }
+    if (length(pkg) == 1L && length(nm) == 1L) {
+      return(list(pkg = pkg, name = nm))
+    }
+  }
+  NULL
 }
 
-join_site_match_stream <- function(stream) {
-  counts <- vapply(
-    RAW_JOIN_PATTERNS,
-    FUN = join_site_count_pattern,
-    FUN.VALUE = integer(1),
-    stream = stream
-  )
-  counts[counts > 0L]
+join_site_match_name <- function(name) {
+  if (!is.character(name) || length(name) != 1L || is.na(name)) {
+    return(NULL)
+  }
+  if (name == "merge") {
+    return("merge")
+  }
+  if (name == "crossing") {
+    return("crossing")
+  }
+  if (name == "expand.grid") {
+    return("expand.grid")
+  }
+  if (name == "expand_grid") {
+    return("expand_grid")
+  }
+  if (grepl("^[A-Za-z.][A-Za-z0-9._]*_join$", name, perl = TRUE)) {
+    return("*_join")
+  }
+  NULL
+}
+
+join_site_match_string <- function(text) {
+  if (!is.character(text) || length(text) != 1L || is.na(text)) {
+    return(NULL)
+  }
+  unqualified <- sub("^[A-Za-z.][A-Za-z0-9._]*:::?", "", text, perl = TRUE)
+  join_site_match_name(unqualified)
+}
+
+# TRUE when expr (unwrapping postfix indexing/extraction) is a names() call.
+join_site_is_names_expr <- function(expr) {
+  while (
+    is.call(expr) &&
+      length(expr) >= 2L &&
+      is.symbol(expr[[1L]]) &&
+      as.character(expr[[1L]]) %in% c("[", "[[", "$", "@")
+  ) {
+    if (identical(expr[[2L]], quote(expr = ))) {
+      return(FALSE)
+    }
+    expr <- expr[[2L]]
+  }
+  if (!is.call(expr)) {
+    return(FALSE)
+  }
+  info <- join_site_unwrap_ns(expr[[1L]])
+  !is.null(info) &&
+    info$name == "names" &&
+    (is.null(info$pkg) || info$pkg == "base")
+}
+
+# Collect join-naming string constants passed directly to do.call()/match.fun(),
+# descending only through grouping and branching constructs.
+join_site_collect_fun_strings <- function(expr) {
+  if (is.character(expr) && length(expr) == 1L) {
+    lbl <- join_site_match_string(expr)
+    if (!is.null(lbl)) {
+      return(paste0("\"", lbl, "\""))
+    }
+    return(character(0))
+  }
+  if (!is.call(expr) || !is.symbol(expr[[1L]])) {
+    return(character(0))
+  }
+  op <- as.character(expr[[1L]])
+  if (op %in% c("(", "{")) {
+    out <- character(0)
+    for (k in seq_along(expr)[-1L]) {
+      if (!identical(expr[[k]], quote(expr = ))) {
+        out <- c(out, join_site_collect_fun_strings(expr[[k]]))
+      }
+    }
+    return(out)
+  }
+  if (op == "if" && length(expr) >= 3L) {
+    out <- character(0)
+    if (!identical(expr[[3L]], quote(expr = ))) {
+      out <- c(out, join_site_collect_fun_strings(expr[[3L]]))
+    }
+    if (length(expr) >= 4L && !identical(expr[[4L]], quote(expr = ))) {
+      out <- c(out, join_site_collect_fun_strings(expr[[4L]]))
+    }
+    return(out)
+  }
+  if (op == "switch" && length(expr) >= 3L) {
+    out <- character(0)
+    for (k in seq.int(3L, length(expr))) {
+      if (!identical(expr[[k]], quote(expr = ))) {
+        out <- c(out, join_site_collect_fun_strings(expr[[k]]))
+      }
+    }
+    return(out)
+  }
+  character(0)
+}
+
+# Walk an R expression AST, recording direct join calls, intersect(names(...)),
+# join symbols used as values (excluding locally bound variables and $/@ slots),
+# and join-naming string arguments to do.call() / match.fun().
+join_site_walk_expr <- function(expr, local_vars = character(0)) {
+  if (is.null(expr)) {
+    return(list(hits = character(0), local_vars = local_vars))
+  }
+  if (is.symbol(expr)) {
+    nm <- as.character(expr)
+    if (!(nm %in% local_vars)) {
+      lbl <- join_site_match_name(nm)
+      if (!is.null(lbl)) {
+        return(list(hits = lbl, local_vars = local_vars))
+      }
+    }
+    return(list(hits = character(0), local_vars = local_vars))
+  }
+  if (!is.call(expr)) {
+    return(list(hits = character(0), local_vars = local_vars))
+  }
+
+  head <- expr[[1L]]
+  head_sym <- if (is.symbol(head)) as.character(head) else NULL
+
+  # Namespaced join symbol in value position (e.g. dplyr::left_join)
+  if (!is.null(head_sym) && head_sym %in% c("::", ":::")) {
+    info <- join_site_unwrap_ns(expr)
+    if (!is.null(info)) {
+      lbl <- join_site_match_name(info$name)
+      if (!is.null(lbl)) {
+        return(list(hits = lbl, local_vars = local_vars))
+      }
+    }
+    return(list(hits = character(0), local_vars = local_vars))
+  }
+
+  # Field or slot extraction: inspect only the target object, not the slot name
+  if (!is.null(head_sym) && head_sym %in% c("$", "@")) {
+    if (length(expr) >= 2L && !identical(expr[[2L]], quote(expr = ))) {
+      return(join_site_walk_expr(expr[[2L]], local_vars = local_vars))
+    }
+    return(list(hits = character(0), local_vars = local_vars))
+  }
+
+  # Function definition: walk default values and body with formal names bound
+  if (!is.null(head_sym) && head_sym == "function" && length(expr) >= 3L) {
+    formals_pl <- expr[[2L]]
+    formal_names <-
+      if (is.null(names(formals_pl))) character(0) else names(formals_pl)
+    hits <- character(0)
+    if (length(formals_pl) > 0L) {
+      for (k in seq_along(formals_pl)) {
+        if (!identical(formals_pl[[k]], quote(expr = ))) {
+          other_formals <- setdiff(formal_names, formal_names[k])
+          res_d <- join_site_walk_expr(
+            formals_pl[[k]],
+            local_vars = union(local_vars, other_formals)
+          )
+          hits <- c(hits, res_d$hits)
+        }
+      }
+    }
+    if (!identical(expr[[3L]], quote(expr = ))) {
+      res_b <- join_site_walk_expr(
+        expr[[3L]],
+        local_vars = union(local_vars, formal_names)
+      )
+      hits <- c(hits, res_b$hits)
+    }
+    return(list(hits = hits, local_vars = local_vars))
+  }
+
+  # Assignment: walk value first, then bind a simple target symbol locally
+  if (
+    !is.null(head_sym) &&
+      head_sym %in% c("<-", "=", "<<-", "->", "->>") &&
+      length(expr) >= 3L
+  ) {
+    is_right <- head_sym %in% c("->", "->>")
+    lhs_idx <- if (is_right) 3L else 2L
+    rhs_idx <- if (is_right) 2L else 3L
+    hits <- character(0)
+    new_locals <- local_vars
+    if (!identical(expr[[rhs_idx]], quote(expr = ))) {
+      res_rhs <- join_site_walk_expr(expr[[rhs_idx]], local_vars = local_vars)
+      hits <- c(hits, res_rhs$hits)
+      new_locals <- res_rhs$local_vars
+    }
+    if (!identical(expr[[lhs_idx]], quote(expr = ))) {
+      lhs <- expr[[lhs_idx]]
+      if (is.symbol(lhs)) {
+        new_locals <- union(new_locals, as.character(lhs))
+      } else if (is.character(lhs) && length(lhs) == 1L) {
+        new_locals <- union(new_locals, lhs)
+      } else {
+        res_lhs <- join_site_walk_expr(lhs, local_vars = new_locals)
+        hits <- c(hits, res_lhs$hits)
+        new_locals <- res_lhs$local_vars
+      }
+    }
+    return(list(hits = hits, local_vars = new_locals))
+  }
+
+  # Branching: keep then-branch bindings isolated from the else-branch
+  if (!is.null(head_sym) && head_sym == "if" && length(expr) >= 3L) {
+    res_cond <-
+      if (!identical(expr[[2L]], quote(expr = ))) {
+        join_site_walk_expr(expr[[2L]], local_vars = local_vars)
+      } else {
+        list(hits = character(0), local_vars = local_vars)
+      }
+    res_then <-
+      if (!identical(expr[[3L]], quote(expr = ))) {
+        join_site_walk_expr(expr[[3L]], local_vars = res_cond$local_vars)
+      } else {
+        list(hits = character(0), local_vars = res_cond$local_vars)
+      }
+    hits <- c(res_cond$hits, res_then$hits)
+    out_locals <- res_then$local_vars
+    if (length(expr) >= 4L && !identical(expr[[4L]], quote(expr = ))) {
+      res_else <- join_site_walk_expr(expr[[4L]], local_vars = res_cond$local_vars)
+      hits <- c(hits, res_else$hits)
+      out_locals <- union(out_locals, res_else$local_vars)
+    }
+    return(list(hits = hits, local_vars = out_locals))
+  }
+
+  # For loop: walk sequence, bind loop variable, then walk body
+  if (!is.null(head_sym) && head_sym == "for" && length(expr) >= 4L) {
+    res_seq <-
+      if (!identical(expr[[3L]], quote(expr = ))) {
+        join_site_walk_expr(expr[[3L]], local_vars = local_vars)
+      } else {
+        list(hits = character(0), local_vars = local_vars)
+      }
+    loop_locals <-
+      if (is.symbol(expr[[2L]])) {
+        union(res_seq$local_vars, as.character(expr[[2L]]))
+      } else {
+        res_seq$local_vars
+      }
+    res_body <-
+      if (!identical(expr[[4L]], quote(expr = ))) {
+        join_site_walk_expr(expr[[4L]], local_vars = loop_locals)
+      } else {
+        list(hits = character(0), local_vars = loop_locals)
+      }
+    return(
+      list(hits = c(res_seq$hits, res_body$hits), local_vars = res_body$local_vars)
+    )
+  }
+
+  # General call: inspect call head, then walk all arguments
+  hits <- character(0)
+  head_info <- join_site_unwrap_ns(head)
+  if (!is.null(head_info)) {
+    lbl <- join_site_match_name(head_info$name)
+    if (!is.null(lbl)) {
+      hits <- c(hits, paste0(lbl, "("))
+    } else if (
+      head_info$name == "intersect" &&
+        (is.null(head_info$pkg) || head_info$pkg == "base") &&
+        length(expr) >= 2L &&
+        !identical(expr[[2L]], quote(expr = )) &&
+        join_site_is_names_expr(expr[[2L]])
+    ) {
+      hits <- c(hits, "intersect(names(")
+    } else if (
+      head_info$name %in% c("do.call", "match.fun") &&
+        (is.null(head_info$pkg) || head_info$pkg == "base")
+    ) {
+      for (k in seq_along(expr)[-1L]) {
+        if (!identical(expr[[k]], quote(expr = ))) {
+          hits <- c(hits, join_site_collect_fun_strings(expr[[k]]))
+        }
+      }
+    }
+  } else if (!identical(head, quote(expr = ))) {
+    res_head <- join_site_walk_expr(head, local_vars = local_vars)
+    hits <- c(hits, res_head$hits)
+    local_vars <- res_head$local_vars
+  }
+
+  for (k in seq_along(expr)[-1L]) {
+    if (!identical(expr[[k]], quote(expr = ))) {
+      res_arg <- join_site_walk_expr(expr[[k]], local_vars = local_vars)
+      hits <- c(hits, res_arg$hits)
+      local_vars <- res_arg$local_vars
+    }
+  }
+  list(hits = hits, local_vars = local_vars)
 }
 
 join_site_scan_file <- function(path, rel_path = basename(path)) {
@@ -73,13 +365,6 @@ join_site_scan_file <- function(path, rel_path = basename(path)) {
   if (length(exprs) == 0L) {
     return(empty)
   }
-  pd <- utils::getParseData(exprs)
-  srcrefs <- attr(exprs, "srcref")
-  term <- pd[pd$terminal & pd$token != "COMMENT", , drop = FALSE]
-  if (nrow(term) == 0L) {
-    return(empty)
-  }
-  term$text[term$token == "STR_CONST"] <- "<STR>"
 
   found_matches <- list()
   found_counts <- integer(0)
@@ -88,18 +373,10 @@ join_site_scan_file <- function(path, rel_path = basename(path)) {
     if (paste(rel_path, fn, sep = "::") %in% JOIN_SITE_EXEMPT_KEYS) {
       next
     }
-    sr <- srcrefs[[i]]
-    l1 <- sr[1L]
-    c1 <- sr[2L]
-    l2 <- sr[3L]
-    c2 <- sr[4L]
-    in_expr <- (term$line1 > l1 | (term$line1 == l1 & term$col1 >= c1)) &
-      (term$line2 < l2 | (term$line2 == l2 & term$col2 <= c2))
-    stream <- paste(term$text[in_expr], collapse = " ")
-    counts <- join_site_match_stream(stream)
-    total <- sum(counts)
+    hits <- join_site_walk_expr(exprs[[i]])$hits
+    total <- length(hits)
     if (total > 0L) {
-      found_matches[[fn]] <- unique(c(found_matches[[fn]], names(counts)))
+      found_matches[[fn]] <- unique(c(found_matches[[fn]], hits))
       prev <- if (fn %in% names(found_counts)) found_counts[[fn]] else 0L
       found_counts[[fn]] <- prev + total
     }
@@ -1002,10 +1279,95 @@ test_that("join-site scanner matches each *_join, cross_join, expand.grid, expan
   }
 })
 
+test_that("join-site scanner matches join symbols used as values and join strings in do.call()/match.fun()", {
+  value_cases <- list(
+    list(code = "fn <- function(xs) Reduce(merge, xs)", match = "merge"),
+    list(code = "fn <- function(xs) Reduce(base::merge, xs)", match = "merge"),
+    list(code = "fn <- function(xs) do.call(merge, xs)", match = "merge"),
+    list(code = "fn <- function(xs) do.call(base::merge, xs)", match = "merge"),
+    list(code = "fn <- function(xs) Reduce(dplyr::left_join, xs)", match = "*_join"),
+    list(code = "fn <- function(xs) Reduce(left_join, xs)", match = "*_join"),
+    list(code = "fn <- function(xs) purrr::reduce(xs, dplyr::left_join)", match = "*_join"),
+    list(code = "fn <- function(x, y) join_unify_factor_keys(x, y, by = \"id\", join_fun = dplyr::inner_join)", match = "*_join"),
+    list(code = "fn <- function(xs) Reduce(cross_join, xs)", match = "*_join"),
+    list(code = "fn <- function(xs) Reduce(dplyr::cross_join, xs)", match = "*_join"),
+    list(code = "fn <- function(xs) Reduce(otherpkg::custom_join, xs)", match = "*_join"),
+    list(code = "fn <- function(xs) do.call(expand.grid, xs)", match = "expand.grid"),
+    list(code = "fn <- function(xs) do.call(base::expand.grid, xs)", match = "expand.grid"),
+    list(code = "fn <- function(xs) do.call(expand_grid, xs)", match = "expand_grid"),
+    list(code = "fn <- function(xs) do.call(tidyr::expand_grid, xs)", match = "expand_grid"),
+    list(code = "fn <- function(xs) do.call(crossing, xs)", match = "crossing"),
+    list(code = "fn <- function(xs) do.call(tidyr::crossing, xs)", match = "crossing"),
+    list(code = "fn <- function(x, join_fun = dplyr::full_join) join_fun(x, x)", match = "*_join"),
+    list(code = "fn <- function(xs) { f <- dplyr::right_join; f(xs[[1]], xs[[2]]) }", match = "*_join"),
+    list(code = "fn <- function(xs) do.call(\"merge\", xs)", match = "\"merge\""),
+    list(code = "fn <- function(xs) do.call('merge', xs)", match = "\"merge\""),
+    list(code = "fn <- function(xs) do.call(what = \"merge\", args = xs)", match = "\"merge\""),
+    list(code = "fn <- function(xs) do.call(args = xs, what = \"base::merge\")", match = "\"merge\""),
+    list(code = "fn <- function(xs) base::do.call(\"dplyr::left_join\", xs)", match = "\"*_join\""),
+    list(code = "fn <- function(xs) do.call(\"cross_join\", xs)", match = "\"*_join\""),
+    list(code = "fn <- function(xs) do.call(\"expand.grid\", xs)", match = "\"expand.grid\""),
+    list(code = "fn <- function(xs) do.call(\"tidyr::expand_grid\", xs)", match = "\"expand_grid\""),
+    list(code = "fn <- function(xs) do.call(\"crossing\", xs)", match = "\"crossing\""),
+    list(code = "fn <- function(xs) match.fun(\"merge\")(xs[[1]], xs[[2]])", match = "\"merge\""),
+    list(code = "fn <- function(xs) base::match.fun(\"dplyr::inner_join\")(xs[[1]], xs[[2]])", match = "\"*_join\""),
+    list(code = "fn <- function(xs) match.fun(FUN = \"expand.grid\")", match = "\"expand.grid\""),
+    list(code = "fn <- function(xs) match.fun(\"expand_grid\")", match = "\"expand_grid\""),
+    list(code = "fn <- function(xs) match.fun(\"cross_join\")", match = "\"*_join\""),
+    list(code = "fn <- function(xs) do.call(match.fun(\"merge\"), xs)", match = "\"merge\"")
+  )
+  for (case in value_cases) {
+    res <- join_site_scan_snippet(case$code)
+    expect_identical(nrow(res), 1L, info = case$code)
+    expect_identical(res$fn, "fn", info = case$code)
+    expect_identical(res$count, 1L, info = case$code)
+    expect_identical(res$matches, case$match, info = case$code)
+  }
+
+  # Exact counts when a function combines multiple value/string/branching forms
+  combined <- join_site_scan_snippet(
+    c(
+      "f_combo <- function(xs, ys, flag) {",
+      "  a <- Reduce(merge, xs)",
+      "  b <- do.call(\"left_join\", ys)",
+      "  do.call(if (flag) \"merge\" else \"expand.grid\", list(a, b))",
+      "}",
+      "f_branch <- function(xs, cond) {",
+      "  if (cond) { merge <- 1 } else { Reduce(merge, xs) }",
+      "}"
+    )
+  )
+  expect_identical(combined$fn, c("f_branch", "f_combo"))
+  expect_identical(combined$count, c(1L, 4L))
+
+  # Strings outside do.call()/match.fun(), non-join strings, slots, named args,
+  # and locally bound non-join variables produce 0 hits
+  safe_cases <- c(
+    "fn <- function(x) { msg <- \"merge\"; msg }",
+    "fn <- function(x) { msg <- \"please merge these tables\"; msg }",
+    "fn <- function(x) c(\"merge\", \"left_join\", \"expand.grid\", \"expand_grid\")",
+    "fn <- function(x) do.call(my_fun, list(label = \"merge\"))",
+    "fn <- function(x) do.call(\"my_merge\", list(x))",
+    "fn <- function(x) match.fun(\"rbind\")",
+    "fn <- function(x) list(merge = x, left_join = x, expand.grid = x)",
+    "fn <- function(x) c(x$merge, x@left_join, x$expand.grid, x$expand_grid, x$crossing)",
+    "fn <- function(x, merge = FALSE) if (merge) x else NULL",
+    "fn <- function(x, y) { norm_join <- y[, \"id\", drop = FALSE]; pknca_join_keyed(x, norm_join, by = \"id\") }",
+    "my_safe_join <- function(x, y) pknca_join_keyed(x, y, by = \"id\")"
+  )
+  for (code in safe_cases) {
+    res <- join_site_scan_snippet(code)
+    expect_identical(nrow(res), 0L, info = code)
+  }
+})
+
 test_that("join-site scanner exempts pknca_join_keyed() and join_rows_by_value() only in R/join-helpers.R", {
   exempt_only <- join_site_scan_snippet(
     c(
-      "pknca_join_keyed <- function(x, y, by) dplyr::left_join(x, y, by = by)",
+      "pknca_join_keyed <- function(x, y, by, type = \"left\") {",
+      "  join_fun <- if (type == \"left\") dplyr::left_join else dplyr::inner_join",
+      "  join_fun(x, y, by = by)",
+      "}",
       "join_rows_by_value <- function(x, y, by) dplyr::semi_join(x, y, by = by)"
     ),
     rel_path = "R/join-helpers.R"
