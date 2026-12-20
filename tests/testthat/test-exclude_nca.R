@@ -99,9 +99,6 @@ test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.in
   pext_high <- df_high_raw$PPORRES[df_high_raw$PPTESTCD == "aucivpext.inf.obs"]
   expect_gt(pext_high, 20)
 
-  no_t0_reason <-
-    "Percent back-extrapolated requires a measured concentration at time 0"
-
   res_high_excl <- exclude(res_high, FUN = exclude_nca_max.aucinf.pext(20))
   df_high_excl <- as.data.frame(res_high_excl)
   iv_obs_deps <- get.parameter.deps("aucivinf.obs")
@@ -111,7 +108,7 @@ test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.in
   # measured-t0 exclusion reason before aucivpext > 20 is appended.
   expected_high_excl <- ifelse(
     df_high_excl$PPTESTCD[in_deps] == "aucivpbext.inf.obs",
-    paste(no_t0_reason, "aucivpext > 20", sep = "; "),
+    paste(auciv_pbext_no_t0_reason, "aucivpext > 20", sep = "; "),
     "aucivpext > 20"
   )
   expect_equal(df_high_excl$exclude[in_deps], expected_high_excl)
@@ -134,7 +131,7 @@ test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.in
   res_low_excl <- exclude(res_low, FUN = exclude_nca_max.aucinf.pext(20))
   df_low_excl <- as.data.frame(res_low_excl)
   is_low_pbext <- df_low_excl$PPTESTCD == "aucivpbext.inf.obs"
-  expect_identical(df_low_excl$exclude[is_low_pbext], no_t0_reason)
+  expect_identical(df_low_excl$exclude[is_low_pbext], auciv_pbext_no_t0_reason)
   expect_true(all(is.na(df_low_excl$exclude[!is_low_pbext])))
 
   # Predicted-Clast bolus profile checks aucivpext.inf.pred
@@ -151,7 +148,7 @@ test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.in
   expect_true(all(c("aucivinf.pred", "aucivpext.inf.pred", "cl.iv.inf.pred") %in% df_pred_excl$PPTESTCD[in_pred_deps]))
   expected_pred_excl <- ifelse(
     df_pred_excl$PPTESTCD[in_pred_deps] == "aucivpbext.inf.pred",
-    paste(no_t0_reason, "aucivpext > 20", sep = "; "),
+    paste(auciv_pbext_no_t0_reason, "aucivpext > 20", sep = "; "),
     "aucivpext > 20"
   )
   expect_equal(df_pred_excl$exclude[in_pred_deps], expected_pred_excl)

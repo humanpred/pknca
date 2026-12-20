@@ -746,11 +746,10 @@ add.interval.col(
 #'   describe the observed part of `auciv` (it either cannot be calculated or,
 #'   for the `aucint` family, already extrapolates back to time 0 with
 #'   `conc.origin`), so `NA` is returned.  In [pk.nca()], an imputed point at
-#'   the interval start (time 0 relative to the dose) is not taken as measured:
-#'   `aucivpbext.*` checks the unimputed concentrations and returns `NA` unless
-#'   a concentration was measured at the interval start.  When both `auc` and
-#'   `auciv` are 0 (as on an all-zero profile), `0` is returned because nothing
-#'   was back-extrapolated.
+#'   the interval start is not taken as measured:  `aucivpbext.*` checks the
+#'   unimputed concentrations and returns `NA` without a measured concentration
+#'   at the interval start.  When both `auc` and `auciv` are 0 (as on an
+#'   all-zero profile), `0` is returned because nothing was back-extrapolated.
 #'
 #'   When `auciv` is less than `auc` by more than `sqrt(.Machine$double.eps)`
 #'   times the larger of the two, the concentration at the dose time (measured,

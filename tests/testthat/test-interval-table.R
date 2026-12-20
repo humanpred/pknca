@@ -1381,7 +1381,7 @@ test_that("sparse IV bolus intervals with start_conc0 calculate C0-back-extrapol
   expect_identical(val_sp[["aucivpbext.inf.obs"]], NA_real_)
   expect_identical(
     res_sp$exclude[res_sp$PPTESTCD == "aucivpbext.inf.obs"],
-    "Percent back-extrapolated requires a measured concentration at time 0"
+    auciv_pbext_no_t0_reason
   )
   expect_equal(
     val_sp[["aucivpext.inf.obs"]],

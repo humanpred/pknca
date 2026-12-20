@@ -1218,12 +1218,14 @@ interval_route_class <- function(route, duration.dose,
 # design/iv-auc-basis.md).
 c0_only_params <- function(params, all_intervals = get.interval.cols(),
                            route = NULL) {
+  c0_fun_params <-
+    params_by_fun("pk.calc.c0", all_intervals = all_intervals[params])
   is_c0_only <- stats::setNames(logical(length(params)), params)
   for (nm in params) {
     spec <- all_intervals[[nm]]
     deps <- spec_depends_for_route(spec, route = route)
     if (identical(nm, "c0") ||
-        identical(interval_col_fun(spec), "pk.calc.c0") ||
+        (nm %in% c0_fun_params) ||
         (length(deps) > 0L &&
          all(deps %in% names(is_c0_only)) &&
          all(is_c0_only[deps]))) {

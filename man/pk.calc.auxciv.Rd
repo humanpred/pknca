@@ -139,11 +139,10 @@ requires a measured concentration at time 0; without one, \code{auc} does not
 describe the observed part of \code{auciv} (it either cannot be calculated or,
 for the \code{aucint} family, already extrapolates back to time 0 with
 \code{conc.origin}), so \code{NA} is returned.  In \code{\link[=pk.nca]{pk.nca()}}, an imputed point at
-the interval start (time 0 relative to the dose) is not taken as measured:
-\verb{aucivpbext.*} checks the unimputed concentrations and returns \code{NA} unless
-a concentration was measured at the interval start.  When both \code{auc} and
-\code{auciv} are 0 (as on an all-zero profile), \code{0} is returned because nothing
-was back-extrapolated.
+the interval start is not taken as measured:  \verb{aucivpbext.*} checks the
+unimputed concentrations and returns \code{NA} without a measured concentration
+at the interval start.  When both \code{auc} and \code{auciv} are 0 (as on an
+all-zero profile), \code{0} is returned because nothing was back-extrapolated.
 
 When \code{auciv} is less than \code{auc} by more than \code{sqrt(.Machine$double.eps)}
 times the larger of the two, the concentration at the dose time (measured,

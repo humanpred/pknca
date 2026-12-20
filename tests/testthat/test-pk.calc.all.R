@@ -3654,6 +3654,33 @@ test_that("c0_only_params() selects c0 and parameters depending on c0 alone", {
     formalsmap = list(parameter = "c0")
   )
   expect_true("pknca_test_c0_only" %in% c0_only_params(names(get.interval.cols())))
+
+  add.interval.col(
+    "pknca_test_c0_fun",
+    FUN = "pk.calc.c0",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test C0 function",
+    desc = "Test custom c0 parameter"
+  )
+  add.interval.col(
+    "pknca_test_c0_fun_dep",
+    FUN = "pk.calc.dn",
+    values = c(FALSE, TRUE),
+    unit_type = "conc_dosenorm",
+    pretty_name = "Test C0 function dependant",
+    desc = "Test dependant of custom c0",
+    depends = "pknca_test_c0_fun",
+    formalsmap = list(parameter = "pknca_test_c0_fun")
+  )
+  expect_true(
+    all(
+      c("pknca_test_c0_fun", "pknca_test_c0_fun_dep") %in%
+        c0_only_params(names(get.interval.cols()))
+    )
+  )
+  expect_equal(c0_only_params(character(0), all_intervals = list()), character(0))
+  expect_equal(c0_only_params("c0", all_intervals = list()), "c0")
 })
 
 test_that("pk.nca() computes c0 from unimputed data regardless of how imputation is supplied", {
@@ -4279,8 +4306,6 @@ test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
   ke <- 0.2
   times <- c(0.25, 0.5, 1, 2, 4, 8, 12, 24)
   concs <- (dose_amt / vol) * exp(-ke * times)
-  no_t0_reason <-
-    "Percent back-extrapolated requires a measured concentration at time 0"
 
   o_dose <- PKNCAdose(
     data.frame(id = 1, time = 0, dose = dose_amt),
@@ -4302,7 +4327,7 @@ test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
   row_no_t0 <- res_no_t0[res_no_t0$PPTESTCD == "aucivpbext.inf.obs", ]
   expect_equal(nrow(row_no_t0), 1L)
   expect_identical(row_no_t0$PPORRES, NA_real_)
-  expect_identical(row_no_t0$exclude, no_t0_reason)
+  expect_identical(row_no_t0$exclude, auciv_pbext_no_t0_reason)
   expect_equal(
     res_no_t0$PPORRES[res_no_t0$PPTESTCD == "aucivinf.obs"],
     50,
@@ -4352,7 +4377,7 @@ test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
   )
   row_hand <- res_hand[res_hand$PPTESTCD == "aucivpbext.inf.obs", ]
   expect_identical(row_hand$PPORRES, NA_real_)
-  expect_identical(row_hand$exclude, no_t0_reason)
+  expect_identical(row_hand$exclude, auciv_pbext_no_t0_reason)
 
   # A missing (NA) concentration at t = 0 is not a measured concentration
   # under default conc.na = "drop", even after start_predose_conc0 imputes 0.
@@ -4365,7 +4390,7 @@ test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
   )
   row_t0_na <- res_t0_na[res_t0_na$PPTESTCD == "aucivpbext.inf.obs", ]
   expect_identical(row_t0_na$PPORRES, NA_real_)
-  expect_identical(row_t0_na$exclude, no_t0_reason)
+  expect_identical(row_t0_na$exclude, auciv_pbext_no_t0_reason)
 
   # Non-zero interval start: aucivpbext.int.last (which does not expand c0)
   # is also guarded when start = 24 has no measured sample at t = 24.
@@ -4393,7 +4418,7 @@ test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
   )))
   row_24 <- res_24[res_24$PPTESTCD == "aucivpbext.int.last", ]
   expect_identical(row_24$PPORRES, NA_real_)
-  expect_identical(row_24$exclude, no_t0_reason)
+  expect_identical(row_24$exclude, auciv_pbext_no_t0_reason)
 
   # Degenerate: single post-dose point with start_conc0 gives NA with the
   # measured-t0 reason (no pknca_warning_auc_before_first).
@@ -4413,7 +4438,7 @@ test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
   )
   row_single <- res_single[res_single$PPTESTCD == "aucivpbext.last", ]
   expect_identical(row_single$PPORRES, NA_real_)
-  expect_identical(row_single$exclude, no_t0_reason)
+  expect_identical(row_single$exclude, auciv_pbext_no_t0_reason)
 
   # Custom parameter registered with FUN = "pk.calc.auciv_pbext" is guarded
   # automatically through params_by_fun().
@@ -4441,5 +4466,5 @@ test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
   row_custom <-
     res_custom_pbext[res_custom_pbext$PPTESTCD == "pknca_test_custom_pbext", ]
   expect_identical(row_custom$PPORRES, NA_real_)
-  expect_identical(row_custom$exclude, no_t0_reason)
+  expect_identical(row_custom$exclude, auciv_pbext_no_t0_reason)
 })

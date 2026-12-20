@@ -1958,7 +1958,7 @@ test_that("the IV interval forms under each start imputation after an earlier IV
     )
     expect_identical(
       res$exclude[res$PPTESTCD == "aucivpbext.int.last"],
-      "Percent back-extrapolated requires a measured concentration at time 0",
+      auciv_pbext_no_t0_reason,
       info = current_impute
     )
   }

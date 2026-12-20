@@ -764,7 +764,7 @@ test_that("IV bolus default table matches analytic truth across predose and t = 
       )
       expect_identical(
         excl_auto[["aucivpbext.inf.obs"]],
-        "Percent back-extrapolated requires a measured concentration at time 0",
+        auciv_pbext_no_t0_reason,
         info = paste(case_name, "auto aucivpbext.inf.obs exclude")
       )
     } else if (identical(case_name, "zero_at_t0")) {
