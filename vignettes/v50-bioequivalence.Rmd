@@ -258,11 +258,11 @@ once.  PKNCA implements the major frameworks through `be_assess()`:
   sections 4.1.8 and 4.1.10;
   [GCC guidelines version 3.2](https://sfda.gov.sa/sites/default/files/2024-05/GCC_Guidelines_Bioequivalence32.pdf),
   sections 3.1.8 and 3.1.10).
-* **Health Canada (HC)** -- ABEL for **AUC**, up to 66.7-150.0%
-  ([highly variable drug policy](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/announcements/notice-policy-bioequivalence-standards-highly-variable-drug-products.html)),
-  and C~max~ judged by its point estimate alone within 80.0-125.0%
+* **Health Canada (HC)** -- ABEL for **AUC**, up to 66.7-150.0%, and C~max~
+  judged by its point estimate alone within 80.0-125.0%
   ([Comparative Bioavailability Standards](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html),
-  section 2.1).
+  sections 2.1 and 2.1.1.8; section 2.1.1.8 incorporates the 2016 highly
+  variable drug policy).
 * **FDA RSABE** -- reference-scaled average bioequivalence for C~max~ and AUC,
   using the linearized Howe/Hyslop criterion
   ([progesterone guidance](https://www.accessdata.fda.gov/drugsatfda_docs/psg/Progesterone_caps_19781_RC02-11.pdf)).

@@ -60,12 +60,13 @@ it: the 90\% confidence
 interval within limits widened as \verb{exp(+/- 0.76 * swR)} when
 \code{swR > 0.294} (\verb{CVwR > 30\%}), capped at 66.7-150.0\% (\verb{CVwR = 57.4\%}), with
 the ratio of geometric means within 80.0-125.0\%
-(\href{https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/announcements/notice-policy-bioequivalence-standards-highly-variable-drug-products.html}{Policy on Bioequivalence Standards for Highly Variable Drug Products},
-effective 2018).  \strong{Cmax}, and the parameters judged like it, \strong{is judged
-by its point estimate alone}: the ratio of geometric means within
-80.0-125.0\%, with no requirement on its confidence interval
 (\href{https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html}{Comparative Bioavailability Standards: Formulations Used for Systemic Effects},
-sections 2.1 and 2.1.1.1).  Health Canada requires the relative mean Cmin
+section 2.1.1.8, effective 2018; incorporates the 2016 Policy on
+Bioequivalence Standards for Highly Variable Drug Products).  \strong{Cmax},
+and the parameters judged like it, \strong{is judged by its point estimate
+alone}: the ratio of geometric means within 80.0-125.0\%, with no
+requirement on its confidence interval (same guidance, sections 2.1 and
+2.1.1.1).  Health Canada requires the relative mean Cmin
 at steady state to be at least 80.0\%, with no upper limit; judged like
 Cmax, it must also be at most 125.0\%.  Health Canada no longer uses
 urinary data.  These are the standards for drugs that are not critical
@@ -155,12 +156,17 @@ evaluation of modified release dosage forms.  EMA/CHMP/EWP/280/96 Rev1,
 \url{https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-pharmacokinetic-and-clinical-evaluation-modified-release-dosage-forms_en.pdf}
 
 Health Canada.  Comparative bioavailability standards: Formulations used for
-systemic effects.  Revised 8 June 2018, effective 1 September 2018.
+systemic effects.  Revised 8 June 2018, effective 1 September 2018 (section
+2.1.1.8 incorporates the 2016 Notice: Policy on bioequivalence standards for
+highly variable drug products).
 \url{https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html}
+(archived copy:
+\url{https://web.archive.org/web/20261215074241/https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html}).
 
 Health Canada.  Notice: Policy on bioequivalence standards for highly
-variable drug products.  Effective 1 September 2018.
-\url{https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/announcements/notice-policy-bioequivalence-standards-highly-variable-drug-products.html}
+variable drug products.  18 April 2016 (superseded 1 September 2018 by
+section 2.1.1.8 above; archived copy:
+\url{https://web.archive.org/web/20211105155902/https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/announcements/notice-policy-bioequivalence-standards-highly-variable-drug-products.html}).
 
 Gulf Cooperation Council.  The GCC guidelines for bioequivalence.  Version
 3.2, 2024.
