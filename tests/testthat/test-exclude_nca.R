@@ -94,28 +94,24 @@ test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.in
     PKNCAconc(d_high, conc ~ time | id),
     PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0)
   )
-  expect_warning(
-    res_high <- pk.nca(o_data_high),
-    class = "pknca_warning_auc_before_first"
-  )
+  res_high <- pk.nca(o_data_high)
   df_high_raw <- as.data.frame(res_high)
   pext_high <- df_high_raw$PPORRES[df_high_raw$PPTESTCD == "aucivpext.inf.obs"]
   expect_gt(pext_high, 20)
 
   res_high_excl <- exclude(res_high, FUN = exclude_nca_max.aucinf.pext(20))
   df_high_excl <- as.data.frame(res_high_excl)
-  df_high_imp <- df_high_excl[!is.na(df_high_excl$impute), , drop = FALSE]
   iv_obs_deps <- get.parameter.deps("aucivinf.obs")
-  in_deps <- df_high_imp$PPTESTCD %in% iv_obs_deps
-  expect_true(all(c("aucivinf.obs", "aucivpext.inf.obs", "cl.iv.inf.obs") %in% df_high_imp$PPTESTCD[in_deps]))
+  in_deps <- df_high_excl$PPTESTCD %in% iv_obs_deps
+  expect_true(all(c("aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs") %in% df_high_excl$PPTESTCD[in_deps]))
   expect_equal(
-    df_high_imp$exclude[in_deps],
+    df_high_excl$exclude[in_deps],
     rep("aucivpext > 20", sum(in_deps))
   )
   # Parameters outside aucivinf.obs's dependants (including plain aucinf.obs)
-  # on the imputed row are not excluded
-  expect_true(all(is.na(df_high_imp$exclude[!in_deps])))
-  expect_true("aucinf.obs" %in% df_high_imp$PPTESTCD[!in_deps])
+  # are not excluded
+  expect_true(all(is.na(df_high_excl$exclude[!in_deps])))
+  expect_true("aucinf.obs" %in% df_high_excl$PPTESTCD[!in_deps])
 
   # Complete bolus profile where aucivpext.inf.obs (~0.98%) is below 20%
   d_low <- data.frame(
@@ -127,35 +123,27 @@ test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.in
     PKNCAconc(d_low, conc ~ time | id),
     PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0)
   )
-  expect_warning(
-    res_low <- pk.nca(o_data_low),
-    class = "pknca_warning_auc_before_first"
-  )
+  res_low <- pk.nca(o_data_low)
   res_low_excl <- exclude(res_low, FUN = exclude_nca_max.aucinf.pext(20))
-  df_low_excl <- as.data.frame(res_low_excl)
-  expect_true(all(is.na(df_low_excl$exclude[!is.na(df_low_excl$impute)])))
+  expect_true(all(is.na(as.data.frame(res_low_excl)$exclude)))
 
   # Predicted-Clast bolus profile checks aucivpext.inf.pred
   iv_pred <- pknca_interval_table(0, Inf, dosing = "single", route = "iv_bolus", clast_type = "pred")
-  expect_warning(
-    res_pred <- pk.nca(PKNCAdata(
-      PKNCAconc(d_high, conc ~ time | id),
-      PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0),
-      intervals = iv_pred
-    )),
-    class = "pknca_warning_auc_before_first"
-  )
+  res_pred <- pk.nca(PKNCAdata(
+    PKNCAconc(d_high, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0),
+    intervals = iv_pred
+  ))
   res_pred_excl <- exclude(res_pred, FUN = exclude_nca_max.aucinf.pext(20))
   df_pred_excl <- as.data.frame(res_pred_excl)
-  df_pred_imp <- df_pred_excl[!is.na(df_pred_excl$impute), , drop = FALSE]
   iv_pred_deps <- get.parameter.deps("aucivinf.pred")
-  in_pred_deps <- df_pred_imp$PPTESTCD %in% iv_pred_deps
-  expect_true(all(c("aucivinf.pred", "aucivpext.inf.pred", "cl.iv.inf.pred") %in% df_pred_imp$PPTESTCD[in_pred_deps]))
+  in_pred_deps <- df_pred_excl$PPTESTCD %in% iv_pred_deps
+  expect_true(all(c("aucivinf.pred", "aucivpext.inf.pred", "cl.iv.inf.pred") %in% df_pred_excl$PPTESTCD[in_pred_deps]))
   expect_equal(
-    df_pred_imp$exclude[in_pred_deps],
+    df_pred_excl$exclude[in_pred_deps],
     rep("aucivpext > 20", sum(in_pred_deps))
   )
-  expect_true(all(is.na(df_pred_imp$exclude[!in_pred_deps])))
+  expect_true(all(is.na(df_pred_excl$exclude[!in_pred_deps])))
 })
 
 test_that("exclude_nca_max.aucinf.pext judges the IV bolus AUCs by aucivpext alone", {

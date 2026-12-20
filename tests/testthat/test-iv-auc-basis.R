@@ -7,10 +7,9 @@
 #      never select a parameter that descends from c0 or a bolus-only seed on
 #      that route's dependency graph.
 #   3. On iv_bolus tables, every c0_only_params() member (c0, ratio.c0, mr.c0)
-#      and every auciv_pbext_params() member (aucivpbext.*) is always on an
-#      impute = NA row, and c0 is never imputed at run time.  By design
-#      (design/iv-auc-basis.md), the other composite c0 + AUC parameters stay
-#      on imputed rows for the table configurations enumerated in
+#      is always on an impute = NA row and is never imputed at run time.  By
+#      design (design/iv-auc-basis.md), composite c0 + AUC parameters stay on
+#      imputed rows for the table configurations enumerated in
 #      IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW while pk.nca.interval() guards c0
 #      via c0_only_params() (verified by an exact run-time test).
 #   4. pknca_check_parameter_classification() reports zero unclassified
@@ -138,18 +137,6 @@ iv_basis_infusion_conc <- function(times, dose, cl, vol, duration) {
 iv_basis_extract_results <- function(o_res, filter_requested = TRUE) {
   df <- as.data.frame(o_res, filter_requested = filter_requested)
   stats::setNames(df$PPORRES, df$PPTESTCD)
-}
-
-iv_basis_run_bolus_nca <- function(o_dat, has_t0) {
-  if (has_t0) {
-    expect_no_warning(ret <- pk.nca(o_dat))
-  } else {
-    expect_warning(
-      ret <- pk.nca(o_dat),
-      class = "pknca_warning_auc_before_first"
-    )
-  }
-  ret
 }
 
 test_that("iv_bolus interval tables select only C0-back-extrapolated AUC parameters", {
@@ -327,11 +314,8 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
   iv_roots <- grep("^au(m)?civ", names(families_bolus), value = TRUE)
   on_iv <- unique(unlist(families_bolus[iv_roots], use.names = FALSE))
   # Registry-derived composite set: c0 descendants that also depend on an IV
-  # AUC/AUMC root, excluding aucivpbext.* (which require measured t = 0 and
-  # stay on impute = NA alongside c0_only_params())
-  pbext_params <- PKNCA:::auciv_pbext_params(all_intervals)
-  expect_true(length(pbext_params) > 0L)
-  c0_composites <- setdiff(intersect(c0_desc, on_iv), pbext_params)
+  # AUC/AUMC root (disjoint from c0_only_params())
+  c0_composites <- intersect(c0_desc, on_iv)
   expect_true(length(c0_composites) > 0L)
   expect_setequal(intersect(c0_composites, c0_only), character(0))
 
@@ -364,13 +348,9 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
             imputed <- iv_basis_imputed_params(tbl)
             unimputed <- iv_basis_unimputed_params(tbl)
 
-            # c0 (and every selected c0-only and aucivpbext.* parameter) is
-            # always on impute = NA
+            # c0 (and every selected c0-only parameter) is always on impute = NA
             expect_true("c0" %in% unimputed, info = ctx)
             expect_setequal(intersect(imputed, c0_only), character(0))
-            expect_setequal(intersect(imputed, pbext_params), character(0))
-            selected_pbext <- intersect(selected, pbext_params)
-            expect_true(all(selected_pbext %in% unimputed), info = ctx)
 
             c0_desc_imputed <- intersect(imputed, c0_desc)
             if (is_composite_cfg) {
@@ -451,15 +431,7 @@ test_that("pk.nca() never imputes c0 across iv_bolus dosing patterns", {
       dosing = dosing,
       route = "iv_bolus"
     )
-    o_data_d <- PKNCAdata(o_conc, o_dose, intervals = ivl)
-    if (identical(dosing, "single")) {
-      expect_warning(
-        o_res <- pk.nca(o_data_d),
-        class = "pknca_warning_auc_before_first"
-      )
-    } else {
-      o_res <- pk.nca(o_data_d)
-    }
+    o_res <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = ivl))
     df_all <- as.data.frame(o_res)
     c0_rows <- df_all[df_all$PPTESTCD == "c0", , drop = FALSE]
     expect_equal(nrow(c0_rows), expected_c0_rows[[dosing]], info = dosing)
@@ -527,11 +499,8 @@ test_that("pk.nca.interval() guard computes unimputed c0 alongside imputed-start
     route = "iv_bolus",
     include = "cl.iv.last"
   )
-  expect_warning(
-    df_tbl <- as.data.frame(
-      pk.nca(PKNCAdata(o_conc_no_predose, o_dose, intervals = ivl_tbl))
-    ),
-    class = "pknca_warning_auc_before_first"
+  df_tbl <- as.data.frame(
+    pk.nca(PKNCAdata(o_conc_no_predose, o_dose, intervals = ivl_tbl))
   )
   c0_tbl <- df_tbl[df_tbl$PPTESTCD == "c0", , drop = FALSE]
   expect_equal(nrow(c0_tbl), 2L)
@@ -674,16 +643,13 @@ test_that("IV bolus default table matches analytic truth across predose and t = 
 
   for (case_name in names(profiles)) {
     prof <- profiles[[case_name]]
-    has_t0 <- 0 %in% prof$time
     o_conc <- PKNCAconc(
       data.frame(id = 1, time = prof$time, conc = prof$conc),
       conc ~ time | id
     )
 
     # Default auto-generated intervals from PKNCAdata()
-    vals_auto <- iv_basis_extract_results(
-      iv_basis_run_bolus_nca(PKNCAdata(o_conc, o_dose), has_t0 = has_t0)
-    )
+    vals_auto <- iv_basis_extract_results(pk.nca(PKNCAdata(o_conc, o_dose)))
     expect_equal(
       vals_auto[["cl.iv.inf.obs"]],
       cl_true,
@@ -703,10 +669,7 @@ test_that("IV bolus default table matches analytic truth across predose and t = 
 
     # Default table with Vz, MRT, and Vss added (obs and pred bases)
     vals_obs <- iv_basis_extract_results(
-      iv_basis_run_bolus_nca(
-        PKNCAdata(o_conc, o_dose, intervals = ivl_obs),
-        has_t0 = has_t0
-      )
+      pk.nca(PKNCAdata(o_conc, o_dose, intervals = ivl_obs))
     )
     expect_equal(
       vals_obs[["cl.iv.inf.obs"]],
@@ -758,10 +721,7 @@ test_that("IV bolus default table matches analytic truth across predose and t = 
     )
 
     vals_pred <- iv_basis_extract_results(
-      iv_basis_run_bolus_nca(
-        PKNCAdata(o_conc, o_dose, intervals = ivl_pred),
-        has_t0 = has_t0
-      )
+      pk.nca(PKNCAdata(o_conc, o_dose, intervals = ivl_pred))
     )
     expect_equal(
       vals_pred[["mrt.iv.inf.pred"]],

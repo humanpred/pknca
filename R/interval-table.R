@@ -182,8 +182,8 @@ dosing_is_first <- function(dosing) {
 #
 # A chain of methods ("start_predose,start_cmin") excludes what any of its
 # methods excludes.  A method name that is not known excludes only the
-# `c0`-only and `aucivpbext.*` parameters here; it is refused where every
-# method is checked (assert_impute_method()).
+# `c0`-only parameters here; it is refused where every method is checked
+# (assert_impute_method()).
 impute_exclusions <- function(impute, route = NULL) {
   if (!is.null(route)) {
     route <- match.arg(route, choices = pknca_routes())
@@ -205,30 +205,11 @@ impute_exclusions <- function(impute, route = NULL) {
   intersect(ret, names(all_intervals))
 }
 
-# Registered parameters calculated by `pk.calc.auciv_pbext()`:  they require a
-# measured concentration at time 0, so an imputed start point must never be
-# presented to them as a measured concentration.
-auciv_pbext_params <- function(all_intervals = get.interval.cols()) {
-  if (length(all_intervals) == 0L) {
-    return(character(0))
-  }
-  funs <-
-    vapply(
-      X = all_intervals,
-      FUN = interval_col_fun,
-      FUN.VALUE = NA_character_
-    )
-  names(all_intervals)[funs %in% "pk.calc.auciv_pbext"]
-}
-
 # The parameters excluded for one imputation method (see impute_exclusions()).
 # `c0` is the back-extrapolated concentration at the dose time from the
 # post-dose samples; an imputed start point is not an observation of it, so
 # `c0` and every parameter that depends on `c0` alone (`c0_only_params()`) are
-# excluded from every imputation method and every dosing pattern.  The percent
-# back-extrapolated parameters (`auciv_pbext_params()`) require a measured
-# concentration at time 0 and are likewise excluded from every imputation
-# method so an imputed start point is never treated as a measured one.
+# excluded from every imputation method and every dosing pattern.
 impute_exclusions_method <- function(impute,
                                      all_intervals = get.interval.cols(),
                                      route = NULL) {
@@ -254,8 +235,7 @@ impute_exclusions_method <- function(impute,
       all_intervals = all_intervals,
       route = route
     )
-  pbext <- auciv_pbext_params(all_intervals = all_intervals)
-  unique(c(ret, c0_only, pbext))
+  unique(c(ret, c0_only))
 }
 
 # The parameters a context can calculate, before include/exclude

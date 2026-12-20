@@ -70,14 +70,8 @@ test_that("aucivpext.inf.obs and aucivpext.inf.pred calculate % extrapolated on 
       include = "aucivpext.inf.pred"
     )
   )
-  expect_warning(
-    res <- as.data.frame(pk.nca(o_data)),
-    class = "pknca_warning_auc_before_first"
-  )
-  vals <- stats::setNames(
-    res$PPORRES[!is.na(res$impute)],
-    res$PPTESTCD[!is.na(res$impute)]
-  )
+  res <- as.data.frame(pk.nca(o_data))
+  vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
   expect_equal(
     vals[["aucivpext.inf.obs"]],
     100 * (1 - vals[["aucivlast"]] / vals[["aucivinf.obs"]]),

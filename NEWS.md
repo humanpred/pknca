@@ -2274,16 +2274,6 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
-* `pknca_interval_table()` now excludes every percent back-extrapolated
-  parameter (`aucivpbext.*`, i.e. every parameter calculated by
-  `pk.calc.auciv_pbext()`) from imputation, placing them on the `impute = NA`
-  row alongside `c0`-only parameters.  Previously, the default single-dose IV
-  bolus interval table placed `aucivpbext.inf.obs` on the
-  `start_predose_conc0` row, so an imputed `(0, 0)` concentration satisfied the
-  time-0 check and reported a biased value (2.50% for a one-compartment bolus
-  sampled from 0.25 h with `k = 0.2`, vs 4.88% true) instead of `NA` with the
-  missing-time-0 reason.
-
 * `pknca_interval_table()` now excludes every parameter that depends on `c0`
   alone (`c0`, `ratio.c0`, `mr.c0`, and any custom parameter depending only on
   `c0`) from imputation, placing them on the `impute = NA` row rather than

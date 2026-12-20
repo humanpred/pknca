@@ -2229,12 +2229,12 @@ test_that("regimen-change intervals keep all imputation-split rows for iv_bolus"
       "aucivint.inf.obs", "cl.ivint.inf.obs"
     ))
   )
-  expect_equal(true_interval_params(ret_iv, 5L), c("aucivpbext.inf.obs", "c0"))
+  expect_equal(true_interval_params(ret_iv, 5L), "c0")
   expect_equal(
     true_interval_params(ret_iv, 6L),
     sort(c(
       "cmax", "tmax", "count.conc", "aucivlast", "half.life",
-      "aucivinf.obs", "aucivpext.inf.obs",
+      "aucivinf.obs", "aucivpbext.inf.obs", "aucivpext.inf.obs",
       "cl.iv.inf.obs"
     ))
   )
