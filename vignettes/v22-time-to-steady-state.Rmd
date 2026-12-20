@@ -122,6 +122,12 @@ first (earliest) window whose slope is no longer statistically significant.  It
 has bias in that more individuals will move the time to steady-state to a late
 time point.
 
+The slope test uses a t interval on the residual degrees of freedom (`lm()` and
+`confint()` without `subject`; `nlme::intervals()` with `subject`, which fits a
+random intercept and slope by subject).  An exact plateau (a zero slope fitted
+exactly) counts as steady state, and zero residual degrees of freedom gives
+`"insufficient_data"`.
+
 ```{r tss-step}
 tss_step <-
   pk.tss.stepwise.linear(
