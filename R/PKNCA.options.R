@@ -1,38 +1,5 @@
 # Options for use within the code for setting and getting PKNCA default options. ####
 
-# Build the condition class vector for an invalid PKNCA option value.
-option_error_class <- function(name, subclass = NULL) {
-  c(
-    subclass,
-    paste0("pknca_error_invalid_option_", gsub(".", "_", name, fixed = TRUE)),
-    "pknca_error_invalid_option"
-  )
-}
-
-# Validate a single-string choice option, preserving match.arg() wording
-# while signaling a classed option error.
-match_option_choice <- function(x, choices, name, call = rlang::caller_env()) {
-  err_class <- option_error_class(name)
-  abort_check(
-    checkmate::check_string(x),
-    .var.name = name,
-    class = err_class,
-    call = call
-  )
-  matched <- pmatch(x, choices)
-  if (is.na(matched)) {
-    rlang::abort(
-      sprintf(
-        "'arg' should be one of %s",
-        paste(dQuote(choices, q = FALSE), collapse = ", ")
-      ),
-      class = err_class,
-      call = call
-    )
-  }
-  choices[[matched]]
-}
-
 # Validate a scalar option that accepts a logical or coerces a scalar to
 # logical with a warning.
 check_coercible_flag_option <- function(
@@ -66,51 +33,67 @@ check_coercible_flag_option <- function(
   x
 }
 
-# Validate one scalar element of the conc.blq option.
-check_conc_blq_element <- function(x) {
+# Validate one scalar element of conc.na or conc.blq: an allowed keyword or a
+# finite number.
+check_conc_option_scalar <- function(
+  x,
+  name,
+  allowed_words,
+  call = rlang::caller_env()
+) {
+  opt_slug <- gsub(".", "_", name, fixed = TRUE)
   abort_check(
     checkmate::check_scalar(x, na.ok = FALSE),
-    .var.name = "conc.blq",
-    class = option_error_class("conc.blq")
+    .var.name = name,
+    class = option_error_class(name),
+    call = call
   )
   if (is.factor(x)) {
     rlang::warn(
-      "conc.blq may not be a factor; attempting conversion",
-      class = "pknca_warning_conc_blq_factor"
+      sprintf("%s may not be a factor; attempting conversion", name),
+      class = paste0("pknca_warning_", opt_slug, "_factor")
     )
     x <- as.character(x)
   }
-  if (tolower(x) %in% c("drop", "keep")) {
+  if (tolower(x) %in% allowed_words) {
     x <- tolower(x)
   } else if (is.numeric(x)) {
     if (is.infinite(x)) {
       rlang::abort(
-        "When a number, conc.blq must be finite",
+        sprintf("When a number, %s must be finite", name),
         class = option_error_class(
-          "conc.blq",
-          subclass = "pknca_error_conc_blq_infinite"
-        )
+          name,
+          subclass = paste0("pknca_error_", opt_slug, "_infinite")
+        ),
+        call = call
       )
     } else if (x < 0) {
       rlang::warn(
-        "conc.blq is usually not < 0",
-        class = "pknca_warning_conc_blq_negative"
+        sprintf("%s is usually not < 0", name),
+        class = paste0("pknca_warning_", opt_slug, "_negative")
       )
     }
   } else {
+    words_text <- paste(sprintf("'%s'", allowed_words), collapse = " or ")
     rlang::abort(
-      "conc.blq must either be a finite number or the text 'drop' or 'keep'",
+      sprintf(
+        "%s must either be a finite number or the text %s",
+        name,
+        words_text
+      ),
       class = option_error_class(
-        "conc.blq",
-        subclass = "pknca_error_conc_blq_invalid"
-      )
+        name,
+        subclass = paste0("pknca_error_", opt_slug, "_invalid")
+      ),
+      call = call
     )
   }
   x
 }
 
 # Re-signal an interval-specification error as an invalid single.dose.aucs
-# option error while keeping the original interval error class and message.
+# option error while keeping the original interval error class, message, and
+# parent condition.
 rethrow_single_dose_aucs_error <- function(e) {
   orig_classes <- setdiff(
     class(e),
@@ -118,7 +101,8 @@ rethrow_single_dose_aucs_error <- function(e) {
   )
   rlang::abort(
     conditionMessage(e),
-    class = option_error_class("single.dose.aucs", subclass = orig_classes)
+    class = option_error_class("single.dose.aucs", subclass = orig_classes),
+    parent = e
   )
 }
 
@@ -359,45 +343,7 @@ validate_pknca_options <- function(
         )
       )
     }
-    abort_check(
-      checkmate::check_scalar(x, na.ok = FALSE),
-      .var.name = "conc.na",
-      class = option_error_class("conc.na")
-    )
-    if (is.factor(x)) {
-      rlang::warn(
-        "conc.na may not be a factor; attempting conversion",
-        class = "pknca_warning_conc_na_factor"
-      )
-      x <- as.character(x)
-    }
-    if (tolower(x) %in% "drop") {
-      x <- tolower(x)
-    } else if (is.numeric(x)) {
-      if (is.infinite(x)) {
-        rlang::abort(
-          "When a number, conc.na must be finite",
-          class = option_error_class(
-            "conc.na",
-            subclass = "pknca_error_conc_na_infinite"
-          )
-        )
-      } else if (x < 0) {
-        rlang::warn(
-          "conc.na is usually not < 0",
-          class = "pknca_warning_conc_na_negative"
-        )
-      }
-    } else {
-      rlang::abort(
-        "conc.na must either be a finite number or the text 'drop'",
-        class = option_error_class(
-          "conc.na",
-          subclass = "pknca_error_conc_na_invalid"
-        )
-      )
-    }
-    x
+    check_conc_option_scalar(x, name = "conc.na", allowed_words = "drop")
   },
   conc.blq=function(x, default=FALSE, description=FALSE) {
     if (description)
@@ -469,9 +415,19 @@ validate_pknca_options <- function(
         )
       }
       # After the names are confirmed, confirm each value.
-      x <- lapply(x, check_conc_blq_element)
+      x <- lapply(
+        x,
+        check_conc_option_scalar,
+        name = "conc.blq",
+        allowed_words = c("drop", "keep"),
+        call = rlang::current_env()
+      )
     } else {
-      x <- check_conc_blq_element(x)
+      x <- check_conc_option_scalar(
+        x,
+        name = "conc.blq",
+        allowed_words = c("drop", "keep")
+      )
     }
     x
   },

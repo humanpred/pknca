@@ -1217,6 +1217,27 @@ test_that("every option in .PKNCA.option.check handles NULL and invalid values w
   )
   expect_s3_class(err_df, "pknca_error_interval_no_rows")
   expect_s3_class(err_df, "pknca_error_invalid_option")
+  expect_s3_class(err_df$parent, "pknca_error_interval_no_rows")
+  expect_false(inherits(err_df$parent, "pknca_error_invalid_option"))
+  expect_identical(
+    conditionMessage(err_df$parent),
+    "interval specification has no rows"
+  )
+  expect_false(is.null(err_df$parent$call))
+
+  err_order <- expect_error(
+    PKNCA.options(
+      single.dose.aucs = data.frame(start = 10, end = 5, cmax = TRUE),
+      check = TRUE
+    ),
+    class = "pknca_error_invalid_option_single_dose_aucs"
+  )
+  expect_s3_class(err_order, "pknca_error_interval_start_gte_end")
+  expect_s3_class(err_order, "pknca_error_invalid_option")
+  expect_s3_class(err_order$parent, "pknca_error_interval_start_gte_end")
+  expect_false(inherits(err_order$parent, "pknca_error_invalid_option"))
+  expect_identical(conditionMessage(err_order$parent), "start must be < end")
+  expect_false(is.null(err_order$parent$call))
 
   expect_warning(
     err_fun <- expect_error(
@@ -1226,6 +1247,73 @@ test_that("every option in .PKNCA.option.check handles NULL and invalid values w
     class = "pknca_warning_interval_not_df"
   )
   expect_s3_class(err_fun, "pknca_error_invalid_option")
+  expect_s3_class(err_fun$parent, "error")
+})
+
+test_that("conc.na and conc.blq share scalar validation with exact classes and messages", {
+  # conc.na allows "drop" (case-insensitive) and finite numbers, never "keep"
+  expect_identical(PKNCA.options(conc.na = "DROP", check = TRUE), "drop")
+  expect_identical(PKNCA.options(conc.na = 0, check = TRUE), 0)
+  expect_warning(
+    expect_identical(PKNCA.options(conc.na = factor("DROP"), check = TRUE), "drop"),
+    regexp = "conc.na may not be a factor; attempting conversion",
+    class = "pknca_warning_conc_na_factor"
+  )
+  expect_warning(
+    expect_identical(PKNCA.options(conc.na = -2, check = TRUE), -2),
+    regexp = "conc.na is usually not < 0",
+    class = "pknca_warning_conc_na_negative"
+  )
+  expect_error(
+    PKNCA.options(conc.na = NA, check = TRUE),
+    regexp = "^conc\\.na must not be NA$",
+    class = "pknca_error_conc_na_is_na"
+  )
+  expect_error(
+    PKNCA.options(conc.na = -Inf, check = TRUE),
+    regexp = "^When a number, conc\\.na must be finite$",
+    class = "pknca_error_conc_na_infinite"
+  )
+  expect_error(
+    PKNCA.options(conc.na = "keep", check = TRUE),
+    regexp = "^conc\\.na must either be a finite number or the text 'drop'$",
+    class = "pknca_error_conc_na_invalid"
+  )
+
+  # conc.blq allows "drop" and "keep" (case-insensitive) and finite numbers
+  expect_identical(PKNCA.options(conc.blq = "KEEP", check = TRUE), "keep")
+  expect_identical(
+    PKNCA.options(conc.blq = list(first = "KEEP", middle = "DROP", last = 0), check = TRUE),
+    list(first = "keep", middle = "drop", last = 0)
+  )
+  expect_warning(
+    expect_identical(PKNCA.options(conc.blq = factor("KEEP"), check = TRUE), "keep"),
+    regexp = "conc.blq may not be a factor; attempting conversion",
+    class = "pknca_warning_conc_blq_factor"
+  )
+  expect_warning(
+    expect_identical(
+      PKNCA.options(conc.blq = list(first = -1, middle = "drop", last = "keep"), check = TRUE),
+      list(first = -1, middle = "drop", last = "keep")
+    ),
+    regexp = "conc.blq is usually not < 0",
+    class = "pknca_warning_conc_blq_negative"
+  )
+  expect_error(
+    PKNCA.options(conc.blq = -Inf, check = TRUE),
+    regexp = "^When a number, conc\\.blq must be finite$",
+    class = "pknca_error_conc_blq_infinite"
+  )
+  expect_error(
+    PKNCA.options(conc.blq = "other", check = TRUE),
+    regexp = "^conc\\.blq must either be a finite number or the text 'drop' or 'keep'$",
+    class = "pknca_error_conc_blq_invalid"
+  )
+  expect_error(
+    PKNCA.options(conc.blq = list(first = "drop", middle = "other", last = "keep"), check = TRUE),
+    regexp = "^conc\\.blq must either be a finite number or the text 'drop' or 'keep'$",
+    class = "pknca_error_conc_blq_invalid"
+  )
 })
 
 test_that("validate_pknca_options() handles empty, base, and unknown option lists", {

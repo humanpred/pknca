@@ -212,6 +212,55 @@ abort_check <- function(check_result, .var.name, class, call = rlang::caller_env
   invisible(TRUE)
 }
 
+#' Build the condition class vector for an invalid PKNCA option value
+#'
+#' @param name Option name (dots are replaced with underscores in the class).
+#' @param subclass Optional more-specific condition class(es) prepended to the
+#'   vector.
+#' @returns Character vector of condition classes.
+#' @keywords Internal
+#' @noRd
+option_error_class <- function(name, subclass = NULL) {
+  c(
+    subclass,
+    paste0("pknca_error_invalid_option_", gsub(".", "_", name, fixed = TRUE)),
+    "pknca_error_invalid_option"
+  )
+}
+
+#' Validate a single-string choice option
+#'
+#' Preserves [match.arg()] wording while signaling a classed option error.
+#'
+#' @param x Value to validate.
+#' @param choices Allowed character choices.
+#' @param name Option name for error reporting and condition class.
+#' @param call Calling environment passed to [rlang::abort()].
+#' @returns The matched choice string.
+#' @keywords Internal
+#' @noRd
+match_option_choice <- function(x, choices, name, call = rlang::caller_env()) {
+  err_class <- option_error_class(name)
+  abort_check(
+    checkmate::check_string(x),
+    .var.name = name,
+    class = err_class,
+    call = call
+  )
+  matched <- pmatch(x, choices)
+  if (is.na(matched)) {
+    rlang::abort(
+      sprintf(
+        "'arg' should be one of %s",
+        paste(dQuote(choices, q = FALSE), collapse = ", ")
+      ),
+      class = err_class,
+      call = call
+    )
+  }
+  choices[[matched]]
+}
+
 #' Assert that a value is a valid AUC method
 #'
 #' @param method The method for integration (one of 'lin up/log down',

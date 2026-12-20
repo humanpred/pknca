@@ -392,3 +392,32 @@ test_that("assert_aucmethod() validates choices and rejects NULL and degenerate 
     expect_s3_class(err, "pknca_error_invalid_option")
   }
 })
+
+test_that("option_error_class() builds expected class vectors", {
+  expect_identical(
+    option_error_class("auc.method"),
+    c("pknca_error_invalid_option_auc_method", "pknca_error_invalid_option")
+  )
+  expect_identical(
+    option_error_class("conc.na", subclass = "pknca_error_conc_na_invalid"),
+    c(
+      "pknca_error_conc_na_invalid",
+      "pknca_error_invalid_option_conc_na",
+      "pknca_error_invalid_option"
+    )
+  )
+})
+
+test_that("match_option_choice() matches choices and rejects degenerate inputs", {
+  choices <- c("alpha", "beta")
+  expect_identical(match_option_choice("alpha", choices, "my.opt"), "alpha")
+  expect_identical(match_option_choice("bet", choices, "my.opt"), "beta")
+
+  for (bad in list(NULL, NA_character_, character(0), "", 1, c("alpha", "beta"), "gamma")) {
+    err <- expect_error(
+      match_option_choice(bad, choices, "my.opt"),
+      class = "pknca_error_invalid_option_my_opt"
+    )
+    expect_s3_class(err, "pknca_error_invalid_option")
+  }
+})
