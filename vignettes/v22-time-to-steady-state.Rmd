@@ -58,14 +58,14 @@ library(ggplot2)
 ggplot(steady_state_noise, aes(x=time, y=conc, group=Subject)) + geom_line()
 ```
 
-## Estimate time to Steady State
+## Estimate time to steady state
 
 ### Monoexponential
 
 The below code estimates four different types of monoexponential time to
 steady-state:
 
-1. tss.monoexponential.population: The population estimate of TSS using a nonlinear mixed effects model (one value for all subjects)
+1. tss.monoexponential.population: The population estimate of TSS using a nonlinear mixed effects model (one value for all subjects, or one value per treatment when `treatment` is given and the selected model fits TSS by treatment)
 2. tss.monoexponential.popind: The individual estimate from a nonlinear mixed effects model (one value per subject)
 3. tss.monoexponential.individual: The individual estimate using a gnls model to estimate each subject separately (one value per subject)
 4. tss.monoexponential.single: The estimate of TSS from one gnls model fit to the troughs of all subjects (of each treatment, when a treatment is given)

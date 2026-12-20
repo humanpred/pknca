@@ -13,8 +13,9 @@
 #' @param check See [pk.tss.data.prep()]
 #' @param min.points The minimum number of points required for the fit
 #' @param level The confidence level required for assessment of steady-state
-#' @param verbose Describe models as they are run, show convergence of the model
-#'   (passed to the nlme function), and additional details while running.
+#' @param verbose Emit messages naming each start time tried
+#'   (`pknca_message_tss_trying_time`) and, when the model fits, the slope
+#'   estimate and confidence interval (`pknca_message_tss_interval`).
 #' @returns A data frame with one row and the column `tss.stepwise.linear`:  the
 #'   first dose time from which the slope is not significant, or `NA` when
 #'   there is none (steady state is not observed, the models could not be fit,

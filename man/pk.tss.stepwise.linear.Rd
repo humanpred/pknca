@@ -19,8 +19,9 @@ pk.tss.stepwise.linear(
 
 \item{level}{The confidence level required for assessment of steady-state}
 
-\item{verbose}{Describe models as they are run, show convergence of the model
-(passed to the nlme function), and additional details while running.}
+\item{verbose}{Emit messages naming each start time tried
+(\code{pknca_message_tss_trying_time}) and, when the model fits, the slope
+estimate and confidence interval (\code{pknca_message_tss_interval}).}
 
 \item{check}{See \code{\link[=pk.tss.data.prep]{pk.tss.data.prep()}}}
 }
