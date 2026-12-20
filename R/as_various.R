@@ -71,6 +71,7 @@ as_PKNCAdose.PKNCAdose <- function(x, ...) {
 as_PKNCAdata.PKNCAresults <- function(x, ...) {
   ret <- x$data
   if (inherits(ret, "PKNCAdata")) {
+    # x$data$options holds the options pk.nca() ran with if callers need them
     ret$options <- x$user_options %||% list()
   }
   ret
