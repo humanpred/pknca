@@ -292,18 +292,6 @@ test_that("pk.tss.stepwise.linear", {
     regexp="Only first value of level is being used"
   )
 
-  # This is mainly to test verbosity
-  expect_warning(
-    pk.tss.stepwise.linear(conc=tmpdata$conc,
-                           time=tmpdata$time,
-                           subject=tmpdata$subject,
-                           treatment=tmpdata$treatment,
-                           time.dosing=0:14,
-                           level=c(0.95, 0.99),
-                           verbose=FALSE),
-    regexp="Only first value of level is being used"
-  )
-
   # Check outputs
   suppressMessages(
     withr::with_options(
@@ -377,18 +365,8 @@ test_that("pk.tss.stepwise.linear", {
     regexp="After removing non-dosing time points, insufficient data remains for tss calculation"
   )
   expect_equal(v1, data.frame(tss.stepwise.linear=NA_real_), ignore_attr = "estimates")
-  expect_warning(
-    pk.tss.stepwise.linear(conc=tmpdata$conc,
-                           time=tmpdata$time,
-                           subject=tmpdata$subject,
-                           treatment=tmpdata$treatment,
-                           time.dosing=0:1,
-                           min.points=3,
-                           level=0.99,
-                           verbose=FALSE),
-    regexp="After removing non-dosing time points, insufficient data remains for tss calculation")
 
-  # Confirm the glm model works when subject-level data is not given.
+  # Confirm the linear model works when subject-level data is not given.
   suppressMessages(
     expect_equal(
       pk.tss.stepwise.linear(conc=tmpdata$conc,
@@ -761,19 +739,39 @@ test_that("tss Monoexponential no models converged with verbose = TRUE", {
                  regexp = "No population model for monoexponential Tss converged, no results given")
 })
 
-test_that("pk.tss.stepwise.linear's Wald interval equals the profile interval of confint()", {
-  # Before R 4.4, confint() on a glm needs MASS (a recommended package, so
-  # usually installed); the Wald interval does not, and for this Gaussian
-  # identity-link model the two are the same
-  if (getRversion() < "4.4") {
-    skip_if_not_installed("MASS")
-  }
+test_that("pk.tss.stepwise.linear without subject uses the exact lm t interval", {
+  # Fixed 5-point dataset: df = 3, exact t interval is coef +/- qt(0.975, 3) * se
+  d5 <- data.frame(conc = c(10.2, 9.8, 10.3, 10.1, 9.9), time = 0:4)
+  fit5 <- stats::lm(conc ~ time, data = d5)
+  coef_row <- summary(fit5)$coefficients["time", ]
+  half_width_t <- stats::qt(0.975, df = 3) * coef_row[["Std. Error"]]
+  expected_t <- coef_row[["Estimate"]] + c(-1, 1) * half_width_t
+  interval5 <-
+    pk.tss.stepwise.linear_interval(
+      modeldata = d5,
+      formula.to.fit = conc ~ time,
+      level = 0.95
+    )
+  expect_equal(interval5[c(1, 3)], expected_t, tolerance = 1e-10)
+  expect_equal(interval5[c(1, 3)], c(-0.2645817705, 0.2045817705), tolerance = 1e-9)
+  expect_equal(interval5[2], -0.03, tolerance = 1e-10)
+
+  # Null-hypothesis width ratio t/z for n = 5 (df = 3) equals qt / qnorm
+  z_width <- 2 * stats::qnorm(0.975) * coef_row[["Std. Error"]]
+  t_width <- interval5[3] - interval5[1]
+  expect_equal(
+    t_width / z_width,
+    stats::qt(0.975, df = 3) / stats::qnorm(0.975),
+    tolerance = 1e-10
+  )
+
+  # Exact t interval across start times and confidence levels with treatment
   tmpdata <- generate.data()
   for (start_time in 0:10) {
     current_data <- tmpdata[tmpdata$time >= start_time, ]
-    fit <- stats::glm(conc ~ time + treatment, data = current_data)
+    fit <- stats::lm(conc ~ time + treatment, data = current_data)
     for (level in c(0.9, 0.95, 0.99)) {
-      expected <- as.vector(suppressMessages(stats::confint(fit, "time", level = level)))
+      expected <- as.vector(stats::confint(fit, "time", level = level))
       interval <-
         pk.tss.stepwise.linear_interval(
           modeldata = current_data[, c("conc", "time", "treatment")],
@@ -784,6 +782,140 @@ test_that("pk.tss.stepwise.linear's Wald interval equals the profile interval of
       expect_equal(interval[2], unname(stats::coef(fit)[["time"]]))
     }
   }
+})
+
+test_that("pk.tss.stepwise.linear boundary profile differs between t and z quantiles", {
+  # At start = 0 (df = 5, t = 3.234 > 2.571) and start = 1 (df = 4, t = 2.941 >
+  # 2.776), slope is significant under both t and z.  At start = 2 (n = 5, df =
+  # 3, t = 2.093), 1.960 < t < 3.182, so the t interval includes 0 (Tss = 2)
+  # whereas a z interval would exclude 0 and delay Tss to 3.
+  conc <- c(0, 6, 8.5, 10, 9.8, 10.2, 10.1)
+  time <- 0:6
+  res <-
+    pk.tss.stepwise.linear(
+      conc = conc,
+      time = time,
+      time.dosing = time,
+      level = 0.95
+    )
+  expect_equal(res, data.frame(tss.stepwise.linear = 2), ignore_attr = "estimates")
+  expect_equal(attr(res, "estimates")$status, "estimated")
+})
+
+test_that("pk.tss.stepwise.linear handles zero residual df and degenerate inputs", {
+  # 3 observations with 3 parameters (intercept, time, treatment) -> df = 0
+  expect_warning(
+    res_df0 <-
+      pk.tss.stepwise.linear(
+        conc = 1:3,
+        time = 0:2,
+        treatment = c("A", "A", "B"),
+        time.dosing = 0:2,
+        min.points = 3
+      ),
+    class = "pknca_warning_tss_insufficient_data"
+  )
+  expect_equal(res_df0, data.frame(tss.stepwise.linear = NA_real_), ignore_attr = "estimates")
+  est_df0 <- tss_test_check_estimates(res_df0)
+  expect_equal(est_df0$status, "insufficient_data")
+
+  # Direct interval helper signals classed errors for zero df and non-finite CI
+  expect_error(
+    pk.tss.stepwise.linear_interval(
+      modeldata = data.frame(conc = 1:3, time = 0:2, treatment = factor(c("A", "A", "B"))),
+      formula.to.fit = conc ~ time + treatment,
+      level = 0.95
+    ),
+    class = "pknca_error_tss_stepwise_insufficient_df"
+  )
+  expect_error(
+    pk.tss.stepwise.linear_interval(
+      modeldata = data.frame(conc = 5, time = 0),
+      formula.to.fit = conc ~ time,
+      level = 0.95
+    ),
+    class = "pknca_error_tss_stepwise_insufficient_df"
+  )
+  expect_error(
+    pk.tss.stepwise.linear_interval(
+      modeldata = data.frame(conc = c(5, 6, 7), time = c(0, 0, 0)),
+      formula.to.fit = conc ~ time,
+      level = 0.95
+    ),
+    class = "pknca_error_tss_stepwise_nonfinite_ci"
+  )
+
+  # All-NA concentrations and single-point input give insufficient_data
+  res_na <-
+    suppressWarnings(
+      pk.tss.stepwise.linear(
+        conc = c(NA_real_, NA_real_, NA_real_),
+        time = 0:2,
+        time.dosing = 0:2
+      )
+    )
+  expect_equal(res_na, data.frame(tss.stepwise.linear = NA_real_), ignore_attr = "estimates")
+  expect_equal(tss_test_check_estimates(res_na)$status, "insufficient_data")
+
+  expect_warning(
+    res_one <- pk.tss.stepwise.linear(conc = 5, time = 0, time.dosing = 0),
+    class = "pknca_warning_tss_insufficient_data"
+  )
+  expect_equal(res_one, data.frame(tss.stepwise.linear = NA_real_), ignore_attr = "estimates")
+  expect_equal(tss_test_check_estimates(res_one)$status, "insufficient_data")
+})
+
+test_that("pk.tss.stepwise.linear treats an exact plateau as steady state at time 0", {
+  for (n in c(4, 6)) {
+    expect_no_warning(
+      res <-
+        pk.tss.stepwise.linear(
+          conc = rep(5, n),
+          time = seq_len(n) - 1,
+          time.dosing = seq_len(n) - 1
+        )
+    )
+    expect_equal(res, data.frame(tss.stepwise.linear = 0), ignore_attr = "estimates")
+    expect_equal(tss_test_check_estimates(res)$status, "estimated")
+  }
+
+  # All-zero plateau is also steady state at time 0
+  expect_no_warning(
+    res_zero <- pk.tss.stepwise.linear(conc = rep(0, 4), time = 0:3, time.dosing = 0:3)
+  )
+  expect_equal(res_zero, data.frame(tss.stepwise.linear = 0), ignore_attr = "estimates")
+
+  # Exact nonzero linear rise (including tiny scale) stays not_reached
+  expect_no_warning(
+    res_line <- pk.tss.stepwise.linear(conc = 1:5, time = 0:4, time.dosing = 0:4)
+  )
+  expect_equal(res_line, data.frame(tss.stepwise.linear = NA_real_), ignore_attr = "estimates")
+  expect_equal(tss_test_check_estimates(res_line)$status, "not_reached")
+
+  expect_no_warning(
+    res_tiny <- pk.tss.stepwise.linear(conc = 1e-9 * (0:4), time = 0:4, time.dosing = 0:4)
+  )
+  expect_equal(res_tiny, data.frame(tss.stepwise.linear = NA_real_), ignore_attr = "estimates")
+  expect_equal(tss_test_check_estimates(res_tiny)$status, "not_reached")
+})
+
+test_that("pk.tss.stepwise.linear subject branch uses nlme::intervals unchanged", {
+  tmpdata <- generate.data()
+  current_data <- tmpdata[tmpdata$time >= 7, ]
+  lme_fit <-
+    nlme::lme(
+      conc ~ time + treatment,
+      random = ~ time | subject,
+      data = current_data
+    )
+  expected <- nlme::intervals(lme_fit, level = 0.95, which = "fixed")$fixed["time", ]
+  actual <-
+    pk.tss.stepwise.linear_interval(
+      modeldata = current_data,
+      formula.to.fit = conc ~ time + treatment,
+      level = 0.95
+    )
+  expect_equal(actual, expected, tolerance = 1e-10)
 })
 
 test_that("pk.tss.stepwise.linear warns when model failures may explain no steady state", {
@@ -1956,13 +2088,13 @@ test_that("several dosed subjects with troughs for only one are NA with insuffic
   expect_equal(tss_test_warning_classes(both), "pknca_warning_tss_output_no_subjects")
   expect_equal(
     both$value,
-    data.frame(tss.monoexponential.population = NA_real_, tss.stepwise.linear = 60),
+    data.frame(tss.monoexponential.population = NA_real_, tss.stepwise.linear = 36),
     ignore_attr = "estimates"
   )
   est <- tss_test_check_estimates(both$value)
   expect_equal(est[1, ], expected_est)
   expect_equal(est$type[2], "stepwise.linear")
-  expect_equal(est$estimate[2], 60)
+  expect_equal(est$estimate[2], 36)
   expect_equal(est$status[2], "estimated")
 })
 

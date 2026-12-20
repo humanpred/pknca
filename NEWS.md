@@ -3145,13 +3145,16 @@ analysis that relied on the generated intervals:
 * Printing a `PKNCAdata` object no longer reports "With imputation: NA" when no
   imputation was requested.  (@billdenney)
 
-* `pk.tss.stepwise.linear()` without subjects no longer returns `NA` silently on
-  R < 4.4 without the MASS package:  `confint()` on a `glm` needed MASS before
-  R 4.4, and its error was swallowed.  The interval is now the Wald interval
-  (`confint.default()`), which for this Gaussian model equals the profile
-  interval `confint()` gives.  When steady state is not found and some model
-  fits failed, a `pknca_warning_tss_stepwise_fit_failed` warning names the
-  failures instead of the `NA` being silent.  (@billdenney)
+* `pk.tss.stepwise.linear()` without subjects now fits `stats::lm()` and takes
+  the exact t confidence interval (`stats::confint()` using the residual
+  degrees of freedom) instead of a z-based `glm` interval, so it no longer
+  needs the MASS package on R < 4.4 (where its error was swallowed) and has
+  nominal coverage at small sample sizes.  Zero residual degrees of freedom
+  reports `"insufficient_data"` instead of stopping with an error, and an exact
+  plateau (zero slope and interval `[0, 0]`) is recognized as steady state.
+  When steady state is not found and some model fits failed, a
+  `pknca_warning_tss_stepwise_fit_failed` warning names the failures instead of
+  the `NA` being silent.  (@billdenney)
 
 * `exclude_nca_by_param()` (and so the `exclude_nca_*()` rules built on it) no
   longer needs testthat:  the threshold checks used checkmate's testthat
