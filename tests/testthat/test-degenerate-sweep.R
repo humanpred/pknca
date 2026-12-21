@@ -214,7 +214,7 @@ degenerate_classify_error <- function(err) {
     return("untyped_error")
   }
   cur <- err
-  if (inherits(cur, "purrr_error_indexed")) {
+  while (inherits(cur, "purrr_error_indexed")) {
     if (is.null(cur$parent)) {
       return("untyped_error")
     }
@@ -223,8 +223,15 @@ degenerate_classify_error <- function(err) {
   if (!degenerate_is_diagnosed_pknca_error(cur)) {
     return("untyped_error")
   }
-  if (inherits(cur, "pknca_error_interval_calculation") && !is.null(cur$parent)) {
-    if (!degenerate_is_diagnosed_pknca_error(cur$parent)) {
+  while (inherits(cur, "pknca_error_interval_calculation") && !is.null(cur$parent)) {
+    cur <- cur$parent
+    if (inherits(cur, "purrr_error_indexed")) {
+      if (is.null(cur$parent)) {
+        return("untyped_error")
+      }
+      cur <- cur$parent
+    }
+    if (!degenerate_is_diagnosed_pknca_error(cur)) {
       return("untyped_error")
     }
   }
@@ -735,6 +742,13 @@ test_that("degenerate_classify_error distinguishes diagnosed pknca_error_* chain
   expect_identical(degenerate_classify_error(err_diagnosed), "typed_error")
   expect_identical(degenerate_classify_error(err_ivl_diagnosed), "typed_error")
   expect_identical(degenerate_classify_error(err_purrr_typed), "typed_error")
+
+  err_unwrapped_typed <- rlang::error_cnd(
+    class = c("pknca_error_secondary_needs_ref", "pknca_error_interval_calculation"),
+    message = "subject=1: Error with interval: needs reference interval",
+    parent = err_purrr_typed
+  )
+  expect_identical(degenerate_classify_error(err_unwrapped_typed), "typed_error")
 })
 
 test_that("degenerate gap keys include outcome so a changed failure mode is flagged as stale", {

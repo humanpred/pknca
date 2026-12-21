@@ -1307,3 +1307,18 @@ test_that("update() preserves global keep_interval_cols on incremental update", 
   expect_identical(df_upd$visit, c("Day1", "Day2", "Day1", "Day2"))
   expect_equal(df_upd$PPORRES, c(30, 30, 20, 20))
 })
+
+test_that("combine_updated_results() signals classed errors for non-data-frame inputs", {
+  df_ok <- data.frame(Subject = 1L, start = 0, end = 4, PPTESTCD = "cmax", PPORRES = 10)
+  bad_inputs <- list(NULL, "bad", list(), 1L)
+  for (bad in bad_inputs) {
+    expect_error(
+      PKNCA:::combine_updated_results(bad, df_ok),
+      class = "pknca_error_update_results_not_df"
+    )
+    expect_error(
+      PKNCA:::combine_updated_results(df_ok, bad),
+      class = "pknca_error_update_results_not_df"
+    )
+  }
+})
