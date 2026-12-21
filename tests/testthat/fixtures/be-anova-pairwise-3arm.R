@@ -2,7 +2,8 @@
 # assessments and direct be_extract_param() calls (default comparison = "pairwise").
 # Each row in assess and param equals the direct two-arm-only call on R + Tk
 # (verified in test-bioequivalence-assess.R); GMR, CI, and model_df also
-# match the pre-change pairwise contrasts in be-anova-baseline.R.
+# match the pairwise ratio, CI, and df of three-arm designs in
+# be-anova-baseline.R.
 list(parallel_3arm = list(assess = structure(list(endpoint = c("auclast", 
 "auclast"), test = c("T1", "T2"), n = c(40L, 40L), design = c("parallel", 
 "parallel"), units = c("h*ng/mL", "h*ng/mL"), gm_reference = c(92.980305604946622, 

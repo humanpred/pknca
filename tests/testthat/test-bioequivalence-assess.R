@@ -1811,17 +1811,26 @@ be_failing_lmer_fit_single <- function(ds_ep, model_type = c("lmer", "nlme", "an
   )
 }
 
-be_assert_arm_cols_equal <- function(actual, expected, tolerance = 1e-10, label = NULL) {
+# Compare the six arm geometric-mean columns (`gm_reference*`, `gm_test*`).
+# Calls that execute the same underlying model on the same data leave
+# `tolerance = NULL` (the default) and assert `expect_identical()`.
+be_assert_arm_cols_equal <- function(actual, expected, tolerance = NULL,
+                                     label = NULL) {
   arm_cols <- c(
     "gm_reference", "gm_reference_lower", "gm_reference_upper",
     "gm_test", "gm_test_lower", "gm_test_upper"
   )
   for (col in arm_cols) {
-    expect_equal(
-      actual[[col]], expected[[col]],
-      tolerance = tolerance,
-      label = paste(label, col)
-    )
+    col_label <- paste(label, col)
+    if (is.null(tolerance)) {
+      expect_identical(actual[[col]], expected[[col]], label = col_label)
+    } else {
+      expect_equal(
+        actual[[col]], expected[[col]],
+        tolerance = tolerance,
+        label = col_label
+      )
+    }
   }
 }
 
@@ -1839,8 +1848,8 @@ test_that("anova and isc arm geometric means match lmer on the 24-subject full r
   r_isc <- suppressWarnings(be_assess(d, "treatment", "R", "cmax", regulator = "FDA"))
 
   # Arm geometric means and CIs of anova and isc equal lmer's.
-  be_assert_arm_cols_equal(r_anova, r_lmer, tolerance = 1e-10, label = "anova")
-  be_assert_arm_cols_equal(r_isc, r_lmer, tolerance = 1e-10, label = "isc")
+  be_assert_arm_cols_equal(r_anova, r_lmer, label = "anova")
+  be_assert_arm_cols_equal(r_isc, r_lmer, label = "isc")
 
   # Pinned lmer arm columns (incorporating between-subject variability).
   expect_equal(
@@ -1911,8 +1920,8 @@ test_that("anova and isc arm geometric means match lmer with a dropout", {
     tolerance = 1e-8
   )
   # anova and isc arm geometric means equal lmer's, while keeping their own GMRs.
-  be_assert_arm_cols_equal(r_anova, r_lmer, tolerance = 1e-10, label = "dropout_anova")
-  be_assert_arm_cols_equal(r_isc, r_lmer, tolerance = 1e-10, label = "dropout_isc")
+  be_assert_arm_cols_equal(r_anova, r_lmer, label = "dropout_anova")
+  be_assert_arm_cols_equal(r_isc, r_lmer, label = "dropout_isc")
   expect_equal(r_anova$gmr_percent, 95.217029163069, tolerance = 1e-8)
   expect_equal(r_isc$gmr_percent, 95.624643159067, tolerance = 1e-8)
 })
@@ -1926,7 +1935,7 @@ test_that("anova arm geometric means match lmer on 2x2x2, partial replicate, and
   )
   r_2x2_anova <- be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova")
   r_2x2_lmer <- be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "lmer")
-  be_assert_arm_cols_equal(r_2x2_anova, r_2x2_lmer, tolerance = 1e-10, label = "2x2x2")
+  be_assert_arm_cols_equal(r_2x2_anova, r_2x2_lmer, label = "2x2x2")
   expect_equal(
     r_2x2_lmer$gm_test / r_2x2_lmer$gm_reference,
     r_2x2_lmer$gmr_percent / 100,
@@ -1939,7 +1948,7 @@ test_that("anova arm geometric means match lmer on 2x2x2, partial replicate, and
   )
   r_part_anova <- be_assess(d_part, "treatment", "R", "cmax", regulator = "ABE", model_type = "anova")
   r_part_lmer <- be_assess(d_part, "treatment", "R", "cmax", regulator = "ABE", model_type = "lmer")
-  be_assert_arm_cols_equal(r_part_anova, r_part_lmer, tolerance = 1e-10, label = "partial")
+  be_assert_arm_cols_equal(r_part_anova, r_part_lmer, label = "partial")
   expect_equal(
     r_part_lmer$gm_test / r_part_lmer$gm_reference,
     r_part_lmer$gmr_percent / 100,
@@ -1966,7 +1975,7 @@ test_that("anova arm geometric means match lmer on 2x2x2, partial replicate, and
   )
   expect_identical(call_state$n_lmer, 2L)
   be_assert_arm_cols_equal(
-    r_will_anova, r_will_lmer, tolerance = 1e-10, label = "williams_pairwise"
+    r_will_anova, r_will_lmer, label = "williams_pairwise"
   )
   r_will_lmer_all <- be_assess(
     d_will, "treatment", "R", "auclast",
@@ -1979,7 +1988,7 @@ test_that("anova arm geometric means match lmer on 2x2x2, partial replicate, and
   )
   expect_identical(call_state$n_lmer, 1L)
   be_assert_arm_cols_equal(
-    r_will_anova_all, r_will_lmer_all, tolerance = 1e-10, label = "williams_all"
+    r_will_anova_all, r_will_lmer_all, label = "williams_all"
   )
 })
 
@@ -2195,11 +2204,11 @@ test_that("be_assess caption describes arm means and FDA mixed model per endpoin
   r_auc_par <- be_assess(d_auclast, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova")
   be_assert_arm_cols_equal(
     res_mixed[res_mixed$endpoint == "cmax", , drop = FALSE],
-    r_cmax_lmer, tolerance = 1e-10, label = "mixed_cmax"
+    r_cmax_lmer, label = "mixed_cmax"
   )
   be_assert_arm_cols_equal(
     res_mixed[res_mixed$endpoint == "auclast", , drop = FALSE],
-    r_auc_par, tolerance = 1e-10, label = "mixed_auclast"
+    r_auc_par, label = "mixed_auclast"
   )
   cap_mixed <- attr(res_mixed, "caption")
   expect_match(
@@ -2700,13 +2709,17 @@ be_anova_baseline_specs <- function() {
   )
 }
 
-be_expect_df_equal <- function(actual, expected, tolerance = 1e-10,
+# Compare two BE data frames column by column.  Defaults to `tolerance = NULL`
+# (`expect_identical()`) for same-computation checks; pass a numeric tolerance
+# when comparing against decimal fixtures subject to cross-platform BLAS/LAPACK
+# and REML optimizer rounding.
+be_expect_df_equal <- function(actual, expected, tolerance = NULL,
                                label = NULL) {
   expect_identical(names(actual), names(expected), label = label)
   expect_identical(nrow(actual), nrow(expected), label = label)
   for (col in names(expected)) {
     col_label <- paste(label, col, sep = "$")
-    if (is.numeric(expected[[col]])) {
+    if (!is.null(tolerance) && is.numeric(expected[[col]])) {
       expect_equal(
         actual[[col]], expected[[col]],
         tolerance = tolerance,
@@ -2751,9 +2764,12 @@ be_counting_anova_fit <- function(work,
   )
 }
 
-test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
+test_that("fixed-effects ANOVA matches pinned reference fixtures across designs", {
   skip_if_not_installed("emmeans")
+  # be-anova-baseline.R holds two-arm results and, for three-arm designs, the
+  # pairwise ratio, CI, and df together with the arm means of an all-arm fit.
   baseline <- dget(testthat::test_path("fixtures", "be-anova-baseline.R"))
+  # be-anova-pairwise-3arm.R holds full pairwise results for three-arm designs.
   pairwise_3arm <- dget(
     testthat::test_path("fixtures", "be-anova-pairwise-3arm.R")
   )
@@ -2769,8 +2785,13 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     requireNamespace("lme4", quietly = TRUE) &&
     requireNamespace("lmerTest", quietly = TRUE)
 
-  # Two-arm designs match the pre-change rf/72 baseline byte-for-byte
-  # (aside from the newly added `comparison = "pairwise"` column).
+  # Numeric comparisons against the 17-digit decimal fixtures use 1e-12 to
+  # allow for decimal serialization and cross-platform BLAS/LAPACK and lmer
+  # REML optimizer rounding.
+  fixture_tol <- 1e-12
+
+  # Two-arm designs match the pinned two-arm results in be-anova-baseline.R
+  # (excluding the comparison column).
   for (nm in two_arm_names) {
     spec <- specs[[nm]]
     if (spec$needs_mixed && !has_mixed) {
@@ -2786,7 +2807,7 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     be_expect_df_equal(
       actual_df[, setdiff(names(actual_df), "comparison"), drop = FALSE],
       baseline[[nm]]$assess,
-      tolerance = 1e-10, label = paste0(nm, ":assess")
+      tolerance = fixture_tol, label = paste0(nm, ":assess")
     )
     expect_identical(
       attr(actual_assess, "caption"), baseline[[nm]]$caption,
@@ -2801,14 +2822,16 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     actual_param <- be_extract_param(fit, ds$data, alpha = 0.10)
     be_expect_df_equal(
       as.data.frame(actual_param), baseline[[nm]]$param,
-      tolerance = 1e-10, label = paste0(nm, ":param")
+      tolerance = fixture_tol, label = paste0(nm, ":param")
     )
   }
 
-  # Three-arm designs match the decimal pairwise expectation fixture (both
-  # be_assess() and direct be_fit_model_single()/be_extract_param()), match
-  # direct two-arm-only calls bit-for-bit, and keep the rf/72 pairwise GMR/CI
-  # and model_df (while all_arms arm means match rf/72's gm_*).
+  # Three-arm designs match the pinned pairwise results in
+  # be-anova-pairwise-3arm.R (both be_assess() and direct
+  # be_fit_model_single()/be_extract_param()), match direct two-arm-only calls
+  # bit-for-bit, and match the pairwise ratio, CI, and df in
+  # be-anova-baseline.R; comparison = "all_arms" matches the arm means of an
+  # all-arm fit in be-anova-baseline.R.
   for (nm in three_arm_names) {
     spec <- specs[[nm]]
     if (spec$needs_mixed && !has_mixed) {
@@ -2821,7 +2844,7 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     )
     be_expect_df_equal(
       as.data.frame(actual_assess), pairwise_3arm[[nm]]$assess,
-      tolerance = 1e-10, label = paste0(nm, ":assess")
+      tolerance = fixture_tol, label = paste0(nm, ":assess")
     )
     expect_identical(
       attr(actual_assess, "caption"), pairwise_3arm[[nm]]$caption,
@@ -2836,10 +2859,11 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     actual_param <- be_extract_param(fit, ds$data, alpha = 0.10)
     be_expect_df_equal(
       as.data.frame(actual_param), pairwise_3arm[[nm]]$param,
-      tolerance = 1e-10, label = paste0(nm, ":param")
+      tolerance = fixture_tol, label = paste0(nm, ":param")
     )
 
-    # Cross-check against direct two-arm-only calls and the rf/72 baseline.
+    # Cross-check against direct two-arm-only calls and the pinned three-arm
+    # values in be-anova-baseline.R.
     for (tl in c("T1", "T2")) {
       d_sub <- spec$data[spec$data$treatment %in% c("R", tl), , drop = FALSE]
       sub_assess <- be_assess(
@@ -2863,19 +2887,19 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
 
     expect_equal(
       actual_assess$gmr_percent, baseline[[nm]]$assess$gmr_percent,
-      tolerance = 1e-10, label = paste0(nm, ":rf72_gmr")
+      tolerance = fixture_tol, label = paste0(nm, ":baseline_gmr")
     )
     expect_equal(
       actual_assess$ci_lower, baseline[[nm]]$assess$ci_lower,
-      tolerance = 1e-10, label = paste0(nm, ":rf72_ci_lower")
+      tolerance = fixture_tol, label = paste0(nm, ":baseline_ci_lower")
     )
     expect_equal(
       actual_assess$ci_upper, baseline[[nm]]$assess$ci_upper,
-      tolerance = 1e-10, label = paste0(nm, ":rf72_ci_upper")
+      tolerance = fixture_tol, label = paste0(nm, ":baseline_ci_upper")
     )
     expect_identical(
       actual_param$model_df, baseline[[nm]]$param$model_df,
-      label = paste0(nm, ":rf72_df")
+      label = paste0(nm, ":baseline_df")
     )
     all_assess <- be_assess(
       spec$data, "treatment", "R", spec$endpoint,
@@ -2884,7 +2908,7 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     )
     be_assert_arm_cols_equal(
       all_assess, baseline[[nm]]$assess,
-      tolerance = 1e-10, label = paste0(nm, ":rf72_all_arms_gm")
+      tolerance = fixture_tol, label = paste0(nm, ":baseline_all_arms_gm")
     )
   }
 })
@@ -4147,8 +4171,16 @@ test_that("within-subject variances under all_arms are computed per arm for EMA,
     arm_df[[arm]] <- fit_a$df.residual
   }
   expect_identical(unname(arm_df), c(15L, 15L, 15L))
-  expect_equal(unname(arm_sw), c(0.454904985364, 0.304516177477, 0.235554735168), tolerance = 1e-10)
-  expect_equal(unname(arm_cv), c(47.948616914013, 31.171392796607, 23.886032187804), tolerance = 1e-10)
+  expect_equal(
+    unname(arm_sw),
+    c(0.454904985364217, 0.304516177476956, 0.235554735168424),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    unname(arm_cv),
+    c(47.9486169140129, 31.1713927966074, 23.8860321878042),
+    tolerance = 1e-10
+  )
 
   # Direct be_extract_param(..., comparison = "all_arms") populates swt,
   # cvwt_percent, df_wt, sw_ratio, and sw_ratio_ci_upper for every test arm.
@@ -4162,18 +4194,18 @@ test_that("within-subject variances under all_arms are computed per arm for EMA,
     )
     expect_equal(p_all$swr, rep(arm_sw[["R"]], 2L), tolerance = 1e-12, label = mt)
     expect_equal(p_all$swt, unname(arm_sw[c("T1", "T2")]), tolerance = 1e-12, label = mt)
-    expect_equal(p_all$cvwr_percent, rep(arm_cv[["R"]], 2L), tolerance = 1e-10, label = mt)
-    expect_equal(p_all$cvwt_percent, unname(arm_cv[c("T1", "T2")]), tolerance = 1e-10, label = mt)
+    expect_equal(p_all$cvwr_percent, rep(arm_cv[["R"]], 2L), tolerance = 1e-12, label = mt)
+    expect_equal(p_all$cvwt_percent, unname(arm_cv[c("T1", "T2")]), tolerance = 1e-12, label = mt)
     expect_identical(p_all$df_wr, c(15L, 15L), label = mt)
     expect_identical(p_all$df_wt, c(15L, 15L), label = mt)
     expect_equal(
       p_all$sw_ratio,
-      c(0.669406111769, 0.517810845664),
+      c(0.669406111768916, 0.517810845664462),
       tolerance = 1e-10, label = mt
     )
     expect_equal(
       p_all$sw_ratio_ci_upper,
-      c(1.037783961300, 0.802764989997),
+      c(1.03778396130017, 0.802764989996631),
       tolerance = 1e-10, label = mt
     )
   }
@@ -4183,41 +4215,43 @@ test_that("within-subject variances under all_arms are computed per arm for EMA,
     d_rep, "treatment", "R", "cmax", regulator = "EMA", comparison = "all_arms"
   )
   expect_identical(res_ema$design, c("other", "other"))
-  expect_equal(res_ema$cvwr_percent, c(47.9486169140, 47.9486169140), tolerance = 1e-8)
-  expect_equal(res_ema$cvwt_percent, c(31.1713927966, 23.8860321878), tolerance = 1e-8)
-  expect_equal(res_ema$swr, c(0.454904985364, 0.454904985364), tolerance = 1e-10)
-  expect_equal(res_ema$gmr_percent, c(94.9065783161, 88.2819502156), tolerance = 1e-8)
-  expect_equal(res_ema$ci_lower, c(83.7480391689, 77.9022946116), tolerance = 1e-8)
-  expect_equal(res_ema$ci_upper, c(107.551874612, 100.044584986), tolerance = 1e-8)
+  expect_equal(res_ema$cvwr_percent, c(47.9486169140129, 47.9486169140129), tolerance = 1e-10)
+  expect_equal(res_ema$cvwt_percent, c(31.1713927966074, 23.8860321878042), tolerance = 1e-10)
+  expect_equal(res_ema$swr, c(0.454904985364217, 0.454904985364217), tolerance = 1e-10)
+  expect_equal(res_ema$gmr_percent, c(94.9065783161438, 88.2819502155758), tolerance = 1e-10)
+  expect_equal(res_ema$ci_lower, c(83.7480391688988, 77.9022946115748), tolerance = 1e-10)
+  expect_equal(res_ema$ci_upper, c(107.55187461181, 100.044584985914), tolerance = 1e-10)
   expect_identical(res_ema$pass, c(TRUE, TRUE))
 
-  # NTID under all_arms with exact expected values.
+  # NTID under all_arms with exact expected values (1e-8 on the FDA mixed-model
+  # CIs for stats::optim() REML convergence across platforms).
   res_ntid <- be_assess(
     d_rep, "treatment", "R", "cmax", regulator = "NTID", comparison = "all_arms"
   )
   expect_identical(res_ntid$design, c("other", "other"))
   expect_identical(res_ntid$comparison, c("all_arms", "all_arms"))
-  expect_equal(res_ntid$gmr_percent, c(94.9065783161, 88.2819502156), tolerance = 1e-8)
-  expect_equal(res_ntid$ci_lower, c(81.676855006, 77.4782873312), tolerance = 1e-8)
-  expect_equal(res_ntid$ci_upper, c(110.279204641, 100.592088472), tolerance = 1e-8)
-  expect_equal(res_ntid$cvwr_percent, c(47.9486169140, 47.9486169140), tolerance = 1e-8)
-  expect_equal(res_ntid$cvwt_percent, c(31.1713927966, 23.8860321878), tolerance = 1e-8)
-  expect_equal(res_ntid$swr, c(0.454904985364, 0.454904985364), tolerance = 1e-10)
-  expect_equal(res_ntid$criterion, c(-0.132797539367, -0.117360561363), tolerance = 1e-8)
+  expect_equal(res_ntid$gmr_percent, c(94.9065783161445, 88.2819502155763), tolerance = 1e-10)
+  expect_equal(res_ntid$ci_lower, c(81.6768550060495, 77.4782873312161), tolerance = 1e-8)
+  expect_equal(res_ntid$ci_upper, c(110.279204641405, 100.592088471803), tolerance = 1e-8)
+  expect_equal(res_ntid$cvwr_percent, c(47.9486169140129, 47.9486169140129), tolerance = 1e-10)
+  expect_equal(res_ntid$cvwt_percent, c(31.1713927966074, 23.8860321878042), tolerance = 1e-10)
+  expect_equal(res_ntid$swr, c(0.454904985364217, 0.454904985364217), tolerance = 1e-10)
+  expect_equal(res_ntid$criterion, c(-0.132797539366552, -0.117360561362841), tolerance = 1e-10)
   expect_identical(res_ntid$pass, c(TRUE, FALSE))
 
-  # HVNTID under all_arms with exact expected values.
+  # HVNTID under all_arms with exact expected values (1e-8 on the FDA mixed-model
+  # CIs for stats::optim() REML convergence across platforms).
   res_hv <- be_assess(
     d_rep, "treatment", "R", "cmax", regulator = "HVNTID", comparison = "all_arms"
   )
   expect_identical(res_hv$design, c("other", "other"))
   expect_identical(res_hv$comparison, c("all_arms", "all_arms"))
-  expect_equal(res_hv$gmr_percent, c(94.9065783161, 88.2819502156), tolerance = 1e-8)
-  expect_equal(res_hv$ci_lower, c(81.676855006, 77.4782873312), tolerance = 1e-8)
-  expect_equal(res_hv$ci_upper, c(110.279204641, 100.592088472), tolerance = 1e-8)
-  expect_equal(res_hv$cvwr_percent, c(47.9486169140, 47.9486169140), tolerance = 1e-8)
-  expect_equal(res_hv$cvwt_percent, c(31.1713927966, 23.8860321878), tolerance = 1e-8)
-  expect_equal(res_hv$swr, c(0.454904985364, 0.454904985364), tolerance = 1e-10)
+  expect_equal(res_hv$gmr_percent, c(94.9065783161445, 88.2819502155763), tolerance = 1e-10)
+  expect_equal(res_hv$ci_lower, c(81.6768550060495, 77.4782873312161), tolerance = 1e-8)
+  expect_equal(res_hv$ci_upper, c(110.279204641405, 100.592088471803), tolerance = 1e-8)
+  expect_equal(res_hv$cvwr_percent, c(47.9486169140129, 47.9486169140129), tolerance = 1e-10)
+  expect_equal(res_hv$cvwt_percent, c(31.1713927966074, 23.8860321878042), tolerance = 1e-10)
+  expect_equal(res_hv$swr, c(0.454904985364217, 0.454904985364217), tolerance = 1e-10)
   expect_true(all(is.na(res_hv$criterion)))
   expect_identical(res_hv$pass, c(TRUE, FALSE))
 
@@ -4234,8 +4268,8 @@ test_that("within-subject variances under all_arms are computed per arm for EMA,
     be_fit_model_single(ds_cap$data, "isc", comparison = "all_arms"),
     ds_cap$data, alpha = 0.10, comparison = "all_arms"
   )
-  expect_equal(p_cap$sw_ratio_ci_upper, c(1.4062058511, 3.5054032837), tolerance = 1e-6)
-  expect_equal(p_cap$isc_sw_ratio_ci_upper, c(1.4062058511, 3.5054032837), tolerance = 1e-6)
+  expect_equal(p_cap$sw_ratio_ci_upper, c(1.40620591793528, 3.50540302020186), tolerance = 1e-10)
+  expect_equal(p_cap$isc_sw_ratio_ci_upper, c(1.40620591793528, 3.50540302020186), tolerance = 1e-10)
   res_cap_hv <- be_assess(
     d_cap, "treatment", "R", "auclast", regulator = "HVNTID", comparison = "all_arms"
   )
