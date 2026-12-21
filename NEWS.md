@@ -59,7 +59,13 @@ the dosing including dose amount and route.
   `"week"`), working with or without the `units` package installed, and stops
   with `pknca_error_time_calc_units` (listing the accepted spellings) for any
   other `units`, including `"auto"` (which mixed seconds and minutes for
-  date-times) and values numeric times used to ignore (such as `"hrs"`).
+  date-times) and values numeric times used to ignore (such as `"hrs"`).  The
+  same base-R time unit spellings also work without the `units` package in
+  `find.dose.regimen()`, `find.tau()`, `choose.auc.intervals()`, and
+  `PKNCAdata()` (including the `pknca_warning_single_dose_aucs_unit` warning
+  under `auto.interval.method = "legacy"`), and are recognized in metabolite
+  ratio unit bases and CDISC ISO 8601 durations (`PPSTINT`/`PPENINT`,
+  including `"P...W"` for weeks).
 
 * `PKNCA.options()`, `PKNCAdata(options = )`, and `PKNCA.set.summary()` apply
   stricter option validation, and every option validator now signals a classed

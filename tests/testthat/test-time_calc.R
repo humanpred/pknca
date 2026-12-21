@@ -463,16 +463,12 @@ test_that("time_calc() tie case picks last before and first after", {
   )
 })
 
-mock_units_not_installed <- function(...) {
-  FALSE
-}
-
-mock_units_check_installed_error <- function(...) {
-  rlang::abort("units is not installed")
-}
-
 mock_require_namespace_no_units <- function(package, ...) {
   !identical(package, "units")
+}
+
+mock_has_package_no_units <- function(pkg) {
+  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
 }
 
 base_difftime_time_calc <- function(time_event, time_obs, units) {
@@ -908,8 +904,7 @@ test_that("time_calc() works without the units package for all accepted units", 
   }
 
   local_mocked_bindings(
-    requireNamespace = mock_require_namespace_no_units,
-    .package = "base"
+    pknca_has_package = mock_has_package_no_units
   )
   for (base_u in names(spelling_groups)) {
     ref_posix <- base_difftime_time_calc(e_utc, o_utc, units = base_u)
@@ -920,12 +915,9 @@ test_that("time_calc() works without the units package for all accepted units", 
     for (u in spelling_groups[[base_u]]) {
       res_posix <- time_calc(e_utc, o_utc, units = u)
       res_dt <- time_calc(d_e, d_o, units = u)
-      expect_equal(
-        res_posix,
-        ref_posix,
-        tolerance = 4 * .Machine$double.eps
-      )
+      expect_identical(res_posix, ref_posix)
       expect_identical(res_dt, ref_dt)
+      # "weeks" is not a power of two of seconds, so the units path can differ by ULPs.
       expect_equal(
         res_posix,
         with_units_posix[[u]],
@@ -987,27 +979,11 @@ test_that("time_calc() works without the units package for all accepted units", 
   )
 })
 
-test_that("time_calc() works when rlang::is_installed('units') is mocked FALSE", {
-  e_utc <- as.POSIXct(
-    c("2024-03-09 08:00:00", "2024-03-09 20:00:00"),
-    tz = "UTC"
-  )
-  o_utc <- as.POSIXct(
-    c("2024-03-09 07:30:00", "2024-03-10 08:00:00"),
-    tz = "UTC"
-  )
+test_that("pknca_has_package() reflects requireNamespace()", {
   local_mocked_bindings(
-    is_installed = mock_units_not_installed,
-    check_installed = mock_units_check_installed_error,
-    .package = "rlang"
+    requireNamespace = mock_require_namespace_no_units,
+    .package = "base"
   )
-  expect_equal(
-    time_calc(e_utc, o_utc, units = "minutes")$time_after_first,
-    c(-30, 1440)
-  )
-  expect_equal(
-    time_calc(e_utc, o_utc, units = "wk")$time_after_first,
-    c(-0.5 / 168, 24 / 168),
-    tolerance = 4 * .Machine$double.eps
-  )
+  expect_false(pknca_has_package("units"))
+  expect_true(pknca_has_package("stats"))
 })

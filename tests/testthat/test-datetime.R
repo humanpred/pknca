@@ -1106,8 +1106,8 @@ test_that("pknca_difftime_to_unit refuses what it cannot convert", {
   expect_error(pknca_difftime_to_unit(NULL, "hr"), class = "pknca_error_difftime_not_difftime")
 })
 
-mock_datetime_require_namespace_no_units <- function(package, ...) {
-  !identical(package, "units")
+mock_datetime_no_units <- function(pkg) {
+  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
 }
 
 test_that("pknca_difftime_to_unit converts all base-R spellings with and without units", {
@@ -1148,8 +1148,7 @@ test_that("pknca_difftime_to_unit converts all base-R spellings with and without
   }
 
   local_mocked_bindings(
-    requireNamespace = mock_datetime_require_namespace_no_units,
-    .package = "base"
+    pknca_has_package = mock_datetime_no_units
   )
   for (base_u in names(spelling_groups)) {
     for (u in spelling_groups[[base_u]]) {
@@ -1219,8 +1218,7 @@ test_that("date-time PKNCA workflow works without the units package for base-R s
   )
 
   local_mocked_bindings(
-    requireNamespace = mock_datetime_require_namespace_no_units,
-    .package = "base"
+    pknca_has_package = mock_datetime_no_units
   )
   o_dose <- PKNCAdose(d$dose, dose ~ time | part + subject)
   for (u in spellings) {

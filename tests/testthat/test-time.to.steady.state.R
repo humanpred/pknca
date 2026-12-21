@@ -1544,13 +1544,14 @@ test_that("repeated subject-time records are allowed when the treatment tells th
   )
 })
 
-test_that("without subject, repeated times are an untyped error without treatment and accepted with it", {
+test_that("without subject, repeated times are a classed error without treatment and accepted with it", {
   err <-
     expect_error(
       pk.tss(conc = c(1, 2, 2, 3, 3), time = c(0, 1, 1, 2, 2), time.dosing = 0:2, type = "stepwise.linear"),
-      regexp = "Contains duplicated values"
+      regexp = "Contains duplicated values",
+      class = "pknca_error_time_invalid"
     )
-  expect_false(any(grepl("^pknca_", class(err))))
+  expect_false(inherits(err, "pknca_error_tss_duplicate_rows"))
   # Pooled data with a treatment and no subject repeat times legitimately
   expect_equal(
     pk.tss.data.prep(conc = c(1, 2, 2, 3), time = c(0, 0, 1, 1), treatment = c("A", "B", "A", "B"), time.dosing = 0:1),

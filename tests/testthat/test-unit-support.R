@@ -1040,6 +1040,21 @@ test_that("pknca_units_amount_basis() reads the kind of amount from the unit's n
   expect_equal(pknca_units_amount_basis("nmol L-1"), "mol")
   expect_equal(pknca_units_amount_basis("ng.mL-1"), "g")
   expect_equal(pknca_units_amount_basis("ng eq mL-1"), NA_character_)
+  # Every base-R difftime unit spelling (and extended time symbols) is stripped
+  # as a time symbol when identifying mass or molar basis
+  for (tu in c(names(pknca_difftime_unit_map), "second", "seconds", "d", "yr", "year", "years")) {
+    expect_identical(
+      pknca_units_amount_basis(paste0(tu, "*ng/mL")),
+      "g",
+      info = tu
+    )
+    expect_identical(
+      pknca_units_amount_basis(paste0(tu, "^2*nmol/L")),
+      "mol",
+      info = tu
+    )
+    expect_identical(pknca_units_amount_basis(tu), NA_character_, info = tu)
+  }
   expect_equal(pknca_units_amount_ratio("ng mL-1", "ug/L"), "g/g")
   expect_equal(pknca_units_amount_ratio("nmol L-1", "nM"), "mol/mol")
   expect_equal(pknca_units_amount_ratio("ng/mL", "ug/L"), "g/g")
