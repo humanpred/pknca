@@ -1467,3 +1467,38 @@ test_that("validate_pknca_options(), PKNCA.set.summary(), and hl_points signal c
     class = "pknca_error_summary_spread_for_invalid"
   )
 })
+
+test_that("PKNCA.choose.option() validates options as a named list or NULL", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+
+  expect_identical(
+    PKNCA.choose.option("auc.method", options = NULL),
+    PKNCA.options("auc.method")
+  )
+  expect_identical(
+    PKNCA.choose.option("auc.method", options = list()),
+    PKNCA.options("auc.method")
+  )
+  expect_identical(
+    PKNCA.choose.option("auc.method", options = list(auc.method = "linear")),
+    "linear"
+  )
+
+  bad_options <- list(
+    "bad",
+    1,
+    NA,
+    list("linear"),
+    list(auc.method = "linear", "unnamed"),
+    data.frame(auc.method = "linear")
+  )
+  for (bad in bad_options) {
+    err <- expect_error(
+      PKNCA.choose.option("auc.method", options = bad),
+      class = "pknca_error_invalid_option_list"
+    )
+    expect_s3_class(err, "pknca_error_invalid_option")
+  }
+})
