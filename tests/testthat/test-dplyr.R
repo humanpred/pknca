@@ -1,12 +1,15 @@
+msg_grabber_acc <- new.env(parent = emptyenv())
+
+msg_grabber_handler <- function(m) {
+  msg_grabber_acc$messages <- c(msg_grabber_acc$messages, m$message)
+  invokeRestart("muffleMessage")
+}
+
 # based on purrr:::capture_output
 msg_grabber <- function(code) {
-  messages <- character()
-  handler <- function(m) {
-    messages <<- c(messages, m$message)
-    invokeRestart("muffleMessage")
-  }
-  withCallingHandlers(code, message = handler)
-  messages
+  msg_grabber_acc$messages <- character()
+  withCallingHandlers(code, message = msg_grabber_handler)
+  msg_grabber_acc$messages
 }
 
 test_that("dplyr filter", {

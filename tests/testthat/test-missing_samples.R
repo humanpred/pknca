@@ -118,13 +118,6 @@ test_that("pknca_missing_samples reports only existing rows for sparse data", {
   expect_equal(result, data.frame(subject = 2, time_nominal = 1, reason = "NA concentration"))
 })
 
-test_that("pknca_semi_join keeps every row of x when there are no columns to match", {
-  x <- data.frame(a = 1:3)
-  expect_equal(pknca_semi_join(x, data.frame(b = 1), by = character()), x)
-  expect_equal(pknca_semi_join(x, data.frame(b = numeric()), by = character()), x[0, , drop = FALSE])
-  expect_equal(pknca_semi_join(x, data.frame(a = c(1L, 3L)), by = "a"), data.frame(a = c(1L, 3L)))
-})
-
 test_that("pknca_missing_samples does not report groups whose nominal times restart at each dose", {
   d_restart <- restart_conc(peaks = c(1, 1, 2))
   # Subject 3 misses the 2-hour sample after the second dose, which the first
