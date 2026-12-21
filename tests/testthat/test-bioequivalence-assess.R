@@ -2567,3 +2567,330 @@ test_that("be_dataset() and be_assess() warn on non-positive values and error on
   expect_length(warns, 1L)
   expect_match(warns, "Dropped 1 non-positive", fixed = TRUE)
 })
+
+# Unified fixed-effects ANOVA fitting ----------------------------------------
+
+be_anova_baseline_specs <- function() {
+  list(
+    crossover_2x2 = list(
+      data = be_replicate_long(
+        generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
+        "auclast"
+      ),
+      endpoint = "auclast",
+      regulator = "ABE",
+      scaling = FALSE,
+      covariates = NULL,
+      needs_mixed = TRUE
+    ),
+    replicate_full = list(
+      data = be_replicate_long(
+        generate_be_replicate(nsub = 24, seed = 20261222, design = "full"),
+        "cmax"
+      ),
+      endpoint = "cmax",
+      regulator = "EMA",
+      scaling = TRUE,
+      covariates = NULL,
+      needs_mixed = TRUE
+    ),
+    replicate_partial = list(
+      data = be_replicate_long(
+        generate_be_replicate(nsub = 24, seed = 20261223, design = "partial"),
+        "cmax"
+      ),
+      endpoint = "cmax",
+      regulator = "EMA",
+      scaling = TRUE,
+      covariates = NULL,
+      needs_mixed = TRUE
+    ),
+    parallel_2arm = list(
+      data = generate_be_parallel(
+        n_per_arm = 15, seed = 20261224,
+        effect = c(R = 0, T1 = log(1.08)),
+        sd = c(R = 0.22, T1 = 0.30)
+      ),
+      endpoint = "auclast",
+      regulator = "ABE",
+      scaling = FALSE,
+      covariates = NULL,
+      needs_mixed = FALSE
+    ),
+    parallel_3arm = list(
+      data = generate_be_parallel(n_per_arm = 20, seed = 20261225),
+      endpoint = "auclast",
+      regulator = "ABE",
+      scaling = FALSE,
+      covariates = NULL,
+      needs_mixed = FALSE
+    ),
+    parallel_3arm_cov = list(
+      data = generate_be_parallel(n_per_arm = 20, seed = 20261225),
+      endpoint = "auclast",
+      regulator = "ABE",
+      scaling = FALSE,
+      covariates = "WT",
+      needs_mixed = FALSE
+    ),
+    williams_3arm = list(
+      data = generate_be_williams(nsub = 18, seed = 20261226),
+      endpoint = "auclast",
+      regulator = "ABE",
+      scaling = FALSE,
+      covariates = NULL,
+      needs_mixed = TRUE
+    )
+  )
+}
+
+be_expect_df_equal <- function(actual, expected, tolerance = 1e-10,
+                               label = NULL) {
+  expect_identical(names(actual), names(expected), label = label)
+  expect_identical(nrow(actual), nrow(expected), label = label)
+  for (col in names(expected)) {
+    col_label <- paste(label, col, sep = "$")
+    if (is.numeric(expected[[col]])) {
+      expect_equal(
+        actual[[col]], expected[[col]],
+        tolerance = tolerance,
+        label = col_label
+      )
+    } else {
+      expect_identical(actual[[col]], expected[[col]], label = col_label)
+    }
+  }
+}
+
+be_counting_anova_fit <- function(work,
+                                  reference_value = levels(work$.trt)[1],
+                                  subset_levels = NULL,
+                                  context = NULL,
+                                  call_state = NULL,
+                                  real_anova_fit = NULL) {
+  call_state$n_calls <- call_state$n_calls + 1L
+  call_state$subsets[call_state$n_calls] <- list(subset_levels)
+  real_anova_fit(
+    work,
+    reference_value = reference_value,
+    subset_levels = subset_levels,
+    context = context
+  )
+}
+
+test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
+  skip_if_not_installed("emmeans")
+  baseline <- dget(testthat::test_path("fixtures", "be-anova-baseline.R"))
+  specs <- be_anova_baseline_specs()
+  expect_identical(names(specs), names(baseline))
+
+  has_mixed <-
+    requireNamespace("lme4", quietly = TRUE) &&
+    requireNamespace("lmerTest", quietly = TRUE)
+
+  for (nm in names(specs)) {
+    spec <- specs[[nm]]
+    if (spec$needs_mixed && !has_mixed) {
+      next
+    }
+    actual_assess <- be_assess(
+      spec$data, "treatment", "R", spec$endpoint,
+      regulator = spec$regulator, model_type = "anova",
+      covariates = spec$covariates
+    )
+    be_expect_df_equal(
+      as.data.frame(actual_assess), baseline[[nm]]$assess,
+      tolerance = 1e-10, label = paste0(nm, ":assess")
+    )
+    expect_identical(
+      attr(actual_assess, "caption"), baseline[[nm]]$caption,
+      label = paste0(nm, ":caption")
+    )
+
+    ds <- be_dataset(
+      spec$data, "treatment", "R", spec$endpoint,
+      covariates = spec$covariates
+    )
+    fit <- be_fit_model_single(ds$data, "anova", scaling = spec$scaling)
+    actual_param <- be_extract_param(fit, ds$data, alpha = 0.10)
+    be_expect_df_equal(
+      as.data.frame(actual_param), baseline[[nm]]$param,
+      tolerance = 1e-10, label = paste0(nm, ":param")
+    )
+  }
+})
+
+test_that("two-arm fixed-effects ANOVA fits once and multi-arm uses subset parameter", {
+  skip_if_no_be_mixed()
+  real_anova_fit <- .be_anova_fit
+
+  # Two-arm crossover, replicate, and parallel designs each fit lm() once.
+  two_arm_cases <- list(
+    crossover_2x2 = list(
+      data = be_replicate_long(
+        generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
+        "auclast"
+      ),
+      endpoint = "auclast",
+      expected_terms = c(".subject", ".period", ".trt")
+    ),
+    replicate_full = list(
+      data = be_replicate_long(
+        generate_be_replicate(nsub = 24, seed = 20261222, design = "full"),
+        "cmax"
+      ),
+      endpoint = "cmax",
+      expected_terms = c(".subject", ".period", ".trt")
+    ),
+    parallel_2arm = list(
+      data = generate_be_parallel(
+        n_per_arm = 15, seed = 20261224,
+        effect = c(R = 0, T1 = log(1.08)),
+        sd = c(R = 0.22, T1 = 0.30)
+      ),
+      endpoint = "auclast",
+      expected_terms = ".trt"
+    )
+  )
+  for (nm in names(two_arm_cases)) {
+    tc <- two_arm_cases[[nm]]
+    ds <- be_dataset(tc$data, "treatment", "R", tc$endpoint)
+    call_state <- new.env(parent = emptyenv())
+    call_state$n_calls <- 0L
+    call_state$subsets <- list()
+    spy <- be_bind_fit_single_spy(
+      be_counting_anova_fit,
+      call_state = call_state,
+      real_anova_fit = real_anova_fit
+    )
+    local_mocked_bindings(.be_anova_fit = spy)
+    fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
+    expect_identical(
+      attr(stats::terms(fit$model), "term.labels"),
+      tc$expected_terms,
+      label = nm
+    )
+    p <- be_extract_param(fit, ds$data, alpha = 0.10)
+    expect_identical(call_state$n_calls, 1L, label = nm)
+    expect_null(call_state$subsets[[1L]])
+    expect_true(is.finite(p$model_gmr_percent))
+  }
+
+  # Three-arm parallel and Williams designs fit all-arm once plus one pairwise
+  # subset per test arm, all through .be_anova_fit().
+  three_arm_cases <- list(
+    parallel_3arm = generate_be_parallel(n_per_arm = 20, seed = 20261225),
+    williams_3arm = generate_be_williams(nsub = 18, seed = 20261226)
+  )
+  for (nm in names(three_arm_cases)) {
+    ds <- be_dataset(three_arm_cases[[nm]], "treatment", "R", "auclast")
+    call_state <- new.env(parent = emptyenv())
+    call_state$n_calls <- 0L
+    call_state$subsets <- list()
+    spy <- be_bind_fit_single_spy(
+      be_counting_anova_fit,
+      call_state = call_state,
+      real_anova_fit = real_anova_fit
+    )
+    local_mocked_bindings(.be_anova_fit = spy)
+    fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
+    be_extract_param(fit, ds$data, alpha = 0.10)
+    expect_identical(call_state$n_calls, 3L, label = nm)
+    expect_identical(
+      call_state$subsets,
+      list(NULL, c("R", "T1"), c("R", "T2")),
+      label = nm
+    )
+  }
+
+  # When fit$model does not match ds_ep, extraction falls back to .be_anova_est().
+  ds_2x2 <- be_dataset(
+    be_replicate_long(
+      generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
+      "auclast"
+    ),
+    "treatment", "R", "auclast"
+  )
+  fit_2x2 <- be_fit_model_single(ds_2x2$data, "anova", scaling = FALSE)
+  expect_true(.be_anova_model_matches(fit_2x2$model, ds_2x2$data))
+  expect_false(.be_anova_model_matches(NULL, ds_2x2$data))
+  expect_false(.be_anova_model_matches(fit_2x2$model, ds_2x2$data[-1L, ]))
+  fit_null <- fit_2x2
+  fit_null$model <- NULL
+  expect_equal(
+    be_extract_param(fit_null, ds_2x2$data, alpha = 0.10),
+    be_extract_param(fit_2x2, ds_2x2$data, alpha = 0.10),
+    tolerance = 1e-12
+  )
+})
+
+test_that(".be_anova_fit handles crossover covariates and rejects degenerate inputs", {
+  skip_if_no_be_mixed()
+  d_2x2 <- be_replicate_long(
+    generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
+    "auclast"
+  )
+  # Subject-level covariate is absorbed by `.subject` in fixed-effects ANOVA,
+  # leaving the treatment contrast and CI identical to the unadjusted fit.
+  d_wt <- d_2x2
+  d_wt$WT <- 60 + as.integer(d_wt$subject)
+  r_base <- be_assess(
+    d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"
+  )
+  r_wt <- be_assess(
+    d_wt, "treatment", "R", "auclast",
+    regulator = "ABE", model_type = "anova", covariates = "WT"
+  )
+  expect_equal(
+    c(r_wt$gmr_percent, r_wt$ci_lower, r_wt$ci_upper),
+    c(r_base$gmr_percent, r_base$ci_lower, r_base$ci_upper),
+    tolerance = 1e-10
+  )
+
+  # A covariate aliased with sequence is rejected on the all-arm fit.
+  d_seq <- d_2x2
+  d_seq$SEQ_COPY <- as.character(d_seq$sequence)
+  expect_error(
+    be_assess(
+      d_seq, "treatment", "R", "auclast",
+      regulator = "ABE", model_type = "anova", covariates = "SEQ_COPY"
+    ),
+    class = "pknca_error_be_covariate_aliased"
+  )
+
+  # Degenerate inputs to .be_anova_fit() and .be_anova_est().
+  ds <- be_dataset(d_2x2, "treatment", "R", "auclast")
+  w <- ds$data
+  err_empty <- expect_error(
+    .be_anova_fit(w[0L, , drop = FALSE], reference_value = "R"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_s3_class(err_empty, "pknca_error_be_not_estimable")
+
+  w_na <- w
+  w_na$.logval <- NA_real_
+  expect_error(
+    .be_anova_fit(w_na, reference_value = "R"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+
+  expect_error(
+    .be_anova_fit(w[1L, , drop = FALSE], reference_value = "R"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+
+  expect_error(
+    .be_anova_fit(w, reference_value = "MISSING"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+
+  expect_error(
+    .be_anova_fit(w, reference_value = NA_character_),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+
+  expect_error(
+    .be_anova_est(w[w$.trt == "R", , drop = FALSE], "R", "T", alpha = 0.10),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+})
