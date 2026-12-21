@@ -319,6 +319,7 @@ pknca_concept <- function(x) {
 `pknca_concept<-` <- function(x, value) {
   checkmate::assert_string(value, min.chars = 1, na.ok = FALSE)
   attr(x, "pknca_concept") <- value
+  # The registry holds FUN by name, so concept changes evade identical(registry)
   interval_cols_clear_caches()
   x
 }
