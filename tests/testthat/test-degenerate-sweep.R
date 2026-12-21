@@ -198,11 +198,6 @@ degenerate_sweep_params <- function() {
   list(main = main_params, interval_auc = interval_auc_params)
 }
 
-degenerate_is_diagnosed_pknca_error <- function(err) {
-  cls <- class(err)
-  any(grepl("^pknca_error_", cls)) && !any(grepl("^pknca_error_internal_", cls))
-}
-
 # Classify an error condition as typed_error or untyped_error.  An error from
 # pk.nca.interval() passes through interval_calculation_error() and
 # purrr::pmap(), so purrr_error_indexed with a diagnosed pknca_error_* parent
@@ -220,7 +215,7 @@ degenerate_classify_error <- function(err) {
     }
     cur <- cur$parent
   }
-  if (!degenerate_is_diagnosed_pknca_error(cur)) {
+  if (!PKNCA:::is_diagnosed_pknca_error(cur)) {
     return("untyped_error")
   }
   while (inherits(cur, "pknca_error_interval_calculation") && !is.null(cur$parent)) {
@@ -231,7 +226,7 @@ degenerate_classify_error <- function(err) {
       }
       cur <- cur$parent
     }
-    if (!degenerate_is_diagnosed_pknca_error(cur)) {
+    if (!PKNCA:::is_diagnosed_pknca_error(cur)) {
       return("untyped_error")
     }
   }
