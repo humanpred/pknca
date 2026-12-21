@@ -1120,6 +1120,15 @@ PKNCA.options <- function(..., default=FALSE, check=FALSE, name, value) {
 #' @family PKNCA calculation and summary settings
 #' @export
 PKNCA.choose.option <- function(name, value=NULL, options=list()) {
+  abort_check(
+    checkmate::check_list(
+      x = options,
+      names = if (length(options) > 0) "named" else NULL,
+      null.ok = TRUE
+    ),
+    .var.name = "options",
+    class = c("pknca_error_invalid_option_list", "pknca_error_invalid_option")
+  )
   if (!is.null(value)) {
     PKNCA.options(name=name, value=value, check=TRUE)
   } else if (name %in% names(options)) {
