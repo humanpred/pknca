@@ -2323,10 +2323,11 @@ analysis that relied on the generated intervals:
   allows it.
 
 * Remaining unclassed errors, warnings, and messages now signal classed
-  `pknca_*` conditions, and `pk.nca()` re-signals diagnosed `pknca_error_*`
-  interval errors directly rather than wrapped in `purrr_error_indexed` (with
-  the group and interval context preserved in the message and the
-  `purrr_error_indexed` error kept as parent):
+  `pknca_*` conditions, and diagnosed `pknca_error_*` errors from `pk.nca()`
+  (including under `debug = TRUE` and before the interval calculation) keep
+  their PKNCA class directly rather than being wrapped in `purrr_error_indexed`
+  (which is kept as the parent error); their message now starts with the
+  failing group (and, for interval errors, the interval) description:
   - `assert_conc()`, `assert_time()`, `assert_conc_time()`,
     `assert_intervaltime_single()`, `assert_numeric_between()`,
     `assert_param_name()`, `assert_unit_col()`, and `assert_unit_value()`
