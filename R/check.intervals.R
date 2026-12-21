@@ -89,7 +89,7 @@ assert_interval_start_end_type <- function(x) {
 # logical (no coercion from 0/1, character, or factor).
 assert_interval_col_logical <- function(x,
                                         interval_cols = get.interval.cols()) {
-  present <- intersect(names(x), names(interval_cols))
+  present <- interval_param_cols(x, interval_cols = interval_cols)
   not_logical <- character(0)
   for (n in present) {
     if (is.logical(interval_cols[[n]]$values) && !is.logical(x[[n]])) {
