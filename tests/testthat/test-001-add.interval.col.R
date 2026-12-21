@@ -1103,3 +1103,237 @@ test_that("registry cache helpers validate cache names and version tokens", {
     PKNCA:::interval_cols_cache_get("parameter_classification", cols)
   )
 })
+
+test_that("add.interval.col() rejects circular dependencies with a classed error", {
+  local_interval_cols()
+  cols_before <- get.interval.cols()
+
+  # Self-dependency is rejected before mutating the registry
+  expect_error(
+    add.interval.col(
+      name = "pknca_cycle_self",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle self",
+      desc = "Cycle self",
+      depends = "pknca_cycle_self"
+    ),
+    class = "pknca_error_interval_cols_dependency_cycle",
+    regexp = "pknca_cycle_self -> pknca_cycle_self"
+  )
+  expect_false("pknca_cycle_self" %in% names(get.interval.cols()))
+
+  # Forward dependency registers cleanly; closing the 2-cycle aborts
+  expect_no_error(
+    add.interval.col(
+      name = "pknca_cycle_a",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle A",
+      desc = "Cycle A",
+      depends = "pknca_cycle_b"
+    )
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_cycle_b",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle B",
+      desc = "Cycle B",
+      depends = "pknca_cycle_a"
+    ),
+    class = "pknca_error_interval_cols_dependency_cycle",
+    regexp = "pknca_cycle_b -> pknca_cycle_a -> pknca_cycle_b"
+  )
+  expect_false(
+    "pknca_cycle_b" %in% names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
+  )
+
+  # Cycles through by_route dependencies are rejected too
+  expect_no_error(
+    add.interval.col(
+      name = "pknca_cycle_br1",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle BR1",
+      desc = "Cycle BR1",
+      by_route = list(iv_bolus = list(depends = "pknca_cycle_br2"))
+    )
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_cycle_br2",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle BR2",
+      desc = "Cycle BR2",
+      depends = "pknca_cycle_br1"
+    ),
+    class = "pknca_error_interval_cols_dependency_cycle",
+    regexp = "pknca_cycle_br2 -> pknca_cycle_br1 -> pknca_cycle_br2"
+  )
+  expect_false(
+    "pknca_cycle_br2" %in% names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
+  )
+
+  # Re-registering an existing parameter to form a cycle leaves it unchanged
+  cmax_spec <- cols_before[["cmax"]]
+  expect_error(
+    add.interval.col(
+      name = "cmax",
+      FUN = cmax_spec$FUN,
+      values = cmax_spec$values,
+      unit_type = cmax_spec$unit_type,
+      pretty_name = cmax_spec$pretty_name,
+      desc = cmax_spec$desc,
+      depends = "cmax.dn"
+    ),
+    class = "pknca_error_interval_cols_dependency_cycle",
+    regexp = "cmax -> cmax[.]dn -> cmax"
+  )
+  expect_null(get("interval.cols", envir = PKNCA:::.PKNCAEnv)[["cmax"]]$depends)
+
+  # Replacing a historical alias with a cyclic dependency aborts without
+  # emitting the replacement message or removing the alias
+  expect_no_message(
+    expect_error(
+      add.interval.col(
+        name = "cl.obs",
+        FUN = "mean",
+        values = c(FALSE, TRUE),
+        unit_type = "conc",
+        pretty_name = "Cyclic alias",
+        desc = "Cyclic alias",
+        depends = "cl.obs"
+      ),
+      class = "pknca_error_interval_cols_dependency_cycle",
+      regexp = "cl[.]obs -> cl[.]obs"
+    )
+  )
+  expect_equal(
+    get("interval.cols", envir = PKNCA:::.PKNCAEnv)[["cl.obs"]]$historical_of,
+    "cl.inf.obs"
+  )
+})
+
+test_that("sort_interval_cols() aborts on a dependency cycle and names cycle members", {
+  local_interval_cols()
+  base_cols <- get.interval.cols()
+  template <- base_cols[["cmax"]]
+
+  # Self-dependency injected directly into .PKNCAEnv
+  cols_self <- base_cols
+  spec_self <- template
+  spec_self$depends <- "pknca_direct_self"
+  cols_self[["pknca_direct_self"]] <- spec_self
+  assign("interval.cols", cols_self, envir = PKNCA:::.PKNCAEnv)
+  expect_error(
+    get.interval.cols(),
+    class = "pknca_error_interval_cols_dependency_cycle",
+    regexp = "pknca_direct_self -> pknca_direct_self"
+  )
+
+  # 2-cycle with an uninvolved dependent bystander: only the cycle is named
+  cols_cycle <- base_cols
+  spec_bystander <- template
+  spec_bystander$depends <- "pknca_direct_p1"
+  spec_p1 <- template
+  spec_p1$depends <- "pknca_direct_p2"
+  spec_p2 <- template
+  spec_p2$depends <- "pknca_direct_p1"
+  cols_cycle[["pknca_direct_bystander"]] <- spec_bystander
+  cols_cycle[["pknca_direct_p1"]] <- spec_p1
+  cols_cycle[["pknca_direct_p2"]] <- spec_p2
+  assign("interval.cols", cols_cycle, envir = PKNCA:::.PKNCAEnv)
+  err <- expect_error(
+    get.interval.cols(),
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_match(
+    conditionMessage(err),
+    "pknca_direct_p1 -> pknca_direct_p2 -> pknca_direct_p1"
+  )
+  expect_false(grepl("pknca_direct_bystander", conditionMessage(err), fixed = TRUE))
+})
+
+test_that("find_dependency_cycle() and sort_interval_cols() handle degenerate graphs", {
+  local_interval_cols()
+  expect_identical(PKNCA:::find_dependency_cycle(list()), character(0))
+  expect_identical(
+    PKNCA:::find_dependency_cycle(list(a = list(depends = NULL))),
+    character(0)
+  )
+  expect_identical(
+    PKNCA:::find_dependency_cycle(list(a = list(depends = NA_character_))),
+    character(0)
+  )
+  expect_identical(
+    PKNCA:::find_dependency_cycle(list(a = list(depends = "a"))),
+    c("a", "a")
+  )
+  expect_identical(
+    PKNCA:::find_dependency_cycle(
+      list(a = list(depends = "a")),
+      roots = character(0)
+    ),
+    character(0)
+  )
+  expect_identical(
+    PKNCA:::find_dependency_cycle(
+      list(a = list(depends = "a")),
+      roots = "missing"
+    ),
+    character(0)
+  )
+  # Diamond DAG has shared dependencies but no cycle
+  diamond <- list(
+    d = list(depends = c("b", "c")),
+    b = list(depends = "a"),
+    c = list(depends = "a"),
+    a = list(depends = NULL)
+  )
+  expect_identical(PKNCA:::find_dependency_cycle(diamond), character(0))
+
+  # Empty registry sorts cleanly
+  assign("interval.cols", list(), envir = PKNCA:::.PKNCAEnv)
+  PKNCA:::interval_cols_clear_caches()
+  expect_identical(get.interval.cols(), list())
+})
+
+test_that("re-registering a parameter in place with a new dependency re-sorts the registry", {
+  local_interval_cols()
+  fixture <- readRDS(testthat::test_path("fixtures", "registry-expected.rds"))
+  ord_before <- names(get.interval.cols())
+  expect_equal(ord_before, fixture$interval_cols$parameter)
+  expect_lt(match("cmax", ord_before), match("half.life", ord_before))
+
+  cmax_spec <- get.interval.cols()[["cmax"]]
+  add.interval.col(
+    name = "cmax",
+    FUN = cmax_spec$FUN,
+    values = cmax_spec$values,
+    unit_type = cmax_spec$unit_type,
+    pretty_name = cmax_spec$pretty_name,
+    desc = cmax_spec$desc,
+    depends = "half.life"
+  )
+  cols_after <- get.interval.cols()
+  ord_after <- names(cols_after)
+  expect_gt(match("cmax", ord_after), match("half.life", ord_after))
+  for (dep_param in c("cmax.dn", "ptr", "deg.fluc", "swing", "ratio.cmax", "mr.cmax")) {
+    expect_gt(match(dep_param, ord_after), match("cmax", ord_after), label = dep_param)
+  }
+  # Every parameter in the re-sorted registry appears after all its dependencies
+  for (nm in ord_after) {
+    deps <- PKNCA:::spec_all_depends(cols_after[[nm]])
+    if (length(deps) > 0L) {
+      expect_true(all(match(deps, ord_after) < match(nm, ord_after)), info = nm)
+    }
+  }
+})

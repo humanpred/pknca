@@ -2299,6 +2299,16 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `add.interval.col()` and `get.interval.cols()` now abort with
+  `pknca_error_interval_cols_dependency_cycle` naming the parameters in the
+  cycle when a parameter registration introduces a circular dependency
+  (including a self-dependency), instead of looping indefinitely in
+  `sort_interval_cols()`.  Re-registering an existing parameter in place with
+  new dependencies now re-sorts the registry (keyed on the registry version
+  token), so the parameter and its dependents are always ordered after their
+  dependencies while keeping unchanged positions when the dependency order
+  allows it.
+
 * Remaining unclassed errors, warnings, and messages now signal classed
   `pknca_*` conditions, and `pk.nca()` re-signals diagnosed `pknca_error_*`
   interval errors directly rather than wrapped in `purrr_error_indexed` (with
