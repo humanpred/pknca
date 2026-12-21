@@ -921,6 +921,11 @@ analysis that relied on the generated intervals:
 
 ## New features
 
+* `be_within_var()` on studies with more than one test formulation returns the
+  test-arm quantities (`swT`, `s2wT`, `cvwt_percent`, `df_wT`, `sw_ratio`, and
+  `sw_ratio_ci_upper`) as named vectors with one element per test level (and
+  prints each test arm), keeping scalar outputs unchanged for two-arm studies.
+
 * `add.interval.col()` gained a `by_route` argument to supply route-specific
   `formalsmap` and `depends` overrides keyed by route class from
   `pknca_routes()`.  `pk.nca()`, `pknca_interval_table()`, route
