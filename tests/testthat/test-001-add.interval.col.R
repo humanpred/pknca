@@ -957,7 +957,7 @@ test_that("every registry cache matches fresh recomputation after each mutation 
   expect_false(param %in% names(before_add$parameter_classification$concept))
   expect_null(before_add$arg_spec)
 
-  # 1. Add a new parameter
+  # Adding a parameter advances the registry version and refreshes every cache
   v0 <- PKNCA:::interval_cols_version()
   add.interval.col(
     name = param,
@@ -982,7 +982,8 @@ test_that("every registry cache matches fresh recomputation after each mutation 
   expect_true(after_add$requires[[param]]$requires_dose_amt)
   expect_identical(after_add$arg_spec$arglist$auc, "aucint.inf.obs")
 
-  # 2. Re-register in place with changed `depends` (names(interval.cols) intact)
+  # Re-registering in place with new dependencies refreshes every cache even
+  # when names(interval.cols) is unchanged
   names_before_rereg <- names(get.interval.cols())
   v1 <- PKNCA:::interval_cols_version()
   add.interval.col(
@@ -1006,7 +1007,8 @@ test_that("every registry cache matches fresh recomputation after each mutation 
   expect_false(param %in% names(after_rereg$interval_auc_params))
   expect_identical(after_rereg$arg_spec$arglist$auc, "auclast")
 
-  # 3. Change a calculation function's concept via pknca_concept<-
+  # Updating a function's concept via pknca_concept<- advances the version and
+  # refreshes concept-derived caches even though interval.cols is unchanged
   assign("pknca_test_cache_concept_fun", pknca_test_cache_concept_fun, envir = globalenv())
   withr::defer(rm("pknca_test_cache_concept_fun", envir = globalenv()))
   add.interval.col(
@@ -1034,7 +1036,8 @@ test_that("every registry cache matches fresh recomputation after each mutation 
   expect_equal(after_concept$parameter_classification$concept[[param]], "peak_conc")
   expect_false(after_concept$interval_consistent_sets$is_report[[param]])
 
-  # 4. Restore a saved registry by direct assignment
+  # Restoring interval.cols by direct assignment misses every cache via the
+  # registry identity check even without advancing the version token
   assign("interval.cols", saved_registry, envir = PKNCA:::.PKNCAEnv)
   after_restore <- snapshot_registry_caches(param)
   PKNCA:::interval_cols_clear_caches()

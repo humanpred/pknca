@@ -107,10 +107,55 @@ test_that("assert_lambdaz", {
 test_that("assert_PKNCAconc", {
   expect_error(
     assert_PKNCAconc("A"),
-    regexp = "Must be a PKNCAconc object"
+    regexp = "Must be a PKNCAconc object",
+    class = "pknca_error_not_concdata"
   )
   obj <- PKNCAconc(data.frame(conc = 1, time = 0), conc~time)
   expect_identical(assert_PKNCAconc(obj), obj)
+})
+
+test_that("assert_PKNCAconc_class checks class only", {
+  d_one <- data.frame(conc = 1, time = 0, subject = 1L, excl = FALSE)
+  o_dense <- PKNCAconc(d_one, conc ~ time | subject, exclude_half.life = "excl")
+  o_sparse <- PKNCAconc(
+    d_one,
+    conc ~ time | subject,
+    exclude_half.life = "excl",
+    sparse = TRUE
+  )
+  expect_identical(expect_invisible(assert_PKNCAconc_class(o_dense)), o_dense)
+  expect_identical(expect_invisible(assert_PKNCAconc_class(o_sparse)), o_sparse)
+
+  # Degenerate 0-row data table and non-logical half-life column still pass
+  o_empty <- o_dense
+  o_empty$data <- o_empty$data[0, , drop = FALSE]
+  expect_identical(expect_invisible(assert_PKNCAconc_class(o_empty)), o_empty)
+
+  o_bad_hl <- o_dense
+  o_bad_hl$data$excl <- "no"
+  expect_identical(expect_invisible(assert_PKNCAconc_class(o_bad_hl)), o_bad_hl)
+  expect_error(
+    assert_PKNCAconc(o_bad_hl),
+    class = "pknca_error_half_life_column_not_logical"
+  )
+
+  # Degenerate and non-PKNCAconc inputs abort with pknca_error_not_concdata
+  o_dose <- PKNCAdose(data.frame(dose = 1, time = 0), dose ~ time)
+  bad_inputs <- list(
+    NULL,
+    NA,
+    character(0),
+    list(),
+    d_one,
+    o_dose
+  )
+  for (bad in bad_inputs) {
+    err <- expect_error(
+      assert_PKNCAconc_class(bad),
+      class = "pknca_error_not_concdata"
+    )
+    expect_identical(conditionMessage(err), "Must be a PKNCAconc object")
+  }
 })
 
 test_that("assert_PKNCAdata", {

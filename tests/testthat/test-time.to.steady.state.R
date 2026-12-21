@@ -2708,6 +2708,10 @@ test_that("TSS argument errors are reported before data preparation errors", {
   )
 })
 
+tss_test_model_df <- function(model) {
+  as.numeric(attr(stats::logLik(model), "df"))
+}
+
 test_that("pk.tss.monoexponential.population AIC.list selection and outputs are unchanged", {
   tmpdata <- generate.data()
   modeldata <- pk.tss.data.prep(
@@ -2731,7 +2735,7 @@ test_that("pk.tss.monoexponential.population AIC.list selection and outputs are 
             myctrough, mytss, myranef
           )
         )
-        cand_models[[length(cand_models) + 1]] <-
+        cand_models[[length(cand_models) + 1L]] <-
           nlme::nlme(
             conc ~ ctrough.ss * (1 - exp(tss.constant * time / tss)),
             fixed = list(
@@ -2748,17 +2752,66 @@ test_that("pk.tss.monoexponential.population AIC.list selection and outputs are 
       }
     }
   }
+  expected_aic <- vapply(cand_models, stats::AIC, numeric(1))
+  expected_df <- vapply(cand_models, tss_test_model_df, numeric(1))
+  best_idx <- which.min(expected_aic)
+  best_model <- cand_models[[best_idx]]
+  expect_identical(best_idx, 1L)
+  expect_identical(
+    cand_descs[best_idx],
+    "Fixed effects of Ctrough.ss by treatment and Single value for Tss; random effects of Ctrough.ss and Tss"
+  )
+  expect_true(all(stats::AIC(best_model) < expected_aic[-best_idx]))
+
   aic_tbl <- AIC.list(cand_models)
   rownames(aic_tbl) <- cand_descs
   expect_equal(
     aic_tbl,
     data.frame(
-      AIC = c(145.1358, 327.3824, 153.5820, 147.1223, 325.8234, 155.0945),
-      df = c(7, 5, 5, 8, 6, 6),
-      indentation = rep(0, 6),
-      isBest = c("Best Model", "", "", "", "", ""),
+      AIC = expected_aic,
+      df = expected_df,
+      indentation = rep(0, length(cand_models)),
+      isBest = ifelse(seq_along(cand_models) == best_idx, "Best Model", ""),
       row.names = cand_descs
     ),
-    tolerance = 1e-4
+    tolerance = 1e-12
   )
+
+  # Call pk.tss.monoexponential.population() and verify it selects best_model
+  # and returns the exact population, popind, and interval outputs of that fit.
+  pop_res <- pk.tss.monoexponential.population(
+    modeldata,
+    output = c("population", "popind"),
+    verbose = FALSE,
+    level = 0.95
+  )
+  expected_rows <- unique(modeldata[, c("subject", "treatment"), drop = FALSE])
+  expected_rows <- expected_rows[
+    order(expected_rows$subject, expected_rows$treatment), , drop = FALSE
+  ]
+  rownames(expected_rows) <- NULL
+  best_tss <- unname(nlme::fixef(best_model)[["tss"]])
+  expected_pop <- rep(best_tss, nrow(expected_rows))
+  expected_popind <- best_tss + unname(
+    nlme::ranef(best_model)[as.character(expected_rows$subject), "tss"]
+  )
+  expect_identical(pop_res[, c("subject", "treatment")], expected_rows)
+  expect_equal(
+    pop_res$tss.monoexponential.population,
+    expected_pop,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    pop_res$tss.monoexponential.popind,
+    expected_popind,
+    tolerance = 1e-12
+  )
+
+  est <- tss_test_check_estimates(pop_res)
+  pop_est <- est[est$output == "population", , drop = FALSE]
+  ci <- nlme::intervals(best_model, level = 0.95, which = "fixed")$fixed["tss", ]
+  expect_identical(nrow(pop_est), 1L)
+  expect_equal(pop_est$estimate, best_tss, tolerance = 1e-12)
+  expect_equal(pop_est$lower, unname(ci[["lower"]]), tolerance = 1e-12)
+  expect_equal(pop_est$upper, unname(ci[["upper"]]), tolerance = 1e-12)
 })

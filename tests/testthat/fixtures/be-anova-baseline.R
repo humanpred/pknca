@@ -1,3 +1,7 @@
+# Pre-change baseline results for fixed-effects ANOVA bioequivalence
+# assessments and parameter extractions, captured from
+# rf/69-simplify-tss-validate-once (before this change).
+# The baseline test in test-bioequivalence-assess.R passes against that code.
 list(crossover_2x2 = list(assess = structure(list(endpoint = "auclast", 
     test = "T", n = 16L, design = "2x2x2", units = "h*ng/mL", 
     gm_reference = 95.284175356232197, gm_reference_lower = 69.157787081154595, 
