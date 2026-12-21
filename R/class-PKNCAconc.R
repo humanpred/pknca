@@ -567,11 +567,52 @@ summary.PKNCAconc <- function(object, n = 0, summarize = TRUE, ...) {
   print.PKNCAconc(object, n = n, summarize = summarize, ...)
 }
 
+#' Extract the concentration table from a PKNCAconc object
+#'
+#' Returns the underlying data frame for both dense (`data`) and sparse
+#' (`data_sparse`) `PKNCAconc` objects using exact slot lookup via
+#' [getDataName()].
+#'
+#' @param conc A `PKNCAconc` object
+#' @returns The concentration data frame stored in `conc`.
+#' @keywords Internal
+#' @noRd
+pknca_conc_table <- function(conc) {
+  if (!checkmate::test_class(conc, "PKNCAconc")) {
+    rlang::abort(
+      "Must be a PKNCAconc object",
+      class = "pknca_error_not_concdata"
+    )
+  }
+  conc[[getDataName(conc)]]
+}
+
+#' Extract analysis grouping columns from a PKNCAconc object
+#'
+#' Returns the grouping column names used to stratify calculations, units, and
+#' results for `conc`.  Dense PK keeps every grouping column from the formula;
+#' sparse PK drops the subject column because sparse calculations aggregate
+#' across subjects.
+#'
+#' @param conc A `PKNCAconc` object
+#' @returns A character vector of grouping column names (possibly empty).
+#' @keywords Internal
+#' @noRd
+pknca_conc_group_cols <- function(conc) {
+  if (!checkmate::test_class(conc, "PKNCAconc")) {
+    rlang::abort(
+      "Must be a PKNCAconc object",
+      class = "pknca_error_not_concdata"
+    )
+  }
+  ret <- group_vars.PKNCAconc(conc)
+  if (is_sparse_pk(conc)) {
+    ret <- setdiff(ret, conc$columns$subject)
+  }
+  ret
+}
+
 #' @export
 as.data.frame.PKNCAconc <- function(x, ...) {
-  if (is_sparse_pk(x)) {
-    x$data_sparse
-  } else {
-    x$data
-  }
+  pknca_conc_table(x)
 }

@@ -1559,7 +1559,7 @@ get_halflife_points <- function(object) {
 get_halflife_points.PKNCAresults <- function(object) {
   splitresults_prep <- as.data.frame(object)
   o_conc <- as_PKNCAconc(object)
-  conc_df <- as.data.frame(o_conc)
+  conc_df <- pknca_conc_table(o_conc)
   if (!("half.life" %in% splitresults_prep$PPTESTCD)) {
     return(rep(NA, nrow(conc_df)))
   }
@@ -1635,7 +1635,7 @@ get_halflife_points.PKNCAdata <- function(object) {
   assert_PKNCAdata(object)
   hl_data <- halflife_only_PKNCAdata(object)
   if (nrow(hl_data$intervals) == 0L) {
-    return(rep(NA, nrow(as.data.frame(as_PKNCAconc(object)))))
+    return(rep(NA, nrow(pknca_conc_table(as_PKNCAconc(object)))))
   }
   get_halflife_points(pk_nca_run(hl_data))
 }

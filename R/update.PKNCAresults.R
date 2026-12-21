@@ -189,21 +189,23 @@ find_changed_group <- function(old, new) {
     # Find subjects that changed (for PKNCAconc or PKNCAdose).  Group columns
     # match by value so differing factor levels do not prevent joining.
     group_col <- unlist(old$columns$groups, use.names = FALSE)
+    old_df <- as.data.frame(old)
+    new_df <- as.data.frame(new)
     if (length(group_col) == 0L) {
       changed <- !identical(
-        tibble::as_tibble(old$data),
-        tibble::as_tibble(new$data)
+        tibble::as_tibble(old_df),
+        tibble::as_tibble(new_df)
       )
       return(tibble::tibble(.rows = as.integer(changed)))
     }
     d_nest_old <-
       tidyr::nest(
-        coerce_factor_join_keys(old$data, cols = group_col),
+        coerce_factor_join_keys(old_df, cols = group_col),
         data_old = !tidyr::all_of(group_col)
       )
     d_nest_new <-
       tidyr::nest(
-        coerce_factor_join_keys(new$data, cols = group_col),
+        coerce_factor_join_keys(new_df, cols = group_col),
         data_new = !tidyr::all_of(group_col)
       )
     d_nest_combo <- dplyr::full_join(d_nest_old, d_nest_new, by = group_col)

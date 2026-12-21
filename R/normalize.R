@@ -373,7 +373,7 @@ normalize_by_col <- function(object, col, unit, parameters, suffix){
   assert_PKNCAresults(object)
   checkmate::assert_string(col)
   conc <- as_PKNCAconc(object)
-  conc_df <- as.data.frame(conc)
+  conc_df <- pknca_conc_table(conc)
   obj_conc_cols <- names(conc_df)
   if (!col %in% obj_conc_cols) {
     rlang::abort(
@@ -391,12 +391,7 @@ normalize_by_col <- function(object, col, unit, parameters, suffix){
       class = "pknca_error_norm_table_value"
     )
   }
-  conc_groups <- dplyr::group_vars(conc)
-  if (is_sparse_pk(object)) {
-    # Sparse results aggregate across subjects, so the subject column is not a
-    # grouping column of the results.
-    conc_groups <- setdiff(conc_groups, conc$columns$subject)
-  }
+  conc_groups <- pknca_conc_group_cols(conc)
   norm_table <- conc_df[, conc_groups, drop = FALSE]
   norm_table$normalization <- conc_df[[col]]
   if (!is.null(unit)) {

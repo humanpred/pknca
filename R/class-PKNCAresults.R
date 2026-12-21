@@ -850,13 +850,10 @@ getGroups.PKNCAresults <- function(object,
                                    data=as.data.frame(object), sep) {
   conc <- as_PKNCAconc(object)
   # Include the start time as a group; this may be dropped later
-  grpnames <- c(unlist(conc$columns$groups), "start", "end")
+  grpnames <- c(pknca_conc_group_cols(conc), "start", "end")
   # The total/unbound concentration grouping comes first when frac_unbound is used
   if ("frac_unbound" %in% names(data)) {
     grpnames <- c("frac_unbound", grpnames)
-  }
-  if (is_sparse_pk(object)) {
-    grpnames <- setdiff(grpnames, conc$columns$subject)
   }
   if (!missing(level))
     if (is.factor(level) || is.character(level)) {
@@ -886,10 +883,7 @@ getGroups.PKNCAresults <- function(object,
 #' @exportS3Method dplyr::group_vars
 group_vars.PKNCAresults <- function(x) {
   conc <- as_PKNCAconc(x)
-  conc_groups <- group_vars.PKNCAconc(conc)
-  if (is_sparse_pk(x)) {
-    conc_groups <- setdiff(conc_groups, conc$columns$subject)
-  }
+  conc_groups <- pknca_conc_group_cols(conc)
   c(
     if ("frac_unbound" %in% names(as.data.frame(x))) "frac_unbound",
     "start", "end", conc_groups
