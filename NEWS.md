@@ -3538,7 +3538,10 @@ analysis that relied on the generated intervals:
 * `assert_intervals()` (and so `PKNCAdata()` and `set_intervals()`) requires
   every interval `start` to be a finite, non-missing number (or date-time) and
   every `end` to be after its `start`; an `end` may be `Inf` but not missing,
-  `NaN`, or `-Inf`.  The errors (`pknca_error_interval_end_invalid`,
+  `NaN`, or `-Inf`.  Missing `start` or `end` bounds signal
+  `pknca_error_interval_na_start` / `pknca_error_interval_na_end` (matching
+  `check.interval.specification()`), and `-Inf` or out-of-order ends
+  (`pknca_error_interval_end_invalid`,
   `pknca_error_interval_end_not_after_start`) name the offending rows.
   (@billdenney)
 

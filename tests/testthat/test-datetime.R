@@ -848,10 +848,16 @@ test_that("Numeric interval starts must be finite and ends must follow them", {
   }
   # An infinite end is how an interval to infinity is given
   expect_equal(check(start = 0, end = Inf)$end, Inf)
-  expect_error(check(start = NA_real_, end = 1), regexp = "intervals$start", fixed = TRUE)
+  expect_error(
+    check(start = NA_real_, end = 1),
+    class = "pknca_error_interval_na_start"
+  )
   expect_error(check(start = Inf, end = Inf), regexp = "intervals$start", fixed = TRUE)
   expect_error(check(start = -Inf, end = 1), regexp = "intervals$start", fixed = TRUE)
-  expect_error(check(start = NaN, end = 1), regexp = "intervals$start", fixed = TRUE)
+  expect_error(
+    check(start = NaN, end = 1),
+    class = "pknca_error_interval_na_start"
+  )
   expect_error(
     check(start = "0", end = 1),
     class = "pknca_error_interval_start_end_not_numeric",
@@ -864,6 +870,10 @@ test_that("Numeric interval starts must be finite and ends must follow them", {
   )
   expect_error(
     check(start = c(0, 0, 0), end = c(1, NA, NaN)),
+    class = "pknca_error_interval_na_end"
+  )
+  expect_error(
+    check(start = c(0, 0, 0), end = c(1, -Inf, -Inf)),
     regexp = "rows: 2, 3",
     class = "pknca_error_interval_end_invalid"
   )
@@ -885,7 +895,7 @@ test_that("Date-time interval ends follow the same rules as numeric ones", {
   expect_equal(check(start = d$t0, end = Inf)$end, Inf)
   expect_error(
     check(start = d$t0, end = as.POSIXct(NA, tz = "UTC")),
-    class = "pknca_error_interval_end_invalid"
+    class = "pknca_error_interval_na_end"
   )
   expect_error(
     check(start = d$t0, end = .POSIXct(-Inf, tz = "UTC")),
