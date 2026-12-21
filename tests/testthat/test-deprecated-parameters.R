@@ -156,8 +156,7 @@ test_that("pknca_parameter_renames() lists the 62 earlier names from the registr
 })
 
 test_that("add.interval.col() checks earlier names and keeps them when a parameter is registered again", {
-  saved <- get("interval.cols", envir = PKNCA:::.PKNCAEnv)
-  withr::defer(assign("interval.cols", saved, envir = PKNCA:::.PKNCAEnv))
+  local_interval_cols()
   add.interval.col("test.renamed", FUN = NA, unit_type = "unitless", pretty_name = "Test", historical_names = "test_old")
   expect_equal(get.interval.cols()[["test_old"]]$historical_of, "test.renamed")
   # Registered again without the argument, it keeps its earlier name

@@ -323,18 +323,16 @@ classify_secondary <- function(all_intervals) {
 }
 
 # Classify every registered parameter, caching the result until the registry
-# changes.  add.interval.col() drops the cache, but a registry restored by
-# assigning a saved copy back into the package environment (tests and other
-# packages do this) bypasses it, so the cache also records the registry it was
-# computed from and is recomputed when it differs.
+# changes (see interval_cols_cache_get()).
 parameter_classification <- function() {
   full_intervals <- get.interval.cols()
+  cached <-
+    interval_cols_cache_get("parameter_classification", full_intervals)
+  if (!is.null(cached)) {
+    return(cached)
+  }
   all_intervals <-
     full_intervals[setdiff(names(full_intervals), c("start", "end"))]
-  cached <- get0("parameter_classification", envir = .PKNCAEnv)
-  if (!is.null(cached) && identical(cached$registry, full_intervals)) {
-    return(cached$value)
-  }
   ret <-
     list(
       concept = classify_concepts(all_intervals),
@@ -351,11 +349,7 @@ parameter_classification <- function() {
           TRUE
         )
     )
-  assign(
-    "parameter_classification",
-    list(registry = full_intervals, value = ret),
-    envir = .PKNCAEnv
-  )
+  interval_cols_cache_set("parameter_classification", ret, full_intervals)
   ret
 }
 

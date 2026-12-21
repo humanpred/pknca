@@ -36,24 +36,21 @@ context_auc_basis <- function(dosing, clast_type, auc_type = "last",
 }
 
 # What each AUC root is the basis for, cached because walking the dependency
-# graph for every root is too slow to redo per interval.  Dropped when the
-# registry changes, alongside the classification; the recorded registry
-# additionally invalidates it when a registry is restored by assigning a saved
-# copy, which bypasses add.interval.col().
+# graph for every root is too slow to redo per interval.
 auc_basis_families <- function(route = NULL) {
   if (!is.null(route)) {
     route <- match.arg(route, choices = pknca_routes())
   }
   all_intervals <- get.interval.cols()
   route_key <- route %||% ".all"
-  cached <- get0("auc_basis_families", envir = .PKNCAEnv)
-  if (!is.null(cached) && identical(cached$registry, all_intervals)) {
-    hit <- cached$by_route[[route_key]]
-    if (!is.null(hit)) {
-      return(hit)
-    }
-  } else {
-    cached <- list(registry = all_intervals, by_route = list())
+  cached <-
+    interval_cols_cache_get(
+      "auc_basis_families",
+      all_intervals,
+      key = route_key
+    )
+  if (!is.null(cached)) {
+    return(cached)
   }
   roots <- pknca_auc_roots()
   ret <-
@@ -61,8 +58,12 @@ auc_basis_families <- function(route = NULL) {
       lapply(X = roots, FUN = parameter_deps_for_route, route = route),
       roots
     )
-  cached$by_route[[route_key]] <- ret
-  assign("auc_basis_families", cached, envir = .PKNCAEnv)
+  interval_cols_cache_set(
+    "auc_basis_families",
+    ret,
+    all_intervals,
+    key = route_key
+  )
   ret
 }
 

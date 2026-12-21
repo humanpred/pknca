@@ -62,14 +62,14 @@ interval_consistent_sets <- function(route = NULL) {
   }
   all_intervals <- get.interval.cols()
   route_key <- route %||% ".all"
-  cached <- get0("interval_consistent_sets", envir = .PKNCAEnv)
-  if (!is.null(cached) && identical(cached$registry, all_intervals)) {
-    hit <- cached$by_route[[route_key]]
-    if (!is.null(hit)) {
-      return(hit)
-    }
-  } else {
-    cached <- list(registry = all_intervals, by_route = list())
+  cached <-
+    interval_cols_cache_get(
+      "interval_consistent_sets",
+      all_intervals,
+      key = route_key
+    )
+  if (!is.null(cached)) {
+    return(cached)
   }
   bases <-
     expand.grid(
@@ -123,8 +123,12 @@ interval_consistent_sets <- function(route = NULL) {
       is_report = stats::setNames(parameter_classification()$concept[judged] %in% auc_report_concepts, judged),
       finite_only = finite_interval_params(route = route)
     )
-  cached$by_route[[route_key]] <- value
-  assign("interval_consistent_sets", cached, envir = .PKNCAEnv)
+  interval_cols_cache_set(
+    "interval_consistent_sets",
+    value,
+    all_intervals,
+    key = route_key
+  )
   value
 }
 

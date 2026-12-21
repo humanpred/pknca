@@ -256,6 +256,7 @@ test_that("add.interval.col", {
 
 # Reset the original state
 assign("interval.cols", original_state, envir=PKNCA:::.PKNCAEnv)
+PKNCA:::interval_cols_clear_caches()
 
 test_that("add.interval.col validates FUN_sparse and formalsmap_sparse", {
   local_interval_cols()
@@ -572,6 +573,7 @@ test_that("parameter names that would collide with the interval-linkage columns 
 
 # Reset the original state
 assign("interval.cols", original_state, envir=PKNCA:::.PKNCAEnv)
+PKNCA:::interval_cols_clear_caches()
 
 test_that("every parameter's pretty name and description follow the naming rules", {
   cols <- get.interval.cols()
@@ -915,5 +917,186 @@ test_that("params_by_fun() selects registered parameters by calculation function
   expect_error(
     PKNCA:::params_by_fun(""),
     regexp = "at least 1 characters"
+  )
+})
+
+# Compute every cached registry summary for `param` (omitting `arg_spec` when
+# `param` is not registered).
+snapshot_registry_caches <- function(param) {
+  cols <- get.interval.cols()
+  list(
+    parameter_classification = PKNCA:::parameter_classification(),
+    auc_basis_families = PKNCA:::auc_basis_families(),
+    auc_basis_families_iv_bolus =
+      PKNCA:::auc_basis_families(route = "iv_bolus"),
+    interval_consistent_sets = PKNCA:::interval_consistent_sets(),
+    interval_auc_params = PKNCA:::interval_auc_params(),
+    parameter_deps_index = PKNCA:::parameter_deps_index(),
+    requires = PKNCA:::set_requires_inputs(param),
+    arg_spec =
+      if (param %in% names(cols)) {
+        PKNCA:::parameter_arg_spec(param)
+      } else {
+        NULL
+      }
+  )
+}
+
+# Calculation function used to verify pknca_concept<- cache invalidation.
+pknca_test_cache_concept_fun <- function(conc) {
+  max(conc)
+}
+
+test_that("every registry cache matches fresh recomputation after each mutation kind", {
+  local_interval_cols()
+  saved_registry <- get("interval.cols", envir = PKNCA:::.PKNCAEnv)
+  param <- "pknca_test_cache_param"
+
+  # Fill every cache before any mutation
+  before_add <- snapshot_registry_caches(param)
+  expect_false(param %in% names(before_add$parameter_classification$concept))
+  expect_null(before_add$arg_spec)
+
+  # 1. Add a new parameter
+  v0 <- PKNCA:::interval_cols_version()
+  add.interval.col(
+    name = param,
+    FUN = "pk.calc.cl",
+    values = c(FALSE, TRUE),
+    unit_type = "clearance",
+    pretty_name = "Test cache param",
+    desc = "Test cache param",
+    depends = "aucint.inf.obs",
+    formalsmap = list(auc = "aucint.inf.obs")
+  )
+  expect_equal(PKNCA:::interval_cols_version(), v0 + 1L)
+  after_add <- snapshot_registry_caches(param)
+  PKNCA:::interval_cols_clear_caches()
+  fresh_add <- snapshot_registry_caches(param)
+  expect_identical(after_add, fresh_add)
+  expect_true(param %in% names(after_add$parameter_classification$concept))
+  expect_true(param %in% after_add$auc_basis_families$aucint.inf.obs)
+  expect_true(param %in% names(after_add$interval_auc_params))
+  expect_true(param %in% after_add$interval_consistent_sets$judged)
+  expect_true(param %in% names(after_add$parameter_deps_index$fun_key))
+  expect_true(after_add$requires[[param]]$requires_dose_amt)
+  expect_identical(after_add$arg_spec$arglist$auc, "aucint.inf.obs")
+
+  # 2. Re-register in place with changed `depends` (names(interval.cols) intact)
+  names_before_rereg <- names(get.interval.cols())
+  v1 <- PKNCA:::interval_cols_version()
+  add.interval.col(
+    name = param,
+    FUN = "pk.calc.cl",
+    values = c(FALSE, TRUE),
+    unit_type = "clearance",
+    pretty_name = "Test cache param",
+    desc = "Test cache param",
+    depends = "auclast",
+    formalsmap = list(auc = "auclast")
+  )
+  expect_equal(PKNCA:::interval_cols_version(), v1 + 1L)
+  expect_identical(names(get.interval.cols()), names_before_rereg)
+  after_rereg <- snapshot_registry_caches(param)
+  PKNCA:::interval_cols_clear_caches()
+  fresh_rereg <- snapshot_registry_caches(param)
+  expect_identical(after_rereg, fresh_rereg)
+  expect_true(param %in% after_rereg$auc_basis_families$auclast)
+  expect_false(param %in% after_rereg$auc_basis_families$aucint.inf.obs)
+  expect_false(param %in% names(after_rereg$interval_auc_params))
+  expect_identical(after_rereg$arg_spec$arglist$auc, "auclast")
+
+  # 3. Change a calculation function's concept via pknca_concept<-
+  assign("pknca_test_cache_concept_fun", pknca_test_cache_concept_fun, envir = globalenv())
+  withr::defer(rm("pknca_test_cache_concept_fun", envir = globalenv()))
+  add.interval.col(
+    name = param,
+    FUN = "pknca_test_cache_concept_fun",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test cache param",
+    desc = "Test cache param",
+    depends = "auclast"
+  )
+  before_concept <- snapshot_registry_caches(param)
+  expect_equal(before_concept$parameter_classification$concept[[param]], "auc")
+  expect_true(before_concept$interval_consistent_sets$is_report[[param]])
+
+  v2 <- PKNCA:::interval_cols_version()
+  fun_updated <- get("pknca_test_cache_concept_fun", envir = globalenv())
+  pknca_concept(fun_updated) <- "peak_conc"
+  assign("pknca_test_cache_concept_fun", fun_updated, envir = globalenv())
+  expect_equal(PKNCA:::interval_cols_version(), v2 + 1L)
+  after_concept <- snapshot_registry_caches(param)
+  PKNCA:::interval_cols_clear_caches()
+  fresh_concept <- snapshot_registry_caches(param)
+  expect_identical(after_concept, fresh_concept)
+  expect_equal(after_concept$parameter_classification$concept[[param]], "peak_conc")
+  expect_false(after_concept$interval_consistent_sets$is_report[[param]])
+
+  # 4. Restore a saved registry by direct assignment
+  assign("interval.cols", saved_registry, envir = PKNCA:::.PKNCAEnv)
+  after_restore <- snapshot_registry_caches(param)
+  PKNCA:::interval_cols_clear_caches()
+  fresh_restore <- snapshot_registry_caches(param)
+  expect_identical(after_restore, fresh_restore)
+  expect_false(param %in% names(after_restore$parameter_classification$concept))
+  expect_false(param %in% names(after_restore$parameter_deps_index$fun_key))
+  expect_null(after_restore$arg_spec)
+})
+
+test_that(".PKNCAEnv holds only known state and listed registry caches", {
+  local_interval_cols()
+  snapshot_registry_caches("cmax")
+  non_cache <-
+    c(
+      "exclude_rules", "impute_methods", "interval.cols",
+      "interval.cols_package", "interval.cols_sorted",
+      "interval.cols_version", "options", "parameter_rules", "summary"
+    )
+  expected_caches <-
+    c(
+      "auc_basis_families", "interval_auc_params",
+      "interval_consistent_sets", "interval.cols_derived",
+      "parameter_classification", "parameter_deps_index"
+    )
+  expect_setequal(PKNCA:::interval_cols_cache_names(), expected_caches)
+  present <- ls(PKNCA:::.PKNCAEnv, all.names = TRUE)
+  expect_setequal(setdiff(present, non_cache), expected_caches)
+  expect_equal(sort(present), sort(c(non_cache, expected_caches)))
+})
+
+test_that("registry cache helpers validate cache names and version tokens", {
+  local_interval_cols()
+  cols <- get.interval.cols()
+  expect_false(PKNCA:::interval_cols_cache_valid(NULL, cols))
+  expect_false(PKNCA:::interval_cols_cache_valid("not-a-list", cols))
+  expect_false(
+    PKNCA:::interval_cols_cache_valid(
+      list(version = -1L, registry = cols),
+      cols
+    )
+  )
+  expect_false(
+    PKNCA:::interval_cols_cache_valid(
+      list(version = PKNCA:::interval_cols_version(), registry = list()),
+      cols
+    )
+  )
+  expect_true(
+    PKNCA:::interval_cols_cache_valid(
+      list(version = PKNCA:::interval_cols_version(), registry = cols),
+      cols
+    )
+  )
+  expect_error(
+    PKNCA:::interval_cols_cache_set("not_a_cache", 1, cols),
+    class = "pknca_error_unknown_registry_cache"
+  )
+  v_before <- PKNCA:::interval_cols_version()
+  PKNCA:::interval_cols_clear_caches()
+  expect_equal(PKNCA:::interval_cols_version(), v_before + 1L)
+  expect_null(
+    PKNCA:::interval_cols_cache_get("parameter_classification", cols)
   )
 })
