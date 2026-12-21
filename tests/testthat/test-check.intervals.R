@@ -60,19 +60,23 @@ test_that("check.interval.specification", {
     info="It is an error to have an interval specification with no rows"
   )
 
-  # Confirm specific column values required
-  d7 <- data.frame(start=NA_real_, end=1)
-  expect_error(
-    check.interval.specification(d7),
-    regexp="Interval specification may not have NA for the starting time",
-    info="Interval specification may not have NA for the starting time"
-  )
-  d8 <- data.frame(start=0, end = NA_real_)
-  expect_error(
-    check.interval.specification(d8),
-    regexp="Interval specification may not have NA for the end time",
-    info="Interval specification may not have NA for the end time"
-  )
+  # Confirm specific column values required (both bare logical NA and NA_real_)
+  for (na_val in list(NA, NA_real_)) {
+    d7 <- data.frame(start = na_val, end = 1)
+    expect_error(
+      check.interval.specification(d7),
+      class = "pknca_error_interval_na_start",
+      regexp = "Interval specification may not have NA for the starting time",
+      info = "Interval specification may not have NA for the starting time"
+    )
+    d8 <- data.frame(start = 0, end = na_val)
+    expect_error(
+      check.interval.specification(d8),
+      class = "pknca_error_interval_na_end",
+      regexp = "Interval specification may not have NA for the end time",
+      info = "Interval specification may not have NA for the end time"
+    )
+  }
   d9 <- data.frame(start=1, end=1)
   expect_error(
     check.interval.specification(d9),
@@ -950,8 +954,52 @@ test_that("validate_intervals() handles degenerate inputs and flag combinations"
     iv_empty
   )
 
-  # Non-expanding mode with data = NULL returns non-empty intervals unchanged
+  # Non-expanding mode with data = NULL returns valid intervals unchanged and
+  # still checks required columns, NA bounds, and start/end types
   expect_identical(validate_intervals(iv_single, expand = FALSE), iv_single)
+  expect_identical(
+    validate_intervals(iv_empty, allow_empty = TRUE, expand = FALSE),
+    iv_empty
+  )
+  expect_error(
+    validate_intervals(data.frame(end = 4, cmax = TRUE), expand = FALSE),
+    class = "pknca_error_interval_missing_cols",
+    regexp = "'start'"
+  )
+  expect_error(
+    validate_intervals(data.frame(start = "0", end = 4, cmax = TRUE), expand = FALSE),
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'start'"
+  )
+  expect_error(
+    validate_intervals(data.frame(start = 0, end = "4", cmax = TRUE), expand = FALSE),
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'end'"
+  )
+  expect_error(
+    validate_intervals(data.frame(start = FALSE, end = 4, cmax = TRUE), expand = FALSE),
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'start'"
+  )
+  expect_error(
+    validate_intervals(
+      data.frame(start = character(0), end = numeric(0)),
+      allow_empty = TRUE,
+      expand = FALSE
+    ),
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'start'"
+  )
+  for (na_val in list(NA, NA_real_)) {
+    expect_error(
+      validate_intervals(data.frame(start = na_val, end = 4, cmax = TRUE), expand = FALSE),
+      class = "pknca_error_interval_na_start"
+    )
+    expect_error(
+      validate_intervals(data.frame(start = 0, end = na_val, cmax = TRUE), expand = FALSE),
+      class = "pknca_error_interval_na_end"
+    )
+  }
 
   # Coercion flag controls matrix handling
   mat <- as.matrix(data.frame(start = 0, end = 4))
@@ -1176,4 +1224,57 @@ test_that("interval start and end must be numeric or date-time across all entry 
     class = "pknca_error_interval_factor_col",
     regexp = "pknca_test_fn_val_col"
   )
+})
+
+pknca_test_type_check_state <- new.env(parent = emptyenv())
+pknca_test_type_check_orig <- assert_interval_start_end_type
+
+pknca_test_count_start_end_type <- function(x) {
+  pknca_test_type_check_state$count <- pknca_test_type_check_state$count + 1L
+  pknca_test_type_check_orig(x)
+}
+
+test_that("validate_intervals() calls assert_interval_start_end_type() once on every path", {
+  d_num <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 6, 4, 2))
+  o_num_data <- PKNCAdata(
+    PKNCAconc(d_num, conc ~ time | id),
+    intervals = data.frame(start = 0, end = 4, cmax = TRUE)
+  )
+  t0 <- as.POSIXct("2025-01-01 08:00:00", tz = "UTC")
+  d_dt <- data.frame(id = 1, time = t0 + c(0, 1, 2, 4) * 3600, conc = c(0, 6, 4, 2))
+  o_dt_data <- PKNCAdata(
+    PKNCAconc(d_dt, conc ~ time | id),
+    intervals = data.frame(start = t0, end = t0 + 3600, cmax = TRUE)
+  )
+
+  local_mocked_bindings(
+    assert_interval_start_end_type = pknca_test_count_start_end_type
+  )
+
+  iv_num <- data.frame(start = 0, end = 4, cmax = TRUE)
+  iv_dt <- data.frame(start = t0, end = t0 + 3600, cmax = TRUE)
+  iv_empty <- data.frame(start = numeric(0), end = numeric(0), cmax = logical(0))
+
+  paths <- list(
+    null_expand_true = list(intervals = iv_num, data = NULL, allow_empty = FALSE, expand = TRUE),
+    null_expand_false = list(intervals = iv_num, data = NULL, allow_empty = FALSE, expand = FALSE),
+    null_empty_allowed = list(intervals = iv_empty, data = NULL, allow_empty = TRUE, expand = FALSE),
+    data_num_expand_false = list(intervals = iv_num, data = o_num_data, allow_empty = TRUE, expand = FALSE),
+    data_num_expand_true = list(intervals = iv_num, data = o_num_data, allow_empty = FALSE, expand = TRUE),
+    data_num_empty = list(intervals = iv_empty, data = o_num_data, allow_empty = TRUE, expand = FALSE),
+    data_dt_expand_false = list(intervals = iv_dt, data = o_dt_data, allow_empty = TRUE, expand = FALSE),
+    data_dt_expand_true = list(intervals = iv_dt, data = o_dt_data, allow_empty = FALSE, expand = TRUE)
+  )
+
+  for (nm in names(paths)) {
+    p <- paths[[nm]]
+    pknca_test_type_check_state$count <- 0L
+    validate_intervals(
+      intervals = p$intervals,
+      data = p$data,
+      allow_empty = p$allow_empty,
+      expand = p$expand
+    )
+    expect_identical(pknca_test_type_check_state$count, 1L, info = nm)
+  }
 })
