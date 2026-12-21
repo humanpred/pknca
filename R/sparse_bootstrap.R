@@ -76,7 +76,7 @@
 #' @export
 sparse_bootstrap <- function(object, n_boot = 200, seed = NULL, paired = NULL,
                              replicate_col = "bootstrap") {
-  checkmate::assert_class(object, "PKNCAconc")
+  assert_PKNCAconc_class(object)
   if (!is_sparse_pk(object)) {
     rlang::abort(
       "sparse_bootstrap() resamples sparse data; give `sparse = TRUE` to PKNCAconc()",

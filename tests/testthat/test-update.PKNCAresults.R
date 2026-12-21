@@ -227,7 +227,9 @@ test_that("update() without changes in any group keeps the results as-is (issue 
   o_data_new <- PKNCAdata(PKNCAconc(d_conc_new, conc~Time|Subject), o_dose, intervals = manual_int)
   expect_message(
     o_nca_update <- update(o_nca, data = o_data_new),
-    regexp = "No changes detected within any group"
+    regexp = "No changes detected within any group; keeping existing results",
+    fixed = TRUE,
+    class = "pknca_message_update_no_changes"
   )
   expect_identical(o_nca_update$result, o_nca$result)
   expect_identical(o_nca_update$data$conc$data, o_data_new$conc$data)

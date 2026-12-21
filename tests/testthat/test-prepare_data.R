@@ -567,3 +567,26 @@ test_that("PKNCAdata() refuses dose groups that split a dense concentration grou
     regexp = "(trt)"
   )
 })
+
+test_that("full_join_PKNCAconc_PKNCAdose and assert_dose_join_keys validate PKNCAconc class", {
+  bad_inputs <- list(
+    NULL,
+    NA,
+    character(0),
+    data.frame(conc = 1, time = 0)
+  )
+  for (bad in bad_inputs) {
+    expect_error(
+      full_join_PKNCAconc_PKNCAdose(bad, NA),
+      regexp = "Must be a PKNCAconc object",
+      fixed = TRUE,
+      class = "pknca_error_not_concdata"
+    )
+    expect_error(
+      assert_dose_join_keys(bad, NA),
+      regexp = "Must be a PKNCAconc object",
+      fixed = TRUE,
+      class = "pknca_error_not_concdata"
+    )
+  }
+})

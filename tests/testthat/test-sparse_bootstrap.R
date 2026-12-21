@@ -937,3 +937,20 @@ test_that("be_assess() on a sparse bootstrap gives typed errors and warns on non
     )
   )
 })
+
+test_that("sparse_bootstrap() validates PKNCAconc class with pknca_error_not_concdata", {
+  bad_inputs <- list(
+    NULL,
+    NA,
+    character(0),
+    data.frame(conc = 1, time = 0)
+  )
+  for (bad in bad_inputs) {
+    expect_error(
+      sparse_bootstrap(bad),
+      regexp = "Must be a PKNCAconc object",
+      fixed = TRUE,
+      class = "pknca_error_not_concdata"
+    )
+  }
+})

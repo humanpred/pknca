@@ -2299,6 +2299,38 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* Remaining unclassed errors, warnings, and messages now signal classed
+  `pknca_*` conditions, and `pk.nca()` re-signals diagnosed `pknca_error_*`
+  interval errors directly rather than wrapped in `purrr_error_indexed` (with
+  the interval context preserved in the message and original error as parent):
+  - `assert_conc()`, `assert_time()`, `assert_conc_time()`,
+    `assert_intervaltime_single()`, `assert_numeric_between()`,
+    `assert_param_name()`, `assert_unit_col()`, and `assert_unit_value()`
+    signal `pknca_error_conc_not_finite`, `pknca_error_conc_invalid`,
+    `pknca_error_time_invalid`, `pknca_error_conc_time_length`,
+    `pknca_error_interval_invalid`, `pknca_error_interval_infinite_start`,
+    `pknca_error_interval_start_invalid`, `pknca_error_interval_end_invalid`,
+    `pknca_error_numeric_between`, `pknca_error_invalid_param_name`, and
+    `pknca_error_invalid_unit`.
+  - `pk.calc.erint()` validates scalar `start` and `end` with
+    `pknca_error_interval_start_invalid` and
+    `pknca_error_interval_end_invalid`.
+  - `superposition()` signals `pknca_warning_superposition_zero_conc` when
+    zero concentrations remain at steady state.
+  - `update.PKNCAresults()` signals `pknca_message_update_no_changes` when no
+    group's data changed.
+  - `sparse_bootstrap()` and the internal concentration preparation helpers
+    signal `pknca_error_not_concdata` for non-`PKNCAconc` inputs.
+  - `PKNCA_options_defaults()`, `validate_pknca_options()`,
+    `PKNCA.set.summary()`, and the `min.hl.points`/`max.hl.points` option
+    validators signal `pknca_error_unknown_options`,
+    `pknca_error_invalid_option_check`, `pknca_error_options_flag_invalid`,
+    `pknca_error_summary_description_invalid`,
+    `pknca_error_summary_point_invalid`, `pknca_error_summary_spread_invalid`,
+    `pknca_error_summary_spread_for_invalid`,
+    `pknca_error_invalid_option_min_hl_points`, and
+    `pknca_error_invalid_option_max_hl_points`.
+
 * In `pk.nca()`, `aucivpbext.*` parameters (calculated by
   `pk.calc.auciv_pbext()`) no longer treat an imputed concentration at the
   interval start (such as from `start_predose_conc0`, `start_conc0`,

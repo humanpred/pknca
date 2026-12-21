@@ -67,7 +67,10 @@ update.PKNCAresults <- function(object, data, ...) {
     if (is.null(groups_changed$dose)) 0L else nrow(groups_changed$dose)
   if ((nrow(groups_changed$conc) + n_changed_dose) == 0L) {
     # The data differ (e.g. group order) but no group's data did.
-    message("No changes detected within any group; keeping existing results")
+    rlang::inform(
+      "No changes detected within any group; keeping existing results",
+      class = "pknca_message_update_no_changes"
+    )
     ret <- object
     ret$data <- data
     return(addProvenance(ret, replace = TRUE))

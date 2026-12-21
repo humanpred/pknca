@@ -2595,7 +2595,7 @@ be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
 # raised as they are.
 .be_abort_lmer_failed <- function(cnd, ds_ep) {
   if (any(startsWith(class(cnd), "pknca_error_"))) {
-    stop(cnd)
+    rlang::cnd_signal(cnd)
   }
   rlang::abort(
     sprintf(

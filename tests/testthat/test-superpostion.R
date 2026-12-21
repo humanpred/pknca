@@ -711,7 +711,8 @@ test_that("superposition reaches steady-state despite structural zero concentrat
         conc=d_theoph_6$conc, time=d_theoph_6$Time, tau=24, auc.type="AUClast"
       ),
     regexp='Zero concentrations remain in the steady-state superposition profile.  They come from concentrations extrapolated as zero after tlast (23.85) with auc.type="AUClast".',
-    fixed=TRUE
+    fixed=TRUE,
+    class = "pknca_warning_superposition_zero_conc"
   )
   # No accumulation is possible because every concentration one or more
   # dosing intervals after dosing is zero, so the steady-state profile is
@@ -807,8 +808,18 @@ test_that("superposition warns about structural zeros for a single profile (issu
         tau=24, auc.type="AUClast", check.blq=FALSE
       ),
     regexp="Zero concentrations remain in the steady-state superposition profile",
-    fixed=TRUE
+    fixed=TRUE,
+    class = "pknca_warning_superposition_zero_conc"
   )
+  expect_warning(
+    v_conc_one <-
+      superposition(
+        PKNCAconc(conc ~ Time | Subject, data = d_theoph_6),
+        tau = 24, auc.type = "AUClast", check.blq = FALSE
+      ),
+    class = "pknca_warning_superposition_zero_conc"
+  )
+  expect_equal(nrow(v_conc_one), 12)
   expect_equal(nrow(v_6), 12)
   expect_true(all(is.finite(v_6$conc)))
 })

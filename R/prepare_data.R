@@ -13,7 +13,7 @@
 #' @keywords Internal
 #' @noRd
 full_join_PKNCAconc_PKNCAdose <- function(o_conc, o_dose, extra_cols_conc = character()) {
-  checkmate::assert_class(o_conc, "PKNCAconc")
+  assert_PKNCAconc_class(o_conc)
   is_bootstrap <- !is.null(o_conc$bootstrap)
   if (identical(o_dose, NA)) {
     # Whether this matters depends on which parameters were requested, which is
@@ -64,7 +64,7 @@ full_join_PKNCAconc_PKNCAdose <- function(o_conc, o_dose, extra_cols_conc = char
 # multiply rows when joining doses or trigger a misleading nonuniform-units
 # error when building the units table.
 assert_dose_join_keys <- function(o_conc, o_dose) {
-  checkmate::assert_class(o_conc, "PKNCAconc")
+  assert_PKNCAconc_class(o_conc)
   if (identical(o_dose, NA)) {
     return(invisible(NULL))
   }

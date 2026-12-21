@@ -389,10 +389,14 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
       }
     }
     if (reached.steady.state && any(ret$conc %in% 0)) {
-      warning(
-        "Zero concentrations remain in the steady-state superposition profile.  ",
-        "They come from concentrations extrapolated as zero after tlast (",
-        signif(tlast, 6), ") with auc.type=", dQuote(auc.type, q = FALSE), "."
+      rlang::warn(
+        paste0(
+          "Zero concentrations remain in the steady-state superposition ",
+          "profile.  They come from concentrations extrapolated as zero ",
+          "after tlast (", signif(tlast, 6), ") with auc.type=",
+          dQuote(auc.type, q = FALSE), "."
+        ),
+        class = "pknca_warning_superposition_zero_conc"
       )
     }
   }

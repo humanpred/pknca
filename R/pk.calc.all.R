@@ -175,22 +175,25 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose) {
     rlang::inform("Starting PK NCA calculations.", class = "pknca_message_pk_start")
   }
   results_all <-
-    purrr::pmap(
-      .l = list(
-        data_conc = splitdata$data_conc,
-        data_sparse_conc = data_sparse_conc,
-        data_dose = splitdata$data_dose,
-        data_intervals = splitdata$data_intervals,
-        timeu = group_timeu,
-        warning_prefix = unname(group_warning_prefix)
+    tryCatch(
+      purrr::pmap(
+        .l = list(
+          data_conc = splitdata$data_conc,
+          data_sparse_conc = data_sparse_conc,
+          data_dose = splitdata$data_dose,
+          data_intervals = splitdata$data_intervals,
+          timeu = group_timeu,
+          warning_prefix = unname(group_warning_prefix)
+        ),
+        .f = pk.nca.intervals,
+        options = data$options,
+        # A PKNCAdata object without an impute setting has no whole-dataset
+        # imputation
+        impute = data$impute %||% NA_character_,
+        verbose = verbose,
+        .progress = data$options$progress
       ),
-      .f = pk.nca.intervals,
-      options = data$options,
-      # A PKNCAdata object without an impute setting has no whole-dataset
-      # imputation
-      impute = data$impute %||% NA_character_,
-      verbose = verbose,
-      .progress = data$options$progress
+      purrr_error_indexed = pk_nca_unwrap_pmap_error
     )
   if (verbose) {
     rlang::inform("Combining completed dense PK calculation results.", class = "pknca_message_dense_pk_combine")
@@ -841,6 +844,32 @@ sparse_impute_zeros <- function(conc, time, subject, conc_imputed, time_imputed)
   )
 }
 
+# TRUE when `e` is a diagnosed PKNCA error (has a `pknca_error_*` class and no
+# `pknca_error_internal_*` class).
+is_diagnosed_pknca_error <- function(e) {
+  cls <- class(e)
+  any(grepl("^pknca_error_", cls)) &&
+    !any(grepl("^pknca_error_internal_", cls))
+}
+
+# Re-signal a diagnosed `pknca_error_*` raised inside `purrr::pmap()` so
+# callers see the PKNCA class directly instead of `purrr_error_indexed`.
+pk_nca_unwrap_pmap_error <- function(e) {
+  parent <- e$parent
+  is_bug_wrapper <-
+    inherits(parent, "pknca_error_interval_calculation") &&
+    !is.null(parent$parent) &&
+    !is_diagnosed_pknca_error(parent$parent)
+  if (
+    inherits(parent, "error") &&
+    is_diagnosed_pknca_error(parent) &&
+    !is_bug_wrapper
+  ) {
+    rlang::cnd_signal(parent)
+  }
+  rlang::cnd_signal(e)
+}
+
 # Re-raise an error from a single interval calculation with the interval named.
 #
 # PKNCA raises a `pknca_error_*` condition wherever it has diagnosed the problem
@@ -849,14 +878,19 @@ sparse_impute_zeros <- function(conc, time, subject, conc_imputed, time_imputed)
 # or another package, is a case PKNCA did not anticipate, so only those ask for a
 # bug report.
 interval_calculation_error <- function(e, error_preamble) {
-  diagnosed <-
-    any(grepl("^pknca_error_", class(e))) &&
-    !any(grepl("^pknca_error_internal_", class(e)))
+  diagnosed <- is_diagnosed_pknca_error(e)
   msg <- sprintf("%s: %s", error_preamble, e$message)
-  if (!diagnosed) {
+  if (diagnosed) {
+    orig_classes <- setdiff(
+      grep("^pknca_error_", class(e), value = TRUE),
+      "pknca_error_interval_calculation"
+    )
+    err_class <- c(orig_classes, "pknca_error_interval_calculation")
+  } else {
     msg <- paste("Please report a bug.", msg, sep = "\n")
+    err_class <- "pknca_error_interval_calculation"
   }
-  rlang::abort(msg, class = "pknca_error_interval_calculation", parent = e)
+  rlang::abort(msg, class = err_class, parent = e)
 }
 
 # How a parameter is calculated in the interval at hand:  which function runs,

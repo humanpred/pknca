@@ -655,8 +655,20 @@ test_that("PKNCA_options_defaults reads defaults without changing the current op
     regexp = "not_an_option",
     class = "pknca_error_unknown_options"
   )
-  expect_error(PKNCA_options_defaults(NA_character_), regexp = "missing")
-  expect_error(PKNCA_options_defaults(character()), regexp = "length >= 1")
+  expect_error(
+    PKNCA_options_defaults(NA_character_),
+    regexp = "missing",
+    class = "pknca_error_unknown_options"
+  )
+  expect_error(
+    PKNCA_options_defaults(character()),
+    regexp = "length >= 1",
+    class = "pknca_error_unknown_options"
+  )
+  expect_error(
+    PKNCA_options_defaults(123),
+    class = "pknca_error_unknown_options"
+  )
 })
 
 test_that("PKNCA.options() refuses default and check that are not one TRUE or FALSE", {
@@ -1364,4 +1376,94 @@ test_that("merge_pknca_options() merges per-analysis options over base", {
   )
   expect_identical(paired$r.squared.factor, 0.002)
   expect_identical(paired$adj.r.squared.factor, NA_real_)
+})
+
+test_that("validate_pknca_options(), PKNCA.set.summary(), and hl_points signal classed errors", {
+  # validate_pknca_options() non-list and unnamed list
+  err_nonlist <- expect_error(
+    PKNCA:::validate_pknca_options("bad"),
+    class = "pknca_error_invalid_option_check"
+  )
+  expect_s3_class(err_nonlist, "pknca_error_invalid_option")
+  err_unnamed <- expect_error(
+    PKNCA:::validate_pknca_options(list(1)),
+    class = "pknca_error_invalid_option_check"
+  )
+  expect_s3_class(err_unnamed, "pknca_error_invalid_option")
+  o_conc <- PKNCAconc(data.frame(conc = c(0, 5), time = c(0, 1)), conc ~ time)
+  expect_error(
+    PKNCAdata(
+      o_conc,
+      intervals = data.frame(start = 0, end = 1, cmax = TRUE),
+      options = "bad"
+    ),
+    class = "pknca_error_invalid_option_check"
+  )
+
+  # min.hl.points / max.hl.points with non-numeric Date/POSIXct/difftime
+  non_num_dates <- list(
+    Sys.Date(),
+    as.POSIXct(100, origin = "1970-01-01", tz = "UTC"),
+    as.difftime(5, units = "hours")
+  )
+  for (bad in non_num_dates) {
+    err_min <- expect_error(
+      PKNCA.options(min.hl.points = bad, check = TRUE),
+      class = "pknca_error_invalid_option_min_hl_points"
+    )
+    expect_s3_class(err_min, "pknca_error_invalid_option")
+    err_max <- expect_error(
+      PKNCA.options(max.hl.points = bad, check = TRUE),
+      class = "pknca_error_invalid_option_max_hl_points"
+    )
+    expect_s3_class(err_max, "pknca_error_invalid_option")
+  }
+
+  # PKNCA.set.summary() input checks
+  expect_error(
+    PKNCA.set.summary(reset = "bad"),
+    class = "pknca_error_options_flag_invalid"
+  )
+  expect_error(
+    PKNCA.set.summary(reset = c(TRUE, FALSE)),
+    class = "pknca_error_options_flag_invalid"
+  )
+  expect_error(
+    PKNCA.set.summary(reset = NA),
+    class = "pknca_error_options_flag_invalid"
+  )
+  expect_error(
+    PKNCA.set.summary("auclast", description = 1, point = mean),
+    regexp = "Must be of type 'string'",
+    fixed = TRUE,
+    class = "pknca_error_summary_description_invalid"
+  )
+  expect_error(
+    PKNCA.set.summary("auclast", description = c("A", "B"), point = mean),
+    regexp = "Must have length 1",
+    fixed = TRUE,
+    class = "pknca_error_summary_description_invalid"
+  )
+  expect_error(
+    PKNCA.set.summary("auclast", description = "A", point = "a"),
+    regexp = "Must be a function",
+    fixed = TRUE,
+    class = "pknca_error_summary_point_invalid"
+  )
+  expect_error(
+    PKNCA.set.summary("auclast", description = "A", point = mean, spread = "a"),
+    regexp = "Must be a function",
+    fixed = TRUE,
+    class = "pknca_error_summary_spread_invalid"
+  )
+  expect_error(
+    PKNCA.set.summary(
+      "auclast",
+      description = "A",
+      point = mean,
+      spread = sd,
+      spread_for = 123
+    ),
+    class = "pknca_error_summary_spread_for_invalid"
+  )
 })

@@ -4472,3 +4472,108 @@ test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
   expect_identical(row_custom$PPORRES, NA_real_)
   expect_identical(row_custom$exclude, auciv_pbext_no_t0_reason)
 })
+
+test_that("pk.nca() surfaces diagnosed pknca_error_* directly without purrr_error_indexed", {
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2, 4, 8),
+    conc = c(0, 10, 6, 3, 1)
+  )
+  d_dose <- data.frame(subject = 1L, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  # ratio.* without reference interval
+  o_ratio <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 8, ratio.cmax = TRUE),
+    options = list(progress = FALSE)
+  )
+  err_ratio <- expect_error(
+    pk.nca(o_ratio),
+    regexp = "Error with interval start=0, end=8",
+    fixed = TRUE,
+    class = "pknca_error_secondary_needs_ref"
+  )
+  expect_false(inherits(err_ratio, "purrr_error_indexed"))
+  expect_true(inherits(err_ratio, "pknca_error_secondary_needs_ref"))
+  expect_true(inherits(err_ratio, "pknca_error_interval_calculation"))
+  expect_s3_class(err_ratio$parent, "pknca_error_secondary_needs_ref")
+
+  # f.* without reference interval
+  o_f <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 8, f.inf.obs = TRUE),
+    options = list(progress = FALSE)
+  )
+  err_f <- expect_error(
+    pk.nca(o_f),
+    regexp = "Error with interval start=0, end=8",
+    fixed = TRUE,
+    class = "pknca_error_secondary_needs_ref"
+  )
+  expect_false(inherits(err_f, "purrr_error_indexed"))
+  expect_true(inherits(err_f, "pknca_error_secondary_needs_ref"))
+  expect_true(inherits(err_f, "pknca_error_interval_calculation"))
+  expect_s3_class(err_f$parent, "pknca_error_secondary_needs_ref")
+
+  # time.above without required conc_above column
+  o_ta <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 8, time.above = TRUE),
+    options = list(progress = FALSE)
+  )
+  err_ta <- expect_error(
+    pk.nca(o_ta),
+    regexp = "Error with interval start=0, end=8",
+    fixed = TRUE,
+    class = "pknca_error_missing_nca_argument"
+  )
+  expect_false(inherits(err_ta, "purrr_error_indexed"))
+  expect_true(inherits(err_ta, "pknca_error_missing_nca_argument"))
+  expect_true(inherits(err_ta, "pknca_error_interval_calculation"))
+  expect_s3_class(err_ta$parent, "pknca_error_missing_nca_argument")
+
+  # mr.* without parent still raises pknca_error_mr_needs_parent directly
+  o_mr <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 8, mr.cmax = TRUE),
+    options = list(progress = FALSE)
+  )
+  err_mr <- expect_error(
+    pk.nca(o_mr),
+    class = "pknca_error_mr_needs_parent"
+  )
+  expect_false(inherits(err_mr, "purrr_error_indexed"))
+  expect_true(inherits(err_mr, "pknca_error_mr_needs_parent"))
+
+  # pk_nca_unwrap_pmap_error() leaves non-PKNCA and bug-wrapped errors intact
+  cnd_bug <- rlang::error_cnd(
+    class = "pknca_error_interval_calculation",
+    message = "Please report a bug.\nError with interval start=0, end=8: boom",
+    parent = simpleError("boom")
+  )
+  cnd_pmap_bug <- rlang::error_cnd(
+    class = "purrr_error_indexed",
+    message = "In index: 1.",
+    parent = cnd_bug
+  )
+  err_bug <- expect_error(
+    PKNCA:::pk_nca_unwrap_pmap_error(cnd_pmap_bug),
+    class = "purrr_error_indexed"
+  )
+  expect_identical(err_bug$parent, cnd_bug)
+
+  cnd_pmap_bare <- rlang::error_cnd(
+    class = "purrr_error_indexed",
+    message = "In index: 1."
+  )
+  expect_error(
+    PKNCA:::pk_nca_unwrap_pmap_error(cnd_pmap_bare),
+    class = "purrr_error_indexed"
+  )
+})

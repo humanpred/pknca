@@ -336,15 +336,9 @@ CONDITION_CLASS_PREFIXES <- c(
 # number of sites allowed per key.  The gate fails if the scanned count is
 # higher (new bare call) or lower (stale entry or count).
 BARE_CONDITION_ALLOWLIST <- data.frame(
-  key = c(
-    "R/superposition.R::superposition.numeric::warning",
-    "R/bioequivalence.R::.be_abort_lmer_failed::stop"
-  ),
-  count = c(1L, 1L),
-  reason = c(
-    "unclassed steady-state zero-concentration warning (01-auc:G25, 10-literature:G19)",
-    "re-signals an already-classed pknca_error_* condition object"
-  ),
+  key = character(0),
+  count = integer(0),
+  reason = character(0),
   stringsAsFactors = FALSE
 )
 
