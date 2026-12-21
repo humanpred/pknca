@@ -332,13 +332,31 @@ assert_PKNCAresults <- function(object) {
   object
 }
 
+#' Assert that an object inherits from `PKNCAconc`
+#'
+#' Checks class membership only without validating half-life columns.
+#'
+#' @param object Candidate object to validate.
+#' @param call Calling environment passed to [rlang::abort()].
+#' @returns `object`, invisibly, or aborts with `pknca_error_not_concdata`.
+#' @keywords Internal
+#' @noRd
+assert_PKNCAconc_class <- function(object, call = rlang::caller_env()) {
+  if (!inherits(object, "PKNCAconc")) {
+    rlang::abort(
+      "Must be a PKNCAconc object",
+      class = "pknca_error_not_concdata",
+      call = call
+    )
+  }
+  invisible(object)
+}
+
 #' @describeIn assert_PKNCAdata Assert that an object is a PKNCAconc object
 #' @param object The PKNCAconc object
 #' @export
 assert_PKNCAconc <- function(object) {
-  if (!inherits(object, "PKNCAconc")) {
-    rlang::abort("Must be a PKNCAconc object", class = "pknca_error_not_concdata")
-  }
+  assert_PKNCAconc_class(object)
   # A half-life point selection column of any other type selects nothing
   # rather than erroring, so require logical here.  PKNCAconc() validates at
   # construction and pk.nca() re-checks, catching a column replaced after.
