@@ -686,3 +686,294 @@ test_that("get.parameter.deps() uses the union over routes while parameter_deps_
     class = "pknca_error_invalid_parameter"
   )
 })
+
+pknca_test_capture_state <- new.env(parent = emptyenv())
+
+pknca_test_handle_warning <- function(w) {
+  n <- length(pknca_test_capture_state$warning_classes) + 1L
+  pknca_test_capture_state$warning_classes[[n]] <- class(w)
+  pknca_test_capture_state$warning_messages <-
+    c(pknca_test_capture_state$warning_messages, conditionMessage(w))
+  invokeRestart("muffleWarning")
+}
+
+pknca_test_handle_error <- function(e) {
+  pknca_test_capture_state$status <- "error"
+  pknca_test_capture_state$error_class <- class(e)
+  pknca_test_capture_state$error_message <- conditionMessage(e)
+  NULL
+}
+
+pknca_test_capture_outcome <- function(expr) {
+  pknca_test_capture_state$status <- "ok"
+  pknca_test_capture_state$error_class <- NULL
+  pknca_test_capture_state$error_message <- NULL
+  pknca_test_capture_state$warning_classes <- list()
+  pknca_test_capture_state$warning_messages <- character(0)
+  tryCatch(
+    withCallingHandlers(
+      force(expr),
+      warning = pknca_test_handle_warning
+    ),
+    error = pknca_test_handle_error
+  )
+  list(
+    status = pknca_test_capture_state$status,
+    error_class = pknca_test_capture_state$error_class,
+    error_message = pknca_test_capture_state$error_message,
+    warning_classes = pknca_test_capture_state$warning_classes,
+    warning_messages = pknca_test_capture_state$warning_messages
+  )
+}
+
+pknca_test_interval_validation_cases <- function(t0) {
+  list(
+    valid_minimal = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, end = 24, cmax = TRUE)
+    ),
+    valid_with_group = list(
+      kind = "numeric",
+      intervals = data.frame(id = 1, start = 0, end = 24, auclast = TRUE)
+    ),
+    valid_nothing_calculated = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, end = 24, cmax = FALSE)
+    ),
+    bad_column_name = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, end = 24, bad_col = TRUE)
+    ),
+    renamed_column_name = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, end = 24, f = TRUE)
+    ),
+    missing_start = list(
+      kind = "numeric",
+      intervals = data.frame(end = 24, cmax = TRUE)
+    ),
+    missing_end = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, cmax = TRUE)
+    ),
+    end_lt_start = list(
+      kind = "numeric",
+      intervals = data.frame(start = 10, end = 5, cmax = TRUE)
+    ),
+    end_eq_start = list(
+      kind = "numeric",
+      intervals = data.frame(start = 5, end = 5, cmax = TRUE)
+    ),
+    na_start = list(
+      kind = "numeric",
+      intervals = data.frame(start = NA_real_, end = 24, cmax = TRUE)
+    ),
+    neg_inf_end = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, end = -Inf, cmax = TRUE)
+    ),
+    non_logical_param = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, end = 24, cmax = "A")
+    ),
+    numeric_and_char_logical_param = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, end = 24, cmax = 1, auclast = "TRUE")
+    ),
+    char_start_end = list(
+      kind = "numeric",
+      intervals = data.frame(start = "0", end = "24", cmax = TRUE)
+    ),
+    ref_without_request = list(
+      kind = "numeric",
+      intervals = data.frame(
+        start = c(0, 0),
+        end = c(24, 24),
+        interval_id = c("r1", "r2"),
+        aucinf.obs = TRUE,
+        f.inf.obs = c(FALSE, FALSE),
+        f.inf.obs_ref = c(NA, "r1")
+      )
+    ),
+    conflicting_interval_id = list(
+      kind = "numeric",
+      intervals = data.frame(
+        interval_id = c("a", "a"),
+        start = c(0, 1),
+        end = c(24, 24),
+        cmax = TRUE
+      )
+    ),
+    aucint_infinite_end = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, end = Inf, aucint.last = TRUE)
+    ),
+    sparse_only_on_dense = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, end = 24, auclast_se = TRUE)
+    ),
+    datetime_valid = list(
+      kind = "datetime",
+      intervals = data.frame(start = t0, end = t0 + 3600, cmax = TRUE)
+    ),
+    datetime_on_numeric_data = list(
+      kind = "numeric",
+      intervals = data.frame(start = t0, end = t0 + 3600, cmax = TRUE)
+    ),
+    datetime_end_lt_start = list(
+      kind = "datetime",
+      intervals = data.frame(start = t0 + 3600, end = t0, cmax = TRUE)
+    ),
+    zero_rows_valid_cols = list(
+      kind = "numeric",
+      intervals = data.frame(
+        start = numeric(0),
+        end = numeric(0),
+        cmax = logical(0)
+      )
+    ),
+    impute_not_character = list(
+      kind = "numeric",
+      intervals = data.frame(start = 0, end = 24, cmax = TRUE, impute = 1)
+    ),
+    multi_bad_col_and_missing_start = list(
+      kind = "numeric",
+      intervals = data.frame(bad_col = TRUE)
+    ),
+    multi_end_lt_start_and_bad_param = list(
+      kind = "numeric",
+      intervals = data.frame(start = 10, end = 5, cmax = "A")
+    )
+  )
+}
+
+test_that("interval validation matches recorded baseline across all entry points", {
+  fixture_path <- testthat::test_path("fixtures", "interval-validation-baseline.R")
+  baseline <- dget(fixture_path)
+  t0 <- as.POSIXct("2025-01-01 08:00:00", tz = "UTC")
+  cases <- pknca_test_interval_validation_cases(t0)
+  expect_identical(names(cases), names(baseline))
+
+  d_num_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 4, 8, 24),
+    conc = c(0, 10, 8, 4, 2, 1)
+  )
+  d_num_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_num_conc <- PKNCAconc(d_num_conc, conc ~ time | id)
+  o_num_dose <- PKNCAdose(d_num_dose, dose ~ time | id)
+  o_num_data <- PKNCAdata(
+    o_num_conc,
+    o_num_dose,
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE)
+  )
+
+  d_dt_conc <- data.frame(
+    id = 1,
+    time = t0 + c(0, 1, 2, 4) * 3600,
+    conc = c(0, 10, 8, 4)
+  )
+  d_dt_dose <- data.frame(id = 1, time = t0, dose = 100)
+  o_dt_conc <- PKNCAconc(d_dt_conc, conc ~ time | id)
+  o_dt_dose <- PKNCAdose(d_dt_dose, dose ~ time | id)
+  o_dt_data <- PKNCAdata(
+    o_dt_conc,
+    o_dt_dose,
+    intervals = data.frame(start = t0, end = t0 + 3600, cmax = TRUE)
+  )
+
+  for (nm in names(cases)) {
+    cs <- cases[[nm]]
+    ivl <- cs$intervals
+    o_conc <- if (identical(cs$kind, "datetime")) o_dt_conc else o_num_conc
+    o_dose <- if (identical(cs$kind, "datetime")) o_dt_dose else o_num_dose
+    o_data <- if (identical(cs$kind, "datetime")) o_dt_data else o_num_data
+
+    got_check <- pknca_test_capture_outcome(check.interval.specification(ivl))
+    got_assert <- pknca_test_capture_outcome(assert_intervals(ivl, o_data))
+    got_data <- pknca_test_capture_outcome(PKNCAdata(o_conc, o_dose, intervals = ivl))
+
+    expect_identical(got_check, baseline[[nm]]$check, info = paste(nm, "check"))
+    expect_identical(got_assert, baseline[[nm]]$assert, info = paste(nm, "assert"))
+    expect_identical(got_data, baseline[[nm]]$pkncadata, info = paste(nm, "PKNCAdata"))
+  }
+})
+
+test_that("validate_intervals() handles degenerate inputs and flag combinations", {
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 6, 4, 2))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = 4, cmax = TRUE)
+  )
+  iv_single <- data.frame(start = 0, end = 4, cmax = TRUE)
+  iv_empty <- data.frame(
+    start = numeric(0),
+    end = numeric(0),
+    cmax = logical(0)
+  )
+
+  # Default mode with data = NULL expands and refuses empty tables
+  expanded <- validate_intervals(iv_single)
+  expect_identical(expanded, check.interval.specification(iv_single))
+  expect_error(
+    validate_intervals(iv_empty),
+    class = "pknca_error_interval_no_rows"
+  )
+
+  # Default mode with data supplied preserves input and allows empty tables
+  expect_identical(validate_intervals(iv_single, data = o_data), iv_single)
+  expect_identical(validate_intervals(iv_empty, data = o_data), iv_empty)
+
+  # Combined mode runs data-context checks and expands in one call
+  combined <- validate_intervals(
+    iv_single,
+    data = o_data,
+    allow_empty = FALSE,
+    expand = TRUE
+  )
+  expect_identical(combined, check.interval.specification(iv_single))
+  expect_error(
+    validate_intervals(iv_empty, data = o_data, allow_empty = FALSE, expand = TRUE),
+    class = "pknca_error_interval_no_rows"
+  )
+  expect_identical(
+    validate_intervals(iv_empty, data = o_data, allow_empty = TRUE, expand = TRUE),
+    iv_empty
+  )
+
+  # Non-expanding mode with data = NULL returns non-empty intervals unchanged
+  expect_identical(validate_intervals(iv_single, expand = FALSE), iv_single)
+
+  # Coercion flag controls matrix handling
+  mat <- as.matrix(data.frame(start = 0, end = 4))
+  expect_warning(
+    expect_warning(
+      validate_intervals(mat, coerce = TRUE),
+      class = "pknca_warning_interval_not_df"
+    ),
+    class = "pknca_warning_interval_nothing_calculated"
+  )
+  expect_error(
+    validate_intervals(mat, coerce = FALSE),
+    regexp = "Must be of type 'data.frame'"
+  )
+
+  # Invalid data class and invalid boolean flags error cleanly
+  expect_error(
+    validate_intervals(iv_single, data = o_conc),
+    regexp = "Must inherit from class 'PKNCAdata'"
+  )
+  expect_error(
+    validate_intervals(iv_single, coerce = NA),
+    regexp = "May not be NA"
+  )
+  expect_error(
+    validate_intervals(iv_single, allow_empty = "yes"),
+    regexp = "Must be of type 'logical flag'"
+  )
+  expect_error(
+    validate_intervals(iv_single, expand = 1),
+    regexp = "Must be of type 'logical flag'"
+  )
+})

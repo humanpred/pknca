@@ -24,14 +24,18 @@
 #'   
 #' @export
 set_intervals <- function(data, intervals) {
-  valid_intervals <- assert_intervals(intervals, data)
-  if (nrow(valid_intervals) > 0) {
-    valid_intervals <-
-      check.interval.specification(valid_intervals, impute = data$impute %||% NA_character_)
-  }
-  data$intervals <- valid_intervals
+  checkmate::assert_data_frame(intervals)
+  checkmate::assert_class(data, classes = "PKNCAdata")
+  data$intervals <-
+    validate_intervals(
+      intervals = intervals,
+      data = data,
+      coerce = FALSE,
+      allow_empty = TRUE,
+      expand = TRUE
+    )
   data$units <- set_intervals_units(data)
-  
+
   data
 }
 
@@ -118,7 +122,101 @@ units_tables_equal <- function(x, y) {
 assert_intervals <- function(intervals, data) {
   checkmate::assert_data_frame(intervals)
   checkmate::assert_class(data, classes = "PKNCAdata")
+  validate_intervals(
+    intervals = intervals,
+    data = data,
+    coerce = FALSE,
+    allow_empty = TRUE,
+    expand = FALSE
+  )
+}
 
+# Validate an interval specification through one ordered pipeline:
+#   1. Input structure (coerce non-data.frame or assert data.frame; check data)
+#   2. Data-context checks when `data` is supplied (allowed columns, required
+#      start/end, impute column type, date-time/numeric bounds, interval_id
+#      uniqueness, _ref_vary group columns, finite end for interval AUCs,
+#      deprecation and basis-consistency warnings, sparse-only refusal)
+#   3. Empty-row gate (allow or refuse zero-row specifications)
+#   4. Specification checks and completion when `expand` is TRUE (required
+#      start/end, default column filling and value checks, bound ordering,
+#      secondary linkage checks, nothing-calculated warning, column ordering)
+validate_intervals <- function(intervals,
+                               data = NULL,
+                               impute = NULL,
+                               coerce = is.null(data),
+                               allow_empty = !is.null(data),
+                               expand = is.null(data)) {
+  checkmate::assert_flag(coerce)
+  checkmate::assert_flag(allow_empty)
+  checkmate::assert_flag(expand)
+  if (coerce) {
+    if (!is.data.frame(intervals)) {
+      # Warn and let as.data.frame() error if coercion fails.
+      rlang::warn(
+        "Interval specification must be a data.frame",
+        class = "pknca_warning_interval_not_df"
+      )
+      intervals <- as.data.frame(intervals)
+    }
+  } else {
+    checkmate::assert_data_frame(intervals)
+  }
+  if (!is.null(data)) {
+    checkmate::assert_class(data, classes = "PKNCAdata")
+  }
+  if (is.null(impute)) {
+    impute <-
+      if (is.null(data)) {
+        NA_character_
+      } else {
+        data$impute %||% NA_character_
+      }
+  }
+
+  if (!is.null(data)) {
+    assert_interval_allowed_cols(intervals, data)
+    assert_interval_required_cols(intervals)
+    assert_impute_columns_character(intervals, impute = data$impute)
+    assert_interval_times_for_data(intervals, data)
+    assert_interval_ids_identify_one(intervals, impute = data$impute)
+    assert_interval_ref_vary(intervals, as_PKNCAconc(data))
+    assert_interval_auc_finite_end(intervals)
+    warn_interval_parameters(intervals, data)
+    assert_interval_sparse_only(intervals, data)
+  }
+
+  if (nrow(intervals) == 0) {
+    if (!allow_empty) {
+      rlang::abort(
+        "interval specification has no rows",
+        class = "pknca_error_interval_no_rows"
+      )
+    }
+    return(intervals)
+  }
+
+  if (!expand) {
+    return(intervals)
+  }
+
+  if (is.null(data)) {
+    assert_interval_required_cols(intervals)
+  }
+  interval_cols <- get.interval.cols()
+  intervals <- check_interval_col_values(intervals, interval_cols)
+  assert_interval_spec_bounds(intervals)
+  intervals <- check_interval_secondary_cols(intervals, impute = impute)
+  warn_interval_nothing_calculated(intervals, interval_cols)
+  intervals[,
+    c(names(interval_cols), setdiff(names(intervals), names(interval_cols))),
+    drop = FALSE
+  ]
+}
+
+# Confirm that every column in `intervals` is an allowed group, parameter,
+# linkage, imputation, or kept column for `data`.
+assert_interval_allowed_cols <- function(intervals, data) {
   keep_interval_cols <-
     PKNCA.choose.option(
       name = "keep_interval_cols",
@@ -140,16 +238,11 @@ assert_intervals <- function(intervals, data) {
       ref_vary_col(secondary_parameter_names()),
       keep_interval_cols
     )
-  
   invalid_columns <- setdiff(names(intervals), allowed_columns)
-
   if (length(invalid_columns) > 0) {
     # A renamed parameter gets a pointer to its new name instead of a bare
     # rejection
-    renamed <-
-      c(
-        f = "f.inf.obs"
-      )
+    renamed <- c(f = "f.inf.obs")
     hints <- renamed[intersect(names(renamed), invalid_columns)]
     # A name of the form <rule prefix>.<parameter> says why the rule makes no
     # such parameter
@@ -163,42 +256,36 @@ assert_intervals <- function(intervals, data) {
         ),
         collapse = "  "
       )
+    err_class <-
+      c(
+        if (length(refusals) > 0) "pknca_error_parameter_rule_ineligible",
+        "pknca_error_invalid_interval_columns"
+      )
     rlang::abort(
       sprintf(
         "The following columns in 'intervals' are not allowed: %s%s",
         paste(invalid_columns, collapse = ", "),
         hint_text
       ),
-      class =
-        c(
-          if (length(refusals) > 0) "pknca_error_parameter_rule_ineligible",
-          "pknca_error_invalid_interval_columns"
-        )
+      class = err_class
     )
   }
+  invisible(intervals)
+}
 
-  assert_interval_required_cols(intervals)
-
-  assert_impute_columns_character(intervals, impute = data$impute)
-
-  # Interval times are numbers, or date-times for date-time data
+# Check interval start and end bounds against `data` (date-time or numeric).
+assert_interval_times_for_data <- function(intervals, data) {
   if (is_datetime_date(intervals$start) || is_datetime_date(intervals$end)) {
     assert_interval_times_datetime(intervals, data)
   } else {
     assert_interval_times_numeric(intervals)
   }
+  invisible(intervals)
+}
 
-  # One interval_id identifies one interval, so it cannot be reused for rows
-  # with a different window or group
-  assert_interval_ids_identify_one(intervals, impute = data$impute)
-
-  # The group columns a secondary link's reference may differ in must be group
-  # columns of the data
-  assert_interval_ref_vary(intervals, as_PKNCAconc(data))
-
-  # Interval AUC/AUMC parameters require a finite interval end
-  assert_interval_auc_finite_end(intervals)
-
+# Emit deprecation and parameter-basis consistency warnings for requested
+# interval parameters.
+warn_interval_parameters <- function(intervals, data) {
   # Name only what the specification itself asks for, not the dependencies it
   # drags in, so that the user is told about the columns they wrote
   requested <- interval_requested_params(intervals, expand = FALSE)
@@ -211,30 +298,43 @@ assert_intervals <- function(intervals, data) {
       intervals, as_PKNCAdose(data), as_PKNCAconc(data)
     )
   )
+  invisible(intervals)
+}
 
-  # A standard error or degrees of freedom that only a sparse estimator produces
-  # would silently give nothing with dense data, so say so instead.  The
-  # deprecated names are exempt:  they were skipped for dense data before they
-  # were deprecated, and refusing them now would be a second breaking change on
-  # top of the deprecation.
-  if (!is_sparse_pk(data)) {
-    refusable <- setdiff(sparse_only_params(), names(deprecated_sparse_parameters))
-    requested_sparse_only <-
-      intersect(refusable, interval_requested_params(intervals))
-    if (length(requested_sparse_only) > 0) {
-      rlang::abort(
-        sprintf(
-          "%s only calculated for sparse PK; give `sparse = TRUE` to `PKNCAconc()` or drop %s from the intervals: %s",
-          ngettext(length(requested_sparse_only), msg1="This parameter is", msg2="These parameters are"),
-          ngettext(length(requested_sparse_only), msg1="it", msg2="them"),
-          paste(requested_sparse_only, collapse=", ")
-        ),
-        class = "pknca_error_sparse_only_parameter"
-      )
-    }
+# Refuse sparse-only parameters when `data` is not sparse PK.  Deprecated names
+# are exempt because they were skipped for dense data before deprecation.
+assert_interval_sparse_only <- function(intervals, data) {
+  if (is_sparse_pk(data)) {
+    return(invisible(intervals))
   }
-
-  intervals
+  refusable <-
+    setdiff(sparse_only_params(), names(deprecated_sparse_parameters))
+  requested_sparse_only <-
+    intersect(refusable, interval_requested_params(intervals))
+  if (length(requested_sparse_only) > 0) {
+    n_req <- length(requested_sparse_only)
+    msg <- paste0(
+      "%s only calculated for sparse PK; give `sparse = TRUE` to ",
+      "`PKNCAconc()` or drop %s from the intervals: %s"
+    )
+    subject_text <-
+      ngettext(
+        n_req,
+        msg1 = "This parameter is",
+        msg2 = "These parameters are"
+      )
+    pronoun_text <- ngettext(n_req, msg1 = "it", msg2 = "them")
+    rlang::abort(
+      sprintf(
+        msg,
+        subject_text,
+        pronoun_text,
+        paste(requested_sparse_only, collapse = ", ")
+      ),
+      class = "pknca_error_sparse_only_parameter"
+    )
+  }
+  invisible(intervals)
 }
 
 # The column names the `impute` setting of a PKNCAdata object can make the
