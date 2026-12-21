@@ -132,8 +132,35 @@ registry_test_first_diff <- function(actual, expected, key_col = "parameter") {
   NULL
 }
 
+# `tests/testthat/fixtures/registry-expected.rds` holds the registry of the
+# code before the table change (`rf/71-simplify-time-calc-wrapper`), and the
+# comparison tests below pass against that code.
+#
+# Fixture elements and fields:
+# - `interval_cols` (data.frame of `get.interval.cols()` in registration
+#   order): `parameter`, `field_names` (every field name on each entry in
+#   order), `FUN`, `FUN_sparse`, `values`, `unit_type`, `pretty_name`, `desc`,
+#   `formalsmap`, `formalsmap_sparse`, `depends`, `datatype`,
+#   `pptestcd_cdisc`, `pptest_cdisc`, `formula`, `formula_note`, `tier`,
+#   `selection`, `by_route`, `historical_names`, `historical_of`, and
+#   `sparse_only` (`spec_is_sparse_only()`). `add.interval.col()` does not
+#   store a `sparse` field (that argument is retired); sparse-only status is
+#   captured by `FUN` (`NA`), `FUN_sparse`, `formalsmap_sparse`, `sparse_only`,
+#   and `parameter_table$sparse`.
+# - `parameter_table` (`pknca_parameter_table()`): `parameter`, `concept`,
+#   `tier`, `sample_type`, `sparse`, `secondary`, `dose_normalized`, `route`,
+#   `dosing`.
+# - `cdisc_codes` (deterministic columns of `pknca_cdisc_codes()`, excluding
+#   `in_ct`): `parameter`, `tier`, `variant`, `pptestcd_cdisc`,
+#   `pptest_cdisc`.
+# - `summary` (`PKNCA.set.summary()`): `parameter`, `description`, `point`,
+#   `spread`, `rounding`, `spread_for`.
+registry_test_read_fixture <- function() {
+  readRDS(testthat::test_path("fixtures", "registry-expected.rds"))
+}
+
 test_that("live registry matches registry-expected.rds field by field and in order", {
-  fixture <- readRDS(testthat::test_path("fixtures", "registry-expected.rds"))
+  fixture <- registry_test_read_fixture()
   live_cols <- registry_test_dump_interval_cols()
   expected_cols <- fixture$interval_cols
 
@@ -152,7 +179,7 @@ test_that("live registry matches registry-expected.rds field by field and in ord
 })
 
 test_that("pknca_parameter_table() matches registry-expected.rds", {
-  fixture <- readRDS(testthat::test_path("fixtures", "registry-expected.rds"))
+  fixture <- registry_test_read_fixture()
   live_table <- pknca_parameter_table()
   expected_table <- fixture$parameter_table
 
@@ -162,7 +189,7 @@ test_that("pknca_parameter_table() matches registry-expected.rds", {
 })
 
 test_that("pknca_cdisc_codes() matches registry-expected.rds", {
-  fixture <- readRDS(testthat::test_path("fixtures", "registry-expected.rds"))
+  fixture <- registry_test_read_fixture()
   live_cdisc <- suppressMessages(pknca_cdisc_codes())
   expected_cdisc <- fixture$cdisc_codes
 
@@ -175,7 +202,7 @@ test_that("pknca_cdisc_codes() matches registry-expected.rds", {
 })
 
 test_that("PKNCA.set.summary() matches registry-expected.rds", {
-  fixture <- readRDS(testthat::test_path("fixtures", "registry-expected.rds"))
+  fixture <- registry_test_read_fixture()
   live_summary <- registry_test_dump_summary()
   expected_summary <- fixture$summary
 
@@ -193,7 +220,7 @@ test_that("simple_param_registry table and helpers validate inputs and rebuild c
   expect_equal(anyDuplicated(rebuilt$name), 0L)
 
   # Re-registering one family and summaries leaves the live registry unchanged
-  fixture <- readRDS(testthat::test_path("fixtures", "registry-expected.rds"))
+  fixture <- registry_test_read_fixture()
   expect_equal(register_simple_family("cav"), rebuilt$name[rebuilt$family == "cav"])
   expect_equal(register_simple_summaries(), rebuilt$name)
   expect_equal(registry_test_dump_interval_cols(), fixture$interval_cols)
