@@ -1629,24 +1629,17 @@ print.be_within_var <- function(x, ...) {
   )
 }
 
-# Fit the pairwise fixed-effects ANOVA linear model (EMA Method A) on `work`.
-# When `subset_levels` is NULL all treatment arms are kept; otherwise `work` is
-# subsetted to those treatment levels.  Repeated-measures designs include
-# `.subject` as a fixed effect (sequence is nested in subject and omitted),
-# while parallel designs (one observation per subject) omit `.subject` and
-# `.period`.  `context`, when given, names the comparison in covariate aliasing
-# errors.
+# Fit the fixed-effects ANOVA linear model (EMA Method A) on `work`.
+# Repeated-measures designs include `.subject` as a fixed effect (sequence is
+# nested in subject and omitted), while parallel designs (one observation per
+# subject) omit `.subject` and `.period`.  `context`, when given, names the
+# comparison in covariate aliasing errors.
 .be_anova_fit <- function(work, reference_value = levels(work$.trt)[1],
-                          subset_levels = NULL, context = NULL) {
+                          context = NULL) {
   if (is.null(context)) {
     context <- attr(work, "be_comparison_context")
   }
-  w <-
-    if (is.null(subset_levels)) {
-      work
-    } else {
-      work[work$.trt %in% subset_levels, , drop = FALSE]
-    }
+  w <- work
   ref <- as.character(reference_value)
   ok <- !is.na(w$.logval) & is.finite(w$.logval) & !is.na(w$.trt)
   present <- unique(as.character(w$.trt[ok]))
@@ -1747,32 +1740,16 @@ print.be_within_var <- function(x, ...) {
     isTRUE(all.equal(unname(mf$.logval), unname(ds_ep$.logval)))
 }
 
-# Fixed-effects ANOVA average-BE estimate (Method A): subject as a fixed effect,
-# reproducing replicateBE::method.A's geometric mean ratio and CI.  A parallel
-# design has one observation per subject, so subject would be aliased with
-# treatment; there the model is treatment (plus covariates) alone.
-.be_anova_est <- function(work, reference_value, test_level, alpha) {
-  model <- .be_anova_fit(
-    work,
-    reference_value = reference_value,
-    subset_levels = c(reference_value, test_level),
-    context = sprintf(
-      "comparing test '%s' with reference '%s'",
-      test_level,
-      reference_value
-    )
-  )
-  .be_anova_contrast_est(model, reference_value, test_level, alpha)
-}
-
 # Single calculation pipeline -------------------------------------------------
 #
 # be_assess()/be_compare() are thin public verbs over be_fit_models(), the
 # coordinator, which runs one ordered path per endpoint:
 #   be_dataset -> be_fit_model_single (-> be_fit_model_<type>)
 #     -> be_extract_param (-> be_extract_param_<type>) -> be_table
-# All model fitting happens in be_fit_model_<type>; all regulator decisions
-# happen in be_table (which calls the unchanged .be_* deciders).
+# Primary model fitting happens in be_fit_model_<type>; be_extract_param() also
+# fits the fixed-subject ANOVA contrast and lmer arm-mean model for
+# repeated-measures "anova"/"isc" and the FDA within-formulation variances; all
+# regulator decisions happen in be_table (which calls the .be_* deciders).
 
 # NCA parameters that are not log-normal exposure metrics, for which the
 # log-transformed average-BE model is inappropriate (be_dataset() warns).
@@ -2385,19 +2362,23 @@ print.be_dataset <- function(x, ...) {
 
 #' Fit the bioequivalence model(s) for one endpoint
 #'
-#' `be_fit_model_single()` fits the average-BE model for a single endpoint over
-#' all arms present in `ds_ep` and dispatches on `model_type` to
-#' `be_fit_model_lmer()`, `be_fit_model_nlme()`, `be_fit_model_gls()`, or
-#' `be_fit_model_anova()`.  Under `comparison = "pairwise"`, [be_fit_models()]
-#' subsets `ds_ep` to each reference-test pair before calling this function.
-#' This is the only place
-#' model fitting happens.  For the `"lmer"`, `"anova"`, and `"isc"` types the
-#' within-formulation ANOVA variances are also fit here; for `"nlme"` they come
-#' from the single mixed model.  The `"isc"` type, the FDA path, also fits the
-#' FDA mixed-effects model for the unscaled ratio (treatment-specific
-#' between- and within-subject variances, Satterthwaite degrees of freedom, as
-#' in the FDA progesterone and warfarin guidance SAS code).  Covariate columns carried by [be_dataset()]
-#' (`.cov_<name>`) enter every model as additive fixed effects.
+#' `be_fit_model_single()` fits the primary average-BE model for a single
+#' endpoint and dispatches on `model_type` to `be_fit_model_lmer()`,
+#' `be_fit_model_nlme()`, `be_fit_model_gls()`, or `be_fit_model_anova()`.  In
+#' multi-arm studies (more than two treatment arms), `comparison = "pairwise"`
+#' (the default) subsets `ds_ep` to each reference-test pair and fits one model
+#' per pair (stored in `$pairs`, keyed by test arm), matching [be_assess()];
+#' `comparison = "all_arms"` fits a single model over all arms.  For the
+#' `"lmer"`, `"anova"`, and `"isc"` types the within-formulation ANOVA
+#' variances are also fit here; for `"nlme"` they come from the single mixed
+#' model.  The `"isc"` type, the FDA path, also fits the FDA mixed-effects
+#' model for the unscaled ratio (treatment-specific between- and within-subject
+#' variances, Satterthwaite degrees of freedom, as in the FDA progesterone and
+#' warfarin guidance SAS code).  For repeated-measures `"anova"` and `"isc"`,
+#' [be_extract_param()] additionally fits the fixed-subject ANOVA contrast
+#' model, the `"lmer"` arm-mean model, and the FDA within-formulation
+#' variances.  Covariate columns carried by [be_dataset()] (`.cov_<name>`)
+#' enter every model as additive fixed effects.
 #'
 #' @param ds_ep The standardized single-endpoint data.frame from [be_dataset()]
 #'   (`be_dataset(...)$data` filtered to one endpoint).
@@ -2408,63 +2389,183 @@ print.be_dataset <- function(x, ...) {
 #'   treatment-specific residual variances, for parallel designs).
 #' @param scaling Logical; whether reference scaling is needed (controls whether
 #'   the within-formulation variances are estimated).
-#' @returns An object of class `be_fit`: a list with `model_type`, the fitted
-#'   `model`, (for lmer/anova/isc) `ref_var`/`test_var` within-formulation
-#'   ANOVA variances, and (for isc with repeated measures) `fda`, the FDA
-#'   mixed-model estimates.  The endpoint's measurement units are attached as a
-#'   `units` attribute (`NA_character_` when not provided); an endpoint whose
-#'   rows have more than one unit, or a unit on some rows only, stops with
-#'   `pknca_error_be_units_mixed`.  An endpoint with fewer than two
+#' @param comparison How multi-arm endpoints (more than two treatment arms) are
+#'   fit: `"pairwise"` (the default) fits a separate two-arm model for each
+#'   reference-test pair; `"all_arms"` fits one model over all arms.  Two-arm
+#'   endpoints give identical fits under both options.
+#' @returns An object of class `be_fit`.  For two-arm endpoints or
+#'   `comparison = "all_arms"`, it is a list with `model_type`, the fitted
+#'   `model`, (for lmer/anova/isc) `ref_var`/`test_var`/`test_vars`
+#'   within-formulation ANOVA variances, and (for isc with repeated measures)
+#'   `fda`, the FDA mixed-model estimates.  For multi-arm endpoints under
+#'   `comparison = "pairwise"`, it is a list with `model_type` and `pairs`, a
+#'   named list of two-arm `be_fit` objects keyed by test formulation.  The
+#'   endpoint's measurement units and `comparison` choice are attached as
+#'   attributes (`units` is `NA_character_` when not provided); an endpoint
+#'   whose rows have more than one unit, or a unit on some rows only, stops
+#'   with `pknca_error_be_units_mixed`.  An endpoint with fewer than two
 #'   subjects, or without values for both the reference and a test
 #'   formulation, stops with an error of class `pknca_error_be_not_estimable`
 #'   before any model is fit, as does a mixed model that `lme4::lmer()` cannot
 #'   fit (with the `lme4` error as its parent).
 #' @family Bioequivalence
 #' @export
-be_fit_model_single <- function(ds_ep, model_type = c("lmer", "nlme", "anova", "isc", "gls"), scaling = TRUE) {
+be_fit_model_single <- function(ds_ep,
+                                model_type = c(
+                                  "lmer", "nlme", "anova", "isc", "gls"
+                                ),
+                                scaling = TRUE,
+                                comparison = c("pairwise", "all_arms")) {
   model_type <- match.arg(model_type)
   abort_invalid(
-    !is_condition_value(scaling, uses = "not"), "scaling", "Must be TRUE or FALSE (one logical value or number, not NA)",
+    !is_condition_value(scaling, uses = "not"),
+    "scaling",
+    "Must be TRUE or FALSE (one logical value or number, not NA)",
     class = "pknca_error_be_scaling_invalid"
   )
-  .be_check_endpoint_estimable(ds_ep)
-  ds_ep <- .be_prepare_model_data(ds_ep)
-  fit <-
-    switch(
-      model_type,
-      lmer = be_fit_model_lmer(ds_ep, scaling = scaling),
-      nlme = be_fit_model_nlme(ds_ep, scaling = scaling),
-      gls = be_fit_model_gls(ds_ep),
-      anova = be_fit_model_anova(ds_ep, scaling = scaling),
-      isc = be_fit_model_isc(ds_ep, scaling = scaling)
-    )
-  fit$model_type <- model_type
-  # Units of the endpoint (from be_dataset); NA_character_ when not provided.
-  ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
-  units <- .be_endpoint_unit(ds_ep$.units, ep_label)
-  structure(
-    fit,
-    class = "be_fit",
-    units = units
+  comparison <- .be_check_comparison(comparison)
+  .be_fit_comparison(
+    ds_ep,
+    model_type = model_type,
+    scaling = scaling,
+    comparison = comparison
   )
 }
 
-# Within-formulation ANOVA variances for the reference and (single) test arm.
+# Split single-endpoint data `ds_ep` according to `comparison`.  Under
+# `"pairwise"` with more than one test arm, returns one two-arm subset per
+# test arm (named by test level) with `pairwise = TRUE`.  Otherwise drops
+# unused treatment levels (if any) and returns the single dataset with
+# `pairwise = FALSE`.
+.be_comparison_subsets <- function(ds_ep, comparison) {
+  reference_value <- levels(ds_ep$.trt)[1]
+  ep_test_levels <- setdiff(
+    levels(droplevels(ds_ep$.trt)), reference_value
+  )
+  if (identical(comparison, "pairwise") && length(ep_test_levels) > 1L) {
+    sets <- stats::setNames(
+      lapply(
+        ep_test_levels, .be_subset_pair,
+        ds_ep = ds_ep, reference_value = reference_value,
+        multi_arm = TRUE
+      ),
+      ep_test_levels
+    )
+    return(list(sets = sets, pairwise = TRUE))
+  }
+  if (nlevels(ds_ep$.trt) > length(ep_test_levels) + 1L) {
+    ds_ep$.trt <- .be_trt_factor(
+      ds_ep$.trt, reference_value, drop = TRUE, contrasts = FALSE
+    )
+  }
+  list(sets = list(ds_ep), pairwise = FALSE)
+}
+
+# Fit one model (two-arm or all-arm) on `sub_ep`.  When `lmer_cache` is an
+# environment and `model_type == "lmer"`, delegates to `.be_lmer_fit_cached()`
+# so repeated calls in `be_compare()` share one fit.
+.be_fit_one <- function(sub_ep, model_type, scaling, comparison,
+                        lmer_cache = NULL, check_repeated = FALSE) {
+  .be_check_endpoint_estimable(sub_ep)
+  ep_label <- paste(unique(as.character(sub_ep$PPTESTCD)), collapse = ", ")
+  if (isTRUE(check_repeated)) {
+    .be_check_endpoint_repeated(sub_ep, model_type, ep_label)
+  }
+  if (identical(model_type, "lmer") && is.environment(lmer_cache)) {
+    return(.be_lmer_fit_cached(
+      sub_ep, scaling = scaling, lmer_cache = lmer_cache
+    ))
+  }
+  sub_ep <- .be_prepare_model_data(sub_ep)
+  fit <-
+    switch(
+      model_type,
+      lmer = be_fit_model_lmer(sub_ep, scaling = scaling),
+      nlme = be_fit_model_nlme(sub_ep, scaling = scaling),
+      gls = be_fit_model_gls(sub_ep),
+      anova = be_fit_model_anova(sub_ep, scaling = scaling),
+      isc = be_fit_model_isc(sub_ep, scaling = scaling)
+    )
+  fit$model_type <- model_type
+  # Units of the endpoint (from be_dataset); NA_character_ when not provided.
+  units <- .be_endpoint_unit(sub_ep$.units, ep_label)
+  structure(
+    fit,
+    class = "be_fit",
+    units = units,
+    comparison = comparison
+  )
+}
+
+# Shared fitter for `be_fit_model_single()` and `.be_fit_models()`: subsets
+# multi-arm data to each reference-test pair under `"pairwise"` (returning a
+# `be_fit` with `$pairs`), or fits one model over all arms.
+.be_fit_comparison <- function(ds_ep, model_type, scaling = TRUE,
+                               comparison = c("pairwise", "all_arms"),
+                               lmer_cache = NULL, check_repeated = FALSE) {
+  comparison <- .be_check_comparison(comparison)
+  .be_check_endpoint_estimable(ds_ep)
+  split_ep <- .be_comparison_subsets(ds_ep, comparison)
+  if (!split_ep$pairwise) {
+    return(.be_fit_one(
+      split_ep$sets[[1L]], model_type,
+      scaling = scaling, comparison = comparison,
+      lmer_cache = lmer_cache, check_repeated = check_repeated
+    ))
+  }
+  ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
+  units <- .be_endpoint_unit(ds_ep$.units, ep_label)
+  pairs <- stats::setNames(
+    lapply(
+      split_ep$sets, .be_fit_one,
+      model_type = model_type, scaling = scaling,
+      comparison = comparison, lmer_cache = lmer_cache,
+      check_repeated = check_repeated
+    ),
+    names(split_ep$sets)
+  )
+  structure(
+    list(model_type = model_type, pairs = pairs),
+    class = "be_fit",
+    units = units,
+    comparison = comparison
+  )
+}
+
+# Within-formulation ANOVA variances for the reference and each test arm.
+# Each arm's variance is computed from that arm's own data (a per-arm
+# descriptive variance, not a pooled model quantity); `test_vars` maps every
+# test arm to its variance and `test_var` keeps the single-test-arm variance
+# for two-arm fits (and NA otherwise).
 .be_fit_within <- function(ds_ep, scaling) {
   reference_value <- levels(ds_ep$.trt)[1]
   test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
   if (!scaling) {
-    return(list(ref_var = .be_arm_var_na(), test_var = .be_arm_var_na()))
+    na_var <- .be_arm_var_na()
+    test_vars <- stats::setNames(
+      rep(list(na_var), length(test_levels)),
+      test_levels
+    )
+    return(list(ref_var = na_var, test_var = na_var, test_vars = test_vars))
   }
-  list(
-    ref_var = .be_arm_var(ds_ep[ds_ep$.trt == reference_value, , drop = FALSE]),
-    test_var =
-      if (length(test_levels) == 1) {
-        .be_arm_var(ds_ep[ds_ep$.trt == test_levels, , drop = FALSE])
-      } else {
-        .be_arm_var_na()
-      }
+  test_vars <- stats::setNames(
+    lapply(test_levels, .be_arm_var_level, work = ds_ep),
+    test_levels
   )
+  list(
+    ref_var = .be_arm_var_level(ds_ep, reference_value),
+    test_var =
+      if (length(test_levels) == 1L) test_vars[[1L]] else .be_arm_var_na(),
+    test_vars = test_vars
+  )
+}
+
+# Within-formulation variance for `test_level` from a `within` bundle.
+.be_test_var_for <- function(within, test_level) {
+  if (!is.null(within$test_vars) && test_level %in% names(within$test_vars)) {
+    return(within$test_vars[[test_level]])
+  }
+  within$test_var
 }
 
 # Wrapper around requireNamespace() so tests can simulate missing Suggested
@@ -2603,6 +2704,11 @@ be_fit_model_gls <- function(ds_ep) {
 #' @param ds_ep The standardized single-endpoint data.frame from [be_dataset()].
 #' @param alpha The significance level; the confidence interval has level
 #'   `1 - alpha`.
+#' @param comparison How multi-arm endpoints (more than two treatment arms) are
+#'   extracted: `"pairwise"` (the default) extracts each reference-test pair
+#'   from a pairwise `be_fit` (`fit$pairs`); `"all_arms"` extracts all test
+#'   arms from a single all-arm `be_fit`.  Must match how `fit` was created on
+#'   multi-arm data (`pknca_error_be_comparison_mismatch` otherwise).
 #' @returns A data.frame with one row per test formulation, carrying the model
 #'   and ISC point estimates/intervals (with `isc_n`, the number of subjects in
 #'   the intra-subject contrasts), geometric means, and within-formulation
@@ -2611,14 +2717,90 @@ be_fit_model_gls <- function(ds_ep) {
 #'   columns prefixed `isc_` from the FDA estimator (see [be_within_var()]).
 #' @family Bioequivalence
 #' @export
-be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
-  .be_extract_param(fit, ds_ep, alpha = alpha)
+be_extract_param <- function(fit, ds_ep, alpha = 0.10,
+                             comparison = c("pairwise", "all_arms")) {
+  comparison <- .be_check_comparison(comparison)
+  .be_extract_comparison(
+    fit, ds_ep, alpha = alpha, comparison = comparison
+  )
 }
 
-# Internal implementation of be_extract_param(); accepts an optional per-call
-# `lmer_cache` environment created by be_compare() so lmer is fit once per
-# endpoint across regulators.
-.be_extract_param <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
+# Shared extractor for `be_extract_param()` and `.be_fit_models()`: extracts
+# each reference-test pair from `fit$pairs` under `"pairwise"` on multi-arm
+# data, or from a single model fit otherwise.  Accepts an optional per-call
+# `lmer_cache` environment created by `be_compare()`.
+.be_extract_comparison <- function(fit, ds_ep, alpha = 0.10,
+                                   comparison = c("pairwise", "all_arms"),
+                                   lmer_cache = NULL) {
+  comparison <- .be_check_comparison(comparison)
+  split_ep <- .be_comparison_subsets(ds_ep, comparison)
+  is_pair_fit <- !is.null(fit$pairs)
+  if (split_ep$pairwise && !is_pair_fit) {
+    rlang::abort(
+      paste(
+        "`fit` was fit across all arms, which does not match",
+        "`comparison = \"pairwise\"`; fit with `comparison = \"pairwise\"`",
+        "or extract with `comparison = \"all_arms\"`."
+      ),
+      class = "pknca_error_be_comparison_mismatch"
+    )
+  }
+  if (!split_ep$pairwise && is_pair_fit) {
+    if (identical(comparison, "all_arms")) {
+      rlang::abort(
+        paste(
+          "`fit` was fit pairwise, which does not match",
+          "`comparison = \"all_arms\"`; fit with `comparison = \"all_arms\"`",
+          "or extract with `comparison = \"pairwise\"`."
+        ),
+        class = "pknca_error_be_comparison_mismatch"
+      )
+    }
+    tl <- setdiff(levels(droplevels(ds_ep$.trt)), levels(ds_ep$.trt)[1])
+    if (length(tl) != 1L || !(tl %in% names(fit$pairs))) {
+      rlang::abort(
+        "`fit` does not contain a pairwise fit for the test arm in `ds_ep`.",
+        class = "pknca_error_be_comparison_mismatch"
+      )
+    }
+    sub_fit <- fit$pairs[[tl]]
+    attr(sub_fit, "units") <- attr(fit, "units")
+    return(.be_extract_param_one(
+      sub_fit, split_ep$sets[[1L]], alpha = alpha, lmer_cache = lmer_cache
+    ))
+  }
+  if (!split_ep$pairwise) {
+    return(.be_extract_param_one(
+      fit, split_ep$sets[[1L]], alpha = alpha, lmer_cache = lmer_cache
+    ))
+  }
+  ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
+  top_units <- .be_endpoint_unit(attr(fit, "units"), ep_label)
+  rows <- vector("list", length(split_ep$sets))
+  for (i in seq_along(split_ep$sets)) {
+    tl <- names(split_ep$sets)[i]
+    sub_fit <- fit$pairs[[tl]]
+    if (is.null(sub_fit)) {
+      rlang::abort(
+        sprintf(
+          "`fit` does not contain a pairwise fit for test arm '%s'.",
+          tl
+        ),
+        class = "pknca_error_be_comparison_mismatch"
+      )
+    }
+    attr(sub_fit, "units") <- top_units
+    rows[[i]] <- .be_extract_param_one(
+      sub_fit, split_ep$sets[[i]], alpha = alpha, lmer_cache = lmer_cache
+    )
+  }
+  out <- do.call(rbind, rows)
+  rownames(out) <- NULL
+  out
+}
+
+# Extract parameters from one single-model `be_fit` on `ds_ep`.
+.be_extract_param_one <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
   ds_ep <- .be_prepare_model_data(ds_ep)
   reference_value <- levels(ds_ep$.trt)[1]
   test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
@@ -2644,6 +2826,7 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
   for (tl in test_levels) {
     isc <- .be_isc_or_na(ds_ep, reference_value, tl, alpha)
     isc_test_var <- .be_isc_arm_var(ds_ep, tl)
+    tv <- .be_test_var_for(wv, tl)
     m <- model_part$contrasts[[tl]]
     n_tl <- length(unique(ds_ep$.subject[ds_ep$.trt %in% c(reference_value, tl)]))
     rows[[length(rows) + 1]] <-
@@ -2659,9 +2842,9 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
         isc_pe_log = isc$pe_log, isc_se = isc$se, isc_df = isc$df,
         isc_gmr_percent = isc$gmr_percent, isc_ci_lower = isc$ci_lower, isc_ci_upper = isc$ci_upper,
         isc_n = isc$n,
-        swr = wv$ref_var$sw, swt = wv$test_var$sw,
-        cvwr_percent = wv$ref_var$cv, cvwt_percent = wv$test_var$cv,
-        df_wr = wv$ref_var$df, df_wt = wv$test_var$df,
+        swr = wv$ref_var$sw, swt = tv$sw,
+        cvwr_percent = wv$ref_var$cv, cvwt_percent = tv$cv,
+        df_wr = wv$ref_var$df, df_wt = tv$df,
         isc_swr = isc_ref_var$sw, isc_swt = isc_test_var$sw,
         isc_cvwr_percent = isc_ref_var$cv, isc_cvwt_percent = isc_test_var$cv,
         isc_df_wr = isc_ref_var$df, isc_df_wt = isc_test_var$df
@@ -2711,8 +2894,9 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
 # that do not keep their data (gls), and `emm_mode` is the emmeans
 # degrees-of-freedom `mode` for models that take one (gls).  Contrasts are named
 # by test level, so each test level's row is found by exact name.
-.be_emmeans_part <- function(model, reference_value, test_levels, alpha, lmer_df = NULL, ref_var, test_var,
-                             data = NULL, emm_mode = NULL) {
+.be_emmeans_part <- function(model, reference_value, test_levels, alpha,
+                             lmer_df = NULL, ref_var, test_var,
+                             test_vars = NULL, data = NULL, emm_mode = NULL) {
   emm_args <- list(object = model, specs = ".trt")
   if (!is.null(lmer_df)) emm_args$lmer.df <- lmer_df
   if (!is.null(data)) emm_args$data <- data
@@ -2746,7 +2930,9 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
   list(
     gm_reference = ref$gm, gm_reference_lower = ref$lower, gm_reference_upper = ref$upper,
     contrasts = contrasts,
-    within = list(ref_var = ref_var, test_var = test_var)
+    within = list(
+      ref_var = ref_var, test_var = test_var, test_vars = test_vars
+    )
   )
 }
 
@@ -2765,8 +2951,11 @@ be_extract_param_lmer <- function(fit, alpha = 0.10) {
   .be_require_emmeans("lmer")
   reference_value <- levels(fit$model@frame$.trt)[1]
   test_levels <- setdiff(levels(fit$model@frame$.trt), reference_value)
-  .be_emmeans_part(fit$model, reference_value, test_levels, alpha,
-                   lmer_df = "satterthwaite", ref_var = fit$ref_var, test_var = fit$test_var)
+  .be_emmeans_part(
+    fit$model, reference_value, test_levels, alpha,
+    lmer_df = "satterthwaite",
+    ref_var = fit$ref_var, test_var = fit$test_var, test_vars = fit$test_vars
+  )
 }
 
 # Treatment-specific within-subject variance of one formulation from the
@@ -2793,10 +2982,19 @@ be_extract_param_nlme <- function(fit, alpha = 0.10) {
   sigma <- fit$model$sigma
   mult <- stats::coef(fit$model$modelStruct$varStruct, unconstrained = FALSE, allCoef = TRUE)
   ref_var <- .be_nlme_arm_var(dat, reference_value, sigma, mult)
+  test_vars <- stats::setNames(
+    lapply(
+      test_levels, .be_nlme_arm_var,
+      dat = dat, sigma = sigma, mult = mult
+    ),
+    test_levels
+  )
   test_var <-
-    if (length(test_levels) == 1) .be_nlme_arm_var(dat, test_levels, sigma, mult) else .be_arm_var_na()
-  .be_emmeans_part(fit$model, reference_value, test_levels, alpha,
-                   ref_var = ref_var, test_var = test_var, data = dat)
+    if (length(test_levels) == 1L) test_vars[[1L]] else .be_arm_var_na()
+  .be_emmeans_part(
+    fit$model, reference_value, test_levels, alpha,
+    ref_var = ref_var, test_var = test_var, test_vars = test_vars, data = dat
+  )
 }
 
 # Internal extractor dispatched by be_extract_param().  gls does not keep its
@@ -2809,9 +3007,11 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
   .be_require_emmeans("gls")
   reference_value <- levels(ds_ep$.trt)[1]
   test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
-  .be_emmeans_part(fit$model, reference_value, test_levels, alpha,
-                   ref_var = fit$ref_var, test_var = fit$test_var, data = ds_ep,
-                   emm_mode = "satterthwaite")
+  .be_emmeans_part(
+    fit$model, reference_value, test_levels, alpha,
+    ref_var = fit$ref_var, test_var = fit$test_var, test_vars = fit$test_vars,
+    data = ds_ep, emm_mode = "satterthwaite"
+  )
 }
 
 # Stable non-empty key for one endpoint and treatment set in be_compare().
@@ -2826,11 +3026,15 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
 # computed lazily when a scaling framework needs them.
 .be_lmer_fit_cached <- function(ds_ep, scaling = TRUE, lmer_cache = NULL) {
   if (!is.environment(lmer_cache)) {
-    return(be_fit_model_single(ds_ep, "lmer", scaling = scaling))
+    return(be_fit_model_single(
+      ds_ep, "lmer", scaling = scaling, comparison = "all_arms"
+    ))
   }
   key <- .be_lmer_cache_key(ds_ep)
   if (!exists(key, envir = lmer_cache, inherits = FALSE)) {
-    fit <- be_fit_model_single(ds_ep, "lmer", scaling = scaling)
+    fit <- be_fit_model_single(
+      ds_ep, "lmer", scaling = scaling, comparison = "all_arms"
+    )
     entry <- list(fit = fit, has_scaling = isTRUE(scaling), lmer_part = NULL)
     assign(key, entry, envir = lmer_cache)
     return(fit)
@@ -2841,6 +3045,7 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
     within <- .be_fit_within(.be_prepare_model_data(ds_ep), scaling = TRUE)
     fit$ref_var <- within$ref_var
     fit$test_var <- within$test_var
+    fit$test_vars <- within$test_vars
     entry$fit <- fit
     entry$has_scaling <- TRUE
     assign(key, entry, envir = lmer_cache)
@@ -2848,6 +3053,7 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
     within <- .be_fit_within(ds_ep, scaling = FALSE)
     fit$ref_var <- within$ref_var
     fit$test_var <- within$test_var
+    fit$test_vars <- within$test_vars
   }
   fit
 }
@@ -2868,7 +3074,10 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
     }
   if (!is.null(entry) && !is.null(entry$lmer_part)) {
     part <- entry$lmer_part
-    part$within <- list(ref_var = fit$ref_var, test_var = fit$test_var)
+    part$within <- list(
+      ref_var = fit$ref_var, test_var = fit$test_var,
+      test_vars = fit$test_vars
+    )
     return(part)
   }
   part <- be_extract_param_lmer(fit, alpha)
@@ -2957,8 +3166,7 @@ be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10,
     } else {
       .be_anova_fit(
         ds_ep,
-        reference_value = reference_value,
-        subset_levels = NULL
+        reference_value = reference_value
       )
     }
   ests <- stats::setNames(vector("list", length(test_levels)), test_levels)
@@ -2990,7 +3198,10 @@ be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10,
     gm_reference_lower = arms$gm_reference_lower,
     gm_reference_upper = arms$gm_reference_upper,
     contrasts = contrasts,
-    within = list(ref_var = fit$ref_var, test_var = fit$test_var)
+    within = list(
+      ref_var = fit$ref_var, test_var = fit$test_var,
+      test_vars = fit$test_vars
+    )
   )
 }
 
@@ -3046,7 +3257,10 @@ be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
     gm_reference_lower = arms$gm_reference_lower,
     gm_reference_upper = arms$gm_reference_upper,
     contrasts = contrasts,
-    within = list(ref_var = fit$ref_var, test_var = fit$test_var)
+    within = list(
+      ref_var = fit$ref_var, test_var = fit$test_var,
+      test_vars = fit$test_vars
+    )
   )
 }
 
@@ -3069,7 +3283,8 @@ be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
 #'   `endpoint` column added per endpoint).
 #' @param regulator A regulator name or a `be_regulator` object.
 #' @param alpha The significance level.
-#' @param design The design label (character) for the `design` column.
+#' @param design The design label (character of length 1 or `nrow(params)`) for
+#'   the `design` column.
 #' @param model_type The model type label for the `model_type` column.
 #' @param comparison The multi-arm comparison label for the `comparison` column
 #'   (`"pairwise"`, `"all_arms"`, or `NA_character_`).
@@ -3087,6 +3302,12 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
     comparison <- NA_character_
   } else {
     comparison <- .be_check_comparison(comparison)
+  }
+  if (length(design) != 1L && length(design) != nrow(params)) {
+    rlang::abort(
+      "`design` must have length 1 or match `nrow(params)`.",
+      class = "pknca_error_be_design_length"
+    )
   }
   reg <- if (inherits(regulator, "be_regulator")) regulator else be_regulator(regulator)
   .be_check_widening(widen_endpoints, widen_default, unique(as.character(params$endpoint)), reg)
@@ -3130,10 +3351,11 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
     dec <- .be_decide(est, wv, reg, alpha, unscaled = model_est, endpoint_rule = rules[[as.character(p$endpoint)]])
     row_units <-
       if ("units" %in% names(p)) as.character(p$units) else NA_character_
+    row_design <- if (length(design) == 1L) design else design[i]
     rows[[length(rows) + 1]] <-
       data.frame(
         endpoint = p$endpoint, test = p$test, n = dec$report$n,
-        design = design, units = row_units,
+        design = row_design, units = row_units,
         gm_reference = p$gm_reference, gm_reference_lower = p$gm_reference_lower,
         gm_reference_upper = p$gm_reference_upper,
         gm_test = p$gm_test, gm_test_lower = p$gm_test_lower, gm_test_upper = p$gm_test_upper,
@@ -3324,6 +3546,7 @@ be_fit_models <- function(object, reference_col, reference_value,
     object, reference_col, reference_value, endpoints, subject, sequence, period,
     covariates = covariates
   )
+  user_design <- !is.null(design)
   if (is.null(design)) {
     design <- .be_design_dataset(ds)
   } else if (!inherits(design, "be_design")) {
@@ -3357,48 +3580,41 @@ be_fit_models <- function(object, reference_col, reference_value,
       !is.na(ds$data$PPTESTCD) & ds$data$PPTESTCD == ep, ,
       drop = FALSE
     ]
-    .be_check_endpoint_estimable(ds_ep)
-    ep_test_levels <- setdiff(
-      levels(droplevels(ds_ep$.trt)), ds$reference_value
+    fit <- .be_fit_comparison(
+      ds_ep,
+      model_type = model_type,
+      scaling = reg$scaling != "none",
+      comparison = comparison,
+      lmer_cache = lmer_cache,
+      check_repeated = TRUE
     )
-    fit_sets <-
-      if (identical(comparison, "pairwise") && length(ep_test_levels) > 1L) {
-        lapply(
-          ep_test_levels, .be_subset_pair,
-          ds_ep = ds_ep, reference_value = ds$reference_value,
-          multi_arm = TRUE
-        )
-      } else if (nlevels(ds_ep$.trt) > length(ep_test_levels) + 1L) {
-        ds_ep$.trt <- .be_trt_factor(
-          ds_ep$.trt, ds$reference_value, drop = TRUE, contrasts = FALSE
-        )
-        list(ds_ep)
-      } else {
-        list(ds_ep)
-      }
-    for (sub_ep in fit_sets) {
-      .be_check_endpoint_estimable(sub_ep)
-      .be_check_endpoint_repeated(sub_ep, model_type, ep)
-      ep_repeated[[ep]] <- ep_repeated[[ep]] || !.be_is_parallel(sub_ep)
-      fit <-
-        if (identical(model_type, "lmer")) {
-          .be_lmer_fit_cached(
-            sub_ep, scaling = reg$scaling != "none", lmer_cache = lmer_cache
-          )
-        } else {
-          be_fit_model_single(
-            sub_ep, model_type, scaling = reg$scaling != "none"
-          )
-        }
-      ep_fda[[ep]] <- ep_fda[[ep]] || !is.null(fit$fda)
-      p <- .be_extract_param(fit, sub_ep, alpha, lmer_cache = lmer_cache)
-      p$endpoint <- ep
-      params[[length(params) + 1]] <- p
-    }
+    ep_repeated[[ep]] <- .be_endpoint_is_repeated(ds_ep, comparison)
+    ep_fda[[ep]] <- .be_fit_has_fda(fit)
+    p <- .be_extract_comparison(
+      fit, ds_ep, alpha = alpha,
+      comparison = comparison, lmer_cache = lmer_cache
+    )
+    p$endpoint <- ep
+    params[[length(params) + 1]] <- p
   }
+  all_params <- do.call(rbind, params)
+  row_design <-
+    if (
+      !user_design &&
+        identical(comparison, "pairwise") &&
+        length(ds$test_levels) > 1L
+    ) {
+      pair_designs <- stats::setNames(
+        vapply(ds$test_levels, .be_pair_design_label, character(1), ds = ds),
+        ds$test_levels
+      )
+      unname(pair_designs[as.character(all_params$test)])
+    } else {
+      design$design
+    }
   tbl <- be_table(
-    do.call(rbind, params), reg, alpha,
-    design = design$design, model_type = model_type,
+    all_params, reg, alpha,
+    design = row_design, model_type = model_type,
     widen_endpoints = widen_endpoints, widen_default = widen_default,
     comparison = comparison
   )
@@ -3413,6 +3629,57 @@ be_fit_models <- function(object, reference_col, reference_value,
     multi_arm = length(ds$test_levels) > 1L
   )
   .be_table_finish(tbl, ds, caption = caption)
+}
+
+# TRUE when `ds_ep` has repeated measures (more than one observation for at
+# least one subject).
+.be_is_repeated_data <- function(ds_ep) {
+  !.be_is_parallel(ds_ep)
+}
+
+# TRUE when any comparison subset of `ds_ep` has repeated measures.
+.be_endpoint_is_repeated <- function(ds_ep, comparison) {
+  split_ep <- .be_comparison_subsets(ds_ep, comparison)
+  any(vapply(split_ep$sets, .be_is_repeated_data, logical(1)))
+}
+
+# TRUE when a single-model `be_fit` carries an FDA mixed-model result.
+.be_has_fda <- function(fit) {
+  !is.null(fit$fda)
+}
+
+# TRUE when a `be_fit` (single-model or pairwise) carries an FDA mixed-model
+# result.
+.be_fit_has_fda <- function(fit) {
+  if (!is.null(fit$pairs)) {
+    any(vapply(fit$pairs, .be_has_fda, logical(1)))
+  } else {
+    .be_has_fda(fit)
+  }
+}
+
+# Muffle `pknca_warning_be_few_replicated_subjects` when classifying a
+# reference-test pair's design label after the whole-study design check.
+.be_muffle_few_replicated <- function(w) {
+  if (inherits(w, "pknca_warning_be_few_replicated_subjects")) {
+    invokeRestart("muffleWarning")
+  }
+}
+
+# Two-arm design label for the `(reference, test_level)` pair from
+# `ds$design_rows`.
+.be_pair_design_label <- function(test_level, ds) {
+  trt_col <- ds$columns$treatment
+  keep <- as.character(ds$design_rows[[trt_col]]) %in%
+    c(ds$reference_value, test_level)
+  pair_rows <- ds$design_rows[keep, , drop = FALSE]
+  withCallingHandlers(
+    be_design(
+      pair_rows, ds$columns$subject, ds$columns$sequence,
+      ds$columns$period, trt_col, ds$reference_value
+    )$design,
+    warning = .be_muffle_few_replicated
+  )
 }
 
 # The design of a be_dataset(), classified from its design rows (see
@@ -3487,11 +3754,18 @@ be_fit_models <- function(object, reference_col, reference_value,
 .be_assess_object <- function(tbl, alpha) {
   comp <-
     if ("comparison" %in% names(tbl)) tbl$comparison[1] else NA_character_
+  des_vals <- unique(as.character(tbl$design))
+  des_attr <-
+    if (length(des_vals) <= 1L) {
+      tbl$design[1]
+    } else {
+      paste(des_vals, collapse = ", ")
+    }
   structure(
     tbl,
     class = c("be_assess", class(tbl)),
     regulator = tbl$regulator[1], model_type = tbl$model_type[1],
-    design = tbl$design[1], alpha = alpha, comparison = comp
+    design = des_attr, alpha = alpha, comparison = comp
   )
 }
 
@@ -3986,7 +4260,12 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   (in the order requested) then by test formulation (reference-first), with
 #'   one row per endpoint and test formulation and the columns `endpoint`,
 #'   `test`, `n` (the number of subjects behind the ratio shown; see Details),
-#'   `design`, `units` (the endpoint's measurement units, which may differ
+#'   `design` (the design label from [be_design()]: under
+#'   `comparison = "pairwise"` when `design` is not supplied explicitly, each
+#'   row reports the two-arm design of that reference-test pair, matching a
+#'   two-arm-only call; under `comparison = "all_arms"` or when `design` is
+#'   supplied explicitly, it reports the whole-study design), `units` (the
+#'   endpoint's measurement units, which may differ
 #'   between endpoints but must be consistent within each endpoint:  mixed
 #'   units stop with `pknca_error_be_units_mixed` and partially missing units
 #'   stop with `pknca_error_be_units_partial_missing`; when units are not

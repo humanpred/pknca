@@ -23,7 +23,8 @@ be_table(
 
 \item{alpha}{The significance level.}
 
-\item{design}{The design label (character) for the \code{design} column.}
+\item{design}{The design label (character of length 1 or \code{nrow(params)}) for
+the \code{design} column.}
 
 \item{model_type}{The model type label for the \code{model_type} column.}
 

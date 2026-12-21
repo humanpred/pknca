@@ -51,11 +51,14 @@ path, the coordinator `be_fit_models()`, which runs these stages in order:
    reference as the first factor level, and carry any covariates.
 2. **`be_design()`** -- classify the design (parallel, 2x2x2 crossover, full or
    partial replicate) and report which frameworks it can support.
-3. **`be_fit_model_single()`** -- fit the average-BE model (this is the only
-   place models are fit), dispatching on the model type to `be_fit_model_lmer()`,
+3. **`be_fit_model_single()`** -- fit the primary average-BE model,
+   dispatching on the model type to `be_fit_model_lmer()`,
    `be_fit_model_nlme()`, `be_fit_model_gls()`, or `be_fit_model_anova()`.
 4. **`be_extract_param()`** -- extract the geometric means, the GMR and its
-   confidence interval, and the within-formulation standard deviations.
+   confidence interval, and the within-formulation standard deviations (fitting
+   the fixed-subject ANOVA contrast, the `lmer` arm-mean model for
+   repeated-measures `"anova"`/`"isc"`, and the FDA within-formulation
+   variances as needed).
 5. **`be_table()`** -- apply the regulatory limits or criterion and decide
    pass/fail (using the constants from `be_regulator()`), or, for the
    `"descriptive"` framework, report the estimates without a decision.

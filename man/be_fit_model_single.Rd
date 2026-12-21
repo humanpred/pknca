@@ -7,7 +7,8 @@
 be_fit_model_single(
   ds_ep,
   model_type = c("lmer", "nlme", "anova", "isc", "gls"),
-  scaling = TRUE
+  scaling = TRUE,
+  comparison = c("pairwise", "all_arms")
 )
 }
 \arguments{
@@ -22,34 +23,47 @@ treatment-specific residual variances, for parallel designs).}
 
 \item{scaling}{Logical; whether reference scaling is needed (controls whether
 the within-formulation variances are estimated).}
+
+\item{comparison}{How multi-arm endpoints (more than two treatment arms) are
+fit: \code{"pairwise"} (the default) fits a separate two-arm model for each
+reference-test pair; \code{"all_arms"} fits one model over all arms.  Two-arm
+endpoints give identical fits under both options.}
 }
 \value{
-An object of class \code{be_fit}: a list with \code{model_type}, the fitted
-\code{model}, (for lmer/anova/isc) \code{ref_var}/\code{test_var} within-formulation
-ANOVA variances, and (for isc with repeated measures) \code{fda}, the FDA
-mixed-model estimates.  The endpoint's measurement units are attached as a
-\code{units} attribute (\code{NA_character_} when not provided); an endpoint whose
-rows have more than one unit, or a unit on some rows only, stops with
-\code{pknca_error_be_units_mixed}.  An endpoint with fewer than two
+An object of class \code{be_fit}.  For two-arm endpoints or
+\code{comparison = "all_arms"}, it is a list with \code{model_type}, the fitted
+\code{model}, (for lmer/anova/isc) \code{ref_var}/\code{test_var}/\code{test_vars}
+within-formulation ANOVA variances, and (for isc with repeated measures)
+\code{fda}, the FDA mixed-model estimates.  For multi-arm endpoints under
+\code{comparison = "pairwise"}, it is a list with \code{model_type} and \code{pairs}, a
+named list of two-arm \code{be_fit} objects keyed by test formulation.  The
+endpoint's measurement units and \code{comparison} choice are attached as
+attributes (\code{units} is \code{NA_character_} when not provided); an endpoint
+whose rows have more than one unit, or a unit on some rows only, stops
+with \code{pknca_error_be_units_mixed}.  An endpoint with fewer than two
 subjects, or without values for both the reference and a test
 formulation, stops with an error of class \code{pknca_error_be_not_estimable}
 before any model is fit, as does a mixed model that \code{lme4::lmer()} cannot
 fit (with the \code{lme4} error as its parent).
 }
 \description{
-\code{be_fit_model_single()} fits the average-BE model for a single endpoint over
-all arms present in \code{ds_ep} and dispatches on \code{model_type} to
-\code{be_fit_model_lmer()}, \code{be_fit_model_nlme()}, \code{be_fit_model_gls()}, or
-\code{be_fit_model_anova()}.  Under \code{comparison = "pairwise"}, \code{\link[=be_fit_models]{be_fit_models()}}
-subsets \code{ds_ep} to each reference-test pair before calling this function.
-This is the only place
-model fitting happens.  For the \code{"lmer"}, \code{"anova"}, and \code{"isc"} types the
-within-formulation ANOVA variances are also fit here; for \code{"nlme"} they come
-from the single mixed model.  The \code{"isc"} type, the FDA path, also fits the
-FDA mixed-effects model for the unscaled ratio (treatment-specific
-between- and within-subject variances, Satterthwaite degrees of freedom, as
-in the FDA progesterone and warfarin guidance SAS code).  Covariate columns carried by \code{\link[=be_dataset]{be_dataset()}}
-(\verb{.cov_<name>}) enter every model as additive fixed effects.
+\code{be_fit_model_single()} fits the primary average-BE model for a single
+endpoint and dispatches on \code{model_type} to \code{be_fit_model_lmer()},
+\code{be_fit_model_nlme()}, \code{be_fit_model_gls()}, or \code{be_fit_model_anova()}.  In
+multi-arm studies (more than two treatment arms), \code{comparison = "pairwise"}
+(the default) subsets \code{ds_ep} to each reference-test pair and fits one model
+per pair (stored in \verb{$pairs}, keyed by test arm), matching \code{\link[=be_assess]{be_assess()}};
+\code{comparison = "all_arms"} fits a single model over all arms.  For the
+\code{"lmer"}, \code{"anova"}, and \code{"isc"} types the within-formulation ANOVA
+variances are also fit here; for \code{"nlme"} they come from the single mixed
+model.  The \code{"isc"} type, the FDA path, also fits the FDA mixed-effects
+model for the unscaled ratio (treatment-specific between- and within-subject
+variances, Satterthwaite degrees of freedom, as in the FDA progesterone and
+warfarin guidance SAS code).  For repeated-measures \code{"anova"} and \code{"isc"},
+\code{\link[=be_extract_param]{be_extract_param()}} additionally fits the fixed-subject ANOVA contrast
+model, the \code{"lmer"} arm-mean model, and the FDA within-formulation
+variances.  Covariate columns carried by \code{\link[=be_dataset]{be_dataset()}} (\verb{.cov_<name>})
+enter every model as additive fixed effects.
 }
 \seealso{
 Other Bioequivalence:

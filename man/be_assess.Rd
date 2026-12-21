@@ -147,7 +147,12 @@ An object of class \code{be_assess} (a data.frame), ordered by endpoint
 (in the order requested) then by test formulation (reference-first), with
 one row per endpoint and test formulation and the columns \code{endpoint},
 \code{test}, \code{n} (the number of subjects behind the ratio shown; see Details),
-\code{design}, \code{units} (the endpoint's measurement units, which may differ
+\code{design} (the design label from \code{\link[=be_design]{be_design()}}: under
+\code{comparison = "pairwise"} when \code{design} is not supplied explicitly, each
+row reports the two-arm design of that reference-test pair, matching a
+two-arm-only call; under \code{comparison = "all_arms"} or when \code{design} is
+supplied explicitly, it reports the whole-study design), \code{units} (the
+endpoint's measurement units, which may differ
 between endpoints but must be consistent within each endpoint:  mixed
 units stop with \code{pknca_error_be_units_mixed} and partially missing units
 stop with \code{pknca_error_be_units_partial_missing}; when units are not

@@ -621,14 +621,25 @@ test_that("a covariate aliased with treatment is an error, not a silent NA", {
 })
 
 test_that("the fixed-effects contrast refuses a treatment nested within subject", {
-  # Each subject receives one formulation twice, so the subject fixed effect
-  # absorbs the treatment effect.
-  w <- data.frame(
-    .subject = factor(rep(1:4, each = 2)), .period = factor(rep(1:2, 4)),
-    .trt = rep(c("R", "T"), each = 4), .logval = log(c(100, 110, 90, 95, 120, 105, 98, 101))
+  # Each subject receives one formulation twice (RR/TT), so the subject fixed
+  # effect absorbs the treatment effect.
+  d <- data.frame(
+    subject = rep(1:4, each = 2),
+    sequence = rep(c("RR", "TT"), each = 4),
+    period = rep(1:2, 4),
+    treatment = rep(c("R", "T"), each = 4),
+    PPTESTCD = "auclast",
+    PPORRES = c(100, 110, 90, 95, 120, 105, 98, 101),
+    PPORRESU = "h*ng/mL"
   )
   expect_error(
-    .be_anova_est(w, "R", "T", alpha = 0.1),
+    be_assess(d, "treatment", "R", "auclast", model_type = "anova"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  ds <- be_dataset(d, "treatment", "R", "auclast")
+  fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
+  expect_error(
+    be_extract_param(fit, ds$data, alpha = 0.1),
     class = "pknca_error_be_trt_not_estimable"
   )
 })
@@ -810,12 +821,16 @@ test_that("heteroscedastic nlme keeps the full-replicate requirement only when s
     be_assess(dp, "treatment", "R", "auclast", regulator = "EMA", heteroscedastic = TRUE),
     class = "pknca_error_be_resolve_model_nlme_not_replicated"
   )
-  # several test levels with scaling requested is an error in the fitter
+  # several test levels with scaling requested is an error in the all-arms fitter
   ds <- be_dataset(generate_be_williams(), "treatment", "R", "auclast")
   expect_error(
-    be_fit_model_single(ds$data, "nlme", scaling = TRUE),
+    be_fit_model_single(ds$data, "nlme", scaling = TRUE, comparison = "all_arms"),
     class = "pknca_error_be_nlme_multiple_test"
   )
+  # under pairwise (default), each pair has one test level and fits
+  fit_pw <- be_fit_model_single(ds$data, "nlme", scaling = TRUE)
+  expect_s3_class(fit_pw, "be_fit")
+  expect_identical(names(fit_pw$pairs), c("T1", "T2"))
 })
 
 test_that("heteroscedastic = TRUE on a full replicate matches model_type = 'nlme'", {
@@ -1328,7 +1343,15 @@ test_that("a covariate aliased with treatment in only one reference-test pair is
   d$SITE[d$treatment == "T1"] <- "C"
   d$SITE[d$treatment == "T2"] <- rep(c("A", "C"), length.out = sum(d$treatment == "T2"))
   ds <- be_dataset(d, "treatment", "R", "auclast", covariates = "SITE")
-  expect_s3_class(be_fit_model_single(ds$data, "anova", scaling = FALSE)$model, "lm")
+  expect_s3_class(
+    be_fit_model_single(ds$data, "anova", scaling = FALSE, comparison = "all_arms")$model,
+    "lm"
+  )
+  expect_error(
+    be_fit_model_single(ds$data, "anova", scaling = FALSE),
+    regexp = "when comparing test 'T1' with reference 'R'",
+    class = "pknca_error_be_covariate_aliased"
+  )
   expect_error(
     be_assess(d, "treatment", "R", "auclast", covariates = "SITE"),
     regexp = "when comparing test 'T1' with reference 'R'",
