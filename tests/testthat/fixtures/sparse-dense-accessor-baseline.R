@@ -1,3 +1,7 @@
+# Baseline results of the code before the sparse/dense accessor change
+# (`rf/67-simplify-registry-cache-invalidation`, commit cccc8ea3).
+# The baseline test in tests/testthat/test-class-PKNCAconc.R passes
+# against that code.
 list(dense = list(result = structure(list(treatment = c("A", 
 "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", 
 "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", 

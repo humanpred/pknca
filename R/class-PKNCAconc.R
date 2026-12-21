@@ -578,12 +578,7 @@ summary.PKNCAconc <- function(object, n = 0, summarize = TRUE, ...) {
 #' @keywords Internal
 #' @noRd
 pknca_conc_table <- function(conc) {
-  if (!checkmate::test_class(conc, "PKNCAconc")) {
-    rlang::abort(
-      "Must be a PKNCAconc object",
-      class = "pknca_error_not_concdata"
-    )
-  }
+  assert_PKNCAconc_class(conc)
   conc[[getDataName(conc)]]
 }
 
@@ -599,12 +594,7 @@ pknca_conc_table <- function(conc) {
 #' @keywords Internal
 #' @noRd
 pknca_conc_group_cols <- function(conc) {
-  if (!checkmate::test_class(conc, "PKNCAconc")) {
-    rlang::abort(
-      "Must be a PKNCAconc object",
-      class = "pknca_error_not_concdata"
-    )
-  }
+  assert_PKNCAconc_class(conc)
   ret <- group_vars.PKNCAconc(conc)
   if (is_sparse_pk(conc)) {
     ret <- setdiff(ret, conc$columns$subject)
