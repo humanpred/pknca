@@ -464,6 +464,18 @@ mock_units_not_installed <- function(...) {
   FALSE
 }
 
+mock_units_check_installed_error <- function(...) {
+  rlang::abort("units is not installed")
+}
+
+base_difftime_time_calc <- function(time_event, time_obs, units) {
+  first_event <- min(time_event, na.rm = TRUE)
+  time_calc(
+    time_event = as.numeric(difftime(time_event, first_event, units = units)),
+    time_obs = as.numeric(difftime(time_obs, first_event, units = units))
+  )
+}
+
 test_that("time_calc() matches pre-change fixture across classes, time zones, units, ties, NA, and empty inputs", {
   e_num <- c(0, 10, 10, 20, NA_real_)
   o_num <- c(-1, 0, 10, 15, 25, NA_real_)
@@ -794,35 +806,139 @@ test_that("time_calc() agrees with pknca_difftime_to_unit() from datetime.R", {
   }
 })
 
-test_that("time_calc() works without the units package for all accepted units", {
+test_that("time_calc() on POSIXct agrees with base difftime()", {
   e_utc <- as.POSIXct(
-    c("2024-03-09 08:00:00", "2024-03-09 20:00:00"),
+    c(
+      "2024-03-09 08:00:00",
+      "2024-03-09 20:17:00",
+      "2024-03-10 08:00:00",
+      NA
+    ),
     tz = "UTC"
   )
   o_utc <- as.POSIXct(
-    c("2024-03-09 07:30:00", "2024-03-09 20:00:00", "2024-03-10 09:00:00"),
+    c(
+      "2024-03-09 07:43:17",
+      "2024-03-09 08:00:00",
+      "2024-03-09 09:07:23",
+      "2024-03-10 09:13:41",
+      NA
+    ),
+    tz = "UTC"
+  )
+  e_ny <- as.POSIXct(
+    c("2024-03-09 08:00:00", "2024-03-10 08:15:00"),
+    tz = "America/New_York"
+  )
+  o_ny <- as.POSIXct(
+    c("2024-03-09 07:05:13", "2024-03-10 12:37:49", NA),
+    tz = "America/New_York"
+  )
+
+  # Hours divide seconds by 3600 * 1 directly, matching base difftime() bit for bit.
+  ref_utc_hr <- base_difftime_time_calc(e_utc, o_utc, units = "hours")
+  ref_ny_hr <- base_difftime_time_calc(e_ny, o_ny, units = "hours")
+  for (u in c("hours", "hr")) {
+    expect_identical(time_calc(e_utc, o_utc, units = u), ref_utc_hr)
+    expect_identical(time_calc(e_ny, o_ny, units = u), ref_ny_hr)
+  }
+
+  # With the units package installed, pknca_difftime_to_unit() converts via
+  # pknca_hours_factor(unit), which represents 1/60 or 1/3600 in binary
+  # floating point before multiplying by 3600; dividing by that product can
+  # differ by an ULP from base difftime()'s direct division by 60 or 1.
+  subhour_pairs <- list(
+    mins = c("mins", "min"),
+    secs = c("secs", "sec")
+  )
+  for (base_u in names(subhour_pairs)) {
+    ref_utc <- base_difftime_time_calc(e_utc, o_utc, units = base_u)
+    ref_ny <- base_difftime_time_calc(e_ny, o_ny, units = base_u)
+    for (u in subhour_pairs[[base_u]]) {
+      expect_equal(
+        time_calc(e_utc, o_utc, units = u),
+        ref_utc,
+        tolerance = 4 * .Machine$double.eps
+      )
+      expect_equal(
+        time_calc(e_ny, o_ny, units = u),
+        ref_ny,
+        tolerance = 4 * .Machine$double.eps
+      )
+    }
+  }
+})
+
+test_that("time_calc() works without the units package for all accepted units", {
+  e_utc <- as.POSIXct(
+    c("2024-03-09 08:00:00", "2024-03-09 20:17:00"),
+    tz = "UTC"
+  )
+  o_utc <- as.POSIXct(
+    c("2024-03-09 07:43:17", "2024-03-09 20:17:00", "2024-03-10 09:13:41"),
     tz = "UTC"
   )
   d_e <- as.difftime(c(0, 12), units = "hours")
   d_o <- as.difftime(c(-1, 5, 25), units = "hours")
-  valid_units <- c(
-    "secs", "mins", "hours", "days", "weeks",
-    "sec", "min", "hr", "day", "week"
+  unit_pairs <- c(
+    secs = "sec",
+    mins = "min",
+    hours = "hr",
+    days = "day",
+    weeks = "week"
   )
 
-  expected_posix <- list()
-  expected_dt <- list()
-  for (u in valid_units) {
-    expected_posix[[u]] <- time_calc(e_utc, o_utc, units = u)
-    expected_dt[[u]] <- time_calc(d_e, d_o, units = u)
-  }
-
+  # Mocking both is_installed and check_installed ensures non-hour units take
+  # the base-R fallback instead of reaching pknca_hours_factor()'s units check,
+  # while "hr"/"hours" still run through pknca_difftime_to_unit() without it.
   local_mocked_bindings(
     is_installed = mock_units_not_installed,
+    check_installed = mock_units_check_installed_error,
     .package = "rlang"
   )
-  for (u in valid_units) {
-    expect_identical(time_calc(e_utc, o_utc, units = u), expected_posix[[u]])
-    expect_identical(time_calc(d_e, d_o, units = u), expected_dt[[u]])
+  for (base_u in names(unit_pairs)) {
+    ref_posix <- base_difftime_time_calc(e_utc, o_utc, units = base_u)
+    ref_dt <- time_calc(
+      time_event = as.numeric(d_e, units = base_u),
+      time_obs = as.numeric(d_o, units = base_u)
+    )
+    for (u in c(base_u, unit_pairs[[base_u]])) {
+      expect_identical(time_calc(e_utc, o_utc, units = u), ref_posix)
+      # base::as.numeric.difftime() scales by (from_secs / to_secs), whereas
+      # the fallback converts through seconds ((x * from_secs) / to_secs);
+      # non-dyadic ratios (such as hours to days) can differ by an ULP.
+      if (base_u == "hours") {
+        expect_identical(time_calc(d_e, d_o, units = u), ref_dt)
+      } else {
+        expect_equal(
+          time_calc(d_e, d_o, units = u),
+          ref_dt,
+          tolerance = 4 * .Machine$double.eps
+        )
+      }
+    }
   }
+
+  empty_ct <- as.POSIXct(character(0), tz = "UTC")
+  na_ct <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
+  empty_res <- data.frame(
+    event_number_before = integer(0),
+    event_number_after = integer(0),
+    time_after_event = numeric(0),
+    time_before_event = numeric(0),
+    time_after_first = numeric(0)
+  )
+  na_row <- data.frame(
+    event_number_before = NA_integer_,
+    event_number_after = NA_integer_,
+    time_after_event = NA_real_,
+    time_before_event = NA_real_,
+    time_after_first = NA_real_
+  )
+  expect_identical(time_calc(e_utc, empty_ct, units = "min"), empty_res)
+  expect_identical(time_calc(na_ct, o_utc[1], units = "sec"), na_row)
+  expect_warning(
+    expect_identical(time_calc(empty_ct, o_utc[1], units = "min"), na_row),
+    class = "pknca_warning_time_calc_no_events"
+  )
 })

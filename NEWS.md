@@ -21,10 +21,12 @@ the dosing including dose amount and route.
   `pk.nca(as_PKNCAdata(res))` therefore uses the current `PKNCA.options()` for
   anything the analysis did not set.
 
-* `time_calc()` stops with `pknca_error_time_calc_units` for `units` other
-  than `"secs"`, `"mins"`, `"hours"`, `"days"`, or `"weeks"`, including
-  `"auto"` (which mixed seconds and minutes for date-times) and values numeric
-  times used to ignore (such as `"hr"`).
+* `time_calc()` now also accepts the unit abbreviations `"sec"`, `"min"`,
+  `"hr"`, `"day"`, and `"week"` (matching `pknca_difftime_to_unit()`) alongside
+  `"secs"`, `"mins"`, `"hours"`, `"days"`, and `"weeks"`, and stops with
+  `pknca_error_time_calc_units` for any other `units`, including `"auto"`
+  (which mixed seconds and minutes for date-times) and values numeric times
+  used to ignore (such as `"hrs"`).
 
 * `PKNCA.options()`, `PKNCAdata(options = )`, and `PKNCA.set.summary()` apply
   stricter option validation, and every option validator now signals a classed
