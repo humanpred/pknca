@@ -37,9 +37,12 @@ before any model is fit, as does a mixed model that \code{lme4::lmer()} cannot
 fit (with the \code{lme4} error as its parent).
 }
 \description{
-\code{be_fit_model_single()} fits the average-BE model for a single endpoint and
-dispatches on \code{model_type} to \code{be_fit_model_lmer()}, \code{be_fit_model_nlme()},
-\code{be_fit_model_gls()}, or \code{be_fit_model_anova()}.  This is the only place
+\code{be_fit_model_single()} fits the average-BE model for a single endpoint over
+all arms present in \code{ds_ep} and dispatches on \code{model_type} to
+\code{be_fit_model_lmer()}, \code{be_fit_model_nlme()}, \code{be_fit_model_gls()}, or
+\code{be_fit_model_anova()}.  Under \code{comparison = "pairwise"}, \code{\link[=be_fit_models]{be_fit_models()}}
+subsets \code{ds_ep} to each reference-test pair before calling this function.
+This is the only place
 model fitting happens.  For the \code{"lmer"}, \code{"anova"}, and \code{"isc"} types the
 within-formulation ANOVA variances are also fit here; for \code{"nlme"} they come
 from the single mixed model.  The \code{"isc"} type, the FDA path, also fits the

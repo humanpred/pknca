@@ -11,7 +11,8 @@ be_table(
   design = NA_character_,
   model_type = NA_character_,
   widen_endpoints = NULL,
-  widen_default = TRUE
+  widen_default = TRUE,
+  comparison = NA_character_
 )
 }
 \arguments{
@@ -42,6 +43,9 @@ framework's own choice of endpoints widens (the default, \code{TRUE}).  With
 the protocol did not specify widening in advance; Health Canada still judges
 Cmax by its point estimate.  \code{FALSE} for another framework is an error;
 \code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
+
+\item{comparison}{The multi-arm comparison label for the \code{comparison} column
+(\code{"pairwise"}, \code{"all_arms"}, or \code{NA_character_}).}
 }
 \value{
 A data.frame with one row per endpoint and test formulation and the

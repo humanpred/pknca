@@ -1638,6 +1638,9 @@ print.be_within_var <- function(x, ...) {
 # errors.
 .be_anova_fit <- function(work, reference_value = levels(work$.trt)[1],
                           subset_levels = NULL, context = NULL) {
+  if (is.null(context)) {
+    context <- attr(work, "be_comparison_context")
+  }
   w <-
     if (is.null(subset_levels)) {
       work
@@ -2371,7 +2374,9 @@ print.be_dataset <- function(x, ...) {
   covariate_terms <- .be_covariate_terms(ds_ep)
   terms <- c(terms, ".trt", covariate_terms)
   if (length(covariate_terms) > 0) {
-    .be_check_covariates_estimable(ds_ep, terms)
+    .be_check_covariates_estimable(
+      ds_ep, terms, context = attr(ds_ep, "be_comparison_context")
+    )
   }
   rhs <- paste(terms, collapse = " + ")
   if (random) rhs <- paste(rhs, "+ (1|.subject)")
@@ -2380,9 +2385,12 @@ print.be_dataset <- function(x, ...) {
 
 #' Fit the bioequivalence model(s) for one endpoint
 #'
-#' `be_fit_model_single()` fits the average-BE model for a single endpoint and
-#' dispatches on `model_type` to `be_fit_model_lmer()`, `be_fit_model_nlme()`,
-#' `be_fit_model_gls()`, or `be_fit_model_anova()`.  This is the only place
+#' `be_fit_model_single()` fits the average-BE model for a single endpoint over
+#' all arms present in `ds_ep` and dispatches on `model_type` to
+#' `be_fit_model_lmer()`, `be_fit_model_nlme()`, `be_fit_model_gls()`, or
+#' `be_fit_model_anova()`.  Under `comparison = "pairwise"`, [be_fit_models()]
+#' subsets `ds_ep` to each reference-test pair before calling this function.
+#' This is the only place
 #' model fitting happens.  For the `"lmer"`, `"anova"`, and `"isc"` types the
 #' within-formulation ANOVA variances are also fit here; for `"nlme"` they come
 #' from the single mixed model.  The `"isc"` type, the FDA path, also fits the
@@ -2806,9 +2814,11 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
                    emm_mode = "satterthwaite")
 }
 
-# Stable non-empty key for one endpoint's lmer cache entry in be_compare().
+# Stable non-empty key for one endpoint and treatment set in be_compare().
 .be_lmer_cache_key <- function(ds_ep) {
-  paste0("ep:", paste(unique(as.character(ds_ep$PPTESTCD)), collapse = "\r"))
+  ep_key <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = "\r")
+  trt_key <- paste(levels(droplevels(ds_ep$.trt)), collapse = "\r")
+  paste0("ep:", ep_key, "|trt:", trt_key)
 }
 
 # Fit the lmer model for one endpoint, reusing a cached fit inside be_compare()
@@ -2869,34 +2879,11 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
   part
 }
 
-# Internal extractor dispatched by be_extract_param().  For repeated-measures
-# designs, arm geometric means and their CIs come from the lmer mixed model
-# (subject as random effect), fit once per endpoint per be_assess() call and
-# once per endpoint across all regulators in be_compare() (via `lmer_cache`);
-# parallel designs keep the subject-free lm fit.  The GMR and CI come from
-# the intra-subject ANOVA contrast and are estimated first so a contrast
-# without degrees of freedom stops before the geometric means.
-be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10,
-                                   lmer_cache = NULL) {
-  reference_value <- levels(ds_ep$.trt)[1]
-  test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
-  ests <-
-    if (
-      length(test_levels) == 1L &&
-        .be_anova_model_matches(fit$model, ds_ep)
-    ) {
-      stats::setNames(
-        list(.be_anova_contrast_est(
-          fit$model, reference_value, test_levels, alpha
-        )),
-        test_levels
-      )
-    } else {
-      lapply(
-        stats::setNames(test_levels, test_levels), .be_anova_est,
-        work = ds_ep, reference_value = reference_value, alpha = alpha
-      )
-    }
+# Arm geometric means and their (1 - alpha) confidence intervals for the
+# fixed-effects ANOVA and ISC paths: lmer for repeated subjects (reusing
+# `lmer_cache` when provided), or the subject-free lm fit for parallel designs.
+.be_anova_arm_means <- function(fit, ds_ep, reference_value, test_levels,
+                                alpha = 0.10, lmer_cache = NULL) {
   if (!.be_is_parallel(ds_ep)) {
     lmer_fit <- .be_lmer_fit_cached(
       ds_ep, scaling = FALSE, lmer_cache = lmer_cache
@@ -2904,26 +2891,23 @@ be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10,
     lmer_part <- .be_lmer_part_cached(
       lmer_fit, ds_ep, alpha, lmer_cache = lmer_cache
     )
-    contrasts <- list()
+    test_arms <- stats::setNames(
+      vector("list", length(test_levels)),
+      test_levels
+    )
     for (tl in test_levels) {
-      est <- ests[[tl]]
       lm_c <- lmer_part$contrasts[[tl]]
-      contrasts[[tl]] <- list(
+      test_arms[[tl]] <- list(
         gm_test = lm_c$gm_test,
         gm_test_lower = lm_c$gm_test_lower,
-        gm_test_upper = lm_c$gm_test_upper,
-        gmr_percent = est$gmr_percent,
-        ci_lower = est$ci_lower,
-        ci_upper = est$ci_upper,
-        df = est$df
+        gm_test_upper = lm_c$gm_test_upper
       )
     }
     return(list(
       gm_reference = lmer_part$gm_reference,
       gm_reference_lower = lmer_part$gm_reference_lower,
       gm_reference_upper = lmer_part$gm_reference_upper,
-      contrasts = contrasts,
-      within = list(ref_var = fit$ref_var, test_var = fit$test_var)
+      test_arms = test_arms
     ))
   }
   arm <-
@@ -2938,49 +2922,132 @@ be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10,
     }
   na_arm <- list(gm = NA_real_, lower = NA_real_, upper = NA_real_)
   ref <- if (is.null(arm[[reference_value]])) na_arm else arm[[reference_value]]
-  contrasts <- list()
+  test_arms <- stats::setNames(vector("list", length(test_levels)), test_levels)
   for (tl in test_levels) {
-    est <- ests[[tl]]
     t_arm <- if (is.null(arm[[tl]])) na_arm else arm[[tl]]
-    contrasts[[tl]] <- list(
-      gm_test = t_arm$gm, gm_test_lower = t_arm$lower, gm_test_upper = t_arm$upper,
-      gmr_percent = est$gmr_percent, ci_lower = est$ci_lower, ci_upper = est$ci_upper, df = est$df
+    test_arms[[tl]] <- list(
+      gm_test = t_arm$gm,
+      gm_test_lower = t_arm$lower,
+      gm_test_upper = t_arm$upper
     )
   }
   list(
-    gm_reference = ref$gm, gm_reference_lower = ref$lower, gm_reference_upper = ref$upper,
+    gm_reference = ref$gm,
+    gm_reference_lower = ref$lower,
+    gm_reference_upper = ref$upper,
+    test_arms = test_arms
+  )
+}
+
+# Internal extractor dispatched by be_extract_param().  For repeated-measures
+# designs, arm geometric means and their CIs come from the lmer mixed model
+# (subject as random effect), fit once per endpoint (or pair under pairwise)
+# per be_assess() call and reused across regulators in be_compare() via
+# `lmer_cache`; parallel designs keep the subject-free lm fit.  The GMR and CI
+# come from the single fixed-effects ANOVA over all arms in `ds_ep` and are
+# estimated first so a contrast without degrees of freedom stops before the
+# geometric means.
+be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10,
+                                   lmer_cache = NULL) {
+  reference_value <- levels(ds_ep$.trt)[1]
+  test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
+  anova_model <-
+    if (.be_anova_model_matches(fit$model, ds_ep)) {
+      fit$model
+    } else {
+      .be_anova_fit(
+        ds_ep,
+        reference_value = reference_value,
+        subset_levels = NULL
+      )
+    }
+  ests <- stats::setNames(vector("list", length(test_levels)), test_levels)
+  for (tl in test_levels) {
+    ests[[tl]] <- .be_anova_contrast_est(
+      anova_model, reference_value, tl, alpha
+    )
+  }
+  arms <- .be_anova_arm_means(
+    fit, ds_ep, reference_value, test_levels,
+    alpha = alpha, lmer_cache = lmer_cache
+  )
+  contrasts <- list()
+  for (tl in test_levels) {
+    est <- ests[[tl]]
+    ta <- arms$test_arms[[tl]]
+    contrasts[[tl]] <- list(
+      gm_test = ta$gm_test,
+      gm_test_lower = ta$gm_test_lower,
+      gm_test_upper = ta$gm_test_upper,
+      gmr_percent = est$gmr_percent,
+      ci_lower = est$ci_lower,
+      ci_upper = est$ci_upper,
+      df = est$df
+    )
+  }
+  list(
+    gm_reference = arms$gm_reference,
+    gm_reference_lower = arms$gm_reference_lower,
+    gm_reference_upper = arms$gm_reference_upper,
     contrasts = contrasts,
     within = list(ref_var = fit$ref_var, test_var = fit$test_var)
   )
 }
 
-# Internal extractor dispatched by be_extract_param().  Arm geometric means
-# come from be_extract_param_anova() (the lmer fit for repeated subjects, lm
-# for parallel); the ratio, its confidence interval, and its degrees of freedom
-# come from the FDA mixed model when it was fit, and are missing, with the
-# model's error message, when it failed.
+# Internal extractor dispatched by be_extract_param().  When the FDA mixed model
+# was fit (replicate designs), arm geometric means come from .be_anova_arm_means
+# (lmer for repeated subjects) and the ratio, CI, and df come from `fit$fda`
+# (or NA with its error message if the fit failed).  Without `fit$fda`,
+# non-replicate designs use be_extract_param_anova().
 be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
-  part <- be_extract_param_anova(fit, ds_ep, alpha, lmer_cache = lmer_cache)
   if (is.null(fit$fda)) {
-    return(part)
+    return(be_extract_param_anova(
+      fit, ds_ep, alpha, lmer_cache = lmer_cache
+    ))
   }
-  for (tl in names(part$contrasts)) {
+  reference_value <- levels(ds_ep$.trt)[1]
+  test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
+  arms <- .be_anova_arm_means(
+    fit, ds_ep, reference_value, test_levels,
+    alpha = alpha, lmer_cache = lmer_cache
+  )
+  contrasts <- list()
+  for (tl in test_levels) {
+    ta <- arms$test_arms[[tl]]
     if (!is.null(fit$fda$error)) {
-      part$contrasts[[tl]]$gmr_percent <- NA_real_
-      part$contrasts[[tl]]$ci_lower <- NA_real_
-      part$contrasts[[tl]]$ci_upper <- NA_real_
-      part$contrasts[[tl]]$df <- NA_real_
-      part$contrasts[[tl]]$error <- fit$fda$error
+      contrasts[[tl]] <- list(
+        gm_test = ta$gm_test,
+        gm_test_lower = ta$gm_test_lower,
+        gm_test_upper = ta$gm_test_upper,
+        gmr_percent = NA_real_,
+        ci_lower = NA_real_,
+        ci_upper = NA_real_,
+        df = NA_real_,
+        error = fit$fda$error
+      )
       next
     }
     fc <- fit$fda$contrasts[[tl]]
-    ci <- exp(fc$pe_log + c(-1, 1) * stats::qt(1 - alpha / 2, fc$df) * fc$se) * 100
-    part$contrasts[[tl]]$gmr_percent <- exp(fc$pe_log) * 100
-    part$contrasts[[tl]]$ci_lower <- ci[1]
-    part$contrasts[[tl]]$ci_upper <- ci[2]
-    part$contrasts[[tl]]$df <- fc$df
+    ci <- exp(
+      fc$pe_log + c(-1, 1) * stats::qt(1 - alpha / 2, fc$df) * fc$se
+    ) * 100
+    contrasts[[tl]] <- list(
+      gm_test = ta$gm_test,
+      gm_test_lower = ta$gm_test_lower,
+      gm_test_upper = ta$gm_test_upper,
+      gmr_percent = exp(fc$pe_log) * 100,
+      ci_lower = ci[1],
+      ci_upper = ci[2],
+      df = fc$df
+    )
   }
-  part
+  list(
+    gm_reference = arms$gm_reference,
+    gm_reference_lower = arms$gm_reference_lower,
+    gm_reference_upper = arms$gm_reference_upper,
+    contrasts = contrasts,
+    within = list(ref_var = fit$ref_var, test_var = fit$test_var)
+  )
 }
 
 #' Build the regulatory bioequivalence table
@@ -3004,6 +3071,8 @@ be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
 #' @param alpha The significance level.
 #' @param design The design label (character) for the `design` column.
 #' @param model_type The model type label for the `model_type` column.
+#' @param comparison The multi-arm comparison label for the `comparison` column
+#'   (`"pairwise"`, `"all_arms"`, or `NA_character_`).
 #' @returns A data.frame with one row per endpoint and test formulation and the
 #'   pass/fail decision columns, including `rule`, the criterion each row's
 #'   decision used.  For the `"descriptive"` framework the decision columns
@@ -3011,8 +3080,14 @@ be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
 #'   omitted.
 #' @family Bioequivalence
 #' @export
-be_table <- function(params, regulator, alpha = 0.10, design = NA_character_, model_type = NA_character_,
-                     widen_endpoints = NULL, widen_default = TRUE) {
+be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
+                     model_type = NA_character_, widen_endpoints = NULL,
+                     widen_default = TRUE, comparison = NA_character_) {
+  if (length(comparison) == 1L && is.na(comparison)) {
+    comparison <- NA_character_
+  } else {
+    comparison <- .be_check_comparison(comparison)
+  }
   reg <- if (inherits(regulator, "be_regulator")) regulator else be_regulator(regulator)
   .be_check_widening(widen_endpoints, widen_default, unique(as.character(params$endpoint)), reg)
   rules <- .be_endpoint_rules(params$endpoint, reg, widen_endpoints, widen_default)
@@ -3065,7 +3140,8 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_, mo
         gmr_percent = dec$report$gmr_percent, ci_lower = dec$report$ci_lower, ci_upper = dec$report$ci_upper,
         cvwr_percent = wv$cvwr_percent, cvwt_percent = wv$cvwt_percent, swr = wv$swR,
         rule = dec$rule, limit_lower = dec$limit_lower, limit_upper = dec$limit_upper, criterion = dec$criterion,
-        regulator = reg$name, model_type = model_type, pass = dec$pass
+        regulator = reg$name, model_type = model_type,
+        comparison = comparison, pass = dec$pass
       )
   }
   out <- do.call(rbind, rows)
@@ -3128,6 +3204,68 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_, mo
   )
 }
 
+# Validate the multi-arm `comparison` argument; the default formal vector
+# resolves to `"pairwise"`.
+.be_check_comparison <- function(comparison, call = rlang::caller_env()) {
+  choices <- c("pairwise", "all_arms")
+  if (identical(comparison, choices)) {
+    return(choices[1L])
+  }
+  abort_check(
+    checkmate::check_choice(comparison, choices = choices),
+    .var.name = "comparison",
+    class = "pknca_error_be_comparison_invalid",
+    call = call
+  )
+  comparison
+}
+
+# Subset single-endpoint data `ds_ep` to `reference_value` and `test_level`,
+# dropping unused factor levels on design and covariate columns.
+.be_subset_pair <- function(ds_ep, reference_value, test_level,
+                            multi_arm = FALSE) {
+  keep <- as.character(ds_ep$.trt) %in% c(reference_value, test_level)
+  out <- ds_ep[keep, , drop = FALSE]
+  rownames(out) <- NULL
+  out$.trt <- .be_trt_factor(
+    out$.trt, reference_value, drop = TRUE, contrasts = FALSE
+  )
+  for (nm in c(".subject", ".sequence", ".period")) {
+    if (nm %in% names(out) && is.factor(out[[nm]])) {
+      out[[nm]] <- droplevels(out[[nm]])
+    }
+  }
+  for (nm in grep("^\\.cov_", names(out), value = TRUE)) {
+    if (is.factor(out[[nm]]) && any(!(levels(out[[nm]]) %in% out[[nm]]))) {
+      out[[nm]] <- droplevels(out[[nm]])
+    }
+  }
+  if (multi_arm) {
+    attr(out, "be_comparison_context") <- sprintf(
+      "comparing test '%s' with reference '%s'",
+      test_level, reference_value
+    )
+  }
+  out
+}
+
+# Sparse bootstraps have no joint all-arms model, so only `"pairwise"` applies.
+.be_check_bootstrap_comparison <- function(comparison,
+                                           call = rlang::caller_env()) {
+  if (!identical(comparison, "pairwise")) {
+    rlang::abort(
+      paste(
+        "A sparse bootstrap has no subject-level model, so",
+        "`comparison = \"all_arms\"` is not supported;",
+        "each comparison is always pairwise."
+      ),
+      class = "pknca_error_be_bootstrap_argument",
+      call = call
+    )
+  }
+  invisible(comparison)
+}
+
 #' Coordinate the bioequivalence calculation path
 #'
 #' `be_fit_models()` runs the single bioequivalence calculation path and returns
@@ -3144,18 +3282,24 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_, mo
 #' @family Bioequivalence
 #' @export
 be_fit_models <- function(object, reference_col, reference_value,
-                          endpoints = c("cmax", "aucinf.obs", "aucinf.pred", "auclast"),
+                          endpoints = c(
+                            "cmax", "aucinf.obs", "aucinf.pred", "auclast"
+                          ),
                           regulator = "ABE", model_type = NULL, alpha = 0.10,
-                          subject = NULL, sequence = NULL, period = NULL, design = NULL,
-                          covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
-                          widen_default = TRUE) {
+                          subject = NULL, sequence = NULL, period = NULL,
+                          design = NULL, covariates = NULL,
+                          heteroscedastic = FALSE, widen_endpoints = NULL,
+                          widen_default = TRUE,
+                          comparison = c("pairwise", "all_arms")) {
+  comparison <- .be_check_comparison(comparison)
   .be_fit_models(
     object = object, reference_col = reference_col,
     reference_value = reference_value, endpoints = endpoints,
     regulator = regulator, model_type = model_type, alpha = alpha,
     subject = subject, sequence = sequence, period = period, design = design,
     covariates = covariates, heteroscedastic = heteroscedastic,
-    widen_endpoints = widen_endpoints, widen_default = widen_default
+    widen_endpoints = widen_endpoints, widen_default = widen_default,
+    comparison = comparison
   )
 }
 
@@ -3169,7 +3313,10 @@ be_fit_models <- function(object, reference_col, reference_value,
                            subject = NULL, sequence = NULL, period = NULL,
                            design = NULL, covariates = NULL,
                            heteroscedastic = FALSE, widen_endpoints = NULL,
-                           widen_default = TRUE, lmer_cache = NULL) {
+                           widen_default = TRUE,
+                           comparison = c("pairwise", "all_arms"),
+                           lmer_cache = NULL) {
+  comparison <- .be_check_comparison(comparison)
   assert_numeric_between(alpha, lower = 0, upper = 1)
   checkmate::assert_flag(heteroscedastic)
   reg <- be_regulator(regulator)
@@ -3206,26 +3353,54 @@ be_fit_models <- function(object, reference_col, reference_value,
   ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   for (ep in ds$endpoints) {
-    ds_ep <- ds$data[!is.na(ds$data$PPTESTCD) & ds$data$PPTESTCD == ep, , drop = FALSE]
+    ds_ep <- ds$data[
+      !is.na(ds$data$PPTESTCD) & ds$data$PPTESTCD == ep, ,
+      drop = FALSE
+    ]
     .be_check_endpoint_estimable(ds_ep)
-    .be_check_endpoint_repeated(ds_ep, model_type, ep)
-    ep_repeated[[ep]] <- !.be_is_parallel(ds_ep)
-    fit <-
-      if (identical(model_type, "lmer")) {
-        .be_lmer_fit_cached(
-          ds_ep, scaling = reg$scaling != "none", lmer_cache = lmer_cache
+    ep_test_levels <- setdiff(
+      levels(droplevels(ds_ep$.trt)), ds$reference_value
+    )
+    fit_sets <-
+      if (identical(comparison, "pairwise") && length(ep_test_levels) > 1L) {
+        lapply(
+          ep_test_levels, .be_subset_pair,
+          ds_ep = ds_ep, reference_value = ds$reference_value,
+          multi_arm = TRUE
         )
+      } else if (nlevels(ds_ep$.trt) > length(ep_test_levels) + 1L) {
+        ds_ep$.trt <- .be_trt_factor(
+          ds_ep$.trt, ds$reference_value, drop = TRUE, contrasts = FALSE
+        )
+        list(ds_ep)
       } else {
-        be_fit_model_single(ds_ep, model_type, scaling = reg$scaling != "none")
+        list(ds_ep)
       }
-    ep_fda[[ep]] <- !is.null(fit$fda)
-    p <- .be_extract_param(fit, ds_ep, alpha, lmer_cache = lmer_cache)
-    p$endpoint <- ep
-    params[[length(params) + 1]] <- p
+    for (sub_ep in fit_sets) {
+      .be_check_endpoint_estimable(sub_ep)
+      .be_check_endpoint_repeated(sub_ep, model_type, ep)
+      ep_repeated[[ep]] <- ep_repeated[[ep]] || !.be_is_parallel(sub_ep)
+      fit <-
+        if (identical(model_type, "lmer")) {
+          .be_lmer_fit_cached(
+            sub_ep, scaling = reg$scaling != "none", lmer_cache = lmer_cache
+          )
+        } else {
+          be_fit_model_single(
+            sub_ep, model_type, scaling = reg$scaling != "none"
+          )
+        }
+      ep_fda[[ep]] <- ep_fda[[ep]] || !is.null(fit$fda)
+      p <- .be_extract_param(fit, sub_ep, alpha, lmer_cache = lmer_cache)
+      p$endpoint <- ep
+      params[[length(params) + 1]] <- p
+    }
   }
   tbl <- be_table(
-    do.call(rbind, params), reg, alpha, design = design$design, model_type = model_type,
-    widen_endpoints = widen_endpoints, widen_default = widen_default
+    do.call(rbind, params), reg, alpha,
+    design = design$design, model_type = model_type,
+    widen_endpoints = widen_endpoints, widen_default = widen_default,
+    comparison = comparison
   )
   caption <- .be_caption(
     reg, model_type, alpha, ds$columns$covariates,
@@ -3233,7 +3408,9 @@ be_fit_models <- function(object, reference_col, reference_value,
       ds$endpoints, reg, widen_endpoints, widen_default
     ),
     repeated = ep_repeated,
-    has_fda = ep_fda
+    has_fda = ep_fda,
+    comparison = comparison,
+    multi_arm = length(ds$test_levels) > 1L
   )
   .be_table_finish(tbl, ds, caption = caption)
 }
@@ -3308,11 +3485,13 @@ be_fit_models <- function(object, reference_col, reference_value,
 
 # The be_assess object from the table of be_fit_models() (or its equivalent)
 .be_assess_object <- function(tbl, alpha) {
+  comp <-
+    if ("comparison" %in% names(tbl)) tbl$comparison[1] else NA_character_
   structure(
     tbl,
     class = c("be_assess", class(tbl)),
     regulator = tbl$regulator[1], model_type = tbl$model_type[1],
-    design = tbl$design[1], alpha = alpha
+    design = tbl$design[1], alpha = alpha, comparison = comp
   )
 }
 
@@ -3395,7 +3574,8 @@ be_fit_models <- function(object, reference_col, reference_value,
 .be_caption <- function(reg, model_type, alpha, covariates = character(),
                         n_boot = NA_integer_, endpoint_rules = NULL,
                         repeated = FALSE, has_fda = FALSE,
-                        n_surviving = NULL) {
+                        n_surviving = NULL, comparison = NULL,
+                        multi_arm = FALSE) {
   ci <- sprintf("%g%% CI", 100 * (1 - alpha))
   lmer_desc <- paste(
     "a mixed-effects model",
@@ -3547,13 +3727,28 @@ be_fit_models <- function(object, reference_col, reference_value,
         }
       )
     }
+  comparison_text <-
+    if (!isTRUE(multi_arm) || is.null(comparison) || is.na(comparison)) {
+      ""
+    } else if (identical(comparison, "pairwise")) {
+      paste(
+        " Each test-versus-reference comparison was fit on the data of",
+        "those two arms only, excluding other treatment arms",
+        "(ICH M13A section 2.2.3)."
+      )
+    } else {
+      " All treatment arms were fit together in a single model."
+    }
   title <-
     if (reg$decision) {
       sprintf("%s bioequivalence assessment (%s).", reg$name, ci)
     } else {
       sprintf("Descriptive treatment comparison (%s).", ci)
     }
-  sprintf("%s %s %s%s%s", title, point, decision, within, covariate_text)
+  sprintf(
+    "%s %s %s%s%s%s",
+    title, point, decision, within, covariate_text, comparison_text
+  )
 }
 
 # The decision sentences of an expanding-limits framework, naming the endpoints
@@ -3670,6 +3865,19 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' judges the Cmax group by its point estimate unless an endpoint is named in
 #' `widen_endpoints`.
 #'
+#' In multi-arm studies (more than two treatment arms), `comparison =
+#' "pairwise"` (the default) analyzes each test-versus-reference comparison on
+#' the data of those two arms only, excluding other treatment arms, as
+#' recommended by ICH M13A (2024, section 2.2.3) and the EMA bioequivalence
+#' guideline (CPMP/EWP/QWP/1401/98 Rev. 1).  Every reported quantity for a
+#' comparison (`gm_*` for both arms, `gmr_percent`, confidence interval,
+#' degrees of freedom, and any residual or within-subject variance used by the
+#' decision) comes from that two-arm fit.  `comparison = "all_arms"` fits a
+#' single model across all arms for every model type (including fixed-effects
+#' ANOVA).  Two-arm studies give identical estimates under both options.
+#' Sparse bootstraps have no joint multi-arm model, so only `"pairwise"` is
+#' supported for `PKNCAresults_sparse_bootstrap`.
+#'
 #' For the results of a sparse bootstrap (Shen and Machado 2017; see
 #' [sparse_bootstrap()]), there is one estimate per treatment, from the sparse
 #' data, rather than one per subject.  The ratio of the test and reference
@@ -3687,6 +3895,13 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' surviving replicate count out of `n_boot`.
 #'
 #' @references
+#' International Council for Harmonisation.  ICH M13A: Bioequivalence for
+#' immediate-release solid oral dosage forms.  Step 4, 23 July 2024, section
+#' 2.2.3.
+#'
+#' European Medicines Agency.  Guideline on the investigation of
+#' bioequivalence.  CPMP/EWP/QWP/1401/98 Rev. 1/Corr**, 2010.
+#'
 #' Shen M, Machado SG.  Bioequivalence evaluation of sparse sampling
 #' pharmacokinetics data using bootstrap resampling method.  Journal of
 #' Biopharmaceutical Statistics.  2017;27(2):257-264.
@@ -3759,6 +3974,14 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   replicates stop with `pknca_error_be_bootstrap_too_few_replicates`.  For
 #'   inputs that are not a sparse bootstrap, any value stops with
 #'   `pknca_error_be_min_replicates_not_bootstrap`.
+#' @param comparison How multi-arm studies (more than two treatment arms) are
+#'   analyzed: `"pairwise"` (the default) subsets each endpoint to the
+#'   reference and one test arm per comparison, excluding other arms per ICH
+#'   M13A section 2.2.3 and the EMA bioequivalence guideline
+#'   (CPMP/EWP/QWP/1401/98 Rev. 1); `"all_arms"` fits a single model over all
+#'   arms for every model type.  Any other value stops with
+#'   `pknca_error_be_comparison_invalid`.  For sparse bootstraps, `"all_arms"`
+#'   stops with `pknca_error_be_bootstrap_argument`.
 #' @returns An object of class `be_assess` (a data.frame), ordered by endpoint
 #'   (in the order requested) then by test formulation (reference-first), with
 #'   one row per endpoint and test formulation and the columns `endpoint`,
@@ -3778,7 +4001,8 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   for complete balanced data, while parallel designs keep the subject-free
 #'   `lm` fit), `gmr_percent`, `ci_lower`, `ci_upper`,
 #'   `cvwr_percent`, `cvwt_percent`, `swr`, `rule`, `limit_lower`,
-#'   `limit_upper`, `criterion`, `regulator`, `model_type`, and `pass`.  `rule`
+#'   `limit_upper`, `criterion`, `regulator`, `model_type`, `comparison`, and
+#'   `pass`.  `rule`
 #'   names the criterion the row's decision used: `"ABE"` (the confidence
 #'   interval within 80.00-125.00%), `"ABEL"` (the confidence interval within
 #'   widened limits), `"PE"` (the point estimate alone within 80.00-125.00%),
@@ -3818,26 +4042,33 @@ be_assess <- function(object, ...) {
 #' @rdname be_assess
 #' @export
 be_assess.default <- function(object, reference_col, reference_value,
-                              endpoints = c("cmax", "aucinf.obs", "aucinf.pred", "auclast"),
-                              regulator = "ABE", model_type = NULL, alpha = 0.10,
-                              subject = NULL, sequence = NULL, period = NULL, design = NULL,
-                              covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
-                              widen_default = TRUE, min_replicates = NULL, ...) {
+                              endpoints = c(
+                                "cmax", "aucinf.obs", "aucinf.pred", "auclast"
+                              ),
+                              regulator = "ABE", model_type = NULL,
+                              alpha = 0.10, subject = NULL, sequence = NULL,
+                              period = NULL, design = NULL, covariates = NULL,
+                              heteroscedastic = FALSE, widen_endpoints = NULL,
+                              widen_default = TRUE, min_replicates = NULL,
+                              comparison = c("pairwise", "all_arms"), ...) {
   .be_assert_no_min_replicates(min_replicates)
+  comparison <- .be_check_comparison(comparison)
   dots <- list(...)
   out <- .be_fit_models(
     object, reference_col = reference_col, reference_value = reference_value,
-    endpoints = endpoints, regulator = regulator, model_type = model_type, alpha = alpha,
-    subject = subject, sequence = sequence, period = period, design = design,
-    covariates = covariates, heteroscedastic = heteroscedastic, widen_endpoints = widen_endpoints,
-    widen_default = widen_default, lmer_cache = dots[[".lmer_cache"]]
+    endpoints = endpoints, regulator = regulator, model_type = model_type,
+    alpha = alpha, subject = subject, sequence = sequence, period = period,
+    design = design, covariates = covariates,
+    heteroscedastic = heteroscedastic, widen_endpoints = widen_endpoints,
+    widen_default = widen_default, comparison = comparison,
+    lmer_cache = dots[[".lmer_cache"]]
   )
   .be_assess_object(out, alpha)
 }
 
 #' @export
 as.data.frame.be_assess <- function(x, ...) {
-  for (a in c("regulator", "model_type", "design", "alpha")) {
+  for (a in c("regulator", "model_type", "design", "alpha", "comparison")) {
     attr(x, a) <- NULL
   }
   class(x) <- "data.frame"
@@ -3871,7 +4102,14 @@ print.be_assess <- function(x, ...) {
       paste0("Bioequivalence assessment: ", attr(x, "regulator"), " (model_type %s, %g%% CI)\n")
     }
   cat(sprintf(header, attr(x, "model_type"), (1 - attr(x, "alpha")) * 100))
-  cat(sprintf("Design: %s\n\n", attr(x, "design")))
+  comp <- attr(x, "comparison")
+  comp_str <-
+    if (!is.null(comp) && !is.na(comp)) {
+      sprintf(", comparison: %s", comp)
+    } else {
+      ""
+    }
+  cat(sprintf("Design: %s%s\n\n", attr(x, "design"), comp_str))
   print.data.frame(format(x), row.names = FALSE, ...)
   if (!is.null(attr(x, "caption"))) {
     cat(paste0("\nCaption: ", attr(x, "caption"), "\n"), fill = TRUE)
@@ -3887,12 +4125,29 @@ summary.be_assess <- function(object, ...) {
   out$gmr_percent <- round(out$gmr_percent, 2)
   out$ci_lower <- round(out$ci_lower, 2)
   out$ci_upper <- round(out$ci_upper, 2)
+  comp <- attr(object, "comparison")
+  comp_str <-
+    if (!is.null(comp) && !is.na(comp)) {
+      sprintf(", comparison %s", comp)
+    } else {
+      ""
+    }
   caption <- sprintf(
-    "%s assessment (model_type %s, %g%% CI); %s",
-    attr(object, "regulator"), attr(object, "model_type"), (1 - attr(object, "alpha")) * 100,
-    if ("pass" %in% names(out)) "pass = bioequivalent." else "no regulatory decision was applied."
+    "%s assessment (model_type %s%s, %g%% CI); %s",
+    attr(object, "regulator"), attr(object, "model_type"), comp_str,
+    (1 - attr(object, "alpha")) * 100,
+    if ("pass" %in% names(out)) {
+      "pass = bioequivalent."
+    } else {
+      "no regulatory decision was applied."
+    }
   )
-  structure(out, class = c("summary_be_assess", "data.frame"), caption = caption)
+  structure(
+    out,
+    class = c("summary_be_assess", "data.frame"),
+    caption = caption,
+    comparison = comp
+  )
 }
 
 #' @export
@@ -3953,12 +4208,16 @@ print.summary_be_assess <- function(x, ...) {
 #'            endpoints = "auclast", regulators = c("EMA", "HC", "GCC", "FDA"))
 #' @export
 be_compare <- function(object, reference_col, reference_value,
-                       endpoints = c("cmax", "aucinf.obs", "aucinf.pred", "auclast"),
+                       endpoints = c(
+                         "cmax", "aucinf.obs", "aucinf.pred", "auclast"
+                       ),
                        regulators = c("ABE", "EMA", "HC", "GCC", "FDA"),
                        model_type = NULL, alpha = 0.10,
-                       subject = NULL, sequence = NULL, period = NULL, design = NULL,
-                       covariates = NULL, heteroscedastic = FALSE, widen_endpoints = NULL,
-                       widen_default = TRUE, min_replicates = NULL) {
+                       subject = NULL, sequence = NULL, period = NULL,
+                       design = NULL, covariates = NULL,
+                       heteroscedastic = FALSE, widen_endpoints = NULL,
+                       widen_default = TRUE, min_replicates = NULL,
+                       comparison = c("pairwise", "all_arms")) {
   # Input errors are raised here, once; inside the per-framework loop below they
   # would be reported as every framework being skipped.  The choices come from
   # be_regulator() and be_fit_model_single() so there is one list of each.
@@ -3967,7 +4226,9 @@ be_compare <- function(object, reference_col, reference_value,
   checkmate::assert_choice(model_type, choices = eval(formals(be_fit_model_single)$model_type), null.ok = TRUE)
   assert_numeric_between(alpha, lower = 0, upper = 1)
   checkmate::assert_flag(heteroscedastic)
+  comparison <- .be_check_comparison(comparison)
   if (inherits(object, "PKNCAresults_sparse_bootstrap")) {
+    .be_check_bootstrap_comparison(comparison)
     sparse_bootstrap_min_replicates(
       min_replicates,
       as_PKNCAconc(object)$bootstrap$n_boot
@@ -4007,6 +4268,7 @@ be_compare <- function(object, reference_col, reference_value,
           widen_endpoints = if (abel) widen_endpoints,
           widen_default = if (abel) widen_default else TRUE,
           min_replicates = min_replicates,
+          comparison = comparison,
           .lmer_cache = lmer_cache
         ),
         silent = TRUE
@@ -4042,13 +4304,13 @@ be_compare <- function(object, reference_col, reference_value,
   structure(
     out,
     class = c("be_compare", "data.frame"),
-    regulators = names(results), alpha = alpha
+    regulators = names(results), alpha = alpha, comparison = comparison
   )
 }
 
 #' @export
 as.data.frame.be_compare <- function(x, ...) {
-  for (a in c("regulators", "alpha")) {
+  for (a in c("regulators", "alpha", "comparison")) {
     attr(x, a) <- NULL
   }
   class(x) <- "data.frame"
@@ -4057,9 +4319,17 @@ as.data.frame.be_compare <- function(x, ...) {
 
 #' @export
 print.be_compare <- function(x, ...) {
+  comp <- attr(x, "comparison")
+  comp_str <-
+    if (!is.null(comp) && !is.na(comp)) {
+      sprintf(", comparison: %s", comp)
+    } else {
+      ""
+    }
   cat(sprintf(
-    "Bioequivalence comparison across %s (%g%% CI)\n\n",
-    paste(attr(x, "regulators"), collapse = ", "), (1 - attr(x, "alpha")) * 100
+    "Bioequivalence comparison across %s (%g%% CI%s)\n\n",
+    paste(attr(x, "regulators"), collapse = ", "),
+    (1 - attr(x, "alpha")) * 100, comp_str
   ))
   d <- as.data.frame(x)
   show <- c(
@@ -4096,10 +4366,18 @@ summary.be_compare <- function(object, ...) {
   # Order regulators as supplied.
   reg_order <- intersect(attr(object, "regulators"), names(grid))
   grid <- grid[, c("endpoint", reg_order), drop = FALSE]
+  comp <- attr(object, "comparison")
+  caption <-
+    if (!is.null(comp) && !is.na(comp)) {
+      sprintf("Pass/fail by endpoint and regulator (comparison: %s).", comp)
+    } else {
+      "Pass/fail by endpoint and regulator."
+    }
   structure(
     grid,
     class = c("summary_be_compare", "data.frame"),
-    caption = "Pass/fail by endpoint and regulator."
+    caption = caption,
+    comparison = comp
   )
 }
 

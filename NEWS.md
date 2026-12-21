@@ -8,6 +8,23 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Multi-arm bioequivalence assessments (`be_assess()`, `be_compare()`, and
+  `be_fit_models()` on studies with more than two treatment arms) now analyze
+  each test-versus-reference comparison pairwise by default
+  (`comparison = "pairwise"`), excluding data from treatment arms not involved
+  in that comparison, following ICH M13A (2024, section 2.2.3) and the EMA
+  bioequivalence guideline (CPMP/EWP/QWP/1401/98 Rev. 1).  Every reported
+  quantity for a comparison (`gm_*`, `gmr_percent`, confidence interval,
+  degrees of freedom, and any residual or within-subject variance used by the
+  decision) comes from that two-arm fit across all model types (`"anova"`,
+  `"lmer"`, `"nlme"`, `"gls"`, and `"isc"`).  Pass `comparison = "all_arms"`
+  to fit a single model over all arms (the prior mixed-model behavior, now
+  also applied consistently to fixed-effects ANOVA).  Two-arm studies are
+  unaffected.  The choice is recorded in a new `comparison` column and
+  attribute (and shown in `print()` and `summary()`), and invalid values signal
+  `pknca_error_be_comparison_invalid`.  For sparse bootstraps,
+  `comparison = "all_arms"` signals `pknca_error_be_bootstrap_argument`.
+
 * `pk.tss.stepwise.linear()` (and `pk.tss()` with the stepwise-linear method)
   without `subject` now tests the slope with the t interval on the residual
   degrees of freedom instead of the z interval 0.12.1 used, so steady state is

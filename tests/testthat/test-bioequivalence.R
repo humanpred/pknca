@@ -520,9 +520,14 @@ test_that("descriptive mode returns the ABE estimates with no decision columns",
   desc <- be_assess(d, "form", "R", "auclast", regulator = "descriptive")
   expect_identical(
     names(desc),
-    c("endpoint", "test", "n", "design", "units", "gm_reference", "gm_reference_lower",
-      "gm_reference_upper", "gm_test", "gm_test_lower", "gm_test_upper", "gmr_percent",
-      "ci_lower", "ci_upper", "cvwr_percent", "cvwt_percent", "swr", "regulator", "model_type")
+    c(
+      "endpoint", "test", "n", "design", "units",
+      "gm_reference", "gm_reference_lower", "gm_reference_upper",
+      "gm_test", "gm_test_lower", "gm_test_upper",
+      "gmr_percent", "ci_lower", "ci_upper",
+      "cvwr_percent", "cvwt_percent", "swr",
+      "regulator", "model_type", "comparison"
+    )
   )
   shared <- setdiff(names(desc), "regulator")
   expect_equal(as.data.frame(desc)[shared], as.data.frame(abe)[shared])
@@ -746,7 +751,35 @@ test_that("heteroscedastic nlme fits several test levels in a non-replicated cro
   res <- be_assess(d, "treatment", "R", "auclast", heteroscedastic = TRUE)
   expect_identical(res$test, c("T1", "T2"))
   expect_identical(res$model_type, c("nlme", "nlme"))
+  expect_identical(res$comparison, c("pairwise", "pairwise"))
   expect_identical(res$n, c(18L, 18L))
+  # Pairwise default matches separate two-arm nlme fits.
+  for (tl in c("T1", "T2")) {
+    dp <- d[d$treatment %in% c("R", tl), , drop = FALSE]
+    dp$treatment <- factor(dp$treatment, levels = c("R", tl))
+    dp$period <- factor(dp$period)
+    dp$sequence <- factor(dp$sequence)
+    fit_p <- nlme::lme(
+      log(PPORRES) ~ sequence + period + treatment, random = ~ 1 | subject,
+      weights = nlme::varIdent(form = ~ 1 | treatment), data = dp,
+      control = nlme::lmeControl(opt = "optim")
+    )
+    emm_p <- emmeans::emmeans(fit_p, ~treatment, data = dp)
+    ctr_p <- as.data.frame(summary(
+      emmeans::contrast(emm_p, "trt.vs.ctrl1", adjust = "none"),
+      infer = TRUE, level = 0.9
+    ))
+    row <- res[res$test == tl, , drop = FALSE]
+    expect_equal(row$gmr_percent, 100 * exp(ctr_p$estimate), tolerance = 1e-6)
+    expect_equal(row$ci_lower, 100 * exp(ctr_p$lower.CL), tolerance = 1e-6)
+    expect_equal(row$ci_upper, 100 * exp(ctr_p$upper.CL), tolerance = 1e-6)
+  }
+  # comparison = "all_arms" matches the single three-arm nlme fit.
+  res_all <- be_assess(
+    d, "treatment", "R", "auclast",
+    heteroscedastic = TRUE, comparison = "all_arms"
+  )
+  expect_identical(res_all$comparison, c("all_arms", "all_arms"))
   d$treatment <- factor(d$treatment, levels = c("R", "T1", "T2"))
   d$period <- factor(d$period)
   fit <- nlme::lme(
@@ -756,11 +789,12 @@ test_that("heteroscedastic nlme fits several test levels in a non-replicated cro
   )
   emm <- emmeans::emmeans(fit, ~treatment, data = d)
   ctr <- as.data.frame(summary(
-    emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"), infer = TRUE, level = 0.9
+    emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"),
+    infer = TRUE, level = 0.9
   ))
-  expect_equal(res$gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-6)
-  expect_equal(res$ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-6)
-  expect_equal(res$ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-6)
+  expect_equal(res_all$gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-6)
+  expect_equal(res_all$ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-6)
+  expect_equal(res_all$ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-6)
 })
 
 test_that("heteroscedastic nlme keeps the full-replicate requirement only when scaling", {
@@ -866,13 +900,44 @@ test_that("the heteroscedastic parallel design uses gls with a Welch-type interv
 test_that("gls with a covariate matches a direct gls fit", {
   skip_if_not_installed("emmeans")
   d <- generate_be_parallel()
-  res <- be_assess(d, "treatment", "R", "auclast", heteroscedastic = TRUE,
-                   covariates = "WT", regulator = "descriptive")
-  d$treatment <- factor(d$treatment, levels = c("R", "T1", "T2"))
-  fit <- nlme::gls(log(PPORRES) ~ treatment + WT, weights = nlme::varIdent(form = ~ 1 | treatment), data = d)
-  cf <- stats::coef(fit)
-  expect_equal(res$gmr_percent, unname(100 * exp(cf[c("treatmentT1", "treatmentT2")])), tolerance = 1e-6)
+  res <- be_assess(
+    d, "treatment", "R", "auclast", heteroscedastic = TRUE,
+    covariates = "WT", regulator = "descriptive"
+  )
+  expect_identical(res$comparison, c("pairwise", "pairwise"))
+  for (tl in c("T1", "T2")) {
+    dp <- d[d$treatment %in% c("R", tl), , drop = FALSE]
+    dp$treatment <- factor(dp$treatment, levels = c("R", tl))
+    fit_p <- nlme::gls(
+      log(PPORRES) ~ treatment + WT,
+      weights = nlme::varIdent(form = ~ 1 | treatment),
+      data = dp
+    )
+    cf_p <- stats::coef(fit_p)
+    expect_equal(
+      res$gmr_percent[res$test == tl],
+      unname(100 * exp(cf_p[paste0("treatment", tl)])),
+      tolerance = 1e-6
+    )
+  }
   expect_false("pass" %in% names(res))
+  res_all <- be_assess(
+    d, "treatment", "R", "auclast", heteroscedastic = TRUE,
+    covariates = "WT", regulator = "descriptive", comparison = "all_arms"
+  )
+  expect_identical(res_all$comparison, c("all_arms", "all_arms"))
+  d$treatment <- factor(d$treatment, levels = c("R", "T1", "T2"))
+  fit <- nlme::gls(
+    log(PPORRES) ~ treatment + WT,
+    weights = nlme::varIdent(form = ~ 1 | treatment),
+    data = d
+  )
+  cf <- stats::coef(fit)
+  expect_equal(
+    res_all$gmr_percent,
+    unname(100 * exp(cf[c("treatmentT1", "treatmentT2")])),
+    tolerance = 1e-6
+  )
 })
 
 test_that("a test level whose name is inside another level name gets its own contrast", {
@@ -1269,6 +1334,13 @@ test_that("a covariate aliased with treatment in only one reference-test pair is
     regexp = "when comparing test 'T1' with reference 'R'",
     class = "pknca_error_be_covariate_aliased"
   )
+  # All-arms model is estimable because T2 shares sites with R and T1.
+  res_all <- be_assess(
+    d, "treatment", "R", "auclast",
+    covariates = "SITE", comparison = "all_arms"
+  )
+  expect_identical(res_all$test, c("T1", "T2"))
+  expect_true(all(is.finite(res_all$gmr_percent)))
 })
 
 test_that("be_compare raises input errors directly instead of skipping every framework", {
@@ -1296,6 +1368,15 @@ test_that("be_compare raises input errors directly instead of skipping every fra
     expect_error(
       be_compare(d, "treatment", "Z", "auclast", regulators = regs),
       class = "pknca_error_be_dataset_ref_not_found"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      be_compare(
+        d, "treatment", "R", "auclast",
+        regulators = regs, comparison = "bad"
+      ),
+      class = "pknca_error_be_comparison_invalid"
     )
   )
 })

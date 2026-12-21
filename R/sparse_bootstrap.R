@@ -495,15 +495,19 @@ sparse_bootstrap_min_replicates <- function(min_replicates, n_boot) {
 #' @describeIn be_assess Bioequivalence from the percentile intervals of a
 #'   sparse bootstrap (Shen and Machado 2017)
 #' @export
-be_assess.PKNCAresults_sparse_bootstrap <- function(object, reference_col, reference_value,
-                                                    endpoints = c("cmax", "aucinf.obs", "aucinf.pred", "auclast"),
-                                                    regulator = "ABE", model_type = NULL, alpha = 0.10,
-                                                    subject = NULL, sequence = NULL, period = NULL, design = NULL,
-                                                    covariates = NULL, heteroscedastic = FALSE,
-                                                    widen_endpoints = NULL,
-                                                    widen_default = TRUE,
-                                                    min_replicates = NULL,
-                                                    ...) {
+be_assess.PKNCAresults_sparse_bootstrap <- function(
+    object, reference_col, reference_value,
+    endpoints = c("cmax", "aucinf.obs", "aucinf.pred", "auclast"),
+    regulator = "ABE", model_type = NULL, alpha = 0.10,
+    subject = NULL, sequence = NULL, period = NULL, design = NULL,
+    covariates = NULL, heteroscedastic = FALSE,
+    widen_endpoints = NULL,
+    widen_default = TRUE,
+    min_replicates = NULL,
+    comparison = c("pairwise", "all_arms"),
+    ...) {
+  comparison <- .be_check_comparison(comparison)
+  .be_check_bootstrap_comparison(comparison)
   assert_numeric_between(alpha, lower = 0, upper = 1)
   n_boot <- as_PKNCAconc(object)$bootstrap$n_boot
   n_min <- sparse_bootstrap_min_replicates(min_replicates, n_boot)
@@ -605,7 +609,10 @@ be_assess.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refer
         )
     }
   }
-  tbl <- be_table(do.call(rbind, params), reg, alpha, design = ds$design, model_type = "bootstrap")
+  tbl <- be_table(
+    do.call(rbind, params), reg, alpha,
+    design = ds$design, model_type = "bootstrap", comparison = comparison
+  )
   tbl <-
     .be_table_finish(
       tbl, ds,
