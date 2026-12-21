@@ -922,17 +922,19 @@ analysis that relied on the generated intervals:
 ## New features
 
 * `be_within_var()` gained `comparison = c("pairwise", "all_arms")` (matching
-  `be_assess()`) and supports studies with more than one test formulation.
-  With multiple test arms, outputs are named and ordered by the sorted test
-  levels: under the default `"pairwise"`, each test arm is analyzed with the
-  reference only (including derived sequences for `model_type = "isc"` with
-  `sequence = NULL`, and per-pair replication checks for
-  `model_type = "nlme"`), and both the reference quantities (`swR`, `s2wR`,
-  `cvwr_percent`, `df_wR`) and test-arm quantities (`swT`, `s2wT`,
+  `be_assess()`) and supports studies with more than one test formulation; the
+  returned `be_within_var` object records the choice in a `comparison`
+  element.  With multiple test arms, outputs are named and ordered by the
+  sorted test levels: under the default `"pairwise"`, each test arm is
+  analyzed with the reference only (including derived sequences for
+  `model_type = "isc"` with `sequence = NULL`, and per-pair replication checks
+  for `model_type = "nlme"`), and both the reference quantities (`swR`,
+  `s2wR`, `cvwr_percent`, `df_wR`) and test-arm quantities (`swT`, `s2wT`,
   `cvwt_percent`, `df_wT`, `sw_ratio`, and `sw_ratio_ci_upper`) are named
   vectors; under `"all_arms"`, the reference quantities remain scalars from
-  the joint model while the test-arm quantities are named vectors.  Two-arm
-  studies are unchanged in shape and value under either setting.
+  the joint model while the test-arm quantities are named vectors.  For
+  two-arm studies, every existing element is unchanged in shape and value
+  under either setting.
 
 * `add.interval.col()` gained a `by_route` argument to supply route-specific
   `formalsmap` and `depends` overrides keyed by route class from
