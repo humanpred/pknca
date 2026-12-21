@@ -718,6 +718,106 @@ test_that("select_minimal_grouping_cols", {
   expect_equal(result, data["d"])
 })
 
+test_that("select_minimal_grouping_cols distinguishes colliding underscore tuples and degenerate inputs", {
+  # Colliding unit tuples in strata_cols stay distinct groups
+  df_strata <- data.frame(
+    group = c("G1", "G2"),
+    concu = c("a", "a_b"),
+    amountu = c("b_c", "c")
+  )
+  expect_equal(
+    select_minimal_grouping_cols(df_strata, c("concu", "amountu")),
+    df_strata
+  )
+
+  # Colliding group tuples in candidate grouping columns stay distinct
+  df_comb <- data.frame(
+    g1 = c("a", "a", "a_b", "a_b"),
+    g2 = c("b_c", "x", "c", "x"),
+    concu = c("ng/mL", "mg/L", "ug/mL", "pg/mL")
+  )
+  expect_equal(
+    select_minimal_grouping_cols(df_comb, "concu"),
+    df_comb
+  )
+
+  # Missing values do not collide with literal "NA"
+  df_na_literal <- data.frame(
+    group = c("G1", "G2"),
+    concu = c(NA_character_, "NA")
+  )
+  expect_equal(
+    select_minimal_grouping_cols(df_na_literal, "concu"),
+    df_na_literal
+  )
+
+  # Degenerate inputs: empty, single-row, and all-NA strata
+  df_empty <- df_strata[0, , drop = FALSE]
+  expect_equal(
+    select_minimal_grouping_cols(df_empty, c("concu", "amountu")),
+    df_empty[c("concu", "amountu")]
+  )
+  df_single <- df_strata[1, , drop = FALSE]
+  expect_equal(
+    select_minimal_grouping_cols(df_single, c("concu", "amountu")),
+    df_single[c("concu", "amountu")]
+  )
+  df_all_na <- data.frame(
+    group = c("G1", "G2"),
+    concu = c(NA_character_, NA_character_)
+  )
+  expect_equal(
+    select_minimal_grouping_cols(df_all_na, "concu"),
+    df_all_na["concu"]
+  )
+
+  # End-to-end units table and pk.nca() with colliding unit tuples
+  d_conc <- data.frame(
+    group = rep(c("G1", "G2"), each = 3),
+    subject = rep(1:2, each = 3),
+    time = rep(c(0, 1, 2), 2),
+    conc = c(0, 2, 1, 0, 4, 2),
+    concu = rep(c("a", "a_b"), each = 3),
+    amountu = rep(c("b_c", "c"), each = 3)
+  )
+  o_conc <- PKNCAconc(
+    d_conc, conc ~ time | group + subject,
+    concu = "concu", amountu = "amountu", timeu = "hr"
+  )
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE, auclast = TRUE)
+  )
+  u_tbl <- pknca_units_table(o_data)
+  expect_true("group" %in% names(u_tbl))
+  u_cmax <- u_tbl[u_tbl$PPTESTCD == "cmax" & is.na(u_tbl$group_ref), ]
+  expect_equal(nrow(u_cmax), 2L)
+  expect_equal(u_cmax$PPORRESU[u_cmax$group == "G1"], "a")
+  expect_equal(u_cmax$PPORRESU[u_cmax$group == "G2"], "a_b")
+  u_ae <- u_tbl[u_tbl$PPTESTCD == "ae" & is.na(u_tbl$group_ref), ]
+  expect_equal(u_ae$PPORRESU[u_ae$group == "G1"], "b_c")
+  expect_equal(u_ae$PPORRESU[u_ae$group == "G2"], "c")
+
+  res_df <- as.data.frame(pk.nca(o_data))
+  expect_equal(nrow(res_df), 4L)
+  expect_equal(
+    res_df$PPORRESU[res_df$group == "G1" & res_df$PPTESTCD == "cmax"],
+    "a"
+  )
+  expect_equal(
+    res_df$PPORRESU[res_df$group == "G2" & res_df$PPTESTCD == "cmax"],
+    "a_b"
+  )
+  expect_equal(
+    res_df$PPORRESU[res_df$group == "G1" & res_df$PPTESTCD == "auclast"],
+    "hr*a"
+  )
+  expect_equal(
+    res_df$PPORRESU[res_df$group == "G2" & res_df$PPTESTCD == "auclast"],
+    "hr*a_b"
+  )
+})
+
 test_that("A preferred unit equal to the original unit needs no conversion (and no units package)", {
   # Only preferred units that differ from the original ones become conversions,
   # so when none differ there is no conversion at all.

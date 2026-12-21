@@ -458,6 +458,134 @@ test_that("Sparse date-time data take one reference per group", {
   expect_equal(converted(o_data_no_dose)$time_reference$time_reference_type, c("first_conc", "first_conc"))
 })
 
+test_that("Sparse date-time data with subject in formula take one reference per group", {
+  t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
+  # Serial-sacrifice design: one sample per animal, no dose times
+  d_sparse <- data.frame(
+    treatment = rep(c("A", "B"), each = 3),
+    id = 1:6,
+    time = t0 + c(0, 1, 2, 2, 3, 4) * 3600,
+    conc = c(0, 4, 2, 0, 8, 4)
+  )
+  o_conc_formula <- PKNCAconc(
+    d_sparse, conc ~ time | treatment + id, sparse = TRUE
+  )
+  o_conc_arg <- PKNCAconc(
+    d_sparse, conc ~ time | treatment, subject = "id", sparse = TRUE
+  )
+  expect_identical(
+    pknca_datetime_ref_groups(o_conc_formula, NA, has_dose_time = FALSE),
+    "treatment"
+  )
+  expect_identical(
+    pknca_datetime_ref_groups(o_conc_formula, NA, has_dose_time = FALSE),
+    pknca_datetime_ref_groups(o_conc_arg, NA, has_dose_time = FALSE)
+  )
+
+  intervals <- data.frame(start = 0, end = 2, auclast = TRUE, cmax = TRUE)
+  o_data_formula <- PKNCAdata(o_conc_formula, intervals = intervals)
+  o_data_arg <- PKNCAdata(o_conc_arg, intervals = intervals)
+
+  conv_formula <- converted(o_data_formula)
+  expect_equal(conv_formula$conc$data_sparse$time, c(0, 1, 2, 0, 1, 2))
+  expect_equal(
+    conv_formula$time_reference,
+    data.frame(
+      treatment = c("A", "B"),
+      time_reference = t0 + c(0, 2) * 3600,
+      time_reference_type = c("first_conc", "first_conc")
+    )
+  )
+
+  # Linear trapezoidal AUClast by hand:
+  # A: 0.5 * (0 + 4) * 1 + 0.5 * (4 + 2) * 1 = 5
+  # B: 0.5 * (0 + 8) * 1 + 0.5 * (8 + 4) * 1 = 10
+  res_formula <- as.data.frame(suppressMessages(pk.nca(o_data_formula)))
+  res_arg <- as.data.frame(suppressMessages(pk.nca(o_data_arg)))
+  expect_equal(
+    res_formula$PPORRES[res_formula$treatment == "A" & res_formula$PPTESTCD == "auclast"],
+    5
+  )
+  expect_equal(
+    res_formula$PPORRES[res_formula$treatment == "B" & res_formula$PPTESTCD == "auclast"],
+    10
+  )
+  expect_equal(
+    res_formula$PPORRES[res_formula$treatment == "A" & res_formula$PPTESTCD == "cmax"],
+    4
+  )
+  expect_equal(
+    res_formula$PPORRES[res_formula$treatment == "B" & res_formula$PPTESTCD == "cmax"],
+    8
+  )
+  expect_equal(res_formula, res_arg)
+
+  # Subject as the only grouping column in the formula
+  d_only_id <- d_sparse[d_sparse$treatment == "A", c("id", "time", "conc")]
+  o_conc_id <- PKNCAconc(d_only_id, conc ~ time | id, sparse = TRUE)
+  expect_identical(
+    pknca_datetime_ref_groups(o_conc_id, NA, has_dose_time = FALSE),
+    character(0)
+  )
+  o_data_id <- PKNCAdata(o_conc_id, intervals = intervals)
+  expect_equal(converted(o_data_id)$conc$data_sparse$time, c(0, 1, 2))
+  res_id <- as.data.frame(suppressMessages(pk.nca(o_data_id)))
+  expect_equal(res_id$PPORRES[res_id$PPTESTCD == "auclast"], 5)
+
+  # With dose times and subject in both formulas, subject is dropped so the
+  # group shares one reference and dose mismatches across animals are detected
+  d_dose_same <- data.frame(
+    treatment = rep(c("A", "B"), each = 3),
+    id = 1:6,
+    time = t0 + rep(c(0, 2), each = 3) * 3600,
+    dose = 10
+  )
+  o_dose_same <- PKNCAdose(d_dose_same, dose ~ time | treatment + id)
+  expect_identical(
+    pknca_datetime_ref_groups(o_conc_formula, o_dose_same, has_dose_time = TRUE),
+    "treatment"
+  )
+  o_data_dose <- PKNCAdata(o_conc_formula, o_dose_same, intervals = intervals)
+  expect_equal(
+    converted(o_data_dose)$time_reference,
+    data.frame(
+      treatment = c("A", "B"),
+      time_reference = t0 + c(0, 2) * 3600,
+      time_reference_type = c("first_dose", "first_dose")
+    )
+  )
+  d_dose_mismatch <- d_dose_same
+  d_dose_mismatch$time[2] <- t0 + 1800
+  o_data_mismatch <- PKNCAdata(
+    o_conc_formula,
+    PKNCAdose(d_dose_mismatch, dose ~ time | treatment + id),
+    intervals = intervals
+  )
+  expect_error(
+    pk.nca(o_data_mismatch),
+    class = "pknca_error_sparse_dose_mismatch"
+  )
+
+  # Degenerate single-point sparse group with subject in formula
+  d_single <- d_sparse[1, , drop = FALSE]
+  o_conc_single <- PKNCAconc(
+    d_single, conc ~ time | treatment + id, sparse = TRUE
+  )
+  o_data_single <- PKNCAdata(
+    o_conc_single,
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  )
+  expect_equal(converted(o_data_single)$conc$data_sparse$time, 0)
+  expect_equal(
+    converted(o_data_single)$time_reference,
+    data.frame(
+      treatment = "A",
+      time_reference = t0,
+      time_reference_type = "first_conc"
+    )
+  )
+})
+
 test_that("Ungrouped date-time data use the single first dose", {
   t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
   o_data <-

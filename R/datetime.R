@@ -793,12 +793,24 @@ pknca_datetime_time_unit <- function(o_conc) {
 #' @returns A character vector of column names
 #' @keywords Internal
 #' @noRd
-pknca_datetime_ref_groups <- function(o_conc, o_dose, has_dose_time, check_subject = TRUE) {
-  subject_col <- if (is_sparse_pk(o_conc)) character() else o_conc$columns$subject
+pknca_datetime_ref_groups <- function(o_conc, o_dose, has_dose_time,
+                                      check_subject = TRUE) {
+  is_sparse <- is_sparse_pk(o_conc)
+  subject_col <- if (is_sparse) character() else o_conc$columns$subject
+  drop_cols <-
+    if (is_sparse) {
+      unique(c(o_conc$columns$subject, conc_original_subject_col(o_conc)))
+    } else {
+      character()
+    }
   if (!has_dose_time) {
-    return(unique(c(o_conc$columns$groups$group_vars, subject_col)))
+    ref_groups <- unique(c(o_conc$columns$groups$group_vars, subject_col))
+    return(setdiff(ref_groups, drop_cols))
   }
-  conc_keys <- unique(c(unlist(o_conc$columns$groups), subject_col))
+  conc_keys <- setdiff(
+    unique(c(unlist(o_conc$columns$groups), subject_col)),
+    drop_cols
+  )
   ref_groups <- intersect(conc_keys, unlist(o_dose$columns$groups))
   if (check_subject && length(subject_col) == 1 && !(subject_col %in% ref_groups)) {
     rlang::abort(

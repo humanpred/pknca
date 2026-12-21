@@ -1782,7 +1782,7 @@ pknca_units_table_compose_single <- function(units, result) {
 
 # One text key per row of `data`, from its values in `cols`
 units_group_keys <- function(data, cols) {
-  do.call(paste, c(lapply(X = data[cols], FUN = as.character), sep = "\r"))
+  pknca_interval_group_key(data, cols)
 }
 
 # A metabolite ratio result that found no units row names a pair of groups the
@@ -1989,8 +1989,8 @@ select_minimal_grouping_cols <- function(df, strata_cols) {
   # If there is no strata_cols specified, simply return the original df
   if (length(strata_cols) == 0) return(df)
 
-  # Obtain the comb_vals values of the target column(s)
-  strata_vals <- do.call(paste, c(df[strata_cols], sep = "_"))
+  # Build collision-free keys for the target strata columns
+  strata_vals <- units_group_keys(df, strata_cols)
 
   # If the target column(s) only has one level, there are no relevant columns
   if (length(unique(strata_vals)) == 1) {
@@ -2012,7 +2012,7 @@ select_minimal_grouping_cols <- function(df, strata_cols) {
   for (n in seq_len(length(candidate_cols))) {
     all_candidate_combs <- utils::combn(candidate_cols, n, simplify = FALSE)
     for (comb in all_candidate_combs) {
-      comb_vals <- apply(df[, comb, drop = FALSE], 1, paste, collapse = "_")
+      comb_vals <- units_group_keys(df, comb)
       if (all(tapply(strata_vals, comb_vals, FUN = function(x) length(unique(x)) == 1))) {
         return(df[c(comb, strata_cols)])
       }

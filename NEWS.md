@@ -2319,6 +2319,20 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pknca_units_table()` on a `PKNCAdata` object (via
+  `select_minimal_grouping_cols()`) no longer collides unit tuples or grouping
+  tuples containing underscores (such as `("a", "b_c")` and `("a_b", "c")`);
+  distinct unit strata keep their grouping columns instead of dropping them and
+  failing the units join.
+
+* Sparse date-time `PKNCAconc` objects whose subject column appears in the
+  formula (such as `conc ~ time | treatment + id` with `sparse = TRUE`) now
+  drop the subject from `pknca_datetime_ref_groups()`, matching the
+  `subject =` argument form.  Without dose times, serial-sacrifice profiles
+  with one sample per animal now take the group's earliest sample as their time
+  reference rather than each animal's own sample (which collapsed all relative
+  times to 0 and made `auclast` `NA`).
+
 * `deg.fluc` now uses `cav.iv.last` (the back-extrapolated C0 basis) for
   intervals holding a single IV bolus dose via `by_route$iv_bolus`, matching
   the rest of the IV bolus parameter family; extravascular, infusion, and
