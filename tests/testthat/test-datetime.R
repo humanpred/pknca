@@ -978,15 +978,200 @@ test_that("pknca_difftime_to_unit refuses what it cannot convert", {
   expect_error(pknca_difftime_to_unit(NULL, "hr"), class = "pknca_error_difftime_not_difftime")
 })
 
-test_that("pknca_difftime_to_unit converts to hours without the units package", {
-  local_mocked_bindings(
-    check_installed = function(...) stop("units is not installed"),
-    .package = "rlang"
+mock_datetime_require_namespace_no_units <- function(package, ...) {
+  !identical(package, "units")
+}
+
+test_that("pknca_difftime_to_unit converts all base-R spellings with and without units", {
+  x_mins <- as.difftime(c(-30, 0, 90, NA_real_), units = "mins")
+  x_hrs <- as.difftime(c(1, 2.5, 24), units = "hours")
+  expected_mins <- list(
+    secs = c(-1800, 0, 5400, NA_real_),
+    mins = c(-30, 0, 90, NA_real_),
+    hours = c(-0.5, 0, 1.5, NA_real_),
+    days = c(-30 / 1440, 0, 90 / 1440, NA_real_),
+    weeks = c(-30 / 10080, 0, 90 / 10080, NA_real_)
   )
-  expect_identical(pknca_difftime_to_unit(as.difftime(90, units = "mins"), "hr"), 1.5)
-  expect_identical(pknca_difftime_to_unit(as.difftime(numeric(0), units = "mins"), "hr"), numeric(0))
-  # Any other unit asks for the units package
-  expect_error(pknca_difftime_to_unit(as.difftime(90, units = "mins"), "min"), "units is not installed")
+  spelling_groups <- list(
+    secs = c("secs", "sec", "s"),
+    mins = c("mins", "min", "minute", "minutes"),
+    hours = c("hours", "hour", "hr", "h"),
+    days = c("days", "day"),
+    weeks = c("weeks", "week", "wk")
+  )
+  all_spellings <- unlist(spelling_groups, use.names = FALSE)
+
+  with_units_mins <- list()
+  with_units_hrs <- list()
+  with_units_hours_factor <- list()
+  for (u in all_spellings) {
+    with_units_mins[[u]] <- pknca_difftime_to_unit(x_mins, u)
+    with_units_hrs[[u]] <- pknca_difftime_to_unit(x_hrs, u)
+    with_units_hours_factor[[u]] <- pknca_hours_factor(u)
+  }
+
+  # With units installed, non-difftime udunits time units remain supported.
+  if (requireNamespace("units", quietly = TRUE)) {
+    expect_equal(
+      pknca_difftime_to_unit(as.difftime(1.5, units = "secs"), "ms"),
+      1500
+    )
+    expect_equal(pknca_hours_factor("ms"), 1 / 3600000)
+  }
+
+  local_mocked_bindings(
+    requireNamespace = mock_datetime_require_namespace_no_units,
+    .package = "base"
+  )
+  for (base_u in names(spelling_groups)) {
+    for (u in spelling_groups[[base_u]]) {
+      res_mins <- pknca_difftime_to_unit(x_mins, u)
+      res_hrs <- pknca_difftime_to_unit(x_hrs, u)
+      expect_equal(
+        res_mins,
+        expected_mins[[base_u]],
+        tolerance = 4 * .Machine$double.eps
+      )
+      expect_null(attributes(res_mins))
+      expect_equal(
+        res_mins,
+        with_units_mins[[u]],
+        tolerance = 4 * .Machine$double.eps
+      )
+      expect_equal(
+        res_hrs,
+        with_units_hrs[[u]],
+        tolerance = 4 * .Machine$double.eps
+      )
+      expect_identical(pknca_hours_factor(u), with_units_hours_factor[[u]])
+    }
+  }
+
+  # Degenerate inputs (empty, NA, single point) without the units package
+  expect_identical(
+    pknca_difftime_to_unit(as.difftime(numeric(0), units = "mins"), "minute"),
+    numeric(0)
+  )
+  expect_identical(
+    pknca_difftime_to_unit(as.difftime(NA_real_, units = "hours"), "wk"),
+    NA_real_
+  )
+  expect_identical(
+    pknca_difftime_to_unit(as.difftime(120, units = "secs"), "min"),
+    2
+  )
+
+  # Unknown spellings without the units package give a classed error listing
+  # the accepted spellings.
+  for (bad in c("not_a_unit", "ms", "hrs", "fortnight")) {
+    expect_error(
+      pknca_difftime_to_unit(as.difftime(90, units = "mins"), bad),
+      class = "pknca_error_difftime_unit",
+      regexp = "\"secs\".*\"minutes\".*\"wk\""
+    )
+    expect_identical(pknca_hours_factor(bad), NA_real_)
+  }
+})
+
+test_that("date-time PKNCA workflow works without the units package for base-R spellings", {
+  d <- datetime_test_data()
+  spellings <- c(
+    "secs", "sec", "s",
+    "mins", "min", "minute", "minutes",
+    "hours", "hour", "hr", "h",
+    "days", "day",
+    "weeks", "week", "wk"
+  )
+  expected_scale <- c(
+    secs = 3600, sec = 3600, s = 3600,
+    mins = 60, min = 60, minute = 60, minutes = 60,
+    hours = 1, hour = 1, hr = 1, h = 1,
+    days = 1 / 24, day = 1 / 24,
+    weeks = 1 / 168, week = 1 / 168, wk = 1 / 168
+  )
+
+  local_mocked_bindings(
+    requireNamespace = mock_datetime_require_namespace_no_units,
+    .package = "base"
+  )
+  o_dose <- PKNCAdose(d$dose, dose ~ time | part + subject)
+  for (u in spellings) {
+    o_conc <- PKNCAconc(d$conc, conc ~ time | part + subject, timeu = u)
+    o_data <- PKNCAdata(
+      o_conc,
+      o_dose,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE, tmax = TRUE)
+    )
+    expect_equal(
+      converted(o_data)$conc$data$time,
+      d$conc$time_hr * expected_scale[[u]],
+      tolerance = 4 * .Machine$double.eps
+    )
+  }
+
+  # Full pk.nca() + CDISC PPRFTDTC works in minutes without the units package
+  o_conc_min <- PKNCAconc(
+    d$conc,
+    conc ~ time | part + subject,
+    concu = "ng/mL",
+    timeu = "mins"
+  )
+  o_data_min <- PKNCAdata(
+    o_conc_min,
+    o_dose,
+    intervals = data.frame(start = 0, end = 1440, cmax = TRUE, tmax = TRUE)
+  )
+  o_nca_min <- pk.nca(o_data_min)
+  d_res <- as.data.frame(o_nca_min)
+  expect_equal(d_res$PPORRES[d_res$PPTESTCD == "tmax"], c(120, 120))
+  expect_identical(d_res$PPORRESU[d_res$PPTESTCD == "tmax"], c("mins", "mins"))
+  d_cdisc <- as.data.frame(o_nca_min, out_format = "cdisc")
+  expect_equal(
+    sort(unique(d_cdisc$PPRFTDTC)),
+    c("2024-03-01T08:00:00", "2024-03-01T08:30:00")
+  )
+
+  # difftime duration with numeric times and timeu works without units
+  d_conc_num <- data.frame(subject = 1, time = c(0, 60, 120), conc = c(0, 5, 2))
+  d_dose_num <- data.frame(
+    subject = 1,
+    time = 0,
+    dose = 10,
+    dur = as.difftime(0.5, units = "hours")
+  )
+  o_data_dur <- PKNCAdata(
+    PKNCAconc(d_conc_num, conc ~ time | subject, timeu = "minutes"),
+    PKNCAdose(
+      d_dose_num,
+      dose ~ time | subject,
+      route = "intravascular",
+      duration = "dur"
+    ),
+    intervals = data.frame(start = 0, end = 120, cmax = TRUE)
+  )
+  expect_equal(converted(o_data_dur)$dose$data$dur, 30)
+
+  # Unknown timeu for date-time column or difftime duration aborts with a
+  # classed error listing the accepted spellings
+  expect_error(
+    PKNCAconc(d$conc, conc ~ time | part + subject, timeu = "ms"),
+    class = "pknca_error_datetime_time_unit",
+    regexp = "\"secs\".*\"minutes\".*\"wk\""
+  )
+  expect_error(
+    PKNCAdata(
+      PKNCAconc(d_conc_num, conc ~ time | subject, timeu = "ms"),
+      PKNCAdose(
+        d_dose_num,
+        dose ~ time | subject,
+        route = "intravascular",
+        duration = "dur"
+      ),
+      intervals = data.frame(start = 0, end = 120, cmax = TRUE)
+    ),
+    class = "pknca_error_difftime_duration_unit",
+    regexp = "\"secs\".*\"minutes\".*\"wk\""
+  )
 })
 
 test_that("pknca_difftime_to_unit is exported", {

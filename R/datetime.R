@@ -46,6 +46,21 @@ pknca_datetime_timeu <- function(time, timeu, timeu_pref, time_col, data) {
       )
     }
     if (is.na(pknca_hours_factor(timeu))) {
+      if (!pknca_units_installed()) {
+        rlang::abort(
+          sprintf(
+            paste0(
+              "Without the `units` package installed, the time unit for the ",
+              "date-time column ('%s') must be one of %s, not '%s'. ",
+              "Install the `units` package to use other time units."
+            ),
+            time_col,
+            pknca_difftime_unit_choices_text(),
+            timeu
+          ),
+          class = "pknca_error_datetime_time_unit"
+        )
+      }
       rlang::abort(
         sprintf(
           "The time unit for the date-time column ('%s') must be a time unit (like \"hr\" or \"day\"), not '%s'.",
@@ -75,21 +90,96 @@ pknca_duration_check_values <- function(x) {
   }
 }
 
+# Map base-R difftime units and their common spellings to the canonical base-R
+# difftime unit name.
+pknca_difftime_unit_map <- c(
+  secs = "secs",
+  sec = "secs",
+  s = "secs",
+  mins = "mins",
+  min = "mins",
+  minute = "mins",
+  minutes = "mins",
+  hours = "hours",
+  hour = "hours",
+  hr = "hours",
+  h = "hours",
+  days = "days",
+  day = "days",
+  weeks = "weeks",
+  week = "weeks",
+  wk = "weeks"
+)
+
+# Map canonical base-R difftime units to udunits names recognized by the units
+# package (udunits does not recognize "mins" or "wk").
+pknca_difftime_to_udunits <- c(
+  secs = "sec",
+  mins = "min",
+  hours = "hr",
+  days = "day",
+  weeks = "week"
+)
+
+# Exact hours per canonical base-R difftime unit.
+pknca_difftime_unit_hours <- c(
+  secs = 1 / 3600,
+  mins = 1 / 60,
+  hours = 1,
+  days = 24,
+  weeks = 168
+)
+
+# Normalize a single time-unit string to its base-R difftime unit name, or
+# NA_character_ if not in pknca_difftime_unit_map.
+pknca_difftime_unit <- function(unit) {
+  if (!is.character(unit) || length(unit) != 1L || is.na(unit)) {
+    return(NA_character_)
+  }
+  unname(pknca_difftime_unit_map[unit])
+}
+
+# Format the accepted base-R difftime unit spellings for error messages.
+pknca_difftime_unit_choices_text <- function() {
+  paste0("\"", names(pknca_difftime_unit_map), "\"", collapse = ", ")
+}
+
+# Whether the Suggested units package is available.
+pknca_units_installed <- function() {
+  requireNamespace("units", quietly = TRUE) && rlang::is_installed("units")
+}
+
+pknca_hours_factor_error <- function(e) {
+  NA_real_
+}
+
 #' Find the number of hours in a time unit
 #'
 #' @param unit A time unit string
-#' @returns The number of hours in one `unit` (1 for `"hr"`), or `NA_real_`
-#'   when the units package does not recognize `unit` as a time unit
+#' @returns The number of hours in one `unit`, or `NA_real_` when `unit` is not
+#'   a recognized time unit (without the `units` package, only base-R `difftime`
+#'   units and their common spellings in `pknca_difftime_unit_map` are
+#'   recognized)
 #' @keywords Internal
 #' @noRd
 pknca_hours_factor <- function(unit) {
-  if (identical(as.character(unit), "hr")) {
-    return(1)
+  difftime_unit <- pknca_difftime_unit(as.character(unit))
+  if (!is.na(difftime_unit)) {
+    if (!pknca_units_installed()) {
+      return(unname(pknca_difftime_unit_hours[difftime_unit]))
+    }
+    udunit <- unname(pknca_difftime_to_udunits[difftime_unit])
+    if (identical(udunit, "hr")) {
+      return(1)
+    }
+    return(pknca_units_conversion_factor(from = udunit, to = "hr"))
   }
-  rlang::check_installed("units", reason = "to convert times to units other than hours")
+  if (!pknca_units_installed()) {
+    return(NA_real_)
+  }
   tryCatch(
     pknca_units_conversion_factor(from = unit, to = "hr"),
-    error = function(e) NA_real_
+    error = pknca_hours_factor_error
   )
 }
 
@@ -101,12 +191,12 @@ pknca_hours_factor <- function(unit) {
 #' times and durations given in that unit.  The same conversion turns
 #' date-times and `difftime` durations into numbers in [pk.nca()].
 #'
-#' A `difftime` of any of its units (seconds, minutes, hours, days, or weeks)
-#' is converted exactly, through seconds.  `unit` may be any time unit that the
-#' units package knows, such as `"hr"`, `"min"`, `"day"`, or `"week"`.  Hours
-#' (`"hr"`) need no conversion, so they work without the units package;
-#' every other unit needs the units package installed, which stops with an
-#' error from rlang if it is missing.
+#' Base-R `difftime` units (`"secs"`, `"mins"`, `"hours"`, `"days"`, `"weeks"`)
+#' and their common spellings (`"sec"`, `"s"`, `"min"`, `"minute"`,
+#' `"minutes"`, `"hr"`, `"h"`, `"hour"`, `"day"`, `"wk"`, `"week"`) work
+#' without the `units` package installed via `as.numeric(x, units = ...)`.
+#' When the `units` package is installed, any time unit it recognizes (such as
+#' `"ms"` or `"year"`) is also accepted.
 #'
 #' To convert a number that is not a `difftime`, say its unit first with
 #' [base::as.difftime()].
@@ -114,46 +204,72 @@ pknca_hours_factor <- function(unit) {
 #' @param x A `difftime` vector (`NA` values stay `NA`, and a zero-length
 #'   vector gives a zero-length result)
 #' @param unit The time unit to express `x` in, a single string such as
-#'   `"hr"` or `"day"`
+#'   `"hr"`, `"min"`, `"day"`, or `"week"`
 #' @returns A numeric vector the length of `x`: the duration in `unit`, with no
 #'   unit or other attributes
 #' @section Errors:
 #' An `x` that is not a `difftime` stops with the class
 #' `pknca_error_difftime_not_difftime`, because a plain number has no unit to
-#' convert from.  A `unit` that is not a single string, or that is not a time
-#' unit the units package can convert hours to, stops with the class
+#' convert from.  A `unit` that is not a single string, is not in the accepted
+#' spellings when the `units` package is absent, or is not a time unit the
+#' `units` package can convert hours to, stops with the class
 #' `pknca_error_difftime_unit`.
 #' @examples
-#' # Hours need no conversion beyond the difftime's own unit
+#' # Base-R difftime units and common spellings work without the units package
 #' pknca_difftime_to_unit(as.difftime(90, units = "mins"), unit = "hr")
-#' @examplesIf requireNamespace("units", quietly = TRUE)
-#' # Any other unit needs the units package
 #' pknca_difftime_to_unit(as.difftime(36, units = "hours"), unit = "day")
 #' # The difference of two date-times
 #' start <- as.POSIXct("2026-10-05 08:00:00", tz = "UTC")
 #' end <- as.POSIXct("2026-10-05 20:30:00", tz = "UTC")
 #' pknca_difftime_to_unit(difftime(end, start), unit = "min")
+#' @examplesIf requireNamespace("units", quietly = TRUE)
+#' # Other time units need the units package
+#' pknca_difftime_to_unit(as.difftime(1.5, units = "secs"), unit = "ms")
 #' @export
 pknca_difftime_to_unit <- function(x, unit) {
   if (!inherits(x, "difftime")) {
     rlang::abort(
       sprintf(
-        "`x` must be a difftime, not %s; use as.difftime() to give a number its unit.",
+        paste0(
+          "`x` must be a difftime, not %s; ",
+          "use as.difftime() to give a number its unit."
+        ),
         paste(class(x), collapse = "/")
       ),
       class = "pknca_error_difftime_not_difftime"
     )
   }
-  if (!is.character(unit) || length(unit) != 1 || is.na(unit)) {
+  if (!is.character(unit) || length(unit) != 1L || is.na(unit)) {
     rlang::abort(
       "`unit` must be a single time unit string, like \"hr\" or \"day\".",
       class = "pknca_error_difftime_unit"
     )
   }
+  if (!pknca_units_installed()) {
+    difftime_unit <- pknca_difftime_unit(unit)
+    if (is.na(difftime_unit)) {
+      rlang::abort(
+        sprintf(
+          paste0(
+            "Without the `units` package installed, `unit` must be one of ",
+            "%s, not '%s'. Install the `units` package to convert other ",
+            "time units."
+          ),
+          pknca_difftime_unit_choices_text(),
+          unit
+        ),
+        class = "pknca_error_difftime_unit"
+      )
+    }
+    return(as.numeric(x, units = difftime_unit))
+  }
   hours_factor <- pknca_hours_factor(unit)
   if (is.na(hours_factor)) {
     rlang::abort(
-      sprintf("`unit` must be a time unit (like \"hr\" or \"day\"), not '%s'.", unit),
+      sprintf(
+        "`unit` must be a time unit (like \"hr\" or \"day\"), not '%s'.",
+        unit
+      ),
       class = "pknca_error_difftime_unit"
     )
   }
@@ -380,7 +496,23 @@ pknca_duration_to_numeric <- function(data) {
     } else {
       NA_character_
     }
-  if (length(time_unit) != 1 || is.na(time_unit) || is.na(pknca_hours_factor(time_unit))) {
+  if (length(time_unit) != 1 || is.na(time_unit) ||
+      is.na(pknca_hours_factor(time_unit))) {
+    if (length(time_unit) == 1 && !is.na(time_unit) &&
+        !pknca_units_installed()) {
+      rlang::abort(
+        sprintf(
+          paste0(
+            "Without the `units` package installed, difftime durations need ",
+            "a time unit (`timeu`) in %s, not '%s'. Install the `units` ",
+            "package to use other time units."
+          ),
+          pknca_difftime_unit_choices_text(),
+          time_unit
+        ),
+        class = "pknca_error_difftime_duration_unit"
+      )
+    }
     rlang::abort(
       "Durations given as difftime need date-time times or a single time unit (`timeu`) for the concentration data, to know the unit to convert them to.",
       class = "pknca_error_difftime_duration_unit"

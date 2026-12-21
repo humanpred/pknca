@@ -12,9 +12,10 @@ time_calc(time_event, time_obs, units = NULL)
 \item{time_obs}{A vector of times for observations}
 
 \item{units}{Time unit for \code{POSIXt} and \code{difftime} inputs: one of \code{"secs"},
-\code{"mins"}, \code{"hours"}, \code{"days"}, \code{"weeks"}, or their abbreviations \code{"sec"},
-\code{"min"}, \code{"hr"}, \code{"day"}, \code{"week"} (\code{"auto"} is not allowed). Defaults to
-\code{NULL} (for numeric inputs).}
+\code{"sec"}, \code{"s"}, \code{"mins"}, \code{"min"}, \code{"minute"}, \code{"minutes"}, \code{"hours"},
+\code{"hour"}, \code{"hr"}, \code{"h"}, \code{"days"}, \code{"day"}, \code{"weeks"}, \code{"week"}, or \code{"wk"}
+(\code{"auto"} is not allowed). Works with or without the \code{units} package
+installed. Defaults to \code{NULL} (for numeric inputs).}
 }
 \value{
 A data.frame with columns for:
