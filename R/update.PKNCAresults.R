@@ -302,8 +302,16 @@ filter_changed_inner_join <- function(data, changed) {
 # preserving row order (retained rows, then recalculated rows) and unifying
 # factor levels across shared columns.
 combine_updated_results <- function(old_df, new_df) {
-  checkmate::assert_data_frame(old_df)
-  checkmate::assert_data_frame(new_df)
+  abort_check(
+    checkmate::check_data_frame(old_df),
+    .var.name = "old_df",
+    class = "pknca_error_update_results_not_df"
+  )
+  abort_check(
+    checkmate::check_data_frame(new_df),
+    .var.name = "new_df",
+    class = "pknca_error_update_results_not_df"
+  )
   if (nrow(old_df) == 0L) {
     return(new_df)
   }

@@ -1104,12 +1104,25 @@ test_that("registry cache helpers validate cache names and version tokens", {
   )
 })
 
+# Counter and spy helper for sort_interval_cols() call counts
+sort_interval_cols_calls <- new.env(parent = emptyenv())
+sort_interval_cols_orig <- sort_interval_cols
+sort_interval_cols_counting <- function() {
+  sort_interval_cols_calls$n <- sort_interval_cols_calls$n + 1L
+  sort_interval_cols_orig()
+}
+
+# Helper returning no cycle so sort_interval_cols() exercises its unplaced guard
+find_dependency_cycle_empty <- function(specs, roots = names(specs)) {
+  character(0)
+}
+
 test_that("add.interval.col() rejects circular dependencies with a classed error", {
   local_interval_cols()
   cols_before <- get.interval.cols()
 
   # Self-dependency is rejected before mutating the registry
-  expect_error(
+  err_self <- expect_error(
     add.interval.col(
       name = "pknca_cycle_self",
       FUN = "pk.calc.cmax",
@@ -1119,8 +1132,11 @@ test_that("add.interval.col() rejects circular dependencies with a classed error
       desc = "Cycle self",
       depends = "pknca_cycle_self"
     ),
-    class = "pknca_error_interval_cols_dependency_cycle",
-    regexp = "pknca_cycle_self -> pknca_cycle_self"
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_self),
+    "Circular dependency detected in interval columns: pknca_cycle_self -> pknca_cycle_self"
   )
   expect_false("pknca_cycle_self" %in% names(get.interval.cols()))
 
@@ -1136,7 +1152,7 @@ test_that("add.interval.col() rejects circular dependencies with a classed error
       depends = "pknca_cycle_b"
     )
   )
-  expect_error(
+  err_2 <- expect_error(
     add.interval.col(
       name = "pknca_cycle_b",
       FUN = "pk.calc.cmax",
@@ -1146,14 +1162,63 @@ test_that("add.interval.col() rejects circular dependencies with a classed error
       desc = "Cycle B",
       depends = "pknca_cycle_a"
     ),
-    class = "pknca_error_interval_cols_dependency_cycle",
-    regexp = "pknca_cycle_b -> pknca_cycle_a -> pknca_cycle_b"
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_2),
+    "Circular dependency detected in interval columns: pknca_cycle_b -> pknca_cycle_a -> pknca_cycle_b"
   )
   expect_false(
     "pknca_cycle_b" %in% names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
   )
 
-  # Cycles through by_route dependencies are rejected too
+  # 3-node cycle is rejected and names the cycle in dependency order
+  expect_no_error(
+    add.interval.col(
+      name = "pknca_cycle3_a",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle 3A",
+      desc = "Cycle 3A",
+      depends = "pknca_cycle3_b"
+    )
+  )
+  expect_no_error(
+    add.interval.col(
+      name = "pknca_cycle3_b",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle 3B",
+      desc = "Cycle 3B",
+      depends = "pknca_cycle3_c"
+    )
+  )
+  err_3 <- expect_error(
+    add.interval.col(
+      name = "pknca_cycle3_c",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle 3C",
+      desc = "Cycle 3C",
+      depends = "pknca_cycle3_a"
+    ),
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_3),
+    paste0(
+      "Circular dependency detected in interval columns: ",
+      "pknca_cycle3_c -> pknca_cycle3_a -> pknca_cycle3_b -> pknca_cycle3_c"
+    )
+  )
+  expect_false(
+    "pknca_cycle3_c" %in% names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
+  )
+
+  # Cycles through by_route dependencies are rejected too (2-node and 4-node)
   expect_no_error(
     add.interval.col(
       name = "pknca_cycle_br1",
@@ -1165,7 +1230,7 @@ test_that("add.interval.col() rejects circular dependencies with a classed error
       by_route = list(iv_bolus = list(depends = "pknca_cycle_br2"))
     )
   )
-  expect_error(
+  err_br2 <- expect_error(
     add.interval.col(
       name = "pknca_cycle_br2",
       FUN = "pk.calc.cmax",
@@ -1175,16 +1240,77 @@ test_that("add.interval.col() rejects circular dependencies with a classed error
       desc = "Cycle BR2",
       depends = "pknca_cycle_br1"
     ),
-    class = "pknca_error_interval_cols_dependency_cycle",
-    regexp = "pknca_cycle_br2 -> pknca_cycle_br1 -> pknca_cycle_br2"
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_br2),
+    "Circular dependency detected in interval columns: pknca_cycle_br2 -> pknca_cycle_br1 -> pknca_cycle_br2"
   )
   expect_false(
     "pknca_cycle_br2" %in% names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
   )
 
+  # 4-node cycle passing through a by_route dependency
+  expect_no_error(
+    add.interval.col(
+      name = "pknca_cycle4_a",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle 4A",
+      desc = "Cycle 4A",
+      depends = "pknca_cycle4_b"
+    )
+  )
+  expect_no_error(
+    add.interval.col(
+      name = "pknca_cycle4_b",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle 4B",
+      desc = "Cycle 4B",
+      by_route = list(iv_bolus = list(depends = "pknca_cycle4_c"))
+    )
+  )
+  expect_no_error(
+    add.interval.col(
+      name = "pknca_cycle4_c",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle 4C",
+      desc = "Cycle 4C",
+      depends = "pknca_cycle4_d"
+    )
+  )
+  err_4 <- expect_error(
+    add.interval.col(
+      name = "pknca_cycle4_d",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle 4D",
+      desc = "Cycle 4D",
+      depends = "pknca_cycle4_a"
+    ),
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_4),
+    paste0(
+      "Circular dependency detected in interval columns: ",
+      "pknca_cycle4_d -> pknca_cycle4_a -> pknca_cycle4_b -> ",
+      "pknca_cycle4_c -> pknca_cycle4_d"
+    )
+  )
+  expect_false(
+    "pknca_cycle4_d" %in% names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
+  )
+
   # Re-registering an existing parameter to form a cycle leaves it unchanged
   cmax_spec <- cols_before[["cmax"]]
-  expect_error(
+  err_cmax <- expect_error(
     add.interval.col(
       name = "cmax",
       FUN = cmax_spec$FUN,
@@ -1194,15 +1320,19 @@ test_that("add.interval.col() rejects circular dependencies with a classed error
       desc = cmax_spec$desc,
       depends = "cmax.dn"
     ),
-    class = "pknca_error_interval_cols_dependency_cycle",
-    regexp = "cmax -> cmax[.]dn -> cmax"
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_cmax),
+    "Circular dependency detected in interval columns: cmax -> cmax.dn -> cmax"
   )
   expect_null(get("interval.cols", envir = PKNCA:::.PKNCAEnv)[["cmax"]]$depends)
 
   # Replacing a historical alias with a cyclic dependency aborts without
   # emitting the replacement message or removing the alias
+  err_alias <- NULL
   expect_no_message(
-    expect_error(
+    err_alias <- expect_error(
       add.interval.col(
         name = "cl.obs",
         FUN = "mean",
@@ -1212,9 +1342,12 @@ test_that("add.interval.col() rejects circular dependencies with a classed error
         desc = "Cyclic alias",
         depends = "cl.obs"
       ),
-      class = "pknca_error_interval_cols_dependency_cycle",
-      regexp = "cl[.]obs -> cl[.]obs"
+      class = "pknca_error_interval_cols_dependency_cycle"
     )
+  )
+  expect_identical(
+    conditionMessage(err_alias),
+    "Circular dependency detected in interval columns: cl.obs -> cl.obs"
   )
   expect_equal(
     get("interval.cols", envir = PKNCA:::.PKNCAEnv)[["cl.obs"]]$historical_of,
@@ -1233,10 +1366,13 @@ test_that("sort_interval_cols() aborts on a dependency cycle and names cycle mem
   spec_self$depends <- "pknca_direct_self"
   cols_self[["pknca_direct_self"]] <- spec_self
   assign("interval.cols", cols_self, envir = PKNCA:::.PKNCAEnv)
-  expect_error(
+  err_self <- expect_error(
     get.interval.cols(),
-    class = "pknca_error_interval_cols_dependency_cycle",
-    regexp = "pknca_direct_self -> pknca_direct_self"
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_self),
+    "Circular dependency detected in interval columns: pknca_direct_self -> pknca_direct_self"
   )
 
   # 2-cycle with an uninvolved dependent bystander: only the cycle is named
@@ -1255,11 +1391,82 @@ test_that("sort_interval_cols() aborts on a dependency cycle and names cycle mem
     get.interval.cols(),
     class = "pknca_error_interval_cols_dependency_cycle"
   )
-  expect_match(
+  expect_identical(
     conditionMessage(err),
-    "pknca_direct_p1 -> pknca_direct_p2 -> pknca_direct_p1"
+    "Circular dependency detected in interval columns: pknca_direct_p1 -> pknca_direct_p2 -> pknca_direct_p1"
   )
-  expect_false(grepl("pknca_direct_bystander", conditionMessage(err), fixed = TRUE))
+
+  # 3-node cycle injected directly into .PKNCAEnv
+  cols_3 <- base_cols
+  spec_c1 <- template
+  spec_c1$depends <- "pknca_direct_c2"
+  spec_c2 <- template
+  spec_c2$depends <- "pknca_direct_c3"
+  spec_c3 <- template
+  spec_c3$depends <- "pknca_direct_c1"
+  cols_3[["pknca_direct_c1"]] <- spec_c1
+  cols_3[["pknca_direct_c2"]] <- spec_c2
+  cols_3[["pknca_direct_c3"]] <- spec_c3
+  assign("interval.cols", cols_3, envir = PKNCA:::.PKNCAEnv)
+  err_3 <- expect_error(
+    get.interval.cols(),
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_3),
+    paste0(
+      "Circular dependency detected in interval columns: ",
+      "pknca_direct_c1 -> pknca_direct_c2 -> pknca_direct_c3 -> ",
+      "pknca_direct_c1"
+    )
+  )
+
+  # 4-node cycle through a by_route dependency injected directly into .PKNCAEnv
+  cols_4 <- base_cols
+  spec_r1 <- template
+  spec_r1$depends <- "pknca_direct_r2"
+  spec_r2 <- template
+  spec_r2$by_route <- list(iv_bolus = list(depends = "pknca_direct_r3"))
+  spec_r3 <- template
+  spec_r3$depends <- "pknca_direct_r4"
+  spec_r4 <- template
+  spec_r4$depends <- "pknca_direct_r1"
+  cols_4[["pknca_direct_r1"]] <- spec_r1
+  cols_4[["pknca_direct_r2"]] <- spec_r2
+  cols_4[["pknca_direct_r3"]] <- spec_r3
+  cols_4[["pknca_direct_r4"]] <- spec_r4
+  assign("interval.cols", cols_4, envir = PKNCA:::.PKNCAEnv)
+  err_4 <- expect_error(
+    get.interval.cols(),
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_4),
+    paste0(
+      "Circular dependency detected in interval columns: ",
+      "pknca_direct_r1 -> pknca_direct_r2 -> pknca_direct_r3 -> ",
+      "pknca_direct_r4 -> pknca_direct_r1"
+    )
+  )
+
+  # When parameters remain unplaced and no cycle is found, abort names the
+  # unplaced parameters under the same error class instead of an empty cycle
+  testthat::local_mocked_bindings(
+    find_dependency_cycle = find_dependency_cycle_empty
+  )
+  assign("interval.cols", cols_cycle, envir = PKNCA:::.PKNCAEnv)
+  err_unplaced <- expect_error(
+    get.interval.cols(),
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_unplaced),
+    paste0(
+      "Circular dependency detected in interval columns; ",
+      "unplaced parameters: pknca_direct_bystander, pknca_direct_p1, ",
+      "pknca_direct_p2"
+    )
+  )
 })
 
 test_that("find_dependency_cycle() and sort_interval_cols() handle degenerate graphs", {
@@ -1300,10 +1507,50 @@ test_that("find_dependency_cycle() and sort_interval_cols() handle degenerate gr
   )
   expect_identical(PKNCA:::find_dependency_cycle(diamond), character(0))
 
+  # Direct sort_interval_cols() on an already-sorted registry returns early
+  cols_ready <- get.interval.cols()
+  expect_identical(PKNCA:::sort_interval_cols(), names(cols_ready))
+
   # Empty registry sorts cleanly
   assign("interval.cols", list(), envir = PKNCA:::.PKNCAEnv)
   PKNCA:::interval_cols_clear_caches()
   expect_identical(get.interval.cols(), list())
+})
+
+test_that("get.interval.cols() skips re-sorting without a mutation and preserves order on version bump", {
+  local_interval_cols()
+  fixture <- readRDS(testthat::test_path("fixtures", "registry-expected.rds"))
+
+  sort_interval_cols_calls$n <- 0L
+  testthat::local_mocked_bindings(
+    sort_interval_cols = sort_interval_cols_counting
+  )
+
+  # A registry version bump with no content change forces one sort and leaves
+  # names(get.interval.cols()) identical to the registry-unchanged fixture
+  v_before <- PKNCA:::interval_cols_version()
+  PKNCA:::interval_cols_clear_caches()
+  expect_identical(PKNCA:::interval_cols_version(), v_before + 1L)
+
+  cols_first <- get.interval.cols()
+  expect_identical(sort_interval_cols_calls$n, 1L)
+  expect_identical(names(cols_first), fixture$interval_cols$parameter)
+
+  # A second call without a mutation does not re-sort
+  cols_second <- get.interval.cols()
+  expect_identical(sort_interval_cols_calls$n, 1L)
+  expect_identical(names(cols_second), fixture$interval_cols$parameter)
+
+  # Another version bump triggers a fresh sort and still preserves the order
+  PKNCA:::interval_cols_clear_caches()
+  cols_third <- get.interval.cols()
+  expect_identical(sort_interval_cols_calls$n, 2L)
+  expect_identical(names(cols_third), fixture$interval_cols$parameter)
+
+  # A subsequent call again skips sorting
+  cols_fourth <- get.interval.cols()
+  expect_identical(sort_interval_cols_calls$n, 2L)
+  expect_identical(cols_fourth, cols_third)
 })
 
 test_that("re-registering a parameter in place with a new dependency re-sorts the registry", {
