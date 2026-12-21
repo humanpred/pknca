@@ -1228,13 +1228,25 @@ test_that("interval start and end must be numeric or date-time across all entry 
 
 pknca_test_type_check_state <- new.env(parent = emptyenv())
 pknca_test_type_check_orig <- assert_interval_start_end_type
+pknca_test_na_check_orig <- assert_interval_start_end_no_na
 
 pknca_test_count_start_end_type <- function(x) {
-  pknca_test_type_check_state$count <- pknca_test_type_check_state$count + 1L
+  pknca_test_type_check_state$type_count <-
+    pknca_test_type_check_state$type_count + 1L
+  pknca_test_type_check_state$order <-
+    c(pknca_test_type_check_state$order, "type")
   pknca_test_type_check_orig(x)
 }
 
-test_that("validate_intervals() calls assert_interval_start_end_type() once on every path", {
+pknca_test_count_start_end_no_na <- function(x) {
+  pknca_test_type_check_state$na_count <-
+    pknca_test_type_check_state$na_count + 1L
+  pknca_test_type_check_state$order <-
+    c(pknca_test_type_check_state$order, "no_na")
+  pknca_test_na_check_orig(x)
+}
+
+test_that("validate_intervals() checks NA before type once on every path", {
   d_num <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 6, 4, 2))
   o_num_data <- PKNCAdata(
     PKNCAconc(d_num, conc ~ time | id),
@@ -1248,6 +1260,7 @@ test_that("validate_intervals() calls assert_interval_start_end_type() once on e
   )
 
   local_mocked_bindings(
+    assert_interval_start_end_no_na = pknca_test_count_start_end_no_na,
     assert_interval_start_end_type = pknca_test_count_start_end_type
   )
 
@@ -1268,13 +1281,21 @@ test_that("validate_intervals() calls assert_interval_start_end_type() once on e
 
   for (nm in names(paths)) {
     p <- paths[[nm]]
-    pknca_test_type_check_state$count <- 0L
+    pknca_test_type_check_state$na_count <- 0L
+    pknca_test_type_check_state$type_count <- 0L
+    pknca_test_type_check_state$order <- character(0)
     validate_intervals(
       intervals = p$intervals,
       data = p$data,
       allow_empty = p$allow_empty,
       expand = p$expand
     )
-    expect_identical(pknca_test_type_check_state$count, 1L, info = nm)
+    expect_identical(pknca_test_type_check_state$na_count, 1L, info = nm)
+    expect_identical(pknca_test_type_check_state$type_count, 1L, info = nm)
+    expect_identical(
+      pknca_test_type_check_state$order,
+      c("no_na", "type"),
+      info = nm
+    )
   }
 })

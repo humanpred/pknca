@@ -134,9 +134,10 @@ assert_intervals <- function(intervals, data) {
 # Validate an interval specification through one ordered pipeline:
 #   1. Input structure (coerce non-data.frame or assert data.frame; check data)
 #   2. Data-context checks when `data` is supplied (allowed columns, required
-#      start/end, impute column type, date-time/numeric bounds, interval_id
-#      uniqueness, _ref_vary group columns, finite end for interval AUCs,
-#      deprecation and basis-consistency warnings, sparse-only refusal)
+#      start/end, impute column type, non-NA and date-time/numeric bounds,
+#      interval_id uniqueness, _ref_vary group columns, finite end for
+#      interval AUCs, deprecation and basis-consistency warnings, sparse-only
+#      refusal)
 #   3. Empty-row refusal when `allow_empty` is FALSE
 #   4. Standalone start/end checks when `data` is NULL (required start/end,
 #      non-NA bounds before type check so logical NA keeps NA errors, numeric
@@ -277,8 +278,10 @@ assert_interval_allowed_cols <- function(intervals, data) {
   invisible(intervals)
 }
 
-# Check interval start and end bounds against `data` (date-time or numeric).
+# Check interval start and end bounds against `data` (non-NA before type check
+# so bare logical NA keeps NA errors, then date-time or numeric bounds).
 assert_interval_times_for_data <- function(intervals, data) {
+  assert_interval_start_end_no_na(intervals)
   assert_interval_start_end_type(intervals)
   if (is_datetime_date(intervals$start) || is_datetime_date(intervals$end)) {
     assert_interval_times_datetime(intervals, data)
