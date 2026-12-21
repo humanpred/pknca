@@ -1380,3 +1380,39 @@ test_that("every pkg:: namespace used in R/ is declared in DESCRIPTION", {
   )
 })
 
+test_that("superposition() signals classed errors for invalid numeric arguments", {
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, n.tau = 0),
+    class = "pknca_error_superposition_ntau_invalid"
+  )
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, n.tau = 1.5),
+    class = "pknca_error_superposition_ntau_invalid"
+  )
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, clast.pred = -1),
+    class = "pknca_error_superposition_clast_pred_invalid"
+  )
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, clast.pred = "bad"),
+    class = "pknca_error_superposition_clast_pred_invalid"
+  )
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, tlast = "bad"),
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, auc.type = "bad"),
+    class = "pknca_error_superposition_auc_type_invalid"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 2),
+      time = c(0, 1),
+      tau = 24,
+      additional.times = -1
+    ),
+    class = "pknca_error_superposition_additional_times_invalid"
+  )
+})
+

@@ -590,3 +590,48 @@ test_that("full_join_PKNCAconc_PKNCAdose and assert_dose_join_keys validate PKNC
     )
   }
 })
+
+test_that("prepare_data helpers signal classed errors for invalid inputs", {
+  o_conc <- PKNCAconc(data.frame(conc = c(0, 1), time = c(0, 1)), conc ~ time)
+  bad_dose_inputs <- list(
+    NULL,
+    character(0),
+    "bad",
+    data.frame(dose = 1, time = 0)
+  )
+  for (bad in bad_dose_inputs) {
+    expect_error(
+      full_join_PKNCAconc_PKNCAdose(o_conc, bad),
+      regexp = "Must be a PKNCAdose object",
+      fixed = TRUE,
+      class = "pknca_error_not_dosedata"
+    )
+    expect_error(
+      assert_dose_join_keys(o_conc, bad),
+      regexp = "Must be a PKNCAdose object",
+      fixed = TRUE,
+      class = "pknca_error_not_dosedata"
+    )
+  }
+
+  expect_error(
+    standardize_column_names(data.frame(a = 1), cols = "a"),
+    class = "pknca_error_standardize_cols_invalid"
+  )
+  expect_error(
+    standardize_column_names(data.frame(a = 1), cols = list("a")),
+    class = "pknca_error_standardize_cols_invalid"
+  )
+  expect_error(
+    standardize_column_names(data.frame(a = 1), cols = list(b = "missing")),
+    class = "pknca_error_standardize_cols_invalid"
+  )
+  expect_error(
+    standardize_column_names(
+      data.frame(a = 1),
+      cols = list(b = "a"),
+      group_cols = 1L
+    ),
+    class = "pknca_error_standardize_group_cols_invalid"
+  )
+})

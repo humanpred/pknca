@@ -954,3 +954,64 @@ test_that("sparse_bootstrap() validates PKNCAconc class with pknca_error_not_con
     )
   }
 })
+
+test_that("sparse_bootstrap() and sparse be_dataset() signal classed input errors", {
+  o_sparse <- PKNCAconc(
+    d_boot_crossover,
+    conc ~ time | treatment + animal,
+    sparse = TRUE
+  )
+  expect_error(
+    sparse_bootstrap(o_sparse, n_boot = 0),
+    class = "pknca_error_bootstrap_n_boot_invalid"
+  )
+  expect_error(
+    sparse_bootstrap(o_sparse, seed = -1),
+    class = "pknca_error_bootstrap_seed_invalid"
+  )
+  expect_error(
+    sparse_bootstrap(o_sparse, replicate_col = ""),
+    class = "pknca_error_bootstrap_replicate_col_invalid"
+  )
+  expect_error(
+    sparse_bootstrap(o_sparse, paired = "animal"),
+    class = "pknca_error_bootstrap_paired_invalid"
+  )
+
+  o_boot <- sparse_bootstrap(o_sparse, n_boot = 2, seed = 1)
+  o_nca_boot <- suppressMessages(
+    pk.nca(
+      PKNCAdata(
+        o_boot,
+        intervals = data.frame(start = 0, end = 24, cmax = TRUE),
+        options = list(progress = FALSE)
+      )
+    )
+  )
+  expect_error(
+    be_dataset(o_nca_boot, reference_col = 1, reference_value = "R"),
+    class = "pknca_error_be_reference_col_invalid"
+  )
+  expect_error(
+    be_dataset(o_nca_boot, reference_col = "missing", reference_value = "R"),
+    class = "pknca_error_be_reference_col_invalid"
+  )
+  expect_error(
+    be_dataset(
+      o_nca_boot,
+      reference_col = "treatment",
+      reference_value = "R",
+      endpoints = character(0)
+    ),
+    class = "pknca_error_be_endpoints_invalid"
+  )
+  expect_error(
+    be_dataset(
+      o_nca_boot,
+      reference_col = "treatment",
+      reference_value = "R",
+      endpoints = NA_character_
+    ),
+    class = "pknca_error_be_endpoints_invalid"
+  )
+})
