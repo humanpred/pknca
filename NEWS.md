@@ -2549,8 +2549,11 @@ analysis that relied on the generated intervals:
     frame, and says which names it tried when none is there
     (`pknca_error_be_subject_column_not_found`).
   - `pknca_error_units_zero_length`:  a zero-length unit, and
-    `pknca_error_tss_argument_invalid`:  a zero-length `tss.fraction`,
-    `min.points`, or `level` of the time to steady state.
+    `pknca_error_tss_argument_invalid`:  an invalid `tss.fraction`,
+    `min.points`, `level`, or `output` (such as zero-length, `NA`,
+    non-numeric, `min.points < 3`, or an unknown `output`) for `pk.tss()`,
+    `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()`, checked
+    before data preparation.
 
   Calls that stopped and now give a result:  `pk.calc.half.life()` with
   `tmax = NA` gives `NA` with too few points after Tmax, as `pk.nca()`
