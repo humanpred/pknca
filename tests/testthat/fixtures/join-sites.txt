@@ -56,7 +56,7 @@ R/sparse.R	warn_deprecated_parameter_names	1	Matches deprecated sparse parameter
 R/sparse_bootstrap.R	be_assess.PKNCAresults_sparse_bootstrap	1	Aligns named replicate vectors for test and reference arms by replicate name (no table join)
 R/tss.R	pk.tss	1	Combines monoexponential and stepwise-linear Tss summary tables via outer merge(all = TRUE)
 R/tss.R	pk.tss.data.prep	1	Filters concentration records to deduplicated (subject, time) dosing rows via merge()
-R/tss.monoexponential.R	pk.tss.monoexponential	1	Combines population and individual monoexponential Tss summary tables via merge()
+R/tss.monoexponential.R	pk.tss.monoexponential_run	1	Combines population and individual monoexponential Tss summary tables via merge()
 R/tss.monoexponential.R	pk.tss.monoexponential.individual	2	Combines single and individual gnls Tss tables via merge(all = TRUE) and orders group columns
 R/unit-support.R	pknca_units_table.PKNCAdata	1	Crosses unique concentration and dose unit rows via dplyr::cross_join() when conc and dose share no group columns
 R/unit-support.R	pknca_units_table.default	1	Left-joins preferred unit labels by unique PPTESTCD to build conversion mappings
