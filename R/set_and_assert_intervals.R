@@ -137,9 +137,12 @@ assert_intervals <- function(intervals, data) {
 #      start/end, impute column type, date-time/numeric bounds, interval_id
 #      uniqueness, _ref_vary group columns, finite end for interval AUCs,
 #      deprecation and basis-consistency warnings, sparse-only refusal)
-#   3. Empty-row gate (allow or refuse zero-row specifications)
-#   4. Specification checks and completion when `expand` is TRUE (required
-#      start/end, default column filling and value checks, bound ordering,
+#   3. Empty-row refusal when `allow_empty` is FALSE
+#   4. Standalone start/end checks when `data` is NULL (required start/end,
+#      non-NA bounds before type check so logical NA keeps NA errors, numeric
+#      or date-time types)
+#   5. Early return when empty or `expand` is FALSE; otherwise specification
+#      completion (default column filling and value checks, bound ordering,
 #      secondary linkage checks, nothing-calculated warning, column ordering)
 validate_intervals <- function(intervals,
                                data = NULL,
@@ -187,24 +190,23 @@ validate_intervals <- function(intervals,
     assert_interval_sparse_only(intervals, data)
   }
 
-  if (nrow(intervals) == 0) {
-    if (!allow_empty) {
-      rlang::abort(
-        "interval specification has no rows",
-        class = "pknca_error_interval_no_rows"
-      )
-    }
-    return(intervals)
-  }
-
-  if (!expand) {
-    return(intervals)
+  if (nrow(intervals) == 0 && !allow_empty) {
+    rlang::abort(
+      "interval specification has no rows",
+      class = "pknca_error_interval_no_rows"
+    )
   }
 
   if (is.null(data)) {
     assert_interval_required_cols(intervals)
+    assert_interval_start_end_no_na(intervals)
     assert_interval_start_end_type(intervals)
   }
+
+  if (nrow(intervals) == 0 || !expand) {
+    return(intervals)
+  }
+
   interval_cols <- get.interval.cols()
   intervals <- check_interval_col_values(intervals, interval_cols)
   assert_interval_spec_bounds(intervals)

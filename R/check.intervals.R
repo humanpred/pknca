@@ -161,8 +161,8 @@ check_interval_col_values <- function(x, interval_cols) {
   x
 }
 
-# Check interval start and end bounds without requiring a PKNCAdata object.
-assert_interval_spec_bounds <- function(x) {
+# Confirm that interval `start` and `end` columns have no missing values.
+assert_interval_start_end_no_na <- function(x) {
   if (anyNA(x$start)) {
     rlang::abort(
       "Interval specification may not have NA for the starting time",
@@ -175,6 +175,12 @@ assert_interval_spec_bounds <- function(x) {
       class = "pknca_error_interval_na_end"
     )
   }
+  invisible(x)
+}
+
+# Check interval start and end bounds without requiring a PKNCAdata object.
+# Missing bounds are checked earlier by assert_interval_start_end_no_na().
+assert_interval_spec_bounds <- function(x) {
   if (any(is.infinite(x$start))) {
     rlang::abort(
       "start may not be infinite",
