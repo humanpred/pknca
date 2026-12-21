@@ -349,12 +349,14 @@ BARE_CONDITION_ALLOWLIST <- data.frame(
 CONDITION_REEMITTER_ALLOWLIST <- data.frame(
   key = c(
     "R/choose.intervals.R::pknca_emit_regimen_warnings::inform",
-    "R/choose.intervals.R::pknca_emit_regimen_warnings::warn"
+    "R/choose.intervals.R::pknca_emit_regimen_warnings::warn",
+    "R/pk.calc.all.R::pk_nca_unwrap_pmap_error::abort"
   ),
-  count = c(1L, 1L),
+  count = c(1L, 1L, 1L),
   reason = c(
     "re-emits pknca_message_* conditions collected by pknca_collect_regimen_warnings()",
-    "re-emits pknca_warning_* conditions collected by pknca_collect_regimen_warnings()"
+    "re-emits pknca_warning_* conditions collected by pknca_collect_regimen_warnings()",
+    "re-emits diagnosed pknca_error_* classes filtered from purrr::pmap() parent errors"
   ),
   stringsAsFactors = FALSE
 )

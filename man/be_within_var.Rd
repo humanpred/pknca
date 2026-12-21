@@ -67,12 +67,16 @@ a fixed \code{sequence}, the reference values repeat across test levels; for
 differ by pair, they are computed per pair); under \code{comparison = "all_arms"}, the reference quantities remain unnamed scalars and only
 the test-arm quantities are named vectors.  \code{swT} and the ratio are \code{NA}
 for any test formulation that is not replicated (for example a partial
-replicate design), with \code{NA} degrees of freedom; for \code{model_type = "nlme"} under \code{comparison = "pairwise"}, a test formulation that is not
-replicated yields \code{NA} for its pair without stopping replicated pairs,
-and an error is signaled only if no pair is replicated.  A formulation
-that is replicated but whose replicates leave no residual degrees of
-freedom (too few subjects with replicate administrations) also has \code{NA}
-variances, with 0 degrees of freedom.
+replicate design), with \code{NA} degrees of freedom; a formulation that is
+replicated but whose replicates leave no residual degrees of freedom
+(too few subjects with replicate administrations) also has \code{NA}
+variances, with 0 degrees of freedom.  For \code{model_type = "nlme"} under
+\code{comparison = "pairwise"}, when a test arm is not estimable (not
+replicated or with 0 residual degrees of freedom), that pair's
+reference values (\code{swR}, \code{s2wR}, \code{cvwr_percent}, and \code{df_wR}) are \code{NA}
+too (the reference variance comes from the pair's joint fit) without
+stopping estimable pairs, and an error is signaled only if no pair is
+estimable.
 }
 \description{
 \code{be_within_var()} estimates the within-subject standard deviations of the
