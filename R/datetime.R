@@ -46,7 +46,7 @@ pknca_datetime_timeu <- function(time, timeu, timeu_pref, time_col, data) {
       )
     }
     if (is.na(pknca_hours_factor(timeu))) {
-      if (!pknca_units_installed()) {
+      if (!pknca_has_package("units")) {
         rlang::abort(
           sprintf(
             paste0(
@@ -144,11 +144,6 @@ pknca_difftime_unit_choices_text <- function() {
   paste0("\"", names(pknca_difftime_unit_map), "\"", collapse = ", ")
 }
 
-# Whether the Suggested units package is available.
-pknca_units_installed <- function() {
-  requireNamespace("units", quietly = TRUE) && rlang::is_installed("units")
-}
-
 pknca_hours_factor_error <- function(e) {
   NA_real_
 }
@@ -165,7 +160,7 @@ pknca_hours_factor_error <- function(e) {
 pknca_hours_factor <- function(unit) {
   difftime_unit <- pknca_difftime_unit(as.character(unit))
   if (!is.na(difftime_unit)) {
-    if (!pknca_units_installed()) {
+    if (!pknca_has_package("units")) {
       return(unname(pknca_difftime_unit_hours[difftime_unit]))
     }
     udunit <- unname(pknca_difftime_to_udunits[difftime_unit])
@@ -174,7 +169,7 @@ pknca_hours_factor <- function(unit) {
     }
     return(pknca_units_conversion_factor(from = udunit, to = "hr"))
   }
-  if (!pknca_units_installed()) {
+  if (!pknca_has_package("units")) {
     return(NA_real_)
   }
   tryCatch(
@@ -245,7 +240,7 @@ pknca_difftime_to_unit <- function(x, unit) {
       class = "pknca_error_difftime_unit"
     )
   }
-  if (!pknca_units_installed()) {
+  if (!pknca_has_package("units")) {
     difftime_unit <- pknca_difftime_unit(unit)
     if (is.na(difftime_unit)) {
       rlang::abort(
@@ -499,7 +494,7 @@ pknca_duration_to_numeric <- function(data) {
   if (length(time_unit) != 1 || is.na(time_unit) ||
       is.na(pknca_hours_factor(time_unit))) {
     if (length(time_unit) == 1 && !is.na(time_unit) &&
-        !pknca_units_installed()) {
+        !pknca_has_package("units")) {
       rlang::abort(
         sprintf(
           paste0(
