@@ -1629,8 +1629,8 @@ print.be_within_var <- function(x, ...) {
   )
 }
 
-# Fit the fixed-effects ANOVA linear model (EMA Method A) on `work`.  When
-# `subset_levels` is NULL all treatment arms are kept; otherwise `work` is
+# Fit the pairwise fixed-effects ANOVA linear model (EMA Method A) on `work`.
+# When `subset_levels` is NULL all treatment arms are kept; otherwise `work` is
 # subsetted to those treatment levels.  Repeated-measures designs include
 # `.subject` as a fixed effect (sequence is nested in subject and omitted),
 # while parallel designs (one observation per subject) omit `.subject` and
@@ -1671,9 +1671,6 @@ print.be_within_var <- function(x, ...) {
   w$.trt <- .be_trt_factor(w$.trt, ref, drop = TRUE)
   w$.subject <- droplevels(as.factor(w$.subject))
   w$.period <- droplevels(as.factor(w$.period))
-  if (".sequence" %in% names(w)) {
-    w$.sequence <- droplevels(as.factor(w$.sequence))
-  }
   w <- .be_set_factor_contrasts(w, include_subject = TRUE)
   design_terms <-
     if (.be_is_parallel(w)) {
@@ -1689,16 +1686,10 @@ print.be_within_var <- function(x, ...) {
     # lm() would then drop it for that test level only.  A subject-level
     # covariate is absorbed by the subject fixed effect, which still adjusts
     # for it, so the check leaves `.subject` out.
-    check_terms <- c(setdiff(design_terms, ".subject"), covariate_terms)
-    if (
-      is.null(subset_levels) &&
-        ".sequence" %in% names(w) &&
-        !.be_no_crossover(w$.trt, w$.subject) &&
-        nlevels(w$.sequence) > 1
-    ) {
-      check_terms <- c(".sequence", check_terms)
-    }
-    .be_check_covariates_estimable(w, check_terms, context = context)
+    .be_check_covariates_estimable(
+      w, c(setdiff(design_terms, ".subject"), covariate_terms),
+      context = context
+    )
   }
   fit_formula <- stats::reformulate(
     c(design_terms, covariate_terms),
@@ -1722,20 +1713,34 @@ print.be_within_var <- function(x, ...) {
   )
 }
 
-# TRUE when `model` is a fitted `lm` over the same rows, treatments, and
-# covariates as `ds_ep`, so a two-arm contrast can reuse `fit$model`.
+# TRUE when `model` is a fitted parallel-design `lm` over the same rows,
+# treatments, and covariates as `ds_ep` with no extra design terms (such as
+# `.period` or `.sequence`), so a two-arm parallel contrast can reuse
+# `fit$model` instead of refitting the same model.
 .be_anova_model_matches <- function(model, ds_ep) {
-  if (!inherits(model, "lm")) {
+  if (!inherits(model, "lm") || !.be_is_parallel(ds_ep)) {
     return(FALSE)
   }
   mf <- stats::model.frame(model)
+  cov_cols <- grep("^\\.cov_", names(ds_ep), value = TRUE)
+  expected_terms <- attr(
+    stats::terms(
+      stats::reformulate(
+        c(".trt", if (length(cov_cols) > 0L) paste0("`", cov_cols, "`")),
+        response = ".logval"
+      )
+    ),
+    "term.labels"
+  )
   nrow(mf) == nrow(ds_ep) &&
+    setequal(attr(stats::terms(model), "term.labels"), expected_terms) &&
     identical(model$xlevels[[".trt"]], levels(droplevels(ds_ep$.trt))) &&
     identical(as.character(mf$.trt), as.character(ds_ep$.trt)) &&
-    setequal(
-      grep("^\\.cov_", names(mf), value = TRUE),
-      grep("^\\.cov_", names(ds_ep), value = TRUE)
-    ) &&
+    isTRUE(all.equal(
+      mf[, cov_cols, drop = FALSE],
+      ds_ep[, cov_cols, drop = FALSE],
+      check.attributes = FALSE
+    )) &&
     isTRUE(all.equal(unname(mf$.logval), unname(ds_ep$.logval)))
 }
 
@@ -2495,7 +2500,7 @@ be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
 
 # Internal fitter dispatched by be_fit_model_single().
 be_fit_model_anova <- function(ds_ep, scaling = TRUE) {
-  model <- .be_anova_fit(ds_ep)
+  model <- stats::lm(.be_model_formula(ds_ep, random = FALSE), data = ds_ep)
   c(list(model = model), .be_fit_within(ds_ep, scaling))
 }
 

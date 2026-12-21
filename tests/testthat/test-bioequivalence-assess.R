@@ -2720,19 +2720,18 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
   }
 })
 
-test_that("two-arm fixed-effects ANOVA fits once and multi-arm uses subset parameter", {
-  skip_if_no_be_mixed()
-  real_anova_fit <- .be_anova_fit
-
-  # Two-arm crossover, replicate, and parallel designs each fit lm() once.
-  two_arm_cases <- list(
+test_that("be_fit_model_single anova and isc preserve fit$model and degenerate-arm failure stage", {
+  # Expected fit$model: lm(.logval ~ [.sequence] + [.period] + .trt + covariates)
+  cases <- list(
     crossover_2x2 = list(
       data = be_replicate_long(
         generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
         "auclast"
       ),
       endpoint = "auclast",
-      expected_terms = c(".subject", ".period", ".trt")
+      covariates = NULL,
+      formula = .logval ~ .sequence + .period + .trt,
+      model_types = c("anova", "isc")
     ),
     replicate_full = list(
       data = be_replicate_long(
@@ -2740,7 +2739,19 @@ test_that("two-arm fixed-effects ANOVA fits once and multi-arm uses subset param
         "cmax"
       ),
       endpoint = "cmax",
-      expected_terms = c(".subject", ".period", ".trt")
+      covariates = NULL,
+      formula = .logval ~ .sequence + .period + .trt,
+      model_types = c("anova", "isc")
+    ),
+    replicate_partial = list(
+      data = be_replicate_long(
+        generate_be_replicate(nsub = 24, seed = 20261223, design = "partial"),
+        "cmax"
+      ),
+      endpoint = "cmax",
+      covariates = NULL,
+      formula = .logval ~ .sequence + .period + .trt,
+      model_types = c("anova", "isc")
     ),
     parallel_2arm = list(
       data = generate_be_parallel(
@@ -2749,11 +2760,178 @@ test_that("two-arm fixed-effects ANOVA fits once and multi-arm uses subset param
         sd = c(R = 0.22, T1 = 0.30)
       ),
       endpoint = "auclast",
-      expected_terms = ".trt"
+      covariates = NULL,
+      formula = .logval ~ .trt,
+      model_types = c("anova", "isc")
+    ),
+    parallel_2arm_cov = list(
+      data = generate_be_parallel(
+        n_per_arm = 15, seed = 20261224,
+        effect = c(R = 0, T1 = log(1.08)),
+        sd = c(R = 0.22, T1 = 0.30)
+      ),
+      endpoint = "auclast",
+      covariates = "WT",
+      formula = .logval ~ .trt + .cov_WT,
+      model_types = "anova"
     )
   )
-  for (nm in names(two_arm_cases)) {
-    tc <- two_arm_cases[[nm]]
+
+  for (nm in names(cases)) {
+    cs <- cases[[nm]]
+    ds <- be_dataset(
+      cs$data, "treatment", "R", cs$endpoint,
+      covariates = cs$covariates
+    )
+    d_exp <- ds$data
+    d_exp$.trt <- stats::relevel(factor(as.character(d_exp$.trt)), ref = "R")
+    stats::contrasts(d_exp$.trt) <- stats::contr.treatment
+    d_exp$.sequence <- droplevels(d_exp$.sequence)
+    if (nlevels(d_exp$.sequence) >= 2L) {
+      stats::contrasts(d_exp$.sequence) <- stats::contr.treatment
+    }
+    d_exp$.period <- droplevels(d_exp$.period)
+    if (nlevels(d_exp$.period) >= 2L) {
+      stats::contrasts(d_exp$.period) <- stats::contr.treatment
+    }
+    expected_lm <- stats::lm(cs$formula, data = d_exp)
+
+    for (mt in cs$model_types) {
+      lbl <- paste(nm, mt, sep = ":")
+      fit <- be_fit_model_single(ds$data, mt, scaling = FALSE)
+      expect_s3_class(fit$model, "lm")
+      expect_identical(
+        deparse(stats::formula(fit$model)),
+        deparse(cs$formula),
+        label = lbl
+      )
+      expect_identical(
+        attr(stats::terms(fit$model), "term.labels"),
+        attr(stats::terms(expected_lm), "term.labels"),
+        label = lbl
+      )
+      expect_equal(
+        stats::coef(fit$model),
+        stats::coef(expected_lm),
+        tolerance = 1e-12,
+        label = lbl
+      )
+      expect_identical(
+        fit$model$df.residual,
+        expected_lm$df.residual,
+        label = lbl
+      )
+    }
+  }
+
+  # Degenerate arm fails at extraction time rather than aborting at fit time:
+  # 3-arm parallel where reference R has all-NA .logval fits lm on T1/T2, then
+  # aborts in be_extract_param().
+  d_par3 <- generate_be_parallel(n_per_arm = 10, seed = 20261225)
+  ds_deg <- be_dataset(d_par3, "treatment", "R", "auclast")$data
+  ds_deg$.logval[ds_deg$.trt == "R"] <- NA_real_
+  fit_deg <- suppressWarnings(
+    be_fit_model_single(ds_deg, "anova", scaling = FALSE)
+  )
+  expect_s3_class(fit_deg$model, "lm")
+  expect_identical(attr(stats::terms(fit_deg$model), "term.labels"), ".trt")
+  expect_error(
+    be_extract_param(fit_deg, ds_deg, alpha = 0.10),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+
+  # Single-sequence 2x2 crossover (treatment aliased with period) fits at fit
+  # time with .logval ~ .period + .trt and fails at extraction time.
+  d_1seq <- be_replicate_long(
+    generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
+    "auclast"
+  )
+  d_1seq <- d_1seq[d_1seq$sequence == "TR", , drop = FALSE]
+  ds_1seq <- be_dataset(d_1seq, "treatment", "R", "auclast")$data
+  fit_1seq <- be_fit_model_single(ds_1seq, "anova", scaling = FALSE)
+  expect_identical(
+    attr(stats::terms(fit_1seq$model), "term.labels"),
+    c(".period", ".trt")
+  )
+  expect_error(
+    be_extract_param(fit_1seq, ds_1seq, alpha = 0.10),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+})
+
+test_that("two-arm parallel reuses fit$model while crossover, replicate, and multi-arm call .be_anova_fit", {
+  skip_if_no_be_mixed()
+  real_anova_fit <- .be_anova_fit
+
+  # Two-arm single-period parallel (with and without covariate) reuses
+  # fit$model, so .be_anova_fit() is not called during extraction.
+  d_par2 <- generate_be_parallel(
+    n_per_arm = 15, seed = 20261224,
+    effect = c(R = 0, T1 = log(1.08)),
+    sd = c(R = 0.22, T1 = 0.30)
+  )
+  for (cov_spec in list(NULL, "WT")) {
+    ds <- be_dataset(
+      d_par2, "treatment", "R", "auclast",
+      covariates = cov_spec
+    )
+    call_state <- new.env(parent = emptyenv())
+    call_state$n_calls <- 0L
+    call_state$subsets <- list()
+    spy <- be_bind_fit_single_spy(
+      be_counting_anova_fit,
+      call_state = call_state,
+      real_anova_fit = real_anova_fit
+    )
+    local_mocked_bindings(.be_anova_fit = spy)
+    fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
+    expect_true(.be_anova_model_matches(fit$model, ds$data))
+    p <- be_extract_param(fit, ds$data, alpha = 0.10)
+    expect_identical(call_state$n_calls, 0L)
+    expect_true(is.finite(p$model_gmr_percent))
+  }
+
+  # Two-arm parallel with multiple periods has `.period` in fit$model, so it
+  # does not reuse fit$model and calls .be_anova_fit() once.
+  d_par2_2per <- d_par2
+  d_par2_2per$period <- rep(c(1L, 2L), length.out = nrow(d_par2_2per))
+  ds_par2_2per <- be_dataset(d_par2_2per, "treatment", "R", "auclast")
+  call_state <- new.env(parent = emptyenv())
+  call_state$n_calls <- 0L
+  call_state$subsets <- list()
+  spy <- be_bind_fit_single_spy(
+    be_counting_anova_fit,
+    call_state = call_state,
+    real_anova_fit = real_anova_fit
+  )
+  local_mocked_bindings(.be_anova_fit = spy)
+  fit_2per <- be_fit_model_single(ds_par2_2per$data, "anova", scaling = FALSE)
+  expect_false(.be_anova_model_matches(fit_2per$model, ds_par2_2per$data))
+  p_2per <- be_extract_param(fit_2per, ds_par2_2per$data, alpha = 0.10)
+  expect_identical(call_state$n_calls, 1L)
+  expect_identical(call_state$subsets, list(c("R", "T1")))
+  expect_true(is.finite(p_2per$model_gmr_percent))
+
+  # Two-arm crossover and replicate designs have `.sequence` (not `.subject`)
+  # in fit$model, so extraction uses the non-reuse path (.be_anova_fit once).
+  repeated_two_arm <- list(
+    crossover_2x2 = list(
+      data = be_replicate_long(
+        generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
+        "auclast"
+      ),
+      endpoint = "auclast"
+    ),
+    replicate_full = list(
+      data = be_replicate_long(
+        generate_be_replicate(nsub = 24, seed = 20261222, design = "full"),
+        "cmax"
+      ),
+      endpoint = "cmax"
+    )
+  )
+  for (nm in names(repeated_two_arm)) {
+    tc <- repeated_two_arm[[nm]]
     ds <- be_dataset(tc$data, "treatment", "R", tc$endpoint)
     call_state <- new.env(parent = emptyenv())
     call_state$n_calls <- 0L
@@ -2767,17 +2945,18 @@ test_that("two-arm fixed-effects ANOVA fits once and multi-arm uses subset param
     fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
     expect_identical(
       attr(stats::terms(fit$model), "term.labels"),
-      tc$expected_terms,
+      c(".sequence", ".period", ".trt"),
       label = nm
     )
+    expect_false(.be_anova_model_matches(fit$model, ds$data), label = nm)
     p <- be_extract_param(fit, ds$data, alpha = 0.10)
     expect_identical(call_state$n_calls, 1L, label = nm)
-    expect_null(call_state$subsets[[1L]])
+    expect_identical(call_state$subsets, list(c("R", "T")), label = nm)
     expect_true(is.finite(p$model_gmr_percent))
   }
 
-  # Three-arm parallel and Williams designs fit all-arm once plus one pairwise
-  # subset per test arm, all through .be_anova_fit().
+  # Three-arm parallel and Williams designs call .be_anova_fit() once per
+  # reference-test pair during extraction.
   three_arm_cases <- list(
     parallel_3arm = generate_be_parallel(n_per_arm = 20, seed = 20261225),
     williams_3arm = generate_be_williams(nsub = 18, seed = 20261226)
@@ -2795,57 +2974,134 @@ test_that("two-arm fixed-effects ANOVA fits once and multi-arm uses subset param
     local_mocked_bindings(.be_anova_fit = spy)
     fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
     be_extract_param(fit, ds$data, alpha = 0.10)
-    expect_identical(call_state$n_calls, 3L, label = nm)
+    expect_identical(call_state$n_calls, 2L, label = nm)
     expect_identical(
       call_state$subsets,
-      list(NULL, c("R", "T1"), c("R", "T2")),
+      list(c("R", "T1"), c("R", "T2")),
       label = nm
     )
   }
 
-  # When fit$model does not match ds_ep, extraction falls back to .be_anova_est().
-  ds_2x2 <- be_dataset(
-    be_replicate_long(
-      generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
-      "auclast"
-    ),
-    "treatment", "R", "auclast"
+  # When fit$model does not match ds_ep on a two-arm parallel design,
+  # extraction falls back to .be_anova_est().
+  ds_par <- be_dataset(d_par2, "treatment", "R", "auclast", covariates = "WT")
+  fit_par <- be_fit_model_single(ds_par$data, "anova", scaling = FALSE)
+  expect_true(.be_anova_model_matches(fit_par$model, ds_par$data))
+  expect_false(.be_anova_model_matches(NULL, ds_par$data))
+  expect_false(.be_anova_model_matches(fit_par$model, ds_par$data[-1L, ]))
+  ds_cov_changed <- ds_par$data
+  ds_cov_changed$.cov_WT[1L] <- ds_cov_changed$.cov_WT[1L] + 10
+  expect_false(.be_anova_model_matches(fit_par$model, ds_cov_changed))
+  fit_mismatch <- be_fit_model_single(
+    ds_par$data[-1L, , drop = FALSE], "anova", scaling = FALSE
   )
-  fit_2x2 <- be_fit_model_single(ds_2x2$data, "anova", scaling = FALSE)
-  expect_true(.be_anova_model_matches(fit_2x2$model, ds_2x2$data))
-  expect_false(.be_anova_model_matches(NULL, ds_2x2$data))
-  expect_false(.be_anova_model_matches(fit_2x2$model, ds_2x2$data[-1L, ]))
-  fit_null <- fit_2x2
-  fit_null$model <- NULL
-  expect_equal(
-    be_extract_param(fit_null, ds_2x2$data, alpha = 0.10),
-    be_extract_param(fit_2x2, ds_2x2$data, alpha = 0.10),
-    tolerance = 1e-12
-  )
+  expect_false(.be_anova_model_matches(fit_mismatch$model, ds_par$data))
+  p_reuse <- be_extract_param(fit_par, ds_par$data, alpha = 0.10)
+  p_fallback <- be_extract_param(fit_mismatch, ds_par$data, alpha = 0.10)
+  expect_equal(p_fallback$model_gmr_percent, p_reuse$model_gmr_percent, tolerance = 1e-12)
+  expect_equal(p_fallback$model_ci_lower, p_reuse$model_ci_lower, tolerance = 1e-12)
+  expect_equal(p_fallback$model_ci_upper, p_reuse$model_ci_upper, tolerance = 1e-12)
+  expect_identical(p_fallback$model_df, p_reuse$model_df)
 })
 
-test_that(".be_anova_fit handles crossover covariates and rejects degenerate inputs", {
+test_that(".be_anova_fit handles crossover covariates through the non-reuse path and rejects degenerate inputs", {
   skip_if_no_be_mixed()
+  real_anova_fit <- .be_anova_fit
   d_2x2 <- be_replicate_long(
     generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
     "auclast"
   )
-  # Subject-level covariate is absorbed by `.subject` in fixed-effects ANOVA,
-  # leaving the treatment contrast and CI identical to the unadjusted fit.
-  d_wt <- d_2x2
-  d_wt$WT <- 60 + as.integer(d_wt$subject)
+
+  # Period-varying covariate in a 2x2 crossover goes through the non-reuse path
+  # and matches an explicit fixed-effects lm(log ~ subject + period + trt + BASE).
+  withr::local_seed(20261227)
+  d_base <- d_2x2
+  d_base$BASE <- stats::rnorm(nrow(d_base))
+  ds_base <- be_dataset(
+    d_base, "treatment", "R", "auclast",
+    covariates = "BASE"
+  )
+  call_state <- new.env(parent = emptyenv())
+  call_state$n_calls <- 0L
+  call_state$subsets <- list()
+  spy <- be_bind_fit_single_spy(
+    be_counting_anova_fit,
+    call_state = call_state,
+    real_anova_fit = real_anova_fit
+  )
+  local_mocked_bindings(.be_anova_fit = spy)
+  r_base_cov <- be_assess(
+    d_base, "treatment", "R", "auclast",
+    regulator = "ABE", model_type = "anova", covariates = "BASE"
+  )
+  expect_identical(call_state$n_calls, 1L)
+  expect_identical(call_state$subsets, list(c("R", "T")))
+  d_exp <- d_base
+  d_exp$treatment <- stats::relevel(factor(as.character(d_exp$treatment)), ref = "R")
+  lm_exp <- stats::lm(
+    log(PPORRES) ~ subject + period + treatment + BASE,
+    data = d_exp
+  )
+  est_exp <- unname(stats::coef(lm_exp)["treatmentT"])
+  se_exp <- sqrt(stats::vcov(lm_exp)["treatmentT", "treatmentT"])
+  ci_exp <- exp(est_exp + c(-1, 1) * stats::qt(0.95, lm_exp$df.residual) * se_exp) * 100
+  expect_equal(r_base_cov$gmr_percent, exp(est_exp) * 100, tolerance = 1e-10)
+  expect_equal(c(r_base_cov$ci_lower, r_base_cov$ci_upper), ci_exp, tolerance = 1e-10)
+
+  # Unadjusted fit differs from period-varying covariate fit.
   r_base <- be_assess(
     d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"
   )
+  expect_false(isTRUE(all.equal(r_base_cov$gmr_percent, r_base$gmr_percent)))
+
+  # Subject-level covariate in a 2x2 crossover also goes through the non-reuse
+  # path and is absorbed by `.subject`, matching the unadjusted contrast.
+  d_wt <- d_2x2
+  d_wt$WT <- 60 + as.integer(d_wt$subject)
+  call_state$n_calls <- 0L
+  call_state$subsets <- list()
   r_wt <- be_assess(
     d_wt, "treatment", "R", "auclast",
     regulator = "ABE", model_type = "anova", covariates = "WT"
   )
+  expect_identical(call_state$n_calls, 1L)
+  expect_identical(call_state$subsets, list(c("R", "T")))
   expect_equal(
     c(r_wt$gmr_percent, r_wt$ci_lower, r_wt$ci_upper),
     c(r_base$gmr_percent, r_base$ci_lower, r_base$ci_upper),
     tolerance = 1e-10
   )
+
+  # Three-arm Williams crossover with a period-varying covariate goes through
+  # the non-reuse path once per test arm and matches explicit pairwise lm fits.
+  d_will <- generate_be_williams(nsub = 18, seed = 20261226)
+  withr::local_seed(20261228)
+  d_will$BASE <- stats::rnorm(nrow(d_will))
+  call_state$n_calls <- 0L
+  call_state$subsets <- list()
+  r_will <- be_assess(
+    d_will, "treatment", "R", "auclast",
+    regulator = "ABE", model_type = "anova", covariates = "BASE"
+  )
+  expect_identical(call_state$n_calls, 2L)
+  expect_identical(call_state$subsets, list(c("R", "T1"), c("R", "T2")))
+  for (tl in c("T1", "T2")) {
+    dw <- d_will[d_will$treatment %in% c("R", tl), , drop = FALSE]
+    dw$subject <- factor(dw$subject)
+    dw$period <- factor(dw$period)
+    dw$treatment <- stats::relevel(factor(dw$treatment), ref = "R")
+    lm_w <- stats::lm(
+      log(PPORRES) ~ subject + period + treatment + BASE,
+      data = dw
+    )
+    tname <- paste0("treatment", tl)
+    est_w <- unname(stats::coef(lm_w)[tname])
+    se_w <- sqrt(stats::vcov(lm_w)[tname, tname])
+    ci_w <- exp(est_w + c(-1, 1) * stats::qt(0.95, lm_w$df.residual) * se_w) * 100
+    row_w <- r_will[r_will$test == tl, , drop = FALSE]
+    expect_equal(row_w$gmr_percent, exp(est_w) * 100, tolerance = 1e-10, label = tl)
+    expect_equal(c(row_w$ci_lower, row_w$ci_upper), ci_w, tolerance = 1e-10, label = tl)
+  }
 
   # A covariate aliased with sequence is rejected on the all-arm fit.
   d_seq <- d_2x2
