@@ -1719,14 +1719,18 @@ pknca_units_table_join_pairs <- function(units, result) {
   row.names(group_values) <- NULL
   # Only the pairs of groups that secondary results came from, since a table
   # given per subject would otherwise describe every pair of subjects
-  set_keys <- units_group_keys(group_values, group_cols)
+  set_keys <- pknca_interval_group_key(group_values, group_cols)
   with_ref <- rowSums(!is.na(result[, paste0(group_cols, "_ref"), drop = FALSE])) > 0
   ref_groups <- stats::setNames(result[with_ref, paste0(group_cols, "_ref"), drop = FALSE], group_cols)
-  pairs <-
-    unique(data.frame(
-      own = match(units_group_keys(result[with_ref, group_cols, drop = FALSE], group_cols), set_keys),
-      ref = match(units_group_keys(ref_groups, group_cols), set_keys)
-    ))
+  own_keys <- pknca_interval_group_key(
+    result[with_ref, group_cols, drop = FALSE],
+    group_cols
+  )
+  ref_keys <- pknca_interval_group_key(ref_groups, group_cols)
+  pairs <- unique(data.frame(
+    own = match(own_keys, set_keys),
+    ref = match(ref_keys, set_keys)
+  ))
   pairs <- pairs[!is.na(pairs$own) & !is.na(pairs$ref), , drop = FALSE]
   unit_tables <-
     lapply(
@@ -1781,11 +1785,6 @@ pknca_units_table_compose_single <- function(units, result) {
   ret <- as.data.frame(dplyr::bind_rows(single_rows, pair_rows))
   row.names(ret) <- NULL
   ret
-}
-
-# One text key per row of `data`, from its values in `cols`
-units_group_keys <- function(data, cols) {
-  pknca_interval_group_key(data, cols)
 }
 
 # A metabolite ratio result that found no units row names a pair of groups the
@@ -1993,7 +1992,7 @@ select_minimal_grouping_cols <- function(df, strata_cols) {
   if (length(strata_cols) == 0) return(df)
 
   # Build collision-free keys for the target strata columns
-  strata_vals <- units_group_keys(df, strata_cols)
+  strata_vals <- pknca_interval_group_key(df, strata_cols)
 
   # If the target column(s) only has one level, there are no relevant columns
   if (length(unique(strata_vals)) == 1) {
@@ -2015,7 +2014,7 @@ select_minimal_grouping_cols <- function(df, strata_cols) {
   for (n in seq_len(length(candidate_cols))) {
     all_candidate_combs <- utils::combn(candidate_cols, n, simplify = FALSE)
     for (comb in all_candidate_combs) {
-      comb_vals <- units_group_keys(df, comb)
+      comb_vals <- pknca_interval_group_key(df, comb)
       if (all(tapply(strata_vals, comb_vals, FUN = function(x) length(unique(x)) == 1))) {
         return(df[c(comb, strata_cols)])
       }

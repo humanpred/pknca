@@ -586,6 +586,85 @@ test_that("Sparse date-time data with subject in formula take one reference per 
   )
 })
 
+test_that("pknca_datetime_ref_groups() drops subject for sparse data and keeps it for dense data", {
+  t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
+  # Serial-sacrifice layout: one sample per animal
+  d_serial <- data.frame(
+    treatment = rep(c("A", "B"), each = 3),
+    id = 1:6,
+    time = t0 + c(0, 1, 2, 2, 3, 4) * 3600,
+    conc = c(0, 4, 2, 0, 8, 4)
+  )
+  d_dose <- data.frame(
+    treatment = rep(c("A", "B"), each = 3),
+    id = 1:6,
+    time = t0 + rep(c(0, 2), each = 3) * 3600,
+    dose = 10
+  )
+
+  # Same formula with treatment + subject: subject is absent for sparse data
+  # and present for dense data, both without and with dose times
+  o_conc_sparse <- PKNCAconc(
+    d_serial, conc ~ time | treatment + id, sparse = TRUE
+  )
+  o_conc_dense <- PKNCAconc(
+    d_serial, conc ~ time | treatment + id, sparse = FALSE
+  )
+  o_dose <- PKNCAdose(d_dose, dose ~ time | treatment + id)
+
+  expect_identical(
+    pknca_datetime_ref_groups(o_conc_sparse, NA, has_dose_time = FALSE),
+    "treatment"
+  )
+  expect_identical(
+    pknca_datetime_ref_groups(o_conc_dense, NA, has_dose_time = FALSE),
+    c("treatment", "id")
+  )
+  expect_identical(
+    pknca_datetime_ref_groups(o_conc_sparse, o_dose, has_dose_time = TRUE),
+    "treatment"
+  )
+  expect_identical(
+    pknca_datetime_ref_groups(o_conc_dense, o_dose, has_dose_time = TRUE),
+    c("treatment", "id")
+  )
+
+  # Same formula with subject as the only grouping column
+  d_only_id <- d_serial[d_serial$treatment == "A", c("id", "time", "conc")]
+  o_id_sparse <- PKNCAconc(d_only_id, conc ~ time | id, sparse = TRUE)
+  o_id_dense <- PKNCAconc(d_only_id, conc ~ time | id, sparse = FALSE)
+  expect_identical(
+    pknca_datetime_ref_groups(o_id_sparse, NA, has_dose_time = FALSE),
+    character(0)
+  )
+  expect_identical(
+    pknca_datetime_ref_groups(o_id_dense, NA, has_dose_time = FALSE),
+    "id"
+  )
+
+  # Keeping the subject in the reference groups on single-sample-per-animal
+  # data without dose times makes every animal its own reference, collapsing
+  # all relative times to 0 and leaving auclast as NA
+  intervals <- data.frame(start = 0, end = 2, auclast = TRUE, cmax = TRUE)
+  o_data_dense <- PKNCAdata(o_conc_dense, intervals = intervals)
+  conv_dense <- converted(o_data_dense)
+  expect_equal(conv_dense$conc$data$time, rep(0, 6))
+  expect_equal(
+    conv_dense$time_reference,
+    data.frame(
+      treatment = d_serial$treatment,
+      id = d_serial$id,
+      time_reference = d_serial$time,
+      time_reference_type = rep("first_conc", 6)
+    )
+  )
+  res_dense <- as.data.frame(suppressMessages(pk.nca(o_data_dense)))
+  expect_equal(
+    res_dense$PPORRES[res_dense$PPTESTCD == "auclast"],
+    rep(NA_real_, 6)
+  )
+})
+
 test_that("Ungrouped date-time data use the single first dose", {
   t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
   o_data <-
