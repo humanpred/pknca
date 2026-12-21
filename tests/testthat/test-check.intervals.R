@@ -147,15 +147,17 @@ test_that("check.interval.specification", {
   d16 <- data.frame(start=factor(0), end=1)
   expect_error(
     check.interval.specification(d16),
-    regexp="Interval column 'start' should not be a factor",
-    info="Start must be numeric and not a factor."
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'start'",
+    info = "Start must be numeric and not a factor."
   )
 
   d17 <- data.frame(start=0, end=factor(1))
   expect_error(
     check.interval.specification(d17),
-    regexp="Interval column 'end' should not be a factor",
-    info="End must be numeric and not a factor."
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'end'",
+    info = "End must be numeric and not a factor."
   )
 })
 
@@ -193,9 +195,15 @@ test_that("get.parameter.deps", {
 
 test_that("check.intervals requires a valid value", {
   expect_error(
-    check.interval.specification(data.frame(start=0, end=1, cmax="A")),
-    regexp="Invalid value(s) in column cmax:A",
-    fixed=TRUE
+    check.interval.specification(data.frame(start = 0, end = 1, cmax = "A")),
+    class = "pknca_error_interval_col_not_logical",
+    regexp = "'cmax'"
+  )
+  expect_error(
+    check.interval.specification(data.frame(start = 0, end = 1, cmax = NA)),
+    class = "pknca_error_interval_invalid_value",
+    regexp = "Invalid value(s) in column cmax:NA",
+    fixed = TRUE
   )
 })
 
@@ -975,5 +983,197 @@ test_that("validate_intervals() handles degenerate inputs and flag combinations"
   expect_error(
     validate_intervals(iv_single, expand = 1),
     regexp = "Must be of type 'logical flag'"
+  )
+})
+
+test_that("interval parameter columns must be logical across all entry points", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 4, 8, 24),
+    conc = c(0, 10, 8, 4, 2, 1)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  o_data <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE)
+  )
+
+  bad_values <- list(
+    integer_one = 1L,
+    integer_zero = 0L,
+    numeric_one = 1,
+    numeric_zero = 0,
+    char_true = "TRUE",
+    char_false = "FALSE",
+    factor_true = factor(TRUE)
+  )
+
+  for (nm in names(bad_values)) {
+    ivl <- data.frame(start = 0, end = 24, cmax = bad_values[[nm]])
+    expect_error(
+      check.interval.specification(ivl),
+      class = "pknca_error_interval_col_not_logical",
+      regexp = "'cmax'",
+      info = paste(nm, "check.interval.specification")
+    )
+    expect_error(
+      assert_intervals(ivl, o_data),
+      class = "pknca_error_interval_col_not_logical",
+      regexp = "'cmax'",
+      info = paste(nm, "assert_intervals")
+    )
+    expect_error(
+      PKNCAdata(o_conc, o_dose, intervals = ivl),
+      class = "pknca_error_interval_col_not_logical",
+      regexp = "'cmax'",
+      info = paste(nm, "PKNCAdata")
+    )
+    expect_error(
+      set_intervals(o_data, ivl),
+      class = "pknca_error_interval_col_not_logical",
+      regexp = "'cmax'",
+      info = paste(nm, "set_intervals")
+    )
+    o_mut <- o_data
+    o_mut$intervals$cmax <- bad_values[[nm]]
+    expect_error(
+      pk.nca(o_mut),
+      class = "pknca_error_interval_col_not_logical",
+      regexp = "'cmax'",
+      info = paste(nm, "pk.nca")
+    )
+  }
+
+  # Multiple offending columns are all named in the error message
+  ivl_multi <- data.frame(
+    start = 0,
+    end = 24,
+    cmax = 1L,
+    auclast = "TRUE",
+    cmin = factor(FALSE)
+  )
+  expect_error(
+    check.interval.specification(ivl_multi),
+    class = "pknca_error_interval_col_not_logical",
+    regexp = "'cmax', 'auclast', 'cmin'"
+  )
+
+  # Zero-row table with non-logical parameter column still errors in assert_intervals()
+  ivl_empty_bad <- data.frame(
+    start = numeric(0),
+    end = numeric(0),
+    cmax = character(0)
+  )
+  expect_error(
+    assert_intervals(ivl_empty_bad, o_data),
+    class = "pknca_error_interval_col_not_logical",
+    regexp = "'cmax'"
+  )
+})
+
+test_that("interval start and end must be numeric or date-time across all entry points", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 4, 8, 24),
+    conc = c(0, 10, 8, 4, 2, 1)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  o_data <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE)
+  )
+
+  bad_bounds <- list(
+    char_start = list(
+      ivl = data.frame(start = "0", end = 24, cmax = TRUE),
+      pattern = "'start'"
+    ),
+    char_end = list(
+      ivl = data.frame(start = 0, end = "24", cmax = TRUE),
+      pattern = "'end'"
+    ),
+    char_both = list(
+      ivl = data.frame(start = "0", end = "24", cmax = TRUE),
+      pattern = "'start', 'end'"
+    ),
+    factor_start = list(
+      ivl = data.frame(start = factor(0), end = 24, cmax = TRUE),
+      pattern = "'start'"
+    ),
+    factor_end = list(
+      ivl = data.frame(start = 0, end = factor(24), cmax = TRUE),
+      pattern = "'end'"
+    ),
+    logical_start = list(
+      ivl = data.frame(start = FALSE, end = 24, cmax = TRUE),
+      pattern = "'start'"
+    )
+  )
+
+  for (nm in names(bad_bounds)) {
+    ivl <- bad_bounds[[nm]]$ivl
+    pat <- bad_bounds[[nm]]$pattern
+    expect_error(
+      check.interval.specification(ivl),
+      class = "pknca_error_interval_start_end_not_numeric",
+      regexp = pat,
+      info = paste(nm, "check.interval.specification")
+    )
+    expect_error(
+      assert_intervals(ivl, o_data),
+      class = "pknca_error_interval_start_end_not_numeric",
+      regexp = pat,
+      info = paste(nm, "assert_intervals")
+    )
+    expect_error(
+      PKNCAdata(o_conc, o_dose, intervals = ivl),
+      class = "pknca_error_interval_start_end_not_numeric",
+      regexp = pat,
+      info = paste(nm, "PKNCAdata")
+    )
+    expect_error(
+      set_intervals(o_data, ivl),
+      class = "pknca_error_interval_start_end_not_numeric",
+      regexp = pat,
+      info = paste(nm, "set_intervals")
+    )
+    o_mut <- o_data
+    o_mut$intervals$start <- ivl$start
+    o_mut$intervals$end <- ivl$end
+    expect_error(
+      pk.nca(o_mut),
+      class = "pknca_error_interval_start_end_not_numeric",
+      regexp = pat,
+      info = paste(nm, "pk.nca")
+    )
+  }
+
+  # Custom function-valued interval column still rejects factors
+  local_interval_cols()
+  add.interval.col(
+    "pknca_test_fn_val_col",
+    FUN = NA,
+    values = as.numeric,
+    unit_type = "unitless",
+    pretty_name = "Test fn col",
+    desc = "Test function-valued column"
+  )
+  expect_error(
+    check.interval.specification(
+      data.frame(
+        start = 0,
+        end = 24,
+        cmax = TRUE,
+        pknca_test_fn_val_col = factor(1)
+      )
+    ),
+    class = "pknca_error_interval_factor_col",
+    regexp = "pknca_test_fn_val_col"
   )
 })

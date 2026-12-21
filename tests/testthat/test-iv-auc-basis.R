@@ -21,12 +21,7 @@
 # Plain-only AUC-dependent parameters with no C0-back-extrapolated counterpart
 # in the registry that appear on iv_bolus tables.  Every entry must have no IV
 # counterpart and must still be selected on at least one iv_bolus table.
-IV_BOLUS_PLAIN_AUC_EXCEPTIONS <- c(
-  deg.fluc = paste(
-    "depends on cav.last (auclast); no C0-back-extrapolated",
-    "counterpart or by_route$iv_bolus override exists"
-  )
-)
+IV_BOLUS_PLAIN_AUC_EXCEPTIONS <- stats::setNames(character(0), character(0))
 
 # By design (design/iv-auc-basis.md), composite c0 + AUC parameters stay on the
 # imputed row so their AUC uses the imputed interval start while
@@ -51,9 +46,12 @@ IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW <- c(
     "single-dose all sparse table places single-dose auciv*/aumciv*",
     "composites on start_conc0"
   ),
+  "multiple::all::sparse=FALSE" = paste(
+    "multiple-dose all dense table places deg.fluc on start_predose"
+  ),
   "steady_state::all::sparse=FALSE" = paste(
-    "steady-state all dense table places mrt.ivmd.inf.* and vss.ivmd.inf.*",
-    "on start_predose"
+    "steady-state all dense table places deg.fluc, mrt.ivmd.inf.*, and",
+    "vss.ivmd.inf.* on start_predose"
   )
 )
 
@@ -384,6 +382,7 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
       "cav.iv.all", "cav.iv.last",
       "cl.iv.all", "cl.iv.inf.obs", "cl.iv.inf.pred", "cl.iv.last",
       "cl.iv.obs", "cl.iv.pred",
+      "deg.fluc",
       "kel.iv.all", "kel.iv.inf.obs", "kel.iv.inf.pred", "kel.iv.last",
       "kel.iv.obs", "kel.iv.pred",
       "mr.aucivall", "mr.aucivinf.obs", "mr.aucivinf.pred", "mr.aucivlast",

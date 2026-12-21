@@ -179,6 +179,7 @@ validate_intervals <- function(intervals,
     assert_interval_required_cols(intervals)
     assert_impute_columns_character(intervals, impute = data$impute)
     assert_interval_times_for_data(intervals, data)
+    assert_interval_col_logical(intervals)
     assert_interval_ids_identify_one(intervals, impute = data$impute)
     assert_interval_ref_vary(intervals, as_PKNCAconc(data))
     assert_interval_auc_finite_end(intervals)
@@ -202,6 +203,7 @@ validate_intervals <- function(intervals,
 
   if (is.null(data)) {
     assert_interval_required_cols(intervals)
+    assert_interval_start_end_type(intervals)
   }
   interval_cols <- get.interval.cols()
   intervals <- check_interval_col_values(intervals, interval_cols)
@@ -275,6 +277,7 @@ assert_interval_allowed_cols <- function(intervals, data) {
 
 # Check interval start and end bounds against `data` (date-time or numeric).
 assert_interval_times_for_data <- function(intervals, data) {
+  assert_interval_start_end_type(intervals)
   if (is_datetime_date(intervals$start) || is_datetime_date(intervals$end)) {
     assert_interval_times_datetime(intervals, data)
   } else {

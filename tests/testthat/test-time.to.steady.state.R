@@ -212,7 +212,8 @@ test_that("pk.tss.stepwise.linear", {
       level="A",
       verbose=FALSE
     ),
-    regexp="Must be of type 'number'"
+    class="pknca_error_tss_min_points_invalid",
+    regexp="Must be of type 'single integerish value'"
   )
   expect_error(
     pk.tss.stepwise.linear(
@@ -2814,4 +2815,119 @@ test_that("pk.tss.monoexponential.population AIC.list selection and outputs are 
   expect_equal(pop_est$estimate, best_tss, tolerance = 1e-12)
   expect_equal(pop_est$lower, unname(ci[["lower"]]), tolerance = 1e-12)
   expect_equal(pop_est$upper, unname(ci[["upper"]]), tolerance = 1e-12)
+})
+
+tss_test_intervals_fail <- function(...) {
+  stop("no interval here")
+}
+
+test_that("pk.tss.monoexponential.population computes population estimates only when requested", {
+  local_mocked_bindings(
+    intervals = tss_test_intervals_fail,
+    .package = "nlme"
+  )
+  d <- tss_test_theoph()
+  d_a <- d[d$treatment == "A", ]
+
+  # Requesting only popind never computes population intervals and emits no
+  # pknca_warning_tss_interval_failed warning
+  fit_popind <- tss_test_with_warnings(
+    pk.tss(
+      conc = d_a$conc,
+      time = d_a$time,
+      subject = d_a$Subject,
+      time.dosing = tss_test_dose_times(),
+      type = "monoexponential",
+      output = "popind"
+    )
+  )
+  expect_false(
+    "pknca_warning_tss_interval_failed" %in% tss_test_warning_classes(fit_popind)
+  )
+  expect_identical(
+    names(fit_popind$value),
+    c("subject", "tss.monoexponential.popind")
+  )
+  est_popind <- tss_test_check_estimates(fit_popind$value)
+  expect_true(all(est_popind$output == "popind"))
+
+  # Requesting population still computes intervals and warns when they fail
+  expect_warning(
+    suppressWarnings(
+      pk.tss(
+        conc = d_a$conc,
+        time = d_a$time,
+        subject = d_a$Subject,
+        time.dosing = tss_test_dose_times(),
+        type = "monoexponential",
+        output = "population"
+      ),
+      classes = "pknca_warning_tss_population_fit_warning"
+    ),
+    class = "pknca_warning_tss_interval_failed"
+  )
+})
+
+test_that("min.points requires a finite whole number >= 3 with pknca_error_tss_min_points_invalid", {
+  d <- tss_test_theoph()
+  d_one <- d[d$Subject %in% "1", ]
+  base_args <- list(
+    conc = d_one$conc,
+    time = d_one$time,
+    subject = d_one$Subject,
+    time.dosing = tss_test_dose_times()
+  )
+
+  invalid_min_points <- list(
+    fractional = 3.5,
+    pos_inf = Inf,
+    neg_inf = -Inf,
+    nan_val = NaN,
+    na_val = NA_real_,
+    below_three = 2,
+    below_three_frac = 2.9,
+    zero_val = 0,
+    empty_val = numeric(0),
+    null_val = NULL,
+    char_val = "3"
+  )
+
+  for (nm in names(invalid_min_points)) {
+    val <- invalid_min_points[[nm]]
+    expect_error(
+      pk.tss.check_arguments(min.points = val),
+      class = "pknca_error_tss_min_points_invalid",
+      info = paste(nm, "pk.tss.check_arguments")
+    )
+    expect_error(
+      pk.tss.check_arguments(min.points = val),
+      class = "pknca_error_tss_argument_invalid",
+      info = paste(nm, "inherits pknca_error_tss_argument_invalid")
+    )
+    args <- c(base_args, list(min.points = val))
+    expect_error(
+      do.call(pk.tss.stepwise.linear, args),
+      class = "pknca_error_tss_min_points_invalid",
+      info = paste(nm, "pk.tss.stepwise.linear")
+    )
+    expect_error(
+      do.call(pk.tss, c(args, list(type = "stepwise.linear"))),
+      class = "pknca_error_tss_min_points_invalid",
+      info = paste(nm, "pk.tss")
+    )
+  }
+
+  # Whole numbers >= 3 (double or integer) are accepted
+  expect_identical(pk.tss.check_arguments(min.points = 3), list(min.points = 3))
+  expect_identical(pk.tss.check_arguments(min.points = 3L), list(min.points = 3L))
+  expect_identical(pk.tss.check_arguments(min.points = 5), list(min.points = 5))
+
+  # Multiple values starting with a non-integer warn then abort
+  expect_warning(
+    expect_error(
+      pk.tss.check_arguments(min.points = c(3.5, 4)),
+      class = "pknca_error_tss_min_points_invalid"
+    ),
+    class = "pknca_warning_min_points_length"
+  )
 })

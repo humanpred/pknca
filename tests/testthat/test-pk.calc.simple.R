@@ -1106,6 +1106,129 @@ test_that("pk.calc.deg.fluc", {
                info="Degree of fluctuation returns NA when cav=0")
 })
 
+test_that("deg.fluc uses cav.iv.last for IV bolus and cav.last for other routes", {
+  # Exact monoexponential profile C(t) = 160 * 2^(-t) at t = 1..4 with predose
+  # trough 10 at t = 0:
+  #   cmax = 80, cmin = 10, back-extrapolated c0 = 160
+  #   linear aucivlast(0, 4) = (160+80)/2 + (80+40)/2 + (40+20)/2 + (20+10)/2 = 225
+  #   cav.iv.last = 225 / 4 = 56.25 -> deg.fluc = 100 * (80 - 10) / 56.25 = 1120 / 9
+  #   linear auclast(0, 4) = (10+80)/2 + 60 + 30 + 15 = 150
+  #   cav.last = 150 / 4 = 37.5 -> deg.fluc = 100 * (80 - 10) / 37.5 = 560 / 3
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 3, 4),
+    conc = c(10, 80, 40, 20, 10)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  ivl <- data.frame(
+    start = 0,
+    end = 4,
+    deg.fluc = TRUE,
+    cmax = TRUE,
+    cmin = TRUE
+  )
+
+  # IV bolus: uses cav.iv.last (back-extrapolated C0 basis)
+  o_dose_bolus <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular"
+  )
+  res_bolus <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        o_conc,
+        o_dose_bolus,
+        intervals = ivl,
+        options = list(auc.method = "linear")
+      )
+    )
+  )
+  vals_bolus <- stats::setNames(res_bolus$PPORRES, res_bolus$PPTESTCD)
+  expect_equal(vals_bolus[["cav.iv.last"]], 56.25, tolerance = 1e-12)
+  expect_equal(vals_bolus[["deg.fluc"]], 1120 / 9, tolerance = 1e-12)
+  expect_false("cav.last" %in% names(vals_bolus))
+
+  # IV bolus without a t = 0 sample still computes deg.fluc via cav.iv.last
+  o_conc_no0 <- PKNCAconc(d_conc[d_conc$time > 0, ], conc ~ time | id)
+  res_bolus_no0 <- suppressWarnings(
+    as.data.frame(
+      pk.nca(
+        PKNCAdata(
+          o_conc_no0,
+          o_dose_bolus,
+          intervals = ivl,
+          options = list(auc.method = "linear")
+        )
+      )
+    )
+  )
+  vals_bolus_no0 <- stats::setNames(res_bolus_no0$PPORRES, res_bolus_no0$PPTESTCD)
+  expect_equal(vals_bolus_no0[["cav.iv.last"]], 56.25, tolerance = 1e-12)
+  expect_equal(vals_bolus_no0[["deg.fluc"]], 1120 / 9, tolerance = 1e-12)
+
+  # Extravascular: unchanged (uses cav.last)
+  o_dose_ev <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "extravascular"
+  )
+  res_ev <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        o_conc,
+        o_dose_ev,
+        intervals = ivl,
+        options = list(auc.method = "linear")
+      )
+    )
+  )
+  vals_ev <- stats::setNames(res_ev$PPORRES, res_ev$PPTESTCD)
+  expect_equal(vals_ev[["cav.last"]], 37.5, tolerance = 1e-12)
+  expect_equal(vals_ev[["deg.fluc"]], 560 / 3, tolerance = 1e-12)
+  expect_false("cav.iv.last" %in% names(vals_ev))
+
+  # IV infusion: unchanged (uses cav.last)
+  o_dose_inf <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100, dur = 0.5),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = "dur"
+  )
+  res_inf <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        o_conc,
+        o_dose_inf,
+        intervals = ivl,
+        options = list(auc.method = "linear")
+      )
+    )
+  )
+  vals_inf <- stats::setNames(res_inf$PPORRES, res_inf$PPTESTCD)
+  expect_equal(vals_inf[["cav.last"]], 37.5, tolerance = 1e-12)
+  expect_equal(vals_inf[["deg.fluc"]], 560 / 3, tolerance = 1e-12)
+  expect_false("cav.iv.last" %in% names(vals_inf))
+
+  # Degenerate all-zero IV bolus profile gives NA deg.fluc with Cav is zero
+  o_conc_zero <- PKNCAconc(
+    data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 0, 0, 0)),
+    conc ~ time | id
+  )
+  res_zero <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        o_conc_zero,
+        o_dose_bolus,
+        intervals = data.frame(start = 0, end = 4, deg.fluc = TRUE)
+      )
+    )
+  )
+  row_df <- res_zero[res_zero$PPTESTCD == "deg.fluc", , drop = FALSE]
+  expect_true(is.na(row_df$PPORRES))
+  expect_identical(row_df$exclude, "Cav is zero")
+})
+
 test_that("pk.calc.swing", {
   # A missing cmin or cmax gives NA_real_, not an error, and not the infinity
   # of a zero cmin

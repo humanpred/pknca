@@ -585,6 +585,7 @@ assert_interval_times_datetime <- function(intervals, data) {
 #' @keywords Internal
 #' @noRd
 assert_interval_times_numeric <- function(intervals) {
+  assert_interval_start_end_type(intervals)
   checkmate::assert_numeric(intervals$start, any.missing = FALSE, finite = TRUE, .var.name = "intervals$start")
   checkmate::assert_numeric(intervals$end, .var.name = "intervals$end")
   assert_interval_end_after_start(start = intervals$start, end = intervals$end)

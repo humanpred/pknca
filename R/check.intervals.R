@@ -61,9 +61,57 @@ check.interval.specification <- function(x, impute = NA_character_) {
   )
 }
 
+# Confirm that interval `start` and `end` columns are numeric, difftime, or
+# date-time.
+assert_interval_start_end_type <- function(x) {
+  bad <- character(0)
+  for (col in c("start", "end")) {
+    if (col %in% names(x) &&
+        !(is.numeric(x[[col]]) ||
+          inherits(x[[col]], "difftime") ||
+          is_datetime_date(x[[col]]))) {
+      bad <- c(bad, col)
+    }
+  }
+  if (length(bad) > 0L) {
+    rlang::abort(
+      sprintf(
+        "Interval column(s) %s must be numeric (or date-time)",
+        paste0("'", bad, "'", collapse = ", ")
+      ),
+      class = "pknca_error_interval_start_end_not_numeric"
+    )
+  }
+  invisible(x)
+}
+
+# Confirm that every present logical-valued interval parameter column is
+# logical (no coercion from 0/1, character, or factor).
+assert_interval_col_logical <- function(x,
+                                        interval_cols = get.interval.cols()) {
+  present <- intersect(names(x), names(interval_cols))
+  not_logical <- character(0)
+  for (n in present) {
+    if (is.logical(interval_cols[[n]]$values) && !is.logical(x[[n]])) {
+      not_logical <- c(not_logical, n)
+    }
+  }
+  if (length(not_logical) > 0L) {
+    rlang::abort(
+      sprintf(
+        "Interval parameter column(s) must be logical: %s",
+        paste0("'", not_logical, "'", collapse = ", ")
+      ),
+      class = "pknca_error_interval_col_not_logical"
+    )
+  }
+  invisible(x)
+}
+
 # Validate registered interval column values and fill absent columns with their
 # default value.
 check_interval_col_values <- function(x, interval_cols) {
+  assert_interval_col_logical(x, interval_cols)
   for (n in names(interval_cols)) {
     if (!(n %in% names(x))) {
       if (is.vector(interval_cols[[n]]$values)) {

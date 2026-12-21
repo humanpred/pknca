@@ -852,8 +852,16 @@ test_that("Numeric interval starts must be finite and ends must follow them", {
   expect_error(check(start = Inf, end = Inf), regexp = "intervals$start", fixed = TRUE)
   expect_error(check(start = -Inf, end = 1), regexp = "intervals$start", fixed = TRUE)
   expect_error(check(start = NaN, end = 1), regexp = "intervals$start", fixed = TRUE)
-  expect_error(check(start = "0", end = 1), regexp = "intervals$start", fixed = TRUE)
-  expect_error(check(start = 0, end = "1"), regexp = "intervals$end", fixed = TRUE)
+  expect_error(
+    check(start = "0", end = 1),
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'start'"
+  )
+  expect_error(
+    check(start = 0, end = "1"),
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'end'"
+  )
   expect_error(
     check(start = c(0, 0, 0), end = c(1, NA, NaN)),
     regexp = "rows: 2, 3",
