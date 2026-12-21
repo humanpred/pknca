@@ -3395,6 +3395,14 @@ test_that("comparison argument validation signals pknca_error_be_comparison_inva
       class = "pknca_error_be_comparison_invalid",
       label = paste0("be_fit_models:", lbl)
     )
+    expect_error(
+      be_within_var(
+        d, "PPORRES", "subject", "period", "treatment", "R",
+        comparison = bad
+      ),
+      class = "pknca_error_be_comparison_invalid",
+      label = paste0("be_within_var:", lbl)
+    )
     expect_no_warning(
       expect_error(
         be_compare(
@@ -4289,101 +4297,284 @@ test_that("within-subject variances under all_arms are computed per arm for EMA,
   expect_identical(p_nlme_all$df_wt, c(15L, 15L))
 })
 
-test_that("be_within_var returns per-test-arm quantities for multi-arm data and keeps two-arm shape", {
+test_that("be_within_var follows comparison = 'pairwise' and 'all_arms' on multi-arm data and keeps two-arm shape", {
   d_rep <- be_generate_3arm_replicate(nsub = 18L, seed = 20261229L, endpoint = "cmax")
+  d_noseq <- d_rep[, setdiff(names(d_rep), "sequence"), drop = FALSE]
   ref_fields <- c("swR", "s2wR", "cvwr_percent", "df_wR")
   test_fields <- c("swT", "s2wT", "cvwt_percent", "df_wT", "sw_ratio", "sw_ratio_ci_upper")
+  all_fields <- c(ref_fields, test_fields)
+  has_emmeans <- requireNamespace("emmeans", quietly = TRUE)
+  has_mixed <- has_emmeans &&
+    requireNamespace("lme4", quietly = TRUE) &&
+    requireNamespace("lmerTest", quietly = TRUE)
 
-  # 3-arm full replicate (anova and isc): each test arm matches be_within_var()
-  # on the reference plus that test arm only, bit for bit.
-  for (mt in c("anova", "isc")) {
-    seq_arg <- if (mt == "isc") "sequence" else NULL
+  # 3-arm full replicate under default comparison = "pairwise": for every model
+  # type (anova, isc with and without sequence, nlme), both reference and test
+  # quantities are named vectors ordered by sorted test levels, each Tk is
+  # bit-for-bit identical to be_within_var() on R+Tk only, and swR/swT match
+  # what pairwise be_assess() uses for that pair.
+  pw_cases <- list(
+    list(label = "anova", data = d_rep, mt = "anova", seq = NULL, reg = "EMA"),
+    list(label = "isc_seq", data = d_rep, mt = "isc", seq = "sequence", reg = "FDA"),
+    list(label = "isc_noseq", data = d_noseq, mt = "isc", seq = NULL, reg = "FDA"),
+    list(label = "nlme", data = d_noseq, mt = "nlme", seq = NULL, reg = "EMA")
+  )
+  for (cs in pw_cases) {
     wv3 <- be_within_var(
-      d_rep, "PPORRES", "subject", "period", "treatment", "R",
-      model_type = mt, sequence = seq_arg
+      cs$data, "PPORRES", "subject", "period", "treatment", "R",
+      model_type = cs$mt, sequence = cs$seq
     )
     expect_s3_class(wv3, "be_within_var")
-    for (rf in ref_fields) {
-      expect_null(names(wv3[[rf]]), label = paste(mt, rf))
-      expect_length(wv3[[rf]], 1L)
-    }
-    for (tf in test_fields) {
-      expect_identical(names(wv3[[tf]]), c("T1", "T2"), label = paste(mt, tf))
+    expect_identical(wv3$comparison, "pairwise", label = cs$label)
+    for (f in all_fields) {
+      expect_identical(names(wv3[[f]]), c("T1", "T2"), label = paste(cs$label, f))
     }
     for (tl in c("T1", "T2")) {
-      d_pair <- d_rep[d_rep$treatment %in% c("R", tl), , drop = FALSE]
+      d_pair <- cs$data[cs$data$treatment %in% c("R", tl), , drop = FALSE]
       wv_pair <- be_within_var(
         d_pair, "PPORRES", "subject", "period", "treatment", "R",
-        model_type = mt, sequence = seq_arg
+        model_type = cs$mt, sequence = cs$seq
       )
-      for (rf in ref_fields) {
-        expect_identical(wv3[[rf]], wv_pair[[rf]], label = paste(mt, tl, rf))
-      }
-      for (tf in test_fields) {
+      for (f in all_fields) {
         expect_identical(
-          wv3[[tf]][[tl]], wv_pair[[tf]],
-          label = paste(mt, tl, tf)
+          wv3[[f]][[tl]], wv_pair[[f]],
+          label = paste(cs$label, tl, f)
         )
       }
+    }
+    if ((cs$mt == "nlme" && has_emmeans) || (cs$mt != "nlme" && has_mixed)) {
+      ds <- be_dataset(
+        cs$data, "treatment", "R", endpoints = "cmax",
+        subject = "subject", sequence = cs$seq, period = "period"
+      )
+      fit <- be_fit_model_single(
+        ds$data, model_type = cs$mt, scaling = TRUE, comparison = "pairwise"
+      )
+      ext <- be_extract_param(fit, ds$data, comparison = "pairwise")
+      swr_col <- if (cs$mt == "isc") "isc_swr" else "swr"
+      swt_col <- if (cs$mt == "isc") "isc_swt" else "swt"
+      expect_equal(
+        unname(wv3$swR), ext[[swr_col]],
+        tolerance = 1e-12, label = paste(cs$label, "ext swR")
+      )
+      expect_equal(
+        unname(wv3$swT), ext[[swt_col]],
+        tolerance = 1e-12, label = paste(cs$label, "ext swT")
+      )
+      res_assess <- be_assess(
+        cs$data, "treatment", "R", endpoints = "cmax",
+        regulator = cs$reg, model_type = cs$mt,
+        subject = "subject", sequence = cs$seq, period = "period",
+        comparison = "pairwise"
+      )
+      expect_equal(
+        unname(wv3$swR), res_assess$swr,
+        tolerance = 1e-12, label = paste(cs$label, "assess swr")
+      )
+      expect_equal(
+        unname(wv3$cvwr_percent), res_assess$cvwr_percent,
+        tolerance = 1e-12, label = paste(cs$label, "assess cvwr")
+      )
+      expect_equal(
+        unname(wv3$cvwt_percent), res_assess$cvwt_percent,
+        tolerance = 1e-12, label = paste(cs$label, "assess cvwt")
+      )
     }
     out_txt <- utils::capture.output(res <- withVisible(print(wv3)))
     expect_false(res$visible)
     expect_identical(res$value, wv3)
+    expect_true(any(grepl("comparison pairwise", out_txt)))
+    expect_true(any(grepl("Reference \\(T1\\): swR =", out_txt)))
+    expect_true(any(grepl("Reference \\(T2\\): swR =", out_txt)))
     expect_true(any(grepl("Test \\(T1\\): swT =", out_txt)))
     expect_true(any(grepl("Test \\(T2\\): swT =", out_txt)))
     expect_identical(sum(grepl("swT/swR =", out_txt)), 2L)
   }
 
-  # 3-arm full replicate (nlme): returns named per-arm test quantities from the
-  # joint treatment-specific residual variance model.
-  wv3_nlme <- be_within_var(
+  # Pin pairwise nlme reference and test SDs (which differ by pair).
+  wv3_nlme_pw <- be_within_var(
     d_rep, "PPORRES", "subject", "period", "treatment", "R",
     model_type = "nlme"
   )
+  expect_identical(wv3_nlme_pw$df_wR, c(T1 = 15L, T2 = 15L))
+  expect_identical(wv3_nlme_pw$df_wT, c(T1 = 15L, T2 = 15L))
+  expect_equal(
+    wv3_nlme_pw$swR,
+    c(T1 = 0.396668831816562, T2 = 0.395139596665628),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    wv3_nlme_pw$swT,
+    c(T1 = 0.331710620781622, T2 = 0.238643284573234),
+    tolerance = 1e-8
+  )
+
+  # 3-arm full replicate under comparison = "all_arms": nlme keeps the joint
+  # treatment-specific residual variance model with scalar reference fields.
+  wv3_nlme_all <- be_within_var(
+    d_rep, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "nlme", comparison = "all_arms"
+  )
+  expect_identical(wv3_nlme_all$comparison, "all_arms")
   for (rf in ref_fields) {
-    expect_null(names(wv3_nlme[[rf]]))
-    expect_length(wv3_nlme[[rf]], 1L)
+    expect_null(names(wv3_nlme_all[[rf]]))
+    expect_length(wv3_nlme_all[[rf]], 1L)
   }
   for (tf in test_fields) {
-    expect_identical(names(wv3_nlme[[tf]]), c("T1", "T2"))
+    expect_identical(names(wv3_nlme_all[[tf]]), c("T1", "T2"))
   }
-  expect_identical(wv3_nlme$df_wR, 15L)
-  expect_identical(wv3_nlme$df_wT, c(T1 = 15L, T2 = 15L))
-  expect_equal(wv3_nlme$swR, 0.389704861821545, tolerance = 1e-8)
+  expect_identical(wv3_nlme_all$df_wR, 15L)
+  expect_identical(wv3_nlme_all$df_wT, c(T1 = 15L, T2 = 15L))
+  expect_equal(wv3_nlme_all$swR, 0.389704861821545, tolerance = 1e-8)
   expect_equal(
-    wv3_nlme$swT,
+    wv3_nlme_all$swT,
     c(T1 = 0.311259280856586, T2 = 0.223062215406001),
     tolerance = 1e-8
   )
   expect_equal(
-    wv3_nlme$sw_ratio,
+    wv3_nlme_all$sw_ratio,
     c(T1 = 0.798705151898051, T2 = 0.572387561097830),
     tolerance = 1e-8
   )
   expect_equal(
-    wv3_nlme$sw_ratio_ci_upper,
+    wv3_nlme_all$sw_ratio_ci_upper,
     c(T1 = 1.238236971361495, T2 = 0.887375570840485),
     tolerance = 1e-8
   )
-  nlme_txt <- utils::capture.output(print(wv3_nlme))
-  expect_true(any(grepl("Test \\(T1\\): swT =", nlme_txt)))
-  expect_true(any(grepl("Test \\(T2\\): swT =", nlme_txt)))
+  nlme_all_txt <- utils::capture.output(print(wv3_nlme_all))
+  expect_true(any(grepl("comparison all_arms", nlme_all_txt)))
+  expect_true(any(grepl("^  Reference: swR =", nlme_all_txt)))
+  expect_true(any(grepl("Test \\(T1\\): swT =", nlme_all_txt)))
+  expect_true(any(grepl("Test \\(T2\\): swT =", nlme_all_txt)))
 
-  # Two-arm full replicate keeps unnamed scalar fields and original print shape.
+  # anova and isc under comparison = "all_arms" keep scalar reference fields.
+  for (mt in c("anova", "isc")) {
+    seq_arg <- if (mt == "isc") "sequence" else NULL
+    wv_all <- be_within_var(
+      d_rep, "PPORRES", "subject", "period", "treatment", "R",
+      model_type = mt, sequence = seq_arg, comparison = "all_arms"
+    )
+    for (rf in ref_fields) {
+      expect_null(names(wv_all[[rf]]), label = paste(mt, rf))
+      expect_length(wv_all[[rf]], 1L)
+    }
+    for (tf in test_fields) {
+      expect_identical(names(wv_all[[tf]]), c("T1", "T2"), label = paste(mt, tf))
+    }
+  }
+
+  # Multi-arm outputs are ordered by sorted test levels even when the input
+  # treatment factor has unsorted levels.
+  d_unsorted <- d_rep
+  d_unsorted$treatment <- factor(d_unsorted$treatment, levels = c("T2", "R", "T1"))
+  wv_unsorted_pw <- be_within_var(
+    d_unsorted, "PPORRES", "subject", "period", "treatment", "R"
+  )
+  wv_unsorted_all <- be_within_var(
+    d_unsorted, "PPORRES", "subject", "period", "treatment", "R",
+    comparison = "all_arms"
+  )
+  expect_identical(names(wv_unsorted_pw$swR), c("T1", "T2"))
+  expect_identical(names(wv_unsorted_pw$swT), c("T1", "T2"))
+  expect_identical(names(wv_unsorted_all$swT), c("T1", "T2"))
+
+  # Two-arm full replicate keeps unnamed scalar fields and original print shape,
+  # with identical values under both comparison settings.
   d2 <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
   for (mt in c("anova", "isc", "nlme")) {
     seq_arg <- if (mt == "isc") "sequence" else NULL
-    wv2 <- be_within_var(
+    wv2_pw <- be_within_var(
       d2, "PK", "subject", "period", "treatment", "R",
-      model_type = mt, sequence = seq_arg
+      model_type = mt, sequence = seq_arg, comparison = "pairwise"
     )
-    for (f in c(ref_fields, test_fields)) {
-      expect_null(names(wv2[[f]]), label = paste(mt, f))
-      expect_length(wv2[[f]], 1L)
+    wv2_all <- be_within_var(
+      d2, "PK", "subject", "period", "treatment", "R",
+      model_type = mt, sequence = seq_arg, comparison = "all_arms"
+    )
+    for (f in all_fields) {
+      expect_null(names(wv2_pw[[f]]), label = paste(mt, "pw", f))
+      expect_length(wv2_pw[[f]], 1L)
+      expect_identical(wv2_pw[[f]], wv2_all[[f]], label = paste(mt, f))
     }
-    txt2 <- utils::capture.output(print(wv2))
+    txt2 <- utils::capture.output(print(wv2_pw))
+    expect_true(any(grepl("^  Reference: swR =", txt2)))
     expect_true(any(grepl("^  Test:      swT =", txt2)))
     expect_true(any(grepl("^  swT/swR =", txt2)))
+  }
+})
+
+test_that("be_within_var (isc, sequence = NULL) derives sequences per pair under pairwise", {
+  # Four 3-arm sequences whose two pairs sharing R periods (1,4) or (3,6)
+  # collapse to two derived sequences within each R+Tk subset (df = 14) while
+  # staying four sequences across all arms (df = 12).
+  withr::local_seed(20261231L)
+  seqs <- list(
+    c("R", "T1", "T2", "R", "T1", "T2"),
+    c("R", "T2", "T1", "R", "T2", "T1"),
+    c("T1", "T2", "R", "T1", "T2", "R"),
+    c("T2", "T1", "R", "T2", "T1", "R")
+  )
+  nsub <- 16L
+  sw <- c(R = 0.40, T1 = 0.35, T2 = 0.25)
+  b <- stats::rnorm(nsub, sd = 0.30)
+  rows <- vector("list", nsub)
+  for (i in seq_len(nsub)) {
+    trts <- seqs[[(i - 1L) %% length(seqs) + 1L]]
+    rows[[i]] <- data.frame(
+      subject = i,
+      period = seq_along(trts),
+      treatment = trts,
+      PPTESTCD = "cmax",
+      PPORRES = exp(log(100) + b[i] + stats::rnorm(length(trts), sd = sw[trts])),
+      PPORRESU = "ng/mL"
+    )
+  }
+  d4 <- do.call(rbind, rows)
+
+  wv_pw <- be_within_var(
+    d4, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "isc", sequence = NULL, comparison = "pairwise"
+  )
+  wv_all <- be_within_var(
+    d4, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "isc", sequence = NULL, comparison = "all_arms"
+  )
+  expect_identical(wv_pw$df_wR, c(T1 = 14L, T2 = 14L))
+  # Each test arm has disjoint period pairs across the collapsed sequences,
+  # so df_wT remains 12 while df_wR increases from 12 to 14.
+  expect_identical(wv_pw$df_wT, c(T1 = 12L, T2 = 12L))
+  expect_identical(wv_all$df_wR, 12L)
+  expect_identical(wv_all$df_wT, c(T1 = 12L, T2 = 12L))
+  expect_false(isTRUE(all.equal(unname(wv_pw$swR[["T1"]]), wv_all$swR)))
+
+  all_fields <- c(
+    "swR", "s2wR", "cvwr_percent", "df_wR",
+    "swT", "s2wT", "cvwt_percent", "df_wT",
+    "sw_ratio", "sw_ratio_ci_upper"
+  )
+  for (tl in c("T1", "T2")) {
+    d_pair <- d4[d4$treatment %in% c("R", tl), , drop = FALSE]
+    wv_pair <- be_within_var(
+      d_pair, "PPORRES", "subject", "period", "treatment", "R",
+      model_type = "isc", sequence = NULL
+    )
+    for (f in all_fields) {
+      expect_identical(wv_pw[[f]][[tl]], wv_pair[[f]], label = paste(tl, f))
+    }
+  }
+  if (requireNamespace("emmeans", quietly = TRUE) &&
+    requireNamespace("lme4", quietly = TRUE) &&
+    requireNamespace("lmerTest", quietly = TRUE)) {
+    ds4 <- be_dataset(
+      d4, "treatment", "R", endpoints = "cmax",
+      subject = "subject", period = "period"
+    )
+    fit4 <- be_fit_model_single(
+      ds4$data, model_type = "isc", scaling = TRUE, comparison = "pairwise"
+    )
+    ext4 <- be_extract_param(fit4, ds4$data, comparison = "pairwise")
+    expect_equal(unname(wv_pw$swR), ext4$isc_swr, tolerance = 1e-12)
+    expect_equal(unname(wv_pw$swT), ext4$isc_swt, tolerance = 1e-12)
   }
 })
 
@@ -4401,6 +4592,9 @@ test_that("be_within_var handles mixed replication and degenerate multi-arm inpu
     d_mix[d_mix$treatment %in% c("R", "T1"), , drop = FALSE],
     "PPORRES", "subject", "period", "treatment", "R"
   )
+  expect_identical(wv_mix$swR[["T1"]], wv_rt1$swR)
+  expect_identical(wv_mix$swR[["T2"]], wv_rt1$swR)
+  expect_identical(wv_mix$df_wR, c(T1 = 15L, T2 = 15L))
   expect_identical(wv_mix$swT[["T1"]], wv_rt1$swT)
   expect_identical(wv_mix$s2wT[["T1"]], wv_rt1$s2wT)
   expect_identical(wv_mix$cvwt_percent[["T1"]], wv_rt1$cvwt_percent)
@@ -4410,24 +4604,76 @@ test_that("be_within_var handles mixed replication and degenerate multi-arm inpu
   expect_true(is.na(wv_mix$swT[["T2"]]))
   expect_true(is.na(wv_mix$sw_ratio[["T2"]]))
   expect_true(is.na(wv_mix$sw_ratio_ci_upper[["T2"]]))
-  expect_error(
-    be_within_var(
-      d_mix, "PPORRES", "subject", "period", "treatment", "R",
-      model_type = "nlme"
-    ),
-    class = "pknca_error_be_within_var_nlme_not_replicated"
-  )
   mix_txt <- utils::capture.output(print(wv_mix))
+  expect_true(any(grepl("Reference \\(T1\\): swR =", mix_txt)))
   expect_true(any(grepl("Test \\(T1\\): swT =", mix_txt)))
   expect_true(any(grepl("Test \\(T2\\): not replicated", mix_txt)))
 
-  # Unreplicated 3-arm crossover (Williams): all arms NA, named test vectors.
+  # nlme under pairwise: unreplicated T2 does not stop T1; under all_arms the
+  # joint guard still errors.
+  wv_mix_nlme <- be_within_var(
+    d_mix, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "nlme"
+  )
+  wv_rt1_nlme <- be_within_var(
+    d_mix[d_mix$treatment %in% c("R", "T1"), , drop = FALSE],
+    "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "nlme"
+  )
+  for (f in c(
+    "swR", "s2wR", "cvwr_percent", "swT", "s2wT", "cvwt_percent",
+    "sw_ratio", "sw_ratio_ci_upper"
+  )) {
+    expect_identical(wv_mix_nlme[[f]][["T1"]], wv_rt1_nlme[[f]], label = f)
+    expect_true(is.na(wv_mix_nlme[[f]][["T2"]]), label = paste("T2 NA", f))
+  }
+  expect_identical(wv_mix_nlme$df_wR, c(T1 = 15, T2 = NA_real_))
+  expect_identical(wv_mix_nlme$df_wT, c(T1 = 15, T2 = NA_real_))
+  mix_nlme_txt <- utils::capture.output(print(wv_mix_nlme))
+  expect_true(any(grepl("Reference \\(T1\\): swR =", mix_nlme_txt)))
+  expect_true(any(grepl("Test \\(T1\\): swT =", mix_nlme_txt)))
+  expect_true(any(grepl("Reference \\(T2\\): swR = NA", mix_nlme_txt)))
+  expect_true(any(grepl("Test \\(T2\\): not replicated", mix_nlme_txt)))
+  expect_error(
+    be_within_var(
+      d_mix, "PPORRES", "subject", "period", "treatment", "R",
+      model_type = "nlme", comparison = "all_arms"
+    ),
+    class = "pknca_error_be_within_var_nlme_not_replicated"
+  )
+
+  # T2 with df = 0 (one replicated subject) does not stop T1 under pairwise
+  # nlme, while all_arms errors with pknca_error_be_within_var_no_df.
+  drop_t2_extra <- d_rep$treatment == "T2" &
+    d_rep$subject != 1L &
+    duplicated(paste(d_rep$subject, d_rep$treatment))
+  d_mix_df0 <- d_rep[!drop_t2_extra, , drop = FALSE]
+  wv_mix_df0 <- be_within_var(
+    d_mix_df0, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "nlme"
+  )
+  expect_identical(wv_mix_df0$swR[["T1"]], wv_rt1_nlme$swR)
+  expect_identical(wv_mix_df0$swT[["T1"]], wv_rt1_nlme$swT)
+  expect_true(is.na(wv_mix_df0$swR[["T2"]]))
+  expect_true(is.na(wv_mix_df0$swT[["T2"]]))
+  expect_identical(wv_mix_df0$df_wR, c(T1 = 15, T2 = NA_real_))
+  expect_identical(wv_mix_df0$df_wT, c(T1 = 15, T2 = 0))
+  expect_error(
+    be_within_var(
+      d_mix_df0, "PPORRES", "subject", "period", "treatment", "R",
+      model_type = "nlme", comparison = "all_arms"
+    ),
+    class = "pknca_error_be_within_var_no_df"
+  )
+
+  # Unreplicated 3-arm crossover (Williams): named NA vectors for both ref and
+  # test under pairwise, scalar ref NA under all_arms, nlme errors under both.
   d_will <- generate_be_williams(nsub = 18L, seed = 20260928L)
   wv_will <- be_within_var(
     d_will, "PPORRES", "subject", "period", "treatment", "R"
   )
-  expect_identical(wv_will$swR, NA_real_)
-  expect_identical(wv_will$df_wR, NA_real_)
+  expect_identical(wv_will$swR, c(T1 = NA_real_, T2 = NA_real_))
+  expect_identical(wv_will$df_wR, c(T1 = NA_real_, T2 = NA_real_))
   expect_identical(wv_will$swT, c(T1 = NA_real_, T2 = NA_real_))
   expect_identical(wv_will$df_wT, c(T1 = NA_real_, T2 = NA_real_))
   expect_identical(wv_will$sw_ratio, c(T1 = NA_real_, T2 = NA_real_))
@@ -4436,7 +4682,26 @@ test_that("be_within_var handles mixed replication and degenerate multi-arm inpu
   expect_true(any(grepl("Test \\(T1\\): not replicated", will_txt)))
   expect_true(any(grepl("Test \\(T2\\): not replicated", will_txt)))
 
-  # One replicated subject in T1 (df = 0) and T2 unreplicated (df = NA).
+  wv_will_all <- be_within_var(
+    d_will, "PPORRES", "subject", "period", "treatment", "R",
+    comparison = "all_arms"
+  )
+  expect_identical(wv_will_all$swR, NA_real_)
+  expect_identical(wv_will_all$df_wR, NA_real_)
+  expect_identical(wv_will_all$swT, c(T1 = NA_real_, T2 = NA_real_))
+  for (comp in c("pairwise", "all_arms")) {
+    expect_error(
+      be_within_var(
+        d_will, "PPORRES", "subject", "period", "treatment", "R",
+        model_type = "nlme", comparison = comp
+      ),
+      class = "pknca_error_be_within_var_nlme_not_replicated"
+    )
+  }
+
+  # One replicated subject in T1 (df = 0) and T2 unreplicated (df = NA): no
+  # pair is replicated, so nlme errors with pknca_error_be_within_var_no_df
+  # under both comparison settings.
   drop_t1_extra <- d_mix$treatment == "T1" &
     d_mix$subject != 1L &
     duplicated(paste(d_mix$subject, d_mix$treatment))
@@ -4444,48 +4709,96 @@ test_that("be_within_var handles mixed replication and degenerate multi-arm inpu
   wv_df0 <- be_within_var(
     d_df0, "PPORRES", "subject", "period", "treatment", "R"
   )
+  expect_identical(wv_df0$df_wR, c(T1 = 15L, T2 = 15L))
   expect_identical(wv_df0$df_wT, c(T1 = 0, T2 = NA_real_))
   expect_identical(wv_df0$swT, c(T1 = NA_real_, T2 = NA_real_))
-  expect_error(
-    be_within_var(
-      d_df0, "PPORRES", "subject", "period", "treatment", "R",
-      model_type = "nlme"
-    ),
-    class = "pknca_error_be_within_var_no_df"
-  )
+  for (comp in c("pairwise", "all_arms")) {
+    expect_error(
+      be_within_var(
+        d_df0, "PPORRES", "subject", "period", "treatment", "R",
+        model_type = "nlme", comparison = comp
+      ),
+      class = "pknca_error_be_within_var_no_df"
+    )
+  }
   df0_txt <- utils::capture.output(print(wv_df0))
   expect_true(any(grepl("Test \\(T1\\): no residual degrees of freedom", df0_txt)))
   expect_true(any(grepl("Test \\(T2\\): not replicated", df0_txt)))
 
   # Unreplicated reference with replicated T1 and T2: swT is finite while
-  # sw_ratio and sw_ratio_ci_upper are named NA vectors.
+  # swR, sw_ratio, and sw_ratio_ci_upper are named NA vectors under pairwise.
   is_second_r <- d_rep$treatment == "R" &
     duplicated(paste(d_rep$subject, d_rep$treatment))
   d_noref <- d_rep[!is_second_r, , drop = FALSE]
   wv_noref <- be_within_var(
     d_noref, "PPORRES", "subject", "period", "treatment", "R"
   )
-  expect_identical(wv_noref$swR, NA_real_)
-  expect_identical(wv_noref$df_wR, NA_real_)
+  expect_identical(wv_noref$swR, c(T1 = NA_real_, T2 = NA_real_))
+  expect_identical(wv_noref$df_wR, c(T1 = NA_real_, T2 = NA_real_))
   expect_identical(names(wv_noref$swT), c("T1", "T2"))
   expect_true(all(is.finite(wv_noref$swT)))
   expect_identical(wv_noref$df_wT, c(T1 = 15L, T2 = 15L))
   expect_identical(wv_noref$sw_ratio, c(T1 = NA_real_, T2 = NA_real_))
   expect_identical(wv_noref$sw_ratio_ci_upper, c(T1 = NA_real_, T2 = NA_real_))
-
-  # Reference-only data (0 test arms): unnamed scalar NAs, nlme errors.
-  d_ref_only <- d_rep[d_rep$treatment == "R", , drop = FALSE]
-  wv_ref <- be_within_var(
-    d_ref_only, "PPORRES", "subject", "period", "treatment", "R"
+  wv_noref_all <- be_within_var(
+    d_noref, "PPORRES", "subject", "period", "treatment", "R",
+    comparison = "all_arms"
   )
-  expect_identical(wv_ref$df_wR, 15L)
-  expect_identical(wv_ref$swT, NA_real_)
-  expect_identical(wv_ref$df_wT, NA_real_)
-  expect_identical(wv_ref$sw_ratio, NA_real_)
-  expect_identical(wv_ref$sw_ratio_ci_upper, NA_real_)
+  expect_identical(wv_noref_all$swR, NA_real_)
+  expect_identical(wv_noref_all$df_wR, NA_real_)
+  for (comp in c("pairwise", "all_arms")) {
+    expect_error(
+      be_within_var(
+        d_noref, "PPORRES", "subject", "period", "treatment", "R",
+        model_type = "nlme", comparison = comp
+      ),
+      class = "pknca_error_be_within_var_nlme_not_replicated"
+    )
+  }
+
+  # Reference-only data (0 test arms): unnamed scalars, nlme errors.
+  d_ref_only <- d_rep[d_rep$treatment == "R", , drop = FALSE]
+  for (comp in c("pairwise", "all_arms")) {
+    wv_ref <- be_within_var(
+      d_ref_only, "PPORRES", "subject", "period", "treatment", "R",
+      comparison = comp
+    )
+    expect_identical(wv_ref$df_wR, 15L)
+    expect_identical(wv_ref$swT, NA_real_)
+    expect_identical(wv_ref$df_wT, NA_real_)
+    expect_identical(wv_ref$sw_ratio, NA_real_)
+    expect_identical(wv_ref$sw_ratio_ci_upper, NA_real_)
+    expect_error(
+      be_within_var(
+        d_ref_only, "PPORRES", "subject", "period", "treatment", "R",
+        model_type = "nlme", comparison = comp
+      ),
+      class = "pknca_error_be_within_var_nlme_not_replicated"
+    )
+  }
+
+  # Degenerate inputs: empty data, all-NA values, and single row.
   expect_error(
     be_within_var(
-      d_ref_only, "PPORRES", "subject", "period", "treatment", "R",
+      d_rep[0, , drop = FALSE], "PPORRES", "subject", "period", "treatment", "R"
+    )
+  )
+  d_na <- d_rep
+  d_na$PPORRES <- NA_real_
+  expect_error(
+    be_within_var(d_na, "PPORRES", "subject", "period", "treatment", "R"),
+    class = "pknca_error_be_within_var_ref_not_found"
+  )
+  d_one <- d_rep[d_rep$treatment == "R", , drop = FALSE][1, , drop = FALSE]
+  wv_one <- be_within_var(
+    d_one, "PPORRES", "subject", "period", "treatment", "R"
+  )
+  expect_identical(wv_one$swR, NA_real_)
+  expect_identical(wv_one$swT, NA_real_)
+  expect_identical(wv_one$df_wR, NA_real_)
+  expect_error(
+    be_within_var(
+      d_one, "PPORRES", "subject", "period", "treatment", "R",
       model_type = "nlme"
     ),
     class = "pknca_error_be_within_var_nlme_not_replicated"
