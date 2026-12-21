@@ -788,13 +788,16 @@ print.be_design <- function(x, ...) {
 #'   "all_arms"`, the reference quantities remain unnamed scalars and only
 #'   the test-arm quantities are named vectors.  `swT` and the ratio are `NA`
 #'   for any test formulation that is not replicated (for example a partial
-#'   replicate design), with `NA` degrees of freedom; for `model_type =
-#'   "nlme"` under `comparison = "pairwise"`, a test formulation that is not
-#'   replicated yields `NA` for its pair without stopping replicated pairs,
-#'   and an error is signaled only if no pair is replicated.  A formulation
-#'   that is replicated but whose replicates leave no residual degrees of
-#'   freedom (too few subjects with replicate administrations) also has `NA`
-#'   variances, with 0 degrees of freedom.
+#'   replicate design), with `NA` degrees of freedom; a formulation that is
+#'   replicated but whose replicates leave no residual degrees of freedom
+#'   (too few subjects with replicate administrations) also has `NA`
+#'   variances, with 0 degrees of freedom.  For `model_type = "nlme"` under
+#'   `comparison = "pairwise"`, when a test arm is not estimable (not
+#'   replicated or with 0 residual degrees of freedom), that pair's
+#'   reference values (`swR`, `s2wR`, `cvwr_percent`, and `df_wR`) are `NA`
+#'   too (the reference variance comes from the pair's joint fit) without
+#'   stopping estimable pairs, and an error is signaled only if no pair is
+#'   estimable.
 #' @family Bioequivalence
 #' @seealso [be_assess()]
 #' @export

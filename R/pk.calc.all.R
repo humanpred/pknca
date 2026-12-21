@@ -855,23 +855,18 @@ is_diagnosed_pknca_error <- function(e) {
     !any(grepl("^pknca_error_internal_", cls))
 }
 
-# Re-signal a diagnosed `pknca_error_interval_calculation` raised inside
-# `purrr::pmap()` so callers see the PKNCA class directly, with the failing
-# group named in the message and the `purrr_error_indexed` error kept as the
-# parent.  Errors not wrapped in `pknca_error_interval_calculation` (such as
-# with `debug = TRUE`) and bug wrappers remain `purrr_error_indexed`.
+# Re-signal any diagnosed `pknca_error_*` raised inside `purrr::pmap()` so
+# callers see the PKNCA class directly, with the failing group named in the
+# message and the `purrr_error_indexed` error kept as the parent.  Internal
+# errors (`pknca_error_internal_*`), bug wrappers around undiagnosed interval
+# errors, and non-PKNCA errors remain `purrr_error_indexed`.
 pk_nca_unwrap_pmap_error <- function(e, group_prefixes = character()) {
   parent <- e$parent
-  is_interval_err <- inherits(parent, "pknca_error_interval_calculation")
   is_bug_wrapper <-
-    is_interval_err &&
+    inherits(parent, "pknca_error_interval_calculation") &&
     !is.null(parent$parent) &&
     !is_diagnosed_pknca_error(parent$parent)
-  if (
-    is_interval_err &&
-    is_diagnosed_pknca_error(parent) &&
-    !is_bug_wrapper
-  ) {
+  if (is_diagnosed_pknca_error(parent) && !is_bug_wrapper) {
     idx <- e$location
     prefix <-
       if (
@@ -881,11 +876,7 @@ pk_nca_unwrap_pmap_error <- function(e, group_prefixes = character()) {
       } else {
         ""
       }
-    orig_classes <- setdiff(
-      grep("^pknca_error_", class(parent), value = TRUE),
-      "pknca_error_interval_calculation"
-    )
-    err_class <- c(orig_classes, "pknca_error_interval_calculation")
+    err_class <- grep("^pknca_error_", class(parent), value = TRUE)
     rlang::abort(
       paste0(prefix, parent$message),
       class = err_class,
