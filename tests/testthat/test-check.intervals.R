@@ -1120,6 +1120,27 @@ test_that("interval parameter columns must be logical across all entry points", 
     class = "pknca_error_interval_col_not_logical",
     regexp = "'cmax'"
   )
+
+  # Direct degenerate checks for assert_interval_col_logical()
+  ivl_empty_df <- data.frame()
+  expect_identical(assert_interval_col_logical(ivl_empty_df), ivl_empty_df)
+  ivl_no_params <- data.frame(start = 0, end = 24)
+  expect_identical(assert_interval_col_logical(ivl_no_params), ivl_no_params)
+  ivl_logical_na <- data.frame(start = 0, end = 24, cmax = NA)
+  expect_identical(assert_interval_col_logical(ivl_logical_na), ivl_logical_na)
+  custom_cols <- list(
+    start = list(values = is.numeric),
+    end = list(values = is.numeric),
+    custom_flag = list(values = c(FALSE, TRUE))
+  )
+  expect_error(
+    assert_interval_col_logical(
+      data.frame(start = 0, end = 24, custom_flag = 1),
+      interval_cols = custom_cols
+    ),
+    class = "pknca_error_interval_col_not_logical",
+    regexp = "'custom_flag'"
+  )
 })
 
 test_that("interval start and end must be numeric or date-time across all entry points", {
