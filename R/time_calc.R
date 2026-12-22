@@ -111,7 +111,14 @@ time_calc.POSIXt <- function(time_event, time_obs, units = NULL) {
     } else {
       min(time_event, na.rm = TRUE)
     }
-  difftime_unit <- pknca_difftime_unit(units)
+  # Keep seconds when `units` is installed so `pknca_difftime_to_unit()`
+  # divides once; without `units`, use the mapped unit to match `difftime()`.
+  difftime_unit <-
+    if (pknca_has_package("units")) {
+      "secs"
+    } else {
+      pknca_difftime_unit(units)
+    }
   time_calc(
     time_event = difftime(time_event, first_event, units = difftime_unit),
     time_obs = difftime(time_obs, first_event, units = difftime_unit),
