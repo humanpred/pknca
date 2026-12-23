@@ -94,7 +94,7 @@ test_that("pknca_exclude_rules gives arguments, defaults, and options", {
   count.conc <- get_rule("exclude_nca_count_conc_measured")
   expect_equal(
     count.conc$arguments[[1]]$default[2],
-    'c("^aucall", "^aucinf", "^aucint", "^auciv", "^auclast", "^aumc", "^sparse_auc")'
+    'c("^aucall", "^aucinf", "^aucint", "^auciv", "^auclast", "^aumc", "^sparse_aum?c")'
   )
   expect_null(count.conc$affected_parameters[[1]])
 
@@ -113,6 +113,25 @@ test_that("the exclusion function describes itself", {
   fun_count <- exclude_nca_count_conc_measured(min_count = 3, exclude_param_pattern = "^auclast$")
   expect_true("auclast" %in% exclude_nca_affected_parameters(fun_count))
   expect_false("aumclast" %in% exclude_nca_affected_parameters(fun_count))
+})
+
+test_that("the measured-concentration count excludes every AUC and AUMC by default", {
+  affected <-
+    exclude_nca_affected_parameters(exclude_nca_count_conc_measured(min_count = 3))
+  # Enumerated from the registry, so that a new area is excluded as well
+  areas <- names(get.interval.cols())[
+    vapply(
+      X = get.interval.cols(),
+      FUN = getElement,
+      name = "unit_type",
+      FUN.VALUE = ""
+    ) %in% c("auc", "aumc")
+  ]
+  # The area above a concentration depends on the concentrations, not on an
+  # area extrapolated from them
+  areas <- grep(x = areas, pattern = "^aucabove\\.", value = TRUE, invert = TRUE)
+  expect_setequal(setdiff(areas, affected), character())
+  expect_true(all(c("sparse_aumclast", "sparse_aumc_se", "sparse_aumc_df") %in% affected))
 })
 
 test_that("pknca_register_exclude_rule checks what it registers", {

@@ -389,7 +389,12 @@ pknca_register_exclude_rule(
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_count_conc_measured")
 #' @export
-exclude_nca_count_conc_measured <- function(min_count, exclude_param_pattern = c("^aucall", "^aucinf", "^aucint", "^auciv", "^auclast", "^aumc", "^sparse_auc")) {
+exclude_nca_count_conc_measured <- function(min_count,
+                                            exclude_param_pattern = c(
+                                              "^aucall", "^aucinf", "^aucint",
+                                              "^auciv", "^auclast", "^aumc",
+                                              "^sparse_aum?c"
+                                            )) {
   all_parameters <- names(get.interval.cols())
   affected_parameters_base <-
     sort(unique(unlist(
