@@ -2314,8 +2314,8 @@ test_that("mrt.iv and vss.iv give one correct value for a multi-segment infusion
           o_conc, o_dose,
           intervals=data.frame(
             start=0, end=Inf,
-            aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.obs=TRUE,
-            mrt.iv.obs=TRUE, vss.iv.obs=TRUE, kel.iv.obs=TRUE, thalf.eff.iv.obs=TRUE
+            aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.inf.obs=TRUE,
+            mrt.iv.inf.obs=TRUE, vss.iv.inf.obs=TRUE, kel.iv.inf.obs=TRUE, thalf.eff.iv.inf.obs=TRUE
           ),
           options=list(auc.method="linear")
         )
@@ -2328,14 +2328,14 @@ test_that("mrt.iv and vss.iv give one correct value for a multi-segment infusion
   value <- stats::setNames(res$PPORRES, res$PPTESTCD)
   mit <- (10*0.5 + 10*(1 + 1))/20
   expect_equal(mit, 1.25)
-  expect_equal(value[["mrt.iv.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - mit)
-  expect_equal(value[["mrt.iv.obs"]], 4.9928, tolerance=1e-4)
-  expect_equal(value[["mrt.iv.obs"]], 5, tolerance=2e-3)
-  expect_equal(value[["cl.obs"]], 20/value[["aucinf.obs"]])
-  expect_equal(value[["vss.iv.obs"]], value[["cl.obs"]]*value[["mrt.iv.obs"]])
-  expect_equal(value[["vss.iv.obs"]], 9.71, tolerance=1e-3)
-  expect_equal(value[["kel.iv.obs"]], 1/value[["mrt.iv.obs"]])
-  expect_equal(value[["thalf.eff.iv.obs"]], log(2)*value[["mrt.iv.obs"]])
+  expect_equal(value[["mrt.iv.inf.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - mit)
+  expect_equal(value[["mrt.iv.inf.obs"]], 4.9928, tolerance=1e-4)
+  expect_equal(value[["mrt.iv.inf.obs"]], 5, tolerance=2e-3)
+  expect_equal(value[["cl.inf.obs"]], 20/value[["aucinf.obs"]])
+  expect_equal(value[["vss.iv.inf.obs"]], value[["cl.inf.obs"]]*value[["mrt.iv.inf.obs"]])
+  expect_equal(value[["vss.iv.inf.obs"]], 9.71, tolerance=1e-3)
+  expect_equal(value[["kel.iv.inf.obs"]], 1/value[["mrt.iv.inf.obs"]])
+  expect_equal(value[["thalf.eff.iv.inf.obs"]], log(2)*value[["mrt.iv.inf.obs"]])
 })
 
 test_that("mrt.iv and vss.iv are NA, one row each, when one of several dose rows has no dose (#694)", {
@@ -2351,7 +2351,8 @@ test_that("mrt.iv and vss.iv are NA, one row each, when one of several dose rows
           PKNCAdose(d_dose, dose~time|ID, route="intravascular", duration="dur"),
           intervals=data.frame(
             start=0, end=Inf,
-            aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.obs=TRUE, mrt.iv.obs=TRUE, vss.iv.obs=TRUE
+            aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.inf.obs=TRUE,
+            mrt.iv.inf.obs=TRUE, vss.iv.inf.obs=TRUE
           ),
           options=list(auc.method="linear")
         )
@@ -2360,9 +2361,9 @@ test_that("mrt.iv and vss.iv are NA, one row each, when one of several dose rows
   expect_false(any(duplicated(res$PPTESTCD)))
   value <- stats::setNames(res$PPORRES, res$PPTESTCD)
   # The dose weights are unknown, so they are not guessed
-  expect_true(is.na(value[["mrt.iv.obs"]]))
-  expect_true(is.na(value[["vss.iv.obs"]]))
-  expect_true(is.na(value[["cl.obs"]]))
+  expect_true(is.na(value[["mrt.iv.inf.obs"]]))
+  expect_true(is.na(value[["vss.iv.inf.obs"]]))
+  expect_true(is.na(value[["cl.inf.obs"]]))
   expect_false(is.na(value[["aucinf.obs"]]))
 })
 
@@ -2381,13 +2382,15 @@ test_that("mrt.iv for a single infusion is unchanged and accounts for a late sta
     pk.nca(
       PKNCAdata(
         o_conc, o_dose,
-        intervals=data.frame(start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, mrt.iv.obs=TRUE),
+        intervals=data.frame(
+          start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE,
+          mrt.iv.inf.obs=TRUE),
         options=list(auc.method="linear")
       )
     )
   )
   value <- stats::setNames(res$PPORRES, res$PPTESTCD)
-  expect_equal(value[["mrt.iv.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - 1)
+  expect_equal(value[["mrt.iv.inf.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - 1)
   
   # The same infusion starting 2 hours after the interval start: the AUMC is
   # measured from the interval start, so the input time includes the delay
@@ -2403,18 +2406,20 @@ test_that("mrt.iv for a single infusion is unchanged and accounts for a late sta
     pk.nca(
       PKNCAdata(
         o_conc_late, o_dose_late,
-        intervals=data.frame(start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, mrt.iv.obs=TRUE),
+        intervals=data.frame(
+          start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE,
+          mrt.iv.inf.obs=TRUE),
         options=list(auc.method="linear")
       )
     )
   )
   value_late <- stats::setNames(res_late$PPORRES, res_late$PPTESTCD)
   expect_equal(
-    value_late[["mrt.iv.obs"]],
+    value_late[["mrt.iv.inf.obs"]],
     value_late[["aumcinf.obs"]]/value_late[["aucinf.obs"]] - 3
   )
   # Linear trapezoids on a sparse grid leave about 1% error against the true 5
-  expect_equal(value_late[["mrt.iv.obs"]], 5, tolerance=2e-2)
+  expect_equal(value_late[["mrt.iv.inf.obs"]], 5, tolerance=2e-2)
 })
 
 test_that("mrt.iv uses dose times relative to a non-zero interval start (#694)", {
@@ -2440,7 +2445,7 @@ test_that("mrt.iv uses dose times relative to a non-zero interval start (#694)",
           route="intravascular", duration="dur"
         ),
         intervals=data.frame(
-          start=10, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, mrt.iv.obs=TRUE
+          start=10, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, mrt.iv.inf.obs=TRUE
         ),
         options=list(auc.method="linear")
       )
@@ -2448,8 +2453,8 @@ test_that("mrt.iv uses dose times relative to a non-zero interval start (#694)",
   )
   expect_false(any(duplicated(res$PPTESTCD)))
   value <- stats::setNames(res$PPORRES, res$PPTESTCD)
-  expect_equal(value[["mrt.iv.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - 3)
-  expect_equal(value[["mrt.iv.obs"]], 5, tolerance=2e-2)
+  expect_equal(value[["mrt.iv.inf.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - 3)
+  expect_equal(value[["mrt.iv.inf.obs"]], 5, tolerance=2e-2)
 })
 
 test_that("mrt.iv and vss.iv handle a bolus plus an infusion in one interval (#694)", {
@@ -2467,8 +2472,8 @@ test_that("mrt.iv and vss.iv handle a bolus plus an infusion in one interval (#6
       PKNCAdata(
         o_conc, o_dose,
         intervals=data.frame(
-          start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.obs=TRUE,
-          mrt.iv.obs=TRUE, vss.iv.obs=TRUE
+          start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.inf.obs=TRUE,
+          mrt.iv.inf.obs=TRUE, vss.iv.inf.obs=TRUE
         ),
         options=list(auc.method="linear")
       )
@@ -2477,10 +2482,10 @@ test_that("mrt.iv and vss.iv handle a bolus plus an infusion in one interval (#6
   expect_false(any(duplicated(res$PPTESTCD)))
   value <- stats::setNames(res$PPORRES, res$PPTESTCD)
   # MIT = (10*0 + 10*(2 + 1))/20
-  expect_equal(value[["mrt.iv.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - 1.5)
+  expect_equal(value[["mrt.iv.inf.obs"]], value[["aumcinf.obs"]]/value[["aucinf.obs"]] - 1.5)
   # Linear trapezoids on a sparse grid leave about 1.5% error against the true 5
-  expect_equal(value[["mrt.iv.obs"]], 5, tolerance=3e-2)
-  expect_equal(value[["vss.iv.obs"]], value[["cl.obs"]]*value[["mrt.iv.obs"]])
+  expect_equal(value[["mrt.iv.inf.obs"]], 5, tolerance=3e-2)
+  expect_equal(value[["vss.iv.inf.obs"]], value[["cl.inf.obs"]]*value[["mrt.iv.inf.obs"]])
 })
 
 test_that("mrt.ivmd and vss.ivmd give one correct value for a multi-segment infusion (#694)", {
@@ -2506,19 +2511,19 @@ test_that("mrt.ivmd and vss.ivmd give one correct value for a multi-segment infu
       o_conc, o_dose,
       intervals=data.frame(
         start=0, end=tau, tau=tau, cl.last=TRUE,
-        mrt.md.obs=TRUE, mrt.ivmd.obs=TRUE, vss.ivmd.obs=TRUE,
-        mrt.ivmd.pred=TRUE, vss.ivmd.pred=TRUE
+        mrt.md.inf.obs=TRUE, mrt.ivmd.inf.obs=TRUE, vss.ivmd.inf.obs=TRUE,
+        mrt.ivmd.inf.pred=TRUE, vss.ivmd.inf.pred=TRUE
       )
     )))
   expect_false(any(duplicated(res$PPTESTCD)))
   value <- stats::setNames(res$PPORRES, res$PPTESTCD)
   # MIT = (50*1 + 50*(2 + 2))/100
   mit <- 2.5
-  expect_equal(value[["mrt.ivmd.obs"]], value[["mrt.md.obs"]] - mit)
-  expect_equal(value[["mrt.ivmd.obs"]], 20, tolerance=1e-3)
-  expect_equal(value[["vss.ivmd.obs"]], 10, tolerance=1e-3)
-  expect_equal(value[["vss.ivmd.obs"]], value[["cl.last"]]*value[["mrt.ivmd.obs"]])
-  expect_equal(value[["vss.ivmd.pred"]], value[["cl.last"]]*value[["mrt.ivmd.pred"]])
+  expect_equal(value[["mrt.ivmd.inf.obs"]], value[["mrt.md.inf.obs"]] - mit)
+  expect_equal(value[["mrt.ivmd.inf.obs"]], 20, tolerance=1e-3)
+  expect_equal(value[["vss.ivmd.inf.obs"]], 10, tolerance=1e-3)
+  expect_equal(value[["vss.ivmd.inf.obs"]], value[["cl.last"]]*value[["mrt.ivmd.inf.obs"]])
+  expect_equal(value[["vss.ivmd.inf.pred"]], value[["cl.last"]]*value[["mrt.ivmd.inf.pred"]])
 })
 
 test_that("an I()-wrapped formalsmap value is passed to the function as a constant", {
