@@ -63,6 +63,11 @@ in each treatment (with \code{subject} and \code{treatment}), each subject (with
 subjects or on the order of the rows.  The rows are returned in the order
 given.
 
+\code{subject} and \code{treatment} (when given) must have the same length as \code{conc}
+and \code{time} (\code{pknca_error_tss_data_length}), and \code{subject.dosing} and
+\code{time.dosing} (when \code{subject.dosing} is given) must have the same length
+(\code{pknca_error_tss_dosing_length}); no scalar recycling is performed.
+
 When \code{check} is \code{TRUE}, \code{subject} and \code{treatment} may not have
 missing values (\code{pknca_error_tss_subject_na} and
 \code{pknca_error_tss_treatment_na}).  When \code{check} is \code{FALSE}, they are not

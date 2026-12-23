@@ -2098,3 +2098,105 @@ test_that("interval_keep_cols() resolves keep_interval_cols through PKNCA.choose
   )
   expect_null(interval_keep_cols(o_data_null))
 })
+
+test_that("imputation methods enforce equal lengths for conc/time and group pairs", {
+  # Equal-length pairs (including empty pairs and single points) give exact values
+  expect_equal(
+    PKNCA_impute_method_start_conc0(conc = numeric(0), time = numeric(0), start = 0),
+    data.frame(time = 0, conc = 0)
+  )
+  expect_equal(
+    PKNCA_impute_method_start_conc0(conc = 5, time = 1, start = 0),
+    data.frame(conc = c(0, 5), time = c(0, 1)),
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    PKNCA_impute_method_start_cmin(conc = numeric(0), time = numeric(0), start = 0, end = 24),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+  expect_equal(
+    PKNCA_impute_method_start_cmin(conc = 5, time = 1, start = 0, end = 24),
+    data.frame(conc = c(5, 5), time = c(0, 1)),
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    PKNCA_impute_method_start_predose(
+      conc = numeric(0), time = numeric(0), start = 0, end = 24,
+      conc.group = numeric(0), time.group = numeric(0)
+    ),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+  expect_equal(
+    PKNCA_impute_method_start_predose(
+      conc = numeric(0), time = numeric(0), start = 0, end = 24,
+      conc.group = 4, time.group = -0.5
+    ),
+    data.frame(conc = 4, time = 0)
+  )
+  expect_equal(
+    PKNCA_impute_method_end_conc_drop(conc = numeric(0), time = numeric(0), end = 24),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+  expect_equal(
+    PKNCA_impute_method_end_conc_drop(conc = 5, time = 24, end = 24),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+
+  # Mismatched conc/time (different lengths, multiples, scalar+vec, empty+scalar)
+  bad_pairs <- list(
+    list(conc = c(1, 2), time = c(1, 2, 3)),
+    list(conc = c(1, 2), time = c(1, 2, 3, 4)),
+    list(conc = 1, time = c(1, 2)),
+    list(conc = c(1, 2), time = 1),
+    list(conc = numeric(0), time = 1),
+    list(conc = 1, time = numeric(0))
+  )
+  for (pair in bad_pairs) {
+    for (cls in c("pknca_error_impute_length", "pknca_error_conc_time_length")) {
+      expect_error(
+        PKNCA_impute_method_start_conc0(conc = pair$conc, time = pair$time),
+        class = cls
+      )
+      expect_error(
+        PKNCA_impute_method_start_cmin(
+          conc = pair$conc, time = pair$time, start = 0, end = 24
+        ),
+        class = cls
+      )
+      expect_error(
+        PKNCA_impute_method_start_predose(
+          conc = pair$conc, time = pair$time, start = 0, end = 24,
+          conc.group = c(1, 2), time.group = c(-0.5, 1)
+        ),
+        class = cls
+      )
+      expect_error(
+        PKNCA_impute_method_start_predose(
+          conc = c(1, 2), time = c(0, 1), start = 0, end = 24,
+          conc.group = pair$conc, time.group = pair$time
+        ),
+        class = cls
+      )
+      expect_error(
+        PKNCA_impute_method_start_predose_conc0(
+          conc = pair$conc, time = pair$time, start = 0, end = 24,
+          conc.group = c(1, 2), time.group = c(-0.5, 1)
+        ),
+        class = cls
+      )
+      expect_error(
+        PKNCA_impute_method_start_predose_conc0(
+          conc = c(1, 2), time = c(1, 2), start = 0, end = 24,
+          conc.group = pair$conc, time.group = pair$time
+        ),
+        class = cls
+      )
+      expect_error(
+        PKNCA_impute_method_end_conc_drop(
+          conc = pair$conc, time = pair$time, end = 24
+        ),
+        class = cls
+      )
+    }
+  }
+})

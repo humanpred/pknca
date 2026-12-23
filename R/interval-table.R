@@ -392,8 +392,9 @@ resolve_selection <- function(x, available, arg_name) {
 #' given.  The result is a data.frame suitable for the `intervals` argument of
 #' [PKNCAdata()].
 #'
-#' @param start,end The start and end time of the interval.  Both may be
-#'   vectors, giving one set of rows per interval.
+#' @param start,end The start and end time of the interval.  Each may be
+#'   length 1 or a vector of the same length, giving one set of rows per
+#'   interval.
 #' @param dosing Was the drug given once (`"single"`), as the first dose of a
 #'   repeated-dose regimen, up to the second dose (`"first_dose"`), repeatedly
 #'   without assuming steady state (`"multiple"`), or repeatedly at steady state
@@ -525,6 +526,16 @@ pknca_interval_table <- function(start, end,
   }
   checkmate::assert_numeric(start, any.missing = FALSE, finite = TRUE, min.len = 1)
   checkmate::assert_numeric(end, any.missing = FALSE, min.len = 1)
+  bounds <- pknca_recycle(
+    start = start,
+    end = end,
+    .scalar = c("start", "end"),
+    .message = "start and end must be length 1 or the same length.",
+    .class = "pknca_error_interval_table_length"
+  )
+  interval_starts <- bounds$start
+  interval_ends <- bounds$end
+  n_intervals <- length(interval_starts)
   dosing <- match.arg(dosing, choices = pknca_dosing())
   route <- match.arg(route, choices = pknca_routes())
   sample_type <- match.arg(sample_type, choices = pknca_sample_types())
@@ -601,9 +612,6 @@ pknca_interval_table <- function(start, end,
   excluded_from_impute <-
     intersect(params, impute_exclusions(impute, route = route))
 
-  n_intervals <- max(length(start), length(end))
-  interval_starts <- rep(start, length.out = n_intervals)
-  interval_ends <- rep(end, length.out = n_intervals)
   # One row per interval and parameter, which interval_wider() collapses into
   # as many rows as the imputation needs
   long <-

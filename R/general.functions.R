@@ -168,7 +168,8 @@ roundString <- function(x, digits=0, sci_range=Inf, sci_sep="e", si_range) {
 #' zeros, if applicable.
 #'
 #' @param x The number to round
-#' @param digits integer indicating the number of significant digits
+#' @param digits integer indicating the number of significant digits (length 1
+#'   or the same length as `x`)
 #' @param sci_range integer (or `Inf`) indicating when to switch to
 #'   scientific notation instead of floating point. Zero indicates always use
 #'   scientific; `Inf` indicates to never use scientific notation;
@@ -214,10 +215,19 @@ signifString.default <- function(x, digits=6, sci_range=6, sci_sep="e", si_range
                 msg="The si_range argument is deprecated, please use sci_range")
     sci_range <- si_range
   }
+  args <- pknca_recycle(
+    x = x,
+    digits = digits,
+    .scalar = "digits",
+    .message = "digits must either be a scalar or the same length as x.",
+    .class = "pknca_error_digits_length"
+  )
+  x <- args$x
+  digits <- args$digits
   mask_na <- is.na(x)
   mask_aschar <- is.nan(x) | is.infinite(x)
   mask_manip <- !(mask_na | mask_aschar)
-  ret <- rep(NA, length(x))
+  ret <- rep(NA_character_, length(x))
   # Put in the special values
   if (any(mask_na)) {
     ret[mask_na] <- "NA"
@@ -227,9 +237,11 @@ signifString.default <- function(x, digits=6, sci_range=6, sci_sep="e", si_range
   }
   if (any(mask_manip)) {
     xtmp <- x[mask_manip]
+    digits_tmp <- digits[mask_manip]
     toplog <- bottomlog <- rep(NA, length(xtmp))
     # When 0 give the digits as the output
-    bottomlog[xtmp %in% 0] <- digits
+    mask_zero <- xtmp %in% 0
+    bottomlog[mask_zero] <- digits_tmp[mask_zero]
     # Otherwise set it to digits orders of magnitude lower than the
     # current value
     toplog <- log10(abs(xtmp))
@@ -238,7 +250,9 @@ signifString.default <- function(x, digits=6, sci_range=6, sci_sep="e", si_range
     mask.exact.log <- (toplog %% 1) %in% 0
     toplog[mask.exact.log] <- toplog[mask.exact.log] + 1
     toplog <- ceiling(toplog)
-    bottomlog[is.na(bottomlog)] <- digits-toplog[is.na(bottomlog)]
+    mask_nonzero <- is.na(bottomlog)
+    bottomlog[mask_nonzero] <-
+      digits_tmp[mask_nonzero] - toplog[mask_nonzero]
     # Find times when rounding increases the toplog and shift up the
     # bottomlog to a corresponding degree. e.g. x=0.9999 and digits=2
     # should be 1.0 not 1.00.

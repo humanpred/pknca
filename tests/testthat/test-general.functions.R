@@ -191,6 +191,51 @@ test_that("signifString stops when bad arguments are passed", {
   )
 })
 
+test_that("signifString enforces digits length rules and aligns vector digits", {
+  # Scalar digits recycled to vector x
+  expect_identical(
+    signifString(c(0, 12.345, NA, Inf, 0.5678), digits = 3),
+    c("0.000", "12.3", "NA", "Inf", "0.568")
+  )
+  # Vector digits matching length of x, including 0, NA, Inf, NaN, and rollover
+  expect_identical(
+    signifString(c(0, 12.345, NA, 0.5678), digits = c(2, 3, 4, 2)),
+    c("0.00", "12.3", "NA", "0.57")
+  )
+  expect_identical(
+    signifString(c(0, 0.9999, -Inf, NaN, 123.45), digits = c(1, 2, 3, 4, 4)),
+    c("0.0", "1.0", "-Inf", "NaN", "123.4")
+  )
+  # Single point
+  expect_identical(signifString(1.234, digits = 2), "1.2")
+  # Empty inputs return character(0)
+  expect_identical(signifString(numeric(0), digits = 3), character(0))
+  expect_identical(signifString(numeric(0), digits = numeric(0)), character(0))
+
+  # Mismatched digits lengths error cleanly with pknca_error_digits_length
+  expect_error(
+    signifString(c(1.234, 5.678), digits = c(2, 3, 4)),
+    class = "pknca_error_digits_length",
+    regexp = "digits must either be a scalar or the same length as x \\(x: 2, digits: 3\\)\\."
+  )
+  expect_error(
+    signifString(c(1.234, 5.678), digits = c(2, 3, 4, 5)),
+    class = "pknca_error_digits_length"
+  )
+  expect_error(
+    signifString(1.234, digits = c(2, 3)),
+    class = "pknca_error_digits_length"
+  )
+  expect_error(
+    signifString(1.234, digits = numeric(0)),
+    class = "pknca_error_digits_length"
+  )
+  expect_error(
+    signifString(numeric(0), digits = c(2, 3)),
+    class = "pknca_error_digits_length"
+  )
+})
+
 test_that("max_na and min_na", {
   expect_equal(max_zero_len(1), max(1))
   expect_equal(max_zero_len(c(1, NA)), max(c(1, NA)))

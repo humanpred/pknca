@@ -70,6 +70,26 @@ the dosing including dose amount and route.
     recycling `time.out` or length multiples), and handle empty `time.dose` or
     `time.out` with scalar arguments without crashing or skipping checks.
 
+* Imputation methods, time-to-steady-state data preparation, and number
+  formatting now enforce consistent argument lengths and signal classed errors
+  on mismatches (`pk.nca()` passes matched columns and is unaffected):
+  * `PKNCA_impute_method_start_conc0()`, `PKNCA_impute_method_start_cmin()`,
+    `PKNCA_impute_method_start_predose()`,
+    `PKNCA_impute_method_start_predose_conc0()`, and
+    `PKNCA_impute_method_end_conc_drop()` now require `conc` and `time` (and
+    `conc.group` and `time.group` for the predose methods) to have the same
+    length without scalar or multiple recycling (`pknca_error_impute_length`,
+    inheriting from `pknca_error_conc_time_length`).
+  * `pk.tss.data.prep()` (and `pk.tss()`, `pk.tss.monoexponential()`, and
+    `pk.tss.stepwise.linear()`) now require `subject` and `treatment` to match
+    the length of `conc` and `time` (`pknca_error_tss_data_length`) and
+    `subject.dosing` to match `time.dosing` (`pknca_error_tss_dosing_length`),
+    with no scalar recycling.
+  * `signifString()` now requires `digits` to be length 1 or the same length
+    as `x` (`pknca_error_digits_length`, matching `roundString()`) instead of
+    warning and truncating, aligns vector `digits` correctly when `x` contains
+    zeros or non-finite/`NA` values, and returns `character(0)` for empty `x`.
+
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,
   `assert_intervals()`, `PKNCAdata()`, `set_intervals()`, and `pk.nca()`:
@@ -1899,8 +1919,9 @@ analysis that relied on the generated intervals:
   `aucivpbext.*` derivatives for `route = "iv_bolus"`, and
   the plain family for infusions and extravascular routes), and the imputation
   to calculate them from, and it keeps a parameter out of the imputation when
-  the imputed value would become the answer.  `pknca_presets()` gives named
-  argument sets for common analyses.
+  the imputed value would become the answer.  `start` and `end` must each be
+  length 1 or have the same length (`pknca_error_interval_table_length`).
+  `pknca_presets()` gives named argument sets for common analyses.
 
 * `pknca_interval_table()` with `sparse = TRUE` (and the `sparse_single_dose`
   preset) now gives the same parameters as the matching dense design.  A

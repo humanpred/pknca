@@ -19,6 +19,11 @@
 #'   subjects or on the order of the rows.  The rows are returned in the order
 #'   given.
 #'
+#'   `subject` and `treatment` (when given) must have the same length as `conc`
+#'   and `time` (`pknca_error_tss_data_length`), and `subject.dosing` and
+#'   `time.dosing` (when `subject.dosing` is given) must have the same length
+#'   (`pknca_error_tss_dosing_length`); no scalar recycling is performed.
+#'
 #'   When `check` is `TRUE`, `subject` and `treatment` may not have
 #'   missing values (`pknca_error_tss_subject_na` and
 #'   `pknca_error_tss_treatment_na`).  When `check` is `FALSE`, they are not
@@ -53,6 +58,37 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
   }
   if (!missing(subject.dosing) && missing(subject)) {
     rlang::abort("Cannot give subject.dosing without subject", class = "pknca_error_tss_subject_dosing_without_subject")
+  }
+  obs_args <- list(conc = conc, time = time)
+  if (!missing(subject)) {
+    obs_args$subject <- subject
+  }
+  if (!missing(treatment)) {
+    obs_args$treatment <- treatment
+  }
+  do.call(
+    pknca_recycle,
+    c(
+      obs_args,
+      list(
+        .scalar = character(),
+        .message = paste(
+          paste(names(obs_args), collapse = ", "),
+          "must be the same length."
+        ),
+        .class = "pknca_error_tss_data_length",
+        .call = rlang::current_env()
+      )
+    )
+  )
+  if (!missing(subject.dosing)) {
+    pknca_recycle(
+      subject.dosing = subject.dosing,
+      time.dosing = time.dosing,
+      .scalar = character(),
+      .message = "subject.dosing and time.dosing must be the same length.",
+      .class = "pknca_error_tss_dosing_length"
+    )
   }
   if (anyNA(time.dosing)) {
     rlang::abort("time.dosing may not contain any NA values", class = "pknca_error_tss_time_dosing_na")
@@ -535,12 +571,32 @@ tss_estimates_table <- function(type, output=NA_character_, treatment=NA, subjec
 #' @noRd
 tss_join_messages <- function(...) {
   parts <- list(...)
-  n <- max(lengths(parts))
+  if (length(parts) == 0L) {
+    return(character(0))
+  }
+  part_names <- paste0("..", seq_along(parts))
+  parts <- stats::setNames(lapply(parts, as.character), part_names)
+  parts <- do.call(
+    pknca_recycle,
+    c(
+      parts,
+      list(
+        .scalar = part_names,
+        .message = "Message vectors must be length 1 or the same length.",
+        .class = "pknca_error_tss_messages_length",
+        .call = rlang::current_env()
+      )
+    )
+  )
+  n <- length(parts[[1L]])
   ret <- rep(NA_character_, n)
   for (part in parts) {
-    part <- rep_len(as.character(part), n)
     mask_part <- !is.na(part)
-    ret[mask_part] <- ifelse(is.na(ret[mask_part]), part[mask_part], paste(ret[mask_part], part[mask_part], sep="; "))
+    ret[mask_part] <- ifelse(
+      is.na(ret[mask_part]),
+      part[mask_part],
+      paste(ret[mask_part], part[mask_part], sep = "; ")
+    )
   }
   ret
 }
@@ -652,10 +708,17 @@ tss_not_reached_message <- function(status, last_time) {
 #' @returns The latest `time` of each group
 #' @keywords Internal
 #' @noRd
-tss_last_time <- function(data, treatment=NA, subject=NA) {
-  n <- max(length(treatment), length(subject))
-  treatment <- rep_len(as.character(treatment), n)
-  subject <- rep_len(as.character(subject), n)
+tss_last_time <- function(data, treatment = NA, subject = NA) {
+  args <- pknca_recycle(
+    treatment = as.character(treatment),
+    subject = as.character(subject),
+    .scalar = c("treatment", "subject"),
+    .message = "treatment and subject must be length 1 or the same length.",
+    .class = "pknca_error_tss_last_time_length"
+  )
+  treatment <- args$treatment
+  subject <- args$subject
+  n <- length(treatment)
   ret <- numeric(n)
   for (idx in seq_len(n)) {
     mask <- rep(TRUE, nrow(data))

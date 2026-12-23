@@ -240,7 +240,14 @@ pknca_register_impute_method <- function(fun, description, details = NULL, drop_
 #' @param ... ignored
 #' @export
 PKNCA_impute_method_start_conc0 <- function(conc, time, start=0, ..., options = list()) {
-  ret <- data.frame(conc = conc, time = time)
+  args <- pknca_recycle(
+    conc = conc,
+    time = time,
+    .scalar = character(),
+    .message = "conc and time must be the same length.",
+    .class = c("pknca_error_impute_length", "pknca_error_conc_time_length")
+  )
+  ret <- data.frame(conc = args$conc, time = args$time)
   mask_start <- ret$time %in% start
   if (any(mask_start)) {
     ret$conc[mask_start] <- 0
@@ -325,6 +332,15 @@ impute_method_drops_missing_start <- function(fun) {
 #' @eval pknca_rd_impute_method("PKNCA_impute_method_start_cmin")
 #' @export
 PKNCA_impute_method_start_cmin <- function(conc, time, start, end, ..., options = list()) {
+  args <- pknca_recycle(
+    conc = conc,
+    time = time,
+    .scalar = character(),
+    .message = "conc and time must be the same length.",
+    .class = c("pknca_error_impute_length", "pknca_error_conc_time_length")
+  )
+  conc <- args$conc
+  time <- args$time
   ret <- data.frame(conc = conc, time = time)
   mask_start <- ret$time %in% start
   if (!any(mask_start)) {
@@ -352,6 +368,24 @@ pknca_register_impute_method(
 #' @inheritParams pk.nca.interval
 #' @export
 PKNCA_impute_method_start_predose <- function(conc, time, start, end, conc.group, time.group, ..., max_shift = NA_real_, options = list()) {
+  args <- pknca_recycle(
+    conc = conc,
+    time = time,
+    .scalar = character(),
+    .message = "conc and time must be the same length.",
+    .class = c("pknca_error_impute_length", "pknca_error_conc_time_length")
+  )
+  conc <- args$conc
+  time <- args$time
+  group_args <- pknca_recycle(
+    conc.group = conc.group,
+    time.group = time.group,
+    .scalar = character(),
+    .message = "conc.group and time.group must be the same length.",
+    .class = c("pknca_error_impute_length", "pknca_error_conc_time_length")
+  )
+  conc.group <- group_args$conc.group
+  time.group <- group_args$time.group
   ret <- data.frame(conc = conc, time = time)
   if (is.na(max_shift)) {
     if (is.infinite(end)) {
@@ -400,10 +434,24 @@ PKNCA_impute_method_start_predose_conc0 <- function(conc, time, start, end,
                                                     conc.group, time.group, ...,
                                                     max_shift = NA_real_,
                                                     options = list()) {
+  args <- pknca_recycle(
+    conc = conc,
+    time = time,
+    .scalar = character(),
+    .message = "conc and time must be the same length.",
+    .class = c("pknca_error_impute_length", "pknca_error_conc_time_length")
+  )
+  group_args <- pknca_recycle(
+    conc.group = conc.group,
+    time.group = time.group,
+    .scalar = character(),
+    .message = "conc.group and time.group must be the same length.",
+    .class = c("pknca_error_impute_length", "pknca_error_conc_time_length")
+  )
   ret <-
     PKNCA_impute_method_start_predose(
-      conc = conc, time = time, start = start, end = end,
-      conc.group = conc.group, time.group = time.group,
+      conc = args$conc, time = args$time, start = start, end = end,
+      conc.group = group_args$conc.group, time.group = group_args$time.group,
       max_shift = max_shift, options = options
     )
   if (!any(ret$time %in% start)) {
@@ -433,6 +481,15 @@ pknca_register_impute_method(
 #' @eval pknca_rd_impute_method("PKNCA_impute_method_end_conc_drop")
 #' @export
 PKNCA_impute_method_end_conc_drop <- function(conc, time, end, ..., options = list()) {
+  args <- pknca_recycle(
+    conc = conc,
+    time = time,
+    .scalar = character(),
+    .message = "conc and time must be the same length.",
+    .class = c("pknca_error_impute_length", "pknca_error_conc_time_length")
+  )
+  conc <- args$conc
+  time <- args$time
   ret <- data.frame(conc = conc, time = time)
   mask_end <- time %in% end
   if (any(mask_end)) {

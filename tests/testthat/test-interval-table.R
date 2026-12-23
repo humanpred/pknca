@@ -1699,3 +1699,41 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   expect_equal(tbl_custom_inf$impute, "start_predose_conc0")
   expect_true("pknca_test_c0_route_tbl" %in% params_of(tbl_custom_inf, 1))
 })
+
+test_that("pknca_interval_table recycles scalar start/end and rejects mismatched vectors", {
+  # Scalar start recycled across vector end
+  ret_scalar_start <- pknca_interval_table(0, c(12, 24), dosing = "single")
+  expect_equal(ret_scalar_start$start, c(0, 0))
+  expect_equal(ret_scalar_start$end, c(12, 24))
+
+  # Scalar end recycled across vector start
+  ret_scalar_end <- pknca_interval_table(c(0, 12), Inf, dosing = "single")
+  expect_equal(ret_scalar_end$start, c(0, 12))
+  expect_equal(ret_scalar_end$end, c(Inf, Inf))
+
+  # Equal-length vectors
+  ret_equal <- pknca_interval_table(c(0, 12, 24), c(12, 24, 36), dosing = "single")
+  expect_equal(ret_equal$start, c(0, 12, 24))
+  expect_equal(ret_equal$end, c(12, 24, 36))
+
+  # Mismatched vector lengths > 1 (non-multiples and multiples) error cleanly
+  expect_error(
+    pknca_interval_table(c(0, 12), c(24, 36, 48), dosing = "single"),
+    class = "pknca_error_interval_table_length",
+    regexp = "start and end must be length 1 or the same length \\(start: 2, end: 3\\)\\."
+  )
+  expect_error(
+    pknca_interval_table(c(0, 12), c(24, 36, 48, 60), dosing = "single"),
+    class = "pknca_error_interval_table_length",
+    regexp = "start and end must be length 1 or the same length \\(start: 2, end: 4\\)\\."
+  )
+  expect_error(
+    pknca_interval_table(c(0, 12, 24), c(36, 48), dosing = "single"),
+    class = "pknca_error_interval_table_length",
+    regexp = "start and end must be length 1 or the same length \\(start: 3, end: 2\\)\\."
+  )
+
+  # Empty start or end errors via min.len = 1
+  expect_error(pknca_interval_table(numeric(0), 24, dosing = "single"))
+  expect_error(pknca_interval_table(0, numeric(0), dosing = "single"))
+})

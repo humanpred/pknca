@@ -42,20 +42,30 @@ test_that("pk.tss.data.prep", {
                regexp="time.dosing may not contain any NA values")
 
   # Confirm that conc and subject must be the same length
-  expect_error(pk.tss.data.prep(conc=conc.test,
-                                time=time.test,
-                                subject=subject.test[-1],
-                                treatment=treatment.test,
-                                time.dosing=time.dosing.test),
-               regexp="arguments imply differing number of rows: 5, 4")
+  expect_error(
+    pk.tss.data.prep(
+      conc = conc.test,
+      time = time.test,
+      subject = subject.test[-1],
+      treatment = treatment.test,
+      time.dosing = time.dosing.test
+    ),
+    class = "pknca_error_tss_data_length",
+    regexp = "conc, time, subject, treatment must be the same length"
+  )
 
   # Confirm that conc and treatment must be the same length
-  expect_error(pk.tss.data.prep(conc=conc.test,
-                                time=time.test,
-                                subject=subject.test,
-                                treatment=treatment.test[-1],
-                                time.dosing=time.dosing.test),
-               regexp="arguments imply differing number of rows: 5, 4")
+  expect_error(
+    pk.tss.data.prep(
+      conc = conc.test,
+      time = time.test,
+      subject = subject.test,
+      treatment = treatment.test[-1],
+      time.dosing = time.dosing.test
+    ),
+    class = "pknca_error_tss_data_length",
+    regexp = "conc, time, subject, treatment must be the same length"
+  )
 
   # If removed down to one treatment, treatment is not a column of
   # the output.
@@ -82,13 +92,17 @@ test_that("pk.tss.data.prep", {
   
   # What do we actually expect to get out?
   # Check a single row output dropping treatment
-  expect_equal(pk.tss.data.prep(conc=conc.test,
-                                time=time.test,
-                                subject=subject.test,
-                                treatment=treatment.test,
-                                time.dosing=time.dosing.test,
-                                subject.dosing=subject.test),
-               data.frame(time=0, conc=1))
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc.test,
+      time = time.test,
+      subject = subject.test,
+      treatment = treatment.test,
+      time.dosing = rep(time.dosing.test, length(subject.test)),
+      subject.dosing = subject.test
+    ),
+    data.frame(time = 0, conc = 1)
+  )
 
   # Check a single row output with no treatment given
   expect_equal(pk.tss.data.prep(conc=conc.test,
@@ -1491,12 +1505,12 @@ test_that("repeated subject-time records are an error", {
 test_that("every record is checked for repeats, before cleaning and trough selection", {
   # At a time that is not a dose time, and with a missing concentration
   expect_error(
-    pk.tss.data.prep(conc = c(1, 2, 3, 4), time = c(0, 0.5, 0.5, 1), subject = 1, time.dosing = 0:1),
+    pk.tss.data.prep(conc = c(1, 2, 3, 4), time = c(0, 0.5, 0.5, 1), subject = rep(1, 4), time.dosing = 0:1),
     regexp = "Row numbers: 3",
     class = "pknca_error_tss_duplicate_rows"
   )
   expect_error(
-    pk.tss.data.prep(conc = c(1, 2, NA, 4), time = c(0, 1, 1, 2), subject = 1, time.dosing = 0:2),
+    pk.tss.data.prep(conc = c(1, 2, NA, 4), time = c(0, 1, 1, 2), subject = rep(1, 4), time.dosing = 0:2),
     regexp = "Row numbers: 3",
     class = "pknca_error_tss_duplicate_rows"
   )
@@ -2930,5 +2944,183 @@ test_that("min.points requires a finite whole number >= 3 with pknca_error_tss_m
       class = "pknca_error_tss_min_points_invalid"
     ),
     class = "pknca_warning_min_points_length"
+  )
+})
+
+test_that("pk.tss.data.prep rejects recycled or mismatched labels and dosing vectors", {
+  # Equal-length single-point and empty inputs succeed
+  expect_equal(
+    pk.tss.data.prep(
+      conc = 5, time = 0, subject = "a", treatment = "A",
+      subject.dosing = "a", time.dosing = 0
+    ),
+    data.frame(time = 0, conc = 5)
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = numeric(0), time = numeric(0),
+      subject = character(0), treatment = character(0),
+      subject.dosing = character(0), time.dosing = numeric(0),
+      check = FALSE
+    ),
+    data.frame(
+      time = numeric(0),
+      subject = factor(character(0)),
+      conc = numeric(0),
+      treatment = factor(character(0))
+    )
+  )
+
+  # Scalar or multiple-length subject/treatment must not be recycled
+  expect_error(
+    pk.tss.data.prep(conc = 1:4, time = 0:3, subject = "a", time.dosing = 0:3),
+    class = "pknca_error_tss_data_length",
+    regexp = "conc, time, subject must be the same length \\(conc: 4, time: 4, subject: 1\\)\\."
+  )
+  expect_error(
+    pk.tss.data.prep(conc = 1:4, time = 0:3, subject = c("a", "b"), time.dosing = 0:3),
+    class = "pknca_error_tss_data_length",
+    regexp = "conc, time, subject must be the same length \\(conc: 4, time: 4, subject: 2\\)\\."
+  )
+  expect_error(
+    pk.tss.data.prep(conc = 1:4, time = 0:3, treatment = "A", time.dosing = 0:3),
+    class = "pknca_error_tss_data_length",
+    regexp = "conc, time, treatment must be the same length \\(conc: 4, time: 4, treatment: 1\\)\\."
+  )
+  expect_error(
+    pk.tss.data.prep(conc = 1:4, time = 0:3, treatment = c("A", "B"), time.dosing = 0:3),
+    class = "pknca_error_tss_data_length",
+    regexp = "conc, time, treatment must be the same length \\(conc: 4, time: 4, treatment: 2\\)\\."
+  )
+  # Empty data paired with scalar subject/treatment errors
+  expect_error(
+    pk.tss.data.prep(
+      conc = numeric(0), time = numeric(0), subject = "a",
+      time.dosing = 0, check = FALSE
+    ),
+    class = "pknca_error_tss_data_length"
+  )
+  expect_error(
+    pk.tss.data.prep(
+      conc = numeric(0), time = numeric(0), treatment = "A",
+      time.dosing = 0, check = FALSE
+    ),
+    class = "pknca_error_tss_data_length"
+  )
+  # Mismatched conc and time with check = FALSE errors
+  expect_error(
+    pk.tss.data.prep(conc = 1:2, time = 1:3, time.dosing = 1, check = FALSE),
+    class = "pknca_error_tss_data_length"
+  )
+
+  # subject.dosing and time.dosing must match without recycling in either direction
+  expect_error(
+    pk.tss.data.prep(
+      conc = 1:4, time = 0:3, subject = rep("a", 4),
+      subject.dosing = "a", time.dosing = 0:3
+    ),
+    class = "pknca_error_tss_dosing_length",
+    regexp = "subject\\.dosing and time\\.dosing must be the same length \\(subject\\.dosing: 1, time\\.dosing: 4\\)\\."
+  )
+  expect_error(
+    pk.tss.data.prep(
+      conc = 1:2, time = c(0, 0), subject = c("a", "b"),
+      subject.dosing = c("a", "b"), time.dosing = 0
+    ),
+    class = "pknca_error_tss_dosing_length",
+    regexp = "subject\\.dosing and time\\.dosing must be the same length \\(subject\\.dosing: 2, time\\.dosing: 1\\)\\."
+  )
+  expect_error(
+    pk.tss.data.prep(
+      conc = 1:4, time = 0:3, subject = rep("a", 4),
+      subject.dosing = c("a", "b"), time.dosing = 0:3
+    ),
+    class = "pknca_error_tss_dosing_length"
+  )
+  expect_error(
+    pk.tss.data.prep(
+      conc = 1:4, time = 0:3, subject = rep("a", 4),
+      subject.dosing = "a", time.dosing = numeric(0)
+    ),
+    class = "pknca_error_tss_dosing_length"
+  )
+  expect_error(
+    pk.tss.data.prep(
+      conc = 1:4, time = 0:3, subject = rep("a", 4),
+      subject.dosing = character(0), time.dosing = 0
+    ),
+    class = "pknca_error_tss_dosing_length"
+  )
+})
+
+test_that("tss_join_messages and tss_last_time follow pknca_recycle length rules", {
+  # tss_join_messages: equal lengths, scalar recycling, empty inputs, zero args
+  expect_identical(tss_join_messages(), character(0))
+  expect_identical(
+    tss_join_messages(c("a", NA_character_), c(NA_character_, "b")),
+    c("a", "b")
+  )
+  expect_identical(
+    tss_join_messages(c("a", NA_character_), "b"),
+    c("a; b", "b")
+  )
+  expect_identical(
+    tss_join_messages(character(0), "b"),
+    character(0)
+  )
+  expect_identical(
+    tss_join_messages(character(0), character(0)),
+    character(0)
+  )
+  expect_error(
+    tss_join_messages(c("a", "b"), c("x", "y", "z")),
+    class = "pknca_error_tss_messages_length"
+  )
+  expect_error(
+    tss_join_messages(c("a", "b"), c("x", "y", "z", "w")),
+    class = "pknca_error_tss_messages_length"
+  )
+  expect_error(
+    tss_join_messages(character(0), c("a", "b")),
+    class = "pknca_error_tss_messages_length"
+  )
+
+  # tss_last_time: equal lengths, scalar recycling, empty inputs, mismatches
+  d_last <- data.frame(
+    time = c(0, 1, 0, 2, 0, 3),
+    treatment = c("A", "A", "B", "B", "A", "A"),
+    subject = c("1", "1", "2", "2", "3", "3")
+  )
+  expect_equal(
+    tss_last_time(d_last, treatment = c("A", "B"), subject = c("1", "2")),
+    c(1, 2)
+  )
+  expect_equal(
+    tss_last_time(d_last, treatment = NA, subject = c("1", "2", "3")),
+    c(1, 2, 3)
+  )
+  expect_equal(
+    tss_last_time(d_last, treatment = c("A", "B"), subject = NA),
+    c(3, 2)
+  )
+  expect_identical(
+    tss_last_time(d_last, treatment = character(0), subject = NA),
+    numeric(0)
+  )
+  expect_identical(
+    tss_last_time(d_last, treatment = character(0), subject = character(0)),
+    numeric(0)
+  )
+  expect_error(
+    tss_last_time(d_last, treatment = c("A", "B"), subject = c("1", "2", "3")),
+    class = "pknca_error_tss_last_time_length"
+  )
+  expect_error(
+    tss_last_time(d_last, treatment = c("A", "B"), subject = c("1", "2", "3", "4")),
+    class = "pknca_error_tss_last_time_length"
+  )
+  expect_error(
+    tss_last_time(d_last, treatment = character(0), subject = c("1", "2")),
+    class = "pknca_error_tss_last_time_length"
   )
 })

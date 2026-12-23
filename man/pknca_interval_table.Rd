@@ -22,8 +22,9 @@ pknca_interval_table(
 )
 }
 \arguments{
-\item{start, end}{The start and end time of the interval.  Both may be
-vectors, giving one set of rows per interval.}
+\item{start, end}{The start and end time of the interval.  Each may be
+length 1 or a vector of the same length, giving one set of rows per
+interval.}
 
 \item{dosing}{Was the drug given once (\code{"single"}), as the first dose of a
 repeated-dose regimen, up to the second dose (\code{"first_dose"}), repeatedly
