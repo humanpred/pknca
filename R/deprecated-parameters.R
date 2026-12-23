@@ -50,8 +50,11 @@ deprecated_output_names <- function(requested, all_intervals = get.interval.cols
 }
 
 # The names an exclusion rule looks a parameter up by:  the parameter, then the
-# deprecated names that it replaced, which give the same value
-parameter_and_deprecated_names <- function(parameter) {
-  renames <- parameter_renames()
+# deprecated names that it replaced, which give the same value.  Pass `renames`
+# (from `parameter_renames()`) to avoid scanning the registry repeatedly.
+parameter_and_deprecated_names <- function(
+  parameter,
+  renames = parameter_renames()
+) {
   c(parameter, names(renames)[renames %in% parameter])
 }
