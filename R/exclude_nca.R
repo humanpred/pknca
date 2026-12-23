@@ -247,9 +247,22 @@ exclude_nca_halflife_affected_parameters <- function() {
 exclude_nca_halflife_method_params <- function() {
   tobit <- c("tobit.residual", "adj.tobit.residual", "lambda.z.n.points.blq")
   log_linear <- c("r.squared", "adj.r.squared")
+  renames <- parameter_renames()
   list(
-    tobit = unique(unlist(lapply(X = tobit, FUN = parameter_and_deprecated_names))),
-    "log-linear" = unique(unlist(lapply(X = log_linear, FUN = parameter_and_deprecated_names)))
+    tobit = unique(unlist(
+      lapply(
+        X = tobit,
+        FUN = parameter_and_deprecated_names,
+        renames = renames
+      )
+    )),
+    "log-linear" = unique(unlist(
+      lapply(
+        X = log_linear,
+        FUN = parameter_and_deprecated_names,
+        renames = renames
+      )
+    ))
   )
 }
 
@@ -1188,8 +1201,16 @@ exclude_nca_by_param <- function(
   # A deprecated name gives the same value as the parameter that replaced it,
   # so the parameter is read under its old name when it was requested only by
   # that name, and the old names of the affected parameters are affected too
-  parameter_names <- parameter_and_deprecated_names(parameter)
-  affected_names <- unique(unlist(lapply(X = affected_parameters, FUN = parameter_and_deprecated_names)))
+  renames <- parameter_renames()
+  parameter_names <-
+    parameter_and_deprecated_names(parameter, renames = renames)
+  affected_names <- unique(unlist(
+    lapply(
+      X = affected_parameters,
+      FUN = parameter_and_deprecated_names,
+      renames = renames
+    )
+  ))
   ret_fun <- function(x, ...) {
     ret <- rep(NA_character_, nrow(x))
     found_name <- intersect(parameter_names, x$PPTESTCD)
