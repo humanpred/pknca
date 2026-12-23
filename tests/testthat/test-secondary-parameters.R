@@ -1060,9 +1060,63 @@ test_that("pk.calc.ratio() divides the test value by the reference value", {
   expect_equal(pk.calc.ratio(10, 0), structure(NA_real_, exclude = "The reference is zero or negative"))
   expect_equal(pk.calc.ratio(10, -5), structure(NA_real_, exclude = "The reference is zero or negative"))
   # A longer result has no reason, which would also describe its values
-  expect_equal(pk.calc.ratio(c(10, 10), c(0, 5)), c(NA, 2))
+  res_vec <- pk.calc.ratio(c(10, 10, NA, 5), c(0, 5, 2, NA))
+  expect_equal(res_vec, c(NA_real_, 2, NA_real_, NA_real_))
+  expect_null(attr(res_vec, "exclude"))
   expect_equal(pk.calc.ratio(10, NA_real_), NA_real_)
   expect_equal(pk.calc.ratio(NA_real_, 20), NA_real_)
+  expect_identical(pk.calc.ratio(numeric(0), numeric(0)), numeric(0))
+
+  # Length mismatches error before arithmetic without recycling or warning
+  expect_no_warning(
+    expect_error(
+      pk.calc.ratio(c(10, 20), 5),
+      class = "pknca_error_ratio_length",
+      regexp = "test and reference must be the same length \\(test: 2, reference: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ratio(10, c(5, 2)),
+      class = "pknca_error_ratio_length",
+      regexp = "test and reference must be the same length \\(test: 1, reference: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ratio(c(10, 20), c(5, 2, 1)),
+      class = "pknca_error_ratio_length",
+      regexp = "test and reference must be the same length \\(test: 2, reference: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ratio(c(10, 20), c(5, 2, 1, 4)),
+      class = "pknca_error_ratio_length",
+      regexp = "test and reference must be the same length \\(test: 2, reference: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ratio(numeric(0), 0),
+      class = "pknca_error_ratio_length",
+      regexp = "test and reference must be the same length \\(test: 0, reference: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ratio(10, numeric(0)),
+      class = "pknca_error_ratio_length",
+      regexp = "test and reference must be the same length \\(test: 1, reference: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ratio(numeric(0), c(5, 2)),
+      class = "pknca_error_ratio_length",
+      regexp = "test and reference must be the same length \\(test: 0, reference: 2\\)\\."
+    )
+  )
 })
 
 # 4.4.2: the helper writes the hand-written specification

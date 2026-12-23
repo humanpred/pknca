@@ -8,6 +8,23 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Derived NCA ratio, fluctuation, volume, bioavailability, and adjusted
+  R-squared functions no longer recycle calculated arguments in direct calls
+  and abort before arithmetic with classed length errors when lengths do not
+  match (`pk.nca()` passes single values and is unaffected):
+  * `pk.calc.vss()` (`cl`, `mrt`; `pknca_error_vss_length`), `pk.calc.ptr()`
+    (`cmax`, `ctrough`; `pknca_error_ptr_length`), `pk.calc.deg.fluc()`
+    (`cmax`, `cmin`, `cav`; `pknca_error_deg_fluc_length`), `pk.calc.swing()`
+    (`cmax`, `cmin`; `pknca_error_swing_length`), and `adj.r.squared()`
+    (`r.sq`, `n`; `pknca_error_adj_r_squared_length`) now require equal-length
+    inputs without scalar recycling (including rejecting an empty vector paired
+    with a scalar).  `adj.r.squared()` also now accepts equal-length vectors
+    and empty pairs.
+  * `pk.calc.f()` (`pknca_error_f_length`) now requires `auc1` and `auc2` to
+    have the same length without scalar recycling, while still recycling
+    length-1 `dose1` and `dose2` to that length (including length 0 for empty
+    `auc1` and `auc2`).
+
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,
   `assert_intervals()`, `PKNCAdata()`, `set_intervals()`, and `pk.nca()`:
@@ -1029,8 +1046,10 @@ analysis that relied on the generated intervals:
 * A ratio (`ratio.*`, and the metabolite ratios `mr.*` below) whose reference
   is zero or negative is `NA` with the reason "The reference is zero or
   negative" in the `exclude` column, where it was `NA` with none
-  (@billdenney, #742).  `pk.calc.ratio()` gives that reason for a
-  single value.  A missing reference carries its own reason, as before.
+  (@billdenney, #742).  `pk.calc.ratio()` requires equal-length `test` and
+  `reference` without scalar recycling (`pknca_error_ratio_length`) and gives
+  that reason for a single value.  A missing reference carries its own reason,
+  as before.
 
 * A metabolite to parent ratio is available as `mr.<base>` for the same 38
   bases as `ratio.<base>` (@billdenney, #742).  Its reference is the
@@ -2902,9 +2921,9 @@ analysis that relied on the generated intervals:
   concentrations are all missing stopped with "Please report a bug" when
   `swing` was requested, which stopped the calculation for every subject, and
   now gives `NA` for that interval.  `pk.calc.swing()` gives one value for
-  each pair of `cmax` and `cmin`; a vector of `cmax` with one `cmin` gives the
-  values it gave before, except that with a `cmin` of zero or below the result
-  is one `Inf` for each `cmax` (before, a single `Inf`).
+  each pair of `cmax` and `cmin` (requiring equal lengths; see "Breaking
+  changes"), with `Inf` for each pair where `cmin` is zero or below and
+  neither value is missing.
 
 * A simple parameter that is `NA` because of missing or unusable data now says
   why in the `exclude` column of `pk.nca()` results, where the column was

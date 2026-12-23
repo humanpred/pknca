@@ -422,18 +422,28 @@ assert_ref_vary_arg <- function(ref_vary) {
 #' @param reference The parameter value in the reference interval
 #' @returns `test/reference`, or `NA` where the reference is missing or is not
 #'   above zero (a ratio to a zero or negative reference is not interpretable).
-#'   A single `NA` for a reference that is not above zero has the reason "The
-#'   reference is zero or negative" in its "exclude" attribute; a missing
-#'   reference carries its own reason from its calculation.
+#'   `test` and `reference` must be the same length (scalars are not recycled);
+#'   an empty pair gives an empty result.  A single `NA` for a reference that
+#'   is not above zero has the reason "The reference is zero or negative" in
+#'   its "exclude" attribute; a missing reference carries its own reason from
+#'   its calculation.
 #' @seealso [interval_add_secondary()]
 #' @examples
 #' pk.calc.ratio(test = 10, reference = 20)
 #' @export
 pk.calc.ratio <- function(test, reference) {
-  ret <- test/reference
-  ret[is.na(reference)] <- NA_real_
+  args <- pknca_recycle(
+    test = test,
+    reference = reference,
+    .scalar = character(),
+    .message = "test and reference must be the same length.",
+    .class = "pknca_error_ratio_length"
+  )
+  ret <- args$test / args$reference
+  ret[is.na(args$reference)] <- NA_real_
   na_with_reason(
-    ret, mask = !is.na(reference) & reference <= 0,
+    ret,
+    mask = !is.na(args$reference) & args$reference <= 0,
     reason = "The reference is zero or negative"
   )
 }

@@ -1,16 +1,123 @@
 test_that("adj.r.squared", {
   # Ensure correct calculation
   expect_equal(adj.r.squared(1, 5), 1)
-  expect_equal(adj.r.squared(0.5, 5), 1-0.5*4/3)
+  expect_equal(adj.r.squared(0.5, 5), 1 - 0.5 * 4 / 3)
 
   # Ensure that N must be an integer > 2
   expect_warning(
     expect_equal(
       adj.r.squared(1, 2),
-      structure(NA_real_, exclude="n must be > 2")
+      structure(NA_real_, exclude = "n must be > 2")
     ),
-    regexp="n must be > 2"
+    class = "pknca_warning_adjr2_2points",
+    regexp = "n must be > 2"
   )
+  expect_warning(
+    expect_equal(
+      adj.r.squared(NA_real_, 2),
+      structure(NA_real_, exclude = "n must be > 2")
+    ),
+    class = "pknca_warning_adjr2_2points"
+  )
+
+  # Equal-length vectors, NAs, and empty pairs
+  expect_equal(
+    adj.r.squared(c(1, 0.5), c(5, 5)),
+    c(1, 1 / 3),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    adj.r.squared(c(0.9, 0.8), c(5, 4)),
+    c(1 - 0.1 * 4 / 3, 0.7),
+    tolerance = 1e-12
+  )
+  expect_warning(
+    res_vec_le2 <- adj.r.squared(c(0.5, 1), c(5, 2)),
+    class = "pknca_warning_adjr2_2points"
+  )
+  expect_equal(res_vec_le2, c(1 / 3, NA_real_), tolerance = 1e-12)
+  expect_null(attr(res_vec_le2, "exclude"))
+  expect_no_warning(
+    expect_identical(adj.r.squared(NA_real_, 5), NA_real_)
+  )
+  expect_no_warning(
+    expect_identical(adj.r.squared(0.5, NA_real_), NA_real_)
+  )
+  expect_no_warning(
+    expect_equal(
+      adj.r.squared(c(0.5, 0.8), c(5, NA_real_)),
+      c(1 / 3, NA_real_),
+      tolerance = 1e-12
+    )
+  )
+  expect_no_warning(
+    expect_identical(adj.r.squared(numeric(0), numeric(0)), numeric(0))
+  )
+
+  # Length mismatches error before arithmetic without recycling or warning
+  expect_no_warning(
+    expect_error(
+      adj.r.squared(c(0.9, 0.8), 5),
+      class = "pknca_error_adj_r_squared_length",
+      regexp = "r\\.sq and n must be the same length \\(r\\.sq: 2, n: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      adj.r.squared(0.9, c(5, 4)),
+      class = "pknca_error_adj_r_squared_length",
+      regexp = "r\\.sq and n must be the same length \\(r\\.sq: 1, n: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      adj.r.squared(c(0.9, 0.8), c(5, 4, 3)),
+      class = "pknca_error_adj_r_squared_length",
+      regexp = "r\\.sq and n must be the same length \\(r\\.sq: 2, n: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      adj.r.squared(c(0.9, 0.8), c(5, 4, 3, 6)),
+      class = "pknca_error_adj_r_squared_length",
+      regexp = "r\\.sq and n must be the same length \\(r\\.sq: 2, n: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      adj.r.squared(numeric(0), 5),
+      class = "pknca_error_adj_r_squared_length",
+      regexp = "r\\.sq and n must be the same length \\(r\\.sq: 0, n: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      adj.r.squared(0.9, numeric(0)),
+      class = "pknca_error_adj_r_squared_length",
+      regexp = "r\\.sq and n must be the same length \\(r\\.sq: 1, n: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      adj.r.squared(numeric(0), c(5, 4)),
+      class = "pknca_error_adj_r_squared_length",
+      regexp = "r\\.sq and n must be the same length \\(r\\.sq: 0, n: 2\\)\\."
+    )
+  )
+})
+
+test_that("na_with_reason leaves empty results unchanged and attaches reason only to length 1", {
+  expect_identical(na_with_reason(numeric(0), TRUE, "reason"), numeric(0))
+  expect_identical(na_with_reason(numeric(0), FALSE, "reason"), numeric(0))
+  expect_identical(na_with_reason(numeric(0), logical(0), "reason"), numeric(0))
+  expect_identical(
+    na_with_reason(5, TRUE, "reason"),
+    structure(NA_real_, exclude = "reason")
+  )
+  expect_identical(na_with_reason(5, FALSE, "reason"), 5)
+  res_vec <- na_with_reason(c(1, 2), c(FALSE, TRUE), "reason")
+  expect_identical(res_vec, c(1, NA_real_))
+  expect_null(attr(res_vec, "exclude"))
 })
 
 test_that("pk.calc.cmax", {
@@ -888,16 +995,29 @@ test_that("pk.calc.vz", {
   expect_error(pk.calc.vz(lambda.z=NA),
                info="CL required for Vz calculation")
 
-  # Ensure that length of cl and lambda.z are either 1 or the same length
-  expect_error(
-    pk.calc.vz(cl=1:2, lambda.z=1:3),
-    regexp="'cl' and 'lambda.z' must be the same length",
-    info="CL and lambda.z must be the same length (CL shorter)"
+  # Ensure that cl and lambda.z are the same length
+  expect_no_warning(
+    expect_error(
+      pk.calc.vz(cl = 1:2, lambda.z = 1:3),
+      class = "pknca_error_cl_lambdaz_length",
+      regexp = "cl and lambda\\.z must be the same length \\(cl: 2, lambda\\.z: 3\\)\\.",
+      info = "CL and lambda.z must be the same length (CL shorter)"
+    )
   )
-  expect_error(
-    pk.calc.vz(cl=1:3, lambda.z=1:2),
-    regexp="'cl' and 'lambda.z' must be the same length",
-    info="CL and lambda.z must be the same length (lambda.z shorter)"
+  expect_no_warning(
+    expect_error(
+      pk.calc.vz(cl = 1:3, lambda.z = 1:2),
+      class = "pknca_error_cl_lambdaz_length",
+      regexp = "cl and lambda\\.z must be the same length \\(cl: 3, lambda\\.z: 2\\)\\.",
+      info = "CL and lambda.z must be the same length (lambda.z shorter)"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.vz(cl = 1:2, lambda.z = 1:4),
+      class = "pknca_error_cl_lambdaz_length",
+      regexp = "cl and lambda\\.z must be the same length \\(cl: 2, lambda\\.z: 4\\)\\."
+    )
   )
 
   # Estimate a single Vz (with permutations to ensure the right math
@@ -932,6 +1052,61 @@ test_that("pk.calc.vss and its wrappers", {
   expect_equal(pk.calc.vss(1, 1), 1)
   expect_equal(pk.calc.vss(2, 1), 2)
   expect_equal(pk.calc.vss(1, 2), 2)
+  expect_identical(pk.calc.vss(NA_real_, 2), NA_real_)
+  expect_identical(pk.calc.vss(2, NA_real_), NA_real_)
+  expect_equal(pk.calc.vss(c(2, 4, NA), c(3, 5, 2)), c(6, 20, NA_real_))
+  expect_identical(pk.calc.vss(numeric(0), numeric(0)), numeric(0))
+
+  # Length mismatches error before arithmetic without recycling or warning
+  expect_no_warning(
+    expect_error(
+      pk.calc.vss(2, c(3, 4)),
+      class = "pknca_error_vss_length",
+      regexp = "cl and mrt must be the same length \\(cl: 1, mrt: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.vss(c(2, 3), 4),
+      class = "pknca_error_vss_length",
+      regexp = "cl and mrt must be the same length \\(cl: 2, mrt: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.vss(c(2, 3), c(4, 5, 6)),
+      class = "pknca_error_vss_length",
+      regexp = "cl and mrt must be the same length \\(cl: 2, mrt: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.vss(c(2, 3), c(4, 5, 6, 7)),
+      class = "pknca_error_vss_length",
+      regexp = "cl and mrt must be the same length \\(cl: 2, mrt: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.vss(numeric(0), 2),
+      class = "pknca_error_vss_length",
+      regexp = "cl and mrt must be the same length \\(cl: 0, mrt: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.vss(2, numeric(0)),
+      class = "pknca_error_vss_length",
+      regexp = "cl and mrt must be the same length \\(cl: 1, mrt: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.vss(numeric(0), c(2, 3)),
+      class = "pknca_error_vss_length",
+      regexp = "cl and mrt must be the same length \\(cl: 0, mrt: 2\\)\\."
+    )
+  )
 })
 
 test_that("pk.calc.cav", {
@@ -1026,10 +1201,67 @@ test_that("pk.calc.ctrough", {
 })
 
 test_that("pk.calc.ptr", {
-  expect_equal(pk.calc.ptr(cmax=2, ctrough=1), 2,
-               info="Confirm that the ratio goes the right way")
+  expect_equal(pk.calc.ptr(cmax = 2, ctrough = 1), 2,
+               info = "Confirm that the ratio goes the right way")
   expect_equal(pk.calc.ptr(2, 0), structure(NA_real_, exclude = "Ctrough is zero"),
-               info="Division by zero returns NA")
+               info = "Division by zero returns NA")
+  expect_identical(pk.calc.ptr(NA_real_, 2), NA_real_)
+  expect_identical(pk.calc.ptr(10, NA_real_), NA_real_)
+  res_vec <- pk.calc.ptr(c(10, 20, NA, 5), c(2, 0, 2, NA))
+  expect_equal(res_vec, c(5, NA_real_, NA_real_, NA_real_))
+  expect_null(attr(res_vec, "exclude"))
+  expect_identical(pk.calc.ptr(numeric(0), numeric(0)), numeric(0))
+
+  # Length mismatches error before arithmetic without recycling or warning
+  expect_no_warning(
+    expect_error(
+      pk.calc.ptr(10, c(2, 5)),
+      class = "pknca_error_ptr_length",
+      regexp = "cmax and ctrough must be the same length \\(cmax: 1, ctrough: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ptr(c(10, 20), 5),
+      class = "pknca_error_ptr_length",
+      regexp = "cmax and ctrough must be the same length \\(cmax: 2, ctrough: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ptr(c(10, 20), c(2, 4, 5)),
+      class = "pknca_error_ptr_length",
+      regexp = "cmax and ctrough must be the same length \\(cmax: 2, ctrough: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ptr(c(10, 20), c(2, 4, 5, 10)),
+      class = "pknca_error_ptr_length",
+      regexp = "cmax and ctrough must be the same length \\(cmax: 2, ctrough: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ptr(numeric(0), 0),
+      class = "pknca_error_ptr_length",
+      regexp = "cmax and ctrough must be the same length \\(cmax: 0, ctrough: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ptr(10, numeric(0)),
+      class = "pknca_error_ptr_length",
+      regexp = "cmax and ctrough must be the same length \\(cmax: 1, ctrough: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ptr(numeric(0), c(2, 5)),
+      class = "pknca_error_ptr_length",
+      regexp = "cmax and ctrough must be the same length \\(cmax: 0, ctrough: 2\\)\\."
+    )
+  )
 })
 
 test_that("pk.calc.tlag", {
@@ -1097,10 +1329,79 @@ test_that("tlag in pk.nca with missing concentrations", {
 })
 
 test_that("pk.calc.deg.fluc", {
-  expect_equal(pk.calc.deg.fluc(cmax=100, cmin=10, cav=45), 200,
-               info="Degree of fluctuation math works")
-  expect_equal(pk.calc.deg.fluc(cmax=100, cmin=10, cav=0), structure(NA_real_, exclude = "Cav is zero"),
-               info="Degree of fluctuation returns NA when cav=0")
+  expect_equal(pk.calc.deg.fluc(cmax = 100, cmin = 10, cav = 45), 200,
+               info = "Degree of fluctuation math works")
+  expect_equal(pk.calc.deg.fluc(cmax = 100, cmin = 10, cav = 0), structure(NA_real_, exclude = "Cav is zero"),
+               info = "Degree of fluctuation returns NA when cav=0")
+  expect_identical(pk.calc.deg.fluc(100, 10, NA_real_), NA_real_)
+  expect_identical(pk.calc.deg.fluc(NA_real_, 10, 45), NA_real_)
+  expect_identical(pk.calc.deg.fluc(100, NA_real_, 45), NA_real_)
+  res_vec <- pk.calc.deg.fluc(
+    cmax = c(100, 50, NA, 20),
+    cmin = c(10, 10, 5, 10),
+    cav = c(45, 0, 10, NA)
+  )
+  expect_equal(res_vec, c(200, NA_real_, NA_real_, NA_real_))
+  expect_null(attr(res_vec, "exclude"))
+  expect_identical(pk.calc.deg.fluc(numeric(0), numeric(0), numeric(0)), numeric(0))
+
+  # Length mismatches error before arithmetic without recycling or warning
+  expect_no_warning(
+    expect_error(
+      pk.calc.deg.fluc(c(100, 50), 10, c(45, 20)),
+      class = "pknca_error_deg_fluc_length",
+      regexp = "cmax, cmin, and cav must be the same length \\(cmax: 2, cmin: 1, cav: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.deg.fluc(100, c(10, 5), c(45, 20)),
+      class = "pknca_error_deg_fluc_length",
+      regexp = "cmax, cmin, and cav must be the same length \\(cmax: 1, cmin: 2, cav: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.deg.fluc(c(100, 50), c(10, 5), 45),
+      class = "pknca_error_deg_fluc_length",
+      regexp = "cmax, cmin, and cav must be the same length \\(cmax: 2, cmin: 2, cav: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.deg.fluc(c(100, 50), c(10, 5, 2), c(45, 20)),
+      class = "pknca_error_deg_fluc_length",
+      regexp = "cmax, cmin, and cav must be the same length \\(cmax: 2, cmin: 3, cav: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.deg.fluc(c(100, 50), c(10, 5), c(45, 20, 10, 5)),
+      class = "pknca_error_deg_fluc_length",
+      regexp = "cmax, cmin, and cav must be the same length \\(cmax: 2, cmin: 2, cav: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.deg.fluc(numeric(0), 10, 0),
+      class = "pknca_error_deg_fluc_length",
+      regexp = "cmax, cmin, and cav must be the same length \\(cmax: 0, cmin: 1, cav: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.deg.fluc(100, numeric(0), numeric(0)),
+      class = "pknca_error_deg_fluc_length",
+      regexp = "cmax, cmin, and cav must be the same length \\(cmax: 1, cmin: 0, cav: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.deg.fluc(numeric(0), c(10, 5), c(45, 20)),
+      class = "pknca_error_deg_fluc_length",
+      regexp = "cmax, cmin, and cav must be the same length \\(cmax: 0, cmin: 2, cav: 2\\)\\."
+    )
+  )
 })
 
 test_that("deg.fluc uses cav.iv.last for IV bolus and cav.last for other routes", {
@@ -1241,12 +1542,62 @@ test_that("pk.calc.swing", {
   expect_equal(pk.calc.swing(100, -1), Inf,
                info="Swing handle Ctrough<0")
   expect_identical(pk.calc.swing(0, 0), Inf)
-  # One value for each pair, as the released version gave for a vector of cmax
-  expect_identical(pk.calc.swing(cmax = c(10, 20), cmin = 1), c(900, 1900))
-  expect_identical(pk.calc.swing(cmax = numeric(0), cmin = 1), numeric(0))
+  # Equal-length pairs and empty pairs
   expect_identical(
     pk.calc.swing(cmax = c(10, 20, NA, 5, 5, 0), cmin = c(1, 4, 1, NA, 0, 0)),
     c(900, 400, NA, NA, Inf, Inf)
+  )
+  expect_identical(pk.calc.swing(numeric(0), numeric(0)), numeric(0))
+
+  # Length mismatches error before arithmetic without recycling or warning
+  expect_no_warning(
+    expect_error(
+      pk.calc.swing(cmax = c(10, 20), cmin = 1),
+      class = "pknca_error_swing_length",
+      regexp = "cmax and cmin must be the same length \\(cmax: 2, cmin: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.swing(cmax = 10, cmin = c(1, 2)),
+      class = "pknca_error_swing_length",
+      regexp = "cmax and cmin must be the same length \\(cmax: 1, cmin: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.swing(cmax = c(10, 20), cmin = c(1, 2, 3)),
+      class = "pknca_error_swing_length",
+      regexp = "cmax and cmin must be the same length \\(cmax: 2, cmin: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.swing(cmax = c(10, 20), cmin = c(1, 2, 3, 4)),
+      class = "pknca_error_swing_length",
+      regexp = "cmax and cmin must be the same length \\(cmax: 2, cmin: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.swing(cmax = numeric(0), cmin = 1),
+      class = "pknca_error_swing_length",
+      regexp = "cmax and cmin must be the same length \\(cmax: 0, cmin: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.swing(cmax = 10, cmin = numeric(0)),
+      class = "pknca_error_swing_length",
+      regexp = "cmax and cmin must be the same length \\(cmax: 1, cmin: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.swing(cmax = numeric(0), cmin = c(1, 2)),
+      class = "pknca_error_swing_length",
+      regexp = "cmax and cmin must be the same length \\(cmax: 0, cmin: 2\\)\\."
+    )
   )
 })
 
@@ -2193,8 +2544,8 @@ test_that("a reason is given with a single value only, never beside a valid valu
   expect_equal(pk.calc.cav(10, c(0, 5), 5), c(2, NA_real_))
   expect_equal(pk.calc.dn(c(1, 2), c(1, NA)), c(1, NA_real_))
   expect_equal(pk.calc.ptr(c(2, 2), c(1, 0)), c(2, NA_real_))
-  expect_equal(pk.calc.deg.fluc(cmax = c(100, 100), cmin = 10, cav = c(45, 0)), c(200, NA_real_))
-  expect_equal(pk.calc.f(c(1, 0), 1, 1, 1), c(1, NA_real_))
+  expect_equal(pk.calc.deg.fluc(cmax = c(100, 100), cmin = c(10, 10), cav = c(45, 0)), c(200, NA_real_))
+  expect_equal(pk.calc.f(c(1, 0), c(1, 1), 1, c(1, 1)), c(1, NA_real_))
   expect_equal(pk.calc.totdose(c(1, 2)), 3)
 })
 
@@ -2254,14 +2605,132 @@ test_that("pk.calc.vz requires equal lengths and handles degenerate inputs", {
   )
 })
 
-test_that("pk.calc.f returns numeric(0) when any input is empty", {
-  expect_equal(pk.calc.f(numeric(0), 50, 100, 25), numeric(0))
-  expect_equal(pk.calc.f(100, numeric(0), 100, 25), numeric(0))
-  expect_equal(pk.calc.f(100, 50, numeric(0), 25), numeric(0))
-  expect_equal(pk.calc.f(100, 50, 100, numeric(0)), numeric(0))
-  expect_equal(pk.calc.f(numeric(0), 0, 100, 25), numeric(0))
-  expect_equal(pk.calc.f(numeric(0), 50, 0, 25), numeric(0))
-  expect_equal(pk.calc.f(numeric(0), 50, NA_real_, 25), numeric(0))
+test_that("pk.calc.f requires equal-length AUCs and recycles scalar doses", {
+  # Equal-length vectors
+  res_vec <- pk.calc.f(
+    dose1 = c(10, 20, 0, 10),
+    auc1 = c(5, 10, 5, 0),
+    dose2 = c(10, 40, 10, 10),
+    auc2 = c(10, 40, 10, 10)
+  )
+  expect_equal(res_vec, c(2, 2, NA_real_, NA_real_))
+  expect_null(attr(res_vec, "exclude"))
+
+  # Scalar doses recycle to match equal-length auc1 and auc2
+  expect_equal(
+    pk.calc.f(dose1 = 10, auc1 = c(5, 10), dose2 = 20, auc2 = c(20, 10)),
+    c(2, 0.5)
+  )
+  expect_equal(
+    pk.calc.f(dose1 = c(10, 20), auc1 = c(5, 10), dose2 = 10, auc2 = c(10, 10)),
+    c(2, 2)
+  )
+  expect_equal(
+    pk.calc.f(dose1 = 10, auc1 = c(5, 10), dose2 = c(10, 20), auc2 = c(10, 10)),
+    c(2, 0.5)
+  )
+  res_zero_dose <- pk.calc.f(
+    dose1 = 0, auc1 = c(5, 10), dose2 = 10, auc2 = c(10, 20)
+  )
+  expect_identical(res_zero_dose, c(NA_real_, NA_real_))
+  expect_null(attr(res_zero_dose, "exclude"))
+
+  # Empty AUCs with empty or scalar doses return numeric(0)
+  expect_identical(
+    pk.calc.f(numeric(0), numeric(0), numeric(0), numeric(0)),
+    numeric(0)
+  )
+  expect_identical(
+    pk.calc.f(100, numeric(0), 50, numeric(0)),
+    numeric(0)
+  )
+  expect_identical(
+    pk.calc.f(0, numeric(0), NA_real_, numeric(0)),
+    numeric(0)
+  )
+  expect_identical(
+    pk.calc.f(numeric(0), numeric(0), 100, numeric(0)),
+    numeric(0)
+  )
+
+  # Calculated auc1/auc2 are never recycled and mismatched lengths error
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(10, 5, 10, c(10, 20)),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 1, auc1: 1, dose2: 1, auc2: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(10, c(5, 10), 10, 20),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 1, auc1: 2, dose2: 1, auc2: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(c(10, 20), 5, 10, 20),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 2, auc1: 1, dose2: 1, auc2: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(10, 5, c(10, 20), 20),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 1, auc1: 1, dose2: 2, auc2: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(c(10, 20), c(5, 10, 15), 10, c(10, 20, 30)),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 2, auc1: 3, dose2: 1, auc2: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(10, c(5, 10), 10, c(10, 20, 30, 40)),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 1, auc1: 2, dose2: 1, auc2: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(numeric(0), 50, 100, 25),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 0, auc1: 1, dose2: 1, auc2: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(100, numeric(0), 100, 25),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 1, auc1: 0, dose2: 1, auc2: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(100, 50, numeric(0), 25),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 1, auc1: 1, dose2: 0, auc2: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(100, 50, 100, numeric(0)),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 1, auc1: 1, dose2: 1, auc2: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.f(c(10, 20), numeric(0), 100, numeric(0)),
+      class = "pknca_error_f_length",
+      regexp = "\\(dose1: 2, auc1: 0, dose2: 1, auc2: 0\\)\\."
+    )
+  )
 })
 
 test_that("pk.nca uses total dose for f.*, cl.*, mrt.iv.*, vz.*, vss.*, and totdose in two-dose intervals", {

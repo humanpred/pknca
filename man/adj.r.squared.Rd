@@ -12,7 +12,9 @@ adj.r.squared(r.sq, n)
 \item{n}{The number of points}
 }
 \value{
-The numeric adjusted r-squared value
+The numeric adjusted r-squared value.  \code{r.sq} and \code{n} must be the
+same length (scalars are not recycled); an empty pair gives an empty
+result.
 }
 \description{
 Calculate the adjusted r-squared value

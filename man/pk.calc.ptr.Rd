@@ -12,8 +12,11 @@ pk.calc.ptr(cmax, ctrough)
 \item{ctrough}{The last concentration in an interval}
 }
 \value{
-The ratio of cmax to ctrough (if ctrough == 0, NA).  A result of length one that is \code{NA} because of missing or unusable data
-has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.
+The ratio of cmax to ctrough (if ctrough == 0, NA).  \code{cmax} and
+\code{ctrough} must be the same length (scalars are not recycled); an empty
+pair gives an empty result.  A result of length one that is \code{NA} because
+of missing or unusable data has the reason in its "exclude" attribute,
+which \code{\link[=pk.nca]{pk.nca()}} reports.
 }
 \description{
 Determine the peak-to-trough ratio

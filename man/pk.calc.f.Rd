@@ -18,9 +18,11 @@ method 1}
 method 2}
 }
 \value{
-The bioavailability.  A result of length one that is \code{NA} because of missing or unusable data
-has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.  An
-empty input gives an empty result.
+The bioavailability.  \code{auc1} and \code{auc2} must be the same length
+(scalars are not recycled), and \code{dose1} and \code{dose2} must each be length 1
+or that same length.  A result of length one that is \code{NA} because of
+missing or unusable data has the reason in its "exclude" attribute, which
+\code{\link[=pk.nca]{pk.nca()}} reports.  An empty input pair gives an empty result.
 }
 \description{
 Calculate the absolute (or relative) bioavailability

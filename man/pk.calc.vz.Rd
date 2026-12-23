@@ -18,7 +18,13 @@ extrapolation}
 \item{mrt}{the mean residence time}
 }
 \value{
-the volume of distribution at steady-state
+The terminal volume of distribution.  \code{cl} and \code{lambda.z} must be
+the same length (scalars are not recycled); an empty pair gives an empty
+result.
+
+the volume of distribution at steady-state.  \code{cl} and \code{mrt} must be
+the same length (scalars are not recycled); an empty pair gives an empty
+result.
 }
 \description{
 Calculate the terminal volume of distribution (Vz)

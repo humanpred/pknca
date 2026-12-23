@@ -4,16 +4,33 @@
 #'
 #' @param r.sq The r-squared value
 #' @param n The number of points
-#' @return The numeric adjusted r-squared value
+#' @return The numeric adjusted r-squared value.  `r.sq` and `n` must be the
+#'   same length (scalars are not recycled); an empty pair gives an empty
+#'   result.
 #' @family Half-life and elimination
 #' @export
 adj.r.squared <- function(r.sq, n) {
-  if (n <= 2) {
-    rlang::warn("n must be > 2 for adj.r.squared", class = "pknca_warning_adjr2_2points")
-    structure(NA_real_, exclude="n must be > 2")
-  } else {
-    1-(1-r.sq)*(n-1)/(n-2)
+  args <- pknca_recycle(
+    r.sq = r.sq,
+    n = n,
+    .scalar = character(),
+    .message = "r.sq and n must be the same length.",
+    .class = "pknca_error_adj_r_squared_length"
+  )
+  r.sq <- args$r.sq
+  n <- args$n
+  mask_le2 <- !is.na(n) & n <= 2
+  if (any(mask_le2)) {
+    rlang::warn(
+      "n must be > 2 for adj.r.squared",
+      class = "pknca_warning_adjr2_2points"
+    )
   }
+  ret <- rep(NA_real_, length(r.sq))
+  mask_calc <- !mask_le2
+  ret[mask_calc] <-
+    1 - (1 - r.sq[mask_calc]) * (n[mask_calc] - 1) / (n[mask_calc] - 2)
+  na_with_reason(ret, mask = mask_le2, reason = "n must be > 2")
 }
 
 # Set the values of `ret` selected by `mask` to `NA` and, for a single value,
@@ -21,12 +38,18 @@ adj.r.squared <- function(r.sq, n) {
 # column (see combine_exclude_reasons()).  An attribute describes the whole
 # vector, so a longer result gets none rather than one that would also sit
 # beside its valid values; pk.nca() calls with single values.  `ret` is
-# unchanged when `mask` selects nothing.
+# unchanged when it is empty or when `mask` selects nothing.
 na_with_reason <- function(ret, mask, reason) {
+  if (length(ret) == 0L) {
+    return(ret)
+  }
   if (any(mask)) {
     ret[mask] <- NA_real_
-    if (length(ret) == 1) {
-      attr(ret, "exclude") <- paste(c(attr(ret, "exclude"), reason), collapse = "; ")
+    if (length(ret) == 1L) {
+      attr(ret, "exclude") <- paste(
+        c(attr(ret, "exclude"), reason),
+        collapse = "; "
+      )
     }
   }
   ret
@@ -555,20 +578,47 @@ register_simple_family("cl")
 #'   method 1
 #' @param auc2 The AUC from 0 to infinity or 0 to tau administered in route or
 #'   method 2
-#' @returns The bioavailability.  A result of length one that is `NA` because of missing or unusable data
-#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.  An
-#'   empty input gives an empty result.
+#' @returns The bioavailability.  `auc1` and `auc2` must be the same length
+#'   (scalars are not recycled), and `dose1` and `dose2` must each be length 1
+#'   or that same length.  A result of length one that is `NA` because of
+#'   missing or unusable data has the reason in its "exclude" attribute, which
+#'   [pk.nca()] reports.  An empty input pair gives an empty result.
 #' @export
 pk.calc.f <- function(dose1, auc1, dose2, auc2) {
-  ret <- (auc2/dose2)/(auc1/dose1)
-  if (length(ret) == 0L) {
-    return(numeric(0))
-  }
+  args <- pknca_recycle(
+    dose1 = dose1,
+    auc1 = auc1,
+    dose2 = dose2,
+    auc2 = auc2,
+    .scalar = c("dose1", "dose2"),
+    .message = paste(
+      "auc1 and auc2 must be the same length, and dose1 and dose2 must each",
+      "be length 1 or that same length."
+    ),
+    .class = "pknca_error_f_length"
+  )
+  dose1 <- args$dose1
+  auc1 <- args$auc1
+  dose2 <- args$dose2
+  auc2 <- args$auc2
+  ret <- (auc2 / dose2) / (auc1 / dose1)
   # A missing AUC carries its own reason from its calculation
   ret[is.na(auc1)] <- NA_real_
-  ret <- na_with_reason(ret, mask = is.na(dose1) | is.na(dose2), reason = "Dose is missing")
-  ret <- na_with_reason(ret, mask = (!is.na(dose1) & dose1 <= 0) | (!is.na(dose2) & dose2 <= 0), reason = "Dose is zero or negative")
-  na_with_reason(ret, mask = !is.na(auc1) & auc1 <= 0, reason = "AUC is zero or negative")
+  ret <- na_with_reason(
+    ret,
+    mask = is.na(dose1) | is.na(dose2),
+    reason = "Dose is missing"
+  )
+  ret <- na_with_reason(
+    ret,
+    mask = (!is.na(dose1) & dose1 <= 0) | (!is.na(dose2) & dose2 <= 0),
+    reason = "Dose is zero or negative"
+  )
+  na_with_reason(
+    ret,
+    mask = !is.na(auc1) & auc1 <= 0,
+    reason = "AUC is zero or negative"
+  )
 }
 
 pknca_concept(pk.calc.f) <- "bioavailability"
@@ -769,19 +819,21 @@ register_simple_family("mrt")
 #'
 #' @inheritParams assert_lambdaz
 #' @param cl the clearance (or apparent observed clearance)
+#' @returns The terminal volume of distribution.  `cl` and `lambda.z` must be
+#'   the same length (scalars are not recycled); an empty pair gives an empty
+#'   result.
 #' @family Clearance and volume parameters
 #' @export
 pk.calc.vz <- function(cl, lambda.z) {
   assert_lambdaz(lambda.z)
-  # cl and lambda.z are both calculated for each interval, so they pair
-  # element-wise and neither is recycled
-  if (length(cl) != length(lambda.z)) {
-    rlang::abort(
-      "'cl' and 'lambda.z' must be the same length",
-      class = "pknca_error_cl_lambdaz_length"
-    )
-  }
-  cl/lambda.z
+  args <- pknca_recycle(
+    cl = cl,
+    lambda.z = lambda.z,
+    .scalar = character(),
+    .message = "cl and lambda.z must be the same length.",
+    .class = "pknca_error_cl_lambdaz_length"
+  )
+  args$cl / args$lambda.z
 }
 
 pknca_concept(pk.calc.vz) <- "volume_z"
@@ -792,10 +844,19 @@ register_simple_family("vz")
 #'
 #' @details vss is `cl*mrt`.
 #' @param mrt the mean residence time
-#' @return the volume of distribution at steady-state
+#' @return the volume of distribution at steady-state.  `cl` and `mrt` must be
+#'   the same length (scalars are not recycled); an empty pair gives an empty
+#'   result.
 #' @export
 pk.calc.vss <- function(cl, mrt) {
-  cl*mrt
+  args <- pknca_recycle(
+    cl = cl,
+    mrt = mrt,
+    .scalar = character(),
+    .message = "cl and mrt must be the same length.",
+    .class = "pknca_error_vss_length"
+  )
+  args$cl * args$mrt
 }
 
 pknca_concept(pk.calc.vss) <- "volume_ss"
@@ -916,13 +977,23 @@ add.interval.col("cstart",
 #'
 #' @param cmax The maximum observed concentration
 #' @param ctrough The last concentration in an interval
-#' @return The ratio of cmax to ctrough (if ctrough == 0, NA).  A result of length one that is `NA` because of missing or unusable data
-#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
+#' @return The ratio of cmax to ctrough (if ctrough == 0, NA).  `cmax` and
+#'   `ctrough` must be the same length (scalars are not recycled); an empty
+#'   pair gives an empty result.  A result of length one that is `NA` because
+#'   of missing or unusable data has the reason in its "exclude" attribute,
+#'   which [pk.nca()] reports.
 #' @family Multiple-dose PK parameters
 #' @export
 pk.calc.ptr <- function(cmax, ctrough) {
-  ret <- cmax/ctrough
-  na_with_reason(ret, mask = ctrough %in% 0, reason = "Ctrough is zero")
+  args <- pknca_recycle(
+    cmax = cmax,
+    ctrough = ctrough,
+    .scalar = character(),
+    .message = "cmax and ctrough must be the same length.",
+    .class = "pknca_error_ptr_length"
+  )
+  ret <- args$cmax / args$ctrough
+  na_with_reason(ret, mask = args$ctrough %in% 0, reason = "Ctrough is zero")
 }
 
 pknca_concept(pk.calc.ptr) <- "fluctuation"
@@ -996,15 +1067,25 @@ add.interval.col("tlag",
 #' @param cmin The minimum observed concentration
 #' @param cav The average concentration in the interval
 #' @returns The degree of fluctuation around the average concentration.
-#'   A result of length one that is `NA` because of missing or unusable data
-#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
+#'   `cmax`, `cmin`, and `cav` must be the same length (scalars are not
+#'   recycled); an empty input gives an empty result.  A result of length one
+#'   that is `NA` because of missing or unusable data has the reason in its
+#'   "exclude" attribute, which [pk.nca()] reports.
 #' @family Multiple-dose PK parameters
 #' @export
 pk.calc.deg.fluc <- function(cmax, cmin, cav) {
-  ret <- 100*(cmax - cmin)/cav
+  args <- pknca_recycle(
+    cmax = cmax,
+    cmin = cmin,
+    cav = cav,
+    .scalar = character(),
+    .message = "cmax, cmin, and cav must be the same length.",
+    .class = "pknca_error_deg_fluc_length"
+  )
+  ret <- 100 * (args$cmax - args$cmin) / args$cav
   # A missing cav carries its own reason from its calculation
-  ret[is.na(cav)] <- NA_real_
-  na_with_reason(ret, mask = cav %in% 0, reason = "Cav is zero")
+  ret[is.na(args$cav)] <- NA_real_
+  na_with_reason(ret, mask = args$cav %in% 0, reason = "Cav is zero")
 }
 
 pknca_concept(pk.calc.deg.fluc) <- "fluctuation"
@@ -1034,14 +1115,22 @@ add.interval.col(
 #' @details swing is `100*(cmax - cmin)/cmin`.
 #'
 #' @returns The swing above the minimum concentration, one value for each pair
-#'   of `cmax` and `cmin`.  If `cmin` is zero, then the result is infinity; if
-#'   `cmin` or `cmax` is missing, it is `NA`.
+#'   of `cmax` and `cmin` (which must be the same length; scalars are not
+#'   recycled).  If `cmin` is zero, then the result is infinity; if `cmin` or
+#'   `cmax` is missing, it is `NA`.
 #' @export
 pk.calc.swing <- function(cmax, cmin) {
-  ret <- 100*(cmax - cmin)/cmin
+  args <- pknca_recycle(
+    cmax = cmax,
+    cmin = cmin,
+    .scalar = character(),
+    .message = "cmax and cmin must be the same length.",
+    .class = "pknca_error_swing_length"
+  )
+  ret <- 100 * (args$cmax - args$cmin) / args$cmin
   # A cmin at or below zero gives infinity, also where the division does not
   # (a cmax of zero, or a negative cmin)
-  ret[!is.na(cmax) & !is.na(cmin) & cmin <= 0] <- Inf
+  ret[!is.na(args$cmax) & !is.na(args$cmin) & args$cmin <= 0] <- Inf
   ret
 }
 
