@@ -1579,6 +1579,11 @@ analysis that relied on the generated intervals:
   still calculates it for any dosing over an interval with a finite end
   (@billdenney, #815).
 
+* The AUMC extrapolated to infinity (`aumcinf.*`, `aumcivinf.*`), and the
+  parameters calculated from it, are single-dose parameters, as the AUC to
+  infinity is:  both need data after the last dose.  `pknca_interval_table()`
+  offers them only for `dosing = "single"` (@billdenney).
+
 * A dosing declared with `add.interval.col(selection = list(dosing = ...))`
   says where a parameter is valid, and passes to every parameter calculated
   from the declaring parameter.  A parameter calculated from more than one

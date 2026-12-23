@@ -240,6 +240,24 @@ test_that("the aucint parameters are not single-dose only", {
   expect_equal(pknca_parameter_table("aucinf.obs")$dosing, "single")
 })
 
+test_that("the AUC and AUMC extrapolated to infinity are the infinity roots", {
+  expect_equal(
+    sort(PKNCA:::pknca_infinity_roots(get.interval.cols())),
+    sort(c(
+      "aucinf.obs", "aucinf.pred", "aucivinf.obs", "aucivinf.pred",
+      "aumcinf.obs", "aumcinf.pred", "aumcivinf.obs", "aumcivinf.pred"
+    ))
+  )
+  # The AUMC to infinity needs data after the last dose as the AUC does, and so
+  # do the parameters calculated from it
+  dosing <- PKNCA:::parameter_classification()$dosing
+  for (p in c("aumcinf.obs", "aumcinf.pred", "aumcivinf.obs",
+              "aumcivinf.pred", "aumcinf.obs.dn", "aumcinf.pred.dn",
+              "aumcinf.obs_se", "aumcinf.obs_df")) {
+    expect_equal(dosing[[p]], "single", info = p)
+  }
+})
+
 test_that("the interval clearances apply to steady state only", {
   # Before steady state the dose over the AUC of a dosing interval exceeds the
   # clearance, and after a single dose over a bounded interval it does too.
