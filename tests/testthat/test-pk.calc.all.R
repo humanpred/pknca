@@ -2393,7 +2393,8 @@ test_that("mrt.iv and vss.iv are NA, one row each, when one of several dose rows
           PKNCAdose(d_dose, dose~time|ID, route="intravascular", duration="dur"),
           intervals=data.frame(
             start=0, end=Inf,
-            aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.inf.obs=TRUE, mrt.iv.inf.obs=TRUE, vss.iv.inf.obs=TRUE
+            aucinf.obs=TRUE, aumcinf.obs=TRUE, cl.inf.obs=TRUE,
+            mrt.iv.inf.obs=TRUE, vss.iv.inf.obs=TRUE
           ),
           options=list(auc.method="linear")
         )
@@ -2423,7 +2424,9 @@ test_that("mrt.iv for a single infusion is unchanged and accounts for a late sta
     pk.nca(
       PKNCAdata(
         o_conc, o_dose,
-        intervals=data.frame(start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, mrt.iv.inf.obs=TRUE),
+        intervals=data.frame(
+          start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE,
+          mrt.iv.inf.obs=TRUE),
         options=list(auc.method="linear")
       )
     )
@@ -2445,7 +2448,9 @@ test_that("mrt.iv for a single infusion is unchanged and accounts for a late sta
     pk.nca(
       PKNCAdata(
         o_conc_late, o_dose_late,
-        intervals=data.frame(start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE, mrt.iv.inf.obs=TRUE),
+        intervals=data.frame(
+          start=0, end=Inf, aucinf.obs=TRUE, aumcinf.obs=TRUE,
+          mrt.iv.inf.obs=TRUE),
         options=list(auc.method="linear")
       )
     )
