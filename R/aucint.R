@@ -722,16 +722,3 @@ add.interval.col("aumcint.inf.pred", historical_names = "aumcint.inf.pred.dose",
                  formula_note="Trapezoidal rule with interpolation at interval boundaries",
                  pptestcd_cdisc="AUMCINTP",
                  pptest_cdisc="AUMCint (AUMCinf,pred extrapolation)")
-
-PKNCA.set.summary(
-  name= c(
-    # AUC related
-    "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
-
-    # AUMC related
-    "aumcint.last", "aumcint.all", "aumcint.inf.obs", "aumcint.inf.pred"
-  ), 
-  description="geometric mean and geometric coefficient of variation",
-  point=business.geomean,
-  spread=business.geocv
-)

@@ -816,24 +816,6 @@ add.interval.col("aumcall_df",
                  formula="$df = \\frac{\\left(tr(M\\Omega)\\right)^2}{tr\\left(\\left(M\\Omega\\right)^2\\right)}$",
                  formula_note="Satterthwaite approximation for any sampling design (Nedelman and Jia 1998, eq. 6)")
 
-PKNCA.set.summary(
-  name=
-    c(
-      "aucinf.obs", "aucinf.pred", "auclast", "aucall",
-      "aumcinf.obs", "aumcinf.pred", "aumclast", "aumcall"
-    ),
-  description="geometric mean and geometric coefficient of variation",
-  point=business.geomean,
-  spread=business.geocv
-)
-
-PKNCA.set.summary(
-  name=c("auclast_df", "aumclast_df", "aucall_df", "aumcall_df"),
-  description="arithmetic mean and standard deviation",
-  point=business.mean,
-  spread=business.sd
-)
-
 # A sparse AUClast is one estimate per group with its standard error on another
 # result row, so it is summarized as the estimate with its standard error
 PKNCA.set.summary(
@@ -842,12 +824,6 @@ PKNCA.set.summary(
   point=business.mean,
   spread=summary_spread_one_se,
   spread_for="auclast"
-)
-PKNCA.set.summary(
-  name=c("aucinf.obs_df", "aumcinf.obs_df"),
-  description="arithmetic mean and standard deviation",
-  point=business.mean,
-  spread=business.sd
 )
 PKNCA.set.summary(
   name="aucinf.obs_se",

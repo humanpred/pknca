@@ -1068,17 +1068,6 @@ add.interval.col(
 # PKNCA.set.summary
 # Ordered: base → int (last → all) → inf (obs → pred)
 #===============================================================================
-# Geometric summaries for AUC and AUMC IV
-PKNCA.set.summary(
-  name = c(
-    "aucivlast", "aucivall", "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred",
-    "aucivinf.obs", "aucivinf.pred",
-    "aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.inf.pred", "aumcivint.inf.obs", "aumcivint.all", "aumcivinf.obs", "aumcivinf.pred"
-  ),
-  description = "geometric mean and geometric coefficient of variation",
-  point = business.geomean,
-  spread = business.geocv
-)
 
 # Sparse standard errors are shown with their estimates, and the degrees of
 # freedom with the arithmetic mean and standard deviation
@@ -1124,22 +1113,4 @@ PKNCA.set.summary(
   spread = summary_spread_one_se,
   spread_for = "aumcivinf.obs"
 )
-PKNCA.set.summary(
-  name = c(
-    "aucivlast_df", "aucivall_df", "aucivinf.obs_df",
-    "aumcivlast_df", "aumcivall_df", "aumcivinf.obs_df"
-  ),
-  description = "arithmetic mean and standard deviation",
-  point = business.mean,
-  spread = business.sd
-)
 
-# Arithmetic summaries for percent back-extrapolation
-PKNCA.set.summary(
-  name = c(
-    "aucivpbext.last", "aucivpbext.all", "aucivpbext.int.last", "aucivpbext.int.all", "aucivpbext.inf.obs", "aucivpbext.inf.pred"
-  ),
-  description = "arithmetic mean and standard deviation",
-  point = business.mean,
-  spread = business.sd
-)

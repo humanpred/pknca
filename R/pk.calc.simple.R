@@ -2853,12 +2853,6 @@ PKNCA.set.summary(
     # Trough and start  - count: 3
     "ctrough", "cstart", "ceoi",
     
-    # Average concentrations
-    "cav.last", "cav.all",
-    "cav.int.all", "cav.int.last", "cav.int.inf.obs", "cav.int.inf.pred",
-    "cav.iv.last", "cav.iv.all",
-    "cav.ivint.last", "cav.ivint.all", "cav.ivint.inf.obs", "cav.ivint.inf.pred",
-    
     # Special AUC above  - count: 2
     "aucabove.predose.all", "aucabove.trough.all"
   ),
@@ -2894,33 +2888,6 @@ PKNCA.set.summary(
 )
 
 #===============================================================================
-# RATIO PARAMETERS
-#===============================================================================
-PKNCA.set.summary(
-  name = c(
-    "ptr", "f.inf.obs",
-    "f.inf.pred", "f.last", "f.all", "f.int.last", "f.int.all", "f.int.inf.obs", "f.int.inf.pred"
-  ),
-  description = "geometric mean and geometric coefficient of variation",
-  point = business.geomean,
-  spread = business.geocv
-)
-
-#===============================================================================
-# EFFECTIVE HALF-LIFE   - count: 6
-# Ordered: base → IV
-#===============================================================================
-PKNCA.set.summary(
-  name = c(
-    "thalf.eff.inf.obs", "thalf.eff.inf.pred", "thalf.eff.last", "thalf.eff.int.inf.pred", "thalf.eff.int.inf.obs", "thalf.eff.int.all", "thalf.eff.int.last", "thalf.eff.all",
-    "thalf.eff.iv.inf.obs", "thalf.eff.iv.inf.pred", "thalf.eff.iv.last", "thalf.eff.ivint.inf.pred", "thalf.eff.ivint.inf.obs", "thalf.eff.ivint.all", "thalf.eff.ivint.last", "thalf.eff.iv.all"
-  ),
-  description = "geometric mean and geometric coefficient of variation",
-  point = business.geomean,
-  spread = business.geocv
-)
-
-#===============================================================================
 # COUNT PARAMETERS   - count: 3
 #===============================================================================
 PKNCA.set.summary(
@@ -2932,53 +2899,3 @@ PKNCA.set.summary(
   spread = business.range
 )
 
-#===============================================================================
-# BASIC PK PARAMETERS (CL, KEL, MRT, VZ, VSS) - count: 79
-# Ordered: base → int → inf → iv → ivint → sparse → md (if applicable)
-#===============================================================================
-PKNCA.set.summary(
-  name = c(
-    
-    # Clearance (CL) - count: 15
-    "cl.inf.obs", "cl.inf.pred", "cl.last", "cl.all",
-    "cl.int.all", "cl.int.last", "cl.int.inf.obs", "cl.int.inf.pred",
-    "cl.iv.inf.obs", "cl.iv.inf.pred", "cl.iv.last", "cl.iv.all",
-    "cl.ivint.all", "cl.ivint.last", "cl.ivint.inf.pred", "cl.ivint.inf.obs",
-    "cl.sparse.last",
-    
-    # Elimination rate constant (KEL) - count: 15
-    "kel.inf.obs", "kel.inf.pred", "kel.last", "kel.all",
-    "kel.int.all", "kel.int.last", "kel.int.inf.obs", "kel.int.inf.pred",
-    "kel.iv.inf.obs", "kel.iv.inf.pred", "kel.iv.last", "kel.iv.all",
-    "kel.ivint.all", "kel.ivint.last", "kel.ivint.inf.pred", "kel.ivint.inf.obs",
-    "kel.sparse.last",
-    
-    # Mean residence time (MRT) - count: 19
-    "mrt.inf.obs", "mrt.inf.pred", "mrt.last", "mrt.all",
-    "mrt.int.all", "mrt.int.last", "mrt.int.inf.obs", "mrt.int.inf.pred",
-    "mrt.iv.inf.obs", "mrt.iv.inf.pred", "mrt.iv.last", "mrt.iv.all",
-    "mrt.ivint.all", "mrt.ivint.last", "mrt.ivint.inf.pred", "mrt.ivint.inf.obs",
-    "mrt.sparse.last",
-    "mrt.md.inf.obs", "mrt.md.inf.pred",
-    "mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred",
-    
-    # Volume of distribution at steady state (VSS) - count: 19
-    "vss.inf.obs", "vss.inf.pred", "vss.last", "vss.all",
-    "vss.int.all", "vss.int.last", "vss.int.inf.obs", "vss.int.inf.pred",
-    "vss.iv.inf.obs", "vss.iv.inf.pred", "vss.iv.last", "vss.iv.all",
-    "vss.ivint.all", "vss.ivint.last", "vss.ivint.inf.pred", "vss.ivint.inf.obs",
-    "vss.sparse.last",
-    "vss.md.inf.obs", "vss.md.inf.pred",
-    "vss.ivmd.inf.obs", "vss.ivmd.inf.pred",
-    
-    # Volume of distribution (VZ) - count: 15
-    "vz.inf.obs", "vz.inf.pred", "vz.last", "vz.all",
-    "vz.int.all", "vz.int.last", "vz.int.inf.obs", "vz.int.inf.pred",
-    "vz.iv.inf.obs", "vz.iv.inf.pred", "vz.iv.last", "vz.iv.all",
-    "vz.ivint.all", "vz.ivint.last", "vz.ivint.inf.pred", "vz.ivint.inf.obs",
-    "vz.sparse.last"
-  ),
-  description = "geometric mean and geometric coefficient of variation",
-  point = business.geomean,
-  spread = business.geocv
-)
