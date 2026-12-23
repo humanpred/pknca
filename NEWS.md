@@ -2406,12 +2406,11 @@ analysis that relied on the generated intervals:
   start, so the intervals before and after the start add up to the whole.
   (`pk.nca()` does not calculate an interval AUC to infinity.)
 
-* `pk.calc.aucpext()` now recycles a scalar argument when the other argument is
-  a vector, instead of indexing the scalar with the vector mask and returning
-  `NA` after the first element (for example, `pk.calc.aucpext(c(1, 2), 4)` now
-  returns `c(75, 50)` instead of `c(75, NA)`, and `pk.calc.aucpext(1, c(2, 4))`
-  returns `c(50, 75)` instead of `c(50, NA)`).  Passing an empty vector with a
-  scalar now returns `numeric(0)` instead of `NA` (@billdenney, #809).
+* `pk.calc.aucpext()` now requires `auclast` and `aucinf` to be the same length
+  without recycling: passing a scalar with a longer vector, which previously
+  gave `NA` after the first element, or an empty vector with a scalar, which
+  previously gave `NA`, is now an error
+  (`pknca_error_auclast_aucinf_length`; @billdenney, #809).
 
 * `pk.nca()` no longer stops when manually-selected half-life points
   (`include_half.life`) give a `lambda.z` that is not positive (@SAUMYARSH,
@@ -3379,6 +3378,9 @@ analysis that relied on the generated intervals:
   Theoph data, the first `PKNCAdata()` call of a session takes about 1.7
   seconds instead of 6.6, and later calls about 1 second instead of 3
   (@billdenney).
+
+* `pknca_exclude_rules()` and the exclusion rule builders look up parameter
+  renames once per rule (repeat calls about 9 times faster).
 
 * PKNCA still requires only R 4.1, and continuous integration now tests R 4.1.
   `%||%`, which base R provides only from R 4.4, is imported from rlang.  The
