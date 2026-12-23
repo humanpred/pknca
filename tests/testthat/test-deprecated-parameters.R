@@ -330,3 +330,50 @@ test_that("interval_cols_clear_caches() clears every cache of the registry, and 
   }
   expect_identical(suppressWarnings(as.data.frame(pk.nca(o_data))), d_before)
 })
+
+test_that("parameter_and_deprecated_names() returns current and historical names with default or supplied renames", {
+  renames <- parameter_renames()
+  expect_equal(
+    parameter_and_deprecated_names("cl.inf.obs"),
+    c("cl.inf.obs", "cl.obs")
+  )
+  expect_equal(
+    parameter_and_deprecated_names("cl.inf.obs", renames = renames),
+    c("cl.inf.obs", "cl.obs")
+  )
+  expect_equal(
+    parameter_and_deprecated_names("aucpext.inf.obs"),
+    c("aucpext.inf.obs", "aucpext.obs")
+  )
+  expect_equal(
+    parameter_and_deprecated_names("aucpext.inf.obs", renames = renames),
+    c("aucpext.inf.obs", "aucpext.obs")
+  )
+  # A parameter without renames gives just itself
+  expect_equal(parameter_and_deprecated_names("cmax"), "cmax")
+  expect_equal(
+    parameter_and_deprecated_names("cmax", renames = renames),
+    "cmax"
+  )
+  # Uses the supplied renames mapping rather than rescanning the registry
+  custom_renames <- c(old_a = "target", old_b = "target", old_c = "other")
+  expect_equal(
+    parameter_and_deprecated_names("target", renames = custom_renames),
+    c("target", "old_a", "old_b")
+  )
+  expect_equal(
+    parameter_and_deprecated_names("cl.inf.obs", renames = character()),
+    "cl.inf.obs"
+  )
+  # Degenerate inputs
+  expect_equal(parameter_and_deprecated_names(character()), character())
+  expect_equal(
+    parameter_and_deprecated_names(character(), renames = renames),
+    character()
+  )
+  expect_equal(parameter_and_deprecated_names(NA_character_), NA_character_)
+  expect_equal(
+    parameter_and_deprecated_names(NA_character_, renames = renames),
+    NA_character_
+  )
+})
