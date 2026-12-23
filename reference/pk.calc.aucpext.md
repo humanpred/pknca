@@ -23,9 +23,10 @@ pk.calc.aucpext(auclast, aucinf)
 
 The numeric value of the AUC percent extrapolated, or `NA_real_` if
 `aucinf` or `auclast` is `NA` or `aucinf` is zero (a negative value is
-calculated, with a warning). A result of length one that is `NA` because
-of missing or unusable data has the reason in its "exclude" attribute,
-which
+calculated, with a warning). `auclast` and `aucinf` must be the same
+length (scalars are not recycled); an empty pair gives an empty result.
+A result of length one that is `NA` because of missing or unusable data
+has the reason in its "exclude" attribute, which
 [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)
 reports.
 

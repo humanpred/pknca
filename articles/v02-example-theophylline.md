@@ -919,7 +919,7 @@ print(results_obj)
     ## attr(,"class")
     ## [1] "PKNCAresults" "list"        
     ## attr(,"provenance")
-    ## Provenance hash 1010dd656fa2060bf5d457ba131dbe6d generated on 2026-12-23 15:37:39.427573 with R version 4.6.2 (2026-10-29).
+    ## Provenance hash 1010dd656fa2060bf5d457ba131dbe6d generated on 2026-12-23 19:43:00.853038 with R version 4.6.2 (2026-10-29).
 
 ``` r
 

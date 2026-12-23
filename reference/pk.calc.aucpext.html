@@ -86,7 +86,9 @@ above the limit of quantification</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>The numeric value of the AUC percent extrapolated, or <code>NA_real_</code>
 if <code>aucinf</code> or <code>auclast</code> is <code>NA</code> or <code>aucinf</code> is zero (a negative value is
-calculated, with a warning).  A result of length one that is <code>NA</code> because of missing or unusable data
+calculated, with a warning).  <code>auclast</code> and <code>aucinf</code> must be the same
+length (scalars are not recycled); an empty pair gives an empty result.
+A result of length one that is <code>NA</code> because of missing or unusable data
 has the reason in its "exclude" attribute, which <code><a href="pk.nca.html">pk.nca()</a></code> reports.</p>
     </div>
     <div class="section level2">
