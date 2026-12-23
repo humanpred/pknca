@@ -55,6 +55,47 @@ test_that("a deprecated name gives the value of its replacement and warns", {
   }
 })
 
+test_that("the deprecated infusion MRT and volume names give their replacements' values", {
+  # The infusion duration correction runs through the aliases as it does
+  # through the current names
+  duration <- 1
+  d_conc <-
+    data.frame(conc = c(0, 6, 8, 5, 3, 1.5, 0.6, 0.2), time = c(0, 0.5, 1, 2, 4, 8, 12, 24))
+  d_dose <- data.frame(dose = 10, time = 0, duration = duration)
+  old_single <- c("mrt.iv.obs", "vss.iv.obs", "kel.iv.obs", "thalf.eff.iv.obs")
+  old_tau <- c("mrt.md.obs", "mrt.ivmd.obs", "vss.ivmd.obs", "mrt.ivmd.pred", "vss.ivmd.pred")
+  renames <- parameter_renames()[c(old_single, old_tau)]
+  intervals <- data.frame(start = c(0, 0), end = c(Inf, 24), tau = c(NA, 24))
+  intervals[c(old_single, renames[old_single], "aucinf.obs", "aumcinf.obs")] <- c(TRUE, FALSE)
+  intervals[c(old_tau, renames[old_tau])] <- c(FALSE, TRUE)
+  rlang::reset_warning_verbosity(
+    paste(c("pknca_deprecated_renamed", sort(names(renames))), collapse = "_")
+  )
+  expect_warning(
+    o_data <-
+      PKNCAdata(
+        PKNCAconc(d_conc, conc ~ time),
+        PKNCAdose(d_dose, dose ~ time, route = "intravascular", duration = "duration"),
+        intervals = intervals
+      ),
+    class = "pknca_warning_deprecated_parameter"
+  )
+  res <- as.data.frame(suppressWarnings(pk.nca(o_data)))
+  value <- stats::setNames(res$PPORRES, paste(res$end, res$PPTESTCD))
+  for (old in old_single) {
+    expect_true(is.finite(value[[paste("Inf", old)]]), info = old)
+    expect_equal(value[[paste("Inf", old)]], value[[paste("Inf", renames[[old]])]], info = old)
+  }
+  for (old in old_tau) {
+    expect_true(is.finite(value[[paste("24", old)]]), info = old)
+    expect_equal(value[[paste("24", old)]], value[[paste("24", renames[[old]])]], info = old)
+  }
+  expect_equal(
+    value[["Inf mrt.iv.obs"]],
+    value[["Inf aumcinf.obs"]] / value[["Inf aucinf.obs"]] - duration / 2
+  )
+})
+
 test_that("a deprecated name for an output of another calculation gives its replacement's rows", {
   # Every deprecated name without a calculation function of its own is an
   # output of the half-life calculation; one that is not would be missing from
@@ -289,4 +330,51 @@ test_that("interval_cols_clear_caches() clears every cache of the registry, and 
     expect_false(exists(cache_name, envir = PKNCA:::.PKNCAEnv, inherits = FALSE), info = cache_name)
   }
   expect_identical(suppressWarnings(as.data.frame(pk.nca(o_data))), d_before)
+})
+
+test_that("parameter_and_deprecated_names() returns current and historical names with default or supplied renames", {
+  renames <- parameter_renames()
+  expect_equal(
+    parameter_and_deprecated_names("cl.inf.obs"),
+    c("cl.inf.obs", "cl.obs")
+  )
+  expect_equal(
+    parameter_and_deprecated_names("cl.inf.obs", renames = renames),
+    c("cl.inf.obs", "cl.obs")
+  )
+  expect_equal(
+    parameter_and_deprecated_names("aucpext.inf.obs"),
+    c("aucpext.inf.obs", "aucpext.obs")
+  )
+  expect_equal(
+    parameter_and_deprecated_names("aucpext.inf.obs", renames = renames),
+    c("aucpext.inf.obs", "aucpext.obs")
+  )
+  # A parameter without renames gives just itself
+  expect_equal(parameter_and_deprecated_names("cmax"), "cmax")
+  expect_equal(
+    parameter_and_deprecated_names("cmax", renames = renames),
+    "cmax"
+  )
+  # Uses the supplied renames mapping rather than rescanning the registry
+  custom_renames <- c(old_a = "target", old_b = "target", old_c = "other")
+  expect_equal(
+    parameter_and_deprecated_names("target", renames = custom_renames),
+    c("target", "old_a", "old_b")
+  )
+  expect_equal(
+    parameter_and_deprecated_names("cl.inf.obs", renames = character()),
+    "cl.inf.obs"
+  )
+  # Degenerate inputs
+  expect_equal(parameter_and_deprecated_names(character()), character())
+  expect_equal(
+    parameter_and_deprecated_names(character(), renames = renames),
+    character()
+  )
+  expect_equal(parameter_and_deprecated_names(NA_character_), NA_character_)
+  expect_equal(
+    parameter_and_deprecated_names(NA_character_, renames = renames),
+    NA_character_
+  )
 })
