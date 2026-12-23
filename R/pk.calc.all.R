@@ -26,6 +26,14 @@
 #' intervals, or no group gives any results, `pk.nca()` stops with an error of
 #' class `pknca_error_no_results`.
 #'
+#' An interval can be given in several rows of the intervals that differ only
+#' in their imputation method (for example, `aucinf.obs` with
+#' `impute = "start_conc0"` and `half.life` with no imputation).  Each method
+#' gives its own results, even when the values agree, so the results keep the
+#' imputation column (as if it were named in the `keep_interval_cols` option)
+#' to tell them apart, and [summary.PKNCAresults()] summarizes each method
+#' separately.
+#'
 #' @param data A PKNCAdata object
 #' @param verbose Indicate, by `message()`, the current state of calculation.
 #' @returns A `PKNCAresults` object.
@@ -97,12 +105,15 @@ pk_nca_run <- function(data, verbose=FALSE) {
     tmp_options[names(r2_factors)] <- r2_factors
     data$options <- tmp_options
     # A working copy: reference intervals gain the source parameters their links
-    # need.  The PKNCAresults below keeps the user's own `data`, so the
-    # expansion never becomes visible in `x$data$intervals`.
-    results <- if (is_frac_unbound_pk(data = data)) {
-      pk_nca_frac_unbound(data = data, verbose = verbose)
+    # need, and the results keep the columns of interval_keep_cols().  The
+    # PKNCAresults below keeps the user's own `data`, so neither becomes visible
+    # in `x$data`.
+    data_calc <- data
+    data_calc$options["keep_interval_cols"] <- list(interval_keep_cols(data))
+    results <- if (is_frac_unbound_pk(data = data_calc)) {
+      pk_nca_frac_unbound(data = data_calc, verbose = verbose)
     } else {
-      pk_nca_calculate(data = data, verbose = verbose)
+      pk_nca_calculate(data = data_calc, verbose = verbose)
     }
   }
   PKNCAresults(

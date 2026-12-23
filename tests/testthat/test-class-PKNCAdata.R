@@ -662,3 +662,16 @@ test_that("PKNCAdata() reads impute = NA and impute = NULL as the default", {
     expect_equal(as.data.frame(pk.nca(o_data))$PPORRES, auclast_none)
   }
 })
+
+test_that("PKNCAdata() refuses a dose grouping column named for a concentration grouping column's link", {
+  d_conc <- data.frame(subject = 1, time = 0:2, conc = c(1, 2, 1))
+  d_dose <- data.frame(subject = 1, subject_ref = 1, time = 0, dose = 1)
+  expect_error(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject),
+      PKNCAdose(d_dose, dose ~ time | subject_ref)
+    ),
+    regexp = "Rename: subject_ref$",
+    class = "pknca_error_group_col_ref_reserved"
+  )
+})

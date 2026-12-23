@@ -45,12 +45,7 @@ exclude.default <- function(object, reason, mask, FUN) {
   # Check inputs
   if (missing(mask) && !missing(FUN)) {
     # operate on one group at a time
-    groupnames <-
-      unique(c(
-        names(getGroups(object)),
-        intersect(names(object[[dataname]]),
-                  c("start", "end"))
-      ))
+    groupnames <- exclude_group_cols(object)
     mask <- exclude_by_group(object = object, dataname = dataname, groupnames = groupnames, FUN = FUN)
     if (is.character(mask)) {
       reason <- mask
@@ -105,6 +100,17 @@ exclude.default <- function(object, reason, mask, FUN) {
   mark_provenance_modified(ret_object, object, "excluded")
 }
 
+# The columns that exclude() with `FUN` calls the rule once for each
+# combination of:  the groups and, in results, the interval (`start`, `end`,
+# and the interval columns the results keep, see interval_keep_cols())
+exclude_group_cols <- function(object) {
+  keep_cols <- if (inherits(object, "PKNCAresults")) interval_keep_cols(object$data) else NULL
+  unique(c(
+    names(getGroups(object)),
+    intersect(names(object[[getDataName(object)]]), c("start", "end", keep_cols))
+  ))
+}
+
 #' Call an exclusion function on each group of an object's data
 #'
 #' The groups are those of [dplyr::grouped_df()], so a missing group value is
@@ -115,7 +121,8 @@ exclude.default <- function(object, reason, mask, FUN) {
 #'
 #' @inheritParams exclude
 #' @param dataname The name of the data.frame within `object`
-#' @param groupnames The columns that define the groups
+#' @param groupnames The columns that define the groups (see
+#'   `exclude_group_cols()`)
 #' @returns The values `FUN` returned, one per row of the data in the order of
 #'   the data (a value of length one for a group is used for every row of it)
 #' @keywords Internal
