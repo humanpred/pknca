@@ -687,15 +687,14 @@ pknca_concept(pk.calc.mrt) <- "mrt"
 #' @describeIn pk.calc.mrt MRT for an IV infusion or IV bolus
 #' @export
 pk.calc.mrt.iv <- function(auc, aumc, duration.dose, dose = NULL, time.dose = NULL) {
-  if (length(auc) != 1L || length(aumc) != 1L) {
-    rlang::abort(
-      sprintf(
-        "MRT must be a single value per interval (auc: %d, aumc: %d).",
-        length(auc), length(aumc)
-      ),
-      class = "pknca_error_mrt_not_scalar"
-    )
-  }
+  abort_invalid(
+    length(auc) != 1L, "auc", "Must have length 1",
+    class = "pknca_error_mrt_not_scalar"
+  )
+  abort_invalid(
+    length(aumc) != 1L, "aumc", "Must have length 1",
+    class = "pknca_error_mrt_not_scalar"
+  )
   mit <- pk_mean_input_time(dose, time.dose, duration.dose)
   ret <- aumc/auc - as.numeric(mit)
   # A missing AUC carries its own reason from its calculation
@@ -852,30 +851,30 @@ pknca_concept(pk.calc.mrt.md) <- "mrt"
 pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose,
                               dose = NULL, time.dose = NULL,
                               start = NULL, end = NULL) {
-  scalar_bad <-
-    length(auctau) != 1L ||
-    length(aumctau) != 1L ||
-    length(aucinf) != 1L ||
-    length(tau) != 1L ||
-    (!is.null(start) && length(start) != 1L) ||
-    (!is.null(end) && length(end) != 1L)
-  if (scalar_bad) {
-    lens <- c(
-      sprintf("auctau: %d", length(auctau)),
-      sprintf("aumctau: %d", length(aumctau)),
-      sprintf("aucinf: %d", length(aucinf)),
-      sprintf("tau: %d", length(tau)),
-      if (!is.null(start)) sprintf("start: %d", length(start)),
-      if (!is.null(end)) sprintf("end: %d", length(end))
-    )
-    rlang::abort(
-      sprintf(
-        "MRT must be a single value per interval (%s).",
-        paste(lens, collapse = ", ")
-      ),
-      class = "pknca_error_mrt.md_not_scalar"
-    )
-  }
+  abort_invalid(
+    length(auctau) != 1L, "auctau", "Must have length 1",
+    class = "pknca_error_mrt_md_not_scalar"
+  )
+  abort_invalid(
+    length(aumctau) != 1L, "aumctau", "Must have length 1",
+    class = "pknca_error_mrt_md_not_scalar"
+  )
+  abort_invalid(
+    length(aucinf) != 1L, "aucinf", "Must have length 1",
+    class = "pknca_error_mrt_md_not_scalar"
+  )
+  abort_invalid(
+    length(tau) != 1L, "tau", "Must have length 1",
+    class = "pknca_error_mrt_md_not_scalar"
+  )
+  abort_invalid(
+    !is.null(start) && length(start) != 1L, "start", "Must have length 1",
+    class = "pknca_error_mrt_md_not_scalar"
+  )
+  abort_invalid(
+    !is.null(end) && length(end) != 1L, "end", "Must have length 1",
+    class = "pknca_error_mrt_md_not_scalar"
+  )
   mit <- pk_mean_input_time(dose, time.dose, duration.dose)
   ret <- aumctau/auctau + tau*(aucinf-auctau)/auctau - as.numeric(mit)
   # A missing AUC carries its own reason from its calculation

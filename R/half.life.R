@@ -790,6 +790,9 @@ filter_hl_after_dose <- function(data, time.dose, duration.dose,
   if (is.null(time.dose)) {
     return(data)
   }
+  if (is.null(duration.dose)) {
+    duration.dose <- 0
+  }
   dose_args <- pknca_recycle(
     time.dose = time.dose,
     duration.dose = duration.dose,

@@ -782,56 +782,63 @@ test_that("pk.calc.mrt.iv requires one result and consistent dose inputs (#694)"
     expect_error(
       pk.calc.mrt(auc = c(1, 2), aumc = c(2, 4, 6)),
       class = "pknca_error_mrt_not_scalar",
-      regexp = "auc: 2, aumc: 3"
+      regexp = "Assertion on 'auc' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.mrt(auc = NA_real_, aumc = numeric(0)),
       class = "pknca_error_mrt_not_scalar",
-      regexp = "auc: 1, aumc: 0"
+      regexp = "Assertion on 'aumc' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.mrt(auc = numeric(0), aumc = numeric(0)),
       class = "pknca_error_mrt_not_scalar",
-      regexp = "auc: 0, aumc: 0"
+      regexp = "Assertion on 'auc' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.mrt.iv(auc=c(1, 2), aumc=c(2, 4), duration.dose=1),
       class="pknca_error_mrt_not_scalar",
-      regexp = "auc: 2, aumc: 2"
+      regexp = "Assertion on 'auc' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.mrt.iv(auc=c(1, 2), aumc=c(2, 4, 6), duration.dose=1),
       class="pknca_error_mrt_not_scalar",
-      regexp = "auc: 2, aumc: 3"
+      regexp = "Assertion on 'auc' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.mrt.md(auctau = c(1, 2), aumctau = c(2, 4, 6), aucinf = 1.5, tau = 24),
-      class = "pknca_error_mrt.md_not_scalar",
-      regexp = "auctau: 2, aumctau: 3, aucinf: 1, tau: 1"
+      class = "pknca_error_mrt_md_not_scalar",
+      regexp = "Assertion on 'auctau' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.mrt.md(auctau = NA_real_, aumctau = numeric(0), aucinf = 1.5, tau = 24),
-      class = "pknca_error_mrt.md_not_scalar",
-      regexp = "auctau: 1, aumctau: 0, aucinf: 1, tau: 1"
+      class = "pknca_error_mrt_md_not_scalar",
+      regexp = "Assertion on 'aumctau' failed: Must have length 1"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt.md(auctau = 1, aumctau = 2, aucinf = c(1.5, 3), tau = 24),
+      class = "pknca_error_mrt_md_not_scalar",
+      regexp = "Assertion on 'aucinf' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.mrt.md(auctau = 1, aumctau = 2, aucinf = 1.5, tau = c(12, 24)),
-      class = "pknca_error_mrt.md_not_scalar",
-      regexp = "tau: 2"
+      class = "pknca_error_mrt_md_not_scalar",
+      regexp = "Assertion on 'tau' failed: Must have length 1"
     )
   )
   expect_no_warning(
@@ -840,8 +847,18 @@ test_that("pk.calc.mrt.iv requires one result and consistent dose inputs (#694)"
         auctau = 1, aumctau = 2, aucinf = 1.5, tau = 24,
         start = c(0, 24), end = c(24, 48)
       ),
-      class = "pknca_error_mrt.md_not_scalar",
-      regexp = "start: 2, end: 2"
+      class = "pknca_error_mrt_md_not_scalar",
+      regexp = "Assertion on 'start' failed: Must have length 1"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt.md(
+        auctau = 1, aumctau = 2, aucinf = 1.5, tau = 24,
+        start = 0, end = c(24, 48)
+      ),
+      class = "pknca_error_mrt_md_not_scalar",
+      regexp = "Assertion on 'end' failed: Must have length 1"
     )
   )
   expect_no_warning(
@@ -849,7 +866,7 @@ test_that("pk.calc.mrt.iv requires one result and consistent dose inputs (#694)"
       pk.calc.mrt.md.iv(
         auctau=c(1, 2), aumctau=c(2, 4), aucinf=c(1.5, 3), tau=24, duration.dose=1
       ),
-      class="pknca_error_mrt.md_not_scalar"
+      class="pknca_error_mrt_md_not_scalar"
     )
   )
   # pk.calc.mrt.md.iv recycles scalar duration.dose and dose and checks mismatches
@@ -922,7 +939,7 @@ test_that("pk.calc.mrt.md", {
   )
   expect_error(
     pk.calc.mrt.md(numeric(0), numeric(0), numeric(0), 24),
-    class = "pknca_error_mrt.md_not_scalar"
+    class = "pknca_error_mrt_md_not_scalar"
   )
 })
 

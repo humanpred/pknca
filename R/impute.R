@@ -434,24 +434,10 @@ PKNCA_impute_method_start_predose_conc0 <- function(conc, time, start, end,
                                                     conc.group, time.group, ...,
                                                     max_shift = NA_real_,
                                                     options = list()) {
-  args <- pknca_recycle(
-    conc = conc,
-    time = time,
-    .scalar = character(),
-    .message = "conc and time must be the same length.",
-    .class = c("pknca_error_impute_length", "pknca_error_conc_time_length")
-  )
-  group_args <- pknca_recycle(
-    conc.group = conc.group,
-    time.group = time.group,
-    .scalar = character(),
-    .message = "conc.group and time.group must be the same length.",
-    .class = c("pknca_error_impute_length", "pknca_error_conc_time_length")
-  )
   ret <-
     PKNCA_impute_method_start_predose(
-      conc = args$conc, time = args$time, start = start, end = end,
-      conc.group = group_args$conc.group, time.group = group_args$time.group,
+      conc = conc, time = time, start = start, end = end,
+      conc.group = conc.group, time.group = time.group,
       max_shift = max_shift, options = options
     )
   if (!any(ret$time %in% start)) {

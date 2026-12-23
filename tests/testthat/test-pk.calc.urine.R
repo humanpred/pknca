@@ -414,41 +414,13 @@ test_that("pk.calc.ertmax", {
   )
 })
 
-test_that("generate_missing_messages and urine missing helpers enforce equal lengths", {
+test_that("generate_missing_messages uses caller variable names by default", {
   # Ensure that the deparse(substitute()) methods work
   conc <- NA_real_
   volume <- NA_real_
   expect_equal(
     as.character(PKNCA:::generate_missing_messages(conc, volume)),
     "All conc and volume are missing"
-  )
-  expect_no_warning(
-    expect_error(
-      PKNCA:::generate_missing_messages(c(1, NA), 1),
-      class = "pknca_error_urine_length",
-      regexp = "a and b must be the same length \\(a: 2, b: 1\\)\\."
-    )
-  )
-  expect_no_warning(
-    expect_error(
-      PKNCA:::urine_collection_amount_missing(c(1, NA), 1),
-      class = "pknca_error_urine_length",
-      regexp = "conc and volume must be the same length \\(conc: 2, volume: 1\\)\\."
-    )
-  )
-  expect_no_warning(
-    expect_error(
-      PKNCA:::urine_missing_messages(c(1, NA), c(1, 2, 3)),
-      class = "pknca_error_urine_length",
-      regexp = "conc and volume must be the same length \\(conc: 2, volume: 3\\)\\."
-    )
-  )
-  expect_no_warning(
-    expect_error(
-      PKNCA:::urine_rate_result(1, conc = c(1, NA), volume = 1, message_all = character()),
-      class = "pknca_error_urine_length",
-      regexp = "conc and volume must be the same length \\(conc: 2, volume: 1\\)\\."
-    )
   )
 })
 

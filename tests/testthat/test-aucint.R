@@ -2618,4 +2618,37 @@ test_that("pk.calc.auxcint() validates and recycles dose schedule vectors", {
     class = "pknca_error_auxcint_dose_length",
     regexp = "time\\.dose: 1, route: 1, duration\\.dose: 0"
   )
+  # NULL duration.dose and route resolve to defaults (0 and "extravascular")
+  auc_default <- pk.calc.aucint.last(
+    conc = c(0, 2, 1), time = c(0, 1, 2),
+    start = 0, end = 2, time.dose = 0
+  )
+  auc_null_dur <- pk.calc.aucint.last(
+    conc = c(0, 2, 1), time = c(0, 1, 2),
+    start = 0, end = 2, time.dose = 0, duration.dose = NULL
+  )
+  auc_null_route <- pk.calc.aucint.last(
+    conc = c(0, 2, 1), time = c(0, 1, 2),
+    start = 0, end = 2, time.dose = 0, route = NULL
+  )
+  auc_null_both <- pk.calc.aucint.last(
+    conc = c(0, 2, 1), time = c(0, 1, 2),
+    start = 0, end = 2, time.dose = 0, route = NULL, duration.dose = NULL
+  )
+  expect_equal(auc_null_dur, auc_default)
+  expect_equal(auc_null_route, auc_default)
+  expect_equal(auc_null_both, auc_default)
+  expect_equal(as.numeric(auc_null_dur), 2.442695, tolerance = 1e-6)
+  # Also with interpolation across multiple doses
+  expect_equal(
+    pk.calc.aucint.last(
+      conc = c(0, 2, 1), time = c(0, 1, 2),
+      start = 0, end = 1.5, time.dose = c(0, 2),
+      route = NULL, duration.dose = NULL
+    ),
+    pk.calc.aucint.last(
+      conc = c(0, 2, 1), time = c(0, 1, 2),
+      start = 0, end = 1.5, time.dose = c(0, 2)
+    )
+  )
 })

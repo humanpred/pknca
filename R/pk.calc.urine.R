@@ -615,17 +615,8 @@ PKNCA.set.summary(
 generate_missing_messages <- function(a, b,
                                       name_a = deparse(substitute(a)),
                                       name_b = deparse(substitute(b))) {
-  force(name_a)
-  force(name_b)
-  args <- pknca_recycle(
-    a = a,
-    b = b,
-    .scalar = character(),
-    .message = "a and b must be the same length.",
-    .class = "pknca_error_urine_length"
-  )
-  mask_a <- is.na(args$a)
-  mask_b <- is.na(args$b)
+  mask_a <- is.na(a)
+  mask_b <- is.na(b)
 
   mask_both <- mask_a & mask_b
   mask_a_only <- mask_a & !mask_both
@@ -659,14 +650,7 @@ generate_missing_messages <- function(a, b,
 # Whether a collection has a volume but no concentration, so that its amount
 # is unknown
 urine_collection_amount_missing <- function(conc, volume) {
-  args <- pknca_recycle(
-    conc = conc,
-    volume = volume,
-    .scalar = character(),
-    .message = "conc and volume must be the same length.",
-    .class = "pknca_error_urine_length"
-  )
-  any(is.na(args$conc) & !is.na(args$volume))
+  any(is.na(conc) & !is.na(volume))
 }
 
 # The missing-data messages of a collection's concentrations and volumes (see
@@ -674,18 +658,11 @@ urine_collection_amount_missing <- function(conc, volume) {
 # but its concentration is missing:  the amount in that collection is
 # unknown, and this reason says so
 urine_missing_messages <- function(conc, volume) {
-  args <- pknca_recycle(
-    conc = conc,
-    volume = volume,
-    .scalar = character(),
-    .message = "conc and volume must be the same length.",
-    .class = "pknca_error_urine_length"
-  )
   ret <- generate_missing_messages(
-    args$conc, args$volume,
+    conc, volume,
     name_a = "concentrations", name_b = "volumes"
   )
-  if (urine_collection_amount_missing(conc = args$conc, volume = args$volume)) {
+  if (urine_collection_amount_missing(conc = conc, volume = volume)) {
     ret <- c(
       ret,
       paste(

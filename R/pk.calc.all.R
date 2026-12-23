@@ -491,18 +491,17 @@ filter_interval <- function(data, start, end, include_na=FALSE, include_end=TRUE
 # bounds the earliest half-life point by its end (`time.dose + duration.dose`).
 hl_doses_before_end <- function(time.dose, duration.dose, start, end) {
   if (is.null(duration.dose)) {
-    duration_vec <- rep(0, length(time.dose))
-  } else {
-    dose_args <- pknca_recycle(
-      time.dose = time.dose,
-      duration.dose = duration.dose,
-      .scalar = "duration.dose",
-      .message = "duration.dose must have length 1 or the length of time.dose.",
-      .class = "pknca_error_hl_dose_duration_length"
-    )
-    time.dose <- dose_args$time.dose
-    duration_vec <- dose_args$duration.dose
+    duration.dose <- 0
   }
+  dose_args <- pknca_recycle(
+    time.dose = time.dose,
+    duration.dose = duration.dose,
+    .scalar = "duration.dose",
+    .message = "duration.dose must have length 1 or the length of time.dose.",
+    .class = "pknca_error_hl_dose_duration_length"
+  )
+  time.dose <- dose_args$time.dose
+  duration_vec <- dose_args$duration.dose
   mask <- (time.dose < end) %in% TRUE
   if (!any(mask)) {
     return(list(time.dose = NA_real_, duration.dose = NA_real_))

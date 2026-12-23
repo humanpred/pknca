@@ -810,15 +810,14 @@ pk.calc.auciv_pbext <- function(conc, time, auc, auciv, ..., options = list(), c
   } else {
     data <- data.frame(conc = conc, time = time)
   }
-  if (length(auc) != 1L || length(auciv) != 1L) {
-    rlang::abort(
-      sprintf(
-        "auc and auciv must each have length 1 (auc: %d, auciv: %d).",
-        length(auc), length(auciv)
-      ),
-      class = "pknca_error_auciv_pbext_length"
-    )
-  }
+  abort_invalid(
+    length(auc) != 1L, "auc", "Must have length 1",
+    class = "pknca_error_auciv_pbext_length"
+  )
+  abort_invalid(
+    length(auciv) != 1L, "auciv", "Must have length 1",
+    class = "pknca_error_auciv_pbext_length"
+  )
   if (!(0 %in% data$time)) {
     return(
       structure(

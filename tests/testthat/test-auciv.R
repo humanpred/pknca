@@ -1785,49 +1785,49 @@ test_that("pk.calc.auciv_pbext() enforces scalar auc and auciv lengths", {
     expect_error(
       pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = c(1, 2), auciv = c(2, 4)),
       class = "pknca_error_auciv_pbext_length",
-      regexp = "auc: 2, auciv: 2"
+      regexp = "Assertion on 'auc' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = c(1, 2), auciv = c(2, 4, 6)),
       class = "pknca_error_auciv_pbext_length",
-      regexp = "auc: 2, auciv: 3"
+      regexp = "Assertion on 'auc' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = 1, auciv = c(2, 4)),
       class = "pknca_error_auciv_pbext_length",
-      regexp = "auc: 1, auciv: 2"
+      regexp = "Assertion on 'auciv' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = c(1, 2), auciv = 4),
       class = "pknca_error_auciv_pbext_length",
-      regexp = "auc: 2, auciv: 1"
+      regexp = "Assertion on 'auc' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = numeric(0), auciv = 2),
       class = "pknca_error_auciv_pbext_length",
-      regexp = "auc: 0, auciv: 1"
+      regexp = "Assertion on 'auc' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = 1, auciv = numeric(0)),
       class = "pknca_error_auciv_pbext_length",
-      regexp = "auc: 1, auciv: 0"
+      regexp = "Assertion on 'auciv' failed: Must have length 1"
     )
   )
   expect_no_warning(
     expect_error(
       pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = numeric(0), auciv = numeric(0)),
       class = "pknca_error_auciv_pbext_length",
-      regexp = "auc: 0, auciv: 0"
+      regexp = "Assertion on 'auc' failed: Must have length 1"
     )
   )
 })

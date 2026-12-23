@@ -6738,4 +6738,39 @@ test_that("filter_hl_after_dose() and pk.calc.half.life() validate dose vector l
     filter_hl_after_dose(df, time.dose = 1, duration.dose = numeric(0)),
     class = "pknca_error_hl_dose_duration_length"
   )
+  # NULL duration.dose resolves to default 0 (bolus)
+  hl_default <- pk.calc.half.life(
+    conc = c(10, 8, 4, 2, 1),
+    time = c(0, 1, 2, 4, 8),
+    tmax = 0,
+    tlast = 8,
+    time.dose = 0,
+    duration.dose = 0,
+    manually.selected.points = FALSE
+  )
+  hl_null_dur <- pk.calc.half.life(
+    conc = c(10, 8, 4, 2, 1),
+    time = c(0, 1, 2, 4, 8),
+    tmax = 0,
+    tlast = 8,
+    time.dose = 0,
+    duration.dose = NULL,
+    manually.selected.points = FALSE
+  )
+  expect_equal(hl_null_dur, hl_default)
+  expect_equal(hl_null_dur$lambda.z, 0.2227973, tolerance = 1e-6)
+  expect_equal(
+    pk.calc.half.life(
+      conc = conc, time = time,
+      time.dose = c(0, 1), duration.dose = NULL
+    ),
+    pk.calc.half.life(
+      conc = conc, time = time,
+      time.dose = c(0, 1), duration.dose = 0
+    )
+  )
+  expect_equal(
+    filter_hl_after_dose(df, time.dose = c(0, 1), duration.dose = NULL),
+    filter_hl_after_dose(df, time.dose = c(0, 1), duration.dose = 0)
+  )
 })

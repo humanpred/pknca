@@ -115,11 +115,19 @@ pk.calc.auxcint <- function(conc, time,
   if (check) {
     assert_conc_time(conc, time)
   }
-  interval <- assert_intervaltime_single(interval = interval, start = start, end = end)
+  interval <- assert_intervaltime_single(
+    interval = interval, start = start, end = end
+  )
   # The errors name the argument of the calling function (pk.calc.aucint() and
   # the others), which has the same name; lambda.z is checked where it is used
   call <- rlang::caller_env()
   if (!is.null(time.dose)) {
+    if (is.null(route)) {
+      route <- "extravascular"
+    }
+    if (is.null(duration.dose)) {
+      duration.dose <- 0
+    }
     dose_args <- pknca_recycle(
       time.dose = time.dose,
       route = route,

@@ -12,7 +12,8 @@ the dosing including dose amount and route.
   R-squared functions no longer recycle calculated arguments in direct calls
   and abort before arithmetic with classed length errors when lengths do not
   match (`pk.nca()` passes single values and is unaffected):
-  * `pk.calc.vss()` (`cl`, `mrt`; `pknca_error_vss_length`), `pk.calc.ptr()`
+  * `pk.calc.vz()` (`cl`, `lambda.z`; `pknca_error_cl_lambdaz_length`),
+    `pk.calc.vss()` (`cl`, `mrt`; `pknca_error_vss_length`), `pk.calc.ptr()`
     (`cmax`, `ctrough`; `pknca_error_ptr_length`), `pk.calc.deg.fluc()`
     (`cmax`, `cmin`, `cav`; `pknca_error_deg_fluc_length`), `pk.calc.swing()`
     (`cmax`, `cmin`; `pknca_error_swing_length`), and `adj.r.squared()`
@@ -49,7 +50,7 @@ the dosing including dose amount and route.
   unaffected):
   * `pk.calc.mrt()` and `pk.calc.mrt.iv()` (`pknca_error_mrt_not_scalar`) and
     `pk.calc.mrt.md()` and `pk.calc.mrt.md.iv()`
-    (`pknca_error_mrt.md_not_scalar`) stay one value per call and check that
+    (`pknca_error_mrt_md_not_scalar`) stay one value per call and check that
     `auc`, `aumc`, `auctau`, `aucinf`, `tau`, and any non-`NULL` `start`/`end`
     each have length 1 before arithmetic (avoiding base-R recycling warnings).
     Inside `pk.calc.mrt.iv()` and `pk.calc.mrt.md.iv()`, a length-1
