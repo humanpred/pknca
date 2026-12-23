@@ -18,9 +18,12 @@ get_halflife_fit(object)
 
 ## Value
 
-A data.frame with one row for each group and interval where half-life
-was calculated. Along with the grouping columns and the interval `start`
-and `end` times, it has the columns:
+A data.frame with one row for each group and interval of the results.
+Along with the grouping columns, the interval `start` and `end` times,
+and the interval columns kept in the results (including the imputation
+column when an interval is split by imputation method; see
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)), it
+has the columns:
 
 - `intercept`: the natural log of the concentration where the line
   crosses time 0
@@ -30,8 +33,8 @@ and `end` times, it has the columns:
 - `time_first`, `time_last`: the first and last times of the
   concentrations used for the fit
 
-`intercept` and `slope` are `NA` when the half-life could not be
-calculated or was excluded.
+All four are `NA` when the half-life was not calculated, could not be
+calculated, or was excluded.
 
 ## Details
 

@@ -116,6 +116,13 @@ interval boundaries.</p>
 (for example, placebo) gives a warning and no results.  When there are no
 intervals, or no group gives any results, <code>pk.nca()</code> stops with an error of
 class <code>pknca_error_no_results</code>.</p>
+<p>An interval can be given in several rows of the intervals that differ only
+in their imputation method (for example, <code>aucinf.obs</code> with
+<code>impute = "start_conc0"</code> and <code>half.life</code> with no imputation).  Each method
+gives its own results, even when the values agree, so the results keep the
+imputation column (as if it were named in the <code>keep_interval_cols</code> option)
+to tell them apart, and <code><a href="summary.PKNCAresults.html">summary.PKNCAresults()</a></code> summarizes each method
+separately.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

@@ -50,6 +50,15 @@ A group without an interval or without concentration data in an interval
 intervals, or no group gives any results, `pk.nca()` stops with an error
 of class `pknca_error_no_results`.
 
+An interval can be given in several rows of the intervals that differ
+only in their imputation method (for example, `aucinf.obs` with
+`impute = "start_conc0"` and `half.life` with no imputation). Each
+method gives its own results, even when the values agree, so the results
+keep the imputation column (as if it were named in the
+`keep_interval_cols` option) to tell them apart, and
+[`summary.PKNCAresults()`](https://humanpred.github.io/pknca/reference/summary.PKNCAresults.md)
+summarizes each method separately.
+
 ## See also
 
 [`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md),

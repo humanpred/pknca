@@ -23,9 +23,9 @@ get_halflife_curve(
 
 - tout:
 
-  Times for output. The same times are used for every group and
-  interval. If `NULL` (the default), `n` equally-spaced times spanning
-  the concentrations used for the fit are used instead.
+  Finite numeric times for output. The same times are used for every
+  group and interval. If `NULL` (the default), `n` equally-spaced times
+  spanning the concentrations used for the fit are used instead.
 
 - n:
 

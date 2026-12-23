@@ -85,15 +85,17 @@ exp(intercept + slope*time)."></head><body>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A data.frame with one row for each group and interval where
-half-life was calculated.  Along with the grouping columns and the interval
-<code>start</code> and <code>end</code> times, it has the columns:</p><ul><li><p><code>intercept</code>: the natural log of the concentration where the line crosses
+    <p>A data.frame with one row for each group and interval of the
+results.  Along with the grouping columns, the interval <code>start</code> and <code>end</code>
+times, and the interval columns kept in the results (including the
+imputation column when an interval is split by imputation method; see
+<code><a href="pk.nca.html">pk.nca()</a></code>), it has the columns:</p><ul><li><p><code>intercept</code>: the natural log of the concentration where the line crosses
 time 0</p></li>
 <li><p><code>slope</code>: the slope of the line, <code>-lambda.z</code></p></li>
 <li><p><code>time_first</code>, <code>time_last</code>: the first and last times of the concentrations
 used for the fit</p></li>
-</ul><p><code>intercept</code> and <code>slope</code> are <code>NA</code> when the half-life could not be
-calculated or was excluded.</p>
+</ul><p>All four are <code>NA</code> when the half-life was not calculated, could not be
+calculated, or was excluded.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
