@@ -1390,3 +1390,147 @@ test_that("half-life QC rules drop exactly the interval AUCs to infinity and wha
   # Nothing outside the half-life's dependents is added
   expect_true(all(affected %in% get.parameter.deps("half.life")))
 })
+
+# Collect environments of exclude_nca_by_param() closures inside a rule
+exclude_rule_param_envs <- function(fun, visited = list()) {
+  env <- environment(fun)
+  if (is.null(env) || any(vapply(visited, identical, logical(1), y = env))) {
+    return(list())
+  }
+  visited <- c(visited, list(env))
+  if (
+    exists("parameter_names", envir = env, inherits = FALSE) &&
+      exists("affected_names", envir = env, inherits = FALSE)
+  ) {
+    return(list(env))
+  }
+  found <- list()
+  for (obj_name in ls(envir = env, all.names = TRUE)) {
+    val <- get(obj_name, envir = env, inherits = FALSE)
+    if (is.function(val)) {
+      found <- c(found, exclude_rule_param_envs(val, visited = visited))
+    }
+  }
+  found
+}
+
+# Counting wrapper for parameter_renames(), used with local_mocked_bindings()
+exclude_nca_renames_counter <- new.env(parent = emptyenv())
+exclude_nca_renames_counter$count <- 0L
+exclude_nca_renames_counter$real_fun <- NULL
+
+exclude_nca_count_parameter_renames <- function(
+  all_intervals = get.interval.cols()
+) {
+  exclude_nca_renames_counter$count <- exclude_nca_renames_counter$count + 1L
+  exclude_nca_renames_counter$real_fun(all_intervals = all_intervals)
+}
+
+test_that("exclusion rules match per-parameter deprecated-name lookups across the registry", {
+  rules <- pknca_exclude_rules()
+  checked_rules <- character()
+  for (idx in which(rules$callable_with_defaults)) {
+    rule_name <- rules$rule[idx]
+    rule_fun <- getExportedValue("PKNCA", rule_name)()
+    envs <- exclude_rule_param_envs(rule_fun)
+    if (length(envs) > 0) {
+      checked_rules <- c(checked_rules, rule_name)
+    }
+    for (env in envs) {
+      expect_equal(
+        env$parameter_names,
+        parameter_and_deprecated_names(env$parameter),
+        info = rule_name
+      )
+      expect_equal(
+        env$affected_names,
+        unique(unlist(
+          lapply(
+            X = env$affected_parameters,
+            FUN = parameter_and_deprecated_names
+          )
+        )),
+        info = rule_name
+      )
+    }
+  }
+  expect_equal(
+    checked_rules,
+    setdiff(
+      rules$rule[rules$callable_with_defaults],
+      "exclude_nca_tmax_coverage"
+    )
+  )
+
+  # Also check the non-default rule built on exclude_nca_by_param()
+  count_envs <- exclude_rule_param_envs(exclude_nca_count_conc_measured(min_count = 3))
+  expect_length(count_envs, 1L)
+  expect_equal(
+    count_envs[[1]]$parameter_names,
+    parameter_and_deprecated_names(count_envs[[1]]$parameter)
+  )
+  expect_equal(
+    count_envs[[1]]$affected_names,
+    unique(unlist(
+      lapply(
+        X = count_envs[[1]]$affected_parameters,
+        FUN = parameter_and_deprecated_names
+      )
+    ))
+  )
+
+  # Half-life method parameter sets include their exact deprecated names
+  expect_equal(
+    exclude_nca_halflife_method_params(),
+    list(
+      tobit = c(
+        "tobit.residual", "tobit_residual",
+        "adj.tobit.residual", "adj_tobit_residual",
+        "lambda.z.n.points.blq", "lambda.z.n.points_blq"
+      ),
+      "log-linear" = c("r.squared", "adj.r.squared")
+    )
+  )
+})
+
+test_that("exclude_nca_by_param() and exclude_nca_halflife_method_params() look up parameter renames once", {
+  exclude_nca_renames_counter$real_fun <- parameter_renames
+  exclude_nca_renames_counter$count <- 0L
+  testthat::local_mocked_bindings(
+    parameter_renames = exclude_nca_count_parameter_renames
+  )
+
+  rule_fun <- exclude_nca_by_param(
+    "span.ratio",
+    min_thr = 2,
+    affected_parameters = c(
+      "half.life", "cl.inf.obs", "vz.inf.obs", "aucpext.inf.obs", "span.ratio"
+    )
+  )
+  expect_equal(exclude_nca_renames_counter$count, 1L)
+  # The built rule still excludes both current and deprecated names
+  slice <- data.frame(
+    PPTESTCD = c("span.ratio", "cl.obs", "vz.obs", "cmax"),
+    PPORRES = c(1, 5, 10, 20)
+  )
+  expect_equal(
+    rule_fun(slice),
+    c("span.ratio < 2", "span.ratio < 2", "span.ratio < 2", NA_character_)
+  )
+
+  # Degenerate affected_parameters (empty) also looks up renames once
+  exclude_nca_renames_counter$count <- 0L
+  empty_rule <- exclude_nca_by_param(
+    "span.ratio",
+    min_thr = 2,
+    affected_parameters = character()
+  )
+  expect_equal(exclude_nca_renames_counter$count, 1L)
+  expect_equal(empty_rule(slice), rep(NA_character_, nrow(slice)))
+
+  # Half-life method parameter lookup also calls parameter_renames() once
+  exclude_nca_renames_counter$count <- 0L
+  hl_params <- exclude_nca_halflife_method_params()
+  expect_equal(exclude_nca_renames_counter$count, 1L)
+  expect_true(all(c("tobit.residual", "tobit_residual") %in% hl_params$tobit))
+})
