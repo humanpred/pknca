@@ -291,10 +291,8 @@ Note what `vz.last` does here. It is the clearance divided by
 $`\lambda_z`$, the terminal rate constant fitted on the mean profile,
 which is the standard toxicokinetic approach. These data have only two
 time points after the mean profile’s peak, which is too few for a
-terminal fit, so $`\lambda_z`$ and therefore `vz.last` are `NA`. That is
-the honest answer: the retired `vz.sparse.last` divided the clearance by
-`1/MRT` instead, which always produced a number but made Vz numerically
-identical to Vss.
+terminal fit, so $`\lambda_z`$ and therefore `vz.last` (and the
+deprecated `vz.sparse.last`) are `NA`.
 
 `kel.last`, like the rest of PKNCA’s `kel` family, is `1/MRT`, so it is
 unchanged from the retired `kel.sparse.last`. Ask for `lambda.z` when
@@ -427,9 +425,9 @@ Metabolism and Pharmacokinetics, 21(6):458-464.
 ## Deprecated Parameter Names
 
 Sparse calculations were originally requested through a parallel set of
-names. All eleven still calculate and still give the values they always
-gave, and each now warns that it is deprecated; the old name keeps
-working:
+names. All eleven still calculate and give the same value as their
+unified replacement, and each warns that it is deprecated; the old name
+keeps working:
 
 | Deprecated        | Use instead   |
 |-------------------|---------------|
@@ -445,9 +443,9 @@ working:
 | `vss.sparse.last` | `vss.last`    |
 | `vz.sparse.last`  | `vz.last`     |
 
-Every replacement but the last gives the same number as the name it
-replaces. `vz.last` is $`\lambda_z`$-based, as described above, so it
-differs from `vz.sparse.last` by design.
+Every replacement gives the same number as the name it replaces,
+including `vz.last` and `vz.sparse.last`, which both divide clearance by
+the $`\lambda_z`$ fitted on the mean profile.
 
 The functions behind the sparse estimators –
 [`pk.calc.sparse_auc()`](https://humanpred.github.io/pknca/reference/pk.calc.sparse_auc.md),

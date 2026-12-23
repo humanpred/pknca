@@ -8480,6 +8480,58 @@ get.interval.cols()
 #> list()
 #> 
 #> 
+#> $vz.sparse.last
+#> $vz.sparse.last$FUN
+#> [1] NA
+#> 
+#> $vz.sparse.last$FUN_sparse
+#> [1] "pk.calc.vz"
+#> 
+#> $vz.sparse.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $vz.sparse.last$unit_type
+#> [1] "volume"
+#> 
+#> $vz.sparse.last$pretty_name
+#> [1] "Vz (for sparse data, based on AUClast)"
+#> 
+#> $vz.sparse.last$desc
+#> [1] "Vz from sparse sampling"
+#> 
+#> $vz.sparse.last$formalsmap
+#> list()
+#> 
+#> $vz.sparse.last$formalsmap_sparse
+#> $vz.sparse.last$formalsmap_sparse$cl
+#> [1] "cl.sparse.last"
+#> 
+#> 
+#> $vz.sparse.last$depends
+#> [1] "cl.sparse.last" "lambda.z"      
+#> 
+#> $vz.sparse.last$datatype
+#> [1] "interval"
+#> 
+#> $vz.sparse.last$pptestcd_cdisc
+#> [1] "VZSL"
+#> 
+#> $vz.sparse.last$pptest_cdisc
+#> [1] "Vz (for sparse data, AUClast)"
+#> 
+#> $vz.sparse.last$formula
+#> [1] "$V_{z,\\text{sparse,last}} = \\frac{CL_{\\text{sparse,last}}}{\\lambda_z}$"
+#> 
+#> $vz.sparse.last$formula_note
+#> NULL
+#> 
+#> $vz.sparse.last$tier
+#> [1] "uncommon"
+#> 
+#> $vz.sparse.last$selection
+#> list()
+#> 
+#> 
 #> $vss.iv.all
 #> $vss.iv.all$FUN
 #> [1] "pk.calc.vss"
@@ -12433,61 +12485,6 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $vz.ivint.inf.obs$selection
-#> list()
-#> 
-#> 
-#> $vz.sparse.last
-#> $vz.sparse.last$FUN
-#> [1] NA
-#> 
-#> $vz.sparse.last$FUN_sparse
-#> [1] "pk.calc.vz"
-#> 
-#> $vz.sparse.last$values
-#> [1] FALSE  TRUE
-#> 
-#> $vz.sparse.last$unit_type
-#> [1] "volume"
-#> 
-#> $vz.sparse.last$pretty_name
-#> [1] "Vz (for sparse data, based on AUClast)"
-#> 
-#> $vz.sparse.last$desc
-#> [1] "Vz from sparse sampling"
-#> 
-#> $vz.sparse.last$formalsmap
-#> list()
-#> 
-#> $vz.sparse.last$formalsmap_sparse
-#> $vz.sparse.last$formalsmap_sparse$cl
-#> [1] "cl.sparse.last"
-#> 
-#> $vz.sparse.last$formalsmap_sparse$lambda.z
-#> [1] "kel.sparse.last"
-#> 
-#> 
-#> $vz.sparse.last$depends
-#> [1] "cl.sparse.last"  "kel.sparse.last"
-#> 
-#> $vz.sparse.last$datatype
-#> [1] "interval"
-#> 
-#> $vz.sparse.last$pptestcd_cdisc
-#> [1] "VZSL"
-#> 
-#> $vz.sparse.last$pptest_cdisc
-#> [1] "Vz (for sparse data, AUClast)"
-#> 
-#> $vz.sparse.last$formula
-#> [1] "$V_{z,\\text{sparse,last}} = \\frac{CL_{\\text{sparse,last}}}{\\lambda_z}$"
-#> 
-#> $vz.sparse.last$formula_note
-#> NULL
-#> 
-#> $vz.sparse.last$tier
-#> [1] "uncommon"
-#> 
-#> $vz.sparse.last$selection
 #> list()
 #> 
 #> 

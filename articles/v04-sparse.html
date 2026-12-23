@@ -346,10 +346,8 @@ the terminal rate constant fitted on the mean profile, which is the
 standard toxicokinetic approach. These data have only two time points
 after the mean profile’s peak, which is too few for a terminal fit, so
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\lambda_z</annotation></semantics></math>
-and therefore <code>vz.last</code> are <code>NA</code>. That is the
-honest answer: the retired <code>vz.sparse.last</code> divided the
-clearance by <code>1/MRT</code> instead, which always produced a number
-but made Vz numerically identical to Vss.</p>
+and therefore <code>vz.last</code> (and the deprecated
+<code>vz.sparse.last</code>) are <code>NA</code>.</p>
 <p><code>kel.last</code>, like the rest of PKNCA’s <code>kel</code>
 family, is <code>1/MRT</code>, so it is unchanged from the retired
 <code>kel.sparse.last</code>. Ask for <code>lambda.z</code> when you
@@ -463,8 +461,8 @@ Metabolism and Pharmacokinetics, 21(6):458-464.</p>
 <h2 id="deprecated-parameter-names">Deprecated Parameter Names<a class="anchor" aria-label="anchor" href="#deprecated-parameter-names"></a>
 </h2>
 <p>Sparse calculations were originally requested through a parallel set
-of names. All eleven still calculate and still give the values they
-always gave, and each now warns that it is deprecated; the old name
+of names. All eleven still calculate and give the same value as their
+unified replacement, and each warns that it is deprecated; the old name
 keeps working:</p>
 <table class="table">
 <thead><tr class="header">
@@ -518,11 +516,11 @@ keeps working:</p>
 </tr>
 </tbody>
 </table>
-<p>Every replacement but the last gives the same number as the name it
-replaces. <code>vz.last</code> is
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\lambda_z</annotation></semantics></math>-based,
-as described above, so it differs from <code>vz.sparse.last</code> by
-design.</p>
+<p>Every replacement gives the same number as the name it replaces,
+including <code>vz.last</code> and <code>vz.sparse.last</code>, which
+both divide clearance by the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\lambda_z</annotation></semantics></math>
+fitted on the mean profile.</p>
 <p>The functions behind the sparse estimators –
 <code><a href="../reference/pk.calc.sparse_auc.html">pk.calc.sparse_auc()</a></code>,
 <code><a href="../reference/pk.calc.sparse_auc.html">pk.calc.sparse_auclast()</a></code>,

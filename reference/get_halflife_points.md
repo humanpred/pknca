@@ -16,12 +16,23 @@ get_halflife_points(object)
 
 ## Value
 
-A logical vector with `TRUE` if the point was used for half-life
-(including concentrations below the limit of quantification within the
-range of times for calculation), `FALSE` if it was not used for
-half-life but the half-life was calculated for the interval, and `NA` if
-half-life was not calculated for the interval. If a row is excluded from
-all calculations, it is set to `NA` as well.
+A logical vector with one value per row of the concentration data:
+`TRUE` if the observation was used in a half-life fit that was not
+excluded, `FALSE` if it was not used in an interval where half-life was
+calculated (including observations outside the fitted time range,
+missing concentrations, BLQ or zero concentrations under `"log-linear"`
+half-life, BLQ concentrations without an LLOQ under `"tobit"` half-life,
+and every observation in an interval whose half-life failed or was
+excluded), and `NA` if half-life was not calculated for the interval or
+if the row was excluded from all calculations. For sparse PK, half-life
+is fitted on the mean profile, and every non-missing individual sample
+at a time used in that fit is marked `TRUE`. The points are those of the
+concentration data: a point that imputation adds to an interval (see the
+`impute` argument of
+[`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md))
+has no row, so when one enters the fit, `lambda.z.n.points` counts it
+and the result does not. When no interval calculates a half-life, every
+value is `NA`.
 
 ## Examples
 
