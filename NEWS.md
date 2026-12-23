@@ -2887,6 +2887,9 @@ analysis that relied on the generated intervals:
   seconds instead of 6.6, and later calls about 1 second instead of 3
   (@billdenney).
 
+* `pknca_exclude_rules()` and the exclusion rule builders look up parameter
+  renames once per rule (repeat calls about 9 times faster).
+
 * PKNCA still requires only R 4.1, and continuous integration now tests R 4.1.
   `%||%`, which base R provides only from R 4.4, is imported from rlang.  The
   bioequivalence functions use the suggested packages `lme4`, `lmerTest`, and
