@@ -954,6 +954,16 @@ test_that("only repeated-dose parameters not built on an interval AUC are exempt
   )
 })
 
+test_that("the AUC roots are the areas of the profile and of an interval", {
+  aucs <- c(
+    "auclast", "aucall", "aucinf.obs", "aucinf.pred",
+    "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
+    "aucivlast", "aucivall", "aucivinf.obs", "aucivinf.pred",
+    "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred"
+  )
+  expect_setequal(pknca_auc_roots(), c(aucs, sub("^auc", "aumc", aucs)))
+})
+
 test_that("the interval AUC roots are the AUCint and AUCivint roots and their AUMCs", {
   roots <- pknca_interval_auc_roots()
   expect_true(all(roots %in% pknca_auc_roots()))
