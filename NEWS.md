@@ -43,6 +43,33 @@ the dosing including dose amount and route.
   * `pk.calc.ae()` (`pknca_error_ae_length`) now requires `conc` and `volume`
     to have the same length without scalar recycling.
 
+* MRT, IV AUC, and dose-schedule functions now enforce consistent argument
+  lengths before any arithmetic and signal classed errors on mismatches
+  (`pk.nca()` passes single-interval values and matched columns and is
+  unaffected):
+  * `pk.calc.mrt()` and `pk.calc.mrt.iv()` (`pknca_error_mrt_not_scalar`) and
+    `pk.calc.mrt.md()` and `pk.calc.mrt.md.iv()`
+    (`pknca_error_mrt.md_not_scalar`) stay one value per call and check that
+    `auc`, `aumc`, `auctau`, `aucinf`, `tau`, and any non-`NULL` `start`/`end`
+    each have length 1 before arithmetic (avoiding base-R recycling warnings).
+    Inside `pk.calc.mrt.iv()` and `pk.calc.mrt.md.iv()`, a length-1
+    `duration.dose` or `dose` is now recycled to the number of doses while
+    mismatched dose vectors signal `pknca_error_mrt_dose_length`.
+  * `pk.calc.auxciv()` (`pk.calc.auciv()`, `pk.calc.aumciv()`) now requires
+    length-1 `auc`/`aumc` (`pknca_error_auxc_invalid`, no longer recycling a
+    vector `auc` when time 0 is present), and `pk.calc.auciv_pbext()` requires
+    length-1 `auc` and `auciv` (`pknca_error_auciv_pbext_length`).
+  * `pk.calc.auxcint()` (`pknca_error_auxcint_dose_length`),
+    `pk.calc.auxciv.int()` (`pknca_error_auxciv_int_dose_length` and
+    `pknca_error_conc_time_length`), `interp.extrap.conc.dose()`
+    (`pknca_error_route_dose_length`, `pknca_error_duration_dose_length`, and
+    `pknca_error_out_after_length`), and `pk.calc.half.life()`
+    (`pknca_error_hl_dose_duration_length`) now use `time.dose` to set the
+    number of doses, recycle length-1 `route`/`route.dose` and `duration.dose`
+    to it, recycle length-1 `out.after` to `time.out` (no longer silently
+    recycling `time.out` or length multiples), and handle empty `time.dose` or
+    `time.out` with scalar arguments without crashing or skipping checks.
+
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,
   `assert_intervals()`, `PKNCAdata()`, `set_intervals()`, and `pk.nca()`:

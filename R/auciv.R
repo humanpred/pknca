@@ -70,8 +70,12 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
   # pk.calc.aumciv()).  Each value is checked where it is used.
   call <- rlang::caller_env()
   abort_invalid(
-    length(c0) != 1, "c0", "Must be one number (or NA)",
+    length(c0) != 1L, "c0", "Must be one number (or NA)",
     class = "pknca_error_c0_invalid", call = call
+  )
+  abort_invalid(
+    length(auxc) != 1L, auxc_name, "Must be one number (or NA)",
+    class = "pknca_error_auxc_invalid", call = call
   )
   if (is.na(c0)) {
     return(structure(NA_real_, exclude = "c0 is not calculated"))
@@ -226,14 +230,43 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
       class = "pknca_error_auxciv_int_fun_missing"
     )
   }
+  pknca_recycle(
+    conc = conc,
+    time = time,
+    .scalar = character(),
+    .message = "conc and time must be the same length.",
+    .class = "pknca_error_conc_time_length",
+    .call = call
+  )
+  pknca_recycle(
+    conc.measured = conc.measured,
+    time.measured = time.measured,
+    .scalar = character(),
+    .message = "conc.measured and time.measured must be the same length.",
+    .class = "pknca_error_conc_time_length",
+    .call = call
+  )
+  dose_args <- pknca_recycle(
+    time.dose = time.dose,
+    route = route,
+    duration.dose = duration.dose,
+    .scalar = c("route", "duration.dose"),
+    .message = paste(
+      "route and duration.dose must each be length 1 or the same length",
+      "as time.dose."
+    ),
+    .class = "pknca_error_auxciv_int_dose_length",
+    .call = call
+  )
+  time.dose <- dose_args$time.dose
+  route <- dose_args$route
+  duration.dose <- dose_args$duration.dose
   if (is.na(auxc)) {
     return(auxciv_int_result(structure(NA_real_, exclude = "AUCint is not calculated"), auc.type))
   }
-  if (length(time.dose) == 0 || all(is.na(time.dose))) {
+  if (length(time.dose) == 0L || all(is.na(time.dose))) {
     return(auxciv_int_result(structure(NA_real_, exclude = "dose time is missing"), auc.type))
   }
-  route <- rep_len(route, length(time.dose))
-  duration.dose <- rep_len(duration.dose, length(time.dose))
   # The AUXCint that `auxc` is:  its method says how the region after Tlast was
   # handled, which an AUCinf-type form reports as its own
   method_args <-
@@ -776,6 +809,15 @@ pk.calc.auciv_pbext <- function(conc, time, auc, auciv, ..., options = list(), c
       )
   } else {
     data <- data.frame(conc = conc, time = time)
+  }
+  if (length(auc) != 1L || length(auciv) != 1L) {
+    rlang::abort(
+      sprintf(
+        "auc and auciv must each have length 1 (auc: %d, auciv: %d).",
+        length(auc), length(auciv)
+      ),
+      class = "pknca_error_auciv_pbext_length"
+    )
   }
   if (!(0 %in% data$time)) {
     return(

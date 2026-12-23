@@ -689,22 +689,76 @@ test_that("pk.calc.mrt.iv requires one result and consistent dose inputs (#694)"
     pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=c(1, 2)),
     regexp="Assertion on 'dose' failed"
   )
-  # dose and time.dose must have one value per dose (no recycling of a single value)
+  # time.dose is not recycled; mismatched dose vectors error with a classed error
   expect_error(
     pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=c(1, 2), dose=c(10, 10), time.dose=0:2),
-    regexp="Assertion on 'time.dose' failed.*length 2"
+    class = "pknca_error_mrt_dose_length",
+    regexp = "duration\\.dose: 2, time\\.dose: 3, dose: 2"
   )
   expect_error(
     pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=c(0, 2), dose=c(10, 10), time.dose=0),
-    regexp="Assertion on 'time.dose' failed.*length 2"
+    class = "pknca_error_mrt_dose_length",
+    regexp = "duration\\.dose: 2, time\\.dose: 1, dose: 2"
   )
   expect_error(
     pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=c(1, 2), dose=c(10, 10, 10), time.dose=c(0, 1)),
-    regexp="Assertion on 'dose' failed.*length 2"
+    class = "pknca_error_mrt_dose_length",
+    regexp = "duration\\.dose: 2, time\\.dose: 2, dose: 3"
+  )
+  # A single dose or duration.dose is recycled to the number of doses
+  expect_equal(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=c(0, 2), dose=10, time.dose=c(0, 2)),
+    4.5
+  )
+  expect_equal(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=1, dose=c(10, 30), time.dose=c(0, 2)),
+    6 - (10 * 0.5 + 30 * 2.5) / 40
+  )
+  expect_equal(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=1, dose=10, time.dose=c(0, 2)),
+    4.5
+  )
+  expect_equal(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=c(1, 2), dose=10),
+    6 - 0.75
+  )
+  expect_equal(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=2, dose=c(10, 20)),
+    5
+  )
+  # Empty dose schedule with scalar duration.dose / dose gives NA with reason
+  expect_equal(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=1, dose=10, time.dose=numeric(0)),
+    structure(NA_real_, exclude = "No dose in the interval")
+  )
+  expect_equal(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=1, time.dose=numeric(0)),
+    structure(NA_real_, exclude = "No dose in the interval")
+  )
+  expect_equal(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=numeric(0), dose=10),
+    structure(NA_real_, exclude = "No dose in the interval")
+  )
+  expect_equal(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=numeric(0)),
+    structure(NA_real_, exclude = "No dose in the interval")
+  )
+  # Empty input paired with mismatched vector or scalar time.dose errors
+  expect_error(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=c(1, 2), dose=10, time.dose=numeric(0)),
+    class = "pknca_error_mrt_dose_length"
   )
   expect_error(
-    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=c(0, 2), dose=10, time.dose=c(0, 2)),
-    regexp="Assertion on 'dose' failed.*length 2"
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=numeric(0), dose=10, time.dose=0),
+    class = "pknca_error_mrt_dose_length"
+  )
+  expect_error(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=1, dose=numeric(0), time.dose=c(0, 2)),
+    class = "pknca_error_mrt_dose_length"
+  )
+  expect_error(
+    pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=1, dose=numeric(0), time.dose=0),
+    class = "pknca_error_mrt_dose_length"
   )
   # Other invalid dose inputs
   expect_error(
@@ -723,16 +777,106 @@ test_that("pk.calc.mrt.iv requires one result and consistent dose inputs (#694)"
     pk.calc.mrt.iv(auc=1, aumc=6, duration.dose=c(1, 2), dose=c(10, 10), time.dose=c(0, Inf)),
     regexp="Assertion on 'time.dose' failed"
   )
-  # More than one AUC and AUMC is not a single MRT per interval
-  expect_error(
-    pk.calc.mrt.iv(auc=c(1, 2), aumc=c(2, 4), duration.dose=1),
-    class="pknca_error_mrt_not_scalar"
+  # More than one (or zero) AUC/AUMC errors before arithmetic with no warning
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt(auc = c(1, 2), aumc = c(2, 4, 6)),
+      class = "pknca_error_mrt_not_scalar",
+      regexp = "auc: 2, aumc: 3"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt(auc = NA_real_, aumc = numeric(0)),
+      class = "pknca_error_mrt_not_scalar",
+      regexp = "auc: 1, aumc: 0"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt(auc = numeric(0), aumc = numeric(0)),
+      class = "pknca_error_mrt_not_scalar",
+      regexp = "auc: 0, aumc: 0"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt.iv(auc=c(1, 2), aumc=c(2, 4), duration.dose=1),
+      class="pknca_error_mrt_not_scalar",
+      regexp = "auc: 2, aumc: 2"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt.iv(auc=c(1, 2), aumc=c(2, 4, 6), duration.dose=1),
+      class="pknca_error_mrt_not_scalar",
+      regexp = "auc: 2, aumc: 3"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt.md(auctau = c(1, 2), aumctau = c(2, 4, 6), aucinf = 1.5, tau = 24),
+      class = "pknca_error_mrt.md_not_scalar",
+      regexp = "auctau: 2, aumctau: 3, aucinf: 1, tau: 1"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt.md(auctau = NA_real_, aumctau = numeric(0), aucinf = 1.5, tau = 24),
+      class = "pknca_error_mrt.md_not_scalar",
+      regexp = "auctau: 1, aumctau: 0, aucinf: 1, tau: 1"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt.md(auctau = 1, aumctau = 2, aucinf = 1.5, tau = c(12, 24)),
+      class = "pknca_error_mrt.md_not_scalar",
+      regexp = "tau: 2"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt.md(
+        auctau = 1, aumctau = 2, aucinf = 1.5, tau = 24,
+        start = c(0, 24), end = c(24, 48)
+      ),
+      class = "pknca_error_mrt.md_not_scalar",
+      regexp = "start: 2, end: 2"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.mrt.md.iv(
+        auctau=c(1, 2), aumctau=c(2, 4), aucinf=c(1.5, 3), tau=24, duration.dose=1
+      ),
+      class="pknca_error_mrt.md_not_scalar"
+    )
+  )
+  # pk.calc.mrt.md.iv recycles scalar duration.dose and dose and checks mismatches
+  expect_equal(
+    pk.calc.mrt.md.iv(
+      auctau = 10, aumctau = 40, aucinf = 12, tau = 12,
+      duration.dose = 1, dose = 10, time.dose = c(0, 2)
+    ),
+    40 / 10 + 12 * (12 - 10) / 10 - 1.5
   )
   expect_error(
     pk.calc.mrt.md.iv(
-      auctau=c(1, 2), aumctau=c(2, 4), aucinf=c(1.5, 3), tau=24, duration.dose=1
+      auctau = 10, aumctau = 40, aucinf = 12, tau = 12,
+      duration.dose = c(1, 2, 3), dose = c(10, 10), time.dose = c(0, 2)
     ),
-    class="pknca_error_mrt.md_not_scalar"
+    class = "pknca_error_mrt_dose_length"
+  )
+  # Direct tests of pk_mean_input_time()
+  expect_equal(pk_mean_input_time(dose = 10, time.dose = c(0, 4), duration.dose = 2), 3)
+  expect_equal(pk_mean_input_time(dose = c(10, 30), time.dose = c(0, 4), duration.dose = 2), 4)
+  expect_equal(
+    pk_mean_input_time(dose = 10, time.dose = numeric(0), duration.dose = 2),
+    structure(NA_real_, exclude = "No dose in the interval")
+  )
+  expect_error(
+    pk_mean_input_time(dose = c(10, 20), time.dose = numeric(0), duration.dose = 2),
+    class = "pknca_error_mrt_dose_length"
   )
 })
 
@@ -1046,7 +1190,8 @@ test_that("pk.calc.mrt.md.iv uses the dose-weighted mean input time for several 
   )
   expect_error(
     pk.calc.mrt.md.iv(1, 2, 1.5, 24, duration.dose=c(1, 2), dose=c(10, 10), time.dose=0),
-    regexp="Assertion on 'time.dose' failed.*length 2"
+    class = "pknca_error_mrt_dose_length",
+    regexp = "duration\\.dose: 2, time\\.dose: 1, dose: 2"
   )
 })
 

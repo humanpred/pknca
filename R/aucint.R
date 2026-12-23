@@ -112,6 +112,30 @@ pk.calc.auxcint <- function(conc, time,
   # Check inputs
   auc.type <- match.arg(auc.type)
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
+  if (check) {
+    assert_conc_time(conc, time)
+  }
+  interval <- assert_intervaltime_single(interval = interval, start = start, end = end)
+  # The errors name the argument of the calling function (pk.calc.aucint() and
+  # the others), which has the same name; lambda.z is checked where it is used
+  call <- rlang::caller_env()
+  if (!is.null(time.dose)) {
+    dose_args <- pknca_recycle(
+      time.dose = time.dose,
+      route = route,
+      duration.dose = duration.dose,
+      .scalar = c("route", "duration.dose"),
+      .message = paste(
+        "route and duration.dose must each be length 1 or the same length",
+        "as time.dose."
+      ),
+      .class = "pknca_error_auxcint_dose_length",
+      .call = call
+    )
+    time.dose <- dose_args$time.dose
+    route <- dose_args$route
+    duration.dose <- dose_args$duration.dose
+  }
   dose_aware <- !is.null(time.dose) && !all(is.na(time.dose))
   if (!dose_aware) {
     # No dose time is known at all, which is what an analysis without dosing
@@ -123,13 +147,6 @@ pk.calc.auxcint <- function(conc, time,
     rlang::warn("time.dose is NA", class = "pknca_warning_timedose_na")
     return(structure(NA_real_, exclude = "dose time is missing"))
   }
-  if (check) {
-    assert_conc_time(conc, time)
-  }
-  interval <- assert_intervaltime_single(interval = interval, start = start, end = end)
-  # The errors name the argument of the calling function (pk.calc.aucint() and
-  # the others), which has the same name; lambda.z is checked where it is used
-  call <- rlang::caller_env()
   if (dose_aware) {
     # A concentration measured after the dose that follows the interval is
     # affected by that dose, so it is neither integrated nor interpolated or
@@ -148,12 +165,8 @@ pk.calc.auxcint <- function(conc, time,
     conc <- conc[mask_conc]
     time <- time[mask_conc]
     mask_dose <- time.dose <= window_end
-    if (length(route) == length(time.dose)) {
-      route <- route[mask_dose]
-    }
-    if (length(duration.dose) == length(time.dose)) {
-      duration.dose <- duration.dose[mask_dose]
-    }
+    route <- route[mask_dose]
+    duration.dose <- duration.dose[mask_dose]
     time.dose <- time.dose[mask_dose]
   }
   if (length(conc) == 0) {

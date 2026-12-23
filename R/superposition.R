@@ -222,11 +222,17 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
       )
     }
     assert_numeric_between(x = dose.amount, lower = 0, finite = TRUE)
-    if (!(length(dose.amount) %in% c(1, length(dose.times))))
-      rlang::abort(
-        "dose.amount must either be a scalar or match the length of dose.times",
-        class = "pknca_error_superposition_dose_amount_length"
-      )
+    dose_args <- pknca_recycle(
+      dose.times = dose.times,
+      dose.amount = dose.amount,
+      .scalar = "dose.amount",
+      .message = paste(
+        "dose.amount must either be a scalar or match the length of",
+        "dose.times."
+      ),
+      .class = "pknca_error_superposition_dose_amount_length"
+    )
+    dose.amount <- dose_args$dose.amount
   }
   abort_check(
     checkmate::check_number(n.tau, lower = 1),
@@ -330,12 +336,6 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
   # outputs.
   if (!missing(dose.amount)) {
     dose.scaling <- dose.amount / dose.input
-    if (length(dose.scaling) != length(dose.times)) {
-      if (length(dose.scaling) != 1)
-        rlang::abort("bug in dose.amount, dose.times, and dose.input handling", class = "pknca_error_internal_dose_scaling")  # nocov
-      # it is a scalar and there is more than one dose
-      dose.scaling <- rep(dose.scaling, length(dose.times))
-    }
   } else {
     dose.scaling <- rep(1, length(dose.times))
   }

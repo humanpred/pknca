@@ -6635,3 +6635,107 @@ test_that("get_halflife_points() on PKNCAresults uses the options pk.nca() ran w
     c(FALSE, TRUE, TRUE, TRUE)
   )
 })
+
+test_that("filter_hl_after_dose() and pk.calc.half.life() validate dose vector lengths", {
+  conc <- c(16, 8, 4, 2, 1)
+  time <- c(0, 1, 2, 3, 4)
+  # Scalar duration.dose recycles to time.dose
+  hl_scalar <- pk.calc.half.life(
+    conc = conc, time = time,
+    time.dose = c(0, 0.5), duration.dose = 0.5,
+    allow.tmax.in.half.life = TRUE
+  )
+  hl_vec <- pk.calc.half.life(
+    conc = conc, time = time,
+    time.dose = c(0, 0.5), duration.dose = c(0.5, 0.5),
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(hl_scalar, hl_vec)
+  expect_equal(hl_scalar$lambda.z.time.first, 2)
+  expect_equal(hl_scalar$half.life, 1, tolerance = 1e-12)
+
+  # Empty time.dose with scalar duration.dose skips filtering cleanly
+  hl_empty <- pk.calc.half.life(
+    conc = conc, time = time,
+    time.dose = numeric(0), duration.dose = 0.5,
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(hl_empty$lambda.z.time.first, 0)
+  expect_equal(hl_empty$lambda.z.n.points, 5L)
+
+  # Mismatched lengths error before arithmetic with no warning
+  expect_no_warning(
+    expect_error(
+      pk.calc.half.life(
+        conc = conc, time = time,
+        time.dose = c(0, 0.5, 1), duration.dose = c(0, 0.5)
+      ),
+      class = "pknca_error_hl_dose_duration_length",
+      regexp = "time\\.dose: 3, duration\\.dose: 2"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.half.life(
+        conc = conc, time = time,
+        time.dose = c(0, 0.2, 0.4, 0.6), duration.dose = c(0, 0.5)
+      ),
+      class = "pknca_error_hl_dose_duration_length",
+      regexp = "time\\.dose: 4, duration\\.dose: 2"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.half.life(
+        conc = conc, time = time,
+        time.dose = 0, duration.dose = c(0, 1)
+      ),
+      class = "pknca_error_hl_dose_duration_length",
+      regexp = "time\\.dose: 1, duration\\.dose: 2"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.half.life(
+        conc = conc, time = time,
+        time.dose = 1, duration.dose = numeric(0)
+      ),
+      class = "pknca_error_hl_dose_duration_length",
+      regexp = "time\\.dose: 1, duration\\.dose: 0"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.half.life(
+        conc = conc, time = time,
+        time.dose = c(0, 1), duration.dose = numeric(0)
+      ),
+      class = "pknca_error_hl_dose_duration_length",
+      regexp = "time\\.dose: 2, duration\\.dose: 0"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.half.life(
+        conc = conc, time = time,
+        time.dose = numeric(0), duration.dose = c(0, 1)
+      ),
+      class = "pknca_error_hl_dose_duration_length",
+      regexp = "time\\.dose: 0, duration\\.dose: 2"
+    )
+  )
+  # Direct call to filter_hl_after_dose()
+  df <- data.frame(time = time, conc = conc)
+  expect_equal(
+    filter_hl_after_dose(df, time.dose = c(0, 1), duration.dose = 1)$time,
+    c(3, 4)
+  )
+  expect_equal(
+    filter_hl_after_dose(df, time.dose = numeric(0), duration.dose = 1),
+    df
+  )
+  expect_error(
+    filter_hl_after_dose(df, time.dose = 1, duration.dose = numeric(0)),
+    class = "pknca_error_hl_dose_duration_length"
+  )
+})

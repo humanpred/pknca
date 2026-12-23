@@ -1193,13 +1193,33 @@ test_that("the IV AUC corrections refuse a c0 or AUXC that they cannot use, nami
     regexp = "Assertion on 'auc' failed: Must be one number (or NA).",
     fixed = TRUE
   )
-  # What gave a value still gives it:  no data is NA whatever c0 is, and a
-  # vector AUC is used as before
-  expect_true(is.na(pk.calc.auciv(numeric(0), numeric(0), c0 = c(1, 2), auc = 3, check = FALSE)))
-  expect_equal(
-    as.numeric(pk.calc.auciv(conc = conc, time = time, c0 = 12, auc = c(20, 30))),
-    as.numeric(pk.calc.auciv(conc = conc, time = time, c0 = 12, auc = 20)) + c(0, 10)
+  # Non-scalar or empty auc/aumc is refused whether or not time 0 is present
+  expect_error(
+    pk.calc.auciv(conc = conc, time = time, c0 = 12, auc = c(20, 30)),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'auc' failed: Must be one number (or NA).",
+    fixed = TRUE
   )
+  expect_error(
+    pk.calc.auciv(conc = conc[-1], time = time[-1], c0 = 12, auc = c(20, 30)),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'auc' failed: Must be one number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auciv(conc = conc, time = time, c0 = 12, auc = numeric(0)),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'auc' failed: Must be one number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.aumciv(conc = conc, time = time, c0 = 12, aumc = c(20, 30)),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'aumc' failed: Must be one number (or NA).",
+    fixed = TRUE
+  )
+  # Empty concentration data still returns NA before checking c0/auxc
+  expect_true(is.na(pk.calc.auciv(numeric(0), numeric(0), c0 = c(1, 2), auc = 3, check = FALSE)))
   expect_equal(
     as.numeric(pk.calc.auciv(conc = conc, time = time, c0 = TRUE, auc = 20)),
     as.numeric(pk.calc.auciv(conc = conc, time = time, c0 = 1, auc = 20))
@@ -1754,4 +1774,178 @@ test_that("c0 and the IV AUCs compare the concentration at the dose time with th
   expect_equal(value[["c0"]], 45)
   expect_equal(value[["aucivint.last"]], value[["aucivlast"]])
   expect_equal(value[["aumcivint.last"]], value[["aumcivlast"]])
+})
+
+test_that("pk.calc.auciv_pbext() enforces scalar auc and auciv lengths", {
+  expect_equal(
+    pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = 1, auciv = 2),
+    50
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = c(1, 2), auciv = c(2, 4)),
+      class = "pknca_error_auciv_pbext_length",
+      regexp = "auc: 2, auciv: 2"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = c(1, 2), auciv = c(2, 4, 6)),
+      class = "pknca_error_auciv_pbext_length",
+      regexp = "auc: 2, auciv: 3"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = 1, auciv = c(2, 4)),
+      class = "pknca_error_auciv_pbext_length",
+      regexp = "auc: 1, auciv: 2"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = c(1, 2), auciv = 4),
+      class = "pknca_error_auciv_pbext_length",
+      regexp = "auc: 2, auciv: 1"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = numeric(0), auciv = 2),
+      class = "pknca_error_auciv_pbext_length",
+      regexp = "auc: 0, auciv: 1"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = 1, auciv = numeric(0)),
+      class = "pknca_error_auciv_pbext_length",
+      regexp = "auc: 1, auciv: 0"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = numeric(0), auciv = numeric(0)),
+      class = "pknca_error_auciv_pbext_length",
+      regexp = "auc: 0, auciv: 0"
+    )
+  )
+})
+
+test_that("pk.calc.auxciv.int() validates conc/time and dose schedule lengths", {
+  conc <- c(0, 10, 5, 2, 12, 6)
+  time <- c(0, 1, 2, 12, 13, 14)
+  auc_val <- as.numeric(
+    pk.calc.aucint.last(
+      conc = conc, time = time, start = 12, end = 14,
+      time.dose = c(0, 12), route = "intravascular", duration.dose = 0
+    )
+  )
+  # Scalar route and duration.dose recycle to match time.dose
+  res_scalar <- pk.calc.auciv.int(
+    conc = conc, time = time, start = 12, end = 14,
+    time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
+    auc = auc_val
+  )
+  res_vec <- pk.calc.auciv.int(
+    conc = conc, time = time, start = 12, end = 14,
+    time.dose = c(0, 12),
+    route = c("intravascular", "intravascular"),
+    duration.dose = c(0, 0),
+    auc = auc_val
+  )
+  expect_equal(res_scalar, res_vec)
+
+  # Empty time.dose with scalar route/duration.dose returns NA with reason
+  expect_equal(
+    pk.calc.auciv.int(
+      conc = conc, time = time, start = 12, end = 14,
+      time.dose = numeric(0), route = "intravascular", duration.dose = 0,
+      auc = auc_val
+    ),
+    structure(NA_real_, exclude = "dose time is missing")
+  )
+
+  # Mismatched dose vectors error (no silent rep_len recycling or truncation)
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc, time = time, start = 12, end = 14,
+      time.dose = c(0, 12, 24),
+      route = c("intravascular", "extravascular"),
+      duration.dose = 0, auc = auc_val
+    ),
+    class = "pknca_error_auxciv_int_dose_length",
+    regexp = "time\\.dose: 3, route: 2, duration\\.dose: 1"
+  )
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc, time = time, start = 12, end = 14,
+      time.dose = 12,
+      route = c("intravascular", "extravascular"),
+      duration.dose = 0, auc = auc_val
+    ),
+    class = "pknca_error_auxciv_int_dose_length",
+    regexp = "time\\.dose: 1, route: 2, duration\\.dose: 1"
+  )
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc, time = time, start = 12, end = 14,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = c(0, 1, 2), auc = auc_val
+    ),
+    class = "pknca_error_auxciv_int_dose_length",
+    regexp = "time\\.dose: 2, route: 1, duration\\.dose: 3"
+  )
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc, time = time, start = 12, end = 14,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = numeric(0), auc = auc_val
+    ),
+    class = "pknca_error_auxciv_int_dose_length",
+    regexp = "time\\.dose: 2, route: 1, duration\\.dose: 0"
+  )
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc, time = time, start = 12, end = 14,
+      time.dose = 12,
+      route = "intravascular",
+      duration.dose = numeric(0), auc = auc_val
+    ),
+    class = "pknca_error_auxciv_int_dose_length",
+    regexp = "time\\.dose: 1, route: 1, duration\\.dose: 0"
+  )
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc, time = time, start = 12, end = 14,
+      time.dose = numeric(0),
+      route = c("intravascular", "extravascular"),
+      duration.dose = 0, auc = auc_val
+    ),
+    class = "pknca_error_auxciv_int_dose_length",
+    regexp = "time\\.dose: 0, route: 2, duration\\.dose: 1"
+  )
+
+  # Mismatched conc/time and conc.measured/time.measured error
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc[-1], time = time, start = 12, end = 14,
+      time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
+      auc = auc_val
+    ),
+    class = "pknca_error_conc_time_length",
+    regexp = "conc: 5, time: 6"
+  )
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc, time = time, start = 12, end = 14,
+      conc.measured = conc[-1], time.measured = time,
+      time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
+      auc = auc_val
+    ),
+    class = "pknca_error_conc_time_length",
+    regexp = "conc\\.measured: 5, time\\.measured: 6"
+  )
 })

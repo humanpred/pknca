@@ -790,10 +790,18 @@ filter_hl_after_dose <- function(data, time.dose, duration.dose,
   if (is.null(time.dose)) {
     return(data)
   }
-  duration_dose <- as.numeric(duration.dose)
+  dose_args <- pknca_recycle(
+    time.dose = time.dose,
+    duration.dose = duration.dose,
+    .scalar = "duration.dose",
+    .message = "duration.dose must have length 1 or the length of time.dose.",
+    .class = "pknca_error_hl_dose_duration_length",
+    .call = call
+  )
+  time_dose <- as.numeric(dose_args$time.dose)
+  duration_dose <- as.numeric(dose_args$duration.dose)
   # A dose with an unknown duration still ends no earlier than its start.
-  end_dose <-
-    as.numeric(time.dose) + ifelse(is.na(duration_dose), 0, duration_dose)
+  end_dose <- time_dose + ifelse(is.na(duration_dose), 0, duration_dose)
   if (!any(!is.na(end_dose))) {
     return(data)
   }

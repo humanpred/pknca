@@ -1643,3 +1643,150 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
     c("conc", "conc_dose", "dose", "dose_iv_bolus_after", "none", "output_only")
   )
 })
+
+test_that("interp.extrap.conc.dose() validates and recycles dose and output vectors", {
+  # Equal-length out.after vector matches each time.out element
+  res_pair <- interp.extrap.conc.dose(
+    conc = c(5, 4, 3), time = c(0, 1, 2),
+    time.dose = 0, route.dose = "intravascular", duration.dose = 0,
+    time.out = c(0, 0), out.after = c(FALSE, TRUE)
+  )
+  expect_equal(
+    res_pair,
+    structure(
+      c(5, 16 / 3),
+      Method = c(
+        "Observed concentration",
+        "Immediately after an IV bolus with a concentration next"
+      )
+    ),
+    tolerance = 1e-12
+  )
+
+  # Empty time.dose with scalar route.dose and duration.dose succeeds cleanly
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(1, 2), time = c(1, 2),
+      time.dose = numeric(0),
+      route.dose = "extravascular",
+      duration.dose = NA,
+      time.out = 1.5
+    ),
+    structure(1.5, Method = "Interpolation")
+  )
+
+  # Empty time.out with scalar out.after returns empty typed vector
+  expect_identical(
+    interp.extrap.conc.dose(
+      conc = c(1, 2), time = c(1, 2),
+      time.dose = 0,
+      time.out = numeric(0),
+      out.after = FALSE
+    ),
+    structure(numeric(0), Method = character(0))
+  )
+
+  # Mismatched route.dose and duration.dose (including empty) error with class
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(1, 2), time = c(1, 2),
+      time.dose = c(0, 12, 24),
+      route.dose = c("extravascular", "intravascular"),
+      duration.dose = 0,
+      time.out = 1.5
+    ),
+    class = "pknca_error_route_dose_length",
+    regexp = "time\\.dose: 3, route\\.dose: 2"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(1, 2), time = c(1, 2),
+      time.dose = numeric(0),
+      route.dose = c("extravascular", "intravascular"),
+      duration.dose = 0,
+      time.out = 1.5
+    ),
+    class = "pknca_error_route_dose_length",
+    regexp = "time\\.dose: 0, route\\.dose: 2"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(1, 2), time = c(1, 2),
+      time.dose = 0,
+      route.dose = character(0),
+      duration.dose = 0,
+      time.out = 1.5
+    ),
+    class = "pknca_error_route_dose_length",
+    regexp = "time\\.dose: 1, route\\.dose: 0"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(1, 2), time = c(1, 2),
+      time.dose = c(0, 12, 24),
+      route.dose = "extravascular",
+      duration.dose = c(0, 1),
+      time.out = 1.5
+    ),
+    class = "pknca_error_duration_dose_length",
+    regexp = "time\\.dose: 3, duration\\.dose: 2"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(1, 2), time = c(1, 2),
+      time.dose = 0,
+      route.dose = "extravascular",
+      duration.dose = numeric(0),
+      time.out = 1.5
+    ),
+    class = "pknca_error_duration_dose_length",
+    regexp = "time\\.dose: 1, duration\\.dose: 0"
+  )
+
+  # Mismatched out.after (multiples, non-multiples, reverse, empty) errors
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(5, 4, 3, 2, 1), time = c(0, 1, 2, 12, 13),
+      time.dose = c(0, 12), route.dose = "intravascular", duration.dose = 0,
+      time.out = c(0, 1, 12, 12.5), out.after = c(FALSE, TRUE)
+    ),
+    class = "pknca_error_out_after_length",
+    regexp = "time\\.out: 4, out\\.after: 2"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(5, 4, 3), time = c(0, 1, 2),
+      time.dose = 0, route.dose = "intravascular", duration.dose = 0,
+      time.out = 0, out.after = c(FALSE, TRUE)
+    ),
+    class = "pknca_error_out_after_length",
+    regexp = "time\\.out: 1, out\\.after: 2"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(5, 4, 3), time = c(0, 1, 2),
+      time.dose = 0,
+      time.out = c(0, 1), out.after = logical(0)
+    ),
+    class = "pknca_error_out_after_length",
+    regexp = "time\\.out: 2, out\\.after: 0"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(5, 4, 3), time = c(0, 1, 2),
+      time.dose = 0,
+      time.out = 0, out.after = logical(0)
+    ),
+    class = "pknca_error_out_after_length",
+    regexp = "time\\.out: 1, out\\.after: 0"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(5, 4, 3), time = c(0, 1, 2),
+      time.dose = 0,
+      time.out = numeric(0), out.after = c(FALSE, TRUE)
+    ),
+    class = "pknca_error_out_after_length",
+    regexp = "time\\.out: 0, out\\.after: 2"
+  )
+})

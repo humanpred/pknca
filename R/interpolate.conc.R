@@ -388,21 +388,40 @@ interp.extrap.conc.dose <- function(conc, time,
       class = "pknca_error_invalid_route_dose"
     )
   }
-  if (!(length(route.dose) %in% c(1, length(time.dose)))) {
-    rlang::abort(
-      "route.dose must either be a scalar or the same length as time.dose",
-      class = "pknca_error_route_dose_length"
-    )
-  }
+  route_args <- pknca_recycle(
+    time.dose = time.dose,
+    route.dose = route.dose,
+    .scalar = "route.dose",
+    .message = paste(
+      "route.dose must either be a scalar or the same length as time.dose."
+    ),
+    .class = "pknca_error_route_dose_length"
+  )
+  route.dose <- route_args$route.dose
   if (!all(is.na(duration.dose) | (is.numeric(duration.dose) & !is.factor(duration.dose)))) {
     rlang::abort("duration.dose must be NA or a number.", class = "pknca_error_invalid_duration_dose")
   }
-  if (!(length(duration.dose) %in% c(1, length(time.dose)))) {
-    rlang::abort(
-      "duration.dose must either be a scalar or the same length as time.dose",
-      class = "pknca_error_duration_dose_length"
-    )
-  }
+  duration_args <- pknca_recycle(
+    time.dose = time.dose,
+    duration.dose = duration.dose,
+    .scalar = "duration.dose",
+    .message = paste(
+      "duration.dose must either be a scalar or the same length as time.dose."
+    ),
+    .class = "pknca_error_duration_dose_length"
+  )
+  duration.dose <- duration_args$duration.dose
+  out_args <- pknca_recycle(
+    time.out = time.out,
+    out.after = out.after,
+    .scalar = "out.after",
+    .message = paste(
+      "out.after must either be a scalar or the same length as time.out."
+    ),
+    .class = "pknca_error_out_after_length"
+  )
+  time.out <- out_args$time.out
+  out.after <- out_args$out.after
 
   if (nrow(data_conc) == 0 || all(is.na(data_conc$conc))) {
     # Nothing to interpolate from, as in interp.extrap.conc()
@@ -415,22 +434,28 @@ interp.extrap.conc.dose <- function(conc, time,
 
   # Concentrations are assumed to occur before dosing
   data_conc$out_after <- FALSE
+  time_dose_col <- if (is.null(time.dose)) numeric(0) else time.dose
+  time_out_col <- if (is.null(time.out)) numeric(0) else time.out
   data_dose <-
     merge(
-      data.frame(dose=TRUE,
-                 time=time.dose,
-                 route=route.dose,
-                 duration=duration.dose,
-                 iv_bolus=route.dose %in% "intravascular" & duration.dose %in% 0),
+      data.frame(
+        dose = rep(TRUE, length(time_dose_col)),
+        time = time_dose_col,
+        route = route.dose,
+        duration = duration.dose,
+        iv_bolus = route.dose %in% "intravascular" & duration.dose %in% 0
+      ),
       # Expand IV bolus dosing to have a before and after concentration
       data.frame(iv_bolus=c(FALSE, TRUE, TRUE),
                  out_after=c(FALSE, FALSE, TRUE)),
       all.x=TRUE)
   data_out <-
-    data.frame(out=TRUE,
-               out_after=out.after,
-               out_order=seq_along(time.out),
-               time=time.out)
+    data.frame(
+      out = rep(TRUE, length(time_out_col)),
+      out_after = out.after,
+      out_order = seq_along(time_out_col),
+      time = time_out_col
+    )
   data_all <-
     merge(merge(data_conc,
                 data_dose,

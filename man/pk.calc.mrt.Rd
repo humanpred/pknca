@@ -27,22 +27,23 @@ pk.calc.mrt.md.iv(
 )
 }
 \arguments{
-\item{auc}{the AUC from 0 to infinity or 0 to tau}
+\item{auc}{the AUC from 0 to infinity or 0 to tau (length 1)}
 
-\item{aumc}{the AUMC from 0 to infinity or 0 to tau}
+\item{aumc}{the AUMC from 0 to infinity or 0 to tau (length 1)}
 
 \item{duration.dose}{The duration of the dose (usually an infusion duration
 for an IV infusion).  May be a vector with one value per dose in the
-interval.}
+interval, or a single value recycled to the number of doses.}
 
 \item{dose}{The dose amount(s) in the interval, used to weight the mean input
-time when there is more than one dose.  It is required when
-\code{duration.dose} has more than one value; with a single dose it does not
-affect the result.}
+time when there is more than one dose.  It is required when there is more
+than one dose (a single value is recycled to the number of doses); with a
+single dose it does not affect the result.}
 
 \item{time.dose}{The time(s) of the dose(s) relative to the start of the
 interval (the same origin as \code{aumc}).  When missing, the dose is assumed to
-be at the interval start (time 0).}
+be at the interval start (time 0).  When given, its length sets the number
+of doses and is not recycled.}
 
 \item{auctau}{the AUC from time 0 to the end of the dosing interval (tau).}
 
@@ -58,8 +59,9 @@ interval apart (\code{end - start} equal to \code{tau}).  When either is \code{N
 length of the interval is not checked.}
 }
 \value{
-the numeric value of the mean residence time.  A result of length one that is \code{NA} because of missing or unusable data
-has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.
+the numeric value of the mean residence time (a single value per
+call).  A result of length one that is \code{NA} because of missing or unusable
+data has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.
 
 The mean residence time.  A result of length one that is \code{NA} because of missing or unusable data
 has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.

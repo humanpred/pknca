@@ -2524,3 +2524,98 @@ test_that("aucint uses linear integration across negative concentrations and mat
   # (0,0)->(1,10) = 5, (1,10)->(2,-2) = 4, (2,-2)->(4, c_end) = 2 * (-2 + c_end) / 2
   expect_equal(as.numeric(extrap_neg), 5 + 4 + (-2 + c_end), tolerance = 1e-10)
 })
+
+test_that("pk.calc.auxcint() validates and recycles dose schedule vectors", {
+  conc <- c(8, 4, 2, 1)
+  time <- 0:3
+  expected_nodose <- pk.calc.aucint.last(
+    conc = conc, time = time, start = 0, end = 3
+  )
+  # Scalar route and duration.dose recycle to time.dose
+  res_scalar <- pk.calc.aucint.last(
+    conc = conc, time = time, start = 0, end = 3,
+    time.dose = c(0, 12), route = "extravascular", duration.dose = 0
+  )
+  res_vec <- pk.calc.aucint.last(
+    conc = conc, time = time, start = 0, end = 3,
+    time.dose = c(0, 12),
+    route = c("extravascular", "extravascular"),
+    duration.dose = c(0, 0)
+  )
+  expect_equal(res_scalar, res_vec)
+
+  # Empty time.dose with scalar route and duration.dose is not dose-aware
+  expect_equal(
+    pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 3,
+      time.dose = numeric(0), route = "extravascular", duration.dose = 0
+    ),
+    expected_nodose
+  )
+
+  # Mismatched dose vectors error even when endpoints are observed
+  expect_error(
+    pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 3,
+      time.dose = c(0, 12),
+      route = c("extravascular", "intravascular", "extravascular"),
+      duration.dose = 0
+    ),
+    class = "pknca_error_auxcint_dose_length",
+    regexp = "time\\.dose: 2, route: 3, duration\\.dose: 1"
+  )
+  # Mismatch caught before window_end subsetting shrinks time.dose
+  expect_error(
+    pk.calc.aucint.last(
+      conc = c(8, 4, 2, 1), time = c(0, 1, 2, 4), start = 0, end = 3,
+      time.dose = c(0, 3, 12),
+      route = c("extravascular", "intravascular"),
+      duration.dose = 0
+    ),
+    class = "pknca_error_auxcint_dose_length",
+    regexp = "time\\.dose: 3, route: 2, duration\\.dose: 1"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 3,
+      time.dose = 0, route = c("extravascular", "intravascular"),
+      duration.dose = 0
+    ),
+    class = "pknca_error_auxcint_dose_length",
+    regexp = "time\\.dose: 1, route: 2, duration\\.dose: 1"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 3,
+      time.dose = 0, route = "extravascular",
+      duration.dose = c(0, 1)
+    ),
+    class = "pknca_error_auxcint_dose_length",
+    regexp = "time\\.dose: 1, route: 1, duration\\.dose: 2"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 3,
+      time.dose = numeric(0), route = c("extravascular", "intravascular"),
+      duration.dose = 0
+    ),
+    class = "pknca_error_auxcint_dose_length",
+    regexp = "time\\.dose: 0, route: 2, duration\\.dose: 1"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 3,
+      time.dose = c(0, 12), route = character(0), duration.dose = 0
+    ),
+    class = "pknca_error_auxcint_dose_length",
+    regexp = "time\\.dose: 2, route: 0, duration\\.dose: 1"
+  )
+  expect_error(
+    pk.calc.aumcint.last(
+      conc = conc, time = time, start = 0, end = 3,
+      time.dose = 0, route = "extravascular", duration.dose = numeric(0)
+    ),
+    class = "pknca_error_auxcint_dose_length",
+    regexp = "time\\.dose: 1, route: 1, duration\\.dose: 0"
+  )
+})

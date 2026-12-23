@@ -1416,3 +1416,44 @@ test_that("superposition() signals classed errors for invalid numeric arguments"
   )
 })
 
+test_that("superposition() recycles scalar dose.amount and checks length mismatches", {
+  res_scalar <- superposition(
+    conc = c(0, 4, 2, 1), time = c(0, 1, 2, 4),
+    dose.input = 10, tau = 24, dose.times = c(0, 12),
+    dose.amount = 20, n.tau = 1, lambda.z = log(2) / 2,
+    clast.pred = 1, tlast = 4
+  )
+  res_vec <- superposition(
+    conc = c(0, 4, 2, 1), time = c(0, 1, 2, 4),
+    dose.input = 10, tau = 24, dose.times = c(0, 12),
+    dose.amount = c(20, 20), n.tau = 1, lambda.z = log(2) / 2,
+    clast.pred = 1, tlast = 4
+  )
+  expect_equal(res_scalar, res_vec)
+
+  expect_error(
+    superposition(
+      conc = c(0, 2), time = c(0, 1), dose.input = 1,
+      tau = 24, dose.times = 0, dose.amount = c(1, 2)
+    ),
+    class = "pknca_error_superposition_dose_amount_length",
+    regexp = "dose\\.times: 1, dose\\.amount: 2"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 2), time = c(0, 1), dose.input = 1,
+      tau = 24, dose.times = c(0, 12), dose.amount = c(1, 2, 3)
+    ),
+    class = "pknca_error_superposition_dose_amount_length",
+    regexp = "dose\\.times: 2, dose\\.amount: 3"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 2), time = c(0, 1), dose.input = 1,
+      tau = 24, dose.times = c(0, 12), dose.amount = numeric(0)
+    ),
+    class = "pknca_error_superposition_dose_amount_length",
+    regexp = "dose\\.times: 2, dose\\.amount: 0"
+  )
+})
+

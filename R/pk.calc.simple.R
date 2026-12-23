@@ -659,20 +659,22 @@ register_simple_family("f")
 #'   A bolus (`duration.dose = 0`) contributes its dose time.  The result is a
 #'   single value per interval.
 #'
-#' @param auc the AUC from 0 to infinity or 0 to tau
-#' @param aumc the AUMC from 0 to infinity or 0 to tau
+#' @param auc the AUC from 0 to infinity or 0 to tau (length 1)
+#' @param aumc the AUMC from 0 to infinity or 0 to tau (length 1)
 #' @param duration.dose The duration of the dose (usually an infusion duration
 #'   for an IV infusion).  May be a vector with one value per dose in the
-#'   interval.
+#'   interval, or a single value recycled to the number of doses.
 #' @param dose The dose amount(s) in the interval, used to weight the mean input
-#'   time when there is more than one dose.  It is required when
-#'   `duration.dose` has more than one value; with a single dose it does not
-#'   affect the result.
+#'   time when there is more than one dose.  It is required when there is more
+#'   than one dose (a single value is recycled to the number of doses); with a
+#'   single dose it does not affect the result.
 #' @param time.dose The time(s) of the dose(s) relative to the start of the
 #'   interval (the same origin as `aumc`).  When missing, the dose is assumed to
-#'   be at the interval start (time 0).
-#' @returns the numeric value of the mean residence time.  A result of length one that is `NA` because of missing or unusable data
-#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
+#'   be at the interval start (time 0).  When given, its length sets the number
+#'   of doses and is not recycled.
+#' @returns the numeric value of the mean residence time (a single value per
+#'   call).  A result of length one that is `NA` because of missing or unusable
+#'   data has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @family Mean residence time
 #' @export
 pk.calc.mrt <- function(auc, aumc) {
@@ -685,16 +687,25 @@ pknca_concept(pk.calc.mrt) <- "mrt"
 #' @describeIn pk.calc.mrt MRT for an IV infusion or IV bolus
 #' @export
 pk.calc.mrt.iv <- function(auc, aumc, duration.dose, dose = NULL, time.dose = NULL) {
+  if (length(auc) != 1L || length(aumc) != 1L) {
+    rlang::abort(
+      sprintf(
+        "MRT must be a single value per interval (auc: %d, aumc: %d).",
+        length(auc), length(aumc)
+      ),
+      class = "pknca_error_mrt_not_scalar"
+    )
+  }
   mit <- pk_mean_input_time(dose, time.dose, duration.dose)
   ret <- aumc/auc - as.numeric(mit)
   # A missing AUC carries its own reason from its calculation
   ret[is.na(auc)] <- NA_real_
   ret <- na_with_reason(ret, mask = !is.na(auc) & is.na(mit), reason = attr(mit, "exclude"))
-  ret <- na_with_reason(ret, mask = !is.na(auc) & auc <= 0, reason = "AUC is zero or negative")
-  if (length(ret) != 1) {
-    rlang::abort("MRT must be a single value per interval (auc and aumc must each be one value)", class = "pknca_error_mrt_not_scalar")
-  }
-  ret
+  na_with_reason(
+    ret,
+    mask = !is.na(auc) & auc <= 0,
+    reason = "AUC is zero or negative"
+  )
 }
 
 # The mean input time (MIT) of all of the doses in an interval.
@@ -705,33 +716,73 @@ pk.calc.mrt.iv <- function(auc, aumc, duration.dose, dose = NULL, time.dose = NU
 # (`duration.dose = 0`) contributes its dose time.
 #
 # @param dose The dose amounts (used as weights; not required for a single dose).
-#   One value per dose, the same length as `duration.dose`.
+#   Length 1 (recycled) or one value per dose.
 # @param time.dose The dose times relative to the interval start (pk.nca() has
 #   already subtracted the interval start, so do not subtract it again).  One
-#   value per dose, the same length as `duration.dose`.  `NULL` means that the
-#   dose(s) are at the interval start.
-# @param duration.dose The dose durations
+#   value per dose (not recycled).  `NULL` means that the dose(s) are at the
+#   interval start.
+# @param duration.dose The dose durations; length 1 (recycled) or one value per
+#   dose.
+# @param call Calling environment for length errors.
 # @returns A scalar mean input time, `NA_real_` when it cannot be determined
 #   (with the reason in its "exclude" attribute)
 # @noRd
-pk_mean_input_time <- function(dose = NULL, time.dose = NULL, duration.dose) {
+pk_mean_input_time <- function(dose = NULL,
+                               time.dose = NULL,
+                               duration.dose,
+                               call = rlang::caller_env()) {
   checkmate::assert_numeric(duration.dose, lower = 0, finite = TRUE)
+  if (!is.null(time.dose)) {
+    checkmate::assert_numeric(time.dose, finite = TRUE)
+  }
+  if (!is.null(dose)) {
+    checkmate::assert_numeric(dose, lower = 0, finite = TRUE)
+  }
+  recycle_args <- list(duration.dose = duration.dose)
+  scalar_args <- "duration.dose"
+  if (!is.null(time.dose)) {
+    recycle_args$time.dose <- time.dose
+  }
+  if (!is.null(dose)) {
+    recycle_args$dose <- dose
+    scalar_args <- c(scalar_args, "dose")
+  }
+  recycled <- do.call(
+    pknca_recycle,
+    c(
+      recycle_args,
+      list(
+        .scalar = scalar_args,
+        .message = paste(
+          "duration.dose and dose must each be length 1 or match the",
+          "number of doses."
+        ),
+        .class = "pknca_error_mrt_dose_length",
+        .call = call
+      )
+    )
+  )
+  duration.dose <- recycled$duration.dose
   n_dose <- length(duration.dose)
-  if (n_dose == 0) {
+  if (n_dose == 0L) {
     return(structure(NA_real_, exclude = "No dose in the interval"))
   }
-  if (is.null(time.dose)) {
-    time.dose <- rep(0, n_dose)
+  time.dose <-
+    if (is.null(time.dose)) rep(0, n_dose) else recycled$time.dose
+  if (is.null(dose)) {
+    # dose is only used as a weight, so it is required for more than one dose
+    checkmate::assert_numeric(
+      dose, len = n_dose, lower = 0, finite = TRUE, null.ok = n_dose == 1L
+    )
+  } else {
+    dose <- recycled$dose
   }
-  checkmate::assert_numeric(time.dose, len = n_dose, finite = TRUE)
-  # dose is only used as a weight, so it is only required for more than one dose
-  checkmate::assert_numeric(dose, len = n_dose, lower = 0, finite = TRUE, null.ok = n_dose == 1)
-  
+
   midpoint <- time.dose + duration.dose/2
   if (anyNA(midpoint)) {
     return(structure(NA_real_, exclude = "A dose time or duration is missing"))
   }
-  if (n_dose == 1) {
+  if (n_dose == 1L) {
     # The weight does not matter for a single dose
     return(as.numeric(midpoint))
   }
@@ -801,6 +852,30 @@ pknca_concept(pk.calc.mrt.md) <- "mrt"
 pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose,
                               dose = NULL, time.dose = NULL,
                               start = NULL, end = NULL) {
+  scalar_bad <-
+    length(auctau) != 1L ||
+    length(aumctau) != 1L ||
+    length(aucinf) != 1L ||
+    length(tau) != 1L ||
+    (!is.null(start) && length(start) != 1L) ||
+    (!is.null(end) && length(end) != 1L)
+  if (scalar_bad) {
+    lens <- c(
+      sprintf("auctau: %d", length(auctau)),
+      sprintf("aumctau: %d", length(aumctau)),
+      sprintf("aucinf: %d", length(aucinf)),
+      sprintf("tau: %d", length(tau)),
+      if (!is.null(start)) sprintf("start: %d", length(start)),
+      if (!is.null(end)) sprintf("end: %d", length(end))
+    )
+    rlang::abort(
+      sprintf(
+        "MRT must be a single value per interval (%s).",
+        paste(lens, collapse = ", ")
+      ),
+      class = "pknca_error_mrt.md_not_scalar"
+    )
+  }
   mit <- pk_mean_input_time(dose, time.dose, duration.dose)
   ret <- aumctau/auctau + tau*(aucinf-auctau)/auctau - as.numeric(mit)
   # A missing AUC carries its own reason from its calculation
@@ -821,11 +896,11 @@ pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose,
       )
   }
   ret <- na_with_reason(ret, mask = !is.na(auctau) & is.na(mit), reason = attr(mit, "exclude"))
-  ret <- na_with_reason(ret, mask = !is.na(auctau) & auctau <= 0, reason = "AUC is zero or negative")
-  if (length(ret) != 1) {
-    rlang::abort("MRT must be a single value per interval (auctau, aumctau, and aucinf must each be one value)", class = "pknca_error_mrt.md_not_scalar")
-  }
-  ret
+  na_with_reason(
+    ret,
+    mask = !is.na(auctau) & auctau <= 0,
+    reason = "AUC is zero or negative"
+  )
 }
 
 pknca_concept(pk.calc.mrt.md.iv) <- "mrt"
