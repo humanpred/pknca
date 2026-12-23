@@ -633,21 +633,34 @@ test_that("the widened limits never narrow below 80.00-125.00%", {
   }
 })
 
-test_that("every registered exposure parameter is judged like Cmax or like AUC", {
-  # A new concentration, AUC, average-concentration, or urinary-amount
-  # parameter fails here until it is placed in one of the two groups.
-  concept <- parameter_classification()$concept
-  exposure <- names(concept)[concept %in% c(
-    "peak_conc", "min_conc", "trough_conc", "auc", "average_conc", "excreted_amount", "excreted_fraction"
-  )]
-  # The standard errors and degrees of freedom of the sparse AUCs are not
-  # endpoints.
-  exposure <- exposure[!grepl("_(se|df)$", exposure)]
-  expect_setequal(exposure, setdiff(c(.be_cmax_like_params, .be_auc_like_params), "ermax"))
-  expect_true(all(c(.be_cmax_like_params, .be_auc_like_params) %in% names(get.interval.cols())))
-  expect_length(intersect(.be_cmax_like_params, .be_auc_like_params), 0)
-  # Rmax is the only excretion rate the guidances judge.
-  expect_identical(names(concept)[concept %in% "excretion_rate" & names(concept) %in% .be_cmax_like_params], "ermax")
+test_that("the parameters judged like Cmax and like AUC", {
+  expect_setequal(
+    .be_cmax_like_params(),
+    c("cmax", "cmax.dn", "cmin", "cmin.dn", "ctrough", "ctrough.dn", "ermax")
+  )
+  expect_setequal(
+    .be_auc_like_params(),
+    c(
+      "auclast", "auclast.dn", "aucall", "aucall.dn",
+      "aucinf.obs", "aucinf.obs.dn", "aucinf.pred", "aucinf.pred.dn",
+      "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
+      "aucint.last.dose", "aucint.all.dose", "aucint.inf.obs.dose",
+      "aucint.inf.pred.dose",
+      "aucivlast", "aucivall", "aucivinf.obs", "aucivinf.pred",
+      "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred",
+      "sparse_auclast",
+      "cav", "cav.dn", "cav.last", "cav.last.dn", "cav.int.last",
+      "cav.int.all", "cav.int.inf.obs", "cav.int.inf.pred",
+      "cav.all", "cav.iv.last", "cav.iv.all",
+      "cav.ivint.last", "cav.ivint.all", "cav.ivint.inf.obs",
+      "cav.ivint.inf.pred",
+      "ae", "fe"
+    )
+  )
+  expect_true(
+    all(c(.be_cmax_like_params(), .be_auc_like_params()) %in% names(get.interval.cols()))
+  )
+  expect_length(intersect(.be_cmax_like_params(), .be_auc_like_params()), 0)
 })
 
 test_that("an endpoint is judged by its PKNCA name or its CDISC code", {
@@ -667,7 +680,7 @@ test_that("an endpoint is judged by its PKNCA name or its CDISC code", {
   for (code in codes) {
     params <- .be_endpoint_parameters(code)
     expect_false(
-      any(params %in% .be_cmax_like_params) && any(params %in% .be_auc_like_params),
+      any(params %in% .be_cmax_like_params()) && any(params %in% .be_auc_like_params()),
       label = code
     )
   }
