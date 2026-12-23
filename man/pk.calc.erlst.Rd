@@ -19,7 +19,8 @@ pk.calc.erlst(conc, volume, time, duration.conc, check = TRUE)
 }
 \value{
 The last measurable (positive) excretion rate, or \code{NA} if not
-available
+available.  \code{conc}, \code{volume}, \code{time}, and \code{duration.conc} must all be the
+same length (scalars are not recycled).
 }
 \description{
 Calculate the last measurable excretion rate

@@ -18,7 +18,9 @@ pk.calc.ertlst(conc, volume, time, duration.conc, check = TRUE)
 \item{check}{Should the concentration and time data be checked?}
 }
 \value{
-The midpoint collection time of the last measurable excretion rate, or NA/0 if not available
+The midpoint collection time of the last measurable excretion rate,
+or NA/0 if not available.  \code{conc}, \code{volume}, \code{time}, and \code{duration.conc}
+must all be the same length (scalars are not recycled).
 }
 \description{
 Calculate the midpoint collection time of the last measurable excretion rate

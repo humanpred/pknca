@@ -14,7 +14,8 @@ pk.calc.ae(conc, volume, check = TRUE)
 \item{check}{Should the concentration and volume data be checked?}
 }
 \value{
-The amount excreted during the interval
+The amount excreted during the interval.  \code{conc} and \code{volume} must
+be the same length (scalars are not recycled).
 }
 \description{
 Calculate amount excreted (typically in urine or feces)

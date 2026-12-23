@@ -3,8 +3,11 @@
 #' @param parameter Parameter to dose normalize
 #' @param dose Dose in units compatible with `parameter`
 #' @details Direct calls are vectorized over `parameter` and `dose`
-#'   (`parameter / dose`).  When called through [pk.nca()], `dose` is the total
-#'   dose in the interval (`totdose`, the sum of all doses in the interval).
+#'   (`parameter / dose`).  `dose` must be length 1 or the same length as
+#'   `parameter` (`parameter` is not recycled); an empty `parameter` with
+#'   scalar or empty `dose` gives an empty result.  When called through
+#'   [pk.nca()], `dose` is the total dose in the interval (`totdose`, the sum
+#'   of all doses in the interval).
 #' @returns A number for the dose-normalized parameter.  A missing or zero
 #'   `dose` gives `NA`; a result of length one has the reason (`"Dose is
 #'   missing"` or `"Dose is zero"`) in its `"exclude"` attribute, which
@@ -13,6 +16,15 @@
 #' pk.calc.dn(90, 10)
 #' @export
 pk.calc.dn <- function(parameter, dose) {
+  args <- pknca_recycle(
+    parameter = parameter,
+    dose = dose,
+    .scalar = "dose",
+    .message = "dose must be length 1 or the same length as parameter.",
+    .class = "pknca_error_dn_length"
+  )
+  parameter <- args$parameter
+  dose <- args$dose
   # A missing parameter carries its own reason from its calculation
   ret <- na_with_reason(
     parameter / dose,

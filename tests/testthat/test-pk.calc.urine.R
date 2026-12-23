@@ -38,18 +38,109 @@ test_that("pk.calc.ae", {
     pk.calc.ae(conc = c(NA, NA, 1, 1), volume = c(NA, 1, NA, 1)),
     structure(NA_real_, exclude = "1 of 4 concentrations and volumes are missing; 1 of 4 concentrations are missing; 1 of 4 volumes are missing; At least one concentration associated with a collection volume was missing")
   )
+  # Single point
+  expect_equal(pk.calc.ae(conc = 3, volume = 10), 30)
+
+  # Length mismatches (including scalar volume) error without warning
+  expect_no_warning(
+    expect_error(
+      pk.calc.ae(conc = c(1, 2), volume = 10),
+      class = "pknca_error_ae_length",
+      regexp = "conc and volume must be the same length \\(conc: 2, volume: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ae(conc = 1, volume = c(10, 20)),
+      class = "pknca_error_ae_length",
+      regexp = "conc and volume must be the same length \\(conc: 1, volume: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ae(conc = c(1, 2), volume = c(10, 20, 30)),
+      class = "pknca_error_ae_length",
+      regexp = "conc and volume must be the same length \\(conc: 2, volume: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ae(conc = c(1, 2), volume = c(10, 20, 30, 40)),
+      class = "pknca_error_ae_length",
+      regexp = "conc and volume must be the same length \\(conc: 2, volume: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ae(conc = numeric(0), volume = 10),
+      class = "pknca_error_ae_length",
+      regexp = "conc and volume must be the same length \\(conc: 0, volume: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.ae(conc = 1, volume = numeric(0)),
+      class = "pknca_error_ae_length",
+      regexp = "conc and volume must be the same length \\(conc: 1, volume: 0\\)\\."
+    )
+  )
 })
 
 test_that("pk.calc.clr", {
-  expect_equal(pk.calc.clr(ae=1, auc=10),
+  expect_equal(pk.calc.clr(ae = 1, auc = 10),
                0.1,
-               info="CLr is calculated correctly with both scalars")
-  expect_equal(pk.calc.clr(ae=c(1, 2), auc=10),
+               info = "CLr is calculated correctly with both scalars")
+  expect_equal(pk.calc.clr(ae = c(1, 2), auc = 10),
                0.3,
-               info="CLr is calculated correctly with a vector Ae and a scalar AUC")
-  expect_equal(pk.calc.clr(ae=c(1, 2), auc=c(1, 10)),
-               c(3, 0.3),
-               info="CLr is calculated correctly with both vectors (but that is not the likely calculation method)")
+               info = "CLr sums ae when auc has length 1")
+  expect_equal(pk.calc.clr(ae = c(1, 2), auc = c(1, 10)),
+               c(1, 0.2),
+               info = "CLr divides element-wise without summing when auc has length > 1")
+  expect_identical(pk.calc.clr(ae = numeric(0), auc = numeric(0)), numeric(0))
+
+  # Length mismatches error before arithmetic without summing or recycling
+  expect_no_warning(
+    expect_error(
+      pk.calc.clr(ae = 1, auc = c(1, 10)),
+      class = "pknca_error_clr_length",
+      regexp = "ae and auc must be the same length unless auc has length 1 \\(ae: 1, auc: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.clr(ae = c(1, 2), auc = c(1, 2, 3)),
+      class = "pknca_error_clr_length",
+      regexp = "ae and auc must be the same length unless auc has length 1 \\(ae: 2, auc: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.clr(ae = c(1, 2), auc = c(1, 2, 3, 4)),
+      class = "pknca_error_clr_length",
+      regexp = "ae and auc must be the same length unless auc has length 1 \\(ae: 2, auc: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.clr(ae = numeric(0), auc = c(1, 10)),
+      class = "pknca_error_clr_length",
+      regexp = "ae and auc must be the same length unless auc has length 1 \\(ae: 0, auc: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.clr(ae = 1, auc = numeric(0)),
+      class = "pknca_error_clr_length",
+      regexp = "ae and auc must be the same length unless auc has length 1 \\(ae: 1, auc: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.clr(ae = c(1, 2), auc = numeric(0)),
+      class = "pknca_error_clr_length",
+      regexp = "ae and auc must be the same length unless auc has length 1 \\(ae: 2, auc: 0\\)\\."
+    )
+  )
 })
 
 test_that("pk.calc.clr() with a zero or negative AUC is NA with the reason", {
@@ -59,9 +150,9 @@ test_that("pk.calc.clr() with a zero or negative AUC is NA with the reason", {
   # Missing inputs are NA without this reason
   expect_equal(pk.calc.clr(ae = 10, auc = NA_real_), NA_real_)
   expect_equal(pk.calc.clr(ae = NA_real_, auc = 5), NA_real_)
-  # A longer result has no reason, which would also describe its other values
-  expect_equal(pk.calc.clr(ae = c(1, 2), auc = c(0, 10)), c(NA, 0.3))
-  expect_equal(pk.calc.clr(ae = c(1, 2), auc = c(-1, 10)), c(NA, 0.3))
+  # A longer result divides element-wise and has no reason attribute
+  expect_equal(pk.calc.clr(ae = c(1, 2), auc = c(0, 10)), c(NA_real_, 0.2))
+  expect_equal(pk.calc.clr(ae = c(1, 2), auc = c(-1, 10)), c(NA_real_, 0.2))
 })
 
 # Every registered renal clearance (those calculated by pk.calc.clr()) of a
@@ -131,8 +222,53 @@ test_that("pk.calc.fe excludes zero and missing doses and handles degenerate inp
   expect_equal(pk.calc.fe(NA_real_, 0), NA_real_)
   expect_equal(pk.calc.fe(NA_real_, NA_real_), NA_real_)
   expect_equal(pk.calc.fe(numeric(0), 0), NA_real_)
-  expect_equal(pk.calc.fe(10, numeric(0)), numeric(0))
-  expect_equal(pk.calc.fe(c(5, 5), c(0, 10)), c(NA_real_, 1))
+  expect_identical(pk.calc.fe(numeric(0), numeric(0)), numeric(0))
+  expect_equal(pk.calc.fe(c(5, 5), c(0, 10)), c(NA_real_, 0.5))
+  expect_equal(pk.calc.fe(c(2, 6), c(10, 20)), c(0.2, 0.3))
+
+  # Length mismatches error before arithmetic without summing or recycling
+  expect_no_warning(
+    expect_error(
+      pk.calc.fe(10, numeric(0)),
+      class = "pknca_error_fe_length",
+      regexp = "ae and dose must be the same length unless dose has length 1 \\(ae: 1, dose: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.fe(1, c(10, 20)),
+      class = "pknca_error_fe_length",
+      regexp = "ae and dose must be the same length unless dose has length 1 \\(ae: 1, dose: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.fe(c(1, 2), c(10, 20, 30)),
+      class = "pknca_error_fe_length",
+      regexp = "ae and dose must be the same length unless dose has length 1 \\(ae: 2, dose: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.fe(c(1, 2), c(10, 20, 30, 40)),
+      class = "pknca_error_fe_length",
+      regexp = "ae and dose must be the same length unless dose has length 1 \\(ae: 2, dose: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.fe(numeric(0), c(10, 20)),
+      class = "pknca_error_fe_length",
+      regexp = "ae and dose must be the same length unless dose has length 1 \\(ae: 0, dose: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.fe(c(1, 2), numeric(0)),
+      class = "pknca_error_fe_length",
+      regexp = "ae and dose must be the same length unless dose has length 1 \\(ae: 2, dose: 0\\)\\."
+    )
+  )
 })
 
 test_that("fe uses the total dose in a two-dose interval and excludes zero or missing doses in pk.nca", {
@@ -278,13 +414,41 @@ test_that("pk.calc.ertmax", {
   )
 })
 
-test_that("generate_missing_messages", {
+test_that("generate_missing_messages and urine missing helpers enforce equal lengths", {
   # Ensure that the deparse(substitute()) methods work
   conc <- NA_real_
   volume <- NA_real_
   expect_equal(
     as.character(PKNCA:::generate_missing_messages(conc, volume)),
     "All conc and volume are missing"
+  )
+  expect_no_warning(
+    expect_error(
+      PKNCA:::generate_missing_messages(c(1, NA), 1),
+      class = "pknca_error_urine_length",
+      regexp = "a and b must be the same length \\(a: 2, b: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      PKNCA:::urine_collection_amount_missing(c(1, NA), 1),
+      class = "pknca_error_urine_length",
+      regexp = "conc and volume must be the same length \\(conc: 2, volume: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      PKNCA:::urine_missing_messages(c(1, NA), c(1, 2, 3)),
+      class = "pknca_error_urine_length",
+      regexp = "conc and volume must be the same length \\(conc: 2, volume: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      PKNCA:::urine_rate_result(1, conc = c(1, NA), volume = 1, message_all = character()),
+      class = "pknca_error_urine_length",
+      regexp = "conc and volume must be the same length \\(conc: 2, volume: 1\\)\\."
+    )
   )
 })
 
@@ -320,10 +484,22 @@ test_that("pk.calc.erint has no answer for an interval ending at infinity", {
   )
 })
 
-test_that("pk.calc.erint gives NA for zero-length input", {
-  expect_equal(pk.calc.erint(numeric(), 0, 24), NA_real_)
-  expect_equal(pk.calc.erint(3000, numeric(), 24), NA_real_)
-  expect_equal(pk.calc.erint(3000, 0, numeric()), NA_real_)
+test_that("pk.calc.erint handles vector, recycled scalar, and empty inputs", {
+  expect_equal(pk.calc.erint(c(3000, 6000), 0, 24), c(125, 250))
+  expect_equal(pk.calc.erint(c(3000, 3000), c(0, 12), c(24, 24)), c(125, 250))
+  expect_equal(pk.calc.erint(c(3000, 3000), c(0, 12), 24), c(125, 250))
+  expect_equal(pk.calc.erint(c(3000, 3000), 0, c(12, 24)), c(250, 125))
+  res_inf_vec <- pk.calc.erint(c(3000, 6000), 0, c(24, Inf))
+  expect_equal(res_inf_vec, c(125, NA_real_))
+  expect_null(attr(res_inf_vec, "exclude"))
+  res_inf_scalar <- pk.calc.erint(c(3000, 6000), 0, Inf)
+  expect_identical(res_inf_scalar, c(NA_real_, NA_real_))
+  expect_null(attr(res_inf_scalar, "exclude"))
+
+  # Empty ae with scalar or empty start/end returns numeric(0)
+  expect_identical(pk.calc.erint(numeric(), 0, 24), numeric(0))
+  expect_identical(pk.calc.erint(numeric(), 0, Inf), numeric(0))
+  expect_identical(pk.calc.erint(numeric(), numeric(), numeric()), numeric(0))
 })
 
 test_that("pk.calc.erint propagates a missing amount", {
@@ -332,19 +508,7 @@ test_that("pk.calc.erint propagates a missing amount", {
   expect_equal(pk.calc.erint(ae = 3000, start = 0, end = NA_real_), NA_real_)
 })
 
-test_that("pk.calc.erint validates scalar numeric start and end with classed errors", {
-  expect_error(
-    pk.calc.erint(ae = 10, start = 0, end = c(1, 2)),
-    regexp = "Assertion on 'end' failed: Must have length 1.",
-    fixed = TRUE,
-    class = "pknca_error_interval_end_invalid"
-  )
-  expect_error(
-    pk.calc.erint(ae = 10, start = c(0, 1), end = 2),
-    regexp = "Assertion on 'start' failed: Must have length 1.",
-    fixed = TRUE,
-    class = "pknca_error_interval_start_invalid"
-  )
+test_that("pk.calc.erint validates numeric start/end and argument lengths with classed errors", {
   expect_error(
     pk.calc.erint(ae = 10, start = "0", end = 2),
     class = "pknca_error_interval_start_invalid"
@@ -352,6 +516,55 @@ test_that("pk.calc.erint validates scalar numeric start and end with classed err
   expect_error(
     pk.calc.erint(ae = 10, start = 0, end = "2"),
     class = "pknca_error_interval_end_invalid"
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.erint(ae = 10, start = 0, end = c(1, 2)),
+      class = "pknca_error_erint_length",
+      regexp = "start and end must each be length 1 or the same length as ae \\(ae: 1, start: 1, end: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.erint(ae = 10, start = c(0, 1), end = 2),
+      class = "pknca_error_erint_length",
+      regexp = "start and end must each be length 1 or the same length as ae \\(ae: 1, start: 2, end: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.erint(ae = c(10, 20), start = c(0, 1, 2), end = 24),
+      class = "pknca_error_erint_length",
+      regexp = "start and end must each be length 1 or the same length as ae \\(ae: 2, start: 3, end: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.erint(ae = c(10, 20), start = 0, end = c(1, 2, 3, 4)),
+      class = "pknca_error_erint_length",
+      regexp = "start and end must each be length 1 or the same length as ae \\(ae: 2, start: 1, end: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.erint(ae = 3000, start = numeric(), end = 24),
+      class = "pknca_error_erint_length",
+      regexp = "start and end must each be length 1 or the same length as ae \\(ae: 1, start: 0, end: 1\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.erint(ae = 3000, start = 0, end = numeric()),
+      class = "pknca_error_erint_length",
+      regexp = "start and end must each be length 1 or the same length as ae \\(ae: 1, start: 1, end: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.erint(ae = numeric(), start = c(0, 12), end = 24),
+      class = "pknca_error_erint_length",
+      regexp = "start and end must each be length 1 or the same length as ae \\(ae: 0, start: 2, end: 1\\)\\."
+    )
   )
 })
 
@@ -461,6 +674,94 @@ test_that("every excretion rate is NA when a collection with a volume has no con
     pk.calc.ermax(conc = c(40, NA, 10), volume = c(1, NA, 3), time = c(0, 2, 4), duration.conc = c(2, 2, 2)),
     structure(20, exclude = "1 of 3 concentrations and volumes are missing")
   )
+})
+
+test_that("urine excretion-rate functions require equal lengths and handle degenerate inputs", {
+  # Single point gives exact values
+  expect_equal(pk.calc.ertlst(2, 10, 0, 4), 2)
+  expect_equal(pk.calc.ermax(2, 10, 0, 4), 5)
+  expect_equal(pk.calc.ertmax(2, 10, 0, 4), 2)
+  expect_equal(pk.calc.erlst(2, 10, 0, 4), 5)
+
+  # All-empty inputs return NA_real_ consistently across all four functions
+  expected_empty <- pk.calc.ermax(numeric(), numeric(), numeric(), numeric())
+  expect_identical(as.numeric(expected_empty), NA_real_)
+  expect_equal(pk.calc.ertlst(numeric(), numeric(), numeric(), numeric()), expected_empty)
+  expect_equal(pk.calc.ertmax(numeric(), numeric(), numeric(), numeric()), expected_empty)
+  expect_equal(pk.calc.erlst(numeric(), numeric(), numeric(), numeric()), expected_empty)
+
+  funs <- list(
+    ertlst = list(fn = pk.calc.ertlst, cls = "pknca_error_ertlst_length"),
+    ermax = list(fn = pk.calc.ermax, cls = "pknca_error_ermax_length"),
+    ertmax = list(fn = pk.calc.ertmax, cls = "pknca_error_ertmax_length"),
+    erlst = list(fn = pk.calc.erlst, cls = "pknca_error_erlst_length")
+  )
+  for (nm in names(funs)) {
+    fn <- funs[[nm]]$fn
+    cls <- funs[[nm]]$cls
+    # Scalar volume is not recycled
+    expect_no_warning(
+      expect_error(
+        fn(c(1, 2), 10, c(0, 4), c(4, 4)),
+        class = cls,
+        regexp = "\\(conc: 2, volume: 1, time: 2, duration\\.conc: 2\\)\\."
+      )
+    )
+    # Scalar duration.conc is not recycled
+    expect_no_warning(
+      expect_error(
+        fn(c(1, 2), c(10, 20), c(0, 4), 4),
+        class = cls,
+        regexp = "\\(conc: 2, volume: 2, time: 2, duration\\.conc: 1\\)\\."
+      )
+    )
+    # Scalar conc is not recycled
+    expect_no_warning(
+      expect_error(
+        fn(1, c(10, 20), c(0, 4), c(4, 4)),
+        class = cls,
+        regexp = "\\(conc: 1, volume: 2, time: 2, duration\\.conc: 2\\)\\."
+      )
+    )
+    # Scalar time is not recycled
+    expect_no_warning(
+      expect_error(
+        fn(c(1, 2), c(10, 20), 0, c(4, 4)),
+        class = cls,
+        regexp = "\\(conc: 2, volume: 2, time: 1, duration\\.conc: 2\\)\\."
+      )
+    )
+    # Mismatched vectors > 1 (non-multiple and multiple)
+    expect_no_warning(
+      expect_error(
+        fn(c(1, 2), c(10, 20, 30), c(0, 4), c(4, 4)),
+        class = cls,
+        regexp = "\\(conc: 2, volume: 3, time: 2, duration\\.conc: 2\\)\\."
+      )
+    )
+    expect_no_warning(
+      expect_error(
+        fn(c(1, 2), c(10, 20), c(0, 4, 8, 12), c(4, 4)),
+        class = cls,
+        regexp = "\\(conc: 2, volume: 2, time: 4, duration\\.conc: 2\\)\\."
+      )
+    )
+    # Empty paired with scalar or vector errors
+    expect_no_warning(
+      expect_error(
+        fn(numeric(), 10, numeric(), 4),
+        class = cls,
+        regexp = "\\(conc: 0, volume: 1, time: 0, duration\\.conc: 1\\)\\."
+      )
+    )
+    expect_no_warning(
+      expect_error(
+        fn(c(1, 2), numeric(), c(0, 4), c(4, 4)),
+        class = cls,
+        regexp = "\\(conc: 2, volume: 0, time: 2, duration\\.conc: 2\\)\\."
+      )
+    )
+  }
 })
 
 test_that("pk.nca calculates clr.* cleanly with two doses in target and reference intervals", {

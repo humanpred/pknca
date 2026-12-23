@@ -21,8 +21,11 @@ Determine dose normalized NCA parameter
 }
 \details{
 Direct calls are vectorized over \code{parameter} and \code{dose}
-(\code{parameter / dose}).  When called through \code{\link[=pk.nca]{pk.nca()}}, \code{dose} is the total
-dose in the interval (\code{totdose}, the sum of all doses in the interval).
+(\code{parameter / dose}).  \code{dose} must be length 1 or the same length as
+\code{parameter} (\code{parameter} is not recycled); an empty \code{parameter} with
+scalar or empty \code{dose} gives an empty result.  When called through
+\code{\link[=pk.nca]{pk.nca()}}, \code{dose} is the total dose in the interval (\code{totdose}, the sum
+of all doses in the interval).
 }
 \examples{
 pk.calc.dn(90, 10)

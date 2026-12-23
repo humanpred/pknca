@@ -54,6 +54,61 @@ test_that("pk.calc.dn excludes zero and missing doses and handles degenerate inp
   # Direct calls stay vectorized, with no exclude attribute when length > 1
   expect_equal(pk.calc.dn(c(1, 1), c(50, 50)), c(0.02, 0.02))
   expect_equal(pk.calc.dn(c(10, 20, 30), c(5, 0, NA_real_)), c(2, NA_real_, NA_real_))
+  # Scalar dose recycles to match parameter (including empty parameter)
+  expect_equal(pk.calc.dn(c(10, 20, 30), 5), c(2, 4, 6))
+  res_zero_dose <- pk.calc.dn(c(10, 20), 0)
+  expect_identical(res_zero_dose, c(NA_real_, NA_real_))
+  expect_null(attr(res_zero_dose, "exclude"))
+  res_na_dose <- pk.calc.dn(c(10, 20), NA_real_)
+  expect_identical(res_na_dose, c(NA_real_, NA_real_))
+  expect_null(attr(res_na_dose, "exclude"))
+  expect_identical(pk.calc.dn(numeric(0), 5), numeric(0))
+  expect_identical(pk.calc.dn(numeric(0), 0), numeric(0))
+  expect_identical(pk.calc.dn(numeric(0), NA_real_), numeric(0))
+
+  # Scalar parameter is never recycled and mismatched lengths error without warning
+  expect_no_warning(
+    expect_error(
+      pk.calc.dn(10, c(5, 10)),
+      class = "pknca_error_dn_length",
+      regexp = "dose must be length 1 or the same length as parameter \\(parameter: 1, dose: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.dn(c(10, 20), c(5, 10, 20)),
+      class = "pknca_error_dn_length",
+      regexp = "dose must be length 1 or the same length as parameter \\(parameter: 2, dose: 3\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.dn(c(10, 20), c(5, 10, 20, 40)),
+      class = "pknca_error_dn_length",
+      regexp = "dose must be length 1 or the same length as parameter \\(parameter: 2, dose: 4\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.dn(10, numeric(0)),
+      class = "pknca_error_dn_length",
+      regexp = "dose must be length 1 or the same length as parameter \\(parameter: 1, dose: 0\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.dn(numeric(0), c(5, 10)),
+      class = "pknca_error_dn_length",
+      regexp = "dose must be length 1 or the same length as parameter \\(parameter: 0, dose: 2\\)\\."
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      pk.calc.dn(c(10, 20), numeric(0)),
+      class = "pknca_error_dn_length",
+      regexp = "dose must be length 1 or the same length as parameter \\(parameter: 2, dose: 0\\)\\."
+    )
+  )
 })
 
 test_that("pk.nca divides auclast.dn and cmax.dn by the total dose in a two-dose interval", {

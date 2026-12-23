@@ -14,7 +14,12 @@ pk.calc.erint(ae, start, end)
 \item{end}{The end time of the interval}
 }
 \value{
-The excretion rate during the interval
+The excretion rate during the interval.  \code{start} and \code{end} must
+each be numeric and of length 1 or the same length as \code{ae} (\code{ae} is not
+recycled); an empty \code{ae} with scalar or empty \code{start} and \code{end} gives an
+empty result.  An interval ending at infinity gives \code{NA}; a result of
+length one has the reason in its \code{"exclude"} attribute, which \code{\link[=pk.nca]{pk.nca()}}
+reports.
 }
 \description{
 Calculate the excretion rate over the interval

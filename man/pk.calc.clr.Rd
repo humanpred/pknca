@@ -21,7 +21,11 @@ reports.
 Calculate renal clearance
 }
 \details{
-clr is \code{sum(ae)/auc}.
+When \code{auc} has length 1, \code{ae} is summed across collections so
+\code{clr} is \code{sum(ae) / auc} (returning \code{NA_real_} if \code{ae} is empty).
+Otherwise \code{ae} and \code{auc} must have the same length (scalars are not
+recycled and \code{ae} is not summed), and \code{ae / auc} is computed element-wise;
+an empty pair gives an empty result.
 
 The units for the \code{ae} and \code{auc} should match such that \code{ae/auc} has
 units of volume/time.

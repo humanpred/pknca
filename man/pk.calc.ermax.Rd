@@ -18,7 +18,9 @@ pk.calc.ermax(conc, volume, time, duration.conc, check = TRUE)
 \item{check}{Should the concentration data be checked?}
 }
 \value{
-The maximum excretion rate, or NA if not available
+The maximum excretion rate, or NA if not available.  \code{conc},
+\code{volume}, \code{time}, and \code{duration.conc} must all be the same length (scalars
+are not recycled).
 }
 \description{
 Calculate the maximum excretion rate

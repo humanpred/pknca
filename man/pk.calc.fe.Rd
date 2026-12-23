@@ -20,8 +20,12 @@ The fraction of dose excreted.  A missing or zero \code{dose} gives
 Calculate fraction excreted (typically in urine or feces)
 }
 \details{
-\code{fe} is \code{sum(ae) / dose}.  The units for \code{ae} and \code{dose} should be
-the same so that \code{ae / dose} is a unitless fraction.  When called through
+When \code{dose} has length 1, \code{ae} is summed across collections so \code{fe}
+is \code{sum(ae) / dose} (returning \code{NA_real_} if \code{ae} is empty).  Otherwise
+\code{ae} and \code{dose} must have the same length (scalars are not recycled and
+\code{ae} is not summed), and \code{ae / dose} is computed element-wise; an empty
+pair gives an empty result.  The units for \code{ae} and \code{dose} should be the
+same so that \code{ae / dose} is a unitless fraction.  When called through
 \code{\link[=pk.nca]{pk.nca()}}, \code{dose} is the total dose in the interval (\code{totdose}, the sum
 of all doses in the interval).
 }

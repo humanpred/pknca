@@ -28,23 +28,33 @@ add.interval.col("volpk",
 #' @inheritParams assert_conc_time
 #' @param volume The volume (or mass) of the sample
 #' @param check Should the concentration and volume data be checked?
-#' @return The amount excreted during the interval
+#' @return The amount excreted during the interval.  `conc` and `volume` must
+#'   be the same length (scalars are not recycled).
 #' @details The units for the concentration and volume should match such that
 #'   `sum(conc*volume)` has units of mass or moles.
 #' @seealso [pk.calc.clr()], [pk.calc.fe()]
 #' @family Urine/Excretion parameters
 #' @export
-pk.calc.ae <- function(conc, volume, check=TRUE) {
+pk.calc.ae <- function(conc, volume, check = TRUE) {
+  args <- pknca_recycle(
+    conc = conc,
+    volume = volume,
+    .scalar = character(),
+    .message = "conc and volume must be the same length.",
+    .class = "pknca_error_ae_length"
+  )
+  conc <- args$conc
+  volume <- args$volume
   # Generate combined missing-data messages for conc/volume using helper
   message_all <- urine_missing_messages(conc = conc, volume = volume)
 
   ret <-
-    if (length(conc) == 0 || length(volume) == 0) {
+    if (length(conc) == 0L) {
       NA_real_
     } else {
       sum(conc * volume)
     }
-  if (length(message_all) != 0) {
+  if (length(message_all) != 0L) {
     message <- paste(message_all, collapse = "; ")
     ret <- structure(ret, exclude = message)
   }
@@ -65,7 +75,11 @@ add.interval.col("ae",
 
 #' Calculate renal clearance
 #'
-#' @details clr is `sum(ae)/auc`.
+#' @details When `auc` has length 1, `ae` is summed across collections so
+#'   `clr` is `sum(ae) / auc` (returning `NA_real_` if `ae` is empty).
+#'   Otherwise `ae` and `auc` must have the same length (scalars are not
+#'   recycled and `ae` is not summed), and `ae / auc` is computed element-wise;
+#'   an empty pair gives an empty result.
 #'
 #' @param ae The amount excreted in urine (as a numeric scalar or vector)
 #' @param auc The area under the curve (as a numeric scalar or vector)
@@ -79,11 +93,30 @@ add.interval.col("ae",
 #' @family Urine/Excretion parameters
 #' @export
 pk.calc.clr <- function(ae, auc) {
-  if (length(ae) == 0) {
-    return(NA_real_)
+  if (length(auc) == 1L) {
+    if (length(ae) == 0L) {
+      return(NA_real_)
+    }
+    ae <- sum(ae)
+  } else {
+    args <- pknca_recycle(
+      ae = ae,
+      auc = auc,
+      .scalar = character(),
+      .message = paste(
+        "ae and auc must be the same length unless auc has length 1."
+      ),
+      .class = "pknca_error_clr_length"
+    )
+    ae <- args$ae
+    auc <- args$auc
   }
-  ret <- sum(ae)/auc
-  na_with_reason(ret, mask = !is.na(auc) & auc <= 0, reason = "AUC is zero or negative")
+  ret <- ae / auc
+  na_with_reason(
+    ret,
+    mask = !is.na(auc) & auc <= 0,
+    reason = "AUC is zero or negative"
+  )
 }
 
 pknca_concept(pk.calc.clr) <- "renal_clearance"
@@ -195,8 +228,12 @@ add.interval.col("clr.inf.pred", historical_names = "clr.pred",
 
 #' Calculate fraction excreted (typically in urine or feces)
 #'
-#' @details `fe` is `sum(ae) / dose`.  The units for `ae` and `dose` should be
-#'   the same so that `ae / dose` is a unitless fraction.  When called through
+#' @details When `dose` has length 1, `ae` is summed across collections so `fe`
+#'   is `sum(ae) / dose` (returning `NA_real_` if `ae` is empty).  Otherwise
+#'   `ae` and `dose` must have the same length (scalars are not recycled and
+#'   `ae` is not summed), and `ae / dose` is computed element-wise; an empty
+#'   pair gives an empty result.  The units for `ae` and `dose` should be the
+#'   same so that `ae / dose` is a unitless fraction.  When called through
 #'   [pk.nca()], `dose` is the total dose in the interval (`totdose`, the sum
 #'   of all doses in the interval).
 #'
@@ -209,10 +246,25 @@ add.interval.col("clr.inf.pred", historical_names = "clr.pred",
 #' @family Urine/Excretion parameters
 #' @export
 pk.calc.fe <- function(ae, dose) {
-  if (length(ae) == 0) {
-    return(NA_real_)
+  if (length(dose) == 1L) {
+    if (length(ae) == 0L) {
+      return(NA_real_)
+    }
+    ae <- sum(ae)
+  } else {
+    args <- pknca_recycle(
+      ae = ae,
+      dose = dose,
+      .scalar = character(),
+      .message = paste(
+        "ae and dose must be the same length unless dose has length 1."
+      ),
+      .class = "pknca_error_fe_length"
+    )
+    ae <- args$ae
+    dose <- args$dose
   }
-  pk.calc.dn(parameter = sum(ae), dose = dose)
+  pk.calc.dn(parameter = ae, dose = dose)
 }
 
 pknca_concept(pk.calc.fe) <- "excreted_fraction"
@@ -236,10 +288,27 @@ add.interval.col("fe",
 #' @param time The starting time of the collection interval
 #' @param duration.conc The duration of the collection interval
 #' @param check Should the concentration and time data be checked?
-#' @return The midpoint collection time of the last measurable excretion rate, or NA/0 if not available
+#' @return The midpoint collection time of the last measurable excretion rate,
+#'   or NA/0 if not available.  `conc`, `volume`, `time`, and `duration.conc`
+#'   must all be the same length (scalars are not recycled).
 #' @family Urine/Excretion parameters
 #' @export
 pk.calc.ertlst <- function(conc, volume, time, duration.conc, check = TRUE) {
+  args <- pknca_recycle(
+    conc = conc,
+    volume = volume,
+    time = time,
+    duration.conc = duration.conc,
+    .scalar = character(),
+    .message = paste(
+      "conc, volume, time, and duration.conc must be the same length."
+    ),
+    .class = "pknca_error_ertlst_length"
+  )
+  conc <- args$conc
+  volume <- args$volume
+  time <- args$time
+  duration.conc <- args$duration.conc
 
   # Generate messages about missing concentrations/volumes
   message_all <- urine_missing_messages(conc = conc, volume = volume)
@@ -278,22 +347,39 @@ add.interval.col("ertlst",
 #' @param time The starting time of the collection interval
 #' @param duration.conc The duration of the collection interval
 #' @param check Should the concentration data be checked?
-#' @return The maximum excretion rate, or NA if not available
+#' @return The maximum excretion rate, or NA if not available.  `conc`,
+#'   `volume`, `time`, and `duration.conc` must all be the same length (scalars
+#'   are not recycled).
 #' @family Urine/Excretion parameters
 #' @export
 pk.calc.ermax <- function(conc, volume, time, duration.conc, check = TRUE) {
+  args <- pknca_recycle(
+    conc = conc,
+    volume = volume,
+    time = time,
+    duration.conc = duration.conc,
+    .scalar = character(),
+    .message = paste(
+      "conc, volume, time, and duration.conc must be the same length."
+    ),
+    .class = "pknca_error_ermax_length"
+  )
+  conc <- args$conc
+  volume <- args$volume
+  time <- args$time
+  duration.conc <- args$duration.conc
 
   # Generate messages about missing concentrations/volumes
   message_all <- urine_missing_messages(conc = conc, volume = volume)
 
-  if (length(conc) == 0 || all(is.na(conc))) {
+  if (length(conc) == 0L || all(is.na(conc))) {
     ret <- NA_real_
   } else {
     er <- conc * volume / duration.conc
     if (all(is.na(er))) {
       ret <- NA_real_
     } else {
-      ret <- max(er, na.rm=TRUE)
+      ret <- max(er, na.rm = TRUE)
     }
   }
 
@@ -321,16 +407,38 @@ add.interval.col("ermax",
 #' @inheritParams PKNCA.choose.option
 #' @param check Should the concentration and time data be checked?
 #' @param first.tmax If TRUE, return the first time of maximum excretion rate; otherwise, return the last
-#' @return The midpoint collection time of the maximum excretion rate, or NA if not available
+#' @return The midpoint collection time of the maximum excretion rate, or NA if
+#'   not available.  `conc`, `volume`, `time`, and `duration.conc` must all be
+#'   the same length (scalars are not recycled).
 #' @family Urine/Excretion parameters
 #' @export
-pk.calc.ertmax <- function(conc, volume, time, duration.conc, options = list(), check = TRUE, first.tmax = NULL) {
-  first.tmax <- PKNCA.choose.option(name="first.tmax", value=first.tmax, options=options)
+pk.calc.ertmax <- function(conc, volume, time, duration.conc,
+                           options = list(), check = TRUE,
+                           first.tmax = NULL) {
+  args <- pknca_recycle(
+    conc = conc,
+    volume = volume,
+    time = time,
+    duration.conc = duration.conc,
+    .scalar = character(),
+    .message = paste(
+      "conc, volume, time, and duration.conc must be the same length."
+    ),
+    .class = "pknca_error_ertmax_length"
+  )
+  conc <- args$conc
+  volume <- args$volume
+  time <- args$time
+  duration.conc <- args$duration.conc
+
+  first.tmax <- PKNCA.choose.option(
+    name = "first.tmax", value = first.tmax, options = options
+  )
 
   # Generate messages about missing concentrations/volumes
   message_all <- urine_missing_messages(conc = conc, volume = volume)
 
-  if (length(conc) == 0 || all(conc %in% c(NA, 0))) {
+  if (length(conc) == 0L || all(conc %in% c(NA, 0))) {
     ret <- NA_real_
   } else {
     er <- conc * volume / duration.conc
@@ -370,33 +478,42 @@ add.interval.col("ertmax",
 #'
 #' @param ae The amount excreted during the interval (see [pk.calc.ae()])
 #' @inheritParams assert_intervaltime_single
-#' @returns The excretion rate during the interval
+#' @returns The excretion rate during the interval.  `start` and `end` must
+#'   each be numeric and of length 1 or the same length as `ae` (`ae` is not
+#'   recycled); an empty `ae` with scalar or empty `start` and `end` gives an
+#'   empty result.  An interval ending at infinity gives `NA`; a result of
+#'   length one has the reason in its `"exclude"` attribute, which [pk.nca()]
+#'   reports.
 #' @seealso [pk.calc.ae()], [pk.calc.ermax()]
 #' @family Urine/Excretion parameters
 #' @export
 pk.calc.erint <- function(ae, start, end) {
-  if (length(ae) == 0 || length(start) == 0 || length(end) == 0) {
-    return(NA_real_)
-  }
   abort_check(
-    checkmate::check_number(start, na.ok = TRUE, finite = FALSE),
+    checkmate::check_numeric(start, any.missing = TRUE),
     .var.name = "start",
     class = "pknca_error_interval_start_invalid"
   )
   abort_check(
-    checkmate::check_number(end, na.ok = TRUE, finite = FALSE),
+    checkmate::check_numeric(end, any.missing = TRUE),
     .var.name = "end",
     class = "pknca_error_interval_end_invalid"
   )
-  if (is.infinite(end)) {
-    return(
-      structure(
-        NA_real_,
-        exclude = "Excretion rate is not defined for an interval ending at infinity"
-      )
-    )
-  }
-  ae / (end - start)
+  args <- pknca_recycle(
+    ae = ae,
+    start = start,
+    end = end,
+    .scalar = c("start", "end"),
+    .message = paste(
+      "start and end must each be length 1 or the same length as ae."
+    ),
+    .class = "pknca_error_erint_length"
+  )
+  ret <- args$ae / (args$end - args$start)
+  na_with_reason(
+    ret,
+    mask = is.infinite(args$end),
+    reason = "Excretion rate is not defined for an interval ending at infinity"
+  )
 }
 
 pknca_concept(pk.calc.erint) <- "excretion_rate"
@@ -420,18 +537,34 @@ add.interval.col("erint",
 #'
 #' @inheritParams pk.calc.ermax
 #' @returns The last measurable (positive) excretion rate, or `NA` if not
-#'   available
+#'   available.  `conc`, `volume`, `time`, and `duration.conc` must all be the
+#'   same length (scalars are not recycled).
 #' @seealso [pk.calc.ertlst()], [pk.calc.ermax()]
 #' @family Urine/Excretion parameters
 #' @export
 pk.calc.erlst <- function(conc, volume, time, duration.conc, check = TRUE) {
+  args <- pknca_recycle(
+    conc = conc,
+    volume = volume,
+    time = time,
+    duration.conc = duration.conc,
+    .scalar = character(),
+    .message = paste(
+      "conc, volume, time, and duration.conc must be the same length."
+    ),
+    .class = "pknca_error_erlst_length"
+  )
+  conc <- args$conc
+  volume <- args$volume
+  time <- args$time
+  duration.conc <- args$duration.conc
 
   # Generate messages about missing concentrations/volumes
   message_all <- urine_missing_messages(conc = conc, volume = volume)
 
   er <- conc * volume / duration.conc
 
-  if (length(er) == 0 || all(is.na(er))) {
+  if (length(er) == 0L || all(is.na(er))) {
     ret <- NA_real_
   } else {
     mask_measurable <- !is.na(er) & er != 0
@@ -482,9 +615,17 @@ PKNCA.set.summary(
 generate_missing_messages <- function(a, b,
                                       name_a = deparse(substitute(a)),
                                       name_b = deparse(substitute(b))) {
-
-  mask_a <- is.na(a)
-  mask_b <- is.na(b)
+  force(name_a)
+  force(name_b)
+  args <- pknca_recycle(
+    a = a,
+    b = b,
+    .scalar = character(),
+    .message = "a and b must be the same length.",
+    .class = "pknca_error_urine_length"
+  )
+  mask_a <- is.na(args$a)
+  mask_b <- is.na(args$b)
 
   mask_both <- mask_a & mask_b
   mask_a_only <- mask_a & !mask_both
@@ -518,7 +659,14 @@ generate_missing_messages <- function(a, b,
 # Whether a collection has a volume but no concentration, so that its amount
 # is unknown
 urine_collection_amount_missing <- function(conc, volume) {
-  any(is.na(conc) & !is.na(volume))
+  args <- pknca_recycle(
+    conc = conc,
+    volume = volume,
+    .scalar = character(),
+    .message = "conc and volume must be the same length.",
+    .class = "pknca_error_urine_length"
+  )
+  any(is.na(args$conc) & !is.na(args$volume))
 }
 
 # The missing-data messages of a collection's concentrations and volumes (see
@@ -526,9 +674,25 @@ urine_collection_amount_missing <- function(conc, volume) {
 # but its concentration is missing:  the amount in that collection is
 # unknown, and this reason says so
 urine_missing_messages <- function(conc, volume) {
-  ret <- generate_missing_messages(conc, volume, name_a = "concentrations", name_b = "volumes")
-  if (urine_collection_amount_missing(conc = conc, volume = volume)) {
-    ret <- c(ret, "At least one concentration associated with a collection volume was missing")
+  args <- pknca_recycle(
+    conc = conc,
+    volume = volume,
+    .scalar = character(),
+    .message = "conc and volume must be the same length.",
+    .class = "pknca_error_urine_length"
+  )
+  ret <- generate_missing_messages(
+    args$conc, args$volume,
+    name_a = "concentrations", name_b = "volumes"
+  )
+  if (urine_collection_amount_missing(conc = args$conc, volume = args$volume)) {
+    ret <- c(
+      ret,
+      paste(
+        "At least one concentration associated with a collection volume was",
+        "missing"
+      )
+    )
   }
   ret
 }

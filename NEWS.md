@@ -25,6 +25,24 @@ the dosing including dose amount and route.
     length-1 `dose1` and `dose2` to that length (including length 0 for empty
     `auc1` and `auc2`).
 
+* Dose-based and urine NCA functions no longer recycle calculated arguments in
+  direct calls and abort before arithmetic with classed length errors when
+  lengths do not match (`pk.nca()` passes matched inputs and is unaffected):
+  * `pk.calc.cl()` (`pknca_error_cl_length`), `pk.calc.clr()`
+    (`pknca_error_clr_length`), and `pk.calc.fe()` (`pknca_error_fe_length`)
+    sum `dose` (for `cl`) or `ae` (for `clr` and `fe`) only when `auc` (`cl`,
+    `clr`) or `dose` (`fe`) has length 1; otherwise both arguments must have
+    the same length and are divided element-wise with no sum and no scalar
+    recycling (in 0.12.1, `pk.calc.cl()` recycled scalar `dose`, and
+    `pk.calc.clr()` and `pk.calc.fe()` unconditionally summed `ae`, changing
+    vector-pair results for `clr` and `fe`).
+  * `pk.calc.cav()` (`pknca_error_cav_length`) and `pk.calc.dn()`
+    (`pknca_error_dn_length`) now require `start`/`end` (`cav`) and `dose`
+    (`dn`) to be length 1 or the same length as `auc`/`parameter`, and no
+    longer recycle scalar `auc`/`parameter` or mismatched vectors.
+  * `pk.calc.ae()` (`pknca_error_ae_length`) now requires `conc` and `volume`
+    to have the same length without scalar recycling.
+
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,
   `assert_intervals()`, `PKNCAdata()`, `set_intervals()`, and `pk.nca()`:
@@ -2146,13 +2164,17 @@ analysis that relied on the generated intervals:
 
 * New excretion rate parameters: `ermax` (maximum excretion rate), `ertmax`
   (collection midpoint of the maximum excretion rate), and `ertlst`
-  ("Midpoint of Interval of Last Nonzero ER") (#433).
+  ("Midpoint of Interval of Last Nonzero ER") (#433).  Direct calls require
+  `conc`, `volume`, `time`, and `duration.conc` to have the same length
+  without scalar recycling (`pknca_error_ermax_length`,
+  `pknca_error_ertmax_length`, `pknca_error_ertlst_length`).
 
 * Two excretion parameters were added:  `erint`, the excretion rate over the
   interval (the amount recovered divided by the interval duration), and
-  `erlst`, the last measurable excretion rate.  Both are standard CDISC
-  parameters (`ERINT` and `ERLST`) that PKNCA calculated internally but did
-  not report.
+  `erlst`, the last measurable excretion rate (`conc`, `volume`, `time`, and
+  `duration.conc` must have the same length without recycling;
+  `pknca_error_erlst_length`).  Both are standard CDISC parameters (`ERINT`
+  and `ERLST`) that PKNCA calculated internally but did not report.
 
 * New `tmin` parameter.
 
@@ -2407,10 +2429,11 @@ analysis that relied on the generated intervals:
     `pknca_error_interval_start_invalid`, `pknca_error_interval_end_invalid`,
     `pknca_error_numeric_between`, `pknca_error_invalid_param_name`, and
     `pknca_error_invalid_unit`.
-  - `pk.calc.erint()` now errors for a vector `start` as well as `end`,
-    validating scalar `start` and `end` with
+  - `pk.calc.erint()` validates numeric `start` and `end` with
     `pknca_error_interval_start_invalid` and
-    `pknca_error_interval_end_invalid`.
+    `pknca_error_interval_end_invalid`, and requires `start` and `end` to be
+    length 1 or the same length as `ae` (`pknca_error_erint_length`),
+    matching `pk.calc.cav()`.
   - `superposition()` signals `pknca_warning_superposition_zero_conc` when
     zero concentrations remain at steady state and classed
     `pknca_error_superposition_*_invalid` errors for invalid `n.tau`,

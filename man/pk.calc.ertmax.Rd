@@ -31,7 +31,9 @@ pk.calc.ertmax(
 \item{first.tmax}{If TRUE, return the first time of maximum excretion rate; otherwise, return the last}
 }
 \value{
-The midpoint collection time of the maximum excretion rate, or NA if not available
+The midpoint collection time of the maximum excretion rate, or NA if
+not available.  \code{conc}, \code{volume}, \code{time}, and \code{duration.conc} must all be
+the same length (scalars are not recycled).
 }
 \description{
 Calculate the midpoint collection time of the maximum excretion rate

@@ -538,30 +538,49 @@ register_simple_family("kel")
 #' @param dose the dose administered
 #' @param auc The area under the concentration-time curve.
 #' @returns the numeric value of the total (CL) or observed oral clearance
-#'   (CL/F).  A result of length one that is `NA` because of missing or unusable data
-#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
-#' @details If `dose` is the same length as the other inputs, then the output
-#'   will be the same length as all of the inputs; the function assumes that you
-#'   are calculating for multiple intervals simultaneously.  If the inputs other
-#'   than `dose` are scalars and `dose` is a vector, then the function assumes
-#'   multiple doses were given in a single interval, and the sum of the `dose`s
-#'   will be used for the calculation.
+#'   (CL/F).  A result of length one that is `NA` because of missing or unusable
+#'   data has the reason in its "exclude" attribute, which [pk.nca()] reports.
+#' @details If `auc` has length 1, the function assumes all values of `dose`
+#'   were given in a single interval and uses `sum(dose)` (returning `NA` with
+#'   an `"exclude"` reason if `dose` is empty).  Otherwise `dose` and `auc` must
+#'   have the same length (scalars are not recycled and `dose` is not summed);
+#'   an empty pair gives an empty result.
 #' @references Gabrielsson J, Weiner D. "Section 2.5.1 Derivation of clearance."
 #'   Pharmacokinetic & Pharmacodynamic Data Analysis: Concepts and Applications,
 #'   4th Edition.  Stockholm, Sweden: Swedish Pharmaceutical Press, 2000. 86-7.
 #' @family Clearance and volume parameters
 #' @export
 pk.calc.cl <- function(dose, auc) {
-  # sum() of nothing is 0, which would be a wrong answer, not a missing one
-  if (length(dose) == 0) {
-    return(structure(NA_real_, exclude = "No dose in the interval"))
-  }
-  if (length(auc) == 1) {
+  if (length(auc) == 1L) {
+    # sum() of nothing is 0, which would be a wrong answer, not a missing one
+    if (length(dose) == 0L) {
+      return(structure(NA_real_, exclude = "No dose in the interval"))
+    }
     dose <- sum(dose)
+  } else {
+    args <- pknca_recycle(
+      dose = dose,
+      auc = auc,
+      .scalar = character(),
+      .message = paste(
+        "dose and auc must be the same length unless auc has length 1."
+      ),
+      .class = "pknca_error_cl_length"
+    )
+    dose <- args$dose
+    auc <- args$auc
   }
-  ret <- dose/auc
-  ret <- na_with_reason(ret, mask = !is.na(auc) & is.na(dose), reason = "Dose is missing")
-  na_with_reason(ret, mask = !is.na(auc) & (auc <= 0), reason = "AUC is zero or negative")
+  ret <- dose / auc
+  ret <- na_with_reason(
+    ret,
+    mask = !is.na(auc) & is.na(dose),
+    reason = "Dose is missing"
+  )
+  na_with_reason(
+    ret,
+    mask = !is.na(auc) & (auc <= 0),
+    reason = "AUC is zero or negative"
+  )
 }
 
 pknca_concept(pk.calc.cl) <- "clearance"
@@ -869,14 +888,39 @@ register_simple_family("vss")
 #'
 #' @param auc The area under the curve during the interval
 #' @inheritParams assert_intervaltime_single
-#' @returns The Cav (average concentration during the interval).  A result of length one that is `NA` because of missing or unusable data
-#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
+#' @returns The Cav (average concentration during the interval).  `start` and
+#'   `end` must each be length 1 or the same length as `auc` (`auc` is not
+#'   recycled); an empty `auc` with scalar or empty `start` and `end` gives an
+#'   empty result.  A result of length one that is `NA` because of missing or
+#'   unusable data has the reason in its "exclude" attribute, which [pk.nca()]
+#'   reports.
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.cav <- function(auc, start, end) {
-  ret <- auc/(end-start)
-  ret <- na_with_reason(ret, mask = is.na(end) | is.na(start), reason = "The interval start or end is missing")
-  na_with_reason(ret, mask = !is.na(end) & !is.na(start) & end == start, reason = "The interval has zero duration")
+  args <- pknca_recycle(
+    auc = auc,
+    start = start,
+    end = end,
+    .scalar = c("start", "end"),
+    .message = paste(
+      "start and end must each be length 1 or the same length as auc."
+    ),
+    .class = "pknca_error_cav_length"
+  )
+  auc <- args$auc
+  start <- args$start
+  end <- args$end
+  ret <- auc / (end - start)
+  ret <- na_with_reason(
+    ret,
+    mask = is.na(end) | is.na(start),
+    reason = "The interval start or end is missing"
+  )
+  na_with_reason(
+    ret,
+    mask = !is.na(end) & !is.na(start) & end == start,
+    reason = "The interval has zero duration"
+  )
 }
 
 pknca_concept(pk.calc.cav) <- "average_conc"
