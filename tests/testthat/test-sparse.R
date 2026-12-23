@@ -895,13 +895,16 @@ test_that("requesting a deprecated sparse parameter warns with its replacement",
     class = "pknca_warning_deprecated_sparse_parameter"
   )
 
-  # Vz is the one replacement whose value changes, and the warning says so
+  # vz.sparse.last maps to vz.last with the same value, so there is no value-change note
   rlang::reset_warning_verbosity("pknca_deprecated_sparse_vz.sparse.last")
-  expect_warning(
-    PKNCAdata(o_conc_sparse, intervals = data.frame(start = 0, end = 4, vz.sparse.last = TRUE)),
-    regexp = "vz[.]sparse[.]last -> vz[.]last [(]which uses the lambda.z fitted on the mean profile",
-    class = "pknca_warning_deprecated_sparse_parameter"
-  )
+  vz_deprecation <-
+    tryCatch(
+      PKNCAdata(o_conc_sparse, intervals = data.frame(start = 0, end = 4, vz.sparse.last = TRUE)),
+      pknca_warning_deprecated_sparse_parameter = function(w) w
+    )
+  expect_s3_class(vz_deprecation, "pknca_warning_deprecated_sparse_parameter")
+  expect_match(conditionMessage(vz_deprecation), "vz.sparse.last -> vz.last", fixed = TRUE)
+  expect_false(grepl("1/MRT", conditionMessage(vz_deprecation), fixed = TRUE))
 
   # A dependency that the user did not name is not reported:  cl.sparse.last is
   # calculated from sparse_auclast, but the user wrote only the one column
@@ -921,7 +924,7 @@ test_that("requesting a deprecated sparse parameter warns with its replacement",
   )
 })
 
-test_that("the deprecated names still give the values they always have", {
+test_that("the deprecated sparse names give the same values as their unified replacements", {
   d_sparse <-
     data.frame(
       id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
@@ -947,17 +950,116 @@ test_that("the deprecated names still give the values they always have", {
   df_result <- as.data.frame(o_nca)
   value_of <- function(x) df_result$PPORRES[df_result$PPTESTCD %in% x]
 
-  # Every replacement but Vz gives the same number as the name it replaces
+  # Every deprecated sparse name matches its unified replacement
   expect_equal(value_of("auclast"), value_of("sparse_auclast"))
   expect_equal(value_of("aumclast"), value_of("sparse_aumclast"))
   expect_equal(value_of("cl.last"), value_of("cl.sparse.last"))
   expect_equal(value_of("mrt.last"), value_of("mrt.sparse.last"))
   expect_equal(value_of("kel.last"), value_of("kel.sparse.last"))
   expect_equal(value_of("vss.last"), value_of("vss.sparse.last"))
-  # vz.sparse.last is cl/(1/MRT), which makes it equal to Vss; vz.last divides
-  # by the lambda.z fitted on the mean profile, which these data cannot fit
-  expect_equal(value_of("vz.sparse.last"), value_of("vss.sparse.last"))
+  # Both vz.sparse.last and vz.last divide by the lambda.z fitted on the mean
+  # profile, which these data cannot fit (only two points after the peak)
+  expect_equal(value_of("vz.sparse.last"), NA_real_)
   expect_equal(value_of("vz.last"), NA_real_)
+})
+
+test_that("vz.sparse.last uses lambda.z from the mean profile, not 1/MRT", {
+  # Biexponential mean profile: rapid distribution over 0-2 h followed by an
+  # exact monoexponential terminal phase over 4-16 h with half-life = 4 h
+  # (lambda.z = log(2)/4), linear AUClast = 78.5, and linear AUMClast = 110.
+  times <- c(0, 1, 2, 4, 8, 12, 16)
+  mean_conc <- c(100, 10, 4, 2, 1, 0.5, 0.25)
+  d_sparse <-
+    data.frame(
+      id = seq_len(2L * length(times)),
+      time = rep(times, each = 2L),
+      conc = as.numeric(rbind(0.9 * mean_conc, 1.1 * mean_conc))
+    )
+  d_dose <- data.frame(id = unique(d_sparse$id), dose = 100, time = 0)
+  o_conc <- PKNCAconc(d_sparse, conc ~ time | id, sparse = TRUE)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, route = "intravascular")
+  d_intervals <-
+    data.frame(
+      start = 0, end = 16,
+      cl.sparse.last = TRUE,
+      kel.sparse.last = TRUE,
+      vss.sparse.last = TRUE,
+      vz.sparse.last = TRUE,
+      vz.last = TRUE,
+      lambda.z = TRUE
+    )
+  o_nca <-
+    without_sparse_auc_method_note(without_sparse_deprecation(
+      pk.nca(PKNCAdata(o_conc, o_dose, intervals = d_intervals))
+    ))
+  df_res <- as.data.frame(o_nca)
+  val <- stats::setNames(df_res$PPORRES, df_res$PPTESTCD)
+
+  expected_auclast <- 78.5
+  expected_aumclast <- 110
+  expected_cl <- 100 / expected_auclast
+  expected_lambda_z <- log(2) / 4
+  expected_vss <- expected_cl * (expected_aumclast / expected_auclast)
+  expected_vz <- expected_cl / expected_lambda_z
+
+  expect_equal(val[["cl.sparse.last"]], expected_cl, tolerance = 1e-12)
+  expect_equal(val[["lambda.z"]], expected_lambda_z, tolerance = 1e-12)
+  expect_equal(val[["vss.sparse.last"]], expected_vss, tolerance = 1e-12)
+  expect_equal(val[["vz.sparse.last"]], expected_vz, tolerance = 1e-12)
+  expect_equal(val[["vz.sparse.last"]], val[["vz.last"]], tolerance = 1e-12)
+  # On a biexponential profile, Vz (CL / lambda.z) differs from Vss (CL * MRT)
+  expect_gt(abs(val[["vz.sparse.last"]] - val[["vss.sparse.last"]]), 5)
+
+  # Half-life exclusions reach vz.sparse.last through its lambda.z dependency
+  expect_true("vz.sparse.last" %in% get.parameter.deps("half.life"))
+  expect_true("vz.sparse.last" %in% exclude_nca_halflife_affected_parameters())
+  # span.ratio is (16 - 4) / 4 = 3, so a threshold of 4 excludes half-life
+  # dependents including vz.sparse.last while leaving Vss and CL untouched
+  o_excl <- exclude(o_nca, FUN = exclude_nca_span.ratio(min.span.ratio = 4))
+  df_excl <- as.data.frame(o_excl)
+  excl_of <- stats::setNames(df_excl$exclude, df_excl$PPTESTCD)
+  expect_equal(excl_of[["vz.sparse.last"]], "span.ratio < 4")
+  expect_equal(excl_of[["vz.last"]], "span.ratio < 4")
+  expect_equal(excl_of[["vss.sparse.last"]], NA_character_)
+  expect_equal(excl_of[["cl.sparse.last"]], NA_character_)
+  expect_equal(excl_of[["kel.sparse.last"]], NA_character_)
+})
+
+test_that("vz.sparse.last handles degenerate sparse profiles", {
+  # Single time point: lambda.z cannot be estimated and its exclusion reaches vz.sparse.last
+  d_single <- data.frame(id = 1:2, time = c(0, 0), conc = c(9, 11))
+  d_dose_single <- data.frame(id = 1:2, dose = 100, time = 0)
+  expect_warning(
+    o_single <-
+      without_sparse_auc_method_note(without_sparse_deprecation(
+        pk.nca(PKNCAdata(
+          PKNCAconc(d_single, conc ~ time | id, sparse = TRUE),
+          PKNCAdose(d_dose_single, dose ~ time | id, route = "intravascular"),
+          intervals = data.frame(start = 0, end = 24, vz.sparse.last = TRUE)
+        ))
+      )),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  df_single <- as.data.frame(o_single)
+  expect_equal(df_single$PPORRES[df_single$PPTESTCD == "vz.sparse.last"], NA_real_)
+  expect_equal(
+    df_single$exclude[df_single$PPTESTCD == "vz.sparse.last"],
+    df_single$exclude[df_single$PPTESTCD == "lambda.z"]
+  )
+
+  # All-NA concentrations: nothing can be calculated, which is an error
+  d_na <- data.frame(id = 1:4, time = c(0, 0, 1, 1), conc = rep(NA_real_, 4))
+  d_dose_na <- data.frame(id = 1:4, dose = 100, time = 0)
+  expect_error(
+    without_sparse_auc_method_note(without_sparse_deprecation(
+      suppressWarnings(pk.nca(PKNCAdata(
+        PKNCAconc(d_na, conc ~ time | id, sparse = TRUE),
+        PKNCAdose(d_dose_na, dose ~ time | id, route = "intravascular"),
+        intervals = data.frame(start = 0, end = 24, vz.sparse.last = TRUE)
+      )))
+    )),
+    class = "pknca_error_no_results"
+  )
 })
 
 # ============================================================================

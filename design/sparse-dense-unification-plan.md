@@ -157,10 +157,10 @@ lifecycle deprecation:
 
 ### 6. Derived-parameter semantics change, mostly for the better
 
-- `vz.sparse.last` is today `cl.sparse.last / kel.sparse.last` with
-  `kel = 1/MRT`, which makes Vz numerically equal to Vss — the vignette itself
-  flags this as an artifact. Under unification, `vz.last` on sparse data would
-  use `lambda.z` fit on the mean profile (the standard toxicokinetic approach,
+- `vz.sparse.last` was `cl.sparse.last / kel.sparse.last` with
+  `kel = 1/MRT`, which made Vz numerically equal to Vss — the vignette itself
+  flagged this as an artifact. Under unification, `vz.last` (and
+  `vz.sparse.last`) on sparse data use `lambda.z` fit on the mean profile (the standard toxicokinetic approach,
   and what Phoenix does). Better, but the numbers change relative to the
   current sparse outputs; validation comparisons must be re-run and the change
   called out.
@@ -249,9 +249,11 @@ Suggested phases (each a separate release-sized unit):
    a classed warning raised where interval requests are validated, not by
    `lifecycle`: they are interval-specification columns, not functions, so
    there is no call for `lifecycle` to attach itself to, and no translation
-   happens -- the old names keep calculating and keep their own values until
-   they are removed. And only `vz.last` changes value; `kel.last` is `1/MRT`
-   like the rest of PKNCA's `kel` family, so it matches `kel.sparse.last`.
+   happens -- the old names keep calculating until they are removed, and each
+   gives the value of its replacement. `vz.last` and `vz.sparse.last` both
+   divide the clearance by the `lambda.z` fitted on the mean profile, and
+   `kel.last` is `1/MRT` like the rest of PKNCA's `kel` family, so it matches
+   `kel.sparse.last`.
    Retiring the `sparse` argument of `add.interval.col()` followed, once
    `FUN_sparse` made the flag derivable: a parameter is sparse-only exactly
    when it has a sparse estimator and no dense `FUN`.
@@ -260,10 +262,10 @@ Suggested phases (each a separate release-sized unit):
 
 Decision points settled before phase 2: the companion-name convention is the
 underscore suffix (`auclast_se`, `auclast_df`), matching the `sparse_auc_se`
-precedent rather than `auclast.se`. Still open for phase 3: whether the old
-names ever hard-error, and whether `vz.last`/`kel`-family on sparse data should
-use the mean-profile `lambda.z` (recommended) or preserve the current 1/MRT
-chain under a named-only parameter.
+precedent rather than `auclast.se`. Settled since: Vz on sparse data
+(`vz.last` and `vz.sparse.last`) uses the mean-profile `lambda.z`, and the
+`kel` family stays `1/MRT`. Still open for phase 3: whether the old names ever
+hard-error.
 
 ## Incidental finding (out of scope, fix independently)
 
