@@ -1504,10 +1504,10 @@ code over the sketches:
   (the plasma row of a specification that also has one) is an error naming
   `target_groups` as the way to exclude it, rather than being skipped.
 * **`secondary_legacy_resolvable()` expands `depends` first**
-  (`interval_expanded_params()`), because `pk.nca.interval()` does before its
-  argument-resolution ladder runs.  A target that arrives as another
-  parameter's dependency is calculated in the interval, so the finder must not
-  fire.
+  (`interval_requested_params(..., expand = TRUE)`), because `pk.nca.interval()`
+  does before its argument-resolution ladder runs.  A target that arrives as
+  another parameter's dependency is calculated in the interval, so the finder
+  must not fire.
 * **A row's instance-level failures are reported together** rather than by the
   first one (section 5.3 step 7):  the distinct reasons are joined with `"; "`,
   because the actionable one ("add 'PCSPEC' to the intervals") is often not the
