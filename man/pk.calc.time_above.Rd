@@ -13,8 +13,8 @@ pk.calc.time_above(conc, time, conc_above, ..., options = list(), check = TRUE)
 
 \item{conc_above}{The concentration to be above}
 
-\item{...}{Extra arguments.  Currently, the only extra argument that is used
-is \code{method} as described in the details section.}
+\item{...}{Extra arguments.  Currently used extra arguments are \code{method},
+\code{conc.blq}, and \code{conc.na}.}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
@@ -25,12 +25,16 @@ is \code{method} as described in the details section.}
 the time above the given concentration
 }
 \description{
-Interpolation is performed aligning with \code{PKNCA.options("auc.method")}.
-Extrapolation outside of the measured times is not yet implemented.  The
-\code{method} may be changed by giving a named \code{method} argument, as well.
+Interpolation is performed aligning with \code{PKNCA.options("auc.method")}, and
+concentrations are cleaned with \code{\link[=clean.conc.blq]{clean.conc.blq()}} (honoring the \code{conc.blq}
+and \code{conc.na} options).  Extrapolation outside of the measured times is not
+yet implemented.  The \code{method}, \code{conc.blq}, and \code{conc.na} settings may also
+be passed directly via \code{...}.
 }
 \details{
-For \code{'lin up/log down'}, if \code{clast} is above \code{conc_above} and there are
-concentrations BLQ after that, linear down is used to extrapolate to the BLQ
-concentration (equivalent to AUCall).
+For \code{'lin up/log down'} and \code{'lin-log'}, if \code{clast} is above \code{conc_above}
+and there are concentrations BLQ after that, linear down is used to
+extrapolate to the BLQ concentration (equivalent to AUCall).  Logarithmic
+crossing interpolation is used only when both endpoints of a segment are
+strictly positive; otherwise linear interpolation is used.
 }

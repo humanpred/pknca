@@ -15,8 +15,8 @@ pk.calc.aucabove(conc, time, conc_above = NA_real_, ..., options = list())
 Must be finite (\code{Inf}/\code{-Inf} are not allowed); if \code{NA}, no AUC is
 calculated.}
 
-\item{...}{Extra arguments.  Currently, the only extra argument that is used
-is \code{method} as described in the details section.}
+\item{...}{Passed to \code{\link[=pk.calc.auxc]{pk.calc.auxc()}}, such as \code{interval}, \code{method}, and
+\code{conc.blq}}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
