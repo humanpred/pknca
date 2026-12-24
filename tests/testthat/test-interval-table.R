@@ -1020,6 +1020,21 @@ test_that("only repeated-dose parameters not built on an interval AUC are exempt
   )
 })
 
+test_that("pknca_auc_roots() matches the literal AUC and AUMC root list in order", {
+  expected <- c(
+    "auclast", "aucall", "aucinf.obs", "aucinf.pred",
+    "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
+    "aucivlast", "aucivall", "aucivinf.obs", "aucivinf.pred",
+    "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred",
+    "aumclast", "aumcall", "aumcinf.obs", "aumcinf.pred",
+    "aumcint.last", "aumcint.all", "aumcint.inf.obs", "aumcint.inf.pred",
+    "aumcivlast", "aumcivall", "aumcivinf.obs", "aumcivinf.pred",
+    "aumcivint.last", "aumcivint.all", "aumcivint.inf.obs", "aumcivint.inf.pred"
+  )
+  expect_identical(pknca_auc_roots(), expected)
+  expect_false("sparse_auclast" %in% pknca_auc_roots())
+})
+
 test_that("the interval AUC roots are the AUCint and AUCivint roots and their AUMCs", {
   roots <- pknca_interval_auc_roots()
   expect_true(all(roots %in% pknca_auc_roots()))

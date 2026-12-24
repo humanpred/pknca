@@ -230,9 +230,23 @@ test_that("simple_param_registry table and helpers validate inputs and rebuild c
   empty_reg <- rebuilt[0, , drop = FALSE]
   expect_equal(register_simple_summaries(empty_reg), character(0))
 
-  # Unknown variant, family, and summary group signal classed errors
+  # Unknown and degenerate variants, family, and summary group signal classed errors
+  expect_identical(simple_auc_param("last"), "auclast")
+  expect_identical(simple_auc_param("sparse.last"), "sparse_auclast")
   expect_error(
     simple_auc_param("not_a_variant"),
+    class = "pknca_error_simple_registry_variant"
+  )
+  expect_error(
+    simple_auc_param(""),
+    class = "pknca_error_simple_registry_variant"
+  )
+  expect_error(
+    simple_auc_param(NA_character_),
+    class = "pknca_error_simple_registry_variant"
+  )
+  expect_error(
+    simple_auc_param(character(0)),
     class = "pknca_error_simple_registry_variant"
   )
   expect_error(

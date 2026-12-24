@@ -9,31 +9,43 @@
 # R/pk.calc.simple.R calls register_simple_family() in the existing
 # registration order after each calculation function is defined.
 
+# Variant-suffix to AUC parameter name table shared by simple_auc_param() and
+# pknca_auc_roots().
+simple_auc_param_map <- c(
+  last = "auclast",
+  all = "aucall",
+  inf.obs = "aucinf.obs",
+  inf.pred = "aucinf.pred",
+  int.last = "aucint.last",
+  int.all = "aucint.all",
+  int.inf.obs = "aucint.inf.obs",
+  int.inf.pred = "aucint.inf.pred",
+  iv.last = "aucivlast",
+  iv.all = "aucivall",
+  iv.inf.obs = "aucivinf.obs",
+  iv.inf.pred = "aucivinf.pred",
+  ivint.last = "aucivint.last",
+  ivint.all = "aucivint.all",
+  ivint.inf.obs = "aucivint.inf.obs",
+  ivint.inf.pred = "aucivint.inf.pred",
+  sparse.last = "sparse_auclast"
+)
+
 # Map a variant suffix to the AUC parameter it depends on.
 simple_auc_param <- function(variant) {
-  switch(
-    variant,
-    last = "auclast",
-    all = "aucall",
-    inf.obs = "aucinf.obs",
-    inf.pred = "aucinf.pred",
-    int.last = "aucint.last",
-    int.all = "aucint.all",
-    int.inf.obs = "aucint.inf.obs",
-    int.inf.pred = "aucint.inf.pred",
-    iv.last = "aucivlast",
-    iv.all = "aucivall",
-    iv.inf.obs = "aucivinf.obs",
-    iv.inf.pred = "aucivinf.pred",
-    ivint.last = "aucivint.last",
-    ivint.all = "aucivint.all",
-    ivint.inf.obs = "aucivint.inf.obs",
-    ivint.inf.pred = "aucivint.inf.pred",
-    sparse.last = "sparse_auclast",
-    rlang::abort(
-      sprintf("Unknown simple-parameter variant: '%s'", variant),
-      class = "pknca_error_simple_registry_variant"
-    )
+  if (
+    is.character(variant) &&
+      length(variant) == 1L &&
+      variant %in% names(simple_auc_param_map)
+  ) {
+    return(unname(simple_auc_param_map[[variant]]))
+  }
+  rlang::abort(
+    sprintf(
+      "Unknown simple-parameter variant: '%s'",
+      paste(variant, collapse = ", ")
+    ),
+    class = "pknca_error_simple_registry_variant"
   )
 }
 

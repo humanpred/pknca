@@ -71,12 +71,13 @@ auc_basis_families <- function(route = NULL) {
 # one of these is only offered when that one was chosen; a parameter downstream
 # of none of them is offered whatever the basis.
 pknca_auc_roots <- function() {
+  variants <- setdiff(names(simple_auc_param_map), "sparse.last")
   ret <-
-    c(
-      "auclast", "aucall", "aucinf.obs", "aucinf.pred",
-      "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
-      "aucivlast", "aucivall", "aucivinf.obs", "aucivinf.pred",
-      "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred"
+    vapply(
+      X = variants,
+      FUN = simple_auc_param,
+      FUN.VALUE = NA_character_,
+      USE.NAMES = FALSE
     )
   intersect(c(ret, sub("^auc", "aumc", ret)), names(get.interval.cols()))
 }
