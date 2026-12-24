@@ -76,7 +76,11 @@ join_unify_factor_keys <- function(x, y, by, join_fun, ...) {
 #'   original order
 #' @noRd
 join_rows_by_value <- function(x, y, by, join_fun) {
-  rowid_col <- paste0(max(names(x)), "X")
+  rowid_col <-
+    pknca_unique_names(
+      existing_names = c(names(x), names(y)),
+      new_names = ".pknca_rowid"
+    )[[1L]]
   tracking <- coerce_factor_join_keys(x, cols = by)
   tracking[[rowid_col]] <- seq_len(nrow(x))
   kept <- join_fun(tracking, coerce_factor_join_keys(y, cols = by), by = by)

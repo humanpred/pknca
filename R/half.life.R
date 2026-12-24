@@ -1566,7 +1566,7 @@ get_halflife_points.PKNCAresults <- function(object) {
   sparse <- is_sparse_pk(o_conc)
   # Insert a ROWID column into the underlying concentration table (data or
   # data_sparse) so that we can reconstruct the input row order at the end.
-  rowid_col <- paste0(max(names(conc_df)), "ROWID")
+  rowid_col <- pknca_unique_names(names(conc_df), ".pknca_rowid")[[1L]]
   object$data$conc[[getDataName(o_conc)]][[rowid_col]] <- seq_len(nrow(conc_df))
 
   # Find the concentrations and results that go together

@@ -249,8 +249,12 @@ filter_old_results_keep <- function(result_old_df, data, groups_changed) {
     return(keep_df)
   }
   new_groups <- unique(conc_new_df[, group_cols, drop = FALSE])
-  rowid_col <- paste0(max(names(keep_df)), "X")
   tracking <- keep_df[, group_cols, drop = FALSE]
+  rowid_col <-
+    pknca_unique_names(
+      existing_names = c(names(tracking), names(new_groups)),
+      new_names = ".pknca_rowid"
+    )[[1L]]
   tracking[[rowid_col]] <- seq_len(nrow(keep_df))
   matched <- pknca_join_keyed(
     x = tracking,
@@ -266,7 +270,8 @@ filter_changed_row_ids <- function(data, changed) {
   if (nrow(data) == 0L) {
     return(integer(0))
   }
-  rowid_col <- paste0(max(names(data)), "X")
+  existing_cols <- c(names(data), names(changed$conc), names(changed$dose))
+  rowid_col <- pknca_unique_names(existing_cols, ".pknca_rowid")[[1L]]
   tracking <- data
   tracking[[rowid_col]] <- seq_len(nrow(data))
   # Find rows that are of interest from concentration or dose

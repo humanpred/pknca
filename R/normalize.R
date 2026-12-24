@@ -105,7 +105,11 @@ matched_intervals <- function(intervals, rows) {
   if (length(join_cols) == 0L) {
     return(rep(TRUE, nrow(intervals)))
   }
-  idx_col <- utils::tail(make.unique(c(names(intervals), ".row_idx")), 1L)
+  idx_col <-
+    pknca_unique_names(
+      existing_names = c(names(intervals), names(rows)),
+      new_names = ".row_idx"
+    )[[1L]]
   tagged <- intervals[, join_cols, drop = FALSE]
   tagged[[idx_col]] <- seq_len(nrow(intervals))
   kept <- semi_join_by_value(
@@ -315,10 +319,14 @@ normalize.data.frame <- function(object, norm_table, parameters, suffix) {
   has_norm_unit <- "unit" %in% names(norm_table)
 
   if (length(norm_group_cols) > 0L) {
-    extra_names <- make.unique(c(names(df), "normalization", "unit"))
-    val_col <- extra_names[length(extra_names) - 1L]
-    unit_col <- extra_names[length(extra_names)]
     norm_join <- norm_table[, norm_group_cols, drop = FALSE]
+    extra_names <-
+      pknca_unique_names(
+        existing_names = c(names(df), names(norm_join)),
+        new_names = c("normalization", "unit")
+      )
+    val_col <- extra_names[[1L]]
+    unit_col <- extra_names[[2L]]
     norm_join[[val_col]] <- norm_table$normalization
     if (has_norm_unit) {
       norm_join[[unit_col]] <- norm_table$unit

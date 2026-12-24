@@ -319,7 +319,7 @@ get_summary_PKNCAresults_count_N <- function(data, result_group, subject_col, su
       ) %>%
       dplyr::ungroup()
     # Reorder the return value to be in the same order as the original groups
-    key_col <- paste0(max(names(ret)), "X")
+    key_col <- pknca_unique_names(names(ret), ".pknca_group_key")[[1L]]
     # This could fail if there are no groups.  But also, `summarize_n` should be
     # FALSE in that case.  So, it shouldn't be a problem.
     group_key <- do.call(paste, result_group)

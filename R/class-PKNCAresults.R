@@ -749,12 +749,11 @@ pknca_cdisc_governing_dose <- function(
   }
 
   # Pick internal column names that cannot collide with any key column
-  val_names <- utils::tail(
-    make.unique(
-      c(key_cols, ".has_dose", ".dose_time", ".dose_route", ".route_class")
-    ),
-    4L
-  )
+  val_names <-
+    pknca_unique_names(
+      existing_names = c(names(ret_keys), names(lookup)),
+      new_names = c(".has_dose", ".dose_time", ".dose_route", ".route_class")
+    )
   col_has_dose <- val_names[1L]
   col_time <- val_names[2L]
   col_route <- val_names[3L]
