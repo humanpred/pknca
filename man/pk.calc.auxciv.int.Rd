@@ -67,9 +67,9 @@ pk.calc.aumciv.int(
 \item{start, end}{The start and end of the interval}
 
 \item{time.dose, route, duration.dose}{The dose times, routes, and durations
-for the group (\code{route} and \code{duration.dose} default to an extravascular
-dose, as for \code{\link[=pk.calc.aucint]{pk.calc.aucint()}}, so a bolus must be given as
-\code{"intravascular"} with a duration of zero)}
+for the group (\code{route} and \code{duration.dose} default to \code{"extravascular"}
+and \code{0}, as for \code{\link[=pk.calc.aucint]{pk.calc.aucint()}}, and \code{NULL} gives those defaults; a
+bolus must be given as \code{"intravascular"} with a duration of zero)}
 
 \item{conc.measured, time.measured}{The concentrations and times of the
 group before imputation (the same as \code{conc} and \code{time} without it), to

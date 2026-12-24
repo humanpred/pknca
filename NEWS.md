@@ -2335,6 +2335,10 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.auciv.int()` and `pk.calc.aumciv.int()` treat a `NULL` `route` or
+  `duration.dose` as the default (`"extravascular"`, duration `0`) instead of
+  stopping with an error.
+
 * `pknca_units_table()` on a `PKNCAdata` object (via
   `select_minimal_grouping_cols()`) no longer collides unit tuples or grouping
   tuples containing underscores (such as `("a", "b_c")` and `("a_b", "c")`);
