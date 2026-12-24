@@ -229,9 +229,51 @@ test_that("pknca_units_auc builds AUC and AUMC unit strings", {
   expect_identical(pknca_units_auc(character(0), character(0)), character(0))
   expect_identical(pknca_units_auc(character(0), "hr"), character(0))
   expect_identical(pknca_units_auc("ng/mL", character(0)), character(0))
-  expect_error(pknca_units_auc(1, "hr"))
-  expect_error(pknca_units_auc("ng/mL", 1))
+  expect_identical(pknca_units_auc(numeric(0), "hr"), character(0))
+  expect_identical(pknca_units_auc(factor(), "hr"), character(0))
+  expect_identical(pknca_units_auc(NA, "hr"), NA_character_)
+  expect_identical(pknca_units_auc(factor(NA), "hr"), NA_character_)
+  expect_identical(pknca_units_auc(1, "hr"), "hr*1")
+  expect_identical(pknca_units_auc(1, "hr", moment = TRUE), "hr^2*1")
+  expect_identical(pknca_units_auc(factor("ng/mL"), "hr"), "hr*ng/mL")
+  expect_identical(
+    pknca_units_auc(factor("ng/mL"), "hr", moment = TRUE),
+    "hr^2*ng/mL"
+  )
+  # timeu is passed through pknca_units_add_paren(), which requires character
+  expect_error(pknca_units_auc("ng/mL", 1), regexp = "Assertion on 'unit'")
+  expect_error(
+    pknca_units_auc("ng/mL", factor("hr")),
+    regexp = "Assertion on 'unit'"
+  )
   expect_error(pknca_units_auc("ng/mL", "hr", moment = NA))
+})
+
+test_that("pknca_units_table accepts factor and numeric concu with character timeu", {
+  u_char <- pknca_units_table(concu = "ng/mL", timeu = "hr")
+  u_factor <- pknca_units_table(concu = factor("ng/mL"), timeu = "hr")
+  expect_identical(u_factor, u_char)
+  expect_identical(u_factor$PPORRESU[u_factor$PPTESTCD == "cmax"], "ng/mL")
+  expect_identical(
+    u_factor$PPORRESU[u_factor$PPTESTCD == "auclast"],
+    "hr*ng/mL"
+  )
+  expect_identical(
+    u_factor$PPORRESU[u_factor$PPTESTCD == "aumclast"],
+    "hr^2*ng/mL"
+  )
+  expect_identical(u_factor$PPORRESU[u_factor$PPTESTCD == "mr.cmax"], "g/g")
+  expect_identical(
+    u_factor$PPORRESU[u_factor$PPTESTCD == "mr.auclast"],
+    "g/g"
+  )
+
+  u_num <- pknca_units_table(concu = 1, timeu = "hr")
+  u_one <- pknca_units_table(concu = "1", timeu = "hr")
+  expect_identical(u_num, u_one)
+  expect_identical(u_num$PPORRESU[u_num$PPTESTCD == "cmax"], "1")
+  expect_identical(u_num$PPORRESU[u_num$PPTESTCD == "auclast"], "hr*1")
+  expect_identical(u_num$PPORRESU[u_num$PPTESTCD == "aumclast"], "hr^2*1")
 })
 
 test_that("pknca_units_table_single and pknca_units_table_quotient build rows", {

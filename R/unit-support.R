@@ -599,8 +599,6 @@ pknca_units_quotient <- function(numerator, denominator) {
 # One or more AUC (or AUMC when `moment = TRUE`) unit strings from
 # concentration and time units; any missing input gives NA_character_
 pknca_units_auc <- function(concu, timeu, moment = FALSE) {
-  checkmate::assert_character(concu)
-  checkmate::assert_character(timeu)
   checkmate::assert_flag(moment)
   if (length(concu) == 0L || length(timeu) == 0L) {
     return(character(0))
