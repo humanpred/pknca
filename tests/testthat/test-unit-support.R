@@ -205,6 +205,103 @@ test_that("pknca_units_quotient divides one unit by another", {
   expect_equal(pknca_units_quotient(character(0), character(0)), character(0))
 })
 
+test_that("pknca_units_auc builds AUC and AUMC unit strings", {
+  expect_identical(pknca_units_auc("ng/mL", "hr"), "hr*ng/mL")
+  expect_identical(pknca_units_auc("ng/mL", "hr", moment = TRUE), "hr^2*ng/mL")
+  expect_identical(pknca_units_auc("ng mL-1", "60 s"), "(60 s)*ng mL-1")
+  expect_identical(
+    pknca_units_auc("ng mL-1", "60 s", moment = TRUE),
+    "(60 s)^2*ng mL-1"
+  )
+  expect_identical(pknca_units_auc(NA_character_, "hr"), NA_character_)
+  expect_identical(pknca_units_auc("ng/mL", NA_character_), NA_character_)
+  expect_identical(
+    pknca_units_auc(NA_character_, "hr", moment = TRUE),
+    NA_character_
+  )
+  expect_identical(
+    pknca_units_auc(
+      c("ng/mL", NA_character_, "ug/L"),
+      c("hr", "min", NA_character_)
+    ),
+    c("hr*ng/mL", NA_character_, NA_character_)
+  )
+  expect_identical(pknca_units_auc(character(0), character(0)), character(0))
+  expect_identical(pknca_units_auc(character(0), "hr"), character(0))
+  expect_identical(pknca_units_auc("ng/mL", character(0)), character(0))
+  expect_error(pknca_units_auc(1, "hr"))
+  expect_error(pknca_units_auc("ng/mL", 1))
+  expect_error(pknca_units_auc("ng/mL", "hr", moment = NA))
+})
+
+test_that("pknca_units_table_single and pknca_units_table_quotient build rows", {
+  conc_params <- pknca_find_units_param("conc")
+  expect_identical(
+    pknca_units_table_single("ng/mL", "conc"),
+    data.frame(PPORRESU = "ng/mL", PPTESTCD = conc_params)
+  )
+  expected_conc_na <- data.frame(PPORRESU = NA_character_, PPTESTCD = conc_params)
+  expect_identical(pknca_units_table_single(unit_type = "conc"), expected_conc_na)
+  expect_identical(pknca_units_table_single(NULL, "conc"), expected_conc_na)
+  expect_identical(pknca_units_table_single(NA, "conc"), expected_conc_na)
+  expect_identical(
+    pknca_units_table_single(NA_character_, "conc"),
+    expected_conc_na
+  )
+  expect_error(
+    pknca_units_table_single(character(0), "conc"),
+    class = "pknca_error_units_zero_length"
+  )
+  expect_error(
+    pknca_units_table_single(c("ng/mL", "mg/L"), "conc"),
+    class = "pknca_error_units_multiple_provided"
+  )
+  expect_error(
+    pknca_units_table_single("ng/mL", "not_a_unit_type"),
+    class = "pknca_error_units_no_params_for_type"
+  )
+
+  rate_params <- pknca_find_units_param("amount_time")
+  expect_identical(
+    pknca_units_table_quotient("mg", "hr", "amount_time"),
+    data.frame(PPORRESU = "mg/hr", PPTESTCD = rate_params)
+  )
+  dn_params <- pknca_find_units_param("conc_dosenorm")
+  expect_identical(
+    pknca_units_table_quotient("ng/mL", "mg/kg", "conc_dosenorm"),
+    data.frame(PPORRESU = "(ng/mL)/(mg/kg)", PPTESTCD = dn_params)
+  )
+  expected_rate_na <- data.frame(PPORRESU = NA_character_, PPTESTCD = rate_params)
+  expect_identical(
+    pknca_units_table_quotient(denominator = "hr", unit_type = "amount_time"),
+    expected_rate_na
+  )
+  expect_identical(
+    pknca_units_table_quotient(numerator = "mg", unit_type = "amount_time"),
+    expected_rate_na
+  )
+  expect_identical(
+    pknca_units_table_quotient(NULL, "hr", "amount_time"),
+    expected_rate_na
+  )
+  expect_identical(
+    pknca_units_table_quotient("mg", NA, "amount_time"),
+    expected_rate_na
+  )
+  expect_error(
+    pknca_units_table_quotient(character(0), "hr", "amount_time"),
+    class = "pknca_error_units_zero_length"
+  )
+  expect_error(
+    pknca_units_table_quotient("mg", c("hr", "min"), "amount_time"),
+    class = "pknca_error_units_multiple_provided"
+  )
+  expect_error(
+    pknca_units_table_quotient("mg", "hr", "not_a_unit_type"),
+    class = "pknca_error_units_no_params_for_type"
+  )
+})
+
 test_that("pknca_units_table treats missing, NULL, and NA the same", {
   expect_equal(
     pknca_units_table(),

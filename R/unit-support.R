@@ -192,17 +192,27 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
   ret <-
     rbind(
       pknca_units_table_unitless(),
-      pknca_units_table_time(timeu=timeu),
-      pknca_units_table_conc(concu=concu),
-      pknca_units_table_amount(amountu=amountu),
-      pknca_units_table_amount_dose(amountu = amountu, doseu = doseu),
-      pknca_units_table_dose(doseu = doseu),
-      pknca_units_table_conc_dose(concu=concu, doseu=doseu),
-      pknca_units_table_conc_amount(concu = concu, amountu = amountu),
-      pknca_units_table_conc_time(concu=concu, timeu=timeu),
-      pknca_units_table_time_amount(timeu=timeu, amountu=amountu),
-      pknca_units_table_conc_time_dose(concu=concu, timeu=timeu, doseu=doseu),
-      pknca_units_table_conc_time_amount(concu=concu, timeu=timeu, amountu=amountu)
+      pknca_units_table_time(timeu = timeu),
+      pknca_units_table_single(concu, "conc"),
+      pknca_units_table_single(amountu, "amount"),
+      pknca_units_table_quotient(amountu, doseu, "amount_dose"),
+      pknca_units_table_single(doseu, "dose"),
+      pknca_units_table_conc_dose(concu = concu, doseu = doseu),
+      # A collected volume (such as `volpk`) is amount excreted over
+      # concentration, e.g. "ng/(ng/mL)" = "mL", rather than dose over conc
+      pknca_units_table_quotient(amountu, concu, "collected_volume"),
+      pknca_units_table_conc_time(concu = concu, timeu = timeu),
+      pknca_units_table_quotient(amountu, timeu, "amount_time"),
+      pknca_units_table_conc_time_dose(
+        concu = concu,
+        timeu = timeu,
+        doseu = doseu
+      ),
+      pknca_units_table_conc_time_amount(
+        concu = concu,
+        timeu = timeu,
+        amountu = amountu
+      )
     )
 
   conversions_user <- conversions
@@ -421,24 +431,18 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
           type = "left"
         )
       }
-    groups_units_tbl <-
-      dplyr::mutate(
-        groups_units_tbl,
-        dplyr::across(dplyr::everything(), as.character)
-      )
-    groups_units_tbl <- unique(groups_units_tbl)
-    all_unit_cols <- unname(internal_unit_cols)
   } else {
     # When no dose is present, dose-related parameters are excluded entirely
     doseu_col <- NULL
-    groups_units_tbl <-
-      dplyr::mutate(
-        d_concu,
-        dplyr::across(dplyr::everything(), as.character)
-      )
-    groups_units_tbl <- unique(groups_units_tbl)
-    all_unit_cols <- unname(internal_unit_cols)
+    groups_units_tbl <- d_concu
   }
+  groups_units_tbl <-
+    dplyr::mutate(
+      groups_units_tbl,
+      dplyr::across(dplyr::everything(), as.character)
+    )
+  groups_units_tbl <- unique(groups_units_tbl)
+  all_unit_cols <- unname(internal_unit_cols)
 
   # Check that at least for each concentration group units are uniform
   if (length(group_conc_cols) == 0) {
@@ -589,6 +593,21 @@ pknca_units_quotient <- function(numerator, denominator) {
     pknca_units_add_paren(denominator)
   )
   ret[is.na(numerator) | is.na(denominator)] <- NA_character_
+  ret
+}
+
+# One or more AUC (or AUMC when `moment = TRUE`) unit strings from
+# concentration and time units; any missing input gives NA_character_
+pknca_units_auc <- function(concu, timeu, moment = FALSE) {
+  checkmate::assert_character(concu)
+  checkmate::assert_character(timeu)
+  checkmate::assert_flag(moment)
+  if (length(concu) == 0L || length(timeu) == 0L) {
+    return(character(0))
+  }
+  fmt <- if (moment) "%s^2*%s" else "%s*%s"
+  ret <- sprintf(fmt, pknca_units_add_paren(timeu), concu)
+  ret[is.na(concu) | is.na(timeu)] <- NA_character_
   ret
 }
 
@@ -1103,24 +1122,32 @@ pknca_units_table_mr <- function(units) {
   units
 }
 
+pknca_units_table_single <- function(unit, unit_type) {
+  if (useless(unit)) {
+    unit <- NA_character_
+  }
+  data.frame(
+    PPORRESU = unit,
+    PPTESTCD = pknca_find_units_param(unit_type = unit_type)
+  )
+}
+
+pknca_units_table_quotient <- function(numerator, denominator, unit_type) {
+  unit <-
+    if (useless(numerator) || useless(denominator)) {
+      NA_character_
+    } else {
+      pknca_units_quotient(numerator, denominator)
+    }
+  pknca_units_table_single(unit, unit_type)
+}
+
 pknca_units_table_unitless <- function() {
   rbind(
-    data.frame(
-      PPORRESU="unitless",
-      PPTESTCD=pknca_find_units_param(unit_type="unitless")
-    ),
-    data.frame(
-      PPORRESU="fraction",
-      PPTESTCD=pknca_find_units_param(unit_type="fraction")
-    ),
-    data.frame(
-      PPORRESU="%",
-      PPTESTCD=pknca_find_units_param(unit_type="%")
-    ),
-    data.frame(
-      PPORRESU="count",
-      PPTESTCD=pknca_find_units_param(unit_type="count")
-    )
+    pknca_units_table_single("unitless", "unitless"),
+    pknca_units_table_single("fraction", "fraction"),
+    pknca_units_table_single("%", "%"),
+    pknca_units_table_single("count", "count")
   )
 }
 
@@ -1156,181 +1183,58 @@ useless <- function(x) {
 }
 
 pknca_units_table_time <- function(timeu) {
-  if (useless(timeu)) {
-    timeu <- NA_character_
-  }
-  inverse_timeu <- pknca_units_quotient("1", timeu)
   rbind(
-    data.frame(
-      PPORRESU=timeu,
-      PPTESTCD=pknca_find_units_param(unit_type="time")
-    ),
-    data.frame(
-      PPORRESU=inverse_timeu,
-      PPTESTCD=pknca_find_units_param(unit_type="inverse_time")
-    )
-  )
-}
-
-pknca_units_table_conc <- function(concu) {
-  if (useless(concu)) {
-    concu <- NA_character_
-  }
-  data.frame(
-    PPORRESU=concu,
-    PPTESTCD=pknca_find_units_param(unit_type="conc")
-  )
-}
-
-pknca_units_table_amount <- function(amountu) {
-  if (useless(amountu)) {
-    amountu <- NA_character_
-  }
-  data.frame(
-    PPORRESU=amountu,
-    PPTESTCD=pknca_find_units_param(unit_type="amount")
-  )
-}
-
-pknca_units_table_amount_dose <- function(amountu, doseu) {
-  if (useless(amountu) || useless(doseu)) {
-    amount_doseu <- NA_character_
-  } else {
-    amount_doseu <- pknca_units_quotient(amountu, doseu)
-  }
-  data.frame(
-    PPORRESU=amount_doseu,
-    PPTESTCD=pknca_find_units_param(unit_type="amount_dose")
-  )
-}
-
-pknca_units_table_dose <- function(doseu) {
-  if (useless(doseu)) {
-    doseu <- NA_character_
-  }
-  data.frame(
-    PPORRESU=doseu,
-    PPTESTCD=pknca_find_units_param(unit_type="dose")
+    pknca_units_table_single(timeu, "time"),
+    pknca_units_table_quotient("1", timeu, "inverse_time")
   )
 }
 
 pknca_units_table_conc_dose <- function(concu, doseu) {
-  if (useless(concu) || useless(doseu)) {
-    conc_dosenorm <- NA_character_
-    volume <- NA_character_
-  } else {
-    conc_dosenorm <- pknca_units_quotient(concu, doseu)
-    volume <- pknca_units_quotient(doseu, concu)
-  }
   rbind(
-    data.frame(
-      PPORRESU=conc_dosenorm,
-      PPTESTCD=pknca_find_units_param(unit_type="conc_dosenorm")
-    ),
-    data.frame(
-      # Volume units
-      PPORRESU=volume,
-      PPTESTCD=pknca_find_units_param(unit_type="volume")
-    )
-  )
-}
-
-# A collected volume (such as `volpk`) is the amount excreted over its
-# concentration, so it is in amount units per concentration unit (for example,
-# "ng/(ng/mL)", which is "mL").  The volume of distribution uses the dose units
-# instead.
-pknca_units_table_conc_amount <- function(concu, amountu) {
-  if (useless(concu) || useless(amountu)) {
-    collected_volume <- NA_character_
-  } else {
-    collected_volume <- pknca_units_quotient(amountu, concu)
-  }
-  data.frame(
-    PPORRESU = collected_volume,
-    PPTESTCD = pknca_find_units_param(unit_type = "collected_volume")
+    pknca_units_table_quotient(concu, doseu, "conc_dosenorm"),
+    pknca_units_table_quotient(doseu, concu, "volume")
   )
 }
 
 pknca_units_table_conc_time <- function(concu, timeu) {
   if (useless(concu) || useless(timeu)) {
-    auc <- NA_character_
-    aumc <- NA_character_
+    auc <- aumc <- NA_character_
   } else {
-    time_part <- pknca_units_add_paren(timeu)
-    auc <- sprintf("%s*%s", time_part, concu)
-    aumc <- sprintf("%s^2*%s", time_part, concu)
+    auc <- pknca_units_auc(concu = concu, timeu = timeu)
+    aumc <- pknca_units_auc(concu = concu, timeu = timeu, moment = TRUE)
   }
   rbind(
-    data.frame(
-      # AUC units
-      PPORRESU=auc,
-      PPTESTCD=pknca_find_units_param(unit_type="auc")
-    ),
-    data.frame(
-      # AUMC units
-      PPORRESU=aumc,
-      PPTESTCD=pknca_find_units_param(unit_type="aumc")
-    )
+    pknca_units_table_single(auc, "auc"),
+    pknca_units_table_single(aumc, "aumc")
   )
 }
 
 pknca_units_table_conc_time_dose <- function(concu, timeu, doseu) {
   if (useless(concu) || useless(timeu) || useless(doseu)) {
-    auc_dosenorm <-
-      aumc_dosenorm <-
-      clearance <-
-      NA_character_
+    auc_dosenorm <- aumc_dosenorm <- clearance <- NA_character_
   } else {
-    time_part <- pknca_units_add_paren(timeu)
-    auc_unit <- sprintf("%s*%s", time_part, concu)
-    aumc_unit <- sprintf("%s^2*%s", time_part, concu)
+    auc_unit <- pknca_units_auc(concu = concu, timeu = timeu)
+    aumc_unit <- pknca_units_auc(concu = concu, timeu = timeu, moment = TRUE)
     auc_dosenorm <- pknca_units_quotient(auc_unit, doseu)
     aumc_dosenorm <- pknca_units_quotient(aumc_unit, doseu)
     clearance <- pknca_units_quotient(doseu, auc_unit)
   }
   rbind(
-    data.frame(
-      # AUC units, dose-normalized
-      PPORRESU=auc_dosenorm,
-      PPTESTCD=pknca_find_units_param(unit_type="auc_dosenorm")
-    ),
-    data.frame(
-      # AUMC units, dose-normalized
-      PPORRESU=aumc_dosenorm,
-      PPTESTCD=pknca_find_units_param(unit_type="aumc_dosenorm")
-    ),
-    data.frame(
-      # Clearance units
-      PPORRESU=clearance,
-      PPTESTCD=pknca_find_units_param(unit_type="clearance")
-    )
+    pknca_units_table_single(auc_dosenorm, "auc_dosenorm"),
+    pknca_units_table_single(aumc_dosenorm, "aumc_dosenorm"),
+    pknca_units_table_single(clearance, "clearance")
   )
 }
 
 pknca_units_table_conc_time_amount <- function(concu, timeu, amountu) {
-  if (useless(concu) || useless(timeu) || useless(amountu)) {
-    renal_clearance <- NA_character_
-  } else {
-    auc_unit <- sprintf("%s*%s", pknca_units_add_paren(timeu), concu)
-    renal_clearance <- pknca_units_quotient(amountu, auc_unit)
-  }
-  data.frame(
-    # Renal clearance units
-    PPORRESU=renal_clearance,
-    PPTESTCD=pknca_find_units_param(unit_type="renal_clearance")
-  )
-}
-
-pknca_units_table_time_amount <- function(timeu, amountu) {
-  if (useless(timeu) || useless(amountu)) {
-    time_amount <- NA_character_
-  } else {
-    time_amount <- pknca_units_quotient(amountu, timeu)
-  }
-  data.frame(
-    PPORRESU = time_amount,
-    PPTESTCD = pknca_find_units_param(unit_type = "amount_time")
-  )
+  renal_clearance <-
+    if (useless(concu) || useless(timeu) || useless(amountu)) {
+      NA_character_
+    } else {
+      auc_unit <- pknca_units_auc(concu = concu, timeu = timeu)
+      pknca_units_quotient(amountu, auc_unit)
+    }
+  pknca_units_table_single(renal_clearance, "renal_clearance")
 }
 
 # The conventional reporting units of the volume and clearance families:  "L"
