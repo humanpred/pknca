@@ -259,10 +259,10 @@ test_that("choose.auc.intervals builds the single-dose interval from the builder
   expect_false(any(ret_bolus$aucpext.inf.obs))
   expect_false(any(ret_bolus$cl.inf.obs))
   expect_false(any(choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, route="extravascular")$c0))
-  # A sparse single dose imputes only a zero, which the sparse estimators accept
+  # A sparse single dose uses the same default imputation as dense
   expect_equal(
     unique(choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, sparse=TRUE)$impute),
-    "start_conc0"
+    "start_predose_conc0"
   )
 })
 
@@ -425,11 +425,15 @@ test_that("choose.auc.intervals agrees with pknca_interval_table for route = 'iv
     ignore_attr="row.names"
   )
   expect_equal(
-    ret_sp[ret_sp$start == 144 & ret_sp$end == 168, setdiff(names(ret_sp), "impute"), drop=FALSE],
+    ret_sp[ret_sp$start == 24 & ret_sp$end == 48, , drop=FALSE],
+    pknca_interval_table(24, 48, dosing="multiple", route="iv_bolus", sparse=TRUE),
+    ignore_attr="row.names"
+  )
+  expect_equal(
+    ret_sp[ret_sp$start == 144 & ret_sp$end == 168, , drop=FALSE],
     pknca_interval_table(144, 168, dosing="steady_state", route="iv_bolus", sparse=TRUE),
     ignore_attr="row.names"
   )
-  expect_true(all(is.na(ret_sp$impute[ret_sp$start == 144 & ret_sp$end == 168])))
 })
 
 test_that("choose.auc.intervals matches sample times within a tolerance", {
@@ -1279,31 +1283,24 @@ test_that("choose.auc.intervals handles a sparse design", {
   ret <- choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, sparse=TRUE)
   expect_equal(ret$start, 0)
   expect_equal(ret$end, Inf)
-  # A sparse single dose imputes only a zero, which the sparse estimators
-  # accept; the dense version of the same design imputes the predose
-  # concentration or zero
-  expect_equal(unique(ret$impute), "start_conc0")
+  # Sparse designs use the same default imputation as dense designs
+  expect_equal(unique(ret$impute), "start_predose_conc0")
   expect_equal(ret, pknca_interval_table(0, Inf, dosing="single", sparse=TRUE))
-  expect_equal(
-    unique(choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0)$impute),
-    "start_predose_conc0"
-  )
-  # A repeated-dose sparse design gives the first interval start_conc0 and no
-  # imputation on later intervals
+  expect_equal(ret, choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0))
+  # A repeated-dose sparse design gives the same default imputations as dense
   dense <- c(0, 1, 2, 4, 8, 12, 24)
   ret_two <- choose.auc.intervals(sort(unique(c(dense, 24 + dense))), c(0, 24), sparse = TRUE)
   expect_equal(ret_two$start, c(0, 24))
   expect_equal(ret_two$end, c(24, 48))
-  expect_equal(ret_two$impute, c("start_conc0", NA_character_))
+  expect_equal(ret_two$impute, c("start_predose_conc0", "start_predose"))
   expect_equal(
     ret_two[1, , drop = FALSE],
     pknca_interval_table(0, 24, dosing = "first_dose", sparse = TRUE),
     ignore_attr = "row.names"
   )
-  ss_sparse <- pknca_interval_table(24, 48, dosing = "steady_state", sparse = TRUE)
   expect_equal(
-    ret_two[2, names(ss_sparse), drop = FALSE],
-    ss_sparse,
+    ret_two[2, , drop = FALSE],
+    pknca_interval_table(24, 48, dosing = "steady_state", sparse = TRUE),
     ignore_attr = "row.names"
   )
 })
@@ -1391,7 +1388,7 @@ test_that("PKNCAdata passes an infusion route and sparseness into the intervals"
       PKNCAdose(d_dose_bolus, dose~time, route="rt", duration="dur")
     )
   expect_true(any(ret_bolus$intervals$c0))
-  # A sparse single dose imputes only a zero
+  # A sparse single dose uses the same default imputation as dense
   d_conc_sparse <-
     data.frame(
       id=rep(1:3, each=6),
@@ -1404,7 +1401,7 @@ test_that("PKNCAdata passes an infusion route and sparseness into the intervals"
       PKNCAconc(d_conc_sparse, conc~time|id, sparse=TRUE),
       PKNCAdose(d_dose_sparse, dose~time|id)
     )
-  expect_equal(unique(ret_sparse$intervals$impute), "start_conc0")
+  expect_equal(unique(ret_sparse$intervals$impute), "start_predose_conc0")
 })
 
 test_that("a two-day twice-daily regimen gives the intervals it should", {
