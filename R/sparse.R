@@ -1025,7 +1025,7 @@ pk.calc.sparse_auclast <- function(conc, time, subject, ..., options=list()) {
     ...,
     .fun = "pk.calc.sparse_auclast",
     .use_fun = "pk.calc.sparse_auc",
-    .class = "pknca_error_sparse_auclast_change_auclast"
+    .class_suffix = "sparse_auclast_change_auclast"
   )
   ret <-
     pk.calc.sparse_auc(
@@ -1258,7 +1258,7 @@ pk.calc.sparse_aumclast <- function(conc, time, subject, ..., options = list()) 
     ...,
     .fun = "pk.calc.sparse_aumclast",
     .use_fun = "pk.calc.sparse_aumc",
-    .class = "pknca_error_sparse_aumclast_change_auc_type"
+    .class_suffix = "sparse_aumclast_change_auc_type"
   )
   ret <- pk.calc.sparse_aumc(
     conc = conc, time = time, subject = subject,
