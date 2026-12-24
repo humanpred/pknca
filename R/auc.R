@@ -349,17 +349,42 @@ pk.calc.auc <- function(conc, time, ..., options=list()) {
   )
 }
 
+# Abort when a fixed-auc.type wrapper receives `auc.type` in `...`.
+assert_fixed_auc_type <- function(..., .fun, .use_fun, .class,
+                                  .call = rlang::caller_env()) {
+  if ("auc.type" %in% ...names()) {
+    checkmate::assert_string(.fun, min.chars = 1L)
+    checkmate::assert_string(.use_fun, min.chars = 1L)
+    checkmate::assert_character(
+      .class,
+      min.len = 1L,
+      any.missing = FALSE,
+      min.chars = 1L
+    )
+    rlang::abort(
+      sprintf(
+        "auc.type cannot be changed when calling %s, please use %s",
+        .fun, .use_fun
+      ),
+      class = .class,
+      call = .call
+    )
+  }
+  invisible(NULL)
+}
+
 # Note that lambda.z is set to NA for both auc.last and auc.all because all
 # interpolation should happen within given points. lambda.z should not be used,
 # and if it is used, that should be caught as an error.
 #' @describeIn pk.calc.auxc Compute the AUClast.
 #' @export
 pk.calc.auc.last <- function(conc, time, ..., options=list()) {
-  if ("auc.type" %in% names(list(...)))
-    rlang::abort(
-      "auc.type cannot be changed when calling pk.calc.auc.last, please use pk.calc.auc",
-      class = "pknca_error_auc_last_type_override"
-    )
+  assert_fixed_auc_type(
+    ...,
+    .fun = "pk.calc.auc.last",
+    .use_fun = "pk.calc.auc",
+    .class = "pknca_error_auc_last_type_override"
+  )
   pk.calc.auc(conc=conc, time=time, ...,
               options=options,
               auc.type="AUClast",
@@ -371,11 +396,12 @@ pknca_concept(pk.calc.auc.last) <- "auc"
 #' @describeIn pk.calc.auxc Compute the AUCinf
 #' @export
 pk.calc.auc.inf <- function(conc, time, ..., options=list(), lambda.z) {
-  if ("auc.type" %in% names(list(...)))
-    rlang::abort(
-      "auc.type cannot be changed when calling pk.calc.auc.inf, please use pk.calc.auc",
-      class = "pknca_error_auc_inf_type_override"
-    )
+  assert_fixed_auc_type(
+    ...,
+    .fun = "pk.calc.auc.inf",
+    .use_fun = "pk.calc.auc",
+    .class = "pknca_error_auc_inf_type_override"
+  )
   pk.calc.auc(conc=conc, time=time, ...,
               options=options,
               auc.type="AUCinf",
@@ -407,11 +433,12 @@ pknca_concept(pk.calc.auc.inf.pred) <- "auc"
 #' @describeIn pk.calc.auxc Compute the AUCall.
 #' @export
 pk.calc.auc.all <- function(conc, time, ..., options=list()) {
-  if ("auc.type" %in% names(list(...)))
-    rlang::abort(
-      "auc.type cannot be changed when calling pk.calc.auc.all, please use pk.calc.auc",
-      class = "pknca_error_auc_all_type_override"
-    )
+  assert_fixed_auc_type(
+    ...,
+    .fun = "pk.calc.auc.all",
+    .use_fun = "pk.calc.auc",
+    .class = "pknca_error_auc_all_type_override"
+  )
   pk.calc.auc(conc=conc, time=time, ..., options=options,
               auc.type="AUCall",
               lambda.z=NA)
@@ -433,11 +460,12 @@ pk.calc.aumc <- function(conc, time, ..., options=list()) {
 #' @describeIn pk.calc.auxc Compute the AUMClast.
 #' @export
 pk.calc.aumc.last <- function(conc, time, ..., options=list()) {
-  if ("auc.type" %in% names(list(...)))
-    rlang::abort(
-      "auc.type cannot be changed when calling pk.calc.aumc.last, please use pk.calc.aumc",
-      class = "pknca_error_aumc_last_type_override"
-    )
+  assert_fixed_auc_type(
+    ...,
+    .fun = "pk.calc.aumc.last",
+    .use_fun = "pk.calc.aumc",
+    .class = "pknca_error_aumc_last_type_override"
+  )
   pk.calc.aumc(conc=conc, time=time, ..., options=options,
                auc.type="AUClast",
                lambda.z=NA)
@@ -449,12 +477,12 @@ pknca_concept(pk.calc.aumc.last) <- "aumc"
 #' @export
 pk.calc.aumc.inf <- function(conc, time, ..., options=list(),
                              lambda.z) {
-  if ("auc.type" %in% names(list(...))) {
-    rlang::abort(
-      "auc.type cannot be changed when calling pk.calc.aumc.inf, please use pk.calc.aumc",
-      class = "pknca_error_aumc_inf_type_override"
-    )
-  }
+  assert_fixed_auc_type(
+    ...,
+    .fun = "pk.calc.aumc.inf",
+    .use_fun = "pk.calc.aumc",
+    .class = "pknca_error_aumc_inf_type_override"
+  )
   pk.calc.aumc(conc=conc, time=time, ..., options=options,
                auc.type="AUCinf",
                lambda.z=lambda.z)
@@ -483,11 +511,12 @@ pknca_concept(pk.calc.aumc.inf.pred) <- "aumc"
 #' @describeIn pk.calc.auxc Compute the AUMCall.
 #' @export
 pk.calc.aumc.all <- function(conc, time, ..., options=list()) {
-  if ("auc.type" %in% names(list(...)))
-    rlang::abort(
-      "auc.type cannot be changed when calling pk.calc.aumc.all, please use pk.calc.aumc",
-      class = "pknca_error_aumc_all_type_override"
-    )
+  assert_fixed_auc_type(
+    ...,
+    .fun = "pk.calc.aumc.all",
+    .use_fun = "pk.calc.aumc",
+    .class = "pknca_error_aumc_all_type_override"
+  )
   pk.calc.aumc(conc=conc, time=time, ..., options=options,
                auc.type="AUCall",
                lambda.z=NA)

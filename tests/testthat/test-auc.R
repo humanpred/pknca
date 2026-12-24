@@ -1458,3 +1458,91 @@ test_that("negative concentrations use linear steps for lin up/log down and lin-
   }
 })
 
+test_that("assert_fixed_auc_type guards fixed-auc.type wrappers", {
+  expect_null(
+    assert_fixed_auc_type(
+      .fun = "pk.calc.auc.last",
+      .use_fun = "pk.calc.auc",
+      .class = "pknca_error_auc_last_type_override"
+    )
+  )
+  expect_null(
+    assert_fixed_auc_type(
+      NA,
+      .fun = "pk.calc.auc.last",
+      .use_fun = "pk.calc.auc",
+      .class = "pknca_error_auc_last_type_override"
+    )
+  )
+  expect_null(
+    assert_fixed_auc_type(
+      method = "linear",
+      .fun = "pk.calc.auc.last",
+      .use_fun = "pk.calc.auc",
+      .class = "pknca_error_auc_last_type_override"
+    )
+  )
+  expect_error(
+    assert_fixed_auc_type(
+      auc.type = "AUCall",
+      .fun = "pk.calc.auc.last",
+      .use_fun = "pk.calc.auc",
+      .class = "pknca_error_auc_last_type_override"
+    ),
+    regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.auc\\.last, please use pk\\.calc\\.auc$",
+    class = "pknca_error_auc_last_type_override"
+  )
+  expect_error(
+    assert_fixed_auc_type(
+      1,
+      auc.type = NA,
+      .fun = "pk.calc.auc.last",
+      .use_fun = "pk.calc.auc",
+      .class = "pknca_error_auc_last_type_override"
+    ),
+    regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.auc\\.last, please use pk\\.calc\\.auc$",
+    class = "pknca_error_auc_last_type_override"
+  )
+  expect_error(
+    assert_fixed_auc_type(
+      auc.type = NULL,
+      .fun = "pk.calc.auc.last",
+      .use_fun = "pk.calc.auc",
+      .class = "pknca_error_auc_last_type_override"
+    ),
+    regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.auc\\.last, please use pk\\.calc\\.auc$",
+    class = "pknca_error_auc_last_type_override"
+  )
+
+  expect_error(
+    pk.calc.auc.last(conc = c(0, 1), time = 0:1, auc.type = "AUCall"),
+    regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.auc\\.last, please use pk\\.calc\\.auc$",
+    class = "pknca_error_auc_last_type_override"
+  )
+  expect_error(
+    pk.calc.auc.inf(conc = c(0, 1), time = 0:1, auc.type = "AUClast"),
+    regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.auc\\.inf, please use pk\\.calc\\.auc$",
+    class = "pknca_error_auc_inf_type_override"
+  )
+  expect_error(
+    pk.calc.auc.all(conc = c(0, 1), time = 0:1, auc.type = "AUClast"),
+    regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.auc\\.all, please use pk\\.calc\\.auc$",
+    class = "pknca_error_auc_all_type_override"
+  )
+  expect_error(
+    pk.calc.aumc.last(conc = c(0, 1), time = 0:1, auc.type = "AUCall"),
+    regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.aumc\\.last, please use pk\\.calc\\.aumc$",
+    class = "pknca_error_aumc_last_type_override"
+  )
+  expect_error(
+    pk.calc.aumc.inf(conc = c(0, 1), time = 0:1, auc.type = "AUClast"),
+    regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.aumc\\.inf, please use pk\\.calc\\.aumc$",
+    class = "pknca_error_aumc_inf_type_override"
+  )
+  expect_error(
+    pk.calc.aumc.all(conc = c(0, 1), time = 0:1, auc.type = "AUClast"),
+    regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.aumc\\.all, please use pk\\.calc\\.aumc$",
+    class = "pknca_error_aumc_all_type_override"
+  )
+})
+

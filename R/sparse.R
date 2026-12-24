@@ -926,12 +926,12 @@ pk.calc.sparse_auc <- function(conc, time, subject,
 #' @describeIn pk.calc.sparse_auc Compute the AUClast for sparse PK
 #' @export
 pk.calc.sparse_auclast <- function(conc, time, subject, ..., options=list()) {
-  if ("auc.type" %in% names(list(...))) {
-    rlang::abort(
-      "auc.type cannot be changed when calling pk.calc.sparse_auclast, please use pk.calc.sparse_auc",
-      class = "pknca_error_sparse_auclast_change_auclast"
-    )
-  }
+  assert_fixed_auc_type(
+    ...,
+    .fun = "pk.calc.sparse_auclast",
+    .use_fun = "pk.calc.sparse_auc",
+    .class = "pknca_error_sparse_auclast_change_auclast"
+  )
   ret <-
     pk.calc.sparse_auc(
       conc=conc, time=time, subject=subject, ...,
@@ -1199,12 +1199,12 @@ pk.calc.sparse_aumc <- function(conc, time, subject,
 #' @describeIn pk.calc.sparse_aumc Compute the AUMClast for sparse PK
 #' @export
 pk.calc.sparse_aumclast <- function(conc, time, subject, ..., options = list()) {
-  if ("auc.type" %in% names(list(...))) {
-    rlang::abort(
-      "auc.type cannot be changed when calling pk.calc.sparse_aumclast, please use pk.calc.sparse_aumc",
-      class = "pknca_error_sparse_aumclast_change_auc_type"
-    )
-  }
+  assert_fixed_auc_type(
+    ...,
+    .fun = "pk.calc.sparse_aumclast",
+    .use_fun = "pk.calc.sparse_aumc",
+    .class = "pknca_error_sparse_aumclast_change_auc_type"
+  )
   ret <- pk.calc.sparse_aumc(
     conc = conc, time = time, subject = subject,
     ..., options = options,
