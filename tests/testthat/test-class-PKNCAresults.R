@@ -455,7 +455,8 @@ test_that("getGroups.PKNCAresults", {
   )
   expect_error(
     getGroups(o_result, level="foo"),
-    regexp="Not all levels are listed in the group names. Missing levels are: foo"
+    regexp="Not all levels are listed in the group names. Missing levels are: foo",
+    class="pknca_error_results_missing_group_levels"
   )
   expect_equal(
     getGroups(o_result, level=2),
@@ -468,6 +469,22 @@ test_that("getGroups.PKNCAresults", {
   expect_equal(
     getGroups(o_result, level=3:4),
     o_result$result[, c("start", "end")]
+  )
+  expect_equal(
+    getGroups(o_result, level = -1),
+    o_result$result[, c("ID", "start", "end")]
+  )
+  expect_equal(
+    getGroups(o_result, level = -4),
+    o_result$result[, c("treatment", "ID", "start")]
+  )
+  expect_equal(
+    getGroups(o_result, level = c(-1, -4)),
+    o_result$result[, c("ID", "start")]
+  )
+  expect_equal(
+    getGroups(o_result, level = 0),
+    o_result$result[, character(0), drop = FALSE]
   )
 })
 

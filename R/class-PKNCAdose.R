@@ -403,19 +403,12 @@ print.PKNCAdose <- function(x, n=6, summarize=FALSE, ...) {
       cat("No groups.\n")
     }
   } else {
-    if (n != 0) {
-      data_current <- as.data.frame(x)
-      if (n >= nrow(data_current)) {
-        cat("\nData for dosing:\n")
-      } else if (n < 0) {
-        cat(sprintf("\nFirst %d rows of dosing data:\n",
-                    nrow(data_current)+n))
-      } else {
-        cat(sprintf("\nFirst %d rows of dosing data:\n",
-                    n))
-      }
-      print.data.frame(utils::head(data_current, n=n), ..., row.names=FALSE)
-    }
+    print_pknca_head(
+      data = as.data.frame(x),
+      n = n,
+      label = "dosing",
+      ...
+    )
   }
   invisible(x)
 }
@@ -487,24 +480,12 @@ summary.PKNCAdose <- function(object, n = 0, summarize = TRUE, ...) {
   if (summarize) {
     print_group_summary(object)
   }
-  if (n != 0) {
-    data_current <- as.data.frame(object)
-    if (n >= nrow(data_current)) {
-      cat("\nData for dosing:\n")
-    } else if (n < 0) {
-      cat(sprintf(
-        "\nFirst %d rows of dosing data:\n",
-        max(0L, nrow(data_current) + n)
-      ))
-    } else {
-      cat(sprintf("\nFirst %d rows of dosing data:\n", n))
-    }
-    print.data.frame(
-      utils::head(data_current, n = n),
-      ...,
-      row.names = FALSE
-    )
-  }
+  print_pknca_head(
+    data = as.data.frame(object),
+    n = n,
+    label = "dosing",
+    ...
+  )
   invisible(object)
 }
 

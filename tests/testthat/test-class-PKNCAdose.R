@@ -283,6 +283,11 @@ First 5 rows of dosing data:
      Trt 1  5    1    0    <NA> extravascular        0",
                 fixed=TRUE,
                 info="Generic print.PKNCAdose works")
+  out_dose_clamp <- utils::capture.output(print(mydose, n = -50))
+  expect_true("First 0 rows of dosing data:" %in% out_dose_clamp)
+  expect_false(any(grepl("First -[0-9]+ rows", out_dose_clamp)))
+  expect_equal(getGroups(mydose, level = -1), mydose$data[, "ID", drop = FALSE])
+  expect_equal(getGroups(mydose, level = 0), mydose$data[, character(0), drop = FALSE])
 
   expect_output(print(mydose, summarize=TRUE),
                 regexp="Formula for dosing:
@@ -970,12 +975,14 @@ test_that("summary.PKNCAdose summarizes formula, route, duration, and groups", {
   expect_equal(out_dt[4], "Route: intravascular")
   expect_equal(out_dt[5], "Duration: 2 hours")
 
-  # No groups and showing rows with n > 0
+  # No groups and showing rows with n > 0 or n < -nrow
   dose_nogrp <- PKNCAdose(data.frame(dose = 100, time = 0), dose ~ time)
   out_nogrp <- utils::capture.output(summary(dose_nogrp, n = 1))
   expect_equal(out_nogrp[1], "Formula for dose:")
   expect_equal(out_nogrp[7], "No groups.")
   expect_equal(out_nogrp[9], "Data for dosing:")
+  out_nogrp_neg <- utils::capture.output(summary(dose_nogrp, n = -5))
+  expect_equal(out_nogrp_neg[9], "First 0 rows of dosing data:")
 
   # Degenerate inputs: empty data, single row with NA dose, and NA duration
   dose_empty <- dose_one

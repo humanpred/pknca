@@ -2335,6 +2335,13 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `getGroups()` on a `PKNCAresults` object now handles zero and negative
+  numeric `level` values (such as `level = -1` to drop the first grouping
+  level) the same way as `PKNCAconc` and `PKNCAdose` objects instead of
+  erroring or returning the first group, and `print()` on `PKNCAconc` and
+  `PKNCAdose` objects clamps negative row counts (`n < -nrow(x)`) to zero
+  instead of printing a negative count (matching `summary()` on `PKNCAdose`).
+
 * `sparse_bootstrap()` and `summary()` on sparse-bootstrap results now keep
   missing (`NA`) values distinct from the literal string `"NA"` in grouping
   columns, instead of merging them into one resampling group and animal count.

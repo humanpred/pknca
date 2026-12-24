@@ -321,6 +321,88 @@ pknca_set_units <- function(object, units_orig = list(), units_pref = list()) {
   object
 }
 
+#' Select group column names by `level`
+#'
+#' Resolves the optional `level` argument for [nlme::getGroups()] methods on
+#' PKNCA objects.  Character or factor `level` selects named columns (erroring
+#' if any are absent); a positive numeric scalar selects `1:level`; any other
+#' numeric `level` (zero, negative scalar, or vector) subsets `grpnames`
+#' directly.
+#'
+#' @param grpnames Character vector of available group column names (or `NULL`,
+#'   treated as empty)
+#' @param level Optional group level specification (character, factor, or
+#'   numeric)
+#' @param error_class Condition class for missing character/factor levels
+#' @param call Calling environment for error reporting
+#' @returns Character vector of selected group column names
+#' @keywords Internal
+#' @noRd
+select_group_levels <- function(grpnames,
+                                level,
+                                error_class,
+                                call = rlang::caller_env()) {
+  if (is.null(grpnames)) {
+    grpnames <- character(0)
+  }
+  checkmate::assert_character(grpnames, any.missing = FALSE)
+  checkmate::assert_string(error_class)
+  if (missing(level)) {
+    return(grpnames)
+  }
+  if (is.factor(level) || is.character(level)) {
+    level <- as.character(level)
+    if (any(!(level %in% grpnames))) {
+      rlang::abort(
+        sprintf(
+          paste0(
+            "Not all levels are listed in the group names. ",
+            "Missing levels are: %s"
+          ),
+          paste(setdiff(level, grpnames), collapse = ", ")
+        ),
+        class = error_class,
+        call = call
+      )
+    }
+    grpnames <- level
+  } else if (is.numeric(level)) {
+    if (length(level) == 1 && !is.na(level) && level > 0) {
+      grpnames <- grpnames[1:level]
+    } else {
+      grpnames <- grpnames[level]
+    }
+  }
+  grpnames
+}
+
+#' Print the leading rows of a PKNCA object's data frame
+#'
+#' @param data A data frame to print
+#' @param n Number of rows to show (see [utils::head()]).  Zero prints nothing;
+#'   a negative value drops the last `abs(n)` rows, clamped at zero.
+#' @param label Data description used in the header (e.g. `"concentration"`,
+#'   `"dosing"`)
+#' @param ... Additional arguments passed to [print.data.frame()]
+#' @returns `NULL`, invisibly
+#' @keywords Internal
+#' @noRd
+print_pknca_head <- function(data, n, label, ...) {
+  checkmate::assert_data_frame(data)
+  checkmate::assert_number(n, na.ok = FALSE)
+  checkmate::assert_string(label)
+  if (n != 0) {
+    head_data <- utils::head(data, n = n)
+    if (n >= nrow(data)) {
+      cat(sprintf("\nData for %s:\n", label))
+    } else {
+      cat(sprintf("\nFirst %d rows of %s data:\n", nrow(head_data), label))
+    }
+    print.data.frame(head_data, ..., row.names = FALSE)
+  }
+  invisible(NULL)
+}
+
 #' Print the nested group summary for a PKNCAconc or PKNCAdose object
 #'
 #' @param x A `PKNCAconc` or `PKNCAdose` object

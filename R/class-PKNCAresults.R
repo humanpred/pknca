@@ -861,27 +861,12 @@ getGroups.PKNCAresults <- function(object,
   if ("frac_unbound" %in% names(data)) {
     grpnames <- c("frac_unbound", grpnames)
   }
-  if (!missing(level))
-    if (is.factor(level) || is.character(level)) {
-      level <- as.character(level)
-      if (any(!(level %in% grpnames))) {
-        rlang::abort(
-          sprintf(
-            "Not all levels are listed in the group names. Missing levels are: %s",
-            paste(setdiff(level, grpnames), collapse = ", ")
-          ),
-          class = "pknca_error_results_missing_group_levels"
-        )
-      }
-      grpnames <- level
-    } else if (is.numeric(level)) {
-      if (length(level) == 1) {
-        grpnames <- grpnames[1:level]
-      } else {
-        grpnames <- grpnames[level]
-      }
-    }
-  data[, grpnames, drop=FALSE]
+  grpnames <- select_group_levels(
+    grpnames = grpnames,
+    level = level,
+    error_class = "pknca_error_results_missing_group_levels"
+  )
+  data[, grpnames, drop = FALSE]
 }
 
 #' @describeIn group_vars.PKNCAconc Get group_vars for a PKNCAresults object
