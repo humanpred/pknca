@@ -157,7 +157,7 @@ finite_interval_params <- function(interval_aucs = TRUE, route = NULL) {
 # that starts partway through a profile has nothing to impute to, and an
 # excreta analysis has no concentration to impute.  Sparse designs use the
 # same default imputation as dense designs.
-context_impute <- function(dosing, sample_type, sparse = FALSE) {
+context_impute <- function(dosing, sample_type) {
   if (!identical(sample_type, "spot")) {
     return(NA_character_)
   }
@@ -581,7 +581,7 @@ pknca_interval_table <- function(start, end,
   }
 
   if (is.null(impute)) {
-    impute <- context_impute(dosing = dosing, sample_type = sample_type, sparse = sparse)
+    impute <- context_impute(dosing = dosing, sample_type = sample_type)
   }
   checkmate::assert_string(impute, na.ok = TRUE)
   if (is_impute_empty(impute)) {
