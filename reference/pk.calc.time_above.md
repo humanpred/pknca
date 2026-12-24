@@ -1,8 +1,11 @@
 # Determine time at or above a set value
 
-Interpolation is performed aligning with `PKNCA.options("auc.method")`.
-Extrapolation outside of the measured times is not yet implemented. The
-`method` may be changed by giving a named `method` argument, as well.
+Interpolation is performed aligning with `PKNCA.options("auc.method")`,
+and concentrations are cleaned with
+[`clean.conc.blq()`](https://humanpred.github.io/pknca/reference/clean.conc.blq.md)
+(honoring the `conc.blq` and `conc.na` options). Extrapolation outside
+of the measured times is not yet implemented. The `method`, `conc.blq`,
+and `conc.na` settings may also be passed directly via `...`.
 
 ## Usage
 
@@ -26,8 +29,8 @@ pk.calc.time_above(conc, time, conc_above, ..., options = list(), check = TRUE)
 
 - ...:
 
-  Extra arguments. Currently, the only extra argument that is used is
-  `method` as described in the details section.
+  Extra arguments. Currently used extra arguments are `method`,
+  `conc.blq`, and `conc.na`.
 
 - options:
 
@@ -45,6 +48,8 @@ the time above the given concentration
 
 ## Details
 
-For `'lin up/log down'`, if `clast` is above `conc_above` and there are
-concentrations BLQ after that, linear down is used to extrapolate to the
-BLQ concentration (equivalent to AUCall).
+For `'lin up/log down'` and `'lin-log'`, if `clast` is above
+`conc_above` and there are concentrations BLQ after that, linear down is
+used to extrapolate to the BLQ concentration (equivalent to AUCall).
+Logarithmic crossing interpolation is used only when both endpoints of a
+segment are strictly positive; otherwise linear interpolation is used.

@@ -890,100 +890,6 @@ or after the last event)</li>
 </table>
 </div>
 <div class="section level3">
-<h3 id="doses-with-no-concentrations-between">Doses with no concentrations between<a class="anchor" aria-label="anchor" href="#doses-with-no-concentrations-between"></a>
-</h3>
-<p>Two doses with no concentrations between them, return NA.</p>
-<table class="table">
-<thead><tr class="header">
-<th align="left">Event Before</th>
-<th align="left">Event At</th>
-<th align="left">Event After</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">conc_dose</td>
-<td align="left">dose</td>
-<td align="left">conc</td>
-</tr>
-<tr class="even">
-<td align="left">conc_dose</td>
-<td align="left">dose</td>
-<td align="left">conc_dose</td>
-</tr>
-<tr class="odd">
-<td align="left">conc_dose</td>
-<td align="left">dose</td>
-<td align="left">conc_dose_iv_bolus_after</td>
-</tr>
-<tr class="even">
-<td align="left">conc_dose</td>
-<td align="left">dose</td>
-<td align="left">dose</td>
-</tr>
-<tr class="odd">
-<td align="left">conc_dose</td>
-<td align="left">dose</td>
-<td align="left">dose_iv_bolus_after</td>
-</tr>
-<tr class="even">
-<td align="left">conc_dose</td>
-<td align="left">dose</td>
-<td align="left">none</td>
-</tr>
-<tr class="odd">
-<td align="left">conc_dose</td>
-<td align="left">output_only</td>
-<td align="left">conc_dose</td>
-</tr>
-<tr class="even">
-<td align="left">conc_dose</td>
-<td align="left">output_only</td>
-<td align="left">dose</td>
-</tr>
-<tr class="odd">
-<td align="left">dose</td>
-<td align="left">dose</td>
-<td align="left">conc</td>
-</tr>
-<tr class="even">
-<td align="left">dose</td>
-<td align="left">dose</td>
-<td align="left">conc_dose</td>
-</tr>
-<tr class="odd">
-<td align="left">dose</td>
-<td align="left">dose</td>
-<td align="left">conc_dose_iv_bolus_after</td>
-</tr>
-<tr class="even">
-<td align="left">dose</td>
-<td align="left">dose</td>
-<td align="left">dose</td>
-</tr>
-<tr class="odd">
-<td align="left">dose</td>
-<td align="left">dose</td>
-<td align="left">dose_iv_bolus_after</td>
-</tr>
-<tr class="even">
-<td align="left">dose</td>
-<td align="left">dose</td>
-<td align="left">none</td>
-</tr>
-<tr class="odd">
-<td align="left">dose</td>
-<td align="left">output_only</td>
-<td align="left">conc_dose</td>
-</tr>
-<tr class="even">
-<td align="left">dose</td>
-<td align="left">output_only</td>
-<td align="left">dose</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level3">
 <h3 id="extrapolation">Extrapolation<a class="anchor" aria-label="anchor" href="#extrapolation"></a>
 </h3>
 <p>Extrapolate from a concentration to a dose</p>
@@ -1073,6 +979,95 @@ or after the last event)</li>
 <td align="left">conc_dose_iv_bolus_after</td>
 <td align="left">output_only</td>
 <td align="left">none</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="doses-with-no-concentrations-between">Doses with no concentrations between<a class="anchor" aria-label="anchor" href="#doses-with-no-concentrations-between"></a>
+</h3>
+<p>Two doses with no concentrations between them, return NA.</p>
+<table class="table">
+<thead><tr class="header">
+<th align="left">Event Before</th>
+<th align="left">Event At</th>
+<th align="left">Event After</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">conc_dose</td>
+<td align="left">dose</td>
+<td align="left">conc</td>
+</tr>
+<tr class="even">
+<td align="left">conc_dose</td>
+<td align="left">dose</td>
+<td align="left">conc_dose</td>
+</tr>
+<tr class="odd">
+<td align="left">conc_dose</td>
+<td align="left">dose</td>
+<td align="left">conc_dose_iv_bolus_after</td>
+</tr>
+<tr class="even">
+<td align="left">conc_dose</td>
+<td align="left">dose</td>
+<td align="left">dose</td>
+</tr>
+<tr class="odd">
+<td align="left">conc_dose</td>
+<td align="left">dose</td>
+<td align="left">dose_iv_bolus_after</td>
+</tr>
+<tr class="even">
+<td align="left">conc_dose</td>
+<td align="left">dose</td>
+<td align="left">none</td>
+</tr>
+<tr class="odd">
+<td align="left">conc_dose</td>
+<td align="left">output_only</td>
+<td align="left">dose</td>
+</tr>
+<tr class="even">
+<td align="left">dose</td>
+<td align="left">dose</td>
+<td align="left">conc</td>
+</tr>
+<tr class="odd">
+<td align="left">dose</td>
+<td align="left">dose</td>
+<td align="left">conc_dose</td>
+</tr>
+<tr class="even">
+<td align="left">dose</td>
+<td align="left">dose</td>
+<td align="left">conc_dose_iv_bolus_after</td>
+</tr>
+<tr class="odd">
+<td align="left">dose</td>
+<td align="left">dose</td>
+<td align="left">dose</td>
+</tr>
+<tr class="even">
+<td align="left">dose</td>
+<td align="left">dose</td>
+<td align="left">dose_iv_bolus_after</td>
+</tr>
+<tr class="odd">
+<td align="left">dose</td>
+<td align="left">dose</td>
+<td align="left">none</td>
+</tr>
+<tr class="even">
+<td align="left">dose</td>
+<td align="left">output_only</td>
+<td align="left">conc_dose</td>
+</tr>
+<tr class="odd">
+<td align="left">dose</td>
+<td align="left">output_only</td>
+<td align="left">dose</td>
 </tr>
 </tbody>
 </table>
@@ -1313,11 +1308,16 @@ interpolate between observed concentrations.</p>
 <td align="left">conc</td>
 </tr>
 <tr class="even">
+<td align="left">conc_dose</td>
+<td align="left">output_only</td>
+<td align="left">conc_dose</td>
+</tr>
+<tr class="odd">
 <td align="left">conc_dose_iv_bolus_after</td>
 <td align="left">output_only</td>
 <td align="left">conc</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">conc_dose_iv_bolus_after</td>
 <td align="left">output_only</td>
 <td align="left">conc_dose</td>
@@ -1852,7 +1852,7 @@ next</td>
 <td align="left">conc_dose</td>
 <td align="left">output_only</td>
 <td align="left">conc_dose</td>
-<td align="left">Doses with no concentrations between</td>
+<td align="left">Interpolation</td>
 </tr>
 <tr class="odd">
 <td align="left">conc_dose</td>

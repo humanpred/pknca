@@ -162,8 +162,10 @@ follow from that AUC are chosen to match.
 
 An interval that ends at infinity gets no parameter that needs a finite
 end: no average concentration (which would be zero) or anything
-calculated from one, and no parameter that applies only to repeated
-dosing.
+calculated from one, no parameter that applies only to repeated dosing,
+and no interval AUC (`aucint.*`, `aumcint.*`, `aucivint.*`,
+`aumcivint.*`) or anything calculated from one, which there would equal
+the non-interval parameter (`aucint.inf.obs` is `aucinf.obs`).
 
 ## See also
 

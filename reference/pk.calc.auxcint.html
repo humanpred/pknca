@@ -362,6 +362,16 @@ ends.  The extrapolation that was used is reported in the method (<code>PPANMETH
 column.</p>
     </div>
     <div class="section level2">
+    <h2 id="finite-interval-end-in-interval-specifications">Finite interval end in interval specifications<a class="anchor" aria-label="anchor" href="#finite-interval-end-in-interval-specifications"></a></h2>
+    <p>In an interval specification checked by <code><a href="assert_intervals.html">assert_intervals()</a></code> (via
+<code><a href="PKNCAdata.html">PKNCAdata()</a></code>, <code><a href="set_intervals.html">set_intervals()</a></code>, or <code><a href="pk.nca.html">pk.nca()</a></code>), interval AUC and AUMC
+parameters (<code>aucint.*</code>, <code>aumcint.*</code>, <code>aucivint.*</code>, <code>aumcivint.*</code>) and
+parameters derived from them cannot be requested on a row whose <code>end</code> is
+<code>Inf</code> (<code>pknca_error_aucint_infinite_end</code>).  Use the matching non-interval
+parameter (<code>auclast</code>, <code>aucall</code>, <code>aucinf.obs</code>, <code>aucinf.pred</code>, <code>auciv*</code>, and
+so on) for an infinite interval, or give the interval a finite <code>end</code>.</p>
+    </div>
+    <div class="section level2">
     <h2 id="the-time-origin-of-the-aumc">The time origin of the AUMC<a class="anchor" aria-label="anchor" href="#the-time-origin-of-the-aumc"></a></h2>
     <p>The AUMC is weighted by the time since <code>start</code>, which is what <code>aumclast</code>
 gives for the interval's own data in <code><a href="pk.nca.html">pk.nca()</a></code> (where times are relative to

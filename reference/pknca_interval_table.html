@@ -218,8 +218,10 @@ clearance, volume, and mean residence time that follow from that AUC are
 chosen to match.</p>
 <p>An interval that ends at infinity gets no parameter that needs a finite
 end:  no average concentration (which would be zero) or anything
-calculated from one, and no parameter that applies only to repeated
-dosing.</p>
+calculated from one, no parameter that applies only to repeated
+dosing, and no interval AUC (<code>aucint.*</code>, <code>aumcint.*</code>, <code>aucivint.*</code>,
+<code>aumcivint.*</code>) or anything calculated from one, which there would equal
+the non-interval parameter (<code>aucint.inf.obs</code> is <code>aucinf.obs</code>).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

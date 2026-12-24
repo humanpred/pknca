@@ -13,6 +13,11 @@ or the groups, or a pknca_error_secondary_id_conflict error is raised.
 The &amp;lt;parameter&amp;gt;_ref_vary columns (see interval_add_secondary()) must
 name group columns of the concentration data other than the subject, or a
 pknca_error_secondary_ref_vary_invalid error is raised.
+Interval AUC and AUMC parameters (aucint.*, aumcint.*, aucivint.*,
+aumcivint.*) and any parameter derived from them cannot be requested on a
+row whose end is Inf:  requesting one raises
+pknca_error_aucint_infinite_end naming the non-interval parameter to use
+instead (or asking for a finite interval end when none exists).
 It will return the intervals argument unchanged, or it will raise an error."><meta property="og:description" content="Verifies that an interval definition is valid for a PKNCAdata object.
 Valid means that intervals are a data.frame (or data.frame-like object),
 that the column names are either the groupings of the PKNCAconc part of
@@ -27,6 +32,11 @@ or the groups, or a pknca_error_secondary_id_conflict error is raised.
 The &amp;lt;parameter&amp;gt;_ref_vary columns (see interval_add_secondary()) must
 name group columns of the concentration data other than the subject, or a
 pknca_error_secondary_ref_vary_invalid error is raised.
+Interval AUC and AUMC parameters (aucint.*, aumcint.*, aucivint.*,
+aumcivint.*) and any parameter derived from them cannot be requested on a
+row whose end is Inf:  requesting one raises
+pknca_error_aucint_infinite_end naming the non-interval parameter to use
+instead (or asking for a finite interval end when none exists).
 It will return the intervals argument unchanged, or it will raise an error."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
@@ -103,6 +113,11 @@ or the groups, or a <code>pknca_error_secondary_id_conflict</code> error is rais
 The <code>&lt;parameter&gt;_ref_vary</code> columns (see <code><a href="interval_add_secondary.html">interval_add_secondary()</a></code>) must
 name group columns of the concentration data other than the subject, or a
 <code>pknca_error_secondary_ref_vary_invalid</code> error is raised.
+Interval AUC and AUMC parameters (<code>aucint.*</code>, <code>aumcint.*</code>, <code>aucivint.*</code>,
+<code>aumcivint.*</code>) and any parameter derived from them cannot be requested on a
+row whose <code>end</code> is <code>Inf</code>:  requesting one raises
+<code>pknca_error_aucint_infinite_end</code> naming the non-interval parameter to use
+instead (or asking for a finite interval end when none exists).
 It will return the intervals argument unchanged, or it will raise an error.</p>
     </div>
 

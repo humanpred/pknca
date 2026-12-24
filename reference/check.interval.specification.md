@@ -33,7 +33,16 @@ specification.
 
 `start` and `end` time must always be given as columns, and the `start`
 must be before the `end`. Other columns define the parameters to be
-calculated and the groupings to apply the intervals to.
+calculated and the groupings to apply the intervals to. Interval AUC and
+AUMC parameters (`aucint.*`, `aumcint.*`, `aucivint.*`, `aumcivint.*`)
+and parameters derived from them require a finite `end`; requesting them
+with `end = Inf` is refused by
+[`assert_intervals()`](https://humanpred.github.io/pknca/reference/assert_intervals.md)
+(via
+[`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md),
+[`set_intervals()`](https://humanpred.github.io/pknca/reference/set_intervals.md),
+and [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md))
+with `pknca_error_aucint_infinite_end`.
 
 Data are selected for calculation within an interval by the time of the
 measurement or dose: a row is included when its time is at or after

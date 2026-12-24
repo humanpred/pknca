@@ -59,13 +59,13 @@ sessionInfo()
     ## [1] stats     graphics  grDevices utils     datasets  methods   base     
     ## 
     ## other attached packages:
-    ## [1] dplyr_1.2.1       testthat_3.3.2    knitr_1.52        PKNCA_0.12.1.9003
+    ## [1] dplyr_1.2.1       testthat_3.3.2    knitr_1.53        PKNCA_0.12.1.9003
     ## 
     ## loaded via a namespace (and not attached):
     ##  [1] jsonlite_2.1.0    compiler_4.6.2    brio_1.1.5        tidyselect_1.2.1 
     ##  [5] Rcpp_1.1.2        jquerylib_0.1.4   systemfonts_1.3.6 textshaping_1.1.0
     ##  [9] yaml_2.3.12       fastmap_1.2.0     lattice_0.23-1    R6_2.6.1         
-    ## [13] generics_0.1.4    tibble_3.3.1      desc_1.4.3        units_1.1-1      
+    ## [13] generics_0.1.4    tibble_3.3.1      desc_1.4.3        units_1.1-2      
     ## [17] bslib_0.12.0      pillar_1.11.1     rlang_1.3.0       cachem_1.1.0     
     ## [21] xfun_0.64         fs_2.1.0          sass_0.5.0        otel_0.3.0       
     ## [25] cli_3.6.6         pkgdown_2.2.1     magrittr_2.0.5    digest_0.6.39    

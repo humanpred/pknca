@@ -16,8 +16,12 @@ raised. The `<parameter>_ref_vary` columns (see
 [`interval_add_secondary()`](https://humanpred.github.io/pknca/reference/interval_add_secondary.md))
 must name group columns of the concentration data other than the
 subject, or a `pknca_error_secondary_ref_vary_invalid` error is raised.
-It will return the intervals argument unchanged, or it will raise an
-error.
+Interval AUC and AUMC parameters (`aucint.*`, `aumcint.*`, `aucivint.*`,
+`aumcivint.*`) and any parameter derived from them cannot be requested
+on a row whose `end` is `Inf`: requesting one raises
+`pknca_error_aucint_infinite_end` naming the non-interval parameter to
+use instead (or asking for a finite interval end when none exists). It
+will return the intervals argument unchanged, or it will raise an error.
 
 ## Usage
 

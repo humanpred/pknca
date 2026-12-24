@@ -102,7 +102,11 @@ specification.</p>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p><code>start</code> and <code>end</code> time must always be given as columns, and the <code>start</code> must
 be before the <code>end</code>.  Other columns define the parameters to be calculated
-and the groupings to apply the intervals to.</p>
+and the groupings to apply the intervals to.  Interval AUC and AUMC
+parameters (<code>aucint.*</code>, <code>aumcint.*</code>, <code>aucivint.*</code>, <code>aumcivint.*</code>) and
+parameters derived from them require a finite <code>end</code>; requesting them with
+<code>end = Inf</code> is refused by <code><a href="assert_intervals.html">assert_intervals()</a></code> (via <code><a href="PKNCAdata.html">PKNCAdata()</a></code>,
+<code><a href="set_intervals.html">set_intervals()</a></code>, and <code><a href="pk.nca.html">pk.nca()</a></code>) with <code>pknca_error_aucint_infinite_end</code>.</p>
 <p>Data are selected for calculation within an interval by the time of the
 measurement or dose: a row is included when its time is at or after <code>start</code>
 and at or before <code>end</code> (a dose exactly at <code>end</code> is not included in the

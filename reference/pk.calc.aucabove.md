@@ -28,8 +28,9 @@ pk.calc.aucabove(conc, time, conc_above = NA_real_, ..., options = list())
 
 - ...:
 
-  Extra arguments. Currently, the only extra argument that is used is
-  `method` as described in the details section.
+  Passed to
+  [`pk.calc.auxc()`](https://humanpred.github.io/pknca/reference/pk.calc.auxc.md),
+  such as `interval`, `method`, and `conc.blq`
 
 - options:
 

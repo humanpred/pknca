@@ -199,29 +199,6 @@ The event combination cannot exist.
 | none                     | output_only              | conc_dose_iv_bolus_after |
 | none                     | output_only              | dose_iv_bolus_after      |
 
-### Doses with no concentrations between
-
-Two doses with no concentrations between them, return NA.
-
-| Event Before | Event At    | Event After              |
-|:-------------|:------------|:-------------------------|
-| conc_dose    | dose        | conc                     |
-| conc_dose    | dose        | conc_dose                |
-| conc_dose    | dose        | conc_dose_iv_bolus_after |
-| conc_dose    | dose        | dose                     |
-| conc_dose    | dose        | dose_iv_bolus_after      |
-| conc_dose    | dose        | none                     |
-| conc_dose    | output_only | conc_dose                |
-| conc_dose    | output_only | dose                     |
-| dose         | dose        | conc                     |
-| dose         | dose        | conc_dose                |
-| dose         | dose        | conc_dose_iv_bolus_after |
-| dose         | dose        | dose                     |
-| dose         | dose        | dose_iv_bolus_after      |
-| dose         | dose        | none                     |
-| dose         | output_only | conc_dose                |
-| dose         | output_only | dose                     |
-
 ### Extrapolation
 
 Extrapolate from a concentration to a dose
@@ -244,6 +221,28 @@ Extrapolate from a concentration to a dose
 | conc_dose_iv_bolus_after | dose        | none                     |
 | conc_dose_iv_bolus_after | output_only | dose                     |
 | conc_dose_iv_bolus_after | output_only | none                     |
+
+### Doses with no concentrations between
+
+Two doses with no concentrations between them, return NA.
+
+| Event Before | Event At    | Event After              |
+|:-------------|:------------|:-------------------------|
+| conc_dose    | dose        | conc                     |
+| conc_dose    | dose        | conc_dose                |
+| conc_dose    | dose        | conc_dose_iv_bolus_after |
+| conc_dose    | dose        | dose                     |
+| conc_dose    | dose        | dose_iv_bolus_after      |
+| conc_dose    | dose        | none                     |
+| conc_dose    | output_only | dose                     |
+| dose         | dose        | conc                     |
+| dose         | dose        | conc_dose                |
+| dose         | dose        | conc_dose_iv_bolus_after |
+| dose         | dose        | dose                     |
+| dose         | dose        | dose_iv_bolus_after      |
+| dose         | dose        | none                     |
+| dose         | output_only | conc_dose                |
+| dose         | output_only | dose                     |
 
 ### Immediately after an IV bolus without a concentration next
 
@@ -314,6 +313,7 @@ interpolate between observed concentrations.
 | conc                     | output_only | conc        |
 | conc                     | output_only | conc_dose   |
 | conc_dose                | output_only | conc        |
+| conc_dose                | output_only | conc_dose   |
 | conc_dose_iv_bolus_after | output_only | conc        |
 | conc_dose_iv_bolus_after | output_only | conc_dose   |
 
@@ -428,7 +428,7 @@ NA.
 | conc_dose | dose_iv_bolus_after | dose_iv_bolus_after | Impossible combinations |
 | conc_dose | dose_iv_bolus_after | none | Immediately after an IV bolus without a concentration next |
 | conc_dose | output_only | conc | Interpolation |
-| conc_dose | output_only | conc_dose | Doses with no concentrations between |
+| conc_dose | output_only | conc_dose | Interpolation |
 | conc_dose | output_only | conc_dose_iv_bolus_after | Impossible combinations |
 | conc_dose | output_only | dose | Doses with no concentrations between |
 | conc_dose | output_only | dose_iv_bolus_after | Impossible combinations |

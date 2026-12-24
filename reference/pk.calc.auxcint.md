@@ -310,6 +310,21 @@ past the Tlast of that profile, so `AUCinf` extrapolates it with
 `lambda.z` wherever the interval ends. The extrapolation that was used
 is reported in the method (`PPANMETH`) column.
 
+## Finite interval end in interval specifications
+
+In an interval specification checked by
+[`assert_intervals()`](https://humanpred.github.io/pknca/reference/assert_intervals.md)
+(via
+[`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md),
+[`set_intervals()`](https://humanpred.github.io/pknca/reference/set_intervals.md),
+or [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)),
+interval AUC and AUMC parameters (`aucint.*`, `aumcint.*`, `aucivint.*`,
+`aumcivint.*`) and parameters derived from them cannot be requested on a
+row whose `end` is `Inf` (`pknca_error_aucint_infinite_end`). Use the
+matching non-interval parameter (`auclast`, `aucall`, `aucinf.obs`,
+`aucinf.pred`, `auciv*`, and so on) for an infinite interval, or give
+the interval a finite `end`.
+
 ## The time origin of the AUMC
 
 The AUMC is weighted by the time since `start`, which is what `aumclast`
