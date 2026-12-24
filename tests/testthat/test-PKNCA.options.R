@@ -1502,3 +1502,34 @@ test_that("PKNCA.choose.option() validates options as a named list or NULL", {
     expect_s3_class(err, "pknca_error_invalid_option")
   }
 })
+
+test_that("assert_hl_points_order() checks max.hl.points > min.hl.points and respects class", {
+  expect_invisible(
+    expect_null(PKNCA:::assert_hl_points_order(min.hl.points = 3, max.hl.points = 4))
+  )
+  expect_invisible(
+    expect_null(PKNCA:::assert_hl_points_order(min.hl.points = 3, max.hl.points = Inf))
+  )
+
+  err_eq <- expect_error(
+    PKNCA:::assert_hl_points_order(min.hl.points = 3, max.hl.points = 3),
+    regexp = "max.hl.points (3) must be more than min.hl.points (3)",
+    fixed = TRUE,
+    class = "pknca_error_max_hl_points_not_above_min"
+  )
+  expect_s3_class(err_eq, "pknca_error_invalid_option_hl_points")
+  expect_s3_class(err_eq, "pknca_error_invalid_option")
+
+  err_custom <- expect_error(
+    PKNCA:::assert_hl_points_order(
+      min.hl.points = 5,
+      max.hl.points = 4,
+      class = "pknca_error_max_hl_points_not_above_min"
+    ),
+    regexp = "max.hl.points (4) must be more than min.hl.points (5)",
+    fixed = TRUE,
+    class = "pknca_error_max_hl_points_not_above_min"
+  )
+  expect_false(inherits(err_custom, "pknca_error_invalid_option_hl_points"))
+  expect_false(inherits(err_custom, "pknca_error_invalid_option"))
+})

@@ -208,19 +208,24 @@ apply_r_squared_factor_options <- function(options = list(),
 }
 
 # Verify that max.hl.points is strictly greater than min.hl.points.
-assert_hl_points_order <- function(min.hl.points, max.hl.points,
-                                   call = rlang::caller_env()) {
+assert_hl_points_order <- function(
+  min.hl.points,
+  max.hl.points,
+  class = c(
+    "pknca_error_max_hl_points_not_above_min",
+    "pknca_error_invalid_option_hl_points",
+    "pknca_error_invalid_option"
+  ),
+  call = rlang::caller_env()
+) {
   if (max.hl.points <= min.hl.points) {
     rlang::abort(
       sprintf(
         "max.hl.points (%g) must be more than min.hl.points (%g)",
-        max.hl.points, min.hl.points
+        max.hl.points,
+        min.hl.points
       ),
-      class = c(
-        "pknca_error_max_hl_points_not_above_min",
-        "pknca_error_invalid_option_hl_points",
-        "pknca_error_invalid_option"
-      ),
+      class = class,
       call = call
     )
   }
