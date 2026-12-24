@@ -441,20 +441,27 @@ test_that("AUCiv and AUMCiv calculations are consistent", {
 d_iv_352 <- data.frame(conc = c(4, 2, 1, 0.45), time = c(5, 15, 30, 60))
 d_iv_352_t0 <- data.frame(conc = c(0, 4, 2, 1, 0.45), time = c(0, 5, 15, 30, 60))
 d_dose_352 <- data.frame(dose = 100, time = 0)
-params_352 <-
+params_352_inf <-
   c(
-    "aucivlast", "aucivall", "aucivint.last", "aucivint.all",
-    "aucivint.inf.obs", "aucivint.inf.pred",
+    "aucivlast", "aucivall",
     "aucivinf.obs", "aucivinf.pred",
-    "aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all",
+    "aumcivlast", "aumcivall",
     "aumcivinf.obs", "aumcivinf.pred",
-    "aucivpbext.last", "aucivpbext.all", "aucivpbext.int.last",
-    "aucivpbext.int.all", "aucivpbext.inf.obs", "aucivpbext.inf.pred"
+    "aucivpbext.last", "aucivpbext.all",
+    "aucivpbext.inf.obs", "aucivpbext.inf.pred"
   )
+params_352_int <-
+  c(
+    "aucivint.last", "aucivint.all",
+    "aumcivint.last", "aumcivint.all",
+    "aucivpbext.int.last", "aucivpbext.int.all"
+  )
+params_352 <- c(params_352_inf, params_352_int)
 
 nca_352 <- function(d_conc) {
-  d_intervals <- data.frame(start = 0, end = Inf)
-  d_intervals[params_352] <- TRUE
+  d_intervals <- data.frame(start = c(0, 0), end = c(Inf, 60))
+  d_intervals[params_352_inf] <- rep(list(c(TRUE, FALSE)), length(params_352_inf))
+  d_intervals[params_352_int] <- rep(list(c(FALSE, TRUE)), length(params_352_int))
   o_data <-
     PKNCAdata(
       PKNCAconc(d_conc, conc~time),
@@ -476,16 +483,32 @@ test_that("IV AUC is calculated without a time 0 concentration (#352)", {
   expect_equal(unname(value["aucivint.all"]), 95.06123, tolerance = 1e-6)
   expect_equal(unname(value["aucivinf.obs"]), 109.02992, tolerance = 1e-6)
   expect_equal(unname(value["aucivinf.pred"]), 108.45559, tolerance = 1e-6)
-  # Over 0 to infinity, the interval AUCs extrapolated to infinity are the
-  # AUCs to infinity
-  expect_equal(unname(value["aucivint.inf.obs"]), 109.02992, tolerance = 1e-6)
-  expect_equal(unname(value["aucivint.inf.pred"]), 108.45559, tolerance = 1e-6)
   expect_equal(unname(value["aumcivlast"]), 1685.66716, tolerance = 1e-6)
   expect_equal(unname(value["aumcivall"]), 1685.66716, tolerance = 1e-6)
   expect_equal(unname(value["aumcivint.last"]), 1685.66716, tolerance = 1e-6)
   expect_equal(unname(value["aumcivint.all"]), 1685.66716, tolerance = 1e-6)
   expect_equal(unname(value["aumcivinf.obs"]), 2957.39875, tolerance = 1e-6)
   expect_equal(unname(value["aumcivinf.pred"]), 2905.11073, tolerance = 1e-6)
+
+  # Requesting aucivint.inf.* with end = Inf errors and points to aucivinf.*
+  err <-
+    expect_error(
+      PKNCAdata(
+        PKNCAconc(d_iv_352, conc~time),
+        PKNCAdose(d_dose_352, dose~time, route = "intravascular"),
+        intervals = data.frame(start = 0, end = Inf, aucivint.inf.obs = TRUE, aucivint.inf.pred = TRUE)
+      ),
+      class = "pknca_error_aucint_infinite_end"
+    )
+  expect_equal(
+    conditionMessage(err),
+    paste(
+      "Interval AUC parameters cannot be used when `end` is `Inf`:",
+      "  aucivint.inf.obs: use aucivinf.obs instead",
+      "  aucivint.inf.pred: use aucivinf.pred instead",
+      sep = "\n"
+    )
+  )
 })
 
 test_that("aucivint.inf.* need no extrapolation for an interval ending before Tlast", {

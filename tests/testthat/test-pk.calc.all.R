@@ -1961,11 +1961,12 @@ test_that("pk.nca can be run for each parameter independently (#473)", {
   )
   
   # ── Test dense params with dense data ────────────────────────────────────
+  needs_finite <- finite_interval_params()
   for (param in dense_params) {
     # A parameter that needs a finite interval end is requested only on the
     # interval that has one
     intervals_with_param <-
-      intervals_dense[!(param %in% finite_interval_params() & is.infinite(intervals_dense$end)), ]
+      intervals_dense[!(param %in% needs_finite & is.infinite(intervals_dense$end)), ]
     intervals_with_param[[param]] <- TRUE
     o_data <- PKNCAdata(o_conc_dense, o_dose_dense,
                         intervals = intervals_with_param)
@@ -3312,18 +3313,25 @@ test_that("ctrough and cstart match the interval bounds exactly for a non-intege
   expect_equal(get_value(1.3, "ctrough"), NA_real_)
 })
 
-test_that("aumcint.inf.obs matches aumcinf.obs for an interval starting at a later dose", {
+test_that("aumcint.inf.obs with an infinite end is an error pointing to aumcinf.obs", {
   d_conc <- data.frame(
     time = c(0, 1, 2, 4, 8, 12, 13, 14, 16, 20, 24),
     conc = c(0, 5, 4, 3, 2, 1, 5.5, 4.5, 3.2, 2.1, 1.1)
   )
   d_dose <- data.frame(time = c(0, 12), dose = 1)
   intervals <- data.frame(start = 12, end = Inf, aumcinf.obs = TRUE, aumcint.inf.obs = TRUE)
-  o_data <- PKNCAdata(PKNCAconc(d_conc, conc ~ time), PKNCAdose(d_dose, dose ~ time), intervals = intervals)
-  result <- as.data.frame(pk.nca(o_data))
+  err <-
+    expect_error(
+      PKNCAdata(PKNCAconc(d_conc, conc ~ time), PKNCAdose(d_dose, dose ~ time), intervals = intervals),
+      class = "pknca_error_aucint_infinite_end"
+    )
   expect_equal(
-    result$PPORRES[result$PPTESTCD == "aumcint.inf.obs"],
-    result$PPORRES[result$PPTESTCD == "aumcinf.obs"]
+    conditionMessage(err),
+    paste(
+      "Interval AUC parameters cannot be used when `end` is `Inf`:",
+      "  aumcint.inf.obs: use aumcinf.obs instead",
+      sep = "\n"
+    )
   )
 })
 

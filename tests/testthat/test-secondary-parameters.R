@@ -1654,7 +1654,7 @@ test_that("the bioavailability basis variants use their own AUC", {
       f.int.last = "aucint.last", f.int.all = "aucint.all",
       f.int.inf.obs = "aucint.inf.obs", f.int.inf.pred = "aucint.inf.pred"
     )
-  intervals_basis <- data.frame(treatment = c("ref", "test"), start = 0, end = Inf, totdose = TRUE)
+  intervals_basis <- data.frame(treatment = c("ref", "test"), start = 0, end = 12, totdose = TRUE)
   intervals_basis[unname(basis_of)] <- TRUE
   for (current_param in names(basis_of)) {
     intervals_basis <-
@@ -1703,7 +1703,7 @@ test_that("the bioavailability basis variants use their own AUC", {
 test_that("every ratio parameter divides its own basis", {
   ratio_bases <-
     c("cmax", "auclast", "aucinf.obs", "aucinf.pred", "aucint.last", "aucint.all")
-  intervals_ratio <- data.frame(treatment = c("ref", "test"), start = 0, end = Inf)
+  intervals_ratio <- data.frame(treatment = c("ref", "test"), start = 0, end = 12)
   intervals_ratio[ratio_bases] <- TRUE
   for (current_basis in ratio_bases) {
     intervals_ratio <-

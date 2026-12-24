@@ -49,8 +49,12 @@ test_that("the interval clearances are judged, though they apply only at steady 
     "aucivint.all with cl.ivint.last (AUClast mixed with AUCall)",
     fixed = TRUE
   )
-  # They do not need a finite end
-  expect_true(is.na(inconsistency_message(data.frame(start = 0, end = Inf, cl.int.inf.obs = TRUE))))
+  # They need a finite end:  at an infinite end they equal the clearances
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = Inf, cl.int.inf.obs = TRUE)),
+    "cl.int.inf.obs (a parameter that needs a finite interval end) (1 interval)",
+    fixed = TRUE
+  )
   expect_true(
     all(c("cl.int.last", "cl.int.inf.obs", "cl.ivint.last", "vz.int.all", "vss.int.inf.obs") %in%
           interval_consistent_sets()$judged)

@@ -912,8 +912,9 @@ add.interval.col <- function(name,
 # registered again in place.
 interval_cols_cache_names <- function() {
   c(
-    "parameter_classification", "auc_basis_families", "interval.cols_derived",
-    "interval_consistent_sets", "parameter_deps_index"
+    "parameter_classification", "auc_basis_families",
+    "interval.cols_derived", "interval_consistent_sets",
+    "interval_auc_params", "parameter_deps_index"
   )
 }
 

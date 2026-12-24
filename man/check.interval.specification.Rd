@@ -27,7 +27,11 @@ parameters which are not requested may be calculated if it is required for
 \details{
 \code{start} and \code{end} time must always be given as columns, and the \code{start} must
 be before the \code{end}.  Other columns define the parameters to be calculated
-and the groupings to apply the intervals to.
+and the groupings to apply the intervals to.  Interval AUC and AUMC
+parameters (\verb{aucint.*}, \verb{aumcint.*}, \verb{aucivint.*}, \verb{aumcivint.*}) and
+parameters derived from them require a finite \code{end}; requesting them with
+\code{end = Inf} is refused by \code{\link[=assert_intervals]{assert_intervals()}} (via \code{\link[=PKNCAdata]{PKNCAdata()}},
+\code{\link[=set_intervals]{set_intervals()}}, and \code{\link[=pk.nca]{pk.nca()}}) with \code{pknca_error_aucint_infinite_end}.
 
 Data are selected for calculation within an interval by the time of the
 measurement or dose: a row is included when its time is at or after \code{start}
