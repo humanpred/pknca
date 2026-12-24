@@ -251,15 +251,19 @@ to choose between them and what each one changes.</p>
 <li>Only <code>include_half.life</code> turns off automatic selection.
 <code>exclude_half.life</code> removes the flagged points and then runs
 the usual curve stripping on the rest, so <code>min.hl.points</code>,
+<code>max.hl.points</code>, <code>min.hl.start.time</code>,
 <code>allow.tmax.in.half.life</code>, <code>adj.r.squared.factor</code>,
-and <code>r.squared.factor</code> still apply to the points that
-remain.</li>
+and <code>r.squared.factor</code> still apply to the points that remain,
+whereas <code>include_half.life</code> ignores all of them.</li>
 <li>The middle band of the tree applies to
 <code>include_half.life</code> as well. Naming a BLQ or zero
 concentration does not force it into the fit; it is dropped first either
-way. Naming a point at or before the end of the last dose (including any
-infusion duration) is an error, because the drug is still entering the
-body: flag only the points after the end of the dose.</li>
+way. Naming a measurable point at or before the end of the last dose
+(including any infusion duration, or an infusion that started before the
+interval and is still running at its start) raises an error
+(<code>pknca_error_halflife_manual_before_end_of_dose</code>), because
+the drug is still entering the body: flag only the points after the end
+of the dose.</li>
 </ul>
 </div>
 <div class="section level3">
@@ -369,8 +373,11 @@ below.</p>
 <p>In other cases, the exact points to use for half-life calculation are
 known, and automatic point selection with curve stripping should not be
 performed.</p>
-<p>To use only specific points and bypass automatic curve stripping, use
-the <code>include_half.life</code> option as the column name in the
+<p>To use only specific points and bypass automatic curve stripping
+(ignoring <code>min.hl.points</code>, <code>max.hl.points</code>,
+<code>min.hl.start.time</code>, <code>allow.tmax.in.half.life</code>,
+<code>adj.r.squared.factor</code>, and <code>r.squared.factor</code>),
+use the <code>include_half.life</code> option as the column name in the
 concentration dataset for <code><a href="../reference/PKNCAconc.html">PKNCAconc()</a></code> as illustrated
 below.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">

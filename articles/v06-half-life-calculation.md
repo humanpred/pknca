@@ -144,15 +144,19 @@ Two parts of the tree are easy to overlook:
 
 - Only `include_half.life` turns off automatic selection.
   `exclude_half.life` removes the flagged points and then runs the usual
-  curve stripping on the rest, so `min.hl.points`,
-  `allow.tmax.in.half.life`, `adj.r.squared.factor`, and
-  `r.squared.factor` still apply to the points that remain.
+  curve stripping on the rest, so `min.hl.points`, `max.hl.points`,
+  `min.hl.start.time`, `allow.tmax.in.half.life`,
+  `adj.r.squared.factor`, and `r.squared.factor` still apply to the
+  points that remain, whereas `include_half.life` ignores all of them.
 - The middle band of the tree applies to `include_half.life` as well.
   Naming a BLQ or zero concentration does not force it into the fit; it
-  is dropped first either way. Naming a point at or before the end of
-  the last dose (including any infusion duration) is an error, because
-  the drug is still entering the body: flag only the points after the
-  end of the dose.
+  is dropped first either way. Naming a measurable point at or before
+  the end of the last dose (including any infusion duration, or an
+  infusion that started before the interval and is still running at its
+  start) raises an error
+  (`pknca_error_halflife_manual_before_end_of_dose`), because the drug
+  is still entering the body: flag only the points after the end of the
+  dose.
 
 ### Column Requirements
 
@@ -231,9 +235,11 @@ In other cases, the exact points to use for half-life calculation are
 known, and automatic point selection with curve stripping should not be
 performed.
 
-To use only specific points and bypass automatic curve stripping, use
-the `include_half.life` option as the column name in the concentration
-dataset for
+To use only specific points and bypass automatic curve stripping
+(ignoring `min.hl.points`, `max.hl.points`, `min.hl.start.time`,
+`allow.tmax.in.half.life`, `adj.r.squared.factor`, and
+`r.squared.factor`), use the `include_half.life` option as the column
+name in the concentration dataset for
 [`PKNCAconc()`](https://humanpred.github.io/pknca/reference/PKNCAconc.md)
 as illustrated below.
 

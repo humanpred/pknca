@@ -43,13 +43,27 @@ select concentrations for inclusion in the half-life estimate is to:
 
 1.  Omit all concentrations that are missing.
 2.  Omit all concentrations that are below the LLOQ.
-3.  Estimate the half-life for each set of points from the first
-    concentration measure after T_(max) to the third measure before
-    T_(last).
-4.  Select the best half-life with the following criteria, in order:
-    1.  The adjusted r-squared must be within a tolerance factor
-        (typically 0.0001) of the largest adjusted r-squared. Setting
-        the `r.squared.factor` option selects on the unadjusted
+3.  Omit all concentrations at or before the end of the last dose
+    (including any infusion duration), if dosing information is
+    provided; through
+    [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md),
+    this includes a dose such as an infusion that started before the
+    interval and is still running at its start.
+4.  Restrict candidate points to those after T_(max) (or at or after
+    T_(max) when `allow.tmax.in.half.life = TRUE`) and at or after
+    `min.hl.start.time` (default 0, which does not restrict them).
+    T_(max) and T_(last) are determined before the end-of-dose filter is
+    applied.
+5.  Estimate the half-life for each trailing set of points ending at
+    T_(last) that includes at least `min.hl.points` (default 3, so the
+    smallest set starts at the third-to-last measurement, two measures
+    before T_(last)) and at most `max.hl.points` (default `Inf`, no
+    upper limit) points.
+6.  Select the best half-life with the following criteria, in order:
+    1.  The adjusted r-squared must be strictly within a tolerance
+        factor (`adj.r.squared.factor`, default 0.0001) of the largest
+        adjusted r-squared across all candidate sets (or equal to it).
+        Setting the `r.squared.factor` option selects on the unadjusted
         r-squared instead; see the “Half-Life Calculation” vignette.
     2.  The $`\lambda_z`$ value (slope for the half-life line) must be
         positive; in other words, the half-life slope must be
@@ -58,7 +72,7 @@ select concentrations for inclusion in the half-life estimate is to:
         one with the most concentration measurements included.
 
 For comparison with PKNCA, note that Phoenix WinNonlin switches the
-order for selection of 4.1 and 4.2 above. So, if the best adjusted
+order for selection of 6.1 and 6.2 above. So, if the best adjusted
 r-squared is for an increasing slope but there is another adjusted
 r-squared with a decreasing slope, Phoenix will report the half-life.
 
@@ -82,20 +96,43 @@ investigate optimization of this method.
 The steps for Tobit regression are:
 
 1.  Omit all concentrations that are missing.
-2.  Estimate the half-life for each candidate set of points. Each
-    candidate set starts at one of the concentration measures after
-    T_(max) and extends through the last measurement. Concentrations
-    below the LLOQ anywhere within the set are retained and treated as
-    left-censored, and a set is only fit if it includes at least
-    `min.hl.points` concentrations above the LLOQ (concentrations below
-    the LLOQ do not count toward the minimum). A set also needs more
-    than 2 points at or before T_(last), without which its adjusted
-    residual (`adj.tobit.residual`, see below) is undefined and it
-    cannot be selected. Each fit is estimated by maximum likelihood with
+2.  Omit all concentrations at or before the end of the last dose
+    (including any infusion duration), if dosing information is
+    provided; through
+    [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md),
+    this includes a dose such as an infusion that started before the
+    interval and is still running at its start. Under manual selection
+    (`include_half.life` or `manually.selected.points = TRUE`),
+    supplying any observation with a time and a concentration (including
+    a BLQ observation, whether or not it has an LLOQ) at or before the
+    end of the last dose raises an error
+    (`pknca_error_halflife_manual_before_end_of_dose`).
+3.  Restrict candidate points to those after T_(max) (or at or after
+    T_(max) when `allow.tmax.in.half.life = TRUE`) and at or after
+    `min.hl.start.time` (default 0, which does not restrict them).
+    T_(max) and T_(last) are determined from the measured (positive)
+    concentrations before the end-of-dose filter is applied. Any BLQ
+    observation (`conc <= 0`) whose LLOQ is missing is omitted with a
+    warning because it cannot be left-censored; measured concentrations
+    (`conc > 0`) with a missing LLOQ are kept as above-LLOQ
+    observations.
+4.  Estimate the half-life for each candidate trailing set of points
+    ending at the last remaining measurement. Concentrations below the
+    LLOQ anywhere within the set are retained and treated as
+    left-censored. Only above-LLOQ concentrations count toward
+    `min.hl.points` (default 3) and `max.hl.points` (default `Inf`, no
+    upper limit; must be greater than `min.hl.points` under automatic
+    selection), so a set is fit only if it includes between
+    `min.hl.points` and `max.hl.points` above-LLOQ concentrations (a set
+    may start on a BLQ observation preceding an above-LLOQ point). A set
+    also needs more than 2 points at or before T_(last), without which
+    its adjusted residual (`adj.tobit.residual`, see below) is undefined
+    and it cannot be selected. Each fit is estimated by maximum
+    likelihood with
     [`stats::optim()`](https://rdrr.io/r/stats/optim.html) (method
     `"BFGS"` with the analytic gradient); the `tobit_optim_control`
     option passes control parameters to the optimizer.
-3.  Select the best half-life with the following criteria, in order (the
+5.  Select the best half-life with the following criteria, in order (the
     same order as the semi-log regression):
     1.  Sets of points where `adj.tobit.residual` is `NA` (at most 2
         points at or before T_(last)) are removed from consideration.
@@ -113,12 +150,16 @@ The steps for Tobit regression are:
         option (default 0, must be non-negative) controls any additional
         preference for larger windows: 0 is neutral (selecting on
         `adj.tobit.residual` directly) and positive values favor larger
-        windows.
+        windows. The `adj.tobit.residual.factor` option (default 0, must
+        be non-negative) sets the additive tolerance on this criterion
+        scale (log-concentration SD units); 0 selects only windows
+        matching the exact minimum.
     3.  Among those, sets where the $`\lambda_z`$ value (slope for the
         half-life line) is not positive are removed; in other words, the
         half-life slope must be decreasing. If none remain, no half-life
         is calculated.
-    4.  Select the remaining set with the most points included.
+    4.  Select the remaining set with the most total points included
+        (`lambda.z.n.points`).
 
 ## Comparison of Tobit and semi-log regression
 
@@ -209,11 +250,11 @@ names(hl_tobit)
 #> [10] "adj.tobit.residual"    "tmax"                  "tlast"
 ```
 
-#### Example 2: BLQ observations before T_(last)
+#### Example 2: BLQ observations after T_(last)
 
-When some observations are below the LLOQ, the log-linear method drops
-them entirely. Tobit regression treats them as left-censored, which can
-provide a better estimate.
+When observations after T_(last) are below the LLOQ, the log-linear
+method drops them entirely. Tobit regression retains them as
+left-censored observations, which can provide a better estimate.
 
 ``` r
 
@@ -330,6 +371,25 @@ as.data.frame(o_result)[, c("PPTESTCD", "PPORRES")]
 
 ### Controlling Tobit point selection
 
+The window-boundary options from semi-log regression also apply to
+automatic Tobit selection: `min.hl.points` (default 3) and
+`max.hl.points` (default `Inf`, must be greater than `min.hl.points`)
+bound the number of above-LLOQ observations in each candidate window,
+`min.hl.start.time` (default 0, no restriction) sets the earliest
+observation time that may enter the window (on the interval time scale
+in [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)),
+and `allow.tmax.in.half.life` (default `FALSE`) controls whether the
+observation at T_(max) may be included. Points at or before the end of
+the last dose are always excluded from automatic selection even when
+`allow.tmax.in.half.life = TRUE` (as seen in the full NCA example above,
+where `time = 0` is excluded because the dose is at `time = 0`). Under
+manual selection (`include_half.life` or
+`manually.selected.points = TRUE`), all automatic-selection
+options—`min.hl.points`, `max.hl.points`, `min.hl.start.time`,
+`allow.tmax.in.half.life`, `tobit_n_points_penalty`, and
+`adj.tobit.residual.factor`—are ignored, while selecting a point at or
+before the end of the last dose raises an error.
+
 The `tobit_n_points_penalty` option controls how the number of points
 (`n = lambda.z.n.points`) influences window selection in the criterion
 `adj.tobit.residual * n ^ (-tobit_n_points_penalty)`. With the default
@@ -345,6 +405,20 @@ PKNCA.options(tobit_n_points_penalty = 0.5)
 PKNCA.options(default = TRUE)  # reset
 ```
 
+The `adj.tobit.residual.factor` option sets an additive tolerance on the
+selection criterion (in log-concentration SD units) for preferring a
+window with more points. Its default, 0, selects only windows matching
+the exact minimum criterion; positive values allow a larger window whose
+criterion is strictly within `adj.tobit.residual.factor` of the minimum
+to be chosen.
+
+``` r
+
+# Allow larger windows within 0.05 log-concentration SD of the best criterion
+PKNCA.options(adj.tobit.residual.factor = 0.05)
+PKNCA.options(default = TRUE)  # reset
+```
+
 The `tobit_optim_control` option passes a list of control parameters to
 [`stats::optim()`](https://rdrr.io/r/stats/optim.html), which uses the
 `"BFGS"` method. Its entries replace the defaults (`maxit = 500`,
@@ -355,7 +429,7 @@ unusual concentration-time profiles.
 
 ``` r
 
-# Increase the maximum number of iterations
+# Increase the maximum number of iterations above the default of 500
 PKNCA.options(tobit_optim_control = list(maxit = 1000))
 PKNCA.options(default = TRUE)  # reset
 ```
@@ -372,6 +446,17 @@ the residual standard deviation is above a threshold (see
 [`vignette("v07-post-processing")`](https://humanpred.github.io/pknca/articles/v07-post-processing.md)).
 Their default threshold, `NA`, excludes nothing. Each half-life rule
 stops with an error on results fitted by the other method.
+
+The residual standard deviation mostly reflects the assay noise of a
+profile rather than whether the terminal phase was found, so it is a
+weak guide to the accuracy of the half-life. Use a residual limit as a
+guard against grossly noisy profiles, not as a quality criterion: for
+example, about twice the expected standard deviation of the log
+concentration for `max.hl.tobit.residual` (about 2.5 times for
+`max.hl.adj.tobit.residual`). In simulations,
+[`exclude_nca_span.ratio()`](https://humanpred.github.io/pknca/reference/exclude_nca.md)
+separated accurate from inaccurate Tobit half-lives better than either
+residual rule.
 
 ``` r
 

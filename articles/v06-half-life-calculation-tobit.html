@@ -129,15 +129,28 @@ select concentrations for inclusion in the half-life estimate is to:</p>
 <ol style="list-style-type: decimal">
 <li>Omit all concentrations that are missing.</li>
 <li>Omit all concentrations that are below the LLOQ.</li>
-<li>Estimate the half-life for each set of points from the first
-concentration measure after T<sub>max</sub> to the third measure before
-T<sub>last</sub>.</li>
+<li>Omit all concentrations at or before the end of the last dose
+(including any infusion duration), if dosing information is provided;
+through <code><a href="../reference/pk.nca.html">pk.nca()</a></code>, this includes a dose such as an infusion
+that started before the interval and is still running at its start.</li>
+<li>Restrict candidate points to those after T<sub>max</sub> (or at or
+after T<sub>max</sub> when <code>allow.tmax.in.half.life = TRUE</code>)
+and at or after <code>min.hl.start.time</code> (default 0, which does
+not restrict them). T<sub>max</sub> and T<sub>last</sub> are determined
+before the end-of-dose filter is applied.</li>
+<li>Estimate the half-life for each trailing set of points ending at
+T<sub>last</sub> that includes at least <code>min.hl.points</code>
+(default 3, so the smallest set starts at the third-to-last measurement,
+two measures before T<sub>last</sub>) and at most
+<code>max.hl.points</code> (default <code>Inf</code>, no upper limit)
+points.</li>
 <li>Select the best half-life with the following criteria, in order:
 <ol style="list-style-type: decimal">
-<li>The adjusted r-squared must be within a tolerance factor (typically
-0.0001) of the largest adjusted r-squared. Setting the
-<code>r.squared.factor</code> option selects on the unadjusted r-squared
-instead; see the “Half-Life Calculation” vignette.</li>
+<li>The adjusted r-squared must be strictly within a tolerance factor
+(<code>adj.r.squared.factor</code>, default 0.0001) of the largest
+adjusted r-squared across all candidate sets (or equal to it). Setting
+the <code>r.squared.factor</code> option selects on the unadjusted
+r-squared instead; see the “Half-Life Calculation” vignette.</li>
 <li>The
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\lambda_z</annotation></semantics></math>
 value (slope for the half-life line) must be positive; in other words,
@@ -148,7 +161,7 @@ with the most concentration measurements included.</li>
 </li>
 </ol>
 <p>For comparison with PKNCA, note that Phoenix WinNonlin switches the
-order for selection of 4.1 and 4.2 above. So, if the best adjusted
+order for selection of 6.1 and 6.2 above. So, if the best adjusted
 r-squared is for an increasing slope but there is another adjusted
 r-squared with a decreasing slope, Phoenix will report the
 half-life.</p>
@@ -174,16 +187,38 @@ investigate optimization of this method.</p>
 <p>The steps for Tobit regression are:</p>
 <ol style="list-style-type: decimal">
 <li>Omit all concentrations that are missing.</li>
-<li>Estimate the half-life for each candidate set of points. Each
-candidate set starts at one of the concentration measures after
-T<sub>max</sub> and extends through the last measurement. Concentrations
-below the LLOQ anywhere within the set are retained and treated as
-left-censored, and a set is only fit if it includes at least
-<code>min.hl.points</code> concentrations above the LLOQ (concentrations
-below the LLOQ do not count toward the minimum). A set also needs more
-than 2 points at or before T<sub>last</sub>, without which its adjusted
-residual (<code>adj.tobit.residual</code>, see below) is undefined and
-it cannot be selected. Each fit is estimated by maximum likelihood with
+<li>Omit all concentrations at or before the end of the last dose
+(including any infusion duration), if dosing information is provided;
+through <code><a href="../reference/pk.nca.html">pk.nca()</a></code>, this includes a dose such as an infusion
+that started before the interval and is still running at its start.
+Under manual selection (<code>include_half.life</code> or
+<code>manually.selected.points = TRUE</code>), supplying any observation
+with a time and a concentration (including a BLQ observation, whether or
+not it has an LLOQ) at or before the end of the last dose raises an
+error
+(<code>pknca_error_halflife_manual_before_end_of_dose</code>).</li>
+<li>Restrict candidate points to those after T<sub>max</sub> (or at or
+after T<sub>max</sub> when <code>allow.tmax.in.half.life = TRUE</code>)
+and at or after <code>min.hl.start.time</code> (default 0, which does
+not restrict them). T<sub>max</sub> and T<sub>last</sub> are determined
+from the measured (positive) concentrations before the end-of-dose
+filter is applied. Any BLQ observation (<code>conc &lt;= 0</code>) whose
+LLOQ is missing is omitted with a warning because it cannot be
+left-censored; measured concentrations (<code>conc &gt; 0</code>) with a
+missing LLOQ are kept as above-LLOQ observations.</li>
+<li>Estimate the half-life for each candidate trailing set of points
+ending at the last remaining measurement. Concentrations below the LLOQ
+anywhere within the set are retained and treated as left-censored. Only
+above-LLOQ concentrations count toward <code>min.hl.points</code>
+(default 3) and <code>max.hl.points</code> (default <code>Inf</code>, no
+upper limit; must be greater than <code>min.hl.points</code> under
+automatic selection), so a set is fit only if it includes between
+<code>min.hl.points</code> and <code>max.hl.points</code> above-LLOQ
+concentrations (a set may start on a BLQ observation preceding an
+above-LLOQ point). A set also needs more than 2 points at or before
+T<sub>last</sub>, without which its adjusted residual
+(<code>adj.tobit.residual</code>, see below) is undefined and it cannot
+be selected. Each fit is estimated by maximum likelihood with
 <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">stats::optim()</a></code> (method <code>"BFGS"</code> with the
 analytic gradient); the <code>tobit_optim_control</code> option passes
 control parameters to the optimizer.</li>
@@ -209,13 +244,18 @@ T<sub>last</sub> is <code>NA</code>), and <code>n</code>
 set. The <code>tobit_n_points_penalty</code> option (default 0, must be
 non-negative) controls any additional preference for larger windows: 0
 is neutral (selecting on <code>adj.tobit.residual</code> directly) and
-positive values favor larger windows.</li>
+positive values favor larger windows. The
+<code>adj.tobit.residual.factor</code> option (default 0, must be
+non-negative) sets the additive tolerance on this criterion scale
+(log-concentration SD units); 0 selects only windows matching the exact
+minimum.</li>
 <li>Among those, sets where the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>λ</mi><mi>z</mi></msub><annotation encoding="application/x-tex">\lambda_z</annotation></semantics></math>
 value (slope for the half-life line) is not positive are removed; in
 other words, the half-life slope must be decreasing. If none remain, no
 half-life is calculated.</li>
-<li>Select the remaining set with the most points included.</li>
+<li>Select the remaining set with the most total points included
+(<code>lambda.z.n.points</code>).</li>
 </ol>
 </li>
 </ol>
@@ -303,11 +343,11 @@ regression produce essentially the same answer.</p>
 <span><span class="co">#&gt; [10] "adj.tobit.residual"    "tmax"                  "tlast"</span></span></code></pre></div>
 </div>
 <div class="section level4">
-<h4 id="example-2-blq-observations-before-tlast">Example 2: BLQ observations before T<sub>last</sub><a class="anchor" aria-label="anchor" href="#example-2-blq-observations-before-tlast"></a>
+<h4 id="example-2-blq-observations-after-tlast">Example 2: BLQ observations after T<sub>last</sub><a class="anchor" aria-label="anchor" href="#example-2-blq-observations-after-tlast"></a>
 </h4>
-<p>When some observations are below the LLOQ, the log-linear method
-drops them entirely. Tobit regression treats them as left-censored,
-which can provide a better estimate.</p>
+<p>When observations after T<sub>last</sub> are below the LLOQ, the
+log-linear method drops them entirely. Tobit regression retains them as
+left-censored observations, which can provide a better estimate.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">lloq</span> <span class="op">&lt;-</span> <span class="fl">1.0</span></span>
 <span><span class="va">conc_true</span>  <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">10</span>, <span class="fl">5</span>, <span class="fl">2.5</span>, <span class="fl">1.25</span>, <span class="fl">0.5</span>, <span class="fl">0.2</span><span class="op">)</span></span>
@@ -419,6 +459,27 @@ LLOQ.</p>
 <div class="section level3">
 <h3 id="controlling-tobit-point-selection">Controlling Tobit point selection<a class="anchor" aria-label="anchor" href="#controlling-tobit-point-selection"></a>
 </h3>
+<p>The window-boundary options from semi-log regression also apply to
+automatic Tobit selection: <code>min.hl.points</code> (default 3) and
+<code>max.hl.points</code> (default <code>Inf</code>, must be greater
+than <code>min.hl.points</code>) bound the number of above-LLOQ
+observations in each candidate window, <code>min.hl.start.time</code>
+(default 0, no restriction) sets the earliest observation time that may
+enter the window (on the interval time scale in <code><a href="../reference/pk.nca.html">pk.nca()</a></code>),
+and <code>allow.tmax.in.half.life</code> (default <code>FALSE</code>)
+controls whether the observation at T<sub>max</sub> may be included.
+Points at or before the end of the last dose are always excluded from
+automatic selection even when
+<code>allow.tmax.in.half.life = TRUE</code> (as seen in the full NCA
+example above, where <code>time = 0</code> is excluded because the dose
+is at <code>time = 0</code>). Under manual selection
+(<code>include_half.life</code> or
+<code>manually.selected.points = TRUE</code>), all automatic-selection
+options—<code>min.hl.points</code>, <code>max.hl.points</code>,
+<code>min.hl.start.time</code>, <code>allow.tmax.in.half.life</code>,
+<code>tobit_n_points_penalty</code>, and
+<code>adj.tobit.residual.factor</code>—are ignored, while selecting a
+point at or before the end of the last dose raises an error.</p>
 <p>The <code>tobit_n_points_penalty</code> option controls how the
 number of points (<code>n = lambda.z.n.points</code>) influences window
 selection in the criterion
@@ -431,6 +492,16 @@ values favor larger windows.</p>
 <code class="sourceCode R"><span><span class="co"># Favor larger windows</span></span>
 <span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>tobit_n_points_penalty <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>default <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>  <span class="co"># reset</span></span></code></pre></div>
+<p>The <code>adj.tobit.residual.factor</code> option sets an additive
+tolerance on the selection criterion (in log-concentration SD units) for
+preferring a window with more points. Its default, 0, selects only
+windows matching the exact minimum criterion; positive values allow a
+larger window whose criterion is strictly within
+<code>adj.tobit.residual.factor</code> of the minimum to be chosen.</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># Allow larger windows within 0.05 log-concentration SD of the best criterion</span></span>
+<span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>adj.tobit.residual.factor <span class="op">=</span> <span class="fl">0.05</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>default <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>  <span class="co"># reset</span></span></code></pre></div>
 <p>The <code>tobit_optim_control</code> option passes a list of control
 parameters to <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">stats::optim()</a></code>, which uses the
 <code>"BFGS"</code> method. Its entries replace the defaults
@@ -439,8 +510,8 @@ parameters to <code><a href="https://rdrr.io/r/stats/optim.html" class="external
 Nelder-Mead method uses have no effect. This is rarely needed but can
 help when the default optimization settings fail to converge for unusual
 concentration-time profiles.</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># Increase the maximum number of iterations</span></span>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># Increase the maximum number of iterations above the default of 500</span></span>
 <span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>tobit_optim_control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>maxit <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/PKNCA.options.html">PKNCA.options</a></span><span class="op">(</span>default <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>  <span class="co"># reset</span></span></code></pre></div>
 </div>
@@ -456,7 +527,16 @@ standard deviation is above a threshold (see
 <code><a href="../articles/v07-post-processing.html">vignette("v07-post-processing")</a></code>). Their default threshold,
 <code>NA</code>, excludes nothing. Each half-life rule stops with an
 error on results fitted by the other method.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<p>The residual standard deviation mostly reflects the assay noise of a
+profile rather than whether the terminal phase was found, so it is a
+weak guide to the accuracy of the half-life. Use a residual limit as a
+guard against grossly noisy profiles, not as a quality criterion: for
+example, about twice the expected standard deviation of the log
+concentration for <code>max.hl.tobit.residual</code> (about 2.5 times
+for <code>max.hl.adj.tobit.residual</code>). In simulations,
+<code><a href="../reference/exclude_nca.html">exclude_nca_span.ratio()</a></code> separated accurate from inaccurate
+Tobit half-lives better than either residual rule.</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/exclude.html">exclude</a></span><span class="op">(</span><span class="va">o_result</span>, FUN <span class="op">=</span> <span class="fu"><a href="../reference/exclude_nca.html">exclude_nca_max.hl.adj.tobit.residual</a></span><span class="op">(</span><span class="fl">0.3</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 </div>
 </div>
