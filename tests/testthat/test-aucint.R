@@ -2528,19 +2528,19 @@ test_that("aucint uses linear integration across negative concentrations and mat
 test_that("pk.calc.aucint() and pk.calc.aumcint() treat NULL route and duration.dose as defaults", {
   auc_default <- pk.calc.aucint(
     conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
-    time.dose = 0, lambda.z = 0.5
+    time.dose = 0
   )
   auc_route_null <- pk.calc.aucint(
     conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
-    time.dose = 0, lambda.z = 0.5, route = NULL
+    time.dose = 0, route = NULL
   )
   auc_dur_null <- pk.calc.aucint(
     conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
-    time.dose = 0, lambda.z = 0.5, duration.dose = NULL
+    time.dose = 0, duration.dose = NULL
   )
   auc_both_null <- pk.calc.aucint(
     conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
-    time.dose = 0, lambda.z = 0.5, route = NULL, duration.dose = NULL
+    time.dose = 0, route = NULL, duration.dose = NULL
   )
   expect_equal(auc_route_null, auc_default)
   expect_equal(auc_dur_null, auc_default)
@@ -2551,19 +2551,19 @@ test_that("pk.calc.aucint() and pk.calc.aumcint() treat NULL route and duration.
 
   aumc_default <- pk.calc.aumcint(
     conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
-    time.dose = 0, lambda.z = 0.5
+    time.dose = 0
   )
   aumc_route_null <- pk.calc.aumcint(
     conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
-    time.dose = 0, lambda.z = 0.5, route = NULL
+    time.dose = 0, route = NULL
   )
   aumc_dur_null <- pk.calc.aumcint(
     conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
-    time.dose = 0, lambda.z = 0.5, duration.dose = NULL
+    time.dose = 0, duration.dose = NULL
   )
   aumc_both_null <- pk.calc.aumcint(
     conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
-    time.dose = 0, lambda.z = 0.5, route = NULL, duration.dose = NULL
+    time.dose = 0, route = NULL, duration.dose = NULL
   )
   expect_equal(aumc_route_null, aumc_default)
   expect_equal(aumc_dur_null, aumc_default)
@@ -2575,11 +2575,11 @@ test_that("pk.calc.aucint() and pk.calc.aumcint() treat NULL route and duration.
   # Intravascular route with duration.dose = NULL gives the default 0
   auc_iv_dur0 <- pk.calc.aucint(
     conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
-    time.dose = 0, lambda.z = 0.5, route = "intravascular", duration.dose = 0
+    time.dose = 0, route = "intravascular", duration.dose = 0
   )
   auc_iv_dur_null <- pk.calc.aucint(
     conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
-    time.dose = 0, lambda.z = 0.5, route = "intravascular", duration.dose = NULL
+    time.dose = 0, route = "intravascular", duration.dose = NULL
   )
   expect_equal(auc_iv_dur_null, auc_iv_dur0)
   expect_equal(as.numeric(auc_iv_dur_null), 2.442695, tolerance = 1e-6)
@@ -2651,4 +2651,78 @@ test_that("pk.calc.aucint() and pk.calc.aumcint() treat NULL route and duration.
       time.dose = NA_real_
     )
   )
+})
+
+test_that("NULL route and duration.dose map to extravascular and duration 0 when they affect the result", {
+  conc <- c(0, 2, 1, 0.5)
+  time <- c(0, 1, 2, 4)
+
+  # AUCint: route = NULL maps to "extravascular", not "intravascular";
+  # duration.dose = NULL under intravascular maps to 0, not a positive infusion
+  auc_default <- pk.calc.aucint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5)
+  )
+  auc_ev <- pk.calc.aucint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5),
+    route = "extravascular"
+  )
+  auc_route_null <- pk.calc.aucint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5),
+    route = NULL
+  )
+  auc_iv <- pk.calc.aucint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5),
+    route = "intravascular"
+  )
+  auc_iv_dur05 <- pk.calc.aucint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5),
+    route = "intravascular", duration.dose = 0.5
+  )
+  auc_iv_dur_null <- pk.calc.aucint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5),
+    route = "intravascular", duration.dose = NULL
+  )
+
+  expect_equal(auc_ev, auc_default)
+  expect_equal(auc_route_null, auc_default)
+  expect_equal(as.numeric(auc_default), 2.907787, tolerance = 1e-6)
+  expect_equal(as.numeric(auc_ev), 2.907787, tolerance = 1e-6)
+  expect_equal(as.numeric(auc_route_null), 2.907787, tolerance = 1e-6)
+  expect_equal(as.numeric(auc_iv), 3.164043, tolerance = 1e-6)
+  expect_equal(as.numeric(auc_iv_dur05), 2.907787, tolerance = 1e-6)
+  expect_equal(auc_iv_dur_null, auc_iv)
+  expect_equal(as.numeric(auc_iv_dur_null), 3.164043, tolerance = 1e-6)
+  expect_false(isTRUE(all.equal(as.numeric(auc_route_null), as.numeric(auc_iv))))
+  expect_false(isTRUE(all.equal(as.numeric(auc_iv_dur_null), as.numeric(auc_iv_dur05))))
+
+  # AUMCint: same distinction for route = NULL and duration.dose = NULL
+  aumc_default <- pk.calc.aumcint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5)
+  )
+  aumc_route_null <- pk.calc.aumcint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5),
+    route = NULL
+  )
+  aumc_iv <- pk.calc.aumcint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5),
+    route = "intravascular"
+  )
+  aumc_iv_dur05 <- pk.calc.aumcint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5),
+    route = "intravascular", duration.dose = 0.5
+  )
+  aumc_iv_dur_null <- pk.calc.aumcint(
+    conc = conc, time = time, start = 0, end = 3, time.dose = c(0, 2.5),
+    route = "intravascular", duration.dose = NULL
+  )
+
+  expect_equal(aumc_route_null, aumc_default)
+  expect_equal(as.numeric(aumc_default), 4.178107814, tolerance = 1e-6)
+  expect_equal(as.numeric(aumc_route_null), 4.178107814, tolerance = 1e-6)
+  expect_equal(as.numeric(aumc_iv), 4.843400992, tolerance = 1e-6)
+  expect_equal(as.numeric(aumc_iv_dur05), 4.178107814, tolerance = 1e-6)
+  expect_equal(aumc_iv_dur_null, aumc_iv)
+  expect_equal(as.numeric(aumc_iv_dur_null), 4.843400992, tolerance = 1e-6)
+  expect_false(isTRUE(all.equal(as.numeric(aumc_route_null), as.numeric(aumc_iv))))
+  expect_false(isTRUE(all.equal(as.numeric(aumc_iv_dur_null), as.numeric(aumc_iv_dur05))))
 })
