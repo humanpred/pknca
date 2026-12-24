@@ -1353,12 +1353,62 @@ test_that("assert_interval_spec_bounds() delegates end-after-start with both cla
     class = "pknca_error_interval_infinite_start"
   )
 
-  # -Inf end gives pknca_error_interval_end_invalid matching assert_intervals()
-  expect_error(
+  # -Inf end gives both pknca_error_interval_end_invalid and
+  # pknca_error_interval_start_gte_end
+  err_neg_inf <- expect_error(
     check.interval.specification(data.frame(start = 0, end = -Inf, cmax = TRUE)),
     class = "pknca_error_interval_end_invalid",
     regexp = "rows: 1"
   )
+  expect_s3_class(err_neg_inf, "pknca_error_interval_start_gte_end")
+
+  # difftime bounds in different units compare on a common scale
+  iv_difftime_ok <- data.frame(
+    start = as.difftime(30, units = "mins"),
+    end = as.difftime(1, units = "hours"),
+    cmax = TRUE
+  )
+  checked_dt <- check.interval.specification(iv_difftime_ok)
+  expect_identical(checked_dt$start, iv_difftime_ok$start)
+  expect_identical(checked_dt$end, iv_difftime_ok$end)
+  expect_true(checked_dt$cmax)
+
+  iv_difftime_bad <- data.frame(
+    start = as.difftime(1, units = "hours"),
+    end = as.difftime(30, units = "mins"),
+    cmax = TRUE
+  )
+  err_difftime_bad <- expect_error(
+    check.interval.specification(iv_difftime_bad),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 1"
+  )
+  expect_s3_class(err_difftime_bad, "pknca_error_interval_start_gte_end")
+
+  iv_difftime_eq <- data.frame(
+    start = as.difftime(60, units = "mins"),
+    end = as.difftime(1, units = "hours"),
+    cmax = TRUE
+  )
+  err_difftime_eq <- expect_error(
+    check.interval.specification(iv_difftime_eq),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 1"
+  )
+  expect_s3_class(err_difftime_eq, "pknca_error_interval_start_gte_end")
+
+  err_difftime_neg_inf <- expect_error(
+    check.interval.specification(
+      data.frame(
+        start = as.difftime(30, units = "mins"),
+        end = as.difftime(-Inf, units = "hours"),
+        cmax = TRUE
+      )
+    ),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_difftime_neg_inf, "pknca_error_interval_start_gte_end")
 
   # Out-of-order and equal bounds inherit from both classes and name rows
   err_multi <- expect_error(

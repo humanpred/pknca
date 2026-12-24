@@ -724,24 +724,39 @@ assert_interval_times_numeric <- function(intervals) {
 #' Check that every interval end is a number after its start
 #'
 #' An end may be `Inf` (an interval to infinity, as for AUCinf), but not
-#' missing, `NaN`, or `-Inf`.
+#' missing, `NaN`, or `-Inf`.  When both bounds are `difftime`, they are
+#' compared in seconds so different units compare on one scale.
 #'
-#' @param start,end The interval starts and ends as numbers (for date-times,
-#'   seconds since the epoch, with an infinite end kept infinite)
+#' @param start,end The interval starts and ends as numbers or `difftime`
+#'   (for date-times, seconds since the epoch, with an infinite end kept
+#'   infinite)
 #' @returns `NULL`, invisibly, or an error naming the offending rows
 #' @keywords Internal
 #' @noRd
 assert_interval_end_after_start <- function(start, end) {
-  end <- as.numeric(end)
-  start <- as.numeric(start)
-  mask_invalid <- is.na(end) | end == -Inf
+  if (inherits(start, "difftime") && inherits(end, "difftime")) {
+    start <- pknca_duration_check_values(start)
+    end <- pknca_duration_check_values(end)
+  } else {
+    start <- as.numeric(start)
+    end <- as.numeric(end)
+  }
+  mask_neg_inf <- !is.na(end) & end == -Inf
+  mask_invalid <- is.na(end) | mask_neg_inf
   if (any(mask_invalid)) {
+    err_class <- c(
+      "pknca_error_interval_end_invalid",
+      if (any(mask_neg_inf)) "pknca_error_interval_start_gte_end"
+    )
     rlang::abort(
       sprintf(
-        "Interval `end` must not be missing, NaN, or -Inf (Inf is allowed); rows: %s",
+        paste0(
+          "Interval `end` must not be missing, NaN, or -Inf ",
+          "(Inf is allowed); rows: %s"
+        ),
         paste(which(mask_invalid), collapse = ", ")
       ),
-      class = "pknca_error_interval_end_invalid"
+      class = err_class
     )
   }
   mask_order <- end <= start

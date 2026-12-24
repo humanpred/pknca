@@ -2347,15 +2347,20 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `assert_intervals()`, `set_intervals()`, `PKNCAdata()`, and
+  `check.interval.specification()` now compare `difftime` interval `start` and
+  `end` bounds in a common unit (seconds) instead of stripping units with
+  `as.numeric()`, so bounds such as `30 mins` to `1 hours` are accepted and
+  bounds such as `1 hours` to `30 mins` are rejected.
+
 * Interval bound validation (`check.interval.specification()`,
   `assert_intervals()`, `set_intervals()`, and `PKNCAdata()`) now uses one
   end-after-start check whose error inherits from both
   `pknca_error_interval_end_not_after_start` and
   `pknca_error_interval_start_gte_end` and names the offending rows
-  ("Interval `end` must be after `start`; rows: ...").  An `end` of `-Inf` in
-  `check.interval.specification()` now signals
-  `pknca_error_interval_end_invalid`, matching `assert_intervals()` and
-  `PKNCAdata()`.
+  ("Interval `end` must be after `start`; rows: ...").  An `end` of `-Inf` now
+  signals an error inheriting from both `pknca_error_interval_end_invalid` and
+  `pknca_error_interval_start_gte_end` across all entry points.
 
 * `getGroups()` on a `PKNCAresults` object now handles zero and negative
   numeric `level` values (such as `level = -1` to drop the first grouping
