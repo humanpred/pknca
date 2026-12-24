@@ -10,9 +10,11 @@ time_tolerance <- function(x, y = x) {
   sqrt(.Machine$double.eps) * pmax(1, abs(x), abs(y))
 }
 
-# Are these the same time, up to floating-point representation?
+# Are these the same time, up to floating-point representation?  Exact equality
+# is checked alongside dplyr::near() so equal infinite values match while NA
+# stays NA.
 time_same <- function(x, y) {
-  dplyr::near(x, y, tol = time_tolerance(x, y))
+  (x == y) | dplyr::near(x, y, tol = time_tolerance(x, y))
 }
 
 # Sort times and drop the ones that repeat, treating times that differ only by

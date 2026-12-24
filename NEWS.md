@@ -2339,9 +2339,16 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
-* `sparse_bootstrap()` and `summary()` on sparse-bootstrap results now keep
-  missing (`NA`) values distinct from the literal string `"NA"` in grouping
-  columns, instead of merging them into one resampling group and animal count.
+* Group keys throughout the package now keep missing (`NA`) values distinct
+  from the literal string `"NA"` (and from numeric `NaN`) in grouping columns:
+  `sparse_bootstrap()` and `summary()` on sparse-bootstrap results no longer
+  merge `NA` and `"NA"` into one resampling group and animal count, and
+  interval-ID checks (`assert_interval_ids_identify_one()`) and
+  secondary-parameter reference grouping and lookup
+  (`interval_reference_groups()`, `secondary_lookup_key()`) likewise tell them
+  apart.  When a resampling group column contains `NA`, `sparse_bootstrap()`
+  with the same `seed` can produce different replicates than before because the
+  strata order changes.
 
 * Sparse data now support `start_conc0` over measured start-time values
   (setting them to a known 0 with zero variance at the interval start whatever

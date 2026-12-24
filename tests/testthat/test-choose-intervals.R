@@ -2502,3 +2502,27 @@ test_that("combine_segment_intervals and merge_interval_rows handle degenerate a
   expect_equal(true_interval_params(combined, 1L), c("c0", "half.life"))
   expect_equal(true_interval_params(combined, 2L), "cmax")
 })
+
+test_that("time_same matches equal infinite values and keeps NA as NA", {
+  expect_true(time_same(Inf, Inf))
+  expect_true(time_same(-Inf, -Inf))
+  expect_false(time_same(Inf, -Inf))
+  expect_false(time_same(-Inf, Inf))
+  expect_false(time_same(24, Inf))
+  expect_false(time_same(0, -Inf))
+  expect_equal(time_same(NA_real_, NA_real_), NA)
+  expect_equal(time_same(Inf, NA_real_), NA)
+  expect_equal(time_same(24, NA_real_), NA)
+  expect_equal(time_same(NaN, NaN), NA)
+  expect_equal(time_same(numeric(0), numeric(0)), logical(0))
+  expect_true(time_same(1, 1))
+  expect_true(time_same(0.1 + 0.2, 0.3))
+  expect_false(time_same(1, 2))
+  expect_equal(
+    time_same(
+      c(0, 0.1 + 0.2, Inf, -Inf, Inf, 24, NA_real_),
+      c(0, 0.3, Inf, -Inf, -Inf, Inf, Inf)
+    ),
+    c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, NA)
+  )
+})
