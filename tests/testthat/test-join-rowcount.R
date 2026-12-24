@@ -9,7 +9,7 @@
 
 JOIN_SITE_EXEMPT_KEYS <- c(
   "R/join-helpers.R::pknca_join_keyed",
-  "R/join-helpers.R::join_rows_by_value"
+  "R/join-helpers.R::join_row_index"
 )
 
 join_site_empty_scan <- function() {
@@ -1501,14 +1501,14 @@ test_that("join-site scanner counts direct calls to a local merge function to fa
   expect_identical(local_fn_calls$matches, c("*_join(", "merge("))
 })
 
-test_that("join-site scanner exempts pknca_join_keyed() and join_rows_by_value() only in R/join-helpers.R", {
+test_that("join-site scanner exempts pknca_join_keyed() and join_row_index() only in R/join-helpers.R", {
   exempt_only <- join_site_scan_snippet(
     c(
       "pknca_join_keyed <- function(x, y, by, type = \"left\") {",
       "  join_fun <- if (type == \"left\") dplyr::left_join else dplyr::inner_join",
       "  join_fun(x, y, by = by)",
       "}",
-      "join_rows_by_value <- function(x, y, by) dplyr::semi_join(x, y, by = by)"
+      "join_row_index <- function(x, y, by) dplyr::semi_join(x, y, by = by)"
     ),
     rel_path = "R/join-helpers.R"
   )
@@ -1518,7 +1518,7 @@ test_that("join-site scanner exempts pknca_join_keyed() and join_rows_by_value()
   mixed_helpers <- join_site_scan_snippet(
     c(
       "pknca_join_keyed <- function(x, y, by) dplyr::left_join(x, y, by = by)",
-      "join_rows_by_value <- function(x, y, by) dplyr::semi_join(x, y, by = by)",
+      "join_row_index <- function(x, y, by) dplyr::semi_join(x, y, by = by)",
       "other_helper <- function(x, y, by) dplyr::right_join(x, y, by = by)"
     ),
     rel_path = "R/join-helpers.R"
@@ -1530,11 +1530,11 @@ test_that("join-site scanner exempts pknca_join_keyed() and join_rows_by_value()
   other_file <- join_site_scan_snippet(
     c(
       "pknca_join_keyed <- function(x, y, by) dplyr::left_join(x, y, by = by)",
-      "join_rows_by_value <- function(x, y, by) dplyr::semi_join(x, y, by = by)"
+      "join_row_index <- function(x, y, by) dplyr::semi_join(x, y, by = by)"
     ),
     rel_path = "R/other.R"
   )
-  expect_identical(other_file$fn, c("join_rows_by_value", "pknca_join_keyed"))
+  expect_identical(other_file$fn, c("join_row_index", "pknca_join_keyed"))
   expect_identical(other_file$count, c(1L, 1L))
 })
 

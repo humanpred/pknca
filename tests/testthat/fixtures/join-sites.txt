@@ -10,7 +10,7 @@ R/class-PKNCAresults.R	as.data.frame.PKNCAresults	2	Computes shared key columns 
 R/class-summary_PKNCAresults.R	get_summary_PKNCAresults_caption	1	Filters caption description list names to summarized parameters (no table join)
 R/class-summary_PKNCAresults.R	summarize_PKNCAresults_group	6	Selects shared group and parameter columns and passes dplyr::inner_join to join_unify_factor_keys() for single-group filtering
 R/class-summary_PKNCAresults.R	summary.PKNCAresults	1	Selects registered and normalized parameter columns present in intervals (no table join)
-R/datetime.R	assert_interval_times_datetime	2	Computes shared group columns and passes dplyr::left_join to join_unify_factor_keys() against unique reference groups for datetime validation
+R/datetime.R	assert_interval_times_datetime	2	Computes shared group columns and passes dplyr::anti_join to join_row_index() against time reference groups for datetime validation
 R/datetime.R	pknca_datetime_match_reference	1	Left-joins group keys onto unique time reference rows via join_unify_factor_keys(join_fun = dplyr::left_join, relationship = "many-to-one")
 R/datetime.R	pknca_interval_times_to_numeric	3	Computes shared group columns and matches intervals to reference times via join_unify_factor_keys(join_fun = dplyr::inner_join) or dplyr::cross_join() for datetime conversion
 R/dplyr.R	<top-level>	4	Re-exports dplyr::inner_join, dplyr::left_join, dplyr::right_join, and dplyr::full_join generics
@@ -36,9 +36,9 @@ R/interpolate.conc.R	interp.extrap.conc.dose	3	Intentionally expands IV bolus ev
 R/interval-consistency.R	interval_consistent_sets	1	Builds the dosing, AUC-type, and clast-type basis parameter-consistency grid via expand.grid() (no data table join)
 R/intervals_support.R	interval_param_cols	1	Selects registered parameter columns present in an intervals data.frame (no table join)
 R/intervals_support.R	interval_wider	1	Orders pivoted columns to match the template column order (no table join)
-R/join-helpers.R	anti_join_by_value	1	Filtering anti-join wrapper passing dplyr::anti_join to join_rows_by_value() (cannot increase row count)
+R/join-helpers.R	anti_join_by_value	1	Filtering anti-join wrapper passing dplyr::anti_join to join_row_index() (cannot increase row count)
 R/join-helpers.R	left_join_by_value	1	Text-keyed left-join helper passing dplyr::left_join to join_by_value()
-R/join-helpers.R	semi_join_by_value	1	Filtering semi-join wrapper passing dplyr::semi_join to join_rows_by_value() (cannot increase row count)
+R/join-helpers.R	semi_join_by_value	1	Filtering semi-join wrapper passing dplyr::semi_join to join_row_index() (cannot increase row count)
 R/missing_samples.R	pknca_nominal_sample_status	3	Expands subject-by-schedule grid via dplyr::cross_join() or many-to-many dplyr::inner_join() and left-joins summarized unique key status codes
 R/normalize.R	matched_intervals	1	Computes shared key columns between intervals and normalized rows for semi_join_by_value()
 R/prepare_data.R	full_join_PKNCAconc_PKNCAdose	5	Crosses bootstrap replicates onto dose groups and combines conc and dose groups via join_unify_factor_keys(join_fun = dplyr::full_join) or tidyr::crossing()
@@ -62,6 +62,5 @@ R/unit-support.R	pknca_units_table.default	1	Left-joins preferred unit labels by
 R/unit-support.R	pknca_units_table_compose_single	1	Intentionally crosses composed secondary unit rows with unique _ref group combinations via merge(by = NULL)
 R/unit-support.R	units_of_group	1	Iterates over shared group columns to build a logical filter mask on the units table (no table join)
 R/update.PKNCAresults.R	combine_updated_results	1	Computes shared columns between retained and recalculated results to unify factor levels before bind_rows()
-R/update.PKNCAresults.R	filter_changed_inner_join	1	Computes shared key columns between data and changed groups before pknca_join_keyed()
-R/update.PKNCAresults.R	filter_changed_row_ids	2	Calls internal helper filter_changed_inner_join() (which delegates to pknca_join_keyed()) for concentration and dose tables
+R/update.PKNCAresults.R	filter_changed_match_ids	2	Computes shared key columns and passes dplyr::semi_join to join_row_index() for changed concentration and dose groups
 R/update.PKNCAresults.R	find_changed_group	1	Full-joins nested old and new group tables by group_col to detect added, deleted, and modified groups

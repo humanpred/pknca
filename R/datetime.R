@@ -688,24 +688,18 @@ assert_interval_times_datetime <- function(intervals, data) {
   }
   join_groups <- intersect(names(intervals), ref_groups)
   if (length(join_groups) > 0) {
-    # A temporary column name that cannot collide with the user's columns
-    matched_col <-
-      pknca_unique_names(
-        existing_names = c(names(intervals), names(time_reference)),
-        new_names = ".pknca_matched"
-      )[[1L]]
-    reference_groups <- unique(time_reference[, join_groups, drop = FALSE])
-    reference_groups[[matched_col]] <- TRUE
-    matched <-
-      !is.na(join_unify_factor_keys(
-        intervals[, join_groups, drop = FALSE], reference_groups,
-        by = join_groups, join_fun = dplyr::left_join
-      )[[matched_col]])
-    if (!all(matched)) {
+    unmatched <-
+      join_row_index(
+        x = intervals,
+        y = time_reference,
+        by = join_groups,
+        join_fun = dplyr::anti_join
+      )
+    if (length(unmatched) > 0L) {
       rlang::abort(
         sprintf(
           "Date-time interval rows %s match no group with a time reference.",
-          paste(which(!matched), collapse = ", ")
+          paste(unmatched, collapse = ", ")
         ),
         class = "pknca_error_interval_datetime_no_reference"
       )

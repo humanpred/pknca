@@ -206,12 +206,20 @@ find_changed_group <- function(old, new) {
     }
     d_nest_old <-
       tidyr::nest(
-        coerce_factor_join_keys(old_df, cols = group_col),
+        coerce_keys_as_character(
+          old_df,
+          cols = group_col,
+          factors_only = TRUE
+        ),
         data_old = !tidyr::all_of(group_col)
       )
     d_nest_new <-
       tidyr::nest(
-        coerce_factor_join_keys(new_df, cols = group_col),
+        coerce_keys_as_character(
+          new_df,
+          cols = group_col,
+          factors_only = TRUE
+        ),
         data_new = !tidyr::all_of(group_col)
       )
     d_nest_combo <- dplyr::full_join(d_nest_old, d_nest_new, by = group_col)
@@ -249,35 +257,18 @@ filter_old_results_keep <- function(result_old_df, data, groups_changed) {
     return(keep_df)
   }
   new_groups <- unique(conc_new_df[, group_cols, drop = FALSE])
-  tracking <- keep_df[, group_cols, drop = FALSE]
-  rowid_col <-
-    pknca_unique_names(
-      existing_names = c(names(tracking), names(new_groups)),
-      new_names = ".pknca_rowid"
-    )[[1L]]
-  tracking[[rowid_col]] <- seq_len(nrow(keep_df))
-  matched <- pknca_join_keyed(
-    x = tracking,
-    y = new_groups,
-    by = group_cols,
-    relationship = "many-to-one",
-    type = "inner"
-  )
-  keep_df[matched[[rowid_col]], , drop = FALSE]
+  semi_join_by_value(keep_df, new_groups, by = group_cols)
 }
 
 filter_changed_row_ids <- function(data, changed) {
   if (nrow(data) == 0L) {
     return(integer(0))
   }
-  existing_cols <- c(names(data), names(changed$conc), names(changed$dose))
-  rowid_col <- pknca_unique_names(existing_cols, ".pknca_rowid")[[1L]]
-  tracking <- data
-  tracking[[rowid_col]] <- seq_len(nrow(data))
   # Find rows that are of interest from concentration or dose
-  tracking_conc <- filter_changed_inner_join(tracking, changed$conc)
-  tracking_dose <- filter_changed_inner_join(tracking, changed$dose)
-  c(tracking_conc[[rowid_col]], tracking_dose[[rowid_col]])
+  c(
+    filter_changed_match_ids(data = data, changed = changed$conc),
+    filter_changed_match_ids(data = data, changed = changed$dose)
+  )
 }
 
 filter_changed <- function(data, changed) {
@@ -285,23 +276,20 @@ filter_changed <- function(data, changed) {
   data[seq_len(nrow(data)) %in% matched_ids, , drop = FALSE]
 }
 
-filter_changed_inner_join <- function(data, changed) {
-  if (is.null(changed) || nrow(changed) == 0L) {
-    # Return a zero-row data.frame if nothing changed
-    return(data[0, , drop = FALSE])
+filter_changed_match_ids <- function(data, changed) {
+  if (is.null(changed) || nrow(changed) == 0L || nrow(data) == 0L) {
+    return(integer(0))
   }
   by_cols <- intersect(names(data), names(changed))
   if (length(by_cols) == 0L) {
-    # Return all the data if there is not an intersection in column names
-    data
+    # Match all rows when there is no intersection in column names
+    seq_len(nrow(data))
   } else {
-    changed_keys <- unique(changed[, by_cols, drop = FALSE])
-    pknca_join_keyed(
+    join_row_index(
       x = data,
-      y = changed_keys,
+      y = changed,
       by = by_cols,
-      relationship = "many-to-one",
-      type = "inner"
+      join_fun = dplyr::semi_join
     )
   }
 }

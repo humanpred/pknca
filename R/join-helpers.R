@@ -1,16 +1,20 @@
-#' Convert factor join-key columns to character so joins match by value
+#' Convert join-key columns to character so joins match by value
 #'
 #' dplyr joins error on factors whose levels differ instead of matching by
-#' value.  Only the matching uses the coerced copy, so the data returned to
-#' the user keep their classes and levels.
+#' value, and will not join mixed types such as integer and character.  When
+#' `factors_only = TRUE`, only factor columns are coerced so numeric keys keep
+#' exact double matching.  Only the matching uses the coerced copy, so the data
+#' returned to the user keep their classes and levels.
 #'
 #' @param data A data.frame
-#' @param cols Column names to coerce when they are factors
-#' @returns `data` with any factor columns in `cols` converted to character
+#' @param cols Column names to coerce
+#' @param factors_only Coerce only factor columns (`TRUE`), or all columns in
+#'   `cols` (`FALSE`, the default)?
+#' @returns `data` with the selected columns in `cols` converted to character
 #' @noRd
-coerce_factor_join_keys <- function(data, cols) {
+coerce_keys_as_character <- function(data, cols, factors_only = FALSE) {
   for (nm in cols) {
-    if (is.factor(data[[nm]])) {
+    if (!factors_only || is.factor(data[[nm]])) {
       data[[nm]] <- as.character(data[[nm]])
     }
   }
@@ -66,58 +70,79 @@ join_unify_factor_keys <- function(x, y, by, join_fun, ...) {
   join_fun(unified$x, unified$y, by = by, ...)
 }
 
-#' Rows of `x` kept by a `dplyr` filtering join, matching factor key columns by value
+#' Join `x` and `y` with a unique row-index column tracking rows of `x`
 #'
 #' @param x,y Data.frames to join
 #' @param by Column names to join by
-#' @param join_fun A filtering join, such as [dplyr::anti_join()] or
-#'   [dplyr::semi_join()]
-#' @returns The rows of `x` that `join_fun` keeps, unmodified and in their
-#'   original order
+#' @param join_fun A `dplyr` join function
+#' @param factors_only Passed to `coerce_keys_as_character()`
+#' @param ... Passed to `join_fun`
+#' @returns A list with `result` (the joined data.frame) and `rowid_col` (the
+#'   name of the temporary row-index column in `result`)
 #' @noRd
-join_rows_by_value <- function(x, y, by, join_fun) {
+join_with_rowid <- function(x, y, by, join_fun, factors_only = TRUE, ...) {
   rowid_col <-
     pknca_unique_names(
       existing_names = c(names(x), names(y)),
       new_names = ".pknca_rowid"
     )[[1L]]
-  tracking <- coerce_factor_join_keys(x, cols = by)
+  tracking <- coerce_keys_as_character(
+    x,
+    cols = by,
+    factors_only = factors_only
+  )
+  y_coerced <- coerce_keys_as_character(
+    y,
+    cols = by,
+    factors_only = factors_only
+  )
   tracking[[rowid_col]] <- seq_len(nrow(x))
-  kept <- join_fun(tracking, coerce_factor_join_keys(y, cols = by), by = by)
-  x[kept[[rowid_col]], , drop = FALSE]
+  list(
+    result = join_fun(tracking, y_coerced, by = by, ...),
+    rowid_col = rowid_col
+  )
+}
+
+#' Row indices of `x` matched by a `dplyr` join, matching factor keys by value
+#'
+#' @param x,y Data.frames to join
+#' @param by Column names to join by
+#' @param join_fun A `dplyr` join, such as [dplyr::semi_join()] or
+#'   [dplyr::anti_join()]
+#' @returns Integer vector of matched row indices of `x`
+#' @noRd
+join_row_index <- function(x, y, by, join_fun) {
+  joined <-
+    join_with_rowid(
+      x = x[, by, drop = FALSE],
+      y = y[, by, drop = FALSE],
+      by = by,
+      join_fun = join_fun,
+      factors_only = TRUE
+    )
+  joined$result[[joined$rowid_col]]
 }
 
 #' `dplyr::anti_join()` matching factor key columns by value, not by levels
 #'
-#' @inheritParams join_rows_by_value
+#' @inheritParams join_row_index
 #' @returns The rows of `x`, unmodified and in their original order, with no
 #'   match in `y`
 #' @noRd
 anti_join_by_value <- function(x, y, by) {
-  join_rows_by_value(x, y, by = by, join_fun = dplyr::anti_join)
+  idx <- join_row_index(x, y, by = by, join_fun = dplyr::anti_join)
+  x[idx, , drop = FALSE]
 }
 
 #' `dplyr::semi_join()` matching factor key columns by value, not by levels
 #'
-#' @inheritParams join_rows_by_value
+#' @inheritParams join_row_index
 #' @returns The rows of `x`, unmodified and in their original order, with a
 #'   match in `y`
 #' @noRd
 semi_join_by_value <- function(x, y, by) {
-  join_rows_by_value(x, y, by = by, join_fun = dplyr::semi_join)
-}
-
-#' Convert join-key columns to character so mixed types match by text
-#'
-#' @param data A data.frame
-#' @param cols Column names to coerce to character
-#' @returns `data` with each column in `cols` converted to character
-#' @noRd
-coerce_keys_as_character <- function(data, cols) {
-  for (nm in cols) {
-    data[[nm]] <- as.character(data[[nm]])
-  }
-  data
+  idx <- join_row_index(x, y, by = by, join_fun = dplyr::semi_join)
+  x[idx, , drop = FALSE]
 }
 
 #' A `dplyr` join matching key columns by their values as text
@@ -133,15 +158,17 @@ coerce_keys_as_character <- function(data, cols) {
 #' @returns The result of `join_fun` with the key columns of `x` unchanged
 #' @noRd
 join_by_value <- function(x, y, by, join_fun, ...) {
-  rowid_col <-
-    pknca_unique_names(
-      existing_names = c(names(x), names(y)),
-      new_names = ".pknca_rowid"
-    )[[1L]]
-  tracking <- coerce_keys_as_character(x, cols = by)
-  y_text <- coerce_keys_as_character(y, cols = by)
-  tracking[[rowid_col]] <- seq_len(nrow(x))
-  ret <- join_fun(tracking, y_text, by = by, ...)
+  joined <-
+    join_with_rowid(
+      x = x,
+      y = y,
+      by = by,
+      join_fun = join_fun,
+      factors_only = FALSE,
+      ...
+    )
+  ret <- joined$result
+  rowid_col <- joined$rowid_col
   for (nm in by) {
     ret[[nm]] <- x[[nm]][ret[[rowid_col]]]
   }
@@ -158,7 +185,7 @@ join_by_value <- function(x, y, by, join_fun, ...) {
 #' as character, and the returned rows keep the key columns of `x` as they
 #' were.
 #'
-#' @inheritParams join_rows_by_value
+#' @inheritParams join_row_index
 #' @returns The rows of `dplyr::left_join(x, y, by = by)`, with the key columns
 #'   of `x` unchanged
 #' @noRd

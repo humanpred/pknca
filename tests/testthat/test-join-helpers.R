@@ -502,3 +502,128 @@ test_that("pknca_join_keyed(match_as_character = TRUE) enforces key checks and e
     data.frame(subject = c(1L, NA_integer_), val = c(5, 1), unit = c("mg", "ug"))
   )
 })
+
+test_that("coerce_keys_as_character coerces all keys or only factors", {
+  d <- data.frame(
+    f = factor(c("b", "a"), levels = c("c", "b", "a")),
+    ord = factor(c("hi", "lo"), levels = c("lo", "hi"), ordered = TRUE),
+    num = c(1.5, 2.5),
+    int = c(1L, 2L),
+    chr = c("x", "y"),
+    untouched = factor(c("u", "v"))
+  )
+
+  all_chr <- coerce_keys_as_character(d, cols = c("f", "ord", "num", "int", "chr"))
+  expect_identical(all_chr$f, c("b", "a"))
+  expect_identical(all_chr$ord, c("hi", "lo"))
+  expect_identical(all_chr$num, c("1.5", "2.5"))
+  expect_identical(all_chr$int, c("1", "2"))
+  expect_identical(all_chr$chr, c("x", "y"))
+  expect_identical(all_chr$untouched, d$untouched)
+
+  fac_only <- coerce_keys_as_character(
+    d,
+    cols = c("f", "ord", "num", "int", "chr"),
+    factors_only = TRUE
+  )
+  expect_identical(fac_only$f, c("b", "a"))
+  expect_identical(fac_only$ord, c("hi", "lo"))
+  expect_identical(fac_only$num, c(1.5, 2.5))
+  expect_identical(fac_only$int, c(1L, 2L))
+  expect_identical(fac_only$chr, c("x", "y"))
+  expect_identical(fac_only$untouched, d$untouched)
+
+  # Degenerate inputs: empty cols, 0-row, single-row, NA
+  expect_identical(coerce_keys_as_character(d, cols = character(0)), d)
+  expect_identical(
+    coerce_keys_as_character(d[0, , drop = FALSE], cols = c("f", "num"), factors_only = TRUE),
+    data.frame(
+      f = character(0),
+      ord = factor(character(0), levels = c("lo", "hi"), ordered = TRUE),
+      num = numeric(0),
+      int = integer(0),
+      chr = character(0),
+      untouched = factor(character(0), levels = c("u", "v"))
+    )
+  )
+  expect_identical(
+    coerce_keys_as_character(d[1, , drop = FALSE], cols = c("f", "num"), factors_only = TRUE),
+    data.frame(
+      f = "b",
+      ord = factor("hi", levels = c("lo", "hi"), ordered = TRUE),
+      num = 1.5,
+      int = 1L,
+      chr = "x",
+      untouched = factor("u", levels = c("u", "v"))
+    )
+  )
+  d_na <- data.frame(f = factor(c(NA, "a")), num = c(NA_real_, 1))
+  expect_identical(
+    coerce_keys_as_character(d_na, cols = c("f", "num"), factors_only = TRUE),
+    data.frame(f = c(NA_character_, "a"), num = c(NA_real_, 1))
+  )
+})
+
+test_that("join_row_index matches factor keys by value and preserves double matching", {
+  x <- data.frame(
+    f = factor(c("b", "a", "c", "b"), levels = c("c", "b", "a"), ordered = TRUE),
+    k = c(1, 1 + .Machine$double.eps, 2, 1),
+    .pknca_rowid = c("u", "v", "w", "z")
+  )
+  y <- data.frame(
+    f = factor(c("a", "b"), levels = c("a", "b")),
+    k = c(1, 1)
+  )
+
+  # Ordered factor matches unordered factor with different levels, while
+  # 1 + .Machine$double.eps does not match 1 (doubles stay numeric)
+  expect_identical(
+    join_row_index(x, y, by = c("f", "k"), join_fun = dplyr::semi_join),
+    c(1L, 4L)
+  )
+  expect_identical(
+    join_row_index(x, y, by = c("f", "k"), join_fun = dplyr::anti_join),
+    c(2L, 3L)
+  )
+
+  # semi_join_by_value / anti_join_by_value preserve x types and factor levels
+  kept <- semi_join_by_value(x, y, by = c("f", "k"))
+  expect_identical(kept, x[c(1L, 4L), , drop = FALSE])
+  dropped <- anti_join_by_value(x, y, by = c("f", "k"))
+  expect_identical(dropped, x[c(2L, 3L), , drop = FALSE])
+
+  # Collision when .pknca_rowid is itself a join key
+  y_rid <- data.frame(.pknca_rowid = c("u", "z"))
+  expect_identical(
+    join_row_index(x, y_rid, by = ".pknca_rowid", join_fun = dplyr::semi_join),
+    c(1L, 4L)
+  )
+
+  # Degenerate inputs: 0-row x, 0-row y, single-row, NA keys
+  expect_identical(
+    join_row_index(x[0, , drop = FALSE], y, by = c("f", "k"), join_fun = dplyr::semi_join),
+    integer(0)
+  )
+  expect_identical(
+    join_row_index(x, y[0, , drop = FALSE], by = c("f", "k"), join_fun = dplyr::semi_join),
+    integer(0)
+  )
+  expect_identical(
+    join_row_index(x, y[0, , drop = FALSE], by = c("f", "k"), join_fun = dplyr::anti_join),
+    1:4
+  )
+  expect_identical(
+    join_row_index(x[1, , drop = FALSE], y, by = c("f", "k"), join_fun = dplyr::semi_join),
+    1L
+  )
+  x_na <- data.frame(f = factor(c("a", NA)))
+  y_na <- data.frame(f = c(NA_character_))
+  expect_identical(
+    join_row_index(x_na, y_na, by = "f", join_fun = dplyr::semi_join),
+    2L
+  )
+  expect_identical(
+    join_row_index(x_na, y_na, by = "f", join_fun = dplyr::anti_join),
+    1L
+  )
+})
