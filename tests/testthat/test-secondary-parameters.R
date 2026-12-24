@@ -4102,7 +4102,7 @@ pknca_test_sec_by_route_fun <- function(auc) {
   auc * 2
 }
 
-test_that("interval_expanded_params() expands by_route dependencies with the union over routes", {
+test_that("interval_requested_params() expands by_route dependencies with the union over routes", {
   local_interval_cols()
   assign("pknca_test_sec_by_route_fun", pknca_test_sec_by_route_fun, envir = globalenv())
   withr::defer(rm("pknca_test_sec_by_route_fun", envir = globalenv()))
@@ -4127,12 +4127,14 @@ test_that("interval_expanded_params() expands by_route dependencies with the uni
   row <- check.interval.specification(
     data.frame(start = 0, end = 24, pknca_test_sec_br = TRUE)
   )
-  expanded <- PKNCA:::interval_expanded_params(row)
-  param_cols <- setdiff(names(get.interval.cols()), c("start", "end"))
-  active <- param_cols[vapply(expanded[param_cols], isTRUE, TRUE)]
+  expanded <- PKNCA:::interval_requested_params(row, expand = TRUE)
   expect_equal(
-    sort(active),
+    sort(expanded),
     c("aucivlast", "auclast", "c0", "pknca_test_sec_br")
+  )
+  expect_equal(
+    PKNCA:::interval_requested_params(row, expand = FALSE),
+    "pknca_test_sec_br"
   )
 })
 
