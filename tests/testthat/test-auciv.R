@@ -1388,3 +1388,131 @@ test_that("the IV interval AUC to infinity reads lambda.z only where the interva
     as.numeric(pk.calc.aucint(conc, time, start = 0, end = 8, auc.type = "AUClast"))
   )
 })
+
+test_that("pk.calc.auxciv() forwards options to the [0, t1] segment", {
+  d <- data.frame(subject = 1, time = c(0, 1, 2, 4), conc = c(0, 10, 5, 2.5))
+  co <- PKNCAconc(d, conc ~ time | subject)
+  do <- PKNCAdose(
+    data.frame(subject = 1, time = 0, dose = 100, route = "intravascular"),
+    dose ~ time | subject,
+    route = "route"
+  )
+  intervals <- data.frame(
+    start = 0, end = Inf,
+    auclast = TRUE, aucivlast = TRUE,
+    aumclast = TRUE, aumcivlast = TRUE
+  )
+
+  # Linear trapezoidal rule via PKNCAdata options:
+  # c0 = 20; [0, 1] linear AUC = 15 (vs 5 with conc(0) = 0),
+  # [1, 2] = 7.5, [2, 4] = 7.5 => auclast = 20, aucivlast = 30.
+  # [0, 1] linear AUMC = (0 * c0 + 1 * 10) / 2 = 5 (unchanged by c0),
+  # [1, 2] = 10, [2, 4] = 20 => aumclast = 35, aumcivlast = 35.
+  res_lin <- as.data.frame(pk.nca(PKNCAdata(
+    co, do, intervals = intervals, options = list(auc.method = "linear")
+  )))
+  val_lin <- stats::setNames(res_lin$PPORRES, res_lin$PPTESTCD)
+  meth_lin <- stats::setNames(res_lin$PPANMETH, res_lin$PPTESTCD)
+  expect_equal(val_lin[["aucivlast"]], 30, tolerance = 1e-10)
+  expect_equal(val_lin[["aumcivlast"]], 35, tolerance = 1e-10)
+  expect_equal(meth_lin[["aucivlast"]], "AUC: linear")
+  expect_equal(meth_lin[["aumcivlast"]], "AUC: linear")
+
+  # Default "lin up/log down":
+  # [0, 1] with c0 = 20 -> 10 (log): AUC = 10 / log(2),
+  #   AUMC = 10 / log(2)^2 - 10 / log(2).
+  # [1, 2] (log): AUC = 5 / log(2), AUMC = 5 / log(2)^2.
+  # [2, 4] (log): AUC = 5 / log(2), AUMC = 10 / log(2)^2.
+  expected_auciv_lupld <- 20 / log(2)
+  expected_aumciv_lupld <- 25 / log(2)^2 - 10 / log(2)
+  res_def <- as.data.frame(pk.nca(PKNCAdata(
+    co, do, intervals = intervals,
+    options = list(auc.method = "lin up/log down")
+  )))
+  val_def <- stats::setNames(res_def$PPORRES, res_def$PPTESTCD)
+  meth_def <- stats::setNames(res_def$PPANMETH, res_def$PPTESTCD)
+  expect_equal(val_def[["aucivlast"]], expected_auciv_lupld, tolerance = 1e-10)
+  expect_equal(val_def[["aumcivlast"]], expected_aumciv_lupld, tolerance = 1e-10)
+  expect_equal(meth_def[["aucivlast"]], "AUC: lin up/log down")
+  expect_equal(meth_def[["aumcivlast"]], "AUC: lin up/log down")
+
+  # Direct calls with options agree with pk.nca()
+  auciv_direct <- pk.calc.auciv(
+    conc = d$conc, time = d$time, c0 = 20, auc = 20,
+    options = list(auc.method = "linear")
+  )
+  aumciv_direct <- pk.calc.aumciv(
+    conc = d$conc, time = d$time, c0 = 20, aumc = 35,
+    options = list(auc.method = "linear")
+  )
+  expect_equal(as.numeric(auciv_direct), val_lin[["aucivlast"]], tolerance = 1e-10)
+  expect_equal(attr(auciv_direct, "method"), "AUC: linear")
+  expect_equal(as.numeric(aumciv_direct), val_lin[["aumcivlast"]], tolerance = 1e-10)
+  expect_equal(attr(aumciv_direct, "method"), "AUC: linear")
+
+  # No time 0 in data with non-NA auxc (conc.origin = 0 segment replaced)
+  conc_no0 <- c(10, 5, 2.5)
+  time_no0 <- c(1, 2, 4)
+  auciv_no0_lin <- pk.calc.auciv(
+    conc = conc_no0, time = time_no0, c0 = 20, auc = 20,
+    options = list(auc.method = "linear")
+  )
+  aumciv_no0_lin <- pk.calc.aumciv(
+    conc = conc_no0, time = time_no0, c0 = 20, aumc = 35,
+    options = list(auc.method = "linear")
+  )
+  expect_equal(as.numeric(auciv_no0_lin), 30, tolerance = 1e-10)
+  expect_equal(attr(auciv_no0_lin, "method"), "AUC: linear")
+  expect_equal(as.numeric(aumciv_no0_lin), 35, tolerance = 1e-10)
+  expect_equal(attr(aumciv_no0_lin, "method"), "AUC: linear")
+
+  auciv_no0_lupld <- pk.calc.auciv(
+    conc = conc_no0, time = time_no0, c0 = 20, auc = 5 + 10 / log(2),
+    options = list(auc.method = "lin up/log down")
+  )
+  aumciv_no0_lupld <- pk.calc.aumciv(
+    conc = conc_no0, time = time_no0, c0 = 20, aumc = 5 + 15 / log(2)^2,
+    options = list(auc.method = "lin up/log down")
+  )
+  expect_equal(as.numeric(auciv_no0_lupld), expected_auciv_lupld, tolerance = 1e-10)
+  expect_equal(as.numeric(aumciv_no0_lupld), expected_aumciv_lupld, tolerance = 1e-10)
+
+  # Explicit method formal takes precedence over options
+  auciv_override <- pk.calc.auciv(
+    conc = d$conc, time = d$time, c0 = 20, auc = 20,
+    method = "linear", options = list(auc.method = "lin up/log down")
+  )
+  expect_equal(as.numeric(auciv_override), 30, tolerance = 1e-10)
+  expect_equal(attr(auciv_override, "method"), "AUC: linear")
+
+  # Degenerate inputs with options
+  expect_warning(
+    expect_warning(
+      expect_equal(
+        pk.calc.auciv(
+          conc = numeric(0), time = numeric(0), c0 = 20, auc = 5,
+          options = list(auc.method = "linear")
+        ),
+        structure(NA_real_, exclude = "No data for AUC calculation")
+      ),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_warning(
+    expect_equal(
+      pk.calc.auciv(
+        conc = c(NA_real_, NA_real_), time = c(0, 1), c0 = 20, auc = 5,
+        options = list(auc.method = "linear")
+      ),
+      structure(NA_real_, exclude = "No data for AUC calculation")
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  auciv_single <- pk.calc.auciv(
+    conc = 10, time = 1, c0 = 20, auc = 5,
+    options = list(auc.method = "linear")
+  )
+  expect_equal(as.numeric(auciv_single), 15, tolerance = 1e-10)
+  expect_equal(attr(auciv_single, "method"), "AUC: linear")
+})

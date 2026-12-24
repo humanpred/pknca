@@ -78,8 +78,16 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
   }
   if (0 %in% data$time) {
     abort_invalid_auxciv_values(c0 = c0, auxc = auxc, auxc_name = auxc_name, call = call)
-    auxc_first <- fun_auxc_last(conc = data$conc[1:2], time = data$time[1:2], ..., check = FALSE)
-    auxc_second <- fun_auxc_last(conc = c(c0, data$conc[2]), time = data$time[1:2], ..., check = FALSE)
+    auxc_first <-
+      fun_auxc_last(
+        conc = data$conc[1:2], time = data$time[1:2],
+        ..., options = options, check = FALSE
+      )
+    auxc_second <-
+      fun_auxc_last(
+        conc = c(c0, data$conc[2]), time = data$time[1:2],
+        ..., options = options, check = FALSE
+      )
     auxc + auxc_second - auxc_first
   } else if (data$time[1] < 0) {
     structure(NA_real_, exclude = "No time 0 in data")
@@ -87,8 +95,16 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
     # auxc extrapolated back to time 0 with conc.origin (zero); replace that
     # segment with the one starting from c0.
     abort_invalid_auxciv_values(c0 = c0, auxc = auxc, auxc_name = auxc_name, call = call)
-    auxc_first <- fun_auxc_last(conc = c(0, data$conc[1]), time = c(0, data$time[1]), ..., check = FALSE)
-    auxc_second <- fun_auxc_last(conc = c(c0, data$conc[1]), time = c(0, data$time[1]), ..., check = FALSE)
+    auxc_first <-
+      fun_auxc_last(
+        conc = c(0, data$conc[1]), time = c(0, data$time[1]),
+        ..., options = options, check = FALSE
+      )
+    auxc_second <-
+      fun_auxc_last(
+        conc = c(c0, data$conc[1]), time = c(0, data$time[1]),
+        ..., options = options, check = FALSE
+      )
     auxc + auxc_second - auxc_first
   } else if (is.null(auc.type)) {
     structure(NA_real_, exclude = "No time 0 in data")
