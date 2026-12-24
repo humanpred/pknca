@@ -2335,6 +2335,10 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `signifString()` with a vector `digits` keeps each value's digits when `x`
+  has missing, non-finite, or zero values, and a `digits` length other than 1
+  or `length(x)` errors (`pknca_error_digits_length`, as for `roundString()`).
+
 * `pk.calc.auciv.int()` and `pk.calc.aumciv.int()` treat a `NULL` `route` or
   `duration.dose` as the default (`"extravascular"`, duration `0`) instead of
   stopping with an error.

@@ -18,7 +18,8 @@ signifString(x, ...)
 
 \item{...}{Arguments passed to methods.}
 
-\item{digits}{integer indicating the number of significant digits}
+\item{digits}{integer indicating the number of significant digits, either
+a scalar or a vector the same length as \code{x}}
 
 \item{sci_range}{integer (or \code{Inf}) indicating when to switch to
 scientific notation instead of floating point. Zero indicates always use
