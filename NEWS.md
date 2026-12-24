@@ -2342,6 +2342,7 @@ analysis that relied on the generated intervals:
 * `sparse_bootstrap()` and `summary()` on sparse-bootstrap results now keep
   missing (`NA`) values distinct from the literal string `"NA"` in grouping
   columns, instead of merging them into one resampling group and animal count.
+
 * Sparse data now support `start_conc0` over measured start-time values
   (setting them to a known 0 with zero variance at the interval start whatever
   the number of subjects sampled there), `start_cmin` (adding the mean
