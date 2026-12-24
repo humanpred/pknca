@@ -625,12 +625,11 @@ analysis that relied on the generated intervals:
   measured in hours.  There is no longer a separate `auclast` over 0 to 24;
   `auclast` now runs to infinity.
 * Generated intervals now carry context-specific imputation where PKNCA 0.12.1
-  applied none.  For dense data, the single-dose interval and the first dosing
-  interval carry `start_predose_conc0`, a later dosing interval before steady
-  state carries `start_cmin`, and the steady-state interval after the last dose
-  carries `start_predose`.  For a sparse design (`sparse = TRUE`), the
-  single-dose interval and the first dosing interval impute `start_conc0` and
-  later dosing intervals impute nothing.  For an IV bolus (dense or sparse),
+  applied none, for both dense and sparse designs:  the single-dose interval
+  and the first dosing interval carry `start_predose_conc0`, a later dosing
+  interval before steady state carries `start_cmin`, and the steady-state
+  interval after the last dose carries `start_predose`.  For an IV bolus (dense
+  or sparse),
   `c0` is never calculated from imputed concentrations:  whenever an interval
   carries imputation, `c0` and any parameter depending on `c0` alone
   (`ratio.c0`, `mr.c0`) are split onto an unimputed row, and
@@ -786,9 +785,9 @@ analysis that relied on the generated intervals:
   an intravenous bolus uses the C0-back-extrapolated family (`c0`, `aucivlast`,
   `aucivinf.obs`, `aucivpext.inf.obs`, `aucivpbext.inf.obs`, `cl.iv.inf.obs`,
   `aucivint.inf.obs`, `cl.ivint.inf.obs`), an infusion keeps the plain family
-  plus `ceoi`, and a sparse design imputes `start_conc0` for a single or first
-  dose and nothing for later dosing intervals.  A group giving more than one
-  route gives a new `"pknca_warning_multiple_dose_routes"` warning, and each
+  plus `ceoi`, and a sparse design gets the same parameters and default
+  imputation as the matching dense design.  A group giving more than one route
+  gives a new `"pknca_warning_multiple_dose_routes"` warning, and each
   generated interval uses the route of the dose that governs it.
 * `choose.auc.intervals()` passes `options` to `find.tau()`, so `tau.choices`
   given to `PKNCAdata(options = )` is honored when intervals are chosen.
@@ -1839,13 +1838,14 @@ analysis that relied on the generated intervals:
   argument sets for common analyses.
 
 * `pknca_interval_table()` with `sparse = TRUE` (and the `sparse_single_dose`
-  preset) now gives the same parameters as the matching dense design.  A
-  sparse single or first dose imputes zero at the start (`start_conc0`), the
-  imputation the sparse estimators accept, and other sparse designs impute
-  nothing; the intervals that `PKNCAdata()` chooses automatically for sparse
-  data follow the same rule.  No preset selects a deprecated name, and no
-  context selects a parameter that needs sparse data:  the `_se` and `_df`
-  companions arrive as estimator output without being requested.
+  preset) now gives the same parameters and default imputation as the matching
+  dense design (`start_predose_conc0` for a single or first dose, `start_cmin`
+  for a later dose before steady state, and `start_predose` at steady state),
+  and the intervals that `PKNCAdata()` chooses automatically for sparse data
+  follow the same rule; sparse and dense presets differ only in the estimators
+  used on sparse data.  No preset selects a deprecated name, and no context
+  selects a parameter that needs sparse data:  the `_se` and `_df` companions
+  arrive as estimator output without being requested.
 
 * NCA parameters are now classified so that they can be chosen automatically
   for a calculation interval.  `pknca_parameter_table()` shows the
@@ -1863,8 +1863,8 @@ analysis that relied on the generated intervals:
 
 * `pknca_dosing()` gains `"first_dose"`, the interval from the first dose of a
   repeated-dose regimen to the second, such as Day 1 of a study with daily
-  dosing.  It is imputed as a single dose is (`start_predose_conc0`, or
-  `start_conc0` when sparse), since nothing was given before it, and it uses
+  dosing.  It is imputed as a single dose is (`start_predose_conc0`), since
+  nothing was given before it, and it uses
   the parameters of a dosing interval except the half-life and the other
   results of its fit (`lambda.z`, `r.squared`, `span.ratio`, `clast.pred`, and
   the like), the trough and what is calculated from it (`ptr`), and the
@@ -2069,15 +2069,19 @@ analysis that relied on the generated intervals:
   (`aucivint.*`, `aucivinf.pred`, and the AUMC equivalents) are calculated from
   the mean profile, as before.
 
-* With sparse PK, an imputed concentration of zero at a time without samples,
-  as the `start_conc0` imputation adds at the start of an interval, is now used
-  by the sparse estimators (such as `auclast` and `aucinf.obs`):  it is a known
-  value, so it enters the estimate without adding to its variance or degrees of
-  freedom.  `as_sparse_pk()` marks such a concentration with a missing subject,
-  and a time cannot mix imputed and measured concentrations
-  (`pknca_error_sparse_pk_mixed_imputed`).  Other imputed values are estimates
-  whose uncertainty the sparse estimators cannot include, so they are still
-  refused (`pknca_error_sparse_impute`).
+* With sparse PK, the sparse estimators (such as `auclast` and `aucinf.obs`)
+  now support start-time imputations (`start_conc0`, `start_predose`,
+  `start_predose_conc0`, and `start_cmin`) as well as known zeros added at
+  times without samples:  an added start value (taking the imputed mean
+  profile's value, such as Cmin of the mean profile for `start_cmin`) or
+  measured start values forced to zero by `start_conc0` enter as known fixed
+  values with zero variance at the interval start, so sparse AUCs match the
+  dense AUC of the mean profile.  `as_sparse_pk()` marks imputed
+  concentrations with a missing subject, and a time cannot mix imputed and
+  measured concentrations (`pknca_error_sparse_pk_mixed_imputed`).
+  Imputations that drop samples (such as `end_conc_drop`), modify non-start
+  samples, or add nonzero values outside the interval start are refused
+  (`pknca_error_sparse_impute`).
 
 * The sparse degrees of freedom (`auclast_df`, `aumclast_df`, and the deprecated
   `sparse_auc_df` and `sparse_aumc_df`) are now calculated when subjects
@@ -2345,6 +2349,35 @@ analysis that relied on the generated intervals:
 * `sparse_bootstrap()` and `summary()` on sparse-bootstrap results now keep
   missing (`NA`) values distinct from the literal string `"NA"` in grouping
   columns, instead of merging them into one resampling group and animal count.
+
+* Sparse data now support `start_conc0` over measured start-time values
+  (setting them to a known 0 with zero variance at the interval start whatever
+  the number of subjects sampled there), `start_cmin` (adding the mean
+  profile's Cmin at the interval start as a fixed value with no variance), and
+  nonzero shifted predose values from `start_predose` and
+  `start_predose_conc0` (likewise added as the mean profile's fixed value), so
+  sparse AUCs match the dense AUC of the mean profile.
+
+* `pk.calc.sparse_auc()` and `pk.calc.sparse_aumc()` now share the
+  `sparse_auxc_obs()` core with the other sparse estimators (and
+  `pk.calc.sparse_aumc()` now carries the `"method"` attribute as
+  `pk.calc.sparse_auc()` does), unifying edge-case handling across all sparse
+  AUC and AUMC estimators:
+  - A single time point after BLQ cleaning (at any time) returns `NA` for the
+    estimate, standard error, and degrees of freedom (changing sparse IV and
+    `AUCinf` estimators from `0` to `NA` at time 0), with the one-point exclude
+    reason on direct calls.
+  - Negative (predose) times are dropped from both the estimate and the
+    variance so they cover `[0, Inf)` consistently.
+  - An all-negative mean profile is integrated linearly with a matching
+    standard error and degrees of freedom (matching `pk.calc.tlast()`).
+  - An invalid `auc.type` always signals `pknca_error_sparse_auc_type` before
+    any early return.
+  - A subject sampled more than once at the same time point now signals
+    `pknca_error_sparse_duplicate_subject_time` (naming the subject and time)
+    in `as_sparse_pk()` instead of failing inside `cov_holder()`.
+  - When every stratum's variance is zero, degrees of freedom are `NA` instead
+    of `NaN`.
 
 * `signifString()` with a vector `digits` keeps each value's digits when `x`
   has missing, non-finite, or zero values, and a `digits` length other than 1
@@ -3184,13 +3217,12 @@ analysis that relied on the generated intervals:
   (`pknca_error_sparse_impute`) naming the interval and the imputation method,
   instead of corrupting the subject bookkeeping silently.  An imputed
   measurement belongs to no animal, and the sparse standard error depends on
-  which animal contributed which sample.
-  The error is raised only when the imputation changes the pooled samples with
-  something other than a zero at a time without samples (see the sparse
-  imputation entry under New features):  an imputation that finds what it would
-  have added -- a concentration already measured at the interval start, say --
-  still calculates, as does one requested alongside only mean-profile
-  parameters.
+  which animal contributed which sample.  The error is raised only when the
+  imputation changes the pooled samples outside the supported start-time
+  imputations and added zeros at unsampled times (see the sparse imputation
+  entry under New features):  an imputation that leaves the pooled samples
+  unchanged still calculates, as does one requested alongside only
+  mean-profile parameters.
 
 * `as_sparse_pk()` now raises an error when `subject` is `NULL` or has a
   different length than `conc`.  Previously the check was inert and such inputs
@@ -3351,8 +3383,8 @@ analysis that relied on the generated intervals:
     an added observation.
   * With sparse data, missing samples at the start time are no samples, with
     any imputation.  When every sample there is missing,
-    `start_predose_conc0` and `start_conc0` add a known zero and give the
-    sparse AUCs, and `start_cmin` is refused (`pknca_error_sparse_impute`),
+    `start_predose_conc0` and `start_conc0` add a known zero and `start_cmin`
+    adds the mean profile's Cmin as a fixed value to give the sparse AUCs,
     each as without those rows (`start_predose_conc0` and `start_cmin` gave
     missing AUCs, and `start_conc0` was refused).  `start_conc0` with a
     missing sample beside measured ones at the start was refused and now
