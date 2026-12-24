@@ -227,11 +227,10 @@ test_that("an interval collection gives the excreta parameters and no imputation
   expect_false("impute" %in% names(ret))
 })
 
-test_that("a sparse design reports the same parameters as the dense one, imputing only a zero", {
-  # The AUCs with a sparse estimator are estimated with the sparse methods and
-  # the rest are calculated from the arithmetic-mean profile, so the parameter
-  # set does not change; only the imputation does, because the sparse
-  # estimators accept only an imputed zero
+test_that("a sparse design gives the same parameters and imputation as the matching dense design", {
+  # Sparse and dense designs share the same parameters and default imputation
+  # across every dosing pattern, route, sample type, and tier; sparse designs
+  # differ only in the sparse estimators pk.nca() uses.
   ret <-
     pknca_interval_table(0, 24, dosing = "single", route = "extravascular", sparse = TRUE)
   dense <-
@@ -241,25 +240,122 @@ test_that("a sparse design reports the same parameters as the dense one, imputin
     sort(c("aucinf.obs", "auclast", "aucpext.inf.obs", "cl.inf.obs", "cmax", "count.conc",
            "half.life", "tmax"))
   )
-  expect_equal(params_of(ret), params_of(dense))
-  expect_equal(unique(ret$impute), "start_conc0")
-  expect_equal(unique(dense$impute), "start_predose_conc0")
-  # The preset gives the same thing
+  expect_equal(ret, dense)
+  expect_equal(unique(ret$impute), "start_predose_conc0")
+  # The sparse_single_dose preset matches single_dose
   preset <- pknca_interval_table(0, 24, preset = "sparse_single_dose")
-  expect_equal(params_of(preset), params_of(ret))
-  expect_equal(unique(preset$impute), "start_conc0")
-  # Nothing was given before a first dose, so it imputes zero too
-  expect_equal(
-    unique(pknca_interval_table(0, 24, dosing = "first_dose", route = "extravascular", sparse = TRUE)$impute),
-    "start_conc0"
+  expect_equal(preset, pknca_interval_table(0, 24, preset = "single_dose"))
+  expect_equal(unique(preset$impute), "start_predose_conc0")
+  # For every design, sparse and dense imputation (and tables) are equal
+  for (dosing in pknca_dosing()) {
+    for (route in pknca_routes()) {
+      for (sample_type in pknca_sample_types()) {
+        for (tier in c("common", "all")) {
+          info <- paste(dosing, route, sample_type, tier)
+          tbl_sparse <- pknca_interval_table(
+            0, 24,
+            dosing = dosing, route = route, sample_type = sample_type,
+            sparse = TRUE, tier = tier
+          )
+          tbl_dense <- pknca_interval_table(
+            0, 24,
+            dosing = dosing, route = route, sample_type = sample_type,
+            sparse = FALSE, tier = tier
+          )
+          expect_equal(tbl_sparse, tbl_dense, info = info)
+          if ("impute" %in% names(tbl_dense)) {
+            expect_equal(tbl_sparse$impute, tbl_dense$impute, info = info)
+          } else {
+            expect_false("impute" %in% names(tbl_sparse), info = info)
+          }
+        }
+      }
+    }
+  }
+})
+
+test_that("sparse multiple-dose design computes through pk.nca() with default intervals", {
+  # Daily dosing at 0, 24, 48 h with sparse profiles on all three days and no
+  # sample sitting at 0, 24, or 48 h:
+  # - Day 1 [0, 24] (first_dose): start_predose_conc0 shifts -0.5 (mean 0) to 0
+  # - Day 2 [24, 48] (multiple): start_cmin adds Cmin (1.5) at 24
+  # - Day 3 [48, 72] (steady_state): start_predose shifts 47.5 (mean 1.5) to 48
+  times <- c(
+    -0.5, 1, 2, 4, 8, 12, 23.5,
+    25, 26, 28, 32, 36, 47.5,
+    49, 50, 52, 56, 60, 72
   )
-  # Repeated sparse doses after the first would need a nonzero imputation,
-  # which the sparse estimators refuse, so they impute nothing
-  for (dosing in c("multiple", "steady_state")) {
-    expect_false(
-      "impute" %in% names(pknca_interval_table(0, 24, dosing = dosing, route = "extravascular", sparse = TRUE)),
-      info = dosing
+  concs <- c(
+    0, 0, 0,
+    7, 8, 9,  5, 6, 7,  3.5, 4, 4.5,  1.8, 2, 2.2,  0.9, 1, 1.1,  0.4, 0.5, 0.6,
+    8, 9, 10,  6, 7, 8,  4.5, 5, 5.5,  2.8, 3, 3.2,  1.9, 2, 2.1,  1.4, 1.5, 1.6,
+    8, 9, 10,  6, 7, 8,  4.5, 5, 5.5,  2.8, 3, 3.2,  1.9, 2, 2.1,  1.4, 1.5, 1.6
+  )
+  n_id <- length(concs)
+  d_conc <- data.frame(
+    id = seq_len(n_id),
+    time = rep(times, each = 3L),
+    conc = concs
+  )
+  d_dose <- data.frame(
+    id = rep(seq_len(n_id), each = 3L),
+    time = rep(c(0, 24, 48), times = n_id),
+    dose = 100
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id, sparse = TRUE)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  o_data <- PKNCAdata(o_conc, o_dose)
+  expect_equal(o_data$intervals$start, c(0, 24, 48))
+  expect_equal(o_data$intervals$end, c(24, 48, 72))
+  expect_equal(
+    o_data$intervals$impute,
+    c("start_predose_conc0", "start_cmin", "start_predose")
+  )
+  expect_no_warning(
+    expect_no_error(
+      o_res <- suppressMessages(pk.nca(o_data))
     )
+  )
+  df <- as.data.frame(o_res, filter_requested = TRUE)
+  for (s in c(0, 24, 48)) {
+    sub <- df[df$start == s, ]
+    vals <- stats::setNames(sub$PPORRES, sub$PPTESTCD)
+    expect_true(is.finite(vals[["aucint.inf.obs"]]), info = paste("start =", s))
+  }
+  expect_true(is.finite(
+    df$PPORRES[df$start == 48 & df$PPTESTCD == "cl.int.inf.obs"]
+  ))
+
+  # Running the sparse auclast estimator under those same default imputations
+  # computes exact values with finite SE and df (no pknca_error_sparse_impute)
+  iv_sparse_auc <- data.frame(
+    start = o_data$intervals$start,
+    end = o_data$intervals$end,
+    auclast = TRUE,
+    impute = o_data$intervals$impute
+  )
+  expect_no_warning(
+    expect_no_error(
+      o_res_auc <- pk.nca(PKNCAdata(
+        o_conc, o_dose,
+        intervals = iv_sparse_auc,
+        options = list(auc.method = "linear")
+      ))
+    )
+  )
+  df_auc <- as.data.frame(o_res_auc)
+  expected_auclast <- c("0" = 47.625, "24" = 71.375, "48" = 72.25)
+  for (s in c(0, 24, 48)) {
+    sub <- df_auc[df_auc$start == s, ]
+    vals <- stats::setNames(sub$PPORRES, sub$PPTESTCD)
+    expect_equal(
+      vals[["auclast"]],
+      expected_auclast[[as.character(s)]],
+      tolerance = 1e-12,
+      info = paste("start =", s)
+    )
+    expect_true(is.finite(vals[["auclast_se"]]), info = paste("start =", s))
+    expect_true(is.finite(vals[["auclast_df"]]), info = paste("start =", s))
   }
 })
 
@@ -553,10 +649,10 @@ test_that("every dosing pattern has an AUC basis, an imputation, and imputation 
   # Named by dosing pattern, so a new pattern fails here until each is decided
   expected <-
     list(
-      single = list(basis = "auclast", iv_basis = "aucivlast", impute = "start_predose_conc0", sparse = "start_conc0", c0_excluded = TRUE),
-      first_dose = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_predose_conc0", sparse = "start_conc0", c0_excluded = TRUE),
-      multiple = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_cmin", sparse = NA_character_, c0_excluded = TRUE),
-      steady_state = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_predose", sparse = NA_character_, c0_excluded = TRUE)
+      single = list(basis = "auclast", iv_basis = "aucivlast", impute = "start_predose_conc0", sparse = "start_predose_conc0", c0_excluded = TRUE),
+      first_dose = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_predose_conc0", sparse = "start_predose_conc0", c0_excluded = TRUE),
+      multiple = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_cmin", sparse = "start_cmin", c0_excluded = TRUE),
+      steady_state = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_predose", sparse = "start_predose", c0_excluded = TRUE)
     )
   expect_setequal(names(expected), pknca_dosing())
   for (dosing in names(expected)) {
@@ -1362,7 +1458,7 @@ test_that("pknca_interval_table() returns exact AUC/CL/Vz sets for route = 'iv_b
   expect_true(all(c("auclast", "cl.inf.obs", "aucivlast", "cl.iv.inf.obs") %in% params_of_all(with_plain)))
 })
 
-test_that("sparse IV bolus intervals with start_conc0 calculate C0-back-extrapolated parameters", {
+test_that("sparse IV bolus intervals with default imputation calculate C0-back-extrapolated parameters", {
   d_sp <- data.frame(
     id = rep(1:3, each = 6),
     time = rep(c(0.25, 0.5, 1, 2, 4, 8), 3),
@@ -1385,7 +1481,7 @@ test_that("sparse IV bolus intervals with start_conc0 calculate C0-back-extrapol
     pknca_interval_table(0, Inf, dosing = "single", route = "iv_bolus", sparse = TRUE),
     ignore_attr = "row.names"
   )
-  expect_equal(dat_sp$intervals$impute, c(NA_character_, "start_conc0"))
+  expect_equal(dat_sp$intervals$impute, c(NA_character_, "start_predose_conc0"))
   res_sp <- as.data.frame(suppressMessages(pk.nca(dat_sp)))
   val_sp <- stats::setNames(res_sp$PPORRES, res_sp$PPTESTCD)
   expect_equal(val_sp[["c0"]], 100, tolerance = 1e-6)
