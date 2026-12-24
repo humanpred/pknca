@@ -238,11 +238,11 @@ cases to undo those dependencies.
     after every dependency it may take on any route.
   - `get.parameter.deps()` (both `recursive = FALSE` and `recursive = TRUE`),
     so downstream/upstream queries cover every route.
-  - `interval_requested_params()`, `halflife_only_PKNCAdata()`,
+  - `interval_requested_params()` (including `secondary_legacy_resolvable()`,
+    so its "calculable without linkage" check agrees with `pk.nca.interval()`),
+    `halflife_only_PKNCAdata()`,
     `classify_dosing()`, `classify_sparse()`, `classify_secondary()`,
     `parameter_spec_is_secondary()`, `expand_secondary_auto()`,
-    `interval_expanded_params()` (so its "calculable without linkage" check
-    agrees with `pk.nca.interval()`),
     `exclude_nca_halflife_affected_parameters()`, and
     `exclude_nca_count_conc_measured()`.
 - **Default inputs only:**

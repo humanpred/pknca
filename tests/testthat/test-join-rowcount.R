@@ -8,8 +8,7 @@
 #      so new raw join sites direct authors to pknca_join_keyed().
 
 JOIN_SITE_EXEMPT_KEYS <- c(
-  "R/join-helpers.R::pknca_join_keyed",
-  "R/join-helpers.R::join_row_index"
+  "R/join-helpers.R::pknca_join_keyed"
 )
 
 join_site_empty_scan <- function() {
@@ -1501,41 +1500,58 @@ test_that("join-site scanner counts direct calls to a local merge function to fa
   expect_identical(local_fn_calls$matches, c("*_join(", "merge("))
 })
 
-test_that("join-site scanner exempts pknca_join_keyed() and join_row_index() only in R/join-helpers.R", {
+test_that("join-site scanner exempts pknca_join_keyed() only in R/join-helpers.R", {
   exempt_only <- join_site_scan_snippet(
     c(
       "pknca_join_keyed <- function(x, y, by, type = \"left\") {",
       "  join_fun <- if (type == \"left\") dplyr::left_join else dplyr::inner_join",
       "  join_fun(x, y, by = by)",
-      "}",
-      "join_row_index <- function(x, y, by) dplyr::semi_join(x, y, by = by)"
+      "}"
     ),
     rel_path = "R/join-helpers.R"
   )
   expect_identical(nrow(exempt_only), 0L)
 
-  # Other functions in R/join-helpers.R are still scanned
+  # Other functions in R/join-helpers.R (including join_row_index and
+  # join_with_rowid) are scanned if they make a raw join call
   mixed_helpers <- join_site_scan_snippet(
     c(
       "pknca_join_keyed <- function(x, y, by) dplyr::left_join(x, y, by = by)",
       "join_row_index <- function(x, y, by) dplyr::semi_join(x, y, by = by)",
+      "join_with_rowid <- function(x, y, by) dplyr::inner_join(x, y, by = by)",
       "other_helper <- function(x, y, by) dplyr::right_join(x, y, by = by)"
     ),
     rel_path = "R/join-helpers.R"
   )
-  expect_identical(mixed_helpers$fn, "other_helper")
-  expect_identical(mixed_helpers$count, 1L)
+  expect_identical(
+    mixed_helpers$fn,
+    c("join_row_index", "join_with_rowid", "other_helper")
+  )
+  expect_identical(mixed_helpers$count, c(1L, 1L, 1L))
 
-  # Same function names outside R/join-helpers.R are not exempted
+  # An unlisted join site is reported as unlisted against an allow-list
+  allow_subset <- data.frame(
+    file = "R/join-helpers.R",
+    fn = "other_helper",
+    count = 1L,
+    reason = "test",
+    stringsAsFactors = FALSE
+  )
+  unlisted <- mixed_helpers[
+    !(join_site_key(mixed_helpers) %in% join_site_key(allow_subset)),
+    ,
+    drop = FALSE
+  ]
+  expect_identical(unlisted$fn, c("join_row_index", "join_with_rowid"))
+  expect_true(grepl("R/join-helpers.R :: join_with_rowid", join_site_unlisted_message(unlisted), fixed = TRUE))
+
+  # pknca_join_keyed outside R/join-helpers.R is not exempted
   other_file <- join_site_scan_snippet(
-    c(
-      "pknca_join_keyed <- function(x, y, by) dplyr::left_join(x, y, by = by)",
-      "join_row_index <- function(x, y, by) dplyr::semi_join(x, y, by = by)"
-    ),
+    "pknca_join_keyed <- function(x, y, by) dplyr::left_join(x, y, by = by)",
     rel_path = "R/other.R"
   )
-  expect_identical(other_file$fn, c("join_row_index", "pknca_join_keyed"))
-  expect_identical(other_file$count, c(1L, 1L))
+  expect_identical(other_file$fn, "pknca_join_keyed")
+  expect_identical(other_file$count, 1L)
 })
 
 test_that("join-site scanner counts multiple sites per function and detects added or removed sites", {
