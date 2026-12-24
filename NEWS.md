@@ -1979,6 +1979,11 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `interp.extrap.conc.dose()`, and `pk.calc.aucint.last()` and the other
+  interval AUCs given dose times, interpolate a time between the last sample of
+  a dosing interval and a sample taken at the next dose, instead of stopping
+  with the error that `interpolate.conc()` does not extrapolate.
+
 * `pk.calc.auc()`, `pk.calc.aumc()`, and their `.last`, `.all`, and `.inf.*`
   forms, called with an `interval` other than `c(0, Inf)`, keep the samples in
   time order.  With the start at a sample time and no sample between the start
