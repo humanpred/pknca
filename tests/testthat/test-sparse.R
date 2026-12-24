@@ -2756,6 +2756,102 @@ test_that("sparse start imputations handle degenerate profiles", {
     conc_mean_imputed = c(NA_real_, 4.5), time_mean_imputed = c(0, 1),
     start = 0
   ))
+  # Zeroed-start unit checks: nonzero start forced to 0 drops its subject to
+  # NA; already-zero start drops its subject only when force_zero_start = TRUE
+  zeroed_from_pos <- sparse_impute_samples(
+    conc = c(2, 4, 5), time = c(0, 1, 1), subject = c(10L, 1L, 2L),
+    conc_imputed = c(0, 4, 5), time_imputed = c(0, 1, 1),
+    conc_mean_imputed = c(0, 4.5), time_mean_imputed = c(0, 1),
+    start = 0
+  )
+  expect_equal(
+    zeroed_from_pos,
+    list(conc = c(0, 4, 5), time = c(0, 1, 1), subject = c(NA_integer_, 1L, 2L))
+  )
+  zeroed_forced <- sparse_impute_samples(
+    conc = c(0, 4, 5), time = c(0, 1, 1), subject = c(10L, 1L, 2L),
+    conc_imputed = c(0, 4, 5), time_imputed = c(0, 1, 1),
+    conc_mean_imputed = c(0, 4.5), time_mean_imputed = c(0, 1),
+    start = 0,
+    force_zero_start = TRUE
+  )
+  expect_equal(
+    zeroed_forced,
+    list(conc = c(0, 4, 5), time = c(0, 1, 1), subject = c(NA_integer_, 1L, 2L))
+  )
+  zeroed_unforced <- sparse_impute_samples(
+    conc = c(0, 4, 5), time = c(0, 1, 1), subject = c(10L, 1L, 2L),
+    conc_imputed = c(0, 4, 5), time_imputed = c(0, 1, 1),
+    conc_mean_imputed = c(0, 4.5), time_mean_imputed = c(0, 1),
+    start = 0,
+    force_zero_start = FALSE
+  )
+  expect_equal(
+    zeroed_unforced,
+    list(conc = c(0, 4, 5), time = c(0, 1, 1), subject = c(10L, 1L, 2L))
+  )
+})
+
+test_that("start_conc0 with one subject at time 0 contributes zero variance", {
+  # One predose animal at t = 0, three animals at each later time (1, 2, 4, 8,
+  # 12 with means 8, 6, 4, 2, 1):
+  #   weights  = (0.5, 1, 1.5, 3, 4, 2)
+  #   auclast  = 39, var = 2.06, se = sqrt(2.06)
+  #   aumclast = 1*8 + 1.5*12 + 3*16 + 4*16 + 2*12 = 162
+  #   moment vars/3 = (1*1, 4*1, 16*0.25, 64*0.04, 144*0.01) / 3
+  #                 = (1, 4, 4, 2.56, 1.44) / 3
+  #   aumclast var  = (1*1 + 2.25*4 + 9*4 + 16*2.56 + 4*1.44) / 3 = 92.72 / 3
+  #   aucinf.obs    = 39 + 4 / log(2)
+  d_post <- data.frame(
+    id = 1:15,
+    time = rep(c(1, 2, 4, 8, 12), each = 3L),
+    conc = c(7, 8, 9,  5, 6, 7,  3.5, 4, 4.5,  1.8, 2, 2.2,  0.9, 1, 1.1)
+  )
+  d_one_pos <- rbind(data.frame(id = 101L, time = 0, conc = 2), d_post)
+  d_one_zero <- rbind(data.frame(id = 101L, time = 0, conc = 0), d_post)
+  d_one_batch <- rbind(data.frame(id = 1L, time = 0, conc = 2), d_post)
+  d_intervals <- data.frame(
+    start = 0, end = Inf, auclast = TRUE, aumclast = TRUE, aucinf.obs = TRUE
+  )
+  check_cols <- c(
+    "auclast", "auclast_se", "auclast_df",
+    "aumclast", "aumclast_se", "aumclast_df",
+    "aucinf.obs", "aucinf.obs_se", "aucinf.obs_df"
+  )
+
+  ref <- sparse_test_run_impute(d_post, d_intervals, "start_conc0")[check_cols]
+  expect_equal(ref[["auclast"]], 39, tolerance = 1e-12)
+  expect_equal(ref[["auclast_se"]], sqrt(2.06), tolerance = 1e-12)
+  expect_equal(ref[["aumclast"]], 162, tolerance = 1e-12)
+  expect_equal(ref[["aumclast_se"]], sqrt(92.72 / 3), tolerance = 1e-12)
+  expect_equal(ref[["aucinf.obs"]], 39 + 4 / log(2), tolerance = 1e-12)
+  expect_true(all(is.finite(ref)))
+
+  # One predose animal (positive, zero, or shared with t = 1) forced to 0 by
+  # start_conc0 matches the added-zero reference for estimate, SE, and df
+  for (nm in c("pos", "zero", "batch")) {
+    d_cur <- switch(
+      nm,
+      pos = d_one_pos,
+      zero = d_one_zero,
+      batch = d_one_batch
+    )
+    for (imp in c("start_conc0", "start_predose,start_conc0")) {
+      vals <- sparse_test_run_impute(d_cur, d_intervals, imp)[check_cols]
+      expect_equal(vals, ref, tolerance = 1e-12, info = paste(nm, imp))
+    }
+  }
+
+  # Without imputation, a single measured animal at t = 0 still gives NA SE/df
+  vals_unimp <- sparse_test_run_impute(d_one_zero, d_intervals, NA_character_)[check_cols]
+  expect_equal(vals_unimp[["auclast"]], 39, tolerance = 1e-12)
+  expect_equal(vals_unimp[["aumclast"]], 162, tolerance = 1e-12)
+  expect_equal(vals_unimp[["aucinf.obs"]], 39 + 4 / log(2), tolerance = 1e-12)
+  expect_true(all(is.na(vals_unimp[c(
+    "auclast_se", "auclast_df",
+    "aumclast_se", "aumclast_df",
+    "aucinf.obs_se", "aucinf.obs_df"
+  )])))
 })
 
 test_that("sparse estimators integrate all-negative mean profiles with matching SE", {

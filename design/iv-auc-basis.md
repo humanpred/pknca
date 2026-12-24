@@ -156,10 +156,9 @@ triangle.
   they are selected for `route = "iv_bolus"` at `tier = "all"` alongside the
   rest of the C0-back-extrapolated family.
 - **Sparse designs.**  Sparse IV bolus tables (`sparse = TRUE`) request the
-  same C0-back-extrapolated parameters as dense IV bolus tables, with
-  `start_conc0` imputation on single and first doses (leaving `c0` and any
-  other `c0_only_params()` on an unimputed row) and no imputation on later
-  repeated doses.  `aucivlast`,
+  same C0-back-extrapolated parameters and default imputations as dense IV
+  bolus tables (leaving `c0` and any other `c0_only_params()` on an unimputed
+  row).  `aucivlast`,
   `aucivall`, `aucivinf.obs`, and their `aumciv*` forms use the sparse
   estimators (producing `_se` and `_df` companions); the remaining IV bolus
   parameters (`aucivinf.pred`, `aucivint.*`, `aucivpext.*`, `aucivpbext.*`,
