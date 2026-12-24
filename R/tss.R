@@ -387,61 +387,25 @@ pk.tss.check_arguments <- function(level,
     ret$min.points <- min.points
   }
   if (!missing(level)) {
-    abort_check(
-      checkmate::check_vector(level, min.len = 1),
-      "level",
-      class = "pknca_error_tss_argument_invalid",
-      call = call
-    )
-    if (length(level) > 1) {
-      rlang::warn(
-        "Only first value of level is being used",
-        class = "pknca_warning_tss_level_multiple"
-      )
-      level <- level[1]
-    }
-    abort_check(
-      checkmate::check_number(level, na.ok = FALSE),
-      "level",
-      class = "pknca_error_tss_argument_invalid",
-      call = call
-    )
-    if (level <= 0 || level >= 1) {
-      rlang::abort(
-        "level must be between 0 and 1, exclusive",
-        class = "pknca_error_tss_level_range",
+    ret$level <-
+      tss_check_unit_interval(
+        x = level,
+        name = "level",
+        multiple_class = "pknca_warning_tss_level_multiple",
+        range_class = "pknca_error_tss_level_range",
         call = call
       )
-    }
-    ret$level <- level
   }
   if (!missing(tss.fraction)) {
-    abort_check(
-      checkmate::check_vector(tss.fraction, min.len = 1),
-      "tss.fraction",
-      class = "pknca_error_tss_argument_invalid",
-      call = call
-    )
-    if (length(tss.fraction) > 1) {
-      rlang::warn(
-        "Only first value of tss.fraction is being used",
-        class = "pknca_warning_tss_fraction_multiple"
-      )
-      tss.fraction <- tss.fraction[1]
-    }
-    abort_check(
-      checkmate::check_number(tss.fraction, na.ok = FALSE),
-      "tss.fraction",
-      class = "pknca_error_tss_argument_invalid",
-      call = call
-    )
-    if (tss.fraction <= 0 || tss.fraction >= 1) {
-      rlang::abort(
-        "tss.fraction must be between 0 and 1, exclusive",
-        class = "pknca_error_tss_fraction_range",
+    tss.fraction <-
+      tss_check_unit_interval(
+        x = tss.fraction,
+        name = "tss.fraction",
+        multiple_class = "pknca_warning_tss_fraction_multiple",
+        range_class = "pknca_error_tss_fraction_range",
         call = call
       )
-    } else if (tss.fraction < 0.8) {
+    if (tss.fraction < 0.8) {
       rlang::warn(
         "tss.fraction is usually >= 0.8",
         class = "pknca_warning_tss_fraction_small"
@@ -455,6 +419,50 @@ pk.tss.check_arguments <- function(level,
       tss_match_output(output, choices = output_choices, call = call)
   }
   ret
+}
+
+#' Validate a scalar TSS argument strictly between 0 and 1
+#'
+#' @param x Candidate numeric value (if length > 1, warns and uses `x[1]`).
+#' @param name Argument name for messages.
+#' @param multiple_class Warning class when `length(x) > 1`.
+#' @param range_class Error class when `x <= 0 || x >= 1`.
+#' @param call Calling environment for error reporting.
+#' @returns The validated scalar numeric value.
+#' @keywords Internal
+#' @noRd
+tss_check_unit_interval <- function(x,
+                                    name,
+                                    multiple_class,
+                                    range_class,
+                                    call = rlang::caller_env()) {
+  abort_check(
+    checkmate::check_vector(x, min.len = 1),
+    name,
+    class = "pknca_error_tss_argument_invalid",
+    call = call
+  )
+  if (length(x) > 1) {
+    rlang::warn(
+      sprintf("Only first value of %s is being used", name),
+      class = multiple_class
+    )
+    x <- x[1]
+  }
+  abort_check(
+    checkmate::check_number(x, na.ok = FALSE),
+    name,
+    class = "pknca_error_tss_argument_invalid",
+    call = call
+  )
+  if (x <= 0 || x >= 1) {
+    rlang::abort(
+      sprintf("%s must be between 0 and 1, exclusive", name),
+      class = range_class,
+      call = call
+    )
+  }
+  x
 }
 
 #' Match monoexponential TSS `output` choices with a classed error

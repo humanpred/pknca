@@ -604,9 +604,10 @@ pk.tss.monoexponential.individual <- function(data,
       )
     ret <- fits$groups
     ret$tss.monoexponential.single <- fits$estimate
-    failures <- tss_gnls_failures(fits, output="single")
+    failures <- tss_gnls_messages(fits, output = "single", field = "failure")
     fit_warnings <- tss_gnls_warnings(fits, output="single")
-    insufficient <- tss_gnls_insufficient(fits, output="single")
+    insufficient <-
+      tss_gnls_messages(fits, output = "single", field = "insufficient")
     estimates <-
       tss_gnls_estimates(fits, data=data, output="single", level=level, subject_given=subject_given)
   }
@@ -618,9 +619,21 @@ pk.tss.monoexponential.individual <- function(data,
     ret_sub <- fits_sub$groups
     ret_sub$tss.monoexponential.individual <- fits_sub$estimate
     ret <- if (is.null(ret)) ret_sub else merge(ret, ret_sub, all=TRUE)
-    failures <- c(failures, tss_gnls_failures(fits_sub, output="individual"))
+    failures <-
+      c(
+        failures,
+        tss_gnls_messages(fits_sub, output = "individual", field = "failure")
+      )
     fit_warnings <- c(fit_warnings, tss_gnls_warnings(fits_sub, output="individual"))
-    insufficient <- c(insufficient, tss_gnls_insufficient(fits_sub, output="individual"))
+    insufficient <-
+      c(
+        insufficient,
+        tss_gnls_messages(
+          fits_sub,
+          output = "individual",
+          field = "insufficient"
+        )
+      )
     estimates <-
       rbind(
         estimates,
@@ -736,17 +749,6 @@ tss_gnls_estimates <- function(fits, data, output, level, subject_given) {
     status=status, fit_warning=fit_warning,
     message=message
   )
-}
-
-#' The gnls groups with too few troughs, described for a warning
-#'
-#' @inheritParams tss_gnls_group_text
-#' @returns A character vector with one line per group that was not fit
-#' @keywords Internal
-#' @noRd
-tss_gnls_insufficient <- function(fits, output) {
-  mask <- !is.na(fits$insufficient)
-  sprintf("%s: %s", tss_gnls_group_text(fits, output)[mask], fits$insufficient[mask])
 }
 
 # The fewest troughs that a monoexponential gnls fit needs:  one more than its
@@ -893,15 +895,19 @@ tss_gnls_group_text <- function(fits, output) {
   }
 }
 
-#' The failed gnls fits, described for a warning
+#' Non-missing per-group gnls messages, described for a warning
 #'
 #' @inheritParams tss_gnls_group_text
-#' @returns A character vector with one line per failed fit
+#' @param field Name of the character element in `fits` (such as `"failure"` or
+#'   `"insufficient"`).
+#' @returns A character vector with one line per group with a non-missing
+#'   message in `fits[[field]]`.
 #' @keywords Internal
 #' @noRd
-tss_gnls_failures <- function(fits, output) {
-  mask <- !is.na(fits$failure)
-  sprintf("%s: %s", tss_gnls_group_text(fits, output)[mask], fits$failure[mask])
+tss_gnls_messages <- function(fits, output, field) {
+  values <- fits[[field]]
+  mask <- !is.na(values)
+  sprintf("%s: %s", tss_gnls_group_text(fits, output)[mask], values[mask])
 }
 
 #' The warnings of the gnls fits that gave an estimate, described for a warning
