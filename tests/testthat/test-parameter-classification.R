@@ -622,6 +622,20 @@ test_that("pknca_concept() reads the attribute from the calculation function", {
   expect_equal(pknca_concept(pk.calc.cl), "clearance")
 })
 
+test_that("excretion-rate parameters have distinct rate and time concepts", {
+  expect_true("peak_excretion_rate" %in% pknca_concepts())
+  expect_equal(pknca_concept(pk.calc.ermax), "peak_excretion_rate")
+  expect_equal(pknca_concept(pk.calc.ertmax), "peak_time")
+  expect_equal(pknca_concept(pk.calc.ertlst), "last_time")
+  expect_equal(pknca_concept(pk.calc.erint), "excretion_rate")
+  expect_equal(pknca_concept(pk.calc.erlst), "excretion_rate")
+  tbl <- pknca_parameter_table(c("ermax", "ertmax", "ertlst", "erint", "erlst"))
+  expect_equal(
+    tbl$concept,
+    c("peak_excretion_rate", "peak_time", "last_time", "excretion_rate", "excretion_rate")
+  )
+})
+
 test_that("a function with no concept gives NULL", {
   # pk.calc.dn() computes whatever its base parameter is, so it has none
   expect_null(pknca_concept(pk.calc.dn))

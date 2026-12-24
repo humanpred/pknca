@@ -94,7 +94,7 @@ o_data_sparse <- PKNCAdata(o_conc_sparse, intervals=d_intervals)
 o_nca <- pk.nca(o_data_sparse)
 ```
 
-`pknca_interval_table()` builds the same kind of specification from a description of the study, and its `sparse_single_dose` preset is the single-dose set with a zero imputed at the start (`start_conc0`), the one imputation the sparse estimators accept:
+`pknca_interval_table()` builds the same kind of specification from a description of the study, and its `sparse_single_dose` preset gives the same single-dose parameters and default imputation (`start_predose_conc0`) as the dense single-dose preset (differing only in the sparse estimators used when `pk.nca()` runs on sparse data):
 
 ```{r eval=FALSE}
 pknca_interval_table(0, 24, preset="sparse_single_dose")

@@ -155,15 +155,11 @@ finite_interval_params <- function(interval_aucs = TRUE, route = NULL) {
 
 # The imputation an interval needs, assuming it starts at a dose.  An interval
 # that starts partway through a profile has nothing to impute to, and an
-# excreta analysis has no concentration to impute.  A sparse design takes only
-# an imputed zero (the imputation the sparse estimators accept), so it imputes
-# zero at the start of a first dose and nothing otherwise.
-context_impute <- function(dosing, sample_type, sparse) {
+# excreta analysis has no concentration to impute.  Sparse designs use the
+# same default imputation as dense designs.
+context_impute <- function(dosing, sample_type, sparse = FALSE) {
   if (!identical(sample_type, "spot")) {
     return(NA_character_)
-  }
-  if (isTRUE(sparse)) {
-    return(if (dosing_is_first(dosing)) "start_conc0" else NA_character_)
   }
   switch(
     dosing,
@@ -176,12 +172,6 @@ context_impute <- function(dosing, sample_type, sparse) {
       class = "pknca_error_internal_dosing_unknown"
     )
   )
-}
-
-# Is no dose given before the interval?  Then the concentration before its dose
-# is zero, or contamination when it is not.
-dosing_is_first <- function(dosing) {
-  dosing %in% c("single", "first_dose")
 }
 
 # Parameters that must not be calculated from an imputed concentration, because
@@ -415,13 +405,11 @@ resolve_selection <- function(x, available, arg_name) {
 #'   in time (`"spot"`, the usual case for blood, plasma, and serum) or in a
 #'   collection over an interval (`"interval"`, the usual case for urine and
 #'   feces)?  See [pknca_sample_types()].
-#' @param sparse Is this a sparse sampling design?  The parameters chosen are
-#'   the same either way -- the AUCs and AUMCs with a sparse estimator are
-#'   estimated with the sparse methods when the data are sparse, and the rest
-#'   are calculated from the arithmetic-mean profile -- but the imputation
-#'   differs:  the sparse estimators accept only an imputed zero, so a sparse
-#'   single or first dose imputes zero at the start (`"start_conc0"`), and
-#'   other sparse designs impute nothing.
+#' @param sparse Is this a sparse sampling design?  The parameters and default
+#'   imputation chosen are the same either way:  the AUCs and AUMCs with a
+#'   sparse estimator are estimated with the sparse methods when the data are
+#'   sparse (and support the same start-time imputations), and the rest are
+#'   calculated from the arithmetic-mean profile.
 #' @param tier `"common"` (the default) gives the parameters usually reported
 #'   for the context; `"all"` gives every parameter it can calculate.
 #' @param include,exclude NCA parameters or concepts (see [pknca_concepts()])
@@ -674,7 +662,9 @@ pknca_presets <- function() {
     mass_balance =
       list(
         dosing = "single", route = "extravascular", sample_type = "interval",
-        include = "excretion_rate"
+        include = c(
+          "excretion_rate", "peak_excretion_rate", "peak_time", "last_time"
+        )
       ),
     sparse_single_dose =
       list(dosing = "single", route = "extravascular", sparse = TRUE)
