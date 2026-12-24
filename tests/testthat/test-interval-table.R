@@ -673,10 +673,10 @@ test_that("every dosing pattern has an AUC basis, an imputation, and imputation 
   # Named by dosing pattern, so a new pattern fails here until each is decided
   expected <-
     list(
-      single = list(basis = "auclast", iv_basis = "aucivlast", impute = "start_predose_conc0", sparse = "start_predose_conc0", c0_excluded = TRUE),
-      first_dose = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_predose_conc0", sparse = "start_predose_conc0", c0_excluded = TRUE),
-      multiple = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_cmin", sparse = "start_cmin", c0_excluded = TRUE),
-      steady_state = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_predose", sparse = "start_predose", c0_excluded = TRUE)
+      single = list(basis = "auclast", iv_basis = "aucivlast", impute = "start_predose_conc0", c0_excluded = TRUE),
+      first_dose = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_predose_conc0", c0_excluded = TRUE),
+      multiple = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_cmin", c0_excluded = TRUE),
+      steady_state = list(basis = "aucint.last", iv_basis = "aucivint.last", impute = "start_predose", c0_excluded = TRUE)
     )
   expect_setequal(names(expected), pknca_dosing())
   for (dosing in names(expected)) {
@@ -684,9 +684,8 @@ test_that("every dosing pattern has an AUC basis, an imputation, and imputation 
     expect_equal(context_auc_basis(dosing, clast_type = "obs", route = "iv_bolus")[1], expected[[dosing]]$iv_basis, info = dosing)
     expect_equal(context_auc_basis(dosing, clast_type = "obs", route = "iv_infusion")[1], expected[[dosing]]$basis, info = dosing)
     expect_equal(context_auc_basis(dosing, clast_type = "obs", route = "iv_continuous_infusion")[1], expected[[dosing]]$basis, info = dosing)
-    expect_equal(context_impute(dosing, sample_type = "spot", sparse = FALSE), expected[[dosing]]$impute, info = dosing)
-    expect_equal(context_impute(dosing, sample_type = "spot", sparse = TRUE), expected[[dosing]]$sparse, info = dosing)
-    expect_equal(context_impute(dosing, sample_type = "interval", sparse = FALSE), NA_character_, info = dosing)
+    expect_equal(context_impute(dosing, sample_type = "spot"), expected[[dosing]]$impute, info = dosing)
+    expect_equal(context_impute(dosing, sample_type = "interval"), NA_character_, info = dosing)
     expect_equal(
       "c0" %in% impute_exclusions(expected[[dosing]]$impute),
       expected[[dosing]]$c0_excluded,
@@ -698,7 +697,7 @@ test_that("every dosing pattern has an AUC basis, an imputation, and imputation 
     }
   }
   expect_error(
-    context_impute("sometimes", sample_type = "spot", sparse = FALSE),
+    context_impute("sometimes", sample_type = "spot"),
     class = "pknca_error_internal_dosing_unknown"
   )
   expect_error(pknca_interval_table(0, 24, dosing = "sometimes"), regexp = "should be one of")
