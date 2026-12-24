@@ -191,12 +191,7 @@ assert_interval_spec_bounds <- function(x) {
   # pk.nca() checks again after converting them.
   start_num <- pknca_interval_bound_number(x$start)
   end_num <- pknca_interval_bound_number(x$end)
-  if (any(start_num >= end_num)) {
-    rlang::abort(
-      "start must be < end",
-      class = "pknca_error_interval_start_gte_end"
-    )
-  }
+  assert_interval_end_after_start(start = start_num, end = end_num)
   invisible(x)
 }
 

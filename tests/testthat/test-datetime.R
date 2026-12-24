@@ -1614,3 +1614,48 @@ test_that("Date-time default hr handles no units, dose-only, sparse, and single-
   expect_identical(u_sparse$PPORRESU[u_sparse$PPTESTCD == "auclast"], "hr*mg/L")
   expect_identical(u_sparse$PPORRESU[u_sparse$PPTESTCD == "tmax"], "hr")
 })
+
+test_that("assert_interval_end_after_start() inherits from both error classes", {
+  # Degenerate empty and single-row valid inputs return NULL invisibly
+  expect_null(assert_interval_end_after_start(numeric(0), numeric(0)))
+  expect_null(assert_interval_end_after_start(0, 1))
+  expect_null(assert_interval_end_after_start(0, Inf))
+
+  # Invalid end values (NA, NaN, -Inf) signal pknca_error_interval_end_invalid
+  expect_error(
+    assert_interval_end_after_start(c(0, 0, 0), c(NA_real_, NaN, -Inf)),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1, 2, 3"
+  )
+
+  # Out-of-order and equal bounds inherit from both classes
+  err_eq <- expect_error(
+    assert_interval_end_after_start(1, 1),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 1"
+  )
+  expect_s3_class(err_eq, "pknca_error_interval_start_gte_end")
+
+  err_lt <- expect_error(
+    assert_interval_end_after_start(c(0, 2, 5), c(1, 2, 3)),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 2, 3"
+  )
+  expect_s3_class(err_lt, "pknca_error_interval_start_gte_end")
+
+  # Date-time path via assert_intervals() carries both classes too
+  d <- datetime_interval_data()
+  o_data <- PKNCAdata(
+    d$o_conc,
+    intervals = data.frame(start = d$t0, end = d$t0 + 3600, cmax = TRUE)
+  )
+  err_dt <- expect_error(
+    assert_intervals(
+      data.frame(start = d$t0 + 3600, end = d$t0, cmax = TRUE),
+      o_data
+    ),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_dt, "pknca_error_interval_start_gte_end")
+})

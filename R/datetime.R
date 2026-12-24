@@ -751,7 +751,10 @@ assert_interval_end_after_start <- function(start, end) {
         "Interval `end` must be after `start`; rows: %s",
         paste(which(mask_order), collapse = ", ")
       ),
-      class = "pknca_error_interval_end_not_after_start"
+      class = c(
+        "pknca_error_interval_end_not_after_start",
+        "pknca_error_interval_start_gte_end"
+      )
     )
   }
   invisible(NULL)

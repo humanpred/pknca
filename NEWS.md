@@ -2335,6 +2335,16 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* Interval bound validation (`check.interval.specification()`,
+  `assert_intervals()`, `set_intervals()`, and `PKNCAdata()`) now uses one
+  end-after-start check whose error inherits from both
+  `pknca_error_interval_end_not_after_start` and
+  `pknca_error_interval_start_gte_end` and names the offending rows
+  ("Interval `end` must be after `start`; rows: ...").  An `end` of `-Inf` in
+  `check.interval.specification()` now signals
+  `pknca_error_interval_end_invalid`, matching `assert_intervals()` and
+  `PKNCAdata()`.
+
 * `getGroups()` on a `PKNCAresults` object now handles zero and negative
   numeric `level` values (such as `level = -1` to drop the first grouping
   level) the same way as `PKNCAconc` and `PKNCAdose` objects instead of

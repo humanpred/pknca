@@ -78,17 +78,21 @@ test_that("check.interval.specification", {
     )
   }
   d9 <- data.frame(start=1, end=1)
-  expect_error(
+  err_d9 <- expect_error(
     check.interval.specification(d9),
-    regexp="start must be < end",
+    regexp="Interval `end` must be after `start`; rows: 1",
+    class="pknca_error_interval_end_not_after_start",
     info="In interval specification, start must be < end (they are equal)."
   )
+  expect_s3_class(err_d9, "pknca_error_interval_start_gte_end")
   d10 <- data.frame(start=1, end=0)
-  expect_error(
+  err_d10 <- expect_error(
     check.interval.specification(d10),
-    regexp="start must be < end",
+    regexp="Interval `end` must be after `start`; rows: 1",
+    class="pknca_error_interval_end_not_after_start",
     info="In interval specification, start must be < end (end is less)."
   )
+  expect_s3_class(err_d10, "pknca_error_interval_start_gte_end")
   d11 <- data.frame(start=Inf, end=1)
   expect_error(
     check.interval.specification(d11),
@@ -1318,5 +1322,103 @@ test_that("validate_intervals() checks NA before type once on every path", {
       c("no_na", "type"),
       info = nm
     )
+  }
+})
+
+pknca_test_bounds_check_state <- new.env(parent = emptyenv())
+pknca_test_end_after_start_orig <- assert_interval_end_after_start
+
+pknca_test_count_end_after_start <- function(start, end) {
+  pknca_test_bounds_check_state$count <-
+    pknca_test_bounds_check_state$count + 1L
+  pknca_test_end_after_start_orig(start = start, end = end)
+}
+
+test_that("assert_interval_spec_bounds() delegates end-after-start with both classes", {
+  # Degenerate zero-row and valid single-row inputs succeed
+  iv_empty <- data.frame(start = numeric(0), end = numeric(0))
+  expect_identical(assert_interval_spec_bounds(iv_empty), iv_empty)
+  iv_one <- data.frame(start = 0, end = 1)
+  expect_identical(assert_interval_spec_bounds(iv_one), iv_one)
+  iv_inf <- data.frame(start = 0, end = Inf)
+  expect_identical(assert_interval_spec_bounds(iv_inf), iv_inf)
+
+  # Infinite start is still caught before delegating
+  expect_error(
+    assert_interval_spec_bounds(data.frame(start = Inf, end = Inf)),
+    class = "pknca_error_interval_infinite_start"
+  )
+  expect_error(
+    assert_interval_spec_bounds(data.frame(start = -Inf, end = -Inf)),
+    class = "pknca_error_interval_infinite_start"
+  )
+
+  # -Inf end gives pknca_error_interval_end_invalid matching assert_intervals()
+  expect_error(
+    check.interval.specification(data.frame(start = 0, end = -Inf, cmax = TRUE)),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1"
+  )
+
+  # Out-of-order and equal bounds inherit from both classes and name rows
+  err_multi <- expect_error(
+    check.interval.specification(
+      data.frame(start = c(0, 2, 5), end = c(1, 2, 3), cmax = TRUE)
+    ),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 2, 3"
+  )
+  expect_s3_class(err_multi, "pknca_error_interval_start_gte_end")
+
+  # Date-time out-of-order bounds also inherit from both classes
+  t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
+  err_dt <- expect_error(
+    check.interval.specification(
+      data.frame(start = t0 + 3600, end = t0, cmax = TRUE)
+    ),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_dt, "pknca_error_interval_start_gte_end")
+})
+
+test_that("validate_intervals() runs assert_interval_end_after_start() once", {
+  d_num <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 6, 4, 2))
+  o_num_data <- PKNCAdata(
+    PKNCAconc(d_num, conc ~ time | id),
+    intervals = data.frame(start = 0, end = 4, cmax = TRUE)
+  )
+  t0 <- as.POSIXct("2025-01-01 08:00:00", tz = "UTC")
+  d_dt <- data.frame(id = 1, time = t0 + c(0, 1, 2, 4) * 3600, conc = c(0, 6, 4, 2))
+  o_dt_data <- PKNCAdata(
+    PKNCAconc(d_dt, conc ~ time | id),
+    intervals = data.frame(start = t0, end = t0 + 3600, cmax = TRUE)
+  )
+
+  local_mocked_bindings(
+    assert_interval_end_after_start = pknca_test_count_end_after_start
+  )
+
+  iv_num <- data.frame(start = 0, end = 4, cmax = TRUE)
+  iv_dt <- data.frame(start = t0, end = t0 + 3600, cmax = TRUE)
+
+  paths <- list(
+    null_expand_true = list(intervals = iv_num, data = NULL, allow_empty = FALSE, expand = TRUE),
+    data_num_expand_false = list(intervals = iv_num, data = o_num_data, allow_empty = TRUE, expand = FALSE),
+    data_num_expand_true = list(intervals = iv_num, data = o_num_data, allow_empty = FALSE, expand = TRUE),
+    data_dt_expand_false = list(intervals = iv_dt, data = o_dt_data, allow_empty = TRUE, expand = FALSE),
+    data_dt_expand_true = list(intervals = iv_dt, data = o_dt_data, allow_empty = FALSE, expand = TRUE)
+  )
+
+  for (nm in names(paths)) {
+    p <- paths[[nm]]
+    pknca_test_bounds_check_state$count <- 0L
+    validate_intervals(
+      intervals = p$intervals,
+      data = p$data,
+      allow_empty = p$allow_empty,
+      expand = p$expand
+    )
+    expect_identical(pknca_test_bounds_check_state$count, 1L, info = nm)
   }
 })

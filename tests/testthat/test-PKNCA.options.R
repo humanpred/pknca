@@ -1244,11 +1244,16 @@ test_that("every option in .PKNCA.option.check handles NULL and invalid values w
     ),
     class = "pknca_error_invalid_option_single_dose_aucs"
   )
+  expect_s3_class(err_order, "pknca_error_interval_end_not_after_start")
   expect_s3_class(err_order, "pknca_error_interval_start_gte_end")
   expect_s3_class(err_order, "pknca_error_invalid_option")
+  expect_s3_class(err_order$parent, "pknca_error_interval_end_not_after_start")
   expect_s3_class(err_order$parent, "pknca_error_interval_start_gte_end")
   expect_false(inherits(err_order$parent, "pknca_error_invalid_option"))
-  expect_identical(conditionMessage(err_order$parent), "start must be < end")
+  expect_identical(
+    conditionMessage(err_order$parent),
+    "Interval `end` must be after `start`; rows: 1"
+  )
   expect_false(is.null(err_order$parent$call))
 
   expect_warning(

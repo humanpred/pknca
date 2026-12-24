@@ -143,8 +143,9 @@ assert_intervals <- function(intervals, data) {
 #      non-NA bounds before type check so logical NA keeps NA errors, numeric
 #      or date-time types)
 #   5. Early return when empty or `expand` is FALSE; otherwise specification
-#      completion (default column filling and value checks, bound ordering,
-#      secondary linkage checks, nothing-calculated warning, column ordering)
+#      completion (default column filling and value checks, standalone bound
+#      checks when `data` is NULL, secondary linkage checks,
+#      nothing-calculated warning, column ordering)
 validate_intervals <- function(intervals,
                                data = NULL,
                                impute = NULL,
@@ -210,7 +211,9 @@ validate_intervals <- function(intervals,
 
   interval_cols <- get.interval.cols()
   intervals <- check_interval_col_values(intervals, interval_cols)
-  assert_interval_spec_bounds(intervals)
+  if (is.null(data)) {
+    assert_interval_spec_bounds(intervals)
+  }
   intervals <- check_interval_secondary_cols(intervals, impute = impute)
   warn_interval_nothing_calculated(intervals, interval_cols)
   intervals[,
