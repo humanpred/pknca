@@ -1896,15 +1896,7 @@ assert_dose_units_unique <- function(d_doseu, join_cols, doseu_col,
   }
   first_group <- keys[dup_idx[1L], , drop = FALSE]
   first_group_msg <- name_value_text(first_group)
-  mask_first <- rep(TRUE, nrow(keys))
-  for (col in join_cols) {
-    val <- first_group[[col]][[1L]]
-    if (is.na(val)) {
-      mask_first <- mask_first & is.na(keys[[col]])
-    } else {
-      mask_first <- mask_first & (keys[[col]] %in% val)
-    }
-  }
+  mask_first <- group_row_mask(keys, first_group)
   offending_units <- unique(as.character(d_doseu[[doseu_col]][mask_first]))
   offending_units_text <- paste(
     ifelse(is.na(offending_units), "NA", offending_units),

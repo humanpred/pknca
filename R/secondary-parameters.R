@@ -735,7 +735,7 @@ secondary_legacy_resolvable <- function(interval_row, info) {
 }
 
 # Rows of `data` belonging to group combination `i` of `groups`
-group_row_mask <- function(data, groups, i, group_cols) {
+group_row_mask <- function(data, groups, i = 1L, group_cols = names(groups)) {
   ret <- rep(TRUE, nrow(data))
   for (col in group_cols) {
     ret <- ret & (data[[col]] %in% groups[[col]][i])
@@ -855,10 +855,11 @@ find_secondary_reference_groups <- function(intervals, row, param, info, conc, g
       }
     )
   }
-  own_mask <- rep(TRUE, nrow(groups))
-  for (col in intersect(group_cols, names(intervals))) {
-    own_mask <- own_mask & (groups[[col]] %in% intervals[[col]][row])
-  }
+  own_mask <-
+    group_row_mask(
+      groups, intervals, row,
+      intersect(group_cols, names(intervals))
+    )
   own_idx <- which(own_mask)
   if (length(own_idx) == 0) {
     return("The interval matches no group in the concentration data")
@@ -1149,14 +1150,15 @@ interval_link_found_reference <- function(intervals, row, param, override, sourc
   if (is.null(ref_end)) {
     ref_end <- intervals$end[row]
   }
-  match_mask <- intervals$start %in% intervals$start[row] & intervals$end %in% ref_end
-  for (col in names(override)) {
-    match_mask <- match_mask & (intervals[[col]] %in% override[[col]])
-  }
-  group_cols <- if (is.null(conc)) character(0) else unlist(conc$columns$groups)
-  for (col in setdiff(intersect(group_cols, names(intervals)), names(override))) {
-    match_mask <- match_mask & (intervals[[col]] %in% intervals[[col]][row])
-  }
+  group_cols <-
+    if (is.null(conc)) character(0) else unlist(conc$columns$groups)
+  keep_cols <-
+    setdiff(intersect(group_cols, names(intervals)), names(override))
+  match_mask <-
+    intervals$start %in% intervals$start[row] &
+    intervals$end %in% ref_end &
+    group_row_mask(intervals, override) &
+    group_row_mask(intervals, intervals, row, keep_cols)
   match_mask[row] <- FALSE
   ref_rows <- which(match_mask)
   created <- length(ref_rows) == 0
@@ -1228,10 +1230,11 @@ secondary_lookup_idx <- function(results, group_values, start, end, param, group
     ret <- index[[key]]
     return(if (is.null(ret)) integer(0) else ret)
   }
-  m <- results$PPTESTCD %in% param & results$start %in% start & results$end %in% end
-  for (col in group_cols) {
-    m <- m & (results[[col]] %in% group_values[[col]])
-  }
+  m <-
+    results$PPTESTCD %in% param &
+    results$start %in% start &
+    results$end %in% end &
+    group_row_mask(results, group_values, group_cols = group_cols)
   which(m)
 }
 
@@ -1254,10 +1257,14 @@ secondary_lookup <- function(results, group_values, start, end, param, group_col
 # `ref_group` on every other group column.  The caller needs exactly one.
 secondary_ref_candidates <- function(results, ref_group, free_cols, start, end, targets,
                                      result_group_cols) {
-  m <- results$PPTESTCD %in% targets & results$start %in% start & results$end %in% end
-  for (col in setdiff(result_group_cols, free_cols)) {
-    m <- m & (results[[col]] %in% ref_group[[col]])
-  }
+  m <-
+    results$PPTESTCD %in% targets &
+    results$start %in% start &
+    results$end %in% end &
+    group_row_mask(
+      results, ref_group,
+      group_cols = setdiff(result_group_cols, free_cols)
+    )
   ret <- unique(results[m, free_cols, drop = FALSE])
   rownames(ret) <- NULL
   ret
@@ -1295,13 +1302,7 @@ secondary_instances <- function(results, mask, result_group_cols) {
 secondary_template <- function(results, mask, group_values, result_group_cols) {
   ret <- results[mask, , drop = FALSE]
   ret[
-    Reduce(
-      `&`,
-      lapply(result_group_cols, function(col) ret[[col]] %in% group_values[[col]]),
-      # Ungrouped data has no group columns to match on, and every row of the
-      # interval's selection is then the instance.
-      rep(TRUE, nrow(ret))
-    ), ,
+    group_row_mask(ret, group_values, group_cols = result_group_cols), ,
     drop = FALSE
   ][1, , drop = FALSE]
 }
@@ -1576,10 +1577,8 @@ pk_nca_secondary <- function(results, data_calc) {
       # row's scope and times
       own_rows <-
         results$start %in% current_intervals$start[r] &
-        results$end %in% current_intervals$end[r]
-      for (col in override_cols) {
-        own_rows <- own_rows & (results[[col]] %in% current_intervals[[col]][r])
-      }
+        results$end %in% current_intervals$end[r] &
+        group_row_mask(results, current_intervals, r, override_cols)
       # Group columns the reference may take from another profile than the
       # interval's own (a crossover's period).  A column the reference interval
       # names is pinned by it instead.
@@ -1779,10 +1778,15 @@ pk_nca_secondary <- function(results, data_calc) {
       failure <- auto$failures[i, , drop = FALSE]
       p <- failure$param
       auto_reasons[[p]] <- c(auto_reasons[[p]], failure$reason)
-      own_rows <- results$start %in% failure$start & results$end %in% failure$end
-      for (col in intersect(setdiff(names(failure), c("param", "reason")), result_group_cols)) {
-        own_rows <- own_rows & (results[[col]] %in% failure[[col]])
-      }
+      failure_cols <-
+        intersect(
+          setdiff(names(failure), c("param", "reason")),
+          result_group_cols
+        )
+      own_rows <-
+        results$start %in% failure$start &
+        results$end %in% failure$end &
+        group_row_mask(results, failure, group_cols = failure_cols)
       instances <- secondary_instances(results, own_rows, result_group_cols)
       # Each group gives its own reason when the finder judged the row's groups
       by_group <- if (i <= length(auto$failure_groups)) auto$failure_groups[[i]] else NULL
@@ -2117,10 +2121,8 @@ interval_collection_ends <- function(intervals, test_rows, conc) {
       conc_data[[time_col]] >= intervals$start[r] &
       conc_data[[time_col]] <= intervals$end[r] &
       !is.na(conc_data[[duration_col]]) &
-      conc_data[[duration_col]] > 0
-    for (col in scope_cols) {
-      m <- m & (conc_data[[col]] %in% intervals[[col]][r])
-    }
+      conc_data[[duration_col]] > 0 &
+      group_row_mask(conc_data, intervals, r, scope_cols)
     if (any(m)) {
       ret[i] <-
         max(ret[i], max(conc_data[[time_col]][m] + conc_data[[duration_col]][m]))
