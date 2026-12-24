@@ -2524,3 +2524,131 @@ test_that("aucint uses linear integration across negative concentrations and mat
   # (0,0)->(1,10) = 5, (1,10)->(2,-2) = 4, (2,-2)->(4, c_end) = 2 * (-2 + c_end) / 2
   expect_equal(as.numeric(extrap_neg), 5 + 4 + (-2 + c_end), tolerance = 1e-10)
 })
+
+test_that("pk.calc.aucint() and pk.calc.aumcint() treat NULL route and duration.dose as defaults", {
+  auc_default <- pk.calc.aucint(
+    conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+    time.dose = 0, lambda.z = 0.5
+  )
+  auc_route_null <- pk.calc.aucint(
+    conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+    time.dose = 0, lambda.z = 0.5, route = NULL
+  )
+  auc_dur_null <- pk.calc.aucint(
+    conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+    time.dose = 0, lambda.z = 0.5, duration.dose = NULL
+  )
+  auc_both_null <- pk.calc.aucint(
+    conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+    time.dose = 0, lambda.z = 0.5, route = NULL, duration.dose = NULL
+  )
+  expect_equal(auc_route_null, auc_default)
+  expect_equal(auc_dur_null, auc_default)
+  expect_equal(auc_both_null, auc_default)
+  expect_equal(as.numeric(auc_route_null), 2.442695, tolerance = 1e-6)
+  expect_equal(as.numeric(auc_dur_null), 2.442695, tolerance = 1e-6)
+  expect_equal(as.numeric(auc_both_null), 2.442695, tolerance = 1e-6)
+
+  aumc_default <- pk.calc.aumcint(
+    conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+    time.dose = 0, lambda.z = 0.5
+  )
+  aumc_route_null <- pk.calc.aumcint(
+    conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+    time.dose = 0, lambda.z = 0.5, route = NULL
+  )
+  aumc_dur_null <- pk.calc.aumcint(
+    conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+    time.dose = 0, lambda.z = 0.5, duration.dose = NULL
+  )
+  aumc_both_null <- pk.calc.aumcint(
+    conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+    time.dose = 0, lambda.z = 0.5, route = NULL, duration.dose = NULL
+  )
+  expect_equal(aumc_route_null, aumc_default)
+  expect_equal(aumc_dur_null, aumc_default)
+  expect_equal(aumc_both_null, aumc_default)
+  expect_equal(as.numeric(aumc_route_null), 3.081369, tolerance = 1e-6)
+  expect_equal(as.numeric(aumc_dur_null), 3.081369, tolerance = 1e-6)
+  expect_equal(as.numeric(aumc_both_null), 3.081369, tolerance = 1e-6)
+
+  # Intravascular route with duration.dose = NULL gives the default 0
+  auc_iv_dur0 <- pk.calc.aucint(
+    conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+    time.dose = 0, lambda.z = 0.5, route = "intravascular", duration.dose = 0
+  )
+  auc_iv_dur_null <- pk.calc.aucint(
+    conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+    time.dose = 0, lambda.z = 0.5, route = "intravascular", duration.dose = NULL
+  )
+  expect_equal(auc_iv_dur_null, auc_iv_dur0)
+  expect_equal(as.numeric(auc_iv_dur_null), 2.442695, tolerance = 1e-6)
+
+  # Wrapper forwarding NULL route and duration.dose
+  expect_equal(
+    pk.calc.aucint.last(
+      conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+      time.dose = 0, route = NULL, duration.dose = NULL
+    ),
+    auc_default
+  )
+
+  # Degenerate inputs with NULL route and duration.dose
+  expect_warning(
+    expect_warning(
+      auc_empty <- pk.calc.aucint(
+        conc = numeric(), time = numeric(), start = 0, end = 3,
+        time.dose = 0, route = NULL, duration.dose = NULL
+      ),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_equal(
+    auc_empty,
+    structure(
+      NA_real_,
+      exclude = "no concentration data before the dose after the interval"
+    )
+  )
+  expect_warning(
+    auc_na <- pk.calc.aucint(
+      conc = c(NA_real_, NA_real_), time = c(0, 1), start = 0, end = 3,
+      time.dose = 0, route = NULL, duration.dose = NULL
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(
+    auc_na,
+    structure(NA_real_, exclude = "No data for AUC calculation")
+  )
+  expect_equal(
+    as.numeric(
+      pk.calc.aucint(
+        conc = 1, time = 1, start = 1, end = 3,
+        time.dose = 0, route = NULL, duration.dose = NULL
+      )
+    ),
+    0
+  )
+  expect_equal(
+    pk.calc.aucint(
+      conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+      time.dose = numeric(0), route = NULL, duration.dose = NULL
+    ),
+    pk.calc.aucint(
+      conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+      time.dose = numeric(0)
+    )
+  )
+  expect_equal(
+    pk.calc.aucint(
+      conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+      time.dose = NA_real_, route = NULL, duration.dose = NULL
+    ),
+    pk.calc.aucint(
+      conc = c(0, 2, 1), time = c(0, 1, 2), start = 0, end = 3,
+      time.dose = NA_real_
+    )
+  )
+})

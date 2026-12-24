@@ -2339,9 +2339,11 @@ analysis that relied on the generated intervals:
   has missing, non-finite, or zero values, and a `digits` length other than 1
   or `length(x)` errors (`pknca_error_digits_length`, as for `roundString()`).
 
-* `pk.calc.auciv.int()` and `pk.calc.aumciv.int()` treat a `NULL` `route` or
-  `duration.dose` as the default (`"extravascular"`, duration `0`) instead of
-  stopping with an error.
+* `pk.calc.auciv.int()`, `pk.calc.aumciv.int()`, `pk.calc.aucint()`, and the
+  other AUCint and AUMCint functions (`pk.calc.aucint.*()`,
+  `pk.calc.aumcint()`, `pk.calc.aumcint.*()`, and `pk.calc.auxcint()`) treat a
+  `NULL` `route` or `duration.dose` as the default (`"extravascular"`,
+  duration `0`) instead of stopping with an error.
 
 * `pknca_units_table()` on a `PKNCAdata` object (via
   `select_minimal_grouping_cols()`) no longer collides unit tuples or grouping

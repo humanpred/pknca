@@ -171,10 +171,12 @@ extrapolation}
 \item{time.dose, route, duration.dose}{The time of doses, route of
 administration, and duration of dose used with interpolation and
 extrapolation of concentration data (see \code{\link[=interp.extrap.conc.dose]{interp.extrap.conc.dose()}}).
-If \code{NULL} or if every \code{time.dose} is \code{NA} (an analysis with no dosing
-data), \code{\link[=interp.extrap.conc]{interp.extrap.conc()}} is used instead and the calculation is not
-dose-aware.  If only some \code{time.dose} values are \code{NA}, the result is \code{NA}
-because that dose cannot be placed on the timeline.}
+If \code{time.dose} is \code{NULL} or if every \code{time.dose} is \code{NA} (an analysis
+with no dosing data), \code{\link[=interp.extrap.conc]{interp.extrap.conc()}} is used instead and the
+calculation is not dose-aware.  If only some \code{time.dose} values are \code{NA},
+the result is \code{NA} because that dose cannot be placed on the timeline.
+A \code{NULL} \code{route} or \code{duration.dose} gives the default (\code{"extravascular"},
+\code{0}).}
 
 \item{auc.type}{The type of AUC to compute.  Choices are 'AUCinf', 'AUClast',
 and 'AUCall'.}
