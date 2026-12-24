@@ -350,13 +350,13 @@ pk.calc.auc <- function(conc, time, ..., options=list()) {
 }
 
 # Abort when a fixed-auc.type wrapper receives `auc.type` in `...`.
-assert_fixed_auc_type <- function(..., .fun, .use_fun, .class,
+assert_fixed_auc_type <- function(..., .fun, .use_fun, .class_suffix,
                                   .call = rlang::caller_env()) {
   if ("auc.type" %in% ...names()) {
     checkmate::assert_string(.fun, min.chars = 1L)
     checkmate::assert_string(.use_fun, min.chars = 1L)
     checkmate::assert_character(
-      .class,
+      .class_suffix,
       min.len = 1L,
       any.missing = FALSE,
       min.chars = 1L
@@ -366,7 +366,7 @@ assert_fixed_auc_type <- function(..., .fun, .use_fun, .class,
         "auc.type cannot be changed when calling %s, please use %s",
         .fun, .use_fun
       ),
-      class = .class,
+      class = paste0("pknca_error_", .class_suffix),
       call = .call
     )
   }
@@ -383,7 +383,7 @@ pk.calc.auc.last <- function(conc, time, ..., options=list()) {
     ...,
     .fun = "pk.calc.auc.last",
     .use_fun = "pk.calc.auc",
-    .class = "pknca_error_auc_last_type_override"
+    .class_suffix = "auc_last_type_override"
   )
   pk.calc.auc(conc=conc, time=time, ...,
               options=options,
@@ -400,7 +400,7 @@ pk.calc.auc.inf <- function(conc, time, ..., options=list(), lambda.z) {
     ...,
     .fun = "pk.calc.auc.inf",
     .use_fun = "pk.calc.auc",
-    .class = "pknca_error_auc_inf_type_override"
+    .class_suffix = "auc_inf_type_override"
   )
   pk.calc.auc(conc=conc, time=time, ...,
               options=options,
@@ -437,7 +437,7 @@ pk.calc.auc.all <- function(conc, time, ..., options=list()) {
     ...,
     .fun = "pk.calc.auc.all",
     .use_fun = "pk.calc.auc",
-    .class = "pknca_error_auc_all_type_override"
+    .class_suffix = "auc_all_type_override"
   )
   pk.calc.auc(conc=conc, time=time, ..., options=options,
               auc.type="AUCall",
@@ -464,7 +464,7 @@ pk.calc.aumc.last <- function(conc, time, ..., options=list()) {
     ...,
     .fun = "pk.calc.aumc.last",
     .use_fun = "pk.calc.aumc",
-    .class = "pknca_error_aumc_last_type_override"
+    .class_suffix = "aumc_last_type_override"
   )
   pk.calc.aumc(conc=conc, time=time, ..., options=options,
                auc.type="AUClast",
@@ -481,7 +481,7 @@ pk.calc.aumc.inf <- function(conc, time, ..., options=list(),
     ...,
     .fun = "pk.calc.aumc.inf",
     .use_fun = "pk.calc.aumc",
-    .class = "pknca_error_aumc_inf_type_override"
+    .class_suffix = "aumc_inf_type_override"
   )
   pk.calc.aumc(conc=conc, time=time, ..., options=options,
                auc.type="AUCinf",
@@ -515,7 +515,7 @@ pk.calc.aumc.all <- function(conc, time, ..., options=list()) {
     ...,
     .fun = "pk.calc.aumc.all",
     .use_fun = "pk.calc.aumc",
-    .class = "pknca_error_aumc_all_type_override"
+    .class_suffix = "aumc_all_type_override"
   )
   pk.calc.aumc(conc=conc, time=time, ..., options=options,
                auc.type="AUCall",
