@@ -307,3 +307,37 @@ test_that("choose_interval_method expected errors", {
   expect_error(choose_interval_method(conc = 1:2, time = 1:2, method = "linear", auc.type = "AUCinf", tlast = "A"))
   expect_error(choose_interval_method(conc = 1:2, time = 1:2, method = "linear", auc.type = "AUCinf", tlast = 1:2))
 })
+
+test_that("choose_interval_method handles single-point and empty inputs", {
+  # A single point has zero within-interval segments and one extrapolation entry
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    res_inf <- choose_interval_method(
+      conc = 1.25, time = 6, tlast = 6,
+      method = method, auc.type = "AUCinf", options = list()
+    )
+    expect_length(res_inf, 1L)
+    expect_equal(res_inf, "extrap_log", info = method)
+
+    for (auc_type in c("AUClast", "AUCall")) {
+      res_finite <- choose_interval_method(
+        conc = 1.25, time = 6, tlast = 6,
+        method = method, auc.type = auc_type, options = list()
+      )
+      expect_length(res_finite, 1L)
+      expect_equal(res_finite, "zero", info = paste(method, auc_type))
+    }
+
+    res_zero <- choose_interval_method(
+      conc = 0, time = 6,
+      method = method, auc.type = "AUCinf", options = list()
+    )
+    expect_length(res_zero, 1L)
+    expect_equal(res_zero, "zero", info = paste(method, "single zero"))
+
+    res_empty <- choose_interval_method(
+      conc = numeric(0), time = numeric(0),
+      method = method, auc.type = "AUCinf", options = list()
+    )
+    expect_identical(res_empty, character(0))
+  }
+})

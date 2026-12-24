@@ -376,12 +376,22 @@ pk.calc.auxcint <- function(conc, time,
   if (lambda_z_used && length(extrap_times) > 0) {
     interval_method[which(time_interp %in% extrap_times) - 1] <- "log"
   }
+  # An interval to infinity that starts after Tlast integrates no measured
+  # concentration:  its tail starts from the concentration extrapolated to the
+  # start, not from Clast at Tlast.
+  clast_tail <- clast
+  tlast_tail <- tlast
+  if (is.infinite(interval[2]) && isTRUE(max(time_interp) > tlast)) {
+    clast_tail <- conc_interp[length(conc_interp)]
+    tlast_tail <- max(time_interp)
+  }
   # Times are measured from the start of the interval, which weights the AUMC
   # by the time since the start (the AUC does not depend on it)
   ret <-
     auc_integrate(
       conc = conc_interp, time = time_interp - interval[1],
-      clast = clast, tlast = tlast - interval[1], lambda.z = lambda.z,
+      clast = clast_tail, tlast = tlast_tail - interval[1],
+      lambda.z = lambda.z,
       interval_method = interval_method,
       fun_linear = fun_linear,
       fun_log = fun_log,

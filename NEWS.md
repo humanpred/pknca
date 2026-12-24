@@ -1979,6 +1979,13 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* AUC to infinity starting at the last measured concentration no longer returns
+  `NA`.  Called directly, `pk.calc.aucint.inf.obs()` and its siblings starting
+  after the last measured concentration (for example from 6 to infinity when
+  Tlast is 4) integrate the tail from the concentration extrapolated to the
+  start, so the intervals before and after the start add up to the whole.
+  (`pk.nca()` does not calculate an interval AUC to infinity.)
+
 * `pk.calc.aucpext()` now requires `auclast` and `aucinf` to be the same length
   without recycling: passing a scalar with a longer vector, which previously
   gave `NA` after the first element, or an empty vector with a scalar, which
