@@ -2208,3 +2208,497 @@ test_that("non-extrapolated sparse IV estimators reject a lambda.z argument", {
     regexp = "lambda.z"
   )
 })
+
+# ============================================================================
+# Unified sparse core edge-case rules
+# ============================================================================
+test_that("pk.calc.sparse_auc and pk.calc.sparse_aumc match sparse_auxc_obs and carry method attributes", {
+  d_typ <-
+    data.frame(
+      id = 1:18,
+      time = rep(c(0, 1, 2, 4, 8, 24), each = 3),
+      conc = c(0, 0, 0,  5, 6, 4,  8, 7, 9,  6, 5, 7,  3, 2.5, 3.5,  0, 0, 0.4)
+    )
+  expected_method <- c("AUC: linear", "Sparse: arithmetic mean, <=50% BLQ")
+  for (at in c("AUClast", "AUCall")) {
+    auc_dir <- pk.calc.sparse_auc(d_typ$conc, d_typ$time, d_typ$id, auc.type = at)
+    auc_core <- sparse_auxc_obs(
+      d_typ$conc, d_typ$time, d_typ$id,
+      moment = FALSE, extrapolate = FALSE, auc.type = at
+    )
+    expect_equal(as.numeric(auc_dir$sparse_auc), auc_core$estimate, tolerance = 1e-12)
+    expect_equal(as.numeric(auc_dir$sparse_auc_se), auc_core$se, tolerance = 1e-12)
+    expect_equal(as.numeric(auc_dir$sparse_auc_df), auc_core$df, tolerance = 1e-12)
+    for (col in names(auc_dir)) {
+      expect_equal(attr(auc_dir[[col]], "method"), expected_method)
+    }
+
+    aumc_dir <- pk.calc.sparse_aumc(d_typ$conc, d_typ$time, d_typ$id, auc.type = at)
+    aumc_core <- sparse_auxc_obs(
+      d_typ$conc, d_typ$time, d_typ$id,
+      moment = TRUE, extrapolate = FALSE, auc.type = at
+    )
+    expect_equal(as.numeric(aumc_dir$sparse_aumc), aumc_core$estimate, tolerance = 1e-12)
+    expect_equal(as.numeric(aumc_dir$sparse_aumc_se), aumc_core$se, tolerance = 1e-12)
+    expect_equal(as.numeric(aumc_dir$sparse_aumc_df), aumc_core$df, tolerance = 1e-12)
+    for (col in names(aumc_dir)) {
+      expect_equal(attr(aumc_dir[[col]], "method"), expected_method)
+    }
+  }
+})
+
+test_that("sparse estimators return NA with exclude reason for a single time point", {
+  one_pt_reason <- "AUC cannot be calculated with only one measured concentration"
+  # Single time point at t = 0 (positive and zero), at t = 1, and left after BLQ drop
+  cases <- list(
+    t0_pos = list(conc = c(2, 3, 4), time = c(0, 0, 0), subject = 1:3, conc.blq = NULL),
+    t0_zero = list(conc = c(0, 0), time = c(0, 0), subject = 1:2, conc.blq = NULL),
+    t1_pos = list(conc = c(2, 4), time = c(1, 1), subject = 1:2, conc.blq = NULL),
+    after_drop = list(conc = c(5, 6, 0, 0), time = c(0, 0, 1, 1), subject = 1:4, conc.blq = "drop")
+  )
+  for (nm in names(cases)) {
+    sp <- cases[[nm]]
+    auc_args <- list(conc = sp$conc, time = sp$time, subject = sp$subject)
+    if (!is.null(sp$conc.blq)) {
+      auc_args$conc.blq <- sp$conc.blq
+    }
+    expect_no_warning(res_auc <- do.call(pk.calc.sparse_auc, auc_args))
+    expect_no_warning(res_aumc <- do.call(pk.calc.sparse_aumc, auc_args))
+    expect_equal(as.numeric(res_auc$sparse_auc), NA_real_, info = nm)
+    expect_equal(as.numeric(res_auc$sparse_auc_se), NA_real_, info = nm)
+    expect_equal(as.numeric(res_auc$sparse_auc_df), NA_real_, info = nm)
+    expect_equal(attr(res_auc$sparse_auc, "exclude"), one_pt_reason, info = nm)
+    expect_equal(as.numeric(res_aumc$sparse_aumc), NA_real_, info = nm)
+    expect_equal(as.numeric(res_aumc$sparse_aumc_se), NA_real_, info = nm)
+    expect_equal(as.numeric(res_aumc$sparse_aumc_df), NA_real_, info = nm)
+    expect_equal(attr(res_aumc$sparse_aumc, "exclude"), one_pt_reason, info = nm)
+
+    # Reaches sparse IV and AUCinf/AUMCinf estimators as well (NA rather than 0)
+    expect_no_warning(res_iv <- do.call(pk.calc.aucivlast_sparse, auc_args))
+    expect_no_warning(res_ivm <- do.call(pk.calc.aumcivlast_sparse, auc_args))
+    expect_equal(res_iv$aucivlast, NA_real_, info = nm)
+    expect_equal(res_iv$aucivlast_se, NA_real_, info = nm)
+    expect_equal(res_iv$aucivlast_df, NA_real_, info = nm)
+    expect_equal(res_ivm$aumcivlast, NA_real_, info = nm)
+    expect_equal(res_ivm$aumcivlast_se, NA_real_, info = nm)
+    expect_equal(res_ivm$aumcivlast_df, NA_real_, info = nm)
+
+    inf_args <- c(
+      auc_args,
+      list(
+        lambda.z = 0.5,
+        lambda.z.time.first = sp$time[1],
+        lambda.z.time.last = sp$time[1],
+        lambda.z.n.points = 1L
+      )
+    )
+    expect_no_warning(res_inf <- do.call(pk.calc.aucinf.obs_sparse, inf_args))
+    expect_no_warning(res_minf <- do.call(pk.calc.aumcinf.obs_sparse, inf_args))
+    expect_equal(res_inf$aucinf.obs, NA_real_, info = nm)
+    expect_equal(res_inf$aucinf.obs_se, NA_real_, info = nm)
+    expect_equal(res_inf$aucinf.obs_df, NA_real_, info = nm)
+    expect_equal(res_minf$aumcinf.obs, NA_real_, info = nm)
+    expect_equal(res_minf$aumcinf.obs_se, NA_real_, info = nm)
+    expect_equal(res_minf$aumcinf.obs_df, NA_real_, info = nm)
+  }
+})
+
+test_that("sparse estimators drop negative predose times from estimate and variance", {
+  # Post-dose profile at t = 0, 1, 2 with means 2, 5, 3 (n = 3, var/3 = 1/3 each).
+  # Weights (0.5, 1, 0.5):
+  #   AUC = 0.5*2 + 1*5 + 0.5*3 = 7.5; var = (0.25 + 1 + 0.25)/3 = 0.5; df = 4.
+  #   AUMC = 0.5*0 + 1*5 + 0.5*6 = 8; moment var/3 = (0, 1/3, 4/3),
+  #   var = 1/3 + 0.25*(4/3) = 2/3; df = 4.
+  d_base <- data.frame(
+    id = 4:12,
+    time = rep(0:2, each = 3),
+    conc = c(1, 2, 3,  4, 5, 6,  2, 3, 4)
+  )
+  d_zero_pre <- rbind(data.frame(id = 1:3, time = rep(-1, 3), conc = c(0, 0, 0)), d_base)
+  d_pos_pre <- rbind(data.frame(id = 1:3, time = rep(-1, 3), conc = c(1, 2, 3)), d_base)
+
+  base_auc <- pk.calc.sparse_auc(d_base$conc, d_base$time, d_base$id)
+  base_aumc <- pk.calc.sparse_aumc(d_base$conc, d_base$time, d_base$id)
+  expect_equal(as.numeric(base_auc$sparse_auc), 7.5)
+  expect_equal(as.numeric(base_auc$sparse_auc_se), sqrt(0.5), tolerance = 1e-12)
+  expect_equal(as.numeric(base_auc$sparse_auc_df), 4, tolerance = 1e-12)
+  expect_equal(as.numeric(base_aumc$sparse_aumc), 8)
+  expect_equal(as.numeric(base_aumc$sparse_aumc_se), sqrt(2 / 3), tolerance = 1e-12)
+  expect_equal(as.numeric(base_aumc$sparse_aumc_df), 4, tolerance = 1e-12)
+
+  for (d_pre in list(d_zero_pre, d_pos_pre)) {
+    expect_equal(
+      pk.calc.sparse_auc(d_pre$conc, d_pre$time, d_pre$id),
+      base_auc,
+      tolerance = 1e-12
+    )
+    expect_equal(
+      pk.calc.sparse_aumc(d_pre$conc, d_pre$time, d_pre$id),
+      base_aumc,
+      tolerance = 1e-12
+    )
+    expect_equal(
+      pk.calc.aucinf.obs_sparse(
+        d_pre$conc, d_pre$time, d_pre$id,
+        lambda.z = 0.5, lambda.z.time.first = 1,
+        lambda.z.time.last = 2, lambda.z.n.points = 2
+      ),
+      pk.calc.aucinf.obs_sparse(
+        d_base$conc, d_base$time, d_base$id,
+        lambda.z = 0.5, lambda.z.time.first = 1,
+        lambda.z.time.last = 2, lambda.z.n.points = 2
+      ),
+      tolerance = 1e-12
+    )
+  }
+
+  # All-negative times give NA with the no-data reason; one negative + t = 0
+  # leaves one time point and gives the one-point reason
+  res_all_neg_t <- pk.calc.sparse_auc(c(1, 2, 3, 4), c(-2, -2, -1, -1), 1:4)
+  expect_equal(as.numeric(res_all_neg_t$sparse_auc), NA_real_)
+  expect_equal(attr(res_all_neg_t$sparse_auc, "exclude"), "No data for AUC calculation")
+
+  res_neg_and_zero <- pk.calc.sparse_auc(c(1, 2, 3, 4), c(-1, -1, 0, 0), 1:4)
+  expect_equal(as.numeric(res_neg_and_zero$sparse_auc), NA_real_)
+  expect_equal(
+    attr(res_neg_and_zero$sparse_auc, "exclude"),
+    "AUC cannot be calculated with only one measured concentration"
+  )
+})
+
+# Helper to run pk.nca() for one sparse dataset, intervals table, and imputation string
+sparse_test_run_impute <- function(d_conc, d_intervals, imp) {
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id, sparse = TRUE)
+  o_data <- without_sparse_deprecation(
+    PKNCAdata(o_conc, intervals = d_intervals, impute = imp)
+  )
+  df <- as.data.frame(suppressMessages(pk.nca(o_data)))
+  stats::setNames(df$PPORRES, df$PPTESTCD)
+}
+
+test_that("pk.nca() imputation methods work as designed for sparse_auclast and aucinf.obs", {
+  # Serial sacrifice post-dose profile: times 1, 2, 4, 8, 12 with means
+  # 8, 6, 4, 2, 1 (n = 3 per time).  With t = 0 equal to 0:
+  #   weights = (0.5, 1, 1.5, 3, 4, 2)
+  #   AUClast = 1*8 + 1.5*6 + 3*4 + 4*2 + 2*1 = 39
+  #   s^2/3   = (1, 1, 0.25, 0.04, 0.01) / 3
+  #   var     = (1 + 2.25 + 2.25 + 0.64 + 0.04) / 3 = 2.06, SE = sqrt(2.06)
+  #   lambda.z on t = 4, 8, 12 (means 4, 2, 1) is log(2) / 4
+  #   AUCinf,obs = 39 + 1 / (log(2) / 4) = 39 + 4 / log(2)
+  # With t = 0 measured as c(1, 2, 3) (mean 2, s^2/3 = 1/3):
+  #   AUClast = 40, var = 2.06 + 0.25/3 = 6.43/3, AUCinf,obs = 40 + 4 / log(2)
+  d_post <- data.frame(
+    id = 1:15,
+    time = rep(c(1, 2, 4, 8, 12), each = 3),
+    conc = c(7, 8, 9,  5, 6, 7,  3.5, 4, 4.5,  1.8, 2, 2.2,  0.9, 1, 1.1)
+  )
+  d_with_t0_zero <- rbind(data.frame(id = 101:103, time = 0, conc = c(0, 0, 0)), d_post)
+  d_with_t0_pos <- rbind(data.frame(id = 101:103, time = 0, conc = c(1, 2, 3)), d_post)
+  d_predose_zero <- rbind(data.frame(id = 101:103, time = -0.5, conc = c(0, 0, 0)), d_post)
+  d_intervals <- data.frame(start = 0, end = Inf, sparse_auclast = TRUE, aucinf.obs = TRUE)
+
+  expected_zero_auc <- 39
+  expected_zero_se <- sqrt(2.06)
+  expected_zero_inf <- 39 + 4 / log(2)
+  expected_pos_auc <- 40
+  expected_pos_se <- sqrt(6.43 / 3)
+  expected_pos_inf <- 40 + 4 / log(2)
+
+  # With a measured time-0 sample of 0, all four imputation methods succeed
+  for (imp in c("start_predose", "start_conc0", "start_cmin", "start_predose,start_conc0")) {
+    vals <- sparse_test_run_impute(d_with_t0_zero, d_intervals, imp)
+    expect_equal(vals[["sparse_auclast"]], expected_zero_auc, tolerance = 1e-12, info = imp)
+    expect_equal(vals[["sparse_auc_se"]], expected_zero_se, tolerance = 1e-12, info = imp)
+    expect_equal(vals[["aucinf.obs"]], expected_zero_inf, tolerance = 1e-12, info = imp)
+  }
+
+  # With a positive time-0 sample, start_predose and start_cmin leave it intact;
+  # start_conc0 overwrites it and is refused for sparse estimators
+  for (imp in c("start_predose", "start_cmin")) {
+    vals <- sparse_test_run_impute(d_with_t0_pos, d_intervals, imp)
+    expect_equal(vals[["sparse_auclast"]], expected_pos_auc, tolerance = 1e-12, info = imp)
+    expect_equal(vals[["sparse_auc_se"]], expected_pos_se, tolerance = 1e-12, info = imp)
+    expect_equal(vals[["aucinf.obs"]], expected_pos_inf, tolerance = 1e-12, info = imp)
+  }
+  for (imp in c("start_conc0", "start_predose,start_conc0")) {
+    expect_error(
+      sparse_test_run_impute(d_with_t0_pos, d_intervals, imp),
+      class = "pknca_error_sparse_impute",
+      info = imp
+    )
+  }
+
+  # Without time-0 and without predose: start_conc0 and start_predose,start_conc0
+  # impute 0 at t = 0; start_predose leaves no t = 0 (NA + warning); start_cmin
+  # adds a nonzero value and is refused
+  for (imp in c("start_conc0", "start_predose,start_conc0")) {
+    vals <- sparse_test_run_impute(d_post, d_intervals, imp)
+    expect_equal(vals[["sparse_auclast"]], expected_zero_auc, tolerance = 1e-12, info = imp)
+    expect_equal(vals[["sparse_auc_se"]], expected_zero_se, tolerance = 1e-12, info = imp)
+    expect_equal(vals[["aucinf.obs"]], expected_zero_inf, tolerance = 1e-12, info = imp)
+  }
+  expect_warning(
+    expect_warning(
+      vals_no_pre <- sparse_test_run_impute(d_post, d_intervals, "start_predose"),
+      class = "pknca_warning_auc_before_first"
+    ),
+    class = "pknca_warning_auc_before_first"
+  )
+  expect_equal(vals_no_pre[["sparse_auclast"]], NA_real_)
+  expect_equal(vals_no_pre[["aucinf.obs"]], NA_real_)
+  expect_error(
+    sparse_test_run_impute(d_post, d_intervals, "start_cmin"),
+    class = "pknca_error_sparse_impute"
+  )
+
+  # Without time-0, with zero predose at t = -0.5: start_predose shifts the
+  # predose zero to t = 0 and reaches both sparse_auclast and aucinf.obs
+  for (imp in c("start_predose", "start_conc0", "start_predose,start_conc0")) {
+    vals <- sparse_test_run_impute(d_predose_zero, d_intervals, imp)
+    expect_equal(vals[["sparse_auclast"]], expected_zero_auc, tolerance = 1e-12, info = imp)
+    expect_equal(vals[["sparse_auc_se"]], expected_zero_se, tolerance = 1e-12, info = imp)
+    expect_equal(vals[["aucinf.obs"]], expected_zero_inf, tolerance = 1e-12, info = imp)
+  }
+})
+
+test_that("sparse estimators integrate all-negative mean profiles with matching SE", {
+  # Means at t = 0, 1, 2 are -1.5, -3.5, -1.5; n = 2, var/2 = 0.25 at each time.
+  # Weights (0.5, 1, 0.5):
+  #   AUC = -5; var = (0.25 + 1 + 0.25) * 0.25 = 3/8; df = 2.
+  #   AUMC = 0.5*0 + 1*(-3.5) + 0.5*(-3) = -5;
+  #   moment var/2 = (0, 0.25, 1), var = 0.25 + 0.25 = 0.5; df = 2.
+  conc <- c(-1, -2, -3, -4, -1, -2)
+  time <- rep(0:2, each = 2)
+  subj <- 1:6
+
+  for (at in c("AUClast", "AUCall")) {
+    expect_warning(
+      res_auc <- pk.calc.sparse_auc(conc, time, subj, auc.type = at),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(as.numeric(res_auc$sparse_auc), -5)
+    expect_equal(as.numeric(res_auc$sparse_auc_se), sqrt(3 / 8), tolerance = 1e-12)
+    expect_equal(as.numeric(res_auc$sparse_auc_df), 2, tolerance = 1e-12)
+
+    expect_warning(
+      res_aumc <- pk.calc.sparse_aumc(conc, time, subj, auc.type = at),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(as.numeric(res_aumc$sparse_aumc), -5)
+    expect_equal(as.numeric(res_aumc$sparse_aumc_se), sqrt(0.5), tolerance = 1e-12)
+    expect_equal(as.numeric(res_aumc$sparse_aumc_df), 2, tolerance = 1e-12)
+  }
+
+  # Unified wrappers and IV bolus also integrate negative means
+  expect_warning(
+    res_last <- pk.calc.auclast_sparse(conc, time, subj),
+    class = "pknca_warning_negative_concentration"
+  )
+  expect_equal(res_last$auclast, -5)
+  expect_equal(res_last$auclast_se, sqrt(3 / 8), tolerance = 1e-12)
+  expect_equal(res_last$auclast_df, 2, tolerance = 1e-12)
+
+  # IV bolus with measured t = 0 (-1.5 > -3.5) keeps t = 0 as C0 and matches
+  # auclast; without t = 0, C0 uses c1 (-3.5, gradient (1, 0)), giving
+  # est = 0.5*(-3.5) + 1*(-3.5) + 0.5*(-1.5) = -6 and
+  # var = (1.5^2 + 0.5^2) * 0.25 = 5/8
+  expect_warning(
+    res_iv <- pk.calc.aucivlast_sparse(conc, time, subj),
+    class = "pknca_warning_negative_concentration"
+  )
+  expect_equal(res_iv$aucivlast, -5)
+  expect_equal(res_iv$aucivlast_se, sqrt(3 / 8), tolerance = 1e-12)
+  expect_equal(res_iv$aucivlast_df, 2, tolerance = 1e-12)
+
+  expect_warning(
+    res_iv_no0 <- pk.calc.aucivlast_sparse(
+      c(-3, -4, -1, -2), c(1, 1, 2, 2), 1:4
+    ),
+    class = "pknca_warning_negative_concentration"
+  )
+  expect_equal(res_iv_no0$aucivlast, -6)
+  expect_equal(res_iv_no0$aucivlast_se, sqrt(5 / 8), tolerance = 1e-12)
+})
+
+test_that("invalid auc.type always errors before any early return", {
+  # Typical profile, all-NA profile, all-BLQ dropped, and no time 0
+  bad_cases <- list(
+    typical = list(conc = c(0, 0, 2, 4, 1, 3), time = rep(0:2, each = 2), subject = 1:6),
+    all_na = list(conc = c(NA_real_, NA_real_), time = c(0, 1), subject = c(1, 2)),
+    no_t0 = list(conc = c(2, 4, 1, 3), time = c(1, 1, 2, 2), subject = 1:4),
+    one_pt = list(conc = c(2, 4), time = c(0, 0), subject = c(1, 2))
+  )
+  for (nm in names(bad_cases)) {
+    sp <- bad_cases[[nm]]
+    expect_error(
+      pk.calc.sparse_auc(sp$conc, sp$time, sp$subject, auc.type = "AUCinf"),
+      class = "pknca_error_sparse_auc_type",
+      info = nm
+    )
+    expect_error(
+      pk.calc.sparse_aumc(sp$conc, sp$time, sp$subject, auc.type = "AUCinf"),
+      class = "pknca_error_sparse_auc_type",
+      info = nm
+    )
+  }
+  expect_error(
+    pk.calc.sparse_auc(c(0, 0, 2, 4), c(0, 0, 1, 1), 1:4, auc.type = c("AUClast", "AUCall")),
+    class = "pknca_error_sparse_auc_type"
+  )
+})
+
+test_that("direct sparse AUC and AUMC calls preserve exclude reasons", {
+  # All-NA -> "No data for AUC calculation"
+  expect_warning(
+    res_na_auc <- pk.calc.sparse_auc(c(NA_real_, NA_real_), c(0, 1), c(1, 2)),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(attr(res_na_auc$sparse_auc, "exclude"), "No data for AUC calculation")
+  expect_warning(
+    res_na_aumc <- pk.calc.sparse_aumc(c(NA_real_, NA_real_), c(0, 1), c(1, 2)),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(attr(res_na_aumc$sparse_aumc, "exclude"), "No data for AUC calculation")
+
+  # All-BLQ dropped -> "No data for AUC calculation"
+  res_drop_auc <- pk.calc.sparse_auc(rep(0, 4), c(0, 0, 1, 1), 1:4, conc.blq = "drop")
+  expect_equal(attr(res_drop_auc$sparse_auc, "exclude"), "No data for AUC calculation")
+  res_drop_aumc <- pk.calc.sparse_aumc(rep(0, 4), c(0, 0, 1, 1), 1:4, conc.blq = "drop")
+  expect_equal(attr(res_drop_aumc$sparse_aumc, "exclude"), "No data for AUC calculation")
+
+  # No time 0 -> warning message as exclude reason
+  expect_warning(
+    res_no0_auc <- pk.calc.sparse_auc(c(2, 4, 1, 3), c(1, 1, 2, 2), 1:4),
+    class = "pknca_warning_auc_before_first"
+  )
+  expect_equal(
+    attr(res_no0_auc$sparse_auc, "exclude"),
+    "Requesting an AUC range starting (0) before the first measurement (1) is not allowed"
+  )
+  expect_warning(
+    res_no0_aumc <- pk.calc.sparse_aumc(c(2, 4, 1, 3), c(1, 1, 2, 2), 1:4),
+    class = "pknca_warning_auc_before_first"
+  )
+  expect_equal(
+    attr(res_no0_aumc$sparse_aumc, "exclude"),
+    "Requesting an AUC range starting (0) before the first measurement (1) is not allowed"
+  )
+
+  # All-zero means -> 0 with "DO NOT EXCLUDE"
+  res_zero_auc <- pk.calc.sparse_auc(rep(0, 6), rep(0:2, each = 2), 1:6)
+  expect_equal(as.numeric(res_zero_auc$sparse_auc), 0)
+  expect_equal(attr(res_zero_auc$sparse_auc, "exclude"), "DO NOT EXCLUDE")
+  res_zero_aumc <- pk.calc.sparse_aumc(rep(0, 6), rep(0:2, each = 2), 1:6)
+  expect_equal(as.numeric(res_zero_aumc$sparse_aumc), 0)
+  expect_equal(attr(res_zero_aumc$sparse_aumc, "exclude"), "DO NOT EXCLUDE")
+})
+
+test_that("duplicate subject at one time raises a classed error while repeated times work", {
+  # Subject 1 sampled twice at time 1 (also present at times 0 and 2)
+  conc_ov <- c(0, 0, 4, 6, 5, 2, 3)
+  time_ov <- c(0, 0, 1, 1, 1, 2, 2)
+  subj_ov <- c(1, 2, 1, 1, 2, 1, 2)
+  expect_error(
+    as_sparse_pk(conc_ov, time_ov, subj_ov),
+    class = "pknca_error_sparse_duplicate_subject_time",
+    regexp = "time 1.*1"
+  )
+  expect_error(
+    pk.calc.sparse_auc(conc_ov, time_ov, subj_ov),
+    class = "pknca_error_sparse_duplicate_subject_time",
+    regexp = "time 1.*1"
+  )
+  expect_error(
+    pk.calc.sparse_aumc(conc_ov, time_ov, subj_ov),
+    class = "pknca_error_sparse_duplicate_subject_time",
+    regexp = "time 1.*1"
+  )
+  expect_error(
+    pk.calc.aucivlast_sparse(conc_ov, time_ov, subj_ov),
+    class = "pknca_error_sparse_duplicate_subject_time",
+    regexp = "time 1.*1"
+  )
+  expect_error(
+    pk.calc.aucinf.obs_sparse(
+      conc_ov, time_ov, subj_ov,
+      lambda.z = 0.5, lambda.z.time.first = 1,
+      lambda.z.time.last = 2, lambda.z.n.points = 2
+    ),
+    class = "pknca_error_sparse_duplicate_subject_time",
+    regexp = "time 1.*1"
+  )
+
+  # Duplicate subject at one time even when disjoint from all other times
+  expect_error(
+    pk.calc.sparse_auc(
+      c(0, 0, 4, 6, 5, 2, 3),
+      c(0, 0, 1, 1, 1, 2, 2),
+      c(1, 2, 3, 3, 4, 5, 6)
+    ),
+    class = "pknca_error_sparse_duplicate_subject_time",
+    regexp = "time 1.*3"
+  )
+
+  # Multiple duplicated subjects at one time are all named
+  expect_error(
+    as_sparse_pk(c(1, 2, 3, 4), c(2, 2, 2, 2), c("A", "A", "B", "B")),
+    class = "pknca_error_sparse_duplicate_subject_time",
+    regexp = "time 2.*A, B"
+  )
+
+  # Same subject sampled at different times (complete design) still works
+  res_rep <- pk.calc.sparse_auc(
+    c(0, 0, 4, 6, 2, 4),
+    c(0, 0, 1, 1, 2, 2),
+    c(1, 2, 1, 2, 1, 2)
+  )
+  expect_equal(as.numeric(res_rep$sparse_auc), 6.5)
+  expect_equal(as.numeric(res_rep$sparse_auc_se), 1.5, tolerance = 1e-12)
+  expect_equal(as.numeric(res_rep$sparse_auc_df), 1, tolerance = 1e-12)
+
+  # Multiple imputed rows (subject = NA) at the same time are still allowed
+  sp_imp <- as_sparse_pk(c(0, 0, 2, 4), c(0, 0, 1, 1), c(NA, NA, 1, 2))
+  expect_true(sp_imp[[1]]$imputed)
+})
+
+test_that("all-zero variance gives df = NA rather than NaN", {
+  # AUMC AUCall when tlast = 0: weighted moments are all 0 (stratum path)
+  res_aumcall <- pk.calc.sparse_aumc(
+    c(4, 6, 0, 0), c(0, 0, 1, 1), 1:4,
+    auc.type = "AUCall"
+  )
+  expect_equal(as.numeric(res_aumcall$sparse_aumc), 0)
+  expect_equal(as.numeric(res_aumcall$sparse_aumc_se), 0)
+  expect_true(is.na(res_aumcall$sparse_aumc_df))
+  expect_false(is.nan(res_aumcall$sparse_aumc_df))
+
+  res_aumcall_u <- pk.calc.aumcall_sparse(c(4, 6, 0, 0), c(0, 0, 1, 1), 1:4)
+  expect_equal(res_aumcall_u$aumcall, 0)
+  expect_equal(res_aumcall_u$aumcall_se, 0)
+  expect_true(is.na(res_aumcall_u$aumcall_df))
+  expect_false(is.nan(res_aumcall_u$aumcall_df))
+
+  # Constant concentrations across subjects (zero variance, stratum path)
+  res_const_auc <- pk.calc.sparse_auc(c(0, 0, 5, 5, 2, 2), rep(0:2, each = 2), 1:6)
+  expect_equal(as.numeric(res_const_auc$sparse_auc), 6)
+  expect_equal(as.numeric(res_const_auc$sparse_auc_se), 0)
+  expect_true(is.na(res_const_auc$sparse_auc_df))
+  expect_false(is.nan(res_const_auc$sparse_auc_df))
+
+  res_const_iv <- pk.calc.aucivlast_sparse(c(5, 5, 2, 2), c(1, 1, 2, 2), 1:4)
+  expect_equal(res_const_iv$aucivlast_se, 0)
+  expect_true(is.na(res_const_iv$aucivlast_df))
+  expect_false(is.nan(res_const_iv$aucivlast_df))
+
+  # Overlapping strata with zero variance (general sparse_satterthwaite_df path)
+  d_ov <- data.frame(
+    time = c(0, 0, 1, 1, 2, 2, 2, 2),
+    subject = c(1, 2, 3, 4, 1, 2, 3, 4),
+    conc = c(0, 0, 5, 5, 2, 2, 2, 2)
+  )
+  res_ov_auc <- pk.calc.sparse_auc(d_ov$conc, d_ov$time, d_ov$subject)
+  expect_equal(as.numeric(res_ov_auc$sparse_auc), 6)
+  expect_equal(as.numeric(res_ov_auc$sparse_auc_se), 0)
+  expect_true(is.na(res_ov_auc$sparse_auc_df))
+  expect_false(is.nan(res_ov_auc$sparse_auc_df))
+})

@@ -2335,6 +2335,27 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.sparse_auc()` and `pk.calc.sparse_aumc()` now share the
+  `sparse_auxc_obs()` core with the other sparse estimators (and
+  `pk.calc.sparse_aumc()` now carries the `"method"` attribute as
+  `pk.calc.sparse_auc()` does), unifying edge-case handling across all sparse
+  AUC and AUMC estimators:
+  - A single time point after BLQ cleaning (at any time) returns `NA` for the
+    estimate, standard error, and degrees of freedom (changing sparse IV and
+    `AUCinf` estimators from `0` to `NA` at time 0), with the one-point exclude
+    reason on direct calls.
+  - Negative (predose) times are dropped from both the estimate and the
+    variance so they cover `[0, Inf)` consistently.
+  - An all-negative mean profile is integrated linearly with a matching
+    standard error and degrees of freedom (matching `pk.calc.tlast()`).
+  - An invalid `auc.type` always signals `pknca_error_sparse_auc_type` before
+    any early return.
+  - A subject sampled more than once at the same time point now signals
+    `pknca_error_sparse_duplicate_subject_time` (naming the subject and time)
+    in `as_sparse_pk()` instead of failing inside `cov_holder()`.
+  - When every stratum's variance is zero, degrees of freedom are `NA` instead
+    of `NaN`.
+
 * `signifString()` with a vector `digits` keeps each value's digits when `x`
   has missing, non-finite, or zero values, and a `digits` length other than 1
   or `length(x)` errors (`pknca_error_digits_length`, as for `roundString()`).
