@@ -2335,6 +2335,14 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* Sparse data now support `start_conc0` over measured start-time values
+  (setting them to 0 while keeping their subjects, so variance at the interval
+  start is 0), `start_cmin` (adding the mean profile's Cmin at the interval
+  start as a fixed value with no variance), and nonzero shifted predose values
+  from `start_predose` and `start_predose_conc0` (likewise added as the mean
+  profile's fixed value), so sparse AUCs match the dense AUC of the mean
+  profile.
+
 * `pk.calc.sparse_auc()` and `pk.calc.sparse_aumc()` now share the
   `sparse_auxc_obs()` core with the other sparse estimators (and
   `pk.calc.sparse_aumc()` now carries the `"method"` attribute as

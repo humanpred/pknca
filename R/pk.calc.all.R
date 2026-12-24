@@ -824,26 +824,86 @@ impute_obs_differs <- function(col, values, fill) {
   }
 }
 
-# The pooled sparse samples after an imputation, when the imputation only added
-# zero concentrations at times without samples (as start_conc0 does at the
-# start of an interval).  Those zeros are known, not measured, so they have a
-# missing subject (see as_sparse_pk()).  Returns NULL when the imputation added
-# a nonzero concentration or changed a sample:  that value is an estimate with
-# its own variance, which the sparse estimators cannot account for.
-sparse_impute_zeros <- function(conc, time, subject, conc_imputed, time_imputed) {
-  mask_added <- !(time_imputed %in% time)
+# Reconcile imputed pooled sparse samples with the original pooled samples and
+# their `subject` identifiers:
+# - Unchanged times keep their concentrations and subjects.
+# - Measured concentrations at `start` replaced with 0 (as by start_conc0) keep
+#   their subjects with concentration 0 (variance 0 at `start`).
+# - A concentration added at `start` (when `start` has no samples, as by
+#   start_conc0, start_cmin, or start_predose) enters once as a fixed value
+#   with a missing subject (see as_sparse_pk()), taking the imputed mean
+#   profile's value at `start` so sparse AUCs match the dense mean-profile AUC.
+# - Known zeros added at other times without samples enter with a missing
+#   subject.
+# Returns NULL when the imputation drops samples, alters samples outside those
+# rules, or adds a missing or nonzero value outside `start`.
+sparse_impute_samples <- function(conc, time, subject,
+                                  conc_imputed, time_imputed,
+                                  conc_mean_imputed, time_mean_imputed,
+                                  start) {
+  conc_out <- conc
+  has_start <- length(start) == 1L && !is.na(start)
   for (current_time in unique(time)) {
-    if (!isTRUE(all.equal(sort(conc[time == current_time]), sort(conc_imputed[time_imputed == current_time])))) {
+    orig_mask <- time %in% current_time
+    orig_vals <- conc[orig_mask]
+    imp_vals <- conc_imputed[time_imputed %in% current_time]
+    same_vals <-
+      length(orig_vals) == length(imp_vals) &&
+      isTRUE(all.equal(
+        sort(orig_vals, na.last = TRUE),
+        sort(imp_vals, na.last = TRUE)
+      ))
+    if (same_vals) {
+      next
+    }
+    zeroed_start <-
+      has_start &&
+      (current_time %in% start) &&
+      length(imp_vals) == length(orig_vals) &&
+      !anyNA(imp_vals) &&
+      all(imp_vals == 0)
+    if (zeroed_start) {
+      conc_out[orig_mask] <- 0
+    } else {
       return(NULL)
     }
   }
-  if (anyNA(conc_imputed[mask_added]) || any(conc_imputed[mask_added] != 0)) {
-    return(NULL)
+  mask_added <- !(time_imputed %in% time)
+  if (!any(mask_added)) {
+    return(list(conc = conc_out, time = time, subject = subject))
+  }
+  added_conc <- numeric(0)
+  added_time <- numeric(0)
+  mask_added_start <-
+    if (has_start) {
+      mask_added & (time_imputed %in% start)
+    } else {
+      rep(FALSE, length(time_imputed))
+    }
+  if (any(mask_added_start)) {
+    if (anyNA(conc_imputed[mask_added_start])) {
+      return(NULL)
+    }
+    mean_start <- conc_mean_imputed[time_mean_imputed %in% start]
+    if (length(mean_start) != 1L || is.na(mean_start)) {
+      return(NULL)
+    }
+    added_conc <- c(added_conc, mean_start)
+    added_time <- c(added_time, start)
+  }
+  mask_added_other <- mask_added & !mask_added_start
+  if (any(mask_added_other)) {
+    other_vals <- conc_imputed[mask_added_other]
+    if (anyNA(other_vals) || any(other_vals != 0)) {
+      return(NULL)
+    }
+    added_conc <- c(added_conc, other_vals)
+    added_time <- c(added_time, time_imputed[mask_added_other])
   }
   list(
-    conc = c(conc, conc_imputed[mask_added]),
-    time = c(time, time_imputed[mask_added]),
-    subject = c(subject, rep(NA, sum(mask_added)))
+    conc = c(conc_out, added_conc),
+    time = c(time, added_time),
+    subject = c(subject, rep(NA, length(added_time)))
   )
 }
 
@@ -1618,7 +1678,7 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       if (drop_missing_start && any(vapply(X = impute_funs[[1]], FUN = impute_method_drops_missing_start, FUN.VALUE = TRUE))) {
         # A start method in the chain dropped the missing samples at the start
         # time (impute_conc_time()), so the imputed samples are compared
-        # (sparse_impute_zeros()) with the samples without them.  The sparse
+        # (sparse_impute_samples()) with the samples without them.  The sparse
         # estimators skip missing samples (as_sparse_pk(), whatever conc.na
         # is), so this changes no result that does not impute at the start.
         sparse_data <-
@@ -1630,14 +1690,21 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
         time.sparse <- sparse_data$time
         subject <- sparse_data$subject
       }
-      # An imputed zero at a time without samples is known and enters the
-      # sparse estimators with a missing subject.  Any other imputed value has
-      # no subject to attribute it to and its own uncertainty, so the
-      # calculation loop below refuses the sparse estimators for it.
+      # Reconcile the imputed pooled samples with the original subjects:
+      # measured start samples forced to 0 keep their subjects, and values
+      # added at the interval start take the imputed mean profile's value as a
+      # fixed point with a missing subject.  Any other change is refused for
+      # the sparse estimators below.
       sparse_imputed <-
-        sparse_impute_zeros(
-          conc = conc.sparse, time = time.sparse, subject = subject,
-          conc_imputed = impute_sparse$conc, time_imputed = impute_sparse$time
+        sparse_impute_samples(
+          conc = conc.sparse,
+          time = time.sparse,
+          subject = subject,
+          conc_imputed = impute_sparse$conc,
+          time_imputed = impute_sparse$time,
+          conc_mean_imputed = conc,
+          time_mean_imputed = time,
+          start = interval$start[1]
         )
       if (is.null(sparse_imputed)) {
         sparse_impute_changed <- TRUE
@@ -1683,7 +1750,15 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
     if (length(calculated_sparsely) > 0) {
       rlang::abort(
         sprintf(
-          "The sparse estimators support only imputed zero concentrations at times without samples (such as from start_conc0), and '%s' imputed other values in the pooled samples for the interval %s.  Either change the imputation for the sparse data, or request only parameters calculated from the mean profile (these are calculated from the pooled samples: %s).",
+          paste0(
+            "The sparse estimators support only start-time imputations ",
+            "(adding a fixed value or setting measured start samples to 0) ",
+            "and adding zeros at times without samples, and '%s' changed ",
+            "the pooled samples in another way for the interval %s.  Either ",
+            "change the imputation for the sparse data, or request only ",
+            "parameters calculated from the mean profile (these are ",
+            "calculated from the pooled samples: %s)."
+          ),
           paste(na.omit(impute_method), collapse = ", "),
           name_value_text(interval[, c("start", "end")]),
           paste(calculated_sparsely, collapse = ", ")
