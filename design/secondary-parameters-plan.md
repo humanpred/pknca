@@ -1921,8 +1921,8 @@ the grouping worked.
 
 * **Per link, in the intervals:**  a `<param>_ref_vary` character column, next
   to the `<param>_ref` pointer, holding column names separated by commas or
-  spaces (split with `impute_split()`, written with `impute_paste()`).  It is a
-  linkage column like the pointer:  excluded from `interval_describe_cols()`
+  spaces (split with `impute_method_split()`, written with `impute_paste()`).
+  It is a linkage column like the pointer:  excluded from `interval_describe_cols()`
   and from the `interval_id` identity comparison, allowed by
   `assert_intervals()`, cleared with the pointer by
   `clear_orphan_ref_pointers()`, and reserved as a parameter-name suffix by

@@ -2098,3 +2098,61 @@ test_that("interval_keep_cols() resolves keep_interval_cols through PKNCA.choose
   )
   expect_null(interval_keep_cols(o_data_null))
 })
+
+test_that("impute_method_split() splits specifications and honors empty_na", {
+  mixed <- c("", NA_character_, "m0", "m0,m1", " m0 , m1 ", " , ")
+  expect_identical(
+    impute_method_split(mixed),
+    list(
+      NA_character_,
+      NA_character_,
+      "m0",
+      c("m0", "m1"),
+      c("m0", "m1"),
+      NA_character_
+    )
+  )
+  expect_identical(
+    impute_method_split(mixed, empty_na = FALSE),
+    list(
+      character(0),
+      character(0),
+      "m0",
+      c("m0", "m1"),
+      c("m0", "m1"),
+      character(0)
+    )
+  )
+  # Logical NA inputs
+  expect_identical(impute_method_split(NA), list(NA_character_))
+  expect_identical(impute_method_split(NA, empty_na = FALSE), list(character(0)))
+  expect_identical(
+    impute_method_split(c(NA, NA)),
+    list(NA_character_, NA_character_)
+  )
+  expect_identical(
+    impute_method_split(c(NA, NA), empty_na = FALSE),
+    list(character(0), character(0))
+  )
+  # Leading/trailing separators and space-separated methods
+  expect_identical(
+    impute_method_split(c(" m0", "m0,", ", m0 ,", "m0 m1"), empty_na = FALSE),
+    list("m0", "m0", "m0", c("m0", "m1"))
+  )
+  # Empty input
+  expect_identical(impute_method_split(character(0)), list())
+  expect_identical(impute_method_split(character(0), empty_na = FALSE), list())
+  # Invalid inputs
+  expect_error(
+    impute_method_split(1),
+    regexp = "non-character argument"
+  )
+  expect_error(
+    impute_method_split(1, empty_na = FALSE),
+    regexp = "non-character argument"
+  )
+  expect_error(
+    impute_method_split("m0", empty_na = NA),
+    regexp = "empty_na"
+  )
+})

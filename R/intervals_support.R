@@ -154,14 +154,6 @@ interval_match_groups <- function(data, target_groups) {
   Reduce(`|`, lapply(seq_len(nrow(target_groups)), match_one_row))
 }
 
-# Split an impute specification into its component method names.  A separator
-# at the start splits off an empty name before the first method, which is
-# dropped.
-impute_split <- function(impute_vals) {
-  ret <- strsplit(ifelse(is.na(impute_vals), "", impute_vals), split = "[ ,]+")
-  lapply(X = ret, FUN = function(v) v[nzchar(v)])
-}
-
 # Paste impute method names back into a specification, optionally mapping the
 # empty result to NA
 impute_paste <- function(impute_list, empty_na) {
@@ -189,7 +181,7 @@ add_impute_method <- function(impute_vals, target_impute, after = Inf) {
   }
   impute_paste(
     lapply(
-      X = impute_split(impute_vals),
+      X = impute_method_split(impute_vals, empty_na = FALSE),
       FUN = function(x) append(setdiff(x, target_impute), values = target_impute, after = after)
     ),
     empty_na = FALSE
@@ -203,7 +195,11 @@ remove_impute_method <- function(impute_vals, target_impute) {
     return(impute_vals)
   }
   impute_paste(
-    lapply(X = impute_split(impute_vals), FUN = setdiff, target_impute),
+    lapply(
+      X = impute_method_split(impute_vals, empty_na = FALSE),
+      FUN = setdiff,
+      target_impute
+    ),
     empty_na = TRUE
   )
 }
@@ -471,7 +467,9 @@ interval_remove_impute.PKNCAdata <- function(data, target_impute, target_params 
         )
         return(data)
       }
-      if (!(target_impute %in% impute_split(data$impute)[[1]])) {
+      current_methods <-
+        impute_method_split(data$impute, empty_na = FALSE)[[1]]
+      if (!(target_impute %in% current_methods)) {
         rlang::warn(
           sprintf(
             paste0(

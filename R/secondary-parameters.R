@@ -311,7 +311,7 @@ interval_ref_vary <- function(intervals, row, param, default = NULL) {
   if (is.na(value)) {
     return(if (is.null(default)) character(0) else default)
   }
-  ret <- impute_split(as.character(value))[[1]]
+  ret <- impute_method_split(as.character(value), empty_na = FALSE)[[1]]
   ret[nzchar(ret)]
 }
 
@@ -360,7 +360,7 @@ assert_ref_vary <- function(ref_vary, o_conc, what = "`ref_vary`") {
 assert_interval_ref_vary <- function(intervals, o_conc) {
   for (col in interval_ref_vary_cols(intervals)) {
     for (value in unique(stats::na.omit(as.character(intervals[[col]])))) {
-      parsed <- impute_split(value)[[1]]
+      parsed <- impute_method_split(value, empty_na = FALSE)[[1]]
       assert_ref_vary(parsed[nzchar(parsed)], o_conc, what = sprintf("Column '%s'", col))
     }
   }
