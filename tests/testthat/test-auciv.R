@@ -1873,3 +1873,63 @@ test_that("pk.calc.auciv.int() and pk.calc.aumciv.int() treat NULL route and dur
     5
   )
 })
+
+call_without_warnings_noisy <- function(x) {
+  rlang::warn("noisy warning", class = "pknca_test_warning")
+  rlang::inform("noisy message", class = "pknca_test_message")
+  structure(x, method = "test-method")
+}
+
+call_without_warnings_failing <- function() {
+  rlang::abort("failing call", class = "pknca_test_error")
+}
+
+test_that("call_without_warnings muffles conditions and respects as_numeric", {
+  expect_no_warning(
+    expect_no_message(
+      val_num <- call_without_warnings(call_without_warnings_noisy, list(x = 3))
+    )
+  )
+  expect_identical(val_num, 3)
+  expect_null(attr(val_num, "method"))
+
+  expect_no_warning(
+    expect_no_message(
+      val_raw <- call_without_warnings(
+        call_without_warnings_noisy,
+        list(x = 3),
+        as_numeric = FALSE
+      )
+    )
+  )
+  expect_identical(val_raw, structure(3, method = "test-method"))
+
+  # Degenerate inputs (empty, NA, error)
+  expect_identical(
+    call_without_warnings(call_without_warnings_noisy, list(x = numeric(0))),
+    numeric(0)
+  )
+  expect_identical(
+    call_without_warnings(call_without_warnings_noisy, list(x = NA_real_)),
+    NA_real_
+  )
+  expect_identical(
+    call_without_warnings(
+      call_without_warnings_noisy,
+      list(x = NA_real_),
+      as_numeric = FALSE
+    ),
+    structure(NA_real_, method = "test-method")
+  )
+  expect_identical(
+    call_without_warnings(call_without_warnings_failing, list()),
+    NA_real_
+  )
+  expect_null(
+    call_without_warnings(
+      call_without_warnings_failing,
+      list(),
+      as_numeric = FALSE
+    )
+  )
+})

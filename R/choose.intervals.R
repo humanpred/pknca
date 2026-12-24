@@ -277,7 +277,7 @@ pknca_collect_regimen_warnings <- function(expr, collector, all_pknca = FALSE) {
 pknca_keep_regimen_warning <- function(cnd, collector) {
   key <- paste(class(cnd)[1], conditionMessage(cnd))
   collector$conditions[[key]] <- cnd
-  invokeRestart(if (inherits(cnd, "message")) "muffleMessage" else "muffleWarning")
+  rlang::cnd_muffle(cnd)
 }
 
 # Evaluate `expr` for one group, giving its PKNCA warnings once each, prefixed
@@ -951,7 +951,7 @@ interval_dose_regimen <- function(time.dosing, options, timeu) {
 # Keep a warning in `held` and muffle it
 interval_hold_warning <- function(cnd, held) {
   held$change <- cnd
-  invokeRestart("muffleWarning")
+  rlang::cnd_muffle(cnd)
 }
 
 # The interval between dose `n` and the next one, when samples bound it at both

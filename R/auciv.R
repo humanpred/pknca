@@ -347,7 +347,7 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   segment_trough <-
     withCallingHandlers(
       do.call(trough_fun, trough_args),
-      pknca_warning_interp_extrap_conc_dose = muffle_warning_condition
+      pknca_warning_interp_extrap_conc_dose = rlang::cnd_muffle
     )
   segment_c0 <-
     fun_auxcint_last(
@@ -395,9 +395,7 @@ auxciv_int_result <- function(value, auc.type, halflife_enters = FALSE,
   }
   if (identical(auc.type, "AUCinf") && !is.null(method_args)) {
     auxc_calculated <-
-      suppressWarnings(suppressMessages(
-        tryCatch(do.call(fun_auxcint, method_args), error = function(e) NULL)
-      ))
+      call_without_warnings(fun_auxcint, method_args, as_numeric = FALSE)
     method <- attr(auxc_calculated, "method")
     if (!halflife_enters) {
       method[method %in% paste0(pknca_extrap_method_prefix, pknca_extrap_method_halflife)] <-
@@ -408,23 +406,30 @@ auxciv_int_result <- function(value, auc.type, halflife_enters = FALSE,
   value
 }
 
-# `fun` called with `args` as a number, with the warnings and messages it gives
-# muffled (calculating the result gave them already), and NA when it fails
-call_without_warnings <- function(fun, args) {
-  suppressWarnings(suppressMessages(
-    tryCatch(as.numeric(do.call(fun, args)), error = function(e) NA_real_)
+# `fun` called with `args`, with the warnings and messages it gives muffled
+# (calculating the result gave them already).  With `as_numeric = TRUE`,
+# returns a numeric value (or `NA_real_` on error); with `as_numeric = FALSE`,
+# returns the raw result with its attributes (or `NULL` on error).
+call_without_warnings <- function(fun, args, as_numeric = TRUE) {
+  res <- suppressWarnings(suppressMessages(
+    tryCatch(
+      {
+        val <- do.call(fun, args)
+        if (as_numeric) as.numeric(val) else val
+      },
+      error = identity
+    )
   ))
+  if (inherits(res, "error")) {
+    return(if (as_numeric) NA_real_ else NULL)
+  }
+  res
 }
 
 # Does `fun` called with `args` give `value` (with the warnings it gives
 # muffled, as calculating `value` gave them already)?
 function_value_same <- function(fun, args, value) {
   isTRUE(all.equal(call_without_warnings(fun, args), as.numeric(value)))
-}
-
-# Muffle a warning condition (as a calling handler)
-muffle_warning_condition <- function(cnd) {
-  invokeRestart("muffleWarning")
 }
 
 #' @describeIn pk.calc.auxciv.int Calculate AUC over an interval for IV bolus

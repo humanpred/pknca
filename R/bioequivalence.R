@@ -3049,7 +3049,7 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
 # model's own contrasts on the next step).
 .be_muffle_contrasts_dropped <- function(w) {
   if (startsWith(conditionMessage(w), "contrasts dropped from factor ")) {
-    invokeRestart("muffleWarning")
+    rlang::cnd_muffle(w)
   }
 }
 
@@ -3824,16 +3824,9 @@ be_fit_models <- function(object, reference_col, reference_value,
   }
 }
 
-# Muffle `pknca_warning_be_few_replicated_subjects` when classifying a
-# reference-test pair's design label after the whole-study design check.
-.be_muffle_few_replicated <- function(w) {
-  if (inherits(w, "pknca_warning_be_few_replicated_subjects")) {
-    invokeRestart("muffleWarning")
-  }
-}
-
 # Two-arm design label for the `(reference, test_level)` pair from
-# `ds$design_rows`.
+# `ds$design_rows`.  Muffles `pknca_warning_be_few_replicated_subjects` after
+# the whole-study design check.
 .be_pair_design_label <- function(test_level, ds) {
   trt_col <- ds$columns$treatment
   keep <- as.character(ds$design_rows[[trt_col]]) %in%
@@ -3844,7 +3837,7 @@ be_fit_models <- function(object, reference_col, reference_value,
       pair_rows, ds$columns$subject, ds$columns$sequence,
       ds$columns$period, trt_col, ds$reference_value
     )$design,
-    warning = .be_muffle_few_replicated
+    pknca_warning_be_few_replicated_subjects = rlang::cnd_muffle
   )
 }
 
