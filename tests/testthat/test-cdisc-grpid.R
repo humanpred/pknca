@@ -562,3 +562,37 @@ test_that("pknca_interval_group_key() handles NA, 'NA', lists, and degenerate in
   expect_identical(pknca_interval_group_key(list(a = c("x", "y")), character(0)), c("", ""))
   expect_identical(pknca_interval_group_key(list(), character(0)), character(0))
 })
+
+test_that("pknca_grpid_key_text() keeps NaN distinct from NA", {
+  num_keys <- pknca_grpid_key_text(c(NA_real_, NaN, 1))
+  expect_identical(num_keys, c("\001NA\001", "NaN", "1"))
+  expect_false(identical(num_keys[1], num_keys[2]))
+
+  expect_identical(
+    pknca_grpid_key_text(c(NA_character_, "NA", "NaN")),
+    c("\001NA\001", "NA", "NaN")
+  )
+  expect_identical(pknca_grpid_key_text(numeric(0)), character(0))
+  expect_identical(pknca_grpid_key_text(NA_real_), "\001NA\001")
+  expect_identical(pknca_grpid_key_text(NaN), "NaN")
+  expect_identical(
+    pknca_grpid_key_text(c(1 + 0i, NA_complex_, complex(real = NaN, imaginary = 0))),
+    c("1+0i", "\001NA\001", "NaN+0i")
+  )
+
+  # Numeric NA and NaN stay in separate groups in interval numbering
+  d_nan <- data.frame(
+    g = c(NA_real_, NaN, NA_real_, NaN),
+    start = c(0, 0, 1, 1),
+    end = 2
+  )
+  expect_identical(
+    pknca_interval_group_key(d_nan, "g"),
+    c("\001NA\001", "NaN", "\001NA\001", "NaN")
+  )
+  expect_identical(pknca_interval_number(d_nan, "g"), c(1L, 1L, 2L, 2L))
+  expect_identical(
+    pknca_interval_number(data.frame(g = c(NA_real_, NaN), start = c(0, 1), end = 2), "g"),
+    c(1L, 1L)
+  )
+})

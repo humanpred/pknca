@@ -125,7 +125,7 @@ assert_grpid_cols_form <- function(grpid_cols) {
 }
 
 # Text that identifies a value in a key, with missing values distinct from any
-# text (including "NA")
+# text (including "NA") and from NaN
 #
 # @param values A vector
 # @returns A character vector
@@ -133,7 +133,11 @@ assert_grpid_cols_form <- function(grpid_cols) {
 # @noRd
 pknca_grpid_key_text <- function(values) {
   text <- as.character(values)
-  text[is.na(values)] <- "\001NA\001"
+  is_missing <- is.na(values)
+  if (is.double(values) || is.complex(values)) {
+    is_missing <- is_missing & !is.nan(values)
+  }
+  text[is_missing] <- "\001NA\001"
   text
 }
 
