@@ -164,56 +164,108 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
       class = "pknca_warning_auc_after_max_time"
     )
   }
-  # Ensure that we have clean concentration and time data.  This means that we
-  # need to make sure that we have our starting point. Interpolation ensures
-  # that (and will give the same answer if it already exists in the right form).
+  tlast_orig <- pk.calc.tlast(data$conc, data$time, check = FALSE)
+  clast_obs_orig <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
+  lambda_z_interp <- if (auc.type %in% "AUCinf") lambda.z else NA_real_
+  clast_interp <- if (auc.type %in% "AUCinf") clast else clast_obs_orig
+  # Estimate boundary concentrations from the full cleaned profile so that
+  # inserting the start point does not shift Tlast before estimating the end.
   conc_start <-
     interp.extrap.conc(
       data$conc, data$time,
       time.out = interval_start,
-      lambda.z = lambda.z,
+      lambda.z = lambda_z_interp,
+      clast = clast_interp,
       method = method,
       auc.type = auc.type,
+      options = options,
       check = FALSE
     )
-  # Add that concentration and time to the vectors removing the
-  # original version if it was there.
-  data <- rbind(data.frame(conc=conc_start,
-                           time=interval_start),
-                data[!(data$time %in% interval_start), ])
-  # * either have our ending point or the ending point is Inf
-  if (is.finite(interval_end)) {
-    conc_end <-
+  conc_end <-
+    if (is.finite(interval_end)) {
       interp.extrap.conc(
         data$conc, data$time,
-        interval_end,
+        time.out = interval_end,
+        lambda.z = lambda_z_interp,
+        clast = clast_interp,
         method = method,
         auc.type = auc.type,
+        options = options,
         check = FALSE
       )
-    # !mask.end because we may be replacing an entry that is a 0.
-    if (!is.na(conc_end)) {
-      data <-
-        rbind(
-          data[!(data$time %in% interval_end), ],
-          data.frame(conc=conc_end, time=interval_end)
-        )
+    } else {
+      NA_real_
     }
+  if (auc.type %in% "AUCinf" && !is.na(tlast_orig)) {
+    # For AUCinf, the half-life describes the profile after Tlast, so trailing
+    # BLQ measurements do not enter the integration.
+    data <- data[data$time <= tlast_orig, , drop = FALSE]
   }
+  # Replace any existing boundary rows with the estimated values and keep data
+  # sorted by time.
+  data <- data[!(data$time %in% interval_start), , drop = FALSE]
+  data <- rbind(data.frame(conc = conc_start, time = interval_start), data)
+  if (is.finite(interval_end) && !is.na(conc_end)) {
+    data <- data[!(data$time %in% interval_end), , drop = FALSE]
+    if (auc.type %in% "AUCinf" && !is.na(tlast_orig) &&
+        interval_start <= tlast_orig && interval_end > tlast_orig &&
+        conc_end > 0 &&
+        isTRUE(length(clast) == 1 && !is.na(clast) &&
+                 clast != clast_obs_orig)) {
+      # When clast (such as clast.pred) differs from clast.obs, insert it at
+      # tlast_orig so the extrapolated segment starts from clast.
+      data <- rbind(data, data.frame(conc = clast, time = tlast_orig))
+    }
+    data <- rbind(data, data.frame(conc = conc_end, time = interval_end))
+  }
+  data <- data[order(data$time), , drop = FALSE]
   # Subset the conc and time data to the interval of interest
-  data <- data[interval_start <= data$time & data$time <= interval_end, , drop=FALSE]
-  # Set the overall tlast
-  tlast <- pk.calc.tlast(data$conc, data$time, check=FALSE)
+  data <-
+    data[interval_start <= data$time & data$time <= interval_end, ,
+         drop = FALSE]
+  # Set the overall tlast and align clast with the subsetted profile when
+  # subsetting or extrapolation moves tlast away from the original profile.
+  tlast <- pk.calc.tlast(data$conc, data$time, check = FALSE)
   if (all(data$conc %in% 0)) {
     # All the data were missing or 0 after excluding points
-    ret <- structure(0, exclude="DO NOT EXCLUDE")
+    ret <- structure(0, exclude = "DO NOT EXCLUDE")
   } else if (is.na(tlast)) {
+    if (auc.type %in% "AUCinf" && anyNA(lambda.z)) {
+      return(structure(NA_real_, exclude = "the half-life is NA"))
+    } else if (auc.type %in% "AUCinf" && anyNA(clast)) {
+      return(structure(NA_real_, exclude = "clast is NA"))
+    }
     # All concentrations are BLQ (note that this has to be checked
     # after full subsetting and interpolation to ensure that it is
     # still true)
-    rlang::abort("Unknown error with NA tlast but non-BLQ concentrations", class = "pknca_error_internal_tlast")  # nocov
+    # nocov start
+    rlang::abort(
+      "Unknown error with NA tlast but non-BLQ concentrations",
+      class = "pknca_error_internal_tlast"
+    )
+    # nocov end
   } else {
-    interval_method <- choose_interval_method(conc = data$conc, time = data$time, tlast = tlast, method = method, auc.type = auc.type, options = options)
+    if (!is.na(tlast_orig) && tlast != tlast_orig) {
+      clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
+    }
+    interval_method <-
+      choose_interval_method(
+        conc = data$conc, time = data$time, tlast = tlast,
+        method = method, auc.type = auc.type, options = options
+      )
+    if (auc.type %in% "AUCinf" && !is.na(tlast_orig) && nrow(data) > 1) {
+      # Extrapolated segments after tlast_orig follow exponential decay, so
+      # integrate them logarithmically whenever endpoints are positive and
+      # distinct.
+      idx_extrap <-
+        which(
+          data$time[-1] > tlast_orig &
+            data$conc[-1] > 0 &
+            data$conc[-nrow(data)] > 0 &
+            data$conc[-1] != data$conc[-nrow(data)]
+        )
+      interval_method[idx_extrap] <- "log"
+    }
     ret <-
       auc_integrate(
         conc = data$conc, time = data$time,

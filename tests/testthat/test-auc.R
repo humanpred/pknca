@@ -969,3 +969,230 @@ test_that("an all-missing profile gives no AUC with check = FALSE, as with check
     structure(0, exclude = "DO NOT EXCLUDE")
   )
 })
+
+test_that("pk.calc.auc() keeps data time-sorted when start is an observed time", {
+  conc <- c(0, 1, 10, 2, 1)
+  time <- c(0, 1, 2, 4, 8)
+
+  # Start at an observed time with no sample strictly between start and end
+  auc_2_3 <- pk.calc.auc(conc, time, interval = c(2, 3))
+  aucint_2_3 <- pk.calc.aucint.last(conc, time, start = 2, end = 3)
+  expect_equal(as.numeric(auc_2_3), as.numeric(aucint_2_3))
+  expect_equal(as.numeric(auc_2_3), 6.8693, tolerance = 1e-4)
+
+  # Cases that already agreed stay in agreement with pk.calc.aucint.last()
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(1.5, 3))),
+    as.numeric(pk.calc.aucint.last(conc, time, start = 1.5, end = 3))
+  )
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(1.5, 3))),
+    10.7443,
+    tolerance = 1e-4
+  )
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(2, 8))),
+    as.numeric(pk.calc.aucint.last(conc, time, start = 2, end = 8))
+  )
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(2, 8))),
+    15.7121,
+    tolerance = 1e-4
+  )
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, 3))),
+    as.numeric(pk.calc.aucint.last(conc, time, start = 0, end = 3))
+  )
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, 3))),
+    12.8693,
+    tolerance = 1e-4
+  )
+
+  # options are forwarded to boundary interpolation
+  expect_equal(
+    as.numeric(
+      pk.calc.auc(conc, time, interval = c(2, 3), options = list(auc.method = "linear"))
+    ),
+    8
+  )
+
+  # Grid of (start, end) pairs with start at every observed time
+  ends <- c(0.5, 1, 1.5, 2, 3, 4, 6, 8, 10)
+  for (m in c("linear", "lin up/log down", "lin-log")) {
+    for (a in time) {
+      for (b in ends[ends > a]) {
+        expect_equal(
+          as.numeric(pk.calc.auc(conc, time, interval = c(a, b), method = m)),
+          as.numeric(pk.calc.aucint.last(conc, time, start = a, end = b, method = m)),
+          tolerance = 1e-12,
+          info = sprintf("method=%s interval=[%g, %g]", m, a, b)
+        )
+      }
+    }
+  }
+})
+
+test_that("pk.calc.auxc() handles AUCinf with finite and post-tlast intervals", {
+  # Truncated interval: clast and tlast both come from the subsetted profile
+  # [0, 1] has conc = c(1, 2), time = c(0, 1):
+  #   AUMClast = (1 - 0) * (1 * 0 + 2 * 1) / 2 = 1
+  #   tail = clast * tlast / lambda.z + clast / lambda.z^2 = 2 * 1 / 1 + 2 / 1 = 4
+  expect_warning(
+    aumc_trunc <-
+      pk.calc.aumc.inf.obs(
+        c(1, 2, 1), 0:2,
+        clast.obs = 1, interval = c(0, 1), lambda.z = 1
+      ),
+    class = "pknca_warning_aucinf_finite_interval"
+  )
+  expect_equal(as.numeric(aumc_trunc), 5)
+  expect_warning(
+    aumc_trunc_default <-
+      pk.calc.aumc(
+        c(1, 2, 1), 0:2,
+        interval = c(0, 1), auc.type = "AUCinf", lambda.z = 1
+      ),
+    class = "pknca_warning_aucinf_finite_interval"
+  )
+  expect_equal(as.numeric(aumc_trunc_default), 5)
+  expect_warning(
+    auc_trunc <-
+      pk.calc.auc.inf.obs(
+        c(1, 2, 1), 0:2,
+        clast.obs = 1, interval = c(0, 1), lambda.z = 1
+      ),
+    class = "pknca_warning_aucinf_finite_interval"
+  )
+  expect_equal(as.numeric(auc_trunc), 3.5)
+
+  # Interval starting after tlast: forwards lambda.z and clast to both ends
+  expect_warning(
+    expect_warning(
+      auc_post <-
+        pk.calc.auc.inf.obs(
+          c(1, 2), c(0, 1),
+          clast.obs = 2, interval = c(2, 3), lambda.z = 1
+        ),
+      class = "pknca_warning_aucinf_finite_interval"
+    ),
+    class = "pknca_warning_auc_after_max_time"
+  )
+  expect_equal(as.numeric(auc_post), 2 * exp(-1), tolerance = 1e-12)
+  expect_warning(
+    expect_warning(
+      auc_post_lin <-
+        pk.calc.auc.inf.obs(
+          c(1, 2), c(0, 1),
+          clast.obs = 2, interval = c(2, 3), lambda.z = 1, method = "linear"
+        ),
+      class = "pknca_warning_aucinf_finite_interval"
+    ),
+    class = "pknca_warning_auc_after_max_time"
+  )
+  expect_equal(as.numeric(auc_post_lin), 2 * exp(-1), tolerance = 1e-12)
+  expect_warning(
+    auc_post_inf <-
+      pk.calc.auc.inf.obs(
+        c(1, 2), c(0, 1),
+        clast.obs = 2, interval = c(2, Inf), lambda.z = 1
+      ),
+    class = "pknca_warning_auc_after_max_time"
+  )
+  expect_equal(as.numeric(auc_post_inf), 2 * exp(-1), tolerance = 1e-12)
+
+  # clast.pred != clast.obs is forwarded to boundary extrapolation
+  expect_warning(
+    expect_warning(
+      auc_pred_post <-
+        pk.calc.auc.inf.pred(
+          c(1, 2), c(0, 1),
+          clast.pred = 1.5, interval = c(2, 3), lambda.z = 1
+        ),
+      class = "pknca_warning_aucinf_finite_interval"
+    ),
+    class = "pknca_warning_auc_after_max_time"
+  )
+  expect_equal(as.numeric(auc_pred_post), 1.5 * exp(-1), tolerance = 1e-12)
+  expect_warning(
+    auc_pred_finite <-
+      pk.calc.auc.inf.pred(
+        c(1, 2), c(0, 1),
+        clast.pred = 1.5, interval = c(0, 4), lambda.z = 1, method = "linear"
+      ),
+    class = "pknca_warning_aucinf_finite_interval"
+  )
+  expect_equal(as.numeric(auc_pred_finite), 1.5 + 1.5, tolerance = 1e-12)
+
+  # lambda.z = NA after tlast returns NA with an exclude reason, no error
+  expect_warning(
+    expect_warning(
+      auc_na_lz <-
+        pk.calc.auc.inf.obs(
+          c(1, 2), c(0, 1),
+          clast.obs = 2, interval = c(2, 3), lambda.z = NA
+        ),
+      class = "pknca_warning_aucinf_finite_interval"
+    ),
+    class = "pknca_warning_auc_after_max_time"
+  )
+  expect_equal(auc_na_lz, structure(NA_real_, exclude = "the half-life is NA"))
+  expect_warning(
+    auc_na_lz_inf <-
+      pk.calc.auc.inf.obs(
+        c(1, 2), c(0, 1),
+        clast.obs = 2, interval = c(2, Inf), lambda.z = NA
+      ),
+    class = "pknca_warning_auc_after_max_time"
+  )
+  expect_equal(auc_na_lz_inf, structure(NA_real_, exclude = "the half-life is NA"))
+  expect_warning(
+    expect_warning(
+      auc_na_clast <-
+        pk.calc.auc.inf.obs(
+          c(1, 2), c(0, 1),
+          clast.obs = NA_real_, interval = c(2, 3), lambda.z = 1
+        ),
+      class = "pknca_warning_aucinf_finite_interval"
+    ),
+    class = "pknca_warning_auc_after_max_time"
+  )
+  expect_equal(auc_na_clast, structure(NA_real_, exclude = "clast is NA"))
+
+  # Degenerate inputs with finite interval
+  expect_warning(
+    expect_warning(
+      auc_empty <- pk.calc.auc(numeric(), numeric(), interval = c(0, 1)),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_equal(
+    auc_empty,
+    structure(NA_real_, exclude = "No data for AUC calculation")
+  )
+  expect_equal(
+    pk.calc.auc(1, 0, interval = c(0, 1)),
+    structure(NA_real_, exclude = "AUC cannot be calculated with only one measured concentration")
+  )
+  expect_warning(
+    auc_all_na <- pk.calc.auc(c(NA_real_, NA_real_), c(0, 1), interval = c(0, 1)),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(
+    auc_all_na,
+    structure(NA_real_, exclude = "No data for AUC calculation")
+  )
+  expect_warning(
+    auc_sub_zero <-
+      pk.calc.auc.inf.obs(
+        c(0, 0, 5), c(0, 1, 2),
+        clast.obs = 5, interval = c(0, 1), lambda.z = 1
+      ),
+    class = "pknca_warning_aucinf_finite_interval"
+  )
+  expect_equal(
+    auc_sub_zero,
+    structure(0, exclude = "DO NOT EXCLUDE", method = "AUC: lin up/log down")
+  )
+})
