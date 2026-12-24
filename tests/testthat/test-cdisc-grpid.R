@@ -538,3 +538,27 @@ test_that("CDISC output keeps and numbers global keep_interval_cols apart", {
   expect_identical(d_unmerged$visit, c("Day1", "Day2"))
   expect_identical(d_unmerged$PPGRPID, c("I01", "I02"))
 })
+
+test_that("pknca_interval_group_key() handles NA, 'NA', lists, and degenerate inputs", {
+  d <- data.frame(a = c(NA_character_, "NA", "x"), b = c(1L, 1L, NA_integer_))
+  keys <- pknca_interval_group_key(d, c("a", "b"))
+  expect_identical(keys, c("\001NA\001\r1", "NA\r1", "x\r\001NA\001"))
+  expect_false(identical(keys[1], keys[2]))
+
+  # Single row and named list inputs
+  expect_identical(
+    pknca_interval_group_key(d[1, , drop = FALSE], c("a", "b")),
+    "\001NA\001\r1"
+  )
+  expect_identical(
+    pknca_interval_group_key(list(a = NA_character_, b = 1L), c("a", "b")),
+    "\001NA\001\r1"
+  )
+
+  # Empty group_cols and empty inputs
+  expect_identical(pknca_interval_group_key(d, character(0)), c("", "", ""))
+  expect_identical(pknca_interval_group_key(d[0, , drop = FALSE], c("a", "b")), character(0))
+  expect_identical(pknca_interval_group_key(d[0, , drop = FALSE], character(0)), character(0))
+  expect_identical(pknca_interval_group_key(list(a = c("x", "y")), character(0)), c("", ""))
+  expect_identical(pknca_interval_group_key(list(), character(0)), character(0))
+})

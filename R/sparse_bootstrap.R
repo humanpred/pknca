@@ -152,12 +152,7 @@ sparse_bootstrap <- function(object, n_boot = 200, seed = NULL, paired = NULL,
   # Each resampling group is resampled on its own; the paired groups and the
   # analytes travel with the animal
   resample_cols <- setdiff(group_cols, c(subject_col, paired))
-  resample_key <-
-    if (length(resample_cols) > 0) {
-      do.call(paste, c(unname(as.list(data[resample_cols])), sep = "\r"))
-    } else {
-      rep("", nrow(data))
-    }
+  resample_key <- pknca_interval_group_key(data, resample_cols)
   rows_by_group <- split(seq_len(nrow(data)), resample_key)
   strata <- lapply(rows_by_group, sparse_bootstrap_strata, data = data, subject_col = subject_col, time_col = object$columns$time)
 
@@ -268,29 +263,19 @@ sparse_bootstrap_animals <- function(conc, groups) {
 }
 
 # The number of animals for each combination of `key_cols` in `animals` (from
-# sparse_bootstrap_animals()), as a table named by sparse_bootstrap_key().  An
-# animal is a subject within its unpaired groups, which may reuse subject
-# identifiers for different animals; a paired group (such as a crossover's
-# treatment) has the same animals in each level, so it does not count them
-# again.
+# sparse_bootstrap_animals()), as a table named by
+# pknca_interval_group_key().  An animal is a subject within its unpaired
+# groups, which may reuse subject identifiers for different animals; a paired
+# group (such as a crossover's treatment) has the same animals in each level,
+# so it does not count them again.
 sparse_bootstrap_count_animals <- function(animals, key_cols, paired) {
   identity_cols <- c(setdiff(names(animals), c(".subject", paired)), ".subject")
   counted <-
     unique(data.frame(
-      key = sparse_bootstrap_key(animals, key_cols),
-      identity = sparse_bootstrap_key(animals, identity_cols)
+      key = pknca_interval_group_key(animals, key_cols),
+      identity = pknca_interval_group_key(animals, identity_cols)
     ))
   table(counted$key)
-}
-
-# A key identifying the combination of `cols` in each row of `data` ("" when
-# there are no columns)
-sparse_bootstrap_key <- function(data, cols) {
-  if (length(cols) > 0) {
-    do.call(paste, c(unname(as.list(data[cols])), sep = "\r"))
-  } else {
-    rep("", nrow(data))
-  }
 }
 
 #' Summarize the results of a sparse bootstrap
@@ -339,7 +324,8 @@ summary.PKNCAresults_sparse_bootstrap <- function(object, ..., drop_group = char
     group_cols <- intersect(get_summary_PKNCAresults_drop_group(object = object, drop_group = drop_group), names(ret))
     n_cols <- intersect(group_cols, names(animals))
     n_study <- sparse_bootstrap_count_animals(animals, n_cols, bootstrap$paired)
-    n_value <- as.character(as.vector(n_study[match(sparse_bootstrap_key(ret, n_cols), names(n_study))]))
+    n_key <- pknca_interval_group_key(ret, n_cols)
+    n_value <- as.character(as.vector(n_study[match(n_key, names(n_study))]))
     # N follows the groups, as in summary.PKNCAresults()
     n_position <- max(c(0L, match(group_cols, names(ret))))
     ret <-

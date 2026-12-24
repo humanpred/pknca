@@ -139,18 +139,28 @@ pknca_grpid_key_text <- function(values) {
 
 # The key of the group combination of each row
 #
-# @param data A data.frame
+# @param data A data.frame or named list of column vectors
 # @param group_cols The names of the grouping columns in `data`
 # @returns A character vector with one key per row of `data`
 # @keywords Internal
 # @noRd
 pknca_interval_group_key <- function(data, group_cols) {
   if (length(group_cols) == 0) {
-    return(rep("", nrow(data)))
+    n <- if (is.data.frame(data)) {
+      nrow(data)
+    } else if (length(data) > 0) {
+      length(data[[1]])
+    } else {
+      0L
+    }
+    return(rep("", n))
   }
   do.call(
     paste,
-    c(unname(lapply(data[, group_cols, drop = FALSE], pknca_grpid_key_text)), sep = "\r")
+    c(
+      unname(lapply(as.list(data)[group_cols], pknca_grpid_key_text)),
+      sep = "\r"
+    )
   )
 }
 

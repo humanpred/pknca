@@ -2335,6 +2335,10 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `sparse_bootstrap()` and `summary()` on sparse-bootstrap results now keep
+  missing (`NA`) values distinct from the literal string `"NA"` in grouping
+  columns, instead of merging them into one resampling group and animal count.
+
 * `signifString()` with a vector `digits` keeps each value's digits when `x`
   has missing, non-finite, or zero values, and a `digits` length other than 1
   or `length(x)` errors (`pknca_error_digits_length`, as for `roundString()`).

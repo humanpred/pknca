@@ -1071,7 +1071,10 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc) {
     entry <-
       list(
         param = param, row = row, group = found$groups[k, , drop = FALSE],
-        key = secondary_group_key(found$groups[k, , drop = FALSE], names(found$groups)),
+        key = pknca_interval_group_key(
+          found$groups[k, , drop = FALSE],
+          names(found$groups)
+        ),
         ref_id = NULL, override = list(), reason = found$reasons[k],
         is_reference = found$is_reference[k]
       )
@@ -1115,19 +1118,14 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc) {
   list(intervals = intervals, links = links, entries = entries)
 }
 
-# The text identifying a group by its values in the columns `cols`
-secondary_group_key <- function(group, cols) {
-  paste(
-    vapply(X = cols, FUN = function(col) as.character(group[[col]]), FUN.VALUE = ""),
-    collapse = "\r"
-  )
-}
-
 # The entry of `entries` (from expand_secondary_groups(), each with the `key` of
 # its group) for the group `own_group`
 secondary_group_entry <- function(entries, own_group) {
   keys <- vapply(X = entries, FUN = function(entry) entry$key, FUN.VALUE = "")
-  idx <- match(secondary_group_key(own_group, names(entries[[1]]$group)), keys)
+  idx <- match(
+    pknca_interval_group_key(own_group, names(entries[[1]]$group)),
+    keys
+  )
   if (is.na(idx)) {
     # Every group with results is a group of the concentration data, which the
     # finder judged
@@ -1207,8 +1205,7 @@ clear_orphan_ref_pointers <- function(intervals) {
 # Text key of PPTESTCD, start, end and the group columns, one per row of
 # `values` (a data.frame of results or a list holding one instance).
 secondary_lookup_key <- function(values, group_cols) {
-  cols <- c("PPTESTCD", "start", "end", group_cols)
-  do.call(paste, c(lapply(unname(as.list(values)[cols]), as.character), sep = "\r"))
+  pknca_interval_group_key(values, c("PPTESTCD", "start", "end", group_cols))
 }
 
 # Row indices of `results` for each key, so that many lookups in one table cost
@@ -1798,7 +1795,10 @@ pk_nca_secondary <- function(results, data_calc) {
             FUN = function(j) {
               list(
                 group = by_group$groups[j, , drop = FALSE],
-                key = secondary_group_key(by_group$groups[j, , drop = FALSE], names(by_group$groups)),
+                key = pknca_interval_group_key(
+                  by_group$groups[j, , drop = FALSE],
+                  names(by_group$groups)
+                ),
                 reason = by_group$reasons[j]
               )
             }
@@ -2008,14 +2008,10 @@ interval_assign_ref_ids <- function(intervals, ref_groups, ref_id, prefix = "ref
 # The reference rows grouped into the distinct intervals they describe
 interval_reference_groups <- function(intervals, ref_rows) {
   describe_cols <- interval_describe_cols(intervals)
-  signature <-
-    do.call(
-      paste,
-      c(
-        lapply(X = intervals[ref_rows, describe_cols, drop = FALSE], FUN = as.character),
-        sep = "\r"
-      )
-    )
+  signature <- pknca_interval_group_key(
+    intervals[ref_rows, describe_cols, drop = FALSE],
+    describe_cols
+  )
   lapply(X = unique(signature), FUN = function(x) ref_rows[signature %in% x])
 }
 

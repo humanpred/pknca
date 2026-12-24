@@ -313,11 +313,10 @@ assert_interval_ids_identify_one <- function(x, impute = NA_character_) {
   if (length(rows) == 0 || length(compare_cols) == 0) {
     return(invisible(x))
   }
-  description <-
-    do.call(
-      paste,
-      c(lapply(X = x[rows, compare_cols, drop = FALSE], FUN = as.character), sep = "\r")
-    )
+  description <- pknca_interval_group_key(
+    x[rows, compare_cols, drop = FALSE],
+    compare_cols
+  )
   distinct <- !duplicated(data.frame(id = ids[rows], description = description))
   conflicting <- unique(ids[rows][distinct & duplicated(ids[rows])])
   if (length(conflicting) > 0) {
