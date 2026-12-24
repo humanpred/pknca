@@ -4513,9 +4513,9 @@ as.data.frame.be_assess <- function(x, ...) {
   x
 }
 
-#' @export
-format.be_assess <- function(x, digits = 2, ...) {
-  d <- as.data.frame(x)
+# Round the numeric estimate/limit columns and format the RSABE criterion for
+# display in bioequivalence tables.
+.be_format_table <- function(d, digits = 2) {
   round_cols <- c(
     "gm_reference", "gm_reference_lower", "gm_reference_upper",
     "gm_test", "gm_test_lower", "gm_test_upper",
@@ -4529,6 +4529,11 @@ format.be_assess <- function(x, digits = 2, ...) {
     d$criterion <- signif(d$criterion, 4)
   }
   d
+}
+
+#' @export
+format.be_assess <- function(x, digits = 2, ...) {
+  .be_format_table(as.data.frame(x), digits = digits)
 }
 
 #' @export
@@ -4774,13 +4779,7 @@ print.be_compare <- function(x, ...) {
     "regulator", "endpoint", "test", "gmr_percent", "ci_lower", "ci_upper",
     "cvwr_percent", "rule", "limit_lower", "limit_upper", "criterion", "pass"
   )
-  d <- d[, intersect(show, names(d)), drop = FALSE]
-  for (cc in intersect(c("gmr_percent", "ci_lower", "ci_upper", "cvwr_percent", "limit_lower", "limit_upper"), names(d))) {
-    d[[cc]] <- round(d[[cc]], 2)
-  }
-  if ("criterion" %in% names(d)) {
-    d$criterion <- signif(d$criterion, 4)
-  }
+  d <- .be_format_table(d[, intersect(show, names(d)), drop = FALSE])
   print.data.frame(d, row.names = FALSE, ...)
   invisible(x)
 }

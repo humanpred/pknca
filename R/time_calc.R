@@ -45,7 +45,7 @@ time_calc.numeric <- function(time_event, time_obs, units=NULL) {
   if (length(time_event) == 0) {
     rlang::warn("No events provided", class = "pknca_warning_time_calc_no_events")
     time_event <- NA_real_
-  } else if (any(order(stats::na.omit(time_event)) != seq_along(stats::na.omit(time_event)))) {
+  } else if (is.unsorted(stats::na.omit(time_event))) {
     rlang::abort("`time_event` must be sorted.", class = "pknca_error_time_calc_unsorted")
   }
   if (!is.numeric(time_obs)) {
