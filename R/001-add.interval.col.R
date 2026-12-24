@@ -150,7 +150,7 @@ pknca_concepts <- function() {
     "fluctuation",
     # Excreta
     "excreted_amount", "excreted_fraction", "excretion_rate",
-    "collected_volume",
+    "peak_excretion_rate", "collected_volume",
     # Bookkeeping
     "bioavailability", "total_dose", "observation_count", "parameter_ratio",
     "metabolite_ratio"

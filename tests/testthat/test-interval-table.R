@@ -433,6 +433,30 @@ test_that("presets are named argument sets", {
                     "first_in_human", "mass_balance") %in% names(pknca_presets())))
 })
 
+test_that("mass_balance preset and excretion-rate concept selection work as expected", {
+  mb <- pknca_interval_table(0, 24, preset = "mass_balance")
+  expect_equal(
+    params_of(mb),
+    sort(c("ae", "erint", "erlst", "ermax", "ertlst", "ertmax", "fe", "volpk"))
+  )
+  expect_equal(
+    params_of(pknca_interval_table(0, 24, sample_type = "interval", include = "excretion_rate")),
+    sort(c("ae", "erint", "erlst", "fe", "volpk"))
+  )
+  expect_equal(
+    params_of(pknca_interval_table(0, 24, sample_type = "interval", include = "peak_excretion_rate")),
+    sort(c("ae", "ermax", "fe", "volpk"))
+  )
+  expect_equal(
+    params_of(pknca_interval_table(0, 24, sample_type = "interval", include = "peak_time")),
+    sort(c("ae", "ertmax", "fe", "volpk"))
+  )
+  expect_equal(
+    params_of(pknca_interval_table(0, 24, sample_type = "interval", include = "last_time")),
+    sort(c("ae", "ertlst", "fe", "volpk"))
+  )
+})
+
 test_that("a preset supplies arguments and explicit arguments win", {
   be <- pknca_interval_table(0, 24, preset = "bioequivalence")
   expect_true(all(c("aucall", "clast.obs", "tlast") %in% params_of(be)))

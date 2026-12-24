@@ -674,7 +674,9 @@ pknca_presets <- function() {
     mass_balance =
       list(
         dosing = "single", route = "extravascular", sample_type = "interval",
-        include = "excretion_rate"
+        include = c(
+          "excretion_rate", "peak_excretion_rate", "peak_time", "last_time"
+        )
       ),
     sparse_single_dose =
       list(dosing = "single", route = "extravascular", sparse = TRUE)

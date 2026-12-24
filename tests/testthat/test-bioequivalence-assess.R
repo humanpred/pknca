@@ -637,20 +637,83 @@ test_that("the widened limits never narrow below 80.00-125.00%", {
 })
 
 test_that("every registered exposure parameter is judged like Cmax or like AUC", {
-  # A new concentration, AUC, average-concentration, or urinary-amount
-  # parameter fails here until it is placed in one of the two groups.
+  # A new concentration, peak excretion-rate, AUC, average-concentration, or
+  # urinary-amount parameter fails here until it is placed in one of the two
+  # groups.
   concept <- parameter_classification()$concept
   exposure <- names(concept)[concept %in% c(
-    "peak_conc", "min_conc", "trough_conc", "auc", "average_conc", "excreted_amount", "excreted_fraction"
+    "peak_conc", "min_conc", "trough_conc", "peak_excretion_rate",
+    "auc", "average_conc", "excreted_amount", "excreted_fraction"
   )]
   # The standard errors and degrees of freedom of the sparse AUCs are not
   # endpoints.
   exposure <- exposure[!grepl("_(se|df)$", exposure)]
-  expect_setequal(exposure, setdiff(c(.be_cmax_like_params, .be_auc_like_params), "ermax"))
-  expect_true(all(c(.be_cmax_like_params, .be_auc_like_params) %in% names(get.interval.cols())))
-  expect_length(intersect(.be_cmax_like_params, .be_auc_like_params), 0)
-  # Rmax is the only excretion rate the guidances judge.
-  expect_identical(names(concept)[concept %in% "excretion_rate" & names(concept) %in% .be_cmax_like_params], "ermax")
+  cmax_like <- .be_cmax_like_params()
+  auc_like <- .be_auc_like_params()
+  expect_setequal(exposure, c(cmax_like, auc_like))
+  expect_true(all(c(cmax_like, auc_like) %in% names(get.interval.cols())))
+  expect_length(intersect(cmax_like, auc_like), 0)
+  # Rmax (ermax) is the only excretion rate the guidances judge; erint and
+  # erlst stay in "excretion_rate" and are neither Cmax-like nor AUC-like.
+  expect_identical(names(concept)[concept %in% "peak_excretion_rate"], "ermax")
+  expect_true("ermax" %in% cmax_like)
+  expect_length(
+    intersect(names(concept)[concept %in% "excretion_rate"], c(cmax_like, auc_like)),
+    0
+  )
+})
+
+test_that("derived Cmax-like and AUC-like lists match the expected parameter sets", {
+  expected_cmax <- c(
+    "cmax", "cmax.dn", "cmin", "cmin.dn", "ctrough", "ctrough.dn", "ermax"
+  )
+  expected_auc <- c(
+    "auclast", "auclast.dn", "aucall", "aucall.dn",
+    "aucinf.obs", "aucinf.obs.dn", "aucinf.pred", "aucinf.pred.dn",
+    "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
+    "aucint.last.dose", "aucint.all.dose", "aucint.inf.obs.dose",
+    "aucint.inf.pred.dose",
+    "aucivlast", "aucivall", "aucivinf.obs", "aucivinf.pred",
+    "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred",
+    "sparse_auclast",
+    "cav", "cav.dn", "cav.last", "cav.last.dn", "cav.int.last", "cav.int.all",
+    "cav.int.inf.obs", "cav.int.inf.pred", "cav.all", "cav.iv.last",
+    "cav.iv.all", "cav.ivint.last", "cav.ivint.all", "cav.ivint.inf.obs",
+    "cav.ivint.inf.pred",
+    "ae", "fe"
+  )
+  cmax_like <- .be_cmax_like_params()
+  auc_like <- .be_auc_like_params()
+  expect_setequal(cmax_like, expected_cmax)
+  expect_length(cmax_like, 7L)
+  expect_setequal(auc_like, expected_auc)
+  expect_length(auc_like, 42L)
+  expect_error(.be_like_params("other"), regexp = "Must be element of set")
+
+  # A newly registered parameter with a mapped concept is picked up from the
+  # registry, while a companion output without its own FUN is excluded.
+  local_interval_cols()
+  add.interval.col(
+    "pknca_test_be_cmax_",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test BE Cmax-like",
+    desc = "Test BE Cmax-like"
+  )
+  add.interval.col(
+    "pknca_test_be_auc_comp_",
+    FUN = NA,
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test BE AUC companion",
+    desc = "Test BE AUC companion",
+    depends = "auclast"
+  )
+  expect_true("pknca_test_be_cmax_" %in% .be_cmax_like_params())
+  expect_identical(.be_endpoint_like("pknca_test_be_cmax_"), "cmax")
+  expect_false("pknca_test_be_auc_comp_" %in% .be_auc_like_params())
+  expect_identical(.be_endpoint_like("pknca_test_be_auc_comp_"), "other")
 })
 
 test_that("an endpoint is judged by its PKNCA name or its CDISC code", {
@@ -660,17 +723,20 @@ test_that("an endpoint is judged by its PKNCA name or its CDISC code", {
     auclast = "auc", AUCLST = "auc", AUCIFO = "auc", AUCINT = "auc", cav = "auc", CAVG = "auc",
     ae = "auc", RCAMINT = "auc", fe = "auc",
     tmax = "other", half.life = "other", SPARSEAS = "other",
+    ertmax = "other", ertlst = "other", erint = "other", erlst = "other",
     peak = NA_character_
   )
   for (ep in names(like)) {
     expect_identical(.be_endpoint_like(ep), like[[ep]], label = ep)
   }
   # No CDISC code names parameters from both groups.
+  cmax_like <- .be_cmax_like_params()
+  auc_like <- .be_auc_like_params()
   codes <- unique(suppressMessages(pknca_cdisc_codes())$pptestcd_cdisc)
   for (code in codes) {
     params <- .be_endpoint_parameters(code)
     expect_false(
-      any(params %in% .be_cmax_like_params) && any(params %in% .be_auc_like_params),
+      any(params %in% cmax_like) && any(params %in% auc_like),
       label = code
     )
   }
