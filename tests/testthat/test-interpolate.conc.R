@@ -1153,3 +1153,95 @@ test_that("interpolation after a dose ignores earlier doses that have no concent
     structure(2.8 * exp(-0.1) * (5 - 4) / (5 - 1), Method = method)
   )
 })
+
+test_that("interp.extrap.conc and interpolate.conc return NA for all-NA/empty and 0 for all-zero", {
+  funs <- list(interp.extrap.conc, interpolate.conc)
+  for (fun in funs) {
+    # All-NA concentrations
+    expect_warning(
+      res_na <- fun(
+        conc = c(NA_real_, NA_real_), time = c(0, 1), time.out = 0.5
+      ),
+      class = "pknca_warning_all_concentration_missing"
+    )
+    expect_identical(res_na, NA_real_)
+
+    # Single NA point
+    expect_warning(
+      res_single_na <- fun(conc = NA_real_, time = 0, time.out = 0),
+      class = "pknca_warning_all_concentration_missing"
+    )
+    expect_identical(res_single_na, NA_real_)
+
+    # Empty concentrations
+    expect_warning(
+      expect_warning(
+        res_empty <- fun(conc = numeric(0), time = numeric(0), time.out = 0.5),
+        class = "pknca_warning_no_time"
+      ),
+      class = "pknca_warning_no_concentration"
+    )
+    expect_identical(res_empty, NA_real_)
+
+    # All-BLQ dropped by conc.blq = "drop"
+    expect_identical(
+      fun(conc = c(0, 0), time = c(0, 1), time.out = 0.5, conc.blq = "drop"),
+      NA_real_
+    )
+
+    # All-NA with check = FALSE
+    expect_identical(
+      fun(
+        conc = c(NA_real_, NA_real_), time = c(0, 1), time.out = 0.5,
+        check = FALSE
+      ),
+      NA_real_
+    )
+
+    # Controls: all-zero and single zero return 0
+    expect_identical(
+      fun(conc = c(0, 0), time = c(0, 1), time.out = 0.5),
+      0
+    )
+    expect_identical(
+      fun(conc = 0, time = 0, time.out = 0),
+      0
+    )
+  }
+
+  # Vector time.out for interp.extrap.conc preserves length
+  expect_warning(
+    res_vec_na <- interp.extrap.conc(
+      conc = c(NA_real_, NA_real_), time = c(0, 1), time.out = c(0.5, 2)
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_identical(res_vec_na, c(NA_real_, NA_real_))
+  expect_identical(
+    interp.extrap.conc(conc = c(0, 0), time = c(0, 1), time.out = c(0.5, 2)),
+    c(0, 0)
+  )
+})
+
+test_that("interp.extrap.conc.dose() gives NA when no concentration is measured", {
+  expected <- structure(c(NA_real_, NA_real_), Method = rep("No concentration data", 2))
+  expect_warning(
+    ret_na <-
+      interp.extrap.conc.dose(
+        conc = c(NA_real_, NA_real_), time = c(0, 1), time.dose = 0,
+        time.out = c(0.5, 2), route.dose = "extravascular", duration.dose = NA
+      ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(ret_na, expected)
+  warnings_empty <-
+    testthat::capture_warnings(
+      ret_empty <-
+        interp.extrap.conc.dose(
+          conc = numeric(0), time = numeric(0), time.dose = 0,
+          time.out = c(0.5, 2), route.dose = "extravascular", duration.dose = NA
+        )
+    )
+  expect_equal(warnings_empty, c("No concentration data given", "No time data given"))
+  expect_equal(ret_empty, expected)
+})

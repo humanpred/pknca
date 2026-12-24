@@ -880,3 +880,60 @@ test_that("superposition drops missing concentrations before calculating (#308)"
     )
   )
 })
+
+test_that("superposition errors on all-NA or empty concentrations and keeps all-zero", {
+  # All-NA with check.blq = FALSE
+  expect_warning(
+    expect_error(
+      superposition(
+        conc = c(NA_real_, NA_real_), time = c(0, 1), tau = 24,
+        check.blq = FALSE
+      ),
+      class = "pknca_error_superposition_no_data"
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  # All-NA with default check.blq = TRUE
+  expect_warning(
+    expect_error(
+      superposition(conc = c(NA_real_, NA_real_), time = c(0, 1), tau = 24),
+      class = "pknca_error_superposition_no_data"
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  # Single NA point
+  expect_warning(
+    expect_error(
+      superposition(conc = NA_real_, time = 0, tau = 24, check.blq = FALSE),
+      class = "pknca_error_superposition_no_data"
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  # Empty input
+  expect_warning(
+    expect_warning(
+      expect_error(
+        superposition(
+          conc = numeric(0), time = numeric(0), tau = 24, check.blq = FALSE
+        ),
+        class = "pknca_error_superposition_no_data"
+      ),
+      class = "pknca_warning_no_time"
+    ),
+    class = "pknca_warning_no_concentration"
+  )
+  # Control: partial NA with missing first conc still fails check.blq
+  expect_error(
+    superposition(conc = c(NA_real_, 2), time = c(0, 1), tau = 24),
+    class = "pknca_error_superposition_blq"
+  )
+  # Controls: all-zero and single zero return all-zero profiles
+  expect_equal(
+    superposition(conc = c(0, 0), time = c(0, 1), tau = 24),
+    data.frame(conc = c(0, 0, 0), time = c(0, 1, 24))
+  )
+  expect_equal(
+    superposition(conc = 0, time = 0, tau = 24),
+    data.frame(conc = c(0, 0), time = c(0, 24))
+  )
+})

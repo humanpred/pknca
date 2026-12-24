@@ -116,7 +116,9 @@ interp.extrap.conc <- function(conc, time, time.out,
   if (length(time.out) < 1) {
     rlang::abort("time.out must be a vector with at least one element", class = "pknca_error_timeout_empty")
   }
-  if (all(data$conc %in% 0)) {
+  if (nrow(data) == 0 || all(is.na(data$conc))) {
+    ret <- rep(NA_real_, length(time.out))
+  } else if (all(data$conc %in% 0)) {
     # tlast would be NA in this case, but if everything input is zero, then all
     # interpolated and extrapolated times will be zero, too.
     ret <- rep(0, length(time.out))
@@ -188,6 +190,9 @@ interpolate.conc <- function(conc, time, time.out,
   }
   checkmate::assert_number(x=conc.origin, na.ok=TRUE)
   checkmate::assert_number(x=time.out, na.ok=FALSE)
+  if (nrow(data) == 0 || all(is.na(data$conc))) {
+    return(NA_real_)
+  }
   if (time.out > max(data$time)) {
     rlang::abort(
       "`interpolate.conc()` does not extrapolate, use `interp.extrap.conc()`",
@@ -392,6 +397,13 @@ interp.extrap.conc.dose <- function(conc, time,
       "duration.dose must either be a scalar or the same length as time.dose",
       class = "pknca_error_duration_dose_length"
     )
+  }
+
+  if (nrow(data_conc) == 0 || all(is.na(data_conc$conc))) {
+    # Nothing to interpolate from, as in interp.extrap.conc()
+    ret <- rep(NA_real_, length(time.out))
+    attr(ret, "Method") <- rep("No concentration data", length(time.out))
+    return(ret)
   }
 
   # Generate a single timeline
