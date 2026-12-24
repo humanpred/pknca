@@ -1226,6 +1226,28 @@ test_that("fit_half_life_tobit returns NA with warning on no variability", {
   expect_true(is.na(result$lambda.z))
 })
 
+test_that("pk.calc.half.life hl_method='tobit' warns when a candidate window has no variability", {
+  # Trailing 3 above-LLOQ points (t = 2, 3, 4) are identical (conc = 2), so that
+  # candidate window raises pknca_warning_tobit_no_variability while the larger
+  # declining window (t = 0..5) still fits.
+  expect_warning(
+    result <- pk.calc.half.life(
+      conc = c(10, 5, 2, 2, 2, 0),
+      time = 0:5,
+      lloq = 0.5,
+      hl_method = "tobit",
+      allow.tmax.in.half.life = TRUE,
+      min.hl.points = 3
+    ),
+    class = "pknca_warning_tobit_no_variability"
+  )
+  expect_equal(result$lambda.z, 0.541648890011, tolerance = 1e-6)
+  expect_equal(result$half.life, 1.279698331045, tolerance = 1e-6)
+  expect_equal(result$lambda.z.n.points, 6L)
+  expect_equal(result$lambda.z.n.points.blq, 1L)
+  expect_equal(result$lambda.z.time.first, 0)
+})
+
 test_that("pk.calc.half.life hl_method='tobit' requires lloq", {
   expect_error(
     pk.calc.half.life(
@@ -1233,6 +1255,7 @@ test_that("pk.calc.half.life hl_method='tobit' requires lloq", {
       time = c(0, 1, 2),
       hl_method = "tobit"
     ),
+    class = "pknca_error_lloq_required_tobit",
     regexp = "lloq must be provided"
   )
 })
@@ -1257,11 +1280,16 @@ test_that("pk.calc.half.life hl_method='tobit' matches log-linear when no BLQ", 
     allow.tmax.in.half.life = TRUE,
     min.hl.points = 3
   )
+  ols_sigma_mle <- sqrt(mean(stats::residuals(stats::lm(log(conc) ~ time))^2))
   expect_equal(result_tobit$half.life, result_ll$half.life, tolerance = 1e-8)
   expect_equal(result_tobit$lambda.z, result_ll$lambda.z, tolerance = 1e-8)
-  # Tobit-specific columns present
-  expect_false(is.na(result_tobit$tobit.residual))
-  expect_false(is.na(result_tobit$lambda.z.n.points.blq))
+  expect_equal(result_tobit$clast.pred, result_ll$clast.pred, tolerance = 1e-8)
+  expect_equal(result_tobit$lambda.z.n.points, result_ll$lambda.z.n.points)
+  expect_equal(result_tobit$lambda.z.time.first, result_ll$lambda.z.time.first)
+  expect_equal(result_tobit$lambda.z.time.last, result_ll$lambda.z.time.last)
+  # Tobit-specific columns present with exact values
+  expect_equal(result_tobit$tobit.residual, ols_sigma_mle, tolerance = 1e-8)
+  expect_equal(result_tobit$lambda.z.n.points.blq, 0L)
   # Log-linear-specific columns absent from Tobit result
   expect_null(result_tobit$r.squared)
   expect_null(result_tobit$adj.r.squared)
@@ -1269,13 +1297,15 @@ test_that("pk.calc.half.life hl_method='tobit' matches log-linear when no BLQ", 
 })
 
 test_that("pk.calc.half.life hl_method='tobit' includes BLQ points and improves estimate", {
-  # True half-life = 1.  Without Tobit (log-linear ignores BLQ), only 3 above-LLOQ
-  # points are used and the estimate is less accurate.
-  # With Tobit, the BLQ points provide additional information.
-  conc_true <- c(1, 0.5, 0.25, 0.1, 0.03, 0.009)
-  time <- c(0, 1, 2, 3, 4, 5)
-  lloq <- 0.05
-  conc_obs <- ifelse(conc_true < lloq, 0, conc_true)
+  # True exponential decay 2^(-t) has half-life = 1 (lambda.z = log(2)):
+  # 1, 0.5, 0.25, 0.125, 0.0625, 0.03125 at t = 0..5.  With lloq = 0.08,
+  # t = 4 and 5 are BLQ.  Upward noise near LLOQ at t = 3 (0.2 instead of 0.125)
+  # biases log-linear upward when BLQ points are omitted; Tobit includes the
+  # two BLQ points and estimates a half-life closer to 1.
+  true_hl <- 1
+  time <- 0:5
+  lloq <- 0.08
+  conc_obs <- c(1, 0.5, 0.25, 0.2, 0, 0)
 
   result_ll <- pk.calc.half.life(
     conc = conc_obs, time = time,
@@ -1289,11 +1319,14 @@ test_that("pk.calc.half.life hl_method='tobit' includes BLQ points and improves 
     allow.tmax.in.half.life = TRUE,
     min.hl.points = 3
   )
-  # Tobit should include BLQ points
-  expect_true(result_tobit$lambda.z.n.points.blq > 0)
-  # Both should give a positive half-life
-  expect_true(result_ll$half.life > 0)
-  expect_true(result_tobit$half.life > 0)
+  expect_equal(result_ll$lambda.z.n.points, 4L)
+  expect_equal(result_tobit$lambda.z.n.points, 6L)
+  expect_equal(result_tobit$lambda.z.n.points.blq, 2L)
+  expect_equal(result_ll$half.life, 1.255369169267, tolerance = 1e-6)
+  expect_equal(result_ll$lambda.z, 0.552146091786, tolerance = 1e-6)
+  expect_equal(result_tobit$half.life, 1.117481949779, tolerance = 1e-6)
+  expect_equal(result_tobit$lambda.z, 0.620275952285, tolerance = 1e-6)
+  expect_lt(abs(result_tobit$half.life - true_hl), abs(result_ll$half.life - true_hl))
 })
 
 test_that("pk.calc.half.life hl_method='tobit' lambda.z.n.points counts all (including BLQ)", {
@@ -1310,6 +1343,10 @@ test_that("pk.calc.half.life hl_method='tobit' lambda.z.n.points counts all (inc
   # lambda.z.n.points includes both above-LLOQ and BLQ points
   expect_equal(result$lambda.z.n.points, 5L)
   expect_equal(result$lambda.z.n.points.blq, 2L)
+  expect_equal(result$lambda.z.time.first, 0)
+  expect_equal(result$lambda.z.time.last, 4)
+  expect_equal(result$lambda.z, 1.034359699287, tolerance = 1e-6)
+  expect_equal(result$half.life, 0.670121990481, tolerance = 1e-6)
 })
 
 test_that("pk.calc.half.life hl_method='tobit' warns with too few above-LLOQ points", {
@@ -1340,9 +1377,14 @@ test_that("pk.calc.half.life hl_method='tobit' manually.selected.points works", 
     manually.selected.points = TRUE,
     allow.tmax.in.half.life = TRUE
   )
-  expect_false(is.na(result$half.life))
-  expect_true(result$half.life > 0)
+  expect_equal(result$lambda.z, 0.775965230301, tolerance = 1e-6)
+  expect_equal(result$half.life, 0.893270926961, tolerance = 1e-6)
+  expect_equal(result$tobit.residual, 0.078486332155, tolerance = 1e-6)
+  expect_equal(result$adj.tobit.residual, 0.110996435395, tolerance = 1e-6)
+  expect_equal(result$lambda.z.n.points, 5L)
   expect_equal(result$lambda.z.n.points.blq, 2L)
+  expect_equal(result$lambda.z.time.first, 0)
+  expect_equal(result$lambda.z.time.last, 4)
 })
 
 test_that("pk.calc.half.life hl_method='tobit' scalar lloq is broadcast correctly", {
@@ -1357,7 +1399,10 @@ test_that("pk.calc.half.life hl_method='tobit' scalar lloq is broadcast correctl
     conc = conc, time = time, lloq = rep(0.1, 4),
     hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 2
   )
-  expect_equal(result_scalar$half.life, result_vec$half.life)
+  expect_equal(result_scalar, result_vec)
+  expect_equal(result_scalar$half.life, 0.893270927465, tolerance = 1e-6)
+  expect_equal(result_scalar$lambda.z.n.points, 4L)
+  expect_equal(result_scalar$lambda.z.n.points.blq, 1L)
 })
 
 test_that("pk.calc.half.life hl_method='tobit' global option is respected", {
@@ -1366,15 +1411,17 @@ test_that("pk.calc.half.life hl_method='tobit' global option is respected", {
     {
       PKNCA.options(hl_method = "tobit")
       on.exit(PKNCA.options(default = TRUE))
-      # Use 5 data points with slight noise so all optimisation windows are
-      # overdetermined (more points than parameters) and converge reliably.
       result <- pk.calc.half.life(
         conc = c(1.02, 0.49, 0.26, 0.123, 0.064),
         time = c(0, 1, 2, 3, 4),
         lloq = 0.01,
         allow.tmax.in.half.life = TRUE, min.hl.points = 3
       )
-      expect_false(is.na(result$tobit.residual))
+      expect_equal(result$lambda.z, 0.691957068156, tolerance = 1e-6)
+      expect_equal(result$half.life, 1.001719922317, tolerance = 1e-6)
+      expect_equal(result$tobit.residual, 0.023307888415, tolerance = 1e-6)
+      expect_equal(result$lambda.z.n.points, 5L)
+      expect_equal(result$lambda.z.n.points.blq, 0L)
       expect_null(result$r.squared)
     }
   )
@@ -1398,14 +1445,24 @@ test_that("pk.nca() wires the PKNCAconc lloq through to the Tobit half-life", {
     options = list(hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3)
   )
   res <- as.data.frame(suppressMessages(pk.nca(o_data)))
-  # The full-pipeline result must match a direct call with the same lloq
+  # Dose at time = 0 excludes t = 0 from the fit; passing time.dose = 0 aligns
+  # the direct call so both fit the exact same 5 points (t = 1..5, 2 BLQ).
   direct <- pk.calc.half.life(
     conc = d_conc$conc, time = d_conc$time, lloq = lloq,
+    time.dose = 0, duration.dose = 0,
     hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3
   )
-  expect_equal(res$PPORRES[res$PPTESTCD == "half.life"], direct$half.life)
-  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z"], direct$lambda.z)
+  expect_equal(res$PPORRES[res$PPTESTCD == "half.life"], direct$half.life, tolerance = 1e-12)
+  expect_equal(res$PPORRES[res$PPTESTCD == "half.life"], 1, tolerance = 1e-12)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z"], direct$lambda.z, tolerance = 1e-12)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z"], log(2), tolerance = 1e-12)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points"], direct$lambda.z.n.points)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points"], 5)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.time.first"], direct$lambda.z.time.first)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.time.first"], 1)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.time.last"], 5)
   # BLQ points were retained in the fit (the purpose of the Tobit method)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points.blq"], direct$lambda.z.n.points.blq)
   expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points.blq"], 2)
 })
 
@@ -1429,9 +1486,17 @@ test_that("pk.nca() accepts a per-observation lloq column for the Tobit half-lif
   res <- as.data.frame(suppressMessages(pk.nca(o_data)))
   direct <- pk.calc.half.life(
     conc = d_conc$conc, time = d_conc$time, lloq = lloq,
+    time.dose = 0, duration.dose = 0,
     hl_method = "tobit", allow.tmax.in.half.life = TRUE, min.hl.points = 3
   )
-  expect_equal(res$PPORRES[res$PPTESTCD == "half.life"], direct$half.life)
+  expect_equal(res$PPORRES[res$PPTESTCD == "half.life"], direct$half.life, tolerance = 1e-12)
+  expect_equal(res$PPORRES[res$PPTESTCD == "half.life"], 1, tolerance = 1e-12)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z"], direct$lambda.z, tolerance = 1e-12)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points"], direct$lambda.z.n.points)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points"], 5)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.time.first"], direct$lambda.z.time.first)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.time.first"], 1)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points.blq"], 2)
 })
 
 test_that("pk.calc.half.life log-linear result is unaffected by Tobit additions", {
@@ -1485,8 +1550,11 @@ test_that("pk.calc.half.life tobit uses allow.tmax.in.half.life=FALSE", {
   # TRUE (>=): keep time >= 1 -> 3 above-LLOQ points meets min.hl.points=3 -> fits
   result_true <- pk.calc.half.life(conc, time, lloq = lloq, hl_method = "tobit",
                                    allow.tmax.in.half.life = TRUE, min.hl.points = 3)
-  expect_false(is.na(result_true$lambda.z))
+  expect_equal(result_true$lambda.z, 1.290477946324, tolerance = 1e-6)
+  expect_equal(result_true$half.life, 0.537124390645, tolerance = 1e-6)
+  expect_equal(result_true$lambda.z.time.first, 1)
   expect_equal(result_true$lambda.z.n.points, 4L)
+  expect_equal(result_true$lambda.z.n.points.blq, 1L)
 })
 
 test_that("pk.calc.half.life tobit with time.dose filters data_tobit", {
@@ -1559,10 +1627,8 @@ test_that("pk.calc.half.life tobit tie-breaking prefers largest window", {
 })
 
 test_that("fit_half_life_tobit warns on optimization non-convergence", {
-  # Lines 586-592: optim returns convergence != 0 → a warning is issued and
-  # NA is returned.  Force non-convergence by setting maxit = 1 via
-  # tobit_optim_control (the last occurrence of 'maxit' in the merged control
-  # list wins inside stats::optim).
+  # Force non-convergence by setting maxit = 1 via tobit_optim_control on a
+  # single manual fit so optim() stops with convergence code 1 and returns NA.
   conc <- c(1.02, 0.49, 0.26, 0.123, 0.064)
   time <- c(0, 1, 2, 3, 4)
   lloq <- 0.01
@@ -1570,13 +1636,13 @@ test_that("fit_half_life_tobit warns on optimization non-convergence", {
     result <- pk.calc.half.life(
       conc = conc, time = time, lloq = lloq,
       hl_method = "tobit",
-      allow.tmax.in.half.life = TRUE,
-      min.hl.points = 3,
+      manually.selected.points = TRUE,
       tobit_optim_control = list(maxit = 1)
     ),
     class = "pknca_warning_tobit_no_convergence"
   )
   expect_true(is.na(result$lambda.z))
+  expect_true(is.na(result$half.life))
 })
 
 test_that("pk.calc.half.life tobit manually.selected.points sets exclude for negative half-life", {
@@ -2732,7 +2798,13 @@ test_that("the Tobit half-life works for sparse data with the LLOQ of the mean p
   means[["24"]] <- 0
   expected <- pk.calc.half.life(conc = unname(means), time = times, lloq = 0.3, hl_method = "tobit")
   expect_equal(res$PPORRES[res$PPTESTCD == "half.life"], expected$half.life)
-  expect_false(is.na(expected$half.life))
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z"], expected$lambda.z)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points"], expected$lambda.z.n.points)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points"], 5)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.time.first"], expected$lambda.z.time.first)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.time.first"], 2)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points.blq"], expected$lambda.z.n.points.blq)
+  expect_equal(res$PPORRES[res$PPTESTCD == "lambda.z.n.points.blq"], 1)
   # Without an LLOQ, the Tobit half-life still needs one, including when the
   # LLOQ column has only missing values
   expect_error(
@@ -5930,8 +6002,8 @@ test_that("Tobit selection anchors on lambda.z <= 0 best window and respects adj
   expect_null(attr(res_4pt, "exclude"))
   expect_equal(res_4pt$lambda.z.n.points, 4L)
   expect_equal(res_4pt$lambda.z.time.first, 3)
-  expect_equal(res_4pt$lambda.z, 0.173791, tolerance = 1e-5)
-  expect_equal(res_4pt$adj.tobit.residual, 0.248853, tolerance = 1e-5)
+  expect_equal(res_4pt$lambda.z, 0.173791039249, tolerance = 1e-6)
+  expect_equal(res_4pt$adj.tobit.residual, 0.248853350606, tolerance = 1e-6)
 
   # Tolerance reaching both positive windows prefers the larger (5-point) window
   res_5pt <- pk.calc.half.life(
@@ -5941,8 +6013,8 @@ test_that("Tobit selection anchors on lambda.z <= 0 best window and respects adj
   expect_null(attr(res_5pt, "exclude"))
   expect_equal(res_5pt$lambda.z.n.points, 5L)
   expect_equal(res_5pt$lambda.z.time.first, 2)
-  expect_equal(res_5pt$lambda.z, 0.366807, tolerance = 1e-5)
-  expect_equal(res_5pt$adj.tobit.residual, 0.378662, tolerance = 1e-5)
+  expect_equal(res_5pt$lambda.z, 0.366807218458, tolerance = 1e-6)
+  expect_equal(res_5pt$adj.tobit.residual, 0.378662121803, tolerance = 1e-6)
 
   # Resolving via options list and global PKNCA.options() matches the formal argument
   res_opt <- pk.calc.half.life(
@@ -5990,7 +6062,8 @@ test_that("Tobit selection anchors on lambda.z <= 0 best window and respects adj
   expect_null(attr(res_blq_tol, "exclude"))
   expect_equal(res_blq_tol$lambda.z.n.points, 7L)
   expect_equal(res_blq_tol$lambda.z.n.points.blq, 1L)
-  expect_equal(res_blq_tol$lambda.z, 0.515690, tolerance = 1e-4)
+  expect_equal(res_blq_tol$lambda.z, 0.515690124309, tolerance = 1e-6)
+  expect_equal(res_blq_tol$adj.tobit.residual, 0.944542525325, tolerance = 1e-6)
 
   # Invalid adj.tobit.residual.factor is rejected under Tobit
   expect_error(
@@ -6423,6 +6496,62 @@ test_that("get_halflife_points() handles degenerate and ungrouped inputs", {
   expected_nogrp <- c(FALSE, FALSE, TRUE, TRUE, TRUE)
   expect_equal(suppressMessages(get_halflife_points(o_nca_nogrp)), expected_nogrp)
   expect_equal(suppressMessages(get_halflife_points(o_data_nogrp)), expected_nogrp)
+})
+
+test_that("get_halflife_points() and get_halflife_fit() work with frac_unbound", {
+  d_fu <- data.frame(
+    subject = rep(1:2, each = 6),
+    time = rep(0:5, 2),
+    conc = c(0, 16, 8, 4, 2, 1, 0, 10, 5, 2.5, 1.25, 0),
+    fu = rep(c(0.2, 0.5), each = 6),
+    lloq = 1.0
+  )
+  o_conc_fu <- PKNCAconc(d_fu, conc ~ time | subject, frac_unbound = "fu", lloq = "lloq")
+  o_data_ll <- PKNCAdata(
+    o_conc_fu,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  o_nca_ll <- suppressMessages(pk.nca(o_data_ll))
+
+  expected_ll <- c(
+    FALSE, FALSE, TRUE, TRUE, TRUE, TRUE,
+    FALSE, FALSE, TRUE, TRUE, TRUE, FALSE
+  )
+  expect_no_warning(pts_ll_nca <- get_halflife_points(o_nca_ll))
+  expect_no_warning(pts_ll_data <- get_halflife_points(o_data_ll))
+  expect_equal(pts_ll_nca, expected_ll)
+  expect_equal(pts_ll_data, expected_ll)
+
+  fit_ll <- get_halflife_fit(o_nca_ll)
+  expect_equal(nrow(fit_ll), 4L)
+  expect_equal(
+    fit_ll$frac_unbound,
+    c("total concentration", "total concentration", "unbound concentration", "unbound concentration")
+  )
+  expect_equal(fit_ll$slope, rep(-log(2), 4), tolerance = 1e-12)
+  expect_equal(
+    fit_ll$intercept,
+    log(c(32, 20, 32 * 0.2, 20 * 0.5)),
+    tolerance = 1e-12
+  )
+  expect_equal(fit_ll$time_first, c(2, 2, 2, 2))
+  expect_equal(fit_ll$time_last, c(5, 4, 5, 4))
+
+  # Under Tobit, the terminal BLQ observation for subject 2 enters the fit
+  o_data_tobit <- PKNCAdata(
+    o_conc_fu,
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit")
+  )
+  o_nca_tobit <- suppressMessages(pk.nca(o_data_tobit))
+  expected_tobit <- c(
+    FALSE, FALSE, TRUE, TRUE, TRUE, TRUE,
+    FALSE, FALSE, TRUE, TRUE, TRUE, TRUE
+  )
+  expect_no_warning(pts_tobit_nca <- get_halflife_points(o_nca_tobit))
+  expect_no_warning(pts_tobit_data <- get_halflife_points(o_data_tobit))
+  expect_equal(pts_tobit_nca, expected_tobit)
+  expect_equal(pts_tobit_data, expected_tobit)
 })
 
 test_that("hl_manual_selection() keeps the included points, or all but the excluded ones", {
