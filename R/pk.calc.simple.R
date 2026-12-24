@@ -741,8 +741,7 @@ pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose,
     # `auctau` and `aumctau` are the interval AUC and AUMC, which are over
     # exactly one dosing interval only when the interval is `tau` long (a
     # missing start or end cannot show that it is)
-    is_tau <-
-      abs(end - start - tau) <= sqrt(.Machine$double.eps) * pmax(abs(tau), 1)
+    is_tau <- time_same(end - start, tau)
     not_tau <- !is.na(auctau) & !is.na(tau) & !(is_tau %in% TRUE)
     ret <-
       na_with_reason(
@@ -1124,9 +1123,8 @@ pk.calc.ceoi <- function(conc, time, duration.dose=NA, time.dose=0, check=TRUE) 
     if (!is.finite(time_eoi)) {
       structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
     } else {
-      # Tolerance so that sums like 0.1 + 0.2 still match a sample at 0.3
-      tol <- sqrt(.Machine$double.eps) * max(1, abs(time_eoi))
-      idx <- which(!is.na(time) & !is.na(conc) & abs(time - time_eoi) <= tol)
+      # time_same() matches sums like 0.1 + 0.2 to a sample at 0.3
+      idx <- which(!is.na(time) & !is.na(conc) & time_same(time, time_eoi))
       if (length(idx) == 0) {
         structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
       } else {
