@@ -1463,7 +1463,7 @@ test_that("assert_fixed_auc_type guards fixed-auc.type wrappers", {
     assert_fixed_auc_type(
       .fun = "pk.calc.auc.last",
       .use_fun = "pk.calc.auc",
-      .class = "pknca_error_auc_last_type_override"
+      .class_suffix = "auc_last_type_override"
     )
   )
   expect_null(
@@ -1471,7 +1471,7 @@ test_that("assert_fixed_auc_type guards fixed-auc.type wrappers", {
       NA,
       .fun = "pk.calc.auc.last",
       .use_fun = "pk.calc.auc",
-      .class = "pknca_error_auc_last_type_override"
+      .class_suffix = "auc_last_type_override"
     )
   )
   expect_null(
@@ -1479,7 +1479,7 @@ test_that("assert_fixed_auc_type guards fixed-auc.type wrappers", {
       method = "linear",
       .fun = "pk.calc.auc.last",
       .use_fun = "pk.calc.auc",
-      .class = "pknca_error_auc_last_type_override"
+      .class_suffix = "auc_last_type_override"
     )
   )
   expect_error(
@@ -1487,7 +1487,7 @@ test_that("assert_fixed_auc_type guards fixed-auc.type wrappers", {
       auc.type = "AUCall",
       .fun = "pk.calc.auc.last",
       .use_fun = "pk.calc.auc",
-      .class = "pknca_error_auc_last_type_override"
+      .class_suffix = "auc_last_type_override"
     ),
     regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.auc\\.last, please use pk\\.calc\\.auc$",
     class = "pknca_error_auc_last_type_override"
@@ -1498,7 +1498,7 @@ test_that("assert_fixed_auc_type guards fixed-auc.type wrappers", {
       auc.type = NA,
       .fun = "pk.calc.auc.last",
       .use_fun = "pk.calc.auc",
-      .class = "pknca_error_auc_last_type_override"
+      .class_suffix = "auc_last_type_override"
     ),
     regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.auc\\.last, please use pk\\.calc\\.auc$",
     class = "pknca_error_auc_last_type_override"
@@ -1508,10 +1508,48 @@ test_that("assert_fixed_auc_type guards fixed-auc.type wrappers", {
       auc.type = NULL,
       .fun = "pk.calc.auc.last",
       .use_fun = "pk.calc.auc",
-      .class = "pknca_error_auc_last_type_override"
+      .class_suffix = "auc_last_type_override"
     ),
     regexp = "^auc\\.type cannot be changed when calling pk\\.calc\\.auc\\.last, please use pk\\.calc\\.auc$",
     class = "pknca_error_auc_last_type_override"
+  )
+  err_multi <- expect_error(
+    assert_fixed_auc_type(
+      auc.type = "AUCall",
+      .fun = "pk.calc.auc.last",
+      .use_fun = "pk.calc.auc",
+      .class_suffix = c("auc_last_type_override", "auc_type_override")
+    ),
+    class = "pknca_error_auc_last_type_override"
+  )
+  expect_s3_class(err_multi, "pknca_error_auc_type_override")
+
+  expect_error(
+    assert_fixed_auc_type(
+      auc.type = "AUCall",
+      .fun = "pk.calc.auc.last",
+      .use_fun = "pk.calc.auc",
+      .class_suffix = character(0)
+    ),
+    regexp = "Must have length >= 1"
+  )
+  expect_error(
+    assert_fixed_auc_type(
+      auc.type = "AUCall",
+      .fun = "pk.calc.auc.last",
+      .use_fun = "pk.calc.auc",
+      .class_suffix = NA_character_
+    ),
+    regexp = "Contains missing values"
+  )
+  expect_error(
+    assert_fixed_auc_type(
+      auc.type = "AUCall",
+      .fun = "pk.calc.auc.last",
+      .use_fun = "pk.calc.auc",
+      .class_suffix = ""
+    ),
+    regexp = "All elements must have at least 1 characters"
   )
 
   expect_error(
