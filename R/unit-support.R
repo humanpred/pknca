@@ -299,11 +299,6 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
       )
     # PPSTRESU may be duplicated because some differing original units may
     # converge (e.g. cmax.dn and vss)
-    if (length(setdiff(names(conversions), c("PPORRESU", "PPSTRESU", "conversion_factor"))) != 0)
-      rlang::abort(
-        "conversions must only have columns named 'PPORRESU', 'PPSTRESU', and 'conversion_factor'",
-        class = "pknca_error_units_conversions_extra_cols"
-      )
     if (any(is.na(conversions$conversion_factor)) && !requireNamespace("units", quietly=TRUE)) {
       rlang::abort("The units package is required for automatic unit conversion", class = "pknca_error_missing_units_package")  # nocov
     }

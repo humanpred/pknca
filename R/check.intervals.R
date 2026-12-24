@@ -704,19 +704,6 @@ absent_conc_inputs <- function(o_conc) {
   names(present)[!present]
 }
 
-# The inputs pk.nca.interval() supplies directly rather than calculating, so a
-# backward dependency search ends when it reaches one of these.
-pknca_source_inputs <- c(
-  "conc", "time", "volume", "duration.conc", "dose", "time.dose", "duration.dose",
-  "route", "subject", "options", "lloq", "interval", "start", "end",
-  paste0(
-    c("conc", "time", "volume", "duration.conc", "dose", "time.dose", "duration.dose", "route"),
-    ".group"
-  ),
-  # The pooled individual samples for sparse PK
-  "conc.sparse", "time.sparse", "conc.sparse.group", "time.sparse.group"
-)
-
 # Dose inputs a calculation accepts but does not require.  pk.calc.half.life()
 # refines its point selection with the dose timing when it is available and
 # returns the same answer without it, so treating it as required would report
