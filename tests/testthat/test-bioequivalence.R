@@ -3075,6 +3075,14 @@ be_mock_anova_emmeans_fail <- function(...) {
   rlang::abort("mocked parallel emmeans failure")
 }
 
+be_mock_covariate_terms_bug <- function(ds) {
+  stop("formula builder defect")
+}
+
+be_mock_model_formula_bug <- function(ds_ep, random) {
+  stop("formula builder defect")
+}
+
 test_that("underlying model-fit and emmeans errors carry pknca_error_be_model_failed and pknca_error_be_not_estimable", {
   # 1. stats::lm() failure via be_fit_model_anova(), .be_anova_fit(), and
   #    .be_arm_var() (real failure from Inf response).
@@ -3359,4 +3367,115 @@ test_that("underlying model-fit and emmeans errors carry pknca_error_be_model_fa
       "mocked parallel emmeans failure"
     )
   })
+})
+
+test_that("formula-building defects and covariate errors propagate outside model tryCatch wrappers", {
+  d_par <- generate_be_parallel(n_per_arm = 6L, seed = 20260927)
+  ds_par <- PKNCA:::.be_prepare_model_data(
+    be_dataset(d_par, "treatment", "R", "auclast")$data
+  )
+  d_rep <- be_replicate_long(
+    generate_be_replicate(12, 5, "full"), "auclast"
+  )
+  ds_rep <- PKNCA:::.be_prepare_model_data(
+    be_dataset(d_rep, "treatment", "R", "auclast")$data
+  )
+
+  # A defect in formula building must not be wrapped as a model-fit failure.
+  local({
+    local_mocked_bindings(.be_covariate_terms = be_mock_covariate_terms_bug)
+    err_anova <- expect_error(
+      PKNCA:::.be_anova_fit(ds_par),
+      regexp = "formula builder defect",
+      fixed = TRUE
+    )
+    expect_false(inherits(err_anova, "pknca_error_be_model_failed"))
+  })
+
+  local({
+    local_mocked_bindings(.be_model_formula = be_mock_model_formula_bug)
+    err_lm <- expect_error(
+      PKNCA:::be_fit_model_anova(ds_par),
+      regexp = "formula builder defect",
+      fixed = TRUE
+    )
+    expect_false(inherits(err_lm, "pknca_error_be_model_failed"))
+
+    err_nlme <- expect_error(
+      PKNCA:::be_fit_model_nlme(ds_rep),
+      regexp = "formula builder defect",
+      fixed = TRUE
+    )
+    expect_false(inherits(err_nlme, "pknca_error_be_model_failed"))
+
+    err_gls <- expect_error(
+      PKNCA:::be_fit_model_gls(ds_par),
+      regexp = "formula builder defect",
+      fixed = TRUE
+    )
+    expect_false(inherits(err_gls, "pknca_error_be_model_failed"))
+
+    if (requireNamespace("lme4", quietly = TRUE) &&
+        requireNamespace("lmerTest", quietly = TRUE)) {
+      err_lmer <- expect_error(
+        PKNCA:::be_fit_model_lmer(ds_rep),
+        regexp = "formula builder defect",
+        fixed = TRUE
+      )
+      expect_false(inherits(err_lmer, "pknca_error_be_model_failed"))
+    }
+  })
+
+  # Classed covariate-estimability errors propagate unchanged without being
+  # wrapped in pknca_error_be_model_failed.
+  d_cov_alias <- data.frame(
+    subject = 1:10,
+    period = 1L,
+    treatment = rep(c("R", "T"), each = 5L),
+    GROUP = rep(c("A", "B"), each = 5L),
+    PPTESTCD = "auclast",
+    PPORRES = c(95, 102, 98, 105, 100, 108, 112, 104, 115, 110),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  ds_cov_alias <- PKNCA:::.be_prepare_model_data(
+    be_dataset(
+      d_cov_alias, "treatment", "R", "auclast", covariates = "GROUP"
+    )$data
+  )
+  for (fn in list(
+    PKNCA:::.be_anova_fit,
+    PKNCA:::be_fit_model_anova,
+    PKNCA:::be_fit_model_gls
+  )) {
+    err_cov <- expect_error(
+      fn(ds_cov_alias),
+      class = "pknca_error_be_covariate_aliased"
+    )
+    expect_s3_class(err_cov, "pknca_error_be_not_estimable")
+    expect_false(inherits(err_cov, "pknca_error_be_model_failed"))
+  }
+
+  d_rep_cov <- d_rep
+  d_rep_cov$GROUP <- ifelse(d_rep_cov$treatment == "R", "A", "B")
+  ds_rep_cov <- PKNCA:::.be_prepare_model_data(
+    be_dataset(
+      d_rep_cov, "treatment", "R", "auclast", covariates = "GROUP"
+    )$data
+  )
+  err_nlme_cov <- expect_error(
+    PKNCA:::be_fit_model_nlme(ds_rep_cov),
+    class = "pknca_error_be_covariate_aliased"
+  )
+  expect_s3_class(err_nlme_cov, "pknca_error_be_not_estimable")
+  expect_false(inherits(err_nlme_cov, "pknca_error_be_model_failed"))
+  if (requireNamespace("lme4", quietly = TRUE) &&
+      requireNamespace("lmerTest", quietly = TRUE)) {
+    err_lmer_cov <- expect_error(
+      PKNCA:::be_fit_model_lmer(ds_rep_cov),
+      class = "pknca_error_be_covariate_aliased"
+    )
+    expect_s3_class(err_lmer_cov, "pknca_error_be_not_estimable")
+    expect_false(inherits(err_lmer_cov, "pknca_error_be_model_failed"))
+  }
 })

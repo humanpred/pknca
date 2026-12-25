@@ -2377,6 +2377,16 @@ analysis that relied on the generated intervals:
   `pknca_error_be_not_estimable`, `be_compare()` re-signals that data error
   instead of stopping with `pknca_error_be_no_frameworks`.
 
+* With `model_type = "isc"`, an R error from `stats::optim()` or starting-value
+  setup in the FDA mixed-model fit is now caught as
+  `pknca_error_be_fda_model_failed` (inheriting `pknca_error_be_fda_model`) and
+  deferred instead of stopping the fit with a raw error: when the first
+  starting value (`rho = 0.9`) errors, the second starting value (`rho = 0`) is
+  tried; if optimization still fails, assessments that do not need the unscaled
+  FDA ratio (high-variability FDA RSABE and `descriptive`) still report, while
+  FDA decisions needing the unscaled ratio (low-variability FDA RSABE, NTID,
+  and HVNTID) stop with `pknca_error_be_fda_model_unavailable`.
+
 * `be_assess()`, `be_fit_models()`, `be_extract_param()`, and `be_compare()`
   with the default `"lmer"` mixed model now stop with
   `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and

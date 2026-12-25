@@ -2165,27 +2165,22 @@ print.be_within_var <- function(x, ...) {
     } else {
       c(".subject", ".trt")
     }
-  fit <- tryCatch(
-    {
-      covariate_terms <- .be_covariate_terms(w)
-      if (length(covariate_terms) > 0) {
-        # A covariate estimable across all arms can be aliased within one pair;
-        # lm() would then drop it for that test level only.  A subject-level
-        # covariate is absorbed by the subject fixed effect, which still adjusts
-        # for it, so the check leaves `.subject` out.
-        .be_check_covariates_estimable(
-          w, c(setdiff(design_terms, ".subject"), covariate_terms),
-          context = context
-        )
-      }
-      fit_formula <- stats::reformulate(
-        c(design_terms, covariate_terms),
-        response = ".logval"
-      )
-      stats::lm(fit_formula, data = w)
-    },
-    error = identity
+  covariate_terms <- .be_covariate_terms(w)
+  if (length(covariate_terms) > 0) {
+    # A covariate estimable across all arms can be aliased within one pair;
+    # lm() would then drop it for that test level only.  A subject-level
+    # covariate is absorbed by the subject fixed effect, which still adjusts
+    # for it, so the check leaves `.subject` out.
+    .be_check_covariates_estimable(
+      w, c(setdiff(design_terms, ".subject"), covariate_terms),
+      context = context
+    )
+  }
+  fit_formula <- stats::reformulate(
+    c(design_terms, covariate_terms),
+    response = ".logval"
   )
+  fit <- tryCatch(stats::lm(fit_formula, data = w), error = identity)
   if (inherits(fit, "error")) {
     .be_abort_model_failed(
       fit, w,
@@ -3089,8 +3084,9 @@ be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
       class = "pknca_error_be_missing_lme4"
     )
   }
+  fit_formula <- .be_model_formula(ds_ep, random = TRUE)
   model <- tryCatch(
-    lmerTest::lmer(.be_model_formula(ds_ep, random = TRUE), data = ds_ep),
+    lmerTest::lmer(fit_formula, data = ds_ep),
     error = identity
   )
   if (inherits(model, "error")) {
@@ -3138,8 +3134,9 @@ be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
 
 # Internal fitter dispatched by be_fit_model_single().
 be_fit_model_anova <- function(ds_ep, scaling = TRUE) {
+  fit_formula <- .be_model_formula(ds_ep, random = FALSE)
   model <- tryCatch(
-    stats::lm(.be_model_formula(ds_ep, random = FALSE), data = ds_ep),
+    stats::lm(fit_formula, data = ds_ep),
     error = identity
   )
   if (inherits(model, "error")) {
@@ -3183,21 +3180,17 @@ be_fit_model_nlme <- function(ds_ep, scaling = TRUE) {
       class = "pknca_error_be_nlme_multiple_test"
     )
   }
-  model <- tryCatch(
-    {
-      fixed <- .be_model_formula(ds_ep, random = FALSE)
-      eval(bquote(
-        nlme::lme(
-          .(fixed),
-          random = ~ 1 | .subject,
-          weights = nlme::varIdent(form = ~ 1 | .trt),
-          data = ds_ep,
-          control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
-        )
-      ))
-    },
-    error = identity
+  fixed <- .be_model_formula(ds_ep, random = FALSE)
+  fit_call <- bquote(
+    nlme::lme(
+      .(fixed),
+      random = ~ 1 | .subject,
+      weights = nlme::varIdent(form = ~ 1 | .trt),
+      data = ds_ep,
+      control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+    )
   )
+  model <- tryCatch(eval(fit_call, envir = environment()), error = identity)
   if (inherits(model, "error")) {
     .be_abort_model_failed(
       model, ds_ep,
@@ -3227,19 +3220,15 @@ be_fit_model_gls <- function(ds_ep) {
       class = c("pknca_error_be_contrast_no_df", "pknca_error_be_no_df", "pknca_error_be_not_estimable")
     )
   }
-  model <- tryCatch(
-    {
-      fixed <- .be_model_formula(ds_ep, random = FALSE)
-      eval(bquote(
-        nlme::gls(
-          .(fixed),
-          weights = nlme::varIdent(form = ~ 1 | .trt),
-          data = ds_ep
-        )
-      ))
-    },
-    error = identity
+  fixed <- .be_model_formula(ds_ep, random = FALSE)
+  fit_call <- bquote(
+    nlme::gls(
+      .(fixed),
+      weights = nlme::varIdent(form = ~ 1 | .trt),
+      data = ds_ep
+    )
   )
+  model <- tryCatch(eval(fit_call, envir = environment()), error = identity)
   if (inherits(model, "error")) {
     .be_abort_model_failed(
       model, ds_ep,
