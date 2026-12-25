@@ -473,8 +473,16 @@ test_that("FDA fit failures defer in be_assess(model_type = 'isc') and optimizat
   )
   expect_identical(res_hi_deg_desc$endpoint, "auclast")
   expect_identical(res_hi_deg_desc$test, "T")
-  expect_true(is.finite(res_hi_deg_desc$gm_reference))
-  expect_true(is.finite(res_hi_deg_desc$gm_test))
+  expect_equal(
+    res_hi_deg_desc$gm_reference,
+    exp(mean(log(hi_deg$PPORRES[hi_deg$treatment == "R"]))),
+    tolerance = 1e-6
+  )
+  expect_equal(
+    res_hi_deg_desc$gm_test,
+    exp(mean(log(hi_deg$PPORRES[hi_deg$treatment == "T"]))),
+    tolerance = 1e-6
+  )
   expect_true(is.na(res_hi_deg_desc$gmr_percent))
 
   err_lo_deg_fda <- expect_error(
@@ -542,8 +550,16 @@ test_that("FDA fit failures defer in be_assess(model_type = 'isc') and optimizat
     )
     expect_identical(res_desc$endpoint, "auclast")
     expect_identical(res_desc$test, "T")
-    expect_true(is.finite(res_desc$gm_reference))
-    expect_true(is.finite(res_desc$gm_test))
+    expect_equal(
+      res_desc$gm_reference,
+      exp(mean(log(hi$PPORRES[hi$treatment == "R"]))),
+      tolerance = 1e-6
+    )
+    expect_equal(
+      res_desc$gm_test,
+      exp(mean(log(hi$PPORRES[hi$treatment == "T"]))),
+      tolerance = 1e-6
+    )
     expect_true(is.na(res_desc$gmr_percent))
 
     err_lo_fda <- expect_error(

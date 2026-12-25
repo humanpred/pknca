@@ -2408,29 +2408,18 @@ be_dataset.default <- function(object, reference_col, reference_value,
   if (length(bad_cov) > 0L) {
     has_not_finite <- any(cov_issue == "not_finite")
     has_missing <- any(cov_issue == "missing")
-    if (has_not_finite && has_missing) {
-      rlang::abort(
-        sprintf(
-          paste(
-            "Covariate(s) %s have missing values or values that are not",
-            "finite in rows that would be analyzed."
-          ),
-          paste(bad_cov, collapse = ", ")
-        ),
-        class = c(
-          "pknca_error_be_covariate_not_finite",
-          "pknca_error_be_covariate_missing"
-        )
-      )
-    }
     if (has_not_finite) {
+      issue_desc <-
+        if (has_missing) {
+          "missing values or values that are not finite"
+        } else {
+          "values that are not finite"
+        }
       rlang::abort(
         sprintf(
-          paste(
-            "Covariate(s) %s have values that are not finite in rows that",
-            "would be analyzed."
-          ),
-          paste(bad_cov, collapse = ", ")
+          "Covariate(s) %s have %s in rows that would be analyzed.",
+          paste(bad_cov, collapse = ", "),
+          issue_desc
         ),
         class = c(
           "pknca_error_be_covariate_not_finite",
@@ -2538,11 +2527,12 @@ be_dataset.default <- function(object, reference_col, reference_value,
   invisible(data)
 }
 
-# Classify a covariate vector in analyzed rows: "not_finite" when a numeric
-# column has a non-finite value (Inf, -Inf, or NaN), "missing" when it has NA,
-# or "ok".
+# Classify a covariate vector in analyzed rows: "not_finite" when a covariate
+# stored as numbers (including Date, POSIXct, and difftime) has a non-finite
+# value (Inf, -Inf, or NaN), "missing" when it has NA, or "ok".
 .be_covariate_issue <- function(x) {
-  if (is.numeric(x) && any(is.infinite(x) | is.nan(x))) {
+  xx <- unclass(x)
+  if (is.numeric(xx) && any(is.infinite(xx) | is.nan(xx))) {
     "not_finite"
   } else if (anyNA(x)) {
     "missing"

@@ -626,6 +626,45 @@ test_that("be_dataset validates covariates", {
     expect_false(inherits(err_nf, "pknca_error_be_not_estimable"))
   }
 
+  # Non-finite values in numeric-backed S3 covariates (Date, POSIXct, difftime)
+  # stop with pknca_error_be_covariate_not_finite rather than failing in qr().
+  d_date <- generate_be_parallel()
+  d_date$VISIT_DATE <- as.Date("2025-01-01") + seq_len(nrow(d_date))
+  d_date$VISIT_DATE[3] <- as.Date(Inf, origin = "1970-01-01")
+  err_date <- expect_error(
+    be_dataset(d_date, "treatment", "R", "auclast", covariates = "VISIT_DATE"),
+    regexp = "^Covariate\\(s\\) VISIT_DATE have values that are not finite in rows that would be analyzed\\.$",
+    class = "pknca_error_be_covariate_not_finite"
+  )
+  expect_s3_class(err_date, "pknca_error_be_covariate_missing")
+  expect_false(inherits(err_date, "pknca_error_be_not_estimable"))
+
+  d_dt <- generate_be_parallel()
+  d_dt$ELAPSED <- as.difftime(seq_len(nrow(d_dt)), units = "hours")
+  d_dt$ELAPSED[3] <- as.difftime(Inf, units = "hours")
+  err_dt <- expect_error(
+    be_dataset(d_dt, "treatment", "R", "auclast", covariates = "ELAPSED"),
+    regexp = "^Covariate\\(s\\) ELAPSED have values that are not finite in rows that would be analyzed\\.$",
+    class = "pknca_error_be_covariate_not_finite"
+  )
+  expect_s3_class(err_dt, "pknca_error_be_covariate_missing")
+  expect_false(inherits(err_dt, "pknca_error_be_not_estimable"))
+
+  # Degenerate and typed inputs to .be_covariate_issue(): empty, single-value,
+  # POSIXct, Date NA, and factor codes.
+  expect_identical(.be_covariate_issue(numeric(0)), "ok")
+  expect_identical(.be_covariate_issue(as.Date(character(0))), "ok")
+  expect_identical(.be_covariate_issue(1), "ok")
+  expect_identical(.be_covariate_issue(NA_real_), "missing")
+  expect_identical(.be_covariate_issue(Inf), "not_finite")
+  expect_identical(.be_covariate_issue(as.Date(c("2025-01-01", NA))), "missing")
+  expect_identical(
+    .be_covariate_issue(as.POSIXct(c(1, -Inf), origin = "1970-01-01", tz = "UTC")),
+    "not_finite"
+  )
+  expect_identical(.be_covariate_issue(factor(c("a", "b"))), "ok")
+  expect_identical(.be_covariate_issue(factor(c("a", NA))), "missing")
+
   # Mixed missing and non-finite covariates report both covariate names.
   d_mix <- generate_be_parallel()
   d_mix$AGE <- seq_len(nrow(d_mix))
