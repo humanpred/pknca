@@ -1786,15 +1786,15 @@ test_that("contrast helpers handle non-default contrasts, aliasing, and degenera
   expect_equal(ctr_sas$estimate, log(1.25), tolerance = 1e-12)
   expect_equal(ctr_sas$variance, 0.005, tolerance = 1e-12)
 
-  # Aliased treatment (single-sequence crossover) warns on period aliasing and
-  # errors with the classed condition under non-default session contrasts.
+  # Aliased treatment (single-sequence crossover) errors with the classed
+  # condition under non-default session contrasts without emitting the
+  # period-aliasing warning.
   d_alias <- d_exact[d_exact$sequence == "01", , drop = FALSE]
-  expect_error(
-    expect_warning(
+  expect_no_warning(
+    expect_error(
       be_assess(d_alias, "treatment", "0", "auclast", model_type = "anova"),
-      class = "pknca_warning_be_trt_aliased_period"
-    ),
-    class = "pknca_error_be_trt_not_estimable"
+      class = "pknca_error_be_trt_not_estimable"
+    )
   )
   w_alias <- data.frame(
     .subject = factor(d_alias$subject),
@@ -3114,24 +3114,26 @@ test_that("be_fit_model_single anova and isc preserve fit$model and degenerate-a
   )
 
   # Single-sequence 2x2 crossover (treatment aliased with period) fits at fit
-  # time with .logval ~ .period + .trt and fails at extraction time.
+  # time with .logval ~ .period + .trt and fails at extraction time without
+  # emitting the period-aliasing warning.
   d_1seq <- be_replicate_long(
     generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
     "auclast"
   )
   d_1seq <- d_1seq[d_1seq$sequence == "TR", , drop = FALSE]
   ds_1seq <- be_dataset(d_1seq, "treatment", "R", "auclast")$data
-  expect_warning(
-    fit_1seq <- be_fit_model_single(ds_1seq, "anova", scaling = FALSE),
-    class = "pknca_warning_be_trt_aliased_period"
+  expect_no_warning(
+    fit_1seq <- be_fit_model_single(ds_1seq, "anova", scaling = FALSE)
   )
   expect_identical(
     attr(stats::terms(fit_1seq$model), "term.labels"),
     c(".period", ".trt")
   )
-  expect_error(
-    be_extract_param(fit_1seq, ds_1seq, alpha = 0.10),
-    class = "pknca_error_be_trt_not_estimable"
+  expect_no_warning(
+    expect_error(
+      be_extract_param(fit_1seq, ds_1seq, alpha = 0.10),
+      class = "pknca_error_be_trt_not_estimable"
+    )
   )
 })
 

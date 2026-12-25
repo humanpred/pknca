@@ -1817,28 +1817,34 @@ print.be_within_var <- function(x, ...) {
   )
 }
 
-# Warn when any treatment contrast in `ds_ep` cannot be separated from the
-# period (and sequence) terms of the design model, so the reported ratio
-# includes any period effect.  Parallel designs (one observation per subject)
-# and single-period designs have no period confounding.
-.be_check_trt_aliased_period <- function(ds_ep, endpoint = "") {
+# Identify treatment contrasts in `ds_ep` that cannot be separated from the
+# period (and sequence) terms of the design model.  Returns NULL when no
+# contrast is aliased (including parallel designs with one observation per
+# subject and single-period designs), or list(aliased, ref_level).
+.be_trt_aliased_period <- function(ds_ep) {
   if (
     nrow(ds_ep) == 0L ||
       nlevels(droplevels(ds_ep$.trt)) < 2L ||
       .be_is_parallel(ds_ep) ||
       nlevels(droplevels(ds_ep$.period)) <= 1L
   ) {
-    return(invisible(FALSE))
+    return(NULL)
   }
   des <- .be_design_trt_contrasts(ds_ep)
   aliased <- names(des$estimable)[!des$estimable]
   if (length(aliased) == 0L) {
-    return(invisible(FALSE))
+    return(NULL)
   }
+  list(aliased = aliased, ref_level = des$ref_level)
+}
+
+# Signal `pknca_warning_be_trt_aliased_period` naming `endpoint` (when
+# non-empty) and the aliased treatment comparison(s) against `ref_level`.
+.be_warn_trt_aliased_period <- function(aliased, ref_level, endpoint = "") {
   pair_str <- sprintf(
     "%s vs '%s'",
     paste(sprintf("'%s'", aliased), collapse = ", "),
-    des$ref_level
+    ref_level
   )
   prefix <-
     if (nzchar(endpoint)) {
@@ -1857,7 +1863,68 @@ print.be_within_var <- function(x, ...) {
     ),
     class = "pknca_warning_be_trt_aliased_period"
   )
+}
+
+# Warn when any treatment contrast in `ds_ep` cannot be separated from the
+# period (and sequence) terms of the design model, so the reported ratio
+# includes any period effect.  Parallel designs (one observation per subject)
+# and single-period designs have no period confounding.
+.be_check_trt_aliased_period <- function(ds_ep, endpoint = "") {
+  info <- .be_trt_aliased_period(ds_ep)
+  if (is.null(info)) {
+    return(invisible(FALSE))
+  }
+  .be_warn_trt_aliased_period(
+    info$aliased, info$ref_level, endpoint = endpoint
+  )
   invisible(TRUE)
+}
+
+# Signal `pknca_warning_be_trt_aliased_period` for each aliasing record in
+# `aliased_period` whose endpoint and test arm(s) have a finite reported ratio
+# in `tbl`.
+.be_signal_aliased_period <- function(tbl, aliased_period) {
+  if (
+    is.null(aliased_period) ||
+      length(aliased_period) == 0L ||
+      nrow(tbl) == 0L
+  ) {
+    return(invisible(NULL))
+  }
+  tbl_ep <- as.character(tbl$endpoint)
+  tbl_test <- as.character(tbl$test)
+  tbl_ok <- is.finite(tbl$gmr_percent)
+  for (entry in aliased_period) {
+    ep <- entry$endpoint
+    if (is.null(ep) || is.na(ep)) {
+      ep_rows <- tbl_test %in% entry$aliased & tbl_ok
+      if (!any(ep_rows)) {
+        next
+      }
+      for (e_i in unique(tbl_ep[ep_rows])) {
+        mask <-
+          if (is.na(e_i)) {
+            is.na(tbl_ep) & tbl_ok
+          } else {
+            !is.na(tbl_ep) & tbl_ep == e_i & tbl_ok
+          }
+        reported <- entry$aliased[entry$aliased %in% tbl_test[mask]]
+        .be_warn_trt_aliased_period(
+          reported, entry$ref_level,
+          endpoint = if (is.na(e_i)) "" else e_i
+        )
+      }
+    } else {
+      mask <- !is.na(tbl_ep) & tbl_ep == ep & tbl_ok
+      reported <- entry$aliased[entry$aliased %in% tbl_test[mask]]
+      if (length(reported) > 0L) {
+        .be_warn_trt_aliased_period(
+          reported, entry$ref_level, endpoint = ep
+        )
+      }
+    }
+  }
+  invisible(NULL)
 }
 
 # Extract the log-scale treatment contrast (`test_level` minus
@@ -2749,7 +2816,6 @@ be_fit_model_single <- function(ds_ep,
     ))
   }
   sub_ep <- .be_prepare_model_data(sub_ep)
-  .be_check_trt_aliased_period(sub_ep, endpoint = ep_label)
   fit <-
     switch(
       model_type,
@@ -2766,7 +2832,8 @@ be_fit_model_single <- function(ds_ep,
     fit,
     class = "be_fit",
     units = units,
-    comparison = comparison
+    comparison = comparison,
+    aliased_period = .be_trt_aliased_period(sub_ep)
   )
 }
 
@@ -3045,6 +3112,7 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
   top_units <- .be_endpoint_unit(attr(fit, "units"), ep_label)
   rows <- vector("list", length(split_ep$sets))
+  aliased_list <- list()
   for (i in seq_along(split_ep$sets)) {
     tl <- names(split_ep$sets)[i]
     sub_fit <- fit$pairs[[tl]]
@@ -3061,9 +3129,16 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     rows[[i]] <- .be_extract_param_one(
       sub_fit, split_ep$sets[[i]], alpha = alpha, lmer_cache = lmer_cache
     )
+    ap <- attr(sub_fit, "aliased_period")
+    if (!is.null(ap)) {
+      aliased_list[[length(aliased_list) + 1L]] <- ap
+    }
   }
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
+  if (length(aliased_list) > 0L) {
+    attr(out, "aliased_period") <- aliased_list
+  }
   out
 }
 
@@ -3123,6 +3198,10 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   out$sw_ratio_ci_upper <- .be_sw_ratio_ci_upper(out$sw_ratio, out$df_wt, out$df_wr, alpha)
   out$isc_sw_ratio <- .be_sw_ratio(out$isc_swt, out$isc_swr)
   out$isc_sw_ratio_ci_upper <- .be_sw_ratio_ci_upper(out$isc_sw_ratio, out$isc_df_wt, out$isc_df_wr, alpha)
+  ap <- attr(fit, "aliased_period")
+  if (!is.null(ap)) {
+    attr(out, "aliased_period") <- list(ap)
+  }
   out
 }
 
@@ -3362,11 +3441,8 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
 .be_anova_arm_means <- function(fit, ds_ep, reference_value, test_levels,
                                 alpha = 0.10, lmer_cache = NULL) {
   if (!.be_is_parallel(ds_ep)) {
-    # Primary fit already checked period aliasing; avoid repeating the warning
-    # from the auxiliary lmer fit used for arm geometric means.
-    lmer_fit <- withCallingHandlers(
-      .be_lmer_fit_cached(ds_ep, scaling = FALSE, lmer_cache = lmer_cache),
-      pknca_warning_be_trt_aliased_period = rlang::cnd_muffle
+    lmer_fit <- .be_lmer_fit_cached(
+      ds_ep, scaling = FALSE, lmer_cache = lmer_cache
     )
     lmer_part <- .be_lmer_part_cached(
       lmer_fit, ds_ep, alpha, lmer_cache = lmer_cache
@@ -3642,6 +3718,7 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
   if (!reg$decision) {
     out <- out[, setdiff(names(out), c("rule", "limit_lower", "limit_upper", "criterion", "pass")), drop = FALSE]
   }
+  .be_signal_aliased_period(out, attr(params, "aliased_period"))
   out
 }
 
@@ -3844,6 +3921,7 @@ be_fit_models <- function(object, reference_col, reference_value,
   }
 
   params <- list()
+  aliased_period <- list()
   ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   for (ep in ds$endpoints) {
@@ -3866,9 +3944,19 @@ be_fit_models <- function(object, reference_col, reference_value,
       comparison = comparison, lmer_cache = lmer_cache
     )
     p$endpoint <- ep
+    ap <- attr(p, "aliased_period")
+    if (!is.null(ap)) {
+      for (entry in ap) {
+        entry$endpoint <- ep
+        aliased_period[[length(aliased_period) + 1L]] <- entry
+      }
+    }
     params[[length(params) + 1]] <- p
   }
   all_params <- do.call(rbind, params)
+  if (length(aliased_period) > 0L) {
+    attr(all_params, "aliased_period") <- aliased_period
+  }
   row_design <-
     if (
       !user_design &&
