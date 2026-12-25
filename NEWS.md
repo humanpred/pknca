@@ -936,6 +936,14 @@ analysis that relied on the generated intervals:
 
 ## New features
 
+* `be_assess()`, `be_fit_models()`, `be_fit_model_single()`, and `be_compare()`
+  now warn with `pknca_warning_be_trt_aliased_period` (naming the affected
+  endpoint and comparison pair) when a crossover or replicate design does not
+  allow the treatment effect to be separated from period (and sequence)
+  effects, such as a single-sequence crossover, while keeping the computed
+  ratio and confidence interval.  `be_compare()` collapses repeated warnings
+  across frameworks to one per distinct endpoint and pair.
+
 * The excretion-rate parameters use distinct concepts in `pknca_concepts()` and
   `pknca_parameter_table()`: `ermax` has concept `"peak_excretion_rate"`,
   `ertmax` has `"peak_time"`, `ertlst` has `"last_time"` (matching `tmax` and

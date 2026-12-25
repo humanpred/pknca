@@ -1781,6 +1781,85 @@ print.be_within_var <- function(x, ...) {
   all(is.finite(diff_val)) && max(abs(diff_val)) <= tol
 }
 
+# Build the covariate-free fixed-effects design matrix of `ds_ep` (from
+# .be_model_formula()), its full-rank column indices `keep`, each test-arm
+# contrast vector versus the reference, and whether each contrast is estimable
+# separately from the design's period and sequence terms.
+.be_design_trt_contrasts <- function(ds_ep) {
+  ds_nocov <- ds_ep[, !startsWith(names(ds_ep), ".cov_"), drop = FALSE]
+  fixed <- .be_model_formula(ds_nocov, random = FALSE)
+  rhs_terms <- stats::delete.response(stats::terms(fixed))
+  mf <- stats::model.frame(rhs_terms, data = ds_nocov)
+  trms <- stats::terms(mf)
+  X_full <- stats::model.matrix(trms, data = mf)
+  qx <- qr(X_full)
+  keep <- sort(qx$pivot[seq_len(qx$rank)])
+  ref_level <- levels(ds_nocov$.trt)[1L]
+  test_levels <- levels(ds_nocov$.trt)[-1L]
+  cvecs <- stats::setNames(
+    vector("list", length(test_levels)),
+    test_levels
+  )
+  estimable <- stats::setNames(logical(length(test_levels)), test_levels)
+  for (tl in test_levels) {
+    cvec <- .be_trt_contrast_vec(
+      trms, mf, test_level = tl, reference_value = ref_level
+    )
+    cvecs[[tl]] <- cvec
+    estimable[[tl]] <- .be_contrast_estimable(X_full, cvec, keep)
+  }
+  list(
+    X_full = X_full,
+    keep = keep,
+    ref_level = ref_level,
+    cvecs = cvecs,
+    estimable = estimable
+  )
+}
+
+# Warn when any treatment contrast in `ds_ep` cannot be separated from the
+# period (and sequence) terms of the design model, so the reported ratio
+# includes any period effect.  Parallel designs (one observation per subject)
+# and single-period designs have no period confounding.
+.be_check_trt_aliased_period <- function(ds_ep, endpoint = "") {
+  if (
+    nrow(ds_ep) == 0L ||
+      nlevels(droplevels(ds_ep$.trt)) < 2L ||
+      .be_is_parallel(ds_ep) ||
+      nlevels(droplevels(ds_ep$.period)) <= 1L
+  ) {
+    return(invisible(FALSE))
+  }
+  des <- .be_design_trt_contrasts(ds_ep)
+  aliased <- names(des$estimable)[!des$estimable]
+  if (length(aliased) == 0L) {
+    return(invisible(FALSE))
+  }
+  pair_str <- sprintf(
+    "%s vs '%s'",
+    paste(sprintf("'%s'", aliased), collapse = ", "),
+    des$ref_level
+  )
+  prefix <-
+    if (nzchar(endpoint)) {
+      sprintf("Endpoint '%s' (%s)", endpoint, pair_str)
+    } else {
+      sprintf("Treatment comparison (%s)", pair_str)
+    }
+  rlang::warn(
+    sprintf(
+      paste(
+        "%s: treatment cannot be separated from period, so the reported ratio",
+        "includes any period effect (for example, every subject has the same",
+        "sequence)."
+      ),
+      prefix
+    ),
+    class = "pknca_warning_be_trt_aliased_period"
+  )
+  invisible(TRUE)
+}
+
 # Extract the log-scale treatment contrast (`test_level` minus
 # `reference_value`), its variance, standard error, and degrees of freedom
 # from a fitted `lm` model using a contrast vector applied to `coef()` and
@@ -2670,6 +2749,7 @@ be_fit_model_single <- function(ds_ep,
     ))
   }
   sub_ep <- .be_prepare_model_data(sub_ep)
+  .be_check_trt_aliased_period(sub_ep, endpoint = ep_label)
   fit <-
     switch(
       model_type,
@@ -3282,8 +3362,11 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
 .be_anova_arm_means <- function(fit, ds_ep, reference_value, test_levels,
                                 alpha = 0.10, lmer_cache = NULL) {
   if (!.be_is_parallel(ds_ep)) {
-    lmer_fit <- .be_lmer_fit_cached(
-      ds_ep, scaling = FALSE, lmer_cache = lmer_cache
+    # Primary fit already checked period aliasing; avoid repeating the warning
+    # from the auxiliary lmer fit used for arm geometric means.
+    lmer_fit <- withCallingHandlers(
+      .be_lmer_fit_cached(ds_ep, scaling = FALSE, lmer_cache = lmer_cache),
+      pknca_warning_be_trt_aliased_period = rlang::cnd_muffle
     )
     lmer_part <- .be_lmer_part_cached(
       lmer_fit, ds_ep, alpha, lmer_cache = lmer_cache
@@ -4333,6 +4416,13 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' Sparse bootstraps have no joint multi-arm model, so only `"pairwise"` is
 #' supported for `PKNCAresults_sparse_bootstrap`.
 #'
+#' When a crossover or replicate design does not allow the treatment effect to
+#' be separated from the period (and sequence) effects -- for example, when
+#' every subject receives the same sequence -- `be_assess()` keeps returning
+#' its ratio and confidence interval and signals a warning of class
+#' `pknca_warning_be_trt_aliased_period` naming the affected endpoint and
+#' comparison, noting that the reported ratio includes any period effect.
+#'
 #' For the results of a sparse bootstrap (Shen and Machado 2017; see
 #' [sparse_bootstrap()]), there is one estimate per treatment, from the sparse
 #' data, rather than one per subject.  The ratio of the test and reference
@@ -4627,7 +4717,8 @@ print.summary_be_assess <- function(x, ...) {
 .be_compare_collapsed_warnings <- c(
   "pknca_warning_be_units_missing",
   "pknca_warning_be_few_replicated_subjects",
-  "pknca_warning_be_nonpositive_dropped"
+  "pknca_warning_be_nonpositive_dropped",
+  "pknca_warning_be_trt_aliased_period"
 )
 
 # Keep a warning whose class matches `classes` in `collector` and muffle it.
