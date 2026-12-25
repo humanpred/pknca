@@ -2356,15 +2356,21 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
-* `be_assess()`, `be_fit_models()`, `be_fit_model_single()`, and
+* `be_assess()`, `be_fit_models()`, `be_extract_param()`, `be_table()`, and
   `be_compare()` with the default `"lmer"` mixed model now stop with
   `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
-  `pknca_error_be_not_estimable`) when the fixed-effects design with a subject
-  effect leaves zero residual degrees of freedom (such as a crossover of two
-  complete subjects and one dropout) or when the model reports non-finite or
-  non-positive contrast degrees of freedom, matching the `"anova"`, `"isc"`,
-  and `"nlme"` paths instead of returning an unidentifiable confidence
-  interval.
+  `pknca_error_be_not_estimable`) when the mixed model's Satterthwaite
+  contrast degrees of freedom are below 1 or not finite (with non-finite
+  degrees of freedom reporting that the model gives no finite degrees of
+  freedom).  When the fixed-effects design with a subject effect leaves zero
+  residual degrees of freedom while the mixed model's contrast degrees of
+  freedom are at least 1, the computed ratio and confidence interval are
+  returned with `pknca_warning_be_no_within_df` (collapsed across frameworks
+  in `be_compare()`) noting that the within-subject variance cannot be
+  estimated and the interval rests on between-subject information.  `emmeans`
+  contrast calculations also pass `lmerTest.limit` and `pbkrtest.limit` for
+  the dataset size so studies with more than 3000 observations compute finite
+  Satterthwaite degrees of freedom instead of falling back to `Inf`.
 
 * `assert_intervals()`, `set_intervals()`, `PKNCAdata()`, and
   `check.interval.specification()` now compare `difftime` interval `start` and
