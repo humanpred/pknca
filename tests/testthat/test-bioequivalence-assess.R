@@ -346,17 +346,23 @@ test_that(".be_isc errors when it cannot be estimated", {
   part_seq <- work
   part_seq$.sequence[part_seq$.subject == "3"] <- NA
   expect_error(.be_isc(part_seq, "R", "T"), class = "pknca_error_be_isc_sequence_missing")
+  expect_error(.be_isc(part_seq, "R", "T"), class = "pknca_error_be_not_estimable")
   expect_identical(.be_isc_or_na(part_seq, "R", "T"), .be_isc_na())
   # One subject per sequence leaves no degrees of freedom.
   expect_error(
     .be_isc(work[work$.subject %in% c("1", "2"), ], "R", "T"),
     class = "pknca_error_be_isc_insufficient"
   )
+  expect_error(
+    .be_isc(work[work$.subject %in% c("1", "2"), ], "R", "T"),
+    class = "pknca_error_be_not_estimable"
+  )
   # Subject 3 is in sequence TRTR; one of its rows says RTRT.
   mixed <- work
   mixed$.sequence <- as.character(mixed$.sequence)
   mixed$.sequence[which(mixed$.subject == "3")[1]] <- "RTRT"
   expect_error(.be_isc(mixed, "R", "T"), class = "pknca_error_be_isc_sequence_inconsistent")
+  expect_error(.be_isc(mixed, "R", "T"), class = "pknca_error_be_not_estimable")
   expect_identical(.be_isc_or_na(mixed, "R", "T"), .be_isc_na())
   # be_assess() rejects a missing sequence in be_dataset(), before any model
   # could drop the row, for every regulator.
@@ -3429,6 +3435,13 @@ test_that(".be_anova_fit handles crossover covariates through the non-reuse path
       regulator = "ABE", model_type = "anova", covariates = "SEQ_COPY"
     ),
     class = "pknca_error_be_covariate_aliased"
+  )
+  expect_error(
+    be_assess(
+      d_seq, "treatment", "R", "auclast",
+      regulator = "ABE", model_type = "anova", covariates = "SEQ_COPY"
+    ),
+    class = "pknca_error_be_not_estimable"
   )
 
   # Degenerate inputs to .be_anova_fit().

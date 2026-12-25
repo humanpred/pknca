@@ -144,7 +144,14 @@ fda_negative_information <- function(fit, d, M) {
   -diag(length(M))
 }
 fda_failing_mixed <- function(ds_ep) {
-  rlang::abort("mocked failure", class = c("pknca_error_be_fda_model_convergence", "pknca_error_be_fda_model"))
+  rlang::abort(
+    "mocked failure",
+    class = c(
+      "pknca_error_be_fda_model_convergence",
+      "pknca_error_be_fda_model",
+      "pknca_error_be_not_estimable"
+    )
+  )
 }
 
 # An estimate for the decision functions with the given ratio and interval (%).
@@ -266,6 +273,7 @@ test_that("the FDA mixed model handles several test formulations and rejects an 
   fixed_order <- generate_be_replicate(24, 20240501, "2x2")
   fixed_order <- fixed_order[fixed_order$sequence == "TR", ]
   expect_error(.be_fda_mixed(fda_work(fixed_order)), class = "pknca_error_be_fda_model_aliased")
+  expect_error(.be_fda_mixed(fda_work(fixed_order)), class = "pknca_error_be_not_estimable")
 })
 
 test_that("the FDA mixed model stops on degenerate input and failed fits", {
@@ -275,25 +283,33 @@ test_that("the FDA mixed model stops on degenerate input and failed fits", {
     .be_fda_mixed(fda_work(generate_be_replicate(2, 5, "full"))),
     class = "pknca_error_be_fda_model_insufficient"
   )
+  expect_error(
+    .be_fda_mixed(fda_work(generate_be_replicate(2, 5, "full"))),
+    class = "pknca_error_be_not_estimable"
+  )
   # Identical test replicates within each subject: the test within-subject
   # variance is zero and the likelihood has no maximum.
   full <- generate_be_replicate(16, 5, "full", cv_wr = 0.1, cv_wt = 0.3)
   is_t <- full$treatment == "T"
   full$PK[is_t] <- exp(stats::ave(log(full$PK[is_t]), full$subject[is_t]))
   expect_error(.be_fda_mixed(fda_work(full)), regexp = "formulation\\(s\\) T is zero", class = "pknca_error_be_fda_model_degenerate")
+  expect_error(.be_fda_mixed(fda_work(full)), class = "pknca_error_be_not_estimable")
 
   w <- fda_work(generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40))
   local({
     local_mocked_bindings(.be_fda_objective = fda_flat_objective)
     expect_error(.be_fda_mixed(w), class = "pknca_error_be_fda_model_convergence")
+    expect_error(.be_fda_mixed(w), class = "pknca_error_be_not_estimable")
   })
   local({
     local_mocked_bindings(.be_fda_information = fda_zero_information)
     expect_error(.be_fda_mixed(w), class = "pknca_error_be_fda_model_singular")
+    expect_error(.be_fda_mixed(w), class = "pknca_error_be_not_estimable")
   })
   local({
     local_mocked_bindings(.be_fda_information = fda_negative_information)
     expect_error(.be_fda_mixed(w), class = "pknca_error_be_fda_model_df")
+    expect_error(.be_fda_mixed(w), class = "pknca_error_be_not_estimable")
   })
 })
 
@@ -344,10 +360,18 @@ test_that("an FDA mixed model failure stops only the decisions that need the uns
     regexp = "mocked failure",
     class = "pknca_error_be_fda_model_unavailable"
   )
+  expect_error(
+    suppressWarnings(be_assess(hi, "treatment", "R", "auclast", regulator = "NTID")),
+    class = "pknca_error_be_not_estimable"
+  )
   lo <- be_replicate_long(generate_be_replicate(24, 2024, "full", cv_wr = 0.12, cv_wt = 0.12, gmr = 1.02))
   expect_error(
     suppressWarnings(be_assess(lo, "treatment", "R", "auclast", regulator = "FDA")),
     class = "pknca_error_be_fda_model"
+  )
+  expect_error(
+    suppressWarnings(be_assess(lo, "treatment", "R", "auclast", regulator = "FDA")),
+    class = "pknca_error_be_not_estimable"
   )
 })
 

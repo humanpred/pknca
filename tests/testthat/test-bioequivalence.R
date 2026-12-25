@@ -286,6 +286,19 @@ test_that("a mixed model that lme4 cannot fit is a comparison that cannot be est
     be_assess(d, reference_col = "form", reference_value = "R", endpoints = "auclast", covariates = "ARM"),
     class = "pknca_error_be_covariate_aliased"
   )
+  expect_error(
+    be_assess(d, reference_col = "form", reference_value = "R", endpoints = "auclast", covariates = "ARM"),
+    class = "pknca_error_be_not_estimable"
+  )
+  expect_error(
+    suppressWarnings(
+      be_compare(
+        d, reference_col = "form", reference_value = "R", endpoints = "auclast",
+        regulators = c("ABE", "descriptive"), covariates = "ARM"
+      )
+    ),
+    class = "pknca_error_be_covariate_aliased"
+  )
 })
 
 test_that("be_dataset stops when a subject has more than one sequence", {
@@ -1003,6 +1016,7 @@ test_that("an intra-subject-contrast regulator errors when no subject has both f
   p <- be_extract_param(be_fit_model_single(ds$data, "anova", scaling = FALSE), ds$data)
   p$endpoint <- "auclast"
   expect_error(be_table(p, "FDA"), class = "pknca_error_be_isc_insufficient")
+  expect_error(be_table(p, "FDA"), class = "pknca_error_be_not_estimable")
 })
 
 test_that("be_design counts test replication per test formulation", {
@@ -2141,18 +2155,20 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
     )),
     1L
   )
-  # be_compare() when every regulator fails emits no period-aliasing warning.
+  # be_compare() when every regulator fails re-signals the estimability error
+  # and emits no period-aliasing warning.
   cmp_fail_box <- new.env(parent = emptyenv())
   cmp_fail_box$warnings <- list()
-  expect_error(
+  err_cmp_fail <- expect_error(
     suppressMessages(
       withCallingHandlers(
         be_compare(d_rtrt_lo, "treatment", "R", "cmax", regulators = "FDA"),
         warning = purrr::partial(record_be_warning, box = cmp_fail_box)
       )
     ),
-    class = "pknca_error_be_no_frameworks"
+    class = "pknca_error_be_fda_model_unavailable"
   )
+  expect_s3_class(err_cmp_fail, "pknca_error_be_not_estimable")
   expect_identical(
     sum(vapply(
       cmp_fail_box$warnings, inherits, logical(1),

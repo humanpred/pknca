@@ -1156,14 +1156,22 @@ print.be_within_var <- function(x, ...) {
   if (anyNA(work$.sequence)) {
     rlang::abort(
       "Intra-subject contrasts need the sequence of every subject.",
-      class = c("pknca_error_be_isc_sequence_missing", "pknca_error_be_isc_insufficient")
+      class = c(
+        "pknca_error_be_isc_sequence_missing",
+        "pknca_error_be_isc_insufficient",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   labels <- unique(data.frame(subj = subj, sequence = as.character(work$.sequence)))
   if (anyDuplicated(labels$subj) > 0) {
     rlang::abort(
       "Intra-subject contrasts need a single sequence for each subject.",
-      class = c("pknca_error_be_isc_sequence_inconsistent", "pknca_error_be_isc_insufficient")
+      class = c(
+        "pknca_error_be_isc_sequence_inconsistent",
+        "pknca_error_be_isc_insufficient",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   as.character(tapply(as.character(work$.sequence), subj, `[`, 1))
@@ -1217,7 +1225,10 @@ print.be_within_var <- function(x, ...) {
   if (n - m < 1) {
     rlang::abort(
       "The intra-subject contrast estimate needs complete test and reference data from more subjects than there are sequences.",
-      class = "pknca_error_be_isc_insufficient"
+      class = c(
+        "pknca_error_be_isc_insufficient",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   # The one-way model on sequence: its residual mean square gives the variance
@@ -1434,7 +1445,11 @@ print.be_within_var <- function(x, ...) {
   if (!is.null(unscaled$error) && !is.na(unscaled$error)) {
     rlang::abort(
       paste("The unscaled criterion needs the FDA mixed model, which failed:", unscaled$error),
-      class = c("pknca_error_be_fda_model_unavailable", "pknca_error_be_fda_model")
+      class = c(
+        "pknca_error_be_fda_model_unavailable",
+        "pknca_error_be_fda_model",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   invisible(unscaled)
@@ -2785,7 +2800,10 @@ print.be_dataset <- function(x, ...) {
         if (is.null(context)) "" else paste0(" when ", context),
         ", so the model is not estimable."
       ),
-      class = "pknca_error_be_covariate_aliased"
+      class = c(
+        "pknca_error_be_covariate_aliased",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
 }
@@ -3880,7 +3898,10 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
     if (identical(reg$est_method, "isc") && is.na(est$pe_log)) {
       rlang::abort(
         "The intra-subject contrast estimate needs one known sequence for every subject and complete test and reference data from more subjects than there are sequences.",
-        class = "pknca_error_be_isc_insufficient"
+        class = c(
+          "pknca_error_be_isc_insufficient",
+          "pknca_error_be_not_estimable"
+        )
       )
     }
     dec <- .be_decide(est, wv, reg, alpha, unscaled = model_est, endpoint_rule = rules[[as.character(p$endpoint)]])
@@ -4698,14 +4719,19 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'
 #' When a crossover or replicate design does not allow the treatment effect to
 #' be separated from the period (and sequence) effects -- for example, when
-#' every subject receives the same sequence -- `be_assess()` keeps returning
-#' its ratio and confidence interval and signals a warning of class
+#' every subject receives the same sequence -- the default `"lmer"` model (and
+#' `"isc"` when an FDA `"RSABE"` decision uses the intra-subject contrasts
+#' rather than the unscaled FDA mixed model) keeps returning its ratio and
+#' confidence interval and signals a warning of class
 #' `pknca_warning_be_trt_aliased_period` naming the affected endpoint and
 #' comparison, noting that the reported ratio includes any period effect.  When
-#' the fixed-effects model (`"anova"` or `"isc"`) cannot estimate a treatment
-#' contrast -- for example, because treatment is aliased with subject or period
-#' -- `be_assess()` stops with `pknca_error_be_trt_not_estimable` (inheriting
-#' from `pknca_error_be_not_estimable`).
+#' the fixed-effects contrast (`"anova"`, or `"isc"` on a non-replicate design
+#' where no formulation is replicated) cannot estimate a treatment contrast --
+#' for example, because treatment is aliased with subject or period --
+#' `be_assess()` stops with `pknca_error_be_trt_not_estimable` (on a replicate
+#' design, `"isc"` instead attempts the FDA mixed model, which fails for an
+#' aliased treatment so decisions needing the unscaled criterion stop with
+#' `pknca_error_be_fda_model_unavailable`).
 #'
 #' When a comparison has no usable contrast degrees of freedom -- Satterthwaite
 #' contrast degrees of freedom below 1 or not finite for the default `"lmer"`
@@ -4723,6 +4749,20 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' within-subject degrees of freedom, it stops with
 #' `pknca_error_be_within_var_no_df` (also inheriting `pknca_error_be_no_df`
 #' and `pknca_error_be_not_estimable`).
+#'
+#' Errors indicating that the data cannot support the requested estimate all
+#' inherit from `pknca_error_be_not_estimable`:
+#' `pknca_error_be_reference_unusable`, `pknca_error_be_no_test_levels`,
+#' `pknca_error_be_too_few_subjects`, `pknca_error_be_single_treatment`,
+#' `pknca_error_be_endpoint_not_repeated`, `pknca_error_be_covariate_aliased`,
+#' `pknca_error_be_lmer_failed`, `pknca_error_be_trt_not_estimable`,
+#' `pknca_error_be_no_df` (`pknca_error_be_contrast_no_df` and
+#' `pknca_error_be_within_var_no_df`), `pknca_error_be_estimate_not_finite`,
+#' `pknca_error_be_isc_insufficient` (including
+#' `pknca_error_be_isc_sequence_missing` and
+#' `pknca_error_be_isc_sequence_inconsistent`), `pknca_error_be_fda_model`
+#' (including `pknca_error_be_fda_model_unavailable` and the FDA mixed-model
+#' fit failures), and `pknca_error_be_bootstrap_too_few_replicates`.
 #'
 #' For the results of a sparse bootstrap (Shen and Machado 2017; see
 #' [sparse_bootstrap()]), there is one estimate per treatment, from the sparse

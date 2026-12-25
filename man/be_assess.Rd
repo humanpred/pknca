@@ -276,14 +276,19 @@ supported for \code{PKNCAresults_sparse_bootstrap}.
 
 When a crossover or replicate design does not allow the treatment effect to
 be separated from the period (and sequence) effects -- for example, when
-every subject receives the same sequence -- \code{be_assess()} keeps returning
-its ratio and confidence interval and signals a warning of class
+every subject receives the same sequence -- the default \code{"lmer"} model (and
+\code{"isc"} when an FDA \code{"RSABE"} decision uses the intra-subject contrasts
+rather than the unscaled FDA mixed model) keeps returning its ratio and
+confidence interval and signals a warning of class
 \code{pknca_warning_be_trt_aliased_period} naming the affected endpoint and
 comparison, noting that the reported ratio includes any period effect.  When
-the fixed-effects model (\code{"anova"} or \code{"isc"}) cannot estimate a treatment
-contrast -- for example, because treatment is aliased with subject or period
--- \code{be_assess()} stops with \code{pknca_error_be_trt_not_estimable} (inheriting
-from \code{pknca_error_be_not_estimable}).
+the fixed-effects contrast (\code{"anova"}, or \code{"isc"} on a non-replicate design
+where no formulation is replicated) cannot estimate a treatment contrast --
+for example, because treatment is aliased with subject or period --
+\code{be_assess()} stops with \code{pknca_error_be_trt_not_estimable} (on a replicate
+design, \code{"isc"} instead attempts the FDA mixed model, which fails for an
+aliased treatment so decisions needing the unscaled criterion stop with
+\code{pknca_error_be_fda_model_unavailable}).
 
 When a comparison has no usable contrast degrees of freedom -- Satterthwaite
 contrast degrees of freedom below 1 or not finite for the default \code{"lmer"}
@@ -301,6 +306,20 @@ formulation needed by a reference-scaled decision has zero residual
 within-subject degrees of freedom, it stops with
 \code{pknca_error_be_within_var_no_df} (also inheriting \code{pknca_error_be_no_df}
 and \code{pknca_error_be_not_estimable}).
+
+Errors indicating that the data cannot support the requested estimate all
+inherit from \code{pknca_error_be_not_estimable}:
+\code{pknca_error_be_reference_unusable}, \code{pknca_error_be_no_test_levels},
+\code{pknca_error_be_too_few_subjects}, \code{pknca_error_be_single_treatment},
+\code{pknca_error_be_endpoint_not_repeated}, \code{pknca_error_be_covariate_aliased},
+\code{pknca_error_be_lmer_failed}, \code{pknca_error_be_trt_not_estimable},
+\code{pknca_error_be_no_df} (\code{pknca_error_be_contrast_no_df} and
+\code{pknca_error_be_within_var_no_df}), \code{pknca_error_be_estimate_not_finite},
+\code{pknca_error_be_isc_insufficient} (including
+\code{pknca_error_be_isc_sequence_missing} and
+\code{pknca_error_be_isc_sequence_inconsistent}), \code{pknca_error_be_fda_model}
+(including \code{pknca_error_be_fda_model_unavailable} and the FDA mixed-model
+fit failures), and \code{pknca_error_be_bootstrap_too_few_replicates}.
 
 For the results of a sparse bootstrap (Shen and Machado 2017; see
 \code{\link[=sparse_bootstrap]{sparse_bootstrap()}}), there is one estimate per treatment, from the sparse
