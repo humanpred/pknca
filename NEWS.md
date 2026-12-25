@@ -2358,7 +2358,10 @@ analysis that relied on the generated intervals:
 
 * `pknca_error_be_trt_not_estimable` now always inherits from
   `pknca_error_be_not_estimable`, so one class catches every estimability
-  failure.
+  failure.  When every requested framework of `be_compare()` fails because a
+  treatment contrast is not estimable, `be_compare()` now re-signals that
+  `pknca_error_be_trt_not_estimable` error instead of stopping with
+  `pknca_error_be_no_frameworks`.
 
 * `be_assess()`, `be_fit_models()`, `be_extract_param()`, and `be_compare()`
   with the default `"lmer"` mixed model now stop with
