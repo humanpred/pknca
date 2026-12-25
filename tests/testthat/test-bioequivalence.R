@@ -2162,40 +2162,34 @@ test_that("parallel designs never signal pknca_warning_be_trt_aliased_period", {
   )
 })
 
-test_that(".be_check_trt_aliased_period handles degenerate inputs cleanly", {
+test_that(".be_trt_aliased_period handles degenerate inputs cleanly", {
   d_1seq <- make_be_1seq_2x2()
   ds <- be_dataset(d_1seq, "treatment", "R", "auclast")$data
 
   # Empty data frame
   expect_no_warning(
-    expect_false(PKNCA:::.be_check_trt_aliased_period(ds[0L, ], "auclast"))
+    expect_null(PKNCA:::.be_trt_aliased_period(ds[0L, ]))
   )
   # Single row
   expect_no_warning(
-    expect_false(PKNCA:::.be_check_trt_aliased_period(ds[1L, ], "auclast"))
+    expect_null(PKNCA:::.be_trt_aliased_period(ds[1L, ]))
   )
   # Single treatment
   expect_no_warning(
-    expect_false(
-      PKNCA:::.be_check_trt_aliased_period(ds[ds$.trt == "R", ], "auclast")
-    )
+    expect_null(PKNCA:::.be_trt_aliased_period(ds[ds$.trt == "R", ]))
   )
   # All-NA period
   ds_naper <- ds
   ds_naper$.period <- factor(rep(NA_character_, nrow(ds_naper)))
   expect_no_warning(
-    expect_false(PKNCA:::.be_check_trt_aliased_period(ds_naper, "auclast"))
+    expect_null(PKNCA:::.be_trt_aliased_period(ds_naper))
   )
-  # Empty endpoint label uses fallback prefix
-  expect_warning(
-    expect_true(
-      PKNCA:::.be_check_trt_aliased_period(
-        PKNCA:::.be_prepare_model_data(ds), endpoint = ""
-      )
-    ),
-    regexp = "Treatment comparison ('T' vs 'R')",
-    fixed = TRUE,
-    class = "pknca_warning_be_trt_aliased_period"
+  # Aliased one-sequence design returns aliased arm(s) and reference level
+  expect_no_warning(
+    expect_equal(
+      PKNCA:::.be_trt_aliased_period(PKNCA:::.be_prepare_model_data(ds)),
+      list(aliased = "T", ref_level = "R")
+    )
   )
 
   # Direct 3-stage pipeline warns only at be_table() when a ratio is reported.

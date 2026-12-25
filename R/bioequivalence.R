@@ -1865,21 +1865,6 @@ print.be_within_var <- function(x, ...) {
   )
 }
 
-# Warn when any treatment contrast in `ds_ep` cannot be separated from the
-# period (and sequence) terms of the design model, so the reported ratio
-# includes any period effect.  Parallel designs (one observation per subject)
-# and single-period designs have no period confounding.
-.be_check_trt_aliased_period <- function(ds_ep, endpoint = "") {
-  info <- .be_trt_aliased_period(ds_ep)
-  if (is.null(info)) {
-    return(invisible(FALSE))
-  }
-  .be_warn_trt_aliased_period(
-    info$aliased, info$ref_level, endpoint = endpoint
-  )
-  invisible(TRUE)
-}
-
 # Signal `pknca_warning_be_trt_aliased_period` for each aliasing record in
 # `aliased_period` whose endpoint and test arm(s) have a finite reported ratio
 # in `tbl`.
