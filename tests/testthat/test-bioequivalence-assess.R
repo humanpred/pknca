@@ -1796,6 +1796,12 @@ test_that("contrast helpers handle non-default contrasts, aliasing, and degenera
       class = "pknca_error_be_trt_not_estimable"
     )
   )
+  expect_no_warning(
+    expect_error(
+      be_assess(d_alias, "treatment", "0", "auclast", model_type = "anova"),
+      class = "pknca_error_be_not_estimable"
+    )
+  )
   w_alias <- data.frame(
     .subject = factor(d_alias$subject),
     .sequence = factor(d_alias$sequence),
@@ -1814,8 +1820,33 @@ test_that("contrast helpers handle non-default contrasts, aliasing, and degenera
     class = "pknca_error_be_trt_not_estimable"
   )
   expect_error(
+    .be_trt_contrast(m_sas, "missing", "0"),
+    class = "pknca_error_be_not_estimable"
+  )
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w, "1", "missing"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w, "1", "missing"),
+    class = "pknca_error_be_not_estimable"
+  )
+  expect_error(
     .be_trt_contrast_vec(stats::terms(m_sas), w[0, , drop = FALSE], "1", "0"),
     class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w[0, , drop = FALSE], "1", "0"),
+    class = "pknca_error_be_not_estimable"
+  )
+  w_no_trt <- w[, setdiff(names(w), ".trt"), drop = FALSE]
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w_no_trt, "1", "0"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w_no_trt, "1", "0"),
+    class = "pknca_error_be_not_estimable"
   )
   expect_true(.be_contrast_estimable(matrix(0, 2, 2), c(0, 0), integer(0)))
   expect_false(.be_contrast_estimable(matrix(0, 2, 2), c(0, 1), integer(0)))
@@ -3112,6 +3143,10 @@ test_that("be_fit_model_single anova and isc preserve fit$model and degenerate-a
     be_extract_param(fit_deg, ds_deg, alpha = 0.10, comparison = "all_arms"),
     class = "pknca_error_be_trt_not_estimable"
   )
+  expect_error(
+    be_extract_param(fit_deg, ds_deg, alpha = 0.10, comparison = "all_arms"),
+    class = "pknca_error_be_not_estimable"
+  )
 
   # Single-sequence 2x2 crossover (treatment aliased with period) fits at fit
   # time with .logval ~ .period + .trt and fails at extraction time without
@@ -3133,6 +3168,12 @@ test_that("be_fit_model_single anova and isc preserve fit$model and degenerate-a
     expect_error(
       be_extract_param(fit_1seq, ds_1seq, alpha = 0.10),
       class = "pknca_error_be_trt_not_estimable"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      be_extract_param(fit_1seq, ds_1seq, alpha = 0.10),
+      class = "pknca_error_be_not_estimable"
     )
   )
 })
@@ -3398,6 +3439,10 @@ test_that(".be_anova_fit handles crossover covariates through the non-reuse path
     class = "pknca_error_be_trt_not_estimable"
   )
   expect_s3_class(err_empty, "pknca_error_be_not_estimable")
+  expect_error(
+    .be_anova_fit(w[0L, , drop = FALSE], reference_value = "R"),
+    class = "pknca_error_be_not_estimable"
+  )
 
   w_na <- w
   w_na$.logval <- NA_real_
@@ -4022,6 +4067,45 @@ test_that("multi-arm degenerate cases behave consistently under pairwise and all
     be_assess(d_const, "treatment", "R", "auclast", covariates = "SITE", comparison = "all_arms"),
     class = "pknca_error_be_covariate_aliased"
   )
+})
+
+test_that("multi-arm crossover with one endpoint missing a test arm succeeds across model types", {
+  skip_if_no_be_mixed()
+  skip_if_not_installed("nlme")
+
+  withr::local_seed(1)
+  d <- expand.grid(
+    subject = 1:9,
+    period = 1:3,
+    PPTESTCD = c("cmax", "auclast")
+  )
+  d$PPTESTCD <- as.character(d$PPTESTCD)
+  d$treatment <- c("R", "T1", "T2")[(d$subject + d$period) %% 3 + 1]
+  d$PPORRES <- exp(stats::rnorm(nrow(d), 3, 0.1))
+  d <- d[!(d$PPTESTCD == "auclast" & d$treatment == "T2"), ]
+
+  for (mt in c("lmer", "anova", "isc", "nlme")) {
+    expect_no_warning(
+      expect_warning(
+        res <- suppressMessages(
+          be_assess(
+            d,
+            reference_col = "treatment",
+            reference_value = "R",
+            endpoints = c("cmax", "auclast"),
+            subject = "subject",
+            model_type = mt
+          )
+        ),
+        class = "pknca_warning_be_units_missing"
+      )
+    )
+    expect_identical(res$endpoint, c("cmax", "cmax", "auclast"), label = mt)
+    expect_identical(res$test, c("T1", "T2", "T1"), label = mt)
+    expect_true(all(is.finite(res$gmr_percent)), label = mt)
+    expect_true(all(is.finite(res$ci_lower)), label = mt)
+    expect_true(all(is.finite(res$ci_upper)), label = mt)
+  }
 })
 
 test_that("direct be_fit_model_single() and be_extract_param() follow comparison on 3-arm data", {

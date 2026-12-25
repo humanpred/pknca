@@ -1747,7 +1747,10 @@ print.be_within_var <- function(x, ...) {
         "Cannot build a treatment contrast vector without a non-empty model",
         "frame containing `.trt`."
       ),
-      class = "pknca_error_be_trt_not_estimable"
+      class = c(
+        "pknca_error_be_trt_not_estimable",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   trt_levels <-
@@ -1765,7 +1768,10 @@ print.be_within_var <- function(x, ...) {
         ),
         test, ref
       ),
-      class = "pknca_error_be_trt_not_estimable"
+      class = c(
+        "pknca_error_be_trt_not_estimable",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   nd <- data[c(1L, 1L), , drop = FALSE]
@@ -2062,7 +2068,10 @@ print.be_within_var <- function(x, ...) {
         ),
         as.character(test_level)
       ),
-      class = "pknca_error_be_trt_not_estimable"
+      class = c(
+        "pknca_error_be_trt_not_estimable",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   c_keep <- cvec[keep]
@@ -4692,7 +4701,11 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' every subject receives the same sequence -- `be_assess()` keeps returning
 #' its ratio and confidence interval and signals a warning of class
 #' `pknca_warning_be_trt_aliased_period` naming the affected endpoint and
-#' comparison, noting that the reported ratio includes any period effect.
+#' comparison, noting that the reported ratio includes any period effect.  When
+#' the fixed-effects model (`"anova"` or `"isc"`) cannot estimate a treatment
+#' contrast -- for example, because treatment is aliased with subject or period
+#' -- `be_assess()` stops with `pknca_error_be_trt_not_estimable` (inheriting
+#' from `pknca_error_be_not_estimable`).
 #'
 #' When a comparison has no usable contrast degrees of freedom -- Satterthwaite
 #' contrast degrees of freedom below 1 or not finite for the default `"lmer"`

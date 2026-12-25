@@ -279,7 +279,11 @@ be separated from the period (and sequence) effects -- for example, when
 every subject receives the same sequence -- \code{be_assess()} keeps returning
 its ratio and confidence interval and signals a warning of class
 \code{pknca_warning_be_trt_aliased_period} naming the affected endpoint and
-comparison, noting that the reported ratio includes any period effect.
+comparison, noting that the reported ratio includes any period effect.  When
+the fixed-effects model (\code{"anova"} or \code{"isc"}) cannot estimate a treatment
+contrast -- for example, because treatment is aliased with subject or period
+-- \code{be_assess()} stops with \code{pknca_error_be_trt_not_estimable} (inheriting
+from \code{pknca_error_be_not_estimable}).
 
 When a comparison has no usable contrast degrees of freedom -- Satterthwaite
 contrast degrees of freedom below 1 or not finite for the default \code{"lmer"}

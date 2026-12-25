@@ -2356,6 +2356,10 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pknca_error_be_trt_not_estimable` now always inherits from
+  `pknca_error_be_not_estimable`, so one class catches every estimability
+  failure.
+
 * `be_assess()`, `be_fit_models()`, `be_extract_param()`, and `be_compare()`
   with the default `"lmer"` mixed model now stop with
   `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and

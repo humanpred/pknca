@@ -636,11 +636,37 @@ test_that("the fixed-effects contrast refuses a treatment nested within subject"
     be_assess(d, "treatment", "R", "auclast", model_type = "anova"),
     class = "pknca_error_be_trt_not_estimable"
   )
+  expect_error(
+    be_assess(d, "treatment", "R", "auclast", model_type = "anova"),
+    class = "pknca_error_be_not_estimable"
+  )
   ds <- be_dataset(d, "treatment", "R", "auclast")
   fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
   expect_error(
     be_extract_param(fit, ds$data, alpha = 0.1),
     class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    be_extract_param(fit, ds$data, alpha = 0.1),
+    class = "pknca_error_be_not_estimable"
+  )
+  expect_error(
+    suppressWarnings(
+      be_compare(
+        d, "treatment", "R", "auclast",
+        regulators = c("ABE", "descriptive"), model_type = "anova"
+      )
+    ),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    suppressWarnings(
+      be_compare(
+        d, "treatment", "R", "auclast",
+        regulators = c("ABE", "descriptive"), model_type = "anova"
+      )
+    ),
+    class = "pknca_error_be_not_estimable"
   )
 })
 
@@ -1875,8 +1901,20 @@ test_that("be_assess warns when treatment is aliased with period and keeps the C
   )
   expect_no_warning(
     expect_error(
+      be_assess(d_1seq, "treatment", "R", "auclast", model_type = "anova"),
+      class = "pknca_error_be_not_estimable"
+    )
+  )
+  expect_no_warning(
+    expect_error(
       be_assess(d_1seq, "treatment", "R", "auclast", model_type = "isc"),
       class = "pknca_error_be_trt_not_estimable"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      be_assess(d_1seq, "treatment", "R", "auclast", model_type = "isc"),
+      class = "pknca_error_be_not_estimable"
     )
   )
   expect_no_warning(
