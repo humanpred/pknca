@@ -281,6 +281,17 @@ its ratio and confidence interval and signals a warning of class
 \code{pknca_warning_be_trt_aliased_period} naming the affected endpoint and
 comparison, noting that the reported ratio includes any period effect.
 
+When a comparison has no usable contrast degrees of freedom -- zero residual
+degrees of freedom in the fixed-effects design (including the fixed-effects
+design with subject for the default \code{"lmer"} mixed model), or non-finite or
+non-positive contrast degrees of freedom reported by the model --
+\code{be_assess()} stops with \code{pknca_error_be_contrast_no_df} (inheriting
+\code{pknca_error_be_no_df} and \code{pknca_error_be_not_estimable}).  When a
+replicated formulation needed by a reference-scaled decision has zero
+residual within-subject degrees of freedom, it stops with
+\code{pknca_error_be_within_var_no_df} (also inheriting \code{pknca_error_be_no_df}
+and \code{pknca_error_be_not_estimable}).
+
 For the results of a sparse bootstrap (Shen and Machado 2017; see
 \code{\link[=sparse_bootstrap]{sparse_bootstrap()}}), there is one estimate per treatment, from the sparse
 data, rather than one per subject.  The ratio of the test and reference

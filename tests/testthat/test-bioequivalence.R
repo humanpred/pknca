@@ -2226,3 +2226,214 @@ test_that(".be_trt_aliased_period handles degenerate inputs cleanly", {
   tbl_na$gmr_percent <- NA_real_
   expect_no_warning(PKNCA:::.be_signal_aliased_period(tbl_na, attr(p_1seq, "aliased_period")))
 })
+
+# Crossover of two complete subjects (RT, TR) and one T-only dropout: five
+# observations for five fixed-effect parameters (intercept, two subject
+# contrasts, period, treatment), leaving zero residual degrees of freedom.
+# With `extra_rt = TRUE`, adds a fourth complete subject (RT), giving 1 df.
+make_be_zero_df_dropout <- function(seed, extra_rt = FALSE) {
+  set.seed(seed)
+  if (extra_rt) {
+    return(data.frame(
+      subject = c(1, 1, 2, 2, 3, 4, 4),
+      period = c(1, 2, 1, 2, 1, 1, 2),
+      treatment = c("R", "T", "T", "R", "T", "R", "T"),
+      PPTESTCD = "auclast",
+      PPORRES = exp(stats::rnorm(7L, 4.6, 0.3)),
+      PPORRESU = "h*ng/mL",
+      stringsAsFactors = FALSE
+    ))
+  }
+  data.frame(
+    subject = c(1, 1, 2, 2, 3),
+    period = c(1, 2, 1, 2, 1),
+    treatment = c("R", "T", "T", "R", "T"),
+    PPTESTCD = "auclast",
+    PPORRES = exp(stats::rnorm(5L, 4.6, 0.3)),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+}
+
+test_that("be_assess default lmer model errors with pknca_error_be_contrast_no_df when residual df is 0", {
+  skip_if_no_be_mixed()
+
+  expected_msg <- paste(
+    "The confidence interval of treatment 'T' versus 'R' cannot be estimated:",
+    "the mixed model gives 0 degrees of freedom (too few observations)."
+  )
+
+  # Seed 4: default model errors with pknca_error_be_contrast_no_df (and
+  # inherits pknca_error_be_no_df and pknca_error_be_not_estimable).
+  d4 <- make_be_zero_df_dropout(4L)
+  err4 <- expect_error(
+    be_assess(d4, "treatment", "R", "auclast"),
+    regexp = expected_msg,
+    fixed = TRUE,
+    class = "pknca_error_be_contrast_no_df"
+  )
+  expect_s3_class(err4, "pknca_error_be_no_df")
+  expect_s3_class(err4, "pknca_error_be_not_estimable")
+
+  # anova, isc, and nlme still error with pknca_error_be_contrast_no_df.
+  for (mt in c("anova", "isc", "nlme")) {
+    expect_error(
+      suppressWarnings(
+        be_assess(d4, "treatment", "R", "auclast", model_type = mt)
+      ),
+      class = "pknca_error_be_contrast_no_df",
+      label = mt
+    )
+  }
+
+  # Seeds 3 and 1 of the same generator error the same way.
+  for (seed in c(3L, 1L)) {
+    d_seed <- make_be_zero_df_dropout(seed)
+    err_seed <- expect_error(
+      suppressWarnings(suppressMessages(
+        be_assess(d_seed, "treatment", "R", "auclast")
+      )),
+      regexp = expected_msg,
+      fixed = TRUE,
+      class = "pknca_error_be_contrast_no_df",
+      label = paste0("seed=", seed)
+    )
+    expect_s3_class(err_seed, "pknca_error_be_no_df")
+    expect_s3_class(err_seed, "pknca_error_be_not_estimable")
+  }
+
+  # be_fit_models(), be_fit_model_single(), descriptive, and be_compare() all
+  # go through the same check.
+  expect_error(
+    be_fit_models(d4, "treatment", "R", "auclast"),
+    class = "pknca_error_be_contrast_no_df"
+  )
+  expect_error(
+    be_assess(d4, "treatment", "R", "auclast", regulator = "descriptive"),
+    class = "pknca_error_be_contrast_no_df"
+  )
+  expect_error(
+    suppressWarnings(
+      be_compare(
+        d4, "treatment", "R", "auclast",
+        regulators = c("ABE", "descriptive")
+      )
+    ),
+    class = "pknca_error_be_contrast_no_df"
+  )
+  ds4 <- be_dataset(d4, "treatment", "R", "auclast")$data
+  expect_error(
+    be_fit_model_single(ds4, model_type = "lmer"),
+    regexp = expected_msg,
+    fixed = TRUE,
+    class = "pknca_error_be_contrast_no_df"
+  )
+
+  # Adding one more complete subject (sequence RT) gives 1 residual df and the
+  # exact finite CI pinned from rf/90.
+  d4_plus <- make_be_zero_df_dropout(4L, extra_rt = TRUE)
+  res4_plus <- be_assess(d4_plus, "treatment", "R", "auclast")
+  expect_s3_class(res4_plus, "be_assess")
+  expect_identical(res4_plus$n, 4L)
+  expect_equal(res4_plus$gm_reference, 109.918325278436, tolerance = 1e-8)
+  expect_equal(res4_plus$gm_test, 104.870552712524, tolerance = 1e-8)
+  expect_equal(res4_plus$gmr_percent, 95.407706082562, tolerance = 1e-8)
+  expect_equal(res4_plus$ci_lower, 28.028901206739, tolerance = 1e-8)
+  expect_equal(res4_plus$ci_upper, 324.758730739967, tolerance = 1e-8)
+  expect_identical(res4_plus$pass, FALSE)
+})
+
+test_that("be_assess lmer zero-df check covers scaled regulators, pairwise multi-arm, and non-finite df", {
+  skip_if_no_be_mixed()
+
+  # Partial replicate with 0 fixed-effects residual df (RRT + RT, 5 rows):
+  # every feasible regulator (ABE, EMA, HC, GCC, FDA, descriptive) errors with
+  # pknca_error_be_contrast_no_df.
+  set.seed(4L)
+  d_rep0 <- data.frame(
+    subject = c(1, 1, 1, 2, 2),
+    period = c(1, 2, 3, 1, 2),
+    treatment = c("R", "R", "T", "R", "T"),
+    PPTESTCD = "cmax",
+    PPORRES = exp(stats::rnorm(5L, 4.6, 0.3)),
+    PPORRESU = "ng/mL",
+    stringsAsFactors = FALSE
+  )
+  for (rg in c("ABE", "EMA", "HC", "GCC", "FDA", "descriptive")) {
+    expect_error(
+      suppressWarnings(suppressMessages(
+        be_assess(d_rep0, "treatment", "R", "cmax", regulator = rg)
+      )),
+      class = "pknca_error_be_contrast_no_df",
+      label = rg
+    )
+  }
+
+  # Pairwise multi-arm study where T1 vs R has 0 residual df while T2 vs R has
+  # positive residual df: default lmer errors on the T1 vs R pair, matching
+  # anova and nlme.
+  set.seed(4L)
+  d_multi <- data.frame(
+    subject = c(1, 1, 2, 2, 3, 1, 2, 3, 4, 4, 5, 5),
+    period = c(1, 2, 1, 2, 1, 3, 3, 2, 1, 2, 1, 2),
+    treatment = c(
+      "R", "T1", "T1", "R", "T1", "T2", "T2", "T2", "R", "T2", "T2", "R"
+    ),
+    PPTESTCD = "auclast",
+    PPORRES = exp(stats::rnorm(12L, 4.6, 0.3)),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  for (mt in c("lmer", "anova", "nlme")) {
+    expect_error(
+      suppressWarnings(suppressMessages(
+        be_assess(
+          d_multi, "treatment", "R", "auclast",
+          model_type = mt, comparison = "pairwise"
+        )
+      )),
+      regexp = "treatment 'T1' versus 'R'",
+      fixed = TRUE,
+      class = "pknca_error_be_contrast_no_df",
+      label = mt
+    )
+  }
+
+  # Non-finite contrast df reported by emmeans for the mixed model (asymptotic
+  # df = Inf) raises pknca_error_be_contrast_no_df instead of failing in
+  # .be_arm_gm_from_emm().
+  d4_plus <- make_be_zero_df_dropout(4L, extra_rt = TRUE)
+  ds4p <- PKNCA:::.be_prepare_model_data(
+    be_dataset(d4_plus, "treatment", "R", "auclast")$data
+  )
+  fit4p <- be_fit_model_single(ds4p, model_type = "lmer")
+  err_inf <- expect_error(
+    PKNCA:::.be_emmeans_part(
+      fit4p$model, "R", "T", 0.10,
+      lmer_df = "asymptotic",
+      ref_var = fit4p$ref_var, test_var = fit4p$test_var,
+      test_vars = fit4p$test_vars, model_desc = "mixed model"
+    ),
+    regexp = "the mixed model gives Inf degrees of freedom",
+    fixed = TRUE,
+    class = "pknca_error_be_contrast_no_df"
+  )
+  expect_s3_class(err_inf, "pknca_error_be_no_df")
+  expect_s3_class(err_inf, "pknca_error_be_not_estimable")
+
+  # Degenerate inputs to .be_check_lmer_residual_df() error cleanly.
+  expect_error(
+    PKNCA:::.be_check_lmer_residual_df(ds4p[0L, ]),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    PKNCA:::.be_check_lmer_residual_df(ds4p[1L, ]),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  ds4p_na <- ds4p
+  ds4p_na$.logval <- NA_real_
+  expect_error(
+    PKNCA:::.be_check_lmer_residual_df(ds4p_na),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+})

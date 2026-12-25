@@ -2731,7 +2731,10 @@ print.be_dataset <- function(x, ...) {
 #'   subjects, or without values for both the reference and a test
 #'   formulation, stops with an error of class `pknca_error_be_not_estimable`
 #'   before any model is fit, as does a mixed model that `lme4::lmer()` cannot
-#'   fit (with the `lme4` error as its parent).
+#'   fit (with the `lme4` error as its parent) or whose fixed-effects design
+#'   with a subject effect leaves zero residual degrees of freedom
+#'   (`pknca_error_be_contrast_no_df`, inheriting `pknca_error_be_no_df` and
+#'   `pknca_error_be_not_estimable`).
 #' @family Bioequivalence
 #' @export
 be_fit_model_single <- function(ds_ep,
@@ -2906,7 +2909,28 @@ be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
   if (inherits(model, "error")) {
     .be_abort_lmer_failed(model, ds_ep)
   }
+  .be_check_lmer_residual_df(ds_ep)
   c(list(model = model), .be_fit_within(ds_ep, scaling))
+}
+
+# Check that the fixed-effects design with a subject effect leaves positive
+# residual degrees of freedom for every treatment contrast, using the same
+# fixed-effects model as the ANOVA path so the mixed model does not return a
+# confidence interval from an unidentifiable residual variance.  When the
+# caller has already fit `.be_anova_fit()` on `ds_ep` (e.g.
+# `be_extract_param_anova()`), it may pass the residual df via the
+# `be_anova_df` attribute to avoid fitting the same linear model twice.
+.be_check_lmer_residual_df <- function(ds_ep) {
+  reference_value <- levels(ds_ep$.trt)[1]
+  test_levels <- setdiff(levels(droplevels(ds_ep$.trt)), reference_value)
+  df <- attr(ds_ep, "be_anova_df")
+  if (is.null(df)) {
+    df <- .be_anova_fit(ds_ep, reference_value = reference_value)$df.residual
+  }
+  for (tl in test_levels) {
+    .be_check_contrast_df(df, tl, reference_value, "mixed model")
+  }
+  invisible(df)
 }
 
 # Re-raise an error from fitting the mixed model of one endpoint (`ds_ep`) as a
@@ -3228,7 +3252,10 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
 # by test level, so each test level's row is found by exact name.
 .be_emmeans_part <- function(model, reference_value, test_levels, alpha,
                              lmer_df = NULL, ref_var, test_var,
-                             test_vars = NULL, data = NULL, emm_mode = NULL) {
+                             test_vars = NULL, data = NULL, emm_mode = NULL,
+                             model_desc = sprintf(
+                               "'%s' model", class(model)[1]
+                             )) {
   emm_args <- list(object = model, specs = ".trt")
   if (!is.null(lmer_df)) emm_args$lmer.df <- lmer_df
   if (!is.null(data)) emm_args$data <- data
@@ -3237,22 +3264,33 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     do.call(emmeans::emmeans, emm_args),
     warning = .be_muffle_contrasts_dropped
   )
-  arm <- .be_arm_gm_from_emm(emm, alpha)
+  emm_tbl <- as.data.frame(summary(emm, infer = c(FALSE, FALSE)))
+  lev <- as.character(emm_tbl$.trt)
   ctr_coef <-
     stats::setNames(
-      lapply(test_levels, .be_contrast_coef, lev = names(arm), reference_value = reference_value),
+      lapply(
+        test_levels, .be_contrast_coef,
+        lev = lev, reference_value = reference_value
+      ),
       test_levels
     )
   ctr <- emmeans::contrast(emm, method = ctr_coef, adjust = "none")
+  cs_df <- as.data.frame(summary(ctr, infer = c(FALSE, FALSE)))
+  for (tl in test_levels) {
+    crow <- cs_df[as.character(cs_df$contrast) == tl, , drop = FALSE]
+    .be_check_contrast_df(crow$df, tl, reference_value, model_desc)
+  }
+  arm <- .be_arm_gm_from_emm(emm, alpha)
   cs <- as.data.frame(summary(ctr, infer = c(TRUE, TRUE), level = 1 - alpha))
   ref <- arm[[reference_value]]
   contrasts <- list()
   for (tl in test_levels) {
     t_arm <- arm[[tl]]
     crow <- cs[as.character(cs$contrast) == tl, , drop = FALSE]
-    .be_check_contrast_df(crow$df, tl, reference_value, sprintf("'%s' model", class(model)[1]))
     contrasts[[tl]] <- list(
-      gm_test = t_arm$gm, gm_test_lower = t_arm$lower, gm_test_upper = t_arm$upper,
+      gm_test = t_arm$gm,
+      gm_test_lower = t_arm$lower,
+      gm_test_upper = t_arm$upper,
       gmr_percent = exp(crow$estimate) * 100,
       ci_lower = exp(crow$lower.CL) * 100,
       ci_upper = exp(crow$upper.CL) * 100,
@@ -3260,7 +3298,9 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     )
   }
   list(
-    gm_reference = ref$gm, gm_reference_lower = ref$lower, gm_reference_upper = ref$upper,
+    gm_reference = ref$gm,
+    gm_reference_lower = ref$lower,
+    gm_reference_upper = ref$upper,
     contrasts = contrasts,
     within = list(
       ref_var = ref_var, test_var = test_var, test_vars = test_vars
@@ -3286,7 +3326,8 @@ be_extract_param_lmer <- function(fit, alpha = 0.10) {
   .be_emmeans_part(
     fit$model, reference_value, test_levels, alpha,
     lmer_df = "satterthwaite",
-    ref_var = fit$ref_var, test_var = fit$test_var, test_vars = fit$test_vars
+    ref_var = fit$ref_var, test_var = fit$test_var, test_vars = fit$test_vars,
+    model_desc = "mixed model"
   )
 }
 
@@ -3507,6 +3548,7 @@ be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10,
       anova_model, reference_value, tl, alpha
     )
   }
+  attr(ds_ep, "be_anova_df") <- anova_model$df.residual
   arms <- .be_anova_arm_means(
     fit, ds_ep, reference_value, test_levels,
     alpha = alpha, lmer_cache = lmer_cache
@@ -4495,6 +4537,17 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' its ratio and confidence interval and signals a warning of class
 #' `pknca_warning_be_trt_aliased_period` naming the affected endpoint and
 #' comparison, noting that the reported ratio includes any period effect.
+#'
+#' When a comparison has no usable contrast degrees of freedom -- zero residual
+#' degrees of freedom in the fixed-effects design (including the fixed-effects
+#' design with subject for the default `"lmer"` mixed model), or non-finite or
+#' non-positive contrast degrees of freedom reported by the model --
+#' `be_assess()` stops with `pknca_error_be_contrast_no_df` (inheriting
+#' `pknca_error_be_no_df` and `pknca_error_be_not_estimable`).  When a
+#' replicated formulation needed by a reference-scaled decision has zero
+#' residual within-subject degrees of freedom, it stops with
+#' `pknca_error_be_within_var_no_df` (also inheriting `pknca_error_be_no_df`
+#' and `pknca_error_be_not_estimable`).
 #'
 #' For the results of a sparse bootstrap (Shen and Machado 2017; see
 #' [sparse_bootstrap()]), there is one estimate per treatment, from the sparse

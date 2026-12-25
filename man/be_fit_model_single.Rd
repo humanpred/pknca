@@ -44,7 +44,10 @@ with \code{pknca_error_be_units_mixed}.  An endpoint with fewer than two
 subjects, or without values for both the reference and a test
 formulation, stops with an error of class \code{pknca_error_be_not_estimable}
 before any model is fit, as does a mixed model that \code{lme4::lmer()} cannot
-fit (with the \code{lme4} error as its parent).
+fit (with the \code{lme4} error as its parent) or whose fixed-effects design
+with a subject effect leaves zero residual degrees of freedom
+(\code{pknca_error_be_contrast_no_df}, inheriting \code{pknca_error_be_no_df} and
+\code{pknca_error_be_not_estimable}).
 }
 \description{
 \code{be_fit_model_single()} fits the primary average-BE model for a single

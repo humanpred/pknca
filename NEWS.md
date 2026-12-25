@@ -2356,6 +2356,16 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `be_assess()`, `be_fit_models()`, `be_fit_model_single()`, and
+  `be_compare()` with the default `"lmer"` mixed model now stop with
+  `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
+  `pknca_error_be_not_estimable`) when the fixed-effects design with a subject
+  effect leaves zero residual degrees of freedom (such as a crossover of two
+  complete subjects and one dropout) or when the model reports non-finite or
+  non-positive contrast degrees of freedom, matching the `"anova"`, `"isc"`,
+  and `"nlme"` paths instead of returning an unidentifiable confidence
+  interval.
+
 * `assert_intervals()`, `set_intervals()`, `PKNCAdata()`, and
   `check.interval.specification()` now compare `difftime` interval `start` and
   `end` bounds in a common unit (seconds) instead of stripping units with
