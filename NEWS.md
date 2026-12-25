@@ -2377,15 +2377,23 @@ analysis that relied on the generated intervals:
   `pknca_error_be_not_estimable`, `be_compare()` re-signals that data error
   instead of stopping with `pknca_error_be_no_frameworks`.
 
+* `be_dataset()` (and so `be_assess()`, `be_fit_models()`, and `be_compare()`)
+  now rejects numeric covariates containing non-finite values (`Inf`, `-Inf`,
+  or `NaN`) in analyzed rows with `pknca_error_be_covariate_not_finite`
+  (inheriting `pknca_error_be_covariate_missing`), instead of failing inside
+  `qr()` with a raw foreign-function error.
+
 * With `model_type = "isc"`, an R error from `stats::optim()` or starting-value
   setup in the FDA mixed-model fit is now caught as
   `pknca_error_be_fda_model_failed` (inheriting `pknca_error_be_fda_model`) and
   deferred instead of stopping the fit with a raw error: when the first
   starting value (`rho = 0.9`) errors, the second starting value (`rho = 0`) is
   tried; if optimization still fails, assessments that do not need the unscaled
-  FDA ratio (high-variability FDA RSABE and `descriptive`) still report, while
-  FDA decisions needing the unscaled ratio (low-variability FDA RSABE, NTID,
-  and HVNTID) stop with `pknca_error_be_fda_model_unavailable`.
+  FDA ratio (high-variability FDA RSABE and `descriptive`) still report, FDA
+  decisions needing the unscaled ratio (low-variability FDA RSABE, NTID, and
+  HVNTID) stop with `pknca_error_be_fda_model_unavailable`, and the other
+  decision frameworks that take the ratio from the model estimate (ABE, EMA,
+  HC, and GCC) stop with `pknca_error_be_estimate_not_finite`.
 
 * `be_assess()`, `be_fit_models()`, `be_extract_param()`, and `be_compare()`
   with the default `"lmer"` mixed model now stop with

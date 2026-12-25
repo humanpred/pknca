@@ -2292,7 +2292,9 @@ print.be_within_var <- function(x, ...) {
 #' Each covariate is copied to a standardized column named `.cov_<name>`
 #' (character columns become factors).  A covariate may not be one of the
 #' subject, sequence, period, treatment, or value columns, and it may not be
-#' missing in any row that is analyzed.
+#' missing (or, for a numeric covariate, not finite) in any row that is
+#' analyzed (`pknca_error_be_covariate_missing`, with subclass
+#' `pknca_error_be_covariate_not_finite` for non-finite numeric values).
 #'
 #' Non-positive (`<= 0`) values in the requested endpoints are dropped with a
 #' `pknca_warning_be_nonpositive_dropped` warning naming the number dropped.
@@ -2399,12 +2401,47 @@ be_dataset.default <- function(object, reference_col, reference_value,
     design_rows[[subject]], design_rows[[period]], "pknca_error_be_dataset_design_conflict",
     "Subject(s) %s have a period whose treatment or sequence differs between endpoints."
   )
-  missing_cov <- covariates[vapply(analyzed[covariates], anyNA, logical(1))]
-  if (length(missing_cov) > 0) {
+  cov_issue <- vapply(
+    analyzed[covariates], .be_covariate_issue, character(1)
+  )
+  bad_cov <- covariates[cov_issue != "ok"]
+  if (length(bad_cov) > 0L) {
+    has_not_finite <- any(cov_issue == "not_finite")
+    has_missing <- any(cov_issue == "missing")
+    if (has_not_finite && has_missing) {
+      rlang::abort(
+        sprintf(
+          paste(
+            "Covariate(s) %s have missing values or values that are not",
+            "finite in rows that would be analyzed."
+          ),
+          paste(bad_cov, collapse = ", ")
+        ),
+        class = c(
+          "pknca_error_be_covariate_not_finite",
+          "pknca_error_be_covariate_missing"
+        )
+      )
+    }
+    if (has_not_finite) {
+      rlang::abort(
+        sprintf(
+          paste(
+            "Covariate(s) %s have values that are not finite in rows that",
+            "would be analyzed."
+          ),
+          paste(bad_cov, collapse = ", ")
+        ),
+        class = c(
+          "pknca_error_be_covariate_not_finite",
+          "pknca_error_be_covariate_missing"
+        )
+      )
+    }
     rlang::abort(
       sprintf(
         "Covariate(s) %s have missing values in rows that would be analyzed.",
-        paste(missing_cov, collapse = ", ")
+        paste(bad_cov, collapse = ", ")
       ),
       class = "pknca_error_be_covariate_missing"
     )
@@ -2499,6 +2536,19 @@ be_dataset.default <- function(object, reference_col, reference_value,
     }
   }
   invisible(data)
+}
+
+# Classify a covariate vector in analyzed rows: "not_finite" when a numeric
+# column has a non-finite value (Inf, -Inf, or NaN), "missing" when it has NA,
+# or "ok".
+.be_covariate_issue <- function(x) {
+  if (is.numeric(x) && any(is.infinite(x) | is.nan(x))) {
+    "not_finite"
+  } else if (anyNA(x)) {
+    "missing"
+  } else {
+    "ok"
+  }
 }
 
 # The value column (PPSTRES when present, otherwise PPORRES) and the units

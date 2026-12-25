@@ -603,17 +603,58 @@ test_that("be_dataset validates covariates", {
     class = "pknca_error_be_covariate_design_col"
   )
   d$WT[3] <- NA
-  expect_error(
+  err_na <- expect_error(
     be_dataset(d, "treatment", "R", "auclast", covariates = "WT"),
+    regexp = "^Covariate\\(s\\) WT have missing values in rows that would be analyzed\\.$",
     class = "pknca_error_be_covariate_missing"
   )
-  # a missing covariate on a row that is dropped (missing value) is not an error
+  expect_false(inherits(err_na, "pknca_error_be_covariate_not_finite"))
+  expect_false(inherits(err_na, "pknca_error_be_not_estimable"))
+
+  # Non-finite numeric covariates (Inf, -Inf, NaN) in analyzed rows stop with
+  # pknca_error_be_covariate_not_finite (inheriting
+  # pknca_error_be_covariate_missing, not pknca_error_be_not_estimable).
+  for (bad_val in c(Inf, -Inf, NaN)) {
+    d_nf <- generate_be_parallel()
+    d_nf$WT[3] <- bad_val
+    err_nf <- expect_error(
+      be_assess(d_nf, "treatment", "R", "auclast", covariates = "WT"),
+      regexp = "^Covariate\\(s\\) WT have values that are not finite in rows that would be analyzed\\.$",
+      class = "pknca_error_be_covariate_not_finite"
+    )
+    expect_s3_class(err_nf, "pknca_error_be_covariate_missing")
+    expect_false(inherits(err_nf, "pknca_error_be_not_estimable"))
+  }
+
+  # Mixed missing and non-finite covariates report both covariate names.
+  d_mix <- generate_be_parallel()
+  d_mix$AGE <- seq_len(nrow(d_mix))
+  d_mix$WT[2] <- NA
+  d_mix$AGE[4] <- Inf
+  err_mix <- expect_error(
+    be_dataset(d_mix, "treatment", "R", "auclast", covariates = c("WT", "AGE")),
+    regexp = "^Covariate\\(s\\) WT, AGE have missing values or values that are not finite in rows that would be analyzed\\.$",
+    class = "pknca_error_be_covariate_not_finite"
+  )
+  expect_s3_class(err_mix, "pknca_error_be_covariate_missing")
+  expect_false(inherits(err_mix, "pknca_error_be_not_estimable"))
+
+  # A missing or non-finite covariate on a row that is dropped (missing value)
+  # is not an error.
   d$PPORRES[3] <- NA
   expect_s3_class(be_dataset(d, "treatment", "R", "auclast", covariates = "WT"), "be_dataset")
+  d_drop_inf <- generate_be_parallel()
+  d_drop_inf$WT[3] <- Inf
+  d_drop_inf$PPORRES[3] <- NA
+  expect_s3_class(
+    be_dataset(d_drop_inf, "treatment", "R", "auclast", covariates = "WT"),
+    "be_dataset"
+  )
   # nor is one on a row of an endpoint that is not analyzed
   d_cmax <- generate_be_parallel()
   d_cmax$PPTESTCD <- "cmax"
   d_cmax$WT[5] <- NA
+  d_cmax$WT[6] <- Inf
   expect_s3_class(
     be_dataset(rbind(generate_be_parallel(), d_cmax), "treatment", "R", "auclast", covariates = "WT"),
     "be_dataset"

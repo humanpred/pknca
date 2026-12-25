@@ -421,20 +421,111 @@ test_that("an FDA mixed model failure stops only the decisions that need the uns
   )
 })
 
-test_that("FDA optimization errors defer in be_assess(model_type = 'isc') and fall back to rho = 0", {
+test_that("FDA fit failures defer in be_assess(model_type = 'isc') and optimization falls back to rho = 0", {
   skip_if_no_be_mixed()
-  hi <- be_replicate_long(
-    generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40),
-    "auclast"
+  hi_raw <- generate_be_replicate(
+    24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40
   )
-  lo <- be_replicate_long(
-    generate_be_replicate(24, 2024, "full", cv_wr = 0.12, cv_wt = 0.12, gmr = 1.02),
-    "auclast"
+  lo_raw <- generate_be_replicate(
+    24, 2024, "full", cv_wr = 0.12, cv_wt = 0.12, gmr = 1.02
   )
-  # When both starting values error in .be_fda_optimize(), decisions that do not
-  # need the unscaled FDA ratio (high-variability FDA RSABE and descriptive)
-  # report their rows, while FDA decisions needing the unscaled ratio stop with
-  # pknca_error_be_fda_model_unavailable and pknca_error_be_not_estimable.
+  hi <- be_replicate_long(hi_raw, "auclast")
+  lo <- be_replicate_long(lo_raw, "auclast")
+
+  # End-to-end deferral on real data: identical test replicates within each
+  # subject give zero test within-subject variance so .be_fda_mixed() fails
+  # for real with pknca_error_be_fda_model_degenerate while lmer() for arm
+  # geometric means succeeds.  High-variability FDA RSABE and descriptive
+  # still report; low-variability FDA RSABE and NTID stop with
+  # pknca_error_be_fda_model_unavailable; ABE stops with
+  # pknca_error_be_estimate_not_finite.
+  hi_deg_raw <- hi_raw
+  is_t_hi <- hi_deg_raw$treatment == "T"
+  hi_deg_raw$PK[is_t_hi] <- exp(
+    stats::ave(log(hi_deg_raw$PK[is_t_hi]), hi_deg_raw$subject[is_t_hi])
+  )
+  hi_deg <- be_replicate_long(hi_deg_raw, "auclast")
+
+  lo_deg_raw <- lo_raw
+  is_t_lo <- lo_deg_raw$treatment == "T"
+  lo_deg_raw$PK[is_t_lo] <- exp(
+    stats::ave(log(lo_deg_raw$PK[is_t_lo]), lo_deg_raw$subject[is_t_lo])
+  )
+  lo_deg <- be_replicate_long(lo_deg_raw, "auclast")
+
+  res_hi_deg_fda <- suppressWarnings(
+    be_assess(
+      hi_deg, "treatment", "R", "auclast",
+      regulator = "FDA", model_type = "isc"
+    )
+  )
+  expect_identical(res_hi_deg_fda$endpoint, "auclast")
+  expect_identical(res_hi_deg_fda$test, "T")
+  expect_equal(res_hi_deg_fda$gmr_percent, 88.3595728866, tolerance = 1e-8)
+  expect_equal(res_hi_deg_fda$criterion, -0.0735236679, tolerance = 1e-8)
+  expect_true(res_hi_deg_fda$pass)
+
+  res_hi_deg_desc <- suppressWarnings(
+    be_assess(
+      hi_deg, "treatment", "R", "auclast",
+      regulator = "descriptive", model_type = "isc"
+    )
+  )
+  expect_identical(res_hi_deg_desc$endpoint, "auclast")
+  expect_identical(res_hi_deg_desc$test, "T")
+  expect_true(is.finite(res_hi_deg_desc$gm_reference))
+  expect_true(is.finite(res_hi_deg_desc$gm_test))
+  expect_true(is.na(res_hi_deg_desc$gmr_percent))
+
+  err_lo_deg_fda <- expect_error(
+    suppressWarnings(
+      be_assess(
+        lo_deg, "treatment", "R", "auclast",
+        regulator = "FDA", model_type = "isc"
+      )
+    ),
+    regexp = "formulation(s) T is zero",
+    fixed = TRUE,
+    class = "pknca_error_be_fda_model_unavailable"
+  )
+  expect_s3_class(err_lo_deg_fda, "pknca_error_be_fda_model")
+  expect_s3_class(err_lo_deg_fda, "pknca_error_be_not_estimable")
+
+  err_hi_deg_ntid <- expect_error(
+    suppressWarnings(
+      be_assess(
+        hi_deg, "treatment", "R", "auclast",
+        regulator = "NTID", model_type = "isc"
+      )
+    ),
+    regexp = "formulation(s) T is zero",
+    fixed = TRUE,
+    class = "pknca_error_be_fda_model_unavailable"
+  )
+  expect_s3_class(err_hi_deg_ntid, "pknca_error_be_fda_model")
+  expect_s3_class(err_hi_deg_ntid, "pknca_error_be_not_estimable")
+
+  err_hi_deg_abe <- expect_error(
+    suppressWarnings(
+      be_assess(
+        hi_deg, "treatment", "R", "auclast",
+        regulator = "ABE", model_type = "isc"
+      )
+    ),
+    class = "pknca_error_be_estimate_not_finite"
+  )
+  expect_s3_class(err_hi_deg_abe, "pknca_error_be_not_estimable")
+
+  # End-to-end deferral specifically for an R error in .be_fda_optimize()
+  # (pknca_error_be_fda_model_failed) and its rho = 0.9 -> rho = 0 fallback.
+  # Mock .be_fda_start because no realistic data reaches that optimization
+  # error branch end to end in be_assess(model_type = "isc"): .be_fda_start()
+  # errors in chol(G) only when within- and between-subject variances are both
+  # identically zero (PPORRES == 1, log = 0), on which lmerTest::lmer() for
+  # arm geometric means fails first with pknca_error_be_lmer_failed (and
+  # swR = 0 cannot reach high-variability RSABE); for any positive variance,
+  # G is positive definite for both rho = 0.9 and rho = 0, and .be_fda_reml()
+  # catches Cholesky failures internally so stats::optim() does not throw.
   local({
     local_mocked_bindings(.be_fda_start = fda_failing_start)
     res_hi_fda <- suppressWarnings(
@@ -476,6 +567,14 @@ test_that("FDA optimization errors defer in be_assess(model_type = 'isc') and fa
     )
     expect_s3_class(err_hi_ntid, "pknca_error_be_fda_model")
     expect_s3_class(err_hi_ntid, "pknca_error_be_not_estimable")
+
+    err_hi_abe <- expect_error(
+      suppressWarnings(
+        be_assess(hi, "treatment", "R", "auclast", regulator = "ABE", model_type = "isc")
+      ),
+      class = "pknca_error_be_estimate_not_finite"
+    )
+    expect_s3_class(err_hi_abe, "pknca_error_be_not_estimable")
   })
 
   # When only the rho = 0.9 starting value errors, .be_fda_optimize() falls
