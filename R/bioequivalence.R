@@ -3363,14 +3363,17 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
 # ratio with its confidence interval.  `data` is passed to emmeans for models
 # that do not keep their data (gls), and `emm_mode` is the emmeans
 # degrees-of-freedom `mode` for models that take one (gls).  Contrasts are named
-# by test level, so each test level's row is found by exact name.
+# by test level, so each test level's row is found by exact name.  When
+# `check_contrast_df` is FALSE (arm-mean extraction for fixed-effects ANOVA and
+# ISC), the contrast degrees-of-freedom check is skipped.
 .be_emmeans_part <- function(model, reference_value, test_levels, alpha,
                              lmer_df = NULL, ref_var, test_var,
                              test_vars = NULL, data = NULL, emm_mode = NULL,
                              model_desc = sprintf(
                                "'%s' model", class(model)[1]
                              ),
-                             min_df = 0) {
+                             min_df = 0, check_contrast_df = TRUE) {
+  checkmate::assert_flag(check_contrast_df)
   emm_args <- list(object = model, specs = ".trt")
   if (!is.null(lmer_df)) {
     n_obs <- nrow(stats::model.frame(model))
@@ -3395,12 +3398,14 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
       test_levels
     )
   ctr <- emmeans::contrast(emm, method = ctr_coef, adjust = "none")
-  cs_df <- as.data.frame(summary(ctr, infer = c(FALSE, FALSE)))
-  for (tl in test_levels) {
-    crow <- cs_df[as.character(cs_df$contrast) == tl, , drop = FALSE]
-    .be_check_contrast_df(
-      crow$df, tl, reference_value, model_desc, min_df = min_df
-    )
+  if (check_contrast_df) {
+    cs_df <- as.data.frame(summary(ctr, infer = c(FALSE, FALSE)))
+    for (tl in test_levels) {
+      crow <- cs_df[as.character(cs_df$contrast) == tl, , drop = FALSE]
+      .be_check_contrast_df(
+        crow$df, tl, reference_value, model_desc, min_df = min_df
+      )
+    }
   }
   arm <- .be_arm_gm_from_emm(emm, alpha)
   cs <- as.data.frame(summary(ctr, infer = c(TRUE, TRUE), level = 1 - alpha))
@@ -3440,8 +3445,12 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   }
 }
 
-# Internal extractor dispatched by be_extract_param().
-be_extract_param_lmer <- function(fit, alpha = 0.10) {
+# Internal extractor dispatched by be_extract_param().  `check_contrast_df`
+# enforces the mixed-model contrast degrees-of-freedom rule (`min_df = 1`) by
+# default; arm-mean extraction for `"anova"` and `"isc"` disables it.
+be_extract_param_lmer <- function(fit, alpha = 0.10,
+                                  check_contrast_df = TRUE) {
+  checkmate::assert_flag(check_contrast_df)
   .be_require_emmeans("lmer")
   reference_value <- levels(fit$model@frame$.trt)[1]
   test_levels <- setdiff(levels(fit$model@frame$.trt), reference_value)
@@ -3450,7 +3459,8 @@ be_extract_param_lmer <- function(fit, alpha = 0.10) {
     lmer_df = "satterthwaite",
     ref_var = fit$ref_var, test_var = fit$test_var, test_vars = fit$test_vars,
     model_desc = "mixed model",
-    min_df = 1
+    min_df = 1,
+    check_contrast_df = check_contrast_df
   )
 }
 
@@ -3556,10 +3566,16 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
 
 # Extract emmeans parameters from an lmer fit, reusing the cached extraction
 # inside be_compare() when `lmer_cache` is an environment while keeping the
-# call's own within-formulation variances.
-.be_lmer_part_cached <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
+# call's own within-formulation variances.  `check_contrast_df` is enforced on
+# both fresh and cached extractions so an arm-means call cannot bypass the
+# contrast-df rule for a later `"lmer"` model.
+.be_lmer_part_cached <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL,
+                                 check_contrast_df = TRUE) {
+  checkmate::assert_flag(check_contrast_df)
   if (!is.environment(lmer_cache)) {
-    return(be_extract_param_lmer(fit, alpha))
+    return(be_extract_param_lmer(
+      fit, alpha, check_contrast_df = check_contrast_df
+    ))
   }
   key <- .be_lmer_cache_key(ds_ep)
   entry <-
@@ -3570,13 +3586,25 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
     }
   if (!is.null(entry) && !is.null(entry$lmer_part)) {
     part <- entry$lmer_part
+    if (check_contrast_df) {
+      reference_value <- levels(fit$model@frame$.trt)[1]
+      test_levels <- setdiff(levels(fit$model@frame$.trt), reference_value)
+      for (tl in test_levels) {
+        .be_check_contrast_df(
+          part$contrasts[[tl]]$df, tl, reference_value,
+          "mixed model", min_df = 1
+        )
+      }
+    }
     part$within <- list(
       ref_var = fit$ref_var, test_var = fit$test_var,
       test_vars = fit$test_vars
     )
     return(part)
   }
-  part <- be_extract_param_lmer(fit, alpha)
+  part <- be_extract_param_lmer(
+    fit, alpha, check_contrast_df = check_contrast_df
+  )
   if (!is.null(entry)) {
     entry$lmer_part <- part
     assign(key, entry, envir = lmer_cache)
@@ -3586,7 +3614,8 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
 
 # Arm geometric means and their (1 - alpha) confidence intervals for the
 # fixed-effects ANOVA and ISC paths: lmer for repeated subjects (reusing
-# `lmer_cache` when provided), or the subject-free lm fit for parallel designs.
+# `lmer_cache` when provided, without applying the mixed-model contrast-df
+# rule), or the subject-free lm fit for parallel designs.
 .be_anova_arm_means <- function(fit, ds_ep, reference_value, test_levels,
                                 alpha = 0.10, lmer_cache = NULL) {
   if (!.be_is_parallel(ds_ep)) {
@@ -3594,7 +3623,8 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
       ds_ep, scaling = FALSE, lmer_cache = lmer_cache
     )
     lmer_part <- .be_lmer_part_cached(
-      lmer_fit, ds_ep, alpha, lmer_cache = lmer_cache
+      lmer_fit, ds_ep, alpha,
+      lmer_cache = lmer_cache, check_contrast_df = FALSE
     )
     test_arms <- stats::setNames(
       vector("list", length(test_levels)),

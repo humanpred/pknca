@@ -2377,8 +2377,26 @@ test_that("be_assess default lmer uses mixed df and warns when within-subject df
   expect_equal(out3$value$ci_lower, 136.575696249534, tolerance = 1e-6)
   expect_equal(out3$value$ci_upper, 136.668706483546, tolerance = 1e-6)
 
-  # Seeds 5, 6, 9 also return finite CIs with pknca_warning_be_no_within_df.
+  # Seeds 5, 6, 9 also return exact CIs with pknca_warning_be_no_within_df.
+  expected_seeds <- list(
+    `5` = c(
+      gmr = 142.219108548808,
+      lo = 42.602255632295,
+      hi = 474.770045299786
+    ),
+    `6` = c(
+      gmr = 76.818927428778,
+      lo = 76.697541449426,
+      hi = 76.940505520625
+    ),
+    `9` = c(
+      gmr = 109.137214730386,
+      lo = 65.978246812965,
+      hi = 180.528162151255
+    )
+  )
   for (seed in c(5L, 6L, 9L)) {
+    exp_s <- expected_seeds[[as.character(seed)]]
     out_s <- collect_be_warnings(
       suppressMessages(
         be_assess(make_be_zero_df_dropout(seed), "treatment", "R", "auclast")
@@ -2392,9 +2410,18 @@ test_that("be_assess default lmer uses mixed df and warns when within-subject df
       1L,
       label = paste0("seed=", seed)
     )
-    expect_true(all(is.finite(c(
-      out_s$value$gmr_percent, out_s$value$ci_lower, out_s$value$ci_upper
-    ))))
+    expect_equal(
+      out_s$value$gmr_percent, exp_s[["gmr"]],
+      tolerance = 1e-6, label = paste0("seed=", seed)
+    )
+    expect_equal(
+      out_s$value$ci_lower, exp_s[["lo"]],
+      tolerance = 1e-6, label = paste0("seed=", seed)
+    )
+    expect_equal(
+      out_s$value$ci_upper, exp_s[["hi"]],
+      tolerance = 1e-6, label = paste0("seed=", seed)
+    )
   }
 
   # be_fit_models(), descriptive, and be_compare() (collapsing across
@@ -2555,6 +2582,169 @@ test_that("be_assess default lmer uses mixed df and warns when within-subject df
     fixed = TRUE,
     class = "pknca_error_be_contrast_no_df"
   )
+
+  # On the same 7-row data, fixed-effects ANOVA and ISC have 1 residual df and
+  # get arm geometric means from lmer without applying the mixed-model
+  # contrast-df rule.
+  for (mt in c("anova", "isc")) {
+    expect_no_warning(
+      res4_mt <- be_assess(
+        d4_plus, "treatment", "R", "auclast", model_type = mt
+      )
+    )
+    expect_s3_class(res4_mt, "be_assess")
+    expect_equal(
+      res4_mt$gm_reference, 109.918325278436,
+      tolerance = 1e-6, label = mt
+    )
+    expect_equal(
+      res4_mt$gm_reference_lower, 79.946881688821,
+      tolerance = 1e-6, label = mt
+    )
+    expect_equal(
+      res4_mt$gm_reference_upper, 151.125822255874,
+      tolerance = 1e-6, label = mt
+    )
+    expect_equal(
+      res4_mt$gm_test, 104.870552712524,
+      tolerance = 1e-6, label = mt
+    )
+    expect_equal(
+      res4_mt$gm_test_lower, 80.198550494145,
+      tolerance = 1e-6, label = mt
+    )
+    expect_equal(
+      res4_mt$gm_test_upper, 137.132563599553,
+      tolerance = 1e-6, label = mt
+    )
+    expect_equal(
+      res4_mt$gmr_percent, 85.175350886605,
+      tolerance = 1e-6, label = mt
+    )
+    expect_equal(
+      res4_mt$ci_lower, 31.539741648692,
+      tolerance = 1e-6, label = mt
+    )
+    expect_equal(
+      res4_mt$ci_upper, 230.022188496815,
+      tolerance = 1e-6, label = mt
+    )
+    expect_identical(res4_mt$pass, FALSE, label = mt)
+  }
+
+  # be_extract_param_isc() with fit$fda also extracts lmer arm means without
+  # applying the mixed-model contrast-df rule.
+  ds4p_raw <- be_dataset(d4_plus, "treatment", "R", "auclast")$data
+  ds4p_prep <- PKNCA:::.be_prepare_model_data(ds4p_raw)
+  fit4_isc_fda <- be_fit_model_single(ds4p_raw, model_type = "isc")
+  fit4_isc_fda$fda <- list(
+    contrasts = list(T = list(pe_log = 0, se = 0.1, df = 10))
+  )
+  expect_no_warning(
+    p4_fda <- PKNCA:::be_extract_param_isc(fit4_isc_fda, ds4p_prep, alpha = 0.10)
+  )
+  expect_equal(p4_fda$gm_reference, 109.918325278436, tolerance = 1e-6)
+  expect_equal(p4_fda$contrasts$T$gm_test, 104.870552712524, tolerance = 1e-6)
+  expect_equal(p4_fda$contrasts$T$gmr_percent, 100, tolerance = 1e-8)
+  expect_equal(p4_fda$contrasts$T$ci_lower, 83.423001917550, tolerance = 1e-6)
+  expect_equal(p4_fda$contrasts$T$ci_upper, 119.871016028449, tolerance = 1e-6)
+
+  # Cached lmer_part does not carry the contrast-df setting across model types:
+  # arm-means extraction populating lmer_cache first still lets a later lmer
+  # extraction error on contrast df < 1, and a failing lmer call first still
+  # lets anova succeed from the same cache.
+  fit4_anova <- be_fit_model_single(ds4p_raw, model_type = "anova")
+  fit4_lmer <- be_fit_model_single(ds4p_raw, model_type = "lmer")
+  key4 <- PKNCA:::.be_lmer_cache_key(ds4p_prep)
+
+  cache_arm_first <- new.env(parent = emptyenv())
+  expect_no_warning(
+    p4_anova_c <- PKNCA:::be_extract_param_anova(
+      fit4_anova, ds4p_prep, alpha = 0.10, lmer_cache = cache_arm_first
+    )
+  )
+  expect_equal(
+    p4_anova_c$contrasts$T$gmr_percent, 85.175350886605,
+    tolerance = 1e-6
+  )
+  expect_false(is.null(get(key4, envir = cache_arm_first, inherits = FALSE)$lmer_part))
+  expect_error(
+    PKNCA:::.be_lmer_part_cached(
+      fit4_lmer, ds4p_prep, alpha = 0.10, lmer_cache = cache_arm_first
+    ),
+    regexp = "the mixed model gives 0.9680763 degrees of freedom (too few observations).",
+    fixed = TRUE,
+    class = "pknca_error_be_contrast_no_df"
+  )
+
+  cache_lmer_first <- new.env(parent = emptyenv())
+  fit4_lmer_c <- PKNCA:::.be_lmer_fit_cached(
+    ds4p_prep, scaling = FALSE, lmer_cache = cache_lmer_first
+  )
+  expect_error(
+    PKNCA:::.be_lmer_part_cached(
+      fit4_lmer_c, ds4p_prep, alpha = 0.10, lmer_cache = cache_lmer_first
+    ),
+    class = "pknca_error_be_contrast_no_df"
+  )
+  expect_no_warning(
+    p4_anova_c2 <- PKNCA:::be_extract_param_anova(
+      fit4_anova, ds4p_prep, alpha = 0.10, lmer_cache = cache_lmer_first
+    )
+  )
+  expect_equal(p4_anova_c2$gm_reference, 109.918325278436, tolerance = 1e-6)
+  expect_equal(
+    p4_anova_c2$contrasts$T$gmr_percent, 85.175350886605,
+    tolerance = 1e-6
+  )
+
+  # Direct be_extract_param_lmer() defaults check_contrast_df = TRUE and allows
+  # check_contrast_df = FALSE for arm-mean extraction.
+  expect_error(
+    PKNCA:::be_extract_param_lmer(fit4_lmer, alpha = 0.10),
+    class = "pknca_error_be_contrast_no_df"
+  )
+  expect_no_warning(
+    p4_lmer_nocheck <- PKNCA:::be_extract_param_lmer(
+      fit4_lmer, alpha = 0.10, check_contrast_df = FALSE
+    )
+  )
+  expect_equal(p4_lmer_nocheck$gm_reference, 109.918325278436, tolerance = 1e-6)
+  expect_equal(
+    p4_lmer_nocheck$contrasts$T$df, 0.9680763,
+    tolerance = 1e-5
+  )
+  expect_error(
+    PKNCA:::be_extract_param_lmer(
+      fit4_lmer, alpha = 0.10, check_contrast_df = NA
+    )
+  )
+
+  # When mixed df >= 1 (d3_plus), arm-means extraction populating lmer_cache
+  # can be reused by a subsequent lmer call with check_contrast_df = TRUE.
+  ds3p_raw <- be_dataset(d3_plus, "treatment", "R", "auclast")$data
+  ds3p_prep <- PKNCA:::.be_prepare_model_data(ds3p_raw)
+  fit3_anova <- be_fit_model_single(ds3p_raw, model_type = "anova")
+  fit3_lmer <- be_fit_model_single(ds3p_raw, model_type = "lmer")
+  cache3 <- new.env(parent = emptyenv())
+  PKNCA:::be_extract_param_anova(
+    fit3_anova, ds3p_prep, alpha = 0.10, lmer_cache = cache3
+  )
+  p3_lmer_cached <- PKNCA:::.be_lmer_part_cached(
+    fit3_lmer, ds3p_prep, alpha = 0.10, lmer_cache = cache3
+  )
+  expect_equal(
+    p3_lmer_cached$contrasts$T$gmr_percent, 129.291390400805,
+    tolerance = 1e-8
+  )
+  expect_equal(
+    p3_lmer_cached$contrasts$T$ci_lower, 104.926112173553,
+    tolerance = 1e-8
+  )
+  expect_equal(
+    p3_lmer_cached$contrasts$T$ci_upper, 159.314619454534,
+    tolerance = 1e-8
+  )
 })
 
 test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finite df, and >3000 rows", {
@@ -2588,7 +2778,18 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finit
       1L,
       label = rg
     )
-    expect_equal(out_rg$value$gmr_percent, 191.326613878395, tolerance = 1e-6)
+    expect_equal(
+      out_rg$value$gmr_percent, 191.326613878395,
+      tolerance = 1e-6, label = rg
+    )
+    expect_equal(
+      out_rg$value$ci_lower, 93.346626368185,
+      tolerance = 1e-6, label = rg
+    )
+    expect_equal(
+      out_rg$value$ci_upper, 392.149931951357,
+      tolerance = 1e-6, label = rg
+    )
   }
   for (rg in c("EMA", "GCC")) {
     out_rg <- collect_be_warnings(
