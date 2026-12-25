@@ -43,8 +43,11 @@ whose rows have more than one unit, or a unit on some rows only, stops
 with \code{pknca_error_be_units_mixed}.  An endpoint with fewer than two
 subjects, or without values for both the reference and a test
 formulation, stops with an error of class \code{pknca_error_be_not_estimable}
-before any model is fit, as does a mixed model that \code{lme4::lmer()} cannot
-fit (with the \code{lme4} error as its parent).
+before any model is fit, as does a model fit that fails
+(\code{pknca_error_be_model_failed} and its subclasses
+\code{pknca_error_be_lmer_failed}, \code{pknca_error_be_lm_failed},
+\code{pknca_error_be_nlme_failed}, and \code{pknca_error_be_gls_failed}, with the
+underlying error as its parent).
 }
 \description{
 \code{be_fit_model_single()} fits the primary average-BE model for a single

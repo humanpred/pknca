@@ -2364,8 +2364,16 @@ analysis that relied on the generated intervals:
   and the FDA mixed-model fit errors) now inherit from
   `pknca_error_be_not_estimable`, so one class catches these data-driven
   estimability failures alongside missing-arm, insufficient-subject, zero-df,
-  failed-fit, non-finite, and bootstrap replicate-shortfall errors.  When
-  every requested framework of `be_compare()` fails with an error inheriting
+  failed-fit, non-finite, and bootstrap replicate-shortfall errors.  Errors
+  from the underlying model-fitting and model-summary functions (`lm()`,
+  `nlme::lme()`, `nlme::gls()`, `emmeans`, `stats::optim()` in the FDA mixed
+  model, and `lmer()` as before) are now raised as
+  `pknca_error_be_model_failed` subclasses (`pknca_error_be_lm_failed`,
+  `pknca_error_be_nlme_failed`, `pknca_error_be_gls_failed`,
+  `pknca_error_be_emmeans_failed`, `pknca_error_be_fda_model_failed`, and
+  `pknca_error_be_lmer_failed`) inheriting `pknca_error_be_not_estimable`,
+  with the original error as the parent.  When every requested framework of
+  `be_compare()` fails with an error inheriting
   `pknca_error_be_not_estimable`, `be_compare()` re-signals that data error
   instead of stopping with `pknca_error_be_no_frameworks`.
 

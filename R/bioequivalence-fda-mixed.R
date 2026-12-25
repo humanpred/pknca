@@ -351,7 +351,7 @@
       )
     )
   }
-  best <- .be_fda_optimize(d)
+  best <- .be_fda_optimize(d, ds_ep = ds_ep)
   theta <- .be_fda_theta(best$par, d)
   .be_fda_check_variances(theta, d)
   if (max(abs(.be_fda_objective_grad(best$par, d))) > 1e-3 * max(1, abs(best$value))) {
@@ -413,18 +413,38 @@
 # Maximize the REML log-likelihood from two starting points (high and zero
 # between-subject correlation) and return the better optim() result.  Stops
 # unless a fit converged to a finite likelihood.
-.be_fda_optimize <- function(d) {
+.be_fda_optimize <- function(d, ds_ep = NULL) {
   best <- NULL
+  last_err <- NULL
   for (rho in c(0.9, 0)) {
-    opt <- stats::optim(
-      .be_fda_start(d, rho), .be_fda_objective, .be_fda_objective_grad, d = d,
-      method = "BFGS", control = list(maxit = 2000, reltol = 1e-14)
+    opt <- tryCatch(
+      stats::optim(
+        .be_fda_start(d, rho), .be_fda_objective, .be_fda_objective_grad,
+        d = d, method = "BFGS", control = list(maxit = 2000, reltol = 1e-14)
+      ),
+      error = identity
     )
-    if (opt$convergence == 0 && opt$value < .Machine$double.xmax && (is.null(best) || opt$value < best$value)) {
+    if (inherits(opt, "error")) {
+      last_err <- opt
+      next
+    }
+    if (
+      opt$convergence == 0 &&
+        opt$value < .Machine$double.xmax &&
+        (is.null(best) || opt$value < best$value)
+    ) {
       best <- opt
     }
   }
   if (is.null(best)) {
+    if (!is.null(last_err)) {
+      .be_abort_model_failed(
+        last_err, ds_ep,
+        model = "The FDA mixed model (stats::optim())",
+        class = "pknca_error_be_fda_model_failed",
+        extra_classes = "pknca_error_be_fda_model"
+      )
+    }
     .be_fda_abort_convergence()
   }
   best

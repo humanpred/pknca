@@ -311,6 +311,41 @@ test_that("the FDA mixed model stops on degenerate input and failed fits", {
     expect_error(.be_fda_mixed(w), class = "pknca_error_be_fda_model_df")
     expect_error(.be_fda_mixed(w), class = "pknca_error_be_not_estimable")
   })
+
+  # Constant response of 1 (log = 0) gives zero within- and between-subject
+  # variances so chol(G) fails inside .be_fda_start()/.be_fda_optimize().
+  d_one <- be_replicate_long(
+    generate_be_replicate(12, 5, "full"), "auclast"
+  )
+  d_one$PPORRES <- 1
+  ds_one <- be_dataset(d_one, "treatment", "R", "auclast")$data
+  err_fda_opt <- expect_error(
+    .be_fda_mixed(ds_one),
+    regexp = "The FDA mixed model (stats::optim()) for endpoint auclast could not be fit, so the comparison cannot be estimated.",
+    fixed = TRUE,
+    class = "pknca_error_be_fda_model_failed"
+  )
+  expect_s3_class(err_fda_opt, "pknca_error_be_fda_model")
+  expect_s3_class(err_fda_opt, "pknca_error_be_model_failed")
+  expect_s3_class(err_fda_opt, "pknca_error_be_not_estimable")
+  expect_identical(
+    conditionMessage(err_fda_opt$parent),
+    "the leading minor of order 1 is not positive"
+  )
+  # Through be_fit_model_single(..., "isc"), the failure is still deferred into
+  # fit$fda$error with the underlying cause preserved in the message.
+  fit_one <- be_fit_model_single(ds_one, model_type = "isc")
+  expect_true(is.character(fit_one$fda$error))
+  expect_match(
+    fit_one$fda$error,
+    "The FDA mixed model (stats::optim()) for endpoint auclast could not be fit",
+    fixed = TRUE
+  )
+  expect_match(
+    fit_one$fda$error,
+    "the leading minor of order 1 is not positive",
+    fixed = TRUE
+  )
 })
 
 test_that("model_type = 'isc' uses the FDA mixed model for a replicate design and the ANOVA otherwise", {

@@ -715,7 +715,14 @@ print.be_design <- function(x, ...) {
       .logval ~ .subject + .period
     }
   arm <- .be_set_factor_contrasts(arm, include_subject = TRUE)
-  fit <- stats::lm(fit_formula, data = arm)
+  fit <- tryCatch(stats::lm(fit_formula, data = arm), error = identity)
+  if (inherits(fit, "error")) {
+    .be_abort_model_failed(
+      fit, arm,
+      model = "The linear model (stats::lm())",
+      class = "pknca_error_be_lm_failed"
+    )
+  }
   df <- fit$df.residual
   if (df < 1) {
     return(.be_arm_var_na(df = 0))
@@ -1013,13 +1020,23 @@ be_within_var <- function(data, value, subject, period, treatment,
 .be_within_var_mixed <- function(work, reference_value, test_levels) {
   work$.trt <- .be_trt_factor(work$.trt, reference_value, drop = TRUE)
   work <- .be_set_factor_contrasts(work)
-  model <- nlme::lme(
-    .logval ~ .trt + .period,
-    random = ~ 1 | .subject,
-    weights = nlme::varIdent(form = ~ 1 | .trt),
-    data = work,
-    control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+  model <- tryCatch(
+    nlme::lme(
+      .logval ~ .trt + .period,
+      random = ~ 1 | .subject,
+      weights = nlme::varIdent(form = ~ 1 | .trt),
+      data = work,
+      control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+    ),
+    error = identity
   )
+  if (inherits(model, "error")) {
+    .be_abort_model_failed(
+      model, work,
+      model = "The mixed model (nlme::lme())",
+      class = "pknca_error_be_nlme_failed"
+    )
+  }
   sigma <- model$sigma
   mult <- stats::coef(model$modelStruct$varStruct, unconstrained = FALSE, allCoef = TRUE)
   list(
@@ -2148,22 +2165,35 @@ print.be_within_var <- function(x, ...) {
     } else {
       c(".subject", ".trt")
     }
-  covariate_terms <- .be_covariate_terms(w)
-  if (length(covariate_terms) > 0) {
-    # A covariate estimable across all arms can be aliased within one pair;
-    # lm() would then drop it for that test level only.  A subject-level
-    # covariate is absorbed by the subject fixed effect, which still adjusts
-    # for it, so the check leaves `.subject` out.
-    .be_check_covariates_estimable(
-      w, c(setdiff(design_terms, ".subject"), covariate_terms),
-      context = context
+  fit <- tryCatch(
+    {
+      covariate_terms <- .be_covariate_terms(w)
+      if (length(covariate_terms) > 0) {
+        # A covariate estimable across all arms can be aliased within one pair;
+        # lm() would then drop it for that test level only.  A subject-level
+        # covariate is absorbed by the subject fixed effect, which still adjusts
+        # for it, so the check leaves `.subject` out.
+        .be_check_covariates_estimable(
+          w, c(setdiff(design_terms, ".subject"), covariate_terms),
+          context = context
+        )
+      }
+      fit_formula <- stats::reformulate(
+        c(design_terms, covariate_terms),
+        response = ".logval"
+      )
+      stats::lm(fit_formula, data = w)
+    },
+    error = identity
+  )
+  if (inherits(fit, "error")) {
+    .be_abort_model_failed(
+      fit, w,
+      model = "The linear model (stats::lm())",
+      class = "pknca_error_be_lm_failed"
     )
   }
-  fit_formula <- stats::reformulate(
-    c(design_terms, covariate_terms),
-    response = ".logval"
-  )
-  stats::lm(fit_formula, data = w)
+  fit
 }
 
 # Extract the fixed-effects ANOVA geometric mean ratio and confidence interval
@@ -2884,8 +2914,11 @@ print.be_dataset <- function(x, ...) {
 #'   with `pknca_error_be_units_mixed`.  An endpoint with fewer than two
 #'   subjects, or without values for both the reference and a test
 #'   formulation, stops with an error of class `pknca_error_be_not_estimable`
-#'   before any model is fit, as does a mixed model that `lme4::lmer()` cannot
-#'   fit (with the `lme4` error as its parent).
+#'   before any model is fit, as does a model fit that fails
+#'   (`pknca_error_be_model_failed` and its subclasses
+#'   `pknca_error_be_lmer_failed`, `pknca_error_be_lm_failed`,
+#'   `pknca_error_be_nlme_failed`, and `pknca_error_be_gls_failed`, with the
+#'   underlying error as its parent).
 #' @family Bioequivalence
 #' @export
 be_fit_model_single <- function(ds_ep,
@@ -3056,34 +3089,66 @@ be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
       class = "pknca_error_be_missing_lme4"
     )
   }
-  model <- tryCatch(lmerTest::lmer(.be_model_formula(ds_ep, random = TRUE), data = ds_ep), error = identity)
+  model <- tryCatch(
+    lmerTest::lmer(.be_model_formula(ds_ep, random = TRUE), data = ds_ep),
+    error = identity
+  )
   if (inherits(model, "error")) {
-    .be_abort_lmer_failed(model, ds_ep)
+    .be_abort_model_failed(
+      model, ds_ep,
+      model = "The mixed model (lme4::lmer())",
+      class = "pknca_error_be_lmer_failed"
+    )
   }
   c(list(model = model), .be_fit_within(ds_ep, scaling))
 }
 
-# Re-raise an error from fitting the mixed model of one endpoint (`ds_ep`) as a
-# comparison that cannot be estimated, with the lme4 error as its parent.  The
-# classed PKNCA errors of the model formula (such as an aliased covariate) are
-# raised as they are.
-.be_abort_lmer_failed <- function(cnd, ds_ep) {
+# Re-raise an error from fitting or summarizing a bioequivalence model as an
+# estimability error carrying `pknca_error_be_model_failed` and
+# `pknca_error_be_not_estimable`, with the original error as its parent.
+# Classed PKNCA errors (such as an aliased covariate) are re-signaled as they
+# are.
+.be_abort_model_failed <- function(cnd, ds_ep = NULL, model, class,
+                                   action = "fit",
+                                   extra_classes = character()) {
   if (any(startsWith(class(cnd), "pknca_error_"))) {
     rlang::cnd_signal(cnd)
   }
+  ep <- ""
+  if (is.data.frame(ds_ep) && "PPTESTCD" %in% names(ds_ep)) {
+    ep_vals <- unique(as.character(ds_ep$PPTESTCD))
+    ep_vals <- ep_vals[!is.na(ep_vals) & nzchar(ep_vals)]
+    ep <- paste(ep_vals, collapse = ", ")
+  }
+  ep_text <- if (nzchar(ep)) sprintf(" for endpoint %s", ep) else ""
   rlang::abort(
     sprintf(
-      "The mixed model (lme4::lmer()) for endpoint %s could not be fit, so the comparison cannot be estimated.",
-      paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
+      "%s%s could not be %s, so the comparison cannot be estimated.",
+      model, ep_text, action
     ),
-    class = c("pknca_error_be_lmer_failed", "pknca_error_be_not_estimable"),
+    class = c(
+      class,
+      extra_classes,
+      "pknca_error_be_model_failed",
+      "pknca_error_be_not_estimable"
+    ),
     parent = cnd
   )
 }
 
 # Internal fitter dispatched by be_fit_model_single().
 be_fit_model_anova <- function(ds_ep, scaling = TRUE) {
-  model <- stats::lm(.be_model_formula(ds_ep, random = FALSE), data = ds_ep)
+  model <- tryCatch(
+    stats::lm(.be_model_formula(ds_ep, random = FALSE), data = ds_ep),
+    error = identity
+  )
+  if (inherits(model, "error")) {
+    .be_abort_model_failed(
+      model, ds_ep,
+      model = "The linear model (stats::lm())",
+      class = "pknca_error_be_lm_failed"
+    )
+  }
   c(list(model = model), .be_fit_within(ds_ep, scaling))
 }
 
@@ -3118,16 +3183,28 @@ be_fit_model_nlme <- function(ds_ep, scaling = TRUE) {
       class = "pknca_error_be_nlme_multiple_test"
     )
   }
-  fixed <- .be_model_formula(ds_ep, random = FALSE)
-  model <- eval(bquote(
-    nlme::lme(
-      .(fixed),
-      random = ~ 1 | .subject,
-      weights = nlme::varIdent(form = ~ 1 | .trt),
-      data = ds_ep,
-      control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+  model <- tryCatch(
+    {
+      fixed <- .be_model_formula(ds_ep, random = FALSE)
+      eval(bquote(
+        nlme::lme(
+          .(fixed),
+          random = ~ 1 | .subject,
+          weights = nlme::varIdent(form = ~ 1 | .trt),
+          data = ds_ep,
+          control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+        )
+      ))
+    },
+    error = identity
+  )
+  if (inherits(model, "error")) {
+    .be_abort_model_failed(
+      model, ds_ep,
+      model = "The mixed model (nlme::lme())",
+      class = "pknca_error_be_nlme_failed"
     )
-  ))
+  }
   list(model = model, ref_var = NULL, test_var = NULL)
 }
 
@@ -3150,14 +3227,26 @@ be_fit_model_gls <- function(ds_ep) {
       class = c("pknca_error_be_contrast_no_df", "pknca_error_be_no_df", "pknca_error_be_not_estimable")
     )
   }
-  fixed <- .be_model_formula(ds_ep, random = FALSE)
-  model <- eval(bquote(
-    nlme::gls(
-      .(fixed),
-      weights = nlme::varIdent(form = ~ 1 | .trt),
-      data = ds_ep
+  model <- tryCatch(
+    {
+      fixed <- .be_model_formula(ds_ep, random = FALSE)
+      eval(bquote(
+        nlme::gls(
+          .(fixed),
+          weights = nlme::varIdent(form = ~ 1 | .trt),
+          data = ds_ep
+        )
+      ))
+    },
+    error = identity
+  )
+  if (inherits(model, "error")) {
+    .be_abort_model_failed(
+      model, ds_ep,
+      model = "The generalized least-squares model (nlme::gls())",
+      class = "pknca_error_be_gls_failed"
     )
-  ))
+  }
   list(model = model, ref_var = .be_arm_var_na(), test_var = .be_arm_var_na())
 }
 
@@ -3387,32 +3476,27 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   }
 }
 
-# Shared emmeans extraction for the lmer, nlme, and gls model types.  Returns
-# the reference geometric mean (with confidence interval) and, per test level,
-# the test geometric mean (with confidence interval) and the geometric mean
-# ratio with its confidence interval.  `data` is passed to emmeans for models
-# that do not keep their data (gls), and `emm_mode` is the emmeans
-# degrees-of-freedom `mode` for models that take one (gls).  Contrasts are named
-# by test level, so each test level's row is found by exact name.  When
-# `check_contrast_df` is FALSE (arm-mean extraction for fixed-effects ANOVA and
-# ISC), the contrast degrees-of-freedom check is skipped.
-.be_emmeans_part <- function(model, reference_value, test_levels, alpha,
-                             lmer_df = NULL, ref_var, test_var,
-                             test_vars = NULL, data = NULL, emm_mode = NULL,
-                             model_desc = sprintf(
-                               "'%s' model", class(model)[1]
-                             ),
-                             min_df = 0, check_contrast_df = TRUE) {
-  checkmate::assert_flag(check_contrast_df)
-  emm_args <- list(object = model, specs = ".trt")
-  if (!is.null(lmer_df)) {
-    n_obs <- nrow(stats::model.frame(model))
-    emm_args$lmer.df <- lmer_df
-    emm_args$lmerTest.limit <- n_obs
-    emm_args$pbkrtest.limit <- n_obs
+# Run an emmeans extraction helper `fn(...)` and re-raise any non-PKNCA error
+# as `pknca_error_be_emmeans_failed` (inheriting `pknca_error_be_model_failed`
+# and `pknca_error_be_not_estimable`).
+.be_run_emmeans <- function(fn, ..., ds_ep = NULL) {
+  res <- tryCatch(fn(...), error = identity)
+  if (inherits(res, "error")) {
+    .be_abort_model_failed(
+      res, ds_ep,
+      model = "The model summary (emmeans)",
+      class = "pknca_error_be_emmeans_failed",
+      action = "computed"
+    )
   }
-  if (!is.null(data)) emm_args$data <- data
-  if (!is.null(emm_mode)) emm_args$mode <- emm_mode
+  res
+}
+
+# Compute arm geometric means and contrast summaries from emmeans for
+# .be_emmeans_part().
+.be_emmeans_part_impl <- function(emm_args, reference_value, test_levels,
+                                  alpha, model_desc, min_df,
+                                  check_contrast_df) {
   emm <- withCallingHandlers(
     do.call(emmeans::emmeans, emm_args),
     warning = .be_muffle_contrasts_dropped
@@ -3437,8 +3521,61 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
       )
     }
   }
-  arm <- .be_arm_gm_from_emm(emm, alpha)
-  cs <- as.data.frame(summary(ctr, infer = c(TRUE, TRUE), level = 1 - alpha))
+  list(
+    arm = .be_arm_gm_from_emm(emm, alpha),
+    cs = as.data.frame(summary(ctr, infer = c(TRUE, TRUE), level = 1 - alpha))
+  )
+}
+
+# Compute parallel-design arm geometric means from an lm fit via emmeans.
+.be_anova_emmeans_arms <- function(model, alpha) {
+  emm <- withCallingHandlers(
+    emmeans::emmeans(model, specs = ".trt"),
+    warning = .be_muffle_contrasts_dropped
+  )
+  .be_arm_gm_from_emm(emm, alpha)
+}
+
+# Shared emmeans extraction for the lmer, nlme, and gls model types.  Returns
+# the reference geometric mean (with confidence interval) and, per test level,
+# the test geometric mean (with confidence interval) and the geometric mean
+# ratio with its confidence interval.  `data` is passed to emmeans for models
+# that do not keep their data (gls), and `emm_mode` is the emmeans
+# degrees-of-freedom `mode` for models that take one (gls).  Contrasts are named
+# by test level, so each test level's row is found by exact name.  When
+# `check_contrast_df` is FALSE (arm-mean extraction for fixed-effects ANOVA and
+# ISC), the contrast degrees-of-freedom check is skipped.
+.be_emmeans_part <- function(model, reference_value, test_levels, alpha,
+                             lmer_df = NULL, ref_var, test_var,
+                             test_vars = NULL, data = NULL, emm_mode = NULL,
+                             model_desc = sprintf(
+                               "'%s' model", class(model)[1]
+                             ),
+                             min_df = 0, check_contrast_df = TRUE,
+                             ds_ep = data) {
+  checkmate::assert_flag(check_contrast_df)
+  emm_args <- list(object = model, specs = ".trt")
+  if (!is.null(lmer_df)) {
+    n_obs <- nrow(stats::model.frame(model))
+    emm_args$lmer.df <- lmer_df
+    emm_args$lmerTest.limit <- n_obs
+    emm_args$pbkrtest.limit <- n_obs
+  }
+  if (!is.null(data)) emm_args$data <- data
+  if (!is.null(emm_mode)) emm_args$mode <- emm_mode
+  emm_res <- .be_run_emmeans(
+    .be_emmeans_part_impl,
+    emm_args = emm_args,
+    reference_value = reference_value,
+    test_levels = test_levels,
+    alpha = alpha,
+    model_desc = model_desc,
+    min_df = min_df,
+    check_contrast_df = check_contrast_df,
+    ds_ep = ds_ep
+  )
+  arm <- emm_res$arm
+  cs <- emm_res$cs
   ref <- arm[[reference_value]]
   contrasts <- list()
   for (tl in test_levels) {
@@ -3479,7 +3616,8 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
 # enforces the mixed-model contrast degrees-of-freedom rule (`min_df = 1`) by
 # default; arm-mean extraction for `"anova"` and `"isc"` disables it.
 be_extract_param_lmer <- function(fit, alpha = 0.10,
-                                  check_contrast_df = TRUE) {
+                                  check_contrast_df = TRUE,
+                                  ds_ep = NULL) {
   checkmate::assert_flag(check_contrast_df)
   .be_require_emmeans("lmer")
   reference_value <- levels(fit$model@frame$.trt)[1]
@@ -3490,7 +3628,8 @@ be_extract_param_lmer <- function(fit, alpha = 0.10,
     ref_var = fit$ref_var, test_var = fit$test_var, test_vars = fit$test_vars,
     model_desc = "mixed model",
     min_df = 1,
-    check_contrast_df = check_contrast_df
+    check_contrast_df = check_contrast_df,
+    ds_ep = ds_ep
   )
 }
 
@@ -3604,7 +3743,7 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
   checkmate::assert_flag(check_contrast_df)
   if (!is.environment(lmer_cache)) {
     return(be_extract_param_lmer(
-      fit, alpha, check_contrast_df = check_contrast_df
+      fit, alpha, check_contrast_df = check_contrast_df, ds_ep = ds_ep
     ))
   }
   key <- .be_lmer_cache_key(ds_ep)
@@ -3633,7 +3772,7 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
     return(part)
   }
   part <- be_extract_param_lmer(
-    fit, alpha, check_contrast_df = check_contrast_df
+    fit, alpha, check_contrast_df = check_contrast_df, ds_ep = ds_ep
   )
   if (!is.null(entry)) {
     entry$lmer_part <- part
@@ -3677,11 +3816,12 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
   }
   arm <-
     if (pknca_has_package("emmeans")) {
-      emm <- withCallingHandlers(
-        emmeans::emmeans(fit$model, specs = ".trt"),
-        warning = .be_muffle_contrasts_dropped
+      .be_run_emmeans(
+        .be_anova_emmeans_arms,
+        model = fit$model,
+        alpha = alpha,
+        ds_ep = ds_ep
       )
-      .be_arm_gm_from_emm(emm, alpha)
     } else {
       list()
     }
@@ -4759,7 +4899,10 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' `pknca_error_be_reference_unusable`, `pknca_error_be_no_test_levels`,
 #' `pknca_error_be_too_few_subjects`, `pknca_error_be_single_treatment`,
 #' `pknca_error_be_endpoint_not_repeated`, `pknca_error_be_covariate_constant`,
-#' `pknca_error_be_covariate_aliased`, `pknca_error_be_lmer_failed`,
+#' `pknca_error_be_covariate_aliased`, `pknca_error_be_model_failed`
+#' (`pknca_error_be_lmer_failed`, `pknca_error_be_lm_failed`,
+#' `pknca_error_be_nlme_failed`, `pknca_error_be_gls_failed`,
+#' `pknca_error_be_emmeans_failed`, and `pknca_error_be_fda_model_failed`),
 #' `pknca_error_be_trt_not_estimable`, `pknca_error_be_no_df`
 #' (`pknca_error_be_contrast_no_df` and `pknca_error_be_within_var_no_df`),
 #' `pknca_error_be_estimate_not_finite`, `pknca_error_be_isc_insufficient`

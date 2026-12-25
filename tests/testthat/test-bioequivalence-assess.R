@@ -1921,7 +1921,11 @@ be_failing_lmer_fit_single <- function(ds_ep, model_type = c("lmer", "nlme", "an
                                        real_fit_single = NULL) {
   model_type <- match.arg(model_type)
   if (identical(model_type, "lmer")) {
-    .be_abort_lmer_failed(simpleError("mocked lmer failure"), ds_ep)
+    .be_abort_model_failed(
+      simpleError("mocked lmer failure"), ds_ep,
+      model = "The mixed model (lme4::lmer())",
+      class = "pknca_error_be_lmer_failed"
+    )
   }
   real_fit_single(
     ds_ep, model_type = model_type, scaling = scaling, comparison = comparison
@@ -2232,6 +2236,7 @@ test_that("crossover anova stops with pknca_error_be_lmer_failed when the lmer f
     be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
     class = "pknca_error_be_lmer_failed"
   )
+  expect_s3_class(err, "pknca_error_be_model_failed")
   expect_s3_class(err, "pknca_error_be_not_estimable")
   expect_match(conditionMessage(err$parent), "mocked lmer failure", fixed = TRUE)
 })

@@ -313,7 +313,10 @@ inherit from \code{pknca_error_be_not_estimable}:
 \code{pknca_error_be_reference_unusable}, \code{pknca_error_be_no_test_levels},
 \code{pknca_error_be_too_few_subjects}, \code{pknca_error_be_single_treatment},
 \code{pknca_error_be_endpoint_not_repeated}, \code{pknca_error_be_covariate_constant},
-\code{pknca_error_be_covariate_aliased}, \code{pknca_error_be_lmer_failed},
+\code{pknca_error_be_covariate_aliased}, \code{pknca_error_be_model_failed}
+(\code{pknca_error_be_lmer_failed}, \code{pknca_error_be_lm_failed},
+\code{pknca_error_be_nlme_failed}, \code{pknca_error_be_gls_failed},
+\code{pknca_error_be_emmeans_failed}, and \code{pknca_error_be_fda_model_failed}),
 \code{pknca_error_be_trt_not_estimable}, \code{pknca_error_be_no_df}
 (\code{pknca_error_be_contrast_no_df} and \code{pknca_error_be_within_var_no_df}),
 \code{pknca_error_be_estimate_not_finite}, \code{pknca_error_be_isc_insufficient}
