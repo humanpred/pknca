@@ -4072,10 +4072,11 @@ test_that("multi-arm degenerate cases behave consistently under pairwise and all
   # pknca_error_be_covariate_constant.
   d_const <- d_par
   d_const$SITE <- ifelse(d_const$treatment == "T2", "B", "A")
-  expect_error(
+  err_const <- expect_error(
     be_assess(d_const, "treatment", "R", "auclast", covariates = "SITE", comparison = "pairwise"),
     class = "pknca_error_be_covariate_constant"
   )
+  expect_s3_class(err_const, "pknca_error_be_not_estimable")
   expect_error(
     be_assess(d_const, "treatment", "R", "auclast", covariates = "SITE", comparison = "all_arms"),
     class = "pknca_error_be_covariate_aliased"

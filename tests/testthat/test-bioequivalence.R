@@ -618,10 +618,11 @@ test_that("be_dataset validates covariates", {
 test_that("a covariate with a single value is an error", {
   d <- generate_be_parallel()
   d$SITE <- "A"
-  expect_error(
+  err <- expect_error(
     be_assess(d, "treatment", "R", "auclast", covariates = "SITE"),
     class = "pknca_error_be_covariate_constant"
   )
+  expect_s3_class(err, "pknca_error_be_not_estimable")
 })
 
 test_that("a covariate aliased with treatment is an error, not a silent NA", {

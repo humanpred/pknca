@@ -2781,7 +2781,10 @@ print.be_dataset <- function(x, ...) {
         "Covariate(s) %s take a single value in the analyzed data and cannot be estimated.",
         paste(sub("^\\.cov_", "", constant), collapse = ", ")
       ),
-      class = "pknca_error_be_covariate_constant"
+      class = c(
+        "pknca_error_be_covariate_constant",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   if (length(covs) == 0) character() else paste0("`", covs, "`")
@@ -4725,13 +4728,14 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' confidence interval and signals a warning of class
 #' `pknca_warning_be_trt_aliased_period` naming the affected endpoint and
 #' comparison, noting that the reported ratio includes any period effect.  When
-#' the fixed-effects contrast (`"anova"`, or `"isc"` on a non-replicate design
-#' where no formulation is replicated) cannot estimate a treatment contrast --
-#' for example, because treatment is aliased with subject or period --
-#' `be_assess()` stops with `pknca_error_be_trt_not_estimable` (on a replicate
-#' design, `"isc"` instead attempts the FDA mixed model, which fails for an
-#' aliased treatment so decisions needing the unscaled criterion stop with
-#' `pknca_error_be_fda_model_unavailable`).
+#' the fixed-effects contrast (`"anova"`, or `"isc"` on a non-replicate design)
+#' cannot estimate a treatment contrast -- for example, because treatment is
+#' aliased with subject or period -- `be_assess()` stops with
+#' `pknca_error_be_trt_not_estimable` (on a replicate design, `"isc"` instead
+#' attempts the FDA mixed model, which fails for an aliased treatment, so FDA
+#' decisions needing the unscaled criterion stop with
+#' `pknca_error_be_fda_model_unavailable` and other decision frameworks, such
+#' as `"ABE"`, stop with `pknca_error_be_estimate_not_finite`).
 #'
 #' When a comparison has no usable contrast degrees of freedom -- Satterthwaite
 #' contrast degrees of freedom below 1 or not finite for the default `"lmer"`
@@ -4754,12 +4758,12 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' inherit from `pknca_error_be_not_estimable`:
 #' `pknca_error_be_reference_unusable`, `pknca_error_be_no_test_levels`,
 #' `pknca_error_be_too_few_subjects`, `pknca_error_be_single_treatment`,
-#' `pknca_error_be_endpoint_not_repeated`, `pknca_error_be_covariate_aliased`,
-#' `pknca_error_be_lmer_failed`, `pknca_error_be_trt_not_estimable`,
-#' `pknca_error_be_no_df` (`pknca_error_be_contrast_no_df` and
-#' `pknca_error_be_within_var_no_df`), `pknca_error_be_estimate_not_finite`,
-#' `pknca_error_be_isc_insufficient` (including
-#' `pknca_error_be_isc_sequence_missing` and
+#' `pknca_error_be_endpoint_not_repeated`, `pknca_error_be_covariate_constant`,
+#' `pknca_error_be_covariate_aliased`, `pknca_error_be_lmer_failed`,
+#' `pknca_error_be_trt_not_estimable`, `pknca_error_be_no_df`
+#' (`pknca_error_be_contrast_no_df` and `pknca_error_be_within_var_no_df`),
+#' `pknca_error_be_estimate_not_finite`, `pknca_error_be_isc_insufficient`
+#' (including `pknca_error_be_isc_sequence_missing` and
 #' `pknca_error_be_isc_sequence_inconsistent`), `pknca_error_be_fda_model`
 #' (including `pknca_error_be_fda_model_unavailable` and the FDA mixed-model
 #' fit failures), and `pknca_error_be_bootstrap_too_few_replicates`.

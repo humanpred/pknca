@@ -2359,16 +2359,15 @@ analysis that relied on the generated intervals:
 * `pknca_error_be_trt_not_estimable`, `pknca_error_be_isc_insufficient`
   (including `pknca_error_be_isc_sequence_missing` and
   `pknca_error_be_isc_sequence_inconsistent`),
-  `pknca_error_be_covariate_aliased`, and `pknca_error_be_fda_model`
-  (including `pknca_error_be_fda_model_unavailable` and the FDA mixed-model
-  fit errors) now inherit from `pknca_error_be_not_estimable`, so one class
-  catches these data-driven estimability failures alongside missing-arm,
-  insufficient-subject, zero-df, failed-fit, non-finite, and bootstrap
-  replicate-shortfall errors (invalid-argument and unsupported-design errors
-  keep their own classes).  When every requested framework of `be_compare()`
-  fails with an error inheriting `pknca_error_be_not_estimable`,
-  `be_compare()` re-signals that data error instead of stopping with
-  `pknca_error_be_no_frameworks`.
+  `pknca_error_be_covariate_constant`, `pknca_error_be_covariate_aliased`, and
+  `pknca_error_be_fda_model` (including `pknca_error_be_fda_model_unavailable`
+  and the FDA mixed-model fit errors) now inherit from
+  `pknca_error_be_not_estimable`, so one class catches these data-driven
+  estimability failures alongside missing-arm, insufficient-subject, zero-df,
+  failed-fit, non-finite, and bootstrap replicate-shortfall errors.  When
+  every requested framework of `be_compare()` fails with an error inheriting
+  `pknca_error_be_not_estimable`, `be_compare()` re-signals that data error
+  instead of stopping with `pknca_error_be_no_frameworks`.
 
 * `be_assess()`, `be_fit_models()`, `be_extract_param()`, and `be_compare()`
   with the default `"lmer"` mixed model now stop with

@@ -282,13 +282,14 @@ rather than the unscaled FDA mixed model) keeps returning its ratio and
 confidence interval and signals a warning of class
 \code{pknca_warning_be_trt_aliased_period} naming the affected endpoint and
 comparison, noting that the reported ratio includes any period effect.  When
-the fixed-effects contrast (\code{"anova"}, or \code{"isc"} on a non-replicate design
-where no formulation is replicated) cannot estimate a treatment contrast --
-for example, because treatment is aliased with subject or period --
-\code{be_assess()} stops with \code{pknca_error_be_trt_not_estimable} (on a replicate
-design, \code{"isc"} instead attempts the FDA mixed model, which fails for an
-aliased treatment so decisions needing the unscaled criterion stop with
-\code{pknca_error_be_fda_model_unavailable}).
+the fixed-effects contrast (\code{"anova"}, or \code{"isc"} on a non-replicate design)
+cannot estimate a treatment contrast -- for example, because treatment is
+aliased with subject or period -- \code{be_assess()} stops with
+\code{pknca_error_be_trt_not_estimable} (on a replicate design, \code{"isc"} instead
+attempts the FDA mixed model, which fails for an aliased treatment, so FDA
+decisions needing the unscaled criterion stop with
+\code{pknca_error_be_fda_model_unavailable} and other decision frameworks, such
+as \code{"ABE"}, stop with \code{pknca_error_be_estimate_not_finite}).
 
 When a comparison has no usable contrast degrees of freedom -- Satterthwaite
 contrast degrees of freedom below 1 or not finite for the default \code{"lmer"}
@@ -311,12 +312,12 @@ Errors indicating that the data cannot support the requested estimate all
 inherit from \code{pknca_error_be_not_estimable}:
 \code{pknca_error_be_reference_unusable}, \code{pknca_error_be_no_test_levels},
 \code{pknca_error_be_too_few_subjects}, \code{pknca_error_be_single_treatment},
-\code{pknca_error_be_endpoint_not_repeated}, \code{pknca_error_be_covariate_aliased},
-\code{pknca_error_be_lmer_failed}, \code{pknca_error_be_trt_not_estimable},
-\code{pknca_error_be_no_df} (\code{pknca_error_be_contrast_no_df} and
-\code{pknca_error_be_within_var_no_df}), \code{pknca_error_be_estimate_not_finite},
-\code{pknca_error_be_isc_insufficient} (including
-\code{pknca_error_be_isc_sequence_missing} and
+\code{pknca_error_be_endpoint_not_repeated}, \code{pknca_error_be_covariate_constant},
+\code{pknca_error_be_covariate_aliased}, \code{pknca_error_be_lmer_failed},
+\code{pknca_error_be_trt_not_estimable}, \code{pknca_error_be_no_df}
+(\code{pknca_error_be_contrast_no_df} and \code{pknca_error_be_within_var_no_df}),
+\code{pknca_error_be_estimate_not_finite}, \code{pknca_error_be_isc_insufficient}
+(including \code{pknca_error_be_isc_sequence_missing} and
 \code{pknca_error_be_isc_sequence_inconsistent}), \code{pknca_error_be_fda_model}
 (including \code{pknca_error_be_fda_model_unavailable} and the FDA mixed-model
 fit failures), and \code{pknca_error_be_bootstrap_too_few_replicates}.
