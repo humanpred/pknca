@@ -11,21 +11,38 @@ time_calc(time_event, time_obs, units = NULL)
 
 \item{time_obs}{A vector of times for observations}
 
-\item{units}{Passed to \code{base::as.numeric.difftime()}}
+\item{units}{Time unit for \code{POSIXt} and \code{difftime} inputs: one of \code{"secs"},
+\code{"mins"}, \code{"hours"}, \code{"days"}, or \code{"weeks"} (\code{"auto"} is not allowed).
+Defaults to \code{NULL} (for numeric inputs).}
 }
 \value{
 A data.frame with columns for:
 \describe{
-\item{event_number_before}{The index of \code{time_event} that is the last one before \code{time_obs} or \code{NA} if none are before.}
-\item{event_number_after}{The index of \code{time_event} that is the first one after \code{time_obs} or \code{NA} if none are after.}
-\item{time_before}{The minimum time that the current \code{time_obs} is before a \code{time_event}, 0 if at least one \code{time_obs == time_event}.}
-\item{time_after}{The minimum time that the current \code{time_obs} is after a \code{time_event}, 0 if at least one \code{time_obs == time_event}.}
-\item{time_after_first}{The time after the first event (may be negative or positive).}
+\item{event_number_before}{The index of \code{time_event} that is the last one
+at or before \code{time_obs} (\code{time_event <= time_obs}), or \code{NA} if none.
+For duplicated events equal to \code{time_obs}, this is the last matching
+index.}
+\item{event_number_after}{The index of \code{time_event} that is the first one
+at or after \code{time_obs} (\code{time_event >= time_obs}), or \code{NA} if none.
+For duplicated events equal to \code{time_obs}, this is the first matching
+index.}
+\item{time_after_event}{The time \code{time_obs} is after the event at
+\code{event_number_before} (\code{time_obs - time_event[event_number_before]},
+non-negative; \code{0} when \code{time_obs == time_event}, or \code{NA} if no event is
+at or before \code{time_obs}).}
+\item{time_before_event}{The time \code{time_obs} is before the event at
+\code{event_number_after} (\code{time_obs - time_event[event_number_after]},
+non-positive, i.e., negative before the event; \code{0} when
+\code{time_obs == time_event}, or \code{NA} if no event is at or after
+\code{time_obs}).}
+\item{time_after_first}{The time after the first event (negative, zero,
+or positive; \code{NA} if no non-missing events are provided).}
 }
 
-\code{time_after} and \code{time_before} are calculated if they are at the same time as
-a dose, they equal zero, and otherwise, they are calculated relative to the
-dose number in the \verb{event_number_*} columns.
+When \code{time_obs} equals an event time, both \code{time_after_event} and
+\code{time_before_event} are \code{0}; otherwise, they are calculated relative to the
+event index in \code{event_number_before} and \code{event_number_after},
+respectively.
 }
 \description{
 Times relative to an event (typically dosing)

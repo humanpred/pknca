@@ -2,19 +2,36 @@
 #'
 #' @param time_event A vector of times for events
 #' @param time_obs A vector of times for observations
-#' @param units Passed to `base::as.numeric.difftime()`
+#' @param units Time unit for `POSIXt` and `difftime` inputs: one of `"secs"`,
+#'   `"mins"`, `"hours"`, `"days"`, or `"weeks"` (`"auto"` is not allowed).
+#'   Defaults to `NULL` (for numeric inputs).
 #' @returns A data.frame with columns for:
 #' \describe{
-#'   \item{event_number_before}{The index of `time_event` that is the last one before `time_obs` or `NA` if none are before.}
-#'   \item{event_number_after}{The index of `time_event` that is the first one after `time_obs` or `NA` if none are after.}
-#'   \item{time_before}{The minimum time that the current `time_obs` is before a `time_event`, 0 if at least one `time_obs == time_event`.}
-#'   \item{time_after}{The minimum time that the current `time_obs` is after a `time_event`, 0 if at least one `time_obs == time_event`.}
-#'   \item{time_after_first}{The time after the first event (may be negative or positive).}
+#'   \item{event_number_before}{The index of `time_event` that is the last one
+#'     at or before `time_obs` (`time_event <= time_obs`), or `NA` if none.
+#'     For duplicated events equal to `time_obs`, this is the last matching
+#'     index.}
+#'   \item{event_number_after}{The index of `time_event` that is the first one
+#'     at or after `time_obs` (`time_event >= time_obs`), or `NA` if none.
+#'     For duplicated events equal to `time_obs`, this is the first matching
+#'     index.}
+#'   \item{time_after_event}{The time `time_obs` is after the event at
+#'     `event_number_before` (`time_obs - time_event[event_number_before]`,
+#'     non-negative; `0` when `time_obs == time_event`, or `NA` if no event is
+#'     at or before `time_obs`).}
+#'   \item{time_before_event}{The time `time_obs` is before the event at
+#'     `event_number_after` (`time_obs - time_event[event_number_after]`,
+#'     non-positive, i.e., negative before the event; `0` when
+#'     `time_obs == time_event`, or `NA` if no event is at or after
+#'     `time_obs`).}
+#'   \item{time_after_first}{The time after the first event (negative, zero,
+#'     or positive; `NA` if no non-missing events are provided).}
 #' }
 #'
-#' `time_after` and `time_before` are calculated if they are at the same time as
-#' a dose, they equal zero, and otherwise, they are calculated relative to the
-#' dose number in the `event_number_*` columns.
+#' When `time_obs` equals an event time, both `time_after_event` and
+#' `time_before_event` are `0`; otherwise, they are calculated relative to the
+#' event index in `event_number_before` and `event_number_after`,
+#' respectively.
 #' @export
 time_calc <- function(time_event, time_obs, units=NULL) {
   UseMethod("time_calc")
@@ -22,6 +39,7 @@ time_calc <- function(time_event, time_obs, units=NULL) {
 
 #' @export
 time_calc.numeric <- function(time_event, time_obs, units=NULL) {
+  assert_time_calc_units(units, allow_null = TRUE)
   if (length(time_event) == 0) {
     rlang::warn("No events provided", class = "pknca_warning_time_calc_no_events")
     time_event <- NA_real_
@@ -63,7 +81,7 @@ time_calc.numeric <- function(time_event, time_obs, units=NULL) {
     time_obs - time_event[ret$event_number_after]
   ret$time_after_first <-
     if (all(is.na(time_event))) {
-      NA_real_
+      rep(NA_real_, length(time_obs))
     } else {
       time_obs - min(time_event, na.rm=TRUE)
     }
@@ -75,13 +93,19 @@ time_calc.POSIXt <- function(time_event, time_obs, units=NULL) {
   if (is.null(units)) {
     rlang::abort("`units` must be provided.", class = "pknca_error_time_calc_posixt_missing_units")
   }
+  assert_time_calc_units(units, allow_null = FALSE)
   if (!("POSIXt" %in% class(time_obs))) {
     rlang::abort(
       "Both `time_event` and `time_obs` must be the same class (POSIXt).",
       class = "pknca_error_time_calc_class_mismatch_posix"
     )
   }
-  first_event <- min(time_event, na.rm=TRUE)
+  first_event <-
+    if (all(is.na(time_event))) {
+      as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
+    } else {
+      min(time_event, na.rm = TRUE)
+    }
   time_calc(
     time_event=difftime(time_event, first_event, units=units),
     time_obs=difftime(time_obs, first_event, units=units),
@@ -94,6 +118,7 @@ time_calc.difftime <- function(time_event, time_obs, units=NULL) {
   if (is.null(units)) {
     rlang::abort("`units` must be provided.", class = "pknca_error_time_calc_difftime_missing_units")
   }
+  assert_time_calc_units(units, allow_null = FALSE)
   if (!("difftime" %in% class(time_obs))) {
     rlang::abort(
       "Both `time_event` and `time_obs` must be the same class (difftime).",
