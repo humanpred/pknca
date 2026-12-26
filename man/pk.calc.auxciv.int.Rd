@@ -15,6 +15,8 @@ pk.calc.auxciv.int(
   time.dose,
   route = "extravascular",
   duration.dose = 0,
+  conc.measured = conc,
+  time.measured = time,
   auxc,
   fun_auxcint_last,
   options = list(),
@@ -33,6 +35,8 @@ pk.calc.auciv.int(
   time.dose,
   route = "extravascular",
   duration.dose = 0,
+  conc.measured = conc,
+  time.measured = time,
   auc,
   options = list(),
   auc.type = "AUClast",
@@ -48,6 +52,8 @@ pk.calc.aumciv.int(
   time.dose,
   route = "extravascular",
   duration.dose = 0,
+  conc.measured = conc,
+  time.measured = time,
   aumc,
   options = list(),
   auc.type = "AUClast",
@@ -64,6 +70,10 @@ pk.calc.aumciv.int(
 for the group (\code{route} and \code{duration.dose} default to an extravascular
 dose, as for \code{\link[=pk.calc.aucint]{pk.calc.aucint()}}, so a bolus must be given as
 \code{"intravascular"} with a duration of zero)}
+
+\item{conc.measured, time.measured}{The concentrations and times of the
+group before imputation (the same as \code{conc} and \code{time} without it), to
+tell a measured concentration at the dose time from an imputed one}
 
 \item{auxc}{The AUXC over the interval from the AUCint or AUMCint family}
 
@@ -103,16 +113,16 @@ concentration at the start of the interval from the profile before the
 dose (see \code{\link[=pk.calc.auxcint]{pk.calc.auxcint()}}), which is the trough rather than the
 concentration just after the bolus.  The segment from the start of the
 interval to the first concentration after the dose is replaced by the one
-starting from \eqn{C_0}, which is back-extrapolated with the methods of
-\code{\link[=pk.calc.c0]{pk.calc.c0()}} from the concentrations after the dose that are within the
-interval and before the next dose (with BLQ and missing concentrations
-handled as the AUCint handles them).  After an earlier dose, a
-concentration measured at the dose time is taken to be measured before the
-dose (the trough), as for \code{\link[=interp.extrap.conc.dose]{interp.extrap.conc.dose()}}, so it is not used as
-\eqn{C_0}.  At the first dose there is no profile before it, so a nonzero
-concentration measured at the dose time is \eqn{C_0}, as for
-\code{\link[=pk.calc.c0]{pk.calc.c0()}} and \code{aucivlast}:  the AUXCint already starts from it and is
-returned unchanged.
+starting from \eqn{C_0}, which is calculated with the methods of
+\code{\link[=pk.calc.c0]{pk.calc.c0()}} from the concentrations from the dose time to the end of the
+interval or the next dose (with BLQ and missing concentrations
+handled as the AUCint handles them).  As for \code{\link[=pk.calc.c0]{pk.calc.c0()}} and
+\code{aucivlast}, a nonzero concentration measured at the dose time is
+\eqn{C_0} when it is above the first concentration after the dose (the
+AUXCint then already starts from it and is returned unchanged); at or
+below it, it is the trough measured before the dose.  A concentration that
+imputation put at the dose time is not a measurement of \eqn{C_0}:  the
+concentrations measured before imputation (\code{conc.measured}) are used.
 
 An interval that starts at an IV infusion has nothing to back-extrapolate,
 so the AUXCint is returned unchanged; an interval that does not start at an

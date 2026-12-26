@@ -8,6 +8,22 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `c0` takes a nonzero concentration measured at the dose time as C0 only
+  when it is above the first concentration after the dose (@billdenney).  One
+  at or below it is a trough measured before the dose, as when a steady-state
+  predose sample is recorded at the dose time, and C0 is back-extrapolated.
+  The new method `"c0_above_c1"` of `pk.calc.c0()` does this, and it replaces
+  `"c0"` first in the default order; `"c0"` is still used when `method`
+  names it.  For a trough of 2 at the dose time followed by 80 and 64 at 0.25
+  and 0.5 hours, `c0` was 2 and is now 100, and the parameters calculated
+  from it (`aucivlast`, `cl.iv.last`, `mrt.iv.last`, and the others) change
+  with it.  `pk.calc.c0()` now applies the BLQ and missing-value rules
+  (`conc.blq`, `conc.na`) before its methods, as the AUCs do, and takes
+  `options`:  for 10, 0, 30, and 20 at 0, 0.5, 1, and 2 hours, the BLQ zero
+  is dropped, 10 is the trough, and `c0` is 45 (from 30 and 20), where it
+  was 10.  The sparse IV AUCs and AUMCs (`pk.calc.aucivlast_sparse()` and
+  the others) take a mean at time 0 as C0 by the same rule.
+
 * Per-row imputation resolution in `get_impute_method()`, `pk.nca()`,
   `interval_add_impute()`, and `interval_remove_impute()` now reads the
   intervals column first and falls back to the `impute` argument of
@@ -494,19 +510,20 @@ analysis that relied on the generated intervals:
   applied none.  For dense data, the single-dose interval and the first dosing
   interval carry `start_predose_conc0`, a later dosing interval before steady
   state carries `start_cmin`, and the steady-state interval after the last dose
-  carries `start_predose`.  For a dense IV bolus, `c0` is split onto its own
-  row with no imputation on a single dose or the first dosing interval (before
-  an earlier dose, a predose concentration is not `c0`) and shares the imputed
-  row on later dosing intervals.  For a sparse design (`sparse = TRUE`), the
+  carries `start_predose`.  For a sparse design (`sparse = TRUE`), the
   single-dose interval and the first dosing interval impute `start_conc0` and
-  later dosing intervals impute nothing; an IV bolus keeps `c0` on that same
-  row.  **AUC values change
-  when no sample sits at the start of the interval**, because the concentration
-  at the start is now imputed rather than the AUC being unavailable.  For a
-  profile sampled at 0.25, 1, 2, 4, 8, and 24 hours after a dose at time 0,
-  `auclast` and `aucinf.obs` used to be `NA`, excluded with "Requesting an AUC
-  range starting (0) before the first measurement", and are now integrated from
-  0 hours with a concentration of 0 imputed there.
+  later dosing intervals impute nothing.  For an IV bolus (dense or sparse),
+  `c0` is never calculated from imputed concentrations:  whenever an interval
+  carries imputation, `c0` is split onto its own row with no imputation, and
+  `pk.nca()` also evaluates `c0` (and any parameter depending on `c0` alone)
+  from the unimputed data even when imputation is supplied via `PKNCAdata()`,
+  `interval_add_impute()`, or a hand-written `impute` column.  **AUC values
+  change when no sample sits at the start of the interval**, because the
+  concentration at the start is now imputed rather than the AUC being
+  unavailable.  For a profile sampled at 0.25, 1, 2, 4, 8, and 24 hours after a
+  dose at time 0, `auclast` and `aucinf.obs` used to be `NA`, excluded with
+  "Requesting an AUC range starting (0) before the first measurement", and are
+  now integrated from 0 hours with a concentration of 0 imputed there.
 * The default parameter sets change from PKNCA 0.12.1:
   - A single dose (`[0, Inf]`) calculates `auclast`, `cmax`, `tmax`,
     `count.conc`, `half.life`, `aucinf.obs`, `aucpext.inf.obs`, and `cl.inf.obs`
@@ -1720,8 +1737,8 @@ analysis that relied on the generated intervals:
   keeps a concentration measured at the start time.  The chain
   `"start_predose,start_conc0"` cannot express this because `start_conc0`
   overwrites whatever `start_predose` shifted.  Keeping a measured start
-  concentration matters after an intravenous bolus dose, where it is the C0 for
-  that dose.
+  concentration matters after an intravenous bolus dose, where it may be the C0
+  for that dose.
 
 * New imputation method `PKNCA_impute_method_end_conc_drop()` drops a
   concentration observed exactly at the end of the interval from that interval
@@ -2304,11 +2321,12 @@ analysis that relied on the generated intervals:
   or in a chain, is still refused only when `pk.nca()` runs.
 
 * `aucivint.*` and `aumcivint.*` over an interval that starts at the first
-  dose now use a nonzero concentration measured at the dose time as C0, as
-  `aucivlast` does, so they equal `aucint.*` and `aumcint.*` and the percent
-  back-extrapolated (`aucivpbext.int.last`, `aucivpbext.int.all`) is 0
-  (@billdenney).  They back-extrapolated C0 from the concentrations after the
-  dose instead.  The results that change, for a bolus profile of 20, 16, 13, 8,
+  dose now use a nonzero concentration measured at the dose time as C0 when
+  it is above the first concentration after the dose, as `aucivlast` does,
+  so they equal `aucint.*` and `aumcint.*` and the percent back-extrapolated
+  (`aucivpbext.int.last`, `aucivpbext.int.all`) is 0 (@billdenney).  They
+  back-extrapolated C0 from the concentrations after the dose instead.  The
+  results that change, for a bolus profile of 20, 16, 13, 8,
   3.5, 1.5, and 0.1 at 0, 1, 2, 4, 8, 12, and 24 hours:
   * With the measured value above the back-extrapolated C0 (20 against 19.69),
     `aucivpbext.int.last` stopped `pk.nca()` with "Please report a bug ...
@@ -2318,11 +2336,22 @@ analysis that relied on the generated intervals:
   * With the measured value below it (19), `aucivint.last` moves from 90.24681
     to 89.92156 and `aumcivint.last` from 403.24728 to 403.14225, with the
     `.all` and `.inf` forms, and `aucivpbext.int.last` from 0.36 to 0.
-  * After an earlier dose the measured value is still the trough.  A trough
-    above the back-extrapolated C0 now gives a missing percent
-    back-extrapolated with the reason "The concentration measured at the dose
-    time is above C0" and a `pknca_warning_auciv_pbext_negative` warning, in
-    place of the error.  `pk.calc.auciv_pbext()` treats an `auciv` below `auc`
+  * A concentration that the interval's imputation put at the dose time is
+    not measured, so it is not C0 (`pk.calc.auciv.int()` reads the group's
+    concentrations before imputation from the new `formalsmap` sources
+    `"conc.group.measured"` and `"time.group.measured"`):  with a predose
+    sample carried to the dose time by `"start_predose"`, `aucivint.last`
+    back-extrapolates C0 and equals `aucivlast`, and a measured C0 that
+    `"start_conc0"` sets to 0 is still C0.
+  * After an earlier dose, as at the first dose, the measured value is C0
+    when it is above the first concentration after the dose and the trough
+    otherwise; they calculate C0 with `pk.calc.c0()`, as `c0` does (see the
+    `"c0_above_c1"` method under Breaking changes).  A concentration at the
+    dose time above C0, which only imputation can give in `pk.nca()`, gives a
+    missing percent back-extrapolated with the reason "The concentration at
+    the dose time (measured or imputed) is above C0" and a
+    `pknca_warning_auciv_pbext_negative` warning, in place of the error.
+    `pk.calc.auciv_pbext()` treats an `auciv` below `auc`
     by no more than floating-point noise as 0 percent.
 
 * `aucivint.inf.*` and `aumcivint.inf.*` are excluded with the half-life's

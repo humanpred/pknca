@@ -79,11 +79,15 @@ test_that("multiple dosing before steady state reports no clearance", {
     sort(c(repeated, "cl.int.inf.obs"))
   )
   ret_multiple <- pknca_interval_table(0, 24, dosing = "multiple", route = "iv_bolus")
-  expect_equal(nrow(ret_multiple), 1L)
-  expect_equal(params_of(ret_multiple), sort(c(repeated, "c0")))
+  expect_equal(nrow(ret_multiple), 2L)
+  expect_equal(params_of(ret_multiple, 1), "c0")
+  expect_equal(params_of(ret_multiple, 2), repeated)
+  expect_equal(ret_multiple$impute, c(NA_character_, "start_cmin"))
   ret_ss <- pknca_interval_table(0, 24, dosing = "steady_state", route = "iv_bolus")
-  expect_equal(nrow(ret_ss), 1L)
-  expect_equal(params_of(ret_ss), sort(c(repeated, "c0", "cl.int.inf.obs")))
+  expect_equal(nrow(ret_ss), 2L)
+  expect_equal(params_of(ret_ss, 1), "c0")
+  expect_equal(params_of(ret_ss, 2), sort(c(repeated, "cl.int.inf.obs")))
+  expect_equal(ret_ss$impute, c(NA_character_, "start_predose"))
   # Every interval clearance, and what is calculated from one, follows the
   # same rule when all tiers are asked for
   for (route in pknca_routes()) {
@@ -151,9 +155,9 @@ test_that("each dosing pattern gives its common parameters and imputation on eac
       info <- paste(dosing, route)
       ret <- pknca_interval_table(0, 24, dosing = dosing, route = route)
       expect_equal(params_of_all(ret), sort(c(by_dosing[[dosing]]$params, by_route[[route]])), info = info)
-      # Before any earlier dose, a predose concentration is not the C0 of this
-      # dose, so c0 is calculated without the imputation
-      if (route == "iv_bolus" && dosing %in% c("single", "first_dose")) {
+      # c0 is back-extrapolated from post-dose samples, never calculated from an
+      # imputed start concentration
+      if (route == "iv_bolus") {
         expect_equal(params_of(ret[ret$c0 %in% TRUE, ]), "c0", info = info)
         expect_equal(ret$impute[ret$c0 %in% TRUE], NA_character_, info = info)
         expect_equal(nrow(ret), 2L, info = info)
@@ -384,20 +388,25 @@ test_that("count.conc.measured is never calculated from imputed data", {
   }
 })
 
-test_that("c0 is not calculated from a predose concentration for a single dose", {
-  # Before the first dose there is no residual drug, so a predose measurement
-  # shifted to the start would be taken as C0
-  ret <- pknca_interval_table(0, 24, dosing = "single", route = "iv_bolus")
-  row <- which(unlist(ret[, "c0"]) %in% TRUE)
-  expect_true(is.na(ret$impute[row]))
-})
-
-test_that("c0 is calculated from the predose concentration at steady state", {
-  # At steady state the predose concentration is the C0 of the current dose
-  ret <- pknca_interval_table(144, 168, dosing = "steady_state", route = "iv_bolus",
-                              tier = "all")
-  row <- which(unlist(ret[, "c0"]) %in% TRUE)
-  expect_equal(ret$impute[row], "start_predose")
+test_that("c0 is never calculated from imputed data for any dosing pattern", {
+  for (dosing in pknca_dosing()) {
+    for (tier in c("common", "all")) {
+      ret <- pknca_interval_table(
+        144, 168, dosing = dosing, route = "iv_bolus", tier = tier
+      )
+      row <- which(unlist(ret[, "c0"]) %in% TRUE)
+      expect_length(row, 1L)
+      expect_true(is.na(ret$impute[row]), info = paste(dosing, tier))
+    }
+    ret_sparse <- pknca_interval_table(
+      144, 168, dosing = dosing, route = "iv_bolus", sparse = TRUE
+    )
+    row_sparse <- which(unlist(ret_sparse[, "c0"]) %in% TRUE)
+    expect_length(row_sparse, 1L)
+    if ("impute" %in% names(ret_sparse)) {
+      expect_true(is.na(ret_sparse$impute[row_sparse]), info = paste("sparse", dosing))
+    }
+  }
 })
 
 # Presets ----------------------------------------------------------------
@@ -517,8 +526,8 @@ test_that("every dosing pattern has an AUC basis, an imputation, and imputation 
     list(
       single = list(basis = "auclast", impute = "start_predose_conc0", sparse = "start_conc0", c0_excluded = TRUE),
       first_dose = list(basis = "aucint.last", impute = "start_predose_conc0", sparse = "start_conc0", c0_excluded = TRUE),
-      multiple = list(basis = "aucint.last", impute = "start_cmin", sparse = NA_character_, c0_excluded = FALSE),
-      steady_state = list(basis = "aucint.last", impute = "start_predose", sparse = NA_character_, c0_excluded = FALSE)
+      multiple = list(basis = "aucint.last", impute = "start_cmin", sparse = NA_character_, c0_excluded = TRUE),
+      steady_state = list(basis = "aucint.last", impute = "start_predose", sparse = NA_character_, c0_excluded = TRUE)
     )
   expect_setequal(names(expected), pknca_dosing())
   for (dosing in names(expected)) {
@@ -527,7 +536,7 @@ test_that("every dosing pattern has an AUC basis, an imputation, and imputation 
     expect_equal(context_impute(dosing, sample_type = "spot", sparse = TRUE), expected[[dosing]]$sparse, info = dosing)
     expect_equal(context_impute(dosing, sample_type = "interval", sparse = FALSE), NA_character_, info = dosing)
     expect_equal(
-      "c0" %in% impute_exclusions(expected[[dosing]]$impute, dosing = dosing),
+      "c0" %in% impute_exclusions(expected[[dosing]]$impute),
       expected[[dosing]]$c0_excluded,
       info = dosing
     )
@@ -989,38 +998,37 @@ test_that("a parameter included by name but dropped at an infinite end is said t
 })
 
 test_that("a chain of imputation methods excludes what any of its methods excludes", {
-  start_cmin_set <- c("count.conc.measured", "tfirst", "cmin", "tmin")
-  # Each single method is unchanged
-  expect_equal(impute_exclusions("start_predose", dosing = "multiple"), "count.conc.measured")
-  expect_equal(impute_exclusions("start_predose", dosing = "single"), c("count.conc.measured", "c0"))
-  expect_equal(impute_exclusions("start_predose_conc0", dosing = "single"), c("count.conc.measured", "c0"))
-  expect_equal(impute_exclusions("start_conc0", dosing = "single"), "count.conc.measured")
-  expect_equal(impute_exclusions("start_cmin", dosing = "multiple"), start_cmin_set)
-  expect_equal(impute_exclusions("end_conc_drop", dosing = "multiple"), "ctrough")
-  expect_equal(impute_exclusions(NA_character_, dosing = "multiple"), character(0))
-  expect_equal(impute_exclusions("", dosing = "multiple"), character(0))
+  start_cmin_set <- c("count.conc.measured", "tfirst", "cmin", "tmin", "c0")
+  # Every non-empty imputation method excludes c0
+  expect_equal(impute_exclusions("start_predose"), c("count.conc.measured", "c0"))
+  expect_equal(impute_exclusions("start_predose_conc0"), c("count.conc.measured", "c0"))
+  expect_equal(impute_exclusions("start_conc0"), c("count.conc.measured", "c0"))
+  expect_equal(impute_exclusions("start_cmin"), start_cmin_set)
+  expect_equal(impute_exclusions("end_conc_drop"), c("ctrough", "c0"))
+  expect_equal(impute_exclusions(NA_character_), character(0))
+  expect_equal(impute_exclusions(""), character(0))
   # A chain is the union, in either order and with either separator or the
   # function name prefix
-  expect_setequal(impute_exclusions("start_predose,start_cmin", dosing = "multiple"), start_cmin_set)
-  expect_setequal(impute_exclusions("start_cmin,start_predose", dosing = "multiple"), start_cmin_set)
-  expect_setequal(impute_exclusions("start_predose start_cmin", dosing = "multiple"), start_cmin_set)
+  expect_setequal(impute_exclusions("start_predose,start_cmin"), start_cmin_set)
+  expect_setequal(impute_exclusions("start_cmin,start_predose"), start_cmin_set)
+  expect_setequal(impute_exclusions("start_predose start_cmin"), start_cmin_set)
   expect_setequal(
-    impute_exclusions("PKNCA_impute_method_start_predose, PKNCA_impute_method_start_cmin", dosing = "multiple"),
+    impute_exclusions("PKNCA_impute_method_start_predose, PKNCA_impute_method_start_cmin"),
     start_cmin_set
   )
-  expect_setequal(impute_exclusions("PKNCA_impute_method_start_cmin", dosing = "multiple"), start_cmin_set)
+  expect_setequal(impute_exclusions("PKNCA_impute_method_start_cmin"), start_cmin_set)
   expect_setequal(
-    impute_exclusions("start_predose,start_cmin", dosing = "single"),
-    c(start_cmin_set, "c0")
+    impute_exclusions("start_predose,start_cmin"),
+    start_cmin_set
   )
   expect_setequal(
-    impute_exclusions("start_predose,end_conc_drop", dosing = "multiple"),
-    c("count.conc.measured", "ctrough")
+    impute_exclusions("start_predose,end_conc_drop"),
+    c("count.conc.measured", "ctrough", "c0")
   )
-  # An unknown method excludes nothing here, and the chain is refused where
+  # An unknown method excludes only c0 here, and the chain is refused where
   # every method is checked, as an unknown single method is
-  expect_equal(impute_exclusions("start_misspelled", dosing = "multiple"), character(0))
-  expect_setequal(impute_exclusions("start_cmin,start_misspelled", dosing = "multiple"), start_cmin_set)
+  expect_equal(impute_exclusions("start_misspelled"), "c0")
+  expect_setequal(impute_exclusions("start_cmin,start_misspelled"), start_cmin_set)
   expect_error(assert_impute_method("start_misspelled"), class = "pknca_error_impute_funs_not_found")
   expect_error(assert_impute_method("start_cmin,start_misspelled"), class = "pknca_error_impute_funs_not_found")
 })
@@ -1086,4 +1094,44 @@ test_that("infusion interval tables exclude C0-based bolus-only parameters while
     pknca_interval_table(0, 24, "steady_state", route = "iv_bolus", tier = "all", auc_type = "all")
   )
   expect_true(all(ss_bolus_duration %in% ss_bolus))
+})
+
+test_that("IV bolus c0 is back-extrapolated rather than imputed at steady state and multiple dosing", {
+  d_post <- data.frame(
+    id = 1,
+    time = c(0.25, 0.5, 1, 2, 4, 8),
+    conc = c(80, 64, 41, 17, 3.4, 0.7)
+  )
+  expected_c0 <- pk.calc.c0(conc = d_post$conc, time = d_post$time)
+  expect_equal(expected_c0, 100)
+
+  # Steady-state profile with a predose trough before dose time 0
+  d_ss <- rbind(data.frame(id = 1, time = -0.1, conc = 2), d_post)
+  o_conc_ss <- PKNCAconc(d_ss, conc ~ time | id)
+  o_dose <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+  iv_ss <- pknca_interval_table(0, 8, dosing = "steady_state", route = "iv_bolus")
+  res_ss <- as.data.frame(pk.nca(PKNCAdata(o_conc_ss, o_dose, intervals = iv_ss)))
+  c0_ss <- res_ss[res_ss$PPTESTCD == "c0", ]
+  expect_equal(c0_ss$PPORRES, expected_c0)
+  expect_true(is.na(c0_ss$impute))
+
+  # Multiple-dose profile with start_cmin imputation (minimum is 0.7)
+  o_conc_mult <- PKNCAconc(d_post, conc ~ time | id)
+  iv_mult <- pknca_interval_table(0, 8, dosing = "multiple", route = "iv_bolus")
+  res_mult <- as.data.frame(pk.nca(PKNCAdata(o_conc_mult, o_dose, intervals = iv_mult)))
+  c0_mult <- res_mult[res_mult$PPTESTCD == "c0", ]
+  expect_equal(c0_mult$PPORRES, expected_c0)
+  expect_true(is.na(c0_mult$impute))
+
+  # Single-dose behaviour is unchanged
+  iv_single <- pknca_interval_table(0, 8, dosing = "single", route = "iv_bolus")
+  res_single <- as.data.frame(pk.nca(PKNCAdata(o_conc_ss, o_dose, intervals = iv_single)))
+  c0_single <- res_single[res_single$PPTESTCD == "c0", ]
+  expect_equal(c0_single$PPORRES, expected_c0)
+  expect_true(is.na(c0_single$impute))
 })
