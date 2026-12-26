@@ -530,8 +530,12 @@ interval_cols_aliases_last <- function(current) {
 #'   coerce/validate values (e.g. `as.numeric`) or a vector of allowed values
 #'   (e.g. `c(FALSE, TRUE)`).
 #' @param unit_type The type of units to use for assigning and converting
-#'   units. Must be one of the pre-defined unit types (see Details). This
-#'   argument is required and has no default; omitting it raises an error.
+#'   units. Must be one of the pre-defined unit types: `"unitless"`,
+#'   `"fraction"`, `"%"`, `"count"`, `"time"`, `"inverse_time"`, `"amount"`,
+#'   `"amount_dose"`, `"amount_time"`, `"conc"`, `"conc_dosenorm"`, `"dose"`,
+#'   `"volume"`, `"collected_volume"`, `"auc"`, `"aumc"`, `"auc_dosenorm"`,
+#'   `"aumc_dosenorm"`, `"clearance"`, or `"renal_clearance"`. This argument
+#'   is required and has no default; omitting it raises an error.
 #' @param pretty_name The name of the parameter to use for printing in summary
 #'   tables with units.  (If an analysis does not include units, then the normal
 #'   name is used.)
@@ -673,7 +677,7 @@ interval_cols_aliases_last <- function(current) {
 #'     \item{"time"}{Times associated with concentration measurements for the current interval (values start at 0 at the beginning of the current interval).}
 #'     \item{"volume"}{Volume associated with concentration measurements for the current interval (typically applies for excretion parameters like urine).}
 #'     \item{"duration.conc"}{Durations associated with concentration measurements for the current interval.}
-#'     \item{"dose"}{Dose amounts assocuated with the current interval.}
+#'     \item{"dose"}{Dose amounts associated with the current interval.}
 #'     \item{"time.dose"}{Time of dose start associated with the current interval (values start at 0 at the beginning of the current interval).}
 #'     \item{"duration.dose"}{Duration of dose (typically infusion duration) for doses in the current interval.}
 #'     \item{"route"}{Route of dosing for the current interval.}
@@ -687,9 +691,9 @@ interval_cols_aliases_last <- function(current) {
 #'   \describe{
 #'     \item{"conc.group"}{Concentration measurements for the current group.  With imputation, those within the interval are the imputed ones, and when the imputation sets the concentration at the start of the interval, those before the start are left out.}
 #'     \item{"time.group"}{Times associated with concentration measurements for the current group (on the original time scale of the data, like "start" and "end"), imputed as "conc.group" is.}
-#'     \item{"volume.group"}{Volume associated with concentration measurements for the current interval (typically applies for excretion parameters like urine).}
-#'     \item{"duration.conc.group"}{Durations assocuated with concentration measurements for the current group.}
-#'     \item{"dose.group"}{Dose amounts assocuated with the current group.}
+#'     \item{"volume.group"}{Volume associated with concentration measurements for the current group (typically applies for excretion parameters like urine).}
+#'     \item{"duration.conc.group"}{Durations associated with concentration measurements for the current group.}
+#'     \item{"dose.group"}{Dose amounts associated with the current group.}
 #'     \item{"time.dose.group"}{Time of dose start associated with the current group (on the original time scale of the data, like "start" and "end").}
 #'     \item{"duration.dose.group"}{Duration of dose (typically infusion duration) for doses in the current group.}
 #'     \item{"route.group"}{Route of dosing for the current group.}

@@ -40,8 +40,12 @@ coerce/validate values (e.g. \code{as.numeric}) or a vector of allowed values
 (e.g. \code{c(FALSE, TRUE)}).}
 
 \item{unit_type}{The type of units to use for assigning and converting
-units. Must be one of the pre-defined unit types (see Details). This
-argument is required and has no default; omitting it raises an error.}
+units. Must be one of the pre-defined unit types: \code{"unitless"},
+\code{"fraction"}, \code{"\%"}, \code{"count"}, \code{"time"}, \code{"inverse_time"}, \code{"amount"},
+\code{"amount_dose"}, \code{"amount_time"}, \code{"conc"}, \code{"conc_dosenorm"}, \code{"dose"},
+\code{"volume"}, \code{"collected_volume"}, \code{"auc"}, \code{"aumc"}, \code{"auc_dosenorm"},
+\code{"aumc_dosenorm"}, \code{"clearance"}, or \code{"renal_clearance"}. This argument
+is required and has no default; omitting it raises an error.}
 
 \item{pretty_name}{The name of the parameter to use for printing in summary
 tables with units.  (If an analysis does not include units, then the normal
@@ -201,7 +205,7 @@ and the values should be one of the following:
 \item{"time"}{Times associated with concentration measurements for the current interval (values start at 0 at the beginning of the current interval).}
 \item{"volume"}{Volume associated with concentration measurements for the current interval (typically applies for excretion parameters like urine).}
 \item{"duration.conc"}{Durations associated with concentration measurements for the current interval.}
-\item{"dose"}{Dose amounts assocuated with the current interval.}
+\item{"dose"}{Dose amounts associated with the current interval.}
 \item{"time.dose"}{Time of dose start associated with the current interval (values start at 0 at the beginning of the current interval).}
 \item{"duration.dose"}{Duration of dose (typically infusion duration) for doses in the current interval.}
 \item{"route"}{Route of dosing for the current interval.}
@@ -215,9 +219,9 @@ and the values should be one of the following:
 \describe{
 \item{"conc.group"}{Concentration measurements for the current group.  With imputation, those within the interval are the imputed ones, and when the imputation sets the concentration at the start of the interval, those before the start are left out.}
 \item{"time.group"}{Times associated with concentration measurements for the current group (on the original time scale of the data, like "start" and "end"), imputed as "conc.group" is.}
-\item{"volume.group"}{Volume associated with concentration measurements for the current interval (typically applies for excretion parameters like urine).}
-\item{"duration.conc.group"}{Durations assocuated with concentration measurements for the current group.}
-\item{"dose.group"}{Dose amounts assocuated with the current group.}
+\item{"volume.group"}{Volume associated with concentration measurements for the current group (typically applies for excretion parameters like urine).}
+\item{"duration.conc.group"}{Durations associated with concentration measurements for the current group.}
+\item{"dose.group"}{Dose amounts associated with the current group.}
 \item{"time.dose.group"}{Time of dose start associated with the current group (on the original time scale of the data, like "start" and "end").}
 \item{"duration.dose.group"}{Duration of dose (typically infusion duration) for doses in the current group.}
 \item{"route.group"}{Route of dosing for the current group.}
