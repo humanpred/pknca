@@ -336,6 +336,102 @@ test_that("pk.calc.auciv_pbext handles edge cases correctly", {
   )
 })
 
+test_that("pk.calc.auciv_pbext returns 0 when both auc and auciv are 0", {
+  # Direct call with measured time 0 gives exactly 0
+  expect_identical(
+    pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = 0, auciv = 0),
+    0
+  )
+  # Single point at time 0 also gives 0
+  expect_identical(
+    pk.calc.auciv_pbext(conc = 0, time = 0, auc = 0, auciv = 0),
+    0
+  )
+  # Without a measured time 0, the time-0 requirement applies first
+  no_t0_na <- structure(
+    NA_real_,
+    exclude = "Percent back-extrapolated requires a measured concentration at time 0"
+  )
+  expect_equal(
+    pk.calc.auciv_pbext(conc = 0, time = 1, auc = 0, auciv = 0),
+    no_t0_na
+  )
+  expect_warning(
+    expect_warning(
+      expect_equal(
+        pk.calc.auciv_pbext(conc = numeric(0), time = numeric(0), auc = 0, auciv = 0),
+        no_t0_na
+      ),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_warning(
+    expect_equal(
+      pk.calc.auciv_pbext(conc = c(NA_real_, NA_real_), time = c(0, 1), auc = 0, auciv = 0),
+      no_t0_na
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  # One NA AUC with the other 0 stays NA
+  expect_identical(
+    pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = NA_real_, auciv = 0),
+    NA_real_
+  )
+  expect_identical(
+    pk.calc.auciv_pbext(conc = c(0, 1), time = c(0, 1), auc = 0, auciv = NA_real_),
+    NA_real_
+  )
+
+  # All-zero profile through pk.nca(): all four aucivpbext.* parameters are 0
+  o_conc <- PKNCAconc(
+    data.frame(subject = "1", time = c(0, 1, 2, 4, 8), conc = rep(0, 5)),
+    conc ~ time | subject
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = "1", time = 0, dose = 100),
+    dose ~ time | subject
+  )
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(
+      start = 0, end = Inf,
+      aucivpbext.last = TRUE,
+      aucivpbext.all = TRUE,
+      aucivpbext.inf.obs = TRUE,
+      aucivpbext.inf.pred = TRUE
+    )
+  )
+  res <- as.data.frame(suppressWarnings(pk.nca(o_data)))
+  for (param in c("aucivpbext.last", "aucivpbext.all", "aucivpbext.inf.obs", "aucivpbext.inf.pred")) {
+    row <- res[res$PPTESTCD == param, , drop = FALSE]
+    expect_equal(nrow(row), 1L, info = param)
+    expect_identical(row$PPORRES, 0, info = param)
+    expect_identical(row$exclude, NA_character_, info = param)
+  }
+
+  # Interval forms on an all-zero IV bolus profile also give 0
+  o_dose_iv <- PKNCAdose(
+    data.frame(subject = "1", time = 0, dose = 100),
+    dose ~ time | subject,
+    route = "intravascular"
+  )
+  res_int <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc, o_dose_iv,
+    intervals = data.frame(
+      start = 0, end = 8,
+      aucivpbext.int.last = TRUE,
+      aucivpbext.int.all = TRUE
+    )
+  )))
+  for (param in c("aucivpbext.int.last", "aucivpbext.int.all")) {
+    row <- res_int[res_int$PPTESTCD == param, , drop = FALSE]
+    expect_equal(nrow(row), 1L, info = param)
+    expect_identical(row$PPORRES, 0, info = param)
+    expect_identical(row$exclude, NA_character_, info = param)
+  }
+})
+
 # Every IV interval parameter, the AUCint and AUMCint it is compared with, and
 # aucivlast for one IV profile:  a named list of the values (`value`) and of
 # the exclusions (`exclude`)

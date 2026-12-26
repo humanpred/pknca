@@ -17,15 +17,7 @@
 # input, parameter, rule it exempts, observed outcome, and reason.  The gate
 # fails if an entry stops violating its rule with that exact outcome, so this
 # list only shrinks.
-DEGENERATE_SWEEP_KNOWN_GAPS <- list(
-  "all_zero::aucivpbext.last::all_zero_auc_valid::nan" = list(
-    input = "all_zero",
-    param = "aucivpbext.last",
-    rule = "all_zero_auc_valid",
-    outcome = "nan",
-    reason = "pk.calc.auciv_pbext() divides 0 / 0 without a zero-AUC guard and returns NaN with no exclude reason"
-  )
-)
+DEGENERATE_SWEEP_KNOWN_GAPS <- stats::setNames(list(), character(0))
 
 # Valid PKNCAconc degenerate inputs adapted from the degenerate sweep harness
 # (inputs rejected at PKNCAconc() are omitted because constructor validation is
