@@ -1397,3 +1397,249 @@ test_that("interpolate.conc uses linear interpolation across a negative endpoint
     expect_equal(c_allneg, -2, info = paste(method, "all negative"))
   }
 })
+
+iecd_event_trace <- new.env(parent = emptyenv())
+iecd_observed_select_orig <- iecd_observed_select
+iecd_observed_select_tracing <- function(x) {
+  iecd_event_trace$events <- c(iecd_event_trace$events, as.character(x$event))
+  iecd_event_trace$before <- c(
+    iecd_event_trace$before, as.character(x$event_before)
+  )
+  iecd_event_trace$after <- c(
+    iecd_event_trace$after, as.character(x$event_after)
+  )
+  iecd_observed_select_orig(x)
+}
+
+test_that("interp.extrap.conc.dose produces only the reachable event labels", {
+  iecd_event_trace$events <- character()
+  iecd_event_trace$before <- character()
+  iecd_event_trace$after <- character()
+  local_mocked_bindings(iecd_observed_select = iecd_observed_select_tracing)
+
+  # Verifier scenarios (conc at both dose times, duration 0, crossing route,
+  # out.after, and output times)
+  s14_expected <- list(
+    "intravascular|FALSE|4" = structure(
+      c(5, 4, 2, 1),
+      Method = c(
+        "Observed concentration", "Observed concentration",
+        "Observed concentration",
+        "After an IV bolus with a concentration next"
+      )
+    ),
+    "intravascular|FALSE|2" = structure(
+      c(5, 2),
+      Method = c("Observed concentration", "Observed concentration")
+    ),
+    "extravascular|FALSE|4" = structure(
+      c(5, 4, 2, sqrt(2)),
+      Method = c(
+        "Observed concentration", "Observed concentration",
+        "Observed concentration", "Interpolation"
+      )
+    ),
+    "extravascular|FALSE|2" = structure(
+      c(5, 2),
+      Method = c("Observed concentration", "Observed concentration")
+    ),
+    "intravascular|TRUE|4" = structure(
+      c(16 / 3, 4, 1, 1),
+      Method = c(
+        "Immediately after an IV bolus with a concentration next",
+        "Interpolation",
+        "Immediately after an IV bolus with a concentration next",
+        "After an IV bolus with a concentration next"
+      )
+    ),
+    "intravascular|TRUE|2" = structure(
+      c(16 / 3, 1),
+      Method = c(
+        "Immediately after an IV bolus with a concentration next",
+        "Immediately after an IV bolus with a concentration next"
+      )
+    ),
+    "extravascular|TRUE|4" = structure(
+      c(5, 4, 2, sqrt(2)),
+      Method = rep("Interpolation", 4)
+    ),
+    "extravascular|TRUE|2" = structure(
+      c(5, 2),
+      Method = rep("Interpolation", 2)
+    )
+  )
+
+  for (oa in c(FALSE, TRUE)) {
+    for (rt in c("intravascular", "extravascular")) {
+      for (tout in list(c(0, 1, 12, 12.5), c(0, 12))) {
+        key <- paste(rt, oa, length(tout), sep = "|")
+        res <- interp.extrap.conc.dose(
+          conc = c(5, 4, 3, 2, 1),
+          time = c(0, 1, 2, 12, 13),
+          time.dose = c(0, 12),
+          route.dose = rt,
+          duration.dose = 0,
+          time.out = tout,
+          out.after = oa,
+          lambda.z = 0.1
+        )
+        expect_equal(res, s14_expected[[key]], tolerance = 1e-12, info = key)
+      }
+    }
+  }
+
+  # Exhaustive small grid crossing conc/dose overlap, route, duration, and
+  # out.after so every reachable event type appears on the timeline
+  profiles <- list(
+    overlap = list(conc = c(5, 4, 3, 2, 1), time = c(0, 1, 2, 12, 13)),
+    disjoint = list(conc = c(4, 3, 1), time = c(1, 2, 13))
+  )
+  time_out_grid <- c(-2, 0, 0.5, 1, 6, 12, 12.5, 15)
+
+  grid_expected <- list(
+    "overlap|FALSE|FALSE" = structure(
+      c(0, 5, sqrt(20), 4, 3 * (2 / 3)^0.4, 2, sqrt(2), exp(-0.2)),
+      Method = c(
+        "Before all events", "Observed concentration", "Interpolation",
+        "Observed concentration", "Interpolation", "Observed concentration",
+        "Interpolation", "Extrapolation"
+      )
+    ),
+    "overlap|FALSE|TRUE" = structure(
+      c(0, 5, sqrt(20), 4, 3 * (2 / 3)^0.4, 2, sqrt(2), exp(-0.2)),
+      Method = c("Before all events", rep("Interpolation", 6), "Extrapolation")
+    ),
+    "overlap|TRUE|FALSE" = structure(
+      c(0, 5, 8 / sqrt(3), 4, 3 * (2 / 3)^0.4, 2, 1, exp(-0.2)),
+      Method = c(
+        "Before all events", "Observed concentration",
+        "After an IV bolus with a concentration next",
+        "Observed concentration", "Interpolation", "Observed concentration",
+        "After an IV bolus with a concentration next", "Extrapolation"
+      )
+    ),
+    "overlap|TRUE|TRUE" = structure(
+      c(0, 16 / 3, 8 / sqrt(3), 4, 3 * (2 / 3)^0.4, 1, 1, exp(-0.2)),
+      Method = c(
+        "Before all events",
+        "Immediately after an IV bolus with a concentration next",
+        "After an IV bolus with a concentration next",
+        "Interpolation", "Interpolation",
+        "Immediately after an IV bolus with a concentration next",
+        "After an IV bolus with a concentration next",
+        "Extrapolation"
+      )
+    ),
+    "disjoint|FALSE|FALSE" = structure(
+      c(0, 0, 2, 4, 3 * exp(-0.4), 3 * exp(-1), sqrt(3 * exp(-1)), exp(-0.2)),
+      Method = c(
+        "Before all events", "Before all events",
+        "Dose before, concentration after without a dose",
+        "Observed concentration", "Extrapolation", "Extrapolation",
+        "Dose before, concentration after without a dose", "Extrapolation"
+      )
+    ),
+    "disjoint|FALSE|TRUE" = structure(
+      c(0, 0, 2, 4, 3 * exp(-0.4), 3 * exp(-1), sqrt(3 * exp(-1)), exp(-0.2)),
+      Method = c(
+        "Before all events",
+        "Dose before, concentration after without a dose",
+        "Dose before, concentration after without a dose",
+        "Interpolation", "Extrapolation",
+        "Dose before, concentration after without a dose",
+        "Dose before, concentration after without a dose",
+        "Extrapolation"
+      )
+    ),
+    "disjoint|TRUE|FALSE" = structure(
+      c(0, 0, 8 / sqrt(3), 4, 3 * exp(-0.4), 3 * exp(-1), 1, exp(-0.2)),
+      Method = c(
+        "Before all events", "Before all events",
+        "After an IV bolus with a concentration next",
+        "Observed concentration", "Extrapolation", "Extrapolation",
+        "After an IV bolus with a concentration next", "Extrapolation"
+      )
+    ),
+    "disjoint|TRUE|TRUE" = structure(
+      c(0, 16 / 3, 8 / sqrt(3), 4, 3 * exp(-0.4), 1, 1, exp(-0.2)),
+      Method = c(
+        "Before all events",
+        "Immediately after an IV bolus with a concentration next",
+        "After an IV bolus with a concentration next",
+        "Interpolation", "Extrapolation",
+        "Immediately after an IV bolus with a concentration next",
+        "After an IV bolus with a concentration next",
+        "Extrapolation"
+      )
+    )
+  )
+
+  for (p_name in names(profiles)) {
+    prof <- profiles[[p_name]]
+    for (rt in c("extravascular", "intravascular")) {
+      for (dur in c(NA_real_, 0, 1)) {
+        is_bolus <- identical(rt, "intravascular") && identical(dur, 0)
+        for (oa in c(FALSE, TRUE)) {
+          key <- paste(p_name, is_bolus, oa, sep = "|")
+          res <- interp.extrap.conc.dose(
+            conc = prof$conc,
+            time = prof$time,
+            time.dose = c(0, 12),
+            route.dose = rt,
+            duration.dose = dur,
+            time.out = time_out_grid,
+            out.after = oa,
+            lambda.z = 0.1
+          )
+          expect_equal(
+            res,
+            grid_expected[[key]],
+            tolerance = 1e-12,
+            info = paste(p_name, rt, dur, oa, sep = "/")
+          )
+        }
+      }
+    }
+  }
+
+  # Degenerate single concentration at an IV bolus dose with out.after = TRUE
+  expect_warning(
+    res_single <- interp.extrap.conc.dose(
+      conc = 5,
+      time = 0,
+      time.dose = 0,
+      route.dose = "intravascular",
+      duration.dose = 0,
+      time.out = 0,
+      out.after = TRUE
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose"
+  )
+  expect_equal(
+    res_single,
+    structure(
+      NA_real_,
+      Method = "Immediately after an IV bolus without a concentration next"
+    )
+  )
+
+  expected_events <- c(
+    "conc", "conc_dose", "dose", "dose_iv_bolus_after", "output_only"
+  )
+  expected_neighbor_events <- c(
+    "conc", "conc_dose", "dose", "dose_iv_bolus_after", "none"
+  )
+  expect_identical(sort(unique(iecd_event_trace$events)), expected_events)
+  expect_identical(
+    sort(unique(iecd_event_trace$before)),
+    expected_neighbor_events
+  )
+  expect_identical(
+    sort(unique(iecd_event_trace$after)),
+    expected_neighbor_events
+  )
+  expect_identical(
+    sort(unlist(event_choices_interp.extrap.conc.dose, use.names = FALSE)),
+    c("conc", "conc_dose", "dose", "dose_iv_bolus_after", "none", "output_only")
+  )
+})

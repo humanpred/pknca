@@ -390,9 +390,6 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
     # built without intervals (pknca_error_interval_no_rows)
     check.interval.specification(ret$intervals, impute = impute)
   }
-  # Verify that either everything or nothing is using units
-  units_interval_start <- inherits(ret$intervals$start, "units")
-  units_interval_end <- inherits(ret$intervals$end, "units")
 
   # Insert the unit conversion table
   if (missing(units)) {

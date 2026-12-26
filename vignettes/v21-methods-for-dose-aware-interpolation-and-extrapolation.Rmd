@@ -66,7 +66,6 @@ event_descriptions <-
     dose="A dose administration (without a concentration measurement at the same time); for an intravascular bolus dose, this is the instant just before the dose",
     conc_dose="A concentration measurement and a dose at the same time; the concentration is interpreted as occurring just before the dose",
     dose_iv_bolus_after="The instant just after an intravascular bolus dose (concentrations change instantaneously across the bolus)",
-    conc_dose_iv_bolus_after="The instant just after an intravascular bolus dose that also has a concentration measurement at the dose time",
     output_only="A requested output time where no concentration was measured and no dose was given",
     none="No event (nothing occurs before the first event or after the last event)"
   )
