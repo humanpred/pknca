@@ -675,6 +675,12 @@ print.be_design <- function(x, ...) {
   list(s2w = NA_real_, sw = NA_real_, df = df, cv = NA_real_)
 }
 
+# Build a within-formulation variance bundle from variance `s2w` and residual
+# degrees of freedom `df`.
+.be_arm_var_from_s2w <- function(s2w, df) {
+  list(s2w = s2w, sw = sqrt(s2w), df = df, cv = sqrt(exp(s2w) - 1) * 100)
+}
+
 # ANOVA within-formulation variance on a single formulation's replicate rows.
 # With `by_sequence = FALSE` the model is lm(log(value) ~ subject + period); the
 # subject factor absorbs sequence, so the residual mean square is the
@@ -716,7 +722,7 @@ print.be_design <- function(x, ...) {
   }
   # The residual mean square of the ANOVA, without anova()'s F-tests.
   s2w <- stats::deviance(fit) / df
-  list(s2w = s2w, sw = sqrt(s2w), df = df, cv = sqrt(exp(s2w) - 1) * 100)
+  .be_arm_var_from_s2w(s2w, df)
 }
 
 #' Within-subject variability for reference-scaled bioequivalence
@@ -755,22 +761,53 @@ print.be_design <- function(x, ...) {
 #'   index drugs).
 #' @param sequence The column name of the randomization sequence, used by
 #'   `model_type = "isc"`.  When `NULL`, a subject's sequence is its
-#'   treatment-by-period pattern.
+#'   treatment-by-period pattern (derived within each reference-test subset
+#'   under `comparison = "pairwise"`).
+#' @param comparison How studies with more than two treatment arms are
+#'   analyzed: `"pairwise"` (the default, matching [be_assess()]) subsets
+#'   `data` to the reference and each test formulation in turn (including
+#'   derived sequences for `model_type = "isc"` with `sequence = NULL`, and
+#'   the full-replicate requirement of `model_type = "nlme"`), while
+#'   `"all_arms"` analyzes all formulations together (fitting a single mixed
+#'   model for `model_type = "nlme"`).  Two-arm studies are unaffected.
 #' @returns An object of class `be_within_var`: a list with `swR`, `swT`,
 #'   `s2wR`, `s2wT`, `cvwr_percent`, `cvwt_percent`, `df_wR`, `df_wT`,
 #'   `sw_ratio` (= `swT`/`swR`), `sw_ratio_ci_upper` (the upper `1 - alpha`
-#'   confidence bound of the ratio), `model_type`, and `alpha`.  `swT` and the
-#'   ratio are `NA` when the test formulation is not replicated (for example a
-#'   partial replicate design), with `NA` degrees of freedom.  A formulation
-#'   that is replicated but whose replicates leave no residual degrees of
-#'   freedom (too few subjects with replicate administrations) also has `NA`
-#'   variances, with 0 degrees of freedom.
+#'   confidence bound of the ratio), `model_type`, `alpha`, and `comparison`.
+#'   When `data` contains a single test formulation (or only the reference),
+#'   every element is an unnamed scalar under either `comparison`.  When
+#'   `data` contains more than one test formulation, multi-arm outputs are
+#'   named and ordered by the sorted test levels: under `comparison =
+#'   "pairwise"`, both the reference quantities (`swR`, `s2wR`,
+#'   `cvwr_percent`, `df_wR`) and the test-arm quantities (`swT`, `s2wT`,
+#'   `cvwt_percent`, `df_wT`, `sw_ratio`, `sw_ratio_ci_upper`) are named
+#'   vectors with one element per test level (for `"anova"` and `"isc"` with
+#'   a fixed `sequence`, the reference values repeat across test levels; for
+#'   `"nlme"`, and for `"isc"` with `sequence = NULL` when derived sequences
+#'   differ by pair, they are computed per pair); under `comparison =
+#'   "all_arms"`, the reference quantities remain unnamed scalars and only
+#'   the test-arm quantities are named vectors.  `swT` and the ratio are `NA`
+#'   for any test formulation that is not replicated (for example a partial
+#'   replicate design), with `NA` degrees of freedom; a formulation that is
+#'   replicated but whose replicates leave no residual degrees of freedom
+#'   (too few subjects with replicate administrations) also has `NA`
+#'   variances, with 0 degrees of freedom.  For `model_type = "nlme"` under
+#'   `comparison = "pairwise"`, when a test arm is not estimable (not
+#'   replicated or with 0 residual degrees of freedom), that pair's
+#'   reference values (`swR`, `s2wR`, `cvwr_percent`, and `df_wR`) are `NA`
+#'   too (the reference variance comes from the pair's joint fit) without
+#'   stopping estimable pairs, and an error is signaled only if no pair is
+#'   estimable.
 #' @family Bioequivalence
 #' @seealso [be_assess()]
 #' @export
-be_within_var <- function(data, value, subject, period, treatment, reference_value,
-                          model_type = c("anova", "nlme", "isc"), alpha = 0.10, sequence = NULL) {
+be_within_var <- function(data, value, subject, period, treatment,
+                          reference_value,
+                          model_type = c("anova", "nlme", "isc"),
+                          alpha = 0.10, sequence = NULL,
+                          comparison = c("pairwise", "all_arms")) {
   model_type <- match.arg(model_type)
+  comparison <- .be_check_comparison(comparison)
   checkmate::assert_data_frame(data, min.rows = 1)
   checkmate::assert_string(value)
   checkmate::assert_string(subject)
@@ -782,10 +819,7 @@ be_within_var <- function(data, value, subject, period, treatment, reference_val
   }
   assert_numeric_between(alpha, lower = 0, upper = 1)
   reference_value <- as.character(reference_value)
-  .be_check_one_row_per_period(
-    as.character(data[[subject]]), data[[period]], "pknca_error_be_within_var_duplicate_period",
-    .be_one_endpoint_msg
-  )
+  .be_check_one_row_per_period(as.character(data[[subject]]), data[[period]], "pknca_error_be_within_var_duplicate_period", .be_one_endpoint_msg)
 
   work <- data.frame(
     .subject = factor(as.character(data[[subject]])),
@@ -802,39 +836,22 @@ be_within_var <- function(data, value, subject, period, treatment, reference_val
       class = "pknca_error_be_within_var_ref_not_found"
     )
   }
-  test_levels <- setdiff(unique(work$.trt), reference_value)
+  work$.trt <- .be_trt_factor(
+    work$.trt, reference_value, drop = TRUE, contrasts = FALSE
+  )
 
   # Within-formulation variance on each formulation's replicate rows (see
-  # .be_arm_var and .be_isc_arm_var).
+  # .be_arm_var() and .be_isc_arm_var()).
   arm_var <- if (model_type == "isc") .be_isc_arm_var else .be_arm_var_level
-  ref_v <- arm_var(work, reference_value)
-  test_v <-
-    if (length(test_levels) == 1) {
-      arm_var(work, test_levels)
-    } else {
-      # Multiple test formulations: swT (and the ratio) are not defined for a
-      # single test arm; report reference variability only.
-      .be_arm_var_na()
-    }
-
-  if (model_type == "nlme") {
-    # Mixed model with treatment-specific residual variances (full replicate
-    # only).  Variances come from the model; degrees of freedom are kept from
-    # the ANOVA above (the design-based within-subject replication).
-    if (is.na(ref_v$sw) || is.na(test_v$sw)) {
-      .be_within_unavailable(
-        c(ref_v$df, test_v$df),
-        "model_type = 'nlme' requires a fully replicated design with both formulations replicated; use model_type = 'anova'.",
-        "pknca_error_be_within_var_nlme_not_replicated"
-      )
-    }
-    mixed <- .be_within_var_mixed(work, reference_value, test_levels)
-    ref_v$s2w <- mixed$s2wR
-    ref_v$sw <- sqrt(mixed$s2wR)
-    ref_v$cv <- sqrt(exp(mixed$s2wR) - 1) * 100
-    test_v$s2w <- mixed$s2wT
-    test_v$sw <- sqrt(mixed$s2wT)
-    test_v$cv <- sqrt(exp(mixed$s2wT) - 1) * 100
+  split_work <- .be_comparison_subsets(work, comparison)
+  if (split_work$pairwise) {
+    res <- .be_within_var_pairwise(split_work$sets, model_type, arm_var)
+    ref_v <- res$ref_v
+    test_v <- res$test_v
+  } else {
+    res <- .be_within_var_one(split_work$sets[[1L]], model_type, arm_var)
+    ref_v <- res$ref_var
+    test_v <- .be_collect_arm_vars(res$test_vars)
   }
 
   sw_ratio <- .be_sw_ratio(test_v$sw, ref_v$sw)
@@ -845,10 +862,110 @@ be_within_var <- function(data, value, subject, period, treatment, reference_val
       cvwr_percent = ref_v$cv, cvwt_percent = test_v$cv,
       df_wR = ref_v$df, df_wT = test_v$df,
       sw_ratio = sw_ratio,
-      sw_ratio_ci_upper = .be_sw_ratio_ci_upper(sw_ratio, test_v$df, ref_v$df, alpha),
-      model_type = model_type, alpha = alpha
+      sw_ratio_ci_upper =
+        .be_sw_ratio_ci_upper(sw_ratio, test_v$df, ref_v$df, alpha),
+      model_type = model_type, alpha = alpha, comparison = comparison
     ),
     class = "be_within_var"
+  )
+}
+
+# Compute within-formulation variances on one dataset `work` (two-arm,
+# reference-only, or all-arm joint).  Returns `list(ref_var, test_vars)`.
+.be_within_var_one <- function(work, model_type, arm_var) {
+  reference_value <- levels(work$.trt)[1]
+  test_levels <- setdiff(levels(work$.trt), reference_value)
+  within <- .be_fit_within(work, scaling = TRUE, arm_var = arm_var)
+  ref_v <- within$ref_var
+  test_vars <- within$test_vars
+  if (model_type == "nlme") {
+    # Mixed model with treatment-specific residual variances (full replicate
+    # only).  Variances come from the model; degrees of freedom are kept from
+    # the ANOVA above (the design-based within-subject replication).
+    test_sw <- vapply(test_vars, "[[", numeric(1), "sw")
+    test_df <- unlist(lapply(test_vars, "[[", "df"))
+    if (is.na(ref_v$sw) || length(test_vars) == 0L || anyNA(test_sw)) {
+      .be_within_unavailable(
+        c(ref_v$df, test_df),
+        paste(
+          "model_type = 'nlme' requires a fully replicated design with every",
+          "formulation replicated; use model_type = 'anova'."
+        ),
+        "pknca_error_be_within_var_nlme_not_replicated"
+      )
+    }
+    mixed <- .be_within_var_mixed(work, reference_value, test_levels)
+    ref_v <- .be_arm_var_from_s2w(mixed$s2wR, ref_v$df)
+    test_vars <- stats::setNames(
+      Map(.be_arm_var_from_s2w, mixed$s2wT, lapply(test_vars, "[[", "df")),
+      test_levels
+    )
+  }
+  list(ref_var = ref_v, test_vars = test_vars)
+}
+
+# Compute within-formulation variances per reference-test subset in `sets`
+# (from .be_comparison_subsets()).  For `model_type = "nlme"`, the
+# not-replicated guard applies per pair so an unreplicated test arm yields NA
+# without stopping replicated pairs; if no pair is replicated, aborts via
+# .be_within_unavailable().
+.be_within_var_pairwise <- function(sets, model_type, arm_var) {
+  test_levels <- names(sets)
+  ref_vars <- stats::setNames(vector("list", length(test_levels)), test_levels)
+  test_vars <- stats::setNames(vector("list", length(test_levels)), test_levels)
+  pair_ok <- stats::setNames(logical(length(test_levels)), test_levels)
+  failed_dfs <- numeric(0)
+  for (tl in test_levels) {
+    sub_work <- sets[[tl]]
+    reference_value <- levels(sub_work$.trt)[1]
+    within <- .be_fit_within(sub_work, scaling = TRUE, arm_var = arm_var)
+    ref_v <- within$ref_var
+    test_v <- within$test_vars[[tl]]
+    if (model_type == "nlme") {
+      if (is.na(ref_v$sw) || is.na(test_v$sw)) {
+        failed_dfs <- c(failed_dfs, ref_v$df, test_v$df)
+        ref_v <- .be_arm_var_na(df = if (ref_v$df %in% 0) 0 else NA_real_)
+      } else {
+        mixed <- .be_within_var_mixed(sub_work, reference_value, tl)
+        ref_v <- .be_arm_var_from_s2w(mixed$s2wR, ref_v$df)
+        test_v <- .be_arm_var_from_s2w(mixed$s2wT[[tl]], test_v$df)
+        pair_ok[[tl]] <- TRUE
+      }
+    }
+    ref_vars[[tl]] <- ref_v
+    test_vars[[tl]] <- test_v
+  }
+  if (model_type == "nlme" && !any(pair_ok)) {
+    .be_within_unavailable(
+      failed_dfs,
+      paste(
+        "model_type = 'nlme' requires a fully replicated design with every",
+        "formulation replicated; use model_type = 'anova'."
+      ),
+      "pknca_error_be_within_var_nlme_not_replicated"
+    )
+  }
+  list(
+    ref_v = .be_collect_arm_vars(ref_vars),
+    test_v = .be_collect_arm_vars(test_vars)
+  )
+}
+
+# Collect per-arm variance bundles into `be_within_var` fields: unnamed scalars
+# when there are zero or one entries, and vectors named by test level when
+# there is more than one.
+.be_collect_arm_vars <- function(arm_vars) {
+  if (length(arm_vars) == 0L) {
+    return(.be_arm_var_na())
+  }
+  if (length(arm_vars) == 1L) {
+    return(arm_vars[[1L]])
+  }
+  list(
+    s2w = vapply(arm_vars, "[[", numeric(1), "s2w"),
+    sw = vapply(arm_vars, "[[", numeric(1), "sw"),
+    df = unlist(lapply(arm_vars, "[[", "df")),
+    cv = vapply(arm_vars, "[[", numeric(1), "cv")
   )
 }
 
@@ -877,50 +994,104 @@ be_within_var <- function(data, value, subject, period, treatment, reference_val
 
 # Upper limit of the equal-tailed 1 - alpha confidence interval of swT/swR (FDA
 # warfarin guidance): the ratio divided by the square root of the F quantile
-# with probability 1 - alpha/2 to its right.  Vectorized.
+# with probability 1 - alpha/2 to its right.  Vectorized; `df_wr` may be a
+# scalar shared across test arms.
 .be_sw_ratio_ci_upper <- function(sw_ratio, df_wt, df_wr, alpha) {
+  if (length(df_wr) == 1L && length(sw_ratio) > 1L) {
+    df_wr <- rep(df_wr, length(sw_ratio))
+  }
   ok <- !is.na(sw_ratio) & !is.na(df_wt) & !is.na(df_wr)
   out <- rep(NA_real_, length(sw_ratio))
+  names(out) <- names(sw_ratio)
   out[ok] <- sw_ratio[ok] / sqrt(stats::qf(1 - alpha / 2, df_wt[ok], df_wr[ok], lower.tail = FALSE))
   out
 }
 
 # Mixed model with treatment-specific residual variances (nlme::lme +
-# varIdent).  Returns the within-subject variances for the reference and the
-# single test formulation.  nlme is a hard dependency of PKNCA (in Imports).
+# varIdent).  Returns the within-subject variances for the reference and each
+# test formulation.  nlme is a hard dependency of PKNCA (in Imports).
 .be_within_var_mixed <- function(work, reference_value, test_levels) {
   work$.trt <- .be_trt_factor(work$.trt, reference_value, drop = TRUE)
   work <- .be_set_factor_contrasts(work)
-  model <-
-    nlme::lme(
-      .logval ~ .trt + .period,
-      random = ~ 1 | .subject,
-      weights = nlme::varIdent(form = ~ 1 | .trt),
-      data = work,
-      control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
-    )
+  model <- nlme::lme(
+    .logval ~ .trt + .period,
+    random = ~ 1 | .subject,
+    weights = nlme::varIdent(form = ~ 1 | .trt),
+    data = work,
+    control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+  )
   sigma <- model$sigma
   mult <- stats::coef(model$modelStruct$varStruct, unconstrained = FALSE, allCoef = TRUE)
   list(
     s2wR = (sigma * mult[[reference_value]])^2,
-    s2wT = (sigma * mult[[test_levels[1]]])^2
+    s2wT = stats::setNames((sigma * mult[test_levels])^2, test_levels)
   )
+}
+
+# Print the test-arm lines of a `be_within_var` object for one test arm.
+.be_print_within_var_test <- function(label, swt, cvwt, df_wt, sw_ratio,
+                                      sw_ratio_ci_upper, alpha, ratio_indent) {
+  if (!is.na(swt)) {
+    cat(sprintf(
+      "%s swT = %.5f, CVwT = %.4g%% (df = %g)\n",
+      label, swt, cvwt, df_wt
+    ))
+    cat(sprintf(
+      "%sswT/swR = %.5f (upper %g%% confidence bound = %.5f)\n",
+      ratio_indent, sw_ratio, (1 - alpha) * 100, sw_ratio_ci_upper
+    ))
+  } else if (df_wt %in% 0) {
+    cat(sprintf(
+      "%s no residual degrees of freedom (df = 0; swT unavailable)\n",
+      label
+    ))
+  } else {
+    cat(sprintf("%s not replicated (swT unavailable)\n", label))
+  }
 }
 
 #' @export
 print.be_within_var <- function(x, ...) {
-  cat(sprintf("Within-subject variability (model_type %s):\n", x$model_type))
-  cat(sprintf("  Reference: swR = %.5f, CVwR = %.4g%% (df = %g)\n",
-              x$swR, x$cvwr_percent, x$df_wR))
-  if (!is.na(x$swT)) {
-    cat(sprintf("  Test:      swT = %.5f, CVwT = %.4g%% (df = %g)\n",
-                x$swT, x$cvwt_percent, x$df_wT))
-    cat(sprintf("  swT/swR = %.5f (upper %g%% confidence bound = %.5f)\n",
-                x$sw_ratio, (1 - x$alpha) * 100, x$sw_ratio_ci_upper))
-  } else if (x$df_wT %in% 0) {
-    cat("  Test:      no residual degrees of freedom (df = 0; swT unavailable)\n")
+  comp_str <- if (!is.null(x$comparison)) {
+    sprintf(", comparison %s", x$comparison)
   } else {
-    cat("  Test:      not replicated (swT unavailable)\n")
+    ""
+  }
+  cat(sprintf(
+    "Within-subject variability (model_type %s%s):\n",
+    x$model_type, comp_str
+  ))
+  per_pair_ref <- length(x$swR) > 1L
+  if (!per_pair_ref) {
+    cat(sprintf(
+      "  Reference: swR = %.5f, CVwR = %.4g%% (df = %g)\n",
+      x$swR, x$cvwr_percent, x$df_wR
+    ))
+  }
+  if (length(x$swT) > 1L) {
+    nms <- names(x$swT)
+    for (i in seq_along(x$swT)) {
+      if (per_pair_ref) {
+        cat(sprintf(
+          "  Reference (%s): swR = %.5f, CVwR = %.4g%% (df = %g)\n",
+          nms[i], x$swR[i], x$cvwr_percent[i], x$df_wR[i]
+        ))
+      }
+      .be_print_within_var_test(
+        label = sprintf("  Test (%s):", nms[i]),
+        swt = x$swT[i], cvwt = x$cvwt_percent[i], df_wt = x$df_wT[i],
+        sw_ratio = x$sw_ratio[i],
+        sw_ratio_ci_upper = x$sw_ratio_ci_upper[i],
+        alpha = x$alpha, ratio_indent = "    "
+      )
+    }
+  } else {
+    .be_print_within_var_test(
+      label = "  Test:     ",
+      swt = x$swT, cvwt = x$cvwt_percent, df_wt = x$df_wT,
+      sw_ratio = x$sw_ratio, sw_ratio_ci_upper = x$sw_ratio_ci_upper,
+      alpha = x$alpha, ratio_indent = "  "
+    )
   }
   invisible(x)
 }
@@ -2532,12 +2703,13 @@ be_fit_model_single <- function(ds_ep,
   )
 }
 
-# Within-formulation ANOVA variances for the reference and each test arm.
+# Within-formulation variances for the reference and each test arm, computed
+# with `arm_var` (`.be_arm_var_level()` by default, or `.be_isc_arm_var()`).
 # Each arm's variance is computed from that arm's own data (a per-arm
 # descriptive variance, not a pooled model quantity); `test_vars` maps every
 # test arm to its variance and `test_var` keeps the single-test-arm variance
 # for two-arm fits (and NA otherwise).
-.be_fit_within <- function(ds_ep, scaling) {
+.be_fit_within <- function(ds_ep, scaling = TRUE, arm_var = .be_arm_var_level) {
   reference_value <- levels(ds_ep$.trt)[1]
   test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
   if (!scaling) {
@@ -2549,11 +2721,11 @@ be_fit_model_single <- function(ds_ep,
     return(list(ref_var = na_var, test_var = na_var, test_vars = test_vars))
   }
   test_vars <- stats::setNames(
-    lapply(test_levels, .be_arm_var_level, work = ds_ep),
+    lapply(test_levels, arm_var, work = ds_ep),
     test_levels
   )
   list(
-    ref_var = .be_arm_var_level(ds_ep, reference_value),
+    ref_var = arm_var(ds_ep, reference_value),
     test_var =
       if (length(test_levels) == 1L) test_vars[[1L]] else .be_arm_var_na(),
     test_vars = test_vars
@@ -2970,7 +3142,7 @@ be_extract_param_lmer <- function(fit, alpha = 0.10) {
     return(anova_var)
   }
   s2 <- (sigma * mult[[level]])^2
-  list(s2w = s2, sw = sqrt(s2), df = anova_var$df, cv = sqrt(exp(s2) - 1) * 100)
+  .be_arm_var_from_s2w(s2, anova_var$df)
 }
 
 # Internal extractor dispatched by be_extract_param().
