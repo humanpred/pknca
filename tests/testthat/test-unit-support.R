@@ -205,13 +205,15 @@ test_that("allow duplicate PPSTRESU units", {
   skip_if_not_installed("units")
   d_conversion <-
     data.frame(
-      PPORRESU = c("ng/mL", "(ng/mL)/(mg/kg)", "(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)"),
-      PPSTRESU = c("mg/mL", "mL/kg", "mL/(h*kg)", "mL/kg")
+      PPORRESU = c("ng/mL", "(ng/mL)/(mg/kg)", "(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)", "fraction", "%"),
+      PPSTRESU = c("mg/mL", "kg/mL", "mL/(h*kg)", "mL/kg", "%", "%")
     )
-  # No error for consistent volume conversion
+  # No error for consistent conversion of fraction and %
   expect_silent(
-    pknca_units_table(concu = "ng/mL", doseu = "mg/kg", timeu = "hr", conversions = d_conversion)
+    prep <- pknca_units_table(concu = "ng/mL", doseu = "mg/kg", timeu = "hr", conversions = d_conversion)
   )
+  expect_equal(prep$conversion_factor[prep$PPTESTCD == "f.obs"], 100)
+  expect_equal(prep$conversion_factor[prep$PPTESTCD == "deg.fluc"], 1)
 })
 
 test_that("Use preferred units (#197)", {
