@@ -16,7 +16,9 @@ choose.auc.intervals(
   time.dosing.nominal = NULL,
   dense.samples = 3,
   conc = NULL,
-  impute = NULL
+  impute = NULL,
+  duration.dosing = NULL,
+  route.dosing = NULL
 )
 }
 \arguments{
@@ -57,6 +59,19 @@ samples without a concentration out of the dense-sampling count.}
 \item{impute}{Imputation passed to \code{\link[=pknca_interval_table]{pknca_interval_table()}} when building
 intervals.  \code{NULL} (the default) writes each interval's context default;
 \code{NA} or \code{""} leaves imputation unset; a method string writes that method.}
+
+\item{duration.dosing}{Optional numeric vector of dose durations (length 1
+or the length of \code{time.dosing}).  When given for an intravascular route,
+each interval whose governing infusion lasts at least through the last
+sample in the interval (\verb{time.dosing + duration.dosing >= last sample})
+uses \code{"iv_continuous_infusion"} (no \code{ceoi}).}
+
+\item{route.dosing}{Optional character (or factor) vector of recorded dose
+routes (length 1 or the length of \code{time.dosing}, \code{"extravascular"} or
+\code{"intravascular"} as recorded by \code{\link[=PKNCAdose]{PKNCAdose()}}).  When given, each
+interval's route is resolved from its governing dose's route and duration
+rather than from \code{route} alone.  When omitted, every dose is taken to
+have the route given by \code{route}.}
 }
 \value{
 A data frame with columns for \code{start}, \code{end}, and the parameters to

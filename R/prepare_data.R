@@ -70,7 +70,12 @@ full_join_PKNCAdata <- function(x, extra_conc_cols = character()) {
       class = "pknca_error_missing_conc_input"
     )
   }
-  missing_dose_params <- uncalculable_without(x$intervals, absent_dose_inputs(dose))
+  missing_dose_params <-
+    uncalculable_without(
+      x$intervals,
+      absent_dose_inputs(dose),
+      route = if (identical(dose, NA)) "extravascular" else NULL
+    )
   if (length(missing_dose_params) > 0) {
     rlang::inform(
       sprintf(

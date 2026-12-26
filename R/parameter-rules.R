@@ -155,7 +155,7 @@ parameter_spec_is_secondary <- function(spec, all_intervals = get("interval.cols
     return(TRUE)
   }
   any(vapply(
-    X = intersect(unlist(spec$depends), names(all_intervals)),
+    X = intersect(spec_all_depends(spec), names(all_intervals)),
     FUN = function(x) parameter_spec_is_secondary(all_intervals[[x]], all_intervals = all_intervals),
     FUN.VALUE = TRUE
   ))

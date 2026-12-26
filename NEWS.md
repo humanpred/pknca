@@ -519,7 +519,7 @@ lists:
 PKNCA.options(auto.interval.method = "legacy")
 ```
 
-**Default results change.**  Three things differ from PKNCA 0.12.1 for an
+**Default results change.**  Four things differ from PKNCA 0.12.1 for an
 analysis that relied on the generated intervals:
 
 * Single-dose data gets one interval from the dose to infinity instead of a 0 to
@@ -571,8 +571,12 @@ analysis that relied on the generated intervals:
     interval.  `auclast` is not unchanged:  for a single dose it runs to
     infinity instead of to 24 hours, and a dosing interval no longer calculates
     it (it reports `aucint.inf.obs` instead).
+* An IV infusion whose duration lasts at least through the last concentration
+  sample of its interval (`dose time + duration >= last sample time`) gets the
+  continuous-infusion parameters (no `ceoi`), while a shorter infusion gets the
+  infusion parameters (with `ceoi`).
 
-`auto.interval.method = "legacy"` restores all three.
+`auto.interval.method = "legacy"` restores all four.
 
 * `choose.auc.intervals()` matches sample times to interval boundaries within a
   tolerance rather than exactly.  A sample drawn a little before its nominal
@@ -675,15 +679,15 @@ analysis that relied on the generated intervals:
   interval no longer gets an interval that contains a dose that was never
   recorded.  Twice-daily doses ending at 106 hours give 96 to 120 hours rather
   than 106 to 130.
-* `choose.auc.intervals()` gains `route` and `sparse` arguments, and
-  `PKNCAdata()` passes the route recorded with the doses, so an intravenous
-  bolus uses the C0-back-extrapolated family (`c0`, `aucivlast`,
+* `choose.auc.intervals()` gains `route`, `sparse` and `route.dosing`
+  arguments, and `PKNCAdata()` passes the routes recorded with the doses, so
+  an intravenous bolus uses the C0-back-extrapolated family (`c0`, `aucivlast`,
   `aucivinf.obs`, `aucivpext.inf.obs`, `aucivpbext.inf.obs`, `cl.iv.inf.obs`,
   `aucivint.inf.obs`, `cl.ivint.inf.obs`), an infusion keeps the plain family
   plus `ceoi`, and a sparse design imputes `start_conc0` for a single or first
   dose and nothing for later dosing intervals.  A group giving more than one
-  route gives a new `"pknca_warning_multiple_dose_routes"` warning and uses the
-  first dose's route.
+  route gives a new `"pknca_warning_multiple_dose_routes"` warning, and each
+  generated interval uses the route of the dose that governs it.
 * `choose.auc.intervals()` passes `options` to `find.tau()`, so `tau.choices`
   given to `PKNCAdata(options = )` is honored when intervals are chosen.
 * A concentration group with no dose rows gives no intervals with a
@@ -830,6 +834,13 @@ analysis that relied on the generated intervals:
   record (@billdenney).
 
 ## New features
+
+* `add.interval.col()` gained a `by_route` argument to supply route-specific
+  `formalsmap` and `depends` overrides keyed by route class from
+  `pknca_routes()`.  `pk.nca()`, `pknca_interval_table()`, route
+  classification, and interval consistency checks resolve each parameter's
+  inputs for the interval's route, so only the dependencies needed for that
+  route are calculated and reported.
 
 * New parameters `aucivpext.inf.obs` (common tier) and `aucivpext.inf.pred`
   give the percent of the AUC extrapolated after Tlast for an IV bolus, on

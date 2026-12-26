@@ -46,14 +46,22 @@ is_dose_normalized <- function(spec) {
   identical(spec$FUN, "pk.calc.dn")
 }
 
-# Union of get.parameter.deps() over several parameters, skipping any that are
-# not registered (another package may have removed one).
-deps_union <- function(params, all_intervals) {
+# Union of parameter_deps_for_route() over several parameters, skipping any
+# that are not registered (another package may have removed one).  With
+# `route = NULL`, uses the union dependency graph across all routes; with a
+# route class from pknca_routes(), uses that route's dependency graph.
+deps_union <- function(params, all_intervals, route = NULL) {
   params <- intersect(params, names(all_intervals))
   if (length(params) == 0) {
     return(character(0))
   }
-  sort(unique(unlist(lapply(X = params, FUN = get.parameter.deps))))
+  sort(
+    unique(
+      unlist(
+        lapply(X = params, FUN = parameter_deps_for_route, route = route)
+      )
+    )
+  )
 }
 
 # Resolve the concept for every parameter at once:  the declared concept, then
@@ -93,7 +101,7 @@ classify_concepts <- function(all_intervals) {
             checkmate::test_string(spec$formalsmap$parameter)) {
           spec$formalsmap$parameter
         } else {
-          spec$depends
+          spec_all_depends(spec)
         }
       inherited <- unique(stats::na.omit(ret[sources]))
       if (length(inherited) == 1) {
@@ -105,24 +113,23 @@ classify_concepts <- function(all_intervals) {
 }
 
 # Which routes each parameter applies to.  Declared wins.  Otherwise a
-# parameter is intravenous when it is calculated from `c0` or needs a dose
-# duration, and which intravenous routes it applies to follows from why:
+# parameter is judged on each route using that route's own dependency graph:
 #
 #   `c0` is the concentration back-extrapolated to the time of an intravenous
-#   bolus.  There is no back-extrapolated triangle for an infusion, so what is
-#   calculated from `c0` (or from a parameter declared bolus-only) -- the
-#   auciv, aumciv, and aucivpbext families and everything taken from them,
-#   even when it also needs a dose duration -- is bolus-only.
+#   bolus.  There is no back-extrapolated triangle for an infusion, so a
+#   parameter that reaches `c0` or a bolus-only seed on a non-bolus route
+#   does not apply to that route; a parameter reaching `c0` only through its
+#   `iv_bolus` variant stays available on the other routes where its inputs
+#   are valid.
 #
-#   Otherwise, a dose duration makes a parameter infusion-capable, and it
-#   still applies to a bolus because the duration is then zero.  So anything
-#   needing a dose duration without descending from `c0` (or a bolus-only
-#   seed) applies to every intravenous route.
+#   A parameter needing a dose duration on the extravascular route does not
+#   apply extravascularly, and applies to every intravenous route where it
+#   does not reach `c0` or a bolus-only seed.
 #
 # `ceoi` declares itself, because a continuous infusion never reaches an end
 # of infusion.
 classify_routes <- function(all_intervals) {
-  specs <- set_requires_inputs(names(all_intervals))
+  specs <- set_requires_inputs(names(all_intervals), route = "extravascular")
   needs_duration <-
     names(specs)[vapply(specs, function(x) isTRUE(x$requires_dose_dur), TRUE)]
   # Back-extrapolation to C0 needs a bolus, whether from the c0 parameter or
@@ -135,21 +142,35 @@ classify_routes <- function(all_intervals) {
       FUN = function(x) identical(x$selection$route, "iv_bolus"),
       FUN.VALUE = TRUE
     )]
-  back_extrapolated <- deps_union(c("c0", bolus_seeds), all_intervals)
-  iv_routes <- setdiff(pknca_routes(), "extravascular")
+  non_bolus <- setdiff(pknca_routes(), "iv_bolus")
+  back_extrapolated <-
+    stats::setNames(
+      lapply(
+        X = non_bolus,
+        FUN = deps_union,
+        params = c("c0", bolus_seeds),
+        all_intervals = all_intervals
+      ),
+      non_bolus
+    )
   lapply(
     X = stats::setNames(names(all_intervals), names(all_intervals)),
     FUN = function(n) {
       declared <- all_intervals[[n]]$selection$route
       if (!is.null(declared)) {
-        declared
-      } else if (n %in% back_extrapolated) {
-        "iv_bolus"
-      } else if (n %in% needs_duration) {
-        iv_routes
-      } else {
-        pknca_routes()
+        return(declared)
       }
+      routes <- pknca_routes()
+      keep <- stats::setNames(rep(TRUE, length(routes)), routes)
+      for (r in non_bolus) {
+        if (n %in% back_extrapolated[[r]]) {
+          keep[[r]] <- FALSE
+        }
+      }
+      if (n %in% needs_duration) {
+        keep[["extravascular"]] <- FALSE
+      }
+      routes[keep]
     }
   )
 }
@@ -237,7 +258,9 @@ dosing_reported_with <- function(seed, all_intervals) {
   dose_normalized <-
     names(all_intervals)[vapply(
       X = all_intervals,
-      FUN = function(x) is_dose_normalized(x) && any(x$depends %in% outputs),
+      FUN = function(x) {
+        is_dose_normalized(x) && any(spec_all_depends(x) %in% outputs)
+      },
       FUN.VALUE = TRUE
     )]
   c(outputs, dose_normalized)
@@ -302,13 +325,14 @@ classify_secondary <- function(all_intervals) {
 # Classify every registered parameter, caching the result until the registry
 # changes.  add.interval.col() drops the cache, but a registry restored by
 # assigning a saved copy back into the package environment (tests and other
-# packages do this) bypasses it, so the cache also records the parameter names
-# it was computed from and is recomputed when they differ.
+# packages do this) bypasses it, so the cache also records the registry it was
+# computed from and is recomputed when it differs.
 parameter_classification <- function() {
-  all_intervals <- get.interval.cols()
-  all_intervals <- all_intervals[setdiff(names(all_intervals), c("start", "end"))]
+  full_intervals <- get.interval.cols()
+  all_intervals <-
+    full_intervals[setdiff(names(full_intervals), c("start", "end"))]
   cached <- get0("parameter_classification", envir = .PKNCAEnv)
-  if (!is.null(cached) && identical(cached$key, names(all_intervals))) {
+  if (!is.null(cached) && identical(cached$registry, full_intervals)) {
     return(cached$value)
   }
   ret <-
@@ -329,7 +353,7 @@ parameter_classification <- function() {
     )
   assign(
     "parameter_classification",
-    list(key = names(all_intervals), value = ret),
+    list(registry = full_intervals, value = ret),
     envir = .PKNCAEnv
   )
   ret

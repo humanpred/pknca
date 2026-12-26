@@ -4097,3 +4097,41 @@ test_that("secondary reference exclusion helpers handle degenerate inputs", {
   ))
   expect_identical(propagate_secondary_exclusions(empty_obj), empty_obj)
 })
+
+pknca_test_sec_by_route_fun <- function(auc) {
+  auc * 2
+}
+
+test_that("interval_expanded_params() expands by_route dependencies with the union over routes", {
+  local_interval_cols()
+  assign("pknca_test_sec_by_route_fun", pknca_test_sec_by_route_fun, envir = globalenv())
+  withr::defer(rm("pknca_test_sec_by_route_fun", envir = globalenv()))
+
+  add.interval.col(
+    "pknca_test_sec_br",
+    FUN = "pknca_test_sec_by_route_fun",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test sec by route",
+    desc = "Test sec by route",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast",
+    by_route = list(
+      iv_bolus = list(
+        formalsmap = list(auc = "aucivlast"),
+        depends = "aucivlast"
+      )
+    )
+  )
+
+  row <- check.interval.specification(
+    data.frame(start = 0, end = 24, pknca_test_sec_br = TRUE)
+  )
+  expanded <- PKNCA:::interval_expanded_params(row)
+  param_cols <- setdiff(names(get.interval.cols()), c("start", "end"))
+  active <- param_cols[vapply(expanded[param_cols], isTRUE, TRUE)]
+  expect_equal(
+    sort(active),
+    c("aucivlast", "auclast", "c0", "pknca_test_sec_br")
+  )
+})

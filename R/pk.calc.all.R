@@ -597,7 +597,7 @@ interval_requested_params <- function(intervals, expand = TRUE) {
   if (expand) {
     for (n in rev(param_names)) {
       if (requested[[n]]) {
-        requested[all_intervals[[n]]$depends] <- TRUE
+        requested[spec_all_depends(all_intervals[[n]])] <- TRUE
       }
     }
   }
@@ -1141,21 +1141,39 @@ combine_exclude_reasons <- function(from_inputs, from_result) {
 #
 # Both depend only on the registry entry, so they are worked out on first use
 # and cached outside the registry (see interval_cols_derived()) until the
-# registry changes.  A parameter with a sparse estimator has two specs, one per
-# calling convention, selected and cached by `sparse`.
-parameter_arg_spec <- function(param, sparse = FALSE) {
+# registry changes.  A parameter with a sparse estimator has a separate spec
+# for `sparse = TRUE`, and a parameter with a `by_route` formalsmap override
+# caches a spec per route class.
+parameter_arg_spec <- function(param, sparse = FALSE, route = NULL) {
+  if (!is.null(route)) {
+    route <- match.arg(route, choices = pknca_routes())
+  }
   all_intervals <- get.interval.cols()
-  cache_name <- if (sparse) "arg_spec_sparse" else "arg_spec"
+  spec <- all_intervals[[param]]
+  has_route_formalsmap <-
+    !sparse &&
+    !is.null(route) &&
+    !is.null(spec$by_route) &&
+    (route %in% names(spec$by_route)) &&
+    ("formalsmap" %in% names(spec$by_route[[route]]))
+  cache_name <-
+    if (sparse) {
+      "arg_spec_sparse"
+    } else if (has_route_formalsmap) {
+      paste0("arg_spec_", route)
+    } else {
+      "arg_spec"
+    }
   cached <- interval_cols_derived(all_intervals)[[cache_name]][[param]]
   if (!is.null(cached)) {
     return(cached)
   }
   if (sparse) {
-    fun_formals <- formals(get(all_intervals[[param]]$FUN_sparse))
-    formalsmap <- all_intervals[[param]]$formalsmap_sparse
+    fun_formals <- formals(get(spec$FUN_sparse))
+    formalsmap <- spec$formalsmap_sparse
   } else {
-    fun_formals <- formals(get(all_intervals[[param]]$FUN))
-    formalsmap <- all_intervals[[param]]$formalsmap
+    fun_formals <- formals(get(spec$FUN))
+    formalsmap <- spec_formalsmap_for_route(spec, route = route)
   }
   arg_names <- setdiff(names(fun_formals), "...")
   arglist <- stats::setNames(object = as.list(arg_names), arg_names)
@@ -1173,14 +1191,47 @@ parameter_arg_spec <- function(param, sparse = FALSE) {
   ret
 }
 
+# Does a registry entry have any route-specific input overrides?
+spec_has_by_route <- function(spec) {
+  length(spec$by_route) > 0L
+}
+
+# Route class for one interval (one of pknca_routes()), delegating to
+# governing_route().  Uses the group's doses when present (matching
+# pknca_cdisc_governing_dose()), falling back to the interval's own dose
+# arguments in direct pk.nca.interval() calls.
+interval_route_class <- function(route, duration.dose,
+                                 time.dose = NULL,
+                                 route.group = NULL,
+                                 duration.dose.group = NULL,
+                                 time.dose.group = NULL,
+                                 start = NULL,
+                                 end = Inf,
+                                 last_sample_time = NULL) {
+  use_group <-
+    !is.null(route.group) &&
+    length(route.group) > 0L &&
+    !all(is.na(route.group))
+  governing_route(
+    route = if (use_group) route.group else route,
+    duration = if (use_group) duration.dose.group else duration.dose,
+    time.dose = if (use_group) time.dose.group else time.dose,
+    start = start,
+    end = end,
+    last_sample_time = last_sample_time
+  )
+}
+
 # Parameters in `params` (in registry topological order) that are `c0`, are
-# calculated by `pk.calc.c0`, or depend on `c0` alone.  They are always
-# calculated from unimputed data (see design/iv-auc-basis.md).
-c0_only_params <- function(params, all_intervals = get.interval.cols()) {
+# calculated by `pk.calc.c0`, or depend on `c0` alone (for `route` when
+# given).  They are always calculated from unimputed data (see
+# design/iv-auc-basis.md).
+c0_only_params <- function(params, all_intervals = get.interval.cols(),
+                           route = NULL) {
   is_c0_only <- stats::setNames(logical(length(params)), params)
   for (nm in params) {
     spec <- all_intervals[[nm]]
-    deps <- spec$depends
+    deps <- spec_depends_for_route(spec, route = route)
     if (identical(nm, "c0") ||
         identical(interval_col_fun(spec), "pk.calc.c0") ||
         (length(deps) > 0L &&
@@ -1339,14 +1390,58 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   # typically requests a handful of the few hundred registered parameters.
   param_names <- setdiff(names(all_intervals), c("start", "end"))
   requested <- vapply(X = interval[param_names], FUN = as.logical, FUN.VALUE = TRUE)
-  # Make sure that we calculate all of the dependencies.  Do this in
-  # reverse order for dependencies of dependencies.
+  # Expand once with the union over routes to see whether any parameter in the
+  # calculation set has route-specific inputs; only then resolve the interval's
+  # route class (so intervals with no by_route parameter use NULL and emit no
+  # route-resolution warnings).
+  requested_union <- requested
   for (n in rev(param_names)) {
-    if (requested[[n]]) {
-      depends <- all_intervals[[n]]$depends
-      requested[depends] <- TRUE
-      interval[depends] <- TRUE
+    if (requested_union[[n]]) {
+      deps_union_n <- spec_all_depends(all_intervals[[n]])
+      if (length(deps_union_n) > 0L) {
+        requested_union[deps_union_n] <- TRUE
+      }
     }
+  }
+  needs_route <-
+    any(
+      vapply(
+        X = all_intervals[names(requested_union)[requested_union]],
+        FUN = spec_has_by_route,
+        FUN.VALUE = TRUE
+      )
+    )
+  if (needs_route) {
+    last_sample_time <-
+      interval_last_sample_time(
+        time, start = interval$start[1], end = interval$end[1]
+      )
+    interval_route <-
+      interval_route_class(
+        route = route,
+        duration.dose = duration.dose,
+        time.dose = time.dose,
+        route.group = route.group,
+        duration.dose.group = duration.dose.group,
+        time.dose.group = time.dose.group,
+        start = interval$start[1],
+        end = interval$end[1],
+        last_sample_time = last_sample_time
+      )
+    # Make sure that we calculate all of the dependencies.  Do this in
+    # reverse order for dependencies of dependencies.
+    for (n in rev(param_names)) {
+      if (requested[[n]]) {
+        depends <-
+          spec_depends_for_route(all_intervals[[n]], route = interval_route)
+        requested[depends] <- TRUE
+        interval[depends] <- TRUE
+      }
+    }
+  } else {
+    interval_route <- NULL
+    requested <- requested_union
+    interval[names(requested)[requested]] <- TRUE
   }
   # Parameters linked to a reference interval are calculated across intervals by
   # pk_nca_secondary() after every interval has been calculated.  Their
@@ -1354,7 +1449,12 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   # calculation (`ae`, `totdose`, ...) is computed here.
   deferred <- interval_deferred_params(interval)
   to_calculate <- setdiff(names(requested)[requested], deferred)
-  c0_only <- c0_only_params(to_calculate, all_intervals = all_intervals)
+  c0_only <-
+    c0_only_params(
+      to_calculate,
+      all_intervals = all_intervals,
+      route = interval_route
+    )
 
   # A method string with no method names in it (like "") is no imputation.
   # Validate the method string even when every parameter in this interval is
@@ -1546,7 +1646,10 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       # The exclusion reasons of the inputs, by the argument they are given to
       exclude_from_argument <- list()
       # Prepare to call the function by setting up its arguments.
-      arg_spec <- parameter_arg_spec(n, sparse = dispatch[[n]]$sparse)
+      arg_spec <-
+        parameter_arg_spec(
+          n, sparse = dispatch[[n]]$sparse, route = interval_route
+        )
       arglist <- arg_spec$arglist
       if (from_sparse) {
         arglist <- remap_sparse_sources(arglist)
