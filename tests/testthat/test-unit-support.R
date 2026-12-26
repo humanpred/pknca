@@ -137,9 +137,56 @@ test_that("pknca_units_table", {
 })
 
 test_that("pknca_units_add_paren", {
-  expect_equal(pknca_units_add_paren("mg"), "mg")
-  expect_equal(pknca_units_add_paren("mg/kg"), "(mg/kg)")
-  expect_equal(pknca_units_add_paren("mg*kg"), "(mg*kg)")
+  # Single bare tokens are left unwrapped
+  expect_identical(pknca_units_add_paren("mg"), "mg")
+  expect_identical(pknca_units_add_paren("ng"), "ng")
+  expect_identical(pknca_units_add_paren("hr"), "hr")
+  expect_identical(pknca_units_add_paren("%"), "%")
+  expect_identical(pknca_units_add_paren("fraction"), "fraction")
+  expect_identical(pknca_units_add_paren("unitless"), "unitless")
+  expect_identical(pknca_units_add_paren("1"), "1")
+  expect_identical(pknca_units_add_paren("\u00b5g"), "\u00b5g")
+
+  # Compound and exponentiated unit strings are wrapped
+  expect_identical(pknca_units_add_paren("mg/kg"), "(mg/kg)")
+  expect_identical(pknca_units_add_paren("mg*kg"), "(mg*kg)")
+  expect_identical(pknca_units_add_paren("ng/mL"), "(ng/mL)")
+  expect_identical(pknca_units_add_paren("ng mL-1"), "(ng mL-1)")
+  expect_identical(pknca_units_add_paren("mg kg-1"), "(mg kg-1)")
+  expect_identical(pknca_units_add_paren("hr*ng/mL"), "(hr*ng/mL)")
+  expect_identical(pknca_units_add_paren("mL-1"), "(mL-1)")
+  expect_identical(pknca_units_add_paren("ng.mL"), "(ng.mL)")
+  expect_identical(pknca_units_add_paren("mg\u00b7h"), "(mg\u00b7h)")
+  expect_identical(pknca_units_add_paren("s+1"), "(s+1)")
+  expect_identical(pknca_units_add_paren("hr^2"), "(hr^2)")
+  expect_identical(pknca_units_add_paren("60 s"), "(60 s)")
+  # A bare positive digit exponent binds more tightly than "/", so it is not
+  # wrapped
+  expect_identical(pknca_units_add_paren("m2"), "m2")
+  expect_identical(pknca_units_add_paren("cm3"), "cm3")
+  expect_identical(pknca_units_add_paren("\u00b5m2"), "\u00b5m2")
+
+  # Already fully parenthesised strings are not wrapped twice
+  expect_identical(pknca_units_add_paren("(ng/mL)"), "(ng/mL)")
+  expect_identical(pknca_units_add_paren("(ng mL-1)"), "(ng mL-1)")
+  expect_identical(pknca_units_add_paren("((ng/mL))"), "((ng/mL))")
+
+  # Strings whose outer parentheses do not match each other are wrapped
+  expect_identical(
+    pknca_units_add_paren("(ng/mL)/(mg/kg)"),
+    "((ng/mL)/(mg/kg))"
+  )
+  expect_identical(pknca_units_add_paren("(a)(b)"), "((a)(b))")
+
+  # Vectorized and degenerate inputs
+  expect_identical(
+    pknca_units_add_paren(c("mg", "ng mL-1", NA_character_, "(ng/mL)")),
+    c("mg", "(ng mL-1)", NA_character_, "(ng/mL)")
+  )
+  expect_identical(pknca_units_add_paren(character(0)), character(0))
+  expect_identical(pknca_units_add_paren(NA_character_), NA_character_)
+  expect_identical(pknca_units_add_paren(""), "")
+  expect_error(pknca_units_add_paren(1))
 })
 
 test_that("pknca_units_quotient divides one unit by another", {
@@ -864,8 +911,36 @@ test_that("pknca_units_amount_basis() reads the kind of amount from the unit's n
   for (i in seq_len(nrow(known))) {
     expect_equal(pknca_units_amount_basis(known$unit[i]), known$basis[i], info = known$unit[i])
   }
-  expect_equal(pknca_units_numerator("(hr^2)*ug/L"), "(hr^2)*ug")
-  expect_equal(pknca_units_numerator("ng"), "ng")
+  expect_identical(
+    pknca_units_split("(hr^2)*ug/L"),
+    list(numerator = c("hr^2", "ug"), denominator = "L")
+  )
+  expect_identical(
+    pknca_units_split("ng"),
+    list(numerator = "ng", denominator = character(0))
+  )
+  # Whitespace, ".", and negative exponents are read like "/"
+  for (unit in c("ng/mL", "ng mL-1", "ng.mL-1", "ng mL^-1", "(ng/mL)")) {
+    expect_identical(
+      pknca_units_split(unit),
+      list(numerator = "ng", denominator = "mL"),
+      info = unit
+    )
+  }
+  expect_identical(
+    pknca_units_split("mg/kg/day"),
+    list(numerator = "mg", denominator = c("kg", "day"))
+  )
+  expect_identical(
+    pknca_units_split("mg kg-1 day-1"),
+    list(numerator = "mg", denominator = c("kg", "day"))
+  )
+  expect_equal(pknca_units_amount_basis("ng mL-1"), "g")
+  expect_equal(pknca_units_amount_basis("nmol L-1"), "mol")
+  expect_equal(pknca_units_amount_basis("ng.mL-1"), "g")
+  expect_equal(pknca_units_amount_basis("ng eq mL-1"), NA_character_)
+  expect_equal(pknca_units_amount_ratio("ng mL-1", "ug/L"), "g/g")
+  expect_equal(pknca_units_amount_ratio("nmol L-1", "nM"), "mol/mol")
   expect_equal(pknca_units_amount_ratio("ng/mL", "ug/L"), "g/g")
   expect_equal(pknca_units_amount_ratio("nmol/L", "nM"), "mol/mol")
   expect_equal(pknca_units_amount_ratio("ng/mL", "nmol/L"), NA_character_)
@@ -2387,4 +2462,457 @@ test_that("pknca_unit_conversion() validates explicit keys and preserves row cou
   res_empty <- pknca_unit_conversion(empty_results, units = u_valid)
   expect_identical(nrow(res_empty), 0L)
   expect_identical(names(res_empty), c("PPORRES", "PPTESTCD", "PPORRESU"))
+})
+
+test_that("whitespace-delimited and compound unit strings compose and convert accurately", {
+  # Composed labels without automatic conversion (independent of units package)
+  u_space_raw <- pknca_units_table(
+    concu = "ng mL-1", doseu = "mg", amountu = "mg", timeu = "hr",
+    auto_convert = FALSE
+  )
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "cmax"], "ng mL-1")
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "vz.obs"], "mg/(ng mL-1)")
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "vss.obs"], "mg/(ng mL-1)")
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "volpk"], "mg/(ng mL-1)")
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "cmax.dn"], "(ng mL-1)/mg")
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "cl.obs"], "mg/(hr*ng mL-1)")
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "clr.last"], "mg/(hr*ng mL-1)")
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "auclast"], "hr*ng mL-1")
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "aumclast"], "hr^2*ng mL-1")
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "auclast.dn"], "(hr*ng mL-1)/mg")
+  expect_identical(u_space_raw$PPORRESU[u_space_raw$PPTESTCD == "aumclast.dn"], "(hr^2*ng mL-1)/mg")
+
+  u_dose_space <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg kg-1", amountu = "mg", timeu = "hr",
+    auto_convert = FALSE
+  )
+  expect_identical(u_dose_space$PPORRESU[u_dose_space$PPTESTCD == "totdose"], "mg kg-1")
+  expect_identical(u_dose_space$PPORRESU[u_dose_space$PPTESTCD == "fe"], "mg/(mg kg-1)")
+  expect_identical(u_dose_space$PPORRESU[u_dose_space$PPTESTCD == "cmax.dn"], "(ng/mL)/(mg kg-1)")
+  expect_identical(u_dose_space$PPORRESU[u_dose_space$PPTESTCD == "vz.obs"], "(mg kg-1)/(ng/mL)")
+  expect_identical(u_dose_space$PPORRESU[u_dose_space$PPTESTCD == "auclast.dn"], "(hr*ng/mL)/(mg kg-1)")
+  expect_identical(u_dose_space$PPORRESU[u_dose_space$PPTESTCD == "aumclast.dn"], "(hr^2*ng/mL)/(mg kg-1)")
+  expect_identical(u_dose_space$PPORRESU[u_dose_space$PPTESTCD == "cl.obs"], "(mg kg-1)/(hr*ng/mL)")
+
+  u_time_compound <- pknca_units_table(
+    concu = "ng mL-1", doseu = "mg", amountu = "mg", timeu = "hr/2",
+    auto_convert = FALSE
+  )
+  expect_identical(u_time_compound$PPORRESU[u_time_compound$PPTESTCD == "lambda.z"], "1/(hr/2)")
+  expect_identical(u_time_compound$PPORRESU[u_time_compound$PPTESTCD == "auclast"], "(hr/2)*ng mL-1")
+  expect_identical(u_time_compound$PPORRESU[u_time_compound$PPTESTCD == "aumclast"], "(hr/2)^2*ng mL-1")
+  expect_identical(u_time_compound$PPORRESU[u_time_compound$PPTESTCD == "cl.obs"], "mg/((hr/2)*ng mL-1)")
+  expect_identical(u_time_compound$PPORRESU[u_time_compound$PPTESTCD == "ermax"], "mg/(hr/2)")
+
+  skip_if_not_installed("units")
+
+  # Verifier example: concu = "ng mL-1", doseu = "mg", timeu = "hr"
+  u_space <- pknca_units_table(concu = "ng mL-1", doseu = "mg", timeu = "hr")
+  row_vz <- u_space[u_space$PPTESTCD == "vz.obs", ]
+  row_vss <- u_space[u_space$PPTESTCD == "vss.obs", ]
+  row_cl <- u_space[u_space$PPTESTCD == "cl.obs", ]
+  expect_identical(row_vz$PPORRESU, "mg/(ng mL-1)")
+  expect_identical(row_vz$PPSTRESU, "L")
+  expect_equal(row_vz$conversion_factor, 1e3, tolerance = 1e-12)
+  expect_identical(row_vss$PPORRESU, "mg/(ng mL-1)")
+  expect_identical(row_vss$PPSTRESU, "L")
+  expect_equal(row_vss$conversion_factor, 1e3, tolerance = 1e-12)
+  expect_identical(row_cl$PPORRESU, "mg/(hr*ng mL-1)")
+  expect_identical(row_cl$PPSTRESU, "L/hr")
+  expect_equal(row_cl$conversion_factor, 1e3, tolerance = 1e-12)
+
+  # Equivalence between concu = "ng/mL" and concu = "ng mL-1" across all rows
+  u_slash <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr"
+  )
+  u_space_full <- pknca_units_table(
+    concu = "ng mL-1", doseu = "mg", amountu = "mg", timeu = "hr"
+  )
+  expect_identical(u_space_full$PPTESTCD, u_slash$PPTESTCD)
+  expect_equal(
+    u_space_full$conversion_factor,
+    u_slash$conversion_factor,
+    tolerance = 1e-12
+  )
+
+  u_slash_pref <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+    concu_pref = "ug/mL", timeu_pref = "min"
+  )
+  u_space_pref <- pknca_units_table(
+    concu = "ng mL-1", doseu = "mg", amountu = "mg", timeu = "hr",
+    concu_pref = "ug/mL", timeu_pref = "min"
+  )
+  expect_identical(u_space_pref$PPTESTCD, u_slash_pref$PPTESTCD)
+  expect_equal(
+    u_space_pref$conversion_factor,
+    u_slash_pref$conversion_factor,
+    tolerance = 1e-12
+  )
+
+  # Every composed label parses with units::as_units() to the intended dimension
+  u_ref_kg <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr",
+    auto_convert = FALSE
+  )
+  u_both_space <- pknca_units_table(
+    concu = "ng mL-1", doseu = "mg kg-1", amountu = "mg", timeu = "hr",
+    auto_convert = FALSE
+  )
+  non_udunits <- c("unitless", "count")
+  for (tbl in list(u_dose_space, u_both_space)) {
+    check_idx <- which(!(tbl$PPORRESU %in% non_udunits))
+    for (idx in check_idx) {
+      param <- tbl$PPTESTCD[idx]
+      u_got <- units::as_units(tbl$PPORRESU[idx])
+      u_exp <- units::as_units(u_ref_kg$PPORRESU[u_ref_kg$PPTESTCD == param])
+      expect_equal(
+        as.numeric(units::set_units(u_got, units(u_exp), mode = "standard")),
+        1,
+        tolerance = 1e-12,
+        info = paste(param, tbl$PPORRESU[idx])
+      )
+    }
+  }
+
+  # Compound timeu = "hr/2" parses to exact half-hour dimensions
+  expect_equal(
+    as.numeric(units::set_units(
+      units::as_units(u_time_compound$PPORRESU[u_time_compound$PPTESTCD == "auclast"]),
+      "hr*ng/mL",
+      mode = "standard"
+    )),
+    0.5,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(units::set_units(
+      units::as_units(u_time_compound$PPORRESU[u_time_compound$PPTESTCD == "aumclast"]),
+      "hr^2*ng/mL",
+      mode = "standard"
+    )),
+    0.25,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(units::set_units(
+      units::as_units(u_time_compound$PPORRESU[u_time_compound$PPTESTCD == "cl.obs"]),
+      "L/hr",
+      mode = "standard"
+    )),
+    2e3,
+    tolerance = 1e-12
+  )
+
+  # Non-bare volumeu_pref stays unwrapped standalone and wrapped in quotients
+  u_cm3 <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+    volumeu_pref = "cm3"
+  )
+  expect_identical(u_cm3$PPSTRESU[u_cm3$PPTESTCD == "vz.obs"], "cm3")
+  expect_equal(
+    u_cm3$conversion_factor[u_cm3$PPTESTCD == "vz.obs"],
+    1e6,
+    tolerance = 1e-12
+  )
+  expect_identical(u_cm3$PPSTRESU[u_cm3$PPTESTCD == "volpk"], "cm3")
+  expect_identical(u_cm3$PPSTRESU[u_cm3$PPTESTCD == "cl.obs"], "cm3/hr")
+  expect_equal(
+    u_cm3$conversion_factor[u_cm3$PPTESTCD == "cl.obs"],
+    1e6,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(units::set_units(units::as_units("cm3/hr"), "mL/hr", mode = "standard")),
+    1,
+    tolerance = 1e-12
+  )
+
+  u_cm3_kg <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr",
+    volumeu_pref = "cm3"
+  )
+  expect_identical(u_cm3_kg$PPSTRESU[u_cm3_kg$PPTESTCD == "vz.obs"], "cm3/kg")
+  expect_identical(u_cm3_kg$PPSTRESU[u_cm3_kg$PPTESTCD == "cl.obs"], "cm3/kg/hr")
+  expect_equal(
+    as.numeric(units::set_units(units::as_units("cm3/kg/hr"), "mL/kg/hr", mode = "standard")),
+    1,
+    tolerance = 1e-12
+  )
+})
+
+test_that("unit strings with '.' products and per-kg doses written with exponents compose and convert like '/'", {
+  u_dot <- pknca_units_table(
+    concu = "ng.mL-1", doseu = "mg", amountu = "mg", timeu = "hr"
+  )
+  u_slash <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr"
+  )
+  expect_identical(
+    u_dot$PPORRESU[u_dot$PPTESTCD == "vz.obs"], "mg/(ng.mL-1)"
+  )
+  for (param in c("vz.obs", "vss.obs", "cl.obs", "volpk")) {
+    expect_identical(
+      u_dot$PPSTRESU[u_dot$PPTESTCD == param],
+      u_slash$PPSTRESU[u_slash$PPTESTCD == param],
+      info = param
+    )
+    expect_equal(
+      u_dot$conversion_factor[u_dot$PPTESTCD == param],
+      u_slash$conversion_factor[u_slash$PPTESTCD == param],
+      tolerance = 1e-12,
+      info = param
+    )
+  }
+
+  # A dose per kg written with a negative exponent converts to mL/kg and
+  # mL/kg/hr, the same as one written with "/"
+  u_kg_exp <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg kg-1", amountu = "mg", timeu = "hr"
+  )
+  u_kg_slash <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr"
+  )
+  for (param in c("vz.obs", "vss.obs", "cl.obs")) {
+    expect_identical(
+      u_kg_exp$PPSTRESU[u_kg_exp$PPTESTCD == param],
+      u_kg_slash$PPSTRESU[u_kg_slash$PPTESTCD == param],
+      info = param
+    )
+    expect_equal(
+      u_kg_exp$conversion_factor[u_kg_exp$PPTESTCD == param],
+      u_kg_slash$conversion_factor[u_kg_slash$PPTESTCD == param],
+      tolerance = 1e-12,
+      info = param
+    )
+  }
+  expect_identical(
+    u_kg_exp$PPSTRESU[u_kg_exp$PPTESTCD == "cl.obs"], "mL/kg/hr"
+  )
+  # A dose that is not per kg is not weight-based
+  u_mg <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr"
+  )
+  expect_identical(u_mg$PPSTRESU[u_mg$PPTESTCD == "cl.obs"], "L/hr")
+})
+
+test_that("pknca_units_split() separates numerator and denominator factors", {
+  expect_identical(
+    pknca_units_split("ng/mL"),
+    list(numerator = "ng", denominator = "mL")
+  )
+  expect_identical(
+    pknca_units_split("ng mL-1"),
+    list(numerator = "ng", denominator = "mL")
+  )
+  expect_identical(
+    pknca_units_split("ng.mL-1"),
+    list(numerator = "ng", denominator = "mL")
+  )
+  expect_identical(
+    pknca_units_split("ng mL^-1"),
+    list(numerator = "ng", denominator = "mL")
+  )
+  expect_identical(
+    pknca_units_split("(ng/mL)"),
+    list(numerator = "ng", denominator = "mL")
+  )
+  expect_identical(
+    pknca_units_split("mg/kg/day"),
+    list(numerator = "mg", denominator = c("kg", "day"))
+  )
+  expect_identical(
+    pknca_units_split("mg kg-1 day-1"),
+    list(numerator = "mg", denominator = c("kg", "day"))
+  )
+  expect_identical(
+    pknca_units_split("hr*ng/mL"),
+    list(numerator = c("hr", "ng"), denominator = "mL")
+  )
+  expect_identical(
+    pknca_units_split("(hr^2)*ug/L"),
+    list(numerator = c("hr^2", "ug"), denominator = "L")
+  )
+  expect_identical(
+    pknca_units_split("ng eq/mL"),
+    list(numerator = c("ng", "eq"), denominator = "mL")
+  )
+  expect_identical(
+    pknca_units_split("1/hr"),
+    list(numerator = "1", denominator = "hr")
+  )
+  expect_identical(
+    pknca_units_split("%"),
+    list(numerator = "%", denominator = character(0))
+  )
+  expect_identical(
+    pknca_units_split("fraction"),
+    list(numerator = "fraction", denominator = character(0))
+  )
+  expect_identical(
+    pknca_units_split(""),
+    list(numerator = character(0), denominator = character(0))
+  )
+  expect_identical(
+    pknca_units_split(NA_character_),
+    list(numerator = character(0), denominator = character(0))
+  )
+  expect_identical(
+    pknca_units_split("   "),
+    list(numerator = character(0), denominator = character(0))
+  )
+
+  # Parenthesized groups, nested divisions, and exponents
+  expect_identical(
+    pknca_units_split("(hr/2)*ng/mL"),
+    list(numerator = c("hr", "ng"), denominator = c("2", "mL"))
+  )
+  expect_identical(
+    pknca_units_split("(hr/2)*ng mL-1"),
+    list(numerator = c("hr", "ng"), denominator = c("2", "mL"))
+  )
+  expect_identical(
+    pknca_units_split("(hr/2)^2*ng/mL"),
+    list(numerator = c("hr^2", "ng"), denominator = c("2^2", "mL"))
+  )
+  expect_identical(
+    pknca_units_split("(ng/mL)*hr"),
+    list(numerator = c("ng", "hr"), denominator = "mL")
+  )
+  expect_identical(
+    pknca_units_split("ng/mL*hr"),
+    list(numerator = c("ng", "hr"), denominator = "mL")
+  )
+  expect_identical(
+    pknca_units_split("mg/(ng/mL)"),
+    list(numerator = c("mg", "mL"), denominator = "ng")
+  )
+  expect_identical(
+    pknca_units_split("mg/(kg*day)"),
+    list(numerator = "mg", denominator = c("kg", "day"))
+  )
+  expect_identical(
+    pknca_units_split("mg/(day/kg)"),
+    list(numerator = c("mg", "kg"), denominator = "day")
+  )
+  expect_identical(
+    pknca_units_split("mg/day kg-1"),
+    list(numerator = "mg", denominator = c("day", "kg"))
+  )
+  expect_identical(
+    pknca_units_split("mg/kg-1"),
+    list(numerator = c("mg", "kg"), denominator = character(0))
+  )
+  expect_identical(
+    pknca_units_split("mg kg-2"),
+    list(numerator = "mg", denominator = "kg2")
+  )
+  expect_identical(
+    pknca_units_split("mg kg^-2"),
+    list(numerator = "mg", denominator = "kg^2")
+  )
+  expect_identical(
+    pknca_units_split("mg/(kg)^2"),
+    list(numerator = "mg", denominator = "kg^2")
+  )
+  expect_identical(
+    pknca_units_split("mg (kg)-2"),
+    list(numerator = "mg", denominator = "kg2")
+  )
+  expect_identical(
+    pknca_units_split("(ng/mL)^-1"),
+    list(numerator = "mL", denominator = "ng")
+  )
+  expect_identical(
+    pknca_units_split("ng/0.1 mL"),
+    list(numerator = "ng", denominator = c("0.1", "mL"))
+  )
+  expect_identical(
+    pknca_units_split("mg/100 kg"),
+    list(numerator = "mg", denominator = c("100", "kg"))
+  )
+  expect_identical(
+    pknca_units_split("-1"),
+    list(numerator = "-1", denominator = character(0))
+  )
+  expect_identical(
+    pknca_units_split("1e-3 g/mL"),
+    list(numerator = c("1e-3", "g"), denominator = "mL")
+  )
+  expect_error(pknca_units_split(character(0)))
+  expect_error(pknca_units_split(c("ng/mL", "mg/kg")))
+  expect_error(pknca_units_split(1))
+})
+
+test_that("pknca_units_amount_basis() and mr.* handle whitespace, dots, and parenthesized time units", {
+  expect_identical(pknca_units_amount_basis("ng mL-1"), "g")
+  expect_identical(pknca_units_amount_basis("ng.mL-1"), "g")
+  expect_identical(pknca_units_amount_basis("ng mL^-1"), "g")
+  expect_identical(pknca_units_amount_basis("nmol L-1"), "mol")
+  expect_identical(pknca_units_amount_basis("(hr/2)*ng/mL"), "g")
+  expect_identical(pknca_units_amount_basis("(hr/2)*ng mL-1"), "g")
+  expect_identical(pknca_units_amount_basis("(hr/2)^2*ng/mL"), "g")
+  expect_identical(pknca_units_amount_basis("(hr^2)*ug/L"), "g")
+  expect_identical(pknca_units_amount_basis("ng.mL"), NA_character_)
+  expect_identical(pknca_units_amount_basis("ng eq/mL"), NA_character_)
+  expect_identical(pknca_units_amount_basis(""), NA_character_)
+  expect_identical(pknca_units_amount_basis(NA_character_), NA_character_)
+
+  u_half_hr <- pknca_units_table(
+    concu = "ng mL-1", doseu = "mg", timeu = "hr/2", auto_convert = FALSE
+  )
+  expect_identical(u_half_hr$PPORRESU[u_half_hr$PPTESTCD == "mr.cmax"], "g/g")
+  expect_identical(
+    u_half_hr$PPORRESU[u_half_hr$PPTESTCD == "mr.auclast"],
+    "g/g"
+  )
+})
+
+test_that("pknca_units_auto_conversions() detects per-kg doses accurately", {
+  skip_if_not_installed("units")
+  per_kg_doses <- list(
+    list(doseu = "mg/kg", factor = 1e6),
+    list(doseu = "mg kg-1", factor = 1e6),
+    list(doseu = "mg.kg-1", factor = 1e6),
+    list(doseu = "ug/kg", factor = 1e3)
+  )
+  for (case in per_kg_doses) {
+    tbl <- pknca_units_table(
+      concu = "ng/mL", doseu = case$doseu, timeu = "hr"
+    )
+    expect_identical(
+      tbl$PPSTRESU[tbl$PPTESTCD == "vz.obs"], "mL/kg", info = case$doseu
+    )
+    expect_identical(
+      tbl$PPSTRESU[tbl$PPTESTCD == "cl.obs"], "mL/kg/hr", info = case$doseu
+    )
+    expect_equal(
+      tbl$conversion_factor[tbl$PPTESTCD == "vz.obs"],
+      case$factor,
+      tolerance = 1e-12,
+      info = case$doseu
+    )
+  }
+
+  # A dose in mg or kg (not per kg) converts to L and L/hr
+  for (doseu in c("mg", "kg")) {
+    tbl <- pknca_units_table(concu = "ng/mL", doseu = doseu, timeu = "hr")
+    expect_identical(tbl$PPSTRESU[tbl$PPTESTCD == "vz.obs"], "L", info = doseu)
+    expect_identical(
+      tbl$PPSTRESU[tbl$PPTESTCD == "cl.obs"], "L/hr", info = doseu
+    )
+  }
+
+  # Compound or non-unitary per-kg doses produce no volume/clearance conversion
+  for (doseu in c("mg/(kg*day)", "mg kg-2", "mg/(day/kg)", "mg/kg-1")) {
+    tbl_raw <- pknca_units_table(
+      concu = "ng/mL", doseu = doseu, timeu = "hr", auto_convert = FALSE
+    )
+    ac <- pknca_units_auto_conversions(
+      units = tbl_raw, doseu = doseu, timeu = "hr"
+    )
+    expect_identical(nrow(ac), 0L, info = doseu)
+    tbl <- pknca_units_table(concu = "ng/mL", doseu = doseu, timeu = "hr")
+    expect_false("PPSTRESU" %in% names(tbl), info = doseu)
+  }
 })

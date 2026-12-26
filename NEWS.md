@@ -198,7 +198,8 @@ the dosing including dose amount and route.
 * `pknca_units_table()`, and so the units table that `PKNCAdata()` builds from
   the units given to `PKNCAconc()` and `PKNCAdose()`, now converts volumes to
   `"L"` and clearances to `"L/<time>"` (or `"mL/kg"` and `"mL/kg/<time>"` when
-  the dose units contain `"/kg"`), renal clearances to `"L/<time>"`, collected
+  the dose units have `"kg"` in the denominator, such as `"mg/kg"` or
+  `"mg kg-1"`), renal clearances to `"L/<time>"`, collected
   volumes (`volpk`) to `"L"`, and `fe` to `"fraction"`, using `doseu_pref` and
   `timeu_pref` when they are given (@billdenney).  The new `volumeu_pref`
   argument of `PKNCAconc()` and `pknca_units_table()` replaces `"L"` and `"mL"`
@@ -2214,6 +2215,13 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `pknca_units_table()` now parenthesizes unit strings with spaces, `"."`, or a
+  signed exponent when composing derived units (the `vz.*` and `vss.*`
+  conversion factor for `concu = "ng mL-1"` with `doseu = "mg"` was wrong by
+  `1e12`).  Bare digit exponents such as `"cm3"` are not wrapped.  The `mr.*`
+  amount basis reads `"ng mL-1"` as a mass.  A dose per kg written `"mg kg-1"`
+  gets the weight-based automatic conversion.
 
 * Sparse AUC and AUMC variance weights and point estimates
   (`pk.calc.sparse_auc()`, `pk.calc.sparse_aumc()`, `pk.calc.auclast_sparse()`,
