@@ -936,6 +936,18 @@ analysis that relied on the generated intervals:
 
 ## New features
 
+* The `conversions` argument of `pknca_units_table()` (both the default and
+  `PKNCAdata` methods) now accepts an optional `PPTESTCD` column so a
+  conversion can target a single parameter rather than every parameter with
+  that `PPORRESU`.  Rows without `PPTESTCD` (or with `NA` in it) continue to
+  apply to all matching parameters, and keyed rows take precedence over rows
+  without `PPTESTCD`, automatic conversions, and preferred-unit conversions.
+  Unknown `PPTESTCD` values abort with `pknca_error_invalid_param_name`,
+  duplicated keyed `(PPTESTCD, PPORRESU)` pairs abort with
+  `pknca_error_units_pporresu_duplicated`, and unmatched keyed rows warn with
+  `pknca_warning_units_unexpected_conversions` (or abort with
+  `pknca_error_units_pporresu_no_match` when preferred units are supplied).
+
 * `be_within_var()` gained `comparison = c("pairwise", "all_arms")` (matching
   `be_assess()`) and supports studies with more than one test formulation; the
   returned `be_within_var` object records the choice in a `comparison`
@@ -2338,6 +2350,20 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `pknca_units_table()` now keys preferred-unit and automatic conversions by
+  both `PPTESTCD` and `PPORRESU` instead of `PPORRESU` text alone, so
+  parameters whose units share the same string no longer share a conversion
+  or collide with `pknca_error_units_pporresu_duplicated`.  For example, a
+  tissue concentration in `"ng/mg"` is no longer converted alongside `fe`
+  when `doseu_pref = "ug"` is given, and percentage parameters
+  (`aucpext.inf.obs`, `deg.fluc`, `swing`) are no longer converted when
+  `concu = "%"` and `concu_pref = "fraction"`.  Automatic conversions also
+  convert each eligible parameter on its own even when another parameter
+  shares its unit text (for example, `fe` in `"ng/mg"` now converts
+  automatically to `"fraction"` when concentration is also `"ng/mg"`, and
+  `cl.*` converts to `"mL/kg/<time>"` when `doseu` and `amountu` are both
+  `"mg/kg"`).
 
 * Group keys throughout the package now keep missing (`NA`) values distinct
   from the literal string `"NA"` (and from numeric `NaN`) in grouping columns:
