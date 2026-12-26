@@ -2433,3 +2433,137 @@ test_that("sparse bootstrap BE path rejects mixed or partially missing units", {
   expect_s3_class(err_boot_partial, "pknca_error_be_units_mixed")
   expect_match(conditionMessage(err_boot_partial), "1 row", fixed = TRUE)
 })
+
+test_that("be_dataset() and be_assess() warn on non-positive values and error on unusable reference or missing test levels", {
+  set.seed(123)
+  nsub <- 24L
+  seqs <- rep(c("RT", "TR"), length.out = nsub)
+  subj_effect <- stats::rnorm(nsub, sd = 0.3)
+  rows <- vector("list", nsub)
+  for (i in seq_len(nsub)) {
+    forms <- if (seqs[i] == "RT") c("R", "T") else c("T", "R")
+    mu <- log(100) + subj_effect[i]
+    rows[[i]] <- data.frame(
+      subject = i, sequence = seqs[i], period = c(1L, 2L), form = forms,
+      PPTESTCD = "auclast", PPORRES = exp(mu + stats::rnorm(2, sd = 0.1)),
+      PPORRESU = "h*ng/mL"
+    )
+  }
+  d <- do.call(rbind, rows)
+
+  # All-NA reference and all-zero reference/dataset stop with pknca_error_be_reference_unusable
+  d_ref_na <- d
+  d_ref_na$PPORRES[d_ref_na$form == "R"] <- NA_real_
+  err_ref_na <- expect_error(
+    be_assess(d_ref_na, "form", "R", "auclast"),
+    class = "pknca_error_be_reference_unusable"
+  )
+  expect_s3_class(err_ref_na, "pknca_error_be_not_estimable")
+
+  d_ref_zero <- d
+  d_ref_zero$PPORRES[d_ref_zero$form == "R"] <- 0
+  expect_error(
+    expect_warning(
+      be_assess(d_ref_zero, "form", "R", "auclast"),
+      class = "pknca_warning_be_nonpositive_dropped",
+      regexp = "24"
+    ),
+    class = "pknca_error_be_reference_unusable"
+  )
+
+  d_all_zero <- d
+  d_all_zero$PPORRES <- 0
+  expect_error(
+    expect_warning(
+      be_assess(d_all_zero, "form", "R", "auclast"),
+      class = "pknca_warning_be_nonpositive_dropped",
+      regexp = "48"
+    ),
+    class = "pknca_error_be_reference_unusable"
+  )
+
+  d_all_na <- d
+  d_all_na$PPORRES <- NA_real_
+  expect_error(
+    be_assess(d_all_na, "form", "R", "auclast"),
+    class = "pknca_error_be_reference_unusable"
+  )
+
+  # No test levels (only reference rows, all-NA test arm, or single-row data)
+  d_ref_only <- d[d$form == "R", ]
+  err_no_test <- expect_error(
+    be_assess(d_ref_only, "form", "R", "auclast"),
+    class = "pknca_error_be_no_test_levels"
+  )
+  expect_s3_class(err_no_test, "pknca_error_be_not_estimable")
+
+  d_test_na <- d
+  d_test_na$PPORRES[d_test_na$form == "T"] <- NA_real_
+  expect_error(
+    be_assess(d_test_na, "form", "R", "auclast"),
+    class = "pknca_error_be_no_test_levels"
+  )
+  expect_error(
+    be_dataset(d[1L, ], "form", "R", "auclast"),
+    class = "pknca_error_be_no_test_levels"
+  )
+
+  # Non-default min_replicates on non-bootstrap inputs is a classed error
+  expect_error(
+    be_assess(d, "form", "R", "auclast", min_replicates = 0.5),
+    class = "pknca_error_be_min_replicates_not_bootstrap"
+  )
+  expect_no_warning(
+    expect_error(
+      be_compare(
+        d, "form", "R", "auclast",
+        regulators = c("ABE", "descriptive"), min_replicates = 0.5
+      ),
+      class = "pknca_error_be_min_replicates_not_bootstrap"
+    )
+  )
+
+  skip_if_no_be_mixed()
+
+  # Subject 2 with T = 0 warns with exact count and gives GMR 100.83
+  res_base <- be_assess(d, "form", "R", "auclast")
+  expect_equal(round(res_base$gmr_percent, 2), 101.15)
+  d_t0 <- d
+  d_t0$PPORRES[d_t0$subject == 2L & d_t0$form == "T"] <- 0
+  expect_warning(
+    res_t0 <- be_assess(d_t0, "form", "R", "auclast"),
+    class = "pknca_warning_be_nonpositive_dropped",
+    regexp = "1"
+  )
+  expect_equal(round(res_t0$gmr_percent, 2), 100.83)
+
+  # Non-positive value in an unrequested endpoint does not warn
+  d_extra <- rbind(
+    d,
+    data.frame(
+      subject = 1L, sequence = "RT", period = 1L, form = "R",
+      PPTESTCD = "tlag", PPORRES = 0, PPORRESU = "hr"
+    )
+  )
+  expect_no_warning(be_assess(d_extra, "form", "R", "auclast"))
+
+  # Any min_replicates on non-bootstrap inputs is an error, including the
+  # value that is the bootstrap default
+  expect_error(
+    be_assess(d, "form", "R", "auclast", min_replicates = 0.9),
+    class = "pknca_error_be_min_replicates_not_bootstrap"
+  )
+  expect_error(
+    be_assess(d, "form", "R", "auclast", min_replicates = 0.8),
+    class = "pknca_error_be_min_replicates_not_bootstrap"
+  )
+
+  # be_compare() collapses repeated pknca_warning_be_nonpositive_dropped warnings
+  warns <- testthat::capture_warnings(
+    be_compare(
+      d_t0, "form", "R", "auclast", regulators = c("ABE", "descriptive")
+    )
+  )
+  expect_length(warns, 1L)
+  expect_match(warns, "Dropped 1 non-positive", fixed = TRUE)
+})
