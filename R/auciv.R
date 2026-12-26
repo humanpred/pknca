@@ -707,7 +707,7 @@ add.interval.col(
 #'   when called directly with an `auciv` from a lower `c0`.
 #' @param auc The AUC calculated without C0 back-extrapolation 
 #' @param auciv The AUC calculated using `c0`
-#' @returns `pk.calc.auciv_pctbackextrap`: The AUC percent back-extrapolated
+#' @returns `pk.calc.auciv_pbext`: The AUC percent back-extrapolated
 #' @export
 pk.calc.auciv_pbext <- function(conc, time, auc, auciv, ..., options = list(), check = TRUE) {
   if (check) {
