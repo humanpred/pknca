@@ -294,7 +294,7 @@ test_that("time_calc() validates units and rejects 'auto'", {
   )
 
   bad_units <- list(
-    "hr",
+    "hrs",
     "",
     NA_character_,
     character(0),
@@ -317,9 +317,17 @@ test_that("time_calc() validates units and rejects 'auto'", {
     )
   }
 
-  for (u in c("secs", "mins", "hours", "days", "weeks")) {
+  valid_units <- c(
+    "secs", "mins", "hours", "days", "weeks",
+    "sec", "min", "hr", "day", "week"
+  )
+  for (u in valid_units) {
     expect_s3_class(time_calc(e, o, units = u), "data.frame")
     expect_s3_class(time_calc(d_e, d_o, units = u), "data.frame")
+    expect_identical(
+      time_calc(c(0, 12), c(0.5, 13), units = u),
+      expected_num
+    )
   }
 })
 
@@ -449,5 +457,488 @@ test_that("time_calc() tie case picks last before and first after", {
       time_before_event = 0,
       time_after_first = 10
     )
+  )
+})
+
+mock_units_not_installed <- function(...) {
+  FALSE
+}
+
+mock_units_check_installed_error <- function(...) {
+  rlang::abort("units is not installed")
+}
+
+base_difftime_time_calc <- function(time_event, time_obs, units) {
+  first_event <- min(time_event, na.rm = TRUE)
+  time_calc(
+    time_event = as.numeric(difftime(time_event, first_event, units = units)),
+    time_obs = as.numeric(difftime(time_obs, first_event, units = units))
+  )
+}
+
+test_that("time_calc() matches pre-change fixture across classes, time zones, units, ties, NA, and empty inputs", {
+  e_num <- c(0, 10, 10, 20, NA_real_)
+  o_num <- c(-1, 0, 10, 15, 25, NA_real_)
+  expected_num <- data.frame(
+    event_number_before = c(NA_integer_, 1L, 3L, 3L, 4L, NA_integer_),
+    event_number_after = c(1L, 1L, 2L, 4L, NA_integer_, NA_integer_),
+    time_after_event = c(NA_real_, 0, 0, 5, 5, NA_real_),
+    time_before_event = c(-1, 0, 0, -5, NA_real_, NA_real_),
+    time_after_first = c(-1, 0, 10, 15, 25, NA_real_)
+  )
+  na_two <- data.frame(
+    event_number_before = c(NA_integer_, NA_integer_),
+    event_number_after = c(NA_integer_, NA_integer_),
+    time_after_event = c(NA_real_, NA_real_),
+    time_before_event = c(NA_real_, NA_real_),
+    time_after_first = c(NA_real_, NA_real_)
+  )
+  empty_res <- data.frame(
+    event_number_before = integer(0),
+    event_number_after = integer(0),
+    time_after_event = numeric(0),
+    time_before_event = numeric(0),
+    time_after_first = numeric(0)
+  )
+
+  expect_identical(time_calc(e_num, o_num), expected_num)
+  expect_identical(time_calc(NA_real_, c(0, 1)), na_two)
+  expect_warning(
+    expect_identical(time_calc(numeric(0), c(0, 1)), na_two),
+    class = "pknca_warning_time_calc_no_events"
+  )
+  expect_identical(time_calc(c(0, 10), numeric(0)), empty_res)
+
+  e_utc <- as.POSIXct(
+    c(
+      "2024-03-09 08:00:00",
+      "2024-03-09 20:00:00",
+      "2024-03-09 20:00:00",
+      "2024-03-10 08:00:00",
+      NA
+    ),
+    tz = "UTC"
+  )
+  o_utc <- as.POSIXct(
+    c(
+      "2024-03-09 07:30:00",
+      "2024-03-09 08:00:00",
+      "2024-03-09 20:00:00",
+      "2024-03-10 09:00:00",
+      NA
+    ),
+    tz = "UTC"
+  )
+  e_ny <- as.POSIXct(
+    c(
+      "2024-03-09 08:00:00",
+      "2024-03-10 08:00:00",
+      "2024-03-10 08:00:00"
+    ),
+    tz = "America/New_York"
+  )
+  o_ny <- as.POSIXct(
+    c(
+      "2024-03-09 07:00:00",
+      "2024-03-09 08:00:00",
+      "2024-03-10 08:00:00",
+      "2024-03-10 12:00:00",
+      NA
+    ),
+    tz = "America/New_York"
+  )
+  e_dt <- as.difftime(c(0, 168, 168, 336, NA_real_), units = "hours")
+  o_dt <- as.difftime(c(-84, 0, 42, 168, 420, NA_real_), units = "hours")
+
+  utc_fixture <- list(
+    secs = data.frame(
+      event_number_before = c(NA_integer_, 1L, 3L, 4L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0, 3600, NA_real_),
+      time_before_event = c(-1800, 0, 0, NA_real_, NA_real_),
+      time_after_first = c(-1800, 0, 43200, 90000, NA_real_)
+    ),
+    mins = data.frame(
+      event_number_before = c(NA_integer_, 1L, 3L, 4L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0, 60, NA_real_),
+      time_before_event = c(-30, 0, 0, NA_real_, NA_real_),
+      time_after_first = c(-30, 0, 720, 1500, NA_real_)
+    ),
+    hours = data.frame(
+      event_number_before = c(NA_integer_, 1L, 3L, 4L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0, 1, NA_real_),
+      time_before_event = c(-0.5, 0, 0, NA_real_, NA_real_),
+      time_after_first = c(-0.5, 0, 12, 25, NA_real_)
+    ),
+    days = data.frame(
+      event_number_before = c(NA_integer_, 1L, 3L, 4L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0, 25 / 24 - 1, NA_real_),
+      time_before_event = c(-0.5 / 24, 0, 0, NA_real_, NA_real_),
+      time_after_first = c(-0.5 / 24, 0, 0.5, 25 / 24, NA_real_)
+    ),
+    weeks = data.frame(
+      event_number_before = c(NA_integer_, 1L, 3L, 4L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0, 90000 / 604800 - 86400 / 604800, NA_real_),
+      time_before_event = c(-1800 / 604800, 0, 0, NA_real_, NA_real_),
+      time_after_first = c(-1800 / 604800, 0, 43200 / 604800, 90000 / 604800, NA_real_)
+    )
+  )
+
+  ny_fixture <- list(
+    secs = data.frame(
+      event_number_before = c(NA_integer_, 1L, 3L, 3L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0, 14400, NA_real_),
+      time_before_event = c(-3600, 0, 0, NA_real_, NA_real_),
+      time_after_first = c(-3600, 0, 82800, 97200, NA_real_)
+    ),
+    mins = data.frame(
+      event_number_before = c(NA_integer_, 1L, 3L, 3L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0, 240, NA_real_),
+      time_before_event = c(-60, 0, 0, NA_real_, NA_real_),
+      time_after_first = c(-60, 0, 1380, 1620, NA_real_)
+    ),
+    hours = data.frame(
+      event_number_before = c(NA_integer_, 1L, 3L, 3L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0, 4, NA_real_),
+      time_before_event = c(-1, 0, 0, NA_real_, NA_real_),
+      time_after_first = c(-1, 0, 23, 27, NA_real_)
+    ),
+    days = data.frame(
+      event_number_before = c(NA_integer_, 1L, 3L, 3L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0, 97200 / 86400 - 82800 / 86400, NA_real_),
+      time_before_event = c(-3600 / 86400, 0, 0, NA_real_, NA_real_),
+      time_after_first = c(-3600 / 86400, 0, 82800 / 86400, 97200 / 86400, NA_real_)
+    ),
+    weeks = data.frame(
+      event_number_before = c(NA_integer_, 1L, 3L, 3L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0, 97200 / 604800 - 82800 / 604800, NA_real_),
+      time_before_event = c(-3600 / 604800, 0, 0, NA_real_, NA_real_),
+      time_after_first = c(-3600 / 604800, 0, 82800 / 604800, 97200 / 604800, NA_real_)
+    )
+  )
+
+  mixed_fixture <- list(
+    secs = data.frame(
+      event_number_before = c(1L, 1L, 2L),
+      event_number_after = c(2L, 2L, NA_integer_),
+      time_after_event = c(14400, 18000, 57600),
+      time_before_event = c(-28800, -25200, NA_real_),
+      time_after_first = c(14400, 18000, 100800)
+    ),
+    mins = data.frame(
+      event_number_before = c(1L, 1L, 2L),
+      event_number_after = c(2L, 2L, NA_integer_),
+      time_after_event = c(240, 300, 960),
+      time_before_event = c(-480, -420, NA_real_),
+      time_after_first = c(240, 300, 1680)
+    ),
+    hours = data.frame(
+      event_number_before = c(1L, 1L, 2L),
+      event_number_after = c(2L, 2L, NA_integer_),
+      time_after_event = c(4, 5, 16),
+      time_before_event = c(-8, -7, NA_real_),
+      time_after_first = c(4, 5, 28)
+    ),
+    days = data.frame(
+      event_number_before = c(1L, 1L, 2L),
+      event_number_after = c(2L, 2L, NA_integer_),
+      time_after_event = c(14400 / 86400, 18000 / 86400, 100800 / 86400 - 43200 / 86400),
+      time_before_event = c(14400 / 86400 - 43200 / 86400, 18000 / 86400 - 43200 / 86400, NA_real_),
+      time_after_first = c(14400 / 86400, 18000 / 86400, 100800 / 86400)
+    ),
+    weeks = data.frame(
+      event_number_before = c(1L, 1L, 2L),
+      event_number_after = c(2L, 2L, NA_integer_),
+      time_after_event = c(14400 / 604800, 18000 / 604800, 100800 / 604800 - 43200 / 604800),
+      time_before_event = c(14400 / 604800 - 43200 / 604800, 18000 / 604800 - 43200 / 604800, NA_real_),
+      time_after_first = c(14400 / 604800, 18000 / 604800, 100800 / 604800)
+    )
+  )
+
+  dt_fixture <- list(
+    secs = data.frame(
+      event_number_before = c(NA_integer_, 1L, 1L, 3L, 4L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 151200, 0, 302400, NA_real_),
+      time_before_event = c(-302400, 0, -453600, 0, NA_real_, NA_real_),
+      time_after_first = c(-302400, 0, 151200, 604800, 1512000, NA_real_)
+    ),
+    mins = data.frame(
+      event_number_before = c(NA_integer_, 1L, 1L, 3L, 4L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 2520, 0, 5040, NA_real_),
+      time_before_event = c(-5040, 0, -7560, 0, NA_real_, NA_real_),
+      time_after_first = c(-5040, 0, 2520, 10080, 25200, NA_real_)
+    ),
+    hours = data.frame(
+      event_number_before = c(NA_integer_, 1L, 1L, 3L, 4L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 42, 0, 84, NA_real_),
+      time_before_event = c(-84, 0, -126, 0, NA_real_, NA_real_),
+      time_after_first = c(-84, 0, 42, 168, 420, NA_real_)
+    ),
+    days = data.frame(
+      event_number_before = c(NA_integer_, 1L, 1L, 3L, 4L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 1.75, 0, 3.5, NA_real_),
+      time_before_event = c(-3.5, 0, -5.25, 0, NA_real_, NA_real_),
+      time_after_first = c(-3.5, 0, 1.75, 7, 17.5, NA_real_)
+    ),
+    weeks = data.frame(
+      event_number_before = c(NA_integer_, 1L, 1L, 3L, 4L, NA_integer_),
+      event_number_after = c(1L, 1L, 2L, 2L, NA_integer_, NA_integer_),
+      time_after_event = c(NA_real_, 0, 0.25, 0, 0.5, NA_real_),
+      time_before_event = c(-0.5, 0, -0.75, 0, NA_real_, NA_real_),
+      time_after_first = c(-0.5, 0, 0.25, 1, 2.5, NA_real_)
+    )
+  )
+
+  abbr_map <- c(
+    secs = "sec", mins = "min", hours = "hr", days = "day", weeks = "week"
+  )
+  na_ct <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
+  empty_ct <- as.POSIXct(character(0), tz = "UTC")
+  na_dt <- as.difftime(NA_real_, units = "hours")
+  empty_dt <- as.difftime(numeric(0), units = "hours")
+
+  for (u in names(abbr_map)) {
+    for (unit_val in c(u, abbr_map[[u]])) {
+      expect_identical(time_calc(e_utc, o_utc, units = unit_val), utc_fixture[[u]])
+      expect_identical(time_calc(e_ny, o_ny, units = unit_val), ny_fixture[[u]])
+      expect_identical(
+        time_calc(e_utc[1:2], o_ny[1:3], units = unit_val),
+        mixed_fixture[[u]]
+      )
+      expect_identical(time_calc(na_ct, o_utc[1:2], units = unit_val), na_two)
+      expect_warning(
+        expect_identical(time_calc(empty_ct, o_utc[1:2], units = unit_val), na_two),
+        class = "pknca_warning_time_calc_no_events"
+      )
+      expect_identical(time_calc(e_utc[1:2], empty_ct, units = unit_val), empty_res)
+
+      expect_identical(time_calc(e_dt, o_dt, units = unit_val), dt_fixture[[u]])
+      expect_identical(time_calc(na_dt, o_dt[1:2], units = unit_val), na_two)
+      expect_warning(
+        expect_identical(time_calc(empty_dt, o_dt[1:2], units = unit_val), na_two),
+        class = "pknca_warning_time_calc_no_events"
+      )
+      expect_identical(time_calc(e_dt[1:2], empty_dt, units = unit_val), empty_res)
+    }
+  }
+})
+
+test_that("time_calc() agrees with pknca_difftime_to_unit() from datetime.R", {
+  e_utc <- as.POSIXct(
+    c("2024-03-09 08:00:00", "2024-03-09 20:00:00"),
+    tz = "UTC"
+  )
+  o_utc <- as.POSIXct(
+    c("2024-03-09 07:44:00", "2024-03-09 09:00:00", "2024-03-10 09:00:00"),
+    tz = "UTC"
+  )
+  e_ny <- as.POSIXct(
+    c("2024-03-09 08:00:00", "2024-03-10 08:00:00"),
+    tz = "America/New_York"
+  )
+  o_ny <- as.POSIXct(
+    c("2024-03-09 07:00:00", "2024-03-10 12:30:00"),
+    tz = "America/New_York"
+  )
+  d_e <- as.difftime(c(0, 5, 16), units = "hours")
+  d_o <- as.difftime(c(-1, 5, 25), units = "hours")
+
+  # Hours work without the Suggested units package
+  for (u in c("hours", "hr")) {
+    expect_identical(
+      time_calc(e_utc, o_utc, units = u),
+      time_calc(
+        pknca_difftime_to_unit(difftime(e_utc, e_utc[1], units = "secs"), "hr"),
+        pknca_difftime_to_unit(difftime(o_utc, e_utc[1], units = "secs"), "hr")
+      )
+    )
+    expect_identical(
+      time_calc(d_e, d_o, units = u),
+      time_calc(
+        pknca_difftime_to_unit(d_e, "hr"),
+        pknca_difftime_to_unit(d_o, "hr")
+      )
+    )
+  }
+
+  skip_if_not_installed("units")
+  unit_pairs <- c(
+    secs = "sec", mins = "min", hours = "hr", days = "day", weeks = "week"
+  )
+  for (u in names(unit_pairs)) {
+    dt_u <- unit_pairs[[u]]
+    for (unit_val in c(u, dt_u)) {
+      expect_identical(
+        time_calc(e_utc, o_utc, units = unit_val),
+        time_calc(
+          pknca_difftime_to_unit(difftime(e_utc, e_utc[1], units = "secs"), dt_u),
+          pknca_difftime_to_unit(difftime(o_utc, e_utc[1], units = "secs"), dt_u)
+        )
+      )
+      expect_identical(
+        time_calc(e_ny, o_ny, units = unit_val),
+        time_calc(
+          pknca_difftime_to_unit(difftime(e_ny, e_ny[1], units = "secs"), dt_u),
+          pknca_difftime_to_unit(difftime(o_ny, e_ny[1], units = "secs"), dt_u)
+        )
+      )
+      expect_identical(
+        time_calc(d_e, d_o, units = unit_val),
+        time_calc(
+          pknca_difftime_to_unit(d_e, dt_u),
+          pknca_difftime_to_unit(d_o, dt_u)
+        )
+      )
+    }
+  }
+})
+
+test_that("time_calc() on POSIXct agrees with base difftime()", {
+  e_utc <- as.POSIXct(
+    c(
+      "2024-03-09 08:00:00",
+      "2024-03-09 20:17:00",
+      "2024-03-10 08:00:00",
+      NA
+    ),
+    tz = "UTC"
+  )
+  o_utc <- as.POSIXct(
+    c(
+      "2024-03-09 07:43:17",
+      "2024-03-09 08:00:00",
+      "2024-03-09 09:07:23",
+      "2024-03-10 09:13:41",
+      NA
+    ),
+    tz = "UTC"
+  )
+  e_ny <- as.POSIXct(
+    c("2024-03-09 08:00:00", "2024-03-10 08:15:00"),
+    tz = "America/New_York"
+  )
+  o_ny <- as.POSIXct(
+    c("2024-03-09 07:05:13", "2024-03-10 12:37:49", NA),
+    tz = "America/New_York"
+  )
+
+  # Hours divide seconds by 3600 * 1 directly, matching base difftime() bit for bit.
+  ref_utc_hr <- base_difftime_time_calc(e_utc, o_utc, units = "hours")
+  ref_ny_hr <- base_difftime_time_calc(e_ny, o_ny, units = "hours")
+  for (u in c("hours", "hr")) {
+    expect_identical(time_calc(e_utc, o_utc, units = u), ref_utc_hr)
+    expect_identical(time_calc(e_ny, o_ny, units = u), ref_ny_hr)
+  }
+
+  # With the units package installed, pknca_difftime_to_unit() converts via
+  # pknca_hours_factor(unit), which represents 1/60 or 1/3600 in binary
+  # floating point before multiplying by 3600; dividing by that product can
+  # differ by an ULP from base difftime()'s direct division by 60 or 1.
+  subhour_pairs <- list(
+    mins = c("mins", "min"),
+    secs = c("secs", "sec")
+  )
+  for (base_u in names(subhour_pairs)) {
+    ref_utc <- base_difftime_time_calc(e_utc, o_utc, units = base_u)
+    ref_ny <- base_difftime_time_calc(e_ny, o_ny, units = base_u)
+    for (u in subhour_pairs[[base_u]]) {
+      expect_equal(
+        time_calc(e_utc, o_utc, units = u),
+        ref_utc,
+        tolerance = 4 * .Machine$double.eps
+      )
+      expect_equal(
+        time_calc(e_ny, o_ny, units = u),
+        ref_ny,
+        tolerance = 4 * .Machine$double.eps
+      )
+    }
+  }
+})
+
+test_that("time_calc() works without the units package for all accepted units", {
+  e_utc <- as.POSIXct(
+    c("2024-03-09 08:00:00", "2024-03-09 20:17:00"),
+    tz = "UTC"
+  )
+  o_utc <- as.POSIXct(
+    c("2024-03-09 07:43:17", "2024-03-09 20:17:00", "2024-03-10 09:13:41"),
+    tz = "UTC"
+  )
+  d_e <- as.difftime(c(0, 12), units = "hours")
+  d_o <- as.difftime(c(-1, 5, 25), units = "hours")
+  unit_pairs <- c(
+    secs = "sec",
+    mins = "min",
+    hours = "hr",
+    days = "day",
+    weeks = "week"
+  )
+
+  # Mocking both is_installed and check_installed ensures non-hour units take
+  # the base-R fallback instead of reaching pknca_hours_factor()'s units check,
+  # while "hr"/"hours" still run through pknca_difftime_to_unit() without it.
+  local_mocked_bindings(
+    is_installed = mock_units_not_installed,
+    check_installed = mock_units_check_installed_error,
+    .package = "rlang"
+  )
+  for (base_u in names(unit_pairs)) {
+    ref_posix <- base_difftime_time_calc(e_utc, o_utc, units = base_u)
+    ref_dt <- time_calc(
+      time_event = as.numeric(d_e, units = base_u),
+      time_obs = as.numeric(d_o, units = base_u)
+    )
+    for (u in c(base_u, unit_pairs[[base_u]])) {
+      expect_identical(time_calc(e_utc, o_utc, units = u), ref_posix)
+      # base::as.numeric.difftime() scales by (from_secs / to_secs), whereas
+      # the fallback converts through seconds ((x * from_secs) / to_secs);
+      # non-dyadic ratios (such as hours to days) can differ by an ULP.
+      if (base_u == "hours") {
+        expect_identical(time_calc(d_e, d_o, units = u), ref_dt)
+      } else {
+        expect_equal(
+          time_calc(d_e, d_o, units = u),
+          ref_dt,
+          tolerance = 4 * .Machine$double.eps
+        )
+      }
+    }
+  }
+
+  empty_ct <- as.POSIXct(character(0), tz = "UTC")
+  na_ct <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
+  empty_res <- data.frame(
+    event_number_before = integer(0),
+    event_number_after = integer(0),
+    time_after_event = numeric(0),
+    time_before_event = numeric(0),
+    time_after_first = numeric(0)
+  )
+  na_row <- data.frame(
+    event_number_before = NA_integer_,
+    event_number_after = NA_integer_,
+    time_after_event = NA_real_,
+    time_before_event = NA_real_,
+    time_after_first = NA_real_
+  )
+  expect_identical(time_calc(e_utc, empty_ct, units = "min"), empty_res)
+  expect_identical(time_calc(na_ct, o_utc[1], units = "sec"), na_row)
+  expect_warning(
+    expect_identical(time_calc(empty_ct, o_utc[1], units = "min"), na_row),
+    class = "pknca_warning_time_calc_no_events"
   )
 })
