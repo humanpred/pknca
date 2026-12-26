@@ -371,9 +371,9 @@ ggplot_intervals(interval_definition,
 
 The multiple-dose parameters `mrt.md.inf.obs`, `mrt.md.inf.pred`, `vss.md.inf.obs`, and `vss.md.inf.pred` measure MRT and Vss over a steady-state dosing interval instead of over a single dose.
 
-**These are the parameters to use when PK are nonlinear.**  When PK are linear, MRT and Vss can be measured from a single dose, and the single-dose parameters (`mrt.inf.obs`, `vss.inf.obs`, and similar) describe steady state as well.  When PK are nonlinear they do not: clearance and volume at steady state differ from their values after the first dose, so MRT and Vss have to be measured over a steady-state interval.
+**These equations hold for linear (time-invariant) PK at steady state.**  The relation follows from linear superposition and requires `AUCinf` to be the area to infinity extrapolated from the steady-state dosing interval (`AUCtau` plus the tail extrapolated after `tau`), not a single-dose AUC.  When PK are linear, these parameters recover the same MRT and Vss from a steady-state dosing interval as the single-dose parameters (`mrt.inf.obs`, `vss.inf.obs`, and similar) recover from a single dose.  They do not apply when PK are nonlinear, because linear superposition does not hold.
 
-Taking `mrt.last` over a dosing interval is not a substitute.  `AUMC` divided by `AUC` over 0 to tau leaves out the drug still in the body at the end of the interval and underestimates MRT substantially.  The multiple-dose parameters add the `tau*(AUCinf - AUCtau)/AUCtau` term that accounts for it.
+Taking `mrt.last` or `mrt.int.last` over a dosing interval is not a substitute.  `AUMC` divided by `AUC` over 0 to tau leaves out the drug still in the body at the end of the interval and underestimates MRT substantially.  The multiple-dose parameters use the interval AUC and AUMC to `tau` (`aucint.inf.obs` and `aumcint.inf.obs`, or `aucint.inf.pred` and `aumcint.inf.pred`, and `cl.int.inf.obs` or `cl.int.inf.pred` for Vss) and add the `tau*(AUCinf - AUCtau)/AUCtau` term that accounts for the drug still in the body at the end of the interval.
 
 The dosing interval comes from a `tau` column in the interval specification, and that column takes precedence whenever it is given:
 

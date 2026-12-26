@@ -1271,8 +1271,8 @@ add.interval.col("f.int.inf.pred", historical_names = "f.int.pred",
                  selection = list(secondary = TRUE))
 
 
-#' Calculate the mean residence time (MRT) for single-dose data or linear
-#' multiple-dose data.
+#' Calculate the mean residence time (MRT) for single-dose or multiple-dose
+#' data.
 #'
 #' @details mrt is `aumc/auc - MIT` where `MIT` is the mean input time of the
 #'   dose.  `MIT = 0` for oral administration.  For an IV infusion that starts
@@ -1569,22 +1569,20 @@ add.interval.col("mrt.ivint.inf.obs",
                  pptest_cdisc = "MRT (IV dose interval, AUCint,inf,obs)")
 
 
-#' @describeIn pk.calc.mrt MRT for multiple-dose data with nonlinear kinetics
+#' @describeIn pk.calc.mrt MRT for steady-state multiple-dose data with linear
+#'   (time-invariant) kinetics
 #'
-#' @details mrt.md is `aumctau/auctau + tau*(aucinf-auctau)/auctau` and should
-#'   only be used for multiple dosing with equal intervals between doses.
-#'   Note that if `aucinf == auctau` (as would be the assumption with
-#'   linear kinetics), the equation becomes the same as the single-dose MRT.
-#'
-#'   These are the parameters to use when PK are nonlinear.  With linear PK,
-#'   MRT and Vss can be measured from a single dose and the single-dose
-#'   parameters (`mrt.inf.obs`, `vss.inf.obs`, and similar) describe steady state as
-#'   well.  When PK are nonlinear they do not, so MRT and Vss have to be
-#'   measured over a steady-state dosing interval, which is what these
-#'   parameters do.  The ratio `aumctau/auctau` on its own (`mrt.last` over a
-#'   dosing interval) is not MRT at steady state and underestimates it
-#'   substantially; the `tau*(aucinf-auctau)/auctau` term accounts for the drug
-#'   still in the body at the end of the interval.
+#' @details `mrt.md` is `aumctau/auctau + tau*(aucinf - auctau)/auctau` and
+#'   applies to steady-state multiple dosing with equal intervals (`tau`) under
+#'   linear (time-invariant) kinetics.  The relation follows from linear
+#'   superposition: `aucinf` is the area to infinity at steady state (`auctau`
+#'   plus the tail extrapolated after `tau`), not a single-dose AUC.  When PK
+#'   are linear, this equation recovers the same MRT (and Vss) from a
+#'   steady-state dosing interval as from a single-dose profile; it does not
+#'   apply when PK are nonlinear.  The ratio `aumctau/auctau` on its own
+#'   (`mrt.int.last` or `mrt.last` over a dosing interval) leaves out the drug
+#'   still in the body at the end of the interval and underestimates MRT
+#'   substantially; the `tau*(aucinf - auctau)/auctau` term accounts for it.
 #'
 #'   Within [pk.nca()], `tau` is detected from the dose times of the group with
 #'   [find.tau()].  When the dosing data hold a single dose (a common
@@ -1596,15 +1594,20 @@ add.interval.col("mrt.ivint.inf.obs",
 #'
 #' @param auctau the AUC from time 0 to the end of the dosing interval (tau).
 #' @param aumctau the AUMC from time 0 to the end of the dosing interval (tau).
-#' @param aucinf the AUC from time 0 to infinity (typically using single-dose
-#'   data)
+#' @param aucinf the AUC from time 0 to infinity at steady state (i.e. `auctau`
+#'   plus the tail extrapolated after `tau`, not a single-dose AUC).
 #' @inheritParams assert_dosetau
+#' @param start,end The start and end of the interval, which must be one dosing
+#'   interval apart (`end - start` equal to `tau`).  When either is `NULL`, the
+#'   length of the interval is not checked.
 #' @returns The mean residence time.  A result of length one that is `NA` because of missing or unusable data
 #'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
 #' @export
-pk.calc.mrt.md <- function(auctau, aumctau, aucinf, tau) {
+pk.calc.mrt.md <- function(auctau, aumctau, aucinf, tau, start = NULL,
+                           end = NULL) {
   pk.calc.mrt.md.iv(
-    auctau=auctau, aumctau=aumctau, aucinf=aucinf, tau=tau, duration.dose=0
+    auctau=auctau, aumctau=aumctau, aucinf=aucinf, tau=tau, duration.dose=0,
+    start = start, end = end
   )
 }
 
@@ -1616,12 +1619,23 @@ add.interval.col("mrt.md.inf.obs", historical_names = "mrt.md.obs",
                  unit_type="time",
                  pretty_name="MRT (for multiple dosing, based on AUCinf,obs)",
                  desc="MRT, multi-dose AUCinf,obs/AUMCinf,obs",
-                 formalsmap=list(auctau="auclast", aumctau="aumclast", aucinf="aucinf.obs"),
-                 depends=c("auclast", "aumclast", "aucinf.obs"),
+                 formalsmap = list(
+                   auctau = "aucint.inf.obs",
+                   aumctau = "aumcint.inf.obs",
+                   aucinf = "aucinf.obs"
+                 ),
+                 depends = c("aucint.inf.obs", "aumcint.inf.obs", "aucinf.obs"),
                  pptestcd_cdisc="MRTMDO",
                  pptest_cdisc="MRT (multiple dosing, AUCinf,obs)",
-                 formula="$MRT_{\\text{md,obs}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{last}}}{AUC_{\\text{last}}}$",
-                 selection = list(dosing = c("multiple", "steady_state")))
+                 formula = paste0(
+                   "$MRT_{\\text{md,obs}} = ",
+                   "\\frac{AUMC_{\\text{int,}\\infty\\text{,obs}}}",
+                   "{AUC_{\\text{int,}\\infty\\text{,obs}}} + ",
+                   "\\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - ",
+                   "AUC_{\\text{int,}\\infty\\text{,obs}}}",
+                   "{AUC_{\\text{int,}\\infty\\text{,obs}}}$"
+                 ),
+                 selection = list(dosing = "steady_state"))
 
 add.interval.col("mrt.md.inf.pred", historical_names = "mrt.md.pred",
                  FUN="pk.calc.mrt.md",
@@ -1629,16 +1643,29 @@ add.interval.col("mrt.md.inf.pred", historical_names = "mrt.md.pred",
                  unit_type="time",
                  pretty_name="MRT (for multiple dosing, based on AUCinf,pred)",
                  desc="MRT, multi-dose AUCinf,pred/AUMCinf,pred",
-                 formalsmap=list(auctau="auclast", aumctau="aumclast", aucinf="aucinf.pred"),
-                 depends=c("auclast", "aumclast", "aucinf.pred"),
+                 formalsmap = list(
+                   auctau = "aucint.inf.pred",
+                   aumctau = "aumcint.inf.pred",
+                   aucinf = "aucinf.pred"
+                 ),
+                 depends = c(
+                   "aucint.inf.pred", "aumcint.inf.pred", "aucinf.pred"
+                 ),
                  pptestcd_cdisc="MRTMDP",
                  pptest_cdisc="MRT (multiple dosing, AUCinf,pred)",
-                 formula="$MRT_{\\text{md,pred}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{last}}}{AUC_{\\text{last}}}$",
-                 selection = list(dosing = c("multiple", "steady_state")))
+                 formula = paste0(
+                   "$MRT_{\\text{md,pred}} = ",
+                   "\\frac{AUMC_{\\text{int,}\\infty\\text{,pred}}}",
+                   "{AUC_{\\text{int,}\\infty\\text{,pred}}} + ",
+                   "\\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - ",
+                   "AUC_{\\text{int,}\\infty\\text{,pred}}}",
+                   "{AUC_{\\text{int,}\\infty\\text{,pred}}}$"
+                 ),
+                 selection = list(dosing = "steady_state"))
 
 
-#' @describeIn pk.calc.mrt MRT for multiple-dose data with nonlinear kinetics
-#'   given as an IV infusion
+#' @describeIn pk.calc.mrt MRT for steady-state multiple-dose data with linear
+#'   (time-invariant) kinetics given as an IV infusion
 #'
 #' @details mrt.ivmd is mrt.md less the mean input time, the same correction
 #'   that mrt.iv applies to the single-dose MRT (half of the infusion duration
@@ -1646,12 +1673,28 @@ add.interval.col("mrt.md.inf.pred", historical_names = "mrt.md.pred",
 #'   everything derived from it are high by the mean input time.
 #'
 #' @export
-pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose, dose = NULL, time.dose = NULL) {
+pk.calc.mrt.md.iv <- function(auctau, aumctau, aucinf, tau, duration.dose,
+                              dose = NULL, time.dose = NULL,
+                              start = NULL, end = NULL) {
   mit <- pk_mean_input_time(dose, time.dose, duration.dose)
   ret <- aumctau/auctau + tau*(aucinf-auctau)/auctau - as.numeric(mit)
   # A missing AUC carries its own reason from its calculation
   ret[is.na(auctau)] <- NA_real_
   ret <- na_with_reason(ret, mask = !is.na(auctau) & is.na(tau), reason = "The dosing interval (tau) is not known")
+  if (!is.null(start) && !is.null(end)) {
+    # `auctau` and `aumctau` are the interval AUC and AUMC, which are over
+    # exactly one dosing interval only when the interval is `tau` long (a
+    # missing start or end cannot show that it is)
+    is_tau <-
+      abs(end - start - tau) <= sqrt(.Machine$double.eps) * pmax(abs(tau), 1)
+    not_tau <- !is.na(auctau) & !is.na(tau) & !(is_tau %in% TRUE)
+    ret <-
+      na_with_reason(
+        ret, mask = not_tau,
+        reason =
+          "The interval is not one dosing interval (end - start must equal tau)"
+      )
+  }
   ret <- na_with_reason(ret, mask = !is.na(auctau) & is.na(mit), reason = attr(mit, "exclude"))
   ret <- na_with_reason(ret, mask = !is.na(auctau) & auctau <= 0, reason = "AUC is zero or negative")
   if (length(ret) != 1) {
@@ -1668,12 +1711,23 @@ add.interval.col("mrt.ivmd.inf.obs", historical_names = "mrt.ivmd.obs",
                  unit_type="time",
                  pretty_name="MRT (for multiple dosing of an IV infusion, based on AUCinf,obs)",
                  desc="IV MRT, multi-dose, AUCinf,obs",
-                 formalsmap=list(auctau="auclast", aumctau="aumclast", aucinf="aucinf.obs"),
-                 depends=c("auclast", "aumclast", "aucinf.obs"),
+                 formalsmap = list(
+                   auctau = "aucint.inf.obs",
+                   aumctau = "aumcint.inf.obs",
+                   aucinf = "aucinf.obs"
+                 ),
+                 depends = c("aucint.inf.obs", "aumcint.inf.obs", "aucinf.obs"),
                  pptestcd_cdisc="MRTMO",
                  pptest_cdisc="MRT (IV infusion, MD, AUCinf,obs)",
-                 formula="$MRT_{\\text{ivmd,obs}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$",
-                 selection = list(dosing = c("multiple", "steady_state")))
+                 formula = paste0(
+                   "$MRT_{\\text{ivmd,obs}} = ",
+                   "\\frac{AUMC_{\\text{int,}\\infty\\text{,obs}}}",
+                   "{AUC_{\\text{int,}\\infty\\text{,obs}}} + ",
+                   "\\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - ",
+                   "AUC_{\\text{int,}\\infty\\text{,obs}}}",
+                   "{AUC_{\\text{int,}\\infty\\text{,obs}}} - \\text{MIT}$"
+                 ),
+                 selection = list(dosing = "steady_state"))
 
 add.interval.col("mrt.ivmd.inf.pred", historical_names = "mrt.ivmd.pred",
                  FUN="pk.calc.mrt.md.iv",
@@ -1681,12 +1735,25 @@ add.interval.col("mrt.ivmd.inf.pred", historical_names = "mrt.ivmd.pred",
                  unit_type="time",
                  pretty_name="MRT (for multiple dosing of an IV infusion, based on AUCinf,pred)",
                  desc="IV MRT, multi-dose, AUCinf,pred",
-                 formalsmap=list(auctau="auclast", aumctau="aumclast", aucinf="aucinf.pred"),
-                 depends=c("auclast", "aumclast", "aucinf.pred"),
+                 formalsmap = list(
+                   auctau = "aucint.inf.pred",
+                   aumctau = "aumcint.inf.pred",
+                   aucinf = "aucinf.pred"
+                 ),
+                 depends = c(
+                   "aucint.inf.pred", "aumcint.inf.pred", "aucinf.pred"
+                 ),
                  pptestcd_cdisc="MRTMP",
                  pptest_cdisc="MRT (IV infusion, MD, AUCinf,pred)",
-                 formula="$MRT_{\\text{ivmd,pred}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$",
-                 selection = list(dosing = c("multiple", "steady_state")))
+                 formula = paste0(
+                   "$MRT_{\\text{ivmd,pred}} = ",
+                   "\\frac{AUMC_{\\text{int,}\\infty\\text{,pred}}}",
+                   "{AUC_{\\text{int,}\\infty\\text{,pred}}} + ",
+                   "\\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - ",
+                   "AUC_{\\text{int,}\\infty\\text{,pred}}}",
+                   "{AUC_{\\text{int,}\\infty\\text{,pred}}} - \\text{MIT}$"
+                 ),
+                 selection = list(dosing = "steady_state"))
 
 
 #' Calculate the terminal volume of distribution (Vz)
@@ -2005,12 +2072,17 @@ add.interval.col("vss.md.inf.obs", historical_names = "vss.md.obs",
                  unit_type="volume",
                  pretty_name="Vss (for multiple dosing, based on Clast,obs)",
                  desc="Vss, multi-dose, obs",
-                 formalsmap=list(cl="cl.last", mrt="mrt.md.inf.obs"),
-                 depends=c("cl.last", "mrt.md.inf.obs"),
+                 formalsmap = list(
+                   cl = "cl.int.inf.obs", mrt = "mrt.md.inf.obs"
+                 ),
+                 depends = c("cl.int.inf.obs", "mrt.md.inf.obs"),
                  pptestcd_cdisc="VSSMDO",
                  pptest_cdisc="Vss (multiple-dose, AUCinf,obs)",
-                 formula="$V_{ss,\\text{md,obs}} = CL_{\\text{last}} \\cdot MRT_{\\text{md,obs}}$",
-                 selection = list(dosing = c("multiple", "steady_state")))
+                 formula = paste0(
+                   "$V_{ss,\\text{md,obs}} = ",
+                   "CL_{\\text{int,}\\infty\\text{,obs}} ",
+                   "\\cdot MRT_{\\text{md,obs}}$"
+                 ))
 
 add.interval.col("vss.md.inf.pred", historical_names = "vss.md.pred",
                  FUN="pk.calc.vss",
@@ -2018,12 +2090,17 @@ add.interval.col("vss.md.inf.pred", historical_names = "vss.md.pred",
                  unit_type="volume",
                  pretty_name="Vss (for multiple dosing, based on Clast,pred)",
                  desc="Vss, multi-dose, pred",
-                 formalsmap=list(cl="cl.last", mrt="mrt.md.inf.pred"),
-                 depends=c("cl.last", "mrt.md.inf.pred"),
+                 formalsmap = list(
+                   cl = "cl.int.inf.pred", mrt = "mrt.md.inf.pred"
+                 ),
+                 depends = c("cl.int.inf.pred", "mrt.md.inf.pred"),
                  pptestcd_cdisc="VSSMDP",
                  pptest_cdisc="Vss (multiple-dose, AUCinf,pred)",
-                 formula="$V_{ss,\\text{md,pred}} = CL_{\\text{last}} \\cdot MRT_{\\text{md,pred}}$",
-                 selection = list(dosing = c("multiple", "steady_state")))
+                 formula = paste0(
+                   "$V_{ss,\\text{md,pred}} = ",
+                   "CL_{\\text{int,}\\infty\\text{,pred}} ",
+                   "\\cdot MRT_{\\text{md,pred}}$"
+                 ))
 
 add.interval.col("vss.ivmd.inf.obs", historical_names = "vss.ivmd.obs",
                  FUN="pk.calc.vss",
@@ -2031,12 +2108,17 @@ add.interval.col("vss.ivmd.inf.obs", historical_names = "vss.ivmd.obs",
                  unit_type="volume",
                  pretty_name="Vss (for multiple dosing of an IV infusion, based on Clast,obs)",
                  desc="IV Vss, multi-dose, obs",
-                 formalsmap=list(cl="cl.last", mrt="mrt.ivmd.inf.obs"),
-                 depends=c("cl.last", "mrt.ivmd.inf.obs"),
+                 formalsmap = list(
+                   cl = "cl.int.inf.obs", mrt = "mrt.ivmd.inf.obs"
+                 ),
+                 depends = c("cl.int.inf.obs", "mrt.ivmd.inf.obs"),
                  pptestcd_cdisc="VSSMO",
                  pptest_cdisc="Vss (IV infusion, MD, AUCinf,obs)",
-                 formula="$V_{ss,\\text{ivmd,obs}} = CL_{\\text{last}} \\cdot MRT_{\\text{ivmd,obs}}$",
-                 selection = list(dosing = c("multiple", "steady_state")))
+                 formula = paste0(
+                   "$V_{ss,\\text{ivmd,obs}} = ",
+                   "CL_{\\text{int,}\\infty\\text{,obs}} ",
+                   "\\cdot MRT_{\\text{ivmd,obs}}$"
+                 ))
 
 add.interval.col("vss.ivmd.inf.pred", historical_names = "vss.ivmd.pred",
                  FUN="pk.calc.vss",
@@ -2044,12 +2126,17 @@ add.interval.col("vss.ivmd.inf.pred", historical_names = "vss.ivmd.pred",
                  unit_type="volume",
                  pretty_name="Vss (for multiple dosing of an IV infusion, based on Clast,pred)",
                  desc="IV Vss, multi-dose, pred",
-                 formalsmap=list(cl="cl.last", mrt="mrt.ivmd.inf.pred"),
-                 depends=c("cl.last", "mrt.ivmd.inf.pred"),
+                 formalsmap = list(
+                   cl = "cl.int.inf.pred", mrt = "mrt.ivmd.inf.pred"
+                 ),
+                 depends = c("cl.int.inf.pred", "mrt.ivmd.inf.pred"),
                  pptestcd_cdisc="VSSMP",
                  pptest_cdisc="Vss (IV infusion, MD, AUCinf,pred)",
-                 formula="$V_{ss,\\text{ivmd,pred}} = CL_{\\text{last}} \\cdot MRT_{\\text{ivmd,pred}}$",
-                 selection = list(dosing = c("multiple", "steady_state")))
+                 formula = paste0(
+                   "$V_{ss,\\text{ivmd,pred}} = ",
+                   "CL_{\\text{int,}\\infty\\text{,pred}} ",
+                   "\\cdot MRT_{\\text{ivmd,pred}}$"
+                 ))
 
 add.interval.col("vss.all",
                  FUN = "pk.calc.vss",

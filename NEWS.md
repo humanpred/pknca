@@ -8,6 +8,27 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Multiple-dose MRT and Vss (`mrt.md.inf.obs`, `mrt.md.inf.pred`,
+  `mrt.ivmd.inf.obs`, `mrt.ivmd.inf.pred`, `vss.md.inf.obs`,
+  `vss.md.inf.pred`, `vss.ivmd.inf.obs`, `vss.ivmd.inf.pred`, and their
+  historical aliases) now use the interval AUC, AUMC, and clearance over the
+  dosing interval (`aucint.inf.*`, `aumcint.inf.*`, and `cl.int.inf.*`)
+  instead of `auclast`, `aumclast`, and `cl.last`.  When the last measurable
+  sample precedes the end of the interval (`tlast < tau`), values change
+  because `auctau` and `aumctau` are extrapolated to the end of the interval,
+  so `aucinf - auctau` is the tail after `tau` rather than from `tlast`.  An
+  interval whose length is not `tau` (`end - start != tau`) gives `NA` with
+  the reason "The interval is not one dosing interval (end - start must equal
+  tau)"; before, the result used the AUC to the end of the interval as if it
+  were the AUC over `tau`.  Because these parameters are built on interval
+  AUCs, they are now judged by the interval AUC-basis consistency check,
+  refused at `end = Inf` (`pknca_error_aucint_infinite_end`), and offered
+  only for `dosing = "steady_state"` in `pknca_interval_table()`.  The
+  documentation for `pk.calc.mrt.md()` and
+  `vignette("v03-selection-of-calculation-intervals")` now states that the
+  steady-state MRT equation holds for linear (time-invariant) PK and takes the
+  steady-state extrapolated `aucinf`, not a single-dose AUC.
+
 * `c0` takes a nonzero concentration measured at the dose time as C0 only
   when it is above the first concentration after the dose (@billdenney).  One
   at or below it is a trough measured before the dose, as when a steady-state
