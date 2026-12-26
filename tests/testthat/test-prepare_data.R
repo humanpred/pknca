@@ -351,3 +351,219 @@ test_that("conc, dose, and interval groups join when ordered factor levels diffe
     c(4, 3, 2, 1.5)
   )
 })
+
+test_that("full_join_PKNCAconc_PKNCAdose() keys sparse bootstrap joins on original subject and replicates", {
+  d_sparse <-
+    data.frame(
+      id = 1:6,
+      time = rep(c(0, 1, 2), each = 2),
+      conc = c(0, 0, 4, 6, 2, 3)
+    )
+  d_dose <- data.frame(id = 1:6, dose = 100, time = 0)
+  o_conc <- PKNCAconc(d_sparse, conc ~ time | id, sparse = TRUE)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, route = "intravascular")
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 3, seed = 1)
+
+  joined <- full_join_PKNCAconc_PKNCAdose(o_boot, o_dose)
+  expect_equal(nrow(joined), 4L)
+  expect_setequal(joined$bootstrap, c("original", "bootstrap1", "bootstrap2", "bootstrap3"))
+  expect_equal(
+    vapply(joined$data_dose, FUN = "[[", FUN.VALUE = numeric(1), "dose"),
+    rep(100, 4L)
+  )
+
+  # Analytes on the conc side share the group-level dose via a many-to-one join
+  d_ana <-
+    rbind(
+      data.frame(d_sparse, trt = "A", analyte = "parent"),
+      data.frame(d_sparse, trt = "A", analyte = "metab")
+    )
+  d_dose_trt <- data.frame(id = 1:6, trt = "A", dose = 100, time = 0)
+  o_boot_ana <-
+    sparse_bootstrap(
+      PKNCAconc(d_ana, conc ~ time | trt + id / analyte, sparse = TRUE),
+      n_boot = 2, seed = 1
+    )
+  joined_ana <-
+    full_join_PKNCAconc_PKNCAdose(
+      o_boot_ana,
+      PKNCAdose(d_dose_trt, dose ~ time | trt + id)
+    )
+  expect_equal(nrow(joined_ana), 6L)
+
+  # Dose with no grouping columns applies to every replicate
+  joined_ungrp <-
+    full_join_PKNCAconc_PKNCAdose(
+      o_boot,
+      PKNCAdose(data.frame(dose = 50, time = 0), dose ~ time)
+    )
+  expect_equal(nrow(joined_ungrp), 4L)
+  expect_equal(
+    vapply(joined_ungrp$data_dose, FUN = "[[", FUN.VALUE = numeric(1), "dose"),
+    rep(50, 4L)
+  )
+
+  # Different doses across subjects in the same sparse group abort
+  d_dose_diff <- d_dose
+  d_dose_diff$dose[1] <- 200
+  expect_error(
+    full_join_PKNCAconc_PKNCAdose(o_boot, PKNCAdose(d_dose_diff, dose ~ time | id)),
+    class = "pknca_error_sparse_dose_mismatch"
+  )
+
+  # Unmatched dose key column fails loudly instead of cross-multiplying rows
+  d_dose_other <- data.frame(other_id = 1:6, dose = 100, time = 0)
+  expect_error(
+    full_join_PKNCAconc_PKNCAdose(o_boot, PKNCAdose(d_dose_other, dose ~ time | other_id)),
+    class = "pknca_error_join_keys_not_unique"
+  )
+
+  # All dose rows excluded: preserves replicate rows with NULL dose data
+  d_dose_excl <- data.frame(id = 1:6, dose = 100, time = 0, excl = "dropped")
+  joined_excl <-
+    full_join_PKNCAconc_PKNCAdose(
+      o_boot,
+      PKNCAdose(d_dose_excl, dose ~ time | id, exclude = "excl")
+    )
+  expect_equal(nrow(joined_excl), 4L)
+  expect_true(all(vapply(joined_excl$data_dose, FUN = is.null, FUN.VALUE = logical(1))))
+
+  # Dose group with no concentrations is dropped by the bootstrap left join
+  d_conc_trt <- data.frame(d_sparse, trt = "active")
+  d_dose_extra_trt <-
+    rbind(
+      data.frame(id = 1:6, trt = "active", dose = 100, time = 0),
+      data.frame(id = 7:12, trt = "placebo", dose = 0, time = 0)
+    )
+  o_boot_trt <-
+    sparse_bootstrap(
+      PKNCAconc(d_conc_trt, conc ~ time | trt + id, sparse = TRUE),
+      n_boot = 2, seed = 1
+    )
+  joined_extra_trt <-
+    full_join_PKNCAconc_PKNCAdose(
+      o_boot_trt,
+      PKNCAdose(d_dose_extra_trt, dose ~ time | trt + id)
+    )
+  expect_equal(nrow(joined_extra_trt), 3L)
+  expect_equal(unique(joined_extra_trt$trt), "active")
+  expect_setequal(joined_extra_trt$bootstrap, c("original", "bootstrap1", "bootstrap2"))
+  expect_equal(
+    vapply(joined_extra_trt$data_dose, FUN = "[[", FUN.VALUE = numeric(1), "dose"),
+    rep(100, 3L)
+  )
+})
+
+test_that("assert_dose_join_keys() catches unmatched dose keys and allows valid joins", {
+  d_sparse <-
+    data.frame(
+      id = 1:6,
+      trt = rep("A", 6),
+      time = rep(c(0, 1, 2), each = 2),
+      conc = c(0, 0, 4, 6, 2, 3)
+    )
+  o_conc <- PKNCAconc(d_sparse, conc ~ time | id, sparse = TRUE)
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 2, seed = 1)
+
+  # NA dose and ungrouped dose pass
+  expect_null(assert_dose_join_keys(o_boot, NA))
+  expect_null(
+    assert_dose_join_keys(
+      o_boot,
+      PKNCAdose(data.frame(dose = 100, time = 0), dose ~ time)
+    )
+  )
+
+  # Single-value unmatched dose key does not multiply rows and passes
+  expect_null(
+    assert_dose_join_keys(
+      o_boot,
+      PKNCAdose(data.frame(other_id = 1L, dose = 100, time = 0), dose ~ time | other_id)
+    )
+  )
+
+  # Multi-value unmatched dose key aborts and names the column
+  o_dose_other <-
+    PKNCAdose(
+      data.frame(other_id = 1:6, dose = 100, time = 0),
+      dose ~ time | other_id
+    )
+  expect_error(
+    assert_dose_join_keys(o_boot, o_dose_other),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "other_id"
+  )
+
+  # Shared group column plus multi-value unmatched key aborts and names the key
+  o_boot_trt <-
+    sparse_bootstrap(
+      PKNCAconc(d_sparse, conc ~ time | trt + id, sparse = TRUE),
+      n_boot = 2, seed = 1
+    )
+  o_dose_trt_other <-
+    PKNCAdose(
+      data.frame(trt = "A", other_id = 1:6, dose = 100, time = 0),
+      dose ~ time | trt + other_id
+    )
+  expect_error(
+    assert_dose_join_keys(o_boot_trt, o_dose_trt_other),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "other_id"
+  )
+
+  # Dense 1-to-1 extra dose column per shared subject key is allowed
+  d_dense_conc <-
+    data.frame(id = rep(1:2, each = 3), time = rep(0:2, 2), conc = c(0, 4, 2, 0, 6, 3))
+  d_dense_dose <-
+    data.frame(id = 1:2, arm = c("A", "B"), time = 0, dose = c(100, 200))
+  expect_null(
+    assert_dose_join_keys(
+      PKNCAconc(d_dense_conc, conc ~ time | id),
+      PKNCAdose(d_dense_dose, dose ~ time | arm + id)
+    )
+  )
+})
+
+test_that("PKNCAdata() refuses dose groups that split a dense concentration group", {
+  d_conc <- data.frame(
+    id = rep(1:2, each = 4),
+    time = rep(c(0, 1, 2, 4), 2),
+    conc = c(0, 4, 3, 1, 0, 5, 4, 2)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  d_int <- data.frame(start = 0, end = 4, auclast = TRUE)
+  # One formulation per subject joins without error
+  d_dose_one <- data.frame(id = 1:2, form = c("T", "R"), time = 0, dose = 10)
+  o_data_one <- PKNCAdata(
+    o_conc, PKNCAdose(d_dose_one, dose ~ time | id + form),
+    intervals = d_int
+  )
+  expect_equal(nrow(as.data.frame(pk.nca(o_data_one))), 2L)
+  # Two formulations per subject, which the concentrations do not record
+  d_dose_two <- data.frame(
+    id = rep(1:2, each = 2), form = rep(c("T", "R"), 2), time = 0, dose = 10
+  )
+  o_dose_two <- PKNCAdose(d_dose_two, dose ~ time | id + form)
+  expect_error(
+    PKNCAdata(o_conc, o_dose_two, intervals = d_int),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "(form)"
+  )
+  expect_error(
+    PKNCAdata(
+      o_conc, o_dose_two, intervals = d_int,
+      units = pknca_units_table(concu = "ng/mL", timeu = "hr")
+    ),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "(form)"
+  )
+  # Doses grouped only by a treatment the concentrations lack
+  d_dose_trt <- data.frame(trt = c("A", "B"), time = 0, dose = 10)
+  expect_error(
+    PKNCAdata(
+      o_conc, PKNCAdose(d_dose_trt, dose ~ time | trt), intervals = d_int
+    ),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "(trt)"
+  )
+})
