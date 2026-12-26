@@ -440,37 +440,126 @@ test_that("ceoi is for a finite infusion only", {
 })
 
 test_that("back-extrapolation to c0 is bolus-only", {
-  # There is no back-extrapolated triangle for an infusion
+  # There is no back-extrapolated triangle for an infusion, even when a
+  # parameter also needs a dose duration
   all_iv <- "iv_bolus,iv_infusion,iv_continuous_infusion"
   expect_equal(pknca_parameter_table("c0")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("aucivinf.obs")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("cl.iv.inf.obs")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("vz.iv.inf.obs")$route, "iv_bolus")
-  # ... but a dose duration makes a parameter infusion-capable, and it still
-  # applies to a bolus because the duration is then zero
+  expect_equal(pknca_parameter_table("mrt.ivint.all")$route, "iv_bolus")
+  # A dose duration without C0 back-extrapolation applies to every IV route
+  # (and to a bolus, where the duration is zero)
   expect_equal(pknca_parameter_table("mrt.iv.inf.obs")$route, all_iv)
   expect_equal(pknca_parameter_table("vss.iv.inf.obs")$route, all_iv)
-  expect_equal(pknca_parameter_table("mrt.ivint.all")$route, all_iv)
 })
 
-test_that("the bolus-only set is exactly what back-extrapolation reaches without a dose duration", {
+test_that("classify_routes() keeps C0-based duration parameters bolus-only and plain IV parameters on all IV routes", {
+  routes <- PKNCA:::classify_routes(get.interval.cols())
+  bolus_targets <- c(
+    "mrt.iv.all", "vss.iv.all", "kel.iv.all", "thalf.eff.iv.all",
+    "mrt.ivint.all", "vss.ivint.inf.obs"
+  )
+  expect_equal(
+    routes[bolus_targets],
+    stats::setNames(rep(list("iv_bolus"), length(bolus_targets)), bolus_targets)
+  )
+  bolus_family <- c(
+    "cav.iv.last", "cav.iv.all",
+    "cav.ivint.last", "cav.ivint.all", "cav.ivint.inf.obs", "cav.ivint.inf.pred",
+    "mrt.ivint.last", "mrt.ivint.inf.obs", "mrt.ivint.inf.pred",
+    "vss.ivint.last", "vss.ivint.all", "vss.ivint.inf.pred",
+    "kel.ivint.last", "kel.ivint.all", "kel.ivint.inf.obs", "kel.ivint.inf.pred",
+    "thalf.eff.ivint.last", "thalf.eff.ivint.all", "thalf.eff.ivint.inf.obs",
+    "thalf.eff.ivint.inf.pred"
+  )
+  for (p in bolus_family) {
+    expect_equal(routes[[p]], "iv_bolus", info = p)
+  }
+  all_iv <- c("iv_bolus", "iv_infusion", "iv_continuous_infusion")
+  iv_family <- c(
+    "mrt.iv.inf.obs", "mrt.iv.inf.pred", "mrt.iv.last",
+    "vss.iv.inf.obs", "vss.iv.inf.pred", "vss.iv.last",
+    "kel.iv.inf.obs", "kel.iv.inf.pred", "kel.iv.last",
+    "thalf.eff.iv.inf.obs", "thalf.eff.iv.inf.pred", "thalf.eff.iv.last",
+    "mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred",
+    "vss.ivmd.inf.obs", "vss.ivmd.inf.pred"
+  )
+  for (p in iv_family) {
+    expect_equal(routes[[p]], all_iv, info = p)
+  }
+})
+
+test_that("every parameter descending from c0 is bolus-only unless it declares otherwise", {
+  all_intervals <- get.interval.cols()
+  routes <- PKNCA:::classify_routes(all_intervals)
+  from_c0 <- intersect(get.parameter.deps("c0"), names(routes))
+  expect_gt(length(from_c0), 0L)
+  for (p in from_c0) {
+    declared <- all_intervals[[p]]$selection$route
+    expected <- if (is.null(declared)) "iv_bolus" else declared
+    expect_equal(routes[[p]], expected, info = p)
+  }
+})
+
+test_that("classify_routes() handles empty, single-parameter, and custom registrations", {
+  expect_equal(PKNCA:::classify_routes(list()), list())
+  all_intervals <- get.interval.cols()
+  expect_equal(
+    PKNCA:::classify_routes(all_intervals["cmax"]),
+    list(cmax = pknca_routes())
+  )
+  expect_equal(
+    PKNCA:::classify_routes(all_intervals["c0"]),
+    list(c0 = "iv_bolus")
+  )
+  expect_equal(
+    PKNCA:::classify_routes(all_intervals["mrt.iv.inf.obs"]),
+    list(mrt.iv.inf.obs = c("iv_bolus", "iv_infusion", "iv_continuous_infusion"))
+  )
+
+  local_interval_cols()
+  add.interval.col(
+    "pknca_test_c0_dur_",
+    FUN = "pk.calc.mrt.iv",
+    values = c(FALSE, TRUE),
+    unit_type = "time",
+    pretty_name = "Test C0 duration",
+    desc = "Test: from c0, needs a dose duration",
+    formalsmap = list(auc = "aucivall", aumc = "aumcivall"),
+    depends = c("aucivall", "aumcivall")
+  )
+  add.interval.col(
+    "pknca_test_c0_declared_",
+    FUN = "pk.calc.mrt.iv",
+    values = c(FALSE, TRUE),
+    unit_type = "time",
+    pretty_name = "Test C0 declared",
+    desc = "Test: from c0, declared route",
+    formalsmap = list(auc = "aucivall", aumc = "aumcivall"),
+    depends = c("aucivall", "aumcivall"),
+    selection = list(route = "iv_infusion")
+  )
+  routes <- PKNCA:::classify_routes(get.interval.cols())
+  expect_equal(routes[["pknca_test_c0_dur_"]], "iv_bolus")
+  expect_equal(routes[["pknca_test_c0_declared_"]], "iv_infusion")
+})
+
+test_that("the bolus-only set is exactly what back-extrapolation reaches", {
   classification <- PKNCA:::parameter_classification()
   bolus_only <-
     names(classification$route)[
-      vapply(classification$route, function(x) identical(x, "iv_bolus"), TRUE)
+      vapply(classification$route, identical, TRUE, y = "iv_bolus")
     ]
-  specs <- PKNCA:::set_requires_inputs(names(classification$route))
-  needs_duration <-
-    names(specs)[vapply(specs, function(x) isTRUE(x$requires_dose_dur), TRUE)]
   # The c0 parameter, and the IV interval AUCs and AUMCs that back-extrapolate
   # C0 of the dose that starts the interval themselves
   seeds <- c("c0", "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred",
              "aumcivint.last", "aumcivint.all", "aumcivint.inf.obs", "aumcivint.inf.pred")
   from_back_extrapolation <-
     intersect(unique(unlist(lapply(seeds, get.parameter.deps))), names(classification$route))
-  expect_equal(sort(bolus_only), sort(setdiff(from_back_extrapolation, needs_duration)))
+  expect_equal(sort(bolus_only), sort(from_back_extrapolation))
   bolus_only_current <- setdiff(bolus_only, names(parameter_renames()))
-  expect_length(bolus_only_current, 87L)
+  expect_length(bolus_only_current, 107L)
   # 15 of them are the ratios, and 15 the metabolite ratios, of the others that
   # have one
   expect_equal(
