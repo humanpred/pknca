@@ -1106,15 +1106,97 @@ test_that("be_assess reports geometric means with measurement-scale 90% CIs", {
   expect_equal(res$gmr_percent, res$gm_test / res$gm_reference * 100, tolerance = 1e-6)
 })
 
-test_that("be_assess omits the units column with a warning when units are absent", {
+test_that("be_assess keeps the units column as NA with a warning when units are absent", {
   skip_if_no_be_mixed()
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"))
   d$PPORRESU <- NULL # remove the units column
-  expect_warning(
-    res <- be_assess(d, "treatment", "R", "auclast", regulator = "EMA"),
-    "omitting the .units. column"
+
+  # be_dataset(), be_fit_model_single(), be_extract_param(), and be_table()
+  # keep a consistent NA_character_ units representation throughout the pipeline
+  ds <- be_dataset(d, "treatment", "R", "auclast")
+  expect_true(".units" %in% names(ds$data))
+  expect_identical(ds$columns$units, NA_character_)
+  expect_true(is.character(ds$data$.units) && all(is.na(ds$data$.units)))
+  fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
+  expect_identical(attr(fit, "units"), NA_character_)
+  p <- be_extract_param(fit, ds$data)
+  expect_true("units" %in% names(p))
+  expect_identical(p$units, NA_character_)
+  # A fit without the attribute, or with conflicting units, is checked the
+  # same way as the data
+  fit_no_attr <- fit
+  attr(fit_no_attr, "units") <- NULL
+  expect_identical(be_extract_param(fit_no_attr, ds$data)$units, NA_character_)
+  fit_two <- fit
+  attr(fit_two, "units") <- c("mg/L", "ng/mL")
+  expect_error(
+    be_extract_param(fit_two, ds$data),
+    class = "pknca_error_be_units_mixed"
   )
-  expect_false("units" %in% names(res))
+  p$endpoint <- "auclast"
+  tab_na <- be_table(p, "ABE", design = "full_replicate", model_type = "anova")
+  expect_true("units" %in% names(tab_na))
+  expect_identical(tab_na$units, NA_character_)
+  p_logical_na <- p
+  p_logical_na$units <- NA
+  expect_identical(be_table(p_logical_na, "ABE")$units, NA_character_)
+  p_no_units <- p[, setdiff(names(p), "units"), drop = FALSE]
+  expect_identical(be_table(p_no_units, "ABE")$units, NA_character_)
+
+  # be_assess(), be_fit_models(), and be_compare() keep units = NA_character_
+  # and emit pknca_warning_be_units_missing without claiming omission
+  w <- expect_warning(
+    res <- be_assess(d, "treatment", "R", "auclast", regulator = "EMA"),
+    class = "pknca_warning_be_units_missing"
+  )
+  expect_no_match(conditionMessage(w), "omitting", ignore.case = TRUE)
+  expect_true("units" %in% names(res))
+  expect_identical(res$units, NA_character_)
+  expect_true(all(is.na(res$units)))
+
+  expect_warning(
+    fm <- be_fit_models(d, "treatment", "R", "auclast", regulator = "EMA"),
+    class = "pknca_warning_be_units_missing"
+  )
+  expect_true("units" %in% names(fm))
+  expect_identical(fm$units, NA_character_)
+
+  expect_warning(
+    cmp <- be_compare(
+      d, "treatment", "R", "auclast", regulators = c("ABE", "EMA", "descriptive")
+    ),
+    class = "pknca_warning_be_units_missing"
+  )
+  expect_true("units" %in% names(cmp))
+  expect_true(is.character(cmp$units) && all(is.na(cmp$units)))
+  expect_identical(nrow(cmp), 3L)
+
+  # Formatting and printing work cleanly with NA units
+  fmt <- format(res)
+  expect_identical(fmt$units, NA_character_)
+  expect_true(is.numeric(fmt$gm_reference))
+  out_assess <- capture.output(print(res))
+  expect_true(any(grepl("auclast", out_assess, fixed = TRUE)))
+  expect_true(any(grepl("units", out_assess, fixed = TRUE)))
+  expect_true(any(grepl("<NA>", out_assess, fixed = TRUE)))
+  out_sum <- capture.output(print(summary(res)))
+  expect_true(any(grepl("auclast", out_sum, fixed = TRUE)))
+  out_cmp <- capture.output(print(cmp))
+  expect_true(any(grepl("EMA", out_cmp, fixed = TRUE)))
+  out_cmp_sum <- capture.output(print(summary(cmp)))
+  expect_true(any(grepl("auclast:T", out_cmp_sum, fixed = TRUE)))
+
+  # Mixed presence across endpoints: one with units and one all-NA keeps both
+  # without signaling pknca_warning_be_units_missing
+  base <- generate_be_replicate(24, 20240501, "full")
+  d_one <- rbind(
+    be_replicate_long(base, "cmax", units = "ng/mL"),
+    be_replicate_long(base, "auclast", units = NA_character_)
+  )
+  res_one <- expect_no_warning(
+    be_assess(d_one, "treatment", "R", c("cmax", "auclast"), regulator = "ABE")
+  )
+  expect_identical(res_one$units, c("ng/mL", NA_character_))
 })
 
 test_that("units flow from a data.frame via the PPORRESU/PPSTRESU column", {
@@ -2170,7 +2252,8 @@ test_that("BE assessment rejects mixed or partially missing units within one end
     ),
     class = "pknca_warning_be_units_missing"
   )
-  expect_false("units" %in% names(res_all_blank))
+  expect_true("units" %in% names(res_all_blank))
+  expect_identical(res_all_blank$units, NA_character_)
 
   # Mixed distinct non-NA units plus an NA row -> pknca_error_be_units_mixed
   d_mixed_na <- d_mixed
@@ -2226,7 +2309,8 @@ test_that("BE assessment rejects mixed or partially missing units within one end
     ),
     class = "pknca_warning_be_units_missing"
   )
-  expect_false("units" %in% names(res_all_na))
+  expect_true("units" %in% names(res_all_na))
+  expect_identical(res_all_na$units, NA_character_)
   expect_equal(res_all_na$gmr_percent, res_ok$gmr_percent, tolerance = 1e-12)
   expect_equal(res_all_na$ci_lower, res_ok$ci_lower, tolerance = 1e-12)
   expect_equal(res_all_na$ci_upper, res_ok$ci_upper, tolerance = 1e-12)

@@ -1706,7 +1706,7 @@ print.be_within_var <- function(x, ...) {
 #' with `pknca_error_be_units_partial_missing` (a subclass of
 #' `pknca_error_be_units_mixed`).  When no units column is present or all units
 #' are `NA`, units are unavailable, a `pknca_warning_be_units_missing` warning
-#' is signaled, and the `units` column is omitted from the assessment table.
+#' is signaled, and the `units` column of the assessment table is `NA`.
 #'
 #' The subject, period, treatment, and (when present) sequence may not be
 #' missing in any row of the requested endpoints that is analyzed, and each
@@ -2218,9 +2218,9 @@ print.be_dataset <- function(x, ...) {
 #' @returns An object of class `be_fit`: a list with `model_type`, the fitted
 #'   `model`, (for lmer/anova/isc) `ref_var`/`test_var` within-formulation
 #'   ANOVA variances, and (for isc with repeated measures) `fda`, the FDA
-#'   mixed-model estimates.  The endpoint's measurement units are attached as a `units`
-#'   attribute (`NULL` when not provided); an endpoint whose rows have more
-#'   than one unit, or a unit on some rows only, stops with
+#'   mixed-model estimates.  The endpoint's measurement units are attached as a
+#'   `units` attribute (`NA_character_` when not provided); an endpoint whose
+#'   rows have more than one unit, or a unit on some rows only, stops with
 #'   `pknca_error_be_units_mixed`.  An endpoint with fewer than two
 #'   subjects, or without values for both the reference and a test
 #'   formulation, stops with an error of class `pknca_error_be_not_estimable`
@@ -2246,13 +2246,13 @@ be_fit_model_single <- function(ds_ep, model_type = c("lmer", "nlme", "anova", "
       isc = be_fit_model_isc(ds_ep, scaling = scaling)
     )
   fit$model_type <- model_type
-  # Units of the endpoint (from be_dataset); NULL when not provided.
+  # Units of the endpoint (from be_dataset); NA_character_ when not provided.
   ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
   units <- .be_endpoint_unit(ds_ep$.units, ep_label)
   structure(
     fit,
     class = "be_fit",
-    units = if (is.na(units)) NULL else units
+    units = units
   )
 }
 
@@ -2444,8 +2444,9 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
   # varIdent model (nlme); none for gls (parallel).
   wv <- model_part$within
   isc_ref_var <- .be_isc_arm_var(ds_ep, reference_value)
-  units <- attr(fit, "units")
-  if (is.null(units)) units <- NA_character_
+  units <- .be_endpoint_unit(
+    attr(fit, "units"), paste(unique(ds_ep$PPTESTCD), collapse = ", ")
+  )
   rows <- list()
   for (tl in test_levels) {
     isc <- .be_isc_or_na(ds_ep, reference_value, tl, alpha)
@@ -2854,9 +2855,12 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_, mo
       )
     }
     dec <- .be_decide(est, wv, reg, alpha, unscaled = model_est, endpoint_rule = rules[[as.character(p$endpoint)]])
+    row_units <-
+      if ("units" %in% names(p)) as.character(p$units) else NA_character_
     rows[[length(rows) + 1]] <-
       data.frame(
-        endpoint = p$endpoint, test = p$test, n = dec$report$n, design = design, units = p$units,
+        endpoint = p$endpoint, test = p$test, n = dec$report$n,
+        design = design, units = row_units,
         gm_reference = p$gm_reference, gm_reference_lower = p$gm_reference_lower,
         gm_reference_upper = p$gm_reference_upper,
         gm_test = p$gm_test, gm_test_lower = p$gm_test_lower, gm_test_upper = p$gm_test_upper,
@@ -2913,11 +2917,15 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_, mo
   }
 }
 
-# Classed warning emitted when the data carry no units (so the `units` column is
-# omitted).  The class lets be_compare() collapse the per-regulator repeats.
+# Classed warning emitted when the data carry no units (so the `units` column
+# is NA).  The class lets be_compare() collapse the per-regulator repeats.
 .be_warn_units_missing <- function() {
   rlang::warn(
-    "Units were not found in the data; omitting the `units` column. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.",
+    paste(
+      "Units were not found in the data; `units` is `NA`.",
+      "Supply units via a PKNCAresults object or",
+      "`PPSTRESU`/`PPORRESU` columns."
+    ),
     class = "pknca_warning_be_units_missing"
   )
 }
@@ -3087,14 +3095,14 @@ be_fit_models <- function(object, reference_col, reference_value,
 }
 
 # Order the table from be_table() by endpoint (in the requested order) then by
-# test formulation (in the reference-first treatment factor order), omit the
-# units column (with a warning) when units are unavailable, and add the caption
+# test formulation (in the reference-first treatment factor order), warn when
+# units are unavailable (keeping the NA `units` column), and add the caption.
 .be_table_finish <- function(tbl, ds, caption) {
   tbl <- tbl[order(match(tbl$endpoint, ds$endpoints), match(tbl$test, levels(ds$data$.trt))), , drop = FALSE]
   rownames(tbl) <- NULL
+  tbl$units <- as.character(tbl$units)
   if (all(is.na(tbl$units))) {
     .be_warn_units_missing()
-    tbl$units <- NULL
   }
   attr(tbl, "caption") <- caption
   tbl
@@ -3499,8 +3507,8 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   between endpoints but must be consistent within each endpoint:  mixed
 #'   units stop with `pknca_error_be_units_mixed` and partially missing units
 #'   stop with `pknca_error_be_units_partial_missing`; when units are not
-#'   provided or all `NA`, the column is omitted with a
-#'   `pknca_warning_be_units_missing` warning), the reference and
+#'   provided or all `NA`, the column is `NA` and a
+#'   `pknca_warning_be_units_missing` warning is signaled), the reference and
 #'   test geometric means with their 90% confidence intervals on the measurement
 #'   scale (`gm_reference`, `gm_reference_lower`, `gm_reference_upper`,
 #'   `gm_test`, `gm_test_lower`, `gm_test_upper`; for `model_type = "anova"`
