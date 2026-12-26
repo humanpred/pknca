@@ -58,6 +58,20 @@ interval forms (`aucivint.*`, `aumcivint.*`) calculate their C0 with
   imputed `auclast` and imputed `conc`/`time`, so `pk.calc.auxciv()` replaces
   the imputed initial segment with the segment starting from the back-extrapolated
   `c0`.
+- **Percent back-extrapolated (`aucivpbext.*`).**  `aucivpbext.*` stays on the
+  imputed row alongside the other composite `c0` + AUC parameters: placing it
+  on an unimputed row would evaluate its plain-AUC dependency (`auclast`,
+  `aucinf.*`) without imputation and emit `pknca_warning_auc_before_first` on
+  every default IV bolus run without a `t = 0` sample.  Instead,
+  `pk.nca.interval()` selects every parameter registered with
+  `FUN = "pk.calc.auciv_pbext"` (via `params_by_fun()`) and supplies it the
+  unimputed `conc` and `time` sources (`source_map_unimputed`), while passing
+  its `auc` and `auciv` inputs from the imputed row.  `pk.calc.auciv_pbext()`
+  therefore tests the unimputed data for a measured concentration at the
+  interval start and returns `NA` with the reason
+  `"Percent back-extrapolated requires a measured concentration at time 0"`
+  whenever no concentration was measured there, even when an imputation added a
+  start point (including on hand-written imputed interval rows).
 - **Interval AUCs with C0 back-extrapolated (`aucivint.*`, `aumcivint.*`).**
   They calculate C0 themselves, from the group's data, and combine it with the
   imputed interval AUC.  `pk.calc.auxciv.int()` calculates C0 with

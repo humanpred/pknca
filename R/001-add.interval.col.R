@@ -1244,6 +1244,22 @@ interval_col_fun <- function(spec) {
   if (has_dense_fun(spec)) spec$FUN else spec$FUN_sparse %||% NA_character_
 }
 
+# Registered parameters whose calculation function (from interval_col_fun()) is
+# in `funs`.
+params_by_fun <- function(funs, all_intervals = get.interval.cols()) {
+  checkmate::assert_character(funs, min.chars = 1, any.missing = FALSE)
+  if (length(funs) == 0L || length(all_intervals) == 0L) {
+    return(character(0))
+  }
+  param_funs <-
+    vapply(
+      X = all_intervals,
+      FUN = interval_col_fun,
+      FUN.VALUE = NA_character_
+    )
+  names(all_intervals)[param_funs %in% funs]
+}
+
 interval_col_formalsmap <- function(spec) {
   if (has_dense_fun(spec)) spec$formalsmap else spec$formalsmap_sparse %||% list()
 }

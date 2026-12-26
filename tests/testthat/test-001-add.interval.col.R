@@ -881,3 +881,39 @@ test_that("add.interval.col validates by_route with classed errors", {
     c("aucivlast", "auclast")
   )
 })
+
+test_that("params_by_fun() selects registered parameters by calculation function", {
+  expect_setequal(
+    PKNCA:::params_by_fun("pk.calc.auciv_pbext"),
+    c(
+      "aucivpbext.all", "aucivpbext.inf.obs", "aucivpbext.inf.pred",
+      "aucivpbext.int.all", "aucivpbext.int.last", "aucivpbext.last",
+      "aucivpbextall", "aucivpbextinf.obs", "aucivpbextinf.pred",
+      "aucivpbextint.all", "aucivpbextint.last", "aucivpbextlast"
+    )
+  )
+  expect_setequal(
+    PKNCA:::params_by_fun(c("pk.calc.c0", "pk.calc.ceoi")),
+    c("c0", "ceoi")
+  )
+  expect_identical(
+    PKNCA:::params_by_fun("pk.calc.does_not_exist"),
+    character(0)
+  )
+  expect_identical(
+    PKNCA:::params_by_fun(character(0)),
+    character(0)
+  )
+  expect_identical(
+    PKNCA:::params_by_fun("pk.calc.c0", all_intervals = list()),
+    character(0)
+  )
+  expect_error(
+    PKNCA:::params_by_fun(NA_character_),
+    regexp = "Contains missing values"
+  )
+  expect_error(
+    PKNCA:::params_by_fun(""),
+    regexp = "at least 1 characters"
+  )
+})

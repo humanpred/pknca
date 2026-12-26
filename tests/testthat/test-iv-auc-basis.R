@@ -146,8 +146,28 @@ test_that("iv_bolus interval tables select only C0-back-extrapolated AUC paramet
   iv_roots <- grep("^au(m)?civ", names(families_bolus), value = TRUE)
   plain_roots <- setdiff(names(families_bolus), iv_roots)
 
-  expect_true(length(iv_roots) > 0L)
-  expect_true(length(plain_roots) > 0L)
+  expect_setequal(
+    iv_roots,
+    c(
+      "aucivall", "aucivinf.obs", "aucivinf.pred",
+      "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred", "aucivint.last",
+      "aucivlast",
+      "aumcivall", "aumcivinf.obs", "aumcivinf.pred",
+      "aumcivint.all", "aumcivint.inf.obs", "aumcivint.inf.pred",
+      "aumcivint.last", "aumcivlast"
+    )
+  )
+  expect_setequal(
+    plain_roots,
+    c(
+      "aucall", "aucinf.obs", "aucinf.pred",
+      "aucint.all", "aucint.inf.obs", "aucint.inf.pred", "aucint.last",
+      "auclast",
+      "aumcall", "aumcinf.obs", "aumcinf.pred",
+      "aumcint.all", "aumcint.inf.obs", "aumcint.inf.pred", "aumcint.last",
+      "aumclast"
+    )
+  )
 
   on_iv <- unique(unlist(families_bolus[iv_roots], use.names = FALSE))
   on_plain <- unique(unlist(families_bolus[plain_roots], use.names = FALSE))
@@ -235,7 +255,14 @@ test_that("iv_bolus interval tables select only C0-back-extrapolated AUC paramet
     route = "iv_bolus"
   )
   choose_sel <- PKNCA:::interval_requested_params(ivl_choose, expand = FALSE)
-  expect_true(length(intersect(choose_sel, on_iv)) > 0L)
+  expect_setequal(
+    choose_sel,
+    c(
+      "c0", "cmax", "tmax", "count.conc", "half.life",
+      "aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs",
+      "cl.iv.inf.obs"
+    )
+  )
   expect_equal(intersect(choose_sel, plain_with_counterpart), character(0))
 })
 
@@ -243,7 +270,18 @@ test_that("non-bolus interval tables never select c0 or bolus-only descendants",
   all_intervals <- get.interval.cols()
   all_intervals <- all_intervals[setdiff(names(all_intervals), c("start", "end"))]
   bolus_seeds <- iv_basis_bolus_seeds(all_intervals)
-  expect_true(length(bolus_seeds) > 0L)
+  expect_setequal(
+    bolus_seeds,
+    c(
+      "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred", "aucivint.last",
+      "aumcivint.all", "aumcivint.inf.obs", "aumcivint.inf.pred",
+      "aumcivint.last",
+      "mr.aucivint.all", "mr.aucivint.inf.obs",
+      "mr.aucivint.inf.pred", "mr.aucivint.last",
+      "ratio.aucivint.all", "ratio.aucivint.inf.obs",
+      "ratio.aucivint.inf.pred", "ratio.aucivint.last"
+    )
+  )
 
   pt <- pknca_parameter_table()
   bolus_only_classified <- pt$parameter[pt$route == "iv_bolus"]
@@ -314,9 +352,56 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
   iv_roots <- grep("^au(m)?civ", names(families_bolus), value = TRUE)
   on_iv <- unique(unlist(families_bolus[iv_roots], use.names = FALSE))
   # Registry-derived composite set: c0 descendants that also depend on an IV
-  # AUC/AUMC root (disjoint from c0_only_params())
+  # AUC/AUMC root (disjoint from c0_only_params()), including single-dose
+  # aucivpbext.* parameters which stay on the imputed row by design.
   c0_composites <- intersect(c0_desc, on_iv)
-  expect_true(length(c0_composites) > 0L)
+  expect_setequal(c0_only, c("c0", "mr.c0", "ratio.c0"))
+  expect_setequal(
+    PKNCA:::params_by_fun("pk.calc.auciv_pbext", all_intervals = all_intervals),
+    c(
+      "aucivpbext.all", "aucivpbext.inf.obs", "aucivpbext.inf.pred",
+      "aucivpbext.int.all", "aucivpbext.int.last", "aucivpbext.last",
+      "aucivpbextall", "aucivpbextinf.obs", "aucivpbextinf.pred",
+      "aucivpbextint.all", "aucivpbextint.last", "aucivpbextlast"
+    )
+  )
+  expect_setequal(
+    c0_composites,
+    c(
+      "aucivall", "aucivall_df", "aucivall_se",
+      "aucivinf.obs", "aucivinf.obs_df", "aucivinf.obs_se",
+      "aucivinf.pred",
+      "aucivlast", "aucivlast_df", "aucivlast_se",
+      "aucivpbext.all", "aucivpbext.inf.obs", "aucivpbext.inf.pred",
+      "aucivpbext.last",
+      "aucivpbextall", "aucivpbextinf.obs", "aucivpbextinf.pred",
+      "aucivpbextlast",
+      "aucivpext.inf.obs", "aucivpext.inf.pred",
+      "aumcivall", "aumcivall_df", "aumcivall_se",
+      "aumcivinf.obs", "aumcivinf.obs_df", "aumcivinf.obs_se",
+      "aumcivinf.pred",
+      "aumcivlast", "aumcivlast_df", "aumcivlast_se",
+      "cav.iv.all", "cav.iv.last",
+      "cl.iv.all", "cl.iv.inf.obs", "cl.iv.inf.pred", "cl.iv.last",
+      "cl.iv.obs", "cl.iv.pred",
+      "kel.iv.all", "kel.iv.inf.obs", "kel.iv.inf.pred", "kel.iv.last",
+      "kel.iv.obs", "kel.iv.pred",
+      "mr.aucivall", "mr.aucivinf.obs", "mr.aucivinf.pred", "mr.aucivlast",
+      "mr.cav.iv.all", "mr.cav.iv.last",
+      "mrt.iv.all", "mrt.iv.inf.obs", "mrt.iv.inf.pred", "mrt.iv.last",
+      "mrt.iv.obs", "mrt.iv.pred",
+      "mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred", "mrt.ivmd.obs", "mrt.ivmd.pred",
+      "ratio.aucivall", "ratio.aucivinf.obs", "ratio.aucivinf.pred",
+      "ratio.aucivlast", "ratio.cav.iv.all", "ratio.cav.iv.last",
+      "thalf.eff.iv.all", "thalf.eff.iv.inf.obs", "thalf.eff.iv.inf.pred",
+      "thalf.eff.iv.last", "thalf.eff.iv.obs", "thalf.eff.iv.pred",
+      "vss.iv.all", "vss.iv.inf.obs", "vss.iv.inf.pred", "vss.iv.last",
+      "vss.iv.obs", "vss.iv.pred",
+      "vss.ivmd.inf.obs", "vss.ivmd.inf.pred", "vss.ivmd.obs", "vss.ivmd.pred",
+      "vz.iv.all", "vz.iv.inf.obs", "vz.iv.inf.pred", "vz.iv.last",
+      "vz.iv.obs", "vz.iv.pred"
+    )
+  )
   expect_setequal(intersect(c0_composites, c0_only), character(0))
 
   seen_composite_configs <- character(0)
@@ -649,7 +734,12 @@ test_that("IV bolus default table matches analytic truth across predose and t = 
     )
 
     # Default auto-generated intervals from PKNCAdata()
-    vals_auto <- iv_basis_extract_results(pk.nca(PKNCAdata(o_conc, o_dose)))
+    expect_no_warning(
+      o_res_auto <- pk.nca(PKNCAdata(o_conc, o_dose))
+    )
+    df_auto <- as.data.frame(o_res_auto, filter_requested = TRUE)
+    vals_auto <- stats::setNames(df_auto$PPORRES, df_auto$PPTESTCD)
+    excl_auto <- stats::setNames(df_auto$exclude, df_auto$PPTESTCD)
     expect_equal(
       vals_auto[["cl.iv.inf.obs"]],
       cl_true,
@@ -666,6 +756,42 @@ test_that("IV bolus default table matches analytic truth across predose and t = 
       "cl.inf.obs" %in% names(vals_auto),
       info = paste(case_name, "auto plain cl")
     )
+    if (case_name %in% c("no_predose_no_t0", "predose_zero_no_t0")) {
+      expect_identical(
+        vals_auto[["aucivpbext.inf.obs"]],
+        NA_real_,
+        info = paste(case_name, "auto aucivpbext.inf.obs NA")
+      )
+      expect_identical(
+        excl_auto[["aucivpbext.inf.obs"]],
+        auciv_pbext_no_t0_reason,
+        info = paste(case_name, "auto aucivpbext.inf.obs exclude")
+      )
+    } else if (identical(case_name, "zero_at_t0")) {
+      expect_equal(
+        vals_auto[["aucivpbext.inf.obs"]],
+        100 * (1 - 1.025 * exp(-0.05)),
+        tolerance = 1e-12,
+        info = paste(case_name, "auto aucivpbext.inf.obs")
+      )
+      expect_identical(
+        excl_auto[["aucivpbext.inf.obs"]],
+        NA_character_,
+        info = paste(case_name, "auto aucivpbext.inf.obs exclude")
+      )
+    } else {
+      expect_equal(
+        vals_auto[["aucivpbext.inf.obs"]],
+        0,
+        tolerance = 1e-12,
+        info = paste(case_name, "auto aucivpbext.inf.obs")
+      )
+      expect_identical(
+        excl_auto[["aucivpbext.inf.obs"]],
+        NA_character_,
+        info = paste(case_name, "auto aucivpbext.inf.obs exclude")
+      )
+    }
 
     # Default table with Vz, MRT, and Vss added (obs and pred bases)
     vals_obs <- iv_basis_extract_results(

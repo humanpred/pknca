@@ -1218,12 +1218,14 @@ interval_route_class <- function(route, duration.dose,
 # design/iv-auc-basis.md).
 c0_only_params <- function(params, all_intervals = get.interval.cols(),
                            route = NULL) {
+  c0_fun_params <-
+    params_by_fun("pk.calc.c0", all_intervals = all_intervals[params])
   is_c0_only <- stats::setNames(logical(length(params)), params)
   for (nm in params) {
     spec <- all_intervals[[nm]]
     deps <- spec_depends_for_route(spec, route = route)
     if (identical(nm, "c0") ||
-        identical(interval_col_fun(spec), "pk.calc.c0") ||
+        (nm %in% c0_fun_params) ||
         (length(deps) > 0L &&
          all(deps %in% names(is_c0_only)) &&
          all(is_c0_only[deps]))) {
@@ -1445,6 +1447,13 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       all_intervals = all_intervals,
       route = interval_route
     )
+  # Percent back-extrapolated checks unimputed conc/time for a measured
+  # concentration at time 0, while reading auc/auciv from the imputed row.
+  auciv_pbext <-
+    params_by_fun(
+      "pk.calc.auciv_pbext",
+      all_intervals = all_intervals[to_calculate]
+    )
 
   # A method string with no method names in it (like "") is no imputation.
   # Validate the method string even when every parameter in this interval is
@@ -1460,7 +1469,9 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   conc.group.measured <- conc.group
   time.group.measured <- time.group
   source_map_unimputed <- NULL
-  if (apply_imputation && length(c0_only) > 0L) {
+  needs_unimputed_sources <-
+    length(c0_only) > 0L || length(auciv_pbext) > 0L
+  if (apply_imputation && needs_unimputed_sources) {
     source_map_unimputed <-
       pk_nca_source_map(
         conc = conc, time = time, volume = volume,
@@ -1629,8 +1640,10 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
     # sparse result
     from_sparse <- dispatch[[n]]$sparse
     use_unimputed <- apply_imputation && (n %in% c0_only)
+    use_unimputed_sources <-
+      use_unimputed || (apply_imputation && (n %in% auciv_pbext))
     current_source_map <-
-      if (use_unimputed) source_map_unimputed else source_map
+      if (use_unimputed_sources) source_map_unimputed else source_map
     if (dispatch[[n]]$calculable) {
       call_args <- list()
       # The exclusion reasons of the inputs, by the argument they are given to

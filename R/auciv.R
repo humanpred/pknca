@@ -745,20 +745,22 @@ add.interval.col(
 #'   requires a measured concentration at time 0; without one, `auc` does not
 #'   describe the observed part of `auciv` (it either cannot be calculated or,
 #'   for the `aucint` family, already extrapolates back to time 0 with
-#'   `conc.origin`), so `NA` is returned.  When both `auc` and `auciv` are 0
-#'   (as on an all-zero profile), `0` is returned because nothing was
-#'   back-extrapolated.
+#'   `conc.origin`), so `NA` is returned.  In [pk.nca()], an imputed point at
+#'   the interval start is not taken as measured:  `aucivpbext.*` checks the
+#'   unimputed concentrations and returns `NA` without a measured concentration
+#'   at the interval start.  When both `auc` and `auciv` are 0 (as on an
+#'   all-zero profile), `0` is returned because nothing was back-extrapolated.
 #'
 #'   When `auciv` is less than `auc` by more than `sqrt(.Machine$double.eps)`
 #'   times the larger of the two, the concentration at the dose time (measured,
-#'   or imputed for the interval) is above the C0 that `auciv` used, and the
-#'   result is `NA` with that reason and a `pknca_warning_auciv_pbext_negative`
-#'   warning; within the tolerance, the result is 0.  In [pk.nca()] a
-#'   concentration at the dose time is above C0 only when it was imputed (such
-#'   as a predose concentration that `"start_predose"` carried to the dose time
-#'   above the back-extrapolated C0):  a measured one is C0 when it is above
-#'   the next concentration (see [pk.calc.c0()]), and is at or below C0
-#'   otherwise.
+#'   or replaced by an imputation for the interval) is above the C0 that
+#'   `auciv` used, and the result is `NA` with that reason and a
+#'   `pknca_warning_auciv_pbext_negative` warning; within the tolerance, the
+#'   result is 0.  With the default [pk.calc.c0()] methods in [pk.nca()], a
+#'   measured concentration at the dose time is C0 when it is above the next
+#'   concentration and is at or below C0 otherwise, so `auciv < auc` occurs
+#'   only in direct calls or if a custom imputation alters a measured
+#'   concentration at the dose time to lie above C0.
 #' @param auc The AUC calculated without C0 back-extrapolation 
 #' @param auciv The AUC calculated using `c0`
 #' @returns `pk.calc.auciv_pbext`: The AUC percent back-extrapolated

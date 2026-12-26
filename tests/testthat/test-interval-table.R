@@ -1378,7 +1378,11 @@ test_that("sparse IV bolus intervals with start_conc0 calculate C0-back-extrapol
   expect_false(is.na(val_sp[["aucivlast_se"]]))
   expect_false(is.na(val_sp[["aucivinf.obs"]]))
   expect_false(is.na(val_sp[["aucivinf.obs_se"]]))
-  expect_false(is.na(val_sp[["aucivpbext.inf.obs"]]))
+  expect_identical(val_sp[["aucivpbext.inf.obs"]], NA_real_)
+  expect_identical(
+    res_sp$exclude[res_sp$PPTESTCD == "aucivpbext.inf.obs"],
+    auciv_pbext_no_t0_reason
+  )
   expect_equal(
     val_sp[["aucivpext.inf.obs"]],
     100 * (1 - val_sp[["aucivlast"]] / val_sp[["aucivinf.obs"]]),
