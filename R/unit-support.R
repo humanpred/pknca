@@ -298,7 +298,7 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
         class = "pknca_error_units_pporresu_duplicated"
       )
     # PPSTRESU may be duplicated because some differing original units may
-    # converge (e.g. cmax.dn and vss)
+    # converge (e.g. f.obs and deg.fluc)
     if (length(setdiff(names(conversions), c("PPORRESU", "PPSTRESU", "conversion_factor"))) != 0)
       rlang::abort(
         "conversions must only have columns named 'PPORRESU', 'PPSTRESU', and 'conversion_factor'",
