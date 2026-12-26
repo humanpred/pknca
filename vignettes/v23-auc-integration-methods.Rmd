@@ -22,11 +22,10 @@ auc_methods <- c("lin up/log down", "linear", "lin-log")
 auc_types <- c("AUCinf", "AUClast", "AUCall")
 
 comma_and <- function(x) {
-  paste(
-    paste(x[-length(x)], collapse = ", "),
-    ngettext(length(x) - 1, ", and", "and"),
-    x[length(x)]
-  )
+  if (length(x) < 3) {
+    return(paste(x, collapse = " and "))
+  }
+  paste0(paste(x[-length(x)], collapse = ", "), ", and ", x[length(x)])
 }
 ```
 
@@ -46,7 +45,8 @@ calculating AUC (such as AUC~tau~ and AUC~int~) are made with variants of these.
 * LLOQ: lower limit of quantification
 * NCA: Noncompartmental analysis
 * Profile: A set of concentration-time points for calculation
-* T~last~: The last concentration above the limit of quantification within a profile
+* T~last~: The time of the last concentration above the limit of quantification
+  within a profile
 * T~max~: The time of the maximum concentration
 
 # Description of methods of integrating between two concentrations before T~last~
@@ -72,8 +72,8 @@ each pair of concentrations through T~last~:
 1. If concentrations are both zero, interpolate as zero;
 2. If concentrations are decreasing and the second concentration is not zero,
    use logarithmic interpolation; and
-3. If concentrations are decreasing before T~last~ or increasing ever, use
-   linear interpolation.
+3. Otherwise (if concentrations are increasing, equal, or decreasing to zero),
+   use linear interpolation.
 
 ## Linear trapezoidal (`"linear"`) interpolation
 
@@ -94,9 +94,13 @@ It uses the following rules in order for each pair of concentrations through
 T~last~:
 
 1. If concentrations are both zero, interpolate as zero;
-2. If concentrations are before T~max~, use linear interpolation;
-3. If concentrations are after T~max~ (and before T~last~) and either concentration is zero, use linear interpolation; and
-4. If concentrations are after T~max~ and neither is zero, use logarithmic interpolation.
+2. If both concentrations are at or before T~max~, use linear interpolation;
+3. If the second concentration is after T~max~ (through T~last~) and either
+   concentration is zero or the two concentrations are equal, use linear
+   interpolation; and
+4. Otherwise (the second concentration is after T~max~ through T~last~, neither
+   concentration is zero, and the two concentrations are not equal), use
+   logarithmic interpolation.
 
 # Description of methods of integrating between two concentrations after T~last~
 
@@ -125,12 +129,12 @@ $Extrap = \frac{C_{last}}{\lambda_z}$
 ```{r setup-example, include=FALSE}
 examples <-
   list(
-    "Clast is above the LLOQ" =
+    "the last measured concentration is above the LLOQ" =
       data.frame(
         conc = c(0, 1.8, 3, 2, 1, 0.5, 0.25),
         time = 0:6
       ),
-    "Clast is below the LLOQ" =
+    "the last measured concentration is below the LLOQ" =
       data.frame(
         conc = c(0, 1.8, 3, 2, 1, 0.5, 0),
         time = 0:6
