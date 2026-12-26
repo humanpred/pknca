@@ -26,7 +26,7 @@ superposition(conc, ...)
   check.blq = TRUE,
   method = NULL,
   auc.type = "AUCinf",
-  steady.state.tol = 0.001,
+  steady.state.tol = lifecycle::deprecated(),
   ...
 )
 }
@@ -80,8 +80,11 @@ of quantification?}
 \item{auc.type}{The type of AUC to compute.  Choices are 'AUCinf', 'AUClast',
 and 'AUCall'.}
 
-\item{steady.state.tol}{The tolerance for assessing if steady-state has been
-achieved (between 0 and 1, exclusive).}
+\item{steady.state.tol}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} The steady
+state is computed exactly:  with \code{n.tau = Inf}, dosing intervals are added
+until every time in one is after Tlast, and the rest of the accumulation is
+then summed (a geometric series in \eqn{\exp(-\lambda_z \tau)} for
+\code{auc.type = "AUCinf"}, and zero for \code{"AUClast"} and \code{"AUCall"}).}
 }
 \value{
 A data frame with columns named "conc" and "time".

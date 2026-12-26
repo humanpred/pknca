@@ -8,6 +8,15 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `superposition()` to steady state (`n.tau = Inf`) gives the exact steady
+  state.  Once every time in a dosing interval is after Tlast, each further
+  interval adds the last one's amount times `exp(-lambda.z * tau)`, so the rest
+  is summed in one step.  It stopped when the last dosing interval added less
+  than `steady.state.tol`, which with a half-life long compared with `tau` was
+  short of steady state:  with `tau = 24`, the trough was 0.4% low at a 100 h
+  half-life, 2.8% at 500 h, and 6.5% at 1200 h.  The `steady.state.tol`
+  argument no longer changes the result and is deprecated.
+
 * An AUC or AUMC over an interval that starts or ends between two samples
   (`pk.calc.auc()`, `pk.calc.aumc()` and their forms with an `interval`,
   `pk.calc.aucint*()`, `pk.calc.aumcint*()` and `pk.calc.aucabove()`)
