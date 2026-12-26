@@ -15,7 +15,8 @@ time_calc(time_event, time_obs, units = NULL)
 \code{"sec"}, \code{"s"}, \code{"mins"}, \code{"min"}, \code{"minute"}, \code{"minutes"}, \code{"hours"},
 \code{"hour"}, \code{"hr"}, \code{"h"}, \code{"days"}, \code{"day"}, \code{"weeks"}, \code{"week"}, or \code{"wk"}
 (\code{"auto"} is not allowed). Works with or without the \code{units} package
-installed. Defaults to \code{NULL} (for numeric inputs).}
+(version 1.1-0 or later) installed. Defaults to \code{NULL} (for numeric
+inputs).}
 }
 \value{
 A data.frame with columns for:
