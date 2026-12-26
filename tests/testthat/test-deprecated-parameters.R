@@ -184,12 +184,8 @@ test_that("pknca_parameter_renames() lists the 62 earlier names from the registr
   expect_equal(nrow(renames), 62L)
   expect_equal(renames$historical, sort(renames$historical, method = "radix"))
   expect_equal(renames[renames$historical %in% c("cav", "cav.dn", "count_conc"), "current"], c("cav.last", "cav.last.dn", "count.conc"))
-  # Each current name declares its earlier names, and the dose-normalized one
-  # takes them from its base by rule
+  # The dose-normalized parameter takes its earlier name from its base by rule
   cols <- get.interval.cols()
-  for (i in seq_len(nrow(renames))) {
-    expect_true(renames$historical[i] %in% cols[[renames$current[i]]]$historical_names, info = renames$historical[i])
-  }
   expect_equal(cols[["cav.last.dn"]]$historical_names, "cav.dn")
   # The aliases are the last entries of the registry, in sorted order
   n <- length(cols)

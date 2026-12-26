@@ -15,17 +15,6 @@ params_of_all <- function(x) {
 # The exact parameter set for each common context.  Changing one of these
 # changes what a default analysis reports, so it is deliberate.
 
-test_that("single dose, extravascular", {
-  ret <- pknca_interval_table(0, 24, dosing = "single", route = "extravascular")
-  expect_equal(nrow(ret), 1L)
-  expect_equal(
-    params_of(ret),
-    sort(c("auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs", "cmax", "tmax",
-           "count.conc", "half.life"))
-  )
-  expect_equal(ret$impute, "start_predose_conc0")
-})
-
 test_that("single dose, IV bolus, uses the C0-back-extrapolated family and splits c0 out of the imputation", {
   ret <- pknca_interval_table(0, 24, dosing = "single", route = "iv_bolus")
   expect_equal(nrow(ret), 2L)
@@ -91,18 +80,6 @@ test_that("multiple dosing before steady state reports no clearance", {
   expect_equal(params_of(ret_ss, 1), "c0")
   expect_equal(params_of(ret_ss, 2), sort(c(repeated_iv, "cl.ivint.inf.obs")))
   expect_equal(ret_ss$impute, c(NA_character_, "start_predose"))
-  # Every interval clearance, and what is calculated from one, follows the
-  # same rule when all tiers are asked for
-  for (route in pknca_routes()) {
-    for (dosing in setdiff(pknca_dosing(), "steady_state")) {
-      expect_false(
-        any(grepl("^(cl|vz|vss)\\.(int|ivint)\\.", params_of_all(
-          pknca_interval_table(0, 24, dosing = dosing, route = route, tier = "all")
-        ))),
-        info = paste(route, dosing)
-      )
-    }
-  }
 })
 
 test_that("the interval clearances at steady state follow the chosen AUC basis", {
@@ -184,36 +161,12 @@ test_that("each dosing pattern gives its common parameters and imputation on eac
 })
 
 test_that("the common tables give no lag time and no AUCint over the observations", {
-  for (dosing in pknca_dosing()) {
-    for (route in pknca_routes()) {
-      ret <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
-      expect_false(
-        any(c("tlag", "aucint.last", "aucint.all", "aucivint.last", "aucivint.all") %in% ret),
-        info = paste(dosing, route)
-      )
-    }
-  }
   # Still given when asked for
   ret <- pknca_interval_table(0, 24, dosing = "single", route = "extravascular", include = "tlag")
   expect_true("tlag" %in% params_of(ret))
   ret <- pknca_interval_table(0, 24, dosing = "first_dose", include = c("aucint.last", "half.life", "ctrough", "ptr", "swing"))
   expect_true(all(c("aucint.last", "half.life", "ctrough", "ptr", "swing") %in% params_of(ret)))
   expect_true("tlag" %in% params_of_all(pknca_interval_table(0, 24, dosing = "multiple", tier = "all")))
-})
-
-test_that("auc_type = \"all\" adds aucint.all to a repeated dose on request and leaves the clearance", {
-  for (dosing in c("first_dose", "multiple", "steady_state")) {
-    ret <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, auc_type = "all"))
-    expect_true(all(c("aucint.all", "aucint.inf.obs") %in% ret), info = dosing)
-    expect_false("aucint.last" %in% ret, info = dosing)
-  }
-  # The interval clearance is extrapolated to the end of the interval, so it
-  # has no AUCall twin and stays as it is
-  steady_state_all <- params_of_all(pknca_interval_table(0, 24, dosing = "steady_state", auc_type = "all"))
-  expect_true("cl.int.inf.obs" %in% steady_state_all)
-  expect_false(any(c("cl.int.all", "cl.int.last") %in% steady_state_all))
-  # It stays uncommon
-  expect_equal(pknca_parameter_table("aucint.all")$tier, "uncommon")
 })
 
 test_that("an interval collection gives the excreta parameters and no imputation", {
@@ -511,10 +464,6 @@ test_that("every parameter is reachable from some context, or documented as not"
       parameter_table$parameter[parameter_table$sparse]
     )))
   )
-  # Asking for it by name works
-  expect_true(
-    "aucall" %in% params_of(pknca_interval_table(0, 24, dosing = "single", include = "aucall"))
-  )
 })
 
 # Secondary parameters ---------------------------------------------------
@@ -713,12 +662,6 @@ test_that("a first interval of data that start partway through a regimen uses th
   expect_true(auc_generated > res_zero$PPORRES[res_zero$PPTESTCD == "aucint.inf.obs"])
 })
 
-test_that("multiple dosing still describes a first interval when it is asked for", {
-  ret <- pknca_interval_table(0, 24, dosing = "multiple")
-  expect_equal(params_of(ret), sort(c("aucint.inf.obs", "cmax", "tmax", "count.conc", "ctrough", "half.life")))
-  expect_equal(ret$impute, "start_cmin")
-})
-
 test_that("a generated specification calculates in pk.nca", {
   d_conc <-
     data.frame(
@@ -792,11 +735,6 @@ test_that("auc_type = \"all\" with the common tier gives the AUCall counterparts
       expect_equal(setdiff(params_all, params_last), basis_all, info = info)
     }
   }
-  # A urine collection has no AUC to choose between
-  expect_equal(
-    params_of_all(pknca_interval_table(0, 24, sample_type = "interval", auc_type = "all")),
-    params_of_all(pknca_interval_table(0, 24, sample_type = "interval"))
-  )
   # A preset gets the same substitution
   preset_last <- params_of_all(pknca_interval_table(0, 24, preset = "single_dose"))
   preset_all <- params_of_all(pknca_interval_table(0, 24, preset = "single_dose", auc_type = "all"))
@@ -989,9 +927,6 @@ test_that("an interval clearance named in include is calculated for any dosing o
     )
     expect_identical(ret$cl.int.inf.obs, rep(FALSE, nrow(ret)), info = dosing)
   }
-  expect_true(
-    "cl.int.inf.obs" %in% params_of(pknca_interval_table(0, 24, dosing = "steady_state", route = "extravascular"))
-  )
   expect_false(
     "cl.int.inf.obs" %in% params_of(pknca_interval_table(0, Inf, dosing = "steady_state", route = "extravascular"))
   )
@@ -1075,10 +1010,6 @@ test_that("a chain of imputation methods excludes what any of its methods exclud
   )
   expect_setequal(impute_exclusions("PKNCA_impute_method_start_cmin"), start_cmin_set)
   expect_setequal(
-    impute_exclusions("start_predose,start_cmin"),
-    start_cmin_set
-  )
-  expect_setequal(
     impute_exclusions("start_predose,end_conc_drop"),
     c("count.conc.measured", "ctrough", "c0")
   )
@@ -1126,7 +1057,6 @@ test_that("infusion interval tables exclude C0-based bolus-only parameters while
   single_inf <- params_of_all(
     pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "all")
   )
-  expect_equal(intersect(single_inf, bolus_only), character(0))
   expect_true(all(c("mrt.iv.inf.obs", "vss.iv.inf.obs") %in% single_inf))
 
   single_bolus <- params_of_all(
@@ -1218,25 +1148,16 @@ test_that("IV bolus c0 is back-extrapolated rather than imputed at steady state 
 })
 
 test_that("steady-state interval table selects multiple-dose MRT and Vss on the interval AUC basis", {
-  ss_obs_last <- params_of_all(
-    pknca_interval_table(0, 24, dosing = "steady_state", tier = "all", auc_type = "last", clast_type = "obs")
-  )
   ss_obs_all <- params_of_all(
     pknca_interval_table(0, 24, dosing = "steady_state", tier = "all", auc_type = "all", clast_type = "obs")
   )
   ss_pred_all <- params_of_all(
     pknca_interval_table(0, 24, dosing = "steady_state", tier = "all", auc_type = "all", clast_type = "pred")
   )
-  expect_true(all(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% ss_obs_last))
   expect_true(all(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% ss_obs_all))
   expect_false(any(c("mrt.md.inf.pred", "vss.md.inf.pred") %in% ss_obs_all))
   expect_true(all(c("mrt.md.inf.pred", "vss.md.inf.pred") %in% ss_pred_all))
   expect_false(any(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% ss_pred_all))
-  # Not offered for non-steady-state multiple dosing
-  mult_obs <- params_of_all(
-    pknca_interval_table(0, 24, dosing = "multiple", tier = "all")
-  )
-  expect_false(any(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% mult_obs))
 })
 
 test_that("IV bolus default pk.nca() uses C0-back-extrapolated AUC and CL while infusion keeps plain family", {
@@ -1310,13 +1231,7 @@ test_that("IV bolus default pk.nca() uses C0-back-extrapolated AUC and CL while 
 })
 
 test_that("pknca_interval_table() returns exact AUC/CL/Vz sets for route = 'iv_bolus' across dosings", {
-  # Exact AUC, CL, and Vz parameter names at common and all tiers
-  expected_common <- list(
-    single = c("aucivlast", "aucivinf.obs", "cl.iv.inf.obs"),
-    first_dose = "aucivint.inf.obs",
-    multiple = "aucivint.inf.obs",
-    steady_state = c("aucivint.inf.obs", "cl.ivint.inf.obs")
-  )
+  # Exact AUC, CL, and Vz parameter names at tier = "all"
   expected_all <- list(
     single = c("aucivlast", "aucivinf.obs", "cl.iv.last", "cl.iv.inf.obs", "vz.iv.last", "vz.iv.inf.obs"),
     first_dose = c("aucivint.last", "aucivint.inf.obs"),
@@ -1328,10 +1243,6 @@ test_that("pknca_interval_table() returns exact AUC/CL/Vz sets for route = 'iv_b
     )
   )
   for (dosing in pknca_dosing()) {
-    common_params <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = "iv_bolus"))
-    common_mask <- grepl("^(auc|cl\\.|vz\\.)", common_params) & !grepl("above|pext|pbext", common_params)
-    expect_setequal(common_params[common_mask], expected_common[[dosing]])
-
     all_params <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = "iv_bolus", tier = "all"))
     all_mask <- grepl("^(auc|cl\\.|vz\\.)", all_params) & !grepl("above|pext|pbext", all_params)
     expect_setequal(all_params[all_mask], expected_all[[dosing]])

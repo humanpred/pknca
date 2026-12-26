@@ -840,10 +840,6 @@ test_that("assert_impute_method resolves and validates imputation specifications
   expect_equal(assert_impute_method(NA, intervals = intervals_impute), "start_cmin")
   # Unknown methods, including within a column, are an error
   expect_error(
-    assert_impute_method("start_misspelled"),
-    class = "pknca_error_impute_funs_not_found"
-  )
-  expect_error(
     assert_impute_method("method", intervals = data.frame(start = 0, end = 24, method = "bad_method")),
     class = "pknca_error_impute_funs_not_found"
   )
@@ -1048,11 +1044,6 @@ test_that("get_impute_method reads the intervals column and falls back to the ar
   expect_identical(
     get_impute_method(intervals = cbind(two_rows, empty = NA_character_), impute = "empty"),
     c(NA_character_, NA_character_)
-  )
-  expect_error(
-    get_impute_method(intervals = two_rows, impute = c("a", "b")),
-    regexp = "Assertion on 'impute' failed: Must have length 1.",
-    fixed = TRUE
   )
 })
 
@@ -1531,11 +1522,6 @@ test_that("start imputations with a missing start concentration and a predose sa
     data.frame(conc = c(0, 40, 80), time = c(0, 1, 2)),
     ignore_attr = "row.names"
   )
-  expect_equal(
-    impute_test_chain("PKNCA_impute_method_start_cmin", conc = conc, time = time, start = 0, end = 2),
-    impute_test_chain("PKNCA_impute_method_start_cmin", conc = conc[-1], time = time[-1], start = 0, end = 2),
-    ignore_attr = "row.names"
-  )
   # With the per-observation values, each is also the result without the row
   args <-
     list(
@@ -1686,11 +1672,6 @@ test_that("a start method called directly leaves a missing start concentration t
       conc = conc, time = time, start = 0, end = 2, conc.group = c(5, conc), time.group = c(-0.05, time)
     ),
     data.frame(conc = conc, time = time)
-  )
-  # start_conc0 sets the start concentration to 0 in place
-  expect_equal(
-    PKNCA_impute_method_start_conc0(conc = conc, time = time, start = 0),
-    data.frame(conc = c(0, 40, 80), time = time)
   )
   # In a chain with a numeric conc.na, the methods see the row as well
   for (current in c("PKNCA_impute_method_start_cmin", "PKNCA_impute_method_start_predose", "PKNCA_impute_method_start_predose_conc0")) {

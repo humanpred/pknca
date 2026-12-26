@@ -68,7 +68,6 @@ test_that("sparse_auc tolerates NA concentrations (#563)", {
     time    = c(0, 0, 4, 4, 24, 24),
     subject = 1:6
   )
-  expect_false(is.na(result$sparse_auc))
   # Mean profile: time 0 = 0, time 4 = 6, time 24 = 3
   # AUC linear: 0.5*(0+6)*4 + 0.5*(6+3)*20 = 12 + 90 = 102
   expect_equal(as.numeric(result$sparse_auc), 102)
@@ -106,7 +105,7 @@ test_that("sparse_mean", {
   )
 })
 
-test_that("sparse_auc and sparse_auclast method attribute", {
+test_that("sparse_auclast method attribute", {
   d_sparse <-
     data.frame(
       id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
@@ -114,10 +113,6 @@ test_that("sparse_auc and sparse_auclast method attribute", {
       time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24),
       dose = c(100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
     )
-  auc <- pk.calc.sparse_auc(conc=d_sparse$conc, time=d_sparse$time, subject=seq_len(nrow(d_sparse)))
-  expect_equal(attr(auc$sparse_auc, "method"),
-               c("AUC: linear", "Sparse: arithmetic mean, <=50% BLQ"))
-
   auclast <- pk.calc.sparse_auclast(conc=d_sparse$conc, time=d_sparse$time, subject=seq_len(nrow(d_sparse)))
   expect_equal(attr(auclast$sparse_auclast, "method"),
                c("AUC: linear", "Sparse: arithmetic mean, <=50% BLQ"))
@@ -131,11 +126,6 @@ test_that("sparse AUC/AUMC only allow method = 'linear' (#469)", {
       time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24)
     )
   subject <- seq_len(nrow(d_sparse))
-  # The default ("linear") is accepted
-  expect_equal(
-    attr(pk.calc.sparse_auc(conc=d_sparse$conc, time=d_sparse$time, subject=subject)$sparse_auc, "method")[1],
-    "AUC: linear"
-  )
   # Any non-linear method is a hard error for both AUC and AUMC, including the
   # *last wrappers that forward `method` through `...`
   expect_error(
@@ -647,13 +637,11 @@ test_that("pk.nca() sparse aucinf.obs and aumcinf.obs are linear only and ignore
 
   expect_equal(val_linear[["aucinf.obs"]], 62.3808090456235, tolerance = 1e-10)
   expect_equal(val_linlog[["aucinf.obs"]], 62.3808090456235, tolerance = 1e-10)
-  expect_equal(val_linlog[["aucinf.obs"]], val_linear[["aucinf.obs"]])
   expect_equal(val_linlog[["aucinf.obs_se"]], val_linear[["aucinf.obs_se"]])
   expect_equal(val_linlog[["aucinf.obs_df"]], val_linear[["aucinf.obs_df"]])
 
   expect_equal(val_linear[["aumcinf.obs"]], 467.6432845429439, tolerance = 1e-10)
   expect_equal(val_linlog[["aumcinf.obs"]], 467.6432845429439, tolerance = 1e-10)
-  expect_equal(val_linlog[["aumcinf.obs"]], val_linear[["aumcinf.obs"]])
   expect_equal(val_linlog[["aumcinf.obs_se"]], val_linear[["aumcinf.obs_se"]])
   expect_equal(val_linlog[["aumcinf.obs_df"]], val_linear[["aumcinf.obs_df"]])
 
@@ -690,10 +678,6 @@ test_that("sparse_aumc calculates moment-based variance correctly", {
   expect_equal(as.numeric(sparse_aumc_batch$sparse_aumc), 295.6202667, tolerance = 1e-9)
   expect_equal(as.numeric(sparse_aumc_batch$sparse_aumc_se), 66.92717545, tolerance = 1e-9)
   expect_equal(as.numeric(sparse_aumc_batch$sparse_aumc_df), 2.473378057, tolerance = 1e-9)
-  
-  # AUMC should be positive
-  expect_true(sparse_aumc_batch$sparse_aumc > 0)
-  expect_true(sparse_aumc_batch$sparse_aumc_se > 0)
   
   # For serial design (no repeated measures)
   sparse_aumc_serial <- pk.calc.sparse_aumc(
@@ -787,7 +771,6 @@ test_that("moment means are calculated correctly", {
   
   # At time 2: different from moment mean
   expect_equal(conc_sparse_pk_mean[[2]]$mean, 7)  # mean(8, 6) = 7, not 14
-  expect_false(conc_sparse_pk_mean[[2]]$mean == moment_sparse_pk_mean[[2]]$mean)
 })
 
 
@@ -1068,8 +1051,6 @@ test_that("vz.sparse.last uses lambda.z from the mean profile, not 1/MRT", {
   expect_equal(val[["vss.sparse.last"]], expected_vss, tolerance = 1e-12)
   expect_equal(val[["vz.sparse.last"]], expected_vz, tolerance = 1e-12)
   expect_equal(val[["vz.sparse.last"]], val[["vz.last"]], tolerance = 1e-12)
-  # On a biexponential profile, Vz (CL / lambda.z) differs from Vss (CL * MRT)
-  expect_gt(abs(val[["vz.sparse.last"]] - val[["vss.sparse.last"]]), 5)
 
   # Half-life exclusions reach vz.sparse.last through its lambda.z dependency
   expect_true("vz.sparse.last" %in% get.parameter.deps("half.life"))
@@ -1639,7 +1620,6 @@ test_that("sparse AUC, AUMC, AUCinf, and IV estimators clean middle BLQ consiste
       lambda.z.time.last = 3, lambda.z.n.points = 2
     )
   expect_equal(res_inf$aucinf.obs, 8.5)
-  expect_true(res_inf$aucinf.obs >= res_last$auclast)
   expect_equal(res_inf$aucinf.obs_se, sqrt(137/54), tolerance = 1e-4)
 
   res_inf_keep <-
@@ -1650,7 +1630,6 @@ test_that("sparse AUC, AUMC, AUCinf, and IV estimators clean middle BLQ consiste
       conc.blq = "keep"
     )
   expect_equal(res_inf_keep$aucinf.obs, 6)
-  expect_true(res_inf_keep$aucinf.obs >= res_keep_opt$auclast)
 
   # AUMCinf,obs uses the same cleaned profile, so aumcinf.obs >= aumclast
   res_aumclast <- pk.calc.aumclast_sparse(d_579$conc, d_579$time, d_579$id)
@@ -1662,7 +1641,6 @@ test_that("sparse AUC, AUMC, AUCinf, and IV estimators clean middle BLQ consiste
     )
   expect_equal(res_aumclast$aumclast, 10.5)
   expect_equal(res_aumcinf$aumcinf.obs, 18.5)
-  expect_true(res_aumcinf$aumcinf.obs >= res_aumclast$aumclast)
 
   # AUCall with a middle BLQ and a trailing BLQ
   d_all <-

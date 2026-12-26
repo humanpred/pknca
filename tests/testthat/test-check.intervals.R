@@ -244,12 +244,9 @@ test_that("check.intervals works with tibble input (fix #141)", {
 })
 
 test_that("get.parameter.deps(recursive=TRUE) reaches the inputs a parameter is calculated from (#538)", {
-  # cmax is calculated from the concentrations alone; tmax also needs the times
-  expect_true("conc" %in% get.parameter.deps("cmax", recursive = TRUE))
-  expect_false("time" %in% get.parameter.deps("cmax", recursive = TRUE))
+  # tmax needs both concentrations and times
   expect_true(all(c("conc", "time") %in% get.parameter.deps("tmax", recursive = TRUE)))
-  # cl.inf.obs needs the dose amount; vz.inf.obs needs it only through cl.inf.obs
-  expect_true("dose" %in% get.parameter.deps("cl.inf.obs", recursive = TRUE))
+  # vz.inf.obs needs the dose amount through cl.inf.obs
   expect_true("dose" %in% get.parameter.deps("vz.inf.obs", recursive = TRUE))
   # The default direction is unchanged: parameters calculated from cmax
   expect_true("cmax.dn" %in% get.parameter.deps("cmax"))

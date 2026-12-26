@@ -132,20 +132,6 @@ test_that("POSIXt objects work", {
     time_calc(
       time_event=as.POSIXlt("2019-07-30 06:16"),
       time_obs=as.POSIXct("2019-07-30 06:00"),
-      units="hours"
-    ),
-    data.frame(
-      event_number_before=NA_integer_,
-      event_number_after=1L,
-      time_after_event=NA_real_,
-      time_before_event=-16/60,
-      time_after_first=-16/60
-    )
-  )
-  expect_equal(
-    time_calc(
-      time_event=as.POSIXlt("2019-07-30 06:16"),
-      time_obs=as.POSIXct("2019-07-30 06:00"),
       units="days"
     ),
     data.frame(

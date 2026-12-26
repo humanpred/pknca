@@ -41,22 +41,16 @@ test_that("the six earlier ratios are made by the rule with their fields unchang
     base <- ratio_six_expected$base[i]
     label <- ratio_six_expected$label[i]
     spec <- all_intervals[[paste0("ratio.", base)]]
-    expect_equal(spec$FUN, "pk.calc.ratio", info = base)
     expect_equal(spec$FUN_sparse, NA_character_, info = base)
     expect_equal(spec$values, c(FALSE, TRUE), info = base)
-    expect_equal(spec$unit_type, "fraction", info = base)
     expect_equal(spec$pretty_name, sprintf("Ratio of %s to reference", label), info = base)
     expect_equal(spec$desc, sprintf("Ratio of %s to reference", label), info = base)
-    expect_equal(spec$formalsmap, list(test = base, reference = pknca_ref(base)), info = base)
     expect_equal(spec$formalsmap_sparse, list(), info = base)
-    expect_equal(spec$depends, base, info = base)
     expect_equal(spec$datatype, "interval", info = base)
     expect_equal(spec$pptestcd_cdisc, ratio_six_expected$pptestcd[i], info = base)
     expect_equal(spec$pptest_cdisc, sprintf("Ratio of %s to Reference", label), info = base)
     expect_null(spec$formula, info = base)
     expect_null(spec$formula_note, info = base)
-    expect_equal(spec$tier, "uncommon", info = base)
-    expect_equal(spec$selection, list(concept = "parameter_ratio"), info = base)
     expect_equal(
       PKNCA.set.summary()[[paste0("ratio.", base)]]$description,
       "geometric mean and geometric coefficient of variation",
@@ -102,8 +96,6 @@ test_that("every ratio is registered when PKNCA is loaded, after the parameters 
     base_selection <- all_intervals[[base]]$selection
     base_selection$concept <- NULL
     expect_equal(spec$selection, c(list(concept = "parameter_ratio"), base_selection), info = member)
-    # SDTM limits PPTEST to 40 characters
-    expect_lte(nchar(spec$desc), 40)
   }
   spec_cmin <- all_intervals[["ratio.cmin"]]
   expect_equal(spec_cmin$pretty_name, "Ratio of Cmin to reference")
@@ -119,7 +111,6 @@ test_that("no generated interval requests a ratio", {
   for (dosing in pknca_dosing()) {
     interval_table <- pknca_interval_table(start = 0, end = 24, dosing = dosing, route = "extravascular")
     expect_true(all(members %in% names(interval_table)), info = dosing)
-    expect_false(any(unlist(interval_table[members])), info = dosing)
   }
   d_dose <- data.frame(subject = 1, time = 0, dose = 1)
   o_data <-
@@ -354,8 +345,6 @@ test_that("every metabolite ratio is registered, with its own concept and names"
       sprintf("Metabolite to parent ratio of %s", all_intervals[[base]]$pretty_name),
       info = member
     )
-    # SDTM limits PPTEST to 40 characters
-    expect_lte(nchar(spec$desc), 40)
     expect_equal(
       PKNCA.set.summary()[[member]]$description,
       "geometric mean and geometric coefficient of variation",

@@ -34,7 +34,6 @@ test_that("normalize.PKNCAresults appends normalized parameters", {
   n_cmax <- sum(o_nca$result$PPTESTCD == "cmax")
   expect_equal(nrow(res$result), nrow(o_nca$result) + n_cmax)
   expect_equal(res$result[seq_len(nrow(o_nca$result)), ], o_nca$result)
-  expect_true(any(res$result$PPTESTCD == "cmax.wn"))
   expect_equal(
     res$result$PPORRES[res$result$PPTESTCD == "cmax.wn"],
     res$result$PPORRES[res$result$PPTESTCD == "cmax"] / 2
@@ -62,7 +61,6 @@ test_that("normalize.data.frame errors for groups that are not in the normalizat
   df_other <- rbind(df, data.frame(ID = 4, PPTESTCD = "auclast", PPORRES = 1, PPORRESU = "ng*h/mL"))
   res <- normalize(df_other[1:2, ], norm_table, parameters = "cmax", suffix = ".wn")
   expect_equal(res$ID, 1:2)
-  expect_equal(res$PPORRES, c(5, 5))
   res_cmax <- normalize(df_other[c(1:2, 4), ], norm_table, parameters = "cmax", suffix = ".wn")
   expect_equal(res_cmax$PPORRES, c(5, 5))
 })

@@ -477,7 +477,6 @@ test_that("update() drops deleted subjects when deleting only or deleting and ed
   expect_no_warning(o_res_del <- update(o_res, data = o_data_del))
   df_del <- as.data.frame(o_res_del)
   expect_equal(sort(unique(df_del$Subject)), c(1L, 2L))
-  expect_false(3L %in% df_del$Subject)
   kept_orig <- as.data.frame(df_orig[df_orig$Subject %in% c(1L, 2L), , drop = FALSE])
   kept_del <- as.data.frame(df_del)
   rownames(kept_orig) <- NULL
@@ -497,7 +496,6 @@ test_that("update() drops deleted subjects when deleting only or deleting and ed
   expect_no_warning(o_res_del_edit <- update(o_res, data = o_data_del_edit))
   df_del_edit <- as.data.frame(o_res_del_edit)
   expect_equal(sort(unique(df_del_edit$Subject)), c(1L, 2L))
-  expect_false(3L %in% df_del_edit$Subject)
 
   # Subject 1 recalculated with exact expected values (lin up/log down)
   s1_cmax <- df_del_edit$PPORRES[df_del_edit$Subject == 1L & df_del_edit$PPTESTCD == "cmax"]

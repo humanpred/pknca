@@ -10,7 +10,6 @@ test_that("pknca_join_keyed many-to-one preserves row count and key order", {
   )
 
   res_left <- pknca_join_keyed(x, y, by = "subject")
-  expect_identical(nrow(res_left), nrow(x))
   expect_identical(
     res_left,
     data.frame(

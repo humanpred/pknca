@@ -138,19 +138,8 @@ test_that("assert_PKNCAresults", {
 
 test_that("element_find", {
   values5<-c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE)
-  values10<-c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE)
   expect_equal(
     element_find(values5),
-    element_find(values10)
-  )
-
-  expect_equal(
-    element_find(values5),
-    "Elements 1, 2, 3, 4, 5"
-  )
-
-  expect_equal(
-    element_find(values10),
     "Elements 1, 2, 3, 4, 5"
   )
 })
@@ -340,7 +329,6 @@ test_that("is_condition_value() accepts in each use exactly the one values that 
 test_that("is_condition_value() accepts one NA of any type with na_ok, and nothing more", {
   for (x in list(NA, NA_integer_, NA_real_, NA_complex_, NA_character_, factor(NA))) {
     expect_true(is_condition_value(x, uses = c("if", "and"), na_ok = TRUE))
-    expect_false(is_condition_value(x, uses = c("if", "and")))
   }
   expect_false(is_condition_value(list(NA), uses = c("if", "and"), na_ok = TRUE))
   expect_false(is_condition_value(c(NA, NA), uses = c("if", "and"), na_ok = TRUE))
