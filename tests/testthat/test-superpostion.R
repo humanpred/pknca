@@ -794,12 +794,11 @@ test_that("superposition sums the steady-state tail exactly for a negligible lam
 })
 
 test_that("superposition warns about structural zeros for a single profile (issue 580)", {
-  # superposition.PKNCAconc() runs each subject through parallel::mclapply(),
-  # which forks everywhere except Windows, and a warning raised in a forked
-  # worker never reaches the parent; the method collects them with
-  # purrr::quietly() and re-emits them.  The PKNCAconc test above cannot show
-  # that on Windows, where mclapply() falls back to lapply(), so pin the
-  # underlying warning here where it is raised.
+  # superposition.PKNCAconc() runs each subject through parallel::mclapply()
+  # with superposition_run_worker(), which captures conditions from forked
+  # workers so superposition_unwrap_results() can re-signal them in the
+  # parent.  Pin the underlying structural-zero warning directly on
+  # superposition.numeric(), where it is raised.
   d_theoph_6 <- datasets::Theoph[datasets::Theoph$Subject == 6, ]
   expect_warning(
     v_6 <-
@@ -816,9 +815,10 @@ test_that("superposition warns about structural zeros for a single profile (issu
 
 test_that("superposition.PKNCAconc re-emits everything its workers produce (issue 580)", {
   # parallel::mclapply() forks everywhere except Windows, and conditions raised
-  # in a forked worker never reach the parent.  purrr::quietly() collects the
-  # warnings, messages, and printed output so the method can re-emit them.
-  # Mock the calculation so all three are produced regardless of the data.
+  # in a forked worker never reach the parent.  superposition_run_worker()
+  # captures worker warnings, messages, and printed output so
+  # superposition_unwrap_results() can re-emit them in the parent.  Mock
+  # superposition.numeric() so all three are produced regardless of the data.
   d_theoph_6_10 <-
     datasets::Theoph[datasets::Theoph$Subject %in% c(6, 10), ]
   conc_obj <- PKNCAconc(conc~Time|Subject, data=d_theoph_6_10)
@@ -1063,5 +1063,309 @@ test_that("superposition reaches steady state for a half-life far longer than ta
       lambda.z = k, clast.pred = exp(-k * 12), tlast = 12, method = "linear"
     )
   expect_equal(res$conc[res$time == 12], exp(-k * 12) / -expm1(-k * 12), tolerance = 1e-10)
+})
+
+superposition_mock_classed_conditions <- function(conc, time, ...) {
+  rlang::warn("mocked classed warning", class = "pknca_warning_superposition_mock")
+  rlang::inform("mocked classed message", class = "pknca_message_superposition_mock")
+  cat("mocked output", fill = TRUE)
+  data.frame(conc = c(1, 2), time = c(0, 1))
+}
+
+superposition_mock_worker_abort <- function(profile, dots) {
+  rlang::abort("escaped worker error", class = "pknca_error_superposition_mock")
+}
+
+description_field_packages <- function(dcf, field) {
+  if (!(field %in% colnames(dcf))) {
+    return(character())
+  }
+  raw <- dcf[1L, field]
+  if (is.na(raw) || !nzchar(raw)) {
+    return(character())
+  }
+  parts <- trimws(unlist(strsplit(raw, ",", fixed = TRUE)))
+  pkgs <- trimws(sub("\\s*\\(.*\\)$", "", parts))
+  pkgs[nzchar(pkgs)]
+}
+
+r_file_namespace_packages <- function(path) {
+  pd <- utils::getParseData(parse(path, keep.source = TRUE))
+  if (is.null(pd) || nrow(pd) == 0L) {
+    return(character())
+  }
+  pd$text[pd$token == "SYMBOL_PACKAGE"]
+}
+
+undeclared_namespace_packages <- function(r_files, description_path) {
+  dcf <- read.dcf(description_path)
+  declared <- c(
+    description_field_packages(dcf, "Imports"),
+    description_field_packages(dcf, "Suggests"),
+    "base",
+    "PKNCA"
+  )
+  used <- sort(unique(unlist(
+    lapply(r_files, FUN = r_file_namespace_packages),
+    use.names = FALSE
+  )))
+  if (length(used) == 0L) {
+    return(character())
+  }
+  setdiff(used, declared)
+}
+
+test_that("superposition.PKNCAconc re-raises worker errors with their original class", {
+  conc_theoph <- PKNCAconc(datasets::Theoph, conc ~ Time | Subject)
+  err_default <- expect_no_warning(
+    expect_error(
+      superposition(conc_theoph, tau = 24),
+      class = "pknca_error_superposition_blq"
+    )
+  )
+  call_default <- conditionCall(err_default)
+  expect_true(is.call(call_default))
+  expect_lt(nchar(paste(deparse(call_default), collapse = "\n")), 200L)
+
+  err_serial <- withr::with_options(
+    list(mc.cores = 1L),
+    expect_no_warning(
+      expect_error(
+        superposition(conc_theoph, tau = 24),
+        class = "pknca_error_superposition_blq"
+      )
+    )
+  )
+  call_serial <- conditionCall(err_serial)
+  expect_true(is.call(call_serial))
+  expect_lt(nchar(paste(deparse(call_serial), collapse = "\n")), 200L)
+
+  if (.Platform$OS.type != "windows") {
+    err_forked <- withr::with_options(
+      list(mc.cores = 2L),
+      expect_no_warning(
+        expect_error(
+          superposition(conc_theoph, tau = 24),
+          class = "pknca_error_superposition_blq"
+        )
+      )
+    )
+    call_forked <- conditionCall(err_forked)
+    expect_true(is.call(call_forked))
+    expect_lt(nchar(paste(deparse(call_forked), collapse = "\n")), 200L)
+  }
+
+  # Degenerate all-NA profile emits its warning and error classes intact
+  expect_warning(
+    conc_na <- PKNCAconc(
+      data.frame(ID = c(1, 1), conc = c(NA_real_, NA_real_), time = c(0, 1)),
+      conc ~ time | ID
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_warning(
+    expect_error(
+      superposition(conc_na, tau = 24, check.blq = FALSE),
+      class = "pknca_error_superposition_no_data"
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  withr::with_options(
+    list(mc.cores = 1L),
+    expect_warning(
+      expect_error(
+        superposition(conc_na, tau = 24, check.blq = FALSE),
+        class = "pknca_error_superposition_no_data"
+      ),
+      class = "pknca_warning_all_concentration_missing"
+    )
+  )
+})
+
+test_that("superposition.PKNCAconc preserves worker warning and message classes", {
+  conc_warn <- PKNCAconc(
+    data.frame(
+      ID = rep(1:2, each = 8),
+      conc = rep(c(0, 2, 3, 5, 6, 3, 1, 0), 2),
+      time = rep(c(0, 0.5, 1, 1.5, 2, 8, 12, 24), 2)
+    ),
+    conc ~ time | ID
+  )
+  expect_warning(
+    expect_warning(
+      res_default <- superposition(conc_warn, tau = 24),
+      class = "pknca_warning_halflife_too_few_points"
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(nrow(res_default), 16L)
+  expect_true(all(is.na(res_default$conc)))
+
+  withr::with_options(
+    list(mc.cores = 1L),
+    {
+      expect_warning(
+        expect_warning(
+          res_serial <- superposition(conc_warn, tau = 24),
+          class = "pknca_warning_halflife_too_few_points"
+        ),
+        class = "pknca_warning_halflife_too_few_points"
+      )
+    }
+  )
+  expect_equal(res_serial, res_default)
+
+  # Classed warnings, classed messages, and printed output survive both paths
+  conc_mock <- PKNCAconc(
+    data.frame(ID = c(1, 1, 2, 2), conc = c(0, 1, 0, 1), time = c(0, 1, 0, 1)),
+    conc ~ time | ID
+  )
+  local_mocked_bindings(
+    superposition.numeric = superposition_mock_classed_conditions
+  )
+  expect_warning(
+    expect_warning(
+      expect_message(
+        expect_message(
+          out_default <- utils::capture.output(
+            res_mock <- superposition(conc_mock, tau = 24)
+          ),
+          class = "pknca_message_superposition_mock"
+        ),
+        class = "pknca_message_superposition_mock"
+      ),
+      class = "pknca_warning_superposition_mock"
+    ),
+    class = "pknca_warning_superposition_mock"
+  )
+  expect_equal(out_default, c("mocked output", "mocked output"))
+  expect_equal(
+    res_mock,
+    tibble::tibble(ID = c(1, 1, 2, 2), conc = c(1, 2, 1, 2), time = c(0, 1, 0, 1))
+  )
+
+  withr::with_options(
+    list(mc.cores = 1L),
+    {
+      expect_warning(
+        expect_warning(
+          expect_message(
+            expect_message(
+              out_serial <- utils::capture.output(
+                res_mock_serial <- superposition(conc_mock, tau = 24)
+              ),
+              class = "pknca_message_superposition_mock"
+            ),
+            class = "pknca_message_superposition_mock"
+          ),
+          class = "pknca_warning_superposition_mock"
+        ),
+        class = "pknca_warning_superposition_mock"
+      )
+    }
+  )
+  expect_equal(out_serial, c("mocked output", "mocked output"))
+  expect_equal(res_mock_serial, res_mock)
+})
+
+test_that("superposition_unwrap_results reports unexpected worker failures", {
+  # Degenerate empty list
+  expect_equal(superposition_unwrap_results(list()), list())
+
+  # NULL element from a killed forked worker
+  err_null <- expect_error(
+    superposition_unwrap_results(list(NULL)),
+    class = "pknca_error_superposition_worker"
+  )
+  expect_null(err_null$parent)
+
+  # try-error with a classed condition attribute
+  worker_try_err <- try(
+    rlang::abort("worker crash", class = "pknca_error_superposition_mock"),
+    silent = TRUE
+  )
+  err_try <- expect_error(
+    superposition_unwrap_results(list(worker_try_err)),
+    class = "pknca_error_superposition_worker"
+  )
+  expect_s3_class(err_try$parent, "pknca_error_superposition_mock")
+
+  # try-error without a condition attribute
+  bare_try_err <- structure("Error: bare try-error", class = "try-error")
+  err_bare <- expect_error(
+    superposition_unwrap_results(list(bare_try_err)),
+    class = "pknca_error_superposition_worker"
+  )
+  expect_null(err_bare$parent)
+
+  # Forked mclapply worker failure propagates pknca_error_superposition_worker
+  if (.Platform$OS.type != "windows") {
+    conc_two <- PKNCAconc(
+      data.frame(ID = c(1, 1, 2, 2), conc = c(0, 1, 0, 1), time = c(0, 1, 0, 1)),
+      conc ~ time | ID
+    )
+    local_mocked_bindings(
+      superposition_run_worker = superposition_mock_worker_abort
+    )
+    err_fork <- withr::with_options(
+      list(mc.cores = 2L),
+      suppressWarnings(
+        expect_error(
+          superposition(conc_two, tau = 24),
+          class = "pknca_error_superposition_worker"
+        )
+      )
+    )
+    expect_s3_class(err_fork$parent, "pknca_error_superposition_mock")
+  }
+})
+
+test_that("every pkg:: namespace used in R/ is declared in DESCRIPTION", {
+  pkg_dir <- test_path("..", "..")
+  desc_path <- file.path(pkg_dir, "DESCRIPTION")
+  skip_if_not(
+    file.exists(desc_path) && dir.exists(file.path(pkg_dir, "R")),
+    "The package source is needed"
+  )
+  dcf <- read.dcf(desc_path)
+  imports <- description_field_packages(dcf, "Imports")
+  r_files <- list.files(
+    file.path(pkg_dir, "R"),
+    pattern = "\\.[Rr]$",
+    full.names = TRUE
+  )
+  used_pkgs <- sort(unique(unlist(lapply(r_files, FUN = r_file_namespace_packages))))
+  expect_true("parallel" %in% imports)
+  expect_true("parallel" %in% used_pkgs)
+  expect_equal(undeclared_namespace_packages(r_files, desc_path), character())
+
+  # Verify the helper flags undeclared namespaces while ignoring comments,
+  # strings, and declared packages.
+  sample_r <- withr::local_tempfile(fileext = ".R")
+  writeLines(
+    c(
+      "# commentpkg::ignored()",
+      "x <- 'stringpkg::ignored()'",
+      "y <- parallel::mclapply(list(), identity)",
+      "z <- fabricatedpkg::fun(otherfabricated:::internal())"
+    ),
+    con = sample_r
+  )
+  expect_equal(
+    r_file_namespace_packages(sample_r),
+    c("parallel", "fabricatedpkg", "otherfabricated")
+  )
+  expect_equal(
+    undeclared_namespace_packages(sample_r, desc_path),
+    c("fabricatedpkg", "otherfabricated")
+  )
+  expect_equal(
+    undeclared_namespace_packages(c(r_files, sample_r), desc_path),
+    c("fabricatedpkg", "otherfabricated")
+  )
+  expect_equal(
+    undeclared_namespace_packages(character(), desc_path),
+    character()
+  )
 })
 

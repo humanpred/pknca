@@ -2273,6 +2273,12 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `superposition()` on a `PKNCAconc` object now keeps the condition classes of
+  worker errors, warnings, and messages (the `Theoph` example now stops with
+  `pknca_error_superposition_blq` instead of a subscript error); an unexpected
+  worker failure stops with `pknca_error_superposition_worker`, and `parallel`
+  is now in `Imports`.
+
 * In `time_calc()`, a zero-length `time_obs` gives zero rows, empty or all-`NA`
   date-time events give `NA` rows without a warning from `min()`, and the help
   page names the returned columns.
