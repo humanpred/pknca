@@ -288,7 +288,7 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
         class = "pknca_error_units_pporresu_duplicated"
       )
     # PPSTRESU may be duplicated because some differing original units may
-    # converge (e.g. cmax.dn and vss)
+    # converge (e.g. f.obs and deg.fluc)
     # checkmate::assert_names() at entry and the pref/auto conversion builders
     # already restrict conversions to these three columns.
     # nocov start
