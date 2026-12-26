@@ -196,13 +196,13 @@ the dosing including dose amount and route.
   was chosen for the part alone, which changed it in two cases.  For AUCall,
   the line from Clast down to the first BLQ sample after it was integrated as
   log in part:  with 1 at time 5 and BLQ at 7, `[5, 6]` gave 0.721 instead of
-  0.75, and `[5, 6]` plus `[6, 7]` did not equal `[5, 7]`.  With
-  `conc.blq = "keep"`, a fall to a BLQ sample within the profile was taken as
-  after Tlast:  with 4 at time 1, BLQ at 2 and 6 at 3, `[1, 2]` gave 0 instead
-  of 2, while `[1, 3]` gave 5.  With `"lin-log"`, a part ending at or before the
-  interval's own Tmax is linear, as before, so an interval cut after a second
-  peak can still differ from the sum of its parts.  A linear AUMC, and an
-  interval AUMC (weighted by the time since the interval's start), do not add
+  0.75, and `[5, 6]` plus `[6, 7]` did not equal `[5, 7]` (@SAUMYARSH, #817).
+  With `conc.blq = "keep"`, a fall to a BLQ sample within the profile was taken
+  as after Tlast:  with 4 at time 1, BLQ at 2 and 6 at 3, `[1, 2]` gave 0
+  instead of 2, while `[1, 3]` gave 5.  With `"lin-log"`, a part ending at or
+  before the interval's own Tmax is linear, as before, so an interval cut after
+  a second peak can still differ from the sum of its parts.  A linear AUMC, and
+  an interval AUMC (weighted by the time since the interval's start), do not add
   up over parts in any case.
 
 * `pk.calc.time_above()` (the `time.above` parameter) cleans concentrations
@@ -1574,7 +1574,7 @@ analysis that relied on the generated intervals:
   two-formulation replicate design such as `TRT`/`RTR` or `TRTR`/`RTRT` is
   classified as `"full_replicate"` and `TRR`/`RTR`/`RRT` as
   `"partial_replicate"`, while a three-treatment crossover giving each
-  formulation once is not test-replicated.  Balaam's design
+  formulation once is not test-replicated (@SAUMYARSH, #823).  Balaam's design
   (`TR`/`RT`/`TT`/`RR`) is `"2x2x2"`, since its `RR` and `TT` subjects never
   cross over, and `RR`/`TT` is `"parallel"` with repeated measures.  The
   returned object adds `n_replicated_reference` and `n_replicated_test`
@@ -2334,6 +2334,20 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `pknca_units_table()` on a `PKNCAdata` object (via
+  `select_minimal_grouping_cols()`) no longer collides unit tuples or grouping
+  tuples containing underscores (such as `("a", "b_c")` and `("a_b", "c")`);
+  distinct unit strata keep their grouping columns instead of dropping them and
+  failing the units join.
+
+* Sparse date-time `PKNCAconc` objects whose subject column appears in the
+  formula (such as `conc ~ time | treatment + id` with `sparse = TRUE`) now
+  drop the subject from `pknca_datetime_ref_groups()`, matching the
+  `subject =` argument form.  Without dose times, serial-sacrifice profiles
+  with one sample per animal now take the group's earliest sample as their time
+  reference rather than each animal's own sample (which collapsed all relative
+  times to 0 and made `auclast` `NA`).
 
 * `deg.fluc` now uses `cav.iv.last` (the back-extrapolated C0 basis) for
   intervals holding a single IV bolus dose via `by_route$iv_bolus`, matching
