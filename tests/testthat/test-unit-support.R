@@ -346,6 +346,9 @@ test_that("mcg is accepted as an alias of ug", {
   expect_no_error(pknca_install_units())
   expect_equal(pknca_units_conversion_factor("mcg", "ug"), 1)
   expect_equal(pknca_units_conversion_factor("fraction", "1"), 1)
+  expect_equal(pknca_units_conversion_factor("unitless", "1"), 1)
+  expect_equal(pknca_units_conversion_factor("unitless", "%"), 100)
+  expect_equal(pknca_units_conversion_factor("%", "unitless"), 0.01)
 })
 
 test_that("pknca_units_table expected errors", {
@@ -964,10 +967,10 @@ test_that("every metabolite ratio is a ratio of masses or of amounts of substanc
   other <- !(mass$PPTESTCD %in% mr_params)
   before <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr")
   expect_equal(mass$PPORRESU[other], before$PPORRESU[other])
-  expect_equal(mass$PPORRESU[mass$PPTESTCD == "ratio.cmax"], "fraction")
-  # Units that are neither keep the ratio a fraction
+  expect_equal(mass$PPORRESU[mass$PPTESTCD == "ratio.cmax"], "unitless")
+  # Units that are neither keep the ratio unitless
   activity <- pknca_units_table(concu = "IU/mL", timeu = "hr")
-  expect_equal(activity$PPORRESU[activity$PPTESTCD == "mr.cmax"], "fraction")
+  expect_equal(activity$PPORRESU[activity$PPTESTCD == "mr.cmax"], "unitless")
 })
 
 test_that("a metabolite ratio's standardized units follow its base's", {
@@ -976,11 +979,25 @@ test_that("a metabolite ratio's standardized units follow its base's", {
   expect_equal(pref$PPORRESU[mask], "mol/mol")
   expect_equal(pref$PPSTRESU[mask], "mol/mol")
   expect_equal(pref$conversion_factor[mask], 1)
-  # A conversion of "fraction" itself is kept
-  percent <-
+  # A conversion of "fraction" leaves mr.* in g/g
+  frac_percent <-
     pknca_units_table(
       concu = "ng/mL", timeu = "hr",
       conversions = data.frame(PPORRESU = "fraction", PPSTRESU = "%")
+    )
+  mask_frac <- frac_percent$PPTESTCD == "mr.cmax"
+  expect_equal(frac_percent$PPORRESU[mask_frac], "g/g")
+  expect_equal(frac_percent$PPSTRESU[mask_frac], "g/g")
+  expect_equal(frac_percent$conversion_factor[mask_frac], 1)
+  # An explicit conversion of "unitless" itself is kept
+  percent <-
+    pknca_units_table(
+      concu = "ng/mL", timeu = "hr",
+      conversions = data.frame(
+        PPORRESU = "unitless",
+        PPSTRESU = "%",
+        conversion_factor = 100
+      )
     )
   mask <- percent$PPTESTCD == "mr.cmax"
   expect_equal(percent$PPORRESU[mask], "g/g")
@@ -1046,12 +1063,12 @@ test_that("a molar metabolite ratio comes from a units table per analyte (MW 325
     mr_units_row(d_res, "M1", "auclast")$PPSTRES / mr_units_row(d_res, "parent", "auclast")$PPSTRES,
     tolerance = 1e-12
   )
-  # A ratio is standardized from each side's conversion as well, and stays a
-  # fraction
+  # A ratio is standardized from each side's conversion as well, and stays
+  # unitless
   d_ratio <- mr_units_row(d_res, "M1", "ratio.cmax")
   expect_equal(d_ratio$PPORRES, 40 / 100)
   expect_equal(d_ratio$PPSTRES, 40 / 100 * 325.8 / 341.8, tolerance = 1e-12)
-  expect_equal(d_ratio$PPSTRESU, "fraction")
+  expect_equal(d_ratio$PPSTRESU, "unitless")
 })
 
 test_that("a metabolite ratio of a mass and an amount of substance is an error", {
@@ -1121,7 +1138,7 @@ test_that("a metabolite ratio between analytes in different mass units standardi
   expect_equal(d_mr$PPSTRES, d_mr$PPORRES * 1000)
   d_ratio <- d_res[d_res$analyte == "M1" & d_res$PPTESTCD == "ratio.cmax", ]
   expect_equal(d_ratio$PPORRESU, "(ug/mL)/(ng/mL)")
-  expect_equal(d_ratio$PPSTRESU, "fraction")
+  expect_equal(d_ratio$PPSTRESU, "unitless")
   expect_equal(d_ratio$PPSTRES, 400)
 })
 
@@ -1149,7 +1166,8 @@ pair_units_fresh <- function(...) {
 }
 
 test_that("secondary_pair_units() composes each kind of pair", {
-  base <- data.frame(PPORRESU = "fraction", PPTESTCD = "ratio.cmax", PPSTRESU = "%", conversion_factor = 100)
+  base <- data.frame(PPORRESU = "unitless", PPTESTCD = "ratio.cmax", PPSTRESU = "%", conversion_factor = 100)
+  base_f <- data.frame(PPORRESU = "fraction", PPTESTCD = "f.last", PPSTRESU = "%", conversion_factor = 100)
   base_mr <- data.frame(PPORRESU = "g/g", PPTESTCD = "mr.cmax", PPSTRESU = "g/g", conversion_factor = 1)
   # Units a side does not know keep the base row
   expect_equal(
@@ -1159,17 +1177,17 @@ test_that("secondary_pair_units() composes each kind of pair", {
   # The same units on both sides, with no standardized units
   expect_equal(
     pair_units_fresh(param = "ratio.cmax", base = base, u = c("ng/mL", "ng/mL"), s = c("ng/mL", "ng/mL"), side_factor = 1, is_mr = FALSE, has_std = FALSE),
-    data.frame(PPORRESU = "fraction", PPTESTCD = "ratio.cmax", PPSTRESU = NA_character_, conversion_factor = NA_real_)
+    data.frame(PPORRESU = "unitless", PPTESTCD = "ratio.cmax", PPSTRESU = NA_character_, conversion_factor = NA_real_)
   )
   # ... standardized into units that are not convertible:  their quotient
   expect_equal(
     pair_units_fresh(param = "ratio.cmax", base = base, u = c("ng/mL", "ng/mL"), s = c("IU/mL", "ng/mL"), side_factor = 2, is_mr = FALSE, has_std = TRUE),
-    data.frame(PPORRESU = "fraction", PPTESTCD = "ratio.cmax", PPSTRESU = "(IU/mL)/(ng/mL)", conversion_factor = 2)
+    data.frame(PPORRESU = "unitless", PPTESTCD = "ratio.cmax", PPSTRESU = "(IU/mL)/(ng/mL)", conversion_factor = 2)
   )
   # ... a ratio keeps its base's standardized units, with each side's conversion
   expect_equal(
     pair_units_fresh(param = "ratio.cmax", base = base, u = c("ng/mL", "ng/mL"), s = c("nmol/L", "nmol/L"), side_factor = 0.5, is_mr = FALSE, has_std = TRUE),
-    data.frame(PPORRESU = "fraction", PPTESTCD = "ratio.cmax", PPSTRESU = "%", conversion_factor = 50)
+    data.frame(PPORRESU = "unitless", PPTESTCD = "ratio.cmax", PPSTRESU = "%", conversion_factor = 50)
   )
   # ... a metabolite ratio is labelled from the sides
   expect_equal(
@@ -1179,7 +1197,11 @@ test_that("secondary_pair_units() composes each kind of pair", {
   # Different, convertible units
   expect_equal(
     pair_units_fresh(param = "ratio.cmax", base = base, u = c("ug/mL", "ng/mL"), s = c("ug/mL", "ng/mL"), side_factor = 1, is_mr = FALSE, has_std = FALSE),
-    data.frame(PPORRESU = "(ug/mL)/(ng/mL)", PPTESTCD = "ratio.cmax", PPSTRESU = "fraction", conversion_factor = 1000)
+    data.frame(PPORRESU = "(ug/mL)/(ng/mL)", PPTESTCD = "ratio.cmax", PPSTRESU = "unitless", conversion_factor = 1000)
+  )
+  expect_equal(
+    pair_units_fresh(param = "f.last", base = base_f, u = c("(hr*ng/mL)/ug", "(hr*ng/mL)/mg"), s = c("(hr*ng/mL)/ug", "(hr*ng/mL)/mg"), side_factor = 1, is_mr = FALSE, has_std = FALSE),
+    data.frame(PPORRESU = "((hr*ng/mL)/ug)/((hr*ng/mL)/mg)", PPTESTCD = "f.last", PPSTRESU = "fraction", conversion_factor = 1000)
   )
   expect_equal(
     pair_units_fresh(param = "mr.cmax", base = base_mr, u = c("ug/mL", "ng/mL"), s = c("ug/mL", "ng/mL"), side_factor = 1, is_mr = TRUE, has_std = FALSE),
@@ -1271,7 +1293,7 @@ test_that("a given units table matches group columns of any type", {
 })
 
 test_that("a conversion of a metabolite ratio's own units applies in a single table and a table per analyte", {
-  percent <- data.frame(PPORRESU = "fraction", PPSTRESU = "%", conversion_factor = 100)
+  percent <- data.frame(PPORRESU = "unitless", PPSTRESU = "%", conversion_factor = 100)
   single <- pknca_units_table(concu = "ng/mL", timeu = "hr", conversions = percent)
   per_analyte <- rbind(cbind(analyte = "parent", single), cbind(analyte = "M1", single))
   for (units in list(single, per_analyte)) {
@@ -1279,6 +1301,16 @@ test_that("a conversion of a metabolite ratio's own units applies in a single ta
     expect_equal(d_mr$PPORRESU, "g/g")
     expect_equal(d_mr$PPSTRESU, "%")
     expect_equal(d_mr$PPSTRES, d_mr$PPORRES * 100)
+  }
+  # Converting "fraction" to "%" leaves mr.auclast in g/g
+  frac_percent <- data.frame(PPORRESU = "fraction", PPSTRESU = "%")
+  single_frac <- pknca_units_table(concu = "ng/mL", timeu = "hr", conversions = frac_percent)
+  per_analyte_frac <- rbind(cbind(analyte = "parent", single_frac), cbind(analyte = "M1", single_frac))
+  for (units in list(single_frac, per_analyte_frac)) {
+    d_mr <- mr_units_results(units)
+    expect_equal(d_mr$PPORRESU, "g/g")
+    expect_equal(d_mr$PPSTRESU, "g/g")
+    expect_equal(d_mr$PPSTRES, d_mr$PPORRES)
   }
 })
 
@@ -1297,7 +1329,7 @@ test_that("missing units of a metabolite ratio follow allow_partial_missing_unit
   expect_false(is.na(d_mr$PPORRES))
 })
 
-test_that("a metabolite ratio of a unit that is neither a mass nor an amount of substance stays a fraction", {
+test_that("a metabolite ratio of a unit that is neither a mass nor an amount of substance stays unitless", {
   d_conc <- d_conc_mr_units
   d_conc$concu <- "IU/g"
   o_data <-
@@ -1306,7 +1338,7 @@ test_that("a metabolite ratio of a unit that is neither a mass nor an amount of 
       intervals = intervals_mr_units, group_ref = data.frame(analyte = "parent")
     )
   d_res <- as.data.frame(suppressMessages(pk.nca(o_data)))
-  expect_equal(d_res$PPORRESU[d_res$PPTESTCD == "mr.auclast" & d_res$analyte == "M1"], "fraction")
+  expect_equal(d_res$PPORRESU[d_res$PPTESTCD == "mr.auclast" & d_res$analyte == "M1"], "unitless")
   # Against a molar parent, a count per gram is not a mixed pair:  the units
   # are the quotient of the two
   d_conc$concu <- ifelse(d_conc$analyte == "parent", "nmol/L", "cpm/g")
@@ -1361,7 +1393,7 @@ test_that("a given table per group composes the units of a secondary parameter f
   expect_equal(d_auc$PPSTRES, d_auc$PPORRES / 60)
   # cmax is in the same units for both, so its ratio is unchanged
   d_cmax <- d_mr[d_mr$PPTESTCD == "ratio.cmax", ]
-  expect_equal(d_cmax$PPORRESU, "fraction")
+  expect_equal(d_cmax$PPORRESU, "unitless")
   expect_equal(d_cmax$PPSTRES, 40 / 100)
 })
 
@@ -1456,15 +1488,32 @@ test_that("the same conversions give the same units in one table and in a table 
   f_single <- f_layout_results(units_f)
   expect_equal(f_layout_results(units_per_group(units_f, "treatment", c("iv", "oral"))), f_single)
   # Ratios and metabolite ratios with the concentration converted to ug/mL and
-  # the ratios to percent
+  # unitless explicitly converted to percent
   units_ratio <-
     pknca_units_table(
       concu = "ng/mL", timeu = "hr",
-      conversions = data.frame(PPORRESU = c("ng/mL", "fraction"), PPSTRESU = c("ug/mL", "%"))
+      conversions = data.frame(
+        PPORRESU = c("ng/mL", "unitless"),
+        PPSTRESU = c("ug/mL", "%"),
+        conversion_factor = c(NA_real_, 100)
+      )
     )
   ratio_single <- ratio_layout_results(units_ratio)
   expect_equal(ratio_single$PPSTRESU, c("%", "%"))
   expect_equal(ratio_layout_results(units_per_group(units_ratio, "analyte", c("parent", "M1"))), ratio_single)
+  # Converting "fraction" to "%" leaves ratio.cmax unitless and mr.auclast in
+  # g/g in both layouts
+  units_ratio_frac <-
+    pknca_units_table(
+      concu = "ng/mL", timeu = "hr",
+      conversions = data.frame(PPORRESU = c("ng/mL", "fraction"), PPSTRESU = c("ug/mL", "%"))
+    )
+  ratio_frac_single <- ratio_layout_results(units_ratio_frac)
+  expect_equal(ratio_frac_single$PPSTRESU, c("unitless", "g/g"))
+  expect_equal(
+    ratio_layout_results(units_per_group(units_ratio_frac, "analyte", c("parent", "M1"))),
+    ratio_frac_single
+  )
 })
 
 test_that("a table without group columns composes only the results that name a reference", {
@@ -2915,4 +2964,247 @@ test_that("pknca_units_auto_conversions() detects per-kg doses accurately", {
     tbl <- pknca_units_table(concu = "ng/mL", doseu = doseu, timeu = "hr")
     expect_false("PPSTRESU" %in% names(tbl), info = doseu)
   }
+})
+
+test_that("converting fraction to % leaves ratio parameters untouched", {
+  skip_if_not_installed("units")
+  u <- pknca_units_table(
+    concu = "ng/mL",
+    doseu = "mg",
+    amountu = "mg",
+    timeu = "hr",
+    conversions = data.frame(PPORRESU = "fraction", PPSTRESU = "%")
+  )
+  for (param in c("span.ratio", "ptr", "ratio.cmax", "ratio.auclast")) {
+    row <- u[u$PPTESTCD == param, ]
+    expect_identical(row$PPORRESU, "unitless", info = param)
+    expect_identical(row$PPSTRESU, "unitless", info = param)
+    expect_equal(row$conversion_factor, 1, info = param)
+  }
+  for (param in c("mr.cmax", "mr.auclast")) {
+    row <- u[u$PPTESTCD == param, ]
+    expect_identical(row$PPORRESU, "g/g", info = param)
+    expect_identical(row$PPSTRESU, "g/g", info = param)
+    expect_equal(row$conversion_factor, 1, info = param)
+  }
+  for (param in c("f.last", "f.all", "f.inf.obs", "f.inf.pred")) {
+    row <- u[u$PPTESTCD == param, ]
+    expect_identical(row$PPORRESU, "fraction", info = param)
+    expect_identical(row$PPSTRESU, "%", info = param)
+    expect_equal(row$conversion_factor, 100, info = param)
+  }
+  # fe has unit_type = "amount_dose" (PPORRESU = "mg/mg"); automatic conversion
+  # yields "fraction" (factor 1) and an explicit "mg/mg" -> "%" conversion
+  # yields "%" (factor 100) without touching ratio parameters
+  row_fe <- u[u$PPTESTCD == "fe", ]
+  expect_identical(row_fe$PPORRESU, "mg/mg")
+  expect_identical(row_fe$PPSTRESU, "fraction")
+  expect_equal(row_fe$conversion_factor, 1)
+
+  u_fe_pct <- pknca_units_table(
+    concu = "ng/mL",
+    doseu = "mg",
+    amountu = "mg",
+    timeu = "hr",
+    conversions = data.frame(PPORRESU = "mg/mg", PPSTRESU = "%")
+  )
+  expect_identical(u_fe_pct$PPSTRESU[u_fe_pct$PPTESTCD == "fe"], "%")
+  expect_equal(u_fe_pct$conversion_factor[u_fe_pct$PPTESTCD == "fe"], 100)
+  expect_identical(
+    u_fe_pct$PPSTRESU[u_fe_pct$PPTESTCD == "span.ratio"],
+    "unitless"
+  )
+  expect_equal(u_fe_pct$conversion_factor[u_fe_pct$PPTESTCD == "span.ratio"], 1)
+  expect_identical(u_fe_pct$PPSTRESU[u_fe_pct$PPTESTCD == "ptr"], "unitless")
+  expect_equal(u_fe_pct$conversion_factor[u_fe_pct$PPTESTCD == "ptr"], 1)
+
+  # Same with auto_convert = FALSE
+  u_no_auto <- pknca_units_table(
+    concu = "ng/mL",
+    doseu = "mg",
+    amountu = "mg",
+    timeu = "hr",
+    conversions = data.frame(PPORRESU = "fraction", PPSTRESU = "%"),
+    auto_convert = FALSE
+  )
+  expect_identical(
+    u_no_auto$PPSTRESU[u_no_auto$PPTESTCD == "span.ratio"],
+    "unitless"
+  )
+  expect_equal(
+    u_no_auto$conversion_factor[u_no_auto$PPTESTCD == "span.ratio"],
+    1
+  )
+  expect_identical(u_no_auto$PPSTRESU[u_no_auto$PPTESTCD == "ptr"], "unitless")
+  expect_equal(u_no_auto$conversion_factor[u_no_auto$PPTESTCD == "ptr"], 1)
+  expect_identical(u_no_auto$PPSTRESU[u_no_auto$PPTESTCD == "f.last"], "%")
+  expect_equal(u_no_auto$conversion_factor[u_no_auto$PPTESTCD == "f.last"], 100)
+  expect_identical(u_no_auto$PPORRESU[u_no_auto$PPTESTCD == "fe"], "mg/mg")
+  expect_identical(u_no_auto$PPSTRESU[u_no_auto$PPTESTCD == "fe"], "mg/mg")
+  expect_equal(u_no_auto$conversion_factor[u_no_auto$PPTESTCD == "fe"], 1)
+
+  # Default (no conversions) units table assigns unitless to ratios and
+  # fraction to bioavailability while leaving other parameter types as expected
+  u_default <- pknca_units_table(
+    concu = "ng/mL",
+    doseu = "mg",
+    amountu = "mg",
+    timeu = "hr"
+  )
+  expect_identical(
+    u_default$PPORRESU[u_default$PPTESTCD == "span.ratio"],
+    "unitless"
+  )
+  expect_identical(
+    u_default$PPSTRESU[u_default$PPTESTCD == "span.ratio"],
+    "unitless"
+  )
+  expect_equal(
+    u_default$conversion_factor[u_default$PPTESTCD == "span.ratio"],
+    1
+  )
+  expect_identical(u_default$PPORRESU[u_default$PPTESTCD == "ptr"], "unitless")
+  expect_identical(u_default$PPSTRESU[u_default$PPTESTCD == "ptr"], "unitless")
+  expect_equal(u_default$conversion_factor[u_default$PPTESTCD == "ptr"], 1)
+  expect_identical(
+    u_default$PPORRESU[u_default$PPTESTCD == "ratio.cmax"],
+    "unitless"
+  )
+  expect_identical(
+    u_default$PPORRESU[u_default$PPTESTCD == "mr.cmax"],
+    "g/g"
+  )
+  expect_identical(
+    u_default$PPORRESU[u_default$PPTESTCD == "f.last"],
+    "fraction"
+  )
+  expect_identical(u_default$PPORRESU[u_default$PPTESTCD == "fe"], "mg/mg")
+  expect_identical(u_default$PPSTRESU[u_default$PPTESTCD == "fe"], "fraction")
+  expect_identical(u_default$PPORRESU[u_default$PPTESTCD == "cmax"], "ng/mL")
+  expect_identical(u_default$PPSTRESU[u_default$PPTESTCD == "vz.obs"], "L")
+  expect_identical(u_default$PPSTRESU[u_default$PPTESTCD == "cl.obs"], "L/hr")
+  expect_identical(u_default$PPORRESU[u_default$PPTESTCD == "swing"], "%")
+  expect_identical(u_default$PPORRESU[u_default$PPTESTCD == "deg.fluc"], "%")
+
+  # Degenerate call with no units supplied
+  u_empty <- pknca_units_table()
+  expect_identical(
+    u_empty$PPORRESU[u_empty$PPTESTCD == "span.ratio"],
+    "unitless"
+  )
+  expect_identical(u_empty$PPORRESU[u_empty$PPTESTCD == "ptr"], "unitless")
+  expect_identical(
+    u_empty$PPORRESU[u_empty$PPTESTCD == "ratio.cmax"],
+    "unitless"
+  )
+  expect_identical(
+    u_empty$PPORRESU[u_empty$PPTESTCD == "mr.cmax"],
+    "unitless"
+  )
+  expect_identical(u_empty$PPORRESU[u_empty$PPTESTCD == "f.last"], "fraction")
+})
+
+test_that("converting unitless to % without conversion_factor converts ratios and unitless parameters", {
+  skip_if_not_installed("units")
+  # Activity concentration units give mr.* no mass/molar basis, so mr.* stays
+  # unitless and converts alongside the other unitless parameters
+  u_activity <- pknca_units_table(
+    concu = "IU/mL",
+    doseu = "mg",
+    amountu = "mg",
+    timeu = "hr",
+    conversions = data.frame(PPORRESU = "unitless", PPSTRESU = "%")
+  )
+  unitless_targets <- c(
+    "span.ratio", "ptr", "ratio.cmax", "mr.cmax", "mr.auclast", "r.squared"
+  )
+  for (param in unitless_targets) {
+    row <- u_activity[u_activity$PPTESTCD == param, ]
+    expect_identical(row$PPORRESU, "unitless", info = param)
+    expect_identical(row$PPSTRESU, "%", info = param)
+    expect_equal(row$conversion_factor, 100, info = param)
+  }
+  expect_identical(u_activity$PPSTRESU[u_activity$PPTESTCD == "f.last"], "fraction")
+  expect_equal(u_activity$conversion_factor[u_activity$PPTESTCD == "f.last"], 1)
+  expect_identical(u_activity$PPSTRESU[u_activity$PPTESTCD == "fe"], "fraction")
+  expect_equal(u_activity$conversion_factor[u_activity$PPTESTCD == "fe"], 1)
+
+  # Mass concentration units give mr.* PPORRESU = "g/g" and still apply the
+  # unitless -> % conversion to mr.* as well as the other unitless parameters
+  u_mass <- pknca_units_table(
+    concu = "ng/mL",
+    doseu = "mg",
+    amountu = "mg",
+    timeu = "hr",
+    conversions = data.frame(PPORRESU = "unitless", PPSTRESU = "%")
+  )
+  for (param in c("span.ratio", "ptr", "ratio.cmax", "r.squared")) {
+    row <- u_mass[u_mass$PPTESTCD == param, ]
+    expect_identical(row$PPORRESU, "unitless", info = param)
+    expect_identical(row$PPSTRESU, "%", info = param)
+    expect_equal(row$conversion_factor, 100, info = param)
+  }
+  row_mr <- u_mass[u_mass$PPTESTCD == "mr.cmax", ]
+  expect_identical(row_mr$PPORRESU, "g/g")
+  expect_identical(row_mr$PPSTRESU, "%")
+  expect_equal(row_mr$conversion_factor, 100)
+  expect_identical(u_mass$PPSTRESU[u_mass$PPTESTCD == "f.last"], "fraction")
+  expect_equal(u_mass$conversion_factor[u_mass$PPTESTCD == "f.last"], 1)
+  expect_identical(u_mass$PPSTRESU[u_mass$PPTESTCD == "fe"], "fraction")
+  expect_equal(u_mass$conversion_factor[u_mass$PPTESTCD == "fe"], 1)
+
+  # Degenerate call with no base units supplied
+  u_no_base <- pknca_units_table(
+    conversions = data.frame(PPORRESU = "unitless", PPSTRESU = "%")
+  )
+  for (param in unitless_targets) {
+    row <- u_no_base[u_no_base$PPTESTCD == param, ]
+    expect_identical(row$PPORRESU, "unitless", info = param)
+    expect_identical(row$PPSTRESU, "%", info = param)
+    expect_equal(row$conversion_factor, 100, info = param)
+  }
+  expect_identical(u_no_base$PPSTRESU[u_no_base$PPTESTCD == "f.last"], "fraction")
+  expect_equal(u_no_base$conversion_factor[u_no_base$PPTESTCD == "f.last"], 1)
+
+  # Secondary ratio across different mass units with unitless -> % (no factor)
+  units_diff <- rbind(
+    cbind(
+      analyte = "parent",
+      pknca_units_table(
+        concu = "ng/mL", timeu = "hr",
+        conversions = data.frame(PPORRESU = "unitless", PPSTRESU = "%")
+      )
+    ),
+    cbind(
+      analyte = "M1",
+      pknca_units_table(
+        concu = "ug/mL", timeu = "hr",
+        conversions = data.frame(PPORRESU = "unitless", PPSTRESU = "%")
+      )
+    )
+  )
+  d_ratio <- mr_units_results(units_diff, "ratio.cmax")
+  expect_identical(d_ratio$PPORRESU, "(ug/mL)/(ng/mL)")
+  expect_identical(d_ratio$PPSTRESU, "%")
+  expect_equal(d_ratio$PPSTRES, 40000)
+})
+
+test_that("only bioavailability parameters are registered with unit_type fraction", {
+  allowed_fraction <- c(
+    "f.last", "f.all", "f.int.last", "f.int.all",
+    "f.inf.obs", "f.inf.pred", "f.int.inf.obs", "f.int.inf.pred",
+    "f.obs", "f.pred", "f.int.obs", "f.int.pred"
+  )
+  fraction_params <- pknca_find_units_param("fraction")
+  expect_setequal(fraction_params, allowed_fraction)
+
+  unitless_params <- pknca_find_units_param("unitless")
+  expect_true(all(c("span.ratio", "ptr") %in% unitless_params))
+  ratio_params <- grep("^ratio\\.", names(get.interval.cols()), value = TRUE)
+  mr_params <- grep("^mr\\.", names(get.interval.cols()), value = TRUE)
+  expect_true(length(ratio_params) > 0L)
+  expect_true(length(mr_params) > 0L)
+  expect_true(all(ratio_params %in% unitless_params))
+  expect_true(all(mr_params %in% unitless_params))
+  expect_identical(get.interval.cols()[["fe"]]$unit_type, "amount_dose")
 })

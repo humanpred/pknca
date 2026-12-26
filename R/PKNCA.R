@@ -50,18 +50,20 @@ utils::globalVariables(".")
 
 #' Add the units that PKNCA accepts beyond those of udunits
 #'
-#' Adds `"fraction"` (a dimensionless unit, for fraction excreted) and `"mcg"`
-#' (an alias of `"ug"`, the spelling clinical data commonly use) to the
-#' `units` package.  `units::install_unit()` changes the udunits database of the
-#' R session, so these units are also available to every other package that uses
-#' `units` once PKNCA is loaded.  Installing a unit again with the same
-#' definition does nothing, and `"mcg"` is not installed when udunits already
-#' defines it.
+#' Adds `"fraction"` (a dimensionless unit, for fraction excreted and
+#' bioavailability), `"unitless"` (a dimensionless unit, for ratios and other
+#' unitless parameters), and `"mcg"` (an alias of `"ug"`, the spelling clinical
+#' data commonly use) to the `units` package.  `units::install_unit()` changes
+#' the udunits database of the R session, so these units are also available to
+#' every other package that uses `units` once PKNCA is loaded.  Installing a
+#' unit again with the same definition does nothing, and `"mcg"` is not
+#' installed when udunits already defines it.
 #'
 #' @returns `NULL`, invisibly
 #' @keywords Internal
 pknca_install_units <- function() {
   units::install_unit(symbol = "fraction", def = "1")
+  units::install_unit(symbol = "unitless", def = "1")
   if (!units::ud_are_convertible("mcg", "ug")) {
     units::install_unit(symbol = "mcg", def = "ug")
   }

@@ -580,13 +580,13 @@ test_that("pknca_units_table() composes secondary units from both sides", {
     units_tbl$PPTESTCD %in% "ratio.cmax" &
     units_tbl$PCSPEC %in% "urine" & units_tbl$PCSPEC_ref %in% "plasma"
   expect_equal(units_tbl$PPORRESU[mask_ratio_pair], "(mg/L)/(ng/mL)")
-  expect_equal(units_tbl$PPSTRESU[mask_ratio_pair], "fraction")
+  expect_equal(units_tbl$PPSTRESU[mask_ratio_pair], "unitless")
   expect_equal(units_tbl$conversion_factor[mask_ratio_pair], 1000)
-  # A ratio of a group against itself is the fraction it has always been
+  # A ratio of a group against itself is unitless
   mask_ratio_same <-
     units_tbl$PPTESTCD %in% "ratio.cmax" &
     units_tbl$PCSPEC %in% "urine" & units_tbl$PCSPEC_ref %in% "urine"
-  expect_equal(units_tbl$PPORRESU[mask_ratio_same], "fraction")
+  expect_equal(units_tbl$PPORRESU[mask_ratio_same], "unitless")
   expect_equal(units_tbl$conversion_factor[mask_ratio_same], 1)
 })
 
@@ -626,7 +626,7 @@ test_that("a convertible ratio is reported raw and standardized to a fraction", 
   expect_equal(d_ratio$Analyte_ref, "parent")
   # One ng/mL is 0.001 mg/L, so the true ratio is 2000*0.001
   expect_equal(pknca_unit_reconcile_factor("ng/mL", "mg/L"), 0.001)
-  expect_equal(d_ratio$PPSTRESU, "fraction")
+  expect_equal(d_ratio$PPSTRESU, "unitless")
   expect_equal(d_ratio$PPSTRES, 2)
 })
 

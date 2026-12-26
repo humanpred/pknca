@@ -77,8 +77,10 @@
 #'   parameter calculated without a reference -- hold `NA` in the `_ref`
 #'   columns, and results carrying no reference group join to them.  A quotient
 #'   whose two sides are convertible into one another is dimensionless, and such
-#'   a row also gets "PPSTRESU" of "fraction" with the "conversion_factor" that
-#'   turns the raw quotient into that number.
+#'   a row also gets "PPSTRESU" of "fraction" (for bioavailability `f.*`) or
+#'   "unitless" (for `ratio.*`, and for `mr.*` when the units are neither mass
+#'   nor molar) with the "conversion_factor" that turns the raw quotient into
+#'   that number.
 #'
 #'   With one set of units for every group there is no reference side to name
 #'   and no `_ref` column is added.
@@ -111,7 +113,7 @@
 #'   mass such as `"ng/mL"` or `"hr*ng/mL"`, or an amount of substance such as
 #'   `"nmol/L"` or `"nM"`.  Any other unit (an activity or a count such as
 #'   `"IU/mL"` or `"cpm/g"`, an equivalent such as `"ng eq/mL"`, or a unit
-#'   written in capitals) leaves the ratio a `"fraction"`.  When the units of
+#'   written in capitals) leaves the ratio `"unitless"`.  When the units of
 #'   one analyte are a mass and of the other an amount of substance, the ratio
 #'   is an error (`pknca_error_mr_units_mixed`), and so is one whose two
 #'   analytes a given table does not both describe
@@ -620,7 +622,8 @@ secondary_unit_side <- function(unit_table, formals_used, args, unit_column) {
 # row describing the pair of groups it actually came from.
 #
 # A quotient of two convertible sides is dimensionless, and that row also gets
-# `PPSTRESU` of "fraction" with the factor that turns the raw quotient into it.
+# `PPSTRESU` of "fraction" (for bioavailability) or "unitless" (for ratios)
+# with the factor that turns the raw quotient into it.
 # A quotient of two sides that are not convertible (an `mg` dose against a
 # `mg/kg` dose) is reported in the composite units, which is the honest answer.
 #
@@ -790,6 +793,13 @@ secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std,
       )
     )
   }
+  param_spec <- get.interval.cols()[[param]]
+  dimless_unit <-
+    if (identical(param_spec$unit_type, "unitless")) {
+      "unitless"
+    } else {
+      "fraction"
+    }
   label <- label_std <- NA_character_
   if (is_mr) {
     label <- pknca_units_amount_ratio(u[1], u[2])
@@ -802,13 +812,18 @@ secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std,
     ret_orig <- pknca_units_quotient(u[1], u[2])
   }
   if (!has_std) {
-    ret_std <- if (identical(u[1], u[2]) || is.na(std_factor)) NA_character_ else "fraction"
+    ret_std <-
+      if (identical(u[1], u[2]) || is.na(std_factor)) {
+        NA_character_
+      } else {
+        dimless_unit
+      }
     ret_factor <- if (is.na(ret_std)) NA_real_ else std_factor
   } else if (is.na(std_factor)) {
     ret_std <- pknca_units_quotient(s[1], s[2])
     ret_factor <- side_factor
   } else {
-    ret_std <- if (is.na(label_std)) "fraction" else label_std
+    ret_std <- if (is.na(label_std)) dimless_unit else label_std
     ret_factor <- std_factor
   }
   if (!has_std && !is.na(label_std) && !is.na(ret_std)) {
@@ -821,8 +836,10 @@ secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std,
     !identical(base$PPSTRESU, base$PPORRESU) &&
     !(base$PPSTRESU %in% c(ret_std, "g/g", "mol/mol"))
   if (own_conversion) {
+    same_dimless <-
+      identical(u[1], u[2]) && ret_std %in% c(dimless_unit, label_std)
     to_own <-
-      if (identical(ret_std, base$PPORRESU) || (identical(u[1], u[2]) && ret_std %in% c("fraction", label_std))) {
+      if (identical(ret_std, base$PPORRESU) || same_dimless) {
         base$conversion_factor
       } else {
         pknca_unit_reconcile_factor_cached(factor_cache, from = ret_std, to = base$PPSTRESU)
@@ -1050,9 +1067,9 @@ units_rows_mr <- function(units) {
 
 # A metabolite ratio (`mr.<base>`) within one unit set divides two values in
 # the same units, so it is a ratio of masses ("g/g") or of amounts of substance
-# ("mol/mol"), as its base's units say, rather than a "fraction".  Its
+# ("mol/mol"), as its base's units say, rather than "unitless".  Its
 # standardized units follow its base's standardized units in the same way,
-# unless a conversion of "fraction" itself was asked for.  A base whose kind
+# unless a conversion of "unitless" itself was asked for.  A base whose kind
 # of amount is unknown leaves the row as it is.
 pknca_units_table_mr <- function(units) {
   mr_params <- unique(units$PPTESTCD[units_rows_mr(units)])
@@ -1069,7 +1086,7 @@ pknca_units_table_mr <- function(units) {
       next
     }
     units$PPORRESU[mask] <- label
-    if (has_std && units$PPSTRESU[mask] %in% "fraction") {
+    if (has_std && units$PPSTRESU[mask] %in% "unitless") {
       label_std <- pknca_units_amount_ratio(units$PPSTRESU[mask_base], units$PPSTRESU[mask_base])
       units$PPSTRESU[mask] <- if (is.na(label_std)) label else label_std
     }

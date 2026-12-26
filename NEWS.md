@@ -8,6 +8,22 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `span.ratio`, `ptr`, and the ratio parameter families (`ratio.*` and `mr.*`)
+  now use `unit_type = "unitless"` rather than `"fraction"`, because they are
+  ratios of two quantities rather than fractions of a whole.  In
+  `pknca_units_table()`, their default unit label (`PPORRESU`, and `PPSTRESU`
+  when two convertible sides of a `ratio.*` are reconciled) is `"unitless"`
+  instead of `"fraction"` (`mr.*` still uses `"g/g"` or `"mol/mol"` when the
+  base units identify a mass or amount of substance, and `"unitless"`
+  otherwise).  A user conversion from `"fraction"` to `"%"` now leaves these
+  ratio parameters unchanged while continuing to convert bioavailability
+  (`f.*`, which stays `unit_type = "fraction"`).  Converting ratios to `"%"`
+  now uses `PPORRESU = "unitless"` (defined as `"1"` in `units`, like
+  `"fraction"`), which also converts the other unitless parameters (such as
+  `r.squared`).  Fraction excreted (`fe`) keeps `unit_type = "amount_dose"` and
+  converts automatically to `"fraction"` when amount and dose units are
+  convertible.
+
 * Multiple-dose MRT and Vss (`mrt.md.inf.obs`, `mrt.md.inf.pred`,
   `mrt.ivmd.inf.obs`, `mrt.ivmd.inf.pred`, `vss.md.inf.obs`,
   `vss.md.inf.pred`, `vss.ivmd.inf.obs`, `vss.ivmd.inf.pred`, and their
@@ -1006,18 +1022,17 @@ analysis that relied on the generated intervals:
   and that ratio times 325.8/341.8 in `PPSTRES` (`"mol/mol"`); see
   `vignette("v09-secondary-parameters")`.
   - A metabolite ratio (`mr.*`) is in `"g/g"` between two masses and `"mol/mol"`
-    between two amounts of substance, where it was "fraction".  The kind of
+    between two amounts of substance.  The kind of
     amount is read from what the unit measures, its numerator:  a mass
     (`"ng/mL"`, `"hr*ng/mL"`, `"ug/g"`, `"mg"`) or an amount of substance
     (`"nmol/L"`, `"nM"`, `"mmol/g"`).  Anything else, such as an activity or a
     count (`"IU/mL"`, `"cpm/g"`), an equivalent (`"ng eq/mL"`), or a unit
-    PKNCA does not recognize (`"NG/ML"`), keeps "fraction" and is never an
+    PKNCA does not recognize (`"NG/ML"`), keeps `"unitless"` and is never an
     error.  Between
     analytes in different units its `PPORRESU` stays the quotient of the two
-    (such as `"(ug/mL)/(ng/mL)"`), and its `PPSTRESU` is `"g/g"` or `"mol/mol"`
-    where it was "fraction".  A conversion of "fraction" given to
-    `pknca_units_table()` (to "%", for example) still applies to it, in a
-    single table and in a table per analyte.  In the
+    (such as `"(ug/mL)/(ng/mL)"`), and its `PPSTRESU` is `"g/g"` or `"mol/mol"`.
+    A conversion on the parameter's own row (such as `"unitless"` to `"%"`)
+    still applies to it, in a single table and in a table per analyte.  In the
     tables `PKNCAdata()` builds, these are the only units that change, no
     conversion factor changes, and the rows of a metabolite ratio between an
     analyte in mass units and one in molar units are left out (see below).
@@ -1028,7 +1043,7 @@ analysis that relied on the generated intervals:
     (`f.*`), or renal clearance (`clr.*`) linked between groups whose
     conversions differ is standardized with each side's conversion:  in the
     example above, `ratio.cmax` is the ratio of the molar concentrations, still
-    in "fraction".  A conversion on the parameter's own row of such a table
+    in `"unitless"`.  A conversion on the parameter's own row of such a table
     (a renal clearance to "L/hr") is applied to the composed units.  Group
     columns of any type (integer, double, factor, or character) are matched.
     Before, such a result took the units row of its own group alone, so two
@@ -1046,8 +1061,8 @@ analysis that relied on the generated intervals:
       `"((min*ng/mL)/mg)/((hr*ng/mL)/mg)"`, and `PPSTRES` is 0.00624 where it
       was not given (`PPORRES` is 0.3744 in both).
     - `ratio.auclast` and `mr.auclast` between two analytes with time in hours
-      and minutes:  `PPORRESU` "fraction" becomes `"(min*ng/mL)/(hr*ng/mL)"` and
-      `PPSTRES` 0.4 becomes 0.00667.
+      and minutes:  `PPORRESU` becomes `"(min*ng/mL)/(hr*ng/mL)"` (from
+      `"unitless"` / `"g/g"`) and `PPSTRES` 0.4 becomes 0.00667.
     - `clr.last` with the amount excreted converted from `mg` to `ug` in both
       rows of a table per sample type, or in one table without group columns:
       `PPSTRES` 2.430556 `"mg/(hr*ng/mL)"` becomes 2430.556 `"ug/(hr*ng/mL)"`.
@@ -1065,13 +1080,15 @@ analysis that relied on the generated intervals:
     - `clr.last` with the urine in `ug/L` and the plasma in `ng/mL`:  `PPORRESU`
       `"mg/(hr*ug/L)"` becomes `"mg/(hr*ng/mL)"`, since the AUC is the plasma's.
     - `ratio.cmax` with the metabolite in `ug/mL`, the parent in `ng/mL`, and
-      "fraction" converted to "%":  `PPSTRES` 40 becomes 40000 (and
+      "unitless" converted to "%":  `PPSTRES` 40 becomes 40000 (and
       `ratio.auclast` 46.37931 becomes 46379.31).
     - `f.last` with the oral dose in `ug` and the IV dose in `mg`:  `PPSTRES` is
       170.398 where it was not given (`PPORRES` 0.1704).
-    - In these cases `f.*` and `ratio.*` now have `PPSTRES` and `PPSTRESU`,
-      and their `PPORRESU` is the quotient of the two groups' units, where
-      the development version gave "fraction" alone.
+    - In these cases `f.*` and `ratio.*` now have `PPSTRES` and `PPSTRESU`
+      (`"fraction"` for `f.*`, `"unitless"` for `ratio.*` and for `mr.*`
+      without a mass or molar basis), and their `PPORRESU` is the quotient of
+      the two groups' units, rather than `"fraction"` (for `f.*`) or
+      `"unitless"` (for `ratio.*`) alone.
   - A units table per analyte that converts only the concentration (not the
     AUC) gives a molar `mr.cmax` and a mass `mr.auclast`:  each metabolite
     ratio is in the units the table gives its parameter.
@@ -1673,7 +1690,8 @@ analysis that relied on the generated intervals:
   reference from.  No value is ever converted or made `NA` for unit reasons:
   where the two sides of a quotient are convertible (a `ratio.*` of two analytes
   reported in `ng/mL` and `mg/L`) the raw quotient is standardized to a
-  `PPSTRESU` of `"fraction"` through `PPSTRES`, and where they are not (a
+  `PPSTRESU` of `"unitless"` (or `"fraction"` for bioavailability `f.*`) through
+  `PPSTRES`, and where they are not (a
   bioavailability between an `mg` dose and a `mg/kg` dose) the composite units
   stand and say so.  A per-group analysis with such a quotient therefore gains
   `PPSTRES` and `PPSTRESU` result columns, which equal `PPORRES` and `PPORRESU`
