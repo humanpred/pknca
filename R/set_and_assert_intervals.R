@@ -227,7 +227,7 @@ assert_intervals <- function(intervals, data) {
 # The column names the `impute` setting of a PKNCAdata object can make the
 # imputation column:  the setting itself when it is a name, else none.
 impute_column_names <- function(impute) {
-  if (is.null(impute) || length(impute) != 1 || is.na(impute)) {
+  if (length(impute) != 1 || is_impute_empty(impute)) {
     character(0)
   } else {
     as.character(impute)

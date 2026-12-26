@@ -9,18 +9,18 @@ assert_impute_method(impute, intervals = data.frame())
 \arguments{
 \item{impute}{The imputation specification (a character scalar or \code{NA})}
 
-\item{intervals}{The intervals data.frame (if the specification may name one
-of its columns)}
+\item{intervals}{The intervals data.frame (if the specification may name or
+fall back from one of its columns)}
 }
 \value{
-The resolved imputation strings (one per interval when read from a
-column), invisibly, or an error
+The resolved imputation strings (one per row of \code{intervals}, or a
+scalar when \code{intervals} is omitted), invisibly, or an error
 }
 \description{
 The specification is resolved the way \code{\link[=PKNCAdata]{PKNCAdata()}} and \code{\link[=pk.nca]{pk.nca()}} resolve
-it:  the name of a column in \code{intervals}, \code{NA} to use the \code{"impute"} column
-of \code{intervals} when there is one, or otherwise a string of imputation
-methods.  Every method named must exist.
+it (see \code{\link[=get_impute_method]{get_impute_method()}}):  per interval row, from the imputation
+column in \code{intervals} when non-empty (\code{NA} and \code{""} fall back), then from a
+method-string \code{impute} argument.  Every method named must exist.
 }
 \examples{
 assert_impute_method("start_predose,start_conc0")

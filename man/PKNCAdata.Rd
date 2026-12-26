@@ -44,13 +44,19 @@ if \code{data.conc} is a \code{PKNCAconc} object.}
 This must be given if \code{data.dose} is a data.frame, and it must not be given
 if \code{data.dose} is a \code{PKNCAdose} object.}
 
-\item{impute}{Methods for imputation.  \code{NA} (or \code{NULL}) to search for the
-column named "impute" in the intervals or no imputation if that column does
-not exist, a comma-or space-separated list of names (\code{""} for no
-imputation), or the name of a column in
-the \code{intervals} data.frame (any column name works, not only \code{"impute"}, and
-the column must be character).  \code{\link[=get_impute_method]{get_impute_method()}} gives the exact rule.
-See \code{vignette("v08-data-imputation", package="PKNCA")} for more details.}
+\item{impute}{Methods for imputation.  Per interval row, PKNCA reads the
+imputation column of \code{intervals} first (the column named by \code{impute} when
+\code{impute} matches a column name in \code{intervals}, otherwise the \code{"impute"}
+column when present), and falls back to the \code{impute} argument when the
+column is absent or a row's value is \code{NA} or \code{""}.  An \code{NA}, \code{NULL}, or
+\code{""} argument falls back to the intervals column, and if both fall
+through, no imputation is performed.  When \code{intervals} is omitted and
+generated automatically, \code{NA}, \code{NULL}, or \code{""} writes the builder's
+context-specific default into the \code{impute} column, whereas a method
+string leaves the generated intervals without a column default so the
+argument applies to every generated interval.  \code{\link[=get_impute_method]{get_impute_method()}}
+gives the exact rule.  See
+\code{vignette("v08-data-imputation", package = "PKNCA")} for more details.}
 
 \item{intervals}{A data frame with the AUC interval specifications as defined
 in \code{\link[=check.interval.specification]{check.interval.specification()}}.  If missing, this will be

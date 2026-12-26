@@ -266,7 +266,7 @@ assert_interval_edit_dots <- function(fun, ...) {
 interval_edit_impute <- function(intervals, target_impute, after, target_params,
                                  target_groups, add, impute_col = "impute") {
   checkmate::assert_character(target_impute, len = 1)
-  if (is.na(target_impute) || target_impute %in% "") {
+  if (is_impute_empty(target_impute)) {
     rlang::warn(
       "No impute method specified.  No changes made.",
       class = "pknca_warning_interval_impute_none_specified"
@@ -348,14 +348,17 @@ interval_impute_column <- function(data) {
   if (is.null(ret)) "impute" else ret
 }
 
-# Move a PKNCAdata object's whole-dataset imputation into an intervals column so
-# that per-parameter or per-group edits can apply to it.  A setting that names a
-# column already is that column, so there is nothing to move.
+# Move a PKNCAdata object's fallback method-string imputation into the
+# intervals column (filling any empty rows via get_impute_method()) so that
+# per-parameter or per-group edits see every row's effective imputation.  A
+# setting that is empty or names a column in the intervals is left alone.
 interval_hoist_impute <- function(data) {
-  if (!interval_impute_column(data) %in% names(data$intervals) &&
-      !is.null(data$impute) &&
-      !all(is.na(data$impute))) {
-    data$intervals$impute <- data$impute
+  impute_setting <- if (is.null(data$impute)) NA_character_ else data$impute
+  if (!is_impute_empty(impute_setting) &&
+      !(impute_setting %in% names(data$intervals))) {
+    impute_col <- interval_impute_column(data)
+    data$intervals[[impute_col]] <-
+      get_impute_method(intervals = data$intervals, impute = impute_setting)
     data$impute <- NA_character_
   }
   data
@@ -429,14 +432,18 @@ interval_remove_impute.data.frame <- function(data, target_impute, target_params
 interval_add_impute.PKNCAdata <- function(data, target_impute, after = Inf,
                                           target_params = NULL, target_groups = NULL, ...) {
   assert_interval_edit_dots("interval_add_impute", ...)
-  data <- interval_hoist_impute(data)
-  data$intervals <-
+  hoisted <- interval_hoist_impute(data)
+  edited <-
     interval_edit_impute(
-      data$intervals, target_impute = target_impute, after = after,
-      target_params = target_params, target_groups = target_groups, add = TRUE,
-      impute_col = interval_impute_column(data)
+      hoisted$intervals, target_impute = target_impute, after = after,
+      target_params = target_params, target_groups = target_groups,
+      add = TRUE, impute_col = interval_impute_column(hoisted)
     )
-  data
+  if (identical(edited, hoisted$intervals)) {
+    return(data)
+  }
+  hoisted$intervals <- edited
+  hoisted
 }
 
 #' @export
@@ -444,7 +451,7 @@ interval_remove_impute.PKNCAdata <- function(data, target_impute, target_params 
                                              target_groups = NULL, ...) {
   assert_interval_edit_dots("interval_remove_impute", ...)
   if (!interval_impute_column(data) %in% names(data$intervals)) {
-    if (is.null(data$impute) || all(is.na(data$impute))) {
+    if (is_impute_empty(data$impute)) {
       rlang::warn(
         "No imputation is specified, so there is none to remove.",
         class = "pknca_warning_interval_impute_absent"
@@ -452,19 +459,44 @@ interval_remove_impute.PKNCAdata <- function(data, target_impute, target_params 
       return(data)
     }
     if (is.null(target_params) && is.null(target_groups)) {
+      checkmate::assert_character(target_impute, len = 1)
+      if (is_impute_empty(target_impute)) {
+        rlang::warn(
+          "No impute method specified.  No changes made.",
+          class = "pknca_warning_interval_impute_none_specified"
+        )
+        return(data)
+      }
+      if (!(target_impute %in% impute_split(data$impute)[[1]])) {
+        rlang::warn(
+          sprintf(
+            paste0(
+              "No intervals needed a change for impute method '%s'.  ",
+              "No changes made."
+            ),
+            target_impute
+          ),
+          class = "pknca_warning_interval_impute_no_change"
+        )
+        return(data)
+      }
       # The change applies everywhere, so edit the whole-dataset imputation
       data$impute <- remove_impute_method(data$impute, target_impute)
       return(data)
     }
   }
-  data <- interval_hoist_impute(data)
-  data$intervals <-
+  hoisted <- interval_hoist_impute(data)
+  edited <-
     interval_edit_impute(
-      data$intervals, target_impute = target_impute, after = Inf,
-      target_params = target_params, target_groups = target_groups, add = FALSE,
-      impute_col = interval_impute_column(data)
+      hoisted$intervals, target_impute = target_impute, after = Inf,
+      target_params = target_params, target_groups = target_groups,
+      add = FALSE, impute_col = interval_impute_column(hoisted)
     )
-  data
+  if (identical(edited, hoisted$intervals)) {
+    return(data)
+  }
+  hoisted$intervals <- edited
+  hoisted
 }
 
 #' Add or remove parameters in the intervals of a PKNCAdata object

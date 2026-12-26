@@ -73,7 +73,7 @@ the same warning when \code{end = Inf}.  A parameter or concept named in both
 is an error.}
 
 \item{impute}{The imputation to use, as for \code{\link[=PKNCAdata]{PKNCAdata()}}.  The default of
-\code{NULL} chooses one from the context; \code{NA} uses none.}
+\code{NULL} chooses one from the context; \code{NA} or \code{""} uses none.}
 
 \item{preset}{A named set of arguments to start from; see
 \code{\link[=pknca_presets]{pknca_presets()}}.  Arguments given explicitly override the preset.}

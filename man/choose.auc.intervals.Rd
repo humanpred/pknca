@@ -15,7 +15,8 @@ choose.auc.intervals(
   time.conc.nominal = NULL,
   time.dosing.nominal = NULL,
   dense.samples = 3,
-  conc = NULL
+  conc = NULL,
+  impute = NULL
 )
 }
 \arguments{
@@ -52,6 +53,10 @@ change of regimen}
 
 \item{conc}{The concentrations at \code{time.conc}, or \code{NULL}.  Used only to leave
 samples without a concentration out of the dense-sampling count.}
+
+\item{impute}{Imputation passed to \code{\link[=pknca_interval_table]{pknca_interval_table()}} when building
+intervals.  \code{NULL} (the default) writes each interval's context default;
+\code{NA} or \code{""} leaves imputation unset; a method string writes that method.}
 }
 \value{
 A data frame with columns for \code{start}, \code{end}, and the parameters to

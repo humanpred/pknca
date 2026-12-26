@@ -504,6 +504,9 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #' @param sparse Is this a sparse sampling design?  A sparse single or first
 #'   dose imputes `"start_conc0"`, and later sparse dosing intervals impute
 #'   nothing; see [pknca_interval_table()].
+#' @param impute Imputation passed to [pknca_interval_table()] when building
+#'   intervals.  `NULL` (the default) writes each interval's context default;
+#'   `NA` or `""` leaves imputation unset; a method string writes that method.
 #' @returns A data frame with columns for `start`, `end`, and the parameters to
 #'   calculate.  See [check.interval.specification()] for column definitions.
 #'   The data frame may have zero rows if no intervals could be found.
@@ -530,7 +533,8 @@ choose.auc.intervals <- function(time.conc, time.dosing,
                                  time.conc.nominal=NULL,
                                  time.dosing.nominal=NULL,
                                  dense.samples=3,
-                                 conc=NULL) {
+                                 conc=NULL,
+                                 impute=NULL) {
   # Check inputs
   single.dose.aucs <- PKNCA.choose.option(name="single.dose.aucs", value=single.dose.aucs, options=options)
   tolerance_fraction <-
@@ -540,6 +544,9 @@ choose.auc.intervals <- function(time.conc, time.dosing,
   route <- match.arg(route, choices=pknca_routes())
   checkmate::assert_flag(sparse)
   checkmate::assert_count(dense.samples, positive=TRUE)
+  if (!is.null(impute)) {
+    checkmate::assert_string(impute, na.ok = TRUE)
+  }
   if (anyNA(time.conc)) {
     rlang::abort("time.conc may not have any NA values", class = "pknca_error_timeconc_na")
   }
@@ -570,7 +577,8 @@ choose.auc.intervals <- function(time.conc, time.dosing,
       return(legacy_interval_table(start=start, end=end))
     }
     pknca_interval_table(
-      start=start, end=end, dosing=dosing, route=route, sparse=sparse, tier="common"
+      start=start, end=end, dosing=dosing, route=route, sparse=sparse,
+      tier="common", impute=impute
     )
   }
   if (length(time.dosing) == 1) {
