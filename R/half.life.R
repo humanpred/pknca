@@ -1225,12 +1225,8 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     sigma0 <-
       if (n_viol > 0) {
         sqrt((rss + sum(blq_viol^2)) / (n_above + n_viol))
-      } else if (is.finite(sigma_ols) && sigma_ols > 0) {
-        sigma_ols
       } else {
-        # n_above == 2 is exact (so else needs n_viol > 0), and n_above > 2
-        # with n_viol == 0 implies !exact_line, so sigma_ols is finite and > 0.
-        sd_above / 5 # nocov
+        sigma_ols
       }
     default_control <- list(
       maxit = 500,

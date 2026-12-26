@@ -604,11 +604,6 @@ pknca_interval_table <- function(start, end,
   long <- long[!(is.infinite(long$end) & long$param %in% finite_only), , drop = FALSE]
   template <- data.frame(start = interval_starts, end = interval_ends)
   ret <- interval_wider(long, template)
-  # An interval with no imputation anywhere does not need the column
-  if ("impute" %in% names(ret) && all(is.na(ret$impute))) {
-    # template omits "impute", so interval_wider() drops all-NA impute first.
-    ret$impute <- NULL # nocov
-  }
   check.interval.specification(ret)
 }
 
