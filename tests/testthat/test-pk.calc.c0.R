@@ -5,10 +5,6 @@ test_that("pk.calc.c0", {
     regexp="Assertion on 'time' failed: Must be sorted."
   )
   expect_error(
-    pk.calc.c0(5:1, 0:4, time.dose = 1:2),
-    regexp = "Must have length 1"
-  )
-  expect_error(
     pk.calc.c0(5:1, 0:4, time.dose = "1"),
     regexp = "Must be of type 'number'"
   )
@@ -167,4 +163,60 @@ test_that("aucivint is unchanged when every concentration after the bolus is mis
     ),
     structure(NA_real_, exclude = "No concentration after the IV bolus dose in the interval")
   )
+})
+
+test_that("pk.calc.c0 is NA with a reason for more than one dose time", {
+  expect_equal(
+    pk.calc.c0(5:1, 0:4, time.dose = c(0, 2)),
+    structure(NA_real_, exclude = "More than one dose in the interval (use one interval per dose)")
+  )
+  expect_equal(
+    pk.calc.c0(5:1, 0:4, time.dose = c(NA_real_, NA_real_)),
+    structure(NA_real_, exclude = "More than one dose in the interval (use one interval per dose)")
+  )
+  # The other inputs are still checked
+  expect_error(
+    pk.calc.c0(5:1, 0:4, time.dose = c("0", "2")),
+    class = "pknca_error_time_dose_invalid"
+  )
+  expect_error(
+    pk.calc.c0(5:1, 0:4, time.dose = c(0, 2), method = "blah"),
+    regexp = "should be one of"
+  )
+  expect_error(
+    pk.calc.c0(5:1, 4:0, time.dose = c(0, 2)),
+    regexp = "Must be sorted"
+  )
+})
+
+test_that("pk.calc.c0 signals a classed error for an invalid time.dose", {
+  expect_error(
+    pk.calc.c0(5:1, 0:4, time.dose = numeric(0)),
+    class = "pknca_error_time_dose_invalid",
+    regexp = "Must have length 1"
+  )
+  expect_error(
+    pk.calc.c0(5:1, 0:4, time.dose = "1"),
+    class = "pknca_error_time_dose_invalid",
+    regexp = "Must be of type 'number'"
+  )
+})
+
+test_that("pk.nca() gives c0 NA with a reason for a two-dose interval and calculates the others", {
+  d_conc <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8, 12, 13, 16, 24),
+    conc = c(20, 14, 10, 6, 3, 1.5, 18, 9, 2)
+  )
+  d_dose <- data.frame(ID = 1, time = c(0, 12), dose = c(50, 50))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | ID)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | ID, route = "intravascular", duration = 0)
+  res <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = c(0, 12), end = c(24, 24), c0 = TRUE)
+  )))
+  expect_equal(res$start, c(0, 12))
+  # The second interval's C0 is the concentration measured at its dose
+  expect_equal(res$PPORRES, c(NA, 1.5))
+  expect_equal(res$exclude, c("More than one dose in the interval (use one interval per dose)", NA))
 })

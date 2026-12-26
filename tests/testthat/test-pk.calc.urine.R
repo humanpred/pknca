@@ -437,3 +437,56 @@ test_that("every excretion rate is NA when a collection with a volume has no con
     structure(20, exclude = "1 of 3 concentrations and volumes are missing")
   )
 })
+
+test_that("pk.nca calculates clr.* cleanly with two doses in target and reference intervals", {
+  d_conc <- rbind(
+    data.frame(
+      ID = 1,
+      matrix = "plasma",
+      time = c(0, 1, 2, 4, 8, 12, 13, 16, 20, 24),
+      conc = c(0, 10, 8, 4, 2, 1, 9, 5, 2.5, 1.25),
+      vol = NA_real_,
+      dur = 0
+    ),
+    data.frame(
+      ID = 1,
+      matrix = "urine",
+      time = c(0, 12),
+      conc = c(2, 1),
+      vol = c(100, 150),
+      dur = c(12, 12)
+    )
+  )
+  d_dose <- rbind(
+    data.frame(ID = 1, matrix = "plasma", time = c(0, 12), dose = c(50, 50)),
+    data.frame(ID = 1, matrix = "urine", time = c(0, 12), dose = c(50, 50))
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | matrix + ID, volume = "vol", duration = "dur")
+  o_dose <- PKNCAdose(d_dose, dose ~ time | matrix + ID)
+  iv <- data.frame(
+    matrix = c("plasma", "urine"),
+    start = c(0, 0),
+    end = c(24, 24),
+    clr.last = c(FALSE, TRUE),
+    clr.inf.obs = c(FALSE, TRUE),
+    stringsAsFactors = FALSE
+  )
+  o_data <- suppressWarnings(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = iv,
+      group_ref = data.frame(matrix = "plasma"),
+      options = list(auc.method = "linear")
+    ),
+    classes = "pknca_warning_interval_nothing_calculated"
+  )
+  res <- suppressMessages(as.data.frame(pk.nca(o_data)))
+  clr_last <- res[res$PPTESTCD == "clr.last", , drop = FALSE]
+  clr_inf <- res[res$PPTESTCD == "clr.inf.obs", , drop = FALSE]
+  expect_equal(nrow(clr_last), 1L)
+  expect_equal(nrow(clr_inf), 1L)
+  expect_equal(clr_last$PPORRES, 350 / 92.5, tolerance = 1e-10)
+  expect_equal(clr_inf$PPORRES, 350 / (92.5 + 5 / log(2)), tolerance = 1e-10)
+  expect_true(is.na(clr_last$exclude))
+  expect_true(is.na(clr_inf$exclude))
+})

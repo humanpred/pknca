@@ -861,11 +861,28 @@ test_that("pk.calc.swing", {
   )
 })
 
-test_that("pk.calc.ceoi gives a clear error for more than one dose row (#695)", {
-  expect_error(
+test_that("pk.calc.ceoi is NA with a reason for more than one dose row (#695)", {
+  expect_equal(
     pk.calc.ceoi(conc = 10 * (0:5), time = 0:5, duration.dose = c(1, 2)),
-    regexp = "single dose duration per interval",
-    class = "pknca_error_ceoi_multiple_doses"
+    structure(NA_real_, exclude = "More than one dose in the interval (use one interval per dose)")
+  )
+  # The other inputs are still checked
+  expect_error(
+    pk.calc.ceoi(c(1, 2), c(0, 1), duration.dose = c(-1, 1), time.dose = c(0, 1)),
+    class = "pknca_error_ceoi_negative_duration",
+    regexp = "got -1, 1."
+  )
+  expect_error(
+    pk.calc.ceoi(c(1, 2), c(0, 1), duration.dose = 1, time.dose = c(0, Inf)),
+    class = "pknca_error_time_dose_invalid"
+  )
+  expect_error(
+    pk.calc.ceoi(c(1, 2), c(0, 1), duration.dose = 1, time.dose = c(0, 1), check = "x"),
+    class = "pknca_error_check_invalid"
+  )
+  expect_error(
+    pk.calc.ceoi(c(2, 1), c(1, 0), duration.dose = 1, time.dose = c(0, 1)),
+    regexp = "Must be sorted"
   )
 })
 
@@ -889,19 +906,18 @@ test_that("pk.calc.ceoi is unchanged for a single infusion", {
   )
 })
 
-test_that("pk.nca() explains the ceoi error for more than one dose row (#695)", {
+test_that("pk.nca() gives ceoi NA with a reason for more than one dose row (#695)", {
+  # Another interval of the same subject is still calculated
   o_conc <- data.frame(ID = 1, time = c(0, 1, 2, 3, 4, 6), conc = c(0, 5, 8, 10, 6, 3))
   o_dose <- data.frame(ID = 1, time = c(0, 1), dose = c(100, 200), duration = c(1, 2))
-  err <- tryCatch(
-    suppressMessages(pk.nca(PKNCAdata(
-      PKNCAconc(o_conc, conc ~ time | ID),
-      PKNCAdose(o_dose, dose ~ time | ID, duration = "duration"),
-      intervals = data.frame(start = 0, end = Inf, ceoi = TRUE)
-    ))),
-    error = function(e) e
-  )
-  expect_match(conditionMessage(err), "single dose duration per interval")
-  expect_false(grepl("report a bug", conditionMessage(err), fixed = TRUE))
+  res <- as.data.frame(suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(o_conc, conc ~ time | ID),
+    PKNCAdose(o_dose, dose ~ time | ID, duration = "duration"),
+    intervals = data.frame(start = c(0, 1), end = c(Inf, Inf), ceoi = TRUE)
+  ))))
+  expect_equal(res$start, c(0, 1))
+  expect_equal(res$PPORRES, c(NA, 10))
+  expect_equal(res$exclude, c("More than one dose in the interval (use one interval per dose)", NA))
 })
 
 test_that("pk.calc.ceoi requires a non-negative duration", {
@@ -959,9 +975,9 @@ test_that("pk.calc.ceoi uses time.dose to locate the end of infusion (#695)", {
     pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 1, time.dose = NA),
     structure(NA_real_, exclude = "Dose time is missing")
   )
-  expect_error(
+  expect_equal(
     pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 1, time.dose = c(0, 1)),
-    class = "pknca_error_time_dose_invalid"
+    structure(NA_real_, exclude = "More than one dose in the interval (use one interval per dose)")
   )
   expect_error(
     pk.calc.ceoi(conc = 0:5, time = 0:5, duration.dose = 1, time.dose = Inf),
@@ -1216,10 +1232,6 @@ test_that("count.conc and count.conc.measured count imputed concentrations by va
 test_that("ceoi refuses a dose duration that is not one number", {
   expect_error(
     pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = numeric(0)),
-    class = "pknca_error_duration_dose_invalid"
-  )
-  expect_error(
-    pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = c(1, 2)),
     class = "pknca_error_duration_dose_invalid"
   )
   expect_equal(pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = 1), 5)
@@ -1478,13 +1490,6 @@ test_that("ctrough for an interval with no finite end says so", {
 })
 
 test_that("ceoi names the input it refuses and keeps what gave a value", {
-  # Several durations are several dose rows, which has its own message
-  expect_error(
-    pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = c(1, 2)),
-    class = "pknca_error_duration_dose_invalid",
-    regexp = "pk.calc.ceoi() requires a single dose duration per interval, but 2 were supplied.",
-    fixed = TRUE
-  )
   expect_error(
     pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = numeric(0)),
     class = "pknca_error_duration_dose_invalid",
@@ -1499,4 +1504,366 @@ test_that("ceoi names the input it refuses and keeps what gave a value", {
   )
   # What gave a value still gives it:  a logical duration is a number
   expect_equal(pk.calc.ceoi(conc = c(0, 5, 3), time = c(0, 1, 2), duration.dose = TRUE), 5)
+})
+
+test_that("pk.calc.vz requires equal lengths and handles degenerate inputs", {
+  expect_equal(pk.calc.vz(cl = c(10, 20), lambda.z = c(0.5, 0.25)), c(20, 80))
+  expect_equal(pk.calc.vz(cl = numeric(0), lambda.z = numeric(0)), numeric(0))
+  # cl and lambda.z are both calculated, so a single value is not recycled
+  expect_error(
+    pk.calc.vz(cl = 10, lambda.z = c(0.5, 0.25)),
+    class = "pknca_error_cl_lambdaz_length"
+  )
+  expect_error(
+    pk.calc.vz(cl = c(10, 20), lambda.z = 0.5),
+    class = "pknca_error_cl_lambdaz_length"
+  )
+  expect_error(
+    pk.calc.vz(cl = numeric(0), lambda.z = 0.5),
+    class = "pknca_error_cl_lambdaz_length"
+  )
+  expect_error(
+    pk.calc.vz(cl = 10, lambda.z = numeric(0)),
+    class = "pknca_error_cl_lambdaz_length"
+  )
+  expect_error(
+    pk.calc.vz(cl = c(10, 20), lambda.z = c(0.5, 0.25, 0.1)),
+    class = "pknca_error_cl_lambdaz_length"
+  )
+  expect_error(
+    pk.calc.vz(cl = numeric(0), lambda.z = c(0.5, 0.25)),
+    class = "pknca_error_cl_lambdaz_length"
+  )
+})
+
+test_that("pk.calc.f returns numeric(0) when any input is empty", {
+  expect_equal(pk.calc.f(numeric(0), 50, 100, 25), numeric(0))
+  expect_equal(pk.calc.f(100, numeric(0), 100, 25), numeric(0))
+  expect_equal(pk.calc.f(100, 50, numeric(0), 25), numeric(0))
+  expect_equal(pk.calc.f(100, 50, 100, numeric(0)), numeric(0))
+  expect_equal(pk.calc.f(numeric(0), 0, 100, 25), numeric(0))
+  expect_equal(pk.calc.f(numeric(0), 50, 0, 25), numeric(0))
+  expect_equal(pk.calc.f(numeric(0), 50, NA_real_, 25), numeric(0))
+})
+
+test_that("pk.nca uses total dose for f.*, cl.*, mrt.iv.*, vz.*, vss.*, and totdose in two-dose intervals", {
+  d_ev <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8, 12, 13, 16, 20, 24),
+    conc = c(0, 10, 8, 4, 2, 1, 9, 5, 2.5, 1.25)
+  )
+  o_conc_ev <- PKNCAconc(d_ev, conc ~ time | ID)
+  o_dose_two <- PKNCAdose(
+    data.frame(ID = 1, time = c(0, 12), dose = c(50, 50)),
+    dose ~ time | ID
+  )
+  res_ev <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc_ev, o_dose_two,
+    intervals = data.frame(
+      start = 0, end = 24,
+      totdose = TRUE,
+      cl.last = TRUE, cl.inf.obs = TRUE,
+      vz.last = TRUE, vz.inf.obs = TRUE,
+      vss.last = TRUE, vss.inf.obs = TRUE
+    ),
+    options = list(auc.method = "linear")
+  )))
+  vals_ev <- stats::setNames(res_ev$PPORRES, res_ev$PPTESTCD)
+  auc_inf_expected <- 92.5 + 5 / log(2)
+  lz_expected <- log(2) / 4
+  expect_equal(vals_ev[["totdose"]], 100)
+  expect_equal(vals_ev[["cl.last"]], 100 / 92.5, tolerance = 1e-10)
+  expect_equal(vals_ev[["cl.inf.obs"]], 100 / auc_inf_expected, tolerance = 1e-10)
+  expect_equal(vals_ev[["vz.last"]], (100 / 92.5) / lz_expected, tolerance = 1e-10)
+  expect_equal(vals_ev[["vz.inf.obs"]], (100 / auc_inf_expected) / lz_expected, tolerance = 1e-10)
+  expect_equal(vals_ev[["vss.last"]], (100 / 92.5) * (950 / 92.5), tolerance = 1e-10)
+  expect_true(all(is.na(res_ev$exclude)))
+
+  # IV infusion with two doses of 50 at t = 0 and t = 12 (duration = 1):
+  # dose-weighted MIT = (50 * 0.5 + 50 * 12.5) / 100 = 6.5
+  o_dose_ivi <- PKNCAdose(
+    data.frame(ID = 1, time = c(0, 12), dose = c(50, 50)),
+    dose ~ time | ID,
+    route = "intravascular",
+    duration = 1
+  )
+  res_ivi <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc_ev, o_dose_ivi,
+    intervals = data.frame(start = 0, end = 24, mrt.iv.last = TRUE, mrt.ivmd.inf.obs = TRUE),
+    options = list(auc.method = "linear")
+  )))
+  vals_ivi <- stats::setNames(res_ivi$PPORRES, res_ivi$PPTESTCD)
+  expect_equal(vals_ivi[["mrt.iv.last"]], 950 / 92.5 - 6.5, tolerance = 1e-10)
+  expect_equal(
+    vals_ivi[["mrt.ivmd.inf.obs"]],
+    950 / 92.5 + 12 * (auc_inf_expected - 92.5) / 92.5 - 6.5,
+    tolerance = 1e-10
+  )
+
+  # Bioavailability with two doses in both target (50 + 50 = 100) and reference (25 + 25 = 50)
+  d_f_conc <- rbind(
+    data.frame(
+      ID = 1, trt = "IV",
+      time = c(0, 1, 2, 4, 8, 12, 13, 16, 20, 24),
+      conc = c(20, 14, 10, 6, 3, 1.5, 15, 8, 4, 2)
+    ),
+    data.frame(
+      ID = 1, trt = "PO",
+      time = c(0, 1, 2, 4, 8, 12, 13, 16, 20, 24),
+      conc = c(0, 10, 8, 4, 2, 1, 9, 5, 2.5, 1.25)
+    )
+  )
+  d_f_dose <- rbind(
+    data.frame(ID = 1, trt = "IV", time = c(0, 12), dose = c(25, 25), route = "intravascular"),
+    data.frame(ID = 1, trt = "PO", time = c(0, 12), dose = c(50, 50), route = "extravascular")
+  )
+  o_data_f <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_f_conc, conc ~ time | trt + ID),
+      PKNCAdose(d_f_dose, dose ~ time | trt + ID, route = "route"),
+      intervals = data.frame(
+        trt = c("IV", "PO"),
+        start = c(0, 0),
+        end = c(24, 24),
+        f.last = c(FALSE, TRUE),
+        f.inf.obs = c(FALSE, TRUE),
+        stringsAsFactors = FALSE
+      ),
+      group_ref = data.frame(trt = "IV"),
+      options = list(auc.method = "linear")
+    ),
+    classes = "pknca_warning_interval_nothing_calculated"
+  )
+  res_f <- suppressMessages(as.data.frame(pk.nca(o_data_f)))
+  f_last <- res_f[res_f$PPTESTCD == "f.last", , drop = FALSE]
+  f_inf <- res_f[res_f$PPTESTCD == "f.inf.obs", , drop = FALSE]
+  expect_equal(nrow(f_last), 1L)
+  expect_equal(nrow(f_inf), 1L)
+  expect_equal(f_last$PPORRES, (92.5 / 100) / (150.75 / 50), tolerance = 1e-10)
+  expect_equal(
+    f_inf$PPORRES,
+    (auc_inf_expected / 100) / ((150.75 + 8 / log(2)) / 50),
+    tolerance = 1e-10
+  )
+})
+
+# The warnings that requesting many parameters together in one interval gives
+two_dose_warning_classes <- c(
+  "pknca_warning_deprecated_parameter",
+  "pknca_warning_deprecated_sparse_parameter",
+  "pknca_warning_interval_inconsistent_parameters",
+  "pknca_warning_interval_nothing_calculated"
+)
+
+# pk.nca() results with the doses in `d_dose` (subject ID 1) and every one of
+# `params` requested in one 0-24 interval; `...` goes to PKNCAdose()
+two_dose_results <- function(o_conc, d_dose, params, ...) {
+  intervals <- data.frame(start = 0, end = 24)
+  intervals[params] <- TRUE
+  o_dose <- PKNCAdose(d_dose, dose ~ time | ID, ...)
+  suppressMessages(suppressWarnings(
+    as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals))),
+    classes = two_dose_warning_classes
+  ))
+}
+
+# The values of pk.nca() results with one row per parameter, by parameter
+two_dose_values <- function(res) {
+  expect_equal(anyDuplicated(res$PPTESTCD), 0L)
+  stats::setNames(res$PPORRES, res$PPTESTCD)
+}
+
+# Each of `params` has one finite value.  With the same total dose, a value
+# calculated from the total is the same however the dose is split between the
+# two doses (`even` and `split`); a value that weights each dose by its amount
+# (`weighted`) is not.
+expect_total_dose_values <- function(even, split, params, weighted) {
+  for (p in params) {
+    expect_true(p %in% names(even), info = p)
+    expect_true(is.finite(even[p]), info = p)
+    if (p %in% weighted) {
+      expect_false(isTRUE(all.equal(split[[p]], even[[p]])), info = p)
+    } else {
+      expect_equal(split[[p]], even[[p]], info = p)
+    }
+  }
+}
+
+test_that("every parameter with a dose formal gives one value on a two-dose interval, from the total dose", {
+  all_cols <- get.interval.cols()
+  ns <- asNamespace("PKNCA")
+  dose_formals <- c("dose", "dose1", "dose2", "time.dose")
+  # Concentrations at one dose, and the parameters calculated from them
+  one_dose_params <- c(get.parameter.deps("c0"), get.parameter.deps("ceoi"))
+
+  ev_params <- character(0)
+  iv_params <- character(0)
+  one_dose_dose_params <- character(0)
+  urine_params <- character(0)
+  sparse_params <- character(0)
+  f_params <- character(0)
+  weighted <- character(0)
+
+  for (nm in sort(names(all_cols))) {
+    spec <- all_cols[[nm]]
+    formal_names <- character(0)
+    for (slot in c("FUN", "FUN_sparse")) {
+      fun_nm <- spec[[slot]]
+      if (is.character(fun_nm) && !is.na(fun_nm)) {
+        expect_true(exists(fun_nm, envir = ns), info = nm)
+        formal_names <- c(formal_names, names(formals(get(fun_nm, envir = ns))))
+      }
+    }
+    if (!any(dose_formals %in% formal_names)) {
+      next
+    }
+    # The IV mean residence times weight the time of each dose by its amount
+    if (spec$FUN %in% c("pk.calc.mrt.iv", "pk.calc.mrt.md.iv")) {
+      weighted <- c(weighted, nm)
+    }
+    if (is.na(spec$FUN)) {
+      sparse_params <- c(sparse_params, nm)
+    } else if (nm %in% one_dose_params) {
+      one_dose_dose_params <- c(one_dose_dose_params, nm)
+    } else if ("dose1" %in% formal_names) {
+      f_params <- c(f_params, nm)
+    } else if (nm %in% get.parameter.deps("ae")) {
+      urine_params <- c(urine_params, nm)
+    } else if (grepl("iv", nm)) {
+      iv_params <- c(iv_params, nm)
+    } else {
+      ev_params <- c(ev_params, nm)
+    }
+  }
+  expect_equal(
+    one_dose_dose_params,
+    c("c0", "ceoi", "cl.iv.all", "cl.iv.inf.obs", "cl.iv.inf.pred",
+      "cl.iv.last", "cl.iv.obs", "cl.iv.pred", "mrt.iv.all")
+  )
+  expect_equal(sparse_params, "cl.sparse.last")
+  expect_equal(urine_params, "fe")
+  expect_equal(length(f_params), 12L)
+  expect_true(all(c("aucint.last", "half.life", "totdose", "cmax.dn") %in% ev_params))
+  expect_true(all(c("aucivint.last", "cl.ivint.last", "mrt.ivint.last") %in% iv_params))
+
+  d_dose_even <- data.frame(ID = 1, time = c(0, 12), dose = c(50, 50))
+  d_dose_split <- data.frame(ID = 1, time = c(0, 12), dose = c(20, 80))
+
+  # Extravascular dense parameters
+  d_ev <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8, 12, 13, 16, 20, 24),
+    conc = c(1, 10, 8, 4, 2, 1, 9, 5, 2.5, 1.25)
+  )
+  co_ev <- PKNCAconc(d_ev, conc ~ time | ID)
+  even <- two_dose_values(two_dose_results(co_ev, d_dose_even, ev_params))
+  split <- two_dose_values(two_dose_results(co_ev, d_dose_split, ev_params))
+  expect_total_dose_values(even, split, ev_params, weighted)
+  expect_equal(even[["totdose"]], 100)
+  for (p in ev_params) {
+    spec <- all_cols[[p]]
+    if (is_dose_normalized(spec)) {
+      expect_equal(even[[p]], even[[spec$formalsmap$parameter]] / 100, info = p)
+    } else if (identical(spec$FUN, "pk.calc.cl")) {
+      expect_equal(even[[p]], 100 / even[[spec$formalsmap$auc]], info = p)
+    }
+  }
+
+  # IV bolus parameters not calculated from C0
+  d_iv <- data.frame(
+    ID = 1,
+    time = c(0, 0.5, 1, 2, 4, 8, 12, 12.5, 13, 16, 20, 24),
+    conc = c(20, 16, 12, 8, 4, 2, 1, 18, 14, 6, 3, 1.5)
+  )
+  co_iv <- PKNCAconc(d_iv, conc ~ time | ID)
+  even <- two_dose_values(two_dose_results(
+    co_iv, d_dose_even, iv_params, route = "intravascular", duration = 0
+  ))
+  split <- two_dose_values(two_dose_results(
+    co_iv, d_dose_split, iv_params, route = "intravascular", duration = 0
+  ))
+  expect_total_dose_values(even, split, iv_params, weighted)
+  for (p in iv_params) {
+    spec <- all_cols[[p]]
+    if (identical(spec$FUN, "pk.calc.cl")) {
+      expect_equal(even[[p]], 100 / even[[spec$formalsmap$auc]], info = p)
+    }
+  }
+
+  # A concentration at one dose is NA with its reason, as is every parameter
+  # calculated from it
+  res_one <- two_dose_results(
+    co_iv, d_dose_even, one_dose_dose_params,
+    route = "intravascular", duration = 0
+  )
+  for (p in one_dose_dose_params) {
+    expect_equal(
+      res_one$exclude[res_one$PPTESTCD == p],
+      if (p %in% c("c0", "ceoi")) {
+        "More than one dose in the interval (use one interval per dose)"
+      } else {
+        "More than one dose in the interval (use one interval per dose); c0 is not calculated"
+      },
+      info = p
+    )
+    expect_equal(res_one$PPORRES[res_one$PPTESTCD == p], NA_real_, info = p)
+  }
+
+  # Fraction excreted:  350 excreted of a total dose of 100
+  d_u <- data.frame(ID = 1, time = c(0, 12), conc = c(2, 1), vol = c(100, 150), dur = c(12, 12))
+  co_u <- PKNCAconc(d_u, conc ~ time | ID, volume = "vol", duration = "dur")
+  even <- two_dose_values(two_dose_results(co_u, d_dose_even, urine_params))
+  split <- two_dose_values(two_dose_results(co_u, d_dose_split, urine_params))
+  expect_total_dose_values(even, split, urine_params, weighted)
+  expect_equal(even[["fe"]], 3.5)
+
+  # Bioavailability, with the doses split the same way for the IV reference
+  d_f_conc <- rbind(
+    data.frame(ID = 1, trt = "IV", time = d_ev$time, conc = c(20, 14, 10, 6, 3, 1.5, 15, 8, 4, 2)),
+    data.frame(ID = 1, trt = "PO", time = d_ev$time, conc = d_ev$conc)
+  )
+  co_f <- PKNCAconc(d_f_conc, conc ~ time | trt + ID)
+  iv_f <- data.frame(trt = c("IV", "PO"), start = 0, end = 24)
+  iv_f[f_params] <- rep(list(c(FALSE, TRUE)), length(f_params))
+  f_values <- list()
+  for (dosing in c("even", "split")) {
+    d_dose <- if (dosing == "even") d_dose_even else d_dose_split
+    d_f_dose <- rbind(
+      cbind(trt = "IV", d_dose, route = "intravascular"),
+      cbind(trt = "PO", d_dose, route = "extravascular")
+    )
+    o_dose_f <- PKNCAdose(d_f_dose, dose ~ time | trt + ID, route = "route")
+    res_f <- suppressMessages(suppressWarnings(
+      as.data.frame(pk.nca(PKNCAdata(
+        co_f, o_dose_f, intervals = iv_f, group_ref = data.frame(trt = "IV")
+      ))),
+      classes = two_dose_warning_classes
+    ))
+    f_values[[dosing]] <- two_dose_values(res_f[res_f$trt == "PO", ])
+  }
+  expect_total_dose_values(f_values$even, f_values$split, f_params, weighted)
+
+  # Sparse parameters
+  d_sp <- data.frame(
+    ID = rep(1:3, each = 5),
+    time = rep(c(0, 2, 8, 14, 24), 3),
+    conc = c(0, 8, 2, 9, 1.5, 0, 10, 3, 8, 1.2, 0, 9, 2.5, 8.5, 1.4)
+  )
+  co_sp <- PKNCAconc(d_sp, conc ~ time | ID, sparse = TRUE)
+  res_sp_even <- two_dose_results(
+    co_sp, cbind(ID = rep(1:3, each = 2), d_dose_even[c(1:2, 1:2, 1:2), -1]),
+    sparse_params
+  )
+  res_sp_split <- two_dose_results(
+    co_sp, cbind(ID = rep(1:3, each = 2), d_dose_split[c(1:2, 1:2, 1:2), -1]),
+    sparse_params
+  )
+  expect_equal(
+    res_sp_split$PPORRES[res_sp_split$PPTESTCD == "cl.sparse.last"],
+    res_sp_even$PPORRES[res_sp_even$PPTESTCD == "cl.sparse.last"]
+  )
+  expect_equal(
+    res_sp_even$PPORRES[res_sp_even$PPTESTCD == "cl.sparse.last"],
+    100 / res_sp_even$PPORRES[res_sp_even$PPTESTCD == "sparse_auclast"]
+  )
 })

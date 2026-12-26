@@ -32,6 +32,15 @@ na_with_reason <- function(ret, mask, reason) {
   ret
 }
 
+# The result of a concentration at one dose (C0 or Ceoi) for an interval with
+# more than one dose
+na_multiple_doses <- function() {
+  structure(
+    NA_real_,
+    exclude = "More than one dose in the interval (use one interval per dose)"
+  )
+}
+
 #' Determine maximum observed PK concentration
 #'
 #' @inheritParams assert_conc_time
@@ -1114,10 +1123,14 @@ add.interval.col("cl.sparse.last",
 #' @param auc2 The AUC from 0 to infinity or 0 to tau administered in route or
 #'   method 2
 #' @returns The bioavailability.  A result of length one that is `NA` because of missing or unusable data
-#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
+#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.  An
+#'   empty input gives an empty result.
 #' @export
 pk.calc.f <- function(dose1, auc1, dose2, auc2) {
   ret <- (auc2/dose2)/(auc1/dose1)
+  if (length(ret) == 0L) {
+    return(numeric(0))
+  }
   # A missing AUC carries its own reason from its calculation
   ret[is.na(auc1)] <- NA_real_
   ret <- na_with_reason(ret, mask = is.na(dose1) | is.na(dose2), reason = "Dose is missing")
@@ -1686,12 +1699,14 @@ add.interval.col("mrt.ivmd.inf.pred", historical_names = "mrt.ivmd.pred",
 #' @export
 pk.calc.vz <- function(cl, lambda.z) {
   assert_lambdaz(lambda.z)
-  # Ensure that cl is either a scalar or the same length as AUC
-  # (more complex repeating patterns while valid for general R are
-  # likely errors here).
-  if (!(length(cl) %in% c(1, length(lambda.z))) ||
-      !(length(lambda.z) %in% c(1, length(cl))))
-    rlang::abort("'cl' and 'lambda.z' must be the same length", class = "pknca_error_cl_lambdaz_length")
+  # cl and lambda.z are both calculated for each interval, so they pair
+  # element-wise and neither is recycled
+  if (length(cl) != length(lambda.z)) {
+    rlang::abort(
+      "'cl' and 'lambda.z' must be the same length",
+      class = "pknca_error_cl_lambdaz_length"
+    )
+  }
   cl/lambda.z
 }
 
@@ -2561,15 +2576,14 @@ add.interval.col("swing",
 
 #' Determine the concentration at the end of infusion
 #'
-#' @details An interval with more than one dose row gives an error (class
-#'   `pknca_error_ceoi_multiple_doses`); use a separate interval for each
-#'   infusion.
+#' @details An interval with more than one dose row gives `NA` with the reason
+#'   in its "exclude" attribute; use a separate interval for each infusion.
 #'
 #' @inheritParams assert_conc_time
 #' @inheritParams clean.conc.blq
 #' @param duration.dose The duration for the dosing administration (typically
-#'   from IV infusion).  Only one dose row is supported within an interval, and
-#'   the duration must be non-negative (zero for a bolus) or `NA`.
+#'   from IV infusion).  The duration must be non-negative (zero for a bolus)
+#'   or `NA`.
 #' @param time.dose The time of the dose relative to the start of the interval.
 #'   It locates the end of an infusion that starts after the interval start
 #'   (the end of infusion is `time.dose + duration.dose`).
@@ -2580,32 +2594,16 @@ add.interval.col("swing",
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.ceoi <- function(conc, time, duration.dose=NA, time.dose=0, check=TRUE) {
-  # Several durations mean several dose rows in the interval, which has its own
-  # explanation; it is also the generic invalid duration.dose error.
-  if (length(duration.dose) > 1L) {
-    rlang::abort(
-      message = paste0(
-        "pk.calc.ceoi() requires a single dose duration per interval, but ",
-        length(duration.dose), " were supplied."
-      ),
-      class = c("pknca_error_ceoi_multiple_doses", "pknca_error_duration_dose_invalid"),
-      call = NULL,
-      body = c(
-        "x" = "Multiple end-of-infusion (CeOI) measures within one interval are not supported.",
-        "i" = "Define separate intervals so that each contains at most one infusion dose row."
-      )
-    )
-  }
   abort_invalid(
     length(duration.dose) == 0L, "duration.dose", "Must have length 1",
     class = "pknca_error_duration_dose_invalid"
   )
   # --- Validation: duration.dose must be non-negative (or NA) ---
-  if (length(duration.dose) == 1L && !is.na(duration.dose) && duration.dose < 0) {
+  if (any(!is.na(duration.dose) & duration.dose < 0)) {
     rlang::abort(
       message = paste0(
         "duration.dose must be non-negative (zero or greater); got ",
-        duration.dose, "."
+        paste(duration.dose, collapse = ", "), "."
       ),
       class = "pknca_error_ceoi_negative_duration",
       call = NULL
@@ -2615,18 +2613,22 @@ pk.calc.ceoi <- function(conc, time, duration.dose=NA, time.dose=0, check=TRUE) 
     !is_condition_value(check), "check", "Must be TRUE or FALSE (one value, not NA)",
     class = "pknca_error_check_invalid"
   )
-  # --- Validation: time.dose must be a single finite value (or NA) ---
+  # --- Validation: time.dose must be finite values (or NA) ---
   abort_invalid(
-    length(time.dose) != 1L, "time.dose", "Must have length 1",
+    length(time.dose) == 0L, "time.dose", "Must have length 1",
     class = "pknca_error_time_dose_invalid"
   )
   abort_invalid(
-    !is.na(time.dose) && !is.finite(time.dose), "time.dose", "Must be finite (or NA)",
+    any(!is.na(time.dose) & !is.finite(time.dose)), "time.dose",
+    "Must be finite (or NA)",
     class = "pknca_error_time_dose_invalid"
   )
   
   if (check) {
     assert_conc_time(conc = conc, time = time)
+  }
+  if (length(duration.dose) > 1L || length(time.dose) > 1L) {
+    return(na_multiple_doses())
   }
   
   if (is.na(duration.dose)) {
