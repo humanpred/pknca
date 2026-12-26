@@ -53,12 +53,19 @@ the dosing including dose amount and route.
   `pk.nca(as_PKNCAdata(res))` therefore uses the current `PKNCA.options()` for
   anything the analysis did not set.
 
-* `time_calc()` now also accepts the unit abbreviations `"sec"`, `"min"`,
-  `"hr"`, `"day"`, and `"week"` (matching `pknca_difftime_to_unit()`) alongside
-  `"secs"`, `"mins"`, `"hours"`, `"days"`, and `"weeks"`, and stops with
-  `pknca_error_time_calc_units` for any other `units`, including `"auto"`
-  (which mixed seconds and minutes for date-times) and values numeric times
-  used to ignore (such as `"hrs"`).
+* `time_calc()` now accepts the base-R `difftime` units (`"secs"`, `"mins"`,
+  `"hours"`, `"days"`, `"weeks"`) and their common spellings (`"sec"`, `"s"`,
+  `"min"`, `"minute"`, `"minutes"`, `"hr"`, `"h"`, `"hour"`, `"day"`, `"wk"`,
+  `"week"`), working with or without the `units` package installed, and stops
+  with `pknca_error_time_calc_units` (listing the accepted spellings) for any
+  other `units`, including `"auto"` (which mixed seconds and minutes for
+  date-times) and values numeric times used to ignore (such as `"hrs"`).  The
+  same base-R time unit spellings also work without the `units` package in
+  `find.dose.regimen()`, `find.tau()`, `choose.auc.intervals()`, and
+  `PKNCAdata()` (including the `pknca_warning_single_dose_aucs_unit` warning
+  under `auto.interval.method = "legacy"`), and are recognized in metabolite
+  ratio unit bases and CDISC ISO 8601 durations (`PPSTINT`/`PPENINT`,
+  including `"P...W"` for weeks).
 
 * `PKNCA.options()`, `PKNCAdata(options = )`, and `PKNCA.set.summary()` apply
   stricter option validation, and every option validator now signals a classed
@@ -1491,10 +1498,15 @@ analysis that relied on the generated intervals:
 * `pknca_difftime_to_unit()` is now exported.  It converts a `difftime`, such
   as a collection duration that is the difference of two date-times, into a
   number in an analysis time unit, the conversion `pk.nca()` applies to
-  date-time times and `difftime` durations.  A value that is not a `difftime`
-  stops with `pknca_error_difftime_not_difftime` and a unit that is not a time
-  unit with `pknca_error_difftime_unit`, where a unit that cannot be converted
-  used to give `NA`.  (@billdenney)
+  date-time times and `difftime` durations.  Base-R `difftime` units (`"secs"`,
+  `"mins"`, `"hours"`, `"days"`, `"weeks"`) and their common spellings
+  (`"sec"`, `"s"`, `"min"`, `"minute"`, `"minutes"`, `"hr"`, `"h"`, `"hour"`,
+  `"day"`, `"wk"`, `"week"`) work without the `units` package installed,
+  matching the `units`-package path; other time units require `units`.  A value
+  that is not a `difftime` stops with `pknca_error_difftime_not_difftime`, and
+  a unit that is not a recognized time unit (or not in the accepted spellings
+  when `units` is absent) stops with `pknca_error_difftime_unit`, where a unit
+  that cannot be converted used to give `NA`.  (@billdenney)
 
 * Added bioequivalence (BE) assessment via a single calculation path.
   `be_assess()` computes the full regulatory pass/fail decision for average

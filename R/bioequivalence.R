@@ -2740,15 +2740,9 @@ be_fit_model_single <- function(ds_ep,
   within$test_var
 }
 
-# Wrapper around requireNamespace() so tests can simulate missing Suggested
-# packages without mocking base::requireNamespace().
-.be_has_package <- function(pkg) {
-  requireNamespace(pkg, quietly = TRUE)
-}
-
 # Internal fitter dispatched by be_fit_model_single().
 be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
-  if (!.be_has_package("lme4") || !.be_has_package("lmerTest")) {
+  if (!pknca_has_package("lme4") || !pknca_has_package("lmerTest")) {
     rlang::abort(
       "The 'lme4' and 'lmerTest' packages are required for model_type = 'lmer'; install them with install.packages(c('lme4', 'lmerTest')).",
       class = "pknca_error_be_missing_lme4"
@@ -3110,7 +3104,7 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
 
 # Error unless emmeans (Suggests) is installed; the class names the model type.
 .be_require_emmeans <- function(model_type) {
-  if (!.be_has_package("emmeans")) {
+  if (!pknca_has_package("emmeans")) {
     rlang::abort(
       "The 'emmeans' package is required to extract bioequivalence parameters; install it with install.packages('emmeans').",
       class = paste0("pknca_error_be_", model_type, "_missing_emmeans")
@@ -3292,7 +3286,7 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
     ))
   }
   arm <-
-    if (.be_has_package("emmeans")) {
+    if (pknca_has_package("emmeans")) {
       emm <- withCallingHandlers(
         emmeans::emmeans(fit$model, specs = ".trt"),
         warning = .be_muffle_contrasts_dropped

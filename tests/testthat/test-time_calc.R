@@ -318,8 +318,11 @@ test_that("time_calc() validates units and rejects 'auto'", {
   }
 
   valid_units <- c(
-    "secs", "mins", "hours", "days", "weeks",
-    "sec", "min", "hr", "day", "week"
+    "secs", "sec", "s",
+    "mins", "min", "minute", "minutes",
+    "hours", "hour", "hr", "h",
+    "days", "day",
+    "weeks", "week", "wk"
   )
   for (u in valid_units) {
     expect_s3_class(time_calc(e, o, units = u), "data.frame")
@@ -460,12 +463,12 @@ test_that("time_calc() tie case picks last before and first after", {
   )
 })
 
-mock_units_not_installed <- function(...) {
-  FALSE
+mock_require_namespace_no_units <- function(package, ...) {
+  !identical(package, "units")
 }
 
-mock_units_check_installed_error <- function(...) {
-  rlang::abort("units is not installed")
+mock_has_package_no_units <- function(pkg) {
+  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
 }
 
 base_difftime_time_calc <- function(time_event, time_obs, units) {
@@ -474,6 +477,25 @@ base_difftime_time_calc <- function(time_event, time_obs, units) {
     time_event = as.numeric(difftime(time_event, first_event, units = units)),
     time_obs = as.numeric(difftime(time_obs, first_event, units = units))
   )
+}
+
+secs_unit_time_calc <- function(time_event, time_obs, hours_per_unit) {
+  first_event <- min(time_event, na.rm = TRUE)
+  time_calc(
+    time_event =
+      as.numeric(difftime(time_event, first_event, units = "secs")) /
+        (3600 * hours_per_unit),
+    time_obs =
+      as.numeric(difftime(time_obs, first_event, units = "secs")) /
+        (3600 * hours_per_unit)
+  )
+}
+
+difftime_units_seen <- new.env(parent = emptyenv())
+
+record_difftime_to_unit <- function(x, unit) {
+  difftime_units_seen$units <- c(difftime_units_seen$units, units(x))
+  as.numeric(x)
 }
 
 test_that("time_calc() matches pre-change fixture across classes, time zones, units, ties, NA, and empty inputs", {
@@ -702,16 +724,20 @@ test_that("time_calc() matches pre-change fixture across classes, time zones, un
     )
   )
 
-  abbr_map <- c(
-    secs = "sec", mins = "min", hours = "hr", days = "day", weeks = "week"
+  spelling_groups <- list(
+    secs = c("secs", "sec", "s"),
+    mins = c("mins", "min", "minute", "minutes"),
+    hours = c("hours", "hour", "hr", "h"),
+    days = c("days", "day"),
+    weeks = c("weeks", "week", "wk")
   )
   na_ct <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
   empty_ct <- as.POSIXct(character(0), tz = "UTC")
   na_dt <- as.difftime(NA_real_, units = "hours")
   empty_dt <- as.difftime(numeric(0), units = "hours")
 
-  for (u in names(abbr_map)) {
-    for (unit_val in c(u, abbr_map[[u]])) {
+  for (u in names(spelling_groups)) {
+    for (unit_val in spelling_groups[[u]]) {
       expect_identical(time_calc(e_utc, o_utc, units = unit_val), utc_fixture[[u]])
       expect_identical(time_calc(e_ny, o_ny, units = unit_val), ny_fixture[[u]])
       expect_identical(
@@ -869,56 +895,87 @@ test_that("time_calc() on POSIXct agrees with base difftime()", {
   }
 })
 
-test_that("time_calc() works without the units package for all accepted units", {
+test_that("time_calc() with the units package matches single-division secs conversion", {
+  skip_if_not_installed("units")
+
   e_utc <- as.POSIXct(
-    c("2024-03-09 08:00:00", "2024-03-09 20:17:00"),
+    c(
+      "2024-03-09 08:00:00",
+      "2024-03-09 20:17:00",
+      "2024-03-10 08:00:00",
+      NA
+    ),
     tz = "UTC"
   )
   o_utc <- as.POSIXct(
-    c("2024-03-09 07:43:17", "2024-03-09 20:17:00", "2024-03-10 09:13:41"),
+    c(
+      "2024-03-09 07:43:17",
+      "2024-03-09 08:00:57",
+      "2024-03-09 08:00:59",
+      "2024-03-09 09:07:23",
+      "2024-03-10 09:13:41",
+      NA
+    ),
     tz = "UTC"
   )
-  d_e <- as.difftime(c(0, 12), units = "hours")
-  d_o <- as.difftime(c(-1, 5, 25), units = "hours")
-  unit_pairs <- c(
-    secs = "sec",
-    mins = "min",
-    hours = "hr",
-    days = "day",
-    weeks = "week"
+  e_ny <- as.POSIXct(
+    c("2024-03-09 08:00:00", "2024-03-10 08:15:00"),
+    tz = "America/New_York"
+  )
+  o_ny <- as.POSIXct(
+    c(
+      "2024-03-09 07:05:13",
+      "2024-03-09 08:00:57",
+      "2024-03-10 12:37:49",
+      NA
+    ),
+    tz = "America/New_York"
   )
 
-  # Mocking both is_installed and check_installed ensures non-hour units take
-  # the base-R fallback instead of reaching pknca_hours_factor()'s units check,
-  # while "hr"/"hours" still run through pknca_difftime_to_unit() without it.
-  local_mocked_bindings(
-    is_installed = mock_units_not_installed,
-    check_installed = mock_units_check_installed_error,
-    .package = "rlang"
-  )
-  for (base_u in names(unit_pairs)) {
-    ref_posix <- base_difftime_time_calc(e_utc, o_utc, units = base_u)
-    ref_dt <- time_calc(
-      time_event = as.numeric(d_e, units = base_u),
-      time_obs = as.numeric(d_o, units = base_u)
+  # Explicitly check "hr" against single division by 3600 * 1
+  first_utc <- min(e_utc, na.rm = TRUE)
+  first_ny <- min(e_ny, na.rm = TRUE)
+  expect_identical(
+    time_calc(e_utc, o_utc, units = "hr"),
+    time_calc(
+      time_event = as.numeric(difftime(e_utc, first_utc, units = "secs")) / (3600 * 1),
+      time_obs = as.numeric(difftime(o_utc, first_utc, units = "secs")) / (3600 * 1)
     )
-    for (u in c(base_u, unit_pairs[[base_u]])) {
-      expect_identical(time_calc(e_utc, o_utc, units = u), ref_posix)
-      # base::as.numeric.difftime() scales by (from_secs / to_secs), whereas
-      # the fallback converts through seconds ((x * from_secs) / to_secs);
-      # non-dyadic ratios (such as hours to days) can differ by an ULP.
-      if (base_u == "hours") {
-        expect_identical(time_calc(d_e, d_o, units = u), ref_dt)
-      } else {
-        expect_equal(
-          time_calc(d_e, d_o, units = u),
-          ref_dt,
-          tolerance = 4 * .Machine$double.eps
-        )
-      }
+  )
+  expect_identical(
+    time_calc(e_ny, o_ny, units = "hr"),
+    time_calc(
+      time_event = as.numeric(difftime(e_ny, first_ny, units = "secs")) / (3600 * 1),
+      time_obs = as.numeric(difftime(o_ny, first_ny, units = "secs")) / (3600 * 1)
+    )
+  )
+
+  # Every accepted spelling matches single-division secs conversion
+  spelling_groups <- list(
+    secs = c("secs", "sec", "s"),
+    mins = c("mins", "min", "minute", "minutes"),
+    hours = c("hours", "hour", "hr", "h"),
+    days = c("days", "day"),
+    weeks = c("weeks", "week", "wk")
+  )
+  hours_per_unit <- c(
+    secs = 1 / 3600,
+    mins = 1 / 60,
+    hours = 1,
+    days = 24,
+    weeks = 168
+  )
+  for (base_u in names(spelling_groups)) {
+    hpu <- hours_per_unit[[base_u]]
+    ref_utc <- secs_unit_time_calc(e_utc, o_utc, hours_per_unit = hpu)
+    ref_ny <- secs_unit_time_calc(e_ny, o_ny, hours_per_unit = hpu)
+    for (u in spelling_groups[[base_u]]) {
+      expect_identical(time_calc(e_utc, o_utc, units = u), ref_utc)
+      expect_identical(time_calc(e_ny, o_ny, units = u), ref_ny)
     }
   }
 
+  # Degenerate POSIXct inputs (empty, NA, single point) with units installed
   empty_ct <- as.POSIXct(character(0), tz = "UTC")
   na_ct <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
   empty_res <- data.frame(
@@ -935,10 +992,154 @@ test_that("time_calc() works without the units package for all accepted units", 
     time_before_event = NA_real_,
     time_after_first = NA_real_
   )
-  expect_identical(time_calc(e_utc, empty_ct, units = "min"), empty_res)
-  expect_identical(time_calc(na_ct, o_utc[1], units = "sec"), na_row)
+  single_row <- data.frame(
+    event_number_before = 1L,
+    event_number_after = 1L,
+    time_after_event = 0,
+    time_before_event = 0,
+    time_after_first = 0
+  )
+  expect_identical(time_calc(e_utc, empty_ct, units = "hr"), empty_res)
+  expect_identical(time_calc(na_ct, o_utc[1], units = "hr"), na_row)
+  expect_identical(time_calc(e_utc[1], e_utc[1], units = "hr"), single_row)
   expect_warning(
-    expect_identical(time_calc(empty_ct, o_utc[1], units = "min"), na_row),
+    expect_identical(time_calc(empty_ct, o_utc[1], units = "hr"), na_row),
     class = "pknca_warning_time_calc_no_events"
   )
+
+  # time_calc.POSIXt() passes difftime in "secs" when units is installed
+  # (no round-trip conversion) and in the mapped unit when units is absent.
+  local_mocked_bindings(
+    pknca_difftime_to_unit = record_difftime_to_unit
+  )
+  for (base_u in names(spelling_groups)) {
+    for (u in spelling_groups[[base_u]]) {
+      difftime_units_seen$units <- character(0)
+      time_calc(e_utc[1:2], o_utc[1:2], units = u)
+      expect_identical(difftime_units_seen$units, c("secs", "secs"))
+    }
+  }
+  local_mocked_bindings(
+    pknca_has_package = mock_has_package_no_units
+  )
+  for (base_u in names(spelling_groups)) {
+    for (u in spelling_groups[[base_u]]) {
+      difftime_units_seen$units <- character(0)
+      time_calc(e_utc[1:2], o_utc[1:2], units = u)
+      expect_identical(difftime_units_seen$units, c(base_u, base_u))
+    }
+  }
+  difftime_units_seen$units <- character(0)
+})
+
+test_that("time_calc() works without the units package for all accepted units", {
+  e_utc <- as.POSIXct(
+    c("2024-03-09 08:00:00", "2024-03-09 20:17:00"),
+    tz = "UTC"
+  )
+  o_utc <- as.POSIXct(
+    c("2024-03-09 07:43:17", "2024-03-09 20:17:00", "2024-03-10 09:13:41"),
+    tz = "UTC"
+  )
+  d_e <- as.difftime(c(0, 12), units = "hours")
+  d_o <- as.difftime(c(-1, 5, 25), units = "hours")
+  spelling_groups <- list(
+    secs = c("secs", "sec", "s"),
+    mins = c("mins", "min", "minute", "minutes"),
+    hours = c("hours", "hour", "hr", "h"),
+    days = c("days", "day"),
+    weeks = c("weeks", "week", "wk")
+  )
+  all_spellings <- unlist(spelling_groups, use.names = FALSE)
+
+  with_units_posix <- list()
+  with_units_dt <- list()
+  for (u in all_spellings) {
+    with_units_posix[[u]] <- time_calc(e_utc, o_utc, units = u)
+    with_units_dt[[u]] <- time_calc(d_e, d_o, units = u)
+  }
+
+  local_mocked_bindings(
+    pknca_has_package = mock_has_package_no_units
+  )
+  for (base_u in names(spelling_groups)) {
+    ref_posix <- base_difftime_time_calc(e_utc, o_utc, units = base_u)
+    ref_dt <- time_calc(
+      time_event = as.numeric(d_e, units = base_u),
+      time_obs = as.numeric(d_o, units = base_u)
+    )
+    for (u in spelling_groups[[base_u]]) {
+      res_posix <- time_calc(e_utc, o_utc, units = u)
+      res_dt <- time_calc(d_e, d_o, units = u)
+      expect_identical(res_posix, ref_posix)
+      expect_identical(res_dt, ref_dt)
+      # "weeks" is not a power of two of seconds, so the units path can differ by ULPs.
+      expect_equal(
+        res_posix,
+        with_units_posix[[u]],
+        tolerance = 4 * .Machine$double.eps
+      )
+      expect_equal(
+        res_dt,
+        with_units_dt[[u]],
+        tolerance = 4 * .Machine$double.eps
+      )
+    }
+  }
+
+  # Unknown spellings without the units package abort with a classed error
+  # listing the accepted spellings.
+  for (bad in c("bogus", "ms", "hrs", "auto")) {
+    expect_error(
+      time_calc(e_utc, o_utc, units = bad),
+      class = "pknca_error_time_calc_units",
+      regexp = "\"secs\".*\"minutes\".*\"wk\""
+    )
+    expect_error(
+      time_calc(d_e, d_o, units = bad),
+      class = "pknca_error_time_calc_units",
+      regexp = "\"secs\".*\"minutes\".*\"wk\""
+    )
+  }
+
+  # Degenerate inputs (empty, NA, single point) without the units package
+  empty_ct <- as.POSIXct(character(0), tz = "UTC")
+  na_ct <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
+  empty_res <- data.frame(
+    event_number_before = integer(0),
+    event_number_after = integer(0),
+    time_after_event = numeric(0),
+    time_before_event = numeric(0),
+    time_after_first = numeric(0)
+  )
+  na_row <- data.frame(
+    event_number_before = NA_integer_,
+    event_number_after = NA_integer_,
+    time_after_event = NA_real_,
+    time_before_event = NA_real_,
+    time_after_first = NA_real_
+  )
+  single_row <- data.frame(
+    event_number_before = 1L,
+    event_number_after = 1L,
+    time_after_event = 0,
+    time_before_event = 0,
+    time_after_first = 0
+  )
+  expect_identical(time_calc(e_utc, empty_ct, units = "minute"), empty_res)
+  expect_identical(time_calc(na_ct, o_utc[1], units = "s"), na_row)
+  expect_identical(time_calc(e_utc[1], e_utc[1], units = "wk"), single_row)
+  expect_warning(
+    expect_identical(time_calc(empty_ct, o_utc[1], units = "h"), na_row),
+    class = "pknca_warning_time_calc_no_events"
+  )
+})
+
+test_that("pknca_has_package() reflects requireNamespace()", {
+  local_mocked_bindings(
+    requireNamespace = mock_require_namespace_no_units,
+    .package = "base"
+  )
+  expect_false(pknca_has_package("units"))
+  expect_true(pknca_has_package("stats"))
 })

@@ -3,9 +3,10 @@
 #' @param time_event A vector of times for events
 #' @param time_obs A vector of times for observations
 #' @param units Time unit for `POSIXt` and `difftime` inputs: one of `"secs"`,
-#'   `"mins"`, `"hours"`, `"days"`, `"weeks"`, or their abbreviations `"sec"`,
-#'   `"min"`, `"hr"`, `"day"`, `"week"` (`"auto"` is not allowed). Defaults to
-#'   `NULL` (for numeric inputs).
+#'   `"sec"`, `"s"`, `"mins"`, `"min"`, `"minute"`, `"minutes"`, `"hours"`,
+#'   `"hour"`, `"hr"`, `"h"`, `"days"`, `"day"`, `"weeks"`, `"week"`, or `"wk"`
+#'   (`"auto"` is not allowed). Works with or without the `units` package
+#'   installed. Defaults to `NULL` (for numeric inputs).
 #' @returns A data.frame with columns for:
 #' \describe{
 #'   \item{event_number_before}{The index of `time_event` that is the last one
@@ -89,43 +90,6 @@ time_calc.numeric <- function(time_event, time_obs, units=NULL) {
   ret
 }
 
-# Map accepted time_calc() unit strings (base R difftime names and datetime.R
-# abbreviations) to the canonical datetime.R time unit names.
-time_calc_unit_map <- c(
-  secs = "sec",
-  mins = "min",
-  hours = "hr",
-  days = "day",
-  weeks = "week",
-  sec = "sec",
-  min = "min",
-  hr = "hr",
-  day = "day",
-  week = "week"
-)
-
-# Exact seconds per canonical time_calc() unit, used when the Suggested units
-# package is not installed.
-time_calc_unit_seconds <- c(
-  sec = 1,
-  min = 60,
-  hr = 3600,
-  day = 86400,
-  week = 604800
-)
-
-# Convert a difftime vector to numeric in a validated time_calc() unit via
-# pknca_difftime_to_unit(), falling back to exact base-R division when the
-# Suggested units package is not installed.
-time_calc_difftime_to_numeric <- function(x, units) {
-  unit_dt <- unname(time_calc_unit_map[units])
-  if (identical(unit_dt, "hr") || rlang::is_installed("units")) {
-    pknca_difftime_to_unit(x, unit = unit_dt)
-  } else {
-    as.numeric(x, units = "secs") / unname(time_calc_unit_seconds[unit_dt])
-  }
-}
-
 #' @export
 time_calc.POSIXt <- function(time_event, time_obs, units = NULL) {
   if (is.null(units)) {
@@ -147,9 +111,17 @@ time_calc.POSIXt <- function(time_event, time_obs, units = NULL) {
     } else {
       min(time_event, na.rm = TRUE)
     }
+  # Keep seconds when `units` is installed so `pknca_difftime_to_unit()`
+  # divides once; without `units`, use the mapped unit to match `difftime()`.
+  difftime_unit <-
+    if (pknca_has_package("units")) {
+      "secs"
+    } else {
+      pknca_difftime_unit(units)
+    }
   time_calc(
-    time_event = difftime(time_event, first_event, units = "secs"),
-    time_obs = difftime(time_obs, first_event, units = "secs"),
+    time_event = difftime(time_event, first_event, units = difftime_unit),
+    time_obs = difftime(time_obs, first_event, units = difftime_unit),
     units = units
   )
 }
@@ -170,7 +142,7 @@ time_calc.difftime <- function(time_event, time_obs, units = NULL) {
     )
   }
   time_calc(
-    time_event = time_calc_difftime_to_numeric(time_event, units = units),
-    time_obs = time_calc_difftime_to_numeric(time_obs, units = units)
+    time_event = pknca_difftime_to_unit(time_event, unit = units),
+    time_obs = pknca_difftime_to_unit(time_obs, unit = units)
   )
 }

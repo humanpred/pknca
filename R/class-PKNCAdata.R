@@ -463,9 +463,8 @@ pknca_warn_single_dose_aucs_unit <- function(o_conc, options) {
       unique(as.character(as.data.frame(o_conc)[[o_conc$columns$timeu]]))
     }
   timeu <- timeu[!is.na(timeu)]
-  if (!requireNamespace("units", quietly = TRUE)) {
-    # Without the units package, only "hr" is recognized, which never warns
-    return(invisible(NULL)) # nocov
+  if (length(timeu) == 0L) {
+    return(invisible(NULL))
   }
   # Units that are not recognizable as time units cannot be judged
   hours_factor <- vapply(X = timeu, FUN = pknca_hours_factor, FUN.VALUE = 1)

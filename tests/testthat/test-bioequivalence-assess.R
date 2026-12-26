@@ -2000,7 +2000,7 @@ test_that("parallel anova keeps subject-free lm arm columns and does not require
   skip_if_not_installed("emmeans")
 
   d_par <- generate_be_parallel()
-  local_mocked_bindings(.be_has_package = be_mock_no_lme4)
+  local_mocked_bindings(pknca_has_package = be_mock_no_lme4)
   res <- be_assess(
     d_par, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"
   )
@@ -2075,7 +2075,7 @@ test_that("crossover anova and isc stop with the lmer package errors when lme4/l
     "cmax"
   )
 
-  local_mocked_bindings(.be_has_package = be_mock_no_lme4)
+  local_mocked_bindings(pknca_has_package = be_mock_no_lme4)
   expect_error(
     be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
     class = "pknca_error_be_missing_lme4"
@@ -2085,7 +2085,7 @@ test_that("crossover anova and isc stop with the lmer package errors when lme4/l
     class = "pknca_error_be_missing_lme4"
   )
 
-  local_mocked_bindings(.be_has_package = be_mock_no_lmertest)
+  local_mocked_bindings(pknca_has_package = be_mock_no_lmertest)
   expect_error(
     be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
     class = "pknca_error_be_missing_lme4"
@@ -2093,7 +2093,7 @@ test_that("crossover anova and isc stop with the lmer package errors when lme4/l
 
   skip_if_not_installed("lme4")
   skip_if_not_installed("lmerTest")
-  local_mocked_bindings(.be_has_package = be_mock_no_emmeans)
+  local_mocked_bindings(pknca_has_package = be_mock_no_emmeans)
   expect_error(
     be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
     class = "pknca_error_be_lmer_missing_emmeans"

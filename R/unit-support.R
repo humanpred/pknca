@@ -911,7 +911,10 @@ pknca_units_amount_basis <- function(unit) {
     pknca_units_split(as.character(unit))$numerator,
     split = "[^A-Za-z\u00b5\u03bc]+"
   ))
-  time_symbols <- c("s", "sec", "min", "h", "hr", "hour", "hours", "d", "day", "days", "wk", "week", "weeks", "y", "yr", "year", "years")
+  time_symbols <- unique(c(
+    names(pknca_difftime_unit_map),
+    "second", "seconds", "d", "y", "yr", "year", "years"
+  ))
   symbols <- symbols[nzchar(symbols) & !(symbols %in% time_symbols)]
   if (length(symbols) != 1) {
     return(NA_character_)

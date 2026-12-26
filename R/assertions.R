@@ -548,12 +548,12 @@ assert_unit <- function(unit, data) {
 #' @keywords Internal
 #' @noRd
 assert_time_calc_units <- function(units, allow_null = TRUE) {
-  valid_units <- names(time_calc_unit_map)
+  valid_units <- names(pknca_difftime_unit_map)
   if (allow_null && is.null(units)) {
     return(invisible(units))
   }
   if (!checkmate::test_choice(units, choices = valid_units)) {
-    choices_txt <- paste0("\"", valid_units, "\"", collapse = ", ")
+    choices_txt <- pknca_difftime_unit_choices_text()
     msg <-
       if (allow_null) {
         sprintf("`units` must be `NULL` or one of %s.", choices_txt)
