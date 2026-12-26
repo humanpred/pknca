@@ -8,6 +8,24 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `PKNCA.options()`, `PKNCAdata(options = )`, and `PKNCA.set.summary()` apply
+  stricter option validation, and every option validator now signals a classed
+  `pknca_error_invalid_option_<name>` error inheriting from
+  `pknca_error_invalid_option`.  Inputs that were previously accepted (or
+  warned on) and now error:
+  * `debug` now defaults to `FALSE` (was `NULL`) and must be a single non-`NA`
+    logical; `debug = NULL` errors instead of deleting the option.
+  * `NULL` for any option whose default is not `NULL` (including `auc.method`).
+  * `max.aucinf.pext` above `100` (used to warn) or `Inf`.
+  * `Inf` for `min.span.ratio`, `min.hl.points`, or `tobit_n_points_penalty`.
+  * `tau.choices` with zero, negative, or infinite values, or empty.
+  * `progress` other than a logical flag, a title string, or a named list.
+  * `max.hl.points` not strictly greater than `min.hl.points` at set time.
+  * `PKNCAdata(options = )` names that are not PKNCA options (such as `check`
+    or `default`), which now signal `pknca_error_invalid_option_check`.
+  * `conc.na` vectors of length > 1, and `PKNCA.set.summary(rounding = )`
+    lists without a single integer under `"signif"` (>= 1) or `"round"`.
+
 * `span.ratio`, `ptr`, and the ratio parameter families (`ratio.*` and `mr.*`)
   now use `unit_type = "unitless"` rather than `"fraction"`, because they are
   ratios of two quantities rather than fractions of a whole.  In
@@ -2233,6 +2251,19 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `PKNCA.options()` and `pk.nca()` fix option-handling bugs:
+  * `PKNCA.options(debug = FALSE)` no longer enables debugging mode in
+    `pk.nca()`.
+  * Setting an option whose default is `NULL` (such as
+    `PKNCA.options(keep_interval_cols = NULL)` or via `PKNCAdata(options = )`)
+    now stores `NULL` instead of removing the option or failing validation.
+  * `PKNCA.options(name = ..., value = NULL)` returns the single named option
+    as documented instead of all options, vector queries such as
+    `PKNCA.options(c("min.hl.points", "auc.method"))` return the requested
+    list (and raise `pknca_error_unknown_options` listing all unknown names),
+    and `PKNCA.options.describe()` raises `pknca_error_unknown_options` for an
+    unknown option name.
 
 * `pknca_units_table()` now parenthesizes unit strings with spaces, `"."`, or a
   signed exponent when composing derived units (the `vz.*` and `vss.*`

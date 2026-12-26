@@ -1,5 +1,111 @@
 # Options for use within the code for setting and getting PKNCA default options. ####
 
+# Validate a scalar option that accepts a logical or coerces a scalar to
+# logical with a warning.
+check_coercible_flag_option <- function(
+  x,
+  name,
+  error_subclass,
+  warning_class,
+  call = rlang::caller_env()
+) {
+  abort_check(
+    checkmate::check_scalar(x, na.ok = FALSE),
+    .var.name = name,
+    class = option_error_class(name),
+    call = call
+  )
+  if (!is.logical(x)) {
+    x <- as.logical(x)
+    if (is.na(x)) {
+      rlang::abort(
+        sprintf("Could not convert %s to a logical value", name),
+        class = option_error_class(name, subclass = error_subclass),
+        call = call
+      )
+    } else {
+      rlang::warn(
+        sprintf("Converting %s to a logical value: %s", name, x),
+        class = warning_class
+      )
+    }
+  }
+  x
+}
+
+# Validate one scalar element of conc.na or conc.blq: an allowed keyword or a
+# finite number.
+check_conc_option_scalar <- function(
+  x,
+  name,
+  allowed_words,
+  call = rlang::caller_env()
+) {
+  opt_slug <- gsub(".", "_", name, fixed = TRUE)
+  abort_check(
+    checkmate::check_scalar(x, na.ok = FALSE),
+    .var.name = name,
+    class = option_error_class(name),
+    call = call
+  )
+  if (is.factor(x)) {
+    rlang::warn(
+      sprintf("%s may not be a factor; attempting conversion", name),
+      class = paste0("pknca_warning_", opt_slug, "_factor")
+    )
+    x <- as.character(x)
+  }
+  if (tolower(x) %in% allowed_words) {
+    x <- tolower(x)
+  } else if (is.numeric(x)) {
+    if (is.infinite(x)) {
+      rlang::abort(
+        sprintf("When a number, %s must be finite", name),
+        class = option_error_class(
+          name,
+          subclass = paste0("pknca_error_", opt_slug, "_infinite")
+        ),
+        call = call
+      )
+    } else if (x < 0) {
+      rlang::warn(
+        sprintf("%s is usually not < 0", name),
+        class = paste0("pknca_warning_", opt_slug, "_negative")
+      )
+    }
+  } else {
+    words_text <- paste(sprintf("'%s'", allowed_words), collapse = " or ")
+    rlang::abort(
+      sprintf(
+        "%s must either be a finite number or the text %s",
+        name,
+        words_text
+      ),
+      class = option_error_class(
+        name,
+        subclass = paste0("pknca_error_", opt_slug, "_invalid")
+      ),
+      call = call
+    )
+  }
+  x
+}
+
+# Re-signal an interval-specification error as an invalid single.dose.aucs
+# option error while keeping the original interval error class, message, and
+# parent condition.
+rethrow_single_dose_aucs_error <- function(e) {
+  orig_classes <- setdiff(
+    class(e),
+    c("rlang_error", "simpleError", "error", "condition")
+  )
+  rlang::abort(
+    conditionMessage(e),
+    class = option_error_class("single.dose.aucs", subclass = orig_classes),
+    parent = e
+  )
+}
+
 # `adj.r.squared.factor` and `r.squared.factor` are checked identically; only
 # the r-squared they act on and the wording of their messages differ.  `NA`
 # means "do not select on this r-squared" (see `pk.calc.half.life()`).
@@ -28,14 +134,21 @@ check_r_squared_factor_option <- function(x, default=FALSE, description=FALSE, n
   }
   if (default)
     return(if (adj) 0.0001 else NA_real_)
-  checkmate::assert_number(x, na.ok = TRUE, .var.name = name)
+  abort_check(
+    checkmate::check_number(x, na.ok = TRUE),
+    .var.name = name,
+    class = option_error_class(name)
+  )
   if (is.na(x)) {
     return(NA_real_)
   }
   if (x <= 0 || x >= 1) {
     rlang::abort(
       paste(name, "must be between 0 and 1, exclusive"),
-      class = paste0("pknca_error_", name, "_out_of_bounds")
+      class = option_error_class(
+        name,
+        subclass = paste0("pknca_error_", name, "_out_of_bounds")
+      )
     )
   }
 
@@ -94,6 +207,77 @@ apply_r_squared_factor_options <- function(options = list(),
   factors
 }
 
+# Verify that max.hl.points is strictly greater than min.hl.points.
+assert_hl_points_order <- function(min.hl.points, max.hl.points,
+                                   call = rlang::caller_env()) {
+  if (max.hl.points <= min.hl.points) {
+    rlang::abort(
+      sprintf(
+        "max.hl.points (%g) must be more than min.hl.points (%g)",
+        max.hl.points, min.hl.points
+      ),
+      class = c(
+        "pknca_error_max_hl_points_not_above_min",
+        "pknca_error_invalid_option_hl_points",
+        "pknca_error_invalid_option"
+      ),
+      call = call
+    )
+  }
+  invisible(NULL)
+}
+
+# Validate a named list of PKNCA options, optionally updating `base` (as
+# PKNCA.options() does when setting options).  Returns the validated options
+# (merged into `base` when `base` is given).
+validate_pknca_options <- function(
+  options,
+  base = NULL,
+  unknown_class = "pknca_error_invalid_option_check",
+  call = rlang::caller_env()
+) {
+  if (is.null(base)) {
+    checkmate::assert_list(
+      x = options,
+      names = if (length(options) > 0) "named" else NULL
+    )
+  }
+  if (length(options) == 0) {
+    return(if (is.null(base)) options else base)
+  }
+  opt_names <- names(options)
+  bad_opts <- setdiff(opt_names, names(.PKNCA.option.check))
+  if (length(bad_opts) > 0) {
+    rlang::abort(
+      sprintf(
+        "Invalid setting for PKNCA: %s",
+        paste(bad_opts, collapse = ", ")
+      ),
+      class = unknown_class,
+      call = call
+    )
+  }
+  out <- if (is.null(base)) list() else base
+  for (i in seq_along(options)) {
+    n <- opt_names[[i]]
+    # Single-bracket assignment preserves NULL-valued options in the list
+    out[n] <- list(.PKNCA.option.check[[n]](options[[i]]))
+    if (!is.null(base) &&
+        n %in% c("adj.r.squared.factor", "r.squared.factor")) {
+      out <- pair_r_squared_factors(out, n)
+    }
+  }
+  if (any(c("min.hl.points", "max.hl.points") %in% opt_names) &&
+      all(c("min.hl.points", "max.hl.points") %in% names(out))) {
+    assert_hl_points_order(
+      min.hl.points = out$min.hl.points,
+      max.hl.points = out$max.hl.points,
+      call = call
+    )
+  }
+  out
+}
+
 .PKNCA.option.check <- list(
   adj.r.squared.factor=function(x, default=FALSE, description=FALSE) {
     check_r_squared_factor_option(
@@ -112,9 +296,19 @@ apply_r_squared_factor_options <- function(options = list(),
         "calculate summary statistics with the business.* functions."))
     if (default)
       return(0.5)
-    checkmate::assert_number(x, .var.name = "max.missing")
+    abort_check(
+      checkmate::check_number(x),
+      .var.name = "max.missing",
+      class = option_error_class("max.missing")
+    )
     if (x < 0 || x >= 1) {
-      rlang::abort("max.missing must be between 0 and 1", class = "pknca_error_max.missing_out_of_bounds")
+      rlang::abort(
+        "max.missing must be between 0 and 1",
+        class = option_error_class(
+          "max.missing",
+          subclass = "pknca_error_max.missing_out_of_bounds"
+        )
+      )
     }
     if (x > 0.5) {
       rlang::warn("max.missing is usually <= 0.5", class = "pknca_warning_max_missing_large")
@@ -140,25 +334,16 @@ apply_r_squared_factor_options <- function(options = list(),
         "help for 'clean.conc.na' for how to use this option."))
     if (default)
       return("drop")
-    if (is.na(x)) {
-      rlang::abort("conc.na must not be NA", class = "pknca_error_conc_na_is_na")
+    if (is.atomic(x) && length(x) == 1 && is.na(x)) {
+      rlang::abort(
+        "conc.na must not be NA",
+        class = option_error_class(
+          "conc.na",
+          subclass = "pknca_error_conc_na_is_na"
+        )
+      )
     }
-    if (is.factor(x)) {
-      rlang::warn("conc.na may not be a factor; attempting conversion", class = "pknca_warning_conc_na_factor")
-      x <- as.character(x)
-    }
-    if (tolower(x) %in% "drop") {
-      x <- tolower(x)
-    } else if (is.numeric(x)) {
-      if (is.infinite(x)) {
-        rlang::abort("When a number, conc.na must be finite", class = "pknca_error_conc_na_infinite")
-      } else if (x < 0) {
-        rlang::warn("conc.na is usually not < 0", class = "pknca_warning_conc_na_negative")
-      }
-    } else {
-      rlang::abort("conc.na must either be a finite number or the text 'drop'", class = "pknca_error_conc_na_invalid")
-    }
-    x
+    check_conc_option_scalar(x, name = "conc.na", allowed_words = "drop")
   },
   conc.blq=function(x, default=FALSE, description=FALSE) {
     if (description)
@@ -170,61 +355,79 @@ apply_r_squared_factor_options <- function(options = list(),
       return(list(first="keep",
                   middle="drop",
                   last="keep"))
-    check.element <- function(x) {
-      checkmate::assert_scalar(x, na.ok = FALSE)
-      if (is.factor(x)) {
-        rlang::warn("conc.blq may not be a factor; attempting conversion", class = "pknca_warning_conc_blq_factor")
-        x <- as.character(x)
-      }
-      if (tolower(x) %in% c("drop", "keep")) {
-        x <- tolower(x)
-      } else if (is.numeric(x)) {
-        if (is.infinite(x)) {
-          rlang::abort("When a number, conc.blq must be finite", class = "pknca_error_conc_blq_infinite")
-        } else if (x < 0) {
-          rlang::warn("conc.blq is usually not < 0", class = "pknca_warning_conc_blq_negative")
-        }
-      } else {
-        rlang::abort(
-          "conc.blq must either be a finite number or the text 'drop' or 'keep'",
-          class = "pknca_error_conc_blq_invalid"
-        )
-      }
-      x
-    }
     if (is.list(x)) {
       tfirst_names <- c("first", "last", "middle")
       tmax_names <- c("before.tmax", "after.tmax")
 
-      are.names.mixed <- any(names(x) %in% tfirst_names) & any(names(x) %in% tmax_names)
+      are.names.mixed <-
+        any(names(x) %in% tfirst_names) & any(names(x) %in% tmax_names)
       extra.names <- setdiff(names(x), c(tfirst_names, tmax_names))
-      missing.names <- if (any(names(x) %in% tfirst_names)) setdiff(tfirst_names, names(x)) else setdiff(tmax_names, names(x))
+      missing.names <- if (any(names(x) %in% tfirst_names)) {
+        setdiff(tfirst_names, names(x))
+      } else {
+        setdiff(tmax_names, names(x))
+      }
       duplicated.names <- names(x)[duplicated(names(x))]
       if (are.names.mixed) {
         rlang::abort(
-          "When given as a list, prevent mixing arguments of different BLQ strategies.\n Either define 'first', 'middle' and 'last' or 'before.tmax' and 'after.tmax'.",
-          class = "pknca_error_conc_blq_mixed_names"
+          paste0(
+            "When given as a list, prevent mixing arguments of different ",
+            "BLQ strategies.\n Either define 'first', 'middle' and 'last' ",
+            "or 'before.tmax' and 'after.tmax'."
+          ),
+          class = option_error_class(
+            "conc.blq",
+            subclass = "pknca_error_conc_blq_mixed_names"
+          )
         )
       }
-      if (length(extra.names) != 0)
+      if (length(extra.names) != 0) {
         rlang::abort(
-          "When given as a list, conc.blq must only have elements named 'first', 'middle' and 'last' or 'before.tmax' and 'after.tmax'.",
-          class = "pknca_error_conc_blq_extra_names"
+          paste0(
+            "When given as a list, conc.blq must only have elements named ",
+            "'first', 'middle' and 'last' or 'before.tmax' and 'after.tmax'."
+          ),
+          class = option_error_class(
+            "conc.blq",
+            subclass = "pknca_error_conc_blq_extra_names"
+          )
         )
-      if (length(missing.names) != 0)
+      }
+      if (length(missing.names) != 0) {
         rlang::abort(
-          "When given as a list, conc.blq must include all elements named 'first', 'middle' and 'last' or 'before.tmax' and 'after.tmax'.",
-          class = "pknca_error_conc_blq_missing_names"
+          paste0(
+            "When given as a list, conc.blq must include all elements named ",
+            "'first', 'middle' and 'last' or 'before.tmax' and 'after.tmax'."
+          ),
+          class = option_error_class(
+            "conc.blq",
+            subclass = "pknca_error_conc_blq_missing_names"
+          )
         )
-      if (length(duplicated.names) != 0)
+      }
+      if (length(duplicated.names) != 0) {
         rlang::abort(
           "When given as a list, conc.blq should not have duplicated names",
-          class = "pknca_error_conc_blq_duplicated_names"
+          class = option_error_class(
+            "conc.blq",
+            subclass = "pknca_error_conc_blq_duplicated_names"
+          )
         )
+      }
       # After the names are confirmed, confirm each value.
-      x <- lapply(x, check.element)
+      x <- lapply(
+        x,
+        check_conc_option_scalar,
+        name = "conc.blq",
+        allowed_words = c("drop", "keep"),
+        call = rlang::current_env()
+      )
     } else {
-      x <- check.element(x)
+      x <- check_conc_option_scalar(
+        x,
+        name = "conc.blq",
+        allowed_words = c("drop", "keep")
+      )
     }
     x
   },
@@ -233,8 +436,13 @@ apply_r_squared_factor_options <- function(options = list(),
       return("Enable PKNCA debugging mode (not for production use)")
     }
     if (default) {
-      return(NULL)
+      return(FALSE)
     }
+    abort_check(
+      checkmate::check_flag(x),
+      .var.name = "debug",
+      class = option_error_class("debug")
+    )
     x
   },
   first.tmax=function(x, default=FALSE, description=FALSE) {
@@ -247,20 +455,12 @@ apply_r_squared_factor_options <- function(options = list(),
     if (default)
       return(TRUE)
 
-    checkmate::assert_scalar(x, na.ok = FALSE, .var.name = "first.tmax")
-
-    if (!is.logical(x)) {
-      x <- as.logical(x)
-      if (is.na(x)) {
-        rlang::abort("Could not convert first.tmax to a logical value", class = "pknca_error_first_tmax_not_logical")
-      } else {
-        rlang::warn(
-          sprintf("Converting first.tmax to a logical value: %s", x),
-          class = "pknca_warning_first_tmax_converted"
-        )
-      }
-    }
-    x
+    check_coercible_flag_option(
+      x,
+      name = "first.tmax",
+      error_subclass = "pknca_error_first_tmax_not_logical",
+      warning_class = "pknca_warning_first_tmax_converted"
+    )
   },
   first.tmin=function(x, default=FALSE, description=FALSE) {
     if (description)
@@ -271,19 +471,12 @@ apply_r_squared_factor_options <- function(options = list(),
       ))
     if (default)
       return(TRUE)
-    checkmate::assert_scalar(x, na.ok = FALSE, .var.name = "first.tmin")
-    if (!is.logical(x)) {
-      x <- as.logical(x)
-      if (is.na(x)) {
-        rlang::abort("Could not convert first.tmin to a logical value", class = "pknca_error_first_tmin_not_logical")
-      } else {
-        rlang::warn(
-          sprintf("Converting first.tmin to a logical value: %s", x),
-          class = "pknca_warning_first_tmin_converted"
-        )
-      }
-    }
-    x
+    check_coercible_flag_option(
+      x,
+      name = "first.tmin",
+      error_subclass = "pknca_error_first_tmin_not_logical",
+      warning_class = "pknca_warning_first_tmin_converted"
+    )
   },
   allow.tmax.in.half.life=function(x, default=FALSE, description=FALSE) {
     if (description)
@@ -292,22 +485,12 @@ apply_r_squared_factor_options <- function(options = list(),
         "half-life calculation?  'TRUE' is yes and 'FALSE' is no."))
     if (default)
       return(FALSE)
-    checkmate::assert_scalar(x, na.ok = FALSE, .var.name = "allow.tmax.in.half.life")
-    if (!is.logical(x)) {
-      x <- as.logical(x)
-      if (is.na(x)) {
-        rlang::abort(
-          "Could not convert allow.tmax.in.half.life to a logical value",
-          class = "pknca_error_allow_tmax_hl_not_logical"
-        )
-      } else {
-        rlang::warn(
-          sprintf("Converting allow.tmax.in.half.life to a logical value: %s", x),
-          class = "pknca_warning_allow_tmax_hl_converted"
-        )
-      }
-    }
-    x
+    check_coercible_flag_option(
+      x,
+      name = "allow.tmax.in.half.life",
+      error_subclass = "pknca_error_allow_tmax_hl_not_logical",
+      warning_class = "pknca_warning_allow_tmax_hl_converted"
+    )
   },
 
   keep_interval_cols = function(x, default = FALSE, description = FALSE) {
@@ -315,7 +498,14 @@ apply_r_squared_factor_options <- function(options = list(),
       return("What additional columns from the intervals should be kept in the results?")
     if (default)
       return(NULL)
-    checkmate::assert_names(x)
+    if (is.null(x)) {
+      return(NULL)
+    }
+    abort_check(
+      checkmate::check_names(x),
+      .var.name = "keep_interval_cols",
+      class = option_error_class("keep_interval_cols")
+    )
     x
   },
 
@@ -324,7 +514,11 @@ apply_r_squared_factor_options <- function(options = list(),
       return("What is the minimum number of points required to calculate half-life?")
     if (default)
       return(3)
-    checkmate::assert_number(x, lower = 2, na.ok = FALSE, .var.name = "min.hl.points")
+    abort_check(
+      checkmate::check_number(x, lower = 2, finite = TRUE, na.ok = FALSE),
+      .var.name = "min.hl.points",
+      class = option_error_class("min.hl.points")
+    )
 
     if (min(x %% 1, 1 - (x %% 1)) >
         100*.Machine$double.eps) {
@@ -342,7 +536,11 @@ apply_r_squared_factor_options <- function(options = list(),
     if (default)
       return(Inf)
     # min.hl.points is at least 2, and this must be more than it
-    checkmate::assert_number(x, lower = 3, na.ok = FALSE, .var.name = "max.hl.points")
+    abort_check(
+      checkmate::check_number(x, lower = 3, na.ok = FALSE),
+      .var.name = "max.hl.points",
+      class = option_error_class("max.hl.points")
+    )
     if (is.finite(x) && min(x %% 1, 1 - (x %% 1)) > 100*.Machine$double.eps) {
       rlang::warn(
         "Non-integer given for max.hl.points; rounding to nearest integer",
@@ -357,7 +555,11 @@ apply_r_squared_factor_options <- function(options = list(),
       return("What is the earliest time at which automatic point selection may start the half-life (0 does not restrict it)?")
     if (default)
       return(0)
-    checkmate::assert_number(x, lower = 0, finite = TRUE, na.ok = FALSE, .var.name = "min.hl.start.time")
+    abort_check(
+      checkmate::check_number(x, lower = 0, finite = TRUE, na.ok = FALSE),
+      .var.name = "min.hl.start.time",
+      class = option_error_class("min.hl.start.time")
+    )
     x
   },
   min.span.ratio=function(x, default=FALSE, description=FALSE) {
@@ -365,9 +567,20 @@ apply_r_squared_factor_options <- function(options = list(),
       return("What is the minimum span ratio required to consider a half-life valid?")
     if (default)
       return(2)
-    checkmate::assert_number(x, na.ok = FALSE, .var.name = "min.span.ratio")
-    if (x <= 0)
-      rlang::abort("min.span.ratio must be > 0", class = "pknca_error_min_span_ratio_range")
+    abort_check(
+      checkmate::check_number(x, finite = TRUE, na.ok = FALSE),
+      .var.name = "min.span.ratio",
+      class = option_error_class("min.span.ratio")
+    )
+    if (x <= 0) {
+      rlang::abort(
+        "min.span.ratio must be > 0",
+        class = option_error_class(
+          "min.span.ratio",
+          subclass = "pknca_error_min_span_ratio_range"
+        )
+      )
+    }
     if (x < 2)
       rlang::warn("min.span.ratio is usually >= 2", class = "pknca_warning_min_span_ratio_small")
     x
@@ -377,9 +590,19 @@ apply_r_squared_factor_options <- function(options = list(),
       return("What is the maximum percent extrapolation to consider an AUCinf valid?")
     if (default)
       return(20)
-    checkmate::assert_number(x, na.ok = FALSE, .var.name = "max.aucinf.pext")
-    if (x <= 0) {
-      rlang::abort("max.aucinf.pext must be > 0", class = "pknca_error_max_aucinf_pext_range")
+    abort_check(
+      checkmate::check_number(x, finite = TRUE, na.ok = FALSE),
+      .var.name = "max.aucinf.pext",
+      class = option_error_class("max.aucinf.pext")
+    )
+    if (x <= 0 || x > 100) {
+      rlang::abort(
+        "max.aucinf.pext must be > 0 and <= 100",
+        class = option_error_class(
+          "max.aucinf.pext",
+          subclass = "pknca_error_max_aucinf_pext_range"
+        )
+      )
     }
     if (x > 25) {
       rlang::warn("max.aucinf.pext is usually <=25", class = "pknca_warning_max_aucinf_pext_large")
@@ -397,9 +620,19 @@ apply_r_squared_factor_options <- function(options = list(),
       return("What is the minimum r-squared value to consider a half-life calculation valid?")
     if (default)
       return(0.9)
-    checkmate::assert_number(x, .var.name = "min.hl.r.squared")
+    abort_check(
+      checkmate::check_number(x),
+      .var.name = "min.hl.r.squared",
+      class = option_error_class("min.hl.r.squared")
+    )
     if (x <= 0 || x >= 1) {
-      rlang::abort("min.hl.r.squared must be between 0 and 1, exclusive", class = "pknca_error_min_hl_r2_out_of_bounds")
+      rlang::abort(
+        "min.hl.r.squared must be between 0 and 1, exclusive",
+        class = option_error_class(
+          "min.hl.r.squared",
+          subclass = "pknca_error_min_hl_r2_out_of_bounds"
+        )
+      )
     }
 
     if (x < 0.9) {
@@ -414,6 +647,23 @@ apply_r_squared_factor_options <- function(options = list(),
     if (default) {
       return(TRUE)
     }
+    valid_progress <-
+      isTRUE(checkmate::check_flag(x)) ||
+      isTRUE(checkmate::check_string(x)) ||
+      (
+        is.list(x) &&
+          !is.data.frame(x) &&
+          (length(x) == 0 || isTRUE(checkmate::check_names(names(x))))
+      )
+    if (!valid_progress) {
+      rlang::abort(
+        paste(
+          "progress must be TRUE, FALSE, a single character string, or a",
+          "named list"
+        ),
+        class = option_error_class("progress")
+      )
+    }
     x
   },
 
@@ -427,18 +677,41 @@ apply_r_squared_factor_options <- function(options = list(),
         "interval."))
     if (default)
       return(NA)
+    if (identical(x, NA)) {
+      return(x)
+    }
     # NA mixed into a numeric vector is not allowed
     if (length(x) > 1 && anyNA(x)) {
-      rlang::abort("tau.choices may not include NA and be a vector", class = "pknca_error_tau_choices_na_in_vector")
+      rlang::abort(
+        "tau.choices may not include NA and be a vector",
+        class = option_error_class(
+          "tau.choices",
+          subclass = "pknca_error_tau_choices_na_in_vector"
+        )
+      )
     }
-
-    # Only validate non-NA cases
-    if (!identical(x, NA)) {
-      checkmate::assert_numeric(x, .var.name = "tau.choices")
-      if (!is.vector(x)) {
-        rlang::warn("tau.choices must be a vector, converting", class = "pknca_warning_tau_choices_not_vector")
-        x <- as.vector(x)
-      }
+    abort_check(
+      checkmate::check_numeric(
+        x,
+        finite = TRUE,
+        any.missing = FALSE,
+        min.len = 1
+      ),
+      .var.name = "tau.choices",
+      class = option_error_class("tau.choices")
+    )
+    if (any(x <= 0)) {
+      rlang::abort(
+        "tau.choices must be positive (> 0)",
+        class = option_error_class("tau.choices")
+      )
+    }
+    if (!is.vector(x)) {
+      rlang::warn(
+        "tau.choices must be a vector, converting",
+        class = "pknca_warning_tau_choices_not_vector"
+      )
+      x <- as.vector(x)
     }
     x
   },
@@ -455,8 +728,11 @@ apply_r_squared_factor_options <- function(options = list(),
         "either way.  See 'choose.auc.intervals' for more information."))
     if (default)
       return("builder")
-    checkmate::assert_string(x, .var.name = "auto.interval.method")
-    match.arg(x, choices = c("builder", "legacy"))
+    match_option_choice(
+      x,
+      choices = c("builder", "legacy"),
+      name = "auto.interval.method"
+    )
   },
   auto.interval.tolerance=function(x, default=FALSE, description=FALSE) {
     if (description)
@@ -469,7 +745,11 @@ apply_r_squared_factor_options <- function(options = list(),
         "at 168 hours.  See 'choose.auc.intervals' for more information."))
     if (default)
       return(0.05)
-    checkmate::assert_number(x, lower = 0, upper = 1, .var.name = "auto.interval.tolerance")
+    abort_check(
+      checkmate::check_number(x, lower = 0, upper = 1),
+      .var.name = "auto.interval.tolerance",
+      class = option_error_class("auto.interval.tolerance")
+    )
     x
   },
   single.dose.aucs=function(x, default=FALSE, description=FALSE) {
@@ -487,7 +767,17 @@ apply_r_squared_factor_options <- function(options = list(),
         tmax=c(FALSE, TRUE),
         cmax=c(FALSE, TRUE))
     }
-    check.interval.specification(x)
+    if (is.null(x)) {
+      abort_check(
+        checkmate::check_data_frame(x),
+        .var.name = "single.dose.aucs",
+        class = option_error_class("single.dose.aucs")
+      )
+    }
+    tryCatch(
+      check.interval.specification(x),
+      error = rethrow_single_dose_aucs_error
+    )
   },
   allow_partial_missing_units = function(x, default = FALSE, description = FALSE) {
     if (description)
@@ -495,7 +785,11 @@ apply_r_squared_factor_options <- function(options = list(),
     if (default) {
       return(FALSE)
     }
-    checkmate::assert_logical(x, any.missing = FALSE, len = 1)
+    abort_check(
+      checkmate::check_flag(x),
+      .var.name = "allow_partial_missing_units",
+      class = option_error_class("allow_partial_missing_units")
+    )
     x
   },
 
@@ -509,7 +803,11 @@ apply_r_squared_factor_options <- function(options = list(),
     if (default) {
       return(TRUE)
     }
-    checkmate::assert_flag(x)
+    abort_check(
+      checkmate::check_flag(x),
+      .var.name = "auto_convert_units",
+      class = option_error_class("auto_convert_units")
+    )
     x
   },
 
@@ -523,9 +821,7 @@ apply_r_squared_factor_options <- function(options = list(),
       ))
     if (default)
       return(choices[1])
-    checkmate::assert_string(x, .var.name = "hl_method")
-    x <- match.arg(x, choices)
-    x
+    match_option_choice(x, choices = choices, name = "hl_method")
   },
 
   sparse_lambda_z_se = function(x, default = FALSE, description = FALSE) {
@@ -539,9 +835,7 @@ apply_r_squared_factor_options <- function(options = list(),
       ))
     if (default)
       return(choices[1])
-    checkmate::assert_string(x, .var.name = "sparse_lambda_z_se")
-    x <- match.arg(x, choices)
-    x
+    match_option_choice(x, choices = choices, name = "sparse_lambda_z_se")
   },
 
   adj.tobit.residual.factor = function(x, default = FALSE, description = FALSE) {
@@ -557,11 +851,10 @@ apply_r_squared_factor_options <- function(options = list(),
         "criterion."))
     if (default)
       return(0)
-    checkmate::assert_number(
-      x,
-      lower = 0,
-      finite = TRUE,
-      .var.name = "adj.tobit.residual.factor"
+    abort_check(
+      checkmate::check_number(x, lower = 0, finite = TRUE),
+      .var.name = "adj.tobit.residual.factor",
+      class = option_error_class("adj.tobit.residual.factor")
     )
     x
   },
@@ -578,7 +871,10 @@ apply_r_squared_factor_options <- function(options = list(),
         "values favor larger windows."))
     if (default)
       return(0)
-    checkmate::assert_number(x, lower = 0, na.ok = FALSE, .var.name = "tobit_n_points_penalty"
+    abort_check(
+      checkmate::check_number(x, lower = 0, finite = TRUE, na.ok = FALSE),
+      .var.name = "tobit_n_points_penalty",
+      class = option_error_class("tobit_n_points_penalty")
     )
     x
   },
@@ -592,7 +888,11 @@ apply_r_squared_factor_options <- function(options = list(),
         "that only Nelder-Mead uses have no effect.  See ?stats::optim."))
     if (default)
       return(list())
-    checkmate::assert_list(x, .var.name = "tobit_optim_control")
+    abort_check(
+      checkmate::check_list(x),
+      .var.name = "tobit_optim_control",
+      class = option_error_class("tobit_optim_control")
+    )
     x
   }
 )
@@ -648,6 +948,12 @@ PKNCA.options <- function(..., default=FALSE, check=FALSE, name, value) {
     !is_condition_value(check, uses = c("and", "if")), "check", "Must be TRUE or FALSE (one logical value or number, not NA)",
     class = "pknca_error_options_flag_invalid"
   )
+  if (default && check) {
+    rlang::abort(
+      "Cannot request both default and check",
+      class = "pknca_error_default_and_check"
+    )
+  }
   current <- get("options", envir=.PKNCAEnv)
   # If the options have not been initialized, initialize them and then proceed.
   if (is.null(current) && !default) {
@@ -658,47 +964,82 @@ PKNCA.options <- function(..., default=FALSE, check=FALSE, name, value) {
   # Put the name/value pair into the args as if they were specified
   # like another argument.
   if (missing(name)) {
-    if (!missing(value))
-      rlang::abort("Cannot have a value without a name", class = "pknca_error_value_without_name")
-  } else {
-    if (name %in% names(args))
+    if (!missing(value)) {
       rlang::abort(
-        "Cannot give an option name both with the name argument and as a named argument.",
+        "Cannot have a value without a name",
+        class = "pknca_error_value_without_name"
+      )
+    }
+  } else {
+    if (any(name %in% names(args))) {
+      rlang::abort(
+        paste(
+          "Cannot give an option name both with the name argument and as a",
+          "named argument."
+        ),
         class = "pknca_error_duplicate_option_name"
       )
-    if (!missing(value)) {
-      args[[name]] <- value
-    } else {
-      args <- append(args, name)
     }
-  }
-  if (default && check) {
-    rlang::abort("Cannot request both default and check", class = "pknca_error_default_and_check")
+    if (missing(value) || (is.null(value) && !check)) {
+      args <- append(args, name)
+    } else {
+      abort_check(
+        checkmate::check_string(name),
+        .var.name = "name",
+        class = if (check) {
+          "pknca_error_invalid_option_check"
+        } else {
+          "pknca_error_invalid_option_set"
+        }
+      )
+      args[name] <- list(value)
+    }
   }
 
   if (default) {
-    if (length(args) > 0)
+    if (length(args) > 0) {
       rlang::abort(
         "Cannot set default and set new options at the same time.",
         class = "pknca_error_default_with_options"
       )
+    }
     # Set the default options
     assign("options", PKNCA_options_defaults(), envir=.PKNCAEnv)
   } else if (check) {
     # Check an option for accuracy, but don't set it
     if (length(args) != 1) {
-      rlang::abort("Must give exactly one option to check", class = "pknca_error_check_not_scalar")
+      rlang::abort(
+        "Must give exactly one option to check",
+        class = "pknca_error_check_not_scalar"
+      )
     }
     n <- names(args)
-    if (!(n %in% names(.PKNCA.option.check))) {
-      rlang::abort(sprintf("Invalid setting for PKNCA: %s", n), class = "pknca_error_invalid_option_check")
+    if (is.null(n) || !nzchar(n)) {
+      rlang::abort(
+        "Option to check must be named",
+        class = "pknca_error_invalid_option_check"
+      )
     }
-    # Verify the option, and return the sanitized version
-    return(.PKNCA.option.check[[n]](args[[n]]))
+    return(
+      validate_pknca_options(
+        args,
+        unknown_class = "pknca_error_invalid_option_check"
+      )[[1]]
+    )
   } else if (length(args) > 0) {
     if (is.null(names(args))) {
+      query_names <- unlist(args, use.names = FALSE)
+      abort_check(
+        checkmate::check_character(
+          query_names,
+          any.missing = FALSE,
+          min.len = 1
+        ),
+        .var.name = "name",
+        class = "pknca_error_unknown_options"
+      )
       # Confirm that the settings exist
-      bad.args <- setdiff(unlist(args), names(current))
+      bad.args <- setdiff(query_names, names(current))
       if (length(bad.args) > 0) {
         rlang::abort(
           sprintf(
@@ -709,30 +1050,21 @@ PKNCA.options <- function(..., default=FALSE, check=FALSE, name, value) {
         )
       }
       # Get the setting(s)
-      if (length(args) == 1) {
-        ret <- current[[args[[1]]]]
+      if (length(query_names) == 1) {
+        ret <- current[[query_names]]
       } else {
-        ret <- list()
-        for (i in seq_len(length(args))) {
-          ret[[ args[[i]] ]] <- current[[ args[[i]] ]]
-        }
+        ret <- current[query_names]
       }
       return(ret)
     } else {
-      # Set a value
       # Verify values are viable and then set them.
-      for (n in names(args)) {
-        if (!(n %in% names(.PKNCA.option.check))) {
-          rlang::abort(sprintf("Invalid setting for PKNCA: %s", n), class = "pknca_error_invalid_option_set")
-        }
-        # Verify and set the option value
-        current[[n]] <- .PKNCA.option.check[[n]](args[[n]])
-        if (n %in% c("adj.r.squared.factor", "r.squared.factor")) {
-          current <- pair_r_squared_factors(current, n)
-        }
-      }
+      current <- validate_pknca_options(
+        args,
+        base = current,
+        unknown_class = "pknca_error_invalid_option_set"
+      )
       # Assign current into the setting environment
-      assign("options", current, envir=.PKNCAEnv)
+      assign("options", current, envir = .PKNCAEnv)
     }
   } else {
     return(current)
@@ -806,7 +1138,18 @@ PKNCA_options_defaults <- function(name = NULL) {
 #' @seealso [PKNCA.options()]
 #' @export
 PKNCA.options.describe <- function(name) {
-  .PKNCA.option.check[[name]](description=TRUE)
+  abort_check(
+    checkmate::check_string(name),
+    .var.name = "name",
+    class = "pknca_error_unknown_options"
+  )
+  if (!(name %in% names(.PKNCA.option.check))) {
+    rlang::abort(
+      sprintf("PKNCA.options does not have value(s) for %s.", name),
+      class = "pknca_error_unknown_options"
+    )
+  }
+  .PKNCA.option.check[[name]](description = TRUE)
 }
 
 #' Define how NCA parameters are summarized.
@@ -916,14 +1259,32 @@ PKNCA.set.summary <- function(name, description, point, spread,
   }
   # Confirm that rounding is either a single-entry list or a function
   if (is.list(rounding)) {
-    checkmate::assert_list(rounding, len = 1)
-
-    if (!(names(rounding) %in% c("signif", "round"))) {
+    abort_check(
+      checkmate::check_list(rounding, len = 1),
+      .var.name = "rounding",
+      class = option_error_class(
+        "rounding",
+        subclass = "pknca_error_rounding_invalid"
+      )
+    )
+    round_name <- names(rounding)
+    if (is.null(round_name) || !(round_name %in% c("signif", "round"))) {
       rlang::abort(
         "When a list, rounding must have a name of either 'signif' or 'round'",
-        class = "pknca_error_rounding_list_name"
+        class = option_error_class(
+          "rounding",
+          subclass = "pknca_error_rounding_list_name"
+        )
       )
     }
+    abort_check(
+      checkmate::check_int(
+        rounding[[1]],
+        lower = if (identical(round_name, "signif")) 1L else -Inf
+      ),
+      .var.name = paste0("rounding$", round_name),
+      class = option_error_class("rounding")
+    )
     for (current_name in name) {
       current[[current_name]]$rounding <- rounding
     }
@@ -932,7 +1293,13 @@ PKNCA.set.summary <- function(name, description, point, spread,
       current[[current_name]]$rounding <- rounding
     }
   } else {
-    rlang::abort("rounding must be either a list or a function", class = "pknca_error_rounding_invalid")
+    rlang::abort(
+      "rounding must be either a list or a function",
+      class = option_error_class(
+        "rounding",
+        subclass = "pknca_error_rounding_invalid"
+      )
+    )
   }
   # An earlier name of a parameter (see pknca_parameter_renames()) is
   # summarized as the parameter is

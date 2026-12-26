@@ -945,7 +945,7 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
   # Hoist the debug check: options is already the fully-merged options object
   # (merged at the top of pk.nca()), so there is no need to re-query
   # PKNCA.options() from the environment on every iteration.
-  use_debug <- !is.null(options$debug)
+  use_debug <- isTRUE(options$debug)
   ret_dense <- list()
   ret_sparse <- list()
   # The dose regimen warnings that detecting tau gives are the same for every

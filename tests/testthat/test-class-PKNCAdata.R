@@ -676,3 +676,40 @@ test_that("PKNCAdata() refuses a dose grouping column named for a concentration 
     class = "pknca_error_group_col_ref_reserved"
   )
 })
+
+test_that("PKNCAdata() validates options without colliding with PKNCA.options() formals", {
+  d_conc <- data.frame(subject = 1, time = 0:4, conc = c(0, 10, 6, 3, 1))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 1)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  o_kic_null <- PKNCAdata(o_conc, o_dose, options = list(keep_interval_cols = NULL))
+  expect_identical(o_kic_null$options, list(keep_interval_cols = NULL))
+
+  o_dbg_false <- PKNCAdata(o_conc, o_dose, options = list(debug = FALSE))
+  expect_identical(o_dbg_false$options, list(debug = FALSE))
+
+  expect_error(
+    PKNCAdata(o_conc, o_dose, options = list(debug = NULL)),
+    class = "pknca_error_invalid_option_debug"
+  )
+  err_auc_null <- expect_error(
+    PKNCAdata(o_conc, o_dose, options = list(auc.method = NULL)),
+    class = "pknca_error_invalid_option_auc_method"
+  )
+  expect_s3_class(err_auc_null, "pknca_error_invalid_option")
+
+  for (bad_name in c("check", "default", "name", "value")) {
+    bad_opts <- setNames(list(TRUE), bad_name)
+    expect_error(
+      PKNCAdata(o_conc, o_dose, options = bad_opts),
+      regexp = paste0("Invalid setting for PKNCA: ", bad_name),
+      class = "pknca_error_invalid_option_check"
+    )
+  }
+
+  expect_error(
+    PKNCAdata(o_conc, o_dose, options = list(min.hl.points = 5, max.hl.points = 4)),
+    class = "pknca_error_invalid_option_hl_points"
+  )
+})
