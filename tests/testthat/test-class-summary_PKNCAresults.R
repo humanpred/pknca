@@ -714,3 +714,118 @@ test_that("summary() names the input it refuses and keeps what gave a value", {
   expect_equal(summary(o_nca, not_requested = 1), expected)
   expect_equal(summary(o_nca, not_calculated = NA), expected)
 })
+
+test_that("summary.PKNCAresults includes normalized parameters", {
+  d_conc <- data.frame(
+    ID = rep(1:3, each = 5),
+    wt = rep(c(50, 80, 100), each = 5),
+    bsa = rep(c(2, 2, 2.5), each = 5),
+    time = rep(c(0, 1, 2, 4, 8), 3),
+    conc = c(
+      0, 10, 8, 4, 1,
+      0, 40, 32, 16, 4,
+      0, 100, 80, 40, 10
+    )
+  )
+  d_dose <- data.frame(ID = 1:3, time = 0, dose = c(10, 20, 30))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | ID)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | ID)
+  iv <- data.frame(
+    start = c(0, 0),
+    end = c(4, Inf),
+    auclast = c(TRUE, FALSE),
+    cmax = c(FALSE, TRUE)
+  )
+  res <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = iv))
+  res_norm <- normalize_by_col(res, "wt", NULL, "cmax", ".wt")
+
+  # Exact geometric mean and geometric CV of c(10/50, 40/80, 100/100) = c(0.2, 0.5, 1.0)
+  norm_vals <- c(0.2, 0.5, 1.0)
+  expected_gm <- signifString(exp(mean(log(norm_vals))), 3)
+  expected_gcv <- signifString(
+    100 * sqrt(exp(stats::var(log(norm_vals))) - 1),
+    3
+  )
+  expected_cell <- sprintf("%s [%s]", expected_gm, expected_gcv)
+
+  s <- summary(res_norm)
+  expect_equal(names(s), c("start", "end", "N", "auclast", "cmax", "cmax.wt"))
+  expect_equal(s$cmax.wt, c(".", expected_cell))
+  expect_equal(
+    attr(s, "caption"),
+    paste(
+      "auclast, cmax, cmax.wt: geometric mean and geometric coefficient of variation;",
+      "N: number of subjects"
+    )
+  )
+
+  # drop_param can drop either the normalized or base parameter independently
+  s_drop_norm <- summary(res_norm, drop_param = "cmax.wt")
+  expect_false("cmax.wt" %in% names(s_drop_norm))
+  s_drop_base <- summary(res_norm, drop_param = "cmax")
+  expect_false("cmax" %in% names(s_drop_base))
+  expect_equal(s_drop_base$cmax.wt, c(".", expected_cell))
+
+  # Chained normalization summarizes both derived parameters
+  res_norm2 <- normalize_by_col(res_norm, "bsa", NULL, "cmax.wt", ".bsa")
+  s2 <- summary(res_norm2)
+  bsa_vals <- c(0.2 / 2, 0.5 / 2, 1.0 / 2.5)
+  expected_bsa <- sprintf(
+    "%s [%s]",
+    signifString(exp(mean(log(bsa_vals))), 3),
+    signifString(100 * sqrt(exp(stats::var(log(bsa_vals))) - 1), 3)
+  )
+  expect_true("cmax.wt.bsa" %in% names(s2))
+  expect_equal(s2$cmax.wt.bsa, c(".", expected_bsa))
+
+  # Results with units (pretty_names = TRUE by default and pretty_names = FALSE)
+  o_conc_u <- PKNCAconc(d_conc, conc ~ time | ID, concu = "ng/mL")
+  res_u <- pk.nca(
+    PKNCAdata(
+      o_conc_u,
+      o_dose,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+    )
+  )
+  res_u_norm <- normalize_by_col(res_u, "wt", "kg", "cmax", ".wt")
+  s_u <- summary(res_u_norm)
+  expect_equal(
+    names(s_u),
+    c("Interval start", "Interval end", "N", "Cmax (ng/mL)", "cmax.wt ((ng/mL)/kg)")
+  )
+  expect_equal(s_u[["cmax.wt ((ng/mL)/kg)"]], expected_cell)
+  expect_equal(
+    attr(s_u, "caption"),
+    paste(
+      "Cmax, cmax.wt: geometric mean and geometric coefficient of variation;",
+      "N: number of subjects"
+    )
+  )
+  s_u_plain <- summary(res_u_norm, pretty_names = FALSE)
+  expect_equal(
+    names(s_u_plain),
+    c("start", "end", "N", "cmax (ng/mL)", "cmax.wt ((ng/mL)/kg)")
+  )
+  expect_equal(
+    attr(s_u_plain, "caption"),
+    paste(
+      "cmax, cmax.wt: geometric mean and geometric coefficient of variation;",
+      "N: number of subjects"
+    )
+  )
+
+  # Single-subject ungrouped summary
+  d1 <- d_conc[d_conc$ID == 1, ]
+  d1$ID <- NULL
+  res1 <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d1, conc ~ time),
+      PKNCAdose(data.frame(time = 0, dose = 10), dose ~ time),
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+    )
+  )
+  res1_norm <- normalize_by_col(res1, "wt", NULL, "cmax", ".wt")
+  s1 <- summary(res1_norm)
+  expect_equal(names(s1), c("start", "end", "cmax", "cmax.wt"))
+  expect_equal(s1$cmax.wt, "0.200")
+})

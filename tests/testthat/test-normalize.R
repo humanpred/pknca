@@ -688,3 +688,388 @@ test_that("normalize_by_col validates normalization values and units", {
   wn_rows <- res_no_u$result[res_no_u$result$PPTESTCD == "cmax.wn", ]
   expect_equal(wn_rows$PPORRES, c(5, 10, 7.5, 10))
 })
+
+test_that("normalize_by_col works for ungrouped data and rejects varying values", {
+  d1 <- data.frame(
+    wt = 50,
+    time = c(0, 1, 2, 4, 8),
+    conc = c(0, 10, 8, 4, 1)
+  )
+  o_conc1 <- PKNCAconc(d1, conc ~ time, concu = "ng/mL")
+  o_dose1 <- PKNCAdose(data.frame(time = 0, dose = 10), dose ~ time)
+  res1 <- pk.nca(
+    PKNCAdata(
+      o_conc1,
+      o_dose1,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+    )
+  )
+  res1_norm <- normalize_by_col(
+    res1,
+    col = "wt",
+    unit = "kg",
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  df_req <- as.data.frame(res1_norm, filter_requested = TRUE)
+  expect_equal(df_req$PPTESTCD, c("cmax", "cmax.wt"))
+  expect_equal(df_req$PPORRES, c(10, 10 / 50))
+  expect_equal(df_req$PPORRESU, c("ng/mL", "(ng/mL)/kg"))
+
+  # Ungrouped data without units
+  o_conc1_nu <- PKNCAconc(d1, conc ~ time)
+  res1_nu <- pk.nca(
+    PKNCAdata(
+      o_conc1_nu,
+      o_dose1,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+    )
+  )
+  res1_nu_norm <- normalize_by_col(
+    res1_nu,
+    col = "wt",
+    unit = NULL,
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  df_nu <- as.data.frame(res1_nu_norm, filter_requested = TRUE)
+  expect_equal(df_nu$PPTESTCD, c("cmax", "cmax.wt"))
+  expect_equal(df_nu$PPORRES, c(10, 0.2))
+
+  # Varying normalization values in ungrouped data error
+  d1_var <- d1
+  d1_var$wt <- c(50, 50, 60, 60, 60)
+  res1_var <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d1_var, conc ~ time),
+      o_dose1,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+    )
+  )
+  expect_error(
+    normalize_by_col(
+      res1_var,
+      col = "wt",
+      unit = NULL,
+      parameters = "cmax",
+      suffix = ".wt"
+    ),
+    class = "pknca_error_norm_multiple_values"
+  )
+})
+
+test_that("normalize_by_col works when col is a grouping column", {
+  d2 <- data.frame(
+    ID = rep(1:3, each = 5),
+    dose = rep(c(10, 20, 40), each = 5),
+    time = rep(c(0, 1, 2, 4, 8), 3),
+    conc = c(
+      0, 10, 8, 4, 1,
+      0, 30, 24, 12, 3,
+      0, 100, 80, 40, 10
+    )
+  )
+  o_conc2 <- PKNCAconc(d2, conc ~ time | dose + ID, concu = "ng/mL")
+  o_dose2 <- PKNCAdose(
+    data.frame(ID = 1:3, time = 0, dose = c(10, 20, 40)),
+    dose ~ time | ID
+  )
+  res2 <- pk.nca(
+    PKNCAdata(
+      o_conc2,
+      o_dose2,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+    )
+  )
+  res2_norm <- normalize_by_col(
+    res2,
+    col = "dose",
+    unit = "mg",
+    parameters = "cmax",
+    suffix = ".d"
+  )
+  df_req <- as.data.frame(res2_norm, filter_requested = TRUE)
+  d_rows <- df_req[df_req$PPTESTCD == "cmax.d", ]
+  d_rows <- d_rows[order(d_rows$ID), ]
+  expect_equal(d_rows$dose, c(10, 20, 40))
+  expect_equal(d_rows$PPORRES, c(10 / 10, 30 / 20, 100 / 40))
+  expect_equal(d_rows$PPORRESU, rep("(ng/mL)/mg", 3))
+
+  # Crossover: same ID under two levels of a grouping column keeps both distinct
+  d_xover <- data.frame(
+    ID = rep(1L, 10),
+    dose = rep(c(10, 20), each = 5),
+    time = rep(c(0, 1, 2, 4, 8), 2),
+    conc = c(0, 10, 8, 4, 1, 0, 50, 40, 20, 5)
+  )
+  o_conc_xo <- PKNCAconc(d_xover, conc ~ time | dose + ID)
+  res_xo <- pk.nca(
+    PKNCAdata(
+      o_conc_xo,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+    )
+  )
+  res_xo_norm <- normalize_by_col(
+    res_xo,
+    col = "dose",
+    unit = NULL,
+    parameters = "cmax",
+    suffix = ".d"
+  )
+  xo_rows <- as.data.frame(res_xo_norm, filter_requested = TRUE)
+  xo_rows <- xo_rows[xo_rows$PPTESTCD == "cmax.d", ]
+  xo_rows <- xo_rows[order(xo_rows$dose), ]
+  expect_equal(xo_rows$dose, c(10, 20))
+  expect_equal(xo_rows$PPORRES, c(1, 2.5))
+})
+
+test_that("normalize_by_col ignores concentration groups absent from results", {
+  d3 <- data.frame(
+    ID = rep(1:3, each = 5),
+    wt = c(rep(50, 5), rep(80, 5), c(NA_real_, 70, 75, 80, 85)),
+    time = rep(c(0, 1, 2, 4, 8), 3),
+    conc = c(
+      0, 10, 8, 4, 1,
+      0, 40, 32, 16, 4,
+      0, 20, 16, 8, 2
+    )
+  )
+  o_conc3 <- PKNCAconc(d3, conc ~ time | ID)
+  o_dose3 <- PKNCAdose(
+    data.frame(ID = 1:3, time = 0, dose = c(10, 20, 30)),
+    dose ~ time | ID
+  )
+  iv <- data.frame(ID = 1:2, start = 0, end = Inf, cmax = TRUE)
+  res3 <- suppressWarnings(
+    pk.nca(PKNCAdata(o_conc3, o_dose3, intervals = iv))
+  )
+  res3_norm <- normalize_by_col(
+    res3,
+    col = "wt",
+    unit = NULL,
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  df_req <- as.data.frame(res3_norm, filter_requested = TRUE)
+  wt_rows <- df_req[df_req$PPTESTCD == "cmax.wt", ]
+  wt_rows <- wt_rows[order(wt_rows$ID), ]
+  expect_equal(wt_rows$ID, c(1L, 2L))
+  expect_equal(wt_rows$PPORRES, c(10 / 50, 40 / 80))
+
+  # Subject with all-NA concentrations stays in results as NA
+  d_na <- d3
+  d_na$wt[d_na$ID == 3] <- 100
+  d_na$conc[d_na$ID == 3] <- NA_real_
+  res_na <- suppressWarnings(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(d_na, conc ~ time | ID),
+        o_dose3,
+        intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+      )
+    )
+  )
+  res_na_norm <- normalize_by_col(
+    res_na,
+    col = "wt",
+    unit = NULL,
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  na_rows <- as.data.frame(res_na_norm, filter_requested = TRUE)
+  na_rows <- na_rows[na_rows$PPTESTCD == "cmax.wt", ]
+  na_rows <- na_rows[order(na_rows$ID), ]
+  expect_equal(na_rows$ID, 1:3)
+  expect_equal(na_rows$PPORRES, c(10 / 50, 40 / 80, NA_real_))
+})
+
+test_that("normalized rows are kept by filter_requested without mutating the registry", {
+  d <- data.frame(
+    ID = rep(1:2, each = 5),
+    wt = rep(c(50, 80), each = 5),
+    bsa = rep(c(2, 2.5), each = 5),
+    time = rep(c(0, 1, 2, 4, 8), 2),
+    conc = c(0, 10, 8, 4, 1, 0, 40, 32, 16, 4)
+  )
+  o_conc <- PKNCAconc(d, conc ~ time | ID)
+  o_dose <- PKNCAdose(
+    data.frame(ID = 1:2, time = 0, dose = c(10, 20)),
+    dose ~ time | ID
+  )
+  iv <- data.frame(
+    start = c(0, 0),
+    end = c(4, Inf),
+    auclast = c(TRUE, FALSE),
+    cmax = c(FALSE, TRUE)
+  )
+  res <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = iv))
+  res_norm <- normalize_by_col(res, "wt", NULL, "cmax", ".wt")
+
+  # Global registries and $data$intervals are not mutated
+  expect_false("cmax.wt" %in% names(get.interval.cols()))
+  expect_false("cmax.wt" %in% names(PKNCA.set.summary()))
+  expect_false("cmax.wt" %in% names(as_PKNCAdata(res_norm)$intervals))
+
+  # filter_requested = TRUE keeps cmax.wt only on the interval where cmax was requested
+  df_req <- as.data.frame(res_norm, filter_requested = TRUE)
+  wt_rows <- df_req[df_req$PPTESTCD == "cmax.wt", ]
+  wt_rows <- wt_rows[order(wt_rows$ID), ]
+  expect_equal(wt_rows$end, c(Inf, Inf))
+  expect_equal(wt_rows$PPORRES, c(10 / 50, 40 / 80))
+
+  # Wide and CDISC outputs with filter_requested = TRUE include cmax.wt
+  df_wide <- as.data.frame(
+    res_norm,
+    out_format = "wide",
+    filter_requested = TRUE
+  )
+  expect_true("cmax.wt" %in% names(df_wide))
+  df_cdisc <- as.data.frame(
+    res_norm,
+    out_format = "cdisc",
+    filter_requested = TRUE
+  )
+  expect_true("cmax.wt" %in% df_cdisc$PPTESTCD)
+
+  # Chained normalization keeps both normalized parameters
+  res_norm2 <- normalize_by_col(res_norm, "bsa", NULL, "cmax.wt", ".bsa")
+  df_req2 <- as.data.frame(res_norm2, filter_requested = TRUE)
+  bsa_rows <- df_req2[df_req2$PPTESTCD == "cmax.wt.bsa", ]
+  bsa_rows <- bsa_rows[order(bsa_rows$ID), ]
+  expect_equal(bsa_rows$PPORRES, c(10 / 50 / 2, 40 / 80 / 2.5))
+
+  # Normalizing a parameter calculated only as a dependency (not requested in
+  # intervals) still surfaces in filter_requested = TRUE and summary()
+  res_dep <- pk.nca(
+    PKNCAdata(
+      o_conc,
+      o_dose,
+      intervals = data.frame(start = 0, end = Inf, cl.last = TRUE)
+    )
+  )
+  expect_true("auclast" %in% as.data.frame(res_dep)$PPTESTCD)
+  expect_false("auclast" %in% as.data.frame(res_dep, filter_requested = TRUE)$PPTESTCD)
+  res_dep_norm <- normalize_by_col(res_dep, "wt", NULL, "auclast", ".wt")
+  df_dep_req <- as.data.frame(res_dep_norm, filter_requested = TRUE)
+  expect_equal(sort(unique(df_dep_req$PPTESTCD)), c("auclast.wt", "cl.last"))
+  expect_true("auclast.wt" %in% names(summary(res_dep_norm)))
+
+  # A parameter that is not in the results is an error
+  expect_error(
+    normalize_by_col(res_dep, "wt", NULL, "aucall", ".wt"),
+    class = "pknca_error_norm_parameters_not_found"
+  )
+})
+
+test_that("normalize_by_col works for sparse PK results", {
+  d_sp <- data.frame(
+    Treatment = rep(c("A", "B", "C"), each = 6),
+    ID = 1:18,
+    wt = rep(c(50, 80, 100), each = 6),
+    time = rep(c(0, 1, 2), each = 2, times = 3),
+    conc = c(
+      0, 0, 10, 12, 5, 7,
+      0, 0, 20, 24, 10, 14,
+      0, 0, 30, 34, 15, 19
+    )
+  )
+  o_conc_sp <- PKNCAconc(d_sp, conc ~ time | Treatment + ID, sparse = TRUE)
+  o_dose_sp <- PKNCAdose(
+    data.frame(Treatment = c("A", "B", "C"), time = 0, dose = c(100, 200, 300)),
+    dose ~ time | Treatment
+  )
+  # Treatment C has no interval row and is ignored by normalize_by_col()
+  iv_sp <- data.frame(
+    Treatment = c("A", "B"),
+    start = 0,
+    end = 2,
+    cmax = TRUE,
+    auclast = TRUE
+  )
+  res_sp <- suppressMessages(
+    suppressWarnings(pk.nca(PKNCAdata(o_conc_sp, o_dose_sp, intervals = iv_sp)))
+  )
+  res_sp_norm <- normalize_by_col(
+    res_sp,
+    col = "wt",
+    unit = NULL,
+    parameters = c("cmax", "auclast"),
+    suffix = ".wt"
+  )
+  df_req <- as.data.frame(res_sp_norm, filter_requested = TRUE)
+  cmax_wt <- df_req[df_req$PPTESTCD == "cmax.wt", ]
+  cmax_wt <- cmax_wt[order(cmax_wt$Treatment), ]
+  expect_equal(cmax_wt$Treatment, c("A", "B"))
+  expect_equal(cmax_wt$PPORRES, c(11 / 50, 22 / 80))
+
+  auc_wt <- df_req[df_req$PPTESTCD == "auclast.wt", ]
+  auc_wt <- auc_wt[order(auc_wt$Treatment), ]
+  expect_equal(auc_wt$PPORRES, c(14 / 50, 28 / 80))
+
+  sum_sp <- summary(res_sp_norm)
+  expect_true(all(c("cmax.wt", "auclast.wt") %in% names(sum_sp)))
+  expect_equal(sum_sp$cmax.wt, c("0.220", "0.275"))
+  expect_equal(sum_sp$auclast.wt, c("0.280", "0.350"))
+
+  # Subject-varying column within a sparse group errors as multiple values
+  d_sp_var <- d_sp
+  d_sp_var$wt <- seq_len(nrow(d_sp_var))
+  res_sp_var <- suppressMessages(
+    suppressWarnings(
+      pk.nca(
+        PKNCAdata(
+          PKNCAconc(d_sp_var, conc ~ time | Treatment + ID, sparse = TRUE),
+          o_dose_sp,
+          intervals = iv_sp
+        )
+      )
+    )
+  )
+  expect_error(
+    normalize_by_col(res_sp_var, "wt", NULL, "cmax", ".wt"),
+    class = "pknca_error_norm_multiple_values"
+  )
+
+  # Ungrouped sparse PK (only subject column in groups)
+  d_sp1 <- d_sp[d_sp$Treatment == "A", ]
+  res_sp1 <- suppressMessages(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(d_sp1, conc ~ time | ID, sparse = TRUE),
+        PKNCAdose(data.frame(time = 0, dose = 100), dose ~ time),
+        intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+      )
+    )
+  )
+  res_sp1_norm <- normalize_by_col(res_sp1, "wt", NULL, "cmax", ".wt")
+  df_sp1 <- as.data.frame(res_sp1_norm, filter_requested = TRUE)
+  expect_equal(df_sp1$PPTESTCD, c("cmax", "cmax.wt"))
+  expect_equal(df_sp1$PPORRES, c(11, 11 / 50))
+})
+
+test_that("normalize() errors for a normalized name that is already a parameter", {
+  df <- data.frame(
+    ID = c(1, 2, 1, 2),
+    PPTESTCD = c("cmax", "cmax", "cmax.wt", "cmax.wt"),
+    PPORRES = c(10, 20, 5, 10)
+  )
+  norm_table <- data.frame(ID = 1:2, normalization = c(2, 4))
+  # Already in the results
+  expect_error(
+    normalize(df, norm_table, parameters = "cmax", suffix = ".wt"),
+    class = "pknca_error_norm_parameter_name_taken",
+    regexp = "choose another suffix: cmax.wt",
+    fixed = TRUE
+  )
+  # A registered parameter, whether or not it is in the results
+  expect_error(
+    normalize(df, norm_table, parameters = "cmax", suffix = ".dn"),
+    class = "pknca_error_norm_parameter_name_taken",
+    regexp = "choose another suffix: cmax.dn",
+    fixed = TRUE
+  )
+  expect_equal(
+    normalize(df, norm_table, parameters = "cmax", suffix = ".kg")$PPTESTCD,
+    c("cmax.kg", "cmax.kg")
+  )
+})

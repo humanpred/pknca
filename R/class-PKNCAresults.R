@@ -130,10 +130,18 @@ as.data.frame.PKNCAresults <- function(x, ..., out_format = c('long', 'wide', 'c
   out_format <- match.arg(out_format)
 
   if (filter_requested) {
+    intervals_aug <- intervals_with_normalized(x)
+    param_cols <- intersect(
+      union(
+        setdiff(names(get.interval.cols()), c("start", "end")),
+        names(x$normalized_parameters)
+      ),
+      names(intervals_aug)
+    )
     intervals_long <-
       tidyr::pivot_longer(
-        as_PKNCAdata(x)$intervals,
-        cols = setdiff(names(get.interval.cols()), c("start", "end")),
+        intervals_aug,
+        cols = dplyr::all_of(param_cols),
         names_to = "PPTESTCD",
         values_to = "keep_interval"
       )
@@ -800,8 +808,13 @@ getGroups.PKNCAresults <- function(object,
 #'   from the PKNCAconc object within
 #' @exportS3Method dplyr::group_vars
 group_vars.PKNCAresults <- function(x) {
+  conc <- as_PKNCAconc(x)
+  conc_groups <- group_vars.PKNCAconc(conc)
+  if (is_sparse_pk(x)) {
+    conc_groups <- setdiff(conc_groups, conc$columns$subject)
+  }
   c(
     if ("frac_unbound" %in% names(as.data.frame(x))) "frac_unbound",
-    "start", "end", group_vars.PKNCAconc(as_PKNCAconc(x))
+    "start", "end", conc_groups
   )
 }

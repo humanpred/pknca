@@ -291,7 +291,8 @@ the dosing including dose amount and route.
 
 * `group_vars()` on a `PKNCAresults` object now includes `start` and `end`,
   so code that groups or joins results by `group_vars()` also matches on the
-  interval.
+  interval.  For sparse PK results, it omits the subject column, matching
+  `getGroups()` and the columns of the results.
 
 * The pre-existing `pknca_*` condition classes were renamed to carry an explicit
   `error`/`warning`/`message` element, so code that catches them by class must
@@ -2001,14 +2002,22 @@ analysis that relied on the generated intervals:
   table with no group columns applies its single row to all results; a grouped
   table must match unique groups present in the data and have a row for every
   group of the results being normalized, the requested parameters must be in
-  the results, and missing parameter units stay `NA`.
+  the results, a normalized name must not already be a parameter name, and
+  missing parameter units stay `NA`.  `normalize_by_col()`
+  supports ungrouped data, normalizing by a grouping column, sparse PK
+  results, and concentration datasets with groups that have no interval rows.
+  Normalized parameters added to a `PKNCAresults` object are kept by
+  `as.data.frame(..., filter_requested = TRUE)` and summarized by `summary()`
+  using their base parameter's summary instructions.
 
 * `update()` on a `PKNCAresults` object recalculates the results with new
   concentration or dose data, running only the groups whose data changed, for
   applications that repeat an analysis with small changes such as excluding a
   point (#416, @billdenney).  It handles analyses without dosing data,
   ungrouped data, and group deletions (returning only the remaining groups, or
-  raising `pknca_error_no_results` when no groups with results remain).
+  raising `pknca_error_no_results` when no groups with results remain).  It
+  drops the rows that `normalize()` added, with a warning, so normalize the
+  updated results again.
 
 * `filter()` on a `PKNCAresults` object whose expressions use only group columns
   (the columns after the `|` in the formula) is evaluated once on the results,
