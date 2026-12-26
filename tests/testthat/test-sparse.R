@@ -602,6 +602,66 @@ test_that("pk.nca() calculates sparse AUCinf,obs and AUMCinf,obs with their stan
   )
 })
 
+test_that("pk.nca() sparse aucinf.obs and aumcinf.obs are linear only and ignore auc.method", {
+  # On d_sparse_inf:
+  #   times   = c(0, 0.5, 1, 2, 4, 6, 8, 12, 24)
+  #   means   = c(0, 4.075, 6.3, 7.05, 5.3, 4, 2.975, 1.65, 0.3275)
+  #   weights = c(0.25, 0.5, 0.75, 1.5, 2, 2, 3, 8, 6)
+  # Linear AUClast = sum(weights * means) = 60.0275;
+  # linear AUMClast = sum(weights * times * means) = 394.25375.
+  # Half-life fit on the last 5 mean points (t = 4..24) gives
+  #   lambda.z = 0.139165742216926,
+  #   aucinf.obs  = 60.0275 + 0.3275 / lambda.z = 62.3808090456235,
+  #   aumcinf.obs = 394.25375 + 24 * 0.3275 / lambda.z + 0.3275 / lambda.z^2
+  #               = 467.6432845429439.
+  o_conc <- PKNCAconc(d_sparse_inf, conc ~ time | subject, sparse = TRUE)
+  d_intervals <-
+    data.frame(
+      start = 0, end = Inf,
+      aucinf.obs = TRUE, aumcinf.obs = TRUE, aucinf.pred = TRUE
+    )
+  o_data_linear <-
+    PKNCAdata(
+      o_conc,
+      intervals = d_intervals,
+      options = list(auc.method = "linear")
+    )
+  o_data_linlog <-
+    PKNCAdata(
+      o_conc,
+      intervals = d_intervals,
+      options = list(auc.method = "lin up/log down")
+    )
+
+  expect_no_message(res_linear <- pk.nca(o_data_linear))
+  expect_message(
+    res_linlog <- pk.nca(o_data_linlog),
+    class = "pknca_message_sparse_auc_method",
+    regexp = "aucinf\\.obs, aumcinf\\.obs"
+  )
+
+  df_linear <- as.data.frame(res_linear)
+  df_linlog <- as.data.frame(res_linlog)
+  val_linear <- stats::setNames(df_linear$PPORRES, df_linear$PPTESTCD)
+  val_linlog <- stats::setNames(df_linlog$PPORRES, df_linlog$PPTESTCD)
+
+  expect_equal(val_linear[["aucinf.obs"]], 62.3808090456235, tolerance = 1e-10)
+  expect_equal(val_linlog[["aucinf.obs"]], 62.3808090456235, tolerance = 1e-10)
+  expect_equal(val_linlog[["aucinf.obs"]], val_linear[["aucinf.obs"]])
+  expect_equal(val_linlog[["aucinf.obs_se"]], val_linear[["aucinf.obs_se"]])
+  expect_equal(val_linlog[["aucinf.obs_df"]], val_linear[["aucinf.obs_df"]])
+
+  expect_equal(val_linear[["aumcinf.obs"]], 467.6432845429439, tolerance = 1e-10)
+  expect_equal(val_linlog[["aumcinf.obs"]], 467.6432845429439, tolerance = 1e-10)
+  expect_equal(val_linlog[["aumcinf.obs"]], val_linear[["aumcinf.obs"]])
+  expect_equal(val_linlog[["aumcinf.obs_se"]], val_linear[["aumcinf.obs_se"]])
+  expect_equal(val_linlog[["aumcinf.obs_df"]], val_linear[["aumcinf.obs_df"]])
+
+  # Mean-profile fallback parameters without a sparse estimator follow auc.method
+  expect_equal(val_linear[["aucinf.pred"]], 62.34584258141425, tolerance = 1e-10)
+  expect_equal(val_linlog[["aucinf.pred"]], 59.84170269015478, tolerance = 1e-10)
+})
+
 # ============================================================================
 # Sparse AUMC Tests
 # ============================================================================
