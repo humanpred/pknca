@@ -147,7 +147,7 @@ conc_segments <- function(time, segments) {
     FUN = function(t) {
       sum(mapply(
         FUN = function(start, dur, dose) {
-          if (t <= start) return(0)
+          if (t < start) return(0)
           if (dur == 0) return(dose/V*exp(-k*(t - start)))
           end <- min(t, start + dur)
           dose/dur/(k*V)*(1 - exp(-k*(end - start)))*exp(-k*(t - end))
