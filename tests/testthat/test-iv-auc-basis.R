@@ -6,14 +6,12 @@
 #   2. Non-bolus routes (iv_infusion, iv_continuous_infusion, extravascular)
 #      never select a parameter that descends from c0 or a bolus-only seed on
 #      that route's dependency graph.
-#   3. On iv_bolus tables, c0 is always on an impute = NA row and is never
-#      imputed at run time.  By design (design/iv-auc-basis.md), composite
-#      c0 + AUC parameters stay on imputed rows for the table configurations
-#      enumerated in IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW while
-#      pk.nca.interval() guards c0 via c0_only_params() (verified by an exact
-#      run-time test).  The remaining table-level gap (secondary
-#      c0_only_params() ratio.c0 and mr.c0 placed on the imputed row when
-#      included explicitly) is tracked in IV_BOLUS_C0_IMPUTE_KNOWN_GAPS.
+#   3. On iv_bolus tables, every c0_only_params() member (c0, ratio.c0, mr.c0)
+#      is always on an impute = NA row and is never imputed at run time.  By
+#      design (design/iv-auc-basis.md), composite c0 + AUC parameters stay on
+#      imputed rows for the table configurations enumerated in
+#      IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW while pk.nca.interval() guards c0
+#      via c0_only_params() (verified by an exact run-time test).
 #   4. pknca_check_parameter_classification() reports zero unclassified
 #      parameters.
 #   5. Analytic 1-compartment truth cases for IV bolus (with and without a
@@ -56,26 +54,6 @@ IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW <- c(
   "steady_state::all::sparse=FALSE" = paste(
     "steady-state all dense table places mrt.ivmd.inf.* and vss.ivmd.inf.*",
     "on start_predose"
-  )
-)
-
-# Known gaps against the rule that every c0_only_params() member sits on an
-# impute = NA row for route = "iv_bolus" (design/iv-auc-basis.md).  Each entry
-# names the case, the exact expected offending parameter set, and the reason.
-# The gate fails if the observed set differs from `params`, so entries fail as
-# stale when a fix moves them to impute = NA.
-IV_BOLUS_C0_IMPUTE_KNOWN_GAPS <- list(
-  "single::include_c0_secondary::sparse=FALSE" = list(
-    case = paste(
-      "pknca_interval_table(0, 24, dosing = 'single', route = 'iv_bolus',",
-      "include = c('ratio.c0', 'mr.c0'))"
-    ),
-    params = c("ratio.c0", "mr.c0"),
-    reason = paste(
-      "impute_exclusions_method() excludes only 'c0', not secondary",
-      "c0_only_params() (ratio.c0, mr.c0); pk.nca.interval() still guards",
-      "them at run time"
-    )
   )
 )
 
@@ -342,7 +320,6 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
   expect_setequal(intersect(c0_composites, c0_only), character(0))
 
   seen_composite_configs <- character(0)
-  triggered_gaps <- character(0)
 
   for (dosing in pknca_dosing()) {
     for (tier in c("common", "all")) {
@@ -396,8 +373,8 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
     names(IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW)
   )
 
-  # Secondary c0-only parameters (ratio.c0, mr.c0) included explicitly
-  sec_gap_key <- "single::include_c0_secondary::sparse=FALSE"
+  # Secondary c0-only parameters (ratio.c0, mr.c0) included explicitly sit on
+  # the impute = NA row alongside c0
   tbl_sec <- pknca_interval_table(
     start = 0,
     end = 24,
@@ -405,20 +382,13 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
     route = "iv_bolus",
     include = c("ratio.c0", "mr.c0")
   )
-  expect_true("c0" %in% iv_basis_unimputed_params(tbl_sec))
-  sec_imputed <- intersect(iv_basis_imputed_params(tbl_sec), c0_only)
-  if (sec_gap_key %in% names(IV_BOLUS_C0_IMPUTE_KNOWN_GAPS)) {
-    expect_setequal(
-      sec_imputed,
-      IV_BOLUS_C0_IMPUTE_KNOWN_GAPS[[sec_gap_key]]$params
-    )
-    triggered_gaps <- c(triggered_gaps, sec_gap_key)
-  } else {
-    expect_setequal(sec_imputed, character(0))
-  }
-
-  # Every known gap must still fire so resolved gaps are removed immediately
-  expect_setequal(triggered_gaps, names(IV_BOLUS_C0_IMPUTE_KNOWN_GAPS))
+  expect_true(
+    all(c("c0", "ratio.c0", "mr.c0") %in% iv_basis_unimputed_params(tbl_sec))
+  )
+  expect_setequal(
+    intersect(iv_basis_imputed_params(tbl_sec), c0_only),
+    character(0)
+  )
 })
 
 test_that("pk.nca() never imputes c0 across iv_bolus dosing patterns", {

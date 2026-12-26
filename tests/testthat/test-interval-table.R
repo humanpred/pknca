@@ -1055,15 +1055,17 @@ test_that("a parameter included by name but dropped at an infinite end is said t
 })
 
 test_that("a chain of imputation methods excludes what any of its methods excludes", {
-  start_cmin_set <- c("count.conc.measured", "tfirst", "cmin", "tmin", "c0")
-  # Every non-empty imputation method excludes c0
-  expect_equal(impute_exclusions("start_predose"), c("count.conc.measured", "c0"))
-  expect_equal(impute_exclusions("start_predose_conc0"), c("count.conc.measured", "c0"))
-  expect_equal(impute_exclusions("start_conc0"), c("count.conc.measured", "c0"))
+  c0_only_set <- c("c0", "ratio.c0", "mr.c0")
+  start_cmin_set <- c("count.conc.measured", "tfirst", "cmin", "tmin", c0_only_set)
+  # Every non-empty imputation method excludes c0 and every c0-only parameter
+  expect_equal(impute_exclusions("start_predose"), c("count.conc.measured", c0_only_set))
+  expect_equal(impute_exclusions("start_predose_conc0"), c("count.conc.measured", c0_only_set))
+  expect_equal(impute_exclusions("start_conc0"), c("count.conc.measured", c0_only_set))
   expect_equal(impute_exclusions("start_cmin"), start_cmin_set)
-  expect_equal(impute_exclusions("end_conc_drop"), c("ctrough", "c0"))
+  expect_equal(impute_exclusions("end_conc_drop"), c("ctrough", c0_only_set))
   expect_equal(impute_exclusions(NA_character_), character(0))
   expect_equal(impute_exclusions(""), character(0))
+  expect_equal(impute_exclusions(NA_character_, route = "iv_bolus"), character(0))
   # A chain is the union, in either order and with either separator or the
   # function name prefix
   expect_setequal(impute_exclusions("start_predose,start_cmin"), start_cmin_set)
@@ -1080,11 +1082,11 @@ test_that("a chain of imputation methods excludes what any of its methods exclud
   )
   expect_setequal(
     impute_exclusions("start_predose,end_conc_drop"),
-    c("count.conc.measured", "ctrough", "c0")
+    c("count.conc.measured", "ctrough", c0_only_set)
   )
-  # An unknown method excludes only c0 here, and the chain is refused where
-  # every method is checked, as an unknown single method is
-  expect_equal(impute_exclusions("start_misspelled"), "c0")
+  # An unknown method excludes only the c0-only parameters here, and the chain
+  # is refused where every method is checked, as an unknown single method is
+  expect_equal(impute_exclusions("start_misspelled"), c0_only_set)
   expect_setequal(impute_exclusions("start_cmin,start_misspelled"), start_cmin_set)
   expect_error(assert_impute_method("start_misspelled"), class = "pknca_error_impute_funs_not_found")
   expect_error(assert_impute_method("start_cmin,start_misspelled"), class = "pknca_error_impute_funs_not_found")
@@ -1552,4 +1554,144 @@ test_that("bolus interval tables place CL, Vz, MRT, and Vss on the auciv depende
   )) {
     expect_false(p %in% on_auciv_inf, info = p)
   }
+})
+
+test_that("pknca_interval_table() places every c0-only parameter on the impute = NA row", {
+  tbl <- pknca_interval_table(
+    0, 24,
+    dosing = "single",
+    route = "iv_bolus",
+    include = c("ratio.c0", "mr.c0")
+  )
+  expect_equal(nrow(tbl), 2L)
+  expect_equal(tbl$start, c(0, 0))
+  expect_equal(tbl$end, c(24, 24))
+  expect_equal(tbl$impute, c(NA_character_, "start_predose_conc0"))
+  expect_equal(params_of(tbl, 1), c("c0", "mr.c0", "ratio.c0"))
+  expect_equal(
+    params_of(tbl, 2),
+    sort(c(
+      "aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs",
+      "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"
+    ))
+  )
+  # Exact values of the key columns on both rows
+  expect_equal(
+    tbl[, c("start", "end", "impute", "c0", "ratio.c0", "mr.c0", "aucivlast")],
+    data.frame(
+      start = c(0, 0),
+      end = c(24, 24),
+      impute = c(NA_character_, "start_predose_conc0"),
+      c0 = c(TRUE, FALSE),
+      ratio.c0 = c(TRUE, FALSE),
+      mr.c0 = c(TRUE, FALSE),
+      aucivlast = c(FALSE, TRUE)
+    ),
+    ignore_attr = "row.names"
+  )
+
+  # Across every dosing pattern, c0-only parameters sit on the impute = NA row
+  for (dosing in pknca_dosing()) {
+    ret_d <- pknca_interval_table(
+      0, 24,
+      dosing = dosing,
+      route = "iv_bolus",
+      include = c("ratio.c0", "mr.c0")
+    )
+    expect_equal(nrow(ret_d), 2L, info = dosing)
+    expect_true(is.na(ret_d$impute[1]), info = dosing)
+    expect_equal(params_of(ret_d, 1), c("c0", "mr.c0", "ratio.c0"), info = dosing)
+    expect_equal(
+      intersect(params_of(ret_d, 2), c("c0", "mr.c0", "ratio.c0")),
+      character(0),
+      info = dosing
+    )
+  }
+
+  # When imputation is turned off, all parameters share a single row without an
+  # impute column
+  tbl_no_imp <- pknca_interval_table(
+    0, 24,
+    dosing = "single",
+    route = "iv_bolus",
+    include = c("ratio.c0", "mr.c0"),
+    impute = NA
+  )
+  expect_equal(nrow(tbl_no_imp), 1L)
+  expect_false("impute" %in% names(tbl_no_imp))
+  expect_true(all(c("c0", "mr.c0", "ratio.c0", "aucivlast") %in% params_of(tbl_no_imp, 1)))
+
+  # When only c0-only parameters remain, the single row has no impute column
+  tbl_only_c0 <- pknca_interval_table(
+    0, 24,
+    dosing = "single",
+    route = "iv_bolus",
+    include = c("ratio.c0", "mr.c0"),
+    exclude = c(
+      "aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs",
+      "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"
+    )
+  )
+  expect_equal(nrow(tbl_only_c0), 1L)
+  expect_false("impute" %in% names(tbl_only_c0))
+  expect_equal(params_of(tbl_only_c0, 1), c("c0", "mr.c0", "ratio.c0"))
+
+  # A newly registered parameter that depends only on c0 is picked up via
+  # c0_only_params() without maintaining a separate list, and a route-specific
+  # c0-only dependency is excluded only on that route
+  local_interval_cols()
+  assign("pknca_test_tbl_by_route", pknca_test_tbl_by_route, envir = globalenv())
+  withr::defer(rm("pknca_test_tbl_by_route", envir = globalenv()))
+
+  add.interval.col(
+    "pknca_test_c0_only_tbl",
+    FUN = "pk.calc.dn",
+    values = c(FALSE, TRUE),
+    unit_type = "conc_dosenorm",
+    pretty_name = "Test C0 only",
+    desc = "Test parameter depending on c0 alone",
+    depends = "c0",
+    formalsmap = list(parameter = "c0"),
+    selection = list(concept = "initial_conc")
+  )
+  add.interval.col(
+    "pknca_test_c0_route_tbl",
+    FUN = "pknca_test_tbl_by_route",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test route C0 only",
+    desc = "Test route-specific c0-only parameter",
+    depends = "auclast",
+    formalsmap = list(auc = "auclast"),
+    selection = list(concept = "auc"),
+    by_route = list(
+      iv_bolus = list(
+        depends = "c0",
+        formalsmap = list(auc = "c0")
+      )
+    )
+  )
+
+  tbl_custom_bolus <- pknca_interval_table(
+    0, 24,
+    dosing = "single",
+    route = "iv_bolus",
+    include = c("pknca_test_c0_only_tbl", "pknca_test_c0_route_tbl")
+  )
+  expect_equal(nrow(tbl_custom_bolus), 2L)
+  expect_equal(tbl_custom_bolus$impute, c(NA_character_, "start_predose_conc0"))
+  expect_equal(
+    params_of(tbl_custom_bolus, 1),
+    sort(c("c0", "pknca_test_c0_only_tbl", "pknca_test_c0_route_tbl"))
+  )
+
+  tbl_custom_inf <- pknca_interval_table(
+    0, 24,
+    dosing = "single",
+    route = "iv_infusion",
+    include = "pknca_test_c0_route_tbl"
+  )
+  expect_equal(nrow(tbl_custom_inf), 1L)
+  expect_equal(tbl_custom_inf$impute, "start_predose_conc0")
+  expect_true("pknca_test_c0_route_tbl" %in% params_of(tbl_custom_inf, 1))
 })
