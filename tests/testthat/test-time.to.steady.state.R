@@ -236,7 +236,8 @@ test_that("pk.tss.stepwise.linear", {
                            time.dosing=0:14,
                            level="A",
                            verbose=FALSE),
-    regexp="Must be of type 'numeric'"
+    regexp="Must be of type 'number'",
+    class="pknca_error_tss_argument_invalid"
   )
 
   expect_error(
@@ -2459,5 +2460,305 @@ test_that("the time to steady state refuses a zero-length tss.fraction, min.poin
     pk.tss.stepwise.linear(conc = tmpdata$conc, time = tmpdata$time, subject = tmpdata$subject,
                            treatment = tmpdata$treatment, time.dosing = 0:6, level = numeric(0)),
     class = "pknca_error_tss_argument_invalid"
+  )
+})
+
+test_that("pk.tss.check_arguments validates scalar and choice arguments uniformly across TSS entry points", {
+  d <- data.frame(
+    conc = c(0, 5, 8, 9, 9.5, 9.7, 9.8),
+    time = 0:6,
+    subject = rep(1, 7),
+    treatment = rep("A", 7)
+  )
+  base_args <- list(
+    conc = d$conc,
+    time = d$time,
+    subject = d$subject,
+    treatment = d$treatment,
+    time.dosing = 0:6
+  )
+
+  # level: identical condition class across pk.tss, monoexponential, and stepwise
+  level_cases <- list(
+    list(val = numeric(0), cls = "pknca_error_tss_argument_invalid"),
+    list(val = NULL, cls = "pknca_error_tss_argument_invalid"),
+    list(val = "A", cls = "pknca_error_tss_argument_invalid"),
+    list(val = factor(0.95), cls = "pknca_error_tss_argument_invalid"),
+    list(val = NA_real_, cls = "pknca_error_tss_argument_invalid"),
+    list(val = NaN, cls = "pknca_error_tss_argument_invalid"),
+    list(val = 0, cls = "pknca_error_tss_level_range"),
+    list(val = 1, cls = "pknca_error_tss_level_range"),
+    list(val = -0.5, cls = "pknca_error_tss_level_range"),
+    list(val = 1.5, cls = "pknca_error_tss_level_range"),
+    list(val = Inf, cls = "pknca_error_tss_level_range"),
+    list(val = -Inf, cls = "pknca_error_tss_level_range")
+  )
+  for (case in level_cases) {
+    args <- c(base_args, list(level = case$val))
+    expect_error(
+      do.call(pk.tss, c(args, list(output = "single"))),
+      class = case$cls
+    )
+    expect_error(
+      do.call(pk.tss.monoexponential, c(args, list(output = "single"))),
+      class = case$cls
+    )
+    expect_error(
+      do.call(pk.tss.stepwise.linear, args),
+      class = case$cls
+    )
+  }
+
+  # tss.fraction: identical condition class across pk.tss and monoexponential
+  frac_cases <- list(
+    list(val = numeric(0), cls = "pknca_error_tss_argument_invalid"),
+    list(val = NULL, cls = "pknca_error_tss_argument_invalid"),
+    list(val = "A", cls = "pknca_error_tss_argument_invalid"),
+    list(val = factor(0.9), cls = "pknca_error_tss_argument_invalid"),
+    list(val = NA_real_, cls = "pknca_error_tss_argument_invalid"),
+    list(val = 0, cls = "pknca_error_tss_fraction_range"),
+    list(val = 1, cls = "pknca_error_tss_fraction_range"),
+    list(val = -0.1, cls = "pknca_error_tss_fraction_range"),
+    list(val = 1.5, cls = "pknca_error_tss_fraction_range"),
+    list(val = Inf, cls = "pknca_error_tss_fraction_range"),
+    list(val = -Inf, cls = "pknca_error_tss_fraction_range")
+  )
+  for (case in frac_cases) {
+    args <- c(base_args, list(tss.fraction = case$val, output = "single"))
+    expect_error(do.call(pk.tss, args), class = case$cls)
+    expect_error(
+      do.call(pk.tss, c(args, list(type = "monoexponential"))),
+      class = case$cls
+    )
+    expect_error(do.call(pk.tss.monoexponential, args), class = case$cls)
+  }
+
+  # min.points: identical condition class across pk.tss and stepwise.linear
+  mp_cases <- list(
+    list(val = numeric(0), cls = "pknca_error_tss_argument_invalid"),
+    list(val = NULL, cls = "pknca_error_tss_argument_invalid"),
+    list(val = "A", cls = "pknca_error_tss_argument_invalid"),
+    list(val = NA_real_, cls = "pknca_error_tss_argument_invalid"),
+    list(val = 0, cls = "pknca_error_tss_argument_invalid"),
+    list(val = 2, cls = "pknca_error_tss_argument_invalid"),
+    list(val = -1, cls = "pknca_error_tss_argument_invalid")
+  )
+  for (case in mp_cases) {
+    args <- c(base_args, list(min.points = case$val))
+    expect_error(
+      do.call(pk.tss, c(args, list(output = "single"))),
+      class = case$cls
+    )
+    expect_error(
+      do.call(pk.tss, c(args, list(type = "stepwise.linear"))),
+      class = case$cls
+    )
+    expect_error(do.call(pk.tss.stepwise.linear, args), class = case$cls)
+  }
+
+  # output: identical condition class across pk.tss and monoexponential
+  output_cases <- list("invalid", character(0), NA_character_, 1)
+  for (val in output_cases) {
+    args <- c(base_args, list(output = val))
+    expect_error(
+      do.call(pk.tss, args),
+      class = "pknca_error_tss_argument_invalid"
+    )
+    expect_error(
+      do.call(pk.tss.monoexponential, args),
+      class = "pknca_error_tss_argument_invalid"
+    )
+  }
+
+  # Direct helper checks for degenerate and valid inputs
+  expect_identical(pk.tss.check_arguments(), list())
+  expect_identical(
+    pk.tss.check_arguments(
+      level = 0.95,
+      tss.fraction = 0.9,
+      min.points = 3,
+      output = NULL
+    ),
+    list(min.points = 3, level = 0.95, tss.fraction = 0.9, output = "population")
+  )
+})
+
+test_that("pk.tss warns once for multi-value or small arguments and ignores unselected method args", {
+  d <- tss_test_theoph()
+  d_one <- d[d$Subject %in% "1", ]
+  fit <-
+    tss_test_with_warnings(
+      pk.tss(
+        conc = d_one$conc,
+        time = d_one$time,
+        subject = d_one$Subject,
+        time.dosing = tss_test_dose_times(),
+        output = "single",
+        level = c(0.9, 0.8),
+        tss.fraction = c(0.5, 0.8),
+        min.points = c(3, 4)
+      )
+    )
+  expect_equal(
+    tss_test_warning_classes(fit),
+    c(
+      "pknca_warning_min_points_length",
+      "pknca_warning_tss_level_multiple",
+      "pknca_warning_tss_fraction_multiple",
+      "pknca_warning_tss_fraction_small"
+    )
+  )
+  # Unselected method arguments do not trigger warnings
+  expect_no_warning(
+    pk.tss(
+      conc = d_one$conc,
+      time = d_one$time,
+      subject = d_one$Subject,
+      time.dosing = tss_test_dose_times(),
+      type = "stepwise.linear",
+      tss.fraction = 0.5
+    )
+  )
+  expect_no_warning(
+    pk.tss(
+      conc = d_one$conc,
+      time = d_one$time,
+      subject = d_one$Subject,
+      time.dosing = tss_test_dose_times(),
+      type = "monoexponential",
+      output = "single",
+      min.points = c(3, 4)
+    )
+  )
+})
+
+test_that("TSS argument errors are reported before data preparation errors", {
+  # Duplicate subject-time rows would abort in pk.tss.data.prep()
+  d_dup <- list(
+    conc = c(1, 2, 3, 4),
+    time = c(0, 0, 1, 2),
+    subject = c(1, 1, 1, 1),
+    time.dosing = 0:2
+  )
+  expect_error(
+    do.call(pk.tss.data.prep, d_dup),
+    class = "pknca_error_tss_duplicate_rows"
+  )
+
+  # Invalid level errors before duplicate-row check in all three functions
+  expect_error(
+    do.call(pk.tss, c(d_dup, list(level = 2, output = "single"))),
+    class = "pknca_error_tss_level_range"
+  )
+  expect_error(
+    do.call(pk.tss.monoexponential, c(d_dup, list(level = 2, output = "single"))),
+    class = "pknca_error_tss_level_range"
+  )
+  expect_error(
+    do.call(pk.tss.stepwise.linear, c(d_dup, list(level = 2))),
+    class = "pknca_error_tss_level_range"
+  )
+  expect_error(
+    do.call(pk.tss, c(d_dup, list(level = numeric(0), output = "single"))),
+    class = "pknca_error_tss_argument_invalid"
+  )
+  expect_error(
+    do.call(pk.tss.monoexponential, c(d_dup, list(level = numeric(0), output = "single"))),
+    class = "pknca_error_tss_argument_invalid"
+  )
+  expect_error(
+    do.call(pk.tss.stepwise.linear, c(d_dup, list(level = numeric(0)))),
+    class = "pknca_error_tss_argument_invalid"
+  )
+
+  # Invalid tss.fraction, min.points, and output also error before data prep
+  expect_error(
+    do.call(pk.tss, c(d_dup, list(tss.fraction = 2, output = "single"))),
+    class = "pknca_error_tss_fraction_range"
+  )
+  expect_error(
+    do.call(pk.tss.monoexponential, c(d_dup, list(tss.fraction = 2, output = "single"))),
+    class = "pknca_error_tss_fraction_range"
+  )
+  expect_error(
+    do.call(pk.tss, c(d_dup, list(min.points = 1, output = "single"))),
+    class = "pknca_error_tss_argument_invalid"
+  )
+  expect_error(
+    do.call(pk.tss.stepwise.linear, c(d_dup, list(min.points = 1))),
+    class = "pknca_error_tss_argument_invalid"
+  )
+  expect_error(
+    do.call(pk.tss, c(d_dup, list(output = "invalid"))),
+    class = "pknca_error_tss_argument_invalid"
+  )
+  expect_error(
+    do.call(pk.tss.monoexponential, c(d_dup, list(output = "invalid"))),
+    class = "pknca_error_tss_argument_invalid"
+  )
+
+  # Degenerate empty/NA/single-point data still hit argument errors first
+  expect_error(
+    pk.tss(conc = numeric(0), time = numeric(0), time.dosing = 0:2, level = 2),
+    class = "pknca_error_tss_level_range"
+  )
+  expect_error(
+    pk.tss(conc = NA_real_, time = 0, time.dosing = 0, min.points = 1),
+    class = "pknca_error_tss_argument_invalid"
+  )
+})
+
+test_that("pk.tss.monoexponential.population AIC.list selection and outputs are unchanged", {
+  tmpdata <- generate.data()
+  modeldata <- pk.tss.data.prep(
+    conc = tmpdata$conc,
+    time = tmpdata$time,
+    subject = tmpdata$subject,
+    treatment = tmpdata$treatment,
+    time.dosing = 0:14
+  )
+  modeldata$tss.constant <- log(1 - 0.9)
+  test_formula <- tss.monoexponential.generate.formula(modeldata)
+  cand_models <- list()
+  cand_descs <- character()
+  for (myctrough in names(test_formula$ctrough.by)) {
+    for (mytss in names(test_formula$tss.by)) {
+      for (myranef in names(test_formula$ranef.by)) {
+        cand_descs <- c(
+          cand_descs,
+          sprintf(
+            "Fixed effects of %s and %s; random effects of %s",
+            myctrough, mytss, myranef
+          )
+        )
+        cand_models[[length(cand_models) + 1]] <-
+          nlme::nlme(
+            conc ~ ctrough.ss * (1 - exp(tss.constant * time / tss)),
+            fixed = list(
+              test_formula$ctrough.by[[myctrough]]$formula,
+              test_formula$tss.by[[mytss]]$formula
+            ),
+            random = test_formula$ranef.by[[myranef]]$formula,
+            start = c(
+              test_formula$ctrough.by[[myctrough]]$start,
+              test_formula$tss.by[[mytss]]$start
+            ),
+            data = modeldata
+          )
+      }
+    }
+  }
+  aic_tbl <- AIC.list(cand_models)
+  rownames(aic_tbl) <- cand_descs
+  expect_equal(
+    aic_tbl,
+    data.frame(
+      AIC = c(145.1358, 327.3824, 153.5820, 147.1223, 325.8234, 155.0945),
+      df = c(7, 5, 5, 8, 6, 6),
+      indentation = rep(0, 6),
+      isBest = c("Best Model", "", "", "", "", ""),
+      row.names = cand_descs
+    ),
+    tolerance = 1e-4
   )
 })

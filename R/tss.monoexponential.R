@@ -101,38 +101,51 @@ pk.tss.monoexponential <- function(...,
                                    check=TRUE,
                                    verbose=FALSE,
                                    level=0.95) {
-  # Check inputs
-  modeldata <- pk.tss.data.prep(..., check=check)
-  abort_check(checkmate::check_vector(tss.fraction, min.len = 1), "tss.fraction", class = "pknca_error_tss_argument_invalid")
+  validated <-
+    pk.tss.check_arguments(
+      level = level,
+      tss.fraction = tss.fraction,
+      output = output
+    )
+  pk.tss.monoexponential_run(
+    ...,
+    .validated = validated,
+    check = check,
+    verbose = verbose
+  )
+}
+
+#' Execute monoexponential Tss estimation with validated arguments
+#'
+#' @param ... Passed to [pk.tss.data.prep()].
+#' @param .validated List returned by [pk.tss.check_arguments()] containing
+#'   `level`, `tss.fraction`, and `output`.
+#' @param check See [pk.tss.data.prep()].
+#' @param verbose See [pk.tss.monoexponential()].
+#' @returns A data frame with `"estimates"` attribute.
+#' @keywords Internal
+#' @noRd
+pk.tss.monoexponential_run <- function(...,
+                                       .validated,
+                                       check = TRUE,
+                                       verbose = FALSE) {
+  tss.fraction <- .validated$tss.fraction
+  output <- .validated$output
+  level <- .validated$level
+  modeldata <- pk.tss.data.prep(..., check = check)
   # Without a subject column, the data have one subject only when a subject
   # was given (pk.tss.data.prep() drops the column for one subject).  The
   # arguments are matched as pk.tss.data.prep() matches them, so a subject
   # given by position counts.
   subject_given <-
     "subject" %in%
-    names(match.call(pk.tss.data.prep, call=quote(pk.tss.data.prep(...)), envir=environment()))
-  if (length(level) > 1) {
-    rlang::warn("Only first value of level is being used", class = "pknca_warning_tss_level_multiple")
-    level <- level[1]
-  }
-  checkmate::assert_number(level, na.ok = FALSE)
-  if (level <= 0 || level >= 1) {
-    rlang::abort("level must be between 0 and 1, exclusive", class = "pknca_error_tss_level_range")
-  }
-  if (length(tss.fraction) > 1) {
-    rlang::warn("Only first value of tss.fraction is being used", class = "pknca_warning_tss_fraction_multiple")
-    tss.fraction <- tss.fraction[1]
-  }
-  checkmate::assert_number(tss.fraction, na.ok = FALSE)
-
-  if (tss.fraction <= 0 || tss.fraction >= 1) {
-    rlang::abort("tss.fraction must be between 0 and 1, exclusive", class = "pknca_error_tss_fraction_range")
-  } else if (tss.fraction < 0.8) {
-    rlang::warn("tss.fraction is usually >= 0.8", class = "pknca_warning_tss_fraction_small")
-  }
-  # Note that this will by default choose "population" if nothing is
-  # requested.
-  output <- match.arg(output, several.ok=TRUE)
+    names(
+      match.call(
+        pk.tss.data.prep,
+        call = quote(pk.tss.data.prep(...)),
+        envir = environment()
+      )
+    )
   # The outputs that need more than one subject, when the data have one (or
   # no subject was given)
   output_no_subjects <- character()
@@ -300,8 +313,6 @@ pk.tss.monoexponential.population <- function(data,
           print(current.desc)
         # Be prepared for failure
         current.model <- NA
-        current.aic <- NA
-        current.model.summary <- "Did not converge"
         # The warnings of each candidate are kept with it:  only those of the
         # selected model bear on the estimate.
         current.warnings <- pknca_regimen_warning_collector()
@@ -321,11 +332,6 @@ pk.tss.monoexponential.population <- function(data,
                          verbose=verbose),
               current.warnings
             )
-          # If the model converges, get the summary and AIC out.
-          if (!is.null(current.model)) {
-            current.model.summary <- summary(current.model)
-            current.aic <- stats::AIC(current.model)
-          }
         }, silent=!verbose)
         if (verbose && length(current.warnings$conditions) > 0) {
           rlang::inform(
@@ -346,8 +352,6 @@ pk.tss.monoexponential.population <- function(data,
               list(
                 desc=current.desc,
                 model=current.model,
-                summary=current.model.summary,
-                AIC=current.aic,
                 warnings=
                   vapply(
                     X=current.warnings$conditions, FUN=conditionMessage, FUN.VALUE="",
