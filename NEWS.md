@@ -1982,7 +1982,9 @@ analysis that relied on the generated intervals:
 * `update()` on a `PKNCAresults` object recalculates the results with new
   concentration or dose data, running only the groups whose data changed, for
   applications that repeat an analysis with small changes such as excluding a
-  point (#416, @billdenney).
+  point (#416, @billdenney).  It handles analyses without dosing data,
+  ungrouped data, and group deletions (returning only the remaining groups, or
+  raising `pknca_error_no_results` when no groups with results remain).
 
 * `filter()` on a `PKNCAresults` object whose expressions use only group columns
   (the columns after the `|` in the formula) is evaluated once on the results,
