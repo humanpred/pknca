@@ -9,7 +9,13 @@ normalize(object, norm_table, parameters, suffix)
 \arguments{
 \item{object}{A PKNCAresults object or result data.frame}
 
-\item{norm_table}{data.frame with group columns, normalization values (\code{normalization}), and units (\code{unit})}
+\item{norm_table}{data.frame with optional group columns matching group
+columns of \code{object}, a positive finite numeric \code{normalization} column, and
+(required when \code{object} has unit columns \code{PPORRESU} or \code{PPSTRESU}) a
+non-missing character \code{unit} column.  Each row's unit labels the results
+it normalizes, so the units of the results may differ by group.  A table
+with no group columns must have a single row, which is applied to all
+requested rows.}
 
 \item{parameters}{character vector of parameter names to normalize}
 
@@ -17,10 +23,12 @@ normalize(object, norm_table, parameters, suffix)
 }
 \value{
 For a data.frame, a data.frame with one row for each row of the
-requested \code{parameters} whose group is in \code{norm_table}, with the
-normalized values and units and the parameter names (\code{PPTESTCD}) extended
-with \code{suffix}.  The original rows are not included, and rows of a group
-that is not in \code{norm_table} are dropped.  For a PKNCAresults object, the
+requested \code{parameters}, with the normalized values and units and the
+parameter names (\code{PPTESTCD}) extended with \code{suffix}.  The original rows
+are not included.  A requested parameter that is not in the results, or a
+group of the requested rows that is not in \code{norm_table}, is an error;
+filter the results first to normalize only some groups.  For a
+PKNCAresults object, the
 PKNCAresults object with those rows added to its results (the original
 rows are kept).
 }
