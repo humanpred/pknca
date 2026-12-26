@@ -121,16 +121,27 @@ test_that("unit-support helpers treat units < 1.1-0 the same as not installed", 
         conversion_factor = NA_real_
       )
     ),
-    class = "pknca_error_missing_units_package"
+    class = "pknca_error_missing_units_package",
+    regexp = "^The units package \\(version 1\\.1-0 or later\\) is required for automatic unit conversion$"
   )
 
-  # Automatic clearance/volume conversions are skipped without error.
-  ut <- suppressMessages(
-    pknca_units_table(
+  # Automatic clearance/volume conversions are skipped without error, and the
+  # message states that version 1.1-0 or later is required.
+  rlang::reset_message_verbosity("pknca_units_auto_convert_unavailable")
+  msg_auto <- expect_message(
+    ut <- pknca_units_table(
       concu = "ng/mL",
       doseu = "mg",
       timeu = "hr",
       auto_convert = TRUE
+    ),
+    class = "pknca_message_units_auto_convert_unavailable"
+  )
+  expect_identical(
+    msg_auto$message,
+    paste0(
+      "Volumes and clearances are not converted automatically without ",
+      "the units package (version 1.1-0 or later) installed"
     )
   )
   expect_false("L/hr" %in% ut$PPSTRESU)

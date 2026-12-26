@@ -2351,15 +2351,19 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
+  `PPSTRESU` columns in `conversions` to character instead of warning with
+  `"invalid factor level, NA generated"`.
+
 * `pknca_units_table()` now collects every row whose missing
   `conversion_factor` the `units` package cannot compute and aborts once with
   `pknca_error_units_conversion_factor_needed` (inheriting from
   `pknca_error_units_conversion`), wrapping the first caught `units` error as
   `parent` instead of letting the package's version-dependent error through
-  unclassed.  The message lists each failing `PPTESTCD: PPORRESU -> PPSTRESU`
-  pair, states whether the `units` package cannot read a unit or the units
-  measure different quantities, and advises supplying `conversion_factor` for
-  those `PPORRESU` values in `conversions`.
+  unclassed.  The message puts the advice first (supplying `PPORRESU`,
+  `PPSTRESU`, and `conversion_factor`, and optionally `PPTESTCD`, in
+  `conversions`), groups failing parameters by `PPORRESU -> PPSTRESU` pair
+  and failure reason, and wraps lines to at most 80 characters.
 
 * `pknca_units_table()` now keys preferred-unit and automatic conversions by
   both `PPTESTCD` and `PPORRESU` instead of `PPORRESU` text alone, so
@@ -2372,8 +2376,9 @@ analysis that relied on the generated intervals:
   convert each eligible parameter on its own even when another parameter
   shares its unit text (for example, `fe` in `"ng/mg"` now converts
   automatically to `"fraction"` when concentration is also `"ng/mg"`, and
-  `cl.*` converts to `"mL/kg/<time>"` when `doseu` and `amountu` are both
-  `"mg/kg"`).
+  when `doseu` and `amountu` are both `"mg/kg"`, clearances (`cl.*`) convert
+  to `"mL/kg/<time>"` and volumes (`vz.*`, `vss.*`, and the like) convert to
+  `"mL/kg"`).
 
 * Group keys throughout the package now keep missing (`NA`) values distinct
   from the literal string `"NA"` (and from numeric `NaN`) in grouping columns:

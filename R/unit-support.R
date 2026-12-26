@@ -133,7 +133,7 @@
 #' pknca_units_table(
 #'   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr"
 #' )
-#' @examplesIf requireNamespace("units", quietly = TRUE)
+#' @examplesIf requireNamespace("units", quietly = TRUE) && utils::packageVersion("units") >= "1.1-0"
 #' # Automatic unit conversion needs the units package
 #' pknca_units_table(
 #'   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr",
@@ -192,7 +192,35 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
     auto_convert = auto_convert
   )
   conversions_user <- pknca_units_validate_conversions(conversions)
+  pknca_units_table_build(
+    concu = if (missing(concu)) NULL else concu,
+    doseu = if (missing(doseu)) NULL else doseu,
+    amountu = if (missing(amountu)) NULL else amountu,
+    timeu = if (missing(timeu)) NULL else timeu,
+    concu_pref = concu_pref,
+    doseu_pref = doseu_pref,
+    amountu_pref = amountu_pref,
+    timeu_pref = timeu_pref,
+    conversions_user = conversions_user,
+    volumeu_pref = volumeu_pref,
+    auto_convert = auto_convert,
+    check_unmatched = TRUE
+  )$table
+}
 
+# Build one unit assignment and conversion table from validated inputs.
+# When `check_unmatched = FALSE`, unmatched user conversion row indices are
+# returned to the caller so multi-group tables can aggregate across groups.
+pknca_units_table_build <- function(concu = NULL, doseu = NULL,
+                                    amountu = NULL, timeu = NULL,
+                                    concu_pref = NULL, doseu_pref = NULL,
+                                    amountu_pref = NULL, timeu_pref = NULL,
+                                    conversions_user =
+                                      pknca_units_empty_conversions(),
+                                    volumeu_pref = NULL,
+                                    auto_convert = TRUE,
+                                    check_unmatched = TRUE,
+                                    call = rlang::caller_env()) {
   # The unit conversions are grouped by the type of inputs required
   ret <-
     rbind(
@@ -219,6 +247,9 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
         amountu = amountu
       )
     )
+  # Relabel metabolite ratios to "g/g" or "mol/mol" before matching user
+  # conversions so rows written with the table's displayed units match directly
+  ret <- pknca_units_table_mr(ret)
 
   user_expanded <- pknca_units_expand_user_conversions(
     conversions = conversions_user,
@@ -231,23 +262,23 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
     !is.null(timeu_pref)
   )
   if (has_pref) {
-    if (length(user_expanded$unmatched_labels) > 0L) {
-      rlang::abort(
-        paste0(
-          "Cannot find PPORRESU match between conversions and preferred unit ",
-          "conversions.  Check PPORRESU values in 'conversions' argument."
-        ),
-        class = "pknca_error_units_pporresu_no_match"
+    if (check_unmatched && length(user_expanded$unmatched_labels) > 0L) {
+      pknca_units_report_unmatched(
+        unmatched_labels = user_expanded$unmatched_labels,
+        has_pref = TRUE,
+        call = call
       )
     }
     ret_pref <-
-      pknca_units_table(
+      pknca_units_table_build(
         concu = choose_first(concu_pref, concu),
         doseu = choose_first(doseu_pref, doseu),
         amountu = choose_first(amountu_pref, amountu),
         timeu = choose_first(timeu_pref, timeu),
-        auto_convert = FALSE
-      )
+        auto_convert = FALSE,
+        check_unmatched = FALSE,
+        call = call
+      )$table
     ret_pref <- dplyr::rename(ret_pref, PPSTRESU = "PPORRESU")
     # A metabolite ratio takes its standardized units from its base
     # (pknca_units_table_mr()) rather than from a conversion of its own
@@ -299,7 +330,14 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
 
   extra_cols <- setdiff(ret$PPTESTCD, names(get.interval.cols()))
   if (length(extra_cols) > 0) {
-    rlang::abort(sprintf("Please report a bug. Unknown NCA parameters have units defined: %s", paste(extra_cols, collapse = ", ")), class = "pknca_error_internal_unknown_nca_units")  # nocov
+    rlang::abort(
+      sprintf(
+        "Please report a bug. Unknown NCA parameters have units defined: %s",
+        paste(extra_cols, collapse = ", ")
+      ),
+      class = "pknca_error_internal_unknown_nca_units",
+      call = call
+    ) # nocov
   }
 
   # Apply conversion factors
@@ -310,7 +348,8 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
     if (any(duplicated(conversions[, key_cols, drop = FALSE]))) { # nocov start
       rlang::abort(
         "conversions must not have duplicated PPTESTCD and PPORRESU values",
-        class = "pknca_error_units_pporresu_duplicated"
+        class = "pknca_error_units_pporresu_duplicated",
+        call = call
       )
     } # nocov end
     # PPSTRESU may be duplicated because some differing original units may
@@ -322,20 +361,19 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
           "conversions must only have columns named 'PPTESTCD', 'PPORRESU', ",
           "'PPSTRESU', and 'conversion_factor'"
         ),
-        class = "pknca_error_units_conversions_extra_cols"
+        class = "pknca_error_units_conversions_extra_cols",
+        call = call
       )
     } # nocov end
-    conversions <- pknca_units_fill_conversion_factors(conversions)
-    if (length(user_expanded$unmatched_labels) > 0L) {
-      rlang::warn(
-        sprintf(
-          paste0(
-            "The following unit conversions were supplied but do not match ",
-            "any units to convert: %s"
-          ),
-          paste0("'", user_expanded$unmatched_labels, "'", collapse = ", ")
-        ),
-        class = "pknca_warning_units_unexpected_conversions"
+    conversions <- pknca_units_fill_conversion_factors(
+      conversions = conversions,
+      call = call
+    )
+    if (check_unmatched && length(user_expanded$unmatched_labels) > 0L) {
+      pknca_units_report_unmatched(
+        unmatched_labels = user_expanded$unmatched_labels,
+        has_pref = FALSE,
+        call = call
       )
     }
     ret <-
@@ -346,19 +384,22 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
         relationship = "one-to-one",
         type = "left"
       )
+    mr_unconverted <- units_rows_mr(ret) & is.na(ret$PPSTRESU)
     # anything that does not have a specific conversion factor is assumed to be
     # in the correct units, and a unit conversion factor is used to keep the
     # units the same.
     ret$PPSTRESU[is.na(ret$PPSTRESU)] <- ret$PPORRESU[is.na(ret$PPSTRESU)]
     ret$conversion_factor[is.na(ret$conversion_factor)] <- 1
+    ret <- pknca_units_table_mr(ret, unconverted_mask = mr_unconverted)
   }
-  pknca_units_table_mr(ret)
+  list(table = ret, unmatched_idx = user_expanded$unmatched_idx)
 }
 
 #' @rdname pknca_units_table
 #' @export
 pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
                                         auto_convert = PKNCA.choose.option(name = "auto_convert_units", options = concu$options)) {
+  checkmate::assert_flag(auto_convert)
   conversions <- pknca_units_validate_conversions(conversions)
 
   # concu is the PKNCAdata object
@@ -519,30 +560,52 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   # The same tables without their group columns, which is how the secondary
   # composition below reads one unit set's answer for a source parameter
   unit_tables <- vector(mode = "list", length = nrow(groups_units_tbl))
+  # Track user conversions that match no group so a conversion targeting one
+  # stratum does not warn because another stratum lacks that unit
+  unmatched_idx <- seq_len(nrow(conversions))
+  concu_pref <- o_conc$units$concu_pref[1]
+  amountu_pref <- o_conc$units$amountu_pref[1]
+  timeu_pref <- o_conc$units$timeu_pref[1]
+  doseu_pref <- if (has_dose) o_dose$units$doseu_pref[1] else NULL
   for (i in seq_len(nrow(groups_units_tbl))) {
-    pknca_units_tbl_args <- list(
+    built_i <- pknca_units_table_build(
       concu = groups_units_tbl[[concu_col]][i],
+      doseu = if (has_dose) groups_units_tbl[[doseu_col]][i] else NULL,
       amountu = groups_units_tbl[[amountu_col]][i],
       timeu = groups_units_tbl[[timeu_col]][i],
       # Preferred units are always one value (pknca_set_units()), so every unit
       # set, including one from unit columns, converts to the same units.
-      concu_pref = o_conc$units$concu_pref[1],
-      amountu_pref = o_conc$units$amountu_pref[1],
-      timeu_pref = o_conc$units$timeu_pref[1],
+      concu_pref = concu_pref,
+      doseu_pref = doseu_pref,
+      amountu_pref = amountu_pref,
+      timeu_pref = timeu_pref,
+      conversions_user = conversions,
       volumeu_pref = volumeu_pref,
-      conversions = conversions,
-      auto_convert = auto_convert
+      auto_convert = auto_convert,
+      check_unmatched = FALSE
     )
-    if (has_dose) {
-      pknca_units_tbl_args$doseu <- groups_units_tbl[[doseu_col]][i]
-      pknca_units_tbl_args$doseu_pref <- o_dose$units$doseu_pref[1]
-    }
-    pknca_units_tbl_i <- do.call(pknca_units_table, pknca_units_tbl_args)
+    pknca_units_tbl_i <- built_i$table
+    unmatched_idx <- intersect(unmatched_idx, built_i$unmatched_idx)
     if (!has_dose) {
       # Remove parameters that require dose units since no dose was provided
-      pknca_units_tbl_i <- pknca_units_tbl_i[!is.na(pknca_units_tbl_i$PPORRESU), ]
+      pknca_units_tbl_i <-
+        pknca_units_tbl_i[!is.na(pknca_units_tbl_i$PPORRESU), ]
     }
     unit_tables[[i]] <- pknca_units_tbl_i
+  }
+  if (length(unmatched_idx) > 0L) {
+    has_pref <- any(
+      !is.null(concu_pref),
+      !is.null(doseu_pref),
+      !is.null(amountu_pref),
+      !is.null(timeu_pref)
+    )
+    pknca_units_report_unmatched(
+      unmatched_labels = pknca_units_unmatched_labels(
+        conversions[unmatched_idx, , drop = FALSE]
+      ),
+      has_pref = has_pref
+    )
   }
   # A unit set whose units are already the preferred ones has no conversions,
   # so its table lacks the standardization columns that another set's table
@@ -971,14 +1034,18 @@ pknca_units_append_exponent <- function(factors, caret, exp_mag) {
 }
 
 # The factors of a single unit string's numerator and denominator, for reading
-# what a unit measures and what it is per.  Factors are separated by "*", ".",
-# "\u00b7" or whitespace; "/" places the following factor or parenthesized
-# group in the denominator (inverting nested divisions); and a unit factor with
-# a negative exponent ("mL-1", "kg^-1") moves to the opposite side (dropping an
-# exponent of -1 and keeping the magnitude of any other power).  So "ng/mL",
-# "ng mL-1" and "ng.mL^-1" all have numerator "ng" and denominator "mL",
-# "mg/kg/day" and "mg/(kg*day)" have denominator c("kg", "day"), and
-# "(hr/2)*ng/mL" has numerator c("hr", "ng") and denominator c("2", "mL").
+# what a unit measures and what it is per.  The parser is self-contained rather
+# than delegating to the `units` package because callers such as the
+# metabolite-ratio amount basis must work without `units` installed, and
+# udunits does not recognize molar "M"/"nM" or base-R time spellings such as
+# "mins" and "wk".  Factors are separated by "*", ".", "\u00b7" or whitespace;
+# "/" places the following factor or parenthesized group in the denominator
+# (inverting nested divisions); and a unit factor with a negative exponent
+# ("mL-1", "kg^-1") moves to the opposite side (dropping an exponent of -1 and
+# keeping the magnitude of any other power).  So "ng/mL", "ng mL-1" and
+# "ng.mL^-1" all have numerator "ng" and denominator "mL", "mg/kg/day" and
+# "mg/(kg*day)" have denominator c("kg", "day"), and "(hr/2)*ng/mL" has
+# numerator c("hr", "ng") and denominator c("2", "mL").
 pknca_units_split <- function(unit) {
   checkmate::assert_string(unit, na.ok = TRUE)
   empty <- list(numerator = character(0), denominator = character(0))
@@ -1110,9 +1177,9 @@ units_rows_mr <- function(units) {
 # the same units, so it is a ratio of masses ("g/g") or of amounts of substance
 # ("mol/mol"), as its base's units say, rather than "unitless".  Its
 # standardized units follow its base's standardized units in the same way,
-# unless a conversion of "unitless" itself was asked for.  A base whose kind
-# of amount is unknown leaves the row as it is.
-pknca_units_table_mr <- function(units) {
+# unless a conversion of the metabolite ratio itself (or of "unitless") was
+# requested.  A base whose kind of amount is unknown leaves the row as it is.
+pknca_units_table_mr <- function(units, unconverted_mask = NULL) {
   mr_params <- unique(units$PPTESTCD[units_rows_mr(units)])
   has_std <- all(c("PPSTRESU", "conversion_factor") %in% names(units))
   for (current_param in mr_params) {
@@ -1122,13 +1189,25 @@ pknca_units_table_mr <- function(units) {
     if (sum(mask) != 1 || sum(mask_base) != 1) {
       next
     }
-    label <- pknca_units_amount_ratio(units$PPORRESU[mask_base], units$PPORRESU[mask_base])
+    label <- pknca_units_amount_ratio(
+      units$PPORRESU[mask_base],
+      units$PPORRESU[mask_base]
+    )
     if (is.na(label)) {
       next
     }
     units$PPORRESU[mask] <- label
-    if (has_std && units$PPSTRESU[mask] %in% "unitless") {
-      label_std <- pknca_units_amount_ratio(units$PPSTRESU[mask_base], units$PPSTRESU[mask_base])
+    update_std <-
+      if (is.null(unconverted_mask)) {
+        has_std && units$PPSTRESU[mask] %in% "unitless"
+      } else {
+        has_std && isTRUE(unconverted_mask[mask])
+      }
+    if (update_std) {
+      label_std <- pknca_units_amount_ratio(
+        units$PPSTRESU[mask_base],
+        units$PPSTRESU[mask_base]
+      )
       units$PPSTRESU[mask] <- if (is.na(label_std)) label else label_std
     }
   }
@@ -1261,7 +1340,8 @@ pknca_units_empty_conversions <- function() {
 }
 
 # Validate user-supplied `conversions`, normalizing optional `PPTESTCD` and
-# `conversion_factor` columns and rejecting unknown parameters or duplicate keys
+# `conversion_factor` columns, coercing unit/parameter columns to character,
+# and rejecting unknown parameters or duplicate keys
 pknca_units_validate_conversions <- function(conversions) {
   checkmate::assert_data_frame(conversions)
   if (nrow(conversions) == 0L) {
@@ -1272,15 +1352,17 @@ pknca_units_validate_conversions <- function(conversions) {
     subset.of = c("PPTESTCD", "PPORRESU", "PPSTRESU", "conversion_factor"),
     must.include = c("PPORRESU", "PPSTRESU")
   )
+  conversions$PPORRESU <- as.character(conversions$PPORRESU)
+  conversions$PPSTRESU <- as.character(conversions$PPSTRESU)
   if (!("conversion_factor" %in% names(conversions))) {
     conversions$conversion_factor <- NA_real_
   }
   if (!("PPTESTCD" %in% names(conversions))) {
     conversions$PPTESTCD <- NA_character_
-  } else if (is.logical(conversions$PPTESTCD) &&
-             all(is.na(conversions$PPTESTCD))) {
+  } else if (all(is.na(conversions$PPTESTCD))) {
     conversions$PPTESTCD <- NA_character_
   } else {
+    conversions$PPTESTCD <- as.character(conversions$PPTESTCD)
     assert_param_name(conversions$PPTESTCD[!is.na(conversions$PPTESTCD)])
   }
   mask_keyed <- !is.na(conversions$PPTESTCD)
@@ -1304,6 +1386,55 @@ pknca_units_validate_conversions <- function(conversions) {
   ]
 }
 
+# Format unmatched user `conversions` rows for error and warning messages:
+# "PPORRESU" for unkeyed rows and "PPTESTCD (PPORRESU)" for keyed rows
+pknca_units_unmatched_labels <- function(conversions) {
+  if (nrow(conversions) == 0L) {
+    return(character())
+  }
+  mask_keyed <- !is.na(conversions$PPTESTCD)
+  ifelse(
+    mask_keyed,
+    sprintf("%s (%s)", conversions$PPTESTCD, conversions$PPORRESU),
+    conversions$PPORRESU
+  )
+}
+
+# Report user `conversions` rows that matched no parameter in the table
+pknca_units_report_unmatched <- function(unmatched_labels, has_pref,
+                                         call = rlang::caller_env()) {
+  if (length(unmatched_labels) == 0L) {
+    return(invisible(NULL))
+  }
+  label_text <- paste0("'", unmatched_labels, "'", collapse = ", ")
+  if (has_pref) {
+    rlang::abort(
+      sprintf(
+        paste0(
+          "Cannot find PPORRESU match between conversions and preferred ",
+          "unit conversions for: %s.  Check PPORRESU values in ",
+          "'conversions' argument."
+        ),
+        label_text
+      ),
+      class = "pknca_error_units_pporresu_no_match",
+      call = call
+    )
+  }
+  rlang::warn(
+    sprintf(
+      paste0(
+        "The following unit conversions were supplied but do not match ",
+        "any units to convert: %s"
+      ),
+      label_text
+    ),
+    class = "pknca_warning_units_unexpected_conversions",
+    call = call
+  )
+  invisible(NULL)
+}
+
 # Combine two keyed conversion tables, keeping `high` where a
 # (PPTESTCD, PPORRESU) pair appears in both
 pknca_units_layer_conversions <- function(high, low) {
@@ -1321,33 +1452,57 @@ pknca_units_layer_conversions <- function(high, low) {
 
 # Match user `conversions` against `ret`, expanding unkeyed rows to every
 # matching (PPTESTCD, PPORRESU) pair in `ret` with keyed rows taking
-# precedence, and collect labels for unmatched rows
+# precedence.  Metabolite-ratio rows relabelled to "g/g" or "mol/mol" match
+# both their displayed unit and their pre-relabel "unitless" unit, with the
+# displayed unit taking precedence.
 pknca_units_expand_user_conversions <- function(conversions, ret) {
   if (nrow(conversions) == 0L) {
     return(list(
       matched = pknca_units_empty_conversions(),
+      unmatched_idx = integer(),
       unmatched_labels = character()
     ))
   }
   key_cols <- c("PPTESTCD", "PPORRESU")
   ret_non_na <- ret[!is.na(ret$PPORRESU), key_cols, drop = FALSE]
+  mr_relabelled <- ret_non_na[
+    units_rows_mr(ret_non_na) & !(ret_non_na$PPORRESU %in% "unitless"),
+    ,
+    drop = FALSE
+  ]
+  row_id <- seq_len(nrow(conversions))
   mask_keyed <- !is.na(conversions$PPTESTCD)
-  user_keyed <- conversions[mask_keyed, , drop = FALSE]
-  user_unkeyed <- conversions[!mask_keyed, , drop = FALSE]
+  keyed_idx <- row_id[mask_keyed]
+  unkeyed_idx <- row_id[!mask_keyed]
+  user_keyed <- conversions[keyed_idx, , drop = FALSE]
+  user_unkeyed <- conversions[unkeyed_idx, , drop = FALSE]
+  matched_user_idx <- integer()
 
   ret_keys <- pknca_interval_group_key(ret_non_na, key_cols)
+  matched_keyed_direct <- pknca_units_empty_conversions()
+  matched_keyed_mr <- pknca_units_empty_conversions()
   if (nrow(user_keyed) > 0L) {
     keyed_keys <- pknca_interval_group_key(user_keyed, key_cols)
-    mask_match <- keyed_keys %in% ret_keys
-    matched_keyed <- user_keyed[mask_match, , drop = FALSE]
-    unmatched_keyed <- user_keyed[!mask_match, , drop = FALSE]
-  } else {
-    matched_keyed <- pknca_units_empty_conversions()
-    unmatched_keyed <- pknca_units_empty_conversions()
+    mask_direct <- keyed_keys %in% ret_keys
+    matched_keyed_direct <- user_keyed[mask_direct, , drop = FALSE]
+    matched_user_idx <- c(matched_user_idx, keyed_idx[mask_direct])
+    if (any(!mask_direct) && nrow(mr_relabelled) > 0L) {
+      rem_idx <- which(!mask_direct)
+      mr_pos <- match(user_keyed$PPTESTCD[rem_idx], mr_relabelled$PPTESTCD)
+      mask_mr <- !is.na(mr_pos) & user_keyed$PPORRESU[rem_idx] %in% "unitless"
+      if (any(mask_mr)) {
+        hit_local <- rem_idx[mask_mr]
+        matched_keyed_mr <- user_keyed[hit_local, , drop = FALSE]
+        matched_keyed_mr$PPORRESU <- mr_relabelled$PPORRESU[mr_pos[mask_mr]]
+        matched_user_idx <- c(matched_user_idx, keyed_idx[hit_local])
+      }
+    }
   }
 
+  matched_unkeyed_direct <- pknca_units_empty_conversions()
+  matched_unkeyed_mr <- pknca_units_empty_conversions()
   if (nrow(user_unkeyed) > 0L) {
-    matched_unkeyed <-
+    matched_unkeyed_direct <-
       pknca_join_keyed(
         x = ret_non_na,
         y = user_unkeyed[
@@ -1357,28 +1512,44 @@ pknca_units_expand_user_conversions <- function(conversions, ret) {
         relationship = "many-to-one",
         type = "inner"
       )
-    unmatched_unkeyed <- user_unkeyed[
-      !(user_unkeyed$PPORRESU %in% matched_unkeyed$PPORRESU),
-      ,
-      drop = FALSE
-    ]
-  } else {
-    matched_unkeyed <- pknca_units_empty_conversions()
-    unmatched_unkeyed <- pknca_units_empty_conversions()
+    mask_u_direct <- user_unkeyed$PPORRESU %in% matched_unkeyed_direct$PPORRESU
+    matched_user_idx <- c(matched_user_idx, unkeyed_idx[mask_u_direct])
+    unitless_pos <- which(user_unkeyed$PPORRESU %in% "unitless")
+    if (length(unitless_pos) == 1L && nrow(mr_relabelled) > 0L) {
+      matched_unkeyed_mr <- data.frame(
+        PPTESTCD = mr_relabelled$PPTESTCD,
+        PPORRESU = mr_relabelled$PPORRESU,
+        PPSTRESU = rep(
+          user_unkeyed$PPSTRESU[unitless_pos],
+          nrow(mr_relabelled)
+        ),
+        conversion_factor = rep(
+          user_unkeyed$conversion_factor[unitless_pos],
+          nrow(mr_relabelled)
+        )
+      )
+      matched_user_idx <- c(matched_user_idx, unkeyed_idx[unitless_pos])
+    }
   }
 
-  unmatched_labels <- c(
-    unmatched_unkeyed$PPORRESU,
-    if (nrow(unmatched_keyed) > 0L) {
-      sprintf("%s (%s)", unmatched_keyed$PPTESTCD, unmatched_keyed$PPORRESU)
-    }
+  matched_keyed <- pknca_units_layer_conversions(
+    high = matched_keyed_direct,
+    low = matched_keyed_mr
   )
+  matched_unkeyed <- pknca_units_layer_conversions(
+    high = matched_unkeyed_direct,
+    low = matched_unkeyed_mr
+  )
+  unmatched_idx <- setdiff(row_id, matched_user_idx)
   list(
     matched = pknca_units_layer_conversions(
       high = matched_keyed,
       low = matched_unkeyed
     ),
-    unmatched_labels = unmatched_labels
+    unmatched_idx = unmatched_idx,
+    unmatched_labels = pknca_units_unmatched_labels(
+      conversions[unmatched_idx, , drop = FALSE]
+    )
   )
 }
 
@@ -1458,7 +1629,7 @@ pknca_units_auto_conversions <- function(units, doseu, timeu, volumeu = NULL) {
     rlang::inform( # nocov start
       paste0(
         "Volumes and clearances are not converted automatically without ",
-        "the units package installed"
+        "the units package (version 1.1-0 or later) installed"
       ),
       class = "pknca_message_units_auto_convert_unavailable",
       .frequency = "once",
@@ -1640,6 +1811,56 @@ pknca_units_try_conversion_factor <- function(from, to) {
   }
 }
 
+# Format the classed conversion-factor error message, putting advice first and
+# grouping failing parameters by (PPORRESU, PPSTRESU, reason) with every line
+# wrapped to at most 80 characters
+pknca_units_conversion_error_message <- function(pptestcd, pporresu, ppstresu,
+                                                 reasons) {
+  advice <- strwrap(
+    paste0(
+      "The units package could not convert the following unit(s). Give ",
+      "`PPORRESU`, `PPSTRESU`, and `conversion_factor` in `conversions` ",
+      "(and optionally `PPTESTCD` to target one parameter):"
+    ),
+    width = 80L
+  )
+  group_df <- data.frame(
+    PPORRESU = pporresu,
+    PPSTRESU = ppstresu,
+    reason = reasons,
+    stringsAsFactors = FALSE
+  )
+  group_keys <- pknca_interval_group_key(
+    group_df,
+    c("PPORRESU", "PPSTRESU", "reason")
+  )
+  unique_keys <- unique(group_keys)
+  entry_lines <- character()
+  for (key in unique_keys) {
+    idx <- which(group_keys == key)
+    first_i <- idx[1L]
+    header <- strwrap(
+      sprintf(
+        "%s -> %s (%s):",
+        pporresu[first_i],
+        ppstresu[first_i],
+        reasons[first_i]
+      ),
+      width = 80L,
+      indent = 2L,
+      exdent = 4L
+    )
+    params <- strwrap(
+      paste(pptestcd[idx], collapse = ", "),
+      width = 80L,
+      indent = 4L,
+      exdent = 4L
+    )
+    entry_lines <- c(entry_lines, header, params)
+  }
+  paste(c(advice, entry_lines), collapse = "\n")
+}
+
 # Compute every missing `conversion_factor` in `conversions`, collecting all
 # rows that fail and aborting once with a classed error
 pknca_units_fill_conversion_factors <- function(conversions,
@@ -1650,7 +1871,10 @@ pknca_units_fill_conversion_factors <- function(conversions,
   }
   if (!pknca_has_package("units")) {
     rlang::abort( # nocov start
-      "The units package is required for automatic unit conversion",
+      paste0(
+        "The units package (version 1.1-0 or later) is required for ",
+        "automatic unit conversion"
+      ),
       class = "pknca_error_missing_units_package",
       call = call
     ) # nocov end
@@ -1686,23 +1910,11 @@ pknca_units_fill_conversion_factors <- function(conversions,
     }
   }
   if (length(failed_idx) > 0L) {
-    failed_lines <- sprintf(
-      "  %s: %s -> %s (%s)",
-      conversions$PPTESTCD[failed_idx],
-      conversions$PPORRESU[failed_idx],
-      conversions$PPSTRESU[failed_idx],
-      failed_reasons
-    )
-    msg <- paste(
-      c(
-        "The units package could not convert the following unit(s):",
-        failed_lines,
-        paste0(
-          "Give a `conversion_factor` for those PPORRESU values in the ",
-          "`conversions` argument."
-        )
-      ),
-      collapse = "\n"
+    msg <- pknca_units_conversion_error_message(
+      pptestcd = conversions$PPTESTCD[failed_idx],
+      pporresu = conversions$PPORRESU[failed_idx],
+      ppstresu = conversions$PPSTRESU[failed_idx],
+      reasons = failed_reasons
     )
     rlang::abort(
       msg,
@@ -1800,7 +2012,8 @@ pknca_unit_reconcile_factor <- function(from, to) {
 #' o_conc <- PKNCAconc(d_conc, conc~Time|Subject, concu = "mg/L", timeu = "hr")
 #' o_dose <- PKNCAdose(d_conc[d_conc$Time == 0, ], Dose~Time|Subject, doseu = "mg/kg")
 #' o_nca <- pk.nca(PKNCAdata(o_conc, o_dose))
-#' if (requireNamespace("units", quietly = TRUE)) {
+#' if (requireNamespace("units", quietly = TRUE) &&
+#'     utils::packageVersion("units") >= "1.1-0") {
 #'   # Report the concentrations in ng/mL instead of mg/L
 #'   units_ng <-
 #'     pknca_units_table(

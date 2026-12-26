@@ -53,7 +53,7 @@ pknca_difftime_to_unit(as.difftime(36, units = "hours"), unit = "day")
 start <- as.POSIXct("2026-10-05 08:00:00", tz = "UTC")
 end <- as.POSIXct("2026-10-05 20:30:00", tz = "UTC")
 pknca_difftime_to_unit(difftime(end, start), unit = "min")
-\dontshow{if (requireNamespace("units", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+\dontshow{if (requireNamespace("units", quietly = TRUE) && utils::packageVersion("units") >= "1.1-0") withAutoprint(\{ # examplesIf}
 # Other time units need the units package
 pknca_difftime_to_unit(as.difftime(1.5, units = "secs"), unit = "ms")
 \dontshow{\}) # examplesIf}

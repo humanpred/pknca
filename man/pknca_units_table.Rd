@@ -179,7 +179,7 @@ pknca_units_table() # only parameters that are unitless
 pknca_units_table(
   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr"
 )
-\dontshow{if (requireNamespace("units", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+\dontshow{if (requireNamespace("units", quietly = TRUE) && utils::packageVersion("units") >= "1.1-0") withAutoprint(\{ # examplesIf}
 # Automatic unit conversion needs the units package
 pknca_units_table(
   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr",

@@ -50,9 +50,10 @@ pknca_datetime_timeu <- function(time, timeu, timeu_pref, time_col, data) {
         rlang::abort(
           sprintf(
             paste0(
-              "Without the `units` package installed, the time unit for the ",
-              "date-time column ('%s') must be one of %s, not '%s'. ",
-              "Install the `units` package to use other time units."
+              "Without the `units` package (version 1.1-0 or later) ",
+              "installed, the time unit for the date-time column ('%s') ",
+              "must be one of %s, not '%s'. Install the `units` package ",
+              "(version 1.1-0 or later) to use other time units."
             ),
             time_col,
             pknca_difftime_unit_choices_text(),
@@ -217,7 +218,7 @@ pknca_hours_factor <- function(unit) {
 #' start <- as.POSIXct("2026-10-05 08:00:00", tz = "UTC")
 #' end <- as.POSIXct("2026-10-05 20:30:00", tz = "UTC")
 #' pknca_difftime_to_unit(difftime(end, start), unit = "min")
-#' @examplesIf requireNamespace("units", quietly = TRUE)
+#' @examplesIf requireNamespace("units", quietly = TRUE) && utils::packageVersion("units") >= "1.1-0"
 #' # Other time units need the units package
 #' pknca_difftime_to_unit(as.difftime(1.5, units = "secs"), unit = "ms")
 #' @export
@@ -246,8 +247,9 @@ pknca_difftime_to_unit <- function(x, unit) {
       rlang::abort(
         sprintf(
           paste0(
-            "Without the `units` package installed, `unit` must be one of ",
-            "%s, not '%s'. Install the `units` package to convert other ",
+            "Without the `units` package (version 1.1-0 or later) ",
+            "installed, `unit` must be one of %s, not '%s'. Install the ",
+            "`units` package (version 1.1-0 or later) to convert other ",
             "time units."
           ),
           pknca_difftime_unit_choices_text(),
@@ -498,9 +500,10 @@ pknca_duration_to_numeric <- function(data) {
       rlang::abort(
         sprintf(
           paste0(
-            "Without the `units` package installed, difftime durations need ",
-            "a time unit (`timeu`) in %s, not '%s'. Install the `units` ",
-            "package to use other time units."
+            "Without the `units` package (version 1.1-0 or later) ",
+            "installed, difftime durations need a time unit (`timeu`) in ",
+            "%s, not '%s'. Install the `units` package (version 1.1-0 or ",
+            "later) to use other time units."
           ),
           pknca_difftime_unit_choices_text(),
           time_unit

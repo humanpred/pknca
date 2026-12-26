@@ -37,10 +37,11 @@ regimen_candidates <- function(tau.choices, timeu) {
       rlang::inform(
         sprintf(
           paste(
-            "The units package is not installed, so times in '%s' cannot be",
-            "compared with the nominal dosing intervals, and the interval is",
-            "the one found in the dose times.  Installing the units package",
-            "enables the comparison."
+            "The units package (version 1.1-0 or later) is not installed, so",
+            "times in '%s' cannot be compared with the nominal dosing",
+            "intervals, and the interval is the one found in the dose times.",
+            " Installing the units package (version 1.1-0 or later) enables",
+            "the comparison."
           ),
           timeu
         ),
