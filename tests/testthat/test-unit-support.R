@@ -26,7 +26,7 @@ test_that("pknca_find_units_param", {
 })
 
 test_that("unit conversion tables are created correctly", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_true(
     all(
       pknca_units_table(
@@ -92,7 +92,7 @@ test_that("unit conversion tables are created correctly", {
 })
 
 test_that("pknca_units_table", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_warning(
       pknca_units_table(
         concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr",
@@ -100,14 +100,39 @@ test_that("pknca_units_table", {
       ),
       regexp="The following unit conversions were supplied but do not match any units to convert"
   )
-  # units library errors occur, if units are not convertible
-  expect_error(
+  # Inconvertible units abort with a classed conversion error
+  err_inconv <- expect_error(
     pknca_units_table(
-      concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr",
-      conversions=data.frame(PPORRESU="ng/mL", PPSTRESU="mol/L")
+      concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(PPORRESU = "ng/mL", PPSTRESU = "mol/L")
     ),
-    regexp="cannot convert ng/mL into mol/L"
+    class = "pknca_error_units_conversion_factor_needed"
   )
+  expect_s3_class(err_inconv, "pknca_error_units_conversion")
+  expect_s3_class(err_inconv$parent, "error")
+  conc_params <- pknca_find_units_param("conc")
+  expected_inconv_msg <- paste(
+    c(
+      strwrap(
+        paste0(
+          "The units package could not convert the following unit(s). Give ",
+          "`PPORRESU`, `PPSTRESU`, and `conversion_factor` in `conversions` ",
+          "(and optionally `PPTESTCD` to target one parameter):"
+        ),
+        width = 80L
+      ),
+      "  ng/mL -> mol/L (units measure different quantities):",
+      strwrap(
+        paste(conc_params, collapse = ", "),
+        width = 80L,
+        indent = 4L,
+        exdent = 4L
+      )
+    ),
+    collapse = "\n"
+  )
+  expect_identical(err_inconv$message, expected_inconv_msg)
+  expect_true(all(nchar(strsplit(err_inconv$message, "\n", fixed = TRUE)[[1L]]) <= 80L))
   expect_error(
     pknca_units_table(
       concu=c("ng/mL", "umol/L"), doseu="mg/kg", amountu="mg", timeu="hr",
@@ -388,7 +413,7 @@ test_that("pknca_units_table treats missing, NULL, and NA the same", {
 })
 
 test_that("allow duplicate PPSTRESU units", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conversion <-
     data.frame(
       PPORRESU = c("ng/mL", "(ng/mL)/(mg/kg)", "(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)", "fraction", "%"),
@@ -403,7 +428,7 @@ test_that("allow duplicate PPSTRESU units", {
 })
 
 test_that("Use preferred units (#197)", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   prep <-
     pknca_units_table(
       concu = "ng/mL", doseu = "mg/kg", timeu = "hr", amountu = "mg",
@@ -451,7 +476,8 @@ test_that("Use preferred units (#197)", {
       timeu_pref = "day",
       conversions = data.frame(PPORRESU = "A", PPSTRESU = "B")
     ),
-    regexp = "Cannot find PPORRESU match between conversions and preferred unit conversions.  Check PPORRESU values in 'conversions' argument.",
+    class = "pknca_error_units_pporresu_no_match",
+    regexp = "Cannot find PPORRESU match between conversions and preferred unit conversions for: 'A'.  Check PPORRESU values in 'conversions' argument.",
     fixed = TRUE
   )
 
@@ -467,7 +493,7 @@ test_that("Use preferred units (#197)", {
 })
 
 test_that("mcg is accepted as an alias of ug", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_equal(pknca_units_conversion_factor("mcg/mL", "ng/mL"), 1000)
   expect_equal(pknca_units_conversion_factor("mcg", "ug"), 1)
   expect_equal(pknca_units_conversion_factor("min*mcg/mL", "hr*ng/mL"), 1000/60)
@@ -500,7 +526,7 @@ test_that("pknca_units_table expected errors", {
     regexp =
       attr(
         try(
-          checkmate::assert_names("A", subset.of = c("PPORRESU", "PPSTRESU", "conversion_factor"), .var.name = "names(conversions)"),
+          checkmate::assert_names("A", subset.of = c("PPTESTCD", "PPORRESU", "PPSTRESU", "conversion_factor"), .var.name = "names(conversions)"),
           silent = TRUE
         ),
         "condition"
@@ -584,7 +610,7 @@ test_that("pknca_unit_conversion replaces the units of an earlier conversion of 
 })
 
 test_that("pknca_unit_conversion reruns on a PKNCAresults object", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <- as.data.frame(Theoph[Theoph$Subject %in% Theoph$Subject[1], ])
   o_conc <- PKNCAconc(d_conc, conc~Time|Subject, concu = "mg/L", timeu = "hr")
   o_dose <- PKNCAdose(d_conc[d_conc$Time == 0, ], Dose~Time|Subject, doseu = "mg/kg")
@@ -670,7 +696,7 @@ test_that("pknca_unit_conversion on a PKNCAresults object uses its allow_partial
 
 # Tests for pknca_units_table for PKNCAdata
 test_that("pknca_units_table for PKNCAdata", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
 
   # Subset the data to only include USUBJID 8 (2 analytes, A & B)
   d_conc <- data.frame(
@@ -1073,7 +1099,7 @@ test_that("left_join_by_value matches keys of different types by value", {
 })
 
 test_that("Preferred units with unit columns convert the groups that need it and keep the others", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <-
     data.frame(
       analyte = rep(c("parent", "metabolite"), each = 3), subject = 1,
@@ -1827,7 +1853,7 @@ test_that("a collected volume is in amount units per concentration unit", {
 })
 
 test_that("a collected volume converts to a volume unit", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   units <-
     pknca_units_table(
       concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "h",
@@ -1913,7 +1939,7 @@ test_that("without a volume, no column is taken for the volume", {
 })
 
 test_that("volumes, clearances, collected volumes, and fe convert automatically to conventional units", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   units <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "hr")
   expected <-
     list(
@@ -1938,7 +1964,7 @@ test_that("volumes, clearances, collected volumes, and fe convert automatically 
 })
 
 test_that("a dose per kg gives volumes in mL/kg and clearances in mL/kg/<time>", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   units <- pknca_units_table(concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr")
   expect_equal(units$PPSTRESU[units$PPTESTCD == "vz.inf.obs"], "mL/kg")
   expect_equal(units$conversion_factor[units$PPTESTCD == "vz.inf.obs"], 1e6)
@@ -1960,7 +1986,7 @@ test_that("a dose per kg gives volumes in mL/kg and clearances in mL/kg/<time>",
 })
 
 test_that("automatic clearance units use the time units, and the preferred time units first", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   units_timeu <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "min")
   expect_equal(units_timeu$PPSTRESU[units_timeu$PPTESTCD == "cl.inf.obs"], "L/min")
   expect_equal(units_timeu$conversion_factor[units_timeu$PPTESTCD == "cl.inf.obs"], 1000)
@@ -1983,7 +2009,7 @@ test_that("automatic clearance units use the time units, and the preferred time 
 })
 
 test_that("preferred volume units set the volume part of the automatic units", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # Without collected volumes
   units <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr", volumeu_pref = "mL")
   expected <-
@@ -2064,7 +2090,7 @@ test_that("preferred volume units set the volume part of the automatic units", {
 })
 
 test_that("preferred volume units are ignored, with a warning, without automatic conversion", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_warning(
     units <-
       pknca_units_table(
@@ -2099,7 +2125,7 @@ test_that("preferred volume units are ignored, with a warning, without automatic
 })
 
 test_that("preferred volume units must be a volume", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   for (current_auto in c(TRUE, FALSE)) {
     expect_error(
       pknca_units_table(
@@ -2123,7 +2149,7 @@ test_that("preferred volume units must be a volume", {
 })
 
 test_that("given conversions and preferred units interact with automatic ones as documented", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # A given conversion replaces the automatic one for its units
   units <-
     pknca_units_table(
@@ -2176,13 +2202,13 @@ test_that("automatic conversion can be turned off", {
   o_dose <- PKNCAdose(data.frame(subject = 1, time = 0, dose = 1), dose ~ time | subject, doseu = "mg")
   o_data_off <- PKNCAdata(o_conc, o_dose, options = list(auto_convert_units = FALSE))
   expect_false("PPSTRESU" %in% names(o_data_off$units))
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   o_data_on <- PKNCAdata(o_conc, o_dose)
   expect_equal(o_data_on$units$PPSTRESU[o_data_on$units$PPTESTCD == "cl.inf.obs"], "L/hr")
 })
 
 test_that("units that do not convert, or that another parameter shares, are left alone", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # A dose per m^2 is not per kg, and its volumes and clearances do not convert
   # to "L" or "L/hr"; nothing else is converted either
   units <- pknca_units_table(concu = "ng/mL", doseu = "mg/m^2", timeu = "hr")
@@ -2190,13 +2216,22 @@ test_that("units that do not convert, or that another parameter shares, are left
   units_m2 <- pknca_units_table(concu = "ng/mL", doseu = "mg/m^2", timeu = "hr", timeu_pref = "min")
   expect_equal(units_m2$PPSTRESU[units_m2$PPTESTCD == "vz.inf.obs"], "(mg/m^2)/(ng/mL)")
   expect_equal(units_m2$conversion_factor[units_m2$PPTESTCD == "vz.inf.obs"], 1)
-  # Units that a parameter outside the automatic types shares are not converted,
-  # since converting them for fe would convert cmax.dn too
+  # Each parameter is converted on its own, even when another parameter shares
+  # the same unit text
   units_shared <- data.frame(PPTESTCD = c("fe", "cmax.dn"), PPORRESU = "ng/mg")
-  expect_equal(nrow(pknca_units_auto_conversions(units_shared, doseu = "mg", timeu = "hr")), 0)
+  expected_fe <- data.frame(
+    PPTESTCD = "fe",
+    PPORRESU = "ng/mg",
+    PPSTRESU = "fraction",
+    conversion_factor = 1e-6
+  )
+  expect_equal(
+    pknca_units_auto_conversions(units_shared, doseu = "mg", timeu = "hr"),
+    expected_fe
+  )
   expect_equal(
     pknca_units_auto_conversions(units_shared[1, ], doseu = "mg", timeu = "hr"),
-    data.frame(PPORRESU = "ng/mg", PPSTRESU = "fraction", conversion_factor = 1e-6)
+    expected_fe
   )
   # Clearance and renal clearance share units when the amount and dose units
   # are the same, and both convert
@@ -2206,13 +2241,22 @@ test_that("units that do not convert, or that another parameter shares, are left
     expect_equal(units_same$PPSTRESU[units_same$PPTESTCD == current_param], "L/hr", info = current_param)
     expect_equal(units_same$conversion_factor[units_same$PPTESTCD == current_param], 1000, info = current_param)
   }
-  # Units shared by types with different targets are not converted either
+  # Parameters with different targets convert independently: fe converts to
+  # fraction while vz.inf.obs cannot convert to L
   units_mixed <- data.frame(PPTESTCD = c("fe", "vz.inf.obs"), PPORRESU = "mg/mg")
-  expect_equal(nrow(pknca_units_auto_conversions(units_mixed, doseu = "mg", timeu = "hr")), 0)
+  expect_equal(
+    pknca_units_auto_conversions(units_mixed, doseu = "mg", timeu = "hr"),
+    data.frame(
+      PPTESTCD = "fe",
+      PPORRESU = "mg/mg",
+      PPSTRESU = "fraction",
+      conversion_factor = 1
+    )
+  )
 })
 
 test_that("pk.nca() reports volumes and clearances in the automatic units", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <- data.frame(subject = 1, time = c(0, 1, 2, 4, 8), conc = c(0, 40, 20, 10, 5))
   o_conc <- PKNCAconc(d_conc, conc ~ time | subject, concu = "ng/mL", timeu = "hr")
   o_dose <- PKNCAdose(data.frame(subject = 1, time = 0, dose = 1), dose ~ time | subject, doseu = "mg")
@@ -2232,7 +2276,7 @@ test_that("pk.nca() reports volumes and clearances in the automatic units", {
 })
 
 test_that("units_as_numeric() converts to the reference's unit and refuses a mismatch", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_identical(units_as_numeric(c(1, 2)), c(1, 2))
   expect_identical(units_as_numeric(NULL, reference = units::set_units(1, "hr")), NULL)
   expect_identical(units_as_numeric(units::set_units(c(1, 2), "hr")), c(1, 2))
@@ -2424,7 +2468,7 @@ test_that("pknca_units_table.PKNCAdata() keeps conc and dose units apart when sh
     "hr*ng/mL"
   )
 
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   u_auto <- pknca_units_table(o, auto_convert = TRUE)
   expect_identical(u_auto$PPORRESU[u_auto$PPTESTCD == "totdose"], "mg")
   expect_identical(u_auto$PPSTRESU[u_auto$PPTESTCD == "totdose"], "mg")
@@ -2807,7 +2851,7 @@ test_that("whitespace-delimited and compound unit strings compose and convert ac
   expect_identical(u_time_compound$PPORRESU[u_time_compound$PPTESTCD == "cl.obs"], "mg/((hr/2)*ng mL-1)")
   expect_identical(u_time_compound$PPORRESU[u_time_compound$PPTESTCD == "ermax"], "mg/(hr/2)")
 
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
 
   # Verifier example: concu = "ng mL-1", doseu = "mg", timeu = "hr"
   u_space <- pknca_units_table(concu = "ng mL-1", doseu = "mg", timeu = "hr")
@@ -3172,7 +3216,7 @@ test_that("pknca_units_amount_basis() and mr.* handle whitespace, dots, and pare
 })
 
 test_that("pknca_units_auto_conversions() detects per-kg doses accurately", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   per_kg_doses <- list(
     list(doseu = "mg/kg", factor = 1e6),
     list(doseu = "mg kg-1", factor = 1e6),
@@ -3221,7 +3265,7 @@ test_that("pknca_units_auto_conversions() detects per-kg doses accurately", {
 })
 
 test_that("converting fraction to % leaves ratio parameters untouched", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   u <- pknca_units_table(
     concu = "ng/mL",
     doseu = "mg",
@@ -3359,7 +3403,7 @@ test_that("converting fraction to % leaves ratio parameters untouched", {
 })
 
 test_that("converting unitless to % without conversion_factor converts ratios and unitless parameters", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # Activity concentration units give mr.* no mass/molar basis, so mr.* stays
   # unitless and converts alongside the other unitless parameters
   u_activity <- pknca_units_table(
@@ -3461,4 +3505,1592 @@ test_that("only bioavailability parameters are registered with unit_type fractio
   expect_true(all(ratio_params %in% unitless_params))
   expect_true(all(mr_params %in% unitless_params))
   expect_identical(get.interval.cols()[["fe"]]$unit_type, "amount_dose")
+})
+
+test_that("preferred and automatic unit conversions are keyed by PPTESTCD + PPORRESU", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+
+  # Tissue concentration ng/mg with doseu_pref = "ug": cmax stays ng/mg (1)
+  u_dose_pref_no_auto <- pknca_units_table(
+    concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+    doseu_pref = "ug", auto_convert = FALSE
+  )
+  expect_identical(
+    u_dose_pref_no_auto$PPSTRESU[u_dose_pref_no_auto$PPTESTCD == "cmax"],
+    "ng/mg"
+  )
+  expect_equal(
+    u_dose_pref_no_auto$conversion_factor[
+      u_dose_pref_no_auto$PPTESTCD == "cmax"
+    ],
+    1
+  )
+  expect_identical(
+    u_dose_pref_no_auto$PPSTRESU[u_dose_pref_no_auto$PPTESTCD == "fe"],
+    "ng/ug"
+  )
+  expect_equal(
+    u_dose_pref_no_auto$conversion_factor[u_dose_pref_no_auto$PPTESTCD == "fe"],
+    0.001
+  )
+
+  # With default auto_convert = TRUE, cmax still stays ng/mg (1) while fe
+  # converts automatically to fraction (1e-6)
+  u_dose_pref <- pknca_units_table(
+    concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+    doseu_pref = "ug"
+  )
+  expect_identical(
+    u_dose_pref$PPSTRESU[u_dose_pref$PPTESTCD == "cmax"],
+    "ng/mg"
+  )
+  expect_equal(
+    u_dose_pref$conversion_factor[u_dose_pref$PPTESTCD == "cmax"],
+    1
+  )
+  expect_identical(
+    u_dose_pref$PPSTRESU[u_dose_pref$PPTESTCD == "fe"],
+    "fraction"
+  )
+  expect_equal(
+    u_dose_pref$conversion_factor[u_dose_pref$PPTESTCD == "fe"],
+    1e-6
+  )
+
+  # With both concu_pref = "ug/g" and doseu_pref = "ug": no duplicate-PPORRESU
+  # error; cmax converts to ug/g (1), and fe converts to ng/ug (0.001) without
+  # auto_convert or to fraction (1e-6) with auto_convert
+  u_both_no_auto <- expect_no_error(
+    pknca_units_table(
+      concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+      concu_pref = "ug/g", doseu_pref = "ug", auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_both_no_auto$PPSTRESU[u_both_no_auto$PPTESTCD == "cmax"],
+    "ug/g"
+  )
+  expect_equal(
+    u_both_no_auto$conversion_factor[u_both_no_auto$PPTESTCD == "cmax"],
+    1
+  )
+  expect_identical(
+    u_both_no_auto$PPSTRESU[u_both_no_auto$PPTESTCD == "fe"],
+    "ng/ug"
+  )
+  expect_equal(
+    u_both_no_auto$conversion_factor[u_both_no_auto$PPTESTCD == "fe"],
+    0.001
+  )
+
+  u_both_auto <- expect_no_error(
+    pknca_units_table(
+      concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+      concu_pref = "ug/g", doseu_pref = "ug"
+    )
+  )
+  expect_identical(
+    u_both_auto$PPSTRESU[u_both_auto$PPTESTCD == "cmax"],
+    "ug/g"
+  )
+  expect_equal(
+    u_both_auto$conversion_factor[u_both_auto$PPTESTCD == "cmax"],
+    1
+  )
+  expect_identical(
+    u_both_auto$PPSTRESU[u_both_auto$PPTESTCD == "fe"],
+    "fraction"
+  )
+  expect_equal(
+    u_both_auto$conversion_factor[u_both_auto$PPTESTCD == "fe"],
+    1e-6
+  )
+
+  # concu = "%" with concu_pref = "fraction": only concentration parameters
+  # convert, while percentage parameters stay "%"
+  u_pct <- pknca_units_table(
+    concu = "%", doseu = "mg", amountu = "ng", timeu = "h",
+    concu_pref = "fraction"
+  )
+  expect_identical(u_pct$PPSTRESU[u_pct$PPTESTCD == "cmax"], "fraction")
+  expect_equal(u_pct$conversion_factor[u_pct$PPTESTCD == "cmax"], 0.01)
+  for (param in c("aucpext.inf.obs", "deg.fluc", "swing")) {
+    expect_identical(
+      u_pct$PPSTRESU[u_pct$PPTESTCD == param], "%", info = param
+    )
+    expect_equal(
+      u_pct$conversion_factor[u_pct$PPTESTCD == param], 1, info = param
+    )
+  }
+
+  # Per-kg dose with amountu = "mg/kg": clearance converts to mL/kg/h while
+  # renal clearance stays unconverted even though both share the same PPORRESU
+  u_kg_same <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg/kg", amountu = "mg/kg", timeu = "h"
+  )
+  expect_identical(
+    u_kg_same$PPORRESU[u_kg_same$PPTESTCD == "cl.obs"],
+    "(mg/kg)/(h*ng/mL)"
+  )
+  expect_identical(
+    u_kg_same$PPORRESU[u_kg_same$PPTESTCD == "clr.last"],
+    "(mg/kg)/(h*ng/mL)"
+  )
+  expect_identical(
+    u_kg_same$PPSTRESU[u_kg_same$PPTESTCD == "cl.obs"],
+    "mL/kg/h"
+  )
+  expect_equal(
+    u_kg_same$conversion_factor[u_kg_same$PPTESTCD == "cl.obs"],
+    1e6
+  )
+  expect_identical(
+    u_kg_same$PPSTRESU[u_kg_same$PPTESTCD == "clr.last"],
+    "(mg/kg)/(h*ng/mL)"
+  )
+  expect_equal(
+    u_kg_same$conversion_factor[u_kg_same$PPTESTCD == "clr.last"],
+    1
+  )
+})
+
+test_that("user conversions support optional PPTESTCD column and precedence", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+
+  # Keyed row converts only fe and leaves cmax in ng/mg
+  u_fe_only <- pknca_units_table(
+    concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+    conversions = data.frame(
+      PPTESTCD = "fe", PPORRESU = "ng/mg", PPSTRESU = "fraction"
+    ),
+    auto_convert = FALSE
+  )
+  expect_identical(
+    u_fe_only$PPSTRESU[u_fe_only$PPTESTCD == "fe"],
+    "fraction"
+  )
+  expect_equal(
+    u_fe_only$conversion_factor[u_fe_only$PPTESTCD == "fe"],
+    1e-6
+  )
+  expect_identical(
+    u_fe_only$PPSTRESU[u_fe_only$PPTESTCD == "cmax"],
+    "ng/mg"
+  )
+  expect_equal(
+    u_fe_only$conversion_factor[u_fe_only$PPTESTCD == "cmax"],
+    1
+  )
+
+  # Keyed row for cmax does not block automatic conversion of fe
+  u_cmax_only <- pknca_units_table(
+    concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+    conversions = data.frame(
+      PPTESTCD = "cmax", PPORRESU = "ng/mg", PPSTRESU = "ug/g"
+    ),
+    auto_convert = TRUE
+  )
+  expect_identical(
+    u_cmax_only$PPSTRESU[u_cmax_only$PPTESTCD == "cmax"],
+    "ug/g"
+  )
+  expect_equal(
+    u_cmax_only$conversion_factor[u_cmax_only$PPTESTCD == "cmax"],
+    1
+  )
+  expect_identical(
+    u_cmax_only$PPSTRESU[u_cmax_only$PPTESTCD == "fe"],
+    "fraction"
+  )
+  expect_equal(
+    u_cmax_only$conversion_factor[u_cmax_only$PPTESTCD == "fe"],
+    1e-6
+  )
+
+  # Unkeyed row (absent PPTESTCD or NA PPTESTCD) converts every parameter with
+  # that PPORRESU
+  for (conv_unkeyed in list(
+    data.frame(PPORRESU = "ng/mg", PPSTRESU = "ug/g"),
+    data.frame(PPTESTCD = NA, PPORRESU = "ng/mg", PPSTRESU = "ug/g"),
+    data.frame(PPTESTCD = NA_character_, PPORRESU = "ng/mg", PPSTRESU = "ug/g")
+  )) {
+    u_unkeyed <- pknca_units_table(
+      concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+      conversions = conv_unkeyed,
+      auto_convert = FALSE
+    )
+    expect_identical(
+      u_unkeyed$PPSTRESU[u_unkeyed$PPTESTCD == "cmax"],
+      "ug/g"
+    )
+    expect_equal(
+      u_unkeyed$conversion_factor[u_unkeyed$PPTESTCD == "cmax"],
+      1
+    )
+    expect_identical(
+      u_unkeyed$PPSTRESU[u_unkeyed$PPTESTCD == "fe"],
+      "ug/g"
+    )
+    expect_equal(
+      u_unkeyed$conversion_factor[u_unkeyed$PPTESTCD == "fe"],
+      1
+    )
+  }
+
+  # Keyed row overrides unkeyed row with the same PPORRESU, regardless of row
+  # order
+  conv_unkeyed_first <- data.frame(
+    PPTESTCD = c(NA, "fe"),
+    PPORRESU = c("ng/mg", "ng/mg"),
+    PPSTRESU = c("ug/g", "fraction")
+  )
+  conv_keyed_first <- conv_unkeyed_first[c(2, 1), ]
+  for (conv_mixed in list(conv_unkeyed_first, conv_keyed_first)) {
+    u_mixed <- pknca_units_table(
+      concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+      conversions = conv_mixed,
+      auto_convert = FALSE
+    )
+    expect_identical(u_mixed$PPSTRESU[u_mixed$PPTESTCD == "cmax"], "ug/g")
+    expect_equal(u_mixed$conversion_factor[u_mixed$PPTESTCD == "cmax"], 1)
+    expect_identical(u_mixed$PPSTRESU[u_mixed$PPTESTCD == "fe"], "fraction")
+    expect_equal(u_mixed$conversion_factor[u_mixed$PPTESTCD == "fe"], 1e-6)
+  }
+
+  # Keyed user row overrides both preferred and automatic conversions
+  u_override_all <- pknca_units_table(
+    concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+    doseu_pref = "ug",
+    conversions = data.frame(
+      PPTESTCD = "fe", PPORRESU = "ng/mg", PPSTRESU = "%"
+    ),
+    auto_convert = TRUE
+  )
+  expect_identical(
+    u_override_all$PPSTRESU[u_override_all$PPTESTCD == "fe"],
+    "%"
+  )
+  expect_equal(
+    u_override_all$conversion_factor[u_override_all$PPTESTCD == "fe"],
+    1e-4
+  )
+  expect_identical(
+    u_override_all$PPSTRESU[u_override_all$PPTESTCD == "cmax"],
+    "ng/mg"
+  )
+  expect_equal(
+    u_override_all$conversion_factor[u_override_all$PPTESTCD == "cmax"],
+    1
+  )
+
+  # Empty conversions data.frame with PPTESTCD column behaves like empty
+  u_empty_conv <- pknca_units_table(
+    concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+    conversions = data.frame(
+      PPTESTCD = character(), PPORRESU = character(), PPSTRESU = character()
+    ),
+    auto_convert = FALSE
+  )
+  expect_identical(names(u_empty_conv), c("PPORRESU", "PPTESTCD"))
+
+  # Degenerate pknca_units_auto_conversions() inputs: empty and all-NA PPORRESU
+  expect_identical(
+    pknca_units_auto_conversions(
+      units = data.frame(PPTESTCD = character(), PPORRESU = character()),
+      doseu = "mg", timeu = "hr"
+    ),
+    data.frame(
+      PPTESTCD = character(),
+      PPORRESU = character(),
+      PPSTRESU = character(),
+      conversion_factor = numeric()
+    )
+  )
+  expect_identical(
+    pknca_units_auto_conversions(
+      units = data.frame(PPTESTCD = "fe", PPORRESU = NA_character_),
+      doseu = "mg", timeu = "hr"
+    ),
+    data.frame(
+      PPTESTCD = character(),
+      PPORRESU = character(),
+      PPSTRESU = character(),
+      conversion_factor = numeric()
+    )
+  )
+})
+
+test_that("keyed conversions validate duplicates, unknown PPTESTCD, and unmatched rows", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+
+  # Duplicated keyed (PPTESTCD, PPORRESU)
+  expect_error(
+    pknca_units_table(
+      concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = c("fe", "fe"),
+        PPORRESU = c("ng/mg", "ng/mg"),
+        PPSTRESU = c("fraction", "%")
+      )
+    ),
+    class = "pknca_error_units_pporresu_duplicated",
+    regexp = "^conversions must not have duplicated PPTESTCD and PPORRESU values$"
+  )
+
+  # Duplicated unkeyed PPORRESU
+  expect_error(
+    pknca_units_table(
+      concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+      conversions = data.frame(
+        PPORRESU = c("ng/mg", "ng/mg"),
+        PPSTRESU = c("ug/g", "fraction")
+      )
+    ),
+    class = "pknca_error_units_pporresu_duplicated",
+    regexp = "^conversions\\$PPORRESU must not have duplicated values$"
+  )
+
+  # Unknown PPTESTCD
+  expect_error(
+    pknca_units_table(
+      concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "not_a_param", PPORRESU = "ng/mg", PPSTRESU = "ug/g"
+      )
+    ),
+    class = "pknca_error_invalid_param_name",
+    regexp = "^not_a_param is not a valid PKNCA parameter name$"
+  )
+
+  # Unmatched keyed row (PPORRESU exists for cmax, but not for fe) warns
+  expect_warning(
+    u_unmatched <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "fe", PPORRESU = "ng/mL", PPSTRESU = "ug/mL"
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_warning_units_unexpected_conversions",
+    regexp = "^The following unit conversions were supplied but do not match any units to convert: 'fe \\(ng/mL\\)'$"
+  )
+  expect_identical(
+    u_unmatched$PPSTRESU[u_unmatched$PPTESTCD == "cmax"],
+    "ng/mL"
+  )
+  expect_equal(
+    u_unmatched$conversion_factor[u_unmatched$PPTESTCD == "cmax"],
+    1
+  )
+
+  # Unmatched keyed row with preferred units errors with no_match naming the row
+  expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "h",
+      timeu_pref = "min",
+      conversions = data.frame(
+        PPTESTCD = "fe", PPORRESU = "ng/mL", PPSTRESU = "ug/mL"
+      )
+    ),
+    class = "pknca_error_units_pporresu_no_match",
+    regexp = "^Cannot find PPORRESU match between conversions and preferred unit conversions for: 'fe \\(ng/mL\\)'\\.  Check PPORRESU values in 'conversions' argument\\.$"
+  )
+})
+
+test_that("PKNCAdata end-to-end tissue ng/mg with doseu_pref = ug leaves cmax unconverted", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+
+  d_conc <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2, 4, 8),
+    conc = c(0, 50, 40, 20, 10)
+  )
+  d_dose <- data.frame(subject = 1, time = 0, dose = 10)
+  o_conc <- PKNCAconc(
+    d_conc, conc ~ time | subject,
+    concu = "ng/mg", amountu = "ng", timeu = "h"
+  )
+  o_dose <- PKNCAdose(
+    d_dose, dose ~ time | subject,
+    doseu = "mg", doseu_pref = "ug"
+  )
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = 8, cmax = TRUE, totdose = TRUE)
+  )
+  res <- pk.nca(o_data)
+  res_df <- as.data.frame(res)
+  row_cmax <- res_df[res_df$PPTESTCD == "cmax", ]
+  expect_equal(row_cmax$PPORRES, 50)
+  expect_equal(row_cmax$PPSTRES, row_cmax$PPORRES)
+  expect_identical(row_cmax$PPORRESU, "ng/mg")
+  expect_identical(row_cmax$PPSTRESU, "ng/mg")
+  row_dose <- res_df[res_df$PPTESTCD == "totdose", ]
+  expect_equal(row_dose$PPORRES, 10)
+  expect_equal(row_dose$PPSTRES, 10000)
+  expect_identical(row_dose$PPORRESU, "mg")
+  expect_identical(row_dose$PPSTRESU, "ug")
+
+  # PKNCAdata method of pknca_units_table() accepts keyed conversions
+  u_keyed <- pknca_units_table(
+    o_data,
+    conversions = data.frame(
+      PPTESTCD = "fe", PPORRESU = "ng/mg", PPSTRESU = "%"
+    ),
+    auto_convert = FALSE
+  )
+  expect_identical(u_keyed$PPSTRESU[u_keyed$PPTESTCD == "fe"], "%")
+  expect_equal(u_keyed$conversion_factor[u_keyed$PPTESTCD == "fe"], 1e-4)
+  expect_identical(u_keyed$PPSTRESU[u_keyed$PPTESTCD == "cmax"], "ng/mg")
+  expect_equal(u_keyed$conversion_factor[u_keyed$PPTESTCD == "cmax"], 1)
+})
+
+test_that("pknca_units_table signals classed error when conversion factor cannot be computed", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+
+  expected_classes <- c(
+    "pknca_error_units_conversion_factor_needed",
+    "pknca_error_units_conversion",
+    "rlang_error",
+    "error",
+    "condition"
+  )
+  advice_lines <- c(
+    "The units package could not convert the following unit(s). Give `PPORRESU`,",
+    "`PPSTRESU`, and `conversion_factor` in `conversions` (and optionally `PPTESTCD`",
+    "to target one parameter):"
+  )
+
+  # Example 1: unrecognized concentration unit with preferred time unit
+  err_unknown <- expect_error(
+    pknca_units_table(
+      concu = "unknown", doseu = "mg", amountu = NA,
+      timeu = "h", timeu_pref = "hr"
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(class(err_unknown), expected_classes)
+  expect_s3_class(err_unknown$parent, "error")
+  unknown_lines <- strsplit(err_unknown$message, "\n", fixed = TRUE)[[1L]]
+  expect_true(all(nchar(unknown_lines) <= 80L))
+
+  base_unknown <- pknca_units_table(
+    concu = "unknown", doseu = "mg", amountu = NA,
+    timeu = "h", auto_convert = FALSE
+  )
+  pref_unknown <- pknca_units_table(
+    concu = "unknown", doseu = "mg", amountu = NA,
+    timeu = "hr", auto_convert = FALSE
+  )
+  idx_unknown <- match(base_unknown$PPTESTCD, pref_unknown$PPTESTCD)
+  mask_unknown_fail <-
+    !is.na(base_unknown$PPORRESU) &
+    !is.na(pref_unknown$PPORRESU[idx_unknown]) &
+    base_unknown$PPORRESU != pref_unknown$PPORRESU[idx_unknown] &
+    grepl("unknown", base_unknown$PPORRESU, fixed = TRUE)
+  expected_unknown_pairs <- list(
+    c("h*unknown", "hr*unknown"),
+    c("h^2*unknown", "hr^2*unknown"),
+    c("(h*unknown)/mg", "(hr*unknown)/mg"),
+    c("(h^2*unknown)/mg", "(hr^2*unknown)/mg"),
+    c("mg/(h*unknown)", "mg/(hr*unknown)")
+  )
+  expected_unknown_entries <- character()
+  for (pair in expected_unknown_pairs) {
+    pair_params <- base_unknown$PPTESTCD[
+      mask_unknown_fail &
+        base_unknown$PPORRESU == pair[1L] &
+        pref_unknown$PPORRESU[idx_unknown] == pair[2L]
+    ]
+    pair_header <- strwrap(
+      sprintf(
+        "%s -> %s (cannot read '%s' or '%s'):",
+        pair[1L], pair[2L], pair[1L], pair[2L]
+      ),
+      width = 80L,
+      indent = 2L,
+      exdent = 4L
+    )
+    pair_param_lines <- strwrap(
+      paste(pair_params, collapse = ", "),
+      width = 80L,
+      indent = 4L,
+      exdent = 4L
+    )
+    expected_unknown_entries <- c(
+      expected_unknown_entries,
+      pair_header,
+      pair_param_lines
+    )
+  }
+  expect_identical(
+    err_unknown$message,
+    paste(c(advice_lines, expected_unknown_entries), collapse = "\n")
+  )
+  expect_true(
+    "  h*unknown -> hr*unknown (cannot read 'h*unknown' or 'hr*unknown'):" %in%
+      unknown_lines
+  )
+  expect_false(grepl("tmax", err_unknown$message, fixed = TRUE))
+
+  # Example 2: incompatible quantities (tissue ng/g vs plasma ug/mL)
+  err_diff <- expect_error(
+    pknca_units_table(
+      concu = "ng/g", doseu = "mg", amountu = NA,
+      timeu = "h", concu_pref = "ug/mL"
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(class(err_diff), expected_classes)
+  expect_s3_class(err_diff$parent, "error")
+  diff_lines <- strsplit(err_diff$message, "\n", fixed = TRUE)[[1L]]
+  expect_true(all(nchar(diff_lines) <= 80L))
+
+  base_diff <- pknca_units_table(
+    concu = "ng/g", doseu = "mg", amountu = NA,
+    timeu = "h", auto_convert = FALSE
+  )
+  pref_diff <- pknca_units_table(
+    concu = "ug/mL", doseu = "mg", amountu = NA,
+    timeu = "h", auto_convert = FALSE
+  )
+  idx_diff <- match(base_diff$PPTESTCD, pref_diff$PPTESTCD)
+  mask_diff_fail <-
+    !is.na(base_diff$PPORRESU) &
+    !is.na(pref_diff$PPORRESU[idx_diff]) &
+    base_diff$PPORRESU != pref_diff$PPORRESU[idx_diff] &
+    !units_rows_mr(base_diff)
+  diff_pairs <- unique(data.frame(
+    from = base_diff$PPORRESU[mask_diff_fail],
+    to = pref_diff$PPORRESU[idx_diff[mask_diff_fail]],
+    stringsAsFactors = FALSE
+  ))
+  expected_diff_entries <- character()
+  for (row_i in seq_len(nrow(diff_pairs))) {
+    from_u <- diff_pairs$from[row_i]
+    to_u <- diff_pairs$to[row_i]
+    pair_params <- base_diff$PPTESTCD[
+      mask_diff_fail &
+        base_diff$PPORRESU == from_u &
+        pref_diff$PPORRESU[idx_diff] == to_u
+    ]
+    pair_header <- strwrap(
+      sprintf("%s -> %s (units measure different quantities):", from_u, to_u),
+      width = 80L,
+      indent = 2L,
+      exdent = 4L
+    )
+    pair_param_lines <- strwrap(
+      paste(pair_params, collapse = ", "),
+      width = 80L,
+      indent = 4L,
+      exdent = 4L
+    )
+    expected_diff_entries <- c(
+      expected_diff_entries,
+      pair_header,
+      pair_param_lines
+    )
+  }
+  expect_identical(
+    err_diff$message,
+    paste(c(advice_lines, expected_diff_entries), collapse = "\n")
+  )
+  expect_true(
+    "  ng/g -> ug/mL (units measure different quantities):" %in% diff_lines
+  )
+  expect_false(grepl("tmax", err_diff$message, fixed = TRUE))
+
+  # Same as Example 1, with conversions giving factors for every PPORRESU
+  conv_supplied <- data.frame(
+    PPORRESU = c(
+      "h", "1/h", "h*unknown", "h^2*unknown",
+      "(h*unknown)/mg", "(h^2*unknown)/mg", "mg/(h*unknown)"
+    ),
+    PPSTRESU = c(
+      "hr", "1/hr", "hr*unknown", "hr^2*unknown",
+      "(hr*unknown)/mg", "(hr^2*unknown)/mg", "mg/(hr*unknown)"
+    ),
+    conversion_factor = c(1, 1, 2, 3, 4, 5, 6)
+  )
+  tbl_supplied <- pknca_units_table(
+    concu = "unknown", doseu = "mg", amountu = NA,
+    timeu = "h", timeu_pref = "hr",
+    conversions = conv_supplied
+  )
+  expect_identical(
+    tbl_supplied$PPSTRESU[tbl_supplied$PPTESTCD == "auclast"],
+    "hr*unknown"
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "auclast"],
+    2
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "aumclast"],
+    3
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "auclast.dn"],
+    4
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "aumclast.dn"],
+    5
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "cl.last"],
+    6
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "tmax"],
+    1
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "cmax"],
+    1
+  )
+
+  # A conversions row with NA factor between units that cannot be converted
+  err_na_factor <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "cmax",
+        PPORRESU = "ng/mL",
+        PPSTRESU = "mol/L",
+        conversion_factor = NA_real_
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(class(err_na_factor), expected_classes)
+  expect_s3_class(err_na_factor$parent, "error")
+  expect_identical(
+    err_na_factor$message,
+    paste(
+      c(
+        advice_lines,
+        "  ng/mL -> mol/L (units measure different quantities):",
+        "    cmax"
+      ),
+      collapse = "\n"
+    )
+  )
+
+  # Single-sided unreadable units and mixed failure reasons in one call
+  err_from_only <- expect_error(
+    pknca_units_table(
+      concu = "unknown", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "cmax",
+        PPORRESU = "unknown",
+        PPSTRESU = "ng/mL",
+        conversion_factor = NA_real_
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(
+    err_from_only$message,
+    paste(
+      c(
+        advice_lines,
+        "  unknown -> ng/mL (cannot read 'unknown'):",
+        "    cmax"
+      ),
+      collapse = "\n"
+    )
+  )
+
+  err_to_only <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "cmax",
+        PPORRESU = "ng/mL",
+        PPSTRESU = "unknown",
+        conversion_factor = NA_real_
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(
+    err_to_only$message,
+    paste(
+      c(
+        advice_lines,
+        "  ng/mL -> unknown (cannot read 'unknown'):",
+        "    cmax"
+      ),
+      collapse = "\n"
+    )
+  )
+
+  err_same_unreadable <- expect_error(
+    pknca_units_table(
+      concu = "unknown", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "cmax",
+        PPORRESU = "unknown",
+        PPSTRESU = "unknown",
+        conversion_factor = NA_real_
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(
+    err_same_unreadable$message,
+    paste(
+      c(
+        advice_lines,
+        "  unknown -> unknown (cannot read 'unknown'):",
+        "    cmax"
+      ),
+      collapse = "\n"
+    )
+  )
+
+  err_mixed <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = c("cmax", "tmax", "tlast"),
+        PPORRESU = c("ng/mL", "h", "h"),
+        PPSTRESU = c("mol/L", "min", "bogus"),
+        conversion_factor = c(NA_real_, NA_real_, NA_real_)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(class(err_mixed), expected_classes)
+  expect_s3_class(err_mixed$parent, "error")
+  expect_identical(
+    err_mixed$message,
+    paste(
+      c(
+        advice_lines,
+        "  ng/mL -> mol/L (units measure different quantities):",
+        "    cmax",
+        "  h -> bogus (cannot read 'bogus'):",
+        "    tlast"
+      ),
+      collapse = "\n"
+    )
+  )
+
+  # Degenerate inputs for internal helpers
+  expect_false(pknca_units_can_read(NA_character_))
+  expect_false(pknca_units_can_read(character(0)))
+  empty_conv <- pknca_units_empty_conversions()
+  expect_identical(pknca_units_fill_conversion_factors(empty_conv), empty_conv)
+
+  err_na_target <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "cmax",
+        PPORRESU = "ng/mL",
+        PPSTRESU = NA_character_,
+        conversion_factor = NA_real_
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(
+    err_na_target$message,
+    paste(
+      c(
+        advice_lines,
+        "  ng/mL -> NA (cannot read NA):",
+        "    cmax"
+      ),
+      collapse = "\n"
+    )
+  )
+})
+
+test_that("metabolite ratio conversions match displayed units and pre-relabel unitless", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+
+  # Keyed conversion using displayed unit g/g with explicit factor
+  expect_no_warning(
+    u_mr_keyed <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = "mr.cmax",
+        PPORRESU = "g/g",
+        PPSTRESU = "mg/g",
+        conversion_factor = 1000
+      ),
+      auto_convert = FALSE
+    )
+  )
+  row_mr_cmax <- u_mr_keyed[u_mr_keyed$PPTESTCD == "mr.cmax", ]
+  expect_identical(row_mr_cmax$PPORRESU, "g/g")
+  expect_identical(row_mr_cmax$PPSTRESU, "mg/g")
+  expect_equal(row_mr_cmax$conversion_factor, 1000)
+  row_mr_auc <- u_mr_keyed[u_mr_keyed$PPTESTCD == "mr.auclast", ]
+  expect_identical(row_mr_auc$PPORRESU, "g/g")
+  expect_identical(row_mr_auc$PPSTRESU, "g/g")
+  expect_equal(row_mr_auc$conversion_factor, 1)
+
+  # Keyed conversion using displayed unit g/g with factor computed by units
+  expect_no_warning(
+    u_mr_auto_factor <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = "mr.cmax",
+        PPORRESU = "g/g",
+        PPSTRESU = "mg/g"
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_auto_factor$PPSTRESU[u_mr_auto_factor$PPTESTCD == "mr.cmax"],
+    "mg/g"
+  )
+  expect_equal(
+    u_mr_auto_factor$conversion_factor[u_mr_auto_factor$PPTESTCD == "mr.cmax"],
+    1000
+  )
+
+  # Unkeyed conversion using displayed unit g/g applies to all mass mr.* rows
+  expect_no_warning(
+    u_mr_unkeyed <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(PPORRESU = "g/g", PPSTRESU = "mg/g"),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_unkeyed$PPSTRESU[u_mr_unkeyed$PPTESTCD == "mr.cmax"],
+    "mg/g"
+  )
+  expect_equal(
+    u_mr_unkeyed$conversion_factor[u_mr_unkeyed$PPTESTCD == "mr.cmax"],
+    1000
+  )
+  expect_identical(
+    u_mr_unkeyed$PPSTRESU[u_mr_unkeyed$PPTESTCD == "mr.auclast"],
+    "mg/g"
+  )
+  expect_equal(
+    u_mr_unkeyed$conversion_factor[u_mr_unkeyed$PPTESTCD == "mr.auclast"],
+    1000
+  )
+  expect_identical(
+    u_mr_unkeyed$PPSTRESU[u_mr_unkeyed$PPTESTCD == "span.ratio"],
+    "unitless"
+  )
+  expect_equal(
+    u_mr_unkeyed$conversion_factor[u_mr_unkeyed$PPTESTCD == "span.ratio"],
+    1
+  )
+
+  # Molar metabolite ratio using displayed unit mol/mol
+  expect_no_warning(
+    u_mr_molar <- pknca_units_table(
+      concu = "nmol/L", doseu = "mg", amountu = "mmol", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = "mr.cmax",
+        PPORRESU = "mol/mol",
+        PPSTRESU = "mmol/mol"
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_molar$PPORRESU[u_mr_molar$PPTESTCD == "mr.cmax"],
+    "mol/mol"
+  )
+  expect_identical(
+    u_mr_molar$PPSTRESU[u_mr_molar$PPTESTCD == "mr.cmax"],
+    "mmol/mol"
+  )
+  expect_equal(
+    u_mr_molar$conversion_factor[u_mr_molar$PPTESTCD == "mr.cmax"],
+    1000
+  )
+
+  # Keyed pre-relabel unitless row still matches mr.cmax
+  expect_no_warning(
+    u_mr_pre <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = "mr.cmax",
+        PPORRESU = "unitless",
+        PPSTRESU = "%"
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_pre$PPORRESU[u_mr_pre$PPTESTCD == "mr.cmax"],
+    "g/g"
+  )
+  expect_identical(
+    u_mr_pre$PPSTRESU[u_mr_pre$PPTESTCD == "mr.cmax"],
+    "%"
+  )
+  expect_equal(
+    u_mr_pre$conversion_factor[u_mr_pre$PPTESTCD == "mr.cmax"],
+    100
+  )
+
+  # Keyed mr.cmax row overrides unkeyed unitless row (and vice versa)
+  expect_no_warning(
+    u_mr_override_disp <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", NA),
+        PPORRESU = c("g/g", "unitless"),
+        PPSTRESU = c("mg/g", "%")
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_override_disp$PPSTRESU[u_mr_override_disp$PPTESTCD == "mr.cmax"],
+    "mg/g"
+  )
+  expect_equal(
+    u_mr_override_disp$conversion_factor[
+      u_mr_override_disp$PPTESTCD == "mr.cmax"
+    ],
+    1000
+  )
+  expect_identical(
+    u_mr_override_disp$PPSTRESU[u_mr_override_disp$PPTESTCD == "mr.auclast"],
+    "%"
+  )
+  expect_identical(
+    u_mr_override_disp$PPSTRESU[u_mr_override_disp$PPTESTCD == "span.ratio"],
+    "%"
+  )
+
+  expect_no_warning(
+    u_mr_override_pre <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", NA),
+        PPORRESU = c("unitless", "g/g"),
+        PPSTRESU = c("%", "mg/g")
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_override_pre$PPSTRESU[u_mr_override_pre$PPTESTCD == "mr.cmax"],
+    "%"
+  )
+  expect_equal(
+    u_mr_override_pre$conversion_factor[
+      u_mr_override_pre$PPTESTCD == "mr.cmax"
+    ],
+    100
+  )
+  expect_identical(
+    u_mr_override_pre$PPSTRESU[u_mr_override_pre$PPTESTCD == "mr.auclast"],
+    "mg/g"
+  )
+  expect_identical(
+    u_mr_override_pre$PPSTRESU[u_mr_override_pre$PPTESTCD == "span.ratio"],
+    "unitless"
+  )
+
+  # Separate keyed rows for distinct mr.* parameters do not conflict
+  expect_no_warning(
+    u_mr_distinct <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", "mr.auclast"),
+        PPORRESU = c("g/g", "unitless"),
+        PPSTRESU = c("mg/g", "%")
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_distinct$PPSTRESU[u_mr_distinct$PPTESTCD == "mr.cmax"],
+    "mg/g"
+  )
+  expect_identical(
+    u_mr_distinct$PPSTRESU[u_mr_distinct$PPTESTCD == "mr.auclast"],
+    "%"
+  )
+
+  # Keyed mr.cmax conversion works alongside preferred units
+  expect_no_warning(
+    u_mr_pref <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      timeu_pref = "min",
+      conversions = data.frame(
+        PPTESTCD = "mr.cmax",
+        PPORRESU = "g/g",
+        PPSTRESU = "mg/g",
+        conversion_factor = 1000
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_pref$PPSTRESU[u_mr_pref$PPTESTCD == "mr.cmax"],
+    "mg/g"
+  )
+  expect_equal(
+    u_mr_pref$conversion_factor[u_mr_pref$PPTESTCD == "mr.cmax"],
+    1000
+  )
+  expect_identical(
+    u_mr_pref$PPSTRESU[u_mr_pref$PPTESTCD == "tmax"],
+    "min"
+  )
+
+  # Base conversion from mass to molar still updates unconverted mr.cmax
+  expect_no_warning(
+    u_mr_to_molar <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPORRESU = "ng/mL",
+        PPSTRESU = "nmol/L",
+        conversion_factor = 3
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_to_molar$PPORRESU[u_mr_to_molar$PPTESTCD == "mr.cmax"],
+    "g/g"
+  )
+  expect_identical(
+    u_mr_to_molar$PPSTRESU[u_mr_to_molar$PPTESTCD == "mr.cmax"],
+    "mol/mol"
+  )
+  expect_equal(
+    u_mr_to_molar$conversion_factor[u_mr_to_molar$PPTESTCD == "mr.cmax"],
+    1
+  )
+
+  # Mismatched mr.cmax unit warns as unexpected
+  expect_warning(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = "mr.cmax",
+        PPORRESU = "mol/mol",
+        PPSTRESU = "mmol/mol",
+        conversion_factor = 1000
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_warning_units_unexpected_conversions",
+    regexp = "'mr\\.cmax \\(mol/mol\\)'"
+  )
+})
+
+test_that("conflicting displayed and pre-relabel metabolite ratio conversions error", {
+  header <- paste0(
+    "conversions must not supply both displayed and pre-relabel ",
+    "('unitless') rows for the same metabolite ratio parameter:"
+  )
+
+  # Two keyed rows for the same mass mr.* parameter (displayed then pre-relabel)
+  err_keyed <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", "mr.cmax"),
+        PPORRESU = c("g/g", "unitless"),
+        PPSTRESU = c("mg/g", "%"),
+        conversion_factor = c(1000, 100)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_keyed),
+    paste(
+      header,
+      "  row 1 (mr.cmax: 'g/g' -> 'mg/g') and row 2 (mr.cmax: 'unitless' -> '%'):",
+      "    mr.cmax",
+      sep = "\n"
+    )
+  )
+
+  # Same in reverse order, with a leading non-conflicting row to check indices
+  err_keyed_rev <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c(NA, "mr.cmax", "mr.cmax"),
+        PPORRESU = c("ng/mL", "unitless", "g/g"),
+        PPSTRESU = c("ug/mL", "%", "mg/g"),
+        conversion_factor = c(0.001, 100, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_keyed_rev),
+    paste(
+      header,
+      "  row 2 (mr.cmax: 'unitless' -> '%') and row 3 (mr.cmax: 'g/g' -> 'mg/g'):",
+      "    mr.cmax",
+      sep = "\n"
+    )
+  )
+
+  # Two keyed rows for a molar mr.* parameter (mol/mol and unitless)
+  err_keyed_molar <- expect_error(
+    pknca_units_table(
+      concu = "nmol/L", doseu = "mg", amountu = "mmol", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", "mr.cmax"),
+        PPORRESU = c("mol/mol", "unitless"),
+        PPSTRESU = c("mmol/mol", "%"),
+        conversion_factor = c(1000, 100)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_keyed_molar),
+    paste(
+      header,
+      "  row 1 (mr.cmax: 'mol/mol' -> 'mmol/mol') and row 2 (mr.cmax: 'unitless' -> '%'):",
+      "    mr.cmax",
+      sep = "\n"
+    )
+  )
+
+  # Two unkeyed rows applying to one mass mr.* parameter (amountu only -> mr.ae)
+  err_unkeyed_one <- expect_error(
+    pknca_units_table(
+      amountu = "mg",
+      conversions = data.frame(
+        PPORRESU = c("unitless", "g/g"),
+        PPSTRESU = c("%", "mg/g"),
+        conversion_factor = c(100, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_unkeyed_one),
+    paste(
+      header,
+      "  row 1 ('unitless' -> '%') and row 2 ('g/g' -> 'mg/g'):",
+      "    mr.ae",
+      sep = "\n"
+    )
+  )
+
+  # Two unkeyed rows applying to all mass mr.* parameters
+  base_mass <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+    auto_convert = FALSE
+  )
+  mass_mr_params <- base_mass$PPTESTCD[base_mass$PPORRESU %in% "g/g"]
+  err_unkeyed_mass <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPORRESU = c("unitless", "g/g"),
+        PPSTRESU = c("%", "mg/g"),
+        conversion_factor = c(100, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_unkeyed_mass),
+    paste(
+      header,
+      "  row 1 ('unitless' -> '%') and row 2 ('g/g' -> 'mg/g'):",
+      paste0("    ", paste(mass_mr_params, collapse = ", ")),
+      sep = "\n"
+    )
+  )
+
+  # Two unkeyed rows with mixed mass and molar bases report both conflict pairs
+  base_mixed <- pknca_units_table(
+    concu = "ng/mL", amountu = "mmol", auto_convert = FALSE
+  )
+  mixed_g_params <- base_mixed$PPTESTCD[base_mixed$PPORRESU %in% "g/g"]
+  err_unkeyed_mixed <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", amountu = "mmol",
+      conversions = data.frame(
+        PPORRESU = c("unitless", "g/g", "mol/mol"),
+        PPSTRESU = c("%", "mg/g", "mmol/mol"),
+        conversion_factor = c(100, 1000, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_unkeyed_mixed),
+    paste(
+      header,
+      "  row 1 ('unitless' -> '%') and row 2 ('g/g' -> 'mg/g'):",
+      paste0("    ", paste(mixed_g_params, collapse = ", ")),
+      "  row 1 ('unitless' -> '%') and row 3 ('mol/mol' -> 'mmol/mol'):",
+      "    mr.ae",
+      sep = "\n"
+    )
+  )
+
+  # Unrelabelled mr.* (activity units or NA units): no conflict error
+  expect_warning(
+    u_act <- pknca_units_table(
+      concu = "IU/mL", timeu = "hr",
+      conversions = data.frame(
+        PPORRESU = c("unitless", "g/g"),
+        PPSTRESU = c("%", "mg/g"),
+        conversion_factor = c(100, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_warning_units_unexpected_conversions",
+    regexp = "'g/g'"
+  )
+  expect_identical(u_act$PPSTRESU[u_act$PPTESTCD == "mr.cmax"], "%")
+
+  expect_warning(
+    u_na <- pknca_units_table(
+      concu = NA_character_,
+      conversions = data.frame(
+        PPORRESU = c("unitless", "g/g"),
+        PPSTRESU = c("%", "mg/g"),
+        conversion_factor = c(100, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_warning_units_unexpected_conversions",
+    regexp = "'g/g'"
+  )
+  expect_identical(u_na$PPSTRESU[u_na$PPTESTCD == "mr.cmax"], "%")
+
+  # PKNCAdata method aborts when any unit stratum has conflicting mr.* rows
+  d_conc_multi <- data.frame(
+    subject = c(1, 1, 2, 2),
+    analyte = c("A", "A", "B", "B"),
+    time = c(0, 1, 0, 1),
+    conc = c(1, 2, 1, 2),
+    concu = c("ng/mL", "ng/mL", "IU/mL", "IU/mL")
+  )
+  o_data_multi <- PKNCAdata(
+    PKNCAconc(d_conc_multi, conc ~ time | subject / analyte, concu = "concu"),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  )
+  err_data <- expect_error(
+    pknca_units_table(
+      o_data_multi,
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", "mr.cmax"),
+        PPORRESU = c("g/g", "unitless"),
+        PPSTRESU = c("mg/g", "%"),
+        conversion_factor = c(1000, 100)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_data),
+    paste(
+      header,
+      "  row 1 (mr.cmax: 'g/g' -> 'mg/g') and row 2 (mr.cmax: 'unitless' -> '%'):",
+      "    mr.cmax",
+      sep = "\n"
+    )
+  )
+})
+
+test_that("factor columns in conversions behave identically to character columns", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+
+  conv_char <- data.frame(
+    PPORRESU = "ng/mL",
+    PPSTRESU = "ug/mL",
+    stringsAsFactors = FALSE
+  )
+  conv_fac <- data.frame(
+    PPORRESU = "ng/mL",
+    PPSTRESU = "ug/mL",
+    stringsAsFactors = TRUE
+  )
+  for (auto_flag in c(TRUE, FALSE)) {
+    u_char <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = conv_char,
+      auto_convert = auto_flag
+    )
+    expect_no_warning(
+      u_fac <- pknca_units_table(
+        concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+        conversions = conv_fac,
+        auto_convert = auto_flag
+      )
+    )
+    expect_identical(u_fac, u_char)
+  }
+
+  # Keyed factor PPTESTCD
+  conv_keyed_char <- data.frame(
+    PPTESTCD = "cmax",
+    PPORRESU = "ng/mL",
+    PPSTRESU = "ug/mL",
+    stringsAsFactors = FALSE
+  )
+  conv_keyed_fac <- data.frame(
+    PPTESTCD = "cmax",
+    PPORRESU = "ng/mL",
+    PPSTRESU = "ug/mL",
+    stringsAsFactors = TRUE
+  )
+  for (auto_flag in c(TRUE, FALSE)) {
+    u_kchar <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = conv_keyed_char,
+      auto_convert = auto_flag
+    )
+    expect_no_warning(
+      u_kfac <- pknca_units_table(
+        concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+        conversions = conv_keyed_fac,
+        auto_convert = auto_flag
+      )
+    )
+    expect_identical(u_kfac, u_kchar)
+  }
+
+  # All-NA factor PPTESTCD and empty factor columns
+  conv_na_fac <- data.frame(
+    PPTESTCD = factor(NA_character_),
+    PPORRESU = factor("ng/mL"),
+    PPSTRESU = factor("ug/mL")
+  )
+  expect_no_warning(
+    u_na_fac <- pknca_units_table(
+      concu = "ng/mL", timeu = "hr",
+      conversions = conv_na_fac,
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_na_fac,
+    pknca_units_table(
+      concu = "ng/mL", timeu = "hr",
+      conversions = conv_char,
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    pknca_units_validate_conversions(
+      data.frame(
+        PPTESTCD = factor(),
+        PPORRESU = factor(),
+        PPSTRESU = factor()
+      )
+    ),
+    pknca_units_empty_conversions()
+  )
+
+  # Invalid factor PPTESTCD still aborts with pknca_error_invalid_param_name
+  expect_error(
+    pknca_units_table(
+      concu = "ng/mL", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = factor("not_a_param"),
+        PPORRESU = factor("ng/mL"),
+        PPSTRESU = factor("ug/mL")
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_invalid_param_name"
+  )
+})
+
+test_that("pknca_units_table.PKNCAdata warns only for conversions matching no group", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+
+  d_conc <- data.frame(
+    subject = 1,
+    time = rep(c(0, 1, 2), 2L),
+    conc = c(0, 10, 5, 0, 20, 10),
+    analyte = rep(c("A", "B"), each = 3L),
+    concu = rep(c("ng/mL", "ug/mL"), each = 3L)
+  )
+  d_dose <- data.frame(subject = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(
+    d_conc, conc ~ time | subject / analyte,
+    concu = "concu", timeu = "hr"
+  )
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject, doseu = "mg")
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE, cmin = TRUE)
+  )
+
+  # Unkeyed conversion matching analyte A only does not warn
+  expect_no_warning(
+    u_unkeyed <- pknca_units_table(
+      o_data,
+      conversions = data.frame(PPORRESU = "ng/mL", PPSTRESU = "pg/mL"),
+      auto_convert = FALSE
+    )
+  )
+  cmax_unkeyed <- u_unkeyed[u_unkeyed$PPTESTCD == "cmax", ]
+  expect_identical(
+    cmax_unkeyed$PPSTRESU[cmax_unkeyed$analyte == "A"],
+    "pg/mL"
+  )
+  expect_equal(
+    cmax_unkeyed$conversion_factor[cmax_unkeyed$analyte == "A"],
+    1000
+  )
+  expect_identical(
+    cmax_unkeyed$PPSTRESU[cmax_unkeyed$analyte == "B"],
+    "ug/mL"
+  )
+  expect_equal(
+    cmax_unkeyed$conversion_factor[cmax_unkeyed$analyte == "B"],
+    1
+  )
+
+  # Keyed conversion matching analyte A only does not warn
+  expect_no_warning(
+    u_keyed <- pknca_units_table(
+      o_data,
+      conversions = data.frame(
+        PPTESTCD = "cmax", PPORRESU = "ng/mL", PPSTRESU = "pg/mL"
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_keyed$PPSTRESU[u_keyed$analyte == "A" & u_keyed$PPTESTCD == "cmax"],
+    "pg/mL"
+  )
+  expect_equal(
+    u_keyed$conversion_factor[u_keyed$analyte == "A" & u_keyed$PPTESTCD == "cmax"],
+    1000
+  )
+  expect_identical(
+    u_keyed$PPSTRESU[u_keyed$analyte == "A" & u_keyed$PPTESTCD == "cmin"],
+    "ng/mL"
+  )
+  expect_identical(
+    u_keyed$PPSTRESU[u_keyed$analyte == "B" & u_keyed$PPTESTCD == "cmax"],
+    "ug/mL"
+  )
+
+  # Separate rows for analyte A and analyte B match without warning
+  expect_no_warning(
+    u_both <- pknca_units_table(
+      o_data,
+      conversions = data.frame(
+        PPORRESU = c("ng/mL", "ug/mL"),
+        PPSTRESU = c("pg/mL", "pg/mL")
+      ),
+      auto_convert = FALSE
+    )
+  )
+  cmax_both <- u_both[u_both$PPTESTCD == "cmax", ]
+  expect_identical(
+    cmax_both$PPSTRESU[match(c("A", "B"), cmax_both$analyte)],
+    c("pg/mL", "pg/mL")
+  )
+  expect_equal(
+    cmax_both$conversion_factor[match(c("A", "B"), cmax_both$analyte)],
+    c(1000, 1e6)
+  )
+
+  # A row matching no group warns once, naming only the unmatched row
+  w_mixed <- testthat::capture_warnings(
+    u_mixed <- pknca_units_table(
+      o_data,
+      conversions = data.frame(
+        PPORRESU = c("ng/mL", "bogus"),
+        PPSTRESU = c("pg/mL", "pg/mL")
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_length(w_mixed, 1L)
+  expect_identical(
+    w_mixed,
+    paste0(
+      "The following unit conversions were supplied but do not match any ",
+      "units to convert: 'bogus'"
+    )
+  )
+  expect_identical(
+    u_mixed$PPSTRESU[u_mixed$analyte == "A" & u_mixed$PPTESTCD == "cmax"],
+    "pg/mL"
+  )
+
+  # Keyed row matching no group warns once with class and row label
+  expect_warning(
+    pknca_units_table(
+      o_data,
+      conversions = data.frame(
+        PPTESTCD = "cmax", PPORRESU = "bogus", PPSTRESU = "pg/mL"
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_warning_units_unexpected_conversions",
+    regexp = "^The following unit conversions were supplied but do not match any units to convert: 'cmax \\(bogus\\)'$"
+  )
+
+  # With preferred units: matching one group succeeds; matching no group aborts
+  o_conc_pref <- PKNCAconc(
+    d_conc, conc ~ time | subject / analyte,
+    concu = "concu", timeu = "hr", timeu_pref = "min"
+  )
+  o_data_pref <- PKNCAdata(
+    o_conc_pref, o_dose,
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  )
+  expect_no_warning(
+    u_pref <- pknca_units_table(
+      o_data_pref,
+      conversions = data.frame(PPORRESU = "ng/mL", PPSTRESU = "pg/mL"),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_pref$PPSTRESU[u_pref$analyte == "A" & u_pref$PPTESTCD == "cmax"],
+    "pg/mL"
+  )
+  expect_identical(
+    u_pref$PPSTRESU[u_pref$analyte == "B" & u_pref$PPTESTCD == "cmax"],
+    "ug/mL"
+  )
+  expect_error(
+    pknca_units_table(
+      o_data_pref,
+      conversions = data.frame(
+        PPTESTCD = "cmax", PPORRESU = "bogus", PPSTRESU = "pg/mL"
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_no_match",
+    regexp = "'cmax \\(bogus\\)'"
+  )
 })

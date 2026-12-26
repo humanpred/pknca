@@ -312,7 +312,7 @@ test_that("single subject, ungrouped data works (#74)", {
 })
 
 test_that("units work for calculations and summaries with one set of units across all analytes", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <- generate.conc(2, 1, 0:24)
   d_dose <- generate.dose(d_conc)
   o_conc <- PKNCAconc(d_conc, formula=conc~time|treatment+ID)
@@ -384,7 +384,7 @@ test_that("units work for calculations and summaries with one set of units acros
 })
 
 test_that("units work for calculations and summaries with one set of units across all analytes", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc1 <- generate.conc(2, 1, 0:24)
   d_conc1$analyte <- "drug1"
   d_conc2 <- d_conc1
@@ -744,7 +744,7 @@ test_that("as.data.frame.PKNCAresults with out_format='cdisc' adds PPSTINT/PPENI
 })
 
 test_that("PPSTINT/PPENINT uses timeu_pref when available", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <- data.frame(
     subject = rep(1, 5),
     time = 0:4,
@@ -769,7 +769,7 @@ test_that("PPSTINT/PPENINT uses timeu_pref when available", {
 })
 
 test_that("PPSTINT/PPENINT convert interval times from timeu to timeu_pref", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # Times in minutes with reporting in hours:  a dose at 60 minutes and an
   # interval from 60 to 180 minutes is 0 to 2 hours after the dose.
   d_conc <- data.frame(subject = 1, time = c(60, 90, 120, 180), conc = c(0, 2, 1, 0.5))

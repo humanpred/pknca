@@ -40,12 +40,16 @@ time in the source data}
 \item{concu_pref, doseu_pref, amountu_pref, timeu_pref}{Preferred units for
 reporting; \code{conversions} will be automatically.}
 
-\item{conversions}{An optional data.frame with columns of c("PPORRESU",
-"PPSTRESU", "conversion_factor") for the original calculation units, the
-standardized units, and a conversion factor to multiply the initial value
-by to get a standardized value.  This argument overrides any preferred unit
-conversions from \code{concu_pref}, \code{doseu_pref}, \code{amountu_pref}, or
-\code{timeu_pref}.}
+\item{conversions}{An optional data.frame with columns \code{"PPORRESU"},
+\code{"PPSTRESU"}, optional \code{"conversion_factor"}, and optional \code{"PPTESTCD"},
+for the original calculation units, the standardized units, a conversion
+factor to multiply the initial value by to get a standardized value, and
+an NCA parameter name.  Rows without \code{PPTESTCD} (or with \code{NA} in
+\code{PPTESTCD}) apply to every parameter with that \code{PPORRESU}; rows with a
+\code{PPTESTCD} apply only to that parameter and override rows without
+\code{PPTESTCD} for the same \code{PPORRESU}.  This argument overrides any preferred
+unit conversions from \code{concu_pref}, \code{doseu_pref}, \code{amountu_pref}, or
+\code{timeu_pref}, as well as automatic conversions.}
 
 \item{volumeu_pref}{Preferred volume units:  with automatic conversion, the
 volume part of the volume, clearance, and collected volume units (see the
@@ -97,14 +101,13 @@ targets.  \code{volumeu_pref} is used only by automatic conversion; with
 
 A unit is converted only when the \code{units} package can convert it to the
 target, so a dose per m^2 or a concentration in \code{"IU/mL"} keeps its units.
-A unit that another parameter also has (other than one converted to the
-same target) is not converted.  Without the \code{units} package installed,
-nothing is converted automatically.
+Without the \code{units} package (version 1.1-0 or later) installed, nothing
+is converted automatically.
 
 An automatic conversion replaces the units built from preferred units
 (\code{concu_pref} and the others) for these parameters.  A row of
-\code{conversions} for the same original units replaces the automatic
-conversion.
+\code{conversions} for the same parameter or original units replaces the
+automatic conversion.
 }
 
 \section{Secondary parameters and reference groups}{
@@ -177,7 +180,7 @@ pknca_units_table() # only parameters that are unitless
 pknca_units_table(
   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr"
 )
-\dontshow{if (requireNamespace("units", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+\dontshow{if (requireNamespace("units", quietly = TRUE) && utils::packageVersion("units") >= "1.1-0") withAutoprint(\{ # examplesIf}
 # Automatic unit conversion needs the units package
 pknca_units_table(
   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr",
@@ -205,6 +208,16 @@ pknca_units_table(
 pknca_units_table(
   concu = "ng/mL", doseu = "mg/kg", timeu = "hr", amountu = "mg",
   timeu_pref = "day"
+)
+
+# Convert only `fe` when another parameter (such as tissue `cmax`) shares
+# the same original unit string
+pknca_units_table(
+  concu = "ng/mg", doseu = "mg", amountu = "ng", timeu = "hr",
+  conversions = data.frame(
+    PPTESTCD = "fe", PPORRESU = "ng/mg", PPSTRESU = "fraction"
+  ),
+  auto_convert = FALSE
 )
 \dontshow{\}) # examplesIf}
 }
