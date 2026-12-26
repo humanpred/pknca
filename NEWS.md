@@ -1403,9 +1403,13 @@ analysis that relied on the generated intervals:
   required beyond `lme4`/`lmerTest`/`emmeans` (suggested) for the average-BE
   model.  Model fits set explicit treatment contrasts on their factors and
   extract treatment effects by contrast vector, so results do not depend on
-  `options("contrasts")` or treatment level names.  See the new
-  `vignette("v50-bioequivalence")`.  Based on work by
-  @Sang-j111 (#490)
+  `options("contrasts")` or treatment level names.  For `model_type = "anova"`
+  and `"isc"` with repeated subjects, arm geometric means and their confidence
+  intervals come from the `"lmer"` mixed model (requiring `lme4`, `lmerTest`,
+  and `emmeans`; a mixed model that cannot be fitted stops with
+  `pknca_error_be_lmer_failed`, and `lme4`'s singular-fit messages can appear),
+  while parallel designs keep the subject-free `lm` fit.  See the new
+  `vignette("v50-bioequivalence")`.  Based on work by @Sang-j111 (#490)
 
 * `be_assess()`, `be_compare()`, and `be_fit_models()` gain three options for
   treatment comparisons beyond a bioequivalence decision:
@@ -1482,8 +1486,9 @@ analysis that relied on the generated intervals:
   `RANDOM TRT/TYPE=FA0(2)`, `REPEATED/GRP=TRT`, `DDFM=SATTERTH`): correlated
   treatment random effects for each subject, a residual variance per
   treatment, REML, and Satterthwaite degrees of freedom, fit by subject so
-  that large studies stay fast; the fixed-effects ANOVA gives the geometric
-  means, and a design without a replicated formulation keeps the ANOVA ratio.
+  that large studies stay fast; the `"lmer"` mixed model gives the geometric
+  means for repeated subjects, and a design without a replicated formulation
+  keeps the ANOVA ratio.
   The reference-scaled criterion keeps the intra-subject contrasts, and each
   row of `be_assess()` shows the ratio and interval that its decision used.
   When the mixed model cannot be fit (too few subjects, a formulation whose
