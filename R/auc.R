@@ -201,6 +201,7 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
     # BLQ measurements do not enter the integration.
     data <- data[data$time <= tlast_orig, , drop = FALSE]
   }
+  data_profile <- data
   # Replace any existing boundary rows with the estimated values and keep data
   # sorted by time.
   data <- data[!(data$time %in% interval_start), , drop = FALSE]
@@ -249,9 +250,10 @@ pk.calc.auxc <- function(conc, time, interval=c(0, Inf),
       clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
     }
     interval_method <-
-      choose_interval_method(
+      choose_interval_method_profile(
         conc = data$conc, time = data$time, tlast = tlast,
-        method = method, auc.type = auc.type, options = options
+        method = method, auc.type = auc.type, options = options,
+        profile_conc = data_profile$conc, profile_time = data_profile$time
       )
     if (auc.type %in% "AUCinf" && !is.na(tlast_orig) && nrow(data) > 1) {
       # Extrapolated segments after tlast_orig follow exponential decay, so
