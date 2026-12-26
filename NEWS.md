@@ -943,7 +943,9 @@ analysis that relied on the generated intervals:
   apply to all matching parameters, and keyed rows take precedence over rows
   without `PPTESTCD`, automatic conversions, and preferred-unit conversions.
   Unknown `PPTESTCD` values abort with `pknca_error_invalid_param_name`,
-  duplicated keyed `(PPTESTCD, PPORRESU)` pairs abort with
+  duplicated keyed `(PPTESTCD, PPORRESU)` pairs (including supplying both the
+  displayed `"g/g"` or `"mol/mol"` and pre-relabel `"unitless"` rows for the
+  same metabolite ratio parameter, with or without `PPTESTCD`) abort with
   `pknca_error_units_pporresu_duplicated`, and unmatched keyed rows warn with
   `pknca_warning_units_unexpected_conversions` (or abort with
   `pknca_error_units_pporresu_no_match` when preferred units are supplied).

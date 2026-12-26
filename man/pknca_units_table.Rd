@@ -101,7 +101,8 @@ targets.  \code{volumeu_pref} is used only by automatic conversion; with
 
 A unit is converted only when the \code{units} package can convert it to the
 target, so a dose per m^2 or a concentration in \code{"IU/mL"} keeps its units.
-Without the \code{units} package installed, nothing is converted automatically.
+Without the \code{units} package (version 1.1-0 or later) installed, nothing
+is converted automatically.
 
 An automatic conversion replaces the units built from preferred units
 (\code{concu_pref} and the others) for these parameters.  A row of

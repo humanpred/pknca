@@ -4445,11 +4445,42 @@ test_that("metabolite ratio conversions match displayed units and pre-relabel un
     100
   )
 
-  # Displayed unit g/g takes precedence over pre-relabel unitless
+  # Keyed mr.cmax row overrides unkeyed unitless row (and vice versa)
   expect_no_warning(
-    u_mr_both <- pknca_units_table(
+    u_mr_override_disp <- pknca_units_table(
       concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
       conversions = data.frame(
+        PPTESTCD = c("mr.cmax", NA),
+        PPORRESU = c("g/g", "unitless"),
+        PPSTRESU = c("mg/g", "%")
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_override_disp$PPSTRESU[u_mr_override_disp$PPTESTCD == "mr.cmax"],
+    "mg/g"
+  )
+  expect_equal(
+    u_mr_override_disp$conversion_factor[
+      u_mr_override_disp$PPTESTCD == "mr.cmax"
+    ],
+    1000
+  )
+  expect_identical(
+    u_mr_override_disp$PPSTRESU[u_mr_override_disp$PPTESTCD == "mr.auclast"],
+    "%"
+  )
+  expect_identical(
+    u_mr_override_disp$PPSTRESU[u_mr_override_disp$PPTESTCD == "span.ratio"],
+    "%"
+  )
+
+  expect_no_warning(
+    u_mr_override_pre <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", NA),
         PPORRESU = c("unitless", "g/g"),
         PPSTRESU = c("%", "mg/g")
       ),
@@ -4457,20 +4488,43 @@ test_that("metabolite ratio conversions match displayed units and pre-relabel un
     )
   )
   expect_identical(
-    u_mr_both$PPSTRESU[u_mr_both$PPTESTCD == "mr.cmax"],
-    "mg/g"
-  )
-  expect_equal(
-    u_mr_both$conversion_factor[u_mr_both$PPTESTCD == "mr.cmax"],
-    1000
-  )
-  expect_identical(
-    u_mr_both$PPSTRESU[u_mr_both$PPTESTCD == "span.ratio"],
+    u_mr_override_pre$PPSTRESU[u_mr_override_pre$PPTESTCD == "mr.cmax"],
     "%"
   )
   expect_equal(
-    u_mr_both$conversion_factor[u_mr_both$PPTESTCD == "span.ratio"],
+    u_mr_override_pre$conversion_factor[
+      u_mr_override_pre$PPTESTCD == "mr.cmax"
+    ],
     100
+  )
+  expect_identical(
+    u_mr_override_pre$PPSTRESU[u_mr_override_pre$PPTESTCD == "mr.auclast"],
+    "mg/g"
+  )
+  expect_identical(
+    u_mr_override_pre$PPSTRESU[u_mr_override_pre$PPTESTCD == "span.ratio"],
+    "unitless"
+  )
+
+  # Separate keyed rows for distinct mr.* parameters do not conflict
+  expect_no_warning(
+    u_mr_distinct <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", "mr.auclast"),
+        PPORRESU = c("g/g", "unitless"),
+        PPSTRESU = c("mg/g", "%")
+      ),
+      auto_convert = FALSE
+    )
+  )
+  expect_identical(
+    u_mr_distinct$PPSTRESU[u_mr_distinct$PPTESTCD == "mr.cmax"],
+    "mg/g"
+  )
+  expect_identical(
+    u_mr_distinct$PPSTRESU[u_mr_distinct$PPTESTCD == "mr.auclast"],
+    "%"
   )
 
   # Keyed mr.cmax conversion works alongside preferred units
@@ -4539,6 +4593,231 @@ test_that("metabolite ratio conversions match displayed units and pre-relabel un
     ),
     class = "pknca_warning_units_unexpected_conversions",
     regexp = "'mr\\.cmax \\(mol/mol\\)'"
+  )
+})
+
+test_that("conflicting displayed and pre-relabel metabolite ratio conversions error", {
+  header <- paste0(
+    "conversions must not supply both displayed and pre-relabel ",
+    "('unitless') rows for the same metabolite ratio parameter:"
+  )
+
+  # Two keyed rows for the same mass mr.* parameter (displayed then pre-relabel)
+  err_keyed <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", "mr.cmax"),
+        PPORRESU = c("g/g", "unitless"),
+        PPSTRESU = c("mg/g", "%"),
+        conversion_factor = c(1000, 100)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_keyed),
+    paste(
+      header,
+      "  row 1 (mr.cmax: 'g/g' -> 'mg/g') and row 2 (mr.cmax: 'unitless' -> '%'):",
+      "    mr.cmax",
+      sep = "\n"
+    )
+  )
+
+  # Same in reverse order, with a leading non-conflicting row to check indices
+  err_keyed_rev <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c(NA, "mr.cmax", "mr.cmax"),
+        PPORRESU = c("ng/mL", "unitless", "g/g"),
+        PPSTRESU = c("ug/mL", "%", "mg/g"),
+        conversion_factor = c(0.001, 100, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_keyed_rev),
+    paste(
+      header,
+      "  row 2 (mr.cmax: 'unitless' -> '%') and row 3 (mr.cmax: 'g/g' -> 'mg/g'):",
+      "    mr.cmax",
+      sep = "\n"
+    )
+  )
+
+  # Two keyed rows for a molar mr.* parameter (mol/mol and unitless)
+  err_keyed_molar <- expect_error(
+    pknca_units_table(
+      concu = "nmol/L", doseu = "mg", amountu = "mmol", timeu = "hr",
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", "mr.cmax"),
+        PPORRESU = c("mol/mol", "unitless"),
+        PPSTRESU = c("mmol/mol", "%"),
+        conversion_factor = c(1000, 100)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_keyed_molar),
+    paste(
+      header,
+      "  row 1 (mr.cmax: 'mol/mol' -> 'mmol/mol') and row 2 (mr.cmax: 'unitless' -> '%'):",
+      "    mr.cmax",
+      sep = "\n"
+    )
+  )
+
+  # Two unkeyed rows applying to one mass mr.* parameter (amountu only -> mr.ae)
+  err_unkeyed_one <- expect_error(
+    pknca_units_table(
+      amountu = "mg",
+      conversions = data.frame(
+        PPORRESU = c("unitless", "g/g"),
+        PPSTRESU = c("%", "mg/g"),
+        conversion_factor = c(100, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_unkeyed_one),
+    paste(
+      header,
+      "  row 1 ('unitless' -> '%') and row 2 ('g/g' -> 'mg/g'):",
+      "    mr.ae",
+      sep = "\n"
+    )
+  )
+
+  # Two unkeyed rows applying to all mass mr.* parameters
+  base_mass <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+    auto_convert = FALSE
+  )
+  mass_mr_params <- base_mass$PPTESTCD[base_mass$PPORRESU %in% "g/g"]
+  err_unkeyed_mass <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(
+        PPORRESU = c("unitless", "g/g"),
+        PPSTRESU = c("%", "mg/g"),
+        conversion_factor = c(100, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_unkeyed_mass),
+    paste(
+      header,
+      "  row 1 ('unitless' -> '%') and row 2 ('g/g' -> 'mg/g'):",
+      paste0("    ", paste(mass_mr_params, collapse = ", ")),
+      sep = "\n"
+    )
+  )
+
+  # Two unkeyed rows with mixed mass and molar bases report both conflict pairs
+  base_mixed <- pknca_units_table(
+    concu = "ng/mL", amountu = "mmol", auto_convert = FALSE
+  )
+  mixed_g_params <- base_mixed$PPTESTCD[base_mixed$PPORRESU %in% "g/g"]
+  err_unkeyed_mixed <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", amountu = "mmol",
+      conversions = data.frame(
+        PPORRESU = c("unitless", "g/g", "mol/mol"),
+        PPSTRESU = c("%", "mg/g", "mmol/mol"),
+        conversion_factor = c(100, 1000, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_unkeyed_mixed),
+    paste(
+      header,
+      "  row 1 ('unitless' -> '%') and row 2 ('g/g' -> 'mg/g'):",
+      paste0("    ", paste(mixed_g_params, collapse = ", ")),
+      "  row 1 ('unitless' -> '%') and row 3 ('mol/mol' -> 'mmol/mol'):",
+      "    mr.ae",
+      sep = "\n"
+    )
+  )
+
+  # Unrelabelled mr.* (activity units or NA units): no conflict error
+  expect_warning(
+    u_act <- pknca_units_table(
+      concu = "IU/mL", timeu = "hr",
+      conversions = data.frame(
+        PPORRESU = c("unitless", "g/g"),
+        PPSTRESU = c("%", "mg/g"),
+        conversion_factor = c(100, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_warning_units_unexpected_conversions",
+    regexp = "'g/g'"
+  )
+  expect_identical(u_act$PPSTRESU[u_act$PPTESTCD == "mr.cmax"], "%")
+
+  expect_warning(
+    u_na <- pknca_units_table(
+      concu = NA_character_,
+      conversions = data.frame(
+        PPORRESU = c("unitless", "g/g"),
+        PPSTRESU = c("%", "mg/g"),
+        conversion_factor = c(100, 1000)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_warning_units_unexpected_conversions",
+    regexp = "'g/g'"
+  )
+  expect_identical(u_na$PPSTRESU[u_na$PPTESTCD == "mr.cmax"], "%")
+
+  # PKNCAdata method aborts when any unit stratum has conflicting mr.* rows
+  d_conc_multi <- data.frame(
+    subject = c(1, 1, 2, 2),
+    analyte = c("A", "A", "B", "B"),
+    time = c(0, 1, 0, 1),
+    conc = c(1, 2, 1, 2),
+    concu = c("ng/mL", "ng/mL", "IU/mL", "IU/mL")
+  )
+  o_data_multi <- PKNCAdata(
+    PKNCAconc(d_conc_multi, conc ~ time | subject / analyte, concu = "concu"),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  )
+  err_data <- expect_error(
+    pknca_units_table(
+      o_data_multi,
+      conversions = data.frame(
+        PPTESTCD = c("mr.cmax", "mr.cmax"),
+        PPORRESU = c("g/g", "unitless"),
+        PPSTRESU = c("mg/g", "%"),
+        conversion_factor = c(1000, 100)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_pporresu_duplicated"
+  )
+  expect_identical(
+    conditionMessage(err_data),
+    paste(
+      header,
+      "  row 1 (mr.cmax: 'g/g' -> 'mg/g') and row 2 (mr.cmax: 'unitless' -> '%'):",
+      "    mr.cmax",
+      sep = "\n"
+    )
   )
 })
 

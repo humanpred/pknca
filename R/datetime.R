@@ -153,9 +153,9 @@ pknca_hours_factor_error <- function(e) {
 #'
 #' @param unit A time unit string
 #' @returns The number of hours in one `unit`, or `NA_real_` when `unit` is not
-#'   a recognized time unit (without the `units` package, only base-R `difftime`
-#'   units and their common spellings in `pknca_difftime_unit_map` are
-#'   recognized)
+#'   a recognized time unit (without the `units` package (version 1.1-0 or
+#'   later) installed, only base-R `difftime` units and their common spellings
+#'   in `pknca_difftime_unit_map` are recognized)
 #' @keywords Internal
 #' @noRd
 pknca_hours_factor <- function(unit) {
@@ -190,9 +190,10 @@ pknca_hours_factor <- function(unit) {
 #' Base-R `difftime` units (`"secs"`, `"mins"`, `"hours"`, `"days"`, `"weeks"`)
 #' and their common spellings (`"sec"`, `"s"`, `"min"`, `"minute"`,
 #' `"minutes"`, `"hr"`, `"h"`, `"hour"`, `"day"`, `"wk"`, `"week"`) work
-#' without the `units` package installed via `as.numeric(x, units = ...)`.
-#' When the `units` package is installed, any time unit it recognizes (such as
-#' `"ms"` or `"year"`) is also accepted.
+#' without the `units` package (version 1.1-0 or later) installed via
+#' `as.numeric(x, units = ...)`.  When the `units` package (version 1.1-0 or
+#' later) is installed, any time unit it recognizes (such as `"ms"` or
+#' `"year"`) is also accepted.
 #'
 #' To convert a number that is not a `difftime`, say its unit first with
 #' [base::as.difftime()].
@@ -207,9 +208,9 @@ pknca_hours_factor <- function(unit) {
 #' An `x` that is not a `difftime` stops with the class
 #' `pknca_error_difftime_not_difftime`, because a plain number has no unit to
 #' convert from.  A `unit` that is not a single string, is not in the accepted
-#' spellings when the `units` package is absent, or is not a time unit the
-#' `units` package can convert hours to, stops with the class
-#' `pknca_error_difftime_unit`.
+#' spellings when the `units` package (version 1.1-0 or later) is not
+#' installed, or is not a time unit the `units` package can convert hours to,
+#' stops with the class `pknca_error_difftime_unit`.
 #' @examples
 #' # Base-R difftime units and common spellings work without the units package
 #' pknca_difftime_to_unit(as.difftime(90, units = "mins"), unit = "hr")
