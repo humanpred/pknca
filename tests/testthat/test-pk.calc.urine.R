@@ -122,6 +122,89 @@ test_that("pk.calc.fe", {
                info="fe is calculated correctly with both vector/scalar")
 })
 
+test_that("pk.calc.fe excludes zero and missing doses and handles degenerate inputs", {
+  expect_equal(pk.calc.fe(5, 0), structure(NA_real_, exclude = "Dose is zero"))
+  expect_equal(pk.calc.fe(0, 0), structure(NA_real_, exclude = "Dose is zero"))
+  expect_equal(pk.calc.fe(c(2, 3), 0), structure(NA_real_, exclude = "Dose is zero"))
+  expect_equal(pk.calc.fe(10, NA_real_), structure(NA_real_, exclude = "Dose is missing"))
+  expect_equal(pk.calc.fe(c(4, 6), NA_real_), structure(NA_real_, exclude = "Dose is missing"))
+  expect_equal(pk.calc.fe(NA_real_, 0), NA_real_)
+  expect_equal(pk.calc.fe(NA_real_, NA_real_), NA_real_)
+  expect_equal(pk.calc.fe(numeric(0), 0), NA_real_)
+  expect_equal(pk.calc.fe(10, numeric(0)), numeric(0))
+  expect_equal(pk.calc.fe(c(5, 5), c(0, 10)), c(NA_real_, 1))
+})
+
+test_that("fe uses the total dose in a two-dose interval and excludes zero or missing doses in pk.nca", {
+  du <- data.frame(
+    ID = 1,
+    time = c(0, 12),
+    conc = c(2, 1),
+    vol = c(100, 150),
+    dur = 12
+  )
+  o_conc <- PKNCAconc(du, conc ~ time | ID, volume = "vol", duration = "dur")
+  iv <- data.frame(start = 0, end = 24, fe = TRUE)
+
+  # Two doses in one interval: sum(ae) / sum(dose) = 350 / 100 = 3.5
+  res_two <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc,
+    PKNCAdose(data.frame(ID = 1, time = c(0, 12), dose = c(50, 50)), dose ~ time | ID),
+    intervals = iv
+  )))
+  vals_two <- stats::setNames(res_two$PPORRES, res_two$PPTESTCD)
+  expect_equal(vals_two[["totdose"]], 100)
+  expect_equal(vals_two[["ae"]], 350)
+  expect_equal(vals_two[["fe"]], 3.5)
+  expect_true(all(is.na(res_two$exclude)))
+
+  # Single dose
+  res_one <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc,
+    PKNCAdose(data.frame(ID = 1, time = 0, dose = 100), dose ~ time | ID),
+    intervals = iv
+  )))
+  expect_equal(res_one$PPORRES[res_one$PPTESTCD == "fe"], 3.5)
+
+  # Zero dose -> NA with "Dose is zero"
+  res_zero <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc,
+    PKNCAdose(data.frame(ID = 1, time = 0, dose = 0), dose ~ time | ID),
+    intervals = iv
+  )))
+  row_zero <- res_zero[res_zero$PPTESTCD == "fe", , drop = FALSE]
+  expect_equal(row_zero$PPORRES, NA_real_)
+  expect_equal(row_zero$exclude, "Dose is zero")
+
+  # Missing dose -> NA with "Dose is missing"
+  res_na <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc,
+    PKNCAdose(data.frame(ID = 1, time = 0, dose = NA_real_), dose ~ time | ID),
+    intervals = iv
+  )))
+  row_na <- res_na[res_na$PPTESTCD == "fe", , drop = FALSE]
+  expect_equal(row_na$PPORRES, NA_real_)
+  expect_equal(row_na$exclude, "Dose is missing")
+
+  # No dose in the interval -> NA with "Dose is missing"
+  du_later <- data.frame(
+    ID = 1,
+    time = c(24, 36),
+    conc = c(2, 1),
+    vol = c(100, 150),
+    dur = 12
+  )
+  o_conc_later <- PKNCAconc(du_later, conc ~ time | ID, volume = "vol", duration = "dur")
+  res_nodose <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc_later,
+    PKNCAdose(data.frame(ID = 1, time = 0, dose = 100), dose ~ time | ID),
+    intervals = data.frame(start = 24, end = 48, fe = TRUE)
+  )))
+  row_nodose <- res_nodose[res_nodose$PPTESTCD == "fe", , drop = FALSE]
+  expect_equal(row_nodose$PPORRES, NA_real_)
+  expect_equal(row_nodose$exclude, "Dose is missing")
+})
+
 test_that("pk.calc.ertlst", {
   # All NA
   expect_equal(

@@ -632,11 +632,12 @@ test_that("an excluded negative dose, a zero dose, and a missing dose are allowe
   expect_no_error(PKNCAdose(data.frame(id = 1, time = 0), ~ time | id))
   # A dose column that is not numeric is not checked here
   expect_no_error(PKNCAdose(data.frame(id = 1:2, time = 0, dose = c("1", "-2")), dose ~ time | id))
-  # Zero and missing amounts give what they gave before negative amounts were
-  # refused:  a zero dose divides to Inf, and a missing one gives NA
+  # Zero and missing amounts are allowed: a zero dose gives 0 for cl.last and
+  # totdose and NA ("Dose is zero") for dose-normalized parameters; a missing
+  # dose gives NA for all of them
   d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4, 8), conc = c(0, 10, 8, 4, 2))
   intervals <- data.frame(start = 0, end = Inf, cl.last = TRUE, auclast.dn = TRUE, cmax.dn = TRUE, totdose = TRUE)
-  for (current in list(list(dose = 0, expected = c(cl.last = 0, auclast.dn = Inf, cmax.dn = Inf, totdose = 0)),
+  for (current in list(list(dose = 0, expected = c(cl.last = 0, auclast.dn = NA_real_, cmax.dn = NA_real_, totdose = 0)),
                        list(dose = NA_real_, expected = c(cl.last = NA_real_, auclast.dn = NA_real_, cmax.dn = NA_real_, totdose = NA_real_)))) {
     o_data <-
       PKNCAdata(

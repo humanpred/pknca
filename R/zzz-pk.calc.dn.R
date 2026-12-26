@@ -1,21 +1,29 @@
 #' Determine dose normalized NCA parameter
 #'
 #' @param parameter Parameter to dose normalize
-#' @param dose Dose in units compatible with the area under the curve
-#' @returns a number for dose normalized AUC.  A result of length one has the
-#'   reason in its "exclude" attribute when it is `NA` because the dose is
-#'   missing, or `NaN` because the parameter and the dose are both zero.
+#' @param dose Dose in units compatible with `parameter`
+#' @details Direct calls are vectorized over `parameter` and `dose`
+#'   (`parameter / dose`).  When called through [pk.nca()], `dose` is the total
+#'   dose in the interval (`totdose`, the sum of all doses in the interval).
+#' @returns A number for the dose-normalized parameter.  A missing or zero
+#'   `dose` gives `NA`; a result of length one has the reason (`"Dose is
+#'   missing"` or `"Dose is zero"`) in its `"exclude"` attribute, which
+#'   [pk.nca()] reports.
 #' @examples
 #' pk.calc.dn(90, 10)
 #' @export
 pk.calc.dn <- function(parameter, dose) {
   # A missing parameter carries its own reason from its calculation
-  ret <- na_with_reason(parameter/dose, mask = !is.na(parameter) & is.na(dose), reason = "Dose is missing")
-  # 0/0 stays NaN, as it was; its reason says why
-  if (length(ret) == 1 && is.nan(ret) && isTRUE(dose == 0)) {
-    attr(ret, "exclude") <- "Dose is zero"
-  }
-  ret
+  ret <- na_with_reason(
+    parameter / dose,
+    mask = !is.na(parameter) & is.na(dose),
+    reason = "Dose is missing"
+  )
+  na_with_reason(
+    ret,
+    mask = !is.na(parameter) & !is.na(dose) & dose == 0,
+    reason = "Dose is zero"
+  )
 }
 
 local({
@@ -72,8 +80,8 @@ local({
       unit_type=paste0(current_unit_type, "_dose"),
       pretty_name=paste(current_pretty_name, "(dose-normalized)"),
       desc=paste("Dose-normalized", n),
-      formalsmap=list(parameter=n),
-      depends=c(n),
+      formalsmap=list(parameter=n, dose="totdose"),
+      depends=c(n, "totdose"),
       formula=dn_formula,
       pptestcd_cdisc=dn_pptestcd,
       pptest_cdisc=dn_pptest,

@@ -43,3 +43,138 @@ test_that("dose-normalized CDISC codes derive from dense/sparse mappings element
     list(dense = "AUMC to Last Nonzero Conc by Dose", sparse = "Sparse AUMClast by Dose")
   )
 })
+
+test_that("pk.calc.dn excludes zero and missing doses and handles degenerate inputs", {
+  expect_equal(pk.calc.dn(1, 0), structure(NA_real_, exclude = "Dose is zero"))
+  expect_equal(pk.calc.dn(0, 0), structure(NA_real_, exclude = "Dose is zero"))
+  expect_equal(pk.calc.dn(1, NA_real_), structure(NA_real_, exclude = "Dose is missing"))
+  expect_equal(pk.calc.dn(NA_real_, 0), NA_real_)
+  expect_equal(pk.calc.dn(NA_real_, NA_real_), NA_real_)
+  expect_equal(pk.calc.dn(numeric(0), numeric(0)), numeric(0))
+  # Direct calls stay vectorized, with no exclude attribute when length > 1
+  expect_equal(pk.calc.dn(c(1, 1), c(50, 50)), c(0.02, 0.02))
+  expect_equal(pk.calc.dn(c(10, 20, 30), c(5, 0, NA_real_)), c(2, NA_real_, NA_real_))
+})
+
+test_that("pk.nca divides auclast.dn and cmax.dn by the total dose in a two-dose interval", {
+  d <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8, 12, 13, 16, 24),
+    conc = c(0, 10, 8, 4, 2, 1, 9, 5, 2)
+  )
+  o_conc <- PKNCAconc(d, conc ~ time | ID)
+  o_dose_two <- PKNCAdose(
+    data.frame(ID = 1, time = c(0, 12), dose = c(50, 50)),
+    dose ~ time | ID
+  )
+  iv <- data.frame(start = 0, end = 24, auclast.dn = TRUE, cmax.dn = TRUE)
+  res_two <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_two, intervals = iv)))
+  vals_two <- stats::setNames(res_two$PPORRES, res_two$PPTESTCD)
+
+  expect_equal(vals_two[["totdose"]], 100)
+  expect_equal(vals_two[["auclast.dn"]], vals_two[["auclast"]] / 100, tolerance = 1e-10)
+  expect_equal(vals_two[["auclast.dn"]], 0.944248714199, tolerance = 1e-10)
+  expect_equal(vals_two[["cmax.dn"]], 0.1)
+  expect_true(all(is.na(res_two$exclude)))
+
+  # Single-dose result matches when total dose is the same
+  o_dose_one <- PKNCAdose(
+    data.frame(ID = 1, time = 0, dose = 100),
+    dose ~ time | ID
+  )
+  res_one <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_one, intervals = iv)))
+  vals_one <- stats::setNames(res_one$PPORRES, res_one$PPTESTCD)
+  expect_equal(vals_one[["auclast.dn"]], vals_two[["auclast.dn"]], tolerance = 1e-10)
+  expect_equal(vals_one[["cmax.dn"]], 0.1)
+})
+
+test_that("every registered *.dn parameter divides by totdose in a two-dose interval", {
+  all_cols <- get.interval.cols()
+  dose_normalized <- PKNCA:::parameter_classification()$dose_normalized
+  dn_params <- names(dose_normalized)[dose_normalized]
+  expect_length(dn_params, 15)
+  expect_true(all(c("auclast.dn", "cmax.dn", "cav.last.dn", "ctrough.dn") %in% dn_params))
+
+  # Positive concentrations throughout so every parameter (including cmin.dn) is positive
+  d <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8, 12, 13, 16, 24),
+    conc = c(1, 10, 8, 4, 2, 1, 9, 5, 2)
+  )
+  o_conc <- PKNCAconc(d, conc ~ time | ID)
+  o_dose <- PKNCAdose(
+    data.frame(ID = 1, time = c(0, 12), dose = c(50, 50)),
+    dose ~ time | ID
+  )
+  iv <- data.frame(start = 0, end = 24)
+  for (p in dn_params) {
+    iv[[p]] <- TRUE
+  }
+  o_data <- suppressWarnings(
+    PKNCAdata(o_conc, o_dose, intervals = iv),
+    classes = c("pknca_warning_deprecated_parameter", "pknca_warning_interval_inconsistent_parameters")
+  )
+  res <- suppressWarnings(
+    as.data.frame(pk.nca(o_data)),
+    classes = c("pknca_warning_deprecated_parameter", "pknca_warning_interval_inconsistent_parameters")
+  )
+
+  totdose <- res$PPORRES[res$PPTESTCD == "totdose"]
+  expect_equal(totdose, 100)
+  for (p in dn_params) {
+    base <- all_cols[[p]]$formalsmap$parameter
+    dn_rows <- res[res$PPTESTCD == p, , drop = FALSE]
+    base_rows <- res[res$PPTESTCD == base, , drop = FALSE]
+    expect_equal(nrow(dn_rows), 1L, info = p)
+    expect_true(is.finite(dn_rows$PPORRES), info = p)
+    expect_true(is.na(dn_rows$exclude), info = p)
+    expect_equal(
+      dn_rows$PPORRES,
+      base_rows$PPORRES / totdose,
+      tolerance = 1e-10,
+      info = p
+    )
+  }
+  vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  expect_equal(vals[["cmax.dn"]], 0.1)
+  expect_equal(vals[["cmin.dn"]], 0.01)
+  expect_equal(vals[["clast.obs.dn"]], 0.02)
+  expect_equal(vals[["ctrough.dn"]], 0.02)
+})
+
+test_that("pk.nca excludes *.dn when the interval dose is zero, missing, or absent", {
+  d <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8, 24, 25, 26, 28),
+    conc = c(0, 10, 8, 4, 2, 1, 9, 7, 3)
+  )
+  o_conc <- PKNCAconc(d, conc ~ time | ID)
+  iv_0_24 <- data.frame(start = 0, end = 24, auclast.dn = TRUE)
+
+  res_zero <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc,
+    PKNCAdose(data.frame(ID = 1, time = 0, dose = 0), dose ~ time | ID),
+    intervals = iv_0_24
+  )))
+  row_zero <- res_zero[res_zero$PPTESTCD == "auclast.dn", , drop = FALSE]
+  expect_equal(row_zero$PPORRES, NA_real_)
+  expect_equal(row_zero$exclude, "Dose is zero")
+
+  res_na <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc,
+    PKNCAdose(data.frame(ID = 1, time = 0, dose = NA_real_), dose ~ time | ID),
+    intervals = iv_0_24
+  )))
+  row_na <- res_na[res_na$PPTESTCD == "auclast.dn", , drop = FALSE]
+  expect_equal(row_na$PPORRES, NA_real_)
+  expect_equal(row_na$exclude, "Dose is missing")
+
+  res_nodose <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc,
+    PKNCAdose(data.frame(ID = 1, time = 0, dose = 100), dose ~ time | ID),
+    intervals = data.frame(start = 24, end = 48, auclast.dn = TRUE)
+  )))
+  row_nodose <- res_nodose[res_nodose$PPTESTCD == "auclast.dn", , drop = FALSE]
+  expect_equal(row_nodose$PPORRES, NA_real_)
+  expect_equal(row_nodose$exclude, "Dose is missing")
+})
