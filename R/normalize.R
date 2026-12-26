@@ -22,7 +22,7 @@ normalize.PKNCAresults <- function(object, norm_table, parameters, suffix) {
   norm_parameters <- normalize(as.data.frame(object), norm_table, parameters, suffix)
   ret <- object
   ret$result <- rbind(object$result, norm_parameters)
-  mark_provenance_modified(ret, object, "normalized")
+  ret
 }
 
 #' @export

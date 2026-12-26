@@ -61,14 +61,9 @@ or \code{starts_with()}) filter the result table only, with a message that the
 data were not filtered.  The columns \code{start} and \code{end} belong to the result
 table, so a filter on them leaves the data unchanged.
 
-\code{mutate()} and the joins change only the result table; assigning into the
-object directly is the caller's responsibility and is not tracked.
-
-A \code{PKNCAresults} object that a PKNCA dplyr verb changes (\code{filter()},
-\code{mutate()}, \code{group_by()}, \code{ungroup()}, and the joins) no longer matches the
-hash that \code{\link[=checkProvenance]{checkProvenance()}} verifies: the hash is replaced by a marker such
-as \code{"filtered from <hash>"} and \code{\link[=checkProvenance]{checkProvenance()}} returns \code{FALSE}.  A call
-that leaves the object identical keeps its provenance.
+\code{mutate()} and the joins change only the result table.  Modifying a
+\code{PKNCAresults} object with a dplyr verb leaves its provenance as the record
+of the session that created the object.
 }
 \seealso{
 Other dplyr verbs:

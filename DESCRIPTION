@@ -15,7 +15,6 @@ Depends:
 Imports:
     checkmate,
     dplyr (>= 1.1.0),
-    digest,
     nlme,
     purrr,
     rlang,

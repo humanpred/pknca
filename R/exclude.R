@@ -97,7 +97,7 @@ exclude.default <- function(object, reason, mask, FUN) {
   if (inherits(ret_object, "PKNCAresults")) {
     ret_object <- propagate_secondary_exclusions(ret_object)
   }
-  mark_provenance_modified(ret_object, object, "excluded")
+  ret_object
 }
 
 # The columns that exclude() with `FUN` calls the rule once for each

@@ -394,12 +394,14 @@ test_that("pknca_unit_conversion reruns on a PKNCAresults object", {
   d_interval <- data.frame(start = 0, end = Inf, cmax = TRUE, tmax = TRUE, auclast = TRUE)
   o_data <- PKNCAdata(o_conc, o_dose, intervals = d_interval)
   o_nca <- pk.nca(o_data)
-  expect_true(checkProvenance(o_nca))
+  expect_s3_class(attr(o_nca, "provenance", exact = TRUE), "provenance")
 
-  # Rerunning with the object's own units table changes nothing but the
-  # provenance
+  # Rerunning with the object's own units table leaves the object unchanged
   o_nca_same <- pknca_unit_conversion(o_nca)
-  expect_true(checkProvenance(o_nca_same))
+  expect_identical(
+    attr(o_nca_same, "provenance", exact = TRUE),
+    attr(o_nca, "provenance", exact = TRUE)
+  )
   expect_identical(o_nca_same$result, o_nca$result)
   expect_identical(o_nca_same$data, o_nca$data)
 
@@ -411,7 +413,10 @@ test_that("pknca_unit_conversion reruns on a PKNCAresults object", {
     )
   o_nca_ng <- pknca_unit_conversion(o_nca, units = units_ng)
   expect_s3_class(o_nca_ng, "PKNCAresults")
-  expect_true(checkProvenance(o_nca_ng))
+  expect_identical(
+    attr(o_nca_ng, "provenance", exact = TRUE),
+    attr(o_nca, "provenance", exact = TRUE)
+  )
   expect_identical(o_nca_ng$data$units, units_ng)
   expect_identical(names(o_nca_ng$result), names(o_nca$result))
   d_ng <- o_nca_ng$result

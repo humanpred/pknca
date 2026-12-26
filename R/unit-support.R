@@ -1330,11 +1330,8 @@ pknca_unit_reconcile_factor <- function(from, to) {
 #' @param ... Passed to the methods
 #' @returns `object` with its units assigned and converted.  For a
 #'   `PKNCAresults` object, `units` also becomes the units table of its
-#'   `PKNCAdata` object, so that the object describes its own units.  Its
-#'   provenance is renewed when it was valid; when the object was modified
-#'   after it was made (for example by [dplyr::filter()]), the provenance hash
-#'   is marked `"unit converted from <hash>"` instead, so [checkProvenance()]
-#'   still gives `FALSE`.
+#'   `PKNCAdata` object, so that the object describes its own units, and its
+#'   provenance stays that of the session that created the object.
 #' @examples
 #' d_conc <- as.data.frame(datasets::Theoph)[datasets::Theoph$Subject == 1, ]
 #' o_conc <- PKNCAconc(d_conc, conc~Time|Subject, concu = "mg/L", timeu = "hr")
@@ -1371,13 +1368,7 @@ pknca_unit_conversion.PKNCAresults <- function(object, units = object$data$units
       allow_partial_missing_units = allow_partial_missing_units
     )
   ret$data$units <- units
-  if (isTRUE(checkProvenance(object))) {
-    addProvenance(ret, replace = TRUE)
-  } else {
-    # A modification made before the conversion stays recorded, and an object
-    # without provenance (as PKNCAresults() builds it) stays without
-    mark_provenance_modified(ret, original = object, verb = "unit converted")
-  }
+  ret
 }
 
 #' @rdname pknca_unit_conversion
