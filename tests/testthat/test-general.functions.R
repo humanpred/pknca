@@ -191,6 +191,77 @@ test_that("signifString stops when bad arguments are passed", {
   )
 })
 
+test_that("signifString aligns vector digits with x across special values", {
+  x_na <- c(NA, 1.23456, 9.87654)
+  digits_na <- c(2, 3, 4)
+  res_na <- expect_no_warning(signifString(x_na, digits = digits_na))
+  expect_equal(res_na, c("NA", "1.23", "9.877"))
+  expect_equal(
+    res_na,
+    mapply(signifString, x_na, digits_na, USE.NAMES = FALSE)
+  )
+
+  x_mixed <- c(0, 1.23456, Inf, NaN, 9.87654, -Inf, 0, 0.9999, NA)
+  digits_mixed <- c(2, 3, 4, 5, 4, 2, 4, 2, 3)
+  res_mixed <- expect_no_warning(
+    signifString(x_mixed, digits = digits_mixed)
+  )
+  expect_equal(
+    res_mixed,
+    c("0.00", "1.23", "Inf", "NaN", "9.877", "-Inf", "0.0000", "1.0", "NA")
+  )
+  expect_equal(
+    res_mixed,
+    mapply(signifString, x_mixed, digits_mixed, USE.NAMES = FALSE)
+  )
+
+  expect_error(
+    signifString(c(1.23, 4.56, 7.89), digits = c(2, 3)),
+    regexp = "digits must either be a scalar or the same length as x",
+    class = "pknca_error_digits_length"
+  )
+  expect_error(
+    signifString(c(NA, Inf, NaN), digits = c(2, 3)),
+    class = "pknca_error_digits_length"
+  )
+  expect_error(
+    signifString(c(1.23, 4.56, 7.89), digits = integer(0)),
+    class = "pknca_error_digits_length"
+  )
+
+  # Scalar digits unchanged across special values
+  expect_no_warning(
+    expect_equal(
+      signifString(c(NA, 0, 1.23456, Inf, NaN, 9.87654), digits = 3),
+      c("NA", "0.000", "1.23", "Inf", "NaN", "9.88")
+    )
+  )
+
+  # Degenerate inputs (empty, all-NA, all-zero, single point)
+  expect_no_warning(
+    expect_equal(signifString(numeric(0), digits = 3), logical(0))
+  )
+  expect_no_warning(
+    expect_equal(signifString(numeric(0), digits = integer(0)), logical(0))
+  )
+  expect_error(
+    signifString(numeric(0), digits = c(2, 3)),
+    class = "pknca_error_digits_length"
+  )
+  expect_no_warning(
+    expect_equal(
+      signifString(c(NA_real_, NA_real_), digits = c(2, 4)),
+      c("NA", "NA")
+    )
+  )
+  expect_no_warning(
+    expect_equal(signifString(c(0, 0), digits = c(2, 4)), c("0.00", "0.0000"))
+  )
+  expect_no_warning(
+    expect_equal(signifString(1.23456, digits = 3), "1.23")
+  )
+})
+
 test_that("max_na and min_na", {
   expect_equal(max_zero_len(1), max(1))
   expect_equal(max_zero_len(c(1, NA)), max(c(1, NA)))

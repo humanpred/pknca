@@ -74,10 +74,12 @@
 #' @param time.dose,route,duration.dose The time of doses, route of
 #'   administration, and duration of dose used with interpolation and
 #'   extrapolation of concentration data (see [interp.extrap.conc.dose()]).
-#'   If `NULL` or if every `time.dose` is `NA` (an analysis with no dosing
-#'   data), [interp.extrap.conc()] is used instead and the calculation is not
-#'   dose-aware.  If only some `time.dose` values are `NA`, the result is `NA`
-#'   because that dose cannot be placed on the timeline.
+#'   If `time.dose` is `NULL` or if every `time.dose` is `NA` (an analysis
+#'   with no dosing data), [interp.extrap.conc()] is used instead and the
+#'   calculation is not dose-aware.  If only some `time.dose` values are `NA`,
+#'   the result is `NA` because that dose cannot be placed on the timeline.
+#'   A `NULL` `route` or `duration.dose` gives the default (`"extravascular"`,
+#'   `0`).
 #' @param .clast_name The name of `clast` in an error message:  the argument
 #'   as the calling function names it (such as `clast.obs`)
 #' @param fun_linear,fun_log,fun_inf Integration functions for linear,
@@ -112,6 +114,12 @@ pk.calc.auxcint <- function(conc, time,
   # Check inputs
   auc.type <- match.arg(auc.type)
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
+  if (is.null(route)) {
+    route <- "extravascular"
+  }
+  if (is.null(duration.dose)) {
+    duration.dose <- 0
+  }
   dose_aware <- !is.null(time.dose) && !all(is.na(time.dose))
   if (!dose_aware) {
     # No dose time is known at all, which is what an analysis without dosing
