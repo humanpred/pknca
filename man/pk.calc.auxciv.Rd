@@ -106,7 +106,7 @@ the calling function names it (\code{auc} or \code{aumc})}
 \value{
 The AUXC calculated using \code{c0}
 
-\code{pk.calc.auciv_pctbackextrap}: The AUC percent back-extrapolated
+\code{pk.calc.auciv_pbext}: The AUC percent back-extrapolated
 }
 \description{
 Calculates AUC or AUMC for intravenous dosing, with optional back-extrapolation

@@ -139,7 +139,7 @@ Of note, these functions will not extrapolate prior to the first point.
 An \code{NA} value for the \code{lambda.z} parameter will prevent extrapolation.
 
 \describe{
-\item{extrap.method}{
+\item{auc.type}{
 \describe{
 \item{'AUCinf'}{Use lambda.z to extrapolate beyond the last point with the half-life.}
 \item{'AUCall'}{Between the last concentration above the limit of
@@ -154,17 +154,19 @@ handled by \code{conc.na} first.}
 }
 }
 
-\code{duration.dose} and \code{direction.out} are ignored if \code{route.dose == "extravascular"}.  \code{direction.out} is ignored if \code{duration.dose > 0}.
+\code{duration.dose} and \code{out.after} are ignored if \code{route.dose == "extravascular"}.  \code{out.after} is used only for an IV bolus
+(\code{route.dose == "intravascular"} and \code{duration.dose == 0}), so it is ignored
+for an infusion and when \code{duration.dose} is \code{NA}.
 
 \code{route.dose} and \code{duration.dose} affect how interpolation/extrapolation of
 the concentration occurs at the time of dosing.  If \code{route.dose == "intravascular"} and \code{duration.dose == 0} then extrapolation occurs for an IV
 bolus using \code{\link[=pk.calc.c0]{pk.calc.c0()}} with the data after dosing.  Otherwise (either
 \code{route.dose == "extravascular"} or \code{duration.dose > 0}), extrapolation occurs
 using the concentrations before dosing and estimating the half-life (or more
-precisely, estimating \code{lambda.z}).  Finally, \code{direction.out} can change the
+precisely, estimating \code{lambda.z}).  Finally, \code{out.after} can change the
 direction of interpolation in cases with \code{route.dose == "intravascular"} and
-\code{duration.dose == 0}.  When \code{direction.out == "before"} interpolation occurs
-only with data before the dose (as is the case for \code{route.dose == "extravascular"}), but if \code{direction.out == "after"} interpolation occurs
+\code{duration.dose == 0}.  When \code{out.after} is \code{FALSE}, interpolation occurs
+only with data before the dose (as is the case for \code{route.dose == "extravascular"}), and when \code{out.after} is \code{TRUE}, interpolation occurs
 from the data after dosing.
 }
 \section{Functions}{

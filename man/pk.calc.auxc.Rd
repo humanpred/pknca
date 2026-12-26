@@ -116,11 +116,8 @@ Compute the area under the curve (AUC) and the area under the moment curve
 purposes when analyzing PK in drug development.
 }
 \details{
-\code{pk.calc.auc.last} is simply a shortcut setting the \code{interval}
-parameter to \code{c(0, "last")}.
-
-Extrapolation beyond Clast occurs using the half-life and Clast,obs;
-Clast,pred is not yet supported.
+Extrapolation after Tlast uses \code{lambda.z} with Clast,obs (\code{.inf.obs}) or
+Clast,pred (\code{.inf.pred}).
 
 If all conc input are zero, then the AU(M)C is zero.
 

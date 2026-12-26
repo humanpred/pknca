@@ -41,7 +41,7 @@
 #'
 #' @details
 #' \describe{
-#'   \item{extrap.method}{
+#'   \item{auc.type}{
 #'     \describe{
 #'       \item{'AUCinf'}{Use lambda.z to extrapolate beyond the last point with the half-life.}
 #'       \item{'AUCall'}{Between the last concentration above the limit of
@@ -56,8 +56,10 @@
 #'   }
 #' }
 #'
-#' `duration.dose` and `direction.out` are ignored if `route.dose ==
-#' "extravascular"`.  `direction.out` is ignored if `duration.dose > 0`.
+#' `duration.dose` and `out.after` are ignored if `route.dose ==
+#' "extravascular"`.  `out.after` is used only for an IV bolus
+#' (`route.dose == "intravascular"` and `duration.dose == 0`), so it is ignored
+#' for an infusion and when `duration.dose` is `NA`.
 #'
 #' `route.dose` and `duration.dose` affect how interpolation/extrapolation of
 #' the concentration occurs at the time of dosing.  If `route.dose ==
@@ -65,11 +67,11 @@
 #' bolus using [pk.calc.c0()] with the data after dosing.  Otherwise (either
 #' `route.dose == "extravascular"` or `duration.dose > 0`), extrapolation occurs
 #' using the concentrations before dosing and estimating the half-life (or more
-#' precisely, estimating `lambda.z`).  Finally, `direction.out` can change the
+#' precisely, estimating `lambda.z`).  Finally, `out.after` can change the
 #' direction of interpolation in cases with `route.dose == "intravascular"` and
-#' `duration.dose == 0`.  When `direction.out == "before"` interpolation occurs
+#' `duration.dose == 0`.  When `out.after` is `FALSE`, interpolation occurs
 #' only with data before the dose (as is the case for `route.dose ==
-#' "extravascular"`), but if `direction.out == "after"` interpolation occurs
+#' "extravascular"`), and when `out.after` is `TRUE`, interpolation occurs
 #' from the data after dosing.
 #'
 #' @seealso [pk.calc.clast.obs()], [pk.calc.half.life()], [pk.calc.c0()]

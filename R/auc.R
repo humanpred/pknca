@@ -4,11 +4,8 @@
 #' (AUMC) for pharmacokinetic (PK) data.  AUC and AUMC are used for many
 #' purposes when analyzing PK in drug development.
 #'
-#' `pk.calc.auc.last` is simply a shortcut setting the `interval`
-#' parameter to `c(0, "last")`.
-#'
-#' Extrapolation beyond Clast occurs using the half-life and Clast,obs;
-#' Clast,pred is not yet supported.
+#' Extrapolation after Tlast uses `lambda.z` with Clast,obs (`.inf.obs`) or
+#' Clast,pred (`.inf.pred`).
 #'
 #' If all conc input are zero, then the AU(M)C is zero.
 #'
