@@ -417,11 +417,96 @@ print.PKNCAdose <- function(x, n=6, summarize=FALSE, ...) {
       print.data.frame(utils::head(data_current, n=n), ..., row.names=FALSE)
     }
   }
+  invisible(x)
+}
+
+#' Print a summary of dosing route and duration values
+#'
+#' @param object A `PKNCAdose` object
+#' @returns `object`, invisibly
+#' @keywords Internal
+#' @noRd
+print_dose_route_duration <- function(object) {
+  route_col <- getAttributeColumn(
+    object,
+    attr_name = "route",
+    warn_missing = character()
+  )
+  if (is.null(route_col) || nrow(route_col) == 0) {
+    cat("Route is not specified.\n")
+  } else {
+    route_vals <- unique(as.character(route_col[[1]]))
+    route_vals <- ifelse(is.na(route_vals), "NA", route_vals)
+    cat(sprintf("Route: %s\n", paste(route_vals, collapse = ", ")))
+  }
+  dur_col <- getAttributeColumn(
+    object,
+    attr_name = "duration",
+    warn_missing = character()
+  )
+  if (is.null(dur_col) || nrow(dur_col) == 0) {
+    cat("Duration is not specified.\n")
+  } else {
+    dur_vals <- dur_col[[1]]
+    non_na <- unique(dur_vals[!is.na(dur_vals)])
+    has_na <- anyNA(dur_vals)
+    na_suffix <- if (has_na) " (with NA)" else ""
+    if (length(non_na) == 0) {
+      cat("Duration: NA\n")
+    } else if (length(non_na) == 1) {
+      cat(sprintf("Duration: %s%s\n", format(non_na), na_suffix))
+    } else {
+      rng <- range(dur_vals, na.rm = TRUE)
+      cat(sprintf(
+        "Duration: %s to %s%s\n",
+        format(rng[1]),
+        format(rng[2]),
+        na_suffix
+      ))
+    }
+  }
+  invisible(object)
 }
 
 #' @rdname print.PKNCAconc
 #' @export
-summary.PKNCAdose <- summary.PKNCAconc
+summary.PKNCAdose <- function(object, n = 0, summarize = TRUE, ...) {
+  cat("Formula for dose:\n ")
+  print(stats::formula(object), showEnv = FALSE, ...)
+  time_nom_data <- getAttributeColumn(
+    object,
+    attr_name = "time.nominal",
+    warn_missing = character()
+  )
+  if (!is.null(time_nom_data)) {
+    cat("Nominal time column is: ", names(time_nom_data), "\n", sep = "")
+  } else {
+    cat("Nominal time column is not specified.\n")
+  }
+  print_dose_route_duration(object)
+  if (summarize) {
+    print_group_summary(object)
+  }
+  if (n != 0) {
+    data_current <- as.data.frame(object)
+    if (n >= nrow(data_current)) {
+      cat("\nData for dosing:\n")
+    } else if (n < 0) {
+      cat(sprintf(
+        "\nFirst %d rows of dosing data:\n",
+        max(0L, nrow(data_current) + n)
+      ))
+    } else {
+      cat(sprintf("\nFirst %d rows of dosing data:\n", n))
+    }
+    print.data.frame(
+      utils::head(data_current, n = n),
+      ...,
+      row.names = FALSE
+    )
+  }
+  invisible(object)
+}
 
 #' @export
 as.data.frame.PKNCAdose <- function(x, ...) {

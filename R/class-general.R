@@ -320,3 +320,29 @@ pknca_set_units <- function(object, units_orig = list(), units_pref = list()) {
 
   object
 }
+
+#' Print the nested group summary for a PKNCAconc or PKNCAdose object
+#'
+#' @param x A `PKNCAconc` or `PKNCAdose` object
+#' @returns `x`, invisibly
+#' @keywords Internal
+#' @noRd
+print_group_summary <- function(x) {
+  cat("\n")
+  grp <- getGroups(x)
+  if (ncol(grp) > 0) {
+    tmp_summary <- data.frame(
+      Group.Name = names(grp),
+      Count = 0
+    )
+    for (i in seq_len(ncol(grp))) {
+      tmp_summary$Count[i] <- nrow(unique(grp[, 1:i, drop = FALSE]))
+    }
+    cat("Group summary:\n")
+    names(tmp_summary) <- gsub("\\.", " ", names(tmp_summary))
+    print.data.frame(tmp_summary, row.names = FALSE)
+  } else {
+    cat("No groups.\n")
+  }
+  invisible(x)
+}

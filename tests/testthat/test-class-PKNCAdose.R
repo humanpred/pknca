@@ -860,3 +860,136 @@ test_that("PKNCAdose validates existing route and duration columns", {
     )
   }
 })
+
+test_that("print.PKNCAdose returns x invisibly", {
+  tmp.conc <- generate.conc(nsub = 2, ntreat = 2, time.points = 0:4)
+  tmp.dose <- generate.dose(tmp.conc)
+  mydose <- PKNCAdose(tmp.dose, formula = dose ~ time | treatment + ID)
+
+  invisible(utils::capture.output(res_print <- withVisible(print(mydose))))
+  expect_false(res_print$visible)
+  expect_identical(res_print$value, mydose)
+
+  invisible(utils::capture.output(
+    res_print_n0 <- withVisible(print(mydose, n = 0))
+  ))
+  expect_false(res_print_n0$visible)
+  expect_identical(res_print_n0$value, mydose)
+
+  invisible(utils::capture.output(
+    res_print_sum <- withVisible(print(mydose, summarize = TRUE))
+  ))
+  expect_false(res_print_sum$visible)
+  expect_identical(res_print_sum$value, mydose)
+
+  # Degenerate inputs: single row with NA dose and empty data
+  dose_single <- PKNCAdose(
+    data.frame(dose = NA_real_, time = 0, id = 1),
+    dose ~ time | id
+  )
+  invisible(utils::capture.output(res_single <- withVisible(print(dose_single))))
+  expect_false(res_single$visible)
+  expect_identical(res_single$value, dose_single)
+
+  dose_empty <- dose_single
+  dose_empty$data <- dose_empty$data[0, , drop = FALSE]
+  invisible(utils::capture.output(res_empty <- withVisible(print(dose_empty))))
+  expect_false(res_empty$visible)
+  expect_identical(res_empty$value, dose_empty)
+})
+
+test_that("summary.PKNCAdose summarizes formula, route, duration, and groups", {
+  dose_one <- PKNCAdose(
+    data.frame(dose = 100, time = 0, id = 1),
+    dose ~ time | id
+  )
+  out_one <- utils::capture.output(res_one <- withVisible(summary(dose_one)))
+  expect_false(res_one$visible)
+  expect_identical(res_one$value, dose_one)
+  expect_equal(
+    out_one,
+    c(
+      "Formula for dose:",
+      " dose ~ time | id",
+      "Nominal time column is not specified.",
+      "Route: extravascular",
+      "Duration: 0",
+      "",
+      "Group summary:",
+      " Group Name Count",
+      "         id     1"
+    )
+  )
+
+  # Mixed routes, durations, nominal time, and nested groups
+  d_mixed <- data.frame(
+    trt = c("A", "A", "B", "B"),
+    id = c(1, 2, 1, 2),
+    time = c(0, 0, 0, 0),
+    nom_time = c(0, 0, 0, 0),
+    dose = c(100, 100, 50, 50),
+    route = c("extravascular", "extravascular", "intravascular", "intravascular"),
+    duration = c(0, 0, 1, 2)
+  )
+  dose_mixed <- PKNCAdose(
+    d_mixed,
+    dose ~ time | trt + id,
+    route = "route",
+    duration = "duration",
+    time.nominal = "nom_time"
+  )
+  out_mixed <- utils::capture.output(
+    res_mixed <- withVisible(summary(dose_mixed))
+  )
+  expect_false(res_mixed$visible)
+  expect_identical(res_mixed$value, dose_mixed)
+  expect_equal(
+    out_mixed,
+    c(
+      "Formula for dose:",
+      " dose ~ time | trt + id",
+      "Nominal time column is: nom_time",
+      "Route: extravascular, intravascular",
+      "Duration: 0 to 2",
+      "",
+      "Group summary:",
+      " Group Name Count",
+      "        trt     2",
+      "         id     4"
+    )
+  )
+
+  # difftime duration
+  dose_dt <- PKNCAdose(
+    data.frame(dose = 100, time = 0, id = 1),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = as.difftime(2, units = "hours")
+  )
+  out_dt <- utils::capture.output(summary(dose_dt))
+  expect_equal(out_dt[4], "Route: intravascular")
+  expect_equal(out_dt[5], "Duration: 2 hours")
+
+  # No groups and showing rows with n > 0
+  dose_nogrp <- PKNCAdose(data.frame(dose = 100, time = 0), dose ~ time)
+  out_nogrp <- utils::capture.output(summary(dose_nogrp, n = 1))
+  expect_equal(out_nogrp[1], "Formula for dose:")
+  expect_equal(out_nogrp[7], "No groups.")
+  expect_equal(out_nogrp[9], "Data for dosing:")
+
+  # Degenerate inputs: empty data, single row with NA dose, and NA duration
+  dose_empty <- dose_one
+  dose_empty$data <- dose_empty$data[0, , drop = FALSE]
+  out_empty <- utils::capture.output(
+    res_empty <- withVisible(summary(dose_empty))
+  )
+  expect_false(res_empty$visible)
+  expect_identical(res_empty$value, dose_empty)
+  expect_equal(out_empty[4], "Route is not specified.")
+  expect_equal(out_empty[5], "Duration is not specified.")
+
+  dose_na_dur <- dose_one
+  dose_na_dur$data$duration <- NA_real_
+  out_na_dur <- utils::capture.output(summary(dose_na_dur))
+  expect_equal(out_na_dur[5], "Duration: NA")
+})

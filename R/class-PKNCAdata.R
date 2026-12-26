@@ -496,6 +496,7 @@ is_sparse_pk.PKNCAdata <- function(object) {
 #' Print a PKNCAdata object
 #' @param x The object to print
 #' @param ... Arguments passed on to [print.PKNCAconc()] and [print.PKNCAdose()]
+#' @returns `x`, invisibly.
 #' @export
 print.PKNCAdata <- function(x, ...) {
   print.PKNCAconc(as_PKNCAconc(x), ...)
@@ -590,12 +591,14 @@ print.PKNCAdata <- function(x, ...) {
     cat("Options changed from default are:\n")
     print(x$options)
   }
+  invisible(x)
 }
 
 #' Summarize a PKNCAdata object showing important details about the
 #' concentration, dosing, and interval information.
 #' @param object The PKNCAdata object to summarize.
 #' @param ... arguments passed on to [print.PKNCAdata()]
+#' @returns `object`, invisibly.
 #' @export
 summary.PKNCAdata <- function(object, ...) {
   print.PKNCAdata(object, summarize=TRUE, ...)

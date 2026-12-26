@@ -713,3 +713,147 @@ test_that("PKNCAdata() validates options without colliding with PKNCA.options() 
     class = "pknca_error_invalid_option_hl_points"
   )
 })
+
+test_that("print.PKNCAdata and summary.PKNCAdata return x invisibly", {
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(0, 5, 2))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  o_data <- PKNCAdata(o_conc, o_dose)
+  invisible(utils::capture.output(res_print <- withVisible(print(o_data))))
+  expect_false(res_print$visible)
+  expect_identical(res_print$value, o_data)
+
+  invisible(utils::capture.output(res_sum <- withVisible(summary(o_data))))
+  expect_false(res_sum$visible)
+  expect_identical(res_sum$value, o_data)
+
+  # With non-default options (ends with printing options) and without dose
+  o_data_opt <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE),
+    options = list(auc.method = "linear")
+  )
+  invisible(utils::capture.output(res_opt <- withVisible(print(o_data_opt))))
+  expect_false(res_opt$visible)
+  expect_identical(res_opt$value, o_data_opt)
+
+  # Degenerate single-point input
+  o_single <- PKNCAdata(
+    PKNCAconc(data.frame(subject = 1, time = 0, conc = 5), conc ~ time | subject),
+    PKNCAdose(data.frame(subject = 1, time = 0, dose = 100), dose ~ time | subject),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  )
+  invisible(utils::capture.output(res_single <- withVisible(print(o_single))))
+  expect_false(res_single$visible)
+  expect_identical(res_single$value, o_single)
+})
+
+test_that("every registered S3 print method for a PKNCA class returns invisibly", {
+  ns <- asNamespace("PKNCA")
+  all_methods <- as.character(utils::methods("print"))
+  all_classes <- sub("^print\\.", "", all_methods)
+  pknca_classes <- character()
+  for (cls in all_classes) {
+    fn <- utils::getS3method("print", cls, optional = TRUE)
+    if (!is.null(fn) && identical(environment(fn), ns)) {
+      pknca_classes <- c(pknca_classes, cls)
+    }
+  }
+
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(0, 5, 2))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  o_data <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  )
+  o_res <- pk.nca(o_data)
+  o_sum_res <- summary(o_res)
+  o_prov <- attr(o_res, "provenance", exact = TRUE)
+
+  d_be_par <- data.frame(
+    subject = 1:6,
+    period = 1L,
+    treatment = c("R", "R", "R", "T", "T", "T"),
+    PPTESTCD = "auclast",
+    PPORRES = c(100, 110, 95, 105, 108, 98),
+    PPORRESU = "hr*ng/mL"
+  )
+  o_be_reg <- be_regulator("FDA")
+  o_be_ds <- be_dataset(
+    d_be_par,
+    reference_col = "treatment",
+    reference_value = "R",
+    endpoints = "auclast"
+  )
+  o_be_des <- be_design(
+    d_be_par,
+    subject = "subject",
+    sequence = NA_character_,
+    period = "period",
+    treatment = "treatment",
+    reference_value = "R"
+  )
+  o_be_wv <- be_within_var(
+    d_be_par,
+    value = "PPORRES",
+    subject = "subject",
+    period = "period",
+    treatment = "treatment",
+    reference_value = "R"
+  )
+  o_be_assess <- be_assess(
+    d_be_par,
+    reference_col = "treatment",
+    reference_value = "R",
+    endpoints = "auclast",
+    regulator = "ABE",
+    model_type = "anova"
+  )
+  o_sum_be_assess <- summary(o_be_assess)
+  o_be_cmp <- be_compare(
+    d_be_par,
+    reference_col = "treatment",
+    reference_value = "R",
+    endpoints = "auclast",
+    regulators = c("ABE", "descriptive"),
+    model_type = "anova"
+  )
+  o_sum_be_cmp <- summary(o_be_cmp)
+
+  fixtures <- list(
+    PKNCAconc = o_conc,
+    PKNCAdose = o_dose,
+    PKNCAdata = o_data,
+    summary_PKNCAresults = o_sum_res,
+    provenance = o_prov,
+    be_regulator = o_be_reg,
+    be_dataset = o_be_ds,
+    be_design = o_be_des,
+    be_within_var = o_be_wv,
+    be_assess = o_be_assess,
+    summary_be_assess = o_sum_be_assess,
+    be_compare = o_be_cmp,
+    summary_be_compare = o_sum_be_cmp
+  )
+
+  expect_setequal(pknca_classes, names(fixtures))
+  for (cls in pknca_classes) {
+    obj <- fixtures[[cls]]
+    expect_s3_class(obj, cls)
+    invisible(utils::capture.output(res <- withVisible(print(obj))))
+    expect_false(res$visible, info = cls)
+    expect_identical(res$value, obj, info = cls)
+    fn <- utils::getS3method("print", cls)
+    fn_body <- body(fn)
+    last_expr <- fn_body[[length(fn_body)]]
+    expect_true(
+      is.call(last_expr) && identical(last_expr[[1]], as.name("invisible")),
+      info = paste0("print.", cls, " should end with invisible()")
+    )
+  }
+})
