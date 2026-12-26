@@ -17,6 +17,33 @@ name_value_text <- function(x, collapse = ", ") {
   )
 }
 
+#' Generate names guaranteed not to collide with existing names
+#'
+#' Appends `new_names` to the unique entries of `existing_names`,
+#' disambiguates with [make.unique()], and returns the disambiguated entries
+#' corresponding to `new_names`.
+#'
+#' @param existing_names Character vector of existing names to avoid
+#' @param new_names Character vector of candidate names to make unique
+#' @returns A character vector the same length as `new_names` whose values are
+#'   disjoint from `existing_names` and unique among themselves
+#' @keywords Internal
+#' @noRd
+pknca_unique_names <- function(existing_names, new_names) {
+  checkmate::assert_character(existing_names, any.missing = FALSE)
+  checkmate::assert_character(
+    new_names,
+    any.missing = FALSE,
+    min.chars = 1L
+  )
+  if (length(new_names) == 0L) {
+    return(character(0))
+  }
+  existing_unique <- unique(existing_names)
+  unique_names <- make.unique(c(existing_unique, new_names))
+  unique_names[seq_along(new_names) + length(existing_unique)]
+}
+
 #' Check that the conversion to a data type does not change the number
 #' of NA values
 #'
