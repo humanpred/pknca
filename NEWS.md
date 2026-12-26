@@ -936,6 +936,20 @@ analysis that relied on the generated intervals:
 
 ## New features
 
+* The `conversions` argument of `pknca_units_table()` (both the default and
+  `PKNCAdata` methods) now accepts an optional `PPTESTCD` column so a
+  conversion can target a single parameter rather than every parameter with
+  that `PPORRESU`.  Rows without `PPTESTCD` (or with `NA` in it) continue to
+  apply to all matching parameters, and keyed rows take precedence over rows
+  without `PPTESTCD`, automatic conversions, and preferred-unit conversions.
+  Unknown `PPTESTCD` values abort with `pknca_error_invalid_param_name`,
+  duplicated keyed `(PPTESTCD, PPORRESU)` pairs (including supplying both the
+  displayed `"g/g"` or `"mol/mol"` and pre-relabel `"unitless"` rows for the
+  same metabolite ratio parameter, with or without `PPTESTCD`) abort with
+  `pknca_error_units_pporresu_duplicated`, and unmatched keyed rows warn with
+  `pknca_warning_units_unexpected_conversions` (or abort with
+  `pknca_error_units_pporresu_no_match` when preferred units are supplied).
+
 * `be_assess()`, `be_fit_models()`, `be_table()`, and `be_compare()` now warn
   with `pknca_warning_be_trt_aliased_period` (naming the affected endpoint and
   comparison pair) when a crossover or replicate design does not allow the
@@ -2356,6 +2370,35 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
+  `PPSTRESU` columns in `conversions` to character instead of warning with
+  `"invalid factor level, NA generated"`.
+
+* `pknca_units_table()` now collects every row whose missing
+  `conversion_factor` the `units` package cannot compute and aborts once with
+  `pknca_error_units_conversion_factor_needed` (inheriting from
+  `pknca_error_units_conversion`), wrapping the first caught `units` error as
+  `parent` instead of letting the package's version-dependent error through
+  unclassed.  The message puts the advice first (supplying `PPORRESU`,
+  `PPSTRESU`, and `conversion_factor`, and optionally `PPTESTCD`, in
+  `conversions`), groups failing parameters by `PPORRESU -> PPSTRESU` pair
+  and failure reason, and wraps lines to at most 80 characters.
+
+* `pknca_units_table()` now keys preferred-unit and automatic conversions by
+  both `PPTESTCD` and `PPORRESU` instead of `PPORRESU` text alone, so
+  parameters whose units share the same string no longer share a conversion
+  or collide with `pknca_error_units_pporresu_duplicated`.  For example, a
+  tissue concentration in `"ng/mg"` is no longer converted alongside `fe`
+  when `doseu_pref = "ug"` is given, and percentage parameters
+  (`aucpext.inf.obs`, `deg.fluc`, `swing`) are no longer converted when
+  `concu = "%"` and `concu_pref = "fraction"`.  Automatic conversions also
+  convert each eligible parameter on its own even when another parameter
+  shares its unit text (for example, `fe` in `"ng/mg"` now converts
+  automatically to `"fraction"` when concentration is also `"ng/mg"`, and
+  when `doseu` and `amountu` are both `"mg/kg"`, clearances (`cl.*`) convert
+  to `"mL/kg/<time>"` and volumes (`vz.*`, `vss.*`, and the like) convert to
+  `"mL/kg"`).
+
 * `assert_intervals()`, `set_intervals()`, `PKNCAdata()`, and
   `check.interval.specification()` now compare `difftime` interval `start` and
   `end` bounds in a common unit (seconds) instead of stripping units with
@@ -3583,6 +3626,11 @@ analysis that relied on the generated intervals:
   the result is `NA`.
 
 ## Other changes
+
+* The optional `units` package must now be version 1.1-0 or later.  When an
+  older version of `units` is installed, PKNCA treats it as not installed so
+  loading the package does not fail when registering `"unitless"` alongside
+  `"fraction"`.
 
 * The help of `normalize()` and `normalize_by_col()` says what they return:  for
   a data.frame, only the normalized rows; for a PKNCAresults object (the only
