@@ -1159,7 +1159,7 @@ test_that("be_compare emits the units-missing warning only once", {
   n <- 0L
   withCallingHandlers(
     be_compare(d, "treatment", "R", "auclast", regulators = c("EMA", "HC", "GCC", "FDA")),
-    pknca_be_units_missing = function(w) {
+    pknca_warning_be_units_missing = function(w) {
       n <<- n + 1L
       invokeRestart("muffleWarning")
     }
@@ -2125,4 +2125,227 @@ test_that("be_assess caption describes arm means and FDA mixed model per endpoin
     repeated = logical(0), has_fda = logical(0)
   )
   expect_no_match(cap_empty, "lmerTest::lmer", fixed = TRUE)
+})
+
+test_that("BE assessment rejects mixed or partially missing units within one endpoint", {
+  skip_if_no_be_mixed()
+  base <- generate_be_replicate(16, seed = 20240501, design = "2x2")
+  d_ok <- be_replicate_long(base, "auclast", units = "mg/L")
+
+  # Reference ng/mL, test ug/mL -> pknca_error_be_units_mixed naming endpoint and units
+  d_mixed <- d_ok
+  d_mixed$PPORRES[d_mixed$treatment == "T"] <-
+    d_mixed$PPORRES[d_mixed$treatment == "T"] / 1000
+  d_mixed$PPORRESU <- ifelse(d_mixed$treatment == "T", "ug/mL", "ng/mL")
+  err_mixed <- expect_error(
+    be_assess(d_mixed, "treatment", "R", "auclast", regulator = "ABE"),
+    class = "pknca_error_be_units_mixed"
+  )
+  expect_false(inherits(err_mixed, "pknca_error_be_units_partial_missing"))
+  expect_match(conditionMessage(err_mixed), "auclast", fixed = TRUE)
+  expect_match(conditionMessage(err_mixed), "ng/mL", fixed = TRUE)
+  expect_match(conditionMessage(err_mixed), "ug/mL", fixed = TRUE)
+  # Each unit is quoted, so units differing only by spaces are distinguishable
+  d_space <- d_ok
+  d_space$PPORRESU[d_space$treatment == "T"] <- " mg/L"
+  err_space <- expect_error(
+    be_assess(d_space, "treatment", "R", "auclast", regulator = "ABE"),
+    class = "pknca_error_be_units_mixed"
+  )
+  expect_match(conditionMessage(err_space), "(' mg/L', 'mg/L')", fixed = TRUE)
+
+  # A blank unit is a missing unit
+  d_blank <- d_ok
+  d_blank$PPORRESU[1] <- ""
+  err_blank <- expect_error(
+    be_assess(d_blank, "treatment", "R", "auclast", regulator = "ABE"),
+    class = "pknca_error_be_units_partial_missing"
+  )
+  expect_match(conditionMessage(err_blank), "1 row", fixed = TRUE)
+  d_all_blank <- d_ok
+  d_all_blank$PPORRESU <- ""
+  expect_warning(
+    res_all_blank <- be_assess(
+      d_all_blank, "treatment", "R", "auclast", regulator = "ABE"
+    ),
+    class = "pknca_warning_be_units_missing"
+  )
+  expect_false("units" %in% names(res_all_blank))
+
+  # Mixed distinct non-NA units plus an NA row -> pknca_error_be_units_mixed
+  d_mixed_na <- d_mixed
+  d_mixed_na$PPORRESU[1] <- NA_character_
+  expect_error(
+    be_assess(d_mixed_na, "treatment", "R", "auclast", regulator = "ABE"),
+    class = "pknca_error_be_units_mixed"
+  )
+
+  # One NA unit among mg/L rows -> pknca_error_be_units_partial_missing
+  # inheriting pknca_error_be_units_mixed, naming endpoint and count (1)
+  d_partial <- d_ok
+  d_partial$PPORRESU[1] <- NA_character_
+  err_partial <- expect_error(
+    be_assess(d_partial, "treatment", "R", "auclast", regulator = "ABE"),
+    class = "pknca_error_be_units_partial_missing"
+  )
+  expect_s3_class(err_partial, "pknca_error_be_units_mixed")
+  expect_match(conditionMessage(err_partial), "auclast", fixed = TRUE)
+  expect_match(conditionMessage(err_partial), "mg/L", fixed = TRUE)
+  expect_match(conditionMessage(err_partial), "1 row", fixed = TRUE)
+
+  # Multiple NA rows report the exact missing count
+  d_partial3 <- d_ok
+  d_partial3$PPORRESU[c(1, 3, 5)] <- NA_character_
+  err_partial3 <- expect_error(
+    be_assess(d_partial3, "treatment", "R", "auclast", regulator = "ABE"),
+    class = "pknca_error_be_units_partial_missing"
+  )
+  expect_match(conditionMessage(err_partial3), "3 row", fixed = TRUE)
+
+  # Consistent units succeed and preserve the unit string
+  res_ok <- be_assess(d_ok, "treatment", "R", "auclast", regulator = "ABE")
+  expect_identical(res_ok$units, "mg/L")
+
+  # Different units across two endpoints succeed, keeping each endpoint's unit
+  d_two <- rbind(
+    be_replicate_long(base, "cmax", units = "mg/L"),
+    be_replicate_long(base, "auclast", units = "h*mg/L")
+  )
+  res_two <- be_assess(
+    d_two, "treatment", "R", c("cmax", "auclast"), regulator = "ABE"
+  )
+  expect_identical(res_two$endpoint, c("cmax", "auclast"))
+  expect_identical(res_two$units, c("mg/L", "h*mg/L"))
+
+  # All NA units emit the renamed warning and match the consistent-unit result
+  d_all_na <- d_ok
+  d_all_na$PPORRESU <- NA_character_
+  expect_warning(
+    res_all_na <- be_assess(
+      d_all_na, "treatment", "R", "auclast", regulator = "ABE"
+    ),
+    class = "pknca_warning_be_units_missing"
+  )
+  expect_false("units" %in% names(res_all_na))
+  expect_equal(res_all_na$gmr_percent, res_ok$gmr_percent, tolerance = 1e-12)
+  expect_equal(res_all_na$ci_lower, res_ok$ci_lower, tolerance = 1e-12)
+  expect_equal(res_all_na$ci_upper, res_ok$ci_upper, tolerance = 1e-12)
+  expect_identical(res_all_na$pass, res_ok$pass)
+
+  # Same errors through be_compare(), be_fit_models(), be_dataset(), and
+  # direct be_fit_model_single()
+  expect_error(
+    be_compare(
+      d_mixed, "treatment", "R", "auclast", regulators = c("ABE", "descriptive")
+    ),
+    class = "pknca_error_be_units_mixed"
+  )
+  expect_error(
+    be_compare(
+      d_partial, "treatment", "R", "auclast",
+      regulators = c("ABE", "descriptive")
+    ),
+    class = "pknca_error_be_units_partial_missing"
+  )
+  expect_error(
+    be_fit_models(d_mixed, "treatment", "R", "auclast", regulator = "ABE"),
+    class = "pknca_error_be_units_mixed"
+  )
+  expect_error(
+    be_dataset(d_mixed, "treatment", "R", "auclast"),
+    class = "pknca_error_be_units_mixed"
+  )
+  ds_ok <- be_dataset(d_ok, "treatment", "R", "auclast")
+  ds_ep_mixed <- ds_ok$data
+  ds_ep_mixed$.units[1] <- "ug/mL"
+  expect_error(
+    be_fit_model_single(ds_ep_mixed, model_type = "anova", scaling = FALSE),
+    class = "pknca_error_be_units_mixed"
+  )
+  ds_ep_partial <- ds_ok$data
+  ds_ep_partial$.units[1] <- NA_character_
+  expect_error(
+    be_fit_model_single(ds_ep_partial, model_type = "anova", scaling = FALSE),
+    class = "pknca_error_be_units_partial_missing"
+  )
+
+  # Degenerate inputs to .be_endpoint_unit()
+  expect_identical(.be_endpoint_unit(NULL, "auclast"), NA_character_)
+  expect_identical(.be_endpoint_unit(character(0), "auclast"), NA_character_)
+  expect_identical(.be_endpoint_unit(NA_character_, "auclast"), NA_character_)
+  expect_identical(
+    .be_endpoint_unit(c(NA_character_, NA_character_), "auclast"),
+    NA_character_
+  )
+  expect_identical(.be_endpoint_unit("mg/L", "auclast"), "mg/L")
+})
+
+test_that("sparse bootstrap BE path rejects mixed or partially missing units", {
+  d_serial <- data.frame(
+    time = rep(c(0, 1, 2, 4, 8, 24), each = 3),
+    conc = c(0, 0, 0, 5, 6, 4, 8, 7, 9, 6, 5, 7, 3, 2.5, 3.5, 0.6, 0.4, 0.5)
+  )
+  d_serial$animal <- seq_len(nrow(d_serial))
+  d_mixed <- rbind(
+    data.frame(d_serial, treatment = "R", concu = "ng/mL"),
+    data.frame(
+      time = d_serial$time, conc = d_serial$conc * 1.1 / 1000,
+      animal = d_serial$animal, treatment = "T", concu = "ug/mL"
+    )
+  )
+  o_conc_mixed <- PKNCAconc(
+    d_mixed, conc ~ time | treatment + animal,
+    concu = "concu", timeu = "hr", sparse = TRUE
+  )
+  o_boot_mixed <- sparse_bootstrap(
+    o_conc_mixed, n_boot = 5, seed = 1, paired = "treatment"
+  )
+  d_int <- data.frame(start = 0, end = 24, auclast = TRUE, cmax = TRUE)
+  o_nca_mixed <- suppressMessages(
+    pk.nca(PKNCAdata(o_boot_mixed, intervals = d_int))
+  )
+  expect_s3_class(o_nca_mixed, "PKNCAresults_sparse_bootstrap")
+  err_boot <- expect_error(
+    be_assess(o_nca_mixed, "treatment", "R", endpoints = "auclast"),
+    class = "pknca_error_be_units_mixed"
+  )
+  expect_match(conditionMessage(err_boot), "auclast", fixed = TRUE)
+  expect_match(conditionMessage(err_boot), "hr*ng/mL", fixed = TRUE)
+  expect_match(conditionMessage(err_boot), "hr*ug/mL", fixed = TRUE)
+  expect_error(
+    be_compare(
+      o_nca_mixed, "treatment", "R", endpoints = "auclast",
+      regulators = c("ABE", "descriptive")
+    ),
+    class = "pknca_error_be_units_mixed"
+  )
+
+  # Consistent units succeed, and partially missing units abort
+  d_unif <- d_mixed
+  d_unif$conc[d_unif$treatment == "T"] <- d_serial$conc * 1.1
+  d_unif$concu <- "ng/mL"
+  o_conc_unif <- PKNCAconc(
+    d_unif, conc ~ time | treatment + animal,
+    concu = "concu", timeu = "hr", sparse = TRUE
+  )
+  o_boot_unif <- sparse_bootstrap(
+    o_conc_unif, n_boot = 5, seed = 1, paired = "treatment"
+  )
+  o_nca_unif <- suppressMessages(
+    pk.nca(PKNCAdata(o_boot_unif, intervals = d_int))
+  )
+  res_boot <- be_assess(
+    o_nca_unif, "treatment", "R", endpoints = c("cmax", "auclast")
+  )
+  expect_identical(res_boot$units, c("ng/mL", "hr*ng/mL"))
+
+  o_nca_partial <- o_nca_unif
+  idx_auc <- which(o_nca_partial$result$PPTESTCD == "auclast")[1]
+  o_nca_partial$result$PPORRESU[idx_auc] <- NA_character_
+  err_boot_partial <- expect_error(
+    be_assess(o_nca_partial, "treatment", "R", endpoints = "auclast"),
+    class = "pknca_error_be_units_partial_missing"
+  )
+  expect_s3_class(err_boot_partial, "pknca_error_be_units_mixed")
+  expect_match(conditionMessage(err_boot_partial), "1 row", fixed = TRUE)
 })

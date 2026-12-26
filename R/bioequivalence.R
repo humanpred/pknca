@@ -1696,11 +1696,17 @@ print.be_within_var <- function(x, ...) {
 #'
 #' The endpoint value is taken from the `PPSTRES` column when present, otherwise
 #' `PPORRES`.  The measurement units are read from the matching units column --
-#' `PPSTRESU` for `PPSTRES`, or `PPORRESU` for `PPORRES` -- which a `PKNCAresults`
-#' object provides automatically; a plain data.frame supplies units the same way
-#' by including the corresponding `PPSTRESU`/`PPORRESU` column.  When no units
-#' column is present, units are unavailable and the `units` column is omitted
-#' from the assessment table.
+#' `PPSTRESU` for `PPSTRES`, or `PPORRESU` for `PPORRES` -- which a
+#' `PKNCAresults` object provides automatically; a plain data.frame supplies
+#' units the same way by including the corresponding `PPSTRESU`/`PPORRESU`
+#' column.  Units may differ between endpoints, but every analyzed row of a
+#' given endpoint must share one unit:  more than one distinct non-`NA` unit
+#' within an endpoint stops with `pknca_error_be_units_mixed` (no conversion is
+#' performed), and a mix of `NA` and non-`NA` units within an endpoint stops
+#' with `pknca_error_be_units_partial_missing` (a subclass of
+#' `pknca_error_be_units_mixed`).  When no units column is present or all units
+#' are `NA`, units are unavailable, a `pknca_warning_be_units_missing` warning
+#' is signaled, and the `units` column is omitted from the assessment table.
 #'
 #' The subject, period, treatment, and (when present) sequence may not be
 #' missing in any row of the requested endpoints that is analyzed, and each
@@ -1840,6 +1846,7 @@ be_dataset.default <- function(object, reference_col, reference_value,
   data$.units <- if (!is.na(unit_col)) as.character(data[[unit_col]]) else NA_character_
 
   present <- .be_check_endpoints(data, endpoints)
+  .be_check_units(data, present)
   structure(
     list(
       data = data,
@@ -1983,6 +1990,63 @@ be_dataset.default <- function(object, reference_col, reference_value,
     )
   }
   present
+}
+
+# Return the single unit string of one endpoint (`endpoint`) from its row-level
+# unit vector `units`, or NA_character_ when no units are provided (empty, NULL,
+# or all NA).  Stop when an endpoint mixes distinct non-NA units
+# (`pknca_error_be_units_mixed`) or mixes a unit with missing values
+# (`pknca_error_be_units_partial_missing`, a subclass of
+# `pknca_error_be_units_mixed`).
+.be_endpoint_unit <- function(units, endpoint) {
+  if (is.null(units) || length(units) == 0L) {
+    return(NA_character_)
+  }
+  units <- as.character(units)
+  # A blank unit (as from an empty CSV cell) is a missing unit
+  units[!is.na(units) & !nzchar(trimws(units))] <- NA_character_
+  missing_mask <- is.na(units)
+  present_units <- sort(unique(units[!missing_mask]))
+  if (length(present_units) > 1L) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "Endpoint '%s' has mixed units (%s); all rows of an endpoint must",
+          "share one unit (convert units before bioequivalence assessment)."
+        ),
+        endpoint,
+        paste(encodeString(present_units, quote = "'"), collapse = ", ")
+      ),
+      class = "pknca_error_be_units_mixed"
+    )
+  }
+  if (length(present_units) == 1L && any(missing_mask)) {
+    n_missing <- sum(missing_mask)
+    rlang::abort(
+      sprintf(
+        paste(
+          "Endpoint '%s' has unit '%s', but %d row(s) lack a unit; all rows",
+          "of an endpoint must have the same unit."
+        ),
+        endpoint, present_units, n_missing
+      ),
+      class = c(
+        "pknca_error_be_units_partial_missing",
+        "pknca_error_be_units_mixed"
+      )
+    )
+  }
+  if (length(present_units) == 0L) NA_character_ else present_units
+}
+
+# Validate unit consistency across the analyzed rows of each requested endpoint
+# in `data` (carrying `PPTESTCD` and `.units`).
+.be_check_units <- function(data, endpoints) {
+  for (ep in endpoints) {
+    rows <- !is.na(data$PPTESTCD) & as.character(data$PPTESTCD) == ep
+    .be_endpoint_unit(data$.units[rows], ep)
+  }
+  invisible(data)
 }
 
 #' @export
@@ -2155,7 +2219,9 @@ print.be_dataset <- function(x, ...) {
 #'   `model`, (for lmer/anova/isc) `ref_var`/`test_var` within-formulation
 #'   ANOVA variances, and (for isc with repeated measures) `fda`, the FDA
 #'   mixed-model estimates.  The endpoint's measurement units are attached as a `units`
-#'   attribute (`NULL` when not provided).  An endpoint with fewer than two
+#'   attribute (`NULL` when not provided); an endpoint whose rows have more
+#'   than one unit, or a unit on some rows only, stops with
+#'   `pknca_error_be_units_mixed`.  An endpoint with fewer than two
 #'   subjects, or without values for both the reference and a test
 #'   formulation, stops with an error of class `pknca_error_be_not_estimable`
 #'   before any model is fit, as does a mixed model that `lme4::lmer()` cannot
@@ -2181,8 +2247,13 @@ be_fit_model_single <- function(ds_ep, model_type = c("lmer", "nlme", "anova", "
     )
   fit$model_type <- model_type
   # Units of the endpoint (from be_dataset); NULL when not provided.
-  units <- unique(ds_ep$.units)
-  structure(fit, class = "be_fit", units = if (length(units) == 1 && !is.na(units)) units else NULL)
+  ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
+  units <- .be_endpoint_unit(ds_ep$.units, ep_label)
+  structure(
+    fit,
+    class = "be_fit",
+    units = if (is.na(units)) NULL else units
+  )
 }
 
 # Within-formulation ANOVA variances for the reference and (single) test arm.
@@ -2847,7 +2918,7 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_, mo
 .be_warn_units_missing <- function() {
   rlang::warn(
     "Units were not found in the data; omitting the `units` column. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.",
-    class = "pknca_be_units_missing"
+    class = "pknca_warning_be_units_missing"
   )
 }
 
@@ -3424,8 +3495,12 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   (in the order requested) then by test formulation (reference-first), with
 #'   one row per endpoint and test formulation and the columns `endpoint`,
 #'   `test`, `n` (the number of subjects behind the ratio shown; see Details),
-#'   `design`, `units` (the endpoint's measurement units; the column
-#'   is omitted with a warning when units are not provided), the reference and
+#'   `design`, `units` (the endpoint's measurement units, which may differ
+#'   between endpoints but must be consistent within each endpoint:  mixed
+#'   units stop with `pknca_error_be_units_mixed` and partially missing units
+#'   stop with `pknca_error_be_units_partial_missing`; when units are not
+#'   provided or all `NA`, the column is omitted with a
+#'   `pknca_warning_be_units_missing` warning), the reference and
 #'   test geometric means with their 90% confidence intervals on the measurement
 #'   scale (`gm_reference`, `gm_reference_lower`, `gm_reference_upper`,
 #'   `gm_test`, `gm_test_lower`, `gm_test_upper`; for `model_type = "anova"`
@@ -3561,7 +3636,7 @@ print.summary_be_assess <- function(x, ...) {
 # Warning classes that be_compare() collapses across its per-regulator calls to
 # be_assess(), re-signaling each distinct warning once after the loop.
 .be_compare_collapsed_warnings <- c(
-  "pknca_be_units_missing",
+  "pknca_warning_be_units_missing",
   "pknca_warning_be_few_replicated_subjects"
 )
 
