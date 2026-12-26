@@ -25,8 +25,11 @@
 #'   0, and the `max(additional.times)` must be <= `tau`.
 #' @param check.blq Must the first concentration measurement be below the limit
 #'   of quantification?
-#' @param steady.state.tol The tolerance for assessing if steady-state has been
-#'   achieved (between 0 and 1, exclusive).
+#' @param steady.state.tol `r lifecycle::badge("deprecated")` The steady
+#'   state is computed exactly:  with `n.tau = Inf`, dosing intervals are added
+#'   until every time in one is after Tlast, and the rest of the accumulation is
+#'   then summed (a geometric series in \eqn{\exp(-\lambda_z \tau)} for
+#'   `auc.type = "AUCinf"`, and zero for `"AUClast"` and `"AUCall"`).
 #' @param ... Additional arguments passed to the `half.life` function if
 #'   required to compute `lambda.z`.
 #' @returns A data frame with columns named "conc" and "time".
@@ -105,7 +108,7 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
                                   check.blq=TRUE,
                                   method = NULL,
                                   auc.type = "AUCinf",
-                                  steady.state.tol=1e-3, ...) {
+                                  steady.state.tol = lifecycle::deprecated(), ...) {
   # Check the inputs
   # Concentration and time
   assert_conc_time(conc = conc, time = time)
@@ -186,15 +189,12 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
     }
     checkmate::assert_numeric(additional.times, lower = 0, upper = tau)
   }
-  # steady.state.tol
-  checkmate::assert_number(steady.state.tol, na.ok = FALSE)
-  if (steady.state.tol <= 0 || steady.state.tol >= 1)
-    rlang::abort(
-      "steady.state.tol must be between 0 and 1, exclusive.",
-      class = "pknca_error_superposition_steady_state_tol_range"
+  if (lifecycle::is_present(steady.state.tol)) {
+    lifecycle::deprecate_warn(
+      when = "0.13.0",
+      what = "superposition(steady.state.tol = )",
+      details = "The steady state is computed exactly, so the tolerance has no effect."
     )
-  if (steady.state.tol > 0.01) {
-    rlang::warn("steady.state.tol is usually <= 0.01", class = "pknca_warning_superposition_steady_state_tol_large")
   }
   # We get all or none of lambda.z, clast, and tlast
   has.lambda.z <- !missing(lambda.z)
@@ -259,63 +259,59 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
     ret$conc <- NA
   } else {
     # Do the math! (Finally)
-    current.tol <- steady.state.tol + 1
     tau.count <- 0
-    # Generous backstop so that a case that cannot reach steady-state errors
-    # instead of looping forever (normal convergence takes far fewer
-    # intervals; the default steady.state.tol needs at most ~1000 even for
-    # negligible accumulation decay).
-    max.tau.count <- 10000L
+    # Determine where the extrapolation tail starts: after tlast for AUCinf and
+    # AUClast, and at or after the first BLQ following tlast for AUCall.
+    if (identical(auc.type, "AUCall") && any(time > tlast)) {
+      tail.time <- min(time[time > tlast])
+      tail.strict <- FALSE
+    } else {
+      tail.time <- tlast
+      tail.strict <- TRUE
+    }
+    max.dose.time <- max(dose.times)
+    reached.steady.state <- FALSE
     # Stop either for reaching steady-state or for reaching the requested number of doses
-    while (tau.count < n.tau &
-           !is.na(current.tol) &
-           current.tol >= steady.state.tol) {
-      if (is.infinite(n.tau) && tau.count >= max.tau.count) {
-        stop(
-          "Superposition did not reach steady-state within ", max.tau.count,
-          " dosing intervals (steady.state.tol=", steady.state.tol,
-          ").  Check the lambda.z, tau, and steady.state.tol inputs, or use a finite n.tau."
-        )
-      }
-      prev.conc <- ret$conc
+    while (tau.count < n.tau && !reached.steady.state) {
+      inc.conc <- rep(0, nrow(ret))
       # Perform the dosing for a single dosing interval.
       for (i in seq_along(dose.times)) {
         tmp.time <- ret$time - dose.times[i] + (tau * tau.count)
         # For the first dosing interval, make sure that we do not
         # assign concentrations before the dose is given.
         mask.time <- tmp.time >= 0
-        # Update the current concentration (previous concentration +
-        # new concentration scaled by the relative dose)
-        ret$conc[mask.time] <-
-          (ret$conc[mask.time] +
-           dose.scaling[i]*
-           interp.extrap.conc(
-             conc = conc, time = time,
-             time.out=tmp.time[mask.time],
-             lambda.z=lambda.z, clast=clast,
-             options=options, check=FALSE,
-             method = method, auc.type = auc.type
-           )
+        # Accumulate the concentration increment from this dosing interval
+        inc.conc[mask.time] <-
+          inc.conc[mask.time] +
+          dose.scaling[i] *
+          interp.extrap.conc(
+            conc = conc, time = time,
+            time.out = tmp.time[mask.time],
+            lambda.z = lambda.z, clast = clast,
+            options = options, check = FALSE,
+            method = method, auc.type = auc.type
           )
       }
+      ret$conc <- ret$conc + inc.conc
       tau.count <- tau.count + 1
-      zero.conc <- ret$conc %in% 0
-      if (!any(zero.conc)) {
-        current.tol <- max(1-(prev.conc/ret$conc))
-      } else if ((tau*(tau.count - 1) - max(dose.times)) > tlast) {
-        # The dosing interval just added drew all of its concentrations from
-        # times after tlast, where extrapolation may be zero (e.g. with
-        # auc.type="AUClast").  A concentration that is still zero can
-        # therefore never become nonzero (a structural zero), so assess
-        # steady-state on the nonzero concentrations only.
-        current.tol <- max(1-(prev.conc[!zero.conc]/ret$conc[!zero.conc]))
+      min.time <- tau * (tau.count - 1) - max.dose.time
+      past.tail <- if (tail.strict) {
+        min.time > tail.time
       } else {
-        # A zero concentration may still become nonzero from a later dosing
-        # interval; prevent division by 0 and do not yet assess steady-state.
-        current.tol <- steady.state.tol + 1
+        min.time >= tail.time
+      }
+      if (is.infinite(n.tau) && past.tail) {
+        # Every later dosing interval is in the half-life extrapolation (or the
+        # zero after Tlast for AUClast and AUCall), so each one adds the last
+        # increment times r = exp(-lambda.z * tau).  The geometric sum of the
+        # rest is the increment times r / (1 - r) = 1 / expm1(lambda.z * tau).
+        if (identical(auc.type, "AUCinf")) {
+          ret$conc <- ret$conc + inc.conc / expm1(lambda.z * tau)
+        }
+        reached.steady.state <- TRUE
       }
     }
-    if (!is.na(current.tol) && current.tol < steady.state.tol && any(ret$conc %in% 0)) {
+    if (reached.steady.state && any(ret$conc %in% 0)) {
       warning(
         "Zero concentrations remain in the steady-state superposition profile.  ",
         "They come from concentrations extrapolated as zero after tlast (",

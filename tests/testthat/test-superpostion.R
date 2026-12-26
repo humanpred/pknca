@@ -307,43 +307,17 @@ test_that("superposition inputs", {
                              additional.times=c(0, 25)),
                regexp="Element 2 is not <= 24")
   
-  # steady.state.tol scalar
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=c(1, 2)),
-               regexp="Must have length 1")
-  # steady.state.tol numeric
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol="1"),
-               regexp="Must be of type 'number'")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol="1"),
-               regexp="Must be of type 'number'")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=factor("1")),
-               regexp="Must be of type 'number'")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=NA),
-               regexp="May not be NA")
-
-  # steady.state.tol range
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=0),
-               regexp="steady.state.tol must be between 0 and 1, exclusive.")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=1),
-               regexp="steady.state.tol must be between 0 and 1, exclusive.")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=-1),
-               regexp="steady.state.tol must be between 0 and 1, exclusive.")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             steady.state.tol=2),
-               regexp="steady.state.tol must be between 0 and 1, exclusive.")
-  suppressWarnings(
-    expect_warning(
-      superposition(conc=c(0, 2), time=c(0, 1), tau=24, steady.state.tol=0.1),
-      regexp="steady.state.tol is usually <= 0.01",
-      fixed=TRUE
-    )
+  # steady.state.tol has no effect
+  lifecycle::expect_deprecated(
+    v_tol <-
+      superposition(
+        conc = c(0, 2, 1), time = 0:2, tau = 24,
+        lambda.z = 0.1, clast.pred = 1, tlast = 2, steady.state.tol = 0.1
+      )
+  )
+  expect_equal(
+    v_tol,
+    superposition(conc = c(0, 2, 1), time = 0:2, tau = 24, lambda.z = 0.1, clast.pred = 1, tlast = 2)
   )
 
   # Combinations of lambda.z, clast.pred, tlast
@@ -425,27 +399,39 @@ test_that("superposition math", {
       dose.amount=1,
       additional.times=c(2.5, 3.5)
     )
-  expect_equal(v1,
-               data.frame(conc=c(
-                            4.6047e-06,
-                            0.5,
-                            1.5,
-                            2.5,
-                            3.5,
-                            4.5,
-                            5.5,
-                            5.4495,
-                            4.4495,
-                            3.4142,
-                            2.4142,
-                            1.7071,
-                            1.2071,
-                            0.85355,
-                            4.6047e-06),
-                          time=c(0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5,
-                            5, 5.5, 6, 6.5, 24)),
-               tolerance=0.001,
-               info="Dose scaling with matching input and output doses")
+  v1_trough <- 0.5 * 2^(-18) + 0.5 * 2^(-17.5)
+  expect_equal(
+    v1,
+    data.frame(
+      conc=c(
+        v1_trough,
+        0.5,
+        1.5,
+        2.5,
+        3.5,
+        4.5,
+        5.5,
+        5.44949,
+        4.44949,
+        3.414214,
+        2.414214,
+        1.707107,
+        1.207107,
+        0.8535534,
+        v1_trough
+      ),
+      time=c(0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 24)
+    ),
+    tolerance=1e-5,
+    info="Dose scaling with matching input and output doses"
+  )
+  # Check the small troughs separately so replacing them with zero fails.
+  expect_equal(
+    v1$conc[c(1, 15)],
+    rep(v1_trough, 2),
+    tolerance=1e-6,
+    info="Dose scaling troughs with matching input and output doses"
+  )
 
   v2 <-
     superposition(
@@ -454,27 +440,38 @@ test_that("superposition math", {
       dose.amount=c(0.5, 5),
       additional.times=c(2.5, 3.5)
     )
-  expect_equal(v2,
-               data.frame(conc=c(
-                            1.444e-05,
-                            0.25,
-                            3,
-                            5.75,
-                            8.5,
-                            11.25,
-                            14,
-                            16.22,
-                            13.25,
-                            10.71,
-                            7.571,
-                            5.354,
-                            3.786,
-                            2.677,
-                            1.444e-05),
-                          time=c(0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5,
-                            5, 5.5, 6, 6.5, 24)),
-               tolerance=0.001,
-               info="Dose scaling with different input and output doses")
+  v2_trough <- 0.5 * (0.5 * 2^(-18)) + 5 * (0.5 * 2^(-17.5))
+  expect_equal(
+    v2,
+    data.frame(
+      conc=c(
+        v2_trough,
+        0.2500102,
+        3.000007,
+        5.750005,
+        8.500004,
+        11.25000,
+        14.00000,
+        16.22475,
+        13.24745,
+        10.70711,
+        7.571068,
+        5.353554,
+        3.785534,
+        2.676777,
+        v2_trough
+      ),
+      time=c(0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 24)
+    ),
+    tolerance=1e-5,
+    info="Dose scaling with different input and output doses"
+  )
+  expect_equal(
+    v2$conc[c(1, 15)],
+    rep(v2_trough, 2),
+    tolerance=1e-6,
+    info="Dose scaling troughs with different input and output doses"
+  )
 
   expect_warning(v3 <- superposition(conc=c(0, 2, 3, 5, 6, 3, 1, 0),
                                      time=c(0, 0.5, 1, 1.5, 2, 8, 12, 24),
@@ -484,19 +481,28 @@ test_that("superposition math", {
                data.frame(conc=NA, time=c(0, 0.5, 1, 1.5, 2, 8, 12, 24)),
                info="Uncalculable lambda.z with extrapolation to steady-state gives NA conc")
 
-  expect_equal(
+  v4 <-
     superposition(
       conc=c(0, 2, 3, 5, 6, 3, 1, 0),
       time=c(0, 0.5, 1, 1.5, 2, 8, 12, 24),
       tau=24,
       lambda.z=1, clast.pred=1, tlast=12
-    ),
+    )
+  v4_trough <- exp(-12)
+  expect_equal(
+    v4,
     data.frame(
-      conc=c(6.144e-6, 2, 3, 5, 6, 3, 1, 6.144e-6),
+      conc=c(v4_trough, 2.000004, 3.000002, 5.000001, 6.000001, 3, 1, v4_trough),
       time=c(0, 0.5, 1, 1.5, 2, 8, 12, 24)
     ),
-    tolerance=0.001,
+    tolerance=1e-5,
     info="Uncalculable lambda.z with extrapolation to steady-state with lambda.z given, gives conc values"
+  )
+  expect_equal(
+    v4$conc[c(1, 8)],
+    rep(v4_trough, 2),
+    tolerance=1e-6,
+    info="Troughs with lambda.z given are verified directly"
   )
 })
 
@@ -725,19 +731,19 @@ test_that("superposition reaches steady-state despite structural zero concentrat
   )
   expect_identical(v_ss, v_1)
 
-  # The default auc.type="AUCinf" on the same subject is unaffected by the fix:
-  # all concentrations become positive and steady-state is reached silently
-  # (values are pinned from before the fix).
+  # With auc.type="AUCinf" on the same subject, all concentrations become
+  # positive and the exact steady state is reached silently; it is periodic,
+  # so the concentrations at 0 and tau are equal.
   expect_silent(
     v_aucinf <- superposition(conc=d_theoph_6$conc, time=d_theoph_6$Time, tau=24)
   )
   expect_equal(
     v_aucinf,
     data.frame(
-      conc=c(1.03361737415698, 2.29940375348928, 4.06230162309106,
-             7.37435349523853, 7.18488330467035, 6.28550707796221,
-             5.60636744789876, 4.57905606419521, 3.92005369868033,
-             3.13726988893256, 1.04734393070531, 1.03364150451656),
+      conc=c(1.0336448446649362, 2.299430580470458, 4.0623277297773663,
+             7.3743783276047132, 7.1849062907233074, 6.2855271571169498,
+             5.606385157984465, 4.5790709222601427, 3.9200659255537391,
+             3.1372793841147915, 1.047347315132227, 1.0336448446649362),
       time=c(0, 0.27, 0.58, 1.15, 2.03, 3.57, 5, 7, 9.22, 12.1, 23.85, 24)
     )
   )
@@ -775,19 +781,16 @@ test_that("superposition reaches steady-state despite structural zero concentrat
   expect_true(all(is.finite(v_obj$conc)))
 })
 
-test_that("superposition errors instead of hanging when steady-state cannot be reached", {
-  # A negligible lambda.z makes each added dosing interval contribute ~clast,
-  # so the relative change shrinks only like 1/n.tau and steady.state.tol=1e-8
-  # cannot be reached within the iteration cap.
-  expect_error(
+test_that("superposition sums the steady-state tail exactly for a negligible lambda.z", {
+  # Each dose adds 1 at one interval, 0.5 at two, and 0.5 * r^(k - 2) after,
+  # with r = exp(-1e-8), so the steady state is 1 + 0.5 / (1 - r)
+  res <-
     superposition(
-      conc=c(0, 1, 0.5), time=0:2, tau=1,
-      lambda.z=1e-8, clast.pred=0.5, tlast=2,
-      steady.state.tol=1e-8
-    ),
-    regexp="Superposition did not reach steady-state within 10000 dosing intervals",
-    fixed=TRUE
-  )
+      conc = c(0, 1, 0.5), time = 0:2, tau = 1,
+      lambda.z = 1e-8, clast.pred = 0.5, tlast = 2
+    )
+  expect_equal(res$conc[res$time == 0], 1 + 0.5 / -expm1(-1e-8), tolerance = 1e-10)
+  expect_equal(res$conc[res$time == 1], 1 + 0.5 / -expm1(-1e-8), tolerance = 1e-10)
 })
 
 test_that("superposition warns about structural zeros for a single profile (issue 580)", {
@@ -859,8 +862,8 @@ test_that("superposition drops missing concentrations before calculating (#308)"
   )
   expect_equal(
     superposition(conc = conc, time = time, tau = 12)$conc[1],
-    166.6999215,
-    tolerance = 1e-6
+    166.9380116,
+    tolerance = 1e-9
   )
   # An NA among otherwise-zero concentrations reached `all(conc == 0)` as NA
   expect_equal(
@@ -937,3 +940,128 @@ test_that("superposition errors on all-NA or empty concentrations and keeps all-
     data.frame(conc = c(0, 0), time = c(0, 24))
   )
 })
+
+test_that("superposition gives the exact steady state for long half-lives", {
+  tau <- 24
+  tt <- c(0, 1, 6, 12, 24)
+  for (thalf in c(100, 500, 1200)) {
+    k <- log(2) / thalf
+    cc <- c(0, exp(-k * tt[-1]))
+    analytic_tau <- exp(-k * tau) / (1 - exp(-k * tau))
+    res <-
+      superposition(
+        conc = cc, time = tt, tau = tau, n.tau = Inf,
+        lambda.z = k, clast.pred = exp(-k * 24), tlast = 24,
+        method = "linear"
+      )
+    expect_equal(res$conc[res$time == tau], analytic_tau, tolerance = 1e-10, info = thalf)
+    expect_equal(res$conc[res$time == 0], analytic_tau, tolerance = 1e-10, info = thalf)
+  }
+  # Also verify when lambda.z is estimated automatically rather than supplied
+  k_100 <- log(2) / 100
+  cc_100 <- c(0, exp(-k_100 * tt[-1]))
+  analytic_100 <- exp(-k_100 * tau) / (1 - exp(-k_100 * tau))
+  res_auto <-
+    superposition(
+      conc = cc_100, time = tt, tau = tau, n.tau = Inf, method = "linear"
+    )
+  expect_equal(res_auto$conc[res_auto$time == tau], analytic_100, tolerance = 1e-10)
+})
+
+# Counts the calls to interp.extrap.conc(), one per dose per dosing interval
+superposition_interp_calls <- new.env(parent = emptyenv())
+superposition_interp_original <- interp.extrap.conc
+superposition_interp_counting <- function(...) {
+  superposition_interp_calls$n <- superposition_interp_calls$n + 1L
+  superposition_interp_original(...)
+}
+
+test_that("superposition with a short half-life stops at the first interval in the tail", {
+  tau <- 24
+  thalf <- 2
+  k <- log(2) / thalf
+  tt <- c(0, 1, 6, 12, 24)
+  cc <- c(0, exp(-k * tt[-1]))
+  analytic_tau <- exp(-k * tau) / (1 - exp(-k * tau))
+
+  superposition_interp_calls$n <- 0L
+  local_mocked_bindings(interp.extrap.conc = superposition_interp_counting)
+
+  res <-
+    superposition(
+      conc = cc, time = tt, tau = tau, n.tau = Inf,
+      lambda.z = k, clast.pred = exp(-k * 24), tlast = 24,
+      method = "linear"
+    )
+  # The third interval (times 48 to 72 after the dose) is the first entirely
+  # after Tlast (24)
+  expect_equal(superposition_interp_calls$n, 3L)
+  expect_equal(res$conc[res$time == tau], analytic_tau, tolerance = 1e-10)
+})
+
+test_that("superposition covers delayed peaks, AUCall triangles, finite n.tau, and degenerate inputs", {
+  # Delayed peak after tau with fast terminal decay is not skipped before tlast
+  res_delay <-
+    superposition(
+      conc = c(0, 0.1, 0.2, 10, 1, 0.01),
+      time = c(0, 2, 4, 6, 8, 10),
+      tau = 2, n.tau = Inf,
+      lambda.z = log(1000) / 2, clast.pred = 0.01, tlast = 10
+    )
+  expected_delay <- 0.1 + 0.2 + 10 + 1 + 0.01 / (1 - 0.001)
+  expect_equal(res_delay$conc[res_delay$time == 0], expected_delay, tolerance = 1e-10)
+  expect_equal(res_delay$conc[res_delay$time == 2], expected_delay, tolerance = 1e-10)
+
+  # AUCall with a post-tlast BLQ spans multiple dosing intervals across the
+  # linear triangle from t=4 (conc=1) to t=11 (conc=0).
+  res_aucall <-
+    superposition(
+      conc = c(0, 8, 4, 2, 1, 0),
+      time = c(0, 1, 2, 3, 4, 11),
+      tau = 2, n.tau = Inf, auc.type = "AUCall"
+    )
+  expect_equal(
+    res_aucall,
+    data.frame(conc = c(44 / 7, 82 / 7, 44 / 7), time = c(0, 1, 2)),
+    tolerance = 1e-12
+  )
+
+  # Finite n.tau within observed data (lambda.z is NA) runs all n.tau intervals
+  res_finite <-
+    superposition(
+      conc = c(0, 1, 2, 1, 0.5, 0.25, 0.125),
+      time = 0:6, tau = 2, n.tau = 3
+    )
+  expect_equal(
+    res_finite,
+    data.frame(conc = c(2.5, 2.25, 2.625), time = c(0, 1, 2))
+  )
+
+  # Single positive observation with check.blq = FALSE converges to closed form
+  k_single <- log(2) / 100
+  res_single <-
+    superposition(
+      conc = 10, time = 0, tau = 24, n.tau = Inf,
+      check.blq = FALSE,
+      lambda.z = k_single, clast.pred = 10, tlast = 0
+    )
+  expect_equal(
+    res_single$conc,
+    c(10 / (1 - exp(-k_single * 24)), 10 * exp(-k_single * 24) / (1 - exp(-k_single * 24))),
+    tolerance = 1e-10
+  )
+})
+
+test_that("superposition reaches steady state for a half-life far longer than tau", {
+  # Thousands of dosing intervals would be needed to add the accumulation one
+  # at a time; the tail is summed instead
+  k <- log(2) / 15000
+  tt <- c(0, 1, 6, 12)
+  res <-
+    superposition(
+      conc = c(0, exp(-k * tt[-1])), time = tt, tau = 12,
+      lambda.z = k, clast.pred = exp(-k * 12), tlast = 12, method = "linear"
+    )
+  expect_equal(res$conc[res$time == 12], exp(-k * 12) / -expm1(-k * 12), tolerance = 1e-10)
+})
+
