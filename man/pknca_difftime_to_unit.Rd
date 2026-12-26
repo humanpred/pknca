@@ -28,9 +28,10 @@ date-times and \code{difftime} durations into numbers in \code{\link[=pk.nca]{pk
 Base-R \code{difftime} units (\code{"secs"}, \code{"mins"}, \code{"hours"}, \code{"days"}, \code{"weeks"})
 and their common spellings (\code{"sec"}, \code{"s"}, \code{"min"}, \code{"minute"},
 \code{"minutes"}, \code{"hr"}, \code{"h"}, \code{"hour"}, \code{"day"}, \code{"wk"}, \code{"week"}) work
-without the \code{units} package installed via \code{as.numeric(x, units = ...)}.
-When the \code{units} package is installed, any time unit it recognizes (such as
-\code{"ms"} or \code{"year"}) is also accepted.
+without the \code{units} package (version 1.1-0 or later) installed via
+\code{as.numeric(x, units = ...)}.  When the \code{units} package (version 1.1-0 or
+later) is installed, any time unit it recognizes (such as \code{"ms"} or
+\code{"year"}) is also accepted.
 
 To convert a number that is not a \code{difftime}, say its unit first with
 \code{\link[base:as.difftime]{base::as.difftime()}}.
@@ -40,9 +41,9 @@ To convert a number that is not a \code{difftime}, say its unit first with
 An \code{x} that is not a \code{difftime} stops with the class
 \code{pknca_error_difftime_not_difftime}, because a plain number has no unit to
 convert from.  A \code{unit} that is not a single string, is not in the accepted
-spellings when the \code{units} package is absent, or is not a time unit the
-\code{units} package can convert hours to, stops with the class
-\code{pknca_error_difftime_unit}.
+spellings when the \code{units} package (version 1.1-0 or later) is not
+installed, or is not a time unit the \code{units} package can convert hours to,
+stops with the class \code{pknca_error_difftime_unit}.
 }
 
 \examples{
@@ -53,7 +54,7 @@ pknca_difftime_to_unit(as.difftime(36, units = "hours"), unit = "day")
 start <- as.POSIXct("2026-10-05 08:00:00", tz = "UTC")
 end <- as.POSIXct("2026-10-05 20:30:00", tz = "UTC")
 pknca_difftime_to_unit(difftime(end, start), unit = "min")
-\dontshow{if (requireNamespace("units", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+\dontshow{if (requireNamespace("units", quietly = TRUE) && utils::packageVersion("units") >= "1.1-0") withAutoprint(\{ # examplesIf}
 # Other time units need the units package
 pknca_difftime_to_unit(as.difftime(1.5, units = "secs"), unit = "ms")
 \dontshow{\}) # examplesIf}

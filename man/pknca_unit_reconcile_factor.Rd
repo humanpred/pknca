@@ -13,7 +13,7 @@ pknca_unit_reconcile_factor(from, to)
 \value{
 The number that a value in \code{from} units is multiplied by to express
 it in \code{to} units, or \code{NA_real_} when the two are not convertible or the
-\code{units} package is not installed.
+\code{units} package (version 1.1-0 or later) is not installed.
 }
 \description{
 The conversions of \code{\link[=pknca_units_table]{pknca_units_table()}} are requested by the user and so
