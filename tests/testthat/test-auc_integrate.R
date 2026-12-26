@@ -525,3 +525,57 @@ test_that("choose_interval_method matches rules documented in vignette v23", {
     c("linear", "linear", "linear", "log", "zero")
   )
 })
+
+test_that("choose_interval_method uses linear for any step with a non-positive endpoint", {
+  # Steps touching a negative concentration are linear for both log methods;
+  # steps with both endpoints > 0 follow each method's log rule.
+  for (method in c("lin up/log down", "lin-log")) {
+    expect_equal(
+      choose_interval_method(
+        conc = c(0, 10, -2, 4, 2),
+        time = c(0, 1, 2, 4, 8),
+        method = method, auc.type = "AUClast", options = list()
+      ),
+      c("linear", "linear", "linear", "log", "zero"),
+      info = method
+    )
+    expect_equal(
+      choose_interval_method(
+        conc = c(-1, -3),
+        time = c(0, 1),
+        method = method, auc.type = "AUClast", options = list()
+      ),
+      c("linear", "zero"),
+      info = paste(method, "all negative")
+    )
+    expect_equal(
+      choose_interval_method(
+        conc = c(0, 0, -2, 0),
+        time = 0:3,
+        method = method, auc.type = "AUCall", options = list()
+      ),
+      c("zero", "linear", "linear", "zero"),
+      info = paste(method, "zero and negative AUCall")
+    )
+    expect_equal(
+      choose_interval_method(
+        conc = c(0, 0, -2, 0),
+        time = 0:3,
+        method = method, auc.type = "AUClast", options = list()
+      ),
+      c("zero", "linear", "zero", "zero"),
+      info = paste(method, "zero and negative AUClast")
+    )
+  }
+
+  # lin-log after tmax: negative lower or upper endpoint is linear, positive
+  # declining or rising steps remain log.
+  expect_equal(
+    choose_interval_method(
+      conc = c(0, 10, 6, -2, 4, 6),
+      time = c(0, 1, 2, 3, 4, 6),
+      method = "lin-log", auc.type = "AUClast", options = list()
+    ),
+    c("linear", "log", "linear", "linear", "log", "zero")
+  )
+})

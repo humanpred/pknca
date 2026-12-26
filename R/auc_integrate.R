@@ -5,9 +5,9 @@ aucintegrate_linear <- function(conc.1, conc.2, time.1, time.2) {
 }
 
 aucintegrate_log <- function(conc.1, conc.2, time.1, time.2) {
-  # conc.1 != conc.2 is guaranteed by choose_interval_method(), which only
-  # assigns "log" to intervals where concentrations are strictly declining and
-  # neither endpoint is zero.
+  # conc.1 > 0, conc.2 > 0, and conc.1 != conc.2 are guaranteed by
+  # choose_interval_method(), which assigns "log" only when both endpoints are
+  # strictly positive and distinct.
   (time.2-time.1) * (conc.2-conc.1)/log(conc.2/conc.1)
 }
 
@@ -42,6 +42,8 @@ aucaboveintegrate_log <- function(conc.1, conc.2, time.1, time.2, conc_above) {
   ret <- aucaboveintegrate_linear(conc.1, conc.2, time.1, time.2, conc_above)
   conc_high <- pmax(conc.1, conc.2)
   conc_low <- pmin(conc.1, conc.2)
+  # Guard direct calls as well as steps where both endpoints are at or below
+  # conc_above (which have zero area above conc_above).
   mask_log <- conc_low > 0 & conc_high > conc_low & conc_high > conc_above
   conc_high <- conc_high[mask_log]
   conc_low <- conc_low[mask_log]
@@ -57,9 +59,9 @@ aumcintegrate_linear <- function(conc.1, conc.2, time.1, time.2) {
 }
 
 aumcintegrate_log <- function(conc.1, conc.2, time.1, time.2) {
-  # conc.1 != conc.2 is guaranteed by choose_interval_method(), which only
-  # assigns "log" to intervals where concentrations are strictly declining and
-  # neither endpoint is zero.
+  # conc.1 > 0, conc.2 > 0, and conc.1 != conc.2 are guaranteed by
+  # choose_interval_method(), which assigns "log" only when both endpoints are
+  # strictly positive and distinct.
   ((time.2-time.1) * (conc.2*time.2-conc.1*time.1) / log(conc.2/conc.1)-
      (time.2-time.1)^2 * (conc.2-conc.1) / (log(conc.2/conc.1)^2))
 }
@@ -87,9 +89,9 @@ interpolate_conc_linear <- function(conc_1, conc_2, time_1, time_2, time_out) {
 
 #' @rdname interp_extrap_conc_method
 interpolate_conc_log <- function(conc_1, conc_2, time_1, time_2, time_out) {
-  # conc_1 > 0 and conc_2 > 0 are guaranteed by choose_interval_method(),
-  # which assigns "zero" or "linear" to any interval where either endpoint
-  # is zero, so log() will never receive a zero or negative value here.
+  # conc_1 > 0, conc_2 > 0, and conc_1 != conc_2 are guaranteed by
+  # choose_interval_method(), which assigns "log" only when both endpoints are
+  # strictly positive and distinct.
   exp(
     log(conc_1)+
       (time_out-time_1)/(time_2-time_1)*(log(conc_2)-log(conc_1))
@@ -168,10 +170,12 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options,
     )
   }
 
+  # Log integration and log interpolation require both endpoints > 0.
+  mask_positive <- conc[idx_1] > 0 & conc[idx_2] > 0
   if (method == "linear") {
     ret[seq_len(idx_tlast - 1)] <- "linear"
   } else if (method == "lin up/log down") {
-    mask_down <- conc[idx_2] < conc[idx_1] & conc[idx_2] != 0
+    mask_down <- mask_positive & conc[idx_2] < conc[idx_1]
     mask_up <- !(mask_down | mask_zero)
     ret[c(mask_down, FALSE)] <- "log"
     ret[c(mask_up, FALSE)] <- "linear"
@@ -187,11 +191,10 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options,
     }
     mask_pre_tmax <- time[idx_2] <= tmax
     mask_post_tmax <- !mask_pre_tmax
-    mask_zero_start_end <- conc[idx_1] %in% 0 | conc[idx_2] %in% 0
     # The log trapezoid is 0/0 for equal concentrations; its limit is linear.
     mask_equal <- conc[idx_1] == conc[idx_2]
-    mask_linear <- mask_pre_tmax | mask_zero_start_end | mask_equal
-    mask_log <- mask_post_tmax & !mask_zero_start_end & !mask_equal
+    mask_log <- mask_positive & mask_post_tmax & !mask_equal
+    mask_linear <- !(mask_log | mask_zero)
     ret[c(mask_linear, FALSE)] <- "linear"
     ret[c(mask_log, FALSE)] <- "log"
   } else {
@@ -300,8 +303,11 @@ choose_interval_method_profile <- function(conc, time, tlast, method, auc.type,
 #' @inheritParams pk.calc.auxc
 #' @param clast The last concentration above the limit of quantification
 #' @param interval_method The method for integrating each interval of `conc`
+#' @param fun_args Named list of extra arguments passed to `fun_linear` and
+#'   `fun_log`
 #' @keywords Internal
-auc_integrate <- function(conc, time, clast, tlast, lambda.z, interval_method, fun_linear, fun_log, fun_inf) {
+auc_integrate <- function(conc, time, clast, tlast, lambda.z, interval_method,
+                          fun_linear, fun_log, fun_inf, fun_args = list()) {
   assert_lambdaz(lambda.z = lambda.z)
   interval_method_within <- interval_method[-length(interval_method)]
   interval_method_extrap <- interval_method[length(interval_method)]
@@ -311,10 +317,26 @@ auc_integrate <- function(conc, time, clast, tlast, lambda.z, interval_method, f
 
   ret <-
     c(
-      fun_linear(conc[idx_1_linear], conc[idx_1_linear + 1],
-                 time[idx_1_linear], time[idx_1_linear + 1]),
-      fun_log(conc[idx_1_log], conc[idx_1_log + 1],
-              time[idx_1_log], time[idx_1_log + 1])
+      do.call(
+        fun_linear,
+        c(
+          list(
+            conc[idx_1_linear], conc[idx_1_linear + 1],
+            time[idx_1_linear], time[idx_1_linear + 1]
+          ),
+          fun_args
+        )
+      ),
+      do.call(
+        fun_log,
+        c(
+          list(
+            conc[idx_1_log], conc[idx_1_log + 1],
+            time[idx_1_log], time[idx_1_log + 1]
+          ),
+          fun_args
+        )
+      )
     )
 
   if (interval_method_extrap %in% "extrap_log") {

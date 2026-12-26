@@ -119,6 +119,10 @@ purposes when analyzing PK in drug development.
 Extrapolation after Tlast uses \code{lambda.z} with Clast,obs (\code{.inf.obs}) or
 Clast,pred (\code{.inf.pred}).
 
+For \code{"lin up/log down"} and \code{"lin-log"}, logarithmic trapezoidal integration
+is used only when both endpoints of a step are strictly positive and
+distinct; otherwise linear integration is used.
+
 If all conc input are zero, then the AU(M)C is zero.
 
 You probably do not want to call \code{pk.calc.auxc()}.  Usually, you will call

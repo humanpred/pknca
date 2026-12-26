@@ -383,8 +383,18 @@ pk.calc.auxcint <- function(conc, time,
   if (is.finite(interval[2])) {
     interval_method[length(interval_method)] <- "zero"
   }
-  if (lambda_z_used && length(extrap_times) > 0) {
-    interval_method[which(time_interp %in% extrap_times) - 1] <- "log"
+  if (lambda_z_used && length(extrap_times) > 0 && length(conc_interp) > 1L) {
+    # Extrapolated segments after tlast follow exponential decay, so integrate
+    # them logarithmically whenever choose_interval_method() allows a log step.
+    extrap_method <-
+      choose_interval_method(
+        conc = conc_interp, time = time_interp, tlast = tlast_integrate,
+        method = "lin-log", auc.type = auc_type_calc, options = options,
+        tmax = -Inf
+      )
+    idx_extrap <- which(time_interp %in% extrap_times) - 1L
+    idx_extrap <- idx_extrap[idx_extrap >= 1L]
+    interval_method[idx_extrap] <- extrap_method[idx_extrap]
   }
   # An interval to infinity that starts after Tlast integrates no measured
   # concentration:  its tail starts from the concentration extrapolated to the
