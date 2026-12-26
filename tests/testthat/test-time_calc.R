@@ -800,7 +800,7 @@ test_that("time_calc() agrees with pknca_difftime_to_unit() from datetime.R", {
     )
   }
 
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   unit_pairs <- c(
     secs = "sec", mins = "min", hours = "hr", days = "day", weeks = "week"
   )
@@ -896,7 +896,7 @@ test_that("time_calc() on POSIXct agrees with base difftime()", {
 })
 
 test_that("time_calc() with the units package matches single-division secs conversion", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
 
   e_utc <- as.POSIXct(
     c(
