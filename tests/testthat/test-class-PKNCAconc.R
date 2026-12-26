@@ -935,3 +935,57 @@ test_that("PKNCAconc() refuses grouping columns named for linkage columns", {
     c("site_ref", "subject")
   )
 })
+
+test_that("setDuration.PKNCAconc keeps an existing duration column and validates it", {
+  d_conc <- data.frame(
+    subject = 1,
+    time = 0:3,
+    conc = c(0, 5, 3, 1),
+    duration = c(1, 2, 3, 4)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  expect_null(o_conc$columns$duration)
+  expect_message(
+    o_dur <- setDuration(o_conc),
+    class = "pknca_message_foundcolumn_duration"
+  )
+  expect_equal(o_dur$data$duration, c(1, 2, 3, 4))
+  expect_equal(o_dur$columns$duration, "duration")
+
+  # An explicit value replaces the existing duration column
+  expect_no_message(o_replaced <- setDuration(o_conc, duration = 5))
+  expect_equal(o_replaced$data$duration, c(5, 5, 5, 5))
+
+  # Without a duration column, default 0 is written with the assumption message
+  d_plain <- data.frame(subject = 1, time = 0:3, conc = c(0, 5, 3, 1))
+  o_plain <- PKNCAconc(d_plain, conc ~ time | subject)
+  expect_message(
+    o_plain_dur <- setDuration(o_plain),
+    regexp = "Assuming point rather than interval concentration measurement",
+    class = "pknca_message_used_default_value"
+  )
+  expect_equal(o_plain_dur$data$duration, c(0, 0, 0, 0))
+  expect_equal(o_plain_dur$columns$duration, "duration")
+
+  # Single-row concentration data keeps its existing duration
+  d_single <- data.frame(subject = 1, time = 0, conc = 5, duration = 1.5)
+  o_single <- PKNCAconc(d_single, conc ~ time | subject)
+  expect_message(
+    o_single_dur <- setDuration(o_single),
+    class = "pknca_message_foundcolumn_duration"
+  )
+  expect_equal(o_single_dur$data$duration, 1.5)
+
+  # Invalid existing duration columns fail validation
+  for (bad_dur in list(Inf, -1, NA_real_, "two")) {
+    d_bad <- data.frame(subject = 1, time = 0, conc = 5, duration = bad_dur)
+    o_bad <- PKNCAconc(d_bad, conc ~ time | subject)
+    expect_message(
+      expect_error(
+        setDuration(o_bad),
+        class = "pknca_error_conc_invalid_duration"
+      ),
+      class = "pknca_message_foundcolumn_duration"
+    )
+  }
+})

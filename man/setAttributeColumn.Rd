@@ -22,7 +22,8 @@ setAttributeColumn(
 \item{attr_name}{The attribute name to set}
 
 \item{col_or_value}{If this exists as a column in the data, it is used as the
-\code{col_name}.  If not, this becomes the \code{default_value}.}
+\code{col_name}.  If not, it is written to the column named \code{attr_name}
+(replacing any existing column of that name).}
 
 \item{col_name}{The name of the column within the dataset to use (if missing,
 uses \code{attr_name})}
