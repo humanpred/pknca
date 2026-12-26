@@ -336,15 +336,9 @@ CONDITION_CLASS_PREFIXES <- c(
 # number of sites allowed per key.  The gate fails if the scanned count is
 # higher (new bare call) or lower (stale entry or count).
 BARE_CONDITION_ALLOWLIST <- data.frame(
-  key = c(
-    "R/superposition.R::superposition.numeric::warning",
-    "R/bioequivalence.R::.be_abort_lmer_failed::stop"
-  ),
-  count = c(1L, 1L),
-  reason = c(
-    "unclassed steady-state zero-concentration warning (01-auc:G25, 10-literature:G19)",
-    "re-signals an already-classed pknca_error_* condition object"
-  ),
+  key = character(0),
+  count = integer(0),
+  reason = character(0),
   stringsAsFactors = FALSE
 )
 
@@ -355,12 +349,14 @@ BARE_CONDITION_ALLOWLIST <- data.frame(
 CONDITION_REEMITTER_ALLOWLIST <- data.frame(
   key = c(
     "R/choose.intervals.R::pknca_emit_regimen_warnings::inform",
-    "R/choose.intervals.R::pknca_emit_regimen_warnings::warn"
+    "R/choose.intervals.R::pknca_emit_regimen_warnings::warn",
+    "R/pk.calc.all.R::pk_nca_unwrap_pmap_error::abort"
   ),
-  count = c(1L, 1L),
+  count = c(1L, 1L, 1L),
   reason = c(
     "re-emits pknca_message_* conditions collected by pknca_collect_regimen_warnings()",
-    "re-emits pknca_warning_* conditions collected by pknca_collect_regimen_warnings()"
+    "re-emits pknca_warning_* conditions collected by pknca_collect_regimen_warnings()",
+    "re-emits diagnosed pknca_error_* classes filtered from purrr::pmap() parent errors"
   ),
   stringsAsFactors = FALSE
 )

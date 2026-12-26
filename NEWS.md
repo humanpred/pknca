@@ -2299,6 +2299,49 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* Remaining unclassed errors, warnings, and messages now signal classed
+  `pknca_*` conditions, and diagnosed `pknca_error_*` errors from `pk.nca()`
+  (including under `debug = TRUE` and before the interval calculation) keep
+  their PKNCA class directly rather than being wrapped in `purrr_error_indexed`
+  (which is kept as the parent error); their message now starts with the
+  failing group (and, for interval errors, the interval) description:
+  - `assert_conc()`, `assert_time()`, `assert_conc_time()`,
+    `assert_intervaltime_single()`, `assert_numeric_between()`,
+    `assert_param_name()`, `assert_unit_col()`, and `assert_unit_value()`
+    signal `pknca_error_conc_not_finite`, `pknca_error_conc_invalid`,
+    `pknca_error_time_invalid`, `pknca_error_conc_time_length`,
+    `pknca_error_interval_invalid`, `pknca_error_interval_infinite_start`,
+    `pknca_error_interval_start_invalid`, `pknca_error_interval_end_invalid`,
+    `pknca_error_numeric_between`, `pknca_error_invalid_param_name`, and
+    `pknca_error_invalid_unit`.
+  - `pk.calc.erint()` now errors for a vector `start` as well as `end`,
+    validating scalar `start` and `end` with
+    `pknca_error_interval_start_invalid` and
+    `pknca_error_interval_end_invalid`.
+  - `superposition()` signals `pknca_warning_superposition_zero_conc` when
+    zero concentrations remain at steady state and classed
+    `pknca_error_superposition_*_invalid` errors for invalid `n.tau`,
+    `clast.pred`, `tlast`, `auc.type`, and `additional.times`.
+  - `update.PKNCAresults()` signals `pknca_message_update_no_changes` when no
+    group's data changed and `pknca_error_update_results_not_df` for
+    non-data-frame inputs in `combine_updated_results()`.
+  - `sparse_bootstrap()`, `be_dataset()` on sparse bootstraps, and the
+    internal data preparation helpers signal `pknca_error_not_concdata`,
+    `pknca_error_not_dosedata`, `pknca_error_bootstrap_*_invalid`,
+    `pknca_error_be_reference_col_invalid`, `pknca_error_be_endpoints_invalid`,
+    and `pknca_error_standardize_*_invalid`.
+  - `PKNCA.choose.option()` now validates `options` as a named list or `NULL`
+    with `pknca_error_invalid_option_list` instead of silently falling through
+    to the global option, and `min.hl.points` and `max.hl.points` now reject
+    non-numeric values (`pknca_error_invalid_option_min_hl_points`,
+    `pknca_error_invalid_option_max_hl_points`).  `PKNCA_options_defaults()`,
+    `validate_pknca_options()`, and `PKNCA.set.summary()` signal
+    `pknca_error_unknown_options`, `pknca_error_invalid_option_check`,
+    `pknca_error_options_flag_invalid`,
+    `pknca_error_summary_description_invalid`,
+    `pknca_error_summary_point_invalid`, `pknca_error_summary_spread_invalid`,
+    and `pknca_error_summary_spread_for_invalid`.
+
 * In `pk.nca()`, `aucivpbext.*` parameters (calculated by
   `pk.calc.auciv_pbext()`) no longer treat an imputed concentration at the
   interval start (such as from `start_predose_conc0`, `start_conc0`,

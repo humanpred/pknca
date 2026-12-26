@@ -227,7 +227,9 @@ test_that("update() without changes in any group keeps the results as-is (issue 
   o_data_new <- PKNCAdata(PKNCAconc(d_conc_new, conc~Time|Subject), o_dose, intervals = manual_int)
   expect_message(
     o_nca_update <- update(o_nca, data = o_data_new),
-    regexp = "No changes detected within any group"
+    regexp = "No changes detected within any group; keeping existing results",
+    fixed = TRUE,
+    class = "pknca_message_update_no_changes"
   )
   expect_identical(o_nca_update$result, o_nca$result)
   expect_identical(o_nca_update$data$conc$data, o_data_new$conc$data)
@@ -1304,4 +1306,19 @@ test_that("update() preserves global keep_interval_cols on incremental update", 
   expect_equal(df_upd$Subject, c(1, 1, 2, 2))
   expect_identical(df_upd$visit, c("Day1", "Day2", "Day1", "Day2"))
   expect_equal(df_upd$PPORRES, c(30, 30, 20, 20))
+})
+
+test_that("combine_updated_results() signals classed errors for non-data-frame inputs", {
+  df_ok <- data.frame(Subject = 1L, start = 0, end = 4, PPTESTCD = "cmax", PPORRES = 10)
+  bad_inputs <- list(NULL, "bad", list(), 1L)
+  for (bad in bad_inputs) {
+    expect_error(
+      PKNCA:::combine_updated_results(bad, df_ok),
+      class = "pknca_error_update_results_not_df"
+    )
+    expect_error(
+      PKNCA:::combine_updated_results(df_ok, bad),
+      class = "pknca_error_update_results_not_df"
+    )
+  }
 })

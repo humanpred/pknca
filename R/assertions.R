@@ -16,14 +16,63 @@ assert_intervaltime_single <- function(interval = NULL, start = NULL, end = NULL
     rlang::abort("Both `start` and `end` or neither must be given", class = "pknca_error_partial_interval")
   }
   if (!is.null(interval)) {
-    checkmate::assert_numeric(x = interval, sorted = TRUE, unique = TRUE, any.missing = FALSE, len = 2)
-    checkmate::assert_number(x = interval[1], na.ok = FALSE, finite = TRUE)
+    abort_check(
+      checkmate::check_numeric(
+        x = interval,
+        sorted = TRUE,
+        unique = TRUE,
+        any.missing = FALSE,
+        len = 2
+      ),
+      .var.name = "interval",
+      class = "pknca_error_interval_invalid"
+    )
+    abort_check(
+      checkmate::check_number(x = interval[1], na.ok = FALSE, finite = TRUE),
+      .var.name = "interval[1]",
+      class = c(
+        "pknca_error_interval_infinite_start",
+        "pknca_error_interval_invalid"
+      )
+    )
   }
 
   if (!is.null(start)) {
     # Check start and end
-    checkmate::assert_number(start, na.ok = FALSE, finite = TRUE, null.ok = FALSE)
-    checkmate::assert_number(end, na.ok = FALSE, finite = FALSE, lower = start, null.ok = FALSE)
+    abort_check(
+      checkmate::check_number(
+        start,
+        na.ok = FALSE,
+        finite = FALSE,
+        null.ok = FALSE
+      ),
+      .var.name = "start",
+      class = "pknca_error_interval_start_invalid"
+    )
+    abort_check(
+      checkmate::check_number(
+        start,
+        na.ok = FALSE,
+        finite = TRUE,
+        null.ok = FALSE
+      ),
+      .var.name = "start",
+      class = c(
+        "pknca_error_interval_infinite_start",
+        "pknca_error_interval_start_invalid"
+      )
+    )
+    abort_check(
+      checkmate::check_number(
+        end,
+        na.ok = FALSE,
+        finite = FALSE,
+        lower = start,
+        null.ok = FALSE
+      ),
+      .var.name = "end",
+      class = "pknca_error_interval_end_invalid"
+    )
 
     if (is.null(interval)) {
       interval <- c(start, end)
@@ -61,7 +110,16 @@ assert_conc <- function(conc, any_missing_conc = TRUE) {
   if (length(conc) == 0) {
     rlang::warn("No concentration data given", class = "pknca_warning_no_concentration")
   } else {
-    checkmate::assert_numeric(conc, finite = TRUE, any.missing = any_missing_conc)
+    abort_check(
+      checkmate::check_numeric(conc, any.missing = any_missing_conc),
+      .var.name = "conc",
+      class = "pknca_error_conc_invalid"
+    )
+    abort_check(
+      checkmate::check_numeric(conc, finite = TRUE),
+      .var.name = "conc",
+      class = c("pknca_error_conc_not_finite", "pknca_error_conc_invalid")
+    )
     if (all(is.na(conc))) {
       rlang::warn("All concentration data are missing", class = "pknca_warning_all_concentration_missing")
     } else if (any(!is.na(conc) & as.numeric(conc) < 0)) {
@@ -82,7 +140,16 @@ assert_time <- function(time, sorted_time = TRUE) {
   if (length(time) == 0) {
     rlang::warn("No time data given", class = "pknca_warning_no_time")
   } else {
-    checkmate::assert_numeric(time, any.missing = FALSE, sorted = sorted_time, unique = sorted_time)
+    abort_check(
+      checkmate::check_numeric(
+        time,
+        any.missing = FALSE,
+        sorted = sorted_time,
+        unique = sorted_time
+      ),
+      .var.name = "time",
+      class = "pknca_error_time_invalid"
+    )
   }
   time
 }
@@ -115,7 +182,11 @@ assert_time <- function(time, sorted_time = TRUE) {
 assert_conc_time <- function(conc, time, any_missing_conc = TRUE, sorted_time = TRUE) {
   assert_conc(conc, any_missing_conc = any_missing_conc)
   assert_time(time, sorted_time = sorted_time)
-  checkmate::assert_numeric(conc, len = length(time))
+  abort_check(
+    checkmate::check_numeric(conc, len = length(time)),
+    .var.name = "conc",
+    class = "pknca_error_conc_time_length"
+  )
   invisible(NULL)
 }
 
@@ -126,7 +197,18 @@ assert_conc_time <- function(conc, time, any_missing_conc = TRUE, sorted_time = 
 #' @param ... Passed to `checkmate::assert_numeric()`
 #' @returns `x`
 assert_numeric_between <- function(x, any.missing = FALSE, null.ok = FALSE, lower_eq = -Inf, lower = -Inf, upper = Inf, upper_eq = Inf, ..., .var.name = checkmate::vname(x)) {
-  checkmate::assert_numeric(x, any.missing = any.missing, null.ok = null.ok, lower = lower_eq, upper = upper_eq, ..., .var.name = .var.name)
+  abort_check(
+    checkmate::check_numeric(
+      x,
+      any.missing = any.missing,
+      null.ok = null.ok,
+      lower = lower_eq,
+      upper = upper_eq,
+      ...
+    ),
+    .var.name = .var.name,
+    class = "pknca_error_numeric_between"
+  )
   if (is.null(x) && null.ok) {
     # do nothing
   } else {
@@ -282,7 +364,11 @@ assert_aucmethod <- function(
 #' @returns `param` or give an informative error
 #' @keywords Internal
 assert_param_name <- function(param) {
-  checkmate::assert_character(param, any.missing = FALSE, min.chars = 1)
+  abort_check(
+    checkmate::check_character(param, any.missing = FALSE, min.chars = 1),
+    .var.name = "param",
+    class = "pknca_error_invalid_param_name"
+  )
   missing_param <- setdiff(param, names(get.interval.cols()))
   if (length(missing_param) > 0) {
     refusals <- parameter_rule_refusals(missing_param)
@@ -392,10 +478,26 @@ assert_PKNCAdose <- function(object) {
 #' @describeIn assert_unit Assert that a column name contains a character string
 #'   (that could be a unit specification)
 assert_unit_col <- function(unit, data) {
-  checkmate::assert_character(unit, len = 1)
-  checkmate::assert_data_frame(data)
-  checkmate::assert_names(names(data), must.include = unit)
-  checkmate::assert_character(data[[unit]])
+  abort_check(
+    checkmate::check_character(unit, len = 1),
+    .var.name = "unit",
+    class = "pknca_error_invalid_unit"
+  )
+  abort_check(
+    checkmate::check_data_frame(data),
+    .var.name = "data",
+    class = "pknca_error_invalid_unit"
+  )
+  abort_check(
+    checkmate::check_names(names(data), must.include = unit),
+    .var.name = "names(data)",
+    class = "pknca_error_invalid_unit"
+  )
+  abort_check(
+    checkmate::check_character(data[[unit]]),
+    .var.name = "data[[unit]]",
+    class = "pknca_error_invalid_unit"
+  )
   structure(unit, unit_type = "column")
 }
 
@@ -408,7 +510,11 @@ assert_unit_value <- function(unit) {
     return(unit)
   }
 
-  checkmate::assert_character(unit, len = 1)
+  abort_check(
+    checkmate::check_character(unit, len = 1),
+    .var.name = "unit",
+    class = "pknca_error_invalid_unit"
+  )
 
   structure(unit, unit_type = "value")
 }

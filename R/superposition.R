@@ -228,34 +228,73 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
         class = "pknca_error_superposition_dose_amount_length"
       )
   }
-  checkmate::assert_number(n.tau, lower = 1)
+  abort_check(
+    checkmate::check_number(n.tau, lower = 1),
+    .var.name = "n.tau",
+    class = "pknca_error_superposition_ntau_invalid"
+  )
   if (is.finite(n.tau)) {
-    n.tau <- checkmate::assert_integerish(n.tau, lower = 1)
+    abort_check(
+      checkmate::check_integerish(n.tau, lower = 1),
+      .var.name = "n.tau",
+      class = "pknca_error_superposition_ntau_invalid"
+    )
   }
   # lambda.z
   if (!missing(lambda.z)) {
     lambda.z <- assert_number_between(x = lambda.z, lower = 0)
   }
   # clast.pred
-  checkmate::assert(
-    checkmate::check_number(clast.pred, lower = 0, na.ok = TRUE),
-    checkmate::check_logical(clast.pred, any.missing = TRUE, len = 1),
-    .var.name = "clast.pred"
+  check_clast_num <- checkmate::check_number(
+    clast.pred,
+    lower = 0,
+    na.ok = TRUE
   )
+  check_clast_lgl <- checkmate::check_logical(
+    clast.pred,
+    any.missing = TRUE,
+    len = 1
+  )
+  if (!isTRUE(check_clast_num) && !isTRUE(check_clast_lgl)) {
+    abort_check(
+      paste0(
+        "One of the following must apply:\n",
+        " * check_number: ", check_clast_num, "\n",
+        " * check_logical: ", check_clast_lgl
+      ),
+      .var.name = "clast.pred",
+      class = "pknca_error_superposition_clast_pred_invalid"
+    )
+  }
   if (is.na(clast.pred)) {
     clast.pred <- FALSE
   } else if (!is.numeric(clast.pred)) {
-    checkmate::assert_logical(clast.pred, any.missing = FALSE, len = 1)
+    abort_check(
+      checkmate::check_logical(clast.pred, any.missing = FALSE, len = 1),
+      .var.name = "clast.pred",
+      class = "pknca_error_superposition_clast_pred_invalid"
+    )
   }
   # tlast
   if (!missing(tlast)) {
-    checkmate::assert_number(tlast)
+    abort_check(
+      checkmate::check_number(tlast),
+      .var.name = "tlast",
+      class = "pknca_error_superposition_tlast_invalid"
+    )
   }
   # method and auc.type are used by interp.extrap.conc(), which only sees them
   # when interpolation or extrapolation is required; resolve and check them here
   # so that an invalid value is an error for every input.
   method <- PKNCA.choose.option(name = "auc.method", value = method, options = options)
-  checkmate::assert_choice(auc.type, choices = c("AUCinf", "AUClast", "AUCall"))
+  abort_check(
+    checkmate::check_choice(
+      auc.type,
+      choices = c("AUCinf", "AUClast", "AUCall")
+    ),
+    .var.name = "auc.type",
+    class = "pknca_error_superposition_auc_type_invalid"
+  )
   # additional.times
   if (length(additional.times) > 0) {
     if (any(is.na(additional.times))) {
@@ -264,7 +303,11 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
         class = "pknca_error_superposition_additional_times_na"
       )
     }
-    checkmate::assert_numeric(additional.times, lower = 0, upper = tau)
+    abort_check(
+      checkmate::check_numeric(additional.times, lower = 0, upper = tau),
+      .var.name = "additional.times",
+      class = "pknca_error_superposition_additional_times_invalid"
+    )
   }
   if (lifecycle::is_present(steady.state.tol)) {
     lifecycle::deprecate_warn(
@@ -389,10 +432,14 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
       }
     }
     if (reached.steady.state && any(ret$conc %in% 0)) {
-      warning(
-        "Zero concentrations remain in the steady-state superposition profile.  ",
-        "They come from concentrations extrapolated as zero after tlast (",
-        signif(tlast, 6), ") with auc.type=", dQuote(auc.type, q = FALSE), "."
+      rlang::warn(
+        paste0(
+          "Zero concentrations remain in the steady-state superposition ",
+          "profile.  They come from concentrations extrapolated as zero ",
+          "after tlast (", signif(tlast, 6), ") with auc.type=",
+          dQuote(auc.type, q = FALSE), "."
+        ),
+        class = "pknca_warning_superposition_zero_conc"
       )
     }
   }

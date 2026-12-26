@@ -4477,3 +4477,493 @@ test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
   expect_identical(row_custom$PPORRES, NA_real_)
   expect_identical(row_custom$exclude, auciv_pbext_no_t0_reason)
 })
+
+test_that("pk.nca() surfaces diagnosed pknca_error_* directly without purrr_error_indexed", {
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2, 4, 8),
+    conc = c(0, 10, 6, 3, 1)
+  )
+  d_dose <- data.frame(subject = 1L, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  # ratio.* without reference interval
+  o_ratio <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 8, ratio.cmax = TRUE),
+    options = list(progress = FALSE)
+  )
+  err_ratio <- expect_error(
+    pk.nca(o_ratio),
+    regexp = "subject=1: Error with interval start=0, end=8",
+    fixed = TRUE,
+    class = "pknca_error_secondary_needs_ref"
+  )
+  expect_false(inherits(err_ratio, "purrr_error_indexed"))
+  expect_true(inherits(err_ratio, "pknca_error_secondary_needs_ref"))
+  expect_true(inherits(err_ratio, "pknca_error_interval_calculation"))
+  expect_s3_class(err_ratio$parent, "purrr_error_indexed")
+  expect_s3_class(err_ratio$parent$parent, "pknca_error_interval_calculation")
+  expect_s3_class(
+    err_ratio$parent$parent$parent,
+    "pknca_error_secondary_needs_ref"
+  )
+
+  # f.* without reference interval
+  o_f <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 8, f.inf.obs = TRUE),
+    options = list(progress = FALSE)
+  )
+  err_f <- expect_error(
+    pk.nca(o_f),
+    regexp = "subject=1: Error with interval start=0, end=8",
+    fixed = TRUE,
+    class = "pknca_error_secondary_needs_ref"
+  )
+  expect_false(inherits(err_f, "purrr_error_indexed"))
+  expect_true(inherits(err_f, "pknca_error_secondary_needs_ref"))
+  expect_true(inherits(err_f, "pknca_error_interval_calculation"))
+  expect_s3_class(err_f$parent, "purrr_error_indexed")
+  expect_s3_class(err_f$parent$parent, "pknca_error_interval_calculation")
+  expect_s3_class(
+    err_f$parent$parent$parent,
+    "pknca_error_secondary_needs_ref"
+  )
+
+  # time.above without required conc_above column
+  o_ta <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 8, time.above = TRUE),
+    options = list(progress = FALSE)
+  )
+  err_ta <- expect_error(
+    pk.nca(o_ta),
+    regexp = "subject=1: Error with interval start=0, end=8",
+    fixed = TRUE,
+    class = "pknca_error_missing_nca_argument"
+  )
+  expect_false(inherits(err_ta, "purrr_error_indexed"))
+  expect_true(inherits(err_ta, "pknca_error_missing_nca_argument"))
+  expect_true(inherits(err_ta, "pknca_error_interval_calculation"))
+  expect_s3_class(err_ta$parent, "purrr_error_indexed")
+  expect_s3_class(err_ta$parent$parent, "pknca_error_interval_calculation")
+  expect_s3_class(
+    err_ta$parent$parent$parent,
+    "pknca_error_missing_nca_argument"
+  )
+
+  # mr.* without parent still raises pknca_error_mr_needs_parent directly
+  o_mr <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 8, mr.cmax = TRUE),
+    options = list(progress = FALSE)
+  )
+  err_mr <- expect_error(
+    pk.nca(o_mr),
+    class = "pknca_error_mr_needs_parent"
+  )
+  expect_false(inherits(err_mr, "purrr_error_indexed"))
+  expect_true(inherits(err_mr, "pknca_error_mr_needs_parent"))
+
+  # pk_nca_unwrap_pmap_error() unwraps diagnosed non-interval pknca_error_*
+  # parents with their group prefix and preserves multi-class hierarchies, while
+  # leaving internal, non-PKNCA, bare, and bug-wrapped errors as
+  # purrr_error_indexed
+  cnd_bug <- rlang::error_cnd(
+    class = "pknca_error_interval_calculation",
+    message = "Please report a bug.\nError with interval start=0, end=8: boom",
+    parent = simpleError("boom")
+  )
+  cnd_pmap_bug <- rlang::error_cnd(
+    class = "purrr_error_indexed",
+    message = "In index: 1.",
+    location = 1L,
+    parent = cnd_bug
+  )
+  err_bug <- expect_error(
+    PKNCA:::pk_nca_unwrap_pmap_error(cnd_pmap_bug),
+    class = "purrr_error_indexed"
+  )
+  expect_identical(err_bug$parent, cnd_bug)
+
+  cnd_bug_internal <- rlang::error_cnd(
+    class = "pknca_error_interval_calculation",
+    message = "Please report a bug.\nError with interval start=0, end=8: bad state",
+    parent = rlang::error_cnd(
+      class = "pknca_error_internal_tlast",
+      message = "bad state"
+    )
+  )
+  cnd_pmap_bug_internal <- rlang::error_cnd(
+    class = "purrr_error_indexed",
+    message = "In index: 1.",
+    location = 1L,
+    parent = cnd_bug_internal
+  )
+  err_bug_internal <- expect_error(
+    PKNCA:::pk_nca_unwrap_pmap_error(
+      cnd_pmap_bug_internal,
+      group_prefixes = "subject=1: "
+    ),
+    class = "purrr_error_indexed"
+  )
+  expect_identical(err_bug_internal$parent, cnd_bug_internal)
+
+  cnd_internal <- rlang::error_cnd(
+    class = "pknca_error_internal_tlast",
+    message = "internal state"
+  )
+  cnd_pmap_internal <- rlang::error_cnd(
+    class = "purrr_error_indexed",
+    message = "In index: 1.",
+    location = 1L,
+    parent = cnd_internal
+  )
+  err_internal <- expect_error(
+    PKNCA:::pk_nca_unwrap_pmap_error(
+      cnd_pmap_internal,
+      group_prefixes = "subject=1: "
+    ),
+    class = "purrr_error_indexed"
+  )
+  expect_identical(err_internal$parent, cnd_internal)
+
+  cnd_simple <- simpleError("plain failure")
+  cnd_pmap_simple <- rlang::error_cnd(
+    class = "purrr_error_indexed",
+    message = "In index: 1.",
+    location = 1L,
+    parent = cnd_simple
+  )
+  err_simple <- expect_error(
+    PKNCA:::pk_nca_unwrap_pmap_error(
+      cnd_pmap_simple,
+      group_prefixes = "subject=1: "
+    ),
+    class = "purrr_error_indexed"
+  )
+  expect_identical(err_simple$parent, cnd_simple)
+
+  cnd_non_ivl <- rlang::error_cnd(
+    class = c("pknca_error_invalid_option_debug", "pknca_error_invalid_option"),
+    message = "outside interval tryCatch"
+  )
+  cnd_pmap_non_ivl <- rlang::error_cnd(
+    class = "purrr_error_indexed",
+    message = "In index: 1.",
+    location = 1L,
+    parent = cnd_non_ivl
+  )
+  err_non_ivl <- expect_error(
+    PKNCA:::pk_nca_unwrap_pmap_error(
+      cnd_pmap_non_ivl,
+      group_prefixes = "subject=1: "
+    ),
+    class = "pknca_error_invalid_option_debug"
+  )
+  expect_s3_class(err_non_ivl, "pknca_error_invalid_option")
+  expect_false(inherits(err_non_ivl, "purrr_error_indexed"))
+  expect_false(inherits(err_non_ivl, "pknca_error_interval_calculation"))
+  expect_identical(err_non_ivl$message, "subject=1: outside interval tryCatch")
+  expect_identical(err_non_ivl$parent, cnd_pmap_non_ivl)
+
+  # Degenerate location / empty group_prefixes fall back to an empty prefix
+  cnd_pmap_na_loc <- rlang::error_cnd(
+    class = "purrr_error_indexed",
+    message = "In index: NA.",
+    location = NA_integer_,
+    parent = cnd_non_ivl
+  )
+  err_na_loc <- expect_error(
+    PKNCA:::pk_nca_unwrap_pmap_error(
+      cnd_pmap_na_loc,
+      group_prefixes = "subject=1: "
+    ),
+    class = "pknca_error_invalid_option_debug"
+  )
+  expect_identical(err_na_loc$message, "outside interval tryCatch")
+
+  err_empty_pref <- expect_error(
+    PKNCA:::pk_nca_unwrap_pmap_error(
+      cnd_pmap_non_ivl,
+      group_prefixes = character(0)
+    ),
+    class = "pknca_error_invalid_option_debug"
+  )
+  expect_identical(err_empty_pref$message, "outside interval tryCatch")
+
+  cnd_pmap_bare <- rlang::error_cnd(
+    class = "purrr_error_indexed",
+    message = "In index: 1."
+  )
+  expect_error(
+    PKNCA:::pk_nca_unwrap_pmap_error(cnd_pmap_bare),
+    class = "purrr_error_indexed"
+  )
+})
+
+pknca_test_cmax_boom <- function(conc, check = TRUE) {
+  stop("boom")
+}
+
+pknca_test_cmax_internal_boom <- function(conc, check = TRUE) {
+  rlang::abort("internal boom", class = "pknca_error_internal_test_boom")
+}
+
+pknca_test_impute_error_on_end8 <- function(intervals, impute) {
+  if (identical(intervals$end, 8)) {
+    rlang::abort(
+      "The imputation column 'impute' in the intervals data.frame must be a character column",
+      class = "pknca_error_interval_impute_not_character"
+    )
+  }
+  NA_character_
+}
+
+test_that("pk.nca() names the failing group in unwrapped interval errors and keeps purrr parent", {
+  d_conc <- data.frame(
+    subject = c(rep(1L, 4L), rep(2L, 4L)),
+    time = rep(c(0, 1, 2, 4), 2L),
+    conc = c(0, 10, 6, 2, 0, 12, 8, 3)
+  )
+  d_dose <- data.frame(subject = 1:2, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  # Subject 1 succeeds, subject 2 fails on a diagnosed interval error
+  o_fail_subj2 <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(
+      subject = 1:2,
+      start = 0,
+      end = 4,
+      cmax = c(TRUE, FALSE),
+      ratio.cmax = c(FALSE, TRUE)
+    ),
+    options = list(progress = FALSE)
+  )
+  err_subj2 <- expect_error(
+    pk.nca(o_fail_subj2),
+    class = "pknca_error_secondary_needs_ref"
+  )
+  expect_false(inherits(err_subj2, "purrr_error_indexed"))
+  expect_true(inherits(err_subj2, "pknca_error_interval_calculation"))
+  expect_s3_class(err_subj2$parent, "purrr_error_indexed")
+  expect_identical(err_subj2$parent$location, 2L)
+  expect_true(
+    startsWith(
+      err_subj2$message,
+      "subject=2: Error with interval start=0, end=4: "
+    )
+  )
+  expect_false(grepl("subject=1", err_subj2$message, fixed = TRUE))
+
+  # Multi-column group names all group columns in order
+  d_conc_multi <- data.frame(
+    treatment = c(rep("A", 4L), rep("B", 4L)),
+    subject = c(rep(1L, 4L), rep(2L, 4L)),
+    time = rep(c(0, 1, 2, 4), 2L),
+    conc = c(0, 10, 6, 2, 0, 12, 8, 3)
+  )
+  d_dose_multi <- data.frame(
+    treatment = c("A", "B"),
+    subject = 1:2,
+    time = 0,
+    dose = 100
+  )
+  o_fail_multi <- PKNCAdata(
+    PKNCAconc(d_conc_multi, conc ~ time | treatment + subject),
+    PKNCAdose(d_dose_multi, dose ~ time | treatment + subject),
+    intervals = data.frame(
+      treatment = c("A", "B"),
+      subject = 1:2,
+      start = 0,
+      end = 4,
+      cmax = c(TRUE, FALSE),
+      ratio.cmax = c(FALSE, TRUE)
+    ),
+    options = list(progress = FALSE)
+  )
+  err_multi <- expect_error(
+    pk.nca(o_fail_multi),
+    class = "pknca_error_secondary_needs_ref"
+  )
+  expect_true(
+    startsWith(
+      err_multi$message,
+      "treatment=B; subject=2: Error with interval start=0, end=4: "
+    )
+  )
+  expect_s3_class(err_multi$parent, "purrr_error_indexed")
+  expect_identical(err_multi$parent$location, 2L)
+
+  # include_half.life + exclude_half.life on subject 2 gets the same group and
+  # interval context and keeps purrr_error_indexed as parent
+  d_conc_hl <- d_conc
+  d_conc_hl$inc <- c(rep(NA, 4L), c(FALSE, FALSE, TRUE, TRUE))
+  d_conc_hl$exc <- c(rep(NA, 4L), c(TRUE, FALSE, FALSE, FALSE))
+  o_fail_hl <- PKNCAdata(
+    PKNCAconc(
+      d_conc_hl,
+      conc ~ time | subject,
+      include_half.life = "inc",
+      exclude_half.life = "exc"
+    ),
+    o_dose,
+    intervals = data.frame(start = 0, end = 4, half.life = TRUE),
+    options = list(progress = FALSE)
+  )
+  err_hl <- expect_error(
+    suppressWarnings(pk.nca(o_fail_hl)),
+    class = "pknca_error_include_exclude_halflife"
+  )
+  expect_false(inherits(err_hl, "purrr_error_indexed"))
+  expect_true(inherits(err_hl, "pknca_error_interval_calculation"))
+  expect_s3_class(err_hl$parent, "purrr_error_indexed")
+  expect_identical(err_hl$parent$location, 2L)
+  expect_identical(
+    err_hl$message,
+    paste0(
+      "subject=2: Error with interval start=0, end=4: ",
+      "Cannot both include and exclude half-life points for the same interval"
+    )
+  )
+
+  # Ungrouped data has no empty group prefix
+  o_ungrp <- PKNCAdata(
+    PKNCAconc(d_conc[d_conc$subject == 1L, c("conc", "time")], conc ~ time),
+    intervals = data.frame(start = 0, end = 4, ratio.cmax = TRUE),
+    options = list(progress = FALSE)
+  )
+  err_ungrp <- expect_error(
+    suppressMessages(pk.nca(o_ungrp)),
+    class = "pknca_error_secondary_needs_ref"
+  )
+  expect_true(
+    startsWith(err_ungrp$message, "Error with interval start=0, end=4: ")
+  )
+  expect_s3_class(err_ungrp$parent, "purrr_error_indexed")
+
+  # debug = TRUE skips the interval tryCatch, and diagnosed pknca_error_*
+  # conditions are still unwrapped with the group prefix and purrr parent
+  o_fail_dbg <- o_fail_subj2
+  o_fail_dbg$options <- list(progress = FALSE, debug = TRUE)
+  err_dbg <- expect_error(
+    pk.nca(o_fail_dbg),
+    class = "pknca_error_secondary_needs_ref"
+  )
+  expect_false(inherits(err_dbg, "purrr_error_indexed"))
+  expect_false(inherits(err_dbg, "pknca_error_interval_calculation"))
+  expect_true(startsWith(err_dbg$message, "subject=2: "))
+  expect_s3_class(err_dbg$parent, "purrr_error_indexed")
+  expect_identical(err_dbg$parent$location, 2L)
+  expect_s3_class(err_dbg$parent$parent, "pknca_error_secondary_needs_ref")
+  expect_false(
+    inherits(err_dbg$parent$parent, "pknca_error_interval_calculation")
+  )
+
+  # include_half.life + exclude_half.life with debug = TRUE is unwrapped with
+  # its class, group prefix, and purrr parent
+  o_fail_hl_dbg <- o_fail_hl
+  o_fail_hl_dbg$options <- list(progress = FALSE, debug = TRUE)
+  err_hl_dbg <- expect_error(
+    suppressWarnings(pk.nca(o_fail_hl_dbg)),
+    class = "pknca_error_include_exclude_halflife"
+  )
+  expect_false(inherits(err_hl_dbg, "purrr_error_indexed"))
+  expect_false(inherits(err_hl_dbg, "pknca_error_interval_calculation"))
+  expect_s3_class(err_hl_dbg$parent, "purrr_error_indexed")
+  expect_identical(err_hl_dbg$parent$location, 2L)
+  expect_s3_class(
+    err_hl_dbg$parent$parent,
+    "pknca_error_include_exclude_halflife"
+  )
+  expect_identical(
+    err_hl_dbg$message,
+    paste0(
+      "subject=2: ",
+      "Cannot both include and exclude half-life points for the same interval"
+    )
+  )
+
+  # A diagnosed pknca_error_* raised before the interval tryCatch (for example
+  # in get_impute_method()) is unwrapped with its class, group prefix, and purrr
+  # parent
+  o_pre_trycatch <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(
+      subject = 1:2,
+      start = 0,
+      end = c(4, 8),
+      cmax = TRUE
+    ),
+    options = list(progress = FALSE)
+  )
+  testthat::local_mocked_bindings(
+    get_impute_method = pknca_test_impute_error_on_end8
+  )
+  err_pre <- expect_error(
+    pk.nca(o_pre_trycatch),
+    class = "pknca_error_interval_impute_not_character"
+  )
+  expect_false(inherits(err_pre, "purrr_error_indexed"))
+  expect_false(inherits(err_pre, "pknca_error_interval_calculation"))
+  expect_s3_class(err_pre$parent, "purrr_error_indexed")
+  expect_identical(err_pre$parent$location, 2L)
+  expect_s3_class(
+    err_pre$parent$parent,
+    "pknca_error_interval_impute_not_character"
+  )
+  expect_identical(
+    err_pre$message,
+    paste0(
+      "subject=2: ",
+      "The imputation column 'impute' in the intervals data.frame ",
+      "must be a character column"
+    )
+  )
+})
+
+test_that("pk.nca() keeps undiagnosed interval calculation errors as purrr_error_indexed with bug text", {
+  d_conc <- data.frame(
+    subject = c(rep(1L, 3L), rep(2L, 3L)),
+    time = rep(0:2, 2L),
+    conc = c(0, 10, 5, 0, 12, 6)
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE),
+    options = list(progress = FALSE)
+  )
+  testthat::local_mocked_bindings(pk.calc.cmax = pknca_test_cmax_boom)
+  err_boom <- expect_error(
+    suppressMessages(pk.nca(o_data)),
+    regexp = "Please report a bug",
+    fixed = TRUE,
+    class = "purrr_error_indexed"
+  )
+  expect_s3_class(err_boom, "purrr_error_indexed")
+  expect_s3_class(err_boom$parent, "pknca_error_interval_calculation")
+  expect_match(conditionMessage(err_boom), "Please report a bug", fixed = TRUE)
+  expect_match(conditionMessage(err_boom), "boom", fixed = TRUE)
+
+  # Internal pknca_error_internal_* errors stay purrr_error_indexed even with
+  # debug = TRUE
+  o_data_dbg <- o_data
+  o_data_dbg$options <- list(progress = FALSE, debug = TRUE)
+  testthat::local_mocked_bindings(pk.calc.cmax = pknca_test_cmax_internal_boom)
+  err_internal_dbg <- expect_error(
+    suppressMessages(pk.nca(o_data_dbg)),
+    class = "purrr_error_indexed"
+  )
+  expect_s3_class(err_internal_dbg, "purrr_error_indexed")
+  expect_s3_class(err_internal_dbg$parent, "pknca_error_internal_test_boom")
+})

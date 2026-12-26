@@ -1741,3 +1741,27 @@ test_that("be_design handles dropouts, unbalanced partial replicates, and NA per
   expect_equal(des_natrt$reps_test, 1)
   expect_identical(des_natrt$feasible, f_full)
 })
+
+test_that(".be_abort_lmer_failed re-signals pknca_error_* conditions with rlang::cnd_signal()", {
+  ds_ep <- data.frame(PPTESTCD = "auclast", stringsAsFactors = FALSE)
+  cnd_pknca <- rlang::error_cnd(
+    class = "pknca_error_be_covariate_aliased",
+    message = "covariate aliased"
+  )
+  err_pass <- expect_error(
+    PKNCA:::.be_abort_lmer_failed(cnd_pknca, ds_ep),
+    regexp = "covariate aliased",
+    fixed = TRUE,
+    class = "pknca_error_be_covariate_aliased"
+  )
+  expect_false(inherits(err_pass, "pknca_error_be_lmer_failed"))
+
+  cnd_other <- simpleError("singularity failure")
+  err_wrap <- expect_error(
+    PKNCA:::.be_abort_lmer_failed(cnd_other, ds_ep),
+    regexp = "endpoint auclast could not be fit",
+    class = "pknca_error_be_lmer_failed"
+  )
+  expect_s3_class(err_wrap, "pknca_error_be_not_estimable")
+  expect_identical(err_wrap$parent, cnd_other)
+})

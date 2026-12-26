@@ -711,7 +711,8 @@ test_that("superposition reaches steady-state despite structural zero concentrat
         conc=d_theoph_6$conc, time=d_theoph_6$Time, tau=24, auc.type="AUClast"
       ),
     regexp='Zero concentrations remain in the steady-state superposition profile.  They come from concentrations extrapolated as zero after tlast (23.85) with auc.type="AUClast".',
-    fixed=TRUE
+    fixed=TRUE,
+    class = "pknca_warning_superposition_zero_conc"
   )
   # No accumulation is possible because every concentration one or more
   # dosing intervals after dosing is zero, so the steady-state profile is
@@ -807,8 +808,18 @@ test_that("superposition warns about structural zeros for a single profile (issu
         tau=24, auc.type="AUClast", check.blq=FALSE
       ),
     regexp="Zero concentrations remain in the steady-state superposition profile",
-    fixed=TRUE
+    fixed=TRUE,
+    class = "pknca_warning_superposition_zero_conc"
   )
+  expect_warning(
+    v_conc_one <-
+      superposition(
+        PKNCAconc(conc ~ Time | Subject, data = d_theoph_6),
+        tau = 24, auc.type = "AUClast", check.blq = FALSE
+      ),
+    class = "pknca_warning_superposition_zero_conc"
+  )
+  expect_equal(nrow(v_conc_one), 12)
   expect_equal(nrow(v_6), 12)
   expect_true(all(is.finite(v_6$conc)))
 })
@@ -1366,6 +1377,42 @@ test_that("every pkg:: namespace used in R/ is declared in DESCRIPTION", {
   expect_equal(
     undeclared_namespace_packages(character(), desc_path),
     character()
+  )
+})
+
+test_that("superposition() signals classed errors for invalid numeric arguments", {
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, n.tau = 0),
+    class = "pknca_error_superposition_ntau_invalid"
+  )
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, n.tau = 1.5),
+    class = "pknca_error_superposition_ntau_invalid"
+  )
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, clast.pred = -1),
+    class = "pknca_error_superposition_clast_pred_invalid"
+  )
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, clast.pred = "bad"),
+    class = "pknca_error_superposition_clast_pred_invalid"
+  )
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, tlast = "bad"),
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+  expect_error(
+    superposition(conc = c(0, 2), time = c(0, 1), tau = 24, auc.type = "bad"),
+    class = "pknca_error_superposition_auc_type_invalid"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 2),
+      time = c(0, 1),
+      tau = 24,
+      additional.times = -1
+    ),
+    class = "pknca_error_superposition_additional_times_invalid"
   )
 })
 

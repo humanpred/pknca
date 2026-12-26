@@ -328,6 +328,31 @@ test_that("pk.calc.erint gives NA for zero-length input", {
 
 test_that("pk.calc.erint propagates a missing amount", {
   expect_equal(pk.calc.erint(ae = NA_real_, start = 0, end = 24), NA_real_)
+  expect_equal(pk.calc.erint(ae = 3000, start = NA_real_, end = 24), NA_real_)
+  expect_equal(pk.calc.erint(ae = 3000, start = 0, end = NA_real_), NA_real_)
+})
+
+test_that("pk.calc.erint validates scalar numeric start and end with classed errors", {
+  expect_error(
+    pk.calc.erint(ae = 10, start = 0, end = c(1, 2)),
+    regexp = "Assertion on 'end' failed: Must have length 1.",
+    fixed = TRUE,
+    class = "pknca_error_interval_end_invalid"
+  )
+  expect_error(
+    pk.calc.erint(ae = 10, start = c(0, 1), end = 2),
+    regexp = "Assertion on 'start' failed: Must have length 1.",
+    fixed = TRUE,
+    class = "pknca_error_interval_start_invalid"
+  )
+  expect_error(
+    pk.calc.erint(ae = 10, start = "0", end = 2),
+    class = "pknca_error_interval_start_invalid"
+  )
+  expect_error(
+    pk.calc.erint(ae = 10, start = 0, end = "2"),
+    class = "pknca_error_interval_end_invalid"
+  )
 })
 
 test_that("pk.calc.erlst", {
