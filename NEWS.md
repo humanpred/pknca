@@ -3545,6 +3545,11 @@ analysis that relied on the generated intervals:
 
 ## Other changes
 
+* The optional `units` package must now be version 1.1-0 or later.  When an
+  older version of `units` is installed, PKNCA treats it as not installed so
+  loading the package does not fail when registering `"unitless"` alongside
+  `"fraction"`.
+
 * The help of `normalize()` and `normalize_by_col()` says what they return:  for
   a data.frame, only the normalized rows; for a PKNCAresults object (the only
   input of `normalize_by_col()`), the PKNCAresults object with the normalized

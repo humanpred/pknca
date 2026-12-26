@@ -304,7 +304,8 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
         "conversions must only have columns named 'PPORRESU', 'PPSTRESU', and 'conversion_factor'",
         class = "pknca_error_units_conversions_extra_cols"
       )
-    if (any(is.na(conversions$conversion_factor)) && !requireNamespace("units", quietly=TRUE)) {
+    if (any(is.na(conversions$conversion_factor)) &&
+        !pknca_has_package("units")) {
       rlang::abort("The units package is required for automatic unit conversion", class = "pknca_error_missing_units_package")  # nocov
     }
     for (idx in which(is.na(conversions$conversion_factor))) {
@@ -1294,7 +1295,7 @@ pknca_units_auto_conversions <- function(units, doseu, timeu, volumeu = NULL) {
   unit_type <- vapply(X = all_cols[units$PPTESTCD], FUN = "[[", FUN.VALUE = "", "unit_type", USE.NAMES = FALSE)
   row_target <- match(unit_type, targets$unit_type)
   candidates <- unique(units$PPORRESU[!is.na(row_target) & !is.na(units$PPORRESU)])
-  if (length(candidates) > 0 && !requireNamespace("units", quietly = TRUE)) {
+  if (length(candidates) > 0 && !pknca_has_package("units")) {
     # Reached only where the Suggests-level `units` package is not installed
     rlang::inform( # nocov start
       "Volumes and clearances are not converted automatically without the units package installed",
@@ -1328,7 +1329,7 @@ pknca_units_auto_conversions <- function(units, doseu, timeu, volumeu = NULL) {
 # the automatic volume and clearance units.  Checked only with the `units`
 # package, which is what does the conversion.
 pknca_units_assert_volume <- function(volumeu) {
-  if (!useless(volumeu) && requireNamespace("units", quietly = TRUE) &&
+  if (!useless(volumeu) && pknca_has_package("units") &&
       is.na(pknca_unit_reconcile_factor(from = "L", to = volumeu))) {
     rlang::abort(
       sprintf("`volumeu_pref` must be a unit of volume, not '%s'", volumeu),
@@ -1462,7 +1463,7 @@ pknca_unit_reconcile_factor <- function(from, to) {
     # Identical units need no conversion, so an analysis whose two sides already
     # agree does not need the `units` package installed.
     1
-  } else if (!requireNamespace("units", quietly = TRUE)) {
+  } else if (!pknca_has_package("units")) {
     # Reached only where the Suggests-level `units` package is not installed
     NA_real_ # nocov
   } else {
