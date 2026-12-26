@@ -1405,3 +1405,273 @@ test_that("be_compare raises the error when the data stop every framework", {
     class = "pknca_error_be_no_frameworks"
   )
 })
+
+# Session contrasts independence and contrast-vector extraction ----------------
+
+# Run `be_assess()` under the given session `contrasts` option without leaking
+# the option outside the call.
+be_assess_with_contrasts <- function(contrasts_opt, ...) {
+  withr::local_options(contrasts = contrasts_opt)
+  be_assess(...)
+}
+
+# Recode a treatment column from `"R"`/`"T"` to `"0"`/`"1"` (character or
+# numeric) while keeping the rest of the dataset intact.
+be_recode_01 <- function(d, col = "treatment", numeric_col = FALSE) {
+  out <- d
+  mapped <- ifelse(as.character(out[[col]]) == "R", "0", "1")
+  out[[col]] <- if (numeric_col) as.numeric(mapped) else mapped
+  out
+}
+
+# Deterministic balanced 2x2 crossover with exact closed-form log contrast.
+# Subjects 1 and 2 follow sequence 01; subjects 3 and 4 follow sequence 10.
+# With log(y) = log(100) + s_i + 0.1 * I(period == 2) + log(1.25) * I(trt == 1)
+# + e_ip where e_i = (+0.05, -0.05) for subjects 1, 3 and (-0.05, +0.05) for
+# subjects 2, 4, the within-subject contrasts d_i = log(y_T) - log(y_R) are
+# log(1.25) + c(-0.10, +0.10, +0.10, -0.10).  Within each sequence the mean is
+# exactly log(1.25) (GMR = 125%), the residual sum of squares of d_i is
+# 4 * 0.10^2 = 0.04 on df = 2, so Var(d_i | seq) = 0.02 and
+# SE = sqrt(0.02 / 4) = sqrt(0.005).
+be_exact_2x2_01 <- function() {
+  subj <- rep(1:4, each = 2)
+  seq_vec <- rep(c("01", "01", "10", "10"), each = 2)
+  per <- rep(c(1L, 2L), times = 4)
+  trt <- c("0", "1", "0", "1", "1", "0", "1", "0")
+  s_eff <- rep(c(0, 0.2, -0.1, 0.3), each = 2)
+  p_eff <- ifelse(per == 2L, 0.1, 0)
+  t_eff <- ifelse(trt == "1", log(1.25), 0)
+  err <- c(0.05, -0.05, -0.05, 0.05, 0.05, -0.05, -0.05, 0.05)
+  data.frame(
+    subject = subj,
+    sequence = seq_vec,
+    period = per,
+    treatment = trt,
+    PPTESTCD = "auclast",
+    PPORRES = exp(log(100) + s_eff + p_eff + t_eff + err),
+    PPORRESU = "h*ng/mL"
+  )
+}
+
+test_that("be_assess results are invariant to session contrasts across all model types and codings", {
+  # Cover every model_type accepted by be_fit_model_single(), plus both the
+  # FDA RSABE and ABE/FDA-mixed paths of "isc".
+  rep_raw <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
+  rep_inc <- rep_raw[-c(which(rep_raw$subject == "5")[4], which(rep_raw$subject == "8")[2]), ]
+  d_rep <- be_replicate_long(rep_inc, "cmax")
+  d_2x2 <- be_replicate_long(generate_be_replicate(24, 20240501, "2x2"), "auclast")
+  d_par <- generate_be_parallel(
+    n_per_arm = 15,
+    effect = c(R = 0, T = log(1.10)),
+    sd = c(R = 0.20, T = 0.45)
+  )
+
+  # Each row pairs a model_type with a compatible dataset, regulator, and
+  # optional package requirement.
+  model_table <- list(
+    list(name = "anova_2x2", model_type = "anova", data = d_2x2, endpoint = "auclast", regulator = "ABE", pkgs = character()),
+    list(name = "isc_abe", model_type = "isc", data = d_rep, endpoint = "cmax", regulator = "ABE", pkgs = character()),
+    list(name = "isc_fda", model_type = "isc", data = d_rep, endpoint = "cmax", regulator = "FDA", pkgs = character()),
+    list(name = "lmer_2x2", model_type = "lmer", data = d_2x2, endpoint = "auclast", regulator = "ABE", pkgs = c("lme4", "lmerTest", "emmeans")),
+    list(name = "nlme_rep", model_type = "nlme", data = d_rep, endpoint = "cmax", regulator = "EMA", pkgs = "emmeans"),
+    list(name = "gls_par", model_type = "gls", data = d_par, endpoint = "auclast", regulator = "ABE", pkgs = "emmeans")
+  )
+  covered_types <- unique(vapply(model_table, "[[", character(1), "model_type"))
+  expect_setequal(covered_types, eval(formals(be_fit_model_single)$model_type))
+
+  contrast_sets <- list(
+    contr_sum = c("contr.sum", "contr.poly"),
+    contr_SAS = c("contr.SAS", "contr.poly")
+  )
+  codings <- list(
+    RT = list(ref = "R", recode = FALSE, numeric = FALSE),
+    char01 = list(ref = "0", recode = TRUE, numeric = FALSE),
+    num01 = list(ref = "0", recode = TRUE, numeric = TRUE)
+  )
+  num_cols <- c(
+    "gm_reference", "gm_reference_lower", "gm_reference_upper",
+    "gm_test", "gm_test_lower", "gm_test_upper",
+    "gmr_percent", "ci_lower", "ci_upper", "cvwr_percent", "cvwt_percent", "swr"
+  )
+
+  for (spec in model_table) {
+    pkgs_ok <- all(vapply(spec$pkgs, requireNamespace, logical(1), quietly = TRUE))
+    if (!pkgs_ok) {
+      next
+    }
+    for (coding_name in names(codings)) {
+      coding <- codings[[coding_name]]
+      dat <- if (coding$recode) be_recode_01(spec$data, numeric_col = coding$numeric) else spec$data
+      baseline <- expect_no_warning(
+        be_assess_with_contrasts(
+          c("contr.treatment", "contr.poly"),
+          dat, "treatment", coding$ref, spec$endpoint,
+          regulator = spec$regulator, model_type = spec$model_type
+        )
+      )
+      for (cname in names(contrast_sets)) {
+        lbl <- paste(spec$name, coding_name, cname, sep = ":")
+        actual <- expect_no_warning(
+          be_assess_with_contrasts(
+            contrast_sets[[cname]],
+            dat, "treatment", coding$ref, spec$endpoint,
+            regulator = spec$regulator, model_type = spec$model_type
+          )
+        )
+        for (col in num_cols) {
+          expect_equal(actual[[col]], baseline[[col]], tolerance = 1e-10, label = paste(lbl, col))
+        }
+        expect_identical(actual$pass, baseline$pass, label = lbl)
+      }
+    }
+  }
+})
+
+test_that("treatments coded 0/1 match exact closed-form GMR and CI under contr.sum and contr.SAS", {
+  # Exact balanced 2x2 derivation in be_exact_2x2_01():
+  #   pe_log = log(1.25) -> GMR = 125%
+  #   SE = sqrt(0.005), df = 2, alpha = 0.10 ->
+  #   CI = 100 * exp(log(1.25) +/- qt(0.95, 2) * sqrt(0.005))
+  #      = [101.680910033727, 153.666996044953]
+  d_exact <- be_exact_2x2_01()
+  expected_gmr <- 125
+  expected_ci <- c(101.680910033727, 153.666996044953)
+  for (cname in c("contr.treatment", "contr.sum", "contr.SAS")) {
+    res <- be_assess_with_contrasts(
+      c(cname, "contr.poly"),
+      d_exact, "treatment", "0", "auclast",
+      regulator = "ABE", model_type = "anova"
+    )
+    expect_equal(res$gmr_percent, expected_gmr, tolerance = 1e-10, label = cname)
+    expect_equal(c(res$ci_lower, res$ci_upper), expected_ci, tolerance = 1e-10, label = cname)
+  }
+
+  # Balanced 24-subject 2x2 crossover with treatments coded "0"/"1" (seed
+  # 123).  Because every subject receives one "0" and one
+  # "1" and each period has 12 "0" and 12 "1", subject and period effects
+  # cancel identically in the treatment contrast, so the exact GMR is
+  # 100 * exp(mean(log(y_1)) - mean(log(y_0))) = 101.150290233293.
+  set.seed(123)
+  seq24 <- rep(c("RT", "TR"), length.out = 24)
+  subj_eff <- stats::rnorm(24, sd = 0.3)
+  rows <- vector("list", 24)
+  for (i in seq_len(24)) {
+    forms <- if (seq24[i] == "RT") c("0", "1") else c("1", "0")
+    mu <- log(100) + subj_eff[i]
+    rows[[i]] <- data.frame(
+      subject = i, sequence = seq24[i], period = c(1L, 2L), form = forms,
+      PPTESTCD = "auclast", PPORRES = exp(mu + stats::rnorm(2, sd = 0.1)),
+      PPORRESU = "h*ng/mL"
+    )
+  }
+  d24 <- do.call(rbind, rows)
+  hand_gmr <- 101.150290233293
+  for (cname in c("contr.treatment", "contr.sum", "contr.SAS")) {
+    res <- be_assess_with_contrasts(
+      c(cname, "contr.poly"),
+      d24, "form", "0", "auclast",
+      regulator = "ABE", model_type = "anova"
+    )
+    expect_equal(res$gmr_percent, hand_gmr, tolerance = 1e-10, label = cname)
+  }
+  # A numeric treatment column with a numeric reference gives the same ratio
+  d24_num <- d24
+  d24_num$form <- as.numeric(d24_num$form)
+  for (cname in c("contr.treatment", "contr.sum", "contr.SAS")) {
+    res <- be_assess_with_contrasts(
+      c(cname, "contr.poly"),
+      d24_num, "form", 0, "auclast",
+      regulator = "ABE", model_type = "anova"
+    )
+    expect_equal(res$gmr_percent, hand_gmr, tolerance = 1e-10, label = cname)
+  }
+})
+
+test_that("contrast helpers handle non-default contrasts, aliasing, and degenerate inputs", {
+  # .be_trt_factor preserves numeric-looking levels and sets treatment contrasts
+  # under contr.sum, and handles single-level and NA inputs cleanly.
+  withr::local_options(contrasts = c("contr.sum", "contr.poly"))
+  f_num <- .be_trt_factor(c(0, 1, 0, 1), 0)
+  # be_dataset() returns the treatment without contrasts; fits set them
+  d_rep <- be_replicate_long(generate_be_replicate(24, 20240501, "full"), "cmax")
+  ds_rep <- be_dataset(d_rep, "treatment", "R", "cmax")
+  expect_equal(levels(ds_rep$data$.trt), c("R", "T"))
+  expect_null(attr(ds_rep$data$.trt, "contrasts"))
+  expect_null(
+    attr(.be_trt_factor(c(0, 1), 0, contrasts = FALSE), "contrasts")
+  )
+  expect_identical(levels(f_num), c("0", "1"))
+  expect_equal(attr(f_num, "contrasts"), stats::contr.treatment(c("0", "1")))
+
+  f_one <- .be_trt_factor(c("0", "0"), "0")
+  expect_identical(levels(f_one), "0")
+  expect_null(attr(f_one, "contrasts"))
+
+  f_na <- .be_trt_factor(c("0", NA, "1"), "0")
+  expect_identical(levels(f_na), c("0", "1"))
+  expect_true(is.na(f_na[2]))
+
+  # .be_trt_contrast extracts the exact contrast even from an lm fit directly
+  # under contr.sum or contr.SAS without pre-set contrasts on `.trt`.
+  d_exact <- be_exact_2x2_01()
+  w <- data.frame(
+    .subject = factor(d_exact$subject),
+    .period = factor(d_exact$period),
+    .trt = stats::relevel(factor(d_exact$treatment), ref = "0"),
+    .logval = log(d_exact$PPORRES)
+  )
+  m_sum <- stats::lm(.logval ~ .subject + .period + .trt, data = w)
+  ctr_sum <- .be_trt_contrast(m_sum, "1", "0")
+  expect_equal(ctr_sum$estimate, log(1.25), tolerance = 1e-12)
+  expect_equal(ctr_sum$variance, 0.005, tolerance = 1e-12)
+  expect_equal(ctr_sum$se, sqrt(0.005), tolerance = 1e-12)
+  expect_identical(ctr_sum$df, 2L)
+
+  withr::local_options(contrasts = c("contr.SAS", "contr.poly"))
+  m_sas <- stats::lm(.logval ~ .subject + .period + .trt, data = w)
+  ctr_sas <- .be_trt_contrast(m_sas, "1", "0")
+  expect_equal(ctr_sas$estimate, log(1.25), tolerance = 1e-12)
+  expect_equal(ctr_sas$variance, 0.005, tolerance = 1e-12)
+
+  # Aliased treatment (single-sequence crossover) errors with the classed
+  # condition under non-default session contrasts.
+  d_alias <- d_exact[d_exact$sequence == "01", , drop = FALSE]
+  expect_error(
+    be_assess(d_alias, "treatment", "0", "auclast", model_type = "anova"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  w_alias <- data.frame(
+    .subject = factor(d_alias$subject),
+    .sequence = factor(d_alias$sequence),
+    .period = factor(d_alias$period),
+    .trt = stats::relevel(factor(d_alias$treatment), ref = "0"),
+    .logval = log(d_alias$PPORRES)
+  )
+  expect_error(
+    .be_fda_mixed(w_alias),
+    class = "pknca_error_be_fda_model_aliased"
+  )
+
+  # Degenerate contrast helper inputs.
+  expect_error(
+    .be_trt_contrast(m_sas, "missing", "0"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w[0, , drop = FALSE], "1", "0"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_true(.be_contrast_estimable(matrix(0, 2, 2), c(0, 0), integer(0)))
+  expect_false(.be_contrast_estimable(matrix(0, 2, 2), c(0, 1), integer(0)))
+
+  # be_within_var with model_type = "nlme" is invariant to session contrasts
+  # for "0"/"1" treatments.
+  d_rep <- be_recode_01(generate_be_replicate(24, 20240501, "full"))
+  wv_ref <- withr::with_options(
+    list(contrasts = c("contr.treatment", "contr.poly")),
+    be_within_var(d_rep, "PK", "subject", "period", "treatment", "0", model_type = "nlme")
+  )
+  wv_sas <- be_within_var(d_rep, "PK", "subject", "period", "treatment", "0", model_type = "nlme")
+  expect_equal(wv_sas$swR, wv_ref$swR, tolerance = 1e-10)
+  expect_equal(wv_sas$swT, wv_ref$swT, tolerance = 1e-10)
+})

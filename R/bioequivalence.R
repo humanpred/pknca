@@ -703,6 +703,7 @@ print.be_design <- function(x, ...) {
       # Also for one sequence, where period within sequence is the period
       .logval ~ .subject + .period
     }
+  arm <- .be_set_factor_contrasts(arm, include_subject = TRUE)
   fit <- stats::lm(fit_formula, data = arm)
   df <- fit$df.residual
   if (df < 1) {
@@ -883,7 +884,8 @@ be_within_var <- function(data, value, subject, period, treatment, reference_val
 # varIdent).  Returns the within-subject variances for the reference and the
 # single test formulation.  nlme is a hard dependency of PKNCA (in Imports).
 .be_within_var_mixed <- function(work, reference_value, test_levels) {
-  work$.trt <- factor(work$.trt)
+  work$.trt <- .be_trt_factor(work$.trt, reference_value, drop = TRUE)
+  work <- .be_set_factor_contrasts(work)
   model <-
     nlme::lme(
       .logval ~ .trt + .period,
@@ -1449,15 +1451,189 @@ print.be_within_var <- function(x, ...) {
   invisible(df)
 }
 
+# Build a treatment factor with `reference_value` as its first level and
+# explicit treatment contrasts so model fits do not depend on
+# `options("contrasts")`.  Converting through `as.character()` preserves
+# numeric-looking levels (such as "0" and "1").  When `drop` is FALSE and `x`
+# is already a factor, its existing levels are kept.  `contrasts = FALSE`
+# leaves the contrasts unset, for the data that `be_dataset()` returns; the
+# fitting paths set them.
+.be_trt_factor <- function(x, reference_value, drop = FALSE,
+                           contrasts = TRUE) {
+  ref <- as.character(reference_value)
+  x_chr <- as.character(x)
+  out <-
+    if (!drop && is.factor(x)) {
+      stats::relevel(factor(x_chr, levels = levels(x)), ref = ref)
+    } else {
+      stats::relevel(factor(x_chr), ref = ref)
+    }
+  if (contrasts && nlevels(out) >= 2) {
+    stats::contrasts(out) <- stats::contr.treatment
+  }
+  out
+}
+
+# Set explicit treatment contrasts on unordered modeling factor columns in
+# `data` (`.trt`, `.sequence`, `.period`, unordered `.cov_*` columns without
+# explicit contrasts, and `.subject` when `include_subject` is TRUE) so model
+# fits and numerical optimizers do not depend on `options("contrasts")`.
+.be_set_factor_contrasts <- function(data, include_subject = FALSE) {
+  design_cols <- c(
+    ".trt", ".sequence", ".period",
+    if (include_subject) ".subject"
+  )
+  cov_cols <- grep("^\\.cov_", names(data), value = TRUE)
+  for (nm in intersect(c(design_cols, cov_cols), names(data))) {
+    col <- data[[nm]]
+    if (!is.factor(col) || is.ordered(col) || nlevels(col) < 2) {
+      next
+    }
+    if (nm %in% design_cols || is.null(attr(col, "contrasts"))) {
+      stats::contrasts(data[[nm]]) <- stats::contr.treatment
+    }
+  }
+  data
+}
+
+# Prepare `ds_ep` for fitting or extraction by ensuring `.trt` (reference
+# level first) and the other unordered modeling factors carry explicit
+# treatment contrasts.  Unused levels of `.sequence` and `.period` are dropped
+# first so model frames do not drop their contrasts.
+.be_prepare_model_data <- function(ds_ep) {
+  if (".trt" %in% names(ds_ep) && nlevels(ds_ep$.trt) >= 1) {
+    ds_ep$.trt <- .be_trt_factor(ds_ep$.trt, levels(ds_ep$.trt)[1])
+  }
+  for (nm in intersect(c(".sequence", ".period"), names(ds_ep))) {
+    if (is.factor(ds_ep[[nm]])) {
+      ds_ep[[nm]] <- droplevels(ds_ep[[nm]])
+    }
+  }
+  .be_set_factor_contrasts(ds_ep)
+}
+
+# Contrast vector for `test_level` minus `reference_value` in the columns of
+# the fixed-effects design matrix defined by `terms_obj` and `data`, built
+# from two model-matrix rows that differ only in `.trt` rather than by
+# pasting coefficient names.
+.be_trt_contrast_vec <- function(terms_obj, data, test_level, reference_value,
+                                 contrasts_arg = NULL, xlev = NULL) {
+  ref <- as.character(reference_value)
+  test <- as.character(test_level)
+  if (nrow(data) == 0L || !(".trt" %in% names(data))) {
+    rlang::abort(
+      paste(
+        "Cannot build a treatment contrast vector without a non-empty model",
+        "frame containing `.trt`."
+      ),
+      class = "pknca_error_be_trt_not_estimable"
+    )
+  }
+  trt_levels <-
+    if (!is.null(xlev) && ".trt" %in% names(xlev)) {
+      xlev[[".trt"]]
+    } else {
+      levels(data$.trt)
+    }
+  if (!(ref %in% trt_levels) || !(test %in% trt_levels)) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "Cannot build treatment contrast '%s' versus '%s':",
+          "level not present in the model."
+        ),
+        test, ref
+      ),
+      class = "pknca_error_be_trt_not_estimable"
+    )
+  }
+  nd <- data[c(1L, 1L), , drop = FALSE]
+  nd$.trt <- factor(c(ref, test), levels = trt_levels)
+  if (!is.null(attr(data$.trt, "contrasts"))) {
+    stats::contrasts(nd$.trt) <- attr(data$.trt, "contrasts")
+  }
+  mm <- stats::model.matrix(
+    stats::delete.response(terms_obj),
+    data = nd,
+    contrasts.arg = contrasts_arg,
+    xlev = xlev
+  )
+  drop(mm[2L, , drop = FALSE] - mm[1L, , drop = FALSE])
+}
+
+# TRUE when contrast vector `cvec` lies in the row space of design matrix `X`
+# (i.e. is estimable) given the full-rank column indices `keep`.
+.be_contrast_estimable <- function(X, cvec, keep) {
+  p <- ncol(X)
+  if (length(keep) == p) {
+    return(TRUE)
+  }
+  if (length(keep) == 0L) {
+    return(all(cvec == 0))
+  }
+  drop_idx <- setdiff(seq_len(p), keep)
+  coef_drop <- qr.coef(
+    qr(X[, keep, drop = FALSE]),
+    X[, drop_idx, drop = FALSE]
+  )
+  diff_val <- cvec[drop_idx] - drop(crossprod(coef_drop, cvec[keep]))
+  # Scaled by the design so that a large-valued covariate column does not
+  # turn the least-squares rounding error into a false "not estimable"
+  tol <- 1e-10 * max(1, max(abs(cvec))) * max(1, max(abs(X[, keep])))
+  all(is.finite(diff_val)) && max(abs(diff_val)) <= tol
+}
+
+# Extract the log-scale treatment contrast (`test_level` minus
+# `reference_value`), its variance, standard error, and degrees of freedom
+# from a fitted `lm` model using a contrast vector applied to `coef()` and
+# `vcov()`.
+.be_trt_contrast <- function(model, test_level, reference_value) {
+  mf <- stats::model.frame(model)
+  cvec <- .be_trt_contrast_vec(
+    stats::terms(model),
+    data = mf,
+    test_level = test_level,
+    reference_value = reference_value,
+    contrasts_arg = model$contrasts,
+    xlev = model$xlevels
+  )
+  X <- stats::model.matrix(model)
+  beta <- stats::coef(model)
+  keep <- which(!is.na(beta))
+  if (!.be_contrast_estimable(X, cvec, keep)) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "The effect of treatment '%s' is not estimable;",
+          "it is aliased with a design term or covariate."
+        ),
+        as.character(test_level)
+      ),
+      class = "pknca_error_be_trt_not_estimable"
+    )
+  }
+  c_keep <- cvec[keep]
+  vc <- stats::vcov(model)[keep, keep, drop = FALSE]
+  est <- sum(c_keep * beta[keep])
+  var <- drop(crossprod(c_keep, vc %*% c_keep))
+  list(
+    estimate = est,
+    variance = var,
+    se = sqrt(var),
+    df = model$df.residual
+  )
+}
+
 # Fixed-effects ANOVA average-BE estimate (Method A): subject as a fixed effect,
 # reproducing replicateBE::method.A's geometric mean ratio and CI.  A parallel
 # design has one observation per subject, so subject would be aliased with
 # treatment; there the model is treatment (plus covariates) alone.
 .be_anova_est <- function(work, reference_value, test_level, alpha) {
   w <- work[work$.trt %in% c(reference_value, test_level), , drop = FALSE]
-  w$.trt <- stats::relevel(factor(w$.trt), ref = reference_value)
+  w$.trt <- .be_trt_factor(w$.trt, reference_value, drop = TRUE)
   w$.subject <- droplevels(w$.subject)
   w$.period <- droplevels(w$.period)
+  w <- .be_set_factor_contrasts(w, include_subject = TRUE)
   design_terms <-
     if (.be_is_parallel(w)) {
       ".trt"
@@ -1479,20 +1655,10 @@ print.be_within_var <- function(x, ...) {
   }
   fit_formula <- stats::reformulate(c(design_terms, covariate_terms), response = ".logval")
   model <- stats::lm(fit_formula, data = w)
-  cf <- summary(model)$coefficients
-  term <- paste0(".trt", test_level)
-  if (!(term %in% rownames(cf))) {
-    rlang::abort(
-      sprintf(
-        "The effect of treatment '%s' is not estimable; it is aliased with a design term or covariate.",
-        test_level
-      ),
-      class = "pknca_error_be_trt_not_estimable"
-    )
-  }
-  est <- cf[term, "Estimate"]
-  se <- cf[term, "Std. Error"]
-  df <- model$df.residual
+  ctr <- .be_trt_contrast(model, test_level, reference_value)
+  est <- ctr$estimate
+  se <- ctr$se
+  df <- ctr$df
   .be_check_contrast_df(df, test_level, reference_value, "fixed-effects ANOVA")
   ci <- exp(est + c(-1, 1) * stats::qt(1 - alpha / 2, df) * se) * 100
   list(
@@ -1667,7 +1833,9 @@ be_dataset.default <- function(object, reference_col, reference_value,
   data$.sequence <-
     if (!is.na(sequence)) factor(as.character(data[[sequence]])) else factor(rep(NA_character_, nrow(data)))
   data$.period <- factor(as.character(data[[period]]))
-  data$.trt <- stats::relevel(factor(as.character(data[[reference_col]])), ref = reference_value)
+  data$.trt <- .be_trt_factor(
+    data[[reference_col]], reference_value, drop = TRUE, contrasts = FALSE
+  )
   data$.logval <- log(data[[value_col]])
   data$.units <- if (!is.na(unit_col)) as.character(data[[unit_col]]) else NA_character_
 
@@ -2001,6 +2169,7 @@ be_fit_model_single <- function(ds_ep, model_type = c("lmer", "nlme", "anova", "
     class = "pknca_error_be_scaling_invalid"
   )
   .be_check_endpoint_estimable(ds_ep)
+  ds_ep <- .be_prepare_model_data(ds_ep)
   fit <-
     switch(
       model_type,
@@ -2169,6 +2338,7 @@ be_fit_model_gls <- function(ds_ep) {
 #' @family Bioequivalence
 #' @export
 be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
+  ds_ep <- .be_prepare_model_data(ds_ep)
   reference_value <- levels(ds_ep$.trt)[1]
   test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
   model_part <-
@@ -2241,6 +2411,15 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
   as.numeric(lev == test_level) - as.numeric(lev == reference_value)
 }
 
+# Muffle base R's model.frame.default() warning when emmeans passes `xlev` on
+# a data frame whose factors carry explicit contrasts (emmeans reapplies the
+# model's own contrasts on the next step).
+.be_muffle_contrasts_dropped <- function(w) {
+  if (startsWith(conditionMessage(w), "contrasts dropped from factor ")) {
+    invokeRestart("muffleWarning")
+  }
+}
+
 # Shared emmeans extraction for the lmer, nlme, and gls model types.  Returns
 # the reference geometric mean (with confidence interval) and, per test level,
 # the test geometric mean (with confidence interval) and the geometric mean
@@ -2254,7 +2433,10 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10) {
   if (!is.null(lmer_df)) emm_args$lmer.df <- lmer_df
   if (!is.null(data)) emm_args$data <- data
   if (!is.null(emm_mode)) emm_args$mode <- emm_mode
-  emm <- do.call(emmeans::emmeans, emm_args)
+  emm <- withCallingHandlers(
+    do.call(emmeans::emmeans, emm_args),
+    warning = .be_muffle_contrasts_dropped
+  )
   arm <- .be_arm_gm_from_emm(emm, alpha)
   ctr_coef <-
     stats::setNames(
@@ -2361,7 +2543,11 @@ be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10) {
                  work = ds_ep, reference_value = reference_value, alpha = alpha)
   arm <-
     if (requireNamespace("emmeans", quietly = TRUE)) {
-      .be_arm_gm_from_emm(emmeans::emmeans(fit$model, specs = ".trt"), alpha)
+      emm <- withCallingHandlers(
+        emmeans::emmeans(fit$model, specs = ".trt"),
+        warning = .be_muffle_contrasts_dropped
+      )
+      .be_arm_gm_from_emm(emm, alpha)
     } else {
       list()
     }
