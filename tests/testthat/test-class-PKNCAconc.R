@@ -1085,3 +1085,359 @@ test_that("summary.PKNCAconc forwards ... to print.PKNCAconc", {
   expect_false(res_empty$visible)
   expect_identical(res_empty$value, conc_empty)
 })
+
+test_that("pknca_conc_table() and pknca_conc_group_cols() handle dense, sparse, and degenerate inputs", {
+  d <- data.frame(
+    treatment = rep(c("A", "B"), each = 4L),
+    subject = c(1L, 1L, 2L, 2L, 3L, 3L, 4L, 4L),
+    analyte = rep("parent", 8L),
+    time = rep(c(0, 1), 4L),
+    conc = c(0, 10, 0, 12, 0, 20, 0, 22),
+    stringsAsFactors = FALSE
+  )
+
+  # Dense PKNCAconc
+  o_dense <- PKNCAconc(d, conc ~ time | treatment + subject)
+  expect_identical(pknca_conc_table(o_dense), as.data.frame(o_dense))
+  expect_identical(pknca_conc_table(o_dense), o_dense[["data"]])
+  expect_identical(pknca_conc_group_cols(o_dense), c("treatment", "subject"))
+
+  o_dense_an <- PKNCAconc(d, conc ~ time | treatment + subject / analyte)
+  expect_identical(
+    pknca_conc_group_cols(o_dense_an),
+    c("treatment", "subject", "analyte")
+  )
+
+  d_single_subj <- d[d$subject == 1L, , drop = FALSE]
+  o_dense_ungrp <- PKNCAconc(d_single_subj, conc ~ time)
+  expect_identical(pknca_conc_table(o_dense_ungrp), o_dense_ungrp[["data"]])
+  expect_identical(pknca_conc_group_cols(o_dense_ungrp), character(0))
+
+  # Sparse PKNCAconc: subject in formula, with analyte, subject-only, outside formula, ungrouped
+  o_sparse_in <- PKNCAconc(d, conc ~ time | treatment + subject, sparse = TRUE)
+  expect_identical(pknca_conc_table(o_sparse_in), as.data.frame(o_sparse_in))
+  expect_identical(pknca_conc_table(o_sparse_in), o_sparse_in[["data_sparse"]])
+  expect_identical(pknca_conc_group_cols(o_sparse_in), "treatment")
+
+  o_sparse_an <- PKNCAconc(
+    d,
+    conc ~ time | treatment + subject / analyte,
+    sparse = TRUE
+  )
+  expect_identical(pknca_conc_group_cols(o_sparse_an), c("treatment", "analyte"))
+
+  o_sparse_subonly <- PKNCAconc(
+    d[d$treatment == "A", , drop = FALSE],
+    conc ~ time | subject,
+    sparse = TRUE
+  )
+  expect_identical(pknca_conc_group_cols(o_sparse_subonly), character(0))
+
+  o_sparse_out <- PKNCAconc(
+    d,
+    conc ~ time | treatment,
+    subject = "subject",
+    sparse = TRUE
+  )
+  expect_identical(pknca_conc_table(o_sparse_out), o_sparse_out[["data_sparse"]])
+  expect_identical(pknca_conc_group_cols(o_sparse_out), "treatment")
+
+  o_sparse_ungrp <- PKNCAconc(
+    d[d$treatment == "A", , drop = FALSE],
+    conc ~ time,
+    subject = "subject",
+    sparse = TRUE
+  )
+  expect_identical(pknca_conc_group_cols(o_sparse_ungrp), character(0))
+
+  # Degenerate inputs: single point with NA concentration and 0-row table
+  d_one <- data.frame(treatment = "A", subject = 1L, time = 0, conc = NA_real_)
+  expect_warning(
+    o_dense_one <- PKNCAconc(d_one, conc ~ time | treatment + subject),
+    regexp = "All concentration data are missing"
+  )
+  expect_warning(
+    o_sparse_one <- PKNCAconc(
+      d_one,
+      conc ~ time | treatment + subject,
+      sparse = TRUE
+    ),
+    regexp = "All concentration data are missing"
+  )
+  expect_identical(pknca_conc_table(o_dense_one), o_dense_one[["data"]])
+  expect_identical(pknca_conc_table(o_sparse_one), o_sparse_one[["data_sparse"]])
+  expect_identical(pknca_conc_group_cols(o_dense_one), c("treatment", "subject"))
+  expect_identical(pknca_conc_group_cols(o_sparse_one), "treatment")
+
+  o_dense_empty <- o_dense_one
+  o_dense_empty[["data"]] <- o_dense_empty[["data"]][0, , drop = FALSE]
+  expect_identical(pknca_conc_table(o_dense_empty), o_dense_empty[["data"]])
+  expect_identical(nrow(pknca_conc_table(o_dense_empty)), 0L)
+
+  o_sparse_empty <- o_sparse_one
+  o_sparse_empty[["data_sparse"]] <- o_sparse_empty[["data_sparse"]][0, , drop = FALSE]
+  expect_identical(
+    pknca_conc_table(o_sparse_empty),
+    o_sparse_empty[["data_sparse"]]
+  )
+  expect_identical(nrow(pknca_conc_table(o_sparse_empty)), 0L)
+
+  # Invalid (non-PKNCAconc) inputs abort with pknca_error_not_concdata
+  o_dose <- PKNCAdose(data.frame(subject = 1L, time = 0, dose = 10), dose ~ time | subject)
+  expect_error(pknca_conc_table(NULL), class = "pknca_error_not_concdata")
+  expect_error(pknca_conc_table(NA), class = "pknca_error_not_concdata")
+  expect_error(pknca_conc_table(d), class = "pknca_error_not_concdata")
+  expect_error(pknca_conc_table(o_dose), class = "pknca_error_not_concdata")
+
+  expect_error(pknca_conc_group_cols(NULL), class = "pknca_error_not_concdata")
+  expect_error(pknca_conc_group_cols(NA), class = "pknca_error_not_concdata")
+  expect_error(pknca_conc_group_cols(d), class = "pknca_error_not_concdata")
+  expect_error(pknca_conc_group_cols(o_dose), class = "pknca_error_not_concdata")
+})
+
+test_that("sparse accessors emit no partial-match warnings under warnPartialMatchDollar", {
+  withr::local_options(list(warnPartialMatchDollar = TRUE))
+
+  d_sparse <- data.frame(
+    treatment = rep(c("A", "B"), each = 10L),
+    subject = rep(1:10, 2L),
+    time = rep(c(0, 1, 2, 4, 8), 4L),
+    conc = c(
+      0, 10, 6, 3, 1.5,
+      0, 12, 8, 4, 2.0,
+      0, 20, 14, 7, 3.5,
+      0, 22, 16, 8, 4.0
+    ),
+    wt = rep(c(70, 75), each = 10L),
+    dur = 1,
+    stringsAsFactors = FALSE
+  )
+  d_dose <- data.frame(
+    treatment = c("A", "B"),
+    time = 0,
+    dose = c(100, 200),
+    stringsAsFactors = FALSE
+  )
+
+  o_conc <- PKNCAconc(
+    d_sparse,
+    conc ~ time | treatment + subject,
+    duration = "dur",
+    sparse = TRUE,
+    concu = "ng/mL",
+    timeu = "hr"
+  )
+  o_dose <- PKNCAdose(d_dose, dose ~ time | treatment, doseu = "mg")
+  iv <- data.frame(start = 0, end = Inf, auclast = TRUE, cmax = TRUE, half.life = TRUE)
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = iv)
+
+  expect_no_warning(u_tbl <- pknca_units_table(o_data))
+  expect_true(is.data.frame(u_tbl))
+  expect_true(nrow(u_tbl) > 0L)
+
+  expect_no_warning(
+    res_sparse <- suppressMessages(pk.nca(o_data))
+  )
+  expect_no_warning(hl_pts <- get_halflife_points(res_sparse))
+  expect_identical(length(hl_pts), nrow(d_sparse))
+  expect_no_warning(
+    res_norm <- normalize_by_col(res_sparse, "wt", "kg", "cmax", ".wt")
+  )
+  expect_true("cmax.wt" %in% as.data.frame(res_norm)$PPTESTCD)
+
+  # Direct internal readers on sparse PKNCAconc do not partial-match $data
+  expect_no_warning(
+    ends <- interval_collection_ends(
+      intervals = data.frame(start = 0, end = 2),
+      test_rows = 1L,
+      conc = o_conc
+    )
+  )
+  expect_identical(ends, 3)
+
+  d_sparse_edit <- d_sparse
+  d_sparse_edit$conc[2] <- 15
+  o_conc_edit <- PKNCAconc(
+    d_sparse_edit,
+    conc ~ time | treatment + subject,
+    duration = "dur",
+    sparse = TRUE,
+    concu = "ng/mL",
+    timeu = "hr"
+  )
+  expect_no_warning(
+    changed <- find_changed_group(old = o_conc, new = o_conc_edit)
+  )
+  expect_identical(nrow(changed), 1L)
+  expect_identical(changed$treatment, "A")
+})
+
+test_that("pk.nca() on dense and sparse fixtures matches recorded baseline", {
+  fixture_path <- testthat::test_path(
+    "fixtures",
+    "sparse-dense-accessor-baseline.R"
+  )
+  baseline <- dget(fixture_path)
+
+  # Dense fixture
+  d_dense_conc <- data.frame(
+    treatment = rep(c("A", "B"), each = 10L),
+    subject = rep(c(1L, 2L, 3L, 4L), each = 5L),
+    time = rep(c(0, 1, 2, 4, 8), 4L),
+    conc = c(
+      0, 10, 6, 3, 1.5,
+      0, 12, 8, 4, 2.0,
+      0, 20, 14, 7, 3.5,
+      0, 22, 16, 8, 4.0
+    ),
+    wt = rep(c(70, 80, 65, 75), each = 5L),
+    stringsAsFactors = FALSE
+  )
+  d_dense_dose <- data.frame(
+    treatment = c("A", "A", "B", "B"),
+    subject = c(1L, 2L, 3L, 4L),
+    time = 0,
+    dose = c(100, 100, 200, 200),
+    stringsAsFactors = FALSE
+  )
+  o_dense_conc <- PKNCAconc(
+    d_dense_conc,
+    conc ~ time | treatment + subject,
+    concu = "ng/mL",
+    timeu = "hr"
+  )
+  o_dense_dose <- PKNCAdose(
+    d_dense_dose,
+    dose ~ time | treatment + subject,
+    doseu = "mg"
+  )
+  iv_dense <- data.frame(
+    start = 0,
+    end = Inf,
+    auclast = TRUE,
+    cmax = TRUE,
+    tmax = TRUE,
+    half.life = TRUE,
+    aucinf.obs = TRUE,
+    cl.last = TRUE
+  )
+  res_dense <- pk.nca(PKNCAdata(o_dense_conc, o_dense_dose, intervals = iv_dense))
+  norm_dense <- normalize_by_col(res_dense, "wt", "kg", "cmax", ".wt")
+
+  expect_identical(names(as.data.frame(res_dense)), names(baseline$dense$result))
+  expect_equal(as.data.frame(res_dense), baseline$dense$result, tolerance = 1e-12)
+  expect_identical(dplyr::group_vars(res_dense), baseline$dense$group_vars)
+  expect_identical(getGroups(res_dense), baseline$dense$groups)
+  expect_identical(get_halflife_points(res_dense), baseline$dense$halflife_points)
+  expect_identical(
+    names(as.data.frame(norm_dense)),
+    names(baseline$dense$normalized)
+  )
+  expect_equal(
+    as.data.frame(norm_dense),
+    baseline$dense$normalized,
+    tolerance = 1e-12
+  )
+
+  # Sparse fixture 1: subject inside formula groups
+  d_sparse_conc <- data.frame(
+    treatment = rep(c("A", "B"), each = 10L),
+    subject = rep(1:10, 2L),
+    time = rep(c(0, 1, 2, 4, 8), 4L),
+    conc = c(
+      0, 10, 6, 3, 1.5,
+      0, 12, 8, 4, 2.0,
+      0, 20, 14, 7, 3.5,
+      0, 22, 16, 8, 4.0
+    ),
+    wt = rep(c(70, 75), each = 10L),
+    stringsAsFactors = FALSE
+  )
+  d_sparse_dose <- data.frame(
+    treatment = c("A", "B"),
+    time = 0,
+    dose = c(100, 200),
+    stringsAsFactors = FALSE
+  )
+  o_sparse_in_conc <- PKNCAconc(
+    d_sparse_conc,
+    conc ~ time | treatment + subject,
+    sparse = TRUE,
+    concu = "ng/mL",
+    timeu = "hr"
+  )
+  o_sparse_dose <- PKNCAdose(
+    d_sparse_dose,
+    dose ~ time | treatment,
+    doseu = "mg"
+  )
+  iv_sparse <- data.frame(
+    start = 0,
+    end = Inf,
+    auclast = TRUE,
+    cmax = TRUE,
+    half.life = TRUE,
+    cl.last = TRUE
+  )
+  res_sparse_in <- suppressMessages(
+    pk.nca(PKNCAdata(o_sparse_in_conc, o_sparse_dose, intervals = iv_sparse))
+  )
+  norm_sparse_in <- normalize_by_col(res_sparse_in, "wt", "kg", "cmax", ".wt")
+
+  expect_identical(
+    names(as.data.frame(res_sparse_in)),
+    names(baseline$sparse_in$result)
+  )
+  expect_equal(
+    as.data.frame(res_sparse_in),
+    baseline$sparse_in$result,
+    tolerance = 1e-12
+  )
+  expect_identical(dplyr::group_vars(res_sparse_in), baseline$sparse_in$group_vars)
+  expect_identical(getGroups(res_sparse_in), baseline$sparse_in$groups)
+  expect_identical(
+    get_halflife_points(res_sparse_in),
+    baseline$sparse_in$halflife_points
+  )
+  expect_identical(
+    names(as.data.frame(norm_sparse_in)),
+    names(baseline$sparse_in$normalized)
+  )
+  expect_equal(
+    as.data.frame(norm_sparse_in),
+    baseline$sparse_in$normalized,
+    tolerance = 1e-12
+  )
+
+  # Sparse fixture 2: subject outside formula groups
+  o_sparse_out_conc <- PKNCAconc(
+    d_sparse_conc,
+    conc ~ time | treatment,
+    subject = "subject",
+    sparse = TRUE,
+    concu = "ng/mL",
+    timeu = "hr"
+  )
+  res_sparse_out <- suppressMessages(
+    pk.nca(PKNCAdata(o_sparse_out_conc, o_sparse_dose, intervals = iv_sparse))
+  )
+
+  expect_identical(
+    names(as.data.frame(res_sparse_out)),
+    names(baseline$sparse_out$result)
+  )
+  expect_equal(
+    as.data.frame(res_sparse_out),
+    baseline$sparse_out$result,
+    tolerance = 1e-12
+  )
+  expect_identical(
+    dplyr::group_vars(res_sparse_out),
+    baseline$sparse_out$group_vars
+  )
+  expect_identical(getGroups(res_sparse_out), baseline$sparse_out$groups)
+  expect_identical(
+    get_halflife_points(res_sparse_out),
+    baseline$sparse_out$halflife_points
+  )
+})

@@ -356,12 +356,7 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   }
 
   # Extract relevant columns from o_conc
-  group_conc_cols <- dplyr::group_vars(o_conc)
-  if (is_sparse_pk(o_conc)) {
-    # Sparse PK aggregates across subjects, so the subject column is not a
-    # grouping column of the results or units table.
-    group_conc_cols <- setdiff(group_conc_cols, o_conc$columns$subject)
-  }
+  group_conc_cols <- pknca_conc_group_cols(o_conc)
   group_dose_cols <- character(0)
   if (has_dose) {
     o_dose <- ensure_column_unit_exists(o_dose, c("doseu"))
@@ -391,7 +386,7 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   amountu_col <- internal_unit_cols[["amountu"]]
   timeu_col <- internal_unit_cols[["timeu"]]
 
-  conc_df <- as.data.frame(o_conc)
+  conc_df <- pknca_conc_table(o_conc)
   d_concu <- conc_df[, group_conc_cols, drop = FALSE]
   d_concu[[concu_col]] <- conc_df[[o_conc$columns$concu]]
   d_concu[[amountu_col]] <- conc_df[[o_conc$columns$amountu]]
