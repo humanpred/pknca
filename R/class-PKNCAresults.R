@@ -237,8 +237,10 @@ pknca_cdisc_translate <- function(ret, x, grpid_cols = NULL, grpid_numeric = NUL
     after <- ret[, seq(pptestcd_pos + 1, ncol(ret)), drop = FALSE]
     ret <- cbind(before, pknca_parameter = pknca_parameter, ret[, "PPTESTCD", drop = FALSE], PPTEST = cdisc_pptest, after)
   } else {
-    ret$pknca_parameter <- pknca_parameter
-    ret$PPTEST <- cdisc_pptest
+    # ret$PPTESTCD <- cdisc_pptestcd above guarantees PPTESTCD is present
+    # and PKNCAresults tables have unique column names, so length is 1.
+    ret$pknca_parameter <- pknca_parameter # nocov
+    ret$PPTEST <- cdisc_pptest # nocov
   }
   ret <- pknca_cdisc_add_interval_reference(ret, x)
   ret <- pknca_cdisc_add_grpid(ret, x, grpid_cols = grpid_cols, grpid_numeric = grpid_numeric)
@@ -787,7 +789,8 @@ pknca_cdisc_get_route <- function(ret, x) {
     object = dose, attr_name = "route", warn_missing = character()
   )
   if (is.null(route_data)) {
-    return(rep(default_route, nrow(ret)))
+    # PKNCAdose() always calls setRoute(), so route_data is never NULL.
+    return(rep(default_route, nrow(ret))) # nocov
   }
   duration_data <- getAttributeColumn(
     object = dose, attr_name = "duration", warn_missing = character()
@@ -797,7 +800,8 @@ pknca_cdisc_get_route <- function(ret, x) {
     length(dose$columns$time) == 1L && all(c("start", "end") %in% names(ret))
   groups <-
     if (is.null(o_conc)) {
-      intersect(unlist(dose$columns$groups), names(ret))
+      # PKNCAdata() always sets $conc when dose is a PKNCAdose.
+      intersect(unlist(dose$columns$groups), names(ret)) # nocov
     } else {
       intersect(
         pknca_datetime_ref_groups(

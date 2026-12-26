@@ -228,3 +228,18 @@ test_that("out_format = 'cdisc' keeps a plain and an IV bolus AUC sharing a code
   )
   expect_true(all(is.na(cdisc$exclude)))
 })
+
+test_that("cdisc_value_variants() returns all variants and coerces fallback inputs", {
+  expect_equal(PKNCA:::cdisc_value_variants("CMAX"), c(single = "CMAX"))
+  expect_equal(
+    PKNCA:::cdisc_value_variants(list(dense = "AUCLST", sparse = "SPARSEAL")),
+    c(dense = "AUCLST", sparse = "SPARSEAL")
+  )
+  expect_equal(
+    PKNCA:::cdisc_value_variants(list(route = list(extravascular = "CLFO", intravascular = "CLO"))),
+    c(extravascular = "CLFO", intravascular = "CLO")
+  )
+  expect_equal(PKNCA:::cdisc_value_variants(NA), c(single = NA_character_))
+  expect_equal(PKNCA:::cdisc_value_variants(42), c(single = "42"))
+  expect_equal(PKNCA:::cdisc_value_variants(NULL), character(0))
+})

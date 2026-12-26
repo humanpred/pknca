@@ -6607,3 +6607,97 @@ test_that("get_halflife_fit() on PKNCAdata without half-life intervals gives NA 
   o_data_none$intervals <- o_data_none$intervals[0, ]
   expect_error(suppressWarnings(get_halflife_fit(o_data_none)), class = "pknca_error_no_results")
 })
+
+test_that("fit_half_life_tobit_LL() returns Inf when the negative log-likelihood is NaN", {
+  expect_identical(
+    PKNCA:::fit_half_life_tobit_LL(
+      par = c(Inf, Inf, 0),
+      log_conc = c(1, 0),
+      time = c(1, 2),
+      mask_blq = c(FALSE, FALSE),
+      log_lloq = c(-1, -1)
+    ),
+    Inf
+  )
+})
+
+test_that("get_halflife_points() handles NULL options, mixed sparse intervals, and empty inputs", {
+  d_dense <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2, 4, 8),
+    conc = c(0, 10, 5, 2.5, 1.25)
+  )
+  o_nca <- pk.nca(PKNCAdata(
+    PKNCAconc(d_dense, conc ~ time | subject),
+    intervals = data.frame(start = 0, end = 8, half.life = TRUE)
+  ))
+  expected_dense <- c(FALSE, FALSE, TRUE, TRUE, TRUE)
+  expect_equal(get_halflife_points(o_nca), expected_dense)
+
+  # A PKNCAresults object whose stored options are NULL falls back to defaults
+  o_nca_null_opts <- o_nca
+  o_nca_null_opts$data$options <- NULL
+  expect_equal(get_halflife_points(o_nca_null_opts), expected_dense)
+
+  # Sparse data with a non-half-life interval, a half-life interval, and an
+  # empty half-life interval
+  d_sparse <- data.frame(
+    time = rep(c(0, 1, 2, 4, 8), each = 2),
+    conc = c(0, 0, 10, 10, 5, 5, 2.5, 2.5, 1.25, 1.25),
+    subject = seq_len(10)
+  )
+  expect_warning(
+    o_nca_sparse <- pk.nca(PKNCAdata(
+      PKNCAconc(d_sparse, conc ~ time | subject, sparse = TRUE),
+      intervals = data.frame(
+        start = c(0, 1, 20),
+        end = c(1, 8, 30),
+        cmax = c(TRUE, FALSE, FALSE),
+        half.life = c(FALSE, TRUE, TRUE)
+      )
+    )),
+    class = "pknca_warning_no_data_for_interval"
+  )
+  expect_equal(
+    get_halflife_points(o_nca_sparse),
+    c(NA, NA, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
+  )
+
+  # Direct degenerate checks for internal half-life point helpers
+  expect_identical(PKNCA:::time_in_times(numeric(0), c(1, 2)), logical(0))
+  res_hl <- data.frame(
+    PPTESTCD = c("half.life", "lambda.z.time.first", "lambda.z.time.last"),
+    PPORRES = c(1, 1, 4)
+  )
+  expect_identical(
+    PKNCA:::hl_used_in_profile(
+      conc_included = data.frame(time = numeric(0), conc = numeric(0)),
+      results = res_hl,
+      time_start = 0,
+      time_end = 4
+    ),
+    logical(0)
+  )
+  expect_identical(
+    PKNCA:::hl_used_in_profile(
+      conc_included = data.frame(
+        time = c(0, 1, 2, 4),
+        conc = c(0, 8, 4, 2),
+        exclude_half.life = rep(TRUE, 4)
+      ),
+      results = res_hl,
+      time_start = 0,
+      time_end = 4
+    ),
+    rep(FALSE, 4)
+  )
+  res_null_conc <- PKNCA:::get_halflife_points_single(
+    conc = NULL,
+    results = res_hl,
+    time_start = 0,
+    time_end = 8,
+    rowid_col = "ROWID"
+  )
+  expect_equal(nrow(res_null_conc), 0L)
+  expect_identical(res_null_conc$hl_used, logical(0))
+})

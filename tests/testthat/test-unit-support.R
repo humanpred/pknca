@@ -368,6 +368,17 @@ test_that("pknca_units_table expected errors", {
       )$message,
     fixed = TRUE
   )
+  expect_error(
+    pknca_units_table(
+      concu = "ng/mL",
+      conversions = data.frame(
+        PPORRESU = c("ng/mL", "ng/mL"),
+        PPSTRESU = c("ug/mL", "mg/mL")
+      )
+    ),
+    class = "pknca_error_units_pporresu_duplicated",
+    regexp = "conversions\\$PPORRESU must not have duplicated values"
+  )
 })
 
 test_that("pknca_unit_conversion", {
@@ -422,6 +433,17 @@ test_that("pknca_unit_conversion", {
     pk.nca(o_data_warn),
     regexp = "Units are provided for some but not all parameters; missing for: cl.inf.obs",
     fixed = TRUE
+  )
+  expect_error(
+    pknca_units_table(
+      concu = "ng/mL",
+      conversions = data.frame(
+        PPORRESU = c("ng/mL", "ng/mL"),
+        PPSTRESU = c("ug/mL", "mg/mL")
+      )
+    ),
+    class = "pknca_error_units_pporresu_duplicated",
+    regexp = "conversions\\$PPORRESU must not have duplicated values"
   )
 })
 
@@ -2021,6 +2043,17 @@ test_that("units_as_numeric() converts to the reference's unit and refuses a mis
     regexp = "`tmax` (kg) cannot be converted to the unit of `time` (h)",
     fixed = TRUE
   )
+  expect_error(
+    pknca_units_table(
+      concu = "ng/mL",
+      conversions = data.frame(
+        PPORRESU = c("ng/mL", "ng/mL"),
+        PPSTRESU = c("ug/mL", "mg/mL")
+      )
+    ),
+    class = "pknca_error_units_pporresu_duplicated",
+    regexp = "conversions\\$PPORRESU must not have duplicated values"
+  )
 })
 
 test_that("pknca_units_table.PKNCAdata() drops subject columns for sparse and bootstrap PK", {
@@ -2810,6 +2843,22 @@ test_that("pknca_units_split() separates numerator and denominator factors", {
     pknca_units_split("   "),
     list(numerator = character(0), denominator = character(0))
   )
+  expect_identical(
+    pknca_units_split("*"),
+    list(numerator = character(0), denominator = character(0))
+  )
+  expect_identical(
+    pknca_units_split("."),
+    list(numerator = character(0), denominator = character(0))
+  )
+  expect_identical(
+    pknca_units_split("ng^1 mL-1"),
+    list(numerator = "ng", denominator = "mL")
+  )
+  expect_identical(
+    pknca_units_split("mg+1/kg^+1"),
+    list(numerator = "mg", denominator = "kg")
+  )
 
   # Parenthesized groups, nested divisions, and exponents
   expect_identical(
@@ -3207,4 +3256,87 @@ test_that("only bioavailability parameters are registered with unit_type fractio
   expect_true(all(ratio_params %in% unitless_params))
   expect_true(all(mr_params %in% unitless_params))
   expect_identical(get.interval.cols()[["fe"]]$unit_type, "amount_dose")
+})
+
+pknca_test_custom_secondary_units_fun <- function(own, ref) {
+  own - ref
+}
+
+test_that("secondary parameters without a known unit composition keep single-sided rows", {
+  local_interval_cols()
+  assign(
+    "pknca_test_custom_secondary_units_fun",
+    pknca_test_custom_secondary_units_fun,
+    envir = globalenv()
+  )
+  withr::defer(rm("pknca_test_custom_secondary_units_fun", envir = globalenv()))
+
+  add.interval.col(
+    "pknca_test_custom_sec_u",
+    FUN = "pknca_test_custom_secondary_units_fun",
+    values = c(FALSE, TRUE),
+    unit_type = "unitless",
+    pretty_name = "Custom sec",
+    desc = "Custom secondary parameter",
+    formalsmap = list(own = "auclast", ref = pknca_ref("auclast")),
+    depends = "auclast"
+  )
+  expect_null(PKNCA:::secondary_unit_sides("pknca_test_custom_sec_u"))
+
+  d_conc <- data.frame(
+    subject = c(1, 1, 1, 1),
+    analyte = c("parent", "parent", "met", "met"),
+    time = c(0, 1, 0, 1),
+    conc = c(10, 5, 2, 1),
+    cu = c("ng/mL", "ng/mL", "ug/mL", "ug/mL")
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject + analyte, concu = "cu", timeu = "hr"),
+    intervals = data.frame(start = 0, end = 1, auclast = TRUE)
+  )
+  u_rows <- o_data$units[o_data$units$PPTESTCD == "pknca_test_custom_sec_u", ]
+  expect_equal(nrow(u_rows), 2L)
+  expect_setequal(u_rows$analyte, c("parent", "met"))
+  expect_true(all(is.na(u_rows$analyte_ref)))
+  expect_equal(u_rows$PPORRESU, c("unitless", "unitless"))
+})
+
+test_that("pknca_units_table_mr() leaves metabolite ratios unchanged without a unique base row", {
+  u_no_base <- data.frame(PPTESTCD = "mr.cmax", PPORRESU = "unitless")
+  expect_equal(PKNCA:::pknca_units_table_mr(u_no_base), u_no_base)
+
+  u_dup_mr <- data.frame(
+    PPTESTCD = c("cmax", "mr.cmax", "mr.cmax"),
+    PPORRESU = c("ng/mL", "unitless", "unitless")
+  )
+  expect_equal(PKNCA:::pknca_units_table_mr(u_dup_mr), u_dup_mr)
+
+  u_dup_base <- data.frame(
+    PPTESTCD = c("cmax", "cmax", "mr.cmax"),
+    PPORRESU = c("ng/mL", "ng/mL", "unitless")
+  )
+  expect_equal(PKNCA:::pknca_units_table_mr(u_dup_base), u_dup_base)
+})
+
+test_that("assert_dose_units_unique() reports nonuniform dose units in NA group keys", {
+  d_conc <- data.frame(
+    subject = c(1, 1),
+    trt = c(NA_character_, NA_character_),
+    time = c(0, 1),
+    conc = c(10, 5)
+  )
+  d_dose <- data.frame(
+    subject = c(1, 1),
+    trt = c(NA_character_, NA_character_),
+    time = c(0, 1),
+    dose = c(100, 100),
+    du = c("mg", "ug")
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | trt + subject, concu = "ng/mL", timeu = "hr")
+  o_dose <- PKNCAdose(d_dose, dose ~ time | trt + subject, doseu = "du")
+  expect_error(
+    PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 1, auclast = TRUE)),
+    class = "pknca_error_units_nonuniform_groups",
+    regexp = "Dose units in `du` must be uniform within each group; found multiple values \\(mg, ug\\) for: trt=NA, subject=1"
+  )
 })

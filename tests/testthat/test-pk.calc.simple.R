@@ -2433,3 +2433,10 @@ test_that("IV bolus MRT and Vss use the C0-back-extrapolated basis while infusio
   expect_true(is.na(val_na[["vss.iv.last"]]))
   expect_false(is.na(exc_na[["mrt.iv.last"]]))
 })
+
+test_that("pk.calc.mrt.iv() returns NA when duration.dose is empty", {
+  expect_equal(
+    pk.calc.mrt.iv(auc = 10, aumc = 20, duration.dose = numeric(0)),
+    structure(NA_real_, exclude = "No dose in the interval")
+  )
+})

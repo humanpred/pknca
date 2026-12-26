@@ -1072,3 +1072,52 @@ test_that("update() drops normalized parameters with a warning", {
   )
   expect_identical(o_same, o_norm)
 })
+
+test_that("update() aborts when recalculation leaves no results", {
+  d_conc_old <- data.frame(ID = 1, time = c(0, 1, 2), conc = c(0, 10, 5))
+  ivl <- data.frame(ID = 1, start = 0, end = 2, cmax = TRUE)
+  o_res <- pk.nca(PKNCAdata(PKNCAconc(d_conc_old, conc ~ time | ID), intervals = ivl))
+
+  # Replace ID = 1 with ID = 2 so the updated data have no matching interval
+  d_conc_new <- data.frame(ID = 2, time = c(0, 1, 2), conc = c(0, 10, 5))
+  o_data_new <- PKNCAdata(PKNCAconc(d_conc_new, conc ~ time | ID), intervals = ivl)
+  expect_error(
+    suppressWarnings(update(o_res, o_data_new)),
+    class = "pknca_error_no_results",
+    regexp = "No NCA results were calculated for any group; the warnings above say why for each group."
+  )
+})
+
+test_that("update internal helpers handle empty, mismatched-class, and ungrouped inputs", {
+  # is_nested_group_changed returns logical(0) for empty input and compares elements
+  expect_identical(PKNCA:::is_nested_group_changed(list(), list()), logical(0))
+  expect_identical(
+    PKNCA:::is_nested_group_changed(list(data.frame(a = 1)), list(data.frame(a = 1))),
+    FALSE
+  )
+  expect_identical(
+    PKNCA:::is_nested_group_changed(list(data.frame(a = 1)), list(data.frame(a = 2))),
+    TRUE
+  )
+
+  # find_changed_group rejects mismatched object classes
+  d_conc <- data.frame(conc = c(10, 5, 2), time = c(0, 1, 2))
+  o_conc <- PKNCAconc(d_conc, conc ~ time)
+  o_dose <- PKNCAdose(data.frame(dose = 100, time = 0), dose ~ time)
+  expect_error(
+    PKNCA:::find_changed_group(o_conc, o_dose),
+    class = "pknca_error_find_changed_group_class_mismatch",
+    regexp = "old and new must be the same class"
+  )
+
+  # filter_old_results_keep keeps all rows when data are ungrouped and unchanged
+  o_data_ungrp <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 2, cmax = TRUE))
+  o_res_ungrp <- pk.nca(o_data_ungrp)
+  res_df <- as.data.frame(o_res_ungrp)
+  kept <- PKNCA:::filter_old_results_keep(
+    result_old_df = res_df,
+    data = o_data_ungrp,
+    groups_changed = list(conc = data.frame(), dose = NULL)
+  )
+  expect_identical(kept, res_df)
+})

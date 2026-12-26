@@ -1536,3 +1536,127 @@ test_that("CDISC governing dose applies the continuous-infusion rule using inter
   )
   expect_equal(gov_empty$route_class, character(0))
 })
+
+test_that("CDISC route resolves ungrouped timeless doses for IV and EV routes", {
+  d_conc <- data.frame(conc = c(10, 8, 5, 2), time = c(0, 1, 2, 4))
+  d_dose <- data.frame(dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time)
+  ivl <- data.frame(start = 0, end = Inf, cl.last = TRUE)
+
+  o_dose_iv <- PKNCAdose(d_dose, dose ~ ., route = "intravascular")
+  o_res_iv <- pk.nca(PKNCAdata(o_conc, o_dose_iv, intervals = ivl))
+  d_cdisc_iv <- as.data.frame(o_res_iv, out_format = "cdisc")
+  cl_iv <- d_cdisc_iv[d_cdisc_iv$pknca_parameter == "cl.last", ]
+  expect_equal(cl_iv$PPTESTCD, "CLLST")
+  expect_equal(cl_iv$PPTEST, "CL (based on AUClast)")
+  expect_equal(cl_iv$PPSTINT, "PT0H")
+  expect_equal(cl_iv$PPENINT, NA_character_)
+  expect_equal(cl_iv$PPTPTREF, "FIRST OBSERVATION")
+
+  o_dose_ev <- PKNCAdose(d_dose, dose ~ ., route = "extravascular")
+  o_res_ev <- pk.nca(PKNCAdata(o_conc, o_dose_ev, intervals = ivl))
+  d_cdisc_ev <- as.data.frame(o_res_ev, out_format = "cdisc")
+  cl_ev <- d_cdisc_ev[d_cdisc_ev$pknca_parameter == "cl.last", ]
+  expect_equal(cl_ev$PPTESTCD, "CLFLST")
+  expect_equal(cl_ev$PPTEST, "CL by F (based on AUClast)")
+
+  # Direct ungrouped timeless lookup without route_values or with excluded dose
+  res_df <- as.data.frame(o_res_iv)
+  gov_no_route <- PKNCA:::pknca_cdisc_governing_dose(
+    ret = res_df,
+    o_dose = o_dose_iv,
+    groups = character(0),
+    has_dose_time = FALSE
+  )
+  expect_equal(
+    gov_no_route,
+    data.frame(
+      has_dose = rep(TRUE, nrow(res_df)),
+      time = rep(NA_real_, nrow(res_df)),
+      stringsAsFactors = FALSE
+    )
+  )
+
+  o_dose_excl <- PKNCAdose(
+    data.frame(dose = 100, excl = "dropped"),
+    dose ~ .,
+    route = "intravascular",
+    exclude = "excl"
+  )
+  gov_excl <- PKNCA:::pknca_cdisc_governing_dose(
+    ret = res_df,
+    o_dose = o_dose_excl,
+    groups = character(0),
+    has_dose_time = FALSE,
+    route_values = "intravascular",
+    duration_values = 0
+  )
+  expect_equal(gov_excl$has_dose, rep(FALSE, nrow(res_df)))
+  expect_equal(gov_excl$route, rep("extravascular", nrow(res_df)))
+  expect_equal(gov_excl$route_class, rep("extravascular", nrow(res_df)))
+})
+
+test_that("pknca_cdisc_governing_dose handles NULL o_conc and NULL duration_values", {
+  d_dose <- data.frame(
+    Subject = 1:2,
+    time = 0,
+    dose = 100,
+    route = c("intravascular", "extravascular")
+  )
+  o_dose <- PKNCAdose(d_dose, dose ~ time | Subject, route = "route")
+  ret <- data.frame(
+    Subject = 1:2,
+    start = 0,
+    end = 24,
+    PPTESTCD = "cl.last",
+    PPORRES = c(1, 2)
+  )
+
+  # Without o_conc, a 24 h IV infusion is classified as iv_infusion rather than
+  # iv_continuous_infusion because last_sample_time is NULL
+  gov_no_conc <- PKNCA:::pknca_cdisc_governing_dose(
+    ret = ret,
+    o_dose = o_dose,
+    groups = "Subject",
+    has_dose_time = TRUE,
+    route_values = c("intravascular", "extravascular"),
+    duration_values = c(24, 0),
+    o_conc = NULL
+  )
+  expect_equal(gov_no_conc$has_dose, c(TRUE, TRUE))
+  expect_equal(gov_no_conc$time, c(0, 0))
+  expect_equal(gov_no_conc$route, c("intravascular", "extravascular"))
+  expect_equal(gov_no_conc$route_class, c("iv_infusion", "extravascular"))
+
+  # With has_dose_time = TRUE and duration_values = NULL, IV defaults to bolus
+  gov_no_dur_timed <- PKNCA:::pknca_cdisc_governing_dose(
+    ret = ret,
+    o_dose = o_dose,
+    groups = "Subject",
+    has_dose_time = TRUE,
+    route_values = c("intravascular", "extravascular"),
+    duration_values = NULL,
+    o_conc = NULL
+  )
+  expect_equal(gov_no_dur_timed$route, c("intravascular", "extravascular"))
+  expect_equal(gov_no_dur_timed$route_class, c("iv_bolus", "extravascular"))
+
+  # With has_dose_time = FALSE and duration_values = NULL, IV defaults to bolus
+  o_dose_notime <- PKNCAdose(
+    d_dose[, c("Subject", "dose", "route")],
+    dose ~ . | Subject,
+    route = "route"
+  )
+  gov_no_dur_untimed <- PKNCA:::pknca_cdisc_governing_dose(
+    ret = ret,
+    o_dose = o_dose_notime,
+    groups = "Subject",
+    has_dose_time = FALSE,
+    route_values = c("intravascular", "extravascular"),
+    duration_values = NULL
+  )
+  expect_equal(gov_no_dur_untimed$has_dose, c(TRUE, TRUE))
+  expect_equal(gov_no_dur_untimed$time, c(NA_real_, NA_real_))
+  expect_equal(gov_no_dur_untimed$route, c("intravascular", "extravascular"))
+  expect_equal(gov_no_dur_untimed$route_class, c("iv_bolus", "extravascular"))
+})
