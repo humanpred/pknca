@@ -9,7 +9,9 @@
 #'   it normalizes, so the units of the results may differ by group.  A table
 #'   with no group columns must have a single row, which is applied to all
 #'   requested rows.
-#' @param parameters character vector of parameter names to normalize
+#' @param parameters character vector of parameter names to normalize. An empty
+#'   vector returns no rows (data.frame method) or the results unchanged
+#'   (PKNCAresults method).
 #' @param suffix character value to add for the normalized parameter names
 #' @return For a data.frame, a data.frame with one row for each row of the
 #'   requested `parameters`, with the normalized values and units and the
@@ -17,8 +19,9 @@
 #'   are not included.  A requested parameter that is not in the results, or a
 #'   group of the requested rows that is not in `norm_table`, is an error;
 #'   filter the results first to normalize only some groups.  A normalized name
-#'   (`parameters` with `suffix`) that is already in the results or is a
-#'   registered parameter is an error.  For a PKNCAresults object, the
+#'   (`parameters` with `suffix`) that is already in the results, is a
+#'   registered parameter, or matches a column of the results, intervals, or
+#'   groups is an error.  For a PKNCAresults object, the
 #'   PKNCAresults object with those rows added to its results (the original
 #'   rows are kept), and each normalized parameter recorded with its base
 #'   parameter in its `normalized_parameters` element; the normalized
@@ -36,7 +39,21 @@ normalize <- function(object, norm_table, parameters, suffix) {
 
 #' @export
 normalize.PKNCAresults <- function(object, norm_table, parameters, suffix) {
-  norm_parameters <- normalize(as.data.frame(object), norm_table, parameters, suffix)
+  data_obj <- as_PKNCAdata(object)
+  dose <- as_PKNCAdose(object)
+  extra_cols <- c(
+    names(data_obj$intervals),
+    dplyr::group_vars(object),
+    dplyr::group_vars(as_PKNCAconc(object)),
+    if (inherits(dose, "PKNCAdose")) dplyr::group_vars(dose)
+  )
+  norm_parameters <- normalize_results_df(
+    object = as.data.frame(object),
+    norm_table = norm_table,
+    parameters = parameters,
+    suffix = suffix,
+    extra_taken = extra_cols
+  )
   ret <- object
   ret$result <- rbind(object$result, norm_parameters)
   ret$normalized_parameters <- record_normalized_parameters(
@@ -137,11 +154,7 @@ intervals_with_normalized <- function(object) {
     } else {
       has_rows
     }
-    if (norm_param %in% names(intervals)) {
-      intervals[[norm_param]] <- intervals[[norm_param]] | mask
-    } else {
-      intervals[[norm_param]] <- mask
-    }
+    intervals[[norm_param]] <- mask
   }
   intervals
 }
@@ -265,6 +278,23 @@ format_group_rows <- function(groups) {
 
 #' @export
 normalize.data.frame <- function(object, norm_table, parameters, suffix) {
+  normalize_results_df(
+    object = object,
+    norm_table = norm_table,
+    parameters = parameters,
+    suffix = suffix
+  )
+}
+
+# Normalize rows of a results data.frame; `extra_taken` names additional
+# columns (such as interval and grouping columns on a PKNCAresults object)
+# that normalized parameter names may not reuse
+normalize_results_df <- function(object,
+                                 norm_table,
+                                 parameters,
+                                 suffix,
+                                 extra_taken = character(),
+                                 call = rlang::caller_env()) {
   norm_group_cols <- validate_norm_table(
     object = object, norm_table = norm_table
   )
@@ -278,22 +308,33 @@ normalize.data.frame <- function(object, norm_table, parameters, suffix) {
         "The parameters to normalize are not in the results:",
         paste(missing_parameters, collapse = ", ")
       ),
-      class = "pknca_error_norm_parameters_not_found"
+      class = "pknca_error_norm_parameters_not_found",
+      call = call
     )
   }
-  # A normalized name that is already a parameter would mix two quantities
-  # under one name in the results and their summary
-  new_names <- paste0(parameters, suffix)
-  taken <-
-    new_names[new_names %in% c(object$PPTESTCD, names(get.interval.cols()))]
+  # A normalized name that is already a parameter or a column of the results,
+  # intervals, or groups would collide in results, wide output, or summaries
+  new_names <- if (length(parameters) > 0L) {
+    paste0(parameters, suffix)
+  } else {
+    character(0)
+  }
+  taken_names <- c(
+    object$PPTESTCD,
+    names(get.interval.cols()),
+    names(object),
+    extra_taken
+  )
+  taken <- unique(new_names[new_names %in% taken_names])
   if (length(taken) > 0L) {
     rlang::abort(
       paste(
-        "The normalized parameter names are already parameter names; choose",
-        "another suffix:",
-        paste(unique(taken), collapse = ", ")
+        "The normalized parameter names are already parameter or column",
+        "names; choose another suffix:",
+        paste(taken, collapse = ", ")
       ),
-      class = "pknca_error_norm_parameter_name_taken"
+      class = "pknca_error_norm_parameter_name_taken",
+      call = call
     )
   }
   df <- object[object$PPTESTCD %in% parameters, , drop = FALSE]
@@ -308,7 +349,8 @@ normalize.data.frame <- function(object, norm_table, parameters, suffix) {
           "results:\n",
           format_group_rows(uncovered)
         ),
-        class = "pknca_error_norm_table_uncovered_groups"
+        class = "pknca_error_norm_table_uncovered_groups",
+        call = call
       )
     }
   }
