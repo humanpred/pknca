@@ -549,7 +549,7 @@ pk.calc.aucinf.obs_sparse <- function(conc, time, subject, lambda.z,
     conc=conc, time=time, subject=subject, lambda.z=lambda.z,
     lambda.z.time.first=lambda.z.time.first, lambda.z.time.last=lambda.z.time.last,
     lambda.z.n.points=lambda.z.n.points, moment=FALSE, extrapolate=TRUE, name="aucinf.obs",
-    options=options
+    ..., options=options
   )
 }
 
@@ -562,7 +562,7 @@ pk.calc.aumcinf.obs_sparse <- function(conc, time, subject, lambda.z,
     conc=conc, time=time, subject=subject, lambda.z=lambda.z,
     lambda.z.time.first=lambda.z.time.first, lambda.z.time.last=lambda.z.time.last,
     lambda.z.n.points=lambda.z.n.points, moment=TRUE, extrapolate=TRUE, name="aumcinf.obs",
-    options=options
+    ..., options=options
   )
 }
 
@@ -572,9 +572,11 @@ pk.calc.aumcinf.obs_sparse <- function(conc, time, subject, lambda.z,
 sparse_auxc_result <- function(conc, time, subject, lambda.z = NA,
                                lambda.z.time.first = NA, lambda.z.time.last = NA,
                                lambda.z.n.points = NA, moment, extrapolate,
-                               auc.type = "AUClast", iv_bolus = FALSE, name, options) {
+                               auc.type = "AUClast", iv_bolus = FALSE, name,
+                               ..., options) {
   # The errors name the argument of the exported estimator that called this
   call <- rlang::caller_env()
+  dots <- sparse_check_dots(..., call = call)
   abort_invalid(
     length(lambda.z) != 1 || !(is.numeric(lambda.z) || is.logical(lambda.z) || is.na(lambda.z)),
     "lambda.z", "Must be one number (or NA)",
@@ -602,7 +604,8 @@ sparse_auxc_result <- function(conc, time, subject, lambda.z = NA,
       lambda.z.time.first=lambda.z.time.first, lambda.z.time.last=lambda.z.time.last,
       lambda.z.n.points=lambda.z.n.points, moment=moment, extrapolate=extrapolate,
       auc.type=auc.type, iv_bolus=iv_bolus, lambda_z_se=lambda_z_se,
-      hl_method=PKNCA.choose.option(name="hl_method", options=options)
+      hl_method=PKNCA.choose.option(name="hl_method", options=options),
+      conc.blq=dots$conc.blq, options=options
     )
   unify_sparse_result(
     data.frame(result$estimate, result$se, result$df),
