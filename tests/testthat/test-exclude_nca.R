@@ -82,6 +82,100 @@ test_that("exclude_nca_max.aucinf.pext", {
   )
 })
 
+test_that("exclude_nca_max.aucinf.pext checks aucivpext.inf.obs and aucivpext.inf.pred for IV bolus", {
+  # Short bolus profile where aucivpext.inf.obs and aucivpext.inf.pred exceed 20%
+  d_high <- data.frame(
+    id = 1,
+    time = c(0.25, 0.5, 1, 2),
+    conc = c(80, 72, 62, 48)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_data_high <- PKNCAdata(
+    PKNCAconc(d_high, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0)
+  )
+  res_high <- pk.nca(o_data_high)
+  df_high_raw <- as.data.frame(res_high)
+  pext_high <- df_high_raw$PPORRES[df_high_raw$PPTESTCD == "aucivpext.inf.obs"]
+  expect_gt(pext_high, 20)
+
+  res_high_excl <- exclude(res_high, FUN = exclude_nca_max.aucinf.pext(20))
+  df_high_excl <- as.data.frame(res_high_excl)
+  iv_obs_deps <- get.parameter.deps("aucivinf.obs")
+  in_deps <- df_high_excl$PPTESTCD %in% iv_obs_deps
+  expect_true(all(c("aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs", "cl.iv.inf.obs") %in% df_high_excl$PPTESTCD[in_deps]))
+  expect_equal(
+    df_high_excl$exclude[in_deps],
+    rep("aucivpext > 20", sum(in_deps))
+  )
+  # Parameters outside aucivinf.obs's dependants (including plain aucinf.obs)
+  # are not excluded
+  expect_true(all(is.na(df_high_excl$exclude[!in_deps])))
+  expect_true("aucinf.obs" %in% df_high_excl$PPTESTCD[!in_deps])
+
+  # Complete bolus profile where aucivpext.inf.obs (~0.98%) is below 20%
+  d_low <- data.frame(
+    id = 1,
+    time = c(0.25, 0.5, 1, 2, 4, 8),
+    conc = c(80, 64, 41, 17, 3.4, 0.7)
+  )
+  o_data_low <- PKNCAdata(
+    PKNCAconc(d_low, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0)
+  )
+  res_low <- pk.nca(o_data_low)
+  res_low_excl <- exclude(res_low, FUN = exclude_nca_max.aucinf.pext(20))
+  expect_true(all(is.na(as.data.frame(res_low_excl)$exclude)))
+
+  # Predicted-Clast bolus profile checks aucivpext.inf.pred
+  iv_pred <- pknca_interval_table(0, Inf, dosing = "single", route = "iv_bolus", clast_type = "pred")
+  res_pred <- pk.nca(PKNCAdata(
+    PKNCAconc(d_high, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0),
+    intervals = iv_pred
+  ))
+  res_pred_excl <- exclude(res_pred, FUN = exclude_nca_max.aucinf.pext(20))
+  df_pred_excl <- as.data.frame(res_pred_excl)
+  iv_pred_deps <- get.parameter.deps("aucivinf.pred")
+  in_pred_deps <- df_pred_excl$PPTESTCD %in% iv_pred_deps
+  expect_true(all(c("aucivinf.pred", "aucivpext.inf.pred", "cl.iv.inf.pred") %in% df_pred_excl$PPTESTCD[in_pred_deps]))
+  expect_equal(
+    df_pred_excl$exclude[in_pred_deps],
+    rep("aucivpext > 20", sum(in_pred_deps))
+  )
+  expect_true(all(is.na(df_pred_excl$exclude[!in_pred_deps])))
+})
+
+test_that("exclude_nca_max.aucinf.pext judges the IV bolus AUCs by aucivpext alone", {
+  # The plain percent extrapolated is above 60 and the IV bolus one below
+  o_data <- PKNCAdata(
+    PKNCAconc(
+      data.frame(id = 1, time = c(0, 0.25, 0.5, 1, 2), conc = c(0, 80, 72, 62, 48)),
+      conc ~ time | id
+    ),
+    PKNCAdose(
+      data.frame(id = 1, time = 0, dose = 100), dose ~ time | id,
+      route = "intravascular", duration = 0
+    ),
+    intervals =
+      data.frame(
+        start = 0, end = Inf,
+        aucpext.inf.obs = TRUE, cl.inf.obs = TRUE,
+        aucivpext.inf.obs = TRUE, cl.iv.inf.obs = TRUE
+      )
+  )
+  res <- pk.nca(o_data)
+  df_res <- as.data.frame(res)
+  value <- stats::setNames(df_res$PPORRES, df_res$PPTESTCD)
+  expect_equal(round(value[["aucpext.inf.obs"]], 1), 60.4)
+  expect_equal(round(value[["aucivpext.inf.obs"]], 1), 58.3)
+
+  df_excl <- as.data.frame(exclude(res, FUN = exclude_nca_max.aucinf.pext(60)))
+  excluded <- df_excl$PPTESTCD[!is.na(df_excl$exclude)]
+  expect_setequal(excluded, c("aucinf.obs", "aucpext.inf.obs", "cl.inf.obs"))
+  expect_equal(unique(df_excl$exclude[!is.na(df_excl$exclude)]), "aucpext > 60")
+})
+
 test_that("exclude_nca_count_conc_measured", {
   my_conc <- PKNCAconc(data.frame(conc=c(1.1^(c(3:0, -Inf)), 1.1), time=0:5, subject = 1), conc~time|subject)
   my_data <- PKNCAdata(my_conc, intervals=data.frame(start=0, end=Inf, aucinf.obs=TRUE, aucpext.inf.obs=TRUE, count.conc.measured = TRUE))

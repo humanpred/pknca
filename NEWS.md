@@ -677,10 +677,13 @@ analysis that relied on the generated intervals:
   than 106 to 130.
 * `choose.auc.intervals()` gains `route` and `sparse` arguments, and
   `PKNCAdata()` passes the route recorded with the doses, so an intravenous
-  bolus is back-extrapolated to `c0` and a sparse design imputes `start_conc0`
-  for a single or first dose and nothing for later dosing intervals.  A group
-  giving more than one route gives a new `"pknca_warning_multiple_dose_routes"`
-  warning and uses the first dose's route.
+  bolus uses the C0-back-extrapolated family (`c0`, `aucivlast`,
+  `aucivinf.obs`, `aucivpext.inf.obs`, `aucivpbext.inf.obs`, `cl.iv.inf.obs`,
+  `aucivint.inf.obs`, `cl.ivint.inf.obs`), an infusion keeps the plain family
+  plus `ceoi`, and a sparse design imputes `start_conc0` for a single or first
+  dose and nothing for later dosing intervals.  A group giving more than one
+  route gives a new `"pknca_warning_multiple_dose_routes"` warning and uses the
+  first dose's route.
 * `choose.auc.intervals()` passes `options` to `find.tau()`, so `tau.choices`
   given to `PKNCAdata(options = )` is honored when intervals are chosen.
 * A concentration group with no dose rows gives no intervals with a
@@ -827,6 +830,13 @@ analysis that relied on the generated intervals:
   record (@billdenney).
 
 ## New features
+
+* New parameters `aucivpext.inf.obs` (common tier) and `aucivpext.inf.pred`
+  give the percent of the AUC extrapolated after Tlast for an IV bolus, on
+  the AUCs with C0 back-extrapolated (`aucivlast` and `aucivinf.*`).  The
+  default intervals for an IV bolus include `aucivpext.inf.obs`, and
+  `exclude_nca_max.aucinf.pext()` checks both beside `aucpext.inf.obs` and
+  `aucpext.inf.pred`.
 
 * A new data set, `horseshoe_crab_enrofloxacin`, holds hemolymph
   concentrations of enrofloxacin and its metabolite ciprofloxacin in one data
@@ -1084,12 +1094,15 @@ analysis that relied on the generated intervals:
   `aucivint.all` are); the segment they replace starts from the concentration
   that `aucint.inf.*` estimated at the start with the half-life, so over an
   interval that ends at a sample they equal `aucivint.last`, as do the AUMC
-  forms and what is calculated from them.  The new parameters are in the `"uncommon"` tier, so
-  `pknca_interval_table()` offers the ones matching the interval's AUC basis
-  when `tier = "all"` or when `include` names them or their concept.  CDISC
-  PKPARMCD has no codes for them, so they carry sponsor-defined PPTESTCD codes
-  (`CAVGALL`, `CAVGIVL`, `CAVGIVA`, `CAVGIVIL`, `CAVGIVIA`, `CAVGIVIO`,
-  `CAVGIVIP`, `AUCIVIIO`, `AUCIVIIP`) (@billdenney).
+  forms and what is calculated from them.  The new parameters other than
+  `aucivint.inf.obs`, which is common-tier for an IV bolus, are in the
+  `"uncommon"` tier, so `pknca_interval_table()` offers the ones matching the
+  interval's AUC basis when `tier = "all"` or when `include` names them or
+  their concept.  CDISC
+  PKPARMCD has no codes for the `cav.*` parameters, so they carry
+  sponsor-defined PPTESTCD codes (`CAVGALL`, `CAVGIVL`, `CAVGIVA`, `CAVGIVIL`,
+  `CAVGIVIA`, `CAVGIVIO`, `CAVGIVIP`), while `aucivint.inf.obs` and
+  `aucivint.inf.pred` share `AUCINT` (@billdenney).
 
 * `cav` and `cav.dn` are deprecated in favor of `cav.last` and `cav.last.dn`,
   whose names say which AUC they are calculated from.  They still calculate the
@@ -1255,8 +1268,12 @@ analysis that relied on the generated intervals:
     `sparse`; anything else is an error.
   * Every `"common"` tier parameter has a `pptestcd_cdisc` that is a real
     CDISC PKPARMCD code and a `pptest_cdisc` matching its decode text exactly,
-    except two that have no CDISC PP parameter code at all (`count_conc` and
-    `cl.int.inf.obs`; see their `add.interval.col()` registrations).  CDISC
+    except three that have no CDISC PP parameter code at all (`count.conc`,
+    `cl.int.inf.obs`, and `cl.ivint.inf.obs`); see their `add.interval.col()`
+    registrations.  The C0-back-extrapolated IV bolus parameters share the
+    CDISC codes of their plain counterparts, except `cl.ivint.inf.obs`.  The
+    percent back-extrapolated `aucivpbext.inf.obs` and `aucivpbext.inf.pred`
+    are `AUCPBEO` and `AUCPBEP`.  CDISC
     has one "AUC from T1 to T2" code regardless of the extrapolation basis, and
     no code for a sparsely estimated AUClast, so those parameters share a code
     and `PPANMETH` records the method.  Every registered `pptestcd_cdisc` is at
@@ -1631,9 +1648,13 @@ analysis that relied on the generated intervals:
   of the analysis:  when the interval runs, how the drug was given, how often,
   and what was collected.  Given only a start, an end, `dosing`, and `route` it
   chooses the parameters usually reported for that context, the AUC they are
-  built on, and the imputation to calculate them from, and it keeps a parameter
-  out of the imputation when the imputed value would become the answer.
-  `pknca_presets()` gives named argument sets for common analyses.
+  built on (the C0-back-extrapolated `auciv*`/`aucivint.*` family and its
+  `cl.iv.*`, `cl.ivint.*`, `vz.iv.*`, `vz.ivint.*`, `vss.ivint.*`,
+  `aucivpext.*`, and `aucivpbext.*` derivatives for `route = "iv_bolus"`, and
+  the plain family for infusions and extravascular routes), and the imputation
+  to calculate them from, and it keeps a parameter out of the imputation when
+  the imputed value would become the answer.  `pknca_presets()` gives named
+  argument sets for common analyses.
 
 * `pknca_interval_table()` with `sparse = TRUE` (and the `sparse_single_dose`
   preset) now gives the same parameters as the matching dense design.  A

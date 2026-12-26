@@ -77,7 +77,8 @@ test_that("no concept name collides with a parameter name", {
 
 test_that("the common tier is exactly the reviewed set", {
   # Changing this list changes what a default report contains, so it is
-  # deliberate rather than incidental.
+  # deliberate rather than incidental.  An IV bolus uses the C0-back-extrapolated
+  # counterparts of the plain AUC, extrapolation, and clearance parameters.
   tbl <- pknca_parameter_table()
   expect_equal(
     sort(tbl$parameter[tbl$tier == "common"]),
@@ -86,10 +87,12 @@ test_that("the common tier is exactly the reviewed set", {
       "cmax", "tmax", "ctrough", "count.conc",
       # Exposure
       "auclast", "aucinf.obs", "aucint.inf.obs", "aucpext.inf.obs",
+      "aucivlast", "aucivinf.obs", "aucivint.inf.obs",
+      "aucivpext.inf.obs", "aucivpbext.inf.obs",
       # Terminal phase
       "half.life",
       # Disposition
-      "cl.inf.obs", "cl.int.inf.obs",
+      "cl.inf.obs", "cl.int.inf.obs", "cl.iv.inf.obs", "cl.ivint.inf.obs",
       # Intravenous
       "c0", "ceoi",
       # Excreta
@@ -100,12 +103,12 @@ test_that("the common tier is exactly the reviewed set", {
 
 test_that("the only common interval AUC is AUCint extrapolated with the observed last concentration", {
   # The AUC over a dosing interval is reported extrapolated to the end of the
-  # interval; the AUC over the observations alone is asked for by name
+  # interval (plain for extravascular/infusion, C0-back-extrapolated for IV
+  # bolus); the AUC over the observations alone is asked for by name
   tbl <- pknca_parameter_table()
   common <- tbl$parameter[tbl$tier == "common"]
   common_interval_aucs <- grep("^au(m)?c(iv)?int", common, value = TRUE)
-  expect_true("aucint.inf.obs" %in% common_interval_aucs)
-  expect_equal(setdiff(common_interval_aucs, c("aucint.inf.obs", "aucivint.inf.obs")), character())
+  expect_setequal(common_interval_aucs, c("aucint.inf.obs", "aucivint.inf.obs"))
 })
 
 test_that("every deprecated sparse parameter is in the uncommon tier", {
@@ -448,6 +451,8 @@ test_that("back-extrapolation to c0 is bolus-only", {
   all_iv <- "iv_bolus,iv_infusion,iv_continuous_infusion"
   expect_equal(pknca_parameter_table("c0")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("aucivinf.obs")$route, "iv_bolus")
+  expect_equal(pknca_parameter_table("aucivpext.inf.obs")$route, "iv_bolus")
+  expect_equal(pknca_parameter_table("aucivpext.inf.pred")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("cl.iv.inf.obs")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("vz.iv.inf.obs")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("mrt.ivint.all")$route, "iv_bolus")
@@ -562,7 +567,7 @@ test_that("the bolus-only set is exactly what back-extrapolation reaches", {
     intersect(unique(unlist(lapply(seeds, get.parameter.deps))), names(classification$route))
   expect_equal(sort(bolus_only), sort(from_back_extrapolation))
   bolus_only_current <- setdiff(bolus_only, names(parameter_renames()))
-  expect_length(bolus_only_current, 107L)
+  expect_length(bolus_only_current, 109L)
   # 15 of them are the ratios, and 15 the metabolite ratios, of the others that
   # have one
   expect_equal(

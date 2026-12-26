@@ -390,10 +390,12 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'         interval runs from the dose to infinity with the parameters
 #'         [pknca_interval_table()] gives for a single dose (`auclast`, `cmax`,
 #'         `tmax`, `count.conc`, `half.life`, `aucinf.obs`, `aucpext.inf.obs`,
-#'         and `cl.inf.obs`, plus `ceoi` for an IV infusion or `c0` for an IV
-#'         bolus; imputed with `"start_predose_conc0"`, or `"start_conc0"` when
-#'         `sparse = TRUE`).  An IV bolus has `c0` on its own row with no
-#'         imputation whenever the interval carries imputation.
+#'         and `cl.inf.obs`, plus `ceoi` for an IV infusion; for an IV bolus,
+#'         the C0-back-extrapolated counterparts `aucivlast`, `aucivinf.obs`,
+#'         `aucivpext.inf.obs`, `aucivpbext.inf.obs`, and `cl.iv.inf.obs`, plus
+#'         `c0` on its own row with no imputation whenever the interval carries
+#'         imputation; imputed with `"start_predose_conc0"`, or `"start_conc0"`
+#'         when `sparse = TRUE`).
 #'   \item If more than one dose is administered, an interval is generated
 #'         between any two consecutive doses that have samples at both dose
 #'         times and at least one sample between them.  It is a dosing interval
@@ -401,8 +403,9 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'         bounded by the next dose when they stop partway and leave a washout.
 #'         For a dosing interval, the first recorded dose gets `"first_dose"`
 #'         parameters (`cmax`, `tmax`, `count.conc`, and `aucint.inf.obs`, plus
-#'         `ceoi` for an IV infusion, or `c0` for an IV bolus on its own row
-#'         with no imputation; no `ctrough` or `half.life`)
+#'         `ceoi` for an IV infusion; for an IV bolus, `aucivint.inf.obs` in
+#'         place of `aucint.inf.obs` and `c0` on its own row with no
+#'         imputation; no `ctrough` or `half.life`)
 #'         with `"start_predose_conc0"` imputation (or `"start_conc0"` when
 #'         `sparse = TRUE`).  Even when recording starts mid-regimen so the
 #'         first recorded dose is not the regimen's first dose, its interval is
@@ -410,13 +413,14 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'         predose sample to the dose time, and `ctrough` and `half.life` are
 #'         not requested.  A later dosing interval before the last dose gets
 #'         `"multiple"` parameters (adding `ctrough` and `half.life`, with
-#'         `ceoi` for an IV infusion, or `c0` on its own unimputed row for a
-#'         dense IV bolus) with `"start_cmin"`
+#'         `ceoi` for an IV infusion, or `aucivint.inf.obs` and `c0` on its own
+#'         unimputed row for a dense IV bolus) with `"start_cmin"`
 #'         imputation (or no imputation when `sparse = TRUE`).
 #'   \item For the final dose, the dosing interval (\eqn{\tau}) is found with
 #'         [find.tau()].  An interval one \eqn{\tau} long is generated when a
 #'         sample was taken at its end, with the parameters for a dose at steady
-#'         state (adding `cl.int.inf.obs` to the multiple-dose set, with
+#'         state (adding `cl.int.inf.obs`, or `cl.ivint.inf.obs` for an IV
+#'         bolus, to the multiple-dose set, with
 #'         `"start_predose"` imputation and `c0` on its own unimputed row for a
 #'         dense IV bolus, or no imputation when `sparse = TRUE`).
 #'         It starts at the first dose of the last complete cycle, which
