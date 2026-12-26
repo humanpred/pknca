@@ -1629,15 +1629,48 @@ print.be_within_var <- function(x, ...) {
   )
 }
 
-# Fixed-effects ANOVA average-BE estimate (Method A): subject as a fixed effect,
-# reproducing replicateBE::method.A's geometric mean ratio and CI.  A parallel
-# design has one observation per subject, so subject would be aliased with
-# treatment; there the model is treatment (plus covariates) alone.
-.be_anova_est <- function(work, reference_value, test_level, alpha) {
-  w <- work[work$.trt %in% c(reference_value, test_level), , drop = FALSE]
-  w$.trt <- .be_trt_factor(w$.trt, reference_value, drop = TRUE)
-  w$.subject <- droplevels(w$.subject)
-  w$.period <- droplevels(w$.period)
+# Fit the pairwise fixed-effects ANOVA linear model (EMA Method A) on `work`.
+# When `subset_levels` is NULL all treatment arms are kept; otherwise `work` is
+# subsetted to those treatment levels.  Repeated-measures designs include
+# `.subject` as a fixed effect (sequence is nested in subject and omitted),
+# while parallel designs (one observation per subject) omit `.subject` and
+# `.period`.  `context`, when given, names the comparison in covariate aliasing
+# errors.
+.be_anova_fit <- function(work, reference_value = levels(work$.trt)[1],
+                          subset_levels = NULL, context = NULL) {
+  w <-
+    if (is.null(subset_levels)) {
+      work
+    } else {
+      work[work$.trt %in% subset_levels, , drop = FALSE]
+    }
+  ref <- as.character(reference_value)
+  ok <- !is.na(w$.logval) & is.finite(w$.logval) & !is.na(w$.trt)
+  present <- unique(as.character(w$.trt[ok]))
+  if (
+    nrow(w) == 0L ||
+      length(ref) != 1L ||
+      is.na(ref) ||
+      !(ref %in% present) ||
+      length(present) < 2L
+  ) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "The fixed-effects ANOVA needs finite observations for reference",
+          "'%s' and at least one test formulation."
+        ),
+        if (length(ref) == 1L && !is.na(ref)) ref else "NA"
+      ),
+      class = c(
+        "pknca_error_be_trt_not_estimable",
+        "pknca_error_be_not_estimable"
+      )
+    )
+  }
+  w$.trt <- .be_trt_factor(w$.trt, ref, drop = TRUE)
+  w$.subject <- droplevels(as.factor(w$.subject))
+  w$.period <- droplevels(as.factor(w$.period))
   w <- .be_set_factor_contrasts(w, include_subject = TRUE)
   design_terms <-
     if (.be_is_parallel(w)) {
@@ -1649,17 +1682,25 @@ print.be_within_var <- function(x, ...) {
     }
   covariate_terms <- .be_covariate_terms(w)
   if (length(covariate_terms) > 0) {
-    # A covariate estimable across all arms can be aliased within one pair; lm()
-    # would then drop it for this test level only.  A subject-level covariate is
-    # absorbed by the subject fixed effect, which still adjusts for it, so the
-    # check leaves the subject term out.
+    # A covariate estimable across all arms can be aliased within one pair;
+    # lm() would then drop it for that test level only.  A subject-level
+    # covariate is absorbed by the subject fixed effect, which still adjusts
+    # for it, so the check leaves `.subject` out.
     .be_check_covariates_estimable(
       w, c(setdiff(design_terms, ".subject"), covariate_terms),
-      context = sprintf("comparing test '%s' with reference '%s'", test_level, reference_value)
+      context = context
     )
   }
-  fit_formula <- stats::reformulate(c(design_terms, covariate_terms), response = ".logval")
-  model <- stats::lm(fit_formula, data = w)
+  fit_formula <- stats::reformulate(
+    c(design_terms, covariate_terms),
+    response = ".logval"
+  )
+  stats::lm(fit_formula, data = w)
+}
+
+# Extract the fixed-effects ANOVA geometric mean ratio and confidence interval
+# for `test_level` versus `reference_value` from a fitted `lm` model.
+.be_anova_contrast_est <- function(model, reference_value, test_level, alpha) {
   ctr <- .be_trt_contrast(model, test_level, reference_value)
   est <- ctr$estimate
   se <- ctr$se
@@ -1670,6 +1711,55 @@ print.be_within_var <- function(x, ...) {
     pe_log = est, se = se, df = df, n = NA_integer_,
     gmr_percent = exp(est) * 100, ci_lower = ci[1], ci_upper = ci[2]
   )
+}
+
+# TRUE when `model` is a fitted parallel-design `lm` over the same rows,
+# treatments, and covariates as `ds_ep` with no extra design terms (such as
+# `.period` or `.sequence`), so a two-arm parallel contrast can reuse
+# `fit$model` instead of refitting the same model.
+.be_anova_model_matches <- function(model, ds_ep) {
+  if (!inherits(model, "lm") || !.be_is_parallel(ds_ep)) {
+    return(FALSE)
+  }
+  mf <- stats::model.frame(model)
+  cov_cols <- grep("^\\.cov_", names(ds_ep), value = TRUE)
+  expected_terms <- attr(
+    stats::terms(
+      stats::reformulate(
+        c(".trt", if (length(cov_cols) > 0L) paste0("`", cov_cols, "`")),
+        response = ".logval"
+      )
+    ),
+    "term.labels"
+  )
+  nrow(mf) == nrow(ds_ep) &&
+    setequal(attr(stats::terms(model), "term.labels"), expected_terms) &&
+    identical(model$xlevels[[".trt"]], levels(droplevels(ds_ep$.trt))) &&
+    identical(as.character(mf$.trt), as.character(ds_ep$.trt)) &&
+    isTRUE(all.equal(
+      mf[, cov_cols, drop = FALSE],
+      ds_ep[, cov_cols, drop = FALSE],
+      check.attributes = FALSE
+    )) &&
+    isTRUE(all.equal(unname(mf$.logval), unname(ds_ep$.logval)))
+}
+
+# Fixed-effects ANOVA average-BE estimate (Method A): subject as a fixed effect,
+# reproducing replicateBE::method.A's geometric mean ratio and CI.  A parallel
+# design has one observation per subject, so subject would be aliased with
+# treatment; there the model is treatment (plus covariates) alone.
+.be_anova_est <- function(work, reference_value, test_level, alpha) {
+  model <- .be_anova_fit(
+    work,
+    reference_value = reference_value,
+    subset_levels = c(reference_value, test_level),
+    context = sprintf(
+      "comparing test '%s' with reference '%s'",
+      test_level,
+      reference_value
+    )
+  )
+  .be_anova_contrast_est(model, reference_value, test_level, alpha)
 }
 
 # Single calculation pipeline -------------------------------------------------
@@ -2790,10 +2880,23 @@ be_extract_param_anova <- function(fit, ds_ep, alpha = 0.10,
                                    lmer_cache = NULL) {
   reference_value <- levels(ds_ep$.trt)[1]
   test_levels <- setdiff(levels(ds_ep$.trt), reference_value)
-  ests <- lapply(
-    stats::setNames(test_levels, test_levels), .be_anova_est,
-    work = ds_ep, reference_value = reference_value, alpha = alpha
-  )
+  ests <-
+    if (
+      length(test_levels) == 1L &&
+        .be_anova_model_matches(fit$model, ds_ep)
+    ) {
+      stats::setNames(
+        list(.be_anova_contrast_est(
+          fit$model, reference_value, test_levels, alpha
+        )),
+        test_levels
+      )
+    } else {
+      lapply(
+        stats::setNames(test_levels, test_levels), .be_anova_est,
+        work = ds_ep, reference_value = reference_value, alpha = alpha
+      )
+    }
   if (!.be_is_parallel(ds_ep)) {
     lmer_fit <- .be_lmer_fit_cached(
       ds_ep, scaling = FALSE, lmer_cache = lmer_cache
