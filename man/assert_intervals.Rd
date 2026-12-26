@@ -16,10 +16,13 @@ The intervals argument unchanged, or it will raise an error.
 }
 \description{
 Verifies that an interval definition is valid for a PKNCAdata object.
-Valid means that intervals are a data.frame (or data.frame-like object),
-that the column names are either the groupings of the PKNCAconc part of
-the PKNCAdata object or that they are one of the NCA parameters allowed
-(i.e. names(get.interval.cols())).
+Valid means that intervals are a data.frame (or data.frame-like object)
+with \code{start} and \code{end} columns (missing either raises
+\code{pknca_error_interval_missing_cols}), and that the column names are the
+groupings of the PKNCAconc part of the PKNCAdata object, one of the NCA
+parameters allowed (i.e. \code{names(get.interval.cols())}), or a column named
+by the \code{keep_interval_cols} option (from \code{data$options} or
+\code{\link[=PKNCA.options]{PKNCA.options()}}).
 The column that the \code{impute} setting of the PKNCAdata object names (see
 \code{\link[=get_impute_method]{get_impute_method()}}) is also allowed, and it must be a character column,
 or a \code{pknca_error_interval_impute_not_character} error is raised.

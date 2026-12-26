@@ -1123,3 +1123,36 @@ test_that("summary() and CDISC PPGRPID read keep_interval_cols from calculation 
     c("I01", "I02")
   )
 })
+
+test_that("summary() preserves global keep_interval_cols", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(keep_interval_cols = "visit")
+
+  d_conc <- data.frame(
+    Subject = c(1, 1, 1, 2, 2, 2),
+    time = c(0, 1, 2, 0, 1, 2),
+    conc = c(0, 10, 5, 0, 20, 10)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject)
+  iv <- data.frame(
+    start = c(0, 0),
+    end = c(2, 2),
+    cmax = c(TRUE, TRUE),
+    visit = c("Day1", "Day2")
+  )
+  res <- pk.nca(PKNCAdata(o_conc, intervals = iv))
+  expect_no_warning(s <- summary(res))
+  expect_identical(s$visit, c("Day1", "Day2"))
+  expect_identical(s$N, c("2", "2"))
+  expect_identical(s$cmax, c("14.1 [52.1]", "14.1 [52.1]"))
+
+  # Unmerged data$options falls back to global PKNCA.options()
+  res_unmerged <- res
+  res_unmerged$data$options <- list()
+  expect_no_warning(s_unmerged <- summary(res_unmerged))
+  expect_identical(s_unmerged$visit, c("Day1", "Day2"))
+  expect_identical(s_unmerged$N, c("2", "2"))
+  expect_identical(s_unmerged$cmax, c("14.1 [52.1]", "14.1 [52.1]"))
+})
