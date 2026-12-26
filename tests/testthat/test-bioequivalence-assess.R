@@ -1776,12 +1776,16 @@ be_mock_no_emmeans <- function(pkg) {
 }
 
 be_counting_fit_single <- function(ds_ep, model_type = c("lmer", "nlme", "anova", "isc", "gls"),
-                                   scaling = TRUE, call_state = NULL, real_fit_single = NULL) {
+                                   scaling = TRUE,
+                                   comparison = c("pairwise", "all_arms"),
+                                   call_state = NULL, real_fit_single = NULL) {
   model_type <- match.arg(model_type)
   if (identical(model_type, "lmer")) {
     call_state$n_lmer <- call_state$n_lmer + 1L
   }
-  real_fit_single(ds_ep, model_type = model_type, scaling = scaling)
+  real_fit_single(
+    ds_ep, model_type = model_type, scaling = scaling, comparison = comparison
+  )
 }
 
 be_bind_fit_single_spy <- function(fn, ...) {
@@ -1795,25 +1799,38 @@ be_bind_fit_single_spy <- function(fn, ...) {
 }
 
 be_failing_lmer_fit_single <- function(ds_ep, model_type = c("lmer", "nlme", "anova", "isc", "gls"),
-                                       scaling = TRUE, real_fit_single = NULL) {
+                                       scaling = TRUE,
+                                       comparison = c("pairwise", "all_arms"),
+                                       real_fit_single = NULL) {
   model_type <- match.arg(model_type)
   if (identical(model_type, "lmer")) {
     .be_abort_lmer_failed(simpleError("mocked lmer failure"), ds_ep)
   }
-  real_fit_single(ds_ep, model_type = model_type, scaling = scaling)
+  real_fit_single(
+    ds_ep, model_type = model_type, scaling = scaling, comparison = comparison
+  )
 }
 
-be_assert_arm_cols_equal <- function(actual, expected, tolerance = 1e-10, label = NULL) {
+# Compare the six arm geometric-mean columns (`gm_reference*`, `gm_test*`).
+# Calls that execute the same underlying model on the same data leave
+# `tolerance = NULL` (the default) and assert `expect_identical()`.
+be_assert_arm_cols_equal <- function(actual, expected, tolerance = NULL,
+                                     label = NULL) {
   arm_cols <- c(
     "gm_reference", "gm_reference_lower", "gm_reference_upper",
     "gm_test", "gm_test_lower", "gm_test_upper"
   )
   for (col in arm_cols) {
-    expect_equal(
-      actual[[col]], expected[[col]],
-      tolerance = tolerance,
-      label = paste(label, col)
-    )
+    col_label <- paste(label, col)
+    if (is.null(tolerance)) {
+      expect_identical(actual[[col]], expected[[col]], label = col_label)
+    } else {
+      expect_equal(
+        actual[[col]], expected[[col]],
+        tolerance = tolerance,
+        label = col_label
+      )
+    }
   }
 }
 
@@ -1831,8 +1848,8 @@ test_that("anova and isc arm geometric means match lmer on the 24-subject full r
   r_isc <- suppressWarnings(be_assess(d, "treatment", "R", "cmax", regulator = "FDA"))
 
   # Arm geometric means and CIs of anova and isc equal lmer's.
-  be_assert_arm_cols_equal(r_anova, r_lmer, tolerance = 1e-10, label = "anova")
-  be_assert_arm_cols_equal(r_isc, r_lmer, tolerance = 1e-10, label = "isc")
+  be_assert_arm_cols_equal(r_anova, r_lmer, label = "anova")
+  be_assert_arm_cols_equal(r_isc, r_lmer, label = "isc")
 
   # Pinned lmer arm columns (incorporating between-subject variability).
   expect_equal(
@@ -1903,8 +1920,8 @@ test_that("anova and isc arm geometric means match lmer with a dropout", {
     tolerance = 1e-8
   )
   # anova and isc arm geometric means equal lmer's, while keeping their own GMRs.
-  be_assert_arm_cols_equal(r_anova, r_lmer, tolerance = 1e-10, label = "dropout_anova")
-  be_assert_arm_cols_equal(r_isc, r_lmer, tolerance = 1e-10, label = "dropout_isc")
+  be_assert_arm_cols_equal(r_anova, r_lmer, label = "dropout_anova")
+  be_assert_arm_cols_equal(r_isc, r_lmer, label = "dropout_isc")
   expect_equal(r_anova$gmr_percent, 95.217029163069, tolerance = 1e-8)
   expect_equal(r_isc$gmr_percent, 95.624643159067, tolerance = 1e-8)
 })
@@ -1918,7 +1935,7 @@ test_that("anova arm geometric means match lmer on 2x2x2, partial replicate, and
   )
   r_2x2_anova <- be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova")
   r_2x2_lmer <- be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "lmer")
-  be_assert_arm_cols_equal(r_2x2_anova, r_2x2_lmer, tolerance = 1e-10, label = "2x2x2")
+  be_assert_arm_cols_equal(r_2x2_anova, r_2x2_lmer, label = "2x2x2")
   expect_equal(
     r_2x2_lmer$gm_test / r_2x2_lmer$gm_reference,
     r_2x2_lmer$gmr_percent / 100,
@@ -1931,17 +1948,19 @@ test_that("anova arm geometric means match lmer on 2x2x2, partial replicate, and
   )
   r_part_anova <- be_assess(d_part, "treatment", "R", "cmax", regulator = "ABE", model_type = "anova")
   r_part_lmer <- be_assess(d_part, "treatment", "R", "cmax", regulator = "ABE", model_type = "lmer")
-  be_assert_arm_cols_equal(r_part_anova, r_part_lmer, tolerance = 1e-10, label = "partial")
+  be_assert_arm_cols_equal(r_part_anova, r_part_lmer, label = "partial")
   expect_equal(
     r_part_lmer$gm_test / r_part_lmer$gm_reference,
     r_part_lmer$gmr_percent / 100,
     tolerance = 1e-8
   )
 
-  # Multi-arm Williams crossover (2 test formulations): arm columns match lmer
-  # and lmer is fit only once per endpoint.
+  # Multi-arm Williams crossover (2 test formulations): arm columns match lmer.
+  # Pairwise (default) fits lmer once per pair (2 fits); all_arms fits once.
   d_will <- generate_be_williams()
-  r_will_lmer <- be_assess(d_will, "treatment", "R", "auclast", regulator = "ABE", model_type = "lmer")
+  r_will_lmer <- be_assess(
+    d_will, "treatment", "R", "auclast", regulator = "ABE", model_type = "lmer"
+  )
   real_fit_single <- be_fit_model_single
   call_state <- new.env(parent = emptyenv())
   call_state$n_lmer <- 0L
@@ -1951,9 +1970,26 @@ test_that("anova arm geometric means match lmer on 2x2x2, partial replicate, and
     real_fit_single = real_fit_single
   )
   local_mocked_bindings(be_fit_model_single = spy)
-  r_will_anova <- be_assess(d_will, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova")
+  r_will_anova <- be_assess(
+    d_will, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"
+  )
+  expect_identical(call_state$n_lmer, 2L)
+  be_assert_arm_cols_equal(
+    r_will_anova, r_will_lmer, label = "williams_pairwise"
+  )
+  r_will_lmer_all <- be_assess(
+    d_will, "treatment", "R", "auclast",
+    regulator = "ABE", model_type = "lmer", comparison = "all_arms"
+  )
+  call_state$n_lmer <- 0L
+  r_will_anova_all <- be_assess(
+    d_will, "treatment", "R", "auclast",
+    regulator = "ABE", model_type = "anova", comparison = "all_arms"
+  )
   expect_identical(call_state$n_lmer, 1L)
-  be_assert_arm_cols_equal(r_will_anova, r_will_lmer, tolerance = 1e-10, label = "williams")
+  be_assert_arm_cols_equal(
+    r_will_anova_all, r_will_lmer_all, label = "williams_all"
+  )
 })
 
 test_that("parallel anova keeps subject-free lm arm columns and does not require lme4", {
@@ -1961,8 +1997,11 @@ test_that("parallel anova keeps subject-free lm arm columns and does not require
 
   d_par <- generate_be_parallel()
   local_mocked_bindings(.be_has_package = be_mock_no_lme4)
-  res <- be_assess(d_par, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova")
+  res <- be_assess(
+    d_par, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"
+  )
 
+  # Pairwise default: each row's arm CIs come from that pair's two-arm lm.
   expect_equal(
     res$gm_reference,
     c(88.675668424502, 88.675668424502),
@@ -1970,30 +2009,56 @@ test_that("parallel anova keeps subject-free lm arm columns and does not require
   )
   expect_equal(
     res$gm_reference_lower,
-    c(76.613635782032, 76.613635782032),
+    c(76.370428362956, 79.065886739405),
     tolerance = 1e-8
   )
   expect_equal(
     res$gm_reference_upper,
-    c(102.636744624725, 102.636744624725),
+    c(102.963599119294, 99.453436808333),
     tolerance = 1e-8
   )
   expect_equal(
     res$gm_test,
-    c(148.487092627959, 89.730065624738),
+    c(148.487092627960, 89.730065624738),
     tolerance = 1e-8
   )
   expect_equal(
     res$gm_test_lower,
-    c(128.289261699978, 77.524609496736),
+    c(127.882011738340, 80.006018921021),
     tolerance = 1e-8
   )
   expect_equal(
     res$gm_test_upper,
-    c(171.864865265711, 103.857145870032),
+    c(172.412181958927, 100.635986962030),
     tolerance = 1e-8
   )
   expect_no_match(attr(res, "caption"), "lmerTest::lmer", fixed = TRUE)
+
+  # All-arms option keeps the single three-arm lm arm CIs.
+  res_all <- be_assess(
+    d_par, "treatment", "R", "auclast",
+    regulator = "ABE", model_type = "anova", comparison = "all_arms"
+  )
+  expect_equal(
+    res_all$gm_reference_lower,
+    c(76.613635782032, 76.613635782032),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    res_all$gm_reference_upper,
+    c(102.636744624725, 102.636744624725),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    res_all$gm_test_lower,
+    c(128.289261699978, 77.524609496736),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    res_all$gm_test_upper,
+    c(171.864865265711, 103.857145870032),
+    tolerance = 1e-8
+  )
 })
 
 test_that("crossover anova and isc stop with the lmer package errors when lme4/lmerTest/emmeans are unavailable", {
@@ -2139,11 +2204,11 @@ test_that("be_assess caption describes arm means and FDA mixed model per endpoin
   r_auc_par <- be_assess(d_auclast, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova")
   be_assert_arm_cols_equal(
     res_mixed[res_mixed$endpoint == "cmax", , drop = FALSE],
-    r_cmax_lmer, tolerance = 1e-10, label = "mixed_cmax"
+    r_cmax_lmer, label = "mixed_cmax"
   )
   be_assert_arm_cols_equal(
     res_mixed[res_mixed$endpoint == "auclast", , drop = FALSE],
-    r_auc_par, tolerance = 1e-10, label = "mixed_auclast"
+    r_auc_par, label = "mixed_auclast"
   )
   cap_mixed <- attr(res_mixed, "caption")
   expect_match(
@@ -2644,13 +2709,17 @@ be_anova_baseline_specs <- function() {
   )
 }
 
-be_expect_df_equal <- function(actual, expected, tolerance = 1e-10,
+# Compare two BE data frames column by column.  Defaults to `tolerance = NULL`
+# (`expect_identical()`) for same-computation checks; pass a numeric tolerance
+# when comparing against decimal fixtures subject to cross-platform BLAS/LAPACK
+# and REML optimizer rounding.
+be_expect_df_equal <- function(actual, expected, tolerance = NULL,
                                label = NULL) {
   expect_identical(names(actual), names(expected), label = label)
   expect_identical(nrow(actual), nrow(expected), label = label)
   for (col in names(expected)) {
     col_label <- paste(label, col, sep = "$")
-    if (is.numeric(expected[[col]])) {
+    if (!is.null(tolerance) && is.numeric(expected[[col]])) {
       expect_equal(
         actual[[col]], expected[[col]],
         tolerance = tolerance,
@@ -2662,33 +2731,68 @@ be_expect_df_equal <- function(actual, expected, tolerance = 1e-10,
   }
 }
 
+# Compare two single-row (or matched) BE data frames on every column outside
+# `exclude_cols`.  Pairwise and two-arm-only runs execute identical code on
+# identical rows, so `tolerance = NULL` (the default) uses `expect_identical()`.
+be_expect_cols_match <- function(actual, expected, exclude_cols = character(),
+                                 tolerance = NULL, label = NULL) {
+  cols <- setdiff(names(expected), exclude_cols)
+  expect_true(all(cols %in% names(actual)), label = label)
+  for (col in cols) {
+    col_label <- paste(label, col, sep = "$")
+    if (!is.null(tolerance) && is.numeric(expected[[col]])) {
+      expect_equal(
+        actual[[col]], expected[[col]],
+        tolerance = tolerance, label = col_label
+      )
+    } else {
+      expect_identical(actual[[col]], expected[[col]], label = col_label)
+    }
+  }
+}
+
 be_counting_anova_fit <- function(work,
                                   reference_value = levels(work$.trt)[1],
-                                  subset_levels = NULL,
                                   context = NULL,
                                   call_state = NULL,
                                   real_anova_fit = NULL) {
   call_state$n_calls <- call_state$n_calls + 1L
-  call_state$subsets[call_state$n_calls] <- list(subset_levels)
   real_anova_fit(
     work,
     reference_value = reference_value,
-    subset_levels = subset_levels,
     context = context
   )
 }
 
-test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
+test_that("fixed-effects ANOVA matches pinned reference fixtures across designs", {
   skip_if_not_installed("emmeans")
+  # be-anova-baseline.R holds two-arm results and, for three-arm designs, the
+  # pairwise ratio, CI, and df together with the arm means of an all-arm fit.
   baseline <- dget(testthat::test_path("fixtures", "be-anova-baseline.R"))
+  # be-anova-pairwise-3arm.R holds full pairwise results for three-arm designs.
+  pairwise_3arm <- dget(
+    testthat::test_path("fixtures", "be-anova-pairwise-3arm.R")
+  )
   specs <- be_anova_baseline_specs()
   expect_identical(names(specs), names(baseline))
+  two_arm_names <- c(
+    "crossover_2x2", "replicate_full", "replicate_partial", "parallel_2arm"
+  )
+  three_arm_names <- c("parallel_3arm", "parallel_3arm_cov", "williams_3arm")
+  expect_identical(names(pairwise_3arm), three_arm_names)
 
   has_mixed <-
     requireNamespace("lme4", quietly = TRUE) &&
     requireNamespace("lmerTest", quietly = TRUE)
 
-  for (nm in names(specs)) {
+  # Numeric comparisons against the 17-digit decimal fixtures use 1e-12 to
+  # allow for decimal serialization and cross-platform BLAS/LAPACK and lmer
+  # REML optimizer rounding.
+  fixture_tol <- 1e-12
+
+  # Two-arm designs match the pinned two-arm results in be-anova-baseline.R
+  # (excluding the comparison column).
+  for (nm in two_arm_names) {
     spec <- specs[[nm]]
     if (spec$needs_mixed && !has_mixed) {
       next
@@ -2698,9 +2802,12 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
       regulator = spec$regulator, model_type = "anova",
       covariates = spec$covariates
     )
+    expect_identical(actual_assess$comparison, "pairwise", label = nm)
+    actual_df <- as.data.frame(actual_assess)
     be_expect_df_equal(
-      as.data.frame(actual_assess), baseline[[nm]]$assess,
-      tolerance = 1e-10, label = paste0(nm, ":assess")
+      actual_df[, setdiff(names(actual_df), "comparison"), drop = FALSE],
+      baseline[[nm]]$assess,
+      tolerance = fixture_tol, label = paste0(nm, ":assess")
     )
     expect_identical(
       attr(actual_assess, "caption"), baseline[[nm]]$caption,
@@ -2715,7 +2822,93 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     actual_param <- be_extract_param(fit, ds$data, alpha = 0.10)
     be_expect_df_equal(
       as.data.frame(actual_param), baseline[[nm]]$param,
-      tolerance = 1e-10, label = paste0(nm, ":param")
+      tolerance = fixture_tol, label = paste0(nm, ":param")
+    )
+  }
+
+  # Three-arm designs match the pinned pairwise results in
+  # be-anova-pairwise-3arm.R (both be_assess() and direct
+  # be_fit_model_single()/be_extract_param()), match direct two-arm-only calls
+  # bit-for-bit, and match the pairwise ratio, CI, and df in
+  # be-anova-baseline.R; comparison = "all_arms" matches the arm means of an
+  # all-arm fit in be-anova-baseline.R.
+  for (nm in three_arm_names) {
+    spec <- specs[[nm]]
+    if (spec$needs_mixed && !has_mixed) {
+      next
+    }
+    actual_assess <- be_assess(
+      spec$data, "treatment", "R", spec$endpoint,
+      regulator = spec$regulator, model_type = "anova",
+      covariates = spec$covariates
+    )
+    be_expect_df_equal(
+      as.data.frame(actual_assess), pairwise_3arm[[nm]]$assess,
+      tolerance = fixture_tol, label = paste0(nm, ":assess")
+    )
+    expect_identical(
+      attr(actual_assess, "caption"), pairwise_3arm[[nm]]$caption,
+      label = paste0(nm, ":caption")
+    )
+
+    ds <- be_dataset(
+      spec$data, "treatment", "R", spec$endpoint,
+      covariates = spec$covariates
+    )
+    fit <- be_fit_model_single(ds$data, "anova", scaling = spec$scaling)
+    actual_param <- be_extract_param(fit, ds$data, alpha = 0.10)
+    be_expect_df_equal(
+      as.data.frame(actual_param), pairwise_3arm[[nm]]$param,
+      tolerance = fixture_tol, label = paste0(nm, ":param")
+    )
+
+    # Cross-check against direct two-arm-only calls and the pinned three-arm
+    # values in be-anova-baseline.R.
+    for (tl in c("T1", "T2")) {
+      d_sub <- spec$data[spec$data$treatment %in% c("R", tl), , drop = FALSE]
+      sub_assess <- be_assess(
+        d_sub, "treatment", "R", spec$endpoint,
+        regulator = spec$regulator, model_type = "anova",
+        covariates = spec$covariates
+      )
+      row_a <- as.data.frame(actual_assess)[actual_assess$test == tl, , drop = FALSE]
+      be_expect_cols_match(row_a, as.data.frame(sub_assess), label = paste(nm, "assess", tl))
+      ds_sub <- be_dataset(
+        d_sub, "treatment", "R", spec$endpoint,
+        covariates = spec$covariates
+      )
+      sub_param <- be_extract_param(
+        be_fit_model_single(ds_sub$data, "anova", scaling = spec$scaling),
+        ds_sub$data, alpha = 0.10
+      )
+      row_p <- actual_param[actual_param$test == tl, , drop = FALSE]
+      be_expect_cols_match(row_p, sub_param, label = paste(nm, "param", tl))
+    }
+
+    expect_equal(
+      actual_assess$gmr_percent, baseline[[nm]]$assess$gmr_percent,
+      tolerance = fixture_tol, label = paste0(nm, ":baseline_gmr")
+    )
+    expect_equal(
+      actual_assess$ci_lower, baseline[[nm]]$assess$ci_lower,
+      tolerance = fixture_tol, label = paste0(nm, ":baseline_ci_lower")
+    )
+    expect_equal(
+      actual_assess$ci_upper, baseline[[nm]]$assess$ci_upper,
+      tolerance = fixture_tol, label = paste0(nm, ":baseline_ci_upper")
+    )
+    expect_identical(
+      actual_param$model_df, baseline[[nm]]$param$model_df,
+      label = paste0(nm, ":baseline_df")
+    )
+    all_assess <- be_assess(
+      spec$data, "treatment", "R", spec$endpoint,
+      regulator = spec$regulator, model_type = "anova",
+      covariates = spec$covariates, comparison = "all_arms"
+    )
+    be_assert_arm_cols_equal(
+      all_assess, baseline[[nm]]$assess,
+      tolerance = fixture_tol, label = paste0(nm, ":baseline_all_arms_gm")
     )
   }
 })
@@ -2825,18 +3018,18 @@ test_that("be_fit_model_single anova and isc preserve fit$model and degenerate-a
   }
 
   # Degenerate arm fails at extraction time rather than aborting at fit time:
-  # 3-arm parallel where reference R has all-NA .logval fits lm on T1/T2, then
-  # aborts in be_extract_param().
+  # 3-arm parallel under all_arms where reference R has all-NA .logval fits lm
+  # on T1/T2, then aborts in be_extract_param().
   d_par3 <- generate_be_parallel(n_per_arm = 10, seed = 20261225)
   ds_deg <- be_dataset(d_par3, "treatment", "R", "auclast")$data
   ds_deg$.logval[ds_deg$.trt == "R"] <- NA_real_
   fit_deg <- suppressWarnings(
-    be_fit_model_single(ds_deg, "anova", scaling = FALSE)
+    be_fit_model_single(ds_deg, "anova", scaling = FALSE, comparison = "all_arms")
   )
   expect_s3_class(fit_deg$model, "lm")
   expect_identical(attr(stats::terms(fit_deg$model), "term.labels"), ".trt")
   expect_error(
-    be_extract_param(fit_deg, ds_deg, alpha = 0.10),
+    be_extract_param(fit_deg, ds_deg, alpha = 0.10, comparison = "all_arms"),
     class = "pknca_error_be_trt_not_estimable"
   )
 
@@ -2877,7 +3070,6 @@ test_that("two-arm parallel reuses fit$model while crossover, replicate, and mul
     )
     call_state <- new.env(parent = emptyenv())
     call_state$n_calls <- 0L
-    call_state$subsets <- list()
     spy <- be_bind_fit_single_spy(
       be_counting_anova_fit,
       call_state = call_state,
@@ -2898,7 +3090,6 @@ test_that("two-arm parallel reuses fit$model while crossover, replicate, and mul
   ds_par2_2per <- be_dataset(d_par2_2per, "treatment", "R", "auclast")
   call_state <- new.env(parent = emptyenv())
   call_state$n_calls <- 0L
-  call_state$subsets <- list()
   spy <- be_bind_fit_single_spy(
     be_counting_anova_fit,
     call_state = call_state,
@@ -2909,7 +3100,6 @@ test_that("two-arm parallel reuses fit$model while crossover, replicate, and mul
   expect_false(.be_anova_model_matches(fit_2per$model, ds_par2_2per$data))
   p_2per <- be_extract_param(fit_2per, ds_par2_2per$data, alpha = 0.10)
   expect_identical(call_state$n_calls, 1L)
-  expect_identical(call_state$subsets, list(c("R", "T1")))
   expect_true(is.finite(p_2per$model_gmr_percent))
 
   # Two-arm crossover and replicate designs have `.sequence` (not `.subject`)
@@ -2935,7 +3125,6 @@ test_that("two-arm parallel reuses fit$model while crossover, replicate, and mul
     ds <- be_dataset(tc$data, "treatment", "R", tc$endpoint)
     call_state <- new.env(parent = emptyenv())
     call_state$n_calls <- 0L
-    call_state$subsets <- list()
     spy <- be_bind_fit_single_spy(
       be_counting_anova_fit,
       call_state = call_state,
@@ -2951,39 +3140,47 @@ test_that("two-arm parallel reuses fit$model while crossover, replicate, and mul
     expect_false(.be_anova_model_matches(fit$model, ds$data), label = nm)
     p <- be_extract_param(fit, ds$data, alpha = 0.10)
     expect_identical(call_state$n_calls, 1L, label = nm)
-    expect_identical(call_state$subsets, list(c("R", "T")), label = nm)
     expect_true(is.finite(p$model_gmr_percent))
   }
 
-  # Three-arm parallel and Williams designs call .be_anova_fit() once per
-  # reference-test pair during extraction.
+  # Direct extraction on three-arm fits: parallel reuses fit$model (0 calls to
+  # .be_anova_fit under both pairwise and all_arms); Williams fits a subject
+  # model once per pair under pairwise (2 calls) and once under all_arms (1).
   three_arm_cases <- list(
-    parallel_3arm = generate_be_parallel(n_per_arm = 20, seed = 20261225),
-    williams_3arm = generate_be_williams(nsub = 18, seed = 20261226)
+    parallel_3arm = list(
+      data = generate_be_parallel(n_per_arm = 20, seed = 20261225),
+      expected_calls = c(pairwise = 0L, all_arms = 0L)
+    ),
+    williams_3arm = list(
+      data = generate_be_williams(nsub = 18, seed = 20261226),
+      expected_calls = c(pairwise = 2L, all_arms = 1L)
+    )
   )
   for (nm in names(three_arm_cases)) {
-    ds <- be_dataset(three_arm_cases[[nm]], "treatment", "R", "auclast")
-    call_state <- new.env(parent = emptyenv())
-    call_state$n_calls <- 0L
-    call_state$subsets <- list()
-    spy <- be_bind_fit_single_spy(
-      be_counting_anova_fit,
-      call_state = call_state,
-      real_anova_fit = real_anova_fit
-    )
-    local_mocked_bindings(.be_anova_fit = spy)
-    fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
-    be_extract_param(fit, ds$data, alpha = 0.10)
-    expect_identical(call_state$n_calls, 2L, label = nm)
-    expect_identical(
-      call_state$subsets,
-      list(c("R", "T1"), c("R", "T2")),
-      label = nm
-    )
+    tc <- three_arm_cases[[nm]]
+    ds <- be_dataset(tc$data, "treatment", "R", "auclast")
+    for (comp in c("pairwise", "all_arms")) {
+      call_state <- new.env(parent = emptyenv())
+      call_state$n_calls <- 0L
+      spy <- be_bind_fit_single_spy(
+        be_counting_anova_fit,
+        call_state = call_state,
+        real_anova_fit = real_anova_fit
+      )
+      local_mocked_bindings(.be_anova_fit = spy)
+      fit <- be_fit_model_single(
+        ds$data, "anova", scaling = FALSE, comparison = comp
+      )
+      be_extract_param(fit, ds$data, alpha = 0.10, comparison = comp)
+      expect_identical(
+        call_state$n_calls, unname(tc$expected_calls[[comp]]),
+        label = paste(nm, comp, sep = ":")
+      )
+    }
   }
 
   # When fit$model does not match ds_ep on a two-arm parallel design,
-  # extraction falls back to .be_anova_est().
+  # extraction falls back to .be_anova_fit().
   ds_par <- be_dataset(d_par2, "treatment", "R", "auclast", covariates = "WT")
   fit_par <- be_fit_model_single(ds_par$data, "anova", scaling = FALSE)
   expect_true(.be_anova_model_matches(fit_par$model, ds_par$data))
@@ -3023,7 +3220,6 @@ test_that(".be_anova_fit handles crossover covariates through the non-reuse path
   )
   call_state <- new.env(parent = emptyenv())
   call_state$n_calls <- 0L
-  call_state$subsets <- list()
   spy <- be_bind_fit_single_spy(
     be_counting_anova_fit,
     call_state = call_state,
@@ -3035,7 +3231,6 @@ test_that(".be_anova_fit handles crossover covariates through the non-reuse path
     regulator = "ABE", model_type = "anova", covariates = "BASE"
   )
   expect_identical(call_state$n_calls, 1L)
-  expect_identical(call_state$subsets, list(c("R", "T")))
   d_exp <- d_base
   d_exp$treatment <- stats::relevel(factor(as.character(d_exp$treatment)), ref = "R")
   lm_exp <- stats::lm(
@@ -3059,13 +3254,11 @@ test_that(".be_anova_fit handles crossover covariates through the non-reuse path
   d_wt <- d_2x2
   d_wt$WT <- 60 + as.integer(d_wt$subject)
   call_state$n_calls <- 0L
-  call_state$subsets <- list()
   r_wt <- be_assess(
     d_wt, "treatment", "R", "auclast",
     regulator = "ABE", model_type = "anova", covariates = "WT"
   )
   expect_identical(call_state$n_calls, 1L)
-  expect_identical(call_state$subsets, list(c("R", "T")))
   expect_equal(
     c(r_wt$gmr_percent, r_wt$ci_lower, r_wt$ci_upper),
     c(r_base$gmr_percent, r_base$ci_lower, r_base$ci_upper),
@@ -3078,13 +3271,11 @@ test_that(".be_anova_fit handles crossover covariates through the non-reuse path
   withr::local_seed(20261228)
   d_will$BASE <- stats::rnorm(nrow(d_will))
   call_state$n_calls <- 0L
-  call_state$subsets <- list()
   r_will <- be_assess(
     d_will, "treatment", "R", "auclast",
     regulator = "ABE", model_type = "anova", covariates = "BASE"
   )
   expect_identical(call_state$n_calls, 2L)
-  expect_identical(call_state$subsets, list(c("R", "T1"), c("R", "T2")))
   for (tl in c("T1", "T2")) {
     dw <- d_will[d_will$treatment %in% c("R", tl), , drop = FALSE]
     dw$subject <- factor(dw$subject)
@@ -3114,7 +3305,7 @@ test_that(".be_anova_fit handles crossover covariates through the non-reuse path
     class = "pknca_error_be_covariate_aliased"
   )
 
-  # Degenerate inputs to .be_anova_fit() and .be_anova_est().
+  # Degenerate inputs to .be_anova_fit().
   ds <- be_dataset(d_2x2, "treatment", "R", "auclast")
   w <- ds$data
   err_empty <- expect_error(
@@ -3146,7 +3337,954 @@ test_that(".be_anova_fit handles crossover covariates through the non-reuse path
   )
 
   expect_error(
-    .be_anova_est(w[w$.trt == "R", , drop = FALSE], "R", "T", alpha = 0.10),
+    .be_anova_fit(w[w$.trt == "R", , drop = FALSE], reference_value = "R"),
     class = "pknca_error_be_trt_not_estimable"
   )
+})
+
+# Multi-arm pairwise vs all_arms comparisons (ICH M13A section 2.2.3) ---------
+
+# Deterministic 6-period, 3-arm full replicate crossover (each subject receives
+# R, T1, and T2 twice) with arm-specific within-subject variability.
+be_generate_3arm_replicate <- function(nsub = 18L, seed = 20261229L,
+                                       effect = c(R = 0, T1 = log(1.06), T2 = log(0.92)),
+                                       cv = c(R = 0.42, T1 = 0.36, T2 = 0.25),
+                                       bsv = 0.35, mu = log(100),
+                                       endpoint = "cmax") {
+  withr::local_seed(seed)
+  seqs <- list(
+    c("R", "T1", "T2", "R", "T1", "T2"),
+    c("T1", "T2", "R", "T1", "T2", "R"),
+    c("T2", "R", "T1", "T2", "R", "T1")
+  )
+  sw <- sqrt(log(cv^2 + 1))
+  b <- stats::rnorm(nsub, sd = bsv)
+  rows <- vector("list", nsub)
+  for (i in seq_len(nsub)) {
+    trts <- seqs[[(i - 1L) %% length(seqs) + 1L]]
+    rows[[i]] <- data.frame(
+      subject = i,
+      sequence = paste(trts, collapse = "-"),
+      period = seq_along(trts),
+      treatment = trts,
+      PPTESTCD = endpoint,
+      PPORRES = exp(
+        mu + effect[trts] + b[i] + stats::rnorm(length(trts), sd = sw[trts])
+      ),
+      PPORRESU = if (endpoint == "cmax") "ng/mL" else "h*ng/mL"
+    )
+  }
+  do.call(rbind, rows)
+}
+
+test_that("comparison argument validation signals pknca_error_be_comparison_invalid", {
+  d <- generate_be_parallel()
+  invalid_vals <- list(
+    "invalid", "pair", "", NA_character_, NA, NULL, 1,
+    character(0), c("all_arms", "pairwise"), c("pairwise", "other")
+  )
+  for (bad in invalid_vals) {
+    lbl <- paste(deparse(bad), collapse = "")
+    expect_error(
+      be_assess(d, "treatment", "R", "auclast", comparison = bad),
+      class = "pknca_error_be_comparison_invalid",
+      label = paste0("be_assess:", lbl)
+    )
+    expect_error(
+      be_fit_models(d, "treatment", "R", "auclast", comparison = bad),
+      class = "pknca_error_be_comparison_invalid",
+      label = paste0("be_fit_models:", lbl)
+    )
+    expect_no_warning(
+      expect_error(
+        be_compare(
+          d, "treatment", "R", "auclast",
+          regulators = c("ABE", "descriptive"), comparison = bad
+        ),
+        class = "pknca_error_be_comparison_invalid",
+        label = paste0("be_compare:", lbl)
+      )
+    )
+  }
+
+  # be_table() accepts NA_character_ (default), "pairwise", and "all_arms", and
+  # rejects invalid strings with pknca_error_be_comparison_invalid.
+  skip_if_not_installed("emmeans")
+  ds <- be_dataset(d, "treatment", "R", "auclast")
+  p <- be_extract_param(be_fit_model_single(ds$data, "anova", scaling = FALSE), ds$data)
+  p$endpoint <- "auclast"
+  expect_identical(be_table(p, "ABE")$comparison, c(NA_character_, NA_character_))
+  expect_identical(
+    be_table(p, "ABE", comparison = "pairwise")$comparison,
+    c("pairwise", "pairwise")
+  )
+  expect_identical(
+    be_table(p, "ABE", comparison = "all_arms")$comparison,
+    c("all_arms", "all_arms")
+  )
+  expect_error(
+    be_table(p, "ABE", comparison = "bad"),
+    class = "pknca_error_be_comparison_invalid"
+  )
+})
+
+test_that("3-arm parallel pairwise matches 2-arm subsets and all_arms matches 3-arm fits", {
+  skip_if_not_installed("emmeans")
+  d <- generate_be_parallel(n_per_arm = 20, seed = 20261225)
+
+  for (cov_spec in list(NULL, "WT")) {
+    cov_lbl <- if (is.null(cov_spec)) "nocov" else "WT"
+    for (mt in c("anova", "gls", "isc")) {
+      lbl <- paste("parallel", mt, cov_lbl, sep = ":")
+      res_pw <- be_assess(
+        d, "treatment", "R", "auclast",
+        model_type = mt, covariates = cov_spec
+      )
+      expect_identical(res_pw$comparison, c("pairwise", "pairwise"), label = lbl)
+      expect_identical(attr(res_pw, "comparison"), "pairwise", label = lbl)
+      expect_identical(res_pw$design, c("parallel", "parallel"), label = lbl)
+      expect_identical(attr(res_pw, "design"), "parallel", label = lbl)
+
+      # Pairwise row for (R, tl) matches a direct call on R + tl data on every
+      # column including `design` ("parallel"), bit-for-bit.
+      for (tl in c("T1", "T2")) {
+        d_sub <- d[d$treatment %in% c("R", tl), , drop = FALSE]
+        res_sub <- be_assess(
+          d_sub, "treatment", "R", "auclast",
+          model_type = mt, covariates = cov_spec
+        )
+        expect_identical(res_sub$design, "parallel", label = paste(lbl, tl))
+        row_pw <- as.data.frame(res_pw)[res_pw$test == tl, , drop = FALSE]
+        be_expect_cols_match(
+          row_pw, as.data.frame(res_sub),
+          label = paste(lbl, tl)
+        )
+      }
+
+      # All-arms option fits one 3-arm model and reports whole-study design.
+      res_all <- be_assess(
+        d, "treatment", "R", "auclast",
+        model_type = mt, covariates = cov_spec, comparison = "all_arms"
+      )
+      expect_identical(res_all$comparison, c("all_arms", "all_arms"), label = lbl)
+      expect_identical(attr(res_all, "comparison"), "all_arms", label = lbl)
+      expect_identical(res_all$design, c("other", "other"), label = lbl)
+
+      d_fit <- d
+      d_fit$treatment <- stats::relevel(factor(d_fit$treatment), ref = "R")
+      fml <- if (is.null(cov_spec)) log(PPORRES) ~ treatment else log(PPORRES) ~ treatment + WT
+      if (mt %in% c("anova", "isc")) {
+        fit_all <- stats::lm(fml, data = d_fit)
+        expected_df <- if (is.null(cov_spec)) 57L else 56L
+        expect_identical(fit_all$df.residual, expected_df, label = lbl)
+        emm <- emmeans::emmeans(fit_all, ~treatment)
+        arm <- as.data.frame(summary(emm, infer = c(TRUE, FALSE), level = 0.90))
+        ctr <- as.data.frame(summary(
+          emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"),
+          infer = c(TRUE, TRUE), level = 0.90
+        ))
+        expect_equal(res_all$gm_reference, rep(exp(arm$emmean[1]), 2), tolerance = 1e-10, label = lbl)
+        expect_equal(res_all$gm_reference_lower, rep(exp(arm$lower.CL[1]), 2), tolerance = 1e-10, label = lbl)
+        expect_equal(res_all$gm_reference_upper, rep(exp(arm$upper.CL[1]), 2), tolerance = 1e-10, label = lbl)
+        expect_equal(res_all$gm_test, exp(arm$emmean[2:3]), tolerance = 1e-10, label = lbl)
+        expect_equal(res_all$gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-10, label = lbl)
+        expect_equal(res_all$ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-10, label = lbl)
+        expect_equal(res_all$ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-10, label = lbl)
+      } else {
+        fit_all <-
+          if (is.null(cov_spec)) {
+            nlme::gls(
+              log(PPORRES) ~ treatment,
+              weights = nlme::varIdent(form = ~ 1 | treatment),
+              data = d_fit
+            )
+          } else {
+            nlme::gls(
+              log(PPORRES) ~ treatment + WT,
+              weights = nlme::varIdent(form = ~ 1 | treatment),
+              data = d_fit
+            )
+          }
+        emm <- emmeans::emmeans(
+          fit_all, ~treatment, data = d_fit, mode = "satterthwaite"
+        )
+        arm <- as.data.frame(summary(emm, infer = c(TRUE, FALSE), level = 0.90))
+        ctr <- as.data.frame(summary(
+          emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"),
+          infer = c(TRUE, TRUE), level = 0.90
+        ))
+        expect_equal(res_all$gm_reference, rep(exp(arm$emmean[1]), 2), tolerance = 1e-8, label = lbl)
+        expect_equal(res_all$gm_test, exp(arm$emmean[2:3]), tolerance = 1e-8, label = lbl)
+        expect_equal(res_all$gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-8, label = lbl)
+        expect_equal(res_all$ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-8, label = lbl)
+        expect_equal(res_all$ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-8, label = lbl)
+      }
+      # Pairwise and all-arms CIs actually differ on this heteroscedastic 3-arm data.
+      if (mt %in% c("anova", "isc") || !is.null(cov_spec)) {
+        expect_false(
+          isTRUE(all.equal(res_pw$ci_lower, res_all$ci_lower, tolerance = 1e-5)),
+          label = paste0(lbl, ":differs")
+        )
+      }
+    }
+  }
+})
+
+test_that("3-arm Williams crossover pairwise matches 2-arm subsets and all_arms matches 3-arm fits", {
+  skip_if_no_be_mixed()
+  d <- generate_be_williams(nsub = 18, seed = 20261226)
+  withr::local_seed(20261230)
+  d$BASE <- stats::rnorm(nrow(d))
+
+  for (cov_spec in list(NULL, "BASE")) {
+    cov_lbl <- if (is.null(cov_spec)) "nocov" else "BASE"
+    for (mt in c("anova", "lmer", "nlme", "isc")) {
+      lbl <- paste("williams", mt, cov_lbl, sep = ":")
+      res_pw <- be_assess(
+        d, "treatment", "R", "auclast",
+        model_type = mt, covariates = cov_spec
+      )
+      expect_identical(res_pw$comparison, c("pairwise", "pairwise"), label = lbl)
+      expect_identical(attr(res_pw, "comparison"), "pairwise", label = lbl)
+
+      # Pairwise row for (R, tl) equals a direct call on R + tl data on EVERY column.
+      for (tl in c("T1", "T2")) {
+        d_sub <- d[d$treatment %in% c("R", tl), , drop = FALSE]
+        res_sub <- be_assess(
+          d_sub, "treatment", "R", "auclast",
+          model_type = mt, covariates = cov_spec
+        )
+        row_pw <- as.data.frame(res_pw)[res_pw$test == tl, , drop = FALSE]
+        be_expect_cols_match(
+          row_pw, as.data.frame(res_sub),
+          label = paste(lbl, tl)
+        )
+      }
+
+      # All-arms option fits one 3-arm model.
+      res_all <- be_assess(
+        d, "treatment", "R", "auclast",
+        model_type = mt, covariates = cov_spec, comparison = "all_arms"
+      )
+      expect_identical(res_all$comparison, c("all_arms", "all_arms"), label = lbl)
+
+      d_fit <- d
+      d_fit$subject <- factor(d_fit$subject)
+      d_fit$sequence <- factor(d_fit$sequence)
+      d_fit$period <- factor(d_fit$period)
+      d_fit$treatment <- stats::relevel(factor(d_fit$treatment), ref = "R")
+
+      if (mt == "lmer") {
+        fml <- if (is.null(cov_spec)) {
+          log(PPORRES) ~ sequence + period + treatment + (1 | subject)
+        } else {
+          log(PPORRES) ~ sequence + period + treatment + BASE + (1 | subject)
+        }
+        fit_all <- lmerTest::lmer(fml, data = d_fit)
+        emm <- emmeans::emmeans(fit_all, ~treatment, lmer.df = "satterthwaite")
+        arm <- as.data.frame(summary(emm, infer = c(TRUE, FALSE), level = 0.90))
+        ctr <- as.data.frame(summary(
+          emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"),
+          infer = c(TRUE, TRUE), level = 0.90
+        ))
+        expect_equal(res_all$gm_reference, rep(exp(arm$emmean[1]), 2), tolerance = 1e-10, label = lbl)
+        expect_equal(res_all$gm_test, exp(arm$emmean[2:3]), tolerance = 1e-10, label = lbl)
+        expect_equal(res_all$gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-10, label = lbl)
+        expect_equal(res_all$ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-10, label = lbl)
+        expect_equal(res_all$ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-10, label = lbl)
+      } else if (mt == "nlme") {
+        fml <- if (is.null(cov_spec)) {
+          log(PPORRES) ~ sequence + period + treatment
+        } else {
+          log(PPORRES) ~ sequence + period + treatment + BASE
+        }
+        fit_all <- nlme::lme(
+          fml,
+          random = ~ 1 | subject,
+          weights = nlme::varIdent(form = ~ 1 | treatment),
+          data = d_fit,
+          control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+        )
+        emm <- emmeans::emmeans(fit_all, ~treatment, data = d_fit)
+        arm <- as.data.frame(summary(emm, infer = c(TRUE, FALSE), level = 0.90))
+        ctr <- as.data.frame(summary(
+          emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"),
+          infer = c(TRUE, TRUE), level = 0.90
+        ))
+        expect_equal(res_all$gm_reference, rep(exp(arm$emmean[1]), 2), tolerance = 1e-8, label = lbl)
+        expect_equal(res_all$gm_test, exp(arm$emmean[2:3]), tolerance = 1e-8, label = lbl)
+        expect_equal(res_all$gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-8, label = lbl)
+        expect_equal(res_all$ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-8, label = lbl)
+        expect_equal(res_all$ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-8, label = lbl)
+      } else {
+        # anova and isc (non-replicated Williams): ratio/CI/df from single
+        # all-arm lm(log ~ subject + period + treatment [+ BASE]), df = 32 (or 31).
+        fml <- if (is.null(cov_spec)) {
+          log(PPORRES) ~ subject + period + treatment
+        } else {
+          log(PPORRES) ~ subject + period + treatment + BASE
+        }
+        fit_all <- stats::lm(fml, data = d_fit)
+        expected_df <- if (is.null(cov_spec)) 32L else 31L
+        expect_identical(fit_all$df.residual, expected_df, label = lbl)
+        for (tl in c("T1", "T2")) {
+          coef_nm <- paste0("treatment", tl)
+          est <- unname(stats::coef(fit_all)[coef_nm])
+          se <- sqrt(stats::vcov(fit_all)[coef_nm, coef_nm])
+          ci <- exp(est + c(-1, 1) * stats::qt(0.95, expected_df) * se) * 100
+          row_a <- res_all[res_all$test == tl, , drop = FALSE]
+          expect_equal(row_a$gmr_percent, exp(est) * 100, tolerance = 1e-10, label = paste(lbl, tl))
+          expect_equal(c(row_a$ci_lower, row_a$ci_upper), ci, tolerance = 1e-10, label = paste(lbl, tl))
+        }
+      }
+      # Pairwise and all-arms CIs differ because T1 and T2 have different SDs.
+      expect_false(
+        isTRUE(all.equal(res_pw$ci_lower, res_all$ci_lower, tolerance = 1e-5)),
+        label = paste0(lbl, ":differs")
+      )
+    }
+    # model_type = "gls" is for parallel designs; Williams has repeated
+    # measures, so be_assess() refuses it under both comparison options.
+    for (comp in c("pairwise", "all_arms")) {
+      expect_error(
+        be_assess(
+          d, "treatment", "R", "auclast",
+          model_type = "gls", covariates = cov_spec, comparison = comp
+        ),
+        class = "pknca_error_be_gls_repeated",
+        label = paste("williams:gls", cov_lbl, comp, sep = ":")
+      )
+    }
+  }
+})
+
+test_that("3-arm full replicate handles scaling, FDA mixed model, nlme, and be_compare under both options", {
+  skip_if_no_be_mixed()
+  d_rep <- be_generate_3arm_replicate(nsub = 18L, seed = 20261229L, endpoint = "cmax")
+  # Drop one observation in T2 so incomplete data differentiate pairwise vs
+  # all_arms FDA mixed model and derived sequences.
+  d_rep_inc <- d_rep[!(d_rep$subject == 1L & d_rep$period == 3L), , drop = FALSE]
+
+  # EMA (lmer, anova, nlme), FDA (RSABE), NTID, HVNTID under pairwise match
+  # direct 2-arm subset calls bit-for-bit on EVERY column including `design`.
+  pair_specs <- list(
+    list(reg = "EMA", mt = "lmer"),
+    list(reg = "EMA", mt = "anova"),
+    list(reg = "EMA", mt = "nlme"),
+    list(reg = "FDA", mt = "isc"),
+    list(reg = "NTID", mt = "isc"),
+    list(reg = "HVNTID", mt = "isc")
+  )
+  for (sp in pair_specs) {
+    lbl <- paste("rep3", sp$reg, sp$mt, sep = ":")
+    res_pw <- be_assess(
+      d_rep_inc, "treatment", "R", "cmax",
+      regulator = sp$reg, model_type = sp$mt
+    )
+    expect_identical(res_pw$comparison, c("pairwise", "pairwise"), label = lbl)
+    expect_identical(res_pw$design, c("full_replicate", "full_replicate"), label = lbl)
+    expect_identical(attr(res_pw, "design"), "full_replicate", label = lbl)
+    expect_true(all(is.finite(res_pw$cvwt_percent)), label = lbl)
+    for (tl in c("T1", "T2")) {
+      d_sub <- d_rep_inc[d_rep_inc$treatment %in% c("R", tl), , drop = FALSE]
+      res_sub <- be_assess(
+        d_sub, "treatment", "R", "cmax",
+        regulator = sp$reg, model_type = sp$mt
+      )
+      row_pw <- as.data.frame(res_pw)[res_pw$test == tl, , drop = FALSE]
+      be_expect_cols_match(
+        row_pw, as.data.frame(res_sub),
+        label = paste(lbl, tl)
+      )
+    }
+  }
+
+  # Without a sequence column, derived sequences under pairwise also match the
+  # 2-arm subset bit-for-bit (both derive the 2-arm pattern and full_replicate).
+  d_noseq <- d_rep_inc
+  d_noseq$sequence <- NULL
+  res_noseq_pw <- be_assess(d_noseq, "treatment", "R", "cmax", regulator = "FDA")
+  res_noseq_t1 <- be_assess(
+    d_noseq[d_noseq$treatment %in% c("R", "T1"), , drop = FALSE],
+    "treatment", "R", "cmax", regulator = "FDA"
+  )
+  be_expect_cols_match(
+    as.data.frame(res_noseq_pw)[res_noseq_pw$test == "T1", , drop = FALSE],
+    as.data.frame(res_noseq_t1),
+    label = "rep3_noseq_FDA"
+  )
+
+  # Mixed 3-arm replication (R and T1 replicated, T2 unreplicated): pairwise
+  # reports each pair's design ("full_replicate" for T1, "partial_replicate"
+  # for T2), matching the two-arm-only calls.
+  d_mix <- d_rep[!(d_rep$treatment == "T2" & d_rep$period > 3L), , drop = FALSE]
+  res_mix_pw <- be_assess(d_mix, "treatment", "R", "cmax", regulator = "EMA")
+  expect_identical(res_mix_pw$design, c("full_replicate", "partial_replicate"))
+  expect_identical(attr(res_mix_pw, "design"), "full_replicate, partial_replicate")
+  for (tl in c("T1", "T2")) {
+    d_sub <- d_mix[d_mix$treatment %in% c("R", tl), , drop = FALSE]
+    res_sub <- be_assess(d_sub, "treatment", "R", "cmax", regulator = "EMA")
+    be_expect_cols_match(
+      as.data.frame(res_mix_pw)[res_mix_pw$test == tl, , drop = FALSE],
+      as.data.frame(res_sub),
+      label = paste("mix_rep", tl, sep = ":")
+    )
+  }
+  # Passing `design` explicitly keeps that label for every row.
+  whole_des <- be_design(d_mix, "subject", "sequence", "period", "treatment", "R")
+  res_mix_des <- be_assess(
+    d_mix, "treatment", "R", "cmax", regulator = "EMA", design = whole_des
+  )
+  expect_identical(res_mix_des$design, c("other", "other"))
+
+  # Under all_arms, nlme with scaling errors (multiple test arms in one model),
+  # while HVNTID uses the all-arm 3x3 FDA mixed model and reports design "other".
+  expect_error(
+    be_assess(
+      d_rep_inc, "treatment", "R", "cmax",
+      regulator = "EMA", model_type = "nlme", comparison = "all_arms"
+    ),
+    class = "pknca_error_be_nlme_multiple_test"
+  )
+  res_hv_all <- be_assess(
+    d_rep_inc, "treatment", "R", "cmax",
+    regulator = "HVNTID", comparison = "all_arms"
+  )
+  expect_identical(res_hv_all$design, c("other", "other"))
+  ds_all <- be_dataset(d_rep_inc, "treatment", "R", "cmax")
+  fda_all <- .be_fda_mixed(ds_all$data)
+  for (tl in c("T1", "T2")) {
+    fc <- fda_all$contrasts[[tl]]
+    ci <- exp(fc$pe_log + c(-1, 1) * stats::qt(0.95, fc$df) * fc$se) * 100
+    row_a <- res_hv_all[res_hv_all$test == tl, , drop = FALSE]
+    expect_equal(row_a$gmr_percent, exp(fc$pe_log) * 100, tolerance = 1e-8, label = tl)
+    expect_equal(c(row_a$ci_lower, row_a$ci_upper), ci, tolerance = 1e-8, label = tl)
+  }
+
+  # be_compare() on 3-arm replicate matches stacked be_assess() calls and
+  # reuses lmer_cache: 2 lmer fits total under pairwise, 1 under all_arms.
+  regs <- c("ABE", "EMA", "FDA", "NTID")
+  real_fit_single <- be_fit_model_single
+  call_state <- new.env(parent = emptyenv())
+  spy <- be_bind_fit_single_spy(
+    be_counting_fit_single,
+    call_state = call_state,
+    real_fit_single = real_fit_single
+  )
+  local_mocked_bindings(be_fit_model_single = spy)
+
+  for (comp in c("pairwise", "all_arms")) {
+    call_state$n_lmer <- 0L
+    cmp <- be_compare(
+      d_rep_inc, "treatment", "R", "cmax",
+      regulators = regs, comparison = comp
+    )
+    expected_n <- if (comp == "pairwise") 2L else 1L
+    expect_identical(call_state$n_lmer, expected_n, label = comp)
+    expect_identical(attr(cmp, "comparison"), comp, label = comp)
+    expect_true(all(cmp$comparison == comp), label = comp)
+    indiv <- list()
+    for (rg in regs) {
+      indiv[[rg]] <- as.data.frame(
+        be_assess(
+          d_rep_inc, "treatment", "R", "cmax",
+          regulator = rg, comparison = comp
+        )
+      )
+    }
+    expected_cmp <- as.data.frame(dplyr::bind_rows(indiv))
+    rownames(expected_cmp) <- NULL
+    expect_equal(as.data.frame(cmp), expected_cmp, tolerance = 1e-10, label = comp)
+  }
+})
+
+test_that("two-arm designs give identical results under pairwise and all_arms", {
+  skip_if_no_be_mixed()
+  d_par2 <- generate_be_parallel(
+    n_per_arm = 15, seed = 20261224,
+    effect = c(R = 0, T1 = log(1.08)),
+    sd = c(R = 0.22, T1 = 0.30)
+  )
+  d_2x2 <- be_replicate_long(
+    generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
+    "auclast"
+  )
+  d_full <- be_replicate_long(
+    generate_be_replicate(nsub = 24, seed = 20261222, design = "full"),
+    "cmax"
+  )
+  d_part <- be_replicate_long(
+    generate_be_replicate(nsub = 24, seed = 20261223, design = "partial"),
+    "cmax"
+  )
+  cases <- list(
+    list(name = "par2_anova", data = d_par2, ep = "auclast", reg = "ABE", mt = "anova"),
+    list(name = "par2_gls", data = d_par2, ep = "auclast", reg = "ABE", mt = "gls"),
+    list(name = "2x2_anova", data = d_2x2, ep = "auclast", reg = "ABE", mt = "anova"),
+    list(name = "2x2_lmer", data = d_2x2, ep = "auclast", reg = "ABE", mt = "lmer"),
+    list(name = "2x2_nlme", data = d_2x2, ep = "auclast", reg = "ABE", mt = "nlme"),
+    list(name = "full_ema_nlme", data = d_full, ep = "cmax", reg = "EMA", mt = "nlme"),
+    list(name = "full_fda_isc", data = d_full, ep = "cmax", reg = "FDA", mt = "isc"),
+    list(name = "part_fda_isc", data = d_part, ep = "cmax", reg = "FDA", mt = "isc")
+  )
+  for (cs in cases) {
+    r_pw <- be_assess(
+      cs$data, "treatment", "R", cs$ep,
+      regulator = cs$reg, model_type = cs$mt, comparison = "pairwise"
+    )
+    r_all <- be_assess(
+      cs$data, "treatment", "R", cs$ep,
+      regulator = cs$reg, model_type = cs$mt, comparison = "all_arms"
+    )
+    expect_identical(r_pw$comparison, "pairwise", label = cs$name)
+    expect_identical(r_all$comparison, "all_arms", label = cs$name)
+    expect_identical(attr(r_pw, "caption"), attr(r_all, "caption"), label = cs$name)
+    be_expect_cols_match(
+      as.data.frame(r_pw), as.data.frame(r_all),
+      exclude_cols = "comparison", label = cs$name
+    )
+  }
+})
+
+test_that("comparison is recorded in output, attributes, print, summary, and caption", {
+  skip_if_no_be_mixed()
+  d_will <- generate_be_williams(nsub = 18, seed = 20261226)
+  for (comp in c("pairwise", "all_arms")) {
+    res <- be_assess(d_will, "treatment", "R", "auclast", comparison = comp)
+    expect_identical(res$comparison, c(comp, comp))
+    expect_identical(attr(res, "comparison"), comp)
+    expect_null(attr(as.data.frame(res), "comparison"))
+    expect_identical(as.data.frame(res)$comparison, c(comp, comp))
+    expect_output(print(res), paste0("comparison: ", comp), fixed = TRUE)
+    s <- summary(res)
+    expect_identical(attr(s, "comparison"), comp)
+    expect_match(attr(s, "caption"), paste0("comparison ", comp), fixed = TRUE)
+    if (comp == "pairwise") {
+      expect_match(attr(res, "caption"), "ICH M13A section 2.2.3", fixed = TRUE)
+    } else {
+      expect_match(
+        attr(res, "caption"),
+        "All treatment arms were fit together in a single model.",
+        fixed = TRUE
+      )
+    }
+
+    cmp <- be_compare(
+      d_will, "treatment", "R", "auclast",
+      regulators = c("ABE", "descriptive"), comparison = comp
+    )
+    expect_identical(attr(cmp, "comparison"), comp)
+    expect_null(attr(as.data.frame(cmp), "comparison"))
+    expect_output(print(cmp), paste0("comparison: ", comp), fixed = TRUE)
+    sc <- summary(cmp)
+    expect_identical(attr(sc, "comparison"), comp)
+    expect_match(attr(sc, "caption"), paste0("comparison: ", comp), fixed = TRUE)
+  }
+})
+
+test_that("multi-arm degenerate cases behave consistently under pairwise and all_arms", {
+  skip_if_no_be_mixed()
+
+  # 3-subject Williams crossover: each pairwise comparison has 0 residual df
+  # (error), while all_arms has 2 residual df and succeeds.
+  d_will3 <- generate_be_williams(nsub = 3, seed = 20261226)
+  expect_error(
+    be_assess(d_will3, "treatment", "R", "auclast", model_type = "anova", comparison = "pairwise"),
+    class = "pknca_error_be_contrast_no_df"
+  )
+  # 3 subjects across 3 sequences leaves 1 subject per sequence (boundary lmer
+  # fit for arm means), while the fixed-effects ANOVA has 2 residual df.
+  res_will3_all <- suppressWarnings(be_assess(
+    d_will3, "treatment", "R", "auclast",
+    model_type = "anova", comparison = "all_arms"
+  ))
+  expect_identical(res_will3_all$test, c("T1", "T2"))
+  expect_true(all(is.finite(res_will3_all$gmr_percent)))
+
+  # Multi-arm study where one endpoint lacks T2 (only R and T1 have values).
+  d_par <- generate_be_parallel(n_per_arm = 15, seed = 20261225)
+  d_cmax <- d_par[d_par$treatment %in% c("R", "T1"), , drop = FALSE]
+  d_cmax$PPTESTCD <- "cmax"
+  d_cmax$PPORRESU <- "ng/mL"
+  d_both <- rbind(d_par, d_cmax)
+  for (comp in c("pairwise", "all_arms")) {
+    res_both <- be_assess(
+      d_both, "treatment", "R", c("auclast", "cmax"),
+      model_type = "anova", comparison = comp
+    )
+    expect_identical(res_both$endpoint, c("auclast", "auclast", "cmax"), label = comp)
+    expect_identical(res_both$test, c("T1", "T2", "T1"), label = comp)
+    expect_identical(res_both$comparison, rep(comp, 3L), label = comp)
+  }
+
+  # Covariate constant within one pair (R, T1) only: pairwise errors with
+  # pknca_error_be_covariate_constant.
+  d_const <- d_par
+  d_const$SITE <- ifelse(d_const$treatment == "T2", "B", "A")
+  expect_error(
+    be_assess(d_const, "treatment", "R", "auclast", covariates = "SITE", comparison = "pairwise"),
+    class = "pknca_error_be_covariate_constant"
+  )
+  expect_error(
+    be_assess(d_const, "treatment", "R", "auclast", covariates = "SITE", comparison = "all_arms"),
+    class = "pknca_error_be_covariate_aliased"
+  )
+})
+
+test_that("direct be_fit_model_single() and be_extract_param() follow comparison on 3-arm data", {
+  skip_if_no_be_mixed()
+
+  # Invalid comparison signals pknca_error_be_comparison_invalid on both
+  # exported direct functions, and mismatched fit/extract comparison signals
+  # pknca_error_be_comparison_mismatch.
+  d_par <- generate_be_parallel(n_per_arm = 20, seed = 20261225)
+  ds_par <- be_dataset(d_par, "treatment", "R", "auclast")
+  expect_error(
+    be_fit_model_single(ds_par$data, "anova", scaling = FALSE, comparison = "bad"),
+    class = "pknca_error_be_comparison_invalid"
+  )
+  fit_par_pw <- be_fit_model_single(ds_par$data, "anova", scaling = FALSE)
+  expect_s3_class(fit_par_pw, "be_fit")
+  expect_identical(attr(fit_par_pw, "comparison"), "pairwise")
+  expect_identical(names(fit_par_pw$pairs), c("T1", "T2"))
+  expect_error(
+    be_extract_param(fit_par_pw, ds_par$data, comparison = "bad"),
+    class = "pknca_error_be_comparison_invalid"
+  )
+  expect_error(
+    be_extract_param(fit_par_pw, ds_par$data, comparison = "all_arms"),
+    class = "pknca_error_be_comparison_mismatch"
+  )
+  fit_par_all <- be_fit_model_single(
+    ds_par$data, "anova", scaling = FALSE, comparison = "all_arms"
+  )
+  expect_identical(attr(fit_par_all, "comparison"), "all_arms")
+  expect_null(fit_par_all$pairs)
+  expect_error(
+    be_extract_param(fit_par_all, ds_par$data, comparison = "pairwise"),
+    class = "pknca_error_be_comparison_mismatch"
+  )
+  # Pairwise fit missing a test arm errors cleanly.
+  fit_par_missing <- fit_par_pw
+  fit_par_missing$pairs$T2 <- NULL
+  expect_error(
+    be_extract_param(fit_par_missing, ds_par$data, comparison = "pairwise"),
+    class = "pknca_error_be_comparison_mismatch"
+  )
+  # Extracting a two-arm subset from a multi-arm pairwise fit works for
+  # matching arms and errors for an unknown arm.
+  ds_par_t1 <- be_dataset(
+    d_par[d_par$treatment %in% c("R", "T1"), , drop = FALSE],
+    "treatment", "R", "auclast"
+  )
+  p_from_multi <- be_extract_param(fit_par_pw, ds_par_t1$data, alpha = 0.10)
+  p_direct_t1 <- be_extract_param(
+    be_fit_model_single(ds_par_t1$data, "anova", scaling = FALSE),
+    ds_par_t1$data, alpha = 0.10
+  )
+  be_expect_cols_match(p_from_multi, p_direct_t1, label = "par:sub_from_multi")
+  expect_error(
+    be_extract_param(fit_par_missing, ds_par$data[ds_par$data$.trt %in% c("R", "T2"), ], comparison = "pairwise"),
+    class = "pknca_error_be_comparison_mismatch"
+  )
+  # be_table() validates design length.
+  p_par_pw <- be_extract_param(fit_par_pw, ds_par$data, alpha = 0.10)
+  p_par_pw$endpoint <- "auclast"
+  expect_error(
+    be_table(p_par_pw, "ABE", design = c("parallel", "parallel", "parallel")),
+    class = "pknca_error_be_design_length"
+  )
+
+  # Degenerate inputs (empty, single subject) to direct be_fit_model_single().
+  for (comp in c("pairwise", "all_arms")) {
+    expect_error(
+      be_fit_model_single(ds_par$data[0L, , drop = FALSE], "anova", comparison = comp),
+      class = "pknca_error_be_too_few_subjects"
+    )
+    expect_error(
+      be_fit_model_single(ds_par$data[1L, , drop = FALSE], "anova", comparison = comp),
+      class = "pknca_error_be_too_few_subjects"
+    )
+  }
+
+  # 3-arm parallel (anova, gls, isc): default pairwise equals direct call on
+  # R + Tk-only data bit-for-bit; all_arms matches explicit 3-arm model.
+  for (mt in c("anova", "gls", "isc")) {
+    fit_pw <- be_fit_model_single(ds_par$data, mt, scaling = FALSE)
+    p_pw <- be_extract_param(fit_pw, ds_par$data, alpha = 0.10)
+    for (tl in c("T1", "T2")) {
+      ds_sub <- be_dataset(
+        d_par[d_par$treatment %in% c("R", tl), , drop = FALSE],
+        "treatment", "R", "auclast"
+      )
+      p_sub <- be_extract_param(
+        be_fit_model_single(ds_sub$data, mt, scaling = FALSE),
+        ds_sub$data, alpha = 0.10
+      )
+      row_pw <- p_pw[p_pw$test == tl, , drop = FALSE]
+      be_expect_cols_match(row_pw, p_sub, label = paste("direct_par", mt, tl, sep = ":"))
+    }
+    fit_all <- be_fit_model_single(
+      ds_par$data, mt, scaling = FALSE, comparison = "all_arms"
+    )
+    p_all <- be_extract_param(
+      fit_all, ds_par$data, alpha = 0.10, comparison = "all_arms"
+    )
+    d_fit <- d_par
+    d_fit$treatment <- stats::relevel(factor(d_fit$treatment), ref = "R")
+    if (mt %in% c("anova", "isc")) {
+      lm_all <- stats::lm(log(PPORRES) ~ treatment, data = d_fit)
+      expect_identical(p_pw$model_df, c(38L, 38L), label = paste("par_df_pw", mt))
+      expect_identical(p_all$model_df, c(57L, 57L), label = paste("par_df_all", mt))
+      emm <- emmeans::emmeans(lm_all, ~treatment)
+      ctr <- as.data.frame(summary(
+        emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"),
+        infer = c(TRUE, TRUE), level = 0.90
+      ))
+      expect_equal(p_all$model_gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-10)
+      expect_equal(p_all$model_ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-10)
+      expect_equal(p_all$model_ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-10)
+    } else {
+      gls_all <- nlme::gls(
+        log(PPORRES) ~ treatment,
+        weights = nlme::varIdent(form = ~ 1 | treatment),
+        data = d_fit
+      )
+      emm <- emmeans::emmeans(gls_all, ~treatment, data = d_fit, mode = "satterthwaite")
+      ctr <- as.data.frame(summary(
+        emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"),
+        infer = c(TRUE, TRUE), level = 0.90
+      ))
+      expect_equal(p_all$model_gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-8)
+      expect_equal(p_all$model_ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-8)
+      expect_equal(p_all$model_ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-8)
+    }
+  }
+
+  # 3-arm Williams crossover (anova, lmer, nlme, gls, isc): default pairwise
+  # equals direct call on R + Tk-only data bit-for-bit; all_arms matches
+  # explicit 3-arm model.
+  d_will <- generate_be_williams(nsub = 18, seed = 20261226)
+  ds_will <- be_dataset(d_will, "treatment", "R", "auclast")
+  for (mt in c("anova", "lmer", "nlme", "gls", "isc")) {
+    fit_pw <- be_fit_model_single(ds_will$data, mt, scaling = FALSE)
+    p_pw <- be_extract_param(fit_pw, ds_will$data, alpha = 0.10)
+    for (tl in c("T1", "T2")) {
+      ds_sub <- be_dataset(
+        d_will[d_will$treatment %in% c("R", tl), , drop = FALSE],
+        "treatment", "R", "auclast"
+      )
+      p_sub <- be_extract_param(
+        be_fit_model_single(ds_sub$data, mt, scaling = FALSE),
+        ds_sub$data, alpha = 0.10
+      )
+      row_pw <- p_pw[p_pw$test == tl, , drop = FALSE]
+      be_expect_cols_match(row_pw, p_sub, label = paste("direct_will", mt, tl, sep = ":"))
+    }
+    fit_all <- be_fit_model_single(
+      ds_will$data, mt, scaling = FALSE, comparison = "all_arms"
+    )
+    p_all <- be_extract_param(
+      fit_all, ds_will$data, alpha = 0.10, comparison = "all_arms"
+    )
+    d_fit <- d_will
+    d_fit$subject <- factor(d_fit$subject)
+    d_fit$sequence <- factor(d_fit$sequence)
+    d_fit$period <- factor(d_fit$period)
+    d_fit$treatment <- stats::relevel(factor(d_fit$treatment), ref = "R")
+    if (mt %in% c("anova", "isc")) {
+      lm_all <- stats::lm(log(PPORRES) ~ subject + period + treatment, data = d_fit)
+      expect_identical(p_pw$model_df, c(15L, 15L), label = paste("will_df_pw", mt))
+      expect_identical(p_all$model_df, c(32L, 32L), label = paste("will_df_all", mt))
+      for (tl in c("T1", "T2")) {
+        cn <- paste0("treatment", tl)
+        est <- unname(stats::coef(lm_all)[cn])
+        se <- sqrt(stats::vcov(lm_all)[cn, cn])
+        ci <- exp(est + c(-1, 1) * stats::qt(0.95, 32L) * se) * 100
+        row_a <- p_all[p_all$test == tl, , drop = FALSE]
+        expect_equal(row_a$model_gmr_percent, 100 * exp(est), tolerance = 1e-10)
+        expect_equal(c(row_a$model_ci_lower, row_a$model_ci_upper), ci, tolerance = 1e-10)
+      }
+    } else if (mt == "lmer") {
+      lmer_all <- lmerTest::lmer(
+        log(PPORRES) ~ sequence + period + treatment + (1 | subject),
+        data = d_fit
+      )
+      emm <- emmeans::emmeans(lmer_all, ~treatment, lmer.df = "satterthwaite")
+      ctr <- as.data.frame(summary(
+        emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"),
+        infer = c(TRUE, TRUE), level = 0.90
+      ))
+      expect_equal(p_all$model_gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-10)
+      expect_equal(p_all$model_ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-10)
+      expect_equal(p_all$model_ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-10)
+    } else if (mt == "nlme") {
+      lme_all <- nlme::lme(
+        log(PPORRES) ~ sequence + period + treatment,
+        random = ~ 1 | subject,
+        weights = nlme::varIdent(form = ~ 1 | treatment),
+        data = d_fit,
+        control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+      )
+      emm <- emmeans::emmeans(lme_all, ~treatment, data = d_fit)
+      ctr <- as.data.frame(summary(
+        emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"),
+        infer = c(TRUE, TRUE), level = 0.90
+      ))
+      expect_equal(p_all$model_gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-8)
+      expect_equal(p_all$model_ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-8)
+      expect_equal(p_all$model_ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-8)
+    } else {
+      gls_all <- nlme::gls(
+        log(PPORRES) ~ sequence + period + treatment,
+        weights = nlme::varIdent(form = ~ 1 | treatment),
+        data = d_fit
+      )
+      emm <- emmeans::emmeans(gls_all, ~treatment, data = d_fit, mode = "satterthwaite")
+      ctr <- as.data.frame(summary(
+        emmeans::contrast(emm, "trt.vs.ctrl1", adjust = "none"),
+        infer = c(TRUE, TRUE), level = 0.90
+      ))
+      expect_equal(p_all$model_gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-8)
+      expect_equal(p_all$model_ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-8)
+      expect_equal(p_all$model_ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-8)
+    }
+  }
+})
+
+test_that("within-subject variances under all_arms are computed per arm for EMA, NTID, and HVNTID", {
+  skip_if_no_be_mixed()
+  d_rep <- be_generate_3arm_replicate(nsub = 18L, seed = 20261229L, endpoint = "cmax")
+
+  # Independent per-arm ANOVA within-subject variances from each arm's own data.
+  arm_sw <- stats::setNames(numeric(3L), c("R", "T1", "T2"))
+  arm_cv <- stats::setNames(numeric(3L), c("R", "T1", "T2"))
+  arm_df <- stats::setNames(integer(3L), c("R", "T1", "T2"))
+  for (arm in c("R", "T1", "T2")) {
+    da <- d_rep[d_rep$treatment == arm, , drop = FALSE]
+    da$subject <- factor(da$subject)
+    da$period <- factor(da$period)
+    fit_a <- stats::lm(log(PPORRES) ~ subject + period, data = da)
+    s2w <- stats::deviance(fit_a) / fit_a$df.residual
+    arm_sw[[arm]] <- sqrt(s2w)
+    arm_cv[[arm]] <- sqrt(exp(s2w) - 1) * 100
+    arm_df[[arm]] <- fit_a$df.residual
+  }
+  expect_identical(unname(arm_df), c(15L, 15L, 15L))
+  expect_equal(
+    unname(arm_sw),
+    c(0.454904985364217, 0.304516177476956, 0.235554735168424),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    unname(arm_cv),
+    c(47.9486169140129, 31.1713927966074, 23.8860321878042),
+    tolerance = 1e-10
+  )
+
+  # Direct be_extract_param(..., comparison = "all_arms") populates swt,
+  # cvwt_percent, df_wt, sw_ratio, and sw_ratio_ci_upper for every test arm.
+  ds_rep <- be_dataset(d_rep, "treatment", "R", "cmax")
+  for (mt in c("lmer", "anova", "isc")) {
+    fit_all <- be_fit_model_single(
+      ds_rep$data, mt, scaling = TRUE, comparison = "all_arms"
+    )
+    p_all <- be_extract_param(
+      fit_all, ds_rep$data, alpha = 0.10, comparison = "all_arms"
+    )
+    expect_equal(p_all$swr, rep(arm_sw[["R"]], 2L), tolerance = 1e-12, label = mt)
+    expect_equal(p_all$swt, unname(arm_sw[c("T1", "T2")]), tolerance = 1e-12, label = mt)
+    expect_equal(p_all$cvwr_percent, rep(arm_cv[["R"]], 2L), tolerance = 1e-12, label = mt)
+    expect_equal(p_all$cvwt_percent, unname(arm_cv[c("T1", "T2")]), tolerance = 1e-12, label = mt)
+    expect_identical(p_all$df_wr, c(15L, 15L), label = mt)
+    expect_identical(p_all$df_wt, c(15L, 15L), label = mt)
+    expect_equal(
+      p_all$sw_ratio,
+      c(0.669406111768916, 0.517810845664462),
+      tolerance = 1e-10, label = mt
+    )
+    expect_equal(
+      p_all$sw_ratio_ci_upper,
+      c(1.03778396130017, 0.802764989996631),
+      tolerance = 1e-10, label = mt
+    )
+  }
+
+  # EMA under all_arms reports each test arm's cvwt_percent.
+  res_ema <- be_assess(
+    d_rep, "treatment", "R", "cmax", regulator = "EMA", comparison = "all_arms"
+  )
+  expect_identical(res_ema$design, c("other", "other"))
+  expect_equal(res_ema$cvwr_percent, c(47.9486169140129, 47.9486169140129), tolerance = 1e-10)
+  expect_equal(res_ema$cvwt_percent, c(31.1713927966074, 23.8860321878042), tolerance = 1e-10)
+  expect_equal(res_ema$swr, c(0.454904985364217, 0.454904985364217), tolerance = 1e-10)
+  expect_equal(res_ema$gmr_percent, c(94.9065783161438, 88.2819502155758), tolerance = 1e-10)
+  expect_equal(res_ema$ci_lower, c(83.7480391688988, 77.9022946115748), tolerance = 1e-10)
+  expect_equal(res_ema$ci_upper, c(107.55187461181, 100.044584985914), tolerance = 1e-10)
+  expect_identical(res_ema$pass, c(TRUE, TRUE))
+
+  # NTID under all_arms with exact expected values (1e-8 on the FDA mixed-model
+  # CIs for stats::optim() REML convergence across platforms).
+  res_ntid <- be_assess(
+    d_rep, "treatment", "R", "cmax", regulator = "NTID", comparison = "all_arms"
+  )
+  expect_identical(res_ntid$design, c("other", "other"))
+  expect_identical(res_ntid$comparison, c("all_arms", "all_arms"))
+  expect_equal(res_ntid$gmr_percent, c(94.9065783161445, 88.2819502155763), tolerance = 1e-10)
+  expect_equal(res_ntid$ci_lower, c(81.6768550060495, 77.4782873312161), tolerance = 1e-8)
+  expect_equal(res_ntid$ci_upper, c(110.279204641405, 100.592088471803), tolerance = 1e-8)
+  expect_equal(res_ntid$cvwr_percent, c(47.9486169140129, 47.9486169140129), tolerance = 1e-10)
+  expect_equal(res_ntid$cvwt_percent, c(31.1713927966074, 23.8860321878042), tolerance = 1e-10)
+  expect_equal(res_ntid$swr, c(0.454904985364217, 0.454904985364217), tolerance = 1e-10)
+  expect_equal(res_ntid$criterion, c(-0.132797539366552, -0.117360561362841), tolerance = 1e-10)
+  expect_identical(res_ntid$pass, c(TRUE, FALSE))
+
+  # HVNTID under all_arms with exact expected values (1e-8 on the FDA mixed-model
+  # CIs for stats::optim() REML convergence across platforms).
+  res_hv <- be_assess(
+    d_rep, "treatment", "R", "cmax", regulator = "HVNTID", comparison = "all_arms"
+  )
+  expect_identical(res_hv$design, c("other", "other"))
+  expect_identical(res_hv$comparison, c("all_arms", "all_arms"))
+  expect_equal(res_hv$gmr_percent, c(94.9065783161445, 88.2819502155763), tolerance = 1e-10)
+  expect_equal(res_hv$ci_lower, c(81.6768550060495, 77.4782873312161), tolerance = 1e-8)
+  expect_equal(res_hv$ci_upper, c(110.279204641405, 100.592088471803), tolerance = 1e-8)
+  expect_equal(res_hv$cvwr_percent, c(47.9486169140129, 47.9486169140129), tolerance = 1e-10)
+  expect_equal(res_hv$cvwt_percent, c(31.1713927966074, 23.8860321878042), tolerance = 1e-10)
+  expect_equal(res_hv$swr, c(0.454904985364217, 0.454904985364217), tolerance = 1e-10)
+  expect_true(all(is.na(res_hv$criterion)))
+  expect_identical(res_hv$pass, c(TRUE, FALSE))
+
+  # Per-arm swT/swR <= 2.5 cap actively separates passing T1 from failing T2
+  # under all_arms even when both 90% CIs lie well within 80-125%.
+  d_cap <- be_generate_3arm_replicate(
+    nsub = 18L, seed = 20261231L,
+    effect = c(R = 0, T1 = 0, T2 = 0),
+    cv = c(R = 0.08, T1 = 0.08, T2 = 0.25),
+    bsv = 0.30, endpoint = "auclast"
+  )
+  ds_cap <- be_dataset(d_cap, "treatment", "R", "auclast")
+  p_cap <- be_extract_param(
+    be_fit_model_single(ds_cap$data, "isc", comparison = "all_arms"),
+    ds_cap$data, alpha = 0.10, comparison = "all_arms"
+  )
+  expect_equal(p_cap$sw_ratio_ci_upper, c(1.40620591793528, 3.50540302020186), tolerance = 1e-10)
+  expect_equal(p_cap$isc_sw_ratio_ci_upper, c(1.40620591793528, 3.50540302020186), tolerance = 1e-10)
+  res_cap_hv <- be_assess(
+    d_cap, "treatment", "R", "auclast", regulator = "HVNTID", comparison = "all_arms"
+  )
+  expect_true(all(res_cap_hv$ci_lower > 80 & res_cap_hv$ci_upper < 125))
+  expect_identical(res_cap_hv$pass, c(TRUE, FALSE))
+  res_cap_ntid <- be_assess(
+    d_cap, "treatment", "R", "auclast", regulator = "NTID", comparison = "all_arms"
+  )
+  expect_identical(res_cap_ntid$pass, c(TRUE, FALSE))
+
+  # nlme with scaling = FALSE under all_arms also reports per-arm swt.
+  p_nlme_all <- be_extract_param(
+    be_fit_model_single(ds_rep$data, "nlme", scaling = FALSE, comparison = "all_arms"),
+    ds_rep$data, alpha = 0.10, comparison = "all_arms"
+  )
+  expect_true(all(is.finite(p_nlme_all$swt)))
+  expect_identical(p_nlme_all$df_wt, c(15L, 15L))
 })

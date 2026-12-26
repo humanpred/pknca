@@ -8,6 +8,29 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Multi-arm bioequivalence analyses (`be_assess()`, `be_compare()`,
+  `be_fit_models()`, `be_fit_model_single()`, and `be_extract_param()` on
+  studies with more than two treatment arms) now analyze each
+  test-versus-reference comparison pairwise by default
+  (`comparison = "pairwise"`), excluding data from treatment arms not involved
+  in that comparison, following ICH M13A (2024, section 2.2.3) and the EMA
+  bioequivalence guideline (CPMP/EWP/QWP/1401/98 Rev. 1).  Multi-arm results
+  change for every model type (`"anova"`, `"lmer"`, `"nlme"`, `"gls"`, and
+  `"isc"`): for `"anova"`, the ratio and confidence interval were already
+  pairwise while `gm_*` came from all arms, whereas for the mixed and GLS
+  models every quantity came from all arms; now every reported quantity
+  (`gm_*`, `gmr_percent`, confidence interval, degrees of freedom, pair
+  `design`, and any residual or within-subject variance) comes from the
+  two-arm fit.  Pass `comparison = "all_arms"` to fit a single all-arm model
+  across every model type (with per-arm within-subject variances for each test
+  arm).  Two-arm studies are unaffected.  `be_table()` also gained `comparison`
+  and a `comparison` column; `be_assess()` and `be_compare()` record the
+  choice in a `comparison` attribute (shown in `print()` and `summary()`).
+  Invalid `comparison` values signal `pknca_error_be_comparison_invalid`, a
+  fit/extract mismatch signals `pknca_error_be_comparison_mismatch`, and for
+  sparse bootstraps `comparison = "all_arms"` signals
+  `pknca_error_be_bootstrap_argument`.
+
 * `pk.tss.stepwise.linear()` (and `pk.tss()` with the stepwise-linear method)
   without `subject` now tests the slope with the t interval on the residual
   degrees of freedom instead of the z interval 0.12.1 used, so steady state is
