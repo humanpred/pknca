@@ -6,15 +6,20 @@
 #' the performance of the test changes (see reference).
 #'
 #' The model is fit with a different magnitude by treatment (as a factor, if
-#' given) and a random slope by subject (if given).  A minimum of `min.points`
-#' is required to fit the model.
+#' given) and a random intercept and slope by subject (if given).  A minimum of
+#' `min.points` is required to fit the model.  The slope test uses a t interval
+#' on the residual degrees of freedom (`lm()` and `confint()` without `subject`;
+#' `nlme::intervals()` with `subject`).  An exact plateau (a zero slope fitted
+#' exactly) counts as steady state, and zero residual degrees of freedom gives
+#' `"insufficient_data"`.
 #'
 #' @param \dots See [pk.tss.data.prep()]
 #' @param check See [pk.tss.data.prep()]
 #' @param min.points The minimum number of points required for the fit
 #' @param level The confidence level required for assessment of steady-state
-#' @param verbose Describe models as they are run, show convergence of the model
-#'   (passed to the nlme function), and additional details while running.
+#' @param verbose Emit messages naming each start time tried
+#'   (`pknca_message_tss_trying_time`) and, when the model fits, the slope
+#'   estimate and confidence interval (`pknca_message_tss_interval`).
 #' @returns A data frame with one row and the column `tss.stepwise.linear`:  the
 #'   first dose time from which the slope is not significant, or `NA` when
 #'   there is none (steady state is not observed, the models could not be fit,

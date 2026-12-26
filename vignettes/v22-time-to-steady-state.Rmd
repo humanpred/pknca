@@ -55,17 +55,17 @@ Examine the data graphically.
 
 ```{r superposition-fig}
 library(ggplot2)
-ggplot(steady_state_noise, aes(x=time, y=conc, groups=Subject)) + geom_line()
+ggplot(steady_state_noise, aes(x=time, y=conc, group=Subject)) + geom_line()
 ```
 
-## Estimate time to Steady State
+## Estimate time to steady state
 
 ### Monoexponential
 
 The below code estimates four different types of monoexponential time to
 steady-state:
 
-1. tss.monoexponential.population: The population estimate of TSS using a nonlinear mixed effects model (one value for all subjects)
+1. tss.monoexponential.population: The population estimate of TSS using a nonlinear mixed effects model (one value for all subjects, or one value per treatment when `treatment` is given and the selected model fits TSS by treatment)
 2. tss.monoexponential.popind: The individual estimate from a nonlinear mixed effects model (one value per subject)
 3. tss.monoexponential.individual: The individual estimate using a gnls model to estimate each subject separately (one value per subject)
 4. tss.monoexponential.single: The estimate of TSS from one gnls model fit to the troughs of all subjects (of each treatment, when a treatment is given)
@@ -121,6 +121,12 @@ extends to the last measurement.  The time to steady-state is the start of the
 first (earliest) window whose slope is no longer statistically significant.  It
 has bias in that more individuals will move the time to steady-state to a late
 time point.
+
+The slope test uses a t interval on the residual degrees of freedom (`lm()` and
+`confint()` without `subject`; `nlme::intervals()` with `subject`, which fits a
+random intercept and slope by subject).  An exact plateau (a zero slope fitted
+exactly) counts as steady state, and zero residual degrees of freedom gives
+`"insufficient_data"`.
 
 ```{r tss-step}
 tss_step <-
