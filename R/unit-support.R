@@ -325,28 +325,7 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
         class = "pknca_error_units_conversions_extra_cols"
       )
     } # nocov end
-    na_idx <- which(is.na(conversions$conversion_factor))
-    if (length(na_idx) > 0L) {
-      if (!pknca_has_package("units")) {
-        rlang::abort( # nocov start
-          "The units package is required for automatic unit conversion",
-          class = "pknca_error_missing_units_package"
-        ) # nocov end
-      }
-      conv_cache <- new.env(parent = emptyenv())
-      for (idx in na_idx) {
-        from_u <- conversions$PPORRESU[idx]
-        to_u <- conversions$PPSTRESU[idx]
-        cache_key <- paste(from_u, to_u, sep = "\r")
-        if (is.null(conv_cache[[cache_key]])) {
-          conv_cache[[cache_key]] <- pknca_units_conversion_factor(
-            from = from_u,
-            to = to_u
-          )
-        }
-        conversions$conversion_factor[idx] <- conv_cache[[cache_key]]
-      }
-    }
+    conversions <- pknca_units_fill_conversion_factors(conversions)
     if (length(user_expanded$unmatched_labels) > 0L) {
       rlang::warn(
         sprintf(
@@ -1609,6 +1588,133 @@ pknca_units_add_paren <- function(unit) {
   ret <- unit
   ret[mask_paren] <- paste0("(", unit[mask_paren], ")")
   ret
+}
+
+# Whether the `units` package can parse a single unit string
+pknca_units_can_read <- function(unit) {
+  if (length(unit) != 1L || is.na(unit)) {
+    return(FALSE)
+  }
+  parsed <- tryCatch(
+    units::set_units(1, unit, mode = "standard"),
+    error = identity
+  )
+  !inherits(parsed, "condition")
+}
+
+# Classify why a unit conversion failed without inspecting the `units`
+# package's message text
+pknca_units_conversion_failure_reason <- function(from, to) {
+  from_ok <- pknca_units_can_read(from)
+  to_ok <- pknca_units_can_read(to)
+  if (!from_ok || !to_ok) {
+    from_lbl <- if (is.na(from)) "NA" else sprintf("'%s'", from)
+    to_lbl <- if (is.na(to)) "NA" else sprintf("'%s'", to)
+    if (!from_ok && !to_ok && !identical(from_lbl, to_lbl)) {
+      sprintf("cannot read %s or %s", from_lbl, to_lbl)
+    } else if (!from_ok) {
+      sprintf("cannot read %s", from_lbl)
+    } else {
+      sprintf("cannot read %s", to_lbl)
+    }
+  } else {
+    "units measure different quantities"
+  }
+}
+
+# Compute a single conversion factor, capturing any error condition and a
+# version-independent failure reason
+pknca_units_try_conversion_factor <- function(from, to) {
+  res <- tryCatch(
+    pknca_units_conversion_factor(from = from, to = to),
+    error = identity
+  )
+  if (inherits(res, "condition")) {
+    list(
+      ok = FALSE,
+      error = res,
+      reason = pknca_units_conversion_failure_reason(from = from, to = to)
+    )
+  } else {
+    list(ok = TRUE, factor = res)
+  }
+}
+
+# Compute every missing `conversion_factor` in `conversions`, collecting all
+# rows that fail and aborting once with a classed error
+pknca_units_fill_conversion_factors <- function(conversions,
+                                                call = rlang::caller_env()) {
+  na_idx <- which(is.na(conversions$conversion_factor))
+  if (length(na_idx) == 0L) {
+    return(conversions)
+  }
+  if (!pknca_has_package("units")) {
+    rlang::abort( # nocov start
+      "The units package is required for automatic unit conversion",
+      class = "pknca_error_missing_units_package",
+      call = call
+    ) # nocov end
+  }
+  cache_keys <- pknca_interval_group_key(
+    conversions[na_idx, , drop = FALSE],
+    c("PPORRESU", "PPSTRESU")
+  )
+  conv_cache <- new.env(parent = emptyenv())
+  failed_idx <- integer()
+  failed_reasons <- character()
+  first_error <- NULL
+  for (i in seq_along(na_idx)) {
+    idx <- na_idx[i]
+    from_u <- as.character(conversions$PPORRESU[idx])
+    to_u <- as.character(conversions$PPSTRESU[idx])
+    cache_key <- cache_keys[i]
+    if (is.null(conv_cache[[cache_key]])) {
+      conv_cache[[cache_key]] <- pknca_units_try_conversion_factor(
+        from = from_u,
+        to = to_u
+      )
+    }
+    entry <- conv_cache[[cache_key]]
+    if (entry$ok) {
+      conversions$conversion_factor[idx] <- entry$factor
+    } else {
+      failed_idx <- c(failed_idx, idx)
+      failed_reasons <- c(failed_reasons, entry$reason)
+      if (is.null(first_error)) {
+        first_error <- entry$error
+      }
+    }
+  }
+  if (length(failed_idx) > 0L) {
+    failed_lines <- sprintf(
+      "  %s: %s -> %s (%s)",
+      conversions$PPTESTCD[failed_idx],
+      conversions$PPORRESU[failed_idx],
+      conversions$PPSTRESU[failed_idx],
+      failed_reasons
+    )
+    msg <- paste(
+      c(
+        "The units package could not convert the following unit(s):",
+        failed_lines,
+        paste0(
+          "Give a `conversion_factor` for those PPORRESU values in the ",
+          "`conversions` argument."
+        )
+      ),
+      collapse = "\n"
+    )
+    rlang::abort(
+      msg,
+      class = c(
+        "pknca_error_units_conversion_factor_needed",
+        "pknca_error_units_conversion"
+      ),
+      parent = first_error,
+      call = call
+    )
+  }
+  conversions
 }
 
 #' Find the factor converting a value from one unit to another

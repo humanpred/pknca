@@ -2351,6 +2351,16 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pknca_units_table()` now collects every row whose missing
+  `conversion_factor` the `units` package cannot compute and aborts once with
+  `pknca_error_units_conversion_factor_needed` (inheriting from
+  `pknca_error_units_conversion`), wrapping the first caught `units` error as
+  `parent` instead of letting the package's version-dependent error through
+  unclassed.  The message lists each failing `PPTESTCD: PPORRESU -> PPSTRESU`
+  pair, states whether the `units` package cannot read a unit or the units
+  measure different quantities, and advises supplying `conversion_factor` for
+  those `PPORRESU` values in `conversions`.
+
 * `pknca_units_table()` now keys preferred-unit and automatic conversions by
   both `PPTESTCD` and `PPORRESU` instead of `PPORRESU` text alone, so
   parameters whose units share the same string no longer share a conversion

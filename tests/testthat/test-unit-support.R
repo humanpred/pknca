@@ -100,13 +100,33 @@ test_that("pknca_units_table", {
       ),
       regexp="The following unit conversions were supplied but do not match any units to convert"
   )
-  # units library errors occur, if units are not convertible
-  expect_error(
+  # Inconvertible units abort with a classed conversion error
+  err_inconv <- expect_error(
     pknca_units_table(
-      concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr",
-      conversions=data.frame(PPORRESU="ng/mL", PPSTRESU="mol/L")
+      concu = "ng/mL", doseu = "mg/kg", amountu = "mg", timeu = "hr",
+      conversions = data.frame(PPORRESU = "ng/mL", PPSTRESU = "mol/L")
     ),
-    regexp="cannot convert ng/mL into mol/L"
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_s3_class(err_inconv, "pknca_error_units_conversion")
+  expect_s3_class(err_inconv$parent, "error")
+  conc_params <- pknca_find_units_param("conc")
+  expect_identical(
+    err_inconv$message,
+    paste(
+      c(
+        "The units package could not convert the following unit(s):",
+        sprintf(
+          "  %s: ng/mL -> mol/L (units measure different quantities)",
+          conc_params
+        ),
+        paste0(
+          "Give a `conversion_factor` for those PPORRESU values in the ",
+          "`conversions` argument."
+        )
+      ),
+      collapse = "\n"
+    )
   )
   expect_error(
     pknca_units_table(
@@ -3917,4 +3937,329 @@ test_that("PKNCAdata end-to-end tissue ng/mg with doseu_pref = ug leaves cmax un
   expect_equal(u_keyed$conversion_factor[u_keyed$PPTESTCD == "fe"], 1e-4)
   expect_identical(u_keyed$PPSTRESU[u_keyed$PPTESTCD == "cmax"], "ng/mg")
   expect_equal(u_keyed$conversion_factor[u_keyed$PPTESTCD == "cmax"], 1)
+})
+
+test_that("pknca_units_table signals classed error when conversion factor cannot be computed", {
+  skip_if_not_installed("units")
+
+  expected_classes <- c(
+    "pknca_error_units_conversion_factor_needed",
+    "pknca_error_units_conversion",
+    "rlang_error",
+    "error",
+    "condition"
+  )
+  footer <- paste0(
+    "Give a `conversion_factor` for those PPORRESU values in the ",
+    "`conversions` argument."
+  )
+
+  # Example 1: unrecognized concentration unit with preferred time unit
+  err_unknown <- expect_error(
+    pknca_units_table(
+      concu = "unknown", doseu = "mg", amountu = NA,
+      timeu = "h", timeu_pref = "hr"
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(class(err_unknown), expected_classes)
+  expect_s3_class(err_unknown$parent, "error")
+  base_unknown <- pknca_units_table(
+    concu = "unknown", doseu = "mg", amountu = NA,
+    timeu = "h", auto_convert = FALSE
+  )
+  pref_unknown <- pknca_units_table(
+    concu = "unknown", doseu = "mg", amountu = NA,
+    timeu = "hr", auto_convert = FALSE
+  )
+  idx_unknown <- match(base_unknown$PPTESTCD, pref_unknown$PPTESTCD)
+  mask_unknown_fail <-
+    !is.na(base_unknown$PPORRESU) &
+    !is.na(pref_unknown$PPORRESU[idx_unknown]) &
+    base_unknown$PPORRESU != pref_unknown$PPORRESU[idx_unknown] &
+    grepl("unknown", base_unknown$PPORRESU, fixed = TRUE)
+  expected_unknown_lines <- sprintf(
+    "  %s: %s -> %s (cannot read '%s' or '%s')",
+    base_unknown$PPTESTCD[mask_unknown_fail],
+    base_unknown$PPORRESU[mask_unknown_fail],
+    pref_unknown$PPORRESU[idx_unknown[mask_unknown_fail]],
+    base_unknown$PPORRESU[mask_unknown_fail],
+    pref_unknown$PPORRESU[idx_unknown[mask_unknown_fail]]
+  )
+  expect_identical(
+    err_unknown$message,
+    paste(
+      c(
+        "The units package could not convert the following unit(s):",
+        expected_unknown_lines,
+        footer
+      ),
+      collapse = "\n"
+    )
+  )
+  expect_true(
+    "  auclast: h*unknown -> hr*unknown (cannot read 'h*unknown' or 'hr*unknown')" %in%
+      expected_unknown_lines
+  )
+  expect_false(grepl("tmax:", err_unknown$message, fixed = TRUE))
+
+  # Example 2: incompatible quantities (tissue ng/g vs plasma ug/mL)
+  err_diff <- expect_error(
+    pknca_units_table(
+      concu = "ng/g", doseu = "mg", amountu = NA,
+      timeu = "h", concu_pref = "ug/mL"
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(class(err_diff), expected_classes)
+  expect_s3_class(err_diff$parent, "error")
+  base_diff <- pknca_units_table(
+    concu = "ng/g", doseu = "mg", amountu = NA,
+    timeu = "h", auto_convert = FALSE
+  )
+  pref_diff <- pknca_units_table(
+    concu = "ug/mL", doseu = "mg", amountu = NA,
+    timeu = "h", auto_convert = FALSE
+  )
+  idx_diff <- match(base_diff$PPTESTCD, pref_diff$PPTESTCD)
+  mask_diff_fail <-
+    !is.na(base_diff$PPORRESU) &
+    !is.na(pref_diff$PPORRESU[idx_diff]) &
+    base_diff$PPORRESU != pref_diff$PPORRESU[idx_diff] &
+    !units_rows_mr(base_diff)
+  expected_diff_lines <- sprintf(
+    "  %s: %s -> %s (units measure different quantities)",
+    base_diff$PPTESTCD[mask_diff_fail],
+    base_diff$PPORRESU[mask_diff_fail],
+    pref_diff$PPORRESU[idx_diff[mask_diff_fail]]
+  )
+  expect_identical(
+    err_diff$message,
+    paste(
+      c(
+        "The units package could not convert the following unit(s):",
+        expected_diff_lines,
+        footer
+      ),
+      collapse = "\n"
+    )
+  )
+  expect_true(
+    "  cmax: ng/g -> ug/mL (units measure different quantities)" %in%
+      expected_diff_lines
+  )
+  expect_false(grepl("tmax:", err_diff$message, fixed = TRUE))
+
+  # Same as Example 1, with conversions giving factors for every PPORRESU
+  conv_supplied <- data.frame(
+    PPORRESU = c(
+      "h", "1/h", "h*unknown", "h^2*unknown",
+      "(h*unknown)/mg", "(h^2*unknown)/mg", "mg/(h*unknown)"
+    ),
+    PPSTRESU = c(
+      "hr", "1/hr", "hr*unknown", "hr^2*unknown",
+      "(hr*unknown)/mg", "(hr^2*unknown)/mg", "mg/(hr*unknown)"
+    ),
+    conversion_factor = c(1, 1, 2, 3, 4, 5, 6)
+  )
+  tbl_supplied <- pknca_units_table(
+    concu = "unknown", doseu = "mg", amountu = NA,
+    timeu = "h", timeu_pref = "hr",
+    conversions = conv_supplied
+  )
+  expect_identical(
+    tbl_supplied$PPSTRESU[tbl_supplied$PPTESTCD == "auclast"],
+    "hr*unknown"
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "auclast"],
+    2
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "aumclast"],
+    3
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "auclast.dn"],
+    4
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "aumclast.dn"],
+    5
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "cl.last"],
+    6
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "tmax"],
+    1
+  )
+  expect_equal(
+    tbl_supplied$conversion_factor[tbl_supplied$PPTESTCD == "cmax"],
+    1
+  )
+
+  # A conversions row with NA factor between units that cannot be converted
+  err_na_factor <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "cmax",
+        PPORRESU = "ng/mL",
+        PPSTRESU = "mol/L",
+        conversion_factor = NA_real_
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(class(err_na_factor), expected_classes)
+  expect_s3_class(err_na_factor$parent, "error")
+  expect_identical(
+    err_na_factor$message,
+    paste(
+      c(
+        "The units package could not convert the following unit(s):",
+        "  cmax: ng/mL -> mol/L (units measure different quantities)",
+        footer
+      ),
+      collapse = "\n"
+    )
+  )
+
+  # Single-sided unreadable units and mixed failure reasons in one call
+  err_from_only <- expect_error(
+    pknca_units_table(
+      concu = "unknown", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "cmax",
+        PPORRESU = "unknown",
+        PPSTRESU = "ng/mL",
+        conversion_factor = NA_real_
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(
+    err_from_only$message,
+    paste(
+      c(
+        "The units package could not convert the following unit(s):",
+        "  cmax: unknown -> ng/mL (cannot read 'unknown')",
+        footer
+      ),
+      collapse = "\n"
+    )
+  )
+
+  err_to_only <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "cmax",
+        PPORRESU = "ng/mL",
+        PPSTRESU = "unknown",
+        conversion_factor = NA_real_
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(
+    err_to_only$message,
+    paste(
+      c(
+        "The units package could not convert the following unit(s):",
+        "  cmax: ng/mL -> unknown (cannot read 'unknown')",
+        footer
+      ),
+      collapse = "\n"
+    )
+  )
+
+  err_same_unreadable <- expect_error(
+    pknca_units_table(
+      concu = "unknown", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "cmax",
+        PPORRESU = "unknown",
+        PPSTRESU = "unknown",
+        conversion_factor = NA_real_
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(
+    err_same_unreadable$message,
+    paste(
+      c(
+        "The units package could not convert the following unit(s):",
+        "  cmax: unknown -> unknown (cannot read 'unknown')",
+        footer
+      ),
+      collapse = "\n"
+    )
+  )
+
+  err_mixed <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = c("cmax", "tmax", "tlast"),
+        PPORRESU = c("ng/mL", "h", "h"),
+        PPSTRESU = c("mol/L", "min", "bogus"),
+        conversion_factor = c(NA_real_, NA_real_, NA_real_)
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(class(err_mixed), expected_classes)
+  expect_s3_class(err_mixed$parent, "error")
+  expect_identical(
+    err_mixed$message,
+    paste(
+      c(
+        "The units package could not convert the following unit(s):",
+        "  cmax: ng/mL -> mol/L (units measure different quantities)",
+        "  tlast: h -> bogus (cannot read 'bogus')",
+        footer
+      ),
+      collapse = "\n"
+    )
+  )
+
+  # Degenerate inputs for internal helpers
+  expect_false(pknca_units_can_read(NA_character_))
+  expect_false(pknca_units_can_read(character(0)))
+  empty_conv <- pknca_units_empty_conversions()
+  expect_identical(pknca_units_fill_conversion_factors(empty_conv), empty_conv)
+
+  err_na_target <- expect_error(
+    pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = NA, timeu = "h",
+      conversions = data.frame(
+        PPTESTCD = "cmax",
+        PPORRESU = "ng/mL",
+        PPSTRESU = NA_character_,
+        conversion_factor = NA_real_
+      ),
+      auto_convert = FALSE
+    ),
+    class = "pknca_error_units_conversion_factor_needed"
+  )
+  expect_identical(
+    err_na_target$message,
+    paste(
+      c(
+        "The units package could not convert the following unit(s):",
+        "  cmax: ng/mL -> NA (cannot read NA)",
+        footer
+      ),
+      collapse = "\n"
+    )
+  )
 })
