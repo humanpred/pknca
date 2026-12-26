@@ -572,8 +572,7 @@ test_that("half-life exclusion rules omit interval AUCs and derived parameters w
 })
 
 test_that("exclude_nca_halflife_affected_parameters() derives exclusions dynamically from the registry", {
-  saved <- get("interval.cols", envir = PKNCA:::.PKNCAEnv)
-  withr::defer(assign("interval.cols", saved, envir = PKNCA:::.PKNCAEnv))
+  local_interval_cols()
 
   # New parameter depending only on an interval AUC (e.g. dose-normalized)
   add.interval.col(

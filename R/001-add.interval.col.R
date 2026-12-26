@@ -3,6 +3,7 @@
 assign("options", NULL, envir=.PKNCAEnv)
 assign("summary", list(), envir=.PKNCAEnv)
 assign("interval.cols", list(), envir=.PKNCAEnv)
+assign("interval.cols_version", 0L, envir = .PKNCAEnv)
 assign("exclude_rules", list(), envir=.PKNCAEnv)
 assign("impute_methods", list(), envir=.PKNCAEnv)
 
@@ -318,6 +319,8 @@ pknca_concept <- function(x) {
 `pknca_concept<-` <- function(x, value) {
   checkmate::assert_string(value, min.chars = 1, na.ok = FALSE)
   attr(x, "pknca_concept") <- value
+  # The registry holds FUN by name, so concept changes evade identical(registry)
+  interval_cols_clear_caches()
   x
 }
 
@@ -1063,14 +1066,90 @@ interval_cols_cache_names <- function() {
   )
 }
 
-# Clear the values cached from the registry (see interval_cols_cache_names())
+# Current revision of the parameter registry, advanced by
+# interval_cols_clear_caches() on every registry mutation.
+interval_cols_version <- function() {
+  get0(
+    "interval.cols_version",
+    envir = .PKNCAEnv,
+    inherits = FALSE,
+    ifnotfound = 0L
+  )
+}
+
+# Invalidate every value cached from the registry (see
+# interval_cols_cache_names()) and advance the registry version token.
 interval_cols_clear_caches <- function() {
+  assign(
+    "interval.cols_version",
+    interval_cols_version() + 1L,
+    envir = .PKNCAEnv
+  )
   for (cache_name in interval_cols_cache_names()) {
     if (exists(cache_name, envir = .PKNCAEnv, inherits = FALSE)) {
       rm(list = cache_name, envir = .PKNCAEnv)
     }
   }
   invisible(NULL)
+}
+
+# Whether `cached` matches the current registry version and object.  Checking
+# the version catches mutations that keep `interval.cols` intact (such as
+# `pknca_concept<-`); checking `registry` also catches an external restore that
+# assigns `interval.cols` directly without calling
+# interval_cols_clear_caches().
+interval_cols_cache_valid <- function(cached, all_intervals) {
+  is.list(cached) &&
+    identical(cached$version, interval_cols_version()) &&
+    identical(cached$registry, all_intervals)
+}
+
+# Read a value from a registry cache named in interval_cols_cache_names(), or
+# NULL on a miss.  When `key` is given, reads `by_route[[key]]`.
+interval_cols_cache_get <- function(cache_name, all_intervals, key = NULL) {
+  cached <- get0(cache_name, envir = .PKNCAEnv, inherits = FALSE)
+  if (!interval_cols_cache_valid(cached, all_intervals)) {
+    return(NULL)
+  }
+  if (is.null(key)) {
+    cached$value
+  } else {
+    cached$by_route[[key]]
+  }
+}
+
+# Store a value in a registry cache for `all_intervals` and the current
+# registry version.  When `key` is given, stores it under `by_route[[key]]`
+# alongside other keys cached for the same registry state.
+interval_cols_cache_set <- function(cache_name, value, all_intervals,
+                                    key = NULL) {
+  if (!(cache_name %in% interval_cols_cache_names())) {
+    rlang::abort(
+      sprintf("Unknown registry cache name: '%s'", cache_name),
+      class = "pknca_error_unknown_registry_cache"
+    )
+  }
+  if (is.null(key)) {
+    entry <-
+      list(
+        version = interval_cols_version(),
+        registry = all_intervals,
+        value = value
+      )
+  } else {
+    entry <- get0(cache_name, envir = .PKNCAEnv, inherits = FALSE)
+    if (!interval_cols_cache_valid(entry, all_intervals)) {
+      entry <-
+        list(
+          version = interval_cols_version(),
+          registry = all_intervals,
+          by_route = list()
+        )
+    }
+    entry$by_route[[key]] <- value
+  }
+  assign(cache_name, entry, envir = .PKNCAEnv)
+  invisible(value)
 }
 
 # Sort the interval columns by dependencies.
@@ -1141,23 +1220,20 @@ get.interval.cols <- function() {
 # element is a list named by parameter: `arg_spec` and `arg_spec_sparse` (see
 # parameter_arg_spec()) and `requires` (see set_requires_inputs()).
 #
-# The store records the registry it was derived from and is replaced by an
-# empty one when the registry is a different object.  add.interval.col() drops
-# it outright; a registry restored by assigning a saved copy into the package
-# environment (tests and other packages do this) bypasses add.interval.col()
-# and is caught by the comparison instead.  identical() returns at once for the
-# same object, so checking an unchanged registry costs nothing.
+# Validated through interval_cols_cache_valid() against both the registry
+# version token and the registry object.
 interval_cols_derived <- function(all_intervals = get.interval.cols()) {
-  store <- get0("interval.cols_derived", envir=.PKNCAEnv)
-  if (is.null(store) || !identical(store$registry, all_intervals)) {
+  store <- get0("interval.cols_derived", envir = .PKNCAEnv, inherits = FALSE)
+  if (!interval_cols_cache_valid(store, all_intervals)) {
     store <-
       list(
-        registry=all_intervals,
-        arg_spec=list(),
-        arg_spec_sparse=list(),
-        requires=list()
+        version = interval_cols_version(),
+        registry = all_intervals,
+        arg_spec = list(),
+        arg_spec_sparse = list(),
+        requires = list()
       )
-    assign("interval.cols_derived", store, envir=.PKNCAEnv)
+    assign("interval.cols_derived", store, envir = .PKNCAEnv)
   }
   store
 }
