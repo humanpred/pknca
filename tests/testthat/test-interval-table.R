@@ -1135,11 +1135,18 @@ test_that("infusion interval tables exclude C0-based bolus-only parameters while
   # Bolus uses the C0-back-extrapolated family and excludes plain AUCs/CL
   expect_true(all(c(single_bolus_duration, "aucivall", "cl.iv.inf.obs", "vz.iv.inf.obs") %in% single_bolus))
   expect_false(any(c("aucall", "auclast", "cl.inf.obs") %in% single_bolus))
-  # MRT and Vss to infinity and to Clast are calculated from the plain AUCs, so
-  # they are not offered beside the AUCs with C0 back-extrapolated
-  expect_false(
-    any(c("mrt.iv.last", "mrt.iv.inf.obs", "vss.iv.last", "vss.iv.inf.obs") %in% single_bolus)
+  # MRT and Vss to infinity use the C0 basis for a bolus, so they are offered
+  # alongside the C0-back-extrapolated AUCs; mrt.iv.last / vss.iv.last are
+  # offered when auc_type = "last"
+  expect_true(all(c("mrt.iv.inf.obs", "vss.iv.inf.obs") %in% single_bolus))
+  expect_false(any(c("mrt.iv.last", "vss.iv.last") %in% single_bolus))
+  single_bolus_last <- params_of_all(
+    pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "last")
   )
+  expect_true(
+    all(c("mrt.iv.last", "mrt.iv.inf.obs", "vss.iv.last", "vss.iv.inf.obs") %in% single_bolus_last)
+  )
+  expect_false(any(c("mrt.iv.all", "vss.iv.all") %in% single_bolus_last))
 
   for (inf_route in c("iv_infusion", "iv_continuous_infusion")) {
     for (dosing in pknca_dosing()) {
@@ -1157,7 +1164,12 @@ test_that("infusion interval tables exclude C0-based bolus-only parameters while
   ss_bolus <- params_of_all(
     pknca_interval_table(0, 24, "steady_state", route = "iv_bolus", tier = "all", auc_type = "all")
   )
-  expect_true(all(ss_bolus_duration %in% ss_bolus))
+  expect_true(all(c(ss_bolus_duration, "mrt.ivmd.inf.obs", "vss.ivmd.inf.obs") %in% ss_bolus))
+  ss_bolus_pred <- params_of_all(
+    pknca_interval_table(0, 24, "steady_state", route = "iv_bolus", tier = "all", clast_type = "pred")
+  )
+  expect_true(all(c("mrt.ivmd.inf.pred", "vss.ivmd.inf.pred") %in% ss_bolus_pred))
+  expect_false(any(c("mrt.ivmd.inf.obs", "vss.ivmd.inf.obs") %in% ss_bolus_pred))
 })
 
 test_that("IV bolus c0 is back-extrapolated rather than imputed at steady state and multiple dosing", {
@@ -1495,4 +1507,49 @@ test_that("pknca_interval_table() selects by_route parameters using the table's 
     sort(inf_all),
     sort(c(base_inf_all, "pknca_test_tbl_br_cmax"))
   )
+})
+
+test_that("bolus interval tables place CL, Vz, MRT, and Vss on the auciv dependency chain", {
+  families_bolus <- PKNCA:::auc_basis_families(route = "iv_bolus")
+  iv_roots <- grep("^au(m)?civ", names(families_bolus), value = TRUE)
+  on_auciv_bolus <- unique(unlist(families_bolus[iv_roots], use.names = FALSE))
+
+  families_inf <- PKNCA:::auc_basis_families(route = "iv_infusion")
+  on_auciv_inf <- unique(unlist(families_inf[iv_roots], use.names = FALSE))
+
+  single_bolus <- params_of_all(
+    pknca_interval_table(0, Inf, dosing = "single", route = "iv_bolus", tier = "all")
+  )
+  single_check <- c(
+    "cl.iv.last", "cl.iv.inf.obs",
+    "vz.iv.last", "vz.iv.inf.obs",
+    "mrt.iv.last", "mrt.iv.inf.obs",
+    "vss.iv.last", "vss.iv.inf.obs"
+  )
+  for (p in single_check) {
+    expect_true(p %in% single_bolus, info = p)
+    expect_true(p %in% on_auciv_bolus, info = p)
+  }
+
+  ss_bolus <- params_of_all(
+    pknca_interval_table(0, 24, dosing = "steady_state", route = "iv_bolus", tier = "all")
+  )
+  ss_check <- c(
+    "cl.ivint.last", "cl.ivint.inf.obs",
+    "vz.ivint.last", "vz.ivint.inf.obs",
+    "mrt.ivint.last", "mrt.ivint.inf.obs", "mrt.ivmd.inf.obs",
+    "vss.ivint.last", "vss.ivint.inf.obs", "vss.ivmd.inf.obs"
+  )
+  for (p in ss_check) {
+    expect_true(p %in% ss_bolus, info = p)
+    expect_true(p %in% on_auciv_bolus, info = p)
+  }
+
+  # On an infusion, route-switching MRT and Vss are NOT on the auciv chain
+  for (p in c(
+    "mrt.iv.last", "mrt.iv.inf.obs", "vss.iv.last", "vss.iv.inf.obs",
+    "mrt.ivmd.inf.obs", "vss.ivmd.inf.obs"
+  )) {
+    expect_false(p %in% on_auciv_inf, info = p)
+  }
 })
