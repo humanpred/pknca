@@ -1,8 +1,26 @@
 test_that("PKNCAresults object creation", {
   minimal_result <- PKNCAresults(data.frame(a=1), data=list())
   expect_equal(minimal_result$columns$exclude, "exclude")
+  expect_null(minimal_result$user_options)
   result_with_exclude_col <- PKNCAresults(data.frame(exclude=1), data=list())
   expect_equal(result_with_exclude_col$columns$exclude, "exclude.exclude")
+
+  res_empty_opts <- PKNCAresults(
+    data.frame(a = 1),
+    data = list(),
+    user_options = list()
+  )
+  expect_equal(names(res_empty_opts), c("result", "data", "columns"))
+  res_with_opts <- PKNCAresults(
+    data.frame(a = 1),
+    data = list(),
+    user_options = list(max.missing = 0.2)
+  )
+  expect_identical(res_with_opts$user_options, list(max.missing = 0.2))
+  expect_error(
+    PKNCAresults(data.frame(a = 1), data = list(), user_options = list(0.2)),
+    regexp = "Must have names"
+  )
 })
 
 test_that("PKNCAresults generation", {

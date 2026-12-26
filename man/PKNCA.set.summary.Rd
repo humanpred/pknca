@@ -21,12 +21,14 @@ already been defined (see \code{\link[=add.interval.col]{add.interval.col()}}).}
 \item{description}{A single-line description of the summary}
 
 \item{point}{The function to calculate the point estimate for the summary.
-The function will be called as \code{point(x)} and must return a scalar value
+The function will be called as \code{point(x)} (or \code{point(x, options = ...)} if
+it declares an \code{options} argument) and must return a scalar value
 (typically a number, NA, or a string).}
 
 \item{spread}{Optional.  The function to calculate the spread (or
-variability).  The function will be called as \code{spread(x)} and must return a
-scalar or two-long vector (typically a number, NA, or a string).}
+variability).  The function will be called as \code{spread(x)} (or
+\code{spread(x, options = ...)} if it declares an \code{options} argument) and must
+return a scalar or two-long vector (typically a number, NA, or a string).}
 
 \item{rounding}{Instructions for how to round the value of point and spread.
 It may either be a list or a function.  If it is a list, then it must have
@@ -50,6 +52,13 @@ All current summary settings (invisibly)
 }
 \description{
 Define how NCA parameters are summarized.
+}
+\details{
+When \code{\link[=summary.PKNCAresults]{summary.PKNCAresults()}} calls \code{point} or \code{spread}, it passes
+an \code{options} argument (the per-analysis \code{PKNCAdata(options = )} merged
+over the current \code{\link[=PKNCA.options]{PKNCA.options()}}) only if the function declares an
+\code{options} formal (as functions returned by \code{\link[=pk.business]{pk.business()}} do).  Other
+functions are called with \code{x} alone.
 }
 \examples{
 \dontrun{

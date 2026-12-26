@@ -1,9 +1,9 @@
 #' Update existing PKNCAresults with new data
 #'
 #' The only thing that can change in the update is the concentration or dose
-#' data. All other items (column definitions, etc) must remain the same. If
-#' options are not set in `data`, then the default PKNCA options will be
-#' considered identical.
+#' data. All other items (column definitions, etc) must remain the same.
+#' Options not set in `data` are filled from the current [PKNCA.options()]
+#' before comparing with the options used to compute `object`.
 #'
 #' If more than the allowed settings change, then a full recalculation will
 #' occur.  A full recalculation also occurs when the intervals request a
@@ -26,10 +26,11 @@ update.PKNCAresults <- function(object, data, ...) {
   # Ensure that the right types of inputs are given
   assert_PKNCAresults(object)
   assert_PKNCAdata(data)
-  if (length(data$options) == 0) {
-    data$options <- PKNCA.options()
-  }
-  if (identical(as_PKNCAdata(object), data)) {
+  user_options <- data$options
+  data$options <- merge_pknca_options(options = user_options)
+  # Keep the new data's own options (absent when empty) on every return path
+  object$user_options <- if (length(user_options) > 0L) user_options else NULL
+  if (identical(object$data, data)) {
     rlang::inform("No changes detected in data", class = "pknca_message_no_changes")
     return(object)
   }
@@ -44,11 +45,12 @@ update.PKNCAresults <- function(object, data, ...) {
     )
     object <- drop_normalized_parameters(object)
   }
-  if (!identical(strip_source_data(as_PKNCAdata(object)), strip_source_data(data))) {
+  if (!identical(strip_source_data(object$data), strip_source_data(data))) {
     rlang::warn(
       "Full recalculation: changes detected in data other than source concentration or dose data",
       class = "pknca_warning_full_recalculation"
     )
+    data$options <- user_options
     return(pk.nca(data))
   }
   if (length(interval_requested_secondary(data$intervals)) > 0) {
@@ -56,10 +58,11 @@ update.PKNCAresults <- function(object, data, ...) {
       "Full recalculation: secondary parameters read results from other groups",
       class = "pknca_message_full_recalculation_secondary"
     )
+    data$options <- user_options
     return(pk.nca(data))
   }
   # detect changed groups
-  groups_changed <- find_changed_group(old = as_PKNCAdata(object), new = data)
+  groups_changed <- find_changed_group(old = object$data, new = data)
   n_changed_dose <-
     if (is.null(groups_changed$dose)) 0L else nrow(groups_changed$dose)
   if ((nrow(groups_changed$conc) + n_changed_dose) == 0L) {
