@@ -288,7 +288,7 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
         class = "pknca_error_units_pporresu_duplicated"
       )
     # PPSTRESU may be duplicated because some differing original units may
-    # converge (e.g. cmax.dn and vss)
+    # converge (e.g. f.obs and deg.fluc)
     if (any(is.na(conversions$conversion_factor)) && !requireNamespace("units", quietly=TRUE)) {
       rlang::abort("The units package is required for automatic unit conversion", class = "pknca_error_missing_units_package")  # nocov
     }
