@@ -1234,19 +1234,23 @@ test_that("be_assess attaches a methods caption", {
   expect_match(attr(fda, "caption"), "Howe/Hyslop")
 })
 
+be_units_missing_acc <- new.env(parent = emptyenv())
+
+be_count_units_missing_warning <- function(w) {
+  be_units_missing_acc$n <- be_units_missing_acc$n + 1L
+  invokeRestart("muffleWarning")
+}
+
 test_that("be_compare emits the units-missing warning only once", {
   skip_if_no_be_mixed()
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"))
   d$PPORRESU <- NULL # unit-less
-  n <- 0L
+  be_units_missing_acc$n <- 0L
   withCallingHandlers(
     be_compare(d, "treatment", "R", "auclast", regulators = c("EMA", "HC", "GCC", "FDA")),
-    pknca_warning_be_units_missing = function(w) {
-      n <<- n + 1L
-      invokeRestart("muffleWarning")
-    }
+    pknca_warning_be_units_missing = be_count_units_missing_warning
   )
-  expect_identical(n, 1L)
+  expect_identical(be_units_missing_acc$n, 1L)
 })
 
 # Friendlier defaults and the non-log-normal guard ---------------------------

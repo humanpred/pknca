@@ -201,22 +201,6 @@ pknca_nominal_sample_status <- function(data, group_cols, subject_col, nominal_c
   as.data.frame(ret[, c(key_cols, "status"), drop = FALSE])
 }
 
-#' Keep the rows of one data.frame that match a row of another
-#'
-#' @param x,y data.frames
-#' @param by The columns to match on; with none, every row of `x` matches
-#'   (when `y` has a row)
-#' @returns The rows of `x` that match a row of `y`
-#' @keywords Internal
-#' @noRd
-pknca_semi_join <- function(x, y, by) {
-  if (length(by) == 0) {
-    if (nrow(y) > 0) x else x[0, , drop = FALSE]
-  } else {
-    dplyr::semi_join(x, y, by = by)
-  }
-}
-
 #' The subjects whose nominal times restart while their actual times increase
 #'
 #' With one origin for a subject's nominal times (for example, the time since
