@@ -15,7 +15,8 @@
 #'
 #' @param \dots See [pk.tss.data.prep()]
 #' @param check See [pk.tss.data.prep()]
-#' @param min.points The minimum number of points required for the fit
+#' @param min.points The minimum number of points required for the fit (a
+#'   finite whole number of at least 3)
 #' @param level The confidence level required for assessment of steady-state
 #' @param verbose Emit messages naming each start time tried
 #'   (`pknca_message_tss_trying_time`) and, when the model fits, the slope

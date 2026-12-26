@@ -60,19 +60,23 @@ test_that("check.interval.specification", {
     info="It is an error to have an interval specification with no rows"
   )
 
-  # Confirm specific column values required
-  d7 <- data.frame(start=NA_real_, end=1)
-  expect_error(
-    check.interval.specification(d7),
-    regexp="Interval specification may not have NA for the starting time",
-    info="Interval specification may not have NA for the starting time"
-  )
-  d8 <- data.frame(start=0, end = NA_real_)
-  expect_error(
-    check.interval.specification(d8),
-    regexp="Interval specification may not have NA for the end time",
-    info="Interval specification may not have NA for the end time"
-  )
+  # Confirm specific column values required (both bare logical NA and NA_real_)
+  for (na_val in list(NA, NA_real_)) {
+    d7 <- data.frame(start = na_val, end = 1)
+    expect_error(
+      check.interval.specification(d7),
+      class = "pknca_error_interval_na_start",
+      regexp = "Interval specification may not have NA for the starting time",
+      info = "Interval specification may not have NA for the starting time"
+    )
+    d8 <- data.frame(start = 0, end = na_val)
+    expect_error(
+      check.interval.specification(d8),
+      class = "pknca_error_interval_na_end",
+      regexp = "Interval specification may not have NA for the end time",
+      info = "Interval specification may not have NA for the end time"
+    )
+  }
   d9 <- data.frame(start=1, end=1)
   expect_error(
     check.interval.specification(d9),
@@ -147,15 +151,17 @@ test_that("check.interval.specification", {
   d16 <- data.frame(start=factor(0), end=1)
   expect_error(
     check.interval.specification(d16),
-    regexp="Interval column 'start' should not be a factor",
-    info="Start must be numeric and not a factor."
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'start'",
+    info = "Start must be numeric and not a factor."
   )
 
   d17 <- data.frame(start=0, end=factor(1))
   expect_error(
     check.interval.specification(d17),
-    regexp="Interval column 'end' should not be a factor",
-    info="End must be numeric and not a factor."
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'end'",
+    info = "End must be numeric and not a factor."
   )
 })
 
@@ -193,9 +199,15 @@ test_that("get.parameter.deps", {
 
 test_that("check.intervals requires a valid value", {
   expect_error(
-    check.interval.specification(data.frame(start=0, end=1, cmax="A")),
-    regexp="Invalid value(s) in column cmax:A",
-    fixed=TRUE
+    check.interval.specification(data.frame(start = 0, end = 1, cmax = "A")),
+    class = "pknca_error_interval_col_not_logical",
+    regexp = "'cmax'"
+  )
+  expect_error(
+    check.interval.specification(data.frame(start = 0, end = 1, cmax = NA)),
+    class = "pknca_error_interval_invalid_value",
+    regexp = "Invalid value(s) in column cmax:NA",
+    fixed = TRUE
   )
 })
 
@@ -942,8 +954,52 @@ test_that("validate_intervals() handles degenerate inputs and flag combinations"
     iv_empty
   )
 
-  # Non-expanding mode with data = NULL returns non-empty intervals unchanged
+  # Non-expanding mode with data = NULL returns valid intervals unchanged and
+  # still checks required columns, NA bounds, and start/end types
   expect_identical(validate_intervals(iv_single, expand = FALSE), iv_single)
+  expect_identical(
+    validate_intervals(iv_empty, allow_empty = TRUE, expand = FALSE),
+    iv_empty
+  )
+  expect_error(
+    validate_intervals(data.frame(end = 4, cmax = TRUE), expand = FALSE),
+    class = "pknca_error_interval_missing_cols",
+    regexp = "'start'"
+  )
+  expect_error(
+    validate_intervals(data.frame(start = "0", end = 4, cmax = TRUE), expand = FALSE),
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'start'"
+  )
+  expect_error(
+    validate_intervals(data.frame(start = 0, end = "4", cmax = TRUE), expand = FALSE),
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'end'"
+  )
+  expect_error(
+    validate_intervals(data.frame(start = FALSE, end = 4, cmax = TRUE), expand = FALSE),
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'start'"
+  )
+  expect_error(
+    validate_intervals(
+      data.frame(start = character(0), end = numeric(0)),
+      allow_empty = TRUE,
+      expand = FALSE
+    ),
+    class = "pknca_error_interval_start_end_not_numeric",
+    regexp = "'start'"
+  )
+  for (na_val in list(NA, NA_real_)) {
+    expect_error(
+      validate_intervals(data.frame(start = na_val, end = 4, cmax = TRUE), expand = FALSE),
+      class = "pknca_error_interval_na_start"
+    )
+    expect_error(
+      validate_intervals(data.frame(start = 0, end = na_val, cmax = TRUE), expand = FALSE),
+      class = "pknca_error_interval_na_end"
+    )
+  }
 
   # Coercion flag controls matrix handling
   mat <- as.matrix(data.frame(start = 0, end = 4))
@@ -976,4 +1032,291 @@ test_that("validate_intervals() handles degenerate inputs and flag combinations"
     validate_intervals(iv_single, expand = 1),
     regexp = "Must be of type 'logical flag'"
   )
+})
+
+test_that("interval parameter columns must be logical across all entry points", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 4, 8, 24),
+    conc = c(0, 10, 8, 4, 2, 1)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  o_data <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE)
+  )
+
+  bad_values <- list(
+    integer_one = 1L,
+    integer_zero = 0L,
+    numeric_one = 1,
+    numeric_zero = 0,
+    char_true = "TRUE",
+    char_false = "FALSE",
+    factor_true = factor(TRUE)
+  )
+
+  for (nm in names(bad_values)) {
+    ivl <- data.frame(start = 0, end = 24, cmax = bad_values[[nm]])
+    expect_error(
+      check.interval.specification(ivl),
+      class = "pknca_error_interval_col_not_logical",
+      regexp = "'cmax'",
+      info = paste(nm, "check.interval.specification")
+    )
+    expect_error(
+      assert_intervals(ivl, o_data),
+      class = "pknca_error_interval_col_not_logical",
+      regexp = "'cmax'",
+      info = paste(nm, "assert_intervals")
+    )
+    expect_error(
+      PKNCAdata(o_conc, o_dose, intervals = ivl),
+      class = "pknca_error_interval_col_not_logical",
+      regexp = "'cmax'",
+      info = paste(nm, "PKNCAdata")
+    )
+    expect_error(
+      set_intervals(o_data, ivl),
+      class = "pknca_error_interval_col_not_logical",
+      regexp = "'cmax'",
+      info = paste(nm, "set_intervals")
+    )
+    o_mut <- o_data
+    o_mut$intervals$cmax <- bad_values[[nm]]
+    expect_error(
+      pk.nca(o_mut),
+      class = "pknca_error_interval_col_not_logical",
+      regexp = "'cmax'",
+      info = paste(nm, "pk.nca")
+    )
+  }
+
+  # Multiple offending columns are all named in the error message
+  ivl_multi <- data.frame(
+    start = 0,
+    end = 24,
+    cmax = 1L,
+    auclast = "TRUE",
+    cmin = factor(FALSE)
+  )
+  expect_error(
+    check.interval.specification(ivl_multi),
+    class = "pknca_error_interval_col_not_logical",
+    regexp = "'cmax', 'auclast', 'cmin'"
+  )
+
+  # Zero-row table with non-logical parameter column still errors in assert_intervals()
+  ivl_empty_bad <- data.frame(
+    start = numeric(0),
+    end = numeric(0),
+    cmax = character(0)
+  )
+  expect_error(
+    assert_intervals(ivl_empty_bad, o_data),
+    class = "pknca_error_interval_col_not_logical",
+    regexp = "'cmax'"
+  )
+
+  # Direct degenerate checks for assert_interval_col_logical()
+  ivl_empty_df <- data.frame()
+  expect_identical(assert_interval_col_logical(ivl_empty_df), ivl_empty_df)
+  ivl_no_params <- data.frame(start = 0, end = 24)
+  expect_identical(assert_interval_col_logical(ivl_no_params), ivl_no_params)
+  ivl_logical_na <- data.frame(start = 0, end = 24, cmax = NA)
+  expect_identical(assert_interval_col_logical(ivl_logical_na), ivl_logical_na)
+  custom_cols <- list(
+    start = list(values = is.numeric),
+    end = list(values = is.numeric),
+    custom_flag = list(values = c(FALSE, TRUE))
+  )
+  expect_error(
+    assert_interval_col_logical(
+      data.frame(start = 0, end = 24, custom_flag = 1),
+      interval_cols = custom_cols
+    ),
+    class = "pknca_error_interval_col_not_logical",
+    regexp = "'custom_flag'"
+  )
+})
+
+test_that("interval start and end must be numeric or date-time across all entry points", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 4, 8, 24),
+    conc = c(0, 10, 8, 4, 2, 1)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  o_data <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE)
+  )
+
+  bad_bounds <- list(
+    char_start = list(
+      ivl = data.frame(start = "0", end = 24, cmax = TRUE),
+      pattern = "'start'"
+    ),
+    char_end = list(
+      ivl = data.frame(start = 0, end = "24", cmax = TRUE),
+      pattern = "'end'"
+    ),
+    char_both = list(
+      ivl = data.frame(start = "0", end = "24", cmax = TRUE),
+      pattern = "'start', 'end'"
+    ),
+    factor_start = list(
+      ivl = data.frame(start = factor(0), end = 24, cmax = TRUE),
+      pattern = "'start'"
+    ),
+    factor_end = list(
+      ivl = data.frame(start = 0, end = factor(24), cmax = TRUE),
+      pattern = "'end'"
+    ),
+    logical_start = list(
+      ivl = data.frame(start = FALSE, end = 24, cmax = TRUE),
+      pattern = "'start'"
+    )
+  )
+
+  for (nm in names(bad_bounds)) {
+    ivl <- bad_bounds[[nm]]$ivl
+    pat <- bad_bounds[[nm]]$pattern
+    expect_error(
+      check.interval.specification(ivl),
+      class = "pknca_error_interval_start_end_not_numeric",
+      regexp = pat,
+      info = paste(nm, "check.interval.specification")
+    )
+    expect_error(
+      assert_intervals(ivl, o_data),
+      class = "pknca_error_interval_start_end_not_numeric",
+      regexp = pat,
+      info = paste(nm, "assert_intervals")
+    )
+    expect_error(
+      PKNCAdata(o_conc, o_dose, intervals = ivl),
+      class = "pknca_error_interval_start_end_not_numeric",
+      regexp = pat,
+      info = paste(nm, "PKNCAdata")
+    )
+    expect_error(
+      set_intervals(o_data, ivl),
+      class = "pknca_error_interval_start_end_not_numeric",
+      regexp = pat,
+      info = paste(nm, "set_intervals")
+    )
+    o_mut <- o_data
+    o_mut$intervals$start <- ivl$start
+    o_mut$intervals$end <- ivl$end
+    expect_error(
+      pk.nca(o_mut),
+      class = "pknca_error_interval_start_end_not_numeric",
+      regexp = pat,
+      info = paste(nm, "pk.nca")
+    )
+  }
+
+  # Custom function-valued interval column still rejects factors
+  local_interval_cols()
+  add.interval.col(
+    "pknca_test_fn_val_col",
+    FUN = NA,
+    values = as.numeric,
+    unit_type = "unitless",
+    pretty_name = "Test fn col",
+    desc = "Test function-valued column"
+  )
+  expect_error(
+    check.interval.specification(
+      data.frame(
+        start = 0,
+        end = 24,
+        cmax = TRUE,
+        pknca_test_fn_val_col = factor(1)
+      )
+    ),
+    class = "pknca_error_interval_factor_col",
+    regexp = "pknca_test_fn_val_col"
+  )
+})
+
+pknca_test_type_check_state <- new.env(parent = emptyenv())
+pknca_test_type_check_orig <- assert_interval_start_end_type
+pknca_test_na_check_orig <- assert_interval_start_end_no_na
+
+pknca_test_count_start_end_type <- function(x) {
+  pknca_test_type_check_state$type_count <-
+    pknca_test_type_check_state$type_count + 1L
+  pknca_test_type_check_state$order <-
+    c(pknca_test_type_check_state$order, "type")
+  pknca_test_type_check_orig(x)
+}
+
+pknca_test_count_start_end_no_na <- function(x) {
+  pknca_test_type_check_state$na_count <-
+    pknca_test_type_check_state$na_count + 1L
+  pknca_test_type_check_state$order <-
+    c(pknca_test_type_check_state$order, "no_na")
+  pknca_test_na_check_orig(x)
+}
+
+test_that("validate_intervals() checks NA before type once on every path", {
+  d_num <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 6, 4, 2))
+  o_num_data <- PKNCAdata(
+    PKNCAconc(d_num, conc ~ time | id),
+    intervals = data.frame(start = 0, end = 4, cmax = TRUE)
+  )
+  t0 <- as.POSIXct("2025-01-01 08:00:00", tz = "UTC")
+  d_dt <- data.frame(id = 1, time = t0 + c(0, 1, 2, 4) * 3600, conc = c(0, 6, 4, 2))
+  o_dt_data <- PKNCAdata(
+    PKNCAconc(d_dt, conc ~ time | id),
+    intervals = data.frame(start = t0, end = t0 + 3600, cmax = TRUE)
+  )
+
+  local_mocked_bindings(
+    assert_interval_start_end_no_na = pknca_test_count_start_end_no_na,
+    assert_interval_start_end_type = pknca_test_count_start_end_type
+  )
+
+  iv_num <- data.frame(start = 0, end = 4, cmax = TRUE)
+  iv_dt <- data.frame(start = t0, end = t0 + 3600, cmax = TRUE)
+  iv_empty <- data.frame(start = numeric(0), end = numeric(0), cmax = logical(0))
+
+  paths <- list(
+    null_expand_true = list(intervals = iv_num, data = NULL, allow_empty = FALSE, expand = TRUE),
+    null_expand_false = list(intervals = iv_num, data = NULL, allow_empty = FALSE, expand = FALSE),
+    null_empty_allowed = list(intervals = iv_empty, data = NULL, allow_empty = TRUE, expand = FALSE),
+    data_num_expand_false = list(intervals = iv_num, data = o_num_data, allow_empty = TRUE, expand = FALSE),
+    data_num_expand_true = list(intervals = iv_num, data = o_num_data, allow_empty = FALSE, expand = TRUE),
+    data_num_empty = list(intervals = iv_empty, data = o_num_data, allow_empty = TRUE, expand = FALSE),
+    data_dt_expand_false = list(intervals = iv_dt, data = o_dt_data, allow_empty = TRUE, expand = FALSE),
+    data_dt_expand_true = list(intervals = iv_dt, data = o_dt_data, allow_empty = FALSE, expand = TRUE)
+  )
+
+  for (nm in names(paths)) {
+    p <- paths[[nm]]
+    pknca_test_type_check_state$na_count <- 0L
+    pknca_test_type_check_state$type_count <- 0L
+    pknca_test_type_check_state$order <- character(0)
+    validate_intervals(
+      intervals = p$intervals,
+      data = p$data,
+      allow_empty = p$allow_empty,
+      expand = p$expand
+    )
+    expect_identical(pknca_test_type_check_state$na_count, 1L, info = nm)
+    expect_identical(pknca_test_type_check_state$type_count, 1L, info = nm)
+    expect_identical(
+      pknca_test_type_check_state$order,
+      c("no_na", "type"),
+      info = nm
+    )
+  }
 })

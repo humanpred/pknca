@@ -1008,17 +1008,25 @@ pk.calc.deg.fluc <- function(cmax, cmin, cav) {
 }
 
 pknca_concept(pk.calc.deg.fluc) <- "fluctuation"
-add.interval.col("deg.fluc",
-                 FUN="pk.calc.deg.fluc",
-                 unit_type="%",
-                 pretty_name="Degree of fluctuation",
-                 desc="Degree of fluctuation",
-                 depends=c("cmax", "cmin", "cav.last"),
-                 formalsmap=list(cav="cav.last"),
-                 pptestcd_cdisc="DEGFLUC",
-                 pptest_cdisc="Degree of fluctuation",
-                 formula="$DF = 100 \\cdot \\frac{C_{\\max} - C_{\\min}}{C_{av}}$",
-                 selection = list(dosing = c("multiple", "steady_state")))
+add.interval.col(
+  "deg.fluc",
+  FUN = "pk.calc.deg.fluc",
+  unit_type = "%",
+  pretty_name = "Degree of fluctuation",
+  desc = "Degree of fluctuation",
+  depends = c("cmax", "cmin", "cav.last"),
+  formalsmap = list(cav = "cav.last"),
+  by_route = list(
+    iv_bolus = list(
+      formalsmap = list(cav = "cav.iv.last"),
+      depends = c("cmax", "cmin", "cav.iv.last")
+    )
+  ),
+  pptestcd_cdisc = "DEGFLUC",
+  pptest_cdisc = "Degree of fluctuation",
+  formula = "$DF = 100 \\cdot \\frac{C_{\\max} - C_{\\min}}{C_{av}}$",
+  selection = list(dosing = c("multiple", "steady_state"))
+)
 
 
 #' @describeIn pk.calc.deg.fluc PK swing

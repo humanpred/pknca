@@ -386,10 +386,16 @@ pk.tss.monoexponential.population <- function(data,
     ret$tss.monoexponential.population <- NA_real_
     ret$tss.monoexponential.popind <- NA_real_
     estimates_population <-
-      tss_estimates_table(
-        type="monoexponential", output="population", estimate=NA_real_, level=level,
-        status="fit_failed", message=msg_no_convergence
-      )
+      if ("population" %in% output) {
+        tss_estimates_table(
+          type = "monoexponential",
+          output = "population",
+          estimate = NA_real_,
+          level = level,
+          status = "fit_failed",
+          message = msg_no_convergence
+        )
+      }
     estimates_popind <-
       tss_estimates_table(
         type="monoexponential", output="popind",
@@ -423,7 +429,14 @@ pk.tss.monoexponential.population <- function(data,
         NA_character_
       }
     estimates_population <-
-      tss_population_estimates(best.model, data=data, fit_warning=fit_warning, level=level)
+      if ("population" %in% output) {
+        tss_population_estimates(
+          best.model,
+          data = data,
+          fit_warning = fit_warning,
+          level = level
+        )
+      }
     if (length(col_ranef_tss) == 1) {
       ret$tss.monoexponential.popind <-
         ret$tss.monoexponential.population +

@@ -361,10 +361,14 @@ pk.tss.check_arguments <- function(level,
                                    call = rlang::caller_env()) {
   ret <- list()
   if (!missing(min.points)) {
+    min_points_err_class <- c(
+      "pknca_error_tss_min_points_invalid",
+      "pknca_error_tss_argument_invalid"
+    )
     abort_check(
       checkmate::check_vector(min.points, min.len = 1),
       "min.points",
-      class = "pknca_error_tss_argument_invalid",
+      class = min_points_err_class,
       call = call
     )
     if (length(min.points) > 1) {
@@ -375,9 +379,9 @@ pk.tss.check_arguments <- function(level,
       min.points <- min.points[1]
     }
     abort_check(
-      checkmate::check_number(min.points, lower = 3),
+      checkmate::check_int(min.points, lower = 3),
       "min.points",
-      class = "pknca_error_tss_argument_invalid",
+      class = min_points_err_class,
       call = call
     )
     ret$min.points <- min.points

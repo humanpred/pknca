@@ -8,6 +8,15 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Interval specifications now require logical parameter columns and numeric or
+  date-time `start` and `end` bounds in `check.interval.specification()`,
+  `assert_intervals()`, `PKNCAdata()`, `set_intervals()`, and `pk.nca()`:
+  non-logical parameter columns (such as `0`/`1`, `"TRUE"`/`"FALSE"`, or
+  factors, which previously passed `%in%` and could be silently skipped) now
+  abort with `pknca_error_interval_col_not_logical` naming the columns, and
+  character or factor `start`/`end` bounds abort with
+  `pknca_error_interval_start_end_not_numeric` (without coercion).
+
 * Multi-arm bioequivalence analyses (`be_assess()`, `be_compare()`,
   `be_fit_models()`, `be_fit_model_single()`, and `be_extract_param()` on
   studies with more than two treatment arms) now analyze each
@@ -2314,6 +2323,20 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `deg.fluc` now uses `cav.iv.last` (the back-extrapolated C0 basis) for
+  intervals holding a single IV bolus dose via `by_route$iv_bolus`, matching
+  the rest of the IV bolus parameter family; extravascular, infusion, and
+  multi-dose intervals continue to use `cav.last`.
+
+* `pk.tss.stepwise.linear()` and `pk.tss()` now require `min.points` to be a
+  finite whole number of at least 3 (signaling
+  `pknca_error_tss_min_points_invalid`, inheriting from
+  `pknca_error_tss_argument_invalid`, for values such as `3.5` or `Inf`), and
+  `pk.tss.monoexponential.population()` computes population estimates and
+  confidence intervals only when `"population"` is requested (avoiding a
+  spurious `pknca_warning_tss_interval_failed` warning when only `"popind"` is
+  requested).
+
 * `add.interval.col()` and `get.interval.cols()` now abort with
   `pknca_error_interval_cols_dependency_cycle` naming the parameters in the
   cycle when a parameter registration introduces a circular dependency
@@ -3502,7 +3525,10 @@ analysis that relied on the generated intervals:
 * `assert_intervals()` (and so `PKNCAdata()` and `set_intervals()`) requires
   every interval `start` to be a finite, non-missing number (or date-time) and
   every `end` to be after its `start`; an `end` may be `Inf` but not missing,
-  `NaN`, or `-Inf`.  The errors (`pknca_error_interval_end_invalid`,
+  `NaN`, or `-Inf`.  Missing `start` or `end` bounds signal
+  `pknca_error_interval_na_start` / `pknca_error_interval_na_end` (matching
+  `check.interval.specification()`), and `-Inf` or out-of-order ends
+  (`pknca_error_interval_end_invalid`,
   `pknca_error_interval_end_not_after_start`) name the offending rows.
   (@billdenney)
 
