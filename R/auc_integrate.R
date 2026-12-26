@@ -113,6 +113,8 @@ extrapolate_conc_lambdaz <- function(clast, lambda.z, tlast, time_out) {
 #'   and 'AUCall'.
 #' @param tlast Time of last concentration above the limit of quantification
 #'   (will be calculated, if not provided)
+#' @param tmax For `method = "lin-log"`, the time of the maximum concentration
+#'   (calculated from `conc` and `time`, if not provided)
 #' @keywords Internal
 #' @returns A character vector of methods for interpolation/extrapolation
 #'   methods that is the same length as `conc` which indicates how to
@@ -120,7 +122,8 @@ extrapolate_conc_lambdaz <- function(clast, lambda.z, tlast, time_out) {
 #'   value in the vector) and how to extrapolate after `tlast` (the last item in
 #'   the vector).  Possible values in the vector are: 'zero', 'linear', 'log',
 #'   and 'extrap_log'
-choose_interval_method <- function(conc, time, tlast, method, auc.type, options) {
+choose_interval_method <- function(conc, time, tlast, method, auc.type, options,
+                                   tmax) {
   # Input checking
   checkmate::assert_numeric(conc, any.missing = FALSE)
   checkmate::assert_numeric(time, any.missing = FALSE, len = length(conc))
@@ -178,7 +181,10 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options)
     # relative to absolute time.
     # check = FALSE: aucint integrates from both clast.obs and clast.pred at
     # tlast, so time may be duplicated.
-    tmax <- pk.calc.tmax(conc = conc, time = time, options = options, check = FALSE)
+    if (missing(tmax)) {
+      tmax <-
+        pk.calc.tmax(conc = conc, time = time, options = options, check = FALSE)
+    }
     mask_pre_tmax <- time[idx_2] <= tmax
     mask_post_tmax <- !mask_pre_tmax
     mask_zero_start_end <- conc[idx_1] %in% 0 | conc[idx_2] %in% 0
@@ -212,6 +218,78 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options)
   } else {
     # Extrapolation is zero, except for AUCinf
     ret[length(ret)] <- "zero"
+  }
+  ret
+}
+
+#' Choose the integration method of each piece of an interval of a profile
+#'
+#' An interval that starts or ends between two measurements cuts the segment
+#' between them into pieces.  Each piece through Tlast (through the first
+#' measurement after Tlast for AUCall) takes the method of the segment of the
+#' whole profile that holds it, so the areas of the pieces add up to the area
+#' of the segment.  For `method = "lin-log"`, a piece ending at or before the
+#' Tmax of the interval is linear.  Pieces after that, and pieces of a segment
+#' that starts at or contains a dose (where the profile is not continuous),
+#' keep the method that [choose_interval_method()] gives for the interval
+#' alone.
+#'
+#' @inheritParams choose_interval_method
+#' @param conc,time The concentrations and times of the interval, including
+#'   any estimated at its ends
+#' @param profile_conc,profile_time The concentrations and times of the whole
+#'   cleaned profile
+#' @param time_dose The times of doses within the profile
+#' @returns The methods, as from [choose_interval_method()]
+#' @keywords Internal
+#' @noRd
+choose_interval_method_profile <- function(conc, time, tlast, method, auc.type,
+                                           options, profile_conc, profile_time,
+                                           time_dose = numeric()) {
+  ret <-
+    choose_interval_method(
+      conc = conc, time = time, tlast = tlast,
+      method = method, auc.type = auc.type, options = options
+    )
+  # Unchecked input may hold missing values or repeated or unsorted times,
+  # which do not define segments.
+  if (length(conc) < 2 || length(profile_conc) < 2 ||
+      anyNA(profile_conc) || anyNA(profile_time) ||
+      is.unsorted(profile_time, strictly = TRUE)) {
+    return(ret)
+  }
+  profile_tlast <-
+    pk.calc.tlast(conc = profile_conc, time = profile_time, check = FALSE)
+  if (is.na(profile_tlast)) {
+    return(ret)
+  }
+  # The Tmax of the interval decides which pieces are before Tmax, so the
+  # profile's segments are all taken as after it.
+  profile_method <-
+    choose_interval_method(
+      conc = profile_conc, time = profile_time, tlast = profile_tlast,
+      method = method, auc.type = auc.type, options = options, tmax = -Inf
+    )
+  mapped_end <- profile_tlast
+  if (auc.type %in% "AUCall" && any(profile_time > profile_tlast)) {
+    mapped_end <- min(profile_time[profile_time > profile_tlast])
+  }
+  idx_1 <- seq_len(length(conc) - 1L)
+  idx_2 <- idx_1 + 1L
+  mask_mapped <-
+    time[idx_1] >= min(profile_time) &
+    time[idx_2] <= mapped_end &
+    time[idx_2] > time[idx_1]
+  segment <- findInterval(time[idx_1], profile_time)
+  segment_dose <-
+    findInterval(time_dose, profile_time)[time_dose >= min(profile_time)]
+  mask_mapped <- mask_mapped & !(segment %in% segment_dose)
+  ret[idx_1[mask_mapped]] <- profile_method[segment[mask_mapped]]
+  if (method == "lin-log") {
+    tmax <-
+      pk.calc.tmax(conc = conc, time = time, options = options, check = FALSE)
+    mask_pre_tmax <- mask_mapped & time[idx_2] <= tmax & ret[idx_1] %in% "log"
+    ret[idx_1[mask_pre_tmax]] <- "linear"
   }
   ret
 }

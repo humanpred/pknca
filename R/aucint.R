@@ -369,13 +369,16 @@ pk.calc.auxcint <- function(conc, time,
     tlast_integrate <- max(time_interp)
   }
   interval_method <-
-    choose_interval_method(
+    choose_interval_method_profile(
       conc = conc_interp,
       time = time_interp,
       tlast = tlast_integrate,
       method = method,
       auc.type = auc_type_calc,
-      options = options
+      options = options,
+      profile_conc = data$conc,
+      profile_time = data$time,
+      time_dose = if (dose_aware) time.dose else numeric()
     )
   if (is.finite(interval[2])) {
     interval_method[length(interval_method)] <- "zero"

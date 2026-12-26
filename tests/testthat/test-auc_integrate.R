@@ -341,3 +341,84 @@ test_that("choose_interval_method handles single-point and empty inputs", {
     expect_identical(res_empty, character(0))
   }
 })
+
+test_that("choose_interval_method_profile gives a piece its profile segment's method", {
+  # Middle zero kept:  4 -> 0 is linear in the profile, so its piece 4 -> 2 is
+  # linear too, where the interval alone would make it log
+  expect_equal(
+    choose_interval_method_profile(
+      conc = c(4, 2), time = c(1, 1.5), tlast = 1.5,
+      method = "lin up/log down", auc.type = "AUCall", options = list(),
+      profile_conc = c(0, 4, 0, 6), profile_time = 0:3
+    ),
+    c("linear", "zero")
+  )
+  # AUCall triangle from Tlast (5) to the first BLQ (7):  every piece is
+  # linear, including one entirely after Tlast
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    expect_equal(
+      choose_interval_method_profile(
+        conc = c(0.9, 0.3), time = c(5.2, 6.4), tlast = 6.4,
+        method = method, auc.type = "AUCall", options = list(),
+        profile_conc = c(0, 2, 1, 0), profile_time = c(0, 4, 5, 7)
+      ),
+      c("linear", "zero"),
+      info = method
+    )
+  }
+  # lin-log:  a piece ending at the interval's Tmax is linear; after it, log
+  expect_equal(
+    choose_interval_method_profile(
+      conc = c(4.5, 5, 3), time = c(2.5, 3, 4), tlast = 4,
+      method = "lin-log", auc.type = "AUClast", options = list(),
+      profile_conc = c(0, 6, 4, 5, 3), profile_time = 0:4
+    ),
+    c("linear", "log", "zero")
+  )
+  # A segment holding a dose keeps the method of the interval alone:  the
+  # piece 8 -> 4 is log, where the profile segment 1 -> 4 would be linear
+  expect_equal(
+    choose_interval_method_profile(
+      conc = c(8, 4), time = c(1.5, 2), tlast = 2,
+      method = "lin up/log down", auc.type = "AUClast", options = list(),
+      profile_conc = c(0, 1, 4), profile_time = 0:2, time_dose = 1.5
+    ),
+    c("log", "zero")
+  )
+  # Unchecked profiles with a missing value or a repeated or unsorted time are
+  # not mapped
+  unchecked_profiles <-
+    list(
+      list(conc = c(0, 4, NA, 6), time = 0:3),
+      list(conc = c(0, 4, 0, 6), time = c(0, 1, 1, 3)),
+      list(conc = c(0, 4, 0, 6), time = c(0, 1, NA, 3)),
+      list(conc = c(0, 4, 0, 6), time = c(1, 0, 2, 3))
+    )
+  for (profile in unchecked_profiles) {
+    expect_equal(
+      choose_interval_method_profile(
+        conc = c(4, 2), time = c(1, 1.5), tlast = 1.5,
+        method = "lin up/log down", auc.type = "AUCall", options = list(),
+        profile_conc = profile$conc, profile_time = profile$time
+      ),
+      c("log", "zero")
+    )
+  }
+  # A single point and an all-zero profile
+  expect_equal(
+    choose_interval_method_profile(
+      conc = 3, time = 1, tlast = 1,
+      method = "lin up/log down", auc.type = "AUClast", options = list(),
+      profile_conc = c(0, 3), profile_time = 0:1
+    ),
+    "zero"
+  )
+  expect_equal(
+    choose_interval_method_profile(
+      conc = c(0, 0), time = c(1, 2), tlast = 2,
+      method = "lin up/log down", auc.type = "AUClast", options = list(),
+      profile_conc = c(0, 0, 0), profile_time = 0:2
+    ),
+    c("zero", "zero")
+  )
+})

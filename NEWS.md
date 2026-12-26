@@ -8,6 +8,23 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* An AUC or AUMC over an interval that starts or ends between two samples
+  (`pk.calc.auc()`, `pk.calc.aumc()` and their forms with an `interval`,
+  `pk.calc.aucint*()`, `pk.calc.aumcint*()` and `pk.calc.aucabove()`)
+  integrates each part of the segment between those samples by the method of
+  the whole segment, so the AUCs of the parts add up to the whole.  The method
+  was chosen for the part alone, which changed it in two cases.  For AUCall,
+  the line from Clast down to the first BLQ sample after it was integrated as
+  log in part:  with 1 at time 5 and BLQ at 7, `[5, 6]` gave 0.721 instead of
+  0.75, and `[5, 6]` plus `[6, 7]` did not equal `[5, 7]`.  With
+  `conc.blq = "keep"`, a fall to a BLQ sample within the profile was taken as
+  after Tlast:  with 4 at time 1, BLQ at 2 and 6 at 3, `[1, 2]` gave 0 instead
+  of 2, while `[1, 3]` gave 5.  With `"lin-log"`, a part ending at or before the
+  interval's own Tmax is linear, as before, so an interval cut after a second
+  peak can still differ from the sum of its parts.  A linear AUMC, and an
+  interval AUMC (weighted by the time since the interval's start), do not add
+  up over parts in any case.
+
 * `pk.calc.time_above()` (the `time.above` parameter) cleans concentrations
   as the AUC does, following the `conc.blq` and `conc.na` options (or
   arguments), instead of dropping missing values and keeping every zero.  With

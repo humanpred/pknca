@@ -336,7 +336,9 @@ test_that("pk.calc.auc: interpolation of times within the time interval", {
     "lin up/log down"=list(
       AUCinf=structure(1+2/log(2)+1.5+1/log(2)+1, method="AUC: lin up/log down"),
       AUClast=structure(1+2/log(2)+1.5+1/log(2), method="AUC: lin up/log down"),
-      AUCall=structure(1+2/log(2)+1.5+1/log(2)+0.5/log(2), method="AUC: lin up/log down")))
+      # [5, 6] lies inside the observed Tlast-to-BLQ AUCall triangle [5, 7], so
+      # it integrates linearly (0.75) under lin up/log down as well as linear.
+      AUCall=structure(1+2/log(2)+1.5+1/log(2)+0.75, method="AUC: lin up/log down")))
   for (t in names(tests)) {
     for (n in names(tests[[t]])) {
       # Note: using this structure ensures that there will not be
@@ -1196,3 +1198,143 @@ test_that("pk.calc.auxc() handles AUCinf with finite and post-tlast intervals", 
     structure(0, exclude = "DO NOT EXCLUDE", method = "AUC: lin up/log down")
   )
 })
+
+test_that("pk.calc.auc AUCall is additive over partial intervals in the post-tlast triangle", {
+  conc <- c(0, 2, 0, 1, 2, 1, 0)
+  time <- c(0:5, 7)
+
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    auc_5_6 <- pk.calc.auc(
+      conc, time, interval = c(5, 6), auc.type = "AUCall", method = method
+    )
+    auc_6_7 <- pk.calc.auc(
+      conc, time, interval = c(6, 7), auc.type = "AUCall", method = method
+    )
+    auc_5_7 <- pk.calc.auc(
+      conc, time, interval = c(5, 7), auc.type = "AUCall", method = method
+    )
+    auc_sub <- pk.calc.auc(
+      conc, time, interval = c(5.2, 6.4), auc.type = "AUCall", method = method
+    )
+
+    expect_equal(as.numeric(auc_5_6), 0.75, tolerance = 1e-12, info = method)
+    expect_equal(as.numeric(auc_6_7), 0.25, tolerance = 1e-12, info = method)
+    expect_equal(as.numeric(auc_5_7), 1, tolerance = 1e-12, info = method)
+    expect_equal(
+      as.numeric(auc_5_6) + as.numeric(auc_6_7),
+      as.numeric(auc_5_7),
+      tolerance = 1e-12,
+      info = method
+    )
+    expect_equal(as.numeric(auc_sub), 0.72, tolerance = 1e-12, info = method)
+
+    # Additivity over a grid of split points inside the post-tlast triangle
+    tri_grid <- c(5, 5.2, 5.75, 6, 6.4, 6.8, 7)
+    tri_sum <- 0
+    for (i in seq_len(length(tri_grid) - 1L)) {
+      tri_sum <- tri_sum + as.numeric(
+        pk.calc.auc(
+          conc, time,
+          interval = c(tri_grid[i], tri_grid[i + 1L]),
+          auc.type = "AUCall",
+          method = method
+        )
+      )
+    }
+    expect_equal(tri_sum, 1, tolerance = 1e-12, info = paste(method, "tri_grid"))
+  }
+
+  # Additivity over a grid spanning the full profile for local-rule methods
+  full_grid <- c(0, 0.5, 1, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7)
+  for (method in c("linear", "lin up/log down")) {
+    full_val <- as.numeric(
+      pk.calc.auc(conc, time, interval = c(0, 7), auc.type = "AUCall", method = method)
+    )
+    grid_sum <- 0
+    for (i in seq_len(length(full_grid) - 1L)) {
+      grid_sum <- grid_sum + as.numeric(
+        pk.calc.auc(
+          conc, time,
+          interval = c(full_grid[i], full_grid[i + 1L]),
+          auc.type = "AUCall",
+          method = method
+        )
+      )
+    }
+    expect_equal(grid_sum, full_val, tolerance = 1e-12, info = paste(method, "full_grid"))
+  }
+
+  # AUClast is unchanged: post-tlast segments contribute zero
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(5, 6), auc.type = "AUClast")),
+    0
+  )
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(6, 7), auc.type = "AUClast")),
+    0
+  )
+  expect_equal(
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, 6), auc.type = "AUClast")),
+    as.numeric(pk.calc.auc(conc, time, interval = c(0, 5), auc.type = "AUClast")),
+    tolerance = 1e-12
+  )
+
+  # Degenerate inputs with auc.type = "AUCall"
+  expect_warning(
+    expect_warning(
+      aucall_empty <- pk.calc.auc(
+        numeric(), numeric(), interval = c(0, 1), auc.type = "AUCall"
+      ),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_equal(
+    aucall_empty,
+    structure(NA_real_, exclude = "No data for AUC calculation")
+  )
+  expect_equal(
+    pk.calc.auc(1, 0, interval = c(0, 1), auc.type = "AUCall"),
+    structure(NA_real_, exclude = "AUC cannot be calculated with only one measured concentration")
+  )
+  expect_warning(
+    aucall_na <- pk.calc.auc(
+      c(NA_real_, NA_real_), c(0, 1), interval = c(0, 1), auc.type = "AUCall"
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(
+    aucall_na,
+    structure(NA_real_, exclude = "No data for AUC calculation")
+  )
+  expect_equal(
+    as.numeric(pk.calc.auc(c(0, 0), c(0, 1), interval = c(0, 1), auc.type = "AUCall")),
+    0
+  )
+})
+
+test_that("interval AUCs add up across a fall to a BLQ sample within the profile", {
+  conc <- c(0, 4, 0, 6)
+  time <- 0:3
+  for (fun_name in c("pk.calc.auc.all", "pk.calc.auc.last")) {
+    auc_fun <- get(fun_name)
+    first <- auc_fun(conc, time, interval = c(1, 1.5), method = "lin up/log down", conc.blq = "keep")
+    second <- auc_fun(conc, time, interval = c(1.5, 2), method = "lin up/log down", conc.blq = "keep")
+    whole <- auc_fun(conc, time, interval = c(1, 2), method = "lin up/log down", conc.blq = "keep")
+    expect_equal(as.numeric(first), 1.5, info = fun_name)
+    expect_equal(as.numeric(second), 0.5, info = fun_name)
+    expect_equal(as.numeric(whole), 2, info = fun_name)
+  }
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(conc, time, start = 1, end = 1.5, method = "lin up/log down", conc.blq = "keep")),
+    1.5
+  )
+})
+
+test_that("an interval AUC of unchecked, unsorted data integrates without mapping", {
+  expect_equal(
+    as.numeric(pk.calc.auc(c(1, 2, 3, 2), c(3, 1, 2, 0), interval = c(0, 2.5), check = FALSE)),
+    4.5
+  )
+})
+
