@@ -21,7 +21,8 @@ is_datetime_date <- function(x) {
 #' @param time_col The name of the time column (for messages)
 #' @param data The concentration data (to reject a column name as `timeu`)
 #' @returns `timeu`, set to `timeu_pref` when that was given.  When neither was
-#'   given, it stays `NULL`, and the time is in hours without units.
+#'   given, it stays `NULL`, and times convert to hours (using `"hr"` in
+#'   [pknca_units_table()] when other units are given).
 #' @keywords Internal
 #' @noRd
 pknca_datetime_timeu <- function(time, timeu, timeu_pref, time_col, data) {
@@ -348,7 +349,8 @@ pknca_datetime_quietly <- function(expr, warn) {
 #'
 #' Numeric durations are already in the time unit of the analysis.  Durations
 #' given as difftime are converted exactly to that unit:  the unit of the
-#' concentration data, or hours for date-time data without units.
+#' concentration data, or hours for date-time data without `timeu` (labelled
+#' `"hr"` in the units table when other units are given).
 #'
 #' @param data A PKNCAdata object, after any date-time conversion
 #' @returns `data` with numeric durations
