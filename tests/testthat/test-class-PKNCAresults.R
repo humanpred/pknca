@@ -1528,6 +1528,7 @@ test_that("CDISC route and interval reference handle degenerate and edge-case in
       has_dose = rep(FALSE, nrow(res_ungrp_notime)),
       time = rep(NA_real_, nrow(res_ungrp_notime)),
       route = rep("extravascular", nrow(res_ungrp_notime)),
+      route_class = rep("extravascular", nrow(res_ungrp_notime)),
       stringsAsFactors = FALSE
     )
   )
