@@ -41,6 +41,11 @@ pknca_infinity_roots <- c(
   "aucivinf.obs", "aucivinf.pred"
 )
 
+# Whether a registered parameter is a dose-normalized form of another
+is_dose_normalized <- function(spec) {
+  identical(spec$FUN, "pk.calc.dn")
+}
+
 # Union of get.parameter.deps() over several parameters, skipping any that are
 # not registered (another package may have removed one).
 deps_union <- function(params, all_intervals) {
@@ -80,7 +85,17 @@ classify_concepts <- function(all_intervals) {
       break
     }
     for (n in unresolved) {
-      inherited <- unique(stats::na.omit(ret[all_intervals[[n]]$depends]))
+      spec <- all_intervals[[n]]
+      # A dose-normalized parameter depends on both its base parameter and
+      # totdose; its concept comes from the base parameter.
+      sources <-
+        if (is_dose_normalized(spec) &&
+            checkmate::test_string(spec$formalsmap$parameter)) {
+          spec$formalsmap$parameter
+        } else {
+          spec$depends
+        }
+      inherited <- unique(stats::na.omit(ret[sources]))
       if (length(inherited) == 1) {
         ret[[n]] <- inherited
       }
@@ -220,7 +235,7 @@ dosing_reported_with <- function(seed, all_intervals) {
   dose_normalized <-
     names(all_intervals)[vapply(
       X = all_intervals,
-      FUN = function(x) identical(x$FUN, "pk.calc.dn") && any(x$depends %in% outputs),
+      FUN = function(x) is_dose_normalized(x) && any(x$depends %in% outputs),
       FUN.VALUE = TRUE
     )]
   c(outputs, dose_normalized)
@@ -306,7 +321,7 @@ parameter_classification <- function() {
       dose_normalized =
         vapply(
           all_intervals,
-          function(x) identical(x$FUN, "pk.calc.dn"),
+          is_dose_normalized,
           TRUE
         )
     )

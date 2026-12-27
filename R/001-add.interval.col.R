@@ -733,8 +733,8 @@ interval_cols_aliases_last <- function(current) {
 #'                  unit_type="conc_dosenorm",
 #'                  pretty_name="Cmax (dose-normalized)",
 #'                  desc="Maximum observed concentration, dose normalized",
-#'                  formalsmap=list(parameter="cmax"),
-#'                  depends="cmax")
+#'                  formalsmap=list(parameter="cmax", dose="totdose"),
+#'                  depends=c("cmax", "totdose"))
 #' }
 #' @family Interval specifications
 #'
