@@ -45,32 +45,72 @@ update.PKNCAresults <- function(object, data, ...) {
   }
   # detect changed groups
   groups_changed <- find_changed_group(old = as_PKNCAdata(object), new = data)
-  if ((nrow(groups_changed$conc) + nrow(groups_changed$dose)) == 0) {
+  n_changed_dose <-
+    if (is.null(groups_changed$dose)) 0L else nrow(groups_changed$dose)
+  if ((nrow(groups_changed$conc) + n_changed_dose) == 0L) {
     # The data differ (e.g. group order) but no group's data did.
     message("No changes detected within any group; keeping existing results")
     ret <- object
     ret$data <- data
     return(addProvenance(ret, replace = TRUE))
   }
-  conc_changed <- filter_changed(as.data.frame(as_PKNCAconc(data)), changed = groups_changed)
-  dose_changed <- filter_changed(as.data.frame(as_PKNCAdose(data)), changed = groups_changed)
+  conc_changed <- filter_changed(
+    as.data.frame(as_PKNCAconc(data)),
+    changed = groups_changed
+  )
+  result_old_df_keep <- filter_old_results_keep(
+    result_old_df = as.data.frame(object),
+    data = data,
+    groups_changed = groups_changed
+  )
+  if (nrow(conc_changed) == 0L) {
+    # Only deletions occurred; no group remains to recalculate.
+    if (nrow(result_old_df_keep) == 0L) {
+      rlang::abort(
+        "No NCA results remain after group deletion.",
+        class = "pknca_error_no_results"
+      )
+    }
+    ret <- object
+    ret$data <- data
+    ret$result <- result_old_df_keep
+    return(addProvenance(ret, replace = TRUE))
+  }
   intervals_changed <- filter_changed(data$intervals, changed = groups_changed)
   # insert the changed data into the old data as new data!  Intervals are
   # filtered too, so unchanged groups are neither recalculated nor warned
   # about for their missing concentration data.
   data_new <- data
   data_new$conc$data <- conc_changed
-  data_new$dose$data <- dose_changed
+  if (inherits(as_PKNCAdose(data), "PKNCAdose")) {
+    data_new$dose$data <- filter_changed(
+      as.data.frame(as_PKNCAdose(data)),
+      changed = groups_changed
+    )
+  }
   data_new$intervals <- intervals_changed
-  result_new <- pk.nca(data_new)
+  result_new <- pk_nca_run(data_new)
   result_new_df <- as.data.frame(result_new)
-  result_old_df <- as.data.frame(object)
-  drop_old_groups <- unique(getGroups(result_new))
-  result_old_df_keep <-
-    anti_join_by_value(result_old_df, drop_old_groups, by = names(drop_old_groups))
+  result_combined <-
+    if (nrow(result_old_df_keep) == 0L) {
+      result_new_df
+    } else if (nrow(result_new_df) == 0L) {
+      result_old_df_keep
+    } else {
+      rbind(result_old_df_keep, result_new_df)
+    }
+  if (nrow(result_combined) == 0L) {
+    rlang::abort(
+      paste(
+        "No NCA results were calculated for any group;",
+        "the warnings above say why for each group."
+      ),
+      class = "pknca_error_no_results"
+    )
+  }
   ret <- object
   ret$data <- data
-  ret$result <- rbind(result_old_df_keep, result_new_df)
+  ret$result <- result_combined
   addProvenance(ret, replace = TRUE)
 }
 
@@ -81,29 +121,60 @@ strip_source_data <- function(data) {
   ret <- data
   # These are no longer valid PKNCAconc or PKNCAdose objects
   ret$conc$data <- NULL
-  ret$dose$data <- NULL
+  if (inherits(ret$dose, "PKNCAdose")) {
+    ret$dose$data <- NULL
+  }
   ret
+}
+
+is_nested_group_changed <- function(data_old, data_new) {
+  if (length(data_old) == 0L) {
+    return(logical(0))
+  }
+  !mapply(
+    FUN = identical,
+    data_old,
+    data_new,
+    SIMPLIFY = TRUE,
+    USE.NAMES = FALSE
+  )
 }
 
 #' Find subject identifiers that have changes
 #' @param old,new Two PKNCAconc, PKNCAdose, or PKNCAdata objects (must be the
 #'   same class)
 #' @returns A data.frame of groups that have changed (PKNCAconc or PKNCAdose) or
-#'   a list of data.frames (PKNCAdata)
+#'   a list of data.frames (PKNCAdata; `dose` is `NULL` when neither object has
+#'   dose data)
 #' @noRd
 find_changed_group <- function(old, new) {
   if (!all(class(old) == class(new)))
     rlang::abort("old and new must be the same class", class = "pknca_error_find_changed_group_class_mismatch")
   if (inherits(old, "PKNCAdata")) {
     # Find subjects that changed (for PKNCAdata by going into conc and dose)
+    dose_old <- as_PKNCAdose(old)
+    dose_new <- as_PKNCAdose(new)
+    changed_dose <-
+      if (inherits(dose_old, "PKNCAdose") || inherits(dose_new, "PKNCAdose")) {
+        find_changed_group(old = dose_old, new = dose_new)
+      } else {
+        NULL
+      }
     list(
       conc = find_changed_group(old = as_PKNCAconc(old), new = as_PKNCAconc(new)),
-      dose = find_changed_group(old = as_PKNCAdose(old), new = as_PKNCAdose(new))
+      dose = changed_dose
     )
   } else {
     # Find subjects that changed (for PKNCAconc or PKNCAdose).  Group columns
     # match by value so differing factor levels do not prevent joining.
     group_col <- unlist(old$columns$groups, use.names = FALSE)
+    if (length(group_col) == 0L) {
+      changed <- !identical(
+        tibble::as_tibble(old$data),
+        tibble::as_tibble(new$data)
+      )
+      return(tibble::tibble(.rows = as.integer(changed)))
+    }
     d_nest_old <-
       tidyr::nest(
         coerce_factor_join_keys(old$data, cols = group_col),
@@ -115,44 +186,88 @@ find_changed_group <- function(old, new) {
         data_new = !tidyr::all_of(group_col)
       )
     d_nest_combo <- dplyr::full_join(d_nest_old, d_nest_new, by = group_col)
-    mask_changed_id <-
-      vapply(
-        X = seq_len(nrow(d_nest_combo)),
-        FUN = function(idx) !identical(d_nest_combo$data_old[[idx]], d_nest_combo$data_new[[idx]]),
-        FUN.VALUE = TRUE
-      )
+    mask_changed_id <- is_nested_group_changed(
+      data_old = d_nest_combo$data_old,
+      data_new = d_nest_combo$data_new
+    )
     # Find the unique set of groups that changed
     unique(d_nest_combo[mask_changed_id, group_col, drop = FALSE])
   }
 }
 
-filter_changed <- function(data, changed) {
+# Retain rows of the old results whose groups remain in `data` and did not
+# change in either concentration or dose data.
+filter_old_results_keep <- function(result_old_df, data, groups_changed) {
+  conc_new <- as_PKNCAconc(data)
+  conc_new_df <- as.data.frame(conc_new)
+  if (nrow(conc_new_df) == 0L || nrow(result_old_df) == 0L) {
+    return(result_old_df[0, , drop = FALSE])
+  }
+  changed_ids <- filter_changed_row_ids(
+    data = result_old_df,
+    changed = groups_changed
+  )
+  keep_mask <- !(seq_len(nrow(result_old_df)) %in% changed_ids)
+  keep_df <- result_old_df[keep_mask, , drop = FALSE]
+  if (nrow(keep_df) == 0L) {
+    return(keep_df)
+  }
+  group_cols <- intersect(
+    unlist(conc_new$columns$groups, use.names = FALSE),
+    names(keep_df)
+  )
+  if (length(group_cols) == 0L) {
+    return(keep_df)
+  }
+  new_groups <- unique(conc_new_df[, group_cols, drop = FALSE])
+  rowid_col <- paste0(max(names(keep_df)), "X")
+  tracking <- keep_df[, group_cols, drop = FALSE]
+  tracking[[rowid_col]] <- seq_len(nrow(keep_df))
+  matched <- pknca_join_keyed(
+    x = tracking,
+    y = new_groups,
+    by = group_cols,
+    relationship = "many-to-one",
+    type = "inner"
+  )
+  keep_df[matched[[rowid_col]], , drop = FALSE]
+}
+
+filter_changed_row_ids <- function(data, changed) {
+  if (nrow(data) == 0L) {
+    return(integer(0))
+  }
   rowid_col <- paste0(max(names(data)), "X")
   tracking <- data
   tracking[[rowid_col]] <- seq_len(nrow(data))
   # Find rows that are of interest from concentration or dose
   tracking_conc <- filter_changed_inner_join(tracking, changed$conc)
   tracking_dose <- filter_changed_inner_join(tracking, changed$dose)
-  # filter to rows of interest
-  ret <- tracking[tracking[[rowid_col]] %in% c(tracking_conc[[rowid_col]], tracking_dose[[rowid_col]]), ]
-  ret[, names(data)]
+  c(tracking_conc[[rowid_col]], tracking_dose[[rowid_col]])
+}
+
+filter_changed <- function(data, changed) {
+  matched_ids <- filter_changed_row_ids(data = data, changed = changed)
+  data[seq_len(nrow(data)) %in% matched_ids, , drop = FALSE]
 }
 
 filter_changed_inner_join <- function(data, changed) {
-  by_cols <- intersect(names(data), names(changed))
-  if (nrow(changed) == 0) {
+  if (is.null(changed) || nrow(changed) == 0L) {
     # Return a zero-row data.frame if nothing changed
-    data[0,]
-  } else if (length(by_cols) == 0) {
+    return(data[0, , drop = FALSE])
+  }
+  by_cols <- intersect(names(data), names(changed))
+  if (length(by_cols) == 0L) {
     # Return all the data if there is not an intersection in column names
     data
   } else {
-    # Match by value so differing factor levels do not prevent joining; the
-    # result is only used to select rows.
-    dplyr::inner_join(
-      coerce_factor_join_keys(data, cols = by_cols),
-      coerce_factor_join_keys(changed, cols = by_cols),
-      by = by_cols
+    changed_keys <- unique(changed[, by_cols, drop = FALSE])
+    pknca_join_keyed(
+      x = data,
+      y = changed_keys,
+      by = by_cols,
+      relationship = "many-to-one",
+      type = "inner"
     )
   }
 }
