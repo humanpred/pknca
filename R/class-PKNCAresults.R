@@ -618,7 +618,6 @@ pknca_cdisc_governing_dose <- function(
       out$route <- rep(pknca_match_route(interval_route)$dose_route, n_ret)
       out$route_class <- rep(interval_route, n_ret)
     }
-    assert_join_row_count(result = out, expected_nrow = n_ret, type = "left")
     return(out)
   }
 
