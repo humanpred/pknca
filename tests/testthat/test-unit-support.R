@@ -148,6 +148,14 @@ test_that("pknca_units_quotient divides one unit by another", {
   # Units that are not known compose into units that are not known
   expect_equal(pknca_units_quotient(NA_character_, "mg"), NA_character_)
   expect_equal(pknca_units_quotient("mg", NA_character_), NA_character_)
+  expect_equal(
+    pknca_units_quotient(
+      c("ng/mL", NA_character_, "mg"),
+      c("kg", "kg", NA_character_)
+    ),
+    c("(ng/mL)/kg", NA_character_, NA_character_)
+  )
+  expect_equal(pknca_units_quotient(character(0), character(0)), character(0))
 })
 
 test_that("pknca_units_table treats missing, NULL, and NA the same", {
