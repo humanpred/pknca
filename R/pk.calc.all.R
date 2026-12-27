@@ -1173,6 +1173,80 @@ parameter_arg_spec <- function(param, sparse = FALSE) {
   ret
 }
 
+# Parameters in `params` (in registry topological order) that are `c0`, are
+# calculated by `pk.calc.c0`, or depend on `c0` alone.  They are always
+# calculated from unimputed data (see design/iv-auc-basis.md).
+c0_only_params <- function(params, all_intervals = get.interval.cols()) {
+  is_c0_only <- stats::setNames(logical(length(params)), params)
+  for (nm in params) {
+    spec <- all_intervals[[nm]]
+    deps <- spec$depends
+    if (identical(nm, "c0") ||
+        identical(interval_col_fun(spec), "pk.calc.c0") ||
+        (length(deps) > 0L &&
+         all(deps %in% names(is_c0_only)) &&
+         all(is_c0_only[deps]))) {
+      is_c0_only[[nm]] <- TRUE
+    }
+  }
+  names(is_c0_only)[is_c0_only]
+}
+
+# Every data source a calculation function can name, under the name that
+# add.interval.col() uses for it.  A source that was not given is NULL, which
+# leaves the argument off the call so that the function's own default applies.
+# The interval's own times (`time`, `time.dose`, and `time.sparse`) are
+# relative to the start of the interval; `start`, `end`, and the group times
+# keep the original scale.  `time.start` and `time.end` are the interval's
+# bounds on the scale of `time`, for a function that compares the interval's
+# own times to its bounds (ctrough and cstart).
+pk_nca_source_map <- function(conc, time, volume, duration.conc,
+                              dose, time.dose, duration.dose, route,
+                              conc.group, time.group,
+                              conc.group.measured, time.group.measured,
+                              volume.group, duration.conc.group,
+                              dose.group, time.dose.group,
+                              duration.dose.group, route.group,
+                              conc.sparse, time.sparse,
+                              conc.sparse.group, time.sparse.group,
+                              subject, lloq, interval, options,
+                              has_sparse_conc) {
+  list(
+    conc = conc,
+    time = time - interval$start[1],
+    volume = volume,
+    duration.conc = duration.conc,
+    dose = dose,
+    time.dose = time.dose - interval$start[1],
+    duration.dose = duration.dose,
+    route = route,
+    conc.group = conc.group,
+    time.group = time.group,
+    conc.group.measured = conc.group.measured,
+    time.group.measured = time.group.measured,
+    volume.group = volume.group,
+    duration.conc.group = duration.conc.group,
+    dose.group = dose.group,
+    time.dose.group = time.dose.group,
+    duration.dose.group = duration.dose.group,
+    route.group = route.group,
+    # The pooled individual samples and their subject identifiers are given
+    # only for sparse PK
+    conc.sparse = conc.sparse,
+    time.sparse =
+      if (has_sparse_conc) time.sparse - interval$start[1] else NULL,
+    conc.sparse.group = conc.sparse.group,
+    time.sparse.group = time.sparse.group,
+    subject = subject,
+    lloq = lloq,
+    start = interval[["start"]],
+    end = interval[["end"]],
+    time.start = interval[["start"]] - interval$start[1],
+    time.end = interval[["end"]] - interval$start[1],
+    options = options
+  )
+}
+
 #' Compute all PK parameters for a single concentration-time data set
 #'
 #' For one subject/time range, compute all available PK parameters. All the
@@ -1250,10 +1324,72 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   has_sparse_conc <- !is.null(conc.sparse)
   sparse_impute_changed <- FALSE
 
-  # A method string with no method names in it (like "") is no imputation
+  # Determine exactly what needs to be calculated in what order.  Start with
+  # the interval specification and find any dependencies that are not listed
+  # for calculation.  Then loop over the calculations in order confirming what
+  # needs to be passed from a previous calculation to a later calculation.
+  all_intervals <- get.interval.cols()
+  # Set the dose to NA if its length is zero
+  if (length(dose) == 0) {
+    rlang::abort("Please report a bug. Length of dose should not be zero.", class = "pknca_error_internal_dose_length_zero")  # nocov
+  }
+  # What the interval requests, as a logical vector over the parameters (start
+  # and end are times, not requests).  The expansion below and the calculation
+  # loop after it read it instead of the interval's columns, and an interval
+  # typically requests a handful of the few hundred registered parameters.
+  param_names <- setdiff(names(all_intervals), c("start", "end"))
+  requested <- vapply(X = interval[param_names], FUN = as.logical, FUN.VALUE = TRUE)
+  # Make sure that we calculate all of the dependencies.  Do this in
+  # reverse order for dependencies of dependencies.
+  for (n in rev(param_names)) {
+    if (requested[[n]]) {
+      depends <- all_intervals[[n]]$depends
+      requested[depends] <- TRUE
+      interval[depends] <- TRUE
+    }
+  }
+  # Parameters linked to a reference interval are calculated across intervals by
+  # pk_nca_secondary() after every interval has been calculated.  Their
+  # dependencies are still expanded above, because the requesting interval's own half of the
+  # calculation (`ae`, `totdose`, ...) is computed here.
+  deferred <- interval_deferred_params(interval)
+  to_calculate <- setdiff(names(requested)[requested], deferred)
+  c0_only <- c0_only_params(to_calculate, all_intervals = all_intervals)
+
+  # A method string with no method names in it (like "") is no imputation.
+  # Validate the method string even when every parameter in this interval is
+  # excluded from imputation.
   impute_funs <- PKNCA_impute_fun_list(impute_method)
   stopifnot(length(impute_funs) == 1)
-  if (!all(is.na(impute_funs[[1]]))) {
+  has_imputation <- !all(is.na(impute_funs[[1]]))
+  # `c0` and parameters depending on `c0` alone are never calculated from
+  # imputed concentrations (see design/iv-auc-basis.md).
+  apply_imputation <- has_imputation && any(!(to_calculate %in% c0_only))
+  # The group's concentrations before imputation, for a calculation that tells
+  # a measured concentration from an imputed one
+  conc.group.measured <- conc.group
+  time.group.measured <- time.group
+  source_map_unimputed <- NULL
+  if (apply_imputation && length(c0_only) > 0L) {
+    source_map_unimputed <-
+      pk_nca_source_map(
+        conc = conc, time = time, volume = volume,
+        duration.conc = duration.conc, dose = dose, time.dose = time.dose,
+        duration.dose = duration.dose, route = route,
+        conc.group = conc.group, time.group = time.group,
+        conc.group.measured = conc.group.measured,
+        time.group.measured = time.group.measured,
+        volume.group = volume.group, duration.conc.group = duration.conc.group,
+        dose.group = dose.group, time.dose.group = time.dose.group,
+        duration.dose.group = duration.dose.group, route.group = route.group,
+        conc.sparse = conc.sparse, time.sparse = time.sparse,
+        conc.sparse.group = conc.sparse.group,
+        time.sparse.group = time.sparse.group,
+        subject = subject, lloq = lloq, interval = interval,
+        options = options, has_sparse_conc = has_sparse_conc
+      )
+  }
+  if (apply_imputation) {
     # PKNCA's start methods treat a missing start concentration as no row only
     # when missing concentrations are dropped.  A numeric conc.na is the value
     # of a missing concentration, so the row stays and the methods see it.
@@ -1353,36 +1489,6 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   # they grow as the calculations proceed.
   computed_value <- list()
   computed_exclude <- list()
-  # Determine exactly what needs to be calculated in what order. Start with the
-  # interval specification and find any dependencies that are not listed for
-  # calculation.  Then loop over the calculations in order confirming what needs
-  # to be passed from a previous calculation to a later calculation.
-  all_intervals <- get.interval.cols()
-  # Set the dose to NA if its length is zero
-  if (length(dose) == 0) {
-    rlang::abort("Please report a bug. Length of dose should not be zero.", class = "pknca_error_internal_dose_length_zero")  # nocov
-  }
-  # What the interval requests, as a logical vector over the parameters (start
-  # and end are times, not requests).  The expansion below and the calculation
-  # loop after it read it instead of the interval's columns, and an interval
-  # typically requests a handful of the few hundred registered parameters.
-  param_names <- setdiff(names(all_intervals), c("start", "end"))
-  requested <- vapply(X = interval[param_names], FUN = as.logical, FUN.VALUE = TRUE)
-  # Make sure that we calculate all of the dependencies.  Do this in
-  # reverse order for dependencies of dependencies.
-  for (n in rev(param_names)) {
-    if (requested[[n]]) {
-      depends <- all_intervals[[n]]$depends
-      requested[depends] <- TRUE
-      interval[depends] <- TRUE
-    }
-  }
-  # Parameters linked to a reference interval are calculated across intervals by
-  # pk_nca_secondary() after every interval has been calculated.  Their
-  # dependencies are still expanded above, because the requesting interval's own half of the
-  # calculation (`ae`, `totdose`, ...) is computed here.
-  deferred <- interval_deferred_params(interval)
-  to_calculate <- setdiff(names(requested)[requested], deferred)
   dispatch <-
     lapply(
       X = stats::setNames(nm = to_calculate),
@@ -1390,7 +1496,13 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
     )
   if (sparse_impute_changed) {
     calculated_sparsely <-
-      names(dispatch)[vapply(dispatch, function(x) x$calculable && x$sparse, FUN.VALUE = TRUE)]
+      setdiff(
+        names(dispatch)[
+          vapply(dispatch, `[[`, TRUE, "calculable") &
+            vapply(dispatch, `[[`, TRUE, "sparse")
+        ],
+        c0_only
+      )
     if (length(calculated_sparsely) > 0) {
       rlang::abort(
         sprintf(
@@ -1403,45 +1515,22 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       )
     }
   }
-  # Every data source a calculation function can name, under the name that
-  # add.interval.col() uses for it.  A source that was not given is NULL, which
-  # leaves the argument off the call so that the function's own default
-  # applies.  The interval's own times (`time`, `time.dose`, and `time.sparse`)
-  # are relative to the start of the interval; `start`, `end`, and the group
-  # times keep the original scale.  `time.start` and `time.end` are the
-  # interval's bounds on the scale of `time`, for a function that compares the
-  # interval's own times to its bounds (ctrough and cstart).
   source_map <-
-    list(
-      conc=conc,
-      time=time - interval$start[1],
-      volume=volume,
-      duration.conc=duration.conc,
-      dose=dose,
-      time.dose=time.dose - interval$start[1],
-      duration.dose=duration.dose,
-      route=route,
-      conc.group=conc.group,
-      time.group=time.group,
-      volume.group=volume.group,
-      duration.conc.group=duration.conc.group,
-      dose.group=dose.group,
-      time.dose.group=time.dose.group,
-      duration.dose.group=duration.dose.group,
-      route.group=route.group,
-      # The pooled individual samples and their subject identifiers are given
-      # only for sparse PK
-      conc.sparse=conc.sparse,
-      time.sparse=if (has_sparse_conc) time.sparse - interval$start[1] else NULL,
-      conc.sparse.group=conc.sparse.group,
-      time.sparse.group=time.sparse.group,
-      subject=subject,
-      lloq=lloq,
-      start=interval[["start"]],
-      end=interval[["end"]],
-      time.start=interval[["start"]] - interval$start[1],
-      time.end=interval[["end"]] - interval$start[1],
-      options=options
+    pk_nca_source_map(
+      conc = conc, time = time, volume = volume,
+      duration.conc = duration.conc, dose = dose, time.dose = time.dose,
+      duration.dose = duration.dose, route = route,
+      conc.group = conc.group, time.group = time.group,
+      conc.group.measured = conc.group.measured,
+      time.group.measured = time.group.measured,
+      volume.group = volume.group, duration.conc.group = duration.conc.group,
+      dose.group = dose.group, time.dose.group = time.dose.group,
+      duration.dose.group = duration.dose.group, route.group = route.group,
+      conc.sparse = conc.sparse, time.sparse = time.sparse,
+      conc.sparse.group = conc.sparse.group,
+      time.sparse.group = time.sparse.group,
+      subject = subject, lloq = lloq, interval = interval,
+      options = options, has_sparse_conc = has_sparse_conc
     )
   # Do the calculations
   for (n in to_calculate) {
@@ -1449,6 +1538,9 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
     # Whichever function ran, a result calculated from the pooled samples is a
     # sparse result
     from_sparse <- dispatch[[n]]$sparse
+    use_unimputed <- apply_imputation && (n %in% c0_only)
+    current_source_map <-
+      if (use_unimputed) source_map_unimputed else source_map
     if (dispatch[[n]]$calculable) {
       call_args <- list()
       # The exclusion reasons of the inputs, by the argument they are given to
@@ -1503,8 +1595,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
               options=options,
               timeu=timeu
             )
-        } else if (arg_mapped %in% names(source_map)) {
-          call_args[[arg_formal]] <- source_map[[arg_mapped]]
+        } else if (arg_mapped %in% names(current_source_map)) {
+          call_args[[arg_formal]] <- current_source_map[[arg_mapped]]
         } else if (arg_mapped %in% names(computed_value)) {
           # A parameter calculated earlier in this interval carries its
           # exclusion into anything calculated from it
@@ -1590,7 +1682,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       if (is.null(calc_method)) {
         calc_method <- all_intervals[[n]]$formula_note
       }
-      tmp_method <- c(tmp_imp_method, calc_method)
+      current_imp_method <- if (use_unimputed) character() else tmp_imp_method
+      tmp_method <- c(current_imp_method, calc_method)
       attr(tmp_result, "method") <- NULL
 
       # If the function returns a data frame, save all the returned values,

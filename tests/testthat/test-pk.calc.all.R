@@ -1827,18 +1827,19 @@ test_that("pk.nca produces the PPANMETH column", {
   # --- PPANMETH specifies if an imputation method was used in the interval ---
   # c0's calculation function sets no "method" attribute at run time, so
   # PPANMETH falls back to the registered formula_note (documenting the
-  # method-selection order) instead of being empty.
+  # method-selection order) instead of being empty.  c0 is never calculated
+  # from imputed data, so its PPANMETH omits the imputation prefix while
+  # imputed parameters (such as cmax) report it.
   c0_formula_note <- get.interval.cols()[["c0"]]$formula_note
-  o_data <- PKNCAdata(myconc, mydose, intervals=data.frame(start=0, end=24, c0=TRUE))
-  o_data_impute <- PKNCAdata(myconc, mydose, intervals=data.frame(start=0, end=24, c0=TRUE), impute="start_conc0")
+  o_data <- PKNCAdata(myconc, mydose, intervals=data.frame(start=0, end=24, c0=TRUE, cmax=TRUE))
+  o_data_impute <- PKNCAdata(myconc, mydose, intervals=data.frame(start=0, end=24, c0=TRUE, cmax=TRUE), impute="start_conc0")
   res <- pk.nca(o_data)
   res_impute <- pk.nca(o_data_impute)
   expect_true("PPANMETH" %in% names(res$result))
-  expect_equal(res$result$PPANMETH, c0_formula_note)
-  expect_equal(
-    res_impute$result$PPANMETH,
-    paste0("Imputation: start_conc0. ", c0_formula_note)
-  )
+  expect_equal(res$result$PPANMETH[res$result$PPTESTCD == "c0"], c0_formula_note)
+  expect_equal(res$result$PPANMETH[res$result$PPTESTCD == "cmax"], "")
+  expect_equal(res_impute$result$PPANMETH[res_impute$result$PPTESTCD == "c0"], c0_formula_note)
+  expect_equal(res_impute$result$PPANMETH[res_impute$result$PPTESTCD == "cmax"], "Imputation: start_conc0")
 
   # --- PPANMETH reports based on the parameter dependencies ---
   mydata <- PKNCAdata(
@@ -1849,7 +1850,7 @@ test_that("pk.nca produces the PPANMETH column", {
   res <- pk.nca(mydata)
   expect_equal(
     res$result$PPANMETH[res$result$PPTESTCD == "c0"],
-    paste0("Imputation: start_conc0. ", c0_formula_note)
+    c0_formula_note
   )
   expect_equal(
     res$result$PPANMETH[res$result$PPTESTCD == "half.life"],
@@ -3475,4 +3476,198 @@ test_that("hl_doses_before_end() refuses a duration that does not match the dose
     class = "pknca_error_hl_dose_duration_length",
     regexp = "length 1 or the length of time.dose \\(3\\), not 2"
   )
+})
+
+test_that("c0_only_params() selects c0 and parameters depending on c0 alone", {
+  expect_equal(c0_only_params(character(0)), character(0))
+  expect_equal(c0_only_params(c("cmax", "auclast")), character(0))
+  expect_equal(c0_only_params(c("auclast", "c0", "aucivlast")), "c0")
+  all_c0_only <- c0_only_params(names(get.interval.cols()))
+  expect_true(all(c("c0", "mr.c0", "ratio.c0") %in% all_c0_only))
+  expect_false(any(c("aucivlast", "cl.iv.inf.obs", "cmax") %in% all_c0_only))
+
+  local_interval_cols()
+  add.interval.col(
+    "pknca_test_c0_only",
+    FUN = "pk.calc.dn",
+    values = c(FALSE, TRUE),
+    unit_type = "conc_dosenorm",
+    pretty_name = "Test C0 only",
+    desc = "Test parameter depending on c0 alone",
+    depends = "c0",
+    formalsmap = list(parameter = "c0")
+  )
+  expect_true("pknca_test_c0_only" %in% c0_only_params(names(get.interval.cols())))
+})
+
+test_that("pk.nca() computes c0 from unimputed data regardless of how imputation is supplied", {
+  d_post <- data.frame(
+    id = 1,
+    time = c(0.25, 0.5, 1, 2, 4, 8),
+    conc = c(80, 64, 41, 17, 3.4, 0.7)
+  )
+  expected_c0 <- pk.calc.c0(conc = d_post$conc, time = d_post$time)
+  expect_equal(expected_c0, 100)
+
+  d_ss <- rbind(data.frame(id = 1, time = -0.1, conc = 2), d_post)
+  o_conc <- PKNCAconc(d_ss, conc ~ time | id)
+  o_dose <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+
+  # 1. PKNCAdata(impute = "start_predose") on explicit intervals
+  dat_arg <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = 8, c0 = TRUE, cmax = TRUE),
+    impute = "start_predose"
+  )
+  res_arg <- as.data.frame(pk.nca(dat_arg))
+  expect_equal(res_arg$PPORRES[res_arg$PPTESTCD == "c0"], expected_c0)
+  expect_false(grepl("Imputation:", res_arg$PPANMETH[res_arg$PPTESTCD == "c0"], fixed = TRUE))
+  expect_true(grepl("Imputation: start_predose", res_arg$PPANMETH[res_arg$PPTESTCD == "cmax"], fixed = TRUE))
+
+  # 2. PKNCAdata(impute = "start_predose") with auto-generated intervals
+  dat_auto <- PKNCAdata(o_conc, o_dose, impute = "start_predose")
+  res_auto <- as.data.frame(pk.nca(dat_auto))
+  expect_equal(res_auto$PPORRES[res_auto$PPTESTCD == "c0"], expected_c0)
+
+  # 3. PKNCAdata(impute = "start_predose") requesting c0 alone
+  dat_c0_only <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = 8, c0 = TRUE),
+    impute = "start_predose"
+  )
+  res_c0_only <- as.data.frame(pk.nca(dat_c0_only))
+  expect_equal(res_c0_only$PPORRES, expected_c0)
+  expect_false(grepl("Imputation:", res_c0_only$PPANMETH, fixed = TRUE))
+
+  # 4. interval_add_impute()
+  dat_added <- interval_add_impute(
+    PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 8, c0 = TRUE, cmax = TRUE)),
+    target_impute = "start_predose"
+  )
+  res_added <- as.data.frame(pk.nca(dat_added))
+  expect_equal(res_added$PPORRES[res_added$PPTESTCD == "c0"], expected_c0)
+
+  # 5. Hand-written impute column with start_predose and start_cmin
+  dat_col_predose <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = 8, c0 = TRUE, cmax = TRUE, impute = "start_predose")
+  )
+  res_col_predose <- as.data.frame(pk.nca(dat_col_predose))
+  expect_equal(res_col_predose$PPORRES[res_col_predose$PPTESTCD == "c0"], expected_c0)
+
+  dat_col_cmin <- PKNCAdata(
+    PKNCAconc(d_post, conc ~ time | id), o_dose,
+    intervals = data.frame(start = 0, end = 8, c0 = TRUE, cmax = TRUE, impute = "start_cmin")
+  )
+  res_col_cmin <- as.data.frame(pk.nca(dat_col_cmin))
+  expect_equal(res_col_cmin$PPORRES[res_col_cmin$PPTESTCD == "c0"], expected_c0)
+
+  # 6. aucivlast on an imputed row uses unimputed c0 and matches unimputed aucivlast
+  res_unimp_iv <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = 8, aucivlast = TRUE)
+  ))))
+  expected_aucivlast <- res_unimp_iv$PPORRES[res_unimp_iv$PPTESTCD == "aucivlast"]
+  for (imp in c("start_predose", "start_cmin", "start_conc0")) {
+    res_imp_iv <- as.data.frame(pk.nca(PKNCAdata(
+      o_conc, o_dose,
+      intervals = data.frame(start = 0, end = 8, aucivlast = TRUE),
+      impute = imp
+    )))
+    expect_equal(
+      res_imp_iv$PPORRES[res_imp_iv$PPTESTCD == "c0"],
+      expected_c0,
+      info = imp
+    )
+    expect_equal(
+      res_imp_iv$PPORRES[res_imp_iv$PPTESTCD == "aucivlast"],
+      expected_aucivlast,
+      tolerance = 1e-12,
+      info = imp
+    )
+  }
+
+  # 7. Measured nonzero concentration at time = 0 is preserved for c0 even under start_conc0
+  d_measured_0 <- rbind(data.frame(id = 1, time = 0, conc = 95), d_post)
+  res_meas0 <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_measured_0, conc ~ time | id), o_dose,
+    intervals = data.frame(start = 0, end = 8, c0 = TRUE, auclast = TRUE),
+    impute = "start_conc0"
+  )))
+  expect_equal(res_meas0$PPORRES[res_meas0$PPTESTCD == "c0"], 95)
+})
+
+# A parameter calculated from c0 alone, for the test below
+helper_c0_first_time <- function(c0, time) {
+  c0 + min(time)
+}
+
+test_that("parameters depending on c0 alone use unimputed data and degenerate inputs behave cleanly", {
+  d_post <- data.frame(
+    id = 1,
+    time = c(0.25, 0.5, 1, 2, 4, 8),
+    conc = c(80, 64, 41, 17, 3.4, 0.7)
+  )
+  d_ss <- rbind(data.frame(id = 1, time = -0.1, conc = 2), d_post)
+  o_conc <- PKNCAconc(d_ss, conc ~ time | id)
+  o_dose <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+
+  # Custom parameter depending on c0 alone receives unimputed conc/time and c0
+  local_interval_cols()
+  assign("pknca_test_c0_first_time", helper_c0_first_time, envir = globalenv())
+  withr::defer(rm("pknca_test_c0_first_time", envir = globalenv()))
+  add.interval.col(
+    "c0_plus_tfirst",
+    FUN = "pknca_test_c0_first_time",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "C0 + tfirst",
+    desc = "Test parameter depending on c0 alone",
+    depends = "c0"
+  )
+  res_custom <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = 8, c0_plus_tfirst = TRUE, cmax = TRUE),
+    impute = "start_predose"
+  )))
+  # min(time) is 0.25 (unimputed), not 0 (imputed by start_predose)
+  expect_equal(res_custom$PPORRES[res_custom$PPTESTCD == "c0_plus_tfirst"], 100.25)
+  expect_false(grepl("Imputation:", res_custom$PPANMETH[res_custom$PPTESTCD == "c0_plus_tfirst"], fixed = TRUE))
+
+  # Degenerate: single post-dose point with predose trough under start_predose
+  d_single_pt <- data.frame(id = 1, time = c(-0.1, 1), conc = c(2, 50))
+  res_single_pt <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_single_pt, conc ~ time | id), o_dose,
+    intervals = data.frame(start = 0, end = 8, c0 = TRUE, cmax = TRUE),
+    impute = "start_predose"
+  )))
+  expect_equal(res_single_pt$PPORRES[res_single_pt$PPTESTCD == "c0"], 50)
+
+  # Degenerate: all concentrations NA under start_conc0 gives NA, not 0
+  d_all_na <- data.frame(id = 1, time = c(0, 1, 2), conc = c(NA_real_, NA_real_, NA_real_))
+  expect_warning(
+    o_conc_na <- PKNCAconc(d_all_na, conc ~ time | id),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_warning(
+    res_na <- as.data.frame(pk.nca(PKNCAdata(
+      o_conc_na, o_dose,
+      intervals = data.frame(start = 0, end = 2, c0 = TRUE, cmax = TRUE),
+      impute = "start_conc0"
+    ))),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  c0_na_row <- res_na[res_na$PPTESTCD == "c0", ]
+  expect_equal(c0_na_row$PPORRES, NA_real_)
+  expect_equal(c0_na_row$exclude, "All concentrations are missing")
 })

@@ -161,20 +161,23 @@ dosing_is_first <- function(dosing) {
 # is listed here is the case where the answer is the imputation itself.
 #
 # A chain of methods ("start_predose,start_cmin") excludes what any of its
-# methods excludes.  A method name that is not known excludes nothing here; it
-# is refused where every method is checked (assert_impute_method()).
-impute_exclusions <- function(impute, dosing) {
+# methods excludes.  A method name that is not known excludes only `c0` here;
+# it is refused where every method is checked (assert_impute_method()).
+impute_exclusions <- function(impute) {
   methods <- impute_method_split(impute)[[1]]
   if (all(is.na(methods))) {
     return(character(0))
   }
   methods <- sub(pattern = "^PKNCA_impute_method_", replacement = "", x = methods)
-  ret <- unique(unlist(lapply(X = methods, FUN = impute_exclusions_method, dosing = dosing)))
+  ret <- unique(unlist(lapply(X = methods, FUN = impute_exclusions_method)))
   intersect(ret, names(get.interval.cols()))
 }
 
-# The parameters excluded for one imputation method (see impute_exclusions())
-impute_exclusions_method <- function(impute, dosing) {
+# The parameters excluded for one imputation method (see impute_exclusions()).
+# `c0` is the back-extrapolated concentration at the dose time from the
+# post-dose samples; an imputed start point is not an observation of it, so
+# `c0` is excluded from every imputation method and every dosing pattern.
+impute_exclusions_method <- function(impute) {
   ret <-
     switch(
       impute,
@@ -191,13 +194,7 @@ impute_exclusions_method <- function(impute, dosing) {
       end_conc_drop = "ctrough",
       character(0)
     )
-  if (dosing_is_first(dosing) &&
-      impute %in% c("start_predose", "start_predose_conc0")) {
-    # A predose concentration is the C0 of the current dose only once a
-    # previous dose has been given; before the first dose it is contamination
-    ret <- c(ret, "c0")
-  }
-  ret
+  c(ret, "c0")
 }
 
 # The parameters a context can calculate, before include/exclude
@@ -519,7 +516,7 @@ pknca_interval_table <- function(start, end,
   if (is_impute_empty(impute)) {
     impute <- NA_character_
   }
-  excluded_from_impute <- intersect(params, impute_exclusions(impute, dosing = dosing))
+  excluded_from_impute <- intersect(params, impute_exclusions(impute))
 
   n_intervals <- max(length(start), length(end))
   interval_starts <- rep(start, length.out = n_intervals)

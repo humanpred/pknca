@@ -164,16 +164,16 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   dose (see [pk.calc.auxcint()]), which is the trough rather than the
 #'   concentration just after the bolus.  The segment from the start of the
 #'   interval to the first concentration after the dose is replaced by the one
-#'   starting from \eqn{C_0}, which is back-extrapolated with the methods of
-#'   [pk.calc.c0()] from the concentrations after the dose that are within the
-#'   interval and before the next dose (with BLQ and missing concentrations
-#'   handled as the AUCint handles them).  After an earlier dose, a
-#'   concentration measured at the dose time is taken to be measured before the
-#'   dose (the trough), as for [interp.extrap.conc.dose()], so it is not used as
-#'   \eqn{C_0}.  At the first dose there is no profile before it, so a nonzero
-#'   concentration measured at the dose time is \eqn{C_0}, as for
-#'   [pk.calc.c0()] and `aucivlast`:  the AUXCint already starts from it and is
-#'   returned unchanged.
+#'   starting from \eqn{C_0}, which is calculated with the methods of
+#'   [pk.calc.c0()] from the concentrations from the dose time to the end of the
+#'   interval or the next dose (with BLQ and missing concentrations
+#'   handled as the AUCint handles them).  As for [pk.calc.c0()] and
+#'   `aucivlast`, a nonzero concentration measured at the dose time is
+#'   \eqn{C_0} when it is above the first concentration after the dose (the
+#'   AUXCint then already starts from it and is returned unchanged); at or
+#'   below it, it is the trough measured before the dose.  A concentration that
+#'   imputation put at the dose time is not a measurement of \eqn{C_0}:  the
+#'   concentrations measured before imputation (`conc.measured`) are used.
 #'
 #'   An interval that starts at an IV infusion has nothing to back-extrapolate,
 #'   so the AUXCint is returned unchanged; an interval that does not start at an
@@ -182,6 +182,9 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   Like the AUMCint, the AUMC is weighted by the time since `start`.
 #'
 #' @param conc,time All concentrations and their times for the group
+#' @param conc.measured,time.measured The concentrations and times of the
+#'   group before imputation (the same as `conc` and `time` without it), to
+#'   tell a measured concentration at the dose time from an imputed one
 #' @param start,end The start and end of the interval
 #' @param time.dose,route,duration.dose The dose times, routes, and durations
 #'   for the group (`route` and `duration.dose` default to an extravascular
@@ -206,6 +209,7 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #' @export
 pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extravascular",
                                duration.dose = 0,
+                               conc.measured = conc, time.measured = time,
                                auxc, fun_auxcint_last, options = list(),
                                auc.type = "AUClast", lambda.z = NA, clast = NA, fun_auxcint = NULL,
                                auxc_name = "auxc") {
@@ -275,23 +279,6 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
     clean.conc.blq(
       conc = conc[mask_window], time = time[mask_window], options = options, check = FALSE
     )
-  # The first dose has no profile before it, so a nonzero concentration
-  # measured at its time is the concentration just after the bolus, C0, as for
-  # pk.calc.c0() and aucivlast.  The AUXCint already starts from it, so it is
-  # the AUXCint unchanged.  After an earlier dose, that concentration is the
-  # trough of the profile before the dose.
-  earlier_dose <- any(!is.na(time.dose) & time.dose < start)
-  conc_at_start <- data$conc[data$time == start]
-  if (!earlier_dose && length(conc_at_start) == 1 && !(conc_at_start %in% 0)) {
-    return(
-      auxciv_int_result(
-        auxc, auc.type,
-        halflife_enters =
-          identical(auc.type, "AUCinf") && !function_value_same(fun_auxcint, method_args_without, auxc),
-        fun_auxcint = fun_auxcint, method_args = method_args
-      )
-    )
-  }
   # The profile after the dose at the start of the interval:  within the
   # interval and before the next dose
   next_dose <- min(c(time.dose[!is.na(time.dose) & time.dose > start], Inf))
@@ -304,9 +291,34 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
       )
     )
   }
-  c0 <- pk.calc.c0(conc = data_after$conc, time = data_after$time, time.dose = start, check = FALSE)
+  # C0 is calculated as the `c0` parameter calculates it, with pk.calc.c0()
+  # (which applies the BLQ rules) from the concentrations measured from the
+  # start to the end of the interval or the next dose:  a nonzero
+  # concentration measured at the start is C0 when it is above the first one
+  # after it, and is otherwise the trough before the dose, so C0 is
+  # back-extrapolated.  They are the concentrations before imputation, as an
+  # imputed concentration is never C0 (see design/iv-auc-basis.md).
+  mask_c0 <-
+    (time.measured >= start & time.measured <= min(end, next_dose)) %in% TRUE
+  c0 <-
+    pk.calc.c0(
+      conc = conc.measured[mask_c0], time = time.measured[mask_c0],
+      time.dose = start, check = FALSE, options = options
+    )
   if (is.na(c0)) {
     return(auxciv_int_result(structure(NA_real_, exclude = "c0 is not calculated"), auc.type))
+  }
+  conc_at_start <- data$conc[data$time == start]
+  if (length(conc_at_start) == 1 && isTRUE(c0 == conc_at_start)) {
+    # The AUXCint already starts from C0
+    return(
+      auxciv_int_result(
+        auxc, auc.type,
+        halflife_enters =
+          identical(auc.type, "AUCinf") && !function_value_same(fun_auxcint, method_args_without, auxc),
+        fun_auxcint = fun_auxcint, method_args = method_args
+      )
+    )
   }
   # Both segments come from the same AUXCint function, so they use its time
   # scale and integration method.  The trough segment interpolates the same
@@ -415,10 +427,12 @@ muffle_warning_condition <- function(cnd) {
 #' @export
 pk.calc.auciv.int <- function(conc, time, start, end, time.dose, route = "extravascular",
                               duration.dose = 0,
+                              conc.measured = conc, time.measured = time,
                               auc, options = list(), auc.type = "AUClast", lambda.z = NA, clast = NA) {
   pk.calc.auxciv.int(
     conc = conc, time = time, start = start, end = end,
     time.dose = time.dose, route = route, duration.dose = duration.dose,
+    conc.measured = conc.measured, time.measured = time.measured,
     auxc = auc, fun_auxcint_last = pk.calc.aucint.last, options = options,
     auc.type = auc.type, lambda.z = lambda.z, clast = clast, fun_auxcint = pk.calc.aucint,
     auxc_name = "auc"
@@ -433,10 +447,12 @@ pknca_concept(pk.calc.auciv.int) <- "auc"
 #' @export
 pk.calc.aumciv.int <- function(conc, time, start, end, time.dose, route = "extravascular",
                                duration.dose = 0,
+                               conc.measured = conc, time.measured = time,
                                aumc, options = list(), auc.type = "AUClast", lambda.z = NA, clast = NA) {
   pk.calc.auxciv.int(
     conc = conc, time = time, start = start, end = end,
     time.dose = time.dose, route = route, duration.dose = duration.dose,
+    conc.measured = conc.measured, time.measured = time.measured,
     auxc = aumc, fun_auxcint_last = pk.calc.aumcint.last, options = options,
     auc.type = auc.type, lambda.z = lambda.z, clast = clast, fun_auxcint = pk.calc.aumcint,
     auxc_name = "aumc"
@@ -457,9 +473,10 @@ pknca_concept(pk.calc.aumciv.int) <- "aumc"
 #' [pk.calc.aucinf.obs_sparse()]).  \eqn{C_0} is
 #' a function of the means, so its uncertainty is added to the standard error
 #' with the delta method.  With the linear trapezoidal rule, the AUMC from time
-#' 0 to the first sample does not depend on \eqn{C_0}.  A nonzero concentration
-#' measured at time 0 is used as \eqn{C_0}; a zero there, measured or imputed
-#' (as by the `start_conc0` imputation), is not, as for [pk.calc.c0()].
+#' 0 to the first sample does not depend on \eqn{C_0}.  As for [pk.calc.c0()],
+#' a nonzero mean concentration at time 0 is used as \eqn{C_0} when it is
+#' above the next mean; a zero there, measured or imputed (as by the
+#' `start_conc0` imputation), or a trough at or below the next mean, is not.
 #'
 #' @inheritParams pk.calc.aucinf.obs_sparse
 #' @returns A data.frame with the point estimate, its standard error, and the
@@ -580,7 +597,10 @@ add.interval.col(
   desc = "AUCint,last, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc = "aucint.last", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group"),
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
   pptestcd_cdisc="AUCIVILT",
@@ -596,7 +616,10 @@ add.interval.col(
   desc = "AUCint,all, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc = "aucint.all", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group"),
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
   pptestcd_cdisc="AUCIVINA",
@@ -612,7 +635,10 @@ add.interval.col(
   desc = "AUCint,inf,obs, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc = "aucint.inf.obs", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group",
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured",
                     auc.type = I("AUCinf"), lambda.z = "lambda.z", clast = "clast.obs"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
@@ -629,7 +655,10 @@ add.interval.col(
   desc = "AUCint,inf,pred, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc = "aucint.inf.pred", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group",
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured",
                     auc.type = I("AUCinf"), lambda.z = "lambda.z", clast = "clast.pred"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
@@ -700,11 +729,12 @@ add.interval.col(
 #'   times the larger of the two, the concentration at the dose time (measured,
 #'   or imputed for the interval) is above the C0 that `auciv` used, and the
 #'   result is `NA` with that reason and a `pknca_warning_auciv_pbext_negative`
-#'   warning; within the tolerance, the result is 0.  In [pk.nca()] only the
-#'   interval forms give this, after an earlier dose, where the value at the
-#'   dose time is the trough and C0 is back-extrapolated.  The other forms use a nonzero measured value at the
-#'   dose time as C0 (the first method of [pk.calc.c0()]), so they reach it only
-#'   when called directly with an `auciv` from a lower `c0`.
+#'   warning; within the tolerance, the result is 0.  In [pk.nca()] a
+#'   concentration at the dose time is above C0 only when it was imputed (such
+#'   as a predose concentration that `"start_predose"` carried to the dose time
+#'   above the back-extrapolated C0):  a measured one is C0 when it is above
+#'   the next concentration (see [pk.calc.c0()]), and is at or below C0
+#'   otherwise.
 #' @param auc The AUC calculated without C0 back-extrapolation 
 #' @param auciv The AUC calculated using `c0`
 #' @returns `pk.calc.auciv_pbext`: The AUC percent back-extrapolated
@@ -972,7 +1002,10 @@ add.interval.col(
   desc = "AUMCint,last, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumcint.last", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group"),
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
   pptestcd_cdisc = "AUMCIVIL",
@@ -988,7 +1021,10 @@ add.interval.col(
   desc = "AUMCint,inf,pred, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumcint.inf.pred", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group",
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured",
                     auc.type = I("AUCinf"), lambda.z = "lambda.z", clast = "clast.pred"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
@@ -1005,7 +1041,10 @@ add.interval.col(
   desc = "AUMCint,inf,obs, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumcint.inf.obs", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group",
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured",
                     auc.type = I("AUCinf"), lambda.z = "lambda.z", clast = "clast.obs"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
@@ -1022,7 +1061,10 @@ add.interval.col(
   desc = "AUMCint,all, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(aumc = "aumcint.all", conc = "conc.group", time = "time.group", time.dose = "time.dose.group",
-                    route = "route.group", duration.dose = "duration.dose.group"),
+                    route = "route.group",
+                    duration.dose = "duration.dose.group",
+                    conc.measured = "conc.group.measured",
+                    time.measured = "time.group.measured"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
   pptestcd_cdisc = "AUMCIVIA",
