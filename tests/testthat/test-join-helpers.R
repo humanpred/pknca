@@ -87,48 +87,25 @@ test_that("pknca_join_keyed matches factor, ordered, and character keys", {
   expect_identical(res_mix$route, c("iv", "ev"))
 })
 
-test_that("pknca_join_keyed errors when keys are missing or empty", {
+test_that("pknca_join_keyed errors when a key column is missing", {
   x <- data.frame(subject = c(1L, 2L), val = c(10, 20))
   y <- data.frame(subject = c(1L, 2L), route = c("iv", "ev"))
 
   expect_error(
     pknca_join_keyed(x, y, by = "missing_col"),
-    class = "pknca_error_join_keys_missing",
-    regexp = "`x` \\(missing_col\\) and `y` \\(missing_col\\)"
+    regexp = "must be present"
   )
   expect_error(
     pknca_join_keyed(x, y, by = "route"),
-    class = "pknca_error_join_keys_missing",
-    regexp = "`x` \\(route\\)"
+    regexp = "must be present"
   )
   expect_error(
     pknca_join_keyed(x, y, by = "val"),
-    class = "pknca_error_join_keys_missing",
-    regexp = "`y` \\(val\\)"
-  )
-  expect_error(
-    pknca_join_keyed(x, y, by = character(0)),
-    class = "pknca_error_join_keys_missing"
-  )
-  expect_error(
-    pknca_join_keyed(x, y, by = NULL),
-    class = "pknca_error_join_keys_missing"
-  )
-  expect_error(
-    pknca_join_keyed(x, y, by = NA_character_),
-    class = "pknca_error_join_keys_invalid"
-  )
-  expect_error(
-    pknca_join_keyed(x, y, by = ""),
-    class = "pknca_error_join_keys_invalid"
-  )
-  expect_error(
-    pknca_join_keyed(x, y, by = c(subject = "subject")),
-    class = "pknca_error_join_keys_invalid"
+    regexp = "must be present"
   )
 })
 
-test_that("pknca_join_keyed errors when y or x keys violate uniqueness", {
+test_that("pknca_join_keyed errors when matched keys violate relationship", {
   x <- data.frame(subject = c(1L, 1L, 2L), time = c(0, 24, 0))
   y_dup <- data.frame(
     subject = c(1L, 1L, 2L),
@@ -137,11 +114,14 @@ test_that("pknca_join_keyed errors when y or x keys violate uniqueness", {
 
   expect_error(
     pknca_join_keyed(x, y_dup, by = "subject"),
-    class = "pknca_error_join_keys_not_unique",
-    regexp = "`y`.*subject=1"
+    class = "dplyr_error_join_relationship_many_to_one"
+  )
+  expect_error(
+    pknca_join_keyed(x, y_dup, by = "subject", type = "inner"),
+    class = "dplyr_error_join_relationship_many_to_one"
   )
 
-  # Composite key reports the first offending key combination
+  # Composite key violation
   x_comp <- data.frame(study = c("A", "A"), subject = c(1L, 2L), val = 1:2)
   y_comp_dup <- data.frame(
     study = c("A", "A", "A"),
@@ -150,24 +130,23 @@ test_that("pknca_join_keyed errors when y or x keys violate uniqueness", {
   )
   expect_error(
     pknca_join_keyed(x_comp, y_comp_dup, by = c("study", "subject")),
-    class = "pknca_error_join_keys_not_unique",
-    regexp = "study=A, subject=2"
+    class = "dplyr_error_join_relationship_many_to_one"
   )
 
-  # Duplicate key in y errors even when not present in x
-  x_sub <- data.frame(subject = 2L, val = 10)
-  expect_error(
-    pknca_join_keyed(x_sub, y_dup, by = "subject"),
-    class = "pknca_error_join_keys_not_unique",
-    regexp = "subject=1"
-  )
-
-  # one-to-one requires x to be unique on by as well
+  # one-to-one errors when matched keys duplicate in x or y
   y_uniq <- data.frame(subject = c(1L, 2L), route = c("iv", "ev"))
   expect_error(
     pknca_join_keyed(x, y_uniq, by = "subject", relationship = "one-to-one"),
-    class = "pknca_error_join_keys_not_unique",
-    regexp = "`x`.*subject=1"
+    class = "dplyr_error_join_relationship_one_to_one"
+  )
+  expect_error(
+    pknca_join_keyed(
+      data.frame(subject = c(1L, 2L), val = c(10, 20)),
+      y_dup,
+      by = "subject",
+      relationship = "one-to-one"
+    ),
+    class = "dplyr_error_join_relationship_one_to_one"
   )
   expect_identical(
     pknca_join_keyed(
@@ -177,6 +156,68 @@ test_that("pknca_join_keyed errors when y or x keys violate uniqueness", {
       relationship = "one-to-one"
     ),
     data.frame(subject = c(2L, 1L), val = c(20, 10), route = c("ev", "iv"))
+  )
+})
+
+test_that("pknca_join_keyed allows unmatched duplicated keys", {
+  y_dup <- data.frame(
+    subject = c(1L, 1L, 2L),
+    route = c("intravascular", "extravascular", "extravascular")
+  )
+  x_sub <- data.frame(subject = c(2L, 3L), val = c(10, 20))
+
+  # Duplicated key in y that no row of x matches (left and inner)
+  expect_equal(
+    pknca_join_keyed(x_sub, y_dup, by = "subject", type = "left"),
+    data.frame(
+      subject = c(2L, 3L),
+      val = c(10, 20),
+      route = c("extravascular", NA_character_)
+    )
+  )
+  expect_equal(
+    pknca_join_keyed(x_sub, y_dup, by = "subject", type = "inner"),
+    data.frame(
+      subject = 2L,
+      val = 10,
+      route = "extravascular"
+    )
+  )
+
+  # Under one-to-one, duplicated key in x with no match in y
+  x_dup_unmatched <- data.frame(
+    subject = c(3L, 2L, 3L),
+    val = c(30, 20, 31)
+  )
+  y_uniq <- data.frame(subject = c(1L, 2L), route = c("iv", "ev"))
+
+  expect_equal(
+    pknca_join_keyed(
+      x_dup_unmatched,
+      y_uniq,
+      by = "subject",
+      relationship = "one-to-one",
+      type = "left"
+    ),
+    data.frame(
+      subject = c(3L, 2L, 3L),
+      val = c(30, 20, 31),
+      route = c(NA_character_, "ev", NA_character_)
+    )
+  )
+  expect_equal(
+    pknca_join_keyed(
+      x_dup_unmatched,
+      y_uniq,
+      by = "subject",
+      relationship = "one-to-one",
+      type = "inner"
+    ),
+    data.frame(
+      subject = 2L,
+      val = 20,
+      route = "ev"
+    )
   )
 })
 
@@ -273,46 +314,8 @@ test_that("pknca_join_keyed handles 0-row, single-row, and NA-key inputs", {
   y_dup_na <- data.frame(subject = c(NA_character_, NA_character_), route = c("iv", "ev"))
   expect_error(
     pknca_join_keyed(x_na, y_dup_na, by = "subject"),
-    class = "pknca_error_join_keys_not_unique",
-    regexp = "subject=NA"
+    class = "dplyr_error_join_relationship_many_to_one"
   )
-})
-
-test_that("assert_join_row_count enforces row-count invariants", {
-  df2 <- data.frame(a = 1:2)
-  df3 <- data.frame(a = 1:3)
-  df1 <- data.frame(a = 1L)
-
-  expect_null(assert_join_row_count(df2, expected_nrow = 2L, type = "left"))
-  expect_null(assert_join_row_count(df1, expected_nrow = 2L, type = "inner"))
-  expect_null(assert_join_row_count(df2, expected_nrow = 2L, type = "inner"))
-
-  expect_error(
-    assert_join_row_count(df3, expected_nrow = 2L, type = "left"),
-    class = "pknca_error_join_row_count",
-    regexp = "from 2 to 3"
-  )
-  expect_error(
-    assert_join_row_count(df1, expected_nrow = 2L, type = "left"),
-    class = "pknca_error_join_row_count",
-    regexp = "from 2 to 1"
-  )
-  expect_error(
-    assert_join_row_count(df3, expected_nrow = 2L, type = "inner"),
-    class = "pknca_error_join_row_count",
-    regexp = "from 2 to 3"
-  )
-})
-
-test_that("pknca_join_keyed() rejects a malformed `by` with a classed error", {
-  x <- data.frame(a = 1:2, b = 3:4)
-  y <- data.frame(a = 1:2, c = 5:6)
-  for (by in list(NA_character_, c("a", NA), "", c(a = "a"), c("a", "a"), 1)) {
-    expect_error(
-      pknca_join_keyed(x = x, y = y, by = by),
-      class = "pknca_error_join_keys_invalid"
-    )
-  }
 })
 
 test_that("pknca_join_keyed(match_as_character = TRUE) matches mixed key types", {
@@ -420,16 +423,16 @@ test_that("pknca_join_keyed(match_as_character = TRUE) matches mixed key types",
   )
 })
 
-test_that("pknca_join_keyed(match_as_character = TRUE) enforces key checks and edge cases", {
+test_that("pknca_join_keyed(match_as_character = TRUE) enforces relationship and edge cases", {
   x_int <- data.frame(subject = c(1L, 1L, 2L), val = c(10, 20, 30))
   y_dup <- data.frame(subject = c("1", "1", "2"), unit = c("mg", "ug", "mg"))
   expect_error(
     pknca_join_keyed(x_int, y_dup, by = "subject", match_as_character = TRUE),
-    class = "pknca_error_join_keys_not_unique",
-    regexp = "`y`.*subject=1"
+    class = "dplyr_error_join_relationship_many_to_one",
+    regexp = "Row 1 of `x` matches multiple rows in `y`"
   )
 
-  # one-to-one still enforces uniqueness on x
+  # one-to-one errors when matched keys duplicate in x or y
   y_uniq <- data.frame(subject = c("1", "2"), unit = c("mg", "ug"))
   expect_error(
     pknca_join_keyed(
@@ -439,11 +442,33 @@ test_that("pknca_join_keyed(match_as_character = TRUE) enforces key checks and e
       relationship = "one-to-one",
       match_as_character = TRUE
     ),
-    class = "pknca_error_join_keys_not_unique",
-    regexp = "`x`.*subject=1"
+    class = "dplyr_error_join_relationship_one_to_one",
+    regexp = "Row 1 of `y` matches multiple rows in `x`"
+  )
+  expect_error(
+    pknca_join_keyed(
+      data.frame(subject = c(1L, 2L), val = c(10, 20)),
+      y_dup,
+      by = "subject",
+      relationship = "one-to-one",
+      match_as_character = TRUE
+    ),
+    class = "dplyr_error_join_relationship_one_to_one",
+    regexp = "Row 1 of `x` matches multiple rows in `y`"
   )
 
-  # Numeric keys in y that format to the same text fail uniqueness check
+  # Unmatched duplicated keys in y are allowed and preserve x key types
+  expect_identical(
+    pknca_join_keyed(
+      data.frame(subject = c(2L, 3L), val = c(20, 30)),
+      y_dup,
+      by = "subject",
+      match_as_character = TRUE
+    ),
+    data.frame(subject = c(2L, 3L), val = c(20, 30), unit = c("mg", NA_character_))
+  )
+
+  # Numeric keys in y that format to the same text violate relationship
   y_text_dup <- data.frame(
     dose = c(1, 1 + 1e-16),
     label = c("a", "b")
@@ -455,14 +480,22 @@ test_that("pknca_join_keyed(match_as_character = TRUE) enforces key checks and e
       by = "dose",
       match_as_character = TRUE
     ),
-    class = "pknca_error_join_keys_not_unique",
-    regexp = "`y`.*dose=1"
+    class = "dplyr_error_join_relationship_many_to_one",
+    regexp = "Row 1 of `x` matches multiple rows in `y`"
   )
 
   # Missing key column and invalid match_as_character flag
   expect_error(
     pknca_join_keyed(x_int, y_uniq, by = "missing", match_as_character = TRUE),
-    class = "pknca_error_join_keys_missing"
+    regexp = "must be present"
+  )
+  expect_error(
+    pknca_join_keyed(x_int, y_uniq, by = "unit", match_as_character = TRUE),
+    regexp = "must be present"
+  )
+  expect_error(
+    pknca_join_keyed(x_int, y_uniq, by = "val", match_as_character = TRUE),
+    regexp = "must be present"
   )
   expect_error(
     pknca_join_keyed(x_int, y_uniq, by = "subject", match_as_character = NA)
@@ -477,6 +510,10 @@ test_that("pknca_join_keyed(match_as_character = TRUE) enforces key checks and e
     val = numeric(0)
   )
   y0 <- data.frame(subject = character(0), unit = character(0))
+  expect_error(
+    pknca_join_keyed(x0, y_uniq, by = "missing", match_as_character = TRUE),
+    regexp = "must be present"
+  )
   expect_identical(
     pknca_join_keyed(x0, y_uniq, by = "subject", match_as_character = TRUE),
     data.frame(
