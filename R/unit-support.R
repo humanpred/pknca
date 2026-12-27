@@ -1644,6 +1644,8 @@ pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_m
     # Units from an earlier conversion are replaced, never joined beside the new
     # ones
     ret <- ret[, setdiff(names(ret), c("PPORRESU", "PPSTRESU", "PPSTRES")), drop = FALSE]
+    unit_value_cols <- c("PPORRESU", "PPSTRESU", "conversion_factor")
+    assert_units_has_key_cols(units, unit_value_cols)
     units <- pknca_units_table_join_pairs(units, ret)
     # A result that names no reference group (nothing linked two intervals, or a
     # secondary parameter was calculated within one interval) can only be
@@ -1655,8 +1657,7 @@ pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_m
     # Key explicitly by PPTESTCD and any group/_ref columns of `units`, never
     # by unit-value columns.  The units table that PKNCAdata() builds holds
     # group values as character, so keys are matched as character.
-    unit_value_cols <- c("PPORRESU", "PPSTRESU", "conversion_factor")
-    unit_key_cols <- setdiff(names(units), unit_value_cols)
+    unit_key_cols <- assert_units_has_key_cols(units, unit_value_cols)
     ret <- pknca_join_keyed(
       x = ret,
       y = units,
@@ -1692,6 +1693,27 @@ pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_m
     }
   }
   ret
+}
+
+# Extract key columns of a units table (columns other than unit-value columns)
+# and abort when none remain so the join never falls back to a cross join.
+assert_units_has_key_cols <- function(
+  units,
+  unit_value_cols = c("PPORRESU", "PPSTRESU", "conversion_factor"),
+  call = rlang::caller_env()
+) {
+  unit_key_cols <- setdiff(names(units), unit_value_cols)
+  if (length(unit_key_cols) == 0L) {
+    rlang::abort(
+      paste0(
+        "`units` must have a `PPTESTCD` column (and may have group ",
+        "columns) to say which results each unit applies to."
+      ),
+      class = "pknca_error_units_missing_cols",
+      call = call
+    )
+  }
+  unit_key_cols
 }
 
 # The units table to join to `result`, with the reference-keyed rows of the
