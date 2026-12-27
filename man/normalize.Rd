@@ -27,10 +27,19 @@ requested \code{parameters}, with the normalized values and units and the
 parameter names (\code{PPTESTCD}) extended with \code{suffix}.  The original rows
 are not included.  A requested parameter that is not in the results, or a
 group of the requested rows that is not in \code{norm_table}, is an error;
-filter the results first to normalize only some groups.  For a
-PKNCAresults object, the
+filter the results first to normalize only some groups.  A normalized name
+(\code{parameters} with \code{suffix}) that is already in the results or is a
+registered parameter is an error.  For a PKNCAresults object, the
 PKNCAresults object with those rows added to its results (the original
-rows are kept).
+rows are kept), and each normalized parameter recorded with its base
+parameter in its \code{normalized_parameters} element; the normalized
+parameters are kept by \code{as.data.frame(..., filter_requested = TRUE)} and
+summarized by \code{summary()} using their base parameter's summary
+instructions.  For sparse PK, the standard errors and degrees of freedom
+(\verb{*_se}, \verb{*_df}) are not normalized with their parameters, so a normalized
+sparse parameter is summarized without its standard error.  In the CDISC
+output (\code{as.data.frame(out_format = "cdisc")}), a normalized parameter
+has its PKNCA name as \code{PPTESTCD} and no \code{PPTEST}.
 }
 \description{
 Normalize parameters in a PKNCAresults object or data.frame

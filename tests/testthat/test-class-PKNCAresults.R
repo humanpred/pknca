@@ -466,6 +466,36 @@ test_that("group_vars.PKNCAresult", {
   suppressMessages(o_nca_nogroup <- pk.nca(o_data_nogroup))
 
   expect_equal(dplyr::group_vars(o_nca_nogroup), c("start","end"))
+
+  # Sparse PK omits the subject column, matching getGroups() and the results
+  d_sp <- data.frame(
+    Treatment = rep(c("A", "B"), each = 6),
+    ID = 1:12,
+    time = rep(c(0, 1, 2), each = 2, times = 2),
+    conc = c(0, 0, 10, 12, 5, 7, 0, 0, 20, 24, 10, 14)
+  )
+  o_nca_sp <- suppressMessages(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(d_sp, conc ~ time | Treatment + ID, sparse = TRUE),
+        intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+      )
+    )
+  )
+  expect_equal(dplyr::group_vars(o_nca_sp), c("start", "end", "Treatment"))
+  expect_setequal(dplyr::group_vars(o_nca_sp), names(getGroups(o_nca_sp)))
+
+  d_sp1 <- d_sp[d_sp$Treatment == "A", ]
+  o_nca_sp1 <- suppressMessages(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(d_sp1, conc ~ time | ID, sparse = TRUE),
+        intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+      )
+    )
+  )
+  expect_equal(dplyr::group_vars(o_nca_sp1), c("start", "end"))
+  expect_setequal(dplyr::group_vars(o_nca_sp1), names(getGroups(o_nca_sp1)))
 })
 
 test_that("as.data.frame.PKNCAresults can filter for only requested parameters", {

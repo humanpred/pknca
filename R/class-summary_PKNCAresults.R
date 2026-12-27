@@ -145,12 +145,17 @@ summary.PKNCAresults <- function(object, ...,
 
   # Find any parameters that request any summaries, and exclude ones that are
   # not requested
-  intervals <- as_PKNCAdata(object)$intervals
+  intervals <- intervals_with_normalized(object)
+  normalized_parameters <- object$normalized_parameters
+  known_params <- union(
+    names(get.interval.cols()),
+    names(normalized_parameters)
+  )
   parameter_cols <-
     setdiff(
       intersect(
         names(intervals),
-        names(get.interval.cols())
+        known_params
       ),
       c(c("start", "end"), drop_param, names(summary_spread_for()))
     )
@@ -200,7 +205,8 @@ summary.PKNCAresults <- function(object, ...,
       result_value_template = result_values,
       result_units = unit_list,
       intervals = intervals,
-      not_calculated = not_calculated
+      not_calculated = not_calculated,
+      normalized_parameters = normalized_parameters
     )
 
   # Decoration ####
@@ -213,7 +219,8 @@ summary.PKNCAresults <- function(object, ...,
       footnote_not_calculated = attr(ret, "footnote_not_calculated", exact = TRUE),
       not_calculated = not_calculated,
       caption_prefix = caption_prefix,
-      descriptions_used = attr(ret, "descriptions", exact = TRUE)
+      descriptions_used = attr(ret, "descriptions", exact = TRUE),
+      normalized_parameters = normalized_parameters
     )
   attr(ret, "footnote_n") <- NULL
   attr(ret, "footnote_not_calculated") <- NULL
@@ -320,17 +327,41 @@ get_summary_PKNCAresults_count_N <- function(data, result_group, subject_col, su
   ret
 }
 
+# Resolve the parameter name to look up in PKNCA.set.summary():  a registered
+# parameter uses its own entry, and a normalized parameter falls back to its
+# base parameter.
+resolve_summary_param <- function(parameter, normalized_parameters = NULL) {
+  if (parameter %in% names(PKNCA.set.summary())) {
+    parameter
+  } else {
+    resolve_normalized_base(parameter, normalized_parameters)
+  }
+}
+
 # Provide a clean caption for summarized parameters
-get_summary_PKNCAresults_caption <- function(param_names, pretty_names, footnote_N, footnote_n, footnote_not_calculated, not_calculated, caption_prefix, descriptions_used = list()) {
+get_summary_PKNCAresults_caption <- function(param_names,
+                                             pretty_names,
+                                             footnote_N,
+                                             footnote_n,
+                                             footnote_not_calculated,
+                                             not_calculated,
+                                             caption_prefix,
+                                             descriptions_used = list(),
+                                             normalized_parameters = NULL) {
   # Extract the summarization descriptions for the caption
-  summary_descriptions <-
-    unlist(
-      lapply(
-        X = PKNCA.set.summary()[param_names],
-        FUN = `[[`,
-        i = "description"
-      )
-    )
+  summary_lookup <- vapply(
+    X = param_names,
+    FUN = resolve_summary_param,
+    FUN.VALUE = character(1),
+    normalized_parameters = normalized_parameters
+  )
+  desc_list <- lapply(
+    X = PKNCA.set.summary()[summary_lookup],
+    FUN = "[[",
+    i = "description"
+  )
+  names(desc_list) <- param_names
+  summary_descriptions <- unlist(desc_list)
   # A parameter summarized with another parameter's instructions (see
   # summary_spread_for()) is described by the summaries actually used; a name
   # repeats when its cells used more than one.
@@ -347,7 +378,11 @@ get_summary_PKNCAresults_caption <- function(param_names, pretty_names, footnote
     # Make the caption use pretty names if they're used in the header
     all_intervals <- get.interval.cols()
     for (idx in seq_along(summary_descriptions)) {
-      names(summary_descriptions)[idx] <- all_intervals[[names(summary_descriptions)[idx]]]$pretty_name
+      pretty_nm <-
+        all_intervals[[names(summary_descriptions)[idx]]]$pretty_name
+      if (!is.null(pretty_nm)) {
+        names(summary_descriptions)[idx] <- pretty_nm
+      }
     }
   }
   # Remove duplicate descriptions and then find all the ones that are duplicates
@@ -399,7 +434,14 @@ summarize_PKNCAresults_clean_exclude <- function(object) {
 }
 
 # A helper function for summary.PKNCAresults to summarize everything
-summarize_PKNCAresults_object <- function(data, result_group, subject_col, result_value_template, result_units, intervals, not_calculated) {
+summarize_PKNCAresults_object <- function(data,
+                                          result_group,
+                                          subject_col,
+                                          result_value_template,
+                                          result_units,
+                                          intervals,
+                                          not_calculated,
+                                          normalized_parameters = NULL) {
   ret_values_list <- list()
   footnote_n <- FALSE
   footnote_not_calculated <- FALSE
@@ -413,7 +455,8 @@ summarize_PKNCAresults_object <- function(data, result_group, subject_col, resul
         result_value_template = result_value_template,
         result_units = result_units,
         intervals = intervals,
-        not_calculated = not_calculated
+        not_calculated = not_calculated,
+        normalized_parameters = normalized_parameters
       )
     ret_values_list <- append(ret_values_list, list(ret_idx))
     if (attr(ret_idx, "footnote_n", exact = TRUE)) {
@@ -435,7 +478,14 @@ summarize_PKNCAresults_object <- function(data, result_group, subject_col, resul
 }
 
 # A helper function for summary.PKNCAresults to summarize one group
-summarize_PKNCAresults_group <- function(data, current_group, subject_col, result_value_template, result_units, intervals, not_calculated) {
+summarize_PKNCAresults_group <- function(data,
+                                         current_group,
+                                         subject_col,
+                                         result_value_template,
+                                         result_units,
+                                         intervals,
+                                         not_calculated,
+                                         normalized_parameters = NULL) {
   ret <- result_value_template
 
   current_data <-
@@ -460,9 +510,16 @@ summarize_PKNCAresults_group <- function(data, current_group, subject_col, resul
       intervals, current_group,
       by = intersect(names(intervals), names(current_group)), join_fun = dplyr::inner_join
     )
+  interval_param_cols <- intersect(
+    names(current_interval),
+    setdiff(
+      union(names(get.interval.cols()), names(normalized_parameters)),
+      c("start", "end")
+    )
+  )
   current_param_prep <-
     vapply(
-      X = current_interval[, setdiff(names(get.interval.cols()), c("start", "end"))],
+      X = current_interval[, interval_param_cols, drop = FALSE],
       FUN = any,
       FUN.VALUE = TRUE
     )
@@ -484,7 +541,8 @@ summarize_PKNCAresults_group <- function(data, current_group, subject_col, resul
         subject_col = subject_col,
         parameter = current_param,
         include_units = length(result_units[[current_param]]) > 1,
-        not_calculated = not_calculated
+        not_calculated = not_calculated,
+        normalized_parameters = normalized_parameters
       )
     # Read the attributes before `sprintf()` below drops them
     if (attr(current_summary, "not_calculated", exact = TRUE)) {
@@ -512,7 +570,12 @@ summarize_PKNCAresults_group <- function(data, current_group, subject_col, resul
 
 # A helper function for summary.PKNCAresults to summarize one parameter within a
 # group
-summarize_PKNCAresults_parameter <- function(data, parameter, subject_col, include_units, not_calculated) {
+summarize_PKNCAresults_parameter <- function(data,
+                                             parameter,
+                                             subject_col,
+                                             include_units,
+                                             not_calculated,
+                                             normalized_parameters = NULL) {
   current_data <- data[data$PPTESTCD %in% parameter, , drop = FALSE]
   number_col <- get_summary_PKNCAresults_result_number_col(data)
   unit_col <- get_summary_PKNCAresults_result_unit_col(data)
@@ -548,7 +611,8 @@ summarize_PKNCAresults_parameter <- function(data, parameter, subject_col, inclu
   }
   n <- sum(!is.na(current_data[[number_col]]))
 
-  current_summary_instructions <- PKNCA.set.summary()[[parameter]]
+  summary_param <- resolve_summary_param(parameter, normalized_parameters)
+  current_summary_instructions <- PKNCA.set.summary()[[summary_param]]
   if (is.null(current_summary_instructions)) {
     rlang::abort(sprintf("No summary function is set for parameter %s. Please set it with PKNCA.set.summary and report this as a bug in PKNCA.", parameter), class = "pknca_error_no_summary_function")  # nocov
   }
@@ -577,7 +641,7 @@ summarize_PKNCAresults_parameter <- function(data, parameter, subject_col, inclu
   # if (!is.null(point_n)) {
   #   n <- point_n
   # }
-  point_txt <- roundingSummarize(point, parameter)
+  point_txt <- roundingSummarize(point, summary_param)
   na_point <- is.na(point)
   result_txt <- point_txt
 
@@ -595,7 +659,7 @@ summarize_PKNCAresults_parameter <- function(data, parameter, subject_col, inclu
       used_not_calculated <- TRUE
     } else {
       # Round the spread
-      spread_txt <- roundingSummarize(spread, parameter)
+      spread_txt <- roundingSummarize(spread, summary_param)
     }
     # Collapse the spread into a usable form if it is longer than one
     # (e.g. a range or a confidence interval) and put brackets around

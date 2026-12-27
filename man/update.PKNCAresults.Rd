@@ -30,4 +30,8 @@ it reads results from another group:  a change to either group changes it.
 
 This function is typically used with Shiny apps which may repeat analyses
 with small changes (e.g. point exclusion).
+
+The rows that \code{\link[=normalize]{normalize()}} added are not recalculated:  \code{update()} drops
+them with a warning (class \code{pknca_warning_update_normalized_dropped}); call
+\code{\link[=normalize]{normalize()}} or \code{\link[=normalize_by_col]{normalize_by_col()}} again on the updated results.
 }
