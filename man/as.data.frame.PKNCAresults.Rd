@@ -30,8 +30,10 @@ test name is added.  The translation is many-to-one -- several PKNCA
 parameters can resolve to the same PPTESTCD (every AUCint variant to
 "AUCINT", for example) -- so \code{pknca_parameter} is the only column that
 still identifies which PKNCA calculation produced a row.
-Route-dependent parameters (e.g. CL, VZ, MRT) are resolved using the
-route information from the dose data.
+Route-dependent parameters (e.g. CL, VZ, MRT) are resolved per result row
+from the last included dose at or before the interval start, or with none,
+the first dose in the interval (the group's included doses when doses have
+no time).
 
 Each row also gets its time point reference, as SDTMIG 3.4 defines it:
 PPSTINT and PPENINT give the interval start and end as ISO 8601
