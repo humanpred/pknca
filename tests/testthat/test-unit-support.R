@@ -2389,3 +2389,130 @@ test_that("pknca_unit_conversion() validates explicit keys and preserves row cou
   expect_identical(nrow(res_empty), 0L)
   expect_identical(names(res_empty), c("PPORRES", "PPTESTCD", "PPORRESU"))
 })
+
+test_that("pknca_unit_conversion() errors when units has no key columns", {
+  results <- data.frame(PPORRES = c(10, 2), PPTESTCD = c("cmax", "tmax"))
+  msg_re <- paste0(
+    "`units` must have a `PPTESTCD` column ",
+    "\\(and may have group columns\\) ",
+    "to say which results each unit applies to"
+  )
+
+  # One-row table with only unit-value columns
+  u_no_key <- data.frame(
+    PPORRESU = "ng/mL",
+    PPSTRESU = "ug/mL",
+    conversion_factor = 0.001
+  )
+  expect_error(
+    pknca_unit_conversion(results, units = u_no_key),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # Empty data.frame() (including on results with existing unit columns)
+  results_prev <- data.frame(
+    PPORRES = 10,
+    PPTESTCD = "cmax",
+    PPORRESU = "ng/mL",
+    PPSTRESU = "ug/mL",
+    PPSTRES = 0.01
+  )
+  expect_error(
+    pknca_unit_conversion(results_prev, units = data.frame()),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # Zero-row table with only PPORRESU
+  u_zero_row <- data.frame(PPORRESU = character(0))
+  expect_error(
+    pknca_unit_conversion(results, units = u_zero_row),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # Table whose only non-unit column is an unmatched _ref column
+  u_only_ref <- data.frame(subject_ref = NA_character_, PPORRESU = "ng/mL")
+  expect_error(
+    pknca_unit_conversion(results, units = u_only_ref),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # Degenerate results: empty, single NA row, and secondary results with _ref
+  empty_results <- data.frame(PPORRES = numeric(0), PPTESTCD = character(0))
+  expect_error(
+    pknca_unit_conversion(empty_results, units = data.frame()),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+  na_results <- data.frame(PPORRES = NA_real_, PPTESTCD = "cmax")
+  expect_error(
+    pknca_unit_conversion(na_results, units = u_no_key),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+  ref_results <- data.frame(
+    analyte = "M1",
+    analyte_ref = "parent",
+    PPTESTCD = "mr.cmax",
+    PPORRES = 0.4
+  )
+  expect_error(
+    pknca_unit_conversion(ref_results, units = data.frame()),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # PKNCAresults method reaches the same error
+  d_conc <- as.data.frame(Theoph[Theoph$Subject %in% Theoph$Subject[1], ])
+  o_conc <- PKNCAconc(d_conc, conc ~ Time | Subject, concu = "mg/L", timeu = "hr")
+  o_dose <- PKNCAdose(
+    d_conc[d_conc$Time == 0, ],
+    Dose ~ Time | Subject,
+    doseu = "mg/kg"
+  )
+  o_nca <- pk.nca(
+    PKNCAdata(
+      o_conc,
+      o_dose,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+    )
+  )
+  expect_error(
+    pknca_unit_conversion(o_nca, units = u_no_key),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+  expect_error(
+    pknca_unit_conversion(o_nca, units = data.frame()),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+  expect_error(
+    pknca_unit_conversion(o_nca, units = u_zero_row),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # A table keyed on group columns only (without PPTESTCD) still works
+  results_grp <- data.frame(
+    analyte = c("A", "B"),
+    PPORRES = c(10, 20),
+    PPTESTCD = c("cmax", "cmax")
+  )
+  u_grp_only <- data.frame(
+    analyte = c("A", "B"),
+    PPORRESU = c("ng/mL", "ug/mL")
+  )
+  expect_equal(
+    pknca_unit_conversion(results_grp, units = u_grp_only),
+    data.frame(
+      analyte = c("A", "B"),
+      PPORRES = c(10, 20),
+      PPTESTCD = c("cmax", "cmax"),
+      PPORRESU = c("ng/mL", "ug/mL")
+    )
+  )
+})
