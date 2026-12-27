@@ -235,72 +235,72 @@ and expected, the check can be disabled with
 <tbody>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">4.856234</td>
+<td align="right">4.857649</td>
 <td align="right">0.00</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">7.637741</td>
+<td align="right">7.639140</td>
 <td align="right">0.25</td>
 </tr>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">9.008665</td>
+<td align="right">9.010056</td>
 <td align="right">0.37</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">11.293912</td>
+<td align="right">11.295288</td>
 <td align="right">0.57</td>
 </tr>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">15.099676</td>
+<td align="right">15.101017</td>
 <td align="right">1.12</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">14.063389</td>
+<td align="right">14.064673</td>
 <td align="right">2.02</td>
 </tr>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">12.615588</td>
+<td align="right">12.616764</td>
 <td align="right">3.82</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">12.152885</td>
+<td align="right">12.153991</td>
 <td align="right">5.10</td>
 </tr>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">10.924249</td>
+<td align="right">10.925256</td>
 <td align="right">7.03</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">10.022157</td>
+<td align="right">10.023070</td>
 <td align="right">9.05</td>
 </tr>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">8.639209</td>
+<td align="right">8.639996</td>
 <td align="right">12.12</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">4.857207</td>
+<td align="right">4.857649</td>
 <td align="right">24.00</td>
 </tr>
 <tr class="odd">
 <td align="left">2</td>
-<td align="right">1.010060</td>
+<td align="right">1.010106</td>
 <td align="right">0.00</td>
 </tr>
 <tr class="even">
 <td align="left">2</td>
-<td align="right">2.703513</td>
+<td align="right">2.703558</td>
 <td align="right">0.27</td>
 </tr>
 </tbody>
@@ -310,9 +310,9 @@ factors as columns, a column for <code>conc</code>entration, and a
 column for <code>time</code>. Time point selection ensures that the
 beginning and end of the interval are included and that every measured
 time that contributes to the interval is included. The points at the
-beginning and end of the interval are very similar; they are within a
-tolerance of 0.001 as defined by the <code>steady.state.tol</code>
-argument to superposition.</p>
+beginning and end of the interval are equal: dosing intervals are added
+until every time in one is after T<sub>last</sub>, and the rest of the
+accumulation is then summed exactly with the half-life.</p>
 </div>
 <div class="section level2">
 <h2 id="nonstandard-superposition-computations">Nonstandard Superposition Computations<a class="anchor" aria-label="anchor" href="#nonstandard-superposition-computations"></a>
@@ -433,52 +433,52 @@ interval).</p>
 <tbody>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">16.10210</td>
+<td align="right">16.10679</td>
 <td align="right">0.00</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">18.74815</td>
+<td align="right">18.75279</td>
 <td align="right">0.25</td>
 </tr>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">20.05464</td>
+<td align="right">20.05925</td>
 <td align="right">0.37</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">22.23332</td>
+<td align="right">22.23789</td>
 <td align="right">0.57</td>
 </tr>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">25.75130</td>
+<td align="right">25.75574</td>
 <td align="right">1.12</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">24.29240</td>
+<td align="right">24.29666</td>
 <td align="right">2.00</td>
 </tr>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">24.48753</td>
+<td align="right">24.49178</td>
 <td align="right">2.02</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">26.79323</td>
+<td align="right">26.79744</td>
 <td align="right">2.25</td>
 </tr>
 <tr class="odd">
 <td align="left">1</td>
-<td align="right">28.03334</td>
+<td align="right">28.03753</td>
 <td align="right">2.37</td>
 </tr>
 <tr class="even">
 <td align="left">1</td>
-<td align="right">30.10259</td>
+<td align="right">30.10674</td>
 <td align="right">2.57</td>
 </tr>
 </tbody>

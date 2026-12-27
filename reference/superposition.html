@@ -88,7 +88,7 @@
 <span>  check.blq <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  method <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  auc.type <span class="op">=</span> <span class="st">"AUCinf"</span>,</span>
-<span>  steady.state.tol <span class="op">=</span> <span class="fl">0.001</span>,</span>
+<span>  steady.state.tol <span class="op">=</span> <span class="fu">lifecycle</span><span class="fu">::</span><span class="fu"><a href="https://lifecycle.r-lib.org/reference/deprecated.html" class="external-link">deprecated</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -179,8 +179,11 @@ and 'AUCall'.</p></dd>
 
 
 <dt id="arg-steady-state-tol">steady.state.tol<a class="anchor" aria-label="anchor" href="#arg-steady-state-tol"></a></dt>
-<dd><p>The tolerance for assessing if steady-state has been
-achieved (between 0 and 1, exclusive).</p></dd>
+<dd><p><a href="https://lifecycle.r-lib.org/articles/stages.html#deprecated" class="external-link"><img src="figures/lifecycle-deprecated.svg" alt="[Deprecated]"></a> The steady
+state is computed exactly:  with <code>n.tau = Inf</code>, dosing intervals are added
+until every time in one is after Tlast, and the rest of the accumulation is
+then summed (a geometric series in \(\exp(-\lambda_z \tau)\) for
+<code>auc.type = "AUCinf"</code>, and zero for <code>"AUClast"</code> and <code>"AUCall"</code>).</p></dd>
 
 </dl></div>
     <div class="section level2">

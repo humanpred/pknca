@@ -27,7 +27,7 @@ superposition(
   check.blq = TRUE,
   method = NULL,
   auc.type = "AUCinf",
-  steady.state.tol = 0.001,
+  steady.state.tol = lifecycle::deprecated(),
   ...
 )
 ```
@@ -116,8 +116,11 @@ superposition(
 
 - steady.state.tol:
 
-  The tolerance for assessing if steady-state has been achieved (between
-  0 and 1, exclusive).
+  **\[deprecated\]** The steady state is computed exactly: with
+  `n.tau = Inf`, dosing intervals are added until every time in one is
+  after Tlast, and the rest of the accumulation is then summed (a
+  geometric series in \\\exp(-\lambda_z \tau)\\ for
+  `auc.type = "AUCinf"`, and zero for `"AUClast"` and `"AUCall"`).
 
 ## Value
 

@@ -93,9 +93,9 @@
 </h2>
 <p>There are 3 methods for choosing how to integrate the AUC between two
 concentration measurements in <code>PKNCA</code>. They are lin up/log
-down, linear and lin-log. Additionally, there are 3 methods for
+down, linear, and lin-log. Additionally, there are 3 methods for
 extrapolating after the last concentration above the limit of
-quantification. They are AUCinf, AUClast and AUCall. Other methods of
+quantification. They are AUCinf, AUClast, and AUCall. Other methods of
 calculating AUC (such as AUC<sub>tau</sub> and AUC<sub>int</sub>) are
 made with variants of these.</p>
 </div>
@@ -108,8 +108,8 @@ made with variants of these.</p>
 <li>LLOQ: lower limit of quantification</li>
 <li>NCA: Noncompartmental analysis</li>
 <li>Profile: A set of concentration-time points for calculation</li>
-<li>T<sub>last</sub>: The last concentration above the limit of
-quantification within a profile</li>
+<li>T<sub>last</sub>: The time of the last concentration above the limit
+of quantification within a profile</li>
 <li>T<sub>max</sub>: The time of the maximum concentration</li>
 </ul>
 </div>
@@ -137,8 +137,8 @@ order for each pair of concentrations through T<sub>last</sub>:</p>
 <li>If concentrations are both zero, interpolate as zero;</li>
 <li>If concentrations are decreasing and the second concentration is not
 zero, use logarithmic interpolation; and</li>
-<li>If concentrations are decreasing before T<sub>last</sub> or
-increasing ever, use linear interpolation.</li>
+<li>Otherwise (if concentrations are increasing, equal, or decreasing to
+zero), use linear interpolation.</li>
 </ol>
 </div>
 <div class="section level3">
@@ -164,13 +164,14 @@ interpolation is infrequently used. It uses the following rules in order
 for each pair of concentrations through T<sub>last</sub>:</p>
 <ol style="list-style-type: decimal">
 <li>If concentrations are both zero, interpolate as zero;</li>
-<li>If concentrations are before T<sub>max</sub>, use linear
+<li>If both concentrations are at or before T<sub>max</sub>, use linear
 interpolation;</li>
-<li>If concentrations are after T<sub>max</sub> (and before
-T<sub>last</sub>) and either concentration is zero, use linear
-interpolation; and</li>
-<li>If concentrations are after T<sub>max</sub> and neither is zero, use
-logarithmic interpolation.</li>
+<li>If the second concentration is after T<sub>max</sub> (through
+T<sub>last</sub>) and either concentration is zero or the two
+concentrations are equal, use linear interpolation; and</li>
+<li>Otherwise (the second concentration is after T<sub>max</sub> through
+T<sub>last</sub>, neither concentration is zero, and the two
+concentrations are not equal), use logarithmic interpolation.</li>
 </ol>
 </div>
 </div>
@@ -211,129 +212,129 @@ extrapolates using the equation</p>
 <h2 id="examples">Examples<a class="anchor" aria-label="anchor" href="#examples"></a>
 </h2>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-1.png" class="r-plt" alt="Example PK where Clast is above the LLOQ; lin up/log down interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is above the LLOQ; lin up/log down interpolation
-method; AUCinf extrapolation method (AUC type); and keeping all BLQ
-values (not default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-1.png" class="r-plt" alt="Example PK where the last measured concentration is above the LLOQ; lin up/log down interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is above the LLOQ; lin
+up/log down interpolation method; AUCinf extrapolation method (AUC
+type); and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-2.png" class="r-plt" alt="Example PK where Clast is above the LLOQ; lin up/log down interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is above the LLOQ; lin up/log down interpolation
-method; AUClast extrapolation method (AUC type); and keeping all BLQ
-values (not default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-2.png" class="r-plt" alt="Example PK where the last measured concentration is above the LLOQ; lin up/log down interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is above the LLOQ; lin
+up/log down interpolation method; AUClast extrapolation method (AUC
+type); and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-3.png" class="r-plt" alt="Example PK where Clast is above the LLOQ; lin up/log down interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is above the LLOQ; lin up/log down interpolation
-method; AUCall extrapolation method (AUC type); and keeping all BLQ
-values (not default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-3.png" class="r-plt" alt="Example PK where the last measured concentration is above the LLOQ; lin up/log down interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is above the LLOQ; lin
+up/log down interpolation method; AUCall extrapolation method (AUC
+type); and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-4.png" class="r-plt" alt="Example PK where Clast is above the LLOQ; linear interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is above the LLOQ; linear interpolation method;
-AUCinf extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-4.png" class="r-plt" alt="Example PK where the last measured concentration is above the LLOQ; linear interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is above the LLOQ;
+linear interpolation method; AUCinf extrapolation method (AUC type); and
+keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-5.png" class="r-plt" alt="Example PK where Clast is above the LLOQ; linear interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is above the LLOQ; linear interpolation method;
-AUClast extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-5.png" class="r-plt" alt="Example PK where the last measured concentration is above the LLOQ; linear interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is above the LLOQ;
+linear interpolation method; AUClast extrapolation method (AUC type);
+and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-6.png" class="r-plt" alt="Example PK where Clast is above the LLOQ; linear interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is above the LLOQ; linear interpolation method;
-AUCall extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-6.png" class="r-plt" alt="Example PK where the last measured concentration is above the LLOQ; linear interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is above the LLOQ;
+linear interpolation method; AUCall extrapolation method (AUC type); and
+keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-7.png" class="r-plt" alt="Example PK where Clast is above the LLOQ; lin-log interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is above the LLOQ; lin-log interpolation method;
-AUCinf extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-7.png" class="r-plt" alt="Example PK where the last measured concentration is above the LLOQ; lin-log interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is above the LLOQ;
+lin-log interpolation method; AUCinf extrapolation method (AUC type);
+and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-8.png" class="r-plt" alt="Example PK where Clast is above the LLOQ; lin-log interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is above the LLOQ; lin-log interpolation method;
-AUClast extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-8.png" class="r-plt" alt="Example PK where the last measured concentration is above the LLOQ; lin-log interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is above the LLOQ;
+lin-log interpolation method; AUClast extrapolation method (AUC type);
+and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-9.png" class="r-plt" alt="Example PK where Clast is above the LLOQ; lin-log interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is above the LLOQ; lin-log interpolation method;
-AUCall extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-9.png" class="r-plt" alt="Example PK where the last measured concentration is above the LLOQ; lin-log interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is above the LLOQ;
+lin-log interpolation method; AUCall extrapolation method (AUC type);
+and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-10.png" class="r-plt" alt="Example PK where Clast is below the LLOQ; lin up/log down interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is below the LLOQ; lin up/log down interpolation
-method; AUCinf extrapolation method (AUC type); and keeping all BLQ
-values (not default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-10.png" class="r-plt" alt="Example PK where the last measured concentration is below the LLOQ; lin up/log down interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is below the LLOQ; lin
+up/log down interpolation method; AUCinf extrapolation method (AUC
+type); and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-11.png" class="r-plt" alt="Example PK where Clast is below the LLOQ; lin up/log down interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is below the LLOQ; lin up/log down interpolation
-method; AUClast extrapolation method (AUC type); and keeping all BLQ
-values (not default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-11.png" class="r-plt" alt="Example PK where the last measured concentration is below the LLOQ; lin up/log down interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is below the LLOQ; lin
+up/log down interpolation method; AUClast extrapolation method (AUC
+type); and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-12.png" class="r-plt" alt="Example PK where Clast is below the LLOQ; lin up/log down interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is below the LLOQ; lin up/log down interpolation
-method; AUCall extrapolation method (AUC type); and keeping all BLQ
-values (not default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-12.png" class="r-plt" alt="Example PK where the last measured concentration is below the LLOQ; lin up/log down interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is below the LLOQ; lin
+up/log down interpolation method; AUCall extrapolation method (AUC
+type); and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-13.png" class="r-plt" alt="Example PK where Clast is below the LLOQ; linear interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is below the LLOQ; linear interpolation method;
-AUCinf extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-13.png" class="r-plt" alt="Example PK where the last measured concentration is below the LLOQ; linear interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is below the LLOQ;
+linear interpolation method; AUCinf extrapolation method (AUC type); and
+keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-14.png" class="r-plt" alt="Example PK where Clast is below the LLOQ; linear interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is below the LLOQ; linear interpolation method;
-AUClast extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-14.png" class="r-plt" alt="Example PK where the last measured concentration is below the LLOQ; linear interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is below the LLOQ;
+linear interpolation method; AUClast extrapolation method (AUC type);
+and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-15.png" class="r-plt" alt="Example PK where Clast is below the LLOQ; linear interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is below the LLOQ; linear interpolation method;
-AUCall extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-15.png" class="r-plt" alt="Example PK where the last measured concentration is below the LLOQ; linear interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is below the LLOQ;
+linear interpolation method; AUCall extrapolation method (AUC type); and
+keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-16.png" class="r-plt" alt="Example PK where Clast is below the LLOQ; lin-log interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is below the LLOQ; lin-log interpolation method;
-AUCinf extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-16.png" class="r-plt" alt="Example PK where the last measured concentration is below the LLOQ; lin-log interpolation method; AUCinf extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is below the LLOQ;
+lin-log interpolation method; AUCinf extrapolation method (AUC type);
+and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-17.png" class="r-plt" alt="Example PK where Clast is below the LLOQ; lin-log interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is below the LLOQ; lin-log interpolation method;
-AUClast extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-17.png" class="r-plt" alt="Example PK where the last measured concentration is below the LLOQ; lin-log interpolation method; AUClast extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is below the LLOQ;
+lin-log interpolation method; AUClast extrapolation method (AUC type);
+and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">
-<img src="v23-auc-integration-methods_files/figure-html/example-figures-18.png" class="r-plt" alt="Example PK where Clast is below the LLOQ; lin-log interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
-Example PK where Clast is below the LLOQ; lin-log interpolation method;
-AUCall extrapolation method (AUC type); and keeping all BLQ values (not
-default BLQ handling)
+<img src="v23-auc-integration-methods_files/figure-html/example-figures-18.png" class="r-plt" alt="Example PK where the last measured concentration is below the LLOQ; lin-log interpolation method; AUCall extrapolation method (AUC type); and keeping all BLQ values (not default BLQ handling)" width="700"><p class="caption">
+Example PK where the last measured concentration is below the LLOQ;
+lin-log interpolation method; AUCall extrapolation method (AUC type);
+and keeping all BLQ values (not default BLQ handling)
 </p>
 </div>
 <div class="figure">

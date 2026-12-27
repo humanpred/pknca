@@ -175,7 +175,7 @@ The interpolated or extrapolated concentration value as a scalar double
 
 An `NA` value for the `lambda.z` parameter will prevent extrapolation.
 
-- extrap.method:
+- auc.type:
 
   'AUCinf'
 
@@ -197,9 +197,10 @@ An `NA` value for the `lambda.z` parameter will prevent extrapolation.
   :   Extrapolates all points after the last above the limit of
       quantification as 0.
 
-`duration.dose` and `direction.out` are ignored if
-`route.dose == "extravascular"`. `direction.out` is ignored if
-`duration.dose > 0`.
+`duration.dose` and `out.after` are ignored if
+`route.dose == "extravascular"`. `out.after` is used only for an IV
+bolus (`route.dose == "intravascular"` and `duration.dose == 0`), so it
+is ignored for an infusion and when `duration.dose` is `NA`.
 
 `route.dose` and `duration.dose` affect how interpolation/extrapolation
 of the concentration occurs at the time of dosing. If
@@ -210,12 +211,11 @@ with the data after dosing. Otherwise (either
 `route.dose == "extravascular"` or `duration.dose > 0`), extrapolation
 occurs using the concentrations before dosing and estimating the
 half-life (or more precisely, estimating `lambda.z`). Finally,
-`direction.out` can change the direction of interpolation in cases with
+`out.after` can change the direction of interpolation in cases with
 `route.dose == "intravascular"` and `duration.dose == 0`. When
-`direction.out == "before"` interpolation occurs only with data before
-the dose (as is the case for `route.dose == "extravascular"`), but if
-`direction.out == "after"` interpolation occurs from the data after
-dosing.
+`out.after` is `FALSE`, interpolation occurs only with data before the
+dose (as is the case for `route.dose == "extravascular"`), and when
+`out.after` is `TRUE`, interpolation occurs from the data after dosing.
 
 ## Functions
 

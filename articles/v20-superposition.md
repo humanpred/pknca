@@ -87,20 +87,20 @@ knitr::kable(head(steady_state, n=14),
 
 | Subject |      conc |  time |
 |:--------|----------:|------:|
-| 1       |  4.856234 |  0.00 |
-| 1       |  7.637741 |  0.25 |
-| 1       |  9.008665 |  0.37 |
-| 1       | 11.293912 |  0.57 |
-| 1       | 15.099676 |  1.12 |
-| 1       | 14.063389 |  2.02 |
-| 1       | 12.615588 |  3.82 |
-| 1       | 12.152885 |  5.10 |
-| 1       | 10.924249 |  7.03 |
-| 1       | 10.022157 |  9.05 |
-| 1       |  8.639209 | 12.12 |
-| 1       |  4.857207 | 24.00 |
-| 2       |  1.010060 |  0.00 |
-| 2       |  2.703513 |  0.27 |
+| 1       |  4.857649 |  0.00 |
+| 1       |  7.639140 |  0.25 |
+| 1       |  9.010056 |  0.37 |
+| 1       | 11.295288 |  0.57 |
+| 1       | 15.101017 |  1.12 |
+| 1       | 14.064673 |  2.02 |
+| 1       | 12.616764 |  3.82 |
+| 1       | 12.153991 |  5.10 |
+| 1       | 10.925256 |  7.03 |
+| 1       | 10.023070 |  9.05 |
+| 1       |  8.639996 | 12.12 |
+| 1       |  4.857649 | 24.00 |
+| 2       |  1.010106 |  0.00 |
+| 2       |  2.703558 |  0.27 |
 
 Superposition at steady-state {.table}
 
@@ -109,8 +109,9 @@ factors as columns, a column for `conc`entration, and a column for
 `time`. Time point selection ensures that the beginning and end of the
 interval are included and that every measured time that contributes to
 the interval is included. The points at the beginning and end of the
-interval are very similar; they are within a tolerance of 0.001 as
-defined by the `steady.state.tol` argument to superposition.
+interval are equal: dosing intervals are added until every time in one
+is after T_(last), and the rest of the accumulation is then summed
+exactly with the half-life.
 
 ## Nonstandard Superposition Computations
 
@@ -163,16 +164,16 @@ knitr::kable(head(complex_interval_steady_state, n=10),
 
 | Subject |     conc | time |
 |:--------|---------:|-----:|
-| 1       | 16.10210 | 0.00 |
-| 1       | 18.74815 | 0.25 |
-| 1       | 20.05464 | 0.37 |
-| 1       | 22.23332 | 0.57 |
-| 1       | 25.75130 | 1.12 |
-| 1       | 24.29240 | 2.00 |
-| 1       | 24.48753 | 2.02 |
-| 1       | 26.79323 | 2.25 |
-| 1       | 28.03334 | 2.37 |
-| 1       | 30.10259 | 2.57 |
+| 1       | 16.10679 | 0.00 |
+| 1       | 18.75279 | 0.25 |
+| 1       | 20.05925 | 0.37 |
+| 1       | 22.23789 | 0.57 |
+| 1       | 25.75574 | 1.12 |
+| 1       | 24.29666 | 2.00 |
+| 1       | 24.49178 | 2.02 |
+| 1       | 26.79744 | 2.25 |
+| 1       | 28.03753 | 2.37 |
+| 1       | 30.10674 | 2.57 |
 
 Superposition at steady-state with complex dosing {.table}
 

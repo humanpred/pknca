@@ -244,7 +244,7 @@ double (or vector for <code>interp.extrap.conc()</code>).</p>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>An <code>NA</code> value for the <code>lambda.z</code> parameter will prevent extrapolation.</p>
-<dl><dt>extrap.method</dt>
+<dl><dt>auc.type</dt>
 <dd>
 <dl><dt>'AUCinf'</dt>
 <dd><p>Use lambda.z to extrapolate beyond the last point with the half-life.</p></dd>
@@ -265,16 +265,18 @@ handled by <code>conc.na</code> first.</p></dd>
 </dl></dd>
 
 
-</dl><p><code>duration.dose</code> and <code>direction.out</code> are ignored if <code>route.dose == "extravascular"</code>.  <code>direction.out</code> is ignored if <code>duration.dose &gt; 0</code>.</p>
+</dl><p><code>duration.dose</code> and <code>out.after</code> are ignored if <code>route.dose == "extravascular"</code>.  <code>out.after</code> is used only for an IV bolus
+(<code>route.dose == "intravascular"</code> and <code>duration.dose == 0</code>), so it is ignored
+for an infusion and when <code>duration.dose</code> is <code>NA</code>.</p>
 <p><code>route.dose</code> and <code>duration.dose</code> affect how interpolation/extrapolation of
 the concentration occurs at the time of dosing.  If <code>route.dose == "intravascular"</code> and <code>duration.dose == 0</code> then extrapolation occurs for an IV
 bolus using <code><a href="pk.calc.c0.html">pk.calc.c0()</a></code> with the data after dosing.  Otherwise (either
 <code>route.dose == "extravascular"</code> or <code>duration.dose &gt; 0</code>), extrapolation occurs
 using the concentrations before dosing and estimating the half-life (or more
-precisely, estimating <code>lambda.z</code>).  Finally, <code>direction.out</code> can change the
+precisely, estimating <code>lambda.z</code>).  Finally, <code>out.after</code> can change the
 direction of interpolation in cases with <code>route.dose == "intravascular"</code> and
-<code>duration.dose == 0</code>.  When <code>direction.out == "before"</code> interpolation occurs
-only with data before the dose (as is the case for <code>route.dose == "extravascular"</code>), but if <code>direction.out == "after"</code> interpolation occurs
+<code>duration.dose == 0</code>.  When <code>out.after</code> is <code>FALSE</code>, interpolation occurs
+only with data before the dose (as is the case for <code>route.dose == "extravascular"</code>), and when <code>out.after</code> is <code>TRUE</code>, interpolation occurs
 from the data after dosing.</p>
     </div>
     <div class="section level2">

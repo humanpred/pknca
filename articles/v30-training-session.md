@@ -1682,17 +1682,17 @@ summary(o_nca)
     ##    120 144   Multiple Metabolite 12           . 5.02 [21.0] 1.09 [0.630, 3.55]
     ##       ctrough        count.conc   half.life  aucinf.obs aucint.inf.obs
     ##             . 11.0 [11.0, 11.0] 8.18 [2.12]  115 [28.4]              .
-    ##             . 12.0 [12.0, 12.0] 71.1 [47.4]  393 [72.5]              .
+    ##             . 12.0 [12.0, 12.0] 71.1 [47.5]  393 [72.5]              .
     ##   1.51 [49.9] 12.0 [12.0, 12.0] 8.15 [2.13]           .     115 [28.4]
     ##             . 11.0 [11.0, 11.0] 8.18 [2.12] 57.4 [28.4]              .
-    ##             . 12.0 [12.0, 12.0] 71.1 [47.4]  197 [72.5]              .
+    ##             . 12.0 [12.0, 12.0] 71.1 [47.5]  197 [72.5]              .
     ##  0.753 [49.9] 12.0 [12.0, 12.0] 8.15 [2.13]           .    57.4 [28.4]
     ##  aucpext.inf.obs    cl.inf.obs
     ##      13.8 [6.34] 0.0398 [29.4]
-    ##      37.7 [13.6] 0.0116 [74.7]
+    ##      37.7 [13.6] 0.0116 [74.8]
     ##                .             .
     ##      13.8 [6.34] 0.0796 [29.4]
-    ##      37.7 [13.6] 0.0232 [74.7]
+    ##      37.7 [13.6] 0.0232 [74.8]
     ##                .             .
     ## 
     ## Caption: auclast, cmax, ctrough, aucinf.obs, aucint.inf.obs, cl.inf.obs: geometric mean and geometric coefficient of variation; tmax, count.conc: median and range; half.life, aucpext.inf.obs: arithmetic mean and standard deviation; N: number of subjects

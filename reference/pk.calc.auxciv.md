@@ -141,7 +141,7 @@ pk.calc.aumciv(
 
 The AUXC calculated using `c0`
 
-`pk.calc.auciv_pctbackextrap`: The AUC percent back-extrapolated
+`pk.calc.auciv_pbext`: The AUC percent back-extrapolated
 
 ## Details
 
