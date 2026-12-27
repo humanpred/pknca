@@ -459,14 +459,14 @@ test_that("setDuration", {
                regexp="Both duration and rate cannot be given at the same time",
                fixed=TRUE,
                info="Cannot give both duration and rate")
-  expect_message(expect_error(
-    setDuration(mydose, duration="foobar"),
-    regexp="duration must be numeric without missing (NA) or infinite values, and all values must be >= 0",
-    fixed=TRUE,
-    info="Cannot give both duration as non-numeric",
-    class = "pknca_error_dose_invalid_duration"),
-    class = "pknca_message_foundcolumn_duration"
-    
+  expect_no_message(
+    expect_error(
+      setDuration(mydose, duration = "foobar"),
+      regexp = "duration must be numeric without missing (NA) or infinite values, and all values must be >= 0",
+      fixed = TRUE,
+      info = "Cannot give duration as non-numeric",
+      class = "pknca_error_dose_invalid_duration"
+    )
   )
 
   duration_example <- suppressMessages(setDuration(mydose, rate=2))
@@ -723,4 +723,139 @@ test_that("PKNCAdose() refuses grouping columns named for linkage columns", {
     regexp = "Rename: cl.obs_ref$",
     class = "pknca_error_group_col_ref_reserved"
   )
+})
+
+test_that("PKNCAdose uses existing route and duration columns when arguments are omitted", {
+  d_dose <- data.frame(
+    subject = 1,
+    time = 0,
+    dose = 100,
+    route = "intravascular",
+    duration = 2
+  )
+  expect_message(
+    expect_message(
+      o_dose <- PKNCAdose(d_dose, dose ~ time | subject),
+      class = "pknca_message_foundcolumn_route"
+    ),
+    class = "pknca_message_foundcolumn_duration"
+  )
+  expect_equal(o_dose$data$route, "intravascular")
+  expect_equal(o_dose$data$duration, 2)
+  expect_equal(o_dose$columns$route, "route")
+  expect_equal(o_dose$columns$duration, "duration")
+
+  # pk.nca() treats the dose as an IV infusion and calculates ceoi at time 2
+  d_conc <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2, 4, 8, 12),
+    conc = c(0, 5, 10, 6, 3, 1.5)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_data <- PKNCAdata(o_conc, o_dose)
+  expect_true(isTRUE(o_data$intervals$ceoi))
+  expect_false(isTRUE(o_data$intervals$c0))
+  res <- as.data.frame(pk.nca(o_data))
+  expect_equal(res$PPORRES[res$PPTESTCD == "ceoi"], 10)
+
+  # Multiple rows with mixed routes and durations are preserved
+  d_dose_multi <- data.frame(
+    subject = c(1, 2),
+    time = c(0, 0),
+    dose = c(100, 100),
+    route = c("intravascular", "extravascular"),
+    duration = c(2, 0)
+  )
+  o_multi <- suppressMessages(PKNCAdose(d_dose_multi, dose ~ time | subject))
+  expect_equal(o_multi$data$route, c("intravascular", "extravascular"))
+  expect_equal(o_multi$data$duration, c(2, 0))
+})
+
+test_that("PKNCAdose writes silent defaults without columns and lets explicit arguments win", {
+  d_plain <- data.frame(subject = 1, time = 0, dose = 100)
+  expect_no_message(o_default <- PKNCAdose(d_plain, dose ~ time | subject))
+  expect_equal(o_default$data$route, "extravascular")
+  expect_equal(o_default$data$duration, 0)
+
+  # Explicit route and duration values override existing columns of those names
+  d_dose <- data.frame(
+    subject = 1,
+    time = 0,
+    dose = 100,
+    route = "intravascular",
+    duration = 2
+  )
+  expect_no_message(
+    o_override <- PKNCAdose(
+      d_dose,
+      dose ~ time | subject,
+      route = "extravascular",
+      duration = 0
+    )
+  )
+  expect_equal(o_override$data$route, "extravascular")
+  expect_equal(o_override$data$duration, 0)
+
+  # Overriding only route keeps the existing duration column
+  expect_message(
+    o_route_only <- PKNCAdose(
+      d_dose,
+      dose ~ time | subject,
+      route = "extravascular"
+    ),
+    class = "pknca_message_foundcolumn_duration"
+  )
+  expect_equal(o_route_only$data$route, "extravascular")
+  expect_equal(o_route_only$data$duration, 2)
+
+  # Explicit rate overrides an existing duration column
+  expect_message(
+    o_rate <- PKNCAdose(d_dose, dose ~ time | subject, rate = 25),
+    class = "pknca_message_foundcolumn_route"
+  )
+  expect_equal(o_rate$data$route, "intravascular")
+  expect_equal(o_rate$data$duration, 4)
+})
+
+test_that("PKNCAdose validates existing route and duration columns", {
+  d_bad_route <- data.frame(
+    subject = 1,
+    time = 0,
+    dose = 100,
+    route = "oral"
+  )
+  expect_message(
+    expect_error(
+      PKNCAdose(d_bad_route, dose ~ time | subject),
+      class = "pknca_error_invalid_route"
+    ),
+    class = "pknca_message_foundcolumn_route"
+  )
+
+  d_na_route <- data.frame(
+    subject = 1,
+    time = 0,
+    dose = 100,
+    route = NA_character_
+  )
+  expect_error(
+    suppressMessages(PKNCAdose(d_na_route, dose ~ time | subject)),
+    class = "pknca_error_invalid_route"
+  )
+
+  for (bad_dur in list(Inf, -1, NA_real_, "two")) {
+    d_bad_dur <- data.frame(
+      subject = 1,
+      time = 0,
+      dose = 100,
+      duration = bad_dur
+    )
+    expect_message(
+      expect_error(
+        PKNCAdose(d_bad_dur, dose ~ time | subject),
+        class = "pknca_error_dose_invalid_duration"
+      ),
+      class = "pknca_message_foundcolumn_duration"
+    )
+  }
 })

@@ -41,14 +41,18 @@ time is too (see the "Date-time input" section of \code{\link[=PKNCAconc]{PKNCAc
 column name from the \code{data} (checked first) or a character string of either
 \code{"extravascular"} or \code{"intravascular"} (checked second).  If given as a
 column name, then every value of the column must be either
-\code{"extravascular"} or \code{"intravascular"}.}
+\code{"extravascular"} or \code{"intravascular"}.  If omitted, an existing \code{route}
+column in \code{data} is used (with a message) and validated; otherwise
+\code{"extravascular"} is assumed.  A value given here replaces an existing
+\code{route} column.}
 
 \item{rate, duration}{(optional) for \code{"intravascular"} dosing, the rate or
 duration of dosing.  If given as a character string, it is the name of a
 column from the \code{data}, and if given as a number, it is the value for all
-doses.  Only one may be given, and if neither is given, then the dose is
-assumed to be a bolus (\code{duration=0}).  If \code{rate} is given, then the dose
-amount must be given (the left hand side of the \code{formula};
+doses.  Only one may be given; if neither is given, an existing \code{duration}
+column in \code{data} is used (with a message) and validated, or otherwise the
+dose is assumed to be a bolus (\code{duration = 0}).  If \code{rate} is given, then
+the dose amount must be given (the left hand side of the \code{formula};
 \code{pknca_error_rate_without_dose} otherwise), and the duration of each dose
 is its amount divided by its rate.  A missing dose amount or rate, or a
 rate of zero, gives no valid duration (\code{pknca_error_dose_invalid_duration}).

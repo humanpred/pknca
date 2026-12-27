@@ -79,7 +79,8 @@ getDataName.default <- function(object) {
 #' @param object The object to set the attribute column on.
 #' @param attr_name The attribute name to set
 #' @param col_or_value If this exists as a column in the data, it is used as the
-#'   `col_name`.  If not, this becomes the `default_value`.
+#'   `col_name`.  If not, it is written to the column named `attr_name`
+#'   (replacing any existing column of that name).
 #' @param col_name The name of the column within the dataset to use (if missing,
 #'   uses `attr_name`)
 #' @param default_value The value to fill in the column if the column does not
@@ -105,18 +106,23 @@ setAttributeColumn <- function(object, attr_name, col_or_value, col_name, defaul
       class = "pknca_error_conflicting_column_args"
     )
   }
-  # Apply col_or_value to col_name or to default_value
+  # Apply col_or_value to col_name or as an explicit value that replaces any
+  # existing column named attr_name.
+  explicit_value <- FALSE
   if (!missing(col_or_value)) {
-    if (all(col_or_value %in% names(object[[dataname]]))) {
-      col_name <- col_or_value
+    if ((is.character(col_or_value) || is.factor(col_or_value)) &&
+        length(col_or_value) > 0 &&
+        all(col_or_value %in% names(object[[dataname]]))) {
+      col_name <- as.character(col_or_value)
     } else {
+      explicit_value <- TRUE
       default_value <- col_or_value
     }
   }
   # Set the column name
   if (missing(col_name)) {
     col_name <- attr_name
-    if (attr_name %in% names(object[[dataname]])) {
+    if (!explicit_value && (attr_name %in% names(object[[dataname]]))) {
       rlang::inform(
         sprintf("Found column named %s, using it for the attribute of the same name.", attr_name),
         class = paste0("pknca_message_foundcolumn_", attr_name)
@@ -125,12 +131,14 @@ setAttributeColumn <- function(object, attr_name, col_or_value, col_name, defaul
   } else if (!is.character(col_name) || (length(col_name) != 1)) {
     rlang::abort("col_name must be a character scalar.", class = "pknca_error_invalid_col_name")
   }
-  # Set the default value
-  if (missing(default_value)) {
-    if (col_name %in% names(object[[dataname]])) {
-      default_value <- object[[dataname]][[col_name]]
-    } else {
+  # Write default_value only when the column does not exist, or when an explicit
+  # value was supplied via col_or_value.
+  col_exists <- col_name %in% names(object[[dataname]])
+  if (explicit_value || !col_exists) {
+    if (missing(default_value)) {
       default_value <- NA
+    }
+    if (!explicit_value) {
       # React to using the default value, if requested
       if (!missing(stop_if_default)) {
         rlang::abort(stop_if_default, class = "pknca_error_used_default_value")
@@ -140,15 +148,18 @@ setAttributeColumn <- function(object, attr_name, col_or_value, col_name, defaul
         rlang::inform(message_if_default, class = "pknca_message_used_default_value")
       }
     }
+    # Check that the default_value can work
+    if (!(length(default_value) %in% c(1, nrow(object[[dataname]])))) {
+      rlang::abort(
+        paste0(
+          "default_value must be a scalar or the same length as the rows ",
+          "in the data."
+        ),
+        class = "pknca_error_invalid_default_value"
+      )
+    }
+    object[[dataname]][[col_name]] <- default_value
   }
-  # Check that the default_value can work
-  if (!(length(default_value) %in% c(1, nrow(object[[dataname]])))) {
-    rlang::abort(
-      "default_value must be a scalar or the same length as the rows in the data.",
-      class = "pknca_error_invalid_default_value"
-    )
-  }
-  object[[dataname]][[col_name]] <- default_value
   # Inform the object that the column exists
   if (!("columns" %in% names(object))) {
     object$columns <- list()
