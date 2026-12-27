@@ -17,14 +17,18 @@
 # The AUCs an interval is built on.  A single dose is summarized by the AUC to
 # the last measurable concentration (or AUCall) and by the extrapolation to
 # infinity.  A repeated dose is summarized over the interval itself, which needs
-# the concentration at both boundaries, so it uses the AUCint family.
-context_auc_basis <- function(dosing, clast_type, auc_type = "last") {
+# the concentration at both boundaries, so it uses the AUCint family.  An IV
+# bolus back-extrapolates C0 to the dose time, so it uses the `auciv*` /
+# `aumciv*` roots; infusions and extravascular routes use the plain roots.
+context_auc_basis <- function(dosing, clast_type, auc_type = "last",
+                              route = "extravascular") {
   inf_suffix <- paste0("inf.", clast_type)
+  prefix <- if (identical(route, "iv_bolus")) "auciv" else "auc"
   ret <-
     if (identical(dosing, "single")) {
-      c(paste0("auc", auc_type), paste0("auc", inf_suffix))
+      c(paste0(prefix, auc_type), paste0(prefix, inf_suffix))
     } else {
-      c(paste0("aucint.", auc_type), paste0("aucint.", inf_suffix))
+      c(paste0(prefix, "int.", auc_type), paste0(prefix, "int.", inf_suffix))
     }
   # The moment curve follows the same basis as the area, so that the mean
   # residence time and the volume at steady state have one to be built on
@@ -277,13 +281,19 @@ basis_twin_duplicates <- function(params, auc_type, clast_type) {
   params[twins != params & twins %in% names(get.interval.cols())]
 }
 
-# The common tier is classified on the AUClast and AUCinf,obs basis:  the
-# AUCall and AUCinf,pred parameters are in the uncommon tier.  On another basis,
-# the common parameters are the twins of the common parameters on the default
-# basis (`aucall` for `auclast`, `cl.inf.pred` for `cl.inf.obs`), where the
-# context can calculate them.
-common_basis_counterparts <- function(dosing, route, sample_type, auc_type, clast_type, available) {
-  basis_default <- context_auc_basis(dosing = dosing, clast_type = "obs", auc_type = "last")
+# The common tier is classified on the AUClast and AUCinf,obs basis (and the
+# matching C0-back-extrapolated `aucivlast`/`aucivinf.obs` basis for an IV
+# bolus):  the AUCall and AUCinf,pred parameters are in the uncommon tier.  On
+# another basis, the common parameters are the twins of the common parameters
+# on the default basis (`aucall` for `auclast`, `cl.inf.pred` for `cl.inf.obs`,
+# and their `iv` counterparts for an IV bolus), where the context can calculate
+# them.
+common_basis_counterparts <- function(dosing, route, sample_type, auc_type,
+                                      clast_type, available) {
+  basis_default <-
+    context_auc_basis(
+      dosing = dosing, clast_type = "obs", auc_type = "last", route = route
+    )
   params_default <-
     context_parameters(
       dosing = dosing, route = route, sample_type = sample_type,
@@ -377,18 +387,22 @@ resolve_selection <- function(x, available, arg_name) {
 #'   (`"obs"`) or predicted (`"pred"`) last concentration?  With `"pred"`, each
 #'   parameter extrapolated from the observed last concentration is replaced by
 #'   its twin from the predicted one (`aucinf.pred` for `aucinf.obs`,
-#'   `cl.inf.pred` for `cl.inf.obs`), in either tier.
+#'   `cl.inf.pred` for `cl.inf.obs`, and their `iv` counterparts for
+#'   `route = "iv_bolus"`), in either tier.
 #' @param auc_type Which AUC over the observations to build the interval on:
 #'   the AUC to the last measurable concentration (`"last"`, the default) or
 #'   AUCall (`"all"`).  With `tier = "common"`, a single dose gets `auclast`
-#'   for `"last"` and `aucall` for `"all"`; a first, multiple, or steady-state
-#'   dose gets only the extrapolated interval AUC (`aucint.inf.obs`, or
-#'   `aucint.inf.pred` with `clast_type = "pred"`) for `"last"`, and adds
-#'   `aucint.all` beside it for `"all"`.  With `tier = "all"`, `"last"` gives
-#'   `auclast` (single dose) or `aucint.last` (repeated dose) and what follows
-#'   from it, and `"all"` gives `aucall` or `aucint.all` and what follows from
-#'   it instead.  Has no effect for interval collections (`sample_type =
-#'   "interval"`).
+#'   (`aucivlast` for `route = "iv_bolus"`) for `"last"` and `aucall`
+#'   (`aucivall` for `"iv_bolus"`) for `"all"`; a first, multiple, or
+#'   steady-state dose gets only the extrapolated interval AUC
+#'   (`aucint.inf.obs`, or `aucivint.inf.obs` for `"iv_bolus"`, and the
+#'   `.pred` twin with `clast_type = "pred"`) for `"last"`, and adds
+#'   `aucint.all` (`aucivint.all` for `"iv_bolus"`) beside it for `"all"`.
+#'   With `tier = "all"`, `"last"` gives `auclast` (`aucivlast`) for a single
+#'   dose or `aucint.last` (`aucivint.last`) for a repeated dose and what
+#'   follows from it, and `"all"` gives `aucall` (`aucivall`) or `aucint.all`
+#'   (`aucivint.all`) and what follows from it instead.  Has no effect for
+#'   interval collections (`sample_type = "interval"`).
 #' @param ... Columns to add to every row, typically the groups the interval
 #'   applies to.
 #' @returns A data.frame with one or more rows per interval:  `start`, `end`, a
@@ -400,12 +414,14 @@ resolve_selection <- function(x, available, arg_name) {
 #'   imputation at the start meaningful.  Pass `impute = NA` for an interval
 #'   that starts partway through a profile.
 #'
-#'   Which AUC the interval is built on follows from `dosing`:  a single dose
-#'   uses AUClast and the extrapolation to infinity, and a first, multiple, or
-#'   steady-state dose uses the AUCint family, which interpolates at both
-#'   interval boundaries.  The
-#'   clearance, volume, and mean residence time that follow from that AUC are
-#'   chosen to match.
+#'   Which AUC the interval is built on follows from `dosing` and `route`:  a
+#'   single dose uses AUClast and the extrapolation to infinity, and a first,
+#'   multiple, or steady-state dose uses the AUCint family, which interpolates
+#'   at both interval boundaries.  An IV bolus (`route = "iv_bolus"`) uses the
+#'   C0-back-extrapolated family (`aucivlast`, `aucivinf.obs`, `aucivint.*`,
+#'   `cl.iv.*`, `cl.ivint.*`, `aucivpext.*`, `aucivpbext.*`), while infusions
+#'   and extravascular routes use the plain family.  The clearance, volume, and
+#'   mean residence time that follow from that AUC are chosen to match.
 #'
 #'   An interval that ends at infinity gets no parameter that needs a finite
 #'   end:  no average concentration (which would be zero) or anything
@@ -472,7 +488,11 @@ pknca_interval_table <- function(start, end,
     )
   }
 
-  auc_basis <- context_auc_basis(dosing = dosing, clast_type = clast_type, auc_type = auc_type)
+  auc_basis <-
+    context_auc_basis(
+      dosing = dosing, clast_type = clast_type, auc_type = auc_type,
+      route = route
+    )
   available <-
     context_parameters(
       dosing = dosing, route = route, sample_type = sample_type,

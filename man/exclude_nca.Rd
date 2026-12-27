@@ -41,7 +41,7 @@ exclude_nca_tmax_coverage(min_subjects = 4, k_warn = 1.5, k_exclude = 3)
 \arguments{
 \item{min.span.ratio}{The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).}
 
-\item{max.aucinf.pext}{The maximum acceptable percent AUC extrapolation (uses PKNCA.options("max.aucinf.pext") if not provided).}
+\item{max.aucinf.pext}{The maximum acceptable percent AUC extrapolation for aucpext.inf.obs, aucpext.inf.pred, aucivpext.inf.obs, and aucivpext.inf.pred (uses PKNCA.options("max.aucinf.pext") if not provided).}
 
 \item{min_count}{Minimum number of measured concentrations}
 
@@ -76,7 +76,7 @@ Exclude NCA parameters based on examining the parameter set.
 \itemize{
 \item \code{exclude_nca_span.ratio()}: Exclude based on the half-life span ratio
 
-\item \code{exclude_nca_max.aucinf.pext()}: Exclude based on the percent of AUC extrapolated to infinity (both observed and predicted)
+\item \code{exclude_nca_max.aucinf.pext()}: Exclude based on the percent of AUC extrapolated to infinity (observed and predicted, plain and IV bolus)
 
 \item \code{exclude_nca_count_conc_measured()}: Exclude based on the count of concentrations measured and not below the lower limit of quantification (affects AUC and AUMC parameters)
 

@@ -524,9 +524,11 @@ add.interval.col(
   desc = "AUClast, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc="auclast", auc.type=I("AUClast"), lambda.z=NULL, clast=NULL),
-  pptestcd_cdisc="AUCIVLST",
-  pptest_cdisc="AUClast (IV dosing)",
-  formula = "$AUC_{\\text{iv,last}} = AUC_{\\text{last}} + AUC(C_0, t_1) - AUC(C(0), t_1)$")
+  # Shares the plain auclast CDISC code
+  pptestcd_cdisc = "AUCLST",
+  pptest_cdisc = "AUC to Last Nonzero Conc",
+  formula = "$AUC_{\\text{iv,last}} = AUC_{\\text{last}} + AUC(C_0, t_1) - AUC(C(0), t_1)$",
+  tier = "common")
 
 add.interval.col(
   name = "aucivlast_se",
@@ -561,8 +563,9 @@ add.interval.col(
   desc = "AUCall, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc="aucall", auc.type=I("AUCall"), lambda.z=NULL, clast=NULL),
-  pptestcd_cdisc="AUCIVA",
-  pptest_cdisc="AUCall (IV dosing)",
+  # Shares the plain aucall CDISC code
+  pptestcd_cdisc = "AUCALL",
+  pptest_cdisc = "AUC All",
   formula = "$AUC_{\\text{iv,all}} = AUC_{\\text{all}} + AUC(C_0, t_1) - AUC(C(0), t_1)$")
 
 add.interval.col(
@@ -603,8 +606,9 @@ add.interval.col(
                     time.measured = "time.group.measured"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
-  pptestcd_cdisc="AUCIVILT",
-  pptest_cdisc="AUCint,last (IV dosing)",
+  # Shares the plain aucint.last CDISC code
+  pptestcd_cdisc = "AUCINT",
+  pptest_cdisc = "AUC from T1 to T2",
   formula = "$AUC_{\\text{iv,int,last}} = AUC_{\\text{int,last}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$")
 
 add.interval.col(
@@ -622,8 +626,9 @@ add.interval.col(
                     time.measured = "time.group.measured"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
-  pptestcd_cdisc="AUCIVINA",
-  pptest_cdisc="AUCint,all (IV dosing)",
+  # Shares the plain aucint CDISC code
+  pptestcd_cdisc = "AUCINT",
+  pptest_cdisc = "AUC from T1 to T2",
   formula = "$AUC_{\\text{iv,int,all}} = AUC_{\\text{int,all}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$")
 
 add.interval.col(
@@ -642,9 +647,11 @@ add.interval.col(
                     auc.type = I("AUCinf"), lambda.z = "lambda.z", clast = "clast.obs"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
-  pptestcd_cdisc="AUCIVIIO",
-  pptest_cdisc="AUCint,inf,obs (IV dosing)",
-  formula = "$AUC_{\\text{iv,int,}\\infty\\text{,obs}} = AUC_{\\text{int,}\\infty\\text{,obs}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$")
+  # Shares the plain aucint.inf.obs CDISC code
+  pptestcd_cdisc = "AUCINT",
+  pptest_cdisc = "AUC from T1 to T2",
+  formula = "$AUC_{\\text{iv,int,}\\infty\\text{,obs}} = AUC_{\\text{int,}\\infty\\text{,obs}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$",
+  tier = "common")
 
 add.interval.col(
   name = "aucivint.inf.pred",
@@ -662,8 +669,9 @@ add.interval.col(
                     auc.type = I("AUCinf"), lambda.z = "lambda.z", clast = "clast.pred"),
   # The bolus at the start of the interval makes this IV bolus only
   selection = list(route = "iv_bolus"),
-  pptestcd_cdisc="AUCIVIIP",
-  pptest_cdisc="AUCint,inf,pred (IV dosing)",
+  # Shares the plain aucint CDISC code
+  pptestcd_cdisc = "AUCINT",
+  pptest_cdisc = "AUC from T1 to T2",
   formula = "$AUC_{\\text{iv,int,}\\infty\\text{,pred}} = AUC_{\\text{int,}\\infty\\text{,pred}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$")
 
 add.interval.col(
@@ -676,9 +684,11 @@ add.interval.col(
   desc = "AUCinf,obs, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc="aucinf.obs", auc.type=I("AUCinf"), clast="clast.obs"),
-  pptestcd_cdisc="AUCIVIS",
-  pptest_cdisc="AUCinf,obs (IV dosing)",
-  formula = "$AUC_{\\text{iv,}\\infty\\text{,obs}} = AUC_{\\infty,\\text{obs}} + AUC(C_0, t_1) - AUC(C(0), t_1)$")
+  # Shares the plain aucinf.obs CDISC code
+  pptestcd_cdisc = "AUCIFO",
+  pptest_cdisc = "AUC Infinity Obs",
+  formula = "$AUC_{\\text{iv,}\\infty\\text{,obs}} = AUC_{\\infty,\\text{obs}} + AUC(C_0, t_1) - AUC(C(0), t_1)$",
+  tier = "common")
 
 add.interval.col(
   name = "aucivinf.obs_se",
@@ -712,8 +722,9 @@ add.interval.col(
   desc = "AUCinf,pred, IV back-extrap C0",
   sparse = FALSE,
   formalsmap = list(auc="aucinf.pred", auc.type=I("AUCinf"), clast="clast.pred"),
-  pptestcd_cdisc="AUCIVIP",
-  pptest_cdisc="AUCinf,pred (IV dosing)",
+  # Shares the plain aucinf.pred CDISC code
+  pptestcd_cdisc = "AUCIFP",
+  pptest_cdisc = "AUC Infinity Pred",
   formula = "$AUC_{\\text{iv,}\\infty\\text{,pred}} = AUC_{\\infty,\\text{pred}} + AUC(C_0, t_1) - AUC(C(0), t_1)$")
 
 
@@ -847,9 +858,10 @@ add.interval.col(
   desc = "Back-extrap %, IV, AUCinf,obs",
   sparse = FALSE,
   formalsmap = list(auc="aucinf.obs", auciv="aucivinf.obs"),
-  pptestcd_cdisc="AUCIVPEI",
-  pptest_cdisc="AUCbext (based on AUCinf,obs)",
-  formula = "$\\%AUC_{\\text{bext,}\\infty\\text{,obs}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\infty,\\text{obs}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}\\right)$")
+  pptestcd_cdisc="AUCPBEO",
+  pptest_cdisc="AUC %Back Extrapolation Obs",
+  formula = "$\\%AUC_{\\text{bext,}\\infty\\text{,obs}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\infty,\\text{obs}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}\\right)$",
+  tier = "common")
 
 add.interval.col(
   name = "aucivpbext.inf.pred", historical_names = "aucivpbextinf.pred",
@@ -860,8 +872,8 @@ add.interval.col(
   desc = "Back-extrap %, IV, AUCinf,pred",
   sparse = FALSE,
   formalsmap = list(auc="aucinf.pred", auciv="aucivinf.pred"),
-  pptestcd_cdisc="AUCIVPEP",
-  pptest_cdisc="AUCbext (based on AUCinf,pred)",
+  pptestcd_cdisc="AUCPBEP",
+  pptest_cdisc="AUC %Back Extrapolation Pred",
   formula = "$\\%AUC_{\\text{bext,}\\infty\\text{,pred}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\infty,\\text{pred}}}{AUC_{\\text{iv,}\\infty\\text{,pred}}}\\right)$")
 
 
