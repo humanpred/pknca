@@ -547,8 +547,12 @@ test_that("interval_auc_params() enumerates every registered interval-AUC parame
     "cav.ivint.all", "cav.ivint.inf.obs", "cav.ivint.inf.pred", "cav.ivint.last",
     "mr.cav.int.all", "mr.cav.int.inf.obs", "mr.cav.int.inf.pred", "mr.cav.int.last",
     "mr.cav.ivint.all", "mr.cav.ivint.inf.obs", "mr.cav.ivint.inf.pred", "mr.cav.ivint.last",
+    "mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred", "mrt.ivmd.obs", "mrt.ivmd.pred",
+    "mrt.md.inf.obs", "mrt.md.inf.pred", "mrt.md.obs", "mrt.md.pred",
     "ratio.cav.int.all", "ratio.cav.int.inf.obs", "ratio.cav.int.inf.pred", "ratio.cav.int.last",
-    "ratio.cav.ivint.all", "ratio.cav.ivint.inf.obs", "ratio.cav.ivint.inf.pred", "ratio.cav.ivint.last"
+    "ratio.cav.ivint.all", "ratio.cav.ivint.inf.obs", "ratio.cav.ivint.inf.pred", "ratio.cav.ivint.last",
+    "vss.ivmd.inf.obs", "vss.ivmd.inf.pred", "vss.ivmd.obs", "vss.ivmd.pred",
+    "vss.md.inf.obs", "vss.md.inf.pred", "vss.md.obs", "vss.md.pred"
   )
   expected_all <- c(expected_mapped, stats::setNames(rep(NA_character_, length(expected_unmapped)), expected_unmapped))
   expected_all <- expected_all[sort(names(expected_all))]
@@ -627,7 +631,10 @@ test_that("assert_intervals() refuses interval AUCs with end = Inf and names the
   }
 
   # Parameters with no infinite-end base ask for a finite end
-  for (param in c("cav.int.inf.obs", "cav.int.last", "ratio.cav.int.inf.pred", "mr.cav.ivint.all")) {
+  for (param in c(
+    "cav.int.inf.obs", "cav.int.last", "ratio.cav.int.inf.pred",
+    "mr.cav.ivint.all", "mrt.md.inf.obs", "vss.ivmd.inf.pred"
+  )) {
     iv <- data.frame(start = 0, end = Inf)
     iv[[param]] <- TRUE
     err <-

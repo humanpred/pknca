@@ -183,12 +183,15 @@ test_that("the multiple-dose family is the closure of the declared seeds", {
     sort(c(
       "ctrough", "ctrough.dn", "ptr", "deg.fluc", "swing",
       "aucabove.trough.all",
-      "mrt.md.inf.obs", "mrt.md.inf.pred", "vss.md.inf.obs", "vss.md.inf.pred",
-      "mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred", "vss.ivmd.inf.obs", "vss.ivmd.inf.pred",
       # The ratios and metabolite ratios of two of them
       "ratio.ctrough", "ratio.aucabove.trough.all", "mr.ctrough", "mr.aucabove.trough.all"
     ))
   )
+  md_steady_state <- c(
+    "mrt.md.inf.obs", "mrt.md.inf.pred", "vss.md.inf.obs", "vss.md.inf.pred",
+    "mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred", "vss.ivmd.inf.obs", "vss.ivmd.inf.pred"
+  )
+  expect_true(all(tbl$dosing[match(md_steady_state, tbl$parameter)] == "steady_state"))
   # None of them is offered for a first dose, at any tier
   for (route in pknca_routes()) {
     offered <- pknca_interval_table(0, 24, dosing = "first_dose", route = route, tier = "all")

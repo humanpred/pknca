@@ -894,7 +894,7 @@ test_that("a parameter built on the other clast_type is not given beside its twi
       expect_equal("aucpext.inf.pred" %in% params_pred, dosing == "single", info = info)
       expect_equal(
         c("mrt.md.inf.pred", "vss.md.inf.pred") %in% params_pred,
-        rep(dosing %in% c("multiple", "steady_state"), 2),
+        rep(dosing == "steady_state", 2),
         info = info
       )
     }
@@ -952,10 +952,13 @@ test_that("only repeated-dose parameters not built on an interval AUC are exempt
     expect_false("single" %in% classification$dosing[[p]], info = p)
     expect_false(p %in% on_interval_auc, info = p)
   }
-  # The multiple-dose MRT and Vss are built on the single-dose AUCs by
-  # definition; the interval clearances are not exempt
-  expect_true(all(c("mrt.md.inf.obs", "vss.md.inf.obs", "mrt.ivmd.inf.pred", "deg.fluc") %in% exempt))
-  expect_false(any(c("cl.int.inf.obs", "cl.ivint.last", "vz.int.all", "vss.int.inf.obs") %in% exempt))
+  # Multiple-dose MRT and Vss are built on the interval AUCs, so they are not
+  # exempt; deg.fluc is still built on cav.last
+  expect_true("deg.fluc" %in% exempt)
+  expect_false(any(c(
+    "mrt.md.inf.obs", "vss.md.inf.obs", "mrt.ivmd.inf.pred",
+    "cl.int.inf.obs", "cl.ivint.last", "vz.int.all", "vss.int.inf.obs"
+  ) %in% exempt))
   expect_error(
     repeated_dose_on_single_dose_aucs(c("cmax", "not_a_parameter")),
     regexp = "not_a_parameter",
@@ -1134,4 +1137,26 @@ test_that("IV bolus c0 is back-extrapolated rather than imputed at steady state 
   c0_single <- res_single[res_single$PPTESTCD == "c0", ]
   expect_equal(c0_single$PPORRES, expected_c0)
   expect_true(is.na(c0_single$impute))
+})
+
+test_that("steady-state interval table selects multiple-dose MRT and Vss on the interval AUC basis", {
+  ss_obs_last <- params_of_all(
+    pknca_interval_table(0, 24, dosing = "steady_state", tier = "all", auc_type = "last", clast_type = "obs")
+  )
+  ss_obs_all <- params_of_all(
+    pknca_interval_table(0, 24, dosing = "steady_state", tier = "all", auc_type = "all", clast_type = "obs")
+  )
+  ss_pred_all <- params_of_all(
+    pknca_interval_table(0, 24, dosing = "steady_state", tier = "all", auc_type = "all", clast_type = "pred")
+  )
+  expect_true(all(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% ss_obs_last))
+  expect_true(all(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% ss_obs_all))
+  expect_false(any(c("mrt.md.inf.pred", "vss.md.inf.pred") %in% ss_obs_all))
+  expect_true(all(c("mrt.md.inf.pred", "vss.md.inf.pred") %in% ss_pred_all))
+  expect_false(any(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% ss_pred_all))
+  # Not offered for non-steady-state multiple dosing
+  mult_obs <- params_of_all(
+    pknca_interval_table(0, 24, dosing = "multiple", tier = "all")
+  )
+  expect_false(any(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% mult_obs))
 })

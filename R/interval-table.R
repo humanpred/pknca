@@ -69,12 +69,12 @@ pknca_interval_auc_roots <- function() {
   grep("^au(m)?c(iv)?int\\.", pknca_auc_roots(), value = TRUE)
 }
 
-# The repeated-dose parameters built on the single-dose AUCs:  the mean
-# residence time and volume at steady state after repeated dosing combine the
-# extrapolation to infinity with the area over the interval by their
-# definition, so the AUC basis of an interval does not decide between them.  A
-# repeated-dose parameter built on an interval AUC (the interval clearances and
-# what is calculated from them) is not one of them.
+# The repeated-dose parameters not built on an interval AUC (such as
+# `deg.fluc`, which is built on `cav.last`, and parameters calculated from no
+# AUC such as `ctrough` and `swing`):  the AUC basis of an interval does not
+# decide between them.  A repeated-dose parameter built on an interval AUC (the
+# interval clearances, the multiple-dose MRT and Vss, and what is calculated
+# from them) is not one of them.
 repeated_dose_on_single_dose_aucs <- function(params) {
   classification <- parameter_classification()
   unknown <- setdiff(params, names(classification$dosing))

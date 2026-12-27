@@ -56,10 +56,27 @@ test_that("the interval clearances are judged, though they apply only at steady 
     fixed = TRUE
   )
   expect_true(
-    all(c("cl.int.last", "cl.int.inf.obs", "cl.ivint.last", "vz.int.all", "vss.int.inf.obs") %in%
-          interval_consistent_sets()$judged)
+    all(c(
+      "cl.int.last", "cl.int.inf.obs", "cl.ivint.last", "vz.int.all", "vss.int.inf.obs",
+      "mrt.md.inf.obs", "vss.md.inf.obs", "mrt.ivmd.inf.obs", "vss.ivmd.inf.obs"
+    ) %in% interval_consistent_sets()$judged)
   )
-  expect_false(any(c("mrt.md.inf.obs", "vss.md.inf.obs") %in% interval_consistent_sets()$judged))
+  # Multiple-dose MRT and Vss are judged on their Clast basis and finite end
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = 24, mrt.md.inf.obs = TRUE, cl.int.inf.pred = TRUE)),
+    "cl.int.inf.pred with mrt.md.inf.obs (AUCinf,obs mixed with AUCinf,pred)",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = 24, mrt.md.inf.obs = TRUE, mrt.md.inf.pred = TRUE)),
+    "mrt.md.inf.obs with mrt.md.inf.pred (AUCinf,obs mixed with AUCinf,pred)",
+    fixed = TRUE
+  )
+  expect_match(
+    inconsistency_message(data.frame(start = 0, end = Inf, mrt.md.inf.obs = TRUE)),
+    "mrt.md.inf.obs (a parameter that needs a finite interval end) (1 interval)",
+    fixed = TRUE
+  )
 })
 
 test_that("parameters from AUCinf,obs and AUCinf,pred warn", {
@@ -318,10 +335,13 @@ test_that("PKNCAdata() and pk.nca() each warn once for the whole specification",
 
 test_that("the consistent sets follow the registry", {
   sets <- interval_consistent_sets()
-  expect_true(all(c("auclast", "cl.inf.obs", "cav.last", "f.inf.obs", "aucpext.inf.obs") %in% sets$judged))
-  # A parameter calculated from no AUC, and one that applies only to repeated
-  # dosing, is not judged
-  expect_false(any(c("cmax", "ctrough", "sparse_auclast", "deg.fluc", "mrt.md.inf.obs") %in% sets$judged))
+  expect_true(all(c(
+    "auclast", "cl.inf.obs", "cav.last", "f.inf.obs", "aucpext.inf.obs",
+    "mrt.md.inf.obs", "vss.md.inf.obs"
+  ) %in% sets$judged))
+  # A parameter calculated from no AUC, or a repeated-dose parameter not built
+  # on an interval AUC, is not judged
+  expect_false(any(c("cmax", "ctrough", "sparse_auclast", "deg.fluc") %in% sets$judged))
   expect_true(all(c("cav.last", "ctrough", "deg.fluc") %in% sets$finite_only))
   # A new registration drops the cache, and the next call includes the new
   # parameter wherever its dependencies go
