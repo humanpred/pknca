@@ -20,9 +20,10 @@ test_that("PKNCAresults generation", {
     c("result", "data", "columns"),
     info="Make sure that the result has the expected names (and only the expected names) in it."
   )
-  expect_true(
-    checkProvenance(o_result),
-    info="Provenance exists and can be confirmed on results"
+  expect_s3_class(attr(o_result, "provenance", exact = TRUE), "provenance")
+  expect_named(
+    attr(o_result, "provenance", exact = TRUE),
+    c("sessionInfo", "datetime", "sysInfo")
   )
 
   # Test each of the pieces for o_result for accuracy

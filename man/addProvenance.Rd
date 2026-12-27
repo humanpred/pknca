@@ -2,23 +2,22 @@
 % Please edit documentation in R/provenance.R
 \name{addProvenance}
 \alias{addProvenance}
-\title{Add a hash and associated information to enable checking object provenance.}
+\title{Record session information as object provenance}
 \usage{
 addProvenance(object, replace = FALSE)
 }
 \arguments{
-\item{object}{The object to add provenance}
+\item{object}{The object to add provenance to}
 
 \item{replace}{Replace provenance if the object already has a provenance
 attribute.  (If the object already has provenance and \code{replace} is \code{FALSE},
 then an error will be raised.)}
 }
 \value{
-The object with provenance as an added item
+\code{object} with a \code{"provenance"} attribute added
 }
 \description{
-Add a hash and associated information to enable checking object provenance.
-}
-\seealso{
-\code{\link[=checkProvenance]{checkProvenance()}}
+Adds a \code{"provenance"} attribute (class \code{"provenance"}) containing
+\code{sessionInfo}, \code{datetime}, and \code{sysInfo} from the session that created the
+object.
 }
