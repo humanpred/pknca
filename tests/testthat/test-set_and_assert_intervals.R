@@ -306,6 +306,11 @@ test_that("assert_intervals allows the column that the impute setting names", {
   )
   o_data$impute <- "start_conc0"
   expect_error(
+    assert_intervals(data.frame(start = 0, end = 2, cmax = TRUE, impute = 1), o_data),
+    class = "pknca_error_interval_impute_not_character",
+    regexp = "'impute'"
+  )
+  expect_error(
     assert_intervals(intervals, o_data),
     class = "pknca_error_invalid_interval_columns",
     regexp = "my_impute"

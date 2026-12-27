@@ -102,19 +102,37 @@ calculation.
 
 ## How to select imputation methods to use
 
-The selection of imputation methods uses a string of text with commas or spaces
-(or both) separating the imputation methods to use.  No imputation will be
-performed if the imputation method is requested as `NA` or `""`.
+Imputation methods are specified as a string of method names separated by commas
+or spaces (or both).  For each interval row, PKNCA resolves the imputation
+method in this order (see `get_impute_method()`):
 
-* To select no imputation (the default), indicate the imputation by `NA` or
-  `""`.
-* To set imputation on the full dataset, use the `impute` argument to
-  `PKNCAdata()` to specify the methods to use.
-* To set imputation by interval, use the `impute` argument to `PKNCAdata()` to
-  specify the column in the intervals dataset to use for imputation.
-* You cannot specify imputation for both the full dataset and by interval at the
-  same time.  And, if a column name in the dataset matches the `impute` argument
-  to `PKNCAdata()`, that will be used.
+1. **The intervals column:** if the `impute` argument to `PKNCAdata()` matches
+   the name of a column in `intervals` (any column name works, not only
+   `"impute"`), PKNCA reads that column; otherwise, if `intervals` has a column
+   named `"impute"`, PKNCA reads that column.  When the row's value in that
+   column is neither `NA` nor `""`, that value is used.
+2. **The `impute` argument to `PKNCAdata()`:** if the intervals table has no
+   imputation column, or if the row's value in the `"impute"` column is `NA` or
+   `""`, PKNCA falls back to the `impute` argument when it is a method string
+   (not a column name in `intervals`, and neither `NA` nor `""`).
+3. **No imputation:** if both the column (if present) and the argument are `NA`
+   or `""` (or `NULL`), no imputation is performed for that row.
+
+Both sources can be combined:  an `impute` column in `intervals` overrides the
+`impute` argument for rows where the column is set, and rows with `NA` or `""`
+in the column fall back to the `impute` argument.
+
+When `intervals` is omitted from `PKNCAdata()` and generated automatically by
+the interval builder (`pknca_interval_table()`):
+
+* Leaving `impute` as its default (`NA`), `NULL`, or `""` writes the builder's
+  context-specific default imputation into the generated `impute` column (for
+  example, `"start_predose_conc0"` for a single dose).
+* Passing a method string to `PKNCAdata(impute = ...)` leaves the generated
+  intervals without a column default so that the argument applies to every
+  generated interval.
+* To run without imputation, supply `intervals` without an `impute` column (or
+  with `NA` / `""` in it) and leave `impute` as `NA`, `NULL`, or `""`.
 
 Imputation method functions are named `PKNCA_impute_method_[method name]`.  For
 example, the method to impute a concentration of 0 at time 0 is named
@@ -158,8 +176,9 @@ summary(nca_obj)
 
 ## Imputation by calculation interval
 
-If an imputation applies to specific intervals, the column in the interval
-data.frame can be provided in the `impute` argument to `PKNCAdata()`:
+If an imputation applies to specific intervals, add an `impute` column to the
+intervals `data.frame` (or name another column in the `impute` argument to
+`PKNCAdata()`):
 
 ```{r impute-by-interval}
 library(PKNCA)
@@ -179,8 +198,9 @@ d_intervals <-
 
 data_obj <- PKNCAdata(conc_obj, dose_obj, intervals = d_intervals, impute = "impute")
 nca_obj <- pk.nca(data_obj)
-# PKNCA does not impute time 0 by default, so AUClast in the 0-24 interval is
-# not calculated
+# With manual intervals and NA in the first row (and no fallback method
+# string), time 0 is not imputed, so AUClast in the 0-24 interval is not
+# calculated
 summary(nca_obj)
 ```
 

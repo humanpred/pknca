@@ -1,50 +1,68 @@
 #' Get the imputation methods for the intervals
 #'
 #' `get_impute_method()` is the rule [pk.nca()] uses to find the imputation
-#' methods for each interval, from the `impute` argument of [PKNCAdata()] and
-#' the intervals.  It reads `impute` one of three ways, in this order:
+#' methods for each interval, from the `intervals` data.frame and the `impute`
+#' argument of [PKNCAdata()].  For each row of `intervals`, it resolves the
+#' imputation in this order:
 #'
-#' 1. If `impute` is the name of a column in `intervals`, the methods are that
-#'    column's values, one per interval.  The name may be any column name, not
-#'    only `"impute"`.
-#' 2. Otherwise, if `impute` is `NA` and `intervals` has a column named
-#'    `"impute"`, the methods are that column's values, one per interval.
-#' 3. Otherwise `impute` is itself the method (or comma- or space-separated
-#'    methods) for every interval, and the result is `impute` as a single
-#'    value.  An `NA` that finds no `"impute"` column therefore gives a single
-#'    `NA_character_`, meaning no imputation.
+#' 1. Read the intervals imputation column (see [get_impute_column()]):  the
+#'    column named by `impute` when `impute` is non-empty and matches a column
+#'    name in `intervals`, otherwise the `"impute"` column if `intervals` has
+#'    one.  When that column's value for the row is neither `NA` nor `""`, use
+#'    it.
+#' 2. Otherwise, when `impute` is a method string (not a column name in
+#'    `intervals`, and neither `NA` nor `""`), fall back to `impute`.
+#' 3. Otherwise (both the column, if present, and the argument are `NA` or
+#'    `""`), no imputation (`NA_character_`).
 #'
 #' `get_impute_method()` only reads the specification.  It does not check that
 #' the methods exist; [assert_impute_method()] does.  [get_impute_column()]
-#' gives the name of the column the methods are read from, which tells a column
-#' from a method string even for an intervals table with one row.
+#' gives the name of the column (if any) read in step 1.
 #'
 #' @param intervals the data.frame of intervals
 #' @param impute the imputation definition -- either the name of a column in
-#'   `intervals` (character scalar), `NA` to look for a generic `"impute"`
-#'   column, or the imputation method string.  Must be an atomic scalar; a list
-#'   (even of length 1) is rejected.
-#' @returns A character vector of imputation specifications:  one per row of
-#'   `intervals` when read from a column, and of length one otherwise (the
-#'   method string, or `NA_character_` for no imputation).  A column that is
-#'   not character is an error, except that a column of only `NA` (which is
-#'   logical when made with `NA`) is read as no imputation.
+#'   `intervals` (character scalar), a fallback imputation method string
+#'   (comma- or space-separated method names), or `NA` / `""` to fall back to
+#'   the `"impute"` column (or no imputation if absent).  Must be an atomic
+#'   scalar; a list (even of length 1) is rejected.
+#' @returns A character vector of imputation specifications with one element
+#'   per row of `intervals` (`NA_character_` for rows with no imputation).  A
+#'   column that is not character is an error, except that a column of only
+#'   `NA` (which is logical when made with `NA`) is treated as empty and falls
+#'   back to `impute` or `NA_character_`.
 #' @examples
-#' intervals <- data.frame(start = 0, end = 24, impute = "start_conc0")
-#' # The column named by `impute`
-#' get_impute_method(intervals, impute = "impute")
-#' # NA finds the column named "impute"
-#' get_impute_method(intervals, impute = NA)
-#' # NA without an "impute" column means no imputation
-#' get_impute_method(intervals[, c("start", "end")], impute = NA)
-#' # Anything else is the method for every interval
+#' intervals <- data.frame(
+#'   start = c(0, 24, 48),
+#'   end = c(24, 48, 72),
+#'   impute = c("start_conc0", NA, "")
+#' )
+#' # Column values win; NA and "" rows fall back to the method argument
 #' get_impute_method(intervals, impute = "start_predose")
+#' # NA or "" argument uses the "impute" column (empty rows get no imputation)
+#' get_impute_method(intervals, impute = NA)
+#' get_impute_method(intervals, impute = "")
+#' # Naming a column selects that column with no method fallback
+#' intervals$my_impute <- c("start_cmin", NA, "")
+#' get_impute_method(intervals, impute = "my_impute")
+#' # Without an "impute" column, the method applies to every row (or NA)
+#' get_impute_method(intervals[, c("start", "end")], impute = "start_predose")
+#' get_impute_method(intervals[, c("start", "end")], impute = NA)
 #' @family Imputation
 #' @export
 get_impute_method <- function(intervals, impute) {
   impute_col <- get_impute_column(intervals = intervals, impute = impute)
+  impute_is_col_name <-
+    !is.null(impute_col) &&
+    !is_impute_empty(impute) &&
+    identical(as.character(impute), impute_col)
+  arg_method <-
+    if (impute_is_col_name || is_impute_empty(impute)) {
+      NA_character_
+    } else {
+      as.character(impute)
+    }
   if (is.null(impute_col)) {
-    impute_funs <- as.character(impute)
+    impute_funs <- rep(arg_method, nrow(intervals))
   } else {
     impute_funs <- intervals[[impute_col]]
     if (!is_impute_column_valid(impute_funs)) {
@@ -57,9 +75,19 @@ get_impute_method <- function(intervals, impute) {
       )
     }
     impute_funs <- as.character(impute_funs)
+    impute_funs[is_impute_empty(impute_funs)] <- arg_method
   }
   checkmate::assert_character(impute_funs)
   impute_funs
+}
+
+# Whether an imputation value is empty (NULL, NA, or ""), meaning fall back to
+# the other source (or no imputation when both fall through).
+is_impute_empty <- function(x) {
+  if (is.null(x)) {
+    return(TRUE)
+  }
+  is.na(x) | (as.character(x) == "")
 }
 
 # A logical column of all NA (the column that adding impute = NA makes) is
@@ -75,24 +103,26 @@ is_impute_column_valid <- function(x) {
 
 #' Get the name of the intervals column that the imputation methods come from
 #'
-#' `get_impute_column()` applies the first two of the three readings of
-#' `impute` described in [get_impute_method()] and says which column
-#' [get_impute_method()] reads the methods from.  It does not read the column,
-#' so it does not check that the column is character.
+#' `get_impute_column()` identifies the column of `intervals` (if any) that
+#' [get_impute_method()] reads first for each row.  It does not read the
+#' column, so it does not check that the column is character.
 #'
 #' @inheritParams get_impute_method
-#' @returns The name of the column of `intervals` that the methods come from
-#'   (character scalar):  `impute` when it names a column of `intervals`, or
-#'   `"impute"` when `impute` is `NA` and `intervals` has a column named
-#'   `"impute"`.  `NULL` when `impute` is itself the method string, or is `NA`
-#'   and there is no `"impute"` column, so there is no column.
+#' @returns The name of the column of `intervals` read first (character
+#'   scalar):  `impute` when it is non-empty and names a column of `intervals`,
+#'   or `"impute"` when `intervals` has a column named `"impute"`.  `NULL` when
+#'   neither holds.
 #' @examples
-#' intervals <- data.frame(start = 0, end = 24, impute = "start_conc0", my_impute = "start_cmin")
+#' intervals <- data.frame(
+#'   start = 0, end = 24,
+#'   impute = "start_conc0", my_impute = "start_cmin"
+#' )
 #' get_impute_column(intervals, impute = "my_impute")
 #' get_impute_column(intervals, impute = NA)
-#' # A method string is not a column
+#' # Even with a method string, an existing "impute" column is read first
 #' get_impute_column(intervals, impute = "start_predose")
-#' # NA without an "impute" column is not a column either
+#' # Without an "impute" column, a method string or NA reads no column
+#' get_impute_column(intervals[, c("start", "end")], impute = "start_predose")
 #' get_impute_column(intervals[, c("start", "end")], impute = NA)
 #' @family Imputation
 #' @export
@@ -101,9 +131,9 @@ get_impute_column <- function(intervals, impute) {
   # in get_impute_method()
   checkmate::assert_scalar(impute, na.ok = TRUE)
   checkmate::assert_data_frame(intervals)
-  if (impute %in% names(intervals)) {
-    impute
-  } else if (is.na(impute) && "impute" %in% names(intervals)) {
+  if (!is_impute_empty(impute) && (impute %in% names(intervals))) {
+    as.character(impute)
+  } else if ("impute" %in% names(intervals)) {
     "impute"
   } else {
     NULL
@@ -522,15 +552,15 @@ PKNCA_impute_fun_list <- function(x) {
 #' Check an imputation specification
 #'
 #' The specification is resolved the way [PKNCAdata()] and [pk.nca()] resolve
-#' it:  the name of a column in `intervals`, `NA` to use the `"impute"` column
-#' of `intervals` when there is one, or otherwise a string of imputation
-#' methods.  Every method named must exist.
+#' it (see [get_impute_method()]):  per interval row, from the imputation
+#' column in `intervals` when non-empty (`NA` and `""` fall back), then from a
+#' method-string `impute` argument.  Every method named must exist.
 #'
 #' @param impute The imputation specification (a character scalar or `NA`)
-#' @param intervals The intervals data.frame (if the specification may name one
-#'   of its columns)
-#' @returns The resolved imputation strings (one per interval when read from a
-#'   column), invisibly, or an error
+#' @param intervals The intervals data.frame (if the specification may name or
+#'   fall back from one of its columns)
+#' @returns The resolved imputation strings (one per row of `intervals`, or a
+#'   scalar when `intervals` is omitted), invisibly, or an error
 #' @seealso [PKNCA_impute_fun_list()], [PKNCA_impute_method]
 #' @examples
 #' assert_impute_method("start_predose,start_conc0")
@@ -542,8 +572,17 @@ PKNCA_impute_fun_list <- function(x) {
 #' @family Imputation
 #' @export
 assert_impute_method <- function(impute, intervals = data.frame()) {
+  empty_default <-
+    is.data.frame(intervals) && nrow(intervals) == 0 && ncol(intervals) == 0
+  if (missing(intervals) || empty_default) {
+    intervals <- data.frame(row.names = 1L)
+  }
   ret <- get_impute_method(intervals = intervals, impute = impute)
-  PKNCA_impute_fun_list(ret)
+  # A method string is checked even when every interval has its own method, so
+  # that a misspelled one is not accepted unused
+  impute_is_method <-
+    !is_impute_empty(impute) && !(impute %in% names(intervals))
+  PKNCA_impute_fun_list(c(ret, if (impute_is_method) as.character(impute)))
   invisible(ret)
 }
 
