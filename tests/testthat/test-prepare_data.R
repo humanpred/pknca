@@ -415,7 +415,7 @@ test_that("full_join_PKNCAconc_PKNCAdose() keys sparse bootstrap joins on origin
   d_dose_other <- data.frame(other_id = 1:6, dose = 100, time = 0)
   expect_error(
     full_join_PKNCAconc_PKNCAdose(o_boot, PKNCAdose(d_dose_other, dose ~ time | other_id)),
-    class = "pknca_error_join_keys_not_unique"
+    class = "dplyr_error_join_relationship_many_to_one"
   )
 
   # All dose rows excluded: preserves replicate rows with NULL dose data
