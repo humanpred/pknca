@@ -114,16 +114,20 @@ time is too (see the "Date-time input" section of <code><a href="PKNCAconc.html"
 column name from the <code>data</code> (checked first) or a character string of either
 <code>"extravascular"</code> or <code>"intravascular"</code> (checked second).  If given as a
 column name, then every value of the column must be either
-<code>"extravascular"</code> or <code>"intravascular"</code>.</p></dd>
+<code>"extravascular"</code> or <code>"intravascular"</code>.  If omitted, an existing <code>route</code>
+column in <code>data</code> is used (with a message) and validated; otherwise
+<code>"extravascular"</code> is assumed.  A value given here replaces an existing
+<code>route</code> column.</p></dd>
 
 
 <dt id="arg-rate-duration">rate, duration<a class="anchor" aria-label="anchor" href="#arg-rate-duration"></a></dt>
 <dd><p>(optional) for <code>"intravascular"</code> dosing, the rate or
 duration of dosing.  If given as a character string, it is the name of a
 column from the <code>data</code>, and if given as a number, it is the value for all
-doses.  Only one may be given, and if neither is given, then the dose is
-assumed to be a bolus (<code>duration=0</code>).  If <code>rate</code> is given, then the dose
-amount must be given (the left hand side of the <code>formula</code>;
+doses.  Only one may be given; if neither is given, an existing <code>duration</code>
+column in <code>data</code> is used (with a message) and validated, or otherwise the
+dose is assumed to be a bolus (<code>duration = 0</code>).  If <code>rate</code> is given, then
+the dose amount must be given (the left hand side of the <code>formula</code>;
 <code>pknca_error_rate_without_dose</code> otherwise), and the duration of each dose
 is its amount divided by its rate.  A missing dose amount or rate, or a
 rate of zero, gives no valid duration (<code>pknca_error_dose_invalid_duration</code>).

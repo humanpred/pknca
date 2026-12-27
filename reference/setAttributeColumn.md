@@ -31,7 +31,8 @@ setAttributeColumn(
 - col_or_value:
 
   If this exists as a column in the data, it is used as the `col_name`.
-  If not, this becomes the `default_value`.
+  If not, it is written to the column named `attr_name` (replacing any
+  existing column of that name).
 
 - col_name:
 
