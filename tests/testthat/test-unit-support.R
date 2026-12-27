@@ -2499,17 +2499,18 @@ test_that("pknca_error_units_nonuniform_groups names user unit columns, not role
 test_that("pknca_unit_conversion() validates explicit keys and preserves row count", {
   results <- data.frame(PPORRES = c(1, 2), PPTESTCD = c("cmax", "tmax"))
 
-  # Duplicate keys in units table raise typed join error
+  # Duplicate keys in units table raise dplyr relationship error
   dup_units <- data.frame(
     PPTESTCD = c("cmax", "cmax", "tmax"),
     PPORRESU = c("ng/mL", "ug/mL", "hr")
   )
   expect_error(
     pknca_unit_conversion(results, units = dup_units),
-    class = "pknca_error_join_keys_not_unique"
+    class = "dplyr_error_join_relationship_many_to_one",
+    regexp = "Row 1 of `x` matches multiple rows in `y`"
   )
 
-  # Missing group key in results raises typed join error
+  # Missing group key in results raises dplyr missing-column error
   grouped_units <- data.frame(
     analyte = c("A", "B"),
     PPTESTCD = c("cmax", "cmax"),
@@ -2517,7 +2518,7 @@ test_that("pknca_unit_conversion() validates explicit keys and preserves row cou
   )
   expect_error(
     pknca_unit_conversion(results, units = grouped_units),
-    class = "pknca_error_join_keys_missing"
+    regexp = "must be present"
   )
 
   # Zero-row results preserve 0 rows with PPORRESU added
