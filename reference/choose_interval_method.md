@@ -6,7 +6,7 @@ concentration interval
 ## Usage
 
 ``` r
-choose_interval_method(conc, time, tlast, method, auc.type, options)
+choose_interval_method(conc, time, tlast, method, auc.type, options, tmax)
 ```
 
 ## Arguments
@@ -38,6 +38,11 @@ choose_interval_method(conc, time, tlast, method, auc.type, options)
 
   List of changes to the default PKNCA options (see
   [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md))
+
+- tmax:
+
+  For `method = "lin-log"`, the time of the maximum concentration
+  (calculated from `conc` and `time`, if not provided)
 
 ## Value
 
