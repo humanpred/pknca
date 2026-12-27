@@ -19,7 +19,8 @@ method 2}
 }
 \value{
 The bioavailability.  A result of length one that is \code{NA} because of missing or unusable data
-has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.
+has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.  An
+empty input gives an empty result.
 }
 \description{
 Calculate the absolute (or relative) bioavailability

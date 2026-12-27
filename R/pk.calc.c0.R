@@ -4,7 +4,9 @@
 #' @inheritParams clean.conc.blq
 #' @param time.dose The time when dosing occurred
 #' @param method The order of methods to test (see details)
-#' @returns The estimated concentration at time 0.
+#' @returns The estimated concentration at time 0.  With more than one
+#'   `time.dose` (more than one dose in the interval), `NA` with the reason in
+#'   its "exclude" attribute:  define one interval per dose.
 #'
 #' @family NCA parameters for concentrations during the intervals
 #' @details Methods available for interpolation are below, and each
@@ -30,7 +32,20 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
   if (check) {
     assert_conc_time(conc = conc, time = time)
   }
-  checkmate::assert_number(time.dose, na.ok = TRUE, finite = FALSE)
+  if (length(time.dose) > 1L) {
+    abort_check(
+      checkmate::check_numeric(time.dose),
+      .var.name = "time.dose",
+      class = "pknca_error_time_dose_invalid"
+    )
+    match.arg(method, several.ok = TRUE)
+    return(na_multiple_doses())
+  }
+  abort_check(
+    checkmate::check_number(time.dose, na.ok = TRUE, finite = FALSE),
+    .var.name = "time.dose",
+    class = "pknca_error_time_dose_invalid"
+  )
   if (is.na(time.dose)) {
     rlang::warn("time.dose is NA", class = "pknca_warning_timedose_na")
     return(structure(NA_real_, exclude = "dose time is missing"))
