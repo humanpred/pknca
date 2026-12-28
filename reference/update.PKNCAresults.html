@@ -107,6 +107,9 @@ secondary parameter (see <code><a href="../articles/v09-secondary-parameters.htm
 it reads results from another group:  a change to either group changes it.</p>
 <p>This function is typically used with Shiny apps which may repeat analyses
 with small changes (e.g. point exclusion).</p>
+<p>The rows that <code><a href="normalize.html">normalize()</a></code> added are not recalculated:  <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code> drops
+them with a warning (class <code>pknca_warning_update_normalized_dropped</code>); call
+<code><a href="normalize.html">normalize()</a></code> or <code><a href="normalize_by_col.html">normalize_by_col()</a></code> again on the updated results.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

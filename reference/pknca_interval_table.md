@@ -105,7 +105,8 @@ pknca_interval_table(
 
   The imputation to use, as for
   [`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md).
-  The default of `NULL` chooses one from the context; `NA` uses none.
+  The default of `NULL` chooses one from the context; `NA` or `""` uses
+  none.
 
 - preset:
 
@@ -119,21 +120,25 @@ pknca_interval_table(
   predicted (`"pred"`) last concentration? With `"pred"`, each parameter
   extrapolated from the observed last concentration is replaced by its
   twin from the predicted one (`aucinf.pred` for `aucinf.obs`,
-  `cl.inf.pred` for `cl.inf.obs`), in either tier.
+  `cl.inf.pred` for `cl.inf.obs`, and their `iv` counterparts for
+  `route = "iv_bolus"`), in either tier.
 
 - auc_type:
 
   Which AUC over the observations to build the interval on: the AUC to
   the last measurable concentration (`"last"`, the default) or AUCall
-  (`"all"`). With `tier = "common"`, a single dose gets `auclast` for
-  `"last"` and `aucall` for `"all"`; a first, multiple, or steady-state
-  dose gets only the extrapolated interval AUC (`aucint.inf.obs`, or
-  `aucint.inf.pred` with `clast_type = "pred"`) for `"last"`, and adds
-  `aucint.all` beside it for `"all"`. With `tier = "all"`, `"last"`
-  gives `auclast` (single dose) or `aucint.last` (repeated dose) and
-  what follows from it, and `"all"` gives `aucall` or `aucint.all` and
-  what follows from it instead. Has no effect for interval collections
-  (`sample_type = "interval"`).
+  (`"all"`). With `tier = "common"`, a single dose gets `auclast`
+  (`aucivlast` for `route = "iv_bolus"`) for `"last"` and `aucall`
+  (`aucivall` for `"iv_bolus"`) for `"all"`; a first, multiple, or
+  steady-state dose gets only the extrapolated interval AUC
+  (`aucint.inf.obs`, or `aucivint.inf.obs` for `"iv_bolus"`, and the
+  `.pred` twin with `clast_type = "pred"`) for `"last"`, and adds
+  `aucint.all` (`aucivint.all` for `"iv_bolus"`) beside it for `"all"`.
+  With `tier = "all"`, `"last"` gives `auclast` (`aucivlast`) for a
+  single dose or `aucint.last` (`aucivint.last`) for a repeated dose and
+  what follows from it, and `"all"` gives `aucall` (`aucivall`) or
+  `aucint.all` (`aucivint.all`) and what follows from it instead. Has no
+  effect for interval collections (`sample_type = "interval"`).
 
 - ...:
 
@@ -154,11 +159,15 @@ The interval is assumed to start at a dose, which is what makes an
 imputation at the start meaningful. Pass `impute = NA` for an interval
 that starts partway through a profile.
 
-Which AUC the interval is built on follows from `dosing`: a single dose
-uses AUClast and the extrapolation to infinity, and a first, multiple,
-or steady-state dose uses the AUCint family, which interpolates at both
-interval boundaries. The clearance, volume, and mean residence time that
-follow from that AUC are chosen to match.
+Which AUC the interval is built on follows from `dosing` and `route`: a
+single dose uses AUClast and the extrapolation to infinity, and a first,
+multiple, or steady-state dose uses the AUCint family, which
+interpolates at both interval boundaries. An IV bolus
+(`route = "iv_bolus"`) uses the C0-back-extrapolated family
+(`aucivlast`, `aucivinf.obs`, `aucivint.*`, `cl.iv.*`, `cl.ivint.*`,
+`aucivpext.*`, `aucivpbext.*`), while infusions and extravascular routes
+use the plain family. The clearance, volume, and mean residence time
+that follow from that AUC are chosen to match.
 
 An interval that ends at infinity gets no parameter that needs a finite
 end: no average concentration (which would be zero) or anything
@@ -262,72 +271,72 @@ pknca_interval_table(0, 24, dosing = "single", route = "extravascular")
 #> 1              FALSE               FALSE              FALSE             FALSE
 #>   aumcivinf.obs aumcivinf.obs_se aumcivinf.obs_df aumcivinf.pred
 #> 1         FALSE            FALSE            FALSE          FALSE
-#>   thalf.eff.iv.all aucpext.inf.obs aucpext.inf.pred kel.iv.all kel.sparse.last
-#> 1            FALSE            TRUE            FALSE      FALSE           FALSE
-#>   cl.inf.obs cl.inf.pred cl.int.inf.obs cl.int.inf.pred cl.iv.inf.obs
-#> 1       TRUE       FALSE          FALSE           FALSE         FALSE
-#>   cl.iv.inf.pred cl.ivint.inf.pred cl.ivint.inf.obs f.inf.obs f.inf.pred
-#> 1          FALSE             FALSE            FALSE     FALSE      FALSE
-#>   f.int.inf.obs f.int.inf.pred mrt.inf.obs mrt.inf.pred mrt.int.inf.obs
-#> 1         FALSE          FALSE       FALSE        FALSE           FALSE
-#>   mrt.int.inf.pred mrt.iv.inf.obs mrt.iv.inf.pred mrt.ivint.inf.pred
-#> 1            FALSE          FALSE           FALSE              FALSE
-#>   mrt.ivint.inf.obs mrt.md.inf.obs mrt.md.inf.pred mrt.ivmd.inf.obs
-#> 1             FALSE          FALSE           FALSE            FALSE
-#>   mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred vz.int.inf.obs vz.int.inf.pred
-#> 1             FALSE      FALSE       FALSE          FALSE           FALSE
-#>   vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred vz.ivint.inf.obs vss.inf.obs
-#> 1         FALSE          FALSE             FALSE            FALSE       FALSE
-#>   vss.inf.pred vss.iv.inf.obs vss.iv.inf.pred vss.md.inf.obs vss.md.inf.pred
-#> 1        FALSE          FALSE           FALSE          FALSE           FALSE
-#>   vss.ivmd.inf.obs vss.ivmd.inf.pred vss.int.inf.obs vss.int.inf.pred
-#> 1            FALSE             FALSE           FALSE            FALSE
-#>   vss.ivint.inf.pred vss.ivint.inf.obs cav.int.inf.obs cav.int.inf.pred
-#> 1              FALSE             FALSE           FALSE            FALSE
-#>   cav.ivint.inf.obs cav.ivint.inf.pred ratio.aucinf.obs ratio.aucinf.pred
-#> 1             FALSE              FALSE            FALSE             FALSE
-#>   thalf.eff.inf.obs thalf.eff.inf.pred thalf.eff.int.inf.pred
-#> 1             FALSE              FALSE                  FALSE
-#>   thalf.eff.int.inf.obs thalf.eff.iv.inf.obs thalf.eff.iv.inf.pred
-#> 1                 FALSE                FALSE                 FALSE
-#>   thalf.eff.ivint.inf.pred thalf.eff.ivint.inf.obs kel.inf.obs kel.inf.pred
-#> 1                    FALSE                   FALSE       FALSE        FALSE
-#>   kel.iv.inf.obs kel.iv.inf.pred kel.int.inf.obs kel.int.inf.pred
-#> 1          FALSE           FALSE           FALSE            FALSE
-#>   kel.ivint.inf.pred kel.ivint.inf.obs auclast.dn aucall.dn aucinf.obs.dn
-#> 1              FALSE             FALSE      FALSE     FALSE         FALSE
-#>   aucinf.pred.dn aumclast.dn aumcall.dn aumcinf.obs.dn aumcinf.pred.dn cmax.dn
-#> 1          FALSE       FALSE      FALSE          FALSE           FALSE   FALSE
-#>   cmin.dn clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn ratio.aucall
-#> 1   FALSE        FALSE         FALSE       FALSE      FALSE        FALSE
-#>   ratio.aucivint.last ratio.aucivint.all ratio.c0 ratio.cmin ratio.clast.obs
-#> 1               FALSE              FALSE    FALSE      FALSE           FALSE
-#>   ratio.cav.last ratio.cav.int.last ratio.cav.int.all ratio.cav.all
-#> 1          FALSE              FALSE             FALSE         FALSE
-#>   ratio.cav.ivint.last ratio.cav.ivint.all ratio.ctrough ratio.cstart
-#> 1                FALSE               FALSE         FALSE        FALSE
-#>   ratio.ceoi ratio.aucabove.predose.all ratio.aucabove.trough.all ratio.ae
-#> 1      FALSE                      FALSE                     FALSE    FALSE
-#>   ratio.aucivlast ratio.aucivall ratio.cav.iv.last ratio.cav.iv.all
-#> 1           FALSE          FALSE             FALSE            FALSE
-#>   ratio.aucint.inf.obs ratio.aucint.inf.pred ratio.aucivint.inf.obs
-#> 1                FALSE                 FALSE                  FALSE
-#>   ratio.aucivint.inf.pred ratio.aucivinf.obs ratio.aucivinf.pred
-#> 1                   FALSE              FALSE               FALSE
-#>   ratio.cav.int.inf.obs ratio.cav.int.inf.pred ratio.cav.ivint.inf.obs
-#> 1                 FALSE                  FALSE                   FALSE
-#>   ratio.cav.ivint.inf.pred mr.auclast mr.aucall mr.aucint.last mr.aucint.all
-#> 1                    FALSE      FALSE     FALSE          FALSE         FALSE
-#>   mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax mr.cmin mr.clast.obs
-#> 1            FALSE           FALSE FALSE   FALSE   FALSE        FALSE
-#>   mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all mr.cav.ivint.last
-#> 1       FALSE           FALSE          FALSE      FALSE             FALSE
-#>   mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi mr.aucabove.predose.all
-#> 1            FALSE      FALSE     FALSE   FALSE                   FALSE
-#>   mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall mr.cav.iv.last
-#> 1                  FALSE FALSE        FALSE       FALSE          FALSE
-#>   mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs
-#> 1         FALSE         FALSE          FALSE             FALSE
+#>   thalf.eff.iv.all aucpext.inf.obs aucpext.inf.pred aucivpext.inf.obs
+#> 1            FALSE            TRUE            FALSE             FALSE
+#>   aucivpext.inf.pred kel.iv.all kel.sparse.last cl.inf.obs cl.inf.pred
+#> 1              FALSE      FALSE           FALSE       TRUE       FALSE
+#>   cl.int.inf.obs cl.int.inf.pred cl.iv.inf.obs cl.iv.inf.pred cl.ivint.inf.pred
+#> 1          FALSE           FALSE         FALSE          FALSE             FALSE
+#>   cl.ivint.inf.obs f.inf.obs f.inf.pred f.int.inf.obs f.int.inf.pred
+#> 1            FALSE     FALSE      FALSE         FALSE          FALSE
+#>   mrt.inf.obs mrt.inf.pred mrt.int.inf.obs mrt.int.inf.pred mrt.iv.inf.obs
+#> 1       FALSE        FALSE           FALSE            FALSE          FALSE
+#>   mrt.iv.inf.pred mrt.ivint.inf.pred mrt.ivint.inf.obs mrt.md.inf.obs
+#> 1           FALSE              FALSE             FALSE          FALSE
+#>   mrt.md.inf.pred mrt.ivmd.inf.obs mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred
+#> 1           FALSE            FALSE             FALSE      FALSE       FALSE
+#>   vz.int.inf.obs vz.int.inf.pred vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred
+#> 1          FALSE           FALSE         FALSE          FALSE             FALSE
+#>   vz.ivint.inf.obs vss.inf.obs vss.inf.pred vss.iv.inf.obs vss.iv.inf.pred
+#> 1            FALSE       FALSE        FALSE          FALSE           FALSE
+#>   vss.md.inf.obs vss.md.inf.pred vss.ivmd.inf.obs vss.ivmd.inf.pred
+#> 1          FALSE           FALSE            FALSE             FALSE
+#>   vss.int.inf.obs vss.int.inf.pred vss.ivint.inf.pred vss.ivint.inf.obs
+#> 1           FALSE            FALSE              FALSE             FALSE
+#>   cav.int.inf.obs cav.int.inf.pred cav.ivint.inf.obs cav.ivint.inf.pred
+#> 1           FALSE            FALSE             FALSE              FALSE
+#>   ratio.aucinf.obs ratio.aucinf.pred thalf.eff.inf.obs thalf.eff.inf.pred
+#> 1            FALSE             FALSE             FALSE              FALSE
+#>   thalf.eff.int.inf.pred thalf.eff.int.inf.obs thalf.eff.iv.inf.obs
+#> 1                  FALSE                 FALSE                FALSE
+#>   thalf.eff.iv.inf.pred thalf.eff.ivint.inf.pred thalf.eff.ivint.inf.obs
+#> 1                 FALSE                    FALSE                   FALSE
+#>   kel.inf.obs kel.inf.pred kel.iv.inf.obs kel.iv.inf.pred kel.int.inf.obs
+#> 1       FALSE        FALSE          FALSE           FALSE           FALSE
+#>   kel.int.inf.pred kel.ivint.inf.pred kel.ivint.inf.obs auclast.dn aucall.dn
+#> 1            FALSE              FALSE             FALSE      FALSE     FALSE
+#>   aucinf.obs.dn aucinf.pred.dn aumclast.dn aumcall.dn aumcinf.obs.dn
+#> 1         FALSE          FALSE       FALSE      FALSE          FALSE
+#>   aumcinf.pred.dn cmax.dn cmin.dn clast.obs.dn clast.pred.dn cav.last.dn
+#> 1           FALSE   FALSE   FALSE        FALSE         FALSE       FALSE
+#>   ctrough.dn ratio.aucall ratio.aucivint.last ratio.aucivint.all ratio.c0
+#> 1      FALSE        FALSE               FALSE              FALSE    FALSE
+#>   ratio.cmin ratio.clast.obs ratio.cav.last ratio.cav.int.last
+#> 1      FALSE           FALSE          FALSE              FALSE
+#>   ratio.cav.int.all ratio.cav.all ratio.cav.ivint.last ratio.cav.ivint.all
+#> 1             FALSE         FALSE                FALSE               FALSE
+#>   ratio.ctrough ratio.cstart ratio.ceoi ratio.aucabove.predose.all
+#> 1         FALSE        FALSE      FALSE                      FALSE
+#>   ratio.aucabove.trough.all ratio.ae ratio.aucivlast ratio.aucivall
+#> 1                     FALSE    FALSE           FALSE          FALSE
+#>   ratio.cav.iv.last ratio.cav.iv.all ratio.aucint.inf.obs ratio.aucint.inf.pred
+#> 1             FALSE            FALSE                FALSE                 FALSE
+#>   ratio.aucivint.inf.obs ratio.aucivint.inf.pred ratio.aucivinf.obs
+#> 1                  FALSE                   FALSE              FALSE
+#>   ratio.aucivinf.pred ratio.cav.int.inf.obs ratio.cav.int.inf.pred
+#> 1               FALSE                 FALSE                  FALSE
+#>   ratio.cav.ivint.inf.obs ratio.cav.ivint.inf.pred mr.auclast mr.aucall
+#> 1                   FALSE                    FALSE      FALSE     FALSE
+#>   mr.aucint.last mr.aucint.all mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax
+#> 1          FALSE         FALSE            FALSE           FALSE FALSE   FALSE
+#>   mr.cmin mr.clast.obs mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all
+#> 1   FALSE        FALSE       FALSE           FALSE          FALSE      FALSE
+#>   mr.cav.ivint.last mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi
+#> 1             FALSE            FALSE      FALSE     FALSE   FALSE
+#>   mr.aucabove.predose.all mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall
+#> 1                   FALSE                  FALSE FALSE        FALSE       FALSE
+#>   mr.cav.iv.last mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs
+#> 1          FALSE         FALSE         FALSE          FALSE             FALSE
 #>   mr.aucint.inf.pred mr.aucivint.inf.obs mr.aucivint.inf.pred mr.aucivinf.obs
 #> 1              FALSE               FALSE                FALSE           FALSE
 #>   mr.aucivinf.pred mr.cav.int.inf.obs mr.cav.int.inf.pred mr.cav.ivint.inf.obs
@@ -427,20 +436,22 @@ pknca_interval_table(
 #> 1              FALSE             FALSE         FALSE            FALSE
 #>   aumcivinf.obs_df aumcivinf.pred thalf.eff.iv.all aucpext.inf.obs
 #> 1            FALSE          FALSE            FALSE           FALSE
-#>   aucpext.inf.pred kel.iv.all kel.sparse.last cl.inf.obs cl.inf.pred
-#> 1            FALSE      FALSE           FALSE      FALSE       FALSE
-#>   cl.int.inf.obs cl.int.inf.pred cl.iv.inf.obs cl.iv.inf.pred cl.ivint.inf.pred
-#> 1           TRUE           FALSE         FALSE          FALSE             FALSE
-#>   cl.ivint.inf.obs f.inf.obs f.inf.pred f.int.inf.obs f.int.inf.pred
-#> 1            FALSE     FALSE      FALSE         FALSE          FALSE
-#>   mrt.inf.obs mrt.inf.pred mrt.int.inf.obs mrt.int.inf.pred mrt.iv.inf.obs
-#> 1       FALSE        FALSE           FALSE            FALSE          FALSE
-#>   mrt.iv.inf.pred mrt.ivint.inf.pred mrt.ivint.inf.obs mrt.md.inf.obs
-#> 1           FALSE              FALSE             FALSE          FALSE
-#>   mrt.md.inf.pred mrt.ivmd.inf.obs mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred
-#> 1           FALSE            FALSE             FALSE      FALSE       FALSE
-#>   vz.int.inf.obs vz.int.inf.pred vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred
-#> 1          FALSE           FALSE         FALSE          FALSE             FALSE
+#>   aucpext.inf.pred aucivpext.inf.obs aucivpext.inf.pred kel.iv.all
+#> 1            FALSE             FALSE              FALSE      FALSE
+#>   kel.sparse.last cl.inf.obs cl.inf.pred cl.int.inf.obs cl.int.inf.pred
+#> 1           FALSE      FALSE       FALSE           TRUE           FALSE
+#>   cl.iv.inf.obs cl.iv.inf.pred cl.ivint.inf.pred cl.ivint.inf.obs f.inf.obs
+#> 1         FALSE          FALSE             FALSE            FALSE     FALSE
+#>   f.inf.pred f.int.inf.obs f.int.inf.pred mrt.inf.obs mrt.inf.pred
+#> 1      FALSE         FALSE          FALSE       FALSE        FALSE
+#>   mrt.int.inf.obs mrt.int.inf.pred mrt.iv.inf.obs mrt.iv.inf.pred
+#> 1           FALSE            FALSE          FALSE           FALSE
+#>   mrt.ivint.inf.pred mrt.ivint.inf.obs mrt.md.inf.obs mrt.md.inf.pred
+#> 1              FALSE             FALSE          FALSE           FALSE
+#>   mrt.ivmd.inf.obs mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred vz.int.inf.obs
+#> 1            FALSE             FALSE      FALSE       FALSE          FALSE
+#>   vz.int.inf.pred vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred
+#> 1           FALSE         FALSE          FALSE             FALSE
 #>   vz.ivint.inf.obs vss.inf.obs vss.inf.pred vss.iv.inf.obs vss.iv.inf.pred
 #> 1            FALSE       FALSE        FALSE          FALSE           FALSE
 #>   vss.md.inf.obs vss.md.inf.pred vss.ivmd.inf.obs vss.ivmd.inf.pred
@@ -587,72 +598,72 @@ pknca_interval_table(0, 24, dosing = "single", route = "extravascular",
 #> 1              FALSE               FALSE              FALSE             FALSE
 #>   aumcivinf.obs aumcivinf.obs_se aumcivinf.obs_df aumcivinf.pred
 #> 1         FALSE            FALSE            FALSE          FALSE
-#>   thalf.eff.iv.all aucpext.inf.obs aucpext.inf.pred kel.iv.all kel.sparse.last
-#> 1            FALSE           FALSE            FALSE      FALSE           FALSE
-#>   cl.inf.obs cl.inf.pred cl.int.inf.obs cl.int.inf.pred cl.iv.inf.obs
-#> 1      FALSE       FALSE          FALSE           FALSE         FALSE
-#>   cl.iv.inf.pred cl.ivint.inf.pred cl.ivint.inf.obs f.inf.obs f.inf.pred
-#> 1          FALSE             FALSE            FALSE     FALSE      FALSE
-#>   f.int.inf.obs f.int.inf.pred mrt.inf.obs mrt.inf.pred mrt.int.inf.obs
-#> 1         FALSE          FALSE       FALSE        FALSE           FALSE
-#>   mrt.int.inf.pred mrt.iv.inf.obs mrt.iv.inf.pred mrt.ivint.inf.pred
-#> 1            FALSE          FALSE           FALSE              FALSE
-#>   mrt.ivint.inf.obs mrt.md.inf.obs mrt.md.inf.pred mrt.ivmd.inf.obs
-#> 1             FALSE          FALSE           FALSE            FALSE
-#>   mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred vz.int.inf.obs vz.int.inf.pred
-#> 1             FALSE      FALSE       FALSE          FALSE           FALSE
-#>   vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred vz.ivint.inf.obs vss.inf.obs
-#> 1         FALSE          FALSE             FALSE            FALSE       FALSE
-#>   vss.inf.pred vss.iv.inf.obs vss.iv.inf.pred vss.md.inf.obs vss.md.inf.pred
-#> 1        FALSE          FALSE           FALSE          FALSE           FALSE
-#>   vss.ivmd.inf.obs vss.ivmd.inf.pred vss.int.inf.obs vss.int.inf.pred
-#> 1            FALSE             FALSE           FALSE            FALSE
-#>   vss.ivint.inf.pred vss.ivint.inf.obs cav.int.inf.obs cav.int.inf.pred
-#> 1              FALSE             FALSE           FALSE            FALSE
-#>   cav.ivint.inf.obs cav.ivint.inf.pred ratio.aucinf.obs ratio.aucinf.pred
-#> 1             FALSE              FALSE            FALSE             FALSE
-#>   thalf.eff.inf.obs thalf.eff.inf.pred thalf.eff.int.inf.pred
-#> 1             FALSE              FALSE                  FALSE
-#>   thalf.eff.int.inf.obs thalf.eff.iv.inf.obs thalf.eff.iv.inf.pred
-#> 1                 FALSE                FALSE                 FALSE
-#>   thalf.eff.ivint.inf.pred thalf.eff.ivint.inf.obs kel.inf.obs kel.inf.pred
-#> 1                    FALSE                   FALSE       FALSE        FALSE
-#>   kel.iv.inf.obs kel.iv.inf.pred kel.int.inf.obs kel.int.inf.pred
-#> 1          FALSE           FALSE           FALSE            FALSE
-#>   kel.ivint.inf.pred kel.ivint.inf.obs auclast.dn aucall.dn aucinf.obs.dn
-#> 1              FALSE             FALSE      FALSE     FALSE         FALSE
-#>   aucinf.pred.dn aumclast.dn aumcall.dn aumcinf.obs.dn aumcinf.pred.dn cmax.dn
-#> 1          FALSE       FALSE      FALSE          FALSE           FALSE   FALSE
-#>   cmin.dn clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn ratio.aucall
-#> 1   FALSE        FALSE         FALSE       FALSE      FALSE        FALSE
-#>   ratio.aucivint.last ratio.aucivint.all ratio.c0 ratio.cmin ratio.clast.obs
-#> 1               FALSE              FALSE    FALSE      FALSE           FALSE
-#>   ratio.cav.last ratio.cav.int.last ratio.cav.int.all ratio.cav.all
-#> 1          FALSE              FALSE             FALSE         FALSE
-#>   ratio.cav.ivint.last ratio.cav.ivint.all ratio.ctrough ratio.cstart
-#> 1                FALSE               FALSE         FALSE        FALSE
-#>   ratio.ceoi ratio.aucabove.predose.all ratio.aucabove.trough.all ratio.ae
-#> 1      FALSE                      FALSE                     FALSE    FALSE
-#>   ratio.aucivlast ratio.aucivall ratio.cav.iv.last ratio.cav.iv.all
-#> 1           FALSE          FALSE             FALSE            FALSE
-#>   ratio.aucint.inf.obs ratio.aucint.inf.pred ratio.aucivint.inf.obs
-#> 1                FALSE                 FALSE                  FALSE
-#>   ratio.aucivint.inf.pred ratio.aucivinf.obs ratio.aucivinf.pred
-#> 1                   FALSE              FALSE               FALSE
-#>   ratio.cav.int.inf.obs ratio.cav.int.inf.pred ratio.cav.ivint.inf.obs
-#> 1                 FALSE                  FALSE                   FALSE
-#>   ratio.cav.ivint.inf.pred mr.auclast mr.aucall mr.aucint.last mr.aucint.all
-#> 1                    FALSE      FALSE     FALSE          FALSE         FALSE
-#>   mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax mr.cmin mr.clast.obs
-#> 1            FALSE           FALSE FALSE   FALSE   FALSE        FALSE
-#>   mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all mr.cav.ivint.last
-#> 1       FALSE           FALSE          FALSE      FALSE             FALSE
-#>   mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi mr.aucabove.predose.all
-#> 1            FALSE      FALSE     FALSE   FALSE                   FALSE
-#>   mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall mr.cav.iv.last
-#> 1                  FALSE FALSE        FALSE       FALSE          FALSE
-#>   mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs
-#> 1         FALSE         FALSE          FALSE             FALSE
+#>   thalf.eff.iv.all aucpext.inf.obs aucpext.inf.pred aucivpext.inf.obs
+#> 1            FALSE           FALSE            FALSE             FALSE
+#>   aucivpext.inf.pred kel.iv.all kel.sparse.last cl.inf.obs cl.inf.pred
+#> 1              FALSE      FALSE           FALSE      FALSE       FALSE
+#>   cl.int.inf.obs cl.int.inf.pred cl.iv.inf.obs cl.iv.inf.pred cl.ivint.inf.pred
+#> 1          FALSE           FALSE         FALSE          FALSE             FALSE
+#>   cl.ivint.inf.obs f.inf.obs f.inf.pred f.int.inf.obs f.int.inf.pred
+#> 1            FALSE     FALSE      FALSE         FALSE          FALSE
+#>   mrt.inf.obs mrt.inf.pred mrt.int.inf.obs mrt.int.inf.pred mrt.iv.inf.obs
+#> 1       FALSE        FALSE           FALSE            FALSE          FALSE
+#>   mrt.iv.inf.pred mrt.ivint.inf.pred mrt.ivint.inf.obs mrt.md.inf.obs
+#> 1           FALSE              FALSE             FALSE          FALSE
+#>   mrt.md.inf.pred mrt.ivmd.inf.obs mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred
+#> 1           FALSE            FALSE             FALSE      FALSE       FALSE
+#>   vz.int.inf.obs vz.int.inf.pred vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred
+#> 1          FALSE           FALSE         FALSE          FALSE             FALSE
+#>   vz.ivint.inf.obs vss.inf.obs vss.inf.pred vss.iv.inf.obs vss.iv.inf.pred
+#> 1            FALSE       FALSE        FALSE          FALSE           FALSE
+#>   vss.md.inf.obs vss.md.inf.pred vss.ivmd.inf.obs vss.ivmd.inf.pred
+#> 1          FALSE           FALSE            FALSE             FALSE
+#>   vss.int.inf.obs vss.int.inf.pred vss.ivint.inf.pred vss.ivint.inf.obs
+#> 1           FALSE            FALSE              FALSE             FALSE
+#>   cav.int.inf.obs cav.int.inf.pred cav.ivint.inf.obs cav.ivint.inf.pred
+#> 1           FALSE            FALSE             FALSE              FALSE
+#>   ratio.aucinf.obs ratio.aucinf.pred thalf.eff.inf.obs thalf.eff.inf.pred
+#> 1            FALSE             FALSE             FALSE              FALSE
+#>   thalf.eff.int.inf.pred thalf.eff.int.inf.obs thalf.eff.iv.inf.obs
+#> 1                  FALSE                 FALSE                FALSE
+#>   thalf.eff.iv.inf.pred thalf.eff.ivint.inf.pred thalf.eff.ivint.inf.obs
+#> 1                 FALSE                    FALSE                   FALSE
+#>   kel.inf.obs kel.inf.pred kel.iv.inf.obs kel.iv.inf.pred kel.int.inf.obs
+#> 1       FALSE        FALSE          FALSE           FALSE           FALSE
+#>   kel.int.inf.pred kel.ivint.inf.pred kel.ivint.inf.obs auclast.dn aucall.dn
+#> 1            FALSE              FALSE             FALSE      FALSE     FALSE
+#>   aucinf.obs.dn aucinf.pred.dn aumclast.dn aumcall.dn aumcinf.obs.dn
+#> 1         FALSE          FALSE       FALSE      FALSE          FALSE
+#>   aumcinf.pred.dn cmax.dn cmin.dn clast.obs.dn clast.pred.dn cav.last.dn
+#> 1           FALSE   FALSE   FALSE        FALSE         FALSE       FALSE
+#>   ctrough.dn ratio.aucall ratio.aucivint.last ratio.aucivint.all ratio.c0
+#> 1      FALSE        FALSE               FALSE              FALSE    FALSE
+#>   ratio.cmin ratio.clast.obs ratio.cav.last ratio.cav.int.last
+#> 1      FALSE           FALSE          FALSE              FALSE
+#>   ratio.cav.int.all ratio.cav.all ratio.cav.ivint.last ratio.cav.ivint.all
+#> 1             FALSE         FALSE                FALSE               FALSE
+#>   ratio.ctrough ratio.cstart ratio.ceoi ratio.aucabove.predose.all
+#> 1         FALSE        FALSE      FALSE                      FALSE
+#>   ratio.aucabove.trough.all ratio.ae ratio.aucivlast ratio.aucivall
+#> 1                     FALSE    FALSE           FALSE          FALSE
+#>   ratio.cav.iv.last ratio.cav.iv.all ratio.aucint.inf.obs ratio.aucint.inf.pred
+#> 1             FALSE            FALSE                FALSE                 FALSE
+#>   ratio.aucivint.inf.obs ratio.aucivint.inf.pred ratio.aucivinf.obs
+#> 1                  FALSE                   FALSE              FALSE
+#>   ratio.aucivinf.pred ratio.cav.int.inf.obs ratio.cav.int.inf.pred
+#> 1               FALSE                 FALSE                  FALSE
+#>   ratio.cav.ivint.inf.obs ratio.cav.ivint.inf.pred mr.auclast mr.aucall
+#> 1                   FALSE                    FALSE      FALSE     FALSE
+#>   mr.aucint.last mr.aucint.all mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax
+#> 1          FALSE         FALSE            FALSE           FALSE FALSE   FALSE
+#>   mr.cmin mr.clast.obs mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all
+#> 1   FALSE        FALSE       FALSE           FALSE          FALSE      FALSE
+#>   mr.cav.ivint.last mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi
+#> 1             FALSE            FALSE      FALSE     FALSE   FALSE
+#>   mr.aucabove.predose.all mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall
+#> 1                   FALSE                  FALSE FALSE        FALSE       FALSE
+#>   mr.cav.iv.last mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs
+#> 1          FALSE         FALSE         FALSE          FALSE             FALSE
 #>   mr.aucint.inf.pred mr.aucivint.inf.obs mr.aucivint.inf.pred mr.aucivinf.obs
 #> 1              FALSE               FALSE                FALSE           FALSE
 #>   mr.aucivinf.pred mr.cav.int.inf.obs mr.cav.int.inf.pred mr.cav.ivint.inf.obs

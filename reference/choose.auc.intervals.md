@@ -10,10 +10,12 @@ Intervals are selected by the following metrics:
     [`pknca_interval_table()`](https://humanpred.github.io/pknca/reference/pknca_interval_table.md)
     gives for a single dose (`auclast`, `cmax`, `tmax`, `count.conc`,
     `half.life`, `aucinf.obs`, `aucpext.inf.obs`, and `cl.inf.obs`, plus
-    `ceoi` for an IV infusion or `c0` for an IV bolus; imputed with
-    `"start_predose_conc0"`, or `"start_conc0"` when `sparse = TRUE`). A
-    dense IV bolus has `c0` on its own row with no imputation; a sparse
-    one has it on the imputed row.
+    `ceoi` for an IV infusion; for an IV bolus, the C0-back-extrapolated
+    counterparts `aucivlast`, `aucivinf.obs`, `aucivpext.inf.obs`,
+    `aucivpbext.inf.obs`, and `cl.iv.inf.obs`, plus `c0` on its own row
+    with no imputation whenever the interval carries imputation; imputed
+    with `"start_predose_conc0"`, or `"start_conc0"` when
+    `sparse = TRUE`).
 
 3.  If more than one dose is administered, an interval is generated
     between any two consecutive doses that have samples at both dose
@@ -22,28 +24,31 @@ Intervals are selected by the following metrics:
     bounded by the next dose when they stop partway and leave a washout.
     For a dosing interval, the first recorded dose gets `"first_dose"`
     parameters (`cmax`, `tmax`, `count.conc`, and `aucint.inf.obs`, plus
-    `ceoi` for an IV infusion, or `c0` for an IV bolus on its own row
-    with no imputation when the data are dense; no `ctrough` or
-    `half.life`) with `"start_predose_conc0"` imputation (or
-    `"start_conc0"` when `sparse = TRUE`). Even when recording starts
-    mid-regimen so the first recorded dose is not the regimen's first
-    dose, its interval is still treated as a first dose:
-    `"start_predose_conc0"` carries any predose sample to the dose time,
-    and `ctrough` and `half.life` are not requested. A later dosing
-    interval before the last dose gets `"multiple"` parameters (adding
-    `ctrough` and `half.life`, with `ceoi` or `c0` on the same row for
-    IV dosing) with `"start_cmin"` imputation (or no imputation when
-    `sparse = TRUE`).
+    `ceoi` for an IV infusion; for an IV bolus, `aucivint.inf.obs` in
+    place of `aucint.inf.obs` and `c0` on its own row with no
+    imputation; no `ctrough` or `half.life`) with
+    `"start_predose_conc0"` imputation (or `"start_conc0"` when
+    `sparse = TRUE`). Even when recording starts mid-regimen so the
+    first recorded dose is not the regimen's first dose, its interval is
+    still treated as a first dose: `"start_predose_conc0"` carries any
+    predose sample to the dose time, and `ctrough` and `half.life` are
+    not requested. A later dosing interval before the last dose gets
+    `"multiple"` parameters (adding `ctrough` and `half.life`, with
+    `ceoi` for an IV infusion, or `aucivint.inf.obs` and `c0` on its own
+    unimputed row for a dense IV bolus) with `"start_cmin"` imputation
+    (or no imputation when `sparse = TRUE`).
 
 4.  For the final dose, the dosing interval (\\\tau\\) is found with
     [`find.tau()`](https://humanpred.github.io/pknca/reference/find.tau.md).
     An interval one \\\tau\\ long is generated when a sample was taken
     at its end, with the parameters for a dose at steady state (adding
-    `cl.int.inf.obs` to the multiple-dose set, with `"start_predose"`
-    imputation, or no imputation when `sparse = TRUE`). It starts at the
-    first dose of the last complete cycle, which is the last dose itself
-    unless the regimen gives more than one dose per \\\tau\\, so that
-    the interval never contains a dose that was not recorded.
+    `cl.int.inf.obs`, or `cl.ivint.inf.obs` for an IV bolus, to the
+    multiple-dose set, with `"start_predose"` imputation and `c0` on its
+    own unimputed row for a dense IV bolus, or no imputation when
+    `sparse = TRUE`). It starts at the first dose of the last complete
+    cycle, which is the last dose itself unless the regimen gives more
+    than one dose per \\\tau\\, so that the interval never contains a
+    dose that was not recorded.
 
 5.  If samples continue beyond \\\tau\\ after the last dose, the
     half-life is calculated from the last dose onward. If the last dose
@@ -64,7 +69,8 @@ choose.auc.intervals(
   time.conc.nominal = NULL,
   time.dosing.nominal = NULL,
   dense.samples = 3,
-  conc = NULL
+  conc = NULL,
+  impute = NULL
 )
 ```
 
@@ -128,6 +134,14 @@ choose.auc.intervals(
 
   The concentrations at `time.conc`, or `NULL`. Used only to leave
   samples without a concentration out of the dense-sampling count.
+
+- impute:
+
+  Imputation passed to
+  [`pknca_interval_table()`](https://humanpred.github.io/pknca/reference/pknca_interval_table.md)
+  when building intervals. `NULL` (the default) writes each interval's
+  context default; `NA` or `""` leaves imputation unset; a method string
+  writes that method.
 
 ## Value
 

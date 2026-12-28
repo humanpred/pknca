@@ -245,11 +245,11 @@ automatically generates the units for each NCA parameter.</p>
 <span><span class="co"># Show a selection of the units generated</span></span>
 <span><span class="va">d_units_auto</span><span class="op">[</span><span class="va">d_units_auto</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vz.inf.obs"</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="co">#&gt;          PPORRESU   PPTESTCD PPSTRESU conversion_factor</span></span>
-<span><span class="co">#&gt; 139            hr       tmax       hr                 1</span></span>
-<span><span class="co">#&gt; 223         ng/mL       cmax    ng/mL                 1</span></span>
-<span><span class="co">#&gt; 271    mg/(ng/mL) vz.inf.obs        L              1000</span></span>
-<span><span class="co">#&gt; 304      hr*ng/mL    auclast hr*ng/mL                 1</span></span>
-<span><span class="co">#&gt; 382 mg/(hr*ng/mL) cl.inf.obs     L/hr              1000</span></span></code></pre></div>
+<span><span class="co">#&gt; 141            hr       tmax       hr                 1</span></span>
+<span><span class="co">#&gt; 225         ng/mL       cmax    ng/mL                 1</span></span>
+<span><span class="co">#&gt; 273    mg/(ng/mL) vz.inf.obs        L              1000</span></span>
+<span><span class="co">#&gt; 306      hr*ng/mL    auclast hr*ng/mL                 1</span></span>
+<span><span class="co">#&gt; 384 mg/(hr*ng/mL) cl.inf.obs     L/hr              1000</span></span></code></pre></div>
 <p>As you see above, the default units table has a column for the
 <code>PPTESTCD</code> indicating the parameter. And, the column
 <code>PPORRESU</code> indicates what the default units are.</p>
@@ -288,11 +288,11 @@ to turn this off.</p>
 <code class="sourceCode R"><span><span class="va">d_units_raw</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pknca_units_table.html">pknca_units_table</a></span><span class="op">(</span>concu<span class="op">=</span><span class="st">"ng/mL"</span>, doseu<span class="op">=</span><span class="st">"mg"</span>, amountu<span class="op">=</span><span class="st">"mg"</span>, timeu<span class="op">=</span><span class="st">"hr"</span>, auto_convert <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">d_units_raw</span><span class="op">[</span><span class="va">d_units_raw</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vz.inf.obs"</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="co">#&gt;          PPORRESU   PPTESTCD</span></span>
-<span><span class="co">#&gt; 139            hr       tmax</span></span>
-<span><span class="co">#&gt; 223         ng/mL       cmax</span></span>
-<span><span class="co">#&gt; 271    mg/(ng/mL) vz.inf.obs</span></span>
-<span><span class="co">#&gt; 304      hr*ng/mL    auclast</span></span>
-<span><span class="co">#&gt; 382 mg/(hr*ng/mL) cl.inf.obs</span></span></code></pre></div>
+<span><span class="co">#&gt; 141            hr       tmax</span></span>
+<span><span class="co">#&gt; 225         ng/mL       cmax</span></span>
+<span><span class="co">#&gt; 273    mg/(ng/mL) vz.inf.obs</span></span>
+<span><span class="co">#&gt; 306      hr*ng/mL    auclast</span></span>
+<span><span class="co">#&gt; 384 mg/(hr*ng/mL) cl.inf.obs</span></span></code></pre></div>
 <p>You can add a conversion table to make any units into the desired
 units, and a conversion you give replaces the automatic one for the same
 units. For automatic conversion to work, the units must always be
@@ -319,12 +319,12 @@ PKNCA.</p>
 <span><span class="co"># Show a selection of the units generated</span></span>
 <span><span class="va">d_units_clean</span><span class="op">[</span><span class="va">d_units_clean</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vz.inf.obs"</span>, <span class="st">"fe"</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="co">#&gt;          PPORRESU   PPTESTCD PPSTRESU conversion_factor</span></span>
-<span><span class="co">#&gt; 139            hr       tmax      day      4.166667e-02</span></span>
-<span><span class="co">#&gt; 223         ng/mL       cmax    ng/mL      1.000000e+00</span></span>
-<span><span class="co">#&gt; 244         ng/mg         fe fraction      1.000000e-06</span></span>
-<span><span class="co">#&gt; 271    mg/(ng/mL) vz.inf.obs        L      1.000000e+03</span></span>
-<span><span class="co">#&gt; 304      hr*ng/mL    auclast hr*ng/mL      1.000000e+00</span></span>
-<span><span class="co">#&gt; 382 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03</span></span></code></pre></div>
+<span><span class="co">#&gt; 141            hr       tmax      day      4.166667e-02</span></span>
+<span><span class="co">#&gt; 225         ng/mL       cmax    ng/mL      1.000000e+00</span></span>
+<span><span class="co">#&gt; 246         ng/mg         fe fraction      1.000000e-06</span></span>
+<span><span class="co">#&gt; 273    mg/(ng/mL) vz.inf.obs        L      1.000000e+03</span></span>
+<span><span class="co">#&gt; 306      hr*ng/mL    auclast hr*ng/mL      1.000000e+00</span></span>
+<span><span class="co">#&gt; 384 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03</span></span></code></pre></div>
 <p>Now, the units are much cleaner to look at.</p>
 <p>To do a conversion that is not possible directly with the
 <code>units</code> library, you can add the conversion factor manually
@@ -348,11 +348,11 @@ not specify that conversion; all conversions must be specified.</p>
 <span><span class="co"># Show a selection of the units generated</span></span>
 <span><span class="va">d_units_clean_manual</span><span class="op">[</span><span class="va">d_units_clean_manual</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"tmax"</span>, <span class="st">"auclast"</span>, <span class="st">"cl.inf.obs"</span>, <span class="st">"vz.inf.obs"</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="co">#&gt;          PPORRESU   PPTESTCD PPSTRESU conversion_factor</span></span>
-<span><span class="co">#&gt; 139            hr       tmax      day      4.166667e-02</span></span>
-<span><span class="co">#&gt; 223         ng/mL       cmax   nmol/L      8.130081e+00</span></span>
-<span><span class="co">#&gt; 271    mg/(ng/mL) vz.inf.obs        L      1.000000e+03</span></span>
-<span><span class="co">#&gt; 304      hr*ng/mL    auclast hr*ng/mL      1.000000e+00</span></span>
-<span><span class="co">#&gt; 382 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03</span></span></code></pre></div>
+<span><span class="co">#&gt; 141            hr       tmax      day      4.166667e-02</span></span>
+<span><span class="co">#&gt; 225         ng/mL       cmax   nmol/L      8.130081e+00</span></span>
+<span><span class="co">#&gt; 273    mg/(ng/mL) vz.inf.obs        L      1.000000e+03</span></span>
+<span><span class="co">#&gt; 306      hr*ng/mL    auclast hr*ng/mL      1.000000e+00</span></span>
+<span><span class="co">#&gt; 384 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="what-happens-when-units-are-missing-for-some-parameters">What happens when units are missing for some parameters?<a class="anchor" aria-label="anchor" href="#what-happens-when-units-are-missing-for-some-parameters"></a>

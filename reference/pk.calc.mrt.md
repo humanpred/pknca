@@ -1,7 +1,7 @@
-# Calculate the mean residence time (MRT) for single-dose data or linear multiple-dose data.
+# Calculate the mean residence time (MRT) for single-dose or multiple-dose data.
 
-Calculate the mean residence time (MRT) for single-dose data or linear
-multiple-dose data.
+Calculate the mean residence time (MRT) for single-dose or multiple-dose
+data.
 
 ## Usage
 
@@ -10,7 +10,7 @@ pk.calc.mrt(auc, aumc)
 
 pk.calc.mrt.iv(auc, aumc, duration.dose, dose = NULL, time.dose = NULL)
 
-pk.calc.mrt.md(auctau, aumctau, aucinf, tau)
+pk.calc.mrt.md(auctau, aumctau, aucinf, tau, start = NULL, end = NULL)
 
 pk.calc.mrt.md.iv(
   auctau,
@@ -19,7 +19,9 @@ pk.calc.mrt.md.iv(
   tau,
   duration.dose,
   dose = NULL,
-  time.dose = NULL
+  time.dose = NULL,
+  start = NULL,
+  end = NULL
 )
 ```
 
@@ -61,11 +63,18 @@ pk.calc.mrt.md.iv(
 
 - aucinf:
 
-  the AUC from time 0 to infinity (typically using single-dose data)
+  the AUC from time 0 to infinity at steady state (i.e. `auctau` plus
+  the tail extrapolated after `tau`, not a single-dose AUC).
 
 - tau:
 
   The dosing interval
+
+- start, end:
+
+  The start and end of the interval, which must be one dosing interval
+  apart (`end - start` equal to `tau`). When either is `NULL`, the
+  length of the interval is not checked.
 
 ## Value
 
@@ -96,20 +105,17 @@ start (the same origin as the AUMC):
 (`duration.dose = 0`) contributes its dose time. The result is a single
 value per interval.
 
-mrt.md is `aumctau/auctau + tau*(aucinf-auctau)/auctau` and should only
-be used for multiple dosing with equal intervals between doses. Note
-that if `aucinf == auctau` (as would be the assumption with linear
-kinetics), the equation becomes the same as the single-dose MRT.
-
-These are the parameters to use when PK are nonlinear. With linear PK,
-MRT and Vss can be measured from a single dose and the single-dose
-parameters (`mrt.inf.obs`, `vss.inf.obs`, and similar) describe steady
-state as well. When PK are nonlinear they do not, so MRT and Vss have to
-be measured over a steady-state dosing interval, which is what these
-parameters do. The ratio `aumctau/auctau` on its own (`mrt.last` over a
-dosing interval) is not MRT at steady state and underestimates it
-substantially; the `tau*(aucinf-auctau)/auctau` term accounts for the
-drug still in the body at the end of the interval.
+`mrt.md` is `aumctau/auctau + tau*(aucinf - auctau)/auctau` and applies
+to steady-state multiple dosing with equal intervals (`tau`) under
+linear (time-invariant) kinetics. The relation follows from linear
+superposition: `aucinf` is the area to infinity at steady state
+(`auctau` plus the tail extrapolated after `tau`), not a single-dose
+AUC. When PK are linear, this equation recovers the same MRT (and Vss)
+from a steady-state dosing interval as from a single-dose profile; it
+does not apply when PK are nonlinear. The ratio `aumctau/auctau` on its
+own (`mrt.int.last` or `mrt.last` over a dosing interval) leaves out the
+drug still in the body at the end of the interval and underestimates MRT
+substantially; the `tau*(aucinf - auctau)/auctau` term accounts for it.
 
 Within
 [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md),
@@ -130,7 +136,8 @@ everything derived from it are high by the mean input time.
 
 - `pk.calc.mrt.iv()`: MRT for an IV infusion
 
-- `pk.calc.mrt.md()`: MRT for multiple-dose data with nonlinear kinetics
+- `pk.calc.mrt.md()`: MRT for steady-state multiple-dose data with
+  linear (time-invariant) kinetics
 
-- `pk.calc.mrt.md.iv()`: MRT for multiple-dose data with nonlinear
-  kinetics given as an IV infusion
+- `pk.calc.mrt.md.iv()`: MRT for steady-state multiple-dose data with
+  linear (time-invariant) kinetics given as an IV infusion

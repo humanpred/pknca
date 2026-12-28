@@ -1,11 +1,8 @@
 # Get the name of the intervals column that the imputation methods come from
 
-`get_impute_column()` applies the first two of the three readings of
-`impute` described in
+`get_impute_column()` identifies the column of `intervals` (if any) that
 [`get_impute_method()`](https://humanpred.github.io/pknca/reference/get_impute_method.md)
-and says which column
-[`get_impute_method()`](https://humanpred.github.io/pknca/reference/get_impute_method.md)
-reads the methods from. It does not read the column, so it does not
+reads first for each row. It does not read the column, so it does not
 check that the column is character.
 
 ## Usage
@@ -23,17 +20,17 @@ get_impute_column(intervals, impute)
 - impute:
 
   the imputation definition – either the name of a column in `intervals`
-  (character scalar), `NA` to look for a generic `"impute"` column, or
-  the imputation method string. Must be an atomic scalar; a list (even
-  of length 1) is rejected.
+  (character scalar), a fallback imputation method string (comma- or
+  space-separated method names), or `NA` / `""` to fall back to the
+  `"impute"` column (or no imputation if absent). Must be an atomic
+  scalar; a list (even of length 1) is rejected.
 
 ## Value
 
-The name of the column of `intervals` that the methods come from
-(character scalar): `impute` when it names a column of `intervals`, or
-`"impute"` when `impute` is `NA` and `intervals` has a column named
-`"impute"`. `NULL` when `impute` is itself the method string, or is `NA`
-and there is no `"impute"` column, so there is no column.
+The name of the column of `intervals` read first (character scalar):
+`impute` when it is non-empty and names a column of `intervals`, or
+`"impute"` when `intervals` has a column named `"impute"`. `NULL` when
+neither holds.
 
 ## See also
 
@@ -47,15 +44,20 @@ Other Imputation:
 ## Examples
 
 ``` r
-intervals <- data.frame(start = 0, end = 24, impute = "start_conc0", my_impute = "start_cmin")
+intervals <- data.frame(
+  start = 0, end = 24,
+  impute = "start_conc0", my_impute = "start_cmin"
+)
 get_impute_column(intervals, impute = "my_impute")
 #> [1] "my_impute"
 get_impute_column(intervals, impute = NA)
 #> [1] "impute"
-# A method string is not a column
+# Even with a method string, an existing "impute" column is read first
 get_impute_column(intervals, impute = "start_predose")
+#> [1] "impute"
+# Without an "impute" column, a method string or NA reads no column
+get_impute_column(intervals[, c("start", "end")], impute = "start_predose")
 #> NULL
-# NA without an "impute" column is not a column either
 get_impute_column(intervals[, c("start", "end")], impute = NA)
 #> NULL
 ```

@@ -60,15 +60,20 @@ PKNCAdata(
 
 - impute:
 
-  Methods for imputation. `NA` (or `NULL`) to search for the column
-  named "impute" in the intervals or no imputation if that column does
-  not exist, a comma-or space-separated list of names (`""` for no
-  imputation), or the name of a column in the `intervals` data.frame
-  (any column name works, not only `"impute"`, and the column must be
-  character).
+  Methods for imputation. Per interval row, PKNCA reads the imputation
+  column of `intervals` first (the column named by `impute` when
+  `impute` matches a column name in `intervals`, otherwise the
+  `"impute"` column when present), and falls back to the `impute`
+  argument when the column is absent or a row's value is `NA` or `""`.
+  An `NA`, `NULL`, or `""` argument falls back to the intervals column,
+  and if both fall through, no imputation is performed. When `intervals`
+  is omitted and generated automatically, `NA`, `NULL`, or `""` writes
+  the builder's context-specific default into the `impute` column,
+  whereas a method string leaves the generated intervals without a
+  column default so the argument applies to every generated interval.
   [`get_impute_method()`](https://humanpred.github.io/pknca/reference/get_impute_method.md)
   gives the exact rule. See
-  [`vignette("v08-data-imputation", package="PKNCA")`](https://humanpred.github.io/pknca/articles/v08-data-imputation.md)
+  [`vignette("v08-data-imputation", package = "PKNCA")`](https://humanpred.github.io/pknca/articles/v08-data-imputation.md)
   for more details.
 
 - intervals:

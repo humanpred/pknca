@@ -78,7 +78,13 @@
 
 
 <dt id="arg-norm-table">norm_table<a class="anchor" aria-label="anchor" href="#arg-norm-table"></a></dt>
-<dd><p>data.frame with group columns, normalization values (<code>normalization</code>), and units (<code>unit</code>)</p></dd>
+<dd><p>data.frame with optional group columns matching group
+columns of <code>object</code>, a positive finite numeric <code>normalization</code> column, and
+(required when <code>object</code> has unit columns <code>PPORRESU</code> or <code>PPSTRESU</code>) a
+non-missing character <code>unit</code> column.  Each row's unit labels the results
+it normalizes, so the units of the results may differ by group.  A table
+with no group columns must have a single row, which is applied to all
+requested rows.</p></dd>
 
 
 <dt id="arg-parameters">parameters<a class="anchor" aria-label="anchor" href="#arg-parameters"></a></dt>
@@ -92,12 +98,23 @@
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>For a data.frame, a data.frame with one row for each row of the
-requested <code>parameters</code> whose group is in <code>norm_table</code>, with the
-normalized values and units and the parameter names (<code>PPTESTCD</code>) extended
-with <code>suffix</code>.  The original rows are not included, and rows of a group
-that is not in <code>norm_table</code> are dropped.  For a PKNCAresults object, the
+requested <code>parameters</code>, with the normalized values and units and the
+parameter names (<code>PPTESTCD</code>) extended with <code>suffix</code>.  The original rows
+are not included.  A requested parameter that is not in the results, or a
+group of the requested rows that is not in <code>norm_table</code>, is an error;
+filter the results first to normalize only some groups.  A normalized name
+(<code>parameters</code> with <code>suffix</code>) that is already in the results or is a
+registered parameter is an error.  For a PKNCAresults object, the
 PKNCAresults object with those rows added to its results (the original
-rows are kept).</p>
+rows are kept), and each normalized parameter recorded with its base
+parameter in its <code>normalized_parameters</code> element; the normalized
+parameters are kept by <code>as.data.frame(..., filter_requested = TRUE)</code> and
+summarized by <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> using their base parameter's summary
+instructions.  For sparse PK, the standard errors and degrees of freedom
+(<code>*_se</code>, <code>*_df</code>) are not normalized with their parameters, so a normalized
+sparse parameter is summarized without its standard error.  In the CDISC
+output (<code>as.data.frame(out_format = "cdisc")</code>), a normalized parameter
+has its PKNCA name as <code>PPTESTCD</code> and no <code>PPTEST</code>.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -1,7 +1,8 @@
-# Add a hash and associated information to enable checking object provenance.
+# Record session information as object provenance
 
-Add a hash and associated information to enable checking object
-provenance.
+Adds a `"provenance"` attribute (class `"provenance"`) containing
+`sessionInfo`, `datetime`, and `sysInfo` from the session that created
+the object.
 
 ## Usage
 
@@ -13,7 +14,7 @@ addProvenance(object, replace = FALSE)
 
 - object:
 
-  The object to add provenance
+  The object to add provenance to
 
 - replace:
 
@@ -23,8 +24,4 @@ addProvenance(object, replace = FALSE)
 
 ## Value
 
-The object with provenance as an added item
-
-## See also
-
-[`checkProvenance()`](https://humanpred.github.io/pknca/reference/checkProvenance.md)
+`object` with a `"provenance"` attribute added

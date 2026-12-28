@@ -13,11 +13,13 @@ for AUCall, and
 [`pk.calc.aucinf.obs_sparse()`](https://humanpred.github.io/pknca/reference/pk.calc.aucinf.obs_sparse.md)).
 \\C_0\\ is a function of the means, so its uncertainty is added to the
 standard error with the delta method. With the linear trapezoidal rule,
-the AUMC from time 0 to the first sample does not depend on \\C_0\\. A
-nonzero concentration measured at time 0 is used as \\C_0\\; a zero
-there, measured or imputed (as by the `start_conc0` imputation), is not,
-as for
-[`pk.calc.c0()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md).
+the AUMC from time 0 to the first sample does not depend on \\C_0\\. As
+for
+[`pk.calc.c0()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md),
+a nonzero mean concentration at time 0 is used as \\C_0\\ when it is
+above the next mean; a zero there, measured or imputed (as by the
+`start_conc0` imputation), or a trough at or below the next mean, is
+not.
 
 ## Usage
 

@@ -41,3 +41,13 @@ changes it.
 
 This function is typically used with Shiny apps which may repeat
 analyses with small changes (e.g. point exclusion).
+
+The rows that
+[`normalize()`](https://humanpred.github.io/pknca/reference/normalize.md)
+added are not recalculated:
+[`update()`](https://rdrr.io/r/stats/update.html) drops them with a
+warning (class `pknca_warning_update_normalized_dropped`); call
+[`normalize()`](https://humanpred.github.io/pknca/reference/normalize.md)
+or
+[`normalize_by_col()`](https://humanpred.github.io/pknca/reference/normalize_by_col.md)
+again on the updated results.

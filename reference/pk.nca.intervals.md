@@ -43,7 +43,8 @@ pk.nca.intervals(
 
 - impute:
 
-  The column name in `data_intervals` to use for imputation
+  The imputation specification passed to
+  [`get_impute_method()`](https://humanpred.github.io/pknca/reference/get_impute_method.md)
 
 - data_sparse_conc:
 

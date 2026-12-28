@@ -3,9 +3,11 @@
 The specification is resolved the way
 [`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md)
 and [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)
-resolve it: the name of a column in `intervals`, `NA` to use the
-`"impute"` column of `intervals` when there is one, or otherwise a
-string of imputation methods. Every method named must exist.
+resolve it (see
+[`get_impute_method()`](https://humanpred.github.io/pknca/reference/get_impute_method.md)):
+per interval row, from the imputation column in `intervals` when
+non-empty (`NA` and `""` fall back), then from a method-string `impute`
+argument. Every method named must exist.
 
 ## Usage
 
@@ -21,13 +23,13 @@ assert_impute_method(impute, intervals = data.frame())
 
 - intervals:
 
-  The intervals data.frame (if the specification may name one of its
-  columns)
+  The intervals data.frame (if the specification may name or fall back
+  from one of its columns)
 
 ## Value
 
-The resolved imputation strings (one per interval when read from a
-column), invisibly, or an error
+The resolved imputation strings (one per row of `intervals`, or a scalar
+when `intervals` is omitted), invisibly, or an error
 
 ## See also
 
@@ -50,6 +52,6 @@ assert_impute_method(
   intervals = data.frame(start = 0, end = 24, method = "start_conc0")
 )
 try(assert_impute_method("start_misspelled"))
-#> Error in PKNCA_impute_fun_list(ret) : 
-#>   The following imputation functions were not found: PKNCA_impute_method_start_misspelled.  The imputation setting must be an imputation method or a column of the intervals.
+#> Error in PKNCA_impute_fun_list(c(ret, if (impute_is_method) as.character(impute))) : 
+#>   The following imputation functions were not found: PKNCA_impute_method_start_misspelled, PKNCA_impute_method_start_misspelled.  The imputation setting must be an imputation method or a column of the intervals.
 ```

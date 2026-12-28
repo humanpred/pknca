@@ -632,18 +632,27 @@ to 48 is not selected.</p>
 <code>mrt.md.inf.pred</code>, <code>vss.md.inf.obs</code>, and
 <code>vss.md.inf.pred</code> measure MRT and Vss over a steady-state
 dosing interval instead of over a single dose.</p>
-<p><strong>These are the parameters to use when PK are
-nonlinear.</strong> When PK are linear, MRT and Vss can be measured from
-a single dose, and the single-dose parameters (<code>mrt.inf.obs</code>,
-<code>vss.inf.obs</code>, and similar) describe steady state as well.
-When PK are nonlinear they do not: clearance and volume at steady state
-differ from their values after the first dose, so MRT and Vss have to be
-measured over a steady-state interval.</p>
-<p>Taking <code>mrt.last</code> over a dosing interval is not a
-substitute. <code>AUMC</code> divided by <code>AUC</code> over 0 to tau
-leaves out the drug still in the body at the end of the interval and
-underestimates MRT substantially. The multiple-dose parameters add the
-<code>tau*(AUCinf - AUCtau)/AUCtau</code> term that accounts for it.</p>
+<p><strong>These equations hold for linear (time-invariant) PK at steady
+state.</strong> The relation follows from linear superposition and
+requires <code>AUCinf</code> to be the area to infinity extrapolated
+from the steady-state dosing interval (<code>AUCtau</code> plus the tail
+extrapolated after <code>tau</code>), not a single-dose AUC. When PK are
+linear, these parameters recover the same MRT and Vss from a
+steady-state dosing interval as the single-dose parameters
+(<code>mrt.inf.obs</code>, <code>vss.inf.obs</code>, and similar)
+recover from a single dose. They do not apply when PK are nonlinear,
+because linear superposition does not hold.</p>
+<p>Taking <code>mrt.last</code> or <code>mrt.int.last</code> over a
+dosing interval is not a substitute. <code>AUMC</code> divided by
+<code>AUC</code> over 0 to tau leaves out the drug still in the body at
+the end of the interval and underestimates MRT substantially. The
+multiple-dose parameters use the interval AUC and AUMC to
+<code>tau</code> (<code>aucint.inf.obs</code> and
+<code>aumcint.inf.obs</code>, or <code>aucint.inf.pred</code> and
+<code>aumcint.inf.pred</code>, and <code>cl.int.inf.obs</code> or
+<code>cl.int.inf.pred</code> for Vss) and add the
+<code>tau*(AUCinf - AUCtau)/AUCtau</code> term that accounts for the
+drug still in the body at the end of the interval.</p>
 <p>The dosing interval comes from a <code>tau</code> column in the
 interval specification, and that column takes precedence whenever it is
 given:</p>
@@ -679,14 +688,14 @@ duration.</p>
 <p>The following parameters are available in an interval. For more
 information about the parameter, see the documentation for the
 function.</p>
-<table style="width:100%;" class="table">
+<table class="table">
 <colgroup>
 <col width="4%">
-<col width="30%">
-<col width="46%">
-<col width="3%">
-<col width="7%">
-<col width="7%">
+<col width="38%">
+<col width="40%">
+<col width="2%">
+<col width="6%">
+<col width="6%">
 </colgroup>
 <thead><tr class="header">
 <th align="left">Parameter Name</th>
@@ -1144,6 +1153,22 @@ delta-method gradient of the back-extrapolated C0</td>
 <td align="left">pk.calc.auciv_pbext</td>
 </tr>
 <tr class="odd">
+<td align="left">aucivpext.inf.obs</td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>%</mi><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">iv,ext,obs</mtext></msub><mo>=</mo><mn>100</mn><mo>⋅</mo><mrow><mo stretchy="true" form="prefix">(</mo><mn>1</mn><mo>−</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">iv,last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">iv,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow></mfrac><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">\%AUC_{\text{iv,ext,obs}} = 100 \cdot \left(1 - \frac{AUC_{\text{iv,last}}}{AUC_{\text{iv,}\infty\text{,obs}}}\right)</annotation></semantics></math></td>
+<td align="left"></td>
+<td align="left">%</td>
+<td align="left">% AUCinf extrap after Tlast, IV, obs</td>
+<td align="left">pk.calc.aucpext</td>
+</tr>
+<tr class="even">
+<td align="left">aucivpext.inf.pred</td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>%</mi><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">iv,ext,pred</mtext></msub><mo>=</mo><mn>100</mn><mo>⋅</mo><mrow><mo stretchy="true" form="prefix">(</mo><mn>1</mn><mo>−</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">iv,last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">iv,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow></mfrac><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">\%AUC_{\text{iv,ext,pred}} = 100 \cdot \left(1 - \frac{AUC_{\text{iv,last}}}{AUC_{\text{iv,}\infty\text{,pred}}}\right)</annotation></semantics></math></td>
+<td align="left"></td>
+<td align="left">%</td>
+<td align="left">% AUCinf extrap after Tlast, IV, pred</td>
+<td align="left">pk.calc.aucpext</td>
+</tr>
+<tr class="odd">
 <td align="left">auclast</td>
 <td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub><mo>=</mo><msub><mo>∑</mo><mi>k</mi></msub><mi>A</mi><mi>U</mi><msub><mi>C</mi><mi>k</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mi>k</mi></msub><mo>,</mo><msub><mi>C</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>,</mo><msub><mi>t</mi><mi>k</mi></msub><mo>,</mo><msub><mi>t</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">AUC_{\text{last}} = \sum_{k} AUC_k(C_k, C_{k+1}, t_k, t_{k+1})</annotation></semantics></math></td>
 <td align="left">Trapezoidal rule (linear-up/log-down by default)</td>
@@ -1525,9 +1550,9 @@ curve across subjects</td>
 </tr>
 <tr class="odd">
 <td align="left">c0</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>0</mn></msub><mo>=</mo><mrow><mtext mathvariant="normal">if measured, </mtext><mspace width="0.333em"></mspace></mrow><msub><mi>C</mi><mrow><mi>t</mi><mo>=</mo><mn>0</mn></mrow></msub><mo>;</mo><mrow><mspace width="0.333em"></mspace><mtext mathvariant="normal"> else, </mtext><mspace width="0.333em"></mspace></mrow><msub><mi>C</mi><mn>0</mn></msub><mo>=</mo><msub><mi>C</mi><mn>1</mn></msub><mrow><mi mathvariant="normal">exp</mi><mo>⁡</mo></mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>−</mi><mfrac><mrow><mrow><mi mathvariant="normal">ln</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mrow><mi mathvariant="normal">ln</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><mrow><msub><mi>t</mi><mn>2</mn></msub><mo>−</mo><msub><mi>t</mi><mn>1</mn></msub></mrow></mfrac><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mn>1</mn></msub><mo>−</mo><msub><mi>t</mi><mtext mathvariant="normal">dose</mtext></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">C_0 = \text{if measured, } C_{t=0}; \text{ else, } C_0 = C_1 \exp\left(-\frac{\ln(C_2) - \ln(C_1)}{t_2-t_1} (t_1 - t_{\text{dose}})\right)</annotation></semantics></math></td>
-<td align="left">Methods are tried in order: c0, logslope, c1, cmin,
-set0; the formula shows c0 and logslope</td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>0</mn></msub><mo>=</mo><mrow><mtext mathvariant="normal">if measured and above </mtext><mspace width="0.333em"></mspace></mrow><msub><mi>C</mi><mn>1</mn></msub><mrow><mtext mathvariant="normal">, </mtext><mspace width="0.333em"></mspace></mrow><msub><mi>C</mi><mrow><mi>t</mi><mo>=</mo><mn>0</mn></mrow></msub><mo>;</mo><mrow><mspace width="0.333em"></mspace><mtext mathvariant="normal"> else, </mtext><mspace width="0.333em"></mspace></mrow><msub><mi>C</mi><mn>0</mn></msub><mo>=</mo><msub><mi>C</mi><mn>1</mn></msub><mrow><mi mathvariant="normal">exp</mi><mo>⁡</mo></mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>−</mi><mfrac><mrow><mrow><mi mathvariant="normal">ln</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mrow><mi mathvariant="normal">ln</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><mrow><msub><mi>t</mi><mn>2</mn></msub><mo>−</mo><msub><mi>t</mi><mn>1</mn></msub></mrow></mfrac><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mn>1</mn></msub><mo>−</mo><msub><mi>t</mi><mtext mathvariant="normal">dose</mtext></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">C_0 = \text{if measured and above } C_1\text{, } C_{t=0}; \text{ else, } C_0 = C_1 \exp\left(-\frac{\ln(C_2) - \ln(C_1)}{t_2-t_1} (t_1 - t_{\text{dose}})\right)</annotation></semantics></math></td>
+<td align="left">Methods are tried in order: c0_above_c1, logslope, c1,
+cmin, set0; the formula shows c0_above_c1 and logslope</td>
 <td align="left">conc</td>
 <td align="left">Initial conc after IV bolus</td>
 <td align="left">pk.calc.c0</td>
@@ -2863,7 +2888,7 @@ included in the Tobit half-life fit</td>
 </tr>
 <tr class="odd">
 <td align="left">mrt.ivmd.inf.obs</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,obs</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">obs</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>−</mo><mtext mathvariant="normal">MIT</mtext></mrow><annotation encoding="application/x-tex">MRT_{\text{ivmd,obs}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{last}}}{AUC_{\text{last}}} - \text{MIT}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,obs</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">obs</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow></mfrac><mo>−</mo><mtext mathvariant="normal">MIT</mtext></mrow><annotation encoding="application/x-tex">MRT_{\text{ivmd,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} - \text{MIT}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">time</td>
 <td align="left">IV MRT, multi-dose, AUCinf,obs</td>
@@ -2871,7 +2896,7 @@ included in the Tobit half-life fit</td>
 </tr>
 <tr class="even">
 <td align="left">mrt.ivmd.inf.pred</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,pred</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">pred</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>−</mo><mtext mathvariant="normal">MIT</mtext></mrow><annotation encoding="application/x-tex">MRT_{\text{ivmd,pred}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{last}}}{AUC_{\text{last}}} - \text{MIT}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,pred</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">pred</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow></mfrac><mo>−</mo><mtext mathvariant="normal">MIT</mtext></mrow><annotation encoding="application/x-tex">MRT_{\text{ivmd,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} - \text{MIT}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">time</td>
 <td align="left">IV MRT, multi-dose, AUCinf,pred</td>
@@ -2879,7 +2904,7 @@ included in the Tobit half-life fit</td>
 </tr>
 <tr class="odd">
 <td align="left">mrt.ivmd.obs</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,obs</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">obs</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>−</mo><mtext mathvariant="normal">MIT</mtext></mrow><annotation encoding="application/x-tex">MRT_{\text{ivmd,obs}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{last}}}{AUC_{\text{last}}} - \text{MIT}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,obs</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">obs</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow></mfrac><mo>−</mo><mtext mathvariant="normal">MIT</mtext></mrow><annotation encoding="application/x-tex">MRT_{\text{ivmd,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} - \text{MIT}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">time</td>
 <td align="left">IV MRT, multi-dose, AUCinf,obs</td>
@@ -2887,7 +2912,7 @@ included in the Tobit half-life fit</td>
 </tr>
 <tr class="even">
 <td align="left">mrt.ivmd.pred</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,pred</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">pred</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>−</mo><mtext mathvariant="normal">MIT</mtext></mrow><annotation encoding="application/x-tex">MRT_{\text{ivmd,pred}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{last}}}{AUC_{\text{last}}} - \text{MIT}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,pred</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">pred</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow></mfrac><mo>−</mo><mtext mathvariant="normal">MIT</mtext></mrow><annotation encoding="application/x-tex">MRT_{\text{ivmd,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} - \text{MIT}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">time</td>
 <td align="left">IV MRT, multi-dose, AUCinf,pred</td>
@@ -2903,7 +2928,7 @@ included in the Tobit half-life fit</td>
 </tr>
 <tr class="even">
 <td align="left">mrt.md.inf.obs</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,obs</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">obs</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">MRT_{\text{md,obs}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{last}}}{AUC_{\text{last}}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,obs</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">obs</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">MRT_{\text{md,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">time</td>
 <td align="left">MRT, multi-dose AUCinf,obs/AUMCinf,obs</td>
@@ -2911,7 +2936,7 @@ included in the Tobit half-life fit</td>
 </tr>
 <tr class="odd">
 <td align="left">mrt.md.inf.pred</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,pred</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">pred</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">MRT_{\text{md,pred}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{last}}}{AUC_{\text{last}}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,pred</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">pred</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">MRT_{\text{md,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">time</td>
 <td align="left">MRT, multi-dose AUCinf,pred/AUMCinf,pred</td>
@@ -2919,7 +2944,7 @@ included in the Tobit half-life fit</td>
 </tr>
 <tr class="even">
 <td align="left">mrt.md.obs</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,obs</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">obs</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">MRT_{\text{md,obs}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{last}}}{AUC_{\text{last}}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,obs</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">obs</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">MRT_{\text{md,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">time</td>
 <td align="left">MRT, multi-dose AUCinf,obs/AUMCinf,obs</td>
@@ -2927,7 +2952,7 @@ included in the Tobit half-life fit</td>
 </tr>
 <tr class="odd">
 <td align="left">mrt.md.pred</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,pred</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">pred</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mtext mathvariant="normal">last</mtext></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">MRT_{\text{md,pred}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{last}}}{AUC_{\text{last}}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,pred</mtext></msub><mo>=</mo><mfrac><mrow><mi>A</mi><mi>U</mi><mi>M</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow></mfrac><mo>+</mo><mi>τ</mi><mo>⋅</mo><mfrac><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mi>∞</mi><mo>,</mo><mtext mathvariant="normal">pred</mtext></mrow></msub><mo>−</mo><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow><mrow><mi>A</mi><mi>U</mi><msub><mi>C</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">MRT_{\text{md,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">time</td>
 <td align="left">MRT, multi-dose AUCinf,pred/AUMCinf,pred</td>
@@ -3739,7 +3764,7 @@ vs time from the censored Tobit regression</td>
 </tr>
 <tr class="odd">
 <td align="left">vss.ivmd.inf.obs</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">ivmd,obs</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mtext mathvariant="normal">last</mtext></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,obs</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{ivmd,obs}} = CL_{\text{last}} \cdot MRT_{\text{ivmd,obs}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">ivmd,obs</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,obs</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{ivmd,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{ivmd,obs}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">volume</td>
 <td align="left">IV Vss, multi-dose, obs</td>
@@ -3747,7 +3772,7 @@ vs time from the censored Tobit regression</td>
 </tr>
 <tr class="even">
 <td align="left">vss.ivmd.inf.pred</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">ivmd,pred</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mtext mathvariant="normal">last</mtext></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,pred</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{ivmd,pred}} = CL_{\text{last}} \cdot MRT_{\text{ivmd,pred}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">ivmd,pred</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,pred</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{ivmd,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{ivmd,pred}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">volume</td>
 <td align="left">IV Vss, multi-dose, pred</td>
@@ -3755,7 +3780,7 @@ vs time from the censored Tobit regression</td>
 </tr>
 <tr class="odd">
 <td align="left">vss.ivmd.obs</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">ivmd,obs</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mtext mathvariant="normal">last</mtext></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,obs</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{ivmd,obs}} = CL_{\text{last}} \cdot MRT_{\text{ivmd,obs}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">ivmd,obs</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,obs</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{ivmd,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{ivmd,obs}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">volume</td>
 <td align="left">IV Vss, multi-dose, obs</td>
@@ -3763,7 +3788,7 @@ vs time from the censored Tobit regression</td>
 </tr>
 <tr class="even">
 <td align="left">vss.ivmd.pred</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">ivmd,pred</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mtext mathvariant="normal">last</mtext></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,pred</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{ivmd,pred}} = CL_{\text{last}} \cdot MRT_{\text{ivmd,pred}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">ivmd,pred</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">ivmd,pred</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{ivmd,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{ivmd,pred}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">volume</td>
 <td align="left">IV Vss, multi-dose, pred</td>
@@ -3779,7 +3804,7 @@ vs time from the censored Tobit regression</td>
 </tr>
 <tr class="even">
 <td align="left">vss.md.inf.obs</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">md,obs</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mtext mathvariant="normal">last</mtext></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,obs</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{md,obs}} = CL_{\text{last}} \cdot MRT_{\text{md,obs}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">md,obs</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,obs</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{md,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{md,obs}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">volume</td>
 <td align="left">Vss, multi-dose, obs</td>
@@ -3787,7 +3812,7 @@ vs time from the censored Tobit regression</td>
 </tr>
 <tr class="odd">
 <td align="left">vss.md.inf.pred</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">md,pred</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mtext mathvariant="normal">last</mtext></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,pred</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{md,pred}} = CL_{\text{last}} \cdot MRT_{\text{md,pred}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">md,pred</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,pred</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{md,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{md,pred}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">volume</td>
 <td align="left">Vss, multi-dose, pred</td>
@@ -3795,7 +3820,7 @@ vs time from the censored Tobit regression</td>
 </tr>
 <tr class="even">
 <td align="left">vss.md.obs</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">md,obs</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mtext mathvariant="normal">last</mtext></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,obs</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{md,obs}} = CL_{\text{last}} \cdot MRT_{\text{md,obs}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">md,obs</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,obs</mtext></mrow></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,obs</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{md,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{md,obs}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">volume</td>
 <td align="left">Vss, multi-dose, obs</td>
@@ -3803,7 +3828,7 @@ vs time from the censored Tobit regression</td>
 </tr>
 <tr class="odd">
 <td align="left">vss.md.pred</td>
-<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">md,pred</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mtext mathvariant="normal">last</mtext></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,pred</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{md,pred}} = CL_{\text{last}} \cdot MRT_{\text{md,pred}}</annotation></semantics></math></td>
+<td align="left"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mrow><mi>s</mi><mi>s</mi><mo>,</mo><mtext mathvariant="normal">md,pred</mtext></mrow></msub><mo>=</mo><mi>C</mi><msub><mi>L</mi><mrow><mtext mathvariant="normal">int,</mtext><mi>∞</mi><mtext mathvariant="normal">,pred</mtext></mrow></msub><mo>⋅</mo><mi>M</mi><mi>R</mi><msub><mi>T</mi><mtext mathvariant="normal">md,pred</mtext></msub></mrow><annotation encoding="application/x-tex">V_{ss,\text{md,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{md,pred}}</annotation></semantics></math></td>
 <td align="left"></td>
 <td align="left">volume</td>
 <td align="left">Vss, multi-dose, pred</td>

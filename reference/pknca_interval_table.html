@@ -163,7 +163,7 @@ is an error.</p></dd>
 
 <dt id="arg-impute">impute<a class="anchor" aria-label="anchor" href="#arg-impute"></a></dt>
 <dd><p>The imputation to use, as for <code><a href="PKNCAdata.html">PKNCAdata()</a></code>.  The default of
-<code>NULL</code> chooses one from the context; <code>NA</code> uses none.</p></dd>
+<code>NULL</code> chooses one from the context; <code>NA</code> or <code>""</code> uses none.</p></dd>
 
 
 <dt id="arg-preset">preset<a class="anchor" aria-label="anchor" href="#arg-preset"></a></dt>
@@ -176,20 +176,25 @@ is an error.</p></dd>
 (<code>"obs"</code>) or predicted (<code>"pred"</code>) last concentration?  With <code>"pred"</code>, each
 parameter extrapolated from the observed last concentration is replaced by
 its twin from the predicted one (<code>aucinf.pred</code> for <code>aucinf.obs</code>,
-<code>cl.inf.pred</code> for <code>cl.inf.obs</code>), in either tier.</p></dd>
+<code>cl.inf.pred</code> for <code>cl.inf.obs</code>, and their <code>iv</code> counterparts for
+<code>route = "iv_bolus"</code>), in either tier.</p></dd>
 
 
 <dt id="arg-auc-type">auc_type<a class="anchor" aria-label="anchor" href="#arg-auc-type"></a></dt>
 <dd><p>Which AUC over the observations to build the interval on:
 the AUC to the last measurable concentration (<code>"last"</code>, the default) or
 AUCall (<code>"all"</code>).  With <code>tier = "common"</code>, a single dose gets <code>auclast</code>
-for <code>"last"</code> and <code>aucall</code> for <code>"all"</code>; a first, multiple, or steady-state
-dose gets only the extrapolated interval AUC (<code>aucint.inf.obs</code>, or
-<code>aucint.inf.pred</code> with <code>clast_type = "pred"</code>) for <code>"last"</code>, and adds
-<code>aucint.all</code> beside it for <code>"all"</code>.  With <code>tier = "all"</code>, <code>"last"</code> gives
-<code>auclast</code> (single dose) or <code>aucint.last</code> (repeated dose) and what follows
-from it, and <code>"all"</code> gives <code>aucall</code> or <code>aucint.all</code> and what follows from
-it instead.  Has no effect for interval collections (<code>sample_type = "interval"</code>).</p></dd>
+(<code>aucivlast</code> for <code>route = "iv_bolus"</code>) for <code>"last"</code> and <code>aucall</code>
+(<code>aucivall</code> for <code>"iv_bolus"</code>) for <code>"all"</code>; a first, multiple, or
+steady-state dose gets only the extrapolated interval AUC
+(<code>aucint.inf.obs</code>, or <code>aucivint.inf.obs</code> for <code>"iv_bolus"</code>, and the
+<code>.pred</code> twin with <code>clast_type = "pred"</code>) for <code>"last"</code>, and adds
+<code>aucint.all</code> (<code>aucivint.all</code> for <code>"iv_bolus"</code>) beside it for <code>"all"</code>.
+With <code>tier = "all"</code>, <code>"last"</code> gives <code>auclast</code> (<code>aucivlast</code>) for a single
+dose or <code>aucint.last</code> (<code>aucivint.last</code>) for a repeated dose and what
+follows from it, and <code>"all"</code> gives <code>aucall</code> (<code>aucivall</code>) or <code>aucint.all</code>
+(<code>aucivint.all</code>) and what follows from it instead.  Has no effect for
+interval collections (<code>sample_type = "interval"</code>).</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -210,12 +215,14 @@ imputed data.</p>
     <p>The interval is assumed to start at a dose, which is what makes an
 imputation at the start meaningful.  Pass <code>impute = NA</code> for an interval
 that starts partway through a profile.</p>
-<p>Which AUC the interval is built on follows from <code>dosing</code>:  a single dose
-uses AUClast and the extrapolation to infinity, and a first, multiple, or
-steady-state dose uses the AUCint family, which interpolates at both
-interval boundaries.  The
-clearance, volume, and mean residence time that follow from that AUC are
-chosen to match.</p>
+<p>Which AUC the interval is built on follows from <code>dosing</code> and <code>route</code>:  a
+single dose uses AUClast and the extrapolation to infinity, and a first,
+multiple, or steady-state dose uses the AUCint family, which interpolates
+at both interval boundaries.  An IV bolus (<code>route = "iv_bolus"</code>) uses the
+C0-back-extrapolated family (<code>aucivlast</code>, <code>aucivinf.obs</code>, <code>aucivint.*</code>,
+<code>cl.iv.*</code>, <code>cl.ivint.*</code>, <code>aucivpext.*</code>, <code>aucivpbext.*</code>), while infusions
+and extravascular routes use the plain family.  The clearance, volume, and
+mean residence time that follow from that AUC are chosen to match.</p>
 <p>An interval that ends at infinity gets no parameter that needs a finite
 end:  no average concentration (which would be zero) or anything
 calculated from one, no parameter that applies only to repeated
@@ -315,72 +322,72 @@ the non-interval parameter (<code>aucint.inf.obs</code> is <code>aucinf.obs</cod
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE               FALSE              FALSE             FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   aumcivinf.obs aumcivinf.obs_se aumcivinf.obs_df aumcivinf.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE            FALSE            FALSE          FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.iv.all aucpext.inf.obs aucpext.inf.pred kel.iv.all kel.sparse.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE            TRUE            FALSE      FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.inf.obs cl.inf.pred cl.int.inf.obs cl.int.inf.pred cl.iv.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1       TRUE       FALSE          FALSE           FALSE         FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.iv.inf.pred cl.ivint.inf.pred cl.ivint.inf.obs f.inf.obs f.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE             FALSE            FALSE     FALSE      FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   f.int.inf.obs f.int.inf.pred mrt.inf.obs mrt.inf.pred mrt.int.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE          FALSE       FALSE        FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.int.inf.pred mrt.iv.inf.obs mrt.iv.inf.pred mrt.ivint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE          FALSE           FALSE              FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.ivint.inf.obs mrt.md.inf.obs mrt.md.inf.pred mrt.ivmd.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE          FALSE           FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred vz.int.inf.obs vz.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE      FALSE       FALSE          FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred vz.ivint.inf.obs vss.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE          FALSE             FALSE            FALSE       FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.inf.pred vss.iv.inf.obs vss.iv.inf.pred vss.md.inf.obs vss.md.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1        FALSE          FALSE           FALSE          FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.ivmd.inf.obs vss.ivmd.inf.pred vss.int.inf.obs vss.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE             FALSE           FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.ivint.inf.pred vss.ivint.inf.obs cav.int.inf.obs cav.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE             FALSE           FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cav.ivint.inf.obs cav.ivint.inf.pred ratio.aucinf.obs ratio.aucinf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE              FALSE            FALSE             FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.inf.obs thalf.eff.inf.pred thalf.eff.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE              FALSE                  FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.int.inf.obs thalf.eff.iv.inf.obs thalf.eff.iv.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE                FALSE                 FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.ivint.inf.pred thalf.eff.ivint.inf.obs kel.inf.obs kel.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                    FALSE                   FALSE       FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.iv.inf.obs kel.iv.inf.pred kel.int.inf.obs kel.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE           FALSE           FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.ivint.inf.pred kel.ivint.inf.obs auclast.dn aucall.dn aucinf.obs.dn</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE             FALSE      FALSE     FALSE         FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   aucinf.pred.dn aumclast.dn aumcall.dn aumcinf.obs.dn aumcinf.pred.dn cmax.dn</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE       FALSE      FALSE          FALSE           FALSE   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cmin.dn clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn ratio.aucall</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE        FALSE         FALSE       FALSE      FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.last ratio.aucivint.all ratio.c0 ratio.cmin ratio.clast.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               FALSE              FALSE    FALSE      FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.last ratio.cav.int.last ratio.cav.int.all ratio.cav.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE              FALSE             FALSE         FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.last ratio.cav.ivint.all ratio.ctrough ratio.cstart</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                FALSE               FALSE         FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.ceoi ratio.aucabove.predose.all ratio.aucabove.trough.all ratio.ae</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE                      FALSE                     FALSE    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivlast ratio.aucivall ratio.cav.iv.last ratio.cav.iv.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE          FALSE             FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucint.inf.obs ratio.aucint.inf.pred ratio.aucivint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                FALSE                 FALSE                  FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.inf.pred ratio.aucivinf.obs ratio.aucivinf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   FALSE              FALSE               FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.int.inf.obs ratio.cav.int.inf.pred ratio.cav.ivint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE                  FALSE                   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.inf.pred mr.auclast mr.aucall mr.aucint.last mr.aucint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                    FALSE      FALSE     FALSE          FALSE         FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax mr.cmin mr.clast.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE           FALSE FALSE   FALSE   FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all mr.cav.ivint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE           FALSE          FALSE      FALSE             FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi mr.aucabove.predose.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE      FALSE     FALSE   FALSE                   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall mr.cav.iv.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                  FALSE FALSE        FALSE       FALSE          FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE         FALSE          FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.iv.all aucpext.inf.obs aucpext.inf.pred aucivpext.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE            TRUE            FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpext.inf.pred kel.iv.all kel.sparse.last cl.inf.obs cl.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE      FALSE           FALSE       TRUE       FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.int.inf.obs cl.int.inf.pred cl.iv.inf.obs cl.iv.inf.pred cl.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE           FALSE         FALSE          FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.ivint.inf.obs f.inf.obs f.inf.pred f.int.inf.obs f.int.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE     FALSE      FALSE         FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.inf.obs mrt.inf.pred mrt.int.inf.obs mrt.int.inf.pred mrt.iv.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE        FALSE           FALSE            FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.iv.inf.pred mrt.ivint.inf.pred mrt.ivint.inf.obs mrt.md.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE              FALSE             FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.md.inf.pred mrt.ivmd.inf.obs mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE            FALSE             FALSE      FALSE       FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.int.inf.obs vz.int.inf.pred vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE           FALSE         FALSE          FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.ivint.inf.obs vss.inf.obs vss.inf.pred vss.iv.inf.obs vss.iv.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE       FALSE        FALSE          FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.md.inf.obs vss.md.inf.pred vss.ivmd.inf.obs vss.ivmd.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE           FALSE            FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.int.inf.obs vss.int.inf.pred vss.ivint.inf.pred vss.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE            FALSE              FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   cav.int.inf.obs cav.int.inf.pred cav.ivint.inf.obs cav.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE            FALSE             FALSE              FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucinf.obs ratio.aucinf.pred thalf.eff.inf.obs thalf.eff.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE             FALSE             FALSE              FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.int.inf.pred thalf.eff.int.inf.obs thalf.eff.iv.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                  FALSE                 FALSE                FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.iv.inf.pred thalf.eff.ivint.inf.pred thalf.eff.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE                    FALSE                   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.inf.obs kel.inf.pred kel.iv.inf.obs kel.iv.inf.pred kel.int.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE        FALSE          FALSE           FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.int.inf.pred kel.ivint.inf.pred kel.ivint.inf.obs auclast.dn aucall.dn</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE              FALSE             FALSE      FALSE     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucinf.obs.dn aucinf.pred.dn aumclast.dn aumcall.dn aumcinf.obs.dn</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE          FALSE       FALSE      FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aumcinf.pred.dn cmax.dn cmin.dn clast.obs.dn clast.pred.dn cav.last.dn</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE   FALSE   FALSE        FALSE         FALSE       FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ctrough.dn ratio.aucall ratio.aucivint.last ratio.aucivint.all ratio.c0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE        FALSE               FALSE              FALSE    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cmin ratio.clast.obs ratio.cav.last ratio.cav.int.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE           FALSE          FALSE              FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.int.all ratio.cav.all ratio.cav.ivint.last ratio.cav.ivint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE         FALSE                FALSE               FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.ctrough ratio.cstart ratio.ceoi ratio.aucabove.predose.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE        FALSE      FALSE                      FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucabove.trough.all ratio.ae ratio.aucivlast ratio.aucivall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                     FALSE    FALSE           FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.iv.last ratio.cav.iv.all ratio.aucint.inf.obs ratio.aucint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE            FALSE                FALSE                 FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.inf.obs ratio.aucivint.inf.pred ratio.aucivinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                  FALSE                   FALSE              FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivinf.pred ratio.cav.int.inf.obs ratio.cav.int.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               FALSE                 FALSE                  FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.inf.obs ratio.cav.ivint.inf.pred mr.auclast mr.aucall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   FALSE                    FALSE      FALSE     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucint.last mr.aucint.all mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE         FALSE            FALSE           FALSE FALSE   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cmin mr.clast.obs mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE        FALSE       FALSE           FALSE          FALSE      FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.ivint.last mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE            FALSE      FALSE     FALSE   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucabove.predose.all mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   FALSE                  FALSE FALSE        FALSE       FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.iv.last mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE         FALSE         FALSE          FALSE             FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucint.inf.pred mr.aucivint.inf.obs mr.aucivint.inf.pred mr.aucivinf.obs</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE               FALSE                FALSE           FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucivinf.pred mr.cav.int.inf.obs mr.cav.int.inf.pred mr.cav.ivint.inf.obs</span>
@@ -480,20 +487,22 @@ the non-interval parameter (<code>aucint.inf.obs</code> is <code>aucinf.obs</cod
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE             FALSE         FALSE            FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   aumcivinf.obs_df aumcivinf.pred thalf.eff.iv.all aucpext.inf.obs</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE          FALSE            FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   aucpext.inf.pred kel.iv.all kel.sparse.last cl.inf.obs cl.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE      FALSE           FALSE      FALSE       FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.int.inf.obs cl.int.inf.pred cl.iv.inf.obs cl.iv.inf.pred cl.ivint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1           TRUE           FALSE         FALSE          FALSE             FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.ivint.inf.obs f.inf.obs f.inf.pred f.int.inf.obs f.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE     FALSE      FALSE         FALSE          FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.inf.obs mrt.inf.pred mrt.int.inf.obs mrt.int.inf.pred mrt.iv.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE        FALSE           FALSE            FALSE          FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.iv.inf.pred mrt.ivint.inf.pred mrt.ivint.inf.obs mrt.md.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE              FALSE             FALSE          FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.md.inf.pred mrt.ivmd.inf.obs mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE            FALSE             FALSE      FALSE       FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.int.inf.obs vz.int.inf.pred vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE           FALSE         FALSE          FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucpext.inf.pred aucivpext.inf.obs aucivpext.inf.pred kel.iv.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE             FALSE              FALSE      FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.sparse.last cl.inf.obs cl.inf.pred cl.int.inf.obs cl.int.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE      FALSE       FALSE           TRUE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.iv.inf.obs cl.iv.inf.pred cl.ivint.inf.pred cl.ivint.inf.obs f.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE          FALSE             FALSE            FALSE     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   f.inf.pred f.int.inf.obs f.int.inf.pred mrt.inf.obs mrt.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE         FALSE          FALSE       FALSE        FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.int.inf.obs mrt.int.inf.pred mrt.iv.inf.obs mrt.iv.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE            FALSE          FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.ivint.inf.pred mrt.ivint.inf.obs mrt.md.inf.obs mrt.md.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE             FALSE          FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.ivmd.inf.obs mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred vz.int.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE             FALSE      FALSE       FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.int.inf.pred vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE         FALSE          FALSE             FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   vz.ivint.inf.obs vss.inf.obs vss.inf.pred vss.iv.inf.obs vss.iv.inf.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE       FALSE        FALSE          FALSE           FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   vss.md.inf.obs vss.md.inf.pred vss.ivmd.inf.obs vss.ivmd.inf.pred</span>
@@ -640,72 +649,72 @@ the non-interval parameter (<code>aucint.inf.obs</code> is <code>aucinf.obs</cod
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE               FALSE              FALSE             FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   aumcivinf.obs aumcivinf.obs_se aumcivinf.obs_df aumcivinf.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE            FALSE            FALSE          FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.iv.all aucpext.inf.obs aucpext.inf.pred kel.iv.all kel.sparse.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE           FALSE            FALSE      FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.inf.obs cl.inf.pred cl.int.inf.obs cl.int.inf.pred cl.iv.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE       FALSE          FALSE           FALSE         FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.iv.inf.pred cl.ivint.inf.pred cl.ivint.inf.obs f.inf.obs f.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE             FALSE            FALSE     FALSE      FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   f.int.inf.obs f.int.inf.pred mrt.inf.obs mrt.inf.pred mrt.int.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE          FALSE       FALSE        FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.int.inf.pred mrt.iv.inf.obs mrt.iv.inf.pred mrt.ivint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE          FALSE           FALSE              FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.ivint.inf.obs mrt.md.inf.obs mrt.md.inf.pred mrt.ivmd.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE          FALSE           FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred vz.int.inf.obs vz.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE      FALSE       FALSE          FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred vz.ivint.inf.obs vss.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE          FALSE             FALSE            FALSE       FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.inf.pred vss.iv.inf.obs vss.iv.inf.pred vss.md.inf.obs vss.md.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1        FALSE          FALSE           FALSE          FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.ivmd.inf.obs vss.ivmd.inf.pred vss.int.inf.obs vss.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE             FALSE           FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.ivint.inf.pred vss.ivint.inf.obs cav.int.inf.obs cav.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE             FALSE           FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cav.ivint.inf.obs cav.ivint.inf.pred ratio.aucinf.obs ratio.aucinf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE              FALSE            FALSE             FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.inf.obs thalf.eff.inf.pred thalf.eff.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE              FALSE                  FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.int.inf.obs thalf.eff.iv.inf.obs thalf.eff.iv.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE                FALSE                 FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.ivint.inf.pred thalf.eff.ivint.inf.obs kel.inf.obs kel.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                    FALSE                   FALSE       FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.iv.inf.obs kel.iv.inf.pred kel.int.inf.obs kel.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE           FALSE           FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.ivint.inf.pred kel.ivint.inf.obs auclast.dn aucall.dn aucinf.obs.dn</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE             FALSE      FALSE     FALSE         FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   aucinf.pred.dn aumclast.dn aumcall.dn aumcinf.obs.dn aumcinf.pred.dn cmax.dn</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE       FALSE      FALSE          FALSE           FALSE   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   cmin.dn clast.obs.dn clast.pred.dn cav.last.dn ctrough.dn ratio.aucall</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE        FALSE         FALSE       FALSE      FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.last ratio.aucivint.all ratio.c0 ratio.cmin ratio.clast.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               FALSE              FALSE    FALSE      FALSE           FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.last ratio.cav.int.last ratio.cav.int.all ratio.cav.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE              FALSE             FALSE         FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.last ratio.cav.ivint.all ratio.ctrough ratio.cstart</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                FALSE               FALSE         FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.ceoi ratio.aucabove.predose.all ratio.aucabove.trough.all ratio.ae</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE                      FALSE                     FALSE    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivlast ratio.aucivall ratio.cav.iv.last ratio.cav.iv.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE          FALSE             FALSE            FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucint.inf.obs ratio.aucint.inf.pred ratio.aucivint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                FALSE                 FALSE                  FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.inf.pred ratio.aucivinf.obs ratio.aucivinf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   FALSE              FALSE               FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.int.inf.obs ratio.cav.int.inf.pred ratio.cav.ivint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE                  FALSE                   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.inf.pred mr.auclast mr.aucall mr.aucint.last mr.aucint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                    FALSE      FALSE     FALSE          FALSE         FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax mr.cmin mr.clast.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE           FALSE FALSE   FALSE   FALSE        FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all mr.cav.ivint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE           FALSE          FALSE      FALSE             FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi mr.aucabove.predose.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE      FALSE     FALSE   FALSE                   FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall mr.cav.iv.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                  FALSE FALSE        FALSE       FALSE          FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE         FALSE          FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.iv.all aucpext.inf.obs aucpext.inf.pred aucivpext.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE           FALSE            FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucivpext.inf.pred kel.iv.all kel.sparse.last cl.inf.obs cl.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE      FALSE           FALSE      FALSE       FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.int.inf.obs cl.int.inf.pred cl.iv.inf.obs cl.iv.inf.pred cl.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE           FALSE         FALSE          FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   cl.ivint.inf.obs f.inf.obs f.inf.pred f.int.inf.obs f.int.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE     FALSE      FALSE         FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.inf.obs mrt.inf.pred mrt.int.inf.obs mrt.int.inf.pred mrt.iv.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE        FALSE           FALSE            FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.iv.inf.pred mrt.ivint.inf.pred mrt.ivint.inf.obs mrt.md.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE              FALSE             FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mrt.md.inf.pred mrt.ivmd.inf.obs mrt.ivmd.inf.pred vz.inf.obs vz.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE            FALSE             FALSE      FALSE       FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.int.inf.obs vz.int.inf.pred vz.iv.inf.obs vz.iv.inf.pred vz.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE           FALSE         FALSE          FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vz.ivint.inf.obs vss.inf.obs vss.inf.pred vss.iv.inf.obs vss.iv.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE       FALSE        FALSE          FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.md.inf.obs vss.md.inf.pred vss.ivmd.inf.obs vss.ivmd.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE           FALSE            FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   vss.int.inf.obs vss.int.inf.pred vss.ivint.inf.pred vss.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE            FALSE              FALSE             FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   cav.int.inf.obs cav.int.inf.pred cav.ivint.inf.obs cav.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE            FALSE             FALSE              FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucinf.obs ratio.aucinf.pred thalf.eff.inf.obs thalf.eff.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE             FALSE             FALSE              FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.int.inf.pred thalf.eff.int.inf.obs thalf.eff.iv.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                  FALSE                 FALSE                FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thalf.eff.iv.inf.pred thalf.eff.ivint.inf.pred thalf.eff.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                 FALSE                    FALSE                   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.inf.obs kel.inf.pred kel.iv.inf.obs kel.iv.inf.pred kel.int.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       FALSE        FALSE          FALSE           FALSE           FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   kel.int.inf.pred kel.ivint.inf.pred kel.ivint.inf.obs auclast.dn aucall.dn</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            FALSE              FALSE             FALSE      FALSE     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aucinf.obs.dn aucinf.pred.dn aumclast.dn aumcall.dn aumcinf.obs.dn</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE          FALSE       FALSE      FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   aumcinf.pred.dn cmax.dn cmin.dn clast.obs.dn clast.pred.dn cav.last.dn</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           FALSE   FALSE   FALSE        FALSE         FALSE       FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ctrough.dn ratio.aucall ratio.aucivint.last ratio.aucivint.all ratio.c0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE        FALSE               FALSE              FALSE    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cmin ratio.clast.obs ratio.cav.last ratio.cav.int.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      FALSE           FALSE          FALSE              FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.int.all ratio.cav.all ratio.cav.ivint.last ratio.cav.ivint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE         FALSE                FALSE               FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.ctrough ratio.cstart ratio.ceoi ratio.aucabove.predose.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE        FALSE      FALSE                      FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucabove.trough.all ratio.ae ratio.aucivlast ratio.aucivall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                     FALSE    FALSE           FALSE          FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.iv.last ratio.cav.iv.all ratio.aucint.inf.obs ratio.aucint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE            FALSE                FALSE                 FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivint.inf.obs ratio.aucivint.inf.pred ratio.aucivinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                  FALSE                   FALSE              FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.aucivinf.pred ratio.cav.int.inf.obs ratio.cav.int.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               FALSE                 FALSE                  FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ratio.cav.ivint.inf.obs ratio.cav.ivint.inf.pred mr.auclast mr.aucall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   FALSE                    FALSE      FALSE     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucint.last mr.aucint.all mr.aucivint.last mr.aucivint.all mr.c0 mr.cmax</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE         FALSE            FALSE           FALSE FALSE   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cmin mr.clast.obs mr.cav.last mr.cav.int.last mr.cav.int.all mr.cav.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   FALSE        FALSE       FALSE           FALSE          FALSE      FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.ivint.last mr.cav.ivint.all mr.ctrough mr.cstart mr.ceoi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1             FALSE            FALSE      FALSE     FALSE   FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucabove.predose.all mr.aucabove.trough.all mr.ae mr.aucivlast mr.aucivall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   FALSE                  FALSE FALSE        FALSE       FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   mr.cav.iv.last mr.cav.iv.all mr.aucinf.obs mr.aucinf.pred mr.aucint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          FALSE         FALSE         FALSE          FALSE             FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucint.inf.pred mr.aucivint.inf.obs mr.aucivint.inf.pred mr.aucivinf.obs</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1              FALSE               FALSE                FALSE           FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   mr.aucivinf.pred mr.cav.int.inf.obs mr.cav.int.inf.pred mr.cav.ivint.inf.obs</span>

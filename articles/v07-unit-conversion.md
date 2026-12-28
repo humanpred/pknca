@@ -199,11 +199,11 @@ d_units_auto <- pknca_units_table(concu="ng/mL", doseu="mg", amountu="mg", timeu
 # Show a selection of the units generated
 d_units_auto[d_units_auto$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs"), ]
 #>          PPORRESU   PPTESTCD PPSTRESU conversion_factor
-#> 139            hr       tmax       hr                 1
-#> 223         ng/mL       cmax    ng/mL                 1
-#> 271    mg/(ng/mL) vz.inf.obs        L              1000
-#> 304      hr*ng/mL    auclast hr*ng/mL                 1
-#> 382 mg/(hr*ng/mL) cl.inf.obs     L/hr              1000
+#> 141            hr       tmax       hr                 1
+#> 225         ng/mL       cmax    ng/mL                 1
+#> 273    mg/(ng/mL) vz.inf.obs        L              1000
+#> 306      hr*ng/mL    auclast hr*ng/mL                 1
+#> 384 mg/(hr*ng/mL) cl.inf.obs     L/hr              1000
 ```
 
 As you see above, the default units table has a column for the
@@ -248,11 +248,11 @@ this off.
 d_units_raw <- pknca_units_table(concu="ng/mL", doseu="mg", amountu="mg", timeu="hr", auto_convert = FALSE)
 d_units_raw[d_units_raw$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs"), ]
 #>          PPORRESU   PPTESTCD
-#> 139            hr       tmax
-#> 223         ng/mL       cmax
-#> 271    mg/(ng/mL) vz.inf.obs
-#> 304      hr*ng/mL    auclast
-#> 382 mg/(hr*ng/mL) cl.inf.obs
+#> 141            hr       tmax
+#> 225         ng/mL       cmax
+#> 273    mg/(ng/mL) vz.inf.obs
+#> 306      hr*ng/mL    auclast
+#> 384 mg/(hr*ng/mL) cl.inf.obs
 ```
 
 You can add a conversion table to make any units into the desired units,
@@ -282,12 +282,12 @@ d_units_clean <-
 # Show a selection of the units generated
 d_units_clean[d_units_clean$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs", "fe"), ]
 #>          PPORRESU   PPTESTCD PPSTRESU conversion_factor
-#> 139            hr       tmax      day      4.166667e-02
-#> 223         ng/mL       cmax    ng/mL      1.000000e+00
-#> 244         ng/mg         fe fraction      1.000000e-06
-#> 271    mg/(ng/mL) vz.inf.obs        L      1.000000e+03
-#> 304      hr*ng/mL    auclast hr*ng/mL      1.000000e+00
-#> 382 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03
+#> 141            hr       tmax      day      4.166667e-02
+#> 225         ng/mL       cmax    ng/mL      1.000000e+00
+#> 246         ng/mg         fe fraction      1.000000e-06
+#> 273    mg/(ng/mL) vz.inf.obs        L      1.000000e+03
+#> 306      hr*ng/mL    auclast hr*ng/mL      1.000000e+00
+#> 384 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03
 ```
 
 Now, the units are much cleaner to look at.
@@ -316,11 +316,11 @@ d_units_clean_manual <-
 # Show a selection of the units generated
 d_units_clean_manual[d_units_clean_manual$PPTESTCD %in% c("cmax", "tmax", "auclast", "cl.inf.obs", "vz.inf.obs"), ]
 #>          PPORRESU   PPTESTCD PPSTRESU conversion_factor
-#> 139            hr       tmax      day      4.166667e-02
-#> 223         ng/mL       cmax   nmol/L      8.130081e+00
-#> 271    mg/(ng/mL) vz.inf.obs        L      1.000000e+03
-#> 304      hr*ng/mL    auclast hr*ng/mL      1.000000e+00
-#> 382 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03
+#> 141            hr       tmax      day      4.166667e-02
+#> 225         ng/mL       cmax   nmol/L      8.130081e+00
+#> 273    mg/(ng/mL) vz.inf.obs        L      1.000000e+03
+#> 306      hr*ng/mL    auclast hr*ng/mL      1.000000e+00
+#> 384 mg/(hr*ng/mL) cl.inf.obs     L/hr      1.000000e+03
 ```
 
 ## What happens when units are missing for some parameters?

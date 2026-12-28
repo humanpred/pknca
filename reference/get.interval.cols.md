@@ -1052,6 +1052,12 @@ get.interval.cols()
 #> $aucivint.last$formalsmap$duration.dose
 #> [1] "duration.dose.group"
 #> 
+#> $aucivint.last$formalsmap$conc.measured
+#> [1] "conc.group.measured"
+#> 
+#> $aucivint.last$formalsmap$time.measured
+#> [1] "time.group.measured"
+#> 
 #> 
 #> $aucivint.last$formalsmap_sparse
 #> list()
@@ -1063,10 +1069,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivint.last$pptestcd_cdisc
-#> [1] "AUCIVILT"
+#> [1] "AUCINT"
 #> 
 #> $aucivint.last$pptest_cdisc
-#> [1] "AUCint,last (IV dosing)"
+#> [1] "AUC from T1 to T2"
 #> 
 #> $aucivint.last$formula
 #> [1] "$AUC_{\\text{iv,int,last}} = AUC_{\\text{int,last}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$"
@@ -1121,6 +1127,12 @@ get.interval.cols()
 #> $aucivint.all$formalsmap$duration.dose
 #> [1] "duration.dose.group"
 #> 
+#> $aucivint.all$formalsmap$conc.measured
+#> [1] "conc.group.measured"
+#> 
+#> $aucivint.all$formalsmap$time.measured
+#> [1] "time.group.measured"
+#> 
 #> 
 #> $aucivint.all$formalsmap_sparse
 #> list()
@@ -1132,10 +1144,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivint.all$pptestcd_cdisc
-#> [1] "AUCIVINA"
+#> [1] "AUCINT"
 #> 
 #> $aucivint.all$pptest_cdisc
-#> [1] "AUCint,all (IV dosing)"
+#> [1] "AUC from T1 to T2"
 #> 
 #> $aucivint.all$formula
 #> [1] "$AUC_{\\text{iv,int,all}} = AUC_{\\text{int,all}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$"
@@ -1306,6 +1318,12 @@ get.interval.cols()
 #> $aumcivint.last$formalsmap$duration.dose
 #> [1] "duration.dose.group"
 #> 
+#> $aumcivint.last$formalsmap$conc.measured
+#> [1] "conc.group.measured"
+#> 
+#> $aumcivint.last$formalsmap$time.measured
+#> [1] "time.group.measured"
+#> 
 #> 
 #> $aumcivint.last$formalsmap_sparse
 #> list()
@@ -1374,6 +1392,12 @@ get.interval.cols()
 #> 
 #> $aumcivint.all$formalsmap$duration.dose
 #> [1] "duration.dose.group"
+#> 
+#> $aumcivint.all$formalsmap$conc.measured
+#> [1] "conc.group.measured"
+#> 
+#> $aumcivint.all$formalsmap$time.measured
+#> [1] "time.group.measured"
 #> 
 #> 
 #> $aumcivint.all$formalsmap_sparse
@@ -1444,10 +1468,10 @@ get.interval.cols()
 #> [1] "Initial Conc"
 #> 
 #> $c0$formula
-#> [1] "$C_0 = \\text{if measured, } C_{t=0}; \\text{ else, } C_0 = C_1 \\exp\\left(-\\frac{\\ln(C_2) - \\ln(C_1)}{t_2-t_1} (t_1 - t_{\\text{dose}})\\right)$"
+#> [1] "$C_0 = \\text{if measured and above } C_1\\text{, } C_{t=0}; \\text{ else, } C_0 = C_1 \\exp\\left(-\\frac{\\ln(C_2) - \\ln(C_1)}{t_2-t_1} (t_1 - t_{\\text{dose}})\\right)$"
 #> 
 #> $c0$formula_note
-#> [1] "Methods are tried in order: c0, logslope, c1, cmin, set0; the formula shows c0 and logslope"
+#> [1] "Methods are tried in order: c0_above_c1, logslope, c1, cmin, set0; the formula shows c0_above_c1 and logslope"
 #> 
 #> $c0$tier
 #> [1] "common"
@@ -4483,13 +4507,15 @@ get.interval.cols()
 #> [1] "Fraction of dose excreted"
 #> 
 #> $fe$formalsmap
-#> list()
+#> $fe$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $fe$formalsmap_sparse
 #> list()
 #> 
 #> $fe$depends
-#> [1] "ae"
+#> [1] "ae"      "totdose"
 #> 
 #> $fe$datatype
 #> [1] "interval"
@@ -5403,10 +5429,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivlast$pptestcd_cdisc
-#> [1] "AUCIVLST"
+#> [1] "AUCLST"
 #> 
 #> $aucivlast$pptest_cdisc
-#> [1] "AUClast (IV dosing)"
+#> [1] "AUC to Last Nonzero Conc"
 #> 
 #> $aucivlast$formula
 #> [1] "$AUC_{\\text{iv,last}} = AUC_{\\text{last}} + AUC(C_0, t_1) - AUC(C(0), t_1)$"
@@ -5415,7 +5441,7 @@ get.interval.cols()
 #> NULL
 #> 
 #> $aucivlast$tier
-#> [1] "uncommon"
+#> [1] "common"
 #> 
 #> $aucivlast$selection
 #> list()
@@ -5564,10 +5590,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivall$pptestcd_cdisc
-#> [1] "AUCIVA"
+#> [1] "AUCALL"
 #> 
 #> $aucivall$pptest_cdisc
-#> [1] "AUCall (IV dosing)"
+#> [1] "AUC All"
 #> 
 #> $aucivall$formula
 #> [1] "$AUC_{\\text{iv,all}} = AUC_{\\text{all}} + AUC(C_0, t_1) - AUC(C(0), t_1)$"
@@ -9452,6 +9478,12 @@ get.interval.cols()
 #> $aucivint.inf.obs$formalsmap$duration.dose
 #> [1] "duration.dose.group"
 #> 
+#> $aucivint.inf.obs$formalsmap$conc.measured
+#> [1] "conc.group.measured"
+#> 
+#> $aucivint.inf.obs$formalsmap$time.measured
+#> [1] "time.group.measured"
+#> 
 #> $aucivint.inf.obs$formalsmap$auc.type
 #> [1] "AUCinf"
 #> 
@@ -9472,10 +9504,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivint.inf.obs$pptestcd_cdisc
-#> [1] "AUCIVIIO"
+#> [1] "AUCINT"
 #> 
 #> $aucivint.inf.obs$pptest_cdisc
-#> [1] "AUCint,inf,obs (IV dosing)"
+#> [1] "AUC from T1 to T2"
 #> 
 #> $aucivint.inf.obs$formula
 #> [1] "$AUC_{\\text{iv,int,}\\infty\\text{,obs}} = AUC_{\\text{int,}\\infty\\text{,obs}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$"
@@ -9484,7 +9516,7 @@ get.interval.cols()
 #> NULL
 #> 
 #> $aucivint.inf.obs$tier
-#> [1] "uncommon"
+#> [1] "common"
 #> 
 #> $aucivint.inf.obs$selection
 #> $aucivint.inf.obs$selection$route
@@ -9530,6 +9562,12 @@ get.interval.cols()
 #> $aucivint.inf.pred$formalsmap$duration.dose
 #> [1] "duration.dose.group"
 #> 
+#> $aucivint.inf.pred$formalsmap$conc.measured
+#> [1] "conc.group.measured"
+#> 
+#> $aucivint.inf.pred$formalsmap$time.measured
+#> [1] "time.group.measured"
+#> 
 #> $aucivint.inf.pred$formalsmap$auc.type
 #> [1] "AUCinf"
 #> 
@@ -9550,10 +9588,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivint.inf.pred$pptestcd_cdisc
-#> [1] "AUCIVIIP"
+#> [1] "AUCINT"
 #> 
 #> $aucivint.inf.pred$pptest_cdisc
-#> [1] "AUCint,inf,pred (IV dosing)"
+#> [1] "AUC from T1 to T2"
 #> 
 #> $aucivint.inf.pred$formula
 #> [1] "$AUC_{\\text{iv,int,}\\infty\\text{,pred}} = AUC_{\\text{int,}\\infty\\text{,pred}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$"
@@ -9610,10 +9648,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivinf.obs$pptestcd_cdisc
-#> [1] "AUCIVIS"
+#> [1] "AUCIFO"
 #> 
 #> $aucivinf.obs$pptest_cdisc
-#> [1] "AUCinf,obs (IV dosing)"
+#> [1] "AUC Infinity Obs"
 #> 
 #> $aucivinf.obs$formula
 #> [1] "$AUC_{\\text{iv,}\\infty\\text{,obs}} = AUC_{\\infty,\\text{obs}} + AUC(C_0, t_1) - AUC(C(0), t_1)$"
@@ -9622,7 +9660,7 @@ get.interval.cols()
 #> NULL
 #> 
 #> $aucivinf.obs$tier
-#> [1] "uncommon"
+#> [1] "common"
 #> 
 #> $aucivinf.obs$selection
 #> list()
@@ -9768,10 +9806,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivinf.pred$pptestcd_cdisc
-#> [1] "AUCIVIP"
+#> [1] "AUCIFP"
 #> 
 #> $aucivinf.pred$pptest_cdisc
-#> [1] "AUCinf,pred (IV dosing)"
+#> [1] "AUC Infinity Pred"
 #> 
 #> $aucivinf.pred$formula
 #> [1] "$AUC_{\\text{iv,}\\infty\\text{,pred}} = AUC_{\\infty,\\text{pred}} + AUC(C_0, t_1) - AUC(C(0), t_1)$"
@@ -9823,10 +9861,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivpbext.inf.obs$pptestcd_cdisc
-#> [1] "AUCIVPEI"
+#> [1] "AUCPBEO"
 #> 
 #> $aucivpbext.inf.obs$pptest_cdisc
-#> [1] "AUCbext (based on AUCinf,obs)"
+#> [1] "AUC %Back Extrapolation Obs"
 #> 
 #> $aucivpbext.inf.obs$formula
 #> [1] "$\\%AUC_{\\text{bext,}\\infty\\text{,obs}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\infty,\\text{obs}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}\\right)$"
@@ -9835,7 +9873,7 @@ get.interval.cols()
 #> NULL
 #> 
 #> $aucivpbext.inf.obs$tier
-#> [1] "uncommon"
+#> [1] "common"
 #> 
 #> $aucivpbext.inf.obs$selection
 #> list()
@@ -9881,10 +9919,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivpbext.inf.pred$pptestcd_cdisc
-#> [1] "AUCIVPEP"
+#> [1] "AUCPBEP"
 #> 
 #> $aucivpbext.inf.pred$pptest_cdisc
-#> [1] "AUCbext (based on AUCinf,pred)"
+#> [1] "AUC %Back Extrapolation Pred"
 #> 
 #> $aucivpbext.inf.pred$formula
 #> [1] "$\\%AUC_{\\text{bext,}\\infty\\text{,pred}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\infty,\\text{pred}}}{AUC_{\\text{iv,}\\infty\\text{,pred}}}\\right)$"
@@ -9939,6 +9977,12 @@ get.interval.cols()
 #> 
 #> $aumcivint.inf.pred$formalsmap$duration.dose
 #> [1] "duration.dose.group"
+#> 
+#> $aumcivint.inf.pred$formalsmap$conc.measured
+#> [1] "conc.group.measured"
+#> 
+#> $aumcivint.inf.pred$formalsmap$time.measured
+#> [1] "time.group.measured"
 #> 
 #> $aumcivint.inf.pred$formalsmap$auc.type
 #> [1] "AUCinf"
@@ -10017,6 +10061,12 @@ get.interval.cols()
 #> 
 #> $aumcivint.inf.obs$formalsmap$duration.dose
 #> [1] "duration.dose.group"
+#> 
+#> $aumcivint.inf.obs$formalsmap$conc.measured
+#> [1] "conc.group.measured"
+#> 
+#> $aumcivint.inf.obs$formalsmap$time.measured
+#> [1] "time.group.measured"
 #> 
 #> $aumcivint.inf.obs$formalsmap$auc.type
 #> [1] "AUCinf"
@@ -10436,6 +10486,116 @@ get.interval.cols()
 #> [1] "aucpext.pred"
 #> 
 #> 
+#> $aucivpext.inf.obs
+#> $aucivpext.inf.obs$FUN
+#> [1] "pk.calc.aucpext"
+#> 
+#> $aucivpext.inf.obs$FUN_sparse
+#> [1] NA
+#> 
+#> $aucivpext.inf.obs$values
+#> [1] FALSE  TRUE
+#> 
+#> $aucivpext.inf.obs$unit_type
+#> [1] "%"
+#> 
+#> $aucivpext.inf.obs$pretty_name
+#> [1] "AUCpext (for IV dosing, based on AUCinf,obs)"
+#> 
+#> $aucivpext.inf.obs$desc
+#> [1] "% AUCinf extrap after Tlast, IV, obs"
+#> 
+#> $aucivpext.inf.obs$formalsmap
+#> $aucivpext.inf.obs$formalsmap$auclast
+#> [1] "aucivlast"
+#> 
+#> $aucivpext.inf.obs$formalsmap$aucinf
+#> [1] "aucivinf.obs"
+#> 
+#> 
+#> $aucivpext.inf.obs$formalsmap_sparse
+#> list()
+#> 
+#> $aucivpext.inf.obs$depends
+#> [1] "aucivlast"    "aucivinf.obs"
+#> 
+#> $aucivpext.inf.obs$datatype
+#> [1] "interval"
+#> 
+#> $aucivpext.inf.obs$pptestcd_cdisc
+#> [1] "AUCPEO"
+#> 
+#> $aucivpext.inf.obs$pptest_cdisc
+#> [1] "AUC %Extrapolation Obs"
+#> 
+#> $aucivpext.inf.obs$formula
+#> [1] "$\\%AUC_{\\text{iv,ext,obs}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\text{iv,last}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}\\right)$"
+#> 
+#> $aucivpext.inf.obs$formula_note
+#> NULL
+#> 
+#> $aucivpext.inf.obs$tier
+#> [1] "common"
+#> 
+#> $aucivpext.inf.obs$selection
+#> list()
+#> 
+#> 
+#> $aucivpext.inf.pred
+#> $aucivpext.inf.pred$FUN
+#> [1] "pk.calc.aucpext"
+#> 
+#> $aucivpext.inf.pred$FUN_sparse
+#> [1] NA
+#> 
+#> $aucivpext.inf.pred$values
+#> [1] FALSE  TRUE
+#> 
+#> $aucivpext.inf.pred$unit_type
+#> [1] "%"
+#> 
+#> $aucivpext.inf.pred$pretty_name
+#> [1] "AUCpext (for IV dosing, based on AUCinf,pred)"
+#> 
+#> $aucivpext.inf.pred$desc
+#> [1] "% AUCinf extrap after Tlast, IV, pred"
+#> 
+#> $aucivpext.inf.pred$formalsmap
+#> $aucivpext.inf.pred$formalsmap$auclast
+#> [1] "aucivlast"
+#> 
+#> $aucivpext.inf.pred$formalsmap$aucinf
+#> [1] "aucivinf.pred"
+#> 
+#> 
+#> $aucivpext.inf.pred$formalsmap_sparse
+#> list()
+#> 
+#> $aucivpext.inf.pred$depends
+#> [1] "aucivlast"     "aucivinf.pred"
+#> 
+#> $aucivpext.inf.pred$datatype
+#> [1] "interval"
+#> 
+#> $aucivpext.inf.pred$pptestcd_cdisc
+#> [1] "AUCPEP"
+#> 
+#> $aucivpext.inf.pred$pptest_cdisc
+#> [1] "AUC %Extrapolation Pred"
+#> 
+#> $aucivpext.inf.pred$formula
+#> [1] "$\\%AUC_{\\text{iv,ext,pred}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\text{iv,last}}}{AUC_{\\text{iv,}\\infty\\text{,pred}}}\\right)$"
+#> 
+#> $aucivpext.inf.pred$formula_note
+#> NULL
+#> 
+#> $aucivpext.inf.pred$tier
+#> [1] "uncommon"
+#> 
+#> $aucivpext.inf.pred$selection
+#> list()
+#> 
+#> 
 #> $kel.iv.all
 #> $kel.iv.all$FUN
 #> [1] "pk.calc.kel"
@@ -10820,10 +10980,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $cl.iv.inf.obs$pptestcd_cdisc
-#> [1] "CLVO"
+#> [1] "CLO"
 #> 
 #> $cl.iv.inf.obs$pptest_cdisc
-#> [1] "CL (for IV dosing, AUCinf,obs)"
+#> [1] "Total CL Obs"
 #> 
 #> $cl.iv.inf.obs$formula
 #> [1] "$CL_{\\text{iv,obs}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}$"
@@ -10832,7 +10992,7 @@ get.interval.cols()
 #> NULL
 #> 
 #> $cl.iv.inf.obs$tier
-#> [1] "uncommon"
+#> [1] "common"
 #> 
 #> $cl.iv.inf.obs$selection
 #> list()
@@ -10875,10 +11035,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $cl.iv.inf.pred$pptestcd_cdisc
-#> [1] "CLVP"
+#> [1] "CLP"
 #> 
 #> $cl.iv.inf.pred$pptest_cdisc
-#> [1] "CL (for IV dosing, AUCinf,pred)"
+#> [1] "Total CL Pred"
 #> 
 #> $cl.iv.inf.pred$formula
 #> [1] "$CL_{\\text{iv,pred}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,}\\infty\\text{,pred}}}$"
@@ -10996,7 +11156,7 @@ get.interval.cols()
 #> NULL
 #> 
 #> $cl.ivint.inf.obs$tier
-#> [1] "uncommon"
+#> [1] "common"
 #> 
 #> $cl.ivint.inf.obs$selection
 #> $cl.ivint.inf.obs$selection$dosing
@@ -11801,10 +11961,10 @@ get.interval.cols()
 #> 
 #> $mrt.md.inf.obs$formalsmap
 #> $mrt.md.inf.obs$formalsmap$auctau
-#> [1] "auclast"
+#> [1] "aucint.inf.obs"
 #> 
 #> $mrt.md.inf.obs$formalsmap$aumctau
-#> [1] "aumclast"
+#> [1] "aumcint.inf.obs"
 #> 
 #> $mrt.md.inf.obs$formalsmap$aucinf
 #> [1] "aucinf.obs"
@@ -11814,7 +11974,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.md.inf.obs$depends
-#> [1] "auclast"    "aumclast"   "aucinf.obs"
+#> [1] "aucint.inf.obs"  "aumcint.inf.obs" "aucinf.obs"     
 #> 
 #> $mrt.md.inf.obs$datatype
 #> [1] "interval"
@@ -11826,7 +11986,7 @@ get.interval.cols()
 #> [1] "MRT (multiple dosing, AUCinf,obs)"
 #> 
 #> $mrt.md.inf.obs$formula
-#> [1] "$MRT_{\\text{md,obs}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{last}}}{AUC_{\\text{last}}}$"
+#> [1] "$MRT_{\\text{md,obs}} = \\frac{AUMC_{\\text{int,}\\infty\\text{,obs}}}{AUC_{\\text{int,}\\infty\\text{,obs}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{int,}\\infty\\text{,obs}}}{AUC_{\\text{int,}\\infty\\text{,obs}}}$"
 #> 
 #> $mrt.md.inf.obs$formula_note
 #> NULL
@@ -11836,7 +11996,7 @@ get.interval.cols()
 #> 
 #> $mrt.md.inf.obs$selection
 #> $mrt.md.inf.obs$selection$dosing
-#> [1] "multiple"     "steady_state"
+#> [1] "steady_state"
 #> 
 #> 
 #> $mrt.md.inf.obs$historical_names
@@ -11864,10 +12024,10 @@ get.interval.cols()
 #> 
 #> $mrt.md.inf.pred$formalsmap
 #> $mrt.md.inf.pred$formalsmap$auctau
-#> [1] "auclast"
+#> [1] "aucint.inf.pred"
 #> 
 #> $mrt.md.inf.pred$formalsmap$aumctau
-#> [1] "aumclast"
+#> [1] "aumcint.inf.pred"
 #> 
 #> $mrt.md.inf.pred$formalsmap$aucinf
 #> [1] "aucinf.pred"
@@ -11877,7 +12037,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.md.inf.pred$depends
-#> [1] "auclast"     "aumclast"    "aucinf.pred"
+#> [1] "aucint.inf.pred"  "aumcint.inf.pred" "aucinf.pred"     
 #> 
 #> $mrt.md.inf.pred$datatype
 #> [1] "interval"
@@ -11889,7 +12049,7 @@ get.interval.cols()
 #> [1] "MRT (multiple dosing, AUCinf,pred)"
 #> 
 #> $mrt.md.inf.pred$formula
-#> [1] "$MRT_{\\text{md,pred}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{last}}}{AUC_{\\text{last}}}$"
+#> [1] "$MRT_{\\text{md,pred}} = \\frac{AUMC_{\\text{int,}\\infty\\text{,pred}}}{AUC_{\\text{int,}\\infty\\text{,pred}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{int,}\\infty\\text{,pred}}}{AUC_{\\text{int,}\\infty\\text{,pred}}}$"
 #> 
 #> $mrt.md.inf.pred$formula_note
 #> NULL
@@ -11899,7 +12059,7 @@ get.interval.cols()
 #> 
 #> $mrt.md.inf.pred$selection
 #> $mrt.md.inf.pred$selection$dosing
-#> [1] "multiple"     "steady_state"
+#> [1] "steady_state"
 #> 
 #> 
 #> $mrt.md.inf.pred$historical_names
@@ -11927,10 +12087,10 @@ get.interval.cols()
 #> 
 #> $mrt.ivmd.inf.obs$formalsmap
 #> $mrt.ivmd.inf.obs$formalsmap$auctau
-#> [1] "auclast"
+#> [1] "aucint.inf.obs"
 #> 
 #> $mrt.ivmd.inf.obs$formalsmap$aumctau
-#> [1] "aumclast"
+#> [1] "aumcint.inf.obs"
 #> 
 #> $mrt.ivmd.inf.obs$formalsmap$aucinf
 #> [1] "aucinf.obs"
@@ -11940,7 +12100,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.ivmd.inf.obs$depends
-#> [1] "auclast"    "aumclast"   "aucinf.obs"
+#> [1] "aucint.inf.obs"  "aumcint.inf.obs" "aucinf.obs"     
 #> 
 #> $mrt.ivmd.inf.obs$datatype
 #> [1] "interval"
@@ -11952,7 +12112,7 @@ get.interval.cols()
 #> [1] "MRT (IV infusion, MD, AUCinf,obs)"
 #> 
 #> $mrt.ivmd.inf.obs$formula
-#> [1] "$MRT_{\\text{ivmd,obs}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$"
+#> [1] "$MRT_{\\text{ivmd,obs}} = \\frac{AUMC_{\\text{int,}\\infty\\text{,obs}}}{AUC_{\\text{int,}\\infty\\text{,obs}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{int,}\\infty\\text{,obs}}}{AUC_{\\text{int,}\\infty\\text{,obs}}} - \\text{MIT}$"
 #> 
 #> $mrt.ivmd.inf.obs$formula_note
 #> NULL
@@ -11962,7 +12122,7 @@ get.interval.cols()
 #> 
 #> $mrt.ivmd.inf.obs$selection
 #> $mrt.ivmd.inf.obs$selection$dosing
-#> [1] "multiple"     "steady_state"
+#> [1] "steady_state"
 #> 
 #> 
 #> $mrt.ivmd.inf.obs$historical_names
@@ -11990,10 +12150,10 @@ get.interval.cols()
 #> 
 #> $mrt.ivmd.inf.pred$formalsmap
 #> $mrt.ivmd.inf.pred$formalsmap$auctau
-#> [1] "auclast"
+#> [1] "aucint.inf.pred"
 #> 
 #> $mrt.ivmd.inf.pred$formalsmap$aumctau
-#> [1] "aumclast"
+#> [1] "aumcint.inf.pred"
 #> 
 #> $mrt.ivmd.inf.pred$formalsmap$aucinf
 #> [1] "aucinf.pred"
@@ -12003,7 +12163,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.ivmd.inf.pred$depends
-#> [1] "auclast"     "aumclast"    "aucinf.pred"
+#> [1] "aucint.inf.pred"  "aumcint.inf.pred" "aucinf.pred"     
 #> 
 #> $mrt.ivmd.inf.pred$datatype
 #> [1] "interval"
@@ -12015,7 +12175,7 @@ get.interval.cols()
 #> [1] "MRT (IV infusion, MD, AUCinf,pred)"
 #> 
 #> $mrt.ivmd.inf.pred$formula
-#> [1] "$MRT_{\\text{ivmd,pred}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$"
+#> [1] "$MRT_{\\text{ivmd,pred}} = \\frac{AUMC_{\\text{int,}\\infty\\text{,pred}}}{AUC_{\\text{int,}\\infty\\text{,pred}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{int,}\\infty\\text{,pred}}}{AUC_{\\text{int,}\\infty\\text{,pred}}} - \\text{MIT}$"
 #> 
 #> $mrt.ivmd.inf.pred$formula_note
 #> NULL
@@ -12025,7 +12185,7 @@ get.interval.cols()
 #> 
 #> $mrt.ivmd.inf.pred$selection
 #> $mrt.ivmd.inf.pred$selection$dosing
-#> [1] "multiple"     "steady_state"
+#> [1] "steady_state"
 #> 
 #> 
 #> $mrt.ivmd.inf.pred$historical_names
@@ -12769,7 +12929,7 @@ get.interval.cols()
 #> 
 #> $vss.md.inf.obs$formalsmap
 #> $vss.md.inf.obs$formalsmap$cl
-#> [1] "cl.last"
+#> [1] "cl.int.inf.obs"
 #> 
 #> $vss.md.inf.obs$formalsmap$mrt
 #> [1] "mrt.md.inf.obs"
@@ -12779,7 +12939,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.md.inf.obs$depends
-#> [1] "cl.last"        "mrt.md.inf.obs"
+#> [1] "cl.int.inf.obs" "mrt.md.inf.obs"
 #> 
 #> $vss.md.inf.obs$datatype
 #> [1] "interval"
@@ -12791,7 +12951,7 @@ get.interval.cols()
 #> [1] "Vss (multiple-dose, AUCinf,obs)"
 #> 
 #> $vss.md.inf.obs$formula
-#> [1] "$V_{ss,\\text{md,obs}} = CL_{\\text{last}} \\cdot MRT_{\\text{md,obs}}$"
+#> [1] "$V_{ss,\\text{md,obs}} = CL_{\\text{int,}\\infty\\text{,obs}} \\cdot MRT_{\\text{md,obs}}$"
 #> 
 #> $vss.md.inf.obs$formula_note
 #> NULL
@@ -12800,9 +12960,7 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $vss.md.inf.obs$selection
-#> $vss.md.inf.obs$selection$dosing
-#> [1] "multiple"     "steady_state"
-#> 
+#> list()
 #> 
 #> $vss.md.inf.obs$historical_names
 #> [1] "vss.md.obs"
@@ -12829,7 +12987,7 @@ get.interval.cols()
 #> 
 #> $vss.md.inf.pred$formalsmap
 #> $vss.md.inf.pred$formalsmap$cl
-#> [1] "cl.last"
+#> [1] "cl.int.inf.pred"
 #> 
 #> $vss.md.inf.pred$formalsmap$mrt
 #> [1] "mrt.md.inf.pred"
@@ -12839,7 +12997,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.md.inf.pred$depends
-#> [1] "cl.last"         "mrt.md.inf.pred"
+#> [1] "cl.int.inf.pred" "mrt.md.inf.pred"
 #> 
 #> $vss.md.inf.pred$datatype
 #> [1] "interval"
@@ -12851,7 +13009,7 @@ get.interval.cols()
 #> [1] "Vss (multiple-dose, AUCinf,pred)"
 #> 
 #> $vss.md.inf.pred$formula
-#> [1] "$V_{ss,\\text{md,pred}} = CL_{\\text{last}} \\cdot MRT_{\\text{md,pred}}$"
+#> [1] "$V_{ss,\\text{md,pred}} = CL_{\\text{int,}\\infty\\text{,pred}} \\cdot MRT_{\\text{md,pred}}$"
 #> 
 #> $vss.md.inf.pred$formula_note
 #> NULL
@@ -12860,9 +13018,7 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $vss.md.inf.pred$selection
-#> $vss.md.inf.pred$selection$dosing
-#> [1] "multiple"     "steady_state"
-#> 
+#> list()
 #> 
 #> $vss.md.inf.pred$historical_names
 #> [1] "vss.md.pred"
@@ -12889,7 +13045,7 @@ get.interval.cols()
 #> 
 #> $vss.ivmd.inf.obs$formalsmap
 #> $vss.ivmd.inf.obs$formalsmap$cl
-#> [1] "cl.last"
+#> [1] "cl.int.inf.obs"
 #> 
 #> $vss.ivmd.inf.obs$formalsmap$mrt
 #> [1] "mrt.ivmd.inf.obs"
@@ -12899,7 +13055,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.ivmd.inf.obs$depends
-#> [1] "cl.last"          "mrt.ivmd.inf.obs"
+#> [1] "cl.int.inf.obs"   "mrt.ivmd.inf.obs"
 #> 
 #> $vss.ivmd.inf.obs$datatype
 #> [1] "interval"
@@ -12911,7 +13067,7 @@ get.interval.cols()
 #> [1] "Vss (IV infusion, MD, AUCinf,obs)"
 #> 
 #> $vss.ivmd.inf.obs$formula
-#> [1] "$V_{ss,\\text{ivmd,obs}} = CL_{\\text{last}} \\cdot MRT_{\\text{ivmd,obs}}$"
+#> [1] "$V_{ss,\\text{ivmd,obs}} = CL_{\\text{int,}\\infty\\text{,obs}} \\cdot MRT_{\\text{ivmd,obs}}$"
 #> 
 #> $vss.ivmd.inf.obs$formula_note
 #> NULL
@@ -12920,9 +13076,7 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $vss.ivmd.inf.obs$selection
-#> $vss.ivmd.inf.obs$selection$dosing
-#> [1] "multiple"     "steady_state"
-#> 
+#> list()
 #> 
 #> $vss.ivmd.inf.obs$historical_names
 #> [1] "vss.ivmd.obs"
@@ -12949,7 +13103,7 @@ get.interval.cols()
 #> 
 #> $vss.ivmd.inf.pred$formalsmap
 #> $vss.ivmd.inf.pred$formalsmap$cl
-#> [1] "cl.last"
+#> [1] "cl.int.inf.pred"
 #> 
 #> $vss.ivmd.inf.pred$formalsmap$mrt
 #> [1] "mrt.ivmd.inf.pred"
@@ -12959,7 +13113,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.ivmd.inf.pred$depends
-#> [1] "cl.last"           "mrt.ivmd.inf.pred"
+#> [1] "cl.int.inf.pred"   "mrt.ivmd.inf.pred"
 #> 
 #> $vss.ivmd.inf.pred$datatype
 #> [1] "interval"
@@ -12971,7 +13125,7 @@ get.interval.cols()
 #> [1] "Vss (IV infusion, MD, AUCinf,pred)"
 #> 
 #> $vss.ivmd.inf.pred$formula
-#> [1] "$V_{ss,\\text{ivmd,pred}} = CL_{\\text{last}} \\cdot MRT_{\\text{ivmd,pred}}$"
+#> [1] "$V_{ss,\\text{ivmd,pred}} = CL_{\\text{int,}\\infty\\text{,pred}} \\cdot MRT_{\\text{ivmd,pred}}$"
 #> 
 #> $vss.ivmd.inf.pred$formula_note
 #> NULL
@@ -12980,9 +13134,7 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $vss.ivmd.inf.pred$selection
-#> $vss.ivmd.inf.pred$selection$dosing
-#> [1] "multiple"     "steady_state"
-#> 
+#> list()
 #> 
 #> $vss.ivmd.inf.pred$historical_names
 #> [1] "vss.ivmd.pred"
@@ -14417,12 +14569,15 @@ get.interval.cols()
 #> $auclast.dn$formalsmap$parameter
 #> [1] "auclast"
 #> 
+#> $auclast.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $auclast.dn$formalsmap_sparse
 #> list()
 #> 
 #> $auclast.dn$depends
-#> [1] "auclast"
+#> [1] "auclast" "totdose"
 #> 
 #> $auclast.dn$datatype
 #> [1] "interval"
@@ -14469,12 +14624,15 @@ get.interval.cols()
 #> $aucall.dn$formalsmap$parameter
 #> [1] "aucall"
 #> 
+#> $aucall.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $aucall.dn$formalsmap_sparse
 #> list()
 #> 
 #> $aucall.dn$depends
-#> [1] "aucall"
+#> [1] "aucall"  "totdose"
 #> 
 #> $aucall.dn$datatype
 #> [1] "interval"
@@ -14521,12 +14679,15 @@ get.interval.cols()
 #> $aucinf.obs.dn$formalsmap$parameter
 #> [1] "aucinf.obs"
 #> 
+#> $aucinf.obs.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $aucinf.obs.dn$formalsmap_sparse
 #> list()
 #> 
 #> $aucinf.obs.dn$depends
-#> [1] "aucinf.obs"
+#> [1] "aucinf.obs" "totdose"   
 #> 
 #> $aucinf.obs.dn$datatype
 #> [1] "interval"
@@ -14573,12 +14734,15 @@ get.interval.cols()
 #> $aucinf.pred.dn$formalsmap$parameter
 #> [1] "aucinf.pred"
 #> 
+#> $aucinf.pred.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $aucinf.pred.dn$formalsmap_sparse
 #> list()
 #> 
 #> $aucinf.pred.dn$depends
-#> [1] "aucinf.pred"
+#> [1] "aucinf.pred" "totdose"    
 #> 
 #> $aucinf.pred.dn$datatype
 #> [1] "interval"
@@ -14625,12 +14789,15 @@ get.interval.cols()
 #> $aumclast.dn$formalsmap$parameter
 #> [1] "aumclast"
 #> 
+#> $aumclast.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $aumclast.dn$formalsmap_sparse
 #> list()
 #> 
 #> $aumclast.dn$depends
-#> [1] "aumclast"
+#> [1] "aumclast" "totdose" 
 #> 
 #> $aumclast.dn$datatype
 #> [1] "interval"
@@ -14682,12 +14849,15 @@ get.interval.cols()
 #> $aumcall.dn$formalsmap$parameter
 #> [1] "aumcall"
 #> 
+#> $aumcall.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $aumcall.dn$formalsmap_sparse
 #> list()
 #> 
 #> $aumcall.dn$depends
-#> [1] "aumcall"
+#> [1] "aumcall" "totdose"
 #> 
 #> $aumcall.dn$datatype
 #> [1] "interval"
@@ -14734,12 +14904,15 @@ get.interval.cols()
 #> $aumcinf.obs.dn$formalsmap$parameter
 #> [1] "aumcinf.obs"
 #> 
+#> $aumcinf.obs.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $aumcinf.obs.dn$formalsmap_sparse
 #> list()
 #> 
 #> $aumcinf.obs.dn$depends
-#> [1] "aumcinf.obs"
+#> [1] "aumcinf.obs" "totdose"    
 #> 
 #> $aumcinf.obs.dn$datatype
 #> [1] "interval"
@@ -14786,12 +14959,15 @@ get.interval.cols()
 #> $aumcinf.pred.dn$formalsmap$parameter
 #> [1] "aumcinf.pred"
 #> 
+#> $aumcinf.pred.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $aumcinf.pred.dn$formalsmap_sparse
 #> list()
 #> 
 #> $aumcinf.pred.dn$depends
-#> [1] "aumcinf.pred"
+#> [1] "aumcinf.pred" "totdose"     
 #> 
 #> $aumcinf.pred.dn$datatype
 #> [1] "interval"
@@ -14838,12 +15014,15 @@ get.interval.cols()
 #> $cmax.dn$formalsmap$parameter
 #> [1] "cmax"
 #> 
+#> $cmax.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $cmax.dn$formalsmap_sparse
 #> list()
 #> 
 #> $cmax.dn$depends
-#> [1] "cmax"
+#> [1] "cmax"    "totdose"
 #> 
 #> $cmax.dn$datatype
 #> [1] "interval"
@@ -14890,12 +15069,15 @@ get.interval.cols()
 #> $cmin.dn$formalsmap$parameter
 #> [1] "cmin"
 #> 
+#> $cmin.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $cmin.dn$formalsmap_sparse
 #> list()
 #> 
 #> $cmin.dn$depends
-#> [1] "cmin"
+#> [1] "cmin"    "totdose"
 #> 
 #> $cmin.dn$datatype
 #> [1] "interval"
@@ -14942,12 +15124,15 @@ get.interval.cols()
 #> $clast.obs.dn$formalsmap$parameter
 #> [1] "clast.obs"
 #> 
+#> $clast.obs.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $clast.obs.dn$formalsmap_sparse
 #> list()
 #> 
 #> $clast.obs.dn$depends
-#> [1] "clast.obs"
+#> [1] "clast.obs" "totdose"  
 #> 
 #> $clast.obs.dn$datatype
 #> [1] "interval"
@@ -14994,12 +15179,15 @@ get.interval.cols()
 #> $clast.pred.dn$formalsmap$parameter
 #> [1] "clast.pred"
 #> 
+#> $clast.pred.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $clast.pred.dn$formalsmap_sparse
 #> list()
 #> 
 #> $clast.pred.dn$depends
-#> [1] "clast.pred"
+#> [1] "clast.pred" "totdose"   
 #> 
 #> $clast.pred.dn$datatype
 #> [1] "interval"
@@ -15046,12 +15234,15 @@ get.interval.cols()
 #> $cav.last.dn$formalsmap$parameter
 #> [1] "cav.last"
 #> 
+#> $cav.last.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $cav.last.dn$formalsmap_sparse
 #> list()
 #> 
 #> $cav.last.dn$depends
-#> [1] "cav.last"
+#> [1] "cav.last" "totdose" 
 #> 
 #> $cav.last.dn$datatype
 #> [1] "interval"
@@ -15101,12 +15292,15 @@ get.interval.cols()
 #> $ctrough.dn$formalsmap$parameter
 #> [1] "ctrough"
 #> 
+#> $ctrough.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $ctrough.dn$formalsmap_sparse
 #> list()
 #> 
 #> $ctrough.dn$depends
-#> [1] "ctrough"
+#> [1] "ctrough" "totdose"
 #> 
 #> $ctrough.dn$datatype
 #> [1] "interval"
@@ -19852,10 +20046,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivpbextinf.obs$pptestcd_cdisc
-#> [1] "AUCIVPEI"
+#> [1] "AUCPBEO"
 #> 
 #> $aucivpbextinf.obs$pptest_cdisc
-#> [1] "AUCbext (based on AUCinf,obs)"
+#> [1] "AUC %Back Extrapolation Obs"
 #> 
 #> $aucivpbextinf.obs$formula
 #> [1] "$\\%AUC_{\\text{bext,}\\infty\\text{,obs}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\infty,\\text{obs}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}\\right)$"
@@ -19910,10 +20104,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aucivpbextinf.pred$pptestcd_cdisc
-#> [1] "AUCIVPEP"
+#> [1] "AUCPBEP"
 #> 
 #> $aucivpbextinf.pred$pptest_cdisc
-#> [1] "AUCbext (based on AUCinf,pred)"
+#> [1] "AUC %Back Extrapolation Pred"
 #> 
 #> $aucivpbextinf.pred$formula
 #> [1] "$\\%AUC_{\\text{bext,}\\infty\\text{,pred}} = 100 \\cdot \\left(1 - \\frac{AUC_{\\infty,\\text{pred}}}{AUC_{\\text{iv,}\\infty\\text{,pred}}}\\right)$"
@@ -20561,12 +20755,15 @@ get.interval.cols()
 #> $cav.dn$formalsmap$parameter
 #> [1] "cav.last"
 #> 
+#> $cav.dn$formalsmap$dose
+#> [1] "totdose"
+#> 
 #> 
 #> $cav.dn$formalsmap_sparse
 #> list()
 #> 
 #> $cav.dn$depends
-#> [1] "cav.last"
+#> [1] "cav.last" "totdose" 
 #> 
 #> $cav.dn$datatype
 #> [1] "interval"
@@ -20627,10 +20824,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $cl.iv.obs$pptestcd_cdisc
-#> [1] "CLVO"
+#> [1] "CLO"
 #> 
 #> $cl.iv.obs$pptest_cdisc
-#> [1] "CL (for IV dosing, AUCinf,obs)"
+#> [1] "Total CL Obs"
 #> 
 #> $cl.iv.obs$formula
 #> [1] "$CL_{\\text{iv,obs}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,}\\infty\\text{,obs}}}$"
@@ -20682,10 +20879,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $cl.iv.pred$pptestcd_cdisc
-#> [1] "CLVP"
+#> [1] "CLP"
 #> 
 #> $cl.iv.pred$pptest_cdisc
-#> [1] "CL (for IV dosing, AUCinf,pred)"
+#> [1] "Total CL Pred"
 #> 
 #> $cl.iv.pred$formula
 #> [1] "$CL_{\\text{iv,pred}} = \\frac{Dose_{\\text{iv}}}{AUC_{\\text{iv,}\\infty\\text{,pred}}}$"
@@ -21775,10 +21972,10 @@ get.interval.cols()
 #> 
 #> $mrt.ivmd.obs$formalsmap
 #> $mrt.ivmd.obs$formalsmap$auctau
-#> [1] "auclast"
+#> [1] "aucint.inf.obs"
 #> 
 #> $mrt.ivmd.obs$formalsmap$aumctau
-#> [1] "aumclast"
+#> [1] "aumcint.inf.obs"
 #> 
 #> $mrt.ivmd.obs$formalsmap$aucinf
 #> [1] "aucinf.obs"
@@ -21788,7 +21985,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.ivmd.obs$depends
-#> [1] "auclast"    "aumclast"   "aucinf.obs"
+#> [1] "aucint.inf.obs"  "aumcint.inf.obs" "aucinf.obs"     
 #> 
 #> $mrt.ivmd.obs$datatype
 #> [1] "interval"
@@ -21800,7 +21997,7 @@ get.interval.cols()
 #> [1] "MRT (IV infusion, MD, AUCinf,obs)"
 #> 
 #> $mrt.ivmd.obs$formula
-#> [1] "$MRT_{\\text{ivmd,obs}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$"
+#> [1] "$MRT_{\\text{ivmd,obs}} = \\frac{AUMC_{\\text{int,}\\infty\\text{,obs}}}{AUC_{\\text{int,}\\infty\\text{,obs}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{int,}\\infty\\text{,obs}}}{AUC_{\\text{int,}\\infty\\text{,obs}}} - \\text{MIT}$"
 #> 
 #> $mrt.ivmd.obs$formula_note
 #> NULL
@@ -21810,7 +22007,7 @@ get.interval.cols()
 #> 
 #> $mrt.ivmd.obs$selection
 #> $mrt.ivmd.obs$selection$dosing
-#> [1] "multiple"     "steady_state"
+#> [1] "steady_state"
 #> 
 #> 
 #> $mrt.ivmd.obs$historical_of
@@ -21838,10 +22035,10 @@ get.interval.cols()
 #> 
 #> $mrt.ivmd.pred$formalsmap
 #> $mrt.ivmd.pred$formalsmap$auctau
-#> [1] "auclast"
+#> [1] "aucint.inf.pred"
 #> 
 #> $mrt.ivmd.pred$formalsmap$aumctau
-#> [1] "aumclast"
+#> [1] "aumcint.inf.pred"
 #> 
 #> $mrt.ivmd.pred$formalsmap$aucinf
 #> [1] "aucinf.pred"
@@ -21851,7 +22048,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.ivmd.pred$depends
-#> [1] "auclast"     "aumclast"    "aucinf.pred"
+#> [1] "aucint.inf.pred"  "aumcint.inf.pred" "aucinf.pred"     
 #> 
 #> $mrt.ivmd.pred$datatype
 #> [1] "interval"
@@ -21863,7 +22060,7 @@ get.interval.cols()
 #> [1] "MRT (IV infusion, MD, AUCinf,pred)"
 #> 
 #> $mrt.ivmd.pred$formula
-#> [1] "$MRT_{\\text{ivmd,pred}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$"
+#> [1] "$MRT_{\\text{ivmd,pred}} = \\frac{AUMC_{\\text{int,}\\infty\\text{,pred}}}{AUC_{\\text{int,}\\infty\\text{,pred}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{int,}\\infty\\text{,pred}}}{AUC_{\\text{int,}\\infty\\text{,pred}}} - \\text{MIT}$"
 #> 
 #> $mrt.ivmd.pred$formula_note
 #> NULL
@@ -21873,7 +22070,7 @@ get.interval.cols()
 #> 
 #> $mrt.ivmd.pred$selection
 #> $mrt.ivmd.pred$selection$dosing
-#> [1] "multiple"     "steady_state"
+#> [1] "steady_state"
 #> 
 #> 
 #> $mrt.ivmd.pred$historical_of
@@ -21901,10 +22098,10 @@ get.interval.cols()
 #> 
 #> $mrt.md.obs$formalsmap
 #> $mrt.md.obs$formalsmap$auctau
-#> [1] "auclast"
+#> [1] "aucint.inf.obs"
 #> 
 #> $mrt.md.obs$formalsmap$aumctau
-#> [1] "aumclast"
+#> [1] "aumcint.inf.obs"
 #> 
 #> $mrt.md.obs$formalsmap$aucinf
 #> [1] "aucinf.obs"
@@ -21914,7 +22111,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.md.obs$depends
-#> [1] "auclast"    "aumclast"   "aucinf.obs"
+#> [1] "aucint.inf.obs"  "aumcint.inf.obs" "aucinf.obs"     
 #> 
 #> $mrt.md.obs$datatype
 #> [1] "interval"
@@ -21926,7 +22123,7 @@ get.interval.cols()
 #> [1] "MRT (multiple dosing, AUCinf,obs)"
 #> 
 #> $mrt.md.obs$formula
-#> [1] "$MRT_{\\text{md,obs}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{last}}}{AUC_{\\text{last}}}$"
+#> [1] "$MRT_{\\text{md,obs}} = \\frac{AUMC_{\\text{int,}\\infty\\text{,obs}}}{AUC_{\\text{int,}\\infty\\text{,obs}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{obs}} - AUC_{\\text{int,}\\infty\\text{,obs}}}{AUC_{\\text{int,}\\infty\\text{,obs}}}$"
 #> 
 #> $mrt.md.obs$formula_note
 #> NULL
@@ -21936,7 +22133,7 @@ get.interval.cols()
 #> 
 #> $mrt.md.obs$selection
 #> $mrt.md.obs$selection$dosing
-#> [1] "multiple"     "steady_state"
+#> [1] "steady_state"
 #> 
 #> 
 #> $mrt.md.obs$historical_of
@@ -21964,10 +22161,10 @@ get.interval.cols()
 #> 
 #> $mrt.md.pred$formalsmap
 #> $mrt.md.pred$formalsmap$auctau
-#> [1] "auclast"
+#> [1] "aucint.inf.pred"
 #> 
 #> $mrt.md.pred$formalsmap$aumctau
-#> [1] "aumclast"
+#> [1] "aumcint.inf.pred"
 #> 
 #> $mrt.md.pred$formalsmap$aucinf
 #> [1] "aucinf.pred"
@@ -21977,7 +22174,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.md.pred$depends
-#> [1] "auclast"     "aumclast"    "aucinf.pred"
+#> [1] "aucint.inf.pred"  "aumcint.inf.pred" "aucinf.pred"     
 #> 
 #> $mrt.md.pred$datatype
 #> [1] "interval"
@@ -21989,7 +22186,7 @@ get.interval.cols()
 #> [1] "MRT (multiple dosing, AUCinf,pred)"
 #> 
 #> $mrt.md.pred$formula
-#> [1] "$MRT_{\\text{md,pred}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{last}}}{AUC_{\\text{last}}}$"
+#> [1] "$MRT_{\\text{md,pred}} = \\frac{AUMC_{\\text{int,}\\infty\\text{,pred}}}{AUC_{\\text{int,}\\infty\\text{,pred}}} + \\tau \\cdot \\frac{AUC_{\\infty,\\text{pred}} - AUC_{\\text{int,}\\infty\\text{,pred}}}{AUC_{\\text{int,}\\infty\\text{,pred}}}$"
 #> 
 #> $mrt.md.pred$formula_note
 #> NULL
@@ -21999,7 +22196,7 @@ get.interval.cols()
 #> 
 #> $mrt.md.pred$selection
 #> $mrt.md.pred$selection$dosing
-#> [1] "multiple"     "steady_state"
+#> [1] "steady_state"
 #> 
 #> 
 #> $mrt.md.pred$historical_of
@@ -22613,7 +22810,7 @@ get.interval.cols()
 #> 
 #> $vss.ivmd.obs$formalsmap
 #> $vss.ivmd.obs$formalsmap$cl
-#> [1] "cl.last"
+#> [1] "cl.int.inf.obs"
 #> 
 #> $vss.ivmd.obs$formalsmap$mrt
 #> [1] "mrt.ivmd.inf.obs"
@@ -22623,7 +22820,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.ivmd.obs$depends
-#> [1] "cl.last"          "mrt.ivmd.inf.obs"
+#> [1] "cl.int.inf.obs"   "mrt.ivmd.inf.obs"
 #> 
 #> $vss.ivmd.obs$datatype
 #> [1] "interval"
@@ -22635,7 +22832,7 @@ get.interval.cols()
 #> [1] "Vss (IV infusion, MD, AUCinf,obs)"
 #> 
 #> $vss.ivmd.obs$formula
-#> [1] "$V_{ss,\\text{ivmd,obs}} = CL_{\\text{last}} \\cdot MRT_{\\text{ivmd,obs}}$"
+#> [1] "$V_{ss,\\text{ivmd,obs}} = CL_{\\text{int,}\\infty\\text{,obs}} \\cdot MRT_{\\text{ivmd,obs}}$"
 #> 
 #> $vss.ivmd.obs$formula_note
 #> NULL
@@ -22644,9 +22841,7 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $vss.ivmd.obs$selection
-#> $vss.ivmd.obs$selection$dosing
-#> [1] "multiple"     "steady_state"
-#> 
+#> list()
 #> 
 #> $vss.ivmd.obs$historical_of
 #> [1] "vss.ivmd.inf.obs"
@@ -22673,7 +22868,7 @@ get.interval.cols()
 #> 
 #> $vss.ivmd.pred$formalsmap
 #> $vss.ivmd.pred$formalsmap$cl
-#> [1] "cl.last"
+#> [1] "cl.int.inf.pred"
 #> 
 #> $vss.ivmd.pred$formalsmap$mrt
 #> [1] "mrt.ivmd.inf.pred"
@@ -22683,7 +22878,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.ivmd.pred$depends
-#> [1] "cl.last"           "mrt.ivmd.inf.pred"
+#> [1] "cl.int.inf.pred"   "mrt.ivmd.inf.pred"
 #> 
 #> $vss.ivmd.pred$datatype
 #> [1] "interval"
@@ -22695,7 +22890,7 @@ get.interval.cols()
 #> [1] "Vss (IV infusion, MD, AUCinf,pred)"
 #> 
 #> $vss.ivmd.pred$formula
-#> [1] "$V_{ss,\\text{ivmd,pred}} = CL_{\\text{last}} \\cdot MRT_{\\text{ivmd,pred}}$"
+#> [1] "$V_{ss,\\text{ivmd,pred}} = CL_{\\text{int,}\\infty\\text{,pred}} \\cdot MRT_{\\text{ivmd,pred}}$"
 #> 
 #> $vss.ivmd.pred$formula_note
 #> NULL
@@ -22704,9 +22899,7 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $vss.ivmd.pred$selection
-#> $vss.ivmd.pred$selection$dosing
-#> [1] "multiple"     "steady_state"
-#> 
+#> list()
 #> 
 #> $vss.ivmd.pred$historical_of
 #> [1] "vss.ivmd.inf.pred"
@@ -22733,7 +22926,7 @@ get.interval.cols()
 #> 
 #> $vss.md.obs$formalsmap
 #> $vss.md.obs$formalsmap$cl
-#> [1] "cl.last"
+#> [1] "cl.int.inf.obs"
 #> 
 #> $vss.md.obs$formalsmap$mrt
 #> [1] "mrt.md.inf.obs"
@@ -22743,7 +22936,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.md.obs$depends
-#> [1] "cl.last"        "mrt.md.inf.obs"
+#> [1] "cl.int.inf.obs" "mrt.md.inf.obs"
 #> 
 #> $vss.md.obs$datatype
 #> [1] "interval"
@@ -22755,7 +22948,7 @@ get.interval.cols()
 #> [1] "Vss (multiple-dose, AUCinf,obs)"
 #> 
 #> $vss.md.obs$formula
-#> [1] "$V_{ss,\\text{md,obs}} = CL_{\\text{last}} \\cdot MRT_{\\text{md,obs}}$"
+#> [1] "$V_{ss,\\text{md,obs}} = CL_{\\text{int,}\\infty\\text{,obs}} \\cdot MRT_{\\text{md,obs}}$"
 #> 
 #> $vss.md.obs$formula_note
 #> NULL
@@ -22764,9 +22957,7 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $vss.md.obs$selection
-#> $vss.md.obs$selection$dosing
-#> [1] "multiple"     "steady_state"
-#> 
+#> list()
 #> 
 #> $vss.md.obs$historical_of
 #> [1] "vss.md.inf.obs"
@@ -22793,7 +22984,7 @@ get.interval.cols()
 #> 
 #> $vss.md.pred$formalsmap
 #> $vss.md.pred$formalsmap$cl
-#> [1] "cl.last"
+#> [1] "cl.int.inf.pred"
 #> 
 #> $vss.md.pred$formalsmap$mrt
 #> [1] "mrt.md.inf.pred"
@@ -22803,7 +22994,7 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.md.pred$depends
-#> [1] "cl.last"         "mrt.md.inf.pred"
+#> [1] "cl.int.inf.pred" "mrt.md.inf.pred"
 #> 
 #> $vss.md.pred$datatype
 #> [1] "interval"
@@ -22815,7 +23006,7 @@ get.interval.cols()
 #> [1] "Vss (multiple-dose, AUCinf,pred)"
 #> 
 #> $vss.md.pred$formula
-#> [1] "$V_{ss,\\text{md,pred}} = CL_{\\text{last}} \\cdot MRT_{\\text{md,pred}}$"
+#> [1] "$V_{ss,\\text{md,pred}} = CL_{\\text{int,}\\infty\\text{,pred}} \\cdot MRT_{\\text{md,pred}}$"
 #> 
 #> $vss.md.pred$formula_note
 #> NULL
@@ -22824,9 +23015,7 @@ get.interval.cols()
 #> [1] "uncommon"
 #> 
 #> $vss.md.pred$selection
-#> $vss.md.pred$selection$dosing
-#> [1] "multiple"     "steady_state"
-#> 
+#> list()
 #> 
 #> $vss.md.pred$historical_of
 #> [1] "vss.md.inf.pred"

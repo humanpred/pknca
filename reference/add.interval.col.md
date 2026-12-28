@@ -51,8 +51,12 @@ add.interval.col(
 - unit_type:
 
   The type of units to use for assigning and converting units. Must be
-  one of the pre-defined unit types (see Details). This argument is
-  required and has no default; omitting it raises an error.
+  one of the pre-defined unit types: `"unitless"`, `"fraction"`, `"%"`,
+  `"count"`, `"time"`, `"inverse_time"`, `"amount"`, `"amount_dose"`,
+  `"amount_time"`, `"conc"`, `"conc_dosenorm"`, `"dose"`, `"volume"`,
+  `"collected_volume"`, `"auc"`, `"aumc"`, `"auc_dosenorm"`,
+  `"aumc_dosenorm"`, `"clearance"`, or `"renal_clearance"`. This
+  argument is required and has no default; omitting it raises an error.
 
 - pretty_name:
 
@@ -158,8 +162,10 @@ add.interval.col(
 
   :   The routes of administration the parameter applies to (see
       [`pknca_routes()`](https://humanpred.github.io/pknca/reference/pknca_concepts.md)).
-      Derived as intravenous for anything calculated from `c0` or
-      needing a dose duration, and as any route otherwise.
+      Derived as IV bolus for anything calculated from `c0` or from a
+      parameter declared bolus-only (even when it also needs a dose
+      duration), as intravenous for anything else needing a dose
+      duration, and as any route otherwise.
 
   `dosing`
 
@@ -282,7 +288,7 @@ parameter names and the values should be one of the following:
 
   - "dose":
 
-    Dose amounts assocuated with the current interval.
+    Dose amounts associated with the current interval.
 
   - "time.dose":
 
@@ -334,19 +340,29 @@ parameter names and the values should be one of the following:
     group (on the original time scale of the data, like "start" and
     "end"), imputed as "conc.group" is.
 
+  - "conc.group.measured":
+
+    Concentration measurements for the current group before any
+    imputation.
+
+  - "time.group.measured":
+
+    Times associated with "conc.group.measured" (on the original time
+    scale of the data).
+
   - "volume.group":
 
     Volume associated with concentration measurements for the current
-    interval (typically applies for excretion parameters like urine).
+    group (typically applies for excretion parameters like urine).
 
   - "duration.conc.group":
 
-    Durations assocuated with concentration measurements for the current
+    Durations associated with concentration measurements for the current
     group.
 
   - "dose.group":
 
-    Dose amounts assocuated with the current group.
+    Dose amounts associated with the current group.
 
   - "time.dose.group":
 
@@ -448,7 +464,7 @@ add.interval.col("cmax.dn",
                  unit_type="conc_dosenorm",
                  pretty_name="Cmax (dose-normalized)",
                  desc="Maximum observed concentration, dose normalized",
-                 formalsmap=list(parameter="cmax"),
-                 depends="cmax")
+                 formalsmap=list(parameter="cmax", dose="totdose"),
+                 depends=c("cmax", "totdose"))
 } # }
 ```

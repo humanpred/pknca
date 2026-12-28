@@ -49,8 +49,7 @@
   : Add columns for calculations within PKNCA intervals
 
 - [`addProvenance()`](https://humanpred.github.io/pknca/reference/addProvenance.md)
-  : Add a hash and associated information to enable checking object
-  provenance.
+  : Record session information as object provenance
 
 - [`adj.r.squared()`](https://humanpred.github.io/pknca/reference/adj.r.squared.md)
   : Calculate the adjusted r-squared value
@@ -178,7 +177,7 @@
   frame.
 
 - [`checkProvenance()`](https://humanpred.github.io/pknca/reference/checkProvenance.md)
-  : Check the hash of an object to confirm its provenance.
+  **\[defunct\]** : Check object provenance (defunct)
 
 - [`choose.auc.intervals()`](https://humanpred.github.io/pknca/reference/choose.auc.intervals.md)
   : Choose intervals to compute AUCs from time and dosing information
@@ -477,6 +476,7 @@
 - [`pk.calc.c0()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)
   [`pk.calc.c0.method.logslope()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)
   [`pk.calc.c0.method.c0()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)
+  [`pk.calc.c0.method.c0_above_c1()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)
   [`pk.calc.c0.method.c1()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)
   [`pk.calc.c0.method.set0()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)
   [`pk.calc.c0.method.cmin()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)
@@ -549,8 +549,8 @@
   [`pk.calc.mrt.iv()`](https://humanpred.github.io/pknca/reference/pk.calc.mrt.md)
   [`pk.calc.mrt.md()`](https://humanpred.github.io/pknca/reference/pk.calc.mrt.md)
   [`pk.calc.mrt.md.iv()`](https://humanpred.github.io/pknca/reference/pk.calc.mrt.md)
-  : Calculate the mean residence time (MRT) for single-dose data or
-  linear multiple-dose data.
+  : Calculate the mean residence time (MRT) for single-dose or
+  multiple-dose data.
 
 - [`pk.calc.ptr()`](https://humanpred.github.io/pknca/reference/pk.calc.ptr.md)
   : Determine the peak-to-trough ratio

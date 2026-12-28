@@ -57,13 +57,8 @@ pknca_unit_conversion(object, units, ..., allow_partial_missing_units = FALSE)
 
 `object` with its units assigned and converted. For a `PKNCAresults`
 object, `units` also becomes the units table of its `PKNCAdata` object,
-so that the object describes its own units. Its provenance is renewed
-when it was valid; when the object was modified after it was made (for
-example by
-[`dplyr::filter()`](https://dplyr.tidyverse.org/reference/filter.html)),
-the provenance hash is marked `"unit converted from <hash>"` instead, so
-[`checkProvenance()`](https://humanpred.github.io/pknca/reference/checkProvenance.md)
-still gives `FALSE`.
+so that the object describes its own units, and its provenance stays
+that of the session that created the object.
 
 ## Details
 

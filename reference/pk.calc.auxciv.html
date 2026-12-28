@@ -240,11 +240,12 @@ for the <code>aucint</code> family, already extrapolates back to time 0 with
 times the larger of the two, the concentration at the dose time (measured,
 or imputed for the interval) is above the C0 that <code>auciv</code> used, and the
 result is <code>NA</code> with that reason and a <code>pknca_warning_auciv_pbext_negative</code>
-warning; within the tolerance, the result is 0.  In <code><a href="pk.nca.html">pk.nca()</a></code> only the
-interval forms give this, after an earlier dose, where the value at the
-dose time is the trough and C0 is back-extrapolated.  The other forms use a nonzero measured value at the
-dose time as C0 (the first method of <code><a href="pk.calc.c0.html">pk.calc.c0()</a></code>), so they reach it only
-when called directly with an <code>auciv</code> from a lower <code>c0</code>.</p>
+warning; within the tolerance, the result is 0.  In <code><a href="pk.nca.html">pk.nca()</a></code> a
+concentration at the dose time is above C0 only when it was imputed (such
+as a predose concentration that <code>"start_predose"</code> carried to the dose time
+above the back-extrapolated C0):  a measured one is C0 when it is above
+the next concentration (see <code><a href="pk.calc.c0.html">pk.calc.c0()</a></code>), and is at or below C0
+otherwise.</p>
     </div>
     <div class="section level2">
     <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a></h2>

@@ -21,8 +21,8 @@ pk.calc.ceoi(conc, time, duration.dose = NA, time.dose = 0, check = TRUE)
 - duration.dose:
 
   The duration for the dosing administration (typically from IV
-  infusion). Only one dose row is supported within an interval, and the
-  duration must be non-negative (zero for a bolus) or `NA`.
+  infusion). The duration must be non-negative (zero for a bolus) or
+  `NA`.
 
 - time.dose:
 
@@ -44,9 +44,8 @@ an `NA` has the reason in its "exclude" attribute
 
 ## Details
 
-An interval with more than one dose row gives an error (class
-`pknca_error_ceoi_multiple_doses`); use a separate interval for each
-infusion.
+An interval with more than one dose row gives `NA` with the reason in
+its "exclude" attribute; use a separate interval for each infusion.
 
 ## See also
 

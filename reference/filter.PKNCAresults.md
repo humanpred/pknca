@@ -81,21 +81,9 @@ columns `start` and `end` belong to the result table, so a filter on
 them leaves the data unchanged.
 
 [`mutate()`](https://dplyr.tidyverse.org/reference/mutate.html) and the
-joins change only the result table; assigning into the object directly
-is the caller's responsibility and is not tracked.
-
-A `PKNCAresults` object that a PKNCA dplyr verb changes
-([`filter()`](https://dplyr.tidyverse.org/reference/filter.html),
-[`mutate()`](https://dplyr.tidyverse.org/reference/mutate.html),
-[`group_by()`](https://dplyr.tidyverse.org/reference/group_by.html),
-[`ungroup()`](https://dplyr.tidyverse.org/reference/group_by.html), and
-the joins) no longer matches the hash that
-[`checkProvenance()`](https://humanpred.github.io/pknca/reference/checkProvenance.md)
-verifies: the hash is replaced by a marker such as
-`"filtered from <hash>"` and
-[`checkProvenance()`](https://humanpred.github.io/pknca/reference/checkProvenance.md)
-returns `FALSE`. A call that leaves the object identical keeps its
-provenance.
+joins change only the result table. Modifying a `PKNCAresults` object
+with a dplyr verb leaves its provenance as the record of the session
+that created the object.
 
 ## See also
 

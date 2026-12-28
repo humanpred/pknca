@@ -181,13 +181,13 @@ times the larger of the two, the concentration at the dose time
 used, and the result is `NA` with that reason and a
 `pknca_warning_auciv_pbext_negative` warning; within the tolerance, the
 result is 0. In
-[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md) only
-the interval forms give this, after an earlier dose, where the value at
-the dose time is the trough and C0 is back-extrapolated. The other forms
-use a nonzero measured value at the dose time as C0 (the first method of
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md) a
+concentration at the dose time is above C0 only when it was imputed
+(such as a predose concentration that `"start_predose"` carried to the
+dose time above the back-extrapolated C0): a measured one is C0 when it
+is above the next concentration (see
 [`pk.calc.c0()`](https://humanpred.github.io/pknca/reference/pk.calc.c0.md)),
-so they reach it only when called directly with an `auciv` from a lower
-`c0`.
+and is at or below C0 otherwise.
 
 ## Functions
 

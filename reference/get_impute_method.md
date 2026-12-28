@@ -2,10 +2,10 @@
 
 `get_impute_method()` is the rule
 [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md) uses
-to find the imputation methods for each interval, from the `impute`
-argument of
-[`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md)
-and the intervals. It reads `impute` one of three ways, in this order:
+to find the imputation methods for each interval, from the `intervals`
+data.frame and the `impute` argument of
+[`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md).
+For each row of `intervals`, it resolves the imputation in this order:
 
 ## Usage
 
@@ -22,39 +22,40 @@ get_impute_method(intervals, impute)
 - impute:
 
   the imputation definition – either the name of a column in `intervals`
-  (character scalar), `NA` to look for a generic `"impute"` column, or
-  the imputation method string. Must be an atomic scalar; a list (even
-  of length 1) is rejected.
+  (character scalar), a fallback imputation method string (comma- or
+  space-separated method names), or `NA` / `""` to fall back to the
+  `"impute"` column (or no imputation if absent). Must be an atomic
+  scalar; a list (even of length 1) is rejected.
 
 ## Value
 
-A character vector of imputation specifications: one per row of
-`intervals` when read from a column, and of length one otherwise (the
-method string, or `NA_character_` for no imputation). A column that is
-not character is an error, except that a column of only `NA` (which is
-logical when made with `NA`) is read as no imputation.
+A character vector of imputation specifications with one element per row
+of `intervals` (`NA_character_` for rows with no imputation). A column
+that is not character is an error, except that a column of only `NA`
+(which is logical when made with `NA`) is treated as empty and falls
+back to `impute` or `NA_character_`.
 
 ## Details
 
-1.  If `impute` is the name of a column in `intervals`, the methods are
-    that column's values, one per interval. The name may be any column
-    name, not only `"impute"`.
+1.  Read the intervals imputation column (see
+    [`get_impute_column()`](https://humanpred.github.io/pknca/reference/get_impute_column.md)):
+    the column named by `impute` when `impute` is non-empty and matches
+    a column name in `intervals`, otherwise the `"impute"` column if
+    `intervals` has one. When that column's value for the row is neither
+    `NA` nor `""`, use it.
 
-2.  Otherwise, if `impute` is `NA` and `intervals` has a column named
-    `"impute"`, the methods are that column's values, one per interval.
+2.  Otherwise, when `impute` is a method string (not a column name in
+    `intervals`, and neither `NA` nor `""`), fall back to `impute`.
 
-3.  Otherwise `impute` is itself the method (or comma- or
-    space-separated methods) for every interval, and the result is
-    `impute` as a single value. An `NA` that finds no `"impute"` column
-    therefore gives a single `NA_character_`, meaning no imputation.
+3.  Otherwise (both the column, if present, and the argument are `NA` or
+    `""`), no imputation (`NA_character_`).
 
 `get_impute_method()` only reads the specification. It does not check
 that the methods exist;
 [`assert_impute_method()`](https://humanpred.github.io/pknca/reference/assert_impute_method.md)
 does.
 [`get_impute_column()`](https://humanpred.github.io/pknca/reference/get_impute_column.md)
-gives the name of the column the methods are read from, which tells a
-column from a method string even for an intervals table with one row.
+gives the name of the column (if any) read in step 1.
 
 ## See also
 
@@ -68,17 +69,26 @@ Other Imputation:
 ## Examples
 
 ``` r
-intervals <- data.frame(start = 0, end = 24, impute = "start_conc0")
-# The column named by `impute`
-get_impute_method(intervals, impute = "impute")
-#> [1] "start_conc0"
-# NA finds the column named "impute"
-get_impute_method(intervals, impute = NA)
-#> [1] "start_conc0"
-# NA without an "impute" column means no imputation
-get_impute_method(intervals[, c("start", "end")], impute = NA)
-#> [1] NA
-# Anything else is the method for every interval
+intervals <- data.frame(
+  start = c(0, 24, 48),
+  end = c(24, 48, 72),
+  impute = c("start_conc0", NA, "")
+)
+# Column values win; NA and "" rows fall back to the method argument
 get_impute_method(intervals, impute = "start_predose")
-#> [1] "start_predose"
+#> [1] "start_conc0"   "start_predose" "start_predose"
+# NA or "" argument uses the "impute" column (empty rows get no imputation)
+get_impute_method(intervals, impute = NA)
+#> [1] "start_conc0" NA            NA           
+get_impute_method(intervals, impute = "")
+#> [1] "start_conc0" NA            NA           
+# Naming a column selects that column with no method fallback
+intervals$my_impute <- c("start_cmin", NA, "")
+get_impute_method(intervals, impute = "my_impute")
+#> [1] "start_cmin" NA           NA          
+# Without an "impute" column, the method applies to every row (or NA)
+get_impute_method(intervals[, c("start", "end")], impute = "start_predose")
+#> [1] "start_predose" "start_predose" "start_predose"
+get_impute_method(intervals[, c("start", "end")], impute = NA)
+#> [1] NA NA NA
 ```

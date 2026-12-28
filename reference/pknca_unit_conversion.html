@@ -121,11 +121,8 @@ option of the <code>PKNCAdata</code> object used to calculate it (see
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p><code>object</code> with its units assigned and converted.  For a
 <code>PKNCAresults</code> object, <code>units</code> also becomes the units table of its
-<code>PKNCAdata</code> object, so that the object describes its own units.  Its
-provenance is renewed when it was valid; when the object was modified
-after it was made (for example by <code><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">dplyr::filter()</a></code>), the provenance hash
-is marked <code>"unit converted from &lt;hash&gt;"</code> instead, so <code><a href="checkProvenance.html">checkProvenance()</a></code>
-still gives <code>FALSE</code>.</p>
+<code>PKNCAdata</code> object, so that the object describes its own units, and its
+provenance stays that of the session that created the object.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>

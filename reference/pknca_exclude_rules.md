@@ -56,7 +56,7 @@ A tibble with one row per rule and the columns:
 | Rule | Description | PKNCA.options() used |
 | [`exclude_nca_by_param()`](https://humanpred.github.io/pknca/reference/exclude_nca_by_param.md) | Exclude based on NCA parameter thresholds | (set by its arguments) |
 | [`exclude_nca_count_conc_measured()`](https://humanpred.github.io/pknca/reference/exclude_nca.md) | Exclude based on the count of concentrations measured and not below the lower limit of quantification (affects AUC and AUMC parameters) | (set by its arguments) |
-| [`exclude_nca_max.aucinf.pext()`](https://humanpred.github.io/pknca/reference/exclude_nca.md) | Exclude based on the percent of AUC extrapolated to infinity (both observed and predicted) | `max.aucinf.pext` |
+| [`exclude_nca_max.aucinf.pext()`](https://humanpred.github.io/pknca/reference/exclude_nca.md) | Exclude based on the percent of AUC extrapolated to infinity (observed and predicted, plain and IV bolus) | `max.aucinf.pext` |
 | [`exclude_nca_max.hl.adj.tobit.residual()`](https://humanpred.github.io/pknca/reference/exclude_nca.md) | Exclude based on half-life adjusted Tobit residual standard deviation | (none) |
 | [`exclude_nca_max.hl.tobit.residual()`](https://humanpred.github.io/pknca/reference/exclude_nca.md) | Exclude based on half-life Tobit residual standard deviation | (none) |
 | [`exclude_nca_min.hl.adj.r.squared()`](https://humanpred.github.io/pknca/reference/exclude_nca.md) | Exclude based on half-life adjusted r-squared | (none) |

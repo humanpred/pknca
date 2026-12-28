@@ -39,7 +39,8 @@ exclude_nca_tmax_coverage(min_subjects = 4, k_warn = 1.5, k_exclude = 3)
 
 - max.aucinf.pext:
 
-  The maximum acceptable percent AUC extrapolation (uses
+  The maximum acceptable percent AUC extrapolation for aucpext.inf.obs,
+  aucpext.inf.pred, aucivpext.inf.obs, and aucivpext.inf.pred (uses
   PKNCA.options("max.aucinf.pext") if not provided).
 
 - min_count:
@@ -105,7 +106,7 @@ entries its thresholds came from (see
 - `exclude_nca_span.ratio()`: Exclude based on the half-life span ratio
 
 - `exclude_nca_max.aucinf.pext()`: Exclude based on the percent of AUC
-  extrapolated to infinity (both observed and predicted)
+  extrapolated to infinity (observed and predicted, plain and IV bolus)
 
 - `exclude_nca_count_conc_measured()`: Exclude based on the count of
   concentrations measured and not below the lower limit of

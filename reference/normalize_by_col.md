@@ -21,7 +21,8 @@ normalize_by_col(object, col, unit, parameters, suffix)
 - unit:
 
   The unit of the previous column for normalization. Can be a column
-  name in PKNCAconc or a single value.
+  name in PKNCAconc (with a single non-missing unit across groups), a
+  single character value, or `NULL` when `object` has no unit columns.
 
 - parameters:
 

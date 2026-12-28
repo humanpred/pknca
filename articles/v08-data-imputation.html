@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Bill
 Denney</h4>
             
-            <h4 data-toc-skip class="date">2026-12-27</h4>
+            <h4 data-toc-skip class="date">2026-12-28</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/humanpred/pknca/blob/main/vignettes/v08-data-imputation.Rmd" class="external-link"><code>vignettes/v08-data-imputation.Rmd</code></a></small>
       <div class="d-none name"><code>v08-data-imputation.Rmd</code></div>
@@ -189,22 +189,53 @@ calculation.</p>
 <div class="section level2">
 <h2 id="how-to-select-imputation-methods-to-use">How to select imputation methods to use<a class="anchor" aria-label="anchor" href="#how-to-select-imputation-methods-to-use"></a>
 </h2>
-<p>The selection of imputation methods uses a string of text with commas
-or spaces (or both) separating the imputation methods to use. No
-imputation will be performed if the imputation method is requested as
-<code>NA</code> or <code>""</code>.</p>
+<p>Imputation methods are specified as a string of method names
+separated by commas or spaces (or both). For each interval row, PKNCA
+resolves the imputation method in this order (see
+<code><a href="../reference/get_impute_method.html">get_impute_method()</a></code>):</p>
+<ol style="list-style-type: decimal">
+<li>
+<strong>The intervals column:</strong> if the <code>impute</code>
+argument to <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code> matches the name of a column in
+<code>intervals</code> (any column name works, not only
+<code>"impute"</code>), PKNCA reads that column; otherwise, if
+<code>intervals</code> has a column named <code>"impute"</code>, PKNCA
+reads that column. When the row’s value in that column is neither
+<code>NA</code> nor <code>""</code>, that value is used.</li>
+<li>
+<strong>The <code>impute</code> argument to
+<code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code>:</strong> if the intervals table has no
+imputation column, or if the row’s value in the <code>"impute"</code>
+column is <code>NA</code> or <code>""</code>, PKNCA falls back to the
+<code>impute</code> argument when it is a method string (not a column
+name in <code>intervals</code>, and neither <code>NA</code> nor
+<code>""</code>).</li>
+<li>
+<strong>No imputation:</strong> if both the column (if present) and
+the argument are <code>NA</code> or <code>""</code> (or
+<code>NULL</code>), no imputation is performed for that row.</li>
+</ol>
+<p>Both sources can be combined: an <code>impute</code> column in
+<code>intervals</code> overrides the <code>impute</code> argument for
+rows where the column is set, and rows with <code>NA</code> or
+<code>""</code> in the column fall back to the <code>impute</code>
+argument.</p>
+<p>When <code>intervals</code> is omitted from <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code>
+and generated automatically by the interval builder
+(<code><a href="../reference/pknca_interval_table.html">pknca_interval_table()</a></code>):</p>
 <ul>
-<li>To select no imputation (the default), indicate the imputation by
-<code>NA</code> or <code>""</code>.</li>
-<li>To set imputation on the full dataset, use the <code>impute</code>
-argument to <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code> to specify the methods to use.</li>
-<li>To set imputation by interval, use the <code>impute</code> argument
-to <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code> to specify the column in the intervals
-dataset to use for imputation.</li>
-<li>You cannot specify imputation for both the full dataset and by
-interval at the same time. And, if a column name in the dataset matches
-the <code>impute</code> argument to <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code>, that will
-be used.</li>
+<li>Leaving <code>impute</code> as its default (<code>NA</code>),
+<code>NULL</code>, or <code>""</code> writes the builder’s
+context-specific default imputation into the generated
+<code>impute</code> column (for example,
+<code>"start_predose_conc0"</code> for a single dose).</li>
+<li>Passing a method string to <code>PKNCAdata(impute = ...)</code>
+leaves the generated intervals without a column default so that the
+argument applies to every generated interval.</li>
+<li>To run without imputation, supply <code>intervals</code> without an
+<code>impute</code> column (or with <code>NA</code> / <code>""</code> in
+it) and leave <code>impute</code> as <code>NA</code>, <code>NULL</code>,
+or <code>""</code>.</li>
 </ul>
 <p>Imputation method functions are named
 <code>PKNCA_impute_method_[method name]</code>. For example, the method
@@ -260,9 +291,10 @@ the <code>impute</code> argument to <code><a href="../reference/PKNCAdata.html">
 <div class="section level2">
 <h2 id="imputation-by-calculation-interval">Imputation by calculation interval<a class="anchor" aria-label="anchor" href="#imputation-by-calculation-interval"></a>
 </h2>
-<p>If an imputation applies to specific intervals, the column in the
-interval data.frame can be provided in the <code>impute</code> argument
-to <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code>:</p>
+<p>If an imputation applies to specific intervals, add an
+<code>impute</code> column to the intervals <code>data.frame</code> (or
+name another column in the <code>impute</code> argument to
+<code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code>):</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://pknca.humanpredictions.com/" class="external-link">PKNCA</a></span><span class="op">)</span></span>
 <span><span class="co"># Remove time 0 to illustrate that imputation works</span></span>
@@ -300,8 +332,9 @@ to <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code>:</p>
 <span><span class="co">#&gt; (0.25) is not allowed</span></span>
 <span><span class="co">#&gt; Warning: Requesting an AUC range starting (0) before the first measurement</span></span>
 <span><span class="co">#&gt; (0.3) is not allowed</span></span>
-<span><span class="co"># PKNCA does not impute time 0 by default, so AUClast in the 0-24 interval is</span></span>
-<span><span class="co"># not calculated</span></span>
+<span><span class="co"># With manual intervals and NA in the first row (and no fallback method</span></span>
+<span><span class="co"># string), time 0 is not imputed, so AUClast in the 0-24 interval is not</span></span>
+<span><span class="co"># calculated</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">nca_obj</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  start  end  N     auclast</span></span>
 <span><span class="co">#&gt;      0 24.0 12          NC</span></span>

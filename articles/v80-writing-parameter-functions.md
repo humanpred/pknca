@@ -39,7 +39,7 @@ below:
 - `options` are the PKNCA options used for the current calculation
   usually as defined by the `PKNCA.options` function (though these
   options may be over-ridden by the `options` argument to the
-  `PKNCAdata` function.
+  `PKNCAdata` function).
 - Or, any NCA parameters by name (as given by
   `names(get.interval.cols())`).
 
@@ -90,23 +90,85 @@ listed in the order they first appear.
 Just writing a function doesn’t connect it to the rest of PKNCA. You
 have to tell PKNCA that the function exists and a few more details about
 it. To do this, you need to use the `add.interval.col` function. The
-function takes up to seven arguments:
+function takes 19 arguments (4 required, 15 with defaults; see
+[`help("add.interval.col")`](https://humanpred.github.io/pknca/reference/add.interval.col.md)
+for full details):
 
-- `name` is the name of the parameter (as a character string).
-- `FUN` is the function name (as a character string).
-- `values` are the possible values for the interval column (currently
-  only `TRUE` and `FALSE` are supported).
-- `depends` is a character vector of columns that must exist before this
-  column can be created. Use this to tell PKNCA about calculation
+- `name` (required): the column name as a non-empty character string.
+  Names ending in `_ref` or `_ref_vary` and the name `interval_id` are
+  reserved for reference-interval linkage columns and may not be used.
+- `FUN` (required): the function name (as a character string) to run, or
+  `NA` if the parameter is automatically calculated when calculating
+  another parameter.
+- `values` (default `c(FALSE, TRUE)`): valid values for the interval
+  column, either a function used to coerce/validate values (e.g.,
+  `as.numeric`) or a vector of allowed values (e.g., `c(FALSE, TRUE)`).
+- `unit_type` (required): the type of units to use for assigning and
+  converting units; must be one of the pre-defined unit types listed in
+  [`help("add.interval.col")`](https://humanpred.github.io/pknca/reference/add.interval.col.md)
+  (such as `"conc"`, `"auc"`, `"time"`, or `"unitless"`). This argument
+  has no default and omitting it raises an error.
+- `pretty_name` (required): the name of the parameter to use for
+  printing in summary tables with units (if an analysis does not include
+  units, the normal `name` is used). This argument has no default and
+  omitting it raises an error.
+- `depends` (default `NULL`): character vector of columns that must be
+  run before this column. Use this to tell PKNCA about calculation
   dependencies (parameter X must be calculated to be able to calculate
   parameter Y).
-- `formalsmap` remaps the (formal) function arguments. `formalsmap` is
-  usually used when the same function may be used for multiple different
-  parameters, for example the function `pk.calc.thalf.eff` is used to
-  calculate the parameters `thalf.eff.inf.obs`, `thalf.eff.inf.pred`,
-  `thalf.eff.last`, `thalf.eff.iv.inf.obs`, `thalf.eff.iv.inf.pred`, and
+- `desc` (default `""`): a human-readable description of the parameter.
+  SDTM requires \<=40 characters; a longer description is accepted with
+  a warning.
+- `sparse` (default `FALSE`): retired. `TRUE` raises an error; register
+  a sparse-only parameter with `FUN = NA` and `FUN_sparse` (plus
+  `formalsmap_sparse`) instead. `FALSE` is accepted and does nothing.
+- `formalsmap` (default [`list()`](https://rdrr.io/r/base/list.html)): a
+  named list mapping formal function argument names to NCA parameter
+  names or data inputs. `formalsmap` is usually used when the same
+  function may be used for multiple different parameters, for example
+  the function `pk.calc.thalf.eff` is used to calculate the parameters
+  `thalf.eff.inf.obs`, `thalf.eff.inf.pred`, `thalf.eff.last`,
+  `thalf.eff.iv.inf.obs`, `thalf.eff.iv.inf.pred`, and
   `thalf.eff.iv.last` with different mean residence time inputs.
-- `desc` is a text description of the parameter.
+- `FUN_sparse` (default `NA_character_`): the function name (as a
+  character string) to run when the data are sparse PK, or `NA` when the
+  parameter has no sparse-specific estimator (in which case sparse data
+  fall back to `FUN` applied to the arithmetic-mean profile).
+- `formalsmap_sparse` (default
+  [`list()`](https://rdrr.io/r/base/list.html)): the `formalsmap` for
+  `FUN_sparse` (for example, to supply `subject` to a sparse estimator).
+  May only be given when `FUN_sparse` is not `NA`.
+- `datatype` (default `c("interval", "individual", "population")`, using
+  `"interval"`): the data type used for the calculation. Only
+  `"interval"` is currently supported; `"individual"` and `"population"`
+  are reserved for future use and raise an error if selected.
+- `pptestcd_cdisc` (default `NULL`): the CDISC PPTESTCD code for the
+  parameter, as a character string, a named list with a `route` element
+  keyed by route, or a named list with `dense` and `sparse` elements for
+  a parameter with a `FUN_sparse`. Defaults to `name` when `NULL`.
+- `pptest_cdisc` (default `NULL`): the CDISC PPTEST name for the
+  parameter, taking the same forms as `pptestcd_cdisc`. Defaults to
+  `desc` when `NULL`.
+- `formula` (default `NULL`): optional character value providing a LaTeX
+  expression for how the parameter is calculated, used only for
+  documentation.
+- `formula_note` (default `NULL`): optional character value providing
+  additional context about the formula (e.g., assumptions or method
+  details), displayed alongside the formula in documentation tables.
+- `tier` (default `"uncommon"`): how commonly the parameter is reported,
+  either `"common"` (belongs in a default report for at least one
+  context) or `"uncommon"` (calculated only when asked for by name); see
+  [`pknca_tiers()`](https://humanpred.github.io/pknca/reference/pknca_concepts.md).
+- `selection` (default `NULL`): a named list declaring what cannot be
+  derived about where the parameter applies (optional elements
+  `concept`, `route`, `dosing`, `dosing_propagates`, and `secondary`).
+  When `NULL`, all selection properties are derived.
+- `historical_names` (default `NULL`): character vector of earlier names
+  of the parameter, each registered as an alias that calculates the same
+  value and warns when requested (`pknca_warning_deprecated_parameter`).
+  When `NULL`, any earlier names already registered for the parameter
+  are kept; see
+  [`pknca_parameter_renames()`](https://humanpred.github.io/pknca/reference/pknca_parameter_renames.md).
 
 ### Passing a Constant with `formalsmap`
 

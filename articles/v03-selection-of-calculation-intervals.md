@@ -556,19 +556,25 @@ The multiple-dose parameters `mrt.md.inf.obs`, `mrt.md.inf.pred`,
 `vss.md.inf.obs`, and `vss.md.inf.pred` measure MRT and Vss over a
 steady-state dosing interval instead of over a single dose.
 
-**These are the parameters to use when PK are nonlinear.** When PK are
-linear, MRT and Vss can be measured from a single dose, and the
-single-dose parameters (`mrt.inf.obs`, `vss.inf.obs`, and similar)
-describe steady state as well. When PK are nonlinear they do not:
-clearance and volume at steady state differ from their values after the
-first dose, so MRT and Vss have to be measured over a steady-state
-interval.
+**These equations hold for linear (time-invariant) PK at steady state.**
+The relation follows from linear superposition and requires `AUCinf` to
+be the area to infinity extrapolated from the steady-state dosing
+interval (`AUCtau` plus the tail extrapolated after `tau`), not a
+single-dose AUC. When PK are linear, these parameters recover the same
+MRT and Vss from a steady-state dosing interval as the single-dose
+parameters (`mrt.inf.obs`, `vss.inf.obs`, and similar) recover from a
+single dose. They do not apply when PK are nonlinear, because linear
+superposition does not hold.
 
-Taking `mrt.last` over a dosing interval is not a substitute. `AUMC`
-divided by `AUC` over 0 to tau leaves out the drug still in the body at
-the end of the interval and underestimates MRT substantially. The
-multiple-dose parameters add the `tau*(AUCinf - AUCtau)/AUCtau` term
-that accounts for it.
+Taking `mrt.last` or `mrt.int.last` over a dosing interval is not a
+substitute. `AUMC` divided by `AUC` over 0 to tau leaves out the drug
+still in the body at the end of the interval and underestimates MRT
+substantially. The multiple-dose parameters use the interval AUC and
+AUMC to `tau` (`aucint.inf.obs` and `aumcint.inf.obs`, or
+`aucint.inf.pred` and `aumcint.inf.pred`, and `cl.int.inf.obs` or
+`cl.int.inf.pred` for Vss) and add the `tau*(AUCinf - AUCtau)/AUCtau`
+term that accounts for the drug still in the body at the end of the
+interval.
 
 The dosing interval comes from a `tau` column in the interval
 specification, and that column takes precedence whenever it is given:
@@ -658,6 +664,8 @@ information about the parameter, see the documentation for the function.
 | aucivpbextint.all | $`\%AUC_{\text{bext,int,all}} = 100 \cdot \left(1 - \frac{AUC_{\text{int,all}}}{AUC_{\text{iv,int,all}}}\right)`$ |  | % | Back-extrap %, IV, AUCint,all | pk.calc.auciv_pbext |
 | aucivpbextint.last | $`\%AUC_{\text{bext,int,last}} = 100 \cdot \left(1 - \frac{AUC_{\text{int,last}}}{AUC_{\text{iv,int,last}}}\right)`$ |  | % | Back-extrap %, IV, AUCint,last | pk.calc.auciv_pbext |
 | aucivpbextlast | $`\%AUC_{\text{bext,last}} = 100 \cdot \left(1 - \frac{AUC_{\text{last}}}{AUC_{\text{iv,last}}}\right)`$ |  | % | Back-extrap %, IV, AUClast | pk.calc.auciv_pbext |
+| aucivpext.inf.obs | $`\%AUC_{\text{iv,ext,obs}} = 100 \cdot \left(1 - \frac{AUC_{\text{iv,last}}}{AUC_{\text{iv,}\infty\text{,obs}}}\right)`$ |  | % | % AUCinf extrap after Tlast, IV, obs | pk.calc.aucpext |
+| aucivpext.inf.pred | $`\%AUC_{\text{iv,ext,pred}} = 100 \cdot \left(1 - \frac{AUC_{\text{iv,last}}}{AUC_{\text{iv,}\infty\text{,pred}}}\right)`$ |  | % | % AUCinf extrap after Tlast, IV, pred | pk.calc.aucpext |
 | auclast | $`AUC_{\text{last}} = \sum_{k} AUC_k(C_k, C_{k+1}, t_k, t_{k+1})`$ | Trapezoidal rule (linear-up/log-down by default) | auc | AUC start to last conc above LOQ | pk.calc.auc.last |
 | auclast_df | $`df = \frac{\left(tr(M\Omega)\right)^2}{tr\left(\left(M\Omega\right)^2\right)}`$ | Satterthwaite approximation for any sampling design (Nedelman and Jia 1998, eq. 6) | count | DF for AUClast (sparse PK only) | See the parameter name: auclast |
 | auclast_se | $`SE(AUC_{\text{last}}) = \sqrt{\sum_{i,j} w_i w_j \hat{\sigma}_{ij} / n}`$ | Variance from weighted covariance across subjects (Nedelman and Jia 1998, Holder 2001) | auc | SE of AUClast (sparse PK only) | See the parameter name: auclast |
@@ -702,7 +710,7 @@ information about the parameter, see the documentation for the function.
 | aumclast_df | $`df = \frac{\left(tr(M\Omega)\right)^2}{tr\left(\left(M\Omega\right)^2\right)}`$ | Satterthwaite approximation for any sampling design (Nedelman and Jia 1998, eq. 6) | count | DF for AUMClast (sparse PK only) | See the parameter name: aumclast |
 | aumclast_se | $`SE(AUMC_{\text{last}}) = \sqrt{\sum_{i,j} w_i w_j \hat{\sigma}_{ij} / n}`$ | Variance from the weighted covariance of the moment curve across subjects | aumc | SE of AUMClast (sparse PK only) | See the parameter name: aumclast |
 | aumclast.dn | $`AUMC_{\text{last},dn} = \frac{AUMC_{\text{last}}}{Dose}`$ |  | aumc_dosenorm | Dose-normalized aumclast | pk.calc.dn |
-| c0 | $`C_0 = \text{if measured, } C_{t=0}; \text{ else, } C_0 = C_1 \exp\left(-\frac{\ln(C_2) - \ln(C_1)}{t_2-t_1} (t_1 - t_{\text{dose}})\right)`$ | Methods are tried in order: c0, logslope, c1, cmin, set0; the formula shows c0 and logslope | conc | Initial conc after IV bolus | pk.calc.c0 |
+| c0 | $`C_0 = \text{if measured and above } C_1\text{, } C_{t=0}; \text{ else, } C_0 = C_1 \exp\left(-\frac{\ln(C_2) - \ln(C_1)}{t_2-t_1} (t_1 - t_{\text{dose}})\right)`$ | Methods are tried in order: c0_above_c1, logslope, c1, cmin, set0; the formula shows c0_above_c1 and logslope | conc | Initial conc after IV bolus | pk.calc.c0 |
 | cav | $`C_{av,\text{last}} = \frac{AUC_{\text{last}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (AUClast) | pk.calc.cav |
 | cav.all | $`C_{av,\text{all}} = \frac{AUC_{\text{all}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (AUCall) | pk.calc.cav |
 | cav.dn | $`C_{av,\text{last},dn} = \frac{C_{av,\text{last}}}{Dose}`$ |  | conc_dosenorm | Dose-normalized cav.last | pk.calc.dn |
@@ -868,15 +876,15 @@ information about the parameter, see the documentation for the function.
 | mrt.ivint.inf.obs |  |  | time | IV MRT, AUCint/AUMCint,inf,obs | pk.calc.mrt.iv |
 | mrt.ivint.inf.pred |  |  | time | IV MRT, AUCint/AUMCint,inf,pred | pk.calc.mrt.iv |
 | mrt.ivint.last |  |  | time | IV MRT, interval AUClast/AUMClast | pk.calc.mrt.iv |
-| mrt.ivmd.inf.obs | $`MRT_{\text{ivmd,obs}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{last}}}{AUC_{\text{last}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,obs | pk.calc.mrt.md.iv |
-| mrt.ivmd.inf.pred | $`MRT_{\text{ivmd,pred}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{last}}}{AUC_{\text{last}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,pred | pk.calc.mrt.md.iv |
-| mrt.ivmd.obs | $`MRT_{\text{ivmd,obs}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{last}}}{AUC_{\text{last}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,obs | pk.calc.mrt.md.iv |
-| mrt.ivmd.pred | $`MRT_{\text{ivmd,pred}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{last}}}{AUC_{\text{last}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,pred | pk.calc.mrt.md.iv |
+| mrt.ivmd.inf.obs | $`MRT_{\text{ivmd,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,obs | pk.calc.mrt.md.iv |
+| mrt.ivmd.inf.pred | $`MRT_{\text{ivmd,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,pred | pk.calc.mrt.md.iv |
+| mrt.ivmd.obs | $`MRT_{\text{ivmd,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,obs | pk.calc.mrt.md.iv |
+| mrt.ivmd.pred | $`MRT_{\text{ivmd,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,pred | pk.calc.mrt.md.iv |
 | mrt.last | $`MRT_{\text{last}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}}`$ |  | time | MRT, AUClast/AUMClast | pk.calc.mrt |
-| mrt.md.inf.obs | $`MRT_{\text{md,obs}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{last}}}{AUC_{\text{last}}}`$ |  | time | MRT, multi-dose AUCinf,obs/AUMCinf,obs | pk.calc.mrt.md |
-| mrt.md.inf.pred | $`MRT_{\text{md,pred}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{last}}}{AUC_{\text{last}}}`$ |  | time | MRT, multi-dose AUCinf,pred/AUMCinf,pred | pk.calc.mrt.md |
-| mrt.md.obs | $`MRT_{\text{md,obs}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{last}}}{AUC_{\text{last}}}`$ |  | time | MRT, multi-dose AUCinf,obs/AUMCinf,obs | pk.calc.mrt.md |
-| mrt.md.pred | $`MRT_{\text{md,pred}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{last}}}{AUC_{\text{last}}}`$ |  | time | MRT, multi-dose AUCinf,pred/AUMCinf,pred | pk.calc.mrt.md |
+| mrt.md.inf.obs | $`MRT_{\text{md,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}}`$ |  | time | MRT, multi-dose AUCinf,obs/AUMCinf,obs | pk.calc.mrt.md |
+| mrt.md.inf.pred | $`MRT_{\text{md,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}}`$ |  | time | MRT, multi-dose AUCinf,pred/AUMCinf,pred | pk.calc.mrt.md |
+| mrt.md.obs | $`MRT_{\text{md,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}}`$ |  | time | MRT, multi-dose AUCinf,obs/AUMCinf,obs | pk.calc.mrt.md |
+| mrt.md.pred | $`MRT_{\text{md,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}}`$ |  | time | MRT, multi-dose AUCinf,pred/AUMCinf,pred | pk.calc.mrt.md |
 | mrt.obs | $`MRT_{\text{obs}} = \frac{AUMC_{\infty,\text{obs}}}{AUC_{\infty,\text{obs}}}`$ |  | time | MRT to inf, observed Clast | pk.calc.mrt |
 | mrt.pred | $`MRT_{\text{pred}} = \frac{AUMC_{\infty,\text{pred}}}{AUC_{\infty,\text{pred}}}`$ |  | time | MRT to inf, predicted Clast | pk.calc.mrt |
 | mrt.sparse.last |  |  | time | MRT, sparse AUClast/AUMClast | pk.calc.mrt |
@@ -976,15 +984,15 @@ information about the parameter, see the documentation for the function.
 | vss.ivint.inf.obs |  |  | volume | IV Vss, from AUCint,inf,obs | pk.calc.vss |
 | vss.ivint.inf.pred |  |  | volume | IV Vss, from AUCint,inf,pred | pk.calc.vss |
 | vss.ivint.last |  |  | volume | IV Vss, calc from interval AUCint,last | pk.calc.vss |
-| vss.ivmd.inf.obs | $`V_{ss,\text{ivmd,obs}} = CL_{\text{last}} \cdot MRT_{\text{ivmd,obs}}`$ |  | volume | IV Vss, multi-dose, obs | pk.calc.vss |
-| vss.ivmd.inf.pred | $`V_{ss,\text{ivmd,pred}} = CL_{\text{last}} \cdot MRT_{\text{ivmd,pred}}`$ |  | volume | IV Vss, multi-dose, pred | pk.calc.vss |
-| vss.ivmd.obs | $`V_{ss,\text{ivmd,obs}} = CL_{\text{last}} \cdot MRT_{\text{ivmd,obs}}`$ |  | volume | IV Vss, multi-dose, obs | pk.calc.vss |
-| vss.ivmd.pred | $`V_{ss,\text{ivmd,pred}} = CL_{\text{last}} \cdot MRT_{\text{ivmd,pred}}`$ |  | volume | IV Vss, multi-dose, pred | pk.calc.vss |
+| vss.ivmd.inf.obs | $`V_{ss,\text{ivmd,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{ivmd,obs}}`$ |  | volume | IV Vss, multi-dose, obs | pk.calc.vss |
+| vss.ivmd.inf.pred | $`V_{ss,\text{ivmd,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{ivmd,pred}}`$ |  | volume | IV Vss, multi-dose, pred | pk.calc.vss |
+| vss.ivmd.obs | $`V_{ss,\text{ivmd,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{ivmd,obs}}`$ |  | volume | IV Vss, multi-dose, obs | pk.calc.vss |
+| vss.ivmd.pred | $`V_{ss,\text{ivmd,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{ivmd,pred}}`$ |  | volume | IV Vss, multi-dose, pred | pk.calc.vss |
 | vss.last | $`V_{ss,\text{last}} = CL_{\text{last}} \cdot MRT_{\text{last}}`$ |  | volume | Vss, calc from AUClast | pk.calc.vss |
-| vss.md.inf.obs | $`V_{ss,\text{md,obs}} = CL_{\text{last}} \cdot MRT_{\text{md,obs}}`$ |  | volume | Vss, multi-dose, obs | pk.calc.vss |
-| vss.md.inf.pred | $`V_{ss,\text{md,pred}} = CL_{\text{last}} \cdot MRT_{\text{md,pred}}`$ |  | volume | Vss, multi-dose, pred | pk.calc.vss |
-| vss.md.obs | $`V_{ss,\text{md,obs}} = CL_{\text{last}} \cdot MRT_{\text{md,obs}}`$ |  | volume | Vss, multi-dose, obs | pk.calc.vss |
-| vss.md.pred | $`V_{ss,\text{md,pred}} = CL_{\text{last}} \cdot MRT_{\text{md,pred}}`$ |  | volume | Vss, multi-dose, pred | pk.calc.vss |
+| vss.md.inf.obs | $`V_{ss,\text{md,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{md,obs}}`$ |  | volume | Vss, multi-dose, obs | pk.calc.vss |
+| vss.md.inf.pred | $`V_{ss,\text{md,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{md,pred}}`$ |  | volume | Vss, multi-dose, pred | pk.calc.vss |
+| vss.md.obs | $`V_{ss,\text{md,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{md,obs}}`$ |  | volume | Vss, multi-dose, obs | pk.calc.vss |
+| vss.md.pred | $`V_{ss,\text{md,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{md,pred}}`$ |  | volume | Vss, multi-dose, pred | pk.calc.vss |
 | vss.obs | $`V_{ss,\text{obs}} = CL_{\text{obs}} \cdot MRT_{\text{obs}}`$ |  | volume | Vss, observed Clast | pk.calc.vss |
 | vss.pred | $`V_{ss,\text{pred}} = CL_{\text{pred}} \cdot MRT_{\text{pred}}`$ |  | volume | Vss, predicted Clast | pk.calc.vss |
 | vss.sparse.last |  |  | volume | Vss, calc from sparse AUClast | pk.calc.vss |

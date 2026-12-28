@@ -83,13 +83,16 @@
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>The fraction of dose excreted</p>
+    <p>The fraction of dose excreted.  A missing or zero <code>dose</code> gives
+<code>NA</code>; a result of length one has the reason (<code>"Dose is missing"</code> or
+<code>"Dose is zero"</code>) in its <code>"exclude"</code> attribute, which <code><a href="pk.nca.html">pk.nca()</a></code> reports.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>fe is <code>sum(ae)/dose</code></p>
-<p>The units for <code>ae</code> and <code>dose</code> should be the same so that <code>ae/dose</code>
-is a unitless fraction.</p>
+    <p><code>fe</code> is <code>sum(ae) / dose</code>.  The units for <code>ae</code> and <code>dose</code> should be
+the same so that <code>ae / dose</code> is a unitless fraction.  When called through
+<code><a href="pk.nca.html">pk.nca()</a></code>, <code>dose</code> is the total dose in the interval (<code>totdose</code>, the sum
+of all doses in the interval).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

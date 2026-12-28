@@ -113,8 +113,12 @@ coerce/validate values (e.g. <code>as.numeric</code>) or a vector of allowed val
 
 <dt id="arg-unit-type">unit_type<a class="anchor" aria-label="anchor" href="#arg-unit-type"></a></dt>
 <dd><p>The type of units to use for assigning and converting
-units. Must be one of the pre-defined unit types (see Details). This
-argument is required and has no default; omitting it raises an error.</p></dd>
+units. Must be one of the pre-defined unit types: <code>"unitless"</code>,
+<code>"fraction"</code>, <code>"%"</code>, <code>"count"</code>, <code>"time"</code>, <code>"inverse_time"</code>, <code>"amount"</code>,
+<code>"amount_dose"</code>, <code>"amount_time"</code>, <code>"conc"</code>, <code>"conc_dosenorm"</code>, <code>"dose"</code>,
+<code>"volume"</code>, <code>"collected_volume"</code>, <code>"auc"</code>, <code>"aumc"</code>, <code>"auc_dosenorm"</code>,
+<code>"aumc_dosenorm"</code>, <code>"clearance"</code>, or <code>"renal_clearance"</code>. This argument
+is required and has no default; omitting it raises an error.</p></dd>
 
 
 <dt id="arg-pretty-name">pretty_name<a class="anchor" aria-label="anchor" href="#arg-pretty-name"></a></dt>
@@ -214,9 +218,10 @@ carries no <code><a href="pknca_concept.html">pknca_concept()</a></code> and the
 
 <dt><code>route</code></dt>
 <dd><p>The routes of administration the parameter applies to
-(see <code><a href="pknca_concepts.html">pknca_routes()</a></code>).  Derived as intravenous for anything
-calculated from <code>c0</code> or needing a dose duration, and as any route
-otherwise.</p></dd>
+(see <code><a href="pknca_concepts.html">pknca_routes()</a></code>).  Derived as IV bolus for anything calculated
+from <code>c0</code> or from a parameter declared bolus-only (even when it also
+needs a dose duration), as intravenous for anything else needing a
+dose duration, and as any route otherwise.</p></dd>
 
 <dt><code>dosing</code></dt>
 <dd><p>The dosing patterns the parameter applies to (see
@@ -319,7 +324,7 @@ and the values should be one of the following:</p>
 <dd><p>Durations associated with concentration measurements for the current interval.</p></dd>
 
 <dt>"dose"</dt>
-<dd><p>Dose amounts assocuated with the current interval.</p></dd>
+<dd><p>Dose amounts associated with the current interval.</p></dd>
 
 <dt>"time.dose"</dt>
 <dd><p>Time of dose start associated with the current interval (values start at 0 at the beginning of the current interval).</p></dd>
@@ -353,14 +358,22 @@ and the values should be one of the following:</p>
 <dt>"time.group"</dt>
 <dd><p>Times associated with concentration measurements for the current group (on the original time scale of the data, like "start" and "end"), imputed as "conc.group" is.</p></dd>
 
+<dt>"conc.group.measured"</dt>
+<dd><p>Concentration measurements for the
+current group before any imputation.</p></dd>
+
+<dt>"time.group.measured"</dt>
+<dd><p>Times associated with
+"conc.group.measured" (on the original time scale of the data).</p></dd>
+
 <dt>"volume.group"</dt>
-<dd><p>Volume associated with concentration measurements for the current interval (typically applies for excretion parameters like urine).</p></dd>
+<dd><p>Volume associated with concentration measurements for the current group (typically applies for excretion parameters like urine).</p></dd>
 
 <dt>"duration.conc.group"</dt>
-<dd><p>Durations assocuated with concentration measurements for the current group.</p></dd>
+<dd><p>Durations associated with concentration measurements for the current group.</p></dd>
 
 <dt>"dose.group"</dt>
-<dd><p>Dose amounts assocuated with the current group.</p></dd>
+<dd><p>Dose amounts associated with the current group.</p></dd>
 
 <dt>"time.dose.group"</dt>
 <dd><p>Time of dose start associated with the current group (on the original time scale of the data, like "start" and "end").</p></dd>
@@ -446,8 +459,8 @@ vignette "Secondary parameters".</p></dd>
 <span class="r-in"><span>                 unit_type<span class="op">=</span><span class="st">"conc_dosenorm"</span>,</span></span>
 <span class="r-in"><span>                 pretty_name<span class="op">=</span><span class="st">"Cmax (dose-normalized)"</span>,</span></span>
 <span class="r-in"><span>                 desc<span class="op">=</span><span class="st">"Maximum observed concentration, dose normalized"</span>,</span></span>
-<span class="r-in"><span>                 formalsmap<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>parameter<span class="op">=</span><span class="st">"cmax"</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>                 depends<span class="op">=</span><span class="st">"cmax"</span><span class="op">)</span></span></span>
+<span class="r-in"><span>                 formalsmap<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>parameter<span class="op">=</span><span class="st">"cmax"</span>, dose<span class="op">=</span><span class="st">"totdose"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                 depends<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"totdose"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
 </code></pre></div>
     </div>

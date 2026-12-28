@@ -16,13 +16,23 @@ pk.calc.dn(parameter, dose)
 
 - dose:
 
-  Dose in units compatible with the area under the curve
+  Dose in units compatible with `parameter`
 
 ## Value
 
-a number for dose normalized AUC. A result of length one has the reason
-in its "exclude" attribute when it is `NA` because the dose is missing,
-or `NaN` because the parameter and the dose are both zero.
+A number for the dose-normalized parameter. A missing or zero `dose`
+gives `NA`; a result of length one has the reason (`"Dose is missing"`
+or `"Dose is zero"`) in its `"exclude"` attribute, which
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)
+reports.
+
+## Details
+
+Direct calls are vectorized over `parameter` and `dose`
+(`parameter / dose`). When called through
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md),
+`dose` is the total dose in the interval (`totdose`, the sum of all
+doses in the interval).
 
 ## Examples
 

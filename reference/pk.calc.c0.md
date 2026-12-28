@@ -9,13 +9,16 @@ pk.calc.c0(
   conc,
   time,
   time.dose = 0,
-  method = c("c0", "logslope", "c1", "cmin", "set0"),
-  check = TRUE
+  method = c("c0_above_c1", "logslope", "c1", "cmin", "set0"),
+  check = TRUE,
+  options = list()
 )
 
 pk.calc.c0.method.logslope(conc, time, time.dose = 0, check = TRUE)
 
 pk.calc.c0.method.c0(conc, time, time.dose = 0, check = TRUE)
+
+pk.calc.c0.method.c0_above_c1(conc, time, time.dose = 0, check = TRUE)
 
 pk.calc.c0.method.c1(conc, time, time.dose = 0, check = TRUE)
 
@@ -47,20 +50,35 @@ pk.calc.c0.method.cmin(conc, time, time.dose = 0, check = TRUE)
   Run
   [`assert_conc_time()`](https://humanpred.github.io/pknca/reference/assert_conc_time.md)?
 
+- options:
+
+  List of changes to the default PKNCA options (see
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md))
+
 ## Value
 
-The estimated concentration at time 0.
+The estimated concentration at time 0. With more than one `time.dose`
+(more than one dose in the interval), `NA` with the reason in its
+"exclude" attribute: define one interval per dose.
 
 ## Details
 
 Methods available for interpolation are below, and each has its own
 specific function.
 
+- `c0_above_c1`:
+
+  If the observed `conc` at `time.dose` is nonzero and above the first
+  concentration measured after `time.dose`, return that. One at or below
+  it is a trough measured before the dose (as at steady state when the
+  predose sample is recorded at the dose time), not the concentration
+  after the bolus. This method should usually be used first for IV bolus
+  data in case nominal time zero is measured.
+
 - `c0`:
 
-  If the observed `conc` at `time.dose` is nonzero, return that. This
-  method should usually be used first for single-dose IV bolus data in
-  case nominal time zero is measured.
+  If the observed `conc` at `time.dose` is nonzero, return that,
+  whatever the concentrations after it. It is not in the default order.
 
 - `logslope`:
 
@@ -81,6 +99,14 @@ specific function.
   Set c0 to zero (regardless of any other data). This method should
   usually be used first for single-dose oral data.
 
+The methods see the concentrations after the BLQ and missing-value rules
+(`conc.blq` and `conc.na` of
+[`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md),
+applied with
+[`clean.conc.blq()`](https://humanpred.github.io/pknca/reference/clean.conc.blq.md)),
+as the AUCs do: a BLQ value just after the dose is dropped by the
+default rules rather than taken as the concentration after the bolus.
+
 With the default `method` and no measured concentration (every `conc` is
 `NA`), the result is `NA`: the other methods need a measurement, and
 `set0` is not used to make up a C0. Giving `method` explicitly with
@@ -94,6 +120,10 @@ With the default `method` and no measured concentration (every `conc` is
 
 - `pk.calc.c0.method.c0()`: Use `C0` = `conc[time %in% time.dose]` if it
   is nonzero.
+
+- `pk.calc.c0.method.c0_above_c1()`: Use `C0` =
+  `conc[time %in% time.dose]` if it is nonzero and above the first
+  concentration measured after `time.dose`.
 
 - `pk.calc.c0.method.c1()`: Use `C0` = `C1`.
 

@@ -82,7 +82,7 @@
                         <h4 data-toc-skip class="author">Bill
 Denney</h4>
             
-            <h4 data-toc-skip class="date">2026-12-27</h4>
+            <h4 data-toc-skip class="date">2026-12-28</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/humanpred/pknca/blob/main/vignettes/v25-mean-input-time-mrt.Rmd" class="external-link"><code>vignettes/v25-mean-input-time-mrt.Rmd</code></a></small>
       <div class="d-none name"><code>v25-mean-input-time-mrt.Rmd</code></div>
@@ -104,10 +104,13 @@ IV dosing:</p>
 <ul>
 <li>
 <strong><code>mrt.iv.*</code></strong> calculates MRT for IV
-administration (<code>mrt.iv.obs</code>, <code>mrt.iv.pred</code>,
-<code>mrt.iv.last</code>, and <code>mrt.iv.all</code>), as well as
-<code>mrt.ivint.all</code> and <code>mrt.ivint.last</code> for intervals
-within the concentration-time profile.</li>
+administration: <code>mrt.iv.inf.obs</code>,
+<code>mrt.iv.inf.pred</code>, and <code>mrt.iv.last</code> for any IV
+route, and <code>mrt.iv.all</code> and the <code>mrt.ivint.*</code>
+parameters (for intervals within the concentration-time profile) for an
+IV bolus only, because they use the AUC and AUMC back-extrapolated to
+C0. The same holds for the <code>vss</code>, <code>kel</code>, and
+<code>thalf.eff</code> parameters built on them.</li>
 <li>
 <strong><code>vss.iv.*</code></strong> calculates the steady-state
 volume of distribution (Vss) as clearance multiplied by the

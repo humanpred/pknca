@@ -34,7 +34,7 @@ The bioavailability. A result of length one that is `NA` because of
 missing or unusable data has the reason in its "exclude" attribute,
 which
 [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)
-reports.
+reports. An empty input gives an empty result.
 
 ## Details
 
