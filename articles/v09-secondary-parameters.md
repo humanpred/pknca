@@ -701,7 +701,7 @@ summary(o_nca_crab)
 
 Ciprofloxacin is eliminated more slowly than enrofloxacin, and its
 `aucinf.obs` is extrapolated by a larger share past the last sample;
-check `aucpext.obs` and the half-life fit before relying on an
+check `aucpext.inf.obs` and the half-life fit before relying on an
 `mr.aucinf.obs` from such a profile. Both concentrations are in `ug/mL`,
 so the ratios are of masses (`g/g`); [A molar metabolite
 ratio](#a-molar-metabolite-ratio) below shows how to report them in

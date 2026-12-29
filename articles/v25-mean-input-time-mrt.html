@@ -247,7 +247,7 @@ administration, the duration should be zero.</p>
 <span>    <span class="va">o_conc</span>, <span class="va">o_dose</span>,</span>
 <span>    intervals <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>      start <span class="op">=</span> <span class="fl">0</span>, end <span class="op">=</span> <span class="cn">Inf</span>,</span>
-<span>      mrt.iv.obs <span class="op">=</span> <span class="cn">TRUE</span>, vss.iv.obs <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>      mrt.iv.inf.obs <span class="op">=</span> <span class="cn">TRUE</span>, vss.iv.inf.obs <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span>    <span class="op">)</span></span>
 <span>  <span class="op">)</span></span></code></pre></div>
 </div>
@@ -283,7 +283,7 @@ rows.</p>
 <span>    FUN <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">t</span><span class="op">)</span> <span class="op">{</span></span>
 <span>      <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mapply.html" class="external-link">mapply</a></span><span class="op">(</span></span>
 <span>        FUN <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">start</span>, <span class="va">dur</span>, <span class="va">dose</span><span class="op">)</span> <span class="op">{</span></span>
-<span>          <span class="kw">if</span> <span class="op">(</span><span class="va">t</span> <span class="op">&lt;=</span> <span class="va">start</span><span class="op">)</span> <span class="kw"><a href="https://rdrr.io/r/base/function.html" class="external-link">return</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span></span>
+<span>          <span class="kw">if</span> <span class="op">(</span><span class="va">t</span> <span class="op">&lt;</span> <span class="va">start</span><span class="op">)</span> <span class="kw"><a href="https://rdrr.io/r/base/function.html" class="external-link">return</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span></span>
 <span>          <span class="kw">if</span> <span class="op">(</span><span class="va">dur</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span> <span class="kw"><a href="https://rdrr.io/r/base/function.html" class="external-link">return</a></span><span class="op">(</span><span class="va">dose</span><span class="op">/</span><span class="va">V</span><span class="op">*</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="op">-</span><span class="va">k</span><span class="op">*</span><span class="op">(</span><span class="va">t</span> <span class="op">-</span> <span class="va">start</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span>          <span class="va">end</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">min</a></span><span class="op">(</span><span class="va">t</span>, <span class="va">start</span> <span class="op">+</span> <span class="va">dur</span><span class="op">)</span></span>
 <span>          <span class="va">dose</span><span class="op">/</span><span class="va">dur</span><span class="op">/</span><span class="op">(</span><span class="va">k</span><span class="op">*</span><span class="va">V</span><span class="op">)</span><span class="op">*</span><span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="op">-</span><span class="va">k</span><span class="op">*</span><span class="op">(</span><span class="va">end</span> <span class="op">-</span> <span class="va">start</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">*</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="op">-</span><span class="va">k</span><span class="op">*</span><span class="op">(</span><span class="va">t</span> <span class="op">-</span> <span class="va">end</span><span class="op">)</span><span class="op">)</span></span>
@@ -315,8 +315,8 @@ depend on the default method:</p>
 <span>      <span class="va">o_conc</span>, <span class="va">o_dose</span>,</span>
 <span>      intervals <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>        start <span class="op">=</span> <span class="va">start</span>, end <span class="op">=</span> <span class="cn">Inf</span>,</span>
-<span>        aucinf.obs <span class="op">=</span> <span class="cn">TRUE</span>, aumcinf.obs <span class="op">=</span> <span class="cn">TRUE</span>, cl.obs <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>        mrt.iv.obs <span class="op">=</span> <span class="cn">TRUE</span>, vss.iv.obs <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>        aucinf.obs <span class="op">=</span> <span class="cn">TRUE</span>, aumcinf.obs <span class="op">=</span> <span class="cn">TRUE</span>, cl.inf.obs <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>        mrt.iv.inf.obs <span class="op">=</span> <span class="cn">TRUE</span>, vss.iv.inf.obs <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span>      <span class="op">)</span>,</span>
 <span>      options <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>auc.method <span class="op">=</span> <span class="st">"linear"</span><span class="op">)</span></span>
 <span>    <span class="op">)</span></span>
@@ -324,7 +324,10 @@ depend on the default method:</p>
 <span><span class="op">}</span></span>
 <span><span class="co"># Show the parameters that are discussed (the dependencies are also calculated)</span></span>
 <span><span class="va">show_results</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">results</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">shown</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"aucinf.obs"</span>, <span class="st">"aumcinf.obs"</span>, <span class="st">"cl.obs"</span>, <span class="st">"mrt.iv.obs"</span>, <span class="st">"vss.iv.obs"</span><span class="op">)</span></span>
+<span>  <span class="va">shown</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>    <span class="st">"aucinf.obs"</span>, <span class="st">"aumcinf.obs"</span>, <span class="st">"cl.inf.obs"</span>,</span>
+<span>    <span class="st">"mrt.iv.inf.obs"</span>, <span class="st">"vss.iv.inf.obs"</span></span>
+<span>  <span class="op">)</span></span>
 <span>  <span class="va">results</span><span class="op">[</span><span class="va">results</span><span class="op">$</span><span class="va">PPTESTCD</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="va">shown</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"PPTESTCD"</span>, <span class="st">"PPORRES"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="op">}</span></span></code></pre></div>
 <p>The following code creates the dose data with one row for each
@@ -335,20 +338,15 @@ infusion segment and performs the NCA.</p>
 <span>    ID <span class="op">=</span> <span class="fl">1</span>, time <span class="op">=</span> <span class="va">segments</span><span class="op">$</span><span class="va">start</span>, dose <span class="op">=</span> <span class="va">segments</span><span class="op">$</span><span class="va">dose</span>, dur <span class="op">=</span> <span class="va">segments</span><span class="op">$</span><span class="va">dur</span></span>
 <span>  <span class="op">)</span></span>
 <span><span class="va">results_segments</span> <span class="op">&lt;-</span> <span class="fu">run_nca</span><span class="op">(</span><span class="va">d_conc</span>, <span class="va">d_dose</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: These NCA parameters are deprecated, and the old names keep working; use the new names instead:</span></span>
-<span><span class="co">#&gt;   cl.obs -&gt; cl.inf.obs</span></span>
-<span><span class="co">#&gt;   mrt.iv.obs -&gt; mrt.iv.inf.obs</span></span>
-<span><span class="co">#&gt;   vss.iv.obs -&gt; vss.iv.inf.obs</span></span>
-<span><span class="co">#&gt; <span style="color: #555555;">This warning is displayed once per session.</span></span></span>
 <span><span class="fu">show_results</span><span class="op">(</span><span class="va">results_segments</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 5 × 2</span></span></span>
-<span><span class="co">#&gt;   PPTESTCD    PPORRES</span></span>
-<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> aucinf.obs    10.3 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> aumcinf.obs   64.2 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> cl.obs         1.94</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> mrt.iv.obs     4.99</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> vss.iv.obs     9.71</span></span></code></pre></div>
+<span><span class="co">#&gt;   PPTESTCD       PPORRES</span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> aucinf.obs       10.3 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> aumcinf.obs      64.2 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> cl.inf.obs        1.94</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> mrt.iv.inf.obs    4.99</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> vss.iv.inf.obs    9.71</span></span></code></pre></div>
 <p>The results contain one value for each requested parameter, even
 though the interval contains two dose rows.</p>
 <p>The MIT for this schedule is the dose-weighted mean of the midpoints
@@ -360,7 +358,7 @@ minus this MIT.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>  mit <span class="op">=</span> <span class="va">mit</span>,</span>
 <span>  mrt_from_parts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">value</span><span class="op">[</span><span class="st">"aumcinf.obs"</span><span class="op">]</span><span class="op">/</span><span class="va">value</span><span class="op">[</span><span class="st">"aucinf.obs"</span><span class="op">]</span> <span class="op">-</span> <span class="va">mit</span><span class="op">)</span>,</span>
-<span>  mrt_reported <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">value</span><span class="op">[</span><span class="st">"mrt.iv.obs"</span><span class="op">]</span><span class="op">)</span></span>
+<span>  mrt_reported <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">value</span><span class="op">[</span><span class="st">"mrt.iv.inf.obs"</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;            mit mrt_from_parts   mrt_reported </span></span>
 <span><span class="co">#&gt;       1.250000       4.992758       4.992758</span></span></code></pre></div>
@@ -380,13 +378,13 @@ expected values.</p>
 <span>  <span class="fu">run_nca</span><span class="op">(</span><span class="va">d_conc</span>, <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>ID <span class="op">=</span> <span class="fl">1</span>, time <span class="op">=</span> <span class="fl">0</span>, dose <span class="op">=</span> <span class="fl">20</span>, dur <span class="op">=</span> <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu">show_results</span><span class="op">(</span><span class="va">results_one_row</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 5 × 2</span></span></span>
-<span><span class="co">#&gt;   PPTESTCD    PPORRES</span></span>
-<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> aucinf.obs    10.3 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> aumcinf.obs   64.2 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> cl.obs         1.94</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> mrt.iv.obs     4.74</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> vss.iv.obs     9.22</span></span></code></pre></div>
+<span><span class="co">#&gt;   PPTESTCD       PPORRES</span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> aucinf.obs       10.3 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> aumcinf.obs      64.2 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> cl.inf.obs        1.94</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> mrt.iv.inf.obs    4.74</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> vss.iv.inf.obs    9.22</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="a-bolus-followed-by-an-infusion">A bolus followed by an infusion<a class="anchor" aria-label="anchor" href="#a-bolus-followed-by-an-infusion"></a>
@@ -418,13 +416,13 @@ infusion lasting 2 hours and starting at time 2 hours.</p>
 <span>  <span class="op">)</span></span>
 <span><span class="fu">show_results</span><span class="op">(</span><span class="va">results_bolus</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 5 × 2</span></span></span>
-<span><span class="co">#&gt;   PPTESTCD    PPORRES</span></span>
-<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> aucinf.obs    10.2 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> aumcinf.obs   66.9 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> cl.obs         1.97</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> mrt.iv.obs     5.08</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> vss.iv.obs    10.0</span></span></code></pre></div>
+<span><span class="co">#&gt;   PPTESTCD       PPORRES</span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>            <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> aucinf.obs       10.3 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> aumcinf.obs      66.9 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> cl.inf.obs        1.94</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> mrt.iv.inf.obs    5.00</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> vss.iv.inf.obs    9.73</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="an-interval-that-starts-before-the-dose">An interval that starts before the dose<a class="anchor" aria-label="anchor" href="#an-interval-that-starts-before-the-dose"></a>
@@ -459,7 +457,7 @@ delay.</p>
 <span>  <span class="va">value_late</span><span class="op">[</span><span class="st">"aumcinf.obs"</span><span class="op">]</span><span class="op">/</span><span class="va">value_late</span><span class="op">[</span><span class="st">"aucinf.obs"</span><span class="op">]</span> <span class="op">-</span> <span class="fl">3</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>  mrt_from_parts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">mrt_from_parts_late</span><span class="op">)</span>,</span>
-<span>  mrt_reported <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">value_late</span><span class="op">[</span><span class="st">"mrt.iv.obs"</span><span class="op">]</span><span class="op">)</span></span>
+<span>  mrt_reported <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">value_late</span><span class="op">[</span><span class="st">"mrt.iv.inf.obs"</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt; mrt_from_parts   mrt_reported </span></span>
 <span><span class="co">#&gt;       4.958559       4.958559</span></span></code></pre></div>
@@ -571,7 +569,7 @@ data. Use <code>route = "intravascular"</code> and specify the infusion
 <strong>Assumptions:</strong> The correction applies to IV bolus and
 constant-rate infusion inputs under linear pharmacokinetic assumptions.
 Extravascular input is not corrected because the absorption time is part
-of the extravascular MRT (<code>mrt.obs</code> and related
+of the extravascular MRT (<code>mrt.inf.obs</code> and related
 parameters).</li>
 <li>
 <strong>Quality of the result:</strong> MRT and Vss depend on the

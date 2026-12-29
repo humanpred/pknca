@@ -137,7 +137,7 @@ o_data <-
     o_conc, o_dose,
     intervals = data.frame(
       start = 0, end = Inf,
-      mrt.iv.obs = TRUE, vss.iv.obs = TRUE
+      mrt.iv.inf.obs = TRUE, vss.iv.inf.obs = TRUE
     )
   )
 ```
@@ -179,7 +179,7 @@ conc_segments <- function(time, segments) {
     FUN = function(t) {
       sum(mapply(
         FUN = function(start, dur, dose) {
-          if (t <= start) return(0)
+          if (t < start) return(0)
           if (dur == 0) return(dose/V*exp(-k*(t - start)))
           end <- min(t, start + dur)
           dose/dur/(k*V)*(1 - exp(-k*(end - start)))*exp(-k*(t - end))
@@ -215,8 +215,8 @@ run_nca <- function(d_conc, d_dose, start = 0) {
       o_conc, o_dose,
       intervals = data.frame(
         start = start, end = Inf,
-        aucinf.obs = TRUE, aumcinf.obs = TRUE, cl.obs = TRUE,
-        mrt.iv.obs = TRUE, vss.iv.obs = TRUE
+        aucinf.obs = TRUE, aumcinf.obs = TRUE, cl.inf.obs = TRUE,
+        mrt.iv.inf.obs = TRUE, vss.iv.inf.obs = TRUE
       ),
       options = list(auc.method = "linear")
     )
@@ -224,7 +224,10 @@ run_nca <- function(d_conc, d_dose, start = 0) {
 }
 # Show the parameters that are discussed (the dependencies are also calculated)
 show_results <- function(results) {
-  shown <- c("aucinf.obs", "aumcinf.obs", "cl.obs", "mrt.iv.obs", "vss.iv.obs")
+  shown <- c(
+    "aucinf.obs", "aumcinf.obs", "cl.inf.obs",
+    "mrt.iv.inf.obs", "vss.iv.inf.obs"
+  )
   results[results$PPTESTCD %in% shown, c("PPTESTCD", "PPORRES")]
 }
 ```
@@ -239,20 +242,15 @@ d_dose <-
     ID = 1, time = segments$start, dose = segments$dose, dur = segments$dur
   )
 results_segments <- run_nca(d_conc, d_dose)
-#> Warning: These NCA parameters are deprecated, and the old names keep working; use the new names instead:
-#>   cl.obs -> cl.inf.obs
-#>   mrt.iv.obs -> mrt.iv.inf.obs
-#>   vss.iv.obs -> vss.iv.inf.obs
-#> This warning is displayed once per session.
 show_results(results_segments)
 #> # A tibble: 5 × 2
-#>   PPTESTCD    PPORRES
-#>   <chr>         <dbl>
-#> 1 aucinf.obs    10.3 
-#> 2 aumcinf.obs   64.2 
-#> 3 cl.obs         1.94
-#> 4 mrt.iv.obs     4.99
-#> 5 vss.iv.obs     9.71
+#>   PPTESTCD       PPORRES
+#>   <chr>            <dbl>
+#> 1 aucinf.obs       10.3 
+#> 2 aumcinf.obs      64.2 
+#> 3 cl.inf.obs        1.94
+#> 4 mrt.iv.inf.obs    4.99
+#> 5 vss.iv.inf.obs    9.71
 ```
 
 The results contain one value for each requested parameter, even though
@@ -269,7 +267,7 @@ value <- setNames(results_segments$PPORRES, results_segments$PPTESTCD)
 c(
   mit = mit,
   mrt_from_parts = unname(value["aumcinf.obs"]/value["aucinf.obs"] - mit),
-  mrt_reported = unname(value["mrt.iv.obs"])
+  mrt_reported = unname(value["mrt.iv.inf.obs"])
 )
 #>            mit mrt_from_parts   mrt_reported 
 #>       1.250000       4.992758       4.992758
@@ -293,13 +291,13 @@ results_one_row <-
   run_nca(d_conc, data.frame(ID = 1, time = 0, dose = 20, dur = 3))
 show_results(results_one_row)
 #> # A tibble: 5 × 2
-#>   PPTESTCD    PPORRES
-#>   <chr>         <dbl>
-#> 1 aucinf.obs    10.3 
-#> 2 aumcinf.obs   64.2 
-#> 3 cl.obs         1.94
-#> 4 mrt.iv.obs     4.74
-#> 5 vss.iv.obs     9.22
+#>   PPTESTCD       PPORRES
+#>   <chr>            <dbl>
+#> 1 aucinf.obs       10.3 
+#> 2 aumcinf.obs      64.2 
+#> 3 cl.inf.obs        1.94
+#> 4 mrt.iv.inf.obs    4.74
+#> 5 vss.iv.inf.obs    9.22
 ```
 
 ### A bolus followed by an infusion
@@ -339,13 +337,13 @@ results_bolus <-
   )
 show_results(results_bolus)
 #> # A tibble: 5 × 2
-#>   PPTESTCD    PPORRES
-#>   <chr>         <dbl>
-#> 1 aucinf.obs    10.2 
-#> 2 aumcinf.obs   66.9 
-#> 3 cl.obs         1.97
-#> 4 mrt.iv.obs     5.08
-#> 5 vss.iv.obs    10.0
+#>   PPTESTCD       PPORRES
+#>   <chr>            <dbl>
+#> 1 aucinf.obs       10.3 
+#> 2 aumcinf.obs      66.9 
+#> 3 cl.inf.obs        1.94
+#> 4 mrt.iv.inf.obs    5.00
+#> 5 vss.iv.inf.obs    9.73
 ```
 
 ### An interval that starts before the dose
@@ -386,7 +384,7 @@ mrt_from_parts_late <-
   value_late["aumcinf.obs"]/value_late["aucinf.obs"] - 3
 c(
   mrt_from_parts = unname(mrt_from_parts_late),
-  mrt_reported = unname(value_late["mrt.iv.obs"])
+  mrt_reported = unname(value_late["mrt.iv.inf.obs"])
 )
 #> mrt_from_parts   mrt_reported 
 #>       4.958559       4.958559
@@ -520,7 +518,7 @@ points should be considered when preparing the analysis:
 2.  **Assumptions:** The correction applies to IV bolus and
     constant-rate infusion inputs under linear pharmacokinetic
     assumptions. Extravascular input is not corrected because the
-    absorption time is part of the extravascular MRT (`mrt.obs` and
+    absorption time is part of the extravascular MRT (`mrt.inf.obs` and
     related parameters).
 3.  **Quality of the result:** MRT and Vss depend on the accuracy of
     AUMC, which is influenced by the concentration-time sampling
