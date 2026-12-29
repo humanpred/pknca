@@ -1242,19 +1242,79 @@ choose_intervals_by_segment <- function(time.conc, time.dosing, density, regimen
     }
     between <- c(between, list(interval_between_doses(time.conc, time.dosing, n, build, tolerance_fraction)))
   }
-  ret <- dplyr::bind_rows(c(between, chosen))
+  ret <- combine_segment_intervals(between = between, chosen = chosen)
   if (nrow(ret) == 0) {
     interval_warn_by_segment(regimen, ret)
-    return(empty_interval_specification())
+    return(ret)
   }
-  # A dosing interval that is also a segment's steady-state interval is kept
-  # once, as the steady-state interval.  Both end at the same recorded dose, so
-  # their bounds match exactly.
-  ret <- ret[!duplicated(as.data.frame(ret)[, c("start", "end")], fromLast=TRUE), , drop=FALSE]
-  ret <- ret[order(ret$start, ret$end), , drop=FALSE]
-  rownames(ret) <- NULL
   interval_warn_by_segment(regimen, ret)
   check.interval.specification(ret)
+}
+
+# Is an interval piece a non-empty data.frame?
+is_nonempty_interval_piece <- function(x) {
+  is.data.frame(x) && nrow(x) > 0L
+}
+
+# Merge rows of an interval table that share every non-parameter column
+# (start, end, impute, and any grouping columns) by OR-ing their logical
+# parameter requests.  Rows with different imputation methods for the same
+# (start, end) stay separate.  Each row takes the long-form row number of the
+# first row with its key, so interval_wider() puts their requests in one row.
+merge_interval_rows <- function(intervals) {
+  if (nrow(intervals) < 2L) {
+    return(intervals)
+  }
+  key_cols <- setdiff(names(intervals), interval_param_cols(intervals))
+  row_keys <-
+    pknca_interval_window_key(intervals, setdiff(key_cols, c("start", "end")))
+  if (!anyDuplicated(row_keys)) {
+    return(intervals)
+  }
+  long <- interval_longer(intervals)
+  if (nrow(long) == 0L) {
+    return(intervals[!duplicated(row_keys), , drop = FALSE])
+  }
+  first_row <- match(row_keys, row_keys)
+  long[[pknca_interval_row_col]] <- first_row[long[[pknca_interval_row_col]]]
+  interval_wider(unique(long), template = intervals)
+}
+
+# Combine dosing-interval tables (`between`) with segment steady-state and
+# last-dose interval tables (`chosen`).  Each piece is a data.frame for one
+# (start, end) window, possibly split across rows by imputation (for example,
+# an unimputed `c0` row beside an imputed primary row).  When a dosing
+# interval in `between` shares (start, end) with a steady-state interval in
+# `chosen`, `chosen` supersedes it in full; any remaining rows with the same
+# row identity (start, end, impute) are merged by OR-ing their parameter
+# requests.  Superseding by window relies on each piece being a whole
+# interval table from pknca_interval_table(), with all of its split rows.
+combine_segment_intervals <- function(between, chosen) {
+  between <- Filter(is_nonempty_interval_piece, between)
+  chosen <- Filter(is_nonempty_interval_piece, chosen)
+  between_df <-
+    if (length(between) > 0L) dplyr::bind_rows(between) else data.frame()
+  chosen_df <-
+    if (length(chosen) > 0L) dplyr::bind_rows(chosen) else data.frame()
+  if (nrow(between_df) > 0L && nrow(chosen_df) > 0L) {
+    between_keys <- pknca_interval_window_key(between_df, character(0))
+    chosen_keys <- pknca_interval_window_key(chosen_df, character(0))
+    between_df <- between_df[!(between_keys %in% chosen_keys), , drop = FALSE]
+  }
+  parts <- list()
+  if (nrow(between_df) > 0L) {
+    parts <- c(parts, list(between_df))
+  }
+  if (nrow(chosen_df) > 0L) {
+    parts <- c(parts, list(chosen_df))
+  }
+  if (length(parts) == 0L) {
+    return(empty_interval_specification())
+  }
+  ret <- merge_interval_rows(dplyr::bind_rows(parts))
+  ret <- ret[order(ret$start, ret$end), , drop = FALSE]
+  rownames(ret) <- NULL
+  ret
 }
 
 # The warning that a change of regimen chose the intervals by segment, naming
@@ -1265,8 +1325,13 @@ interval_warn_by_segment <- function(regimen, intervals) {
     if (nrow(intervals) == 0) {
       "none"
     } else {
+      bounds <- unique(intervals[, c("start", "end"), drop = FALSE])
       paste(
-        paste(format(intervals$start, trim = TRUE), "to", format(intervals$end, trim = TRUE)),
+        paste(
+          format(bounds$start, trim = TRUE),
+          "to",
+          format(bounds$end, trim = TRUE)
+        ),
         collapse = "; "
       )
     }
