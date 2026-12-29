@@ -51,7 +51,7 @@ The return value may have an attribute of `exclude` (set by `attr(return_value, 
 
 # Tell PKNCA about the Parameter
 
-Just writing a function doesn't connect it to the rest of PKNCA.  You have to tell PKNCA that the function exists and a few more details about it.  To do this, you need to use the `add.interval.col` function.  The function takes 19 arguments (4 required, 15 with defaults; see `help("add.interval.col")` for full details):
+Just writing a function doesn't connect it to the rest of PKNCA.  You have to tell PKNCA that the function exists and a few more details about it.  To do this, you need to use the `add.interval.col` function.  The function takes 20 arguments (4 required, 16 with defaults; see `help("add.interval.col")` for full details):
 
 * `name` (required): the column name as a non-empty character string.  Names ending in `_ref` or `_ref_vary` and the name `interval_id` are reserved for reference-interval linkage columns and may not be used.
 * `FUN` (required): the function name (as a character string) to run, or `NA` if the parameter is automatically calculated when calculating another parameter.
@@ -72,6 +72,7 @@ Just writing a function doesn't connect it to the rest of PKNCA.  You have to te
 * `tier` (default `"uncommon"`): how commonly the parameter is reported, either `"common"` (belongs in a default report for at least one context) or `"uncommon"` (calculated only when asked for by name); see `pknca_tiers()`.
 * `selection` (default `NULL`): a named list declaring what cannot be derived about where the parameter applies (optional elements `concept`, `route`, `dosing`, `dosing_propagates`, and `secondary`).  When `NULL`, all selection properties are derived.
 * `historical_names` (default `NULL`): character vector of earlier names of the parameter, each registered as an alias that calculates the same value and warns when requested (`pknca_warning_deprecated_parameter`).  When `NULL`, any earlier names already registered for the parameter are kept; see `pknca_parameter_renames()`.
+* `by_route` (default `list()`): a named list keyed by route classes from `pknca_routes()` (`"extravascular"`, `"iv_bolus"`, `"iv_infusion"`, `"iv_continuous_infusion"`), each element a named list with `formalsmap` and/or `depends`.  For an interval whose route class is named, the given `formalsmap` and/or `depends` replace the parameter's defaults (an element giving only one keeps the other).  Not supported when `FUN` is `NA` (including sparse-only parameters), and `by_route` formalsmaps may not contain `pknca_ref()`.
 
 ## Passing a Constant with `formalsmap`
 

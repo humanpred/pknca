@@ -23,7 +23,8 @@ add.interval.col(
   formula_note = NULL,
   tier = "uncommon",
   selection = NULL,
-  historical_names = NULL
+  historical_names = NULL,
+  by_route = list()
 )
 }
 \arguments{
@@ -172,6 +173,15 @@ so registering it again does not drop them.  Registering a parameter
 under a name that is an earlier name of another parameter replaces the
 alias for the session, with a \code{pknca_message_historical_name_replaced}
 message.  See \code{\link[=pknca_parameter_renames]{pknca_parameter_renames()}}.}
+
+\item{by_route}{A named list keyed by route classes from \code{\link[=pknca_routes]{pknca_routes()}}
+(\code{"extravascular"}, \code{"iv_bolus"}, \code{"iv_infusion"},
+\code{"iv_continuous_infusion"}), each element a named list with \code{formalsmap}
+and/or \code{depends}.  For an interval whose route class is named, the given
+\code{formalsmap} and/or \code{depends} replace the parameter's defaults (an element
+that gives only one keeps the other).  Not supported when \code{FUN} is \code{NA}
+(including sparse-only parameters), and \code{by_route} formalsmaps may not
+contain \code{\link[=pknca_ref]{pknca_ref()}}.  Defaults to \code{list()}.}
 }
 \value{
 NULL (Calling this function has a side effect of changing the

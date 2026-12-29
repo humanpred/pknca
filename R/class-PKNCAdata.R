@@ -333,6 +333,8 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
             time.conc.nominal=current_conc[["time.nominal"]],
             time.dosing.nominal=current_dose[["time.nominal"]],
             conc=current_conc$conc,
+            duration.dosing=current_dose[["duration"]],
+            route.dosing=current_dose[["route"]],
             timeu=
               pknca_group_timeu(
                 o_conc=o_conc_numeric,

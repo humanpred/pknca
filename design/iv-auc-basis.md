@@ -145,3 +145,108 @@ triangle.
   `cl.iv.*`, `cl.ivint.*`, `vz.iv.*`, `vz.ivint.*`, `vss.ivint.*`, `c0`) are
   calculated from the arithmetic-mean profile (with `aucivpext.inf.obs` using
   the sparse `aucivlast` and `aucivinf.obs` estimates).
+
+## 3. Route-specific inputs
+
+### Decision and reason
+
+`add.interval.col()` accepts a `by_route` argument (default `list()`), a named
+list keyed by route classes from `pknca_routes()` (`"extravascular"`,
+`"iv_bolus"`, `"iv_infusion"`, `"iv_continuous_infusion"`), whose elements are
+named lists with `formalsmap` and/or `depends` that replace the parameter's
+defaults for intervals of that route class.  `by_route` is refused when `FUN`
+is `NA` (including sparse-only parameters), and `by_route` formalsmaps may not
+contain `pknca_ref()` (`pknca_error_by_route_pknca_ref`).
+
+The alternative—passing both plain and C0-back-extrapolated inputs to each
+calculation function and choosing between them at run time—was rejected because
+an infusion would still expand, calculate, and report `c0`, `auciv*`, and
+`cl.iv.*`, and route classification and exclusion rules would need special
+cases to undo those dependencies.
+
+### Continuous infusion and governing dose
+
+- **Continuous-infusion rule (`dose_route_for_intervals()`).**  An
+  intravascular dose is `"iv_continuous_infusion"` for an interval when its
+  infusion lasts at least to the last concentration sample of the interval
+  (`time.dose + duration >= last_sample_time`, within `time_same()`).
+  Otherwise a nonzero duration is `"iv_infusion"` and a zero or missing
+  duration is `"iv_bolus"`.  Without `time.dose` or `last_sample_time`,
+  `dose_route_for_intervals()` cannot identify a continuous infusion and
+  returns `"iv_infusion"` for nonzero duration.  `choose.auc.intervals()` takes
+  `duration.dosing` and `route.dosing` (forwarded by `PKNCAdata()`), and
+  `interval_route_for_build()`, `interval_route_class()`,
+  `intervals_route_classes()`, and CDISC output (`pknca_cdisc_governing_dose()`)
+  all pass the dose times and interval last sample times (via
+  `interval_last_sample_time()` and `governing_route()`) so every path applies
+  the same continuous-infusion rule:  continuous-infusion intervals use the
+  `"iv_continuous_infusion"` parameter table (no `ceoi`),
+  `by_route$iv_continuous_infusion` overrides, and `"iv_continuous_infusion"`
+  as the CDISC governing route class.
+- **Shared dose-matching and last-sample helpers (`governing_dose_indices()`,
+  `interval_last_sample_time()`, `governing_route()`).**  Given dose times and
+  an interval `[start, end)`, `governing_dose_indices()` returns the indices of
+  the governing doses using the existing CDISC rule:  all doses tied at the
+  latest dose time `<= start`, falling back when none exists to all doses tied
+  at the earliest dose time strictly `< end`.  `interval_last_sample_time()`
+  finds the latest sample time in `[start, end]` within `time_same()`.
+  `governing_route()` combines `governing_dose_indices()`, `NA`-route filtering,
+  and `dose_route_for_intervals()`, and is shared by `interval_route_for_build()`,
+  `interval_route_class()`, `intervals_route_classes()`, and
+  `pknca_cdisc_governing_dose()`.
+
+### Mechanism
+
+- **Route resolved only when needed (`pk.nca.interval()`).**  `pk.nca.interval()`
+  expands the requested parameters with the union over routes
+  (`spec_all_depends()`) and resolves `interval_route_class()` only when at
+  least one parameter in the resulting set has a `by_route` override.
+  Otherwise `interval_route` stays `NULL` (default inputs), so intervals
+  without any `by_route` parameter emit no route-resolution warnings even when
+  doses have mixed routes.
+- **Run-time expansion and dispatch (`pk.nca.interval()`).**  When a route is
+  resolved, dependency expansion reads `spec_depends_for_route()`,
+  `c0_only_params()` follows the interval's route dependencies, and
+  `parameter_arg_spec()` resolves and caches the argument mapping per
+  `(param, sparse, route)` in `interval_cols_derived()`.  Only the dependencies
+  of the interval's route are calculated and reported.
+
+### Dependency graph by caller
+
+- **Union over routes (`route = NULL`):**
+  - `sort_interval_cols()` (`spec_all_depends()`), so every parameter sorts
+    after every dependency it may take on any route.
+  - `get.parameter.deps()` (both `recursive = FALSE` and `recursive = TRUE`),
+    so downstream/upstream queries cover every route.
+  - `interval_requested_params()`, `halflife_only_PKNCAdata()`,
+    `classify_dosing()`, `classify_sparse()`, `classify_secondary()`,
+    `parameter_spec_is_secondary()`, `expand_secondary_auto()`,
+    `interval_expanded_params()` (so its "calculable without linkage" check
+    agrees with `pk.nca.interval()`),
+    `exclude_nca_halflife_affected_parameters()`, and
+    `exclude_nca_count_conc_measured()`.
+- **Default inputs only:**
+  - `secondary_param_info()` reads `spec$formalsmap` and `spec$depends`
+    directly because `by_route` formalsmaps cannot contain `pknca_ref()`.
+- **Per-route graph (`parameter_deps_index(route = ...)` / `parameter_deps_for_route()`):**
+  - `pk.nca.interval()` (dependency expansion, `c0_only_params()`, and
+    `parameter_arg_spec()`), using the interval's resolved route class (or
+    `NULL` when no `by_route` parameter is in scope).
+  - `classify_routes()`, checking each non-bolus route against its own graph
+    for `c0`/bolus-only reachability and checking `extravascular` for
+    `requires_dose_dur`, so a parameter reaching `c0` only in its `iv_bolus`
+    override stays available on non-bolus routes.
+  - `pknca_interval_table()` (`auc_basis_families(route = route)`,
+    `context_parameters()`, `basis_twin_names()`, `finite_interval_params()`),
+    judging parameters on the table's route.
+  - `interval_consistent_sets(route = ...)` and
+    `warn_inconsistent_interval_parameters(intervals, route = ...)` (called
+    from `assert_intervals()` with `intervals_route_classes()`), judging each
+    row on its route (falling back to the union when a row spans multiple
+    routes or no route is supplied).
+  - `exclude_nca_max.aucinf.pext()`, taking the union over routes of
+    `setdiff(deps(aucinf, r), deps(aucivinf, r))` so a route-switching
+    parameter remains excluded by `aucpext.inf.*` on infusions and by
+    `aucivpext.inf.*` on IV boluses.
+  - `full_join_PKNCAdata()`, passing `route = "extravascular"` to
+    `uncalculable_without()` when dosing is absent.

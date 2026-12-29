@@ -751,6 +751,290 @@ test_that("dose_route_for_intervals maps the recorded route to the parameter rou
     class="pknca_warning_multiple_dose_routes"
   )
   expect_equal(mixed, "iv_bolus")
+  # Continuous infusion when dose time + duration >= last sample time
+  expect_equal(
+    dose_route_for_intervals("intravascular", 24, time.dose = 0, last_sample_time = 24),
+    "iv_continuous_infusion"
+  )
+  expect_equal(
+    dose_route_for_intervals("intravascular", 24, time.dose = 0, last_sample_time = 12),
+    "iv_continuous_infusion"
+  )
+  expect_equal(
+    dose_route_for_intervals("intravascular", 1, time.dose = 0, last_sample_time = 24),
+    "iv_infusion"
+  )
+  expect_equal(
+    dose_route_for_intervals("intravascular", 0, time.dose = 0, last_sample_time = 24),
+    "iv_bolus"
+  )
+  expect_equal(
+    dose_route_for_intervals("intravascular", NA_real_, time.dose = 0, last_sample_time = 24),
+    "iv_bolus"
+  )
+  expect_equal(
+    dose_route_for_intervals("intravascular", 24, time.dose = 0, last_sample_time = NULL),
+    "iv_infusion"
+  )
+  expect_equal(
+    dose_route_for_intervals("intravascular", 24, time.dose = NULL, last_sample_time = 24),
+    "iv_infusion"
+  )
+  expect_equal(
+    dose_route_for_intervals("intravascular", 0.7, time.dose = 0.1, last_sample_time = 0.8),
+    "iv_continuous_infusion"
+  )
+  expect_equal(
+    dose_route_for_intervals("intravascular", Inf, time.dose = 0, last_sample_time = 24),
+    "iv_continuous_infusion"
+  )
+})
+
+test_that("governing_dose_indices follows the CDISC preference and tie rules", {
+  # Degenerate inputs
+  expect_equal(governing_dose_indices(NULL, 0, 24), integer(0))
+  expect_equal(governing_dose_indices(numeric(0), 0, 24), integer(0))
+  expect_equal(governing_dose_indices(c(NA_real_, NA_real_), 0, 24), integer(0))
+  expect_equal(governing_dose_indices(c(0, 12), NA_real_, 24), integer(0))
+  expect_equal(governing_dose_indices(c(10, 20), 0, NA_real_), integer(0))
+  # Prefers latest dose(s) at or before start over doses strictly inside (start, end)
+  expect_equal(governing_dose_indices(c(0, 2, 12), start = 1, end = 12), 1L)
+  expect_equal(governing_dose_indices(c(0, 2, 12), start = 0, end = 12), 1L)
+  # Ties at the latest prior dose are all kept
+  expect_equal(governing_dose_indices(c(0, 0, 2), start = 1, end = 12), c(1L, 2L))
+  # Falls back to earliest dose(s) strictly before end when none is <= start
+  expect_equal(governing_dose_indices(c(2, 4, 12), start = 0, end = 12), 1L)
+  expect_equal(governing_dose_indices(c(2, 2, 4), start = 0, end = 12), c(1L, 2L))
+  # Dose exactly at end is not included
+  expect_equal(governing_dose_indices(c(12, 24), start = 0, end = 12), integer(0))
+  # Missing dose times are ignored
+  expect_equal(governing_dose_indices(c(NA_real_, 0, 12), start = 1, end = 12), 2L)
+})
+
+test_that("interval_last_sample_time finds the latest sample in [start, end] with time_same tolerance", {
+  # Degenerate inputs
+  expect_equal(interval_last_sample_time(NULL, 0, 24), NA_real_)
+  expect_equal(interval_last_sample_time(numeric(0), 0, 24), NA_real_)
+  expect_equal(interval_last_sample_time(c(NA_real_, NA_real_), 0, 24), NA_real_)
+  expect_equal(interval_last_sample_time(c(0, 1, 2), NA_real_, 24), NA_real_)
+  expect_equal(interval_last_sample_time(c(0, 1, 2), 0, NA_real_), NA_real_)
+  # Single point and normal intervals
+  expect_equal(interval_last_sample_time(4, 0, 24), 4)
+  expect_equal(interval_last_sample_time(c(0, 1, 2, 4, 8, 24, 48), 0, 24), 24)
+  expect_equal(interval_last_sample_time(c(0, 1, 2, 4, 8, 24, 48), 0, Inf), 48)
+  # No samples inside the interval
+  expect_equal(interval_last_sample_time(c(0, 1, 2), 24, 48), NA_real_)
+  # Floating-point tolerance at start and end boundaries
+  t_near_end <- 24 + 1e-12
+  expect_equal(interval_last_sample_time(c(0, 1, t_near_end, 48), 0, 24), t_near_end)
+  t_near_start <- 24 - 1e-12
+  expect_equal(interval_last_sample_time(c(0, t_near_start), 24, 48), t_near_start)
+  # NA sample times are ignored
+  expect_equal(interval_last_sample_time(c(0, NA_real_, 12), 0, 24), 12)
+})
+
+test_that("governing_route resolves bolus, infusion, continuous infusion, and degenerate inputs", {
+  # Degenerate inputs
+  expect_equal(governing_route(NULL), "extravascular")
+  expect_equal(governing_route(character(0)), "extravascular")
+  expect_equal(governing_route(c(NA_character_, NA_character_)), "extravascular")
+  expect_equal(
+    governing_route(
+      route = c("intravascular", NA_character_),
+      duration = c(0, 0),
+      time.dose = c(0, 24),
+      start = 24,
+      end = 48
+    ),
+    "extravascular"
+  )
+  # Missing start with dose times gives extravascular
+  expect_equal(
+    governing_route(
+      route = "intravascular",
+      duration = 0,
+      time.dose = 0,
+      start = NA_real_,
+      end = 24
+    ),
+    "extravascular"
+  )
+  # Without dose times or without start, all non-NA routes govern
+  expect_equal(governing_route("intravascular", duration = 0), "iv_bolus")
+  expect_equal(governing_route("intravascular", duration = 1), "iv_infusion")
+  # Continuous infusion vs short infusion vs bolus
+  expect_equal(
+    governing_route(
+      route = "intravascular",
+      duration = 24,
+      time.dose = 0,
+      start = 0,
+      end = 24,
+      last_sample_time = 24
+    ),
+    "iv_continuous_infusion"
+  )
+  expect_equal(
+    governing_route(
+      route = "intravascular",
+      duration = 1,
+      time.dose = 0,
+      start = 0,
+      end = 24,
+      last_sample_time = 24
+    ),
+    "iv_infusion"
+  )
+  # Per-interval route switches across doses in one group
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "extravascular"),
+      duration = c(0, 0),
+      time.dose = c(0, 24),
+      start = 24,
+      end = 48,
+      last_sample_time = 48
+    ),
+    "extravascular"
+  )
+  # Tied mixed-route doses warn and take the first dose's route
+  expect_warning(
+    tied_route <- governing_route(
+      route = c("intravascular", "extravascular"),
+      duration = c(0, 0),
+      time.dose = c(0, 0),
+      start = 0,
+      end = 24
+    ),
+    class = "pknca_warning_multiple_dose_routes"
+  )
+  expect_equal(tied_route, "iv_bolus")
+})
+
+test_that("auto-generated intervals use each governing dose's recorded route in a mixed-route group", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 4, 8, 24, 25, 26, 28, 32, 48),
+    conc = c(100, 80, 64, 41, 17, 2, 10, 12, 8, 4, 1)
+  )
+  d_dose <- data.frame(
+    id = 1,
+    time = c(0, 24),
+    dose = c(100, 100),
+    route = c("intravascular", "extravascular"),
+    duration = c(0, 0)
+  )
+  expect_warning(
+    o_data <- PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(d_dose, dose ~ time | id, route = "route", duration = "duration")
+    ),
+    class = "pknca_warning_multiple_dose_routes"
+  )
+  ivls <- o_data$intervals
+  # [0, 24] is governed by the IV bolus at t = 0
+  ivl0 <- ivls[ivls$start == 0 & ivls$end == 24, setdiff(names(ivls), "id")]
+  expect_equal(
+    ivl0,
+    pknca_interval_table(0, 24, dosing = "first_dose", route = "iv_bolus"),
+    ignore_attr = TRUE
+  )
+  # [24, 48] is governed by the extravascular dose at t = 24 (no c0, auciv*, cl.iv*)
+  ivl24 <- ivls[ivls$start == 24 & ivls$end == 48, setdiff(names(ivls), "id")]
+  expect_equal(
+    ivl24,
+    pknca_interval_table(24, 48, dosing = "steady_state", route = "extravascular"),
+    ignore_attr = TRUE
+  )
+  expect_equal(ivl0$c0, c(TRUE, FALSE))
+  expect_false(any(ivl24$c0))
+
+  # A factor route column gives the same intervals
+  d_dose_factor <- d_dose
+  d_dose_factor$route <- factor(d_dose_factor$route)
+  expect_warning(
+    o_data_factor <- PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(
+        d_dose_factor, dose ~ time | id, route = "route", duration = "duration"
+      )
+    ),
+    class = "pknca_warning_multiple_dose_routes"
+  )
+  expect_equal(o_data_factor$intervals, ivls)
+
+  # route.dosing length validation on choose.auc.intervals()
+  expect_error(
+    choose.auc.intervals(
+      d_conc$time,
+      c(0, 24),
+      route = "iv_bolus",
+      route.dosing = c("intravascular", "extravascular", "extravascular")
+    ),
+    class = "pknca_error_route_dosing_length"
+  )
+})
+
+test_that("auto-generated intervals use continuous-infusion parameters when infusion lasts to last sample", {
+  times <- c(0, 1, 2, 4, 8, 24)
+  # choose.auc.intervals() directly with duration.dosing
+  tbl_cont <- choose.auc.intervals(times, 0, route = "iv_infusion", duration.dosing = 24)
+  tbl_inf <- choose.auc.intervals(times, 0, route = "iv_infusion", duration.dosing = 1)
+  expect_equal(
+    tbl_cont,
+    pknca_interval_table(0, Inf, dosing = "single", route = "iv_continuous_infusion")
+  )
+  expect_equal(
+    tbl_inf,
+    pknca_interval_table(0, Inf, dosing = "single", route = "iv_infusion")
+  )
+  expect_false(tbl_cont$ceoi)
+  expect_true(tbl_inf$ceoi)
+  expect_error(
+    choose.auc.intervals(times, c(0, 24), route = "iv_infusion", duration.dosing = c(1, 2, 3)),
+    class = "pknca_error_duration_dosing_length"
+  )
+
+  # Through PKNCAdata() automatic interval generation
+  d_conc <- data.frame(id = 1, time = times, conc = c(0, 2, 4, 6, 8, 10))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  d_cont <- PKNCAdata(
+    o_conc,
+    PKNCAdose(data.frame(id = 1, time = 0, dose = 100), dose ~ time | id,
+              route = "intravascular", duration = 24)
+  )
+  d_inf <- PKNCAdata(
+    o_conc,
+    PKNCAdose(data.frame(id = 1, time = 0, dose = 100), dose ~ time | id,
+              route = "intravascular", duration = 1)
+  )
+  expect_equal(
+    d_cont$intervals[, setdiff(names(d_cont$intervals), "id")],
+    pknca_interval_table(0, Inf, dosing = "single", route = "iv_continuous_infusion"),
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    d_inf$intervals[, setdiff(names(d_inf$intervals), "id")],
+    pknca_interval_table(0, Inf, dosing = "single", route = "iv_infusion"),
+    ignore_attr = TRUE
+  )
+  expect_false(d_cont$intervals$ceoi)
+  expect_true(d_inf$intervals$ceoi)
+
+  # Repeated 24 h continuous infusions sampled over each 24 h dosing interval
+  d_conc_md <- data.frame(
+    id = 1,
+    time = c(0, 4, 8, 12, 24, 48, 52, 56, 60, 72),
+    conc = c(0, 2, 4, 6, 8, 9, 10, 10, 10, 10)
+  )
+  d_dose_md <- data.frame(id = 1, time = c(0, 24, 48), dose = 100, dur = 24)
+  d_md <- PKNCAdata(
+    PKNCAconc(d_conc_md, conc ~ time | id),
+    PKNCAdose(d_dose_md, dose ~ time | id, route = "intravascular", duration = "dur")
+  )
+  expect_equal(d_md$intervals$start, c(0, 48))
+  expect_equal(d_md$intervals$end, c(24, 72))
+  expect_equal(d_md$intervals$ceoi, c(FALSE, FALSE))
 })
 
 test_that("choose.auc.intervals needs a sample at or before each boundary", {

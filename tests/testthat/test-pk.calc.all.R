@@ -3719,3 +3719,435 @@ test_that("parameters depending on c0 alone use unimputed data and degenerate in
   expect_equal(c0_na_row$PPORRES, NA_real_)
   expect_equal(c0_na_row$exclude, "All concentrations are missing")
 })
+
+pknca_test_scale_auc <- function(auc) {
+  auc * 2
+}
+
+test_that("pk.nca() resolves by_route formalsmap and depends per interval route", {
+  local_interval_cols()
+  assign("pknca_test_scale_auc", pknca_test_scale_auc, envir = globalenv())
+  withr::defer(rm("pknca_test_scale_auc", envir = globalenv()))
+
+  add.interval.col(
+    "pknca_test_route_param",
+    FUN = "pknca_test_scale_auc",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test route param",
+    desc = "Test route param",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast",
+    by_route = list(
+      iv_bolus = list(
+        formalsmap = list(auc = "aucivlast"),
+        depends = "aucivlast"
+      )
+    )
+  )
+
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 0.25, 0.5, 1, 2, 4, 8),
+    conc = c(0, 80, 64, 41, 17, 3.4, 0.7)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  ivl <- data.frame(start = 0, end = 8, pknca_test_route_param = TRUE)
+
+  # IV bolus: uses aucivlast and reports aucivlast and c0
+  o_dose_bolus <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+  res_bolus <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_bolus, intervals = ivl)))
+  expect_equal(
+    sort(res_bolus$PPTESTCD),
+    c("aucivlast", "auclast", "c0", "pknca_test_route_param")
+  )
+  auciv_val <- res_bolus$PPORRES[res_bolus$PPTESTCD == "aucivlast"]
+  auclast_val <- res_bolus$PPORRES[res_bolus$PPTESTCD == "auclast"]
+  expect_false(isTRUE(all.equal(auciv_val, auclast_val)))
+  expect_equal(
+    res_bolus$PPORRES[res_bolus$PPTESTCD == "pknca_test_route_param"],
+    auciv_val * 2,
+    tolerance = 1e-12
+  )
+
+  # IV infusion (duration 1): uses auclast and reports no c0, aucivlast, aumcivlast
+  o_dose_inf <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 1
+  )
+  res_inf <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_inf, intervals = ivl)))
+  expect_equal(
+    sort(res_inf$PPTESTCD),
+    c("auclast", "pknca_test_route_param")
+  )
+  expect_equal(
+    res_inf$PPORRES[res_inf$PPTESTCD == "pknca_test_route_param"],
+    res_inf$PPORRES[res_inf$PPTESTCD == "auclast"] * 2,
+    tolerance = 1e-12
+  )
+
+  # Extravascular: uses auclast and reports no c0, aucivlast, aumcivlast
+  o_dose_ev <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "extravascular"
+  )
+  res_ev <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_ev, intervals = ivl)))
+  expect_equal(
+    sort(res_ev$PPTESTCD),
+    c("auclast", "pknca_test_route_param")
+  )
+  expect_equal(
+    res_ev$PPORRES[res_ev$PPTESTCD == "pknca_test_route_param"],
+    res_ev$PPORRES[res_ev$PPTESTCD == "auclast"] * 2,
+    tolerance = 1e-12
+  )
+
+  # No-dose analysis: extravascular default needs no dose inputs, so no
+  # missing-dose message is emitted
+  expect_no_message(
+    res_nodose <- as.data.frame(pk.nca(PKNCAdata(o_conc, intervals = ivl))),
+    class = "pknca_message_missing_dose"
+  )
+  expect_equal(
+    sort(res_nodose$PPTESTCD),
+    c("auclast", "pknca_test_route_param")
+  )
+  expect_equal(
+    res_nodose$PPORRES[res_nodose$PPTESTCD == "pknca_test_route_param"],
+    res_nodose$PPORRES[res_nodose$PPTESTCD == "auclast"] * 2,
+    tolerance = 1e-12
+  )
+
+  # parameter_arg_spec() caches route-specific specs independently
+  spec_bolus <- PKNCA:::parameter_arg_spec("pknca_test_route_param", route = "iv_bolus")
+  spec_inf <- PKNCA:::parameter_arg_spec("pknca_test_route_param", route = "iv_infusion")
+  expect_equal(spec_bolus$arglist$auc, "aucivlast")
+  expect_equal(spec_inf$arglist$auc, "auclast")
+  expect_identical(
+    PKNCA:::parameter_arg_spec("pknca_test_route_param", route = "iv_bolus"),
+    spec_bolus
+  )
+  expect_identical(
+    PKNCA:::parameter_arg_spec("pknca_test_route_param", route = "iv_infusion"),
+    spec_inf
+  )
+})
+
+test_that("pk.nca() switches by_route inputs across intervals when route changes in one group", {
+  local_interval_cols()
+  assign("pknca_test_scale_auc", pknca_test_scale_auc, envir = globalenv())
+  withr::defer(rm("pknca_test_scale_auc", envir = globalenv()))
+
+  add.interval.col(
+    "pknca_test_route_multi",
+    FUN = "pknca_test_scale_auc",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test route multi",
+    desc = "Test route multi",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast",
+    by_route = list(
+      iv_bolus = list(
+        formalsmap = list(auc = "aucivlast"),
+        depends = "aucivlast"
+      )
+    )
+  )
+
+  add.interval.col(
+    "pknca_test_route_partial",
+    FUN = "pknca_test_scale_auc",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test route partial",
+    desc = "Test route partial",
+    formalsmap = list(auc = "cmin"),
+    depends = "cmin",
+    by_route = list(
+      iv_bolus = list(
+        formalsmap = list(auc = "cmax"),
+        depends = "cmax"
+      )
+    )
+  )
+
+  # One subject receives IV bolus at t = 0, IV infusion (dur 1) at t = 12,
+  # and extravascular dose at t = 24
+  d_conc <- data.frame(
+    id = 1,
+    time = c(
+      0, 0.25, 0.5, 1, 2, 4, 8,
+      12, 12.25, 12.5, 13, 14, 16, 20,
+      24, 24.25, 24.5, 25, 26, 28, 32
+    ),
+    conc = rep(c(0, 80, 64, 41, 17, 3.4, 0.7), 3)
+  )
+  d_dose <- data.frame(
+    id = 1,
+    time = c(0, 12, 24),
+    dose = c(100, 100, 100),
+    route = c("intravascular", "intravascular", "extravascular"),
+    duration = c(0, 1, 0)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, route = "route", duration = "duration")
+  # Dose-containing intervals use pknca_test_route_multi; dose-free partial
+  # intervals governed by the prior dose at or before start use
+  # pknca_test_route_partial
+  ivl <- data.frame(
+    start = c(0, 12, 24, 1, 13),
+    end = c(12, 24, 36, 8, 20),
+    pknca_test_route_multi = c(TRUE, TRUE, TRUE, FALSE, FALSE),
+    pknca_test_route_partial = c(FALSE, FALSE, FALSE, TRUE, TRUE)
+  )
+  res <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = ivl)))
+
+  # Interval [0, 12] (IV bolus): uses aucivlast and reports c0/aucivlast
+  r_bolus <- res[res$start == 0 & res$end == 12, ]
+  expect_equal(
+    sort(r_bolus$PPTESTCD),
+    c("aucivlast", "auclast", "c0", "pknca_test_route_multi")
+  )
+  expect_equal(
+    r_bolus$PPORRES[r_bolus$PPTESTCD == "pknca_test_route_multi"],
+    r_bolus$PPORRES[r_bolus$PPTESTCD == "aucivlast"] * 2,
+    tolerance = 1e-12
+  )
+
+  # Interval [12, 24] (IV infusion): uses auclast, no c0/aucivlast
+  r_inf <- res[res$start == 12 & res$end == 24, ]
+  expect_equal(
+    sort(r_inf$PPTESTCD),
+    c("auclast", "pknca_test_route_multi")
+  )
+  expect_equal(
+    r_inf$PPORRES[r_inf$PPTESTCD == "pknca_test_route_multi"],
+    r_inf$PPORRES[r_inf$PPTESTCD == "auclast"] * 2,
+    tolerance = 1e-12
+  )
+
+  # Interval [24, 36] (extravascular): uses auclast, no c0/aucivlast
+  r_ev <- res[res$start == 24 & res$end == 36, ]
+  expect_equal(
+    sort(r_ev$PPTESTCD),
+    c("auclast", "pknca_test_route_multi")
+  )
+  expect_equal(
+    r_ev$PPORRES[r_ev$PPTESTCD == "pknca_test_route_multi"],
+    r_ev$PPORRES[r_ev$PPTESTCD == "auclast"] * 2,
+    tolerance = 1e-12
+  )
+
+  # Partial interval [1, 8] (no dose inside; prior dose at t = 0 is IV bolus)
+  r_part_bolus <- res[res$start == 1 & res$end == 8, ]
+  expect_equal(
+    sort(r_part_bolus$PPTESTCD),
+    c("cmax", "pknca_test_route_partial")
+  )
+  expect_equal(
+    r_part_bolus$PPORRES[r_part_bolus$PPTESTCD == "pknca_test_route_partial"],
+    41 * 2,
+    tolerance = 1e-12
+  )
+
+  # Partial interval [13, 20] (no dose inside; prior dose at t = 12 is infusion)
+  r_part_inf <- res[res$start == 13 & res$end == 20, ]
+  expect_equal(
+    sort(r_part_inf$PPTESTCD),
+    c("cmin", "pknca_test_route_partial")
+  )
+  expect_equal(
+    r_part_inf$PPORRES[r_part_inf$PPTESTCD == "pknca_test_route_partial"],
+    0.7 * 2,
+    tolerance = 1e-12
+  )
+})
+
+test_that("pk.nca() selects by_route$iv_continuous_infusion only when infusion lasts through last sample", {
+  local_interval_cols()
+  assign("pknca_test_scale_auc", pknca_test_scale_auc, envir = globalenv())
+  withr::defer(rm("pknca_test_scale_auc", envir = globalenv()))
+
+  add.interval.col(
+    "pknca_test_cont_param",
+    FUN = "pknca_test_scale_auc",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test continuous infusion",
+    desc = "Test continuous infusion",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast",
+    by_route = list(
+      iv_continuous_infusion = list(
+        formalsmap = list(auc = "cmax"),
+        depends = "cmax"
+      )
+    )
+  )
+
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 4, 8, 24),
+    conc = c(0, 2, 4, 6, 8, 10)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  ivl <- data.frame(start = 0, end = Inf, pknca_test_cont_param = TRUE)
+
+  # Duration 24 sampled to 24: continuous infusion -> uses cmax
+  o_dose_cont <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 24
+  )
+  res_cont <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_cont, intervals = ivl)))
+  expect_equal(
+    sort(res_cont$PPTESTCD),
+    c("cmax", "pknca_test_cont_param")
+  )
+  expect_equal(
+    res_cont$PPORRES[res_cont$PPTESTCD == "pknca_test_cont_param"],
+    20,
+    tolerance = 1e-12
+  )
+
+  # Duration 1 sampled to 24: infusion -> uses default auclast
+  o_dose_inf <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 1
+  )
+  res_inf <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose_inf, intervals = ivl)))
+  expect_equal(
+    sort(res_inf$PPTESTCD),
+    c("auclast", "pknca_test_cont_param")
+  )
+  expect_equal(
+    res_inf$PPORRES[res_inf$PPTESTCD == "pknca_test_cont_param"],
+    res_inf$PPORRES[res_inf$PPTESTCD == "auclast"] * 2,
+    tolerance = 1e-12
+  )
+})
+
+test_that("pk.nca() emits no mixed-route warning when no by_route parameter is requested", {
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4, 8), conc = c(0, 10, 8, 4, 1))
+  d_dose <- data.frame(
+    id = 1,
+    time = c(0, 2),
+    dose = c(50, 50),
+    route = c("intravascular", "extravascular")
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "route"),
+    intervals = data.frame(start = c(0, 0), end = c(4, 8), auclast = TRUE)
+  )
+  expect_no_warning(
+    pk.nca(o_data),
+    class = "pknca_warning_multiple_dose_routes"
+  )
+})
+
+test_that("interval_route_class() handles degenerate inputs, CDISC preference, and mixed-route ties", {
+  # Degenerate inputs fall back to extravascular
+  expect_equal(PKNCA:::interval_route_class(NULL, NULL), "extravascular")
+  expect_equal(PKNCA:::interval_route_class(NA_character_, NA_real_), "extravascular")
+  expect_equal(
+    PKNCA:::interval_route_class(
+      route = NA_character_, duration.dose = NA_real_,
+      route.group = "intravascular", duration.dose.group = 0,
+      time.dose.group = 10, start = 5, end = 8
+    ),
+    "extravascular"
+  )
+  # Dose strictly inside (start, end) governs when none is <= start
+  expect_equal(
+    PKNCA:::interval_route_class(
+      route = NA_character_, duration.dose = NA_real_,
+      route.group = "intravascular", duration.dose.group = 0,
+      time.dose.group = 10, start = 5, end = 12
+    ),
+    "iv_bolus"
+  )
+  # Latest dose <= start takes precedence over a dose strictly inside (start, end)
+  expect_equal(
+    PKNCA:::interval_route_class(
+      route = "extravascular", duration.dose = 0, time.dose = 2,
+      route.group = c("intravascular", "extravascular"),
+      duration.dose.group = c(0, 0),
+      time.dose.group = c(0, 2),
+      start = 1, end = 8
+    ),
+    "iv_bolus"
+  )
+  # Continuous infusion when dose time + duration >= last_sample_time
+  expect_equal(
+    PKNCA:::interval_route_class(
+      route = "intravascular", duration.dose = 24, time.dose = 0,
+      start = 0, end = 24, last_sample_time = 24
+    ),
+    "iv_continuous_infusion"
+  )
+  # Group without dose times falls back to group route
+  expect_equal(
+    PKNCA:::interval_route_class(
+      route = NA_character_, duration.dose = NA_real_,
+      route.group = "intravascular", duration.dose.group = 0,
+      time.dose.group = NULL, start = 0
+    ),
+    "iv_bolus"
+  )
+  # Tied governing doses with mixed routes warn via dose_route_for_intervals()
+  expect_warning(
+    tied <- PKNCA:::interval_route_class(
+      route = NA_character_, duration.dose = NA_real_,
+      route.group = c("intravascular", "extravascular"),
+      duration.dose.group = c(0, 0),
+      time.dose.group = c(0, 0),
+      start = 0, end = 8
+    ),
+    class = "pknca_warning_multiple_dose_routes"
+  )
+  expect_equal(tied, "iv_bolus")
+})
+
+test_that("c0_only_params() follows route-specific depends", {
+  local_interval_cols()
+  assign("pknca_test_scale_auc", pknca_test_scale_auc, envir = globalenv())
+  withr::defer(rm("pknca_test_scale_auc", envir = globalenv()))
+
+  add.interval.col(
+    "pknca_test_c0_route",
+    FUN = "pknca_test_scale_auc",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test c0 route",
+    desc = "Test c0 route",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast",
+    by_route = list(
+      iv_bolus = list(
+        formalsmap = list(auc = "c0"),
+        depends = "c0"
+      )
+    )
+  )
+  expect_equal(
+    PKNCA:::c0_only_params(c("c0", "pknca_test_c0_route"), route = "iv_bolus"),
+    c("c0", "pknca_test_c0_route")
+  )
+  expect_equal(
+    PKNCA:::c0_only_params(c("auclast", "pknca_test_c0_route"), route = "iv_infusion"),
+    character(0)
+  )
+})

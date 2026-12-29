@@ -367,3 +367,144 @@ test_that("the consistent sets follow the registry", {
     fixed = TRUE
   )
 })
+
+pknca_test_consist_by_route <- function(auc) {
+  auc * 2
+}
+
+test_that("interval consistency check judges by_route parameters on the interval's route", {
+  local_interval_cols()
+  assign("pknca_test_consist_by_route", pknca_test_consist_by_route, envir = globalenv())
+  withr::defer(rm("pknca_test_consist_by_route", envir = globalenv()))
+
+  # Default uses auclast ("last"), iv_bolus uses aucivall ("all")
+  add.interval.col(
+    "pknca_test_consist_br",
+    FUN = "pknca_test_consist_by_route",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test consistency by route",
+    desc = "Test consistency by route",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast",
+    selection = list(concept = "clearance"),
+    by_route = list(
+      iv_bolus = list(
+        formalsmap = list(auc = "aucivall"),
+        depends = "aucivall"
+      )
+    )
+  )
+
+  # Direct calls with route argument
+  ivl_with_last <- data.frame(start = 0, end = 24, pknca_test_consist_br = TRUE, auclast = TRUE)
+  ivl_with_all <- data.frame(start = 0, end = 24, pknca_test_consist_br = TRUE, aucall = TRUE)
+
+  expect_warning(
+    warn_inconsistent_interval_parameters(ivl_with_last, route = "iv_bolus"),
+    regexp = "AUClast mixed with AUCall",
+    class = "pknca_warning_interval_inconsistent_parameters"
+  )
+  expect_no_warning(
+    warn_inconsistent_interval_parameters(ivl_with_all, route = "iv_bolus")
+  )
+  expect_no_warning(
+    warn_inconsistent_interval_parameters(ivl_with_last, route = "iv_infusion")
+  )
+  expect_warning(
+    warn_inconsistent_interval_parameters(ivl_with_all, route = "iv_infusion"),
+    regexp = "AUClast mixed with AUCall",
+    class = "pknca_warning_interval_inconsistent_parameters"
+  )
+
+  # Via PKNCAdata() -> assert_intervals() using the dose object's route
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(10, 5, 2, 0))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose_bolus <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 0
+  )
+  o_dose_inf <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 1
+  )
+  expect_warning(
+    PKNCAdata(o_conc, o_dose_bolus, intervals = ivl_with_last),
+    regexp = "AUClast mixed with AUCall",
+    class = "pknca_warning_interval_inconsistent_parameters"
+  )
+  expect_no_warning(
+    PKNCAdata(o_conc, o_dose_bolus, intervals = ivl_with_all)
+  )
+  expect_no_warning(
+    PKNCAdata(o_conc, o_dose_inf, intervals = ivl_with_last)
+  )
+  expect_warning(
+    PKNCAdata(o_conc, o_dose_inf, intervals = ivl_with_all),
+    regexp = "AUClast mixed with AUCall",
+    class = "pknca_warning_interval_inconsistent_parameters"
+  )
+
+  # Continuous infusion (duration 24 sampled to 24) vs infusion (duration 1)
+  add.interval.col(
+    "pknca_test_consist_cont",
+    FUN = "pknca_test_consist_by_route",
+    values = c(FALSE, TRUE),
+    unit_type = "auc",
+    pretty_name = "Test consistency continuous",
+    desc = "Test consistency continuous",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast",
+    selection = list(concept = "clearance"),
+    by_route = list(
+      iv_continuous_infusion = list(
+        formalsmap = list(auc = "aucall"),
+        depends = "aucall"
+      )
+    )
+  )
+  d_conc_24 <- data.frame(
+    id = 1, time = c(0, 1, 2, 4, 8, 24), conc = c(0, 2, 4, 6, 8, 10)
+  )
+  o_conc_24 <- PKNCAconc(d_conc_24, conc ~ time | id)
+  o_dose_cont <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = 24
+  )
+  ivl_cont_last <- data.frame(
+    start = 0, end = 24, pknca_test_consist_cont = TRUE, auclast = TRUE
+  )
+  ivl_cont_all <- data.frame(
+    start = 0, end = 24, pknca_test_consist_cont = TRUE, aucall = TRUE
+  )
+  expect_equal(
+    PKNCA:::intervals_route_classes(ivl_cont_last, o_dose_cont, o_conc_24),
+    "iv_continuous_infusion"
+  )
+  expect_equal(
+    PKNCA:::intervals_route_classes(ivl_cont_last, o_dose_inf, o_conc_24),
+    "iv_infusion"
+  )
+  expect_warning(
+    PKNCAdata(o_conc_24, o_dose_cont, intervals = ivl_cont_last),
+    regexp = "AUClast mixed with AUCall",
+    class = "pknca_warning_interval_inconsistent_parameters"
+  )
+  expect_no_warning(
+    PKNCAdata(o_conc_24, o_dose_cont, intervals = ivl_cont_all)
+  )
+  expect_no_warning(
+    PKNCAdata(o_conc_24, o_dose_inf, intervals = ivl_cont_last)
+  )
+  expect_warning(
+    PKNCAdata(o_conc_24, o_dose_inf, intervals = ivl_cont_all),
+    regexp = "AUClast mixed with AUCall",
+    class = "pknca_warning_interval_inconsistent_parameters"
+  )
+})
