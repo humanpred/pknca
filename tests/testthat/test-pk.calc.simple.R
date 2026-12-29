@@ -753,10 +753,89 @@ test_that("multiple-dose MRT and Vss registry entries depend on interval AUCs", 
   expect_setequal(ic[["vss.ivmd.inf.obs"]]$depends, c("cl.int.inf.obs", "mrt.ivmd.inf.obs"))
   expect_setequal(ic[["vss.ivmd.inf.pred"]]$depends, c("cl.int.inf.pred", "mrt.ivmd.inf.pred"))
   expect_false("cl.last" %in% ic[["vss.md.inf.obs"]]$depends)
-  # Single-dose MRT family is unchanged
+  # IV MRT/Vss carry iv_bolus overrides on the C0-back-extrapolated basis
+  expect_equal(
+    ic[["mrt.ivmd.inf.obs"]]$by_route$iv_bolus,
+    list(
+      formalsmap = list(
+        auctau = "aucivint.inf.obs",
+        aumctau = "aumcivint.inf.obs",
+        aucinf = "aucivinf.obs"
+      ),
+      depends = c("aucivint.inf.obs", "aumcivint.inf.obs", "aucivinf.obs")
+    )
+  )
+  expect_equal(
+    ic[["mrt.ivmd.inf.pred"]]$by_route$iv_bolus,
+    list(
+      formalsmap = list(
+        auctau = "aucivint.inf.pred",
+        aumctau = "aumcivint.inf.pred",
+        aucinf = "aucivinf.pred"
+      ),
+      depends = c("aucivint.inf.pred", "aumcivint.inf.pred", "aucivinf.pred")
+    )
+  )
+  expect_equal(
+    ic[["vss.ivmd.inf.obs"]]$by_route$iv_bolus,
+    list(
+      formalsmap = list(cl = "cl.ivint.inf.obs", mrt = "mrt.ivmd.inf.obs"),
+      depends = c("cl.ivint.inf.obs", "mrt.ivmd.inf.obs")
+    )
+  )
+  expect_equal(
+    ic[["vss.ivmd.inf.pred"]]$by_route$iv_bolus,
+    list(
+      formalsmap = list(cl = "cl.ivint.inf.pred", mrt = "mrt.ivmd.inf.pred"),
+      depends = c("cl.ivint.inf.pred", "mrt.ivmd.inf.pred")
+    )
+  )
+  # Single-dose MRT family keeps plain defaults; IV forms override iv_bolus
   expect_setequal(ic[["mrt.inf.obs"]]$depends, c("aucinf.obs", "aumcinf.obs"))
   expect_setequal(ic[["mrt.last"]]$depends, c("auclast", "aumclast"))
   expect_setequal(ic[["mrt.iv.inf.obs"]]$depends, c("aucinf.obs", "aumcinf.obs"))
+  expect_equal(
+    ic[["mrt.iv.inf.obs"]]$by_route$iv_bolus,
+    list(
+      formalsmap = list(auc = "aucivinf.obs", aumc = "aumcivinf.obs"),
+      depends = c("aucivinf.obs", "aumcivinf.obs")
+    )
+  )
+  expect_equal(
+    ic[["mrt.iv.inf.pred"]]$by_route$iv_bolus,
+    list(
+      formalsmap = list(auc = "aucivinf.pred", aumc = "aumcivinf.pred"),
+      depends = c("aucivinf.pred", "aumcivinf.pred")
+    )
+  )
+  expect_equal(
+    ic[["mrt.iv.last"]]$by_route$iv_bolus,
+    list(
+      formalsmap = list(auc = "aucivlast", aumc = "aumcivlast"),
+      depends = c("aucivlast", "aumcivlast")
+    )
+  )
+  expect_equal(
+    ic[["vss.iv.inf.obs"]]$by_route$iv_bolus,
+    list(
+      formalsmap = list(cl = "cl.iv.inf.obs", mrt = "mrt.iv.inf.obs"),
+      depends = c("cl.iv.inf.obs", "mrt.iv.inf.obs")
+    )
+  )
+  expect_equal(
+    ic[["vss.iv.inf.pred"]]$by_route$iv_bolus,
+    list(
+      formalsmap = list(cl = "cl.iv.inf.pred", mrt = "mrt.iv.inf.pred"),
+      depends = c("cl.iv.inf.pred", "mrt.iv.inf.pred")
+    )
+  )
+  expect_equal(
+    ic[["vss.iv.last"]]$by_route$iv_bolus,
+    list(
+      formalsmap = list(cl = "cl.iv.last", mrt = "mrt.iv.last"),
+      depends = c("cl.iv.last", "mrt.iv.last")
+    )
+  )
 })
 
 test_that("pk.calc.mrt.md.iv", {
@@ -1878,8 +1957,12 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
   all_cols <- get.interval.cols()
   ns <- asNamespace("PKNCA")
   dose_formals <- c("dose", "dose1", "dose2", "time.dose")
-  # Concentrations at one dose, and the parameters calculated from them
-  one_dose_params <- c(get.parameter.deps("c0"), get.parameter.deps("ceoi"))
+  # Concentrations at one dose, and the parameters calculated from them on a
+  # multi-dose interval (which resolves to the plain infusion basis)
+  one_dose_params <- c(
+    PKNCA:::parameter_deps_for_route("c0", route = "iv_infusion"),
+    get.parameter.deps("ceoi")
+  )
 
   ev_params <- character(0)
   iv_params <- character(0)
@@ -2074,4 +2157,279 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
     res_sp_even$PPORRES[res_sp_even$PPTESTCD == "cl.sparse.last"],
     100 / res_sp_even$PPORRES[res_sp_even$PPTESTCD == "sparse_auclast"]
   )
+})
+
+test_that("IV bolus MRT and Vss use the C0-back-extrapolated basis while infusions stay on the plain basis", {
+  # 1-cpt IV bolus: D = 100, V = 10, k = 0.2 -> truth CL = 2, MRT = 5, Vss = 10
+  d_dose <- data.frame(ID = 1, time = 0, dose = 100)
+  o_dose_bolus <- PKNCAdose(
+    d_dose, dose ~ time | ID, route = "intravascular", duration = 0
+  )
+  tm <- c(0, 0.25, 0.5, 1, 2, 4, 6, 8, 12, 24)
+  d_predose0 <- data.frame(
+    ID = 1,
+    time = tm,
+    conc = ifelse(tm == 0, 0, 10 * exp(-0.2 * tm))
+  )
+  iv_single_obs <- data.frame(
+    start = 0, end = Inf,
+    cl.iv.inf.obs = TRUE, vz.iv.inf.obs = TRUE,
+    mrt.iv.inf.obs = TRUE, mrt.iv.last = TRUE,
+    vss.iv.inf.obs = TRUE, vss.iv.last = TRUE,
+    kel.iv.inf.obs = TRUE, thalf.eff.iv.inf.obs = TRUE
+  )
+  iv_single_pred <- data.frame(
+    start = 0, end = Inf,
+    mrt.iv.inf.pred = TRUE, vss.iv.inf.pred = TRUE
+  )
+  res_predose0 <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_predose0, conc ~ time | ID),
+    o_dose_bolus,
+    intervals = iv_single_obs
+  )))
+  res_predose0_pred <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_predose0, conc ~ time | ID),
+    o_dose_bolus,
+    intervals = iv_single_pred
+  )))
+  val_predose0 <- stats::setNames(res_predose0$PPORRES, res_predose0$PPTESTCD)
+  exc_predose0 <- stats::setNames(res_predose0$exclude, res_predose0$PPTESTCD)
+  val_predose0_pred <- stats::setNames(
+    res_predose0_pred$PPORRES, res_predose0_pred$PPTESTCD
+  )
+  expect_equal(val_predose0[["cl.iv.inf.obs"]], 2, tolerance = 0.05)
+  expect_equal(val_predose0[["vz.iv.inf.obs"]], 10, tolerance = 0.05)
+  expect_equal(val_predose0[["mrt.iv.inf.obs"]], 5, tolerance = 0.05)
+  expect_equal(val_predose0_pred[["mrt.iv.inf.pred"]], 5, tolerance = 0.05)
+  expect_equal(val_predose0[["vss.iv.inf.obs"]], 10, tolerance = 0.05)
+  expect_equal(val_predose0_pred[["vss.iv.inf.pred"]], 10, tolerance = 0.05)
+  expect_equal(val_predose0[["kel.iv.inf.obs"]], 0.2, tolerance = 0.01)
+  expect_equal(val_predose0[["thalf.eff.iv.inf.obs"]], 5 * log(2), tolerance = 0.05)
+  expect_equal(
+    val_predose0[["mrt.iv.last"]],
+    val_predose0[["aumcivlast"]] / val_predose0[["aucivlast"]]
+  )
+  expect_equal(
+    val_predose0[["vss.iv.last"]],
+    val_predose0[["cl.iv.last"]] * val_predose0[["mrt.iv.last"]]
+  )
+  expect_true(is.na(exc_predose0[["mrt.iv.inf.obs"]]))
+  expect_true(is.na(exc_predose0[["vss.iv.inf.obs"]]))
+
+  # Without a t = 0 row, the bolus values match (not NA) and carry no exclusion
+  d_not0 <- d_predose0[d_predose0$time > 0, ]
+  res_not0 <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_not0, conc ~ time | ID),
+    o_dose_bolus,
+    intervals = iv_single_obs
+  ))))
+  res_not0_pred <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_not0, conc ~ time | ID),
+    o_dose_bolus,
+    intervals = iv_single_pred
+  ))))
+  val_not0 <- stats::setNames(res_not0$PPORRES, res_not0$PPTESTCD)
+  exc_not0 <- stats::setNames(res_not0$exclude, res_not0$PPTESTCD)
+  for (p in c(
+    "cl.iv.inf.obs", "mrt.iv.inf.obs", "mrt.iv.last",
+    "vss.iv.inf.obs", "vss.iv.last",
+    "kel.iv.inf.obs", "thalf.eff.iv.inf.obs"
+  )) {
+    expect_equal(val_not0[[p]], val_predose0[[p]], info = p)
+    expect_true(is.na(exc_not0[[p]]), info = p)
+  }
+  val_not0_pred <- stats::setNames(res_not0_pred$PPORRES, res_not0_pred$PPTESTCD)
+  exc_not0_pred <- stats::setNames(res_not0_pred$exclude, res_not0_pred$PPTESTCD)
+  for (p in c("mrt.iv.inf.pred", "vss.iv.inf.pred")) {
+    expect_equal(val_not0_pred[[p]], val_predose0_pred[[p]], info = p)
+    expect_true(is.na(exc_not0_pred[[p]]), info = p)
+  }
+
+  # IV infusion (duration 2 h, D = 150, CL = 1.5, V = 10 -> truth MRT = 6.667, Vss = 10)
+  cl_true <- 1.5
+  v_true <- 10
+  k_inf <- cl_true / v_true
+  dur <- 2
+  rate <- 150 / dur
+  tm_inf <- c(0, 0.5, 1, 2, 3, 4, 6, 8, 12, 24, 36)
+  conc_inf <- ifelse(
+    tm_inf <= dur,
+    rate / cl_true * (1 - exp(-k_inf * tm_inf)),
+    rate / cl_true * (1 - exp(-k_inf * dur)) * exp(-k_inf * (tm_inf - dur))
+  )
+  d_inf <- data.frame(ID = 1, time = tm_inf, conc = conc_inf)
+  o_dose_inf <- PKNCAdose(
+    data.frame(ID = 1, time = 0, dose = 150, dur = dur),
+    dose ~ time | ID,
+    route = "intravascular",
+    duration = "dur"
+  )
+  iv_inf <- data.frame(
+    start = 0, end = Inf,
+    cl.inf.obs = TRUE,
+    mrt.iv.inf.obs = TRUE, mrt.iv.last = TRUE,
+    vss.iv.inf.obs = TRUE, vss.iv.last = TRUE
+  )
+  res_inf <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_inf, conc ~ time | ID),
+    o_dose_inf,
+    intervals = iv_inf
+  )))
+  val_inf <- stats::setNames(res_inf$PPORRES, res_inf$PPTESTCD)
+  expect_equal(val_inf[["mrt.iv.inf.obs"]], 6.685761, tolerance = 1e-5)
+  expect_equal(val_inf[["vss.iv.inf.obs"]], 10.038344, tolerance = 1e-5)
+  expect_equal(val_inf[["mrt.iv.inf.obs"]], 20 / 3, tolerance = 0.05)
+  expect_equal(val_inf[["vss.iv.inf.obs"]], 10, tolerance = 0.05)
+  expect_equal(val_inf[["mrt.iv.last"]], 6.500353, tolerance = 1e-5)
+  expect_equal(val_inf[["vss.iv.last"]], 9.811694, tolerance = 1e-5)
+  expect_equal(
+    val_inf[["mrt.iv.inf.obs"]],
+    val_inf[["aumcinf.obs"]] / val_inf[["aucinf.obs"]] - dur / 2
+  )
+  expect_equal(
+    val_inf[["vss.iv.inf.obs"]],
+    val_inf[["cl.inf.obs"]] * val_inf[["mrt.iv.inf.obs"]]
+  )
+  # Infusions do not expand or report C0-basis dependencies
+  expect_false(any(c("c0", "aucivinf.obs", "aumcivinf.obs", "cl.iv.inf.obs") %in% res_inf$PPTESTCD))
+
+  # Infusion interval table does not offer bolus-only mrt.iv.all / vss.iv.all
+  inf_tab <- pknca_interval_table(
+    0, 24, dosing = "single", route = "iv_infusion", auc_type = "all", tier = "all"
+  )
+  expect_false(any(inf_tab$mrt.iv.all %in% TRUE))
+  expect_false(any(inf_tab$vss.iv.all %in% TRUE))
+
+  # Steady-state IV bolus (k = 0.1, tau = 10, D = 1 -> truth CL = 0.1, MRT = 10, Vss = 1)
+  k_ss <- 0.1
+  tau <- 10
+  tm_ss <- c(0, 0.5, 1, 2, 4, 6, 8, 10)
+  conc_ss_full <- exp(-k_ss * tm_ss) / (1 - exp(-k_ss * tau))
+  d_ss_trough <- data.frame(
+    ID = 1,
+    time = tm_ss,
+    conc = ifelse(tm_ss == 0, conc_ss_full[length(tm_ss)], conc_ss_full)
+  )
+  o_dose_ss <- PKNCAdose(
+    data.frame(ID = 1, time = c(-tau, 0), dose = 1),
+    dose ~ time | ID,
+    route = "intravascular",
+    duration = 0
+  )
+  iv_ss_obs <- data.frame(
+    start = 0, end = tau, tau = tau,
+    cl.ivint.inf.obs = TRUE,
+    mrt.ivmd.inf.obs = TRUE, vss.ivmd.inf.obs = TRUE
+  )
+  iv_ss_pred <- data.frame(
+    start = 0, end = tau, tau = tau,
+    mrt.ivmd.inf.pred = TRUE, vss.ivmd.inf.pred = TRUE
+  )
+  res_ss_trough <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_ss_trough, conc ~ time | ID),
+    o_dose_ss,
+    intervals = iv_ss_obs
+  )))
+  res_ss_trough_pred <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_ss_trough, conc ~ time | ID),
+    o_dose_ss,
+    intervals = iv_ss_pred
+  )))
+  val_ss <- stats::setNames(res_ss_trough$PPORRES, res_ss_trough$PPTESTCD)
+  val_ss_pred <- stats::setNames(
+    res_ss_trough_pred$PPORRES, res_ss_trough_pred$PPTESTCD
+  )
+  expect_equal(val_ss[["cl.ivint.inf.obs"]], 0.1, tolerance = 0.05)
+  expect_equal(val_ss[["mrt.ivmd.inf.obs"]], 10, tolerance = 0.05)
+  expect_equal(val_ss_pred[["mrt.ivmd.inf.pred"]], 10, tolerance = 0.05)
+  expect_equal(val_ss[["vss.ivmd.inf.obs"]], 1, tolerance = 0.05)
+  expect_equal(val_ss_pred[["vss.ivmd.inf.pred"]], 1, tolerance = 0.05)
+
+  # Steady-state IV bolus with a predose trough before dose time (no t = 0
+  # sample) and start_predose imputation matches the exact C0 basis
+  d_ss_predose <- rbind(
+    data.frame(ID = 1, time = -0.1, conc = conc_ss_full[length(tm_ss)]),
+    d_ss_trough[d_ss_trough$time > 0, ]
+  )
+  iv_ss_imp_obs <- iv_ss_obs
+  iv_ss_imp_obs$impute <- "start_predose"
+  iv_ss_imp_pred <- iv_ss_pred
+  iv_ss_imp_pred$impute <- "start_predose"
+  res_ss_predose <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_ss_predose, conc ~ time | ID),
+    o_dose_ss,
+    intervals = iv_ss_imp_obs
+  )))
+  res_ss_predose_pred <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_ss_predose, conc ~ time | ID),
+    o_dose_ss,
+    intervals = iv_ss_imp_pred
+  )))
+  val_ss_predose <- stats::setNames(
+    res_ss_predose$PPORRES, res_ss_predose$PPTESTCD
+  )
+  exc_ss_predose <- stats::setNames(
+    res_ss_predose$exclude, res_ss_predose$PPTESTCD
+  )
+  for (p in c("mrt.ivmd.inf.obs", "vss.ivmd.inf.obs")) {
+    expect_equal(val_ss_predose[[p]], val_ss[[p]], tolerance = 1e-6, info = p)
+    expect_true(is.na(exc_ss_predose[[p]]), info = p)
+  }
+  val_ss_predose_pred <- stats::setNames(
+    res_ss_predose_pred$PPORRES, res_ss_predose_pred$PPTESTCD
+  )
+  exc_ss_predose_pred <- stats::setNames(
+    res_ss_predose_pred$exclude, res_ss_predose_pred$PPTESTCD
+  )
+  for (p in c("mrt.ivmd.inf.pred", "vss.ivmd.inf.pred")) {
+    expect_equal(
+      val_ss_predose_pred[[p]], val_ss_pred[[p]], tolerance = 1e-6, info = p
+    )
+    expect_true(is.na(exc_ss_predose_pred[[p]]), info = p)
+  }
+
+  # Degenerate bolus profiles: single post-dose point (c0 falls back to c1),
+  # all-zero conc, and all-NA conc
+  d_one <- data.frame(ID = 1, time = 1, conc = 10)
+  res_one <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_one, conc ~ time | ID),
+    o_dose_bolus,
+    intervals = data.frame(
+      start = 0, end = Inf, mrt.iv.last = TRUE, vss.iv.last = TRUE
+    )
+  ))))
+  val_one <- stats::setNames(res_one$PPORRES, res_one$PPTESTCD)
+  exc_one <- stats::setNames(res_one$exclude, res_one$PPTESTCD)
+  expect_equal(val_one[["c0"]], 10)
+  expect_equal(val_one[["mrt.iv.last"]], 0.5)
+  expect_equal(val_one[["vss.iv.last"]], 5)
+  expect_true(is.na(exc_one[["mrt.iv.last"]]))
+
+  d_zero <- data.frame(ID = 1, time = c(0, 1, 2), conc = c(0, 0, 0))
+  res_zero <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_zero, conc ~ time | ID),
+    o_dose_bolus,
+    intervals = data.frame(
+      start = 0, end = Inf, mrt.iv.last = TRUE, vss.iv.last = TRUE
+    )
+  ))))
+  val_zero <- stats::setNames(res_zero$PPORRES, res_zero$PPTESTCD)
+  exc_zero <- stats::setNames(res_zero$exclude, res_zero$PPTESTCD)
+  expect_true(is.na(val_zero[["mrt.iv.last"]]))
+  expect_true(is.na(val_zero[["vss.iv.last"]]))
+  expect_false(is.na(exc_zero[["mrt.iv.last"]]))
+
+  d_na <- data.frame(ID = 1, time = c(0, 1, 2), conc = c(NA_real_, NA_real_, NA_real_))
+  res_na <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_na, conc ~ time | ID),
+    o_dose_bolus,
+    intervals = data.frame(
+      start = 0, end = Inf, mrt.iv.last = TRUE, vss.iv.last = TRUE
+    )
+  ))))
+  val_na <- stats::setNames(res_na$PPORRES, res_na$PPTESTCD)
+  exc_na <- stats::setNames(res_na$exclude, res_na$PPTESTCD)
+  expect_true(is.na(val_na[["mrt.iv.last"]]))
+  expect_true(is.na(val_na[["vss.iv.last"]]))
+  expect_false(is.na(exc_na[["mrt.iv.last"]]))
 })

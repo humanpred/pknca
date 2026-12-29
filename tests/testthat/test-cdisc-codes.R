@@ -160,21 +160,46 @@ test_that("out_format = 'cdisc' maps default IV bolus parameters to plain CDISC 
   expected_codes <- data.frame(
     parameter = c(
       "aucivall", "aucivinf.pred", "aucivpext.inf.pred", "cl.iv.inf.pred",
-      "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred"
+      "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred",
+      "aumcivlast", "aumcivinf.obs", "aumcivinf.pred",
+      "vz.iv.inf.obs", "vz.iv.inf.pred"
     ),
     pptestcd_cdisc = c(
       "AUCALL", "AUCIFP", "AUCPEP", "CLP",
-      "AUCINT", "AUCINT", "AUCINT", "AUCINT"
+      "AUCINT", "AUCINT", "AUCINT", "AUCINT",
+      "AUMCLST", "AUMCIFO", "AUMCIFP",
+      "VZO", "VZP"
     ),
     pptest_cdisc = c(
       "AUC All", "AUC Infinity Pred", "AUC %Extrapolation Pred", "Total CL Pred",
-      "AUC from T1 to T2", "AUC from T1 to T2", "AUC from T1 to T2", "AUC from T1 to T2"
+      "AUC from T1 to T2", "AUC from T1 to T2", "AUC from T1 to T2", "AUC from T1 to T2",
+      "AUMC to Last Nonzero Conc", "AUMC Infinity Obs", "AUMC Infinity Pred",
+      "Vz Obs", "Vz Pred"
     ),
     stringsAsFactors = FALSE
   )
   matched <- codes[match(expected_codes$parameter, codes$parameter), ]
   expect_equal(matched$pptestcd_cdisc, expected_codes$pptestcd_cdisc)
   expect_equal(matched$pptest_cdisc, expected_codes$pptest_cdisc)
+})
+
+test_that("aumciv and vz.iv shared CDISC codes match cdiscdata CT decode text", {
+  skip_if_not_installed("cdiscdata")
+
+  ct <- cdiscdata::get_ct(type = "sdtm")
+  pkparmcd <- ct[ct$codelist_code %in% "C85839", c("term_code", "term")]
+  pkparm <- ct[ct$codelist_code %in% "C85493", c("term_code", "term")]
+  ct_map <- merge(pkparmcd, pkparm, by = "term_code", suffixes = c("_cd", "_parm"))
+  decode <- stats::setNames(ct_map$term_parm, ct_map$term_cd)
+
+  codes <- pknca_cdisc_codes()
+  shared <- codes[codes$parameter %in% c(
+    "aumcivlast", "aumcivinf.obs", "aumcivinf.pred",
+    "vz.iv.inf.obs", "vz.iv.inf.pred"
+  ), ]
+  expect_equal(nrow(shared), 5L)
+  expect_true(all(shared$in_ct))
+  expect_equal(unname(decode[shared$pptestcd_cdisc]), shared$pptest_cdisc)
 })
 
 test_that("out_format = 'cdisc' keeps a plain and an IV bolus AUC sharing a code apart", {

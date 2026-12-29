@@ -115,12 +115,14 @@ triangle.
   and `clast_type = "pred"` substitute their twins (`aucivall`,
   `aucivinf.pred`, `aucivpext.inf.pred`, `aucivpbext.inf.pred`,
   `cl.iv.inf.pred`, `aucivint.all`, `aucivint.inf.pred`, `cl.ivint.inf.pred`)
-  via `common_basis_counterparts()`.  In CDISC output, the C0-back-extrapolated
-  AUC, percent extrapolated, and clearance parameters share the standard CDISC
-  PKPARMCD codes of their plain counterparts (`AUCLST`, `AUCALL`, `AUCIFO`,
-  `AUCIFP`, `AUCINT`, `AUCPEO`, `AUCPEP`, `CLO`, `CLP`), with `pknca_parameter`
-  identifying the PKNCA parameter, while `cl.ivint.inf.obs` keeps its
-  sponsor-defined code like `cl.int.inf.obs`.
+  via `common_basis_counterparts()`.  In CDISC output, the
+  C0-back-extrapolated AUC, AUMC, percent extrapolated, clearance, and
+  terminal volume parameters share the standard CDISC PKPARMCD codes of their
+  plain counterparts wherever those are real CT codes (`AUCLST`, `AUCALL`,
+  `AUCIFO`, `AUCIFP`, `AUCINT`, `AUCPEO`, `AUCPEP`, `AUMCLST`, `AUMCIFO`,
+  `AUMCIFP`, `CLO`, `CLP`, `VZO`, `VZP`), with `pknca_parameter` identifying
+  the PKNCA parameter, while `cl.ivint.inf.obs` keeps its sponsor-defined code
+  like `cl.int.inf.obs`.
 - **Plain parameters excluded from bolus defaults, reachable by name.**  In
   `pknca_interval_table()` (and therefore `choose.auc.intervals()` and
   `PKNCAdata()`), `context_parameters()` restricts basis-dependent parameters
@@ -129,12 +131,13 @@ triangle.
   selected for `route = "iv_bolus"` at either tier.  Naming any plain
   parameter in `include =` still selects it.
 - **IV MRT and Vss.**  `mrt.iv.all`, `vss.iv.all`, `mrt.ivint.*`, and
-  `vss.ivint.*` are built on `auciv*`/`aumciv*` and are selected for
-  `route = "iv_bolus"` when `tier = "all"`.  `mrt.iv.{last,inf.obs,inf.pred}`,
-  `vss.iv.{last,inf.obs,inf.pred}`, `mrt.ivmd.*`, and `vss.ivmd.*` are updated
-  to switch to the C0 basis for a bolus in a separate change; until then they
-  depend on the plain AUC/AUMC family and remain reachable for an IV bolus via
-  `include =`.
+  `vss.ivint.*` are built on `auciv*`/`aumciv*` and are bolus-only.
+  `mrt.iv.{last,inf.obs,inf.pred}`, `vss.iv.{last,inf.obs,inf.pred}`,
+  `mrt.ivmd.*`, and `vss.ivmd.*` apply to every IV route and switch via
+  `by_route$iv_bolus` between the C0-back-extrapolated basis for a bolus and
+  the plain basis for an infusion (see Section 3, "MRT and Vss by route"), so
+  they are selected for `route = "iv_bolus"` at `tier = "all"` alongside the
+  rest of the C0-back-extrapolated family.
 - **Sparse designs.**  Sparse IV bolus tables (`sparse = TRUE`) request the
   same C0-back-extrapolated parameters as dense IV bolus tables, with
   `start_conc0` imputation on single and first doses (leaving `c0` on its own
@@ -247,6 +250,62 @@ cases to undo those dependencies.
   - `exclude_nca_max.aucinf.pext()`, taking the union over routes of
     `setdiff(deps(aucinf, r), deps(aucivinf, r))` so a route-switching
     parameter remains excluded by `aucpext.inf.*` on infusions and by
-    `aucivpext.inf.*` on IV boluses.
+    `aucivpext.inf.*` on IV boluses (suppressing plain `aucpext.inf.*` on
+    route-switching parameters only when `aucivpext.inf.*` is present and not
+    `NA` in the interval's results).
   - `full_join_PKNCAdata()`, passing `route = "extravascular"` to
     `uncalculable_without()` when dosing is absent.
+
+### MRT and Vss by route
+
+`mrt.iv.{last,inf.obs,inf.pred}`, `vss.iv.{last,inf.obs,inf.pred}`,
+`mrt.ivmd.{inf.obs,inf.pred}`, and `vss.ivmd.{inf.obs,inf.pred}` keep their
+names across all IV routes and register `by_route$iv_bolus` overrides:
+
+- **Single dose.**  `mrt.iv.inf.obs`, `mrt.iv.inf.pred`, and `mrt.iv.last` map
+  `auc` and `aumc` to `aucivinf.obs`/`aumcivinf.obs`,
+  `aucivinf.pred`/`aumcivinf.pred`, and `aucivlast`/`aumcivlast` on
+  `"iv_bolus"`, while `vss.iv.inf.obs`, `vss.iv.inf.pred`, and `vss.iv.last`
+  map `cl` to `cl.iv.inf.obs`, `cl.iv.inf.pred`, and `cl.iv.last`.  Because
+  `auciv*`/`aumciv*` back-extrapolate `c0`, bolus MRT and Vss need no sample at
+  `t = 0` and do not integrate a predose zero row.
+- **Steady state.**  `mrt.ivmd.inf.obs` and `mrt.ivmd.inf.pred` map `auctau`,
+  `aumctau`, and `aucinf` to `aucivint.inf.*`, `aumcivint.inf.*`, and
+  `aucivinf.*` on `"iv_bolus"`, and `vss.ivmd.inf.obs` and `vss.ivmd.inf.pred`
+  map `cl` to `cl.ivint.inf.*`.
+- **Single-bolus rule and multi-dose intervals.**  The C0-back-extrapolated
+  bolus basis (`by_route$iv_bolus`) applies only when an interval holds a
+  single dose and it is an IV bolus.  The doses an interval holds are its
+  governing dose(s) plus every dose with a time inside `(governing time, end)`,
+  or every dose given when dose times are absent; a dose without a route, or
+  without a time when times are given, is not counted.  Because `c0` is not
+  calculated when an interval holds more than one dose, selecting the bolus
+  inputs on a multi-dose interval would give `NA`.  When the governing route
+  class is `"iv_bolus"` and the interval holds more than one dose (such as two
+  boluses, a loading bolus plus a maintenance infusion, `[0, Inf)` across
+  several doses, or a bolus on day 1 and an infusion on day 7 in `[0, Inf)`),
+  `governing_route()` resolves the interval to the plain-basis class
+  (`"iv_continuous_infusion"` if any held IV dose is a continuous infusion,
+  else `"iv_infusion"`), so `pk.nca()`, consistency checks
+  (`intervals_route_classes()`), CDISC output
+  (`pknca_cdisc_governing_dose()`), and interval generation
+  (`choose.auc.intervals()`) all agree and multi-dose intervals keep the plain
+  basis with the mean input time.  The class only chooses the inputs: a
+  generated interval holds one dose, so the `"iv_infusion"` class of a
+  multi-bolus interval never adds `ceoi` to a default table, and a requested
+  `ceoi` is `NA` there for holding more than one dose.
+- **Infusions and downstream parameters.**  Infusions, continuous infusions,
+  and multi-dose intervals use the default plain inputs
+  (`aucinf.*`/`aumcinf.*`, `auclast`/`aumclast`,
+  `aucint.inf.*`/`aumcint.inf.*`, `cl.*`, `cl.int.inf.*`), so infusion and
+  multi-dose results are unchanged and `c0`/`auciv*` are neither expanded nor
+  computed for them.  `mrt.iv.all` and `vss.iv.all` remain bolus-only.
+  Downstream parameters of `mrt.iv.*` (`kel.iv.*` and `thalf.eff.iv.*`) inherit
+  the interval's route automatically and remain available on all IV routes.
+- **Date-time route resolution (`intervals_route_classes()`).**  Before
+  matching doses to interval bounds for consistency checking,
+  `intervals_route_classes()` converts date-time and `difftime` inputs with
+  `pknca_datetime_convert(..., warn = FALSE)` whenever concentration data are
+  present, so POSIXct concentration and dose times with relative numeric
+  intervals (such as `start = 0, end = 24`) resolve the governing route on the
+  same relative time scale as `pk.nca()`.
