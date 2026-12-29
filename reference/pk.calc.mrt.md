@@ -134,10 +134,10 @@ everything derived from it are high by the mean input time.
 
 ## Functions
 
-- `pk.calc.mrt.iv()`: MRT for an IV infusion
+- `pk.calc.mrt.iv()`: MRT for an IV infusion or IV bolus
 
 - `pk.calc.mrt.md()`: MRT for steady-state multiple-dose data with
   linear (time-invariant) kinetics
 
 - `pk.calc.mrt.md.iv()`: MRT for steady-state multiple-dose data with
-  linear (time-invariant) kinetics given as an IV infusion
+  linear (time-invariant) kinetics given as an IV infusion or IV bolus

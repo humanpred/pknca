@@ -2538,64 +2538,6 @@ get.interval.cols()
 #> list()
 #> 
 #> 
-#> $mrt.iv.last
-#> $mrt.iv.last$FUN
-#> [1] "pk.calc.mrt.iv"
-#> 
-#> $mrt.iv.last$FUN_sparse
-#> [1] NA
-#> 
-#> $mrt.iv.last$values
-#> [1] FALSE  TRUE
-#> 
-#> $mrt.iv.last$unit_type
-#> [1] "time"
-#> 
-#> $mrt.iv.last$pretty_name
-#> [1] "MRT (for IV dosing, based on AUClast)"
-#> 
-#> $mrt.iv.last$desc
-#> [1] "IV MRT, AUClast/AUMClast"
-#> 
-#> $mrt.iv.last$formalsmap
-#> $mrt.iv.last$formalsmap$auc
-#> [1] "auclast"
-#> 
-#> $mrt.iv.last$formalsmap$aumc
-#> [1] "aumclast"
-#> 
-#> 
-#> $mrt.iv.last$formalsmap_sparse
-#> list()
-#> 
-#> $mrt.iv.last$depends
-#> [1] "auclast"  "aumclast"
-#> 
-#> $mrt.iv.last$datatype
-#> [1] "interval"
-#> 
-#> $mrt.iv.last$pptestcd_cdisc
-#> [1] "MRTIBLST"
-#> 
-#> $mrt.iv.last$pptest_cdisc
-#> [1] "MRT Intravasc to Last Nonzero Conc"
-#> 
-#> $mrt.iv.last$formula
-#> [1] "$MRT_{\\text{iv,last}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$"
-#> 
-#> $mrt.iv.last$formula_note
-#> NULL
-#> 
-#> $mrt.iv.last$tier
-#> [1] "uncommon"
-#> 
-#> $mrt.iv.last$selection
-#> list()
-#> 
-#> $mrt.iv.last$by_route
-#> list()
-#> 
-#> 
 #> $mrt.ivint.all
 #> $mrt.ivint.all$FUN
 #> [1] "pk.calc.mrt.iv"
@@ -2781,64 +2723,6 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.last$by_route
-#> list()
-#> 
-#> 
-#> $vss.iv.last
-#> $vss.iv.last$FUN
-#> [1] "pk.calc.vss"
-#> 
-#> $vss.iv.last$FUN_sparse
-#> [1] NA
-#> 
-#> $vss.iv.last$values
-#> [1] FALSE  TRUE
-#> 
-#> $vss.iv.last$unit_type
-#> [1] "volume"
-#> 
-#> $vss.iv.last$pretty_name
-#> [1] "Vss (for IV dosing, based on AUClast)"
-#> 
-#> $vss.iv.last$desc
-#> [1] "IV Vss, calc from AUClast"
-#> 
-#> $vss.iv.last$formalsmap
-#> $vss.iv.last$formalsmap$cl
-#> [1] "cl.last"
-#> 
-#> $vss.iv.last$formalsmap$mrt
-#> [1] "mrt.iv.last"
-#> 
-#> 
-#> $vss.iv.last$formalsmap_sparse
-#> list()
-#> 
-#> $vss.iv.last$depends
-#> [1] "cl.last"     "mrt.iv.last"
-#> 
-#> $vss.iv.last$datatype
-#> [1] "interval"
-#> 
-#> $vss.iv.last$pptestcd_cdisc
-#> [1] "VSSIVLST"
-#> 
-#> $vss.iv.last$pptest_cdisc
-#> [1] "Vss (for IV dosing, based on AUClast)"
-#> 
-#> $vss.iv.last$formula
-#> [1] "$V_{ss,\\text{iv,last}} = CL_{\\text{last}} \\cdot MRT_{\\text{iv,last}}$"
-#> 
-#> $vss.iv.last$formula_note
-#> NULL
-#> 
-#> $vss.iv.last$tier
-#> [1] "uncommon"
-#> 
-#> $vss.iv.last$selection
-#> list()
-#> 
-#> $vss.iv.last$by_route
 #> list()
 #> 
 #> 
@@ -6182,10 +6066,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aumcivlast$pptestcd_cdisc
-#> [1] "AUMCIVL"
+#> [1] "AUMCLST"
 #> 
 #> $aumcivlast$pptest_cdisc
-#> [1] "AUMClast (IV dosing)"
+#> [1] "AUMC to Last Nonzero Conc"
 #> 
 #> $aumcivlast$formula
 #> NULL
@@ -7404,61 +7288,6 @@ get.interval.cols()
 #> list()
 #> 
 #> 
-#> $thalf.eff.iv.last
-#> $thalf.eff.iv.last$FUN
-#> [1] "pk.calc.thalf.eff"
-#> 
-#> $thalf.eff.iv.last$FUN_sparse
-#> [1] NA
-#> 
-#> $thalf.eff.iv.last$values
-#> [1] FALSE  TRUE
-#> 
-#> $thalf.eff.iv.last$unit_type
-#> [1] "time"
-#> 
-#> $thalf.eff.iv.last$pretty_name
-#> [1] "Effective half-life (for IV dosing, based on MRTlast)"
-#> 
-#> $thalf.eff.iv.last$desc
-#> [1] "Effective half-life, IV MRTlast"
-#> 
-#> $thalf.eff.iv.last$formalsmap
-#> $thalf.eff.iv.last$formalsmap$mrt
-#> [1] "mrt.iv.last"
-#> 
-#> 
-#> $thalf.eff.iv.last$formalsmap_sparse
-#> list()
-#> 
-#> $thalf.eff.iv.last$depends
-#> [1] "mrt.iv.last"
-#> 
-#> $thalf.eff.iv.last$datatype
-#> [1] "interval"
-#> 
-#> $thalf.eff.iv.last$pptestcd_cdisc
-#> [1] "EFFIVLHL"
-#> 
-#> $thalf.eff.iv.last$pptest_cdisc
-#> [1] "Effective HL (IV dosing, MRT last)"
-#> 
-#> $thalf.eff.iv.last$formula
-#> [1] "$t_{1/2,\\text{eff,iv,last}} = \\ln(2) \\cdot MRT_{\\text{iv,last}}$"
-#> 
-#> $thalf.eff.iv.last$formula_note
-#> NULL
-#> 
-#> $thalf.eff.iv.last$tier
-#> [1] "uncommon"
-#> 
-#> $thalf.eff.iv.last$selection
-#> list()
-#> 
-#> $thalf.eff.iv.last$by_route
-#> list()
-#> 
-#> 
 #> $thalf.eff.ivint.all
 #> $thalf.eff.ivint.all$FUN
 #> [1] "pk.calc.thalf.eff"
@@ -7621,61 +7450,6 @@ get.interval.cols()
 #> list()
 #> 
 #> $kel.last$by_route
-#> list()
-#> 
-#> 
-#> $kel.iv.last
-#> $kel.iv.last$FUN
-#> [1] "pk.calc.kel"
-#> 
-#> $kel.iv.last$FUN_sparse
-#> [1] NA
-#> 
-#> $kel.iv.last$values
-#> [1] FALSE  TRUE
-#> 
-#> $kel.iv.last$unit_type
-#> [1] "inverse_time"
-#> 
-#> $kel.iv.last$pretty_name
-#> [1] "Kel (for IV dosing, based on AUClast)"
-#> 
-#> $kel.iv.last$desc
-#> [1] "Elim rate, IV MRTlast"
-#> 
-#> $kel.iv.last$formalsmap
-#> $kel.iv.last$formalsmap$mrt
-#> [1] "mrt.iv.last"
-#> 
-#> 
-#> $kel.iv.last$formalsmap_sparse
-#> list()
-#> 
-#> $kel.iv.last$depends
-#> [1] "mrt.iv.last"
-#> 
-#> $kel.iv.last$datatype
-#> [1] "interval"
-#> 
-#> $kel.iv.last$pptestcd_cdisc
-#> [1] "KELIVLT"
-#> 
-#> $kel.iv.last$pptest_cdisc
-#> [1] "Kel (for IV dosing, based on AUClast)"
-#> 
-#> $kel.iv.last$formula
-#> [1] "$k_{el,\\text{iv,last}} = \\frac{1}{MRT_{\\text{iv,last}}}$"
-#> 
-#> $kel.iv.last$formula_note
-#> NULL
-#> 
-#> $kel.iv.last$tier
-#> [1] "uncommon"
-#> 
-#> $kel.iv.last$selection
-#> list()
-#> 
-#> $kel.iv.last$by_route
 #> list()
 #> 
 #> 
@@ -8473,6 +8247,76 @@ get.interval.cols()
 #> list()
 #> 
 #> 
+#> $mrt.iv.last
+#> $mrt.iv.last$FUN
+#> [1] "pk.calc.mrt.iv"
+#> 
+#> $mrt.iv.last$FUN_sparse
+#> [1] NA
+#> 
+#> $mrt.iv.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $mrt.iv.last$unit_type
+#> [1] "time"
+#> 
+#> $mrt.iv.last$pretty_name
+#> [1] "MRT (for IV dosing, based on AUClast)"
+#> 
+#> $mrt.iv.last$desc
+#> [1] "IV MRT, AUClast/AUMClast"
+#> 
+#> $mrt.iv.last$formalsmap
+#> $mrt.iv.last$formalsmap$auc
+#> [1] "auclast"
+#> 
+#> $mrt.iv.last$formalsmap$aumc
+#> [1] "aumclast"
+#> 
+#> 
+#> $mrt.iv.last$formalsmap_sparse
+#> list()
+#> 
+#> $mrt.iv.last$depends
+#> [1] "auclast"  "aumclast"
+#> 
+#> $mrt.iv.last$datatype
+#> [1] "interval"
+#> 
+#> $mrt.iv.last$pptestcd_cdisc
+#> [1] "MRTIBLST"
+#> 
+#> $mrt.iv.last$pptest_cdisc
+#> [1] "MRT Intravasc to Last Nonzero Conc"
+#> 
+#> $mrt.iv.last$formula
+#> [1] "$MRT_{\\text{iv,last}} = \\frac{AUMC_{\\text{last}}}{AUC_{\\text{last}}} - \\text{MIT}$"
+#> 
+#> $mrt.iv.last$formula_note
+#> NULL
+#> 
+#> $mrt.iv.last$tier
+#> [1] "uncommon"
+#> 
+#> $mrt.iv.last$selection
+#> list()
+#> 
+#> $mrt.iv.last$by_route
+#> $mrt.iv.last$by_route$iv_bolus
+#> $mrt.iv.last$by_route$iv_bolus$formalsmap
+#> $mrt.iv.last$by_route$iv_bolus$formalsmap$auc
+#> [1] "aucivlast"
+#> 
+#> $mrt.iv.last$by_route$iv_bolus$formalsmap$aumc
+#> [1] "aumcivlast"
+#> 
+#> 
+#> $mrt.iv.last$by_route$iv_bolus$depends
+#> [1] "aucivlast"  "aumcivlast"
+#> 
+#> 
+#> 
+#> 
 #> $mrt.iv.all
 #> $mrt.iv.all$FUN
 #> [1] "pk.calc.mrt.iv"
@@ -9024,6 +8868,76 @@ get.interval.cols()
 #> 
 #> $vz.sparse.last$by_route
 #> list()
+#> 
+#> 
+#> $vss.iv.last
+#> $vss.iv.last$FUN
+#> [1] "pk.calc.vss"
+#> 
+#> $vss.iv.last$FUN_sparse
+#> [1] NA
+#> 
+#> $vss.iv.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $vss.iv.last$unit_type
+#> [1] "volume"
+#> 
+#> $vss.iv.last$pretty_name
+#> [1] "Vss (for IV dosing, based on AUClast)"
+#> 
+#> $vss.iv.last$desc
+#> [1] "IV Vss, calc from AUClast"
+#> 
+#> $vss.iv.last$formalsmap
+#> $vss.iv.last$formalsmap$cl
+#> [1] "cl.last"
+#> 
+#> $vss.iv.last$formalsmap$mrt
+#> [1] "mrt.iv.last"
+#> 
+#> 
+#> $vss.iv.last$formalsmap_sparse
+#> list()
+#> 
+#> $vss.iv.last$depends
+#> [1] "cl.last"     "mrt.iv.last"
+#> 
+#> $vss.iv.last$datatype
+#> [1] "interval"
+#> 
+#> $vss.iv.last$pptestcd_cdisc
+#> [1] "VSSIVLST"
+#> 
+#> $vss.iv.last$pptest_cdisc
+#> [1] "Vss (for IV dosing, based on AUClast)"
+#> 
+#> $vss.iv.last$formula
+#> [1] "$V_{ss,\\text{iv,last}} = CL_{\\text{last}} \\cdot MRT_{\\text{iv,last}}$"
+#> 
+#> $vss.iv.last$formula_note
+#> NULL
+#> 
+#> $vss.iv.last$tier
+#> [1] "uncommon"
+#> 
+#> $vss.iv.last$selection
+#> list()
+#> 
+#> $vss.iv.last$by_route
+#> $vss.iv.last$by_route$iv_bolus
+#> $vss.iv.last$by_route$iv_bolus$formalsmap
+#> $vss.iv.last$by_route$iv_bolus$formalsmap$cl
+#> [1] "cl.iv.last"
+#> 
+#> $vss.iv.last$by_route$iv_bolus$formalsmap$mrt
+#> [1] "mrt.iv.last"
+#> 
+#> 
+#> $vss.iv.last$by_route$iv_bolus$depends
+#> [1] "cl.iv.last"  "mrt.iv.last"
+#> 
+#> 
 #> 
 #> 
 #> $vss.iv.all
@@ -10694,10 +10608,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aumcivinf.obs$pptestcd_cdisc
-#> [1] "AUMCIVIS"
+#> [1] "AUMCIFO"
 #> 
 #> $aumcivinf.obs$pptest_cdisc
-#> [1] "AUMCinf,obs (IV dosing)"
+#> [1] "AUMC Infinity Obs"
 #> 
 #> $aumcivinf.obs$formula
 #> NULL
@@ -10861,10 +10775,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $aumcivinf.pred$pptestcd_cdisc
-#> [1] "AUMCIVIP"
+#> [1] "AUMCIFP"
 #> 
 #> $aumcivinf.pred$pptest_cdisc
-#> [1] "AUMCinf,pred (IV dosing)"
+#> [1] "AUMC Infinity Pred"
 #> 
 #> $aumcivinf.pred$formula
 #> NULL
@@ -10879,6 +10793,61 @@ get.interval.cols()
 #> list()
 #> 
 #> $aumcivinf.pred$by_route
+#> list()
+#> 
+#> 
+#> $thalf.eff.iv.last
+#> $thalf.eff.iv.last$FUN
+#> [1] "pk.calc.thalf.eff"
+#> 
+#> $thalf.eff.iv.last$FUN_sparse
+#> [1] NA
+#> 
+#> $thalf.eff.iv.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $thalf.eff.iv.last$unit_type
+#> [1] "time"
+#> 
+#> $thalf.eff.iv.last$pretty_name
+#> [1] "Effective half-life (for IV dosing, based on MRTlast)"
+#> 
+#> $thalf.eff.iv.last$desc
+#> [1] "Effective half-life, IV MRTlast"
+#> 
+#> $thalf.eff.iv.last$formalsmap
+#> $thalf.eff.iv.last$formalsmap$mrt
+#> [1] "mrt.iv.last"
+#> 
+#> 
+#> $thalf.eff.iv.last$formalsmap_sparse
+#> list()
+#> 
+#> $thalf.eff.iv.last$depends
+#> [1] "mrt.iv.last"
+#> 
+#> $thalf.eff.iv.last$datatype
+#> [1] "interval"
+#> 
+#> $thalf.eff.iv.last$pptestcd_cdisc
+#> [1] "EFFIVLHL"
+#> 
+#> $thalf.eff.iv.last$pptest_cdisc
+#> [1] "Effective HL (IV dosing, MRT last)"
+#> 
+#> $thalf.eff.iv.last$formula
+#> [1] "$t_{1/2,\\text{eff,iv,last}} = \\ln(2) \\cdot MRT_{\\text{iv,last}}$"
+#> 
+#> $thalf.eff.iv.last$formula_note
+#> NULL
+#> 
+#> $thalf.eff.iv.last$tier
+#> [1] "uncommon"
+#> 
+#> $thalf.eff.iv.last$selection
+#> list()
+#> 
+#> $thalf.eff.iv.last$by_route
 #> list()
 #> 
 #> 
@@ -11166,6 +11135,61 @@ get.interval.cols()
 #> list()
 #> 
 #> $aucivpext.inf.pred$by_route
+#> list()
+#> 
+#> 
+#> $kel.iv.last
+#> $kel.iv.last$FUN
+#> [1] "pk.calc.kel"
+#> 
+#> $kel.iv.last$FUN_sparse
+#> [1] NA
+#> 
+#> $kel.iv.last$values
+#> [1] FALSE  TRUE
+#> 
+#> $kel.iv.last$unit_type
+#> [1] "inverse_time"
+#> 
+#> $kel.iv.last$pretty_name
+#> [1] "Kel (for IV dosing, based on AUClast)"
+#> 
+#> $kel.iv.last$desc
+#> [1] "Elim rate, IV MRTlast"
+#> 
+#> $kel.iv.last$formalsmap
+#> $kel.iv.last$formalsmap$mrt
+#> [1] "mrt.iv.last"
+#> 
+#> 
+#> $kel.iv.last$formalsmap_sparse
+#> list()
+#> 
+#> $kel.iv.last$depends
+#> [1] "mrt.iv.last"
+#> 
+#> $kel.iv.last$datatype
+#> [1] "interval"
+#> 
+#> $kel.iv.last$pptestcd_cdisc
+#> [1] "KELIVLT"
+#> 
+#> $kel.iv.last$pptest_cdisc
+#> [1] "Kel (for IV dosing, based on AUClast)"
+#> 
+#> $kel.iv.last$formula
+#> [1] "$k_{el,\\text{iv,last}} = \\frac{1}{MRT_{\\text{iv,last}}}$"
+#> 
+#> $kel.iv.last$formula_note
+#> NULL
+#> 
+#> $kel.iv.last$tier
+#> [1] "uncommon"
+#> 
+#> $kel.iv.last$selection
+#> list()
+#> 
+#> $kel.iv.last$by_route
 #> list()
 #> 
 #> 
@@ -12396,7 +12420,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.iv.inf.obs$by_route
-#> list()
+#> $mrt.iv.inf.obs$by_route$iv_bolus
+#> $mrt.iv.inf.obs$by_route$iv_bolus$formalsmap
+#> $mrt.iv.inf.obs$by_route$iv_bolus$formalsmap$auc
+#> [1] "aucivinf.obs"
+#> 
+#> $mrt.iv.inf.obs$by_route$iv_bolus$formalsmap$aumc
+#> [1] "aumcivinf.obs"
+#> 
+#> 
+#> $mrt.iv.inf.obs$by_route$iv_bolus$depends
+#> [1] "aucivinf.obs"  "aumcivinf.obs"
+#> 
+#> 
 #> 
 #> $mrt.iv.inf.obs$historical_names
 #> [1] "mrt.iv.obs"
@@ -12457,7 +12493,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.iv.inf.pred$by_route
-#> list()
+#> $mrt.iv.inf.pred$by_route$iv_bolus
+#> $mrt.iv.inf.pred$by_route$iv_bolus$formalsmap
+#> $mrt.iv.inf.pred$by_route$iv_bolus$formalsmap$auc
+#> [1] "aucivinf.pred"
+#> 
+#> $mrt.iv.inf.pred$by_route$iv_bolus$formalsmap$aumc
+#> [1] "aumcivinf.pred"
+#> 
+#> 
+#> $mrt.iv.inf.pred$by_route$iv_bolus$depends
+#> [1] "aucivinf.pred"  "aumcivinf.pred"
+#> 
+#> 
 #> 
 #> $mrt.iv.inf.pred$historical_names
 #> [1] "mrt.iv.pred"
@@ -12771,7 +12819,22 @@ get.interval.cols()
 #> 
 #> 
 #> $mrt.ivmd.inf.obs$by_route
-#> list()
+#> $mrt.ivmd.inf.obs$by_route$iv_bolus
+#> $mrt.ivmd.inf.obs$by_route$iv_bolus$formalsmap
+#> $mrt.ivmd.inf.obs$by_route$iv_bolus$formalsmap$auctau
+#> [1] "aucivint.inf.obs"
+#> 
+#> $mrt.ivmd.inf.obs$by_route$iv_bolus$formalsmap$aumctau
+#> [1] "aumcivint.inf.obs"
+#> 
+#> $mrt.ivmd.inf.obs$by_route$iv_bolus$formalsmap$aucinf
+#> [1] "aucivinf.obs"
+#> 
+#> 
+#> $mrt.ivmd.inf.obs$by_route$iv_bolus$depends
+#> [1] "aucivint.inf.obs"  "aumcivint.inf.obs" "aucivinf.obs"     
+#> 
+#> 
 #> 
 #> $mrt.ivmd.inf.obs$historical_names
 #> [1] "mrt.ivmd.obs"
@@ -12837,7 +12900,22 @@ get.interval.cols()
 #> 
 #> 
 #> $mrt.ivmd.inf.pred$by_route
-#> list()
+#> $mrt.ivmd.inf.pred$by_route$iv_bolus
+#> $mrt.ivmd.inf.pred$by_route$iv_bolus$formalsmap
+#> $mrt.ivmd.inf.pred$by_route$iv_bolus$formalsmap$auctau
+#> [1] "aucivint.inf.pred"
+#> 
+#> $mrt.ivmd.inf.pred$by_route$iv_bolus$formalsmap$aumctau
+#> [1] "aumcivint.inf.pred"
+#> 
+#> $mrt.ivmd.inf.pred$by_route$iv_bolus$formalsmap$aucinf
+#> [1] "aucivinf.pred"
+#> 
+#> 
+#> $mrt.ivmd.inf.pred$by_route$iv_bolus$depends
+#> [1] "aucivint.inf.pred"  "aumcivint.inf.pred" "aucivinf.pred"     
+#> 
+#> 
 #> 
 #> $mrt.ivmd.inf.pred$historical_names
 #> [1] "mrt.ivmd.pred"
@@ -13131,10 +13209,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $vz.iv.inf.obs$pptestcd_cdisc
-#> [1] "VZVO"
+#> [1] "VZO"
 #> 
 #> $vz.iv.inf.obs$pptest_cdisc
-#> [1] "Vz (for IV dosing, AUCinf,obs)"
+#> [1] "Vz Obs"
 #> 
 #> $vz.iv.inf.obs$formula
 #> [1] "$V_{z,\\text{iv,obs}} = \\frac{CL_{\\text{iv,obs}}}{\\lambda_z}$"
@@ -13189,10 +13267,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $vz.iv.inf.pred$pptestcd_cdisc
-#> [1] "VZVP"
+#> [1] "VZP"
 #> 
 #> $vz.iv.inf.pred$pptest_cdisc
-#> [1] "Vz (for IV dosing, AUCinf,pred)"
+#> [1] "Vz Pred"
 #> 
 #> $vz.iv.inf.pred$formula
 #> [1] "$V_{z,\\text{iv,pred}} = \\frac{CL_{\\text{iv,pred}}}{\\lambda_z}$"
@@ -13528,7 +13606,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.iv.inf.obs$by_route
-#> list()
+#> $vss.iv.inf.obs$by_route$iv_bolus
+#> $vss.iv.inf.obs$by_route$iv_bolus$formalsmap
+#> $vss.iv.inf.obs$by_route$iv_bolus$formalsmap$cl
+#> [1] "cl.iv.inf.obs"
+#> 
+#> $vss.iv.inf.obs$by_route$iv_bolus$formalsmap$mrt
+#> [1] "mrt.iv.inf.obs"
+#> 
+#> 
+#> $vss.iv.inf.obs$by_route$iv_bolus$depends
+#> [1] "cl.iv.inf.obs"  "mrt.iv.inf.obs"
+#> 
+#> 
 #> 
 #> $vss.iv.inf.obs$historical_names
 #> [1] "vss.iv.obs"
@@ -13589,7 +13679,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.iv.inf.pred$by_route
-#> list()
+#> $vss.iv.inf.pred$by_route$iv_bolus
+#> $vss.iv.inf.pred$by_route$iv_bolus$formalsmap
+#> $vss.iv.inf.pred$by_route$iv_bolus$formalsmap$cl
+#> [1] "cl.iv.inf.pred"
+#> 
+#> $vss.iv.inf.pred$by_route$iv_bolus$formalsmap$mrt
+#> [1] "mrt.iv.inf.pred"
+#> 
+#> 
+#> $vss.iv.inf.pred$by_route$iv_bolus$depends
+#> [1] "cl.iv.inf.pred"  "mrt.iv.inf.pred"
+#> 
+#> 
 #> 
 #> $vss.iv.inf.pred$historical_names
 #> [1] "vss.iv.pred"
@@ -13772,7 +13874,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.ivmd.inf.obs$by_route
-#> list()
+#> $vss.ivmd.inf.obs$by_route$iv_bolus
+#> $vss.ivmd.inf.obs$by_route$iv_bolus$formalsmap
+#> $vss.ivmd.inf.obs$by_route$iv_bolus$formalsmap$cl
+#> [1] "cl.ivint.inf.obs"
+#> 
+#> $vss.ivmd.inf.obs$by_route$iv_bolus$formalsmap$mrt
+#> [1] "mrt.ivmd.inf.obs"
+#> 
+#> 
+#> $vss.ivmd.inf.obs$by_route$iv_bolus$depends
+#> [1] "cl.ivint.inf.obs" "mrt.ivmd.inf.obs"
+#> 
+#> 
 #> 
 #> $vss.ivmd.inf.obs$historical_names
 #> [1] "vss.ivmd.obs"
@@ -13833,7 +13947,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.ivmd.inf.pred$by_route
-#> list()
+#> $vss.ivmd.inf.pred$by_route$iv_bolus
+#> $vss.ivmd.inf.pred$by_route$iv_bolus$formalsmap
+#> $vss.ivmd.inf.pred$by_route$iv_bolus$formalsmap$cl
+#> [1] "cl.ivint.inf.pred"
+#> 
+#> $vss.ivmd.inf.pred$by_route$iv_bolus$formalsmap$mrt
+#> [1] "mrt.ivmd.inf.pred"
+#> 
+#> 
+#> $vss.ivmd.inf.pred$by_route$iv_bolus$depends
+#> [1] "cl.ivint.inf.pred" "mrt.ivmd.inf.pred"
+#> 
+#> 
 #> 
 #> $vss.ivmd.inf.pred$historical_names
 #> [1] "vss.ivmd.pred"
@@ -23027,7 +23153,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.iv.obs$by_route
-#> list()
+#> $mrt.iv.obs$by_route$iv_bolus
+#> $mrt.iv.obs$by_route$iv_bolus$formalsmap
+#> $mrt.iv.obs$by_route$iv_bolus$formalsmap$auc
+#> [1] "aucivinf.obs"
+#> 
+#> $mrt.iv.obs$by_route$iv_bolus$formalsmap$aumc
+#> [1] "aumcivinf.obs"
+#> 
+#> 
+#> $mrt.iv.obs$by_route$iv_bolus$depends
+#> [1] "aucivinf.obs"  "aumcivinf.obs"
+#> 
+#> 
 #> 
 #> $mrt.iv.obs$historical_of
 #> [1] "mrt.iv.inf.obs"
@@ -23088,7 +23226,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $mrt.iv.pred$by_route
-#> list()
+#> $mrt.iv.pred$by_route$iv_bolus
+#> $mrt.iv.pred$by_route$iv_bolus$formalsmap
+#> $mrt.iv.pred$by_route$iv_bolus$formalsmap$auc
+#> [1] "aucivinf.pred"
+#> 
+#> $mrt.iv.pred$by_route$iv_bolus$formalsmap$aumc
+#> [1] "aumcivinf.pred"
+#> 
+#> 
+#> $mrt.iv.pred$by_route$iv_bolus$depends
+#> [1] "aucivinf.pred"  "aumcivinf.pred"
+#> 
+#> 
 #> 
 #> $mrt.iv.pred$historical_of
 #> [1] "mrt.iv.inf.pred"
@@ -23154,7 +23304,22 @@ get.interval.cols()
 #> 
 #> 
 #> $mrt.ivmd.obs$by_route
-#> list()
+#> $mrt.ivmd.obs$by_route$iv_bolus
+#> $mrt.ivmd.obs$by_route$iv_bolus$formalsmap
+#> $mrt.ivmd.obs$by_route$iv_bolus$formalsmap$auctau
+#> [1] "aucivint.inf.obs"
+#> 
+#> $mrt.ivmd.obs$by_route$iv_bolus$formalsmap$aumctau
+#> [1] "aumcivint.inf.obs"
+#> 
+#> $mrt.ivmd.obs$by_route$iv_bolus$formalsmap$aucinf
+#> [1] "aucivinf.obs"
+#> 
+#> 
+#> $mrt.ivmd.obs$by_route$iv_bolus$depends
+#> [1] "aucivint.inf.obs"  "aumcivint.inf.obs" "aucivinf.obs"     
+#> 
+#> 
 #> 
 #> $mrt.ivmd.obs$historical_of
 #> [1] "mrt.ivmd.inf.obs"
@@ -23220,7 +23385,22 @@ get.interval.cols()
 #> 
 #> 
 #> $mrt.ivmd.pred$by_route
-#> list()
+#> $mrt.ivmd.pred$by_route$iv_bolus
+#> $mrt.ivmd.pred$by_route$iv_bolus$formalsmap
+#> $mrt.ivmd.pred$by_route$iv_bolus$formalsmap$auctau
+#> [1] "aucivint.inf.pred"
+#> 
+#> $mrt.ivmd.pred$by_route$iv_bolus$formalsmap$aumctau
+#> [1] "aumcivint.inf.pred"
+#> 
+#> $mrt.ivmd.pred$by_route$iv_bolus$formalsmap$aucinf
+#> [1] "aucivinf.pred"
+#> 
+#> 
+#> $mrt.ivmd.pred$by_route$iv_bolus$depends
+#> [1] "aucivint.inf.pred"  "aumcivint.inf.pred" "aucivinf.pred"     
+#> 
+#> 
 #> 
 #> $mrt.ivmd.pred$historical_of
 #> [1] "mrt.ivmd.inf.pred"
@@ -23907,7 +24087,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.iv.obs$by_route
-#> list()
+#> $vss.iv.obs$by_route$iv_bolus
+#> $vss.iv.obs$by_route$iv_bolus$formalsmap
+#> $vss.iv.obs$by_route$iv_bolus$formalsmap$cl
+#> [1] "cl.iv.inf.obs"
+#> 
+#> $vss.iv.obs$by_route$iv_bolus$formalsmap$mrt
+#> [1] "mrt.iv.inf.obs"
+#> 
+#> 
+#> $vss.iv.obs$by_route$iv_bolus$depends
+#> [1] "cl.iv.inf.obs"  "mrt.iv.inf.obs"
+#> 
+#> 
 #> 
 #> $vss.iv.obs$historical_of
 #> [1] "vss.iv.inf.obs"
@@ -23968,7 +24160,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.iv.pred$by_route
-#> list()
+#> $vss.iv.pred$by_route$iv_bolus
+#> $vss.iv.pred$by_route$iv_bolus$formalsmap
+#> $vss.iv.pred$by_route$iv_bolus$formalsmap$cl
+#> [1] "cl.iv.inf.pred"
+#> 
+#> $vss.iv.pred$by_route$iv_bolus$formalsmap$mrt
+#> [1] "mrt.iv.inf.pred"
+#> 
+#> 
+#> $vss.iv.pred$by_route$iv_bolus$depends
+#> [1] "cl.iv.inf.pred"  "mrt.iv.inf.pred"
+#> 
+#> 
 #> 
 #> $vss.iv.pred$historical_of
 #> [1] "vss.iv.inf.pred"
@@ -24029,7 +24233,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.ivmd.obs$by_route
-#> list()
+#> $vss.ivmd.obs$by_route$iv_bolus
+#> $vss.ivmd.obs$by_route$iv_bolus$formalsmap
+#> $vss.ivmd.obs$by_route$iv_bolus$formalsmap$cl
+#> [1] "cl.ivint.inf.obs"
+#> 
+#> $vss.ivmd.obs$by_route$iv_bolus$formalsmap$mrt
+#> [1] "mrt.ivmd.inf.obs"
+#> 
+#> 
+#> $vss.ivmd.obs$by_route$iv_bolus$depends
+#> [1] "cl.ivint.inf.obs" "mrt.ivmd.inf.obs"
+#> 
+#> 
 #> 
 #> $vss.ivmd.obs$historical_of
 #> [1] "vss.ivmd.inf.obs"
@@ -24090,7 +24306,19 @@ get.interval.cols()
 #> list()
 #> 
 #> $vss.ivmd.pred$by_route
-#> list()
+#> $vss.ivmd.pred$by_route$iv_bolus
+#> $vss.ivmd.pred$by_route$iv_bolus$formalsmap
+#> $vss.ivmd.pred$by_route$iv_bolus$formalsmap$cl
+#> [1] "cl.ivint.inf.pred"
+#> 
+#> $vss.ivmd.pred$by_route$iv_bolus$formalsmap$mrt
+#> [1] "mrt.ivmd.inf.pred"
+#> 
+#> 
+#> $vss.ivmd.pred$by_route$iv_bolus$depends
+#> [1] "cl.ivint.inf.pred" "mrt.ivmd.inf.pred"
+#> 
+#> 
 #> 
 #> $vss.ivmd.pred$historical_of
 #> [1] "vss.ivmd.inf.pred"
@@ -24402,10 +24630,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $vz.iv.obs$pptestcd_cdisc
-#> [1] "VZVO"
+#> [1] "VZO"
 #> 
 #> $vz.iv.obs$pptest_cdisc
-#> [1] "Vz (for IV dosing, AUCinf,obs)"
+#> [1] "Vz Obs"
 #> 
 #> $vz.iv.obs$formula
 #> [1] "$V_{z,\\text{iv,obs}} = \\frac{CL_{\\text{iv,obs}}}{\\lambda_z}$"
@@ -24460,10 +24688,10 @@ get.interval.cols()
 #> [1] "interval"
 #> 
 #> $vz.iv.pred$pptestcd_cdisc
-#> [1] "VZVP"
+#> [1] "VZP"
 #> 
 #> $vz.iv.pred$pptest_cdisc
-#> [1] "Vz (for IV dosing, AUCinf,pred)"
+#> [1] "Vz Pred"
 #> 
 #> $vz.iv.pred$formula
 #> [1] "$V_{z,\\text{iv,pred}} = \\frac{CL_{\\text{iv,pred}}}{\\lambda_z}$"

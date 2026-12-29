@@ -347,25 +347,25 @@ pknca_units_table() # only parameters that are unitless
 #> 146     <NA>                    mrt.all
 #> 147     <NA>                mrt.int.all
 #> 148     <NA>               mrt.int.last
-#> 149     <NA>                mrt.iv.last
-#> 150     <NA>              mrt.ivint.all
-#> 151     <NA>             mrt.ivint.last
-#> 152     <NA>                       tlag
-#> 153     <NA>                     ertlst
-#> 154     <NA>                     ertmax
-#> 155     <NA>                 time.above
-#> 156     <NA>                  half.life
-#> 157     <NA>        lambda.z.time.first
-#> 158     <NA>         lambda.z.time.last
-#> 159     <NA>             thalf.eff.last
-#> 160     <NA>          thalf.eff.int.all
-#> 161     <NA>         thalf.eff.int.last
-#> 162     <NA>              thalf.eff.all
-#> 163     <NA>          thalf.eff.iv.last
-#> 164     <NA>        thalf.eff.ivint.all
-#> 165     <NA>       thalf.eff.ivint.last
-#> 166     <NA>            mrt.sparse.last
-#> 167     <NA>                 mrt.iv.all
+#> 149     <NA>              mrt.ivint.all
+#> 150     <NA>             mrt.ivint.last
+#> 151     <NA>                       tlag
+#> 152     <NA>                     ertlst
+#> 153     <NA>                     ertmax
+#> 154     <NA>                 time.above
+#> 155     <NA>                  half.life
+#> 156     <NA>        lambda.z.time.first
+#> 157     <NA>         lambda.z.time.last
+#> 158     <NA>             thalf.eff.last
+#> 159     <NA>          thalf.eff.int.all
+#> 160     <NA>         thalf.eff.int.last
+#> 161     <NA>              thalf.eff.all
+#> 162     <NA>        thalf.eff.ivint.all
+#> 163     <NA>       thalf.eff.ivint.last
+#> 164     <NA>            mrt.sparse.last
+#> 165     <NA>                mrt.iv.last
+#> 166     <NA>                 mrt.iv.all
+#> 167     <NA>          thalf.eff.iv.last
 #> 168     <NA>           thalf.eff.iv.all
 #> 169     <NA>                mrt.inf.obs
 #> 170     <NA>               mrt.inf.pred
@@ -402,12 +402,12 @@ pknca_units_table() # only parameters that are unitless
 #> 201     <NA>                 time_above
 #> 202     <NA>                   lambda.z
 #> 203     <NA>                   kel.last
-#> 204     <NA>                kel.iv.last
-#> 205     <NA>                    kel.all
-#> 206     <NA>                kel.int.all
-#> 207     <NA>               kel.int.last
-#> 208     <NA>              kel.ivint.all
-#> 209     <NA>             kel.ivint.last
+#> 204     <NA>                    kel.all
+#> 205     <NA>                kel.int.all
+#> 206     <NA>               kel.int.last
+#> 207     <NA>              kel.ivint.all
+#> 208     <NA>             kel.ivint.last
+#> 209     <NA>                kel.iv.last
 #> 210     <NA>                 kel.iv.all
 #> 211     <NA>            kel.sparse.last
 #> 212     <NA>                kel.inf.obs
@@ -454,21 +454,21 @@ pknca_units_table() # only parameters that are unitless
 #> 253     <NA>                 ctrough.dn
 #> 254     <NA>                     cav.dn
 #> 255     <NA>                   vss.last
-#> 256     <NA>                vss.iv.last
-#> 257     <NA>                    vss.all
-#> 258     <NA>                vss.int.all
-#> 259     <NA>               vss.int.last
-#> 260     <NA>              vss.ivint.all
-#> 261     <NA>             vss.ivint.last
-#> 262     <NA>                     vz.all
-#> 263     <NA>                 vz.int.all
-#> 264     <NA>                vz.int.last
-#> 265     <NA>                  vz.iv.all
-#> 266     <NA>                 vz.iv.last
-#> 267     <NA>               vz.ivint.all
-#> 268     <NA>              vz.ivint.last
-#> 269     <NA>                    vz.last
-#> 270     <NA>             vz.sparse.last
+#> 256     <NA>                    vss.all
+#> 257     <NA>                vss.int.all
+#> 258     <NA>               vss.int.last
+#> 259     <NA>              vss.ivint.all
+#> 260     <NA>             vss.ivint.last
+#> 261     <NA>                     vz.all
+#> 262     <NA>                 vz.int.all
+#> 263     <NA>                vz.int.last
+#> 264     <NA>                  vz.iv.all
+#> 265     <NA>                 vz.iv.last
+#> 266     <NA>               vz.ivint.all
+#> 267     <NA>              vz.ivint.last
+#> 268     <NA>                    vz.last
+#> 269     <NA>             vz.sparse.last
+#> 270     <NA>                vss.iv.last
 #> 271     <NA>                 vss.iv.all
 #> 272     <NA>            vss.sparse.last
 #> 273     <NA>                 vz.inf.obs
@@ -756,25 +756,25 @@ pknca_units_table(
 #> 146                   hr                    mrt.all                   hr
 #> 147                   hr                mrt.int.all                   hr
 #> 148                   hr               mrt.int.last                   hr
-#> 149                   hr                mrt.iv.last                   hr
-#> 150                   hr              mrt.ivint.all                   hr
-#> 151                   hr             mrt.ivint.last                   hr
-#> 152                   hr                       tlag                   hr
-#> 153                   hr                     ertlst                   hr
-#> 154                   hr                     ertmax                   hr
-#> 155                   hr                 time.above                   hr
-#> 156                   hr                  half.life                   hr
-#> 157                   hr        lambda.z.time.first                   hr
-#> 158                   hr         lambda.z.time.last                   hr
-#> 159                   hr             thalf.eff.last                   hr
-#> 160                   hr          thalf.eff.int.all                   hr
-#> 161                   hr         thalf.eff.int.last                   hr
-#> 162                   hr              thalf.eff.all                   hr
-#> 163                   hr          thalf.eff.iv.last                   hr
-#> 164                   hr        thalf.eff.ivint.all                   hr
-#> 165                   hr       thalf.eff.ivint.last                   hr
-#> 166                   hr            mrt.sparse.last                   hr
-#> 167                   hr                 mrt.iv.all                   hr
+#> 149                   hr              mrt.ivint.all                   hr
+#> 150                   hr             mrt.ivint.last                   hr
+#> 151                   hr                       tlag                   hr
+#> 152                   hr                     ertlst                   hr
+#> 153                   hr                     ertmax                   hr
+#> 154                   hr                 time.above                   hr
+#> 155                   hr                  half.life                   hr
+#> 156                   hr        lambda.z.time.first                   hr
+#> 157                   hr         lambda.z.time.last                   hr
+#> 158                   hr             thalf.eff.last                   hr
+#> 159                   hr          thalf.eff.int.all                   hr
+#> 160                   hr         thalf.eff.int.last                   hr
+#> 161                   hr              thalf.eff.all                   hr
+#> 162                   hr        thalf.eff.ivint.all                   hr
+#> 163                   hr       thalf.eff.ivint.last                   hr
+#> 164                   hr            mrt.sparse.last                   hr
+#> 165                   hr                mrt.iv.last                   hr
+#> 166                   hr                 mrt.iv.all                   hr
+#> 167                   hr          thalf.eff.iv.last                   hr
 #> 168                   hr           thalf.eff.iv.all                   hr
 #> 169                   hr                mrt.inf.obs                   hr
 #> 170                   hr               mrt.inf.pred                   hr
@@ -811,12 +811,12 @@ pknca_units_table(
 #> 201                   hr                 time_above                   hr
 #> 202                 1/hr                   lambda.z                 1/hr
 #> 203                 1/hr                   kel.last                 1/hr
-#> 204                 1/hr                kel.iv.last                 1/hr
-#> 205                 1/hr                    kel.all                 1/hr
-#> 206                 1/hr                kel.int.all                 1/hr
-#> 207                 1/hr               kel.int.last                 1/hr
-#> 208                 1/hr              kel.ivint.all                 1/hr
-#> 209                 1/hr             kel.ivint.last                 1/hr
+#> 204                 1/hr                    kel.all                 1/hr
+#> 205                 1/hr                kel.int.all                 1/hr
+#> 206                 1/hr               kel.int.last                 1/hr
+#> 207                 1/hr              kel.ivint.all                 1/hr
+#> 208                 1/hr             kel.ivint.last                 1/hr
+#> 209                 1/hr                kel.iv.last                 1/hr
 #> 210                 1/hr                 kel.iv.all                 1/hr
 #> 211                 1/hr            kel.sparse.last                 1/hr
 #> 212                 1/hr                kel.inf.obs                 1/hr
@@ -863,21 +863,21 @@ pknca_units_table(
 #> 253      (ng/mL)/(mg/kg)                 ctrough.dn      (ng/mL)/(mg/kg)
 #> 254      (ng/mL)/(mg/kg)                     cav.dn      (ng/mL)/(mg/kg)
 #> 255      (mg/kg)/(ng/mL)                   vss.last                mL/kg
-#> 256      (mg/kg)/(ng/mL)                vss.iv.last                mL/kg
-#> 257      (mg/kg)/(ng/mL)                    vss.all                mL/kg
-#> 258      (mg/kg)/(ng/mL)                vss.int.all                mL/kg
-#> 259      (mg/kg)/(ng/mL)               vss.int.last                mL/kg
-#> 260      (mg/kg)/(ng/mL)              vss.ivint.all                mL/kg
-#> 261      (mg/kg)/(ng/mL)             vss.ivint.last                mL/kg
-#> 262      (mg/kg)/(ng/mL)                     vz.all                mL/kg
-#> 263      (mg/kg)/(ng/mL)                 vz.int.all                mL/kg
-#> 264      (mg/kg)/(ng/mL)                vz.int.last                mL/kg
-#> 265      (mg/kg)/(ng/mL)                  vz.iv.all                mL/kg
-#> 266      (mg/kg)/(ng/mL)                 vz.iv.last                mL/kg
-#> 267      (mg/kg)/(ng/mL)               vz.ivint.all                mL/kg
-#> 268      (mg/kg)/(ng/mL)              vz.ivint.last                mL/kg
-#> 269      (mg/kg)/(ng/mL)                    vz.last                mL/kg
-#> 270      (mg/kg)/(ng/mL)             vz.sparse.last                mL/kg
+#> 256      (mg/kg)/(ng/mL)                    vss.all                mL/kg
+#> 257      (mg/kg)/(ng/mL)                vss.int.all                mL/kg
+#> 258      (mg/kg)/(ng/mL)               vss.int.last                mL/kg
+#> 259      (mg/kg)/(ng/mL)              vss.ivint.all                mL/kg
+#> 260      (mg/kg)/(ng/mL)             vss.ivint.last                mL/kg
+#> 261      (mg/kg)/(ng/mL)                     vz.all                mL/kg
+#> 262      (mg/kg)/(ng/mL)                 vz.int.all                mL/kg
+#> 263      (mg/kg)/(ng/mL)                vz.int.last                mL/kg
+#> 264      (mg/kg)/(ng/mL)                  vz.iv.all                mL/kg
+#> 265      (mg/kg)/(ng/mL)                 vz.iv.last                mL/kg
+#> 266      (mg/kg)/(ng/mL)               vz.ivint.all                mL/kg
+#> 267      (mg/kg)/(ng/mL)              vz.ivint.last                mL/kg
+#> 268      (mg/kg)/(ng/mL)                    vz.last                mL/kg
+#> 269      (mg/kg)/(ng/mL)             vz.sparse.last                mL/kg
+#> 270      (mg/kg)/(ng/mL)                vss.iv.last                mL/kg
 #> 271      (mg/kg)/(ng/mL)                 vss.iv.all                mL/kg
 #> 272      (mg/kg)/(ng/mL)            vss.sparse.last                mL/kg
 #> 273      (mg/kg)/(ng/mL)                 vz.inf.obs                mL/kg
@@ -1578,25 +1578,25 @@ pknca_units_table(
 #> 146                   hr                    mrt.all                   hr
 #> 147                   hr                mrt.int.all                   hr
 #> 148                   hr               mrt.int.last                   hr
-#> 149                   hr                mrt.iv.last                   hr
-#> 150                   hr              mrt.ivint.all                   hr
-#> 151                   hr             mrt.ivint.last                   hr
-#> 152                   hr                       tlag                   hr
-#> 153                   hr                     ertlst                   hr
-#> 154                   hr                     ertmax                   hr
-#> 155                   hr                 time.above                   hr
-#> 156                   hr                  half.life                   hr
-#> 157                   hr        lambda.z.time.first                   hr
-#> 158                   hr         lambda.z.time.last                   hr
-#> 159                   hr             thalf.eff.last                   hr
-#> 160                   hr          thalf.eff.int.all                   hr
-#> 161                   hr         thalf.eff.int.last                   hr
-#> 162                   hr              thalf.eff.all                   hr
-#> 163                   hr          thalf.eff.iv.last                   hr
-#> 164                   hr        thalf.eff.ivint.all                   hr
-#> 165                   hr       thalf.eff.ivint.last                   hr
-#> 166                   hr            mrt.sparse.last                   hr
-#> 167                   hr                 mrt.iv.all                   hr
+#> 149                   hr              mrt.ivint.all                   hr
+#> 150                   hr             mrt.ivint.last                   hr
+#> 151                   hr                       tlag                   hr
+#> 152                   hr                     ertlst                   hr
+#> 153                   hr                     ertmax                   hr
+#> 154                   hr                 time.above                   hr
+#> 155                   hr                  half.life                   hr
+#> 156                   hr        lambda.z.time.first                   hr
+#> 157                   hr         lambda.z.time.last                   hr
+#> 158                   hr             thalf.eff.last                   hr
+#> 159                   hr          thalf.eff.int.all                   hr
+#> 160                   hr         thalf.eff.int.last                   hr
+#> 161                   hr              thalf.eff.all                   hr
+#> 162                   hr        thalf.eff.ivint.all                   hr
+#> 163                   hr       thalf.eff.ivint.last                   hr
+#> 164                   hr            mrt.sparse.last                   hr
+#> 165                   hr                mrt.iv.last                   hr
+#> 166                   hr                 mrt.iv.all                   hr
+#> 167                   hr          thalf.eff.iv.last                   hr
 #> 168                   hr           thalf.eff.iv.all                   hr
 #> 169                   hr                mrt.inf.obs                   hr
 #> 170                   hr               mrt.inf.pred                   hr
@@ -1633,12 +1633,12 @@ pknca_units_table(
 #> 201                   hr                 time_above                   hr
 #> 202                 1/hr                   lambda.z                 1/hr
 #> 203                 1/hr                   kel.last                 1/hr
-#> 204                 1/hr                kel.iv.last                 1/hr
-#> 205                 1/hr                    kel.all                 1/hr
-#> 206                 1/hr                kel.int.all                 1/hr
-#> 207                 1/hr               kel.int.last                 1/hr
-#> 208                 1/hr              kel.ivint.all                 1/hr
-#> 209                 1/hr             kel.ivint.last                 1/hr
+#> 204                 1/hr                    kel.all                 1/hr
+#> 205                 1/hr                kel.int.all                 1/hr
+#> 206                 1/hr               kel.int.last                 1/hr
+#> 207                 1/hr              kel.ivint.all                 1/hr
+#> 208                 1/hr             kel.ivint.last                 1/hr
+#> 209                 1/hr                kel.iv.last                 1/hr
 #> 210                 1/hr                 kel.iv.all                 1/hr
 #> 211                 1/hr            kel.sparse.last                 1/hr
 #> 212                 1/hr                kel.inf.obs                 1/hr
@@ -1685,21 +1685,21 @@ pknca_units_table(
 #> 253      (ng/mL)/(mg/kg)                 ctrough.dn      (ng/mL)/(mg/kg)
 #> 254      (ng/mL)/(mg/kg)                     cav.dn      (ng/mL)/(mg/kg)
 #> 255      (mg/kg)/(ng/mL)                   vss.last                mL/kg
-#> 256      (mg/kg)/(ng/mL)                vss.iv.last                mL/kg
-#> 257      (mg/kg)/(ng/mL)                    vss.all                mL/kg
-#> 258      (mg/kg)/(ng/mL)                vss.int.all                mL/kg
-#> 259      (mg/kg)/(ng/mL)               vss.int.last                mL/kg
-#> 260      (mg/kg)/(ng/mL)              vss.ivint.all                mL/kg
-#> 261      (mg/kg)/(ng/mL)             vss.ivint.last                mL/kg
-#> 262      (mg/kg)/(ng/mL)                     vz.all                mL/kg
-#> 263      (mg/kg)/(ng/mL)                 vz.int.all                mL/kg
-#> 264      (mg/kg)/(ng/mL)                vz.int.last                mL/kg
-#> 265      (mg/kg)/(ng/mL)                  vz.iv.all                mL/kg
-#> 266      (mg/kg)/(ng/mL)                 vz.iv.last                mL/kg
-#> 267      (mg/kg)/(ng/mL)               vz.ivint.all                mL/kg
-#> 268      (mg/kg)/(ng/mL)              vz.ivint.last                mL/kg
-#> 269      (mg/kg)/(ng/mL)                    vz.last                mL/kg
-#> 270      (mg/kg)/(ng/mL)             vz.sparse.last                mL/kg
+#> 256      (mg/kg)/(ng/mL)                    vss.all                mL/kg
+#> 257      (mg/kg)/(ng/mL)                vss.int.all                mL/kg
+#> 258      (mg/kg)/(ng/mL)               vss.int.last                mL/kg
+#> 259      (mg/kg)/(ng/mL)              vss.ivint.all                mL/kg
+#> 260      (mg/kg)/(ng/mL)             vss.ivint.last                mL/kg
+#> 261      (mg/kg)/(ng/mL)                     vz.all                mL/kg
+#> 262      (mg/kg)/(ng/mL)                 vz.int.all                mL/kg
+#> 263      (mg/kg)/(ng/mL)                vz.int.last                mL/kg
+#> 264      (mg/kg)/(ng/mL)                  vz.iv.all                mL/kg
+#> 265      (mg/kg)/(ng/mL)                 vz.iv.last                mL/kg
+#> 266      (mg/kg)/(ng/mL)               vz.ivint.all                mL/kg
+#> 267      (mg/kg)/(ng/mL)              vz.ivint.last                mL/kg
+#> 268      (mg/kg)/(ng/mL)                    vz.last                mL/kg
+#> 269      (mg/kg)/(ng/mL)             vz.sparse.last                mL/kg
+#> 270      (mg/kg)/(ng/mL)                vss.iv.last                mL/kg
 #> 271      (mg/kg)/(ng/mL)                 vss.iv.all                mL/kg
 #> 272      (mg/kg)/(ng/mL)            vss.sparse.last                mL/kg
 #> 273      (mg/kg)/(ng/mL)                 vz.inf.obs                mL/kg
@@ -2402,25 +2402,25 @@ pknca_units_table(
 #> 146                  hr                    mrt.all                  hr
 #> 147                  hr                mrt.int.all                  hr
 #> 148                  hr               mrt.int.last                  hr
-#> 149                  hr                mrt.iv.last                  hr
-#> 150                  hr              mrt.ivint.all                  hr
-#> 151                  hr             mrt.ivint.last                  hr
-#> 152                  hr                       tlag                  hr
-#> 153                  hr                     ertlst                  hr
-#> 154                  hr                     ertmax                  hr
-#> 155                  hr                 time.above                  hr
-#> 156                  hr                  half.life                  hr
-#> 157                  hr        lambda.z.time.first                  hr
-#> 158                  hr         lambda.z.time.last                  hr
-#> 159                  hr             thalf.eff.last                  hr
-#> 160                  hr          thalf.eff.int.all                  hr
-#> 161                  hr         thalf.eff.int.last                  hr
-#> 162                  hr              thalf.eff.all                  hr
-#> 163                  hr          thalf.eff.iv.last                  hr
-#> 164                  hr        thalf.eff.ivint.all                  hr
-#> 165                  hr       thalf.eff.ivint.last                  hr
-#> 166                  hr            mrt.sparse.last                  hr
-#> 167                  hr                 mrt.iv.all                  hr
+#> 149                  hr              mrt.ivint.all                  hr
+#> 150                  hr             mrt.ivint.last                  hr
+#> 151                  hr                       tlag                  hr
+#> 152                  hr                     ertlst                  hr
+#> 153                  hr                     ertmax                  hr
+#> 154                  hr                 time.above                  hr
+#> 155                  hr                  half.life                  hr
+#> 156                  hr        lambda.z.time.first                  hr
+#> 157                  hr         lambda.z.time.last                  hr
+#> 158                  hr             thalf.eff.last                  hr
+#> 159                  hr          thalf.eff.int.all                  hr
+#> 160                  hr         thalf.eff.int.last                  hr
+#> 161                  hr              thalf.eff.all                  hr
+#> 162                  hr        thalf.eff.ivint.all                  hr
+#> 163                  hr       thalf.eff.ivint.last                  hr
+#> 164                  hr            mrt.sparse.last                  hr
+#> 165                  hr                mrt.iv.last                  hr
+#> 166                  hr                 mrt.iv.all                  hr
+#> 167                  hr          thalf.eff.iv.last                  hr
 #> 168                  hr           thalf.eff.iv.all                  hr
 #> 169                  hr                mrt.inf.obs                  hr
 #> 170                  hr               mrt.inf.pred                  hr
@@ -2457,12 +2457,12 @@ pknca_units_table(
 #> 201                  hr                 time_above                  hr
 #> 202                1/hr                   lambda.z                1/hr
 #> 203                1/hr                   kel.last                1/hr
-#> 204                1/hr                kel.iv.last                1/hr
-#> 205                1/hr                    kel.all                1/hr
-#> 206                1/hr                kel.int.all                1/hr
-#> 207                1/hr               kel.int.last                1/hr
-#> 208                1/hr              kel.ivint.all                1/hr
-#> 209                1/hr             kel.ivint.last                1/hr
+#> 204                1/hr                    kel.all                1/hr
+#> 205                1/hr                kel.int.all                1/hr
+#> 206                1/hr               kel.int.last                1/hr
+#> 207                1/hr              kel.ivint.all                1/hr
+#> 208                1/hr             kel.ivint.last                1/hr
+#> 209                1/hr                kel.iv.last                1/hr
 #> 210                1/hr                 kel.iv.all                1/hr
 #> 211                1/hr            kel.sparse.last                1/hr
 #> 212                1/hr                kel.inf.obs                1/hr
@@ -2509,21 +2509,21 @@ pknca_units_table(
 #> 253      (mg/L)/(mg/kg)                 ctrough.dn      (mg/L)/(mg/kg)
 #> 254      (mg/L)/(mg/kg)                     cav.dn      (mg/L)/(mg/kg)
 #> 255      (mg/kg)/(mg/L)                   vss.last               mL/kg
-#> 256      (mg/kg)/(mg/L)                vss.iv.last               mL/kg
-#> 257      (mg/kg)/(mg/L)                    vss.all               mL/kg
-#> 258      (mg/kg)/(mg/L)                vss.int.all               mL/kg
-#> 259      (mg/kg)/(mg/L)               vss.int.last               mL/kg
-#> 260      (mg/kg)/(mg/L)              vss.ivint.all               mL/kg
-#> 261      (mg/kg)/(mg/L)             vss.ivint.last               mL/kg
-#> 262      (mg/kg)/(mg/L)                     vz.all               mL/kg
-#> 263      (mg/kg)/(mg/L)                 vz.int.all               mL/kg
-#> 264      (mg/kg)/(mg/L)                vz.int.last               mL/kg
-#> 265      (mg/kg)/(mg/L)                  vz.iv.all               mL/kg
-#> 266      (mg/kg)/(mg/L)                 vz.iv.last               mL/kg
-#> 267      (mg/kg)/(mg/L)               vz.ivint.all               mL/kg
-#> 268      (mg/kg)/(mg/L)              vz.ivint.last               mL/kg
-#> 269      (mg/kg)/(mg/L)                    vz.last               mL/kg
-#> 270      (mg/kg)/(mg/L)             vz.sparse.last               mL/kg
+#> 256      (mg/kg)/(mg/L)                    vss.all               mL/kg
+#> 257      (mg/kg)/(mg/L)                vss.int.all               mL/kg
+#> 258      (mg/kg)/(mg/L)               vss.int.last               mL/kg
+#> 259      (mg/kg)/(mg/L)              vss.ivint.all               mL/kg
+#> 260      (mg/kg)/(mg/L)             vss.ivint.last               mL/kg
+#> 261      (mg/kg)/(mg/L)                     vz.all               mL/kg
+#> 262      (mg/kg)/(mg/L)                 vz.int.all               mL/kg
+#> 263      (mg/kg)/(mg/L)                vz.int.last               mL/kg
+#> 264      (mg/kg)/(mg/L)                  vz.iv.all               mL/kg
+#> 265      (mg/kg)/(mg/L)                 vz.iv.last               mL/kg
+#> 266      (mg/kg)/(mg/L)               vz.ivint.all               mL/kg
+#> 267      (mg/kg)/(mg/L)              vz.ivint.last               mL/kg
+#> 268      (mg/kg)/(mg/L)                    vz.last               mL/kg
+#> 269      (mg/kg)/(mg/L)             vz.sparse.last               mL/kg
+#> 270      (mg/kg)/(mg/L)                vss.iv.last               mL/kg
 #> 271      (mg/kg)/(mg/L)                 vss.iv.all               mL/kg
 #> 272      (mg/kg)/(mg/L)            vss.sparse.last               mL/kg
 #> 273      (mg/kg)/(mg/L)                 vz.inf.obs               mL/kg
@@ -3221,25 +3221,25 @@ pknca_units_table(
 #> 146                   hr                    mrt.all                   day
 #> 147                   hr                mrt.int.all                   day
 #> 148                   hr               mrt.int.last                   day
-#> 149                   hr                mrt.iv.last                   day
-#> 150                   hr              mrt.ivint.all                   day
-#> 151                   hr             mrt.ivint.last                   day
-#> 152                   hr                       tlag                   day
-#> 153                   hr                     ertlst                   day
-#> 154                   hr                     ertmax                   day
-#> 155                   hr                 time.above                   day
-#> 156                   hr                  half.life                   day
-#> 157                   hr        lambda.z.time.first                   day
-#> 158                   hr         lambda.z.time.last                   day
-#> 159                   hr             thalf.eff.last                   day
-#> 160                   hr          thalf.eff.int.all                   day
-#> 161                   hr         thalf.eff.int.last                   day
-#> 162                   hr              thalf.eff.all                   day
-#> 163                   hr          thalf.eff.iv.last                   day
-#> 164                   hr        thalf.eff.ivint.all                   day
-#> 165                   hr       thalf.eff.ivint.last                   day
-#> 166                   hr            mrt.sparse.last                   day
-#> 167                   hr                 mrt.iv.all                   day
+#> 149                   hr              mrt.ivint.all                   day
+#> 150                   hr             mrt.ivint.last                   day
+#> 151                   hr                       tlag                   day
+#> 152                   hr                     ertlst                   day
+#> 153                   hr                     ertmax                   day
+#> 154                   hr                 time.above                   day
+#> 155                   hr                  half.life                   day
+#> 156                   hr        lambda.z.time.first                   day
+#> 157                   hr         lambda.z.time.last                   day
+#> 158                   hr             thalf.eff.last                   day
+#> 159                   hr          thalf.eff.int.all                   day
+#> 160                   hr         thalf.eff.int.last                   day
+#> 161                   hr              thalf.eff.all                   day
+#> 162                   hr        thalf.eff.ivint.all                   day
+#> 163                   hr       thalf.eff.ivint.last                   day
+#> 164                   hr            mrt.sparse.last                   day
+#> 165                   hr                mrt.iv.last                   day
+#> 166                   hr                 mrt.iv.all                   day
+#> 167                   hr          thalf.eff.iv.last                   day
 #> 168                   hr           thalf.eff.iv.all                   day
 #> 169                   hr                mrt.inf.obs                   day
 #> 170                   hr               mrt.inf.pred                   day
@@ -3276,12 +3276,12 @@ pknca_units_table(
 #> 201                   hr                 time_above                   day
 #> 202                 1/hr                   lambda.z                 1/day
 #> 203                 1/hr                   kel.last                 1/day
-#> 204                 1/hr                kel.iv.last                 1/day
-#> 205                 1/hr                    kel.all                 1/day
-#> 206                 1/hr                kel.int.all                 1/day
-#> 207                 1/hr               kel.int.last                 1/day
-#> 208                 1/hr              kel.ivint.all                 1/day
-#> 209                 1/hr             kel.ivint.last                 1/day
+#> 204                 1/hr                    kel.all                 1/day
+#> 205                 1/hr                kel.int.all                 1/day
+#> 206                 1/hr               kel.int.last                 1/day
+#> 207                 1/hr              kel.ivint.all                 1/day
+#> 208                 1/hr             kel.ivint.last                 1/day
+#> 209                 1/hr                kel.iv.last                 1/day
 #> 210                 1/hr                 kel.iv.all                 1/day
 #> 211                 1/hr            kel.sparse.last                 1/day
 #> 212                 1/hr                kel.inf.obs                 1/day
@@ -3328,21 +3328,21 @@ pknca_units_table(
 #> 253      (ng/mL)/(mg/kg)                 ctrough.dn       (ng/mL)/(mg/kg)
 #> 254      (ng/mL)/(mg/kg)                     cav.dn       (ng/mL)/(mg/kg)
 #> 255      (mg/kg)/(ng/mL)                   vss.last                 mL/kg
-#> 256      (mg/kg)/(ng/mL)                vss.iv.last                 mL/kg
-#> 257      (mg/kg)/(ng/mL)                    vss.all                 mL/kg
-#> 258      (mg/kg)/(ng/mL)                vss.int.all                 mL/kg
-#> 259      (mg/kg)/(ng/mL)               vss.int.last                 mL/kg
-#> 260      (mg/kg)/(ng/mL)              vss.ivint.all                 mL/kg
-#> 261      (mg/kg)/(ng/mL)             vss.ivint.last                 mL/kg
-#> 262      (mg/kg)/(ng/mL)                     vz.all                 mL/kg
-#> 263      (mg/kg)/(ng/mL)                 vz.int.all                 mL/kg
-#> 264      (mg/kg)/(ng/mL)                vz.int.last                 mL/kg
-#> 265      (mg/kg)/(ng/mL)                  vz.iv.all                 mL/kg
-#> 266      (mg/kg)/(ng/mL)                 vz.iv.last                 mL/kg
-#> 267      (mg/kg)/(ng/mL)               vz.ivint.all                 mL/kg
-#> 268      (mg/kg)/(ng/mL)              vz.ivint.last                 mL/kg
-#> 269      (mg/kg)/(ng/mL)                    vz.last                 mL/kg
-#> 270      (mg/kg)/(ng/mL)             vz.sparse.last                 mL/kg
+#> 256      (mg/kg)/(ng/mL)                    vss.all                 mL/kg
+#> 257      (mg/kg)/(ng/mL)                vss.int.all                 mL/kg
+#> 258      (mg/kg)/(ng/mL)               vss.int.last                 mL/kg
+#> 259      (mg/kg)/(ng/mL)              vss.ivint.all                 mL/kg
+#> 260      (mg/kg)/(ng/mL)             vss.ivint.last                 mL/kg
+#> 261      (mg/kg)/(ng/mL)                     vz.all                 mL/kg
+#> 262      (mg/kg)/(ng/mL)                 vz.int.all                 mL/kg
+#> 263      (mg/kg)/(ng/mL)                vz.int.last                 mL/kg
+#> 264      (mg/kg)/(ng/mL)                  vz.iv.all                 mL/kg
+#> 265      (mg/kg)/(ng/mL)                 vz.iv.last                 mL/kg
+#> 266      (mg/kg)/(ng/mL)               vz.ivint.all                 mL/kg
+#> 267      (mg/kg)/(ng/mL)              vz.ivint.last                 mL/kg
+#> 268      (mg/kg)/(ng/mL)                    vz.last                 mL/kg
+#> 269      (mg/kg)/(ng/mL)             vz.sparse.last                 mL/kg
+#> 270      (mg/kg)/(ng/mL)                vss.iv.last                 mL/kg
 #> 271      (mg/kg)/(ng/mL)                 vss.iv.all                 mL/kg
 #> 272      (mg/kg)/(ng/mL)            vss.sparse.last                 mL/kg
 #> 273      (mg/kg)/(ng/mL)                 vz.inf.obs                 mL/kg
