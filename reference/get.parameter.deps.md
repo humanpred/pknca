@@ -40,6 +40,14 @@ leaves are the data the calculation reads (`"conc"`, `"time"`, `"dose"`,
 the calculation functions, such as `"options"`, `"check"`, and
 `"manually.selected.points"`.
 
+For a parameter registered with route-specific inputs (the `by_route`
+argument of
+[`add.interval.col()`](https://humanpred.github.io/pknca/reference/add.interval.col.md)),
+both directions take the union over every route: with
+`recursive = FALSE`, a parameter that depends on `x` for any route is
+included, and with `recursive = TRUE`, every input used on any route is
+included.
+
 Both directions follow `depends`, which links parameters calculated in
 the same interval. A secondary parameter that reads `x` from another
 interval through

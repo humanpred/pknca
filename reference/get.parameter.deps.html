@@ -103,6 +103,11 @@ The leaves are the data the calculation reads (<code>"conc"</code>, <code>"time"
 <code>"dose"</code>, <code>"time.dose"</code>, <code>"duration.dose"</code>, and so on) and the other
 arguments of the calculation functions, such as <code>"options"</code>, <code>"check"</code>,
 and <code>"manually.selected.points"</code>.</p>
+<p>For a parameter registered with route-specific inputs (the <code>by_route</code>
+argument of <code><a href="add.interval.col.html">add.interval.col()</a></code>), both directions take the union over
+every route:  with <code>recursive = FALSE</code>, a parameter that depends on <code>x</code>
+for any route is included, and with <code>recursive = TRUE</code>, every input used
+on any route is included.</p>
 <p>Both directions follow <code>depends</code>, which links parameters calculated in
 the same interval.  A secondary parameter that reads <code>x</code> from another
 interval through <code><a href="pknca_ref.html">pknca_ref()</a></code> (such as <code>clr.inf.obs</code> reading the plasma

@@ -90,7 +90,7 @@ listed in the order they first appear.
 Just writing a function doesn’t connect it to the rest of PKNCA. You
 have to tell PKNCA that the function exists and a few more details about
 it. To do this, you need to use the `add.interval.col` function. The
-function takes 19 arguments (4 required, 15 with defaults; see
+function takes 20 arguments (4 required, 16 with defaults; see
 [`help("add.interval.col")`](https://humanpred.github.io/pknca/reference/add.interval.col.md)
 for full details):
 
@@ -169,6 +169,17 @@ for full details):
   When `NULL`, any earlier names already registered for the parameter
   are kept; see
   [`pknca_parameter_renames()`](https://humanpred.github.io/pknca/reference/pknca_parameter_renames.md).
+- `by_route` (default [`list()`](https://rdrr.io/r/base/list.html)): a
+  named list keyed by route classes from
+  [`pknca_routes()`](https://humanpred.github.io/pknca/reference/pknca_concepts.md)
+  (`"extravascular"`, `"iv_bolus"`, `"iv_infusion"`,
+  `"iv_continuous_infusion"`), each element a named list with
+  `formalsmap` and/or `depends`. For an interval whose route class is
+  named, the given `formalsmap` and/or `depends` replace the parameter’s
+  defaults (an element giving only one keeps the other). Not supported
+  when `FUN` is `NA` (including sparse-only parameters), and `by_route`
+  formalsmaps may not contain
+  [`pknca_ref()`](https://humanpred.github.io/pknca/reference/pknca_ref.md).
 
 ### Passing a Constant with `formalsmap`
 

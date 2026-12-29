@@ -202,7 +202,7 @@ will track the calculation dependencies.</li>
 <p>Just writing a function doesn’t connect it to the rest of PKNCA. You
 have to tell PKNCA that the function exists and a few more details about
 it. To do this, you need to use the <code>add.interval.col</code>
-function. The function takes 19 arguments (4 required, 15 with defaults;
+function. The function takes 20 arguments (4 required, 16 with defaults;
 see <code><a href="../reference/add.interval.col.html">help("add.interval.col")</a></code> for full details):</p>
 <ul>
 <li>
@@ -316,6 +316,18 @@ that calculates the same value and warns when requested
 (<code>pknca_warning_deprecated_parameter</code>). When
 <code>NULL</code>, any earlier names already registered for the
 parameter are kept; see <code><a href="../reference/pknca_parameter_renames.html">pknca_parameter_renames()</a></code>.</li>
+<li>
+<code>by_route</code> (default <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code>): a named list
+keyed by route classes from <code><a href="../reference/pknca_concepts.html">pknca_routes()</a></code>
+(<code>"extravascular"</code>, <code>"iv_bolus"</code>,
+<code>"iv_infusion"</code>, <code>"iv_continuous_infusion"</code>), each
+element a named list with <code>formalsmap</code> and/or
+<code>depends</code>. For an interval whose route class is named, the
+given <code>formalsmap</code> and/or <code>depends</code> replace the
+parameter’s defaults (an element giving only one keeps the other). Not
+supported when <code>FUN</code> is <code>NA</code> (including
+sparse-only parameters), and <code>by_route</code> formalsmaps may not
+contain <code><a href="../reference/pknca_ref.html">pknca_ref()</a></code>.</li>
 </ul>
 <div class="section level3">
 <h3 id="passing-a-constant-with-formalsmap">Passing a Constant with <code>formalsmap</code><a class="anchor" aria-label="anchor" href="#passing-a-constant-with-formalsmap"></a>

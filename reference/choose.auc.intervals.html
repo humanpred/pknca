@@ -222,7 +222,9 @@ calculated to infinity as a single dose.</p></li>
 <span>  time.dosing.nominal <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  dense.samples <span class="op">=</span> <span class="fl">3</span>,</span>
 <span>  conc <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  impute <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  impute <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  duration.dosing <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  route.dosing <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -288,6 +290,23 @@ samples without a concentration out of the dense-sampling count.</p></dd>
 <dd><p>Imputation passed to <code><a href="pknca_interval_table.html">pknca_interval_table()</a></code> when building
 intervals.  <code>NULL</code> (the default) writes each interval's context default;
 <code>NA</code> or <code>""</code> leaves imputation unset; a method string writes that method.</p></dd>
+
+
+<dt id="arg-duration-dosing">duration.dosing<a class="anchor" aria-label="anchor" href="#arg-duration-dosing"></a></dt>
+<dd><p>Optional numeric vector of dose durations (length 1
+or the length of <code>time.dosing</code>).  When given for an intravascular route,
+each interval whose governing infusion lasts at least through the last
+sample in the interval (<code>time.dosing + duration.dosing &gt;= last sample</code>)
+uses <code>"iv_continuous_infusion"</code> (no <code>ceoi</code>).</p></dd>
+
+
+<dt id="arg-route-dosing">route.dosing<a class="anchor" aria-label="anchor" href="#arg-route-dosing"></a></dt>
+<dd><p>Optional character (or factor) vector of recorded dose
+routes (length 1 or the length of <code>time.dosing</code>, <code>"extravascular"</code> or
+<code>"intravascular"</code> as recorded by <code><a href="PKNCAdose.html">PKNCAdose()</a></code>).  When given, each
+interval's route is resolved from its governing dose's route and duration
+rather than from <code>route</code> alone.  When omitted, every dose is taken to
+have the route given by <code>route</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

@@ -24,7 +24,8 @@ add.interval.col(
   formula_note = NULL,
   tier = "uncommon",
   selection = NULL,
-  historical_names = NULL
+  historical_names = NULL,
+  by_route = list()
 )
 ```
 
@@ -235,6 +236,20 @@ add.interval.col(
   earlier name of another parameter replaces the alias for the session,
   with a `pknca_message_historical_name_replaced` message. See
   [`pknca_parameter_renames()`](https://humanpred.github.io/pknca/reference/pknca_parameter_renames.md).
+
+- by_route:
+
+  A named list keyed by route classes from
+  [`pknca_routes()`](https://humanpred.github.io/pknca/reference/pknca_concepts.md)
+  (`"extravascular"`, `"iv_bolus"`, `"iv_infusion"`,
+  `"iv_continuous_infusion"`), each element a named list with
+  `formalsmap` and/or `depends`. For an interval whose route class is
+  named, the given `formalsmap` and/or `depends` replace the parameter's
+  defaults (an element that gives only one keeps the other). Not
+  supported when `FUN` is `NA` (including sparse-only parameters), and
+  `by_route` formalsmaps may not contain
+  [`pknca_ref()`](https://humanpred.github.io/pknca/reference/pknca_ref.md).
+  Defaults to [`list()`](https://rdrr.io/r/base/list.html).
 
 ## Value
 

@@ -85,7 +85,8 @@
 <span>  formula_note <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  tier <span class="op">=</span> <span class="st">"uncommon"</span>,</span>
 <span>  selection <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  historical_names <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  historical_names <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  by_route <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -284,6 +285,17 @@ so registering it again does not drop them.  Registering a parameter
 under a name that is an earlier name of another parameter replaces the
 alias for the session, with a <code>pknca_message_historical_name_replaced</code>
 message.  See <code><a href="pknca_parameter_renames.html">pknca_parameter_renames()</a></code>.</p></dd>
+
+
+<dt id="arg-by-route">by_route<a class="anchor" aria-label="anchor" href="#arg-by-route"></a></dt>
+<dd><p>A named list keyed by route classes from <code><a href="pknca_concepts.html">pknca_routes()</a></code>
+(<code>"extravascular"</code>, <code>"iv_bolus"</code>, <code>"iv_infusion"</code>,
+<code>"iv_continuous_infusion"</code>), each element a named list with <code>formalsmap</code>
+and/or <code>depends</code>.  For an interval whose route class is named, the given
+<code>formalsmap</code> and/or <code>depends</code> replace the parameter's defaults (an element
+that gives only one keeps the other).  Not supported when <code>FUN</code> is <code>NA</code>
+(including sparse-only parameters), and <code>by_route</code> formalsmaps may not
+contain <code><a href="pknca_ref.html">pknca_ref()</a></code>.  Defaults to <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

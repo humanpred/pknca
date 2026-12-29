@@ -70,7 +70,9 @@ choose.auc.intervals(
   time.dosing.nominal = NULL,
   dense.samples = 3,
   conc = NULL,
-  impute = NULL
+  impute = NULL,
+  duration.dosing = NULL,
+  route.dosing = NULL
 )
 ```
 
@@ -142,6 +144,24 @@ choose.auc.intervals(
   when building intervals. `NULL` (the default) writes each interval's
   context default; `NA` or `""` leaves imputation unset; a method string
   writes that method.
+
+- duration.dosing:
+
+  Optional numeric vector of dose durations (length 1 or the length of
+  `time.dosing`). When given for an intravascular route, each interval
+  whose governing infusion lasts at least through the last sample in the
+  interval (`time.dosing + duration.dosing >= last sample`) uses
+  `"iv_continuous_infusion"` (no `ceoi`).
+
+- route.dosing:
+
+  Optional character (or factor) vector of recorded dose routes (length
+  1 or the length of `time.dosing`, `"extravascular"` or
+  `"intravascular"` as recorded by
+  [`PKNCAdose()`](https://humanpred.github.io/pknca/reference/PKNCAdose.md)).
+  When given, each interval's route is resolved from its governing
+  dose's route and duration rather than from `route` alone. When
+  omitted, every dose is taken to have the route given by `route`.
 
 ## Value
 
