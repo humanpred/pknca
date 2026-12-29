@@ -110,7 +110,7 @@ o_data <-
     o_conc, o_dose,
     intervals = data.frame(
       start = 0, end = Inf,
-      mrt.iv.obs = TRUE, vss.iv.obs = TRUE
+      mrt.iv.inf.obs = TRUE, vss.iv.inf.obs = TRUE
     )
   )
 ```
@@ -181,8 +181,8 @@ run_nca <- function(d_conc, d_dose, start = 0) {
       o_conc, o_dose,
       intervals = data.frame(
         start = start, end = Inf,
-        aucinf.obs = TRUE, aumcinf.obs = TRUE, cl.obs = TRUE,
-        mrt.iv.obs = TRUE, vss.iv.obs = TRUE
+        aucinf.obs = TRUE, aumcinf.obs = TRUE, cl.inf.obs = TRUE,
+        mrt.iv.inf.obs = TRUE, vss.iv.inf.obs = TRUE
       ),
       options = list(auc.method = "linear")
     )
@@ -190,7 +190,10 @@ run_nca <- function(d_conc, d_dose, start = 0) {
 }
 # Show the parameters that are discussed (the dependencies are also calculated)
 show_results <- function(results) {
-  shown <- c("aucinf.obs", "aumcinf.obs", "cl.obs", "mrt.iv.obs", "vss.iv.obs")
+  shown <- c(
+    "aucinf.obs", "aumcinf.obs", "cl.inf.obs",
+    "mrt.iv.inf.obs", "vss.iv.inf.obs"
+  )
   results[results$PPTESTCD %in% shown, c("PPTESTCD", "PPORRES")]
 }
 ```
@@ -215,7 +218,7 @@ value <- setNames(results_segments$PPORRES, results_segments$PPTESTCD)
 c(
   mit = mit,
   mrt_from_parts = unname(value["aumcinf.obs"]/value["aucinf.obs"] - mit),
-  mrt_reported = unname(value["mrt.iv.obs"])
+  mrt_reported = unname(value["mrt.iv.inf.obs"])
 )
 ```
 
@@ -296,7 +299,7 @@ mrt_from_parts_late <-
   value_late["aumcinf.obs"]/value_late["aucinf.obs"] - 3
 c(
   mrt_from_parts = unname(mrt_from_parts_late),
-  mrt_reported = unname(value_late["mrt.iv.obs"])
+  mrt_reported = unname(value_late["mrt.iv.inf.obs"])
 )
 ```
 
@@ -373,7 +376,7 @@ The distinction is that, in the software documentation reviewed, we did not iden
 The IV parameters support common reporting requirements. The following points should be considered when preparing the analysis:
 
 1.  **Dose records:** Enter each constant-rate infusion segment and each bolus as a      separate row in the `PKNCAdose()` data. Use `route = "intravascular"` and specify     the infusion `duration` (zero for a bolus).
-2.  **Assumptions:** The correction applies to IV bolus and constant-rate infusion       inputs under linear pharmacokinetic assumptions. Extravascular input is not          corrected because the absorption time is part of the extravascular MRT (`mrt.obs`     and related parameters).
+2.  **Assumptions:** The correction applies to IV bolus and constant-rate infusion       inputs under linear pharmacokinetic assumptions. Extravascular input is not          corrected because the absorption time is part of the extravascular MRT (`mrt.inf.obs` and related parameters).
 3.  **Quality of the result:** MRT and Vss depend on the accuracy of AUMC, which is      influenced by the concentration-time sampling schedule and extrapolation to          infinity.
 4.  **Missing results:** An `NA` for `mrt.iv.*` when multiple dose events are present     indicates that a required dose amount, administration time, or infusion duration     is missing, or that the total dose is zero.
 
