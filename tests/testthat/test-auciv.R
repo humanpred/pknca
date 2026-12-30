@@ -1971,3 +1971,216 @@ test_that("pk.calc.auciv_pbext() skips input cleaning when check is FALSE", {
     37.5
   )
 })
+
+test_that("pk.calc.auxciv() handles a single sample at time 0 and negative times before time 0", {
+  one_conc_na <- structure(
+    NA_real_,
+    exclude = "AUC cannot be calculated with only one measured concentration"
+  )
+
+  # Single sample at time 0
+  expect_equal(
+    pk.calc.auciv(conc = 9, time = 0, c0 = 9, auc = NA_real_),
+    one_conc_na
+  )
+  expect_equal(
+    pk.calc.auciv(conc = 9, time = 0, c0 = 9, auc = 5),
+    one_conc_na
+  )
+  expect_equal(
+    pk.calc.auciv(conc = 9, time = 0, c0 = 9, auc = NA_real_, check = FALSE),
+    one_conc_na
+  )
+  expect_equal(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = 9, aumc = NA_real_),
+    one_conc_na
+  )
+
+  # Time 0 followed only by NA (dropped during cleaning)
+  expect_equal(
+    pk.calc.auciv(conc = c(9, NA_real_), time = c(0, 1), c0 = 9, auc = NA_real_),
+    one_conc_na
+  )
+  expect_equal(
+    pk.calc.aumciv(conc = c(9, NA_real_), time = c(0, 1), c0 = 9, aumc = NA_real_),
+    one_conc_na
+  )
+
+  # Negative time followed by time 0 with no sample after time 0
+  expect_equal(
+    pk.calc.auciv(conc = c(0, 9), time = c(-1, 0), c0 = 9, auc = 0),
+    one_conc_na
+  )
+
+  # Negative time before time 0: [0, 1] segment is replaced with c0
+  # Default lin up/log down:
+  #   auxc_first  (5 -> 4 on [0, 1]) = (5 - 4) / log(5 / 4)
+  #   auxc_second (6 -> 4 on [0, 1]) = (6 - 4) / log(6 / 4)
+  expected_log <- 7.957 + 2 / log(6 / 4) - 1 / log(5 / 4)
+  res_neg <- pk.calc.auciv(
+    conc = c(0, 5, 4, 3), time = c(-1, 0, 1, 2), c0 = 6, auc = 7.957
+  )
+  expect_equal(as.numeric(res_neg), expected_log, tolerance = 1e-12)
+  expect_equal(as.numeric(res_neg), 8.408186807028, tolerance = 1e-12)
+  expect_equal(attr(res_neg, "method"), "AUC: lin up/log down")
+
+  # Linear trapezoidal rule: [0, 1] changes from (5 + 4)/2 = 4.5 to (6 + 4)/2 = 5
+  res_neg_lin <- pk.calc.auciv(
+    conc = c(0, 5, 4, 3), time = c(-1, 0, 1, 2), c0 = 6, auc = 7.957,
+    method = "linear"
+  )
+  expect_equal(as.numeric(res_neg_lin), 8.457, tolerance = 1e-12)
+  expect_equal(attr(res_neg_lin, "method"), "AUC: linear")
+
+  # AUMC with negative time before time 0 (log AUMC on [0, 1]):
+  #   aumc_first  (5 -> 4) = -4 / log(5 / 4) + 1 / log(5 / 4)^2
+  #   aumc_second (6 -> 4) = -4 / log(6 / 4) + 2 / log(6 / 4)^2
+  expected_aumc <-
+    7.09 +
+    (-4 / log(6 / 4) + 2 / log(6 / 4)^2) -
+    (-4 / log(5 / 4) + 1 / log(5 / 4)^2)
+  res_aumc_neg <- pk.calc.aumciv(
+    conc = c(0, 5, 4, 3), time = c(-1, 0, 1, 2), c0 = 6, aumc = 7.09
+  )
+  expect_equal(as.numeric(res_aumc_neg), expected_aumc, tolerance = 1e-12)
+})
+
+test_that("pk.nca() with automatic IV bolus intervals handles a subject sampled only at time 0", {
+  d_conc_1 <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2, 4, 8),
+    conc = c(10, 8, 6, 3, 1)
+  )
+  d_conc_2 <- data.frame(
+    subject = 2,
+    time = c(0, 1),
+    conc = c(9, NA_real_)
+  )
+  d_conc_both <- rbind(d_conc_1, d_conc_2)
+  d_dose_1 <- data.frame(subject = 1, time = 0, dose = 100)
+  d_dose_both <- data.frame(subject = c(1, 2), time = c(0, 0), dose = c(100, 100))
+
+  o_data_1 <- PKNCAdata(
+    PKNCAconc(d_conc_1, conc ~ time | subject),
+    PKNCAdose(d_dose_1, dose ~ time | subject, route = "intravascular")
+  )
+  o_data_both <- PKNCAdata(
+    PKNCAconc(d_conc_both, conc ~ time | subject),
+    PKNCAdose(d_dose_both, dose ~ time | subject, route = "intravascular")
+  )
+
+  res_1 <- as.data.frame(pk.nca(o_data_1))
+  res_both <- as.data.frame(suppressWarnings(pk.nca(o_data_both)))
+
+  # Subject 1's results are identical whether subject 2 is present or not
+  res_both_1 <- res_both[res_both$subject == 1, , drop = FALSE]
+  rownames(res_both_1) <- NULL
+  rownames(res_1) <- NULL
+  expect_equal(res_both_1, res_1)
+
+  # Subject 2 returns C0 and NA with exclusion reasons for the IV AUC parameters
+  res_both_2 <- res_both[res_both$subject == 2, , drop = FALSE]
+  vals_2 <- stats::setNames(res_both_2$PPORRES, res_both_2$PPTESTCD)
+  excl_2 <- stats::setNames(res_both_2$exclude, res_both_2$PPTESTCD)
+  expect_equal(vals_2[["c0"]], 9)
+  expect_true(is.na(excl_2[["c0"]]))
+  expect_equal(vals_2[["cmax"]], 9)
+  expect_equal(vals_2[["tmax"]], 0)
+  expect_true(is.na(vals_2[["aucivlast"]]))
+  expect_equal(
+    excl_2[["aucivlast"]],
+    "AUC cannot be calculated with only one measured concentration"
+  )
+  expect_true(is.na(vals_2[["aucivinf.obs"]]))
+  expect_match(
+    excl_2[["aucivinf.obs"]],
+    "AUC cannot be calculated with only one measured concentration",
+    fixed = TRUE
+  )
+  expect_true(is.na(vals_2[["aucivpbext.inf.obs"]]))
+  expect_false(is.na(excl_2[["aucivpbext.inf.obs"]]))
+  expect_true(is.na(vals_2[["aucivpext.inf.obs"]]))
+  expect_false(is.na(excl_2[["aucivpext.inf.obs"]]))
+  expect_true(is.na(vals_2[["cl.iv.inf.obs"]]))
+  expect_false(is.na(excl_2[["cl.iv.inf.obs"]]))
+})
+
+test_that("pk.calc.auxciv() checks c0 and auxc values before the single-sample early return", {
+  one_conc_na <- structure(
+    NA_real_,
+    exclude = "AUC cannot be calculated with only one measured concentration"
+  )
+
+  # Invalid c0 or auc/aumc values error with the same classes as when a sample
+  # follows time 0
+  expect_error(
+    pk.calc.auciv(conc = 9, time = 0, c0 = "a", auc = 5),
+    class = "pknca_error_c0_invalid",
+    regexp = "Assertion on 'c0' failed: Must be one number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auciv(conc = 9, time = 0, c0 = 9, auc = "a"),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'auc' failed: Must be a number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auciv(conc = 9, time = 0, c0 = 9, auc = list(1)),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'auc' failed: Must be a number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = "a", aumc = 5),
+    class = "pknca_error_c0_invalid",
+    regexp = "Assertion on 'c0' failed: Must be one number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = 9, aumc = "a"),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'aumc' failed: Must be a number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = 9, aumc = list(1)),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'aumc' failed: Must be a number (or NA).",
+    fixed = TRUE
+  )
+
+  # Same checks when a predose or NA row leaves no sample after time 0
+  expect_error(
+    pk.calc.auciv(conc = c(0, 9), time = c(-1, 0), c0 = "a", auc = 0),
+    class = "pknca_error_c0_invalid"
+  )
+  expect_error(
+    pk.calc.auciv(conc = c(9, NA_real_), time = c(0, 1), c0 = 9, auc = "a"),
+    class = "pknca_error_auxc_invalid"
+  )
+
+  # Omitted auc/aumc (as well as NA) is allowed when no sample follows time 0,
+  # while an invalid c0 still errors
+  expect_equal(pk.calc.auciv(conc = 9, time = 0, c0 = 9), one_conc_na)
+  expect_equal(pk.calc.aumciv(conc = 9, time = 0, c0 = 9), one_conc_na)
+  expect_error(
+    pk.calc.auciv(conc = 9, time = 0, c0 = "a"),
+    class = "pknca_error_c0_invalid"
+  )
+  expect_error(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = "a"),
+    class = "pknca_error_c0_invalid"
+  )
+
+  # A numeric vector auc/aumc is accepted (as when a sample follows) and returns
+  # NA with the single-sample reason
+  expect_equal(
+    pk.calc.auciv(conc = 9, time = 0, c0 = 9, auc = c(1, 2)),
+    one_conc_na
+  )
+  expect_equal(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = 9, aumc = c(1, 2)),
+    one_conc_na
+  )
+})

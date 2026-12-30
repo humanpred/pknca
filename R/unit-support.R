@@ -1395,7 +1395,8 @@ pknca_units_unmatched_labels <- function(conversions) {
 pknca_units_report_unmatched <- function(unmatched_labels, has_pref,
                                          call = rlang::caller_env()) {
   if (length(unmatched_labels) == 0L) {
-    return(invisible(NULL))
+    # All callers check length(unmatched_labels) > 0L before calling
+    return(invisible(NULL)) # nocov
   }
   label_text <- paste0("'", unmatched_labels, "'", collapse = ", ")
   if (has_pref) {
@@ -1801,9 +1802,6 @@ pknca_units_is_parenthesized <- function(unit) {
   }
   chars <- strsplit(unit, split = "", fixed = TRUE)[[1L]]
   n <- length(chars)
-  if (n < 2L) {
-    return(FALSE)
-  }
   depth <- cumsum((chars == "(") - (chars == ")"))
   all(depth[-n] >= 1L) && depth[n] == 0L
 }
