@@ -2244,7 +2244,13 @@ analysis that relied on the generated intervals:
 
 * New excretion rate parameters: `ermax` (maximum excretion rate), `ertmax`
   (collection midpoint of the maximum excretion rate), and `ertlst`
-  ("Midpoint of Interval of Last Nonzero ER") (#433).
+  ("Midpoint of Interval of Last Nonzero ER") (#433).  When no collection has a
+  usable excretion rate (empty data, missing or zero volumes, or missing or
+  zero collection durations), `ermax`, `ertmax`, `ertlst`, and `erlst` return
+  `NA` with the cause in the `"exclude"` attribute.  For all-BLQ urine with
+  usable collections, `ertmax` and `ertlst` return `NA` with
+  `"No concentration is above zero"` (matching `tmax` and `tlast` in plasma),
+  while `ermax` and `erlst` return `0` (matching `cmax` and `clast.obs`).
 
 * Two excretion parameters were added:  `erint`, the excretion rate over the
   interval (the amount recovered divided by the interval duration), and
