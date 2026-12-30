@@ -5423,3 +5423,225 @@ test_that("secondary group lookup and exclusion propagation match mixed integer 
     )
   }
 })
+
+test_that("automatic and explicit secondary links match integer and double subject IDs", {
+  expected_clr <- 12.747280802204795
+  base_conc <- rbind(
+    data.frame(
+      PCSPEC = "plasma",
+      time = c(0, 1, 4, 12, 24),
+      conc = c(0, 10, 6, 2, 0.5),
+      vol = NA_real_,
+      dur = 0,
+      stringsAsFactors = FALSE
+    ),
+    data.frame(
+      PCSPEC = "urine",
+      time = c(0, 12),
+      conc = c(5, 2),
+      vol = c(100, 200),
+      dur = 12,
+      stringsAsFactors = FALSE
+    )
+  )
+  id_cases <- list(
+    list(conc = 7L, iv = 7),
+    list(conc = 7, iv = 7L),
+    list(conc = 7, iv = 7),
+    list(conc = 100000L, iv = 100000),
+    list(conc = 100000, iv = 100000L),
+    list(conc = 100000, iv = 100000),
+    list(conc = 123456789012, iv = 123456789012)
+  )
+  for (case in id_cases) {
+    d_conc <- base_conc
+    d_conc$subject <- case$conc
+    o_conc <- PKNCAconc(
+      d_conc,
+      conc ~ time | PCSPEC + subject,
+      volume = "vol",
+      duration = "dur"
+    )
+
+    iv_auto <- data.frame(
+      PCSPEC = "urine",
+      subject = case$iv,
+      start = 0,
+      end = 24,
+      ae = TRUE,
+      clr.last = TRUE,
+      stringsAsFactors = FALSE
+    )
+    o_auto <- PKNCAdata(o_conc, intervals = iv_auto)
+    expect_no_warning(
+      expect_message(
+        res_auto <- pk.nca(o_auto),
+        class = "pknca_message_secondary_ref_created"
+      )
+    )
+    df_auto <- as.data.frame(res_auto)
+    clr_auto <- df_auto[df_auto$PPTESTCD == "clr.last", , drop = FALSE]
+    expect_identical(nrow(clr_auto), 1L)
+    expect_equal(clr_auto$PPORRES, expected_clr, tolerance = 1e-12)
+    expect_identical(clr_auto$exclude, NA_character_)
+    expect_identical(clr_auto$PPANMETH, "Reference interval: PCSPEC=plasma, 0-24")
+
+    iv_exp <- data.frame(
+      PCSPEC = c("urine", "plasma"),
+      subject = c(case$iv, case$iv),
+      start = c(0, 0),
+      end = c(24, 24),
+      ae = c(TRUE, FALSE),
+      clr.last = c(TRUE, FALSE),
+      auclast = c(FALSE, TRUE),
+      interval_id = c("u", "p"),
+      clr.last_ref = c("p", NA_character_),
+      stringsAsFactors = FALSE
+    )
+    o_exp <- PKNCAdata(o_conc, intervals = iv_exp)
+    res_exp <- expect_no_warning(expect_no_message(pk.nca(o_exp)))
+    df_exp <- as.data.frame(res_exp)
+    clr_exp <- df_exp[df_exp$PPTESTCD == "clr.last", , drop = FALSE]
+    expect_identical(nrow(clr_exp), 1L)
+    expect_equal(clr_exp$PPORRES, expected_clr, tolerance = 1e-12)
+    expect_identical(clr_exp$exclude, NA_character_)
+    expect_identical(clr_exp$PPANMETH, "Reference interval: PCSPEC=plasma, 0-24")
+  }
+})
+
+test_that("equidistant tie reason lists columns in order of first appearance across tied candidates", {
+  # Three candidates tied at distance 1, differing in analyte, PCSPEC, and
+  # subject in that order while the group columns are study + subject + PCSPEC
+  # + analyte (study does not differ and is omitted)
+  d_tie <- data.frame(
+    study = rep("S1", 8L),
+    subject = rep(c(1L, 1L, 2L, 1L), each = 2L),
+    PCSPEC = rep(c("plasma", "serum", "plasma", "plasma"), each = 2L),
+    analyte = rep(c("met2", "met1", "met1", "met1"), each = 2L),
+    time = rep(c(0, 1), 4L),
+    conc = rep(c(10, 5), 4L),
+    vol = rep(c(NA_real_, NA_real_, NA_real_, 100), each = 2L),
+    stringsAsFactors = FALSE
+  )
+  o_conc <- PKNCAconc(
+    d_tie,
+    conc ~ time | study + subject + PCSPEC + analyte,
+    subject = "subject",
+    volume = "vol"
+  )
+  iv <- data.frame(
+    study = "S1",
+    subject = 1L,
+    PCSPEC = "plasma",
+    analyte = "met1",
+    start = 0,
+    end = 1,
+    ae = TRUE,
+    clr.last = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data <- PKNCAdata(o_conc, intervals = iv)
+  expect_warning(
+    res <- suppressWarnings(
+      pk.nca(o_data),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df <- as.data.frame(res)
+  clr_row <- df[df$PPTESTCD == "clr.last", , drop = FALSE]
+  expect_identical(nrow(clr_row), 1L)
+  expect_true(is.na(clr_row$PPORRES))
+  expect_identical(
+    clr_row$exclude,
+    paste0(
+      "More than one reference profile is equally close (",
+      "(analyte=met2, PCSPEC=plasma, subject=1), ",
+      "(analyte=met1, PCSPEC=serum, subject=1), ",
+      "(analyte=met1, PCSPEC=plasma, subject=2))"
+    )
+  )
+
+  # Two candidates tied at distance 2 where candidate 1 differs in (c, d) and
+  # candidate 2 differs in (a, c): first-appearance order is c, d, a
+  d_multi <- data.frame(
+    sub = rep(1L, 6L),
+    a = rep(c("1", "1", "2"), each = 2L),
+    b = rep("1", 6L),
+    c = rep(c("1", "2", "2"), each = 2L),
+    d = rep(c("1", "2", "1"), each = 2L),
+    time = rep(c(0, 1), 3L),
+    conc = rep(c(10, 5), 3L),
+    stringsAsFactors = FALSE
+  )
+  o_conc_multi <- PKNCAconc(
+    d_multi,
+    conc ~ time | sub + a + b + c + d,
+    subject = "sub"
+  )
+  iv_multi <- data.frame(
+    sub = 1L,
+    a = "1",
+    b = "1",
+    c = "1",
+    d = "1",
+    start = 0,
+    end = 1,
+    ratio.cmax = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data_multi <- PKNCAdata(
+    o_conc_multi,
+    intervals = iv_multi,
+    group_ref = data.frame(c = "2", stringsAsFactors = FALSE)
+  )
+  expect_warning(
+    res_multi <- suppressWarnings(
+      pk.nca(o_data_multi),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_multi <- as.data.frame(res_multi)
+  rat_row <- df_multi[df_multi$PPTESTCD == "ratio.cmax", , drop = FALSE]
+  expect_identical(nrow(rat_row), 1L)
+  expect_true(is.na(rat_row$PPORRES))
+  expect_identical(
+    rat_row$exclude,
+    "More than one reference profile is equally close ((c=2, d=2, a=1), (c=2, d=1, a=2))"
+  )
+
+  # Single group column (1-column difference matrix)
+  d_one <- data.frame(
+    PCSPEC = rep(c("plasma", "serum", "urine"), each = 2L),
+    time = rep(c(0, 1), 3L),
+    conc = rep(c(10, 5), 3L),
+    vol = rep(c(NA_real_, NA_real_, 100), each = 2L),
+    stringsAsFactors = FALSE
+  )
+  o_conc_one <- PKNCAconc(d_one, conc ~ time | PCSPEC, volume = "vol")
+  iv_one <- data.frame(
+    PCSPEC = "urine",
+    start = 0,
+    end = 1,
+    ae = TRUE,
+    clr.last = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data_one <- PKNCAdata(o_conc_one, intervals = iv_one)
+  expect_warning(
+    res_one <- suppressWarnings(
+      pk.nca(o_data_one),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_one <- as.data.frame(res_one)
+  one_row <- df_one[df_one$PPTESTCD == "clr.last", , drop = FALSE]
+  expect_identical(nrow(one_row), 1L)
+  expect_true(is.na(one_row$PPORRES))
+  expect_identical(
+    one_row$exclude,
+    "More than one reference profile is equally close ((PCSPEC=plasma), (PCSPEC=serum))"
+  )
+})

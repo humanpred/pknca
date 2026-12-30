@@ -1162,8 +1162,13 @@ find_secondary_reference_groups <- function(intervals, row, param, info, conc,
         )
       }
       if (length(unique(nearest_overrides)) > 1L) {
-        tied_cols <-
-          compare_cols[colSums(diff_mat[nearest_pos, , drop = FALSE]) > 0L]
+        # List differing columns in order of first appearance across the tied
+        # candidates
+        tied_idx <- which(
+          t(diff_mat[nearest_pos, , drop = FALSE]),
+          arr.ind = TRUE
+        )[, 1L]
+        tied_cols <- compare_cols[unique(tied_idx)]
         reasons[k] <- sprintf(
           "More than one reference profile is equally close (%s)",
           paste(
