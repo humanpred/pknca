@@ -1518,7 +1518,7 @@ test_that("pk.nca() on dense and sparse fixtures matches recorded baseline", {
   )
 })
 
-test_that("PKNCAconc() coerces factor unit columns to character", {
+test_that("PKNCAconc() keeps factor unit columns as given", {
   d_char <- data.frame(
     subject = c(1L, 1L, 2L, 2L),
     time = c(0, 1, 0, 1),
@@ -1551,16 +1551,16 @@ test_that("PKNCAconc() coerces factor unit columns to character", {
   expect_identical(o_fac$columns$concu, structure("cu", unit_type = "column"))
   expect_identical(o_fac$columns$amountu, structure("au", unit_type = "column"))
   expect_identical(o_fac$columns$timeu, structure("tu", unit_type = "column"))
+  expect_identical(o_fac$columns, o_char$columns)
   expect_identical(o_fac$units, list())
-  expect_true(is.character(o_fac$data$cu))
-  expect_true(is.character(o_fac$data$au))
-  expect_true(is.character(o_fac$data$tu))
-  expect_identical(o_fac$data$cu, d_char$cu)
-  expect_identical(o_fac$data$au, d_char$au)
-  expect_identical(o_fac$data$tu, d_char$tu)
-  expect_identical(o_fac, o_char)
+  expect_true(is.factor(o_fac$data$cu))
+  expect_true(is.ordered(o_fac$data$au))
+  expect_true(is.factor(o_fac$data$tu))
+  expect_identical(o_fac$data$cu, d_fac$cu)
+  expect_identical(o_fac$data$au, d_fac$au)
+  expect_identical(o_fac$data$tu, d_fac$tu)
 
-  # Sparse PKNCAconc stores data in data_sparse and coerces there too
+  # Sparse PKNCAconc stores data in data_sparse and keeps factors unchanged
   o_sparse_char <- PKNCAconc(
     d_char,
     conc ~ time | subject,
@@ -1577,27 +1577,25 @@ test_that("PKNCAconc() coerces factor unit columns to character", {
     amountu = "au",
     timeu = "tu"
   )
-  expect_true(is.character(o_sparse_fac$data_sparse$cu))
-  expect_true(is.character(o_sparse_fac$data_sparse$au))
-  expect_true(is.character(o_sparse_fac$data_sparse$tu))
-  expect_identical(o_sparse_fac, o_sparse_char)
+  expect_identical(o_sparse_fac$columns, o_sparse_char$columns)
+  expect_identical(o_sparse_fac$units, o_sparse_char$units)
+  expect_true(is.factor(o_sparse_fac$data_sparse$cu))
+  expect_true(is.ordered(o_sparse_fac$data_sparse$au))
+  expect_true(is.factor(o_sparse_fac$data_sparse$tu))
+  expect_identical(o_sparse_fac$data_sparse$cu, d_fac$cu)
+  expect_identical(o_sparse_fac$data_sparse$au, d_fac$au)
+  expect_identical(o_sparse_fac$data_sparse$tu, d_fac$tu)
 
   # Single-row and NA factor entries
-  d_one_char <- data.frame(
-    conc = 5,
-    time = 1,
-    cu = NA_character_,
-    stringsAsFactors = FALSE
-  )
   d_one_fac <- data.frame(
     conc = 5,
     time = 1,
     cu = factor(NA_character_, levels = c("unused", "ng/mL"))
   )
-  expect_identical(
-    PKNCAconc(d_one_fac, conc ~ time, concu = "cu"),
-    PKNCAconc(d_one_char, conc ~ time, concu = "cu")
-  )
+  o_one_fac <- PKNCAconc(d_one_fac, conc ~ time, concu = "cu")
+  expect_identical(o_one_fac$columns$concu, structure("cu", unit_type = "column"))
+  expect_identical(o_one_fac$units, list())
+  expect_identical(o_one_fac$data$cu, d_one_fac$cu)
 
   # Numeric column sharing a unit name stays a unit value, not a column
   o_num <- PKNCAconc(d_fac, conc ~ time | subject, timeu = "hr")
@@ -1627,5 +1625,9 @@ test_that("PKNCAconc() coerces factor unit columns to character", {
     timeu_pref = "hr",
     volumeu_pref = "L"
   )
-  expect_identical(o_pref_fac, o_pref_char)
+  expect_identical(o_pref_fac$columns, o_pref_char$columns)
+  expect_identical(o_pref_fac$units, o_pref_char$units)
+  expect_identical(o_pref_fac$data$cu, d_fac$cu)
+  expect_identical(o_pref_fac$data$au, d_fac$au)
+  expect_identical(o_pref_fac$data$tu, d_fac$tu)
 })

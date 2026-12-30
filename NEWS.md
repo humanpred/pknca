@@ -2389,9 +2389,10 @@ analysis that relied on the generated intervals:
 * `PKNCAconc()`, `PKNCAdose()`, and `assert_unit()` now treat a factor unit
   column (`concu`, `amountu`, `timeu`, `doseu`) as a column of unit labels
   rather than falling back to treating the column name as a literal unit
-  value.  Factor unit columns are coerced to character when stored, while
-  columns of other non-character types (such as numeric) keep the existing
-  fallback to a unit value.
+  value.  The column is kept as a factor in the stored data (preserving factor
+  type and level order when it is also a grouping column) and read as
+  character, while columns of other non-character types (such as numeric) keep
+  the existing fallback to a unit value.
 
 * `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
   `PPSTRESU` columns in `conversions` to character instead of warning with

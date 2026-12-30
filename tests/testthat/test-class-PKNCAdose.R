@@ -1048,7 +1048,7 @@ test_that("summary.PKNCAdose summarizes formula, route, duration, and groups", {
   expect_equal(out_na_dur[5], "Duration: NA")
 })
 
-test_that("PKNCAdose() coerces factor doseu column to character", {
+test_that("PKNCAdose() keeps factor doseu column as given", {
   d_char <- data.frame(
     subject = c(1L, 2L),
     time = c(0, 0),
@@ -1063,27 +1063,22 @@ test_that("PKNCAdose() coerces factor doseu column to character", {
   o_char <- PKNCAdose(d_char, dose ~ time | subject, doseu = "du")
   o_fac <- PKNCAdose(d_fac, dose ~ time | subject, doseu = "du")
   expect_identical(o_fac$columns$doseu, structure("du", unit_type = "column"))
+  expect_identical(o_fac$columns, o_char$columns)
   expect_identical(o_fac$units, list())
-  expect_true(is.character(o_fac$data$du))
-  expect_identical(o_fac$data$du, c("mg", "ug"))
-  expect_identical(o_fac, o_char)
+  expect_true(is.factor(o_fac$data$du))
+  expect_identical(o_fac$data$du, d_fac$du)
 
   # Ordered factor, single row, and NA values
-  d_ord_char <- data.frame(
-    dose = 100,
-    time = 0,
-    du = NA_character_,
-    stringsAsFactors = FALSE
-  )
   d_ord_fac <- data.frame(
     dose = 100,
     time = 0,
     du = ordered(NA_character_, levels = c("unused", "mg"))
   )
-  expect_identical(
-    PKNCAdose(d_ord_fac, dose ~ time, doseu = "du"),
-    PKNCAdose(d_ord_char, dose ~ time, doseu = "du")
-  )
+  o_ord_fac <- PKNCAdose(d_ord_fac, dose ~ time, doseu = "du")
+  expect_identical(o_ord_fac$columns$doseu, structure("du", unit_type = "column"))
+  expect_identical(o_ord_fac$units, list())
+  expect_true(is.ordered(o_ord_fac$data$du))
+  expect_identical(o_ord_fac$data$du, d_ord_fac$du)
 
   # Numeric column sharing a unit name stays a unit value, not a column
   o_num <- PKNCAdose(d_fac, dose ~ time | subject, doseu = "g")
@@ -1103,5 +1098,7 @@ test_that("PKNCAdose() coerces factor doseu column to character", {
     doseu = "du",
     doseu_pref = "mg"
   )
-  expect_identical(o_pref_fac, o_pref_char)
+  expect_identical(o_pref_fac$columns, o_pref_char$columns)
+  expect_identical(o_pref_fac$units, o_pref_char$units)
+  expect_identical(o_pref_fac$data$du, d_fac$du)
 })
