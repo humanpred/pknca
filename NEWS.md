@@ -2456,6 +2456,15 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `get.best.model()` now finds and returns the single model with the lowest AIC
+  across nested lists of any depth (previously it indexed only the top-level
+  list using the flattened `AIC.list()` mask, returning the wrong model, a
+  sublist, or `NULL` when the best model was inside a sublist), forwards `...`
+  (such as `k`) to `stats::AIC()` at every depth, and signals classed errors
+  (`pknca_error_best_model_not_list` for non-list inputs and
+  `pknca_error_best_model_no_aic` when the list is empty or no model has a
+  non-missing AIC, instead of base subscript or data-frame errors).
+
 * `pk.calc.half.life()`, `pk.calc.c0()`, and `pk.nca()` now compare shifted
   times against dose times, infusion ends, `min.hl.start.time`, `tmax`,
   `tlast`, and interval boundaries with floating-point tolerance
