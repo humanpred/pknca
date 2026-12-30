@@ -5174,45 +5174,112 @@ format.be_assess <- function(x, digits = 2, ...) {
   .be_format_table(as.data.frame(x), digits = digits)
 }
 
+# Return TRUE when `x` is a single non-NA, non-empty character string.
+.be_has_chr_attr <- function(x) {
+  is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
+}
+
+# Format the confidence level from an object's `alpha` attribute, or NULL.
+.be_attr_ci <- function(x) {
+  alpha <- attr(x, "alpha")
+  if (is.numeric(alpha) && length(alpha) == 1L && !is.na(alpha)) {
+    sprintf("%g%% CI", (1 - alpha) * 100)
+  }
+}
+
+# Return non-empty regulator names from an object's `regulators` attribute.
+.be_attr_regulators <- function(x) {
+  regs <- attr(x, "regulators")
+  if (is.character(regs)) {
+    regs[!is.na(regs) & nzchar(regs)]
+  } else {
+    character()
+  }
+}
+
+# Print an object's `caption` attribute when it is a non-empty string.
+.be_print_caption <- function(x, fill = FALSE) {
+  cap <- attr(x, "caption")
+  if (.be_has_chr_attr(cap)) {
+    cat(paste0("\nCaption: ", cap, "\n"), fill = fill)
+  }
+}
+
 #' @export
 print.be_assess <- function(x, ...) {
-  header <-
-    if (identical(attr(x, "regulator"), "descriptive")) {
-      "Treatment comparison: descriptive, no regulatory decision (model_type %s, %g%% CI)\n"
+  reg <- attr(x, "regulator")
+  mt <- attr(x, "model_type")
+  des <- attr(x, "design")
+  comp <- attr(x, "comparison")
+  ci <- .be_attr_ci(x)
+  lines <- character()
+  if (.be_has_chr_attr(reg)) {
+    lead <- if (identical(reg, "descriptive")) {
+      "Treatment comparison: descriptive, no regulatory decision"
     } else {
-      paste0("Bioequivalence assessment: ", attr(x, "regulator"), " (model_type %s, %g%% CI)\n")
+      paste0("Bioequivalence assessment: ", reg)
     }
-  cat(sprintf(header, attr(x, "model_type"), (1 - attr(x, "alpha")) * 100))
-  cat(sprintf(
-    "Design: %s, comparison: %s\n\n",
-    attr(x, "design"), attr(x, "comparison")
-  ))
-  print.data.frame(format(x), row.names = FALSE, ...)
-  if (!is.null(attr(x, "caption"))) {
-    cat(paste0("\nCaption: ", attr(x, "caption"), "\n"), fill = TRUE)
+    details <- c(
+      if (.be_has_chr_attr(mt)) paste0("model_type ", mt),
+      ci
+    )
+    if (length(details) > 0L) {
+      lead <- paste0(lead, " (", paste(details, collapse = ", "), ")")
+    }
+    lines <- c(lines, lead)
   }
+  meta <- c(
+    if (.be_has_chr_attr(des)) paste0("Design: ", des),
+    if (.be_has_chr_attr(comp)) paste0("comparison: ", comp)
+  )
+  if (length(meta) > 0L) {
+    lines <- c(lines, paste(meta, collapse = ", "))
+  }
+  if (length(lines) > 0L) {
+    cat(paste0(paste(lines, collapse = "\n"), "\n\n"))
+  }
+  print.data.frame(format(x), row.names = FALSE, ...)
+  .be_print_caption(x, fill = TRUE)
   invisible(x)
 }
 
 #' @export
 summary.be_assess <- function(object, ...) {
   d <- as.data.frame(object)
-  keep <- c("endpoint", "test", "gmr_percent", "ci_lower", "ci_upper", "rule", "pass")
-  out <- d[, intersect(keep, names(d)), drop = FALSE]
-  out$gmr_percent <- round(out$gmr_percent, 2)
-  out$ci_lower <- round(out$ci_lower, 2)
-  out$ci_upper <- round(out$ci_upper, 2)
-  comp <- attr(object, "comparison")
-  caption <- sprintf(
-    "%s assessment (model_type %s, comparison %s, %g%% CI); %s",
-    attr(object, "regulator"), attr(object, "model_type"), comp,
-    (1 - attr(object, "alpha")) * 100,
-    if ("pass" %in% names(out)) {
-      "pass = bioequivalent."
-    } else {
-      "no regulatory decision was applied."
-    }
+  keep <- c(
+    "endpoint", "test", "gmr_percent", "ci_lower", "ci_upper", "rule", "pass"
   )
+  out <- .be_format_table(d[, intersect(keep, names(d)), drop = FALSE], 2)
+  reg <- attr(object, "regulator")
+  mt <- attr(object, "model_type")
+  comp <- attr(object, "comparison")
+  ci <- .be_attr_ci(object)
+  has_pass <- "pass" %in% names(out)
+  details <- c(
+    if (.be_has_chr_attr(mt)) paste0("model_type ", mt),
+    if (.be_has_chr_attr(comp)) paste0("comparison ", comp),
+    ci
+  )
+  lead <- if (.be_has_chr_attr(reg)) {
+    paste0(reg, " assessment")
+  } else if (length(details) > 0L) {
+    "Assessment"
+  }
+  if (!is.null(lead) && length(details) > 0L) {
+    lead <- paste0(lead, " (", paste(details, collapse = ", "), ")")
+  }
+  note <- if (has_pass) {
+    "pass = bioequivalent."
+  } else {
+    "no regulatory decision was applied."
+  }
+  caption <- if (!is.null(lead)) {
+    paste0(lead, "; ", note)
+  } else if (has_pass) {
+    "Pass = bioequivalent."
+  } else {
+    "No regulatory decision was applied."
+  }
   structure(
     out,
     class = c("summary_be_assess", "data.frame"),
@@ -5224,7 +5291,7 @@ summary.be_assess <- function(object, ...) {
 #' @export
 print.summary_be_assess <- function(x, ...) {
   print.data.frame(as.data.frame(x), row.names = FALSE, ...)
-  cat(paste0("\nCaption: ", attr(x, "caption"), "\n"))
+  .be_print_caption(x)
   invisible(x)
 }
 
@@ -5392,11 +5459,23 @@ as.data.frame.be_compare <- function(x, ...) {
 
 #' @export
 print.be_compare <- function(x, ...) {
-  cat(sprintf(
-    "Bioequivalence comparison across %s (%g%% CI, comparison: %s)\n\n",
-    paste(attr(x, "regulators"), collapse = ", "),
-    (1 - attr(x, "alpha")) * 100, attr(x, "comparison")
-  ))
+  regs <- .be_attr_regulators(x)
+  comp <- attr(x, "comparison")
+  details <- c(
+    .be_attr_ci(x),
+    if (.be_has_chr_attr(comp)) paste0("comparison: ", comp)
+  )
+  if (length(regs) > 0L || length(details) > 0L) {
+    header <- if (length(regs) > 0L) {
+      paste0("Bioequivalence comparison across ", paste(regs, collapse = ", "))
+    } else {
+      "Bioequivalence comparison"
+    }
+    if (length(details) > 0L) {
+      header <- paste0(header, " (", paste(details, collapse = ", "), ")")
+    }
+    cat(paste0(header, "\n\n"))
+  }
   d <- as.data.frame(x)
   show <- c(
     "regulator", "endpoint", "test", "gmr_percent", "ci_lower", "ci_upper",
@@ -5423,14 +5502,23 @@ summary.be_compare <- function(object, ...) {
   grid <- as.data.frame.matrix(grid)
   grid <- cbind(endpoint = rownames(grid), grid)
   rownames(grid) <- NULL
-  # Order regulators as supplied.
-  reg_order <- intersect(attr(object, "regulators"), names(grid))
+  # Order regulators as supplied when the attribute is present.
+  regs <- .be_attr_regulators(object)
+  reg_order <- if (length(regs) > 0L) {
+    intersect(regs, names(grid))
+  } else {
+    intersect(unique(d$regulator), names(grid))
+  }
   grid <- grid[, c("endpoint", reg_order), drop = FALSE]
   comp <- attr(object, "comparison")
-  caption <- sprintf(
-    "Pass/fail by endpoint and regulator (comparison: %s).",
-    comp
-  )
+  caption <- if (.be_has_chr_attr(comp)) {
+    sprintf(
+      "Pass/fail by endpoint and regulator (comparison: %s).",
+      comp
+    )
+  } else {
+    "Pass/fail by endpoint and regulator."
+  }
   structure(
     grid,
     class = c("summary_be_compare", "data.frame"),
@@ -5442,6 +5530,6 @@ summary.be_compare <- function(object, ...) {
 #' @export
 print.summary_be_compare <- function(x, ...) {
   print.data.frame(as.data.frame(x), row.names = FALSE, ...)
-  cat(paste0("\nCaption: ", attr(x, "caption"), "\n"))
+  .be_print_caption(x)
   invisible(x)
 }
