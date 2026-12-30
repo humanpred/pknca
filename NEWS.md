@@ -1648,8 +1648,10 @@ analysis that relied on the generated intervals:
   section 4.1.8); subjects in a replicate design missing only a replicate
   period stay, parallel designs are unchanged, and the FDA scaled frameworks
   (`"FDA"`, `"NTID"`, `"HVNTID"`) on replicate designs keep their guidance data
-  rules unchanged.  `n` counts the subjects analyzed, `attr(..., "n_excluded")`
-  records the per-row excluded count, and one
+  rules unchanged.  When sequence or period columns show a crossover yet no
+  subject has both treatments, every subject is incomplete and assessment stops
+  with `pknca_error_be_too_few_subjects` (inheriting
+  `pknca_error_be_not_estimable`).  `n` counts the subjects analyzed, and one
   `pknca_message_be_incomplete_subjects` message per call names the excluded
   subjects and endpoints (also inheriting
   `pknca_message_be_design_levels_dropped` if period or sequence levels are

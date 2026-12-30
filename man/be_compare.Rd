@@ -123,9 +123,7 @@ bootstraps, \code{"all_arms"} stops with \code{pknca_error_be_bootstrap_argument
 }
 \value{
 An object of class \code{be_compare} (a data.frame) with the
-\code{\link[=be_assess]{be_assess()}} columns for every endpoint, test formulation, and regulator,
-and an \code{n_excluded} attribute with the per-row count of incomplete
-crossover subjects excluded before fitting.
+\code{\link[=be_assess]{be_assess()}} columns for every endpoint, test formulation, and regulator.
 }
 \description{
 \code{be_compare()} runs \code{\link[=be_assess]{be_assess()}} under several regulatory frameworks and

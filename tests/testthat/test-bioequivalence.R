@@ -2702,7 +2702,7 @@ test_that("be_assess default lmer uses mixed df and warns when within-subject df
     1L
   )
   expect_identical(res32$n, 2L)
-  expect_identical(attr(res32, "n_excluded"), 30L)
+  expect_null(attr(res32, "n_excluded"))
   expect_equal(res32$gmr_percent, res1$gmr_percent, tolerance = 1e-12)
   expect_equal(res32$ci_lower, res1$ci_lower, tolerance = 1e-12)
   expect_equal(res32$ci_upper, res1$ci_upper, tolerance = 1e-12)
@@ -3020,7 +3020,6 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finit
   )
   expect_identical(out_mw$value$test, c("T1", "T2"))
   expect_identical(out_mw$value$n, c(2L, 4L))
-  expect_identical(attr(out_mw$value, "n_excluded"), c(2L, 0L))
   expect_equal(out_mw$value$gmr_percent[1L], 78.417596243198, tolerance = 1e-6)
   expect_equal(out_mw$value$ci_lower[1L], 28.729952218855, tolerance = 1e-6)
   expect_equal(out_mw$value$ci_upper[1L], 214.038622609530, tolerance = 1e-6)
@@ -4933,19 +4932,19 @@ test_that("crossover BE excludes incomplete subjects across model types and matc
     d_full[!(as.character(d_full$subject) %in% dropped_ids), ], "cmax"
   )
 
-  # Pre-filtered complete cases: no exclusion message, n = 18, n_excluded = 0.
+  # Pre-filtered complete cases: no exclusion message, n = 18.
   expect_no_message(
     cc_lmer <- be_assess(l_cc, "treatment", "R", endpoints = "cmax")
   )
   expect_identical(cc_lmer$n, 18L)
-  expect_identical(attr(cc_lmer, "n_excluded"), 0L)
+  expect_null(attr(cc_lmer, "n_excluded"))
   expect_equal(cc_lmer$gmr_percent, 93.13625, tolerance = 1e-4)
   expect_equal(cc_lmer$ci_lower, 79.22623, tolerance = 1e-4)
   expect_equal(cc_lmer$ci_upper, 109.4885, tolerance = 1e-4)
 
   # Every crossover model type excludes the 6 incomplete subjects before
-  # fitting, reports n = 18 and attr(..., "n_excluded") = 6L, and emits one
-  # classed message naming the endpoint and all 6 subjects.
+  # fitting, reports n = 18, and emits one classed message naming the endpoint
+  # and all 6 subjects.
   for (mt in c("lmer", "anova", "nlme", "isc")) {
     out <- collect_be_messages(
       be_assess(l_inc, "treatment", "R", endpoints = "cmax", model_type = mt)
@@ -4966,7 +4965,7 @@ test_that("crossover BE excludes incomplete subjects across model types and matc
     )
     res <- out$value
     expect_identical(res$n, 18L, label = mt)
-    expect_identical(attr(res, "n_excluded"), 6L, label = mt)
+    expect_null(attr(res, "n_excluded"), label = mt)
     expect_match(
       attr(res, "caption"),
       "excluded before fitting",
@@ -5001,7 +5000,6 @@ test_that("crossover BE excludes incomplete subjects across model types and matc
       label = rg
     )
     expect_identical(out_rg$value$n, 18L, label = rg)
-    expect_identical(attr(out_rg$value, "n_excluded"), 6L, label = rg)
     expect_equal(out_rg$value$ci_lower, cc_lmer$ci_lower, tolerance = 1e-10, label = rg)
     expect_equal(out_rg$value$ci_upper, cc_lmer$ci_upper, tolerance = 1e-10, label = rg)
   }
@@ -5019,7 +5017,7 @@ test_that("crossover BE excludes incomplete subjects across model types and matc
   )
   expect_no_message(p_inc <- be_extract_param(fit_out$value, ds_inc))
   expect_identical(p_inc$n, 18L)
-  expect_identical(attr(p_inc, "n_excluded"), 6L)
+  expect_null(attr(p_inc, "n_excluded"))
   expect_equal(p_inc$model_gmr_percent, cc_lmer$gmr_percent, tolerance = 1e-10)
 })
 
@@ -5040,7 +5038,6 @@ test_that("replicate designs keep partial-period subjects, filter non-FDA dropou
     expect_no_message(
       r_rg <- be_assess(l_miss_one, "treatment", "R", "cmax", regulator = rg)
     )
-    expect_identical(attr(r_rg, "n_excluded"), 0L, label = rg)
     if (!(rg %in% c("FDA"))) {
       expect_identical(r_rg$n, 24L, label = rg)
     }
@@ -5050,8 +5047,8 @@ test_that("replicate designs keep partial-period subjects, filter non-FDA dropou
   # drops periods 2, 4 in RTRT (two R values, no T):
   # - ABE, EMA, HC, GCC, descriptive exclude subjects 3 and 6 (n = 22) and
   #   match the pre-filtered 22-subject dataset identically.
-  # - FDA, NTID, HVNTID keep all rows their guidance methods specify
-  #   (n_excluded = 0, no message).
+  # - FDA, NTID, HVNTID keep all rows their guidance methods specify (no
+  #   exclusion message).
   d_drop2 <- d_rep[
     !(d_rep$subject == "3" & d_rep$period %in% c("2", "3", "4")) &
       !(d_rep$subject == "6" & d_rep$period %in% c("2", "4")),
@@ -5080,7 +5077,6 @@ test_that("replicate designs keep partial-period subjects, filter non-FDA dropou
     )
     cc_rg <- be_assess(l_drop2_cc, "treatment", "R", "cmax", regulator = rg)
     expect_identical(out_rg$value$n, 22L, label = rg)
-    expect_identical(attr(out_rg$value, "n_excluded"), 2L, label = rg)
     expect_equal(out_rg$value$gmr_percent, cc_rg$gmr_percent, tolerance = 1e-10, label = rg)
     expect_equal(out_rg$value$ci_lower, cc_rg$ci_lower, tolerance = 1e-10, label = rg)
     expect_equal(out_rg$value$ci_upper, cc_rg$ci_upper, tolerance = 1e-10, label = rg)
@@ -5097,7 +5093,6 @@ test_that("replicate designs keep partial-period subjects, filter non-FDA dropou
     expect_no_message(
       r_fda <- be_assess(l_drop2, "treatment", "R", "cmax", regulator = rg)
     )
-    expect_identical(attr(r_fda, "n_excluded"), 0L, label = rg)
     expect_equal(r_fda$swr, wv_all$swR, tolerance = 1e-10, label = rg)
     if (rg == "FDA") {
       # RSABE switches to scaled ISC (22 complete-sequence subjects).
@@ -5123,7 +5118,7 @@ test_that("replicate designs keep partial-period subjects, filter non-FDA dropou
   )
   expect_identical(sum(inc_cmp), 1L)
   cmp <- cmp_out$value
-  expect_identical(attr(cmp, "n_excluded"), c(2L, 2L, 2L, 2L, 0L))
+  expect_null(attr(cmp, "n_excluded"))
   r_fda_solo <- be_assess(l_drop2, "treatment", "R", "cmax", regulator = "FDA")
   expect_equal(
     cmp$gm_reference[cmp$regulator == "FDA"],
@@ -5173,7 +5168,6 @@ test_that("multi-arm crossover filtering distinguishes pairwise from all_arms an
   expect_match(pw_msg, "auclast (T1 vs R): 1, 2, 3", fixed = TRUE)
   expect_match(pw_msg, "auclast (T2 vs R): 2, 3", fixed = TRUE)
   expect_identical(pw_out$value$n, c(15L, 16L))
-  expect_identical(attr(pw_out$value, "n_excluded"), c(3L, 2L))
 
   # All-arms: subject 1 (R + T2) stays; subjects 2 (no R) and 3 (no test) drop.
   all_out <- collect_be_messages(
@@ -5192,10 +5186,9 @@ test_that("multi-arm crossover filtering distinguishes pairwise from all_arms an
   expect_match(all_msg, "reference and at least one test", fixed = TRUE)
   expect_match(all_msg, "auclast: 2, 3", fixed = TRUE)
   expect_identical(all_out$value$n, c(16L, 16L))
-  expect_identical(attr(all_out$value, "n_excluded"), c(2L, 2L))
 
   # Multiple endpoints with different dropped subjects: one message names both
-  # endpoints and n_excluded stays aligned with requested endpoint order.
+  # endpoints and n stays aligned with requested endpoint order.
   d_cmax <- generate_be_replicate(nsub = 16, seed = 20261201, design = "2x2")
   d_auc <- generate_be_replicate(nsub = 16, seed = 20261202, design = "2x2")
   l_both <- rbind(
@@ -5225,7 +5218,6 @@ test_that("multi-arm crossover filtering distinguishes pairwise from all_arms an
   expect_match(both_msg, "cmax: 1, 2", fixed = TRUE)
   expect_identical(both_out$value$endpoint, c("auclast", "cmax"))
   expect_identical(both_out$value$n, c(15L, 14L))
-  expect_identical(attr(both_out$value, "n_excluded"), c(1L, 2L))
 })
 
 test_that("period and sequence level loss from excluding incomplete subjects signals pknca_message_be_design_levels_dropped", {
@@ -5255,7 +5247,6 @@ test_that("period and sequence level loss from excluding incomplete subjects sig
     fixed = TRUE
   )
   expect_identical(seq_out$value$n, 6L)
-  expect_identical(attr(seq_out$value, "n_excluded"), 6L)
 
   # Period level lost: in a 3-period crossover, subjects 7-8 (only ones with
   # period 3) lack R and are excluded, dropping period '3'.
@@ -5299,7 +5290,6 @@ test_that("period and sequence level loss from excluding incomplete subjects sig
   expect_match(per_msg, "period level(s) '3' lost for auclast", fixed = TRUE)
   expect_match(per_msg, "sequence level(s) 'TT' lost for auclast", fixed = TRUE)
   expect_identical(per_out$value$n, 6L)
-  expect_identical(attr(per_out$value, "n_excluded"), 2L)
 })
 
 test_that("parallel designs are unchanged and degenerate incomplete-crossover inputs error cleanly", {
@@ -5311,7 +5301,23 @@ test_that("parallel designs are unchanged and degenerate incomplete-crossover in
     r_par <- be_assess(d_par, "treatment", "R", "auclast")
   )
   expect_identical(r_par$n, 20L)
-  expect_identical(attr(r_par, "n_excluded"), 0L)
+
+  # Single-period parallel with a sequence column (one treatment per sequence,
+  # or a constant dummy sequence) is unchanged.
+  d_par_seq <- d_par
+  d_par_seq$sequence <- d_par_seq$treatment
+  expect_no_message(
+    r_par_seq <- be_assess(d_par_seq, "treatment", "R", "auclast")
+  )
+  expect_identical(r_par_seq$design, "parallel")
+  expect_identical(r_par_seq$n, 20L)
+  d_par_const_seq <- d_par
+  d_par_const_seq$sequence <- "1"
+  expect_no_message(
+    r_par_const <- be_assess(d_par_const_seq, "treatment", "R", "auclast")
+  )
+  expect_identical(r_par_const$design, "parallel")
+  expect_identical(r_par_const$n, 20L)
 
   # Repeated-measures parallel design (RR/TT): no crossover, no exclusion.
   d_rrtt <- data.frame(
@@ -5328,7 +5334,6 @@ test_that("parallel designs are unchanged and degenerate incomplete-crossover in
     r_rrtt <- be_assess(d_rrtt, "treatment", "R", "auclast")
   )
   expect_identical(r_rrtt$n, 6L)
-  expect_identical(attr(r_rrtt, "n_excluded"), 0L)
 
   # Degenerate crossover: only 1 complete subject left after dropping 2
   # incomplete subjects -> emits message and aborts with too_few_subjects.
@@ -5344,7 +5349,7 @@ test_that("parallel designs are unchanged and degenerate incomplete-crossover in
   expect_message(
     expect_error(
       be_assess(d_one_left, "treatment", "R", "auclast"),
-      regexp = "Endpoint auclast has 1 subject(s)",
+      regexp = "Endpoint auclast has 1 subject(s) remaining after excluding 2 incomplete crossover subject(s)",
       fixed = TRUE,
       class = "pknca_error_be_too_few_subjects"
     ),
@@ -5367,18 +5372,151 @@ test_that("parallel designs are unchanged and degenerate incomplete-crossover in
       be_assess(
         d_zero_left, "treatment", "R", "auclast", comparison = "all_arms"
       ),
-      regexp = "Endpoint auclast has 0 subject(s)",
+      regexp = "Endpoint auclast has 0 subject(s) remaining after excluding 4 incomplete crossover subject(s)",
       fixed = TRUE,
       class = "pknca_error_be_too_few_subjects"
     ),
     class = "pknca_message_be_incomplete_subjects"
   )
 
-  # Degenerate direct helper calls: empty data.frame and empty records.
+  # Degenerate direct helper calls: empty data.frame, NA inputs, single row.
   ds_empty <- be_dataset(d_one_left, "treatment", "R", "auclast")$data[0L, ]
   flt_empty <- PKNCA:::.be_filter_complete_subjects(ds_empty)
   expect_identical(nrow(flt_empty$data), 0L)
   expect_identical(flt_empty$dropped, character(0))
   expect_identical(nrow(PKNCA:::.be_drop_unused_levels(ds_empty, "R")), 0L)
   expect_no_message(PKNCA:::.be_inform_incomplete_subjects(list()))
+  expect_false(PKNCA:::.be_is_crossover(character(0), character(0)))
+  expect_false(PKNCA:::.be_is_crossover(NA_character_, NA_character_))
+  expect_false(PKNCA:::.be_is_crossover("R", "1", seq = "TR", per = 1L))
+  expect_false(PKNCA:::.be_is_crossover(c("R", "T"), c("1", "2"), per = NULL))
+})
+
+test_that("crossover with zero complete subjects errors instead of running as parallel", {
+  skip_if_no_be_mixed()
+
+  # 2x2x2 study where subjects 1-12 have period 2 only and 13-24 have period 1
+  # only, with sequence and period given: all 24 are incomplete crossover
+  # subjects, not a parallel study.
+  d_full <- generate_be_replicate(
+    nsub = 24, seed = 20240501, design = "2x2",
+    cv_wr = 0.25, cv_wt = 0.25, gmr = 0.95
+  )
+  subj_num <- as.integer(as.character(d_full$subject))
+  keep <- (subj_num <= 12L & d_full$period == "2") |
+    (subj_num >= 13L & d_full$period == "1")
+  d_no_cc <- be_replicate_long(d_full[keep, ], "cmax")
+
+  des_no_cc <- be_design(
+    d_no_cc, "subject", "sequence", "period", "treatment", "R"
+  )
+  expect_identical(des_no_cc$design, "2x2x2")
+  expect_identical(des_no_cc$recommended_model_type, "lmer")
+
+  for (mt in list(NULL, "lmer", "anova", "nlme", "isc")) {
+    err <- NULL
+    expect_message(
+      err <- expect_error(
+        be_assess(d_no_cc, "treatment", "R", "cmax", model_type = mt),
+        regexp = "Endpoint cmax has 0 subject(s) remaining after excluding 24 incomplete crossover subject(s)",
+        fixed = TRUE,
+        class = "pknca_error_be_too_few_subjects"
+      ),
+      class = "pknca_message_be_incomplete_subjects"
+    )
+    expect_s3_class(err, "pknca_error_be_not_estimable")
+  }
+
+  # be_compare() surfaces pknca_error_be_too_few_subjects when every framework
+  # is unestimable.
+  err_cmp <- NULL
+  cmp_warn <- collect_be_warnings(
+    expect_message(
+      err_cmp <- expect_error(
+        be_compare(
+          d_no_cc, "treatment", "R", "cmax",
+          regulators = c("ABE", "descriptive")
+        ),
+        class = "pknca_error_be_too_few_subjects"
+      ),
+      class = "pknca_message_be_incomplete_subjects"
+    )
+  )
+  expect_identical(
+    sum(vapply(
+      cmp_warn$warnings, inherits, logical(1),
+      what = "pknca_warning_be_skipped_framework"
+    )),
+    2L
+  )
+  expect_s3_class(err_cmp, "pknca_error_be_not_estimable")
+
+  # Direct be_fit_model_single() stops with the same error.
+  ds_no_cc <- be_dataset(d_no_cc, "treatment", "R", "cmax")$data
+  expect_message(
+    expect_error(
+      be_fit_model_single(ds_no_cc, "anova"),
+      class = "pknca_error_be_too_few_subjects"
+    ),
+    class = "pknca_message_be_incomplete_subjects"
+  )
+
+  # Without a sequence column, multiple periods per treatment still identify
+  # the crossover and abort rather than fitting as parallel.
+  d_no_cc_noseq <- d_no_cc
+  d_no_cc_noseq$sequence <- NULL
+  expect_message(
+    expect_error(
+      be_assess(d_no_cc_noseq, "treatment", "R", "cmax"),
+      regexp = "Endpoint cmax has 0 subject(s) remaining after excluding 24 incomplete crossover subject(s)",
+      fixed = TRUE,
+      class = "pknca_error_be_too_few_subjects"
+    ),
+    class = "pknca_message_be_incomplete_subjects"
+  )
+
+  # Single-sequence crossover where period 1 subjects have R and period 2
+  # subjects have T: sequence "RT" spans both treatments across 2 periods.
+  d_1seq_split <- data.frame(
+    subject = 1:12,
+    sequence = "RT",
+    period = rep(1:2, each = 6L),
+    treatment = rep(c("R", "T"), each = 6L),
+    PPTESTCD = "auclast",
+    PPORRES = exp(stats::rnorm(12L, 4.6, 0.2)),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  expect_message(
+    expect_error(
+      be_assess(d_1seq_split, "treatment", "R", "auclast"),
+      regexp = "Endpoint auclast has 0 subject(s) remaining after excluding 12 incomplete crossover subject(s)",
+      fixed = TRUE,
+      class = "pknca_error_be_too_few_subjects"
+    ),
+    class = "pknca_message_be_incomplete_subjects"
+  )
+
+  # Replicate crossover (TRR) where subjects 1-6 have R in periods 2 and 3 only
+  # and subjects 7-12 have T in period 1 only: sequence "TRR" spans both
+  # treatments even though some subjects have 2 observations.
+  d_trr_split <- data.frame(
+    subject = c(rep(1:6, each = 2L), 7:12),
+    sequence = "TRR",
+    period = c(rep(2:3, 6L), rep(1L, 6L)),
+    treatment = c(rep("R", 12L), rep("T", 6L)),
+    PPTESTCD = "cmax",
+    PPORRES = exp(stats::rnorm(18L, 4.6, 0.2)),
+    PPORRESU = "ng/mL",
+    stringsAsFactors = FALSE
+  )
+  expect_message(
+    expect_error(
+      be_assess(d_trr_split, "treatment", "R", "cmax"),
+      regexp = "Endpoint cmax has 0 subject(s) remaining after excluding 12 incomplete crossover subject(s)",
+      fixed = TRUE,
+      class = "pknca_error_be_too_few_subjects"
+    ),
+    class = "pknca_message_be_incomplete_subjects"
+  )
 })

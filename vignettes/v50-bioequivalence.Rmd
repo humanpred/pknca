@@ -77,9 +77,10 @@ section 2.2.3.2;
 section 4.1.8); a subject in a replicate design who has both treatments and is
 missing only a replicate period stays.  One classed message per call
 (`pknca_message_be_incomplete_subjects`) names who was excluded and for which
-endpoint (and any period or sequence levels lost), `n` counts the subjects
-analyzed, and `attr(..., "n_excluded")` holds the per-row excluded count.
-Parallel designs are unchanged.  The
+endpoint (and any period or sequence levels lost), and `n` counts the subjects
+analyzed; if sequence or period columns show a crossover yet no subject has
+both treatments, every subject is incomplete and `be_assess()` stops with
+`pknca_error_be_too_few_subjects`.  Parallel designs are unchanged.  The
 FDA reference-scaled family (`"FDA"`, `"NTID"`, `"HVNTID"`) on a replicate
 design keeps the data its guidances specify and always uses intra-subject
 contrasts (`"isc"`) for reference scaling: each subject's mean log test minus
