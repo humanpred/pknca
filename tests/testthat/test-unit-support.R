@@ -6525,3 +6525,270 @@ test_that("unit-parsing and registry helpers handle degenerate inputs", {
     u_two
   )
 })
+
+test_that("hand-edited own rows of data$units apply to linked secondary parameters", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+  d_conc <- rbind(
+    clr_units_profile(1, "plasma"),
+    clr_units_profile(1, "urine")
+  )
+  d_conc$cu <- ifelse(d_conc$PCSPEC == "plasma", "ng/mL", "mg/L")
+  iv <- data.frame(
+    PCSPEC = c("plasma", "urine"),
+    start = 0,
+    end = 24,
+    interval_id = c("plasma024", NA),
+    auclast = c(TRUE, FALSE),
+    ae = c(FALSE, TRUE),
+    clr.last = c(FALSE, TRUE),
+    clr.last_ref = c(NA, "plasma024"),
+    stringsAsFactors = FALSE
+  )
+  o_conc <- PKNCAconc(
+    d_conc, conc ~ time | PCSPEC + subject, volume = "vol",
+    concu = "cu", timeu = "hr", amountu = "mg"
+  )
+
+  # Editing every clr.last row to custom PPSTRESU = "X" and factor = 5 applies
+  # under both auto_convert = TRUE and auto_convert = FALSE
+  for (ac in c(TRUE, FALSE)) {
+    o_edit <- PKNCAdata(
+      o_conc, intervals = iv,
+      options = list(auc.method = "linear", auto_convert_units = ac)
+    )
+    if (!("PPSTRESU" %in% names(o_edit$units))) {
+      o_edit$units$PPSTRESU <- o_edit$units$PPORRESU
+      o_edit$units$conversion_factor <- 1
+    }
+    mask_clr <- o_edit$units$PPTESTCD == "clr.last"
+    o_edit$units$PPSTRESU[mask_clr] <- "X"
+    o_edit$units$conversion_factor[mask_clr] <- 5
+    res_df <- as.data.frame(pk.nca(o_edit))
+    clr_row <- res_df[res_df$PPTESTCD == "clr.last", ]
+    expect_equal(clr_row$PPORRES, 350 / 144, info = ac)
+    expect_equal(clr_row$PPORRESU, "mg/(hr*ng/mL)", info = ac)
+    expect_equal(clr_row$PPSTRESU, "X", info = ac)
+    expect_equal(clr_row$PPSTRES, 350 / 144 * 5, info = ac)
+  }
+
+  # Editing clr.last with a udunits target ("L/hr") but custom factor (5 != 1)
+  # uses the user's factor instead of reconciling via udunits
+  o_custom_factor <- PKNCAdata(
+    o_conc, intervals = iv,
+    options = list(auc.method = "linear", auto_convert_units = TRUE)
+  )
+  mask_clr <- o_custom_factor$units$PPTESTCD == "clr.last"
+  o_custom_factor$units$PPSTRESU[mask_clr] <- "L/hr"
+  o_custom_factor$units$conversion_factor[mask_clr] <- 5
+  res_cf <- as.data.frame(pk.nca(o_custom_factor))
+  clr_cf <- res_cf[res_cf$PPTESTCD == "clr.last", ]
+  expect_equal(clr_cf$PPSTRESU, "L/hr")
+  expect_equal(clr_cf$PPSTRES, 350 / 144 * 5)
+
+  # Editing only conversion_factor (leaving PPSTRESU equal to PPORRESU) applies
+  o_same_unit <- PKNCAdata(
+    o_conc, intervals = iv,
+    options = list(auc.method = "linear", auto_convert_units = FALSE)
+  )
+  o_same_unit$units$PPSTRESU <- o_same_unit$units$PPORRESU
+  o_same_unit$units$conversion_factor <- 1
+  mask_clr <- o_same_unit$units$PPTESTCD == "clr.last"
+  o_same_unit$units$conversion_factor[mask_clr] <- 5
+  res_su <- as.data.frame(pk.nca(o_same_unit))
+  clr_su <- res_su[res_su$PPTESTCD == "clr.last", ]
+  expect_equal(clr_su$PPSTRESU, "mg/(hr*mg/L)")
+  expect_equal(clr_su$PPSTRES, 350 / 144 * 5)
+
+  # Editing clr.last with timeu_pref = "day" overrides the preferred-unit factor
+  o_conc_day <- PKNCAconc(
+    d_conc, conc ~ time | PCSPEC + subject, volume = "vol",
+    concu = "cu", timeu = "hr", amountu = "mg", timeu_pref = "day"
+  )
+  o_day_edit <- PKNCAdata(
+    o_conc_day, intervals = iv,
+    options = list(auc.method = "linear", auto_convert_units = TRUE)
+  )
+  mask_clr <- o_day_edit$units$PPTESTCD == "clr.last"
+  o_day_edit$units$PPSTRESU[mask_clr] <- "X"
+  o_day_edit$units$conversion_factor[mask_clr] <- 5
+  res_day <- as.data.frame(pk.nca(o_day_edit))
+  clr_day <- res_day[res_day$PPTESTCD == "clr.last", ]
+  expect_equal(clr_day$PPSTRESU, "X")
+  expect_equal(clr_day$PPSTRES, 350 / 144 * 5)
+
+  # Editing PPORRESU on clr.last applies to the composed original units
+  o_orig_edit <- PKNCAdata(
+    o_conc, intervals = iv,
+    options = list(auc.method = "linear", auto_convert_units = FALSE)
+  )
+  mask_clr <- o_orig_edit$units$PPTESTCD == "clr.last"
+  o_orig_edit$units$PPORRESU[mask_clr] <- "MY_CLR"
+  res_orig <- as.data.frame(pk.nca(o_orig_edit))
+  clr_orig <- res_orig[res_orig$PPTESTCD == "clr.last", ]
+  expect_equal(clr_orig$PPORRESU, "MY_CLR")
+  expect_equal(clr_orig$PPSTRESU, "MY_CLR")
+  expect_equal(clr_orig$PPSTRES, 350 / 144)
+
+  # Hand-editing mr.auclast on unconverted mass profiles to mol/mol with a
+  # custom factor applies
+  o_mr_conc <- PKNCAconc(
+    d_conc_mr_units, conc ~ time | subject / analyte,
+    concu = "ng/mL", timeu = "hr"
+  )
+  u_mr <- pknca_units_table(concu = "ng/mL", timeu = "hr", auto_convert = FALSE)
+  u_mr$PPSTRESU <- u_mr$PPORRESU
+  u_mr$conversion_factor <- 1
+  u_mr$PPSTRESU[u_mr$PPTESTCD == "mr.auclast"] <- "mol/mol"
+  u_mr$conversion_factor[u_mr$PPTESTCD == "mr.auclast"] <- 0.95
+  o_mr_edit <- PKNCAdata(
+    o_mr_conc,
+    intervals = intervals_mr_units,
+    group_ref = data.frame(analyte = "parent"),
+    units = u_mr
+  )
+  res_mr <- as.data.frame(suppressMessages(pk.nca(o_mr_edit)))
+  mr_row <- res_mr[res_mr$analyte == "M1" & res_mr$PPTESTCD == "mr.auclast", ]
+  expect_equal(mr_row$PPORRESU, "g/g")
+  expect_equal(mr_row$PPSTRESU, "mol/mol")
+  expect_equal(mr_row$PPSTRES, mr_row$PPORRES * 0.95)
+})
+
+test_that("pknca_units_table(o, auto_convert = FALSE) restores PPSTRES/PPSTRESU when strata reconcile", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+  d_conc <- rbind(
+    clr_units_profile(1, "plasma"),
+    clr_units_profile(1, "urine")
+  )
+  d_conc$cu <- ifelse(d_conc$PCSPEC == "plasma", "ng/mL", "mg/L")
+  iv <- data.frame(
+    PCSPEC = c("plasma", "urine"),
+    start = 0,
+    end = 24,
+    interval_id = c("plasma024", NA),
+    auclast = c(TRUE, FALSE),
+    cmax = TRUE,
+    ae = c(FALSE, TRUE),
+    clr.last = c(FALSE, TRUE),
+    clr.last_ref = c(NA, "plasma024"),
+    ratio.cmax = c(FALSE, TRUE),
+    ratio.cmax_ref = c(NA, "plasma024"),
+    stringsAsFactors = FALSE
+  )
+  o_conc <- PKNCAconc(
+    d_conc, conc ~ time | PCSPEC + subject, volume = "vol",
+    concu = "cu", timeu = "hr", amountu = "mg"
+  )
+  o_data <- PKNCAdata(
+    o_conc, intervals = iv[, 1:9],
+    options = list(auc.method = "linear", auto_convert_units = FALSE)
+  )
+  u_off <- pknca_units_table(o_data, auto_convert = FALSE)
+  expect_false(any(c("PPSTRESU", "conversion_factor") %in% names(u_off)))
+  res_off <- as.data.frame(pk.nca(o_data))
+  expect_true(all(c("PPSTRESU", "PPSTRES") %in% names(res_off)))
+  expect_equal(res_off$PPSTRESU[res_off$PPTESTCD == "clr.last"], "mg/(hr*ng/mL)")
+  expect_equal(res_off$PPSTRES[res_off$PPTESTCD == "clr.last"], 350 / 144)
+  # Applying pknca_units_table(o, auto_convert = FALSE) via
+  # pknca_unit_conversion() also keeps PPSTRESU and PPSTRES in the results
+  o_auto <- PKNCAdata(
+    o_conc, intervals = iv[, 1:9],
+    options = list(auc.method = "linear", auto_convert_units = TRUE)
+  )
+  res_reconv <- as.data.frame(
+    pknca_unit_conversion(pk.nca(o_auto), units = u_off)
+  )
+  expect_equal(res_reconv, res_off)
+
+  # Non-convertible differing strata (IU/mL vs mg/L) do not add PPSTRESU/PPSTRES
+  d_conc_iu <- d_conc
+  d_conc_iu$cu <- ifelse(d_conc_iu$PCSPEC == "plasma", "IU/mL", "mg/L")
+  o_conc_iu <- PKNCAconc(
+    d_conc_iu, conc ~ time | PCSPEC + subject, volume = "vol",
+    concu = "cu", timeu = "hr", amountu = "mg"
+  )
+  o_data_iu <- PKNCAdata(
+    o_conc_iu, intervals = iv[, 1:9],
+    options = list(auc.method = "linear", auto_convert_units = FALSE)
+  )
+  res_iu <- as.data.frame(pk.nca(o_data_iu))
+  expect_false(any(c("PPSTRESU", "PPSTRES") %in% names(res_iu)))
+
+  # User conversions apply to secondary parameters with auto_convert = FALSE
+  u_conv <- pknca_units_table(
+    o_data,
+    conversions = data.frame(
+      PPORRESU = c("mg/(hr*mg/L)", "unitless"),
+      PPSTRESU = c("mL/hr", "pct"),
+      conversion_factor = c(NA_real_, 100)
+    ),
+    auto_convert = FALSE
+  )
+  o_conv <- PKNCAdata(
+    o_conc, intervals = iv, units = u_conv,
+    options = list(auc.method = "linear", auto_convert_units = FALSE)
+  )
+  res_conv <- as.data.frame(pk.nca(o_conv))
+  clr_conv <- res_conv[res_conv$PPTESTCD == "clr.last", ]
+  expect_equal(clr_conv$PPORRESU, "mg/(hr*ng/mL)")
+  expect_equal(clr_conv$PPSTRESU, "mL/hr")
+  expect_equal(clr_conv$PPSTRES, 350 / 144 * 1e6)
+  ratio_conv <- res_conv[res_conv$PPTESTCD == "ratio.cmax", ]
+  expect_equal(ratio_conv$PPORRESU, "(mg/L)/(ng/mL)")
+  expect_equal(ratio_conv$PPSTRESU, "pct")
+  expect_equal(ratio_conv$PPSTRES, (350 / 10) * 1000 * 100)
+})
+
+test_that("secondary unit equality and strata-reconcile helpers handle degenerate inputs", {
+  expect_false(PKNCA:::pknca_units_factors_equal(numeric(0), 1))
+  expect_false(PKNCA:::pknca_units_factors_equal(NA_real_, 1))
+  expect_false(PKNCA:::pknca_units_factors_equal(1, Inf))
+  expect_true(PKNCA:::pknca_units_factors_equal(Inf, Inf))
+  expect_true(PKNCA:::pknca_units_factors_equal(1, 1 + 1e-12))
+  expect_false(PKNCA:::pknca_units_factors_equal(1, 5))
+
+  cache <- new.env(parent = emptyenv())
+  expect_false(PKNCA:::pknca_units_any_convertible_pair(character(0), cache))
+  expect_false(PKNCA:::pknca_units_any_convertible_pair(NA_character_, cache))
+  expect_false(PKNCA:::pknca_units_any_convertible_pair(c("ng/mL", "ng/mL"), cache))
+  expect_false(PKNCA:::pknca_units_any_cross_convertible(character(0), "mg", cache))
+  expect_false(PKNCA:::pknca_units_any_cross_convertible("mg", character(0), cache))
+  expect_false(PKNCA:::pknca_units_any_cross_convertible("mg", "mg", cache))
+
+  empty_units <- data.frame(
+    PPTESTCD = character(0), PPORRESU = character(0),
+    stringsAsFactors = FALSE
+  )
+  expect_false(PKNCA:::pknca_units_table_strata_reconcile(empty_units))
+  one_units <- data.frame(
+    PPTESTCD = "cmax", PPORRESU = "ng/mL",
+    stringsAsFactors = FALSE
+  )
+  expect_false(PKNCA:::pknca_units_table_strata_reconcile(one_units))
+  two_units_conv <- data.frame(
+    PPTESTCD = c("cmax", "cmax"), PPORRESU = c("ng/mL", "mg/L"),
+    stringsAsFactors = FALSE
+  )
+  expect_true(PKNCA:::pknca_units_table_strata_reconcile(two_units_conv))
+  two_units_nonconv <- data.frame(
+    PPTESTCD = c("cmax", "cmax"), PPORRESU = c("IU/mL", "mg/L"),
+    stringsAsFactors = FALSE
+  )
+  expect_false(PKNCA:::pknca_units_table_strata_reconcile(two_units_nonconv))
+
+  expect_identical(
+    PKNCA:::secondary_own_self_unit("unitless", FALSE, character(0), character(0)),
+    character(0)
+  )
+  expect_identical(
+    PKNCA:::secondary_own_self_unit("fraction", FALSE, "hr*ng/mL", "hr*ng/mL"),
+    "fraction"
+  )
+  expect_identical(
+    PKNCA:::secondary_own_self_unit("unitless", TRUE, c("hr*ng/mL", "hr*nmol/L", "IU/mL", NA), c("hr*ng/mL", "hr*nmol/L", "IU/mL", NA)),
+    c("g/g", "mol/mol", "unitless", "unitless")
+  )
+  expect_identical(
+    PKNCA:::secondary_own_self_unit("renal_clearance", FALSE, "mg", "hr*mg/L"),
+    "mg/(hr*mg/L)"
+  )
+})

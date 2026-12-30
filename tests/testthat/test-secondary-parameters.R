@@ -530,9 +530,8 @@ test_that("a secondary result takes its units from the groups its values came fr
   # units fit a value that did not come from one group
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
   expect_equal(d_res$PPORRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*ng/mL)")
-  # With no conversions and no dimensionless ratio requested, no standardized
-  # columns are added
-  expect_false(any(c("PPSTRESU", "PPSTRES") %in% names(d_res)))
+  expect_equal(d_res$PPSTRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*ng/mL)")
+  expect_equal(d_res$PPSTRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
   # With automatic conversion, the composed renal clearance is in "L/hr", as
   # it is with the same units in both groups
   d_res_auto <- as.data.frame(pk.nca(o_data_units_sec("ng/mL")))
