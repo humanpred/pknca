@@ -34,18 +34,38 @@ tmax_coverage_conc <- function() {
   )
 }
 
-# NCA results of tmax_coverage_conc() over 0 to 24 hours
-tmax_coverage_results <- function(d_conc = tmax_coverage_conc(), time.nominal = "time_nominal", timeu = "hr") {
+# NCA results of tmax_coverage_conc() over 0 to 24 hours (extravascular dose
+# at time 0)
+tmax_coverage_results <- function(
+  d_conc = tmax_coverage_conc(),
+  time.nominal = "time_nominal",
+  timeu = "hr"
+) {
   o_conc <-
     if (is.null(time.nominal)) {
       PKNCAconc(d_conc, conc ~ time | subject, timeu = timeu, concu = "ng/mL")
     } else {
-      PKNCAconc(d_conc, conc ~ time | subject, time.nominal = time.nominal, timeu = timeu, concu = "ng/mL")
+      PKNCAconc(
+        d_conc,
+        conc ~ time | subject,
+        time.nominal = time.nominal,
+        timeu = timeu,
+        concu = "ng/mL"
+      )
     }
+  d_dose <- data.frame(subject = unique(d_conc$subject), time = 0, dose = 1)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject, route = "extravascular")
   o_data <-
     PKNCAdata(
       o_conc,
-      intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE, auclast = TRUE)
+      o_dose,
+      intervals = data.frame(
+        start = 0,
+        end = 24,
+        cmax = TRUE,
+        tmax = TRUE,
+        auclast = TRUE
+      )
     )
   suppressMessages(pk.nca(o_data))
 }

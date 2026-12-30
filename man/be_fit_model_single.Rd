@@ -46,8 +46,11 @@ and passing data with more than one row per subject and period stops with
 \code{pknca_error_be_fit_duplicate_period}.  An endpoint with fewer than two
 subjects, or without values for both the reference and a test
 formulation, stops with an error of class \code{pknca_error_be_not_estimable}
-before any model is fit, as does a model fit that fails
-(\code{pknca_error_be_model_failed} and its subclasses
+before any model is fit, as does a crossover with zero within-subject
+residual degrees of freedom for \code{"lmer"} or \code{"nlme"}
+(\code{pknca_error_be_contrast_no_df}, or \code{pknca_error_be_trt_not_estimable}
+when the fixed-effects treatment contrast is aliased) or a model fit that
+fails (\code{pknca_error_be_model_failed} and its subclasses
 \code{pknca_error_be_lmer_failed}, \code{pknca_error_be_lm_failed},
 \code{pknca_error_be_nlme_failed}, and \code{pknca_error_be_gls_failed}, with the
 underlying error as its parent).
@@ -59,7 +62,13 @@ endpoint and dispatches on \code{model_type} to \code{be_fit_model_lmer()},
 multi-arm studies (more than two treatment arms), \code{comparison = "pairwise"}
 (the default) subsets \code{ds_ep} to each reference-test pair and fits one model
 per pair (stored in \verb{$pairs}, keyed by test arm), matching \code{\link[=be_assess]{be_assess()}};
-\code{comparison = "all_arms"} fits a single model over all arms.  For the
+\code{comparison = "all_arms"} fits a single model over all arms.  In a crossover
+design, subjects without usable values for both the reference and a test
+formulation (the pair's test under \code{"pairwise"}, or at least one test under
+\code{"all_arms"}) are excluded before fitting with a
+\code{pknca_message_be_incomplete_subjects} message, except for
+\code{model_type = "isc"} on a replicate design (where the FDA guidance methods
+keep their own data rules); parallel designs are unchanged.  For the
 \code{"lmer"}, \code{"anova"}, and \code{"isc"} types the within-formulation ANOVA
 variances are also fit here; for \code{"nlme"} they come from the single mixed
 model.  The \code{"isc"} type, the FDA path, also fits the FDA mixed-effects

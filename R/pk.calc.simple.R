@@ -147,11 +147,6 @@ pk.calc.tmax <- function(conc, time,
   if (check) {
     assert_conc_time(conc = conc, time = time)
   }
-  pk_calc_tmax_apply(conc = conc, time = time, first.tmax = first.tmax)
-}
-
-# Compute Tmax using an already-validated logical `first.tmax`.
-pk_calc_tmax_apply <- function(conc, time, first.tmax) {
   if (length(conc) == 0 || all(is.na(conc))) {
     structure(NA, exclude = "All concentrations are missing")
   } else if (all(conc %in% c(NA, 0))) {
@@ -814,15 +809,17 @@ pknca_concept(pk.calc.vss) <- "volume_ss"
 register_simple_family("vss")
 
 
+# Exclusion reason and warning prefix for Cav over an infinite interval.
+cav_infinite_interval_reason <- "The interval has no finite end"
+
 #' Calculate the average concentration during an interval.
 #'
 #' @details `cav` is `auc / (end - start)`.  When the interval has infinite
 #'   duration (such as `end = Inf`) and `auc` is finite, `0` is returned with a
 #'   `pknca_warning_cav_infinite_interval` warning and, for a single value, the
 #'   `"exclude"` attribute `"The interval has no finite end"`.  When run through
-#'   [pk.nca()], that warning is emitted once per run with the count of affected
-#'   intervals while every affected row keeps the exclusion reason.  A missing
-#'   `auc` stays `NA`.
+#'   [pk.nca()], that warning is emitted once per run while every affected row
+#'   keeps the exclusion reason.  A missing `auc` stays `NA`.
 #'
 #' @param auc The area under the curve during the interval
 #' @inheritParams assert_intervaltime_single
@@ -848,13 +845,13 @@ pk.calc.cav <- function(auc, start, end) {
   if (any(mask_inf)) {
     ret[mask_inf] <- 0
     rlang::warn(
-      "The interval has no finite end; average concentration is 0",
+      paste0(cav_infinite_interval_reason, "; average concentration is 0"),
       class = "pknca_warning_cav_infinite_interval"
     )
     ret <- with_exclude_reason(
       ret,
       mask = mask_inf,
-      reason = "The interval has no finite end"
+      reason = cav_infinite_interval_reason
     )
   }
   ret

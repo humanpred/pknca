@@ -58,7 +58,8 @@ sparse bootstrap (from a \code{PKNCAconc} object made by \code{\link[=sparse_boo
 are compared with the percentile intervals of the bootstrap replicates
 (Shen and Machado 2017); see Details.}
 
-\item{...}{Arguments passed to the methods}
+\item{...}{Arguments passed to the methods.  Any unused argument (named or
+unnamed) stops with \code{pknca_error_unknown_argument}.}
 
 \item{reference_col}{The column identifying the formulation/treatment.}
 
@@ -73,13 +74,15 @@ formulation.}
 \code{"descriptive"} (no acceptance limits or pass/fail).}
 
 \item{model_type}{The model for the average-BE point estimate, one of
-\code{"lmer"} (mixed model, for crossover/replicate designs), \code{"anova"}
-(fixed-effects, for parallel designs), \code{"isc"} (intra-subject contrasts, the
-FDA reference-scaled path), \code{"nlme"} (mixed model with treatment-specific
+\code{"lmer"} (mixed model, default for non-EMA/non-FDA crossover/replicate
+designs), \code{"anova"} (fixed-effects, default for \code{"EMA"} and for parallel
+designs), \code{"isc"} (intra-subject contrasts, default for the FDA
+reference-scaled frameworks), \code{"nlme"} (mixed model with treatment-specific
 residual variances, for crossover/replicate designs), or \code{"gls"}
 (generalized least squares with treatment-specific residual variances, for
 parallel designs).  When \code{NULL} (default) it is chosen from the design,
-the regulator, and \code{heteroscedastic}.}
+the regulator, and \code{heteroscedastic}; an explicit value overrides the
+default.}
 
 \item{alpha}{The significance level; the confidence interval has level
 \code{1 - alpha} (default \code{0.10} gives the 90\% interval).}
@@ -88,7 +91,10 @@ the regulator, and \code{heteroscedastic}.}
 sequence, and period.  When \code{NULL} they are taken from the \code{PKNCAresults}
 object or detected from common column names.  \code{sequence} may be absent.
 \code{period} may be absent when each subject has one row per requested
-endpoint (a parallel design), and the data are then a single period.}
+endpoint (a parallel design), and the data are then a single period.
+Period values keep their value order, including numeric order for numeric
+text and text with a shared non-digit prefix followed by a whole number
+(such as \code{"P1"} to \code{"P10"}).}
 
 \item{design}{An optional \code{\link[=be_design]{be_design()}} object.  When \code{NULL}, the design is
 classified from the subjects, periods, and treatments of the requested
@@ -124,10 +130,12 @@ when the protocol did not specify widening in advance or for Health Canada
 steady-state data (where AUCtau and Cmax keep 80.00-125.00\%, since PKNCA
 cannot tell steady-state from single-dose data and widens them by default
 on replicated data); Health Canada still judges \verb{cmin*} and \verb{ctrough*} by
-their point estimate (\verb{>= 80.0\%}, no upper limit).  When
-\code{widen_default = FALSE} and \code{widen_endpoints} is empty, a non-replicated
-design is accepted.  \code{FALSE} for another framework is an error;
-\code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
+their point estimate (\verb{>= 80.0\%}, no upper limit).  A replicated reference
+is required only when at least one requested endpoint can widen, so a
+non-replicated design is accepted both when no requested endpoint widens
+by rule and when \code{widen_default = FALSE} with empty \code{widen_endpoints}.
+\code{FALSE} for another framework is an error; \code{\link[=be_compare]{be_compare()}} applies it to
+the expanding-limits frameworks only.}
 
 \item{min_replicates}{For sparse-bootstrap results
 (\code{PKNCAresults_sparse_bootstrap}), the minimum number of finite bootstrap
@@ -145,15 +153,17 @@ analyzed: \code{"pairwise"} (the default) subsets each endpoint to the
 reference and one test arm per comparison, excluding other arms per ICH
 M13A section 2.2.3 and the EMA bioequivalence guideline
 (CPMP/EWP/QWP/1401/98 Rev. 1); \code{"all_arms"} fits a single model over all
-arms for every model type.  Any other value stops with
-\code{pknca_error_be_comparison_invalid}.  For sparse bootstraps, \code{"all_arms"}
-stops with \code{pknca_error_be_bootstrap_argument}.}
+arms for every model type (in a crossover, keeping subjects with usable
+data for the reference and at least one test formulation).  Any other
+value stops with \code{pknca_error_be_comparison_invalid}.  For sparse
+bootstraps, \code{"all_arms"} stops with \code{pknca_error_be_bootstrap_argument}.}
 }
 \value{
 An object of class \code{be_assess} (a data.frame), ordered by endpoint
 (in the order requested) then by test formulation (reference-first), with
 one row per endpoint and test formulation and the columns \code{endpoint},
-\code{test}, \code{n} (the number of subjects behind the ratio shown; see Details),
+\code{test}, \code{n} (the number of subjects analyzed behind the ratio shown; see
+Details),
 \code{design} (the design label from \code{\link[=be_design]{be_design()}}: under
 \code{comparison = "pairwise"} when \code{design} is not supplied explicitly, each
 row reports the two-arm design of that reference-test pair, matching a
@@ -203,9 +213,12 @@ The model type is selected automatically from the design and the regulator.
 By design, a parallel study (one measurement per subject) uses a fixed-effects
 ANOVA (\code{"anova"}), while a crossover or replicate study (repeated measures per
 subject) uses the mixed model (\code{"lmer"}) for the geometric mean ratio and its
-confidence interval.  The FDA reference-scaled frameworks (FDA RSABE, NTID,
-HVNTID) always use intra-subject contrasts (\code{"isc"}), as the guidances
-specify, regardless of design.  Each subject's contrast is its mean log test
+confidence interval, except for \code{"EMA"}, which defaults to fixed-effects
+ANOVA (\code{"anova"}, EMA guideline section 4.1.8: fixed effects for all terms),
+and the FDA reference-scaled frameworks (FDA RSABE, NTID, HVNTID), which
+default to intra-subject contrasts (\code{"isc"}), as the guidances specify,
+regardless of design.  An explicit \code{model_type} overrides the default.  Each
+subject's contrast is its mean log test
 minus its mean log reference, from the subjects with every test and
 reference administration their sequence calls for; the ratio is the
 unweighted mean of the sequence means of the contrasts, with \code{n - m} degrees
@@ -259,7 +272,11 @@ The expanding-limits frameworks widen only some endpoints, as their
 guidances specify (see \code{\link[=be_regulator]{be_regulator()}} for the sources and for which
 parameters, by PKNCA name or CDISC code, are judged like Cmax and like AUC):
 the EMA and the GCC widen Cmax and the parameters judged like it (such as
-Ctau,ss and Rmax), while Health Canada (following its 27 December 2025
+Ctau,ss and Rmax) -- for \code{"EMA"} only, the confidence limits, point-estimate
+constraint, and conventional or widened limits are compared after rounding
+to two decimal places (half away from zero, per EMA guideline section 4.1.8)
+while reported values keep their full precision -- while Health Canada
+(following its 27 December 2025
 notice implementing ICH M13A; the earlier 2018 rule judging Cmax by its
 ratio alone and widening only AUC applied to submissions before that date)
 widens both Cmax and AUC and the parameters judged like them, except
@@ -277,10 +294,39 @@ drops the framework's own choice, for example when the protocol did not
 specify widening in advance (as the EMA and the GCC require) or for Health
 Canada steady-state data; the endpoints in \code{widen_endpoints} still widen.
 Health Canada still judges \verb{cmin*} and \verb{ctrough*} by their point estimate
-unless an endpoint is named in \code{widen_endpoints}.  When
-\code{widen_default = FALSE} and \code{widen_endpoints} is empty, no endpoint widens,
-so a non-replicated design (such as a 2x2x2 crossover) is accepted and gives
-the same decision as \code{"ABE"} for Cmax and AUC.
+unless an endpoint is named in \code{widen_endpoints}.  A replicated reference is
+required only when at least one requested endpoint can widen: when no
+requested endpoint widens (such as AUC alone under \code{"EMA"} or \code{"GCC"},
+\verb{cmin*} or \verb{ctrough*} alone under \code{"HC"}, or any endpoints when
+\code{widen_default = FALSE} and \code{widen_endpoints} is empty), a non-replicated
+design (such as a 2x2x2 crossover or a parallel study) is accepted and
+judged under the framework's non-widening rules (including \code{"EMA"}'s
+fixed-effects ANOVA default and two-decimal rounding, and \code{"HC"}'s one-sided
+point-estimate rule for \verb{cmin*} and \verb{ctrough*}).  When at least one
+requested endpoint can widen on a non-replicated design, \code{be_assess()} stops
+with \code{pknca_error_be_infeasible_design}, naming the endpoints that require a
+replicated reference and how to assess without widening (such as
+\code{widen_default = FALSE}).
+
+In crossover and replicate designs, subjects without usable (positive,
+non-missing) values for both the test and the reference formulation are
+excluded per endpoint and per comparison before the model is fit, for every
+model type (\code{"lmer"}, \code{"anova"}, \code{"nlme"}, \code{"isc"}), following ICH M13A
+(2024, section 2.2.3.2) and the EMA bioequivalence guideline (section
+4.1.8).  This applies to every regulator for a non-replicate crossover and
+to \code{"ABE"}, \code{"EMA"}, \code{"GCC"}, \code{"HC"}, and \code{"descriptive"} for replicate
+designs; a subject missing only a replicate period stays.  Under
+\code{comparison = "all_arms"}, a crossover subject is kept when it has usable
+data for the reference and at least one test formulation.  For \code{"FDA"},
+\code{"NTID"}, and \code{"HVNTID"} on a replicate design, the FDA guidance data rules
+stay unchanged.  Parallel designs are unchanged; when sequence or period
+columns show a crossover yet no subject has both treatments, every subject
+is incomplete and \code{be_assess()} stops with \code{pknca_error_be_too_few_subjects}
+(inheriting \code{pknca_error_be_not_estimable}).  When incomplete crossover
+subjects are excluded, one \code{pknca_message_be_incomplete_subjects} message
+per call names them and their endpoints (and comparison pair when multi-arm
+pairwise), also inheriting \code{pknca_message_be_design_levels_dropped} if
+period or sequence levels are lost; \code{n} counts the subjects analyzed.
 
 In multi-arm studies (more than two treatment arms), \code{comparison = "pairwise"} (the default) analyzes each test-versus-reference comparison on
 the data of those two arms only, excluding other treatment arms, as
@@ -321,27 +367,28 @@ example a two-sequence \code{TRR}/\code{RTR} study, or a \code{TRR}/\code{RTR}/\
 which no \code{RRT} subject has complete data -- \code{be_assess()} keeps the
 intra-subject contrast estimate unchanged and signals a warning of class
 \code{pknca_warning_be_isc_period_unbalanced} naming the affected endpoint,
-comparison, and non-canceling periods wherever that estimate is reported or
-decides (\code{"RSABE"} and \code{"NTID"}, and never for decisions that use a model
-with a period term, such as the unscaled \code{"ABE"} fallback or \code{"HVNTID"}).
+comparison, non-canceling periods, and affected quantity (the ratio for
+\code{"RSABE"}, the scaled criterion for \code{"NTID"}) wherever that estimate is
+reported or decides (never for decisions that use a model with a period
+term, such as the unscaled \code{"ABE"} fallback or \code{"HVNTID"}).
 
-When a comparison has no usable contrast degrees of freedom -- Satterthwaite
-contrast degrees of freedom below 1 (with a \code{1e-3} tolerance for iterative
-REML precision) or not finite for the default \code{"lmer"} mixed model, or
-non-finite or non-positive contrast degrees of freedom for \code{"anova"},
-\code{"isc"}, \code{"nlme"}, or \code{"gls"} -- \code{be_assess()} stops with
+When a crossover comparison leaves zero within-subject residual degrees of
+freedom in the fixed-effects design with a subject effect (for example, two
+complete subjects in a 2x2 crossover, with or without excluded incomplete
+subjects), \code{"lmer"} and \code{"nlme"} stop with the same error and message as
+\code{"anova"}: \code{pknca_error_be_trt_not_estimable} when the fixed-effects
+treatment contrast is aliased (such as two subjects across three arms in
+sequences \code{RTS} and \code{TSR} under pairwise comparison) and
 \code{pknca_error_be_contrast_no_df} (inheriting \code{pknca_error_be_no_df} and
-\code{pknca_error_be_not_estimable}).  For the default \code{"lmer"} model, when the
-fixed-effects design with subject leaves zero residual degrees of freedom
-while the mixed model's contrast degrees of freedom are at least 1 (within
-that \code{1e-3} tolerance), \code{be_assess()} returns the computed ratio and
-confidence interval and signals \code{pknca_warning_be_no_within_df} naming the
-affected endpoint and comparison, noting that the within-subject variance
-cannot be estimated and the confidence interval rests on between-subject
-information.  When a replicated formulation needed by a reference-scaled
-decision has zero residual within-subject degrees of freedom, it stops with
-\code{pknca_error_be_within_var_no_df} (also inheriting \code{pknca_error_be_no_df}
-and \code{pknca_error_be_not_estimable}).
+\code{pknca_error_be_not_estimable}) otherwise.  When a comparison otherwise has
+no usable contrast degrees of freedom -- Satterthwaite contrast degrees of
+freedom below 1 (with a \code{1e-3} tolerance for iterative REML precision) or not
+finite for \code{"lmer"}, or non-finite or non-positive contrast degrees of
+freedom for \code{"anova"}, \code{"isc"}, \code{"nlme"}, or \code{"gls"} -- \code{be_assess()} also
+stops with \code{pknca_error_be_contrast_no_df}.  When a replicated formulation
+needed by a reference-scaled decision has zero residual within-subject
+degrees of freedom, it stops with \code{pknca_error_be_within_var_no_df} (also
+inheriting \code{pknca_error_be_no_df} and \code{pknca_error_be_not_estimable}).
 
 Errors indicating that the data cannot support the requested estimate all
 inherit from \code{pknca_error_be_not_estimable}:

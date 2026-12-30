@@ -1600,6 +1600,79 @@ test_that("pknca_group_timeu finds the time unit of a group", {
   )
 })
 
+test_that("pknca_group_timeu reads timeu column when timeu_pref is also set", {
+  withr::local_options(warnPartialMatchDollar = TRUE)
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 3L),
+    time = rep(c(0, 60, 120), 2L),
+    conc = c(0, 10, 5, 0, 12, 6),
+    tu = "min",
+    stringsAsFactors = FALSE
+  )
+  o_col_pref <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "tu",
+    timeu_pref = "hr"
+  )
+  expect_identical(
+    pknca_group_timeu(o_col_pref, data_conc = d_conc[1:3, ]),
+    "min"
+  )
+
+  o_grp_pref <- PKNCAconc(
+    d_conc,
+    conc ~ time | tu + subject,
+    timeu = "tu",
+    timeu_pref = "hr"
+  )
+  expect_identical(
+    pknca_group_timeu(
+      o_grp_pref,
+      data_conc = d_conc[1:3, c("time", "conc")],
+      group = data.frame(tu = "min", subject = 1L, stringsAsFactors = FALSE)
+    ),
+    "min"
+  )
+
+  # Degenerate column inputs do not fall back to timeu_pref
+  expect_null(pknca_group_timeu(o_col_pref, data_conc = d_conc[0L, ]))
+  d_na <- d_conc[1:3, ]
+  d_na$tu <- NA_character_
+  expect_null(pknca_group_timeu(o_col_pref, data_conc = d_na))
+  d_mixed <- d_conc[1:3, ]
+  d_mixed$tu <- c("min", "min", "sec")
+  expect_identical(
+    pknca_group_timeu(o_col_pref, data_conc = d_mixed),
+    NA_character_
+  )
+
+  # End-to-end auto intervals: 245 min spacing snaps to Q4H (240 min), not
+  # non-nominal 245 hr
+  d_conc_q4h <- data.frame(
+    subject = 1L,
+    time = c(0, 60, 120, 245, 490, 550, 610, 730),
+    conc = c(0, 10, 5, 2, 2, 12, 6, 2),
+    tu = "min",
+    stringsAsFactors = FALSE
+  )
+  d_dose_q4h <- data.frame(
+    subject = 1L,
+    time = c(0, 245, 490),
+    dose = 100
+  )
+  o_conc_q4h <- PKNCAconc(
+    d_conc_q4h,
+    conc ~ time | subject,
+    timeu = "tu",
+    timeu_pref = "hr"
+  )
+  o_dose_q4h <- PKNCAdose(d_dose_q4h, dose ~ time | subject)
+  expect_no_warning(o_data_q4h <- PKNCAdata(o_conc_q4h, o_dose_q4h))
+  expect_equal(o_data_q4h$intervals$start, c(0, 490))
+  expect_equal(o_data_q4h$intervals$end, c(245, 730))
+})
+
 mock_choose_intervals_no_units <- function(pkg) {
   !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
 }
@@ -2205,6 +2278,84 @@ test_that("restarting nominal times fall back to the actual times", {
   ))
 })
 
+test_that("interval_nominal_restarts shares the pknca_nominal_restart_keys rule", {
+  # Degenerate inputs
+  expect_false(interval_nominal_restarts(numeric(), numeric()))
+  expect_false(interval_nominal_restarts(0, 0))
+  expect_false(interval_nominal_restarts(c(0, 1, 2), c(NA_real_, NA_real_, NA_real_)))
+  expect_false(interval_nominal_restarts(c(0, 1, 2), c(NA_real_, 1, NA_real_)))
+  expect_false(interval_nominal_restarts(c(0, NA, 2), c(0, 5, NA)))
+
+  # Single dose, ties, and out-of-order late samples
+  expect_false(interval_nominal_restarts(c(0, 0.5, 1, 2, 4), c(0, 0.5, 1, 2, 4)))
+  expect_false(interval_nominal_restarts(c(0, 1, 1, 2), c(0, 2, 1, 3)))
+  expect_false(interval_nominal_restarts(c(0, 1, 1.1, 2), c(0, 1, 1, 2)))
+  expect_false(interval_nominal_restarts(c(0, 0.5, 1, 1.95, 2.05), c(0, 0.5, 1, 2, 1)))
+
+  # Unequal intervals: cumulative vs restarting
+  expect_false(interval_nominal_restarts(c(0, 1, 2, 12, 13, 36, 37), c(0, 1, 2, 12, 13, 36, 37)))
+  expect_true(interval_nominal_restarts(c(0, 1, 2, 12, 13, 36, 37), c(0, 1, 2, 0, 1, 0, 1)))
+
+  # All non-positive nominal times: schedule start is min(nominal), not 0
+  expect_false(interval_nominal_restarts(c(1, 2, 3), c(-3, -1, -2)))
+  expect_false(interval_nominal_restarts(c(1, 2, 3), c(-2, 0, -1)))
+  expect_true(interval_nominal_restarts(c(1, 2, 3), c(-3, -1, -3)))
+  expect_true(interval_nominal_restarts(c(1, 2), c(0, -1)))
+})
+
+test_that("choose.auc.intervals does not flag out-of-order non-positive nominal times as a restart", {
+  dense <- c(0.5, 1, 2, 4, 8)
+  doses <- c(0, 24, 48, 72, 84, 96, 108, 120)
+  conc <- sort(unique(c(doses, dense, 96 + c(1, 2, 4), 120 + c(dense, 12))))
+  # Shift nominal times so all are non-positive, swap two middle samples, and
+  # collapse the 100h sample onto the 98h nominal time so nominal times give
+  # only 2 distinct samples after 96 (not dense) while actual times give 3
+  conc_nom <- conc - 200
+  idx_swap <- match(c(97, 98), conc)
+  conc_nom[idx_swap] <- conc_nom[rev(idx_swap)]
+  conc_nom[conc == 100] <- -102
+  dose_nom <- doses - 200
+
+  # Out-of-order middle samples on an all-negative nominal scale are not a
+  # restart, so only the segment warning is emitted and nominal times are used
+  expect_no_warning(
+    expect_warning(
+      res_swapped <-
+        choose.auc.intervals(
+          conc,
+          doses,
+          time.conc.nominal = conc_nom,
+          time.dosing.nominal = dose_nom
+        ),
+      class = "pknca_warning_intervals_by_segment"
+    ),
+    class = "pknca_warning_intervals_nominal_restart"
+  )
+  expect_equal(
+    res_swapped[, c("start", "end")],
+    data.frame(start = c(0, 48, 120), end = c(24, 72, 132))
+  )
+
+  # Falling back to the earliest non-positive nominal time is a restart, so
+  # actual times are used and the 96-108 interval is included
+  conc_nom_restart <- conc_nom
+  conc_nom_restart[conc == 98] <- min(conc_nom)
+  expect_warning(
+    res_restart <-
+      segment_bounds(
+        conc,
+        doses,
+        time.conc.nominal = conc_nom_restart,
+        time.dosing.nominal = dose_nom
+      ),
+    class = "pknca_warning_intervals_nominal_restart"
+  )
+  expect_equal(
+    res_restart,
+    data.frame(start = c(0, 48, 96, 120), end = c(24, 72, 108, 132))
+  )
+})
+
 test_that("nominal times are checked only when they are used", {
   doses <- c(0, 24, 48, 72, 84, 96, 108, 120)
   conc <- sort(unique(c(doses, 0.5, 1, 2, 120 + c(0.5, 1, 2, 12))))
@@ -2727,4 +2878,210 @@ test_that("canonical_time collapses floating-point-equivalent times and handles 
     canonical_time(c(-Inf, NA_real_, (8.2 + 24) - 8.2, 24, Inf, Inf)),
     c(-Inf, NA_real_, 24, 24, Inf, Inf)
   )
+})
+
+test_that("governing_dose_indices and governing_route respect time_same rounding", {
+  # Dose at start within floating-point noise (0.1 + 0.2 vs 0.3)
+  expect_equal(governing_dose_indices(c(0, 0.1 + 0.2), start = 0.3, end = 1), 2L)
+  # Tied doses differing only by floating-point noise are both kept
+  expect_equal(
+    governing_dose_indices(c(0.3, 0.1 + 0.2), start = 0.3, end = 1),
+    c(1L, 2L)
+  )
+  # Dose at end within floating-point noise is not selected as inside [start, end)
+  expect_equal(
+    governing_dose_indices(24 - 1e-13, start = 0, end = 24),
+    integer(0)
+  )
+  # Second bolus at end within floating-point noise is not counted as held
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 0),
+      time.dose = c(0, 24 - 1e-13),
+      start = 0,
+      end = 24
+    ),
+    "iv_bolus"
+  )
+  # Single bolus at start + noise is selected over an earlier oral dose
+  expect_equal(
+    governing_route(
+      route = c("extravascular", "intravascular"),
+      duration = c(0, 0),
+      time.dose = c(0, 0.1 + 0.2),
+      start = 0.3,
+      end = 1
+    ),
+    "iv_bolus"
+  )
+})
+
+test_that("resolve_interval_governing_doses covers all governing-dose cases consistently", {
+  # Degenerate: 0-row intervals and NULL/NA dose
+  iv0 <- data.frame(ID = numeric(0), start = numeric(0), end = numeric(0))
+  expect_equal(
+    PKNCA:::resolve_interval_governing_doses(iv0, o_dose = NULL),
+    data.frame(
+      has_dose = logical(0),
+      time = numeric(0),
+      route = character(0),
+      route_class = character(0),
+      stringsAsFactors = FALSE
+    )
+  )
+  expect_equal(
+    PKNCA:::resolve_interval_governing_doses(
+      data.frame(start = 0, end = 24),
+      o_dose = NA
+    ),
+    data.frame(
+      has_dose = FALSE,
+      time = NA_real_,
+      route = "extravascular",
+      route_class = "extravascular",
+      stringsAsFactors = FALSE
+    )
+  )
+
+  # Single-point dose at start, between doses (prior and fallback), after end
+  o_dose_one <- PKNCAdose(
+    data.frame(ID = 1, time = 10, dose = 100),
+    dose ~ time | ID,
+    route = "intravascular",
+    duration = 0
+  )
+  iv_pos <- data.frame(
+    ID = 1,
+    start = c(10, 14, 0, 0),
+    end = c(24, 24, 24, 10)
+  )
+  res_pos <- PKNCA:::resolve_interval_governing_doses(
+    intervals = iv_pos,
+    o_dose = o_dose_one
+  )
+  expect_equal(res_pos$has_dose, c(TRUE, TRUE, TRUE, TRUE))
+  expect_equal(res_pos$time, c(10, 10, NA_real_, NA_real_))
+  expect_equal(
+    res_pos$route_class,
+    c("iv_bolus", "iv_bolus", "iv_bolus", "extravascular")
+  )
+  expect_equal(
+    res_pos$route,
+    c("intravascular", "intravascular", "intravascular", "extravascular")
+  )
+
+  # Tied mixed-route doses (within time_same) warn when quiet = FALSE and stay
+  # quiet when quiet = TRUE
+  o_dose_tie <- PKNCAdose(
+    data.frame(
+      ID = c(1, 1),
+      time = c(0.3, 0.1 + 0.2),
+      dose = c(50, 50),
+      route = c("intravascular", "extravascular"),
+      dur = c(0, 0)
+    ),
+    dose ~ time | ID,
+    route = "route",
+    duration = "dur"
+  )
+  iv_tie <- data.frame(ID = 1, start = 0.3, end = 24)
+  expect_warning(
+    res_tie <- PKNCA:::resolve_interval_governing_doses(
+      intervals = iv_tie,
+      o_dose = o_dose_tie,
+      quiet = FALSE
+    ),
+    class = "pknca_warning_multiple_dose_routes"
+  )
+  expect_equal(res_tie$route_class, "iv_infusion")
+  expect_no_warning(
+    res_tie_q <- PKNCA:::resolve_interval_governing_doses(
+      intervals = iv_tie,
+      o_dose = o_dose_tie,
+      quiet = TRUE
+    )
+  )
+  expect_equal(res_tie_q, res_tie)
+
+  # All-NA dose time in a timed PKNCAdose yields no governing dose
+  o_dose_na_t <- PKNCAdose(
+    data.frame(ID = 1, time = NA_real_, dose = 100),
+    dose ~ time | ID,
+    route = "intravascular",
+    duration = 0
+  )
+  res_na_t <- PKNCA:::resolve_interval_governing_doses(
+    intervals = iv_tie,
+    o_dose = o_dose_na_t
+  )
+  expect_equal(res_na_t$has_dose, FALSE)
+  expect_equal(res_na_t$time, NA_real_)
+  expect_equal(res_na_t$route_class, "extravascular")
+
+  # Mixed batch exercising both the exact one-dose-at-start fast path and
+  # fallback rows (mid-interval second bolus, near-start noise, unmatched ID)
+  o_dose_batch <- PKNCAdose(
+    data.frame(
+      ID = c(1, 1, 2, 2, 3, 4, 4),
+      time = c(0, 24, 0, 24, 0, 0, 0.1 + 0.2),
+      dose = 100,
+      route = c(
+        "intravascular", "extravascular",
+        "intravascular", "intravascular",
+        "intravascular",
+        "extravascular", "intravascular"
+      ),
+      dur = c(0, 0, 2, 0, 0, 0, 0)
+    ),
+    dose ~ time | ID,
+    route = "route",
+    duration = "dur"
+  )
+  iv_batch <- data.frame(
+    ID = c(1, 1, 2, 2, 3, 4, 5),
+    start = c(0, 24, 0, 0, 0, 0.3, 0),
+    end = c(24, 48, 24, Inf, Inf, 1, 24)
+  )
+  res_batch <- PKNCA:::resolve_interval_governing_doses(
+    intervals = iv_batch,
+    o_dose = o_dose_batch
+  )
+  expect_equal(res_batch$has_dose, c(TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE))
+  expect_equal(res_batch$time, c(0, 24, 0, 0, 0, 0.1 + 0.2, NA_real_))
+  expect_equal(
+    res_batch$route_class,
+    c(
+      "iv_bolus", "extravascular", "iv_infusion",
+      "iv_infusion", "iv_bolus", "iv_bolus", "extravascular"
+    )
+  )
+
+  # Coarser intervals than dose groups (non-unique key in match_governing_groups)
+  # including an unmatched treatment group
+  o_dose_coarse <- PKNCAdose(
+    data.frame(
+      Trt = c("A", "A", "B", "B"),
+      ID = 1:4,
+      time = 0,
+      dose = 100,
+      route = c("intravascular", "intravascular", "intravascular", "extravascular"),
+      dur = c(0, 0, 0, 0)
+    ),
+    dose ~ time | Trt + ID,
+    route = "route",
+    duration = "dur"
+  )
+  iv_coarse <- data.frame(
+    Trt = c("A", "B", "C"),
+    start = 0,
+    end = 24
+  )
+  res_coarse <- PKNCA:::resolve_interval_governing_doses(
+    intervals = iv_coarse,
+    o_dose = o_dose_coarse
+  )
+  expect_equal(res_coarse$has_dose, c(TRUE, TRUE, FALSE))
+  expect_equal(res_coarse$time, c(0, 0, NA_real_))
+  expect_equal(res_coarse$route_class, c("iv_bolus", NA_character_, "extravascular"))
 })

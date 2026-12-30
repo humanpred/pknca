@@ -13,7 +13,10 @@ normalize_by_col(object, col, unit, parameters, suffix)
 
 \item{unit}{The unit of the previous column for normalization. Can be a
 column name in PKNCAconc (with a single non-missing unit across groups), a
-single character value, or \code{NULL} when \code{object} has no unit columns.}
+single character value, or \code{NULL} when \code{object} has no unit columns
+(omitting the \code{unit} column gives no unit for the normalized parameter, so
+\code{\link[=pknca_unit_conversion]{pknca_unit_conversion()}} stops with \code{pknca_error_units_partial_missing}
+unless missing units are allowed).}
 
 \item{parameters}{Character vector of parameter names to normalize}
 
