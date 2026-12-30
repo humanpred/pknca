@@ -154,21 +154,6 @@ pknca_grpid_key_text <- function(values) {
   text
 }
 
-# Exact numeric key text using 17 significant digits, keeping NA distinct from
-# NaN
-#
-# @param values A numeric (or coercible) vector
-# @returns A character vector
-# @keywords Internal
-# @noRd
-pknca_key_num_text <- function(values) {
-  num <- as.numeric(values)
-  text <- sprintf("%.17g", num)
-  is_missing <- is.na(num) & !is.nan(num)
-  text[is_missing] <- "\001NA\001"
-  text
-}
-
 # The key of the group combination of each row
 #
 # @param data A data.frame or named list of column vectors
@@ -206,8 +191,8 @@ pknca_interval_group_key <- function(data, group_cols) {
 pknca_interval_window_key <- function(data, group_cols) {
   paste(
     pknca_interval_group_key(data, group_cols),
-    pknca_key_num_text(data$start),
-    pknca_key_num_text(data$end),
+    sprintf("%.17g", as.numeric(data$start)),
+    sprintf("%.17g", as.numeric(data$end)),
     sep = "\r"
   )
 }

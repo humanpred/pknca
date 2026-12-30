@@ -2389,9 +2389,11 @@ analysis that relied on the generated intervals:
   Normalized parameters added to a `PKNCAresults` object are kept by
   `as.data.frame(..., filter_requested = TRUE)`, summarized by `summary()`
   using their base parameter's summary instructions, and converted by
-  `pknca_unit_conversion()` using their base parameter's units and conversion
-  factor divided by their recorded normalization unit(s) (unless the units
-  table already names the normalized parameter).
+  `pknca_unit_conversion()` using the units and conversion factor of the
+  nearest parameter in the normalization chain that has a row in the units
+  table, divided by the recorded normalization unit(s) of any remaining
+  step(s) (with no unit, and `pknca_error_units_partial_missing` unless
+  missing units are allowed, when a remaining step had no `unit` column).
 
 * `update()` on a `PKNCAresults` object recalculates the results with new
   concentration or dose data, running only the groups whose data changed, for
@@ -2469,13 +2471,16 @@ analysis that relied on the generated intervals:
 * `summary()` on `PKNCAresults` objects no longer stops with `factor level is
   duplicated` when distinct groups paste to the same text (for example,
   `study = "A"` with `arm = "B C"` and `study = "A B"` with `arm = "C"`, or
-  `NA` alongside `"NA"`):  subject counts (`N`) are now aligned to the summary
-  groups by joining on the group columns directly, preserving row and column
-  order for non-colliding groups.  Internal group and window keys elsewhere in
-  the package (including CDISC interval numbering, secondary-parameter override
-  matching, unit reconciliation caching, and bioequivalence replicate
-  detection) now escape separator and missing-value markers so group values
-  containing spaces, `"\r"`, or control bytes cannot collide.
+  `NA` alongside `"NA"`), and dropping every group column (including `start`
+  and `end`) now returns one summary row instead of an error:  subject counts
+  (`N`) are aligned to the summary groups by joining on the group columns
+  directly, preserving row and column order for non-colliding groups.  Internal
+  group and window keys elsewhere in the package (including CDISC interval
+  numbering, secondary-parameter override and reference-tie matching, unit
+  reconciliation caching, and bioequivalence model caching) now escape
+  separator and missing-value markers (and bioequivalence replicate detection
+  checks `(subject, treatment)` pairs directly) so group values containing
+  spaces, `"\r"`, or control bytes cannot collide.
 
 * Reading `timeu` from a `PKNCAconc` object's `$units` list now uses exact
   indexing (`[["timeu"]]`) instead of `$timeu`, which partially matched
