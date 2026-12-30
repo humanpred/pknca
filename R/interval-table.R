@@ -456,6 +456,317 @@ interval_extra_cols <- function(extra,
   extra
 }
 
+# Cache key for one pknca_interval_context() call without include/exclude.
+pknca_interval_context_key <- function(dosing, route, sample_type, sparse,
+                                       tier, impute, clast_type, auc_type) {
+  imp_key <-
+    if (is.na(impute)) {
+      "NA"
+    } else {
+      paste0("S", nchar(impute), ":", impute)
+    }
+  paste(
+    dosing, route, sample_type, sparse, tier, clast_type, auc_type, imp_key,
+    sep = "|"
+  )
+}
+
+# Single-interval template data.frame for `params` under `impute`, with one row
+# per distinct imputation value in order of first appearance in `params`.
+# Returns NULL when `params` is empty.
+pknca_interval_template <- function(params, excluded_from_impute, impute,
+                                    all_intervals) {
+  if (length(params) == 0L) {
+    return(NULL)
+  }
+  param_impute <-
+    ifelse(params %in% excluded_from_impute, NA_character_, impute)
+  row_imputes <- unique(param_impute)
+  n_rows <- length(row_imputes)
+  col_names <- names(all_intervals)
+  cols <- vector("list", length(col_names) + 1L)
+  names(cols) <- c(col_names, "impute")
+  for (idx in seq_along(col_names)) {
+    n <- col_names[[idx]]
+    if (identical(n, "start")) {
+      cols[[idx]] <- rep(0, n_rows)
+    } else if (identical(n, "end")) {
+      cols[[idx]] <- rep(1, n_rows)
+    } else {
+      cols[[idx]] <- rep(all_intervals[[idx]]$values[1], n_rows)
+    }
+  }
+  for (k in seq_len(n_rows)) {
+    target_imp <- row_imputes[[k]]
+    row_params <-
+      if (is.na(target_imp)) {
+        params[is.na(param_impute)]
+      } else {
+        params[!is.na(param_impute) & param_impute == target_imp]
+      }
+    for (p in row_params) {
+      cols[[p]][[k]] <- TRUE
+    }
+  }
+  cols$impute <- row_imputes
+  structure(cols, class = "data.frame", row.names = .set_row_names(n_rows))
+}
+
+# Parameters, imputation, and single-interval templates for one interval
+# context.  Cached in the registry cache when `include` and `exclude` are NULL.
+pknca_interval_context <- function(dosing = "single",
+                                   route = "extravascular",
+                                   sample_type = "spot",
+                                   sparse = FALSE,
+                                   tier = "common",
+                                   include = NULL,
+                                   exclude = NULL,
+                                   impute = NULL,
+                                   clast_type = "obs",
+                                   auc_type = "last") {
+  conflict <- intersect(include, exclude)
+  if (length(conflict) > 0) {
+    rlang::abort(
+      sprintf(
+        "The following are in both `include` and `exclude`: %s",
+        paste(conflict, collapse = ", ")
+      ),
+      class = "pknca_error_interval_include_exclude_conflict"
+    )
+  }
+
+  all_intervals <- get.interval.cols()
+  use_cache <- is.null(include) && is.null(exclude)
+  if (use_cache) {
+    if (is.null(impute)) {
+      impute <- context_impute(dosing = dosing, sample_type = sample_type)
+    }
+    checkmate::assert_string(impute, na.ok = TRUE)
+    if (is_impute_empty(impute)) {
+      impute <- NA_character_
+    }
+    cache_key <-
+      pknca_interval_context_key(
+        dosing = dosing,
+        route = route,
+        sample_type = sample_type,
+        sparse = sparse,
+        tier = tier,
+        impute = impute,
+        clast_type = clast_type,
+        auc_type = auc_type
+      )
+    cached <-
+      interval_cols_cache_get(
+        "interval_table_context",
+        all_intervals,
+        key = cache_key
+      )
+    if (!is.null(cached)) {
+      return(cached)
+    }
+  }
+
+  auc_basis <-
+    context_auc_basis(
+      dosing = dosing, clast_type = clast_type, auc_type = auc_type,
+      route = route
+    )
+  available <-
+    context_parameters(
+      dosing = dosing, route = route, sample_type = sample_type,
+      tier = "all", auc_basis = auc_basis
+    )
+  params <-
+    context_parameters(
+      dosing = dosing, route = route, sample_type = sample_type,
+      tier = tier, auc_basis = auc_basis
+    )
+  # A parameter whose twin on the chosen basis exists would duplicate it
+  params <-
+    setdiff(
+      params,
+      basis_twin_duplicates(
+        params, auc_type = auc_type, clast_type = clast_type, route = route
+      )
+    )
+  if (identical(tier, "common") &&
+      !(identical(auc_type, "last") && identical(clast_type, "obs"))) {
+    params <-
+      union(
+        params,
+        common_basis_counterparts(
+          dosing = dosing, route = route, sample_type = sample_type,
+          auc_type = auc_type, clast_type = clast_type, available = available
+        )
+      )
+    # Asking for AUCall is a request for the AUCall of the basis itself,
+    # which for a repeated dose no common parameter is the twin of
+    if (identical(auc_type, "all")) {
+      params <- union(params, intersect(auc_basis[1], available))
+    }
+  }
+  included <- resolve_selection(include, available, "include")
+  excluded <- resolve_selection(exclude, available, "exclude")
+  params <- union(params, included)
+  params <- setdiff(params, excluded)
+  if (length(params) == 0) {
+    rlang::abort(
+      "No parameters are left to calculate",
+      class = "pknca_error_interval_no_parameters"
+    )
+  }
+
+  if (!use_cache) {
+    if (is.null(impute)) {
+      impute <- context_impute(dosing = dosing, sample_type = sample_type)
+    }
+    checkmate::assert_string(impute, na.ok = TRUE)
+    if (is_impute_empty(impute)) {
+      impute <- NA_character_
+    }
+  }
+  excluded_from_impute <-
+    intersect(params, impute_exclusions(impute, route = route))
+  finite_only <- finite_interval_params(route = route)
+  params_inf <- setdiff(params, finite_only)
+  template_finite <-
+    pknca_interval_template(
+      params = params,
+      excluded_from_impute = excluded_from_impute,
+      impute = impute,
+      all_intervals = all_intervals
+    )
+  template_infinite <-
+    if (identical(params_inf, params)) {
+      template_finite
+    } else {
+      pknca_interval_template(
+        params = params_inf,
+        excluded_from_impute = excluded_from_impute,
+        impute = impute,
+        all_intervals = all_intervals
+      )
+    }
+  ret <-
+    list(
+      template_finite = template_finite,
+      template_infinite = template_infinite,
+      dropped_include = intersect(included, finite_only)
+    )
+  if (use_cache) {
+    interval_cols_cache_set(
+      "interval_table_context",
+      ret,
+      all_intervals,
+      key = cache_key
+    )
+  }
+  ret
+}
+
+# Replicate one single-interval template across `interval_starts` and
+# `interval_ends` of equal length.
+pknca_interval_replicate_template <- function(tmpl, interval_starts,
+                                              interval_ends) {
+  k <- nrow(tmpl)
+  n_intervals <- length(interval_starts)
+  if (n_intervals == 1L) {
+    ret <- tmpl
+    ret$start <- rep(interval_starts, k)
+    ret$end <- rep(interval_ends, k)
+  } else {
+    ret <- tmpl[rep(seq_len(k), times = n_intervals), , drop = FALSE]
+    ret$start <- rep(interval_starts, each = k)
+    ret$end <- rep(interval_ends, each = k)
+    rownames(ret) <- NULL
+  }
+  ret
+}
+
+# Materialize interval rows for `start` and `end` from a precomputed context
+# (see pknca_interval_context()), attaching any extra `...` columns.
+pknca_interval_rows <- function(context, start, end, extra = list(),
+                                call = rlang::caller_env()) {
+  n_intervals <- max(length(start), length(end))
+  interval_starts <- rep(start, length.out = n_intervals)
+  interval_ends <- rep(end, length.out = n_intervals)
+  extra <- interval_extra_cols(extra, n_intervals = n_intervals, call = call)
+  is_inf <- is.infinite(interval_ends)
+  if (any(is_inf) && length(context$dropped_include) > 0L) {
+    rlang::warn(
+      sprintf(
+        paste0(
+          "These parameters need a finite interval end, so they are not ",
+          "given for an interval that ends at infinity: %s"
+        ),
+        paste(context$dropped_include, collapse = ", ")
+      ),
+      class = "pknca_warning_interval_include_finite_end"
+    )
+  }
+  if (!any(is_inf)) {
+    tmpl <- context$template_finite
+    row_counts <- rep(nrow(tmpl), n_intervals)
+    ret <-
+      pknca_interval_replicate_template(
+        tmpl, interval_starts = interval_starts, interval_ends = interval_ends
+      )
+  } else if (all(is_inf)) {
+    tmpl <- context$template_infinite
+    if (is.null(tmpl)) {
+      rlang::abort(
+        "No parameters remain to calculate in any interval",
+        class = "pknca_error_interval_nothing_remains"
+      )
+    }
+    row_counts <- rep(nrow(tmpl), n_intervals)
+    ret <-
+      pknca_interval_replicate_template(
+        tmpl, interval_starts = interval_starts, interval_ends = interval_ends
+      )
+  } else {
+    parts <- vector("list", n_intervals)
+    row_counts <- integer(n_intervals)
+    for (i in seq_len(n_intervals)) {
+      tmpl <-
+        if (is_inf[[i]]) {
+          context$template_infinite
+        } else {
+          context$template_finite
+        }
+      if (is.null(tmpl)) {
+        next
+      }
+      k <- nrow(tmpl)
+      part <- tmpl
+      part$start <- rep(interval_starts[[i]], k)
+      part$end <- rep(interval_ends[[i]], k)
+      parts[[i]] <- part
+      row_counts[[i]] <- k
+    }
+    parts <- parts[row_counts > 0L]
+    ret <- do.call(rbind, parts)
+    rownames(ret) <- NULL
+  }
+  if (all(is.na(ret$impute))) {
+    ret$impute <- NULL
+  }
+  if (length(extra) > 0L) {
+    extra_cols <- vector("list", length(extra))
+    names(extra_cols) <- names(extra)
+    for (n in names(extra)) {
+      extra_cols[[n]] <- rep(extra[[n]], times = row_counts)
+    }
+    ret[names(extra_cols)] <- extra_cols
+  }
+  assert_interval_end_after_start(start = ret$start, end = ret$end)
+  if (length(extra) > 0L) {
+    ret <- check_interval_secondary_cols(ret)
+  }
+  ret
+}
+
 #' Build an interval specification from a description of the analysis
 #'
 #' Chooses the NCA parameters to calculate for an interval, and the imputation
@@ -597,7 +908,9 @@ pknca_interval_table <- function(start, end,
       assign(n, args[[n]])
     }
   }
-  checkmate::assert_numeric(start, any.missing = FALSE, finite = TRUE, min.len = 1)
+  checkmate::assert_numeric(
+    start, any.missing = FALSE, finite = TRUE, min.len = 1
+  )
   checkmate::assert_numeric(end, any.missing = FALSE, min.len = 1)
   dosing <- match.arg(dosing, choices = pknca_dosing())
   route <- match.arg(route, choices = pknca_routes())
@@ -607,110 +920,25 @@ pknca_interval_table <- function(start, end,
   auc_type <- match.arg(auc_type, choices = c("last", "all"))
   checkmate::assert_flag(sparse)
 
-  conflict <- intersect(include, exclude)
-  if (length(conflict) > 0) {
-    rlang::abort(
-      sprintf(
-        "The following are in both `include` and `exclude`: %s",
-        paste(conflict, collapse = ", ")
-      ),
-      class = "pknca_error_interval_include_exclude_conflict"
+  context <-
+    pknca_interval_context(
+      dosing = dosing,
+      route = route,
+      sample_type = sample_type,
+      sparse = sparse,
+      tier = tier,
+      include = include,
+      exclude = exclude,
+      impute = impute,
+      clast_type = clast_type,
+      auc_type = auc_type
     )
-  }
-
-  auc_basis <-
-    context_auc_basis(
-      dosing = dosing, clast_type = clast_type, auc_type = auc_type,
-      route = route
-    )
-  available <-
-    context_parameters(
-      dosing = dosing, route = route, sample_type = sample_type,
-      tier = "all", auc_basis = auc_basis
-    )
-  params <-
-    context_parameters(
-      dosing = dosing, route = route, sample_type = sample_type,
-      tier = tier, auc_basis = auc_basis
-    )
-  # A parameter whose twin on the chosen basis exists would duplicate it
-  params <-
-    setdiff(
-      params,
-      basis_twin_duplicates(
-        params, auc_type = auc_type, clast_type = clast_type, route = route
-      )
-    )
-  if (identical(tier, "common") && !(identical(auc_type, "last") && identical(clast_type, "obs"))) {
-    params <-
-      union(
-        params,
-        common_basis_counterparts(
-          dosing = dosing, route = route, sample_type = sample_type,
-          auc_type = auc_type, clast_type = clast_type, available = available
-        )
-      )
-    # Asking for AUCall is a request for the AUCall of the basis itself,
-    # which for a repeated dose no common parameter is the twin of
-    if (identical(auc_type, "all")) {
-      params <- union(params, intersect(auc_basis[1], available))
-    }
-  }
-  params <- union(params, resolve_selection(include, available, "include"))
-  params <- setdiff(params, resolve_selection(exclude, available, "exclude"))
-  if (length(params) == 0) {
-    rlang::abort(
-      "No parameters are left to calculate",
-      class = "pknca_error_interval_no_parameters"
-    )
-  }
-
-  if (is.null(impute)) {
-    impute <- context_impute(dosing = dosing, sample_type = sample_type)
-  }
-  checkmate::assert_string(impute, na.ok = TRUE)
-  if (is_impute_empty(impute)) {
-    impute <- NA_character_
-  }
-  excluded_from_impute <-
-    intersect(params, impute_exclusions(impute, route = route))
-
-  n_intervals <- max(length(start), length(end))
-  interval_starts <- rep(start, length.out = n_intervals)
-  interval_ends <- rep(end, length.out = n_intervals)
-  # One row per interval and parameter, which interval_wider() collapses into
-  # as many rows as the imputation needs
-  long <-
-    data.frame(
-      start = rep(interval_starts, each = length(params)),
-      end = rep(interval_ends, each = length(params)),
-      param = rep(params, times = n_intervals)
-    )
-  long$impute <- ifelse(long$param %in% excluded_from_impute, NA_character_, impute)
-  long[[pknca_interval_row_col]] <- rep(seq_len(n_intervals), each = length(params))
-  extra <- interval_extra_cols(list(...), n_intervals = n_intervals)
-  for (n in names(extra)) {
-    long[[n]] <- rep(extra[[n]], each = length(params))
-  }
-  # An interval that ends at infinity cannot give a parameter that needs a
-  # finite end; one that was asked for by name or concept is said to be dropped
-  finite_only <- finite_interval_params(route = route)
-  if (any(is.infinite(interval_ends))) {
-    dropped <- intersect(resolve_selection(include, available, "include"), finite_only)
-    if (length(dropped) > 0) {
-      rlang::warn(
-        sprintf(
-          "These parameters need a finite interval end, so they are not given for an interval that ends at infinity: %s",
-          paste(dropped, collapse = ", ")
-        ),
-        class = "pknca_warning_interval_include_finite_end"
-      )
-    }
-  }
-  long <- long[!(is.infinite(long$end) & long$param %in% finite_only), , drop = FALSE]
-  template <- data.frame(start = interval_starts, end = interval_ends)
-  ret <- interval_wider(long, template)
-  check.interval.specification(ret)
+  pknca_interval_rows(
+    context = context,
+    start = start,
+    end = end,
+    extra = list(...)
+  )
 }
 
 #' Named argument sets for building an interval specification

@@ -2027,3 +2027,138 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   expect_equal(tbl_custom_inf$impute, "start_predose_conc0")
   expect_true("pknca_test_c0_route_tbl" %in% params_of(tbl_custom_inf, 1))
 })
+
+test_that("pknca_interval_context() and pknca_interval_rows() handle mixed ends, extras, and degenerate inputs", {
+  # Cache key distinguishes NA from literal string "NA"
+  expect_false(
+    identical(
+      PKNCA:::pknca_interval_context_key(
+        "single", "extravascular", "spot", FALSE, "common",
+        NA_character_, "obs", "last"
+      ),
+      PKNCA:::pknca_interval_context_key(
+        "single", "extravascular", "spot", FALSE, "common",
+        "NA", "obs", "last"
+      )
+    )
+  )
+
+  # Repeated context calls return identical cached templates
+  ctx1 <- PKNCA:::pknca_interval_context(
+    dosing = "single", route = "iv_bolus", impute = NULL
+  )
+  ctx2 <- PKNCA:::pknca_interval_context(
+    dosing = "single", route = "iv_bolus", impute = "start_predose_conc0"
+  )
+  expect_identical(ctx1, ctx2)
+
+  # Mixed finite and infinite ends with extra columns on extravascular and IV bolus
+  mixed_ev <- pknca_interval_table(
+    start = c(0, 24),
+    end = c(24, Inf),
+    dosing = "steady_state",
+    route = "extravascular",
+    treatment = c("A", "B")
+  )
+  expect_equal(nrow(mixed_ev), 2L)
+  expect_equal(mixed_ev$start, c(0, 24))
+  expect_equal(mixed_ev$end, c(24, Inf))
+  expect_equal(mixed_ev$treatment, c("A", "B"))
+  expect_identical(mixed_ev$aucint.inf.obs, c(TRUE, FALSE))
+  expect_identical(mixed_ev$cl.int.inf.obs, c(TRUE, FALSE))
+  expect_identical(mixed_ev$cmax, c(TRUE, TRUE))
+  expect_equal(mixed_ev$impute, c("start_predose", "start_predose"))
+
+  mixed_iv <- pknca_interval_table(
+    start = c(0, 24),
+    end = c(24, Inf),
+    dosing = "steady_state",
+    route = "iv_bolus",
+    treatment = c("A", "B")
+  )
+  expect_equal(nrow(mixed_iv), 4L)
+  expect_equal(mixed_iv$start, c(0, 0, 24, 24))
+  expect_equal(mixed_iv$end, c(24, 24, Inf, Inf))
+  expect_equal(mixed_iv$treatment, c("A", "A", "B", "B"))
+  expect_equal(
+    mixed_iv$impute,
+    c(NA_character_, "start_predose", NA_character_, "start_predose")
+  )
+  expect_identical(mixed_iv$c0, c(TRUE, FALSE, TRUE, FALSE))
+  expect_identical(mixed_iv$aucivint.inf.obs, c(FALSE, TRUE, FALSE, FALSE))
+
+  # Mixed finite/infinite where the infinite interval drops every parameter
+  all_single_common <- c(
+    "auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs",
+    "cmax", "tmax", "count.conc", "half.life"
+  )
+  expect_warning(
+    mixed_drop <- pknca_interval_table(
+      start = c(0, 24),
+      end = c(24, Inf),
+      dosing = "single",
+      exclude = all_single_common,
+      include = "ctrough",
+      treatment = c("A", "B")
+    ),
+    class = "pknca_warning_interval_include_finite_end"
+  )
+  expect_equal(nrow(mixed_drop), 1L)
+  expect_equal(mixed_drop$start, 0)
+  expect_equal(mixed_drop$end, 24)
+  expect_equal(mixed_drop$treatment, "A")
+  expect_identical(mixed_drop$ctrough, TRUE)
+
+  # All-infinite ends dropping every parameter signal an error
+  expect_warning(
+    expect_error(
+      pknca_interval_table(
+        start = 0,
+        end = Inf,
+        dosing = "single",
+        exclude = all_single_common,
+        include = "ctrough"
+      ),
+      class = "pknca_error_interval_nothing_remains"
+    ),
+    class = "pknca_warning_interval_include_finite_end"
+  )
+
+  # Multiple infinite ends replicate cleanly
+  multi_inf <- pknca_interval_table(
+    start = c(0, 24),
+    end = c(Inf, Inf),
+    dosing = "single",
+    route = "iv_bolus",
+    impute = NA_character_,
+    period = c(1L, 2L)
+  )
+  expect_equal(nrow(multi_inf), 2L)
+  expect_equal(multi_inf$start, c(0, 24))
+  expect_equal(multi_inf$end, c(Inf, Inf))
+  expect_equal(multi_inf$period, c(1L, 2L))
+  expect_false("impute" %in% names(multi_inf))
+  expect_identical(multi_inf$c0, c(TRUE, TRUE))
+
+  # Secondary linkage columns passed via ... are validated
+  expect_error(
+    pknca_interval_table(
+      0, 24,
+      dosing = "single",
+      include = "ratio.cmax",
+      interval_id = "id1",
+      ratio.cmax_ref = "missing_id"
+    ),
+    class = "pknca_error_secondary_ref_unknown"
+  )
+
+  # Degenerate bounds still error with classed interval bound errors
+  expect_error(
+    pknca_interval_table(24, 24),
+    class = "pknca_error_interval_end_not_after_start"
+  )
+  expect_error(
+    pknca_interval_table(0, -Inf),
+    class = "pknca_error_interval_end_invalid"
+  )
+})
