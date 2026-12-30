@@ -56,15 +56,11 @@ pk.nca <- function(data, verbose=FALSE) {
   ret
 }
 
-#' Compute NCA parameters, allowing a result with no rows
-#'
-#' The half-life helpers calculate only the half-life intervals, which may
-#' have no data.
-#' @inheritParams pk.nca
-#' @returns A `PKNCAresults` object, possibly with no result rows
-#' @keywords Internal
-#' @noRd
-pk_nca_run <- function(data, verbose=FALSE) {
+# Validate and convert a PKNCAdata object to the numeric form pk.nca() runs on
+# (non-negative doses, valid intervals, numeric times, durations, and
+# intervals, and completed interval columns).  Already-converted objects pass
+# through unchanged.
+pknca_prepare_nca_data <- function(data, warn = TRUE) {
   assert_PKNCAdata(data)
   # PKNCAdose() refused a negative dose amount; a mutate() or join on the
   # dose data afterwards may have made one
@@ -78,13 +74,29 @@ pk_nca_run <- function(data, verbose=FALSE) {
     assert_intervals(data$intervals, data)
   }
   intervals_before <- data$intervals
-  data <- pknca_datetime_convert(data)
+  data <- pknca_datetime_convert(data, warn = warn)
   # Intervals assigned directly to the object, or set before a parameter was
   # registered, may not name every parameter
-  if (!identical(intervals_before, data$intervals) ||
-      (nrow(data$intervals) > 0 && !all(names(get.interval.cols()) %in% names(data$intervals)))) {
-    data$intervals <- check.interval.specification(data$intervals, impute = data$impute)
+  missing_cols <-
+    nrow(data$intervals) > 0 &&
+    !all(names(get.interval.cols()) %in% names(data$intervals))
+  if (!identical(intervals_before, data$intervals) || missing_cols) {
+    data$intervals <-
+      check.interval.specification(data$intervals, impute = data$impute)
   }
+  data
+}
+
+#' Compute NCA parameters, allowing a result with no rows
+#'
+#' The half-life helpers calculate only the half-life intervals, which may
+#' have no data.
+#' @inheritParams pk.nca
+#' @returns A `PKNCAresults` object, possibly with no result rows
+#' @keywords Internal
+#' @noRd
+pk_nca_run <- function(data, verbose=FALSE) {
+  data <- pknca_prepare_nca_data(data, warn = TRUE)
   # Retain the per-analysis options passed to PKNCAdata() separately from the
   # full option snapshot stored in `data$options`.
   user_options <- data$options

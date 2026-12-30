@@ -3,7 +3,9 @@
 #' The only thing that can change in the update is the concentration or dose
 #' data. All other items (column definitions, etc) must remain the same.
 #' Options not set in `data` are filled from the current [PKNCA.options()]
-#' before comparing with the options used to compute `object`.
+#' before comparing with the options used to compute `object`.  Date-time times
+#' and intervals and `difftime` durations in `data` are converted to numeric as
+#' in [pk.nca()] before comparing and are stored in the converted form.
 #'
 #' If more than the allowed settings change, then a full recalculation will
 #' occur.  A full recalculation also occurs when the intervals request a
@@ -29,7 +31,10 @@ update.PKNCAresults <- function(object, data, ...) {
   # Ensure that the right types of inputs are given
   assert_PKNCAresults(object)
   assert_PKNCAdata(data)
+  data_raw <- data
+  is_datetime_input <- pknca_datetime_times(data_raw)$is_datetime
   user_options <- data$options
+  data <- pknca_prepare_nca_data(data, warn = FALSE)
   data$options <- merge_pknca_options(options = user_options)
   # Keep the new data's own options (absent when empty) on every return path
   object$user_options <- if (length(user_options) > 0L) user_options else NULL
@@ -53,24 +58,21 @@ update.PKNCAresults <- function(object, data, ...) {
       "Full recalculation: changes detected in data other than source concentration or dose data",
       class = "pknca_warning_full_recalculation"
     )
-    data$options <- user_options
-    return(pk.nca(data))
+    return(pk.nca(data_raw))
   }
   if (is_sparse_pk(data)) {
     rlang::warn(
       "Full recalculation: sparse PK results are always recalculated in full",
       class = "pknca_warning_full_recalculation"
     )
-    data$options <- user_options
-    return(pk.nca(data))
+    return(pk.nca(data_raw))
   }
   if (length(interval_requested_secondary(data$intervals)) > 0) {
     rlang::inform(
       "Full recalculation: secondary parameters read results from other groups",
       class = "pknca_message_full_recalculation_secondary"
     )
-    data$options <- user_options
-    return(pk.nca(data))
+    return(pk.nca(data_raw))
   }
   # detect changed groups
   groups_changed <- find_changed_group(old = object$data, new = data)
@@ -128,6 +130,12 @@ update.PKNCAresults <- function(object, data, ...) {
   if (length(keep_cols) > 0L) {
     data_new$options["keep_interval_cols"] <- list(keep_cols)
   }
+  if (is_datetime_input) {
+    warn_changed_first_conc_reference(
+      data = data,
+      groups_changed = groups_changed
+    )
+  }
   result_new <- pk_nca_run(data_new)
   result_new_df <- as.data.frame(result_new)
   result_combined <- combine_updated_results(
@@ -149,9 +157,33 @@ update.PKNCAresults <- function(object, data, ...) {
   addProvenance(ret, replace = TRUE)
 }
 
+# Warn when a changed group has no included dose time and uses its first
+# concentration as its date-time reference, matching pknca_datetime_reference()
+# without re-warning for unchanged groups.
+warn_changed_first_conc_reference <- function(data, groups_changed) {
+  time_ref <- data$time_reference
+  if (is.null(time_ref) || identical(as_PKNCAdose(data), NA)) {
+    return(invisible(NULL))
+  }
+  first_conc_ref <-
+    time_ref[time_ref$time_reference_type %in% "first_conc", , drop = FALSE]
+  if (nrow(first_conc_ref) == 0L) {
+    return(invisible(NULL))
+  }
+  changed_ref <- filter_changed(first_conc_ref, changed = groups_changed)
+  if (nrow(changed_ref) == 0L) {
+    return(invisible(NULL))
+  }
+  ref_groups <-
+    setdiff(names(time_ref), c("time_reference", "time_reference_type"))
+  pknca_warn_first_conc_reference(changed_ref[, ref_groups, drop = FALSE])
+}
+
 # remove the original data.frames from the source data to enable comparison for
 # updates; keep the slot name ("data" vs "data_sparse") so dense and sparse
-# objects still differ
+# objects still differ, and replace per-group time_reference rows with a
+# presence flag so date-time vs numeric still differs while a group's changed
+# reference time or group addition/deletion stays incremental
 strip_source_data <- function(data) {
   assert_PKNCAdata(data)
   ret <- data
@@ -159,6 +191,9 @@ strip_source_data <- function(data) {
   ret$conc[getDataName(ret$conc)] <- list(NULL)
   if (inherits(ret$dose, "PKNCAdose")) {
     ret$dose$data <- NULL
+  }
+  if (!is.null(ret$time_reference)) {
+    ret$time_reference <- TRUE
   }
   ret
 }

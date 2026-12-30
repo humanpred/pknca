@@ -1598,3 +1598,582 @@ test_that("update() and strip_source_data() handle sparse metadata, switches, an
     class = "pknca_warning_full_recalculation"
   )
 })
+
+count_interval_calcs <- function(expr) {
+  counter <- new.env(parent = emptyenv())
+  counter$n <- 0L
+  ns <- asNamespace("PKNCA")
+  suppressMessages(trace(
+    what = "pk.nca.interval",
+    tracer = bquote(
+      assign("n", get("n", envir = .(counter)) + 1L, envir = .(counter))
+    ),
+    print = FALSE,
+    where = ns
+  ))
+  withr::defer(
+    suppressMessages(untrace(what = "pk.nca.interval", where = ns))
+  )
+  val <- force(expr)
+  list(value = val, n_calls = counter$n)
+}
+
+make_datetime_update_inputs <- function() {
+  t0 <- as.POSIXct("2026-01-01 08:00:00", tz = "UTC")
+  d_conc <- data.frame(
+    ID = rep(1:2, each = 4L),
+    time = rep(t0 + c(0, 1, 2, 4) * 3600, 2L),
+    conc = c(0, 10, 6, 2, 0, 20, 12, 4)
+  )
+  d_dose <- data.frame(
+    ID = 1:2,
+    time = rep(t0, 2L),
+    dose = c(100, 100)
+  )
+  iv <- data.frame(start = 0, end = 4, auclast = TRUE, cmax = TRUE)
+  list(t0 = t0, conc = d_conc, dose = d_dose, intervals = iv)
+}
+
+test_that("update() handles unchanged and incrementally edited date-time data", {
+  inp <- make_datetime_update_inputs()
+  o_conc <- PKNCAconc(inp$conc, conc ~ time | ID)
+  o_dose <- PKNCAdose(inp$dose, dose ~ time | ID)
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = inp$intervals)
+  res <- pk.nca(o_data)
+  sort_cols <- c("ID", "start", "end", "PPTESTCD")
+
+  # Unchanged date-time data give pknca_message_no_changes with 0 recalculations
+  expect_no_warning(
+    expect_message(
+      counted_same <- count_interval_calcs(update(res, o_data)),
+      class = "pknca_message_no_changes"
+    )
+  )
+  expect_identical(counted_same$n_calls, 0L)
+  expect_identical(as.data.frame(counted_same$value), as.data.frame(res))
+  expect_identical(
+    counted_same$value$data$time_reference,
+    res$data$time_reference
+  )
+
+  # Round-tripping via as_PKNCAdata() also triggers no recalculation
+  expect_no_warning(
+    expect_message(
+      counted_rt <- count_interval_calcs(update(res, as_PKNCAdata(res))),
+      class = "pknca_message_no_changes"
+    )
+  )
+  expect_identical(counted_rt$n_calls, 0L)
+  expect_identical(counted_rt$value, res)
+
+  # Single-subject concentration change recalculates only that subject
+  d_conc_edit <- inp$conc
+  d_conc_edit$conc[2L] <- 15
+  o_data_edit <- PKNCAdata(
+    PKNCAconc(d_conc_edit, conc ~ time | ID),
+    o_dose,
+    intervals = inp$intervals
+  )
+  expect_no_warning(
+    counted_one <- count_interval_calcs(update(res, o_data_edit))
+  )
+  expect_identical(counted_one$n_calls, 1L)
+  res_full_edit <- pk.nca(o_data_edit)
+  expect_equal(
+    sort_results_by_cols(counted_one$value, sort_cols),
+    sort_results_by_cols(res_full_edit, sort_cols),
+    tolerance = 1e-12
+  )
+  expect_true(is.numeric(counted_one$value$data$conc$data$time))
+  expect_true(is.numeric(counted_one$value$data$dose$data$time))
+  df_one <- as.data.frame(counted_one$value)
+  expect_equal(
+    df_one$PPORRES[df_one$ID == 1L & df_one$PPTESTCD == "cmax"],
+    15
+  )
+  expect_equal(
+    df_one$PPORRES[df_one$ID == 2L & df_one$PPTESTCD == "cmax"],
+    20
+  )
+
+  # Deleting one subject retains the remaining subject with 0 recalculations
+  o_data_del <- PKNCAdata(
+    PKNCAconc(inp$conc[inp$conc$ID == 1L, , drop = FALSE], conc ~ time | ID),
+    PKNCAdose(inp$dose[inp$dose$ID == 1L, , drop = FALSE], dose ~ time | ID),
+    intervals = inp$intervals
+  )
+  expect_no_warning(
+    counted_del <- count_interval_calcs(update(res, o_data_del))
+  )
+  expect_identical(counted_del$n_calls, 0L)
+  expect_equal(
+    sort_results_by_cols(counted_del$value, sort_cols),
+    sort_results_by_cols(pk.nca(o_data_del), sort_cols),
+    tolerance = 1e-12
+  )
+  expect_identical(counted_del$value$data$time_reference$ID, 1L)
+
+  # Switching from date-time to numeric times triggers full recalculation
+  d_conc_num <- inp$conc
+  d_conc_num$time <- rep(c(0, 1, 2, 4), 2L)
+  d_dose_num <- inp$dose
+  d_dose_num$time <- c(0, 0)
+  o_data_num <- PKNCAdata(
+    PKNCAconc(d_conc_num, conc ~ time | ID),
+    PKNCAdose(d_dose_num, dose ~ time | ID),
+    intervals = inp$intervals
+  )
+  expect_warning(
+    counted_num <- count_interval_calcs(update(res, o_data_num)),
+    class = "pknca_warning_full_recalculation"
+  )
+  expect_identical(counted_num$n_calls, 2L)
+  expect_null(counted_num$value$data$time_reference)
+  expect_equal(
+    sort_results_by_cols(counted_num$value, sort_cols),
+    sort_results_by_cols(pk.nca(o_data_num), sort_cols),
+    tolerance = 1e-12
+  )
+})
+
+test_that("update() handles changed date-time reference times correctly", {
+  inp <- make_datetime_update_inputs()
+  o_conc <- PKNCAconc(inp$conc, conc ~ time | ID)
+  o_dose <- PKNCAdose(inp$dose, dose ~ time | ID)
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = inp$intervals)
+  res <- pk.nca(o_data)
+  sort_cols <- c("ID", "start", "end", "PPTESTCD")
+
+  # Earlier first dose for ID 1 (07:00 instead of 08:00): ID 1's samples shift
+  # from 0, 1, 2, 4 hr to 1, 2, 3, 5 hr, so [0, 4] starts before the first
+  # sample and warns pknca_warning_auc_before_first (auclast becomes NA).
+  # Only ID 1 is recalculated and results match pk.nca() including CDISC output.
+  d_dose_earlier <- inp$dose
+  d_dose_earlier$time[1L] <- inp$t0 - 3600
+  o_data_earlier <- PKNCAdata(
+    o_conc,
+    PKNCAdose(d_dose_earlier, dose ~ time | ID),
+    intervals = inp$intervals
+  )
+  expect_warning(
+    counted_earlier <- count_interval_calcs(update(res, o_data_earlier)),
+    class = "pknca_warning_auc_before_first"
+  )
+  expect_identical(counted_earlier$n_calls, 1L)
+  res_full_earlier <- suppressWarnings(
+    pk.nca(o_data_earlier),
+    classes = "pknca_warning_auc_before_first"
+  )
+  expect_equal(
+    sort_results_by_cols(counted_earlier$value, sort_cols),
+    sort_results_by_cols(res_full_earlier, sort_cols),
+    tolerance = 1e-12
+  )
+  expect_identical(
+    counted_earlier$value$data$time_reference,
+    res_full_earlier$data$time_reference
+  )
+  df_earlier <- as.data.frame(counted_earlier$value)
+  expect_true(is.na(
+    df_earlier$PPORRES[df_earlier$ID == 1L & df_earlier$PPTESTCD == "auclast"]
+  ))
+  expect_equal(
+    df_earlier$PPORRES[df_earlier$ID == 1L & df_earlier$PPTESTCD == "cmax"],
+    10
+  )
+  expect_equal(
+    sort_results_by_cols(
+      as.data.frame(counted_earlier$value, out_format = "cdisc"),
+      c("ID", "PPSTINT", "PPENINT", "PPTESTCD")
+    ),
+    sort_results_by_cols(
+      as.data.frame(res_full_earlier, out_format = "cdisc"),
+      c("ID", "PPSTINT", "PPENINT", "PPTESTCD")
+    ),
+    tolerance = 1e-12
+  )
+
+  # Earlier first dose at 07:00 with a sample at 07:00 (conc = 0): relative
+  # sample times become 0, 1, 2, 3, 5 hr, so [0, 4] drops the 5 hr sample and
+  # gives a finite changed auclast for ID 1 without recalculating ID 2.
+  d_conc_with_pre <- rbind(
+    data.frame(ID = 1L, time = inp$t0 - 3600, conc = 0),
+    inp$conc
+  )
+  d_dose_extra <- rbind(
+    data.frame(ID = 1L, time = inp$t0 - 3600, dose = 100),
+    inp$dose
+  )
+  o_data_extra <- PKNCAdata(
+    PKNCAconc(d_conc_with_pre, conc ~ time | ID),
+    PKNCAdose(d_dose_extra, dose ~ time | ID),
+    intervals = inp$intervals
+  )
+  expect_no_warning(
+    counted_extra <- count_interval_calcs(update(res, o_data_extra))
+  )
+  expect_identical(counted_extra$n_calls, 1L)
+  res_full_extra <- pk.nca(o_data_extra)
+  expect_equal(
+    sort_results_by_cols(counted_extra$value, sort_cols),
+    sort_results_by_cols(res_full_extra, sort_cols),
+    tolerance = 1e-12
+  )
+  df_extra <- as.data.frame(counted_extra$value)
+  expected_id1_auc <- 5 + (10 - 6) / log(10 / 6)
+  expect_equal(
+    df_extra$PPORRES[df_extra$ID == 1L & df_extra$PPTESTCD == "auclast"],
+    expected_id1_auc,
+    tolerance = 1e-12
+  )
+
+  # Shifting both dose and all concentrations of ID 1 by -1 hr keeps identical
+  # relative times while updating time_reference (and CDISC PPRFTDTC)
+  d_conc_shift <- inp$conc
+  d_conc_shift$time[d_conc_shift$ID == 1L] <-
+    d_conc_shift$time[d_conc_shift$ID == 1L] - 3600
+  o_data_shift <- PKNCAdata(
+    PKNCAconc(d_conc_shift, conc ~ time | ID),
+    PKNCAdose(d_dose_earlier, dose ~ time | ID),
+    intervals = inp$intervals
+  )
+  expect_no_warning(
+    expect_message(
+      counted_shift <- count_interval_calcs(update(res, o_data_shift)),
+      class = "pknca_message_update_no_changes"
+    )
+  )
+  expect_identical(counted_shift$n_calls, 0L)
+  res_full_shift <- pk.nca(o_data_shift)
+  expect_identical(
+    counted_shift$value$data$time_reference,
+    res_full_shift$data$time_reference
+  )
+  expect_equal(
+    sort_results_by_cols(
+      as.data.frame(counted_shift$value, out_format = "cdisc"),
+      c("ID", "PPSTINT", "PPENINT", "PPTESTCD")
+    ),
+    sort_results_by_cols(
+      as.data.frame(res_full_shift, out_format = "cdisc"),
+      c("ID", "PPSTINT", "PPENINT", "PPTESTCD")
+    ),
+    tolerance = 1e-12
+  )
+
+  # Deleting ID 1's dose falls back to first_conc with a warning for ID 1 only
+  o_data_nodose1 <- PKNCAdata(
+    o_conc,
+    PKNCAdose(inp$dose[inp$dose$ID == 2L, , drop = FALSE], dose ~ time | ID),
+    intervals = inp$intervals
+  )
+  expect_warning(
+    counted_nodose1 <- count_interval_calcs(update(res, o_data_nodose1)),
+    class = "pknca_warning_datetime_first_conc_reference",
+    regexp = "ID=1"
+  )
+  expect_identical(counted_nodose1$n_calls, 1L)
+  res_full_nodose1 <- suppressWarnings(pk.nca(o_data_nodose1))
+  expect_equal(
+    sort_results_by_cols(counted_nodose1$value, sort_cols),
+    sort_results_by_cols(res_full_nodose1, sort_cols),
+    tolerance = 1e-12
+  )
+  expect_identical(
+    counted_nodose1$value$data$time_reference$time_reference_type,
+    c("first_conc", "first_dose")
+  )
+})
+
+test_that("update() handles date-time interval bounds", {
+  inp <- make_datetime_update_inputs()
+  iv_dt <- data.frame(
+    start = inp$t0,
+    end = inp$t0 + 4 * 3600,
+    auclast = TRUE,
+    cmax = TRUE
+  )
+  o_conc <- PKNCAconc(inp$conc, conc ~ time | ID)
+  o_dose <- PKNCAdose(inp$dose, dose ~ time | ID)
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = iv_dt)
+  res <- pk.nca(o_data)
+  sort_cols <- c("ID", "start", "end", "PPTESTCD")
+
+  # Unchanged date-time intervals give pknca_message_no_changes with 0 calls
+  expect_no_warning(
+    expect_message(
+      counted_same <- count_interval_calcs(update(res, o_data)),
+      class = "pknca_message_no_changes"
+    )
+  )
+  expect_identical(counted_same$n_calls, 0L)
+
+  # Single-subject conc change recalculates only that subject
+  d_conc_edit <- inp$conc
+  d_conc_edit$conc[2L] <- 15
+  o_data_edit <- PKNCAdata(
+    PKNCAconc(d_conc_edit, conc ~ time | ID),
+    o_dose,
+    intervals = iv_dt
+  )
+  expect_no_warning(
+    counted_one <- count_interval_calcs(update(res, o_data_edit))
+  )
+  expect_identical(counted_one$n_calls, 1L)
+  expect_equal(
+    sort_results_by_cols(counted_one$value, sort_cols),
+    sort_results_by_cols(pk.nca(o_data_edit), sort_cols),
+    tolerance = 1e-12
+  )
+
+  # Earlier first dose shifts the converted numeric interval bounds for ID 1
+  # from [0, 4] to [1, 5], triggering full recalculation and matching pk.nca()
+  d_dose_earlier <- inp$dose
+  d_dose_earlier$time[1L] <- inp$t0 - 3600
+  o_data_earlier <- PKNCAdata(
+    o_conc,
+    PKNCAdose(d_dose_earlier, dose ~ time | ID),
+    intervals = iv_dt
+  )
+  expect_warning(
+    counted_earlier <- count_interval_calcs(update(res, o_data_earlier)),
+    class = "pknca_warning_full_recalculation"
+  )
+  res_full_earlier <- pk.nca(o_data_earlier)
+  expect_equal(
+    sort_results_by_cols(counted_earlier$value, sort_cols),
+    sort_results_by_cols(res_full_earlier, sort_cols),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    counted_earlier$value$data$intervals$start,
+    c(1, 0)
+  )
+  expect_equal(
+    counted_earlier$value$data$intervals$end,
+    c(5, 4)
+  )
+})
+
+test_that("update() converts and stores difftime durations for dose and conc", {
+  d_conc_n <- data.frame(
+    ID = rep(1:2, each = 4L),
+    time = rep(c(0, 0.5, 2, 4), 2L),
+    conc = c(0, 10, 6, 2, 0, 20, 12, 4)
+  )
+  d_dose_n <- data.frame(
+    ID = 1:2,
+    time = c(0, 0),
+    dose = c(100, 100),
+    dur = as.difftime(c(30, 30), units = "mins"),
+    route = "intravascular",
+    stringsAsFactors = FALSE
+  )
+  iv_n <- data.frame(start = 0, end = 4, auclast = TRUE, ceoi = TRUE)
+  o_data_n <- PKNCAdata(
+    PKNCAconc(d_conc_n, conc ~ time | ID, concu = "ng/mL", timeu = "hr"),
+    PKNCAdose(d_dose_n, dose ~ time | ID, duration = "dur", route = "route"),
+    intervals = iv_n
+  )
+  res_n <- pk.nca(o_data_n)
+  sort_cols <- c("ID", "start", "end", "PPTESTCD")
+
+  # Unchanged numeric times + difftime dose duration: 0 calls, numeric stored
+  expect_no_warning(
+    expect_message(
+      counted_same <- count_interval_calcs(update(res_n, o_data_n)),
+      class = "pknca_message_no_changes"
+    )
+  )
+  expect_identical(counted_same$n_calls, 0L)
+  expect_identical(counted_same$value$data$dose$data$dur, c(0.5, 0.5))
+  expect_false(inherits(counted_same$value$data$dose$data$dur, "difftime"))
+
+  # Reordered rows with difftime duration keep converted numeric duration
+  o_data_reord <- PKNCAdata(
+    PKNCAconc(
+      d_conc_n[order(-d_conc_n$ID, d_conc_n$time), , drop = FALSE],
+      conc ~ time | ID,
+      concu = "ng/mL",
+      timeu = "hr"
+    ),
+    PKNCAdose(d_dose_n, dose ~ time | ID, duration = "dur", route = "route"),
+    intervals = iv_n
+  )
+  expect_no_warning(
+    expect_message(
+      counted_reord <- count_interval_calcs(update(res_n, o_data_reord)),
+      class = "pknca_message_update_no_changes"
+    )
+  )
+  expect_identical(counted_reord$n_calls, 0L)
+  expect_identical(counted_reord$value$data$dose$data$dur, c(0.5, 0.5))
+
+  # Changing ID 1's difftime duration recalculates only ID 1 and stores numeric
+  d_dose_edit <- d_dose_n
+  d_dose_edit$dur <- as.difftime(c(120, 30), units = "mins")
+  o_data_dur_edit <- PKNCAdata(
+    PKNCAconc(d_conc_n, conc ~ time | ID, concu = "ng/mL", timeu = "hr"),
+    PKNCAdose(d_dose_edit, dose ~ time | ID, duration = "dur", route = "route"),
+    intervals = iv_n
+  )
+  expect_no_warning(
+    counted_dur <- count_interval_calcs(update(res_n, o_data_dur_edit))
+  )
+  expect_identical(counted_dur$n_calls, 1L)
+  expect_identical(counted_dur$value$data$dose$data$dur, c(2, 0.5))
+  expect_equal(
+    sort_results_by_cols(counted_dur$value, sort_cols),
+    sort_results_by_cols(pk.nca(o_data_dur_edit), sort_cols),
+    tolerance = 1e-12
+  )
+  df_dur <- as.data.frame(counted_dur$value)
+  expect_equal(
+    df_dur$PPORRES[df_dur$ID == 1L & df_dur$PPTESTCD == "ceoi"],
+    6
+  )
+  expect_equal(
+    df_dur$PPORRES[df_dur$ID == 2L & df_dur$PPTESTCD == "ceoi"],
+    20
+  )
+
+  # Concentration difftime duration (e.g. urine collection duration)
+  d_urine <- data.frame(
+    ID = rep(1:2, each = 2L),
+    time = rep(c(0, 2), 2L),
+    conc = c(10, 5, 20, 10),
+    vol = c(100, 100, 100, 100),
+    dur = as.difftime(rep(c(120, 120), 2L), units = "mins")
+  )
+  iv_u <- data.frame(start = 0, end = 4, ae = TRUE, ermax = TRUE)
+  o_data_u <- PKNCAdata(
+    PKNCAconc(
+      d_urine,
+      conc ~ time | ID,
+      volume = "vol",
+      duration = "dur",
+      amountu = "ng",
+      timeu = "hr"
+    ),
+    intervals = iv_u
+  )
+  res_u <- pk.nca(o_data_u)
+
+  expect_no_warning(
+    expect_message(
+      counted_u_same <- count_interval_calcs(update(res_u, o_data_u)),
+      class = "pknca_message_no_changes"
+    )
+  )
+  expect_identical(counted_u_same$n_calls, 0L)
+  expect_identical(counted_u_same$value$data$conc$data$dur, c(2, 2, 2, 2))
+
+  d_urine_edit <- d_urine
+  d_urine_edit$dur <- as.difftime(c(60, 120, 120, 120), units = "mins")
+  o_data_u_edit <- PKNCAdata(
+    PKNCAconc(
+      d_urine_edit,
+      conc ~ time | ID,
+      volume = "vol",
+      duration = "dur",
+      amountu = "ng",
+      timeu = "hr"
+    ),
+    intervals = iv_u
+  )
+  expect_no_warning(
+    counted_u_edit <- count_interval_calcs(update(res_u, o_data_u_edit))
+  )
+  expect_identical(counted_u_edit$n_calls, 1L)
+  expect_identical(counted_u_edit$value$data$conc$data$dur, c(1, 2, 2, 2))
+  expect_equal(
+    sort_results_by_cols(counted_u_edit$value, sort_cols),
+    sort_results_by_cols(pk.nca(o_data_u_edit), sort_cols),
+    tolerance = 1e-12
+  )
+})
+
+test_that("update() handles degenerate and sparse date-time inputs", {
+  t0 <- as.POSIXct("2026-01-01 08:00:00", tz = "UTC")
+
+  # Single-point ungrouped date-time profile
+  d_pt <- data.frame(time = t0, conc = 5)
+  iv_pt <- data.frame(start = 0, end = 2, cmax = TRUE)
+  o_data_pt <- PKNCAdata(PKNCAconc(d_pt, conc ~ time), intervals = iv_pt)
+  res_pt <- pk.nca(o_data_pt)
+  expect_no_warning(
+    expect_message(
+      counted_pt_same <- count_interval_calcs(update(res_pt, o_data_pt)),
+      class = "pknca_message_no_changes"
+    )
+  )
+  expect_identical(counted_pt_same$n_calls, 0L)
+
+  d_pt2 <- data.frame(time = t0, conc = 9)
+  o_data_pt2 <- PKNCAdata(PKNCAconc(d_pt2, conc ~ time), intervals = iv_pt)
+  expect_no_warning(
+    counted_pt_edit <- count_interval_calcs(update(res_pt, o_data_pt2))
+  )
+  expect_identical(counted_pt_edit$n_calls, 1L)
+  expect_equal(as.data.frame(counted_pt_edit$value)$PPORRES, 9)
+
+  # Deleting all groups from date-time data aborts with pknca_error_no_results
+  inp <- make_datetime_update_inputs()
+  o_data_dt <- PKNCAdata(
+    PKNCAconc(inp$conc, conc ~ time | ID),
+    PKNCAdose(inp$dose, dose ~ time | ID),
+    intervals = inp$intervals
+  )
+  res_dt <- pk.nca(o_data_dt)
+  o_data_empty <- o_data_dt
+  o_data_empty$conc$data <- o_data_empty$conc$data[0, , drop = FALSE]
+  o_data_empty$dose$data <- o_data_empty$dose$data[0, , drop = FALSE]
+  expect_error(
+    update(res_dt, o_data_empty),
+    class = "pknca_error_no_results",
+    regexp = "deletion"
+  )
+
+  # Sparse date-time data: unchanged gives no recalculation; edited gives full
+  d_sp_conc <- data.frame(
+    treatment = rep(c("A", "B"), each = 4L),
+    ID = seq_len(8L),
+    time = rep(t0 + c(0, 0, 2, 2) * 3600, 2L),
+    conc = c(0, 0, 10, 12, 0, 0, 20, 22),
+    stringsAsFactors = FALSE
+  )
+  d_sp_dose <- data.frame(
+    treatment = c("A", "B"),
+    time = rep(t0, 2L),
+    dose = c(100, 100),
+    stringsAsFactors = FALSE
+  )
+  iv_sp <- data.frame(start = 0, end = 4, cmax = TRUE)
+  o_sp <- PKNCAdata(
+    PKNCAconc(d_sp_conc, conc ~ time | treatment + ID, sparse = TRUE),
+    PKNCAdose(d_sp_dose, dose ~ time | treatment),
+    intervals = iv_sp
+  )
+  res_sp <- pk.nca(o_sp)
+  expect_no_warning(
+    expect_message(
+      counted_sp_same <- count_interval_calcs(update(res_sp, o_sp)),
+      class = "pknca_message_no_changes"
+    )
+  )
+  expect_identical(counted_sp_same$n_calls, 0L)
+
+  d_sp_conc2 <- d_sp_conc
+  d_sp_conc2$conc[3L] <- 16
+  o_sp2 <- PKNCAdata(
+    PKNCAconc(d_sp_conc2, conc ~ time | treatment + ID, sparse = TRUE),
+    PKNCAdose(d_sp_dose, dose ~ time | treatment),
+    intervals = iv_sp
+  )
+  expect_warning(
+    res_sp_upd <- update(res_sp, o_sp2),
+    class = "pknca_warning_full_recalculation",
+    regexp = "sparse PK results are always recalculated in full"
+  )
+  expect_equal(as.data.frame(res_sp_upd), as.data.frame(pk.nca(o_sp2)))
+})
