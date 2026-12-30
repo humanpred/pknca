@@ -18,8 +18,16 @@ the dosing including dose amount and route.
   first dose is not at time 0 (for example, 132 becomes 108 when dosing starts
   at 24 h), monoexponential estimates when dosing does not start at time 0 are
   no longer biased by the clock-time offset, and staggered cohorts starting at
-  different clock times align to the same result as synchronized cohorts.
-  Results with every subject's first dose at time 0 are unchanged.
+  different clock times align to the same result as synchronized cohorts.  In
+  `pk.tss.stepwise.linear()`, when multiple subjects have slightly different
+  times since first dose, nearby dose times across subjects are grouped into
+  candidate start doses (separated by gaps exceeding half the typical dosing
+  interval, with at most one dose time per subject per group) so each step
+  drops an entire dose group rather than one subject's trough, `min.points`
+  counts groups, the regression still uses actual times since first dose, and
+  the estimate, verbose messages, and failed-fit messages report the group's
+  median time across subjects.  Results when every subject shares the same dose
+  times starting at time 0 (or without `subject`) are unchanged.
 
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,

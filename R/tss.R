@@ -727,3 +727,158 @@ tss_last_time <- function(data, treatment=NA, subject=NA) {
   }
   ret
 }
+
+#' Group trough dose times across subjects into candidate dosing times
+#'
+#' Pooled times since first dose are sorted and split into a new group wherever
+#' the gap between consecutive distinct times exceeds half of the typical dosing
+#' interval (the median, over all subjects, of the differences between
+#' consecutive distinct times within a subject).  Any group that still contains
+#' two distinct times from the same subject is split repeatedly at its largest
+#' gap separating such a pair, so every subject contributes at most one dose
+#' time to each group.  Without `subject`, or when no subject has two distinct
+#' times, every distinct time is its own group.
+#'
+#' @param time Numeric vector of times since first dose.
+#' @param subject Optional vector or factor of subject identifiers (same length
+#'   as `time`), or `NULL`.
+#' @returns An integer vector of group indices (starting at `1L` and increasing
+#'   with `time`), with `NA_integer_` wherever `time` is `NA`.
+#' @keywords Internal
+#' @noRd
+tss_dose_group <- function(time, subject = NULL) {
+  if (is.logical(time) && all(is.na(time))) {
+    time <- as.numeric(time)
+  }
+  abort_check(
+    checkmate::check_numeric(time, finite = TRUE),
+    "time",
+    class = "pknca_error_tss_dose_group_time"
+  )
+  if (!is.null(subject) && length(subject) != length(time)) {
+    rlang::abort(
+      sprintf(
+        "subject (length %d) must have the same length as time (length %d)",
+        length(subject),
+        length(time)
+      ),
+      class = "pknca_error_tss_dose_group_length"
+    )
+  }
+  out <- rep(NA_integer_, length(time))
+  valid <- which(!is.na(time))
+  if (length(valid) == 0L) {
+    return(out)
+  }
+  t_valid <- time[valid]
+  u_times <- sort(unique(t_valid))
+  time_idx <- match(t_valid, u_times)
+  if (length(u_times) == 1L || is.null(subject)) {
+    out[valid] <- time_idx
+    return(out)
+  }
+  subj_code <- tss_profile_code(subject[valid])
+  within_diffs <- tss_within_subject_diffs(t_valid, subj_code)
+  if (length(within_diffs) == 0L) {
+    out[valid] <- time_idx
+    return(out)
+  }
+  # Start a new group where the gap exceeds half the typical dosing interval.
+  gaps <- diff(u_times)
+  half_tau <- stats::median(within_diffs) / 2
+  is_cut <- gaps > half_tau
+  # Ensure each subject contributes at most one distinct dose time per group.
+  is_cut <- tss_split_same_subject_groups(is_cut, gaps, time_idx, subj_code)
+  u_group <- c(1L, 1L + cumsum(is_cut))
+  out[valid] <- u_group[time_idx]
+  out
+}
+
+#' Consecutive distinct time differences within each subject
+#'
+#' @param time Numeric vector of non-missing times.
+#' @param subj_code Integer subject codes from `tss_profile_code()`.
+#' @returns Numeric vector of positive differences between consecutive distinct
+#'   times within each subject, pooled across all subjects.
+#' @keywords Internal
+#' @noRd
+tss_within_subject_diffs <- function(time, subj_code) {
+  n <- length(time)
+  ord <- order(subj_code, time)
+  s_ord <- subj_code[ord]
+  t_ord <- time[ord]
+  same_subj <- s_ord[-1L] == s_ord[-n]
+  dt <- diff(t_ord)
+  dt[same_subj & dt > 0]
+}
+
+#' Split dose-time groups that hold two distinct times of the same subject
+#'
+#' @param is_cut Logical vector marking cuts between consecutive sorted unique
+#'   times.
+#' @param gaps Numeric vector of gaps between consecutive sorted unique times.
+#' @param time_idx Integer index of each row into the sorted unique times.
+#' @param subj_code Integer subject codes from `tss_profile_code()`.
+#' @returns Updated logical vector `is_cut` with additional cuts wherever a
+#'   group held two distinct times of one subject.
+#' @keywords Internal
+#' @noRd
+tss_split_same_subject_groups <- function(is_cut, gaps, time_idx, subj_code) {
+  ord <- order(subj_code, time_idx)
+  s_u <- subj_code[ord]
+  t_u <- time_idx[ord]
+  n_pairs <- length(t_u)
+  keep <- c(TRUE, s_u[-1L] != s_u[-n_pairs] | t_u[-1L] != t_u[-n_pairs])
+  s_u <- s_u[keep]
+  t_u <- t_u[keep]
+  n_pairs <- length(t_u)
+  same_subj <- s_u[-1L] == s_u[-n_pairs]
+  left_idx <- t_u[-n_pairs][same_subj]
+  right_idx <- t_u[-1L][same_subj]
+  repeat {
+    u_group <- c(1L, 1L + cumsum(is_cut))
+    g_left <- u_group[left_idx]
+    in_same_group <- g_left == u_group[right_idx]
+    if (!any(in_same_group)) {
+      break
+    }
+    bad_groups <- unique(g_left[in_same_group])
+    for (g in bad_groups) {
+      in_g <- which(in_same_group & g_left == g)
+      eligible <- logical(length(gaps))
+      for (p in in_g) {
+        eligible[seq.int(left_idx[p], right_idx[p] - 1L)] <- TRUE
+      }
+      cand <- which(eligible)
+      cut_pos <- cand[which.max(gaps[cand])]
+      is_cut[cut_pos] <- TRUE
+    }
+  }
+  is_cut
+}
+
+#' Median time of a dose-time group across its distinct subject times
+#'
+#' Computes the median time for one dose-time group using one time per subject
+#' when `subject` is given, or over unique times otherwise.
+#'
+#' @param time Numeric vector of times in the group.
+#' @param subject Optional vector or factor of subject identifiers in the group,
+#'   or `NULL`.
+#' @returns Numeric scalar median time (or `NA_real_` when empty).
+#' @keywords Internal
+#' @noRd
+tss_group_median_time <- function(time, subject = NULL) {
+  if (!is.null(subject)) {
+    time <- time[!duplicated(subject)]
+  } else {
+    time <- unique(time)
+  }
+  if (length(time) == 0L) {
+    return(NA_real_)
+  }
+  if (length(unique(time)) == 1L) {
+    return(time[1L])
+  }
+  stats::median(time)
+}
