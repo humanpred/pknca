@@ -238,27 +238,22 @@ interval_resolve_params <- function(param, param_pattern) {
 # the generic's signature; an argument landing there would otherwise be
 # silently dropped.  `start` and `end` are the likely ones, as the intervals
 # have columns of those names, so the error says how to select by time.
-assert_interval_edit_dots <- function(fun, ...) {
-  if (...length() == 0) {
+assert_interval_edit_dots <- function(fun, ..., call = rlang::caller_env()) {
+  if (...length() == 0L) {
     return(invisible(NULL))
   }
-  dot_names <- names(list(...))
-  if (is.null(dot_names)) {
-    dot_names <- rep("", ...length())
-  }
-  dot_names[dot_names %in% ""] <- "(unnamed)"
   hint <-
-    if (any(dot_names %in% c("start", "end"))) {
-      "  Select intervals by their times with `target_groups`, for example `target_groups = data.frame(start = 0, end = 24)`."
+    if (any(...names() %in% c("start", "end"))) {
+      paste(
+        "  Select intervals by their times with `target_groups`,",
+        "for example `target_groups = data.frame(start = 0, end = 24)`."
+      )
     } else {
       ""
     }
-  rlang::abort(
-    sprintf(
-      "Unknown argument(s) to %s(): %s.%s",
-      fun, paste(dot_names, collapse = ", "), hint
-    ),
-    class = "pknca_error_unknown_argument"
+  valid_args <- setdiff(names(formals(sys.function(sys.parent()))), "...")
+  assert_unknown_dots(
+    fun, ..., valid_args = valid_args, hint = hint, call = call
   )
 }
 

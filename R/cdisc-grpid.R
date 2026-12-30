@@ -125,17 +125,56 @@ assert_grpid_cols_form <- function(grpid_cols) {
 }
 
 # Text that identifies a value in a key, with missing values distinct from any
-# text (including "NA") and from NaN
+# text (including "NA" and literal sentinels) and from NaN.  Whole doubles
+# within the integer range are formatted through as.integer() so integer and
+# double columns give the same key text (for example, 100000L and 100000 both
+# give "100000").  The escape byte "\001" and the separator "\r" are escaped in
+# non-missing values so joining columns with sep = "\r" cannot collide.
 #
 # @param values A vector
 # @returns A character vector
 # @keywords Internal
 # @noRd
 pknca_grpid_key_text <- function(values) {
+  if (is.double(values) && !is.object(values)) {
+    max_int <- .Machine$integer.max
+    is_whole <-
+      is.finite(values) &
+      values >= -max_int &
+      values <= max_int &
+      trunc(values) == values
+    if (all(is_whole)) {
+      return(as.character(as.integer(values)))
+    }
+    is_missing <- is.na(values) & !is.nan(values)
+    text <- character(length(values))
+    if (any(is_whole)) {
+      text[is_whole] <- as.character(as.integer(values[is_whole]))
+    }
+    other <- !is_whole & !is_missing
+    if (any(other)) {
+      text[other] <- as.character(values[other])
+    }
+    if (any(is_missing)) {
+      text[is_missing] <- "\001NA\001"
+    }
+    return(text)
+  }
   text <- as.character(values)
   is_missing <- is.na(values)
   if (is.double(values) || is.complex(values)) {
     is_missing <- is_missing & !is.nan(values)
+  }
+  present <- !is_missing
+  if (any(present)) {
+    present_text <- text[present]
+    if (any(grepl("\001", present_text, fixed = TRUE))) {
+      present_text <- gsub("\001", "\001\001", present_text, fixed = TRUE)
+    }
+    if (any(grepl("\r", present_text, fixed = TRUE))) {
+      present_text <- gsub("\r", "\001\r", present_text, fixed = TRUE)
+    }
+    text[present] <- present_text
   }
   text[is_missing] <- "\001NA\001"
   text
@@ -387,8 +426,12 @@ pknca_cdisc_add_grpid <- function(ret, x, grpid_cols, grpid_numeric) {
   if (has_frac) {
     grpid_all[all_rows$frac_unbound %in% "unbound concentration"] <-
       paste0("UNB.", grpid_all[all_rows$frac_unbound %in% "unbound concentration"])
-    ret_key <- paste(ret_key, as.character(ret$frac_unbound), sep = "\r")
-    all_key <- paste(all_key, as.character(all_rows$frac_unbound), sep = "\r")
+    ret_key <- paste(
+      ret_key, pknca_grpid_key_text(ret$frac_unbound), sep = "\r"
+    )
+    all_key <- paste(
+      all_key, pknca_grpid_key_text(all_rows$frac_unbound), sep = "\r"
+    )
   }
   # Every returned row is a row of the results, so it finds its own window
   row_match <- match(ret_key, all_key)
