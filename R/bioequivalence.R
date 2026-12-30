@@ -538,6 +538,33 @@ be_expand_limits <- function(swR, regulator) {
   max(as.numeric(trt_per_subj)) <= 1
 }
 
+# Convert a period vector `x` to an unordered factor whose level order matches
+# the values: the existing levels for a factor (dropping unused levels),
+# numeric order for numbers and for character strings that all parse as finite
+# numbers (so `"10"` follows `"9"`), value order for dates, date-times, and
+# other ordered atomic types, and character order for non-numeric text.
+.be_period_factor <- function(x) {
+  if (is.factor(x)) {
+    x_chr <- as.character(x)
+    lvls <- levels(x)
+    lvls <- lvls[!is.na(lvls) & lvls %in% x_chr]
+    return(factor(x_chr, levels = lvls))
+  }
+  x_chr <- as.character(x)
+  x_chr[is.na(x)] <- NA_character_
+  idx <- which(!is.na(x) & !duplicated(x_chr))
+  if (length(idx) == 0L) {
+    return(factor(x_chr, levels = character(0)))
+  }
+  if (is.character(x)) {
+    u <- x_chr[idx]
+    u_num <- suppressWarnings(as.numeric(u))
+    ord <- if (all(is.finite(u_num))) order(u_num, u) else order(u)
+    return(factor(x_chr, levels = u[ord]))
+  }
+  factor(x_chr, levels = x_chr[idx[order(x[idx])]])
+}
+
 # Build a subject's treatment pattern (for example "TRTR"), ordering the
 # subject's rows by period.  `idx` are the subject's row indices into the
 # period (`per`) and treatment (`trt`) vectors.
@@ -640,7 +667,7 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
 
   subj <- as.character(data[[subject]])
   trt <- as.character(data[[treatment]])
-  per <- data[[period]]
+  per <- .be_period_factor(data[[period]])
   .be_check_one_row_per_period(subj, per, "pknca_error_be_design_duplicate_period", .be_one_endpoint_msg)
   # Per-subject treatment pattern, ordered by period -- the realized sequence.
   patterns <- tapply(seq_len(nrow(data)), subj, .be_subject_pattern, per = per, trt = trt)
@@ -823,7 +850,7 @@ print.be_design <- function(x, ...) {
     return(.be_arm_var_na())
   }
   arm$.subject <- droplevels(arm$.subject)
-  arm$.period <- droplevels(arm$.period)
+  arm$.period <- .be_period_factor(arm$.period)
   # One subject leaves no residual degrees of freedom
   if (nlevels(arm$.subject) <= 1) {
     return(.be_arm_var_na(df = 0))
@@ -955,12 +982,16 @@ be_within_var <- function(data, value, subject, period, treatment,
   }
   assert_numeric_between(alpha, lower = 0, upper = 1)
   reference_value <- as.character(reference_value)
-  .be_check_one_row_per_period(as.character(data[[subject]]), data[[period]], "pknca_error_be_within_var_duplicate_period", .be_one_endpoint_msg)
+  per <- .be_period_factor(data[[period]])
+  .be_check_one_row_per_period(
+    as.character(data[[subject]]), per,
+    "pknca_error_be_within_var_duplicate_period", .be_one_endpoint_msg
+  )
 
   work <- data.frame(
     .subject = factor(as.character(data[[subject]])),
     .sequence = if (is.null(sequence)) NA_character_ else as.character(data[[sequence]]),
-    .period = factor(as.character(data[[period]])),
+    .period = per,
     .trt = as.character(data[[treatment]]),
     .val = data[[value]]
   )
@@ -1148,6 +1179,7 @@ be_within_var <- function(data, value, subject, period, treatment,
 # test formulation.  nlme is a hard dependency of PKNCA (in Imports).
 .be_within_var_mixed <- function(work, reference_value, test_levels) {
   work$.trt <- .be_trt_factor(work$.trt, reference_value, drop = TRUE)
+  work$.period <- .be_period_factor(work$.period)
   work <- .be_set_factor_contrasts(work)
   model <- tryCatch(
     nlme::lme(
@@ -1299,7 +1331,7 @@ print.be_within_var <- function(x, ...) {
   if (!any(keep_row)) {
     return(empty)
   }
-  per <- droplevels(as.factor(work$.period[keep_row]))
+  per <- .be_period_factor(work$.period[keep_row])
   if (nlevels(per) == 0L) {
     return(empty)
   }
@@ -1347,7 +1379,7 @@ print.be_within_var <- function(x, ...) {
   if (derived) {
     return(as.character(tapply(
       seq_len(nrow(work)), subj, .be_subject_pattern,
-      per = work$.period, trt = as.character(work$.trt)
+      per = .be_period_factor(work$.period), trt = as.character(work$.trt)
     )))
   }
   if (anyNA(work$.sequence)) {
@@ -2479,7 +2511,7 @@ print.be_within_var <- function(x, ...) {
   }
   w$.trt <- .be_trt_factor(w$.trt, ref, drop = TRUE)
   w$.subject <- droplevels(as.factor(w$.subject))
-  w$.period <- droplevels(as.factor(w$.period))
+  w$.period <- .be_period_factor(w$.period)
   w <- .be_set_factor_contrasts(w, include_subject = TRUE)
   design_terms <-
     if (.be_is_parallel(w)) {
@@ -2796,7 +2828,7 @@ be_dataset.default <- function(object, reference_col, reference_value,
   data$.subject <- factor(as.character(data[[subject]]))
   data$.sequence <-
     if (!is.na(sequence)) factor(as.character(data[[sequence]])) else factor(rep(NA_character_, nrow(data)))
-  data$.period <- factor(as.character(data[[period]]))
+  data$.period <- .be_period_factor(data[[period]])
   data$.trt <- .be_trt_factor(
     data[[reference_col]], reference_value, drop = TRUE, contrasts = FALSE
   )
