@@ -42,10 +42,15 @@ test_that("setExcludeColumn", {
                                 exclude="foo"),
                regexp="exclude is already set for the object.",
                info="setExcludeColumn gives an error if exclude is given and not matching")
-  expect_error(setExcludeColumn(list(data=data.frame(a=1)),
-                                exclude="exclude"),
-               regexp="exclude, if given, must be a column name in the input data.",
-               info="setExcludeColumn exclude column must be in the data.")
+  err_excl_missing <- expect_error(
+    setExcludeColumn(list(data = data.frame(a = 1)), exclude = "exclude"),
+    class = "pknca_error_exclude_not_in_data",
+    info = "setExcludeColumn exclude column must be in the data."
+  )
+  expect_identical(
+    conditionMessage(err_excl_missing),
+    "exclude, if given, must be a column name in the input data (not found: 'exclude')."
+  )
   expect_equal(
     setExcludeColumn(list(data=data.frame(a=1, exclude=factor("a"))),
                      exclude="exclude"),

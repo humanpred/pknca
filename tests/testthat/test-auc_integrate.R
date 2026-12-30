@@ -342,6 +342,18 @@ test_that("choose_interval_method handles single-point and empty inputs", {
   }
 })
 
+test_that("resolve_aucall_type maps AUCall to AUClast when no sample follows Tlast", {
+  expect_identical(resolve_aucall_type("AUCall", tlast = 2, time = c(0, 1, 2)), "AUClast")
+  expect_identical(resolve_aucall_type("AUCall", tlast = 2, time = c(0, 1, 2, 4)), "AUCall")
+  expect_identical(resolve_aucall_type("AUClast", tlast = 2, time = c(0, 1, 2)), "AUClast")
+  expect_identical(resolve_aucall_type("AUCinf", tlast = 2, time = c(0, 1, 2)), "AUCinf")
+  # Degenerate inputs: single point, NA tlast, NA in time, empty time
+  expect_identical(resolve_aucall_type("AUCall", tlast = 1, time = 1), "AUClast")
+  expect_identical(resolve_aucall_type("AUCall", tlast = NA_real_, time = c(0, 1)), "AUCall")
+  expect_identical(resolve_aucall_type("AUCall", tlast = 2, time = c(0, NA_real_, 2)), "AUCall")
+  expect_identical(resolve_aucall_type("AUCall", tlast = 1, time = numeric(0)), "AUCall")
+})
+
 test_that("choose_interval_method_profile gives a piece its profile segment's method", {
   # Middle zero kept:  4 -> 0 is linear in the profile, so its piece 4 -> 2 is
   # linear too, where the interval alone would make it log
