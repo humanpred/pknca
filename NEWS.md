@@ -8,6 +8,23 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `PKNCAconc(time.nominal = )` now stops with
+  `pknca_error_timenominal_not_in_data` naming the missing column when
+  `time.nominal` is not a column in `data` (matching `PKNCAdose()`, whose
+  message now also names the missing column).  Previously, `PKNCAconc()`
+  silently added an all-`NA` column of that name.
+
+* `PKNCAdata()`, `set_intervals()`, `assert_intervals()`, and
+  `pknca_interval_table()` now validate imputation method names via
+  `assert_impute_method()` and stop with `pknca_error_impute_funs_not_found`
+  when any method (from the `impute` argument, an intervals imputation column,
+  or a comma- or space-separated list) is not found.  Previously, misspelled
+  imputation method names passed `PKNCAdata()` and failed only when `pk.nca()`
+  calculated an interval.  Custom `PKNCA_impute_method_*()` functions are still
+  found in the global environment and attached packages as `pk.nca()` finds
+  them, and must now be defined before calling `PKNCAdata()`,
+  `set_intervals()`, `assert_intervals()`, or `pknca_interval_table()`.
+
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of
   that subject's `time.dosing` when `subject.dosing` is given, or the earliest

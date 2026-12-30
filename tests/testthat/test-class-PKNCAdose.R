@@ -1350,3 +1350,99 @@ test_that("PKNCAdose() keeps factor doseu column as given", {
   expect_identical(o_pref_fac$units, o_pref_char$units)
   expect_identical(o_pref_fac$data$du, d_fac$du)
 })
+
+test_that("PKNCAdose() rejects misspelled and invalid time.nominal arguments", {
+  d_dose <- data.frame(
+    subject = 1L,
+    time = 0,
+    dose = 100,
+    nom_time = 0
+  )
+  err_typo <- expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, time.nominal = "tmie"),
+    class = "pknca_error_timenominal_not_in_data"
+  )
+  expect_identical(
+    conditionMessage(err_typo),
+    "time.nominal, if given, must be a column name in the input data (not found: 'tmie')."
+  )
+
+  for (bad in list(NA, NA_character_, "", NULL, 1, c("nom_time", "time"))) {
+    expect_error(
+      PKNCAdose(d_dose, dose ~ time | subject, time.nominal = bad),
+      class = "pknca_error_timenominal_not_in_data"
+    )
+  }
+})
+
+test_that("every column argument of PKNCAdose() rejects a misspelled column name", {
+  # Account for every formal argument of PKNCAdose.data.frame() so new column
+  # arguments cannot be added without being covered here.
+  non_unit_col_args <- c(
+    "formula", "route", "rate", "duration", "time.nominal", "exclude"
+  )
+  unit_col_or_val_args <- "doseu"
+  other_args <- c("data", "...", "doseu_pref")
+  expect_setequal(
+    names(formals(PKNCAdose.data.frame)),
+    c(non_unit_col_args, unit_col_or_val_args, other_args)
+  )
+
+  d_dose <- data.frame(
+    subject = 1L,
+    treatment = "A",
+    time = 0,
+    dose = 100,
+    nom_time = 0,
+    excl = NA_character_,
+    rt = "intravascular",
+    dur = 1,
+    r = 100,
+    stringsAsFactors = FALSE
+  )
+
+  # Formula positions: LHS, RHS, groups
+  expect_error(
+    PKNCAdose(d_dose, misspelled ~ time | treatment + subject),
+    class = "pknca_error_formula_lhs_not_in_data"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ misspelled | treatment + subject),
+    class = "pknca_error_formula_rhs_not_in_data"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | misspelled + subject),
+    class = "pknca_error_groups_not_in_data"
+  )
+
+  # Named column-only and column-or-value arguments
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | treatment + subject, route = "misspelled"),
+    class = "pknca_error_invalid_route"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | treatment + subject, rate = "misspelled"),
+    regexp = "non-numeric argument"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | treatment + subject, duration = "misspelled"),
+    class = "pknca_error_dose_invalid_duration"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | treatment + subject, time.nominal = "misspelled"),
+    regexp = "'misspelled'",
+    class = "pknca_error_timenominal_not_in_data"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | treatment + subject, exclude = "misspelled"),
+    class = "pknca_error_exclude_not_in_data"
+  )
+
+  # Unit argument treats an unrecognized string as a literal unit value
+  o_u <- PKNCAdose(d_dose, dose ~ time | treatment + subject, doseu = "misspelled")
+  expect_null(o_u$columns$doseu)
+  expect_identical(
+    o_u$units$doseu,
+    structure("misspelled", unit_type = "value")
+  )
+})

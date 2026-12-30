@@ -17,7 +17,10 @@
 #'   context-specific default into the `impute` column, whereas a method
 #'   string leaves the generated intervals without a column default so the
 #'   argument applies to every generated interval.  [get_impute_method()]
-#'   gives the exact rule.  See
+#'   gives the exact rule, and [assert_impute_method()] verifies that every
+#'   resolved method function exists (`pknca_error_impute_funs_not_found`
+#'   otherwise), so custom `PKNCA_impute_method_*()` functions must be defined
+#'   before calling `PKNCAdata()`.  See
 #'   `vignette("v08-data-imputation", package = "PKNCA")` for more details.
 #' @param formula.conc Formula for making a `PKNCAconc` object with `data.conc`.
 #'   This must be given if `data.conc` is a data.frame, and it must not be given

@@ -28,8 +28,10 @@
 #'   A numeric duration is in the time unit of the analysis; a difftime
 #'   duration is converted to that unit in [PKNCAdata()].
 #' @param time.nominal (optional) The name of the nominal time column (if the
-#'   main time variable is actual time.  The `time.nominal` is not used during
-#'   calculations; it is available to assist with data summary and checking.
+#'   main time variable is actual time).  Must be a column name in `data`
+#'   (`pknca_error_timenominal_not_in_data` otherwise).  The `time.nominal` is
+#'   not used during calculations; it is available to assist with data summary
+#'   and checking.
 #' @param exclude (optional) The name of a column with doses to exclude
 #'   from calculations and summarization.  If given, the column should have
 #'   values of `NA` or `""` for doses to include and non-empty text for
@@ -87,12 +89,7 @@ PKNCAdose.data.frame <- function(data, formula, route, rate, duration,
 
   # Check inputs
   if (!missing(time.nominal)) {
-    if (!(time.nominal %in% names(data))) {
-      rlang::abort(
-        "time.nominal, if given, must be a column name in the input data.",
-        class = "pknca_error_timenominal_not_in_data"
-      )
-    }
+    assert_time_nominal_col(time.nominal = time.nominal, data = data)
   }
   # Verify that all the variables in the formula are columns in the data.
   parsed_form_raw <- parse_formula_to_cols(form = formula)
