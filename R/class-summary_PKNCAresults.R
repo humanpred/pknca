@@ -408,12 +408,16 @@ get_summary_PKNCAresults_caption <- function(param_names,
       )
   }
   ret <-
-    paste(
-      names(simplified_summary_descriptions),
-      simplified_summary_descriptions,
-      sep = ": ",
-      collapse = "; "
-    )
+    if (length(simplified_summary_descriptions) > 0L) {
+      paste(
+        names(simplified_summary_descriptions),
+        simplified_summary_descriptions,
+        sep = ": ",
+        collapse = "; "
+      )
+    } else {
+      character(0)
+    }
   if (footnote_N) {
     ret <- c(ret, "N: number of subjects")
   }
@@ -486,7 +490,13 @@ summarize_PKNCAresults_object <- function(data,
       descriptions[[nm]] <- unique(c(descriptions[[nm]], group_descriptions[[nm]]))
     }
   }
-  ret <- cbind(result_group, dplyr::bind_rows(ret_values_list))
+  ret_values <-
+    if (length(ret_values_list) == 0L) {
+      result_value_template[0L, , drop = FALSE]
+    } else {
+      dplyr::bind_rows(ret_values_list)
+    }
+  ret <- cbind(result_group, ret_values)
   attr(ret, "footnote_n") <- footnote_n
   attr(ret, "footnote_not_calculated") <- footnote_not_calculated
   attr(ret, "descriptions") <- descriptions

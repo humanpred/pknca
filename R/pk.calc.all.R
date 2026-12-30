@@ -110,12 +110,58 @@ pk_nca_run <- function(data, verbose=FALSE) {
       cav_warnings
     )
   }
+  if (nrow(results) == 0L) {
+    results <- pk_nca_empty_result(data)
+  }
   PKNCAresults(
     result = results,
     data = data,
     exclude = "exclude",
     user_options = user_options
   )
+}
+
+# Build a zero-row results tibble with the columns and types that pk_nca_run()
+# produces when at least one interval has results (before setExcludeColumn()
+# and pknca_unit_conversion()).
+pk_nca_empty_result <- function(data) {
+  conc <- as_PKNCAconc(data)
+  conc_df <- pknca_conc_table(conc)
+  cols <- list()
+  if (is_frac_unbound_pk(data)) {
+    cols$frac_unbound <- character(0)
+  }
+  for (col in pknca_conc_group_cols(conc)) {
+    cols[[col]] <- conc_df[[col]][0L]
+  }
+  dose <- as_PKNCAdose(data)
+  if (inherits(dose, "PKNCAdose")) {
+    dose_df <- as.data.frame(dose)
+    dose_group_cols <- dplyr::group_vars(dose)
+    if (is_sparse_pk(conc)) {
+      dose_group_cols <- setdiff(
+        dose_group_cols,
+        conc_original_subject_col(conc)
+      )
+    }
+    for (col in setdiff(dose_group_cols, names(cols))) {
+      cols[[col]] <- dose_df[[col]][0L]
+    }
+  }
+  cols$start <- numeric(0)
+  cols$end <- numeric(0)
+  keep_cols <- interval_keep_cols(data)
+  extra_keep <- setdiff(
+    intersect(keep_cols, names(data$intervals)),
+    names(cols)
+  )
+  for (col in extra_keep) {
+    cols[[col]] <- data$intervals[[col]][0L]
+  }
+  cols$PPTESTCD <- character(0)
+  cols$PPORRES <- numeric(0)
+  cols$PPANMETH <- character(0)
+  tibble::new_tibble(cols, nrow = 0L)
 }
 
 #' Calculate the NCA results for a PKNCAdata object

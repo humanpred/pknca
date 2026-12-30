@@ -1378,3 +1378,69 @@ test_that("update internal helpers handle empty, mismatched-class, and ungrouped
   )
   expect_identical(kept, res_df)
 })
+
+test_that("update() with units handles full-subject exclusion and empty recalculation", {
+  d_conc <- data.frame(
+    ID = c(1, 1, 1, 2, 2, 2),
+    time = c(0, 1, 2, 0, 1, 2),
+    conc = c(0, 10, 5, 0, 8, 4),
+    excl = NA_character_
+  )
+  d_int <- data.frame(start = 0, end = 24, cmax = TRUE, auclast = TRUE)
+
+  o_data_no_u <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | ID, exclude = "excl"),
+    intervals = d_int
+  )
+  o_data_u <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | ID, exclude = "excl", concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  )
+  res_no_u <- pk.nca(o_data_no_u)
+  res_u <- pk.nca(o_data_u)
+
+  # Exclude all rows of subject 1; subject 2 remains with units intact
+  d_excl1 <- d_conc
+  d_excl1$excl[d_excl1$ID == 1] <- "bad"
+  o_excl1_no_u <- PKNCAdata(
+    PKNCAconc(d_excl1, conc ~ time | ID, exclude = "excl"),
+    intervals = d_int
+  )
+  o_excl1_u <- PKNCAdata(
+    PKNCAconc(d_excl1, conc ~ time | ID, exclude = "excl", concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  )
+  expect_warning(
+    upd_no_u <- update(res_no_u, o_excl1_no_u),
+    class = "pknca_warning_no_results"
+  )
+  expect_warning(
+    upd_u <- update(res_u, o_excl1_u),
+    class = "pknca_warning_no_results"
+  )
+  df_no_u <- as.data.frame(upd_no_u)
+  df_u <- as.data.frame(upd_u)
+  expect_identical(unique(df_u$ID), 2)
+  expect_identical(df_u[, names(df_no_u), drop = FALSE], df_no_u)
+  expect_identical(df_u$PPORRESU, c("hr*ng/mL", "ng/mL"))
+
+  # Exclude all rows of both subjects; aborts with pknca_error_no_results
+  d_excl_all <- d_conc
+  d_excl_all$excl <- "bad"
+  o_excl_all_u <- PKNCAdata(
+    suppressWarnings(
+      PKNCAconc(
+        d_excl_all,
+        conc ~ time | ID,
+        exclude = "excl",
+        concu = "ng/mL",
+        timeu = "hr"
+      )
+    ),
+    intervals = d_int
+  )
+  expect_error(
+    expect_warning(update(res_u, o_excl_all_u), class = "pknca_warning_no_results"),
+    class = "pknca_error_no_results"
+  )
+})

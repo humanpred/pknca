@@ -1298,3 +1298,97 @@ test_that("get_summary_PKNCAresults_count_N() handles degenerate inputs", {
   expect_identical(nrow(out_empty), 0L)
   expect_identical(out_empty$N, character(0))
 })
+
+test_that("summary() handles zero-row PKNCAresults for dense and sparse data with and without units", {
+  d_conc <- data.frame(trt = "A", ID = c(1, 1), time = c(10, 12), conc = c(5, 2))
+  d_int <- data.frame(start = 0, end = 5, cmax = TRUE, auclast = TRUE)
+
+  r_dense_no_u <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID),
+    intervals = d_int
+  )))
+  u_conv <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = "ng/mL",
+      PPSTRESU = "ug/L",
+      conversion_factor = 1
+    )
+  )
+  r_dense_u <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID),
+    intervals = d_int,
+    units = u_conv
+  )))
+
+  s_dense_no_u <- summary(r_dense_no_u)
+  s_dense_u <- summary(r_dense_u)
+  expect_s3_class(s_dense_no_u, "summary_PKNCAresults")
+  expect_s3_class(s_dense_u, "summary_PKNCAresults")
+  expect_identical(nrow(s_dense_no_u), 0L)
+  expect_identical(nrow(s_dense_u), 0L)
+  expect_identical(
+    names(s_dense_no_u),
+    c("start", "end", "trt", "N", "auclast", "cmax")
+  )
+  expect_identical(
+    names(s_dense_u),
+    c("Interval start", "Interval end", "trt", "N", "AUClast", "Cmax")
+  )
+  expect_identical(
+    summary(r_dense_u, pretty_names = FALSE),
+    s_dense_no_u
+  )
+
+  # Sparse zero-row results (no subject column N) with and without units
+  d_sp <- data.frame(
+    trt = "A",
+    ID = c(1, 2, 3, 4),
+    time = c(10, 10, 12, 12),
+    conc = c(5, 6, 2, 3)
+  )
+  r_sp_no_u <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | trt + ID, sparse = TRUE),
+    intervals = d_int
+  ))))
+  r_sp_u <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | trt + ID, sparse = TRUE, concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  ))))
+
+  s_sp_no_u <- summary(r_sp_no_u)
+  s_sp_u <- summary(r_sp_u)
+  expect_identical(nrow(s_sp_no_u), 0L)
+  expect_identical(nrow(s_sp_u), 0L)
+  expect_identical(names(s_sp_no_u), c("start", "end", "trt", "auclast", "cmax"))
+  expect_identical(
+    names(s_sp_u),
+    c("Interval start", "Interval end", "trt", "AUClast", "Cmax")
+  )
+  expect_identical(summary(r_sp_u, pretty_names = FALSE), s_sp_no_u)
+
+  # Zero-row intervals give no leading semicolon in caption
+  o_noint <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID, concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  )
+  o_noint$intervals <- o_noint$intervals[0L, , drop = FALSE]
+  expect_warning(
+    r_noint <- pk_nca_run(o_noint),
+    class = "pknca_warning_no_intervals"
+  )
+  s_noint <- summary(r_noint)
+  expect_identical(nrow(s_noint), 0L)
+  expect_identical(names(s_noint), c("Interval start", "Interval end", "trt", "N"))
+  expect_identical(attr(s_noint, "caption"), "N: number of subjects")
+
+  # Dropping all group columns with summarize_n = FALSE keeps parameter columns
+  s_nogrp <- suppressWarnings(summary(
+    r_dense_no_u,
+    drop_group = c("ID", "trt", "start", "end"),
+    summarize_n = FALSE
+  ))
+  expect_identical(nrow(s_nogrp), 0L)
+  expect_identical(names(s_nogrp), c("auclast", "cmax"))
+})
