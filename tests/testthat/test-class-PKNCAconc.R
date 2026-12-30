@@ -52,13 +52,134 @@ test_that("PKNCAconc", {
     info="All formula parameters must be in the data (groups)"
   )
 
-  # Number of variables
-  expect_error(PKNCAconc(tmp.conc, formula=conc+ID~time|treatment+ID),
-               regexp="The left hand side of the formula must have exactly one variable",
-               info="The right number of parameters in the formula (LHS)")
-  expect_error(PKNCAconc(tmp.conc, formula=conc~time+ID|treatment+ID),
-               regexp="The right hand side of the formula \\(excluding groups\\) must have exactly one variable",
-               info="The right number of parameters in the formula (RHS)")
+  # Formula structure and required LHS/RHS variables
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc + ID ~ time | treatment + ID),
+    regexp = "'conc \\+ ID'",
+    class = "pknca_error_formula_structure",
+    info = "Multiple variables on LHS fail formula structure check"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time + ID | treatment + ID),
+    regexp = "'time \\+ ID'",
+    class = "pknca_error_formula_structure",
+    info = "Multiple variables on RHS fail formula structure check"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = ~ time | treatment + ID),
+    regexp = "The left hand side of the formula must have exactly one variable",
+    class = "pknca_error_conc_formula_lhs",
+    info = "PKNCAconc requires a concentration variable (cannot omit LHS)"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = . ~ time | treatment + ID),
+    regexp = "The left hand side of the formula must have exactly one variable",
+    class = "pknca_error_conc_formula_lhs",
+    info = "PKNCAconc requires a concentration variable (cannot use '.' on LHS)"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ . | treatment + ID),
+    regexp = "The right hand side of the formula \\(excluding groups\\) must have exactly one variable",
+    class = "pknca_error_conc_formula_rhs",
+    info = "PKNCAconc requires a time variable (cannot use '.' on RHS)"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = log(conc) ~ time | treatment + ID),
+    regexp = "'log\\(conc\\)'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ I(time / 24) | treatment + ID),
+    regexp = "'I\\(time/24\\)'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      tmp.conc.analyte,
+      formula = conc ~ time | (treatment + ID) / analyte
+    ),
+    regexp = "'\\(treatment \\+ ID\\)'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      tmp.conc.analyte,
+      formula = conc ~ time | treatment / ID / analyte
+    ),
+    regexp = "'treatment/ID/analyte'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | treatment + ID + ID),
+    regexp = "'ID'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      tmp.conc.analyte,
+      formula = conc ~ time | treatment + ID / treatment
+    ),
+    regexp = "'treatment'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | time),
+    regexp = "'time'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | conc),
+    regexp = "'conc'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ conc | ID),
+    regexp = "'conc'",
+    class = "pknca_error_formula_structure"
+  )
+
+  # Backticked column names work across LHS, RHS, and groups
+  d_bt <- data.frame(
+    `my conc` = c(0, 2, 1),
+    `my time` = c(0, 1, 2),
+    `my study` = "S1",
+    `my subject` = 1,
+    `my analyte` = "A",
+    check.names = FALSE
+  )
+  o_bt <- PKNCAconc(
+    d_bt,
+    formula = `my conc` ~ `my time` | `my study` + `my subject` / `my analyte`
+  )
+  expect_equal(o_bt$columns$concentration, "my conc")
+  expect_equal(o_bt$columns$time, "my time")
+  expect_equal(o_bt$columns$groups$group_vars, c("my study", "my subject"))
+  expect_equal(o_bt$columns$groups$group_analyte, "my analyte")
+  expect_equal(o_bt$columns$subject, "my subject")
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my time` | `my study` + `my study`
+    ),
+    regexp = "'my study'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my time` | `my study` + `my subject` / `my study`
+    ),
+    regexp = "'my study'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my conc` | `my subject`
+    ),
+    regexp = "'my conc'",
+    class = "pknca_error_formula_structure"
+  )
 
   # Subject assignment
   expect_equal(PKNCAconc(tmp.conc.analyte, formula=conc~time|treatment+ID/analyte),
@@ -1447,4 +1568,118 @@ test_that("pk.nca() on dense and sparse fixtures matches recorded baseline", {
     get_halflife_points(res_sparse_out),
     baseline$sparse_out$halflife_points
   )
+})
+
+test_that("PKNCAconc() keeps factor unit columns as given", {
+  d_char <- data.frame(
+    subject = c(1L, 1L, 2L, 2L),
+    time = c(0, 1, 0, 1),
+    conc = c(0, 10, 0, 20),
+    cu = c("ng/mL", "ng/mL", "ug/mL", "ug/mL"),
+    au = c("ug", "ug", "mg", "mg"),
+    tu = c("hr", "hr", "min", "min"),
+    hr = c(1, 2, 3, 4),
+    stringsAsFactors = FALSE
+  )
+  d_fac <- d_char
+  d_fac$cu <- factor(d_char$cu, levels = c("unused_c", "ug/mL", "ng/mL"))
+  d_fac$au <- ordered(d_char$au, levels = c("unused_a", "mg", "ug"))
+  d_fac$tu <- factor(d_char$tu, levels = c("unused_t", "min", "hr"))
+
+  o_char <- PKNCAconc(
+    d_char,
+    conc ~ time | subject,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu"
+  )
+  o_fac <- PKNCAconc(
+    d_fac,
+    conc ~ time | subject,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu"
+  )
+  expect_identical(o_fac$columns$concu, structure("cu", unit_type = "column"))
+  expect_identical(o_fac$columns$amountu, structure("au", unit_type = "column"))
+  expect_identical(o_fac$columns$timeu, structure("tu", unit_type = "column"))
+  expect_identical(o_fac$columns, o_char$columns)
+  expect_identical(o_fac$units, list())
+  expect_true(is.factor(o_fac$data$cu))
+  expect_true(is.ordered(o_fac$data$au))
+  expect_true(is.factor(o_fac$data$tu))
+  expect_identical(o_fac$data$cu, d_fac$cu)
+  expect_identical(o_fac$data$au, d_fac$au)
+  expect_identical(o_fac$data$tu, d_fac$tu)
+
+  # Sparse PKNCAconc stores data in data_sparse and keeps factors unchanged
+  o_sparse_char <- PKNCAconc(
+    d_char,
+    conc ~ time | subject,
+    sparse = TRUE,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu"
+  )
+  o_sparse_fac <- PKNCAconc(
+    d_fac,
+    conc ~ time | subject,
+    sparse = TRUE,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu"
+  )
+  expect_identical(o_sparse_fac$columns, o_sparse_char$columns)
+  expect_identical(o_sparse_fac$units, o_sparse_char$units)
+  expect_true(is.factor(o_sparse_fac$data_sparse$cu))
+  expect_true(is.ordered(o_sparse_fac$data_sparse$au))
+  expect_true(is.factor(o_sparse_fac$data_sparse$tu))
+  expect_identical(o_sparse_fac$data_sparse$cu, d_fac$cu)
+  expect_identical(o_sparse_fac$data_sparse$au, d_fac$au)
+  expect_identical(o_sparse_fac$data_sparse$tu, d_fac$tu)
+
+  # Single-row and NA factor entries
+  d_one_fac <- data.frame(
+    conc = 5,
+    time = 1,
+    cu = factor(NA_character_, levels = c("unused", "ng/mL"))
+  )
+  o_one_fac <- PKNCAconc(d_one_fac, conc ~ time, concu = "cu")
+  expect_identical(o_one_fac$columns$concu, structure("cu", unit_type = "column"))
+  expect_identical(o_one_fac$units, list())
+  expect_identical(o_one_fac$data$cu, d_one_fac$cu)
+
+  # Numeric column sharing a unit name stays a unit value, not a column
+  o_num <- PKNCAconc(d_fac, conc ~ time | subject, timeu = "hr")
+  expect_null(o_num$columns$timeu)
+  expect_identical(o_num$units$timeu, structure("hr", unit_type = "value"))
+
+  # *_pref arguments stay unit values and match character columns
+  o_pref_char <- PKNCAconc(
+    d_char,
+    conc ~ time | subject,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu",
+    concu_pref = "mg/L",
+    amountu_pref = "mg",
+    timeu_pref = "hr",
+    volumeu_pref = "L"
+  )
+  o_pref_fac <- PKNCAconc(
+    d_fac,
+    conc ~ time | subject,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu",
+    concu_pref = "mg/L",
+    amountu_pref = "mg",
+    timeu_pref = "hr",
+    volumeu_pref = "L"
+  )
+  expect_identical(o_pref_fac$columns, o_pref_char$columns)
+  expect_identical(o_pref_fac$units, o_pref_char$units)
+  expect_identical(o_pref_fac$data$cu, d_fac$cu)
+  expect_identical(o_pref_fac$data$au, d_fac$au)
+  expect_identical(o_pref_fac$data$tu, d_fac$tu)
 })

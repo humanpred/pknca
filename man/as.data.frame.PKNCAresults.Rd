@@ -31,9 +31,11 @@ grouping column took that name) describes the row: \code{NA} when nothing is
 excluded, otherwise each distinct reason listed after the comma-separated
 PKNCA parameter names without units to which it applies, in result order
 and separated by \code{"; "} (for example
-\code{"cmax, tmax: reason; half.life: other reason"}).  With
-\code{filter_excluded = TRUE}, excluded parameter rows are removed before
-widening and the exclude column is \code{NA}.
+\code{"cmax, tmax: reason; half.life: other reason"}).  Because \code{\link[=exclude]{exclude()}}
+joins multiple reasons with \code{"; "}, a single reason containing \code{"; "} is
+split and listed as separate reasons.  With \code{filter_excluded = TRUE},
+excluded parameter rows are removed before widening and the exclude column
+is \code{NA}.
 
 When 'cdisc', the original PKNCA parameter name is kept in a new
 \code{pknca_parameter} column (lowercase so it cannot be mistaken for an SDTM

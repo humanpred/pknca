@@ -8,6 +8,41 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
+  work from and return time since each subject's first dose (the earliest of
+  that subject's `time.dosing` when `subject.dosing` is given, or the earliest
+  `time.dosing` otherwise), aligning subjects before pooling troughs.  Every
+  returned estimate, confidence interval, `"estimates"` attribute value
+  (including the last-trough comparison behind `"not_reached"`), warning, and
+  message is on that scale.  Stepwise-linear results therefore change when the
+  first dose is not at time 0 (for example, 132 becomes 108 when dosing starts
+  at 24 h), monoexponential estimates when dosing does not start at time 0 are
+  no longer biased by the clock-time offset, and staggered cohorts starting at
+  different clock times align to the same result as synchronized cohorts.  In
+  `pk.tss.stepwise.linear()`, when multiple subjects have slightly different
+  times since first dose, nearby dose times across subjects are grouped into
+  candidate start doses (separated by gaps exceeding half the typical dosing
+  interval, with at most one dose time per subject per group) so each step
+  drops an entire dose group rather than one subject's trough, `min.points`
+  counts groups, the regression still uses actual times since first dose, and
+  the estimate, verbose messages, and failed-fit messages report the group's
+  median time across subjects.  Results when every subject shares the same dose
+  times starting at time 0 (or without `subject`) are unchanged.
+
+* `PKNCAconc()`, `PKNCAdose()`, and `parse_formula_to_cols()` now require
+  formulas to match the supported structure (`dep ~ indep` or
+  `dep ~ indep | groups`, with one column name, `.`, or nothing on the left of
+  `~`, one column name or `.` before `|`, and column names joined with `+` and
+  at most one `/` after `|`; names in backticks are supported, and each column
+  name may appear at most once, while `.` is not a name and may occur twice as
+  `. ~ .`).  Formulas with a repeated column name (within groups, across `/`,
+  or across `dep`, `indep`, and `groups`), parentheses, function calls (such as
+  `log(conc) ~ time` or `conc ~ I(time/24)`), numbers, unsupported operators
+  (`*`, `:`, `-`, `^`), more than one `/` or `|`, or more than one name where
+  one is expected (which previously collected variable names with `all.vars()`,
+  silently ignoring transformations, dropping duplicates, or picking the wrong
+  `subject`) now abort with `pknca_error_formula_structure`.
+
 * The six ratio parameters with CDISC controlled-terminology overrides
   (`ratio.cmax`, `ratio.auclast`, `ratio.aucinf.obs`, `ratio.aucinf.pred`,
   `ratio.aucint.last`, and `ratio.aucint.all`) now use published CDISC
@@ -926,7 +961,7 @@ analysis that relied on the generated intervals:
   gnls fits of `individual` and of `single` with one subject.  There is none
   for `popind` (predictions of random effects), for `single` with several
   subjects (the troughs of a subject are correlated), or for stepwise linear
-  (the first dose time of a sequence of tests); the `message` says so.
+  (the earliest dose time of a sequence of tests); the `message` says so.
   `pk.tss.monoexponential()` gains `level = 0.95` (@billdenney).
 
 ### Bug fixes
@@ -1422,16 +1457,22 @@ analysis that relied on the generated intervals:
   * The `exclude_nca_tmax_coverage()` exclusion rule flags subjects whose
     samples miss the usual Tmax times of their summary group, and excludes
     only beyond the outer fences.  With Tukey's fences around the subjects'
-    Tmax values, a subject with no sample within the outer fences
+    Tmax values, each range `[a, b]` (inner and outer, after limiting at the
+    interval start) is widened by `range_tolerance` (default `0.1`, 10%) to
+    `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, so small sampling
+    deviations are kept for a shared Tmax after the interval start (a range
+    whose lower end is `0` keeps `0`, and a shared Tmax at the interval start
+    has the range `0` to `0`, which no tolerance widens; `range_tolerance = 0`
+    applies no widening).  A subject with no sample within the outer fences
     (`k_exclude = 3` interquartile ranges) has every result of its interval
     excluded; one with no sample within the inner fences (`k_warn = 1.5`)
     gets the classed `pknca_warning_tmax_coverage_outlier` warning; and one
     missing some of the group's nominal times within the inner fences gets the
     classed `pknca_message_tmax_coverage_partial` message.  A predose sample
-    counts only after an intravascular bolus.  Groups with fewer than `min_subjects`
-    (default 4) subjects, sparse data, and groups whose nominal times disagree
-    with the interval (as when the nominal times restart at each dose) are not
-    checked, with a classed message or warning.
+    counts only after an intravascular bolus.  Groups with fewer than
+    `min_subjects` (default 4) subjects, sparse data, and groups whose nominal
+    times disagree with the interval (as when the nominal times restart at each
+    dose) are not checked, with a classed message or warning.
 
 * CDISC output (#403):
   * `as.data.frame.PKNCAresults()` gains `out_format = "cdisc"`, which
@@ -1887,7 +1928,10 @@ analysis that relied on the generated intervals:
   `aucivpbext.*` derivatives for `route = "iv_bolus"`, and
   the plain family for infusions and extravascular routes), and the imputation
   to calculate them from, and it keeps a parameter out of the imputation when
-  the imputed value would become the answer.  `pknca_presets()` gives named
+  the imputed value would become the answer.  Extra grouping columns passed via
+  `...` are applied per interval (each must be uniquely named, must not reuse
+  an NCA parameter or internal interval column name, and must have length 1 or
+  the number of intervals).  `pknca_presets()` gives named
   argument sets for common analyses.
 
 * `pknca_interval_table()` with `sparse = TRUE` (and the `sparse_single_dose`
@@ -2392,6 +2436,34 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
+  interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
+  signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
+  no finite end"` as its `"exclude"` attribute (for a single value).  A missing
+  `auc` stays `NA` without warning.  In `pk.nca()`, the warning is given once
+  per run with the number of affected intervals, while `cav.last`, `cav.all`,
+  `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn` each report
+  `0` with that exclusion reason and `deg.fluc` reports `NA` with
+  `"The interval has no finite end; Cav is zero"`.
+
+* `pk.calc.auxciv()` (used by `pk.calc.auciv()`, `pk.calc.aumciv()`, and
+  `pk.nca()` for `auciv*` and `aumciv*` parameters) now locates the `time = 0`
+  row by its time instead of assuming rows 1 and 2 are `time = 0` and the next
+  sample.  An IV interval whose only measured concentration is at the dose time
+  (or with no sample after `time = 0`) now returns `NA` with exclusion reason
+  `"AUC cannot be calculated with only one measured concentration"` instead of
+  stopping `pk.nca()` with an internal error, and direct calls with a negative
+  time before `time = 0` now replace the `[0, t1]` segment with `c0` instead of
+  ignoring `c0`.
+
+* `PKNCAconc()`, `PKNCAdose()`, and `assert_unit()` now treat a factor unit
+  column (`concu`, `amountu`, `timeu`, `doseu`) as a column of unit labels
+  rather than falling back to treating the column name as a literal unit
+  value.  The column is kept as a factor in the stored data (preserving factor
+  type and level order when it is also a grouping column) and read as
+  character, while columns of other non-character types (such as numeric) keep
+  the existing fallback to a unit value.
 
 * `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
   `PPSTRESU` columns in `conversions` to character instead of warning with
