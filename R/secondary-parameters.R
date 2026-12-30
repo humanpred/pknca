@@ -1474,7 +1474,7 @@ secondary_lookup_batch <- function(results, index, group_df, keep_df,
   lk_df <- if (is.null(keep_df)) {
     group_df
   } else {
-    secondary_combine_key_values(group_df, keep_df[rep(1L, n), , drop = FALSE])
+    cbind(group_df, keep_df[rep(1L, n), , drop = FALSE])
   }
   vals <- c(
     list(
@@ -2089,7 +2089,7 @@ pk_nca_secondary <- function(results, data_calc,
               if (is.null(tk)) {
                 ref_group
               } else {
-                secondary_combine_key_values(ref_group, tk)
+                cbind(ref_group, tk)
               }
             lookup_cols <- c(result_group_cols, names(tk))
             found <- secondary_lookup(
