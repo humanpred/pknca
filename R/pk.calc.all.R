@@ -512,15 +512,16 @@ pk_nca_result_to_df <- function(group_info, result) {
 #' @keywords Internal
 filter_interval <- function(data, start, end, include_na=FALSE, include_end=TRUE) {
   mask_na <- include_na & is.na(data$time)
-  mask_keep_start <- start <= data$time
+  # time_same() keeps boundary points aligned across floating-point sums
+  mask_keep_start <- data$time >= start | time_same(data$time, start)
   mask_keep_end <-
     if (include_end) {
-      data$time <= end
+      data$time <= end | time_same(data$time, end)
     } else {
-      data$time < end
+      data$time < end & !time_same(data$time, end)
     }
   mask_time <- mask_keep_start & mask_keep_end
-  data[mask_na | mask_time, ]
+  data[mask_na | mask_time, , drop = FALSE]
 }
 
 # Select all doses of a group that start before `end` (excluding NA times and a
@@ -538,7 +539,7 @@ hl_doses_before_end <- function(time.dose, duration.dose, start, end) {
       class = "pknca_error_hl_dose_duration_length"
     )
   }
-  mask <- (time.dose < end) %in% TRUE
+  mask <- (time.dose < end & !time_same(time.dose, end)) %in% TRUE
   if (!any(mask)) {
     return(list(time.dose = NA_real_, duration.dose = NA_real_))
   }

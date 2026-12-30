@@ -627,18 +627,22 @@ pknca_concept(pk.calc.half.life) <- "half_life"
 filter_hl_candidates <- function(data, tmax, allow.tmax.in.half.life, min.hl.start.time) {
   time_num <- as.numeric(data$time)
   tmax_num <- as.numeric(tmax)
-  # A missing Tmax leaves no point after it (`%in% TRUE`), so too few points
+  # A missing Tmax leaves no point after it (`%in% TRUE`), so too few points.
+  # time_same() keeps boundary matches intact after shifting by interval start.
   keep <-
     if (allow.tmax.in.half.life) {
-      (time_num >= tmax_num) %in% TRUE
+      (time_num >= tmax_num | time_same(time_num, tmax_num)) %in% TRUE
     } else {
-      (time_num > tmax_num) %in% TRUE
+      (time_num > tmax_num & !time_same(time_num, tmax_num)) %in% TRUE
     }
   # Every candidate span ends at the last point, so a span that may not start
   # before min.hl.start.time cannot include any point before it (0 does not
   # restrict the span, even for negative times).
   if (min.hl.start.time > 0) {
-    keep <- keep & ((time_num >= min.hl.start.time) %in% TRUE)
+    keep <-
+      keep &
+      ((time_num >= min.hl.start.time |
+          time_same(time_num, min.hl.start.time)) %in% TRUE)
   }
   out <- data[keep, , drop = FALSE]
   out[order(as.numeric(out$time)), , drop = FALSE]
@@ -797,7 +801,10 @@ filter_hl_after_dose <- function(data, time.dose, duration.dose,
     return(data)
   }
   last_end_dose <- max(end_dose, na.rm = TRUE)
-  before_end <- as.numeric(data$time) <= last_end_dose
+  time_num <- as.numeric(data$time)
+  # time_same() matches shifted infusion ends such as (0.1 + 0.2) - 0.1 to 0.2
+  before_end <-
+    (time_num <= last_end_dose | time_same(time_num, last_end_dose)) %in% TRUE
   if (manually.selected.points && any(before_end)) {
     bad_times <- data$time[before_end]
     rlang::abort(
@@ -1297,7 +1304,12 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list(),
     if (is.na(tlast)) {
       nrow(data)
     } else {
-      sum(as.numeric(data$time) <= as.numeric(tlast), na.rm = TRUE)
+      time_num <- as.numeric(data$time)
+      tlast_num <- as.numeric(tlast)
+      sum(
+        time_num <= tlast_num | time_same(time_num, tlast_num),
+        na.rm = TRUE
+      )
     }
   adj.tobit.residual <-
     if (n_before_tlast > 2) {

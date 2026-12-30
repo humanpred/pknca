@@ -6175,3 +6175,63 @@ test_that("pk.nca cav warning resets after a failed run", {
     "2 intervals have no finite end; average concentration is 0"
   )
 })
+
+test_that("filter_interval and hl_doses_before_end compare boundaries with time_same", {
+  # Floating-point sum mismatch at interval end: start + (dur + 8) vs (start + dur) + 8
+  d_conc <- data.frame(
+    time = 0.3 + (1 / 3 + c(0, 1, 2, 4, 8)),
+    conc = c(100, 80, 60, 40, 20)
+  )
+  kept <- PKNCA:::filter_interval(d_conc, start = 0.3, end = 0.3 + 1 / 3 + 8)
+  expect_equal(nrow(kept), 5L)
+
+  # Boundary match at start with floating-point rounding
+  d_start <- data.frame(time = c(0.3, 1, 2), conc = c(10, 5, 2))
+  kept_start <- PKNCA:::filter_interval(d_start, start = 0.1 + 0.2, end = 2)
+  expect_equal(kept_start$time, c(0.3, 1, 2))
+
+  # include_end = FALSE excludes a dose at end within floating-point rounding
+  d_dose <- data.frame(time = c(0, 0.3), dose = c(100, 100))
+  kept_dose <- PKNCA:::filter_interval(
+    d_dose,
+    start = 0,
+    end = 0.1 + 0.2,
+    include_end = FALSE
+  )
+  expect_equal(kept_dose$time, 0)
+
+  # hl_doses_before_end excludes a dose at end within floating-point rounding
+  hl_d <- PKNCA:::hl_doses_before_end(
+    time.dose = c(0, 0.3),
+    duration.dose = c(0, 0.5),
+    start = 0,
+    end = 0.1 + 0.2
+  )
+  expect_equal(hl_d$time.dose, 0)
+  expect_equal(hl_d$duration.dose, 0)
+
+  # Degenerate inputs: empty, NA, single point, infinite end
+  empty_df <- data.frame(time = numeric(0), conc = numeric(0))
+  expect_equal(nrow(PKNCA:::filter_interval(empty_df, start = 0, end = 1)), 0L)
+  na_df <- data.frame(time = c(NA_real_, 0.5), conc = c(1, 2))
+  expect_equal(
+    nrow(PKNCA:::filter_interval(na_df, start = 0, end = 1, include_na = TRUE)),
+    2L
+  )
+  expect_equal(
+    PKNCA:::filter_interval(data.frame(time = 0.5), start = 0, end = Inf, include_end = FALSE)$time,
+    0.5
+  )
+  expect_equal(
+    PKNCA:::hl_doses_before_end(numeric(0), numeric(0), start = 0, end = 1),
+    list(time.dose = NA_real_, duration.dose = NA_real_)
+  )
+  expect_equal(
+    PKNCA:::hl_doses_before_end(NA_real_, 0, start = 0, end = Inf),
+    list(time.dose = NA_real_, duration.dose = NA_real_)
+  )
+  expect_equal(
+    PKNCA:::hl_doses_before_end(0.5, 0.2, start = 0.5, end = Inf),
+    list(time.dose = 0, duration.dose = 0.2)
+  )
+})
