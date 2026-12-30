@@ -448,7 +448,10 @@ print_dose_route_duration <- function(object) {
     cat("Duration is not specified.\n")
   } else {
     dur_vals <- dur_col[[1]]
-    non_na <- unique(dur_vals[!is.na(dur_vals)])
+    # Subsetting keeps the difftime class and units on R < 4.5, where unique()
+    # drops them.
+    dur_non_na <- dur_vals[!is.na(dur_vals)]
+    non_na <- dur_non_na[!duplicated(dur_non_na)]
     has_na <- anyNA(dur_vals)
     na_suffix <- if (has_na) " (with NA)" else ""
     if (length(non_na) == 0) {
