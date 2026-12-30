@@ -192,9 +192,7 @@ the RSABE criterion, \code{limit_upper} is \code{Inf} for a one-sided lower limi
 \code{criterion}, and \code{pass} columns are omitted.
 A \code{caption} attribute documents the model, the decision rule for each
 endpoint, and its source guidance, or states that no regulatory decision
-was applied.  An \code{n_excluded} attribute holds the integer count of
-incomplete crossover subjects excluded before fitting for each row (\code{0L}
-when none were excluded).
+was applied.
 }
 \description{
 \code{be_assess()} performs a complete bioequivalence (BE) assessment of one or
@@ -303,23 +301,18 @@ model type (\code{"lmer"}, \code{"anova"}, \code{"nlme"}, \code{"isc"}), followi
 (2024, section 2.2.3.2) and the EMA bioequivalence guideline (section
 4.1.8).  This applies to every regulator for a non-replicate crossover and
 to \code{"ABE"}, \code{"EMA"}, \code{"GCC"}, \code{"HC"}, and \code{"descriptive"} for replicate
-designs; a subject who has usable data for both treatments and is missing
-only a replicate period stays.  Under \code{comparison = "all_arms"}, a
-crossover subject is kept when it has usable data for the reference and at
-least one test formulation.  For \code{"FDA"}, \code{"NTID"}, and \code{"HVNTID"} on a
-replicate design, the FDA guidance data rules are kept unchanged
-(intra-subject contrasts use subjects with every administration their
-sequence calls for, FDA within-formulation variances use subjects with
-replicate administrations of each formulation, and the unscaled FDA mixed
-model uses all usable observations).  Parallel designs are unchanged.
-When any incomplete crossover subjects are excluded, one classed message of
-class \code{pknca_message_be_incomplete_subjects} per call names the excluded
-subjects and their endpoints (and comparison pair when multi-arm pairwise);
-if excluding those subjects removes any level of the period or sequence
-factor, the message also names the lost levels and inherits
-\code{pknca_message_be_design_levels_dropped}.  \code{n} counts the subjects analyzed
-behind the ratio shown, and the \code{n_excluded} attribute holds the per-row
-count of excluded subjects (\code{0L} when none were excluded).
+designs; a subject missing only a replicate period stays.  Under
+\code{comparison = "all_arms"}, a crossover subject is kept when it has usable
+data for the reference and at least one test formulation.  For \code{"FDA"},
+\code{"NTID"}, and \code{"HVNTID"} on a replicate design, the FDA guidance data rules
+stay unchanged.  Parallel designs are unchanged; when sequence or period
+columns show a crossover yet no subject has both treatments, every subject
+is incomplete and \code{be_assess()} stops with \code{pknca_error_be_too_few_subjects}
+(inheriting \code{pknca_error_be_not_estimable}).  When incomplete crossover
+subjects are excluded, one \code{pknca_message_be_incomplete_subjects} message
+per call names them and their endpoints (and comparison pair when multi-arm
+pairwise), also inheriting \code{pknca_message_be_design_levels_dropped} if
+period or sequence levels are lost; \code{n} counts the subjects analyzed.
 
 In multi-arm studies (more than two treatment arms), \code{comparison = "pairwise"} (the default) analyzes each test-versus-reference comparison on
 the data of those two arms only, excluding other treatment arms, as
