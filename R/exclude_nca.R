@@ -55,8 +55,12 @@
 #'   to `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, for actual
 #'   and nominal times alike (`range_tolerance = 0` applies no widening), so
 #'   small sampling deviations are kept for a shared Tmax after the interval
-#'   start.  A range whose lower end is `0` keeps `0`, and a shared Tmax at
-#'   the interval start has the range `0` to `0`, which no tolerance widens.
+#'   start.  When a range is `0` to `0` (at the interval start) and
+#'   `range_tolerance > 0`, a subject for whom a sample at the interval start
+#'   counts is still kept if its earliest sample after `0` comes before the
+#'   group's next sampling time after `0` (the earliest post-start sample of
+#'   the other subjects sampled at `0`, on the same time basis); a subject
+#'   first sampled at or after that time is judged against `0` to `0`.
 #'   The exclusion reasons, warnings, and messages show the widened range.  A
 #'   sample at the interval start counts only when the subject's dose at or
 #'   before the interval start is an intravascular bolus (route intravascular
@@ -706,7 +710,10 @@ pknca_register_exclude_rule(
       range_tolerance = paste(
         "The relative tolerance (at least 0 and less than 1, default 0.1)",
         "that widens each Tmax range by lowering its start by this fraction",
-        "and raising its end by this fraction; 0 applies no widening"
+        "and raising its end by this fraction; when a range is 0 to 0 after",
+        "an intravascular bolus, a positive value keeps a subject first",
+        "sampled before the group's next sampling time after 0, and 0",
+        "switches both off"
       )
     )
 )
@@ -986,6 +993,19 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
     sprintf("%s time %g to %g%s after the interval start", cache$time_type, inner_range[1], inner_range[2], unit_text)
   outer_text <-
     sprintf("%s time %g to %g%s after the interval start", cache$time_type, outer_range[1], outer_range[2], unit_text)
+  next_time_after_start <-
+    if (
+      settings$range_tolerance > 0 &&
+        (all(abs(outer_range) <= tolerance) ||
+          all(abs(inner_range) <= tolerance))
+    ) {
+      exclude_nca_tmax_next_time_after_start(
+        subjects = subjects,
+        tolerance = tolerance
+      )
+    } else {
+      NA_real_
+    }
   status_rows <- list()
   if (cache$use_nominal) {
     status <-
@@ -1024,7 +1044,22 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
       ret[[current_key]] <- verdict
       next
     }
-    if (!any(exclude_nca_tmax_in_range(position, tmax_range = outer_range, start_counts = start_counts, tolerance = tolerance))) {
+    in_outer <-
+      any(exclude_nca_tmax_in_range(
+        position,
+        tmax_range = outer_range,
+        start_counts = start_counts,
+        tolerance = tolerance
+      )) ||
+      exclude_nca_tmax_zero_range_covered(
+        position = position,
+        tmax_range = outer_range,
+        start_counts = start_counts,
+        next_time = next_time_after_start,
+        range_tolerance = settings$range_tolerance,
+        tolerance = tolerance
+      )
+    if (!in_outer) {
       nearest_text <-
         if (length(position) == 0 && !start_counts) {
           "no sample after the interval start"
@@ -1034,7 +1069,22 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
           sprintf("nearest sample at %g%s", exclude_nca_tmax_coverage_nearest(position, outer_range), unit_text)
         }
       verdict$reason <- sprintf("no sample in the outer Tmax range of the group (%s, %s)", outer_text, nearest_text)
-    } else if (!any(exclude_nca_tmax_in_range(position, tmax_range = inner_range, start_counts = start_counts, tolerance = tolerance))) {
+    } else if (
+      !any(exclude_nca_tmax_in_range(
+        position,
+        tmax_range = inner_range,
+        start_counts = start_counts,
+        tolerance = tolerance
+      )) &&
+        !exclude_nca_tmax_zero_range_covered(
+          position = position,
+          tmax_range = inner_range,
+          start_counts = start_counts,
+          next_time = next_time_after_start,
+          range_tolerance = settings$range_tolerance,
+          tolerance = tolerance
+        )
+    ) {
       nearest_inner <- exclude_nca_tmax_coverage_nearest(position, inner_range)
       verdict$warning <-
         list(
@@ -1214,6 +1264,71 @@ exclude_nca_tmax_in_range <- function(position, tmax_range, start_counts, tolera
   position >= tmax_range[1] - tolerance &
     position <= tmax_range[2] + tolerance &
     (start_counts | position > tolerance)
+}
+
+#' The earliest post-start sample time among subjects sampled at interval start
+#'
+#' For a 0-to-0 Tmax range, subjects without a sample at the interval start are
+#' compared against the earliest post-start sample time of the subjects that
+#' were sampled at the interval start.
+#'
+#' @param subjects The list of per-subject sample records from
+#'   `exclude_nca_tmax_coverage_subject_samples()`
+#' @param tolerance The tolerance for comparing times
+#' @returns The smallest time greater than `tolerance` among subjects with a
+#'   sample at the interval start, or `NA_real_` when there is none
+#' @keywords Internal
+#' @noRd
+exclude_nca_tmax_next_time_after_start <- function(subjects, tolerance) {
+  next_time <- Inf
+  for (subj in subjects) {
+    pos <- subj$position
+    if (!any(abs(pos) <= tolerance)) {
+      next
+    }
+    after <- pos[pos > tolerance]
+    if (length(after) > 0) {
+      next_time <- min(next_time, after)
+    }
+  }
+  if (is.finite(next_time)) next_time else NA_real_
+}
+
+#' Does an early post-start sample cover a 0-to-0 Tmax range?
+#'
+#' When the group's Tmax range is at the interval start (`0` to `0`),
+#' `range_tolerance > 0`, and a sample at the interval start counts for the
+#' subject (an intravascular bolus), a subject whose earliest sample after the
+#' interval start comes before `next_time` is kept.
+#'
+#' @param position The subject's sample times relative to the interval start
+#' @param tmax_range The lower and upper bounds of the Tmax range
+#' @param start_counts Does a sample at the interval start count?
+#' @param next_time The earliest post-start sample time among subjects sampled
+#'   at the interval start (`NA_real_` when there is none)
+#' @param range_tolerance The `range_tolerance` setting
+#' @param tolerance The tolerance for comparing times
+#' @returns `TRUE` or `FALSE`
+#' @keywords Internal
+#' @noRd
+exclude_nca_tmax_zero_range_covered <- function(
+  position,
+  tmax_range,
+  start_counts,
+  next_time,
+  range_tolerance,
+  tolerance
+) {
+  if (
+    !start_counts ||
+      range_tolerance <= 0 ||
+      !all(abs(tmax_range) <= tolerance) ||
+      is.na(next_time)
+  ) {
+    return(FALSE)
+  }
+  after_start <- position[position > tolerance]
+  length(after_start) > 0 && min(after_start) < next_time - tolerance
 }
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_by_param", describe_in = NULL)

@@ -6027,16 +6027,16 @@ test_that("pk.nca emits pknca_warning_cav_infinite_interval once per run", {
 })
 
 test_that("pk.nca cav warning is once for frac_unbound and preserves other warnings", {
-  # frac_unbound runs total and unbound passes: still one warning covering
-  # all affected intervals across both passes.
+  # frac_unbound runs total and unbound passes: still one warning counting
+  # distinct group-and-interval rows without frac_unbound (3, not 6).
   times <- c(0, 1, 2, 4, 8)
   d_fu <- data.frame(
-    subject = rep(1:2, each = length(times)),
-    time = rep(times, 2L),
-    conc = rep(c(10, 8, 5, 2, 1), 2L),
+    subject = rep(1:3, each = length(times)),
+    time = rep(times, 3L),
+    conc = rep(c(10, 8, 5, 2, 1), 3L),
     fu = 0.5
   )
-  d_dose <- data.frame(subject = 1:2, time = 0, dose = 100)
+  d_dose <- data.frame(subject = 1:3, time = 0, dose = 100)
   o_data_fu <- suppressWarnings(
     PKNCAdata(
       PKNCAconc(d_fu, conc ~ time | subject, frac_unbound = "fu"),
@@ -6056,13 +6056,13 @@ test_that("pk.nca cav warning is once for frac_unbound and preserves other warni
   expect_length(cav_warns_fu, 1L)
   expect_equal(
     conditionMessage(cav_warns_fu[[1L]]),
-    "4 intervals have no finite end; average concentration is 0"
+    "3 intervals have no finite end; average concentration is 0"
   )
   df_fu <- as.data.frame(run_fu$value)
   cav_fu <- df_fu[df_fu$PPTESTCD %in% c("cav.last", "cav.all"), , drop = FALSE]
-  expect_equal(nrow(cav_fu), 8L)
-  expect_equal(cav_fu$PPORRES, rep(0, 8L))
-  expect_equal(cav_fu$exclude, rep("The interval has no finite end", 8L))
+  expect_equal(nrow(cav_fu), 12L)
+  expect_equal(cav_fu$PPORRES, rep(0, 12L))
+  expect_equal(cav_fu$exclude, rep("The interval has no finite end", 12L))
 
   # Other warnings raised in the same run (group-prefixed dose-regimen warnings
   # and calculation warnings on cav's dependency) still appear unchanged.
@@ -6151,10 +6151,19 @@ test_that("pk.nca cav warning resets after a failed run", {
   failed_run <- capture_warning_cnds_and_error(pk.nca(o_data_fail))
   expect_s3_class(failed_run$error, "pknca_error_include_exclude_halflife")
   cav_warns_fail <- Filter(is_cav_inf_warning, failed_run$warnings)
-  expect_length(cav_warns_fail, 1L)
-  expect_equal(
-    conditionMessage(cav_warns_fail[[1L]]),
-    "1 interval has no finite end; average concentration is 0"
+  expect_length(cav_warns_fail, 0L)
+
+  # Under options(warn = 2), the muffled cav warning does not mask the real
+  # error.
+  withr::with_options(
+    list(warn = 2L),
+    expect_error(
+      suppressWarnings(
+        pk.nca(o_data_fail),
+        classes = "pknca_warning_interval_inconsistent_parameters"
+      ),
+      class = "pknca_error_include_exclude_halflife"
+    )
   )
 
   # A subsequent pk.nca() call still emits its own warning once.
@@ -6174,4 +6183,90 @@ test_that("pk.nca cav warning resets after a failed run", {
     conditionMessage(cav_warns_ok[[1L]]),
     "2 intervals have no finite end; average concentration is 0"
   )
+})
+
+test_that("pk.nca cav warning ignores ctrough on infinite intervals and handles edge cases", {
+  times <- c(0, 1, 2, 4, 8)
+  d_conc <- data.frame(
+    subject = rep(1:2, each = length(times)),
+    time = rep(times, 2L),
+    conc = rep(c(10, 8, 5, 2, 1), 2L)
+  )
+  d_dose <- data.frame(subject = 1:2, time = 0, dose = 100)
+
+  # ctrough shares "The interval has no finite end" as an exclude reason, but
+  # must not trigger or inflate the Cav infinite-interval warning.
+  o_data_ctrough <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject),
+      PKNCAdose(d_dose, dose ~ time | subject),
+      intervals = data.frame(start = 0, end = Inf, ctrough = TRUE),
+      options = list(progress = FALSE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  run_ctrough <- capture_warning_cnds(pk.nca(o_data_ctrough))
+  expect_length(Filter(is_cav_inf_warning, run_ctrough$warnings), 0L)
+
+  # Subject 1 requests ctrough only, subject 2 requests cav.last: count is 1.
+  iv_mixed <- data.frame(
+    subject = 1:2,
+    start = 0,
+    end = Inf,
+    ctrough = c(TRUE, FALSE),
+    cav.last = c(FALSE, TRUE)
+  )
+  o_data_mixed <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject),
+      PKNCAdose(d_dose, dose ~ time | subject),
+      intervals = iv_mixed,
+      options = list(progress = FALSE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  run_mixed <- capture_warning_cnds(pk.nca(o_data_mixed))
+  cav_warns_mixed <- Filter(is_cav_inf_warning, run_mixed$warnings)
+  expect_length(cav_warns_mixed, 1L)
+  expect_equal(
+    conditionMessage(cav_warns_mixed[[1L]]),
+    "1 interval has no finite end; average concentration is 0"
+  )
+
+  # Ungrouped data (no group columns) counts the distinct interval row.
+  d_one <- d_conc[d_conc$subject == 1L, c("time", "conc"), drop = FALSE]
+  o_data_one <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_one, conc ~ time),
+      intervals = data.frame(start = 0, end = Inf, cav.last = TRUE),
+      options = list(progress = FALSE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  run_one <- capture_warning_cnds(pk.nca(o_data_one))
+  cav_warns_one <- Filter(is_cav_inf_warning, run_one$warnings)
+  expect_length(cav_warns_one, 1L)
+  expect_equal(
+    conditionMessage(cav_warns_one[[1L]]),
+    "1 interval has no finite end; average concentration is 0"
+  )
+
+  # Helper degenerate inputs
+  expect_identical(
+    exclude_has_reason(character(0), cav_infinite_interval_reason),
+    logical(0)
+  )
+  expect_identical(
+    exclude_has_reason(
+      c(
+        NA_character_,
+        "The interval has no finite end",
+        "Other; The interval has no finite end; Third",
+        "The interval has no finite end (extra)"
+      ),
+      cav_infinite_interval_reason
+    ),
+    c(FALSE, TRUE, TRUE, FALSE)
+  )
+  expect_no_warning(pk_nca_warn_cav_infinite(data.frame()))
 })
