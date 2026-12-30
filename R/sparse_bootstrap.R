@@ -395,12 +395,12 @@ be_dataset.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refe
       class = "pknca_error_be_bootstrap_groups"
     )
   }
+  data <- .be_filter_endpoints(data, endpoints)
   has_value <- .be_positive_mask(data, value_unit_cols$value, endpoints)
   data <- data[has_value, , drop = FALSE]
-  analyzed <- data[data$PPTESTCD %in% endpoints, , drop = FALSE]
-  .be_check_usable_treatments(analyzed, reference_col, reference_value)
+  rownames(data) <- NULL
+  .be_check_usable_treatments(data, reference_col, reference_value)
   present <- .be_check_endpoints(data, endpoints)
-  data <- data[data$PPTESTCD %in% present, , drop = FALSE]
   intervals <- unique(data[, c("PPTESTCD", "start", "end")])
   if (anyDuplicated(intervals$PPTESTCD) > 0) {
     rlang::abort(
