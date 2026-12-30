@@ -4,11 +4,55 @@ aucintegrate_linear <- function(conc.1, conc.2, time.1, time.2) {
   (time.2-time.1) * (conc.2+conc.1)/2
 }
 
-aucintegrate_log <- function(conc.1, conc.2, time.1, time.2) {
-  # conc.1 > 0, conc.2 > 0, and conc.1 != conc.2 are guaranteed by
-  # choose_interval_method(), which assigns "log" only when both endpoints are
-  # strictly positive and distinct.
-  (time.2-time.1) * (conc.2-conc.1)/log(conc.2/conc.1)
+# log(conc.2 / conc.1) from the difference of the concentrations.  When the
+# concentrations are nearly equal, the rounding error in the ratio near 1 is
+# large relative to its difference from 1, so log(conc.2 / conc.1) loses the
+# difference; log1p() of the relative difference avoids that (#942).  Dividing
+# the difference by the lower concentration also keeps a steep decline
+# accurate, and the separate logarithms cover the case where that quotient
+# overflows.
+log_conc_ratio <- function(conc.1, conc.2) {
+  delta <- conc.2 - conc.1
+  z <- sign(delta) * log1p(abs(delta) / pmin(conc.1, conc.2))
+  overflow <- is.infinite(z)
+  if (any(overflow)) {
+    # Apply the mask after recycling a scalar concentration.
+    z[overflow] <- (log(conc.2) - log(conc.1))[overflow]
+  }
+  z
+}
+
+aucintegrate_log <- function(conc.1, conc.2, time.1, time.2, moment = FALSE) {
+  # conc.1 > 0 and conc.2 > 0 are guaranteed by choose_interval_method().  They
+  # can be equal for a piece of a log segment from
+  # choose_interval_method_profile().
+  dt <- time.2 - time.1
+  delta <- conc.2 - conc.1
+  z <- log_conc_ratio(conc.1, conc.2)
+  mean_conc <- ifelse(delta == 0, as.double(conc.1), delta / z)
+  area <- dt * mean_conc
+  if (!moment) {
+    return(area)
+  }
+  # The AUMC is the area times the concentration-weighted mean time.  Its
+  # closed form subtracts nearly equal numbers as z approaches zero; expand
+  # exp(z) / (exp(z) - 1) - 1 / z near zero (next term -z^7 / 1209600).
+  # ifelse() takes its length from the test, even for multiple time steps.
+  if (length(z) != length(area)) {
+    z <- rep_len(z, length(area))
+  }
+  mean_time <- ifelse(
+    abs(z) < 0.04,
+    time.1 + dt / 2 + dt * z * (1 / 12 - z^2 / 720 + z^4 / 30240),
+    time.1 + dt * (conc.2 / delta - 1 / z)
+  )
+  ret <- area * mean_time
+  # AUC can overflow even when the first moment is representable.
+  overflow <- is.infinite(area)
+  if (any(overflow)) {
+    ret[overflow] <- (mean_conc * (dt * mean_time))[overflow]
+  }
+  ret
 }
 
 aucintegrate_inf <- function(clast, tlast, lambda.z) {
@@ -59,11 +103,7 @@ aumcintegrate_linear <- function(conc.1, conc.2, time.1, time.2) {
 }
 
 aumcintegrate_log <- function(conc.1, conc.2, time.1, time.2) {
-  # conc.1 > 0, conc.2 > 0, and conc.1 != conc.2 are guaranteed by
-  # choose_interval_method(), which assigns "log" only when both endpoints are
-  # strictly positive and distinct.
-  ((time.2-time.1) * (conc.2*time.2-conc.1*time.1) / log(conc.2/conc.1)-
-     (time.2-time.1)^2 * (conc.2-conc.1) / (log(conc.2/conc.1)^2))
+  aucintegrate_log(conc.1, conc.2, time.1, time.2, moment = TRUE)
 }
 
 aumcintegrate_inf <- function(conc.last, time.last, lambda.z) {
