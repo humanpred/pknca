@@ -66,6 +66,36 @@ test_that("PKNCAdose", {
     regexp = "'treatment \\* ID'",
     class = "pknca_error_formula_structure"
   )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | treatment + ID + ID),
+    regexp = "'ID'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | time),
+    regexp = "'time'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = ~ time | time),
+    regexp = "'time'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | dose),
+    regexp = "'dose'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ . | dose),
+    regexp = "'dose'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ dose | ID),
+    regexp = "'dose'",
+    class = "pknca_error_formula_structure"
+  )
 
   # Backticked column names work in PKNCAdose formulas
   d_dose_bt <- data.frame(
@@ -78,6 +108,32 @@ test_that("PKNCAdose", {
   expect_equal(o_dose_bt$columns$dose, "my dose")
   expect_equal(o_dose_bt$columns$time, "my time")
   expect_equal(o_dose_bt$columns$groups$group_vars, "my group")
+  expect_error(
+    PKNCAdose(
+      d_dose_bt,
+      formula = `my dose` ~ `my time` | `my group` + `my group`
+    ),
+    regexp = "'my group'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(
+      d_dose_bt,
+      formula = `my dose` ~ `my dose` | `my group`
+    ),
+    regexp = "'my dose'",
+    class = "pknca_error_formula_structure"
+  )
+
+  # '.' is not a column name and may occur on both sides of '~'
+  o_dot_dot <- PKNCAdose(d_dose_bt, formula = . ~ .)
+  expect_equal(o_dot_dot$columns$dose, character())
+  expect_equal(o_dot_dot$columns$time, character())
+  expect_equal(o_dot_dot$columns$groups$group_vars, character())
+  o_dot_dot_grp <- PKNCAdose(tmp.dose, formula = . ~ . | treatment + ID)
+  expect_equal(o_dot_dot_grp$columns$dose, character())
+  expect_equal(o_dot_dot_grp$columns$time, character())
+  expect_equal(o_dot_dot_grp$columns$groups$group_vars, c("treatment", "ID"))
 
   # Accept "." on either side of the ~
   expect_equal(

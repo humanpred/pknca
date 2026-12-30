@@ -179,10 +179,13 @@ most one \code{/} separating the last group on its left (the default
 }
 
 Column names containing spaces or special characters may be wrapped in
-backticks (for example, \code{`my group`}).  Parentheses, function calls
-(such as \code{log(conc)} or \code{I(time/24)}), numbers, additional \code{/} or \code{|}
-operators, other operators (\code{*}, \code{:}, \code{-}, \code{^}), and multiple names on
-either side of \code{~} before \code{|} are not supported and signal
+backticks (for example, \code{`my group`}).  Each column name may appear at
+most once across the formula (including across \code{/} and across \code{dep},
+\code{indep}, and \code{groups}); \code{.} is not a column name and may occur twice
+(\code{. ~ .}).  Repeating a column name, parentheses, function calls (such as
+\code{log(conc)} or \code{I(time/24)}), numbers, additional \code{/} or \code{|} operators,
+other operators (\code{*}, \code{:}, \code{-}, \code{^}), and multiple names on either side of
+\code{~} before \code{|} are not supported and signal
 \code{pknca_error_formula_structure}.
 }
 

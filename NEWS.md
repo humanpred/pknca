@@ -12,13 +12,15 @@ the dosing including dose amount and route.
   formulas to match the supported structure (`dep ~ indep` or
   `dep ~ indep | groups`, with one column name, `.`, or nothing on the left of
   `~`, one column name or `.` before `|`, and column names joined with `+` and
-  at most one `/` after `|`; names in backticks are supported).  Formulas with
-  parentheses, function calls (such as `log(conc) ~ time` or
-  `conc ~ I(time/24)`), numbers, unsupported operators (`*`, `:`, `-`, `^`),
-  more than one `/` or `|`, or more than one name where one is expected (which
-  previously collected variable names with `all.vars()`, silently ignoring
-  transformations or picking the wrong `subject`) now abort with
-  `pknca_error_formula_structure`.
+  at most one `/` after `|`; names in backticks are supported, and each column
+  name may appear at most once, while `.` is not a name and may occur twice as
+  `. ~ .`).  Formulas with a repeated column name (within groups, across `/`,
+  or across `dep`, `indep`, and `groups`), parentheses, function calls (such as
+  `log(conc) ~ time` or `conc ~ I(time/24)`), numbers, unsupported operators
+  (`*`, `:`, `-`, `^`), more than one `/` or `|`, or more than one name where
+  one is expected (which previously collected variable names with `all.vars()`,
+  silently ignoring transformations, dropping duplicates, or picking the wrong
+  `subject`) now abort with `pknca_error_formula_structure`.
 
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,
