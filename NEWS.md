@@ -12,22 +12,20 @@ the dosing including dose amount and route.
   work from and return time since each subject's first dose (the earliest of
   that subject's `time.dosing` when `subject.dosing` is given, or the earliest
   `time.dosing` otherwise), aligning subjects before pooling troughs.  Every
-  returned estimate, confidence interval, `"estimates"` attribute value
-  (including the last-trough comparison behind `"not_reached"`), warning, and
-  message is on that scale.  Stepwise-linear results therefore change when the
-  first dose is not at time 0 (for example, 132 becomes 108 when dosing starts
-  at 24 h), monoexponential estimates when dosing does not start at time 0 are
-  no longer biased by the clock-time offset, and staggered cohorts starting at
-  different clock times align to the same result as synchronized cohorts.  In
-  `pk.tss.stepwise.linear()`, when multiple subjects have slightly different
-  times since first dose, nearby dose times across subjects are grouped into
-  candidate start doses (separated by gaps exceeding half the typical dosing
-  interval, with at most one dose time per subject per group) so each step
-  drops an entire dose group rather than one subject's trough, `min.points`
-  counts groups, the regression still uses actual times since first dose, and
-  the estimate, verbose messages, and failed-fit messages report the group's
-  median time across subjects.  Results when every subject shares the same dose
-  times starting at time 0 (or without `subject`) are unchanged.
+  returned estimate, confidence interval, `"estimates"` attribute value,
+  warning, and message is on that scale, and subtracting the first dose aborts
+  with `pknca_error_tss_time_overflow` if the time span overflows to a
+  non-finite value.  Stepwise-linear results therefore change when the first
+  dose is not at time 0 (for example, 132 becomes 108 when dosing starts at
+  24 h), monoexponential estimates are no longer biased by a non-zero start
+  time, and staggered cohorts align to synchronized cohorts.  In
+  `pk.tss.stepwise.linear()`, when subjects' dose times differ slightly, doses
+  closer together than half the usual dosing interval are treated as the same
+  dose (never two from one subject): each step drops one such dose from all
+  subjects, `min.points` counts doses, the model uses actual times, and the
+  reported time is the median across subjects.  Results when every subject
+  shares the same dose times starting at time 0 (or without `subject`) are
+  unchanged.
 
 * `PKNCAconc()`, `PKNCAdose()`, and `parse_formula_to_cols()` now require
   formulas to match the supported structure (`dep ~ indep` or
@@ -1468,16 +1466,22 @@ analysis that relied on the generated intervals:
     Tmax values, each range `[a, b]` (inner and outer, after limiting at the
     interval start) is widened by `range_tolerance` (default `0.1`, 10%) to
     `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, so small sampling
-    deviations are kept for a shared Tmax after the interval start (a range
-    whose lower end is `0` keeps `0`, and a shared Tmax at the interval start
-    has the range `0` to `0`, which no tolerance widens; `range_tolerance = 0`
-    applies no widening).  A subject with no sample within the outer fences
+    deviations are kept for a shared Tmax after the interval start.  When a
+    range is `0` to `0` (after an intravascular bolus or without dosing data)
+    and `range_tolerance > 0`, a subject whose first sample comes before the
+    group's next sampling time after `0` (from the other subjects sampled at
+    `0`, on the rule's time basis) is also kept, while one first sampled at or
+    after that time is judged against `0` to `0`; `range_tolerance = 0`
+    switches both off.  A subject with no sample within the outer fences
     (`k_exclude = 3` interquartile ranges) has every result of its interval
     excluded; one with no sample within the inner fences (`k_warn = 1.5`)
     gets the classed `pknca_warning_tmax_coverage_outlier` warning; and one
     missing some of the group's nominal times within the inner fences gets the
-    classed `pknca_message_tmax_coverage_partial` message.  A predose sample
-    counts only after an intravascular bolus.  Groups with fewer than
+    classed `pknca_message_tmax_coverage_partial` message.  A sample at the
+    interval start counts after an intravascular bolus or when there are no
+    dosing data, and is taken as predose after an extravascular dose or an
+    intravascular infusion (noted in the reason for a `0` to `0` range).
+    Groups with fewer than
     `min_subjects` (default 4) subjects, sparse data, and groups whose nominal
     times disagree with the interval (as when the nominal times restart at each
     dose) are not checked, with a classed message or warning.
@@ -2397,8 +2401,13 @@ analysis that relied on the generated intervals:
   grouping column, sparse PK results, and concentration datasets with groups
   that have no interval rows.
   Normalized parameters added to a `PKNCAresults` object are kept by
-  `as.data.frame(..., filter_requested = TRUE)` and summarized by `summary()`
-  using their base parameter's summary instructions.
+  `as.data.frame(..., filter_requested = TRUE)`, summarized by `summary()`
+  using their base parameter's summary instructions, and converted by
+  `pknca_unit_conversion()` using the units and conversion factor of the
+  nearest parameter in the normalization chain that has a row in the units
+  table, divided by the recorded normalization unit(s) of any remaining
+  step(s) (with no unit, and `pknca_error_units_partial_missing` unless
+  missing units are allowed, when a remaining step had no `unit` column).
 
 * `update()` on a `PKNCAresults` object recalculates the results with new
   concentration or dose data, running only the groups whose data changed, for
@@ -2463,6 +2472,40 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* Analyses with units that produce no result rows (in `pk.nca()`, `update()`,
+  `get_halflife_points()`, `get_halflife_fit()`, or `PKNCAresults()`) no longer
+  stop with an internal `dplyr` join error (`Problem with PPTESTCD`) inside
+  `pknca_unit_conversion()`.  Zero-row `PKNCAresults` objects carry the
+  standard result columns (and unit columns when units are given), so
+  `pk.nca()` raises `pknca_error_no_results` after the same warnings with or
+  without units, `update()` and the half-life helpers work with units on
+  empty subsets, and `summary()` and `as.data.frame()` (`"long"`, `"wide"`,
+  and `"cdisc"`) return consistent zero-row tables.
+
+* `summary()` on `PKNCAresults` objects no longer stops with `factor level is
+  duplicated` when distinct groups paste to the same text (for example,
+  `study = "A"` with `arm = "B C"` and `study = "A B"` with `arm = "C"`, or
+  `NA` alongside `"NA"`), and dropping every group column (including `start`
+  and `end`) now returns one summary row instead of an error:  subject counts
+  (`N`) are aligned to the summary groups by joining on the group columns
+  directly, preserving row and column order for non-colliding groups.  Internal
+  group and window keys elsewhere in the package (including CDISC interval
+  numbering, secondary-parameter override and reference-tie matching, unit
+  reconciliation caching, and bioequivalence model caching) now escape
+  separator and missing-value markers (and bioequivalence replicate detection
+  checks `(subject, treatment)` pairs directly) so group values containing
+  spaces, `"\r"`, or control bytes cannot collide.
+
+* Reading `timeu` from a `PKNCAconc` object's `$units` list now uses exact
+  indexing (`[["timeu"]]`) instead of `$timeu`, which partially matched
+  `timeu_pref` whenever `timeu` was given as a column alongside `timeu_pref`.
+  CDISC interval durations (`PPSTINT`/`PPENINT` in
+  `as.data.frame(out_format = "cdisc")`, e.g., `"PT2H"` for 120 minutes with
+  `timeu_pref = "hr"` instead of `"PT120H"`), automatic dosing-interval
+  detection, the `pknca_warning_single_dose_aucs_unit` warning under
+  `auto.interval.method = "legacy"`, and `difftime` duration conversions now
+  use the column's original time unit instead of `timeu_pref`.
+
 * `interp.extrap.conc()` now forwards `options` and `conc.origin` to
   `interpolate.conc()` (and `options` to `extrapolate.conc()`), and honors
   `conc.origin` before the first measurement on all-zero profiles.  Previously,
@@ -2485,9 +2528,9 @@ analysis that relied on the generated intervals:
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
   no finite end"` as its `"exclude"` attribute (for a single value).  A missing
   `auc` stays `NA` without warning.  In `pk.nca()`, the warning is given once
-  per run with the number of affected intervals, while `cav.last`, `cav.all`,
-  `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn` each report
-  `0` with that exclusion reason and `deg.fluc` reports `NA` with
+  per run (pointing to the `exclude` column of the results), while `cav.last`,
+  `cav.all`, `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn`
+  each report `0` with that exclusion reason and `deg.fluc` reports `NA` with
   `"The interval has no finite end; Cav is zero"`.
 
 * `getDepVar()`, `getIndepVar()`, and `print()` on `PKNCAconc` and
@@ -2544,15 +2587,16 @@ analysis that relied on the generated intervals:
 
 * `be_assess()`, `be_fit_models()`, `be_table()`, and `be_compare()` now
   signal a warning of class `pknca_warning_be_isc_period_unbalanced` (naming
-  the affected endpoint, comparison, and non-canceling periods) when the FDA
-  intra-subject contrast (ISC) estimate leaves non-zero net weight on any
-  period across the sequences entering the estimate -- for example in a
-  two-sequence `TRR`/`RTR` study or a `TRR`/`RTR`/`RRT` study where no `RRT`
-  subject has complete data -- while keeping the estimate unchanged.  The
-  warning is signaled once per endpoint and comparison wherever the ISC
-  estimate is reported or decides (`"RSABE"` and `"NTID"`), never for
-  decisions using a model with a period term (such as the unscaled `"ABE"`
-  fallback or `"HVNTID"`), and is collapsed across frameworks in
+  the affected endpoint, comparison, non-canceling periods, and whether the
+  ratio for `"RSABE"` or the scaled criterion for `"NTID"` may carry a period
+  effect) when the FDA intra-subject contrast (ISC) estimate leaves non-zero
+  net weight on any period across the sequences entering the estimate -- for
+  example in a two-sequence `TRR`/`RTR` study or a `TRR`/`RTR`/`RRT` study
+  where no `RRT` subject has complete data -- while keeping the estimate
+  unchanged.  The warning is signaled once per endpoint and comparison
+  wherever the ISC estimate is reported or decides (`"RSABE"` and `"NTID"`),
+  never for decisions using a model with a period term (such as the unscaled
+  `"ABE"` fallback or `"HVNTID"`), with identical warnings collapsed in
   `be_compare()`.
 
 * `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
