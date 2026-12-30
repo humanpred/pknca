@@ -299,38 +299,85 @@ No options are set differently than default."
   )
 })
 
+# Capture summary(x) output lines without the non-deterministic formula
+# environment address line emitted by print.formula() inside local test frames.
+capture_pkncadata_summary <- function(x) {
+  out <- utils::capture.output(ret <- withVisible(summary(x)))
+  list(
+    lines = out[!grepl("^<environment: 0x[0-9a-f]+>$", out)],
+    value = ret$value,
+    visible = ret$visible
+  )
+}
+
 test_that("summary.PKNCAdata", {
-  tmp.conc <- generate.conc(nsub=2, ntreat=2, time.points=0:24)
+  tmp.conc <- generate.conc(nsub = 2, ntreat = 2, time.points = 0:24)
   tmp.dose <- generate.dose(tmp.conc)
-  obj.conc <- PKNCAconc(tmp.conc, formula=conc~time|treatment+ID)
-  obj.dose <- PKNCAdose(tmp.dose, formula=dose~time|treatment+ID)
-  obj.data.nodose <- PKNCAdata(obj.conc,
-                               intervals=data.frame(start=0, end=24, aucinf.obs=TRUE))
+  obj.conc <- PKNCAconc(tmp.conc, formula = conc ~ time | treatment + ID)
+  obj.dose <- PKNCAdose(tmp.dose, formula = dose ~ time | treatment + ID)
+  obj.data.nodose <- PKNCAdata(
+    obj.conc,
+    intervals = data.frame(start = 0, end = 24, aucinf.obs = TRUE)
+  )
+  obj.data.dose <- PKNCAdata(obj.conc, obj.dose)
 
-  expect_output(summary(obj.data.nodose),
-                regexp="Formula for concentration:
- conc ~ time | treatment + ID
-With 2 subjects defined in the 'ID' column.
-Nominal time column is not specified.
+  conc_summary_lines <- c(
+    "Formula for concentration:",
+    " conc ~ time | treatment + ID",
+    "Data are dense PK.",
+    "With 2 subjects defined in the 'ID' column.",
+    "Nominal time column is not specified.",
+    "",
+    "Group summary:",
+    " Group Name Count",
+    "  treatment     2",
+    "         ID     4",
+    "",
+    "First 6 rows of concentration data:",
+    " treatment ID time      conc exclude",
+    "     Trt 1  1    0 0.0000000    <NA>",
+    "     Trt 1  1    1 0.7052248    <NA>",
+    "     Trt 1  1    2 0.7144320    <NA>",
+    "     Trt 1  1    3 0.8596094    <NA>",
+    "     Trt 1  1    4 0.9998126    <NA>",
+    "     Trt 1  1    5 0.7651474    <NA>"
+  )
 
-Group summary:
- Group Name Count
-  treatment     2
-         ID     4
+  res_nodose <- capture_pkncadata_summary(obj.data.nodose)
+  expect_false(res_nodose$visible)
+  expect_identical(res_nodose$value, obj.data.nodose)
+  expect_equal(
+    res_nodose$lines,
+    c(
+      conc_summary_lines,
+      "No dosing information.",
+      "",
+      "With 1 rows of interval specifications.",
+      "No options are set differently than default."
+    ),
+    info = "Generic summary.PKNCAdata works without dosing."
+  )
 
-First 6 rows of concentration data:
- treatment ID time      conc exclude
-     Trt 1  1    0 0.0000000    <NA>
-     Trt 1  1    1 0.7052248    <NA>
-     Trt 1  1    2 0.7144320    <NA>
-     Trt 1  1    3 0.8596094    <NA>
-     Trt 1  1    4 0.9998126    <NA>
-     Trt 1  1    5 0.7651474    <NA>
-No dosing information.
-
-With 1 rows of interval specifications.
-No options are set differently than default.",
-                info="Generic summary.PKNCAdata works.")
+  res_dose <- capture_pkncadata_summary(obj.data.dose)
+  expect_false(res_dose$visible)
+  expect_identical(res_dose$value, obj.data.dose)
+  expect_equal(
+    res_dose$lines,
+    c(
+      conc_summary_lines,
+      "Formula for dosing:",
+      " dose ~ time | treatment + ID",
+      "Nominal time column is not specified.",
+      "",
+      "Number unique entries in each group:",
+      " treatment ID",
+      "         2  2",
+      "",
+      "With 4 rows of interval specifications.",
+      "No options are set differently than default."
+    ),
+    info = "Generic summary.PKNCAdata works with dosing."
+  )
 })
 
 test_that("no intervals auto-determined (Fix GitHub issue #84)", {

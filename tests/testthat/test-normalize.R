@@ -106,11 +106,11 @@ test_that("normalize.data.frame errors for ungrouped data with multiple norm row
   )
 })
 
-# Create a basic PKNCAresults object for use in tests (its preferred units
-# need the units package)
+# Create a PKNCAresults object with normalization columns in PKNCAconc data
+# (its preferred units need the units package)
 if (requireNamespace("units", quietly = TRUE) &&
     utils::packageVersion("units") >= "1.1-0") {
-  d_conc <- data.frame(
+  d_conc_cols <- data.frame(
     ID = c(1, 1, 2, 2),
     weight = c(2, 2, 4, 4),
     analyte = c("A", "B", "A", "B"),
@@ -118,13 +118,13 @@ if (requireNamespace("units", quietly = TRUE) &&
     analyte_mw_unit = c("g/mol", "kg/mol", "g/mol", "kg/mol"),
     time = 0:1,
     conc = c(10, 20, 30, 40),
-    weight = c(2, 2, 4, 4), weight_unit = c("kg", "kg", "kg", "kg")
+    weight_unit = c("kg", "kg", "kg", "kg")
   )
-  o_conc <- PKNCAconc(d_conc, conc ~ time | ID / analyte, concu = "ng/mL", concu_pref = "g/mL")
-  d_dose <- data.frame(ID = c(1, 2), dose = c(100, 200), time = 0, doseu = "mg")
-  o_dose <- PKNCAdose(d_dose, dose ~ time | ID)
-  o_data <- PKNCAdata(o_conc, o_dose, intervals = data.frame(cmax = TRUE, start = 0, end = 1))
-  o_nca <- pk.nca(o_data)
+  o_conc_cols <- PKNCAconc(d_conc_cols, conc ~ time | ID / analyte, concu = "ng/mL", concu_pref = "g/mL")
+  d_dose_cols <- data.frame(ID = c(1, 2), dose = c(100, 200), time = 0, doseu = "mg")
+  o_dose_cols <- PKNCAdose(d_dose_cols, dose ~ time | ID)
+  o_data_cols <- PKNCAdata(o_conc_cols, o_dose_cols, intervals = data.frame(cmax = TRUE, start = 0, end = 1))
+  o_nca_cols <- pk.nca(o_data_cols)
 }
 
 
@@ -137,7 +137,7 @@ test_that("normalize_by_col errors when object is not PKNCAresults", {
 
 test_that("normalize_by_col normalizes by a numeric column in PKNCAconc data", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
-  res <- normalize_by_col(o_nca, col = "weight", unit = "kg", parameters = "cmax", suffix = ".wn")
+  res <- normalize_by_col(o_nca_cols, col = "weight", unit = "kg", parameters = "cmax", suffix = ".wn")
   expect_s3_class(res, "PKNCAresults")
   
   cmax_rows <- res$result[res$result$PPTESTCD == "cmax", ]
@@ -158,7 +158,7 @@ test_that("normalize_by_col normalizes by a unit column in PKNCAconc data", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
   # Normalize by the 'analyte_mw' column; each analyte has its own unit
   res <- normalize_by_col(
-    o_nca,
+    o_nca_cols,
     col = "analyte_mw",
     unit = "analyte_mw_unit",
     parameters = "cmax",
@@ -182,7 +182,7 @@ test_that("normalize_by_col normalizes by a unit column in PKNCAconc data", {
 test_that("normalize_by_col errors for missing normalization column in PKNCAconc data", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_error(
-    normalize_by_col(o_nca, col = "not_a_column", unit = "kg", parameters = "cmax", suffix = ".wn"),
+    normalize_by_col(o_nca_cols, col = "not_a_column", unit = "kg", parameters = "cmax", suffix = ".wn"),
     "Column not_a_column not found"
   )
 })
@@ -190,7 +190,7 @@ test_that("normalize_by_col errors for missing normalization column in PKNCAconc
 test_that("normalize_by_col errors for duplicate normalizations per PKNCAconc group", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
   # Duplicate group: all rows have same ID and weight
-  d_conc_dup <- d_conc
+  d_conc_dup <- d_conc_cols
   d_conc_dup$analyte <- "A"
   d_conc_dup$weight <- 1:4
   o_conc_dup <- PKNCAconc(d_conc_dup, conc ~ time | ID / analyte, concu = "ng/mL", concu_pref = "g/mL")
@@ -612,7 +612,7 @@ test_that("normalize.data.frame handles ungrouped tables on grouped data and deg
 
 test_that("normalize_by_col validates normalization values and units", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
-  d_bad <- d_conc
+  d_bad <- d_conc_cols
   d_bad$weight_zero <- c(0, 0, 4, 4)
   d_bad$weight_neg <- c(-2, -2, 4, 4)
   d_bad$weight_na <- c(NA_real_, NA_real_, 4, 4)
@@ -628,7 +628,7 @@ test_that("normalize_by_col validates normalization values and units", {
   o_nca_bad <- pk.nca(
     PKNCAdata(
       o_conc_bad,
-      o_dose,
+      o_dose_cols,
       intervals = data.frame(cmax = TRUE, start = 0, end = 1)
     )
   )

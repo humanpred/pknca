@@ -635,9 +635,15 @@ test_that("start_conc0 imputation works (fix #257)", {
 })
 
 test_that("PKNCA_impute_fun_list", {
-  PKNCA_impute_method_character <- "A"
-  expect_error(PKNCA_impute_fun_list("character"),
-               regexp = "The following imputation functions were not found: PKNCA_impute_method_character"
+  # The lookup searches namespaces and the search path, not local frames, so
+  # place the non-function binding in .GlobalEnv where lookup reaches it.
+  nm <- "PKNCA_impute_method_character"
+  assign(nm, "A", envir = .GlobalEnv)
+  withr::defer(rm(list = nm, envir = .GlobalEnv))
+  expect_error(
+    PKNCA_impute_fun_list("character"),
+    class = "pknca_error_impute_funs_not_found",
+    regexp = "The following imputation functions were not found: PKNCA_impute_method_character"
   )
 })
 

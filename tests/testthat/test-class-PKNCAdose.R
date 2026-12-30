@@ -607,11 +607,10 @@ test_that("Test uniqueness after excluding rows (#298)", {
     data.frame(
       dose = 1,
       time = c(0, 0),
-      id = 1,
       exclude = c("duplicate", NA)
     )
   expect_s3_class(
-    PKNCAdose(repeated_with_exclusion_firstrow, formula=dose~., exclude = "exclude"),
+    PKNCAdose(repeated_with_exclusion_nogroup, formula = dose ~ ., exclude = "exclude"),
     class = "PKNCAdose"
   )
   expect_s3_class(

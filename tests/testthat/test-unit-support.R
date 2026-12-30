@@ -575,7 +575,6 @@ test_that("pknca_unit_conversion", {
 
   # Adding units with some units missing gives an error
   d_u_missing <- data.frame(PPTESTCD = "cmax", PPORRESU = NA_character_)
-  results_u_missing <- data.frame(PPORRES = 1, PPTESTCD = "cmax", PPORRESU = NA_character_)
   expect_error(
     pknca_unit_conversion(results, units = d_u_missing),
     regexp = "Units are provided for some but not all parameters; missing for: cmax\nThis error can be converted to a warning using `PKNCA.options(allow_partial_missing_units = TRUE)`",
@@ -583,13 +582,18 @@ test_that("pknca_unit_conversion", {
   )
 
   # Adding units with some units missing gives an error; that error can be converted to a warning
-  d_u_missing <- data.frame(PPTESTCD = "cmax", PPORRESU = NA_character_)
   results_u_missing <- data.frame(PPORRES = 1, PPTESTCD = "cmax", PPORRESU = NA_character_)
   expect_warning(
-    pknca_unit_conversion(results, units = d_u_missing, allow_partial_missing_units = TRUE),
+    res_u_missing <- pknca_unit_conversion(
+      results,
+      units = d_u_missing,
+      allow_partial_missing_units = TRUE
+    ),
+    class = "pknca_warning_units_partial_missing",
     regexp = "Units are provided for some but not all parameters; missing for: cmax",
     fixed = TRUE
   )
+  expect_equal(res_u_missing, results_u_missing)
 
   # Fully-integrated test
   d_conc <- as.data.frame(Theoph[Theoph$Subject %in% Theoph$Subject[1], ])
