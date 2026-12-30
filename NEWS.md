@@ -1285,8 +1285,17 @@ analysis that relied on the generated intervals:
     AUC) gives a molar `mr.cmax` and a mass `mr.auclast`:  each metabolite
     ratio is in the units the table gives its parameter.
   - A metabolite ratio between a mass and an amount of substance stops with
-    `pknca_error_mr_units_mixed`, naming both analytes and their units, and one
-    whose two analytes a given table does not both describe stops with
+    `pknca_error_mr_units_mixed`, naming both analytes and their units, judged
+    on the standardized units when any conversions are present (treating rows
+    left unconverted when tables with and without conversions are bound
+    together as keeping their original units with a factor of 1) and on the
+    original units otherwise.  An analyte measured in mass units and converted
+    to molar units therefore pairs with an analyte measured in molar units
+    (`PPORRESU` is the composite quotient of the original units, `PPSTRESU` is
+    `"mol/mol"`, and `PPSTRES` is scaled by the conversion factor), whereas
+    converting only one of two mass-measured analytes stops with
+    `pknca_error_mr_units_mixed`.  A metabolite ratio whose two analytes a
+    given table does not both describe stops with
     `pknca_error_units_secondary_missing`, which is also a
     `pknca_error_units_partial_missing`, the error any other result without
     units gives; with `PKNCA.options(allow_partial_missing_units = TRUE)` its
