@@ -42,7 +42,7 @@ Suggests:
     spelling,
     testthat (>= 3.0.0),
     tools,
-    units
+    units (>= 1.1-0)
 Description: Compute standard Non-Compartmental Analysis (NCA) parameters for
     typical pharmacokinetic analyses and summarize them.
 License: AGPL-3
