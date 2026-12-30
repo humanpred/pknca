@@ -456,11 +456,13 @@ pknca_warn_single_dose_aucs_unit <- function(o_conc, options) {
   if (!identical(single_dose_aucs, PKNCA_options_defaults("single.dose.aucs"))) {
     return(invisible(NULL))
   }
+  timeu_val <- o_conc$units[["timeu"]]
+  timeu_col <- o_conc$columns[["timeu"]]
   timeu <-
-    if (!is.null(o_conc$units$timeu)) {
-      as.vector(o_conc$units$timeu)
-    } else if (!is.null(o_conc$columns$timeu)) {
-      unique(as.character(as.data.frame(o_conc)[[o_conc$columns$timeu]]))
+    if (!is.null(timeu_val)) {
+      as.vector(timeu_val)
+    } else if (!is.null(timeu_col)) {
+      unique(as.character(as.data.frame(o_conc)[[timeu_col]]))
     }
   timeu <- timeu[!is.na(timeu)]
   if (length(timeu) == 0L) {

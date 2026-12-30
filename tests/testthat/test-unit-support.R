@@ -692,6 +692,33 @@ test_that("pknca_unit_conversion reruns on a PKNCAresults object", {
 
   # No units table leaves the object as it is
   expect_identical(pknca_unit_conversion(o_nca, units = NULL), o_nca)
+
+  # Normalized parameters on PKNCAresults convert alongside other parameters
+  o_nca_norm <- normalize_by_col(
+    o_nca,
+    col = "Wt",
+    unit = "kg",
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  o_nca_norm_ng <- pknca_unit_conversion(o_nca_norm, units = units_ng)
+  d_norm_ng <- o_nca_norm_ng$result
+  d_norm_ng <- d_norm_ng[
+    match(c("cmax", "tmax", "auclast", "cmax.wt"), d_norm_ng$PPTESTCD),
+  ]
+  expect_equal(
+    d_norm_ng$PPORRESU,
+    c("mg/L", "hr", "hr*mg/L", "(mg/L)/kg")
+  )
+  expect_equal(
+    d_norm_ng$PPSTRESU,
+    c("ng/mL", "hr", "hr*ng/mL", "(ng/mL)/kg")
+  )
+  expect_equal(
+    d_norm_ng$PPSTRES,
+    d_norm_ng$PPORRES * c(1000, 1, 1000, 1000),
+    tolerance = 1e-12
+  )
 })
 
 test_that("pknca_unit_conversion on a PKNCAresults object uses its allow_partial_missing_units option", {
@@ -6323,5 +6350,124 @@ test_that("factor unit columns are read as labels across auto intervals, difftim
     ),
     regexp = "mg, ug",
     class = "pknca_error_units_nonuniform_groups"
+  )
+})
+
+test_that("pknca_unit_reconcile_factor_cached() keeps keys containing '|' distinct", {
+  cache <- new.env(parent = emptyenv())
+  k1 <- pknca_interval_group_key(list(from = "a|b", to = "c"), c("from", "to"))
+  k2 <- pknca_interval_group_key(list(from = "a", to = "b|c"), c("from", "to"))
+  expect_false(identical(k1, k2))
+  cache[[k1]] <- 10
+  cache[[k2]] <- 20
+  expect_identical(pknca_unit_reconcile_factor_cached(cache, "a|b", "c"), 10)
+  expect_identical(pknca_unit_reconcile_factor_cached(cache, "a", "b|c"), 20)
+})
+
+test_that("pknca_unit_conversion() handles zero-row PKNCAresults and conversion_factor tables", {
+  d_conc <- data.frame(
+    analyte = c("A", "A", "B", "B"),
+    ID = c(1, 1, 1, 1),
+    time = c(10, 12, 10, 12),
+    conc = c(5, 2, 8, 4),
+    cu = c("ng/mL", "ng/mL", "ug/mL", "ug/mL")
+  )
+  d_int <- data.frame(start = 0, end = 5, cmax = TRUE)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | ID / analyte, concu = "cu", timeu = "hr"),
+    intervals = d_int
+  )
+  res_empty <- suppressWarnings(pk_nca_run(o_data))
+  expect_identical(nrow(res_empty$result), 0L)
+  expect_true("PPORRESU" %in% names(res_empty$result))
+
+  u_conv <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = "ng/mL",
+      PPSTRESU = "ug/L",
+      conversion_factor = 1
+    )
+  )
+  res_conv <- pknca_unit_conversion(res_empty, units = u_conv)
+  expect_identical(nrow(res_conv$result), 0L)
+  expect_true(all(c("PPORRESU", "PPSTRESU", "PPSTRES") %in% names(res_conv$result)))
+  expect_false("conversion_factor" %in% names(res_conv$result))
+  expect_identical(res_conv$result$PPSTRES, numeric(0))
+
+  # Direct data.frame method with conversion_factor on 0 rows
+  df_zero <- data.frame(PPORRES = numeric(0), PPTESTCD = character(0))
+  df_conv <- pknca_unit_conversion(df_zero, units = u_conv)
+  expect_identical(nrow(df_conv), 0L)
+  expect_identical(
+    names(df_conv),
+    c("PPORRES", "PPTESTCD", "PPORRESU", "PPSTRESU", "PPSTRES")
+  )
+  expect_identical(df_conv$PPSTRES, numeric(0))
+})
+
+test_that("abort_mr_units_unmatched() handles degenerate and partial-overlap inputs", {
+  expect_null(PKNCA:::abort_mr_units_unmatched(data.frame(), data.frame()))
+
+  # A grouping column ending in `_ref` without a base column is ignored
+  res_suffix <- data.frame(
+    arm_ref = "A",
+    PPTESTCD = "mr.auclast",
+    PPORRESU = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  u_suffix <- data.frame(
+    arm_ref = "A",
+    PPTESTCD = "auclast",
+    PPORRESU = "hr*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  expect_null(PKNCA:::abort_mr_units_unmatched(res_suffix, u_suffix))
+
+  # Secondary `_ref` columns absent from `units` yield no error here
+  res_no_unit_ref <- data.frame(
+    analyte = "M1",
+    analyte_ref = "parent",
+    PPTESTCD = "mr.auclast",
+    PPORRESU = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  u_no_ref <- data.frame(
+    analyte = "parent",
+    PPTESTCD = "auclast",
+    PPORRESU = "hr*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  expect_null(PKNCA:::abort_mr_units_unmatched(res_no_unit_ref, u_no_ref))
+
+  # NA reference value does not trigger the missing-pair abort
+  res_na_ref <- data.frame(
+    analyte = "M1",
+    analyte_ref = NA_character_,
+    PPTESTCD = "mr.auclast",
+    PPORRESU = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  u_with_ref <- data.frame(
+    analyte = "parent",
+    analyte_ref = NA_character_,
+    PPTESTCD = "auclast",
+    PPORRESU = "hr*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  expect_null(PKNCA:::abort_mr_units_unmatched(res_na_ref, u_with_ref))
+
+  # Unmatched metabolite ratio pair aborts unless allow_partial_missing_units is TRUE
+  expect_error(
+    PKNCA:::abort_mr_units_unmatched(res_no_unit_ref, u_with_ref),
+    class = "pknca_error_units_secondary_missing"
+  )
+  expect_null(
+    PKNCA:::abort_mr_units_unmatched(
+      res_no_unit_ref,
+      u_with_ref,
+      allow_partial_missing_units = TRUE
+    )
   )
 })
