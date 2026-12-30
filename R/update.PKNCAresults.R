@@ -56,6 +56,14 @@ update.PKNCAresults <- function(object, data, ...) {
     data$options <- user_options
     return(pk.nca(data))
   }
+  if (is_sparse_pk(data)) {
+    rlang::warn(
+      "Full recalculation: sparse PK results are always recalculated in full",
+      class = "pknca_warning_full_recalculation"
+    )
+    data$options <- user_options
+    return(pk.nca(data))
+  }
   if (length(interval_requested_secondary(data$intervals)) > 0) {
     rlang::inform(
       "Full recalculation: secondary parameters read results from other groups",
@@ -142,12 +150,13 @@ update.PKNCAresults <- function(object, data, ...) {
 }
 
 # remove the original data.frames from the source data to enable comparison for
-# updates
+# updates; keep the slot name ("data" vs "data_sparse") so dense and sparse
+# objects still differ
 strip_source_data <- function(data) {
   assert_PKNCAdata(data)
   ret <- data
   # These are no longer valid PKNCAconc or PKNCAdose objects
-  ret$conc$data <- NULL
+  ret$conc[getDataName(ret$conc)] <- list(NULL)
   if (inherits(ret$dose, "PKNCAdose")) {
     ret$dose$data <- NULL
   }
