@@ -329,6 +329,7 @@ test_that("the FDA mixed model stops on degenerate input and failed fits", {
   )
   d_one$PPORRES <- 1
   ds_one <- be_dataset(d_one, "treatment", "R", "auclast")$data
+  chol_msg <- tryCatch(chol(matrix(0)), error = conditionMessage)
   err_fda_opt <- expect_error(
     .be_fda_mixed(ds_one),
     regexp = "The FDA mixed model (stats::optim()) for endpoint auclast could not be fit, so the comparison cannot be estimated.",
@@ -340,7 +341,7 @@ test_that("the FDA mixed model stops on degenerate input and failed fits", {
   expect_s3_class(err_fda_opt, "pknca_error_be_not_estimable")
   expect_identical(
     conditionMessage(err_fda_opt$parent),
-    "the leading minor of order 1 is not positive"
+    chol_msg
   )
   # Through be_fit_model_single(..., "isc"), the optimization failure is
   # deferred into fit$fda$error with the underlying cause preserved in the
@@ -354,7 +355,7 @@ test_that("the FDA mixed model stops on degenerate input and failed fits", {
   )
   expect_match(
     fit_one$fda$error,
-    "the leading minor of order 1 is not positive",
+    chol_msg,
     fixed = TRUE
   )
 })
