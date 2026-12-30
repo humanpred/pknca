@@ -1403,7 +1403,9 @@ analysis that relied on the generated intervals:
     Tmax values, each range `[a, b]` (inner and outer, after limiting at the
     interval start) is widened by `range_tolerance` (default `0.1`, 10%) to
     `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, so small sampling
-    deviations are kept when a group shares one Tmax (`range_tolerance = 0`
+    deviations are kept for a shared Tmax after the interval start (a range
+    whose lower end is `0` keeps `0`, and a shared Tmax at the interval start
+    has the range `0` to `0`, which no tolerance widens; `range_tolerance = 0`
     applies no widening).  A subject with no sample within the outer fences
     (`k_exclude = 3` interquartile ranges) has every result of its interval
     excluded; one with no sample within the inner fences (`k_warn = 1.5`)

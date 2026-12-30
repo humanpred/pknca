@@ -156,8 +156,11 @@ start before the interval start, where a reported range starts when its
 lower fence is below it.  Each range \verb{[a, b]} (inner and outer) is then
 widened by the relative tolerance \code{range_tolerance} (default \code{0.1}, 10\%)
 to \verb{[a * (1 - range_tolerance), b * (1 + range_tolerance)]}, for actual
-and nominal times alike (\code{range_tolerance = 0} applies no widening); the
-exclusion reasons, warnings, and messages show the widened range.  A
+and nominal times alike (\code{range_tolerance = 0} applies no widening), so
+small sampling deviations are kept for a shared Tmax after the interval
+start.  A range whose lower end is \code{0} keeps \code{0}, and a shared Tmax at
+the interval start has the range \code{0} to \code{0}, which no tolerance widens.
+The exclusion reasons, warnings, and messages show the widened range.  A
 sample at the interval start counts only when the subject's dose at or
 before the interval start is an intravascular bolus (route intravascular
 and no duration or a duration of zero in \code{\link[=PKNCAdose]{PKNCAdose()}}), so a predose

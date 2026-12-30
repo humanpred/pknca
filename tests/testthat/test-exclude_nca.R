@@ -2001,6 +2001,67 @@ test_that("exclude_nca_tmax_coverage range_tolerance widens shared-Tmax ranges a
   )
 })
 
+test_that("exclude_nca_tmax_coverage keeps a [0, 0] range unwidened for a shared Tmax at the interval start", {
+  # Peers 1..4 all peak at t = 0 after an IV bolus and subject 5 is first
+  # sampled at 0.05 hr, so quartiles are 0 and 0 (IQR = 0) and [0, 0] is not
+  # widened by any range_tolerance.
+  d_conc <- rbind(
+    data.frame(
+      subject = rep(1:4, each = 4L),
+      time = rep(c(0, 0.5, 1, 2), 4L),
+      conc = rep(c(10, 6, 4, 2), 4L)
+    ),
+    data.frame(
+      subject = 5L,
+      time = c(0.05, 0.5, 1, 2),
+      conc = c(10, 6, 4, 2)
+    )
+  )
+  d_dose <- data.frame(subject = 1:5, time = 0, dose = 100)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject, timeu = "hr", concu = "ng/mL"),
+    PKNCAdose(d_dose, dose ~ time | subject, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE)
+  )
+  o_res <- suppressMessages(pk.nca(o_data))
+
+  expected_reason <- rep(
+    "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, nearest sample at 0.05 hr)",
+    2L
+  )
+  for (tol in c(0.1, 0.5)) {
+    res <- as.data.frame(
+      exclude(o_res, FUN = exclude_nca_tmax_coverage(range_tolerance = tol))
+    )
+    expect_true(all(is.na(res$exclude[res$subject != 5L])), info = tol)
+    expect_equal(res$exclude[res$subject == 5L], expected_reason, info = tol)
+  }
+
+  # When every subject in the group has Tmax = 0 after an IV bolus, all
+  # subjects have a sample at 0 and are kept without warnings or messages
+  o_data_all0 <- PKNCAdata(
+    PKNCAconc(
+      d_conc[d_conc$subject != 5L, ],
+      conc ~ time | subject,
+      timeu = "hr",
+      concu = "ng/mL"
+    ),
+    PKNCAdose(
+      d_dose[d_dose$subject != 5L, ],
+      dose ~ time | subject,
+      route = "intravascular"
+    ),
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE)
+  )
+  o_res_all0 <- suppressMessages(pk.nca(o_data_all0))
+  collected_all0 <- collect_conditions(
+    exclude(o_res_all0, FUN = exclude_nca_tmax_coverage()),
+    c("warning", "message")
+  )
+  expect_true(all(is.na(as.data.frame(collected_all0$value)$exclude)))
+  expect_length(collected_all0$conditions, 0L)
+})
+
 test_that("exclude_nca_tmax_coverage validates range_tolerance with a classed error", {
   # Boundary valid values succeed
   expect_true(is.function(exclude_nca_tmax_coverage(range_tolerance = 0)))
