@@ -460,7 +460,7 @@ pk.calc.ratio <- function(test, reference) {
 }
 
 # Ratios are made by rule (see R/parameter-rules.R):  `ratio.<base>` for every
-# eligible base.  The ratios with a controlled-terminology code are registered
+# eligible base.  The six ratios in `ratio_label_overrides()` are registered
 # here, among the secondary parameters; the others at the end of
 # R/zzz-pk.calc.dn.R, once every base is registered.
 add_parameter_rule(
@@ -473,7 +473,10 @@ add_parameter_rule(
   prefix = "mr", eligible = mr_rule_eligible, make = mr_rule_make,
   refusal = mr_rule_refusal
 )
-register_parameter_rule_members(prefix = "ratio", bases = names(ratio_overrides()))
+register_parameter_rule_members(
+  prefix = "ratio",
+  bases = names(ratio_label_overrides())
+)
 
 # Parameters in this one-row interval that are deferred to the cross-interval
 # pass: requested, and with a non-NA reference pointer.
