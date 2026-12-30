@@ -2200,10 +2200,13 @@ print.be_within_var <- function(x, ...) {
 }
 
 # Signal `pknca_warning_be_isc_period_unbalanced` naming `endpoint` (when
-# non-empty), the comparison `arm` against `ref_level`, and the `periods`
-# whose net weights in the intra-subject contrast estimate do not cancel.
+# non-empty), the comparison `arm` against `ref_level`, the `periods` whose
+# net weights in the intra-subject contrast estimate do not cancel, and the
+# affected `quantity` (`"the ratio"` for RSABE, `"the scaled criterion"` for
+# NTID).
 .be_warn_isc_period_unbalanced <- function(arm, ref_level, periods,
-                                           endpoint = "") {
+                                           endpoint = "",
+                                           quantity = "the ratio") {
   period_str <- paste(periods, collapse = ", ")
   period_label <- ngettext(
     length(periods),
@@ -2214,11 +2217,12 @@ print.be_within_var <- function(x, ...) {
     sprintf(
       paste(
         "%s: period effects do not cancel in the intra-subject contrast",
-        "estimate (non-zero net weight for %s), so the ratio may carry a",
+        "estimate (non-zero net weight for %s), so %s may carry a",
         "period effect."
       ),
       .be_comparison_prefix(arm, ref_level, endpoint = endpoint),
-      period_label
+      period_label,
+      quantity
     ),
     class = "pknca_warning_be_isc_period_unbalanced"
   )
@@ -2226,9 +2230,12 @@ print.be_within_var <- function(x, ...) {
 
 # Signal `pknca_warning_be_isc_period_unbalanced` for each record in
 # `isc_period_unbalanced` whose endpoint and test arm used the intra-subject
-# contrast estimate (`uses_isc` is TRUE for that row of `tbl`).
+# contrast estimate (`uses_isc` is TRUE for that row of `tbl`).  `quantity`
+# names the affected number (`"the ratio"` for RSABE, `"the scaled criterion"`
+# for NTID).
 .be_signal_isc_period_unbalanced <- function(tbl, isc_period_unbalanced,
-                                             uses_isc) {
+                                             uses_isc,
+                                             quantity = "the ratio") {
   if (
     is.null(isc_period_unbalanced) ||
       length(isc_period_unbalanced) == 0L ||
@@ -2252,12 +2259,14 @@ print.be_within_var <- function(x, ...) {
       for (e_i in unique(tbl_ep[arm_match])) {
         .be_warn_isc_period_unbalanced(
           entry$arm, entry$ref_level, entry$periods,
-          endpoint = if (is.na(e_i)) "" else e_i
+          endpoint = if (is.na(e_i)) "" else e_i,
+          quantity = quantity
         )
       }
     } else if (any(!is.na(tbl_ep) & tbl_ep == ep & arm_match)) {
       .be_warn_isc_period_unbalanced(
-        entry$arm, entry$ref_level, entry$periods, endpoint = ep
+        entry$arm, entry$ref_level, entry$periods,
+        endpoint = ep, quantity = quantity
       )
     }
   }
@@ -4382,8 +4391,14 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
   }
   .be_signal_aliased_period(out, attr(params, "aliased_period"))
   .be_signal_no_within_df(out, attr(params, "no_within_df"))
+  isc_quantity <- if (identical(reg$scaling, "ntid")) {
+    "the scaled criterion"
+  } else {
+    "the ratio"
+  }
   .be_signal_isc_period_unbalanced(
-    out, attr(params, "isc_period_unbalanced"), uses_isc = uses_isc
+    out, attr(params, "isc_period_unbalanced"),
+    uses_isc = uses_isc, quantity = isc_quantity
   )
   out
 }
@@ -5257,9 +5272,10 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' which no `RRT` subject has complete data -- `be_assess()` keeps the
 #' intra-subject contrast estimate unchanged and signals a warning of class
 #' `pknca_warning_be_isc_period_unbalanced` naming the affected endpoint,
-#' comparison, and non-canceling periods wherever that estimate is reported or
-#' decides (`"RSABE"` and `"NTID"`, and never for decisions that use a model
-#' with a period term, such as the unscaled `"ABE"` fallback or `"HVNTID"`).
+#' comparison, non-canceling periods, and affected quantity (the ratio for
+#' `"RSABE"`, the scaled criterion for `"NTID"`) wherever that estimate is
+#' reported or decides (never for decisions that use a model with a period
+#' term, such as the unscaled `"ABE"` fallback or `"HVNTID"`).
 #'
 #' When a comparison has no usable contrast degrees of freedom -- Satterthwaite
 #' contrast degrees of freedom below 1 (with a `1e-3` tolerance for iterative
