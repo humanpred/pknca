@@ -931,6 +931,7 @@ snapshot_registry_caches <- function(param) {
     interval_consistent_sets = PKNCA:::interval_consistent_sets(),
     interval_auc_params = PKNCA:::interval_auc_params(),
     parameter_deps_index = PKNCA:::parameter_deps_index(),
+    interval_table_context = PKNCA:::pknca_interval_context(),
     requires = PKNCA:::set_requires_inputs(param),
     arg_spec =
       if (param %in% names(cols)) {
@@ -1060,7 +1061,8 @@ test_that(".PKNCAEnv holds only known state and listed registry caches", {
     c(
       "auc_basis_families", "interval_auc_params",
       "interval_consistent_sets", "interval.cols_derived",
-      "parameter_classification", "parameter_deps_index"
+      "interval_table_context", "parameter_classification",
+      "parameter_deps_index"
     )
   expect_setequal(PKNCA:::interval_cols_cache_names(), expected_caches)
   present <- ls(PKNCA:::.PKNCAEnv, all.names = TRUE)

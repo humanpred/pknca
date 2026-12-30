@@ -475,8 +475,8 @@ assert_PKNCAdose <- function(object) {
   object
 }
 
-#' @describeIn assert_unit Assert that a column name contains a character string
-#'   (that could be a unit specification)
+#' @describeIn assert_unit Assert that a column name contains character or
+#'   factor data (that could be a unit specification)
 assert_unit_col <- function(unit, data) {
   abort_check(
     checkmate::check_character(unit, len = 1),
@@ -493,8 +493,15 @@ assert_unit_col <- function(unit, data) {
     .var.name = "names(data)",
     class = "pknca_error_invalid_unit"
   )
+  # Coerce factor columns to character so unit labels are read as a column.
+  # Other column types stay rejected because a non-character column (such as
+  # a numeric column) may share its name with a unit value.
+  col_vals <- data[[unit]]
+  if (is.factor(col_vals)) {
+    col_vals <- as.character(col_vals)
+  }
   abort_check(
-    checkmate::check_character(data[[unit]]),
+    checkmate::check_character(col_vals),
     .var.name = "data[[unit]]",
     class = "pknca_error_invalid_unit"
   )

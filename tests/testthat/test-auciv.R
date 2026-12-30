@@ -2104,3 +2104,83 @@ test_that("pk.nca() with automatic IV bolus intervals handles a subject sampled 
   expect_true(is.na(vals_2[["cl.iv.inf.obs"]]))
   expect_false(is.na(excl_2[["cl.iv.inf.obs"]]))
 })
+
+test_that("pk.calc.auxciv() checks c0 and auxc values before the single-sample early return", {
+  one_conc_na <- structure(
+    NA_real_,
+    exclude = "AUC cannot be calculated with only one measured concentration"
+  )
+
+  # Invalid c0 or auc/aumc values error with the same classes as when a sample
+  # follows time 0
+  expect_error(
+    pk.calc.auciv(conc = 9, time = 0, c0 = "a", auc = 5),
+    class = "pknca_error_c0_invalid",
+    regexp = "Assertion on 'c0' failed: Must be one number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auciv(conc = 9, time = 0, c0 = 9, auc = "a"),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'auc' failed: Must be a number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auciv(conc = 9, time = 0, c0 = 9, auc = list(1)),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'auc' failed: Must be a number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = "a", aumc = 5),
+    class = "pknca_error_c0_invalid",
+    regexp = "Assertion on 'c0' failed: Must be one number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = 9, aumc = "a"),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'aumc' failed: Must be a number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = 9, aumc = list(1)),
+    class = "pknca_error_auxc_invalid",
+    regexp = "Assertion on 'aumc' failed: Must be a number (or NA).",
+    fixed = TRUE
+  )
+
+  # Same checks when a predose or NA row leaves no sample after time 0
+  expect_error(
+    pk.calc.auciv(conc = c(0, 9), time = c(-1, 0), c0 = "a", auc = 0),
+    class = "pknca_error_c0_invalid"
+  )
+  expect_error(
+    pk.calc.auciv(conc = c(9, NA_real_), time = c(0, 1), c0 = 9, auc = "a"),
+    class = "pknca_error_auxc_invalid"
+  )
+
+  # Omitted auc/aumc (as well as NA) is allowed when no sample follows time 0,
+  # while an invalid c0 still errors
+  expect_equal(pk.calc.auciv(conc = 9, time = 0, c0 = 9), one_conc_na)
+  expect_equal(pk.calc.aumciv(conc = 9, time = 0, c0 = 9), one_conc_na)
+  expect_error(
+    pk.calc.auciv(conc = 9, time = 0, c0 = "a"),
+    class = "pknca_error_c0_invalid"
+  )
+  expect_error(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = "a"),
+    class = "pknca_error_c0_invalid"
+  )
+
+  # A numeric vector auc/aumc is accepted (as when a sample follows) and returns
+  # NA with the single-sample reason
+  expect_equal(
+    pk.calc.auciv(conc = 9, time = 0, c0 = 9, auc = c(1, 2)),
+    one_conc_na
+  )
+  expect_equal(
+    pk.calc.aumciv(conc = 9, time = 0, c0 = 9, aumc = c(1, 2)),
+    one_conc_na
+  )
+})

@@ -66,12 +66,15 @@ use covariates.}
 }
 \value{
 An object of class \code{be_dataset}: a list with \code{data} (the
-standardized long frame, including a \code{.units} column and one \verb{.cov_<name>}
-column per covariate), \code{columns} (the resolved column names, including
-\code{units} and \code{covariates}), \code{reference_value}, \code{test_levels}, \code{endpoints}
-(those present), and \code{design_rows} (the distinct subject, sequence, period,
-and treatment combinations of the requested endpoints, including those
-whose value is missing, from which \code{\link[=be_design]{be_design()}} classifies the study).
+standardized long frame for the requested endpoints, including a \code{.units}
+column and one \verb{.cov_<name>} column per covariate), \code{columns} (the
+resolved column names, including \code{units} and \code{covariates}),
+\code{reference_value}, \code{test_levels}, \code{endpoints} (those present), and
+\code{design_rows} (the distinct subject, sequence, period, and treatment
+combinations of the requested endpoints for treatments with at least one
+usable value among the requested endpoints, including administrations of
+those treatments whose value is missing or non-positive, from which
+\code{\link[=be_design]{be_design()}} classifies the study).
 For the results of a sparse bootstrap (see
 \code{\link[=sparse_bootstrap]{sparse_bootstrap()}}), \code{data} has one row per bootstrap replicate, group,
 and endpoint instead of one per subject and period.
@@ -79,11 +82,11 @@ and endpoint instead of one per subject and period.
 \description{
 \code{be_dataset()} prepares a noncompartmental result for bioequivalence
 calculation: it accepts a \code{PKNCAresults} object or a tidy long data.frame,
-resolves the value column, drops excluded/invalid rows, detects the
-subject/sequence/period columns, validates the reference, and sets the
-reference formulation as the first factor level.  It standardizes the
-modeling columns (\code{.subject}, \code{.sequence}, \code{.period}, \code{.trt}, \code{.logval}) used
-by the downstream fitters.
+resolves the value column, filters to the requested \code{endpoints}, drops
+excluded/invalid rows, detects the subject/sequence/period columns,
+validates the reference, and sets the reference formulation as the first
+factor level.  It standardizes the modeling columns (\code{.subject},
+\code{.sequence}, \code{.period}, \code{.trt}, \code{.logval}) used by the downstream fitters.
 }
 \details{
 The endpoint value is taken from the \code{PPSTRES} column when present, otherwise
@@ -118,11 +121,15 @@ analyzed (\code{pknca_error_be_covariate_missing}, with subclass
 
 Non-positive (\verb{<= 0}) values in the requested endpoints are dropped with a
 \code{pknca_warning_be_nonpositive_dropped} warning naming the number dropped.
-If no usable (positive, non-missing) values remain for the reference
-formulation, \code{be_dataset()} stops with \code{pknca_error_be_reference_unusable};
-if no test formulations with usable values remain, it stops with
-\code{pknca_error_be_no_test_levels} (both inherit from
-\code{pknca_error_be_not_estimable}).
+Non-reference treatment arms with no usable (positive, non-missing) values
+across the requested endpoints are omitted from both \code{data} and
+\code{design_rows} with a \code{pknca_warning_be_unusable_arms_dropped} warning
+(combined into one warning inheriting both classes when non-positive values
+are also dropped).  If no usable (positive, non-missing) values remain for
+the reference formulation, \code{be_dataset()} stops with
+\code{pknca_error_be_reference_unusable}; if no test formulations with usable
+values remain, it stops with \code{pknca_error_be_no_test_levels} (both inherit
+from \code{pknca_error_be_not_estimable}).
 }
 \section{Methods (by class)}{
 \itemize{
