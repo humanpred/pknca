@@ -936,17 +936,18 @@ analysis that relied on the generated intervals:
   zero trough between positive troughs of other subjects or doses) was treated
   as a "middle" BLQ and dropped under the default rules, although it ends the
   preceding dose's profile ("last" when post-dose concentrations are positive,
-  or "first" when the dose profile is all BLQ) and is kept.  With the rules by
-  Tmax, each dose profile uses its own Tmax rather than the pooled Tmax in row
-  order.  In PKNCA's test data, with one subject's troughs at 1 to 3 hours
-  below the limit of quantification, that subject's zeros at 2 and 3 hours were
-  dropped and are now kept:  its individual Tss changes from 8.20 to 15.04
-  hours and the population Tss from 4.68 to 4.70.  Data whose only zero
-  troughs are at the first dose of every subject do not change.  A subject
-  whose troughs are all zero keeps them all with the default rules, as
-  `clean.conc.blq()` does for one profile.  Without `subject`, each
-  treatment's dose profiles are cleaned on their own, and without either, all
-  concentrations are split by dose time.
+  or "first" when the dose profile is all BLQ) and is kept.  With trough-only
+  data, each zero trough is a profile of its own and so follows the "first"
+  rule.  With the rules by Tmax, each dose profile uses its own Tmax rather
+  than the pooled Tmax in row order.  In PKNCA's test data, with one
+  subject's troughs at 1 to 3 hours below the limit of quantification, that
+  subject's zeros at 2 and 3 hours were dropped and are now kept:  its
+  individual Tss changes from 8.20 to 15.04 hours and the population Tss from
+  4.68 to 4.70.  Data whose only zero troughs are at the first dose of every
+  subject do not change.  A subject whose troughs are all zero keeps them all
+  with the default rules, as `clean.conc.blq()` does for one profile.  Without
+  `subject`, each treatment's dose profiles are cleaned on their own, and
+  without either, all concentrations are split by dose time.
 
 ### New features
 

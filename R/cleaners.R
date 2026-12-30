@@ -243,9 +243,10 @@ blq_validate_time_dose_df <- function(time.dose, groups) {
 
 #' Split a per-group dose-time table by the group key of each profile
 #'
-#' Matches key columns by character value while keeping `NA` and `"NA"`
-#' distinct through `profile_value_code()`, so numeric, factor, and character
-#' keys align across concentration and dosing tables without paste collisions.
+#' Matches each key column directly by value with [match()], so numeric types
+#' (integer and double), factors, character values, and `NA` versus `"NA"`
+#' align across concentration and dosing tables without text-coercion
+#' mismatches or paste collisions.
 #'
 #' @param time.dose Data frame with a numeric `time` column and one or more
 #'   grouping columns also present in `groups`
@@ -259,28 +260,27 @@ blq_group_doses <- function(time.dose, groups, rows_by_group) {
   checked <- blq_validate_time_dose_df(time.dose, groups)
   dose_time <- checked$dose_time
   key_cols <- checked$key_cols
-  first_rows <- vapply(X = rows_by_group, FUN = `[[`, FUN.VALUE = 1L, 1L)
+  first_rows <- vapply(X = rows_by_group, FUN = "[[", FUN.VALUE = 1L, 1L)
   n_grp <- length(first_rows)
   grp_codes <- vector("list", length(key_cols))
   dose_codes <- vector("list", length(key_cols))
+  keep_dose <- rep(TRUE, nrow(time.dose))
   for (k in seq_along(key_cols)) {
     nm <- key_cols[k]
-    combined <- c(
-      as.character(groups[[nm]][first_rows]),
-      as.character(time.dose[[nm]])
-    )
-    all_codes <- profile_value_code(combined)
-    grp_codes[[k]] <- all_codes[seq_len(n_grp)]
-    dose_codes[[k]] <- all_codes[n_grp + seq_len(nrow(time.dose))]
+    grp_vals <- groups[[nm]][first_rows]
+    grp_uniq <- unique(grp_vals)
+    grp_codes[[k]] <- match(grp_vals, grp_uniq)
+    dose_code <- match(time.dose[[nm]], grp_uniq)
+    keep_dose <- keep_dose & !is.na(dose_code)
+    dose_codes[[k]] <- dose_code
+  }
+  if (!any(keep_dose)) {
+    return(rep(list(numeric(0)), n_grp))
   }
   grp_key <- do.call(paste, grp_codes)
-  dose_key <-
-    if (nrow(time.dose) > 0L) {
-      do.call(paste, dose_codes)
-    } else {
-      character(0)
-    }
-  dose_by_key <- split(dose_time, dose_key)
+  dose_codes_kept <- lapply(X = dose_codes, FUN = "[", keep_dose)
+  dose_key <- do.call(paste, dose_codes_kept)
+  dose_by_key <- split(dose_time[keep_dose], dose_key)
   ret <- vector("list", n_grp)
   for (i in seq_len(n_grp)) {
     val <- dose_by_key[[grp_key[i]]]

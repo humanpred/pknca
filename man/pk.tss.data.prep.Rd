@@ -66,9 +66,10 @@ not split it).  So whether a BLQ concentration is first, middle, or last
 (or before or after Tmax) depends only on its own dose profile, not on
 other subjects, other doses, or the order of the rows; in particular, a
 zero trough between two doses is the end of the preceding dose's profile
-rather than a "middle" BLQ.  Without \code{subject.dosing}, the rows are
-returned in the order given; with \code{subject.dosing}, they are ordered by
-time since first dose and subject.
+rather than a "middle" BLQ.  With trough-only data, each zero trough is a
+profile of its own and so follows the "first" rule.  Without
+\code{subject.dosing}, the rows are returned in the order given; with
+\code{subject.dosing}, they are ordered by time since first dose and subject.
 
 When \code{check} is \code{TRUE}, \code{subject} and \code{treatment} may not have
 missing values (\code{pknca_error_tss_subject_na} and
