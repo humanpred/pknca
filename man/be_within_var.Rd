@@ -82,6 +82,9 @@ estimable.
 \code{be_within_var()} estimates the within-subject standard deviations of the
 log-transformed endpoint separately for the reference (\code{swR}) and test
 (\code{swT}) formulations, the quantities that reference-scaling frameworks need.
+Unlike \code{\link[=be_assess]{be_assess()}}, which excludes incomplete crossover subjects before
+fitting non-FDA frameworks, \code{be_within_var()} uses all usable replicate
+administrations of each formulation (and accepts reference-only data).
 The default \code{model_type = "anova"} is an analysis of variance (ANOVA) of the
 replicate observations within each formulation with subject and period
 effects; this is the estimator used by both Method A and Method B of the EMA
