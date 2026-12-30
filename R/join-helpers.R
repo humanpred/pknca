@@ -177,23 +177,6 @@ join_by_value <- function(x, y, by, join_fun, ...) {
   ret
 }
 
-#' `dplyr::left_join()` matching key columns by their values as text
-#'
-#' The units table that `PKNCAdata()` builds holds group values as character,
-#' while the results keep the types of the source data.  dplyr will not join an
-#' integer, numeric, or date column to a character one, and joining a factor to
-#' a character column makes the joined column character.  The keys are matched
-#' as character, and the returned rows keep the key columns of `x` as they
-#' were.
-#'
-#' @inheritParams join_row_index
-#' @returns The rows of `dplyr::left_join(x, y, by = by)`, with the key columns
-#'   of `x` unchanged
-#' @noRd
-left_join_by_value <- function(x, y, by) {
-  join_by_value(x = x, y = y, by = by, join_fun = dplyr::left_join)
-}
-
 #' Keyed join with unified factor keys and dplyr relationship checking
 #'
 #' Joins `x` and `y` strictly on `by` via `join_unify_factor_keys()` (or

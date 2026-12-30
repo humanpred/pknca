@@ -36,7 +36,6 @@ R/interval-consistency.R	interval_consistent_sets	1	Builds the dosing, AUC-type,
 R/intervals_support.R	interval_param_cols	1	Selects registered parameter columns present in an intervals data.frame (no table join)
 R/intervals_support.R	interval_wider	1	Orders pivoted columns to match the template column order (no table join)
 R/join-helpers.R	anti_join_by_value	1	Filtering anti-join wrapper passing dplyr::anti_join to join_row_index() (cannot increase row count)
-R/join-helpers.R	left_join_by_value	1	Text-keyed left-join helper passing dplyr::left_join to join_by_value()
 R/join-helpers.R	semi_join_by_value	1	Filtering semi-join wrapper passing dplyr::semi_join to join_row_index() (cannot increase row count)
 R/missing_samples.R	pknca_nominal_sample_status	3	Expands subject-by-schedule grid via dplyr::cross_join() or many-to-many dplyr::inner_join() and left-joins summarized unique key status codes
 R/normalize.R	matched_intervals	1	Computes shared key columns between intervals and normalized rows for semi_join_by_value()
