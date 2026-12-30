@@ -99,16 +99,29 @@ pk_nca_run <- function(data, verbose=FALSE) {
     # PKNCAresults below keeps `data`, so neither becomes visible in `x$data`.
     data_calc <- data
     data_calc$options["keep_interval_cols"] <- list(interval_keep_cols(data))
+    has_frac_unbound <- is_frac_unbound_pk(data = data_calc)
     cav_warnings <- pknca_regimen_warning_collector()
-    on.exit(pk_nca_emit_cav_warnings(cav_warnings), add = TRUE)
-    results <- pk_nca_collect_cav_warnings(
-      if (is_frac_unbound_pk(data = data_calc)) {
-        pk_nca_frac_unbound(data = data_calc, verbose = verbose)
-      } else {
-        pk_nca_calculate(data = data_calc, verbose = verbose)
-      },
-      cav_warnings
-    )
+    results <-
+      withCallingHandlers(
+        if (has_frac_unbound) {
+          pk_nca_frac_unbound(data = data_calc, verbose = verbose)
+        } else {
+          pk_nca_calculate(data = data_calc, verbose = verbose)
+        },
+        pknca_warning_cav_infinite_interval = purrr::partial(
+          pknca_keep_regimen_warning,
+          collector = cav_warnings
+        )
+      )
+    if (length(cav_warnings$conditions) > 0L) {
+      rlang::warn(
+        paste(
+          "Average concentration is 0 for intervals without a finite end",
+          "(see the `exclude` column of the results)"
+        ),
+        class = "pknca_warning_cav_infinite_interval"
+      )
+    }
   }
   PKNCAresults(
     result = results,
@@ -207,7 +220,10 @@ pk_nca_calculate <- function(data, verbose) {
       extra_conc_cols = pknca_timeu_extra_col(as_PKNCAconc(data_calc))
     )
   pk_nca_run_splitdata(
-    splitdata = splitdata, data = data, data_calc = data_calc, verbose = verbose
+    splitdata = splitdata,
+    data = data,
+    data_calc = data_calc,
+    verbose = verbose
   )
 }
 
@@ -1061,56 +1077,8 @@ pk_nca_unwrap_pmap_error <- function(e, group_prefixes = character()) {
   rlang::cnd_signal(e)
 }
 
-# Keep a cav infinite-interval warning in `collector`, counting occurrences,
-# and muffle it.
-pk_nca_keep_cav_warning <- function(cnd, collector) {
-  collector$n_cav_infinite <- (collector$n_cav_infinite %||% 0L) + 1L
-  pknca_keep_regimen_warning(cnd, collector)
-}
-
-# Evaluate `expr`, collecting `pknca_warning_cav_infinite_interval` warnings in
-# `collector` and letting all other warnings pass through unchanged.
-pk_nca_collect_cav_warnings <- function(expr, collector) {
-  keep_warning <- purrr::partial(
-    pk_nca_keep_cav_warning,
-    collector = collector
-  )
-  withCallingHandlers(
-    expr,
-    pknca_warning_cav_infinite_interval = keep_warning
-  )
-}
-
-# Re-signal each warning collected in `collector` once, preserving its class
-# and message.
-pk_nca_signal_collected_warnings <- function(collector) {
-  for (cnd in collector$conditions) {
-    rlang::cnd_signal(cnd)
-  }
-  invisible(NULL)
-}
-
-# Emit one run-level `pknca_warning_cav_infinite_interval` warning giving the
-# number of affected intervals, when any were collected in `collector`.
-pk_nca_emit_cav_warnings <- function(collector) {
-  n <- collector$n_cav_infinite %||% 0L
-  if (n > 0L) {
-    rlang::warn(
-      sprintf(
-        "%d %s no finite end; average concentration is 0",
-        n,
-        ngettext(n, msg1 = "interval has", msg2 = "intervals have")
-      ),
-      class = "pknca_warning_cav_infinite_interval"
-    )
-  }
-  invisible(NULL)
-}
-
 # Run one interval calculation, rejecting intervals that use both half-life
-# inclusion and exclusion flags.  Collapse repeated cav infinite-interval
-# warnings within one interval so that the run-level collector counts affected
-# intervals rather than parameter evaluations.
+# inclusion and exclusion flags.
 pk_nca_run_interval <- function(args, uses_include_hl, uses_exclude_hl,
                                 regimen_warnings) {
   if (uses_include_hl && uses_exclude_hl) {
@@ -1122,14 +1090,9 @@ pk_nca_run_interval <- function(args, uses_include_hl, uses_exclude_hl,
       class = "pknca_error_include_exclude_halflife"
     )
   }
-  cav_warnings <- pknca_regimen_warning_collector()
-  on.exit(pk_nca_signal_collected_warnings(cav_warnings), add = TRUE)
-  pk_nca_collect_cav_warnings(
-    pknca_collect_regimen_warnings(
-      do.call(pk.nca.interval, args),
-      regimen_warnings
-    ),
-    cav_warnings
+  pknca_collect_regimen_warnings(
+    do.call(pk.nca.interval, args),
+    regimen_warnings
   )
 }
 
@@ -1378,9 +1341,13 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
       # Add all the new data into the output, keeping the dense and sparse
       # results apart (pk.nca() reports every dense result before any sparse
       # one)
-      sparse_row <- attr(calculated_interval, "sparse")
       interval_cols <-
-        current_interval[, c("start", "end", options$keep_interval_cols), drop=FALSE]
+        current_interval[
+          ,
+          c("start", "end", options$keep_interval_cols),
+          drop = FALSE
+        ]
+      sparse_row <- attr(calculated_interval, "sparse")
       if (any(!sparse_row)) {
         ret_dense[[length(ret_dense) + 1L]] <-
           bind_interval_result(interval_cols, calculated_interval[!sparse_row, , drop=FALSE])

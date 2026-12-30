@@ -6406,3 +6406,68 @@ test_that("pknca_unit_conversion() handles zero-row PKNCAresults and conversion_
   )
   expect_identical(df_conv$PPSTRES, numeric(0))
 })
+
+test_that("abort_mr_units_unmatched() handles degenerate and partial-overlap inputs", {
+  expect_null(PKNCA:::abort_mr_units_unmatched(data.frame(), data.frame()))
+
+  # A grouping column ending in `_ref` without a base column is ignored
+  res_suffix <- data.frame(
+    arm_ref = "A",
+    PPTESTCD = "mr.auclast",
+    PPORRESU = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  u_suffix <- data.frame(
+    arm_ref = "A",
+    PPTESTCD = "auclast",
+    PPORRESU = "hr*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  expect_null(PKNCA:::abort_mr_units_unmatched(res_suffix, u_suffix))
+
+  # Secondary `_ref` columns absent from `units` yield no error here
+  res_no_unit_ref <- data.frame(
+    analyte = "M1",
+    analyte_ref = "parent",
+    PPTESTCD = "mr.auclast",
+    PPORRESU = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  u_no_ref <- data.frame(
+    analyte = "parent",
+    PPTESTCD = "auclast",
+    PPORRESU = "hr*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  expect_null(PKNCA:::abort_mr_units_unmatched(res_no_unit_ref, u_no_ref))
+
+  # NA reference value does not trigger the missing-pair abort
+  res_na_ref <- data.frame(
+    analyte = "M1",
+    analyte_ref = NA_character_,
+    PPTESTCD = "mr.auclast",
+    PPORRESU = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  u_with_ref <- data.frame(
+    analyte = "parent",
+    analyte_ref = NA_character_,
+    PPTESTCD = "auclast",
+    PPORRESU = "hr*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  expect_null(PKNCA:::abort_mr_units_unmatched(res_na_ref, u_with_ref))
+
+  # Unmatched metabolite ratio pair aborts unless allow_partial_missing_units is TRUE
+  expect_error(
+    PKNCA:::abort_mr_units_unmatched(res_no_unit_ref, u_with_ref),
+    class = "pknca_error_units_secondary_missing"
+  )
+  expect_null(
+    PKNCA:::abort_mr_units_unmatched(
+      res_no_unit_ref,
+      u_with_ref,
+      allow_partial_missing_units = TRUE
+    )
+  )
+})

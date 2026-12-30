@@ -5,25 +5,13 @@
 #' `pk.tss.monoexponential` due to the fact that with more time or more subjects
 #' the performance of the test changes (see reference).
 #'
-#' Trough concentrations are selected at dosing times and each subject's times
-#' are shifted to time since that subject's first dose (the earliest of that
-#' subject's `time.dosing` when `subject.dosing` is given, or the earliest
-#' `time.dosing` for all subjects otherwise) before pooling.  When multiple
-#' subjects are present and at least one subject has two or more distinct dose
-#' times, nearby dose times across subjects are grouped into candidate start
-#' doses: a new group begins wherever consecutive pooled times are separated by
-#' more than half of the typical dosing interval (the median within-subject
-#' difference between consecutive distinct dose times), and any group holding
-#' two distinct times of the same subject is split at its largest gap
-#' separating such a pair.  Without `subject`, or when no subject has two
-#' distinct times, every distinct time is its own group.
+#' Trough concentrations are selected at dosing times and shifted to time since
+#' each subject's first dose before pooling.  When subjects' dose times differ
+#' slightly, doses closer together than half the usual dosing interval are
+#' treated as the same dose (never two from one subject).  Each step drops one
+#' such dose from all subjects, `min.points` counts doses, the model uses
+#' actual times, and the reported time is the median across subjects.
 #'
-#' Each step drops all troughs in the earliest remaining dose group, while the
-#' linear model is fit to the actual times since first dose.  A minimum of
-#' `min.points` dose groups is required to fit the model.  The reported start
-#' time (the returned estimate, verbose messages, and failed-fit messages) is
-#' the median time of the group across its subjects (one time per subject),
-#' which equals the exact dose time whenever all subjects share the same times.
 #' The model is fit with a different magnitude by treatment (as a factor, if
 #' given) and a random intercept and slope by subject (if given).  The slope
 #' test uses a t interval on the residual degrees of freedom (`lm()` and
@@ -33,19 +21,19 @@
 #'
 #' @param \dots See [pk.tss.data.prep()]
 #' @param check See [pk.tss.data.prep()]
-#' @param min.points The minimum number of dose-time groups (distinct dose
-#'   times when all subjects share the same times or without `subject`)
-#'   required for the fit (a finite whole number of at least 3)
+#' @param min.points The minimum number of doses (distinct dose times when all
+#'   subjects share the same times or without `subject`) required for the fit
+#'   (a finite whole number of at least 3)
 #' @param level The confidence level required for assessment of steady-state
 #' @param verbose Emit messages naming the median time since first dose of each
-#'   candidate start group tried (`pknca_message_tss_trying_time`) and, when
+#'   candidate start dose tried (`pknca_message_tss_trying_time`) and, when
 #'   the model fits, the slope estimate and confidence interval
 #'   (`pknca_message_tss_interval`).
 #' @returns A data frame with one row and the column `tss.stepwise.linear`:
-#'   the median time since first dose of the earliest dose group from which the
+#'   the median time since first dose of the earliest dose from which the
 #'   slope is not significant, or `NA` when there is none (steady state is not
 #'   observed, the models could not be fit, or there are fewer than
-#'   `min.points` dose groups).  The slope is common to all treatments, so the
+#'   `min.points` doses).  The slope is common to all treatments, so the
 #'   estimate is too.  The attribute `"estimates"` says which of these it is
 #'   (see [pk.tss()]), with `estimate` and any times in `message` on the
 #'   time-since-first-dose scale.  There is no confidence interval for the
