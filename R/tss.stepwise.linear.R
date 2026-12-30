@@ -13,11 +13,17 @@
 #' actual times, and the reported time is the median across subjects.
 #'
 #' The model is fit with a different magnitude by treatment (as a factor, if
-#' given) and a random intercept and slope by subject (if given).  The slope
-#' test uses a t interval on the residual degrees of freedom (`lm()` and
-#' `confint()` without `subject`; `nlme::intervals()` with `subject`).  An
-#' exact plateau (a zero slope fitted exactly) counts as steady state, and zero
-#' residual degrees of freedom gives `"insufficient_data"`.
+#' given and more than one treatment remains from the candidate start dose) and
+#' a random intercept and slope by subject (if given).  When treatment arms
+#' have unequal lengths, late start times may hold troughs from only a subset
+#' of treatments (fitting without the `treatment` term when only one treatment
+#' remains), so an estimate found at a late start time may describe the longer
+#' arm(s) only; in that case, `message` in `attr(result, "estimates")` names
+#' the treatment(s) the estimate came from.  The slope test uses a t interval
+#' on the residual degrees of freedom (`lm()` and `confint()` without
+#' `subject`; `nlme::intervals()` with `subject`).  An exact plateau (a zero
+#' slope fitted exactly) counts as steady state, and zero residual degrees of
+#' freedom gives `"insufficient_data"`.
 #'
 #' @param \dots See [pk.tss.data.prep()]
 #' @param check See [pk.tss.data.prep()]
@@ -33,12 +39,15 @@
 #'   the median time since first dose of the earliest dose from which the
 #'   slope is not significant, or `NA` when there is none (steady state is not
 #'   observed, the models could not be fit, or there are fewer than
-#'   `min.points` doses).  The slope is common to all treatments, so the
-#'   estimate is too.  The attribute `"estimates"` says which of these it is
-#'   (see [pk.tss()]), with `estimate` and any times in `message` on the
-#'   time-since-first-dose scale.  There is no confidence interval for the
-#'   estimate:  it is the earliest dose time of a sequence of tests, which has
-#'   no derived sampling distribution.
+#'   `min.points` doses).  The slope is common to the treatments present from
+#'   that start dose, so a single estimate is returned; when treatment arms
+#'   have unequal lengths and steady state is found after shorter arms have
+#'   ended, the estimate describes only the remaining longer arm(s), and
+#'   `message` in the `"estimates"` attribute names them.  The attribute
+#'   `"estimates"` says which of these it is (see [pk.tss()]), with `estimate`
+#'   and any times in `message` on the time-since-first-dose scale.  There is
+#'   no confidence interval for the estimate:  it is the earliest dose time of
+#'   a sequence of tests, which has no derived sampling distribution.
 #' @family Time to steady-state calculations
 #' @references Maganti L, Panebianco DL, Maes AL.  Evaluation of Methods for
 #' Estimating Time to Steady State with Examples from Phase 1 Studies. AAPS
@@ -101,12 +110,12 @@ pk.tss.stepwise.linear_run <- function(...,
       )
     )
   }
-  # Assign treatment if given and with multiple levels
-  formula.to.fit <- stats::as.formula("conc~time")
-  if ("treatment" %in% names(modeldata))
-    formula.to.fit <- stats::as.formula("conc~time+treatment")
+  all_treatments <- levels(factor(modeldata[["treatment"]]))
+  formula_time_only <- stats::as.formula("conc~time")
+  formula_with_treatment <- stats::as.formula("conc~time+treatment")
   has_subject <- "subject" %in% names(modeldata)
   ret <- NA_real_
+  ret_treatments <- character(0)
   # Start times whose model could not be fit, with the reason
   fit_failures <- character()
   insufficient_df <- character()
@@ -131,11 +140,20 @@ pk.tss.stepwise.linear_run <- function(...,
         ,
         drop = FALSE
       ]
+    current_treatments <- levels(factor(current.modeldata[["treatment"]]))
+    # Fit without treatment when fewer than two treatments remain from this
+    # start dose; lm() and nlme::lme() drop unused factor levels themselves.
+    current_formula <-
+      if (length(current_treatments) >= 2L) {
+        formula_with_treatment
+      } else {
+        formula_time_only
+      }
     current.interval <-
       tryCatch(
         pk.tss.stepwise.linear_interval(
           modeldata = current.modeldata,
-          formula.to.fit = formula.to.fit,
+          formula.to.fit = current_formula,
           level = level
         ),
         error = identity
@@ -178,6 +196,7 @@ pk.tss.stepwise.linear_run <- function(...,
       # plateau) indicates a non-significant slope, i.e. steady state.
       if (tss_interval_includes_zero(current.interval, current.modeldata)) {
         ret <- current_start
+        ret_treatments <- current_treatments
       }
     }
     remaining_groups <- remaining_groups[-1L]
@@ -187,10 +206,18 @@ pk.tss.stepwise.linear_run <- function(...,
   # nothing was found:  then NA could be from failures, not from the data.
   if (!is.na(ret)) {
     status <- "estimated"
+    subset_msg <-
+      tss_stepwise_treatment_message(
+        used_treatments = ret_treatments,
+        all_treatments = all_treatments
+      )
     message <-
-      paste(
-        "No confidence interval: the estimate is the earliest dose time of a",
-        "sequence of tests, which has no derived sampling distribution"
+      tss_join_messages(
+        subset_msg,
+        paste(
+          "No confidence interval: the estimate is the earliest dose time of a",
+          "sequence of tests, which has no derived sampling distribution"
+        )
       )
   } else if (length(fit_failures) > 0) {
     status <- "fit_failed"
@@ -323,4 +350,32 @@ tss_interval_includes_zero <- function(interval, modeldata) {
     return(TRUE)
   }
   sign(lower) != sign(upper)
+}
+
+#' Message naming the treatments used when fewer than all treatments remain
+#'
+#' @param used_treatments Character vector of treatments present in the fitted
+#'   subset.
+#' @param all_treatments Character vector of all treatments present in the
+#'   prepared trough data.
+#' @returns A character scalar naming the remaining treatment(s) when
+#'   `used_treatments` is a proper subset of `all_treatments`, or
+#'   `NA_character_` when all treatments are represented (or no treatment
+#'   column is present).
+#' @keywords Internal
+#' @noRd
+tss_stepwise_treatment_message <- function(used_treatments, all_treatments) {
+  if (length(all_treatments) == 0L ||
+      length(used_treatments) == 0L ||
+      all(all_treatments %in% used_treatments)) {
+    return(NA_character_)
+  }
+  sprintf(
+    paste(
+      "Estimate is from %s %s only (not all treatments have troughs",
+      "from this start time)"
+    ),
+    ngettext(length(used_treatments), "treatment", "treatments"),
+    paste(used_treatments, collapse = ", ")
+  )
 }

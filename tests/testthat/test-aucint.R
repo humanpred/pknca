@@ -2742,3 +2742,63 @@ test_that("NULL route and duration.dose map to extravascular and duration 0 when
   expect_false(isTRUE(all.equal(as.numeric(aumc_route_null), as.numeric(aumc_iv))))
   expect_false(isTRUE(all.equal(as.numeric(aumc_iv_dur_null), as.numeric(aumc_iv_dur05))))
 })
+
+test_that("pk.calc.aucint forwards conc.origin and rejects unknown arguments", {
+  # Without dosing data, conc.origin = 5 matches time.dose = 0:
+  # [0, 1] log down 5 -> 1 (4 / log(5)), [1, 2] lin up 1 -> 2 (1.5),
+  # [2, 3] log down 2 -> 1 (1 / log(2)).
+  expected_auc <- 4 / log(5) + 1.5 + 1 / log(2)
+  auc_no_dose <- pk.calc.aucint.last(
+    conc = c(1, 2, 1), time = 1:3, start = 0, end = 3, conc.origin = 5
+  )
+  auc_with_dose <- pk.calc.aucint.last(
+    conc = c(1, 2, 1), time = 1:3, start = 0, end = 3,
+    conc.origin = 5, time.dose = 0
+  )
+  expect_equal(as.numeric(auc_no_dose), expected_auc, tolerance = 1e-12)
+  expect_equal(as.numeric(auc_with_dose), expected_auc, tolerance = 1e-12)
+
+  # conc.origin = NA gives NA with warning both with and without dosing data
+  expect_warning(
+    res_na_nodose <- pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 0, end = 3, conc.origin = NA
+    ),
+    class = "pknca_warning_missing_interpolated_concentrations"
+  )
+  expect_identical(res_na_nodose, NA_real_)
+  expect_warning(
+    res_na_dose <- pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 0, end = 3,
+      conc.origin = NA, time.dose = 0
+    ),
+    class = "pknca_warning_missing_interpolated_concentrations"
+  )
+  expect_identical(res_na_dose, NA_real_)
+
+  # Misspelled and unnamed arguments abort whether or not boundaries are missing
+  expect_error(
+    pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 0, end = 3, conc.orign = 5
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 1, end = 3, conc.orign = 5
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 1, end = 3,
+      conc.origin = 1, conc.origin = 2
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 1, end = 3, conc.origin = "A"
+    ),
+    class = "pknca_error_conc_origin_invalid"
+  )
+})
