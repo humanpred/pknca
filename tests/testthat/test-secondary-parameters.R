@@ -4918,6 +4918,24 @@ test_that("split-interval secondary helpers handle degenerate inputs", {
     PKNCA:::interval_pick_split_row(1L, iv_one, param = "ratio.cmax"),
     1L
   )
+  iv_ptr <- data.frame(
+    start = c(0, 0),
+    end = c(24, 24),
+    impute = c(NA_character_, "start_predose"),
+    cmax = c(FALSE, TRUE),
+    ratio.cmax = c(FALSE, TRUE),
+    ratio.cmax_ref = c("ref1", NA_character_)
+  )
+  expect_identical(
+    PKNCA:::interval_pick_split_row(
+      c(1L, 2L), iv_ptr, param = "ratio.cmax", own_args = "cmax"
+    ),
+    1L
+  )
+  expect_identical(
+    PKNCA:::interval_pick_split_row(c(1L, 2L), iv_ptr, param = NULL),
+    2L
+  )
   expect_identical(
     PKNCA:::interval_select_test_rows(iv_one, integer(0), param = "ratio.cmax"),
     integer(0)
@@ -4939,16 +4957,84 @@ test_that("split-interval secondary helpers handle degenerate inputs", {
     PKNCA:::secondary_ref_target_row(iv_two_none, c(1L, 2L), "cmax"),
     NA_integer_
   )
-  expect_identical(
-    PKNCA:::secondary_ref_constant_keep_cols(iv_one, integer(0), "impute"),
-    character(0)
+
+  # Ungrouped split-interval calculation and exclusion propagation
+  d_conc_u <- data.frame(
+    time = c(0, 1, 2, 4, 24, 25, 26, 28, 48),
+    conc = c(2, 100, 50, 25, 5, 300, 100, 50, 10)
   )
-  expect_identical(
-    PKNCA:::secondary_ref_constant_keep_cols(iv_one, 1L, character(0)),
-    character(0)
+  d_dose_u <- data.frame(
+    time = c(0, 24),
+    dose = c(100, 100),
+    route = "intravascular"
   )
-  g0 <- data.frame(row.names = 1L)
-  k1 <- data.frame(impute = "start_predose")
-  expect_identical(PKNCA:::secondary_combine_key_values(g0, k1), k1)
-  expect_identical(PKNCA:::secondary_combine_key_values(k1, NULL), k1)
+  iv_u <- interval_add_secondary(
+    pknca_interval_table(
+      c(0, 24), c(24, 48), dosing = "steady_state", route = "iv_bolus"
+    ),
+    param = "ratio.cmax",
+    reference = data.frame(start = 0, end = 24)
+  )
+  res_u <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc_u, conc ~ time),
+      PKNCAdose(d_dose_u, dose ~ time, route = "route"),
+      intervals = iv_u
+    )
+  )
+  df_u <- as.data.frame(res_u)
+  expect_equal(df_u$PPORRES[df_u$PPTESTCD %in% "ratio.cmax"], 3, tolerance = 1e-12)
+  res_u_ex <- exclude(
+    res_u,
+    reason = "Bad ref",
+    mask = df_u$PPTESTCD %in% "cmax" & df_u$start == 0
+  )
+  df_u_ex <- as.data.frame(res_u_ex)
+  expect_identical(
+    df_u_ex$exclude[df_u_ex$PPTESTCD %in% "ratio.cmax"],
+    "Reference cmax (0-24): Bad ref"
+  )
+
+  # Crossover ref_vary with an impute-split reference and kept interval column
+  d_conc_xo <- rbind(
+    data.frame(
+      subject = 1, trt = "Ref", period = 1,
+      time = c(0, 1, 2, 4, 24), conc = c(2, 100, 50, 25, 5)
+    ),
+    data.frame(
+      subject = 1, trt = "Test", period = 2,
+      time = c(0, 1, 2, 4, 24), conc = c(5, 300, 100, 50, 10)
+    )
+  )
+  d_dose_xo <- data.frame(
+    subject = 1, trt = c("Ref", "Test"), period = c(1, 2),
+    time = c(0, 0), dose = c(100, 100), route = "intravascular"
+  )
+  iv_xo_one <- pknca_interval_table(
+    0, 24, dosing = "steady_state", route = "iv_bolus"
+  )
+  iv_xo <- rbind(
+    cbind(data.frame(trt = "Ref", tag = "main"), iv_xo_one),
+    cbind(data.frame(trt = "Test", tag = "main"), iv_xo_one)
+  )
+  iv_xo <- interval_add_secondary(
+    iv_xo,
+    param = "ratio.cmax",
+    reference = data.frame(trt = "Ref"),
+    ref_vary = "period"
+  )
+  res_xo <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc_xo, conc ~ time | trt + period + subject),
+      PKNCAdose(d_dose_xo, dose ~ time | trt + period + subject, route = "route"),
+      intervals = iv_xo,
+      options = list(keep_interval_cols = "tag")
+    )
+  )
+  df_xo <- as.data.frame(res_xo, filter_requested = TRUE)
+  r_xo <- df_xo[df_xo$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_xo), 1L)
+  expect_equal(r_xo$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(r_xo$tag, "main")
+  expect_identical(r_xo$impute, "start_predose")
 })
