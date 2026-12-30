@@ -62,11 +62,11 @@
 #'   the other subjects sampled at `0`, on the same time basis); a subject
 #'   first sampled at or after that time is judged against `0` to `0`.
 #'   The exclusion reasons, warnings, and messages show the widened range.  A
-#'   sample at the interval start counts only when the subject's dose at or
-#'   before the interval start is an intravascular bolus (route intravascular
-#'   and no duration or a duration of zero in [PKNCAdose()]), so a predose
-#'   sample does not count after an extravascular dose or when the results
-#'   have no dose data.
+#'   sample at the interval start counts when the results have no dosing data
+#'   (or the subject has no dose at or before the interval start), or when that
+#'   dose is an intravascular bolus (route intravascular and no duration or a
+#'   duration of zero in [PKNCAdose()]); after an extravascular dose or an
+#'   intravascular infusion, it is taken as predose and does not count.
 #'
 #'   The samples are the concentration rows with an actual time within the
 #'   interval (the rows that [pk.nca()] used) that have a concentration and
@@ -710,10 +710,10 @@ pknca_register_exclude_rule(
       range_tolerance = paste(
         "The relative tolerance (at least 0 and less than 1, default 0.1)",
         "that widens each Tmax range by lowering its start by this fraction",
-        "and raising its end by this fraction; when a range is 0 to 0 after",
-        "an intravascular bolus, a positive value keeps a subject first",
-        "sampled before the group's next sampling time after 0, and 0",
-        "switches both off"
+        "and raising its end by this fraction; when a range is 0 to 0 and a",
+        "sample at the interval start counts (an intravascular bolus or no",
+        "dosing data), a positive value keeps a subject first sampled before",
+        "the group's next sampling time after 0, and 0 switches both off"
       )
     )
 )
@@ -854,10 +854,12 @@ exclude_nca_tmax_coverage_prepare <- function(object, cache) {
 
 #' Does a sample at the interval start count toward a subject's coverage?
 #'
-#' It does when the dose at or before the interval start is an intravascular
-#' bolus (as [PKNCAdose()] records it:  route intravascular with no duration
-#' or a duration of zero), since the concentration then peaks at the start.
-#' Without dose data, it does not.
+#' It does when the results have no dosing data (or the subject has no dose at
+#' or before the interval start), or when that dose is an intravascular bolus
+#' (as [PKNCAdose()] records it:  route intravascular with no duration or a
+#' duration of zero), since the concentration then peaks at the start.  After
+#' an extravascular dose or an intravascular infusion, it is taken as predose
+#' and does not count.
 #'
 #' @param subject The subject's Tmax row of the results
 #' @param start The interval start
@@ -868,12 +870,12 @@ exclude_nca_tmax_coverage_prepare <- function(object, cache) {
 #' @noRd
 exclude_nca_tmax_coverage_start_counts <- function(subject, start, tolerance, cache) {
   if (!cache$has_dose) {
-    return(FALSE)
+    return(TRUE)
   }
   subject_key <- pknca_interval_group_key(subject, cache$dose_key_cols)
   candidates <- which(cache$dose_key == subject_key & !is.na(cache$dose_time) & cache$dose_time <= start + tolerance)
   if (length(candidates) == 0) {
-    return(FALSE)
+    return(TRUE)
   }
   last_dose <- candidates[which.max(cache$dose_time[candidates])]
   identical(
@@ -1066,9 +1068,27 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
         } else if (length(position) == 0) {
           "no sample in the interval"
         } else {
-          sprintf("nearest sample at %g%s", exclude_nca_tmax_coverage_nearest(position, outer_range), unit_text)
+          sprintf(
+            "nearest sample at %g%s",
+            exclude_nca_tmax_coverage_nearest(position, outer_range),
+            unit_text
+          )
         }
-      verdict$reason <- sprintf("no sample in the outer Tmax range of the group (%s, %s)", outer_text, nearest_text)
+      if (
+        !start_counts &&
+          current_subject$has_start_sample &&
+          all(abs(outer_range) <= tolerance)
+      ) {
+        nearest_text <- paste0(
+          nearest_text,
+          "; sample at time 0 is taken as predose"
+        )
+      }
+      verdict$reason <- sprintf(
+        "no sample in the outer Tmax range of the group (%s, %s)",
+        outer_text,
+        nearest_text
+      )
     } else if (
       !any(exclude_nca_tmax_in_range(
         position,
@@ -1147,12 +1167,19 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
 #' @inheritParams exclude_nca_tmax_coverage_subject
 #' @returns A list with `position` (the sample times that count), `tmax_position`
 #'   (the Tmax on the same basis, `NA` when its sample has no nominal time),
-#'   `start_counts`, and `no_nominal` (does the subject have usable samples but
-#'   none with a nominal time?)
+#'   `start_counts`, `has_start_sample` (does the subject have a sample at the
+#'   interval start?), and `no_nominal` (does the subject have usable samples
+#'   but none with a nominal time?)
 #' @keywords Internal
 #' @noRd
 exclude_nca_tmax_coverage_subject_samples <- function(sample_conc, tmax, start, tolerance, start_counts, cache) {
-  ret <- list(position = numeric(), tmax_position = tmax, start_counts = start_counts, no_nominal = FALSE)
+  ret <- list(
+    position = numeric(),
+    tmax_position = tmax,
+    start_counts = start_counts,
+    has_start_sample = FALSE,
+    no_nominal = FALSE
+  )
   if (cache$use_nominal) {
     nominal <- sample_conc[[cache$nominal_col]]
     ret$no_nominal <- nrow(sample_conc) > 0 && all(is.na(nominal))
@@ -1170,6 +1197,7 @@ exclude_nca_tmax_coverage_subject_samples <- function(sample_conc, tmax, start, 
   }
   # Unscheduled samples have no nominal time to place them by
   position <- position[!is.na(position)]
+  ret$has_start_sample <- any(abs(position) <= tolerance)
   if (!start_counts) {
     position <- position[position > tolerance]
   }
@@ -1298,8 +1326,8 @@ exclude_nca_tmax_next_time_after_start <- function(subjects, tolerance) {
 #'
 #' When the group's Tmax range is at the interval start (`0` to `0`),
 #' `range_tolerance > 0`, and a sample at the interval start counts for the
-#' subject (an intravascular bolus), a subject whose earliest sample after the
-#' interval start comes before `next_time` is kept.
+#' subject (an intravascular bolus or no dosing data), a subject whose earliest
+#' sample after the interval start comes before `next_time` is kept.
 #'
 #' @param position The subject's sample times relative to the interval start
 #' @param tmax_range The lower and upper bounds of the Tmax range
