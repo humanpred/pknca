@@ -377,7 +377,11 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
   # tmax and tlast are derived from the standard (above-LOQ) data before the
   # end-of-dose filter so that a direct call agrees with pk.nca().
   if (missing(tmax)) {
-    ret$tmax <- pk.calc.tmax(data$conc, data$time, first.tmax=first.tmax, check=FALSE)
+    ret$tmax <- pk_calc_tmax_apply(
+      conc = data$conc,
+      time = data$time,
+      first.tmax = first.tmax
+    )
   } else {
     ret$tmax <- tmax
   }
@@ -882,7 +886,13 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
   idx <- seq_along(conc)
   if (check) {
     data <-
-      clean.conc.blq(conc, time, idx = idx, conc.blq = conc.blq, conc.na = conc.na, check = FALSE)
+      clean_conc_blq_apply(
+        conc = conc,
+        time = time,
+        idx = idx,
+        conc.blq = conc.blq,
+        conc.na = conc.na
+      )
   } else {
     data <- data.frame(conc = conc, time = time, idx = idx)
   }
@@ -1585,10 +1595,9 @@ get_halflife_points.PKNCAresults <- function(object) {
     }
 
   exclude_col <- object$columns$exclude
-  options <- object$data$options
-  if (is.null(options)) {
-    options <- list()
-  }
+  options <- mark_pknca_options_merged(
+    merge_pknca_options(options = object$data$options)
+  )
 
   ret <- rep(NA, nrow(conc_df))
   for (idx in seq_len(nrow(base_results))) {

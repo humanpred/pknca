@@ -94,11 +94,15 @@ pk_nca_run <- function(data, verbose=FALSE) {
       rlang::inform("Setting up options", class = "pknca_message_setup_options")
     }
     data$options <- merge_pknca_options(options = data$options)
-    # A working copy: reference intervals gain the source parameters their links
-    # need, and the results keep the columns of interval_keep_cols().  The
-    # PKNCAresults below keeps `data`, so neither becomes visible in `x$data`.
+    # A working copy: reference intervals gain the source parameters their
+    # links need, results keep the columns of interval_keep_cols(), and the
+    # marked options list lets PKNCA.choose.option() read values without
+    # re-checking.  The PKNCAresults below keeps `data`, so none of these
+    # appear in `x$data`.
     data_calc <- data
-    data_calc$options["keep_interval_cols"] <- list(interval_keep_cols(data))
+    data_calc$options <- mark_pknca_options_merged(data$options)
+    data_calc$options["keep_interval_cols"] <-
+      list(interval_keep_cols(data_calc))
     cav_warnings <- pknca_regimen_warning_collector()
     on.exit(pk_nca_emit_cav_warnings(cav_warnings), add = TRUE)
     results <- pk_nca_collect_cav_warnings(

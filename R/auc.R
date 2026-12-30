@@ -209,27 +209,23 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   # Estimate boundary concentrations from the full cleaned profile so that
   # inserting the start point does not shift Tlast before estimating the end.
   conc_start <-
-    interp.extrap.conc(
-      data$conc, data$time,
+    interp_extrap_conc_apply(
+      data = data,
       time.out = interval_start,
       lambda.z = lambda_z_interp,
       clast = clast_interp,
       method = method,
-      auc.type = auc.type,
-      options = options,
-      check = FALSE
+      auc.type = auc.type
     )
   conc_end <-
     if (is.finite(interval_end)) {
-      interp.extrap.conc(
-        data$conc, data$time,
+      interp_extrap_conc_apply(
+        data = data,
         time.out = interval_end,
         lambda.z = lambda_z_interp,
         clast = clast_interp,
         method = method,
-        auc.type = auc.type,
-        options = options,
-        check = FALSE
+        auc.type = auc.type
       )
     } else {
       NA_real_

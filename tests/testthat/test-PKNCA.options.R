@@ -1553,3 +1553,341 @@ test_that("assert_hl_points_order() checks max.hl.points > min.hl.points and res
   expect_false(inherits(err_custom, "pknca_error_invalid_option_hl_points"))
   expect_false(inherits(err_custom, "pknca_error_invalid_option"))
 })
+
+pknca_test_impute_start_user7 <- function(conc, time, start = 0, ...) {
+  ret <- data.frame(conc = conc, time = time)
+  if (!any(time %in% start)) {
+    ret <- rbind(data.frame(conc = 7, time = start), ret)
+  }
+  ret
+}
+
+test_that("mark_pknca_options_merged() skips re-validation on read while still checking explicit values", {
+  saved_opts <- PKNCA.options()
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+
+  expect_warning(
+    PKNCA.options(adj.r.squared.factor = 0.02, max.missing = 0.6, conc.na = -1),
+    class = "pknca_warning_adj_r2_factor_large"
+  ) |>
+    expect_warning(class = "pknca_warning_max_missing_large") |>
+    expect_warning(class = "pknca_warning_conc_na_negative")
+
+  merged <- PKNCA:::mark_pknca_options_merged(PKNCA:::merge_pknca_options(list()))
+  expect_s3_class(merged, "pknca_options_merged")
+
+  # Reading from a marked merged list emits no warnings and returns exact values
+  expect_no_warning(
+    val_adj <- PKNCA.choose.option("adj.r.squared.factor", options = merged)
+  )
+  expect_identical(val_adj, 0.02)
+  expect_no_warning(
+    val_mm <- PKNCA.choose.option("max.missing", options = merged)
+  )
+  expect_identical(val_mm, 0.6)
+  expect_no_warning(
+    val_na <- PKNCA.choose.option("conc.na", options = merged)
+  )
+  expect_identical(val_na, -1)
+  expect_no_warning(
+    r2_factors <- PKNCA:::apply_r_squared_factor_options(options = merged)
+  )
+  expect_identical(
+    r2_factors,
+    list(adj.r.squared.factor = 0.02, r.squared.factor = NA_real_)
+  )
+
+  # Non-NULL `value` is still validated even when `options` is marked
+  expect_error(
+    PKNCA.choose.option("auc.method", value = "bogus", options = merged),
+    class = "pknca_error_invalid_option_auc_method"
+  )
+  expect_warning(
+    expect_identical(
+      PKNCA.choose.option("first.tmax", value = 1, options = merged),
+      TRUE
+    ),
+    class = "pknca_warning_first_tmax_converted"
+  )
+
+  # Unknown or degenerate `name` still falls through to PKNCA.options()
+  expect_error(
+    PKNCA.choose.option("unknown_option_xyz", options = merged),
+    class = "pknca_error_unknown_options"
+  )
+  expect_error(
+    PKNCA.choose.option(123, options = merged),
+    class = "pknca_error_unknown_options"
+  )
+  expect_identical(
+    PKNCA.choose.option(c("auc.method", "conc.na"), options = merged),
+    list(auc.method = "lin up/log down", conc.na = -1)
+  )
+  # Empty marked list falls back to global PKNCA.options()
+  empty_marked <- PKNCA:::mark_pknca_options_merged(list())
+  expect_identical(
+    PKNCA.choose.option("auc.method", options = empty_marked),
+    "lin up/log down"
+  )
+})
+
+test_that("direct pk.calc.*() calls with options = list(...) still reject invalid values and warn once", {
+  saved_opts <- PKNCA.options()
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+
+  conc <- c(0, 10, 8, 5, 2, 1)
+  time <- c(0, 1, 2, 4, 8, 12)
+
+  expect_error(
+    pk.calc.auc(conc = conc, time = time, options = list(auc.method = "bogus")),
+    class = "pknca_error_invalid_option_auc_method"
+  )
+  expect_error(
+    pk.calc.auc(conc = conc, time = time, options = list(conc.na = "bogus")),
+    class = "pknca_error_conc_na_invalid"
+  )
+  expect_error(
+    pk.calc.tmax(conc = conc, time = time, options = list(first.tmax = "bogus")),
+    class = "pknca_error_first_tmax_not_logical"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = conc, time = time,
+      options = list(adj.r.squared.factor = 2)
+    ),
+    class = "pknca_error_adj.r.squared.factor_out_of_bounds"
+  )
+  expect_error(
+    pk.calc.half.life(
+      conc = conc, time = time,
+      options = list(r.squared.factor = 2)
+    ),
+    class = "pknca_error_r.squared.factor_out_of_bounds"
+  )
+
+  # Chained internal cleaners and tmax do not repeat option warnings
+  w_blq <- testthat::capture_warnings(
+    clean.conc.blq(conc = c(NA, 10, 0, 5), time = 0:3, options = list(conc.na = -1))
+  )
+  expect_identical(length(w_blq), 1L)
+  expect_match(w_blq, "conc\\.na is usually not < 0")
+
+  w_hl_blq <- testthat::capture_warnings(
+    pk.calc.half.life(conc = conc, time = time, options = list(conc.blq = -1))
+  )
+  expect_identical(length(w_hl_blq), 1L)
+  expect_match(w_hl_blq, "conc\\.blq is usually not < 0")
+
+  w_hl_tmax <- testthat::capture_warnings(
+    pk.calc.half.life(conc = conc, time = time, options = list(first.tmax = 1))
+  )
+  expect_identical(length(w_hl_tmax), 1L)
+  expect_match(w_hl_tmax, "Converting first\\.tmax to a logical value: TRUE")
+})
+
+test_that("option validation warnings are emitted once, not repeated across profiles or summary columns", {
+  saved_opts <- PKNCA.options()
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  d_conc <- data.frame(
+    id = rep(1:3, each = 8),
+    time = rep(c(0, 0.25, 0.5, 1, 2, 4, 8, 12), 3),
+    conc = rep(c(0, 10, 9, 8, 6, 3.5, 1.2, 0.4), 3) * rep(c(1, 1.2, 0.8), each = 8)
+  )
+  d_dose <- data.frame(id = 1:3, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  iv_hl <- data.frame(start = 0, end = Inf, half.life = TRUE, aucinf.obs = TRUE)
+  iv_sum <- data.frame(
+    start = 0, end = Inf, cmax = TRUE, tmax = TRUE, half.life = TRUE
+  )
+
+  # Global adj.r.squared.factor warns once at set time, not during pk.nca()
+  expect_warning(
+    PKNCA.options(adj.r.squared.factor = 0.02),
+    class = "pknca_warning_adj_r2_factor_large"
+  )
+  o_data_hl <- PKNCAdata(o_conc, o_dose, intervals = iv_hl)
+  expect_no_warning(res_hl <- pk.nca(o_data_hl))
+  expect_identical(nrow(res_hl$result), 42L)
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  # PKNCAdata(options = list(first.tmax = 1)) warns once, stores TRUE, and
+  # pk.nca() warns zero times
+  expect_warning(
+    o_data_ft <- PKNCAdata(
+      o_conc, o_dose,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE, tmax = TRUE),
+      options = list(first.tmax = 1)
+    ),
+    class = "pknca_warning_first_tmax_converted"
+  )
+  expect_identical(o_data_ft$options, list(first.tmax = TRUE))
+  expect_no_warning(res_ft <- pk.nca(o_data_ft))
+  expect_identical(nrow(res_ft$result), 6L)
+
+  # PKNCAdata(options = list(adj.r.squared.factor = 0.02)) warns once
+  expect_warning(
+    o_data_r2 <- PKNCAdata(
+      o_conc, o_dose,
+      intervals = iv_hl,
+      options = list(adj.r.squared.factor = 0.02)
+    ),
+    class = "pknca_warning_adj_r2_factor_large"
+  )
+  expect_no_warning(pk.nca(o_data_r2))
+
+  # Global max.missing warns once at set time, not per summary column
+  expect_warning(
+    PKNCA.options(max.missing = 0.6),
+    class = "pknca_warning_max_missing_large"
+  )
+  res_sum <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = iv_sum))
+  expect_no_warning(summary(res_sum))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  # Per-analysis max.missing warns once at PKNCAdata(), never in pk.nca() or summary()
+  expect_warning(
+    o_data_mm <- PKNCAdata(
+      o_conc, o_dose,
+      intervals = iv_sum,
+      options = list(max.missing = 0.6)
+    ),
+    class = "pknca_warning_max_missing_large"
+  )
+  expect_no_warning(res_mm <- pk.nca(o_data_mm))
+  expect_no_warning(summary(res_mm))
+
+  # get_halflife_points() does not repeat conc.blq warning per interval
+  expect_warning(
+    o_data_blq <- PKNCAdata(
+      o_conc, o_dose,
+      intervals = iv_hl,
+      options = list(conc.blq = -1)
+    ),
+    class = "pknca_warning_conc_blq_negative"
+  )
+  expect_no_warning(res_blq <- pk.nca(o_data_blq))
+  expect_no_warning(pts_blq <- get_halflife_points(res_blq))
+  expect_identical(length(pts_blq), nrow(d_conc))
+})
+
+test_that("option reads have no stale cache for changed options, new parameters, or new methods", {
+  saved_opts <- PKNCA.options()
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  local_interval_cols()
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  d_conc <- data.frame(
+    id = 1L,
+    time = c(0, 1, 2, 4, 8),
+    conc = c(0, 10, 8, 4, 1)
+  )
+  d_dose <- data.frame(id = 1L, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = 8, auclast = TRUE)
+  )
+
+  # 1. Changed global option is seen immediately on the same PKNCAdata object
+  PKNCA.options(auc.method = "linear")
+  res_lin <- pk.nca(o_data)
+  expect_equal(res_lin$result$PPORRES, 36, tolerance = 1e-12)
+
+  PKNCA.options(auc.method = "lin up/log down")
+  res_log <- pk.nca(o_data)
+  expect_true(res_log$result$PPORRES < 36)
+  expect_equal(
+    res_log$result$PPORRES,
+    34.160570807894587,
+    tolerance = 1e-12
+  )
+
+  # 2. Newly registered parameter is seen immediately by options, PKNCAdata, pk.nca
+  add.interval.col(
+    name = "cmax_custom_e5",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Custom Cmax",
+    desc = "Custom test parameter"
+  )
+  PKNCA.options(
+    single.dose.aucs = data.frame(start = 0, end = 8, cmax_custom_e5 = TRUE)
+  )
+  o_data_new_param <- PKNCAdata(
+    o_conc, o_dose,
+    options = list(auto.interval.method = "legacy")
+  )
+  res_new_param <- pk.nca(o_data_new_param)
+  expect_identical(res_new_param$result$PPTESTCD, "cmax_custom_e5")
+  expect_equal(res_new_param$result$PPORRES, 10)
+
+  # 3. Newly registered imputation method is seen immediately by pk.nca()
+  assign(
+    "PKNCA_impute_method_start_user7",
+    pknca_test_impute_start_user7,
+    envir = globalenv()
+  )
+  withr::defer(rm("PKNCA_impute_method_start_user7", envir = globalenv()))
+  d_conc_no0 <- data.frame(id = 1L, time = c(1, 2, 4), conc = c(10, 5, 2))
+  o_data_imp <- PKNCAdata(
+    PKNCAconc(d_conc_no0, conc ~ time | id),
+    o_dose,
+    intervals = data.frame(start = 0, end = 4, cstart = TRUE),
+    impute = "start_user7"
+  )
+  res_imp <- pk.nca(o_data_imp)
+  expect_equal(res_imp$result$PPORRES, 7)
+
+  # 4. Changed global max.missing and new summary method seen immediately by summary()
+  d_miss <- data.frame(
+    id = 1:5,
+    time = 0,
+    conc = c(NA_real_, NA_real_, 10, 20, 30)
+  )
+  res_miss <- suppressWarnings(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(d_miss, conc ~ time | id),
+        intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+      )
+    ),
+    classes = "pknca_warning_all_concentration_missing"
+  )
+  PKNCA.options(max.missing = 0.5)
+  s_50 <- summary(res_miss)
+  expect_false(identical(s_50$cmax, "NC"))
+  PKNCA.options(max.missing = 0.2)
+  s_20 <- summary(res_miss)
+  expect_identical(s_20$cmax, "NC")
+
+  orig_cmax_sum <- PKNCA.set.summary()$cmax
+  withr::defer(
+    PKNCA.set.summary(
+      name = "cmax",
+      description = orig_cmax_sum$description,
+      point = orig_cmax_sum$point,
+      spread = orig_cmax_sum$spread,
+      rounding = orig_cmax_sum$rounding
+    )
+  )
+  PKNCA.options(max.missing = 0.5)
+  PKNCA.set.summary(
+    name = "cmax",
+    description = "arithmetic mean",
+    point = business.mean,
+    rounding = list(round = 1)
+  )
+  s_new_method <- summary(res_miss)
+  expect_identical(s_new_method$cmax, "20.0, n=3")
+})

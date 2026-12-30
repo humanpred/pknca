@@ -204,8 +204,10 @@ summary.PKNCAresults <- function(object, ...,
     )
 
   # Calculation ####
-  summary_options <- merge_pknca_options(
-    options = object$user_options %||% list()
+  summary_options <- mark_pknca_options_merged(
+    merge_pknca_options(
+      options = object$user_options %||% list()
+    )
   )
   ret <-
     summarize_PKNCAresults_object(
