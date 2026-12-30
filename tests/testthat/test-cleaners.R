@@ -877,3 +877,154 @@ test_that("clean_conc_blq_by_profile shares predose samples across adjacent dose
     expected_dropped_8
   )
 })
+
+test_that("post_bolus_sample_mask and clean_conc_blq_by_profile agree on post-bolus samples", {
+  time_2d <- c(0, 2, 4, 20, 24, 26, 30)
+  conc_zero <- c(100, 50, 25, 0, 90, 45, 20)
+  conc_pos <- c(100, 50, 25, 4, 90, 45, 20)
+  doses <- c(0, 24)
+  expected_pb <- c(TRUE, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE)
+
+  for (cc in list(conc_zero, conc_pos)) {
+    cleaned <- clean_conc_blq_by_profile(
+      conc = cc,
+      time = time_2d,
+      time.dose = doses,
+      route = "intravascular",
+      duration.dose = 0,
+      return_post_bolus = TRUE
+    )
+    expect_equal(cleaned$data, data.frame(conc = cc, time = time_2d))
+    expect_identical(cleaned$post_bolus, expected_pb)
+    expect_identical(
+      post_bolus_sample_mask(
+        conc = cc,
+        time = time_2d,
+        time.dose = doses,
+        route = "intravascular",
+        duration.dose = 0
+      ),
+      expected_pb
+    )
+  }
+
+  # Infusion and extravascular doses never mark samples as post-bolus
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = conc_pos,
+      time = time_2d,
+      time.dose = doses,
+      route = "intravascular",
+      duration.dose = 1
+    ),
+    rep(FALSE, length(time_2d))
+  )
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = conc_pos,
+      time = time_2d,
+      time.dose = doses,
+      route = "extravascular",
+      duration.dose = 0
+    ),
+    rep(FALSE, length(time_2d))
+  )
+
+  # Predose sample at bolus time (<= next sample) is not post-bolus
+  conc_predose <- c(10, 50, 25, 4, 45, 45, 20)
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = conc_predose,
+      time = time_2d,
+      time.dose = doses,
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    rep(FALSE, length(time_2d))
+  )
+
+  # Backwards propagation: when dose 1 has no sample in (0, 24), (24, 90) is
+  # post-bolus for dose 2 and excluded from dose 1, so (0, 100) has no c1
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(100, 90, 45),
+      time = c(0, 24, 26),
+      time.dose = doses,
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    c(FALSE, TRUE, FALSE)
+  )
+
+  # Unsorted input preserves input row order
+  perm <- c(5L, 2L, 7L, 1L, 4L, 6L, 3L)
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = conc_pos[perm],
+      time = time_2d[perm],
+      time.dose = doses,
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    expected_pb[perm]
+  )
+
+  # Single dose at earliest sample (no dose cuts)
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(100, 50),
+      time = c(0, 2),
+      time.dose = 0,
+      route = "intravascular",
+      duration.dose = NULL
+    ),
+    c(TRUE, FALSE)
+  )
+
+  # Degenerate inputs: empty, all-NA, single point, NULL time.dose or route
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = numeric(0),
+      time = numeric(0),
+      time.dose = doses,
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    logical(0)
+  )
+  expect_identical(
+    clean_conc_blq_by_profile(
+      conc = numeric(0),
+      time = numeric(0),
+      time.dose = doses,
+      route = "intravascular",
+      duration.dose = 0,
+      return_post_bolus = TRUE
+    ),
+    list(data = data.frame(conc = numeric(0), time = numeric(0)), post_bolus = logical(0))
+  )
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(NA_real_, NA_real_),
+      time = c(NA_real_, NA_real_),
+      time.dose = doses,
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    c(FALSE, FALSE)
+  )
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = 100,
+      time = 0,
+      time.dose = 0,
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    FALSE
+  )
+  expect_identical(
+    post_bolus_sample_mask(conc = conc_pos, time = time_2d, time.dose = NULL),
+    rep(FALSE, length(time_2d))
+  )
+})

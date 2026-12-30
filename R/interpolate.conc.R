@@ -76,7 +76,11 @@
 #' `duration.dose == 0`.  When `out.after` is `FALSE`, interpolation occurs
 #' only with data before the dose (as is the case for `route.dose ==
 #' "extravascular"`), and when `out.after` is `TRUE`, interpolation occurs
-#' from the data after dosing.
+#' from the data after dosing.  A sample measured at an IV bolus dose time that
+#' is strictly above the next cleaned sample is treated as drawn just after
+#' injection (`out_after = TRUE`) and counts only for the new dose, so times
+#' before that bolus extrapolate from the earlier dose's samples rather than
+#' interpolating to it.
 #'
 #' @seealso [pk.calc.clast.obs()], [pk.calc.half.life()], [pk.calc.c0()]
 #' @family Concentration interpolation and extrapolation
@@ -395,7 +399,7 @@ interp.extrap.conc.dose <- function(conc, time,
     )
   }
   if (check) {
-    data_conc <-
+    cleaned <-
       clean_conc_blq_by_profile(
         conc = conc,
         time = time,
@@ -404,10 +408,21 @@ interp.extrap.conc.dose <- function(conc, time,
         duration.dose = duration.dose,
         conc.blq = conc.blq,
         conc.na = conc.na,
-        options = options
+        options = options,
+        return_post_bolus = TRUE
       )
+    data_conc <- cleaned$data
+    post_bolus <- cleaned$post_bolus
   } else {
     data_conc <- data.frame(conc, time)
+    post_bolus <-
+      post_bolus_sample_mask(
+        conc = data_conc$conc,
+        time = data_conc$time,
+        time.dose = time.dose,
+        route = route.dose,
+        duration.dose = duration.dose
+      )
   }
 
   if (nrow(data_conc) == 0 || all(is.na(data_conc$conc))) {
@@ -419,8 +434,10 @@ interp.extrap.conc.dose <- function(conc, time,
 
   # Generate a single timeline
 
-  # Concentrations are assumed to occur before dosing
-  data_conc$out_after <- FALSE
+  # Concentrations at a dose time are predose unless they are post-bolus
+  # (strictly above the next sample after an IV bolus), in which case they
+  # belong only to the new dose.
+  data_conc$out_after <- post_bolus
   data_dose <-
     merge(
       data.frame(dose=TRUE,

@@ -1418,19 +1418,19 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
   local_mocked_bindings(iecd_observed_select = iecd_observed_select_tracing)
 
   # Verifier scenarios (conc at both dose times, duration 0, crossing route,
-  # out.after, and output times)
+  # out.after, and output times).  For IV bolus, (0, 5) > (1, 4) and
+  # (12, 2) > (13, 1) are post-bolus samples and count only for their own doses.
   s14_expected <- list(
     "intravascular|FALSE|4" = structure(
-      c(5, 4, 2, 1),
+      c(0, 4, 3 * exp(-1), sqrt(2)),
       Method = c(
-        "Observed concentration", "Observed concentration",
-        "Observed concentration",
-        "After an IV bolus with a concentration next"
+        "Before all events", "Observed concentration",
+        "Extrapolation", "Interpolation"
       )
     ),
     "intravascular|FALSE|2" = structure(
-      c(5, 2),
-      Method = c("Observed concentration", "Observed concentration")
+      c(0, 3 * exp(-1)),
+      Method = c("Before all events", "Extrapolation")
     ),
     "extravascular|FALSE|4" = structure(
       c(5, 4, 2, sqrt(2)),
@@ -1444,20 +1444,17 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
       Method = c("Observed concentration", "Observed concentration")
     ),
     "intravascular|TRUE|4" = structure(
-      c(16 / 3, 4, 1, 1),
+      c(5, 4, 2, sqrt(2)),
       Method = c(
-        "Immediately after an IV bolus with a concentration next",
+        "Observed concentration",
         "Interpolation",
-        "Immediately after an IV bolus with a concentration next",
-        "After an IV bolus with a concentration next"
+        "Observed concentration",
+        "Interpolation"
       )
     ),
     "intravascular|TRUE|2" = structure(
-      c(16 / 3, 1),
-      Method = c(
-        "Immediately after an IV bolus with a concentration next",
-        "Immediately after an IV bolus with a concentration next"
-      )
+      c(5, 2),
+      Method = c("Observed concentration", "Observed concentration")
     ),
     "extravascular|TRUE|4" = structure(
       c(5, 4, 2, sqrt(2)),
@@ -1510,24 +1507,19 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
       Method = c("Before all events", rep("Interpolation", 6), "Extrapolation")
     ),
     "overlap|TRUE|FALSE" = structure(
-      c(0, 5, 8 / sqrt(3), 4, 3 * (2 / 3)^0.4, 2, 1, exp(-0.2)),
+      c(0, 0, sqrt(20), 4, 3 * exp(-0.4), 3 * exp(-1), sqrt(2), exp(-0.2)),
       Method = c(
-        "Before all events", "Observed concentration",
-        "After an IV bolus with a concentration next",
-        "Observed concentration", "Interpolation", "Observed concentration",
-        "After an IV bolus with a concentration next", "Extrapolation"
+        "Before all events", "Before all events", "Interpolation",
+        "Observed concentration", "Extrapolation", "Extrapolation",
+        "Interpolation", "Extrapolation"
       )
     ),
     "overlap|TRUE|TRUE" = structure(
-      c(0, 16 / 3, 8 / sqrt(3), 4, 3 * (2 / 3)^0.4, 1, 1, exp(-0.2)),
+      c(0, 5, sqrt(20), 4, 3 * exp(-0.4), 2, sqrt(2), exp(-0.2)),
       Method = c(
-        "Before all events",
-        "Immediately after an IV bolus with a concentration next",
-        "After an IV bolus with a concentration next",
-        "Interpolation", "Interpolation",
-        "Immediately after an IV bolus with a concentration next",
-        "After an IV bolus with a concentration next",
-        "Extrapolation"
+        "Before all events", "Observed concentration", "Interpolation",
+        "Interpolation", "Extrapolation", "Observed concentration",
+        "Interpolation", "Extrapolation"
       )
     ),
     "disjoint|FALSE|FALSE" = structure(
@@ -1776,5 +1768,122 @@ test_that("interp.extrap.conc.dose cleans BLQ per dose profile", {
       conc.blq = list(before.tmax = "keep", after.tmax = "drop")
     ),
     structure(0, Method = "Extrapolation")
+  )
+})
+
+test_that("interp.extrap.conc.dose treats a post-bolus IV sample as belonging only to the new dose", {
+  time <- c(0, 2, 4, 20, 24, 26, 30)
+  conc_zero <- c(100, 50, 25, 0, 90, 45, 20)
+  conc_pos <- c(100, 50, 25, 4, 90, 45, 20)
+  doses <- c(0, 24)
+  lz <- log(2) / 4
+
+  # Example 1 (conc = 0 at 20 h): at 22 h, extrapolate from dose 1 -> 0 for all
+  # AUC types rather than interpolating up to post-bolus (24, 90).
+  for (at in c("AUClast", "AUCall", "AUCinf")) {
+    expect_equal(
+      interp.extrap.conc.dose(
+        conc = conc_zero, time = time, time.dose = doses,
+        route.dose = "intravascular", duration.dose = 0,
+        time.out = 22, method = "linear", auc.type = at, lambda.z = lz
+      ),
+      structure(0, Method = "Extrapolation"),
+      info = paste("ex1", at)
+    )
+  }
+  # At 12 h (between (4, 25) and (20, 0)): AUClast is 0, AUCall is 12.5
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_zero, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 12, method = "linear", auc.type = "AUClast"
+    ),
+    structure(0, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_zero, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 12, method = "linear", auc.type = "AUCall"
+    ),
+    structure(12.5, Method = "Interpolation")
+  )
+
+  # Example 2 (conc = 4 at 20 h): at 22 h, extrapolate from (20, 4)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 22, method = "linear", auc.type = "AUClast"
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 22, method = "linear", auc.type = "AUCall"
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 22, method = "linear", auc.type = "AUCinf", lambda.z = lz
+    ),
+    structure(4 * exp(-2 * lz), Method = "Extrapolation"),
+    tolerance = 1e-10
+  )
+  # Same with check = FALSE
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 22, method = "linear", auc.type = "AUCinf",
+      lambda.z = lz, check = FALSE
+    ),
+    structure(4 * exp(-2 * lz), Method = "Extrapolation"),
+    tolerance = 1e-10
+  )
+
+  # At dose time 24 h: out.after = FALSE extrapolates from dose 1;
+  # out.after = TRUE returns the observed post-bolus concentration 90.
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 24, out.after = FALSE, method = "linear",
+      auc.type = "AUCinf", lambda.z = lz
+    ),
+    structure(4 * exp(-4 * lz), Method = "Extrapolation"),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 24, out.after = TRUE, method = "linear", auc.type = "AUClast"
+    ),
+    structure(90, Method = "Observed concentration")
+  )
+
+  # IV infusion (duration.dose = 1): post-bolus rule does not apply, so 22 h
+  # interpolates linearly to (24, 90).
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 1,
+      time.out = 22, method = "linear", auc.type = "AUClast"
+    ),
+    structure(47, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_zero, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 1,
+      time.out = 22, method = "linear", auc.type = "AUClast"
+    ),
+    structure(83.5, Method = "Interpolation")
   )
 })

@@ -18,7 +18,11 @@
 #' Only `start` and `end` are estimated.  A dose within the interval is
 #' integrated across using the concentrations measured on either side of it,
 #' because the interval asks for the profiles on both sides of that dose to be
-#' integrated together.
+#' integrated together.  A sample measured at an IV bolus dose time that is
+#' strictly above the next cleaned sample belongs only to that bolus:  an
+#' interval ending at or before the bolus excludes it (so `AUCall` and `AUCinf`
+#' extrapolate from the earlier dose's last sample), and when the bolus falls
+#' inside the interval the segment ending at that sample contributes zero area.
 #'
 #' # The region after Tlast
 #'
@@ -149,7 +153,8 @@ pk.calc.auxcint <- function(conc, time,
     # concentration at the start of the interval is estimated from the profile
     # before it, which interp.extrap.conc.dose() does without interpolating
     # across the dose.  A concentration measured at the same time as a dose is
-    # taken to be measured before it, matching interp.extrap.conc.dose().
+    # taken to be measured before it unless it is a post-bolus sample strictly
+    # above the next cleaned sample, matching interp.extrap.conc.dose().
     dose_after <- time.dose[time.dose >= interval[2]]
     window_end <- if (length(dose_after) > 0) min(dose_after) else Inf
     if (!any(time <= window_end)) {
@@ -165,7 +170,7 @@ pk.calc.auxcint <- function(conc, time,
     ))
   }
   if (check) {
-    data <-
+    cleaned <-
       clean_conc_blq_by_profile(
         conc = conc,
         time = time,
@@ -174,13 +179,46 @@ pk.calc.auxcint <- function(conc, time,
         duration.dose = duration.dose,
         conc.blq = conc.blq,
         conc.na = conc.na,
-        options = options
+        options = options,
+        return_post_bolus = dose_aware
       )
+    if (dose_aware) {
+      data <- cleaned$data
+      post_bolus <- cleaned$post_bolus
+    } else {
+      data <- cleaned
+      post_bolus <- logical(nrow(data))
+    }
   } else {
     data <- data.frame(conc, time)
+    post_bolus <-
+      if (dose_aware) {
+        post_bolus_sample_mask(
+          conc = data$conc,
+          time = data$time,
+          time.dose = time.dose,
+          route = route,
+          duration.dose = duration.dose
+        )
+      } else {
+        logical(nrow(data))
+      }
   }
+  dropped_post_bolus_conc <- numeric(0)
   if (dose_aware) {
-    data <- data[data$time <= window_end, , drop = FALSE]
+    had_data <- nrow(data) > 0L
+    mask_post_bolus_end <- data$time == window_end & post_bolus
+    dropped_post_bolus_conc <- data$conc[mask_post_bolus_end]
+    mask_window <-
+      data$time < window_end | (data$time == window_end & !post_bolus)
+    data <- data[mask_window, , drop = FALSE]
+    post_bolus <- post_bolus[mask_window]
+    if (had_data && nrow(data) == 0L) {
+      return(structure(
+        NA_real_,
+        exclude = "no concentration data before the dose after the interval"
+      ))
+    }
     mask_dose <- time.dose <= window_end
     if (length(route) == length(time.dose)) {
       route <- route[mask_dose]
@@ -236,7 +274,9 @@ pk.calc.auxcint <- function(conc, time,
     # (all below the limit of quantification) are replaced by the extrapolated
     # concentrations, the same way pk.calc.auxc() ignores everything after tlast
     # for AUCinf.
-    data <- data[data$time <= tlast, , drop = FALSE]
+    mask_tlast <- data$time <= tlast
+    data <- data[mask_tlast, , drop = FALSE]
+    post_bolus <- post_bolus[mask_tlast]
   } else if (auc_type_calc %in% "AUCall" && tlast >= max(data$time)) {
     # AUCall draws its triangle from clast to the first measurement below the
     # limit of quantification.  With nothing measured after tlast there is no
@@ -265,6 +305,17 @@ pk.calc.auxcint <- function(conc, time,
       length(clast) != 1 || is.character(clast) || is.list(clast), .clast_name, "Must be one number (or NA)",
       class = "pknca_error_clast_invalid", call = call
     )
+    if (
+      identical(.clast_name, "clast.obs") &&
+        length(dropped_post_bolus_conc) > 0L &&
+        !is.na(clast) &&
+        clast %in% dropped_post_bolus_conc
+    ) {
+      # An interval-level clast.obs from pk.nca() can come from the excluded
+      # post-bolus sample at the interval end; extrapolate from the earlier
+      # dose's own observed Clast instead.
+      clast <- clast_obs
+    }
     all_times <- c(data$time, missing_times)
     time_after_tlast <- all_times[all_times > tlast & all_times <= interval[2]]
     if (is.na(clast)) {
@@ -416,6 +467,15 @@ pk.calc.auxcint <- function(conc, time,
     idx_extrap <- which(time_interp %in% extrap_times) - 1L
     idx_extrap <- idx_extrap[idx_extrap >= 1L]
     interval_method[idx_extrap] <- extrap_method[idx_extrap]
+  }
+  inner_post_bolus_times <-
+    data$time[post_bolus & data$time > interval[1] & data$time < interval[2]]
+  if (length(inner_post_bolus_times) > 0L) {
+    # A post-bolus sample inside the interval belongs only to the new dose, so
+    # the segment ending at it must not rise to that sample.
+    idx_before_pb <- match(inner_post_bolus_times, time_interp) - 1L
+    idx_before_pb <- idx_before_pb[!is.na(idx_before_pb) & idx_before_pb >= 1L]
+    interval_method[idx_before_pb] <- "zero"
   }
   # An interval to infinity that starts after Tlast integrates no measured
   # concentration:  its tail starts from the concentration extrapolated to the

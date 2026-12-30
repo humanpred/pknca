@@ -20,9 +20,13 @@ the dosing including dose amount and route.
   A sample at a dose time is treated as predose and counts for both adjacent
   doses (ending the earlier dose's profile and starting the next), except after
   an IV bolus when a sample at the dose time is strictly above the next cleaned
-  sample, in which case it counts only for the new dose.  Results without
-  `time.dose`, or with a single dose at or before the earliest sample, are
-  unchanged.
+  sample, in which case it counts only for the new dose in BLQ cleaning,
+  interval AUC/AUMC integration, and dose-aware interpolation/extrapolation.
+  For an interval ending at or before that bolus, the earlier profile ends at
+  its own last sample and `AUCall`/`AUCinf` extrapolate to the end without that
+  sample; for an interval spanning the bolus, the segment ending at that sample
+  contributes zero area rather than rising to it.  Results without `time.dose`,
+  or with a single dose at or before the earliest sample, are unchanged.
 
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of

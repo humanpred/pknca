@@ -262,6 +262,122 @@ blq_iv_bolus_times <- function(time.dose, route = NULL, duration.dose = 0) {
   sort(unique(time.dose[is_bolus]))
 }
 
+#' Test whether a sample at an IV bolus dose time is post-injection
+#'
+#' For one dose's time-ordered, cleaned concentration-time slice, a sample at
+#' `time.dose` is post-injection when it is nonzero and strictly above the
+#' first non-missing concentration strictly after `time.dose` in that slice.
+#'
+#' @param conc,time Cleaned concentration and time vectors for one dose
+#'   profile, ordered by `time`
+#' @param time.dose Scalar IV bolus dose time
+#' @returns Scalar logical (`TRUE` if a post-bolus sample is present at
+#'   `time.dose`, `FALSE` otherwise)
+#' @keywords Internal
+#' @noRd
+is_post_bolus_at_dose <- function(conc, time, time.dose) {
+  !is.na(
+    pk.calc.c0.method.c0_above_c1(
+      conc = conc,
+      time = time,
+      time.dose = time.dose,
+      check = FALSE
+    )
+  )
+}
+
+#' Identify post-injection samples at IV bolus dose times
+#'
+#' For an already-cleaned concentration-time profile, returns a logical vector
+#' marking each sample measured at an IV bolus dose time that is nonzero and
+#' strictly above the next non-missing sample in that bolus's own dose profile.
+#' Dose profiles are checked from the latest dose backwards so a post-bolus
+#' sample at a later dose is excluded from the earlier dose's profile.
+#'
+#' @param conc,time Cleaned concentration and time vectors for one profile
+#' @param time.dose Optional numeric vector of dose times
+#' @param route Optional route of administration (scalar or length
+#'   `length(time.dose)`)
+#' @param duration.dose Optional dose duration (scalar or length
+#'   `length(time.dose)`); `NULL` is treated as `0`
+#' @returns Logical vector the same length as `conc`
+#' @keywords Internal
+#' @noRd
+post_bolus_sample_mask <- function(
+  conc,
+  time,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = 0
+) {
+  n <- length(conc)
+  if (n == 0L || all(is.na(time))) {
+    return(logical(n))
+  }
+  bolus_times <- blq_iv_bolus_times(
+    time.dose = time.dose,
+    route = route,
+    duration.dose = duration.dose
+  )
+  if (length(bolus_times) == 0L) {
+    return(logical(n))
+  }
+  ord <- order(time)
+  t_ord <- time[ord]
+  c_ord <- conc[ord]
+  cuts <- blq_dose_cuts(t_ord, time.dose)
+  ret_ord <- logical(n)
+  if (length(cuts) == 0L) {
+    first_t <- min(t_ord, na.rm = TRUE)
+    if (
+      first_t %in% bolus_times &&
+        is_post_bolus_at_dose(c_ord, t_ord, first_t)
+    ) {
+      ret_ord[t_ord %in% first_t] <- TRUE
+    }
+    ret <- logical(n)
+    ret[ord] <- ret_ord
+    return(ret)
+  }
+  dose_id <- findInterval(t_ord, cuts, left.open = TRUE)
+  dose_id[is.na(dose_id)] <- 0L
+  n_cuts <- length(cuts)
+  is_post_bolus <- logical(n_cuts)
+  for (p in seq.int(n_cuts, 0L, by = -1L)) {
+    owned_mask <- dose_id == p
+    if (p < n_cuts && is_post_bolus[p + 1L]) {
+      owned_mask <- owned_mask & !(t_ord %in% cuts[p + 1L])
+    }
+    owned_pos <- which(owned_mask)
+    if (length(owned_pos) == 0L) {
+      next
+    }
+    if (p >= 1L) {
+      lead_pos <- which(t_ord %in% cuts[p])
+      if (length(lead_pos) > 0L && cuts[p] %in% bolus_times) {
+        slice_pos <- c(lead_pos, owned_pos)
+        if (
+          is_post_bolus_at_dose(c_ord[slice_pos], t_ord[slice_pos], cuts[p])
+        ) {
+          is_post_bolus[p] <- TRUE
+          ret_ord[lead_pos] <- TRUE
+        }
+      }
+    } else {
+      first_t <- min(t_ord[owned_pos], na.rm = TRUE)
+      if (
+        first_t %in% bolus_times &&
+          is_post_bolus_at_dose(c_ord[owned_pos], t_ord[owned_pos], first_t)
+      ) {
+        ret_ord[owned_pos[t_ord[owned_pos] %in% first_t]] <- TRUE
+      }
+    }
+  }
+  ret <- logical(n)
+  ret[ord] <- ret_ord
+  ret
+}
+
 #' Clean one sorted slice of observations with clean.conc.blq()
 #'
 #' @param conc,time Full concentration and time vectors
@@ -310,6 +426,7 @@ clean_conc_blq_slice <- function(
 #'
 #' @inheritParams clean_conc_blq_slice
 #' @param idx Integer row indices belonging to one group
+#' @param pb_col Unique column name used to track post-bolus sample status
 #' @param group_doses Optional numeric vector of dose times for this group
 #' @param bolus_times Numeric vector of IV bolus dose times for this group
 #' @returns List of cleaned data frames, one per non-empty dose profile
@@ -321,6 +438,7 @@ clean_conc_blq_dose_group <- function(
   cols,
   idx,
   row_col,
+  pb_col,
   group_doses,
   bolus_times,
   conc.blq,
@@ -331,18 +449,28 @@ clean_conc_blq_dose_group <- function(
   t_grp <- time[ord_idx]
   cuts <- blq_dose_cuts(t_grp, group_doses)
   if (length(cuts) == 0L) {
-    return(list(
-      clean_conc_blq_slice(
-        conc = conc,
-        time = time,
-        cols = cols,
-        sub_idx = ord_idx,
-        row_col = row_col,
-        conc.blq = conc.blq,
-        conc.na = conc.na,
-        options = options
-      )
-    ))
+    cleaned <- clean_conc_blq_slice(
+      conc = conc,
+      time = time,
+      cols = cols,
+      sub_idx = ord_idx,
+      row_col = row_col,
+      conc.blq = conc.blq,
+      conc.na = conc.na,
+      options = options
+    )
+    pb <- logical(nrow(cleaned))
+    if (nrow(cleaned) > 0L && length(bolus_times) > 0L) {
+      first_t <- min(cleaned$time, na.rm = TRUE)
+      if (
+        first_t %in% bolus_times &&
+          is_post_bolus_at_dose(cleaned$conc, cleaned$time, first_t)
+      ) {
+        pb[cleaned$time %in% first_t] <- TRUE
+      }
+    }
+    cleaned[[pb_col]] <- pb
+    return(list(cleaned))
   }
   dose_id <- findInterval(t_grp, cuts, left.open = TRUE)
   dose_id[is.na(dose_id)] <- 0L
@@ -372,22 +500,33 @@ clean_conc_blq_dose_group <- function(
       conc.na = conc.na,
       options = options
     )
+    pb <- logical(nrow(cleaned))
     if (p >= 1L && length(lead_pos) > 0L) {
       if (cuts[p] %in% bolus_times) {
-        c0_val <- pk.calc.c0.method.c0_above_c1(
+        is_post_bolus[p] <- is_post_bolus_at_dose(
           conc = cleaned$conc,
           time = cleaned$time,
-          time.dose = cuts[p],
-          check = FALSE
+          time.dose = cuts[p]
         )
-        is_post_bolus[p] <- !is.na(c0_val)
       }
-      if (!is_post_bolus[p]) {
-        lead_rows <- ord_idx[lead_pos]
-        cleaned <-
-          cleaned[!(cleaned[[row_col]] %in% lead_rows), , drop = FALSE]
+      lead_rows <- ord_idx[lead_pos]
+      if (is_post_bolus[p]) {
+        pb[cleaned[[row_col]] %in% lead_rows] <- TRUE
+      } else {
+        keep_mask <- !(cleaned[[row_col]] %in% lead_rows)
+        cleaned <- cleaned[keep_mask, , drop = FALSE]
+        pb <- pb[keep_mask]
+      }
+    } else if (p == 0L && nrow(cleaned) > 0L && length(bolus_times) > 0L) {
+      first_t <- min(cleaned$time, na.rm = TRUE)
+      if (
+        first_t %in% bolus_times &&
+          is_post_bolus_at_dose(cleaned$conc, cleaned$time, first_t)
+      ) {
+        pb[cleaned$time %in% first_t] <- TRUE
       }
     }
+    cleaned[[pb_col]] <- pb
     pieces[[length(pieces) + 1L]] <- cleaned
   }
   pieces
@@ -502,9 +641,13 @@ blq_group_doses <- function(time.dose, groups, rows_by_group) {
 #' @param groups Optional named list of grouping vectors (each the same length
 #'   as `conc`).  `NULL` entries are ignored.  Non-`NULL` entries define
 #'   profiles and are returned as columns after `conc` and `time`.
+#' @param return_post_bolus Logical flag; if `TRUE`, return a list with
+#'   `data` (the cleaned data frame) and `post_bolus` (logical vector marking
+#'   post-bolus samples in `data`) instead of the data frame alone.
 #' @returns The data frame from [clean.conc.blq()] across all profiles (columns
 #'   `conc`, `time`, any non-`NULL` `groups`, and any `...` columns), with kept
-#'   rows in input order and named by their input row indices.
+#'   rows in input order and named by their input row indices; or a list with
+#'   `data` and `post_bolus` when `return_post_bolus = TRUE`.
 #' @keywords Internal
 #' @noRd
 clean_conc_blq_by_profile <- function(
@@ -517,7 +660,8 @@ clean_conc_blq_by_profile <- function(
   groups = NULL,
   conc.blq = NULL,
   conc.na = NULL,
-  options = list()
+  options = list(),
+  return_post_bolus = FALSE
 ) {
   if (is.null(groups)) {
     groups <- list()
@@ -527,7 +671,9 @@ clean_conc_blq_by_profile <- function(
   cols <- c(groups, extra)
   existing_names <- c("conc", "time", names(cols))
   existing_names <- existing_names[!is.na(existing_names)]
-  row_col <- pknca_unique_names(existing_names, ".row")[[1L]]
+  temp_cols <- pknca_unique_names(existing_names, c(".row", ".post_bolus"))
+  row_col <- temp_cols[[1L]]
+  pb_col <- temp_cols[[2L]]
 
   if (length(conc) == 0L) {
     if (is.data.frame(time.dose)) {
@@ -535,7 +681,7 @@ clean_conc_blq_by_profile <- function(
     } else {
       blq_dose_cuts(numeric(0), time.dose)
     }
-    return(
+    ret_empty <-
       do.call(
         clean.conc.blq,
         c(
@@ -550,7 +696,10 @@ clean_conc_blq_by_profile <- function(
           cols
         )
       )
-    )
+    if (return_post_bolus) {
+      return(list(data = ret_empty, post_bolus = logical(0)))
+    }
+    return(ret_empty)
   }
 
   # Profiles are keyed by the integer code of each column's value so values
@@ -595,6 +744,7 @@ clean_conc_blq_by_profile <- function(
       cols = cols,
       idx = rows_by_group[[g]],
       row_col = row_col,
+      pb_col = pb_col,
       group_doses = group_doses,
       bolus_times = bolus_times,
       conc.blq = conc.blq,
@@ -606,6 +756,11 @@ clean_conc_blq_by_profile <- function(
   ret <- do.call(rbind, pieces)
   ret <- ret[order(ret[[row_col]]), , drop = FALSE]
   rownames(ret) <- ret[[row_col]]
+  post_bolus <- ret[[pb_col]]
   ret[[row_col]] <- NULL
+  ret[[pb_col]] <- NULL
+  if (return_post_bolus) {
+    return(list(data = ret, post_bolus = post_bolus))
+  }
   ret
 }

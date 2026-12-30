@@ -122,7 +122,10 @@ handled as the AUCint handles them).  As for \code{\link[=pk.calc.c0]{pk.calc.c0
 AUXCint then already starts from it and is returned unchanged); at or
 below it, it is the trough measured before the dose.  A concentration that
 imputation put at the dose time is not a measurement of \eqn{C_0}:  the
-concentrations measured before imputation (\code{conc.measured}) are used.
+concentrations measured before imputation (\code{conc.measured}) are used.  A
+post-bolus sample at a later IV bolus dose (strictly above that dose's
+next cleaned sample) belongs only to the later dose and is excluded from
+this interval's \eqn{C_0} and AUXC.
 
 An interval that starts at an IV infusion has nothing to back-extrapolate,
 so the AUXCint is returned unchanged; an interval that does not start at an
