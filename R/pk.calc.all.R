@@ -284,10 +284,14 @@ pk_nca_frac_unbound <- function(data, verbose) {
     return(results_total)
   }
   data_unbound_calc <- expand_secondary_intervals(data_unbound)
+  # The total run already checked the user's full data for absent inputs; an
+  # input absent only because its rows carry NA frac_unbound is not an error
+  # on the unbound subset.
   splitdata_unbound <-
     full_join_PKNCAdata(
       data_unbound_calc,
-      extra_conc_cols = pknca_timeu_extra_col(as_PKNCAconc(data_unbound_calc))
+      extra_conc_cols = pknca_timeu_extra_col(as_PKNCAconc(data_unbound_calc)),
+      check_inputs = FALSE
     )
   splitdata_unbound <-
     pk_nca_keep_unbound_intervals(splitdata = splitdata_unbound, sparse = sparse)
