@@ -1185,3 +1185,394 @@ test_that("summary() preserves global keep_interval_cols", {
   expect_identical(s_unmerged$N, c("2", "2"))
   expect_identical(s_unmerged$cmax, c("14.1 [52.1]", "14.1 [52.1]"))
 })
+
+test_that("summary() keeps colliding group labels, factors, NA, and separator characters distinct", {
+  # Groups whose space-pasted labels collide: ("A", "B C") vs ("A B", "C")
+  d_space <- data.frame(
+    study = c(rep("A", 6), rep("A B", 9)),
+    arm = c(rep("B C", 6), rep("C", 9)),
+    ID = c(rep(1:2, each = 3), rep(1:3, each = 3)),
+    time = rep(c(0, 1, 2), 5),
+    conc = c(0, 2, 1, 0, 4, 2, 0, 6, 3, 0, 8, 4, 0, 10, 5),
+    stringsAsFactors = FALSE
+  )
+  res_space <- pk.nca(PKNCAdata(
+    PKNCAconc(d_space, conc ~ time | study + arm + ID),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  ))
+  s_space <- summary(res_space)
+  expect_identical(names(s_space), c("start", "end", "study", "arm", "N", "cmax"))
+  expect_identical(s_space$study, c("A", "A B"))
+  expect_identical(s_space$arm, c("B C", "C"))
+  expect_identical(s_space$N, c("2", "3"))
+  expect_identical(s_space$cmax, c("2.83 [52.1]", "7.83 [26.0]"))
+
+  # Row order of result_group is preserved (non-alphabetical order stays as-is)
+  res_reordered <- res_space
+  res_reordered$result <- res_space$result[rev(seq_len(nrow(res_space$result))), ]
+  s_reordered <- summary(res_reordered)
+  expect_identical(s_reordered$study, c("A B", "A"))
+  expect_identical(s_reordered$arm, c("C", "B C"))
+  expect_identical(s_reordered$N, c("3", "2"))
+  expect_identical(s_reordered$cmax, c("7.83 [26.0]", "2.83 [52.1]"))
+
+  # Factor group columns (unordered with unused level, and ordered)
+  d_fac <- d_space
+  d_fac$study <- factor(d_fac$study, levels = c("A B", "A", "Unused"))
+  d_fac$arm <- ordered(d_fac$arm, levels = c("C", "B C"))
+  res_fac <- pk.nca(PKNCAdata(
+    PKNCAconc(d_fac, conc ~ time | study + arm + ID),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  ))
+  s_fac <- summary(res_fac)
+  expect_identical(levels(s_fac$study), c("A B", "A", "Unused"))
+  expect_true(is.ordered(s_fac$arm))
+  expect_identical(as.character(s_fac$study), c("A B", "A"))
+  expect_identical(as.character(s_fac$arm), c("C", "B C"))
+  expect_identical(s_fac$N, c("3", "2"))
+  expect_identical(s_fac$cmax, c("7.83 [26.0]", "2.83 [52.1]"))
+
+  # NA vs literal "NA" and literal key sentinel in a group column
+  d_na <- data.frame(
+    study = c(rep(NA_character_, 6), rep("NA", 3), rep("\001NA\001", 3)),
+    arm = rep("X", 12),
+    ID = c(rep(1:2, each = 3), rep(1, 3), rep(1, 3)),
+    time = rep(c(0, 1, 2), 4),
+    conc = c(0, 2, 1, 0, 4, 2, 0, 6, 3, 0, 9, 4),
+    stringsAsFactors = FALSE
+  )
+  res_na <- pk.nca(PKNCAdata(
+    PKNCAconc(d_na, conc ~ time | study + arm + ID),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  ))
+  s_na <- summary(res_na)
+  expect_identical(nrow(s_na), 3L)
+  expect_identical(s_na$N[s_na$study %in% "NA"], "1")
+  expect_identical(s_na$N[is.na(s_na$study)], "2")
+  expect_identical(s_na$N[s_na$study %in% "\001NA\001"], "1")
+  expect_identical(s_na$cmax[s_na$study %in% "NA"], "6.00")
+  expect_identical(s_na$cmax[is.na(s_na$study)], "2.83 [52.1]")
+  expect_identical(s_na$cmax[s_na$study %in% "\001NA\001"], "9.00")
+
+  # Values containing the internal key separator "\r"
+  d_cr <- data.frame(
+    study = c(rep("A\rB", 6), rep("A", 9)),
+    arm = c(rep("C", 6), rep("B\rC", 9)),
+    ID = c(rep(1:2, each = 3), rep(1:3, each = 3)),
+    time = rep(c(0, 1, 2), 5),
+    conc = c(0, 2, 1, 0, 4, 2, 0, 6, 3, 0, 8, 4, 0, 10, 5),
+    stringsAsFactors = FALSE
+  )
+  res_cr <- pk.nca(PKNCAdata(
+    PKNCAconc(d_cr, conc ~ time | study + arm + ID),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  ))
+  s_cr <- summary(res_cr)
+  expect_identical(nrow(s_cr), 2L)
+  expect_identical(s_cr$N[s_cr$study == "A"], "3")
+  expect_identical(s_cr$N[s_cr$study == "A\rB"], "2")
+  expect_identical(s_cr$cmax[s_cr$study == "A"], "7.83 [26.0]")
+  expect_identical(s_cr$cmax[s_cr$study == "A\rB"], "2.83 [52.1]")
+})
+
+test_that("get_summary_PKNCAresults_count_N() handles degenerate inputs", {
+  d <- data.frame(
+    start = c(0, 0, 0),
+    end = c(2, 2, 2),
+    trt = c("B", "A", "A"),
+    ID = c(1L, 1L, 2L),
+    stringsAsFactors = FALSE
+  )
+  # Preserves result_group order ("B" before "A")
+  rg <- data.frame(
+    start = c(0, 0),
+    end = c(2, 2),
+    trt = c("B", "A"),
+    stringsAsFactors = FALSE
+  )
+  out <- get_summary_PKNCAresults_count_N(
+    data = d, result_group = rg, subject_col = "ID",
+    summarize_n = TRUE, not_calculated = "NC"
+  )
+  expect_identical(out$trt, c("B", "A"))
+  expect_identical(out$N, c("1", "2"))
+
+  # Single row
+  out_one <- get_summary_PKNCAresults_count_N(
+    data = d[1L, , drop = FALSE], result_group = rg[1L, , drop = FALSE],
+    subject_col = "ID", summarize_n = TRUE, not_calculated = "NC"
+  )
+  expect_identical(out_one$N, "1")
+
+  # Zero group columns with non-empty and empty data
+  rg_nocol <- data.frame(row.names = 1L)
+  out_nocol <- get_summary_PKNCAresults_count_N(
+    data = d, result_group = rg_nocol, subject_col = "ID",
+    summarize_n = TRUE, not_calculated = "NC"
+  )
+  expect_identical(out_nocol$N, "2")
+
+  out_empty_nocol <- get_summary_PKNCAresults_count_N(
+    data = d[0L, , drop = FALSE], result_group = data.frame(),
+    subject_col = "ID", summarize_n = TRUE, not_calculated = "NC"
+  )
+  expect_identical(nrow(out_empty_nocol), 0L)
+  expect_identical(out_empty_nocol$N, character(0))
+
+  # Empty data with group columns
+  out_empty <- get_summary_PKNCAresults_count_N(
+    data = d[0L, , drop = FALSE], result_group = rg[0L, , drop = FALSE],
+    subject_col = "ID", summarize_n = TRUE, not_calculated = "NC"
+  )
+  expect_identical(nrow(out_empty), 0L)
+  expect_identical(out_empty$N, character(0))
+})
+
+test_that("summary() handles zero-row PKNCAresults for dense and sparse data with and without units", {
+  d_conc <- data.frame(trt = "A", ID = c(1, 1), time = c(10, 12), conc = c(5, 2))
+  d_int <- data.frame(start = 0, end = 5, cmax = TRUE, auclast = TRUE)
+
+  r_dense_no_u <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID),
+    intervals = d_int
+  )))
+  u_conv <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = "ng/mL",
+      PPSTRESU = "ug/L",
+      conversion_factor = 1
+    )
+  )
+  r_dense_u <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID),
+    intervals = d_int,
+    units = u_conv
+  )))
+
+  s_dense_no_u <- summary(r_dense_no_u)
+  s_dense_u <- summary(r_dense_u)
+  expect_s3_class(s_dense_no_u, "summary_PKNCAresults")
+  expect_s3_class(s_dense_u, "summary_PKNCAresults")
+  expect_identical(nrow(s_dense_no_u), 0L)
+  expect_identical(nrow(s_dense_u), 0L)
+  expect_identical(
+    names(s_dense_no_u),
+    c("start", "end", "trt", "N", "auclast", "cmax")
+  )
+  expect_identical(
+    names(s_dense_u),
+    c(
+      "Interval start", "Interval end", "trt", "N",
+      "AUClast (hr*ng/mL)", "Cmax (ug/L)"
+    )
+  )
+  s_dense_u_raw <- summary(r_dense_u, pretty_names = FALSE)
+  expect_identical(nrow(s_dense_u_raw), 0L)
+  expect_identical(
+    names(s_dense_u_raw),
+    c("start", "end", "trt", "N", "auclast (hr*ng/mL)", "cmax (ug/L)")
+  )
+
+  # Sparse zero-row results (no subject column N) with and without units
+  d_sp <- data.frame(
+    trt = "A",
+    ID = c(1, 2, 3, 4),
+    time = c(10, 10, 12, 12),
+    conc = c(5, 6, 2, 3)
+  )
+  r_sp_no_u <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | trt + ID, sparse = TRUE),
+    intervals = d_int
+  ))))
+  r_sp_u <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | trt + ID, sparse = TRUE, concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  ))))
+
+  s_sp_no_u <- summary(r_sp_no_u)
+  s_sp_u <- summary(r_sp_u)
+  expect_identical(nrow(s_sp_no_u), 0L)
+  expect_identical(nrow(s_sp_u), 0L)
+  expect_identical(names(s_sp_no_u), c("start", "end", "trt", "auclast", "cmax"))
+  expect_identical(
+    names(s_sp_u),
+    c(
+      "Interval start", "Interval end", "trt",
+      "AUClast (hr*ng/mL)", "Cmax (ng/mL)"
+    )
+  )
+  s_sp_u_raw <- summary(r_sp_u, pretty_names = FALSE)
+  expect_identical(nrow(s_sp_u_raw), 0L)
+  expect_identical(
+    names(s_sp_u_raw),
+    c("start", "end", "trt", "auclast (hr*ng/mL)", "cmax (ng/mL)")
+  )
+
+  # Zero-row intervals give no leading semicolon in caption
+  o_noint <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID, concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  )
+  o_noint$intervals <- o_noint$intervals[0L, , drop = FALSE]
+  expect_warning(
+    r_noint <- pk_nca_run(o_noint),
+    class = "pknca_warning_no_intervals"
+  )
+  s_noint <- summary(r_noint)
+  expect_identical(nrow(s_noint), 0L)
+  expect_identical(names(s_noint), c("Interval start", "Interval end", "trt", "N"))
+  expect_identical(attr(s_noint, "caption"), "N: number of subjects")
+
+  # Dropping all group columns with summarize_n = FALSE keeps parameter columns
+  s_nogrp <- suppressWarnings(summary(
+    r_dense_no_u,
+    drop_group = c("ID", "trt", "start", "end"),
+    summarize_n = FALSE
+  ))
+  expect_identical(nrow(s_nogrp), 0L)
+  expect_identical(names(s_nogrp), c("auclast", "cmax"))
+})
+
+test_that("empty summary() matches non-empty unit headers across single, mixed, and missing units", {
+  # Single unit set: empty summary headers equal non-empty summary headers
+  d_ne <- data.frame(
+    trt = "A", ID = c(1, 1, 1), time = c(0, 1, 2), conc = c(0, 5, 2)
+  )
+  d_em <- data.frame(
+    trt = "A", ID = c(1, 1), time = c(10, 12), conc = c(5, 2)
+  )
+  d_int <- data.frame(start = 0, end = 5, auclast = TRUE, cmax = TRUE)
+  r_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_ne, conc ~ time | trt + ID, concu = "ng/mL", timeu = "h"),
+    intervals = d_int
+  ))
+  r_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_em, conc ~ time | trt + ID, concu = "ng/mL", timeu = "h"),
+    intervals = d_int
+  )))
+  expect_identical(names(summary(r_em)), names(summary(r_ne)))
+  expect_identical(
+    names(summary(r_em)),
+    c("Interval start", "Interval end", "trt", "N", "AUClast (h*ng/mL)", "Cmax (ng/mL)")
+  )
+  expect_identical(
+    names(summary(r_em, pretty_names = FALSE)),
+    names(summary(r_ne, pretty_names = FALSE))
+  )
+
+  # Mixed conc units across groups with shared time unit: only single-unit
+  # parameters carry a unit in the header
+  d_mix_ne <- data.frame(
+    analyte = c("A", "A", "A", "B", "B", "B"),
+    ID = 1,
+    time = c(0, 1, 2, 0, 1, 2),
+    conc = c(0, 5, 2, 0, 8, 4),
+    cu = c("ng/mL", "ng/mL", "ng/mL", "ug/mL", "ug/mL", "ug/mL")
+  )
+  d_mix_em <- d_mix_ne
+  d_mix_em$time <- d_mix_em$time + 10
+  d_int_mix <- data.frame(
+    start = 0, end = 5, auclast = TRUE, cmax = TRUE, tmax = TRUE
+  )
+  r_mix_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_mix_ne, conc ~ time | ID / analyte, concu = "cu", timeu = "h"),
+    intervals = d_int_mix
+  ))
+  r_mix_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_mix_em, conc ~ time | ID / analyte, concu = "cu", timeu = "h"),
+    intervals = d_int_mix
+  )))
+  expect_identical(names(summary(r_mix_em)), names(summary(r_mix_ne)))
+  expect_identical(
+    names(summary(r_mix_em)),
+    c("Interval start", "Interval end", "analyte", "N", "AUClast", "Cmax", "Tmax (h)")
+  )
+
+  # Parameter with NA unit in the units table keeps its name without units
+  d_int_na_u <- data.frame(start = 0, end = 5, cmax = TRUE, cl.last = TRUE)
+  r_na_u <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_em, conc ~ time | trt + ID, concu = "ng/mL", timeu = "h"),
+    intervals = d_int_na_u
+  ))))
+  expect_identical(
+    names(summary(r_na_u)),
+    c(
+      "Interval start", "Interval end", "trt", "N",
+      "Cmax (ng/mL)", "CL (based on AUClast)"
+    )
+  )
+
+  # Degenerate: zero-row result with PPORRESU column but NULL data$units
+  r_null_units <- r_em
+  r_null_units$data$units <- NULL
+  expect_identical(
+    names(summary(r_null_units)),
+    c("Interval start", "Interval end", "trt", "N", "AUClast", "Cmax")
+  )
+})
+
+test_that("get_summary_PKNCAresults_result_unit_list() handles empty and degenerate inputs", {
+  empty_res <- data.frame(
+    PPTESTCD = character(0),
+    PPORRESU = character(0),
+    stringsAsFactors = FALSE
+  )
+  # NULL units table returns an empty named list
+  expect_identical(
+    get_summary_PKNCAresults_result_unit_list(
+      data = empty_res, unit_col = "PPORRESU", units = NULL
+    ),
+    stats::setNames(list(), character(0))
+  )
+  # Zero-row units table returns an empty named list
+  expect_identical(
+    get_summary_PKNCAresults_result_unit_list(
+      data = empty_res,
+      unit_col = "PPORRESU",
+      units = data.frame(PPTESTCD = character(0), PPORRESU = character(0))
+    ),
+    stats::setNames(list(), character(0))
+  )
+  # With params = NULL, start, end, and NA PPTESTCD are omitted and factors
+  # are coerced to character
+  u_tbl <- data.frame(
+    PPTESTCD = factor(c("start", "end", "cmax", "cmax", "tmax", NA)),
+    PPORRESU = factor(c("h", "h", "ng/mL", "ug/mL", "h", "h"))
+  )
+  ul <- get_summary_PKNCAresults_result_unit_list(
+    data = empty_res, unit_col = "PPORRESU", units = u_tbl
+  )
+  expect_identical(names(ul), c("cmax", "tmax"))
+  expect_identical(ul$cmax, c("ng/mL", "ug/mL"))
+  expect_identical(ul$tmax, "h")
+})
+
+test_that("summary() returns one row when every group column is dropped", {
+  d_conc <- data.frame(
+    ID = c(1L, 1L, 2L, 2L),
+    time = c(0, 1, 0, 1),
+    conc = c(1, 2, 3, 4)
+  )
+  res <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | ID),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  ))
+  expect_warning(
+    s_with_n <- summary(res, drop_group = c("start", "end", "ID")),
+    class = "pknca_warning_drop_start_end"
+  )
+  expect_identical(nrow(s_with_n), 1L)
+  expect_identical(names(s_with_n), c("N", "cmax"))
+  expect_identical(s_with_n$N, "2")
+  expect_identical(s_with_n$cmax, "2.83 [52.1]")
+
+  expect_warning(
+    s_no_n <- summary(res, drop_group = c("start", "end", "ID"), summarize_n = FALSE),
+    class = "pknca_warning_drop_start_end"
+  )
+  expect_identical(nrow(s_no_n), 1L)
+  expect_identical(names(s_no_n), "cmax")
+  expect_identical(s_no_n$cmax, "2.83 [52.1]")
+})

@@ -1731,7 +1731,8 @@ test_that("option validation warnings are emitted once, not repeated across prof
   expect_no_warning(res_ft <- pk.nca(o_data_ft))
   expect_identical(nrow(res_ft$result), 6L)
 
-  # PKNCAdata(options = list(adj.r.squared.factor = 0.02)) warns once
+  # Per-analysis adj.r.squared.factor warns once per pk.nca() call, not per
+  # profile
   expect_warning(
     o_data_r2 <- PKNCAdata(
       o_conc, o_dose,
@@ -1740,7 +1741,14 @@ test_that("option validation warnings are emitted once, not repeated across prof
     ),
     class = "pknca_warning_adj_r2_factor_large"
   )
-  expect_no_warning(pk.nca(o_data_r2))
+  w_r2 <- testthat::capture_warnings(
+    expect_warning(
+      pk.nca(o_data_r2),
+      class = "pknca_warning_adj_r2_factor_large"
+    )
+  )
+  expect_identical(length(w_r2), 0L)
+  expect_identical(length(testthat::capture_warnings(pk.nca(o_data_r2))), 1L)
 
   # Global max.missing warns once at set time, not per summary column
   expect_warning(
@@ -1752,7 +1760,8 @@ test_that("option validation warnings are emitted once, not repeated across prof
   PKNCA.options(default = TRUE)
   PKNCA.options(progress = FALSE)
 
-  # Per-analysis max.missing warns once at PKNCAdata(), never in pk.nca() or summary()
+  # Per-analysis max.missing warns once per entry point, not per profile or
+  # summary column
   expect_warning(
     o_data_mm <- PKNCAdata(
       o_conc, o_dose,
@@ -1761,10 +1770,18 @@ test_that("option validation warnings are emitted once, not repeated across prof
     ),
     class = "pknca_warning_max_missing_large"
   )
-  expect_no_warning(res_mm <- pk.nca(o_data_mm))
-  expect_no_warning(summary(res_mm))
+  expect_warning(
+    res_mm <- pk.nca(o_data_mm),
+    class = "pknca_warning_max_missing_large"
+  )
+  expect_identical(length(testthat::capture_warnings(pk.nca(o_data_mm))), 1L)
+  expect_warning(
+    summary(res_mm),
+    class = "pknca_warning_max_missing_large"
+  )
+  expect_identical(length(testthat::capture_warnings(summary(res_mm))), 1L)
 
-  # get_halflife_points() does not repeat conc.blq warning per interval
+  # Per-analysis conc.blq warns once per entry point, not per interval
   expect_warning(
     o_data_blq <- PKNCAdata(
       o_conc, o_dose,
@@ -1773,8 +1790,19 @@ test_that("option validation warnings are emitted once, not repeated across prof
     ),
     class = "pknca_warning_conc_blq_negative"
   )
-  expect_no_warning(res_blq <- pk.nca(o_data_blq))
-  expect_no_warning(pts_blq <- get_halflife_points(res_blq))
+  expect_warning(
+    res_blq <- pk.nca(o_data_blq),
+    class = "pknca_warning_conc_blq_negative"
+  )
+  expect_identical(length(testthat::capture_warnings(pk.nca(o_data_blq))), 1L)
+  expect_warning(
+    pts_blq <- get_halflife_points(res_blq),
+    class = "pknca_warning_conc_blq_negative"
+  )
+  expect_identical(
+    length(testthat::capture_warnings(get_halflife_points(res_blq))),
+    1L
+  )
   expect_identical(length(pts_blq), nrow(d_conc))
 })
 
@@ -1890,4 +1918,385 @@ test_that("option reads have no stale cache for changed options, new parameters,
   )
   s_new_method <- summary(res_miss)
   expect_identical(s_new_method$cmax, "20.0, n=3")
+})
+
+pknca_test_impute_check_plain_opts <- function(conc, time, start = 0, ...,
+                                               options = list()) {
+  testthat::expect_identical(class(options), "list")
+  testthat::expect_false(inherits(options, "pknca_options_merged"))
+  options$auc.method <- "bogus"
+  testthat::expect_error(
+    PKNCA.choose.option("auc.method", options = options),
+    class = "pknca_error_invalid_option_auc_method"
+  )
+  PKNCA_impute_method_start_conc0(conc = conc, time = time, start = start)
+}
+
+pknca_test_param_check_plain_opts <- function(conc, time, options = list()) {
+  testthat::expect_identical(class(options), "list")
+  testthat::expect_false(inherits(options, "pknca_options_merged"))
+  options$auc.method <- "bogus"
+  testthat::expect_error(
+    pk.calc.auc(conc = conc, time = time, options = options),
+    class = "pknca_error_invalid_option_auc_method"
+  )
+  42
+}
+
+pknca_test_param_mapped_plain_opts <- function(conc, time, opts = list()) {
+  testthat::expect_identical(class(opts), "list")
+  testthat::expect_false(inherits(opts, "pknca_options_merged"))
+  opts$conc.na <- "bogus"
+  testthat::expect_error(
+    PKNCA.choose.option("conc.na", options = opts),
+    class = "pknca_error_conc_na_invalid"
+  )
+  84
+}
+
+pknca_test_summary_point_plain_opts <- function(x, options = list()) {
+  testthat::expect_identical(class(options), "list")
+  testthat::expect_false(inherits(options, "pknca_options_merged"))
+  options$max.missing <- 2
+  testthat::expect_error(
+    business.mean(x, options = options),
+    class = "pknca_error_max.missing_out_of_bounds"
+  )
+  99
+}
+
+pknca_test_summary_spread_plain_opts <- function(x, options = list()) {
+  testthat::expect_identical(class(options), "list")
+  testthat::expect_false(inherits(options, "pknca_options_merged"))
+  options$max.missing <- 2
+  testthat::expect_error(
+    business.sd(x, options = options),
+    class = "pknca_error_max.missing_out_of_bounds"
+  )
+  11
+}
+
+pknca_error_classes <- function(cnd) {
+  grep("^pknca_error_", class(cnd), value = TRUE)
+}
+
+test_that("pk.nca(), get_halflife_points(), and summary() validate every option set on the object", {
+  saved_opts <- PKNCA.options()
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  d_conc <- data.frame(
+    id = rep(1:2, each = 6),
+    time = rep(c(0, 1, 2, 4, 8, 12), 2),
+    conc = c(0, 10, 8, 4, 2, 1, 0, 12, 9, 5, 2.5, 1.2)
+  )
+  d_dose <- data.frame(id = 1:2, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  iv <- data.frame(
+    start = 0, end = Inf,
+    half.life = TRUE, auclast = TRUE, cmax = TRUE
+  )
+  o_data_base <- PKNCAdata(o_conc, o_dose, intervals = iv)
+  res_base <- pk.nca(o_data_base)
+
+  bad_values <- list(
+    adj.r.squared.factor = 2,
+    r.squared.factor = 2,
+    max.missing = 2,
+    auc.method = "bogus",
+    conc.na = "bogus",
+    conc.blq = "bogus",
+    debug = "bogus",
+    first.tmax = "bogus",
+    first.tmin = "bogus",
+    allow.tmax.in.half.life = "bogus",
+    keep_interval_cols = 123,
+    min.hl.points = 1,
+    max.hl.points = 2,
+    min.hl.start.time = -1,
+    min.span.ratio = 0,
+    max.aucinf.pext = 0,
+    min.hl.r.squared = 2,
+    progress = 123,
+    tau.choices = -1,
+    auto.interval.method = "bogus",
+    auto.interval.tolerance = 2,
+    single.dose.aucs = data.frame(start = 10, end = 5),
+    allow_partial_missing_units = "bogus",
+    auto_convert_units = "bogus",
+    hl_method = "bogus",
+    sparse_lambda_z_se = "bogus",
+    adj.tobit.residual.factor = -1,
+    tobit_n_points_penalty = -1,
+    tobit_optim_control = "bogus"
+  )
+  all_option_names <- names(PKNCA_options_defaults())
+  expect_setequal(names(bad_values), all_option_names)
+
+  for (opt_name in all_option_names) {
+    bad_val <- bad_values[[opt_name]]
+    opt_list <- stats::setNames(list(bad_val), opt_name)
+    err_ref <- rlang::catch_cnd(
+      PKNCA.options(name = opt_name, value = bad_val),
+      classes = "error"
+    )
+    ref_classes <- pknca_error_classes(err_ref)
+    expect_true(length(ref_classes) > 0L, info = opt_name)
+
+    # 1. pk.nca() / pk_nca_run()
+    x_bad <- o_data_base
+    x_bad$options <- opt_list
+    err_nca <- rlang::catch_cnd(pk.nca(x_bad), classes = "error")
+    expect_identical(pknca_error_classes(err_nca), ref_classes, info = opt_name)
+    expect_identical(
+      conditionMessage(err_nca),
+      conditionMessage(err_ref),
+      info = opt_name
+    )
+
+    # 2. get_halflife_points() with partial list and mutated full snapshot
+    res_bad_hl <- res_base
+    res_bad_hl$data$options <- opt_list
+    err_hl <- rlang::catch_cnd(get_halflife_points(res_bad_hl), classes = "error")
+    expect_identical(pknca_error_classes(err_hl), ref_classes, info = opt_name)
+    expect_identical(
+      conditionMessage(err_hl),
+      conditionMessage(err_ref),
+      info = opt_name
+    )
+
+    res_bad_hl_snap <- res_base
+    res_bad_hl_snap$data$options[opt_name] <- list(bad_val)
+    err_hl_snap <- rlang::catch_cnd(
+      get_halflife_points(res_bad_hl_snap),
+      classes = "error"
+    )
+    expect_identical(
+      pknca_error_classes(err_hl_snap),
+      ref_classes,
+      info = opt_name
+    )
+    expect_identical(
+      conditionMessage(err_hl_snap),
+      conditionMessage(err_ref),
+      info = opt_name
+    )
+
+    # 3. summary.PKNCAresults()
+    res_bad_sum <- res_base
+    res_bad_sum$user_options <- opt_list
+    err_sum <- rlang::catch_cnd(summary(res_bad_sum), classes = "error")
+    expect_identical(pknca_error_classes(err_sum), ref_classes, info = opt_name)
+    expect_identical(
+      conditionMessage(err_sum),
+      conditionMessage(err_ref),
+      info = opt_name
+    )
+  }
+
+  # Unknown option and non-list/unnamed option objects also fail at all 3 places
+  for (bad_obj in list(list(not_an_option = 1), "bad", list(1))) {
+    x_bad <- o_data_base
+    x_bad$options <- bad_obj
+    expect_error(pk.nca(x_bad), class = "pknca_error_invalid_option_check")
+
+    res_bad_hl <- res_base
+    res_bad_hl$data$options <- bad_obj
+    expect_error(
+      get_halflife_points(res_bad_hl),
+      class = "pknca_error_invalid_option_check"
+    )
+
+    res_bad_sum <- res_base
+    res_bad_sum$user_options <- bad_obj
+    expect_error(summary(res_bad_sum), class = "pknca_error_invalid_option_check")
+  }
+})
+
+test_that("pk.nca(), get_halflife_points(), and summary() normalize options set directly on objects", {
+  saved_opts <- PKNCA.options()
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  d_conc <- data.frame(
+    id = rep(1:2, each = 6),
+    time = rep(c(0, 1, 2, 4, 8, 12), 2),
+    conc = c(0, 10, 8, 4, 2, 1, 0, 12, 9, 5, 2.5, 1.2)
+  )
+  d_dose <- data.frame(id = 1:2, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  iv <- data.frame(
+    start = 0, end = Inf,
+    half.life = TRUE, auclast = TRUE, cmax = TRUE
+  )
+  o_data_ref <- PKNCAdata(o_conc, o_dose, intervals = iv)
+  res_ref <- pk.nca(o_data_ref)
+  pts_ref <- get_halflife_points(res_ref)
+  sum_ref <- summary(res_ref)
+
+  # Direct assignment of unnormalized values works and stores normalized values
+  x_norm <- o_data_ref
+  x_norm$options <- list(
+    conc.na = "DROP",
+    auc.method = "lin up",
+    conc.blq = list(first = "KEEP", middle = "DROP", last = "KEEP")
+  )
+  res_norm <- pk.nca(x_norm)
+  expect_identical(res_norm$user_options$conc.na, "drop")
+  expect_identical(res_norm$user_options$auc.method, "lin up/log down")
+  expect_identical(
+    res_norm$user_options$conc.blq,
+    list(first = "keep", middle = "drop", last = "keep")
+  )
+  expect_identical(res_norm$data$options$conc.na, "drop")
+  expect_identical(res_norm$data$options$auc.method, "lin up/log down")
+  expect_equal(as.data.frame(res_norm)$PPORRES, as.data.frame(res_ref)$PPORRES)
+
+  # get_halflife_points() normalizes options set on object$data$options
+  res_hl_norm <- res_ref
+  res_hl_norm$data$options <- list(conc.na = "DROP", auc.method = "lin up")
+  expect_identical(get_halflife_points(res_hl_norm), pts_ref)
+
+  # summary() normalizes options set on object$user_options
+  res_sum_norm <- res_ref
+  res_sum_norm$user_options <- list(conc.na = "DROP", auc.method = "lin up")
+  expect_identical(summary(res_sum_norm), sum_ref)
+
+  # NULL options on PKNCAdata fall back to global defaults
+  x_null <- o_data_ref
+  x_null$options <- NULL
+  res_null <- pk.nca(x_null)
+  expect_equal(as.data.frame(res_null)$PPORRES, as.data.frame(res_ref)$PPORRES)
+})
+
+test_that("user imputation, parameter, and summary functions receive a plain options list", {
+  saved_opts <- PKNCA.options()
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  local_interval_cols()
+  PKNCA.options(default = TRUE)
+  PKNCA.options(progress = FALSE)
+
+  d_conc <- data.frame(
+    id = rep(1:2, each = 5),
+    time = rep(c(1, 2, 4, 8, 12), 2),
+    conc = c(10, 8, 4, 2, 1, 12, 9, 5, 2.5, 1.2)
+  )
+  d_dose <- data.frame(id = 1:2, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+
+  # 1. User imputation function
+  assign(
+    "PKNCA_impute_method_start_plainopts",
+    pknca_test_impute_check_plain_opts,
+    envir = globalenv()
+  )
+  withr::defer(rm("PKNCA_impute_method_start_plainopts", envir = globalenv()))
+  res_imp <- pk.nca(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = data.frame(start = 0, end = 12, cstart = TRUE),
+      impute = "start_plainopts"
+    )
+  )
+  expect_equal(res_imp$result$PPORRES, c(0, 0))
+
+  # 2. User parameter functions (direct `options` formal and mapped formal)
+  assign(
+    "pknca_test_param_check_plain_opts",
+    pknca_test_param_check_plain_opts,
+    envir = globalenv()
+  )
+  withr::defer(rm("pknca_test_param_check_plain_opts", envir = globalenv()))
+  assign(
+    "pknca_test_param_mapped_plain_opts",
+    pknca_test_param_mapped_plain_opts,
+    envir = globalenv()
+  )
+  withr::defer(rm("pknca_test_param_mapped_plain_opts", envir = globalenv()))
+
+  add.interval.col(
+    name = "user_plain_opts",
+    FUN = "pknca_test_param_check_plain_opts",
+    values = c(FALSE, TRUE),
+    unit_type = "unitless",
+    pretty_name = "User Plain Opts",
+    desc = "Test custom parameter with options"
+  )
+  add.interval.col(
+    name = "user_mapped_opts",
+    FUN = "pknca_test_param_mapped_plain_opts",
+    values = c(FALSE, TRUE),
+    unit_type = "unitless",
+    pretty_name = "User Mapped Opts",
+    desc = "Test custom param with mapped options",
+    formalsmap = list(opts = "options")
+  )
+  res_param <- pk.nca(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = data.frame(
+        start = 0, end = 12,
+        user_plain_opts = TRUE, user_mapped_opts = TRUE
+      )
+    )
+  )
+  expect_equal(
+    res_param$result$PPORRES[res_param$result$PPTESTCD == "user_plain_opts"],
+    c(42, 42)
+  )
+  expect_equal(
+    res_param$result$PPORRES[res_param$result$PPTESTCD == "user_mapped_opts"],
+    c(84, 84)
+  )
+
+  # 3. User summary point and spread functions
+  orig_cmax_sum <- PKNCA.set.summary()$cmax
+  withr::defer(
+    PKNCA.set.summary(
+      name = "cmax",
+      description = orig_cmax_sum$description,
+      point = orig_cmax_sum$point,
+      spread = orig_cmax_sum$spread,
+      rounding = orig_cmax_sum$rounding
+    )
+  )
+  PKNCA.set.summary(
+    name = "cmax",
+    description = "custom plain opts",
+    point = pknca_test_summary_point_plain_opts,
+    spread = pknca_test_summary_spread_plain_opts,
+    rounding = list(round = 0)
+  )
+  res_cmax <- pk.nca(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = data.frame(start = 0, end = 12, cmax = TRUE)
+    )
+  )
+  s_custom <- summary(res_cmax)
+  expect_identical(s_custom$cmax, "99 [11]")
+
+  # Direct checks on unmark_pknca_options(), is_pknca_pkg_fun_name(), and
+  # is_pknca_summary_fun()
+  marked <- PKNCA:::mark_pknca_options_merged(list(a = 1))
+  expect_identical(PKNCA:::unmark_pknca_options(marked), list(a = 1))
+  expect_identical(PKNCA:::unmark_pknca_options(list(a = 1)), list(a = 1))
+  expect_identical(PKNCA:::unmark_pknca_options(list()), list())
+  expect_null(PKNCA:::unmark_pknca_options(NULL))
+
+  expect_true(PKNCA:::is_pknca_pkg_fun_name("pk.calc.auc"))
+  expect_false(PKNCA:::is_pknca_pkg_fun_name("pknca_test_param_check_plain_opts"))
+  expect_false(PKNCA:::is_pknca_pkg_fun_name(NA_character_))
+  expect_false(PKNCA:::is_pknca_pkg_fun_name(character(0)))
+  expect_false(PKNCA:::is_pknca_pkg_fun_name(123))
+
+  expect_true(PKNCA:::is_pknca_summary_fun(business.mean))
+  expect_true(PKNCA:::is_pknca_summary_fun(pk.business(mean)))
+  expect_false(PKNCA:::is_pknca_summary_fun(pknca_test_summary_point_plain_opts))
+  expect_false(PKNCA:::is_pknca_summary_fun(sum))
 })

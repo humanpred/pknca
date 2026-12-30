@@ -290,6 +290,171 @@ test_that("be_within_var nlme agrees with anova to within a few percent", {
   expect_equal(b$swT, a$swT, tolerance = 0.1)
 })
 
+test_that("be_within_var (nlme) includes sequence, matches nlme::lme(), and is invariant to sequence shifts", {
+  d <- generate_be_replicate(
+    nsub = 24, seed = 20240501, design = "full",
+    cv_wr = 0.35, cv_wt = 0.30, gmr = 0.95
+  )
+
+  # Direct nlme::lme() reference fits with and without sequence.
+  ref_dat <- data.frame(
+    .subject = factor(as.character(d$subject)),
+    .sequence = factor(as.character(d$sequence)),
+    .period = factor(as.character(d$period), levels = c("1", "2", "3", "4")),
+    .trt = stats::relevel(factor(as.character(d$treatment)), ref = "R"),
+    .logval = log(d$PK)
+  )
+  stats::contrasts(ref_dat$.sequence) <-
+    stats::contr.treatment(levels(ref_dat$.sequence))
+  stats::contrasts(ref_dat$.period) <-
+    stats::contr.treatment(levels(ref_dat$.period))
+  stats::contrasts(ref_dat$.trt) <-
+    stats::contr.treatment(levels(ref_dat$.trt))
+
+  fit_seq <- nlme::lme(
+    .logval ~ .sequence + .period + .trt,
+    random = ~ 1 | .subject,
+    weights = nlme::varIdent(form = ~ 1 | .trt),
+    data = ref_dat,
+    control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+  )
+  mult_seq <- stats::coef(
+    fit_seq$modelStruct$varStruct,
+    unconstrained = FALSE, allCoef = TRUE
+  )
+  swR_seq <- fit_seq$sigma * mult_seq[["R"]]
+  swT_seq <- fit_seq$sigma * mult_seq[["T"]]
+
+  fit_noseq <- nlme::lme(
+    .logval ~ .period + .trt,
+    random = ~ 1 | .subject,
+    weights = nlme::varIdent(form = ~ 1 | .trt),
+    data = ref_dat,
+    control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+  )
+  mult_noseq <- stats::coef(
+    fit_noseq$modelStruct$varStruct,
+    unconstrained = FALSE, allCoef = TRUE
+  )
+  swR_noseq <- fit_noseq$sigma * mult_noseq[["R"]]
+  swT_noseq <- fit_noseq$sigma * mult_noseq[["T"]]
+
+  wv_seq <- be_within_var(
+    d, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence"
+  )
+  wv_noseq <- be_within_var(
+    d, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme"
+  )
+
+  expect_equal(wv_seq$swR, swR_seq, tolerance = 1e-12)
+  expect_equal(wv_seq$swT, swT_seq, tolerance = 1e-12)
+  expect_equal(wv_seq$s2wR, swR_seq^2, tolerance = 1e-12)
+  expect_equal(wv_seq$s2wT, swT_seq^2, tolerance = 1e-12)
+  expect_equal(wv_seq$swR, 0.41342497, tolerance = 1e-7)
+  expect_equal(wv_seq$swT, 0.29482185, tolerance = 1e-7)
+
+  expect_equal(wv_noseq$swR, swR_noseq, tolerance = 1e-12)
+  expect_equal(wv_noseq$swT, swT_noseq, tolerance = 1e-12)
+  expect_false(isTRUE(all.equal(wv_seq$swR, wv_noseq$swR, tolerance = 1e-5)))
+
+  # Invariant under a sequence shift when sequence is supplied (whereas
+  # omitting sequence moves the estimate).
+  d_shift <- d
+  is_rtrt <- d_shift$sequence == "RTRT"
+  d_shift$PK[is_rtrt] <- d_shift$PK[is_rtrt] * exp(1.0)
+  wv_shift <- be_within_var(
+    d_shift, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence"
+  )
+  for (nm in c(
+    "swR", "swT", "s2wR", "s2wT", "cvwr_percent", "cvwt_percent",
+    "sw_ratio", "sw_ratio_ci_upper"
+  )) {
+    expect_equal(wv_shift[[nm]], wv_seq[[nm]], tolerance = 1e-6, label = nm)
+  }
+  wv_shift_noseq <- be_within_var(
+    d_shift, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme"
+  )
+  expect_false(
+    isTRUE(all.equal(wv_shift_noseq$swT, wv_noseq$swT, tolerance = 1e-4))
+  )
+
+  # Matches be_assess(model_type = "nlme") on the same data.
+  if (requireNamespace("emmeans", quietly = TRUE)) {
+    d_long <- be_replicate_long(d, "cmax")
+    ba <- be_assess(
+      d_long, "treatment", "R", "cmax",
+      regulator = "EMA", model_type = "nlme"
+    )
+    expect_equal(wv_seq$swR, ba$swr, tolerance = 1e-12)
+    expect_equal(wv_seq$cvwr_percent, ba$cvwr_percent, tolerance = 1e-12)
+    expect_equal(wv_seq$cvwt_percent, ba$cvwt_percent, tolerance = 1e-12)
+  }
+
+  # Independent of options("contrasts").
+  old_contr <- options(contrasts = c("contr.sum", "contr.poly"))
+  on.exit(options(old_contr), add = TRUE)
+  wv_sum <- be_within_var(
+    d, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence"
+  )
+  expect_equal(wv_sum$swR, wv_seq$swR, tolerance = 1e-12)
+  expect_equal(wv_sum$swT, wv_seq$swT, tolerance = 1e-12)
+  options(old_contr)
+
+  # Single-level sequence drops .sequence and matches sequence = NULL.
+  d_one_seq <- d
+  d_one_seq$sequence <- "S1"
+  wv_one_seq <- be_within_var(
+    d_one_seq, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence"
+  )
+  expect_equal(wv_one_seq$swR, wv_noseq$swR, tolerance = 1e-12)
+  expect_equal(wv_one_seq$swT, wv_noseq$swT, tolerance = 1e-12)
+
+  # Repeated-measures parallel (RR/TT): sequence is confounded with treatment,
+  # so .be_model_formula() drops .sequence and matches sequence = NULL.
+  withr::local_seed(20261230L)
+  nsub_par <- 16L
+  seq_par <- rep(c("RR", "TT"), each = nsub_par / 2L)
+  trt_par <- rep(c("R", "T"), each = nsub_par / 2L)
+  b_par <- stats::rnorm(nsub_par, sd = 0.25)
+  d_rrtt <- data.frame(
+    subject = rep(seq_len(nsub_par), each = 2L),
+    sequence = rep(seq_par, each = 2L),
+    period = rep(1:2, times = nsub_par),
+    treatment = rep(trt_par, each = 2L),
+    PK = exp(
+      log(100) + rep(b_par, each = 2L) +
+        stats::rnorm(2L * nsub_par, sd = ifelse(rep(trt_par, each = 2L) == "R", 0.30, 0.25))
+    )
+  )
+  wv_rrtt_seq <- be_within_var(
+    d_rrtt, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence"
+  )
+  wv_rrtt_noseq <- be_within_var(
+    d_rrtt, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme"
+  )
+  expect_equal(wv_rrtt_seq$swR, wv_rrtt_noseq$swR, tolerance = 1e-12)
+  expect_equal(wv_rrtt_seq$swT, wv_rrtt_noseq$swT, tolerance = 1e-12)
+
+  # Missing sequence in an analyzed row fails with pknca_error_be_nlme_failed.
+  d_na_seq <- d
+  d_na_seq$sequence[1L] <- NA_character_
+  expect_error(
+    be_within_var(
+      d_na_seq, "PK", "subject", "period", "treatment", "R",
+      model_type = "nlme", sequence = "sequence"
+    ),
+    class = "pknca_error_be_nlme_failed"
+  )
+})
+
 # Internal criterion building blocks ----------------------------------------
 
 test_that(".be_isc reproduces the intra-subject contrast point estimate", {
@@ -746,8 +911,374 @@ test_that("non-replicated designs give the same HC (widen_default = FALSE) and A
   # Default widening on a 2x2 crossover still requires a replicated reference.
   expect_error(
     be_assess(d2, "treatment", "R", c("cmax", "auclast"), regulator = "HC"),
+    regexp = paste(
+      "The HC framework requires a replicated reference to widen cmax, auclast,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
     class = "pknca_error_be_infeasible_design"
   )
+})
+
+test_that("EMA, GCC, and HC require a replicated reference only when an endpoint can widen", {
+  skip_if_no_be_mixed()
+  g2 <- generate_be_replicate(16, 20240501, "2x2", cv_wr = 0.25, cv_wt = 0.25)
+  d2_cmax <- be_replicate_long(g2, "cmax")
+  d2_auc <- be_replicate_long(g2, "auclast")
+  d2_cmin <- be_replicate_long(g2, "cmin", units = "ng/mL")
+  d2_ctrough <- be_replicate_long(g2, "ctrough", units = "ng/mL")
+  d2_tmax <- be_replicate_long(g2, "tmax", units = "h")
+  d2_cdisc_auc <- be_replicate_long(g2, "AUCLST")
+  d2_cdisc_cmin <- be_replicate_long(g2, "CMIN", units = "ng/mL")
+  d2_peak <- be_replicate_long(g2, "peak", units = "ng/mL")
+  d2_all <- rbind(d2_cmax, d2_auc, d2_cmin)
+
+  # EMA: non-widening endpoints (auclast, AUCLST, tmax, unclassified) succeed
+  # and match widen_default = FALSE; widening (cmax, cmin) and mixed error.
+  ema_auc <- be_assess(d2_auc, "treatment", "R", "auclast", regulator = "EMA")
+  ema_auc_nw <- be_assess(
+    d2_auc, "treatment", "R", "auclast",
+    regulator = "EMA", widen_default = FALSE
+  )
+  expect_identical(as.data.frame(ema_auc), as.data.frame(ema_auc_nw))
+  expect_identical(attr(ema_auc, "caption"), attr(ema_auc_nw, "caption"))
+  expect_identical(ema_auc$model_type, "anova")
+  expect_identical(ema_auc$rule, "ABE")
+  expect_equal(c(ema_auc$limit_lower, ema_auc$limit_upper), c(80, 125))
+  expect_true(is.na(ema_auc$swr))
+  expect_no_match(attr(ema_auc, "caption"), "Within-formulation variances", fixed = TRUE)
+
+  ema_auc_empty <- be_assess(
+    d2_auc, "treatment", "R", "auclast",
+    regulator = "EMA", widen_endpoints = character()
+  )
+  expect_identical(as.data.frame(ema_auc_empty), as.data.frame(ema_auc))
+
+  ema_cdisc <- be_assess(d2_cdisc_auc, "treatment", "R", "AUCLST", regulator = "EMA")
+  expect_identical(ema_cdisc$rule, "ABE")
+
+  ema_tmax <- suppressWarnings(
+    be_assess(d2_tmax, "treatment", "R", "tmax", regulator = "EMA")
+  )
+  expect_identical(ema_tmax$rule, "ABE")
+
+  expect_warning(
+    ema_peak <- be_assess(d2_peak, "treatment", "R", "peak", regulator = "EMA"),
+    class = "pknca_warning_be_endpoint_unclassified"
+  )
+  expect_identical(ema_peak$rule, "ABE")
+
+  # EMA 2-decimal rounding still applies on a 2x2 auclast assessment.
+  d2_edge <- d2_auc
+  scale_edge <- 79.996 / ema_auc$ci_lower
+  d2_edge$PPORRES[d2_edge$treatment == "T"] <-
+    d2_edge$PPORRES[d2_edge$treatment == "T"] * scale_edge
+  ema_edge <- be_assess(d2_edge, "treatment", "R", "auclast", regulator = "EMA")
+  gcc_edge <- be_assess(
+    d2_edge, "treatment", "R", "auclast",
+    regulator = "GCC", model_type = "anova"
+  )
+  expect_equal(ema_edge$ci_lower, 79.996, tolerance = 1e-10)
+  expect_true(ema_edge$pass)
+  expect_false(gcc_edge$pass)
+
+  expect_error(
+    be_assess(d2_cmax, "treatment", "R", "cmax", regulator = "EMA"),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(d2_cmin, "treatment", "R", "cmin", regulator = "EMA"),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen cmin,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(d2_all, "treatment", "R", c("cmax", "auclast"), regulator = "EMA"),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  # Explicit widen_endpoints hints distinguish explicit-only and combined widening.
+  expect_error(
+    be_assess(
+      d2_auc, "treatment", "R", "auclast",
+      regulator = "EMA", widen_endpoints = "auclast"
+    ),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen auclast,",
+      "which the 2x2x2 design does not provide.",
+      "Omit `widen_endpoints` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(
+      d2_cmax, "treatment", "R", "cmax",
+      regulator = "EMA", widen_default = FALSE, widen_endpoints = "cmax"
+    ),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Omit `widen_endpoints` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(
+      d2_all, "treatment", "R", c("cmax", "auclast"),
+      regulator = "EMA", widen_endpoints = "auclast"
+    ),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen cmax, auclast,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` and omit `widen_endpoints`",
+      "to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+
+  # GCC: non-widening endpoints succeed (default lmer on 2x2) and match
+  # widen_default = FALSE; widening and mixed endpoints error.
+  gcc_auc <- be_assess(d2_auc, "treatment", "R", "auclast", regulator = "GCC")
+  gcc_auc_nw <- be_assess(
+    d2_auc, "treatment", "R", "auclast",
+    regulator = "GCC", widen_default = FALSE
+  )
+  expect_identical(as.data.frame(gcc_auc), as.data.frame(gcc_auc_nw))
+  expect_identical(attr(gcc_auc, "caption"), attr(gcc_auc_nw, "caption"))
+  expect_identical(gcc_auc$model_type, "lmer")
+  expect_identical(gcc_auc$rule, "ABE")
+  expect_equal(c(gcc_auc$limit_lower, gcc_auc$limit_upper), c(80, 125))
+  expect_true(is.na(gcc_auc$swr))
+
+  expect_error(
+    be_assess(d2_cmax, "treatment", "R", "cmax", regulator = "GCC"),
+    regexp = paste(
+      "The GCC framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(d2_all, "treatment", "R", c("cmax", "auclast"), regulator = "GCC"),
+    regexp = paste(
+      "The GCC framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+
+  # HC: non-widening PE endpoints (cmin, ctrough, CMIN) and ABE endpoints
+  # (tmax, unclassified) succeed and match widen_default = FALSE; widening
+  # (cmax, auclast) and mixed endpoints error naming only the widening ones.
+  hc_cmin <- be_assess(d2_cmin, "treatment", "R", "cmin", regulator = "HC")
+  hc_cmin_nw <- be_assess(
+    d2_cmin, "treatment", "R", "cmin",
+    regulator = "HC", widen_default = FALSE
+  )
+  expect_identical(as.data.frame(hc_cmin), as.data.frame(hc_cmin_nw))
+  expect_identical(attr(hc_cmin, "caption"), attr(hc_cmin_nw, "caption"))
+  expect_identical(hc_cmin$model_type, "lmer")
+  expect_identical(hc_cmin$rule, "PE")
+  expect_equal(c(hc_cmin$limit_lower, hc_cmin$limit_upper), c(80, Inf))
+  expect_true(is.na(hc_cmin$swr))
+  expect_no_match(attr(hc_cmin, "caption"), "Within-formulation variances", fixed = TRUE)
+
+  # HC Cmin passes on point estimate alone even when 90% CI crosses 80%.
+  d2_cmin_pe <- d2_cmin
+  scale_pe <- 78 / hc_cmin$ci_lower
+  d2_cmin_pe$PPORRES[d2_cmin_pe$treatment == "T"] <-
+    d2_cmin_pe$PPORRES[d2_cmin_pe$treatment == "T"] * scale_pe
+  hc_pe_pass <- be_assess(d2_cmin_pe, "treatment", "R", "cmin", regulator = "HC")
+  abe_pe_fail <- be_assess(d2_cmin_pe, "treatment", "R", "cmin", regulator = "ABE")
+  expect_lt(hc_pe_pass$ci_lower, 80)
+  expect_gte(hc_pe_pass$gmr_percent, 80)
+  expect_true(hc_pe_pass$pass)
+  expect_false(abe_pe_fail$pass)
+
+  hc_ctrough <- be_assess(d2_ctrough, "treatment", "R", "ctrough", regulator = "HC")
+  expect_identical(hc_ctrough$rule, "PE")
+  expect_equal(hc_ctrough$limit_upper, Inf)
+
+  hc_cdisc <- be_assess(d2_cdisc_cmin, "treatment", "R", "CMIN", regulator = "HC")
+  expect_identical(hc_cdisc$rule, "PE")
+
+  hc_tmax <- suppressWarnings(
+    be_assess(d2_tmax, "treatment", "R", "tmax", regulator = "HC")
+  )
+  expect_identical(hc_tmax$rule, "ABE")
+
+  expect_warning(
+    hc_peak <- be_assess(d2_peak, "treatment", "R", "peak", regulator = "HC"),
+    class = "pknca_warning_be_endpoint_unclassified"
+  )
+  expect_identical(hc_peak$rule, "ABE")
+
+  expect_error(
+    be_assess(d2_cmax, "treatment", "R", "cmax", regulator = "HC"),
+    regexp = paste(
+      "The HC framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(d2_auc, "treatment", "R", "auclast", regulator = "HC"),
+    regexp = paste(
+      "The HC framework requires a replicated reference to widen auclast,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(
+      d2_all, "treatment", "R", c("cmax", "auclast", "cmin"),
+      regulator = "HC"
+    ),
+    regexp = paste(
+      "The HC framework requires a replicated reference to widen cmax, auclast,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(
+      d2_cmin, "treatment", "R", "cmin",
+      regulator = "HC", widen_endpoints = "cmin"
+    ),
+    regexp = paste(
+      "The HC framework requires a replicated reference to widen cmin,",
+      "which the 2x2x2 design does not provide.",
+      "Omit `widen_endpoints` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+
+  # Parallel design: non-widening endpoints succeed under EMA, GCC, and HC.
+  d_par <- generate_be_parallel(
+    effect = c(R = 0, T = log(1.05)), sd = c(R = 0.20, T = 0.20)
+  )
+  d_par_cmin <- d_par
+  d_par_cmin$PPTESTCD <- "cmin"
+  d_par_cmin$PPORRESU <- "ng/mL"
+  ema_par <- be_assess(d_par, "treatment", "R", "auclast", regulator = "EMA")
+  gcc_par <- be_assess(d_par, "treatment", "R", "auclast", regulator = "GCC")
+  hc_par <- be_assess(d_par_cmin, "treatment", "R", "cmin", regulator = "HC")
+  expect_identical(ema_par$model_type, "anova")
+  expect_identical(gcc_par$model_type, "anova")
+  expect_identical(hc_par$model_type, "anova")
+  expect_identical(c(ema_par$rule, gcc_par$rule, hc_par$rule), c("ABE", "ABE", "PE"))
+
+  # Degenerate single-treatment design still errors for non-widening endpoint.
+  d_one <- data.frame(
+    subject = 1:2, sequence = "R", period = 1L, treatment = "R"
+  )
+  des_one <- be_design(d_one, "subject", "sequence", "period", "treatment", "R")
+  expect_error(
+    be_assess(
+      d2_auc, "treatment", "R", "auclast",
+      regulator = "EMA", design = des_one
+    ),
+    regexp = paste(
+      "The EMA framework requires both a test and reference formulation,",
+      "which the other design does not provide."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+})
+
+test_that("be_compare includes EMA, GCC, and HC on a 2x2 when no endpoint widens", {
+  skip_if_no_be_mixed()
+  g2 <- generate_be_replicate(16, 20240501, "2x2", cv_wr = 0.25, cv_wt = 0.25)
+  d2_auc <- be_replicate_long(g2, "auclast")
+  d2_cmax <- be_replicate_long(g2, "cmax")
+  d2_cmin <- be_replicate_long(g2, "cmin", units = "ng/mL")
+  d2_tmax <- be_replicate_long(g2, "tmax", units = "h")
+  d2_both <- rbind(d2_cmax, d2_auc)
+
+  # auclast: EMA and GCC do not widen, so only HC and FDA are skipped.
+  warns_auc <- testthat::capture_warnings(
+    cmp_auc <- be_compare(d2_auc, "treatment", "R", "auclast")
+  )
+  expect_identical(unique(cmp_auc$regulator), c("ABE", "EMA", "GCC"))
+  expect_length(warns_auc, 2L)
+  expect_true(any(grepl("Skipping HC:.*auclast.*widen_default = FALSE", warns_auc)))
+  expect_true(any(grepl("Skipping FDA:", warns_auc, fixed = TRUE)))
+  expect_equal(
+    as.data.frame(cmp_auc[cmp_auc$regulator == "EMA", , drop = FALSE]),
+    as.data.frame(be_assess(d2_auc, "treatment", "R", "auclast", regulator = "EMA")),
+    ignore_attr = c("row.names", "caption")
+  )
+  expect_equal(
+    as.data.frame(cmp_auc[cmp_auc$regulator == "GCC", , drop = FALSE]),
+    as.data.frame(be_assess(d2_auc, "treatment", "R", "auclast", regulator = "GCC")),
+    ignore_attr = c("row.names", "caption")
+  )
+
+  # cmin: HC uses PE (does not widen), while EMA, GCC, and FDA are skipped.
+  warns_cmin <- testthat::capture_warnings(
+    cmp_cmin <- be_compare(d2_cmin, "treatment", "R", "cmin")
+  )
+  expect_identical(unique(cmp_cmin$regulator), c("ABE", "HC"))
+  expect_length(warns_cmin, 3L)
+  expect_true(any(grepl("Skipping EMA:.*cmin.*widen_default = FALSE", warns_cmin)))
+  expect_true(any(grepl("Skipping GCC:.*cmin.*widen_default = FALSE", warns_cmin)))
+  expect_true(any(grepl("Skipping FDA:", warns_cmin, fixed = TRUE)))
+  hc_row <- cmp_cmin[cmp_cmin$regulator == "HC", , drop = FALSE]
+  expect_identical(hc_row$rule, "PE")
+  expect_equal(c(hc_row$limit_lower, hc_row$limit_upper), c(80, Inf))
+
+  # cmax + auclast: EMA, HC, and GCC all have a widening endpoint -> only ABE.
+  warns_both <- testthat::capture_warnings(
+    cmp_both <- be_compare(d2_both, "treatment", "R", c("cmax", "auclast"))
+  )
+  expect_identical(unique(cmp_both$regulator), "ABE")
+  expect_length(warns_both, 4L)
+
+  # With widen_default = FALSE: ABE, EMA, HC, GCC all succeed; only FDA skipped.
+  warns_nw <- testthat::capture_warnings(
+    cmp_nw <- be_compare(
+      d2_both, "treatment", "R", c("cmax", "auclast"),
+      widen_default = FALSE
+    )
+  )
+  expect_identical(unique(cmp_nw$regulator), c("ABE", "EMA", "HC", "GCC"))
+  expect_length(warns_nw, 1L)
+  expect_match(warns_nw, "Skipping FDA:", fixed = TRUE)
+
+  # tmax: none of EMA, HC, GCC widen tmax; only FDA is skipped.
+  cmp_tmax <- suppressWarnings(be_compare(d2_tmax, "treatment", "R", "tmax"))
+  expect_identical(unique(cmp_tmax$regulator), c("ABE", "EMA", "HC", "GCC"))
 })
 
 test_that("a widened endpoint below the switching variability uses ABE", {
@@ -1637,11 +2168,15 @@ test_that("be_assess defaults to ABE so a simple 2x2 works out of the box", {
   expect_identical(res$regulator, "ABE")
 })
 
-test_that("be_compare includes ABE so a 2x2 degrades gracefully", {
+test_that("be_compare includes non-widening frameworks so a 2x2 degrades gracefully", {
   skip_if_no_be_mixed()
-  d <- be_replicate_long(generate_be_replicate(16, 9, "2x2", cv_wr = 0.3, cv_wt = 0.3))
-  cmp <- suppressWarnings(be_compare(d, "treatment", "R", "auclast"))
-  expect_identical(unique(cmp$regulator), "ABE")
+  g <- generate_be_replicate(16, 9, "2x2", cv_wr = 0.3, cv_wt = 0.3)
+  d_auc <- be_replicate_long(g, "auclast")
+  cmp_auc <- suppressWarnings(be_compare(d_auc, "treatment", "R", "auclast"))
+  expect_identical(unique(cmp_auc$regulator), c("ABE", "EMA", "GCC"))
+  d_cmax <- be_replicate_long(g, "cmax")
+  cmp_cmax <- suppressWarnings(be_compare(d_cmax, "treatment", "R", "cmax"))
+  expect_identical(unique(cmp_cmax$regulator), "ABE")
 })
 
 test_that("be_dataset warns for non-log-normal endpoints (e.g. Tmax)", {
@@ -1844,10 +2379,15 @@ test_that("be_compare raises the error when the data stop every framework", {
     suppressWarnings(be_compare(d2, "treatment", "R", "auclast", regulators = c("ABE", "descriptive"), model_type = "anova")),
     class = "pknca_error_be_contrast_no_df"
   )
-  # When a framework fails for another reason (here the design), the generic
-  # error stays.
+  # EMA does not widen auclast, so both ABE and EMA fail for zero df.
   expect_error(
     suppressWarnings(be_compare(d2, "treatment", "R", "auclast", regulators = c("ABE", "EMA"), model_type = "anova")),
+    class = "pknca_error_be_contrast_no_df"
+  )
+  # When a framework fails for another reason (here HC widens auclast and needs
+  # a replicated reference), the generic error stays.
+  expect_error(
+    suppressWarnings(be_compare(d2, "treatment", "R", "auclast", regulators = c("ABE", "HC"), model_type = "anova")),
     class = "pknca_error_be_no_frameworks"
   )
 })
@@ -2370,19 +2910,45 @@ test_that("anova and isc arm geometric means match lmer with a dropout", {
   d <- d[!is.na(d$PPORRES), ]
   d$PPORRES[d$subject == "3"] <- d$PPORRES[d$subject == "3"] * 10
 
-  r_lmer <- be_assess(d, "treatment", "R", "cmax", regulator = "ABE", model_type = "lmer")
-  r_anova <- be_assess(d, "treatment", "R", "cmax", regulator = "ABE", model_type = "anova")
-  r_isc <- suppressWarnings(be_assess(d, "treatment", "R", "cmax", regulator = "FDA"))
+  expect_message(
+    r_lmer <- be_assess(
+      d, "treatment", "R", "cmax", regulator = "ABE", model_type = "lmer"
+    ),
+    class = "pknca_message_be_incomplete_subjects"
+  )
+  expect_message(
+    r_anova <- be_assess(
+      d, "treatment", "R", "cmax", regulator = "ABE", model_type = "anova"
+    ),
+    class = "pknca_message_be_incomplete_subjects"
+  )
+  # FDA on a replicate design keeps all rows required by its guidance methods.
+  expect_no_message(
+    r_isc <- suppressWarnings(
+      be_assess(d, "treatment", "R", "cmax", regulator = "FDA")
+    )
+  )
+  expect_no_message(
+    r_fda_lmer <- suppressWarnings(
+      be_assess(
+        d, "treatment", "R", "cmax", regulator = "FDA", model_type = "lmer"
+      )
+    )
+  )
 
-  # lmer identity holds even with an extreme single-period dropout.
+  expect_identical(r_lmer$n, 23L)
+  expect_identical(r_anova$n, 23L)
+  expect_identical(r_isc$n, 24L)
   expect_equal(
     r_lmer$gm_test / r_lmer$gm_reference,
     r_lmer$gmr_percent / 100,
     tolerance = 1e-8
   )
-  # anova and isc arm geometric means equal lmer's, while keeping their own GMRs.
+  # anova arm geometric means equal lmer's on the 23 complete subjects; FDA isc
+  # arm geometric means equal FDA lmer's on all 24 subjects while keeping its
+  # own FDA mixed-model GMR.
   be_assert_arm_cols_equal(r_anova, r_lmer, label = "dropout_anova")
-  be_assert_arm_cols_equal(r_isc, r_lmer, label = "dropout_isc")
+  be_assert_arm_cols_equal(r_isc, r_fda_lmer, label = "dropout_isc")
   expect_equal(r_anova$gmr_percent, 95.217029163069, tolerance = 1e-8)
   expect_equal(r_isc$gmr_percent, 95.624643159067, tolerance = 1e-8)
 })
@@ -3052,17 +3618,22 @@ test_that("be_dataset() and be_assess() warn on non-positive values and error on
 
   skip_if_no_be_mixed()
 
-  # Subject 2 with T = 0 warns with exact count and gives GMR 100.83
+  # Subject 2 with T = 0 warns on the dropped non-positive row, then excludes
+  # subject 2 (who now lacks T) before fitting the crossover model, giving GMR
+  # 100.82.
   res_base <- be_assess(d, "form", "R", "auclast")
   expect_equal(round(res_base$gmr_percent, 2), 101.15)
   d_t0 <- d
   d_t0$PPORRES[d_t0$subject == 2L & d_t0$form == "T"] <- 0
-  expect_warning(
-    res_t0 <- be_assess(d_t0, "form", "R", "auclast"),
-    class = "pknca_warning_be_nonpositive_dropped",
-    regexp = "1"
+  expect_message(
+    expect_warning(
+      res_t0 <- be_assess(d_t0, "form", "R", "auclast"),
+      class = "pknca_warning_be_nonpositive_dropped",
+      regexp = "1"
+    ),
+    class = "pknca_message_be_incomplete_subjects"
   )
-  expect_equal(round(res_t0$gmr_percent, 2), 100.83)
+  expect_equal(round(res_t0$gmr_percent, 2), 100.82)
 
   # Non-positive value in an unrequested endpoint does not warn
   d_extra <- rbind(
@@ -3563,10 +4134,10 @@ test_that("two-arm parallel reuses fit$model while crossover, replicate, and mul
     expect_true(is.finite(p$model_gmr_percent))
   }
 
-  # Two-arm parallel with multiple periods has `.period` in fit$model, so it
-  # does not reuse fit$model and calls .be_anova_fit() once.
+  # Two-arm parallel with distinct period per arm has `.period` in fit$model,
+  # so it does not reuse fit$model and calls .be_anova_fit() once.
   d_par2_2per <- d_par2
-  d_par2_2per$period <- rep(c(1L, 2L), length.out = nrow(d_par2_2per))
+  d_par2_2per$period <- ifelse(d_par2_2per$treatment == "R", 1L, 2L)
   ds_par2_2per <- be_dataset(d_par2_2per, "treatment", "R", "auclast")
   call_state <- new.env(parent = emptyenv())
   call_state$n_calls <- 0L
@@ -4394,7 +4965,7 @@ test_that("comparison is recorded in output, attributes, print, summary, and cap
   }
 })
 
-test_that("subsets of be_assess and be_compare keep and print their comparison", {
+test_that("row subsets of be_assess and be_compare keep and print their comparison", {
   skip_if_no_be_mixed()
   d_will <- generate_be_williams(nsub = 18, seed = 20261226)
   for (comp in c("pairwise", "all_arms")) {
@@ -4433,6 +5004,254 @@ test_that("subsets of be_assess and be_compare keep and print their comparison",
       )
     }
   }
+})
+
+test_that("mutate, select, and column subsetting drop attributes cleanly on be_assess and be_compare", {
+  skip_if_no_be_mixed()
+  d_will <- generate_be_williams(nsub = 18, seed = 20261226)
+  res <- be_assess(d_will, "treatment", "R", "auclast", model_type = "anova")
+  desc <- be_assess(
+    d_will, "treatment", "R", "auclast",
+    regulator = "descriptive", model_type = "anova"
+  )
+  cmp <- be_compare(
+    d_will, "treatment", "R", "auclast",
+    regulators = c("ABE", "descriptive"), model_type = "anova"
+  )
+
+  # Only row subsetting keeps attributes; dplyr::mutate(), dplyr::select(), and
+  # column subsetting keep the S3 class while dropping custom attributes.
+  cmp_variants <- list(
+    mutate = dplyr::mutate(cmp, extra = 1),
+    select = dplyr::select(cmp, dplyr::everything()),
+    col_bracket = cmp[names(cmp)],
+    col_matrix = cmp[, names(cmp), drop = FALSE]
+  )
+  for (nm in names(cmp_variants)) {
+    obj <- cmp_variants[[nm]]
+    expect_s3_class(obj, "be_compare")
+    expect_null(attr(obj, "comparison"))
+    expect_null(attr(obj, "regulators"))
+
+    out_print <- utils::capture.output(print(obj))
+    expect_false(any(grepl("Bioequivalence comparison", out_print, fixed = TRUE)), info = nm)
+    expect_match(out_print[1L], "regulator", fixed = TRUE, info = nm)
+
+    sc <- summary(obj)
+    expect_s3_class(sc, "summary_be_compare")
+    expect_identical(names(sc), c("endpoint", "ABE", "descriptive"), info = nm)
+    expect_null(attr(sc, "comparison"))
+    expect_identical(
+      attr(sc, "caption"),
+      "Pass/fail by endpoint and regulator.",
+      info = nm
+    )
+    out_sum <- utils::capture.output(print(sc))
+    expect_true(
+      any(grepl("^Caption: Pass/fail by endpoint and regulator\\.$", out_sum)),
+      info = nm
+    )
+  }
+
+  res_variants <- list(
+    mutate = dplyr::mutate(res, extra = 1),
+    select = dplyr::select(res, dplyr::everything()),
+    col_bracket = res[names(res)],
+    col_matrix = res[, names(res), drop = FALSE]
+  )
+  for (nm in names(res_variants)) {
+    obj <- res_variants[[nm]]
+    expect_s3_class(obj, "be_assess")
+    expect_null(attr(obj, "comparison"))
+
+    out_print <- utils::capture.output(print(obj))
+    expect_false(any(grepl("Bioequivalence assessment", out_print, fixed = TRUE)), info = nm)
+    expect_false(any(grepl("Design:", out_print, fixed = TRUE)), info = nm)
+    expect_false(any(grepl("^Caption:", out_print)), info = nm)
+    expect_match(out_print[1L], "endpoint", fixed = TRUE, info = nm)
+
+    s <- summary(obj)
+    expect_s3_class(s, "summary_be_assess")
+    expect_null(attr(s, "comparison"))
+    expect_identical(attr(s, "caption"), "Pass = bioequivalent.", info = nm)
+    out_sum <- utils::capture.output(print(s))
+    expect_true(any(grepl("^Caption: Pass = bioequivalent\\.$", out_sum)), info = nm)
+  }
+
+  # Descriptive (no pass column) and select() dropping numeric/pass columns.
+  desc_mut <- dplyr::mutate(desc, extra = 1)
+  expect_identical(
+    attr(summary(desc_mut), "caption"),
+    "No regulatory decision was applied."
+  )
+  res_narrow <- dplyr::select(res, endpoint, test)
+  s_narrow <- summary(res_narrow)
+  expect_identical(names(s_narrow), c("endpoint", "test"))
+  expect_identical(
+    attr(s_narrow, "caption"),
+    "No regulatory decision was applied."
+  )
+
+  # Mutating summary objects drops their caption; print omits the Caption line.
+  out_s_mut <- utils::capture.output(print(dplyr::mutate(summary(res), extra = 1)))
+  expect_false(any(grepl("^Caption:", out_s_mut)))
+  out_sc_mut <- utils::capture.output(print(dplyr::mutate(summary(cmp), extra = 1)))
+  expect_false(any(grepl("^Caption:", out_sc_mut)))
+
+  # Partial attribute loss prints and summarizes whatever attributes remain.
+  res_no_comp <- res
+  attr(res_no_comp, "comparison") <- NULL
+  out_rc <- utils::capture.output(print(res_no_comp))
+  expect_identical(out_rc[2L], "Design: other")
+  expect_identical(
+    attr(summary(res_no_comp), "caption"),
+    "ABE assessment (model_type anova, 90% CI); pass = bioequivalent."
+  )
+
+  res_only_reg <- res
+  attr(res_only_reg, "model_type") <- NULL
+  attr(res_only_reg, "alpha") <- NULL
+  attr(res_only_reg, "comparison") <- NULL
+  attr(res_only_reg, "design") <- NULL
+  out_rr <- utils::capture.output(print(res_only_reg))
+  expect_identical(out_rr[1L], "Bioequivalence assessment: ABE")
+  expect_identical(
+    attr(summary(res_only_reg), "caption"),
+    "ABE assessment; pass = bioequivalent."
+  )
+
+  res_no_reg <- res
+  attr(res_no_reg, "regulator") <- NULL
+  expect_identical(
+    attr(summary(res_no_reg), "caption"),
+    "Assessment (model_type anova, comparison pairwise, 90% CI); pass = bioequivalent."
+  )
+
+  cmp_no_regs <- cmp
+  attr(cmp_no_regs, "regulators") <- NULL
+  out_cnr <- utils::capture.output(print(cmp_no_regs))
+  expect_identical(
+    out_cnr[1L],
+    "Bioequivalence comparison (90% CI, comparison: pairwise)"
+  )
+
+  cmp_only_regs <- cmp
+  attr(cmp_only_regs, "alpha") <- NULL
+  attr(cmp_only_regs, "comparison") <- NULL
+  out_cor <- utils::capture.output(print(cmp_only_regs))
+  expect_identical(
+    out_cor[1L],
+    "Bioequivalence comparison across ABE, descriptive"
+  )
+
+  # Degenerate inputs: 0 rows and NA attribute values.
+  res0_mut <- dplyr::mutate(res[0L, , drop = FALSE], extra = 1)
+  expect_identical(nrow(summary(res0_mut)), 0L)
+  expect_identical(attr(summary(res0_mut), "caption"), "Pass = bioequivalent.")
+
+  cmp0_mut <- dplyr::mutate(cmp[0L, , drop = FALSE], extra = 1)
+  expect_identical(nrow(summary(cmp0_mut)), 0L)
+  expect_identical(
+    attr(summary(cmp0_mut), "caption"),
+    "Pass/fail by endpoint and regulator."
+  )
+
+  cmp_na <- cmp
+  attr(cmp_na, "regulators") <- NA_character_
+  attr(cmp_na, "comparison") <- NA_character_
+  attr(cmp_na, "alpha") <- NA_real_
+  out_cna <- utils::capture.output(print(cmp_na))
+  expect_false(any(grepl("Bioequivalence comparison", out_cna, fixed = TRUE)))
+  sc_na <- summary(cmp_na)
+  expect_identical(names(sc_na), c("endpoint", "ABE", "descriptive"))
+  expect_identical(attr(sc_na, "caption"), "Pass/fail by endpoint and regulator.")
+})
+
+test_that("summary of be_compare falls back to kept summary columns when pivot keys are dropped", {
+  skip_if_no_be_mixed()
+  d_will <- generate_be_williams(nsub = 18, seed = 20261226)
+  cmp <- be_compare(
+    d_will, "treatment", "R", "auclast",
+    regulators = c("ABE", "descriptive"), model_type = "anova"
+  )
+
+  # Dropping regulator via select() or bracket subsetting.
+  sc_ep <- summary(dplyr::select(cmp, endpoint))
+  expect_s3_class(sc_ep, "summary_be_compare")
+  expect_identical(names(sc_ep), "endpoint")
+  expect_identical(sc_ep$endpoint, cmp$endpoint)
+  expect_null(attr(sc_ep, "comparison"))
+  expect_identical(attr(sc_ep, "caption"), "Bioequivalence comparison.")
+  out_ep <- utils::capture.output(print(sc_ep))
+  expect_true(any(grepl("^Caption: Bioequivalence comparison\\.$", out_ep)))
+
+  sc_ep_pass <- summary(cmp[c("endpoint", "pass")])
+  expect_s3_class(sc_ep_pass, "summary_be_compare")
+  expect_identical(names(sc_ep_pass), c("endpoint", "pass"))
+  expect_identical(sc_ep_pass$endpoint, cmp$endpoint)
+  expect_identical(sc_ep_pass$pass, cmp$pass)
+  expect_identical(attr(sc_ep_pass, "caption"), "Bioequivalence comparison.")
+
+  # Dropping endpoint (with or without test).
+  sc_reg_pass <- summary(cmp[c("regulator", "pass")])
+  expect_identical(names(sc_reg_pass), c("regulator", "pass"))
+  expect_identical(sc_reg_pass$regulator, cmp$regulator)
+  expect_identical(sc_reg_pass$pass, cmp$pass)
+
+  sc_no_ep <- summary(cmp[c("test", "regulator", "pass")])
+  expect_identical(names(sc_no_ep), c("regulator", "test", "pass"))
+  expect_identical(sc_no_ep$test, cmp$test)
+
+  # Dropping test keeps every row instead of collapsing multi-arm comparisons.
+  sc_no_test <- summary(cmp[c("endpoint", "regulator", "pass")])
+  expect_identical(names(sc_no_test), c("regulator", "endpoint", "pass"))
+  expect_identical(nrow(sc_no_test), nrow(cmp))
+
+  # Numeric summary columns are formatted like summary.be_assess().
+  sc_num <- summary(cmp[c("endpoint", "gmr_percent", "ci_lower", "ci_upper")])
+  expect_identical(
+    names(sc_num),
+    c("endpoint", "gmr_percent", "ci_lower", "ci_upper")
+  )
+  expect_equal(sc_num$gmr_percent, round(cmp$gmr_percent, 2))
+  expect_equal(sc_num$ci_lower, round(cmp$ci_lower, 2))
+  expect_equal(sc_num$ci_upper, round(cmp$ci_upper, 2))
+
+  # Preserved comparison attribute appears in the fallback caption.
+  cmp_no_reg <- cmp
+  cmp_no_reg$regulator <- NULL
+  sc_no_reg <- summary(cmp_no_reg)
+  expect_identical(
+    names(sc_no_reg),
+    c("endpoint", "test", "gmr_percent", "ci_lower", "ci_upper", "rule", "pass")
+  )
+  expect_identical(attr(sc_no_reg, "comparison"), "pairwise")
+  expect_identical(
+    attr(sc_no_reg, "caption"),
+    "Bioequivalence comparison (comparison: pairwise)."
+  )
+
+  # Empty-string comparison attribute is treated as absent.
+  cmp_empty_comp <- cmp_no_reg
+  attr(cmp_empty_comp, "comparison") <- ""
+  expect_identical(
+    attr(summary(cmp_empty_comp), "caption"),
+    "Bioequivalence comparison."
+  )
+
+  # Degenerate inputs: 0 rows, 0 columns, and non-summary columns only.
+  sc_zero_rows <- summary(cmp[0L, c("endpoint", "pass"), drop = FALSE])
+  expect_identical(nrow(sc_zero_rows), 0L)
+  expect_identical(names(sc_zero_rows), c("endpoint", "pass"))
+  expect_identical(attr(sc_zero_rows, "caption"), "Bioequivalence comparison.")
+
+  sc_zero_cols <- summary(cmp[, character(), drop = FALSE])
+  expect_identical(nrow(sc_zero_cols), nrow(cmp))
+  expect_identical(ncol(sc_zero_cols), 0L)
+
+  sc_other_col <- summary(dplyr::select(cmp, n))
+  expect_identical(nrow(sc_other_col), nrow(cmp))
+  expect_identical(ncol(sc_other_col), 0L)
 })
 
 test_that("multi-arm degenerate cases behave consistently under pairwise and all_arms", {
@@ -4903,6 +5722,7 @@ test_that("be_within_var follows comparison = 'pairwise' and 'all_arms' on multi
     list(label = "anova", data = d_rep, mt = "anova", seq = NULL, reg = "EMA"),
     list(label = "isc_seq", data = d_rep, mt = "isc", seq = "sequence", reg = "FDA"),
     list(label = "isc_noseq", data = d_noseq, mt = "isc", seq = NULL, reg = "FDA"),
+    list(label = "nlme_seq", data = d_rep, mt = "nlme", seq = "sequence", reg = "EMA"),
     list(label = "nlme", data = d_noseq, mt = "nlme", seq = NULL, reg = "EMA")
   )
   for (cs in pw_cases) {
@@ -5045,6 +5865,52 @@ test_that("be_within_var follows comparison = 'pairwise' and 'all_arms' on multi
   nlme_all_txt <- utils::capture.output(print(wv3_nlme_all))
   expect_true(any(grepl("comparison all_arms", nlme_all_txt)))
   expect_true(any(grepl("^  Reference: swR =", nlme_all_txt)))
+
+  # 3-arm all_arms with sequence matches nlme::lme() and is shift-invariant.
+  ref3 <- data.frame(
+    .subject = factor(as.character(d_rep$subject)),
+    .sequence = factor(as.character(d_rep$sequence)),
+    .period = factor(as.character(d_rep$period), levels = as.character(1:6)),
+    .trt = stats::relevel(factor(as.character(d_rep$treatment)), ref = "R"),
+    .logval = log(d_rep$PPORRES)
+  )
+  stats::contrasts(ref3$.sequence) <-
+    stats::contr.treatment(levels(ref3$.sequence))
+  stats::contrasts(ref3$.period) <-
+    stats::contr.treatment(levels(ref3$.period))
+  stats::contrasts(ref3$.trt) <-
+    stats::contr.treatment(levels(ref3$.trt))
+  fit3 <- nlme::lme(
+    .logval ~ .sequence + .period + .trt,
+    random = ~ 1 | .subject,
+    weights = nlme::varIdent(form = ~ 1 | .trt),
+    data = ref3,
+    control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+  )
+  mult3 <- stats::coef(
+    fit3$modelStruct$varStruct,
+    unconstrained = FALSE, allCoef = TRUE
+  )
+  wv3_nlme_all_seq <- be_within_var(
+    d_rep, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence", comparison = "all_arms"
+  )
+  expect_equal(wv3_nlme_all_seq$swR, fit3$sigma * mult3[["R"]], tolerance = 1e-12)
+  expect_equal(
+    wv3_nlme_all_seq$swT,
+    stats::setNames(fit3$sigma * mult3[c("T1", "T2")], c("T1", "T2")),
+    tolerance = 1e-12
+  )
+  d3_shift <- d_rep
+  first_seq3 <- unique(d3_shift$sequence)[1L]
+  is_s1 <- d3_shift$sequence == first_seq3
+  d3_shift$PPORRES[is_s1] <- d3_shift$PPORRES[is_s1] * exp(1.0)
+  wv3_shift <- be_within_var(
+    d3_shift, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence", comparison = "all_arms"
+  )
+  expect_equal(wv3_shift$swR, wv3_nlme_all_seq$swR, tolerance = 1e-6)
+  expect_equal(wv3_shift$swT, wv3_nlme_all_seq$swT, tolerance = 1e-6)
   expect_true(any(grepl("Test \\(T1\\): swT =", nlme_all_txt)))
   expect_true(any(grepl("Test \\(T2\\): swT =", nlme_all_txt)))
 
@@ -5595,4 +6461,553 @@ test_that("be_assess ignores unusable placebo arm for NTID, HVNTID, and heterosc
     class = "pknca_warning_be_unusable_arms_dropped"
   )
   expect_identical(res_cmax_ntid, res_ntid_base)
+})
+
+# Top-level helper checking whether a function formal list contains `...`
+be_has_dots_formal <- function(fn_name, ns) {
+  "..." %in% names(formals(get(fn_name, envir = ns)))
+}
+
+test_that("all exported be_*() functions reject unknown arguments", {
+  ns <- asNamespace("PKNCA")
+  be_exports <- sort(grep("^be_", getNamespaceExports("PKNCA"), value = TRUE))
+  expect_gt(length(be_exports), 0L)
+
+  has_dots <- vapply(
+    X = be_exports,
+    FUN = be_has_dots_formal,
+    FUN.VALUE = logical(1L),
+    ns = ns
+  )
+  expect_identical(be_exports[has_dots], c("be_assess", "be_dataset"))
+
+  # Every exported be_*() without `...` rejects an unexpected named argument
+  for (fn_name in be_exports[!has_dots]) {
+    fn <- get(fn_name, envir = ns)
+    expect_error(
+      do.call(fn, list(foo_unused = 1)),
+      regexp = "unused argument",
+      info = fn_name
+    )
+  }
+
+  d <- be_replicate_long(
+    generate_be_replicate(nsub = 24, seed = 20240501, design = "full"),
+    endpoint = "cmax"
+  )
+
+  # be_assess.default(): misspelled, ambiguous prefix, unrelated, and unnamed
+  err_regulatr <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", regulatr = "FDA"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_regulatr),
+    "Unknown argument(s) to be_assess(): `regulatr` (did you mean `regulator`?)."
+  )
+
+  err_regulators <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", regulators = "EMA"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_regulators),
+    "Unknown argument(s) to be_assess(): `regulators` (did you mean `regulator`?)."
+  )
+
+  err_alhpa <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", alhpa = 0.05
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_alhpa),
+    "Unknown argument(s) to be_assess(): `alhpa` (did you mean `alpha`?)."
+  )
+
+  err_widen <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", Widen = "cmax"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_widen),
+    paste0(
+      "Unknown argument(s) to be_assess(): ",
+      "`Widen` (did you mean `widen_endpoints` or `widen_default`?)."
+    )
+  )
+
+  err_unrelated <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", foo_unused = 1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unrelated),
+    "Unknown argument(s) to be_assess(): `foo_unused`."
+  )
+
+  err_unnamed <- expect_error(
+    be_assess(
+      d, "treatment", "R", "cmax", "ABE", "anova", 0.10, NULL, NULL, NULL,
+      NULL, NULL, FALSE, NULL, TRUE, NULL, "pairwise", "extra_unnamed"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unnamed),
+    "Unknown argument(s) to be_assess(): (unnamed)."
+  )
+
+  err_multi <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", regulatr = "FDA", alhpa = 0.05, zzz = 1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_multi),
+    paste0(
+      "Unknown argument(s) to be_assess(): ",
+      "`regulatr` (did you mean `regulator`?), ",
+      "`alhpa` (did you mean `alpha`?), `zzz`."
+    )
+  )
+
+  # Misspelled internal cache name is rejected without suggesting `.lmer_cache`
+  err_cache_typo <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", lmer_cache = new.env(parent = emptyenv())
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_cache_typo),
+    "Unknown argument(s) to be_assess(): `lmer_cache`."
+  )
+
+  # Internal `.lmer_cache` used by be_compare() keeps working in be_assess.default(),
+  # and an unknown argument alongside `.lmer_cache` still errors.
+  err_cache_plus_typo <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", .lmer_cache = new.env(parent = emptyenv()),
+      regulatr = "FDA"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_cache_plus_typo),
+    "Unknown argument(s) to be_assess(): `regulatr` (did you mean `regulator`?)."
+  )
+
+  # Real arguments keep working
+  d_par <- generate_be_parallel()
+  d_par <- d_par[d_par$treatment %in% c("R", "T1"), , drop = FALSE]
+  res_no_cache <- suppressWarnings(
+    be_assess(
+      d_par, reference_col = "treatment", reference_value = "R",
+      endpoints = "auclast", regulator = "ABE", model_type = "anova"
+    )
+  )
+  res_with_cache <- suppressWarnings(
+    be_assess(
+      d_par, reference_col = "treatment", reference_value = "R",
+      endpoints = "auclast", regulator = "ABE", model_type = "anova",
+      .lmer_cache = new.env(parent = emptyenv())
+    )
+  )
+  expect_identical(res_with_cache, res_no_cache)
+
+  # be_dataset.default(): misspelled, unrelated, unnamed, and `.lmer_cache`
+  err_ds_subjct <- expect_error(
+    be_dataset(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", subjct = "subject"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_subjct),
+    "Unknown argument(s) to be_dataset(): `subjct` (did you mean `subject`?)."
+  )
+
+  err_ds_endponts <- expect_error(
+    be_dataset(
+      d, reference_col = "treatment", reference_value = "R",
+      endponts = "cmax"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_endponts),
+    "Unknown argument(s) to be_dataset(): `endponts` (did you mean `endpoints`?)."
+  )
+
+  err_ds_unrelated <- expect_error(
+    be_dataset(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", foo_unused = 1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_unrelated),
+    "Unknown argument(s) to be_dataset(): `foo_unused`."
+  )
+
+  err_ds_unnamed <- expect_error(
+    be_dataset(
+      d, "treatment", "R", "cmax", NULL, NULL, NULL, NULL, "extra_unnamed"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_unnamed),
+    "Unknown argument(s) to be_dataset(): (unnamed)."
+  )
+
+  err_ds_cache <- expect_error(
+    be_dataset(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", .lmer_cache = new.env(parent = emptyenv())
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_cache),
+    "Unknown argument(s) to be_dataset(): `.lmer_cache`."
+  )
+
+  ds_ok <- suppressWarnings(
+    be_dataset(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", subject = "subject"
+    )
+  )
+  expect_s3_class(ds_ok, "be_dataset")
+})
+
+# EMA default fixed-effects model and two-decimal rounding --------------------
+
+make_be_rounding_params <- function(endpoint, gmr, lo, hi, swr = NA_real_) {
+  data.frame(
+    endpoint = endpoint, test = "T", n = 24L, units = "ng/mL",
+    gm_reference = 100, gm_reference_lower = 90, gm_reference_upper = 110,
+    gm_test = gmr, gm_test_lower = lo, gm_test_upper = hi,
+    model_gmr_percent = gmr, model_ci_lower = lo, model_ci_upper = hi,
+    model_df = 44, model_error = NA_character_,
+    isc_pe_log = NA_real_, isc_se = NA_real_, isc_df = NA_real_,
+    isc_gmr_percent = NA_real_, isc_ci_lower = NA_real_,
+    isc_ci_upper = NA_real_, isc_n = 24L,
+    swr = swr, swt = NA_real_,
+    cvwr_percent = if (is.na(swr)) NA_real_ else sqrt(exp(swr^2) - 1) * 100,
+    cvwt_percent = NA_real_,
+    df_wr = if (is.na(swr)) NA_real_ else 22, df_wt = NA_real_,
+    isc_swr = NA_real_, isc_swt = NA_real_,
+    isc_cvwr_percent = NA_real_, isc_cvwt_percent = NA_real_,
+    isc_df_wr = NA_real_, isc_df_wt = NA_real_,
+    sw_ratio = NA_real_, sw_ratio_ci_upper = NA_real_,
+    isc_sw_ratio = NA_real_, isc_sw_ratio_ci_upper = NA_real_,
+    stringsAsFactors = FALSE
+  )
+}
+
+test_that("be_regulator sets EMA default model and rounding while keeping others unchanged", {
+  ema <- be_regulator("EMA")
+  expect_identical(ema$default_model_type, "anova")
+  expect_identical(ema$decision_digits, 2L)
+
+  for (rg in c("ABE", "HC", "GCC", "descriptive")) {
+    reg <- be_regulator(rg)
+    expect_identical(reg$default_model_type, NA_character_, label = rg)
+    expect_identical(reg$decision_digits, NA_integer_, label = rg)
+  }
+  for (rg in c("FDA", "NTID", "HVNTID")) {
+    reg <- be_regulator(rg)
+    expect_identical(reg$default_model_type, "isc", label = rg)
+    expect_identical(reg$decision_digits, NA_integer_, label = rg)
+  }
+
+  out_ema <- capture.output(print(ema))
+  expect_true(any(grepl("Default model:      anova", out_ema, fixed = TRUE)))
+  expect_true(any(grepl(
+    "Decision rounding:  2 decimal places (half away from zero)",
+    out_ema,
+    fixed = TRUE
+  )))
+
+  out_gcc <- capture.output(print(be_regulator("GCC")))
+  expect_false(any(grepl("Default model:", out_gcc, fixed = TRUE)))
+  expect_false(any(grepl("Decision rounding:", out_gcc, fixed = TRUE)))
+
+  out_fda <- capture.output(print(be_regulator("FDA")))
+  expect_true(any(grepl("Default model:      isc", out_fda, fixed = TRUE)))
+  expect_false(any(grepl("Decision rounding:", out_fda, fixed = TRUE)))
+})
+
+test_that("EMA defaults to fixed-effects ANOVA, respects explicit model_type, and leaves other regulators unchanged", {
+  skip_if_no_be_mixed()
+
+  # Unbalanced partial replicate (drop one replicate period from subject 1)
+  # so fixed-effects ANOVA and lmer produce distinct GMR/CI values.
+  d_rep <- generate_be_replicate(
+    nsub = 24, seed = 20261230, design = "partial", cv_wr = 0.45, gmr = 1.04
+  )
+  d_rep <- d_rep[!(d_rep$subject == "1" & d_rep$period == "3"), , drop = FALSE]
+  l_rep <- be_replicate_long(d_rep, "cmax")
+
+  ema_def <- be_assess(l_rep, "treatment", "R", "cmax", regulator = "EMA")
+  ema_anova <- be_assess(
+    l_rep, "treatment", "R", "cmax", regulator = "EMA", model_type = "anova"
+  )
+  ema_lmer <- be_assess(
+    l_rep, "treatment", "R", "cmax", regulator = "EMA", model_type = "lmer"
+  )
+  expect_identical(ema_def$model_type, "anova")
+  expect_identical(as.data.frame(ema_def), as.data.frame(ema_anova))
+  expect_identical(ema_lmer$model_type, "lmer")
+  expect_false(isTRUE(all.equal(ema_def$ci_lower, ema_lmer$ci_lower)))
+
+  # Non-EMA regulators keep their previous default model types.
+  gcc_def <- be_assess(l_rep, "treatment", "R", "cmax", regulator = "GCC")
+  hc_def <- be_assess(l_rep, "treatment", "R", "cmax", regulator = "HC")
+  abe_def <- be_assess(l_rep, "treatment", "R", "cmax", regulator = "ABE")
+  fda_def <- be_assess(l_rep, "treatment", "R", "cmax", regulator = "FDA")
+  expect_identical(gcc_def$model_type, "lmer")
+  expect_identical(hc_def$model_type, "lmer")
+  expect_identical(abe_def$model_type, "lmer")
+  expect_identical(fda_def$model_type, "isc")
+  expect_equal(gcc_def$ci_lower, ema_lmer$ci_lower, tolerance = 1e-12)
+  expect_equal(gcc_def$ci_upper, ema_lmer$ci_upper, tolerance = 1e-12)
+
+  # be_compare() picks the per-regulator defaults when model_type = NULL.
+  cmp <- be_compare(
+    l_rep, "treatment", "R", "cmax",
+    regulators = c("ABE", "EMA", "HC", "GCC", "FDA")
+  )
+  expect_identical(
+    stats::setNames(cmp$model_type, cmp$regulator),
+    c(ABE = "lmer", EMA = "anova", HC = "lmer", GCC = "lmer", FDA = "isc")
+  )
+
+  # heteroscedastic = TRUE still selects nlme on a full replicate for EMA.
+  l_full <- be_replicate_long(
+    generate_be_replicate(nsub = 24, seed = 20261230, design = "full"),
+    "cmax"
+  )
+  ema_het <- be_assess(
+    l_full, "treatment", "R", "cmax",
+    regulator = "EMA", heteroscedastic = TRUE
+  )
+  expect_identical(ema_het$model_type, "nlme")
+
+  # Parallel design with widen_default = FALSE stays anova for EMA and GCC.
+  d_par <- generate_be_parallel(n_per_arm = 12, seed = 20261230)
+  d_par <- d_par[d_par$treatment %in% c("R", "T1"), , drop = FALSE]
+  expect_identical(
+    be_assess(
+      d_par, "treatment", "R", "auclast",
+      regulator = "EMA", widen_default = FALSE
+    )$model_type,
+    "anova"
+  )
+  expect_identical(
+    be_assess(
+      d_par, "treatment", "R", "auclast",
+      regulator = "GCC", widen_default = FALSE
+    )$model_type,
+    "anova"
+  )
+})
+
+test_that(".be_round_decision rounds halves away from zero and handles floating-point and degenerate inputs", {
+  # Exact decimal halves (including those stored slightly below in IEEE 754).
+  expect_identical(.be_round_decision(79.994, 2L), 79.99)
+  expect_identical(.be_round_decision(79.9949, 2L), 79.99)
+  expect_identical(.be_round_decision(79.9949999999, 2L), 79.99)
+  expect_identical(.be_round_decision(79.995, 2L), 80)
+  expect_identical(.be_round_decision(79.996, 2L), 80)
+  expect_identical(.be_round_decision(79.985, 2L), 79.99)
+  expect_identical(.be_round_decision(80.005, 2L), 80.01)
+  expect_identical(.be_round_decision(125.004, 2L), 125)
+  expect_identical(.be_round_decision(125.0049, 2L), 125)
+  expect_identical(.be_round_decision(125.005, 2L), 125.01)
+  expect_identical(.be_round_decision(125.006, 2L), 125.01)
+  expect_identical(.be_round_decision(69.834, 2L), 69.83)
+  expect_identical(.be_round_decision(69.835, 2L), 69.84)
+  expect_identical(.be_round_decision(69.845, 2L), 69.85)
+  expect_identical(.be_round_decision(143.185, 2L), 143.19)
+  expect_identical(.be_round_decision(143.194, 2L), 143.19)
+  expect_identical(.be_round_decision(143.195, 2L), 143.20)
+  expect_identical(.be_round_decision(-79.995, 2L), -80)
+  expect_identical(.be_round_decision(0, 2L), 0)
+
+  # Floating-point values produced via exp(log(...)) * 100.
+  expect_identical(.be_round_decision(exp(log(0.79995)) * 100, 2L), 80)
+  expect_identical(.be_round_decision(exp(log(1.25005)) * 100, 2L), 125.01)
+  expect_identical(.be_round_decision(exp(log(0.69835)) * 100, 2L), 69.84)
+  expect_identical(.be_round_decision(exp(log(1.43195)) * 100, 2L), 143.20)
+
+  # NA or NULL digits return the input unchanged.
+  expect_identical(.be_round_decision(79.995, NA_integer_), 79.995)
+  expect_identical(.be_round_decision(79.995, NULL), 79.995)
+
+  # Degenerate inputs: empty, NA, NaN, Inf, -Inf.
+  expect_identical(.be_round_decision(numeric(0), 2L), numeric(0))
+  expect_identical(.be_round_decision(NA_real_, 2L), NA_real_)
+  expect_true(is.nan(.be_round_decision(NaN, 2L)))
+  expect_identical(.be_round_decision(c(Inf, -Inf), 2L), c(Inf, -Inf))
+  expect_identical(
+    .be_round_decision(c(NA_real_, Inf, 79.995), 2L),
+    c(NA_real_, Inf, 80)
+  )
+})
+
+test_that("EMA rounds CI limits, PE constraint, and widened limits to two decimals while reporting full precision", {
+  # Conventional 80.00-125.00% bounds (unwidened auclast): EMA rounds to 2 dp;
+  # ABE, GCC, and HC compare at full precision.
+  abe_cases <- list(
+    list(lo = 79.996, hi = 120, ema = TRUE, other = FALSE),
+    list(lo = 79.995, hi = 120, ema = TRUE, other = FALSE),
+    list(lo = exp(log(0.79995)) * 100, hi = 120, ema = TRUE, other = FALSE),
+    list(lo = 79.994, hi = 120, ema = FALSE, other = FALSE),
+    list(lo = 79.9949, hi = 120, ema = FALSE, other = FALSE),
+    list(lo = 90, hi = 125.004, ema = TRUE, other = FALSE),
+    list(lo = 90, hi = 125.0049, ema = TRUE, other = FALSE),
+    list(lo = 90, hi = 125.005, ema = FALSE, other = FALSE),
+    list(lo = 90, hi = exp(log(1.25005)) * 100, ema = FALSE, other = FALSE),
+    list(lo = 90, hi = 125.006, ema = FALSE, other = FALSE)
+  )
+  for (cs in abe_cases) {
+    p <- make_be_rounding_params("auclast", 100, cs$lo, cs$hi)
+    lbl <- sprintf("ABE lo=%.6f hi=%.6f", cs$lo, cs$hi)
+    tab_ema <- be_table(p, "EMA")
+    expect_identical(tab_ema$pass, cs$ema, label = lbl)
+    expect_identical(tab_ema$ci_lower, cs$lo, label = lbl)
+    expect_identical(tab_ema$ci_upper, cs$hi, label = lbl)
+    for (rg in c("ABE", "GCC")) {
+      expect_identical(
+        be_table(p, rg)$pass, cs$other, label = paste(rg, lbl)
+      )
+    }
+  }
+
+  # Point-estimate constraint (80.00-125.00%) on a widened endpoint (swR = 0.5,
+  # capped limits 69.83678... - 143.19102...): CI is well inside widened limits.
+  pe_cases <- list(
+    list(gmr = 79.996, lo = 72, hi = 110, ema = TRUE, other = FALSE),
+    list(gmr = 79.995, lo = 72, hi = 110, ema = TRUE, other = FALSE),
+    list(gmr = 79.994, lo = 72, hi = 110, ema = FALSE, other = FALSE),
+    list(gmr = 125.004, lo = 90, hi = 140, ema = TRUE, other = FALSE),
+    list(gmr = 125.005, lo = 90, hi = 140, ema = FALSE, other = FALSE),
+    list(gmr = 125.006, lo = 90, hi = 140, ema = FALSE, other = FALSE)
+  )
+  for (cs in pe_cases) {
+    p <- make_be_rounding_params("cmax", cs$gmr, cs$lo, cs$hi, swr = 0.50)
+    lbl <- sprintf("PE gmr=%.6f", cs$gmr)
+    tab_ema <- be_table(p, "EMA")
+    expect_identical(tab_ema$pass, cs$ema, label = lbl)
+    expect_identical(tab_ema$gmr_percent, cs$gmr, label = lbl)
+    for (rg in c("GCC", "HC")) {
+      expect_identical(
+        be_table(p, rg)$pass, cs$other, label = paste(rg, lbl)
+      )
+    }
+  }
+
+  # Widened capped limits (swR = 0.50 -> 69.83678198... to 143.19101936...,
+  # rounded to 69.84 and 143.19 for EMA comparison, reported at full precision).
+  cap_lo <- exp(-0.76 * sqrt(log(1 + 0.50^2))) * 100
+  cap_hi <- exp(0.76 * sqrt(log(1 + 0.50^2))) * 100
+  abel_cap_cases <- list(
+    list(lo = 69.835, hi = 130, ema = TRUE, gcc = FALSE),
+    list(lo = 69.834, hi = 130, ema = FALSE, gcc = FALSE),
+    list(lo = 80, hi = 143.194, ema = TRUE, gcc = FALSE),
+    list(lo = 80, hi = 143.195, ema = FALSE, gcc = FALSE)
+  )
+  for (cs in abel_cap_cases) {
+    p <- make_be_rounding_params("cmax", 100, cs$lo, cs$hi, swr = 0.50)
+    lbl <- sprintf("ABEL cap lo=%.4f hi=%.4f", cs$lo, cs$hi)
+    tab_ema <- be_table(p, "EMA")
+    expect_identical(tab_ema$pass, cs$ema, label = lbl)
+    expect_equal(tab_ema$limit_lower, cap_lo, tolerance = 1e-12, label = lbl)
+    expect_equal(tab_ema$limit_upper, cap_hi, tolerance = 1e-12, label = lbl)
+    expect_identical(be_table(p, "GCC")$pass, cs$gcc, label = lbl)
+  }
+
+  # Uncapped widened limits (swR = 0.395143191 -> 74.05895... to 135.02757...,
+  # rounded to 74.06 and 135.03 for EMA comparison).
+  swr_mid <- 0.395143191
+  mid_lo <- exp(-0.76 * swr_mid) * 100
+  mid_hi <- exp(0.76 * swr_mid) * 100
+  abel_mid_cases <- list(
+    list(lo = 74.055, hi = 120, ema = TRUE, gcc = FALSE),
+    list(lo = 74.054, hi = 120, ema = FALSE, gcc = FALSE),
+    list(lo = 85, hi = 135.034, ema = TRUE, gcc = FALSE),
+    list(lo = 85, hi = 135.035, ema = FALSE, gcc = FALSE)
+  )
+  for (cs in abel_mid_cases) {
+    p <- make_be_rounding_params("cmax", 100, cs$lo, cs$hi, swr = swr_mid)
+    lbl <- sprintf("ABEL mid lo=%.4f hi=%.4f", cs$lo, cs$hi)
+    tab_ema <- be_table(p, "EMA")
+    expect_identical(tab_ema$pass, cs$ema, label = lbl)
+    expect_equal(tab_ema$limit_lower, mid_lo, tolerance = 1e-12, label = lbl)
+    expect_equal(tab_ema$limit_upper, mid_hi, tolerance = 1e-12, label = lbl)
+    expect_identical(be_table(p, "GCC")$pass, cs$gcc, label = lbl)
+  }
+})
+
+test_that("be_assess end-to-end applies EMA two-decimal rounding on CI boundaries", {
+  skip_if_no_be_mixed()
+
+  # Shift the test arm of a balanced 2x2x2 dataset so ci_lower lands cleanly
+  # on 79.996, 79.995, and 79.994 without changing residual variance.
+  d_base <- be_replicate_long(
+    generate_be_replicate(nsub = 16, seed = 20261231, design = "2x2", cv_wr = 0.10, cv_wt = 0.10),
+    "auclast"
+  )
+  base_res <- be_assess(
+    d_base, "treatment", "R", "auclast",
+    regulator = "EMA", widen_default = FALSE
+  )
+  expect_identical(base_res$model_type, "anova")
+
+  for (target in c(79.996, 79.995, 79.994)) {
+    d_shift <- d_base
+    scale_t <- target / base_res$ci_lower
+    is_t <- d_shift$treatment == "T"
+    d_shift$PPORRES[is_t] <- d_shift$PPORRES[is_t] * scale_t
+
+    ema_res <- be_assess(
+      d_shift, "treatment", "R", "auclast",
+      regulator = "EMA", widen_default = FALSE
+    )
+    abe_res <- be_assess(
+      d_shift, "treatment", "R", "auclast", regulator = "ABE"
+    )
+    gcc_res <- be_assess(
+      d_shift, "treatment", "R", "auclast",
+      regulator = "GCC", widen_default = FALSE
+    )
+    expect_equal(ema_res$ci_lower, target, tolerance = 1e-10)
+    expect_identical(ema_res$pass, target >= 79.995)
+    expect_false(abe_res$pass)
+    expect_false(gcc_res$pass)
+  }
 })

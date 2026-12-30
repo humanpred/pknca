@@ -179,7 +179,12 @@ summary.PKNCAresults <- function(object, ...,
 
   # Prepare for unit management
   unit_col <- get_summary_PKNCAresults_result_unit_col(object = object)
-  unit_list <- get_summary_PKNCAresults_result_unit_list(data = raw_results, unit_col = unit_col)
+  unit_list <- get_summary_PKNCAresults_result_unit_list(
+    data = raw_results,
+    unit_col = unit_col,
+    units = object$data$units,
+    params = names(result_data_cols_list)
+  )
   if (is.null(pretty_names)) {
     pretty_names <- !is.null(unit_list)
   }
@@ -204,10 +209,9 @@ summary.PKNCAresults <- function(object, ...,
     )
 
   # Calculation ####
+  user_options <- validate_pknca_options(object$user_options %||% list())
   summary_options <- mark_pknca_options_merged(
-    merge_pknca_options(
-      options = object$user_options %||% list()
-    )
+    merge_pknca_options(options = user_options)
   )
   ret <-
     summarize_PKNCAresults_object(
@@ -285,19 +289,40 @@ get_summary_PKNCAresults_result_unit_col <- function(object) {
   ret
 }
 
-# Get the list of units for each parameter to use for summarization
-get_summary_PKNCAresults_result_unit_list <- function(data, unit_col) {
+# Get the list of units for each parameter to use for summarization.  When
+# `data` has no rows, fall back to the units table for the requested parameters
+# so each parameter with a single unit keeps its unit in the column header.
+get_summary_PKNCAresults_result_unit_list <- function(
+  data,
+  unit_col,
+  units = NULL,
+  params = NULL
+) {
   unit_list <- NULL
   if (!is.null(unit_col)) {
-    all_params <- unique(data$PPTESTCD)
+    use_units_table <-
+      nrow(data) == 0L &&
+      is.data.frame(units) &&
+      all(c("PPTESTCD", unit_col) %in% names(units))
+    source_data <- if (use_units_table) units else data
+    all_params <- unique(as.character(source_data$PPTESTCD))
+    if (use_units_table) {
+      all_params <-
+        if (is.null(params)) {
+          setdiff(all_params, c("start", "end", NA_character_))
+        } else {
+          intersect(all_params, params)
+        }
+    }
     unit_list <-
       stats::setNames(
         as.list(rep(NA_character_, length(all_params))),
         nm = all_params
       )
+    source_units <- as.character(source_data[[unit_col]])
     for (nm in names(unit_list)) {
       # Get all of the units for a given parameter that will be summarized
-      unit_list[[nm]] <- unique(data[[unit_col]][data$PPTESTCD %in% nm])
+      unit_list[[nm]] <- unique(source_units[source_data$PPTESTCD %in% nm])
     }
   }
   unit_list
@@ -320,19 +345,18 @@ get_summary_PKNCAresults_count_N <- function(data, result_group, subject_col, su
         N = length(unique(.data[[subject_col]]))
       ) %>%
       dplyr::ungroup()
-    # Reorder the return value to be in the same order as the original groups
-    key_col <- pknca_unique_names(names(ret), ".pknca_group_key")[[1L]]
-    # This could fail if there are no groups.  But also, `summarize_n` should be
-    # FALSE in that case.  So, it shouldn't be a problem.
-    group_key <- do.call(paste, result_group)
-    ret[[key_col]] <-
-      factor(
-        do.call(paste, ret[, names(result_group)]),
-        levels = group_key,
-        ordered = TRUE
+    # Align subject counts to result_group row order by comparing group columns
+    if (ncol(result_group) > 0L) {
+      ret <- pknca_join_keyed(
+        x = result_group,
+        y = ret,
+        by = names(result_group),
+        relationship = "one-to-one",
+        type = "left"
       )
-    ret <- ret[order(ret[[key_col]]), ]
-    ret[[key_col]] <- NULL
+    } else if (nrow(result_group) == 0L) {
+      ret <- ret[0L, , drop = FALSE]
+    }
 
     ret$N <- as.character(ret$N)
     if (anyNA(ret$N)) {
@@ -411,12 +435,16 @@ get_summary_PKNCAresults_caption <- function(param_names,
       )
   }
   ret <-
-    paste(
-      names(simplified_summary_descriptions),
-      simplified_summary_descriptions,
-      sep = ": ",
-      collapse = "; "
-    )
+    if (length(simplified_summary_descriptions) > 0L) {
+      paste(
+        names(simplified_summary_descriptions),
+        simplified_summary_descriptions,
+        sep = ": ",
+        collapse = "; "
+      )
+    } else {
+      character(0)
+    }
   if (footnote_N) {
     ret <- c(ret, "N: number of subjects")
   }
@@ -489,7 +517,13 @@ summarize_PKNCAresults_object <- function(data,
       descriptions[[nm]] <- unique(c(descriptions[[nm]], group_descriptions[[nm]]))
     }
   }
-  ret <- cbind(result_group, dplyr::bind_rows(ret_values_list))
+  ret_values <-
+    if (length(ret_values_list) == 0L) {
+      result_value_template[0L, , drop = FALSE]
+    } else {
+      dplyr::bind_rows(ret_values_list)
+    }
+  ret <- cbind(result_group, ret_values)
   attr(ret, "footnote_n") <- footnote_n
   attr(ret, "footnote_not_calculated") <- footnote_not_calculated
   attr(ret, "descriptions") <- descriptions
@@ -508,11 +542,16 @@ summarize_PKNCAresults_group <- function(data,
                                          options = list()) {
   ret <- result_value_template
 
+  data_by <- intersect(names(data), names(current_group))
   current_data <-
-    join_unify_factor_keys(
-      data, current_group,
-      by = intersect(names(data), names(current_group)), join_fun = dplyr::inner_join
-    )
+    if (length(data_by) == 0L) {
+      data
+    } else {
+      join_unify_factor_keys(
+        data, current_group,
+        by = data_by, join_fun = dplyr::inner_join
+      )
+    }
   if (nrow(current_data) == 0) {
     # I don't think that a user can get here
     # nocov start
@@ -525,11 +564,16 @@ summarize_PKNCAresults_group <- function(data,
     return(ret)
     # nocov end
   }
+  interval_by <- intersect(names(intervals), names(current_group))
   current_interval <-
-    join_unify_factor_keys(
-      intervals, current_group,
-      by = intersect(names(intervals), names(current_group)), join_fun = dplyr::inner_join
-    )
+    if (length(interval_by) == 0L) {
+      intervals
+    } else {
+      join_unify_factor_keys(
+        intervals, current_group,
+        by = interval_by, join_fun = dplyr::inner_join
+      )
+    }
   interval_param_cols <- intersect(
     names(current_interval),
     setdiff(
@@ -589,12 +633,31 @@ summarize_PKNCAresults_group <- function(data,
   ret
 }
 
+# TRUE when `fun` is a PKNCA namespace function or a closure created by
+# `pk.business()`.
+is_pknca_summary_fun <- function(fun) {
+  pkg_ns <- topenv()
+  fun_env <- environment(fun)
+  if (is.null(fun_env)) {
+    return(FALSE)
+  }
+  identical(fun_env, pkg_ns) ||
+    (identical(parent.env(fun_env), pkg_ns) &&
+       identical(body(fun), body(business.mean)))
+}
+
 # Call a summary point or spread function, forwarding `options` when the
 # function declares an `options` formal (as functions returned by
-# `pk.business()` do).
+# `pk.business()` do).  User-defined functions receive a plain list.
 call_summary_fun <- function(fun, x, options = list()) {
   if ("options" %in% names(formals(fun))) {
-    fun(x, options = options)
+    fun_options <-
+      if (is_pknca_summary_fun(fun)) {
+        options
+      } else {
+        unmark_pknca_options(options)
+      }
+    fun(x, options = fun_options)
   } else {
     fun(x)
   }

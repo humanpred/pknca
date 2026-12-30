@@ -44,13 +44,15 @@ formulation.}
 \code{"descriptive"} (no acceptance limits or pass/fail).}
 
 \item{model_type}{The model for the average-BE point estimate, one of
-\code{"lmer"} (mixed model, for crossover/replicate designs), \code{"anova"}
-(fixed-effects, for parallel designs), \code{"isc"} (intra-subject contrasts, the
-FDA reference-scaled path), \code{"nlme"} (mixed model with treatment-specific
+\code{"lmer"} (mixed model, default for non-EMA/non-FDA crossover/replicate
+designs), \code{"anova"} (fixed-effects, default for \code{"EMA"} and for parallel
+designs), \code{"isc"} (intra-subject contrasts, default for the FDA
+reference-scaled frameworks), \code{"nlme"} (mixed model with treatment-specific
 residual variances, for crossover/replicate designs), or \code{"gls"}
 (generalized least squares with treatment-specific residual variances, for
 parallel designs).  When \code{NULL} (default) it is chosen from the design,
-the regulator, and \code{heteroscedastic}.}
+the regulator, and \code{heteroscedastic}; an explicit value overrides the
+default.}
 
 \item{alpha}{The significance level; the confidence interval has level
 \code{1 - alpha} (default \code{0.10} gives the 90\% interval).}
@@ -59,7 +61,10 @@ the regulator, and \code{heteroscedastic}.}
 sequence, and period.  When \code{NULL} they are taken from the \code{PKNCAresults}
 object or detected from common column names.  \code{sequence} may be absent.
 \code{period} may be absent when each subject has one row per requested
-endpoint (a parallel design), and the data are then a single period.}
+endpoint (a parallel design), and the data are then a single period.
+Period values keep their value order, including numeric order for numeric
+text and text with a shared non-digit prefix followed by a whole number
+(such as \code{"P1"} to \code{"P10"}).}
 
 \item{design}{An optional \code{\link[=be_design]{be_design()}} object.  When \code{NULL}, the design is
 classified from the subjects, periods, and treatments of the requested
@@ -95,19 +100,22 @@ when the protocol did not specify widening in advance or for Health Canada
 steady-state data (where AUCtau and Cmax keep 80.00-125.00\%, since PKNCA
 cannot tell steady-state from single-dose data and widens them by default
 on replicated data); Health Canada still judges \verb{cmin*} and \verb{ctrough*} by
-their point estimate (\verb{>= 80.0\%}, no upper limit).  When
-\code{widen_default = FALSE} and \code{widen_endpoints} is empty, a non-replicated
-design is accepted.  \code{FALSE} for another framework is an error;
-\code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
+their point estimate (\verb{>= 80.0\%}, no upper limit).  A replicated reference
+is required only when at least one requested endpoint can widen, so a
+non-replicated design is accepted both when no requested endpoint widens
+by rule and when \code{widen_default = FALSE} with empty \code{widen_endpoints}.
+\code{FALSE} for another framework is an error; \code{\link[=be_compare]{be_compare()}} applies it to
+the expanding-limits frameworks only.}
 
 \item{comparison}{How multi-arm studies (more than two treatment arms) are
 analyzed: \code{"pairwise"} (the default) subsets each endpoint to the
 reference and one test arm per comparison, excluding other arms per ICH
 M13A section 2.2.3 and the EMA bioequivalence guideline
 (CPMP/EWP/QWP/1401/98 Rev. 1); \code{"all_arms"} fits a single model over all
-arms for every model type.  Any other value stops with
-\code{pknca_error_be_comparison_invalid}.  For sparse bootstraps, \code{"all_arms"}
-stops with \code{pknca_error_be_bootstrap_argument}.}
+arms for every model type (in a crossover, keeping subjects with usable
+data for the reference and at least one test formulation).  Any other
+value stops with \code{pknca_error_be_comparison_invalid}.  For sparse
+bootstraps, \code{"all_arms"} stops with \code{pknca_error_be_bootstrap_argument}.}
 }
 \value{
 A data.frame with one row per endpoint and test formulation (the
