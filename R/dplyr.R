@@ -290,7 +290,7 @@ ungroup.PKNCAconc <- ungroup_PKNCA
 #' @export
 ungroup.PKNCAdose <- ungroup_PKNCA
 #' @rdname group_by.PKNCAresults
-#' @inheritParams dplyr::group_by_drop_default
+#' @param .tbl A `PKNCAconc`, `PKNCAdose`, or `PKNCAresults` object.
 #' @exportS3Method dplyr::group_by_drop_default
 group_by_drop_default.PKNCAresults <- group_by_drop_default_PKNCA
 #' @rdname group_by.PKNCAresults

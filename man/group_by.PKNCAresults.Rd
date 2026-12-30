@@ -52,7 +52,7 @@ grouped with \code{.drop = FALSE}. See \code{\link[dplyr:group_by_drop_default]{
 
 \item{x}{A \code{\link[dplyr:tbl]{tbl()}}}
 
-\item{.tbl}{A data frame}
+\item{.tbl}{A \code{PKNCAconc}, \code{PKNCAdose}, or \code{PKNCAresults} object.}
 }
 \description{
 dplyr grouping for PKNCA
