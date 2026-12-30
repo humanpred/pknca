@@ -919,6 +919,7 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc,
       NULL
     }
   link_params <- character(0)
+  link_rows <- integer(0)
   link_ref_ids <- character(0)
   failure_params <- character(0)
   failure_reasons <- character(0)
@@ -1002,6 +1003,7 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc,
             active_cols <- union(active_cols, linked_groups$added_params)
           }
           link_params <- c(link_params, linked_groups$link_params)
+          link_rows <- c(link_rows, linked_groups$link_rows)
           link_ref_ids <- c(link_ref_ids, linked_groups$link_ref_ids)
           ptr_rows <- c(ptr_rows, r)
           ptr_vals <- c(ptr_vals, linked_groups$ptr_id)
@@ -1049,6 +1051,7 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc,
         ptr_rows <- c(ptr_rows, r)
         ptr_vals <- c(ptr_vals, linked$id)
         link_params <- c(link_params, p)
+        link_rows <- c(link_rows, r)
         link_ref_ids <- c(link_ref_ids, as.character(linked$id))
         rlang::inform(
           secondary_ref_created_text(p, linked),
@@ -1065,7 +1068,8 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc,
     }
   }
   intervals <- secondary_builder_finalize(builder, intervals, all_intervals)
-  links <- data.frame(param = link_params, ref_id = link_ref_ids)
+  links <-
+    data.frame(param = link_params, row = link_rows, ref_id = link_ref_ids)
   failures <-
     cbind(
       intervals[failure_rows, describe_cols, drop = FALSE],
@@ -1746,6 +1750,7 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc,
   source_params <- unname(info$ref_args)
   ids <- list()
   link_params <- character(0)
+  link_rows <- integer(0)
   link_ref_ids <- character(0)
   entries <- list()
   added_params <- character(0)
@@ -1797,6 +1802,7 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc,
         }
         ids[[sig]] <- linked$id
         link_params <- c(link_params, param)
+        link_rows <- c(link_rows, as.integer(row))
         link_ref_ids <- c(link_ref_ids, as.character(linked$id))
         rlang::inform(
           secondary_ref_created_text(param, linked),
@@ -1811,6 +1817,7 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc,
   list(
     intervals = intervals,
     link_params = link_params,
+    link_rows = link_rows,
     link_ref_ids = link_ref_ids,
     ptr_id = ids[[1L]],
     added_params = added_params,
@@ -2706,7 +2713,9 @@ pk_nca_secondary <- function(results, data_calc,
     if (!is.null(auto)) secondary_index_auto_groups(auto$groups) else NULL
   auto_link_set <-
     if (!is.null(auto) && nrow(auto$links) > 0L) {
-      secondary_set_env(paste(auto$links$param, auto$links$ref_id, sep = "\r"))
+      secondary_set_env(
+        paste(auto$links$param, auto$links$row, auto$links$ref_id, sep = "\r")
+      )
     } else {
       NULL
     }
@@ -2746,7 +2755,7 @@ pk_nca_secondary <- function(results, data_calc,
         !is.null(
           secondary_env_get(
             auto_link_set,
-            paste(p, as.character(ref_id), sep = "\r")
+            paste(p, r, as.character(ref_id), sep = "\r")
           )
         )
       ref_rows <- secondary_env_get(ref_id_index, as.character(ref_id))
