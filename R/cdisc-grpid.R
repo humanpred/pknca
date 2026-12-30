@@ -125,15 +125,41 @@ assert_grpid_cols_form <- function(grpid_cols) {
 }
 
 # Text that identifies a value in a key, with missing values distinct from any
-# text (including "NA" and literal sentinels) and from NaN.  The escape byte
-# "\001" and the separator "\r" are escaped in non-missing values so joining
-# columns with sep = "\r" cannot collide.
+# text (including "NA" and literal sentinels) and from NaN.  Whole doubles
+# within the integer range are formatted through as.integer() so integer and
+# double columns give the same key text (for example, 100000L and 100000 both
+# give "100000").  The escape byte "\001" and the separator "\r" are escaped in
+# non-missing values so joining columns with sep = "\r" cannot collide.
 #
 # @param values A vector
 # @returns A character vector
 # @keywords Internal
 # @noRd
 pknca_grpid_key_text <- function(values) {
+  if (is.double(values) && !is.object(values)) {
+    max_int <- .Machine$integer.max
+    is_whole <-
+      is.finite(values) &
+      values >= -max_int &
+      values <= max_int &
+      trunc(values) == values
+    if (all(is_whole)) {
+      return(as.character(as.integer(values)))
+    }
+    is_missing <- is.na(values) & !is.nan(values)
+    text <- character(length(values))
+    if (any(is_whole)) {
+      text[is_whole] <- as.character(as.integer(values[is_whole]))
+    }
+    other <- !is_whole & !is_missing
+    if (any(other)) {
+      text[other] <- as.character(values[other])
+    }
+    if (any(is_missing)) {
+      text[is_missing] <- "\001NA\001"
+    }
+    return(text)
+  }
   text <- as.character(values)
   is_missing <- is.na(values)
   if (is.double(values) || is.complex(values)) {

@@ -2555,6 +2555,17 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* Internal group keys (`pknca_grpid_key_text()`, `pknca_interval_group_key()`,
+  and `pknca_interval_window_key()`) now format whole double values within the
+  integer range through `as.integer()`, so a numeric group identifier such as
+  `100000` produces the same key whether stored as integer (`100000L`) or
+  double (`100000`, which `as.character()` formats as `"1e+05"`).  Cross-table
+  group matching with mixed integer and double subject or group IDs now agrees
+  for CDISC route and time-point reference lookup in
+  `as.data.frame(out_format = "cdisc")`, `exclude_nca_tmax_coverage()`,
+  route-aware interval consistency checking, secondary-parameter group-by-group
+  linking and exclusion propagation, and per-group secondary unit pairing.
+
 * When a units table with conversions and one without are bound together,
   `pk.nca()` and `pknca_unit_conversion()` report `PPSTRES` and `PPSTRESU` in
   their original units (conversion factor 1) for every parameter in the
