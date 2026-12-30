@@ -661,14 +661,55 @@ test_that("Health Canada judges Cmin and Ctrough by a one-sided >= 80.0% point-e
   expect_identical(hc_cmin$rule, c("PE", "ABEL"))
   expect_identical(hc_cmin$limit_upper[1], Inf)
   expect_identical(hc_cmin$pass, c(TRUE, FALSE))
-  expect_output(print(hc_cmin), "Inf")
+  withr::local_options(width = 300)
+  out_hc <- capture.output(print(hc_cmin))
+  cmin_line <- grep("^\\s*cmin\\b", out_hc, value = TRUE)
+  cmax_line <- grep("^\\s*cmax\\b", out_hc, value = TRUE)
+  expect_length(cmin_line, 1L)
+  expect_length(cmax_line, 1L)
+  expect_match(cmin_line, "\\bPE\\s+80\\.00\\s+Inf\\b")
+  expect_no_match(cmax_line, "\\bInf\\b")
   expect_output(print(summary(hc_cmin)), "PE")
   cmp <- be_compare(
     d_cmin, "treatment", "R", c("cmin", "cmax"),
     regulators = c("ABE", "EMA", "HC"), model_type = "anova"
   )
-  expect_output(print(cmp), "Inf")
+  out_cmp <- capture.output(print(cmp))
+  hc_cmin_line <- grep("^\\s*HC\\s+cmin\\b", out_cmp, value = TRUE)
+  expect_length(hc_cmin_line, 1L)
+  expect_match(hc_cmin_line, "\\bPE\\s+80\\.00\\s+Inf\\b")
+  expect_identical(sum(grepl("\\bInf\\b", out_cmp)), 1L)
   expect_identical(summary(cmp)$HC, c(FALSE, TRUE))
+})
+
+test_that("HC steady-state on replicated data with swR > 0.294 uses 80-125 with widen_default = FALSE", {
+  skip_if_no_be_mixed()
+  g <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
+  d <- rbind(
+    be_replicate_long(g, "cmax"),
+    be_replicate_long(g, "auclast"),
+    be_replicate_long(g, "cmin")
+  )
+  ep <- c("cmax", "auclast", "cmin")
+  hc_def <- be_assess(d, "treatment", "R", ep, regulator = "HC")
+  expect_true(all(hc_def$swr > 0.294))
+  expect_identical(
+    stats::setNames(hc_def$rule, hc_def$endpoint),
+    c(cmax = "ABEL", auclast = "ABEL", cmin = "PE")
+  )
+  expect_true(all(hc_def$limit_lower[1:2] < 80))
+  expect_true(all(hc_def$limit_upper[1:2] > 125))
+  hc_ss <- be_assess(
+    d, "treatment", "R", ep,
+    regulator = "HC", widen_default = FALSE
+  )
+  expect_true(all(hc_ss$swr > 0.294))
+  expect_identical(
+    stats::setNames(hc_ss$rule, hc_ss$endpoint),
+    c(cmax = "ABE", auclast = "ABE", cmin = "PE")
+  )
+  expect_identical(hc_ss$limit_lower, c(80, 80, 80))
+  expect_identical(hc_ss$limit_upper, c(125, 125, Inf))
 })
 
 test_that("non-replicated designs give the same HC (widen_default = FALSE) and ABE decision for Cmax and AUC", {
@@ -1016,6 +1057,61 @@ test_that("the caption names each endpoint's rule and the source guidance", {
   expect_match(attr(hc, "caption"), "limits of cmax, auclast widen", fixed = TRUE)
   expect_match(attr(hc, "caption"), "when swR exceeds 0.294", fixed = TRUE)
   expect_match(attr(hc, "caption"), "cmin: the point estimate alone must be at least 80.0% (no upper limit).", fixed = TRUE)
+  expect_match(
+    attr(hc, "caption"),
+    "Within-formulation variances (swR, swT) are estimated by ANOVA on each formulation's replicates.",
+    fixed = TRUE
+  )
+  # When no endpoint widens on a replicated design, swR is still in the results
+  # so EMA, GCC, and HC keep the within-formulation variance sentence.
+  d_auc <- be_replicate_long(g, "auclast")
+  for (rg in c("EMA", "GCC")) {
+    res_auc <- be_assess(
+      d_auc, "treatment", "R", "auclast",
+      regulator = rg, model_type = "anova"
+    )
+    expect_match(
+      attr(res_auc, "caption"),
+      "Within-formulation variances (swR, swT) are estimated by ANOVA on each formulation's replicates.",
+      fixed = TRUE, label = paste(rg, "auclast")
+    )
+    res_nowiden <- be_assess(
+      d, "treatment", "R", c("cmax", "auclast"),
+      regulator = rg, model_type = "anova", widen_default = FALSE
+    )
+    expect_match(
+      attr(res_nowiden, "caption"),
+      "Within-formulation variances (swR, swT) are estimated by ANOVA on each formulation's replicates.",
+      fixed = TRUE, label = paste(rg, "widen_default = FALSE")
+    )
+  }
+  hc_nowiden_rep <- be_assess(
+    rbind(d, be_replicate_long(g, "cmin")), "treatment", "R",
+    c("cmax", "auclast", "cmin"),
+    regulator = "HC", model_type = "anova", widen_default = FALSE
+  )
+  expect_true(all(is.finite(hc_nowiden_rep$swr)))
+  expect_match(
+    attr(hc_nowiden_rep, "caption"),
+    "Within-formulation variances (swR, swT) are estimated by ANOVA on each formulation's replicates.",
+    fixed = TRUE
+  )
+  # On a non-replicated design with widen_default = FALSE, swR is NA and the
+  # within-formulation variance sentence is omitted.
+  g2 <- generate_be_replicate(16, 20240501, "2x2", cv_wr = 0.25, cv_wt = 0.25)
+  d2 <- rbind(be_replicate_long(g2, "cmax"), be_replicate_long(g2, "auclast"))
+  for (rg in c("EMA", "GCC", "HC")) {
+    res_2x2 <- be_assess(
+      d2, "treatment", "R", c("cmax", "auclast"),
+      regulator = rg, model_type = "anova", widen_default = FALSE
+    )
+    expect_true(all(is.na(res_2x2$swr)), label = rg)
+    expect_no_match(
+      attr(res_2x2, "caption"),
+      "Within-formulation variances",
+      fixed = TRUE, label = rg
+    )
+  }
   desc <- be_assess(d, "treatment", "R", c("cmax", "auclast"), regulator = "descriptive", model_type = "anova")
   expect_no_match(attr(desc, "caption"), "Source:", fixed = TRUE)
   expect_false("rule" %in% names(desc))
@@ -1026,11 +1122,30 @@ test_that("print.be_regulator shows the endpoint rules and the source", {
   expect_true(any(grepl("swR switch:         0.294", out, fixed = TRUE)))
   expect_true(any(grepl("swR cap:            0.534", out, fixed = TRUE)))
   expect_true(any(grepl("Limit cap:          66.7-150.0%", out, fixed = TRUE)))
-  expect_true(any(grepl("Widened endpoints:  Cmax", out, fixed = TRUE)))
-  expect_true(any(grepl("AUC", out, fixed = TRUE)))
+  widen_line <- grep("^  Widened endpoints:", out, value = TRUE)
+  expect_length(widen_line, 1L)
+  expect_match(widen_line, "Cmax", fixed = TRUE)
+  expect_match(widen_line, "AUC", fixed = TRUE)
   expect_true(any(grepl("Point estimate only: Cmin and Ctrough", out, fixed = TRUE)))
+  expect_identical(
+    grep("^  PE constraint:", out, value = TRUE),
+    "  PE constraint:      80.00-125.00% (does not apply to Cmin and Ctrough)"
+  )
   expect_true(any(grepl(paste0("Reference:          ", be_regulator("HC")$reference), out, fixed = TRUE)))
-  expect_false(any(grepl("Reference:", capture.output(print(be_regulator("descriptive"))), fixed = TRUE)))
+  for (rg in c("ABE", "EMA", "GCC", "FDA", "NTID", "HVNTID")) {
+    out_other <- capture.output(print(be_regulator(rg)))
+    expect_identical(
+      grep("^  PE constraint:", out_other, value = TRUE),
+      "  PE constraint:      80.00-125.00%",
+      label = rg
+    )
+  }
+  out_desc <- capture.output(print(be_regulator("descriptive")))
+  expect_identical(
+    grep("^  PE constraint:", out_desc, value = TRUE),
+    "  PE constraint:      none"
+  )
+  expect_false(any(grepl("Reference:", out_desc, fixed = TRUE)))
 })
 
 # be_assess: FDA reference-scaled family (no oracle dependency) ---------------

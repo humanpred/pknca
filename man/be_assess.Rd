@@ -118,12 +118,15 @@ adds it to its own choice.}
 
 \item{widen_default}{For the expanding-limits frameworks, whether the
 framework's own choice of endpoints widens (the default, \code{TRUE}).  With
-\code{FALSE} only the endpoints in \code{widen_endpoints} widen, for example none when
-the protocol did not specify widening in advance; Health Canada still judges
-\verb{cmin*} and \verb{ctrough*} by their point estimate (\verb{>= 80.0\%}, no upper
-limit).  When \code{widen_default = FALSE} and \code{widen_endpoints} is empty, a
-non-replicated design is accepted.  \code{FALSE} for another framework is an
-error; \code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
+\code{FALSE} only the endpoints in \code{widen_endpoints} widen, for example none
+when the protocol did not specify widening in advance or for Health Canada
+steady-state data (where AUCtau and Cmax keep 80.00-125.00\%, since PKNCA
+cannot tell steady-state from single-dose data and widens them by default
+on replicated data); Health Canada still judges \verb{cmin*} and \verb{ctrough*} by
+their point estimate (\verb{>= 80.0\%}, no upper limit).  When
+\code{widen_default = FALSE} and \code{widen_endpoints} is empty, a non-replicated
+design is accepted.  \code{FALSE} for another framework is an error;
+\code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
 
 \item{min_replicates}{For sparse-bootstrap results
 (\code{PKNCAresults_sparse_bootstrap}), the minimum number of finite bootstrap
@@ -178,8 +181,9 @@ widened limits), \code{"PE"} (the point estimate alone, at least 80.0\% with no
 upper limit for Health Canada \verb{cmin*} and \verb{ctrough*}), \code{"RSABE"} (the
 reference-scaled bound), \code{"NTID"}, or \code{"HVNTID"}.  \verb{limit_*} are \code{NA} for
 the RSABE criterion, \code{limit_upper} is \code{Inf} for a one-sided lower limit
-(\code{"PE"}), and \code{criterion} is \code{NA} for the limit-based frameworks.  For \code{regulator = "descriptive"} the \code{rule},
-\code{limit_lower}, \code{limit_upper}, \code{criterion}, and \code{pass} columns are omitted.
+(\code{"PE"}), and \code{criterion} is \code{NA} for the limit-based frameworks.  For
+\code{regulator = "descriptive"} the \code{rule}, \code{limit_lower}, \code{limit_upper},
+\code{criterion}, and \code{pass} columns are omitted.
 A \code{caption} attribute documents the model, the decision rule for each
 endpoint, and its source guidance, or states that no regulatory decision
 was applied.
@@ -260,19 +264,22 @@ ratio alone and widening only AUC applied to submissions before that date)
 widens both Cmax and AUC and the parameters judged like them, except
 \verb{cmin*} and \verb{ctrough*} (the notice names Cmin only; Ctrough is judged like
 it by PKNCA's choice), which are judged by their point estimate alone (at
-least 80.0\%, with no confidence interval requirement and \code{limit_upper = Inf}).  Every other endpoint needs its confidence interval within
-80.00-125.00\%.  The \code{rule} column names the criterion each row used.
-\code{widen_endpoints} adds endpoints to those that widen, for example
-\code{"aucint.last"} for a partial AUC of a modified-release product under the EMA
-modified-release guideline.  \code{widen_default = FALSE} drops the framework's
-own choice, for example when the protocol did not specify widening in
-advance, which the EMA and the GCC require; the endpoints in
-\code{widen_endpoints} still widen.  Health Canada still judges \verb{cmin*} and
-\verb{ctrough*} by their point estimate unless an endpoint is named in
-\code{widen_endpoints}.  When \code{widen_default = FALSE} and \code{widen_endpoints} is
-empty, no endpoint widens, so a non-replicated design (such as a 2x2x2
-crossover) is accepted and gives the same decision as \code{"ABE"} for Cmax and
-AUC.
+least 80.0\%, with no confidence interval requirement and \code{limit_upper = Inf}).  At steady state, Health Canada requires the 90\% confidence interval
+of AUCtau and Cmax within 80.00-125.00\%, but PKNCA cannot tell that data are
+from steady state and widens Cmax and AUC by default for replicated data;
+give \code{widen_default = FALSE} for steady-state data.  Every other endpoint
+needs its confidence interval within 80.00-125.00\%.  The \code{rule} column names
+the criterion each row used.  \code{widen_endpoints} adds endpoints to those that
+widen, for example \code{"aucint.last"} for a partial AUC of a modified-release
+product under the EMA modified-release guideline.  \code{widen_default = FALSE}
+drops the framework's own choice, for example when the protocol did not
+specify widening in advance (as the EMA and the GCC require) or for Health
+Canada steady-state data; the endpoints in \code{widen_endpoints} still widen.
+Health Canada still judges \verb{cmin*} and \verb{ctrough*} by their point estimate
+unless an endpoint is named in \code{widen_endpoints}.  When
+\code{widen_default = FALSE} and \code{widen_endpoints} is empty, no endpoint widens,
+so a non-replicated design (such as a 2x2x2 crossover) is accepted and gives
+the same decision as \code{"ABE"} for Cmax and AUC.
 
 In multi-arm studies (more than two treatment arms), \code{comparison = "pairwise"} (the default) analyzes each test-versus-reference comparison on
 the data of those two arms only, excluding other treatment arms, as
