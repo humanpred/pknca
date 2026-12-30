@@ -1599,11 +1599,7 @@ test_that("join-site scanner counts multiple sites per function and detects adde
 
 test_that("R/ has no unlisted raw join sites outside tests/testthat/fixtures/join-sites.txt", {
   testthat::skip_on_cran()
-  r_dir <- testthat::test_path("..", "..", "R")
-  testthat::skip_if_not(
-    dir.exists(r_dir),
-    "R/ source directory is absent from installed packages"
-  )
+  r_dir <- file.path(skip_if_no_package_source(), "R")
 
   allowlist_path <- testthat::test_path("fixtures", "join-sites.txt")
   expect_true(file.exists(allowlist_path))
