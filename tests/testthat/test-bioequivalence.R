@@ -2964,9 +2964,9 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, cache, no
     class = "pknca_error_be_isc_insufficient"
   )
 
-  # be_compare() running FDA first (which caches lmer arm means with
-  # check_within_df = FALSE) still stops ABE (lmer) on zero within-subject df,
-  # and re-signals the not-estimable failure.
+  # be_compare() running FDA first still reports pknca_error_be_isc_insufficient
+  # while stopping ABE (lmer) on zero within-subject df, and re-signals the
+  # not-estimable failure.
   expect_error(
     suppressWarnings(
       be_compare(
@@ -2988,38 +2988,29 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, cache, no
     class = "pknca_error_be_contrast_no_df"
   )
 
-  # Cached 0-within-df fit populated by arm-mean extraction still aborts on
-  # subsequent lmer fit/extract calls with check_within_df/check_contrast_df = TRUE.
+  # .be_lmer_fit_cached() rejects zero within-subject df without populating the
+  # cache, and be_extract_param_lmer() also enforces .be_check_within_df().
   ds_rep0 <- PKNCA:::.be_prepare_model_data(
     be_dataset(d_rep0, "treatment", "R", "cmax")$data
   )
   cache_rep0 <- new.env(parent = emptyenv())
-  fit_rep0_arm <- suppressWarnings(suppressMessages(PKNCA:::.be_lmer_fit_cached(
-    ds_rep0, scaling = FALSE, lmer_cache = cache_rep0, check_within_df = FALSE
-  )))
   expect_error(
     PKNCA:::.be_lmer_fit_cached(
-      ds_rep0, scaling = FALSE, lmer_cache = cache_rep0, check_within_df = TRUE
+      ds_rep0, scaling = FALSE, lmer_cache = cache_rep0
     ),
     regexp = anova_no_df_msg,
     fixed = TRUE,
     class = "pknca_error_be_contrast_no_df"
   )
-  PKNCA:::.be_lmer_part_cached(
-    fit_rep0_arm, ds_rep0, alpha = 0.10,
-    lmer_cache = cache_rep0, check_contrast_df = FALSE
+  expect_identical(ls(cache_rep0), character(0))
+  raw_rep0_fit <- list(
+    model = suppressMessages(suppressWarnings(lmerTest::lmer(
+      PKNCA:::.be_model_formula(ds_rep0, random = TRUE),
+      data = ds_rep0
+    )))
   )
   expect_error(
-    PKNCA:::.be_lmer_part_cached(
-      fit_rep0_arm, ds_rep0, alpha = 0.10,
-      lmer_cache = cache_rep0, check_contrast_df = TRUE
-    ),
-    regexp = anova_no_df_msg,
-    fixed = TRUE,
-    class = "pknca_error_be_contrast_no_df"
-  )
-  expect_error(
-    PKNCA:::be_extract_param_lmer(fit_rep0_arm, alpha = 0.10),
+    PKNCA:::be_extract_param_lmer(raw_rep0_fit, alpha = 0.10),
     regexp = anova_no_df_msg,
     fixed = TRUE,
     class = "pknca_error_be_contrast_no_df"
@@ -3076,6 +3067,65 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, cache, no
       fixed = TRUE,
       class = "pknca_error_be_contrast_no_df",
       label = mt
+    ))
+  }
+
+  # Two subjects and three arms (sequences RTS, TSR): under pairwise
+  # comparison the fixed-effects contrast is aliased (0 df and non-estimable),
+  # so every model type stops with pknca_error_be_trt_not_estimable and the
+  # anova message; under all_arms the contrasts are estimable with 0 df, so
+  # every model type stops with pknca_error_be_contrast_no_df.
+  set.seed(1L)
+  d_rts_tsr <- data.frame(
+    subject = c(1, 1, 1, 2, 2, 2),
+    sequence = c("RTS", "RTS", "RTS", "TSR", "TSR", "TSR"),
+    period = c(1, 2, 3, 1, 2, 3),
+    treatment = c("R", "T", "S", "T", "S", "R"),
+    PPTESTCD = "auclast",
+    PPORRES = exp(stats::rnorm(6L, 4.6, 0.3)),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  rts_alias_msg <- paste(
+    "The effect of treatment 'S' is not estimable;",
+    "it is aliased with a design term or covariate."
+  )
+  rts_nodf_msg <- paste(
+    "The confidence interval of treatment 'S' versus 'R' cannot be estimated:",
+    "the fixed-effects ANOVA gives 0 degrees of freedom (too few observations)."
+  )
+  for (mt in c("anova", "lmer", "nlme", "isc")) {
+    expect_no_warning(expect_error(
+      be_assess(
+        d_rts_tsr, "treatment", "R", "auclast",
+        model_type = mt, comparison = "pairwise"
+      ),
+      regexp = rts_alias_msg,
+      fixed = TRUE,
+      class = "pknca_error_be_trt_not_estimable",
+      label = paste("pairwise", mt)
+    ))
+    expect_no_warning(expect_error(
+      be_assess(
+        d_rts_tsr, "treatment", "R", "auclast",
+        model_type = mt, comparison = "all_arms"
+      ),
+      regexp = rts_nodf_msg,
+      fixed = TRUE,
+      class = "pknca_error_be_contrast_no_df",
+      label = paste("all_arms", mt)
+    ))
+  }
+  ds_rts <- be_dataset(d_rts_tsr, "treatment", "R", "auclast")$data
+  for (mt in c("lmer", "nlme")) {
+    expect_no_warning(expect_error(
+      be_fit_model_single(
+        ds_rts, model_type = mt, scaling = FALSE, comparison = "pairwise"
+      ),
+      regexp = rts_alias_msg,
+      fixed = TRUE,
+      class = "pknca_error_be_trt_not_estimable",
+      label = paste("fit_single", mt)
     ))
   }
 
@@ -3173,7 +3223,6 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, cache, no
   }
 
   # Degenerate and boundary inputs to .be_check_within_df().
-  expect_null(PKNCA:::.be_check_within_df(NULL))
   expect_null(PKNCA:::.be_check_within_df(ds2p[0L, ]))
   expect_null(PKNCA:::.be_check_within_df(ds2p[1L, ]))
   expect_null(PKNCA:::.be_check_within_df(ds2p[ds2p$.trt == "R", ]))

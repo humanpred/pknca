@@ -2641,11 +2641,13 @@ analysis that relied on the generated intervals:
 
 * `be_assess()`, `be_fit_models()`, `be_fit_model_single()`,
   `be_extract_param()`, and `be_compare()` with `"lmer"` or `"nlme"` stop with
-  `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
-  `pknca_error_be_not_estimable`, with the same message as `"anova"`) whenever
-  a crossover design leaves zero within-subject residual degrees of freedom in
-  the fixed-effects design with a subject effect (for example, two complete
-  subjects in a 2x2 crossover, with or without excluded incomplete subjects).
+  the same error and message as `"anova"` (`pknca_error_be_trt_not_estimable`
+  when the fixed-effects treatment contrast is aliased and
+  `pknca_error_be_contrast_no_df`, inheriting `pknca_error_be_no_df` and
+  `pknca_error_be_not_estimable`, otherwise) whenever a crossover design leaves
+  zero within-subject residual degrees of freedom in the fixed-effects design
+  with a subject effect (for example, two complete subjects in a 2x2 crossover,
+  with or without excluded incomplete subjects).
   `"lmer"` also stops with `pknca_error_be_contrast_no_df` when its
   Satterthwaite contrast degrees of freedom are below 1 (with a `1e-3`
   tolerance for iterative REML precision) or not finite (with non-finite
