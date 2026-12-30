@@ -1023,19 +1023,56 @@ test_that(
   expect_identical(attr(res_inf_conc, "estimates")$status, "estimated")
 
   # Finite times whose range overflows to Inf fall back to zero slope tolerance
+  d_wide <- data.frame(
+    conc = c(10, 10, 10, 10),
+    time = c(-1e308, -1e307, 1e307, 1e308)
+  )
   expect_no_warning(
-    res_wide_time <- pk.tss.stepwise.linear(
-      conc = c(10, 10, 10, 10),
-      time = c(-1e308, -1e307, 1e307, 1e308),
-      time.dosing = c(-1e308, -1e307, 1e307, 1e308)
-    )
+    expect_true(tss_interval_includes_zero(c(0, 0, 0), d_wide))
   )
-  expect_equal(
-    res_wide_time,
-    data.frame(tss.stepwise.linear = -1e308),
-    ignore_attr = "estimates"
+  expect_no_warning(
+    expect_false(tss_interval_includes_zero(c(1e-320, 1e-320, 1e-320), d_wide))
   )
-  expect_identical(attr(res_wide_time, "estimates")$status, "estimated")
+  expect_no_warning(
+    expect_true(tss_interval_includes_zero(c(-1, 0, 1), d_wide))
+  )
+
+  # Zero time span (single point) also falls back to zero slope tolerance
+  d_one <- data.frame(conc = 10, time = 0)
+  expect_true(tss_interval_includes_zero(c(0, 0, 0), d_one))
+  expect_false(tss_interval_includes_zero(c(1e-20, 1e-20, 1e-20), d_one))
+
+  # Exported calls whose first-dose shift overflows abort with a classed error
+  expect_error(
+    pk.tss.stepwise.linear(
+      conc = d_wide$conc,
+      time = d_wide$time,
+      time.dosing = d_wide$time
+    ),
+    class = "pknca_error_tss_time_overflow"
+  )
+  expect_error(
+    pk.tss.data.prep(
+      conc = d_wide$conc,
+      time = d_wide$time,
+      time.dosing = d_wide$time
+    ),
+    class = "pknca_error_tss_time_overflow"
+  )
+  expect_error(
+    pk.tss.data.prep(
+      conc = d_wide$conc,
+      time = d_wide$time,
+      subject = rep("1", 4L),
+      subject.dosing = rep("1", 4L),
+      time.dosing = d_wide$time
+    ),
+    class = "pknca_error_tss_time_overflow"
+  )
+  expect_identical(
+    tss_time_since_first_dose(numeric(0), numeric(0)),
+    numeric(0)
+  )
 })
 
 test_that("pk.tss.stepwise.linear subject branch uses nlme::intervals unchanged", {
@@ -3833,8 +3870,8 @@ test_that("tss_dose_group() clusters multi-subject dose times and handles edge c
   )
 
   # Twice daily (0, 12, 24) then once daily (48, 72, 96, 120, 144) with jitter:
-  # typical interval is ~24 h so step 2 merges 0, ~12, ~24 and step 3 splits
-  # them at the largest gaps separating same-subject pairs
+  # typical interval is ~24 h so initial cuts merge 0, ~12, ~24 and DP splits
+  # them into the fewest groups maximizing gap widths
   t_bid_qd <- c(
     0, 12.1, 24.0, 48.1, 72.0, 96.2, 120.0, 144.1,
     0, 11.9, 23.9, 47.8, 72.1, 95.9, 120.1, 143.9,
@@ -3844,6 +3881,92 @@ test_that("tss_dose_group() clusters multi-subject dose times and handles edge c
   expect_identical(
     tss_dose_group(time = t_bid_qd, subject = s_bid_qd),
     rep(1:8, 3L)
+  )
+
+  # Wide middle-dose spread where largest-gap-first would over-split into 5
+  # groups (0, 24, 48; 0, 34, 48; 0, 44, 48) yields the exact 3 groups
+  expect_identical(
+    tss_dose_group(
+      time = c(0, 24, 48, 0, 34, 48, 0, 44, 48),
+      subject = rep(c("A", "B", "C"), each = 3L)
+    ),
+    rep(1:3, 3L)
+  )
+
+  # Missed doses combined with heavy jitter still recover exact true groups
+  expect_identical(
+    tss_dose_group(
+      time = c(
+        0, 21, 46, 71,
+        0, 24, 73,
+        0, 28, 49, 75,
+        0, 45, 70
+      ),
+      subject = c(
+        rep("1", 4L),
+        rep("2", 3L),
+        rep("3", 4L),
+        rep("4", 3L)
+      )
+    ),
+    c(1L, 2L, 3L, 4L, 1L, 2L, 4L, 1L, 2L, 3L, 4L, 1L, 3L, 4L)
+  )
+
+  # Exact minimum-cut DP beats greedy max-pairs (2 cuts at {2, 4} vs 3 cuts)
+  expect_identical(
+    tss_dp_min_cuts(
+      n = 6L,
+      left_idx = c(1L, 4L, 2L, 2L, 3L, 3L),
+      right_idx = c(3L, 6L, 4L, 4L, 5L, 5L),
+      gaps = rep(2, 5L)
+    ),
+    c(FALSE, TRUE, FALSE, TRUE, FALSE)
+  )
+
+  # Among minimum-cut solutions, DP maximizes the sum of cut gaps
+  expect_identical(
+    tss_dp_min_cuts(
+      n = 5L,
+      left_idx = c(1L, 3L),
+      right_idx = c(3L, 5L),
+      gaps = c(1, 10, 8, 9)
+    ),
+    c(FALSE, TRUE, FALSE, TRUE)
+  )
+
+  # Degenerate inputs to DP and same-subject split helpers
+  expect_identical(
+    tss_dp_min_cuts(0L, integer(0), integer(0), numeric(0)),
+    logical(0)
+  )
+  expect_identical(
+    tss_dp_min_cuts(1L, integer(0), integer(0), numeric(0)),
+    logical(0)
+  )
+  expect_identical(
+    tss_dp_min_cuts(3L, integer(0), integer(0), c(1, 2)),
+    c(FALSE, FALSE)
+  )
+  expect_identical(
+    tss_split_same_subject_groups(logical(0), numeric(0), integer(0), integer(0)),
+    logical(0)
+  )
+  expect_identical(
+    tss_split_same_subject_groups(logical(0), numeric(0), 1L, 1L),
+    logical(0)
+  )
+  expect_identical(
+    tss_split_same_subject_groups(FALSE, 1, c(1L, 1L), c(1L, 1L)),
+    FALSE
+  )
+  expect_identical(
+    tss_split_same_subject_groups(
+      c(FALSE, FALSE),
+      c(1, 2),
+      c(1L, 2L, 3L),
+      c(1L, 2L, 3L)
+    ),
+    c(FALSE, FALSE)
   )
 
   # Step 3 splits only at gaps separating a same-subject pair: typical interval
