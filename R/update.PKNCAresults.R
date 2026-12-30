@@ -6,6 +6,8 @@
 #' before comparing with the options used to compute `object`.  Date-time times
 #' and intervals and `difftime` durations in `data` are converted to numeric as
 #' in [pk.nca()] before comparing and are stored in the converted form.
+#' Formulas are compared by their content, ignoring the environments in which
+#' they were created, while the stored object keeps its original formulas.
 #'
 #' If more than the allowed settings change, then a full recalculation will
 #' occur.  A full recalculation also occurs when the intervals request a
@@ -38,7 +40,9 @@ update.PKNCAresults <- function(object, data, ...) {
   data$options <- merge_pknca_options(options = user_options)
   # Keep the new data's own options (absent when empty) on every return path
   object$user_options <- if (length(user_options) > 0L) user_options else NULL
-  if (identical(object$data, data)) {
+  old_data_cmp <- strip_formula_envs(object$data)
+  new_data_cmp <- strip_formula_envs(data)
+  if (identical(old_data_cmp, new_data_cmp)) {
     rlang::inform("No changes detected in data", class = "pknca_message_no_changes")
     return(object)
   }
@@ -53,7 +57,12 @@ update.PKNCAresults <- function(object, data, ...) {
     )
     object <- drop_normalized_parameters(object)
   }
-  if (!identical(strip_source_data(object$data), strip_source_data(data))) {
+  if (
+    !identical(
+      strip_source_data(old_data_cmp),
+      strip_source_data(new_data_cmp)
+    )
+  ) {
     rlang::warn(
       "Full recalculation: changes detected in data other than source concentration or dose data",
       class = "pknca_warning_full_recalculation"
@@ -179,11 +188,49 @@ warn_changed_first_conc_reference <- function(data, groups_changed) {
   pknca_warn_first_conc_reference(changed_ref[, ref_groups, drop = FALSE])
 }
 
+# Replace every formula's environment with emptyenv() so identical() compares
+# formulas by content rather than by the environment in which they were
+# created.  Returns a copy without altering the original object.
+strip_formula_envs <- function(x) {
+  if (rlang::is_formula(x)) {
+    environment(x) <- emptyenv()
+    return(x)
+  }
+  if (is.list(x) && !inherits(x, "POSIXlt")) {
+    for (i in seq_along(x)) {
+      el <- x[[i]]
+      if (
+        !is.null(el) &&
+          (rlang::is_formula(el) || is.list(el) || !is.null(attributes(el)))
+      ) {
+        new_el <- strip_formula_envs(el)
+        if (!identical(new_el, el)) {
+          x[[i]] <- new_el
+        }
+      }
+    }
+  }
+  attrs <- attributes(x)
+  if (!is.null(attrs)) {
+    for (nm in names(attrs)) {
+      a <- attrs[[nm]]
+      if (!is.null(a) && (rlang::is_formula(a) || is.list(a))) {
+        new_a <- strip_formula_envs(a)
+        if (!identical(new_a, a)) {
+          attr(x, nm) <- new_a
+        }
+      }
+    }
+  }
+  x
+}
+
 # remove the original data.frames from the source data to enable comparison for
 # updates; keep the slot name ("data" vs "data_sparse") so dense and sparse
-# objects still differ, and replace per-group time_reference rows with a
-# presence flag so date-time vs numeric still differs while a group's changed
-# reference time or group addition/deletion stays incremental
+# objects still differ, replace per-group time_reference rows with a presence
+# flag so date-time vs numeric still differs while a group's changed reference
+# time or group addition/deletion stays incremental, and strip formula
+# environments so identical() compares formulas by content
 strip_source_data <- function(data) {
   assert_PKNCAdata(data)
   ret <- data
@@ -195,7 +242,7 @@ strip_source_data <- function(data) {
   if (!is.null(ret$time_reference)) {
     ret$time_reference <- TRUE
   }
-  ret
+  strip_formula_envs(ret)
 }
 
 is_nested_group_changed <- function(data_old, data_new) {
