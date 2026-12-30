@@ -92,5 +92,7 @@ times relative to the first dose; as with negative times when dosing
 starts at 0, they are included in the subject's profile for BLQ cleaning
 and then dropped when selecting troughs at dosing times.  Subjects with
 samples and no dose in \code{subject.dosing} have no matched troughs and are
-dropped.
+dropped.  Subtracting the first dose aborts with
+\code{pknca_error_tss_time_overflow} if the resulting time overflows to a
+non-finite value.
 }
