@@ -109,10 +109,13 @@
 #'     `Study + Subject / Analyte`).  [PKNCAdose()] does not allow `/`.
 #'
 #'   Column names containing spaces or special characters may be wrapped in
-#'   backticks (for example, `` `my group` ``).  Parentheses, function calls
-#'   (such as `log(conc)` or `I(time/24)`), numbers, additional `/` or `|`
-#'   operators, other operators (`*`, `:`, `-`, `^`), and multiple names on
-#'   either side of `~` before `|` are not supported and signal
+#'   backticks (for example, `` `my group` ``).  Each column name may appear at
+#'   most once across the formula (including across `/` and across `dep`,
+#'   `indep`, and `groups`); `.` is not a column name and may occur twice
+#'   (`. ~ .`).  Repeating a column name, parentheses, function calls (such as
+#'   `log(conc)` or `I(time/24)`), numbers, additional `/` or `|` operators,
+#'   other operators (`*`, `:`, `-`, `^`), and multiple names on either side of
+#'   `~` before `|` are not supported and signal
 #'   `pknca_error_formula_structure`.
 #' @section Date-time input:
 #'

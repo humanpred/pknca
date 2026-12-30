@@ -214,6 +214,17 @@ test_that("pknca_units_add_paren", {
   expect_error(pknca_units_add_paren(1))
 })
 
+test_that("pknca_units_is_parenthesized handles empty, single-char, and compound strings", {
+  expect_false(pknca_units_is_parenthesized(""))
+  expect_false(pknca_units_is_parenthesized("("))
+  expect_false(pknca_units_is_parenthesized(")"))
+  expect_false(pknca_units_is_parenthesized("a"))
+  expect_true(pknca_units_is_parenthesized("()"))
+  expect_true(pknca_units_is_parenthesized("(ng/mL)"))
+  expect_false(pknca_units_is_parenthesized("(ng/mL)/(mg/kg)"))
+  expect_false(pknca_units_is_parenthesized("(a)(b)"))
+})
+
 test_that("pknca_units_quotient divides one unit by another", {
   expect_equal(pknca_units_quotient("mg", "hr*ng/mL"), "mg/(hr*ng/mL)")
   expect_equal(pknca_units_quotient("ng/mL", "mg/L"), "(ng/mL)/(mg/L)")

@@ -109,6 +109,34 @@ test_that("PKNCAconc", {
     regexp = "'treatment/ID/analyte'",
     class = "pknca_error_formula_structure"
   )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | treatment + ID + ID),
+    regexp = "'ID'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      tmp.conc.analyte,
+      formula = conc ~ time | treatment + ID / treatment
+    ),
+    regexp = "'treatment'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | time),
+    regexp = "'time'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | conc),
+    regexp = "'conc'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ conc | ID),
+    regexp = "'conc'",
+    class = "pknca_error_formula_structure"
+  )
 
   # Backticked column names work across LHS, RHS, and groups
   d_bt <- data.frame(
@@ -128,6 +156,30 @@ test_that("PKNCAconc", {
   expect_equal(o_bt$columns$groups$group_vars, c("my study", "my subject"))
   expect_equal(o_bt$columns$groups$group_analyte, "my analyte")
   expect_equal(o_bt$columns$subject, "my subject")
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my time` | `my study` + `my study`
+    ),
+    regexp = "'my study'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my time` | `my study` + `my subject` / `my study`
+    ),
+    regexp = "'my study'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my conc` | `my subject`
+    ),
+    regexp = "'my conc'",
+    class = "pknca_error_formula_structure"
+  )
 
   # Subject assignment
   expect_equal(PKNCAconc(tmp.conc.analyte, formula=conc~time|treatment+ID/analyte),

@@ -80,6 +80,11 @@ degenerate_sweep_inputs <- function() {
       conc = single_conc, dose = norm_dose,
       start = 0, end = 8, has_dose = TRUE, param_subset = "interval_auc"
     ),
+    single_sample_at_dose = list(
+      conc = data.frame(subject = "1", time = 0, conc = 5),
+      dose = norm_dose,
+      start = 0, end = Inf, has_dose = TRUE, param_subset = "main"
+    ),
     two_samples = list(
       conc = data.frame(subject = "1", time = c(0, 2), conc = c(10, 5)),
       dose = norm_dose, start = 0, end = Inf, has_dose = TRUE,
@@ -496,7 +501,8 @@ degenerate_check_rules <- function(grid, ptab) {
     !(grid$outcome %in% c("no_row", "typed_error"))
   bad_empty_ivl <- grid$input %in% c("interval_no_samples", "zero_length_interval") &
     grid$outcome != "typed_error"
-  bad_single <- grid$input %in% c("single_sample", "single_sample_finite") &
+  bad_single <- grid$input %in%
+    c("single_sample", "single_sample_finite", "single_sample_at_dose") &
     !(grid$outcome %in% c("numeric", "na_with_reason", "typed_error", "no_row"))
   v_empty_single <- degenerate_make_violation(
     grid[bad_empty_group | bad_empty_ivl | bad_single, , drop = FALSE],
