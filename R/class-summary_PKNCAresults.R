@@ -318,19 +318,18 @@ get_summary_PKNCAresults_count_N <- function(data, result_group, subject_col, su
         N = length(unique(.data[[subject_col]]))
       ) %>%
       dplyr::ungroup()
-    # Reorder the return value to be in the same order as the original groups
-    key_col <- pknca_unique_names(names(ret), ".pknca_group_key")[[1L]]
-    # This could fail if there are no groups.  But also, `summarize_n` should be
-    # FALSE in that case.  So, it shouldn't be a problem.
-    group_key <- do.call(paste, result_group)
-    ret[[key_col]] <-
-      factor(
-        do.call(paste, ret[, names(result_group)]),
-        levels = group_key,
-        ordered = TRUE
+    # Align subject counts to result_group row order by comparing group columns
+    if (ncol(result_group) > 0L) {
+      ret <- pknca_join_keyed(
+        x = result_group,
+        y = ret,
+        by = names(result_group),
+        relationship = "one-to-one",
+        type = "left"
       )
-    ret <- ret[order(ret[[key_col]]), ]
-    ret[[key_col]] <- NULL
+    } else if (nrow(result_group) == 0L) {
+      ret <- ret[0L, , drop = FALSE]
+    }
 
     ret$N <- as.character(ret$N)
     if (anyNA(ret$N)) {

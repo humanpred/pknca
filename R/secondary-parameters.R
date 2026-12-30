@@ -618,11 +618,12 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc, group_re
         # reference, and it is not the row itself, one pointer names it, as for
         # a row with one group; with no reference for any group, the row fails
         # as a whole.
-        signatures <- secondary_override_signatures(found$overrides)
+        override_keys <- secondary_override_keys(found$overrides)
         if (!any(is.na(found$reasons))) {
           by_group <- found
           found <- paste(unique(found$reasons), collapse = "; ")
-        } else if (all(is.na(found$reasons)) && length(unique(signatures)) == 1 &&
+        } else if (all(is.na(found$reasons)) &&
+                   length(unique(override_keys)) == 1 &&
                    !any(found$same_row)) {
           found <- found$overrides[[1]]
         } else {
@@ -1039,8 +1040,9 @@ find_secondary_reference <- function(intervals, row, param, info, conc, group_re
   if (length(reasons) > 0) {
     return(paste(unique(reasons), collapse = "; "))
   }
-  signatures <- secondary_override_signatures(found$overrides)
-  if (length(unique(signatures)) > 1) {
+  override_keys <- secondary_override_keys(found$overrides)
+  if (length(unique(override_keys)) > 1) {
+    signatures <- secondary_override_signatures(found$overrides)
     return(
       sprintf(
         "The interval's groups need different reference profiles (%s); set '%s_ref' or give `group_ref` to PKNCAdata()",
@@ -1051,14 +1053,34 @@ find_secondary_reference <- function(intervals, row, param, info, conc, group_re
   found$overrides[[1]]
 }
 
-# The text of each reference's group-column overrides (NA where there is none),
-# which tells the distinct references apart
+# Human-readable text of each reference's group-column overrides (NA where
+# there is none), used in diagnostic messages
 secondary_override_signatures <- function(overrides) {
   vapply(
     X = overrides,
     FUN = function(x) if (is.null(x)) NA_character_ else name_value_text(as.data.frame(x)),
     FUN.VALUE = ""
   )
+}
+
+# Collision-free key of one reference override list (NA when NULL)
+secondary_override_key_one <- function(x) {
+  if (is.null(x)) {
+    return(NA_character_)
+  }
+  if (length(x) == 0L) {
+    return("K0")
+  }
+  vals <- vapply(X = x, FUN = pknca_grpid_key_text, FUN.VALUE = "")
+  paste0(
+    "K", length(x), "\r",
+    paste(pknca_grpid_key_text(names(x)), vals, sep = "\r", collapse = "\r")
+  )
+}
+
+# Collision-free keys of a list of reference override lists
+secondary_override_keys <- function(overrides) {
+  vapply(X = overrides, FUN = secondary_override_key_one, FUN.VALUE = "")
 }
 
 # Link the request for `param` on `row` group by group:  each distinct
@@ -1072,7 +1094,7 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc) {
   ids <- list()
   links <- data.frame(param = character(0), ref_id = character(0))
   entries <- list()
-  signatures <- secondary_override_signatures(found$overrides)
+  override_keys <- secondary_override_keys(found$overrides)
   # The requesting row as a reference, once it is linked:  groups whose
   # references within the row differ in their overrides share its identifier
   same_row_id <- NULL
@@ -1089,9 +1111,11 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc) {
       )
     if (is.na(entry$reason)) {
       override <- found$overrides[[k]]
-      if (is.null(ids[[signatures[k]]]) && found$same_row[k] && !is.null(same_row_id)) {
-        ids[[signatures[k]]] <- same_row_id
-      } else if (is.null(ids[[signatures[k]]])) {
+      ov_key <- override_keys[k]
+      if (is.null(ids[[ov_key]]) && found$same_row[k] &&
+          !is.null(same_row_id)) {
+        ids[[ov_key]] <- same_row_id
+      } else if (is.null(ids[[ov_key]])) {
         if (found$same_row[k]) {
           assigned <- interval_assign_ref_ids(intervals, list(row), ref_id = NULL, prefix = "autoref")
           intervals <- interval_sync_ref_cols(assigned$intervals, param)
@@ -1109,14 +1133,14 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc) {
             )
           intervals <- linked$intervals
         }
-        ids[[signatures[k]]] <- linked$id
+        ids[[ov_key]] <- linked$id
         links <- rbind(links, data.frame(param = param, ref_id = as.character(linked$id)))
         rlang::inform(
           secondary_ref_created_text(param, linked),
           class = "pknca_message_secondary_ref_created"
         )
       }
-      entry$ref_id <- ids[[signatures[k]]]
+      entry$ref_id <- ids[[ov_key]]
       entry$override <- override
     }
     entries[[k]] <- entry

@@ -4470,3 +4470,20 @@ test_that("assert_group_cols_not_ref() and secondary_ref_group_col_names() handl
     c("arm_ref_ref", "PCSPEC_ref")
   )
 })
+
+test_that("secondary_override_keys() distinguishes overrides that format identically", {
+  ov <- list(
+    list(a = "1, b=2"),
+    list(a = "1", b = "2"),
+    list(a = "1\rb\r2"),
+    list(a = NA_character_),
+    list(a = "NA"),
+    list(),
+    NULL
+  )
+  keys <- secondary_override_keys(ov)
+  expect_identical(length(keys), length(ov))
+  expect_true(is.na(keys[7L]))
+  expect_identical(length(unique(keys[1:6])), 6L)
+  expect_identical(secondary_override_keys(list()), character(0))
+})

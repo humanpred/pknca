@@ -125,7 +125,9 @@ assert_grpid_cols_form <- function(grpid_cols) {
 }
 
 # Text that identifies a value in a key, with missing values distinct from any
-# text (including "NA") and from NaN
+# text (including "NA" and literal sentinels) and from NaN.  The escape byte
+# "\001" and the separator "\r" are escaped in non-missing values so joining
+# columns with sep = "\r" cannot collide.
 #
 # @param values A vector
 # @returns A character vector
@@ -137,6 +139,32 @@ pknca_grpid_key_text <- function(values) {
   if (is.double(values) || is.complex(values)) {
     is_missing <- is_missing & !is.nan(values)
   }
+  present <- !is_missing
+  if (any(present)) {
+    present_text <- text[present]
+    if (any(grepl("\001", present_text, fixed = TRUE))) {
+      present_text <- gsub("\001", "\001\001", present_text, fixed = TRUE)
+    }
+    if (any(grepl("\r", present_text, fixed = TRUE))) {
+      present_text <- gsub("\r", "\001\r", present_text, fixed = TRUE)
+    }
+    text[present] <- present_text
+  }
+  text[is_missing] <- "\001NA\001"
+  text
+}
+
+# Exact numeric key text using 17 significant digits, keeping NA distinct from
+# NaN
+#
+# @param values A numeric (or coercible) vector
+# @returns A character vector
+# @keywords Internal
+# @noRd
+pknca_key_num_text <- function(values) {
+  num <- as.numeric(values)
+  text <- sprintf("%.17g", num)
+  is_missing <- is.na(num) & !is.nan(num)
   text[is_missing] <- "\001NA\001"
   text
 }
@@ -178,8 +206,8 @@ pknca_interval_group_key <- function(data, group_cols) {
 pknca_interval_window_key <- function(data, group_cols) {
   paste(
     pknca_interval_group_key(data, group_cols),
-    sprintf("%.17g", as.numeric(data$start)),
-    sprintf("%.17g", as.numeric(data$end)),
+    pknca_key_num_text(data$start),
+    pknca_key_num_text(data$end),
     sep = "\r"
   )
 }
@@ -387,8 +415,12 @@ pknca_cdisc_add_grpid <- function(ret, x, grpid_cols, grpid_numeric) {
   if (has_frac) {
     grpid_all[all_rows$frac_unbound %in% "unbound concentration"] <-
       paste0("UNB.", grpid_all[all_rows$frac_unbound %in% "unbound concentration"])
-    ret_key <- paste(ret_key, as.character(ret$frac_unbound), sep = "\r")
-    all_key <- paste(all_key, as.character(all_rows$frac_unbound), sep = "\r")
+    ret_key <- paste(
+      ret_key, pknca_grpid_key_text(ret$frac_unbound), sep = "\r"
+    )
+    all_key <- paste(
+      all_key, pknca_grpid_key_text(all_rows$frac_unbound), sep = "\r"
+    )
   }
   # Every returned row is a row of the results, so it finds its own window
   row_match <- match(ret_key, all_key)

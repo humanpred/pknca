@@ -3602,7 +3602,8 @@ be_fit_model_anova <- function(ds_ep, scaling = TRUE) {
 # needs the unscaled ratio.
 be_fit_model_isc <- function(ds_ep, scaling = TRUE) {
   fit <- be_fit_model_anova(ds_ep, scaling = scaling)
-  if (any(duplicated(paste(ds_ep$.subject, ds_ep$.trt)))) {
+  pair_key <- pknca_interval_group_key(ds_ep, c(".subject", ".trt"))
+  if (anyDuplicated(pair_key) > 0L) {
     fit$fda <- tryCatch(.be_fda_mixed(ds_ep), pknca_error_be_fda_model = .be_fda_failed)
   }
   fit
@@ -4146,9 +4147,15 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
 
 # Stable non-empty key for one endpoint and treatment set in be_compare().
 .be_lmer_cache_key <- function(ds_ep) {
-  ep_key <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = "\r")
-  trt_key <- paste(levels(droplevels(ds_ep$.trt)), collapse = "\r")
-  paste0("ep:", ep_key, "|trt:", trt_key)
+  ep_key <- paste(
+    pknca_grpid_key_text(unique(as.character(ds_ep$PPTESTCD))),
+    collapse = "\r"
+  )
+  trt_key <- paste(
+    pknca_grpid_key_text(levels(droplevels(ds_ep$.trt))),
+    collapse = "\r"
+  )
+  pknca_interval_group_key(list(ep = ep_key, trt = trt_key), c("ep", "trt"))
 }
 
 # Fit the lmer model for one endpoint, reusing a cached fit inside be_compare()

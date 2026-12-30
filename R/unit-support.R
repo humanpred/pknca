@@ -951,7 +951,7 @@ secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std,
 
 # pknca_unit_reconcile_factor(), remembered in the environment `cache`
 pknca_unit_reconcile_factor_cached <- function(cache, from, to) {
-  key <- paste(from, to, sep = "|")
+  key <- pknca_interval_group_key(list(from = from, to = to), c("from", "to"))
   if (is.null(cache[[key]])) {
     cache[[key]] <- pknca_unit_reconcile_factor(from = from, to = to)
   }

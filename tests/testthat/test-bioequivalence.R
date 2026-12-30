@@ -4964,3 +4964,41 @@ test_that("be_dataset omits unusable arms from design_rows while keeping missed 
     character()
   )
 })
+
+test_that("be_fit_model_isc() and .be_lmer_cache_key() do not collide on pasted labels", {
+  # Non-replicated 2x2 crossover where subject "1 A" + trt "B" and
+  # subject "1" + trt "A B" paste to the same string "1 A B"
+  ds_ep <- data.frame(
+    PPTESTCD = "cmax",
+    .subject = factor(rep(c("1 A", "1", "2 A", "2"), each = 2L)),
+    .sequence = factor(rep(c("B-A B", "A B-B"), each = 4L)),
+    .period = factor(rep(c(1L, 2L), 4L)),
+    .trt = factor(
+      c("B", "A B", "B", "A B", "A B", "B", "A B", "B"),
+      levels = c("B", "A B")
+    ),
+    .logval = c(4.6, 4.7, 4.5, 4.65, 4.8, 4.72, 4.4, 4.35)
+  )
+  fit <- be_fit_model_isc(ds_ep, scaling = FALSE)
+  expect_null(fit$fda)
+
+  # Cache key distinguishes separator characters in endpoint / treatment levels
+  ds_k1 <- data.frame(
+    PPTESTCD = "cmax|trt:A",
+    .trt = factor("B")
+  )
+  ds_k2 <- data.frame(
+    PPTESTCD = "cmax",
+    .trt = factor("A|trt:B")
+  )
+  expect_false(identical(.be_lmer_cache_key(ds_k1), .be_lmer_cache_key(ds_k2)))
+  ds_k3 <- data.frame(
+    PPTESTCD = c("cmax\rA", "B"),
+    .trt = factor("R")
+  )
+  ds_k4 <- data.frame(
+    PPTESTCD = c("cmax", "A\rB"),
+    .trt = factor("R")
+  )
+  expect_false(identical(.be_lmer_cache_key(ds_k3), .be_lmer_cache_key(ds_k4)))
+})
