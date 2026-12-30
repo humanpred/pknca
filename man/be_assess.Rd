@@ -344,9 +344,10 @@ example a two-sequence \code{TRR}/\code{RTR} study, or a \code{TRR}/\code{RTR}/\
 which no \code{RRT} subject has complete data -- \code{be_assess()} keeps the
 intra-subject contrast estimate unchanged and signals a warning of class
 \code{pknca_warning_be_isc_period_unbalanced} naming the affected endpoint,
-comparison, and non-canceling periods wherever that estimate is reported or
-decides (\code{"RSABE"} and \code{"NTID"}, and never for decisions that use a model
-with a period term, such as the unscaled \code{"ABE"} fallback or \code{"HVNTID"}).
+comparison, non-canceling periods, and affected quantity (the ratio for
+\code{"RSABE"}, the scaled criterion for \code{"NTID"}) wherever that estimate is
+reported or decides (never for decisions that use a model with a period
+term, such as the unscaled \code{"ABE"} fallback or \code{"HVNTID"}).
 
 When a comparison has no usable contrast degrees of freedom -- Satterthwaite
 contrast degrees of freedom below 1 (with a \code{1e-3} tolerance for iterative
