@@ -538,6 +538,34 @@ be_expand_limits <- function(swR, regulator) {
   max(as.numeric(trt_per_subj)) <= 1
 }
 
+# TRUE when the data describe a crossover design: some subject receives more
+# than one treatment, or (across multiple periods) a sequence receives more
+# than one treatment, or (with one row per subject) a treatment appears in more
+# than one period.  Single-period parallel designs, repeated-measures parallel
+# designs (RR/TT), and parallel designs with one period per arm return FALSE.
+.be_is_crossover <- function(trt, subj, seq = NULL, per = NULL) {
+  ok <- !is.na(trt) & !is.na(subj)
+  if (!any(ok)) return(FALSE)
+  trt_ok <- as.character(trt[ok])
+  subj_ok <- as.character(subj[ok])
+  if (!.be_no_crossover(trt_ok, subj_ok)) return(TRUE)
+  if (is.null(per)) return(FALSE)
+  per_ok <- as.character(per[ok])
+  if (dplyr::n_distinct(per_ok, na.rm = TRUE) <= 1L) return(FALSE)
+  if (!is.null(seq)) {
+    seq_ok <- as.character(seq[ok])
+    has_seq <- !is.na(seq_ok)
+    if (any(has_seq)) {
+      n_trt <- tapply(trt_ok[has_seq], seq_ok[has_seq], dplyr::n_distinct)
+      if (max(as.numeric(n_trt)) > 1) return(TRUE)
+    }
+  }
+  if (max(as.integer(table(subj_ok))) > 1L) return(FALSE)
+  has_per <- !is.na(per_ok)
+  n_per <- tapply(per_ok[has_per], trt_ok[has_per], dplyr::n_distinct)
+  max(as.numeric(n_per)) > 1
+}
+
 # Build a subject's treatment pattern (for example "TRTR"), ordering the
 # subject's rows by period.  `idx` are the subject's row indices into the
 # period (`per`) and treatment (`trt`) vectors.
@@ -709,9 +737,14 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
   # with repeated measures (crossover or replicate) uses a mixed model.
   obs_per_subj <- table(subj)
   parallel <- max(as.numeric(obs_per_subj)) <= 1
-  # Without a subject who receives two formulations (RR/TT), the treatments are
-  # compared between subjects as in a parallel design, with repeated measures.
-  no_crossover <- .be_no_crossover(trt, subj)
+  # Without a subject who receives two formulations (RR/TT) and without
+  # crossover sequence/period structure, treatments are compared between
+  # subjects as in a parallel design.
+  no_crossover <- !.be_is_crossover(
+    trt, subj,
+    seq = if (!is.na(sequence)) data[[sequence]] else NULL,
+    per = per
+  )
 
   design <-
     if (n_treatments != 2) {
@@ -747,7 +780,7 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
   # subject) uses a fixed-effects ANOVA, while a design with within-subject
   # repeated measures (crossover or replicate) uses the mixed model "lmer".  The
   # regulator can override this (see be_assess()).
-  recommended_model_type <- if (parallel) "anova" else "lmer"
+  recommended_model_type <- if (parallel && no_crossover) "anova" else "lmer"
 
   structure(
     list(
@@ -3436,11 +3469,8 @@ be_fit_model_single <- function(ds_ep,
   comparison <- .be_check_comparison(comparison)
   .be_check_single_endpoint(ds_ep)
   filter_complete <-
-    if (isTRUE(attr(ds_ep, "be_skip_complete_filter"))) {
-      FALSE
-    } else {
-      .be_should_filter_complete(ds_ep, model_type)
-    }
+    !isTRUE(attr(ds_ep, "be_skip_complete_filter")) &&
+    .be_should_filter_complete(ds_ep, model_type)
   .be_fit_comparison(
     ds_ep,
     model_type = model_type,
@@ -3541,162 +3571,69 @@ be_fit_model_single <- function(ds_ep,
 }
 
 # Exclude crossover subjects lacking a usable value for the reference or for
-# any test formulation in `sub_ep` (in a two-arm pair, lacking either test or
-# reference; under `comparison = "all_arms"`, lacking the reference or every
-# test formulation).  Parallel data (no subject receives more than one
-# treatment) are returned unchanged.  Returns a list with the filtered `data`,
-# excluded subject IDs (`dropped`), and any `.period` or `.sequence` levels
-# lost from the remaining rows.
+# any test formulation in `sub_ep`.  Parallel data are returned unchanged.
 .be_filter_complete_subjects <- function(sub_ep) {
-  empty <- list(
-    data = sub_ep,
-    dropped = character(0),
-    lost_periods = character(0),
-    lost_sequences = character(0)
-  )
-  if (nrow(sub_ep) == 0L || .be_no_crossover(sub_ep$.trt, sub_ep$.subject)) {
+  empty <- list(data = sub_ep, dropped = character(0), lost = list())
+  if (
+    nrow(sub_ep) == 0L ||
+      !.be_is_crossover(
+        sub_ep$.trt, sub_ep$.subject, sub_ep$.sequence, sub_ep$.period
+      )
+  ) {
     return(empty)
   }
-  reference_value <- levels(sub_ep$.trt)[1L]
-  subj_chr <- as.character(sub_ep$.subject)
-  trt_chr <- as.character(sub_ep$.trt)
-  all_subj <- unique(subj_chr)
-  has_ref <- all_subj %in% unique(subj_chr[trt_chr == reference_value])
-  has_test <- all_subj %in% unique(subj_chr[trt_chr != reference_value])
-  keep_subj <- all_subj[has_ref & has_test]
-  dropped <- all_subj[!(has_ref & has_test)]
-  if (length(dropped) == 0L) {
-    return(empty)
-  }
-  before_per <- unique(as.character(sub_ep$.period[!is.na(sub_ep$.period)]))
-  before_seq <- unique(
-    as.character(sub_ep$.sequence[!is.na(sub_ep$.sequence)])
+  ref <- levels(sub_ep$.trt)[1L]
+  subj <- as.character(sub_ep$.subject)
+  trt <- as.character(sub_ep$.trt)
+  all_subj <- unique(subj)
+  keep <- all_subj %in% subj[trt == ref] & all_subj %in% subj[trt != ref]
+  dropped <- all_subj[!keep]
+  if (length(dropped) == 0L) return(empty)
+  kept <- .be_drop_unused_levels(
+    sub_ep[subj %in% all_subj[keep], , drop = FALSE], ref
   )
-  ctx <- attr(sub_ep, "be_comparison_context")
-  kept <- sub_ep[subj_chr %in% keep_subj, , drop = FALSE]
-  kept <- .be_drop_unused_levels(kept, reference_value)
-  if (!is.null(ctx)) {
-    attr(kept, "be_comparison_context") <- ctx
-  }
-  lost_per <- character(0)
-  lost_seq <- character(0)
+  attr(kept, "be_comparison_context") <- attr(sub_ep, "be_comparison_context")
+  attr(kept, "be_n_dropped") <- length(dropped)
+  lost <- list()
   if (nrow(kept) > 0L) {
-    after_per <- unique(as.character(kept$.period[!is.na(kept$.period)]))
-    after_seq <- unique(as.character(kept$.sequence[!is.na(kept$.sequence)]))
-    lost_per <- setdiff(before_per, after_per)
-    lost_seq <- setdiff(before_seq, after_seq)
+    for (col in c(".period", ".sequence")) {
+      lost[[sub("^\\.", "", col)]] <- setdiff(
+        unique(as.character(sub_ep[[col]][!is.na(sub_ep[[col]])])),
+        unique(as.character(kept[[col]][!is.na(kept[[col]])]))
+      )
+    }
   }
-  list(
-    data = kept,
-    dropped = dropped,
-    lost_periods = lost_per,
-    lost_sequences = lost_seq
-  )
+  list(data = kept, dropped = dropped, lost = lost)
 }
 
 # Split `ds_ep` by `comparison` and, when `filter_complete` is TRUE, exclude
-# incomplete crossover subjects per comparison subset.  Returns `sets`,
-# `pairwise`, `n_excluded` (scalar or test-named integer), and `records` for
-# `.be_inform_incomplete_subjects()`.
+# incomplete crossover subjects per comparison subset.
 .be_prepare_comparison_subsets <- function(ds_ep, comparison,
                                            filter_complete = TRUE,
                                            ep_label = NULL) {
   split_ep <- .be_comparison_subsets(ds_ep, comparison)
-  if (is.null(ep_label)) {
-    ep_vals <- unique(as.character(ds_ep$PPTESTCD))
-    ep_vals <- ep_vals[!is.na(ep_vals) & nzchar(ep_vals)]
-    ep_label <- paste(ep_vals, collapse = ", ")
-  }
-  reference_value <- levels(ds_ep$.trt)[1L]
-  if (!isTRUE(filter_complete)) {
-    n_excl <-
-      if (split_ep$pairwise) {
-        stats::setNames(integer(length(split_ep$sets)), names(split_ep$sets))
-      } else {
-        0L
-      }
-    return(list(
-      sets = split_ep$sets,
-      pairwise = split_ep$pairwise,
-      n_excluded = n_excl,
-      records = list()
-    ))
-  }
-  sets <- split_ep$sets
-  n_excl <- integer(length(sets))
-  if (split_ep$pairwise) {
-    names(n_excl) <- names(sets)
-  }
   records <- list()
-  for (i in seq_along(sets)) {
-    flt <- .be_filter_complete_subjects(sets[[i]])
-    sets[[i]] <- flt$data
-    n_excl[i] <- length(flt$dropped)
-    if (length(flt$dropped) > 0L) {
-      records[[length(records) + 1L]] <- list(
-        endpoint = ep_label,
-        test = if (split_ep$pairwise) names(sets)[i] else NULL,
-        reference = reference_value,
-        dropped = flt$dropped,
-        lost_periods = flt$lost_periods,
-        lost_sequences = flt$lost_sequences
-      )
+  if (isTRUE(filter_complete)) {
+    if (is.null(ep_label)) {
+      ep_vals <- unique(as.character(ds_ep$PPTESTCD))
+      ep_vals <- ep_vals[!is.na(ep_vals) & nzchar(ep_vals)]
+      ep_label <- paste(ep_vals, collapse = ", ")
+    }
+    ref <- levels(ds_ep$.trt)[1L]
+    for (i in seq_along(split_ep$sets)) {
+      flt <- .be_filter_complete_subjects(split_ep$sets[[i]])
+      split_ep$sets[[i]] <- flt$data
+      if (length(flt$dropped) > 0L) {
+        records[[length(records) + 1L]] <- list(
+          endpoint = ep_label,
+          test = if (split_ep$pairwise) names(split_ep$sets)[i] else NULL,
+          reference = ref, dropped = flt$dropped, lost = flt$lost
+        )
+      }
     }
   }
-  list(
-    sets = sets,
-    pairwise = split_ep$pairwise,
-    n_excluded = n_excl,
-    records = records
-  )
-}
-
-# Format the endpoint / comparison label of one dropped-subject record.
-.be_format_incomplete_label <- function(entry) {
-  has_ep <- !is.null(entry$endpoint) && nzchar(entry$endpoint)
-  has_test <- !is.null(entry$test) && nzchar(entry$test)
-  if (has_ep && has_test) {
-    sprintf("%s (%s vs %s)", entry$endpoint, entry$test, entry$reference)
-  } else if (has_ep) {
-    entry$endpoint
-  } else if (has_test) {
-    sprintf("%s vs %s", entry$test, entry$reference)
-  } else {
-    ""
-  }
-}
-
-# Format one record's dropped subject list for the exclusion message.
-.be_format_incomplete_subject_part <- function(entry) {
-  lbl <- .be_format_incomplete_label(entry)
-  subj_str <- paste(entry$dropped, collapse = ", ")
-  if (nzchar(lbl)) sprintf("%s: %s", lbl, subj_str) else subj_str
-}
-
-# Format any lost period or sequence levels for one dropped-subject record.
-.be_format_lost_levels_part <- function(entry) {
-  lbl <- .be_format_incomplete_label(entry)
-  suffix <- if (nzchar(lbl)) sprintf(" for %s", lbl) else ""
-  parts <- character(0)
-  if (length(entry$lost_periods) > 0L) {
-    per_str <- paste(
-      encodeString(entry$lost_periods, quote = "'"), collapse = ", "
-    )
-    parts <- c(
-      parts,
-      sprintf("period level(s) %s lost%s", per_str, suffix)
-    )
-  }
-  if (length(entry$lost_sequences) > 0L) {
-    seq_str <- paste(
-      encodeString(entry$lost_sequences, quote = "'"), collapse = ", "
-    )
-    parts <- c(
-      parts,
-      sprintf("sequence level(s) %s lost%s", seq_str, suffix)
-    )
-  }
-  parts
+  split_ep$records <- records
+  split_ep
 }
 
 # Emit one classed message per call naming every excluded crossover subject and
@@ -3705,12 +3642,32 @@ be_fit_model_single <- function(ds_ep,
 .be_inform_incomplete_subjects <- function(records,
                                            comparison = "pairwise",
                                            multi_arm = FALSE) {
-  if (length(records) == 0L) {
-    return(invisible(NULL))
+  if (length(records) == 0L) return(invisible(NULL))
+  subj_parts <- character(length(records))
+  level_parts <- character(0)
+  for (i in seq_along(records)) {
+    rec <- records[[i]]
+    lbl <- paste(
+      c(
+        if (!is.null(rec$endpoint) && nzchar(rec$endpoint)) rec$endpoint,
+        if (!is.null(rec$test)) sprintf("(%s vs %s)", rec$test, rec$reference)
+      ),
+      collapse = " "
+    )
+    subj_str <- paste(rec$dropped, collapse = ", ")
+    subj_parts[i] <-
+      if (nzchar(lbl)) sprintf("%s: %s", lbl, subj_str) else subj_str
+    suffix <- if (nzchar(lbl)) sprintf(" for %s", lbl) else ""
+    for (kind in names(rec$lost)) {
+      lvls <- rec$lost[[kind]]
+      if (length(lvls) > 0L) {
+        lvl_str <- paste(encodeString(lvls, quote = "'"), collapse = ", ")
+        level_parts <- c(
+          level_parts, sprintf("%s level(s) %s lost%s", kind, lvl_str, suffix)
+        )
+      }
+    }
   }
-  subj_parts <- vapply(
-    records, .be_format_incomplete_subject_part, character(1)
-  )
   basis <-
     if (isTRUE(multi_arm) && identical(comparison, "all_arms")) {
       "the reference and at least one test"
@@ -3724,26 +3681,18 @@ be_fit_model_single <- function(ds_ep,
     ),
     basis, paste(subj_parts, collapse = "; ")
   )
-  level_parts <- unlist(
-    lapply(records, .be_format_lost_levels_part),
-    use.names = FALSE
-  )
   if (length(level_parts) > 0L) {
     msg <- sprintf(
-      "%s Design levels lost: %s.",
-      msg, paste(level_parts, collapse = "; ")
+      "%s Design levels lost: %s.", msg, paste(level_parts, collapse = "; ")
     )
-    rlang::inform(
-      msg,
-      class = c(
-        "pknca_message_be_incomplete_subjects",
-        "pknca_message_be_design_levels_dropped"
-      )
-    )
-  } else {
-    rlang::inform(msg, class = "pknca_message_be_incomplete_subjects")
   }
-  invisible(NULL)
+  rlang::inform(
+    msg,
+    class = c(
+      "pknca_message_be_incomplete_subjects",
+      if (length(level_parts) > 0L) "pknca_message_be_design_levels_dropped"
+    )
+  )
 }
 
 # Fit one model (two-arm or all-arm) on `sub_ep`.  When `lmer_cache` is an
@@ -3820,7 +3769,6 @@ be_fit_model_single <- function(ds_ep,
       ep_label = ep_label
     )
     attr(fit, "complete_subjects") <- isTRUE(filter_complete)
-    attr(fit, "n_excluded") <- as.integer(prepared$n_excluded)
     return(fit)
   }
   units <- .be_endpoint_unit(ds_ep$.units, ep_label)
@@ -3838,8 +3786,7 @@ be_fit_model_single <- function(ds_ep,
     class = "be_fit",
     units = units,
     comparison = comparison,
-    complete_subjects = isTRUE(filter_complete),
-    n_excluded = as.integer(prepared$n_excluded)
+    complete_subjects = isTRUE(filter_complete)
   )
 }
 
@@ -4134,23 +4081,18 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     }
     sub_fit <- fit$pairs[[tl]]
     attr(sub_fit, "units") <- attr(fit, "units")
-    out <- .be_extract_param_one(
+    return(.be_extract_param_one(
       sub_fit, prepared$sets[[1L]], alpha = alpha, lmer_cache = lmer_cache
-    )
-    attr(out, "n_excluded") <- rep(as.integer(prepared$n_excluded), nrow(out))
-    return(out)
+    ))
   }
   if (!prepared$pairwise) {
-    out <- .be_extract_param_one(
+    return(.be_extract_param_one(
       fit, prepared$sets[[1L]], alpha = alpha, lmer_cache = lmer_cache
-    )
-    attr(out, "n_excluded") <- rep(as.integer(prepared$n_excluded), nrow(out))
-    return(out)
+    ))
   }
   ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
   top_units <- .be_endpoint_unit(attr(fit, "units"), ep_label)
   rows <- vector("list", length(prepared$sets))
-  n_excluded <- integer(length(prepared$sets))
   aliased_list <- list()
   no_within_list <- list()
   isc_period_list <- list()
@@ -4170,7 +4112,6 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     rows[[i]] <- .be_extract_param_one(
       sub_fit, prepared$sets[[i]], alpha = alpha, lmer_cache = lmer_cache
     )
-    n_excluded[i] <- as.integer(prepared$n_excluded[[tl]])
     ap <- attr(sub_fit, "aliased_period")
     if (!is.null(ap)) {
       aliased_list[[length(aliased_list) + 1L]] <- ap
@@ -4186,7 +4127,6 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   }
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
-  attr(out, "n_excluded") <- n_excluded
   if (length(aliased_list) > 0L) {
     attr(out, "aliased_period") <- aliased_list
   }
@@ -4915,9 +4855,6 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
   if (!reg$decision) {
     out <- out[, setdiff(names(out), c("rule", "limit_lower", "limit_upper", "criterion", "pass")), drop = FALSE]
   }
-  n_excl <- attr(params, "n_excluded")
-  attr(out, "n_excluded") <-
-    if (is.null(n_excl)) rep(0L, nrow(out)) else as.integer(n_excl)
   .be_signal_aliased_period(out, attr(params, "aliased_period"))
   .be_signal_no_within_df(out, attr(params, "no_within_df"))
   .be_signal_isc_period_unbalanced(
@@ -5112,7 +5049,7 @@ be_fit_models <- function(object, reference_col, reference_value,
                           widen_default = TRUE,
                           comparison = c("pairwise", "all_arms")) {
   comparison <- .be_check_comparison(comparison)
-  out <- .be_fit_models(
+  .be_fit_models(
     object = object, reference_col = reference_col,
     reference_value = reference_value, endpoints = endpoints,
     regulator = regulator, model_type = model_type, alpha = alpha,
@@ -5121,8 +5058,6 @@ be_fit_models <- function(object, reference_col, reference_value,
     widen_endpoints = widen_endpoints, widen_default = widen_default,
     comparison = comparison
   )
-  attr(out, "n_excluded") <- NULL
-  out
 }
 
 # Internal implementation of be_fit_models(); accepts an optional per-call
@@ -5196,9 +5131,6 @@ be_fit_models <- function(object, reference_col, reference_value,
   filter_complete <- !(
     identical(reg$est_method, "isc") && isTRUE(design$replicate_reference)
   )
-  ep_data <- stats::setNames(
-    vector("list", length(ds$endpoints)), ds$endpoints
-  )
   ep_prepared <- stats::setNames(
     vector("list", length(ds$endpoints)), ds$endpoints
   )
@@ -5213,11 +5145,9 @@ be_fit_models <- function(object, reference_col, reference_value,
       ds_ep, comparison,
       filter_complete = filter_complete, ep_label = ep
     )
-    ep_data[[ep]] <- ds_ep
+    prep$ds_ep <- ds_ep
     ep_prepared[[ep]] <- prep
-    if (length(prep$records) > 0L) {
-      dropped_records <- c(dropped_records, prep$records)
-    }
+    dropped_records <- c(dropped_records, prep$records)
   }
   .be_inform_incomplete_subjects(
     dropped_records,
@@ -5226,15 +5156,14 @@ be_fit_models <- function(object, reference_col, reference_value,
   )
 
   params <- list()
-  n_excluded_all <- integer(0)
   aliased_period <- list()
   no_within_df <- list()
   isc_period_unbalanced <- list()
   ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   for (ep in ds$endpoints) {
-    ds_ep <- ep_data[[ep]]
     prep <- ep_prepared[[ep]]
+    ds_ep <- prep$ds_ep
     fit <- .be_fit_comparison(
       ds_ep,
       model_type = model_type,
@@ -5261,7 +5190,6 @@ be_fit_models <- function(object, reference_col, reference_value,
       prepared = prep
     )
     p$endpoint <- ep
-    n_excluded_all <- c(n_excluded_all, as.integer(attr(p, "n_excluded")))
     aliased_period <- .be_append_endpoint_records(
       aliased_period, attr(p, "aliased_period"), ep
     )
@@ -5274,7 +5202,6 @@ be_fit_models <- function(object, reference_col, reference_value,
     params[[length(params) + 1]] <- p
   }
   all_params <- do.call(rbind, params)
-  attr(all_params, "n_excluded") <- as.integer(n_excluded_all)
   if (length(aliased_period) > 0L) {
     attr(all_params, "aliased_period") <- aliased_period
   }
@@ -5312,7 +5239,7 @@ be_fit_models <- function(object, reference_col, reference_value,
     has_swr = any(is.finite(tbl$swr)),
     comparison = comparison,
     multi_arm = length(ds$test_levels) > 1L,
-    has_excluded = any(n_excluded_all > 0L)
+    has_excluded = length(dropped_records) > 0L
   )
   .be_table_finish(tbl, ds, caption = caption)
 }
@@ -5379,10 +5306,23 @@ be_fit_models <- function(object, reference_col, reference_value,
     }
   n_subjects <- nlevels(droplevels(ds_ep$.subject))
   if (n_subjects < 2) {
+    n_dropped <- attr(ds_ep, "be_n_dropped")
+    detail <-
+      if (!is.null(n_dropped) && n_dropped > 0L) {
+        sprintf(
+          " remaining after excluding %d incomplete crossover subject(s)",
+          n_dropped
+        )
+      } else {
+        ""
+      }
     rlang::abort(
       sprintf(
-        "Endpoint %s has %d subject(s); the bioequivalence comparison needs at least 2.",
-        endpoint, n_subjects
+        paste(
+          "Endpoint %s has %d subject(s)%s; the bioequivalence comparison",
+          "needs at least 2."
+        ),
+        endpoint, n_subjects, detail
       ),
       class = c("pknca_error_be_too_few_subjects", "pknca_error_be_not_estimable")
     )
@@ -5418,7 +5358,6 @@ be_fit_models <- function(object, reference_col, reference_value,
 # test formulation (in the reference-first treatment factor order), warn when
 # units are unavailable (keeping the NA `units` column), and add the caption.
 .be_table_finish <- function(tbl, ds, caption) {
-  n_excl <- attr(tbl, "n_excluded")
   ord <- order(
     match(tbl$endpoint, ds$endpoints),
     match(tbl$test, levels(ds$data$.trt))
@@ -5429,8 +5368,6 @@ be_fit_models <- function(object, reference_col, reference_value,
   if (all(is.na(tbl$units))) {
     .be_warn_units_missing()
   }
-  attr(tbl, "n_excluded") <-
-    if (is.null(n_excl)) rep(0L, nrow(tbl)) else as.integer(n_excl)[ord]
   attr(tbl, "caption") <- caption
   tbl
 }
@@ -5446,14 +5383,11 @@ be_fit_models <- function(object, reference_col, reference_value,
     } else {
       paste(des_vals, collapse = ", ")
     }
-  n_excl <- attr(tbl, "n_excluded")
   structure(
     tbl,
     class = c("be_assess", class(tbl)),
     regulator = tbl$regulator[1], model_type = tbl$model_type[1],
-    design = des_attr, alpha = alpha, comparison = comp,
-    n_excluded =
-      if (is.null(n_excl)) rep(0L, nrow(tbl)) else as.integer(n_excl)
+    design = des_attr, alpha = alpha, comparison = comp
   )
 }
 
@@ -5896,23 +5830,18 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' (2024, section 2.2.3.2) and the EMA bioequivalence guideline (section
 #' 4.1.8).  This applies to every regulator for a non-replicate crossover and
 #' to `"ABE"`, `"EMA"`, `"GCC"`, `"HC"`, and `"descriptive"` for replicate
-#' designs; a subject who has usable data for both treatments and is missing
-#' only a replicate period stays.  Under `comparison = "all_arms"`, a
-#' crossover subject is kept when it has usable data for the reference and at
-#' least one test formulation.  For `"FDA"`, `"NTID"`, and `"HVNTID"` on a
-#' replicate design, the FDA guidance data rules are kept unchanged
-#' (intra-subject contrasts use subjects with every administration their
-#' sequence calls for, FDA within-formulation variances use subjects with
-#' replicate administrations of each formulation, and the unscaled FDA mixed
-#' model uses all usable observations).  Parallel designs are unchanged.
-#' When any incomplete crossover subjects are excluded, one classed message of
-#' class `pknca_message_be_incomplete_subjects` per call names the excluded
-#' subjects and their endpoints (and comparison pair when multi-arm pairwise);
-#' if excluding those subjects removes any level of the period or sequence
-#' factor, the message also names the lost levels and inherits
-#' `pknca_message_be_design_levels_dropped`.  `n` counts the subjects analyzed
-#' behind the ratio shown, and the `n_excluded` attribute holds the per-row
-#' count of excluded subjects (`0L` when none were excluded).
+#' designs; a subject missing only a replicate period stays.  Under
+#' `comparison = "all_arms"`, a crossover subject is kept when it has usable
+#' data for the reference and at least one test formulation.  For `"FDA"`,
+#' `"NTID"`, and `"HVNTID"` on a replicate design, the FDA guidance data rules
+#' stay unchanged.  Parallel designs are unchanged; when sequence or period
+#' columns show a crossover yet no subject has both treatments, every subject
+#' is incomplete and `be_assess()` stops with `pknca_error_be_too_few_subjects`
+#' (inheriting `pknca_error_be_not_estimable`).  When incomplete crossover
+#' subjects are excluded, one `pknca_message_be_incomplete_subjects` message
+#' per call names them and their endpoints (and comparison pair when multi-arm
+#' pairwise), also inheriting `pknca_message_be_design_levels_dropped` if
+#' period or sequence levels are lost; `n` counts the subjects analyzed.
 #'
 #' In multi-arm studies (more than two treatment arms), `comparison =
 #' "pairwise"` (the default) analyzes each test-versus-reference comparison on
@@ -6148,9 +6077,7 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   `criterion`, and `pass` columns are omitted.
 #'   A `caption` attribute documents the model, the decision rule for each
 #'   endpoint, and its source guidance, or states that no regulatory decision
-#'   was applied.  An `n_excluded` attribute holds the integer count of
-#'   incomplete crossover subjects excluded before fitting for each row (`0L`
-#'   when none were excluded).
+#'   was applied.
 #' @family Bioequivalence
 #' @seealso [be_compare()] to assess one dataset under several frameworks,
 #'   [be_within_var()], and [be_regulator()].
@@ -6207,11 +6134,7 @@ be_assess.default <- function(object, reference_col, reference_value,
 
 #' @export
 as.data.frame.be_assess <- function(x, ...) {
-  for (
-    a in c(
-      "regulator", "model_type", "design", "alpha", "comparison", "n_excluded"
-    )
-  ) {
+  for (a in c("regulator", "model_type", "design", "alpha", "comparison")) {
     attr(x, a) <- NULL
   }
   class(x) <- "data.frame"
@@ -6295,8 +6218,9 @@ print.summary_be_assess <- function(x, ...) {
   invisible(x)
 }
 
-# Warning classes that be_compare() collapses across its per-regulator calls to
-# be_assess(), re-signaling each distinct warning once after the loop.
+# Warning and message classes that be_compare() collapses across its
+# per-regulator calls to be_assess(), re-signaling each distinct condition once
+# after the loop.
 .be_compare_collapsed_warnings <- c(
   "pknca_warning_be_units_missing",
   "pknca_warning_be_few_replicated_subjects",
@@ -6304,14 +6228,8 @@ print.summary_be_assess <- function(x, ...) {
   "pknca_warning_be_unusable_arms_dropped",
   "pknca_warning_be_trt_aliased_period",
   "pknca_warning_be_no_within_df",
-  "pknca_warning_be_isc_period_unbalanced"
-)
-
-# Message classes that be_compare() collapses across its per-regulator calls to
-# be_assess(), re-signaling each distinct message once after the loop.
-.be_compare_collapsed_messages <- c(
-  "pknca_message_be_incomplete_subjects",
-  "pknca_message_be_design_levels_dropped"
+  "pknca_warning_be_isc_period_unbalanced",
+  "pknca_message_be_incomplete_subjects"
 )
 
 # Keep a warning or message whose class matches `classes` in `collector` and
@@ -6342,9 +6260,7 @@ print.summary_be_assess <- function(x, ...) {
 #' @param regulators A character vector of regulatory frameworks to compare (see
 #'   [be_regulator()]).
 #' @returns An object of class `be_compare` (a data.frame) with the
-#'   [be_assess()] columns for every endpoint, test formulation, and regulator,
-#'   and an `n_excluded` attribute with the per-row count of incomplete
-#'   crossover subjects excluded before fitting.
+#'   [be_assess()] columns for every endpoint, test formulation, and regulator.
 #' @family Bioequivalence
 #' @seealso [be_assess()]
 #' @examplesIf requireNamespace("lme4", quietly = TRUE) && requireNamespace("lmerTest", quietly = TRUE) && requireNamespace("emmeans", quietly = TRUE)
@@ -6402,20 +6318,13 @@ be_compare <- function(object, reference_col, reference_value,
   )
   .be_check_widening(widen_endpoints, widen_default, ds$endpoints)
   results <- list()
-  n_excluded_list <- list()
   failures <- list()
   lmer_cache <- new.env(parent = emptyenv())
   held_warnings <- pknca_regimen_warning_collector()
-  held_messages <- pknca_regimen_warning_collector()
   keep_warning <- purrr::partial(
     .be_collect_collapsed_warning,
     collector = held_warnings,
     classes = .be_compare_collapsed_warnings
-  )
-  keep_message <- purrr::partial(
-    .be_collect_collapsed_warning,
-    collector = held_messages,
-    classes = .be_compare_collapsed_messages
   )
   withCallingHandlers(
     for (rg in regulators) {
@@ -6445,18 +6354,12 @@ be_compare <- function(object, reference_col, reference_value,
           class = "pknca_warning_be_skipped_framework"
         )
       } else {
-        n_excl_rg <- attr(res, "n_excluded")
-        n_excluded_list[[rg]] <-
-          if (is.null(n_excl_rg)) rep(0L, nrow(res)) else as.integer(n_excl_rg)
         results[[rg]] <- as.data.frame(res)
       }
     },
     warning = keep_warning,
-    message = keep_message
+    message = keep_warning
   )
-  for (cnd in held_messages$conditions) {
-    rlang::cnd_signal(cnd)
-  }
   for (cnd in held_warnings$conditions) {
     rlang::cnd_signal(cnd)
   }
@@ -6476,14 +6379,13 @@ be_compare <- function(object, reference_col, reference_value,
   structure(
     out,
     class = c("be_compare", "data.frame"),
-    regulators = names(results), alpha = alpha, comparison = comparison,
-    n_excluded = as.integer(unlist(n_excluded_list, use.names = FALSE))
+    regulators = names(results), alpha = alpha, comparison = comparison
   )
 }
 
 #' @export
 as.data.frame.be_compare <- function(x, ...) {
-  for (a in c("regulators", "alpha", "comparison", "n_excluded")) {
+  for (a in c("regulators", "alpha", "comparison")) {
     attr(x, a) <- NULL
   }
   class(x) <- "data.frame"
