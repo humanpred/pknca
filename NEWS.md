@@ -18,15 +18,15 @@ the dosing including dose amount and route.
   starting from the measured zero, and causing `AUCall` interpolation before a
   later dose to return `0` instead of interpolating down to the washout zero.
   A sample at a dose time is treated as predose and counts for both adjacent
-  doses (ending the earlier dose's profile and starting the next), except after
-  an IV bolus when a sample at the dose time is strictly above the next cleaned
-  sample, in which case it counts only for the new dose in BLQ cleaning,
-  interval AUC/AUMC integration, and dose-aware interpolation/extrapolation.
-  For an interval ending at or before that bolus, the earlier profile ends at
-  its own last sample and `AUCall`/`AUCinf` extrapolate to the end without that
-  sample; for an interval spanning the bolus, the segment ending at that sample
-  contributes zero area rather than rising to it.  Results without `time.dose`,
-  or with a single dose at or before the earliest sample, are unchanged.
+  doses, except at an IV bolus where a sample strictly above the next cleaned
+  sample is treated as drawn just after injection and counts only for the new
+  dose across `pk.nca()`, BLQ cleaning, interval AUC/AUMC, and dose-aware
+  interpolation/extrapolation.  In `pk.nca()`, every parameter leaves that
+  sample out of an interval ending at the bolus and keeps it in intervals
+  starting at or containing the bolus, while `pk.calc.auxcint()` splits an
+  interval spanning the bolus so the piece before it integrates as if the
+  interval ended there.  Results without `time.dose`, or with a single dose at
+  or before the earliest sample, are unchanged.
 
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of

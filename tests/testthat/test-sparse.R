@@ -3186,3 +3186,39 @@ test_that("sparse_c0() falls back to cmin with its gradient when no positive tim
     list(c0 = 0, gradient = c(0, 0), method = "cmin")
   )
 })
+
+test_that("sparse pk.nca and get_halflife_points exclude a post-bolus sample at interval end", {
+  t_obs <- c(0, 2, 4, 8, 12, 20, 24, 26, 30, 36)
+  c_mean <- c(100, 80, 64, 41, 26, 11, 95, 76, 49, 25)
+  n_t <- length(t_obs)
+  d_sparse <- data.frame(
+    subject = seq_len(2L * n_t),
+    time = rep(t_obs, each = 2L),
+    conc = as.numeric(rbind(c_mean - 1, c_mean + 1))
+  )
+  d_dose <- data.frame(time = c(0, 24), dose = 100)
+  ivl <- data.frame(
+    start = 0, end = 24,
+    auclast = TRUE, aucivlast = TRUE, aucinf.obs = TRUE,
+    half.life = TRUE, clast.obs = TRUE, ctrough = TRUE
+  )
+  res_pb <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_sparse, conc ~ time | subject, sparse = TRUE),
+    PKNCAdose(d_dose, dose ~ time, route = "intravascular"),
+    intervals = ivl
+  )))
+  res_no24 <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_sparse[d_sparse$time != 24, ], conc ~ time | subject, sparse = TRUE),
+    PKNCAdose(d_dose, dose ~ time, route = "intravascular"),
+    intervals = ivl
+  )))
+  df_pb <- as.data.frame(res_pb)
+  df_no24 <- as.data.frame(res_no24)
+  expect_equal(df_pb$PPTESTCD, df_no24$PPTESTCD)
+  expect_equal(df_pb$PPORRES, df_no24$PPORRES, tolerance = 1e-12)
+  # Post-bolus pooled samples at t = 24 (rows 13 and 14) get NA in [0, 24]
+  expect_identical(
+    get_halflife_points(res_pb),
+    c(FALSE, FALSE, rep(TRUE, 10L), rep(NA, 8L))
+  )
+})

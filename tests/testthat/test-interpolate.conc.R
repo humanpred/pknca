@@ -1418,19 +1418,20 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
   local_mocked_bindings(iecd_observed_select = iecd_observed_select_tracing)
 
   # Verifier scenarios (conc at both dose times, duration 0, crossing route,
-  # out.after, and output times).  For IV bolus, (0, 5) > (1, 4) and
-  # (12, 2) > (13, 1) are post-bolus samples and count only for their own doses.
+  # out.after, and output times).  For IV bolus, t = 0 is the earliest event
+  # (no earlier dose or sample), while (12, 2) > (13, 1) is post-bolus and
+  # counts only for dose 2.
   s14_expected <- list(
     "intravascular|FALSE|4" = structure(
-      c(0, 4, 3 * exp(-1), sqrt(2)),
+      c(5, 4, 3 * exp(-1), sqrt(2)),
       Method = c(
-        "Before all events", "Observed concentration",
+        "Observed concentration", "Observed concentration",
         "Extrapolation", "Interpolation"
       )
     ),
     "intravascular|FALSE|2" = structure(
-      c(0, 3 * exp(-1)),
-      Method = c("Before all events", "Extrapolation")
+      c(5, 3 * exp(-1)),
+      Method = c("Observed concentration", "Extrapolation")
     ),
     "extravascular|FALSE|4" = structure(
       c(5, 4, 2, sqrt(2)),
@@ -1444,17 +1445,20 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
       Method = c("Observed concentration", "Observed concentration")
     ),
     "intravascular|TRUE|4" = structure(
-      c(5, 4, 2, sqrt(2)),
+      c(16 / 3, 4, 2, sqrt(2)),
       Method = c(
-        "Observed concentration",
+        "Immediately after an IV bolus with a concentration next",
         "Interpolation",
         "Observed concentration",
         "Interpolation"
       )
     ),
     "intravascular|TRUE|2" = structure(
-      c(5, 2),
-      Method = c("Observed concentration", "Observed concentration")
+      c(16 / 3, 2),
+      Method = c(
+        "Immediately after an IV bolus with a concentration next",
+        "Observed concentration"
+      )
     ),
     "extravascular|TRUE|4" = structure(
       c(5, 4, 2, sqrt(2)),
@@ -1507,17 +1511,20 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
       Method = c("Before all events", rep("Interpolation", 6), "Extrapolation")
     ),
     "overlap|TRUE|FALSE" = structure(
-      c(0, 0, sqrt(20), 4, 3 * exp(-0.4), 3 * exp(-1), sqrt(2), exp(-0.2)),
+      c(0, 5, 8 / sqrt(3), 4, 3 * exp(-0.4), 3 * exp(-1), sqrt(2), exp(-0.2)),
       Method = c(
-        "Before all events", "Before all events", "Interpolation",
+        "Before all events", "Observed concentration",
+        "After an IV bolus with a concentration next",
         "Observed concentration", "Extrapolation", "Extrapolation",
         "Interpolation", "Extrapolation"
       )
     ),
     "overlap|TRUE|TRUE" = structure(
-      c(0, 5, sqrt(20), 4, 3 * exp(-0.4), 2, sqrt(2), exp(-0.2)),
+      c(0, 16 / 3, 8 / sqrt(3), 4, 3 * exp(-0.4), 2, sqrt(2), exp(-0.2)),
       Method = c(
-        "Before all events", "Observed concentration", "Interpolation",
+        "Before all events",
+        "Immediately after an IV bolus with a concentration next",
+        "After an IV bolus with a concentration next",
         "Interpolation", "Extrapolation", "Observed concentration",
         "Interpolation", "Extrapolation"
       )
@@ -1885,5 +1892,40 @@ test_that("interp.extrap.conc.dose treats a post-bolus IV sample as belonging on
       time.out = 22, method = "linear", auc.type = "AUClast"
     ),
     structure(83.5, Method = "Interpolation")
+  )
+
+  # Single IV bolus dose at or before the first sample: no earlier dose exists
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(100, 50, 25), time = 0:2, time.dose = 0,
+      route.dose = "intravascular", duration.dose = 0, time.out = 0
+    ),
+    structure(100, Method = "Observed concentration")
+  )
+
+  # Duplicated IV bolus dose times deduplicate cleanly (no impossible combination)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = c(0, 24, 24),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = c(12, 24, 25), out.after = FALSE, lambda.z = lz
+    ),
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = c(0, 24),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = c(12, 24, 25), out.after = FALSE, lambda.z = lz
+    )
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos[-5L], time = time[-5L], time.dose = c(0, 24, 24),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = c(12, 24, 25), out.after = TRUE, lambda.z = lz
+    ),
+    interp.extrap.conc.dose(
+      conc = conc_pos[-5L], time = time[-5L], time.dose = c(0, 24),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = c(12, 24, 25), out.after = TRUE, lambda.z = lz
+    )
   )
 })

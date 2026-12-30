@@ -6175,3 +6175,167 @@ test_that("pk.nca cav warning resets after a failed run", {
     "2 intervals have no finite end; average concentration is 0"
   )
 })
+
+test_that("pk.nca excludes a post-bolus sample from an interval ending at that bolus for all parameters", {
+  t_obs <- c(0, 2, 4, 8, 12, 20, 24, 26, 30, 36)
+  c_obs <- c(100, 80, 64, 41, 26, 11, 95, 76, 49, 25)
+  d_conc <- data.frame(id = 1, time = t_obs, conc = c_obs)
+  d_dose <- data.frame(id = 1, time = c(0, 24), dose = 100)
+  ivl_0_24 <- data.frame(
+    start = 0, end = 24,
+    half.life = TRUE, aucinf.obs = TRUE, auclast = TRUE,
+    clast.obs = TRUE, ctrough = TRUE
+  )
+  params <- c("half.life", "aucinf.obs", "auclast", "clast.obs", "ctrough")
+
+  # Bolus: [0, 24] excludes post-bolus (24, 95), matching data without t = 24
+  res_bolus <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl_0_24
+  )))
+  val_bolus <- stats::setNames(res_bolus$PPORRES, res_bolus$PPTESTCD)
+  res_no24 <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc[d_conc$time != 24, ], conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl_0_24
+  )))
+  val_no24 <- stats::setNames(res_no24$PPORRES, res_no24$PPTESTCD)
+  expect_equal(val_bolus[params], val_no24[params], tolerance = 1e-12)
+  expect_equal(val_bolus[["half.life"]], 6.277615531759, tolerance = 1e-8)
+  expect_equal(val_bolus[["aucinf.obs"]], 900.115654746119, tolerance = 1e-8)
+  expect_equal(val_bolus[["auclast"]], 800.492121987078, tolerance = 1e-8)
+  expect_equal(val_bolus[["clast.obs"]], 11)
+  expect_true(is.na(val_bolus[["ctrough"]]))
+
+  # Interval starting at 24 or containing 24 keeps the post-bolus sample
+  res_span <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(
+      start = c(24, 0), end = c(36, 36),
+      cstart = TRUE, cmax = TRUE, clast.obs = TRUE
+    )
+  )))
+  expect_equal(
+    res_span$PPORRES[res_span$start == 24 & res_span$PPTESTCD == "cstart"],
+    95
+  )
+  expect_equal(
+    res_span$PPORRES[res_span$start == 24 & res_span$PPTESTCD == "cmax"],
+    95
+  )
+  expect_equal(
+    res_span$PPORRES[res_span$start == 0 & res_span$end == 36 & res_span$PPTESTCD == "clast.obs"],
+    25
+  )
+
+  # Predose sample at t = 24 (<= next sample 76): nothing left out
+  d_predose <- d_conc
+  d_predose$conc[d_predose$time == 24] <- 8
+  res_predose <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_predose, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl_0_24
+  )))
+  val_predose <- stats::setNames(res_predose$PPORRES, res_predose$PPTESTCD)
+  expect_equal(val_predose[["clast.obs"]], 8)
+  expect_equal(val_predose[["ctrough"]], 8)
+
+  # IV infusion and oral: nothing left out (all match sample kept at t = 24)
+  for (cfg in list(
+    list(route = "intravascular", duration = 1),
+    list(route = "extravascular", duration = 0)
+  )) {
+    res_keep <- as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(
+        d_dose, dose ~ time | id,
+        route = cfg$route, duration = cfg$duration
+      ),
+      intervals = ivl_0_24
+    )))
+    val_keep <- stats::setNames(res_keep$PPORRES, res_keep$PPTESTCD)
+    expect_equal(val_keep[["half.life"]], 25.261913480724, tolerance = 1e-8)
+    expect_equal(val_keep[["aucinf.obs"]], 4474.789665677735, tolerance = 1e-8)
+    expect_equal(val_keep[["auclast"]], 1012.492121987078, tolerance = 1e-8)
+    expect_equal(val_keep[["clast.obs"]], 95)
+    expect_equal(val_keep[["ctrough"]], 95)
+  }
+
+  # Three IV bolus doses (0, 24, 48): post-bolus samples at 24 and 48 are left
+  # out of [0, 24] and [24, 48] respectively, and kept in [24, 48] and [48, 60]
+  d_conc3 <- data.frame(
+    id = 1,
+    time = c(0, 2, 4, 8, 12, 20, 24, 26, 30, 36, 44, 48, 50, 54, 60),
+    conc = c(100, 80, 64, 41, 26, 11, 95, 76, 49, 25, 10, 92, 74, 47, 23)
+  )
+  d_dose3 <- data.frame(id = 1, time = c(0, 24, 48), dose = 100)
+  res3 <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc3, conc ~ time | id),
+    PKNCAdose(d_dose3, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(
+      start = c(0, 24, 48), end = c(24, 48, 60),
+      cstart = TRUE, clast.obs = TRUE, ctrough = TRUE
+    )
+  )))
+  expect_equal(res3$PPORRES[res3$start == 0 & res3$PPTESTCD == "clast.obs"], 11)
+  expect_true(is.na(res3$PPORRES[res3$start == 0 & res3$PPTESTCD == "ctrough"]))
+  expect_equal(res3$PPORRES[res3$start == 24 & res3$PPTESTCD == "cstart"], 95)
+  expect_equal(res3$PPORRES[res3$start == 24 & res3$PPTESTCD == "clast.obs"], 10)
+  expect_true(is.na(res3$PPORRES[res3$start == 24 & res3$PPTESTCD == "ctrough"]))
+  expect_equal(res3$PPORRES[res3$start == 48 & res3$PPTESTCD == "cstart"], 92)
+  expect_equal(res3$PPORRES[res3$start == 48 & res3$PPTESTCD == "clast.obs"], 23)
+
+  # Units preserved identically
+  res_units <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id, concu = "ng/mL", timeu = "hr"),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", doseu = "mg"),
+    intervals = ivl_0_24
+  )))
+  val_units <- stats::setNames(res_units$PPORRES, res_units$PPTESTCD)
+  u_units <- stats::setNames(res_units$PPORRESU, res_units$PPTESTCD)
+  expect_equal(val_units[params], val_bolus[params], tolerance = 1e-12)
+  expect_equal(u_units[["half.life"]], "hr")
+  expect_equal(u_units[["auclast"]], "hr*ng/mL")
+  expect_equal(u_units[["clast.obs"]], "ng/mL")
+
+  # Groups with different dose times: group 1 dosed at 0 & 24, group 2 at 0 & 12
+  d_conc_grp <- rbind(
+    data.frame(id = 1, time = t_obs, conc = c_obs),
+    data.frame(
+      id = 2,
+      time = c(0, 2, 4, 8, 12, 14, 18, 24),
+      conc = c(100, 80, 64, 41, 90, 72, 46, 22)
+    )
+  )
+  d_dose_grp <- rbind(
+    data.frame(id = 1, time = c(0, 24), dose = 100),
+    data.frame(id = 2, time = c(0, 12), dose = 100)
+  )
+  res_grp <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_grp, conc ~ time | id),
+    PKNCAdose(d_dose_grp, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(
+      id = c(1, 2), start = c(0, 0), end = c(24, 12),
+      clast.obs = TRUE, ctrough = TRUE
+    )
+  )))
+  expect_equal(res_grp$PPORRES[res_grp$id == 1 & res_grp$PPTESTCD == "clast.obs"], 11)
+  expect_true(is.na(res_grp$PPORRES[res_grp$id == 1 & res_grp$PPTESTCD == "ctrough"]))
+  expect_equal(res_grp$PPORRES[res_grp$id == 2 & res_grp$PPTESTCD == "clast.obs"], 41)
+  expect_true(is.na(res_grp$PPORRES[res_grp$id == 2 & res_grp$PPTESTCD == "ctrough"]))
+
+  # frac_unbound with NA at post-bolus t = 24 does not error for [0, 24]
+  d_fu <- d_conc
+  d_fu$fu <- ifelse(d_fu$time < 24, 0.5, NA_real_)
+  res_fu <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_fu, conc ~ time | id, frac_unbound = "fu"),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 24, clast.obs = TRUE)
+  )))
+  expect_equal(
+    res_fu$PPORRES[res_fu$frac_unbound == "unbound concentration"],
+    5.5
+  )
+})

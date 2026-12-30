@@ -2409,4 +2409,41 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
     )),
     645
   )
+
+  # Through pk.nca() with default auc.method: aucivint.inf.obs and
+  # aucivint.inf.pred match the same dataset without the post-bolus sample at 24.
+  o_iv_def <- PKNCAdata(
+    PKNCAconc(data.frame(id = 1, time = time, conc = conc_pos), conc ~ time | id),
+    PKNCAdose(
+      data.frame(id = 1, time = doses, dose = 100),
+      dose ~ time | id,
+      route = "intravascular"
+    ),
+    intervals = data.frame(
+      start = 0, end = 24,
+      aucivint.inf.obs = TRUE, aucivint.inf.pred = TRUE
+    )
+  )
+  res_iv_def <- as.data.frame(pk.nca(o_iv_def))
+  val_iv_def <- stats::setNames(res_iv_def$PPORRES, res_iv_def$PPTESTCD)
+  expect_equal(val_iv_def[["aucivint.inf.obs"]], 412.218684528391, tolerance = 1e-8)
+  expect_equal(val_iv_def[["aucivint.inf.pred"]], 411.905673542061, tolerance = 1e-8)
+
+  # Invalid route or duration.dose length aborts with classed error
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc_pos, time = time, start = 0, end = 24,
+      time.dose = doses, route = rep("intravascular", 3L), duration.dose = 0,
+      auc = 457
+    ),
+    class = "pknca_error_route_dose_length"
+  )
+  expect_error(
+    pk.calc.auciv.int(
+      conc = conc_pos, time = time, start = 0, end = 24,
+      time.dose = doses, route = "intravascular", duration.dose = c(0, 0, 0),
+      auc = 457
+    ),
+    class = "pknca_error_duration_dose_length"
+  )
 })

@@ -829,6 +829,7 @@ exclude_nca_tmax_coverage_prepare <- function(object, cache) {
   timeu <- pknca_cdisc_get_timeu_orig(object)
   prepared$unit_text <- if (is.na(timeu)) "" else paste0(" ", timeu)
 
+  prepared$options <- object$data$options %||% list()
   # The doses, to find each subject's route at the interval start
   o_dose <- as_PKNCAdose(object)
   prepared$has_dose <- !identical(o_dose, NA) && length(o_dose$columns$time) == 1
@@ -912,6 +913,11 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
   # their actual time; with nominal times, they are then placed by those
   actual <- conc_data[[cache$actual_col]]
   in_interval <- is_group & !is.na(actual) & actual >= start - tolerance & actual <= end + tolerance
+  if (cache$has_dose && is.finite(end)) {
+    in_interval <- exclude_nca_tmax_coverage_drop_post_bolus(
+      in_interval = in_interval, end = end, tolerance = tolerance, cache = cache
+    )
+  }
   if (cache$use_nominal) {
     mismatch <-
       exclude_nca_tmax_coverage_nominal_mismatch(
@@ -1214,6 +1220,41 @@ exclude_nca_tmax_in_range <- function(position, tmax_range, start_counts, tolera
   position >= tmax_range[1] - tolerance &
     position <= tmax_range[2] + tolerance &
     (start_counts | position > tolerance)
+}
+
+# Drop post-bolus samples at `end` from `in_interval`, matching pk.nca().
+exclude_nca_tmax_coverage_drop_post_bolus <- function(
+  in_interval, end, tolerance, cache
+) {
+  actual <- cache$conc_data[[cache$actual_col]]
+  at_end <- which(in_interval & abs(actual - end) <= tolerance)
+  dose_at_end <-
+    !is.na(cache$dose_time) & abs(cache$dose_time - end) <= tolerance &
+    as.character(cache$dose_route) %in% "intravascular" &
+    (is.na(cache$dose_duration) | cache$dose_duration %in% 0)
+  if (length(at_end) == 0L || !any(dose_at_end)) return(in_interval)
+  subj_keys <- pknca_interval_group_key(cache$conc_data, cache$conc_group_cols)
+  dose_keys <- pknca_interval_group_key(cache$conc_data, cache$dose_key_cols)
+  for (sk in unique(subj_keys[at_end])) {
+    s_rows <- which(subj_keys == sk & !cache$conc_excluded)
+    d_rows <- which(cache$dose_key == dose_keys[s_rows[1L]])
+    if (length(s_rows) == 0L || length(d_rows) == 0L) next
+    pb_times <- group_post_bolus_times(
+      data.frame(
+        conc = cache$conc_data[[cache$conc_col]][s_rows],
+        time = actual[s_rows]
+      ),
+      data.frame(
+        time = cache$dose_time[d_rows], route = cache$dose_route[d_rows],
+        duration = cache$dose_duration[d_rows]
+      ),
+      options = cache$options
+    )
+    if (any(abs(pb_times - end) <= tolerance)) {
+      in_interval[at_end[subj_keys[at_end] == sk]] <- FALSE
+    }
+  }
+  in_interval
 }
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_by_param", describe_in = NULL)

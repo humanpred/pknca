@@ -259,8 +259,13 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   if (is.null(duration.dose)) {
     duration.dose <- 0
   }
-  route <- rep_len(route, length(time.dose))
-  duration.dose <- rep_len(duration.dose, length(time.dose))
+  blq_iv_bolus_times(time.dose, route, duration.dose)
+  if (length(route) == 1L) {
+    route <- rep(route, length(time.dose))
+  }
+  if (length(duration.dose) == 1L) {
+    duration.dose <- rep(duration.dose, length(time.dose))
+  }
   # The AUXCint that `auxc` is:  its method says how the region after Tlast was
   # handled, which an AUCinf-type form reports as its own
   method_args <-
@@ -299,29 +304,19 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   }
   # The concentrations the AUCint integrates:  up to the first dose at or after
   # the end of the interval, cleaned of BLQ and missing values the same way
-  dose_after_end <- time.dose[!is.na(time.dose) & time.dose >= end]
-  window_end <- min(c(dose_after_end, Inf))
+  win <- auxcint_clean_window(
+    conc = conc, time = time, interval = c(start, end),
+    time.dose = time.dose, route = route, duration.dose = duration.dose,
+    options = options, check = TRUE, dose_aware = TRUE
+  )
   data <-
-    clean_conc_blq_by_profile(
-      conc = conc,
-      time = time,
-      time.dose = time.dose,
-      route = route,
-      duration.dose = duration.dose,
-      options = options
-    )
-  post_bolus <-
-    post_bolus_sample_mask(
-      conc = data$conc,
-      time = data$time,
-      time.dose = time.dose,
-      route = route,
-      duration.dose = duration.dose
-    )
-  post_bolus_times <- unique(data$time[post_bolus])
-  mask_window <-
-    data$time < window_end | (data$time == window_end & !post_bolus)
-  data <- data[mask_window, , drop = FALSE]
+    if (win$no_data_before_dose) {
+      data.frame(conc = numeric(0), time = numeric(0))
+    } else {
+      win$data
+    }
+  post_bolus_times <-
+    if (win$no_data_before_dose) numeric(0) else win$post_bolus_times
   # The profile after the dose at the start of the interval:  within the
   # interval and before the next dose (excluding a post-bolus sample at the
   # next dose, which belongs only to that dose)

@@ -13,7 +13,11 @@
 #' Data are selected for each interval by the measurement or dose time: rows
 #' with a time at or after the interval `start` and at or before the interval
 #' `end` are included (a dose exactly at the interval `end` is not included in
-#' the interval).  For duration data (for example, urine collections or
+#' the interval).  A sample at an intravenous bolus dose time that is above the
+#' next cleaned sample is treated as drawn just after injection and is excluded
+#' from an interval ending at that dose.  It is kept in intervals that start at
+#' or contain that dose, whereas a predose sample counts for both adjacent
+#' intervals.  For duration data (for example, urine collections or
 #' intravenous infusions), the time is the start of the collection or
 #' administration, and the duration is not considered during selection: a
 #' collection that starts within the interval and ends after the interval `end`
@@ -255,7 +259,9 @@ pk_nca_frac_unbound <- function(data, verbose) {
       data_calc,
       extra_conc_cols = pknca_timeu_extra_col(as_PKNCAconc(data_calc))
     )
-  assert_frac_unbound_intervals(splitdata = splitdata, sparse = sparse)
+  assert_frac_unbound_intervals(
+    splitdata = splitdata, sparse = sparse, options = data$options
+  )
   results_total <-
     pk_nca_add_frac_unbound_group(
       results = pk_nca_run_splitdata(
@@ -283,7 +289,9 @@ pk_nca_frac_unbound <- function(data, verbose) {
       check_inputs = FALSE
     )
   splitdata_unbound <-
-    pk_nca_keep_unbound_intervals(splitdata = splitdata_unbound, sparse = sparse)
+    pk_nca_keep_unbound_intervals(
+      splitdata = splitdata_unbound, sparse = sparse, options = data$options
+    )
   if (nrow(splitdata_unbound) == 0L) {
     # No interval has unbound observations, so there is no unbound result
     return(results_total)
@@ -360,15 +368,21 @@ pk_nca_frac_unbound_data <- function(data) {
 #' the data were prepared, so they are not considered.
 #' @keywords Internal
 #' @noRd
-assert_frac_unbound_intervals <- function(splitdata, sparse) {
+assert_frac_unbound_intervals <- function(splitdata, sparse, options = list()) {
   for (idx in seq_len(nrow(splitdata))) {
     conc_rows <- frac_unbound_conc_rows(splitdata = splitdata, idx = idx, sparse = sparse)
     intervals <- splitdata$data_intervals[[idx]]
     if (is.null(conc_rows) || nrow(conc_rows) == 0 || is.null(intervals)) {
       next
     }
+    pb_times <- group_post_bolus_times(
+      splitdata$data_conc[[idx]], splitdata$data_dose[[idx]], options
+    )
     for (i in seq_len(nrow(intervals))) {
-      fu <- filter_interval(conc_rows, start = intervals$start[i], end = intervals$end[i])$frac_unbound
+      fu <- filter_interval(
+        conc_rows, start = intervals$start[i], end = intervals$end[i],
+        include_end = !(intervals$end[i] %in% pb_times)
+      )$frac_unbound
       if (anyNA(fu) && !all(is.na(fu))) {
         rlang::abort(
           sprintf(
@@ -383,42 +397,32 @@ assert_frac_unbound_intervals <- function(splitdata, sparse) {
   invisible(splitdata)
 }
 
-#' Does interval `i` have at least one observation with a non-NA frac_unbound?
-#' @keywords Internal
-#' @noRd
-interval_has_unbound_conc <- function(i, conc_rows, intervals) {
+interval_has_unbound_conc <- function(
+  i, conc_rows, intervals, pb_times = numeric(0)
+) {
   rows <- filter_interval(
-    conc_rows,
-    start = intervals$start[i],
-    end = intervals$end[i]
+    conc_rows, start = intervals$start[i], end = intervals$end[i],
+    include_end = !(intervals$end[i] %in% pb_times)
   )
   any(!is.na(rows$frac_unbound))
 }
 
-#' Keep only the intervals that have unbound concentrations for each group
-#'
-#' Groups without any concentration rows carrying a non-NA `frac_unbound`, and
-#' intervals without any such rows, are removed so that the unbound run does
-#' not check or report missing data for them.
-#' @returns `splitdata` restricted to the groups and intervals with unbound data
-#' @keywords Internal
-#' @noRd
-pk_nca_keep_unbound_intervals <- function(splitdata, sparse) {
+pk_nca_keep_unbound_intervals <- function(splitdata, sparse, options = list()) {
   keep <- rep(FALSE, nrow(splitdata))
   for (idx in seq_len(nrow(splitdata))) {
-    conc_rows <-
-      frac_unbound_conc_rows(splitdata = splitdata, idx = idx, sparse = sparse)
+    conc_rows <- frac_unbound_conc_rows(splitdata = splitdata, idx = idx, sparse = sparse)
     intervals <- splitdata$data_intervals[[idx]]
     if (is.null(conc_rows) || nrow(conc_rows) == 0 ||
         is.null(intervals) || nrow(intervals) == 0) {
       next
     }
+    pb_times <- group_post_bolus_times(
+      splitdata$data_conc[[idx]], splitdata$data_dose[[idx]], options
+    )
     has_rows <- vapply(
-      X = seq_len(nrow(intervals)),
-      FUN = interval_has_unbound_conc,
-      FUN.VALUE = logical(1),
-      conc_rows = conc_rows,
-      intervals = intervals
+      X = seq_len(nrow(intervals)), FUN = interval_has_unbound_conc,
+      FUN.VALUE = logical(1), conc_rows = conc_rows,
+      intervals = intervals, pb_times = pb_times
     )
     splitdata$data_intervals[[idx]] <- intervals[has_rows, , drop = FALSE]
     keep[idx] <- any(has_rows)
@@ -1155,6 +1159,17 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
   if (has_sparse_data) {
     data_sparse_conc <- data_sparse_conc[order(data_sparse_conc$time), , drop=FALSE]
   }
+  NA_data_dose_ <- data.frame(
+    dose = NA_real_, time = NA_real_, duration = NA_real_, route = NA_real_
+  )
+  has_dose_data <- !(is.null(data_dose) || identical(data_dose, NA))
+  if (!has_dose_data) data_dose <- NA_data_dose_
+  post_bolus_times <-
+    if (has_dose_data) {
+      group_post_bolus_times(data_conc, data_dose, options)
+    } else {
+      numeric(0)
+    }
   # Hoist the debug check: options is already the fully-merged options object
   # (merged at the top of pk.nca()), so there is no need to re-query
   # PKNCA.options() from the environment on every iteration.
@@ -1171,29 +1186,28 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
     has_calc_dense <- any_sparse_dense_in_interval(current_interval, sparse=FALSE)
     has_calc_sparse <-
       has_sparse_data && any_sparse_dense_in_interval(current_interval, sparse=TRUE)
+    include_end <- !(data_intervals$end[i] %in% post_bolus_times)
     # Choose only times between the start and end.
-    conc_data_interval <- filter_interval(data_conc, start=data_intervals$start[i], end=data_intervals$end[i])
-    # Sort the data in time order
-    conc_data_interval <- conc_data_interval[order(conc_data_interval$time),]
-    if (has_sparse_data) {
-      conc_sparse_interval <-
-        filter_interval(data_sparse_conc, start=data_intervals$start[i], end=data_intervals$end[i])
-      conc_sparse_interval <- conc_sparse_interval[order(conc_sparse_interval$time),]
+    conc_data_interval <- filter_interval(
+      data_conc, start = data_intervals$start[i], end = data_intervals$end[i],
+      include_end = include_end
+    )
+    conc_sparse_interval <- if (has_sparse_data) {
+      filter_interval(
+        data_sparse_conc, start = data_intervals$start[i],
+        end = data_intervals$end[i], include_end = include_end
+      )
     } else {
-      conc_sparse_interval <- NULL
+      NULL
     }
-    NA_data_dose_ <- data.frame(dose=NA_real_, time=NA_real_, duration=NA_real_, route=NA_real_)
-    if (is.null(data_dose) || identical(data_dose, NA)) {
-      data_dose <- dose_data_interval <- NA_data_dose_
+    dose_data_interval <- if (!has_dose_data) {
+      NA_data_dose_
     } else {
       # include_end=FALSE so that a dose at the end of an interval is not included
-      dose_data_interval <-
-        filter_interval(
-          data_dose,
-          start=data_intervals$start[i],
-          end=data_intervals$end[i],
-          include_na=TRUE, include_end=FALSE
-        )
+      filter_interval(
+        data_dose, start = data_intervals$start[i], end = data_intervals$end[i],
+        include_na = TRUE, include_end = FALSE
+      )
     }
     if (nrow(dose_data_interval) > 0) {
       dose_data_interval <- dose_data_interval[order(dose_data_interval$time),]

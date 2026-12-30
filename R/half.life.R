@@ -1567,6 +1567,17 @@ get_halflife_points.PKNCAresults <- function(object) {
 
   # Find the concentrations and results that go together
   splitdata <- full_join_PKNCAdata(as_PKNCAdata(object), extra_conc_cols = rowid_col)
+  options <- object$data$options
+  if (is.null(options)) {
+    options <- list()
+  }
+  splitdata$post_bolus_times <-
+    Map(
+      f = group_post_bolus_times,
+      data_conc = splitdata$data_conc,
+      data_dose = splitdata$data_dose,
+      MoreArgs = list(options = options)
+    )
   nest_keep <- c(intersect(names(splitresults_prep), names(splitdata)), "start", "end")
   splitresults <-
     tidyr::nest(
@@ -1585,10 +1596,6 @@ get_halflife_points.PKNCAresults <- function(object) {
     }
 
   exclude_col <- object$columns$exclude
-  options <- object$data$options
-  if (is.null(options)) {
-    options <- list()
-  }
 
   ret <- rep(NA, nrow(conc_df))
   for (idx in seq_len(nrow(base_results))) {
@@ -1602,7 +1609,8 @@ get_halflife_points.PKNCAresults <- function(object) {
         data_dose = base_results$data_dose[[idx]],
         options = options,
         exclude_col = exclude_col,
-        conc_sparse = if (sparse) base_results$data_sparse_conc[[idx]] else NULL
+        conc_sparse = if (sparse) base_results$data_sparse_conc[[idx]] else NULL,
+        post_bolus_times = base_results$post_bolus_times[[idx]]
       )
     if (nrow(ret_current) == 0L || all(is.na(ret_current$hl_used))) {
       next
@@ -1760,17 +1768,26 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
                                        rowid_col, data_dose = NULL,
                                        options = list(),
                                        exclude_col = "exclude",
-                                       conc_sparse = NULL) {
+                                       conc_sparse = NULL,
+                                       post_bolus_times = NULL) {
   checkmate::assert_number(time_start, na.ok = FALSE, finite = TRUE, null.ok = FALSE)
   checkmate::assert_number(time_end, na.ok = FALSE, null.ok = FALSE)
   checkmate::assert_true(time_start < time_end)
+  if (is.null(post_bolus_times)) {
+    post_bolus_times <- group_post_bolus_times(
+      data_conc = conc, data_dose = data_dose, options = options
+    )
+  }
+  include_end <- !(time_end %in% post_bolus_times)
   # Values for the current group outside of the interval time range are not
   # included in the current half-life calculations.
   conc_included <-
     if (is.null(conc)) {
       data.frame()
     } else {
-      filter_interval(conc, start = time_start, end = time_end)
+      filter_interval(
+        conc, start = time_start, end = time_end, include_end = include_end
+      )
     }
   profile_used <-
     hl_used_in_profile(
@@ -1783,7 +1800,9 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
       exclude_col = exclude_col
     )
   if (!is.null(conc_sparse)) {
-    sparse_included <- filter_interval(conc_sparse, start = time_start, end = time_end)
+    sparse_included <- filter_interval(
+      conc_sparse, start = time_start, end = time_end, include_end = include_end
+    )
     if (!("half.life" %in% results$PPTESTCD)) {
       hl_used <- rep(NA, nrow(sparse_included))
     } else {

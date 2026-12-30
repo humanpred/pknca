@@ -2127,3 +2127,51 @@ test_that("exclude_nca_tmax_coverage handles degenerate single-point and NA prof
     )$exclude))
   )
 })
+
+test_that("exclude_nca rules agree with pk.nca when a post-bolus sample sits at interval end", {
+  t_obs <- c(0, 2, 4, 8, 12, 20, 24, 26, 30, 36)
+  c_obs <- c(100, 80, 64, 41, 26, 11, 95, 76, 49, 25)
+  d_conc <- data.frame(
+    subject = rep(1:4, each = length(t_obs)),
+    time = rep(t_obs, 4L),
+    conc = rep(c_obs, 4L)
+  )
+  d_dose <- data.frame(
+    subject = rep(1:4, each = 2L),
+    time = rep(c(0, 24), 4L),
+    dose = 100
+  )
+  ivl <- data.frame(
+    start = 0, end = 24,
+    half.life = TRUE, span.ratio = TRUE, aucinf.obs = TRUE,
+    aucpext.inf.obs = TRUE, cmax = TRUE, tmax = TRUE,
+    count.conc.measured = TRUE
+  )
+  res_pb <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject, route = "intravascular"),
+    intervals = ivl
+  ))
+  res_no24 <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc[d_conc$time != 24, ], conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject, route = "intravascular"),
+    intervals = ivl
+  ))
+  for (rule in list(
+    exclude_nca_span.ratio(min.span.ratio = 2),
+    exclude_nca_max.aucinf.pext(max.aucinf.pext = 20),
+    exclude_nca_count_conc_measured(min_count = 7),
+    exclude_nca_tmax_coverage()
+  )) {
+    expect_equal(
+      as.data.frame(exclude(res_pb, FUN = rule))$exclude,
+      as.data.frame(exclude(res_no24, FUN = rule))$exclude
+    )
+  }
+  # With post-bolus (24, 95) excluded, only 6 measured samples are in [0, 24],
+  # so min_count = 7 excludes AUC parameters (it would not if t = 24 stayed).
+  df_cnt <- as.data.frame(exclude(
+    res_pb, FUN = exclude_nca_count_conc_measured(min_count = 7)
+  ))
+  expect_true(all(!is.na(df_cnt$exclude[df_cnt$PPTESTCD == "aucinf.obs"])))
+})

@@ -854,8 +854,7 @@ test_that("clean_conc_blq_by_profile shares predose samples across adjacent dose
     data.frame(conc = conc_3iv, time = time_3iv)
   )
 
-  # Mismatched route/duration length falls back safely to no bolus exception,
-  # and NULL duration.dose defaults to 0.
+  # NULL duration.dose defaults to 0; invalid route/duration.dose lengths error.
   expect_equal(
     clean_conc_blq_by_profile(
       conc = conc_iv_post,
@@ -866,7 +865,7 @@ test_that("clean_conc_blq_by_profile shares predose samples across adjacent dose
     ),
     data.frame(conc = conc_iv_post, time = time_iv_post)
   )
-  expect_equal(
+  expect_error(
     clean_conc_blq_by_profile(
       conc = conc_iv_post,
       time = time_iv_post,
@@ -874,7 +873,17 @@ test_that("clean_conc_blq_by_profile shares predose samples across adjacent dose
       route = c("intravascular", "intravascular", "intravascular"),
       duration.dose = 0
     ),
-    expected_dropped_8
+    class = "pknca_error_route_dose_length"
+  )
+  expect_error(
+    clean_conc_blq_by_profile(
+      conc = conc_iv_post,
+      time = time_iv_post,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = c(0, 0, 0)
+    ),
+    class = "pknca_error_duration_dose_length"
   )
 })
 
@@ -883,7 +892,9 @@ test_that("post_bolus_sample_mask identifies post-injection samples after cleani
   conc_zero <- c(100, 50, 25, 0, 90, 45, 20)
   conc_pos <- c(100, 50, 25, 4, 90, 45, 20)
   doses <- c(0, 24)
-  expected_pb <- c(TRUE, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE)
+  # Dose 1 at t = 0 is the earliest event (no earlier dose or sample), so only
+  # dose 2 at t = 24 is marked post-bolus.
+  expected_pb <- c(FALSE, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE)
 
   for (cc in list(conc_zero, conc_pos)) {
     cleaned <- clean_conc_blq_by_profile(
@@ -928,7 +939,7 @@ test_that("post_bolus_sample_mask identifies post-injection samples after cleani
     rep(FALSE, length(time_2d))
   )
 
-  # Mixed routes/durations: bolus at 0, infusion at 24; only 0 is post-bolus
+  # Mixed routes/durations: bolus at 0 (earliest event), infusion at 24 -> none
   expect_identical(
     post_bolus_sample_mask(
       conc = conc_pos,
@@ -937,7 +948,7 @@ test_that("post_bolus_sample_mask identifies post-injection samples after cleani
       route = "intravascular",
       duration.dose = c(0, 1)
     ),
-    c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE)
+    rep(FALSE, length(time_2d))
   )
 
   # Dose without samples between two bolus doses still bounds the earlier dose
@@ -973,7 +984,7 @@ test_that("post_bolus_sample_mask identifies post-injection samples after cleani
       route = "intravascular",
       duration.dose = 0
     ),
-    c(TRUE, FALSE, FALSE, FALSE)
+    c(FALSE, FALSE, FALSE, FALSE)
   )
 
   # Predose sample at bolus time (<= next sample) is not post-bolus
@@ -1015,7 +1026,7 @@ test_that("post_bolus_sample_mask identifies post-injection samples after cleani
     expected_pb[perm]
   )
 
-  # Single dose at earliest sample (no dose cuts)
+  # Single dose at earliest sample (no earlier dose or sample -> FALSE)
   expect_identical(
     post_bolus_sample_mask(
       conc = c(100, 50),
@@ -1024,7 +1035,55 @@ test_that("post_bolus_sample_mask identifies post-injection samples after cleani
       route = "intravascular",
       duration.dose = NULL
     ),
-    c(TRUE, FALSE)
+    c(FALSE, FALSE)
+  )
+
+  # Invalid route or duration.dose length aborts rather than returning FALSE
+  expect_error(
+    post_bolus_sample_mask(
+      conc = conc_pos, time = time_2d, time.dose = doses,
+      route = rep("intravascular", 3L), duration.dose = 0
+    ),
+    class = "pknca_error_route_dose_length"
+  )
+  expect_error(
+    post_bolus_sample_mask(
+      conc = conc_pos, time = time_2d, time.dose = doses,
+      route = "intravascular", duration.dose = c(0, 0, 0)
+    ),
+    class = "pknca_error_duration_dose_length"
+  )
+  expect_error(
+    blq_iv_bolus_times(c(0, 24), route = character(0)),
+    class = "pknca_error_route_dose_length"
+  )
+  expect_error(
+    blq_iv_bolus_times(c(0, 24), route = "intravascular", duration.dose = numeric(0)),
+    class = "pknca_error_duration_dose_length"
+  )
+
+  # Degenerate inputs for group_post_bolus_times()
+  expect_identical(group_post_bolus_times(NULL, NULL), numeric(0))
+  expect_identical(
+    group_post_bolus_times(
+      data.frame(conc = numeric(0), time = numeric(0)),
+      data.frame(time = c(0, 24), route = "intravascular", duration = 0)
+    ),
+    numeric(0)
+  )
+  expect_identical(
+    group_post_bolus_times(
+      data.frame(conc = c(NA_real_, NA_real_), time = c(NA_real_, NA_real_)),
+      data.frame(time = c(0, 24), route = "intravascular", duration = 0)
+    ),
+    numeric(0)
+  )
+  expect_identical(
+    group_post_bolus_times(
+      data.frame(conc = 100, time = 0),
+      data.frame(time = 0, route = "intravascular", duration = 0)
+    ),
+    numeric(0)
   )
 
   # Degenerate inputs: empty, all-NA, partial-NA time, single point, NULL args

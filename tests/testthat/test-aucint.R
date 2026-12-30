@@ -3052,8 +3052,9 @@ test_that("pk.calc.aucint excludes a post-bolus sample at the next IV bolus from
     tolerance = 1e-10
   )
 
-  # Through pk.nca(): aucint.last = 225, aucint.all = 425,
-  # aucint.inf.obs = 425 (lambda.z NA falls back to AUCall), auclast stays 1375.
+  # Through pk.nca(): post-bolus (24, 90) is left out of [0, 24] for all
+  # parameters, so auclast = 225, aucint.last = 225, aucint.all = 425, and
+  # aucint.inf.obs = 425 (lambda.z NA falls back to AUCall).
   o_zero <- PKNCAdata(
     PKNCAconc(data.frame(id = 1, time = time, conc = conc_zero), conc ~ time | id),
     PKNCAdose(
@@ -3073,7 +3074,7 @@ test_that("pk.calc.aucint excludes a post-bolus sample at the next IV bolus from
   expect_equal(val_zero[["aucint.last"]], 225)
   expect_equal(val_zero[["aucint.all"]], 425)
   expect_equal(val_zero[["aucint.inf.obs"]], 425)
-  expect_equal(val_zero[["auclast"]], 1375)
+  expect_equal(val_zero[["auclast"]], 225)
 
   # Example 2 (conc = 4 at 20 h):
   #   Dose 1 own samples (0,100), (2,50), (4,25), (20,4):
@@ -3105,8 +3106,9 @@ test_that("pk.calc.aucint excludes a post-bolus sample at the next IV bolus from
     tolerance = 1e-10
   )
 
-  # Through pk.nca(): aucint.last = 457, aucint.all = 457, aucint.inf.obs
-  # extrapolates from dose 1's Clast (4), and auclast stays 645.
+  # Through pk.nca(): post-bolus (24, 90) is left out of [0, 24] for all
+  # parameters, so auclast = 457, aucint.last = 457, aucint.all = 457, and
+  # aucint.inf.obs extrapolates from dose 1's Clast (4) with dose 1's lambda.z.
   o_pos <- PKNCAdata(
     PKNCAconc(data.frame(id = 1, time = time, conc = conc_pos), conc ~ time | id),
     PKNCAdose(
@@ -3131,18 +3133,40 @@ test_that("pk.calc.aucint excludes a post-bolus sample at the next IV bolus from
     457 + 4 / lz_pos * (1 - exp(-4 * lz_pos)),
     tolerance = 1e-10
   )
-  expect_equal(val_pos[["auclast"]], 645)
+  expect_equal(val_pos[["auclast"]], 457)
 
-  # Dose inside the interval [0, 48]: the segment ending at post-bolus (24, 90)
-  # contributes zero area rather than rising from 0 or 4 up to 90.
-  # Dose 2 contributes (90+45)/2 * 2 + (45+20)/2 * 4 = 135 + 130 = 265.
+  # Default auc.method ("lin up/log down") through pk.nca(): aucint.inf.obs and
+  # aucint.inf.pred match the same dataset without the post-bolus sample at 24.
+  o_pos_def <- PKNCAdata(
+    PKNCAconc(data.frame(id = 1, time = time, conc = conc_pos), conc ~ time | id),
+    PKNCAdose(
+      data.frame(id = 1, time = doses, dose = 100),
+      dose ~ time | id,
+      route = "intravascular"
+    ),
+    intervals = data.frame(
+      start = 0, end = 24,
+      aucint.inf.obs = TRUE, aucint.inf.pred = TRUE
+    )
+  )
+  res_pos_def <- as.data.frame(pk.nca(o_pos_def))
+  val_pos_def <- stats::setNames(res_pos_def$PPORRES, res_pos_def$PPTESTCD)
+  expect_equal(val_pos_def[["aucint.inf.obs"]], 412.218684528391, tolerance = 1e-8)
+  expect_equal(val_pos_def[["aucint.inf.pred"]], 411.905673542061, tolerance = 1e-8)
+
+  # Dose inside the interval [0, 48] or [22, 48]: the piece before the post-bolus
+  # sample is integrated as if the interval ended at the bolus, so areas add up.
+  # Dose 1 (conc_zero): AUClast(0,24) = 225, AUCall(0,24) = 425.
+  # Dose 1 (conc_pos): AUClast(0,24) = 457, AUCinf(0,24) = 468.541560,
+  #   AUCinf(22,24) = 4.780671.
+  # Dose 2: AUClast(24,48) = 265, AUCinf(24,48) = 375.314906.
   expect_equal(
     as.numeric(pk.calc.aucint.last(
       conc = conc_zero, time = time, start = 0, end = 48,
       time.dose = doses, route = "intravascular", duration.dose = 0,
       method = "linear"
     )),
-    690
+    490
   )
   expect_equal(
     as.numeric(pk.calc.aucint.all(
@@ -3167,6 +3191,95 @@ test_that("pk.calc.aucint excludes a post-bolus sample at the next IV bolus from
       method = "linear"
     )),
     722
+  )
+  auc_0_24 <- 457 + 4 / lz * (1 - exp(-4 * lz))
+  auc_24_48 <- 265 + 20 / lz * (1 - exp(-18 * lz))
+  auc_22_24 <- 4 * exp(-2 * lz) / lz * (1 - exp(-2 * lz))
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc_pos, time = time, start = 0, end = 48,
+      time.dose = doses, route = "intravascular", duration.dose = 0,
+      lambda.z = lz, clast.obs = 20, method = "linear"
+    )),
+    auc_0_24 + auc_24_48,
+    tolerance = 1e-10
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc_pos, time = time, start = 22, end = 48,
+      time.dose = doses, route = "intravascular", duration.dose = 0,
+      lambda.z = lz, clast.obs = 20, method = "linear"
+    )),
+    auc_22_24 + auc_24_48,
+    tolerance = 1e-10
+  )
+  # AUMC over [0, 48] weights both pieces from interval[1] = 0
+  aumc_0_24 <- as.numeric(pk.calc.aumcint.inf.obs(
+    conc = conc_pos, time = time, start = 0, end = 24,
+    time.dose = doses, route = "intravascular", duration.dose = 0,
+    lambda.z = lz, clast.obs = 4, method = "linear"
+  ))
+  aumc_24_48 <- as.numeric(pk.calc.aumcint.inf.obs(
+    conc = conc_pos, time = time, start = 24, end = 48,
+    time.dose = doses, route = "intravascular", duration.dose = 0,
+    lambda.z = lz, clast.obs = 20, method = "linear"
+  ))
+  expect_equal(
+    as.numeric(pk.calc.aumcint.inf.obs(
+      conc = conc_pos, time = time, start = 0, end = 48,
+      time.dose = doses, route = "intravascular", duration.dose = 0,
+      lambda.z = lz, clast.obs = 20, method = "linear"
+    )),
+    aumc_0_24 + aumc_24_48 + 24 * auc_24_48,
+    tolerance = 1e-10
+  )
+  # Interval ending between (24, 90) and (26, 45) still interpolates from (24, 90)
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(
+      conc = conc_pos, time = time, start = 0, end = 25,
+      time.dose = doses, route = "intravascular", duration.dose = 0,
+      method = "linear"
+    )),
+    457 + (90 + 67.5) / 2,
+    tolerance = 1e-10
+  )
+
+  # Single IV bolus dose at the earliest sample: no earlier dose exists
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(
+      conc = c(15, 0, 0, 0, 12, 6), time = c(5, 19, 20, 21, 32, 39),
+      start = 24, end = 48, time.dose = 5,
+      route = "intravascular", duration.dose = 0
+    )),
+    (12 * 2^(8 / 7) - 12) / log(2^(8 / 7)) * 8 + (12 - 6) / log(2) * 7,
+    tolerance = 1e-10
+  )
+
+  # Duplicated IV bolus dose times match unique dose times
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc_pos, time = time, start = 0, end = 24,
+      time.dose = c(0, 24, 24), route = "intravascular", duration.dose = 0,
+      lambda.z = lz, clast.obs = 4, method = "linear"
+    )),
+    auc_0_24,
+    tolerance = 1e-10
+  )
+
+  # Invalid route or duration.dose length aborts with classed error
+  expect_error(
+    pk.calc.aucint.last(
+      conc = conc_pos, time = time, start = 0, end = 24,
+      time.dose = doses, route = rep("intravascular", 3L), duration.dose = 0
+    ),
+    class = "pknca_error_route_dose_length"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = conc_pos, time = time, start = 0, end = 24,
+      time.dose = doses, route = "intravascular", duration.dose = c(0, 0, 0)
+    ),
+    class = "pknca_error_duration_dose_length"
   )
 
   # IV infusion (duration.dose > 0): post-bolus rule does not apply.

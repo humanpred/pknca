@@ -6733,3 +6733,41 @@ test_that("get_halflife_points() handles NULL options, mixed sparse intervals, a
   expect_equal(nrow(res_null_conc), 0L)
   expect_identical(res_null_conc$hl_used, logical(0))
 })
+
+test_that("get_halflife_points, fit, and curve agree with pk.nca on post-bolus samples", {
+  t_obs <- c(0, 2, 4, 8, 12, 20, 24, 26, 30, 36)
+  c_obs <- c(100, 80, 64, 41, 26, 11, 95, 76, 49, 25)
+  d_conc <- data.frame(id = 1, time = t_obs, conc = c_obs)
+  d_dose <- data.frame(id = 1, time = c(0, 24), dose = 100)
+  o_nca <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 24, half.life = TRUE)
+  ))
+  o_no24 <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc[d_conc$time != 24, ], conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 24, half.life = TRUE)
+  ))
+  # Post-bolus row 7 (t = 24) is excluded from [0, 24], so its point flag is NA
+  expect_identical(
+    get_halflife_points(o_nca),
+    c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, NA, NA, NA, NA)
+  )
+  expect_equal(get_halflife_fit(o_nca), get_halflife_fit(o_no24), tolerance = 1e-12)
+  expect_equal(
+    get_halflife_curve(o_nca, tout = c(8, 12, 20)),
+    get_halflife_curve(o_no24, tout = c(8, 12, 20)),
+    tolerance = 1e-12
+  )
+  # Both [0, 24] and [24, 36] together have no row conflict at t = 24
+  o_both <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = c(0, 24), end = c(24, 36), half.life = TRUE)
+  ))
+  expect_identical(
+    get_halflife_points(o_both),
+    c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE)
+  )
+})

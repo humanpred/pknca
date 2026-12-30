@@ -435,17 +435,22 @@ interp.extrap.conc.dose <- function(conc, time,
   # (strictly above the next sample after an IV bolus), in which case they
   # belong only to the new dose.
   data_conc$out_after <- post_bolus
+  bolus_times <- blq_iv_bolus_times(time.dose, route.dose, duration.dose)
+  unique_dose_time <- sort(unique(time.dose), na.last = TRUE)
   data_dose <-
     merge(
-      data.frame(dose=TRUE,
-                 time=time.dose,
-                 route=route.dose,
-                 duration=duration.dose,
-                 iv_bolus=route.dose %in% "intravascular" & duration.dose %in% 0),
+      data.frame(
+        dose = rep(TRUE, length(unique_dose_time)),
+        time = unique_dose_time,
+        iv_bolus = unique_dose_time %in% bolus_times
+      ),
       # Expand IV bolus dosing to have a before and after concentration
-      data.frame(iv_bolus=c(FALSE, TRUE, TRUE),
-                 out_after=c(FALSE, FALSE, TRUE)),
-      all.x=TRUE)
+      data.frame(
+        iv_bolus = c(FALSE, TRUE, TRUE),
+        out_after = c(FALSE, FALSE, TRUE)
+      ),
+      all.x = TRUE
+    )
   data_out <-
     data.frame(out=TRUE,
                out_after=out.after,

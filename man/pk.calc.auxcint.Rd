@@ -258,7 +258,8 @@ integrated together.  A sample measured at an IV bolus dose time that is
 strictly above the next cleaned sample belongs only to that bolus:  an
 interval ending at or before the bolus excludes it (so \code{AUCall} and \code{AUCinf}
 extrapolate from the earlier dose's last sample), and when the bolus falls
-inside the interval the segment ending at that sample contributes zero area.
+inside the interval the interval is split at the bolus so the piece before
+it is integrated as if the interval ended there.
 }
 
 \section{The region after Tlast}{
