@@ -1933,3 +1933,41 @@ test_that("call_without_warnings muffles conditions and respects as_numeric", {
     )
   )
 })
+
+test_that("pk.calc.auciv() returns NA when data starts before time 0 without time 0", {
+  expect_equal(
+    pk.calc.auciv(conc = c(0, 5, 2), time = c(-1, 1, 2), c0 = 10, auc = 10),
+    structure(NA_real_, exclude = "No time 0 in data")
+  )
+})
+
+test_that("pk.calc.auciv.int() returns NA when measured concentrations give NA c0", {
+  expect_equal(
+    pk.calc.auciv.int(
+      conc = c(0, 5, 2),
+      time = c(0, 1, 2),
+      conc.measured = c(NA_real_, NA_real_, NA_real_),
+      time.measured = c(0, 1, 2),
+      start = 0,
+      end = 2,
+      time.dose = 0,
+      route = "intravascular",
+      duration.dose = 0,
+      auc = 6
+    ),
+    structure(NA_real_, exclude = "c0 is not calculated")
+  )
+})
+
+test_that("pk.calc.auciv_pbext() skips input cleaning when check is FALSE", {
+  expect_equal(
+    pk.calc.auciv_pbext(
+      conc = c(0, 4, 2),
+      time = c(0, 1, 2),
+      auc = 5,
+      auciv = 8,
+      check = FALSE
+    ),
+    37.5
+  )
+})
