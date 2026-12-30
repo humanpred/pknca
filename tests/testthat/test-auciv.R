@@ -2184,3 +2184,76 @@ test_that("pk.calc.auxciv() checks c0 and auxc values before the single-sample e
     one_conc_na
   )
 })
+
+test_that("pk.calc.auciv.int cleans BLQ per dose profile for washout and post-bolus IV samples", {
+  # Two IV bolus doses at 0 and 12 with complete washout (zeros at 8 and 12)
+  # before dose 2; linear trapezoidal rule.
+  time_wo <- c(0, 1, 4, 8, 12, 12.5, 13, 14, 16)
+  conc_wo <- c(10, 5, 2, 0, 0, 16, 8, 4, 1)
+  doses_iv <- c(0, 12)
+  opts_lin <- list(auc.method = "linear")
+
+  # Dose 2: (12, 0) is kept, c0 = 16 * (16 / 8) = 32;
+  # aucint.last(12, 16) = 4 + 6 + 6 + 5 = 21;
+  # aucivint.last(12, 16) = 21 - 4 + 0.5 * (32 + 16) / 2 = 29.
+  auc_wo <- pk.calc.aucint.last(
+    conc = conc_wo, time = time_wo, start = 12, end = 16,
+    time.dose = doses_iv, route = "intravascular", duration.dose = 0,
+    options = opts_lin
+  )
+  expect_equal(as.numeric(auc_wo), 21)
+  auciv_wo <- pk.calc.auciv.int(
+    conc = conc_wo, time = time_wo, start = 12, end = 16,
+    time.dose = doses_iv, route = "intravascular", duration.dose = 0,
+    auc = as.numeric(auc_wo), options = opts_lin
+  )
+  expect_equal(as.numeric(auciv_wo), 29)
+
+  # Through pk.nca(): aucint.last = 21, aucivint.last = 29, aucivint.inf.obs = 29
+  o_wo <- PKNCAdata(
+    PKNCAconc(data.frame(id = 1, time = time_wo, conc = conc_wo), conc ~ time | id),
+    PKNCAdose(
+      data.frame(id = 1, time = doses_iv, dose = 100),
+      dose ~ time | id,
+      route = "intravascular"
+    ),
+    intervals = data.frame(
+      start = 12, end = 16,
+      aucint.last = TRUE, aucivint.last = TRUE, aucivint.inf.obs = TRUE
+    ),
+    options = opts_lin
+  )
+  res_wo <- as.data.frame(pk.nca(o_wo))
+  val_wo <- stats::setNames(res_wo$PPORRES, res_wo$PPTESTCD)
+  expect_equal(val_wo[["aucint.last"]], 21)
+  expect_equal(val_wo[["aucivint.last"]], 29)
+  expect_equal(val_wo[["aucivint.inf.obs"]], 29)
+
+  # Post-bolus sample at dose 2 (conc(12) = 32 > conc(12.5) = 16) counts only
+  # for dose 2: dose 1 keeps (8, 0) as last BLQ (aucint.all(0, 8) = 7.5 + 10.5
+  # + 4 = 22), and dose 2 already starts from C0 = 32 (aucivint.last(12, 14) = 24).
+  time_pb <- c(0, 1, 4, 8, 12, 12.5, 13, 14)
+  conc_pb <- c(10, 5, 2, 0, 32, 16, 8, 4)
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(
+      conc = conc_pb, time = time_pb, start = 0, end = 8,
+      time.dose = doses_iv, route = "intravascular", duration.dose = 0,
+      options = opts_lin
+    )),
+    22
+  )
+  auc_pb2 <- pk.calc.aucint.last(
+    conc = conc_pb, time = time_pb, start = 12, end = 14,
+    time.dose = doses_iv, route = "intravascular", duration.dose = 0,
+    options = opts_lin
+  )
+  expect_equal(as.numeric(auc_pb2), 24)
+  expect_equal(
+    as.numeric(pk.calc.auciv.int(
+      conc = conc_pb, time = time_pb, start = 12, end = 14,
+      time.dose = doses_iv, route = "intravascular", duration.dose = 0,
+      auc = as.numeric(auc_pb2), options = opts_lin
+    )),
+    24
+  )
+})

@@ -724,3 +724,156 @@ test_that("clean_conc_blq_by_profile handles degenerate inputs and invalid time.
     class = "pknca_error_blq_time_dose_invalid"
   )
 })
+
+test_that("clean_conc_blq_by_profile shares predose samples across adjacent doses except post-bolus IV samples", {
+  # A positive predose sample at a dose time starts the next dose's profile, so
+  # a BLQ immediately after the dose is "middle" and dropped under default rules.
+  conc_trough <- c(0, 10, 4, 2, 0, 12, 6)
+  time_trough <- c(0, 1, 4, 12, 12.5, 13, 14)
+  for (rt in c("extravascular", "intravascular")) {
+    expect_equal(
+      clean_conc_blq_by_profile(
+        conc = conc_trough,
+        time = time_trough,
+        time.dose = c(0, 12),
+        route = rt,
+        duration.dose = 0
+      ),
+      structure(
+        data.frame(conc = conc_trough[-5L], time = time_trough[-5L]),
+        row.names = c(1:4, 6:7)
+      ),
+      info = rt
+    )
+  }
+
+  # After an IV bolus, a sample at the dose time strictly above the next cleaned
+  # sample counts only for the new dose, so a trailing zero of the earlier dose
+  # stays "last" and is kept.
+  conc_iv_post <- c(10, 8, 4, 0, 15, 10, 6)
+  time_iv_post <- c(0, 1, 4, 8, 12, 12.5, 13)
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_iv_post,
+      time = time_iv_post,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    data.frame(conc = conc_iv_post, time = time_iv_post)
+  )
+
+  # Same concentrations for extravascular, an IV infusion (duration > 0), or
+  # unknown duration (NA): the sample at 12 is predose and drops (8, 0) as middle.
+  expected_dropped_8 <- structure(
+    data.frame(conc = conc_iv_post[-4L], time = time_iv_post[-4L]),
+    row.names = c(1:3, 5:7)
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_iv_post,
+      time = time_iv_post,
+      time.dose = c(0, 12),
+      route = "extravascular",
+      duration.dose = 0
+    ),
+    expected_dropped_8
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_iv_post,
+      time = time_iv_post,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = 1
+    ),
+    expected_dropped_8
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_iv_post,
+      time = time_iv_post,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = NA_real_
+    ),
+    expected_dropped_8
+  )
+
+  # IV bolus with sample at dose time equal to or below the next sample is
+  # predose and counts for both doses (dropping (8, 0) as middle).
+  for (c12 in c(10, 5)) {
+    conc_le <- c(10, 8, 4, 0, c12, 10, 6)
+    expect_equal(
+      clean_conc_blq_by_profile(
+        conc = conc_le,
+        time = time_iv_post,
+        time.dose = c(0, 12),
+        route = "intravascular",
+        duration.dose = 0
+      ),
+      structure(
+        data.frame(conc = conc_le[-4L], time = time_iv_post[-4L]),
+        row.names = c(1:3, 5:7)
+      ),
+      info = paste("c12 =", c12)
+    )
+  }
+
+  # IV bolus with a middle BLQ right after the dose followed by a higher sample:
+  # cleaning the new dose drops (12.5, 0), so 10 <= 30 is predose, not post-bolus.
+  conc_mid_blq <- c(10, 8, 4, 0, 10, 0, 30, 20)
+  time_mid_blq <- c(0, 1, 4, 8, 12, 12.5, 13, 14)
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_mid_blq,
+      time = time_mid_blq,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    structure(
+      data.frame(conc = conc_mid_blq[-c(4L, 6L)], time = time_mid_blq[-c(4L, 6L)]),
+      row.names = c(1:3, 5L, 7:8)
+    )
+  )
+
+  # Three IV bolus doses processed right-to-left: dose 3 at 24 has post-bolus
+  # (24, 15) > (25, 10), keeping (12.5, 0) as last of dose 2 so (12, 10) > 0 is
+  # also post-bolus and keeps (8, 0) as last of dose 1.
+  conc_3iv <- c(10, 8, 4, 0, 10, 0, 15, 10)
+  time_3iv <- c(0, 1, 4, 8, 12, 12.5, 24, 25)
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_3iv,
+      time = time_3iv,
+      time.dose = c(0, 12, 24),
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    data.frame(conc = conc_3iv, time = time_3iv)
+  )
+
+  # Mismatched route/duration length falls back safely to no bolus exception,
+  # and NULL duration.dose defaults to 0.
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_iv_post,
+      time = time_iv_post,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = NULL
+    ),
+    data.frame(conc = conc_iv_post, time = time_iv_post)
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_iv_post,
+      time = time_iv_post,
+      time.dose = c(0, 12),
+      route = c("intravascular", "intravascular", "intravascular"),
+      duration.dose = 0
+    ),
+    expected_dropped_8
+  )
+})

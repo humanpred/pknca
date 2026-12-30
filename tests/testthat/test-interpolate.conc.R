@@ -1643,3 +1643,138 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
     c("conc", "conc_dose", "dose", "dose_iv_bolus_after", "none", "output_only")
   )
 })
+
+test_that("interp.extrap.conc.dose cleans BLQ per dose profile", {
+  # Two doses at 0 and 24 with washout zeros at 12 and 24
+  conc <- c(0, 8, 2, 0, 0, 8, 4, 2, 1)
+  time <- c(0, 1, 4, 12, 24, 25, 28, 36, 48)
+  doses <- c(0, 24)
+  lz <- log(2) / 8
+
+  # Under AUCall (linear), (12, 0) is kept so t = 8 interpolates linearly from
+  # (4, 2) to (12, 0) -> 1; t = 18 is 0; t = 24 is observed 0; t = 24.5 is 4.
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall"
+    ),
+    structure(1, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 18, method = "linear", auc.type = "AUCall"
+    ),
+    structure(0, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 24, method = "linear", auc.type = "AUCinf", lambda.z = lz
+    ),
+    structure(0, Method = "Observed concentration")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 24.5, method = "linear", auc.type = "AUClast"
+    ),
+    structure(4, Method = "Interpolation")
+  )
+
+  # Three doses with washout after each: AUCall linear midpoints in each tail
+  time_3d <- c(0, 1, 4, 12, 24, 25, 28, 36, 48, 49, 52, 60, 72)
+  conc_3d <- c(0, 8, 2, 0, 0, 8, 4, 2, 0, 8, 4, 0, 0)
+  doses_3d <- c(0, 24, 48)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_3d, time = time_3d, time.dose = doses_3d,
+      time.out = c(8, 42, 56), method = "linear", auc.type = "AUCall"
+    ),
+    structure(c(1, 1, 2), Method = rep("Interpolation", 3))
+  )
+
+  # IV bolus with washout before dose 2: AUCall at 6 h = 1, observed 0 before
+  # bolus at 12 h, and back-extrapolated C0 = 32 immediately after bolus at 12 h.
+  time_iv <- c(0, 1, 4, 8, 12, 12.5, 13)
+  conc_iv <- c(10, 5, 2, 0, 0, 16, 8)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_iv, time = time_iv, time.dose = c(0, 12),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 6, method = "linear", auc.type = "AUCall"
+    ),
+    structure(1, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_iv, time = time_iv, time.dose = c(0, 12),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 12, out.after = FALSE
+    ),
+    structure(0, Method = "Observed concentration")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_iv, time = time_iv, time.dose = c(0, 12),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 12, out.after = TRUE
+    ),
+    structure(32, Method = "Immediately after an IV bolus with a concentration next")
+  )
+
+  # Each conc.blq form on t = 8 (AUCall, linear)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall", conc.blq = "keep"
+    ),
+    structure(1, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall", conc.blq = "drop"
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall", conc.blq = 0.5
+    ),
+    structure(1.25, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall",
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall",
+      conc.blq = list(first = 0.1, middle = 0.2, last = 0.4)
+    ),
+    structure(1.2, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall",
+      conc.blq = list(before.tmax = "drop", after.tmax = "keep")
+    ),
+    structure(1, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall",
+      conc.blq = list(before.tmax = "keep", after.tmax = "drop")
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+})

@@ -1393,14 +1393,37 @@ test_that("a dose within the interval keeps the measured concentrations around i
   value <- function(param, s, e) {
     as.numeric(res$PPORRES[res$PPTESTCD %in% param & res$start %in% s & res$end %in% e])
   }
-  # Each interval, whether it covers one dosing interval or two, matches the
-  # AUC parameter that the AUCint is named for
-  for (i in seq_len(3)) {
-    s <- c(0, 12, 0)[i]
-    e <- c(12, 24, 24)[i]
+  # Each single-dose interval matches auclast and aucall.  Across [0, 24],
+  # aucint.* cleans BLQ per dose profile so the 10 h and 12 h zeros end dose 1
+  # and are kept (lin up/log down):
+  #   [0, 12]: 5 + 2/log(1.25) + 16/log(2) = 37.0459609193 (last), + 8 = 45.0459609193 (all)
+  #   [12, 24]: 6 + 3/log(4/3) + 16/log(1.8) = 43.6489600894 (last), + 10 = 53.6489600894 (all)
+  #   [0, 24]: aucint.last = 45.0459609193 + 43.6489600894 = 88.6949210087
+  #            aucint.all  = 45.0459609193 + 53.6489600894 = 98.6949210087
+  # whereas auclast(0, 24) drops the 10 h and 12 h zeros (130.6949210087).
+  for (i in seq_len(2)) {
+    s <- c(0, 12)[i]
+    e <- c(12, 24)[i]
     expect_equal(value("aucint.last", s, e), value("auclast", s, e), info = paste("end =", e))
     expect_equal(value("aucint.all", s, e), value("aucall", s, e), info = paste("end =", e))
   }
+  expected_0_12_all <- 5 + 2 / log(10 / 8) + 16 / log(8 / 4) + 8
+  expected_12_24_last <- 6 + 3 / log(12 / 9) + 16 / log(9 / 5)
+  expect_equal(
+    value("aucint.last", 0, 24),
+    expected_0_12_all + expected_12_24_last,
+    tolerance = 1e-10
+  )
+  expect_equal(
+    value("aucint.all", 0, 24),
+    expected_0_12_all + expected_12_24_last + 10,
+    tolerance = 1e-10
+  )
+  expect_equal(
+    value("auclast", 0, 24),
+    expected_0_12_all - 8 + 56 - 6 + expected_12_24_last,
+    tolerance = 1e-10
+  )
 })
 
 test_that("the trough before a dose is extrapolated from the profile before it (#508)", {
@@ -2741,4 +2764,244 @@ test_that("NULL route and duration.dose map to extravascular and duration 0 when
   expect_equal(as.numeric(aumc_iv_dur_null), 4.843400992, tolerance = 1e-6)
   expect_false(isTRUE(all.equal(as.numeric(aumc_route_null), as.numeric(aumc_iv))))
   expect_false(isTRUE(all.equal(as.numeric(aumc_iv_dur_null), as.numeric(aumc_iv_dur05))))
+})
+
+test_that("pk.calc.aucint cleans BLQ per dose profile rather than dropping inter-dose washout zeros", {
+  # Two doses at 0 and 24 with complete washout (zeros at 12 and 24) before dose 2
+  conc <- c(0, 8, 2, 0, 0, 8, 4, 2, 1)
+  time <- c(0, 1, 4, 12, 24, 25, 28, 36, 48)
+  doses <- c(0, 24)
+  lz <- log(2) / 8
+
+  # Direct call: (24, 0) is kept as the end of dose 1 and starts [24, 48],
+  # giving 4 + 18 + 24 + 18 = 64 with no half-life extrapolation.
+  res_direct <- pk.calc.aucint.inf.obs(
+    conc = conc,
+    time = time,
+    start = 24,
+    end = 48,
+    lambda.z = lz,
+    clast.obs = 1,
+    time.dose = doses,
+    method = "linear"
+  )
+  expect_equal(as.numeric(res_direct), 64)
+  expect_equal(
+    attr(res_direct, "method"),
+    c("AUC: linear", "Interpolation: dose-aware", "Extrapolation: none")
+  )
+  expect_equal(
+    as.numeric(res_direct),
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc[5:9],
+      time = time[5:9],
+      start = 24,
+      end = 48,
+      lambda.z = lz,
+      clast.obs = 1,
+      time.dose = 24,
+      method = "linear"
+    ))
+  )
+
+  # Through pk.nca(): aucint.inf.obs over [24, 48] is 64
+  o_data <- PKNCAdata(
+    PKNCAconc(data.frame(subject = 1, time = time, conc = conc), conc ~ time | subject),
+    PKNCAdose(data.frame(subject = 1, time = doses, dose = 100), dose ~ time | subject),
+    intervals = data.frame(start = 24, end = 48, aucint.inf.obs = TRUE),
+    options = list(auc.method = "linear")
+  )
+  res_nca <- as.data.frame(pk.nca(o_data))
+  expect_equal(res_nca$PPORRES[res_nca$PPTESTCD == "aucint.inf.obs"], 64)
+
+  # First dose intervals: (12, 0) is kept as last BLQ of dose 1
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 24,
+      time.dose = doses, method = "linear"
+    )),
+    19
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(
+      conc = conc, time = time, start = 0, end = 24,
+      time.dose = doses, method = "linear"
+    )),
+    27
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(
+      conc = conc, time = time, start = 4, end = 8,
+      time.dose = doses, method = "linear"
+    )),
+    6
+  )
+
+  # Three doses with washout after each (linear):
+  #   dose 1 [0, 24]: last = 19, all = 27
+  #   dose 2 [24, 48]: last = 46, all = 58
+  #   dose 3 [48, 72]: last = 22, all = 38
+  time_3d <- c(0, 1, 4, 12, 24, 25, 28, 36, 48, 49, 52, 60, 72)
+  conc_3d <- c(0, 8, 2, 0, 0, 8, 4, 2, 0, 8, 4, 0, 0)
+  doses_3d <- c(0, 24, 48)
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(
+      conc = conc_3d, time = time_3d, start = 0, end = 24,
+      time.dose = doses_3d, method = "linear"
+    )),
+    27
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(
+      conc = conc_3d, time = time_3d, start = 24, end = 48,
+      time.dose = doses_3d, method = "linear"
+    )),
+    58
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(
+      conc = conc_3d, time = time_3d, start = 48, end = 72,
+      time.dose = doses_3d, method = "linear"
+    )),
+    38
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.all(
+      conc = conc_3d, time = time_3d, start = 0, end = 72,
+      time.dose = doses_3d, method = "linear"
+    )),
+    123
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(
+      conc = conc_3d, time = time_3d, start = 0, end = 72,
+      time.dose = doses_3d, method = "linear"
+    )),
+    107
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc_3d, time = time_3d, start = 48, end = 72,
+      lambda.z = lz, clast.obs = 4, time.dose = doses_3d, method = "linear"
+    )),
+    22 + 4 / lz * (1 - exp(-lz * 20)),
+    tolerance = 1e-10
+  )
+
+  # Every conc.blq form on the two-dose profile over [24, 48] (linear)
+  extrap_24_half <- 2 * exp(-lz * 20) / 2
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc, time = time, start = 24, end = 48,
+      lambda.z = lz, clast.obs = 1, time.dose = doses,
+      method = "linear", conc.blq = "keep"
+    )),
+    64
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc, time = time, start = 24, end = 48,
+      lambda.z = lz, clast.obs = 1, time.dose = doses,
+      method = "linear", conc.blq = "drop"
+    )),
+    64 + extrap_24_half,
+    tolerance = 1e-10
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc, time = time, start = 24, end = 48,
+      lambda.z = lz, clast.obs = 1, time.dose = doses,
+      method = "linear", conc.blq = 0.5
+    )),
+    64.25
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc, time = time, start = 24, end = 48,
+      lambda.z = lz, clast.obs = 1, time.dose = doses,
+      method = "linear",
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
+    )),
+    64 + extrap_24_half,
+    tolerance = 1e-10
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc, time = time, start = 24, end = 48,
+      lambda.z = lz, clast.obs = 1, time.dose = doses,
+      method = "linear",
+      conc.blq = list(first = "drop", middle = "keep", last = "keep")
+    )),
+    64
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc, time = time, start = 24, end = 48,
+      lambda.z = lz, clast.obs = 1, time.dose = doses,
+      method = "linear",
+      conc.blq = list(first = 0.1, middle = 0.2, last = 0.3)
+    )),
+    64.15
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc, time = time, start = 24, end = 48,
+      lambda.z = lz, clast.obs = 1, time.dose = doses,
+      method = "linear",
+      conc.blq = list(before.tmax = "drop", after.tmax = "keep")
+    )),
+    64
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc, time = time, start = 24, end = 48,
+      lambda.z = lz, clast.obs = 1, time.dose = doses,
+      method = "linear",
+      conc.blq = list(before.tmax = "keep", after.tmax = "drop")
+    )),
+    64 + extrap_24_half,
+    tolerance = 1e-10
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.inf.obs(
+      conc = conc, time = time, start = 24, end = 48,
+      lambda.z = lz, clast.obs = 1, time.dose = doses,
+      method = "linear",
+      conc.blq = list(before.tmax = 0.1, after.tmax = 0.2)
+    )),
+    64.1
+  )
+
+  # A true middle BLQ within dose 2 is still dropped under default rules while
+  # the predose zero at 24 is kept.
+  conc_mid2 <- c(0, 8, 2, 0, 0, 8, 4, 0, 2, 1)
+  time_mid2 <- c(0, 1, 4, 12, 24, 25, 28, 32, 36, 48)
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(
+      conc = conc_mid2, time = time_mid2, start = 24, end = 48,
+      time.dose = doses, method = "linear"
+    )),
+    64
+  )
+
+  # Without time.dose or with a single dose at or before the first sample,
+  # results match non-dose-aware cleaning.
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 48, method = "linear"
+    )),
+    as.numeric(pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 48,
+      time.dose = 0, method = "linear"
+    ))
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 48, method = "linear"
+    )),
+    as.numeric(pk.calc.aucint.last(
+      conc = conc, time = time, start = 0, end = 48,
+      time.dose = -1, method = "linear"
+    ))
+  )
 })

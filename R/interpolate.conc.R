@@ -368,15 +368,6 @@ interp.extrap.conc.dose <- function(conc, time,
   # Check inputs
   if (check) {
     assert_conc_time(conc = conc, time = time)
-    data_conc <-
-      clean.conc.blq(
-        conc = conc, time = time,
-        conc.blq = conc.blq, conc.na = conc.na,
-        options = options,
-        check=FALSE
-      )
-  } else {
-    data_conc <- data.frame(conc, time)
   }
   # Check other inputs
   if (!is.character(route.dose)) {
@@ -402,6 +393,21 @@ interp.extrap.conc.dose <- function(conc, time,
       "duration.dose must either be a scalar or the same length as time.dose",
       class = "pknca_error_duration_dose_length"
     )
+  }
+  if (check) {
+    data_conc <-
+      clean_conc_blq_by_profile(
+        conc = conc,
+        time = time,
+        time.dose = time.dose,
+        route = route.dose,
+        duration.dose = duration.dose,
+        conc.blq = conc.blq,
+        conc.na = conc.na,
+        options = options
+      )
+  } else {
+    data_conc <- data.frame(conc, time)
   }
 
   if (nrow(data_conc) == 0 || all(is.na(data_conc$conc))) {

@@ -152,9 +152,35 @@ pk.calc.auxcint <- function(conc, time,
     # taken to be measured before it, matching interp.extrap.conc.dose().
     dose_after <- time.dose[time.dose >= interval[2]]
     window_end <- if (length(dose_after) > 0) min(dose_after) else Inf
-    mask_conc <- time <= window_end
-    conc <- conc[mask_conc]
-    time <- time[mask_conc]
+    if (!any(time <= window_end)) {
+      return(structure(
+        NA_real_,
+        exclude = "no concentration data before the dose after the interval"
+      ))
+    }
+  } else if (length(conc) == 0) {
+    return(structure(
+      NA_real_,
+      exclude = "no concentration data before the dose after the interval"
+    ))
+  }
+  if (check) {
+    data <-
+      clean_conc_blq_by_profile(
+        conc = conc,
+        time = time,
+        time.dose = time.dose,
+        route = route,
+        duration.dose = duration.dose,
+        conc.blq = conc.blq,
+        conc.na = conc.na,
+        options = options
+      )
+  } else {
+    data <- data.frame(conc, time)
+  }
+  if (dose_aware) {
+    data <- data[data$time <= window_end, , drop = FALSE]
     mask_dose <- time.dose <= window_end
     if (length(route) == length(time.dose)) {
       route <- route[mask_dose]
@@ -163,19 +189,6 @@ pk.calc.auxcint <- function(conc, time,
       duration.dose <- duration.dose[mask_dose]
     }
     time.dose <- time.dose[mask_dose]
-  }
-  if (length(conc) == 0) {
-    return(structure(NA_real_, exclude = "no concentration data before the dose after the interval"))
-  }
-  if (check) {
-    data <-
-      clean.conc.blq(
-        conc = conc, time = time,
-        conc.blq = conc.blq, conc.na = conc.na, options = options,
-        check = FALSE
-      )
-  } else {
-    data <- data.frame(conc, time)
   }
   if (nrow(data) == 0 || all(is.na(data$conc))) {
     return(structure(NA_real_, exclude = "No data for AUC calculation"))

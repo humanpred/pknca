@@ -298,11 +298,16 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   # the end of the interval, cleaned of BLQ and missing values the same way
   dose_after_end <- time.dose[!is.na(time.dose) & time.dose >= end]
   window_end <- min(c(dose_after_end, Inf))
-  mask_window <- time <= window_end
   data <-
-    clean.conc.blq(
-      conc = conc[mask_window], time = time[mask_window], options = options, check = FALSE
+    clean_conc_blq_by_profile(
+      conc = conc,
+      time = time,
+      time.dose = time.dose,
+      route = route,
+      duration.dose = duration.dose,
+      options = options
     )
+  data <- data[data$time <= window_end, , drop = FALSE]
   # The profile after the dose at the start of the interval:  within the
   # interval and before the next dose
   next_dose <- min(c(time.dose[!is.na(time.dose) & time.dose > start], Inf))

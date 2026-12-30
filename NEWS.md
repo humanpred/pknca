@@ -8,6 +8,22 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `pk.calc.auxcint()` (`pk.calc.aucint*()` and `pk.calc.aumcint*()`),
+  `pk.calc.auxciv.int()` (`pk.calc.auciv.int()` and `pk.calc.aumciv.int()`),
+  and `interp.extrap.conc.dose()` now apply `conc.blq` per dose profile when
+  dose times are given, rather than once across all doses.  Previously, a
+  measured zero between two positive doses was treated as a "middle" BLQ and
+  dropped under the default rules, causing an interval starting at the later
+  dose to extrapolate across the washout from the earlier dose instead of
+  starting from the measured zero, and causing `AUCall` interpolation before a
+  later dose to return `0` instead of interpolating down to the washout zero.
+  A sample at a dose time is treated as predose and counts for both adjacent
+  doses (ending the earlier dose's profile and starting the next), except after
+  an IV bolus when a sample at the dose time is strictly above the next cleaned
+  sample, in which case it counts only for the new dose.  Results without
+  `time.dose`, or with a single dose at or before the earliest sample, are
+  unchanged.
+
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of
   that subject's `time.dosing` when `subject.dosing` is given, or the earliest
