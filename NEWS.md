@@ -1912,18 +1912,22 @@ analysis that relied on the generated intervals:
 * The units of a secondary parameter are composed from the units of the values
   it was actually calculated from.  A renal clearance dividing a urine amount in
   `mg` by a plasma AUC in `hr*ng/mL` is reported in `mg/(hr*ng/mL)`, not in the
-  urine group's own `mg/(hr*mg/L)`.  The composition happens in the units table,
-  which gains `<group column>_ref` columns and one row per pair of groups, and
-  results gain the same columns naming the group each secondary value took its
-  reference from.  No value is ever converted or made `NA` for unit reasons:
-  where the two sides of a quotient are convertible (a `ratio.*` of two analytes
-  reported in `ng/mL` and `mg/L`) the raw quotient is standardized to a
-  `PPSTRESU` of `"unitless"` (or `"fraction"` for bioavailability `f.*`) through
-  `PPSTRES`, and where they are not (a
-  bioavailability between an `mg` dose and a `mg/kg` dose) the composite units
-  stand and say so.  A per-group analysis with such a quotient therefore gains
-  `PPSTRES` and `PPSTRESU` result columns, which equal `PPORRES` and `PPORRESU`
-  for every other parameter (#76).
+  urine group's own `mg/(hr*mg/L)`.  `pknca_units_table()` on a `PKNCAdata`
+  object keeps one row per group stratum and parameter (without
+  `<group column>_ref` columns, matching the layout of a per-group table given
+  to `PKNCAdata()`), and `pk.nca()` and `pknca_unit_conversion()` compose the
+  secondary parameter units on demand for the linked group pairs present in the
+  results; results gain `<group column>_ref` columns naming the group each
+  secondary value took its reference from, and a hand-supplied units table that
+  already provides `<group column>_ref` columns is joined as given.  No value is
+  ever converted or made `NA` for unit reasons:  where the two sides of a
+  quotient are convertible (a `ratio.*` of two analytes reported in `ng/mL` and
+  `mg/L`) the raw quotient is standardized to a `PPSTRESU` of `"unitless"` (or
+  `"fraction"` for bioavailability `f.*`) through `PPSTRES`, and where they are
+  not (a bioavailability between an `mg` dose and a `mg/kg` dose) the composite
+  units stand and say so.  A per-group analysis with such a quotient therefore
+  gains `PPSTRES` and `PPSTRESU` result columns, which equal `PPORRES` and
+  `PPORRESU` for every other parameter (#76).
 
 * `add.interval.col()` gains a `secondary` element in `selection`, marking a
   parameter that needs inputs from more than one profile.  Bioavailability

@@ -769,20 +769,15 @@ test_that("pknca_units_table for PKNCAdata", {
   o_data <- PKNCAdata(o_conc, o_dose)
   units_table <- expect_no_error(pknca_units_table(o_data))
 
-  # A primary parameter is described by one row per stratum, naming no
-  # reference group.  The standardization columns come from the secondary
-  # parameters whose composed units reduce to a fraction.
+  # A primary parameter is described by one row per stratum without `_ref`
+  # columns; secondary pairs are composed on demand when results are assigned
   expect_equal(
     units_table[units_table$PPTESTCD == "cmax",],
     data.frame(
       specimen = c("blood", "urine", "blood", "urine"),
       analyte = rep(c("A", "B"), each = 2),
       PPORRESU = c("ng/mL", "pg/mL", "ug/mL", "pg/mL"),
-      PPTESTCD = "cmax",
-      specimen_ref = NA_character_,
-      analyte_ref = NA_character_,
-      PPSTRESU = c("ng/mL", "pg/mL", "ug/mL", "pg/mL"),
-      conversion_factor = 1
+      PPTESTCD = "cmax"
     ), ignore_attr = TRUE
   )
 
@@ -798,8 +793,7 @@ test_that("pknca_units_table for PKNCAdata", {
       data.frame(
         treatment = c("drug1", "drug2"),
         PPORRESU = c("mg", "ug"),
-        PPTESTCD = "totdose",
-        treatment_ref = NA_character_
+        PPTESTCD = "totdose"
       ), ignore_attr = TRUE
     )
 
@@ -990,11 +984,12 @@ test_that("select_minimal_grouping_cols distinguishes colliding underscore tuple
   )
   u_tbl <- pknca_units_table(o_data)
   expect_true("group" %in% names(u_tbl))
-  u_cmax <- u_tbl[u_tbl$PPTESTCD == "cmax" & is.na(u_tbl$group_ref), ]
+  expect_false("group_ref" %in% names(u_tbl))
+  u_cmax <- u_tbl[u_tbl$PPTESTCD == "cmax", ]
   expect_equal(nrow(u_cmax), 2L)
   expect_equal(u_cmax$PPORRESU[u_cmax$group == "G1"], "a")
   expect_equal(u_cmax$PPORRESU[u_cmax$group == "G2"], "a_b")
-  u_ae <- u_tbl[u_tbl$PPTESTCD == "ae" & is.na(u_tbl$group_ref), ]
+  u_ae <- u_tbl[u_tbl$PPTESTCD == "ae", ]
   expect_equal(u_ae$PPORRESU[u_ae$group == "G1"], "b_c")
   expect_equal(u_ae$PPORRESU[u_ae$group == "G2"], "c")
 
@@ -1047,11 +1042,11 @@ test_that("pknca_units_table for PKNCAdata joins ordered factor groups whose lev
     )
   units_table <- o_data$units
   expect_equal(
-    units_table$PPORRESU[units_table$PPTESTCD == "cmax.dn" & is.na(units_table$subject_ref)],
+    units_table$PPORRESU[units_table$PPTESTCD == "cmax.dn"],
     c("(ng/mL)/mg", "(ng/mL)/ug")
   )
   expect_equal(
-    units_table$subject[units_table$PPTESTCD == "cmax.dn" & is.na(units_table$subject_ref)],
+    units_table$subject[units_table$PPTESTCD == "cmax.dn"],
     c("a", "b")
   )
 })
@@ -1162,7 +1157,7 @@ test_that("Preferred units with unit columns convert the groups that need it and
       PKNCAdose(d_dose, dose~time|treatment, doseu = "du", doseu_pref = "mg"),
       intervals = data.frame(start = 0, end = 24, cmax.dn = TRUE)
     )
-  units_cmax_dn <- o_data_dose$units[o_data_dose$units$PPTESTCD == "cmax.dn" & is.na(o_data_dose$units$treatment_ref), ]
+  units_cmax_dn <- o_data_dose$units[o_data_dose$units$PPTESTCD == "cmax.dn", ]
   expect_equal(units_cmax_dn$PPORRESU, c("(mg/L)/mg", "(mg/L)/ug"))
   expect_equal(units_cmax_dn$PPSTRESU, c("(mg/L)/mg", "(mg/L)/mg"))
   expect_equal(units_cmax_dn$conversion_factor, c(1, 1000))
@@ -2169,7 +2164,11 @@ test_that("preferred volume units are ignored, with a warning, without automatic
   expect_equal(sort(unique(o_data$units$PPORRESU[o_data$units$PPTESTCD == "cmax"])), c("ng/mL", "ug/L"))
   mask_vol_cl <- o_data$units$PPTESTCD %in% c("vz.inf.obs", "cl.inf.obs")
   expect_equal(sum(mask_vol_cl), 4)
-  expect_equal(o_data$units$PPSTRESU[mask_vol_cl], o_data$units$PPORRESU[mask_vol_cl])
+  expect_false("PPSTRESU" %in% names(o_data$units))
+  expect_equal(
+    o_data$units$PPORRESU[mask_vol_cl],
+    c("mg/(ng/mL)", "mg/(hr*ng/mL)", "mg/(ug/L)", "mg/(hr*ug/L)")
+  )
 })
 
 test_that("preferred volume units must be a volume", {
@@ -2631,8 +2630,9 @@ test_that("pknca_units_table.PKNCAdata() avoids collisions with internal unit co
     PKNCAdose(d_dose_grp, dose ~ time | timeu, doseu = "du")
   )
   u_grp <- pknca_units_table(o_grp, auto_convert = FALSE)
-  cmax_rows <- u_grp[u_grp$PPTESTCD == "cmax" & is.na(u_grp$timeu_ref), ]
-  totdose_rows <- u_grp[u_grp$PPTESTCD == "totdose" & is.na(u_grp$timeu_ref), ]
+  expect_false("timeu_ref" %in% names(u_grp))
+  cmax_rows <- u_grp[u_grp$PPTESTCD == "cmax", ]
+  totdose_rows <- u_grp[u_grp$PPTESTCD == "totdose", ]
   expect_identical(cmax_rows$timeu, c("G1", "G2"))
   expect_identical(cmax_rows$PPORRESU, c("ng/mL", "ug/mL"))
   expect_identical(totdose_rows$timeu, c("G1", "G2"))
@@ -2674,7 +2674,8 @@ test_that("pknca_units_table.PKNCAdata() preserves grouped subject strata with s
     PKNCAdose(d_dose, dose ~ time | subject, doseu = "UNIT")
   )
   u <- pknca_units_table(o, auto_convert = FALSE)
-  u_primary <- u[is.na(u$subject_ref), ]
+  expect_false("subject_ref" %in% names(u))
+  u_primary <- u
 
   expect_identical(
     u_primary$subject[u_primary$PPTESTCD == "cmax"],
@@ -5207,11 +5208,20 @@ test_that("secondary parameters without a known unit composition keep single-sid
     PKNCAconc(d_conc, conc ~ time | subject + analyte, concu = "cu", timeu = "hr"),
     intervals = data.frame(start = 0, end = 1, auclast = TRUE)
   )
+  expect_false("analyte_ref" %in% names(o_data$units))
   u_rows <- o_data$units[o_data$units$PPTESTCD == "pknca_test_custom_sec_u", ]
   expect_equal(nrow(u_rows), 2L)
   expect_setequal(u_rows$analyte, c("parent", "met"))
-  expect_true(all(is.na(u_rows$analyte_ref)))
   expect_equal(u_rows$PPORRESU, c("unitless", "unitless"))
+  mock_res <- data.frame(
+    analyte = "met", analyte_ref = "parent",
+    PPTESTCD = "pknca_test_custom_sec_u", PPORRES = 1,
+    stringsAsFactors = FALSE
+  )
+  u_joined <- PKNCA:::pknca_units_table_join_pairs(o_data$units, mock_res)
+  u_joined_rows <- u_joined[u_joined$PPTESTCD == "pknca_test_custom_sec_u", ]
+  expect_equal(nrow(u_joined_rows), 2L)
+  expect_true(all(is.na(u_joined_rows$analyte_ref)))
 })
 
 test_that("pknca_units_table_mr() leaves metabolite ratios unchanged without a unique base row", {
@@ -5593,7 +5603,8 @@ test_that("unit conversion with _ref group column handles primary-only and unmat
     o_conc,
     intervals = data.frame(start = 0, end = 2, auclast = TRUE)
   )
-  expect_true(all(c("arm_ref", "arm_ref_ref") %in% names(o_data$units)))
+  expect_true("arm_ref" %in% names(o_data$units))
+  expect_false("arm_ref_ref" %in% names(o_data$units))
   expect_no_warning(res <- pk.nca(o_data))
   df_res <- as.data.frame(res)
   expect_equal(df_res$arm_ref, c("A", "B"))
@@ -6323,5 +6334,194 @@ test_that("factor unit columns are read as labels across auto intervals, difftim
     ),
     regexp = "mg, ug",
     class = "pknca_error_units_nonuniform_groups"
+  )
+})
+
+test_that("pknca_units_table.PKNCAdata() scales linearly in group strata and deduplicates unit tuples", {
+  n_params <- nrow(
+    pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr")
+  )
+  unit_pool <- as.vector(
+    outer(c("ng", "ug", "mg", "pg"), c("mL", "L", "dL", "uL"), paste, sep = "/")
+  )
+  for (k in c(1L, 4L, 8L)) {
+    analytes <- paste0("A", seq_len(k))
+    d_conc <- expand.grid(
+      time = c(0, 1, 2, 4),
+      subject = 1:2,
+      analyte = analytes,
+      stringsAsFactors = FALSE
+    )
+    d_conc$conc <- 1
+    d_conc$cu <- unit_pool[match(d_conc$analyte, analytes)]
+    o_conc <- PKNCAconc(
+      d_conc, conc ~ time | analyte + subject,
+      concu = "cu", timeu = "hr", amountu = "mg"
+    )
+    o_dose <- PKNCAdose(
+      data.frame(subject = 1:2, time = 0, dose = 1),
+      dose ~ time | subject,
+      doseu = "mg"
+    )
+    o_data <- PKNCAdata(o_conc, o_dose)
+    expect_equal(nrow(o_data$units), k * n_params)
+    expect_false(any(grepl("_ref$", names(o_data$units))))
+    if (k == 1L) {
+      expect_false("analyte" %in% names(o_data$units))
+    } else {
+      expect_true("analyte" %in% names(o_data$units))
+      expect_equal(
+        o_data$units$PPORRESU[o_data$units$PPTESTCD == "cmax"],
+        unit_pool[seq_len(k)]
+      )
+    }
+  }
+
+  # Many subjects sharing two distinct unit tuples keep one block per subject
+  # and match the per-stratum units exactly
+  n_subj <- 16L
+  d_sub <- expand.grid(
+    time = c(0, 1, 2, 4),
+    subject = seq_len(n_subj),
+    stringsAsFactors = FALSE
+  )
+  d_sub$conc <- 1
+  d_sub$cu <- ifelse(d_sub$subject <= n_subj / 2L, "ng/mL", "ug/L")
+  o_sub <- PKNCAconc(d_sub, conc ~ time | subject, concu = "cu", timeu = "hr")
+  o_dose_sub <- PKNCAdose(
+    data.frame(subject = seq_len(n_subj), time = 0, dose = 1),
+    dose ~ time | subject,
+    doseu = "mg"
+  )
+  o_data_sub <- PKNCAdata(o_sub, o_dose_sub)
+  expect_equal(nrow(o_data_sub$units), n_subj * n_params)
+  expect_false("subject_ref" %in% names(o_data_sub$units))
+  u_cmax_sub <- o_data_sub$units[o_data_sub$units$PPTESTCD == "cmax", ]
+  expect_equal(u_cmax_sub$subject, as.character(seq_len(n_subj)))
+  expect_equal(
+    u_cmax_sub$PPORRESU,
+    ifelse(seq_len(n_subj) <= n_subj / 2L, "ng/mL", "ug/L")
+  )
+})
+
+test_that("auto-built, manual per-group, and legacy _ref units tables give identical secondary results", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 5L),
+    PCSPEC = rep(c("plasma", "urine"), times = c(3L, 2L)),
+    time = c(0, 12, 24, 0, 12),
+    conc = c(10, 6, 2, 2, 1),
+    vol = c(NA, NA, NA, 100, 150)
+  )
+  d_conc$cu <- ifelse(d_conc$PCSPEC == "plasma", "ng/mL", "mg/L")
+  iv <- data.frame(
+    PCSPEC = c("plasma", "urine"),
+    start = 0,
+    end = 24,
+    interval_id = c("plasma024", NA),
+    auclast = c(TRUE, FALSE),
+    cmax = TRUE,
+    ae = c(FALSE, TRUE),
+    clr.last = c(FALSE, TRUE),
+    clr.last_ref = c(NA, "plasma024"),
+    ratio.cmax = c(FALSE, TRUE),
+    ratio.cmax_ref = c(NA, "plasma024")
+  )
+
+  for (ac in c(TRUE, FALSE)) {
+    for (time_pref in list(NULL, "day")) {
+      o_conc <- PKNCAconc(
+        d_conc, conc ~ time | PCSPEC + subject, volume = "vol",
+        concu = "cu", timeu = "hr", amountu = "mg", timeu_pref = time_pref
+      )
+      o_auto <- PKNCAdata(
+        o_conc, intervals = iv,
+        options = list(auc.method = "linear", auto_convert_units = ac)
+      )
+      r_auto <- as.data.frame(pk.nca(o_auto))
+
+      # Manual per-group table without _ref columns
+      u_plasma <- pknca_units_table(
+        concu = "ng/mL", timeu = "hr", amountu = "mg",
+        timeu_pref = time_pref, auto_convert = ac
+      )
+      u_urine <- pknca_units_table(
+        concu = "mg/L", timeu = "hr", amountu = "mg",
+        timeu_pref = time_pref, auto_convert = ac
+      )
+      u_manual <- rbind(
+        cbind(PCSPEC = "plasma", u_plasma),
+        cbind(PCSPEC = "urine", u_urine)
+      )
+      o_manual <- PKNCAdata(
+        o_conc, intervals = iv, units = u_manual,
+        options = list(auc.method = "linear", auto_convert_units = ac)
+      )
+      r_manual <- as.data.frame(pk.nca(o_manual))
+      expect_equal(r_manual, r_auto)
+
+      # Legacy table with eager _ref columns
+      u_legacy <- PKNCA:::pknca_units_table_secondary(
+        units = u_manual,
+        unit_tables = list(u_plasma, u_urine),
+        group_values = data.frame(PCSPEC = c("plasma", "urine")),
+        own_conversions = ac
+      )
+      o_legacy <- PKNCAdata(
+        o_conc, intervals = iv, units = u_legacy,
+        options = list(auc.method = "linear", auto_convert_units = ac)
+      )
+      r_legacy <- as.data.frame(pk.nca(o_legacy))
+      expect_equal(r_legacy, r_auto)
+    }
+  }
+})
+
+test_that("unit-parsing and registry helpers handle degenerate inputs", {
+  expect_identical(PKNCA:::pknca_units_amount_basis_vec(character(0)), character(0))
+  expect_identical(
+    PKNCA:::pknca_units_amount_basis_vec(NA_character_),
+    NA_character_
+  )
+  expect_identical(
+    PKNCA:::pknca_units_amount_basis_vec(c("ng/mL", "nmol/L", "ng/mL", NA, "IU/mL")),
+    c("g", "mol", "g", NA_character_, NA_character_)
+  )
+  expect_identical(PKNCA:::pknca_units_amount_ratio("ng/mL", "ng/mL"), "g/g")
+  expect_identical(PKNCA:::pknca_units_amount_ratio("IU/mL", "IU/mL"), NA_character_)
+  expect_false(PKNCA:::pknca_units_amount_mixed("ng/mL", "ng/mL"))
+  expect_true(PKNCA:::pknca_units_amount_mixed("ng/mL", "nmol/L"))
+
+  by_type <- PKNCA:::pknca_units_params_by_type()
+  expect_identical(
+    pknca_find_units_param("conc", params_by_type = by_type),
+    pknca_find_units_param("conc")
+  )
+  expect_error(
+    pknca_find_units_param("not_a_type", params_by_type = by_type),
+    class = "pknca_error_units_no_params_for_type"
+  )
+
+  expect_identical(PKNCA:::is_metabolite_ratio(character(0)), logical(0))
+  expect_identical(
+    PKNCA:::is_metabolite_ratio(c("mr.cmax", "cmax", "mr.not_registered", NA_character_)),
+    c(TRUE, FALSE, FALSE, FALSE)
+  )
+
+  # pknca_units_table_join_pairs() leaves units untouched when all _ref values are NA
+  u_two <- rbind(
+    cbind(analyte = "parent", pknca_units_table(concu = "ng/mL", timeu = "hr", auto_convert = FALSE)),
+    cbind(analyte = "M1", pknca_units_table(concu = "ug/mL", timeu = "hr", auto_convert = FALSE))
+  )
+  res_all_na_ref <- data.frame(
+    analyte = c("parent", "M1"),
+    analyte_ref = c(NA_character_, NA_character_),
+    PPTESTCD = c("cmax", "cmax"),
+    PPORRES = c(10, 5),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(
+    PKNCA:::pknca_units_table_join_pairs(u_two, res_all_na_ref),
+    u_two
   )
 })
