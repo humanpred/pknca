@@ -1815,9 +1815,9 @@ analysis that relied on the generated intervals:
   gets back, and exclusions on the reference values carry through to the
   secondary result with a reason naming the reference parameter and interval,
   both during `pk.nca()` and when applied afterward with `exclude()` (#76).
-  An interval split across rows by imputation or kept interval columns is
-  treated as one logical interval for a link:  own-side inputs, result rows,
-  and propagated exclusions stay on the requesting row's kept columns, and
+  An interval split across rows by imputation is treated as one logical
+  interval for a link:  own-side inputs, result rows, and propagated
+  exclusions stay on the requesting row's kept interval columns, and
   reference source parameters resolve to the single split row that requests
   them (while genuinely ambiguous references still stop with
   `pknca_error_secondary_ambiguous_reference`).
