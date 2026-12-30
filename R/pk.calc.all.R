@@ -110,9 +110,6 @@ pk_nca_run <- function(data, verbose=FALSE) {
       cav_warnings
     )
   }
-  if (nrow(results) == 0L) {
-    results <- pk_nca_empty_result(data)
-  }
   PKNCAresults(
     result = results,
     data = data,
@@ -121,19 +118,13 @@ pk_nca_run <- function(data, verbose=FALSE) {
   )
 }
 
-# Build a zero-row results tibble with the columns and types that pk_nca_run()
-# produces when at least one interval has results (before setExcludeColumn()
-# and pknca_unit_conversion()).
-pk_nca_empty_result <- function(data) {
+# Build a zero-row data.frame of group columns with the same column order and
+# coerced types that full_join_PKNCAdata() produces across conc, dose, and
+# intervals.
+pk_nca_empty_groups <- function(data) {
   conc <- as_PKNCAconc(data)
   conc_df <- pknca_conc_table(conc)
-  cols <- list()
-  if (is_frac_unbound_pk(data)) {
-    cols$frac_unbound <- character(0)
-  }
-  for (col in pknca_conc_group_cols(conc)) {
-    cols[[col]] <- conc_df[[col]][0L]
-  }
+  groups <- conc_df[0L, pknca_conc_group_cols(conc), drop = FALSE]
   dose <- as_PKNCAdose(data)
   if (inherits(dose, "PKNCAdose")) {
     dose_df <- as.data.frame(dose)
@@ -144,9 +135,44 @@ pk_nca_empty_result <- function(data) {
         conc_original_subject_col(conc)
       )
     }
-    for (col in setdiff(dose_group_cols, names(cols))) {
-      cols[[col]] <- dose_df[[col]][0L]
+    dose_groups <- dose_df[0L, dose_group_cols, drop = FALSE]
+    shared <- intersect(names(groups), names(dose_groups))
+    if (length(shared) > 0L) {
+      groups <- join_unify_factor_keys(
+        groups,
+        dose_groups,
+        by = shared,
+        join_fun = dplyr::full_join
+      )
+    } else if (ncol(dose_groups) > 0L) {
+      groups <- dplyr::bind_cols(groups, dose_groups)
     }
+  }
+  if (is.data.frame(data$intervals)) {
+    shared_int <- intersect(names(groups), names(data$intervals))
+    if (length(shared_int) > 0L) {
+      groups <- join_unify_factor_keys(
+        groups,
+        data$intervals[0L, shared_int, drop = FALSE],
+        by = shared_int,
+        join_fun = dplyr::full_join
+      )
+    }
+  }
+  groups
+}
+
+# Build a zero-row results tibble with the columns and types that pk_nca_run()
+# produces when at least one interval has results (before setExcludeColumn()
+# and pknca_unit_conversion()).
+pk_nca_empty_result <- function(data) {
+  groups <- pk_nca_empty_groups(data)
+  cols <- list()
+  if (is_frac_unbound_pk(data)) {
+    cols$frac_unbound <- character(0)
+  }
+  for (col in names(groups)) {
+    cols[[col]] <- groups[[col]]
   }
   cols$start <- numeric(0)
   cols$end <- numeric(0)

@@ -359,16 +359,9 @@ pknca_cdisc_translate <- function(ret, x, grpid_cols = NULL, grpid_numeric = NUL
   # Unbound results are marked as a category (PPCAT); total results and output
   # without frac_unbound get no PPCAT column
   if ("frac_unbound" %in% names(ret)) {
-    ret$PPCAT <-
-      if (nrow(ret) == 0L) {
-        character(0)
-      } else {
-        ifelse(
-          ret$frac_unbound %in% "unbound concentration",
-          "UNBOUND CONCENTRATION",
-          "TOTAL CONCENTRATION"
-        )
-      }
+    ret$PPCAT <- c("TOTAL CONCENTRATION", "UNBOUND CONCENTRATION")[
+      1L + (ret$frac_unbound %in% "unbound concentration")
+    ]
   }
   ret
 }

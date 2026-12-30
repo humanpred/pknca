@@ -2291,6 +2291,16 @@ test_that("as.data.frame() handles zero-row PKNCAresults across formats for dens
   r_direct <- PKNCAresults(data.frame(), data = o_dense_u)
   expect_identical(nrow(r_direct$result), 0L)
   expect_identical(names(r_direct$result), names(r_dense_u$result))
+  expect_identical(r_direct$result, r_dense_u$result)
+
+  # Direct PKNCAresults() with an already-typed 0-row result keeps its schema
+  r_typed <- PKNCAresults(
+    r_dense_no_u$result,
+    data = o_dense_u,
+    exclude = "exclude"
+  )
+  expect_identical(nrow(r_typed$result), 0L)
+  expect_identical(r_typed$result, r_dense_u$result)
 
   # frac_unbound zero-row CDISC output has character(0) PPCAT
   d_fu <- d_conc
@@ -2302,4 +2312,22 @@ test_that("as.data.frame() handles zero-row PKNCAresults across formats for dens
   c_fu <- as.data.frame(r_fu, out_format = "cdisc")
   expect_identical(nrow(c_fu), 0L)
   expect_identical(c_fu$PPCAT, character(0))
+
+  # frac_unbound non-empty CDISC output maps total and unbound to PPCAT
+  d_fu_ne <- data.frame(
+    trt = "A", ID = c(1, 1, 1), time = c(0, 1, 2), conc = c(0, 5, 2), fu = 0.5
+  )
+  r_fu_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_fu_ne, conc ~ time | trt + ID, frac_unbound = "fu"),
+    intervals = d_int
+  ))
+  c_fu_ne <- as.data.frame(r_fu_ne, out_format = "cdisc")
+  expect_identical(
+    unique(c_fu_ne$PPCAT[c_fu_ne$frac_unbound == "total concentration"]),
+    "TOTAL CONCENTRATION"
+  )
+  expect_identical(
+    unique(c_fu_ne$PPCAT[c_fu_ne$frac_unbound == "unbound concentration"]),
+    "UNBOUND CONCENTRATION"
+  )
 })

@@ -179,7 +179,12 @@ summary.PKNCAresults <- function(object, ...,
 
   # Prepare for unit management
   unit_col <- get_summary_PKNCAresults_result_unit_col(object = object)
-  unit_list <- get_summary_PKNCAresults_result_unit_list(data = raw_results, unit_col = unit_col)
+  unit_list <- get_summary_PKNCAresults_result_unit_list(
+    data = raw_results,
+    unit_col = unit_col,
+    units = object$data$units,
+    params = names(result_data_cols_list)
+  )
   if (is.null(pretty_names)) {
     pretty_names <- !is.null(unit_list)
   }
@@ -283,19 +288,40 @@ get_summary_PKNCAresults_result_unit_col <- function(object) {
   ret
 }
 
-# Get the list of units for each parameter to use for summarization
-get_summary_PKNCAresults_result_unit_list <- function(data, unit_col) {
+# Get the list of units for each parameter to use for summarization.  When
+# `data` has no rows, fall back to the units table for the requested parameters
+# so each parameter with a single unit keeps its unit in the column header.
+get_summary_PKNCAresults_result_unit_list <- function(
+  data,
+  unit_col,
+  units = NULL,
+  params = NULL
+) {
   unit_list <- NULL
   if (!is.null(unit_col)) {
-    all_params <- unique(data$PPTESTCD)
+    use_units_table <-
+      nrow(data) == 0L &&
+      is.data.frame(units) &&
+      all(c("PPTESTCD", unit_col) %in% names(units))
+    source_data <- if (use_units_table) units else data
+    all_params <- unique(as.character(source_data$PPTESTCD))
+    if (use_units_table) {
+      all_params <-
+        if (is.null(params)) {
+          setdiff(all_params, c("start", "end", NA_character_))
+        } else {
+          intersect(all_params, params)
+        }
+    }
     unit_list <-
       stats::setNames(
         as.list(rep(NA_character_, length(all_params))),
         nm = all_params
       )
+    source_units <- as.character(source_data[[unit_col]])
     for (nm in names(unit_list)) {
       # Get all of the units for a given parameter that will be summarized
-      unit_list[[nm]] <- unique(data[[unit_col]][data$PPTESTCD %in% nm])
+      unit_list[[nm]] <- unique(source_units[source_data$PPTESTCD %in% nm])
     }
   }
   unit_list

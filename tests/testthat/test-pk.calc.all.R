@@ -6421,3 +6421,141 @@ test_that("get_halflife_points() and get_halflife_fit() match with and without u
     c("ID", "start", "end", "intercept", "slope", "time_first", "time_last")
   )
 })
+
+test_that("empty results match non-empty group column types across conc, dose, and intervals", {
+  d_int <- data.frame(start = 0, end = 5, cmax = TRUE)
+
+  # Factor in conc, character in dose -> character in both non-empty and empty
+  d_conc_ne <- data.frame(
+    trt = factor("A", levels = c("A", "B")),
+    ID = c(1L, 1L, 1L),
+    time = c(0, 1, 2),
+    conc = c(0, 5, 2)
+  )
+  d_conc_em <- data.frame(
+    trt = factor("A", levels = c("A", "B")),
+    ID = c(1L, 1L),
+    time = c(10, 12),
+    conc = c(5, 2)
+  )
+  d_dose_chr <- data.frame(
+    trt = "A",
+    ID = 1,
+    time = 0,
+    dose = 100,
+    stringsAsFactors = FALSE
+  )
+
+  r_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_ne, conc ~ time | trt + ID, concu = "ng/mL", timeu = "h"),
+    PKNCAdose(d_dose_chr, dose ~ time | trt + ID, doseu = "mg"),
+    intervals = d_int
+  ))
+  r_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc_em, conc ~ time | trt + ID, concu = "ng/mL", timeu = "h"),
+    PKNCAdose(d_dose_chr, dose ~ time | trt + ID, doseu = "mg"),
+    intervals = d_int
+  )))
+  expect_identical(r_em$result, r_ne$result[0L, , drop = FALSE])
+  expect_identical(r_em$result$trt, character(0))
+  expect_identical(r_em$result$ID, numeric(0))
+
+  # Reverse: character in conc, factor in dose -> character in both
+  d_conc_chr_ne <- d_conc_ne
+  d_conc_chr_ne$trt <- as.character(d_conc_chr_ne$trt)
+  d_conc_chr_em <- d_conc_em
+  d_conc_chr_em$trt <- as.character(d_conc_chr_em$trt)
+  d_dose_fac <- d_dose_chr
+  d_dose_fac$trt <- factor("A", levels = c("A", "B"))
+  r_rev_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_chr_ne, conc ~ time | trt + ID),
+    PKNCAdose(d_dose_fac, dose ~ time | trt + ID),
+    intervals = d_int
+  ))
+  r_rev_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc_chr_em, conc ~ time | trt + ID),
+    PKNCAdose(d_dose_fac, dose ~ time | trt + ID),
+    intervals = d_int
+  )))
+  expect_identical(r_rev_em$result, r_rev_ne$result[0L, , drop = FALSE])
+  expect_identical(r_rev_em$result$trt, character(0))
+
+  # Two factors with different levels unify identically
+  d_dose_fac2 <- d_dose_chr
+  d_dose_fac2$trt <- factor("A", levels = c("A", "C"))
+  r_fac_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_ne, conc ~ time | trt + ID),
+    PKNCAdose(d_dose_fac2, dose ~ time | trt + ID),
+    intervals = d_int
+  ))
+  r_fac_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc_em, conc ~ time | trt + ID),
+    PKNCAdose(d_dose_fac2, dose ~ time | trt + ID),
+    intervals = d_int
+  )))
+  expect_identical(r_fac_em$result, r_fac_ne$result[0L, , drop = FALSE])
+  expect_identical(levels(r_fac_em$result$trt), c("A", "B", "C"))
+
+  # Factor in conc, no dose, character in intervals -> character in both
+  d_int_chr <- data.frame(
+    trt = "A", start = 0, end = 5, cmax = TRUE, stringsAsFactors = FALSE
+  )
+  r_int_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_ne, conc ~ time | trt + ID),
+    intervals = d_int_chr
+  ))
+  r_int_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc_em, conc ~ time | trt + ID),
+    intervals = d_int_chr
+  )))
+  expect_identical(r_int_em$result, r_int_ne$result[0L, , drop = FALSE])
+  expect_identical(r_int_em$result$trt, character(0))
+
+  # Sparse data: factor in conc, character in dose -> character in both
+  d_sp_ne <- data.frame(
+    trt = factor("A", levels = c("A", "B")),
+    ID = c(1, 2, 3, 4),
+    time = c(0, 0, 1, 1),
+    conc = c(0, 0, 5, 6)
+  )
+  d_sp_em <- d_sp_ne
+  d_sp_em$time <- d_sp_em$time + 10
+  d_sp_dose <- data.frame(
+    trt = "A", ID = 1:4, time = 0, dose = 100, stringsAsFactors = FALSE
+  )
+  r_sp_ne <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_ne, conc ~ time | trt + ID, sparse = TRUE),
+    PKNCAdose(d_sp_dose, dose ~ time | trt + ID),
+    intervals = d_int
+  )))
+  r_sp_em <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_sp_em, conc ~ time | trt + ID, sparse = TRUE),
+    PKNCAdose(d_sp_dose, dose ~ time | trt + ID),
+    intervals = d_int
+  ))))
+  expect_identical(r_sp_em$result, r_sp_ne$result[0L, , drop = FALSE])
+  expect_identical(r_sp_em$result$trt, character(0))
+
+  # Degenerate: ungrouped conc with no dose, and ungrouped conc with grouped dose
+  d_nogrp <- data.frame(time = c(10, 12), conc = c(5, 2))
+  o_nogrp <- PKNCAdata(PKNCAconc(d_nogrp, conc ~ time), intervals = d_int)
+  r_nogrp <- suppressWarnings(pk_nca_run(o_nogrp))
+  expect_identical(nrow(r_nogrp$result), 0L)
+  expect_identical(
+    names(r_nogrp$result),
+    c("start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude")
+  )
+
+  d_dose_only_grp <- data.frame(trt = "A", time = 0, dose = 100)
+  o_dose_only <- PKNCAdata(
+    PKNCAconc(d_nogrp, conc ~ time),
+    PKNCAdose(d_dose_only_grp, dose ~ time | trt),
+    intervals = d_int
+  )
+  r_dose_only <- suppressWarnings(pk_nca_run(o_dose_only))
+  expect_identical(nrow(r_dose_only$result), 0L)
+  expect_identical(
+    names(r_dose_only$result),
+    c("trt", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude")
+  )
+})
