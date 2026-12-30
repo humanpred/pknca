@@ -94,7 +94,9 @@
 #'   joined as given.
 #'
 #'   A conversion on a secondary parameter's own row (such as a renal clearance
-#'   to `"L/hr"`, or `"fraction"` to `"%"`) is applied to the composed units.
+#'   to `"L/hr"` or `"mL/hr"`, `"fraction"` to `"%"`, `"unitless"` to a custom
+#'   unit, or hand-edited `"PPSTRESU"` and `"conversion_factor"` values),
+#'   including with `auto_convert = FALSE`, is applied to the composed units.
 #'
 #'   In a table without group columns, a secondary result linked to a
 #'   reference interval is composed from its two sides in the same way, so one
@@ -679,6 +681,101 @@ pknca_units_fill_unconverted_std <- function(units) {
   units
 }
 
+# Whether two scalar conversion factors agree within floating-point tolerance
+pknca_units_factors_equal <- function(x, y, tol = 1e-9) {
+  if (length(x) != 1L || length(y) != 1L || is.na(x) || is.na(y)) {
+    return(FALSE)
+  }
+  if (!is.finite(x) || !is.finite(y)) {
+    return(identical(x, y))
+  }
+  abs(x - y) <= tol * max(1, abs(x), abs(y))
+}
+
+# Whether any two distinct non-NA unit strings in `unit_values` convert to one
+# another (reconciling a ratio or bioavailability across unit strata).
+pknca_units_any_convertible_pair <- function(unit_values, factor_cache) {
+  uniq <- unique(unit_values[!is.na(unit_values)])
+  n_uniq <- length(uniq)
+  if (n_uniq < 2L) {
+    return(FALSE)
+  }
+  for (i in seq_len(n_uniq - 1L)) {
+    for (j in seq.int(i + 1L, n_uniq)) {
+      factor_ij <- pknca_unit_reconcile_factor_cached(
+        cache = factor_cache,
+        from = uniq[i],
+        to = uniq[j]
+      )
+      if (!is.na(factor_ij)) {
+        return(TRUE)
+      }
+    }
+  }
+  FALSE
+}
+
+# Whether any non-NA unit in `left_values` converts to a distinct non-NA unit
+# in `right_values` (such as an amount and AUC for renal clearance).
+pknca_units_any_cross_convertible <- function(left_values, right_values,
+                                              factor_cache) {
+  left_uniq <- unique(left_values[!is.na(left_values)])
+  right_uniq <- unique(right_values[!is.na(right_values)])
+  if (length(left_uniq) == 0L || length(right_uniq) == 0L) {
+    return(FALSE)
+  }
+  for (u_left in left_uniq) {
+    for (u_right in right_uniq) {
+      if (!identical(u_left, u_right)) {
+        factor_lr <- pknca_unit_reconcile_factor_cached(
+          cache = factor_cache,
+          from = u_left,
+          to = u_right
+        )
+        if (!is.na(factor_lr)) {
+          return(TRUE)
+        }
+      }
+    }
+  }
+  FALSE
+}
+
+# Whether any cross-stratum secondary parameter would standardize across the
+# strata of `units` (when `units` lacks `PPSTRESU` and `conversion_factor`).
+pknca_units_table_strata_reconcile <- function(units) {
+  if (nrow(units) < 2L || !pknca_has_package("units")) {
+    return(FALSE)
+  }
+  by_type <- pknca_units_params_by_type()
+  factor_cache <- new.env(parent = emptyenv())
+  for (ut in c("conc", "amount", "auc", "auc_dosenorm")) {
+    vals <- units$PPORRESU[units$PPTESTCD %in% by_type[[ut]]]
+    if (pknca_units_any_convertible_pair(vals, factor_cache)) {
+      return(TRUE)
+    }
+  }
+  amount_vals <- units$PPORRESU[units$PPTESTCD %in% by_type[["amount"]]]
+  auc_vals <- units$PPORRESU[units$PPTESTCD %in% by_type[["auc"]]]
+  pknca_units_any_cross_convertible(amount_vals, auc_vals, factor_cache)
+}
+
+# What a single-stratum units table writes for a secondary parameter's own row
+# from that stratum's own sides (before any automatic, user, or hand-edited
+# conversion of the secondary parameter itself).
+secondary_own_self_unit <- function(unit_type, is_mr, own_side, ref_side) {
+  if (is_mr) {
+    basis <- pknca_units_amount_basis_vec(own_side)
+    ifelse(is.na(basis), "unitless", sprintf("%s/%s", basis, basis))
+  } else if (identical(unit_type, "unitless")) {
+    rep("unitless", length(own_side))
+  } else if (identical(unit_type, "fraction")) {
+    rep("fraction", length(own_side))
+  } else {
+    pknca_units_quotient(own_side, ref_side)
+  }
+}
+
 # The two sides of the quotient a secondary parameter's units compose into,
 # named by the formal arguments of its calculation function:  the requesting
 # interval's own side over the reference interval's side.  A side naming two
@@ -846,10 +943,25 @@ pknca_units_table_secondary <- function(units, unit_tables, group_values, pairs 
         X = unit_tables, FUN = secondary_unit_side_factor, FUN.VALUE = 1,
         formals_used = sides$ref, args = info$ref_args, has_std = has_std
       )
-    own_self_std <- pknca_units_quotient(
-      side_units[[std_column]]$own,
-      side_units[[std_column]]$ref
+    param_spec <- get.interval.cols()[[current_param]]
+    own_self_orig <- secondary_own_self_unit(
+      unit_type = param_spec$unit_type,
+      is_mr = is_mr,
+      own_side = side_units$PPORRESU$own,
+      ref_side = side_units$PPORRESU$ref
     )
+    own_self_std <- secondary_own_self_unit(
+      unit_type = param_spec$unit_type,
+      is_mr = is_mr,
+      own_side = side_units[[std_column]]$own,
+      ref_side = side_units[[std_column]]$ref
+    )
+    own_self_factors <-
+      if (identical(param_spec$unit_type, "renal_clearance")) {
+        own_factors / ref_factors
+      } else {
+        rep(1, length(own_factors))
+      }
     for (pair_i in seq_len(nrow(pairs))) {
       own_i <- pairs$own[pair_i]
       ref_i <- pairs$ref[pair_i]
@@ -875,7 +987,9 @@ pknca_units_table_secondary <- function(units, unit_tables, group_values, pairs 
           side_factor = own_factors[[own_i]] / ref_factors[[ref_i]],
           is_mr = is_mr, has_std = has_std, factor_cache = factor_cache,
           own_conversions = own_conversions,
-          own_self_std = own_self_std[[own_i]]
+          own_self_orig = own_self_orig[[own_i]],
+          own_self_std = own_self_std[[own_i]],
+          own_self_factor = own_self_factors[[own_i]]
         )
       own_values <- group_values[own_i, , drop = FALSE]
       ref_values <- group_values[ref_i, , drop = FALSE]
@@ -932,9 +1046,11 @@ pknca_units_table_secondary <- function(units, unit_tables, group_values, pairs 
 # preferred units, so its composed units are already the ones to report,
 # unless the table converts the parameter's own row automatically (a renal
 # clearance to "L/hr"); it then passes `own_conversions = TRUE`.
-secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std, factor_cache,
-                                 own_conversions = FALSE,
-                                 own_self_std = NA_character_) {
+secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std,
+                                 factor_cache, own_conversions = FALSE,
+                                 own_self_orig = NA_character_,
+                                 own_self_std = NA_character_,
+                                 own_self_factor = 1) {
   if (anyNA(u)) {
     # Units the two sides do not both know say nothing the parameter's
     # registered units do not
@@ -959,7 +1075,9 @@ secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std,
     label <- pknca_units_amount_ratio(u[1], u[2])
     label_std <- pknca_units_amount_ratio(s[1], s[2])
   }
-  std_factor <- side_factor * pknca_unit_reconcile_factor_cached(factor_cache, from = s[1], to = s[2])
+  std_factor <- side_factor * pknca_unit_reconcile_factor_cached(
+    factor_cache, from = s[1], to = s[2]
+  )
   if (identical(u[1], u[2])) {
     ret_orig <- if (is.na(label)) base$PPORRESU else label
   } else {
@@ -983,29 +1101,71 @@ secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std,
   if (!has_std && !is.na(label_std) && !is.na(ret_std)) {
     ret_std <- label_std
   }
-  # With the same units on both sides the row's own conversion applies as it
-  # stands, in any table.  A standardized unit on `base` equal to the quotient
-  # of the own group's own standardized sides (`own_self_std`) comes from
-  # preferred-unit conversion of the sides rather than a conversion of the
-  # secondary parameter itself, so it does not override another group's units.
-  own_conversion <-
+  # A user edit to `base$PPORRESU` (differing from what the own group's sides
+  # compose to) overrides the composed original units.
+  base_orig_edited <-
+    own_conversions &&
+    !is.na(own_self_orig) &&
+    !is.na(base$PPORRESU) &&
+    !identical(base$PPORRESU, own_self_orig)
+  if (base_orig_edited) {
+    ret_orig <- base$PPORRESU
+  }
+  # Apply an own-row conversion or user edit on `base` when it differs from
+  # both an unconverted identity row and the own group's preferred-unit side
+  # composition.  A conversion matching the `units` package factor from
+  # `base$PPORRESU` to `base$PPSTRESU` (such as automatic conversion to "L/hr"
+  # or a user `conversions` row to "mL/hr") converts `ret_std` via `units`;
+  # a custom unit or hand-edited factor that does not match `units` wins
+  # directly (or multiplies `ret_factor` when `base` converts from `ret_std`
+  # itself, such as "unitless" to "pct").
+  can_apply_own <-
     (own_conversions || identical(u[1], u[2])) &&
     has_std && !is.na(ret_std) && !is.na(base$PPSTRESU) &&
-    !identical(base$PPSTRESU, base$PPORRESU) &&
-    !identical(base$PPSTRESU, own_self_std) &&
-    !(base$PPSTRESU %in% c(ret_std, "g/g", "mol/mol"))
-  if (own_conversion) {
-    same_dimless <-
-      identical(u[1], u[2]) && ret_std %in% c(dimless_unit, label_std)
-    to_own <-
+    !is.na(base$conversion_factor)
+  if (can_apply_own) {
+    base_is_unconverted <-
+      !base_orig_edited &&
+      identical(base$PPSTRESU, base$PPORRESU) &&
+      pknca_units_factors_equal(base$conversion_factor, 1)
+    base_is_self_std <-
+      !base_orig_edited &&
+      !is.na(own_self_std) &&
+      identical(base$PPSTRESU, own_self_std) &&
+      pknca_units_factors_equal(base$conversion_factor, own_self_factor)
+    if (!base_is_unconverted && !base_is_self_std) {
+      same_dimless <-
+        ret_std %in% c(dimless_unit, label_std) &&
+        base$PPORRESU %in% c(dimless_unit, label, "g/g", "mol/mol")
       if (identical(ret_std, base$PPORRESU) || same_dimless) {
-        base$conversion_factor
+        ret_std <- base$PPSTRESU
+        ret_factor <- ret_factor * base$conversion_factor
       } else {
-        pknca_unit_reconcile_factor_cached(factor_cache, from = ret_std, to = base$PPSTRESU)
+        base_udunits <- pknca_unit_reconcile_factor_cached(
+          factor_cache,
+          from = base$PPORRESU,
+          to = base$PPSTRESU
+        )
+        base_is_udunits <-
+          !base_orig_edited &&
+          !identical(base$PPORRESU, base$PPSTRESU) &&
+          !is.na(base_udunits) &&
+          pknca_units_factors_equal(base$conversion_factor, base_udunits)
+        if (base_is_udunits) {
+          to_own <- pknca_unit_reconcile_factor_cached(
+            factor_cache,
+            from = ret_std,
+            to = base$PPSTRESU
+          )
+          if (!is.na(to_own)) {
+            ret_std <- base$PPSTRESU
+            ret_factor <- ret_factor * to_own
+          }
+        } else {
+          ret_std <- base$PPSTRESU
+          ret_factor <- base$conversion_factor
+        }
       }
-    if (!is.na(to_own)) {
-      ret_std <- base$PPSTRESU
-      ret_factor <- ret_factor * to_own
     }
   }
   data.frame(
@@ -2451,11 +2611,20 @@ pknca_units_table_join_pairs <- function(units, result) {
     active_group_values <- group_values[0L, , drop = FALSE]
     unit_tables <- list()
   }
-  pknca_units_table_secondary(
+  joined <- pknca_units_table_secondary(
     units, unit_tables, active_group_values,
     pairs = pairs, requested = unique(result$PPTESTCD[with_ref]),
     own_conversions = TRUE
   )
+  # When `units` has no conversions of its own (`auto_convert = FALSE`), any
+  # convertible pair of strata would standardize a cross-stratum secondary
+  # parameter, so linked results still carry `PPSTRESU` and `PPSTRES`.
+  if (!pknca_units_has_std_cols(joined) &&
+      pknca_units_table_strata_reconcile(units)) {
+    joined$PPSTRESU <- joined$PPORRESU
+    joined$conversion_factor <- rep(1, nrow(joined))
+  }
+  joined
 }
 
 # A units table without group columns is one unit set:  the secondary
