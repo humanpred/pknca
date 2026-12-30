@@ -25,13 +25,15 @@
 #'   PKNCAresults object with those rows added to its results (the original
 #'   rows are kept), and each normalized parameter recorded with its base
 #'   parameter in its `normalized_parameters` element; the normalized
-#'   parameters are kept by `as.data.frame(..., filter_requested = TRUE)` and
+#'   parameters are kept by `as.data.frame(..., filter_requested = TRUE)`,
 #'   summarized by `summary()` using their base parameter's summary
-#'   instructions.  For sparse PK, the standard errors and degrees of freedom
-#'   (`*_se`, `*_df`) are not normalized with their parameters, so a normalized
-#'   sparse parameter is summarized without its standard error.  In the CDISC
-#'   output (`as.data.frame(out_format = "cdisc")`), a normalized parameter
-#'   has its PKNCA name as `PPTESTCD` and no `PPTEST`.
+#'   instructions, and converted by [pknca_unit_conversion()] using their base
+#'   parameter's units and conversion factor divided by their recorded
+#'   normalization unit(s).  For sparse PK, the standard errors and degrees of
+#'   freedom (`*_se`, `*_df`) are not normalized with their parameters, so a
+#'   normalized sparse parameter is summarized without its standard error.  In
+#'   the CDISC output (`as.data.frame(out_format = "cdisc")`), a normalized
+#'   parameter has its PKNCA name as `PPTESTCD` and no `PPTEST`.
 #' @export
 normalize <- function(object, norm_table, parameters, suffix) {
   UseMethod("normalize", object)
@@ -56,11 +58,19 @@ normalize.PKNCAresults <- function(object, norm_table, parameters, suffix) {
   )
   ret <- object
   ret$result <- rbind(object$result, norm_parameters)
+  produced <- unique(norm_parameters$PPTESTCD)
   ret$normalized_parameters <- record_normalized_parameters(
     existing = object$normalized_parameters,
     parameters = parameters,
     suffix = suffix,
-    produced = unique(norm_parameters$PPTESTCD)
+    produced = produced
+  )
+  ret$normalization_units <- record_normalization_units(
+    existing = object$normalization_units,
+    parameters = parameters,
+    suffix = suffix,
+    produced = produced,
+    norm_table = norm_table
   )
   ret
 }
@@ -70,6 +80,7 @@ drop_normalized_parameters <- function(object) {
   normalized <- object$result$PPTESTCD %in% names(object$normalized_parameters)
   object$result <- object$result[!normalized, , drop = FALSE]
   object$normalized_parameters <- NULL
+  object$normalization_units <- NULL
   object
 }
 
@@ -83,34 +94,172 @@ resolve_normalized_base <- function(parameter, normalized_parameters) {
   }
 }
 
+# Pairs of (base parameter, produced normalized parameter) that were added
+matched_normalized_pairs <- function(parameters, suffix, produced) {
+  if (length(produced) == 0L) {
+    return(list(base = character(0), name = character(0)))
+  }
+  base_params <- unique(parameters)
+  new_names <- paste0(base_params, suffix)
+  keep <- new_names %in% produced
+  list(base = base_params[keep], name = new_names[keep])
+}
+
 # Record the mapping from each produced normalized parameter name to its root
 # base parameter name on a PKNCAresults object
 record_normalized_parameters <- function(existing,
                                          parameters,
                                          suffix,
                                          produced) {
-  if (length(produced) == 0L) {
+  pairs <- matched_normalized_pairs(
+    parameters = parameters,
+    suffix = suffix,
+    produced = produced
+  )
+  if (length(pairs$name) == 0L) {
     return(existing)
   }
-  base_params <- unique(parameters)
-  new_names <- paste0(base_params, suffix)
-  keep <- new_names %in% produced
-  if (!any(keep)) {
-    return(existing)
-  }
-  base_params <- base_params[keep]
-  new_names <- new_names[keep]
   roots <- vapply(
-    X = base_params,
+    X = pairs$base,
     FUN = resolve_normalized_base,
     FUN.VALUE = character(1),
     normalized_parameters = existing
   )
-  new_map <- stats::setNames(unname(roots), new_names)
+  new_map <- stats::setNames(unname(roots), pairs$name)
   if (is.null(existing)) {
     return(new_map)
   }
   c(existing[setdiff(names(existing), names(new_map))], new_map)
+}
+
+# Record the sequence of normalizer unit tables (one per chained normalization
+# step, or NULL when no unit column was supplied) for each produced normalized
+# parameter on a PKNCAresults object
+record_normalization_units <- function(existing,
+                                       parameters,
+                                       suffix,
+                                       produced,
+                                       norm_table) {
+  pairs <- matched_normalized_pairs(
+    parameters = parameters,
+    suffix = suffix,
+    produced = produced
+  )
+  if (length(pairs$name) == 0L) {
+    return(existing)
+  }
+  step_units <- if ("unit" %in% names(norm_table)) {
+    group_cols <- setdiff(names(norm_table), c("normalization", "unit"))
+    out <- norm_table[, c(group_cols, "unit"), drop = FALSE]
+    row.names(out) <- NULL
+    out
+  } else {
+    NULL
+  }
+  new_entries <- vector("list", length(pairs$name))
+  names(new_entries) <- pairs$name
+  for (i in seq_along(pairs$name)) {
+    parent <- pairs$base[[i]]
+    parent_steps <- if (!is.null(existing) && parent %in% names(existing)) {
+      existing[[parent]]
+    } else {
+      list()
+    }
+    new_entries[[i]] <- c(parent_steps, list(step_units))
+  }
+  if (is.null(existing)) {
+    return(new_entries)
+  }
+  c(existing[setdiff(names(existing), names(new_entries))], new_entries)
+}
+
+# Look up the normalizer unit for each row of `rows` from one recorded step
+# table (a data.frame with optional group columns and a `unit` column, or NULL
+# when the step had no units)
+lookup_normalization_step_units <- function(rows, step) {
+  n_rows <- nrow(rows)
+  if (is.null(step)) {
+    return(rep(NA_character_, n_rows))
+  }
+  step_group_cols <- setdiff(names(step), "unit")
+  if (length(step_group_cols) == 0L) {
+    return(rep(as.character(step$unit[[1L]]), n_rows))
+  }
+  if (!all(step_group_cols %in% names(rows))) {
+    return(rep(NA_character_, n_rows))
+  }
+  joined <- pknca_join_keyed(
+    x = as.data.frame(rows)[, step_group_cols, drop = FALSE],
+    y = step,
+    by = step_group_cols,
+    relationship = "many-to-one",
+    type = "left"
+  )
+  as.character(joined$unit)
+}
+
+# Divide each derived normalized parameter's PPORRESU (and PPSTRESU, when
+# present) by its recorded normalizer unit steps in order; any step without a
+# unit clears conversion_factor so missing-unit checks flag the parameter
+apply_normalization_units <- function(result,
+                                      derived_params,
+                                      normalization_units) {
+  if (length(derived_params) == 0L || nrow(result) == 0L) {
+    return(result)
+  }
+  has_orresu <- "PPORRESU" %in% names(result)
+  if (has_orresu && !is.character(result$PPORRESU)) {
+    result$PPORRESU <- as.character(result$PPORRESU)
+  }
+  has_stresu <- "PPSTRESU" %in% names(result)
+  if (has_stresu && !is.character(result$PPSTRESU)) {
+    result$PPSTRESU <- as.character(result$PPSTRESU)
+  }
+  has_cf <- "conversion_factor" %in% names(result)
+  pptestcd_chr <- as.character(result$PPTESTCD)
+  for (param in derived_params) {
+    idx <- which(pptestcd_chr == param)
+    if (length(idx) == 0L) {
+      next
+    }
+    steps <- if (!is.null(normalization_units)) {
+      normalization_units[[param]]
+    } else {
+      NULL
+    }
+    if (length(steps) == 0L) {
+      if (has_orresu) {
+        result$PPORRESU[idx] <- NA_character_
+      }
+      if (has_stresu) {
+        result$PPSTRESU[idx] <- NA_character_
+      }
+      if (has_cf) {
+        result$conversion_factor[idx] <- NA_real_
+      }
+      next
+    }
+    rows <- result[idx, , drop = FALSE]
+    for (step in steps) {
+      step_u <- lookup_normalization_step_units(rows = rows, step = step)
+      if (has_orresu) {
+        result$PPORRESU[idx] <- pknca_units_quotient(
+          result$PPORRESU[idx],
+          step_u
+        )
+      }
+      if (has_stresu) {
+        result$PPSTRESU[idx] <- pknca_units_quotient(
+          result$PPSTRESU[idx],
+          step_u
+        )
+      }
+      if (has_cf && anyNA(step_u)) {
+        result$conversion_factor[idx[is.na(step_u)]] <- NA_real_
+      }
+    }
+  }
+  result
 }
 
 # Logical mask over rows of `intervals` whose shared key columns match `rows`
