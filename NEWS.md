@@ -2404,9 +2404,9 @@ analysis that relied on the generated intervals:
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
   no finite end"` as its `"exclude"` attribute (for a single value).  A missing
   `auc` stays `NA` without warning.  In `pk.nca()`, the warning is given once
-  per run with the number of affected intervals, while `cav.last`, `cav.all`,
-  `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn` each report
-  `0` with that exclusion reason and `deg.fluc` reports `NA` with
+  per run (pointing to the `exclude` column of the results), while `cav.last`,
+  `cav.all`, `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn`
+  each report `0` with that exclusion reason and `deg.fluc` reports `NA` with
   `"The interval has no finite end; Cav is zero"`.
 
 * `pk.calc.auxciv()` (used by `pk.calc.auciv()`, `pk.calc.aumciv()`, and

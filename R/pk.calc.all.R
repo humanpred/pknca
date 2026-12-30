@@ -100,22 +100,28 @@ pk_nca_run <- function(data, verbose=FALSE) {
     data_calc <- data
     data_calc$options["keep_interval_cols"] <- list(interval_keep_cols(data))
     has_frac_unbound <- is_frac_unbound_pk(data = data_calc)
-    cav_warnings <- pk_nca_cav_warning_collector()
+    cav_warnings <- pknca_regimen_warning_collector()
     results <-
-      if (has_frac_unbound) {
-        pk_nca_frac_unbound(
-          data = data_calc,
-          verbose = verbose,
-          cav_warnings = cav_warnings
+      withCallingHandlers(
+        if (has_frac_unbound) {
+          pk_nca_frac_unbound(data = data_calc, verbose = verbose)
+        } else {
+          pk_nca_calculate(data = data_calc, verbose = verbose)
+        },
+        pknca_warning_cav_infinite_interval = purrr::partial(
+          pknca_keep_regimen_warning,
+          collector = cav_warnings
         )
-      } else {
-        pk_nca_calculate(
-          data = data_calc,
-          verbose = verbose,
-          cav_warnings = cav_warnings
-        )
-      }
-    pk_nca_warn_cav_infinite(cav_warnings = cav_warnings)
+      )
+    if (length(cav_warnings$conditions) > 0L) {
+      rlang::warn(
+        paste(
+          "Average concentration is 0 for intervals without a finite end",
+          "(see the `exclude` column of the results)"
+        ),
+        class = "pknca_warning_cav_infinite_interval"
+      )
+    }
   }
   PKNCAresults(
     result = results,
@@ -129,11 +135,10 @@ pk_nca_run <- function(data, verbose=FALSE) {
 #'
 #' @param data A PKNCAdata object with merged options
 #' @param verbose Print progress messages?
-#' @param cav_warnings Optional collector from `pk_nca_cav_warning_collector()`
 #' @returns A data.frame of results including secondary parameters
 #' @keywords Internal
 #' @noRd
-pk_nca_calculate <- function(data, verbose, cav_warnings = NULL) {
+pk_nca_calculate <- function(data, verbose) {
   data_calc <- expand_secondary_intervals(data)
   # The unit column comes along so that each group's tau can be matched to the
   # nominal intervals for its time unit
@@ -146,8 +151,7 @@ pk_nca_calculate <- function(data, verbose, cav_warnings = NULL) {
     splitdata = splitdata,
     data = data,
     data_calc = data_calc,
-    verbose = verbose,
-    cav_warnings = cav_warnings
+    verbose = verbose
   )
 }
 
@@ -157,12 +161,10 @@ pk_nca_calculate <- function(data, verbose, cav_warnings = NULL) {
 #' @param data The PKNCAdata object with merged options
 #' @param data_calc The working copy of `data` with expanded secondary intervals
 #' @param verbose Print progress messages?
-#' @param cav_warnings Optional collector from `pk_nca_cav_warning_collector()`
 #' @returns A data.frame of results including secondary parameters
 #' @keywords Internal
 #' @noRd
-pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
-                                 cav_warnings = NULL) {
+pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose) {
   group_info <-
     splitdata[
       ,
@@ -184,10 +186,9 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
     pknca_split_timeu(
       splitdata = splitdata, group_info = group_info, o_conc = as_PKNCAconc(data_calc)
     )
-  group_rows <- split(group_info, seq_len(nrow(group_info)))
   group_warning_prefix <-
     vapply(
-      X = group_rows,
+      X = split(group_info, seq_len(nrow(group_info))),
       FUN = pknca_group_warning_prefix,
       FUN.VALUE = ""
     )
@@ -203,8 +204,7 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
           data_dose = splitdata$data_dose,
           data_intervals = splitdata$data_intervals,
           timeu = group_timeu,
-          warning_prefix = unname(group_warning_prefix),
-          group_row = unname(group_rows)
+          warning_prefix = unname(group_warning_prefix)
         ),
         .f = pk.nca.intervals,
         options = data$options,
@@ -212,7 +212,6 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
         # imputation
         impute = data$impute %||% NA_character_,
         verbose = verbose,
-        cav_warnings = cav_warnings,
         .progress = data$options$progress
       ),
       purrr_error_indexed = purrr::partial(
@@ -257,7 +256,7 @@ is_frac_unbound_pk <- function(data) {
 #' column, `frac_unbound`.
 #' @keywords Internal
 #' @noRd
-pk_nca_frac_unbound <- function(data, verbose, cav_warnings = NULL) {
+pk_nca_frac_unbound <- function(data, verbose) {
   sparse <- is_sparse_pk(data)
   data_calc <- expand_secondary_intervals(data)
   splitdata <-
@@ -272,8 +271,7 @@ pk_nca_frac_unbound <- function(data, verbose, cav_warnings = NULL) {
         splitdata = splitdata,
         data = data,
         data_calc = data_calc,
-        verbose = verbose,
-        cav_warnings = cav_warnings
+        verbose = verbose
       ),
       label = "total concentration"
     )
@@ -299,8 +297,7 @@ pk_nca_frac_unbound <- function(data, verbose, cav_warnings = NULL) {
       splitdata = splitdata_unbound,
       data = data_unbound,
       data_calc = data_unbound_calc,
-      verbose = verbose,
-      cav_warnings = cav_warnings
+      verbose = verbose
     )
   results_unbound_labeled <-
     pk_nca_add_frac_unbound_group(results = results_unbound, label = "unbound concentration")
@@ -977,55 +974,10 @@ pk_nca_unwrap_pmap_error <- function(e, group_prefixes = character()) {
   rlang::cnd_signal(e)
 }
 
-# Collector of group-and-interval keys (without `frac_unbound`) where
-# `pknca_warning_cav_infinite_interval` was muffled during a pk.nca() run.
-pk_nca_cav_warning_collector <- function() {
-  collector <- new.env(parent = emptyenv())
-  collector$keys <- list()
-  collector
-}
-
-# Record the current group-and-interval key and muffle
-# `pknca_warning_cav_infinite_interval` when a collector is active.
-pk_nca_muffle_cav_infinite <- function(cnd, cav_warnings,
-                                       group_row, interval_cols) {
-  if (is.null(cav_warnings)) {
-    return(invisible(NULL))
-  }
-  key <-
-    if (is.null(group_row)) {
-      interval_cols
-    } else {
-      dplyr::bind_cols(group_row, interval_cols)
-    }
-  cav_warnings$keys[[length(cav_warnings$keys) + 1L]] <- key
-  rlang::cnd_muffle(cnd)
-}
-
-# Emit one run-level `pknca_warning_cav_infinite_interval` warning giving the
-# number of distinct group-and-interval rows (without `frac_unbound`) where
-# the warning was muffled.
-pk_nca_warn_cav_infinite <- function(cav_warnings) {
-  if (is.null(cav_warnings) || length(cav_warnings$keys) == 0L) {
-    return(invisible(NULL))
-  }
-  n <- nrow(unique(dplyr::bind_rows(cav_warnings$keys)))
-  rlang::warn(
-    sprintf(
-      "%d %s no finite end; average concentration is 0",
-      n,
-      ngettext(n, msg1 = "interval has", msg2 = "intervals have")
-    ),
-    class = "pknca_warning_cav_infinite_interval"
-  )
-  invisible(NULL)
-}
-
 # Run one interval calculation, rejecting intervals that use both half-life
 # inclusion and exclusion flags.
 pk_nca_run_interval <- function(args, uses_include_hl, uses_exclude_hl,
-                                regimen_warnings, cav_warnings = NULL,
-                                group_row = NULL, interval_cols = NULL) {
+                                regimen_warnings) {
   if (uses_include_hl && uses_exclude_hl) {
     rlang::abort(
       paste(
@@ -1035,17 +987,9 @@ pk_nca_run_interval <- function(args, uses_include_hl, uses_exclude_hl,
       class = "pknca_error_include_exclude_halflife"
     )
   }
-  withCallingHandlers(
-    pknca_collect_regimen_warnings(
-      do.call(pk.nca.interval, args),
-      regimen_warnings
-    ),
-    pknca_warning_cav_infinite_interval = purrr::partial(
-      pk_nca_muffle_cav_infinite,
-      cav_warnings = cav_warnings,
-      group_row = group_row,
-      interval_cols = interval_cols
-    )
+  pknca_collect_regimen_warnings(
+    do.call(pk.nca.interval, args),
+    regimen_warnings
   )
 }
 
@@ -1115,8 +1059,6 @@ parameter_dispatch <- function(spec, has_sparse_conc) {
 #' @param impute The imputation specification passed to [get_impute_method()]
 #' @param warning_prefix The text naming the group, put before each dose regimen
 #'   warning
-#' @param group_row One-row data.frame of grouping columns for the current group
-#' @param cav_warnings Optional collector from `pk_nca_cav_warning_collector()`
 #' @inheritParams PKNCAdata
 #' @inheritParams pk.nca
 #' @inheritParams pk.nca.interval
@@ -1125,8 +1067,7 @@ parameter_dispatch <- function(spec, has_sparse_conc) {
 #'   calculation was possible at all, the warning condition saying why)
 pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
                              options, impute, data_sparse_conc=NULL, verbose=FALSE,
-                             timeu=NULL, warning_prefix="",
-                             group_row = NULL, cav_warnings = NULL) {
+                             timeu=NULL, warning_prefix="") {
   if (is.null(data_conc) || (nrow(data_conc) == 0)) {
     # No concentration data; potentially placebo data
     no_data <- rlang::warning_cnd(class="pknca_warning_no_conc_data", message="No concentration data")
@@ -1268,12 +1209,6 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
       if ("lloq" %in% names(conc_data_interval)) {
         args$lloq <- conc_data_interval$lloq
       }
-      interval_cols <-
-        current_interval[
-          ,
-          c("start", "end", options$keep_interval_cols),
-          drop = FALSE
-        ]
       # Try the calculation
       if (use_debug) {
         # debugging mode does not need coverage
@@ -1282,10 +1217,7 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
           args = args,
           uses_include_hl = uses_include_hl,
           uses_exclude_hl = uses_exclude_hl,
-          regimen_warnings = regimen_warnings,
-          cav_warnings = cav_warnings,
-          group_row = group_row,
-          interval_cols = interval_cols
+          regimen_warnings = regimen_warnings
         )
         # nocov end
       } else {
@@ -1295,10 +1227,7 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
               args = args,
               uses_include_hl = uses_include_hl,
               uses_exclude_hl = uses_exclude_hl,
-              regimen_warnings = regimen_warnings,
-              cav_warnings = cav_warnings,
-              group_row = group_row,
-              interval_cols = interval_cols
+              regimen_warnings = regimen_warnings
             ),
             error = purrr::partial(
               interval_calculation_error,
@@ -1309,6 +1238,12 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
       # Add all the new data into the output, keeping the dense and sparse
       # results apart (pk.nca() reports every dense result before any sparse
       # one)
+      interval_cols <-
+        current_interval[
+          ,
+          c("start", "end", options$keep_interval_cols),
+          drop = FALSE
+        ]
       sparse_row <- attr(calculated_interval, "sparse")
       if (any(!sparse_row)) {
         ret_dense[[length(ret_dense) + 1L]] <-
