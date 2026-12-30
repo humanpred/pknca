@@ -82,11 +82,12 @@ test_that("the registry tables are markdown tables with one row per entry", {
 
 # The roxygen2 documentation of each registered exclusion rule and imputation
 # method is generated from its registration by an `@eval` line in the
-# function's own documentation block.  The source is only available when
-# testing from the source package (as with devtools), not under R CMD check.
+# function's own documentation block.  The test runs when the package source
+# is available, either from a source-tree test run (as with devtools) or via
+# PKNCA_SOURCE_DIR (as in the coverage workflow), and skips otherwise.
 test_that("every registered rule and method is documented by an @eval line in its own block", {
-  r_dir <- test_path("..", "..", "R")
-  skip_if_not(file.exists(file.path(r_dir, "registry_docs.R")), "The package source is needed")
+  r_dir <- file.path(skip_if_no_package_source(), "R")
+  expect_true(file.exists(file.path(r_dir, "registry_docs.R")))
   documented <- character()
   for (current_file in list.files(r_dir, pattern = "\\.R$", full.names = TRUE)) {
     current_lines <- readLines(current_file, warn = FALSE)

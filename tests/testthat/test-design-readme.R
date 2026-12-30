@@ -56,11 +56,8 @@ test_that("design_readme_table_files handles empty, NA, single, and link-in-desc
 
 test_that("design/README.md table matches the markdown files in design/", {
   testthat::skip_on_cran()
-  design_dir <- testthat::test_path("..", "..", "design")
-  testthat::skip_if_not(
-    dir.exists(design_dir),
-    "design/ is absent from built packages"
-  )
+  design_dir <- file.path(skip_if_no_package_source(), "design")
+  expect_true(dir.exists(design_dir))
 
   readme_path <- file.path(design_dir, "README.md")
   expect_true(file.exists(readme_path))
@@ -72,6 +69,7 @@ test_that("design/README.md table matches the markdown files in design/", {
     list.files(design_dir, pattern = "\\.md$", full.names = FALSE),
     "README.md"
   )
+  expect_gt(length(design_files), 0L)
 
   # Every file linked in the README table must exist in design/
   expect_equal(setdiff(linked_files, design_files), character())
