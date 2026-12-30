@@ -27,9 +27,8 @@ Calculate the average concentration during an interval.
 duration (such as \code{end = Inf}) and \code{auc} is finite, \code{0} is returned with a
 \code{pknca_warning_cav_infinite_interval} warning and, for a single value, the
 \code{"exclude"} attribute \code{"The interval has no finite end"}.  When run through
-\code{\link[=pk.nca]{pk.nca()}}, that warning is emitted once per run with the count of affected
-intervals while every affected row keeps the exclusion reason.  A missing
-\code{auc} stays \code{NA}.
+\code{\link[=pk.nca]{pk.nca()}}, that warning is emitted once per run while every affected row
+keeps the exclusion reason.  A missing \code{auc} stays \code{NA}.
 }
 \seealso{
 Other NCA parameters for concentrations during the intervals:

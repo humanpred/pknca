@@ -11,14 +11,21 @@
 #' @inheritParams clean.conc.blq
 #' @param \dots Discarded inputs to allow generic calls between tss methods.
 #' @details The BLQ rules (`conc.blq`, see [clean.conc.blq()]) are applied to
-#'   each concentration-time profile on its own, sorted by time:  each subject
-#'   in each treatment (with `subject` and `treatment`), each subject (with
-#'   `subject`), each treatment (with `treatment`), or all the concentrations
-#'   (with neither).  So whether a BLQ concentration is first, middle, or last
-#'   (or before or after Tmax) depends only on its own profile, not on other
-#'   subjects or on the order of the rows.  Without `subject.dosing`, the rows
-#'   are returned in the order given; with `subject.dosing`, they are ordered
-#'   by time since first dose and subject.
+#'   each dose profile within each concentration-time profile on its own,
+#'   sorted by time:  each subject in each treatment (with `subject` and
+#'   `treatment`), each subject (with `subject`), each treatment (with
+#'   `treatment`), or all the concentrations (with neither).  Within each
+#'   group, a sample at a dose time is predose and ends the profile of the dose
+#'   before it (samples after one dose up to and including the next dose time
+#'   form one dose profile, and doses at or before the earliest sample time do
+#'   not split it).  So whether a BLQ concentration is first, middle, or last
+#'   (or before or after Tmax) depends only on its own dose profile, not on
+#'   other subjects, other doses, or the order of the rows; in particular, a
+#'   zero trough between two doses is the end of the preceding dose's profile
+#'   rather than a "middle" BLQ.  With trough-only data, each zero trough is a
+#'   profile of its own and so follows the "first" rule.  Without
+#'   `subject.dosing`, the rows are returned in the order given; with
+#'   `subject.dosing`, they are ordered by time since first dose and subject.
 #'
 #'   When `check` is `TRUE`, `subject` and `treatment` may not have
 #'   missing values (`pknca_error_tss_subject_na` and
@@ -45,8 +52,9 @@
 #'   so a missing or omitted first-dose trough still references later troughs
 #'   to the first dose.  Samples before a subject's first dose have negative
 #'   times relative to the first dose; as with negative times when dosing
-#'   starts at 0, they are included in the subject's profile for BLQ cleaning
-#'   and then dropped when selecting troughs at dosing times.  Subjects with
+#'   starts at 0, they form a pre-first-dose profile (ending at the first dose
+#'   time) for BLQ cleaning and non-dose times are then dropped when selecting
+#'   troughs at dosing times.  Subjects with
 #'   samples and no dose in `subject.dosing` have no matched troughs and are
 #'   dropped.  Subtracting the first dose aborts with
 #'   `pknca_error_tss_time_overflow` if the resulting time overflows to a
@@ -96,12 +104,27 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
       class = "pknca_error_tss_duplicate_rows"
     )
   }
+  if (!missing(subject.dosing)) {
+    # A dose time only marks a trough, so repeated dose records (such as two
+    # tablets recorded as two rows) select the trough once.
+    dosing <-
+      unique(data.frame(
+        subject = subject.dosing,
+        time = time.dosing
+      ))
+  }
   ret <-
-    tss_clean_blq_by_profile(
-      conc = conc, time = time,
-      subject = if (!missing(subject)) subject,
-      treatment = if (!missing(treatment)) treatment,
-      conc.blq = conc.blq, conc.na = conc.na, options = options
+    clean_conc_blq_by_profile(
+      conc = conc,
+      time = time,
+      time.dose = if (missing(subject.dosing)) time.dosing else dosing,
+      groups = list(
+        subject = if (!missing(subject)) subject,
+        treatment = if (!missing(treatment)) treatment
+      ),
+      conc.blq = conc.blq,
+      conc.na = conc.na,
+      options = options
     )
   if (missing(subject.dosing)) {
     # Shrink the data to just the predose data
@@ -110,19 +133,12 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
       ret$time <- tss_time_since_first_dose(ret$time, min(time.dosing))
     }
   } else {
-    # A dose time only marks a trough, so repeated dose records (such as two
-    # tablets recorded as two rows) select the trough once.
-    dosing <-
-      unique(data.frame(
-        subject = subject.dosing,
-        time = time.dosing
-      ))
     # First dose is computed from all of a subject's dose times (not only those
     # with matched samples) so a missing or omitted first-dose trough keeps
     # later troughs referenced to the first dose.
     dosing$.tss_first_dose <-
       if (nrow(dosing) > 0) {
-        stats::ave(dosing$time, tss_profile_code(dosing$subject), FUN = min)
+        stats::ave(dosing$time, profile_value_code(dosing$subject), FUN = min)
       } else {
         numeric(0)
       }
@@ -167,68 +183,6 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
   ret
 }
 
-#' Apply the BLQ rules to each concentration-time profile
-#'
-#' A profile is a subject's concentrations in a treatment (with `subject` and
-#' `treatment`), a subject's (with `subject` only), a treatment's (with
-#' `treatment` only), or all of them (with neither).  Each profile is sorted by
-#' time and cleaned with [clean.conc.blq()] on its own, so whether a BLQ
-#' concentration is first, middle, last, or before or after Tmax depends only
-#' on its own profile.
-#'
-#' @inheritParams pk.tss.data.prep
-#' @param subject,treatment The subject and treatment of each concentration,
-#'   or `NULL` when not given
-#' @returns The data frame of [clean.conc.blq()] for all profiles (columns
-#'   `conc`, `time`, and `subject` and `treatment` when given), with the rows
-#'   that it keeps in the order of the input and named by their positions in
-#'   it
-#' @keywords Internal
-#' @noRd
-tss_clean_blq_by_profile <- function(conc, time, subject, treatment, conc.blq, conc.na, options) {
-  cols <- list(subject = subject, treatment = treatment)
-  cols <- cols[!vapply(X = cols, FUN = is.null, FUN.VALUE = TRUE)]
-  # Profiles are keyed by the integer code of each column's value, so values
-  # that would paste to the same label (subject "1.A" in treatment "B" and
-  # subject "1" in treatment "A.B") stay apart.  Missing values (NA and NaN
-  # alike) are one more value (possible only with `check = FALSE`).
-  codes <- lapply(X = cols, FUN = tss_profile_code)
-  key <-
-    if (length(codes) == 0) {
-      rep("", length(conc))
-    } else {
-      do.call(paste, unname(codes))
-    }
-  rows_by_profile <- split(seq_along(conc), factor(key, levels = unique(key)))
-  if (length(rows_by_profile) == 0) {
-    # Zero rows of input:  clean one empty profile so that the columns of
-    # clean.conc.blq() are returned
-    rows_by_profile <- list(integer(0))
-  }
-  pieces <- list()
-  for (idx in rows_by_profile) {
-    idx <- idx[order(time[idx])]
-    pieces[[length(pieces) + 1]] <-
-      do.call(
-        clean.conc.blq,
-        c(
-          list(
-            conc = conc[idx], time = time[idx],
-            conc.blq = conc.blq, conc.na = conc.na, options = options,
-            check = FALSE
-          ),
-          lapply(X = cols, FUN = `[`, idx),
-          list(.row = idx)
-        )
-      )
-  }
-  ret <- do.call(rbind, pieces)
-  ret <- ret[order(ret$.row), , drop = FALSE]
-  rownames(ret) <- ret$.row
-  ret$.row <- NULL
-  ret
-}
-
 #' Shift trough times to time since first dose, guarding against overflow
 #'
 #' Subtracts `first_dose` from `time`, aborts with
@@ -255,19 +209,6 @@ tss_time_since_first_dose <- function(time, first_dose) {
     )
   }
   canonical_time(shifted)
-}
-
-#' The integer code of each value of a profile column
-#'
-#' @param x A subject or treatment column
-#' @returns An integer for each element of `x`, the same for equal values, with
-#'   every missing value (`NA` or `NaN`) coded 0
-#' @keywords Internal
-#' @noRd
-tss_profile_code <- function(x) {
-  code <- match(x, unique(x))
-  code[is.na(x)] <- 0L
-  code
 }
 
 #' Compute the time to steady-state (tss)
@@ -808,7 +749,7 @@ tss_dose_group <- function(time, subject = NULL) {
     out[valid] <- time_idx
     return(out)
   }
-  subj_code <- tss_profile_code(subject[valid])
+  subj_code <- profile_value_code(subject[valid])
   within_diffs <- tss_within_subject_diffs(t_valid, subj_code)
   if (length(within_diffs) == 0L) {
     out[valid] <- time_idx
@@ -828,7 +769,7 @@ tss_dose_group <- function(time, subject = NULL) {
 #' Consecutive distinct time differences within each subject
 #'
 #' @param time Numeric vector of non-missing times.
-#' @param subj_code Integer subject codes from `tss_profile_code()`.
+#' @param subj_code Integer subject codes from `profile_value_code()`.
 #' @returns Numeric vector of positive differences between consecutive distinct
 #'   times within each subject, pooled across all subjects.
 #' @keywords Internal
@@ -854,7 +795,7 @@ tss_within_subject_diffs <- function(time, subj_code) {
 #'   times.
 #' @param gaps Numeric vector of gaps between consecutive sorted unique times.
 #' @param time_idx Integer index of each row into the sorted unique times.
-#' @param subj_code Integer subject codes from `tss_profile_code()`.
+#' @param subj_code Integer subject codes from `profile_value_code()`.
 #' @returns Updated logical vector `is_cut` with additional cuts wherever a
 #'   group held two distinct times of one subject.
 #' @keywords Internal
