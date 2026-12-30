@@ -809,6 +809,10 @@ pknca_concept(pk.calc.vss) <- "volume_ss"
 register_simple_family("vss")
 
 
+# Shared exclusion reason for Cav over an infinite interval; matched by
+# pk_nca_warn_cav_infinite() to count affected intervals without parsing prose.
+cav_infinite_interval_reason <- "The interval has no finite end"
+
 #' Calculate the average concentration during an interval.
 #'
 #' @details `cav` is `auc / (end - start)`.  When the interval has infinite
@@ -843,13 +847,13 @@ pk.calc.cav <- function(auc, start, end) {
   if (any(mask_inf)) {
     ret[mask_inf] <- 0
     rlang::warn(
-      "The interval has no finite end; average concentration is 0",
+      paste0(cav_infinite_interval_reason, "; average concentration is 0"),
       class = "pknca_warning_cav_infinite_interval"
     )
     ret <- with_exclude_reason(
       ret,
       mask = mask_inf,
-      reason = "The interval has no finite end"
+      reason = cav_infinite_interval_reason
     )
   }
   ret
