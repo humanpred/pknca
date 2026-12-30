@@ -1625,8 +1625,10 @@ analysis that relied on the generated intervals:
   extract treatment effects by contrast vector, so results do not depend on
   `options("contrasts")` or treatment level names.  Period levels in
   `be_dataset()`, `be_design()`, and `be_within_var()` keep the order of their
-  values: numeric order for numbers and numeric text (`"10"` after `"9"`),
-  factor level order for factors, and chronological order for dates.
+  values: numeric order for numbers, numeric text (`"10"` after `"9"`), and
+  text with a shared non-digit prefix followed by a whole number (`"P1"` to
+  `"P10"`, `"Period 1"` to `"Period 10"`), factor level order for factors, and
+  chronological order for dates.
   For `model_type = "anova"`
   and `"isc"` with repeated subjects, arm geometric means and their confidence
   intervals come from the `"lmer"` mixed model (requiring `lme4`, `lmerTest`,

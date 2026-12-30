@@ -25,7 +25,9 @@ endpoint (subject, period, treatment, and the endpoint value).}
 log-transformed internally.}
 
 \item{subject, period, treatment}{Column names identifying the subject, period,
-and treatment.}
+and treatment.  Period values keep their value order, including numeric
+order for numeric text and text with a shared non-digit prefix followed by
+a whole number (such as \code{"P1"} to \code{"P10"}).}
 
 \item{reference_value}{The value of \code{treatment} that is the reference.}
 

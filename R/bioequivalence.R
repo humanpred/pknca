@@ -539,30 +539,26 @@ be_expand_limits <- function(swR, regulator) {
 }
 
 # Convert a period vector `x` to an unordered factor whose level order matches
-# the values: the existing levels for a factor (dropping unused levels),
-# numeric order for numbers and for character strings that all parse as finite
-# numbers (so `"10"` follows `"9"`), value order for dates, date-times, and
-# other ordered atomic types, and character order for non-numeric text.
+# the values: factor level order for factors (dropping unused levels), value
+# order for numbers, dates, and date-times, numeric order for character strings
+# that all parse as finite numbers or share a non-digit prefix followed by a
+# whole number (such as `"P1"` to `"P10"`), and character order otherwise.
 .be_period_factor <- function(x) {
-  if (is.factor(x)) {
-    x_chr <- as.character(x)
-    lvls <- levels(x)
-    lvls <- lvls[!is.na(lvls) & lvls %in% x_chr]
-    return(factor(x_chr, levels = lvls))
+  if (!is.character(x)) {
+    if (is.double(x)) x[is.nan(x)] <- NA
+    return(factor(x, ordered = FALSE))
   }
-  x_chr <- as.character(x)
-  x_chr[is.na(x)] <- NA_character_
-  idx <- which(!is.na(x) & !duplicated(x_chr))
-  if (length(idx) == 0L) {
-    return(factor(x_chr, levels = character(0)))
+  u <- unique(x[!is.na(x)])
+  num <- suppressWarnings(as.numeric(u))
+  if (
+    !all(is.finite(num)) &&
+      all(grepl("^[^0-9]*[0-9]+$", u)) &&
+      length(unique(sub("[0-9]+$", "", u))) == 1L
+  ) {
+    num <- suppressWarnings(as.numeric(sub("^[^0-9]*", "", u)))
   }
-  if (is.character(x)) {
-    u <- x_chr[idx]
-    u_num <- suppressWarnings(as.numeric(u))
-    ord <- if (all(is.finite(u_num))) order(u_num, u) else order(u)
-    return(factor(x_chr, levels = u[ord]))
-  }
-  factor(x_chr, levels = x_chr[idx[order(x[idx])]])
+  ord <- if (all(is.finite(num))) order(num, u) else order(u)
+  factor(x, levels = u[ord])
 }
 
 # TRUE when the data describe a crossover design: some subject receives more
@@ -636,6 +632,9 @@ be_expand_limits <- function(swR, regulator) {
 #' @param subject,sequence,period,treatment Column names (length-1 character)
 #'   identifying the subject, randomization sequence, period, and treatment.
 #'   `sequence` may be `NA` to derive it from the treatment-by-period pattern.
+#'   Period values keep their value order, including numeric order for numeric
+#'   text and text with a shared non-digit prefix followed by a whole number
+#'   (such as `"P1"` to `"P10"`).
 #' @param reference_value The value of `treatment` that is the reference
 #'   formulation.
 #' @returns An object of class `be_design`: a list with elements `design` (one
@@ -883,7 +882,7 @@ print.be_design <- function(x, ...) {
     return(.be_arm_var_na())
   }
   arm$.subject <- droplevels(arm$.subject)
-  arm$.period <- .be_period_factor(arm$.period)
+  arm$.period <- droplevels(arm$.period)
   # One subject leaves no residual degrees of freedom
   if (nlevels(arm$.subject) <= 1) {
     return(.be_arm_var_na(df = 0))
@@ -947,7 +946,9 @@ print.be_design <- function(x, ...) {
 #' @param value The column name of the (untransformed) endpoint value; it is
 #'   log-transformed internally.
 #' @param subject,period,treatment Column names identifying the subject, period,
-#'   and treatment.
+#'   and treatment.  Period values keep their value order, including numeric
+#'   order for numeric text and text with a shared non-digit prefix followed by
+#'   a whole number (such as `"P1"` to `"P10"`).
 #' @param reference_value The value of `treatment` that is the reference.
 #' @param model_type `"anova"` (the default; the EMA estimator), `"isc"` (the
 #'   FDA estimator), or `"nlme"` (mixed model with treatment-specific residual
@@ -1212,7 +1213,7 @@ be_within_var <- function(data, value, subject, period, treatment,
 # test formulation.  nlme is a hard dependency of PKNCA (in Imports).
 .be_within_var_mixed <- function(work, reference_value, test_levels) {
   work$.trt <- .be_trt_factor(work$.trt, reference_value, drop = TRUE)
-  work$.period <- .be_period_factor(work$.period)
+  work$.period <- droplevels(work$.period)
   work <- .be_set_factor_contrasts(work)
   model <- tryCatch(
     nlme::lme(
@@ -1364,7 +1365,7 @@ print.be_within_var <- function(x, ...) {
   if (!any(keep_row)) {
     return(empty)
   }
-  per <- .be_period_factor(work$.period[keep_row])
+  per <- droplevels(work$.period[keep_row])
   if (nlevels(per) == 0L) {
     return(empty)
   }
@@ -1412,7 +1413,7 @@ print.be_within_var <- function(x, ...) {
   if (derived) {
     return(as.character(tapply(
       seq_len(nrow(work)), subj, .be_subject_pattern,
-      per = .be_period_factor(work$.period), trt = as.character(work$.trt)
+      per = work$.period, trt = as.character(work$.trt)
     )))
   }
   if (anyNA(work$.sequence)) {
@@ -2541,7 +2542,7 @@ print.be_within_var <- function(x, ...) {
   }
   w$.trt <- .be_trt_factor(w$.trt, ref, drop = TRUE)
   w$.subject <- droplevels(as.factor(w$.subject))
-  w$.period <- .be_period_factor(w$.period)
+  w$.period <- droplevels(w$.period)
   w <- .be_set_factor_contrasts(w, include_subject = TRUE)
   design_terms <-
     if (.be_is_parallel(w)) {
@@ -6005,6 +6006,9 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   object or detected from common column names.  `sequence` may be absent.
 #'   `period` may be absent when each subject has one row per requested
 #'   endpoint (a parallel design), and the data are then a single period.
+#'   Period values keep their value order, including numeric order for numeric
+#'   text and text with a shared non-digit prefix followed by a whole number
+#'   (such as `"P1"` to `"P10"`).
 #' @param design An optional [be_design()] object.  When `NULL`, the design is
 #'   classified from the subjects, periods, and treatments of the requested
 #'   endpoints that have at least one usable value, including administrations
