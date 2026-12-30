@@ -76,16 +76,29 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
   if (is.na(c0)) {
     return(structure(NA_real_, exclude = "c0 is not calculated"))
   }
-  if (0 %in% data$time) {
-    abort_invalid_auxciv_values(c0 = c0, auxc = auxc, auxc_name = auxc_name, call = call)
+  idx_zero <- match(0, data$time)
+  if (!is.na(idx_zero)) {
+    if (idx_zero >= nrow(data)) {
+      return(
+        structure(
+          NA_real_,
+          exclude =
+            "AUC cannot be calculated with only one measured concentration"
+        )
+      )
+    }
+    abort_invalid_auxciv_values(
+      c0 = c0, auxc = auxc, auxc_name = auxc_name, call = call
+    )
+    idx_pair <- c(idx_zero, idx_zero + 1L)
     auxc_first <-
       fun_auxc_last(
-        conc = data$conc[1:2], time = data$time[1:2],
+        conc = data$conc[idx_pair], time = data$time[idx_pair],
         ..., options = options, check = FALSE
       )
     auxc_second <-
       fun_auxc_last(
-        conc = c(c0, data$conc[2]), time = data$time[1:2],
+        conc = c(c0, data$conc[idx_zero + 1L]), time = data$time[idx_pair],
         ..., options = options, check = FALSE
       )
     auxc + auxc_second - auxc_first
