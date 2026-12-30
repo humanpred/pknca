@@ -856,6 +856,62 @@ test_that("assert_unknown_dots() accepts empty or allowed dots and aborts on unu
     "Unknown argument(s) to my_fun(): `start`.  Use `target_groups`."
   )
 
+  # unnamed_hint applies only when at least one dot is unnamed
+  expect_null(
+    expect_invisible(
+      assert_unknown_dots(
+        "my_fun",
+        .internal = 1,
+        allowed = ".internal",
+        unnamed_hint = "  Name all arguments."
+      )
+    )
+  )
+  err_named_no_unnamed_hint <- expect_error(
+    assert_unknown_dots(
+      "my_fun",
+      start = 0,
+      valid_args = c("data", "target_groups"),
+      hint = "  Use `target_groups`.",
+      unnamed_hint = "  Name all arguments."
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_named_no_unnamed_hint),
+    "Unknown argument(s) to my_fun(): `start`.  Use `target_groups`."
+  )
+  err_unnamed_hint <- expect_error(
+    assert_unknown_dots(
+      "my_fun",
+      1,
+      unnamed_hint = "  Name all arguments."
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unnamed_hint),
+    "Unknown argument(s) to my_fun(): (unnamed).  Name all arguments."
+  )
+  err_mixed_hints <- expect_error(
+    assert_unknown_dots(
+      "my_fun",
+      start = 0,
+      1,
+      valid_args = c("data", "target_groups"),
+      hint = "  Use `target_groups`.",
+      unnamed_hint = "  Name all arguments."
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_mixed_hints),
+    paste0(
+      "Unknown argument(s) to my_fun(): `start`, (unnamed).",
+      "  Use `target_groups`.  Name all arguments."
+    )
+  )
+
   # Caller-formals lookup via wrapper function
   res <- test_dots_caller_helper(.internal = 42)
   expect_identical(res$dots, list(.internal = 42))

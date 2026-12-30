@@ -199,7 +199,7 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
                               ref_vary = NULL, grpid_cols = NULL, grpid_numeric = NULL) {
   assert_unknown_dots(
     "PKNCAdata", ...,
-    hint = paste(
+    unnamed_hint = paste(
       "  All arguments other than `data.conc` and `data.dose`",
       "must be named."
     )

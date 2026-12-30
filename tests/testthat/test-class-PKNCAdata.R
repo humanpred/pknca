@@ -432,8 +432,17 @@ test_that("Ensure that unexpected arguments to PKNCAdata give an error (related 
   )
   expect_identical(
     conditionMessage(err_typo),
+    "Unknown argument(s) to PKNCAdata(): `interval` (did you mean `intervals`?)."
+  )
+  err_mixed <- expect_error(
+    PKNCAdata(obj.conc, obj.dose, intervls = 1, 2),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_mixed),
     paste(
-      "Unknown argument(s) to PKNCAdata(): `interval` (did you mean `intervals`?).",
+      "Unknown argument(s) to PKNCAdata():",
+      "`intervls` (did you mean `intervals`?), (unnamed).",
       " All arguments other than `data.conc` and `data.dose` must be named."
     )
   )
