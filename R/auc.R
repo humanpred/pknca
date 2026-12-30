@@ -204,15 +204,7 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   }
   tlast_orig <- pk.calc.tlast(data$conc, data$time, check = FALSE)
   clast_obs_orig <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
-  auc_type_calc <-
-    if (auc.type %in% "AUCall" && isTRUE(tlast_orig >= max(data$time))) {
-      # AUCall adds only the triangle from Clast to the first BLQ sample after
-      # it.  With no sample after Tlast, AUCall equals AUClast so an estimated
-      # interval end does not become a BLQ point to draw a triangle to.
-      "AUClast"
-    } else {
-      auc.type
-    }
+  auc_type_calc <- resolve_aucall_type(auc.type, tlast_orig, data$time)
   lambda_z_interp <- if (auc_type_calc %in% "AUCinf") lambda.z else NA_real_
   clast_interp <- if (auc_type_calc %in% "AUCinf") clast else clast_obs_orig
   # Estimate boundary concentrations from the full cleaned profile so that
