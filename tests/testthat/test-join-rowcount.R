@@ -566,10 +566,7 @@ join_site_count_unique_subjects <- function(df) {
 # --- Layer 1: Behavioural tests on ambiguous join keys -----------------------
 
 test_that("CDISC route lookup and translation preserve exact row counts when a subject has two routes", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   d_conc <- data.frame(
     Subject = rep(1:2, each = 6L),
@@ -655,10 +652,7 @@ test_that("CDISC route lookup and translation preserve exact row counts when a s
 })
 
 test_that("sparse bootstrap with a dose preserves exact replicate and animal counts without cross-multiplication", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   n_animals <- 18L
   n_boot <- 3L
@@ -747,10 +741,7 @@ test_that("sparse bootstrap with a dose preserves exact replicate and animal cou
 })
 
 test_that("colliding conc and dose unit column names preserve exact units table and result row counts", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   d_conc_collide <- data.frame(
     subject = rep(1:2, each = 5L),
@@ -804,10 +795,7 @@ test_that("colliding conc and dose unit column names preserve exact units table 
 })
 
 test_that("subject-stratified units tables preserve exact row counts across joins and conversions", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   d_conc <- data.frame(
     subject = rep(1:2, each = 5L),
@@ -931,10 +919,7 @@ test_that("subject-stratified units tables preserve exact row counts across join
 })
 
 test_that("normalize() with a group-less table preserves exact row counts and rejects ambiguous tables", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   d_conc <- data.frame(
     subject = rep(1:2, each = 5L),
@@ -1002,10 +987,7 @@ test_that("normalize() with a group-less table preserves exact row counts and re
 })
 
 test_that("update() with deleted groups preserves exact row counts for remaining groups", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   d_conc <- data.frame(
     Subject = rep(1:3, each = 5L),

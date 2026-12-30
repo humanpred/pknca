@@ -1608,23 +1608,15 @@ test_that("be_assess attaches a methods caption", {
   expect_match(attr(fda, "caption"), "Howe/Hyslop")
 })
 
-be_units_missing_acc <- new.env(parent = emptyenv())
-
-be_count_units_missing_warning <- function(w) {
-  be_units_missing_acc$n <- be_units_missing_acc$n + 1L
-  invokeRestart("muffleWarning")
-}
-
 test_that("be_compare emits the units-missing warning only once", {
   skip_if_no_be_mixed()
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"))
   d$PPORRESU <- NULL # unit-less
-  be_units_missing_acc$n <- 0L
-  withCallingHandlers(
+  collected <- collect_conditions(
     be_compare(d, "treatment", "R", "auclast", regulators = c("EMA", "HC", "GCC", "FDA")),
-    pknca_warning_be_units_missing = be_count_units_missing_warning
+    class = "pknca_warning_be_units_missing"
   )
-  expect_identical(be_units_missing_acc$n, 1L)
+  expect_identical(length(collected$conditions), 1L)
 })
 
 # Friendlier defaults and the non-log-normal guard ---------------------------
@@ -2211,27 +2203,6 @@ test_that("contrast helpers handle non-default contrasts, aliasing, and degenera
 
 # Arm geometric means from lmer for anova/isc with repeated subjects ----------
 
-be_mock_no_lme4 <- function(pkg) {
-  if (identical(pkg, "lme4")) {
-    return(FALSE)
-  }
-  requireNamespace(pkg, quietly = TRUE)
-}
-
-be_mock_no_lmertest <- function(pkg) {
-  if (identical(pkg, "lmerTest")) {
-    return(FALSE)
-  }
-  requireNamespace(pkg, quietly = TRUE)
-}
-
-be_mock_no_emmeans <- function(pkg) {
-  if (identical(pkg, "emmeans")) {
-    return(FALSE)
-  }
-  requireNamespace(pkg, quietly = TRUE)
-}
-
 be_counting_fit_single <- function(ds_ep, model_type = c("lmer", "nlme", "anova", "isc", "gls"),
                                    scaling = TRUE,
                                    comparison = c("pairwise", "all_arms"),
@@ -2457,7 +2428,7 @@ test_that("parallel anova keeps subject-free lm arm columns and does not require
   skip_if_not_installed("emmeans")
 
   d_par <- generate_be_parallel()
-  local_mocked_bindings(pknca_has_package = be_mock_no_lme4)
+  local_without_package("lme4")
   res <- be_assess(
     d_par, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"
   )
@@ -2532,7 +2503,7 @@ test_that("crossover anova and isc stop with the lmer package errors when lme4/l
     "cmax"
   )
 
-  local_mocked_bindings(pknca_has_package = be_mock_no_lme4)
+  local_without_package("lme4")
   expect_error(
     be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
     class = "pknca_error_be_missing_lme4"
@@ -2542,7 +2513,7 @@ test_that("crossover anova and isc stop with the lmer package errors when lme4/l
     class = "pknca_error_be_missing_lme4"
   )
 
-  local_mocked_bindings(pknca_has_package = be_mock_no_lmertest)
+  local_without_package("lmerTest")
   expect_error(
     be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
     class = "pknca_error_be_missing_lme4"
@@ -2550,7 +2521,7 @@ test_that("crossover anova and isc stop with the lmer package errors when lme4/l
 
   skip_if_not_installed("lme4")
   skip_if_not_installed("lmerTest")
-  local_mocked_bindings(pknca_has_package = be_mock_no_emmeans)
+  local_without_package("emmeans")
   expect_error(
     be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
     class = "pknca_error_be_lmer_missing_emmeans"

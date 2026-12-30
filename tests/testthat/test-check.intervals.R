@@ -601,10 +601,6 @@ test_that("get.parameter.deps() tells apart calls that differ only in a number's
   expect_equal(get.parameter.deps("pknca_test_deps_b_"), "pknca_test_deps_b_")
 })
 
-pknca_test_by_route_auc_fun <- function(auc) {
-  auc * 2
-}
-
 test_that("get.parameter.deps() uses the union over routes while parameter_deps_for_route() is per-route", {
   local_interval_cols()
   base_aucivlast <- get.parameter.deps("aucivlast")
@@ -632,23 +628,12 @@ test_that("get.parameter.deps() uses the union over routes while parameter_deps_
       PKNCA:::parameter_deps_for_route("auclast", "extravascular")
   )
 
-  assign("pknca_test_by_route_auc_fun", pknca_test_by_route_auc_fun, envir = globalenv())
-  withr::defer(rm("pknca_test_by_route_auc_fun", envir = globalenv()))
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_br_dep",
-    FUN = "pknca_test_by_route_auc_fun",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucivlast",
     pretty_name = "Test route dep",
-    desc = "Test route dep",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivlast"),
-        depends = "aucivlast"
-      )
-    )
+    desc = "Test route dep"
   )
   # Union over routes (exported get.parameter.deps) includes the parameter for
   # both aucivlast and auclast, and recursive = TRUE takes the union of inputs

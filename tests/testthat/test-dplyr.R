@@ -1,24 +1,7 @@
-msg_grabber_acc <- new.env(parent = emptyenv())
-
-msg_grabber_handler <- function(m) {
-  msg_grabber_acc$messages <- c(msg_grabber_acc$messages, m$message)
-  invokeRestart("muffleMessage")
-}
-
-# based on purrr:::capture_output
-msg_grabber <- function(code) {
-  msg_grabber_acc$messages <- character()
-  withCallingHandlers(code, message = msg_grabber_handler)
-  msg_grabber_acc$messages
-}
-
 test_that("dplyr filter", {
-  tmpconc <- generate.conc(2, 1, 0:24)
-  tmpdose <- generate.dose(tmpconc)
-  myconc <- PKNCAconc(tmpconc, formula=conc~time|treatment+ID)
-  mydose <- PKNCAdose(tmpdose, formula=dose~time|treatment+ID)
-  mydata <- PKNCAdata(myconc, mydose)
-  myresult <- pk.nca(mydata)
+  gen <- generated_nca(2, 1, 0:24)
+  myconc <- gen$conc
+  myresult <- gen$result
 
   filtered <- filter(myresult, PPTESTCD == "auclast")
   filtered_manual <- myresult
@@ -37,15 +20,17 @@ test_that("dplyr filter", {
 })
 
 test_that("dplyr left_join", {
-  tmpconc <- generate.conc(2, 1, 0:24)
-  tmpdose <- generate.dose(tmpconc)
-  myconc <- PKNCAconc(tmpconc, formula=conc~time|treatment+ID)
-  mydose <- PKNCAdose(tmpdose, formula=dose~time|treatment+ID)
-  mydata <- PKNCAdata(myconc, mydose)
-  myresult <- pk.nca(mydata)
+  gen <- generated_nca(2, 1, 0:24)
+  myconc <- gen$conc
+  mydose <- gen$dose
+  myresult <- gen$result
 
   joindf <- data.frame(ID=1, foo="bar")
-  msg_join_id <- msg_grabber(left_join(data.frame(ID = 1), data.frame(ID = 1)))
+  msg_join_id <- vapply(
+    collect_conditions(left_join(data.frame(ID = 1), data.frame(ID = 1)), class = "message")$conditions,
+    conditionMessage,
+    ""
+  )
   expect_message(
     joined <- left_join(myresult, joindf),
     msg_join_id,
@@ -363,9 +348,7 @@ test_that("dplyr filter on PKNCAresults without dose data filters conc and inter
 })
 
 test_that("dplyr filter on PKNCAresults keeps user_options", {
-  old_max_missing <- PKNCA.options("max.missing")
-  withr::defer(PKNCA.options(max.missing = old_max_missing))
-  PKNCA.options(max.missing = 0.5)
+  local_pknca_options(max.missing = 0.5)
 
   d_conc <- data.frame(
     part = rep(c("SAD", "MAD"), each = 10),

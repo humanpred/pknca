@@ -1031,16 +1031,15 @@ test_that("A preferred unit equal to the original unit needs no conversion (and 
 })
 
 test_that("pknca_units_table for PKNCAdata joins ordered factor groups whose levels differ", {
-  ord <- function(x, levels) factor(x, levels = levels, ordered = TRUE)
   d_conc <-
     data.frame(
-      subject = ord(rep(c("a", "b"), each = 3), c("b", "a")),
+      subject = ordered(rep(c("a", "b"), each = 3), levels = c("b", "a")),
       time = rep(0:2, 2),
       conc = c(0, 2, 1, 0, 3, 1)
     )
   d_dose <-
     data.frame(
-      subject = ord(c("a", "b"), c("c", "b", "a")),
+      subject = ordered(c("a", "b"), levels = c("c", "b", "a")),
       time = 0, dose = 10, doseu = c("mg", "ug")
     )
   o_data <-
@@ -2228,8 +2227,7 @@ test_that("automatic conversion can be turned off", {
     regexp = "auto_convert"
   )
   old_auto <- PKNCA.options("auto_convert_units")
-  withr::defer(PKNCA.options(auto_convert_units = old_auto))
-  PKNCA.options(auto_convert_units = FALSE)
+  local_pknca_options(auto_convert_units = FALSE)
   expect_equal(names(pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr")), c("PPORRESU", "PPTESTCD"))
   PKNCA.options(auto_convert_units = old_auto)
   expect_error(PKNCA.options(auto_convert_units = "yes"))

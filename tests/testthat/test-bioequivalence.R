@@ -1622,19 +1622,9 @@ test_that("be_design calls RR/TT parallel with a repeated-measures model", {
   expect_identical(des$recommended_model_type, "lmer")
 })
 
-record_be_warning <- function(w, box) {
-  box$warnings[[length(box$warnings) + 1L]] <- w
-  invokeRestart("muffleWarning")
-}
-
 collect_be_warnings <- function(expr) {
-  box <- new.env(parent = emptyenv())
-  box$warnings <- list()
-  value <- withCallingHandlers(
-    expr,
-    warning = purrr::partial(record_be_warning, box = box)
-  )
-  list(value = value, warnings = box$warnings)
+  collected <- collect_conditions(expr, class = "warning")
+  list(value = collected$value, warnings = collected$conditions)
 }
 
 test_that("be_compare collapses pknca_warning_be_few_replicated_subjects to one warning", {
@@ -3660,10 +3650,6 @@ test_that("formula-building defects and covariate errors propagate outside model
   }
 })
 
-be_without_emmeans <- function(pkg) {
-  pkg != "emmeans"
-}
-
 test_that("print.be_regulator prints the swR switch for the FDA framework", {
   fda <- be_regulator("FDA")
   out <- capture.output(ret <- print(fda))
@@ -3884,7 +3870,7 @@ test_that("be_assess parallel ANOVA returns NA arm geometric means when emmeans 
   expect_false(anyNA(res_full$gm_test))
   expect_false(anyNA(res_full$gm_test_lower))
   expect_false(anyNA(res_full$gm_test_upper))
-  local_mocked_bindings(pknca_has_package = be_without_emmeans)
+  local_without_package("emmeans")
   res_no_emm <- be_assess(
     d, "treatment", "R", "auclast",
     regulator = "ABE", model_type = "anova"

@@ -580,10 +580,6 @@ test_that("find.dose.regimen rarely reads jittered daily dosing as a cycle", {
   }
 })
 
-mock_regimen_no_units <- function(pkg) {
-  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
-}
-
 mock_regimen_units_conv_error <- function(...) {
   stop("the units conversion was reached")
 }
@@ -594,8 +590,8 @@ test_that("find.dose.regimen uses base-R spellings without the units package and
   with_units_min <- find.dose.regimen(doses_min, timeu = "min")
   with_units_day <- find.dose.regimen(doses_day, timeu = "day")
 
+  local_without_package("units")
   local_mocked_bindings(
-    pknca_has_package = mock_regimen_no_units,
     pknca_units_conversion_factor = mock_regimen_units_conv_error
   )
   # Base-R spellings work without the units package and match the units path
@@ -642,7 +638,7 @@ test_that("find.dose.regimen uses base-R spellings without the units package and
 })
 
 test_that("PKNCAdata says once per group when the units package is needed", {
-  local_mocked_bindings(pknca_has_package = mock_regimen_no_units)
+  local_without_package("units")
   doses <- c(0, 24.5, 49, 73, 97.5)
   times <- sort(unique(c(doses, 97.5 + c(0.5, 1, 2, 4, 8, 12, 24, 36, 48))))
   d_conc <- data.frame(
@@ -707,8 +703,8 @@ test_that("without the units package, unknown spellings fall back to the data wh
     PKNCAdose(d_dose_day, dose ~ time | subject)
   )
 
+  local_without_package("units")
   local_mocked_bindings(
-    pknca_has_package = mock_regimen_no_units,
     pknca_units_conversion_factor = mock_regimen_units_conv_error
   )
   expect_no_message(

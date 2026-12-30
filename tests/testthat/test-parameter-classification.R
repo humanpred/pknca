@@ -953,58 +953,33 @@ test_that("pknca_parameter_table() errors for a name that is not a parameter", {
   )
 })
 
-pknca_test_route_cls_auc <- function(auc) {
-  auc * 2
-}
-
 pknca_test_route_cls_iv <- function(auc, duration.dose) {
   auc + duration.dose
 }
 
 test_that("classify_routes() uses per-route dependency graphs for by_route parameters", {
-  local_interval_cols()
-  assign("pknca_test_route_cls_auc", pknca_test_route_cls_auc, envir = globalenv())
-  assign("pknca_test_route_cls_iv", pknca_test_route_cls_iv, envir = globalenv())
-  withr::defer(rm(list = c("pknca_test_route_cls_auc", "pknca_test_route_cls_iv"), envir = globalenv()))
-
   # Reaches c0/aucivlast only on iv_bolus; default reaches auclast -> all 4 routes
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_cls_all_routes",
-    FUN = "pknca_test_route_cls_auc",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucivlast",
     pretty_name = "Test all routes",
-    desc = "Test all routes",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivlast"),
-        depends = "aucivlast"
-      )
-    )
+    desc = "Test all routes"
   )
   # Also takes duration.dose -> all 3 IV routes, not extravascular, not bolus-only
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_cls_iv_routes",
-    FUN = "pknca_test_route_cls_iv",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucivlast",
+    fun = pknca_test_route_cls_iv,
+    fun_name = "pknca_test_route_cls_iv",
     pretty_name = "Test IV routes",
-    desc = "Test IV routes",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivlast"),
-        depends = "aucivlast"
-      )
-    )
+    desc = "Test IV routes"
   )
   # Default reaches c0 -> stays bolus-only
   add.interval.col(
     "pknca_test_cls_bolus_only",
-    FUN = "pknca_test_route_cls_auc",
+    FUN = "pknca_test_double_auc",
     values = c(FALSE, TRUE),
     unit_type = "auc",
     pretty_name = "Test bolus only",

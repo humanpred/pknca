@@ -77,9 +77,7 @@ silent_sub_check_h9 <- function() {
 }
 
 silent_sub_check_debug <- function() {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   expect_identical(PKNCA.options("debug"), FALSE)
   PKNCA.options(debug = FALSE)

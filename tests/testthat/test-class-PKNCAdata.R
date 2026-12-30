@@ -636,10 +636,6 @@ test_that("The legacy single-dose intervals warn for a time unit other than hour
   )
 })
 
-mock_pkncadata_no_units <- function(pkg) {
-  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
-}
-
 test_that("legacy single-dose intervals warn for min and day without the units package", {
   d_conc <- data.frame(
     subject = 1,
@@ -663,7 +659,7 @@ test_that("legacy single-dose intervals warn for min and day without the units p
     PKNCAdata(o_conc_day, o_dose, options = legacy)
   )
 
-  local_mocked_bindings(pknca_has_package = mock_pkncadata_no_units)
+  local_without_package("units")
   expect_warning(
     no_units_min <- PKNCAdata(o_conc_min, o_dose, options = legacy),
     regexp = "the time unit is 'min', so they end at 24 min",
@@ -1195,8 +1191,7 @@ test_that("PKNCAdata() automatic intervals match single-group runs across mixed 
 })
 
 test_that("PKNCAdata() reflects newly registered parameters and changed options across calls", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
+  local_pknca_options()
   local_interval_cols()
 
   d_conc <- data.frame(

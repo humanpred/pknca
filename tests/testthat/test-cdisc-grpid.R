@@ -513,10 +513,7 @@ test_that("pknca_interval_number() numbers same-window rows apart by window_cols
 })
 
 test_that("CDISC output keeps and numbers global keep_interval_cols apart", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(keep_interval_cols = "visit")
+  local_pknca_options(.default = TRUE, keep_interval_cols = "visit")
 
   d_conc <- data.frame(Subject = 1, time = c(0, 1, 2), conc = c(0, 10, 5))
   iv <- data.frame(

@@ -290,9 +290,7 @@ option_passthrough_direct_roots <- function(
 }
 
 test_that("auc.method passes through to every AUC-derived registered parameter", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   candidates <- option_passthrough_candidates()
   allow_names <- names(OPTION_PASSTHROUGH_AUC_ALLOWLIST)
@@ -369,9 +367,7 @@ test_that("auc.method passes through to every AUC-derived registered parameter",
 })
 
 test_that("allow-listed sparse-only AUC estimators stay linear-only regardless of auc.method", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   d_sparse <- data.frame(
     subject = rep(1:3, each = 5),
@@ -414,9 +410,7 @@ test_that("allow-listed sparse-only AUC estimators stay linear-only regardless o
 })
 
 test_that("direct pk.calc.auc* sub-interval, no-t0 auciv, aucabove, and time.above pass auc.method", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   time <- c(0, 0.5, 1, 2, 4, 8, 12, 16, 20)
   conc <- c(2, 100, 40, 120, 30, 6, 1.5, 0.3, 0)
@@ -600,9 +594,7 @@ test_that("direct pk.calc.auc* sub-interval, no-t0 auciv, aucabove, and time.abo
 })
 
 test_that("per-data options override globals for max.missing, keep_interval_cols, conc.blq, and conc.na", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   # 1. max.missing in summary(): 1 of 4 subjects missing (25%)
   d_mm <- data.frame(

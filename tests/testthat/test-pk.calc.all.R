@@ -901,13 +901,7 @@ test_that("Can calculate parameters requiring extra arguments", {
 })
 
 test_that("calculate with sparse data", {
-  d_sparse <-
-    data.frame(
-      id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
-      conc = c(0, 0, 0,  1.75, 2.2, 1.58, 4.63, 2.99, 1.52, 3.03, 1.98, 2.22, 3.34, 1.3, 1.22, 3.54, 2.84, 2.55, 0.3, 0.0421, 0.231),
-      time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24),
-      dose = c(100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
-    )
+  d_sparse <- sparse_example_conc()
   o_conc_sparse <- PKNCAconc(d_sparse, conc~time|id, sparse=TRUE)
 
   d_intervals <-
@@ -1055,12 +1049,7 @@ test_that("sparse data give dense parameters the mean profile and sparse paramet
 
   # 9 subjects, 21 measurements, 7 unique times, so the mean profile has 7 rows
   # and the pooled samples have 21
-  d_sparse <-
-    data.frame(
-      id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
-      conc = c(0, 0, 0, 1.75, 2.2, 1.58, 4.63, 2.99, 1.52, 3.03, 1.98, 2.22, 3.34, 1.3, 1.22, 3.54, 2.84, 2.55, 0.3, 0.0421, 0.231),
-      time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24)
-    )
+  d_sparse <- sparse_example_conc(include_dose = FALSE)
   o_conc_sparse <- PKNCAconc(d_sparse, conc~time|id, sparse = TRUE)
   d_intervals <-
     data.frame(
@@ -1097,13 +1086,7 @@ test_that("sparse data give dense parameters the mean profile and sparse paramet
 })
 
 test_that("sparse data calculate auclast and aumclast with the sparse estimators", {
-  d_sparse <-
-    data.frame(
-      id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
-      conc = c(0, 0, 0, 1.75, 2.2, 1.58, 4.63, 2.99, 1.52, 3.03, 1.98, 2.22, 3.34, 1.3, 1.22, 3.54, 2.84, 2.55, 0.3, 0.0421, 0.231),
-      time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24),
-      dose = 100
-    )
+  d_sparse <- sparse_example_conc()
   d_dose <- unique(d_sparse[, c("id", "dose")])
   d_dose$time <- 0
   o_conc_sparse <- PKNCAconc(d_sparse, conc~time|id, sparse = TRUE)
@@ -1207,20 +1190,8 @@ test_that("a parameter only a sparse estimator produces is refused for dense dat
   )
 })
 
-sparse_auc_method_msg_acc <- new.env(parent = emptyenv())
-
-count_sparse_auc_method_msg <- function(m) {
-  sparse_auc_method_msg_acc$n <- sparse_auc_method_msg_acc$n + 1L
-  rlang::cnd_muffle(m)
-}
-
 count_sparse_auc_method_messages <- function(expr) {
-  sparse_auc_method_msg_acc$n <- 0L
-  withCallingHandlers(
-    expr,
-    pknca_message_sparse_auc_method = count_sparse_auc_method_msg
-  )
-  sparse_auc_method_msg_acc$n
+  length(collect_conditions(expr, class = "pknca_message_sparse_auc_method")$conditions)
 }
 
 test_that("pk.nca says once that auc.method does not reach the sparse estimators", {
@@ -2021,14 +1992,33 @@ test_that("pk.nca can be run for each parameter independently (#473)", {
     required = c("auclast", "cmax", "half.life")
   )
   needs_finite <- finite_interval_params()
-  for (param in dense_params) {
+  # Build pre-validated PKNCAdata templates once and toggle one parameter per
+  # iteration; pk.nca() still runs assert_intervals() on every call.  The first
+  # dense and sparse parameters also run through PKNCAdata() directly.
+  o_dense_both <- PKNCAdata(
+    o_conc_dense, o_dose_dense,
+    intervals = data.frame(start = c(0, 25), end = c(25, Inf), auclast = FALSE)
+  )
+  o_dense_finite <- PKNCAdata(
+    o_conc_dense, o_dose_dense,
+    intervals = data.frame(start = 0, end = 25, auclast = FALSE)
+  )
+  for (i in seq_along(dense_params)) {
+    param <- dense_params[i]
     # A parameter that needs a finite interval end is requested only on the
     # interval that has one
-    intervals_with_param <-
-      intervals_dense[!(param %in% needs_finite & is.infinite(intervals_dense$end)), ]
-    intervals_with_param[[param]] <- TRUE
-    o_data <- PKNCAdata(o_conc_dense, o_dose_dense,
-                        intervals = intervals_with_param)
+    if (i == 1L) {
+      intervals_with_param <-
+        intervals_dense[!(param %in% needs_finite & is.infinite(intervals_dense$end)), ]
+      intervals_with_param[[param]] <- TRUE
+      o_data <- PKNCAdata(
+        o_conc_dense, o_dose_dense,
+        intervals = intervals_with_param
+      )
+    } else {
+      o_data <- if (param %in% needs_finite) o_dense_finite else o_dense_both
+      o_data$intervals[[param]] <- TRUE
+    }
     expect_no_error(
       param_res <- pk.nca(o_data)
     )
@@ -2045,15 +2035,26 @@ test_that("pk.nca can be run for each parameter independently (#473)", {
     sparse_params,
     required = c("sparse_auclast", "cl.sparse.last")
   )
-  for (param in sparse_params) {
-    intervals_with_param <- intervals_sparse
-    intervals_with_param[[param]] <- TRUE
-    o_data <-
-      without_sparse_deprecation(
-        PKNCAdata(o_conc_sparse, o_dose_sparse, intervals = intervals_with_param)
-      )
+  o_sparse_base <- without_sparse_deprecation(
+    PKNCAdata(o_conc_sparse, o_dose_sparse, intervals = intervals_sparse)
+  )
+  for (i in seq_along(sparse_params)) {
+    param <- sparse_params[i]
+    if (i == 1L) {
+      intervals_with_param <- intervals_sparse
+      intervals_with_param[[param]] <- TRUE
+      o_data <-
+        without_sparse_deprecation(
+          PKNCAdata(o_conc_sparse, o_dose_sparse, intervals = intervals_with_param)
+        )
+    } else {
+      o_data <- o_sparse_base
+      o_data$intervals[[param]] <- TRUE
+    }
     expect_no_error(
-      param_res <- without_sparse_auc_method_note(pk.nca(o_data))
+      param_res <- without_sparse_deprecation(
+        without_sparse_auc_method_note(pk.nca(o_data))
+      )
     )
     expect_false(
       all(is.na(param_res$result$PPORRES)),
@@ -2282,13 +2283,6 @@ test_that("mrt.md.inf.pred and vss.md.inf.pred get tau the same way (#151)", {
   expect_false(is.na(value[["mrt.md.inf.pred"]]))
 })
 
-tau_warning_acc <- new.env(parent = emptyenv())
-
-collect_tau_warning_class <- function(w) {
-  tau_warning_acc$warn_class <- c(tau_warning_acc$warn_class, class(w)[1])
-  invokeRestart("muffleWarning")
-}
-
 test_that("mrt.ivmd and vss.ivmd correct the multiple-dose MRT for the infusion duration (#151)", {
   # The same steady-state one-compartment profile as above (CL=0.5, V=10,
   # k=0.05, 100 q24h) given as a 4 hour infusion instead of a bolus.  The true
@@ -2346,13 +2340,12 @@ test_that("mrt.ivmd and vss.ivmd correct the multiple-dose MRT for the infusion 
   # given once for the group; collect them all so that none escapes.
   interval_no_tau <- interval_obs
   interval_no_tau$tau <- NULL
-  tau_warning_acc$warn_class <- character()
-  res_na <-
-    withCallingHandlers(
-      as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals=interval_no_tau))),
-      warning = collect_tau_warning_class
-    )
-  expect_equal(tau_warning_acc$warn_class, "pknca_warning_tau_undetermined",
+  collected_na <- collect_conditions(
+    as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals=interval_no_tau))),
+    class = "warning"
+  )
+  res_na <- collected_na$value
+  expect_equal(collected_na$classes, "pknca_warning_tau_undetermined",
                info="one warning for the group, not one per parameter taking tau")
   value_na <- stats::setNames(res_na$PPORRES, res_na$PPTESTCD)
   expect_equal(value_na[["mrt.ivmd.inf.obs"]], NA_real_)
@@ -4143,12 +4136,7 @@ test_that("running an NCA does not change the parameter registry", {
     list(arglist = list(conc = "conc", check = "check"), required = "conc")
   )
 
-  d_sparse <-
-    data.frame(
-      id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
-      conc = c(0, 0, 0, 1.75, 2.2, 1.58, 4.63, 2.99, 1.52, 3.03, 1.98, 2.22, 3.34, 1.3, 1.22, 3.54, 2.84, 2.55, 0.3, 0.0421, 0.231),
-      time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24)
-    )
+  d_sparse <- sparse_example_conc(include_dose = FALSE)
   suppressMessages(pk.nca(PKNCAdata(
     PKNCAconc(d_sparse, conc~time|id, sparse = TRUE),
     intervals = data.frame(start = 0, end = 24, auclast = TRUE)
@@ -4787,30 +4775,13 @@ test_that("parameters depending on c0 alone use unimputed data and degenerate in
   expect_equal(c0_na_row$exclude, "All concentrations are missing")
 })
 
-pknca_test_scale_auc <- function(auc) {
-  auc * 2
-}
-
 test_that("pk.nca() resolves by_route formalsmap and depends per interval route", {
-  local_interval_cols()
-  assign("pknca_test_scale_auc", pknca_test_scale_auc, envir = globalenv())
-  withr::defer(rm("pknca_test_scale_auc", envir = globalenv()))
-
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_route_param",
-    FUN = "pknca_test_scale_auc",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucivlast",
     pretty_name = "Test route param",
-    desc = "Test route param",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivlast"),
-        depends = "aucivlast"
-      )
-    )
+    desc = "Test route param"
   )
 
   d_conc <- data.frame(
@@ -4909,42 +4880,20 @@ test_that("pk.nca() resolves by_route formalsmap and depends per interval route"
 })
 
 test_that("pk.nca() switches by_route inputs across intervals when route changes in one group", {
-  local_interval_cols()
-  assign("pknca_test_scale_auc", pknca_test_scale_auc, envir = globalenv())
-  withr::defer(rm("pknca_test_scale_auc", envir = globalenv()))
-
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_route_multi",
-    FUN = "pknca_test_scale_auc",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucivlast",
     pretty_name = "Test route multi",
-    desc = "Test route multi",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivlast"),
-        depends = "aucivlast"
-      )
-    )
+    desc = "Test route multi"
   )
-
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_route_partial",
-    FUN = "pknca_test_scale_auc",
-    values = c(FALSE, TRUE),
+    plain = "cmin",
+    iv_bolus = "cmax",
     unit_type = "conc",
     pretty_name = "Test route partial",
-    desc = "Test route partial",
-    formalsmap = list(auc = "cmin"),
-    depends = "cmin",
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "cmax"),
-        depends = "cmax"
-      )
-    )
+    desc = "Test route partial"
   )
 
   # One subject receives IV bolus at t = 0, IV infusion (dur 1) at t = 12,
@@ -5040,25 +4989,13 @@ test_that("pk.nca() switches by_route inputs across intervals when route changes
 })
 
 test_that("pk.nca() selects by_route$iv_continuous_infusion only when infusion lasts through last sample", {
-  local_interval_cols()
-  assign("pknca_test_scale_auc", pknca_test_scale_auc, envir = globalenv())
-  withr::defer(rm("pknca_test_scale_auc", envir = globalenv()))
-
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_cont_param",
-    FUN = "pknca_test_scale_auc",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "cmax",
+    route = "iv_continuous_infusion",
     pretty_name = "Test continuous infusion",
-    desc = "Test continuous infusion",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    by_route = list(
-      iv_continuous_infusion = list(
-        formalsmap = list(auc = "cmax"),
-        depends = "cmax"
-      )
-    )
+    desc = "Test continuous infusion"
   )
 
   d_conc <- data.frame(
@@ -5202,25 +5139,13 @@ test_that("interval_route_class() handles degenerate inputs, CDISC preference, a
 })
 
 test_that("c0_only_params() follows route-specific depends", {
-  local_interval_cols()
-  assign("pknca_test_scale_auc", pknca_test_scale_auc, envir = globalenv())
-  withr::defer(rm("pknca_test_scale_auc", envir = globalenv()))
-
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_c0_route",
-    FUN = "pknca_test_scale_auc",
-    values = c(FALSE, TRUE),
+    plain = "auclast",
+    iv_bolus = "c0",
     unit_type = "conc",
     pretty_name = "Test c0 route",
-    desc = "Test c0 route",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "c0"),
-        depends = "c0"
-      )
-    )
+    desc = "Test c0 route"
   )
   expect_equal(
     PKNCA:::c0_only_params(c("c0", "pknca_test_c0_route"), route = "iv_bolus"),

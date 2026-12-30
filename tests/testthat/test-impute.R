@@ -2088,9 +2088,7 @@ test_that("pknca_interval_table and choose.auc.intervals treat empty-string impu
 })
 
 test_that("interval_keep_cols() resolves keep_interval_cols through PKNCA.choose.option()", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   d_conc <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(0, 10, 5))
   o_conc <- PKNCAconc(d_conc, conc ~ time | subject)

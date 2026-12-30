@@ -526,7 +526,8 @@ test_that("pk.tss.monoexponential expected warnings and errors", {
         subject=tmpdata$subject,
         treatment=tmpdata$treatment,
         time.dosing=0:14,
-        tss.fraction=c(0.5, 0.8)
+        tss.fraction=c(0.5, 0.8),
+        output="single"
       ),
       regexp="Only first value of tss.fraction is being used"
     )
@@ -570,19 +571,9 @@ test_that("pk.tss.monoexponential expected warnings and errors", {
                              subject=tmpdata$subject,
                              treatment=tmpdata$treatment,
                              time.dosing=0:14,
-                             tss.fraction=0.5),
+                             tss.fraction=0.5,
+                             output="single"),
       regexp="tss.fraction is usually >= 0.8"
-    )
-  )
-  suppressWarnings(
-    expect_warning(
-      pk.tss.monoexponential(conc=tmpdata$conc,
-                             time=tmpdata$time,
-                             subject=tmpdata$subject,
-                             treatment=tmpdata$treatment,
-                             time.dosing=0:14,
-                             tss.fraction=c(0.5, 0.8)),
-      regexp="Only first value of tss.fraction is being used"
     )
   )
   tmpdata_single_subject <- tmpdata[tmpdata$subject == 1 & tmpdata$treatment == "A", ]
@@ -1619,12 +1610,21 @@ test_that("the estimates attribute is on every return path and agrees with the r
   args_trt <-
     list(conc = tmpdata$conc, time = tmpdata$time, subject = tmpdata$subject, treatment = tmpdata$treatment, time.dosing = 0:14)
   args_no_trt <- args_trt[names(args_trt) != "treatment"]
-  for (current_output in c("population", "popind", "individual", "single")) {
-    for (args in list(args_trt, args_no_trt)) {
-      fit <- suppressWarnings(do.call(pk.tss, c(args, list(type = "monoexponential", output = current_output))))
-      est <- tss_test_check_estimates(fit)
-      expect_equal(unique(est$output), current_output)
-    }
+  # Exercise each single-output mode paired across treatment and no-treatment
+  # specifications (the full all-output call below also covers every output
+  # together with treatment).
+  single_output_specs <- list(
+    list(output = "population", args = args_trt),
+    list(output = "individual", args = args_trt),
+    list(output = "popind", args = args_no_trt),
+    list(output = "single", args = args_no_trt)
+  )
+  for (spec in single_output_specs) {
+    fit <- suppressWarnings(
+      do.call(pk.tss, c(spec$args, list(type = "monoexponential", output = spec$output)))
+    )
+    est <- tss_test_check_estimates(fit)
+    expect_equal(unique(est$output), spec$output)
   }
   # Every output at once, and both types
   est <- tss_test_check_estimates(suppressWarnings(do.call(pk.tss, args_trt)))

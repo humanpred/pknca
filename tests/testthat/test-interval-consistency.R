@@ -361,11 +361,7 @@ test_that("the consistent sets follow the registry", {
   expect_true(all(c("cav.last", "ctrough", "deg.fluc") %in% sets$finite_only))
   # A new registration drops the cache, and the next call includes the new
   # parameter wherever its dependencies go
-  original <- get("interval.cols", envir = PKNCA:::.PKNCAEnv)
-  on.exit({
-    assign("interval.cols", original, envir = PKNCA:::.PKNCAEnv)
-    PKNCA:::interval_cols_clear_caches()
-  })
+  local_interval_cols()
   add.interval.col(
     "cl.test.consistency",
     FUN = "pk.calc.cl",
@@ -384,32 +380,15 @@ test_that("the consistent sets follow the registry", {
   )
 })
 
-pknca_test_consist_by_route <- function(auc) {
-  auc * 2
-}
-
 test_that("interval consistency check judges by_route parameters on the interval's route", {
-  local_interval_cols()
-  assign("pknca_test_consist_by_route", pknca_test_consist_by_route, envir = globalenv())
-  withr::defer(rm("pknca_test_consist_by_route", envir = globalenv()))
-
   # Default uses auclast ("last"), iv_bolus uses aucivall ("all")
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_consist_br",
-    FUN = "pknca_test_consist_by_route",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucivall",
     pretty_name = "Test consistency by route",
     desc = "Test consistency by route",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    selection = list(concept = "clearance"),
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivall"),
-        depends = "aucivall"
-      )
-    )
+    selection = list(concept = "clearance")
   )
 
   # Direct calls with route argument

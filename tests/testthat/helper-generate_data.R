@@ -70,3 +70,33 @@ generate.dose <- function(concdata) {
   ret$time <- 0
   ret
 }
+
+# Build the standard generated PKNCAconc, PKNCAdose, PKNCAdata, and (when
+# `run = TRUE`) PKNCAresults objects for treatment + ID data.
+generated_nca <- function(
+  nsub = 2,
+  ntreat = 1,
+  time.points = 0:24,
+  intervals = NULL,
+  ...,
+  run = TRUE
+) {
+  conc_df <- generate.conc(nsub = nsub, ntreat = ntreat, time.points = time.points)
+  dose_df <- generate.dose(conc_df)
+  conc <- PKNCAconc(conc_df, formula = conc ~ time | treatment + ID)
+  dose <- PKNCAdose(dose_df, formula = dose ~ time | treatment + ID)
+  data <- if (is.null(intervals)) {
+    PKNCAdata(conc, dose, ...)
+  } else {
+    PKNCAdata(conc, dose, intervals = intervals, ...)
+  }
+  result <- if (isTRUE(run)) pk.nca(data) else NULL
+  list(
+    conc_df = conc_df,
+    dose_df = dose_df,
+    conc = conc,
+    dose = dose,
+    data = data,
+    result = result
+  )
+}

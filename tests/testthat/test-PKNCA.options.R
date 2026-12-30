@@ -1,4 +1,5 @@
 test_that("PKNCA.options", {
+  local_pknca_options()
   # Missing/incorrect option names give an error indicating all the
   # options that are missing.
   expect_error(PKNCA.options("foo"),
@@ -424,8 +425,7 @@ test_that("PKNCA.choose.option", {
 })
 
 test_that("PKNCA.set.summary input checking", {
-  # Get the current state to reset it at the end
-  initial.summary.set <- PKNCA.set.summary()
+  local_interval_cols()
   expect_warning(
     PKNCA.set.summary(reset=TRUE),
     class = "pknca_warning_summary_reset"
@@ -511,16 +511,12 @@ test_that("PKNCA.set.summary input checking", {
     )
   )
 
-  # Reset all the values to the defaults
+  # Reset clears all summary settings with a warning (local_interval_cols()
+  # restores the original summary registry on exit)
   expect_warning(
     PKNCA.set.summary(reset=TRUE),
     class = "pknca_warning_summary_reset"
   )
-  for (n in names(initial.summary.set)) {
-    tmp <- initial.summary.set[[n]]
-    tmp$name <- n
-    do.call(PKNCA.set.summary, tmp)
-  }
 })
 
 test_that("PKNCA.set.summary exists for all parameters", {
@@ -561,8 +557,7 @@ test_that("r.squared.factor is described as the unadjusted counterpart (#337)", 
 })
 
 test_that("setting one r-squared factor takes the other out of use (#337)", {
-  initial_options <- PKNCA.options()
-  on.exit(assign("options", initial_options, envir = PKNCA:::.PKNCAEnv))
+  local_pknca_options()
 
   PKNCA.options(r.squared.factor = 0.0002)
   expect_equal(PKNCA.options("adj.r.squared.factor"), NA_real_)
@@ -637,8 +632,7 @@ test_that("apply_r_squared_factor_options() preserves option order and handles d
 })
 
 test_that("PKNCA_options_defaults reads defaults without changing the current options", {
-  withr::defer(PKNCA.options(default = TRUE))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
   all_defaults <- PKNCA.options()
   PKNCA.options(min.span.ratio = 3, auc.method = "linear")
   expect_equal(PKNCA_options_defaults(), all_defaults)
@@ -679,6 +673,7 @@ test_that("PKNCA.options() refuses default and check that are not one TRUE or FA
 })
 
 test_that("PKNCA.options() names the flag it refuses and keeps a number as before", {
+  local_pknca_options()
   expect_error(
     PKNCA.options(default = NA),
     class = "pknca_error_options_flag_invalid",
@@ -717,7 +712,7 @@ test_that("tobit_n_points_penalty option validates non-negative values and descr
 })
 
 test_that("adj.tobit.residual.factor option validates non-negative finite numbers", {
-  withr::defer(PKNCA.options(default = TRUE))
+  local_pknca_options()
 
   expect_identical(PKNCA_options_defaults("adj.tobit.residual.factor"), 0)
   expect_error(
@@ -772,9 +767,7 @@ pknca_test_debug_boom <- function(conc, time) {
 }
 
 test_that("debug option validates as a flag and controls error wrapping in pk.nca()", {
-  saved_options <- PKNCA.options()
-  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   expect_identical(PKNCA.options("debug"), FALSE)
   expect_identical(PKNCA.options(debug = FALSE, check = TRUE), FALSE)
@@ -826,9 +819,7 @@ test_that("debug option validates as a flag and controls error wrapping in pk.nc
 })
 
 test_that("NULL-valued options can be stored, queried, and round-tripped", {
-  saved_options <- PKNCA.options()
-  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   expect_null(PKNCA.options("keep_interval_cols"))
   PKNCA.options(keep_interval_cols = c("arm", "period"))
@@ -861,9 +852,7 @@ test_that("NULL-valued options can be stored, queried, and round-tripped", {
 })
 
 test_that("PKNCA.options() query forms handle value = NULL, vectors, and unknown names", {
-  saved_options <- PKNCA.options()
-  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   expect_identical(
     PKNCA.options(name = "auc.method", value = NULL),
@@ -937,9 +926,7 @@ test_that("PKNCA.options() query forms handle value = NULL, vectors, and unknown
 })
 
 test_that("option validators reject degenerate and out-of-range inputs with classed errors", {
-  saved_options <- PKNCA.options()
-  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   # conc.na
   for (bad in list(c("drop", "keep"), c(0, 1), NULL, numeric(0), NA, Inf, "foo", list(1))) {
@@ -1106,9 +1093,7 @@ pknca_test_invalid_option_value <- function(opt) {
 }
 
 test_that("auc.method rejects NULL and invalid inputs with classed errors", {
-  saved_options <- PKNCA.options()
-  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   d_conc <- data.frame(subject = 1, time = 0:4, conc = c(0, 10, 6, 3, 1))
   d_dose <- data.frame(subject = 1, time = 0, dose = 1)
@@ -1136,9 +1121,7 @@ test_that("auc.method rejects NULL and invalid inputs with classed errors", {
 })
 
 test_that("every option in .PKNCA.option.check handles NULL and invalid values with classed errors", {
-  saved_options <- PKNCA.options()
-  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
   defaults <- PKNCA.options()
 
   d_conc <- data.frame(subject = 1, time = 0:4, conc = c(0, 10, 6, 3, 1))
@@ -1489,9 +1472,7 @@ test_that("validate_pknca_options(), PKNCA.set.summary(), and hl_points signal c
 })
 
 test_that("PKNCA.choose.option() validates options as a named list or NULL", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   expect_identical(
     PKNCA.choose.option("auc.method", options = NULL),
@@ -1563,9 +1544,7 @@ pknca_test_impute_start_user7 <- function(conc, time, start = 0, ...) {
 }
 
 test_that("mark_pknca_options_merged() skips re-validation on read while still checking explicit values", {
-  saved_opts <- PKNCA.options()
-  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   expect_warning(
     PKNCA.options(adj.r.squared.factor = 0.02, max.missing = 0.6, conc.na = -1),
@@ -1633,9 +1612,7 @@ test_that("mark_pknca_options_merged() skips re-validation on read while still c
 })
 
 test_that("direct pk.calc.*() calls with options = list(...) still reject invalid values and warn once", {
-  saved_opts <- PKNCA.options()
-  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   conc <- c(0, 10, 8, 5, 2, 1)
   time <- c(0, 1, 2, 4, 8, 12)
@@ -1688,9 +1665,7 @@ test_that("direct pk.calc.*() calls with options = list(...) still reject invali
 })
 
 test_that("option validation warnings are emitted once, not repeated across profiles or summary columns", {
-  saved_opts <- PKNCA.options()
-  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
   PKNCA.options(progress = FALSE)
 
   d_conc <- data.frame(
@@ -1779,11 +1754,8 @@ test_that("option validation warnings are emitted once, not repeated across prof
 })
 
 test_that("option reads have no stale cache for changed options, new parameters, or new methods", {
-  saved_opts <- PKNCA.options()
-  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  local_pknca_options(.default = TRUE, progress = FALSE)
   local_interval_cols()
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
 
   d_conc <- data.frame(
     id = 1L,
@@ -1871,16 +1843,6 @@ test_that("option reads have no stale cache for changed options, new parameters,
   s_20 <- summary(res_miss)
   expect_identical(s_20$cmax, "NC")
 
-  orig_cmax_sum <- PKNCA.set.summary()$cmax
-  withr::defer(
-    PKNCA.set.summary(
-      name = "cmax",
-      description = orig_cmax_sum$description,
-      point = orig_cmax_sum$point,
-      spread = orig_cmax_sum$spread,
-      rounding = orig_cmax_sum$rounding
-    )
-  )
   PKNCA.options(max.missing = 0.5)
   PKNCA.set.summary(
     name = "cmax",
