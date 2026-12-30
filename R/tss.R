@@ -16,8 +16,9 @@
 #'   `subject`), each treatment (with `treatment`), or all the concentrations
 #'   (with neither).  So whether a BLQ concentration is first, middle, or last
 #'   (or before or after Tmax) depends only on its own profile, not on other
-#'   subjects or on the order of the rows.  The rows are returned in the order
-#'   given.
+#'   subjects or on the order of the rows.  Without `subject.dosing`, the rows
+#'   are returned in the order given; with `subject.dosing`, they are ordered
+#'   by time since first dose and subject.
 #'
 #'   When `check` is `TRUE`, `subject` and `treatment` may not have
 #'   missing values (`pknca_error_tss_subject_na` and
@@ -37,8 +38,19 @@
 #'   dose time or with a missing concentration.  Without `subject`, repeated
 #'   times are pooled troughs and are allowed (with `treatment`).  A dose
 #'   recorded more than once for a subject and time selects its trough once.
-#' @returns a data frame with columns for `conc`entration, `time`, `subject`,
-#'   and `treatment`.
+#'   The returned `time` column is the time since each subject's first dose:
+#'   the earliest of that subject's `time.dosing` when `subject.dosing` is
+#'   given, or the earliest `time.dosing` for all subjects otherwise.  The
+#'   first dose is taken from all dose times given (before matching samples),
+#'   so a missing or omitted first-dose trough still references later troughs
+#'   to the first dose.  Samples before a subject's first dose have negative
+#'   times relative to the first dose; as with negative times when dosing
+#'   starts at 0, they are included in the subject's profile for BLQ cleaning
+#'   and then dropped when selecting troughs at dosing times.  Subjects with
+#'   samples and no dose in `subject.dosing` have no matched troughs and are
+#'   dropped.
+#' @returns a data frame with columns for `conc`entration, `time` (time since
+#'   each subject's first dose), `subject`, and `treatment`.
 pk.tss.data.prep <- function(conc, time, subject, treatment,
                              subject.dosing, time.dosing,
                              options=list(),
@@ -92,16 +104,42 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
   if (missing(subject.dosing)) {
     # Shrink the data to just the predose data
     ret <- subset(ret, time %in% time.dosing)
+    if (nrow(ret) > 0) {
+      ret$time <- canonical_time(ret$time - min(time.dosing))
+    }
   } else {
     # A dose time only marks a trough, so repeated dose records (such as two
     # tablets recorded as two rows) select the trough once.
     dosing <-
       unique(data.frame(
-        subject=subject.dosing,
-        time=time.dosing
+        subject = subject.dosing,
+        time = time.dosing
       ))
-    # Shrink the data to just the predose data (by subject)
+    # First dose is computed from all of a subject's dose times (not only those
+    # with matched samples) so a missing or omitted first-dose trough keeps
+    # later troughs referenced to the first dose.
+    dosing$.tss_first_dose <-
+      if (nrow(dosing) > 0) {
+        stats::ave(dosing$time, tss_profile_code(dosing$subject), FUN = min)
+      } else {
+        numeric(0)
+      }
+    # Shrink the data to just the predose data (by subject).  Default merge()
+    # sorts by character (time, subject), so re-order on shifted time and
+    # subject afterward so results depend neither on input row order nor on
+    # input clock times.
     ret <- merge(ret, dosing)
+    ret$time <- canonical_time(ret$time - ret$.tss_first_dose)
+    ret$.tss_first_dose <- NULL
+    if (nrow(ret) > 0) {
+      ret <-
+        ret[
+          order(as.character(ret$time), as.character(ret$subject)),
+          ,
+          drop = FALSE
+        ]
+      rownames(ret) <- NULL
+    }
   }
   # Clean out unnecessary parts of the output data frame
   if ("subject" %in% names(ret)) {
@@ -204,6 +242,16 @@ tss_profile_code <- function(x) {
 
 #' Compute the time to steady-state (tss)
 #'
+#' Every time that `pk.tss()`, [pk.tss.monoexponential()], and
+#' [pk.tss.stepwise.linear()] use and return is the time since each subject's
+#' first dose:  the earliest of that subject's `time.dosing` when
+#' `subject.dosing` is given, or the earliest `time.dosing` for all subjects
+#' otherwise.  Subjects are aligned to their own first dose before any troughs
+#' are pooled, so staggered cohorts or small differences in first dose times
+#' share a common time origin.  All returned estimates, confidence intervals,
+#' `"estimates"` attribute values (including the last-trough time in
+#' `message`), warnings, and messages are on this time-since-first-dose scale.
+#'
 #' @param \dots Passed to [pk.tss.monoexponential()] or
 #'   [pk.tss.stepwise.linear()].
 #' @param check See [pk.tss.data.prep()]
@@ -213,8 +261,9 @@ tss_profile_code <- function(x) {
 #'   the level of the stepwise linear test (see [pk.tss.monoexponential()] and
 #'   [pk.tss.stepwise.linear()])
 #' @returns A data frame with columns as defined from `pk.tss.monoexponential`
-#'   and/or `pk.tss.stepwise.linear`, with an attribute `"estimates"` that
-#'   says how each estimate came about (see below).
+#'   and/or `pk.tss.stepwise.linear` (all times are time since each subject's
+#'   first dose), with an attribute `"estimates"` that says how each estimate
+#'   came about (see below).
 #'
 #' @section The estimates attribute:
 #'
@@ -231,11 +280,12 @@ tss_profile_code <- function(x) {
 #'   \item{treatment, subject}{The treatment and subject of the estimate, or
 #'     `NA` when it is for all of them (the stepwise linear estimate is always
 #'     for all treatments)}
-#'   \item{estimate}{The time to steady state, the value in the result's
-#'     column}
-#'   \item{lower, upper}{The confidence interval of the estimate, `NA` where
-#'     there is none (see the section "Confidence intervals" of
-#'     [pk.tss.monoexponential()]; there is none for stepwise linear)}
+#'   \item{estimate}{The time to steady state since first dose, the value in
+#'     the result's column}
+#'   \item{lower, upper}{The confidence interval of the estimate (on the
+#'     time-since-first-dose scale), `NA` where there is none (see the section
+#'     "Confidence intervals" of [pk.tss.monoexponential()]; there is none for
+#'     stepwise linear)}
 #'   \item{level}{The confidence level:  of the interval, or for stepwise
 #'     linear, of its test}
 #'   \item{status}{Why the estimate is or is not there:
@@ -676,4 +726,159 @@ tss_last_time <- function(data, treatment=NA, subject=NA) {
     ret[idx] <- max(data$time[mask])
   }
   ret
+}
+
+#' Group trough dose times across subjects into candidate dosing times
+#'
+#' Pooled times since first dose are sorted and split into a new group wherever
+#' the gap between consecutive distinct times exceeds half of the typical dosing
+#' interval (the median, over all subjects, of the differences between
+#' consecutive distinct times within a subject).  Any group that still contains
+#' two distinct times from the same subject is split repeatedly at its largest
+#' gap separating such a pair, so every subject contributes at most one dose
+#' time to each group.  Without `subject`, or when no subject has two distinct
+#' times, every distinct time is its own group.
+#'
+#' @param time Numeric vector of times since first dose.
+#' @param subject Optional vector or factor of subject identifiers (same length
+#'   as `time`), or `NULL`.
+#' @returns An integer vector of group indices (starting at `1L` and increasing
+#'   with `time`), with `NA_integer_` wherever `time` is `NA`.
+#' @keywords Internal
+#' @noRd
+tss_dose_group <- function(time, subject = NULL) {
+  if (is.logical(time) && all(is.na(time))) {
+    time <- as.numeric(time)
+  }
+  abort_check(
+    checkmate::check_numeric(time, finite = TRUE),
+    "time",
+    class = "pknca_error_tss_dose_group_time"
+  )
+  if (!is.null(subject) && length(subject) != length(time)) {
+    rlang::abort(
+      sprintf(
+        "subject (length %d) must have the same length as time (length %d)",
+        length(subject),
+        length(time)
+      ),
+      class = "pknca_error_tss_dose_group_length"
+    )
+  }
+  out <- rep(NA_integer_, length(time))
+  valid <- which(!is.na(time))
+  if (length(valid) == 0L) {
+    return(out)
+  }
+  t_valid <- time[valid]
+  u_times <- sort(unique(t_valid))
+  time_idx <- match(t_valid, u_times)
+  if (length(u_times) == 1L || is.null(subject)) {
+    out[valid] <- time_idx
+    return(out)
+  }
+  subj_code <- tss_profile_code(subject[valid])
+  within_diffs <- tss_within_subject_diffs(t_valid, subj_code)
+  if (length(within_diffs) == 0L) {
+    out[valid] <- time_idx
+    return(out)
+  }
+  # Start a new group where the gap exceeds half the typical dosing interval.
+  gaps <- diff(u_times)
+  half_tau <- stats::median(within_diffs) / 2
+  is_cut <- gaps > half_tau
+  # Ensure each subject contributes at most one distinct dose time per group.
+  is_cut <- tss_split_same_subject_groups(is_cut, gaps, time_idx, subj_code)
+  u_group <- c(1L, 1L + cumsum(is_cut))
+  out[valid] <- u_group[time_idx]
+  out
+}
+
+#' Consecutive distinct time differences within each subject
+#'
+#' @param time Numeric vector of non-missing times.
+#' @param subj_code Integer subject codes from `tss_profile_code()`.
+#' @returns Numeric vector of positive differences between consecutive distinct
+#'   times within each subject, pooled across all subjects.
+#' @keywords Internal
+#' @noRd
+tss_within_subject_diffs <- function(time, subj_code) {
+  n <- length(time)
+  ord <- order(subj_code, time)
+  s_ord <- subj_code[ord]
+  t_ord <- time[ord]
+  same_subj <- s_ord[-1L] == s_ord[-n]
+  dt <- diff(t_ord)
+  dt[same_subj & dt > 0]
+}
+
+#' Split dose-time groups that hold two distinct times of the same subject
+#'
+#' @param is_cut Logical vector marking cuts between consecutive sorted unique
+#'   times.
+#' @param gaps Numeric vector of gaps between consecutive sorted unique times.
+#' @param time_idx Integer index of each row into the sorted unique times.
+#' @param subj_code Integer subject codes from `tss_profile_code()`.
+#' @returns Updated logical vector `is_cut` with additional cuts wherever a
+#'   group held two distinct times of one subject.
+#' @keywords Internal
+#' @noRd
+tss_split_same_subject_groups <- function(is_cut, gaps, time_idx, subj_code) {
+  ord <- order(subj_code, time_idx)
+  s_u <- subj_code[ord]
+  t_u <- time_idx[ord]
+  n_pairs <- length(t_u)
+  keep <- c(TRUE, s_u[-1L] != s_u[-n_pairs] | t_u[-1L] != t_u[-n_pairs])
+  s_u <- s_u[keep]
+  t_u <- t_u[keep]
+  n_pairs <- length(t_u)
+  same_subj <- s_u[-1L] == s_u[-n_pairs]
+  left_idx <- t_u[-n_pairs][same_subj]
+  right_idx <- t_u[-1L][same_subj]
+  repeat {
+    u_group <- c(1L, 1L + cumsum(is_cut))
+    g_left <- u_group[left_idx]
+    in_same_group <- g_left == u_group[right_idx]
+    if (!any(in_same_group)) {
+      break
+    }
+    bad_groups <- unique(g_left[in_same_group])
+    for (g in bad_groups) {
+      in_g <- which(in_same_group & g_left == g)
+      eligible <- logical(length(gaps))
+      for (p in in_g) {
+        eligible[seq.int(left_idx[p], right_idx[p] - 1L)] <- TRUE
+      }
+      cand <- which(eligible)
+      cut_pos <- cand[which.max(gaps[cand])]
+      is_cut[cut_pos] <- TRUE
+    }
+  }
+  is_cut
+}
+
+#' Median time of a dose-time group across its distinct subject times
+#'
+#' Computes the median time for one dose-time group using one time per subject
+#' when `subject` is given, or over unique times otherwise.
+#'
+#' @param time Numeric vector of times in the group.
+#' @param subject Optional vector or factor of subject identifiers in the group,
+#'   or `NULL`.
+#' @returns Numeric scalar median time (or `NA_real_` when empty).
+#' @keywords Internal
+#' @noRd
+tss_group_median_time <- function(time, subject = NULL) {
+  if (!is.null(subject)) {
+    time <- time[!duplicated(subject)]
+  } else {
+    time <- unique(time)
+  }
+  if (length(time) == 0L) {
+    return(NA_real_)
+  }
+  if (length(unique(time)) == 1L) {
+    return(time[1L])
+  }
+  stats::median(time)
 }
