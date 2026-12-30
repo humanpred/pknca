@@ -1827,11 +1827,26 @@ test_that("a table without group columns composes only the results that name a r
     )
   # A renal clearance within one interval names no reference:  the table is
   # used as it is
-  result_own <- data.frame(PPTESTCD = "clr.last", PPORRES = 1, PCSPEC_ref = NA_character_)
+  result_own <- data.frame(
+    PCSPEC = "urine", PPTESTCD = "clr.last", PPORRES = 1,
+    PCSPEC_ref = NA_character_
+  )
   expect_identical(pknca_units_table_compose_single(units_clr, result_own), units_clr)
-  expect_identical(pknca_units_table_compose_single(units_clr, result_own[, 1:2]), units_clr)
+  expect_identical(pknca_units_table_compose_single(units_clr, result_own[, 1:3]), units_clr)
+  # A grouping column ending in `_ref` without a matching base column is not a
+  # reference-group column
+  result_group_ref <- data.frame(
+    arm_ref = "A", PPTESTCD = "clr.last", PPORRES = 1
+  )
+  expect_identical(
+    pknca_units_table_compose_single(units_clr, result_group_ref),
+    units_clr
+  )
   # One that names its reference gets the composed row, keyed on it
-  result_ref <- data.frame(PPTESTCD = "clr.last", PPORRES = 1, PCSPEC_ref = "plasma")
+  result_ref <- data.frame(
+    PCSPEC = "urine", PPTESTCD = "clr.last", PPORRES = 1,
+    PCSPEC_ref = "plasma"
+  )
   composed <- pknca_units_table_compose_single(units_clr, result_ref)
   expect_equal(nrow(composed), nrow(units_clr) + 1)
   row_ref <- composed[composed$PPTESTCD == "clr.last" & composed$PCSPEC_ref %in% "plasma", ]
@@ -5270,8 +5285,8 @@ test_that("pknca_unit_conversion() errors when units has no key columns", {
     regexp = msg_re
   )
 
-  # Table whose only non-unit column is an unmatched _ref column
-  u_only_ref <- data.frame(subject_ref = NA_character_, PPORRESU = "ng/mL")
+  # Table whose only non-unit column is an unmatched `_ref` twin column
+  u_only_ref <- data.frame(PPORRESU_ref = NA_character_, PPORRESU = "ng/mL")
   expect_error(
     pknca_unit_conversion(results, units = u_only_ref),
     class = "pknca_error_units_missing_cols",
@@ -5352,5 +5367,253 @@ test_that("pknca_unit_conversion() errors when units has no key columns", {
       PPTESTCD = c("cmax", "cmax"),
       PPORRESU = c("ng/mL", "ug/mL")
     )
+  )
+
+  # A table keyed on a grouping column ending in `_ref` works the same way
+  results_ref_grp <- data.frame(
+    arm_ref = c("A", "B"),
+    PPORRES = c(10, 20),
+    PPTESTCD = c("cmax", "cmax")
+  )
+  u_ref_grp_only <- data.frame(
+    arm_ref = c("A", "B"),
+    PPORRESU = c("ng/mL", "ug/mL")
+  )
+  expect_equal(
+    pknca_unit_conversion(results_ref_grp, units = u_ref_grp_only),
+    data.frame(
+      arm_ref = c("A", "B"),
+      PPORRES = c(10, 20),
+      PPTESTCD = c("cmax", "cmax"),
+      PPORRESU = c("ng/mL", "ug/mL")
+    )
+  )
+})
+
+ref_suffix_clr_run <- function(arm_col, auto_convert, hand_units = FALSE,
+                               multi_arm = FALSE) {
+  d_plasma <- data.frame(
+    subject = 1L,
+    PCSPEC = "PLASMA",
+    time = c(0, 1, 2, 4),
+    conc = c(0, 10, 5, 2),
+    volume = NA_real_,
+    concu = "ng/mL",
+    amountu = "ng",
+    timeu = "hr",
+    stringsAsFactors = FALSE
+  )
+  d_urine <- data.frame(
+    subject = 1L,
+    PCSPEC = "URINE",
+    time = c(0, 4),
+    conc = c(0, 50),
+    volume = c(0, 200),
+    concu = "ng/mL",
+    amountu = "ng",
+    timeu = "hr",
+    stringsAsFactors = FALSE
+  )
+  d_conc <- rbind(d_plasma, d_urine)
+  d_conc[[arm_col]] <- "A"
+  d_dose <- data.frame(
+    subject = 1L,
+    time = 0,
+    dose = 100,
+    doseu = "mg",
+    stringsAsFactors = FALSE
+  )
+  d_dose[[arm_col]] <- "A"
+  if (multi_arm) {
+    d_conc_b <- d_conc
+    d_conc_b[[arm_col]] <- "B"
+    d_conc_b$concu <- "ug/L"
+    d_conc <- rbind(d_conc, d_conc_b)
+    d_dose_b <- d_dose
+    d_dose_b[[arm_col]] <- "B"
+    d_dose <- rbind(d_dose, d_dose_b)
+  }
+  form_conc <- stats::as.formula(
+    sprintf("conc ~ time | %s + PCSPEC + subject", arm_col)
+  )
+  form_dose <- stats::as.formula(
+    sprintf("dose ~ time | %s + subject", arm_col)
+  )
+  expect_suffix_warn <- endsWith(arm_col, "_ref") || endsWith(arm_col, "_ref_vary")
+  if (expect_suffix_warn) {
+    expect_no_warning(
+      expect_warning(
+        o_conc <- PKNCAconc(
+          d_conc, form_conc,
+          volume = "volume",
+          concu = "concu", amountu = "amountu", timeu = "timeu"
+        ),
+        class = "pknca_warning_group_col_ref_suffix",
+        regexp = arm_col
+      )
+    )
+    expect_no_warning(
+      expect_warning(
+        o_dose <- PKNCAdose(d_dose, form_dose, doseu = "doseu"),
+        class = "pknca_warning_group_col_ref_suffix",
+        regexp = arm_col
+      )
+    )
+  } else {
+    expect_no_warning(
+      o_conc <- PKNCAconc(
+        d_conc, form_conc,
+        volume = "volume",
+        concu = "concu", amountu = "amountu", timeu = "timeu"
+      )
+    )
+    expect_no_warning(
+      o_dose <- PKNCAdose(d_dose, form_dose, doseu = "doseu")
+    )
+  }
+  intervals <- data.frame(
+    start = 0,
+    end = 4,
+    PCSPEC = c("PLASMA", "URINE"),
+    auclast = c(TRUE, FALSE),
+    ae = c(FALSE, TRUE),
+    clr.last = c(FALSE, TRUE),
+    stringsAsFactors = FALSE
+  )
+  opts <- list(auto_convert_units = auto_convert)
+  if (hand_units) {
+    u_a <- pknca_units_table(
+      concu = "ng/mL", doseu = "mg", amountu = "ng", timeu = "hr",
+      conversions = data.frame(PPORRESU = "hr*ng/mL", PPSTRESU = "hr*ug/mL"),
+      auto_convert = auto_convert
+    )
+    u_a[[arm_col]] <- "A"
+    u_tbl <- u_a
+    if (multi_arm) {
+      u_b <- pknca_units_table(
+        concu = "ug/L", doseu = "mg", amountu = "ng", timeu = "hr",
+        conversions = data.frame(PPORRESU = "hr*ug/L", PPSTRESU = "hr*ug/mL"),
+        auto_convert = auto_convert
+      )
+      u_b[[arm_col]] <- "B"
+      u_tbl <- rbind(u_a, u_b)
+    }
+    expect_no_warning(
+      o_data <- PKNCAdata(
+        o_conc, o_dose,
+        intervals = intervals,
+        units = u_tbl,
+        options = opts
+      )
+    )
+  } else {
+    expect_no_warning(
+      o_data <- PKNCAdata(
+        o_conc, o_dose,
+        intervals = intervals,
+        options = opts
+      )
+    )
+  }
+  expect_no_warning(
+    res <- suppressMessages(pk.nca(o_data))
+  )
+  df <- as.data.frame(res)
+  names(df) <- sub(paste0("^", arm_col, "(_ref)?$"), "arm\\1", names(df))
+  df
+}
+
+test_that("grouping columns ending in _ref or _ref_vary match plain names with linked clr.last and units", {
+  for (auto_convert in c(TRUE, FALSE)) {
+    for (hand_units in c(FALSE, TRUE)) {
+      for (multi_arm in c(FALSE, TRUE)) {
+        res_arm <- ref_suffix_clr_run(
+          "arm",
+          auto_convert = auto_convert,
+          hand_units = hand_units,
+          multi_arm = multi_arm
+        )
+        res_ref <- ref_suffix_clr_run(
+          "arm_ref",
+          auto_convert = auto_convert,
+          hand_units = hand_units,
+          multi_arm = multi_arm
+        )
+        res_vary <- ref_suffix_clr_run(
+          "arm_ref_vary",
+          auto_convert = auto_convert,
+          hand_units = hand_units,
+          multi_arm = multi_arm
+        )
+        expect_identical(res_ref, res_arm)
+        expect_identical(res_vary, res_arm)
+      }
+    }
+  }
+})
+
+test_that("unit conversion with _ref group column handles primary-only and unmatched mr units", {
+  # Multi-stratum units table built with arm_ref and arm_ref_ref, joined to
+  # primary-only results (no arm_ref_ref column in results)
+  d_conc <- data.frame(
+    arm_ref = c(rep("A", 3), rep("B", 3)),
+    subject = c(rep(1L, 3), rep(2L, 3)),
+    time = rep(0:2, 2),
+    conc = rep(c(0, 10, 5), 2),
+    concu = c(rep("ng/mL", 3), rep("ug/L", 3)),
+    timeu = "hr",
+    stringsAsFactors = FALSE
+  )
+  expect_warning(
+    o_conc <- PKNCAconc(
+      d_conc, conc ~ time | arm_ref + subject,
+      concu = "concu", timeu = "timeu"
+    ),
+    class = "pknca_warning_group_col_ref_suffix"
+  )
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = 2, auclast = TRUE)
+  )
+  expect_true(all(c("arm_ref", "arm_ref_ref") %in% names(o_data$units)))
+  expect_no_warning(res <- pk.nca(o_data))
+  df_res <- as.data.frame(res)
+  expect_equal(df_res$arm_ref, c("A", "B"))
+  expect_equal(df_res$PPORRESU, c("hr*ng/mL", "hr*ug/L"))
+
+  # Metabolite ratio with mixed mass/molar units still aborts cleanly when a
+  # grouping column ends in `_ref`
+  d_mr <- d_conc_mr_units
+  d_mr$arm_ref <- "A"
+  d_mr$concu <- ifelse(d_mr$analyte == "parent", "ng/mL", "nmol/L")
+  expect_warning(
+    o_conc_mr <- PKNCAconc(
+      d_mr, conc ~ time | arm_ref + subject / analyte,
+      concu = "concu", timeu = "hr"
+    ),
+    class = "pknca_warning_group_col_ref_suffix"
+  )
+  o_data_mr <- PKNCAdata(
+    o_conc_mr,
+    intervals = intervals_mr_units,
+    group_ref = data.frame(analyte = "parent")
+  )
+  expect_error(
+    suppressMessages(pk.nca(o_data_mr)),
+    class = "pknca_error_mr_units_mixed"
+  )
+
+  # Missing analyte units in a hand-made table with arm_ref aborts cleanly
+  u_parent <- units_mr_molar("parent", 325.8)
+  u_parent$arm_ref <- "A"
+  o_data_mr_miss <- PKNCAdata(
+    o_conc_mr,
+    intervals = intervals_mr_units,
+    group_ref = data.frame(analyte = "parent"),
+    units = u_parent
+  )
+  expect_error(
+    suppressMessages(pk.nca(o_data_mr_miss)),
+    class = "pknca_error_units_secondary_missing"
   )
 })
