@@ -252,28 +252,13 @@ intervals_route_classes <- function(intervals, o_dose, o_conc = NULL) {
   if (is.null(o_dose) || identical(o_dose, NA)) {
     return(rep("extravascular", n_rows))
   }
-  route_data <-
-    getAttributeColumn(
-      object = o_dose, attr_name = "route", warn_missing = character()
-    )
-  if (is.null(route_data)) {
-    return(rep("extravascular", n_rows))
-  }
-  duration_data <-
-    getAttributeColumn(
-      object = o_dose, attr_name = "duration", warn_missing = character()
-    )
   resolve_interval_governing_doses(
     intervals = intervals,
     o_dose = o_dose,
     o_conc = o_conc,
-    route_values = route_data[[1L]],
-    duration_values =
-      if (is.null(duration_data)) NULL else duration_data[[1L]],
     need_route = TRUE,
     quiet = TRUE,
-    na_bounds_as_na = TRUE,
-    route_only_fast_path = TRUE
+    na_bounds_as_na = TRUE
   )$route_class
 }
 

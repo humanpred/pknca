@@ -457,7 +457,8 @@ pknca_cdisc_interval_reference <- function(ret, x) {
       ret = ret,
       o_dose = o_dose,
       groups = groups,
-      has_dose_time = TRUE
+      has_dose_time = TRUE,
+      o_conc = o_conc
     )
     has_dose <- dose_match$has_dose
     ref$time <- dose_match$time
@@ -626,90 +627,34 @@ resolve_cdisc_value <- function(value, route, sparse = FALSE) {
   as.character(value)
 }
 
-# Match each result row to the included dose that governs its interval
-#
-# When `has_dose_time` is TRUE, the governing dose is the last included dose
-# (with a non-missing time) at or before `ret$start` within `groups`; `time`
-# is its time.  For the route only, an interval with no such dose takes the
-# first included dose within [start, end), the dose `pk.nca()` gives the
-# interval's calculation.  When
-# `has_dose_time` is FALSE, all included doses of the group govern the row and
-# `time` is NA.  The route is resolved with `governing_route()` (using
-# `interval_last_sample_time()` on `o_conc` when given, so continuous infusions
-# follow the same rule as `pk.nca()`), and the per-key lookup table is joined
-# back to `ret` with `pknca_join_keyed()` so row order and row count are
-# preserved.
-#
-# @param ret The result data.frame
-# @param o_dose A PKNCAdose object
-# @param groups Character vector of grouping column names shared by `ret` and
-#   `o_dose`
-# @param has_dose_time Logical scalar: does `o_dose` have a time column to
-#   compare against `ret$start`?
-# @param route_values Optional vector of route values (one per row of
-#   `o_dose`), or `NULL` when only dose presence and time are needed
-# @param duration_values Optional vector of dose durations (one per row of
-#   `o_dose`), passed to `governing_route()` when `route_values` is given
-# @param o_conc Optional PKNCAconc object providing concentration sample times
-#   so `governing_route()` can identify continuous infusions
-# @returns A data.frame with one row per row of `ret` and columns `has_dose`
-#   (logical), `time` (numeric), and (when `route_values` is non-NULL) `route`
-#   (character: `"extravascular"` or `"intravascular"`) and `route_class`
-#   (character from `pknca_routes()`)
-# @keywords Internal
-# @noRd
+# Match each result row to the included dose that governs its interval via
+# resolve_interval_governing_doses(), preserving row order and row count.
 pknca_cdisc_governing_dose <- function(
-  ret,
-  o_dose,
-  groups,
-  has_dose_time,
-  route_values = NULL,
-  duration_values = NULL,
-  o_conc = NULL
+  ret, o_dose, groups, has_dose_time,
+  route_values = NULL, duration_values = NULL, o_conc = NULL
 ) {
   checkmate::assert_data_frame(ret)
   checkmate::assert_character(groups, any.missing = FALSE)
   checkmate::assert_flag(has_dose_time)
+  need_route <- !is.null(route_values)
+  if (need_route && is.null(duration_values) &&
+      !is.null(o_dose) && !identical(o_dose, NA)) {
+    o_dose$columns$duration <- NULL
+  }
   resolve_interval_governing_doses(
-    intervals = ret,
-    o_dose = o_dose,
-    o_conc = o_conc,
-    groups = groups,
-    has_dose_time = has_dose_time,
-    need_route = !is.null(route_values),
-    route_values = route_values,
-    duration_values = duration_values,
-    quiet = FALSE,
-    na_bounds_as_na = FALSE
+    intervals = ret, o_dose = o_dose, o_conc = o_conc,
+    groups = groups, has_dose_time = has_dose_time,
+    need_route = need_route, route_values = route_values,
+    duration_values = duration_values, quiet = FALSE, na_bounds_as_na = FALSE
   )
 }
 
 # Get the route of administration for each row in the results
-#
-# @param ret The long-format result data.frame
-# @param x The PKNCAresults object
-# @returns A character vector of routes, one per row
-# @keywords Internal
-# @noRd
 pknca_cdisc_get_route <- function(ret, x) {
-  default_route <- "extravascular"
-  if (nrow(ret) == 0L) {
-    return(character(0))
-  }
   dose <- pknca_results_dose(x)
-  if (is.null(dose)) {
-    return(rep(default_route, nrow(ret)))
+  if (nrow(ret) == 0L || is.null(dose)) {
+    return(rep("extravascular", nrow(ret)))
   }
-  route_data <- getAttributeColumn(
-    object = dose, attr_name = "route", warn_missing = character()
-  )
-  if (is.null(route_data)) {
-    # PKNCAdose() always calls setRoute(), so route_data is never NULL.
-    return(rep(default_route, nrow(ret))) # nocov
-  }
-  duration_data <- getAttributeColumn(
-    object = dose, attr_name = "duration", warn_missing = character()
-  )
   o_conc <- pknca_results_conc(x)
   has_dose_time <-
     length(dose$columns$time) == 1L && all(c("start", "end") %in% names(ret))
@@ -720,22 +665,15 @@ pknca_cdisc_get_route <- function(ret, x) {
     } else {
       intersect(
         pknca_datetime_ref_groups(
-          o_conc, dose,
-          has_dose_time = TRUE, check_subject = FALSE
+          o_conc, dose, has_dose_time = TRUE, check_subject = FALSE
         ),
         names(ret)
       )
     }
-  dose_match <- pknca_cdisc_governing_dose(
-    ret = ret,
-    o_dose = dose,
-    groups = groups,
-    has_dose_time = has_dose_time,
-    route_values = route_data[[1]],
-    duration_values = if (is.null(duration_data)) NULL else duration_data[[1]],
-    o_conc = o_conc
-  )
-  dose_match$route
+  resolve_interval_governing_doses(
+    intervals = ret, o_dose = dose, o_conc = o_conc,
+    groups = groups, has_dose_time = has_dose_time, need_route = TRUE
+  )$route
 }
 
 #' @rdname getDataName

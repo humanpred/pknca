@@ -2196,4 +2196,31 @@ test_that("pknca_cdisc_governing_dose handles unconverted POSIXct/difftime, spar
   expect_equal(gov_rnd$time, 0.1 + 0.2)
   expect_equal(gov_rnd$route, "intravascular")
   expect_equal(gov_rnd$route_class, "iv_bolus")
+
+  # End-to-end sparse date-time + difftime CDISC route and reference time
+  d_conc_sp_dt <- d_conc_sp
+  d_conc_sp_dt$time <- t0 + d_conc_sp_dt$time * 3600
+  d_dose_sp_dt <- d_dose_sp
+  d_dose_sp_dt$time <- t0
+  d_dose_sp_dt$dur <- as.difftime(0, units = "mins")
+  o_data_sp_dt <- PKNCAdata(
+    PKNCAconc(d_conc_sp_dt, conc ~ time | Trt + ID, sparse = TRUE),
+    PKNCAdose(
+      d_dose_sp_dt, dose ~ time | Trt + ID,
+      route = "intravascular", duration = "dur"
+    ),
+    intervals = data.frame(
+      Trt = "A", start = t0, end = t0 + 24 * 3600,
+      cl.last = TRUE, auclast = TRUE
+    ),
+    impute = "start_conc0"
+  )
+  o_res_sp_dt <- suppressMessages(pk.nca(o_data_sp_dt))
+  d_cdisc_sp_dt <- as.data.frame(o_res_sp_dt, out_format = "cdisc")
+  cl_row <- d_cdisc_sp_dt[d_cdisc_sp_dt$pknca_parameter == "cl.last", ]
+  expect_equal(cl_row$PPTESTCD, "CLLST")
+  expect_equal(cl_row$PPSTINT, "PT0H")
+  expect_equal(cl_row$PPENINT, "PT24H")
+  expect_equal(cl_row$PPTPTREF, "LAST DOSE PRIOR TO INTERVAL")
+  expect_equal(cl_row$PPRFTDTC, "2025-01-01T08:00:00")
 })

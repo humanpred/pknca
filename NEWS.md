@@ -2454,6 +2454,14 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `as.data.frame(<PKNCAresults>, out_format = "cdisc")` now resolves the
+  CDISC route (`PPTESTCD`/`PPTEST`) and time point reference (`PPSTINT`,
+  `PPENINT`, `PPTPTREF`, `PPRFTDTC`) consistently with `pk.nca()` for sparse
+  data, date-time inputs with `difftime` durations, and floating-point
+  interval boundaries; route-specific interval consistency warnings and
+  `exclude_nca_tmax_coverage()` (which also ignores excluded doses) now use
+  the same governing-dose rules.
+
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has

@@ -978,4 +978,22 @@ test_that("intervals_route_classes pools sparse concentrations and keeps sparse 
     PKNCA:::intervals_route_classes(iv_sp, o_dose_sp_b, o_conc_sp_inf),
     "iv_bolus"
   )
+
+  # Sparse IV subjects with mismatched doses fall back cleanly during
+  # validation rather than aborting PKNCAdata() before pk.nca()
+  d_dose_sp_mis <- d_dose_sp_inf
+  d_dose_sp_mis$dur <- c(0, 2, 2)
+  o_dose_sp_mis <- PKNCAdose(
+    d_dose_sp_mis, dose ~ time | Trt + ID,
+    route = "intravascular", duration = "dur"
+  )
+  expect_identical(
+    PKNCA:::intervals_route_classes(iv_sp, o_dose_sp_mis, o_conc_sp_inf),
+    NA_character_
+  )
+  o_data_sp_mis <- PKNCAdata(o_conc_sp_inf, o_dose_sp_mis, intervals = iv_sp)
+  expect_error(
+    pk.nca(o_data_sp_mis),
+    class = "pknca_error_sparse_dose_mismatch"
+  )
 })
