@@ -110,13 +110,7 @@ pk.tss.stepwise.linear_run <- function(...,
       )
     )
   }
-  has_treatment <- "treatment" %in% names(modeldata)
-  all_treatments <-
-    if (has_treatment) {
-      tss_present_treatments(modeldata$treatment)
-    } else {
-      character(0)
-    }
+  all_treatments <- levels(factor(modeldata[["treatment"]]))
   formula_time_only <- stats::as.formula("conc~time")
   formula_with_treatment <- stats::as.formula("conc~time+treatment")
   has_subject <- "subject" %in% names(modeldata)
@@ -146,23 +140,15 @@ pk.tss.stepwise.linear_run <- function(...,
         ,
         drop = FALSE
       ]
-    current_treatments <-
-      if (has_treatment) {
-        tss_present_treatments(current.modeldata$treatment)
-      } else {
-        character(0)
-      }
+    current_treatments <- levels(factor(current.modeldata[["treatment"]]))
     # Fit without treatment when fewer than two treatments remain from this
-    # start dose; drop unused factor levels otherwise so contrasts match the
-    # active arms.
-    if (length(current_treatments) >= 2L) {
-      current_formula <- formula_with_treatment
-      if (is.factor(current.modeldata$treatment)) {
-        current.modeldata$treatment <- droplevels(current.modeldata$treatment)
+    # start dose; lm() and nlme::lme() drop unused factor levels themselves.
+    current_formula <-
+      if (length(current_treatments) >= 2L) {
+        formula_with_treatment
+      } else {
+        formula_time_only
       }
-    } else {
-      current_formula <- formula_time_only
-    }
     current.interval <-
       tryCatch(
         pk.tss.stepwise.linear_interval(
@@ -366,27 +352,6 @@ tss_interval_includes_zero <- function(interval, modeldata) {
   sign(lower) != sign(upper)
 }
 
-#' Present non-missing treatment labels in data
-#'
-#' Returns the treatments actually represented in `treatment` (excluding unused
-#' factor levels and `NA`), preserving factor level order when `treatment` is
-#' a factor.
-#'
-#' @param treatment A treatment vector or factor, or `NULL`.
-#' @returns Character vector of present treatment labels.
-#' @keywords Internal
-#' @noRd
-tss_present_treatments <- function(treatment) {
-  if (is.null(treatment) || length(treatment) == 0L) {
-    return(character(0))
-  }
-  if (is.factor(treatment)) {
-    levels(droplevels(treatment))
-  } else {
-    unique(as.character(treatment[!is.na(treatment)]))
-  }
-}
-
 #' Message naming the treatments used when fewer than all treatments remain
 #'
 #' @param used_treatments Character vector of treatments present in the fitted
@@ -405,21 +370,12 @@ tss_stepwise_treatment_message <- function(used_treatments, all_treatments) {
       all(all_treatments %in% used_treatments)) {
     return(NA_character_)
   }
-  if (length(used_treatments) == 1L) {
-    sprintf(
-      paste(
-        "Estimate is from treatment %s only (not all treatments have troughs",
-        "from this start time)"
-      ),
-      used_treatments
-    )
-  } else {
-    sprintf(
-      paste(
-        "Estimate is from treatments %s only (not all treatments have troughs",
-        "from this start time)"
-      ),
-      paste(used_treatments, collapse = ", ")
-    )
-  }
+  sprintf(
+    paste(
+      "Estimate is from %s %s only (not all treatments have troughs",
+      "from this start time)"
+    ),
+    ngettext(length(used_treatments), "treatment", "treatments"),
+    paste(used_treatments, collapse = ", ")
+  )
 }

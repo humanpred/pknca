@@ -4256,37 +4256,7 @@ test_that("pk.tss.stepwise.linear() groups dose times, handles missed doses, and
   expect_identical(tss_test_check_estimates(res_mp3)$status, "estimated")
 })
 
-test_that("tss_present_treatments() and tss_stepwise_treatment_message() handle edge cases", {
-  # Degenerate inputs to tss_present_treatments()
-  expect_identical(tss_present_treatments(NULL), character(0))
-  expect_identical(tss_present_treatments(character(0)), character(0))
-  expect_identical(
-    tss_present_treatments(factor(character(0), levels = c("A", "B"))),
-    character(0)
-  )
-  expect_identical(
-    tss_present_treatments(factor(c(NA, NA), levels = c("A", "B"))),
-    character(0)
-  )
-  expect_identical(
-    tss_present_treatments(c(NA_character_, NA_character_)),
-    character(0)
-  )
-  expect_identical(tss_present_treatments("A"), "A")
-  expect_identical(
-    tss_present_treatments(factor("B", levels = c("A", "B", "Unused"))),
-    "B"
-  )
-  # Preserves factor level order while dropping unused levels and NA
-  expect_identical(
-    tss_present_treatments(
-      factor(c("C", NA, "A"), levels = c("A", "B", "C", "Unused"))
-    ),
-    c("A", "C")
-  )
-  expect_identical(tss_present_treatments(c("B", "A", "B", NA)), c("B", "A"))
-
-  # Degenerate and subset inputs to tss_stepwise_treatment_message()
+test_that("tss_stepwise_treatment_message() handles degenerate and subset inputs", {
   expect_identical(
     tss_stepwise_treatment_message(character(0), character(0)),
     NA_character_
@@ -4548,4 +4518,44 @@ test_that("pk.tss.stepwise.linear() handles three arms of three lengths and unus
   est_single_unused <- tss_test_check_estimates(res_single_unused)
   expect_identical(est_single_unused$status, "estimated")
   expect_identical(est_single_unused$message, no_ci_msg)
+
+  # Numeric treatment labels order remaining arms by numeric value (2 before 10)
+  trt_num <- c(A = 1, B = 10, C = 2)[d3_two$treatment]
+  msg_num_only <-
+    paste(
+      "Estimate is from treatments 2, 10 only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+  expect_no_warning(
+    res3_num <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      subject = d3_two$subject,
+      treatment = trt_num,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_num, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_num)$message, msg_num_only)
+
+  # Factor treatment preserves custom level order in subset message
+  trt_rev <- factor(d3_two$treatment, levels = c("C", "B", "A", "Unused"))
+  msg_cb_only <-
+    paste(
+      "Estimate is from treatments C, B only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+  expect_no_warning(
+    res3_rev <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      subject = d3_two$subject,
+      treatment = trt_rev,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_rev, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_rev)$message, msg_cb_only)
 })
