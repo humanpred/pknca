@@ -1600,6 +1600,79 @@ test_that("pknca_group_timeu finds the time unit of a group", {
   )
 })
 
+test_that("pknca_group_timeu reads timeu column when timeu_pref is also set", {
+  withr::local_options(warnPartialMatchDollar = TRUE)
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 3L),
+    time = rep(c(0, 60, 120), 2L),
+    conc = c(0, 10, 5, 0, 12, 6),
+    tu = "min",
+    stringsAsFactors = FALSE
+  )
+  o_col_pref <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "tu",
+    timeu_pref = "hr"
+  )
+  expect_identical(
+    pknca_group_timeu(o_col_pref, data_conc = d_conc[1:3, ]),
+    "min"
+  )
+
+  o_grp_pref <- PKNCAconc(
+    d_conc,
+    conc ~ time | tu + subject,
+    timeu = "tu",
+    timeu_pref = "hr"
+  )
+  expect_identical(
+    pknca_group_timeu(
+      o_grp_pref,
+      data_conc = d_conc[1:3, c("time", "conc")],
+      group = data.frame(tu = "min", subject = 1L, stringsAsFactors = FALSE)
+    ),
+    "min"
+  )
+
+  # Degenerate column inputs do not fall back to timeu_pref
+  expect_null(pknca_group_timeu(o_col_pref, data_conc = d_conc[0L, ]))
+  d_na <- d_conc[1:3, ]
+  d_na$tu <- NA_character_
+  expect_null(pknca_group_timeu(o_col_pref, data_conc = d_na))
+  d_mixed <- d_conc[1:3, ]
+  d_mixed$tu <- c("min", "min", "sec")
+  expect_identical(
+    pknca_group_timeu(o_col_pref, data_conc = d_mixed),
+    NA_character_
+  )
+
+  # End-to-end auto intervals: 245 min spacing snaps to Q4H (240 min), not
+  # non-nominal 245 hr
+  d_conc_q4h <- data.frame(
+    subject = 1L,
+    time = c(0, 60, 120, 245, 490, 550, 610, 730),
+    conc = c(0, 10, 5, 2, 2, 12, 6, 2),
+    tu = "min",
+    stringsAsFactors = FALSE
+  )
+  d_dose_q4h <- data.frame(
+    subject = 1L,
+    time = c(0, 245, 490),
+    dose = 100
+  )
+  o_conc_q4h <- PKNCAconc(
+    d_conc_q4h,
+    conc ~ time | subject,
+    timeu = "tu",
+    timeu_pref = "hr"
+  )
+  o_dose_q4h <- PKNCAdose(d_dose_q4h, dose ~ time | subject)
+  expect_no_warning(o_data_q4h <- PKNCAdata(o_conc_q4h, o_dose_q4h))
+  expect_equal(o_data_q4h$intervals$start, c(0, 490))
+  expect_equal(o_data_q4h$intervals$end, c(245, 730))
+})
+
 mock_choose_intervals_no_units <- function(pkg) {
   !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
 }
