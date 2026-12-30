@@ -139,7 +139,9 @@ assignment in the same way.  A table that already supplies
 joined as given.
 
 A conversion on a secondary parameter's own row (such as a renal clearance
-to \code{"L/hr"}, or \code{"fraction"} to \code{"\%"}) is applied to the composed units.
+to \code{"L/hr"} or \code{"mL/hr"}, \code{"fraction"} to \code{"\%"}, \code{"unitless"} to a custom
+unit, or hand-edited \code{"PPSTRESU"} and \code{"conversion_factor"} values),
+including with \code{auto_convert = FALSE}, is applied to the composed units.
 
 In a table without group columns, a secondary result linked to a
 reference interval is composed from its two sides in the same way, so one

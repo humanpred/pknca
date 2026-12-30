@@ -1235,8 +1235,11 @@ analysis that relied on the generated intervals:
     (`f.*`), or renal clearance (`clr.*`) linked between groups whose
     conversions differ is standardized with each side's conversion:  in the
     example above, `ratio.cmax` is the ratio of the molar concentrations, still
-    in `"unitless"`.  A conversion on the parameter's own row of such a table
-    (a renal clearance to "L/hr") is applied to the composed units.  Group
+    in `"unitless"`.  A conversion on the parameter's own row (such as a renal
+    clearance to `"L/hr"` or `"mL/hr"`, `"unitless"` to a custom unit via
+    `conversions`, or hand-edited `PPSTRESU` and `conversion_factor` values)
+    is applied to the composed units in both `PKNCAdata()`-built and
+    user-supplied tables, including with `auto_convert = FALSE`.  Group
     columns of any type (integer, double, factor, or character) are matched.
     Before, such a result took the units row of its own group alone, so two
     groups in different units gave a value in the wrong units.  Against the
@@ -1823,9 +1826,9 @@ analysis that relied on the generated intervals:
   gets back, and exclusions on the reference values carry through to the
   secondary result with a reason naming the reference parameter and interval,
   both during `pk.nca()` and when applied afterward with `exclude()` (#76).
-  An interval split across rows by imputation or kept interval columns is
-  treated as one logical interval for a link:  own-side inputs, result rows,
-  and propagated exclusions stay on the requesting row's kept columns, and
+  An interval split across rows by imputation is treated as one logical
+  interval for a link:  own-side inputs, result rows, and propagated
+  exclusions stay on the requesting row's kept interval columns, and
   reference source parameters resolve to the single split row that requests
   them (while genuinely ambiguous references still stop with
   `pknca_error_secondary_ambiguous_reference`).
