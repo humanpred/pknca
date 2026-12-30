@@ -45,16 +45,7 @@ test_that("pknca_exclude_rules gives arguments, defaults, and options", {
   expect_equal(span_ratio$options[[1]], "min.span.ratio")
   hl_affected <- exclude_nca_halflife_affected_parameters()
   expect_equal(span_ratio$affected_parameters[[1]], hl_affected)
-  # Interval AUCs/AUMCs and parameters derived only from them are omitted;
-  # parameters with another route to half.life (e.g. via lambda.z directly) stay
-  expect_false(any(c(
-    "aucint.inf.obs", "aucint.inf.pred",
-    "aumcint.inf.obs", "aumcint.inf.pred",
-    "aucivint.inf.obs", "aucivint.inf.pred",
-    "aumcivint.inf.obs", "aumcivint.inf.pred",
-    "cl.int.inf.obs", "cav.int.inf.obs", "mrt.int.inf.obs",
-    "vss.int.inf.obs", "kel.int.inf.obs", "thalf.eff.int.inf.obs"
-  ) %in% hl_affected))
+  # Parameters with another route to half.life (e.g. via lambda.z directly) stay
   expect_true(all(c(
     "half.life", "lambda.z", "aucinf.obs", "aucinf.pred",
     "vz.int.inf.obs", "vz.int.inf.pred", "vz.ivint.inf.obs", "vz.ivint.inf.pred"

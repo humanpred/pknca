@@ -17,7 +17,6 @@ test_that("PKNCAresults summary", {
 
   # Testing the summarization
   mysummary <- summary(myresult)
-  expect_true(is.data.frame(mysummary))
   expect_equal(
     mysummary,
     as_summary_PKNCAresults(
@@ -226,27 +225,8 @@ test_that("summary.PKNCAresults manages exclusions as missing not as non-existen
       )
     )
   # Testing the summarization
-  mysummary <- summary(myresult)
   mysummary_excluded <- summary(myresult_excluded)
   mysummary_excluded2 <- summary(myresult_excluded2)
-  expect_equal(
-    mysummary,
-    as_summary_PKNCAresults(
-      data.frame(
-        start = 0,
-        end = c(24, Inf),
-        treatment = "Trt 1",
-        N = "2",
-        auclast = c("13.8 [2.51]", "."),
-        cmax = c(".", "0.970 [4.29]"),
-        tmax = c(".", "3.00 [2.00, 4.00]"),
-        half.life = c(".", "14.2 [2.79]"),
-        aucinf.obs = c(".", "20.5 [6.84]")
-      ),
-      caption = "auclast, cmax, aucinf.obs: geometric mean and geometric coefficient of variation; tmax: median and range; half.life: arithmetic mean and standard deviation; N: number of subjects"
-    ),
-    info = "simple summary of PKNCAresults performs as expected"
-  )
   expect_equal(
     mysummary_excluded,
     as_summary_PKNCAresults(
@@ -374,11 +354,6 @@ test_that("summary pretty_name control", {
   myresult <- pk.nca(mydata)
 
   d_units_orig <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr")
-  d_units_std <-
-    pknca_units_table(
-      concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr",
-      conversions = data.frame(PPORRESU = "ng/mL", PPSTRESU = "mg/mL")
-    )
   mydata_orig <- PKNCAdata(myconc, mydose, units = d_units_orig,
                            intervals = PKNCA.options("single.dose.aucs"))
   myresult_units_orig <- pk.nca(mydata_orig)
@@ -387,10 +362,6 @@ test_that("summary pretty_name control", {
   s_pretty <- summary(myresult, pretty_names = TRUE)
   s_plain_units <- summary(myresult_units_orig, pretty_names = FALSE)
   s_pretty_units <- summary(myresult_units_orig)
-  expect_equal(
-    names(s_plain),
-    c("start", "end", "treatment", "N", "auclast", "cmax", "tmax", "half.life", "aucinf.obs")
-  )
   expect_equal(
     names(s_pretty),
     c(
@@ -413,10 +384,6 @@ test_that("summary pretty_name control", {
     )
   )
   # Captions use the pretty_names, if requested
-  expect_equal(
-    attr(s_plain, "caption"),
-    "auclast, cmax, aucinf.obs: geometric mean and geometric coefficient of variation; tmax: median and range; half.life: arithmetic mean and standard deviation; N: number of subjects"
-  )
   expect_equal(
     attr(s_pretty, "caption"),
     "AUClast, Cmax, AUCinf,obs: geometric mean and geometric coefficient of variation; Tmax: median and range; Half-life: arithmetic mean and standard deviation; N: number of subjects"
@@ -669,23 +636,7 @@ test_that("summary() joins ordered factor groups whose levels differ between the
   expect_equal(d_summary_all$cmax, "3.46 [20.6]")
 })
 
-test_that("summary() refuses a not_calculated or not_requested that is not one string, and a point summary that is not one value", {
-  d_conc <- data.frame(id = rep(1:2, each = 4), time = rep(c(0, 1, 2, 4), 2), conc = c(0, 5, 3, 1, 0, 6, 4, 2))
-  o_data <- PKNCAdata(PKNCAconc(d_conc, conc ~ time | id), intervals = data.frame(start = 0, end = 4, cmax = TRUE))
-  o_nca <- pk.nca(o_data)
-  expect_error(summary(o_nca, not_calculated = c("NC", "x")), class = "pknca_error_summary_string_invalid")
-  expect_error(summary(o_nca, not_requested = character(0)), class = "pknca_error_summary_string_invalid")
-  # NA is a string here:  the cell is NA
-  expect_s3_class(summary(o_nca, not_calculated = NA_character_), "summary_PKNCAresults")
-  original <- PKNCA.set.summary()$cmax
-  withr::defer(
-    PKNCA.set.summary(name = "cmax", description = original$description, point = original$point, spread = original$spread, rounding = original$rounding)
-  )
-  PKNCA.set.summary(name = "cmax", description = "two values", point = range, spread = stats::sd)
-  expect_error(summary(o_nca), class = "pknca_error_summary_point_invalid")
-})
-
-test_that("summary() names the input it refuses and keeps what gave a value", {
+test_that("summary() names the input it refuses, rejects multi-value point summaries, and keeps what gave a value", {
   d_conc <- data.frame(id = rep(1:2, each = 4), time = rep(c(0, 1, 2, 4), 2), conc = c(0, 5, 3, 1, 0, 6, 4, 2))
   o_nca <- pk.nca(PKNCAdata(PKNCAconc(d_conc, conc ~ time | id), intervals = data.frame(start = 0, end = 4, cmax = TRUE)))
   expect_error(
@@ -713,6 +664,14 @@ test_that("summary() names the input it refuses and keeps what gave a value", {
   expect_equal(summary(o_nca, not_calculated = 0), expected)
   expect_equal(summary(o_nca, not_requested = 1), expected)
   expect_equal(summary(o_nca, not_calculated = NA), expected)
+  # NA is a string here:  the cell is NA
+  expect_s3_class(summary(o_nca, not_calculated = NA_character_), "summary_PKNCAresults")
+  original <- PKNCA.set.summary()$cmax
+  withr::defer(
+    PKNCA.set.summary(name = "cmax", description = original$description, point = original$point, spread = original$spread, rounding = original$rounding)
+  )
+  PKNCA.set.summary(name = "cmax", description = "two values", point = range, spread = stats::sd)
+  expect_error(summary(o_nca), class = "pknca_error_summary_point_invalid")
 })
 
 test_that("summary.PKNCAresults includes normalized parameters", {

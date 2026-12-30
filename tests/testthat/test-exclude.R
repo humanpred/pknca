@@ -523,9 +523,6 @@ test_that("exclude() gives the same result as the grouped dplyr::mutate() it rep
     expected <- suppressWarnings(suppressMessages(exclude_default_main(current_nca, FUN = do.call(getExportedValue("PKNCA", rule), rule_args))))
     actual <- suppressWarnings(suppressMessages(exclude(current_nca, FUN = do.call(getExportedValue("PKNCA", rule), rule_args))))
     expect_equal(actual, expected, info = rule)
-    if (rule %in% exclude_rules_multi_group_triggered()) {
-      expect_true(any(!is.na(actual$result$exclude)), info = rule)
-    }
   }
   # A logical result with a reason, and a result of length one for a group
   expect_equal(

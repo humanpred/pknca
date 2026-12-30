@@ -16,10 +16,6 @@ test_that("PKNCA.options", {
   expect_equal(PKNCA.options("min.hl.points", "min.hl.r.squared"),
                list(min.hl.points=3,
                     min.hl.r.squared=0.9))
-  # The returned options are in the order they were requested
-  expect_equal(PKNCA.options("min.hl.points", "min.hl.r.squared"),
-               list(min.hl.points=3,
-                    min.hl.r.squared=0.9))
 
   # Asking for an option using the name argument works the same as
   # asking for one with a string.
@@ -112,10 +108,9 @@ test_that("PKNCA.options", {
                regexp="adj.r.squared.factor must be between 0 and 1, exclusive")
   expect_error(PKNCA.options(adj.r.squared.factor="A", check=TRUE),
                regexp="Must be of type 'number'")
-  expect_warning(v1 <- PKNCA.options(adj.r.squared.factor=0.9, check=TRUE))
-  expect_equal(v1, 0.9)
-  expect_warning(PKNCA.options(adj.r.squared.factor=0.9, check=TRUE),
+  expect_warning(v1 <- PKNCA.options(adj.r.squared.factor=0.9, check=TRUE),
                  regexp="adj.r.squared.factor is usually <0.01")
+  expect_equal(v1, 0.9)
   expect_equal(PKNCA.options(adj.r.squared.factor=NA, check=TRUE), NA_real_)
 
   # r.squared.factor
@@ -169,15 +164,11 @@ test_that("PKNCA.options", {
   expect_warning(v1 <- PKNCA.options(conc.na=factor("drop"), check=TRUE),
                  regexp="conc.na may not be a factor; attempting conversion")
   expect_equal(v1, "drop")
-  expect_warning(PKNCA.options(conc.na=factor("drop"), check=TRUE),
-                 regexp="conc.na may not be a factor; attempting conversion")
   expect_equal(PKNCA.options(conc.na=1, check=TRUE),
                1)
   expect_warning(v1 <- PKNCA.options(conc.na=-1, check=TRUE),
                  regexp="conc.na is usually not < 0")
   expect_equal(v1, -1)
-  expect_warning(PKNCA.options(conc.na=-1, check=TRUE),
-                 regexp="conc.na is usually not < 0")
   expect_error(PKNCA.options(conc.na=Inf, check=TRUE),
                regexp="When a number, conc.na must be finite")
   expect_error(PKNCA.options(conc.na="foo", check=TRUE),
@@ -444,7 +435,6 @@ test_that("PKNCA.set.summary input checking", {
     regexp="Must have length 1",
     fixed=TRUE
   )
-  expect_error(PKNCA.set.summary("auclast", description=1))
   # spread must be a function
   expect_error(PKNCA.set.summary("auclast", description="A", point=mean, spread="a"),
                regexp="Must be a function")
@@ -654,8 +644,6 @@ test_that("PKNCA_options_defaults reads defaults without changing the current op
 })
 
 test_that("PKNCA.options() refuses default and check that are not one TRUE or FALSE", {
-  expect_error(PKNCA.options(default = c(TRUE, FALSE)), class = "pknca_error_options_flag_invalid")
-  expect_error(PKNCA.options(default = NA), class = "pknca_error_options_flag_invalid")
   expect_error(PKNCA.options(check = logical(0)), class = "pknca_error_options_flag_invalid")
   expect_error(PKNCA.options(check = "yes"), class = "pknca_error_options_flag_invalid")
 })

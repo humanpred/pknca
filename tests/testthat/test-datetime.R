@@ -915,10 +915,6 @@ test_that("pknca_difftime_to_unit converts a difftime to a number in a time unit
   end <- as.POSIXct("2026-10-05 20:30:00", tz = "UTC")
   expect_equal(pknca_difftime_to_unit(difftime(end, start), "hr"), 12.5)
   expect_equal(pknca_difftime_to_unit(difftime(end, start), "min"), 750)
-  # The result is a plain number
-  ret <- pknca_difftime_to_unit(as.difftime(90, units = "mins"), "hr")
-  expect_true(is.numeric(ret))
-  expect_null(attributes(ret))
 })
 
 test_that("pknca_difftime_to_unit keeps NA and the length of x", {

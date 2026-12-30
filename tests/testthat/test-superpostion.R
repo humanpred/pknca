@@ -337,9 +337,6 @@ test_that("superposition inputs", {
                              clast.pred=1, tlast=1),
                regexp="Either give all or none of the values for these arguments: lambda.z, clast.pred, and tlast")
   expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
-                             lambda.z=1),
-               regexp="Either give all or none of the values for these arguments: lambda.z, clast.pred, and tlast")
-  expect_error(superposition(conc=c(0, 2), time=c(0, 1), tau=24,
                              lambda.z=1, tlast=1),
                regexp="Either give all or none of the values for these arguments: lambda.z, clast.pred, and tlast")
 

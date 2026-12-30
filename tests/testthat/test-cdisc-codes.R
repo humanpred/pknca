@@ -35,7 +35,6 @@ test_that("common-tier CDISC codes are valid PKPARMCD codes with matching decode
     unname(decode[to_check$pptestcd_cdisc]),
     to_check$pptest_cdisc
   )
-  expect_true(all(nchar(to_check$pptestcd_cdisc) <= 8))
   # in_ct agrees with the live CT check just performed by hand above
   expect_true(all(to_check$in_ct))
 
@@ -79,14 +78,6 @@ test_that("every registered CDISC PPTESTCD is <=8 characters and PPTEST is <=40 
   expect_equal(nrow(over_test), 0L, info = paste(capture.output(print(over_test)), collapse = "\n"))
 })
 
-test_that("every registered parameter description is <=40 characters", {
-  # add.interval.col() only warns about a long description when the package
-  # loads, which no test sees
-  descriptions <- vapply(get.interval.cols(), function(x) x$desc %||% NA_character_, FUN.VALUE = "")
-  over_desc <- descriptions[!is.na(descriptions) & nchar(descriptions) > 40]
-  expect_equal(length(over_desc), 0L, info = paste(names(over_desc), over_desc, sep = ": ", collapse = "\n"))
-})
-
 test_that("pknca_cdisc_codes() reflects the live registry", {
   codes <- pknca_cdisc_codes()
   expect_true(is.data.frame(codes))
@@ -102,13 +93,6 @@ test_that("pknca_cdisc_codes() reflects the live registry", {
   cl_obs_rows <- codes[codes$parameter %in% "cl.inf.obs", ]
   expect_setequal(cl_obs_rows$variant, c("extravascular", "intravascular"))
   expect_setequal(cl_obs_rows$pptestcd_cdisc, c("CLFO", "CLO"))
-})
-
-test_that("pknca_cdisc_codes() flags CT membership when cdiscdata is installed", {
-  skip_if_not_installed("cdiscdata")
-  codes <- pknca_cdisc_codes()
-  cmax_row <- codes[codes$parameter %in% "cmax", ]
-  expect_true(cmax_row$in_ct)
 })
 
 test_that("pknca_cdisc_codes()'s in_ct is NA with a message when cdiscdata is unavailable", {

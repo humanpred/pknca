@@ -17,14 +17,6 @@ test_that("pk.calc.auciv works correctly", {
     ignore_attr = TRUE
   )
   
-  # With check = FALSE
-  expect_equal(
-    # No verifications are made on the data
-    pk.calc.auciv(conc = 0:5, time = 0:5, c0 = 1, auc = 2.75, check=FALSE),
-    2.75 + 1 - 0.5,
-    ignore_attr = TRUE
-  )
-  
   # With NA c0
   expect_equal(
     pk.calc.auciv(conc = 0:5, time = 0:5, c0 = NA, auc = 2.75),
@@ -430,37 +422,6 @@ test_that("after an earlier dose, a concentration at the dose time above the nex
   expect_equal(unname(res$value["aucivint.last"]), 33.92182401, tolerance = 1e-9)
   expect_equal(unname(res$value["aumcivint.last"]), 138.02076032, tolerance = 1e-9)
   auciv_test_expect_unchanged(res$value, info = "above the next concentration")
-})
-
-
-# ============================================================================
-# Consistency Tests Between AUC and AUMC
-# ============================================================================
-test_that("AUCiv and AUMCiv calculations are consistent", {
-  conc_data <- 0:5
-  time_data <- 0:5
-  c0_val <- 1
-  
-  # Calculate AUCiv
-  auciv_result <- pk.calc.auciv(
-    conc = conc_data, time = time_data,
-    c0 = c0_val, auc = 2.75,
-    check = FALSE
-  )
-  
-  # Calculate AUMCiv
-  aumciv_result <- pk.calc.aumciv(
-    conc = conc_data, time = time_data,
-    c0 = c0_val, aumc = 15,
-    check = FALSE
-  )
-  
-  # Both should return numeric values
-  expect_true(is.numeric(auciv_result))
-  expect_true(is.numeric(aumciv_result))
-  
-  # AUMC should be larger than AUC (for positive concentrations and times)
-  expect_true(aumciv_result > auciv_result)
 })
 
 

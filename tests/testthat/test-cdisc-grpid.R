@@ -45,7 +45,6 @@ test_that("PPGRPID is interval-only without grpid_cols, and follows the time poi
   expect_equal(grpid_text(o_nca), c("I01", "I01", "I02", "I02"))
   expect_equal(names(ret)[ncol(ret)], "PPGRPID")
   expect_equal(names(ret)[ncol(ret) - 1], "PPTPTREF")
-  expect_type(ret$PPGRPID, "character")
   # The grouping columns stay in the output
   expect_true(all(c("Part", "Period", "subject") %in% names(ret)))
   # Other output formats are unchanged

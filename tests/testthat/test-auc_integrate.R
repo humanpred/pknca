@@ -315,7 +315,6 @@ test_that("choose_interval_method handles single-point and empty inputs", {
       conc = 1.25, time = 6, tlast = 6,
       method = method, auc.type = "AUCinf", options = list()
     )
-    expect_length(res_inf, 1L)
     expect_equal(res_inf, "extrap_log", info = method)
 
     for (auc_type in c("AUClast", "AUCall")) {
@@ -323,7 +322,6 @@ test_that("choose_interval_method handles single-point and empty inputs", {
         conc = 1.25, time = 6, tlast = 6,
         method = method, auc.type = auc_type, options = list()
       )
-      expect_length(res_finite, 1L)
       expect_equal(res_finite, "zero", info = paste(method, auc_type))
     }
 
@@ -331,7 +329,6 @@ test_that("choose_interval_method handles single-point and empty inputs", {
       conc = 0, time = 6,
       method = method, auc.type = "AUCinf", options = list()
     )
-    expect_length(res_zero, 1L)
     expect_equal(res_zero, "zero", info = paste(method, "single zero"))
 
     res_empty <- choose_interval_method(

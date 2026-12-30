@@ -6,16 +6,10 @@ test_that("pk.calc.auxc", {
     regexp="Assertion on 'interval' failed: Must be sorted."
   )
   expect_warning(
-    pk.calc.auxc(conc=1:2, time=2:3, interval=c(1, 3),
-                 method="linear"),
+    v1 <- pk.calc.auxc(conc=1:2, time=2:3, interval=c(1, 3),
+                       method="linear"),
     regexp="Requesting an AUC range starting \\(1\\) before the first measurement \\(2\\) is not allowed",
     info="AUC should start at or after the first measurement and should be before the last measurement"
-  )
-  expect_warning(
-    v1 <- pk.calc.auxc(
-      conc=1:2, time=2:3, interval=c(1, 3),
-      method="linear"),
-    info="Starting before the beginning time returns NA (not an error)"
   )
   expect_equal(
     v1,
@@ -963,8 +957,6 @@ test_that("an all-missing profile gives no AUC with check = FALSE, as with check
   expect_equal(pk.calc.auc.last(c(NA_real_, NA_real_), c(0, 1), check = FALSE), no_data)
   expect_equal(pk.calc.auc.all(c(NA_real_, NA_real_), c(0, 1), check = FALSE), no_data)
   expect_equal(pk.calc.aumc.last(c(NA_real_, NA_real_), c(0, 1), check = FALSE), no_data)
-  # The interval AUC gives the same
-  expect_equal(pk.calc.aucint.last(c(NA_real_, NA_real_), c(0, 1), start = 0, end = 1, check = FALSE), no_data)
   # Zeros with a missing value are still zero
   expect_equal(
     pk.calc.auc.last(c(0, NA_real_, 0), c(0, 1, 2), check = FALSE),

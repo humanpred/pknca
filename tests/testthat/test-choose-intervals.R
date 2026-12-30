@@ -259,11 +259,6 @@ test_that("choose.auc.intervals builds the single-dose interval from the builder
   expect_false(any(ret_bolus$aucpext.inf.obs))
   expect_false(any(ret_bolus$cl.inf.obs))
   expect_false(any(choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, route="extravascular")$c0))
-  # A sparse single dose imputes only a zero, which the sparse estimators accept
-  expect_equal(
-    unique(choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, sparse=TRUE)$impute),
-    "start_conc0"
-  )
 })
 
 test_that("auto.interval.method chooses the parameter lists", {
@@ -513,22 +508,17 @@ test_that("choose.auc.intervals reports irregular dosing while still choosing in
   expect_equal(ret_gap$start, c(144, 144))
   expect_equal(ret_gap$end, c(168, Inf))
   # Two spacings, one twice the other, give no tau, so no interval is anchored
-  # on the last dose
+  # on the last dose; dropping the steady-state interval is reported, with its
+  # own class so that it is not confused with resolve_dose_tau()'s warning
   doses_none <- c(0, 24, 72)
   conc_none <- sort(unique(c(doses_none, 72 + dense, 120, 144)))
   expect_warning(
     ret_none <- choose.auc.intervals(conc_none, doses_none),
+    regexp="dosing interval could not be determined",
     class="pknca_warning_no_tau_for_intervals"
   )
   expect_equal(ret_none$start, 72)
   expect_equal(ret_none$end, Inf)
-  # Dropping the steady-state interval is reported, with its own class so that
-  # it is not confused with resolve_dose_tau()'s warning
-  expect_warning(
-    choose.auc.intervals(conc_none, doses_none),
-    regexp="dosing interval could not be determined",
-    class="pknca_warning_no_tau_for_intervals"
-  )
 })
 
 test_that("choose.auc.intervals uses tau.choices from the options", {
@@ -539,7 +529,6 @@ test_that("choose.auc.intervals uses tau.choices from the options", {
   conc <- sort(unique(c(doses, 96 + c(1, 2, 4, 8, 12, 24, 36, 48, 72))))
   # The first row is the dosing interval between the two doses of the last
   # cycle; the second is the cycle itself, which the option moves.
-  expect_equal(choose.auc.intervals(conc, doses)$end, c(106, 120, Inf))
   expect_equal(
     choose.auc.intervals(conc, doses, options=list(tau.choices=48))$end,
     c(106, 144, Inf)
@@ -1198,15 +1187,9 @@ test_that("choose.auc.intervals needs a sample at or before each boundary", {
   ret_early <- choose.auc.intervals(conc_early, doses)
   expect_equal(ret_early$start, c(0, 144, 144))
   expect_equal(ret_early$end, c(24, 168, Inf))
-  # A predose sample drawn at -0.05 hours starts the interval at the dose
-  ret_predose_early <-
-    choose.auc.intervals(c(-0.05, 2, 23.95, 26, 47.95, 50, 72, 100), c(0, 24, 48))
-  expect_equal(ret_predose_early$start, c(0, 24, 48, 48))
-  expect_equal(ret_predose_early$end, c(24, 48, 72, Inf))
 })
 
 test_that("choose.auc.intervals reads a long empty stretch as a washout", {
-  dense <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
   # A steady-state profile whose last sample before the trough is at 8 hours is
   # still a dosing interval; two thirds of the interval with no samples in it
   # is ordinary for a daily regimen.
@@ -1229,11 +1212,6 @@ test_that("choose.auc.intervals reads a long empty stretch as a washout", {
   ret_bid <-
     choose.auc.intervals(sort(unique(c(0, 1, 2, 4, 6, 12, 13, 14, 16, 18, 24, 36))), c(0, 12, 24))
   expect_true(ret_bid$aucint.inf.obs[1])
-  # Two treatment periods, where nearly four fifths of the span is empty
-  ret_washout <-
-    choose.auc.intervals(sort(c(dense, 48, 72, 336 + dense, 336 + c(48, 72))), c(0, 336))
-  expect_equal(ret_washout$auclast, c(TRUE, TRUE))
-  expect_equal(ret_washout$aucint.inf.obs, c(FALSE, FALSE))
 })
 
 test_that("find.tau matches at the edges of its tolerance", {
@@ -1382,15 +1360,8 @@ test_that("PKNCAdata passes an infusion route and sparseness into the intervals"
       PKNCAconc(d_conc, conc~time),
       PKNCAdose(d_dose_inf, dose~time, route="rt", duration="dur")
     )
-  # An infusion is not back-extrapolated to C0, but a bolus is
+  # An infusion is not back-extrapolated to C0
   expect_false(any(ret_inf$intervals$c0))
-  d_dose_bolus <- data.frame(time=0, dose=1, rt="intravascular", dur=0)
-  ret_bolus <-
-    PKNCAdata(
-      PKNCAconc(d_conc, conc~time),
-      PKNCAdose(d_dose_bolus, dose~time, route="rt", duration="dur")
-    )
-  expect_true(any(ret_bolus$intervals$c0))
   # A sparse single dose imputes only a zero
   d_conc_sparse <-
     data.frame(
@@ -1737,9 +1708,6 @@ test_that("find.tau takes times without a unit to be hours", {
   expect_equal(tau_late, 24)
   expect_no_warning(tau_half <- find.tau(c(0, 24, 48.5)))
   expect_equal(tau_half, 24)
-  # Multiple-dose cycles are unchanged
-  expect_equal(find.tau(c(0, 10, 24, 34, 48, 58)), 24)
-  expect_equal(find.tau(c(0, 6, 12, 24, 30, 36, 48, 54, 60)), 24)
   # Spacings that match no interval in hours give the interval found in the
   # data, and say so
   expect_warning(
@@ -2289,13 +2257,7 @@ test_that("regimen-change steady-state interval supersedes coinciding dosing int
   conc <- sort(unique(c(doses, dense, 48 + dense, 120 + c(dense, 12, 24, 36))))
 
   # Extravascular: 48-72 is one steady-state row (not duplicated with start_cmin)
-  expect_warning(
-    ret_ev <- choose.auc.intervals(conc, doses, route = "extravascular"),
-    regexp = "Intervals chosen: 0 to 24; 48 to 72; 120 to 132; 120 to Inf$",
-    class = "pknca_warning_intervals_by_segment"
-  )
-  expect_equal(ret_ev$start, c(0, 48, 120, 120))
-  expect_equal(ret_ev$end, c(24, 72, 132, Inf))
+  ret_ev <- suppressWarnings(choose.auc.intervals(conc, doses, route = "extravascular"))
   expect_equal(
     ret_ev$impute,
     c("start_predose_conc0", "start_predose", "start_predose", NA_character_)

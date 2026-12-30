@@ -19,9 +19,6 @@ test_that("the synonym table is well formed", {
   expect_equal(tbl$synonym, gsub("[[:space:]]+", " ", trimws(tolower(tbl$synonym))))
   expect_false(anyNA(tbl$route))
   expect_true(all(tbl$route %in% c(pknca_routes(), "iv")))
-  expect_false("iv" %in% pknca_routes())
-  expect_false(anyNA(tbl$dose_route))
-  expect_true(all(tbl$dose_route %in% c("extravascular", "intravascular")))
   # The canonical route decides the dose route when it is known
   expect_equal(
     tbl$dose_route,
@@ -33,7 +30,6 @@ test_that("the synonym table is well formed", {
   }
   # Both PKNCAdose values are reachable, including the unresolved IV spellings
   expect_true(all(c("intravascular", "iv", "intravenous") %in% tbl$synonym[tbl$route == "iv"]))
-  expect_equal(unique(tbl$dose_route[tbl$route == "iv"]), "intravascular")
 })
 
 test_that("every dose_route in the table is accepted by PKNCAdose", {

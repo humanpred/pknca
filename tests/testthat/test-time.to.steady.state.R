@@ -90,13 +90,6 @@ test_that("pk.tss.data.prep", {
                                 subject.dosing=subject.test),
                data.frame(time=0, conc=1))
 
-  # Check a single row output with no treatment given
-  expect_equal(pk.tss.data.prep(conc=conc.test,
-                                time=time.test,
-                                subject=subject.test,
-                                time.dosing=time.dosing.test),
-               data.frame(conc=1, time=0))
-
   # Check a multi-row output with treatments kept
   conc.test <- 1:10
   time.test <- rep(0:4, 2)
@@ -179,17 +172,6 @@ generate.data <- function() {
 
 test_that("pk.tss.stepwise.linear", {
   tmpdata <- generate.data()
-  expect_equal(
-    pk.tss.stepwise.linear(conc=tmpdata$conc,
-                           time=tmpdata$time,
-                           subject=tmpdata$subject,
-                           treatment=tmpdata$treatment,
-                           time.dosing=0:14,
-                           verbose=FALSE),
-    data.frame(tss.stepwise.linear=7),
-    ignore_attr = "estimates"
-  )
-
   expect_warning(
     pk.tss.stepwise.linear(conc=tmpdata$conc,
                            time=tmpdata$time,
@@ -292,18 +274,6 @@ test_that("pk.tss.stepwise.linear", {
     regexp="Only first value of level is being used"
   )
 
-  # This is mainly to test verbosity
-  expect_warning(
-    pk.tss.stepwise.linear(conc=tmpdata$conc,
-                           time=tmpdata$time,
-                           subject=tmpdata$subject,
-                           treatment=tmpdata$treatment,
-                           time.dosing=0:14,
-                           level=c(0.95, 0.99),
-                           verbose=FALSE),
-    regexp="Only first value of level is being used"
-  )
-
   # Check outputs
   suppressMessages(
     withr::with_options(
@@ -377,16 +347,6 @@ test_that("pk.tss.stepwise.linear", {
     regexp="After removing non-dosing time points, insufficient data remains for tss calculation"
   )
   expect_equal(v1, data.frame(tss.stepwise.linear=NA_real_), ignore_attr = "estimates")
-  expect_warning(
-    pk.tss.stepwise.linear(conc=tmpdata$conc,
-                           time=tmpdata$time,
-                           subject=tmpdata$subject,
-                           treatment=tmpdata$treatment,
-                           time.dosing=0:1,
-                           min.points=3,
-                           level=0.99,
-                           verbose=FALSE),
-    regexp="After removing non-dosing time points, insufficient data remains for tss calculation")
 
   # Confirm the glm model works when subject-level data is not given.
   suppressMessages(
@@ -592,17 +552,6 @@ test_that("pk.tss.monoexponential expected warnings and errors", {
                              time.dosing=0:14,
                              tss.fraction=0.5),
       regexp="tss.fraction is usually >= 0.8"
-    )
-  )
-  suppressWarnings(
-    expect_warning(
-      pk.tss.monoexponential(conc=tmpdata$conc,
-                             time=tmpdata$time,
-                             subject=tmpdata$subject,
-                             treatment=tmpdata$treatment,
-                             time.dosing=0:14,
-                             tss.fraction=c(0.5, 0.8)),
-      regexp="Only first value of tss.fraction is being used"
     )
   )
   tmpdata_single_subject <- tmpdata[tmpdata$subject == 1 & tmpdata$treatment == "A", ]

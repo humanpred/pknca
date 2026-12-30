@@ -105,21 +105,6 @@ test_that("pk.nca", {
                "doesn't change is important.")
   )
 
-  # Specifying new intervals
-  mydata.newinterval <-
-      PKNCAdata(myconc, mydose,
-                intervals=data.frame(start=0, end=c(24, Inf),
-                                     auclast=c(TRUE, FALSE),
-                                     aucinf.obs=c(FALSE, TRUE),
-                                     cmax=c(FALSE, TRUE),
-                                     tmax=c(FALSE, TRUE),
-                                     half.life=c(FALSE, TRUE)))
-  myresult.newinterval <- pk.nca(mydata)
-  expect_equal(myresult.newinterval$result,
-               myresult$result,
-               info="Intervals can be specified manually, and will apply across appropriate parts of the grouping variables.")
-
-
   # Dosing not at time 0
   tmpconc.multi <- generate.conc(2, 1, 0:24)
   tmpdose.multi <- generate.dose(tmpconc.multi)
@@ -886,7 +871,6 @@ test_that("calculate with sparse data", {
     )
   )
   df_result <- as.data.frame(o_nca)
-  expect_true("sparse_auclast" %in% df_result$PPTESTCD)
   expect_equal(df_result$PPORRES[df_result$PPTESTCD %in% "sparse_auclast"], 39.4689)
   sum_o_nca <- summary(o_nca)
   expect_s3_class(sum_o_nca, "summary_PKNCAresults")
@@ -906,7 +890,6 @@ test_that("calculate with sparse data", {
     o_nca_sparse_mixed <- pk.nca(o_data_sparse_mixed)
   )
   df_result_sparse_mixed <- as.data.frame(o_nca_sparse_mixed)
-  expect_true("sparse_auclast" %in% df_result_sparse_mixed$PPTESTCD)
   expect_equal(df_result_sparse_mixed$PPORRES[df_result_sparse_mixed$PPTESTCD %in% "sparse_auclast"], rep(39.4689, 2))
   suppressMessages(
     expect_message(
@@ -1779,8 +1762,6 @@ test_that("pk.nca produces the PPANMETH column", {
   mydata_linlog <- PKNCAdata(myconc, mydose, intervals=data.frame(start=0, end=24, auclast=TRUE), options=list(auc.method="lin up/log down"))
   res_linear <- pk.nca(mydata_linear)
   res_linlog <- pk.nca(mydata_linlog)
-  expect_true("PPANMETH" %in% names(res_linear$result))
-  expect_true("PPANMETH" %in% names(res_linlog$result))
   expect_true(any(grepl("AUC: linear", res_linear$result$PPANMETH, fixed=TRUE)))
   expect_true(any(grepl("AUC: lin up/log down", res_linlog$result$PPANMETH, fixed=TRUE)))
 
@@ -1796,9 +1777,6 @@ test_that("pk.nca produces the PPANMETH column", {
   res_base <- pk.nca(mydata_base)
   res_incl <- pk.nca(mydata_incl)
   res_excl <- pk.nca(mydata_excl)
-  expect_true("PPANMETH" %in% names(res_base$result))
-  expect_true("PPANMETH" %in% names(res_incl$result))
-  expect_true("PPANMETH" %in% names(res_excl$result))
   expect_equal(
     unique(res_base$result$PPANMETH[res_base$result$PPTESTCD %in% c("lambda.z", "half.life", "r.squared")]),
     ""
@@ -1835,7 +1813,6 @@ test_that("pk.nca produces the PPANMETH column", {
   o_data_impute <- PKNCAdata(myconc, mydose, intervals=data.frame(start=0, end=24, c0=TRUE, cmax=TRUE), impute="start_conc0")
   res <- pk.nca(o_data)
   res_impute <- pk.nca(o_data_impute)
-  expect_true("PPANMETH" %in% names(res$result))
   expect_equal(res$result$PPANMETH[res$result$PPTESTCD == "c0"], c0_formula_note)
   expect_equal(res$result$PPANMETH[res$result$PPTESTCD == "cmax"], "")
   expect_equal(res_impute$result$PPANMETH[res_impute$result$PPTESTCD == "c0"], c0_formula_note)

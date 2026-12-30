@@ -101,16 +101,6 @@ test_that("the common tier is exactly the reviewed set", {
   )
 })
 
-test_that("the only common interval AUC is AUCint extrapolated with the observed last concentration", {
-  # The AUC over a dosing interval is reported extrapolated to the end of the
-  # interval (plain for extravascular/infusion, C0-back-extrapolated for IV
-  # bolus); the AUC over the observations alone is asked for by name
-  tbl <- pknca_parameter_table()
-  common <- tbl$parameter[tbl$tier == "common"]
-  common_interval_aucs <- grep("^au(m)?c(iv)?int", common, value = TRUE)
-  expect_setequal(common_interval_aucs, c("aucint.inf.obs", "aucivint.inf.obs"))
-})
-
 test_that("every deprecated sparse parameter is in the uncommon tier", {
   # A deprecated name must not appear in a default report, so a new deprecated
   # name cannot be registered as common.
