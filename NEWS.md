@@ -1423,18 +1423,21 @@ analysis that relied on the generated intervals:
     interval start) is widened by `range_tolerance` (default `0.1`, 10%) to
     `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, so small sampling
     deviations are kept for a shared Tmax after the interval start.  When a
-    range is `0` to `0` after an intravascular bolus and `range_tolerance > 0`,
-    a subject whose first sample comes before the group's next sampling time
-    after `0` (from the other subjects sampled at `0`, on the rule's time
-    basis) is also kept, while one first sampled at or after that time is
-    judged against `0` to `0`; `range_tolerance = 0` switches both off.  A
-    subject with no sample within the outer fences
+    range is `0` to `0` (after an intravascular bolus or without dosing data)
+    and `range_tolerance > 0`, a subject whose first sample comes before the
+    group's next sampling time after `0` (from the other subjects sampled at
+    `0`, on the rule's time basis) is also kept, while one first sampled at or
+    after that time is judged against `0` to `0`; `range_tolerance = 0`
+    switches both off.  A subject with no sample within the outer fences
     (`k_exclude = 3` interquartile ranges) has every result of its interval
     excluded; one with no sample within the inner fences (`k_warn = 1.5`)
     gets the classed `pknca_warning_tmax_coverage_outlier` warning; and one
     missing some of the group's nominal times within the inner fences gets the
-    classed `pknca_message_tmax_coverage_partial` message.  A predose sample
-    counts only after an intravascular bolus.  Groups with fewer than
+    classed `pknca_message_tmax_coverage_partial` message.  A sample at the
+    interval start counts after an intravascular bolus or when there are no
+    dosing data, and is taken as predose after an extravascular dose or an
+    intravascular infusion (noted in the reason for a `0` to `0` range).
+    Groups with fewer than
     `min_subjects` (default 4) subjects, sparse data, and groups whose nominal
     times disagree with the interval (as when the nominal times restart at each
     dose) are not checked, with a classed message or warning.
