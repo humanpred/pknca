@@ -1200,9 +1200,11 @@ test_that("PKNCAdata() automatic intervals match single-group runs across mixed 
 })
 
 test_that("PKNCAdata() reflects newly registered parameters and changed options across calls", {
-  local_interval_cols()
+  # Restore options directly and after local_interval_cols() runs, so
+  # single.dose.aucs does not pick up the temporary parameter on exit.
   saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  local_interval_cols()
 
   d_conc <- data.frame(
     subject = rep(1:2, each = 6L),

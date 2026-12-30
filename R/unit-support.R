@@ -2400,7 +2400,8 @@ pknca_units_table_compose_single <- function(units, result) {
 # that `allow_partial_missing_units` lets units be missing, as for any other
 # result (pknca_unit_conversion() then warns).
 abort_mr_units_unmatched <- function(result, units, allow_partial_missing_units = FALSE) {
-  ref_cols <- intersect(names(units), secondary_ref_group_col_names(result))
+  ref_cols <- secondary_ref_group_col_names(result)
+  ref_cols <- ref_cols[ref_cols %in% names(units)]
   if (length(ref_cols) == 0) {
     return(invisible(NULL))
   }
