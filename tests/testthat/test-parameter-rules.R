@@ -724,8 +724,13 @@ test_that("a ratio has its base's route, sample type, dosing, and sparse classif
   tbl <- pknca_parameter_table()
   rownames(tbl) <- tbl$parameter
   rules <- pknca_parameter_rules()
+  expect_registry_members(rules$prefix, required = c("ratio", "mr"))
   for (i in seq_len(nrow(rules))) {
-    for (base in strsplit(rules$bases[i], split = ", ", fixed = TRUE)[[1]]) {
+    bases <- expect_registry_members(
+      strsplit(rules$bases[i], split = ", ", fixed = TRUE)[[1]],
+      required = "cmax"
+    )
+    for (base in bases) {
       member <- paste0(rules$prefix[i], ".", base)
       for (field in c("route", "sample_type", "dosing", "sparse")) {
         expect_identical(tbl[member, field], tbl[base, field], info = paste(member, field))

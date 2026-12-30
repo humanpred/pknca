@@ -258,7 +258,11 @@ test_that("a long list of problems is cut short", {
 })
 
 test_that("every preset gives a consistent interval", {
-  for (preset in names(pknca_presets())) {
+  presets <- expect_registry_members(
+    names(pknca_presets()),
+    required = c("single_dose", "steady_state")
+  )
+  for (preset in presets) {
     for (end in c(24, Inf)) {
       intervals <- suppressWarnings(pknca_interval_table(0, end, preset = preset))
       expect_true(is.na(inconsistency_message(intervals)), info = paste(preset, end))
@@ -269,9 +273,21 @@ test_that("every preset gives a consistent interval", {
 test_that("every interval that pknca_interval_table() gives is consistent", {
   # The check and the context selection are built from the same contexts, so a
   # disagreement between them is a bug in one of them
-  for (dosing in pknca_dosing()) {
-    for (route in pknca_routes()) {
-      for (sample_type in pknca_sample_types()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  sample_types <- expect_registry_members(
+    pknca_sample_types(),
+    required = c("spot", "interval")
+  )
+  for (dosing in dosing_patterns) {
+    for (route in routes) {
+      for (sample_type in sample_types) {
         for (clast_type in c("obs", "pred")) {
           for (auc_type in c("last", "all")) {
             for (end in c(24, Inf)) {

@@ -577,6 +577,10 @@ PKNCA:::interval_cols_clear_caches()
 
 test_that("every parameter's pretty name and description follow the naming rules", {
   cols <- get.interval.cols()
+  expect_registry_members(
+    names(cols),
+    required = c("auclast", "cmax", "lambda.z")
+  )
   pretty <- vapply(X = cols, FUN = "[[", "pretty_name", FUN.VALUE = "")
   desc <- vapply(X = cols, FUN = "[[", "desc", FUN.VALUE = "")
   # The symbol for lambda.z is written as math in a pretty name, and as the

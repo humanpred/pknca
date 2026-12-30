@@ -93,8 +93,16 @@ test_that("multiple dosing before steady state reports no clearance", {
   expect_equal(ret_ss$impute, c(NA_character_, "start_predose"))
   # Every interval clearance, and what is calculated from one, follows the
   # same rule when all tiers are asked for
-  for (route in pknca_routes()) {
-    for (dosing in setdiff(pknca_dosing(), "steady_state")) {
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  non_ss_dosings <- expect_registry_members(
+    setdiff(pknca_dosing(), "steady_state"),
+    required = c("single", "multiple")
+  )
+  for (route in routes) {
+    for (dosing in non_ss_dosings) {
       expect_false(
         any(grepl("^(cl|vz|vss)\\.(int|ivint)\\.", params_of_all(
           pknca_interval_table(0, 24, dosing = dosing, route = route, tier = "all")
@@ -184,8 +192,16 @@ test_that("each dosing pattern gives its common parameters and imputation on eac
 })
 
 test_that("the common tables give no lag time and no AUCint over the observations", {
-  for (dosing in pknca_dosing()) {
-    for (route in pknca_routes()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  for (dosing in dosing_patterns) {
+    for (route in routes) {
       ret <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route))
       expect_false(
         any(c("tlag", "aucint.last", "aucint.all", "aucivint.last", "aucivint.all") %in% ret),
@@ -247,9 +263,21 @@ test_that("a sparse design gives the same parameters and imputation as the match
   expect_equal(preset, pknca_interval_table(0, 24, preset = "single_dose"))
   expect_equal(unique(preset$impute), "start_predose_conc0")
   # For every design, sparse and dense imputation (and tables) are equal
-  for (dosing in pknca_dosing()) {
-    for (route in pknca_routes()) {
-      for (sample_type in pknca_sample_types()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  sample_types <- expect_registry_members(
+    pknca_sample_types(),
+    required = c("spot", "interval")
+  )
+  for (dosing in dosing_patterns) {
+    for (route in routes) {
+      for (sample_type in sample_types) {
         for (tier in c("common", "all")) {
           info <- paste(dosing, route, sample_type, tier)
           tbl_sparse <- pknca_interval_table(
@@ -367,7 +395,11 @@ test_that("no context chooses a parameter that needs sparse data", {
   parameter_table <- pknca_parameter_table()
   needs_sparse <- parameter_table$parameter[parameter_table$sparse]
   expect_true(all(c("sparse_auclast", "sparse_auc_se", "auclast_se", "vz.sparse.last") %in% needs_sparse))
-  for (d in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (d in dosing_patterns) {
     for (sp in c(FALSE, TRUE)) {
       ret <-
         pknca_interval_table(
@@ -674,8 +706,16 @@ test_that("unnamed, duplicate, and reserved extra column names signal classed er
 })
 
 test_that("the result is a valid interval specification", {
-  for (d in pknca_dosing()) {
-    for (r in pknca_routes()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  for (d in dosing_patterns) {
+    for (r in routes) {
       ret <- pknca_interval_table(0, 24, dosing = d, route = r)
       expect_no_error(check.interval.specification(ret))
       expect_no_warning(check.interval.specification(ret))
@@ -772,7 +812,11 @@ test_that("start_cmin does not calculate the minimum from the imputed minimum", 
 })
 
 test_that("count.conc.measured is never calculated from imputed data", {
-  for (d in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (d in dosing_patterns) {
     ret <- pknca_interval_table(0, 24, dosing = d, tier = "all")
     row <- which(unlist(ret[, "count.conc.measured"]) %in% TRUE)
     expect_true(is.na(ret$impute[row]), info = d)
@@ -780,7 +824,11 @@ test_that("count.conc.measured is never calculated from imputed data", {
 })
 
 test_that("c0 is never calculated from imputed data for any dosing pattern", {
-  for (dosing in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (dosing in dosing_patterns) {
     for (tier in c("common", "all")) {
       ret <- pknca_interval_table(
         144, 168, dosing = dosing, route = "iv_bolus", tier = tier
@@ -862,9 +910,21 @@ test_that("an unknown preset is an error", {
 
 test_that("every parameter is reachable from some context, or documented as not", {
   emitted <- character(0)
-  for (d in pknca_dosing()) {
-    for (r in pknca_routes()) {
-      for (s in pknca_sample_types()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  sample_types <- expect_registry_members(
+    pknca_sample_types(),
+    required = c("spot", "interval")
+  )
+  for (d in dosing_patterns) {
+    for (r in routes) {
+      for (s in sample_types) {
         for (sp in c(FALSE, TRUE)) {
           for (at in c("last", "all")) {
             ret <-
@@ -1177,8 +1237,16 @@ test_that("auc_type = \"all\" with the common tier gives the AUCall counterparts
   # AUClast counterparts in the common tier.  No common repeated-dose
   # parameter is an AUC over the observations alone, so there asking for
   # AUCall adds aucint.all beside the AUC extrapolated to the interval end.
-  for (dosing in pknca_dosing()) {
-    for (route in pknca_routes()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  for (dosing in dosing_patterns) {
+    for (route in routes) {
       info <- paste(dosing, route)
       prefix <- if (route == "iv_bolus") "auciv" else "auc"
       basis_last <- if (dosing == "single") paste0(prefix, "last") else character()
@@ -1229,7 +1297,11 @@ test_that("auc_type = \"all\" handles exclude, tier = \"all\", interval collecti
   }
   # At tier = "all", no parameter column is duplicated and no parameter is
   # requested on more than one row
-  for (dosing in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (dosing in dosing_patterns) {
     tbl <- pknca_interval_table(0, 24, dosing = dosing, tier = "all", auc_type = "all")
     expect_equal(anyDuplicated(names(tbl)), 0L, info = dosing)
     param_cols <- setdiff(intersect(names(tbl), names(get.interval.cols())), c("start", "end"))
@@ -1244,7 +1316,7 @@ test_that("auc_type = \"all\" handles exclude, tier = \"all\", interval collecti
     }
   }
   # Interval sample type (urine/feces) has no AUC basis, at either tier
-  for (dosing in pknca_dosing()) {
+  for (dosing in dosing_patterns) {
     for (tier in c("common", "all")) {
       expect_equal(
         pknca_interval_table(0, 24, dosing = dosing, sample_type = "interval", tier = tier, auc_type = "all"),
@@ -1264,8 +1336,16 @@ test_that("auc_type = \"all\" handles exclude, tier = \"all\", interval collecti
 test_that("clast_type = \"pred\" gives the predicted twins of the observed parameters", {
   # The common tier is classified on the observed basis, so the predicted twins
   # come from the common observed ones, in every context
-  for (dosing in pknca_dosing()) {
-    for (route in pknca_routes()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  for (dosing in dosing_patterns) {
+    for (route in routes) {
       info <- paste(dosing, route)
       obs <-
         if (route == "iv_bolus") {
@@ -1324,8 +1404,16 @@ test_that("a parameter built on the other clast_type is not given beside its twi
   # `aucpext.inf.*` and the multiple-dose MRT and Vss are each built on AUClast
   # or the single-dose AUCs as well as an extrapolation, so they reach the
   # chosen basis through more than one AUC
-  for (dosing in pknca_dosing()) {
-    for (route in pknca_routes()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  for (dosing in dosing_patterns) {
+    for (route in routes) {
       info <- paste(dosing, route)
       params_obs <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = route, tier = "all"))
       params_pred <-
@@ -1374,7 +1462,11 @@ test_that("an interval clearance named in include is calculated for any dosing o
   # The dosing classification decides what is offered, not what may be asked
   # for by name.  At an infinite end an interval clearance would equal the
   # clearance (cl.int.inf.obs is cl.inf.obs), so it needs a finite end.
-  for (dosing in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (dosing in dosing_patterns) {
     expect_no_warning(
       ret <- pknca_interval_table(0, 24, dosing = dosing, include = "cl.int.inf.obs")
     )
@@ -1562,8 +1654,12 @@ test_that("infusion interval tables exclude C0-based bolus-only parameters while
   )
   expect_false(any(c("mrt.iv.all", "vss.iv.all") %in% single_bolus_last))
 
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
   for (inf_route in c("iv_infusion", "iv_continuous_infusion")) {
-    for (dosing in pknca_dosing()) {
+    for (dosing in dosing_patterns) {
       offered <- params_of_all(
         pknca_interval_table(0, 24, dosing, route = inf_route, tier = "all", auc_type = "all")
       )
@@ -1741,7 +1837,11 @@ test_that("pknca_interval_table() returns exact AUC/CL/Vz sets for route = 'iv_b
       "vz.ivint.last", "vz.ivint.inf.obs"
     )
   )
-  for (dosing in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (dosing in dosing_patterns) {
     common_params <- params_of_all(pknca_interval_table(0, 24, dosing = dosing, route = "iv_bolus"))
     common_mask <- grepl("^(auc|cl\\.|vz\\.)", common_params) & !grepl("above|pext|pbext", common_params)
     expect_setequal(common_params[common_mask], expected_common[[dosing]])
@@ -2007,7 +2107,11 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   )
 
   # Across every dosing pattern, c0-only parameters sit on the impute = NA row
-  for (dosing in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (dosing in dosing_patterns) {
     ret_d <- pknca_interval_table(
       0, 24,
       dosing = dosing,

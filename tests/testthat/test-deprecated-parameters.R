@@ -11,7 +11,11 @@ test_that("every earlier name is registered as an alias of its replacement", {
   # The tier is the one field that differs (an earlier name is never common),
   # beside the fields that link the two
   alias_fields <- c("tier", "historical_names", "historical_of")
-  for (old in pknca_parameter_renames()$historical) {
+  historical_names <- expect_registry_members(
+    pknca_parameter_renames()$historical,
+    required = c("cl.obs", "cav")
+  )
+  for (old in historical_names) {
     new <- parameter_renames()[[old]]
     # Every field of either entry, so a field one of them lacks is a difference
     compared_fields <- setdiff(union(names(cols[[old]]), names(cols[[new]])), alias_fields)

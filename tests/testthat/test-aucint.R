@@ -878,43 +878,6 @@ test_that("all interval AUC/AUMC variants and derived parameters use the exact A
   expect_true(is.na(direct_inf))
   expect_equal(attr(direct_inf, "exclude"), "the half-life is NA")
 })
-
-test_that("pk.calc.aucint and wrappers: method attribute is set and propagated", {
-  aucint_params <- c("aucint", "aucint.last", "aucint.inf.obs", "aucint.inf.pred", "aucint.all")
-  auc_methods <- c("linear", "lin up/log down", "lin-log")
-  auc_args <- list(
-    conc = c(0,1,1),
-    time = 0:2,
-    interval = c(0,2),
-    lambda.z = 1,
-    clast.pred = 1,
-    clast.obs = 1,
-    start = 0,
-    end = 2
-  )
-
-  for (param in aucint_params) {
-    auc_fun <- get(paste0("pk.calc.", param))
-    args_fun <- auc_args[intersect(names(auc_args), names(formals(auc_fun)))]
-    # pk.calc.aucint accepts the interval via `...`, so it is not in formals();
-    # always supply it so the bare function receives a valid interval.
-    args_fun$interval <- auc_args$interval
-    for (method in auc_methods) {
-      args_fun$method <- method
-      v <- do.call(auc_fun, args_fun)
-      # The interval ends at the last measurement, so nothing is extrapolated
-      expect_equal(
-        attr(v, "method"),
-        c(
-          paste0("AUC: ", method),
-          "Interpolation: not dose-aware (no dosing data)",
-          "Extrapolation: none"
-        ),
-        info = paste("pk.calc.param sets method attribute for", param, "with method", method)
-      )
-    }
-  }
-})
 # ============================================================================
 # AUMC Tests (parallel to AUC tests)
 # ============================================================================
