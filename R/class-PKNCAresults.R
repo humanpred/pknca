@@ -63,9 +63,11 @@ PKNCAresults <- function(result, data, exclude = NULL, user_options = NULL) {
 #'   excluded, otherwise each distinct reason listed after the comma-separated
 #'   PKNCA parameter names without units to which it applies, in result order
 #'   and separated by `"; "` (for example
-#'   `"cmax, tmax: reason; half.life: other reason"`).  With
-#'   `filter_excluded = TRUE`, excluded parameter rows are removed before
-#'   widening and the exclude column is `NA`.
+#'   `"cmax, tmax: reason; half.life: other reason"`).  Because [exclude()]
+#'   joins multiple reasons with `"; "`, a single reason containing `"; "` is
+#'   split and listed as separate reasons.  With `filter_excluded = TRUE`,
+#'   excluded parameter rows are removed before widening and the exclude column
+#'   is `NA`.
 #'
 #'   When 'cdisc', the original PKNCA parameter name is kept in a new
 #'   `pknca_parameter` column (lowercase so it cannot be mistaken for an SDTM
