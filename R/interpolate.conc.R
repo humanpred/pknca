@@ -101,6 +101,7 @@ interp.extrap.conc <- function(conc, time, time.out,
   }
 
   # Check inputs
+  method_given <- !is.null(method)
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
   if (check) {
     assert_conc_time(conc = conc, time = time)
@@ -111,22 +112,75 @@ interp.extrap.conc <- function(conc, time, time.out,
         options = options,
         check=FALSE
       )
-  } else {
-    data <- data.frame(conc, time)
+    conc <- data$conc
+    time <- data$time
   }
   if (missing(clast)) {
     # Clast is that of the concentrations Tlast is found from, after conc.blq
     # and conc.na are applied
-    clast <- pk.calc.clast.obs(conc = data$conc, time = data$time, check = FALSE)
+    clast <- pk.calc.clast.obs(conc = conc, time = time, check = FALSE)
   }
-  interp_extrap_conc_apply(
-    data = data,
-    time.out = time.out,
-    lambda.z = lambda.z,
-    clast = clast,
-    method = method,
-    auc.type = auc.type
-  )
+  if (length(time.out) < 1) {
+    rlang::abort(
+      "time.out must be a vector with at least one element",
+      class = "pknca_error_timeout_empty"
+    )
+  }
+  if (length(conc) == 0L || all(is.na(conc))) {
+    ret <- rep(NA_real_, length(time.out))
+  } else if (all(conc %in% 0)) {
+    # tlast would be NA in this case, but if everything input is zero, then all
+    # interpolated and extrapolated times will be zero, too.
+    ret <- rep(0, length(time.out))
+  } else {
+    tlast <- pk.calc.tlast(conc, time, check = FALSE)
+    if (inherits(options, "pknca_options_merged")) {
+      interp_options <- options
+      if (method_given) {
+        interp_options$auc.method <- method
+      }
+      interp_method <- NULL
+    } else {
+      interp_options <- options
+      interp_method <- method
+    }
+    ret <- rep(NA, length(time.out))
+    for (i in seq_len(length(time.out))) {
+      if (is.na(tlast)) {
+        # nocov start
+        rlang::abort(
+          "Please report a bug:  tlast is NA; cannot interpolate/extrapolate",
+          class = "pknca_error_internal_tlast_na"
+        )
+        # nocov end
+      } else if (is.na(time.out[i])) {
+        rlang::warn(
+          "An interpolation/extrapolation time is NA",
+          class = "pknca_warning_timeout_na"
+        )
+      } else if (time.out[i] <= tlast) {
+        ret[i] <-
+          interpolate.conc(
+            conc = conc, time = time,
+            time.out = time.out[i],
+            options = interp_options,
+            method = interp_method,
+            check = FALSE
+          )
+      } else {
+        ret[i] <-
+          extrapolate.conc(
+            conc = conc, time = time,
+            time.out = time.out[i],
+            lambda.z = lambda.z,
+            clast = clast,
+            auc.type = auc.type,
+            check = FALSE
+          )
+      }
+    }
+  }
+  ret
 }
 
 #' @describeIn interp.extrap.conc Interpolate concentrations through Tlast (inclusive)
@@ -159,80 +213,15 @@ interpolate.conc <- function(conc, time, time.out,
         options = options,
         check=FALSE
       )
-  } else {
-    data <- data.frame(conc, time)
+    conc <- data$conc
+    time <- data$time
   }
-  interpolate_conc_apply(
-    data = data,
-    time.out = time.out,
-    method = method,
-    conc.origin = conc.origin,
-    options = options
-  )
-}
-
-# Interpolate/extrapolate using already-cleaned data and a validated `method`.
-interp_extrap_conc_apply <- function(data, time.out, lambda.z = NA, clast,
-                                     method, auc.type = "AUCinf") {
-  if (length(time.out) < 1) {
-    rlang::abort(
-      "time.out must be a vector with at least one element",
-      class = "pknca_error_timeout_empty"
-    )
-  }
-  if (nrow(data) == 0 || all(is.na(data$conc))) {
-    ret <- rep(NA_real_, length(time.out))
-  } else if (all(data$conc %in% 0)) {
-    # tlast would be NA in this case, but if everything input is zero, then all
-    # interpolated and extrapolated times will be zero, too.
-    ret <- rep(0, length(time.out))
-  } else {
-    tlast <- pk.calc.tlast(data$conc, data$time, check = FALSE)
-    method_lower <- tolower(method)
-    ret <- rep(NA, length(time.out))
-    for (i in seq_len(length(time.out))) {
-      if (is.na(tlast)) {
-        rlang::abort(
-          "Please report a bug:  tlast is NA; cannot interpolate/extrapolate",
-          class = "pknca_error_internal_tlast_na"
-        ) # nocov
-      } else if (is.na(time.out[i])) {
-        rlang::warn(
-          "An interpolation/extrapolation time is NA",
-          class = "pknca_warning_timeout_na"
-        )
-      } else if (time.out[i] <= tlast) {
-        ret[i] <-
-          interpolate_conc_apply(
-            data = data,
-            time.out = time.out[i],
-            method = method_lower
-          )
-      } else {
-        ret[i] <-
-          extrapolate.conc(
-            conc = data$conc, time = data$time,
-            time.out = time.out[i],
-            lambda.z = lambda.z,
-            clast = clast,
-            auc.type = auc.type,
-            check = FALSE
-          )
-      }
-    }
-  }
-  ret
-}
-
-# Interpolate using already-cleaned data and a validated lower-case `method`.
-interpolate_conc_apply <- function(data, time.out, method, conc.origin = 0,
-                                   options = list()) {
   checkmate::assert_number(x = conc.origin, na.ok = TRUE)
   checkmate::assert_number(x = time.out, na.ok = FALSE)
-  if (nrow(data) == 0 || all(is.na(data$conc))) {
+  if (length(conc) == 0L || all(is.na(conc))) {
     return(NA_real_)
   }
-  if (time.out > max(data$time)) {
+  if (time.out > max(time)) {
     rlang::abort(
       "`interpolate.conc()` does not extrapolate, use `interp.extrap.conc()`",
       class = "pknca_error_interpolate_beyond_maxtime"
@@ -240,10 +229,10 @@ interpolate_conc_apply <- function(data, time.out, method, conc.origin = 0,
   }
   # Verify that we are interpolating between the first concentration
   # and the last above LOQ concentration
-  tlast <- pk.calc.tlast(conc = data$conc, time = data$time, check = FALSE)
-  if (time.out < min(data$time)) {
+  tlast <- pk.calc.tlast(conc = conc, time = time, check = FALSE)
+  if (time.out < min(time)) {
     ret <- conc.origin
-  } else if (all(data$conc == 0)) {
+  } else if (all(conc == 0)) {
     ret <- 0
   } else if (time.out > tlast) {
     rlang::abort(
@@ -254,15 +243,15 @@ interpolate_conc_apply <- function(data, time.out, method, conc.origin = 0,
       ),
       class = "pknca_error_interpolate_beyond_tlast"
     )
-  } else if (time.out %in% data$time) {
+  } else if (time.out %in% time) {
     # See if there is an exact time match and return that if it
     # exists.
-    ret <- data$conc[time.out == data$time]
+    ret <- conc[time.out == time]
   } else {
     interp_methods_all <-
       choose_interval_method(
-        conc = data$conc,
-        time = data$time,
+        conc = conc,
+        time = time,
         method = method,
         # AUClast because it doesn't affect the output for interpolation
         auc.type = "AUClast",
@@ -270,12 +259,12 @@ interpolate_conc_apply <- function(data, time.out, method, conc.origin = 0,
       )
     # Find the last time before and the first time after the output
     # time, then interpolate.
-    idx_before <- rev(which(data$time <= time.out))[1]
-    idx_after <- which(time.out <= data$time)[1]
-    time_1 <- data$time[idx_before]
-    time_2 <- data$time[idx_after]
-    conc_1 <- data$conc[idx_before]
-    conc_2 <- data$conc[idx_after]
+    idx_before <- rev(which(time <= time.out))[1]
+    idx_after <- which(time.out <= time)[1]
+    time_1 <- time[idx_before]
+    time_2 <- time[idx_after]
+    conc_1 <- conc[idx_before]
+    conc_2 <- conc[idx_after]
     interp_method <- interp_methods_all[idx_before]
     ret <-
       if (interp_method == "linear") {
@@ -291,10 +280,12 @@ interpolate_conc_apply <- function(data, time.out, method, conc.origin = 0,
       } else if (interp_method == "zero") {
         0
       } else {
+        # nocov start
         rlang::abort(
           "Please report a bug: invalid interp_method",
           class = "pknca_error_internal_invalid_interp_method"
-        ) # nocov
+        )
+        # nocov end
       }
   }
   ret

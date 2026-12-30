@@ -20,11 +20,6 @@ clean.conc.na <- function(conc, time, ...,
   conc.na <- PKNCA.choose.option(name="conc.na", value=conc.na, options=options)
   if (check)
     assert_conc_time(conc, time)
-  clean_conc_na_apply(conc = conc, time = time, ..., conc.na = conc.na)
-}
-
-# Apply an already-validated `conc.na` rule without re-checking options.
-clean_conc_na_apply <- function(conc, time, ..., conc.na) {
   ret <- data.frame(conc, time, ...)
   if (conc.na %in% "drop") {
     # If it is set to "drop" then omit the NA concentrations
@@ -34,10 +29,12 @@ clean_conc_na_apply <- function(conc, time, ..., conc.na) {
   } else {
     # This case should already have been captured by the PKNCA.options
     # call above.
+    # nocov start
     rlang::abort(
       "Unknown how to handle conc.na",
       class = "pknca_error_unknown_conc_na"
-    ) # nocov
+    )
+    # nocov end
   }
   ret
 }
@@ -91,19 +88,10 @@ clean.conc.blq <- function(conc, time,
                            conc.na=NULL,
                            check=TRUE) {
   conc.blq <- PKNCA.choose.option(name="conc.blq", value=conc.blq, options=options)
-  conc.na <- PKNCA.choose.option(name="conc.na", value=conc.na, options=options)
-  if (check) {
-    assert_conc_time(conc, time)
-  }
-  clean_conc_blq_apply(
-    conc = conc, time = time, ..., conc.blq = conc.blq, conc.na = conc.na
+  ret <- clean.conc.na(
+    conc = conc, time = time, ...,
+    options = options, conc.na = conc.na, check = check
   )
-}
-
-# Apply already-validated `conc.blq` and `conc.na` rules without re-checking
-# options.
-clean_conc_blq_apply <- function(conc, time, ..., conc.blq, conc.na) {
-  ret <- clean_conc_na_apply(conc = conc, time = time, ..., conc.na = conc.na)
   # If all data has been excluded, then don't do anything
   if (nrow(ret) > 0) {
     blq_names <- names(conc.blq)
@@ -155,10 +143,12 @@ clean_conc_blq_apply <- function(conc, time, ..., conc.blq, conc.na) {
       } else if (time_type == "after.tmax") {
         mask <- tmax <= ret$time & ret$conc %in% 0
       } else {
+        # nocov start
         rlang::abort(
           "There is a bug in cleaning the conc.blq with position names",
           class = "pknca_error_internal_conc_blq_position"
-        ) # nocov
+        )
+        # nocov end
       }
       # Choose the rule to apply
       this_rule <- unname(conc.blq)[[i]]
@@ -172,13 +162,15 @@ clean_conc_blq_apply <- function(conc, time, ..., conc.blq, conc.na) {
       } else {
         # This case should already have been captured by the PKNCA.options
         # call above.
+        # nocov start
         rlang::abort(
           sprintf(
             "Unknown how to handle conc.blq rule %s",
             as.character(this_rule)
           ),
           class = "pknca_error_unknown_conc_blq_rule"
-        ) # nocov
+        )
+        # nocov end
       }
     }
   }

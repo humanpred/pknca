@@ -108,6 +108,7 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
                            .clast_name = "clast",
                            .call = rlang::caller_env()) {
   # Check the inputs
+  method_given <- !is.null(method)
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
   # The errors name the argument of the calling function (pk.calc.auc() and
   # the others), which has the same name
@@ -208,24 +209,40 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   clast_interp <- if (auc.type %in% "AUCinf") clast else clast_obs_orig
   # Estimate boundary concentrations from the full cleaned profile so that
   # inserting the start point does not shift Tlast before estimating the end.
+  if (inherits(options, "pknca_options_merged")) {
+    interp_options <- options
+    if (method_given) {
+      interp_options$auc.method <- method
+    }
+    interp_method <- NULL
+  } else {
+    interp_options <- options
+    interp_method <- method
+  }
   conc_start <-
-    interp_extrap_conc_apply(
-      data = data,
+    interp.extrap.conc(
+      conc = data$conc,
+      time = data$time,
       time.out = interval_start,
       lambda.z = lambda_z_interp,
       clast = clast_interp,
-      method = method,
-      auc.type = auc.type
+      options = interp_options,
+      method = interp_method,
+      auc.type = auc.type,
+      check = FALSE
     )
   conc_end <-
     if (is.finite(interval_end)) {
-      interp_extrap_conc_apply(
-        data = data,
+      interp.extrap.conc(
+        conc = data$conc,
+        time = data$time,
         time.out = interval_end,
         lambda.z = lambda_z_interp,
         clast = clast_interp,
-        method = method,
-        auc.type = auc.type
+        options = interp_options,
+        method = interp_method,
+        auc.type = auc.type,
+        check = FALSE
       )
     } else {
       NA_real_

@@ -147,11 +147,6 @@ pk.calc.tmax <- function(conc, time,
   if (check) {
     assert_conc_time(conc = conc, time = time)
   }
-  pk_calc_tmax_apply(conc = conc, time = time, first.tmax = first.tmax)
-}
-
-# Compute Tmax using an already-validated logical `first.tmax`.
-pk_calc_tmax_apply <- function(conc, time, first.tmax) {
   if (length(conc) == 0 || all(is.na(conc))) {
     structure(NA, exclude = "All concentrations are missing")
   } else if (all(conc %in% c(NA, 0))) {

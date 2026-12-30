@@ -253,12 +253,24 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       class = "pknca_error_max_hl_points_not_above_min"
     )
   }
+  has_explicit_clean <-
+    !is.null(conc.blq) || !is.null(conc.na) || !is.null(first.tmax)
   conc.blq <-
     PKNCA.choose.option(name="conc.blq", value=conc.blq, options=options)
   conc.na <-
     PKNCA.choose.option(name="conc.na", value=conc.na, options=options)
   first.tmax <-
     PKNCA.choose.option(name="first.tmax", value=first.tmax, options=options)
+  clean_options <-
+    if (inherits(options, "pknca_options_merged") && !has_explicit_clean) {
+      options
+    } else {
+      mark_pknca_options_merged(list(
+        conc.blq = conc.blq,
+        conc.na = conc.na,
+        first.tmax = first.tmax
+      ))
+    }
   allow.tmax.in.half.life <-
     PKNCA.choose.option(name="allow.tmax.in.half.life", value=allow.tmax.in.half.life, options=options)
   if (!is_tobit) {
@@ -337,7 +349,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       conc = conc, time = time, lloq = lloq, is_tobit = is_tobit,
       time.dose = time.dose, duration.dose = duration.dose,
       manual_selection = manual_selection,
-      check = check, conc.blq = conc.blq, conc.na = conc.na,
+      check = check, options = clean_options,
       call = rlang::current_env()
     )
   data <- points$data_measured
@@ -377,10 +389,11 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
   # tmax and tlast are derived from the standard (above-LOQ) data before the
   # end-of-dose filter so that a direct call agrees with pk.nca().
   if (missing(tmax)) {
-    ret$tmax <- pk_calc_tmax_apply(
+    ret$tmax <- pk.calc.tmax(
       conc = data$conc,
       time = data$time,
-      first.tmax = first.tmax
+      options = clean_options,
+      check = FALSE
     )
   } else {
     ret$tmax <- tmax
@@ -881,17 +894,17 @@ hl_start_time_note <- function(min.hl.start.time) {
 # which tmax and tlast are found.  `call` is the function an error is reported
 # from.
 hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
-                          manual_selection, check, conc.blq, conc.na,
+                          manual_selection, check, options = list(),
                           call = rlang::caller_env()) {
   idx <- seq_along(conc)
   if (check) {
     data <-
-      clean_conc_blq_apply(
+      clean.conc.blq(
         conc = conc,
         time = time,
         idx = idx,
-        conc.blq = conc.blq,
-        conc.na = conc.na
+        options = options,
+        check = FALSE
       )
   } else {
     data <- data.frame(conc = conc, time = time, idx = idx)
@@ -1595,8 +1608,9 @@ get_halflife_points.PKNCAresults <- function(object) {
     }
 
   exclude_col <- object$columns$exclude
+  options_validated <- validate_pknca_options(object$data$options %||% list())
   options <- mark_pknca_options_merged(
-    merge_pknca_options(options = object$data$options)
+    merge_pknca_options(options = options_validated)
   )
 
   ret <- rep(NA, nrow(conc_df))
@@ -1751,8 +1765,7 @@ hl_used_in_profile <- function(conc_included, results, time_start, time_end,
       duration.dose = hl_doses$duration.dose,
       manual_selection = selection$manual,
       check = TRUE,
-      conc.blq = PKNCA.choose.option(name = "conc.blq", options = options),
-      conc.na = PKNCA.choose.option(name = "conc.na", options = options)
+      options = options
     )
   candidates <- if (is_tobit) points$data_tobit else points$data
   in_window <-

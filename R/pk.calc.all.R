@@ -71,6 +71,10 @@ pk_nca_run <- function(data, verbose=FALSE) {
   if (inherits(data$dose, "PKNCAdose")) {
     assert_dose_not_negative(data$dose)
   }
+  # Retain the validated per-analysis options separately from the full option
+  # snapshot stored in `data$options`.
+  user_options <- validate_pknca_options(data$options %||% list())
+  data$options <- user_options
   # Date-time times and intervals and difftime durations become numbers here,
   # so that intervals can change after PKNCAdata().  The results keep the
   # converted data, which is the data the calculations used.
@@ -85,15 +89,12 @@ pk_nca_run <- function(data, verbose=FALSE) {
       (nrow(data$intervals) > 0 && !all(names(get.interval.cols()) %in% names(data$intervals)))) {
     data$intervals <- check.interval.specification(data$intervals, impute = data$impute)
   }
-  # Retain the per-analysis options passed to PKNCAdata() separately from the
-  # full option snapshot stored in `data$options`.
-  user_options <- data$options
   results <- data.frame()
   if (nrow(data$intervals) > 0) {
     if (verbose) {
       rlang::inform("Setting up options", class = "pknca_message_setup_options")
     }
-    data$options <- merge_pknca_options(options = data$options)
+    data$options <- merge_pknca_options(options = user_options)
     # A working copy: reference intervals gain the source parameters their
     # links need, results keep the columns of interval_keep_cols(), and the
     # marked options list lets PKNCA.choose.option() read values without
@@ -695,6 +696,7 @@ impute_conc_time <- function(impute_funs, conc, time, start, end,
   # Decided once, on the profile as given:  a row that a method adds has the
   # fill volume, which would make any profile look like one of collections
   drop_missing_start <- drop_missing_start && !impute_profile_is_collections(impute_data)
+  plain_options <- unmark_pknca_options(options)
   for (current_fun_nm in impute_funs) {
     if (drop_missing_start && impute_method_drops_missing_start(current_fun_nm)) {
       # The method treats a missing start concentration as no row, so the
@@ -711,7 +713,7 @@ impute_conc_time <- function(impute_funs, conc, time, start, end,
     impute_args$end <- end
     impute_args$conc.group <- conc.group
     impute_args$time.group <- time.group
-    impute_args$options <- options
+    impute_args$options <- plain_options
     new_data <- do.call(current_fun_nm, args=impute_args)
     impute_data <-
       impute_align_obs(
@@ -1956,7 +1958,12 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
               timeu=timeu
             )
         } else if (arg_mapped %in% names(current_source_map)) {
-          call_args[[arg_formal]] <- current_source_map[[arg_mapped]]
+          val <- current_source_map[[arg_mapped]]
+          if (identical(arg_mapped, "options") &&
+              !is_pknca_pkg_fun_name(current_fun)) {
+            val <- unmark_pknca_options(val)
+          }
+          call_args[[arg_formal]] <- val
         } else if (arg_mapped %in% names(computed_value)) {
           # A parameter calculated earlier in this interval carries its
           # exclusion into anything calculated from it
