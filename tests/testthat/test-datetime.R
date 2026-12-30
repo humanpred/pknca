@@ -533,6 +533,36 @@ test_that("difftime durations with numeric time need a time unit", {
     ),
     class = "pknca_error_difftime_duration_unit"
   )
+
+  # A single time unit supplied via a column converts difftime durations too
+  d_conc_hr <- transform(d_conc, timeu_col = "hr")
+  o_data_col_hr <-
+    PKNCAdata(
+      PKNCAconc(d_conc_hr, conc~time|subject, timeu = "timeu_col"), o_dose,
+      intervals = data.frame(start = 0, end = 12, cmax = TRUE)
+    )
+  expect_equal(converted(o_data_col_hr)$dose$data$dur, 0.5)
+
+  # Mixed time units in the timeu column cannot be used for conversion
+  d_conc_mix <- transform(d_conc, timeu_col = c("hr", "min", "hr"))
+  expect_error(
+    PKNCAdata(
+      PKNCAconc(d_conc_mix, conc~time|subject, timeu = "timeu_col"), o_dose,
+      intervals = data.frame(start = 0, end = 12, cmax = TRUE)
+    ),
+    class = "pknca_error_difftime_duration_unit"
+  )
+
+  skip_if_not_installed("units")
+  d_conc_min <- data.frame(
+    subject = 1, time = c(0, 60, 120), conc = c(0, 5, 2), timeu_col = "min"
+  )
+  o_data_col_min <-
+    PKNCAdata(
+      PKNCAconc(d_conc_min, conc~time|subject, timeu = "timeu_col"), o_dose,
+      intervals = data.frame(start = 0, end = 120, cmax = TRUE)
+    )
+  expect_equal(converted(o_data_col_min)$dose$data$dur, 30)
 })
 
 test_that("Elapsed time crosses a daylight saving time change correctly", {
@@ -1013,4 +1043,76 @@ test_that("Date-time references join ordered factor groups whose levels differ",
       intervals = intervals
     )
   expect_equal(converted(o_data_one_dose)$intervals$end, c(2, 4))
+})
+
+test_that("POSIXct times without a tzone attribute use the session time zone", {
+  t0 <- structure(
+    as.numeric(as.POSIXct("2024-03-01 08:00:00", tz = "UTC")),
+    class = c("POSIXct", "POSIXt")
+  )
+  expect_null(attr(t0, "tzone", exact = TRUE))
+  expect_identical(PKNCA:::pknca_datetime_tz(t0), "")
+  expect_identical(
+    PKNCA:::pknca_datetime_tz(as.POSIXct("2024-03-01 08:00:00", tz = "UTC")),
+    "UTC"
+  )
+  expect_identical(PKNCA:::pknca_datetime_tz(as.Date("2024-03-01")), NA_character_)
+
+  d_conc <- data.frame(subject = 1, time = t0 + c(0, 3600, 7200), conc = c(0, 5, 2))
+  d_dose <- data.frame(subject = 1, time = t0, dose = 100)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  )
+  expect_equal(converted(o_data)$conc$data$time, c(0, 1, 2))
+  expect_equal(as.data.frame(pk.nca(o_data))$PPORRES, 5)
+})
+
+test_that("Ungrouped date-time data without dose time warn without a group list", {
+  t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
+  d_conc <- data.frame(time = t0 + c(0, 3600, 7200), conc = c(0, 5, 2))
+  d_dose <- data.frame(dose = 100)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time),
+    PKNCAdose(d_dose, dose ~ .),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  )
+  expect_warning(
+    conv <- pknca_datetime_convert(o_data, warn = TRUE),
+    regexp = "^No included dose time is available for the concentration date-times; the first concentration is the time reference instead\\.$",
+    class = "pknca_warning_datetime_first_conc_reference"
+  )
+  expect_equal(conv$conc$data$time, c(0, 1, 2))
+  expect_equal(conv$time_reference$time_reference, t0)
+  expect_equal(conv$time_reference$time_reference_type, "first_conc")
+})
+
+test_that("Excluding all dose times falls back to the first concentration reference", {
+  empty_ref <- data.frame(
+    subject = integer(0),
+    time_reference = as.POSIXct(character(0), tz = "UTC")
+  )
+  expect_identical(PKNCA:::pknca_datetime_first(empty_ref, "subject"), empty_ref)
+
+  t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
+  d_conc <- data.frame(
+    subject = 1,
+    time = t0 + c(3600, 7200, 10800),
+    conc = c(0, 5, 2)
+  )
+  d_dose <- data.frame(subject = 1, time = t0, dose = 100, excl = "bad dose")
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject, exclude = "excl"),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  )
+  expect_warning(
+    conv <- pknca_datetime_convert(o_data, warn = TRUE),
+    regexp = "subject=1",
+    class = "pknca_warning_datetime_first_conc_reference"
+  )
+  expect_equal(conv$conc$data$time, c(0, 1, 2))
+  expect_equal(conv$time_reference$time_reference, t0 + 3600)
+  expect_equal(conv$time_reference$time_reference_type, "first_conc")
 })

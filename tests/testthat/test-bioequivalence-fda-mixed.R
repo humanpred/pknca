@@ -137,6 +137,9 @@ fda_drop_second_reference <- function(d) {
 fda_flat_objective <- function(u, d) {
   .Machine$double.xmax
 }
+fda_nonstationary_optimize <- function(d) {
+  list(par = .be_fda_start(d, 0.9), value = 0, convergence = 0L)
+}
 fda_zero_information <- function(fit, d, M) {
   matrix(0, length(M), length(M))
 }
@@ -288,6 +291,10 @@ test_that("the FDA mixed model stops on degenerate input and failed fits", {
     expect_error(.be_fda_mixed(w), class = "pknca_error_be_fda_model_convergence")
   })
   local({
+    local_mocked_bindings(.be_fda_optimize = fda_nonstationary_optimize)
+    expect_error(.be_fda_mixed(w), class = "pknca_error_be_fda_model_convergence")
+  })
+  local({
     local_mocked_bindings(.be_fda_information = fda_zero_information)
     expect_error(.be_fda_mixed(w), class = "pknca_error_be_fda_model_singular")
   })
@@ -295,6 +302,16 @@ test_that("the FDA mixed model stops on degenerate input and failed fits", {
     local_mocked_bindings(.be_fda_information = fda_negative_information)
     expect_error(.be_fda_mixed(w), class = "pknca_error_be_fda_model_df")
   })
+})
+
+test_that(".be_fda_objective_grad returns zeros when a covariance block is not positive definite", {
+  d <- .be_fda_design(
+    fda_work(generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40))
+  )
+  u_singular <- c(rep(0, d$n_g), rep(-1000, sum(d$replicated)))
+  expect_null(.be_fda_reml(.be_fda_theta(u_singular, d), d))
+  expect_identical(.be_fda_objective(u_singular, d), .Machine$double.xmax)
+  expect_identical(.be_fda_objective_grad(u_singular, d), rep(0, length(u_singular)))
 })
 
 test_that("model_type = 'isc' uses the FDA mixed model for a replicate design and the ANOVA otherwise", {

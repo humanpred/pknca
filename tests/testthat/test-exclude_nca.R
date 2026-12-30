@@ -1794,3 +1794,70 @@ test_that("exclude_nca_by_param() and exclude_nca_halflife_method_params() look 
   expect_equal(exclude_nca_renames_counter$count, 1L)
   expect_true(all(c("tobit.residual", "tobit_residual") %in% hl_params$tobit))
 })
+
+test_that("pknca_register_exclude_rule stores a rule in the registry", {
+  saved_rules <- get("exclude_rules", envir = PKNCA:::.PKNCAEnv)
+  withr::defer(assign("exclude_rules", saved_rules, envir = PKNCA:::.PKNCAEnv))
+
+  ret <- PKNCA:::pknca_register_exclude_rule(
+    name = "exclude_nca_test_custom",
+    description = "Exclude based on a test rule",
+    arguments = c(thr = "Test threshold")
+  )
+  expect_null(ret)
+  registered <- get("exclude_rules", envir = PKNCA:::.PKNCAEnv)[["exclude_nca_test_custom"]]
+  expect_identical(
+    registered,
+    list(
+      description = "Exclude based on a test rule",
+      arguments = c(thr = "Test threshold")
+    )
+  )
+})
+
+test_that("exclude_nca_tmax_coverage reports no sample in the interval for an IV bolus with only an imputed start", {
+  d_conc <- rbind(
+    data.frame(Subject = 1, time = c(0, 1, 2, 4), conc = c(10, 8, 5, 2)),
+    data.frame(Subject = 2, time = c(0, 1, 2, 4), conc = c(12, 9, 6, 3)),
+    data.frame(Subject = 3, time = c(0, 1, 2, 4), conc = c(11, 7, 4, 2)),
+    data.frame(Subject = 4, time = c(0, 1, 2, 4), conc = c(13, 8, 5, 1)),
+    # Subject 5 has only a predose sample (shifted to t = 0 by start_predose)
+    # and a missing sample in [0, 4], leaving no measured sample in the interval
+    data.frame(Subject = 5, time = c(-0.1, 1), conc = c(10, NA))
+  )
+  d_dose <- data.frame(Subject = 1:5, time = 0, dose = 100, route = "intravascular")
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time | Subject, route = "route", duration = 0),
+    intervals = data.frame(
+      start = 0,
+      end = 4,
+      cmax = TRUE,
+      tmax = TRUE,
+      impute = "start_predose"
+    )
+  )
+  o_res <- pk.nca(o_data)
+  o_res_excl <- exclude(o_res, FUN = exclude_nca_tmax_coverage())
+  df_excl <- as.data.frame(o_res_excl)
+
+  expect_true(all(is.na(df_excl$exclude[df_excl$Subject %in% 1:4])))
+  expect_equal(
+    df_excl$exclude[df_excl$Subject == 5],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0 to 0 after the interval start, no sample in the interval)",
+      2L
+    )
+  )
+})
+
+test_that("exclude_nca_tmax_coverage_nearest returns NA for empty input and nearest time otherwise", {
+  expect_identical(
+    PKNCA:::exclude_nca_tmax_coverage_nearest(numeric(0), c(1, 3)),
+    NA_real_
+  )
+  expect_equal(PKNCA:::exclude_nca_tmax_coverage_nearest(5, c(1, 3)), 5)
+  expect_equal(PKNCA:::exclude_nca_tmax_coverage_nearest(c(0, 2, 5), c(1, 3)), 2)
+  # Equally near times return the first one
+  expect_equal(PKNCA:::exclude_nca_tmax_coverage_nearest(c(0, 4), c(1, 3)), 0)
+})

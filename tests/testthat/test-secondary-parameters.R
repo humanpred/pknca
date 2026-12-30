@@ -1965,6 +1965,11 @@ test_that("parameter-specific group_ref forms are validated when the object is b
     class = "pknca_error_group_ref_invalid"
   )
   expect_error(
+    build(data.frame(parameter = "clr.last")),
+    class = "pknca_error_group_ref_invalid",
+    regexp = "at least one group column besides `parameter`"
+  )
+  expect_error(
     build(list(clr.last = data.frame(parameter = "clr.last", PCSPEC = "plasma"))),
     class = "pknca_error_group_ref_invalid"
   )
@@ -4066,6 +4071,8 @@ test_that("post-hoc exclusion propagation handles ref_vary, no-op exclude(), and
 test_that("secondary reference exclusion helpers handle degenerate inputs", {
   expect_equal(secondary_format_ref_exclude("aucinf.obs", "0-Inf", NA_character_), character(0))
   expect_equal(secondary_format_ref_exclude("aucinf.obs", "0-Inf", ""), character(0))
+  expect_equal(secondary_format_ref_exclude("aucinf.obs", "0-Inf", "; "), character(0))
+  expect_equal(secondary_format_ref_exclude("aucinf.obs", "0-Inf", "; ; "), character(0))
   expect_equal(secondary_format_ref_exclude("aucinf.obs", "0-Inf", NULL), character(0))
   expect_equal(
     secondary_format_ref_exclude("aucinf.obs", "treatment=iv, 0-Inf", "a; b; a"),
@@ -4096,6 +4103,28 @@ test_that("secondary reference exclusion helpers handle degenerate inputs", {
     group_cols = "subject"
   ))
   expect_identical(propagate_secondary_exclusions(empty_obj), empty_obj)
+
+  # Links whose group columns are no longer in the results are skipped quietly
+  renamed_obj <- PKNCAresults(
+    result = data.frame(
+      subject = c(1, 1), start = c(0, 0), end = c(24, 24),
+      PPTESTCD = c("auclast", "clr.last"), PPORRES = c(10, 2),
+      exclude = c("Bad plasma", NA_character_)
+    ),
+    data = list(),
+    exclude = "exclude"
+  )
+  renamed_obj$secondary_links <- list(list(
+    param = "clr.last",
+    own_group = data.frame(subject = 1, PCSPEC = "urine"),
+    own_start = 0, own_end = 24,
+    ref_group = data.frame(subject = 1, PCSPEC = "plasma"),
+    ref_start = 0, ref_end = 24,
+    ref_targets = "auclast",
+    ref_label = "PCSPEC=plasma, 0-24",
+    group_cols = c("subject", "PCSPEC")
+  ))
+  expect_identical(propagate_secondary_exclusions(renamed_obj), renamed_obj)
 })
 
 pknca_test_sec_by_route_fun <- function(auc) {
@@ -4134,4 +4163,110 @@ test_that("interval_expanded_params() expands by_route dependencies with the uni
     sort(active),
     c("aucivlast", "auclast", "c0", "pknca_test_sec_br")
   )
+})
+
+test_that("find_secondary_reference() reports inexpressible same-row and mixed group references", {
+  # Same-row reference: intervals omit PCSPEC while requesting auclast on the row
+  d_same <- data.frame(
+    subject = 1,
+    PCSPEC = c("plasma", "plasma", "urine", "urine"),
+    time = c(0, 24, 0, 24),
+    conc = c(10, 2, 5, 3),
+    volume = c(NA, NA, 100, 100)
+  )
+  o_data_same <- PKNCAdata(
+    PKNCAconc(d_same, conc ~ time | subject + PCSPEC, volume = "volume"),
+    intervals = data.frame(start = 0, end = 24, auclast = TRUE, ae = TRUE)
+  )
+  expect_error(
+    interval_add_secondary(o_data_same, param = "clr.last"),
+    class = "pknca_error_secondary_needs_ref",
+    regexp = "Add 'PCSPEC' to the intervals so the reference can be expressed, or set 'clr\\.last_ref'"
+  )
+
+  # Mixed group references: subject 1 references plasma while subject 2 references serum
+  d_mixed <- data.frame(
+    subject = c(1, 1, 1, 1, 2, 2, 2, 2),
+    PCSPEC = c("plasma", "plasma", "urine", "urine", "serum", "serum", "urine", "urine"),
+    time = c(0, 24, 0, 24, 0, 24, 0, 24),
+    conc = c(10, 2, 5, 3, 10, 2, 5, 3),
+    volume = c(NA, NA, 100, 100, NA, NA, 100, 100)
+  )
+  o_data_mixed <- PKNCAdata(
+    PKNCAconc(d_mixed, conc ~ time | subject + PCSPEC, volume = "volume"),
+    intervals = data.frame(
+      PCSPEC = c("plasma", "serum", "urine"),
+      start = 0, end = 24,
+      auclast = c(TRUE, TRUE, FALSE),
+      ae = c(FALSE, FALSE, TRUE)
+    )
+  )
+  expect_error(
+    interval_add_secondary(
+      o_data_mixed,
+      param = "clr.last",
+      target_groups = data.frame(PCSPEC = "urine")
+    ),
+    class = "pknca_error_secondary_needs_ref",
+    regexp = "The interval's groups need different reference profiles \\(PCSPEC=plasma; PCSPEC=serum\\); set 'clr\\.last_ref' or give `group_ref` to PKNCAdata\\(\\)"
+  )
+})
+
+test_that("interval_add_secondary() narrows multiple same-group references by interval time", {
+  intervals_multi <- data.frame(
+    subject = c(1, 1, 2, 2, 1, 1, 2, 2),
+    PCSPEC = c("plasma", "plasma", "plasma", "plasma", "urine", "urine", "urine", "urine"),
+    start = c(0, 0, 0, 0, 0, 0, 0, 0),
+    end = c(12, 24, 12, 24, 12, 24, 12, 24),
+    auclast = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    ae = c(FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE)
+  )
+  linked <- interval_add_secondary(
+    intervals_multi,
+    param = "clr.last",
+    reference = data.frame(PCSPEC = "plasma")
+  )
+  plasma_rows <- linked[linked$PCSPEC == "plasma", ]
+  urine_rows <- linked[linked$PCSPEC == "urine", ]
+  expect_equal(length(unique(plasma_rows$interval_id)), 4L)
+  expect_equal(urine_rows$clr.last, rep(TRUE, 4L))
+  expect_equal(urine_rows$clr.last_ref, plasma_rows$interval_id)
+})
+
+test_that("interval_add_secondary() uses explicit ref_vary when deriving references", {
+  d_conc_vary <- data.frame(
+    subject = 1,
+    period = c(1, 1, 2, 2),
+    PCSPEC = c("plasma", "plasma", "urine", "urine"),
+    time = c(0, 24, 0, 24),
+    conc = c(10, 2, 5, 3),
+    volume = c(NA, NA, 100, 100)
+  )
+  o_data_vary <- PKNCAdata(
+    PKNCAconc(d_conc_vary, conc ~ time | period + PCSPEC + subject, volume = "volume"),
+    intervals = data.frame(
+      PCSPEC = c("plasma", "urine"),
+      start = 0, end = 24,
+      auclast = c(TRUE, FALSE),
+      ae = c(FALSE, TRUE)
+    )
+  )
+  expect_error(
+    interval_add_secondary(
+      o_data_vary,
+      param = "clr.last",
+      target_groups = data.frame(PCSPEC = "urine")
+    ),
+    class = "pknca_error_secondary_needs_ref"
+  )
+  linked <- interval_add_secondary(
+    o_data_vary,
+    param = "clr.last",
+    target_groups = data.frame(PCSPEC = "urine"),
+    ref_vary = "period"
+  )
+  int_linked <- linked$intervals
+  expect_equal(int_linked$clr.last, c(FALSE, TRUE))
+  expect_equal(int_linked$clr.last_ref, c(NA_character_, int_linked$interval_id[1]))
+  expect_equal(int_linked$clr.last_ref_vary, c(NA_character_, "period"))
 })

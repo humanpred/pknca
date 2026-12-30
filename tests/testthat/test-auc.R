@@ -1338,3 +1338,18 @@ test_that("an interval AUC of unchecked, unsorted data integrates without mappin
   )
 })
 
+test_that("unify_sparse_result() rejects inputs that are not three-column data.frames", {
+  expect_error(
+    PKNCA:::unify_sparse_result(list(1, 2, 3), name = "auclast", method = "m"),
+    class = "pknca_error_internal_sparse_result_shape",
+    regexp = "three-column data.frame"
+  )
+  expect_error(
+    PKNCA:::unify_sparse_result(
+      data.frame(a = 1, b = 2), name = "auclast", method = "m"
+    ),
+    class = "pknca_error_internal_sparse_result_shape",
+    regexp = "three-column data.frame"
+  )
+})
+

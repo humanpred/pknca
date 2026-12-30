@@ -703,6 +703,16 @@ describe("interval_add_impute and interval_remove_impute with a named impute col
       expect_equal(interval_remove_impute(o_str, target_impute = "not_used"), o_str),
       class = "pknca_warning_interval_impute_no_change"
     )
+    expect_warning(
+      expect_equal(interval_remove_impute(o_str, target_impute = ""), o_str),
+      regexp = "No impute method specified\\.  No changes made\\.",
+      class = "pknca_warning_interval_impute_none_specified"
+    )
+    expect_warning(
+      expect_equal(interval_remove_impute(o_str, target_impute = NA_character_), o_str),
+      regexp = "No impute method specified\\.  No changes made\\.",
+      class = "pknca_warning_interval_impute_none_specified"
+    )
   })
 
   it("converts an all-NA logical named column to character", {

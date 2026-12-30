@@ -2208,3 +2208,36 @@ test_that("non-extrapolated sparse IV estimators reject a lambda.z argument", {
     regexp = "lambda.z"
   )
 })
+
+test_that("sparse_pk_attribute() rejects values whose length does not match sparse_pk", {
+  sp <- as_sparse_pk(conc = c(0, 2, 1), time = c(0, 1, 2), subject = c(1, 2, 3))
+  expect_error(
+    PKNCA:::sparse_pk_attribute(sp, weight = 1),
+    class = "pknca_error_sparse_pk_attribute_length",
+    regexp = "The length of the argument must match the length of sparse_pk"
+  )
+})
+
+test_that("pk.calc.aucivlast_sparse() returns NA when only a zero mean at time 0 is present", {
+  res <- pk.calc.aucivlast_sparse(conc = c(0, 0), time = c(0, 0), subject = c(1, 2))
+  expect_equal(as.numeric(res$aucivlast), NA_real_)
+  expect_equal(as.numeric(res$aucivlast_se), NA_real_)
+  expect_equal(as.numeric(res$aucivlast_df), NA_real_)
+})
+
+test_that("sparse_c0() falls back to cmin with its gradient when no positive time exists", {
+  sp_pos <- sparse_mean(
+    as_sparse_pk(conc = c(3, 2), time = c(-2, -1), subject = c(1, 2))
+  )
+  expect_equal(
+    PKNCA:::sparse_c0(sp_pos),
+    list(c0 = 2, gradient = c(0, 1), method = "cmin")
+  )
+  sp_zero <- sparse_mean(
+    as_sparse_pk(conc = c(0, 0), time = c(-2, -1), subject = c(1, 2))
+  )
+  expect_equal(
+    PKNCA:::sparse_c0(sp_zero),
+    list(c0 = 0, gradient = c(0, 0), method = "cmin")
+  )
+})

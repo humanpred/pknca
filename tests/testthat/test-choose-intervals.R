@@ -788,6 +788,33 @@ test_that("dose_route_for_intervals maps the recorded route to the parameter rou
     dose_route_for_intervals("intravascular", Inf, time.dose = 0, last_sample_time = 24),
     "iv_continuous_infusion"
   )
+  # Scalar duration or dose time is reused when multiple route entries are given
+  expect_equal(
+    dose_route_for_intervals(c("intravascular", "intravascular"), duration = 2),
+    "iv_infusion"
+  )
+  expect_equal(
+    dose_route_for_intervals(c("intravascular", "intravascular"), duration = 0),
+    "iv_bolus"
+  )
+  expect_equal(
+    dose_route_for_intervals(
+      c("intravascular", "intravascular"),
+      duration = 24,
+      time.dose = 0,
+      last_sample_time = 24
+    ),
+    "iv_continuous_infusion"
+  )
+  expect_equal(
+    dose_route_for_intervals(
+      c("intravascular", "intravascular"),
+      duration = 1,
+      time.dose = 0,
+      last_sample_time = 24
+    ),
+    "iv_infusion"
+  )
 })
 
 test_that("governing_dose_indices follows the CDISC preference and tie rules", {
@@ -1038,6 +1065,83 @@ test_that("governing_route resolves bolus, infusion, continuous infusion, and de
       last_sample_time = 24
     ),
     "iv_bolus"
+  )
+  # Scalar duration applies to every dose when multiple routes are given
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = 2,
+      time.dose = c(0, 24),
+      start = 0,
+      end = 24,
+      last_sample_time = 12
+    ),
+    "iv_infusion"
+  )
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = 24,
+      time.dose = c(0, 24),
+      start = 0,
+      end = 24,
+      last_sample_time = 24
+    ),
+    "iv_continuous_infusion"
+  )
+  # Without a valid interval end, later doses are not counted as held in the
+  # interval, so a bolus governing `start` remains iv_bolus
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 0),
+      time.dose = c(0, 12),
+      start = 0,
+      end = NA_real_
+    ),
+    "iv_bolus"
+  )
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 0),
+      time.dose = c(0, 12),
+      start = 0,
+      end = NULL
+    ),
+    "iv_bolus"
+  )
+  # Multiple boluses inside [start, end) with scalar or mismatched-length
+  # duration fall back to iv_infusion
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = 0,
+      time.dose = c(0, 12),
+      start = 0,
+      end = 24
+    ),
+    "iv_infusion"
+  )
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular", "intravascular"),
+      duration = c(1, 2),
+      time.dose = c(0, 12, 24),
+      start = 0,
+      end = 24
+    ),
+    "iv_infusion"
+  )
+  expect_equal(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = numeric(0),
+      time.dose = c(0, 12),
+      start = 0,
+      end = 24
+    ),
+    "iv_infusion"
   )
 })
 
@@ -2441,4 +2545,55 @@ test_that("combine_segment_intervals and merge_interval_rows handle degenerate a
   expect_equal(combined$impute, c(NA_character_, "start_predose"))
   expect_equal(true_interval_params(combined, 1L), c("c0", "half.life"))
   expect_equal(true_interval_params(combined, 2L), "cmax")
+
+  # Duplicate rows with no requested parameters collapse to one row per key
+  all_false <- data.frame(
+    start = c(0, 0, 24),
+    end = c(24, 24, 48),
+    cmax = c(FALSE, FALSE, FALSE),
+    auclast = c(FALSE, FALSE, FALSE)
+  )
+  expect_equal(
+    merge_interval_rows(all_false),
+    all_false[c(1L, 3L), , drop = FALSE]
+  )
+})
+
+test_that("time_has_boundary_sample handles empty concentration times and backward windows", {
+  expect_false(time_has_boundary_sample(0, numeric(0)))
+  expect_false(time_has_boundary_sample(24, numeric(0), window = 1))
+  expect_true(time_has_boundary_sample(0, c(-0.05, 1), window = 0.1))
+  expect_false(time_has_boundary_sample(0, c(0.05, 1), window = 0.1))
+})
+
+test_that("interval_route_for_build falls back to route when no dose governs the interval", {
+  expect_equal(
+    interval_route_for_build(
+      route = "extravascular",
+      time.conc = c(0, 4, 12),
+      time_dosing = c(24, 48),
+      duration.dosing = c(0, 0),
+      start = 0,
+      end = 12,
+      route.dosing = c("intravascular", "intravascular")
+    ),
+    "extravascular"
+  )
+  expect_equal(
+    interval_route_for_build(
+      route = "iv_bolus",
+      time.conc = c(0, 4, 12),
+      time_dosing = c(24, 48),
+      duration.dosing = c(0, 0),
+      start = 0,
+      end = 12
+    ),
+    "iv_bolus"
+  )
+})
+
+test_that("interval_samples_reach_end returns FALSE when no sample falls strictly inside", {
+  expect_false(interval_samples_reach_end(c(0, 24), start = 0, end = 24))
+  expect_false(interval_samples_reach_end(numeric(0), start = 0, end = 24))
+  expect_true(interval_samples_reach_end(c(0, 12, 24), start = 0, end = 24))
 })

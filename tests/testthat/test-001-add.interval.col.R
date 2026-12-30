@@ -881,3 +881,56 @@ test_that("add.interval.col validates by_route with classed errors", {
     c("aucivlast", "auclast")
   )
 })
+
+test_that("add.interval.col validates selection$secondary", {
+  local_interval_cols()
+
+  add.interval.col(
+    name = "pknca_test_sel_sec_true",
+    FUN = "mean",
+    unit_type = "conc",
+    pretty_name = "test",
+    selection = list(secondary = TRUE)
+  )
+  expect_true(get.interval.cols()[["pknca_test_sel_sec_true"]]$selection$secondary)
+
+  add.interval.col(
+    name = "pknca_test_sel_sec_false",
+    FUN = "mean",
+    unit_type = "conc",
+    pretty_name = "test",
+    selection = list(secondary = FALSE)
+  )
+  expect_false(get.interval.cols()[["pknca_test_sel_sec_false"]]$selection$secondary)
+
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_sel_sec_bad",
+      FUN = "mean",
+      unit_type = "conc",
+      pretty_name = "test",
+      selection = list(secondary = "yes")
+    ),
+    regexp = "Must be of type 'logical flag'"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_sel_sec_bad",
+      FUN = "mean",
+      unit_type = "conc",
+      pretty_name = "test",
+      selection = list(secondary = NA)
+    ),
+    regexp = "May not be NA"
+  )
+  expect_error(
+    add.interval.col(
+      name = "pknca_test_sel_sec_bad",
+      FUN = "mean",
+      unit_type = "conc",
+      pretty_name = "test",
+      selection = list(secondary = c(TRUE, FALSE))
+    ),
+    regexp = "Must have length 1"
+  )
+})

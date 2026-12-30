@@ -892,3 +892,47 @@ test_that("be_assess() on a sparse bootstrap gives typed errors and warns on non
     be_assess(r_nonpos, "formulation", "reference", endpoints = "auclast")
   )
 })
+
+test_that("be_assess() on a sparse bootstrap labels surviving replicates by endpoint and test level", {
+  d_three <- rbind(
+    data.frame(d_boot_serial, formulation = "reference"),
+    data.frame(
+      time = d_boot_serial$time,
+      conc = d_boot_serial$conc * 1.05,
+      animal = d_boot_serial$animal + 100L,
+      formulation = "test1"
+    ),
+    data.frame(
+      time = d_boot_serial$time,
+      conc = d_boot_serial$conc * 0.95,
+      animal = d_boot_serial$animal + 200L,
+      formulation = "test2"
+    )
+  )
+  o_conc <- PKNCAconc(
+    d_three, conc ~ time | formulation + animal,
+    sparse = TRUE, concu = "ng/mL", timeu = "hr"
+  )
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 10, seed = 3)
+  o_nca <- suppressMessages(
+    pk.nca(PKNCAdata(
+      o_boot,
+      intervals = data.frame(start = 0, end = 24, cmax = TRUE),
+      options = list(progress = FALSE)
+    ))
+  )
+  o_nca$result$PPORRES[
+    o_nca$result$PPTESTCD == "cmax" &
+      o_nca$result$formulation == "test1" &
+      o_nca$result$bootstrap == "bootstrap1"
+  ] <- NA_real_
+
+  res <- be_assess(o_nca, "formulation", "reference", endpoints = "cmax")
+  expect_equal(as.character(res$test), c("test1", "test2"))
+  expect_equal(res$gmr_percent, c(105, 95), tolerance = 1e-12)
+  expect_match(
+    attr(res, "caption"),
+    "9 of 10 replicates for cmax (test1), 10 of 10 replicates for cmax (test2)",
+    fixed = TRUE
+  )
+})

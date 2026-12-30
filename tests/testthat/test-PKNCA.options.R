@@ -895,6 +895,21 @@ test_that("PKNCA.options() query forms handle value = NULL, vectors, and unknown
     PKNCA.options(name = c("min.hl.points", "auc.method"), value = 4),
     class = "pknca_error_invalid_option_set"
   )
+  expect_error(
+    PKNCA.options(name = c("min.hl.points", "auc.method"), value = 4, check = TRUE),
+    regexp = "Assertion on 'name' failed",
+    class = "pknca_error_invalid_option_check"
+  )
+  expect_error(
+    PKNCA.options(name = 1, value = 4, check = TRUE),
+    regexp = "Assertion on 'name' failed",
+    class = "pknca_error_invalid_option_check"
+  )
+  expect_error(
+    PKNCA.options(name = NA_character_, value = NULL, check = TRUE),
+    regexp = "Assertion on 'name' failed",
+    class = "pknca_error_invalid_option_check"
+  )
 
   expect_error(
     PKNCA.options.describe("nonexistent"),
