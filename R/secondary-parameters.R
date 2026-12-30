@@ -492,20 +492,195 @@ interval_deferred_params <- function(interval) {
   params[keep]
 }
 
+# Count how many parameters in `params` are explicitly requested on row `row`.
+interval_row_requests_param <- function(param, intervals, row) {
+  isTRUE(intervals[[param]][row])
+}
+
+interval_row_explicit_count <- function(row, intervals, params) {
+  present <- intersect(params, names(intervals))
+  if (length(present) == 0L) {
+    return(0L)
+  }
+  sum(vapply(
+    X = present,
+    FUN = interval_row_requests_param,
+    FUN.VALUE = TRUE,
+    intervals = intervals,
+    row = row
+  ))
+}
+
+# Count how many parameters in `params` are calculated on row `row` (directly
+# or as a dependency).
+interval_row_expanded_count <- function(row, intervals, params) {
+  if (length(params) == 0L) {
+    return(0L)
+  }
+  expanded <-
+    interval_requested_params(intervals[row, , drop = FALSE], expand = TRUE)
+  sum(params %in% expanded)
+}
+
+# Count how many parameters in `params` are excluded from imputation `imp`.
+interval_impute_exclusion_count <- function(imp, params) {
+  if (length(params) == 0L || is_impute_empty(imp)) {
+    return(0L)
+  }
+  sum(params %in% impute_exclusions(imp))
+}
+
+# Pick one row of a logical interval split across `rows` (for example by
+# imputation) to receive `param` (a secondary parameter or a reference source
+# parameter) whose own-interval inputs are `own_args`.
+interval_pick_split_row <- function(rows, intervals, param = NULL,
+                                    own_args = character(0),
+                                    impute = NA_character_) {
+  if (length(rows) <= 1L) {
+    return(rows)
+  }
+  candidates <- rows
+  # Keep a row that already carries a reference pointer or request for `param`.
+  if (!is.null(param)) {
+    ref_col <- paste0(param, "_ref")
+    if (ref_col %in% names(intervals)) {
+      has_ptr <- !is.na(intervals[[ref_col]][candidates])
+      if (any(has_ptr)) {
+        candidates <- candidates[has_ptr]
+      }
+    }
+    if (length(candidates) > 1L && param %in% names(intervals)) {
+      has_req <- vapply(
+        X = intervals[[param]][candidates],
+        FUN = isTRUE,
+        FUN.VALUE = TRUE
+      )
+      if (any(has_req)) {
+        candidates <- candidates[has_req]
+      }
+    }
+  }
+  if (length(candidates) == 1L) {
+    return(candidates[1L])
+  }
+  # Prefer the row that explicitly requests the most own-interval inputs.
+  own_args <- unique(as.character(own_args))
+  if (length(own_args) > 0L) {
+    explicit_n <- vapply(
+      X = candidates,
+      FUN = interval_row_explicit_count,
+      FUN.VALUE = 1L,
+      intervals = intervals,
+      params = own_args
+    )
+    if (max(explicit_n) > 0L) {
+      candidates <- candidates[explicit_n == max(explicit_n)]
+    }
+  }
+  if (length(candidates) == 1L) {
+    return(candidates[1L])
+  }
+  # Prefer rows whose imputation does not exclude `param` or `own_args`.
+  check_params <- unique(c(param, own_args))
+  impute_col <- get_impute_column(intervals = intervals, impute = impute)
+  has_valid_impute <-
+    !is.null(impute_col) && is_impute_column_valid(intervals[[impute_col]])
+  row_imputes <- NULL
+  min_excluded <- 0L
+  if (has_valid_impute) {
+    row_imputes <-
+      get_impute_method(
+        intervals = intervals[candidates, , drop = FALSE],
+        impute = impute
+      )
+    excluded_n <- vapply(
+      X = row_imputes,
+      FUN = interval_impute_exclusion_count,
+      FUN.VALUE = 1L,
+      params = check_params
+    )
+    min_excluded <- min(excluded_n)
+    keep <- excluded_n == min_excluded
+    candidates <- candidates[keep]
+    row_imputes <- row_imputes[keep]
+  }
+  if (length(candidates) == 1L) {
+    return(candidates[1L])
+  }
+  # Prefer the row that already calculates `own_args` as dependencies.
+  if (length(own_args) > 0L) {
+    expanded_n <- vapply(
+      X = candidates,
+      FUN = interval_row_expanded_count,
+      FUN.VALUE = 1L,
+      intervals = intervals,
+      params = own_args
+    )
+    if (max(expanded_n) > 0L) {
+      keep <- expanded_n == max(expanded_n)
+      candidates <- candidates[keep]
+      if (!is.null(row_imputes)) {
+        row_imputes <- row_imputes[keep]
+      }
+    }
+  }
+  if (length(candidates) == 1L) {
+    return(candidates[1L])
+  }
+  # Among rows that do not exclude `param` or `own_args`, prefer an imputed row
+  # over an unimputed split created for parameters excluded from imputation.
+  if (!is.null(row_imputes) && min_excluded == 0L) {
+    has_impute <- !is_impute_empty(row_imputes)
+    if (any(has_impute) && !all(has_impute)) {
+      candidates <- candidates[has_impute]
+    }
+  }
+  candidates[1L]
+}
+
+# Collapse split test rows to one chosen row per logical test interval.
+interval_select_test_rows <- function(intervals, test_rows, param,
+                                      own_args = character(0),
+                                      impute = NA_character_) {
+  if (length(test_rows) <= 1L) {
+    return(test_rows)
+  }
+  groups <- interval_reference_groups(intervals, test_rows, impute = impute)
+  vapply(
+    X = groups,
+    FUN = interval_pick_split_row,
+    FUN.VALUE = 1L,
+    intervals = intervals,
+    param = param,
+    own_args = own_args,
+    impute = impute
+  )
+}
+
 # The reference interval gains whatever the link reads from it.  Silent by
 # design:  adding a needed source parameter to a reference interval is
 # dependency calculation, which PKNCA never announces.
 #
-# One reference interval can span several rows (an impute-split reference).  The
-# source parameter goes on the first row only, because calculating it under each
-# split's imputation would make the reference lookup ambiguous; a user needing a
-# different imputation requests the source parameter explicitly.
-interval_complete_source_params <- function(intervals, ref_rows, source_params) {
+# One reference interval can span several rows (an impute-split reference).  A
+# source parameter not yet explicitly requested on any split row goes on the
+# single row chosen by interval_pick_split_row() (preferring a row that already
+# calculates it as a dependency or whose imputation does not exclude it).
+interval_complete_source_params <- function(intervals, ref_rows, source_params,
+                                            impute = NA_character_) {
+  intervals <- interval_ensure_param_cols(intervals, source_params)
   for (target in source_params) {
     target_requested <-
       vapply(X = intervals[[target]][ref_rows], FUN = isTRUE, FUN.VALUE = TRUE)
     if (!any(target_requested)) {
-      intervals[[target]][ref_rows[1]] <- TRUE
+      chosen <-
+        interval_pick_split_row(
+          rows = ref_rows,
+          intervals = intervals,
+          param = target,
+          own_args = target,
+          impute = impute
+        )
+      intervals[[target]][chosen] <- TRUE
     }
   }
   intervals
@@ -545,6 +720,7 @@ expand_secondary_intervals <- function(data) {
       class = "pknca_error_secondary_sparse_unsupported"
     )
   }
+  impute <- data$impute %||% NA_character_
   for (p in requested_secondary) {
     rc <- paste0(p, "_ref")
     if (!(rc %in% names(current_intervals))) {
@@ -564,14 +740,14 @@ expand_secondary_intervals <- function(data) {
         )
       current_intervals <-
         interval_complete_source_params(
-          current_intervals, ref_rows, unname(info$ref_args)
+          current_intervals, ref_rows, unname(info$ref_args), impute = impute
         )
     }
   }
   found <-
     expand_secondary_auto(
       current_intervals, requested_secondary, conc = as_PKNCAconc(data),
-      group_ref = data$group_ref, ref_vary = data$ref_vary
+      group_ref = data$group_ref, ref_vary = data$ref_vary, impute = impute
     )
   data$intervals <- found$intervals
   data$secondary_auto <- found$secondary_auto
@@ -587,13 +763,15 @@ expand_secondary_intervals <- function(data) {
 # ledger carries the reason to pk_nca_secondary(), which reports it as an NA
 # result (decision 5:  explicit links fail loud, automatic links degrade).
 # `ref_vary` is the PKNCAdata() default for the varying group columns.
-expand_secondary_auto <- function(intervals, requested_secondary, conc, group_ref,
-                                  ref_vary = NULL) {
+expand_secondary_auto <- function(intervals, requested_secondary, conc,
+                                  group_ref, ref_vary = NULL,
+                                  impute = NA_character_) {
   links <- data.frame(param = character(0), ref_id = character(0))
   failures <- list()
   # Each failure's reasons by group, when the finder judged the row's groups
   # (NULL for a failure of the row as a whole), in the order of `failures`
   failure_groups <- list()
+  failure_rows <- integer(0)
   group_entries <- list()
   original_rows <- seq_len(nrow(intervals))
   for (p in requested_secondary) {
@@ -626,7 +804,10 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc, group_re
                    !any(found$same_row)) {
           found <- found$overrides[[1]]
         } else {
-          linked_groups <- expand_secondary_groups(intervals, r, p, info, found, conc)
+          linked_groups <-
+            expand_secondary_groups(
+              intervals, r, p, info, found, conc, impute = impute
+            )
           intervals <- linked_groups$intervals
           links <- rbind(links, linked_groups$links)
           group_entries <- c(group_entries, linked_groups$entries)
@@ -644,10 +825,15 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc, group_re
       } else if (is.character(found)) {
         failures[[length(failures) + 1L]] <-
           cbind(
-            intervals[r, interval_describe_cols(intervals), drop = FALSE],
+            intervals[
+              r,
+              interval_describe_cols(intervals, impute = impute),
+              drop = FALSE
+            ],
             data.frame(param = p, reason = found)
           )
         failure_groups <- c(failure_groups, list(by_group))
+        failure_rows <- c(failure_rows, r)
         intervals[[p]][r] <- FALSE
         # The parameter's dependencies stay requested, as they are for a linked
         # request, so that the row has results to report the failure on:  a
@@ -660,7 +846,8 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc, group_re
       } else {
         linked <-
           interval_link_found_reference(
-            intervals, r, p, found, unname(info$ref_args), conc, prefix = "autoref"
+            intervals, r, p, found, unname(info$ref_args), conc,
+            prefix = "autoref", impute = impute
           )
         intervals <- linked$intervals
         links <-
@@ -680,7 +867,11 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc, group_re
   failures <-
     if (length(failures) == 0) {
       cbind(
-        intervals[0, interval_describe_cols(intervals), drop = FALSE],
+        intervals[
+          0,
+          interval_describe_cols(intervals, impute = impute),
+          drop = FALSE
+        ],
         data.frame(param = character(0), reason = character(0))
       )
     } else {
@@ -690,7 +881,13 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc, group_re
   list(
     intervals = intervals,
     secondary_auto =
-      list(links = links, failures = failures, failure_groups = failure_groups, groups = group_entries)
+      list(
+        links = links,
+        failures = failures,
+        failure_groups = failure_groups,
+        failure_rows = failure_rows,
+        groups = group_entries
+      )
   )
 }
 
@@ -1067,7 +1264,8 @@ secondary_override_signatures <- function(overrides) {
 # row itself, and announced.  The row's pointer names the first of them, which
 # defers the request to pk_nca_secondary(); the returned entries give each
 # group its own reference, or the reason it has none.
-expand_secondary_groups <- function(intervals, row, param, info, found, conc) {
+expand_secondary_groups <- function(intervals, row, param, info, found, conc,
+                                    impute = NA_character_) {
   source_params <- unname(info$ref_args)
   ids <- list()
   links <- data.frame(param = character(0), ref_id = character(0))
@@ -1095,7 +1293,10 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc) {
         if (found$same_row[k]) {
           assigned <- interval_assign_ref_ids(intervals, list(row), ref_id = NULL, prefix = "autoref")
           intervals <- interval_sync_ref_cols(assigned$intervals, param)
-          intervals <- interval_complete_source_params(intervals, row, source_params)
+          intervals <-
+            interval_complete_source_params(
+              intervals, row, source_params, impute = impute
+            )
           linked <-
             list(
               id = assigned$ids[[1]], created = FALSE, override = override,
@@ -1105,7 +1306,8 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc) {
         } else {
           linked <-
             interval_link_found_reference(
-              intervals, row, param, override, source_params, conc, prefix = "autoref"
+              intervals, row, param, override, source_params, conc,
+              prefix = "autoref", impute = impute
             )
           intervals <- linked$intervals
         }
@@ -1147,8 +1349,9 @@ secondary_group_entry <- function(entries, own_group) {
 # identifier, and point `row` at it.  A created interval-over-spot reference
 # spans the requesting row's collections whole, as a reference created by
 # interval_add_secondary() does.
-interval_link_found_reference <- function(intervals, row, param, override, source_params,
-                                          conc, prefix = "ref") {
+interval_link_found_reference <- function(intervals, row, param, override,
+                                          source_params, conc, prefix = "ref",
+                                          impute = NA_character_) {
   ref_end <-
     if (!is.null(conc) && secondary_interval_over_spot(param)) {
       interval_collection_ends(intervals, row, conc)
@@ -1173,7 +1376,7 @@ interval_link_found_reference <- function(intervals, row, param, override, sourc
   if (created) {
     new_rows <-
       interval_create_reference(
-        intervals, row, as.data.frame(override), ends = ref_end
+        intervals, row, as.data.frame(override), ends = ref_end, impute = impute
       )
     new_rows <- interval_complete_reference(new_rows, intervals, source_params)
     intervals <- rbind(intervals, new_rows)
@@ -1184,7 +1387,10 @@ interval_link_found_reference <- function(intervals, row, param, override, sourc
   intervals <- interval_sync_ref_cols(assigned$intervals, param)
   intervals[[param]][row] <- TRUE
   intervals[[paste0(param, "_ref")]][row] <- assigned$ids[[1]]
-  intervals <- interval_complete_source_params(intervals, ref_rows, source_params)
+  intervals <-
+    interval_complete_source_params(
+      intervals, ref_rows, source_params, impute = impute
+    )
   list(
     intervals = intervals,
     id = assigned$ids[[1]],
@@ -1259,12 +1465,106 @@ secondary_lookup <- function(results, group_values, start, end, param, group_col
   )
 }
 
+# Combine group values with kept interval column values (if any) for a lookup.
+secondary_combine_key_values <- function(group_values, keep_values) {
+  if (is.null(keep_values) || ncol(keep_values) == 0L) {
+    return(group_values)
+  }
+  if (ncol(group_values) == 0L) {
+    return(keep_values)
+  }
+  cbind(group_values, keep_values)
+}
+
+# Cache key for one column set in propagate_secondary_exclusions().
+secondary_index_key <- function(cols) {
+  paste(c("groups", cols), collapse = "\r")
+}
+
+# The single row of a reference interval that owns `target` when kept interval
+# columns distinguish split rows in `results`:  the only row of `ref_rows` when
+# there is one, or the single row that explicitly requests `target` when
+# `ref_rows` spans multiple split rows.  Returns NA_integer_ when no single row
+# owns `target` (for example when more than one split row requests it, which
+# remains ambiguous).
+secondary_ref_target_row <- function(intervals, ref_rows, target) {
+  if (length(ref_rows) == 1L) {
+    return(ref_rows[1L])
+  }
+  if (length(ref_rows) > 1L && target %in% names(intervals)) {
+    requested <-
+      ref_rows[
+        vapply(
+          X = intervals[[target]][ref_rows],
+          FUN = isTRUE,
+          FUN.VALUE = TRUE
+        )
+      ]
+    if (length(requested) == 1L) {
+      return(requested[1L])
+    }
+  }
+  NA_integer_
+}
+
+interval_col_constant_on_rows <- function(col, intervals, rows) {
+  length(unique(intervals[[col]][rows])) == 1L
+}
+
+# Columns of `keep_cols` that take one value across all `ref_rows`.
+secondary_ref_constant_keep_cols <- function(intervals, ref_rows, keep_cols) {
+  if (length(keep_cols) == 0L || length(ref_rows) == 0L) {
+    return(character(0))
+  }
+  keep_cols[
+    vapply(
+      X = keep_cols,
+      FUN = interval_col_constant_on_rows,
+      FUN.VALUE = TRUE,
+      intervals = intervals,
+      rows = ref_rows
+    )
+  ]
+}
+
+# Look up one parameter row, scoping by `keep_values` (a 1-row data.frame of
+# kept interval columns) when provided and present in `results`.
+secondary_lookup_with_keep <- function(results, group_values, keep_values,
+                                       start, end, param, group_cols,
+                                       exclude_col = "exclude", index = NULL,
+                                       indices = NULL) {
+  use_keep <-
+    !is.null(keep_values) &&
+    ncol(keep_values) > 0L &&
+    all(names(keep_values) %in% names(results))
+  if (use_keep) {
+    lookup_group <- secondary_combine_key_values(group_values, keep_values)
+    lookup_cols <- c(group_cols, names(keep_values))
+  } else {
+    lookup_group <- group_values
+    lookup_cols <- group_cols
+  }
+  lookup_index <-
+    if (!is.null(indices)) {
+      indices[[secondary_index_key(lookup_cols)]]
+    } else if (!use_keep) {
+      index
+    } else {
+      NULL
+    }
+  secondary_lookup(
+    results, lookup_group, start, end, param, lookup_cols,
+    exclude_col = exclude_col, index = lookup_index
+  )
+}
+
 # The values of the varying columns `free_cols` that the reference of one
 # instance can take:  the distinct `free_cols` combinations among the results of
 # the source parameters `targets` in the reference interval's times, matching
 # `ref_group` on every other group column.  The caller needs exactly one.
-secondary_ref_candidates <- function(results, ref_group, free_cols, start, end, targets,
-                                     result_group_cols) {
+secondary_ref_candidates <- function(results, ref_group, free_cols, start, end,
+                                     targets, result_group_cols,
+                                     keep_values = NULL) {
   m <-
     results$PPTESTCD %in% targets &
     results$start %in% start &
@@ -1273,6 +1573,11 @@ secondary_ref_candidates <- function(results, ref_group, free_cols, start, end, 
       results, ref_group,
       group_cols = setdiff(result_group_cols, free_cols)
     )
+  if (!is.null(keep_values) && ncol(keep_values) > 0L) {
+    m <-
+      m &
+      group_row_mask(results, keep_values, group_cols = names(keep_values))
+  }
   ret <- unique(results[m, free_cols, drop = FALSE])
   rownames(ret) <- NULL
   ret
@@ -1358,13 +1663,15 @@ secondary_format_ref_exclude <- function(target, ref_label, exclude) {
 # look up reference exclusions identically.
 secondary_ref_exclusions <- function(results, ref_group, ref_start, ref_end,
                                      ref_targets, ref_label, group_cols,
-                                     exclude_col = "exclude", index = NULL) {
+                                     exclude_col = "exclude", index = NULL,
+                                     ref_keep = NULL, indices = NULL) {
   excludes <- character(0)
   for (target in unique(ref_targets)) {
+    target_keep <- if (is.null(ref_keep)) NULL else ref_keep[[target]]
     found <-
-      secondary_lookup(
-        results, ref_group, ref_start, ref_end, target, group_cols,
-        exclude_col = exclude_col, index = index
+      secondary_lookup_with_keep(
+        results, ref_group, target_keep, ref_start, ref_end, target,
+        group_cols, exclude_col = exclude_col, index = index, indices = indices
       )
     if (found$n == 1) {
       excludes <-
@@ -1403,18 +1710,51 @@ propagate_secondary_exclusions <- function(object) {
       if (!all(link$group_cols %in% names(results))) {
         next
       }
-      index_name <- paste(c("groups", link$group_cols), collapse = "\r")
-      if (is.null(indices[[index_name]])) {
-        indices[[index_name]] <- secondary_lookup_index(results, link$group_cols)
+      own_keep <- link$own_keep
+      use_own_keep <- !is.null(own_keep) && ncol(own_keep) > 0L
+      if (use_own_keep && !all(names(own_keep) %in% names(results))) {
+        next
+      }
+      own_cols <-
+        if (use_own_keep) {
+          c(link$group_cols, names(own_keep))
+        } else {
+          link$group_cols
+        }
+      own_key <-
+        if (use_own_keep) {
+          secondary_combine_key_values(link$own_group, own_keep)
+        } else {
+          link$own_group
+        }
+      own_index_name <- secondary_index_key(own_cols)
+      if (is.null(indices[[own_index_name]])) {
+        indices[[own_index_name]] <- secondary_lookup_index(results, own_cols)
       }
       own_idx <-
         secondary_lookup_idx(
-          results, link$own_group, link$own_start, link$own_end,
-          link$param, link$group_cols,
-          index = indices[[index_name]]
+          results, own_key, link$own_start, link$own_end,
+          link$param, own_cols,
+          index = indices[[own_index_name]]
         )
       if (length(own_idx) == 0) {
         next
+      }
+      ref_index_name <- secondary_index_key(link$group_cols)
+      if (is.null(indices[[ref_index_name]])) {
+        indices[[ref_index_name]] <-
+          secondary_lookup_index(results, link$group_cols)
+      }
+      for (target in unique(link$ref_targets)) {
+        rk <- if (is.null(link$ref_keep)) NULL else link$ref_keep[[target]]
+        if (!is.null(rk) && ncol(rk) > 0L &&
+            all(names(rk) %in% names(results))) {
+          rk_cols <- c(link$group_cols, names(rk))
+          rk_name <- secondary_index_key(rk_cols)
+          if (is.null(indices[[rk_name]])) {
+            indices[[rk_name]] <- secondary_lookup_index(results, rk_cols)
+          }
+        }
       }
       ref_excludes <-
         secondary_ref_exclusions(
@@ -1426,7 +1766,8 @@ propagate_secondary_exclusions <- function(object) {
           ref_label = link$ref_label,
           group_cols = link$group_cols,
           exclude_col = exclude_col,
-          index = indices[[index_name]]
+          ref_keep = link$ref_keep,
+          indices = indices
         )
       if (length(ref_excludes) == 0) {
         next
@@ -1548,6 +1889,8 @@ pk_nca_secondary <- function(results, data_calc,
       c("start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude", keep_cols)
     )
   override_cols <- intersect(names(current_intervals), result_group_cols)
+  own_keep_cols <-
+    intersect(intersect(keep_cols, names(current_intervals)), names(results))
   # Reasons an automatically linked parameter could not be calculated, by
   # parameter:  one warning per parameter is raised for all of them together.
   auto_reasons <- list()
@@ -1573,17 +1916,21 @@ pk_nca_secondary <- function(results, data_calc,
       is_auto <-
         !is.null(auto) &&
         any(auto$links$param %in% p & auto$links$ref_id %in% as.character(ref_id))
-      ref_row <-
+      ref_rows <-
         which(
           !is.na(current_intervals$interval_id) &
             current_intervals$interval_id == ref_id
-        )[1]
+        )
+      ref_row <- ref_rows[1]
       # Home instances: distinct group combinations with any result for this
-      # row's scope and times
+      # row's scope, kept interval columns, and times
       own_rows <-
         results$start %in% current_intervals$start[r] &
         results$end %in% current_intervals$end[r] &
-        group_row_mask(results, current_intervals, r, override_cols)
+        group_row_mask(
+          results, current_intervals, r, c(override_cols, own_keep_cols)
+        )
+      own_results <- results[own_rows, , drop = FALSE]
       # Group columns the reference may take from another profile than the
       # interval's own (a crossover's period).  A column the reference interval
       # names is pinned by it instead.
@@ -1602,16 +1949,18 @@ pk_nca_secondary <- function(results, data_calc,
         excludes <- character(0)
         failed_reason <- NULL
         is_reference <- FALSE
+        ref_rows_k <- ref_rows
         ref_row_k <- ref_row
         entry_override <- list()
         if (length(entries) > 0) {
           entry <- secondary_group_entry(entries, own_group)
           if (is.na(entry$reason)) {
-            ref_row_k <-
+            ref_rows_k <-
               which(
                 !is.na(current_intervals$interval_id) &
                   current_intervals$interval_id == entry$ref_id
-              )[1]
+              )
+            ref_row_k <- ref_rows_k[1]
             entry_override <- entry$override
           } else {
             failed_reason <- entry$reason
@@ -1625,11 +1974,23 @@ pk_nca_secondary <- function(results, data_calc,
             NULL
           }
         if (is.null(failed_reason) && length(free_cols) > 0) {
+          ref_const_cols <-
+            secondary_ref_constant_keep_cols(
+              current_intervals, ref_rows_k, own_keep_cols
+            )
+          ref_const_keep <-
+            if (length(ref_const_cols) > 0L) {
+              current_intervals[ref_row_k, ref_const_cols, drop = FALSE]
+            } else {
+              NULL
+            }
           candidates <-
             secondary_ref_candidates(
               results, ref_group, free_cols,
-              current_intervals$start[ref_row_k], current_intervals$end[ref_row_k],
-              unname(info$ref_args), result_group_cols
+              current_intervals$start[ref_row_k],
+              current_intervals$end[ref_row_k],
+              unname(info$ref_args), result_group_cols,
+              keep_values = ref_const_keep
             )
           if (nrow(candidates) == 1) {
             ref_group[free_cols] <- candidates
@@ -1652,7 +2013,7 @@ pk_nca_secondary <- function(results, data_calc,
         for (formal in names(info$own_args)) {
           found <-
             secondary_lookup(
-              results, own_group,
+              own_results, own_group,
               current_intervals$start[r], current_intervals$end[r],
               info$own_args[[formal]], result_group_cols
             )
@@ -1691,18 +2052,30 @@ pk_nca_secondary <- function(results, data_calc,
               current_intervals$start[ref_row_k], current_intervals$end[ref_row_k]
             )
           }
+        ref_keep <- list()
         for (formal in ref_formals) {
+          target <- info$ref_args[[formal]]
+          ref_target_row <-
+            secondary_ref_target_row(current_intervals, ref_rows_k, target)
+          target_keep <-
+            if (!is.na(ref_target_row) && length(own_keep_cols) > 0L) {
+              current_intervals[ref_target_row, own_keep_cols, drop = FALSE]
+            } else {
+              NULL
+            }
+          ref_keep[[target]] <- target_keep
           found <-
-            secondary_lookup(
-              results, ref_group,
-              current_intervals$start[ref_row_k], current_intervals$end[ref_row_k],
-              info$ref_args[[formal]], result_group_cols
+            secondary_lookup_with_keep(
+              results, ref_group, target_keep,
+              current_intervals$start[ref_row_k],
+              current_intervals$end[ref_row_k],
+              target, result_group_cols
             )
-          if (found$n > 1) stop_secondary_ambiguous(p, info$ref_args[[formal]], ref_group)
+          if (found$n > 1) stop_secondary_ambiguous(p, target, ref_group)
           if (found$n == 0) {
             if (!is_auto) {
               stop_secondary_value_missing(
-                p, info$ref_args[[formal]], ref_id, own_group, side = "reference"
+                p, target, ref_id, own_group, side = "reference"
               )
             }
             # An explicit link aborted just above, so a recorded reason belongs
@@ -1710,7 +2083,7 @@ pk_nca_secondary <- function(results, data_calc,
             failed_reason <-
               sprintf(
                 "Reference value '%s' is not available from the reference interval",
-                info$ref_args[[formal]]
+                target
               )
           }
           inputs[[formal]] <- found$value
@@ -1727,17 +2100,26 @@ pk_nca_secondary <- function(results, data_calc,
                 ref_end = current_intervals$end[ref_row_k],
                 ref_targets = ref_targets,
                 ref_label = ref_label,
-                group_cols = result_group_cols
+                group_cols = result_group_cols,
+                ref_keep = ref_keep
               )
             )
           if (is.null(failed_reason)) {
+            own_keep <-
+              if (length(own_keep_cols) > 0L) {
+                current_intervals[r, own_keep_cols, drop = FALSE]
+              } else {
+                NULL
+              }
             resolved_links[[length(resolved_links) + 1L]] <-
               list(
                 param = p,
                 own_group = own_group,
+                own_keep = own_keep,
                 own_start = current_intervals$start[r],
                 own_end = current_intervals$end[r],
                 ref_group = ref_group,
+                ref_keep = ref_keep,
                 ref_start = current_intervals$start[ref_row_k],
                 ref_end = current_intervals$end[ref_row_k],
                 ref_targets = ref_targets,
@@ -1785,12 +2167,19 @@ pk_nca_secondary <- function(results, data_calc,
       failure_cols <-
         intersect(
           setdiff(names(failure), c("param", "reason")),
-          result_group_cols
+          c(result_group_cols, own_keep_cols)
         )
       own_rows <-
         results$start %in% failure$start &
         results$end %in% failure$end &
         group_row_mask(results, failure, group_cols = failure_cols)
+      failure_row <-
+        if (i <= length(auto$failure_rows)) auto$failure_rows[i] else NA_integer_
+      if (!is.na(failure_row) && length(own_keep_cols) > 0L) {
+        own_rows <-
+          own_rows &
+          group_row_mask(results, current_intervals, failure_row, own_keep_cols)
+      }
       instances <- secondary_instances(results, own_rows, result_group_cols)
       if (nrow(instances) == 0L && skip_empty_auto_failures) {
         # The unbound run drops intervals without unbound data; the total run
@@ -1862,7 +2251,7 @@ pk_nca_secondary <- function(results, data_calc,
 # The columns that say *which* interval a row is:  not the parameter requests,
 # not the linkage columns (the pointers, their varying-column declarations, and
 # `interval_id`), and not the imputation.
-interval_describe_cols <- function(intervals) {
+interval_describe_cols <- function(intervals, impute = NA_character_) {
   all_params <- names(get.interval.cols())
   setdiff(
     names(intervals),
@@ -1870,7 +2259,7 @@ interval_describe_cols <- function(intervals) {
       setdiff(all_params, c("start", "end")),
       paste0(all_params, "_ref"),
       ref_vary_col(all_params),
-      "interval_id", "impute"
+      "interval_id", "impute", impute_column_names(impute)
     )
   )
 }
@@ -2019,14 +2408,24 @@ interval_assign_ref_ids <- function(intervals, ref_groups, ref_id, prefix = "ref
   list(intervals = intervals, ids = ids)
 }
 
-# The reference rows grouped into the distinct intervals they describe
-interval_reference_groups <- function(intervals, ref_rows) {
-  describe_cols <- interval_describe_cols(intervals)
+interval_rows_for_signature <- function(sig, rows, signature) {
+  rows[signature %in% sig]
+}
+
+# Rows grouped into the distinct logical intervals they describe
+interval_reference_groups <- function(intervals, ref_rows,
+                                      impute = NA_character_) {
+  describe_cols <- interval_describe_cols(intervals, impute = impute)
   signature <- pknca_interval_group_key(
     intervals[ref_rows, describe_cols, drop = FALSE],
     describe_cols
   )
-  lapply(X = unique(signature), FUN = function(x) ref_rows[signature %in% x])
+  lapply(
+    X = unique(signature),
+    FUN = interval_rows_for_signature,
+    rows = ref_rows,
+    signature = signature
+  )
 }
 
 # Which of the reference intervals a test row uses.  One reference serves every
@@ -2146,8 +2545,14 @@ interval_collection_ends <- function(intervals, test_rows, conc) {
 # created row takes the whole-dataset imputation.  `ends` (when given) widens
 # each created row to span the test row's collections; an explicit `end` in
 # `reference` still overrides it below.
-interval_create_reference <- function(intervals, test_rows, reference, ends = NULL) {
-  base <- intervals[test_rows, interval_describe_cols(intervals), drop = FALSE]
+interval_create_reference <- function(intervals, test_rows, reference,
+                                      ends = NULL, impute = NA_character_) {
+  base <-
+    intervals[
+      test_rows,
+      interval_describe_cols(intervals, impute = impute),
+      drop = FALSE
+    ]
   if (!is.null(ends)) {
     base$end <- ends
   }
@@ -2199,10 +2604,15 @@ assert_secondary_param <- function(intervals, param) {
   invisible(param)
 }
 
-interval_secondary_validate <- function(intervals, param, reference, ref_id) {
+interval_secondary_validate <- function(intervals, param, reference, ref_id,
+                                        impute = NA_character_) {
   reference <- as.data.frame(reference)
   checkmate::assert_data_frame(reference, min.rows = 1, min.cols = 1)
-  invalid <- setdiff(names(reference), interval_describe_cols(intervals))
+  invalid <-
+    setdiff(
+      names(reference),
+      interval_describe_cols(intervals, impute = impute)
+    )
   if (length(invalid) > 0) {
     rlang::abort(
       sprintf(
@@ -2223,7 +2633,8 @@ interval_secondary_validate <- function(intervals, param, reference, ref_id) {
 # result to degrade to NA.  `ref_vary` is written onto the linked rows;
 # `ref_vary_default` (the PKNCAdata() `ref_vary`) only steers the derivation.
 interval_secondary_auto <- function(intervals, param, target_groups, conc,
-                                    ref_vary = NULL, ref_vary_default = NULL) {
+                                    ref_vary = NULL, ref_vary_default = NULL,
+                                    impute = NA_character_) {
   info <- secondary_param_info(param)
   source_params <- unname(info$ref_args)
   test_rows <-
@@ -2240,6 +2651,14 @@ interval_secondary_auto <- function(intervals, param, target_groups, conc,
     return(intervals)
   }
   intervals <- interval_ensure_param_cols(intervals, c(param, source_params))
+  test_rows <-
+    interval_select_test_rows(
+      intervals = intervals,
+      test_rows = test_rows,
+      param = param,
+      own_args = unname(info$own_args),
+      impute = impute
+    )
   created_text <- character(0)
   for (row in test_rows) {
     found <-
@@ -2266,14 +2685,20 @@ interval_secondary_auto <- function(intervals, param, target_groups, conc,
       )
     }
     linked <-
-      interval_link_found_reference(intervals, row, param, found, source_params, conc)
+      interval_link_found_reference(
+        intervals, row, param, found, source_params, conc, impute = impute
+      )
     intervals <- interval_set_ref_vary(linked$intervals, row, param, ref_vary)
     if (linked$created) {
       created_text <-
         c(
           created_text,
           name_value_text(
-            intervals[linked$ref_rows, interval_describe_cols(intervals), drop = FALSE]
+            intervals[
+              linked$ref_rows,
+              interval_describe_cols(intervals, impute = impute),
+              drop = FALSE
+            ]
           )
         )
     }
@@ -2288,7 +2713,7 @@ interval_secondary_auto <- function(intervals, param, target_groups, conc,
     )
   }
   rownames(intervals) <- NULL
-  check.interval.specification(intervals)
+  check.interval.specification(intervals, impute = impute)
 }
 
 # Link `param` on the test rows to the reference interval `reference` describes,
@@ -2298,9 +2723,10 @@ interval_secondary_auto <- function(intervals, param, target_groups, conc,
 # same object) names the reference profiles when `reference` does not.
 # `ref_vary` is written onto every row the call links; `ref_vary_default` (the
 # same object's `ref_vary`) steers the derivation only.
-interval_edit_secondary <- function(intervals, param, reference, target_groups, ref_id,
-                                    conc = NULL, group_ref = NULL, ref_vary = NULL,
-                                    ref_vary_default = NULL) {
+interval_edit_secondary <- function(intervals, param, reference, target_groups,
+                                    ref_id, conc = NULL, group_ref = NULL,
+                                    ref_vary = NULL, ref_vary_default = NULL,
+                                    impute = NA_character_) {
   assert_secondary_param(intervals, param)
   assert_ref_vary_arg(ref_vary)
   if (is.null(reference) && !is.null(group_ref)) {
@@ -2315,12 +2741,17 @@ interval_edit_secondary <- function(intervals, param, reference, target_groups, 
     return(
       interval_secondary_auto(
         intervals, param, target_groups, conc,
-        ref_vary = ref_vary, ref_vary_default = ref_vary_default
+        ref_vary = ref_vary, ref_vary_default = ref_vary_default,
+        impute = impute
       )
     )
   }
-  reference <- interval_secondary_validate(intervals, param, reference, ref_id)
-  source_params <- unname(secondary_param_info(param)$ref_args)
+  reference <-
+    interval_secondary_validate(
+      intervals, param, reference, ref_id, impute = impute
+    )
+  info <- secondary_param_info(param)
+  source_params <- unname(info$ref_args)
   ref_rows <- which(interval_match_groups(intervals, reference))
   test_rows <-
     if (is.null(target_groups)) {
@@ -2336,6 +2767,14 @@ interval_edit_secondary <- function(intervals, param, reference, target_groups, 
     return(intervals)
   }
   intervals <- interval_ensure_param_cols(intervals, c(param, source_params))
+  test_rows <-
+    interval_select_test_rows(
+      intervals = intervals,
+      test_rows = test_rows,
+      param = param,
+      own_args = unname(info$own_args),
+      impute = impute
+    )
   if (length(ref_rows) == 0) {
     creation_ends <-
       if (!is.null(conc) && secondary_interval_over_spot(param)) {
@@ -2344,14 +2783,22 @@ interval_edit_secondary <- function(intervals, param, reference, target_groups, 
         NULL
       }
     created <-
-      interval_create_reference(intervals, test_rows, reference, ends = creation_ends)
+      interval_create_reference(
+        intervals, test_rows, reference, ends = creation_ends, impute = impute
+      )
     created <- interval_complete_reference(created, intervals, source_params)
     rlang::inform(
       sprintf(
         "Created reference interval(s) for '%s': %s",
         param,
         paste(
-          name_value_text(created[, interval_describe_cols(created), drop = FALSE]),
+          name_value_text(
+            created[
+              ,
+              interval_describe_cols(created, impute = impute),
+              drop = FALSE
+            ]
+          ),
           collapse = "; "
         )
       ),
@@ -2361,7 +2808,8 @@ interval_edit_secondary <- function(intervals, param, reference, target_groups, 
     rownames(intervals) <- NULL
     ref_rows <- seq(to = nrow(intervals), length.out = nrow(created))
   }
-  ref_groups <- interval_reference_groups(intervals, ref_rows)
+  ref_groups <-
+    interval_reference_groups(intervals, ref_rows, impute = impute)
   if (!is.null(ref_id) && length(ref_groups) > 1) {
     rlang::abort(
       sprintf(
@@ -2387,7 +2835,7 @@ interval_edit_secondary <- function(intervals, param, reference, target_groups, 
         intervals, row, ref_groups, param,
         match_cols =
           setdiff(
-            interval_describe_cols(intervals),
+            interval_describe_cols(intervals, impute = impute),
             c("start", "end", names(reference), row_ref_vary)
           )
       )
@@ -2414,10 +2862,12 @@ interval_edit_secondary <- function(intervals, param, reference, target_groups, 
   # requests and `impute`, so all of its rows arrive together here.
   for (current_group in unique(used_groups)) {
     intervals <-
-      interval_complete_source_params(intervals, ref_groups[[current_group]], source_params)
+      interval_complete_source_params(
+        intervals, ref_groups[[current_group]], source_params, impute = impute
+      )
   }
   rownames(intervals) <- NULL
-  check.interval.specification(intervals)
+  check.interval.specification(intervals, impute = impute)
 }
 
 #' Link a secondary parameter to the interval it is calculated against
@@ -2584,7 +3034,8 @@ interval_add_secondary.PKNCAdata <- function(data, param, reference = NULL,
       data$intervals, param = param, reference = reference,
       target_groups = target_groups, ref_id = ref_id,
       conc = conc, group_ref = data$group_ref,
-      ref_vary = ref_vary, ref_vary_default = data$ref_vary
+      ref_vary = ref_vary, ref_vary_default = data$ref_vary,
+      impute = data$impute %||% NA_character_
     )
   data
 }
