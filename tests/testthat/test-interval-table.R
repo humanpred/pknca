@@ -475,7 +475,7 @@ test_that("length-n extra columns map to intervals without splitting parameters"
   expect_equal(params_of(ret_iv, 4), expected_iv)
 })
 
-test_that("extra columns preserve factor levels and NA values", {
+test_that("extra columns preserve factor, Date, POSIXct, and NA values", {
   expected_single <- sort(c(
     "auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs",
     "cmax", "tmax", "count.conc", "half.life"
@@ -485,19 +485,60 @@ test_that("extra columns preserve factor levels and NA values", {
     pknca_interval_table(
       c(0, 24), c(24, 48), dosing = "single", treatment = fac_scalar
     )
+  expect_s3_class(ret_fac_scalar$treatment, "factor")
   expect_identical(
     ret_fac_scalar$treatment,
     factor(c("A", "A"), levels = c("A", "B"))
   )
 
   fac_vec <- factor(c("A", "B"), levels = c("A", "B", "C"))
-  ret_fac_vec <-
+  date_vec <- as.Date(c("2026-01-01", "2026-01-02"))
+  posix_vec <- as.POSIXct(
+    c("2026-01-01 08:00:00", "2026-01-02 08:00:00"),
+    tz = "UTC"
+  )
+  ret_typed <-
     pknca_interval_table(
-      c(0, 24), c(24, 48), dosing = "single", treatment = fac_vec
+      c(0, 24), c(24, 48),
+      dosing = "single",
+      treatment = fac_vec,
+      dose_date = date_vec,
+      dose_time = posix_vec
     )
-  expect_identical(ret_fac_vec$treatment, fac_vec)
-  expect_equal(params_of(ret_fac_vec, 1), expected_single)
-  expect_equal(params_of(ret_fac_vec, 2), expected_single)
+  expect_s3_class(ret_typed$treatment, "factor")
+  expect_identical(ret_typed$treatment, fac_vec)
+  expect_s3_class(ret_typed$dose_date, "Date")
+  expect_identical(ret_typed$dose_date, date_vec)
+  expect_s3_class(ret_typed$dose_time, "POSIXct")
+  expect_identical(ret_typed$dose_time, posix_vec)
+  expect_equal(params_of(ret_typed, 1), expected_single)
+  expect_equal(params_of(ret_typed, 2), expected_single)
+
+  # Scalar Date and POSIXct recycle while keeping class and timezone
+  ret_dt_scalar <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single",
+      dose_date = date_vec[1],
+      dose_time = posix_vec[1]
+    )
+  expect_s3_class(ret_dt_scalar$dose_date, "Date")
+  expect_identical(ret_dt_scalar$dose_date, rep(date_vec[1], 2))
+  expect_s3_class(ret_dt_scalar$dose_time, "POSIXct")
+  expect_identical(ret_dt_scalar$dose_time, rep(posix_vec[1], 2))
+
+  # Split imputation rows (IV bolus) keep factor, Date, and POSIXct per interval
+  ret_typed_iv <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single", route = "iv_bolus",
+      treatment = fac_vec,
+      dose_date = date_vec,
+      dose_time = posix_vec
+    )
+  expect_identical(ret_typed_iv$treatment, rep(fac_vec, each = 2))
+  expect_identical(ret_typed_iv$dose_date, rep(date_vec, each = 2))
+  expect_identical(ret_typed_iv$dose_time, rep(posix_vec, each = 2))
 
   ret_na_scalar <-
     pknca_interval_table(0, 24, dosing = "single", treatment = NA)
@@ -508,9 +549,16 @@ test_that("extra columns preserve factor levels and NA values", {
     pknca_interval_table(
       c(0, 24), c(24, 48),
       dosing = "single",
-      treatment = c("A", NA_character_)
+      treatment = c("A", NA_character_),
+      dose_date = c(date_vec[1], as.Date(NA)),
+      dose_time = c(posix_vec[1], as.POSIXct(NA, tz = "UTC"))
     )
   expect_identical(ret_na_vec$treatment, c("A", NA_character_))
+  expect_identical(ret_na_vec$dose_date, c(date_vec[1], as.Date(NA)))
+  expect_identical(
+    ret_na_vec$dose_time,
+    c(posix_vec[1], as.POSIXct(NA, tz = "UTC"))
+  )
   expect_equal(params_of(ret_na_vec, 1), expected_single)
   expect_equal(params_of(ret_na_vec, 2), expected_single)
 })
@@ -541,11 +589,47 @@ test_that("extra columns with wrong length signal a classed error", {
   expect_match(conditionMessage(err_empty), "'treatment'")
   expect_match(conditionMessage(err_empty), "length 0")
   expect_match(conditionMessage(err_empty), "1 interval")
+})
 
-  expect_error(
-    pknca_interval_table(0, 24, treatment = NULL),
-    class = "pknca_error_interval_extra_length"
+test_that("extra columns with dimensions or non-vector values signal a classed error", {
+  bad_cases <- list(
+    list(val = tibble::tibble(treatment = c("A", "B")), cls = "tbl_df"),
+    list(val = data.frame(treatment = c("A", "B")), cls = "data.frame"),
+    list(val = data.frame(a = c("A", "B"), b = 1:2), cls = "data.frame"),
+    list(val = data.frame(treatment = character(0)), cls = "data.frame"),
+    list(val = matrix(c("A", "B"), nrow = 2, ncol = 1), cls = "matrix"),
+    list(val = matrix("A", nrow = 1, ncol = 1), cls = "matrix"),
+    list(val = array(c("A", "B"), dim = c(2, 1, 1)), cls = "array"),
+    list(val = array(c("A", "B"), dim = 2), cls = "array"),
+    list(val = list("A", "B"), cls = "list"),
+    list(val = list("A"), cls = "list"),
+    list(val = list(), cls = "list"),
+    list(val = mean, cls = "function"),
+    list(val = NULL, cls = "NULL"),
+    list(
+      val = as.POSIXlt(
+        c("2026-01-01 08:00:00", "2026-01-02 08:00:00"),
+        tz = "UTC"
+      ),
+      cls = "POSIXlt"
+    )
   )
+  for (case in bad_cases) {
+    err <- expect_error(
+      pknca_interval_table(c(0, 24), c(24, 48), treatment = case$val),
+      class = "pknca_error_interval_extra_type"
+    )
+    expect_equal(
+      conditionMessage(err),
+      sprintf(
+        paste0(
+          "Extra column 'treatment' must be a vector ",
+          "(an atomic vector, factor, Date, or POSIXct), not '%s'."
+        ),
+        case$cls
+      )
+    )
+  }
 })
 
 test_that("unnamed, duplicate, and reserved extra column names signal classed errors", {

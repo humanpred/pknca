@@ -99,12 +99,12 @@ follows from it, and \code{"all"} gives \code{aucall} (\code{aucivall}) or \code
 interval collections (\code{sample_type = "interval"}).}
 
 \item{...}{Named extra columns to add to each interval, typically the groups
-the interval applies to.  Each value must have length 1 (applied to every
-interval) or the number of intervals (the longest of \code{start} and \code{end}),
-and is carried onto every row produced for its interval.  All arguments in
-\code{...} must be uniquely named and must not reuse an NCA parameter or
-internal interval column name (use \code{include} and \code{exclude} to select
-parameters).}
+the interval applies to.  Each value must be a vector (atomic, factor,
+\code{Date}, or \code{POSIXct}) of length 1 (applied to every interval) or the
+number of intervals (the longest of \code{start} and \code{end}), and is carried
+onto every row produced for its interval.  All arguments in \code{...} must be
+uniquely named and must not reuse an NCA parameter or internal interval
+column name (use \code{include} and \code{exclude} to select parameters).}
 }
 \value{
 A data.frame with one or more rows per interval:  \code{start}, \code{end}, a

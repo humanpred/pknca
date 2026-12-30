@@ -54,6 +54,21 @@ PKNCAresults <- function(result, data, exclude = NULL, user_options = NULL) {
 #' @param x The object to extract results from
 #' @param ... Ignored (for compatibility with generic [as.data.frame()])
 #' @param out_format Should the output be 'long' (default), 'wide', or 'cdisc'?
+#'
+#'   When 'wide', the output has one row per group and interval, with one
+#'   column per parameter (named `"<parameter> (<unit>)"` when units are
+#'   present).  With `filter_excluded = FALSE`, excluded parameter values stay
+#'   in their columns and the exclude column (named `"exclude"` unless a
+#'   grouping column took that name) describes the row: `NA` when nothing is
+#'   excluded, otherwise each distinct reason listed after the comma-separated
+#'   PKNCA parameter names without units to which it applies, in result order
+#'   and separated by `"; "` (for example
+#'   `"cmax, tmax: reason; half.life: other reason"`).  Because [exclude()]
+#'   joins multiple reasons with `"; "`, a single reason containing `"; "` is
+#'   split and listed as separate reasons.  With `filter_excluded = TRUE`,
+#'   excluded parameter rows are removed before widening and the exclude column
+#'   is `NA`.
+#'
 #'   When 'cdisc', the original PKNCA parameter name is kept in a new
 #'   `pknca_parameter` column (lowercase so it cannot be mistaken for an SDTM
 #'   PP variable; drop it before submission), the PPTESTCD column is
@@ -170,6 +185,7 @@ as.data.frame.PKNCAresults <- function(x, ..., out_format = c('long', 'wide', 'c
   if (out_format %in% 'cdisc') {
     ret <- pknca_cdisc_translate(ret, x, grpid_cols = grpid_cols, grpid_numeric = grpid_numeric)
   } else if (out_format %in% 'wide') {
+    param_names <- ret$PPTESTCD
     if ("PPSTRESU" %in% names(ret)) {
       # Use standardized results
       ret$PPTESTCD <- sprintf("%s (%s)", ret$PPTESTCD, ret$PPSTRESU)
@@ -189,9 +205,81 @@ as.data.frame.PKNCAresults <- function(x, ..., out_format = c('long', 'wide', 'c
         names(ret),
         c("PPSTRES", "PPSTRESU", "PPORRESU", "PPANMETH", ref_group_cols)
       )]
+    exclude_col <- x$columns$exclude
+    if (
+      !is.null(exclude_col) &&
+      exclude_col %in% names(ret) &&
+      nrow(ret) > 0L
+    ) {
+      ret[[exclude_col]] <- wide_collapse_exclude_col(
+        data = ret,
+        param_names = param_names,
+        exclude_col = exclude_col
+      )
+    }
     ret <- tidyr::spread(ret, key="PPTESTCD", value="PPORRES")
   }
   ret
+}
+
+# Collapse per-parameter exclusions into one description per wide row so that
+# the exclude column does not split an interval across rows in tidyr::spread().
+# Returns a character vector aligned with `data` where every row of the same
+# group and interval carries the same collapsed summary.
+wide_collapse_exclude_col <- function(data, param_names, exclude_col) {
+  excludes <- normalize_exclude(as.character(data[[exclude_col]]))
+  if (all(is.na(excludes))) {
+    return(rep(NA_character_, nrow(data)))
+  }
+  id_cols <- setdiff(names(data), c("PPTESTCD", "PPORRES", exclude_col))
+  group_rows <-
+    if (length(id_cols) == 0L) {
+      list(seq_len(nrow(data)))
+    } else {
+      dplyr::group_rows(dplyr::grouped_df(data, id_cols))
+    }
+  collapsed <- rep(NA_character_, nrow(data))
+  for (rows in group_rows) {
+    collapsed[rows] <- collapse_wide_exclude(
+      params = param_names[rows],
+      excludes = excludes[rows]
+    )
+  }
+  collapsed
+}
+
+# Format the exclusion reasons of one group and interval as a single string:
+# NA when nothing is excluded, otherwise each distinct reason (split on "; ",
+# the separator used by exclude() and combine_exclude_reasons()) listed once
+# after the comma-separated PKNCA parameter names it applies to, in result
+# order.
+collapse_wide_exclude <- function(params, excludes) {
+  excludes <- normalize_exclude(as.character(excludes))
+  keep <- !is.na(excludes)
+  if (!any(keep)) {
+    return(NA_character_)
+  }
+  split_reasons <- strsplit(excludes[keep], split = "; ", fixed = TRUE)
+  kept_params <- as.character(params[keep])
+  reason_list <- unlist(split_reasons, use.names = FALSE)
+  param_list <- rep(kept_params, lengths(split_reasons))
+  non_empty <- nzchar(reason_list)
+  reason_list <- reason_list[non_empty]
+  param_list <- param_list[non_empty]
+  if (length(reason_list) == 0L) {
+    return(NA_character_)
+  }
+  distinct_reasons <- unique(reason_list)
+  parts <- character(length(distinct_reasons))
+  for (i in seq_along(distinct_reasons)) {
+    reason_params <- unique(param_list[reason_list == distinct_reasons[i]])
+    parts[i] <- sprintf(
+      "%s: %s",
+      paste(reason_params, collapse = ", "),
+      distinct_reasons[i]
+    )
+  }
+  paste(parts, collapse = "; ")
 }
 
 # Translate PPTESTCD to CDISC standard codes and add PPTEST column

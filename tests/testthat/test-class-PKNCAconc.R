@@ -109,6 +109,34 @@ test_that("PKNCAconc", {
     regexp = "'treatment/ID/analyte'",
     class = "pknca_error_formula_structure"
   )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | treatment + ID + ID),
+    regexp = "'ID'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      tmp.conc.analyte,
+      formula = conc ~ time | treatment + ID / treatment
+    ),
+    regexp = "'treatment'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | time),
+    regexp = "'time'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | conc),
+    regexp = "'conc'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ conc | ID),
+    regexp = "'conc'",
+    class = "pknca_error_formula_structure"
+  )
 
   # Backticked column names work across LHS, RHS, and groups
   d_bt <- data.frame(
@@ -128,6 +156,30 @@ test_that("PKNCAconc", {
   expect_equal(o_bt$columns$groups$group_vars, c("my study", "my subject"))
   expect_equal(o_bt$columns$groups$group_analyte, "my analyte")
   expect_equal(o_bt$columns$subject, "my subject")
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my time` | `my study` + `my study`
+    ),
+    regexp = "'my study'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my time` | `my study` + `my subject` / `my study`
+    ),
+    regexp = "'my study'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my conc` | `my subject`
+    ),
+    regexp = "'my conc'",
+    class = "pknca_error_formula_structure"
+  )
 
   # Subject assignment
   expect_equal(PKNCAconc(tmp.conc.analyte, formula=conc~time|treatment+ID/analyte),
@@ -991,24 +1043,56 @@ test_that("frac_unbound accepts a column or a constant and validates its values"
   )
 })
 
-test_that("PKNCAconc() refuses grouping columns named for linkage columns", {
+test_that("PKNCAconc() refuses grouping columns named for linkage columns and warns on _ref suffixes", {
   d <- data.frame(subject = 1, subject_ref = 1, time = 0:2, conc = c(1, 2, 1))
-  expect_error(
-    PKNCAconc(d, conc ~ time | subject + subject_ref),
-    regexp = "Rename: subject_ref$",
-    class = "pknca_error_group_col_ref_reserved"
+  expect_no_warning(
+    expect_error(
+      PKNCAconc(d, conc ~ time | subject + subject_ref),
+      regexp = "Rename: subject_ref$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
   )
   d$aucinf.obs_ref_vary <- "a"
-  expect_error(
-    PKNCAconc(d, conc ~ time | aucinf.obs_ref_vary / subject),
-    regexp = "Rename: aucinf.obs_ref_vary$",
-    class = "pknca_error_group_col_ref_reserved"
+  expect_no_warning(
+    expect_error(
+      PKNCAconc(d, conc ~ time | aucinf.obs_ref_vary / subject),
+      regexp = "Rename: aucinf.obs_ref_vary$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
   )
-  # Without a matching group column or parameter, the name is an ordinary group
+  # Without a matching group column or parameter, the name warns once and is
+  # kept as an ordinary group
   d$site_ref <- "x"
-  expect_equal(
-    PKNCAconc(d, conc ~ time | site_ref + subject)$columns$groups$group_vars,
-    c("site_ref", "subject")
+  expect_no_warning(
+    expect_warning(
+      o_site <- PKNCAconc(d, conc ~ time | site_ref + subject),
+      regexp = "site_ref",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_equal(o_site$columns$groups$group_vars, c("site_ref", "subject"))
+
+  # `_ref_vary` suffix without a clash also warns once; multiple suffixed
+  # columns produce one combined warning
+  d$cohort_ref_vary <- "y"
+  expect_no_warning(
+    expect_warning(
+      o_both <- PKNCAconc(d, conc ~ time | site_ref + cohort_ref_vary / subject),
+      regexp = "site_ref, cohort_ref_vary",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_equal(o_both$columns$groups$group_vars, c("site_ref", "cohort_ref_vary"))
+  expect_equal(o_both$columns$groups$group_analyte, "subject")
+
+  # A second-level clash (`site_ref` and `site_ref_ref`) still errors
+  d$site_ref_ref <- "z"
+  expect_no_warning(
+    expect_error(
+      PKNCAconc(d, conc ~ time | site_ref + site_ref_ref + subject),
+      regexp = "Rename: site_ref_ref$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
   )
 })
 
@@ -1518,7 +1602,7 @@ test_that("pk.nca() on dense and sparse fixtures matches recorded baseline", {
   )
 })
 
-test_that("PKNCAconc() coerces factor unit columns to character", {
+test_that("PKNCAconc() keeps factor unit columns as given", {
   d_char <- data.frame(
     subject = c(1L, 1L, 2L, 2L),
     time = c(0, 1, 0, 1),
@@ -1551,16 +1635,16 @@ test_that("PKNCAconc() coerces factor unit columns to character", {
   expect_identical(o_fac$columns$concu, structure("cu", unit_type = "column"))
   expect_identical(o_fac$columns$amountu, structure("au", unit_type = "column"))
   expect_identical(o_fac$columns$timeu, structure("tu", unit_type = "column"))
+  expect_identical(o_fac$columns, o_char$columns)
   expect_identical(o_fac$units, list())
-  expect_true(is.character(o_fac$data$cu))
-  expect_true(is.character(o_fac$data$au))
-  expect_true(is.character(o_fac$data$tu))
-  expect_identical(o_fac$data$cu, d_char$cu)
-  expect_identical(o_fac$data$au, d_char$au)
-  expect_identical(o_fac$data$tu, d_char$tu)
-  expect_identical(o_fac, o_char)
+  expect_true(is.factor(o_fac$data$cu))
+  expect_true(is.ordered(o_fac$data$au))
+  expect_true(is.factor(o_fac$data$tu))
+  expect_identical(o_fac$data$cu, d_fac$cu)
+  expect_identical(o_fac$data$au, d_fac$au)
+  expect_identical(o_fac$data$tu, d_fac$tu)
 
-  # Sparse PKNCAconc stores data in data_sparse and coerces there too
+  # Sparse PKNCAconc stores data in data_sparse and keeps factors unchanged
   o_sparse_char <- PKNCAconc(
     d_char,
     conc ~ time | subject,
@@ -1577,27 +1661,25 @@ test_that("PKNCAconc() coerces factor unit columns to character", {
     amountu = "au",
     timeu = "tu"
   )
-  expect_true(is.character(o_sparse_fac$data_sparse$cu))
-  expect_true(is.character(o_sparse_fac$data_sparse$au))
-  expect_true(is.character(o_sparse_fac$data_sparse$tu))
-  expect_identical(o_sparse_fac, o_sparse_char)
+  expect_identical(o_sparse_fac$columns, o_sparse_char$columns)
+  expect_identical(o_sparse_fac$units, o_sparse_char$units)
+  expect_true(is.factor(o_sparse_fac$data_sparse$cu))
+  expect_true(is.ordered(o_sparse_fac$data_sparse$au))
+  expect_true(is.factor(o_sparse_fac$data_sparse$tu))
+  expect_identical(o_sparse_fac$data_sparse$cu, d_fac$cu)
+  expect_identical(o_sparse_fac$data_sparse$au, d_fac$au)
+  expect_identical(o_sparse_fac$data_sparse$tu, d_fac$tu)
 
   # Single-row and NA factor entries
-  d_one_char <- data.frame(
-    conc = 5,
-    time = 1,
-    cu = NA_character_,
-    stringsAsFactors = FALSE
-  )
   d_one_fac <- data.frame(
     conc = 5,
     time = 1,
     cu = factor(NA_character_, levels = c("unused", "ng/mL"))
   )
-  expect_identical(
-    PKNCAconc(d_one_fac, conc ~ time, concu = "cu"),
-    PKNCAconc(d_one_char, conc ~ time, concu = "cu")
-  )
+  o_one_fac <- PKNCAconc(d_one_fac, conc ~ time, concu = "cu")
+  expect_identical(o_one_fac$columns$concu, structure("cu", unit_type = "column"))
+  expect_identical(o_one_fac$units, list())
+  expect_identical(o_one_fac$data$cu, d_one_fac$cu)
 
   # Numeric column sharing a unit name stays a unit value, not a column
   o_num <- PKNCAconc(d_fac, conc ~ time | subject, timeu = "hr")
@@ -1627,5 +1709,9 @@ test_that("PKNCAconc() coerces factor unit columns to character", {
     timeu_pref = "hr",
     volumeu_pref = "L"
   )
-  expect_identical(o_pref_fac, o_pref_char)
+  expect_identical(o_pref_fac$columns, o_pref_char$columns)
+  expect_identical(o_pref_fac$units, o_pref_char$units)
+  expect_identical(o_pref_fac$data$cu, d_fac$cu)
+  expect_identical(o_pref_fac$data$au, d_fac$au)
+  expect_identical(o_pref_fac$data$tu, d_fac$tu)
 })

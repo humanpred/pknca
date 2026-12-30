@@ -475,6 +475,105 @@ test_that("parse_formula_to_cols rejects malformed | call", {
   expect_formula_structure_error(bad_bar, "`|`(time, a, b)")
 })
 
+test_that("parse_formula_to_cols rejects repeated column names in groups", {
+  expect_formula_structure_error(
+    conc ~ time | trt + subject + subject,
+    "subject"
+  )
+  expect_formula_structure_error(
+    conc ~ time | trt + trt / analyte,
+    "trt"
+  )
+  expect_formula_structure_error(
+    conc ~ time | trt / analyte + analyte,
+    "analyte"
+  )
+  expect_formula_structure_error(
+    conc ~ time | trt + subject / trt,
+    "trt"
+  )
+  expect_formula_structure_error(
+    conc ~ time | subject / subject,
+    "subject"
+  )
+  expect_formula_structure_error(
+    . ~ . | id + id,
+    "id"
+  )
+  err_triple <- expect_formula_structure_error(
+    conc ~ time | id + id + id,
+    "id"
+  )
+  expect_true(
+    grepl("repeated column name: 'id'", conditionMessage(err_triple), fixed = TRUE)
+  )
+  err_multi <- expect_formula_structure_error(
+    conc ~ time | trt + subject + trt + subject,
+    "trt"
+  )
+  expect_true(
+    grepl(
+      "repeated column names: 'trt', 'subject'",
+      conditionMessage(err_multi),
+      fixed = TRUE
+    )
+  )
+})
+
+test_that("parse_formula_to_cols rejects repeated column names across slots", {
+  expect_formula_structure_error(
+    conc ~ time | time,
+    "time"
+  )
+  expect_formula_structure_error(
+    ~ time | trt + time,
+    "time"
+  )
+  expect_formula_structure_error(
+    . ~ time | time,
+    "time"
+  )
+  expect_formula_structure_error(
+    conc ~ time | conc,
+    "conc"
+  )
+  expect_formula_structure_error(
+    conc ~ time | trt / conc,
+    "conc"
+  )
+  expect_formula_structure_error(
+    dose ~ . | dose,
+    "dose"
+  )
+  expect_formula_structure_error(
+    conc ~ conc | id,
+    "conc"
+  )
+  expect_formula_structure_error(
+    conc ~ conc,
+    "conc"
+  )
+})
+
+test_that("parse_formula_to_cols rejects repeated backticked column names", {
+  expect_formula_structure_error(
+    `my conc` ~ `my time` | `my group` + `my group`,
+    "my group"
+  )
+  expect_formula_structure_error(
+    `my conc` ~ `my time` | `my group` + `my subject` / `my group`,
+    "my group"
+  )
+  expect_formula_structure_error(
+    `my conc` ~ `my conc` | `my id`,
+    "my conc"
+  )
+  expect_formula_structure_error(
+    conc ~ time | `trt` + trt,
+    "trt"
+  )
+})
+
 test_that("parse_formula_to_cols rejects non-formula and degenerate inputs", {
   for (bad in list(
     "foo",

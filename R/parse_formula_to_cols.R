@@ -10,6 +10,7 @@ formula_expected_structure <- function() {
     "`dep ~ indep | group1 + group2 / group3` ",
     "(where `dep` may be omitted or `.`, `indep` may be `.`, ",
     "groups after `|` are column names joined with `+` and at most one `/`, ",
+    "each column name appears at most once, ",
     "and parentheses, function calls, numbers, and other operators are not ",
     "supported)."
   )
@@ -167,6 +168,33 @@ parse_formula_groups <- function(expr) {
   }
 }
 
+#' Assert that no column name is repeated across formula slots
+#'
+#' @param form The formula being parsed, shown in the error message.
+#' @param cols Character vector of all column names extracted from `form`.
+#' @returns `invisible(NULL)` when all column names are unique.
+#' @keywords Internal
+#' @noRd
+assert_formula_unique_cols <- function(form, cols) {
+  repeated <- unique(cols[duplicated(cols)])
+  if (length(repeated) > 0L) {
+    label <- if (length(repeated) == 1L) {
+      "repeated column name"
+    } else {
+      "repeated column names"
+    }
+    abort_formula_structure(
+      form,
+      sprintf(
+        "%s: %s",
+        label,
+        paste(sprintf("'%s'", repeated), collapse = ", ")
+      )
+    )
+  }
+  invisible(NULL)
+}
+
 #' Convert a formula representation to the columns for input data
 #'
 #' @param form the formula (or something coercible into a formula) to extract
@@ -234,6 +262,17 @@ parse_formula_to_cols <- function(form) {
   } else {
     group_parts <- parse_formula_groups(groups_expr)
   }
+
+  assert_formula_unique_cols(
+    form = form,
+    cols = c(
+      lhs,
+      rhs,
+      group_parts$groups,
+      group_parts$groups_left_of_slash,
+      group_parts$groups_right_of_slash
+    )
+  )
 
   list(
     lhs = lhs,
