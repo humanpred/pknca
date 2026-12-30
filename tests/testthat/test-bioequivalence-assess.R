@@ -3152,14 +3152,17 @@ test_that("be_fit_model_single anova and isc preserve fit$model and degenerate-a
     )
     d_exp <- ds$data
     d_exp$.trt <- stats::relevel(factor(as.character(d_exp$.trt)), ref = "R")
-    stats::contrasts(d_exp$.trt) <- stats::contr.treatment
+    # Assign contrast matrices so columns use level names on R 4.1+.
+    stats::contrasts(d_exp$.trt) <- stats::contr.treatment(levels(d_exp$.trt))
     d_exp$.sequence <- droplevels(d_exp$.sequence)
     if (nlevels(d_exp$.sequence) >= 2L) {
-      stats::contrasts(d_exp$.sequence) <- stats::contr.treatment
+      stats::contrasts(d_exp$.sequence) <-
+        stats::contr.treatment(levels(d_exp$.sequence))
     }
     d_exp$.period <- droplevels(d_exp$.period)
     if (nlevels(d_exp$.period) >= 2L) {
-      stats::contrasts(d_exp$.period) <- stats::contr.treatment
+      stats::contrasts(d_exp$.period) <-
+        stats::contr.treatment(levels(d_exp$.period))
     }
     expected_lm <- stats::lm(cs$formula, data = d_exp)
 
