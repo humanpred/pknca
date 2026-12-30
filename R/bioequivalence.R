@@ -539,30 +539,26 @@ be_expand_limits <- function(swR, regulator) {
 }
 
 # Convert a period vector `x` to an unordered factor whose level order matches
-# the values: the existing levels for a factor (dropping unused levels),
-# numeric order for numbers and for character strings that all parse as finite
-# numbers (so `"10"` follows `"9"`), value order for dates, date-times, and
-# other ordered atomic types, and character order for non-numeric text.
+# the values: factor level order for factors (dropping unused levels), value
+# order for numbers, dates, and date-times, numeric order for character strings
+# that all parse as finite numbers or share a non-digit prefix followed by a
+# whole number (such as `"P1"` to `"P10"`), and character order otherwise.
 .be_period_factor <- function(x) {
-  if (is.factor(x)) {
-    x_chr <- as.character(x)
-    lvls <- levels(x)
-    lvls <- lvls[!is.na(lvls) & lvls %in% x_chr]
-    return(factor(x_chr, levels = lvls))
+  if (!is.character(x)) {
+    if (is.double(x)) x[is.nan(x)] <- NA
+    return(factor(x, ordered = FALSE))
   }
-  x_chr <- as.character(x)
-  x_chr[is.na(x)] <- NA_character_
-  idx <- which(!is.na(x) & !duplicated(x_chr))
-  if (length(idx) == 0L) {
-    return(factor(x_chr, levels = character(0)))
+  u <- unique(x[!is.na(x)])
+  num <- suppressWarnings(as.numeric(u))
+  if (
+    !all(is.finite(num)) &&
+      all(grepl("^[^0-9]*[0-9]+$", u)) &&
+      length(unique(sub("[0-9]+$", "", u))) == 1L
+  ) {
+    num <- suppressWarnings(as.numeric(sub("^[^0-9]*", "", u)))
   }
-  if (is.character(x)) {
-    u <- x_chr[idx]
-    u_num <- suppressWarnings(as.numeric(u))
-    ord <- if (all(is.finite(u_num))) order(u_num, u) else order(u)
-    return(factor(x_chr, levels = u[ord]))
-  }
-  factor(x_chr, levels = x_chr[idx[order(x[idx])]])
+  ord <- if (all(is.finite(num))) order(num, u) else order(u)
+  factor(x, levels = u[ord])
 }
 
 # TRUE when the data describe a crossover design: some subject receives more
@@ -636,6 +632,9 @@ be_expand_limits <- function(swR, regulator) {
 #' @param subject,sequence,period,treatment Column names (length-1 character)
 #'   identifying the subject, randomization sequence, period, and treatment.
 #'   `sequence` may be `NA` to derive it from the treatment-by-period pattern.
+#'   Period values keep their value order, including numeric order for numeric
+#'   text and text with a shared non-digit prefix followed by a whole number
+#'   (such as `"P1"` to `"P10"`).
 #' @param reference_value The value of `treatment` that is the reference
 #'   formulation.
 #' @returns An object of class `be_design`: a list with elements `design` (one
@@ -883,7 +882,7 @@ print.be_design <- function(x, ...) {
     return(.be_arm_var_na())
   }
   arm$.subject <- droplevels(arm$.subject)
-  arm$.period <- .be_period_factor(arm$.period)
+  arm$.period <- droplevels(arm$.period)
   # One subject leaves no residual degrees of freedom
   if (nlevels(arm$.subject) <= 1) {
     return(.be_arm_var_na(df = 0))
@@ -947,7 +946,9 @@ print.be_design <- function(x, ...) {
 #' @param value The column name of the (untransformed) endpoint value; it is
 #'   log-transformed internally.
 #' @param subject,period,treatment Column names identifying the subject, period,
-#'   and treatment.
+#'   and treatment.  Period values keep their value order, including numeric
+#'   order for numeric text and text with a shared non-digit prefix followed by
+#'   a whole number (such as `"P1"` to `"P10"`).
 #' @param reference_value The value of `treatment` that is the reference.
 #' @param model_type `"anova"` (the default; the EMA estimator), `"isc"` (the
 #'   FDA estimator), or `"nlme"` (mixed model with treatment-specific residual
@@ -1356,7 +1357,7 @@ print.be_within_var <- function(x, ...) {
   if (!any(keep_row)) {
     return(empty)
   }
-  per <- .be_period_factor(work$.period[keep_row])
+  per <- droplevels(work$.period[keep_row])
   if (nlevels(per) == 0L) {
     return(empty)
   }
@@ -1404,7 +1405,7 @@ print.be_within_var <- function(x, ...) {
   if (derived) {
     return(as.character(tapply(
       seq_len(nrow(work)), subj, .be_subject_pattern,
-      per = .be_period_factor(work$.period), trt = as.character(work$.trt)
+      per = work$.period, trt = as.character(work$.trt)
     )))
   }
   if (anyNA(work$.sequence)) {
@@ -2393,22 +2394,14 @@ print.be_within_var <- function(x, ...) {
   p
 }
 
-# Stop with `pknca_error_be_contrast_no_df` (matching fixed-effects ANOVA)
-# when a crossover dataset `ds_ep` leaves zero residual degrees of freedom in
-# the fixed-effects design with a subject effect.  Parallel designs
+# Stop with the fixed-effects ANOVA error (`pknca_error_be_trt_not_estimable`
+# when the treatment contrast is aliased, `pknca_error_be_contrast_no_df`
+# otherwise) when a crossover dataset `ds_ep` leaves zero residual degrees of
+# freedom in the fixed-effects design with a subject effect.  Parallel designs
 # (single-period or repeated-measures such as RR/TT, where no subject crosses
 # over) and degenerate inputs return NULL so each model's own error path
 # handles them.
 .be_check_within_df <- function(ds_ep) {
-  if (
-    !is.data.frame(ds_ep) ||
-      nrow(ds_ep) == 0L ||
-      !(".trt" %in% names(ds_ep)) ||
-      !(".subject" %in% names(ds_ep)) ||
-      !(".logval" %in% names(ds_ep))
-  ) {
-    return(invisible(NULL))
-  }
   trt_fac <- as.factor(ds_ep$.trt)
   if (
     nlevels(droplevels(trt_fac)) < 2L ||
@@ -2433,13 +2426,18 @@ print.be_within_var <- function(x, ...) {
   }
   ref_level <- levels(trt_fac)[1L]
   test_levels <- setdiff(levels(droplevels(trt_fac)), ref_level)
-  df <- tryCatch(
-    .be_anova_fit(ds_ep, reference_value = ref_level)$df.residual,
+  fit <- tryCatch(
+    .be_anova_fit(ds_ep, reference_value = ref_level),
     pknca_error_be_trt_not_estimable = .be_fda_null
   )
-  if (is.null(df) || !is.finite(df) || df > 0) {
+  if (is.null(fit)) {
     return(invisible(NULL))
   }
+  df <- fit$df.residual
+  if (!is.finite(df) || df > 0) {
+    return(invisible(NULL))
+  }
+  .be_trt_contrast(fit, test_levels[1L], ref_level)
   .be_check_contrast_df(df, test_levels[1L], ref_level, "fixed-effects ANOVA")
 }
 
@@ -2536,7 +2534,7 @@ print.be_within_var <- function(x, ...) {
   }
   w$.trt <- .be_trt_factor(w$.trt, ref, drop = TRUE)
   w$.subject <- droplevels(as.factor(w$.subject))
-  w$.period <- .be_period_factor(w$.period)
+  w$.period <- droplevels(w$.period)
   w <- .be_set_factor_contrasts(w, include_subject = TRUE)
   design_terms <-
     if (.be_is_parallel(w)) {
@@ -3463,8 +3461,9 @@ print.be_dataset <- function(x, ...) {
 #'   formulation, stops with an error of class `pknca_error_be_not_estimable`
 #'   before any model is fit, as does a crossover with zero within-subject
 #'   residual degrees of freedom for `"lmer"` or `"nlme"`
-#'   (`pknca_error_be_contrast_no_df`) or a model fit that fails
-#'   (`pknca_error_be_model_failed` and its subclasses
+#'   (`pknca_error_be_contrast_no_df`, or `pknca_error_be_trt_not_estimable`
+#'   when the fixed-effects treatment contrast is aliased) or a model fit that
+#'   fails (`pknca_error_be_model_failed` and its subclasses
 #'   `pknca_error_be_lmer_failed`, `pknca_error_be_lm_failed`,
 #'   `pknca_error_be_nlme_failed`, and `pknca_error_be_gls_failed`, with the
 #'   underlying error as its parent).
@@ -3488,14 +3487,12 @@ be_fit_model_single <- function(ds_ep,
   filter_complete <-
     !isTRUE(attr(ds_ep, "be_skip_complete_filter")) &&
     .be_should_filter_complete(ds_ep, model_type)
-  check_within_df <- !isTRUE(attr(ds_ep, "be_skip_within_df_check"))
   .be_fit_comparison(
     ds_ep,
     model_type = model_type,
     scaling = scaling,
     comparison = comparison,
-    filter_complete = filter_complete,
-    check_within_df = check_within_df
+    filter_complete = filter_complete
   )
 }
 
@@ -3719,7 +3716,7 @@ be_fit_model_single <- function(ds_ep,
 # so repeated calls in `be_compare()` share one fit.
 .be_fit_one <- function(sub_ep, model_type, scaling, comparison,
                         lmer_cache = NULL, check_repeated = FALSE,
-                        ep_label = NULL, check_within_df = TRUE) {
+                        ep_label = NULL) {
   if (is.null(ep_label)) {
     ep_label <- paste(unique(as.character(sub_ep$PPTESTCD)), collapse = ", ")
   }
@@ -3731,17 +3728,14 @@ be_fit_model_single <- function(ds_ep,
     return(.be_lmer_fit_cached(
       sub_ep,
       scaling = scaling,
-      lmer_cache = lmer_cache,
-      check_within_df = check_within_df
+      lmer_cache = lmer_cache
     ))
   }
   sub_ep <- .be_prepare_model_data(sub_ep)
   fit <-
     switch(
       model_type,
-      lmer = be_fit_model_lmer(
-        sub_ep, scaling = scaling, check_within_df = check_within_df
-      ),
+      lmer = be_fit_model_lmer(sub_ep, scaling = scaling),
       nlme = be_fit_model_nlme(sub_ep, scaling = scaling),
       gls = be_fit_model_gls(sub_ep),
       anova = be_fit_model_anova(sub_ep, scaling = scaling),
@@ -3767,8 +3761,7 @@ be_fit_model_single <- function(ds_ep,
 .be_fit_comparison <- function(ds_ep, model_type, scaling = TRUE,
                                comparison = c("pairwise", "all_arms"),
                                lmer_cache = NULL, check_repeated = FALSE,
-                               filter_complete = TRUE, prepared = NULL,
-                               check_within_df = TRUE) {
+                               filter_complete = TRUE, prepared = NULL) {
   comparison <- .be_check_comparison(comparison)
   ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
   if (is.null(prepared)) {
@@ -3791,7 +3784,7 @@ be_fit_model_single <- function(ds_ep,
       prepared$sets[[1L]], model_type,
       scaling = scaling, comparison = comparison,
       lmer_cache = lmer_cache, check_repeated = check_repeated,
-      ep_label = ep_label, check_within_df = check_within_df
+      ep_label = ep_label
     )
     attr(fit, "complete_subjects") <- isTRUE(filter_complete)
     return(fit)
@@ -3802,8 +3795,7 @@ be_fit_model_single <- function(ds_ep,
       prepared$sets, .be_fit_one,
       model_type = model_type, scaling = scaling,
       comparison = comparison, lmer_cache = lmer_cache,
-      check_repeated = check_repeated, ep_label = ep_label,
-      check_within_df = check_within_df
+      check_repeated = check_repeated, ep_label = ep_label
     ),
     names(prepared$sets)
   )
@@ -3854,8 +3846,7 @@ be_fit_model_single <- function(ds_ep,
 }
 
 # Internal fitter dispatched by be_fit_model_single().
-be_fit_model_lmer <- function(ds_ep, scaling = TRUE, check_within_df = TRUE) {
-  checkmate::assert_flag(check_within_df)
+be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
   if (!pknca_has_package("lme4") || !pknca_has_package("lmerTest")) {
     rlang::abort(
       "The 'lme4' and 'lmerTest' packages are required for model_type = 'lmer'; install them with install.packages(c('lme4', 'lmerTest')).",
@@ -3863,9 +3854,7 @@ be_fit_model_lmer <- function(ds_ep, scaling = TRUE, check_within_df = TRUE) {
     )
   }
   fit_formula <- .be_model_formula(ds_ep, random = TRUE)
-  if (check_within_df) {
-    .be_check_within_df(ds_ep)
-  }
+  .be_check_within_df(ds_ep)
   model <- tryCatch(
     lmerTest::lmer(fit_formula, data = ds_ep),
     error = identity
@@ -4499,13 +4488,8 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
 # computed lazily when a scaling framework needs them.  Callers pass already
 # filtered (or intentionally unfiltered) `ds_ep`, so the complete-subject
 # filter is skipped here while keeping the `be_fit_model_single()` call path.
-.be_lmer_fit_cached <- function(ds_ep, scaling = TRUE, lmer_cache = NULL,
-                                check_within_df = TRUE) {
-  checkmate::assert_flag(check_within_df)
+.be_lmer_fit_cached <- function(ds_ep, scaling = TRUE, lmer_cache = NULL) {
   attr(ds_ep, "be_skip_complete_filter") <- TRUE
-  if (!check_within_df) {
-    attr(ds_ep, "be_skip_within_df_check") <- TRUE
-  }
   if (!is.environment(lmer_cache)) {
     return(be_fit_model_single(
       ds_ep, "lmer", scaling = scaling, comparison = "all_arms"
@@ -4519,9 +4503,6 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
     entry <- list(fit = fit, has_scaling = isTRUE(scaling), lmer_part = NULL)
     assign(key, entry, envir = lmer_cache)
     return(fit)
-  }
-  if (check_within_df) {
-    .be_check_within_df(ds_ep)
   }
   entry <- get(key, envir = lmer_cache, inherits = FALSE)
   fit <- entry$fit
@@ -4565,7 +4546,6 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
   if (!is.null(entry) && !is.null(entry$lmer_part)) {
     part <- entry$lmer_part
     if (check_contrast_df) {
-      .be_check_within_df(ds_ep)
       reference_value <- levels(fit$model@frame$.trt)[1]
       test_levels <- setdiff(levels(fit$model@frame$.trt), reference_value)
       for (tl in test_levels) {
@@ -4599,8 +4579,7 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
                                 alpha = 0.10, lmer_cache = NULL) {
   if (!.be_is_parallel(ds_ep)) {
     lmer_fit <- .be_lmer_fit_cached(
-      ds_ep, scaling = FALSE, lmer_cache = lmer_cache,
-      check_within_df = FALSE
+      ds_ep, scaling = FALSE, lmer_cache = lmer_cache
     )
     lmer_part <- .be_lmer_part_cached(
       lmer_fit, ds_ep, alpha,
@@ -5213,6 +5192,17 @@ be_fit_models <- function(object, reference_col, reference_value,
       vapply(prep$sets, .be_is_repeated_data, logical(1))
     )
     ep_fda[[ep]] <- .be_fit_has_fda(fit)
+    # Check intra-subject-contrast estimability before extracting lmer arm
+    # means so FDA frameworks report `pknca_error_be_isc_insufficient` when
+    # the design lacks enough complete subjects per sequence.
+    if (identical(reg$est_method, "isc")) {
+      for (sub_ep in prep$sets) {
+        ref_lvl <- levels(sub_ep$.trt)[1L]
+        for (tl in setdiff(levels(droplevels(sub_ep$.trt)), ref_lvl)) {
+          .be_isc(sub_ep, ref_lvl, tl, alpha)
+        }
+      }
+    }
     p <- .be_extract_comparison(
       fit, ds_ep, alpha = alpha,
       comparison = comparison, lmer_cache = lmer_cache,
@@ -5914,17 +5904,20 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' When a crossover comparison leaves zero within-subject residual degrees of
 #' freedom in the fixed-effects design with a subject effect (for example, two
 #' complete subjects in a 2x2 crossover, with or without excluded incomplete
-#' subjects), `"lmer"` and `"nlme"` stop with `pknca_error_be_contrast_no_df`
-#' (inheriting `pknca_error_be_no_df` and `pknca_error_be_not_estimable`) and
-#' the same message as `"anova"`.  When a comparison otherwise has no usable
-#' contrast degrees of freedom -- Satterthwaite contrast degrees of freedom
-#' below 1 (with a `1e-3` tolerance for iterative REML precision) or not finite
-#' for `"lmer"`, or non-finite or non-positive contrast degrees of freedom for
-#' `"anova"`, `"isc"`, `"nlme"`, or `"gls"` -- `be_assess()` also stops with
-#' `pknca_error_be_contrast_no_df`.  When a replicated formulation needed by a
-#' reference-scaled decision has zero residual within-subject degrees of
-#' freedom, it stops with `pknca_error_be_within_var_no_df` (also inheriting
-#' `pknca_error_be_no_df` and `pknca_error_be_not_estimable`).
+#' subjects), `"lmer"` and `"nlme"` stop with the same error and message as
+#' `"anova"`: `pknca_error_be_trt_not_estimable` when the fixed-effects
+#' treatment contrast is aliased (such as two subjects across three arms in
+#' sequences `RTS` and `TSR` under pairwise comparison) and
+#' `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
+#' `pknca_error_be_not_estimable`) otherwise.  When a comparison otherwise has
+#' no usable contrast degrees of freedom -- Satterthwaite contrast degrees of
+#' freedom below 1 (with a `1e-3` tolerance for iterative REML precision) or not
+#' finite for `"lmer"`, or non-finite or non-positive contrast degrees of
+#' freedom for `"anova"`, `"isc"`, `"nlme"`, or `"gls"` -- `be_assess()` also
+#' stops with `pknca_error_be_contrast_no_df`.  When a replicated formulation
+#' needed by a reference-scaled decision has zero residual within-subject
+#' degrees of freedom, it stops with `pknca_error_be_within_var_no_df` (also
+#' inheriting `pknca_error_be_no_df` and `pknca_error_be_not_estimable`).
 #'
 #' Errors indicating that the data cannot support the requested estimate all
 #' inherit from `pknca_error_be_not_estimable`:
@@ -6005,6 +5998,9 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   object or detected from common column names.  `sequence` may be absent.
 #'   `period` may be absent when each subject has one row per requested
 #'   endpoint (a parallel design), and the data are then a single period.
+#'   Period values keep their value order, including numeric order for numeric
+#'   text and text with a shared non-digit prefix followed by a whole number
+#'   (such as `"P1"` to `"P10"`).
 #' @param design An optional [be_design()] object.  When `NULL`, the design is
 #'   classified from the subjects, periods, and treatments of the requested
 #'   endpoints that have at least one usable value, including administrations

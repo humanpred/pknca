@@ -1625,8 +1625,10 @@ analysis that relied on the generated intervals:
   extract treatment effects by contrast vector, so results do not depend on
   `options("contrasts")` or treatment level names.  Period levels in
   `be_dataset()`, `be_design()`, and `be_within_var()` keep the order of their
-  values: numeric order for numbers and numeric text (`"10"` after `"9"`),
-  factor level order for factors, and chronological order for dates.
+  values: numeric order for numbers, numeric text (`"10"` after `"9"`), and
+  text with a shared non-digit prefix followed by a whole number (`"P1"` to
+  `"P10"`, `"Period 1"` to `"Period 10"`), factor level order for factors, and
+  chronological order for dates.
   For `model_type = "anova"`
   and `"isc"` with repeated subjects, arm geometric means and their confidence
   intervals come from the `"lmer"` mixed model (requiring `lme4`, `lmerTest`,
@@ -2643,11 +2645,13 @@ analysis that relied on the generated intervals:
 
 * `be_assess()`, `be_fit_models()`, `be_fit_model_single()`,
   `be_extract_param()`, and `be_compare()` with `"lmer"` or `"nlme"` stop with
-  `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
-  `pknca_error_be_not_estimable`, with the same message as `"anova"`) whenever
-  a crossover design leaves zero within-subject residual degrees of freedom in
-  the fixed-effects design with a subject effect (for example, two complete
-  subjects in a 2x2 crossover, with or without excluded incomplete subjects).
+  the same error and message as `"anova"` (`pknca_error_be_trt_not_estimable`
+  when the fixed-effects treatment contrast is aliased and
+  `pknca_error_be_contrast_no_df`, inheriting `pknca_error_be_no_df` and
+  `pknca_error_be_not_estimable`, otherwise) whenever a crossover design leaves
+  zero within-subject residual degrees of freedom in the fixed-effects design
+  with a subject effect (for example, two complete subjects in a 2x2 crossover,
+  with or without excluded incomplete subjects).
   `"lmer"` also stops with `pknca_error_be_contrast_no_df` when its
   Satterthwaite contrast degrees of freedom are below 1 (with a `1e-3`
   tolerance for iterative REML precision) or not finite (with non-finite

@@ -2964,9 +2964,9 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, cache, no
     class = "pknca_error_be_isc_insufficient"
   )
 
-  # be_compare() running FDA first (which caches lmer arm means with
-  # check_within_df = FALSE) still stops ABE (lmer) on zero within-subject df,
-  # and re-signals the not-estimable failure.
+  # be_compare() running FDA first still reports pknca_error_be_isc_insufficient
+  # while stopping ABE (lmer) on zero within-subject df, and re-signals the
+  # not-estimable failure.
   expect_error(
     suppressWarnings(
       be_compare(
@@ -2988,38 +2988,29 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, cache, no
     class = "pknca_error_be_contrast_no_df"
   )
 
-  # Cached 0-within-df fit populated by arm-mean extraction still aborts on
-  # subsequent lmer fit/extract calls with check_within_df/check_contrast_df = TRUE.
+  # .be_lmer_fit_cached() rejects zero within-subject df without populating the
+  # cache, and be_extract_param_lmer() also enforces .be_check_within_df().
   ds_rep0 <- PKNCA:::.be_prepare_model_data(
     be_dataset(d_rep0, "treatment", "R", "cmax")$data
   )
   cache_rep0 <- new.env(parent = emptyenv())
-  fit_rep0_arm <- suppressWarnings(suppressMessages(PKNCA:::.be_lmer_fit_cached(
-    ds_rep0, scaling = FALSE, lmer_cache = cache_rep0, check_within_df = FALSE
-  )))
   expect_error(
     PKNCA:::.be_lmer_fit_cached(
-      ds_rep0, scaling = FALSE, lmer_cache = cache_rep0, check_within_df = TRUE
+      ds_rep0, scaling = FALSE, lmer_cache = cache_rep0
     ),
     regexp = anova_no_df_msg,
     fixed = TRUE,
     class = "pknca_error_be_contrast_no_df"
   )
-  PKNCA:::.be_lmer_part_cached(
-    fit_rep0_arm, ds_rep0, alpha = 0.10,
-    lmer_cache = cache_rep0, check_contrast_df = FALSE
+  expect_identical(ls(cache_rep0), character(0))
+  raw_rep0_fit <- list(
+    model = suppressMessages(suppressWarnings(lmerTest::lmer(
+      PKNCA:::.be_model_formula(ds_rep0, random = TRUE),
+      data = ds_rep0
+    )))
   )
   expect_error(
-    PKNCA:::.be_lmer_part_cached(
-      fit_rep0_arm, ds_rep0, alpha = 0.10,
-      lmer_cache = cache_rep0, check_contrast_df = TRUE
-    ),
-    regexp = anova_no_df_msg,
-    fixed = TRUE,
-    class = "pknca_error_be_contrast_no_df"
-  )
-  expect_error(
-    PKNCA:::be_extract_param_lmer(fit_rep0_arm, alpha = 0.10),
+    PKNCA:::be_extract_param_lmer(raw_rep0_fit, alpha = 0.10),
     regexp = anova_no_df_msg,
     fixed = TRUE,
     class = "pknca_error_be_contrast_no_df"
@@ -3076,6 +3067,65 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, cache, no
       fixed = TRUE,
       class = "pknca_error_be_contrast_no_df",
       label = mt
+    ))
+  }
+
+  # Two subjects and three arms (sequences RTS, TSR): under pairwise
+  # comparison the fixed-effects contrast is aliased (0 df and non-estimable),
+  # so every model type stops with pknca_error_be_trt_not_estimable and the
+  # anova message; under all_arms the contrasts are estimable with 0 df, so
+  # every model type stops with pknca_error_be_contrast_no_df.
+  set.seed(1L)
+  d_rts_tsr <- data.frame(
+    subject = c(1, 1, 1, 2, 2, 2),
+    sequence = c("RTS", "RTS", "RTS", "TSR", "TSR", "TSR"),
+    period = c(1, 2, 3, 1, 2, 3),
+    treatment = c("R", "T", "S", "T", "S", "R"),
+    PPTESTCD = "auclast",
+    PPORRES = exp(stats::rnorm(6L, 4.6, 0.3)),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  rts_alias_msg <- paste(
+    "The effect of treatment 'S' is not estimable;",
+    "it is aliased with a design term or covariate."
+  )
+  rts_nodf_msg <- paste(
+    "The confidence interval of treatment 'S' versus 'R' cannot be estimated:",
+    "the fixed-effects ANOVA gives 0 degrees of freedom (too few observations)."
+  )
+  for (mt in c("anova", "lmer", "nlme", "isc")) {
+    expect_no_warning(expect_error(
+      be_assess(
+        d_rts_tsr, "treatment", "R", "auclast",
+        model_type = mt, comparison = "pairwise"
+      ),
+      regexp = rts_alias_msg,
+      fixed = TRUE,
+      class = "pknca_error_be_trt_not_estimable",
+      label = paste("pairwise", mt)
+    ))
+    expect_no_warning(expect_error(
+      be_assess(
+        d_rts_tsr, "treatment", "R", "auclast",
+        model_type = mt, comparison = "all_arms"
+      ),
+      regexp = rts_nodf_msg,
+      fixed = TRUE,
+      class = "pknca_error_be_contrast_no_df",
+      label = paste("all_arms", mt)
+    ))
+  }
+  ds_rts <- be_dataset(d_rts_tsr, "treatment", "R", "auclast")$data
+  for (mt in c("lmer", "nlme")) {
+    expect_no_warning(expect_error(
+      be_fit_model_single(
+        ds_rts, model_type = mt, scaling = FALSE, comparison = "pairwise"
+      ),
+      regexp = rts_alias_msg,
+      fixed = TRUE,
+      class = "pknca_error_be_trt_not_estimable",
+      label = paste("fit_single", mt)
     ))
   }
 
@@ -3173,7 +3223,6 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, cache, no
   }
 
   # Degenerate and boundary inputs to .be_check_within_df().
-  expect_null(PKNCA:::.be_check_within_df(NULL))
   expect_null(PKNCA:::.be_check_within_df(ds2p[0L, ]))
   expect_null(PKNCA:::.be_check_within_df(ds2p[1L, ]))
   expect_null(PKNCA:::.be_check_within_df(ds2p[ds2p$.trt == "R", ]))
@@ -5639,11 +5688,54 @@ test_that(".be_period_factor keeps value order across types and degenerate input
   f_chr_pad <- PKNCA:::.be_period_factor(c("1", "01", "10", "2"))
   expect_identical(levels(f_chr_pad), c("01", "1", "2", "10"))
 
-  # Non-numeric text and non-finite numeric text fall back to character order.
-  f_chr_txt <- PKNCA:::.be_period_factor(c("P2", "P1", "P3"))
-  expect_identical(levels(f_chr_txt), c("P1", "P2", "P3"))
+  # Text with a shared non-digit prefix followed by a whole number (including
+  # leading zeros) sorts by the number, breaking equal-value ties by text.
+  f_chr_p <- PKNCA:::.be_period_factor(c("P10", "P2", "P1", "P3"))
+  expect_identical(levels(f_chr_p), c("P1", "P2", "P3", "P10"))
+  f_chr_period <- PKNCA:::.be_period_factor(
+    c("Period 10", "Period 2", "Period 1")
+  )
+  expect_identical(levels(f_chr_period), c("Period 1", "Period 2", "Period 10"))
+  f_chr_visit <- PKNCA:::.be_period_factor(
+    c("Visit 2", "Visit 10", "Visit 02", "Visit 1")
+  )
+  expect_identical(
+    levels(f_chr_visit),
+    c("Visit 1", "Visit 02", "Visit 2", "Visit 10")
+  )
+  f_chr_p_pad <- PKNCA:::.be_period_factor(c("P02", "P10", "P01", NA))
+  expect_identical(levels(f_chr_p_pad), c("P01", "P02", "P10"))
+  expect_identical(as.character(f_chr_p_pad), c("P02", "P10", "P01", NA))
+
+  # Other text (mixed prefixes, case mismatch, trailing text, digits in prefix,
+  # mixed numeric and prefixed text, non-finite numbers) keeps character order.
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("P1", "Q2", "P10"))),
+    c("P1", "P10", "Q2")
+  )
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("P1", "p2", "P10"))),
+    c("P1", "P10", "p2")
+  )
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("P1a", "P2", "P10"))),
+    c("P10", "P1a", "P2")
+  )
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("D1P2", "D1P10", "D2P1"))),
+    c("D1P10", "D1P2", "D2P1")
+  )
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("1", "P2", "P10"))),
+    c("1", "P10", "P2")
+  )
   f_chr_inf <- PKNCA:::.be_period_factor(c("10", "Inf", "2"))
   expect_identical(levels(f_chr_inf), c("10", "2", "Inf"))
+  big_p <- paste0("P", strrep("9", 400L))
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("P10", "P2", big_p))),
+    c("P10", "P2", big_p)
+  )
 
   # Factors keep their own level order (dropping unused levels), and ordered
   # factors become unordered with the same level order.
@@ -5734,6 +5826,12 @@ test_that("periods 1, 2, 3, 10 match 1, 2, 3, 5 across be_design, be_dataset, be
   d10_chr <- d10
   d10_chr$period <- as.character(d10_chr$period)
 
+  d10_p_chr <- d10
+  d10_p_chr$period <- paste0("P", d10_p_chr$period)
+
+  d10_period_chr <- d10
+  d10_period_chr$period <- paste0("Period ", d10_period_chr$period)
+
   d10_fac <- d10
   d10_fac$period <- factor(
     paste0("Period ", d10_fac$period),
@@ -5750,15 +5848,22 @@ test_that("periods 1, 2, 3, 10 match 1, 2, 3, 5 across be_design, be_dataset, be
   d5_all$period[d5_all$period == 10] <- 5
   d10_all_chr <- d10_all
   d10_all_chr$period <- as.character(d10_all_chr$period)
+  d10_all_p_chr <- d10_all
+  d10_all_p_chr$period <- paste0("P", d10_all_p_chr$period)
+  d10_all_visit_chr <- d10_all
+  d10_all_visit_chr$period <- sprintf("Visit %02d", d10_all_visit_chr$period)
   d10_all_fac <- d10_all
   d10_all_fac$period <- factor(
     paste0("P", d10_all_fac$period),
     levels = c("P1", "P2", "P3", "P10")
   )
 
-  # be_design() derives TRTR/RTRT for every representation (numeric, text,
-  # factor, and date).
-  for (dat in list(d10, d5, d10_chr, d10_fac, d10_date, d10_all, d5_all, d10_all_chr, d10_all_fac)) {
+  # be_design() derives TRTR/RTRT for every representation (numeric, numeric
+  # text, prefixed text, factor, and date).
+  for (dat in list(
+    d10, d5, d10_chr, d10_p_chr, d10_period_chr, d10_fac, d10_date,
+    d10_all, d5_all, d10_all_chr, d10_all_p_chr, d10_all_visit_chr, d10_all_fac
+  )) {
     des <- be_design(dat, "subject", NA_character_, "period", "treatment", "R")
     expect_identical(des$sequences, c("RTRT", "TRTR"))
     expect_identical(des$design, "full_replicate")
@@ -5767,10 +5872,17 @@ test_that("periods 1, 2, 3, 10 match 1, 2, 3, 5 across be_design, be_dataset, be
   # be_dataset() keeps value order in .period levels and derived sequences.
   ds10 <- be_dataset(d10, "treatment", "R", "cmax", subject = "subject", period = "period")
   ds10_chr <- be_dataset(d10_chr, "treatment", "R", "cmax", subject = "subject", period = "period")
+  ds10_p_chr <- be_dataset(d10_p_chr, "treatment", "R", "cmax", subject = "subject", period = "period")
+  ds10_period_chr <- be_dataset(d10_period_chr, "treatment", "R", "cmax", subject = "subject", period = "period")
   ds10_fac <- be_dataset(d10_fac, "treatment", "R", "cmax", subject = "subject", period = "period")
   ds10_date <- be_dataset(d10_date, "treatment", "R", "cmax", subject = "subject", period = "period")
   expect_identical(levels(ds10$data$.period), c("1", "2", "3", "4", "10"))
   expect_identical(levels(ds10_chr$data$.period), c("1", "2", "3", "4", "10"))
+  expect_identical(levels(ds10_p_chr$data$.period), c("P1", "P2", "P3", "P4", "P10"))
+  expect_identical(
+    levels(ds10_period_chr$data$.period),
+    c("Period 1", "Period 2", "Period 3", "Period 4", "Period 10")
+  )
   expect_identical(
     levels(ds10_fac$data$.period),
     c("Period 1", "Period 2", "Period 3", "Period 4", "Period 10")
@@ -5779,7 +5891,7 @@ test_that("periods 1, 2, 3, 10 match 1, 2, 3, 5 across be_design, be_dataset, be
     levels(ds10_date$data$.period),
     c("2025-01-08", "2025-01-15", "2025-01-22", "2025-01-29", "2025-03-12")
   )
-  for (ds in list(ds10, ds10_chr, ds10_fac, ds10_date)) {
+  for (ds in list(ds10, ds10_chr, ds10_p_chr, ds10_period_chr, ds10_fac, ds10_date)) {
     seq_id <- PKNCA:::.be_isc_sequence(
       ds$data, droplevels(factor(ds$data$.subject)), derived = TRUE
     )
@@ -5840,13 +5952,13 @@ test_that("periods 1, 2, 3, 10 match 1, 2, 3, 5 across be_design, be_dataset, be
     "TR"
   )
 
-  # be_within_var() matches 1, 2, 3, 5 for numeric, text, factor, and date
-  # periods across anova, isc, and nlme.
+  # be_within_var() matches 1, 2, 3, 5 for numeric, text, prefixed text,
+  # factor, and date periods across anova, isc, and nlme.
   for (mt in c("anova", "isc", "nlme")) {
     wv5 <- be_within_var(
       d5, "PPORRES", "subject", "period", "treatment", "R", model_type = mt
     )
-    for (dat in list(d10, d10_chr, d10_fac, d10_date)) {
+    for (dat in list(d10, d10_chr, d10_p_chr, d10_period_chr, d10_fac, d10_date)) {
       wv <- be_within_var(
         dat, "PPORRES", "subject", "period", "treatment", "R", model_type = mt
       )
@@ -5854,8 +5966,8 @@ test_that("periods 1, 2, 3, 10 match 1, 2, 3, 5 across be_design, be_dataset, be
     }
   }
 
-  # be_assess() gives identical results for 1, 2, 3, 10 (numeric, text, factor,
-  # and date) and 1, 2, 3, 5 under every regulator.
+  # be_assess() gives identical results for 1, 2, 3, 10 (numeric, text,
+  # prefixed text, factor, and date) and 1, 2, 3, 5 under every regulator.
   skip_if_no_be_mixed()
   regulators <- c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVNTID", "descriptive")
   for (reg in regulators) {
@@ -5863,7 +5975,7 @@ test_that("periods 1, 2, 3, 10 match 1, 2, 3, 5 across be_design, be_dataset, be
       d5, "treatment", "R", "cmax", regulator = reg,
       subject = "subject", period = "period"
     )
-    for (dat in list(d10, d10_chr, d10_fac, d10_date)) {
+    for (dat in list(d10, d10_chr, d10_p_chr, d10_period_chr, d10_fac, d10_date)) {
       res <- be_assess(
         dat, "treatment", "R", "cmax", regulator = reg,
         subject = "subject", period = "period"
@@ -5878,7 +5990,7 @@ test_that("periods 1, 2, 3, 10 match 1, 2, 3, 5 across be_design, be_dataset, be
       d5_all, "treatment", "R", "cmax", regulator = reg,
       subject = "subject", period = "period"
     )
-    for (dat in list(d10_all, d10_all_chr, d10_all_fac)) {
+    for (dat in list(d10_all, d10_all_chr, d10_all_p_chr, d10_all_visit_chr, d10_all_fac)) {
       res_all <- be_assess(
         dat, "treatment", "R", "cmax", regulator = reg,
         subject = "subject", period = "period"
@@ -5888,5 +6000,51 @@ test_that("periods 1, 2, 3, 10 match 1, 2, 3, 5 across be_design, be_dataset, be
         tolerance = 1e-12, label = paste(reg, "single-cohort")
       )
     }
+  }
+})
+
+# Counting wrapper for `.be_period_factor` used to confirm downstream fitters
+# do not re-normalize period columns that are already factors.
+be_period_factor_counter <- new.env(parent = emptyenv())
+be_period_factor_counter$n <- 0L
+be_period_factor_real <- PKNCA:::.be_period_factor
+be_period_factor_spy <- function(x) {
+  be_period_factor_counter$n <- be_period_factor_counter$n + 1L
+  be_period_factor_real(x)
+}
+
+test_that(".be_period_factor runs only at the raw-period entry points", {
+  skip_if_no_be_mixed()
+  d <- be_replicate_long(
+    generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40),
+    "cmax"
+  )
+  d$sequence <- NULL
+  d$period <- c("P1", "P2", "P3", "P10")[as.integer(d$period)]
+
+  testthat::local_mocked_bindings(.be_period_factor = be_period_factor_spy)
+
+  be_period_factor_counter$n <- 0L
+  des <- be_design(d, "subject", NA_character_, "period", "treatment", "R")
+  expect_identical(des$sequences, c("RTRT", "TRTR"))
+  expect_identical(be_period_factor_counter$n, 1L)
+
+  for (mt in c("anova", "isc", "nlme")) {
+    be_period_factor_counter$n <- 0L
+    be_within_var(
+      d, "PPORRES", "subject", "period", "treatment", "R", model_type = mt
+    )
+    expect_identical(be_period_factor_counter$n, 1L)
+  }
+
+  # be_assess() calls .be_period_factor() once in be_dataset() and once in
+  # be_design(); downstream fitters and extractors do not call it again.
+  for (reg in c("ABE", "EMA", "FDA")) {
+    be_period_factor_counter$n <- 0L
+    be_assess(
+      d, "treatment", "R", "cmax", regulator = reg,
+      subject = "subject", period = "period"
+    )
+    expect_identical(be_period_factor_counter$n, 2L)
   }
 })
