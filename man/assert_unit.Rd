@@ -28,8 +28,8 @@ single unit value (second)
 }
 \section{Functions}{
 \itemize{
-\item \code{assert_unit_col()}: Assert that a column name contains a character string
-(that could be a unit specification)
+\item \code{assert_unit_col()}: Assert that a column name contains character or
+factor data (that could be a unit specification)
 
 \item \code{assert_unit_value()}: Assert that a value may be a single unit
 

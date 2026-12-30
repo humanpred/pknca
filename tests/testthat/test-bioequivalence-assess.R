@@ -4093,6 +4093,47 @@ test_that("comparison is recorded in output, attributes, print, summary, and cap
   }
 })
 
+test_that("subsets of be_assess and be_compare keep and print their comparison", {
+  skip_if_no_be_mixed()
+  d_will <- generate_be_williams(nsub = 18, seed = 20261226)
+  for (comp in c("pairwise", "all_arms")) {
+    res <- be_assess(d_will, "treatment", "R", "auclast", comparison = comp)
+    res_bracket <- res[1L, , drop = FALSE]
+    res_filter <- dplyr::filter(res, test == "T1")
+    for (sub_res in list(res_bracket, res_filter)) {
+      expect_s3_class(sub_res, "be_assess")
+      expect_identical(attr(sub_res, "comparison"), comp)
+      expect_output(print(sub_res), paste0("comparison: ", comp), fixed = TRUE)
+      sub_s <- summary(sub_res)
+      expect_identical(attr(sub_s, "comparison"), comp)
+      expect_match(
+        attr(sub_s, "caption"),
+        paste0("comparison ", comp),
+        fixed = TRUE
+      )
+    }
+
+    cmp <- be_compare(
+      d_will, "treatment", "R", "auclast",
+      regulators = c("ABE", "descriptive"), comparison = comp
+    )
+    cmp_bracket <- cmp[1:2, , drop = FALSE]
+    cmp_filter <- dplyr::filter(cmp, test == "T1")
+    for (sub_cmp in list(cmp_bracket, cmp_filter)) {
+      expect_s3_class(sub_cmp, "be_compare")
+      expect_identical(attr(sub_cmp, "comparison"), comp)
+      expect_output(print(sub_cmp), paste0("comparison: ", comp), fixed = TRUE)
+      sub_sc <- summary(sub_cmp)
+      expect_identical(attr(sub_sc, "comparison"), comp)
+      expect_match(
+        attr(sub_sc, "caption"),
+        paste0("comparison: ", comp),
+        fixed = TRUE
+      )
+    }
+  }
+})
+
 test_that("multi-arm degenerate cases behave consistently under pairwise and all_arms", {
   skip_if_no_be_mixed()
 
