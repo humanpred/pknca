@@ -1928,4 +1928,18 @@ test_that("interp.extrap.conc.dose treats a post-bolus IV sample as belonging on
       time.out = c(12, 24, 25), out.after = TRUE, lambda.z = lz
     )
   )
+
+  # Duplicate time.out and NA time.out use the merge fallback cleanly
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = c(22, 22), method = "linear", auc.type = "AUCinf", lambda.z = lz
+    ),
+    structure(
+      rep(4 * exp(-2 * lz), 2L),
+      Method = c("Extrapolation", "Extrapolation")
+    ),
+    tolerance = 1e-10
+  )
 })

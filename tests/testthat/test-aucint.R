@@ -3315,3 +3315,63 @@ test_that("pk.calc.aucint excludes a post-bolus sample at the next IV bolus from
     )
   )
 })
+
+test_that("pk.calc.aucint cleans the whole profile when no sample lies between the prior dose and interval start", {
+  # Doses at 2 (IV bolus), 5 (IV bolus), 8 (extravascular); conc.blq = "drop"
+  # drops (9, 0), leaving (7, 5) before dose 8 and (16, 9) after it.  AUClast
+  # extrapolates 0 at dose 8, interpolates linearly to 5.625 at 13, integrates
+  # [13, 16] = 3 * (5.625 + 9) / 2 = 21.9375, and adds 0 on [16, 17].
+  res <- pk.calc.aucint(
+    conc = c(20, NA, NA, 1, 5, 0, 9),
+    time = c(1, 4, 5, 6, 7, 9, 16),
+    interval = c(13, 17),
+    auc.type = "AUClast",
+    time.dose = c(2, 5, 8),
+    route = c("intravascular", "intravascular", "extravascular"),
+    duration.dose = c(0, 0, 0),
+    conc.blq = "drop"
+  )
+  expect_equal(as.numeric(res), 21.9375, tolerance = 1e-12)
+  expect_null(attr(res, "exclude"))
+
+  # AUCinf with an earlier dose before the interval and no sample in [1, 9)
+  # extrapolates (0, 5) to dose 1 with lambda.z = 0.2 -> c(1) = 5*exp(-0.2),
+  # log-down to (11, 1) (after (9, 0) is dropped) gives c(5) = c1 * (1/c1)^0.4.
+  c1 <- 5 * exp(-0.2)
+  c5 <- c1 * (1 / c1)^0.4
+  expected_inf <- (c5 - 1) * (11 - 5) / log(c5 / 1)
+  res_inf <- pk.calc.aucint(
+    conc = c(5, 0, 1, 2, 5),
+    time = c(0, 9, 11, 13, 15),
+    interval = c(5, 11),
+    auc.type = "AUCinf",
+    time.dose = c(1, 15),
+    route = c("extravascular", "intravascular"),
+    duration.dose = c(0, 1),
+    lambda.z = 0.2,
+    conc.blq = "drop"
+  )
+  expect_equal(as.numeric(res_inf), expected_inf, tolerance = 1e-10)
+  expect_null(attr(res_inf, "exclude"))
+
+  # Dropping all BLQ samples before the dose after the interval reports no data
+  # before that dose
+  res_empty_win <- pk.calc.aucint(
+    conc = c(0, 0, 1, 0, 0, 9),
+    time = c(3, 7, 10, 11, 14, 15),
+    interval = c(0, 2),
+    auc.type = "AUCall",
+    time.dose = 8,
+    route = "intravascular",
+    duration.dose = 1,
+    lambda.z = 0.2,
+    conc.blq = "drop"
+  )
+  expect_identical(
+    res_empty_win,
+    structure(
+      NA_real_,
+      exclude = "no concentration data before the dose after the interval"
+    )
+  )
+})

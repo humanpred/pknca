@@ -640,7 +640,7 @@ test_that("clean_conc_blq_by_profile handles degenerate inputs and invalid time.
     ),
     data.frame(conc = numeric(0), time = numeric(0), subject = subj_empty)
   )
-  # Single point, all-NA conc, all-zero conc, all-NA time in blq_dose_profile
+  # Single point, all-NA conc, all-zero conc, all-NA time in blq_dose_cuts
   expect_equal(
     clean_conc_blq_by_profile(conc = 0, time = 0, time.dose = c(0, 24)),
     data.frame(conc = 0, time = 0)
@@ -654,8 +654,8 @@ test_that("clean_conc_blq_by_profile handles degenerate inputs and invalid time.
     data.frame(conc = numeric(0), time = numeric(0))
   )
   expect_equal(
-    blq_dose_profile(time = c(NA_real_, NA_real_), time.dose = c(0, 24)),
-    c(0L, 0L)
+    blq_dose_cuts(time = c(NA_real_, NA_real_), time.dose = c(0, 24)),
+    numeric(0)
   )
   expect_equal(
     clean_conc_blq_by_profile(
@@ -1140,5 +1140,99 @@ test_that("post_bolus_sample_mask identifies post-injection samples after cleani
   expect_identical(
     post_bolus_sample_mask(conc = conc_pos, time = time_2d, time.dose = NULL),
     rep(FALSE, length(time_2d))
+  )
+})
+
+test_that("group_post_bolus_times includes the first IV bolus dose while post_bolus_sample_mask defaults to skipping it", {
+  d_conc <- data.frame(conc = c(90, 60, 40, 18), time = c(0, 1, 2, 4))
+  d_dose <- data.frame(time = 0, route = "intravascular", duration = 0)
+
+  # Interval rule includes the first IV bolus when C(0) > C(1)
+  expect_identical(group_post_bolus_times(d_conc, d_dose), 0)
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = d_conc$conc, time = d_conc$time, time.dose = 0,
+      route = "intravascular", duration.dose = 0, include_first = TRUE
+    ),
+    c(TRUE, FALSE, FALSE, FALSE)
+  )
+  # Cleaning and interpolation default (include_first = FALSE) keeps the exception
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = d_conc$conc, time = d_conc$time, time.dose = 0,
+      route = "intravascular", duration.dose = 0
+    ),
+    c(FALSE, FALSE, FALSE, FALSE)
+  )
+
+  # Trough at first bolus (<= next sample), infusion, and oral give numeric(0)
+  d_trough <- data.frame(conc = c(50, 60, 40, 18), time = c(0, 1, 2, 4))
+  expect_identical(group_post_bolus_times(d_trough, d_dose), numeric(0))
+  expect_identical(
+    group_post_bolus_times(
+      d_conc, data.frame(time = 0, route = "intravascular", duration = 1)
+    ),
+    numeric(0)
+  )
+  expect_identical(
+    group_post_bolus_times(
+      d_conc, data.frame(time = 0, route = "extravascular", duration = 0)
+    ),
+    numeric(0)
+  )
+
+  # Middle BLQ after first bolus is dropped before comparing C(0) to C(next)
+  expect_identical(
+    group_post_bolus_times(
+      data.frame(conc = c(90, 0, 60, 18), time = c(0, 1, 2, 4)), d_dose
+    ),
+    0
+  )
+  expect_identical(
+    group_post_bolus_times(
+      data.frame(conc = c(50, 0, 60, 18), time = c(0, 1, 2, 4)), d_dose
+    ),
+    numeric(0)
+  )
+})
+
+test_that("clean.conc.blq preserves extra columns, row names, named vectors, and types", {
+  # Named conc vector falls through to data.frame() and preserves row names
+  c_named <- c(a = 0, b = 10, c = 0, d = 5)
+  res_named <- clean.conc.blq(c_named, 0:3)
+  expect_identical(
+    res_named,
+    data.frame(conc = c_named, time = 0:3)[c(1L, 2L, 4L), , drop = FALSE]
+  )
+  expect_identical(rownames(res_named), c("a", "b", "d"))
+
+  # Extra columns (including factor and recycled scalar) and integer row names
+  fac <- factor(c("x", "y", "x", "y"), levels = c("x", "y", "z"))
+  res_extra <- clean.conc.blq(
+    c(0L, 10L, 0L, 5L), 0:3, f = fac, flag = TRUE, conc.blq = 0.5
+  )
+  expect_identical(
+    res_extra,
+    data.frame(conc = c(0.5, 10, 0.5, 5), time = 0:3, f = fac, flag = TRUE)
+  )
+  res_drop <- clean.conc.blq(
+    c(0L, 10L, 0L, 5L), 0:3, f = fac, flag = TRUE
+  )
+  expect_identical(
+    res_drop,
+    data.frame(conc = c(0L, 10L, 0L, 5L), time = 0:3, f = fac, flag = TRUE)[
+      c(1L, 2L, 4L), , drop = FALSE
+    ]
+  )
+  expect_identical(attr(res_drop, "row.names"), c(1L, 2L, 4L))
+
+  # Empty and all-dropped keep exact data.frame structure and row names
+  expect_identical(
+    clean.conc.blq(numeric(0), numeric(0), check = FALSE),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+  expect_identical(
+    clean.conc.blq(c(0, 0), c(0, 1), conc.blq = "drop"),
+    data.frame(conc = c(0, 0), time = c(0, 1))[logical(0), , drop = FALSE]
   )
 })

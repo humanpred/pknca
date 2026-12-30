@@ -174,34 +174,28 @@ pk.calc.auxcint <- function(conc, time,
   pieces <- vector("list", n_pieces)
   for (k in seq_len(n_pieces)) {
     sub_int <- c(bounds[k], bounds[k + 1L])
-    is_first <- k == 1L
     is_last <- k == n_pieces
-    sub_data <-
-      if (n_pieces == 1L) {
-        data
+    sub_data <- if (n_pieces == 1L) {
+      data
+    } else {
+      keep_lo <- if (k == 1L) TRUE else data$time >= sub_int[1L]
+      keep_hi <- if (is_last) {
+        TRUE
       } else {
-        keep_lo <- if (is_first) TRUE else data$time >= sub_int[1L]
-        keep_hi <-
-          if (is_last) {
-            TRUE
-          } else {
-            data$time < sub_int[2L] | (data$time == sub_int[2L] & !post_bolus)
-          }
-        data[keep_lo & keep_hi, , drop = FALSE]
+        data$time < sub_int[2L] | (data$time == sub_int[2L] & !post_bolus)
       }
+      data[keep_lo & keep_hi, , drop = FALSE]
+    }
     if (nrow(sub_data) == 0L || all(is.na(sub_data$conc))) {
       return(structure(NA_real_, exclude = "No data for AUC calculation"))
     }
-    sub_doses <-
-      if (is_last) {
-        list(
-          time.dose = time.dose, route = route, duration.dose = duration.dose
-        )
-      } else {
-        auxcint_slice_dose_args(
-          time.dose, route, duration.dose, time.dose <= sub_int[2L]
-        )
-      }
+    sub_doses <- if (is_last) {
+      list(time.dose = time.dose, route = route, duration.dose = duration.dose)
+    } else {
+      auxcint_slice_dose_args(
+        time.dose, route, duration.dose, time.dose <= sub_int[2L]
+      )
+    }
     pieces[[k]] <- auxcint_single(
       data = sub_data, interval = sub_int, time_origin = interval[1L],
       clast_given = is_last && clast_given, clast = clast_val,
@@ -249,16 +243,12 @@ auxcint_attach_attrs <- function(
 }
 
 auxcint_slice_dose_args <- function(time.dose, route, duration.dose, mask) {
-  n_dose <- length(time.dose)
+  n <- length(time.dose)
   list(
     time.dose = time.dose[mask],
-    route = if (length(route) == n_dose) route[mask] else route,
+    route = if (length(route) == n) route[mask] else route,
     duration.dose =
-      if (length(duration.dose) == n_dose) {
-        duration.dose[mask]
-      } else {
-        duration.dose
-      }
+      if (length(duration.dose) == n) duration.dose[mask] else duration.dose
   )
 }
 
@@ -272,108 +262,54 @@ auxcint_piece_extrapolated <- function(piece) {
   !is.null(m) && !(paste0(pknca_extrap_method_prefix, "none") %in% m)
 }
 
-# Slice to the dose profiles an interval needs, clean BLQ/NA, compute the
-# post-bolus mask, and drop observations past `window_end` (and post-bolus
-# samples at `window_end`).
+# Clean BLQ/NA on the full profile, compute the post-bolus mask, and drop
+# observations past `window_end` (and post-bolus samples at `window_end`).
 auxcint_clean_window <- function(
   conc, time, interval, time.dose, route, duration.dose,
   conc.blq = NULL, conc.na = NULL, options = list(),
   check = TRUE, dose_aware = TRUE
 ) {
-  if (!dose_aware) {
-    if (length(conc) == 0L) return(list(no_data_before_dose = TRUE))
-    data <- if (check) {
-      clean_conc_blq_by_profile(
-        conc = conc, time = time,
-        conc.blq = conc.blq, conc.na = conc.na, options = options
-      )
-    } else {
-      data.frame(conc, time)
+  window_end <- Inf
+  if (dose_aware) {
+    blq_iv_bolus_times(time.dose, route, duration.dose)
+    dose_after <- time.dose[!is.na(time.dose) & time.dose >= interval[2L]]
+    if (length(dose_after) > 0L) window_end <- min(dose_after)
+    if (!any((time <= window_end) %in% TRUE)) {
+      return(list(no_data_before_dose = TRUE))
     }
-    return(list(
-      data = data, post_bolus = logical(nrow(data)),
-      post_bolus_times = numeric(0), time.dose = NULL,
-      route = route, duration.dose = duration.dose,
-      no_data_before_dose = FALSE
-    ))
-  }
-  bolus_times <- blq_iv_bolus_times(time.dose, route, duration.dose)
-  doses <- sort(unique(time.dose[!is.na(time.dose)]))
-  dose_after <- doses[doses >= interval[2L]]
-  window_end <- if (length(dose_after) > 0L) dose_after[1L] else Inf
-  if (!any((time <= window_end) %in% TRUE)) {
+  } else if (length(conc) == 0L) {
     return(list(no_data_before_dose = TRUE))
   }
-  upper_end <- window_end
-  prev_end <- -Inf
-  while (
-    is.finite(upper_end) &&
-      (upper_end %in% bolus_times) &&
-      any(time %in% upper_end)
-  ) {
-    if (upper_end != window_end) {
-      if (any((time > prev_end & time < upper_end) %in% TRUE)) break
-      c_prev <- conc[time %in% prev_end]
-      c_up <- conc[time %in% upper_end]
-      need_next <-
-        length(c_prev) == 1L && isTRUE(c_prev > 0) &&
-        (anyNA(c_up) || any(c_up == 0) || any(c_prev > c_up, na.rm = TRUE))
-      if (!need_next) break
-    }
-    prev_end <- upper_end
-    after_u <- doses[doses > upper_end]
-    upper_end <- if (length(after_u) > 0L) after_u[1L] else Inf
-  }
-  lower_start <- -Inf
-  prev_before_lo <- NA_real_
-  doses_before <- doses[doses < interval[1L]]
-  for (idx_lo in rev(seq_along(doses_before))) {
-    d_lo <- doses_before[idx_lo]
-    at_lo <- time %in% d_lo
-    if (!any(is.na(conc[at_lo]) | conc[at_lo] == 0)) {
-      in_win <- (time >= d_lo & time <= window_end) %in% TRUE
-      pre_bolus <- (d_lo %in% bolus_times) && any(at_lo) &&
-        idx_lo == 1L && any((time < d_lo) %in% TRUE)
-      if (!pre_bolus && any(conc[in_win] > 0, na.rm = TRUE)) {
-        lower_start <- d_lo
-        if (idx_lo >= 2L) prev_before_lo <- doses_before[idx_lo - 1L]
-      }
-      break
-    }
-  }
-  mask_c <- (time >= lower_start & time <= upper_end) %in% TRUE
-  keep_prev <- !is.na(prev_before_lo) & time.dose == prev_before_lo
-  mask_d <- (!is.na(time.dose) & time.dose <= upper_end) &
-    (time.dose >= lower_start | keep_prev)
-  sliced_d <- auxcint_slice_dose_args(time.dose, route, duration.dose, mask_d)
   data <- if (check) {
     clean_conc_blq_by_profile(
-      conc = conc[mask_c], time = time[mask_c],
-      time.dose = sliced_d$time.dose, route = sliced_d$route,
-      duration.dose = sliced_d$duration.dose,
+      conc = conc, time = time,
+      time.dose = if (dose_aware) time.dose else NULL,
+      route = route, duration.dose = duration.dose,
       conc.blq = conc.blq, conc.na = conc.na, options = options
     )
   } else {
-    data.frame(conc = conc[mask_c], time = time[mask_c])
+    clean_conc_blq_df(conc, time)
   }
-  post_bolus <- post_bolus_sample_mask(
-    conc = data$conc, time = data$time,
-    time.dose = sliced_d$time.dose, route = sliced_d$route,
-    duration.dose = sliced_d$duration.dose
+  if (!dose_aware) {
+    return(list(
+      data = data, post_bolus = logical(nrow(data)),
+      post_bolus_times = numeric(0), time.dose = NULL,
+      route = route, duration.dose = duration.dose, no_data_before_dose = FALSE
+    ))
+  }
+  pb <- post_bolus_sample_mask(
+    data$conc, data$time, time.dose, route, duration.dose
   )
-  post_bolus_times <- unique(data$time[post_bolus])
-  had_data <- nrow(data) > 0L
-  mask_window <-
-    data$time < window_end | (data$time == window_end & !post_bolus)
-  data <- data[mask_window, , drop = FALSE]
-  post_bolus <- post_bolus[mask_window]
-  if (had_data && nrow(data) == 0L) return(list(no_data_before_dose = TRUE))
+  mask_win <- data$time < window_end | (data$time == window_end & !pb)
+  if (nrow(data) > 0L && !any(mask_win)) {
+    return(list(no_data_before_dose = TRUE))
+  }
   win_d <- auxcint_slice_dose_args(
-    sliced_d$time.dose, sliced_d$route, sliced_d$duration.dose,
-    sliced_d$time.dose <= window_end
+    time.dose, route, duration.dose, time.dose <= window_end
   )
   list(
-    data = data, post_bolus = post_bolus, post_bolus_times = post_bolus_times,
+    data = if (all(mask_win)) data else data[mask_win, , drop = FALSE],
+    post_bolus = pb[mask_win], post_bolus_times = unique(data$time[pb]),
     time.dose = win_d$time.dose, route = win_d$route,
     duration.dose = win_d$duration.dose, no_data_before_dose = FALSE
   )

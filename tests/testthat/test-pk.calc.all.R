@@ -6339,3 +6339,58 @@ test_that("pk.nca excludes a post-bolus sample from an interval ending at that b
     5.5
   )
 })
+
+test_that("pk.nca excludes a post-bolus sample at the first IV bolus from an interval ending there", {
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(90, 60, 40, 18))
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  ivl <- data.frame(start = c(-4, 0), end = c(0, 4), cmax = TRUE)
+
+  # Interval [-4, 0] has no data once post-bolus (0, 90) is excluded; [0, 4] stays 90
+  expect_warning(
+    res <- as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+      intervals = ivl
+    ))),
+    class = "pknca_warning_no_data_for_interval"
+  )
+  expect_equal(nrow(res), 1L)
+  expect_equal(res$start, 0)
+  expect_equal(res$end, 4)
+  expect_equal(res$PPORRES, 90)
+
+  # With a missing predose sample in [-4, 0), [-4, 0] gives NA with usual reason
+  d_conc_na <- rbind(data.frame(id = 1, time = -2, conc = NA_real_), d_conc)
+  res_na <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_na, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl
+  ))))
+  expect_equal(res_na$start, c(-4, 0))
+  expect_equal(res_na$end, c(0, 4))
+  expect_identical(res_na$PPORRES, c(NA_real_, 90))
+  expect_identical(res_na$exclude, c("All concentrations are missing", NA_character_))
+
+  # Controls: trough at 0 (50 <= 60), infusion, and oral keep t = 0 in [-4, 0]
+  d_trough <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(50, 60, 40, 18))
+  res_trough <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_trough, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl
+  )))
+  expect_equal(res_trough$PPORRES, c(50, 60))
+
+  res_inf <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 1),
+    intervals = ivl
+  )))
+  expect_equal(res_inf$PPORRES, c(90, 90))
+
+  res_oral <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "extravascular"),
+    intervals = ivl
+  )))
+  expect_equal(res_oral$PPORRES, c(90, 90))
+})

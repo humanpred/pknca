@@ -309,12 +309,11 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
     time.dose = time.dose, route = route, duration.dose = duration.dose,
     options = options, check = TRUE, dose_aware = TRUE
   )
-  data <-
-    if (win$no_data_before_dose) {
-      data.frame(conc = numeric(0), time = numeric(0))
-    } else {
-      win$data
-    }
+  data <- if (win$no_data_before_dose) {
+    clean_conc_blq_df(numeric(0), numeric(0))
+  } else {
+    win$data
+  }
   post_bolus_times <-
     if (win$no_data_before_dose) numeric(0) else win$post_bolus_times
   # The profile after the dose at the start of the interval:  within the

@@ -26,7 +26,8 @@ the dosing including dose amount and route.
   starting at or containing the bolus, while `pk.calc.auxcint()` splits an
   interval spanning the bolus so the piece before it integrates as if the
   interval ended there.  Results without `time.dose`, or with a single dose at
-  or before the earliest sample, are unchanged.
+  or before the earliest sample (except intervals ending at an IV bolus with a
+  post-bolus sample), are unchanged.
 
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of

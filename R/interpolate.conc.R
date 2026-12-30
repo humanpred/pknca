@@ -437,93 +437,64 @@ interp.extrap.conc.dose <- function(conc, time,
   data_conc$out_after <- post_bolus
   bolus_times <- blq_iv_bolus_times(time.dose, route.dose, duration.dose)
   unique_dose_time <- sort(unique(time.dose), na.last = TRUE)
-  data_dose <-
-    merge(
-      data.frame(
-        dose = rep(TRUE, length(unique_dose_time)),
-        time = unique_dose_time,
-        iv_bolus = unique_dose_time %in% bolus_times
-      ),
-      # Expand IV bolus dosing to have a before and after concentration
-      data.frame(
-        iv_bolus = c(FALSE, TRUE, TRUE),
-        out_after = c(FALSE, FALSE, TRUE)
-      ),
-      all.x = TRUE
-    )
-  data_out <-
-    data.frame(out=TRUE,
-               out_after=out.after,
-               out_order=seq_along(time.out),
-               time=time.out)
-  data_all <-
-    merge(merge(data_conc,
-                data_dose,
-                all=TRUE),
-          data_out,
-          all=TRUE)
-  data_all$dose_event <- data_all$dose %in% TRUE
-  data_all$conc_event <- !is.na(data_all$conc)
-  data_all$iv_bolus <- data_all$iv_bolus %in% TRUE
-  data_all$out <- data_all$out %in% TRUE
+  data_all <- iecd_build_timeline(
+    data_conc = data_conc, unique_dose_time = unique_dose_time,
+    bolus_times = bolus_times, time.out = time.out, out.after = out.after
+  )
   data_all$dose_count <- cumsum(data_all$dose_event)
-  mask_include_before <- data_all$dose_event & data_all$conc_event & !data_all$out_after
+  mask_include_before <-
+    data_all$dose_event & data_all$conc_event & !data_all$out_after
   data_all$dose_count_prev <- data_all$dose_count - mask_include_before
-  data_all$event <- dplyr::case_when(
-    data_all$dose_event & data_all$conc_event~event_choices_interp.extrap.conc.dose$conc_dose,
-    data_all$dose_event & data_all$iv_bolus & data_all$out_after~event_choices_interp.extrap.conc.dose$dose_iv_bolus_after,
-    data_all$dose_event~event_choices_interp.extrap.conc.dose$dose,
-    data_all$conc_event~event_choices_interp.extrap.conc.dose$conc,
-    data_all$out~event_choices_interp.extrap.conc.dose$output_only, # interpolation/extrapolation-only row
-    TRUE~"unknown") # should never happen
+  ch <- event_choices_interp.extrap.conc.dose
+  ev <- rep("unknown", nrow(data_all))
+  ev[data_all$out] <- ch$output_only
+  ev[data_all$conc_event] <- ch$conc
+  ev[data_all$dose_event] <- ch$dose
+  ev[data_all$dose_event & data_all$iv_bolus & data_all$out_after] <-
+    ch$dose_iv_bolus_after
+  ev[data_all$dose_event & data_all$conc_event] <- ch$conc_dose
+  data_all$event <- ev
   if (any(mask_unknown <- data_all$event %in% "unknown")) {
     # All events should be accounted for already
-    rlang::abort(sprintf("Unknown event in interp.extrap.conc.dose at time(s): %s (Please report this as a bug)", paste(unique(data_all$time[mask_unknown]), collapse = ", ")), class = "pknca_error_internal_unknown_event")  # nocov
+    msg <- paste(unique(data_all$time[mask_unknown]), collapse = ", ")
+    rlang::abort(
+      sprintf("Unknown event in interp.extrap.conc.dose at time(s): %s", msg),
+      class = "pknca_error_internal_unknown_event"
+    ) # nocov
   }
   # Remove "output_only" from event_before and event_after
-  simple_locf <- function(x, missing_val) {
-    mask_found <- !(x %in% missing_val)
-    ret <- x[mask_found]
-    ret[cumsum(mask_found)]
-  }
-  data_all$event_before <- simple_locf(c(event_choices_interp.extrap.conc.dose$none, data_all$event[-nrow(data_all)]),
-                                       "output_only")
-  data_all$event_after <- rev(simple_locf(rev(c(data_all$event[-1], event_choices_interp.extrap.conc.dose$none)),
-                                          "output_only"))
+  data_all$event_before <- iecd_locf(
+    c(ch$none, data_all$event[-nrow(data_all)]), "output_only"
+  )
+  data_all$event_after <- rev(iecd_locf(
+    rev(c(data_all$event[-1], ch$none)), "output_only"
+  ))
 
-  # Loop through the methods until all have been tested or no missing
-  # values remain.
+  # Loop through the methods until all have been tested or no missing values
+  # remain.  Only iecd_dose_conc_value reads non-output dose concentrations.
+  has_dose_conc <- any(iecd_dose_conc_select(data_all) & data_all$out)
   data_all$method <- NA_character_
   for (nm in names(interp.extrap.conc.dose.select)) {
-    mask <- is.na(data_all$method) &
-      do.call(interp.extrap.conc.dose.select[[nm]]$select, list(x=data_all))
-    if (any(mask)) {
-      if ("warning" %in% names(interp.extrap.conc.dose.select[[nm]])) {
-        # The timeline also has rows for the measurements and doses, and only
-        # the requested times are reported
-        if (any(mask & data_all$out)) {
-          rlang::warn(
-            sprintf(
-              "%s: %d data points",
-              interp.extrap.conc.dose.select[[nm]]$warning,
-              sum(mask & data_all$out)
-            ),
-            class = "pknca_warning_interp_extrap_conc_dose"
-          )
-        }
-        data_all$method[mask] <- nm
-      } else {
-        for (current_idx in which(mask)) {
-          data_all$conc[current_idx] <-
-            do.call(interp.extrap.conc.dose.select[[nm]]$value,
-                    list(data_all=data_all,
-                         current_idx=current_idx,
-                         options=options,
-                         ...))
-          data_all$method[current_idx] <- nm
-        }
+    sel <- interp.extrap.conc.dose.select[[nm]]
+    mask <- is.na(data_all$method) & do.call(sel$select, list(x = data_all))
+    if (!any(mask)) next
+    if ("warning" %in% names(sel)) {
+      if (any(mask & data_all$out)) {
+        rlang::warn(
+          sprintf("%s: %d data points", sel$warning, sum(mask & data_all$out)),
+          class = "pknca_warning_interp_extrap_conc_dose"
+        )
+      }
+    } else if (!identical(sel$value, "iecd_observed_value")) {
+      eval_all <- has_dose_conc || identical(sel$value, "iecd_impossible_value")
+      for (idx in which(if (eval_all) mask else mask & data_all$out)) {
+        data_all$conc[idx] <- do.call(
+          sel$value,
+          list(data_all = data_all, current_idx = idx, options = options, ...)
+        )
       }
     }
+    data_all$method[mask] <- nm
   }
   if (any(mask_no_method <- is.na(data_all$method))) {
     # This should never happen, all eventualities should be covered
@@ -535,6 +506,68 @@ interp.extrap.conc.dose <- function(conc, time,
   ret <- data_out$conc
   attr(ret, "Method") <- data_out$method
   ret
+}
+
+# Carry the last observation forward, skipping `missing_val`.
+iecd_locf <- function(x, missing_val) {
+  keep <- !(x %in% missing_val)
+  x[keep][cumsum(keep)]
+}
+
+# Build the sorted (time, out_after) timeline of concentrations, doses, and
+# requested output times.
+iecd_build_timeline <- function(
+  data_conc, unique_dose_time, bolus_times, time.out, out.after
+) {
+  dose_time <- c(unique_dose_time, bolus_times)
+  dose_oa <- c(
+    rep(FALSE, length(unique_dose_time)), rep(TRUE, length(bolus_times))
+  )
+  dose_iv <- dose_time %in% bolus_times
+  n1 <- nrow(data_conc)
+  n2 <- length(dose_time)
+  n3 <- length(time.out)
+  t_all <- c(data_conc$time, dose_time, time.out)
+  if (length(out.after) %in% c(1L, n3) && !anyNA(t_all) && !anyNA(out.after)) {
+    oa_all <- c(data_conc$out_after, dose_oa, rep_len(out.after, n3))
+    ord <- order(t_all, oa_all)
+    t_s <- t_all[ord]
+    oa_s <- oa_all[ord]
+    n_all <- length(t_s)
+    is_new <- c(TRUE, t_s[-1L] != t_s[-n_all] | oa_s[-1L] != oa_s[-n_all])
+    pos <- replace(integer(n_all), ord, cumsum(is_new))
+    p1 <- pos[seq_len(n1)]
+    p2 <- pos[n1 + seq_len(n2)]
+    p3 <- pos[n1 + n2 + seq_len(n3)]
+    if (!anyDuplicated(p1) && !anyDuplicated(p3)) {
+      n_u <- sum(is_new)
+      conc_col <- replace(rep(NA_real_, n_u), p1, data_conc$conc)
+      return(structure(
+        list(
+          time = t_s[is_new], out_after = oa_s[is_new], conc = conc_col,
+          dose_event = replace(logical(n_u), p2, TRUE),
+          conc_event = !is.na(conc_col),
+          iv_bolus = replace(logical(n_u), p2, dose_iv),
+          out = replace(logical(n_u), p3, TRUE),
+          out_order = replace(rep(NA_integer_, n_u), p3, seq_len(n3))
+        ),
+        class = "data.frame", row.names = .set_row_names(n_u)
+      ))
+    }
+  }
+  d_dose <- data.frame(
+    dose = rep(TRUE, n2), time = dose_time,
+    iv_bolus = dose_iv, out_after = dose_oa
+  )
+  d_out <- data.frame(
+    out = TRUE, out_after = out.after, out_order = seq_len(n3), time = time.out
+  )
+  d <- merge(merge(data_conc, d_dose, all = TRUE), d_out, all = TRUE)
+  d$dose_event <- d$dose %in% TRUE
+  d$conc_event <- !is.na(d$conc)
+  d$iv_bolus <- d$iv_bolus %in% TRUE
+  d$out <- d$out %in% TRUE
+  d
 }
 
 # Dose-aware interpolation/extrapolation functions ####
@@ -641,6 +674,7 @@ iecd_extrap_value <- function(data_all, current_idx, lambda.z, ...) {
     args <- list(conc=tmp_conc$conc,
                  time=tmp_conc$time,
                  time.out=data_all$time[current_idx], lambda.z=lambda.z,
+                 check=FALSE,
                  ...)
     # A `clast` given by the caller (clast.pred, for AUCinf,pred) describes the
     # end of the whole profile, so it only applies when this run of measurements
