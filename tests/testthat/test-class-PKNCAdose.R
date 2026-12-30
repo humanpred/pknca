@@ -970,6 +970,17 @@ test_that("summary.PKNCAdose summarizes formula, route, duration, and groups", {
   expect_equal(out_dt[4], "Route: intravascular")
   expect_equal(out_dt[5], "Duration: 2 hours")
 
+  # difftime duration with repeated values and a missing value in one row
+  dose_dt_na <- PKNCAdose(
+    data.frame(dose = c(100, 100, 100), time = c(0, 0, 0), id = 1:3),
+    dose ~ time | id,
+    route = "intravascular",
+    duration = as.difftime(2, units = "hours")
+  )
+  dose_dt_na$data$duration[3] <- NA
+  out_dt_na <- utils::capture.output(summary(dose_dt_na))
+  expect_equal(out_dt_na[5], "Duration: 2 hours (with NA)")
+
   # No groups and showing rows with n > 0
   dose_nogrp <- PKNCAdose(data.frame(dose = 100, time = 0), dose ~ time)
   out_nogrp <- utils::capture.output(summary(dose_nogrp, n = 1))
