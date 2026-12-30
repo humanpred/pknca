@@ -1868,3 +1868,98 @@ test_that("Excluding all dose times falls back to the first concentration refere
   expect_equal(conv$time_reference$time_reference, t0 + 3600)
   expect_equal(conv$time_reference$time_reference_type, "first_conc")
 })
+
+test_that("pknca_duration_to_numeric uses column timeu rather than timeu_pref", {
+  withr::local_options(warnPartialMatchDollar = TRUE)
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 60, 120),
+    conc = c(0, 10, 5),
+    dur = as.difftime(c(0, 60, 60), units = "mins"),
+    tu = "min",
+    tu_na = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  d_dose <- data.frame(
+    subject = 1L,
+    time = 0,
+    dose = 100,
+    dur = as.difftime(30, units = "mins")
+  )
+  ivl <- data.frame(start = 0, end = 120, cmax = TRUE)
+
+  o_conc <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    duration = "dur",
+    timeu = "tu",
+    timeu_pref = "hr"
+  )
+  o_dose <- PKNCAdose(
+    d_dose,
+    dose ~ time | subject,
+    route = "intravascular",
+    duration = "dur"
+  )
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = ivl)
+  conv <- PKNCA:::pknca_duration_to_numeric(o_data)
+  expect_equal(as.data.frame(as_PKNCAdose(conv))$dur, 30)
+  expect_equal(as.data.frame(as_PKNCAconc(conv))$dur, c(0, 60, 60))
+
+  # Degenerate all-NA timeu column with timeu_pref set must error, not use
+  # timeu_pref
+  o_conc_na <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "tu_na",
+    timeu_pref = "hr"
+  )
+  expect_error(
+    PKNCAdata(o_conc_na, o_dose, intervals = ivl),
+    class = "pknca_error_difftime_duration_unit"
+  )
+})
+
+test_that("pknca_datetime_time_unit reads exact timeu and ignores timeu_pref", {
+  withr::local_options(warnPartialMatchDollar = TRUE)
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 60, 120),
+    conc = c(0, 10, 5),
+    tu = "min",
+    stringsAsFactors = FALSE
+  )
+  o_conc_col_pref <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "tu",
+    timeu_pref = "day"
+  )
+  expect_identical(PKNCA:::pknca_datetime_time_unit(o_conc_col_pref), "hr")
+
+  o_conc_val_pref <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "min",
+    timeu_pref = "day"
+  )
+  expect_identical(
+    as.character(PKNCA:::pknca_datetime_time_unit(o_conc_val_pref)),
+    "min"
+  )
+
+  o_conc_none <- PKNCAconc(d_conc, conc ~ time | subject)
+  expect_identical(PKNCA:::pknca_datetime_time_unit(o_conc_none), "hr")
+
+  t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
+  d_dt <- data.frame(
+    subject = 1L,
+    time = t0 + c(0, 3600),
+    conc = c(10, 5)
+  )
+  o_conc_dt <- PKNCAconc(d_dt, conc ~ time | subject, timeu_pref = "min")
+  expect_identical(
+    as.character(PKNCA:::pknca_datetime_time_unit(o_conc_dt)),
+    "min"
+  )
+})

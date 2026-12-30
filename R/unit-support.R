@@ -554,10 +554,10 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   # Track user conversions that match no group so a conversion targeting one
   # stratum does not warn because another stratum lacks that unit
   unmatched_idx <- seq_len(nrow(conversions))
-  concu_pref <- o_conc$units$concu_pref[1]
-  amountu_pref <- o_conc$units$amountu_pref[1]
-  timeu_pref <- o_conc$units$timeu_pref[1]
-  doseu_pref <- if (has_dose) o_dose$units$doseu_pref[1] else NULL
+  concu_pref <- o_conc$units[["concu_pref"]][1]
+  amountu_pref <- o_conc$units[["amountu_pref"]][1]
+  timeu_pref <- o_conc$units[["timeu_pref"]][1]
+  doseu_pref <- if (has_dose) o_dose$units[["doseu_pref"]][1] else NULL
   for (i in seq_len(nrow(groups_units_tbl))) {
     built_i <- pknca_units_table_build(
       concu = groups_units_tbl[[concu_col]][i],
