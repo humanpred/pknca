@@ -1687,6 +1687,58 @@ test_that("contrast helpers handle non-default contrasts, aliasing, and degenera
   expect_identical(levels(f_na), c("0", "1"))
   expect_true(is.na(f_na[2]))
 
+  # .be_set_factor_contrasts assigns level-named treatment contrast matrices
+  # on .trt, .sequence, .period, unordered .cov_* columns without contrasts,
+  # and (when requested) .subject, while leaving ordered and single-level
+  # factors untouched.
+  c_in <- data.frame(
+    .trt = factor(c("R", "T1", "T2"), levels = c("R", "T1", "T2")),
+    .sequence = factor(c("RT1", "T1R", "T2R"), levels = c("RT1", "T1R", "T2R")),
+    .period = factor(c("P1", "P2", "P3"), levels = c("P1", "P2", "P3")),
+    .subject = factor(c("S1", "S2", "S3"), levels = c("S1", "S2", "S3")),
+    .cov_grp = factor(c("A", "B", "A"), levels = c("A", "B")),
+    .cov_ord = ordered(c("low", "mid", "high"), levels = c("low", "mid", "high")),
+    .cov_one = factor(c("X", "X", "X"), levels = "X")
+  )
+  c_out <- .be_set_factor_contrasts(c_in)
+  expect_identical(colnames(attr(c_out$.trt, "contrasts")), c("T1", "T2"))
+  expect_equal(
+    attr(c_out$.trt, "contrasts"),
+    stats::contr.treatment(c("R", "T1", "T2"))
+  )
+  expect_identical(
+    colnames(attr(c_out$.sequence, "contrasts")),
+    c("T1R", "T2R")
+  )
+  expect_equal(
+    attr(c_out$.sequence, "contrasts"),
+    stats::contr.treatment(c("RT1", "T1R", "T2R"))
+  )
+  expect_identical(colnames(attr(c_out$.period, "contrasts")), c("P2", "P3"))
+  expect_equal(
+    attr(c_out$.period, "contrasts"),
+    stats::contr.treatment(c("P1", "P2", "P3"))
+  )
+  expect_identical(colnames(attr(c_out$.cov_grp, "contrasts")), "B")
+  expect_null(attr(c_out$.subject, "contrasts"))
+  expect_null(attr(c_out$.cov_ord, "contrasts"))
+  expect_null(attr(c_out$.cov_one, "contrasts"))
+
+  c_subj <- .be_set_factor_contrasts(c_in, include_subject = TRUE)
+  expect_identical(colnames(attr(c_subj$.subject, "contrasts")), c("S2", "S3"))
+
+  # Degenerate inputs (zero-row data frame, NAs in factor levels).
+  c_empty <- .be_set_factor_contrasts(c_in[0, , drop = FALSE])
+  expect_identical(colnames(attr(c_empty$.trt, "contrasts")), c("T1", "T2"))
+  c_na <- .be_set_factor_contrasts(data.frame(
+    .trt = factor(c("R", NA, "T"), levels = c("R", "T")),
+    .sequence = factor(c("RT", NA, "TR"), levels = c("RT", "TR")),
+    .period = factor(c("P1", NA, "P2"), levels = c("P1", "P2"))
+  ))
+  expect_identical(colnames(attr(c_na$.trt, "contrasts")), "T")
+  expect_identical(colnames(attr(c_na$.sequence, "contrasts")), "TR")
+  expect_identical(colnames(attr(c_na$.period, "contrasts")), "P2")
+
   # .be_trt_contrast extracts the exact contrast even from an lm fit directly
   # under contr.sum or contr.SAS without pre-set contrasts on `.trt`.
   d_exact <- be_exact_2x2_01()
@@ -2688,6 +2740,10 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     requireNamespace("lme4", quietly = TRUE) &&
     requireNamespace("lmerTest", quietly = TRUE)
 
+  # Arm geometric means and CIs come from iterative REML optimization in lmer,
+  # whose last digits vary across BLAS/LAPACK implementations and R versions.
+  fixture_tol <- 1e-8
+
   for (nm in names(specs)) {
     spec <- specs[[nm]]
     if (spec$needs_mixed && !has_mixed) {
@@ -2700,7 +2756,7 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     )
     be_expect_df_equal(
       as.data.frame(actual_assess), baseline[[nm]]$assess,
-      tolerance = 1e-10, label = paste0(nm, ":assess")
+      tolerance = fixture_tol, label = paste0(nm, ":assess")
     )
     expect_identical(
       attr(actual_assess, "caption"), baseline[[nm]]$caption,
@@ -2715,7 +2771,7 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     actual_param <- be_extract_param(fit, ds$data, alpha = 0.10)
     be_expect_df_equal(
       as.data.frame(actual_param), baseline[[nm]]$param,
-      tolerance = 1e-10, label = paste0(nm, ":param")
+      tolerance = fixture_tol, label = paste0(nm, ":param")
     )
   }
 })
