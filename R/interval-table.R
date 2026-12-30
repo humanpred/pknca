@@ -378,8 +378,8 @@ resolve_selection <- function(x, available, arg_name) {
 
 # Validate and expand extra `...` columns for pknca_interval_table() to one
 # value per interval.  Each argument must be uniquely named, must not collide
-# with an NCA parameter or internal long-form column, and must have length 1
-# or `n_intervals`.
+# with an NCA parameter or internal long-form column, and must be a 1D atomic
+# vector (including factor, Date, and POSIXct) of length 1 or `n_intervals`.
 interval_extra_cols <- function(extra,
                                 n_intervals,
                                 call = rlang::caller_env()) {
@@ -428,6 +428,19 @@ interval_extra_cols <- function(extra,
   }
   for (n in extra_names) {
     val <- extra[[n]]
+    if (!checkmate::test_atomic_vector(val)) {
+      rlang::abort(
+        sprintf(
+          paste0(
+            "Extra column '%s' must be a vector (an atomic vector, ",
+            "factor, Date, or POSIXct), not '%s'."
+          ),
+          n, class(val)[1]
+        ),
+        class = "pknca_error_interval_extra_type",
+        call = call
+      )
+    }
     len <- length(val)
     if (len == 1L) {
       extra[[n]] <- rep(val, times = n_intervals)
@@ -529,12 +542,12 @@ interval_extra_cols <- function(extra,
 #'   (`aucivint.all`) and what follows from it instead.  Has no effect for
 #'   interval collections (`sample_type = "interval"`).
 #' @param ... Named extra columns to add to each interval, typically the groups
-#'   the interval applies to.  Each value must have length 1 (applied to every
-#'   interval) or the number of intervals (the longest of `start` and `end`),
-#'   and is carried onto every row produced for its interval.  All arguments in
-#'   `...` must be uniquely named and must not reuse an NCA parameter or
-#'   internal interval column name (use `include` and `exclude` to select
-#'   parameters).
+#'   the interval applies to.  Each value must be a vector (atomic, factor,
+#'   `Date`, or `POSIXct`) of length 1 (applied to every interval) or the
+#'   number of intervals (the longest of `start` and `end`), and is carried
+#'   onto every row produced for its interval.  All arguments in `...` must be
+#'   uniquely named and must not reuse an NCA parameter or internal interval
+#'   column name (use `include` and `exclude` to select parameters).
 #' @returns A data.frame with one or more rows per interval:  `start`, `end`, a
 #'   logical column per parameter, an `impute` column when any imputation
 #'   applies, and any columns given in `...`.  An interval is split into more
