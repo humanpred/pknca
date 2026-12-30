@@ -2105,3 +2105,95 @@ test_that("pknca_cdisc_governing_dose handles NULL o_conc and NULL duration_valu
   expect_equal(gov_no_dur_untimed$route, c("intravascular", "extravascular"))
   expect_equal(gov_no_dur_untimed$route_class, c("iv_bolus", "extravascular"))
 })
+
+test_that("pknca_cdisc_governing_dose handles unconverted POSIXct/difftime, sparse IV bolus, and time rounding", {
+  # Unconverted POSIXct concentration/dose times + difftime duration with
+  # relative numeric interval [0, 4]
+  t0 <- as.POSIXct("2025-01-01 08:00:00", tz = "UTC")
+  d_conc_dt <- data.frame(
+    Subject = 1,
+    time = t0 + c(0, 1, 2, 4) * 3600,
+    conc = c(0, 10, 20, 30)
+  )
+  d_dose_dt <- data.frame(
+    Subject = 1,
+    time = t0,
+    dose = 100,
+    dur = as.difftime(240, units = "mins")
+  )
+  o_conc_dt <- PKNCAconc(d_conc_dt, conc ~ time | Subject)
+  o_dose_dt <- PKNCAdose(
+    d_dose_dt, dose ~ time | Subject,
+    route = "intravascular", duration = "dur"
+  )
+  gov_dt <- PKNCA:::pknca_cdisc_governing_dose(
+    ret = data.frame(
+      Subject = 1, start = 0, end = 4, PPTESTCD = "cl.last", PPORRES = 1
+    ),
+    o_dose = o_dose_dt,
+    groups = "Subject",
+    has_dose_time = TRUE,
+    route_values = "intravascular",
+    duration_values = d_dose_dt$dur,
+    o_conc = o_conc_dt
+  )
+  expect_equal(gov_dt$has_dose, TRUE)
+  expect_equal(gov_dt$time, 0)
+  expect_equal(gov_dt$route, "intravascular")
+  expect_equal(gov_dt$route_class, "iv_continuous_infusion")
+
+  # Sparse IV bolus with per-subject dose rows keeps route_class == "iv_bolus"
+  d_conc_sp <- data.frame(
+    Trt = "A",
+    ID = c(1, 1, 2, 2, 3, 3),
+    time = c(0.5, 4, 1, 8, 2, 24),
+    conc = c(90, 40, 80, 20, 60, 5)
+  )
+  d_dose_sp <- data.frame(Trt = "A", ID = 1:3, time = 0, dose = 100)
+  o_conc_sp <- PKNCAconc(d_conc_sp, conc ~ time | Trt + ID, sparse = TRUE)
+  o_dose_sp <- PKNCAdose(
+    d_dose_sp, dose ~ time | Trt + ID,
+    route = "intravascular", duration = 0
+  )
+  gov_sp <- PKNCA:::pknca_cdisc_governing_dose(
+    ret = data.frame(
+      Trt = "A", start = 0, end = 24, PPTESTCD = "cl.iv.last", PPORRES = 1
+    ),
+    o_dose = o_dose_sp,
+    groups = "Trt",
+    has_dose_time = TRUE,
+    route_values = rep("intravascular", 3L),
+    duration_values = rep(0, 3L),
+    o_conc = o_conc_sp
+  )
+  expect_equal(gov_sp$has_dose, TRUE)
+  expect_equal(gov_sp$time, 0)
+  expect_equal(gov_sp$route, "intravascular")
+  expect_equal(gov_sp$route_class, "iv_bolus")
+
+  # Floating-point rounding noise at interval start (0.1 + 0.2 vs 0.3)
+  o_dose_rnd <- PKNCAdose(
+    data.frame(
+      Subject = c(1, 1),
+      time = c(0, 0.1 + 0.2),
+      dose = c(100, 100),
+      route = c("extravascular", "intravascular")
+    ),
+    dose ~ time | Subject,
+    route = "route"
+  )
+  gov_rnd <- PKNCA:::pknca_cdisc_governing_dose(
+    ret = data.frame(
+      Subject = 1, start = 0.3, end = 1, PPTESTCD = "cl.last", PPORRES = 1
+    ),
+    o_dose = o_dose_rnd,
+    groups = "Subject",
+    has_dose_time = TRUE,
+    route_values = c("extravascular", "intravascular"),
+    duration_values = c(0, 0)
+  )
+  expect_equal(gov_rnd$has_dose, TRUE)
+  expect_equal(gov_rnd$time, 0.1 + 0.2)
+  expect_equal(gov_rnd$route, "intravascular")
+  expect_equal(gov_rnd$route_class, "iv_bolus")
+})
