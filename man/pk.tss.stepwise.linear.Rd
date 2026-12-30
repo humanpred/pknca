@@ -15,14 +15,14 @@ pk.tss.stepwise.linear(
 \arguments{
 \item{\dots}{See \code{\link[=pk.tss.data.prep]{pk.tss.data.prep()}}}
 
-\item{min.points}{The minimum number of dose-time groups (distinct dose
-times when all subjects share the same times or without \code{subject})
-required for the fit (a finite whole number of at least 3)}
+\item{min.points}{The minimum number of doses (distinct dose times when all
+subjects share the same times or without \code{subject}) required for the fit
+(a finite whole number of at least 3)}
 
 \item{level}{The confidence level required for assessment of steady-state}
 
 \item{verbose}{Emit messages naming the median time since first dose of each
-candidate start group tried (\code{pknca_message_tss_trying_time}) and, when
+candidate start dose tried (\code{pknca_message_tss_trying_time}) and, when
 the model fits, the slope estimate and confidence interval
 (\code{pknca_message_tss_interval}).}
 
@@ -30,10 +30,10 @@ the model fits, the slope estimate and confidence interval
 }
 \value{
 A data frame with one row and the column \code{tss.stepwise.linear}:
-the median time since first dose of the earliest dose group from which the
+the median time since first dose of the earliest dose from which the
 slope is not significant, or \code{NA} when there is none (steady state is not
 observed, the models could not be fit, or there are fewer than
-\code{min.points} dose groups).  The slope is common to all treatments, so the
+\code{min.points} doses).  The slope is common to all treatments, so the
 estimate is too.  The attribute \code{"estimates"} says which of these it is
 (see \code{\link[=pk.tss]{pk.tss()}}), with \code{estimate} and any times in \code{message} on the
 time-since-first-dose scale.  There is no confidence interval for the
@@ -47,25 +47,13 @@ non-significant.  Note that this is less preferred than the
 the performance of the test changes (see reference).
 }
 \details{
-Trough concentrations are selected at dosing times and each subject's times
-are shifted to time since that subject's first dose (the earliest of that
-subject's \code{time.dosing} when \code{subject.dosing} is given, or the earliest
-\code{time.dosing} for all subjects otherwise) before pooling.  When multiple
-subjects are present and at least one subject has two or more distinct dose
-times, nearby dose times across subjects are grouped into candidate start
-doses: a new group begins wherever consecutive pooled times are separated by
-more than half of the typical dosing interval (the median within-subject
-difference between consecutive distinct dose times), and any group holding
-two distinct times of the same subject is split at its largest gap
-separating such a pair.  Without \code{subject}, or when no subject has two
-distinct times, every distinct time is its own group.
+Trough concentrations are selected at dosing times and shifted to time since
+each subject's first dose before pooling.  When subjects' dose times differ
+slightly, doses closer together than half the usual dosing interval are
+treated as the same dose (never two from one subject).  Each step drops one
+such dose from all subjects, \code{min.points} counts doses, the model uses
+actual times, and the reported time is the median across subjects.
 
-Each step drops all troughs in the earliest remaining dose group, while the
-linear model is fit to the actual times since first dose.  A minimum of
-\code{min.points} dose groups is required to fit the model.  The reported start
-time (the returned estimate, verbose messages, and failed-fit messages) is
-the median time of the group across its subjects (one time per subject),
-which equals the exact dose time whenever all subjects share the same times.
 The model is fit with a different magnitude by treatment (as a factor, if
 given) and a random intercept and slope by subject (if given).  The slope
 test uses a t interval on the residual degrees of freedom (\code{lm()} and
