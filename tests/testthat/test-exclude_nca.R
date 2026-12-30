@@ -2647,3 +2647,67 @@ test_that("exclude_nca_tmax_coverage excludes a subject without samples near Tma
     )
   )
 })
+
+test_that("exclude_nca_tmax_coverage matches mixed integer and double subject IDs", {
+  pairs <- list(
+    list(
+      conc = c(100000L, 200000L, 300000L, 400000L),
+      dose = c(100000, 200000, 300000, 400000)
+    ),
+    list(
+      conc = c(100000, 200000, 300000, 400000),
+      dose = c(100000L, 200000L, 300000L, 400000L)
+    )
+  )
+  iv <- data.frame(start = 0, end = 2, tmax = TRUE, cmax = TRUE)
+  for (pair in pairs) {
+    o_dose <- PKNCAdose(
+      data.frame(
+        subject = pair$dose,
+        time = 0,
+        dose = 100,
+        route = "extravascular"
+      ),
+      dose ~ time | subject,
+      route = "route"
+    )
+
+    # Valid post-dose peak at t = 1: every subject is kept
+    o_conc_ok <- PKNCAconc(
+      data.frame(
+        subject = rep(pair$conc, each = 3L),
+        time = rep(c(0, 1, 2), 4L),
+        conc = rep(c(0, 10, 5), 4L)
+      ),
+      conc ~ time | subject
+    )
+    res_ok <- suppressMessages(pk.nca(PKNCAdata(o_conc_ok, o_dose, intervals = iv)))
+    df_ok <- as.data.frame(exclude(res_ok, FUN = exclude_nca_tmax_coverage()))
+    expect_identical(sum(!is.na(df_ok$exclude)), 0L)
+
+    # Extravascular peak at t = 0: t = 0 is predose, so every subject is excluded
+    o_conc_t0 <- PKNCAconc(
+      data.frame(
+        subject = rep(pair$conc, each = 3L),
+        time = rep(c(0, 1, 2), 4L),
+        conc = rep(c(10, 5, 2), 4L)
+      ),
+      conc ~ time | subject
+    )
+    res_t0 <- suppressMessages(pk.nca(PKNCAdata(o_conc_t0, o_dose, intervals = iv)))
+    df_t0 <- as.data.frame(
+      exclude(res_t0, FUN = exclude_nca_tmax_coverage(range_tolerance = 0))
+    )
+    expect_identical(
+      df_t0$exclude,
+      rep(
+        paste0(
+          "no sample in the outer Tmax range of the group ",
+          "(actual time 0 to 0 after the interval start, nearest sample at 1; ",
+          "sample at time 0 is taken as predose)"
+        ),
+        8L
+      )
+    )
+  }
+})
