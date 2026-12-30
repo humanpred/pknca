@@ -851,12 +851,12 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc,
         # reference, and it is not the row itself, one pointer names it, as for
         # a row with one group; with no reference for any group, the row fails
         # as a whole.
-        signatures <- secondary_override_signatures(found$overrides)
+        override_keys <- secondary_override_keys(found$overrides)
         if (!any(is.na(found$reasons))) {
           by_group <- found
           found <- paste(unique(found$reasons), collapse = "; ")
         } else if (all(is.na(found$reasons)) &&
-                   length(unique(signatures)) == 1L && !any(found$same_row)) {
+                   length(unique(override_keys)) == 1L && !any(found$same_row)) {
           found <- found$overrides[[1L]]
         } else {
           lg <- expand_secondary_groups(
@@ -1157,8 +1157,9 @@ find_secondary_reference_groups <- function(intervals, row, param, info, conc,
       nearest_overrides <- character(length(nearest))
       for (m in seq_along(nearest)) {
         diff_cols_m <- compare_cols[diff_mat[nearest_pos[m], ]]
-        nearest_overrides[m] <-
-          name_value_text(groups[nearest[m], diff_cols_m, drop = FALSE])
+        nearest_overrides[m] <- secondary_override_key_one(
+          interval_override_values(groups, nearest[m], diff_cols_m)
+        )
       }
       if (length(unique(nearest_overrides)) > 1L) {
         tied_cols <-
@@ -1247,8 +1248,9 @@ find_secondary_reference <- function(intervals, row, param, info, conc,
   }
   reasons <- reasons[!is.na(reasons)]
   if (length(reasons) > 0L) return(paste(unique(reasons), collapse = "; "))
-  signatures <- secondary_override_signatures(found$overrides)
-  if (length(unique(signatures)) > 1L) {
+  override_keys <- secondary_override_keys(found$overrides)
+  if (length(unique(override_keys)) > 1L) {
+    signatures <- secondary_override_signatures(found$overrides)
     return(sprintf(
       paste0(
         "The interval's groups need different reference profiles (%s); ",
@@ -1260,19 +1262,28 @@ find_secondary_reference <- function(intervals, row, param, info, conc,
   found$overrides[[1L]]
 }
 
-secondary_override_one_signature <- function(x) {
-  if (is.null(x)) {
-    NA_character_
-  } else {
-    paste(names(x), vapply(X = x, FUN = as.character, FUN.VALUE = ""),
-          sep = "=", collapse = ", ")
-  }
+# Human-readable text of each reference's group-column overrides (NA where
+# there is none), used in diagnostic messages
+secondary_override_signatures <- function(overrides) {
+  vapply(
+    X = overrides,
+    FUN = function(x) if (is.null(x)) NA_character_ else name_value_text(as.data.frame(x)),
+    FUN.VALUE = ""
+  )
 }
 
-# The text of each reference's group-column overrides (NA where there is none),
-# which tells the distinct references apart
-secondary_override_signatures <- function(overrides) {
-  vapply(X = overrides, FUN = secondary_override_one_signature, FUN.VALUE = "")
+# Collision-free key of one reference override list (NA when NULL)
+secondary_override_key_one <- function(x) {
+  if (is.null(x)) {
+    return(NA_character_)
+  }
+  vals <- vapply(X = x, FUN = pknca_grpid_key_text, FUN.VALUE = "")
+  paste(pknca_grpid_key_text(names(x)), vals, sep = "\r", collapse = "\r")
+}
+
+# Collision-free keys of a list of reference override lists
+secondary_override_keys <- function(overrides) {
+  vapply(X = overrides, FUN = secondary_override_key_one, FUN.VALUE = "")
 }
 
 # Link the request for `param` on `row` group by group:  each distinct
@@ -1290,7 +1301,7 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc,
   link_ref_ids <- character(0)
   entries <- list()
   added_params <- character(0)
-  signatures <- secondary_override_signatures(found$overrides)
+  override_keys <- secondary_override_keys(found$overrides)
   group_keys <- pknca_interval_group_key(found$groups, names(found$groups))
   # The requesting row as a reference, once it is linked:  groups whose
   # references within the row differ in their overrides share its identifier
@@ -1303,10 +1314,10 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc,
     )
     if (is.na(entry$reason)) {
       override <- found$overrides[[k]]
-      sig <- signatures[k]
-      if (is.null(ids[[sig]]) && found$same_row[k] && !is.null(same_row_id)) {
-        ids[[sig]] <- same_row_id
-      } else if (is.null(ids[[sig]])) {
+      ov_key <- override_keys[k]
+      if (is.null(ids[[ov_key]]) && found$same_row[k] && !is.null(same_row_id)) {
+        ids[[ov_key]] <- same_row_id
+      } else if (is.null(ids[[ov_key]])) {
         if (found$same_row[k]) {
           existing_id <- intervals[["interval_id"]]
           cur_id <- if (is.null(existing_id)) NA else existing_id[row]
@@ -1344,7 +1355,7 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc,
             added_params <- union(added_params, source_params)
           }
         }
-        ids[[sig]] <- linked$id
+        ids[[ov_key]] <- linked$id
         link_params <- c(link_params, param)
         link_ref_ids <- c(link_ref_ids, as.character(linked$id))
         rlang::inform(
@@ -1352,7 +1363,7 @@ expand_secondary_groups <- function(intervals, row, param, info, found, conc,
           class = "pknca_message_secondary_ref_created"
         )
       }
-      entry$ref_id <- ids[[sig]]
+      entry$ref_id <- ids[[ov_key]]
       entry$override <- override
     }
     entries[[k]] <- entry
