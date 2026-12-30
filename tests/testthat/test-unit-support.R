@@ -5285,10 +5285,17 @@ test_that("pknca_unit_conversion() errors when units has no key columns", {
     regexp = msg_re
   )
 
-  # Table whose only non-unit column is an unmatched `_ref` twin column
-  u_only_ref <- data.frame(PPORRESU_ref = NA_character_, PPORRESU = "ng/mL")
+  # Table whose only non-unit column is an unmatched `_ref` column (with or
+  # without a twin column in `units`)
+  u_only_ref <- data.frame(subject_ref = NA_character_, PPORRESU = "ng/mL")
   expect_error(
     pknca_unit_conversion(results, units = u_only_ref),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+  u_only_ref_twin <- data.frame(PPORRESU_ref = NA_character_, PPORRESU = "ng/mL")
+  expect_error(
+    pknca_unit_conversion(results, units = u_only_ref_twin),
     class = "pknca_error_units_missing_cols",
     regexp = msg_re
   )
@@ -5616,4 +5623,172 @@ test_that("unit conversion with _ref group column handles primary-only and unmat
     suppressMessages(pk.nca(o_data_mr_miss)),
     class = "pknca_error_units_secondary_missing"
   )
+})
+
+test_that("units table naming only a reference column drops reference rows when results lack it", {
+  u_ref_only <- data.frame(
+    PPTESTCD = c("cmax", "clr.last"),
+    PCSPEC_ref = c(NA_character_, "plasma"),
+    PPORRESU = c("ng/mL", "L/hr"),
+    stringsAsFactors = FALSE
+  )
+  u_plain <- data.frame(
+    PPTESTCD = "cmax",
+    PPORRESU = "ng/mL",
+    stringsAsFactors = FALSE
+  )
+
+  # Direct pknca_unit_conversion() on a data.frame without PCSPEC_ref
+  res_df <- data.frame(
+    PPORRES = 10,
+    PPTESTCD = "cmax",
+    stringsAsFactors = FALSE
+  )
+  out_df <- pknca_unit_conversion(res_df, units = u_ref_only)
+  expect_identical(
+    out_df,
+    data.frame(
+      PPORRES = 10,
+      PPTESTCD = "cmax",
+      PPORRESU = "ng/mL",
+      stringsAsFactors = FALSE
+    )
+  )
+  expect_identical(out_df, pknca_unit_conversion(res_df, units = u_plain))
+
+  # With unit conversions
+  u_ref_only_conv <- data.frame(
+    PPTESTCD = c("cmax", "clr.last"),
+    PCSPEC_ref = c(NA_character_, "plasma"),
+    PPORRESU = c("ng/mL", "L/hr"),
+    PPSTRESU = c("ug/mL", "mL/hr"),
+    conversion_factor = c(0.001, 1000),
+    stringsAsFactors = FALSE
+  )
+  expect_equal(
+    pknca_unit_conversion(res_df, units = u_ref_only_conv),
+    data.frame(
+      PPORRES = 10,
+      PPTESTCD = "cmax",
+      PPORRESU = "ng/mL",
+      PPSTRESU = "ug/mL",
+      PPSTRES = 0.01,
+      stringsAsFactors = FALSE
+    )
+  )
+
+  # Degenerate inputs: empty results, NA result, and unmatched reference row
+  empty_df <- data.frame(
+    PPORRES = numeric(0),
+    PPTESTCD = character(0),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(
+    pknca_unit_conversion(empty_df, units = u_ref_only),
+    data.frame(
+      PPORRES = numeric(0),
+      PPTESTCD = character(0),
+      PPORRESU = character(0),
+      stringsAsFactors = FALSE
+    )
+  )
+  na_df <- data.frame(
+    PPORRES = NA_real_,
+    PPTESTCD = "cmax",
+    stringsAsFactors = FALSE
+  )
+  expect_identical(
+    pknca_unit_conversion(na_df, units = u_ref_only),
+    data.frame(
+      PPORRES = NA_real_,
+      PPTESTCD = "cmax",
+      PPORRESU = "ng/mL",
+      stringsAsFactors = FALSE
+    )
+  )
+  clr_only_df <- data.frame(
+    PPORRES = 2,
+    PPTESTCD = "clr.last",
+    stringsAsFactors = FALSE
+  )
+  expect_error(
+    pknca_unit_conversion(clr_only_df, units = u_ref_only),
+    class = "pknca_error_units_partial_missing"
+  )
+
+  # When results carry PCSPEC_ref, the reference column and rows are retained
+  res_with_ref <- data.frame(
+    PCSPEC_ref = c(NA_character_, "plasma"),
+    PPORRES = c(10, 2),
+    PPTESTCD = c("cmax", "clr.last"),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(
+    pknca_unit_conversion(res_with_ref, units = u_ref_only),
+    data.frame(
+      PCSPEC_ref = c(NA_character_, "plasma"),
+      PPORRES = c(10, 2),
+      PPTESTCD = c("cmax", "clr.last"),
+      PPORRESU = c("ng/mL", "L/hr"),
+      stringsAsFactors = FALSE
+    )
+  )
+
+  # Through pk.nca() with PKNCAdata(units = )
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2),
+    conc = c(0, 10, 5)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  d_int <- data.frame(start = 0, end = 2, cmax = TRUE)
+  res_ref_only <- pk.nca(
+    PKNCAdata(o_conc, intervals = d_int, units = u_ref_only)
+  )
+  res_plain <- pk.nca(
+    PKNCAdata(o_conc, intervals = d_int, units = u_plain)
+  )
+  df_ref_only <- as.data.frame(res_ref_only)
+  expect_identical(df_ref_only, as.data.frame(res_plain))
+  expect_false("PCSPEC_ref" %in% names(df_ref_only))
+  expect_identical(df_ref_only$PPTESTCD, "cmax")
+  expect_equal(df_ref_only$PPORRES, 10)
+  expect_identical(df_ref_only$PPORRESU, "ng/mL")
+
+  # Re-applying pknca_unit_conversion() on a PKNCAresults object
+  res_no_units <- pk.nca(PKNCAdata(o_conc, intervals = d_int))
+  res_reapplied <- pknca_unit_conversion(res_no_units, units = u_ref_only)
+  expect_identical(as.data.frame(res_reapplied), as.data.frame(res_plain))
+
+  # A real grouping column ending in `_ref` stays untouched while an unmatched
+  # reference column in the same units table is dropped
+  d_conc_arm <- data.frame(
+    arm_ref = c(rep("A", 3), rep("B", 3)),
+    subject = c(rep(1L, 3), rep(2L, 3)),
+    time = rep(0:2, 2),
+    conc = rep(c(0, 10, 5), 2),
+    stringsAsFactors = FALSE
+  )
+  expect_warning(
+    o_conc_arm <- PKNCAconc(d_conc_arm, conc ~ time | arm_ref + subject),
+    class = "pknca_warning_group_col_ref_suffix"
+  )
+  u_arm_and_ref <- data.frame(
+    arm_ref = c("A", "A", "B", "B"),
+    PCSPEC_ref = c(NA_character_, "plasma", NA_character_, "plasma"),
+    PPTESTCD = c("cmax", "clr.last", "cmax", "clr.last"),
+    PPORRESU = c("ng/mL", "L/hr", "ug/L", "mL/hr"),
+    stringsAsFactors = FALSE
+  )
+  expect_no_warning(
+    res_arm <- pk.nca(
+      PKNCAdata(o_conc_arm, intervals = d_int, units = u_arm_and_ref)
+    )
+  )
+  df_arm <- as.data.frame(res_arm)
+  expect_false("PCSPEC_ref" %in% names(df_arm))
+  expect_identical(df_arm$arm_ref, c("A", "B"))
+  expect_identical(df_arm$PPTESTCD, c("cmax", "cmax"))
+  expect_equal(df_arm$PPORRES, c(10, 10))
+  expect_identical(df_arm$PPORRESU, c("ng/mL", "ug/L"))
 })
