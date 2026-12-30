@@ -1602,7 +1602,7 @@ test_that("the estimates attribute is on every return path and agrees with the r
     data.frame(
       type = "stepwise.linear", output = NA_character_, treatment = NA_character_, subject = NA_character_,
       estimate = 7, lower = NA_real_, upper = NA_real_, level = 0.95, status = "estimated", fit_warning = NA_character_,
-      message = "No confidence interval: the estimate is the first dose time of a sequence of tests, which has no derived sampling distribution"
+      message = "No confidence interval: the estimate is the earliest dose time of a sequence of tests, which has no derived sampling distribution"
     )
   )
 })
@@ -1886,7 +1886,7 @@ test_that("popind and stepwise linear estimates have no interval, and level goes
   )
   expect_equal(
     est$message[11],
-    "No confidence interval: the estimate is the first dose time of a sequence of tests, which has no derived sampling distribution"
+    "No confidence interval: the estimate is the earliest dose time of a sequence of tests, which has no derived sampling distribution"
   )
   # The level is the level of the stepwise linear test, too
   expect_equal(
@@ -3418,5 +3418,318 @@ test_that("pk.tss.data.prep() aligns times to first dose and handles edge and de
       )
     ),
     data.frame(conc = numeric(0), time = numeric(0))
+  )
+})
+
+test_that("pk.tss.data.prep() collapses first-dose subtraction rounding noise on both paths", {
+  # Six subjects with non-integer first doses and 11 doses every 24 h:
+  # subtracting each subject's first dose gives 11 distinct dose times (not 13)
+  first_doses <- c(0.1, 8.2, 0.7, 1.3, 9.6, 7.9)
+  offsets <- seq(0, 240, by = 24)
+  subs <- as.character(seq_along(first_doses))
+  withr::local_seed(11)
+  rows_aligned <- vector("list", length(first_doses))
+  rows_shifted <- vector("list", length(first_doses))
+  for (idx in seq_along(first_doses)) {
+    conc_i <-
+      10 * exp(stats::rnorm(1, sd = 0.1)) *
+      (1 - exp(log(0.1) * offsets / 72)) *
+      exp(stats::rnorm(length(offsets), sd = 0.05))
+    rows_aligned[[idx]] <-
+      data.frame(subject = subs[idx], time = offsets, conc = conc_i)
+    rows_shifted[[idx]] <-
+      data.frame(
+        subject = subs[idx],
+        time = first_doses[idx] + offsets,
+        conc = conc_i
+      )
+  }
+  d_aligned <- do.call(rbind, rows_aligned)
+  d_shifted <- do.call(rbind, rows_shifted)
+
+  prep_shifted <-
+    pk.tss.data.prep(
+      conc = d_shifted$conc,
+      time = d_shifted$time,
+      subject = d_shifted$subject,
+      subject.dosing = d_shifted$subject,
+      time.dosing = d_shifted$time
+    )
+  expect_identical(sort(unique(prep_shifted$time)), offsets)
+  expect_identical(length(unique(prep_shifted$time)), 11L)
+
+  fit_aligned <-
+    tss_test_with_messages(
+      pk.tss.stepwise.linear(
+        conc = d_aligned$conc,
+        time = d_aligned$time,
+        subject = d_aligned$subject,
+        subject.dosing = d_aligned$subject,
+        time.dosing = d_aligned$time,
+        verbose = TRUE
+      )
+    )
+  fit_shifted <-
+    tss_test_with_messages(
+      pk.tss.stepwise.linear(
+        conc = d_shifted$conc,
+        time = d_shifted$time,
+        subject = d_shifted$subject,
+        subject.dosing = d_shifted$subject,
+        time.dosing = d_shifted$time,
+        verbose = TRUE
+      )
+    )
+  expect_identical(fit_shifted$value, fit_aligned$value)
+  expect_identical(
+    attr(fit_shifted$value, "estimates"),
+    attr(fit_aligned$value, "estimates")
+  )
+  expect_identical(
+    tss_test_messages_of_class(fit_shifted, "pknca_message_tss_trying_time"),
+    tss_test_messages_of_class(fit_aligned, "pknca_message_tss_trying_time")
+  )
+
+  # Without subject.dosing: floating-point-equivalent times after subtracting
+  # min(time.dosing) collapse to one value
+  td_noisy <- c(0.1, 0.3, 0.1 + 0.2, 0.6)
+  prep_nodose <-
+    pk.tss.data.prep(
+      conc = c(0, 5, 5.2, 8),
+      time = td_noisy,
+      time.dosing = td_noisy
+    )
+  expect_identical(length(unique(prep_nodose$time)), 3L)
+  expect_warning(
+    res_nodose <-
+      pk.tss.stepwise.linear(
+        conc = c(0, 5, 5.2, 8),
+        time = td_noisy,
+        time.dosing = td_noisy,
+        min.points = 4
+      ),
+    class = "pknca_warning_tss_insufficient_data"
+  )
+  expect_equal(
+    res_nodose,
+    data.frame(tss.stepwise.linear = NA_real_),
+    ignore_attr = "estimates"
+  )
+  expect_identical(
+    tss_test_check_estimates(res_nodose)$status,
+    "insufficient_data"
+  )
+  # Also without subject.dosing when subject is given
+  prep_nodose_subj <-
+    pk.tss.data.prep(
+      conc = c(0, 5, 8, 0, 5.2, 8.1),
+      time = c(0.1, 0.3, 0.6, 0.1, 0.1 + 0.2, 0.6),
+      subject = rep(c("1", "2"), each = 3),
+      time.dosing = td_noisy
+    )
+  expect_identical(length(unique(prep_nodose_subj$time)), 3L)
+
+  # Genuine differences (0.02 h) stay distinct on both paths
+  prep_real_sd <-
+    pk.tss.data.prep(
+      conc = c(0, 5, 8, 0, 5.1, 8.1),
+      time = c(0.1, 24.1, 48.1, 8.2, 32.22, 56.2),
+      subject = rep(c("1", "2"), each = 3),
+      subject.dosing = rep(c("1", "2"), each = 3),
+      time.dosing = c(0.1, 24.1, 48.1, 8.2, 32.22, 56.2)
+    )
+  expect_equal(sort(unique(prep_real_sd$time)), c(0, 24, 24.02, 48))
+  prep_real_td <-
+    pk.tss.data.prep(
+      conc = c(0, 5, 5.1, 8),
+      time = c(0.1, 24.1, 24.12, 48.1),
+      time.dosing = c(0.1, 24.1, 24.12, 48.1)
+    )
+  expect_equal(sort(unique(prep_real_td$time)), c(0, 24, 24.02, 48))
+})
+
+test_that("pk.tss.stepwise.linear() reports insufficient_data when rounding noise would have inflated dose-time count", {
+  # First doses 0.1 and 8.2 with doses at +0, +24, +48 give 3 dose times, so
+  # min.points = 4 must report insufficient_data rather than counting 24 and
+  # 24.000000000000004 as separate dose times
+  d <-
+    data.frame(
+      subject = rep(c("1", "2"), each = 3),
+      time = c(0.1 + c(0, 24, 48), 8.2 + c(0, 24, 48)),
+      conc = c(0, 5, 8, 0, 5.5, 8.2)
+    )
+  prep <-
+    pk.tss.data.prep(
+      conc = d$conc,
+      time = d$time,
+      subject = d$subject,
+      subject.dosing = d$subject,
+      time.dosing = d$time
+    )
+  expect_identical(sort(unique(prep$time)), c(0, 24, 48))
+
+  expect_warning(
+    res <-
+      pk.tss.stepwise.linear(
+        conc = d$conc,
+        time = d$time,
+        subject = d$subject,
+        subject.dosing = d$subject,
+        time.dosing = d$time,
+        min.points = 4
+      ),
+    class = "pknca_warning_tss_insufficient_data"
+  )
+  expect_equal(
+    res,
+    data.frame(tss.stepwise.linear = NA_real_),
+    ignore_attr = "estimates"
+  )
+  est <- tss_test_check_estimates(res)
+  expect_identical(est$status, "insufficient_data")
+  expect_identical(
+    est$message,
+    "After removing non-dosing time points, insufficient data remains for tss calculation (fewer than 4 dose times)"
+  )
+})
+
+test_that("pk.tss() with subject.dosing and two treatments is identical for sorted, shuffled, shifted, and staggered rows", {
+  d <- tss_test_two_tss()
+  subs <- unique(d$subject)
+  dose_times <- as.numeric(0:30)
+  sd <- rep(subs, each = length(dose_times))
+  td <- rep(dose_times, length(subs))
+  d$time <- as.numeric(d$time)
+
+  fit_sorted <-
+    suppressWarnings(
+      pk.tss(
+        conc = d$conc,
+        time = d$time,
+        subject = d$subject,
+        treatment = d$treatment,
+        subject.dosing = sd,
+        time.dosing = td
+      )
+    )
+  est_sorted <- tss_test_check_estimates(fit_sorted)
+
+  # Randomly shuffled input rows give identical results
+  withr::local_seed(42)
+  shuf <- sample(nrow(d))
+  fit_shuf <-
+    suppressWarnings(
+      pk.tss(
+        conc = d$conc[shuf],
+        time = d$time[shuf],
+        subject = d$subject[shuf],
+        treatment = d$treatment[shuf],
+        subject.dosing = sd,
+        time.dosing = td
+      )
+    )
+  expect_identical(fit_shuf, fit_sorted)
+  expect_identical(attr(fit_shuf, "estimates"), est_sorted)
+
+  # Reversed input rows give identical results
+  rev_idx <- rev(seq_len(nrow(d)))
+  fit_rev <-
+    suppressWarnings(
+      pk.tss(
+        conc = d$conc[rev_idx],
+        time = d$time[rev_idx],
+        subject = d$subject[rev_idx],
+        treatment = d$treatment[rev_idx],
+        subject.dosing = sd,
+        time.dosing = td
+      )
+    )
+  expect_identical(fit_rev, fit_sorted)
+  expect_identical(attr(fit_rev, "estimates"), est_sorted)
+
+  # Uniform shift (+24 h) and staggered cohorts (treatment B shifted +168 h)
+  # give identical results to the aligned baseline
+  fit_shifted <-
+    suppressWarnings(
+      pk.tss(
+        conc = d$conc,
+        time = d$time + 24,
+        subject = d$subject,
+        treatment = d$treatment,
+        subject.dosing = sd,
+        time.dosing = td + 24
+      )
+    )
+  expect_identical(fit_shifted, fit_sorted)
+  expect_identical(attr(fit_shifted, "estimates"), est_sorted)
+
+  subs_b <- unique(d$subject[d$treatment == "B"])
+  cohort_b <- d$subject %in% subs_b
+  td_stag <- td + ifelse(sd %in% subs_b, 168, 0)
+  fit_staggered <-
+    suppressWarnings(
+      pk.tss(
+        conc = d$conc,
+        time = d$time + ifelse(cohort_b, 168, 0),
+        subject = d$subject,
+        treatment = d$treatment,
+        subject.dosing = sd,
+        time.dosing = td_stag
+      )
+    )
+  expect_identical(fit_staggered, fit_sorted)
+  expect_identical(attr(fit_staggered, "estimates"), est_sorted)
+
+  # Two-treatment Theoph with subject.dosing: sorted, shuffled, and staggered
+  # are identical and match default merge() row order
+  d_th <- tss_test_theoph()
+  subs_th <- unique(d_th$Subject)
+  dt_th <- tss_test_dose_times()
+  sd_th <- rep(subs_th, each = length(dt_th))
+  td_th <- rep(dt_th, length(subs_th))
+
+  prep_th <-
+    pk.tss.data.prep(
+      conc = d_th$conc,
+      time = d_th$time,
+      subject = d_th$Subject,
+      treatment = d_th$treatment,
+      subject.dosing = sd_th,
+      time.dosing = td_th
+    )
+  expect_identical(
+    order(as.character(prep_th$time), as.character(prep_th$subject)),
+    seq_len(nrow(prep_th))
+  )
+
+  fit_th_sorted <-
+    suppressWarnings(
+      pk.tss(
+        conc = d_th$conc,
+        time = d_th$time,
+        subject = d_th$Subject,
+        treatment = d_th$treatment,
+        subject.dosing = sd_th,
+        time.dosing = td_th,
+        output = c("population", "popind")
+      )
+    )
+  shuf_th <- sample(nrow(d_th))
+  fit_th_shuf <-
+    suppressWarnings(
+      pk.tss(
+        conc = d_th$conc[shuf_th],
+        time = d_th$time[shuf_th],
+        subject = d_th$Subject[shuf_th],
+        treatment = d_th$treatment[shuf_th],
+        subject.dosing = sd_th,
+        time.dosing = td_th,
+        output = c("population", "popind")
+      )
+    )
+  expect_identical(fit_th_shuf, fit_th_sorted)
+  expect_identical(
+    attr(fit_th_shuf, "estimates"),
+    attr(fit_th_sorted, "estimates")
   )
 })

@@ -16,8 +16,9 @@
 #'   `subject`), each treatment (with `treatment`), or all the concentrations
 #'   (with neither).  So whether a BLQ concentration is first, middle, or last
 #'   (or before or after Tmax) depends only on its own profile, not on other
-#'   subjects or on the order of the rows.  The rows are returned in the order
-#'   given.
+#'   subjects or on the order of the rows.  Without `subject.dosing`, the rows
+#'   are returned in the order given; with `subject.dosing`, they are ordered
+#'   by time since first dose and subject.
 #'
 #'   When `check` is `TRUE`, `subject` and `treatment` may not have
 #'   missing values (`pknca_error_tss_subject_na` and
@@ -104,7 +105,7 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
     # Shrink the data to just the predose data
     ret <- subset(ret, time %in% time.dosing)
     if (nrow(ret) > 0) {
-      ret$time <- ret$time - min(time.dosing)
+      ret$time <- canonical_time(ret$time - min(time.dosing))
     }
   } else {
     # A dose time only marks a trough, so repeated dose records (such as two
@@ -123,11 +124,22 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
       } else {
         numeric(0)
       }
-    # Shrink the data to just the predose data (by subject), preserving row
-    # order so results do not depend on input clock times.
-    ret <- merge(ret, dosing, sort = FALSE)
-    ret$time <- ret$time - ret$.tss_first_dose
+    # Shrink the data to just the predose data (by subject).  Default merge()
+    # sorts by character (time, subject), so re-order on shifted time and
+    # subject afterward so results depend neither on input row order nor on
+    # input clock times.
+    ret <- merge(ret, dosing)
+    ret$time <- canonical_time(ret$time - ret$.tss_first_dose)
     ret$.tss_first_dose <- NULL
+    if (nrow(ret) > 0) {
+      ret <-
+        ret[
+          order(as.character(ret$time), as.character(ret$subject)),
+          ,
+          drop = FALSE
+        ]
+      rownames(ret) <- NULL
+    }
   }
   # Clean out unnecessary parts of the output data frame
   if ("subject" %in% names(ret)) {

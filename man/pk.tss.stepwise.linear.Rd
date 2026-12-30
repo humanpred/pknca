@@ -28,13 +28,13 @@ estimate and confidence interval (\code{pknca_message_tss_interval}).}
 }
 \value{
 A data frame with one row and the column \code{tss.stepwise.linear}:
-the first dose time since first dose from which the slope is not
+the earliest time since first dose from which the slope is not
 significant, or \code{NA} when there is none (steady state is not observed, the
 models could not be fit, or there are fewer than \code{min.points} dose times).
 The slope is common to all treatments, so the estimate is too.  The
 attribute \code{"estimates"} says which of these it is (see \code{\link[=pk.tss]{pk.tss()}}), with
 \code{estimate} and any times in \code{message} on the time-since-first-dose scale.
-There is no confidence interval for the estimate:  it is the first dose
+There is no confidence interval for the estimate:  it is the earliest dose
 time of a sequence of tests, which has no derived sampling distribution.
 }
 \description{

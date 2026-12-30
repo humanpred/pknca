@@ -144,9 +144,9 @@ tss_step <-
 tss_step
 ```
 
-The stepwise linear estimate has no confidence interval:  it is the first dose
-time of a sequence of tests.  When it is `NA`, its `status` says whether steady
-state was not reached, the models could not be fit, or there were too few
+The stepwise linear estimate has no confidence interval:  it is the earliest
+dose time of a sequence of tests.  When it is `NA`, its `status` says whether
+steady state was not reached, the models could not be fit, or there were too few
 troughs.
 
 ```{r tss-step-estimates}

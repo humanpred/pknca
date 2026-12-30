@@ -26,13 +26,13 @@
 #'   (`pknca_message_tss_trying_time`) and, when the model fits, the slope
 #'   estimate and confidence interval (`pknca_message_tss_interval`).
 #' @returns A data frame with one row and the column `tss.stepwise.linear`:
-#'   the first dose time since first dose from which the slope is not
+#'   the earliest time since first dose from which the slope is not
 #'   significant, or `NA` when there is none (steady state is not observed, the
 #'   models could not be fit, or there are fewer than `min.points` dose times).
 #'   The slope is common to all treatments, so the estimate is too.  The
 #'   attribute `"estimates"` says which of these it is (see [pk.tss()]), with
 #'   `estimate` and any times in `message` on the time-since-first-dose scale.
-#'   There is no confidence interval for the estimate:  it is the first dose
+#'   There is no confidence interval for the estimate:  it is the earliest dose
 #'   time of a sequence of tests, which has no derived sampling distribution.
 #' @family Time to steady-state calculations
 #' @references Maganti L, Panebianco DL, Maes AL.  Evaluation of Methods for
@@ -173,7 +173,10 @@ pk.tss.stepwise.linear_run <- function(...,
   if (!is.na(ret)) {
     status <- "estimated"
     message <-
-      "No confidence interval: the estimate is the first dose time of a sequence of tests, which has no derived sampling distribution"
+      paste(
+        "No confidence interval: the estimate is the earliest dose time of a",
+        "sequence of tests, which has no derived sampling distribution"
+      )
   } else if (length(fit_failures) > 0) {
     status <- "fit_failed"
     message <-

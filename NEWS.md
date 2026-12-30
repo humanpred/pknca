@@ -917,7 +917,7 @@ analysis that relied on the generated intervals:
   gnls fits of `individual` and of `single` with one subject.  There is none
   for `popind` (predictions of random effects), for `single` with several
   subjects (the troughs of a subject are correlated), or for stepwise linear
-  (the first dose time of a sequence of tests); the `message` says so.
+  (the earliest dose time of a sequence of tests); the `message` says so.
   `pk.tss.monoexponential()` gains `level = 0.95` (@billdenney).
 
 ### Bug fixes
