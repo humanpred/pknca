@@ -2459,8 +2459,9 @@ analysis that relied on the generated intervals:
 * `get.best.model()` now finds and returns the single model with the lowest AIC
   across nested lists of any depth (previously it indexed only the top-level
   list using the flattened `AIC.list()` mask, returning the wrong model, a
-  sublist, or `NULL` when the best model was inside a sublist), forwards `...`
-  (such as `k`) to `stats::AIC()` at every depth, and signals classed errors
+  sublist, or `NULL` when the best model was inside a sublist), treats `NULL`
+  and `"try-error"` elements as failed fits like `NA`, forwards `...` (such as
+  `k`) to `stats::AIC()` at every depth, and signals classed errors
   (`pknca_error_best_model_not_list` for non-list inputs and
   `pknca_error_best_model_no_aic` when the list is empty or no model has a
   non-missing AIC, instead of base subscript or data-frame errors).

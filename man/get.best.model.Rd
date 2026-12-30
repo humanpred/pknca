@@ -19,5 +19,6 @@ has an AIC (\code{pknca_error_best_model_no_aic}).
 }
 \description{
 Models may be nested in lists to any depth; the single model with the lowest
-AIC across all nesting levels is returned.
+AIC across all nesting levels is returned. \code{NA}, \code{NULL}, and \code{"try-error"}
+elements are treated as failed fits.
 }
