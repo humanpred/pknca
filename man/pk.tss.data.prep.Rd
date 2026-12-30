@@ -100,5 +100,7 @@ starts at 0, they form a pre-first-dose profile (ending at the first dose
 time) for BLQ cleaning and non-dose times are then dropped when selecting
 troughs at dosing times.  Subjects with
 samples and no dose in \code{subject.dosing} have no matched troughs and are
-dropped.
+dropped.  Subtracting the first dose aborts with
+\code{pknca_error_tss_time_overflow} if the resulting time overflows to a
+non-finite value.
 }

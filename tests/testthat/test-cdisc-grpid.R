@@ -596,3 +596,54 @@ test_that("pknca_grpid_key_text() keeps NaN distinct from NA", {
     c(1L, 1L)
   )
 })
+
+test_that("pknca_interval_group_key() and window keys do not collide on separator or escape bytes", {
+  # Values containing "\r" across column boundaries stay distinct
+  d_cr <- data.frame(
+    study = c("A\rB", "A", "A\001\rB", "A\001"),
+    arm = c("C", "B\rC", "C", "\rB\rC"),
+    stringsAsFactors = FALSE
+  )
+  keys_cr <- pknca_interval_group_key(d_cr, c("study", "arm"))
+  expect_identical(length(unique(keys_cr)), nrow(d_cr))
+
+  # Literal NA sentinel and escape byte stay distinct from NA and each other
+  vals <- c(NA_character_, "NA", "\001NA\001", "\001", "\001\001", "\r", "\001\r", "")
+  k_vals <- pknca_grpid_key_text(vals)
+  expect_identical(length(unique(k_vals)), length(vals))
+
+  # Factor and character columns containing "\r" match identically
+  d_fac <- data.frame(
+    study = factor(c("A\rB", "A"), levels = c("A", "A\rB")),
+    arm = factor(c("C", "B\rC"))
+  )
+  expect_identical(
+    pknca_interval_group_key(d_fac, c("study", "arm")),
+    keys_cr[1:2]
+  )
+
+  # Interval numbering keeps groups separated by "\r" apart
+  d_num <- data.frame(
+    study = c("A\rB", "A"),
+    arm = c("C", "B\rC"),
+    start = c(0, 2),
+    end = c(2, 4),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(pknca_interval_number(d_num, c("study", "arm")), c(1L, 1L))
+
+  # Window keys keep NA and NaN bounds and "\r" groups distinct, and handle 0 rows
+  d_win <- data.frame(
+    study = c("A\rB", "A", "A", "A"),
+    arm = c("C", "B\rC", "B\rC", "B\rC"),
+    start = c(0, 0, NA_real_, NaN),
+    end = c(2, 2, Inf, Inf),
+    stringsAsFactors = FALSE
+  )
+  w_keys <- pknca_interval_window_key(d_win, c("study", "arm"))
+  expect_identical(length(unique(w_keys)), 4L)
+  expect_identical(
+    pknca_interval_window_key(d_win[0L, , drop = FALSE], c("study", "arm")),
+    character(0)
+  )
+})

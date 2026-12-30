@@ -127,17 +127,10 @@ the last measurement.  The time to steady-state is the start of the first
 bias in that more individuals will move the time to steady-state to a late time
 point.
 
-When multiple subjects are present and their dose times since first dose differ
-slightly (for example, doses taken minutes or hours apart), nearby dose times
-across subjects are grouped into candidate start doses rather than treating each
-individual timestamp as a separate step.  A new group starts where consecutive
-pooled times are separated by more than half the typical dosing interval, and
-each subject contributes at most one dose time to any group.  Dropping a
-candidate start removes every trough in that group, `min.points` counts the
-remaining groups, the linear model still fits the actual times since first dose,
-and the reported estimate is the median time of the group across its subjects.
-When every subject shares the same dose times (or without `subject`), each
-distinct time is its own group.
+When subjects' dose times differ slightly, doses closer together than half the
+usual dosing interval are treated as the same dose (never two from one subject).
+Each step drops one such dose from all subjects, `min.points` counts doses, the
+model uses actual times, and the reported time is the median across subjects.
 
 The slope test uses a t interval on the residual degrees of freedom (`lm()` and
 `confint()` without `subject`; `nlme::intervals()` with `subject`, which fits a
