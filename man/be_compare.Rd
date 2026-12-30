@@ -63,7 +63,8 @@ endpoint (a parallel design), and the data are then a single period.}
 
 \item{design}{An optional \code{\link[=be_design]{be_design()}} object.  When \code{NULL}, the design is
 classified from the subjects, periods, and treatments of the requested
-endpoints, including administrations where an endpoint's value is missing.}
+endpoints that have at least one usable value, including administrations
+of those treatments where an endpoint's value is missing or non-positive.}
 
 \item{covariates}{An optional character vector of column names added to
 every model as additive fixed effects (numeric columns as linear terms,

@@ -396,7 +396,10 @@ be_dataset.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refe
     )
   }
   data <- .be_filter_endpoints(data, endpoints)
-  has_value <- .be_positive_mask(data, value_unit_cols$value, endpoints)
+  has_value <- .be_positive_mask(
+    data, value_unit_cols$value, endpoints,
+    reference_col = reference_col, reference_value = reference_value
+  )
   data <- data[has_value, , drop = FALSE]
   rownames(data) <- NULL
   .be_check_usable_treatments(data, reference_col, reference_value)
