@@ -238,23 +238,49 @@ is_frac_unbound_pk <- function(data) {
 pk_nca_frac_unbound <- function(data, verbose) {
   sparse <- is_sparse_pk(data)
   data_calc <- expand_secondary_intervals(data)
+  existing_cols <- c(
+    names(data_calc$intervals),
+    pknca_conc_group_cols(as_PKNCAconc(data_calc))
+  )
+  dose_calc <- as_PKNCAdose(data_calc)
+  if (!identical(dose_calc, NA)) {
+    existing_cols <- c(existing_cols, dplyr::group_vars(dose_calc))
+  }
+  rowid_col <- pknca_unique_names(existing_cols, ".pknca_interval_row")[[1L]]
+  n_orig <- nrow(data$intervals)
+  data_calc$intervals[[rowid_col]] <- c(
+    seq_len(n_orig),
+    rep(NA_integer_, nrow(data_calc$intervals) - n_orig)
+  )
   splitdata <-
     full_join_PKNCAdata(
       data_calc,
       extra_conc_cols = pknca_timeu_extra_col(as_PKNCAconc(data_calc))
     )
+  data_calc$intervals[[rowid_col]] <- NULL
   assert_frac_unbound_intervals(splitdata = splitdata, sparse = sparse)
+  keep_intervals <- pk_nca_unbound_interval_rows(
+    splitdata = splitdata,
+    sparse = sparse,
+    rowid_col = rowid_col
+  )
+  splitdata$data_intervals <-
+    lapply(X = splitdata$data_intervals, FUN = drop_df_col, col = rowid_col)
   results_total <-
     pk_nca_add_frac_unbound_group(
       results = pk_nca_run_splitdata(
-        splitdata = splitdata, data = data, data_calc = data_calc, verbose = verbose
+        splitdata = splitdata,
+        data = data,
+        data_calc = data_calc,
+        verbose = verbose
       ),
       label = "total concentration"
     )
 
-  data_unbound <- pk_nca_frac_unbound_data(data = data)
+  data_unbound <-
+    pk_nca_frac_unbound_data(data = data, keep_intervals = keep_intervals)
   if (is.null(data_unbound)) {
-    # No fraction unbound values, so there is no unbound concentration
+    # No fraction unbound values in any interval, so there is no unbound result
     return(results_total)
   }
   data_unbound_calc <- expand_secondary_intervals(data_unbound)
@@ -265,9 +291,6 @@ pk_nca_frac_unbound <- function(data, verbose) {
     )
   splitdata_unbound <-
     pk_nca_keep_unbound_intervals(splitdata = splitdata_unbound, sparse = sparse)
-  if (nrow(splitdata_unbound) == 0) {
-    return(results_total)
-  }
   results_unbound <-
     pk_nca_run_splitdata(
       splitdata = splitdata_unbound,
@@ -276,7 +299,10 @@ pk_nca_frac_unbound <- function(data, verbose) {
       verbose = verbose
     )
   results_unbound_labeled <-
-    pk_nca_add_frac_unbound_group(results = results_unbound, label = "unbound concentration")
+    pk_nca_add_frac_unbound_group(
+      results = results_unbound,
+      label = "unbound concentration"
+    )
   combined <- dplyr::bind_rows(results_total, results_unbound_labeled)
   links <-
     c(
@@ -300,22 +326,50 @@ frac_unbound_conc_rows <- function(splitdata, idx, sparse) {
   if (sparse) splitdata$data_sparse_conc[[idx]] else splitdata$data_conc[[idx]]
 }
 
+#' Drop a single column from a data.frame, leaving `NULL` unchanged
+#' @keywords Internal
+#' @noRd
+drop_df_col <- function(x, col) {
+  if (!is.null(x)) {
+    x[[col]] <- NULL
+  }
+  x
+}
+
+#' Original interval row indices that have an observation with fraction unbound
+#' @keywords Internal
+#' @noRd
+pk_nca_unbound_interval_rows <- function(splitdata, sparse, rowid_col) {
+  kept <- pk_nca_keep_unbound_intervals(splitdata = splitdata, sparse = sparse)
+  if (nrow(kept) == 0L) {
+    return(integer(0))
+  }
+  row_ids <- unlist(lapply(X = kept$data_intervals, FUN = "[[", rowid_col))
+  sort(unique(as.integer(stats::na.omit(row_ids))))
+}
+
 #' Make the unbound concentration data
 #'
 #' Rows without fraction unbound are removed, and the concentration (and LLOQ)
 #' of the others are multiplied by fraction unbound.  Dense PK scales `data`
-#' and sparse PK scales the individual samples in `data_sparse`.
+#' and sparse PK scales the individual samples in `data_sparse`.  When
+#' `keep_intervals` is given, `data$intervals` is restricted to those rows so
+#' intervals without unbound observations are not expanded or checked.
+#' @param data A `PKNCAdata` object
+#' @param keep_intervals Optional integer vector of `data$intervals` rows to
+#'   keep for the unbound run
 #' @returns The PKNCAdata object with unbound concentrations, or `NULL` when
-#'   there are no fraction unbound values
+#'   there are no fraction unbound values (or no intervals to keep)
 #' @keywords Internal
 #' @noRd
-pk_nca_frac_unbound_data <- function(data) {
+pk_nca_frac_unbound_data <- function(data, keep_intervals = NULL) {
   conc <- as_PKNCAconc(data)
   dat <- pknca_conc_table(conc)
   fu_col <- conc$columns$frac_unbound
   conc_col <- conc$columns$concentration
   lloq_col <- conc$columns$lloq
-  if (all(is.na(dat[[fu_col]]))) {
+  if (all(is.na(dat[[fu_col]])) ||
+      (!is.null(keep_intervals) && length(keep_intervals) == 0L)) {
     return(NULL)
   }
   dat <- dat[!is.na(dat[[fu_col]]), , drop = FALSE]
@@ -325,6 +379,9 @@ pk_nca_frac_unbound_data <- function(data) {
     dat[[lloq_col]] <- dat[[lloq_col]] * fu
   }
   data$conc <- pknca_replace_data(conc, dat)
+  if (!is.null(keep_intervals)) {
+    data$intervals <- data$intervals[keep_intervals, , drop = FALSE]
+  }
   data
 }
 
@@ -358,28 +415,42 @@ assert_frac_unbound_intervals <- function(splitdata, sparse) {
   invisible(splitdata)
 }
 
+#' Does interval `i` have at least one observation with a non-NA frac_unbound?
+#' @keywords Internal
+#' @noRd
+interval_has_unbound_conc <- function(i, conc_rows, intervals) {
+  rows <- filter_interval(
+    conc_rows,
+    start = intervals$start[i],
+    end = intervals$end[i]
+  )
+  any(!is.na(rows$frac_unbound))
+}
+
 #' Keep only the intervals that have unbound concentrations for each group
 #'
-#' Groups without any remaining concentration rows, and intervals without any
-#' remaining concentration rows, are removed so that the unbound run does not
-#' report missing data for them.
+#' Groups without any concentration rows carrying a non-NA `frac_unbound`, and
+#' intervals without any such rows, are removed so that the unbound run does
+#' not check or report missing data for them.
 #' @returns `splitdata` restricted to the groups and intervals with unbound data
 #' @keywords Internal
 #' @noRd
 pk_nca_keep_unbound_intervals <- function(splitdata, sparse) {
   keep <- rep(FALSE, nrow(splitdata))
   for (idx in seq_len(nrow(splitdata))) {
-    conc_rows <- frac_unbound_conc_rows(splitdata = splitdata, idx = idx, sparse = sparse)
+    conc_rows <-
+      frac_unbound_conc_rows(splitdata = splitdata, idx = idx, sparse = sparse)
     intervals <- splitdata$data_intervals[[idx]]
-    if (is.null(conc_rows) || nrow(conc_rows) == 0 || is.null(intervals) || nrow(intervals) == 0) {
+    if (is.null(conc_rows) || nrow(conc_rows) == 0 ||
+        is.null(intervals) || nrow(intervals) == 0) {
       next
     }
     has_rows <- vapply(
       X = seq_len(nrow(intervals)),
-      FUN = function(i) {
-        nrow(filter_interval(conc_rows, start = intervals$start[i], end = intervals$end[i])) > 0
-      },
-      FUN.VALUE = logical(1)
+      FUN = interval_has_unbound_conc,
+      FUN.VALUE = logical(1),
+      conc_rows = conc_rows,
+      intervals = intervals
     )
     splitdata$data_intervals[[idx]] <- intervals[has_rows, , drop = FALSE]
     keep[idx] <- any(has_rows)

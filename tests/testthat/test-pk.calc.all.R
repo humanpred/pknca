@@ -3285,6 +3285,333 @@ test_that("pk_nca_add_frac_unbound_group returns empty results unchanged", {
   )
 })
 
+# Shared fixture for mixed plasma and urine frac_unbound tests
+make_mixed_plasma_urine_conc <- function(fu_plasma = 0.1, fu_urine = NA_real_) {
+  data.frame(
+    subject = 1,
+    matrix = c(rep("plasma", 4), rep("urine", 2)),
+    time = c(0, 1, 2, 4, 0, 2),
+    conc = c(0, 10, 8, 4, 5, 3),
+    volume = c(NA, NA, NA, NA, 100, 150),
+    duration = c(0, 0, 0, 0, 2, 2),
+    fu = c(rep(fu_plasma, 4), rep(fu_urine, 2))
+  )
+}
+
+exclude_total_plasma_auclast <- function(x, ...) {
+  is_target <-
+    x$frac_unbound == "total concentration" &
+    x$matrix == "plasma" &
+    x$PPTESTCD == "auclast"
+  ifelse(is_target, "bad plasma", NA_character_)
+}
+
+test_that("frac_unbound works when plasma and urine are analysed together", {
+  d_conc <- make_mixed_plasma_urine_conc()
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, time = 0, dose = 1000),
+    dose ~ time | subject
+  )
+  ivl <- data.frame(
+    matrix = c("plasma", "urine"),
+    start = c(0, 0),
+    end = c(4, 4),
+    auclast = c(TRUE, FALSE),
+    ae = c(FALSE, TRUE)
+  )
+  expected_auclast <- 5 + 2 / log(10 / 8) + 8 / log(8 / 4)
+
+  res_plain <- pk.nca(PKNCAdata(
+    PKNCAconc(
+      d_conc,
+      conc ~ time | subject / matrix,
+      volume = "volume",
+      duration = "duration"
+    ),
+    o_dose,
+    intervals = ivl
+  ))
+  res_fu <- pk.nca(PKNCAdata(
+    PKNCAconc(
+      d_conc,
+      conc ~ time | subject / matrix,
+      volume = "volume",
+      duration = "duration",
+      frac_unbound = "fu"
+    ),
+    o_dose,
+    intervals = ivl
+  ))
+  df_plain <- as.data.frame(res_plain)
+  df_fu <- as.data.frame(res_fu)
+
+  df_total <- df_fu[df_fu$frac_unbound == "total concentration", ]
+  expect_equal(
+    df_total[, setdiff(names(df_total), "frac_unbound")],
+    df_plain,
+    ignore_attr = TRUE
+  )
+  df_unbound <- df_fu[df_fu$frac_unbound == "unbound concentration", ]
+  expect_equal(nrow(df_unbound), 1L)
+  expect_equal(df_unbound$matrix, "plasma")
+  expect_equal(df_unbound$PPTESTCD, "auclast")
+  expect_equal(df_unbound$PPORRES, expected_auclast * 0.1, tolerance = 1e-12)
+})
+
+test_that("frac_unbound with mixed plasma/urine supports fe, volpk, and linked clr.last", {
+  d_conc <- make_mixed_plasma_urine_conc()
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, time = 0, dose = 1000),
+    dose ~ time | subject
+  )
+  ivl_linked <- data.frame(
+    matrix = c("plasma", "urine"),
+    start = c(0, 0),
+    end = c(4, 4),
+    auclast = c(TRUE, FALSE),
+    ae = c(FALSE, TRUE),
+    fe = c(FALSE, TRUE),
+    volpk = c(FALSE, TRUE),
+    clr.last = c(FALSE, TRUE),
+    interval_id = c("p04", NA_character_),
+    clr.last_ref = c(NA_character_, "p04")
+  )
+  expected_auclast <- 5 + 2 / log(10 / 8) + 8 / log(8 / 4)
+
+  res_plain <- pk.nca(PKNCAdata(
+    PKNCAconc(
+      d_conc,
+      conc ~ time | subject / matrix,
+      volume = "volume",
+      duration = "duration"
+    ),
+    o_dose,
+    intervals = ivl_linked
+  ))
+  res_fu <- pk.nca(PKNCAdata(
+    PKNCAconc(
+      d_conc,
+      conc ~ time | subject / matrix,
+      volume = "volume",
+      duration = "duration",
+      frac_unbound = "fu"
+    ),
+    o_dose,
+    intervals = ivl_linked
+  ))
+  df_plain <- as.data.frame(res_plain)
+  df_fu <- as.data.frame(res_fu)
+
+  df_total <- df_fu[df_fu$frac_unbound == "total concentration", ]
+  expect_equal(
+    df_total[, setdiff(names(df_total), "frac_unbound")],
+    df_plain,
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    df_total$PPORRES[df_total$PPTESTCD == "ae"],
+    950
+  )
+  expect_equal(
+    df_total$PPORRES[df_total$PPTESTCD == "fe"],
+    0.95
+  )
+  expect_equal(
+    df_total$PPORRES[df_total$PPTESTCD == "volpk"],
+    250
+  )
+  expect_equal(
+    df_total$PPORRES[df_total$PPTESTCD == "clr.last"],
+    950 / expected_auclast,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    df_total$matrix_ref[df_total$PPTESTCD == "clr.last"],
+    "plasma"
+  )
+
+  # Unbound results contain only plasma; urine parameters including clr.last
+  # are not calculated for rows with NA frac_unbound
+  df_unbound <- df_fu[df_fu$frac_unbound == "unbound concentration", ]
+  expect_equal(df_unbound$matrix, "plasma")
+  expect_equal(df_unbound$PPTESTCD, "auclast")
+  expect_equal(df_unbound$PPORRES, expected_auclast * 0.1, tolerance = 1e-12)
+
+  # Exclusion propagation on total plasma auclast reaches total urine clr.last
+  # without affecting unbound plasma auclast
+  df_excl <- as.data.frame(exclude(res_fu, FUN = exclude_total_plasma_auclast))
+  expect_match(
+    df_excl$exclude[
+      df_excl$frac_unbound == "total concentration" &
+        df_excl$PPTESTCD == "clr.last"
+    ],
+    "Reference auclast.*bad plasma"
+  )
+  expect_true(is.na(df_excl$exclude[
+    df_excl$frac_unbound == "unbound concentration" &
+      df_excl$PPTESTCD == "auclast"
+  ]))
+
+  # Auto-linked clr.last with only a urine interval returns only total results
+  ivl_urine_only <- data.frame(
+    matrix = "urine",
+    start = 0,
+    end = 4,
+    clr.last = TRUE
+  )
+  expect_message(
+    res_auto <- pk.nca(PKNCAdata(
+      PKNCAconc(
+        d_conc,
+        conc ~ time | subject / matrix,
+        volume = "volume",
+        duration = "duration",
+        frac_unbound = "fu"
+      ),
+      o_dose,
+      intervals = ivl_urine_only
+    )),
+    class = "pknca_message_secondary_ref_created"
+  )
+  df_auto <- as.data.frame(res_auto)
+  expect_equal(unique(df_auto$frac_unbound), "total concentration")
+  expect_equal(
+    df_auto$PPORRES[df_auto$PPTESTCD == "clr.last"],
+    950 / expected_auclast,
+    tolerance = 1e-12
+  )
+})
+
+test_that("frac_unbound with all-NA fractions on mixed matrices returns only total results", {
+  d_conc <- make_mixed_plasma_urine_conc(fu_plasma = NA_real_, fu_urine = NA_real_)
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, time = 0, dose = 1000),
+    dose ~ time | subject
+  )
+  ivl <- data.frame(
+    matrix = c("plasma", "urine"),
+    start = c(0, 0),
+    end = c(4, 4),
+    auclast = c(TRUE, FALSE),
+    ae = c(FALSE, TRUE),
+    fe = c(FALSE, TRUE),
+    volpk = c(FALSE, TRUE)
+  )
+  res_plain <- pk.nca(PKNCAdata(
+    PKNCAconc(
+      d_conc,
+      conc ~ time | subject / matrix,
+      volume = "volume",
+      duration = "duration"
+    ),
+    o_dose,
+    intervals = ivl
+  ))
+  expect_no_warning(
+    res_fu <- pk.nca(PKNCAdata(
+      PKNCAconc(
+        d_conc,
+        conc ~ time | subject / matrix,
+        volume = "volume",
+        duration = "duration",
+        frac_unbound = "fu"
+      ),
+      o_dose,
+      intervals = ivl
+    ))
+  )
+  df_fu <- as.data.frame(res_fu)
+  expect_equal(unique(df_fu$frac_unbound), "total concentration")
+  expect_equal(
+    df_fu[, setdiff(names(df_fu), "frac_unbound")],
+    as.data.frame(res_plain),
+    ignore_attr = TRUE
+  )
+})
+
+test_that("frac_unbound still errors when an unbound interval needs a missing volume", {
+  d_conc <- make_mixed_plasma_urine_conc()
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1, time = 0, dose = 1000),
+    dose ~ time | subject
+  )
+  ivl_plasma_ae <- data.frame(
+    matrix = c("plasma", "urine"),
+    start = c(0, 0),
+    end = c(4, 4),
+    ae = c(TRUE, TRUE)
+  )
+  expect_error(
+    pk.nca(PKNCAdata(
+      PKNCAconc(
+        d_conc,
+        conc ~ time | subject / matrix,
+        volume = "volume",
+        duration = "duration",
+        frac_unbound = "fu"
+      ),
+      o_dose,
+      intervals = ivl_plasma_ae
+    )),
+    class = "pknca_error_missing_conc_input",
+    regexp = "No sample volume was given.*ae"
+  )
+})
+
+test_that("frac_unbound helpers handle degenerate inputs", {
+  d_single <- data.frame(
+    subject = 1,
+    matrix = c("plasma", "urine"),
+    time = c(1, 0),
+    conc = c(10, 5),
+    volume = c(NA, 100),
+    duration = c(0, 2),
+    fu = c(0.2, NA)
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(
+      d_single,
+      conc ~ time | subject / matrix,
+      volume = "volume",
+      duration = "duration",
+      frac_unbound = "fu"
+    ),
+    intervals = data.frame(
+      matrix = c("plasma", "urine"),
+      start = c(0, 0),
+      end = c(4, 4),
+      cmax = c(TRUE, FALSE),
+      ae = c(FALSE, TRUE)
+    )
+  )
+  df_single <- as.data.frame(pk.nca(o_data))
+  expect_equal(
+    df_single$PPORRES[df_single$frac_unbound == "unbound concentration"],
+    2
+  )
+  expect_equal(
+    df_single$PPORRES[
+      df_single$frac_unbound == "total concentration" &
+        df_single$PPTESTCD == "ae"
+    ],
+    500
+  )
+
+  expect_null(PKNCA:::pk_nca_frac_unbound_data(o_data, keep_intervals = integer(0)))
+  expect_null(PKNCA:::drop_df_col(NULL, "a"))
+  expect_identical(
+    PKNCA:::pk_nca_unbound_interval_rows(
+      data.frame(
+        data_conc = I(list()),
+        data_intervals = I(list())
+      ),
+      sparse = FALSE,
+      rowid_col = ".row"
+    ),
+    integer(0)
+  )
+})
+
 test_that("running an NCA does not change the parameter registry", {
   before <- get.interval.cols()
 
