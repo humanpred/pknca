@@ -941,16 +941,14 @@ find_secondary_reference_groups <- function(intervals, row, param, info, conc, g
         FUN.VALUE = 1L
       )
     nearest <- candidates[distance %in% min(distance)]
-    nearest_overrides <-
-      vapply(
-        X = nearest,
-        FUN = function(j) {
-          name_value_text(
-            groups[j, group_differing_cols(groups, compare_cols, i, j), drop = FALSE]
-          )
-        },
-        FUN.VALUE = ""
+    nearest_overrides <- character(length(nearest))
+    for (m in seq_along(nearest)) {
+      j <- nearest[m]
+      differing_j <- group_differing_cols(groups, compare_cols, i, j)
+      nearest_overrides[m] <- secondary_override_key_one(
+        interval_override_values(groups, j, differing_j)
       )
+    }
     if (length(unique(nearest_overrides)) > 1) {
       tied_cols <-
         unique(unlist(lapply(
@@ -1068,14 +1066,8 @@ secondary_override_key_one <- function(x) {
   if (is.null(x)) {
     return(NA_character_)
   }
-  if (length(x) == 0L) {
-    return("K0")
-  }
   vals <- vapply(X = x, FUN = pknca_grpid_key_text, FUN.VALUE = "")
-  paste0(
-    "K", length(x), "\r",
-    paste(pknca_grpid_key_text(names(x)), vals, sep = "\r", collapse = "\r")
-  )
+  paste(pknca_grpid_key_text(names(x)), vals, sep = "\r", collapse = "\r")
 }
 
 # Collision-free keys of a list of reference override lists

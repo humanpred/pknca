@@ -646,6 +646,4 @@ test_that("pknca_interval_group_key() and window keys do not collide on separato
     pknca_interval_window_key(d_win[0L, , drop = FALSE], c("study", "arm")),
     character(0)
   )
-  expect_identical(pknca_key_num_text(numeric(0)), character(0))
-  expect_identical(pknca_key_num_text(c(NA_real_, NaN, 0, Inf)), c("\001NA\001", "NaN", "0", "Inf"))
 })

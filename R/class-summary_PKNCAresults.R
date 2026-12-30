@@ -505,11 +505,16 @@ summarize_PKNCAresults_group <- function(data,
                                          options = list()) {
   ret <- result_value_template
 
+  data_by <- intersect(names(data), names(current_group))
   current_data <-
-    join_unify_factor_keys(
-      data, current_group,
-      by = intersect(names(data), names(current_group)), join_fun = dplyr::inner_join
-    )
+    if (length(data_by) == 0L) {
+      data
+    } else {
+      join_unify_factor_keys(
+        data, current_group,
+        by = data_by, join_fun = dplyr::inner_join
+      )
+    }
   if (nrow(current_data) == 0) {
     # I don't think that a user can get here
     # nocov start
@@ -522,11 +527,16 @@ summarize_PKNCAresults_group <- function(data,
     return(ret)
     # nocov end
   }
+  interval_by <- intersect(names(intervals), names(current_group))
   current_interval <-
-    join_unify_factor_keys(
-      intervals, current_group,
-      by = intersect(names(intervals), names(current_group)), join_fun = dplyr::inner_join
-    )
+    if (length(interval_by) == 0L) {
+      intervals
+    } else {
+      join_unify_factor_keys(
+        intervals, current_group,
+        by = interval_by, join_fun = dplyr::inner_join
+      )
+    }
   interval_param_cols <- intersect(
     names(current_interval),
     setdiff(
