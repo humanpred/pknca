@@ -8,6 +8,18 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `PKNCAconc()`, `PKNCAdose()`, and `parse_formula_to_cols()` now require
+  formulas to match the supported structure (`dep ~ indep` or
+  `dep ~ indep | groups`, with one column name, `.`, or nothing on the left of
+  `~`, one column name or `.` before `|`, and column names joined with `+` and
+  at most one `/` after `|`; names in backticks are supported).  Formulas with
+  parentheses, function calls (such as `log(conc) ~ time` or
+  `conc ~ I(time/24)`), numbers, unsupported operators (`*`, `:`, `-`, `^`),
+  more than one `/` or `|`, or more than one name where one is expected (which
+  previously collected variable names with `all.vars()`, silently ignoring
+  transformations or picking the wrong `subject`) now abort with
+  `pknca_error_formula_structure`.
+
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,
   `assert_intervals()`, `PKNCAdata()`, `set_intervals()`, and `pk.nca()`:
