@@ -2555,6 +2555,12 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* When a units table with conversions and one without are bound together,
+  `pk.nca()` and `pknca_unit_conversion()` report `PPSTRES` and `PPSTRESU` in
+  their original units (conversion factor 1) for every parameter in the
+  unconverted rows (for example, `cmax` of 4 `"ng/mL"` gives `PPSTRES` 4 and
+  `PPSTRESU` `"ng/mL"`), where both columns were previously `NA`.
+
 * Analyses with units that produce no result rows (in `pk.nca()`, `update()`,
   `get_halflife_points()`, `get_halflife_fit()`, or `PKNCAresults()`) no longer
   stop with an internal `dplyr` join error (`Problem with PPTESTCD`) inside

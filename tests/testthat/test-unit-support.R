@@ -6921,6 +6921,70 @@ test_that("pknca_units_fill_unconverted_std() and pknca_units_mr_pair_mixed() ha
   )
 })
 
+test_that("bound converted and unconverted units tables fill PPSTRES and PPSTRESU for ordinary parameters", {
+  d_conc <- data.frame(
+    subject = rep(1L, 4L),
+    analyte = c("A", "A", "B", "B"),
+    time = c(0, 1, 0, 1),
+    conc = c(0, 10, 0, 4),
+    stringsAsFactors = FALSE
+  )
+  iv <- data.frame(start = 0, end = Inf, cmax = TRUE)
+  u_conv <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = "ng/mL",
+      PPSTRESU = "ug/mL",
+      conversion_factor = 0.001,
+      stringsAsFactors = FALSE
+    ),
+    auto_convert = FALSE
+  )
+  u_conv$analyte <- "A"
+  u_plain <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    auto_convert = FALSE
+  )
+  u_plain$analyte <- "B"
+  u_bind <- as.data.frame(dplyr::bind_rows(u_conv, u_plain))
+
+  # Unconverted rows have NA standardization columns before unit conversion
+  u_plain_cmax <- u_bind[u_bind$analyte == "B" & u_bind$PPTESTCD == "cmax", ]
+  expect_identical(u_plain_cmax$PPSTRESU, NA_character_)
+  expect_identical(u_plain_cmax$conversion_factor, NA_real_)
+
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject / analyte)
+  o_data <- PKNCAdata(o_conc, intervals = iv, units = u_bind)
+  res <- as.data.frame(pk.nca(o_data))
+
+  row_a <- res[res$analyte == "A" & res$PPTESTCD == "cmax", ]
+  expect_equal(row_a$PPORRES, 10)
+  expect_identical(row_a$PPORRESU, "ng/mL")
+  expect_equal(row_a$PPSTRES, 0.01)
+  expect_identical(row_a$PPSTRESU, "ug/mL")
+
+  row_b <- res[res$analyte == "B" & res$PPTESTCD == "cmax", ]
+  expect_equal(row_b$PPORRES, 4)
+  expect_identical(row_b$PPORRESU, "ng/mL")
+  expect_equal(row_b$PPSTRES, 4)
+  expect_identical(row_b$PPSTRESU, "ng/mL")
+
+  # Direct data.frame method fills unconverted rows identically
+  df_in <- data.frame(
+    analyte = c("A", "B"),
+    PPTESTCD = c("cmax", "cmax"),
+    PPORRES = c(10, 4),
+    stringsAsFactors = FALSE
+  )
+  df_out <- pknca_unit_conversion(df_in, units = u_bind)
+  expect_equal(df_out$PPORRES, c(10, 4))
+  expect_identical(df_out$PPORRESU, c("ng/mL", "ng/mL"))
+  expect_equal(df_out$PPSTRES, c(0.01, 4))
+  expect_identical(df_out$PPSTRESU, c("ug/mL", "ng/mL"))
+})
+
 test_that("hand-edited own rows of data$units apply to linked secondary parameters", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <- rbind(
