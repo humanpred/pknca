@@ -2765,11 +2765,8 @@ test_that("anova and isc arm geometric means match lmer with a dropout", {
   )
 
   expect_identical(r_lmer$n, 23L)
-  expect_identical(attr(r_lmer, "n_excluded"), 1L)
   expect_identical(r_anova$n, 23L)
-  expect_identical(attr(r_anova, "n_excluded"), 1L)
   expect_identical(r_isc$n, 24L)
-  expect_identical(attr(r_isc, "n_excluded"), 0L)
   expect_equal(
     r_lmer$gm_test / r_lmer$gm_reference,
     r_lmer$gmr_percent / 100,
@@ -3464,7 +3461,6 @@ test_that("be_dataset() and be_assess() warn on non-positive values and error on
     ),
     class = "pknca_message_be_incomplete_subjects"
   )
-  expect_identical(attr(res_t0, "n_excluded"), 1L)
   expect_equal(round(res_t0$gmr_percent, 2), 100.82)
 
   # Non-positive value in an unrequested endpoint does not warn
@@ -3966,10 +3962,10 @@ test_that("two-arm parallel reuses fit$model while crossover, replicate, and mul
     expect_true(is.finite(p$model_gmr_percent))
   }
 
-  # Two-arm parallel with multiple periods has `.period` in fit$model, so it
-  # does not reuse fit$model and calls .be_anova_fit() once.
+  # Two-arm parallel with distinct period per arm has `.period` in fit$model,
+  # so it does not reuse fit$model and calls .be_anova_fit() once.
   d_par2_2per <- d_par2
-  d_par2_2per$period <- rep(c(1L, 2L), length.out = nrow(d_par2_2per))
+  d_par2_2per$period <- ifelse(d_par2_2per$treatment == "R", 1L, 2L)
   ds_par2_2per <- be_dataset(d_par2_2per, "treatment", "R", "auclast")
   call_state <- new.env(parent = emptyenv())
   call_state$n_calls <- 0L

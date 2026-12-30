@@ -1652,8 +1652,10 @@ analysis that relied on the generated intervals:
   section 4.1.8); subjects in a replicate design missing only a replicate
   period stay, parallel designs are unchanged, and the FDA scaled frameworks
   (`"FDA"`, `"NTID"`, `"HVNTID"`) on replicate designs keep their guidance data
-  rules unchanged.  `n` counts the subjects analyzed, `attr(..., "n_excluded")`
-  records the per-row excluded count, and one
+  rules unchanged.  When sequence or period columns show a crossover yet no
+  subject has both treatments, every subject is incomplete and assessment stops
+  with `pknca_error_be_too_few_subjects` (inheriting
+  `pknca_error_be_not_estimable`).  `n` counts the subjects analyzed, and one
   `pknca_message_be_incomplete_subjects` message per call names the excluded
   subjects and endpoints (also inheriting
   `pknca_message_be_design_levels_dropped` if period or sequence levels are
@@ -2187,9 +2189,7 @@ analysis that relied on the generated intervals:
   `pknca_error_be_bootstrap_too_few_replicates` below it (and
   `pknca_error_be_min_replicates_not_bootstrap` when it is given for data that
   are not a sparse bootstrap); the caption reports the surviving replicate
-  count out of `n_boot`.  `be_assess()` and `be_dataset()` are now S3 generics;
-  both abort with `pknca_error_unknown_argument` on unused `...` arguments
-  (named or unnamed), suggesting the closest argument name when one is close.
+  count out of `n_boot`.  `be_assess()` and `be_dataset()` are now S3 generics.
   It supports both a subject column in the formula and one supplied via
   `subject =` (requiring a non-analyte subject column, otherwise aborting with
   `pknca_error_sparse_bootstrap_subject`), and `PKNCAdata()` matches doses and
@@ -2489,6 +2489,12 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `be_assess()`, `be_dataset()`, and `PKNCAdata()` now abort with
+  `pknca_error_unknown_argument` on unused `...` arguments (named or unnamed),
+  suggesting the closest valid argument name when one is close (as do the
+  interval editing helpers).  `PKNCAdata()` notes that arguments other than
+  `data.conc` and `data.dose` must be named only when an argument is unnamed.
 
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
