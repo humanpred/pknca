@@ -2331,3 +2331,74 @@ test_that("as.data.frame() handles zero-row PKNCAresults across formats for dens
     "UNBOUND CONCENTRATION"
   )
 })
+
+test_that("CDISC route and time-point reference match mixed integer and double subjects", {
+  pairs <- list(
+    list(conc = c(100000L, 200000L), dose = c(100000, 200000)),
+    list(conc = c(100000, 200000), dose = c(100000L, 200000L))
+  )
+  for (pair in pairs) {
+    # IV bolus: route resolves to intravascular ("CLO") and reference to dose
+    d_conc <- data.frame(
+      subject = rep(pair$conc, each = 5L),
+      time = rep(c(1, 2, 4, 6, 8), 2L),
+      conc = rep(c(10, 8, 4, 2, 1), 2L)
+    )
+    d_dose <- data.frame(
+      subject = pair$dose,
+      time = 0,
+      dose = 100,
+      route = "intravascular",
+      duration = 0
+    )
+    res <- suppressMessages(suppressWarnings(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject),
+      PKNCAdose(d_dose, dose ~ time | subject, route = "route", duration = "duration"),
+      intervals = data.frame(start = 0, end = Inf, cl.inf.obs = TRUE, cmax = TRUE)
+    ))))
+    d_cdisc <- as.data.frame(res, out_format = "cdisc")
+    cl_rows <- d_cdisc[d_cdisc$pknca_parameter == "cl.inf.obs", , drop = FALSE]
+    expect_identical(cl_rows$PPTESTCD, c("CLO", "CLO"))
+    expect_identical(cl_rows$PPSTINT, c("PT0H", "PT0H"))
+    expect_identical(
+      cl_rows$PPTPTREF,
+      c("LAST DOSE PRIOR TO INTERVAL", "LAST DOSE PRIOR TO INTERVAL")
+    )
+    expect_identical(cl_rows$PPGRPID, c("I01", "I01"))
+
+    # Continuous infusion: concentration times match results to detect continuous infusion
+    d_conc_ci <- data.frame(
+      subject = rep(pair$conc, each = 3L),
+      time = rep(c(0, 2, 4), 2L),
+      conc = rep(c(0, 5, 10), 2L)
+    )
+    d_dose_ci <- data.frame(
+      subject = pair$dose,
+      time = 0,
+      dose = 100,
+      route = "intravascular",
+      duration = 4
+    )
+    res_ci <- suppressMessages(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc_ci, conc ~ time | subject),
+      PKNCAdose(
+        d_dose_ci, dose ~ time | subject,
+        route = "route", duration = "duration"
+      ),
+      intervals = data.frame(start = 0, end = 4, cl.last = TRUE)
+    )))
+    gov_ci <- PKNCA:::pknca_cdisc_governing_dose(
+      ret = as.data.frame(res_ci),
+      o_dose = as_PKNCAdose(res_ci),
+      groups = "subject",
+      has_dose_time = TRUE,
+      route_values = c("intravascular", "intravascular"),
+      duration_values = c(4, 4),
+      o_conc = as_PKNCAconc(res_ci)
+    )
+    expect_identical(
+      gov_ci$route_class,
+      rep("iv_continuous_infusion", nrow(as.data.frame(res_ci)))
+    )
+  }
+})

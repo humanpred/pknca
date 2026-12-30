@@ -6938,3 +6938,36 @@ test_that("abort_mr_units_unmatched() handles degenerate and partial-overlap inp
     )
   )
 })
+
+test_that("pknca_units_table_join_pairs matches mixed integer and double subject IDs", {
+  pairs <- list(
+    list(res = c(100000L, 200000L), units = c(100000, 200000)),
+    list(res = c(100000, 200000), units = c(100000L, 200000L))
+  )
+  u_base1 <- pknca_units_table(concu = "ng/mL", timeu = "hr")
+  u_base2 <- pknca_units_table(concu = "ug/L", timeu = "hr")
+  for (pair in pairs) {
+    u1 <- u_base1
+    u1$subject <- pair$units[1L]
+    u2 <- u_base2
+    u2$subject <- pair$units[2L]
+    u_tbl <- rbind(u1, u2)
+    res_df <- data.frame(
+      subject = pair$res,
+      subject_ref = pair$res,
+      PPTESTCD = c("ratio.cmax", "ratio.cmax"),
+      PPORRES = c(2, 2),
+      stringsAsFactors = FALSE
+    )
+    joined <- PKNCA:::pknca_units_table_join_pairs(u_tbl, res_df)
+    pair_rows <- joined[
+      joined$PPTESTCD == "ratio.cmax" & !is.na(joined$subject_ref), ,
+      drop = FALSE
+    ]
+    pair_rows <- pair_rows[order(pair_rows$subject), , drop = FALSE]
+    expect_identical(nrow(pair_rows), 2L)
+    expect_equal(pair_rows$subject, c(100000, 200000))
+    expect_equal(pair_rows$subject_ref, c(100000, 200000))
+    expect_identical(pair_rows$PPORRESU, c("unitless", "unitless"))
+  }
+})
