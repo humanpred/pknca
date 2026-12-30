@@ -284,12 +284,21 @@ pknca_set_units <- function(object, units_orig = list(), units_pref = list()) {
     if (is.null(current_unit_type)) {
       # do nothing
     } else if (current_unit_type %in% "column") {
+      col_name <- all_units$orig[[col_units]]
       object <-
         setAttributeColumn(
           object = object,
           attr_name = col_units,
-          col_name = all_units$orig[[col_units]]
+          col_name = col_name
         )
+      # Store factor unit columns as character labels so downstream readers
+      # never see integer factor codes or unused levels.
+      dataname <- getDataName(object)
+      col_key <- as.character(col_name)
+      if (is.factor(object[[dataname]][[col_key]])) {
+        object[[dataname]][[col_key]] <-
+          as.character(object[[dataname]][[col_key]])
+      }
     } else if (current_unit_type %in% "value") {
       object$units[[col_units]] <- all_units$orig[[col_units]]
     } else {
