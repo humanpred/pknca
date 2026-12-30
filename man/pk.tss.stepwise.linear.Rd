@@ -20,21 +20,22 @@ finite whole number of at least 3)}
 
 \item{level}{The confidence level required for assessment of steady-state}
 
-\item{verbose}{Emit messages naming each start time tried
+\item{verbose}{Emit messages naming each start time since first dose tried
 (\code{pknca_message_tss_trying_time}) and, when the model fits, the slope
 estimate and confidence interval (\code{pknca_message_tss_interval}).}
 
 \item{check}{See \code{\link[=pk.tss.data.prep]{pk.tss.data.prep()}}}
 }
 \value{
-A data frame with one row and the column \code{tss.stepwise.linear}:  the
-first dose time from which the slope is not significant, or \code{NA} when
-there is none (steady state is not observed, the models could not be fit,
-or there are fewer than \code{min.points} dose times).  The slope is common to
-all treatments, so the estimate is too.  The attribute \code{"estimates"} says
-which of these it is (see \code{\link[=pk.tss]{pk.tss()}}).  There is no confidence interval
-for the estimate:  it is the first dose time of a sequence of tests, which
-has no derived sampling distribution.
+A data frame with one row and the column \code{tss.stepwise.linear}:
+the first dose time since first dose from which the slope is not
+significant, or \code{NA} when there is none (steady state is not observed, the
+models could not be fit, or there are fewer than \code{min.points} dose times).
+The slope is common to all treatments, so the estimate is too.  The
+attribute \code{"estimates"} says which of these it is (see \code{\link[=pk.tss]{pk.tss()}}), with
+\code{estimate} and any times in \code{message} on the time-since-first-dose scale.
+There is no confidence interval for the estimate:  it is the first dose
+time of a sequence of tests, which has no derived sampling distribution.
 }
 \description{
 A linear slope is fit through the data to find when it becomes
@@ -43,10 +44,14 @@ non-significant.  Note that this is less preferred than the
 the performance of the test changes (see reference).
 }
 \details{
-The model is fit with a different magnitude by treatment (as a factor, if
-given) and a random intercept and slope by subject (if given).  A minimum of
-\code{min.points} is required to fit the model.  The slope test uses a t interval
-on the residual degrees of freedom (\code{lm()} and \code{confint()} without \code{subject};
+Trough concentrations are selected at dosing times and each subject's times
+are shifted to time since that subject's first dose (the earliest of that
+subject's \code{time.dosing} when \code{subject.dosing} is given, or the earliest
+\code{time.dosing} for all subjects otherwise) before pooling.  The model is fit
+with a different magnitude by treatment (as a factor, if given) and a random
+intercept and slope by subject (if given).  A minimum of \code{min.points} is
+required to fit the model.  The slope test uses a t interval on the residual
+degrees of freedom (\code{lm()} and \code{confint()} without \code{subject};
 \code{nlme::intervals()} with \code{subject}).  An exact plateau (a zero slope fitted
 exactly) counts as steady state, and zero residual degrees of freedom gives
 \code{"insufficient_data"}.

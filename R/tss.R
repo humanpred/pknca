@@ -37,8 +37,19 @@
 #'   dose time or with a missing concentration.  Without `subject`, repeated
 #'   times are pooled troughs and are allowed (with `treatment`).  A dose
 #'   recorded more than once for a subject and time selects its trough once.
-#' @returns a data frame with columns for `conc`entration, `time`, `subject`,
-#'   and `treatment`.
+#'   The returned `time` column is the time since each subject's first dose:
+#'   the earliest of that subject's `time.dosing` when `subject.dosing` is
+#'   given, or the earliest `time.dosing` for all subjects otherwise.  The
+#'   first dose is taken from all dose times given (before matching samples),
+#'   so a missing or omitted first-dose trough still references later troughs
+#'   to the first dose.  Samples before a subject's first dose have negative
+#'   times relative to the first dose; as with negative times when dosing
+#'   starts at 0, they are included in the subject's profile for BLQ cleaning
+#'   and then dropped when selecting troughs at dosing times.  Subjects with
+#'   samples and no dose in `subject.dosing` have no matched troughs and are
+#'   dropped.
+#' @returns a data frame with columns for `conc`entration, `time` (time since
+#'   each subject's first dose), `subject`, and `treatment`.
 pk.tss.data.prep <- function(conc, time, subject, treatment,
                              subject.dosing, time.dosing,
                              options=list(),
@@ -92,16 +103,31 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
   if (missing(subject.dosing)) {
     # Shrink the data to just the predose data
     ret <- subset(ret, time %in% time.dosing)
+    if (nrow(ret) > 0) {
+      ret$time <- ret$time - min(time.dosing)
+    }
   } else {
     # A dose time only marks a trough, so repeated dose records (such as two
     # tablets recorded as two rows) select the trough once.
     dosing <-
       unique(data.frame(
-        subject=subject.dosing,
-        time=time.dosing
+        subject = subject.dosing,
+        time = time.dosing
       ))
-    # Shrink the data to just the predose data (by subject)
-    ret <- merge(ret, dosing)
+    # First dose is computed from all of a subject's dose times (not only those
+    # with matched samples) so a missing or omitted first-dose trough keeps
+    # later troughs referenced to the first dose.
+    dosing$.tss_first_dose <-
+      if (nrow(dosing) > 0) {
+        stats::ave(dosing$time, tss_profile_code(dosing$subject), FUN = min)
+      } else {
+        numeric(0)
+      }
+    # Shrink the data to just the predose data (by subject), preserving row
+    # order so results do not depend on input clock times.
+    ret <- merge(ret, dosing, sort = FALSE)
+    ret$time <- ret$time - ret$.tss_first_dose
+    ret$.tss_first_dose <- NULL
   }
   # Clean out unnecessary parts of the output data frame
   if ("subject" %in% names(ret)) {
@@ -204,6 +230,16 @@ tss_profile_code <- function(x) {
 
 #' Compute the time to steady-state (tss)
 #'
+#' Every time that `pk.tss()`, [pk.tss.monoexponential()], and
+#' [pk.tss.stepwise.linear()] use and return is the time since each subject's
+#' first dose:  the earliest of that subject's `time.dosing` when
+#' `subject.dosing` is given, or the earliest `time.dosing` for all subjects
+#' otherwise.  Subjects are aligned to their own first dose before any troughs
+#' are pooled, so staggered cohorts or small differences in first dose times
+#' share a common time origin.  All returned estimates, confidence intervals,
+#' `"estimates"` attribute values (including the last-trough time in
+#' `message`), warnings, and messages are on this time-since-first-dose scale.
+#'
 #' @param \dots Passed to [pk.tss.monoexponential()] or
 #'   [pk.tss.stepwise.linear()].
 #' @param check See [pk.tss.data.prep()]
@@ -213,8 +249,9 @@ tss_profile_code <- function(x) {
 #'   the level of the stepwise linear test (see [pk.tss.monoexponential()] and
 #'   [pk.tss.stepwise.linear()])
 #' @returns A data frame with columns as defined from `pk.tss.monoexponential`
-#'   and/or `pk.tss.stepwise.linear`, with an attribute `"estimates"` that
-#'   says how each estimate came about (see below).
+#'   and/or `pk.tss.stepwise.linear` (all times are time since each subject's
+#'   first dose), with an attribute `"estimates"` that says how each estimate
+#'   came about (see below).
 #'
 #' @section The estimates attribute:
 #'
@@ -231,11 +268,12 @@ tss_profile_code <- function(x) {
 #'   \item{treatment, subject}{The treatment and subject of the estimate, or
 #'     `NA` when it is for all of them (the stepwise linear estimate is always
 #'     for all treatments)}
-#'   \item{estimate}{The time to steady state, the value in the result's
-#'     column}
-#'   \item{lower, upper}{The confidence interval of the estimate, `NA` where
-#'     there is none (see the section "Confidence intervals" of
-#'     [pk.tss.monoexponential()]; there is none for stepwise linear)}
+#'   \item{estimate}{The time to steady state since first dose, the value in
+#'     the result's column}
+#'   \item{lower, upper}{The confidence interval of the estimate (on the
+#'     time-since-first-dose scale), `NA` where there is none (see the section
+#'     "Confidence intervals" of [pk.tss.monoexponential()]; there is none for
+#'     stepwise linear)}
 #'   \item{level}{The confidence level:  of the interval, or for stepwise
 #'     linear, of its test}
 #'   \item{status}{Why the estimate is or is not there:

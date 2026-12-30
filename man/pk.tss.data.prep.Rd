@@ -46,8 +46,8 @@ See details for description.}
 \item{\dots}{Discarded inputs to allow generic calls between tss methods.}
 }
 \value{
-a data frame with columns for \code{conc}entration, \code{time}, \code{subject},
-and \code{treatment}.
+a data frame with columns for \code{conc}entration, \code{time} (time since
+each subject's first dose), \code{subject}, and \code{treatment}.
 }
 \description{
 Clean up the time to steady-state parameters and return a data frame for use
@@ -81,4 +81,15 @@ selected, so a repeated record is an error even at a time that is not a
 dose time or with a missing concentration.  Without \code{subject}, repeated
 times are pooled troughs and are allowed (with \code{treatment}).  A dose
 recorded more than once for a subject and time selects its trough once.
+The returned \code{time} column is the time since each subject's first dose:
+the earliest of that subject's \code{time.dosing} when \code{subject.dosing} is
+given, or the earliest \code{time.dosing} for all subjects otherwise.  The
+first dose is taken from all dose times given (before matching samples),
+so a missing or omitted first-dose trough still references later troughs
+to the first dose.  Samples before a subject's first dose have negative
+times relative to the first dose; as with negative times when dosing
+starts at 0, they are included in the subject's profile for BLQ cleaning
+and then dropped when selecting troughs at dosing times.  Subjects with
+samples and no dose in \code{subject.dosing} have no matched troughs and are
+dropped.
 }

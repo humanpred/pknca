@@ -5,10 +5,14 @@
 #' `pk.tss.monoexponential` due to the fact that with more time or more subjects
 #' the performance of the test changes (see reference).
 #'
-#' The model is fit with a different magnitude by treatment (as a factor, if
-#' given) and a random intercept and slope by subject (if given).  A minimum of
-#' `min.points` is required to fit the model.  The slope test uses a t interval
-#' on the residual degrees of freedom (`lm()` and `confint()` without `subject`;
+#' Trough concentrations are selected at dosing times and each subject's times
+#' are shifted to time since that subject's first dose (the earliest of that
+#' subject's `time.dosing` when `subject.dosing` is given, or the earliest
+#' `time.dosing` for all subjects otherwise) before pooling.  The model is fit
+#' with a different magnitude by treatment (as a factor, if given) and a random
+#' intercept and slope by subject (if given).  A minimum of `min.points` is
+#' required to fit the model.  The slope test uses a t interval on the residual
+#' degrees of freedom (`lm()` and `confint()` without `subject`;
 #' `nlme::intervals()` with `subject`).  An exact plateau (a zero slope fitted
 #' exactly) counts as steady state, and zero residual degrees of freedom gives
 #' `"insufficient_data"`.
@@ -18,17 +22,18 @@
 #' @param min.points The minimum number of points required for the fit (a
 #'   finite whole number of at least 3)
 #' @param level The confidence level required for assessment of steady-state
-#' @param verbose Emit messages naming each start time tried
+#' @param verbose Emit messages naming each start time since first dose tried
 #'   (`pknca_message_tss_trying_time`) and, when the model fits, the slope
 #'   estimate and confidence interval (`pknca_message_tss_interval`).
-#' @returns A data frame with one row and the column `tss.stepwise.linear`:  the
-#'   first dose time from which the slope is not significant, or `NA` when
-#'   there is none (steady state is not observed, the models could not be fit,
-#'   or there are fewer than `min.points` dose times).  The slope is common to
-#'   all treatments, so the estimate is too.  The attribute `"estimates"` says
-#'   which of these it is (see [pk.tss()]).  There is no confidence interval
-#'   for the estimate:  it is the first dose time of a sequence of tests, which
-#'   has no derived sampling distribution.
+#' @returns A data frame with one row and the column `tss.stepwise.linear`:
+#'   the first dose time since first dose from which the slope is not
+#'   significant, or `NA` when there is none (steady state is not observed, the
+#'   models could not be fit, or there are fewer than `min.points` dose times).
+#'   The slope is common to all treatments, so the estimate is too.  The
+#'   attribute `"estimates"` says which of these it is (see [pk.tss()]), with
+#'   `estimate` and any times in `message` on the time-since-first-dose scale.
+#'   There is no confidence interval for the estimate:  it is the first dose
+#'   time of a sequence of tests, which has no derived sampling distribution.
 #' @family Time to steady-state calculations
 #' @references Maganti L, Panebianco DL, Maes AL.  Evaluation of Methods for
 #' Estimating Time to Steady State with Examples from Phase 1 Studies. AAPS

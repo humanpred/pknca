@@ -3040,3 +3040,383 @@ test_that("tss_check_unit_interval validates scalar (0, 1) arguments", {
     class = "pknca_error_tss_level_range"
   )
 })
+
+# Time since each subject's first dose ####
+
+test_that("pk.tss() gives identical estimates, intervals, and status when dosing starts at 0, 24, or 168", {
+  d <- tss_test_two_tss()
+  subs <- unique(d$subject)
+  dose_times <- 0:30
+  fit_0 <-
+    suppressWarnings(
+      pk.tss(
+        conc = d$conc,
+        time = d$time,
+        subject = d$subject,
+        treatment = d$treatment,
+        subject.dosing = rep(subs, each = length(dose_times)),
+        time.dosing = rep(dose_times, length(subs))
+      )
+    )
+  est_0 <- tss_test_check_estimates(fit_0)
+  pop_0 <- est_0[est_0$output %in% "population", ]
+  expect_equal(
+    pop_0$estimate,
+    c(4.55515409582, 13.65350210893),
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(
+    pop_0$lower,
+    c(3.24165300657, 12.30140056707),
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(
+    pop_0$upper,
+    c(5.86865518507, 15.00560365080),
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(unique(fit_0$tss.stepwise.linear), 21)
+  expect_true(all(est_0$status == "estimated"))
+
+  for (shift in c(24, 168)) {
+    # With subject.dosing
+    fit_sd <-
+      suppressWarnings(
+        pk.tss(
+          conc = d$conc,
+          time = d$time + shift,
+          subject = d$subject,
+          treatment = d$treatment,
+          subject.dosing = rep(subs, each = length(dose_times)),
+          time.dosing = rep(dose_times + shift, length(subs))
+        )
+      )
+    expect_equal(fit_sd, fit_0, tolerance = tss_test_tolerance_converged)
+    expect_equal(
+      tss_test_check_estimates(fit_sd),
+      est_0,
+      tolerance = tss_test_tolerance_converged
+    )
+
+    # First dose taken from time.dosing alone
+    fit_td <-
+      suppressWarnings(
+        pk.tss(
+          conc = d$conc,
+          time = d$time + shift,
+          subject = d$subject,
+          treatment = d$treatment,
+          time.dosing = dose_times + shift
+        )
+      )
+    expect_equal(fit_td, fit_0, tolerance = tss_test_tolerance_converged)
+    expect_equal(
+      tss_test_check_estimates(fit_td),
+      est_0,
+      tolerance = tss_test_tolerance_converged
+    )
+  }
+})
+
+test_that("pk.tss() aligns staggered cohorts 168 h apart and handles small first-dose differences", {
+  d_all <- tss_test_theoph()
+  dose_times <- tss_test_dose_times()
+
+  # Full dataset shifted by 24 h: stepwise returns 108 (time since first dose)
+  fit_step_24 <-
+    pk.tss.stepwise.linear(
+      conc = d_all$conc,
+      time = d_all$time + 24,
+      subject = d_all$Subject,
+      treatment = d_all$treatment,
+      time.dosing = dose_times + 24
+    )
+  expect_equal(
+    fit_step_24,
+    data.frame(tss.stepwise.linear = 108),
+    ignore_attr = "estimates"
+  )
+  expect_equal(tss_test_check_estimates(fit_step_24)$status, "estimated")
+
+  # Treatment B aligned baseline
+  d_b <- d_all[d_all$treatment == "B", ]
+  subs_b <- unique(d_b$Subject)
+  fit_aligned <-
+    suppressWarnings(
+      pk.tss(
+        conc = d_b$conc,
+        time = d_b$time,
+        subject = d_b$Subject,
+        subject.dosing = rep(subs_b, each = length(dose_times)),
+        time.dosing = rep(dose_times, length(subs_b)),
+        output = c("population", "single", "individual")
+      )
+    )
+  est_aligned <- tss_test_check_estimates(fit_aligned)
+  expect_equal(
+    unique(fit_aligned$tss.monoexponential.population),
+    25.9513098545,
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(
+    est_aligned$lower[est_aligned$output %in% "population"],
+    21.8201181759,
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(
+    est_aligned$upper[est_aligned$output %in% "population"],
+    30.0825015331,
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(
+    unique(fit_aligned$tss.monoexponential.single),
+    26.1732212485,
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(unique(fit_aligned$tss.stepwise.linear), 60)
+
+  # Two cohorts starting 168 h apart align to the exact result of aligned data
+  d_stag <- d_b
+  cohort2 <- d_stag$Subject %in% subs_b[4:6]
+  d_stag$time[cohort2] <- d_stag$time[cohort2] + 168
+  fit_stag <-
+    suppressWarnings(
+      pk.tss(
+        conc = d_stag$conc,
+        time = d_stag$time,
+        subject = d_stag$Subject,
+        subject.dosing = rep(subs_b, each = length(dose_times)),
+        time.dosing = c(rep(dose_times, 3), rep(dose_times + 168, 3)),
+        output = c("population", "single", "individual")
+      )
+    )
+  expect_equal(fit_stag, fit_aligned, tolerance = tss_test_tolerance_converged)
+  expect_equal(
+    tss_test_check_estimates(fit_stag),
+    est_aligned,
+    tolerance = tss_test_tolerance_converged
+  )
+
+  # Small differences in first dose time (0, 0.02, -0.05 h) do not error:
+  # (a) whole-profile shifts align exactly to the baseline
+  shifts <- rep(c(0, 0.02, -0.05), length.out = length(subs_b))
+  names(shifts) <- subs_b
+  d_small_all <- d_b
+  td_small_all <- numeric(0)
+  for (s in subs_b) {
+    mask_s <- d_small_all$Subject == s
+    d_small_all$time[mask_s] <- d_small_all$time[mask_s] + shifts[[s]]
+    td_small_all <- c(td_small_all, dose_times + shifts[[s]])
+  }
+  fit_small_all <-
+    suppressWarnings(
+      pk.tss(
+        conc = d_small_all$conc,
+        time = d_small_all$time,
+        subject = d_small_all$Subject,
+        subject.dosing = rep(subs_b, each = length(dose_times)),
+        time.dosing = td_small_all,
+        output = c("population", "single", "individual")
+      )
+    )
+  expect_equal(
+    fit_small_all,
+    fit_aligned,
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(
+    tss_test_check_estimates(fit_small_all),
+    est_aligned,
+    tolerance = tss_test_tolerance_converged
+  )
+
+  # (b) first dose time differs slightly while later doses stay at nominal times
+  d_small_first <- d_b
+  td_small_first <- numeric(0)
+  for (s in subs_b) {
+    mask_first <- d_small_first$Subject == s & d_small_first$time == 0
+    d_small_first$time[mask_first] <- shifts[[s]]
+    dt_s <- dose_times
+    dt_s[1] <- shifts[[s]]
+    td_small_first <- c(td_small_first, dt_s)
+  }
+  fit_small_first <-
+    suppressWarnings(
+      pk.tss(
+        conc = d_small_first$conc,
+        time = d_small_first$time,
+        subject = d_small_first$Subject,
+        subject.dosing = rep(subs_b, each = length(dose_times)),
+        time.dosing = td_small_first,
+        output = c("population", "single")
+      )
+    )
+  est_small_first <- tss_test_check_estimates(fit_small_first)
+  expect_true(all(est_small_first$status == "estimated"))
+  expect_equal(
+    unique(fit_small_first$tss.monoexponential.population),
+    25.97237,
+    tolerance = 1e-4
+  )
+  expect_equal(
+    unique(fit_small_first$tss.monoexponential.single),
+    26.19656,
+    tolerance = 1e-4
+  )
+  expect_equal(
+    unique(fit_small_first$tss.stepwise.linear),
+    48.05,
+    tolerance = 1e-12
+  )
+})
+
+test_that("pk.tss() reports not_reached on time-since-first-dose scale for rising data starting at 24 h", {
+  d <- tss_test_rising()
+  fit_24 <-
+    suppressWarnings(
+      pk.tss(
+        conc = d$conc,
+        time = d$time + 24,
+        subject = d$subject,
+        time.dosing = (0:14) + 24,
+        type = c("monoexponential", "stepwise.linear"),
+        output = c("population", "single")
+      )
+    )
+  est_24 <- tss_test_check_estimates(fit_24)
+  expect_equal(est_24$status, c("not_reached", "not_reached", "fit_failed"))
+  expect_equal(
+    est_24$estimate,
+    c(54.7548037064, 56.2803272907, NA_real_),
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(
+    est_24$lower,
+    c(46.436731877, NA_real_, NA_real_),
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(
+    est_24$upper,
+    c(63.0728755358, NA_real_, NA_real_),
+    tolerance = tss_test_tolerance_converged
+  )
+  expect_equal(
+    est_24$message[1],
+    "The estimate is later than the last trough (time 14), so steady state was not observed"
+  )
+  expect_match(
+    est_24$message[3],
+    "^Steady state was not found, and the stepwise linear model could not be fit for 8 start time\\(s\\), which were skipped:\nfrom time 0: "
+  )
+
+  # Verbose stepwise messages also report times since first dose (starting at 0)
+  d_step <- data.frame(conc = c(0, 6, 8.5, 10, 9.8, 10.2, 10.1), time = 24:30)
+  msg_res <-
+    tss_test_with_messages(
+      pk.tss.stepwise.linear(
+        conc = d_step$conc,
+        time = d_step$time,
+        time.dosing = 24:30,
+        verbose = TRUE
+      )
+    )
+  expect_equal(
+    msg_res$value,
+    data.frame(tss.stepwise.linear = 2),
+    ignore_attr = "estimates"
+  )
+  expect_equal(
+    tss_test_messages_of_class(msg_res, "pknca_message_tss_trying_time"),
+    c("Trying 0", "Trying 1", "Trying 2")
+  )
+})
+
+test_that("pk.tss.data.prep() aligns times to first dose and handles edge and degenerate cases", {
+  # Missing first-dose sample: first dose is still min(time.dosing) = 24
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 2, 3, 4),
+      time = c(36, 48, 60, 72),
+      subject = rep("1", 4),
+      subject.dosing = rep("1", 5),
+      time.dosing = c(48, 24, 36, 60, 72)
+    ),
+    data.frame(time = c(12, 24, 36, 48), conc = c(1, 2, 3, 4))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 2, 3, 4),
+      time = c(36, 48, 60, 72),
+      time.dosing = c(48, 24, 36, 60, 72)
+    ),
+    data.frame(conc = c(1, 2, 3, 4), time = c(12, 24, 36, 48))
+  )
+
+  # Samples before first dose participate in BLQ cleaning and are then dropped
+  # as non-dose times, matching time < 0 when dosing starts at 0
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(2, 0, 3, 5, 6),
+      time = c(23, 24, 25, 26, 27),
+      subject = rep("1", 5),
+      time.dosing = 24:27
+    ),
+    pk.tss.data.prep(
+      conc = c(2, 0, 3, 5, 6),
+      time = c(-1, 0, 1, 2, 3),
+      subject = rep("1", 5),
+      time.dosing = 0:3
+    )
+  )
+
+  # A subject with samples and no dose in subject.dosing is dropped while dosed
+  # subjects keep their own first-dose alignment
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(0, 1, 2, 10, 11, 12),
+      time = c(24, 36, 48, 0, 12, 24),
+      subject = c("1", "1", "1", "2", "2", "2"),
+      subject.dosing = c("1", "1", "1"),
+      time.dosing = c(24, 36, 48)
+    ),
+    data.frame(time = c(0, 12, 24), conc = c(0, 1, 2))
+  )
+
+  # Degenerate inputs: empty time.dosing, single non-zero dose point, all-NA
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 2),
+      time = c(24, 36),
+      time.dosing = numeric(0)
+    ),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 2),
+      time = c(24, 36),
+      subject = c("1", "1"),
+      subject.dosing = character(0),
+      time.dosing = numeric(0)
+    ),
+    data.frame(
+      time = numeric(0),
+      subject = factor(character(0)),
+      conc = numeric(0)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(conc = 5, time = 24, time.dosing = 24),
+    data.frame(conc = 5, time = 0)
+  )
+  expect_equal(
+    suppressWarnings(
+      pk.tss.data.prep(
+        conc = c(NA_real_, NA_real_),
+        time = c(24, 36),
+        time.dosing = c(24, 36)
+      )
+    ),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+})

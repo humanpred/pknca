@@ -8,6 +8,19 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
+  work from and return time since each subject's first dose (the earliest of
+  that subject's `time.dosing` when `subject.dosing` is given, or the earliest
+  `time.dosing` otherwise), aligning subjects before pooling troughs.  Every
+  returned estimate, confidence interval, `"estimates"` attribute value
+  (including the last-trough comparison behind `"not_reached"`), warning, and
+  message is on that scale.  Stepwise-linear results therefore change when the
+  first dose is not at time 0 (for example, 132 becomes 108 when dosing starts
+  at 24 h), monoexponential estimates when dosing does not start at time 0 are
+  no longer biased by the clock-time offset, and staggered cohorts starting at
+  different clock times align to the same result as synchronized cohorts.
+  Results with every subject's first dose at time 0 are unchanged.
+
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,
   `assert_intervals()`, `PKNCAdata()`, `set_intervals()`, and `pk.nca()`:

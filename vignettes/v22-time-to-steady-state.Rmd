@@ -28,6 +28,11 @@ increase toward an asymptote or by stepwise tests of the slope of a linear regre
 According to Maganti (2008), the monoexponential method is preferred.
 
 TSS can be estimated using either method using the `pk.tss()` function in PKNCA.
+Every time used and returned by `pk.tss()`, `pk.tss.monoexponential()`, and
+`pk.tss.stepwise.linear()` is the time since each subject's first dose (the
+earliest of that subject's `time.dosing` when `subject.dosing` is given, or the
+earliest `time.dosing` overall otherwise), so subjects starting at different
+clock times are aligned to their own first dose before pooling.
 
 # Example
 
