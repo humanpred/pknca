@@ -5059,7 +5059,7 @@ test_that("automatic reference finder handles numeric, factor, and empty-string 
   expect_identical(exp_num$intervals$clr.last_ref, c(NA_real_, 5, 6, NA_real_))
 })
 
-test_that("indexed secondary lookup and builder helpers handle degenerate inputs", {
+test_that("secondary lookup and batching helpers handle degenerate inputs", {
   expect_identical(PKNCA:::secondary_is_true_vec(logical(0)), logical(0))
   expect_identical(
     PKNCA:::secondary_is_true_vec(c(TRUE, FALSE, NA)),
@@ -5067,32 +5067,7 @@ test_that("indexed secondary lookup and builder helpers handle degenerate inputs
   )
   expect_identical(PKNCA:::secondary_is_true_vec(c(1L, 0L)), c(FALSE, FALSE))
 
-  env_empty <- PKNCA:::secondary_split_env(character(0))
-  expect_null(PKNCA:::secondary_env_get(env_empty, "missing"))
-
-  expect_identical(PKNCA:::secondary_expand_depends(character(0)), character(0))
-  expect_true("auclast" %in% PKNCA:::secondary_expand_depends("auclast.dn"))
-
-  iv_zero <- data.frame(start = numeric(0), end = numeric(0), cmax = logical(0))
-  expect_identical(
-    PKNCA:::secondary_active_param_cols(iv_zero),
-    character(0)
-  )
-  expect_identical(
-    PKNCA:::secondary_row_expanded_params(iv_zero, 1L, character(0)),
-    character(0)
-  )
-  expect_identical(
-    ls(PKNCA:::secondary_interval_id_index(iv_zero)),
-    character(0)
-  )
-  iv_na_id <- data.frame(start = 0, end = 24, interval_id = NA_character_)
-  expect_identical(
-    ls(PKNCA:::secondary_interval_id_index(iv_na_id)),
-    character(0)
-  )
-
-  # Empty results lookup key and index
+  # Empty results lookup key, index, batch lookup, and first-instance index
   empty_res <- data.frame(
     PPTESTCD = character(0), start = numeric(0), end = numeric(0),
     PPORRES = numeric(0), exclude = character(0),
@@ -5103,39 +5078,73 @@ test_that("indexed secondary lookup and builder helpers handle degenerate inputs
     character(0)
   )
   empty_idx <- PKNCA:::secondary_lookup_index(empty_res, character(0))
-  expect_true(is.environment(empty_idx))
+  expect_identical(empty_idx, stats::setNames(list(), character(0)))
   expect_identical(
     PKNCA:::secondary_instance_first_idx(empty_res, integer(0), character(0)),
     integer(0)
   )
-
-  # Mixed factor and character values in pending created describe columns
-  created_mix <- list(
-    list(desc = list(arm = factor("A", levels = "A"))),
-    list(desc = list(arm = "B"))
-  )
   expect_identical(
-    PKNCA:::secondary_collect_desc_col(created_mix, "arm"),
-    c("A", "B")
+    PKNCA:::secondary_instance_first_idx(
+      data.frame(PPTESTCD = c("ae", "cmax")),
+      c(1L, 2L),
+      character(0)
+    ),
+    1L
+  )
+  batch_empty <- PKNCA:::secondary_lookup_batch(
+    empty_res, empty_idx, data.frame(row.names = integer(0)), NULL,
+    numeric(0), numeric(0), "auclast", character(0)
+  )
+  expect_identical(batch_empty$n, integer(0))
+
+  # NULL and ungrouped concentration data in secondary_conc_groups()
+  iv_one <- data.frame(start = 0, end = 24, ae = TRUE)
+  cg_null <- PKNCA:::secondary_conc_groups(NULL, iv_one)
+  expect_identical(cg_null$group_cols, character(0))
+  expect_null(cg_null$groups)
+  o_flat <- PKNCAconc(data.frame(time = c(0, 12), conc = c(10, 5)), conc ~ time)
+  cg_flat <- PKNCA:::secondary_conc_groups(o_flat, iv_one)
+  expect_identical(cg_flat$group_cols, character(0))
+  expect_null(cg_flat$groups)
+
+  # Empty created_refs leaves intervals unchanged; POSIXct tzone is preserved
+  expect_identical(
+    PKNCA:::secondary_bind_created_refs(iv_one, list(), get.interval.cols()),
+    iv_one
   )
   t0 <- as.POSIXct("2026-01-01 00:00:00", tz = "UTC")
-  created_ts <- list(
-    list(desc = list(start = t0)),
-    list(desc = list(start = t0 + 3600))
+  iv_ts <- data.frame(
+    PCSPEC = "urine", start = t0, end = t0 + 3600,
+    ae = TRUE, auclast = FALSE, stringsAsFactors = FALSE
   )
-  ts_out <- PKNCA:::secondary_collect_desc_col(created_ts, "start")
-  expect_identical(attr(ts_out, "tzone"), "UTC")
-  expect_equal(as.numeric(ts_out), as.numeric(c(t0, t0 + 3600)))
+  created_ts <- list(
+    list(
+      desc = data.frame(
+        PCSPEC = "plasma", start = t0, end = t0 + 3600,
+        stringsAsFactors = FALSE
+      ),
+      id = "autoref1",
+      sources = "auclast"
+    )
+  )
+  bound_ts <- PKNCA:::secondary_bind_created_refs(
+    iv_ts, created_ts, get.interval.cols()
+  )
+  expect_identical(attr(bound_ts$start, "tzone"), "UTC")
+  expect_equal(nrow(bound_ts), 2L)
+  expect_identical(bound_ts$interval_id, c(NA_character_, "autoref1"))
 
-  # Zero-duration concentration table returns row end unchanged
+  # Zero-duration concentration table and empty test_rows in collection ends
   d_zero_dur <- data.frame(
     subject = 1L, time = c(0, 12), conc = c(10, 5), dur = c(0, 0)
   )
   o_zero_dur <- PKNCAconc(d_zero_dur, conc ~ time | subject, duration = "dur")
   iv_zd <- data.frame(start = 0, end = 12, ae = TRUE)
-  dur_idx <- PKNCA:::secondary_duration_index(o_zero_dur, iv_zd)
-  expect_identical(length(dur_idx$time), 0L)
-  expect_equal(PKNCA:::secondary_collection_end_row(iv_zd, 1L, dur_idx), 12)
+  expect_equal(PKNCA:::interval_collection_ends(iv_zd, 1L, o_zero_dur), 12)
+  expect_identical(
+    PKNCA:::interval_collection_ends(iv_zd, integer(0), o_zero_dur),
+    numeric(0)
+  )
 })
 
 test_that("an explicit link sharing a reference id with an automatic link still errors on missing reference", {
