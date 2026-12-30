@@ -4,10 +4,13 @@
 \alias{pknca_find_units_param}
 \title{Find NCA parameters with a given unit type}
 \usage{
-pknca_find_units_param(unit_type)
+pknca_find_units_param(unit_type, params_by_type = NULL)
 }
 \arguments{
 \item{unit_type}{The type of unit as assigned with \code{add.interval.col}}
+
+\item{params_by_type}{Optional precomputed list mapping each \code{unit_type} to
+its parameter names (from \code{pknca_units_params_by_type()})}
 }
 \value{
 A character vector of parameters with a given unit type

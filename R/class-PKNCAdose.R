@@ -24,12 +24,17 @@
 #'   the dose amount must be given (the left hand side of the `formula`;
 #'   `pknca_error_rate_without_dose` otherwise), and the duration of each dose
 #'   is its amount divided by its rate.  A missing dose amount or rate, or a
-#'   rate of zero, gives no valid duration (`pknca_error_dose_invalid_duration`).
+#'   rate of zero, gives no valid duration
+#'   (`pknca_error_dose_invalid_duration`); a non-numeric `rate` or unknown
+#'   column name signals `pknca_error_dose_invalid_rate` (inheriting from
+#'   `pknca_error_dose_invalid_duration`).
 #'   A numeric duration is in the time unit of the analysis; a difftime
 #'   duration is converted to that unit in [PKNCAdata()].
 #' @param time.nominal (optional) The name of the nominal time column (if the
-#'   main time variable is actual time.  The `time.nominal` is not used during
-#'   calculations; it is available to assist with data summary and checking.
+#'   main time variable is actual time).  Must be a column name in `data`
+#'   (`pknca_error_timenominal_not_in_data` otherwise).  The `time.nominal` is
+#'   not used during calculations; it is available to assist with data summary
+#'   and checking.
 #' @param exclude (optional) The name of a column with doses to exclude
 #'   from calculations and summarization.  If given, the column should have
 #'   values of `NA` or `""` for doses to include and non-empty text for
@@ -87,12 +92,7 @@ PKNCAdose.data.frame <- function(data, formula, route, rate, duration,
 
   # Check inputs
   if (!missing(time.nominal)) {
-    if (!(time.nominal %in% names(data))) {
-      rlang::abort(
-        "time.nominal, if given, must be a column name in the input data.",
-        class = "pknca_error_timenominal_not_in_data"
-      )
-    }
+    assert_time_nominal_col(time.nominal = time.nominal, data = data)
   }
   # Verify that all the variables in the formula are columns in the data.
   parsed_form_raw <- parse_formula_to_cols(form = formula)
@@ -117,20 +117,39 @@ PKNCAdose.data.frame <- function(data, formula, route, rate, duration,
       !(parsed_form$dose %in% names(data))) {
     # the "." is handled in parse_formula_to_cols
     rlang::abort(
-      "The left side formula must be a variable in the data, empty, or '.'.",
+      sprintf(
+        paste0(
+          "The left side formula must be a variable in the data, empty, ",
+          "or '.' (not found: '%s')."
+        ),
+        parsed_form$dose
+      ),
       class = "pknca_error_formula_lhs_not_in_data"
     )
   }
   if (length(parsed_form$time) == 1 &&
       !(parsed_form$time %in% names(data))) {
     rlang::abort(
-      "The right side formula must be a variable in the data or '.'.",
+      sprintf(
+        paste0(
+          "The right side formula must be a variable in the data or '.' ",
+          "(not found: '%s')."
+        ),
+        parsed_form$time
+      ),
       class = "pknca_error_formula_rhs_not_in_data"
     )
   }
-  if (!all(unlist(parsed_form$groups) %in% names(data))) {
+  missing_groups <- setdiff(unlist(parsed_form$groups), names(data))
+  if (length(missing_groups) > 0) {
     rlang::abort(
-      "All of the variables in the groups must be in the data",
+      sprintf(
+        paste0(
+          "All of the variables in the groups must be in the data ",
+          "(not found: %s)."
+        ),
+        paste(sprintf("'%s'", missing_groups), collapse = ", ")
+      ),
       class = "pknca_error_groups_not_in_data"
     )
   }
@@ -203,6 +222,7 @@ setRoute <- function(object, ...) {
 #' @rdname setRoute
 #' @export
 setRoute.PKNCAdose <- function(object, route, ...) {
+  orig_names <- names(object$data)
   if (missing(route)) {
     # The route silently defaults to extravascular by design.
     object <-
@@ -215,10 +235,35 @@ setRoute.PKNCAdose <- function(object, route, ...) {
                          attr_name="route",
                          col_or_value=route)
   }
-  if (!all(tolower(getAttributeColumn(object=object, attr_name="route")[[1]]) %in%
-           c("extravascular", "intravascular"))) {
+  route_vals <- getAttributeColumn(object = object, attr_name = "route")[[1]]
+  bad_mask <- !(tolower(route_vals) %in% c("extravascular", "intravascular"))
+  if (any(bad_mask)) {
+    bad_vals <- unique(route_vals[bad_mask])
+    bad_labels <- ifelse(
+      is.na(bad_vals),
+      "NA",
+      sprintf("'%s'", as.character(bad_vals))
+    )
+    shown <- paste(utils::head(bad_labels, 5L), collapse = ", ")
+    if (length(bad_labels) > 5L) {
+      shown <- paste0(shown, ", ...")
+    }
+    col_hint <-
+      if (!missing(route) && is_missing_col_name(route, orig_names)) {
+        " (not found as a column name in the input data)"
+      } else {
+        ""
+      }
     rlang::abort(
-      "route must have values of either 'extravascular' or 'intravascular'.  Please set to one of those values and retry.",
+      sprintf(
+        paste0(
+          "route must have values of either 'extravascular' or ",
+          "'intravascular'.  Please set to one of those values and retry.  ",
+          "Invalid value(s): %s%s."
+        ),
+        shown,
+        col_hint
+      ),
       class = "pknca_error_invalid_route"
     )
   }
@@ -239,12 +284,69 @@ setRoute.PKNCAdose <- function(object, route, ...) {
 #' @export
 setDuration <- function(object, ...)
   UseMethod("setDuration")
+#' Resolve a numeric dosing argument (`rate` or `dose`) from a column or value
+#'
+#' Validates that `value` names an existing numeric column of `data` or supplies
+#' numeric values directly, aborting with `err_class` naming any missing column.
+#'
+#' @param data Dosing data frame.
+#' @param value Column name or numeric value(s).
+#' @param arg_name Argument name for messages (`"rate"` or `"dose"`).
+#' @param err_class Condition class vector for [rlang::abort()].
+#' @param call Calling environment passed to [rlang::abort()].
+#' @returns Numeric vector of resolved values.
+#' @keywords Internal
+#' @noRd
+resolve_dose_numeric_arg <- function(data,
+                                     value,
+                                     arg_name,
+                                     err_class,
+                                     call = rlang::caller_env()) {
+  orig_names <- names(data)
+  if (is_missing_col_name(value, orig_names)) {
+    rlang::abort(
+      sprintf(
+        paste0(
+          "%s must be numeric or a column name in the input data ",
+          "(not found: '%s')."
+        ),
+        arg_name,
+        as.character(value)
+      ),
+      class = err_class,
+      call = call
+    )
+  }
+  resolved <- getColumnValueOrNot(data, value, arg_name)
+  vals <- resolved$data[[resolved$name]]
+  if (!is.numeric(vals)) {
+    is_col <-
+      is.character(value) &&
+      length(value) == 1L &&
+      (value %in% orig_names)
+    msg <-
+      if (is_col) {
+        sprintf(
+          "%s (column '%s') must be numeric (got %s).",
+          arg_name,
+          value,
+          class(vals)[1L]
+        )
+      } else {
+        sprintf("%s must be numeric (got %s).", arg_name, class(vals)[1L])
+      }
+    rlang::abort(msg, class = err_class, call = call)
+  }
+  vals
+}
+
 #' @rdname setDuration
 #' @export
 setDuration.PKNCAdose <- function(object, duration, rate, dose, ...) {
   if (missing(dose)) {
     dose <- object$columns$dose
   }
+  orig_names <- names(object$data)
   if (missing(duration) && missing(rate)) {
     # The duration silently defaults to 0 (instant dosing) by design.
     object <- setAttributeColumn(object=object, attr_name="duration", default_value=0)
@@ -253,6 +355,19 @@ setDuration.PKNCAdose <- function(object, duration, rate, dose, ...) {
     # TODO: A consistency check could be done, but that would get into
     # requiring near-equal checks for floating point error.
   } else if (!missing(duration)) {
+    if (is_missing_col_name(duration, orig_names)) {
+      rlang::abort(
+        sprintf(
+          paste0(
+            "duration must be numeric without missing (NA) or infinite ",
+            "values, and all values must be >= 0 ",
+            "(column '%s' was not found in the input data)."
+          ),
+          as.character(duration)
+        ),
+        class = "pknca_error_dose_invalid_duration"
+      )
+    }
     object <- setAttributeColumn(object=object, attr_name="duration", col_or_value=duration)
   } else if (!missing(rate)) {
     # `dose` is a column name (the default) or the dose amounts
@@ -262,9 +377,22 @@ setDuration.PKNCAdose <- function(object, duration, rate, dose, ...) {
         class = "pknca_error_rate_without_dose"
       )
     }
-    tmprate <- getColumnValueOrNot(object$data, rate, "rate")
-    tmpdose <- getColumnValueOrNot(object$data, dose, "dose")
-    duration <- tmpdose$data[[tmpdose$name]]/tmprate$data[[tmprate$name]]
+    rate_vals <- resolve_dose_numeric_arg(
+      data = object$data,
+      value = rate,
+      arg_name = "rate",
+      err_class = c(
+        "pknca_error_dose_invalid_rate",
+        "pknca_error_dose_invalid_duration"
+      )
+    )
+    dose_vals <- resolve_dose_numeric_arg(
+      data = object$data,
+      value = dose,
+      arg_name = "dose",
+      err_class = "pknca_error_dose_invalid_duration"
+    )
+    duration <- dose_vals / rate_vals
     object <- setAttributeColumn(object=object, attr_name="duration", col_or_value=duration)
   }
   duration.val <- pknca_duration_check_values(getAttributeColumn(object=object, attr_name="duration")[[1]])

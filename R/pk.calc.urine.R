@@ -231,31 +231,46 @@ add.interval.col("fe",
 
 #' Calculate the midpoint collection time of the last measurable excretion rate
 #'
+#' When no collection has a usable excretion rate (for example, zero rows or
+#' all volumes or durations missing or zero), `NA_real_` is returned with the
+#' cause in its `"exclude"` attribute.  When all usable collections have
+#' concentration zero (BLQ), `NA_real_` is returned with `"No concentration is
+#' above zero"`, matching [pk.calc.tlast()].
+#'
 #' @param conc The concentration in the excreta (e.g., urine or feces)
 #' @param volume The volume (or mass) of the sample
 #' @param time The starting time of the collection interval
 #' @param duration.conc The duration of the collection interval
 #' @param check Should the concentration and time data be checked?
-#' @return The midpoint collection time of the last measurable excretion rate, or NA/0 if not available
+#' @return The midpoint collection time of the last measurable excretion rate,
+#'   or `NA_real_` with the reason in its `"exclude"` attribute when not
+#'   available
 #' @family Urine/Excretion parameters
 #' @export
 pk.calc.ertlst <- function(conc, volume, time, duration.conc, check = TRUE) {
-
-  # Generate messages about missing concentrations/volumes
-  message_all <- urine_missing_messages(conc = conc, volume = volume)
-
-  er <- conc * volume / duration.conc
-
-  if (all(is.na(er))) {
+  rates <- urine_excretion_rate(
+    conc = conc,
+    volume = volume,
+    time = time,
+    duration.conc = duration.conc
+  )
+  message_all <- rates$message_all
+  if (!any(rates$usable)) {
     ret <- NA_real_
-  } else if (all(er %in% c(0, NA))) {
-    ret <- 0
+  } else if (!any(rates$er[rates$usable] > 0)) {
+    ret <- NA_real_
+    message_all <- c(message_all, "No concentration is above zero")
   } else {
-    midtime <- time + duration.conc / 2
-    ret <- max(midtime[!is.na(er) & er != 0])
+    mask_pos <- rates$usable & rates$er > 0
+    ret <- max(rates$midtime[mask_pos])
   }
 
-  urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
+  urine_rate_result(
+    ret,
+    conc = conc,
+    volume = volume,
+    message_all = message_all
+  )
 }
 
 pknca_concept(pk.calc.ertlst) <- "last_time"
@@ -273,31 +288,39 @@ add.interval.col("ertlst",
 
 #' Calculate the maximum excretion rate
 #'
+#' When no collection has a usable excretion rate (for example, zero rows or
+#' all volumes or durations missing or zero), `NA_real_` is returned with the
+#' cause in its `"exclude"` attribute.  When usable collections have all
+#' concentrations zero (BLQ), `0` is returned, matching [pk.calc.cmax()].
+#'
 #' @param conc The concentration in the excreta (e.g., urine or feces)
 #' @param volume The volume (or mass) of the sample
 #' @param time The starting time of the collection interval
 #' @param duration.conc The duration of the collection interval
 #' @param check Should the concentration data be checked?
-#' @return The maximum excretion rate, or NA if not available
+#' @return The maximum excretion rate, or `NA_real_` with the reason in its
+#'   `"exclude"` attribute when not available
 #' @family Urine/Excretion parameters
 #' @export
 pk.calc.ermax <- function(conc, volume, time, duration.conc, check = TRUE) {
-
-  # Generate messages about missing concentrations/volumes
-  message_all <- urine_missing_messages(conc = conc, volume = volume)
-
-  if (length(conc) == 0 || all(is.na(conc))) {
+  rates <- urine_excretion_rate(
+    conc = conc,
+    volume = volume,
+    time = time,
+    duration.conc = duration.conc
+  )
+  if (!any(rates$usable)) {
     ret <- NA_real_
   } else {
-    er <- conc * volume / duration.conc
-    if (all(is.na(er))) {
-      ret <- NA_real_
-    } else {
-      ret <- max(er, na.rm=TRUE)
-    }
+    ret <- max(rates$er[rates$usable])
   }
 
-  urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
+  urine_rate_result(
+    ret,
+    conc = conc,
+    volume = volume,
+    message_all = rates$message_all
+  )
 }
 
 pknca_concept(pk.calc.ermax) <- "peak_excretion_rate"
@@ -314,38 +337,56 @@ add.interval.col("ermax",
 
 #' Calculate the midpoint collection time of the maximum excretion rate
 #'
+#' When no collection has a usable excretion rate (for example, zero rows or
+#' all volumes or durations missing or zero), `NA_real_` is returned with the
+#' cause in its `"exclude"` attribute.  When all usable collections have
+#' concentration zero (BLQ), `NA_real_` is returned with `"No concentration is
+#' above zero"`, matching [pk.calc.tmax()].
+#'
 #' @param conc The concentration in the excreta (e.g., urine or feces)
 #' @param volume The volume (or mass) of the sample
 #' @param time The starting time of the collection interval
 #' @param duration.conc The duration of the collection interval
 #' @inheritParams PKNCA.choose.option
 #' @param check Should the concentration and time data be checked?
-#' @param first.tmax If TRUE, return the first time of maximum excretion rate; otherwise, return the last
-#' @return The midpoint collection time of the maximum excretion rate, or NA if not available
+#' @param first.tmax If TRUE, return the first time of maximum excretion rate;
+#'   otherwise, return the last
+#' @return The midpoint collection time of the maximum excretion rate, or
+#'   `NA_real_` with the reason in its `"exclude"` attribute when not available
 #' @family Urine/Excretion parameters
 #' @export
-pk.calc.ertmax <- function(conc, volume, time, duration.conc, options = list(), check = TRUE, first.tmax = NULL) {
-  first.tmax <- PKNCA.choose.option(name="first.tmax", value=first.tmax, options=options)
-
-  # Generate messages about missing concentrations/volumes
-  message_all <- urine_missing_messages(conc = conc, volume = volume)
-
-  if (length(conc) == 0 || all(conc %in% c(NA, 0))) {
+pk.calc.ertmax <- function(conc, volume, time, duration.conc, options = list(),
+                           check = TRUE, first.tmax = NULL) {
+  first.tmax <- PKNCA.choose.option(
+    name = "first.tmax",
+    value = first.tmax,
+    options = options
+  )
+  rates <- urine_excretion_rate(
+    conc = conc,
+    volume = volume,
+    time = time,
+    duration.conc = duration.conc
+  )
+  message_all <- rates$message_all
+  if (!any(rates$usable)) {
     ret <- NA_real_
+  } else if (!any(rates$er[rates$usable] > 0)) {
+    ret <- NA_real_
+    message_all <- c(message_all, "No concentration is above zero")
   } else {
-    er <- conc * volume / duration.conc
-    ermax <- pk.calc.ermax(conc, volume, time, duration.conc, check = FALSE)
-    midtime <- time + duration.conc / 2
-    ret <- midtime[er %in% ermax]
-
-    if (first.tmax) {
-      ret <- ret[1]
-    } else {
-      ret <- ret[length(ret)]
-    }
+    ermax <- max(rates$er[rates$usable])
+    mask_max <- rates$usable & rates$er == ermax
+    ret <- rates$midtime[mask_max]
+    ret <- if (first.tmax) ret[1] else ret[length(ret)]
   }
 
-  urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
+  urine_rate_result(
+    ret,
+    conc = conc,
+    volume = volume,
+    message_all = message_all
+  )
 }
 
 pknca_concept(pk.calc.ertmax) <- "peak_time"
@@ -416,34 +457,41 @@ add.interval.col("erint",
 #'
 #' @details Collections are ordered by their midpoint time, matching
 #'   [pk.calc.ertlst()], which gives the midpoint time of this same collection.
-#'   When no collection has a positive excretion rate, the result is 0.
+#'   When no collection has a usable excretion rate (for example, zero rows or
+#'   all volumes or durations missing or zero), `NA_real_` is returned with the
+#'   cause in its `"exclude"` attribute.  When usable collections have all
+#'   concentrations zero (BLQ), `0` is returned, matching [pk.calc.clast.obs()].
 #'
 #' @inheritParams pk.calc.ermax
-#' @returns The last measurable (positive) excretion rate, or `NA` if not
-#'   available
+#' @returns The last measurable (positive) excretion rate, or `NA_real_` with
+#'   the reason in its `"exclude"` attribute when not available
 #' @seealso [pk.calc.ertlst()], [pk.calc.ermax()]
 #' @family Urine/Excretion parameters
 #' @export
 pk.calc.erlst <- function(conc, volume, time, duration.conc, check = TRUE) {
-
-  # Generate messages about missing concentrations/volumes
-  message_all <- urine_missing_messages(conc = conc, volume = volume)
-
-  er <- conc * volume / duration.conc
-
-  if (length(er) == 0 || all(is.na(er))) {
+  rates <- urine_excretion_rate(
+    conc = conc,
+    volume = volume,
+    time = time,
+    duration.conc = duration.conc
+  )
+  if (!any(rates$usable)) {
     ret <- NA_real_
   } else {
-    mask_measurable <- !is.na(er) & er != 0
-    if (!any(mask_measurable)) {
+    mask_pos <- rates$usable & rates$er > 0
+    if (!any(mask_pos)) {
       ret <- 0
     } else {
-      midtime <- time + duration.conc / 2
-      ret <- er[mask_measurable][which.max(midtime[mask_measurable])]
+      ret <- rates$er[mask_pos][which.max(rates$midtime[mask_pos])]
     }
   }
 
-  urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
+  urine_rate_result(
+    ret,
+    conc = conc,
+    volume = volume,
+    message_all = rates$message_all
+  )
 }
 
 pknca_concept(pk.calc.erlst) <- "excretion_rate"
@@ -482,6 +530,9 @@ PKNCA.set.summary(
 generate_missing_messages <- function(a, b,
                                       name_a = deparse(substitute(a)),
                                       name_b = deparse(substitute(b))) {
+  if (length(a) == 0L || length(b) == 0L) {
+    return(sprintf("All %s and %s are missing", name_a, name_b))
+  }
 
   mask_a <- is.na(a)
   mask_b <- is.na(b)
@@ -531,6 +582,95 @@ urine_missing_messages <- function(conc, volume) {
     ret <- c(ret, "At least one concentration associated with a collection volume was missing")
   }
   ret
+}
+
+# Name the cause when no collection yields a usable excretion rate and no
+# collection has a volume with a missing concentration (which
+# urine_missing_messages() already reports).  Returns NULL when all volumes are
+# missing, because urine_missing_messages() already states that cause.
+urine_unusable_rate_reason <- function(volume, duration.conc, has_cv) {
+  if (!any(has_cv)) {
+    if (all(is.na(volume))) {
+      NULL
+    } else if (all(!is.na(volume) & volume == 0)) {
+      "All volumes are zero"
+    } else {
+      "No volume is above zero"
+    }
+  } else {
+    dur_missing <- is.na(duration.conc) & has_cv
+    if (all(dur_missing[has_cv])) {
+      if (all(is.na(duration.conc))) {
+        "All collection durations are missing"
+      } else {
+        "Collection duration is missing for all collections with volume"
+      }
+    } else if (all(!is.na(duration.conc) & duration.conc == 0)) {
+      "All collection durations are zero"
+    } else {
+      "No collection duration is above zero"
+    }
+  }
+}
+
+# Compute usable excretion rates for urine/fecal collections and collect any
+# exclusion messages.  A collection yields a usable excretion rate when its
+# concentration is not missing, its volume is positive, and its collection
+# duration is positive.  When no collection yields a usable rate, `usable` is
+# all FALSE and `message_all` names the cause.
+urine_excretion_rate <- function(conc, volume, time, duration.conc) {
+  message_all <- urine_missing_messages(conc = conc, volume = volume)
+  if (length(conc) == 0L || length(volume) == 0L ||
+      length(time) == 0L || length(duration.conc) == 0L) {
+    if (length(message_all) == 0L) {
+      message_all <-
+        if (length(duration.conc) == 0L) {
+          "All collection durations are missing"
+        } else {
+          "No time data in the interval"
+        }
+    }
+    return(list(
+      er = numeric(0),
+      usable = logical(0),
+      midtime = numeric(0),
+      message_all = message_all
+    ))
+  }
+
+  if (urine_collection_amount_missing(conc = conc, volume = volume)) {
+    n <- length(conc)
+    return(list(
+      er = rep(NA_real_, n),
+      usable = rep(FALSE, n),
+      midtime = time + duration.conc / 2,
+      message_all = message_all
+    ))
+  }
+
+  has_cv <- !is.na(conc) & !is.na(volume) & volume > 0
+  usable <- has_cv & !is.na(duration.conc) & duration.conc > 0
+  er <- rep(NA_real_, length(usable))
+  er[usable] <- (conc * volume / duration.conc)[usable]
+  midtime <- time + duration.conc / 2
+
+  if (!any(usable)) {
+    reason <- urine_unusable_rate_reason(
+      volume = volume,
+      duration.conc = duration.conc,
+      has_cv = has_cv
+    )
+    if (!is.null(reason)) {
+      message_all <- c(message_all, reason)
+    }
+  }
+
+  list(
+    er = er,
+    usable = usable,
+    midtime = midtime,
+    message_all = message_all
+  )
 }
 
 # The result of an excretion rate (ertlst, ermax, ertmax, erlst) with the

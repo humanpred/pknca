@@ -17,7 +17,10 @@
 #'   context-specific default into the `impute` column, whereas a method
 #'   string leaves the generated intervals without a column default so the
 #'   argument applies to every generated interval.  [get_impute_method()]
-#'   gives the exact rule.  See
+#'   gives the exact rule, and [assert_impute_method()] verifies that every
+#'   resolved method function exists (`pknca_error_impute_funs_not_found`
+#'   otherwise), so custom `PKNCA_impute_method_*()` functions must be defined
+#'   before calling `PKNCAdata()`.  See
 #'   `vignette("v08-data-imputation", package = "PKNCA")` for more details.
 #' @param formula.conc Formula for making a `PKNCAconc` object with `data.conc`.
 #'   This must be given if `data.conc` is a data.frame, and it must not be given
@@ -457,11 +460,13 @@ pknca_warn_single_dose_aucs_unit <- function(o_conc, options) {
   if (!identical(single_dose_aucs, PKNCA_options_defaults("single.dose.aucs"))) {
     return(invisible(NULL))
   }
+  timeu_val <- o_conc$units[["timeu"]]
+  timeu_col <- o_conc$columns[["timeu"]]
   timeu <-
-    if (!is.null(o_conc$units$timeu)) {
-      as.vector(o_conc$units$timeu)
-    } else if (!is.null(o_conc$columns$timeu)) {
-      unique(as.character(as.data.frame(o_conc)[[o_conc$columns$timeu]]))
+    if (!is.null(timeu_val)) {
+      as.vector(timeu_val)
+    } else if (!is.null(timeu_col)) {
+      unique(as.character(as.data.frame(o_conc)[[timeu_col]]))
     }
   timeu <- timeu[!is.na(timeu)]
   if (length(timeu) == 0L) {

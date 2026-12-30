@@ -2008,14 +2008,14 @@ test_that("pk.calc.aucabove with negative threshold interpolates on measured con
   }
 
   # Interval end past the last sample (interval = c(0, 3)) with conc_above = -1:
-  # AUCall extrapolates the concentration to 0 at t = 3.
-  # 5 -> 1 at t = 0, 1 then 1 -> 0 over [1, 3] (linear triangle area above -1 = 3).
+  # When the last measured sample is above LOQ (conc = 1 at t = 1), AUCall
+  # equals AUClast and adds no triangle to t = 3, so only [0, 1] contributes.
   expect_equal(
     as.numeric(pk.calc.aucabove(
       conc = c(5, 1), time = c(0, 1), interval = c(0, 3),
       conc_above = -1, method = "linear"
     )),
-    7
+    4
   )
   for (method in c("lin up/log down", "lin-log")) {
     expect_equal(
@@ -2023,11 +2023,27 @@ test_that("pk.calc.aucabove with negative threshold interpolates on measured con
         conc = c(5, 1), time = c(0, 1), interval = c(0, 3),
         conc_above = -1, method = method
       )),
-      4 / log(5) + 4,
+      4 / log(5) + 1,
       tolerance = 1e-12,
       info = method
     )
   }
+  # Positive threshold with an interval end past a positive last sample:
+  # [0, 1] above 0.5 = 0.5625, [1, 2] above 0.5 = 1, no triangle on [2, 4].
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = c(0, 2, 1), time = c(0, 1, 2), interval = c(0, 4),
+      conc_above = 0.5, method = "linear"
+    )),
+    1.5625
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = c(0, 2, 1), time = c(0, 1, 2), interval = c(0, Inf),
+      conc_above = 0.5, method = "linear"
+    )),
+    1.5625
+  )
   # 5 -> 0 at t = 0, 1 then 0 -> 0 over [1, 3] (area above -1 = 3.5 + 2 = 5.5).
   for (method in c("linear", "lin up/log down", "lin-log")) {
     expect_equal(
