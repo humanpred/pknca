@@ -56,13 +56,18 @@ dose is assumed to be a bolus (\code{duration = 0}).  If \code{rate} is given, t
 the dose amount must be given (the left hand side of the \code{formula};
 \code{pknca_error_rate_without_dose} otherwise), and the duration of each dose
 is its amount divided by its rate.  A missing dose amount or rate, or a
-rate of zero, gives no valid duration (\code{pknca_error_dose_invalid_duration}).
+rate of zero, gives no valid duration
+(\code{pknca_error_dose_invalid_duration}); a non-numeric \code{rate} or unknown
+column name signals \code{pknca_error_dose_invalid_rate} (inheriting from
+\code{pknca_error_dose_invalid_duration}).
 A numeric duration is in the time unit of the analysis; a difftime
 duration is converted to that unit in \code{\link[=PKNCAdata]{PKNCAdata()}}.}
 
 \item{time.nominal}{(optional) The name of the nominal time column (if the
-main time variable is actual time.  The \code{time.nominal} is not used during
-calculations; it is available to assist with data summary and checking.}
+main time variable is actual time).  Must be a column name in \code{data}
+(\code{pknca_error_timenominal_not_in_data} otherwise).  The \code{time.nominal} is
+not used during calculations; it is available to assist with data summary
+and checking.}
 
 \item{exclude}{(optional) The name of a column with doses to exclude
 from calculations and summarization.  If given, the column should have

@@ -530,7 +530,6 @@ test_that("a secondary result takes its units from the groups its values came fr
   # units fit a value that did not come from one group
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
   expect_equal(d_res$PPORRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*ng/mL)")
-  # The composite is not dimensionless, so it is its own standardized unit
   expect_equal(d_res$PPSTRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*ng/mL)")
   expect_equal(d_res$PPSTRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
   # With automatic conversion, the composed renal clearance is in "L/hr", as
@@ -560,34 +559,52 @@ test_that("a secondary result names the group its reference came from", {
   expect_true(all(is.na(d_res$subject_ref[!mask_secondary])))
 })
 
-# 6.4-2a: the units table itself, which is where the composition happens
-test_that("pknca_units_table() composes secondary units from both sides", {
+# 6.4-2a: the units table keeps one row per group stratum, and pair rows are
+# composed at unit assignment for the linked pairs and parameters in the results
+test_that("pknca_units_table() keeps one row per group and composes secondary units at join", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
   units_tbl <- o_data_units_sec("ng/mL")$units
+  expect_false("PCSPEC_ref" %in% names(units_tbl))
+  # Single-group rows hold each group's own units
+  expect_equal(
+    units_tbl$PPORRESU[
+      units_tbl$PPTESTCD %in% "clr.last" & units_tbl$PCSPEC %in% "urine"
+    ],
+    "mg/(hr*mg/L)"
+  )
+  # Composing at join time builds pair rows for the requested secondary results
+  mock_result <- data.frame(
+    PCSPEC = c("urine", "urine", "urine"),
+    PCSPEC_ref = c("plasma", "plasma", "urine"),
+    PPTESTCD = c("clr.last", "ratio.cmax", "ratio.cmax"),
+    PPORRES = c(1, 1, 1),
+    stringsAsFactors = FALSE
+  )
+  joined_tbl <- PKNCA:::pknca_units_table_join_pairs(units_tbl, mock_result)
   mask_clr_pair <-
-    units_tbl$PPTESTCD %in% "clr.last" &
-    units_tbl$PCSPEC %in% "urine" & units_tbl$PCSPEC_ref %in% "plasma"
-  expect_equal(units_tbl$PPORRESU[mask_clr_pair], "mg/(hr*ng/mL)")
+    joined_tbl$PPTESTCD %in% "clr.last" &
+    joined_tbl$PCSPEC %in% "urine" & joined_tbl$PCSPEC_ref %in% "plasma"
+  expect_equal(joined_tbl$PPORRESU[mask_clr_pair], "mg/(hr*ng/mL)")
   # The row for a renal clearance that names no reference is the single-group
   # row the table has always had
   mask_clr_alone <-
-    units_tbl$PPTESTCD %in% "clr.last" &
-    units_tbl$PCSPEC %in% "urine" & is.na(units_tbl$PCSPEC_ref)
-  expect_equal(units_tbl$PPORRESU[mask_clr_alone], "mg/(hr*mg/L)")
+    joined_tbl$PPTESTCD %in% "clr.last" &
+    joined_tbl$PCSPEC %in% "urine" & is.na(joined_tbl$PCSPEC_ref)
+  expect_equal(joined_tbl$PPORRESU[mask_clr_alone], "mg/(hr*mg/L)")
   # A quotient of two convertible concentrations is a pure number:  PPORRES
   # carries mg/L over ng/mL, and one mg/L is 1000 ng/mL
   mask_ratio_pair <-
-    units_tbl$PPTESTCD %in% "ratio.cmax" &
-    units_tbl$PCSPEC %in% "urine" & units_tbl$PCSPEC_ref %in% "plasma"
-  expect_equal(units_tbl$PPORRESU[mask_ratio_pair], "(mg/L)/(ng/mL)")
-  expect_equal(units_tbl$PPSTRESU[mask_ratio_pair], "unitless")
-  expect_equal(units_tbl$conversion_factor[mask_ratio_pair], 1000)
+    joined_tbl$PPTESTCD %in% "ratio.cmax" &
+    joined_tbl$PCSPEC %in% "urine" & joined_tbl$PCSPEC_ref %in% "plasma"
+  expect_equal(joined_tbl$PPORRESU[mask_ratio_pair], "(mg/L)/(ng/mL)")
+  expect_equal(joined_tbl$PPSTRESU[mask_ratio_pair], "unitless")
+  expect_equal(joined_tbl$conversion_factor[mask_ratio_pair], 1000)
   # A ratio of a group against itself is unitless
   mask_ratio_same <-
-    units_tbl$PPTESTCD %in% "ratio.cmax" &
-    units_tbl$PCSPEC %in% "urine" & units_tbl$PCSPEC_ref %in% "urine"
-  expect_equal(units_tbl$PPORRESU[mask_ratio_same], "unitless")
-  expect_equal(units_tbl$conversion_factor[mask_ratio_same], 1)
+    joined_tbl$PPTESTCD %in% "ratio.cmax" &
+    joined_tbl$PCSPEC %in% "urine" & joined_tbl$PCSPEC_ref %in% "urine"
+  expect_equal(joined_tbl$PPORRESU[mask_ratio_same], "unitless")
+  expect_equal(joined_tbl$conversion_factor[mask_ratio_same], 1)
 })
 
 # 6.4-2b: a ratio of two analytes reported in different concentration units is
@@ -743,11 +760,16 @@ test_that("preferred units reach the composed units of a secondary parameter", {
   expect_equal(d_res_auto$PPSTRES[mask_clr_auto], 350/144*24*1000)
 })
 
-# 6.4-7: the units table keys the reference side on the columns its minimal
-# grouping kept, and a group column it dropped stays dropped
+# 6.4-7: the units table keeps only the minimal grouping columns, and reference
+# pairing at join time follows those columns while dropped columns stay dropped
 test_that("the reference columns follow the minimal grouping of the units table", {
   o_data_two <- o_data_units_sec("ng/mL", subjects = 1:2)
-  expect_equal(grep("_ref$", names(o_data_two$units), value = TRUE), "PCSPEC_ref")
+  unit_group_cols <- setdiff(
+    names(o_data_two$units),
+    c("PPTESTCD", "PPORRESU", "PPSTRESU", "conversion_factor")
+  )
+  expect_equal(unit_group_cols, "PCSPEC")
+  expect_false(any(grepl("_ref$", names(o_data_two$units))))
   d_res <- as.data.frame(pk.nca(o_data_two))
   d_clr <- d_res[d_res$PPTESTCD %in% "clr.last", ]
   expect_equal(nrow(d_clr), 2L)
@@ -786,7 +808,7 @@ test_that("a same-interval secondary result joins the units row that names no re
       intervals = data.frame(start = 0, end = 24, ae = TRUE, auclast = TRUE, clr.last = TRUE),
       options = list(auc.method = "linear")
     )
-  expect_true("PCSPEC_ref" %in% names(o_data_leg$units))
+  expect_false("PCSPEC_ref" %in% names(o_data_leg$units))
   d_res <- as.data.frame(pk.nca(o_data_leg))
   expect_false(any(grepl("_ref$", names(d_res))))
   d_clr <- d_res[d_res$PPTESTCD %in% "clr.last", ]
@@ -2503,7 +2525,7 @@ test_that("a missing automatically linked own-side value degrades to NA", {
       options = list(),
       secondary_auto =
         list(
-          links = data.frame(param = "clr.last", ref_id = "autoref1"),
+          links = data.frame(param = "clr.last", row = 2L, ref_id = "autoref1"),
           failures =
             data.frame(
               PCSPEC = character(0), start = numeric(0), end = numeric(0),
@@ -4357,7 +4379,9 @@ test_that("pk_nca_secondary() honors skip_empty_auto_failures for unmatched fail
     ),
     options = list(),
     secondary_auto = list(
-      links = data.frame(param = character(0), ref_id = character(0)),
+      links = data.frame(
+        param = character(0), row = integer(0), ref_id = character(0)
+      ),
       failures = data.frame(
         PCSPEC = "urine",
         start = 0,
@@ -4476,5 +4500,1361 @@ test_that("assert_group_cols_not_ref() and secondary_ref_group_col_names() handl
       data.frame(arm_ref = "A", PCSPEC = "U", arm_ref_ref = "A", PCSPEC_ref = "P")
     ),
     c("arm_ref_ref", "PCSPEC_ref")
+  )
+})
+
+# Impute-split and keep_interval_cols-split intervals -------------------------
+
+# Two-interval IV bolus fixture with hand-computable Cmax and C0:
+#   0-24:  trough 2 at t=0, post-dose (1, 100), (2, 50), (4, 25), (24, 5)
+#          -> cmax = 100, c0 = 100 * (100/50)^1 = 200
+#   24-48: trough 5 at t=24, post-dose (25, 300), (26, 100), (28, 50), (48, 10)
+#          -> cmax = 300, c0 = 300 * (300/100)^1 = 900
+#   Exact ratios: ratio.cmax = 300/100 = 3, ratio.c0 = 900/200 = 4.5
+make_iv_bolus_split_fixture <- function() {
+  d_conc <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2, 4, 24, 25, 26, 28, 48),
+    conc = c(2, 100, 50, 25, 5, 300, 100, 50, 10)
+  )
+  d_dose <- data.frame(
+    subject = 1,
+    time = c(0, 24),
+    dose = c(100, 100),
+    route = "intravascular"
+  )
+  list(
+    conc = PKNCAconc(d_conc, conc ~ time | subject),
+    dose = PKNCAdose(d_dose, dose ~ time | subject, route = "route")
+  )
+}
+
+test_that("steady-state IV bolus split intervals compute ratio.cmax and ratio.c0", {
+  fix <- make_iv_bolus_split_fixture()
+  iv <- pknca_interval_table(
+    c(0, 24), c(24, 48),
+    dosing = "steady_state",
+    route = "iv_bolus"
+  )
+  expect_equal(nrow(iv), 4L)
+  expect_identical(
+    iv$impute,
+    c(NA_character_, "start_predose", NA_character_, "start_predose")
+  )
+
+  # interval_add_secondary() puts ratio.cmax on the start_predose row only
+  iv_cmax <- interval_add_secondary(
+    iv,
+    param = "ratio.cmax",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_cmax$interval_id, c("ref1", "ref1", NA, NA))
+  expect_identical(iv_cmax$ratio.cmax, c(FALSE, FALSE, FALSE, TRUE))
+  expect_identical(iv_cmax$ratio.cmax_ref, c(NA, NA, NA, "ref1"))
+
+  # Adding ratio.c0 puts it on the unimputed c0 row only
+  iv_both <- interval_add_secondary(
+    iv_cmax,
+    param = "ratio.c0",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_both$interval_id, c("ref1", "ref1", NA, NA))
+  expect_identical(iv_both$ratio.c0, c(FALSE, FALSE, TRUE, FALSE))
+  expect_identical(iv_both$ratio.c0_ref, c(NA, NA, "ref1", NA))
+
+  res <- pk.nca(PKNCAdata(fix$conc, fix$dose, intervals = iv_both))
+  df_all <- as.data.frame(res)
+  r_cmax <- df_all[df_all$PPTESTCD %in% "ratio.cmax", ]
+  r_c0 <- df_all[df_all$PPTESTCD %in% "ratio.c0", ]
+  expect_equal(nrow(r_cmax), 1L)
+  expect_equal(r_cmax$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(r_cmax$impute, "start_predose")
+  expect_equal(r_cmax$start, 24)
+  expect_equal(r_cmax$end, 48)
+  expect_identical(r_cmax$PPANMETH, "Reference interval: 0-24")
+
+  expect_equal(nrow(r_c0), 1L)
+  expect_equal(r_c0$PPORRES, 4.5, tolerance = 1e-12)
+  expect_identical(r_c0$impute, NA_character_)
+  expect_equal(r_c0$start, 24)
+  expect_equal(r_c0$end, 48)
+  expect_identical(r_c0$PPANMETH, "Reference interval: 0-24")
+
+  # Both ratios survive filter_requested = TRUE on their own impute rows
+  df_req <- as.data.frame(res, filter_requested = TRUE)
+  req_cmax <- df_req[df_req$PPTESTCD %in% "ratio.cmax", ]
+  req_c0 <- df_req[df_req$PPTESTCD %in% "ratio.c0", ]
+  expect_equal(nrow(req_cmax), 1L)
+  expect_equal(req_cmax$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(req_cmax$impute, "start_predose")
+  expect_equal(nrow(req_c0), 1L)
+  expect_equal(req_c0$PPORRES, 4.5, tolerance = 1e-12)
+  expect_identical(req_c0$impute, NA_character_)
+
+  # summary() reports each ratio on the row that requested it
+  df_sum <- as.data.frame(summary(res))
+  expect_identical(df_sum$ratio.cmax, c(".", ".", ".", "3.00"))
+  expect_identical(df_sum$ratio.c0, c(".", ".", "4.50", "."))
+
+  # Post-hoc exclusion propagates selectively to the matching split row
+  res_ex <- exclude(
+    res,
+    reason = "Bad reference Cmax",
+    mask = df_all$PPTESTCD %in% "cmax" & df_all$start == 0
+  )
+  df_ex <- as.data.frame(res_ex)
+  expect_identical(
+    df_ex$exclude[df_ex$PPTESTCD %in% "ratio.cmax"],
+    "Reference cmax (0-24): Bad reference Cmax"
+  )
+  expect_identical(
+    df_ex$exclude[df_ex$PPTESTCD %in% "ratio.c0"],
+    NA_character_
+  )
+})
+
+test_that("single-dose IV bolus resolves c0 and dependency auclast on split intervals", {
+  fix <- make_iv_bolus_split_fixture()
+  iv_sd <- pknca_interval_table(
+    c(0, 24), c(24, 48),
+    dosing = "single",
+    route = "iv_bolus"
+  )
+
+  # On single-dose IV bolus, row 2 calculates c0 and auclast as dependencies of
+  # aucivlast while row 1 explicitly requests c0.
+  iv_c0 <- interval_add_secondary(
+    iv_sd,
+    param = "ratio.c0",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_c0$ratio.c0, c(FALSE, FALSE, TRUE, FALSE))
+  res_c0 <- pk.nca(
+    PKNCAdata(
+      fix$conc, fix$dose, intervals = iv_c0,
+      options = list(auc.method = "linear")
+    )
+  )
+  df_c0 <- as.data.frame(res_c0, filter_requested = TRUE)
+  expect_equal(
+    df_c0$PPORRES[df_c0$PPTESTCD %in% "ratio.c0"],
+    4.5,
+    tolerance = 1e-12
+  )
+  expect_identical(
+    df_c0$impute[df_c0$PPTESTCD %in% "ratio.c0"],
+    NA_character_
+  )
+
+  # Excluding the requested c0 row propagates even though row 2 also holds c0
+  df_c0_full <- as.data.frame(res_c0)
+  res_c0_ex <- exclude(
+    res_c0,
+    reason = "Bad reference C0",
+    mask = df_c0_full$PPTESTCD %in% "c0" &
+      df_c0_full$start == 0 &
+      is.na(df_c0_full$impute)
+  )
+  df_c0_ex <- as.data.frame(res_c0_ex)
+  expect_identical(
+    df_c0_ex$exclude[df_c0_ex$PPTESTCD %in% "ratio.c0"],
+    "Reference c0 (0-24): Bad reference C0"
+  )
+
+  # ratio.auclast resolves auclast to the imputed row (already a dependency of
+  # aucivlast) both via interval_add_secondary() and expand_secondary_intervals()
+  iv_auc <- interval_add_secondary(
+    iv_sd,
+    param = "ratio.auclast",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_auc$auclast, c(FALSE, TRUE, FALSE, FALSE))
+  expect_identical(iv_auc$ratio.auclast, c(FALSE, FALSE, FALSE, TRUE))
+  res_auc <- pk.nca(
+    PKNCAdata(
+      fix$conc, fix$dose, intervals = iv_auc,
+      options = list(auc.method = "linear")
+    )
+  )
+  df_auc <- as.data.frame(res_auc)
+  # Linear trapezoids:
+  #   0-24:  (2+100)/2*1 + (100+50)/2*1 + (50+25)/2*2 + (25+5)/2*20 = 501
+  #   24-48: (5+300)/2*1 + (300+100)/2*1 + (100+50)/2*2 + (50+10)/2*20 = 1102.5
+  expect_equal(
+    df_auc$PPORRES[df_auc$PPTESTCD %in% "ratio.auclast"],
+    1102.5 / 501,
+    tolerance = 1e-12
+  )
+  expect_identical(
+    df_auc$impute[df_auc$PPTESTCD %in% "ratio.auclast"],
+    "start_predose_conc0"
+  )
+
+  # Same via hand-written link where expand_secondary_intervals() adds auclast
+  iv_auc_manual <- iv_sd
+  iv_auc_manual$interval_id <- c("ref1", "ref1", NA, NA)
+  iv_auc_manual$ratio.auclast <- c(FALSE, FALSE, FALSE, TRUE)
+  iv_auc_manual$ratio.auclast_ref <- c(NA, NA, NA, "ref1")
+  res_auc_m <- pk.nca(
+    PKNCAdata(
+      fix$conc, fix$dose, intervals = iv_auc_manual,
+      options = list(auc.method = "linear")
+    )
+  )
+  df_auc_m <- as.data.frame(res_auc_m, filter_requested = TRUE)
+  expect_equal(
+    df_auc_m$PPORRES[df_auc_m$PPTESTCD %in% "ratio.auclast"],
+    1102.5 / 501,
+    tolerance = 1e-12
+  )
+})
+
+test_that("interval_add_secondary() respects impute exclusions when inputs are not yet requested", {
+  # On steady-state IV bolus, neither row requests aucivlast -> pick imputed row
+  iv_ss <- pknca_interval_table(
+    c(0, 24), c(24, 48),
+    dosing = "steady_state",
+    route = "iv_bolus"
+  )
+  iv_auciv <- interval_add_secondary(
+    iv_ss,
+    param = "ratio.aucivlast",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_auciv$aucivlast, c(FALSE, TRUE, FALSE, FALSE))
+  expect_identical(iv_auciv$ratio.aucivlast, c(FALSE, FALSE, FALSE, TRUE))
+
+  # When start_cmin excludes cmin, ratio.cmin and cmin go on the unimputed row
+  iv_md <- data.frame(
+    start = c(0, 0, 24, 24),
+    end = c(24, 24, 48, 48),
+    impute = c(NA_character_, "start_cmin", NA_character_, "start_cmin"),
+    count.conc.measured = c(TRUE, FALSE, TRUE, FALSE),
+    cmax = c(FALSE, TRUE, FALSE, TRUE)
+  )
+  iv_cmin <- interval_add_secondary(
+    iv_md,
+    param = "ratio.cmin",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_cmin$cmin, c(TRUE, FALSE, FALSE, FALSE))
+  expect_identical(iv_cmin$ratio.cmin, c(FALSE, FALSE, TRUE, FALSE))
+})
+
+test_that("genuinely ambiguous links on split intervals still abort", {
+  fix <- make_iv_bolus_split_fixture()
+  iv <- pknca_interval_table(
+    c(0, 24), c(24, 48),
+    dosing = "steady_state",
+    route = "iv_bolus"
+  )
+
+  # Both split rows of the reference interval explicitly request cmax
+  iv_ambig_ref <- iv
+  iv_ambig_ref$interval_id <- c("ref1", "ref1", NA, NA)
+  iv_ambig_ref$cmax <- c(TRUE, TRUE, FALSE, TRUE)
+  iv_ambig_ref$ratio.cmax <- c(FALSE, FALSE, FALSE, TRUE)
+  iv_ambig_ref$ratio.cmax_ref <- c(NA, NA, NA, "ref1")
+  expect_error(
+    pk.nca(PKNCAdata(fix$conc, fix$dose, intervals = iv_ambig_ref)),
+    class = "pknca_error_secondary_ambiguous_reference"
+  )
+
+  # Duplicate reference rows sharing the same impute value are still ambiguous
+  iv_dup_ref <- rbind(iv[c(1, 2, 2, 3, 4), ])
+  rownames(iv_dup_ref) <- NULL
+  iv_dup_ref$interval_id <- c("ref1", "ref1", NA, NA, NA)
+  iv_dup_ref$ratio.cmax <- c(FALSE, FALSE, FALSE, FALSE, TRUE)
+  iv_dup_ref$ratio.cmax_ref <- c(NA, NA, NA, NA, "ref1")
+  expect_error(
+    pk.nca(PKNCAdata(fix$conc, fix$dose, intervals = iv_dup_ref)),
+    class = "pknca_error_secondary_ambiguous_reference"
+  )
+
+  # Duplicate requesting rows sharing the same impute value are still ambiguous
+  iv_dup_own <- rbind(iv[c(1, 2, 3, 4, 4), ])
+  rownames(iv_dup_own) <- NULL
+  iv_dup_own$interval_id <- c("ref1", "ref1", NA, NA, NA)
+  iv_dup_own$ratio.cmax <- c(FALSE, FALSE, FALSE, TRUE, TRUE)
+  iv_dup_own$ratio.cmax_ref <- c(NA, NA, NA, "ref1", "ref1")
+  expect_error(
+    pk.nca(PKNCAdata(fix$conc, fix$dose, intervals = iv_dup_own)),
+    class = "pknca_error_secondary_ambiguous_reference"
+  )
+})
+
+test_that("automatic linkage, auto failures, custom impute, and keep_interval_cols work on split intervals", {
+  # interval_add_secondary(reference = NULL) on a split urine interval
+  iv_urine_split <- data.frame(
+    PCSPEC = c("urine", "urine"),
+    start = c(0, 0),
+    end = c(24, 24),
+    impute = c(NA_character_, "start_conc0"),
+    count.conc.measured = c(TRUE, FALSE),
+    ae = c(FALSE, TRUE)
+  )
+  o_data_urine <- PKNCAdata(
+    o_conc_sec,
+    intervals = iv_urine_split,
+    options = list(auc.method = "linear")
+  )
+  expect_message(
+    o_data_linked <- interval_add_secondary(o_data_urine, param = "clr.last"),
+    class = "pknca_message_secondary_created_interval"
+  )
+  expect_identical(o_data_linked$intervals$clr.last, c(FALSE, TRUE, FALSE))
+  res_urine <- pk.nca(o_data_linked)
+  df_urine <- as.data.frame(res_urine, filter_requested = TRUE)
+  r_clr <- df_urine[df_urine$PPTESTCD %in% "clr.last", ]
+  expect_equal(nrow(r_clr), 1L)
+  # start_conc0 sets urine conc at t=0 from 2 to 0 -> ae = 0*100 + 1*150 = 150
+  # plasma auclast = 144 -> clr.last = 150 / 144
+  expect_equal(r_clr$PPORRES, 150 / 144, tolerance = 1e-12)
+  expect_identical(r_clr$impute, "start_conc0")
+
+  # Automatic group_ref metabolite ratio on a split IV bolus table
+  d_met_iv <- rbind(
+    data.frame(
+      Analyte = "parent", subject = 1,
+      time = c(0, 1, 2, 4, 24), conc = c(2, 100, 50, 25, 5)
+    ),
+    data.frame(
+      Analyte = "metabolite", subject = 1,
+      time = c(0, 1, 2, 4, 24), conc = c(1, 40, 20, 10, 2)
+    )
+  )
+  d_dose_met <- data.frame(
+    subject = 1, time = 0, dose = 100, route = "intravascular"
+  )
+  iv_met <- pknca_interval_table(
+    0, 24,
+    dosing = "steady_state",
+    route = "iv_bolus",
+    include = "ratio.cmax"
+  )
+  o_data_met <- PKNCAdata(
+    PKNCAconc(d_met_iv, conc ~ time | Analyte + subject),
+    PKNCAdose(d_dose_met, dose ~ time | subject, route = "route"),
+    intervals = iv_met,
+    group_ref = data.frame(Analyte = "parent")
+  )
+  expect_message(
+    res_met <- pk.nca(o_data_met),
+    class = "pknca_message_secondary_ref_created"
+  )
+  df_met <- as.data.frame(res_met, filter_requested = TRUE)
+  r_met <- df_met[df_met$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_met), 2L)
+  expect_identical(r_met$impute, c("start_predose", "start_predose"))
+  expect_equal(
+    r_met$PPORRES[r_met$Analyte %in% "metabolite"],
+    0.4,
+    tolerance = 1e-12
+  )
+  expect_true(is.na(r_met$PPORRES[r_met$Analyte %in% "parent"]))
+
+  # Automatic failure on a split requesting row keeps the requesting row's impute
+  d_only_parent <- d_met_iv[d_met_iv$Analyte == "parent", ]
+  o_data_fail <- PKNCAdata(
+    PKNCAconc(d_only_parent, conc ~ time | Analyte + subject),
+    PKNCAdose(d_dose_met, dose ~ time | subject, route = "route"),
+    intervals = iv_met,
+    group_ref = data.frame(Analyte = "parent")
+  )
+  expect_warning(
+    res_fail <- pk.nca(o_data_fail),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_fail <- as.data.frame(res_fail, filter_requested = TRUE)
+  r_fail <- df_fail[df_fail$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_fail), 1L)
+  expect_true(is.na(r_fail$PPORRES))
+  expect_identical(r_fail$impute, "start_predose")
+
+  # Custom imputation column name via PKNCAdata(impute = "my_impute")
+  fix <- make_iv_bolus_split_fixture()
+  iv_custom <- pknca_interval_table(
+    c(0, 24), c(24, 48),
+    dosing = "steady_state",
+    route = "iv_bolus"
+  )
+  names(iv_custom)[names(iv_custom) == "impute"] <- "my_impute"
+  o_data_custom <- PKNCAdata(
+    fix$conc, fix$dose, intervals = iv_custom, impute = "my_impute"
+  )
+  o_data_custom <- interval_add_secondary(
+    o_data_custom,
+    param = "ratio.cmax",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(o_data_custom$intervals$ratio.cmax, c(FALSE, FALSE, FALSE, TRUE))
+  res_custom <- pk.nca(o_data_custom)
+  df_custom <- as.data.frame(res_custom, filter_requested = TRUE)
+  r_custom <- df_custom[df_custom$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_custom), 1L)
+  expect_equal(r_custom$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(r_custom$my_impute, "start_predose")
+
+  # Non-impute keep_interval_cols splitting requesting rows
+  iv_note <- data.frame(
+    start = c(0, 24, 24),
+    end = c(24, 48, 48),
+    note = c("ref", "a", "b"),
+    cmax = c(TRUE, TRUE, TRUE),
+    interval_id = c("ref1", NA, NA),
+    ratio.cmax = c(FALSE, FALSE, TRUE),
+    ratio.cmax_ref = c(NA, NA, "ref1")
+  )
+  res_note <- pk.nca(
+    PKNCAdata(
+      fix$conc, fix$dose, intervals = iv_note,
+      options = list(keep_interval_cols = "note")
+    )
+  )
+  df_note <- as.data.frame(res_note, filter_requested = TRUE)
+  r_note <- df_note[df_note$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_note), 1L)
+  expect_equal(r_note$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(r_note$note, "b")
+})
+
+test_that("split-interval secondary helpers handle degenerate inputs", {
+  iv_one <- data.frame(start = 0, end = 24, cmax = TRUE)
+  expect_identical(
+    PKNCA:::interval_pick_split_row(integer(0), iv_one, param = "ratio.cmax"),
+    integer(0)
+  )
+  expect_identical(
+    PKNCA:::interval_pick_split_row(1L, iv_one, param = "ratio.cmax"),
+    1L
+  )
+  iv_ptr <- data.frame(
+    start = c(0, 0),
+    end = c(24, 24),
+    impute = c(NA_character_, "start_predose"),
+    cmax = c(FALSE, TRUE),
+    ratio.cmax = c(FALSE, TRUE),
+    ratio.cmax_ref = c("ref1", NA_character_)
+  )
+  expect_identical(
+    PKNCA:::interval_pick_split_row(
+      c(1L, 2L), iv_ptr, param = "ratio.cmax", own_args = "cmax"
+    ),
+    1L
+  )
+  expect_identical(
+    PKNCA:::interval_pick_split_row(c(1L, 2L), iv_ptr, param = NULL),
+    2L
+  )
+  expect_identical(
+    PKNCA:::interval_select_test_rows(iv_one, integer(0), param = "ratio.cmax"),
+    integer(0)
+  )
+  expect_identical(
+    PKNCA:::interval_select_test_rows(iv_one, 1L, param = "ratio.cmax"),
+    1L
+  )
+  expect_identical(
+    PKNCA:::secondary_ref_target_row(iv_one, integer(0), "cmax"),
+    NA_integer_
+  )
+  expect_identical(
+    PKNCA:::secondary_ref_target_row(iv_one, 1L, "cmax"),
+    1L
+  )
+  iv_two_none <- data.frame(start = c(0, 0), end = c(24, 24), cmax = c(FALSE, FALSE))
+  expect_identical(
+    PKNCA:::secondary_ref_target_row(iv_two_none, c(1L, 2L), "cmax"),
+    NA_integer_
+  )
+
+  # Ungrouped split-interval calculation and exclusion propagation
+  d_conc_u <- data.frame(
+    time = c(0, 1, 2, 4, 24, 25, 26, 28, 48),
+    conc = c(2, 100, 50, 25, 5, 300, 100, 50, 10)
+  )
+  d_dose_u <- data.frame(
+    time = c(0, 24),
+    dose = c(100, 100),
+    route = "intravascular"
+  )
+  iv_u <- interval_add_secondary(
+    pknca_interval_table(
+      c(0, 24), c(24, 48), dosing = "steady_state", route = "iv_bolus"
+    ),
+    param = "ratio.cmax",
+    reference = data.frame(start = 0, end = 24)
+  )
+  res_u <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc_u, conc ~ time),
+      PKNCAdose(d_dose_u, dose ~ time, route = "route"),
+      intervals = iv_u
+    )
+  )
+  df_u <- as.data.frame(res_u)
+  expect_equal(df_u$PPORRES[df_u$PPTESTCD %in% "ratio.cmax"], 3, tolerance = 1e-12)
+  res_u_ex <- exclude(
+    res_u,
+    reason = "Bad ref",
+    mask = df_u$PPTESTCD %in% "cmax" & df_u$start == 0
+  )
+  df_u_ex <- as.data.frame(res_u_ex)
+  expect_identical(
+    df_u_ex$exclude[df_u_ex$PPTESTCD %in% "ratio.cmax"],
+    "Reference cmax (0-24): Bad ref"
+  )
+
+  # Crossover ref_vary with an impute-split reference and kept interval column
+  d_conc_xo <- rbind(
+    data.frame(
+      subject = 1, trt = "Ref", period = 1,
+      time = c(0, 1, 2, 4, 24), conc = c(2, 100, 50, 25, 5)
+    ),
+    data.frame(
+      subject = 1, trt = "Test", period = 2,
+      time = c(0, 1, 2, 4, 24), conc = c(5, 300, 100, 50, 10)
+    )
+  )
+  d_dose_xo <- data.frame(
+    subject = 1, trt = c("Ref", "Test"), period = c(1, 2),
+    time = c(0, 0), dose = c(100, 100), route = "intravascular"
+  )
+  iv_xo_one <- pknca_interval_table(
+    0, 24, dosing = "steady_state", route = "iv_bolus"
+  )
+  iv_xo <- rbind(
+    cbind(data.frame(trt = "Ref", tag = "main"), iv_xo_one),
+    cbind(data.frame(trt = "Test", tag = "main"), iv_xo_one)
+  )
+  iv_xo <- interval_add_secondary(
+    iv_xo,
+    param = "ratio.cmax",
+    reference = data.frame(trt = "Ref"),
+    ref_vary = "period"
+  )
+  res_xo <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc_xo, conc ~ time | trt + period + subject),
+      PKNCAdose(d_dose_xo, dose ~ time | trt + period + subject, route = "route"),
+      intervals = iv_xo,
+      options = list(keep_interval_cols = "tag")
+    )
+  )
+  df_xo <- as.data.frame(res_xo, filter_requested = TRUE)
+  r_xo <- df_xo[df_xo$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_xo), 1L)
+  expect_equal(r_xo$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(r_xo$tag, "main")
+  expect_identical(r_xo$impute, "start_predose")
+})
+
+test_that("batched automatic reference finder reuses pending rows across rows and parameters", {
+  d_met <- rbind(
+    data.frame(subject = 1L, analyte = "parent", time = c(0, 4, 24), conc = c(0, 20, 2)),
+    data.frame(subject = 1L, analyte = "met1", time = c(0, 4, 24), conc = c(0, 10, 1)),
+    data.frame(subject = 1L, analyte = "met2", time = c(0, 4, 24), conc = c(0, 4, 0.4)),
+    data.frame(subject = 2L, analyte = "parent", time = c(0, 4, 24), conc = c(0, 40, 4)),
+    data.frame(subject = 2L, analyte = "met1", time = c(0, 4, 24), conc = c(0, 8, 0.8)),
+    data.frame(subject = 2L, analyte = "met2", time = c(0, 4, 24), conc = c(0, 2, 0.2))
+  )
+  o_conc <- PKNCAconc(d_met, conc ~ time | subject / analyte)
+  iv <- data.frame(
+    subject = c(1L, 1L, 2L, 2L),
+    analyte = c("met1", "met2", "met1", "met2"),
+    start = 0, end = 24,
+    cmax = TRUE, auclast = TRUE,
+    mr.cmax = TRUE, mr.auclast = TRUE,
+    stringsAsFactors = FALSE
+  )
+  dd <- PKNCAdata(o_conc, intervals = iv, group_ref = data.frame(analyte = "parent"))
+  expanded <- suppressMessages(PKNCA:::expand_secondary_intervals(dd))
+  # One created parent row per subject, reused across met2 and across mr.auclast
+  expect_equal(nrow(expanded$intervals), 6L)
+  expect_identical(
+    expanded$intervals$interval_id,
+    c(NA_character_, NA_character_, NA_character_, NA_character_, "autoref1", "autoref2")
+  )
+  expect_identical(
+    expanded$intervals$mr.cmax_ref,
+    c("autoref1", "autoref1", "autoref2", "autoref2", NA_character_, NA_character_)
+  )
+  expect_identical(
+    expanded$intervals$mr.auclast_ref,
+    c("autoref1", "autoref1", "autoref2", "autoref2", NA_character_, NA_character_)
+  )
+  expect_identical(expanded$intervals$cmax[5:6], c(TRUE, TRUE))
+  expect_identical(expanded$intervals$auclast[5:6], c(TRUE, TRUE))
+  res <- suppressMessages(pk.nca(dd))
+  df <- as.data.frame(res)
+  mc <- df[df$PPTESTCD == "mr.cmax", ]
+  expect_equal(mc$PPORRES, c(0.5, 0.2, 0.2, 0.05), tolerance = 1e-12)
+  ma <- df[df$PPTESTCD == "mr.auclast", ]
+  expect_equal(ma$PPORRES, c(0.5, 0.2, 0.2, 0.05), tolerance = 1e-12)
+})
+
+test_that("automatic reference finder handles numeric, factor, and empty-string keys", {
+  d_up <- rbind(
+    data.frame(subject = "", PCSPEC = "plasma", time = c(0, 12, 24), conc = c(10, 5, 1), vol = NA_real_),
+    data.frame(subject = "", PCSPEC = "urine", time = c(0, 12), conc = c(2, 1), vol = c(100, 100)),
+    data.frame(subject = "s2", PCSPEC = "plasma", time = c(0, 12, 24), conc = c(20, 10, 2), vol = NA_real_),
+    data.frame(subject = "s2", PCSPEC = "urine", time = c(0, 12), conc = c(4, 2), vol = c(100, 100))
+  )
+  o_conc <- PKNCAconc(d_up, conc ~ time | PCSPEC + subject, volume = "vol")
+  iv_empty <- data.frame(
+    PCSPEC = "urine", subject = c("", "s2"),
+    start = 0, end = 24, ae = TRUE, clr.last = TRUE,
+    stringsAsFactors = FALSE
+  )
+  res_empty <- suppressMessages(
+    pk.nca(
+      PKNCAdata(
+        o_conc, intervals = iv_empty, options = list(auc.method = "linear")
+      )
+    )
+  )
+  df_empty <- as.data.frame(res_empty)
+  clr_empty <- df_empty[df_empty$PPTESTCD == "clr.last", ]
+  expect_equal(nrow(clr_empty), 2L)
+  expect_equal(clr_empty$PPORRES, c(300 / 126, 600 / 252), tolerance = 1e-12)
+
+  # Factor interval_id gets new levels appended and synced to pointer columns
+  iv_fac <- data.frame(
+    PCSPEC = c("plasma", "urine", "urine"),
+    subject = c("", "", "s2"),
+    start = 0, end = 24,
+    interval_id = factor(c("p0", NA, NA)),
+    auclast = c(TRUE, FALSE, FALSE),
+    ae = c(FALSE, TRUE, TRUE),
+    clr.last = c(FALSE, TRUE, TRUE),
+    stringsAsFactors = FALSE
+  )
+  exp_fac <- suppressMessages(
+    PKNCA:::expand_secondary_intervals(PKNCAdata(o_conc, intervals = iv_fac))
+  )
+  expect_identical(levels(exp_fac$intervals$interval_id), c("p0", "autoref1"))
+  expect_identical(
+    levels(exp_fac$intervals$clr.last_ref),
+    c("p0", "autoref1")
+  )
+  expect_identical(
+    as.character(exp_fac$intervals$clr.last_ref),
+    c(NA_character_, "p0", "autoref1", NA_character_)
+  )
+
+  # Numeric interval_id increments monotonically without colliding
+  iv_num <- iv_fac
+  iv_num$interval_id <- c(5, NA_real_, NA_real_)
+  exp_num <- suppressMessages(
+    PKNCA:::expand_secondary_intervals(PKNCAdata(o_conc, intervals = iv_num))
+  )
+  expect_identical(exp_num$intervals$interval_id, c(5, NA_real_, NA_real_, 6))
+  expect_identical(exp_num$intervals$clr.last_ref, c(NA_real_, 5, 6, NA_real_))
+})
+
+test_that("secondary lookup and batching helpers handle degenerate inputs", {
+  expect_identical(PKNCA:::secondary_is_true_vec(logical(0)), logical(0))
+  expect_identical(
+    PKNCA:::secondary_is_true_vec(c(TRUE, FALSE, NA)),
+    c(TRUE, FALSE, FALSE)
+  )
+  expect_identical(PKNCA:::secondary_is_true_vec(c(1L, 0L)), c(FALSE, FALSE))
+
+  # Empty results lookup key, index, batch lookup, and first-instance index
+  empty_res <- data.frame(
+    PPTESTCD = character(0), start = numeric(0), end = numeric(0),
+    PPORRES = numeric(0), exclude = character(0),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(
+    PKNCA:::secondary_lookup_key(empty_res, character(0)),
+    character(0)
+  )
+  empty_idx <- PKNCA:::secondary_lookup_index(empty_res, character(0))
+  expect_identical(empty_idx, stats::setNames(list(), character(0)))
+  expect_identical(
+    PKNCA:::secondary_instance_first_idx(empty_res, integer(0), character(0)),
+    integer(0)
+  )
+  expect_identical(
+    PKNCA:::secondary_instance_first_idx(
+      data.frame(PPTESTCD = c("ae", "cmax")),
+      c(1L, 2L),
+      character(0)
+    ),
+    1L
+  )
+  batch_empty <- PKNCA:::secondary_lookup_batch(
+    empty_res, empty_idx, data.frame(row.names = integer(0)), NULL,
+    numeric(0), numeric(0), "auclast", character(0)
+  )
+  expect_identical(batch_empty$n, integer(0))
+
+  # NULL and ungrouped concentration data in secondary_conc_groups()
+  iv_one <- data.frame(start = 0, end = 24, ae = TRUE)
+  cg_null <- PKNCA:::secondary_conc_groups(NULL, iv_one)
+  expect_identical(cg_null$group_cols, character(0))
+  expect_null(cg_null$groups)
+  o_flat <- PKNCAconc(data.frame(time = c(0, 12), conc = c(10, 5)), conc ~ time)
+  cg_flat <- PKNCA:::secondary_conc_groups(o_flat, iv_one)
+  expect_identical(cg_flat$group_cols, character(0))
+  expect_null(cg_flat$groups)
+
+  # Empty created_refs leaves intervals unchanged; POSIXct tzone is preserved
+  expect_identical(
+    PKNCA:::secondary_bind_created_refs(iv_one, list(), get.interval.cols()),
+    iv_one
+  )
+  t0 <- as.POSIXct("2026-01-01 00:00:00", tz = "UTC")
+  iv_ts <- data.frame(
+    PCSPEC = "urine", start = t0, end = t0 + 3600,
+    ae = TRUE, auclast = FALSE, stringsAsFactors = FALSE
+  )
+  created_ts <- list(
+    list(
+      desc = data.frame(
+        PCSPEC = "plasma", start = t0, end = t0 + 3600,
+        stringsAsFactors = FALSE
+      ),
+      id = "autoref1",
+      sources = "auclast"
+    )
+  )
+  bound_ts <- PKNCA:::secondary_bind_created_refs(
+    iv_ts, created_ts, get.interval.cols()
+  )
+  expect_identical(attr(bound_ts$start, "tzone"), "UTC")
+  expect_equal(nrow(bound_ts), 2L)
+  expect_identical(bound_ts$interval_id, c(NA_character_, "autoref1"))
+
+  # Zero-duration concentration table and empty test_rows in collection ends
+  d_zero_dur <- data.frame(
+    subject = 1L, time = c(0, 12), conc = c(10, 5), dur = c(0, 0)
+  )
+  o_zero_dur <- PKNCAconc(d_zero_dur, conc ~ time | subject, duration = "dur")
+  iv_zd <- data.frame(start = 0, end = 12, ae = TRUE)
+  expect_equal(PKNCA:::interval_collection_ends(iv_zd, 1L, o_zero_dur), 12)
+  expect_identical(
+    PKNCA:::interval_collection_ends(iv_zd, integer(0), o_zero_dur),
+    numeric(0)
+  )
+})
+
+test_that("an explicit link sharing a reference id with an automatic link still errors on missing reference", {
+  # Subject 1 has plasma, urine, and feces; Subject 2 has urine and feces only.
+  d_conc <- data.frame(
+    ID = c(rep(1, 3), rep(1, 2), rep(1, 2), rep(2, 2), rep(2, 2)),
+    PCSPEC = c(
+      rep("plasma", 3), rep("urine", 2), rep("feces", 2),
+      rep("urine", 2), rep("feces", 2)
+    ),
+    time = c(0, 12, 24, 0, 12, 0, 12, 0, 12, 0, 12),
+    conc = c(10, 5, 2, 100, 50, 20, 10, 80, 40, 15, 5),
+    volume = c(NA, NA, NA, 2, 2, 1, 1, 2, 2, 1, 1),
+    stringsAsFactors = FALSE
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | ID / PCSPEC, volume = "volume")
+
+  iv_exp_first <- data.frame(
+    PCSPEC = c("plasma", "urine", "feces"),
+    start = c(0, 0, 0),
+    end = c(24, 24, 24),
+    interval_id = c("p024", NA_character_, NA_character_),
+    auclast = c(TRUE, FALSE, FALSE),
+    ae = c(FALSE, TRUE, TRUE),
+    clr.last = c(FALSE, TRUE, TRUE),
+    clr.last_ref = c(NA_character_, "p024", NA_character_),
+    stringsAsFactors = FALSE
+  )
+  iv_auto_first <- iv_exp_first[c(1L, 3L, 2L), ]
+  rownames(iv_auto_first) <- NULL
+
+  # Expansion records only the automatic row in secondary_auto$links
+  exp_ef <- suppressMessages(
+    PKNCA:::expand_secondary_intervals(PKNCAdata(o_conc, intervals = iv_exp_first))
+  )
+  expect_identical(
+    exp_ef$secondary_auto$links,
+    data.frame(param = "clr.last", row = 3L, ref_id = "p024")
+  )
+  exp_af <- suppressMessages(
+    PKNCA:::expand_secondary_intervals(PKNCAdata(o_conc, intervals = iv_auto_first))
+  )
+  expect_identical(
+    exp_af$secondary_auto$links,
+    data.frame(param = "clr.last", row = 2L, ref_id = "p024")
+  )
+
+  # Explicit row before automatic row: aborts on the missing explicit reference
+  expect_error(
+    suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = iv_exp_first))),
+    class = "pknca_error_secondary_ref_value_missing",
+    regexp = "ID=2, PCSPEC=urine.*'p024'"
+  )
+
+  # Automatic row before explicit row: also aborts on the explicit row
+  expect_error(
+    suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = iv_auto_first))),
+    class = "pknca_error_secondary_ref_value_missing",
+    regexp = "ID=2, PCSPEC=urine.*'p024'"
+  )
+
+  # Automatic row alone still degrades to NA with a warning
+  iv_auto_only <- iv_exp_first[c(1L, 3L), ]
+  rownames(iv_auto_only) <- NULL
+  expect_warning(
+    res_auto <- muffle_interval_warnings(
+      suppressMessages(
+        pk.nca(
+          PKNCAdata(
+            o_conc,
+            intervals = iv_auto_only,
+            options = list(auc.method = "linear")
+          )
+        )
+      )
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_auto <- as.data.frame(res_auto)
+  clr_auto <- df_auto[df_auto$PPTESTCD == "clr.last", ]
+  expect_equal(nrow(clr_auto), 2L)
+  expect_equal(clr_auto$PPORRES[clr_auto$ID == 1], 30 / 132, tolerance = 1e-12)
+  expect_true(is.na(clr_auto$PPORRES[clr_auto$ID == 2]))
+  expect_match(
+    clr_auto$exclude[clr_auto$ID == 2],
+    "No reference profile is available for ID=2, PCSPEC=feces",
+    fixed = TRUE
+  )
+
+  # Explicit-only intervals produce an empty links table with the row column
+  iv_exp_only <- iv_exp_first[c(1L, 2L), ]
+  exp_only <- PKNCA:::expand_secondary_intervals(
+    PKNCAdata(o_conc, intervals = iv_exp_only)
+  )
+  expect_identical(
+    exp_only$secondary_auto$links,
+    data.frame(param = character(0), row = integer(0), ref_id = character(0))
+  )
+
+  # Same distinction on the single-pointer automatic path (Subject 2 has plasma
+  # only outside 0-24, so the finder links all feces groups to "p024" directly)
+  d_conc_out <- rbind(
+    d_conc,
+    data.frame(
+      ID = 2, PCSPEC = "plasma", time = 48, conc = 1, volume = NA_real_,
+      stringsAsFactors = FALSE
+    )
+  )
+  o_conc_out <- PKNCAconc(d_conc_out, conc ~ time | ID / PCSPEC, volume = "volume")
+  expect_error(
+    muffle_interval_warnings(
+      suppressMessages(pk.nca(PKNCAdata(o_conc_out, intervals = iv_exp_first)))
+    ),
+    class = "pknca_error_secondary_ref_value_missing",
+    regexp = "ID=2, PCSPEC=urine.*'p024'"
+  )
+  expect_error(
+    muffle_interval_warnings(
+      suppressMessages(pk.nca(PKNCAdata(o_conc_out, intervals = iv_auto_first)))
+    ),
+    class = "pknca_error_secondary_ref_value_missing",
+    regexp = "ID=2, PCSPEC=urine.*'p024'"
+  )
+  expect_warning(
+    res_auto_out <- muffle_interval_warnings(
+      suppressMessages(
+        pk.nca(
+          PKNCAdata(
+            o_conc_out,
+            intervals = iv_auto_only,
+            options = list(auc.method = "linear")
+          )
+        )
+      )
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_auto_out <- as.data.frame(res_auto_out)
+  clr_auto_out <- df_auto_out[df_auto_out$PPTESTCD == "clr.last", ]
+  expect_equal(
+    clr_auto_out$PPORRES[clr_auto_out$ID == 1],
+    30 / 132,
+    tolerance = 1e-12
+  )
+  expect_true(is.na(clr_auto_out$PPORRES[clr_auto_out$ID == 2]))
+  expect_identical(
+    clr_auto_out$exclude[clr_auto_out$ID == 2],
+    "Reference value 'auclast' is not available from the reference interval"
+  )
+
+  # When only the automatic row lacks a reference, the explicit row succeeds and
+  # the automatic row warns, regardless of row order
+  d_conc_ok_exp <- d_conc[!(d_conc$ID == 2 & d_conc$PCSPEC == "urine"), ]
+  o_conc_ok_exp <- PKNCAconc(
+    d_conc_ok_exp, conc ~ time | ID / PCSPEC, volume = "volume"
+  )
+  expect_warning(
+    res_ef_ok <- suppressMessages(
+      pk.nca(
+        PKNCAdata(
+          o_conc_ok_exp,
+          intervals = iv_exp_first,
+          options = list(auc.method = "linear")
+        )
+      )
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  expect_warning(
+    res_af_ok <- suppressMessages(
+      pk.nca(
+        PKNCAdata(
+          o_conc_ok_exp,
+          intervals = iv_auto_first,
+          options = list(auc.method = "linear")
+        )
+      )
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  clr_ef_ok <- as.data.frame(res_ef_ok)
+  clr_ef_ok <- clr_ef_ok[clr_ef_ok$PPTESTCD == "clr.last", ]
+  clr_af_ok <- as.data.frame(res_af_ok)
+  clr_af_ok <- clr_af_ok[clr_af_ok$PPTESTCD == "clr.last", ]
+  expect_equal(nrow(clr_ef_ok), 3L)
+  expect_equal(
+    clr_ef_ok$PPORRES[clr_ef_ok$ID == 1 & clr_ef_ok$PCSPEC == "urine"],
+    300 / 132,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    clr_ef_ok$PPORRES[clr_ef_ok$ID == 1 & clr_ef_ok$PCSPEC == "feces"],
+    30 / 132,
+    tolerance = 1e-12
+  )
+  expect_true(
+    is.na(clr_ef_ok$PPORRES[clr_ef_ok$ID == 2 & clr_ef_ok$PCSPEC == "feces"])
+  )
+  expect_equal(
+    clr_af_ok[order(clr_af_ok$ID, clr_af_ok$PCSPEC), ],
+    clr_ef_ok[order(clr_ef_ok$ID, clr_ef_ok$PCSPEC), ],
+    ignore_attr = TRUE
+  )
+})
+
+test_that("secondary_override_keys() distinguishes overrides that format identically", {
+  ov <- list(
+    list(a = "1, b=2"),
+    list(a = "1", b = "2"),
+    list(a = "1, b=2", c = "3"),
+    list(a = "1", b = "2, c=3"),
+    list(a = "1\rb\r2"),
+    list(a = NA_character_),
+    list(a = "NA"),
+    list(a = "\001NA\001"),
+    stats::setNames(list(""), ""),
+    list(),
+    NULL
+  )
+  keys <- secondary_override_keys(ov)
+  expect_identical(length(keys), length(ov))
+  expect_true(is.na(keys[11L]))
+  expect_identical(length(unique(keys[1:10])), 10L)
+  expect_identical(secondary_override_keys(list()), character(0))
+})
+
+test_that("pk.nca() reports equidistant reference ties and keeps distinct references whose formatted overrides collide", {
+  # Two equidistant candidates whose formatted override text is identical:
+  # (a="1, b=2", c="3") and (a="1", b="2, c=3") both format as "a=1, b=2, c=3".
+  d_tie <- data.frame(
+    a = rep(c("0", "1, b=2", "1"), each = 2),
+    b = rep(c("0", "0", "2, c=3"), each = 2),
+    c = rep(c("0", "3", "0"), each = 2),
+    tag = rep(c("test", "ref", "ref"), each = 2),
+    time = rep(c(0, 1), 3),
+    conc = c(10, 5, 20, 10, 30, 15),
+    stringsAsFactors = FALSE
+  )
+  o_conc_tie <- PKNCAconc(d_tie, conc ~ time | a + b + c + tag, subject = "tag")
+  iv_tie <- data.frame(
+    a = "0", b = "0", c = "0", tag = "test",
+    start = 0, end = 1, ratio.cmax = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data_tie <- PKNCAdata(
+    o_conc_tie,
+    intervals = iv_tie,
+    group_ref = data.frame(tag = "ref")
+  )
+  expect_warning(
+    res_tie <- suppressWarnings(
+      pk.nca(o_data_tie),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference",
+    regexp = "More than one reference profile is equally close"
+  )
+  df_tie <- as.data.frame(res_tie)
+  row_tie <- df_tie[df_tie$PPTESTCD == "ratio.cmax", , drop = FALSE]
+  expect_identical(nrow(row_tie), 1L)
+  expect_true(is.na(row_tie$PPORRES))
+  expect_match(
+    row_tie$exclude,
+    "More than one reference profile is equally close",
+    fixed = TRUE
+  )
+
+  # One intervals row covering two subjects whose individual references have
+  # overrides that format identically: each subject links to its own reference.
+  d_multi <- data.frame(
+    sub = rep(c(1L, 1L, 2L, 2L), each = 2),
+    a = rep(c("0", "1, b=2", "0", "1"), each = 2),
+    b = rep(c("0", "0", "0", "2, c=3"), each = 2),
+    c = rep(c("0", "3", "0", "0"), each = 2),
+    tag = rep(c("test", "ref", "test", "ref"), each = 2),
+    time = rep(c(0, 1), 4),
+    conc = c(10, 5, 20, 10, 10, 5, 40, 20),
+    stringsAsFactors = FALSE
+  )
+  o_conc_multi <- PKNCAconc(
+    d_multi,
+    conc ~ time | a + b + c + tag + sub,
+    subject = "sub"
+  )
+  o_data_multi <- PKNCAdata(
+    o_conc_multi,
+    intervals = iv_tie,
+    group_ref = data.frame(tag = "ref")
+  )
+  res_multi <- expect_no_warning(
+    suppressMessages(
+      pk.nca(o_data_multi),
+      classes = "pknca_message_secondary_ref_created"
+    )
+  )
+  df_multi <- as.data.frame(res_multi)
+  ratios <- df_multi[df_multi$PPTESTCD == "ratio.cmax", , drop = FALSE]
+  ratios <- ratios[order(ratios$sub), , drop = FALSE]
+  expect_identical(ratios$sub, c(1L, 2L))
+  expect_equal(ratios$PPORRES, c(0.5, 0.25))
+  expect_identical(ratios$a_ref, c("1, b=2", "1"))
+  expect_identical(ratios$b_ref, c("0", "2, c=3"))
+  expect_identical(ratios$c_ref, c("3", "0"))
+})
+
+test_that("secondary group lookup and exclusion propagation match mixed integer and double IDs", {
+  # 1. Group-by-group automatic linking (secondary_group_entry) across conc and dose
+  pairs <- list(
+    list(conc = c(100000L, 200000L), other = c(100000, 200000)),
+    list(conc = c(100000, 200000), other = c(100000L, 200000L))
+  )
+  iv_clr <- data.frame(
+    matrix = c("plasma", "serum", "urine"),
+    start = 0,
+    end = 2,
+    auclast = c(TRUE, TRUE, FALSE),
+    clr.last = c(FALSE, FALSE, TRUE)
+  )
+  for (pair in pairs) {
+    d_conc_clr <- data.frame(
+      subject = rep(pair$conc, each = 6L),
+      matrix = c(
+        rep("plasma", 3L), rep("urine", 3L),
+        rep("serum", 3L), rep("urine", 3L)
+      ),
+      time = rep(c(0, 1, 2), 4L),
+      conc = c(0, 10, 5, 1, 2, 3, 0, 20, 10, 1, 2, 3),
+      volume = rep(c(NA, NA, NA, 100, 100, 100), 2L)
+    )
+    o_data_clr <- PKNCAdata(
+      PKNCAconc(d_conc_clr, conc ~ time | matrix + subject, volume = "volume"),
+      PKNCAdose(
+        data.frame(subject = pair$other, time = 0, dose = 100),
+        dose ~ time | subject
+      ),
+      intervals = iv_clr,
+      options = list(auc.method = "linear")
+    )
+    res_clr <- expect_no_warning(
+      suppressMessages(
+        pk.nca(o_data_clr),
+        classes = "pknca_message_secondary_ref_created"
+      )
+    )
+    df_clr <- as.data.frame(res_clr)
+    clr_rows <- df_clr[df_clr$PPTESTCD == "clr.last", , drop = FALSE]
+    clr_rows <- clr_rows[order(clr_rows$subject), , drop = FALSE]
+    expect_equal(clr_rows$subject, c(100000, 200000))
+    expect_equal(clr_rows$PPORRES, c(48, 24))
+    expect_identical(
+      clr_rows$PPANMETH,
+      c(
+        "Reference interval: matrix=plasma, 0-2",
+        "Reference interval: matrix=serum, 0-2"
+      )
+    )
+    expect_identical(clr_rows$exclude, c(NA_character_, NA_character_))
+
+    # 2. Exclusion propagation (propagate_secondary_exclusions) across conc and intervals
+    d_conc_rat <- data.frame(
+      subject = rep(pair$conc, each = 6L),
+      trt = rep(rep(c("R", "T"), each = 3L), 2L),
+      time = rep(c(0, 1, 2), 4L),
+      conc = rep(c(0, 10, 5, 0, 20, 10), 2L)
+    )
+    iv_rat <- data.frame(
+      subject = rep(pair$other, each = 2L),
+      trt = rep(c("R", "T"), 2L),
+      start = 0,
+      end = 2,
+      cmax = TRUE,
+      ratio.cmax = rep(c(FALSE, TRUE), 2L),
+      interval_id = c("r1", NA, "r2", NA),
+      ratio.cmax_ref = c(NA, "r1", NA, "r2")
+    )
+    res_rat <- suppressMessages(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc_rat, conc ~ time | trt + subject),
+      intervals = iv_rat
+    )))
+    res_rat_ex <- exclude(
+      res_rat,
+      mask = res_rat$result$PPTESTCD == "cmax" & res_rat$result$trt == "R",
+      reason = "bad ref"
+    )
+    df_rat_ex <- as.data.frame(res_rat_ex)
+    rat_rows <- df_rat_ex[df_rat_ex$PPTESTCD == "ratio.cmax", , drop = FALSE]
+    rat_rows <- rat_rows[order(rat_rows$subject), , drop = FALSE]
+    expect_equal(rat_rows$subject, c(100000, 200000))
+    expect_equal(rat_rows$PPORRES, c(2, 2))
+    expect_identical(
+      rat_rows$exclude,
+      c(
+        "Reference cmax (trt=R, 0-2): bad ref",
+        "Reference cmax (trt=R, 0-2): bad ref"
+      )
+    )
+  }
+})
+
+test_that("automatic and explicit secondary links match integer and double subject IDs", {
+  expected_clr <- 12.747280802204795
+  base_conc <- rbind(
+    data.frame(
+      PCSPEC = "plasma",
+      time = c(0, 1, 4, 12, 24),
+      conc = c(0, 10, 6, 2, 0.5),
+      vol = NA_real_,
+      dur = 0,
+      stringsAsFactors = FALSE
+    ),
+    data.frame(
+      PCSPEC = "urine",
+      time = c(0, 12),
+      conc = c(5, 2),
+      vol = c(100, 200),
+      dur = 12,
+      stringsAsFactors = FALSE
+    )
+  )
+  id_cases <- list(
+    list(conc = 7L, iv = 7),
+    list(conc = 7, iv = 7L),
+    list(conc = 7, iv = 7),
+    list(conc = 100000L, iv = 100000),
+    list(conc = 100000, iv = 100000L),
+    list(conc = 100000, iv = 100000),
+    list(conc = 123456789012, iv = 123456789012)
+  )
+  for (case in id_cases) {
+    d_conc <- base_conc
+    d_conc$subject <- case$conc
+    o_conc <- PKNCAconc(
+      d_conc,
+      conc ~ time | PCSPEC + subject,
+      volume = "vol",
+      duration = "dur"
+    )
+
+    iv_auto <- data.frame(
+      PCSPEC = "urine",
+      subject = case$iv,
+      start = 0,
+      end = 24,
+      ae = TRUE,
+      clr.last = TRUE,
+      stringsAsFactors = FALSE
+    )
+    o_auto <- PKNCAdata(o_conc, intervals = iv_auto)
+    expect_no_warning(
+      expect_message(
+        res_auto <- pk.nca(o_auto),
+        class = "pknca_message_secondary_ref_created"
+      )
+    )
+    df_auto <- as.data.frame(res_auto)
+    clr_auto <- df_auto[df_auto$PPTESTCD == "clr.last", , drop = FALSE]
+    expect_identical(nrow(clr_auto), 1L)
+    expect_equal(clr_auto$PPORRES, expected_clr, tolerance = 1e-12)
+    expect_identical(clr_auto$exclude, NA_character_)
+    expect_identical(clr_auto$PPANMETH, "Reference interval: PCSPEC=plasma, 0-24")
+
+    iv_exp <- data.frame(
+      PCSPEC = c("urine", "plasma"),
+      subject = c(case$iv, case$iv),
+      start = c(0, 0),
+      end = c(24, 24),
+      ae = c(TRUE, FALSE),
+      clr.last = c(TRUE, FALSE),
+      auclast = c(FALSE, TRUE),
+      interval_id = c("u", "p"),
+      clr.last_ref = c("p", NA_character_),
+      stringsAsFactors = FALSE
+    )
+    o_exp <- PKNCAdata(o_conc, intervals = iv_exp)
+    res_exp <- expect_no_warning(expect_no_message(pk.nca(o_exp)))
+    df_exp <- as.data.frame(res_exp)
+    clr_exp <- df_exp[df_exp$PPTESTCD == "clr.last", , drop = FALSE]
+    expect_identical(nrow(clr_exp), 1L)
+    expect_equal(clr_exp$PPORRES, expected_clr, tolerance = 1e-12)
+    expect_identical(clr_exp$exclude, NA_character_)
+    expect_identical(clr_exp$PPANMETH, "Reference interval: PCSPEC=plasma, 0-24")
+  }
+})
+
+test_that("equidistant tie reason lists columns in order of first appearance across tied candidates", {
+  # Three candidates tied at distance 1, differing in analyte, PCSPEC, and
+  # subject in that order while the group columns are study + subject + PCSPEC
+  # + analyte (study does not differ and is omitted)
+  d_tie <- data.frame(
+    study = rep("S1", 8L),
+    subject = rep(c(1L, 1L, 2L, 1L), each = 2L),
+    PCSPEC = rep(c("plasma", "serum", "plasma", "plasma"), each = 2L),
+    analyte = rep(c("met2", "met1", "met1", "met1"), each = 2L),
+    time = rep(c(0, 1), 4L),
+    conc = rep(c(10, 5), 4L),
+    vol = rep(c(NA_real_, NA_real_, NA_real_, 100), each = 2L),
+    stringsAsFactors = FALSE
+  )
+  o_conc <- PKNCAconc(
+    d_tie,
+    conc ~ time | study + subject + PCSPEC + analyte,
+    subject = "subject",
+    volume = "vol"
+  )
+  iv <- data.frame(
+    study = "S1",
+    subject = 1L,
+    PCSPEC = "plasma",
+    analyte = "met1",
+    start = 0,
+    end = 1,
+    ae = TRUE,
+    clr.last = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data <- PKNCAdata(o_conc, intervals = iv)
+  expect_warning(
+    res <- suppressWarnings(
+      pk.nca(o_data),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df <- as.data.frame(res)
+  clr_row <- df[df$PPTESTCD == "clr.last", , drop = FALSE]
+  expect_identical(nrow(clr_row), 1L)
+  expect_true(is.na(clr_row$PPORRES))
+  expect_identical(
+    clr_row$exclude,
+    paste0(
+      "More than one reference profile is equally close (",
+      "(analyte=met2, PCSPEC=plasma, subject=1), ",
+      "(analyte=met1, PCSPEC=serum, subject=1), ",
+      "(analyte=met1, PCSPEC=plasma, subject=2))"
+    )
+  )
+
+  # Two candidates tied at distance 2 where candidate 1 differs in (c, d) and
+  # candidate 2 differs in (a, c): first-appearance order is c, d, a
+  d_multi <- data.frame(
+    sub = rep(1L, 6L),
+    a = rep(c("1", "1", "2"), each = 2L),
+    b = rep("1", 6L),
+    c = rep(c("1", "2", "2"), each = 2L),
+    d = rep(c("1", "2", "1"), each = 2L),
+    time = rep(c(0, 1), 3L),
+    conc = rep(c(10, 5), 3L),
+    stringsAsFactors = FALSE
+  )
+  o_conc_multi <- PKNCAconc(
+    d_multi,
+    conc ~ time | sub + a + b + c + d,
+    subject = "sub"
+  )
+  iv_multi <- data.frame(
+    sub = 1L,
+    a = "1",
+    b = "1",
+    c = "1",
+    d = "1",
+    start = 0,
+    end = 1,
+    ratio.cmax = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data_multi <- PKNCAdata(
+    o_conc_multi,
+    intervals = iv_multi,
+    group_ref = data.frame(c = "2", stringsAsFactors = FALSE)
+  )
+  expect_warning(
+    res_multi <- suppressWarnings(
+      pk.nca(o_data_multi),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_multi <- as.data.frame(res_multi)
+  rat_row <- df_multi[df_multi$PPTESTCD == "ratio.cmax", , drop = FALSE]
+  expect_identical(nrow(rat_row), 1L)
+  expect_true(is.na(rat_row$PPORRES))
+  expect_identical(
+    rat_row$exclude,
+    "More than one reference profile is equally close ((c=2, d=2, a=1), (c=2, d=1, a=2))"
+  )
+
+  # Single group column (1-column difference matrix)
+  d_one <- data.frame(
+    PCSPEC = rep(c("plasma", "serum", "urine"), each = 2L),
+    time = rep(c(0, 1), 3L),
+    conc = rep(c(10, 5), 3L),
+    vol = rep(c(NA_real_, NA_real_, 100), each = 2L),
+    stringsAsFactors = FALSE
+  )
+  o_conc_one <- PKNCAconc(d_one, conc ~ time | PCSPEC, volume = "vol")
+  iv_one <- data.frame(
+    PCSPEC = "urine",
+    start = 0,
+    end = 1,
+    ae = TRUE,
+    clr.last = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data_one <- PKNCAdata(o_conc_one, intervals = iv_one)
+  expect_warning(
+    res_one <- suppressWarnings(
+      pk.nca(o_data_one),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_one <- as.data.frame(res_one)
+  one_row <- df_one[df_one$PPTESTCD == "clr.last", , drop = FALSE]
+  expect_identical(nrow(one_row), 1L)
+  expect_true(is.na(one_row$PPORRES))
+  expect_identical(
+    one_row$exclude,
+    "More than one reference profile is equally close ((PCSPEC=plasma), (PCSPEC=serum))"
   )
 })
