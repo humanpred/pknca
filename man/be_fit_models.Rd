@@ -97,10 +97,12 @@ when the protocol did not specify widening in advance or for Health Canada
 steady-state data (where AUCtau and Cmax keep 80.00-125.00\%, since PKNCA
 cannot tell steady-state from single-dose data and widens them by default
 on replicated data); Health Canada still judges \verb{cmin*} and \verb{ctrough*} by
-their point estimate (\verb{>= 80.0\%}, no upper limit).  When
-\code{widen_default = FALSE} and \code{widen_endpoints} is empty, a non-replicated
-design is accepted.  \code{FALSE} for another framework is an error;
-\code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
+their point estimate (\verb{>= 80.0\%}, no upper limit).  A replicated reference
+is required only when at least one requested endpoint can widen, so a
+non-replicated design is accepted both when no requested endpoint widens
+by rule and when \code{widen_default = FALSE} with empty \code{widen_endpoints}.
+\code{FALSE} for another framework is an error; \code{\link[=be_compare]{be_compare()}} applies it to
+the expanding-limits frameworks only.}
 
 \item{comparison}{How multi-arm studies (more than two treatment arms) are
 analyzed: \code{"pairwise"} (the default) subsets each endpoint to the
