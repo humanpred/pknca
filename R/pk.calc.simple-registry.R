@@ -484,7 +484,8 @@ simple_formula <- function(family, variant) {
       )
     )
   }
-  NULL
+  # Defensive fallback for a family with no formula template
+  NULL # nocov
 }
 
 # Route-keyed CDISC code/test entry for add.interval.col().
