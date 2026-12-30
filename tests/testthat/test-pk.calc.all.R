@@ -3720,7 +3720,7 @@ test_that("frac_unbound with linked clr.last works for one row per matrix and sh
   expected_auclast <- 5 + 2 / log(10 / 8) + 8 / log(8 / 4)
 
   # One row per matrix with explicit link and plasma requesting only cmax:
-  # total calculates plasma auclast for the link, unbound calculates only cmax
+  # both total and unbound calculate plasma auclast as the link's source
   ivl_exp <- data.frame(
     matrix = c("plasma", "urine"),
     start = c(0, 0),
@@ -3752,9 +3752,13 @@ test_that("frac_unbound with linked clr.last works for one row per matrix and sh
     tolerance = 1e-12
   )
   df_exp_unb <- df_exp[df_exp$frac_unbound == "unbound concentration", ]
-  expect_equal(df_exp_unb$matrix, "plasma")
-  expect_equal(df_exp_unb$PPTESTCD, "cmax")
-  expect_equal(df_exp_unb$PPORRES, 1)
+  expect_equal(df_exp_unb$matrix, c("plasma", "plasma"))
+  expect_equal(df_exp_unb$PPTESTCD, c("auclast", "cmax"))
+  expect_equal(
+    df_exp_unb$PPORRES,
+    c(expected_auclast * 0.1, 1),
+    tolerance = 1e-12
+  )
 
   # One row per matrix with auto-linked clr.last produces no warning on unbound
   ivl_auto <- data.frame(
@@ -3847,6 +3851,69 @@ test_that("frac_unbound with linked clr.last works for one row per matrix and sh
       "All volumes are missing",
       "The profile is the reference itself (it has no collection volume)"
     )
+  )
+})
+
+test_that("frac_unbound keeps source parameter of explicit link whose requester has no fraction", {
+  d_conc <- data.frame(
+    subject = 1,
+    analyte = c(rep("parent", 4), rep("met", 4)),
+    time = c(0, 1, 2, 4, 0, 1, 2, 4),
+    conc = c(0, 10, 8, 4, 0, 5, 4, 2),
+    fu = c(rep(0.1, 4), rep(NA_real_, 4))
+  )
+  ivl <- data.frame(
+    analyte = c("parent", "met"),
+    start = 0,
+    end = 4,
+    cmax = TRUE,
+    mr.auclast = c(FALSE, TRUE),
+    interval_id = c("par", NA_character_),
+    mr.auclast_ref = c(NA_character_, "par")
+  )
+  expected_parent_auclast <- 5 + 2 / log(10 / 8) + 8 / log(8 / 4)
+  expected_met_auclast <- expected_parent_auclast / 2
+
+  expect_no_warning(
+    res <- pk.nca(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject / analyte, frac_unbound = "fu"),
+      intervals = ivl
+    ))
+  )
+  df <- as.data.frame(res)
+
+  df_total <- df[df$frac_unbound == "total concentration", ]
+  expect_equal(
+    df_total$PPORRES[df_total$analyte == "parent" & df_total$PPTESTCD == "auclast"],
+    expected_parent_auclast,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    df_total$PPORRES[df_total$analyte == "parent" & df_total$PPTESTCD == "cmax"],
+    10
+  )
+  expect_equal(
+    df_total$PPORRES[df_total$analyte == "met" & df_total$PPTESTCD == "auclast"],
+    expected_met_auclast,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    df_total$PPORRES[df_total$analyte == "met" & df_total$PPTESTCD == "cmax"],
+    5
+  )
+  expect_equal(
+    df_total$PPORRES[df_total$analyte == "met" & df_total$PPTESTCD == "mr.auclast"],
+    0.5,
+    tolerance = 1e-12
+  )
+
+  df_unb <- df[df$frac_unbound == "unbound concentration", ]
+  expect_equal(df_unb$analyte, c("parent", "parent"))
+  expect_equal(df_unb$PPTESTCD, c("auclast", "cmax"))
+  expect_equal(
+    df_unb$PPORRES,
+    c(expected_parent_auclast * 0.1, 1),
+    tolerance = 1e-12
   )
 })
 
@@ -3988,18 +4055,25 @@ test_that("frac_unbound helpers handle degenerate inputs", {
     500
   )
 
-  expect_null(PKNCA:::pk_nca_frac_unbound_data(o_data, keep_intervals = integer(0)))
-  expect_null(PKNCA:::drop_df_col(NULL, "a"))
-  expect_identical(
-    PKNCA:::pk_nca_unbound_interval_rows(
+  expect_equal(
+    nrow(PKNCA:::pk_nca_keep_unbound_intervals(
       data.frame(
         data_conc = I(list()),
         data_intervals = I(list())
       ),
-      sparse = FALSE,
-      rowid_col = ".row"
-    ),
-    integer(0)
+      sparse = FALSE
+    )),
+    0L
+  )
+  expect_equal(
+    nrow(PKNCA:::pk_nca_keep_unbound_intervals(
+      data.frame(
+        data_conc = I(list(NULL)),
+        data_intervals = I(list(NULL))
+      ),
+      sparse = FALSE
+    )),
+    0L
   )
 })
 

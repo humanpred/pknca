@@ -103,6 +103,11 @@ assert_dose_join_keys <- function(o_conc, o_dose) {
   invisible(NULL)
 }
 
+# Is concentration input `x_input` needed by any parameter in `intervals`?
+is_blocking_conc_input <- function(x_input, intervals) {
+  length(uncalculable_without(intervals, x_input)) > 0L
+}
+
 #' Check for absent concentration or dosing inputs needed by `intervals`
 #'
 #' Report only the absent inputs that something actually needs, so that (for
@@ -110,10 +115,6 @@ assert_dose_join_keys <- function(o_conc, o_dose) {
 #' never use.
 #' @keywords Internal
 #' @noRd
-is_blocking_conc_input <- function(x_input, intervals) {
-  length(uncalculable_without(intervals, x_input)) > 0L
-}
-
 check_pknca_absent_inputs <- function(conc, dose, intervals) {
   absent_conc <- absent_conc_inputs(conc)
   blocking_conc <-
