@@ -484,13 +484,15 @@ pknca_duration_to_numeric <- function(data) {
   if (!is_difftime(conc_cols, conc_data) && !is_difftime(dose_cols, dose_data)) {
     return(data)
   }
+  timeu_val <- o_conc$units[["timeu"]]
+  timeu_col <- o_conc$columns[["timeu"]]
   time_unit <-
     if (!is.null(data$time_reference)) {
       pknca_datetime_time_unit(o_conc)
-    } else if (!is.null(o_conc$units$timeu)) {
-      o_conc$units$timeu
-    } else if (!is.null(o_conc$columns$timeu)) {
-      unique(as.character(conc_data[[o_conc$columns$timeu]]))
+    } else if (!is.null(timeu_val)) {
+      timeu_val
+    } else if (!is.null(timeu_col)) {
+      unique(as.character(conc_data[[timeu_col]]))
     } else {
       NA_character_
     }
@@ -786,7 +788,7 @@ assert_interval_end_after_start <- function(start, end) {
 #' @keywords Internal
 #' @noRd
 pknca_datetime_time_unit <- function(o_conc) {
-  choose_first(o_conc$units$timeu, "hr")
+  choose_first(o_conc$units[["timeu"]], "hr")
 }
 
 #' Find the groups that date-time references are computed within

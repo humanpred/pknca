@@ -3611,7 +3611,7 @@ be_fit_model_anova <- function(ds_ep, scaling = TRUE) {
 # needs the unscaled ratio.
 be_fit_model_isc <- function(ds_ep, scaling = TRUE) {
   fit <- be_fit_model_anova(ds_ep, scaling = scaling)
-  if (any(duplicated(paste(ds_ep$.subject, ds_ep$.trt)))) {
+  if (anyDuplicated(ds_ep[, c(".subject", ".trt"), drop = FALSE]) > 0L) {
     fit$fda <- tryCatch(.be_fda_mixed(ds_ep), pknca_error_be_fda_model = .be_fda_failed)
   }
   fit
@@ -4155,9 +4155,12 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
 
 # Stable non-empty key for one endpoint and treatment set in be_compare().
 .be_lmer_cache_key <- function(ds_ep) {
-  ep_key <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = "\r")
-  trt_key <- paste(levels(droplevels(ds_ep$.trt)), collapse = "\r")
-  paste0("ep:", ep_key, "|trt:", trt_key)
+  eps <- unique(as.character(ds_ep$PPTESTCD))
+  trts <- levels(droplevels(ds_ep$.trt))
+  paste(
+    c(length(eps), pknca_grpid_key_text(eps), pknca_grpid_key_text(trts)),
+    collapse = "\r"
+  )
 }
 
 # Fit the lmer model for one endpoint, reusing a cached fit inside be_compare()
@@ -5693,11 +5696,6 @@ format.be_assess <- function(x, digits = 2, ...) {
   .be_format_table(as.data.frame(x), digits = digits)
 }
 
-# Return TRUE when `x` is a single non-NA, non-empty character string.
-.be_has_chr_attr <- function(x) {
-  is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
-}
-
 # Format the confidence level from an object's `alpha` attribute, or NULL.
 .be_attr_ci <- function(x) {
   alpha <- attr(x, "alpha")
@@ -5719,7 +5717,7 @@ format.be_assess <- function(x, digits = 2, ...) {
 # Print an object's `caption` attribute when it is a non-empty string.
 .be_print_caption <- function(x, fill = FALSE) {
   cap <- attr(x, "caption")
-  if (.be_has_chr_attr(cap)) {
+  if (checkmate::test_string(cap, min.chars = 1)) {
     cat(paste0("\nCaption: ", cap, "\n"), fill = fill)
   }
 }
@@ -5732,14 +5730,16 @@ print.be_assess <- function(x, ...) {
   comp <- attr(x, "comparison")
   ci <- .be_attr_ci(x)
   lines <- character()
-  if (.be_has_chr_attr(reg)) {
+  if (checkmate::test_string(reg, min.chars = 1)) {
     lead <- if (identical(reg, "descriptive")) {
       "Treatment comparison: descriptive, no regulatory decision"
     } else {
       paste0("Bioequivalence assessment: ", reg)
     }
     details <- c(
-      if (.be_has_chr_attr(mt)) paste0("model_type ", mt),
+      if (checkmate::test_string(mt, min.chars = 1)) {
+        paste0("model_type ", mt)
+      },
       ci
     )
     if (length(details) > 0L) {
@@ -5748,8 +5748,12 @@ print.be_assess <- function(x, ...) {
     lines <- c(lines, lead)
   }
   meta <- c(
-    if (.be_has_chr_attr(des)) paste0("Design: ", des),
-    if (.be_has_chr_attr(comp)) paste0("comparison: ", comp)
+    if (checkmate::test_string(des, min.chars = 1)) {
+      paste0("Design: ", des)
+    },
+    if (checkmate::test_string(comp, min.chars = 1)) {
+      paste0("comparison: ", comp)
+    }
   )
   if (length(meta) > 0L) {
     lines <- c(lines, paste(meta, collapse = ", "))
@@ -5775,11 +5779,15 @@ summary.be_assess <- function(object, ...) {
   ci <- .be_attr_ci(object)
   has_pass <- "pass" %in% names(out)
   details <- c(
-    if (.be_has_chr_attr(mt)) paste0("model_type ", mt),
-    if (.be_has_chr_attr(comp)) paste0("comparison ", comp),
+    if (checkmate::test_string(mt, min.chars = 1)) {
+      paste0("model_type ", mt)
+    },
+    if (checkmate::test_string(comp, min.chars = 1)) {
+      paste0("comparison ", comp)
+    },
     ci
   )
-  lead <- if (.be_has_chr_attr(reg)) {
+  lead <- if (checkmate::test_string(reg, min.chars = 1)) {
     paste0(reg, " assessment")
   } else if (length(details) > 0L) {
     "Assessment"
@@ -5984,7 +5992,9 @@ print.be_compare <- function(x, ...) {
   comp <- attr(x, "comparison")
   details <- c(
     .be_attr_ci(x),
-    if (.be_has_chr_attr(comp)) paste0("comparison: ", comp)
+    if (checkmate::test_string(comp, min.chars = 1)) {
+      paste0("comparison: ", comp)
+    }
   )
   if (length(regs) > 0L || length(details) > 0L) {
     header <- if (length(regs) > 0L) {
@@ -6010,38 +6020,46 @@ print.be_compare <- function(x, ...) {
 #' @export
 summary.be_compare <- function(object, ...) {
   d <- as.data.frame(object)
-  if (!("pass" %in% names(d))) {
-    # Only the descriptive framework was compared; it has no decision.
-    d$pass <- NA
-  }
-  # Pivot to an endpoint x regulator grid of pass/fail.
-  grid <- tapply(
-    d$pass,
-    list(paste(d$endpoint, d$test, sep = ":"), d$regulator),
-    FUN = `[`, 1
-  )
-  grid <- as.data.frame.matrix(grid)
-  grid <- cbind(endpoint = rownames(grid), grid)
-  rownames(grid) <- NULL
-  # Order regulators as supplied when the attribute is present.
-  regs <- .be_attr_regulators(object)
-  reg_order <- if (length(regs) > 0L) {
-    intersect(regs, names(grid))
-  } else {
-    intersect(unique(d$regulator), names(grid))
-  }
-  grid <- grid[, c("endpoint", reg_order), drop = FALSE]
   comp <- attr(object, "comparison")
-  caption <- if (.be_has_chr_attr(comp)) {
-    sprintf(
-      "Pass/fail by endpoint and regulator (comparison: %s).",
-      comp
+  can_pivot <- all(c("endpoint", "test", "regulator") %in% names(d))
+  if (can_pivot) {
+    if (!("pass" %in% names(d))) {
+      # Only the descriptive framework was compared; it has no decision.
+      d$pass <- NA
+    }
+    # Pivot to an endpoint x regulator grid of pass/fail.
+    grid <- tapply(
+      d$pass,
+      list(paste(d$endpoint, d$test, sep = ":"), d$regulator),
+      FUN = `[`, 1
     )
+    grid <- as.data.frame.matrix(grid)
+    grid <- cbind(endpoint = rownames(grid), grid)
+    rownames(grid) <- NULL
+    # Order regulators as supplied when the attribute is present.
+    regs <- .be_attr_regulators(object)
+    reg_order <- if (length(regs) > 0L) {
+      intersect(regs, names(grid))
+    } else {
+      intersect(unique(d$regulator), names(grid))
+    }
+    out <- grid[, c("endpoint", reg_order), drop = FALSE]
+    lead <- "Pass/fail by endpoint and regulator"
   } else {
-    "Pass/fail by endpoint and regulator."
+    keep <- c(
+      "regulator", "endpoint", "test", "gmr_percent",
+      "ci_lower", "ci_upper", "rule", "pass"
+    )
+    out <- .be_format_table(d[, intersect(keep, names(d)), drop = FALSE], 2)
+    lead <- "Bioequivalence comparison"
+  }
+  caption <- if (checkmate::test_string(comp, min.chars = 1)) {
+    sprintf("%s (comparison: %s).", lead, comp)
+  } else {
+    paste0(lead, ".")
   }
   structure(
-    grid,
+    out,
     class = c("summary_be_compare", "data.frame"),
     caption = caption,
     comparison = comp

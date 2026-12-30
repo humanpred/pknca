@@ -2290,25 +2290,46 @@ test_that("BLQ rules are applied to each subject's troughs", {
     pk.tss.data.prep(conc = c(0, 0, 0, 6), time = 0:3, subject = rep(2, 4), time.dosing = 0:3),
     data.frame(conc = c(0, 0, 0, 6), time = 0:3)
   )
-  # With rules by Tmax, each subject's zeros are classed by its own Tmax (1 for
-  # subject 1, 2 for subject 2), whatever the order of the rows
+  # With rules by Tmax, each subject's zeros are classed by its own Tmax within
+  # each dose profile, whatever the order of the rows:  subject 1 peaks at 0 h
+  # and subject 2 at 12 h inside the [0, 24] dose profile.
   rule <- list(before.tmax = "drop", after.tmax = "keep")
-  conc <- c(0, 6, 0, 0, 0, 6, 0, 0)
-  time <- c(0, 1, 2, 3, 0, 2, 3, 1)
-  subject <- rep(1:2, each = 4)
+  conc <- c(6, 0, 0, 0, 6, 0)
+  time <- c(0, 12, 24, 0, 12, 24)
+  subject <- rep(1:2, each = 3)
   expect_equal(
-    pk.tss.data.prep(conc = conc, time = time, subject = subject, time.dosing = 0:3, conc.blq = rule),
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = subject,
+      time.dosing = c(0, 24),
+      conc.blq = rule
+    ),
     structure(
-      data.frame(conc = c(6, 0, 0, 6, 0), time = c(1, 2, 3, 2, 3), subject = factor(c(1, 1, 1, 2, 2))),
-      row.names = c(2:4, 6:7)
+      data.frame(
+        conc = c(6, 0, 0),
+        time = c(0, 24, 24),
+        subject = factor(c(1, 1, 2))
+      ),
+      row.names = c(1L, 3L, 6L)
     )
   )
-  idx <- c(5:8, 1:4)
+  idx <- c(4:6, 3:1)
   expect_equal(
-    pk.tss.data.prep(conc = conc[idx], time = time[idx], subject = subject[idx], time.dosing = 0:3, conc.blq = rule),
+    pk.tss.data.prep(
+      conc = conc[idx],
+      time = time[idx],
+      subject = subject[idx],
+      time.dosing = c(0, 24),
+      conc.blq = rule
+    ),
     structure(
-      data.frame(conc = c(6, 0, 6, 0, 0), time = c(2, 3, 1, 2, 3), subject = factor(c(2, 2, 1, 1, 1))),
-      row.names = c(2:3, 6:8)
+      data.frame(
+        conc = c(0, 0, 6),
+        time = c(24, 24, 0),
+        subject = factor(c(2, 1, 1))
+      ),
+      row.names = c(3L, 4L, 6L)
     )
   )
 })
@@ -2326,15 +2347,36 @@ test_that("BLQ rules are applied to each subject's troughs in each treatment", {
     pk.tss.data.prep(conc = d$conc, time = d$time, subject = d$subject, treatment = d$treatment, time.dosing = 0:3),
     data.frame(conc = d$conc, time = d$time, treatment = factor(d$treatment))
   )
-  # A zero between two positive troughs of the same profile is still "middle"
-  # and dropped
+  # A zero trough at time 2 ends dose 2's profile (1, 2] and is kept under the
+  # default rules rather than dropped as "middle".
   expect_equal(
     pk.tss.data.prep(
       conc = c(0, 3, 0, 6, 0, 0, 0, 6), time = d$time, subject = d$subject, treatment = d$treatment, time.dosing = 0:3
     ),
+    data.frame(
+      conc = c(0, 3, 0, 6, 0, 0, 0, 6),
+      time = d$time,
+      treatment = factor(d$treatment)
+    )
+  )
+  # With last = "drop", a post-dose peak in treatment A makes its 24 h trough
+  # "last" (dropped) while treatment B's all-BLQ dose keeps its 24 h trough.
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(0, 50, 0, 0, 0, 0),
+      time = c(0, 2, 24, 0, 2, 24),
+      subject = rep(1, 6),
+      treatment = rep(c("A", "B"), each = 3),
+      time.dosing = c(0, 24),
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
+    ),
     structure(
-      data.frame(conc = c(0, 3, 6, 0, 0, 0, 6), time = c(0, 1, 3, 0, 1, 2, 3), treatment = factor(rep(c("A", "B"), c(3, 4)))),
-      row.names = c(1:2, 4:8)
+      data.frame(
+        conc = c(0, 0, 0),
+        time = c(0, 0, 24),
+        treatment = factor(c("A", "B", "B"))
+      ),
+      row.names = c(1L, 4L, 6L)
     )
   )
 })
@@ -2347,25 +2389,34 @@ test_that("BLQ rules are applied to each treatment's troughs without subject, an
     ),
     data.frame(conc = c(0, 3, 5, 6, 0, 0, 0, 6), time = rep(0:3, 2), treatment = factor(rep(c("A", "B"), each = 4)))
   )
-  # Without subject or treatment, all the troughs are one profile, as
-  # clean.conc.blq() gives them
+  # Without subject or treatment, each dose profile is cleaned on its own, so a
+  # zero trough at dose time 2 is kept rather than dropped as "middle".
   expect_equal(
     pk.tss.data.prep(conc = c(0, 3, 0, 6), time = 0:3, time.dosing = 0:3),
-    clean.conc.blq(conc = c(0, 3, 0, 6), time = 0:3)
+    data.frame(conc = c(0, 3, 0, 6), time = 0:3)
   )
 })
 
 test_that("the BLQ rules per profile keep the input order of the rows", {
-  # Times out of order within a subject:  the rules see each profile sorted by
-  # time, and the rows come back in the order given, named by their positions
+  # Times out of order within a subject:  each dose profile is sorted by time
+  # for BLQ cleaning, and kept rows come back in input order with input row
+  # names.  Subject 1 has a post-dose peak at 2 h, so its 24 h trough is "last"
+  # and dropped under last = "drop", while subject 2's all-BLQ dose keeps it.
   expect_equal(
     pk.tss.data.prep(
-      conc = c(6, 0, 3, 0, 0, 5, 0, 6), time = c(3, 2, 1, 0, 0, 2, 1, 3), subject = rep(1:2, each = 4),
-      time.dosing = 0:3
+      conc = c(0, 50, 0, 0, 0, 0),
+      time = c(24, 2, 0, 0, 24, 2),
+      subject = rep(1:2, each = 3),
+      time.dosing = c(0, 24),
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
     ),
     structure(
-      data.frame(conc = c(6, 3, 0, 0, 5, 0, 6), time = c(3, 1, 0, 0, 2, 1, 3), subject = factor(c(1, 1, 1, 2, 2, 2, 2))),
-      row.names = c(1L, 3:8)
+      data.frame(
+        conc = c(0, 0, 0),
+        time = c(0, 0, 24),
+        subject = factor(c(1, 2, 2))
+      ),
+      row.names = c(3L, 4L, 5L)
     )
   )
 })
@@ -2468,53 +2519,349 @@ test_that("with check = FALSE, a missing subject is a value of its own for the B
     ),
     data.frame(conc = c(0, 3, 0, 6, 0, 0, 0, 6), time = rep(0:3, 2), subject = factor(c(1, 1, NA, 1, 2, NA, 2, 2)))
   )
-  # A missing treatment likewise:  subject 2's rows are one profile
+  # A missing treatment likewise:  subject 1 in treatment A has a post-dose
+  # peak at 2 h so its 24 h zero is "last" (dropped under last = "drop"), while
+  # subject 2 in treatment NA is all-BLQ and keeps its 24 h zero.
+  rule_drop_last <- list(first = "keep", middle = "drop", last = "drop")
   expect_equal(
     pk.tss.data.prep(
-      conc = c(0, 3, 0, 6, 0, 0, 0, 6), time = rep(0:3, 2), subject = rep(1:2, each = 4),
-      treatment = rep(c("A", NA), each = 4), time.dosing = 0:3, check = FALSE
+      conc = c(0, 50, 0, 0, 0, 0),
+      time = c(0, 2, 24, 0, 2, 24),
+      subject = rep(1:2, each = 3),
+      treatment = rep(c("A", NA), each = 3),
+      time.dosing = c(0, 24),
+      conc.blq = rule_drop_last,
+      check = FALSE
     ),
     structure(
       data.frame(
-        conc = c(0, 3, 6, 0, 0, 0, 6), time = c(0, 1, 3, 0:3),
-        subject = factor(rep(1:2, c(3, 4))), treatment = factor(rep(c("A", NA), c(3, 4)))
+        conc = c(0, 0, 0),
+        time = c(0, 0, 24),
+        subject = factor(c(1, 2, 2)),
+        treatment = factor(c("A", NA, NA))
       ),
-      row.names = c(1:2, 4:8)
+      row.names = c(1L, 4L, 6L)
     )
   )
-  # The rows without a subject in treatment A (positive from time 3) and in B
-  # (positive from time 1) are two profiles, so A's zero at time 2 is "first"
-  # and kept (pooled with B's, it would be "middle" and dropped)
+  # The rows without a subject in treatment A (all BLQ) and in treatment B
+  # (post-dose peak at 2 h) are two profiles, so A keeps its 24 h zero while B
+  # drops it under last = "drop".
   d <-
     data.frame(
-      subject = rep(c(1, 1, 1, 1, NA, NA, NA, NA), 2),
-      treatment = rep(c("A", "B"), each = 8),
-      time = rep(0:3, 4),
-      conc = c(0, 0, 0, 6, 0, 0, 0, 6, 0, 0, 0, 6, 0, 7, 0, 8)
+      subject = rep(c(1, 1, 1, NA, NA, NA), 2),
+      treatment = rep(c("A", "B"), each = 6),
+      time = rep(c(0, 2, 24), 4),
+      conc = c(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0)
     )
   expect_equal(
     pk.tss.data.prep(
-      conc = d$conc, time = d$time, subject = d$subject, treatment = d$treatment, time.dosing = 0:3, check = FALSE
+      conc = d$conc,
+      time = d$time,
+      subject = d$subject,
+      treatment = d$treatment,
+      time.dosing = c(0, 24),
+      conc.blq = rule_drop_last,
+      check = FALSE
     ),
     structure(
       data.frame(
-        conc = d$conc[-15], time = d$time[-15],
-        subject = factor(d$subject[-15]), treatment = factor(d$treatment[-15])
+        conc = rep(0, 7),
+        time = c(0, 24, 0, 24, 0, 24, 0),
+        subject = factor(c(1, 1, NA, NA, 1, 1, NA)),
+        treatment = factor(c("A", "A", "A", "A", "B", "B", "B"))
       ),
-      row.names = c(1:14, 16L)
+      row.names = c(1L, 3L, 4L, 6L, 7L, 9L, 10L)
     )
   )
-  # NaN is missing as NA is:  the rows with NA and NaN subjects are one profile,
-  # so the NA rows' zero at time 2 is "middle" (after the NaN rows' 7 at time
-  # 1) and dropped
+  # NaN is missing as NA is:  the rows with NA and NaN subjects share one
+  # profile, so the NaN row's peak at 2 h makes the NA row's 24 h zero "last"
+  # and dropped under last = "drop".
   expect_equal(
     pk.tss.data.prep(
-      conc = c(0, 0, 0, 6, 0, 7, 0, 8), time = rep(0:3, 2), subject = rep(c(NA, NaN), each = 4),
-      time.dosing = 0:3, check = FALSE
+      conc = c(0, 0, 0, 0, 7, 0),
+      time = c(0, 2, 24, 0, 2, 24),
+      subject = rep(c(NA, NaN), each = 3),
+      time.dosing = c(0, 24),
+      conc.blq = rule_drop_last,
+      check = FALSE
     ),
     structure(
-      data.frame(conc = c(0, 0, 6, 0, 7, 8), time = c(0, 1, 3, 0, 1, 3), subject = factor(rep(c(NA, NaN), each = 3))),
-      row.names = c(1:2, 4:6, 8L)
+      data.frame(
+        conc = c(0, 0),
+        time = c(0, 0),
+        subject = factor(c(NA, NaN))
+      ),
+      row.names = c(1L, 4L)
+    )
+  )
+})
+
+test_that("pk.tss.data.prep() cleans BLQ per dose profile and keeps true zero troughs", {
+  # Full profile with a true zero trough at 24 h between positive peaks at 2 h
+  # and 26 h:  the 24 h trough ends dose 1's profile ("last"), not "middle".
+  conc <- c(0, 50, 0, 60, 4, 6)
+  time <- c(0, 2, 24, 26, 48, 72)
+  doses <- c(0, 24, 48, 72)
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses
+    ),
+    structure(
+      data.frame(conc = c(0, 0, 4, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+
+  # All-zero troughs with positive post-dose peaks keep every zero trough
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(0, 50, 0, 60, 0, 70, 0),
+      time = c(0, 2, 24, 26, 48, 50, 72),
+      subject = rep(1, 7),
+      time.dosing = doses
+    ),
+    structure(
+      data.frame(conc = c(0, 0, 0, 0), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 7L)
+    )
+  )
+
+  # With subject.dosing and staggered schedules across subjects
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(0, 50, 0, 60, 4, 6, 0, 40, 0, 55, 5, 7),
+      time = c(0, 2, 24, 26, 48, 72, 12, 14, 36, 38, 60, 84),
+      subject = rep(c("1", "2"), each = 6),
+      subject.dosing = rep(c("1", "2"), each = 4),
+      time.dosing = c(0, 24, 48, 72, 12, 36, 60, 84)
+    ),
+    data.frame(
+      time = c(0, 0, 24, 24, 48, 48, 72, 72),
+      subject = factor(c("1", "2", "1", "2", "1", "2", "1", "2")),
+      conc = c(0, 0, 0, 0, 4, 5, 6, 7)
+    )
+  )
+
+  # First, middle, and last BLQ inside one dose profile:  predose at 0 h and
+  # 1 h are "first", 6 h is "middle", 24 h ends dose 1 as "last"; in dose 2,
+  # 25 h is "first", 30 h is "middle", and 48 h ends dose 2 as "last".
+  conc_fml <- c(0, 0, 50, 0, 20, 0, 0, 60, 0, 30, 0, 6)
+  time_fml <- c(0, 1, 2, 6, 12, 24, 25, 26, 30, 36, 48, 72)
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc_fml,
+      time = time_fml,
+      subject = rep(1, length(conc_fml)),
+      time.dosing = doses
+    ),
+    structure(
+      data.frame(conc = c(0, 0, 0, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 6L, 11L, 12L)
+    )
+  )
+
+  # All conc.blq forms on the full-profile example
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = "keep"
+    ),
+    structure(
+      data.frame(conc = c(0, 0, 4, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = "drop"
+    ),
+    structure(
+      data.frame(conc = c(4, 6), time = c(48, 72)),
+      row.names = c(5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = 0.5
+    ),
+    structure(
+      data.frame(conc = c(0.5, 0.5, 4, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
+    ),
+    structure(
+      data.frame(conc = c(0, 4, 6), time = c(0, 48, 72)),
+      row.names = c(1L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = list(first = "drop", middle = "drop", last = "keep")
+    ),
+    structure(
+      data.frame(conc = c(0, 4, 6), time = c(24, 48, 72)),
+      row.names = c(3L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = list(first = 0.1, middle = 0.2, last = 0.3)
+    ),
+    structure(
+      data.frame(conc = c(0.1, 0.3, 4, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = list(before.tmax = "drop", after.tmax = "keep")
+    ),
+    structure(
+      data.frame(conc = c(0, 4, 6), time = c(24, 48, 72)),
+      row.names = c(3L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = list(before.tmax = 0.1, after.tmax = 0.2)
+    ),
+    structure(
+      data.frame(conc = c(0.1, 0.2, 4, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+
+  # Degenerate: single dose at 0 h with zero trough, and all-NA full profile
+  expect_equal(
+    pk.tss.data.prep(conc = 0, time = 0, time.dosing = 0),
+    data.frame(conc = 0, time = 0)
+  )
+  expect_equal(
+    suppressWarnings(
+      pk.tss.data.prep(
+        conc = c(NA_real_, NA_real_, NA_real_),
+        time = c(0, 2, 24),
+        time.dosing = c(0, 24)
+      )
+    ),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+
+  # Subject matching by value across integer/double, factor, character, and NA
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep(200000L, 5),
+      subject.dosing = rep(200000, 3),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep(200000, 5),
+      subject.dosing = rep(200000L, 3),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = factor(rep("200000", 5), levels = c("300000", "200000")),
+      subject.dosing = rep("200000", 3),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep("200000", 5),
+      subject.dosing = factor(rep("200000", 3), levels = c("300000", "200000")),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep(NA_integer_, 5),
+      subject.dosing = rep(NA_real_, 3),
+      time.dosing = c(0, 24, 48),
+      check = FALSE
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+
+  # Trough-only data: a zero trough in its own dose profile (after dose 2)
+  # follows the "first" rule (kept under first = "keep", dropped under
+  # first = "drop").
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 3),
+      time = c(0, 24, 48, 72),
+      subject = rep(1L, 4),
+      time.dosing = c(0, 24, 48, 72),
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
+    ),
+    data.frame(conc = c(1, 5, 0, 3), time = c(0, 24, 48, 72))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 3),
+      time = c(0, 24, 48, 72),
+      subject = rep(1L, 4),
+      time.dosing = c(0, 24, 48, 72),
+      conc.blq = list(first = "drop", middle = "keep", last = "keep")
+    ),
+    structure(
+      data.frame(conc = c(1, 5, 3), time = c(0, 24, 72)),
+      row.names = c(1L, 2L, 4L)
     )
   )
 })

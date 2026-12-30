@@ -1130,11 +1130,25 @@ test_that("impute naming an interval column that does not exist is an error", {
     regexp = "other_impute"
   )
   # The name is not a column, so it is read as a method, which does not exist
-  o_data <- PKNCAdata(o_conc, o_dose, intervals = intervals[, c("start", "end", "auclast")], impute = "my_impute")
+  expect_error(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = intervals[, c("start", "end", "auclast")],
+      impute = "my_impute"
+    ),
+    class = "pknca_error_impute_funs_not_found",
+    regexp = "PKNCA_impute_method_my_impute"
+  )
+  # Hand-editing impute after PKNCAdata() is still caught by pk.nca()
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = intervals[, c("start", "end", "auclast")]
+  )
+  o_data$impute <- "my_impute"
   expect_error(
     pk.nca(o_data),
     class = "pknca_error_impute_funs_not_found",
-    regexp = "my_impute"
+    regexp = "PKNCA_impute_method_my_impute"
   )
 })
 
@@ -2189,5 +2203,246 @@ test_that("is_impute_empty treats NULL, NA, and empty string as empty", {
   expect_identical(
     PKNCA:::is_impute_empty(c(NA_character_, "", "start_conc0")),
     c(TRUE, TRUE, FALSE)
+  )
+})
+
+impute_test_start_const <- function(conc, time, start = 0, ..., options = list()) {
+  ret <- data.frame(conc = conc, time = time)
+  if (!any(ret$time %in% start)) {
+    ret <- rbind(data.frame(conc = 5, time = start), ret)
+  }
+  ret
+}
+
+test_that("PKNCAdata() validates imputation method names via assert_impute_method()", {
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 5L),
+    time = rep(c(1, 2, 4, 8, 12), 2L),
+    conc = rep(c(10, 8, 5, 3, 1), 2L)
+  )
+  d_dose <- data.frame(subject = 1:2, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  iv_plain <- data.frame(start = 0, end = 12, auclast = TRUE)
+
+  # Misspelled method string in impute argument (manual and auto intervals)
+  err_arg <- expect_error(
+    PKNCAdata(o_conc, o_dose, intervals = iv_plain, impute = "start_cnoc0"),
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_match(
+    conditionMessage(err_arg),
+    "PKNCA_impute_method_start_cnoc0",
+    fixed = TRUE
+  )
+  expect_error(
+    PKNCAdata(o_conc, o_dose, impute = "start_cnoc0"),
+    regexp = "PKNCA_impute_method_start_cnoc0",
+    class = "pknca_error_impute_funs_not_found"
+  )
+
+  # Comma- and space-separated method lists: valid succeeds, one typo fails
+  expect_s3_class(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = iv_plain,
+      impute = "start_predose,start_conc0"
+    ),
+    "PKNCAdata"
+  )
+  expect_s3_class(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = iv_plain,
+      impute = "start_predose start_conc0"
+    ),
+    "PKNCAdata"
+  )
+  expect_error(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = iv_plain,
+      impute = "start_predose,start_cnoc0"
+    ),
+    regexp = "PKNCA_impute_method_start_cnoc0",
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_error(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = iv_plain,
+      impute = "start_predose start_cnoc0"
+    ),
+    regexp = "PKNCA_impute_method_start_cnoc0",
+    class = "pknca_error_impute_funs_not_found"
+  )
+
+  # NA, NA_character_, "", NULL pass with no column or a valid impute column
+  for (empty_imp in list(NA, NA_character_, "", NULL)) {
+    expect_s3_class(
+      PKNCAdata(o_conc, o_dose, intervals = iv_plain, impute = empty_imp),
+      "PKNCAdata"
+    )
+    expect_s3_class(
+      PKNCAdata(
+        o_conc, o_dose,
+        intervals = cbind(iv_plain, impute = "start_conc0"),
+        impute = empty_imp
+      ),
+      "PKNCAdata"
+    )
+    # Misspelled method in the "impute" column fails even when impute is empty
+    expect_error(
+      PKNCAdata(
+        o_conc, o_dose,
+        intervals = cbind(iv_plain, impute = "start_cnoc0"),
+        impute = empty_imp
+      ),
+      regexp = "PKNCA_impute_method_start_cnoc0",
+      class = "pknca_error_impute_funs_not_found"
+    )
+  }
+
+  # Named custom column: valid (with NA/""/comma list) passes; misspelled fails
+  iv_col_ok <- data.frame(
+    start = c(0, 12, 24),
+    end = c(12, 24, 36),
+    auclast = TRUE,
+    my_imp = c("start_predose,start_conc0", NA, "")
+  )
+  expect_s3_class(
+    PKNCAdata(o_conc, o_dose, intervals = iv_col_ok, impute = "my_imp"),
+    "PKNCAdata"
+  )
+  iv_col_bad <- data.frame(
+    start = c(0, 12),
+    end = c(12, 24),
+    auclast = TRUE,
+    my_imp = c("start_conc0", "start_predose,start_cnoc0")
+  )
+  expect_error(
+    PKNCAdata(o_conc, o_dose, intervals = iv_col_bad, impute = "my_imp"),
+    regexp = "PKNCA_impute_method_start_cnoc0",
+    class = "pknca_error_impute_funs_not_found"
+  )
+
+  # Misspelled fallback argument fails even when every row sets its own method
+  expect_error(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = cbind(iv_plain, impute = "start_conc0"),
+      impute = "start_cnoc0"
+    ),
+    regexp = "PKNCA_impute_method_start_cnoc0",
+    class = "pknca_error_impute_funs_not_found"
+  )
+
+  # Duplicate misspelled names across multiple rows are reported once
+  iv_dup_bad <- data.frame(
+    start = c(0, 12),
+    end = c(12, 24),
+    auclast = TRUE,
+    impute = c("start_cnoc0", "start_cnoc0")
+  )
+  err_dup <- expect_error(
+    PKNCAdata(o_conc, o_dose, intervals = iv_dup_bad),
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_identical(
+    conditionMessage(err_dup),
+    paste0(
+      "The following imputation functions were not found: ",
+      "PKNCA_impute_method_start_cnoc0.  ",
+      "The imputation setting must be an imputation method or a column ",
+      "of the intervals, and any custom imputation method must be ",
+      "defined before PKNCAdata() is called."
+    )
+  )
+
+  # set_intervals() and assert_intervals() enforce the same check
+  o_data_ok <- PKNCAdata(o_conc, o_dose, intervals = iv_plain)
+  expect_error(
+    set_intervals(o_data_ok, cbind(iv_plain, impute = "start_cnoc0")),
+    regexp = "PKNCA_impute_method_start_cnoc0",
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_error(
+    assert_intervals(cbind(iv_plain, impute = "start_cnoc0"), o_data_ok),
+    regexp = "PKNCA_impute_method_start_cnoc0",
+    class = "pknca_error_impute_funs_not_found"
+  )
+})
+
+test_that("PKNCAdata() finds user imputation methods in globalenv and attached packages", {
+  d_conc <- data.frame(subject = 1L, time = c(1, 2, 4), conc = c(10, 8, 4))
+  d_dose <- data.frame(subject = 1L, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  iv <- data.frame(start = 0, end = 4, auclast = TRUE)
+  expected_auc <- as.numeric(
+    pk.calc.auc.last(
+      conc = c(5, 10, 8, 4),
+      time = c(0, 1, 2, 4),
+      options = list(auc.method = "linear")
+    )
+  )
+
+  # Undefined method is refused at PKNCAdata() even if defined later, and the
+  # error message says custom methods must be defined before PKNCAdata()
+  err_late <- expect_error(
+    PKNCAdata(o_conc, o_dose, intervals = iv, impute = "user_not_yet_defined"),
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_identical(
+    conditionMessage(err_late),
+    paste0(
+      "The following imputation functions were not found: ",
+      "PKNCA_impute_method_user_not_yet_defined.  ",
+      "The imputation setting must be an imputation method or a column ",
+      "of the intervals, and any custom imputation method must be ",
+      "defined before PKNCAdata() is called."
+    )
+  )
+
+  # Method in .GlobalEnv works in PKNCAdata() (argument and column) and pk.nca()
+  assign("PKNCA_impute_method_user_global_test", impute_test_start_const, envir = globalenv())
+  withr::defer(rm("PKNCA_impute_method_user_global_test", envir = globalenv()))
+
+  o_glob <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = iv,
+    impute = "user_global_test",
+    options = list(auc.method = "linear")
+  )
+  res_glob <- as.data.frame(pk.nca(o_glob))
+  expect_equal(res_glob$PPORRES, expected_auc)
+
+  o_glob_col <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = cbind(iv, impute = "user_global_test"),
+    options = list(auc.method = "linear")
+  )
+  expect_equal(as.data.frame(pk.nca(o_glob_col))$PPORRES, expected_auc)
+
+  # Method in an attached environment/package on the search path is found too
+  pkg_env <- list(PKNCA_impute_method_user_pkg_test = impute_test_start_const)
+  attach(pkg_env, name = "pknca_test_impute_pkg")
+  withr::defer(detach("pknca_test_impute_pkg", character.only = TRUE))
+
+  o_pkg <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = iv,
+    impute = "user_pkg_test",
+    options = list(auc.method = "linear")
+  )
+  expect_equal(as.data.frame(pk.nca(o_pkg))$PPORRES, expected_auc)
+
+  # Non-function in .GlobalEnv does not pass PKNCAdata()
+  assign("PKNCA_impute_method_user_nonfun_test", 123, envir = globalenv())
+  withr::defer(rm("PKNCA_impute_method_user_nonfun_test", envir = globalenv()))
+  expect_error(
+    PKNCAdata(o_conc, o_dose, intervals = iv, impute = "user_nonfun_test"),
+    regexp = "PKNCA_impute_method_user_nonfun_test",
+    class = "pknca_error_impute_funs_not_found"
   )
 })

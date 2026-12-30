@@ -403,6 +403,57 @@ print_pknca_head <- function(data, n, label, ...) {
   invisible(NULL)
 }
 
+#' Check whether an argument looks like an unrecognized column name
+#'
+#' Returns `TRUE` when `x` is a single non-`NA` character or factor string that
+#' is not present in `col_names`.
+#'
+#' @param x Candidate column name or literal value.
+#' @param col_names Character vector of column names in the input data.
+#' @returns Logical scalar.
+#' @keywords Internal
+#' @noRd
+is_missing_col_name <- function(x, col_names) {
+  (is.character(x) || is.factor(x)) &&
+    length(x) == 1L &&
+    !is.na(x) &&
+    !(as.character(x) %in% col_names)
+}
+
+#' Assert that `time.nominal` names a column in `data`
+#'
+#' @param time.nominal Candidate nominal time column name.
+#' @param data The input data frame.
+#' @param call Calling environment passed to [rlang::abort()].
+#' @returns `time.nominal`, invisibly, or aborts with
+#'   `pknca_error_timenominal_not_in_data`.
+#' @keywords Internal
+#' @noRd
+assert_time_nominal_col <- function(time.nominal,
+                                    data,
+                                    call = rlang::caller_env()) {
+  abort_check(
+    checkmate::check_string(time.nominal, na.ok = FALSE),
+    .var.name = "time.nominal",
+    class = "pknca_error_timenominal_not_in_data",
+    call = call
+  )
+  if (!(time.nominal %in% names(data))) {
+    rlang::abort(
+      sprintf(
+        paste0(
+          "time.nominal, if given, must be a column name in the input data ",
+          "(not found: '%s')."
+        ),
+        time.nominal
+      ),
+      class = "pknca_error_timenominal_not_in_data",
+      call = call
+    )
+  }
+  invisible(time.nominal)
+}
+
 #' Print the nested group summary for a PKNCAconc or PKNCAdose object
 #'
 #' @param x A `PKNCAconc` or `PKNCAdose` object

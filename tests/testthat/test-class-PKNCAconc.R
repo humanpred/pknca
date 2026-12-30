@@ -462,29 +462,13 @@ test_that("PKNCAconc with nominal time added", {
       class=c("PKNCAconc", "list")
     )
   )
-  expect_equal(
-    PKNCAconc(tmp.conc, formula=conc~time|treatment+ID, time.nominal="foo"),
-    structure(
-      list(data=cbind(tmp.conc,
-                      data.frame(exclude=NA_character_,
-                                 foo=NA)),
-           formula=conc~time|treatment+ID,
-           columns=
-             list(
-               concentration="conc",
-               time="time",
-               groups=
-                 list(
-                   group_vars=c("treatment", "ID"),
-                   group_analyte=character()
-                 ),
-               subject="ID",
-               exclude="exclude",
-               time.nominal="foo"
-             ),
-           units = list()
-      ),
-      class=c("PKNCAconc", "list"))
+  err_nom <- expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | treatment + ID, time.nominal = "foo"),
+    class = "pknca_error_timenominal_not_in_data"
+  )
+  expect_identical(
+    conditionMessage(err_nom),
+    "time.nominal, if given, must be a column name in the input data (not found: 'foo')."
   )
 })
 
@@ -1802,4 +1786,160 @@ test_that("PKNCAconc() keeps factor unit columns as given", {
   expect_identical(o_pref_fac$data$cu, d_fac$cu)
   expect_identical(o_pref_fac$data$au, d_fac$au)
   expect_identical(o_pref_fac$data$tu, d_fac$tu)
+})
+
+test_that("PKNCAconc() rejects misspelled and invalid time.nominal arguments", {
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2),
+    conc = c(0, 10, 5),
+    tnom = c(0, 1, 2)
+  )
+  err_typo <- expect_error(
+    PKNCAconc(d_conc, conc ~ time | subject, time.nominal = "tmie"),
+    class = "pknca_error_timenominal_not_in_data"
+  )
+  expect_identical(
+    conditionMessage(err_typo),
+    "time.nominal, if given, must be a column name in the input data (not found: 'tmie')."
+  )
+
+  # Auto-added 'exclude' column is not in the input data
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | subject, time.nominal = "exclude"),
+    regexp = "'exclude'",
+    class = "pknca_error_timenominal_not_in_data"
+  )
+
+  # Single-row input and degenerate time.nominal values
+  d_single <- data.frame(subject = 1L, time = 0, conc = 5, tnom = 0)
+  expect_equal(
+    PKNCAconc(d_single, conc ~ time | subject, time.nominal = "tnom")$columns$time.nominal,
+    "tnom"
+  )
+  expect_error(
+    PKNCAconc(d_single, conc ~ time | subject, time.nominal = "tmie"),
+    regexp = "'tmie'",
+    class = "pknca_error_timenominal_not_in_data"
+  )
+  for (bad in list(NA, NA_character_, "", NULL, 1, c("tnom", "time"))) {
+    expect_error(
+      PKNCAconc(d_conc, conc ~ time | subject, time.nominal = bad),
+      class = "pknca_error_timenominal_not_in_data"
+    )
+  }
+})
+
+test_that("every column argument of PKNCAconc() rejects a misspelled column name", {
+  # Account for every formal argument of PKNCAconc.data.frame() so new column
+  # arguments cannot be added without being covered here.
+  non_unit_col_args <- c(
+    "formula", "subject", "time.nominal", "exclude",
+    "duration", "volume", "exclude_half.life", "include_half.life",
+    "lloq", "frac_unbound"
+  )
+  unit_col_or_val_args <- c("concu", "amountu", "timeu")
+  other_args <- c(
+    "data", "sparse", "...",
+    "concu_pref", "amountu_pref", "timeu_pref", "volumeu_pref"
+  )
+  expect_setequal(
+    names(formals(PKNCAconc.data.frame)),
+    c(non_unit_col_args, unit_col_or_val_args, other_args)
+  )
+
+  d_conc <- data.frame(
+    subject = 1L,
+    treatment = "A",
+    analyte = "P",
+    time = c(0, 1, 2),
+    conc = c(0, 10, 5),
+    tnom = c(0, 1, 2),
+    excl = NA_character_,
+    dur = c(1, 1, 1),
+    vol = c(10, 10, 10),
+    excl_hl = c(FALSE, FALSE, FALSE),
+    incl_hl = c(NA, NA, NA),
+    lloq_col = c(0.5, 0.5, 0.5),
+    fu_col = c(0.5, 0.5, 0.5),
+    stringsAsFactors = FALSE
+  )
+
+  # Formula positions: LHS, RHS, group, analyte
+  expect_error(
+    PKNCAconc(d_conc, misspelled ~ time | treatment + subject / analyte),
+    regexp = "misspelled",
+    class = "pknca_error_formula_missing_vars"
+  )
+  expect_error(
+    PKNCAconc(d_conc, conc ~ misspelled | treatment + subject / analyte),
+    regexp = "misspelled",
+    class = "pknca_error_formula_missing_vars"
+  )
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | misspelled + subject / analyte),
+    regexp = "misspelled",
+    class = "pknca_error_formula_missing_vars"
+  )
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | treatment + subject / misspelled),
+    regexp = "misspelled",
+    class = "pknca_error_formula_missing_vars"
+  )
+
+  # Named column-only arguments
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | treatment + subject, subject = "misspelled"),
+    class = "pknca_error_subject_not_in_data"
+  )
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | treatment + subject, time.nominal = "misspelled"),
+    regexp = "'misspelled'",
+    class = "pknca_error_timenominal_not_in_data"
+  )
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | treatment + subject, exclude = "misspelled"),
+    class = "pknca_error_exclude_not_in_data"
+  )
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | treatment + subject, exclude_half.life = "misspelled"),
+    regexp = "'misspelled'",
+    class = "pknca_error_used_default_value"
+  )
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | treatment + subject, include_half.life = "misspelled"),
+    regexp = "'misspelled'",
+    class = "pknca_error_used_default_value"
+  )
+
+  # Column-or-numeric-value arguments reject an unrecognized string
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | treatment + subject, duration = "misspelled"),
+    class = "pknca_error_conc_invalid_duration"
+  )
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | treatment + subject, volume = "misspelled"),
+    class = "pknca_error_volume_not_numeric"
+  )
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | treatment + subject, lloq = "misspelled"),
+    class = "pknca_error_conc_invalid_lloq"
+  )
+  expect_error(
+    PKNCAconc(d_conc, conc ~ time | treatment + subject, frac_unbound = "misspelled"),
+    class = "pknca_error_numeric_between"
+  )
+
+  # Unit arguments treat an unrecognized string as a literal unit value
+  for (u_arg in unit_col_or_val_args) {
+    args <- list(data = d_conc, formula = conc ~ time | treatment + subject)
+    args[[u_arg]] <- "misspelled"
+    o_u <- do.call(PKNCAconc, args)
+    expect_null(o_u$columns[[u_arg]], info = u_arg)
+    expect_identical(
+      o_u$units[[u_arg]],
+      structure("misspelled", unit_type = "value"),
+      info = u_arg
+    )
+  }
 })
