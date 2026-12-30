@@ -659,3 +659,137 @@ abort_invalid_auxciv_values <- function(c0, auxc, auxc_name, call) {
     class = "pknca_error_auxc_invalid", call = call
   )
 }
+
+# Case-insensitive optimal string alignment (Damerau-Levenshtein) distance,
+# counting single-character insertions, deletions, substitutions, and adjacent
+# transpositions as distance 1.
+osa_string_distance <- function(a, b) {
+  a <- strsplit(tolower(a), "", fixed = TRUE)[[1L]]
+  b <- strsplit(tolower(b), "", fixed = TRUE)[[1L]]
+  m <- length(a)
+  n <- length(b)
+  if (m == 0L) {
+    return(n)
+  }
+  if (n == 0L) {
+    return(m)
+  }
+  d <- matrix(0L, nrow = m + 1L, ncol = n + 1L)
+  d[, 1L] <- 0:m
+  d[1L, ] <- 0:n
+  for (i in seq_len(m)) {
+    for (j in seq_len(n)) {
+      cost <- if (a[i] == b[j]) 0L else 1L
+      val <- min(
+        d[i, j + 1L] + 1L,
+        d[i + 1L, j] + 1L,
+        d[i, j] + cost
+      )
+      if (i > 1L && j > 1L && a[i] == b[j - 1L] && a[i - 1L] == b[j]) {
+        val <- min(val, d[i - 1L, j - 1L] + 1L)
+      }
+      d[i + 1L, j + 1L] <- val
+    }
+  }
+  d[m + 1L, n + 1L]
+}
+
+# Return the closest candidate argument name(s) in `choices` for a misspelled
+# argument `name`, or character(0) when none is close.
+suggest_closest_arg <- function(name, choices) {
+  if (length(choices) == 0L || is.na(name) || !nzchar(name)) {
+    return(character())
+  }
+  dists <- vapply(
+    X = choices,
+    FUN = osa_string_distance,
+    FUN.VALUE = integer(1L),
+    a = name
+  )
+  best_dist <- min(dists)
+  best_idx <- which(dists == best_dist)
+  max_lens <- pmax(nchar(name), nchar(choices[best_idx]))
+  is_close <- best_dist <= 3L & best_dist <= pmax(1L, floor(max_lens / 3))
+  if (nchar(name) >= 2L && any(is_close)) {
+    return(choices[best_idx[is_close]])
+  }
+  # Catch prefixes that differ in case or follow `...`, where R does not
+  # partial-match (such as `Widen` for `widen_endpoints` and `widen_default`).
+  if (nchar(name) >= 3L) {
+    pref <- choices[startsWith(tolower(choices), tolower(name))]
+    if (length(pref) > 0L) {
+      return(pref)
+    }
+  }
+  character()
+}
+
+# Format one unused `...` argument for `assert_unknown_dots()`, appending the
+# closest valid argument name(s) when one is close.
+format_unknown_arg <- function(name, choices) {
+  if (is.na(name) || !nzchar(name)) {
+    return("(unnamed)")
+  }
+  suggested <- suggest_closest_arg(name, choices)
+  if (length(suggested) == 0L) {
+    sprintf("`%s`", name)
+  } else if (length(suggested) == 1L) {
+    sprintf("`%s` (did you mean `%s`?)", name, suggested[1L])
+  } else if (length(suggested) == 2L) {
+    sprintf(
+      "`%s` (did you mean `%s` or `%s`?)",
+      name, suggested[1L], suggested[2L]
+    )
+  } else {
+    sprintf(
+      "`%s` (did you mean one of %s?)",
+      name, paste(sprintf("`%s`", suggested), collapse = ", ")
+    )
+  }
+}
+
+# Abort with `pknca_error_unknown_argument` when `...` contains any argument
+# (named or unnamed) whose name is not in `allowed`, suggesting the closest
+# argument name from `valid_args` (defaulting to the caller's public formals).
+assert_unknown_dots <- function(fun,
+                                ...,
+                                allowed = character(),
+                                valid_args = NULL,
+                                call = rlang::caller_env()) {
+  n_dots <- ...length()
+  if (n_dots == 0L) {
+    return(invisible(NULL))
+  }
+  dot_names <- ...names()
+  if (is.null(dot_names)) {
+    dot_names <- rep("", n_dots)
+  }
+  is_unnamed <- is.na(dot_names) | !nzchar(dot_names)
+  bad_idx <- which(is_unnamed | !(dot_names %in% allowed))
+  if (length(bad_idx) == 0L) {
+    return(invisible(NULL))
+  }
+  if (is.null(valid_args)) {
+    caller_fn <- sys.function(sys.parent())
+    valid_args <-
+      if (is.function(caller_fn)) {
+        setdiff(names(formals(caller_fn)), "...")
+      } else {
+        character() # nocov
+      }
+  }
+  formatted <- vapply(
+    X = dot_names[bad_idx],
+    FUN = format_unknown_arg,
+    FUN.VALUE = character(1L),
+    choices = valid_args
+  )
+  rlang::abort(
+    sprintf(
+      "Unknown argument(s) to %s(): %s.",
+      fun, paste(formatted, collapse = ", ")
+    ),
+    class = "pknca_error_unknown_argument",
+    call = call
+  )
+}

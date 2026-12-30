@@ -2152,7 +2152,9 @@ analysis that relied on the generated intervals:
   `pknca_error_be_bootstrap_too_few_replicates` below it (and
   `pknca_error_be_min_replicates_not_bootstrap` when it is given for data that
   are not a sparse bootstrap); the caption reports the surviving replicate
-  count out of `n_boot`.  `be_assess()` and `be_dataset()` are now S3 generics.
+  count out of `n_boot`.  `be_assess()` and `be_dataset()` are now S3 generics;
+  both abort with `pknca_error_unknown_argument` on unused `...` arguments
+  (named or unnamed), suggesting the closest argument name when one is close.
   It supports both a subject column in the formula and one supplied via
   `subject =` (requiring a non-analyte subject column, otherwise aborting with
   `pknca_error_sparse_bootstrap_subject`), and `PKNCAdata()` matches doses and

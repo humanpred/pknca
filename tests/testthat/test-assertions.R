@@ -737,3 +737,135 @@ test_that("assert_unit_col() and assert_unit() accept factor columns and keep ot
     class = "pknca_error_invalid_unit"
   )
 })
+
+# Top-level helper for testing assert_unknown_dots() caller-formals lookup
+test_dots_caller_helper <- function(regulator = "ABE", alpha = 0.10,
+                                    widen_endpoints = NULL,
+                                    widen_default = TRUE, ...) {
+  assert_unknown_dots("test_dots_caller_helper", ..., allowed = ".internal")
+  list(regulator = regulator, alpha = alpha, dots = list(...))
+}
+
+test_that("osa_string_distance() handles degenerate and edit cases", {
+  expect_identical(osa_string_distance("", ""), 0L)
+  expect_identical(osa_string_distance("", "abc"), 3L)
+  expect_identical(osa_string_distance("abc", ""), 3L)
+  expect_identical(osa_string_distance("a", "a"), 0L)
+  expect_identical(osa_string_distance("a", "b"), 1L)
+  expect_identical(osa_string_distance("Regulator", "regulator"), 0L)
+  expect_identical(osa_string_distance("regulatr", "regulator"), 1L)
+  expect_identical(osa_string_distance("regulators", "regulator"), 1L)
+  expect_identical(osa_string_distance("alhpa", "alpha"), 1L)
+  expect_identical(osa_string_distance("ab", "ba"), 1L)
+})
+
+test_that("suggest_closest_arg() and format_unknown_arg() suggest close matches only", {
+  choices <- c(
+    "regulator", "alpha", "widen_endpoints", "widen_default",
+    "ref_a", "ref_b", "ref_c"
+  )
+
+  # Degenerate inputs
+  expect_identical(suggest_closest_arg("regulatr", character()), character())
+  expect_identical(suggest_closest_arg("", choices), character())
+  expect_identical(suggest_closest_arg(NA_character_, choices), character())
+  expect_identical(suggest_closest_arg("a", choices), character())
+
+  # Single, two-way, and three-way matches
+  expect_identical(suggest_closest_arg("regulatr", choices), "regulator")
+  expect_identical(suggest_closest_arg("regulators", choices), "regulator")
+  expect_identical(suggest_closest_arg("alhpa", choices), "alpha")
+  expect_identical(suggest_closest_arg("ALPHA", choices), "alpha")
+  expect_identical(
+    suggest_closest_arg("widen", choices),
+    c("widen_endpoints", "widen_default")
+  )
+  expect_identical(
+    suggest_closest_arg("ref", choices),
+    c("ref_a", "ref_b", "ref_c")
+  )
+
+  # Unrelated names get no suggestion
+  expect_identical(suggest_closest_arg("foo", choices), character())
+  expect_identical(suggest_closest_arg("method", choices), character())
+
+  # Formatting
+  expect_identical(format_unknown_arg("", choices), "(unnamed)")
+  expect_identical(format_unknown_arg(NA_character_, choices), "(unnamed)")
+  expect_identical(format_unknown_arg("foo", choices), "`foo`")
+  expect_identical(
+    format_unknown_arg("regulatr", choices),
+    "`regulatr` (did you mean `regulator`?)"
+  )
+  expect_identical(
+    format_unknown_arg("widen", choices),
+    "`widen` (did you mean `widen_endpoints` or `widen_default`?)"
+  )
+  expect_identical(
+    format_unknown_arg("ref", choices),
+    "`ref` (did you mean one of `ref_a`, `ref_b`, `ref_c`?)"
+  )
+})
+
+test_that("assert_unknown_dots() accepts empty or allowed dots and aborts on unused dots", {
+  expect_null(expect_invisible(assert_unknown_dots("my_fun")))
+  expect_null(
+    expect_invisible(
+      assert_unknown_dots("my_fun", .internal = 1, allowed = ".internal")
+    )
+  )
+
+  err_unnamed <- expect_error(
+    assert_unknown_dots("my_fun", 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unnamed),
+    "Unknown argument(s) to my_fun(): (unnamed)."
+  )
+
+  err_mixed <- expect_error(
+    assert_unknown_dots(
+      "my_fun",
+      .internal = 1,
+      regulatr = "FDA",
+      zzz = 2,
+      3,
+      allowed = ".internal",
+      valid_args = c("regulator", "alpha")
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_mixed),
+    paste0(
+      "Unknown argument(s) to my_fun(): ",
+      "`regulatr` (did you mean `regulator`?), `zzz`, (unnamed)."
+    )
+  )
+
+  # Caller-formals lookup via wrapper function
+  res <- test_dots_caller_helper(.internal = 42)
+  expect_identical(res$dots, list(.internal = 42))
+
+  err_caller <- expect_error(
+    test_dots_caller_helper(alhpa = 0.05),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_caller),
+    "Unknown argument(s) to test_dots_caller_helper(): `alhpa` (did you mean `alpha`?)."
+  )
+
+  err_pref <- expect_error(
+    test_dots_caller_helper(Widen = "cmax"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_pref),
+    paste0(
+      "Unknown argument(s) to test_dots_caller_helper(): ",
+      "`Widen` (did you mean `widen_endpoints` or `widen_default`?)."
+    )
+  )
+})
