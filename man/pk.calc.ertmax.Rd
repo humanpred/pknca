@@ -28,13 +28,18 @@ pk.calc.ertmax(
 
 \item{check}{Should the concentration and time data be checked?}
 
-\item{first.tmax}{If TRUE, return the first time of maximum excretion rate; otherwise, return the last}
+\item{first.tmax}{If TRUE, return the first time of maximum excretion rate;
+otherwise, return the last}
 }
 \value{
-The midpoint collection time of the maximum excretion rate, or NA if not available
+The midpoint collection time of the maximum excretion rate, or
+\code{NA_real_} with the reason in its \code{"exclude"} attribute when not available
 }
 \description{
-Calculate the midpoint collection time of the maximum excretion rate
+When no collection has a usable excretion rate (for example, zero rows or
+all volumes or durations missing or zero), \code{NA_real_} is returned with the
+cause in its \code{"exclude"} attribute.  When all usable collections have
+concentration zero (BLQ), \code{NA_real_} is returned with \code{"No concentration is above zero"}, matching \code{\link[=pk.calc.tmax]{pk.calc.tmax()}}.
 }
 \seealso{
 Other Urine/Excretion parameters:
