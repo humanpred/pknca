@@ -6770,4 +6770,23 @@ test_that("get_halflife_points, fit, and curve agree with pk.nca on post-bolus s
     get_halflife_points(o_both),
     c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE)
   )
+
+  # With frac_unbound, total and unbound share the total-concentration decision
+  # so get_halflife_points() has no conflict at t = 24.
+  d_fu <- data.frame(
+    id = 1,
+    time = c(0, 2, 4, 8, 12, 20, 24, 26, 30),
+    conc = c(100, 80, 64, 41, 26, 11, 8, 9, 4),
+    fu = c(0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.1, 0.1)
+  )
+  o_fu <- pk.nca(PKNCAdata(
+    PKNCAconc(d_fu, conc ~ time | id, frac_unbound = "fu"),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 24, half.life = TRUE)
+  ))
+  # Total keeps (24, 8) <= (26, 9); unbound keeps (24, 1.6) even though 1.6 > 0.9
+  expect_identical(
+    get_halflife_points(o_fu),
+    c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, NA, NA)
+  )
 })

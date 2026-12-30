@@ -1943,3 +1943,100 @@ test_that("interp.extrap.conc.dose treats a post-bolus IV sample as belonging on
     tolerance = 1e-10
   )
 })
+
+test_that("interp.extrap.conc.dose sorts timeline numerically for unsorted or duplicated time.out and time.dose", {
+  # Extravascular doses at 9 and 12 with conc 8, 10 at 3, 9: time.out = 12 has
+  # no concentrations between doses 9 and 12, so it must be NA (not 0 from
+  # character sorting "12" before "3").
+  expect_warning(
+    res_single <- interp.extrap.conc.dose(
+      conc = c(8, 10), time = c(3, 9),
+      time.dose = c(9, 12), route.dose = "extravascular",
+      time.out = 12, out.after = FALSE
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose",
+    regexp = "1 data points"
+  )
+  expect_identical(
+    res_single,
+    structure(NA_real_, Method = "Doses with no concentrations between")
+  )
+
+  expect_warning(
+    res_vec <- interp.extrap.conc.dose(
+      conc = c(8, 10), time = c(3, 9),
+      time.dose = c(9, 12), route.dose = "extravascular",
+      time.out = c(3, 9, 12), out.after = FALSE
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose",
+    regexp = "1 data points"
+  )
+  expect_identical(
+    res_vec,
+    structure(
+      c(8, 10, NA_real_),
+      Method = c(
+        "Observed concentration",
+        "Observed concentration",
+        "Doses with no concentrations between"
+      )
+    )
+  )
+
+  # Unsorted and duplicated time.out and time.dose match scalar evaluations.
+  expect_warning(
+    res_dup <- interp.extrap.conc.dose(
+      conc = c(8, 10), time = c(3, 9),
+      time.dose = c(12, 9, 9), route.dose = "extravascular",
+      time.out = c(12, 9, 3, 12), out.after = FALSE
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose",
+    regexp = "2 data points"
+  )
+  expect_identical(
+    res_dup,
+    structure(
+      c(NA_real_, 10, 8, NA_real_),
+      Method = c(
+        "Doses with no concentrations between",
+        "Observed concentration",
+        "Observed concentration",
+        "Doses with no concentrations between"
+      )
+    )
+  )
+
+  # Duplicated time.out at an IV bolus with out.after = TRUE works without
+  # creating duplicate dose_iv_bolus_after timeline rows.
+  res_iv_dup <- interp.extrap.conc.dose(
+    conc = c(10, 5), time = c(1, 2),
+    time.dose = 0, route.dose = "intravascular", duration.dose = 0,
+    time.out = c(0, 0), out.after = TRUE
+  )
+  expect_equal(
+    res_iv_dup,
+    structure(
+      c(20, 20),
+      Method = rep(
+        "Immediately after an IV bolus with a concentration next", 2L
+      )
+    ),
+    tolerance = 1e-12
+  )
+
+  # NA in time.out falls back to merge(), which must still sort numerically.
+  expect_warning(
+    expect_warning(
+      res_na <- interp.extrap.conc.dose(
+        conc = c(8, 10), time = c(3, 9),
+        time.dose = c(9, 12), route.dose = "extravascular",
+        time.out = c(12, 9, 3, NA_real_), out.after = FALSE
+      ),
+      class = "pknca_warning_interp_extrap_conc_dose",
+      regexp = "Cannot interpolate between two doses"
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose",
+    regexp = "Cannot extrapolate from a dose"
+  )
+  expect_identical(as.numeric(res_na), c(NA_real_, 10, 8, NA_real_))
+})

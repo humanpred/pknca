@@ -2175,3 +2175,65 @@ test_that("exclude_nca rules agree with pk.nca when a post-bolus sample sits at 
   ))
   expect_true(all(!is.na(df_cnt$exclude[df_cnt$PPTESTCD == "aucinf.obs"])))
 })
+
+test_that("exclude_nca_tmax_coverage excludes a subject whose only in-range sample is a post-bolus sample at end", {
+  # Extravascular dose at 0, IV bolus at 24.  Subjects 1-2 peak at 20, 3-4 at
+  # 22; subject 5 has only (2, 10) plus post-bolus (24, 95) > (26, 40).
+  # Quartiles of c(20, 20, 22, 22, 2) are Q1 = 20, Q3 = 22, IQR = 2, so the
+  # widened outer range is [12.6, 30.8] and inner range is [15.3, 27.5].
+  d_conc <- rbind(
+    data.frame(subject = 1, time = c(0, 4, 20, 24, 26), conc = c(0, 10, 50, 95, 40)),
+    data.frame(subject = 2, time = c(0, 4, 20, 24, 26), conc = c(0, 10, 50, 95, 40)),
+    data.frame(subject = 3, time = c(0, 4, 22, 24, 26), conc = c(0, 10, 50, 95, 40)),
+    data.frame(subject = 4, time = c(0, 4, 22, 24, 26), conc = c(0, 10, 50, 95, 40)),
+    data.frame(subject = 5, time = c(0, 2, 24, 26), conc = c(0, 10, 95, 40))
+  )
+  d_dose <- data.frame(
+    subject = rep(1:5, each = 2L),
+    time = rep(c(0, 24), 5L),
+    dose = 100,
+    route = rep(c("extravascular", "intravascular"), 5L),
+    duration = 0
+  )
+  ivl <- data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE)
+  res_bolus <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject, route = "route", duration = "duration"),
+    intervals = ivl
+  ))
+  df_bolus <- as.data.frame(exclude(res_bolus, FUN = exclude_nca_tmax_coverage()))
+  expect_true(all(is.na(df_bolus$exclude[df_bolus$subject %in% 1:4])))
+  expect_identical(
+    unique(df_bolus$exclude[df_bolus$subject == 5]),
+    paste0(
+      "no sample in the outer Tmax range of the group ",
+      "(actual time 12.6 to 30.8 after the interval start, nearest sample at 2)"
+    )
+  )
+
+  # Control: IV infusion at 24 keeps (24, 95) inside [0, 24], so subject 5 has
+  # a sample at 24 inside the inner range and is not excluded.
+  d_dose_inf <- d_dose
+  d_dose_inf$duration[d_dose_inf$time == 24] <- 1
+  res_inf <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(
+      d_dose_inf, dose ~ time | subject, route = "route", duration = "duration"
+    ),
+    intervals = ivl
+  ))
+  df_inf <- as.data.frame(exclude(res_inf, FUN = exclude_nca_tmax_coverage()))
+  expect_true(all(is.na(df_inf$exclude)))
+
+  # Collection data (volume/duration) never drop the t = 24 row as post-bolus.
+  d_coll <- d_conc
+  d_coll$vol <- 100
+  d_coll$dur <- 4
+  res_coll <- pk.nca(PKNCAdata(
+    PKNCAconc(d_coll, conc ~ time | subject, volume = "vol", duration = "dur"),
+    PKNCAdose(d_dose, dose ~ time | subject, route = "route", duration = "duration"),
+    intervals = ivl
+  ))
+  df_coll <- as.data.frame(exclude(res_coll, FUN = exclude_nca_tmax_coverage()))
+  expect_true(all(is.na(df_coll$exclude)))
+})

@@ -13,15 +13,17 @@
 #' Data are selected for each interval by the measurement or dose time: rows
 #' with a time at or after the interval `start` and at or before the interval
 #' `end` are included (a dose exactly at the interval `end` is not included in
-#' the interval).  A sample at an intravenous bolus dose time that is above the
-#' next cleaned sample is treated as drawn just after injection and is excluded
-#' from an interval ending at that dose.  It is kept in intervals that start at
-#' or contain that dose, whereas a predose sample counts for both adjacent
-#' intervals.  For duration data (for example, urine collections or
-#' intravenous infusions), the time is the start of the collection or
-#' administration, and the duration is not considered during selection: a
-#' collection that starts within the interval and ends after the interval `end`
-#' contributes its full amount to the interval.  For the simplest
+#' the interval).  For point-in-time concentration samples, a sample at an
+#' intravenous bolus dose time that is above the next cleaned sample (decided
+#' once on the measured total concentrations) is treated as drawn just after
+#' injection and is excluded from an interval ending at that dose.  It is kept
+#' in intervals that start at or contain that dose, whereas a predose sample
+#' counts for both adjacent intervals.  For collection data with a volume or
+#' positive duration (for example, urine or feces collections) or intravenous
+#' infusions, the time is the start of the collection or administration, and the
+#' duration is not considered during selection: a collection that starts within
+#' the interval and ends after the interval `end` contributes its full amount to
+#' the interval, and no collection is excluded as post-bolus.  For the simplest
 #' interpretation of results, align collection start and end times with
 #' interval boundaries.
 #'
@@ -151,11 +153,15 @@ pk_nca_calculate <- function(data, verbose) {
 #' @param verbose Print progress messages?
 #' @param skip_empty_auto_failures Skip automatic secondary-link failure
 #'   warnings for intervals that have no rows in `results`?
+#' @param post_bolus_times Optional list of precomputed post-bolus sample times
+#'   (one numeric vector per row of `splitdata`), decided on measured total
+#'   concentrations
 #' @returns A data.frame of results including secondary parameters
 #' @keywords Internal
 #' @noRd
 pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
-                                 skip_empty_auto_failures = FALSE) {
+                                 skip_empty_auto_failures = FALSE,
+                                 post_bolus_times = NULL) {
   group_info <-
     splitdata[
       ,
@@ -173,6 +179,11 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
   }
   data_sparse_conc <-
     if (sparse) splitdata$data_sparse_conc else rep(list(NULL), nrow(splitdata))
+  if (is.null(post_bolus_times)) {
+    post_bolus_times <- splitdata_post_bolus_times(
+      splitdata = splitdata, sparse = sparse, options = data$options
+    )
+  }
   group_timeu <-
     pknca_split_timeu(
       splitdata = splitdata, group_info = group_info, o_conc = as_PKNCAconc(data_calc)
@@ -195,7 +206,8 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
           data_dose = splitdata$data_dose,
           data_intervals = splitdata$data_intervals,
           timeu = group_timeu,
-          warning_prefix = unname(group_warning_prefix)
+          warning_prefix = unname(group_warning_prefix),
+          post_bolus_times = post_bolus_times
         ),
         .f = pk.nca.intervals,
         options = data$options,
@@ -234,6 +246,39 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
   results
 }
 
+# Post-bolus sample times for each group row of `splitdata`, decided once on
+# the group's measured total concentrations.
+splitdata_post_bolus_times <- function(splitdata, sparse, options = list()) {
+  n <- nrow(splitdata)
+  if (n == 0L) return(list())
+  sparse_list <- if (sparse) splitdata$data_sparse_conc else rep(list(NULL), n)
+  Map(
+    f = group_post_bolus_times,
+    data_conc = splitdata$data_conc,
+    data_dose = splitdata$data_dose,
+    data_sparse_conc = sparse_list,
+    MoreArgs = list(options = options)
+  )
+}
+
+# Match precomputed total-concentration post-bolus times onto another splitdata
+# table (such as the unbound subset).
+match_splitdata_post_bolus_times <- function(target, ref, pb_ref) {
+  if (nrow(target) == 0L) return(list())
+  data_cols <- c("data_conc", "data_sparse_conc", "data_dose", "data_intervals")
+  group_cols <- intersect(
+    setdiff(names(target), data_cols),
+    setdiff(names(ref), data_cols)
+  )
+  idx <- match(
+    pknca_interval_group_key(target, group_cols),
+    pknca_interval_group_key(ref, group_cols)
+  )
+  out <- pb_ref[idx]
+  out[is.na(idx)] <- list(numeric(0))
+  out
+}
+
 #' Does the PKNCAconc object carry a frac_unbound column?
 #' @keywords Internal
 #' @noRd
@@ -259,8 +304,14 @@ pk_nca_frac_unbound <- function(data, verbose) {
       data_calc,
       extra_conc_cols = pknca_timeu_extra_col(as_PKNCAconc(data_calc))
     )
-  assert_frac_unbound_intervals(
+  # Decide post-bolus sample ownership once on the measured total
+  # concentrations and reuse that decision across total, unbound, and sparse.
+  pb_total <- splitdata_post_bolus_times(
     splitdata = splitdata, sparse = sparse, options = data$options
+  )
+  assert_frac_unbound_intervals(
+    splitdata = splitdata, sparse = sparse, options = data$options,
+    post_bolus_times = pb_total
   )
   results_total <-
     pk_nca_add_frac_unbound_group(
@@ -268,7 +319,8 @@ pk_nca_frac_unbound <- function(data, verbose) {
         splitdata = splitdata,
         data = data,
         data_calc = data_calc,
-        verbose = verbose
+        verbose = verbose,
+        post_bolus_times = pb_total
       ),
       label = "total concentration"
     )
@@ -288,21 +340,29 @@ pk_nca_frac_unbound <- function(data, verbose) {
       extra_conc_cols = pknca_timeu_extra_col(as_PKNCAconc(data_unbound_calc)),
       check_inputs = FALSE
     )
+  pb_unbound <- match_splitdata_post_bolus_times(
+    target = splitdata_unbound, ref = splitdata, pb_ref = pb_total
+  )
   splitdata_unbound <-
     pk_nca_keep_unbound_intervals(
-      splitdata = splitdata_unbound, sparse = sparse, options = data$options
+      splitdata = splitdata_unbound, sparse = sparse, options = data$options,
+      post_bolus_times = pb_unbound
     )
   if (nrow(splitdata_unbound) == 0L) {
     # No interval has unbound observations, so there is no unbound result
     return(results_total)
   }
+  pb_unbound <- match_splitdata_post_bolus_times(
+    target = splitdata_unbound, ref = splitdata, pb_ref = pb_total
+  )
   results_unbound <-
     pk_nca_run_splitdata(
       splitdata = splitdata_unbound,
       data = data_unbound,
       data_calc = data_unbound_calc,
       verbose = verbose,
-      skip_empty_auto_failures = TRUE
+      skip_empty_auto_failures = TRUE,
+      post_bolus_times = pb_unbound
     )
   results_unbound_labeled <-
     pk_nca_add_frac_unbound_group(
@@ -368,16 +428,23 @@ pk_nca_frac_unbound_data <- function(data) {
 #' the data were prepared, so they are not considered.
 #' @keywords Internal
 #' @noRd
-assert_frac_unbound_intervals <- function(splitdata, sparse, options = list()) {
+assert_frac_unbound_intervals <- function(
+  splitdata, sparse, options = list(), post_bolus_times = NULL
+) {
   for (idx in seq_len(nrow(splitdata))) {
     conc_rows <- frac_unbound_conc_rows(splitdata = splitdata, idx = idx, sparse = sparse)
     intervals <- splitdata$data_intervals[[idx]]
     if (is.null(conc_rows) || nrow(conc_rows) == 0 || is.null(intervals)) {
       next
     }
-    pb_times <- group_post_bolus_times(
-      splitdata$data_conc[[idx]], splitdata$data_dose[[idx]], options
-    )
+    pb_times <- if (is.null(post_bolus_times)) {
+      group_post_bolus_times(
+        splitdata$data_conc[[idx]], splitdata$data_dose[[idx]], options,
+        data_sparse_conc = if (sparse) splitdata$data_sparse_conc[[idx]]
+      )
+    } else {
+      post_bolus_times[[idx]]
+    }
     for (i in seq_len(nrow(intervals))) {
       fu <- filter_interval(
         conc_rows, start = intervals$start[i], end = intervals$end[i],
@@ -397,6 +464,15 @@ assert_frac_unbound_intervals <- function(splitdata, sparse, options = list()) {
   invisible(splitdata)
 }
 
+#' Does one interval contain any non-missing unbound concentration?
+#'
+#' @param i Row index into `intervals`
+#' @param conc_rows Concentration rows for the group
+#' @param intervals Interval table for the group
+#' @param pb_times Post-bolus sample times excluded when matching interval end
+#' @returns Logical scalar
+#' @keywords Internal
+#' @noRd
 interval_has_unbound_conc <- function(
   i, conc_rows, intervals, pb_times = numeric(0)
 ) {
@@ -407,7 +483,17 @@ interval_has_unbound_conc <- function(
   any(!is.na(rows$frac_unbound))
 }
 
-pk_nca_keep_unbound_intervals <- function(splitdata, sparse, options = list()) {
+#' Keep only the intervals that have unbound concentrations for each group
+#'
+#' Groups without any remaining concentration rows, and intervals without any
+#' remaining concentration rows, are removed so that the unbound run does not
+#' report missing data for them.
+#' @returns `splitdata` restricted to the groups and intervals with unbound data
+#' @keywords Internal
+#' @noRd
+pk_nca_keep_unbound_intervals <- function(
+  splitdata, sparse, options = list(), post_bolus_times = NULL
+) {
   keep <- rep(FALSE, nrow(splitdata))
   for (idx in seq_len(nrow(splitdata))) {
     conc_rows <- frac_unbound_conc_rows(splitdata = splitdata, idx = idx, sparse = sparse)
@@ -416,9 +502,14 @@ pk_nca_keep_unbound_intervals <- function(splitdata, sparse, options = list()) {
         is.null(intervals) || nrow(intervals) == 0) {
       next
     }
-    pb_times <- group_post_bolus_times(
-      splitdata$data_conc[[idx]], splitdata$data_dose[[idx]], options
-    )
+    pb_times <- if (is.null(post_bolus_times)) {
+      group_post_bolus_times(
+        splitdata$data_conc[[idx]], splitdata$data_dose[[idx]], options,
+        data_sparse_conc = if (sparse) splitdata$data_sparse_conc[[idx]]
+      )
+    } else {
+      post_bolus_times[[idx]]
+    }
     has_rows <- vapply(
       X = seq_len(nrow(intervals)), FUN = interval_has_unbound_conc,
       FUN.VALUE = logical(1), conc_rows = conc_rows,
@@ -1131,6 +1222,8 @@ parameter_dispatch <- function(spec, has_sparse_conc) {
 #' @param impute The imputation specification passed to [get_impute_method()]
 #' @param warning_prefix The text naming the group, put before each dose regimen
 #'   warning
+#' @param post_bolus_times Optional numeric vector of precomputed post-bolus
+#'   sample times for this group, decided on measured total concentrations
 #' @inheritParams PKNCAdata
 #' @inheritParams pk.nca
 #' @inheritParams pk.nca.interval
@@ -1139,7 +1232,8 @@ parameter_dispatch <- function(spec, has_sparse_conc) {
 #'   calculation was possible at all, the warning condition saying why)
 pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
                              options, impute, data_sparse_conc=NULL, verbose=FALSE,
-                             timeu=NULL, warning_prefix="") {
+                             timeu=NULL, warning_prefix="",
+                             post_bolus_times=NULL) {
   if (is.null(data_conc) || (nrow(data_conc) == 0)) {
     # No concentration data; potentially placebo data
     no_data <- rlang::warning_cnd(class="pknca_warning_no_conc_data", message="No concentration data")
@@ -1164,12 +1258,22 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
   )
   has_dose_data <- !(is.null(data_dose) || identical(data_dose, NA))
   if (!has_dose_data) data_dose <- NA_data_dose_
-  post_bolus_times <-
-    if (has_dose_data) {
-      group_post_bolus_times(data_conc, data_dose, options)
-    } else {
-      numeric(0)
-    }
+  if (is.null(post_bolus_times)) {
+    post_bolus_times <-
+      if (has_dose_data) {
+        group_post_bolus_times(
+          data_conc, data_dose, options,
+          data_sparse_conc = if (has_sparse_data) data_sparse_conc else NULL
+        )
+      } else {
+        numeric(0)
+      }
+  }
+  # Carry the group's single post-bolus decision into interval parameters
+  # (aucint*, aucivint*, interp.extrap.conc.dose) via an attribute so names()
+  # of `options` stay unchanged and unbound/collection runs never re-decide.
+  interval_options <- options
+  attr(interval_options, "pknca_post_bolus_times") <- post_bolus_times
   # Hoist the debug check: options is already the fully-merged options object
   # (merged at the top of pk.nca()), so there is no need to re-query
   # PKNCA.options() from the environment on every iteration.
@@ -1267,7 +1371,7 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
         route.group=data_dose$route,
         # Generic data
         interval=current_interval,
-        options=options,
+        options=interval_options,
         timeu=timeu)
       if (has_sparse_data) {
         # The pooled individual samples that the mean profile in `conc`/`time`

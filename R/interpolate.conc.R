@@ -398,6 +398,7 @@ interp.extrap.conc.dose <- function(conc, time,
       class = "pknca_error_duration_dose_length"
     )
   }
+  pb_times <- attr(options, "pknca_post_bolus_times", exact = TRUE)
   data_conc <-
     if (check) {
       clean_conc_blq_by_profile(
@@ -408,7 +409,8 @@ interp.extrap.conc.dose <- function(conc, time,
         duration.dose = duration.dose,
         conc.blq = conc.blq,
         conc.na = conc.na,
-        options = options
+        options = options,
+        post_bolus_times = pb_times
       )
     } else {
       data.frame(conc, time)
@@ -419,7 +421,8 @@ interp.extrap.conc.dose <- function(conc, time,
       time = data_conc$time,
       time.dose = time.dose,
       route = route.dose,
-      duration.dose = duration.dose
+      duration.dose = duration.dose,
+      post_bolus_times = pb_times
     )
 
   if (nrow(data_conc) == 0 || all(is.na(data_conc$conc))) {
@@ -437,10 +440,12 @@ interp.extrap.conc.dose <- function(conc, time,
   data_conc$out_after <- post_bolus
   bolus_times <- blq_iv_bolus_times(time.dose, route.dose, duration.dose)
   unique_dose_time <- sort(unique(time.dose), na.last = TRUE)
-  data_all <- iecd_build_timeline(
+  tl <- iecd_build_timeline(
     data_conc = data_conc, unique_dose_time = unique_dose_time,
     bolus_times = bolus_times, time.out = time.out, out.after = out.after
   )
+  data_all <- tl$data_all
+  out_row <- tl$out_row
   data_all$dose_count <- cumsum(data_all$dose_event)
   mask_include_before <-
     data_all$dose_event & data_all$conc_event & !data_all$out_after
@@ -479,9 +484,10 @@ interp.extrap.conc.dose <- function(conc, time,
     mask <- is.na(data_all$method) & do.call(sel$select, list(x = data_all))
     if (!any(mask)) next
     if ("warning" %in% names(sel)) {
-      if (any(mask & data_all$out)) {
+      n_warn <- sum(out_row %in% which(mask))
+      if (n_warn > 0L) {
         rlang::warn(
-          sprintf("%s: %d data points", sel$warning, sum(mask & data_all$out)),
+          sprintf("%s: %d data points", sel$warning, n_warn),
           class = "pknca_warning_interp_extrap_conc_dose"
         )
       }
@@ -500,11 +506,9 @@ interp.extrap.conc.dose <- function(conc, time,
     # This should never happen, all eventualities should be covered
     rlang::abort(sprintf("No method for imputing concentration at time(s): %s", paste(unique(data_all$time[mask_no_method]), collapse = ", ")), class = "pknca_error_internal_no_interp_method")  # nocov
   }
-  # Filter to the requested time points and output
-  data_out <- data_all[data_all$out,,drop=FALSE]
-  data_out <- data_out[order(data_out$out_order),,drop=FALSE]
-  ret <- data_out$conc
-  attr(ret, "Method") <- data_out$method
+  # Map the requested output times back to input order (including duplicates)
+  ret <- data_all$conc[out_row]
+  attr(ret, "Method") <- data_all$method[out_row]
   ret
 }
 
@@ -514,8 +518,9 @@ iecd_locf <- function(x, missing_val) {
   x[keep][cumsum(keep)]
 }
 
-# Build the sorted (time, out_after) timeline of concentrations, doses, and
-# requested output times.
+# Build the numerically sorted (time, out_after) timeline of concentrations,
+# doses, and requested output times, plus `out_row` mapping each `time.out`
+# entry to its row in `data_all`.
 iecd_build_timeline <- function(
   data_conc, unique_dose_time, bolus_times, time.out, out.after
 ) {
@@ -539,19 +544,21 @@ iecd_build_timeline <- function(
     p1 <- pos[seq_len(n1)]
     p2 <- pos[n1 + seq_len(n2)]
     p3 <- pos[n1 + n2 + seq_len(n3)]
-    if (!anyDuplicated(p1) && !anyDuplicated(p3)) {
+    if (!anyDuplicated(p1)) {
       n_u <- sum(is_new)
       conc_col <- replace(rep(NA_real_, n_u), p1, data_conc$conc)
-      return(structure(
-        list(
-          time = t_s[is_new], out_after = oa_s[is_new], conc = conc_col,
-          dose_event = replace(logical(n_u), p2, TRUE),
-          conc_event = !is.na(conc_col),
-          iv_bolus = replace(logical(n_u), p2, dose_iv),
-          out = replace(logical(n_u), p3, TRUE),
-          out_order = replace(rep(NA_integer_, n_u), p3, seq_len(n3))
+      return(list(
+        data_all = structure(
+          list(
+            time = t_s[is_new], out_after = oa_s[is_new], conc = conc_col,
+            dose_event = replace(logical(n_u), p2, TRUE),
+            conc_event = !is.na(conc_col),
+            iv_bolus = replace(logical(n_u), p2, dose_iv),
+            out = replace(logical(n_u), p3, TRUE)
+          ),
+          class = "data.frame", row.names = .set_row_names(n_u)
         ),
-        class = "data.frame", row.names = .set_row_names(n_u)
+        out_row = p3
       ))
     }
   }
@@ -563,11 +570,15 @@ iecd_build_timeline <- function(
     out = TRUE, out_after = out.after, out_order = seq_len(n3), time = time.out
   )
   d <- merge(merge(data_conc, d_dose, all = TRUE), d_out, all = TRUE)
+  # merge() sorts multi-column keys as character; restore numeric time order.
+  d <- d[order(d$time, d$out_after), , drop = FALSE]
+  rownames(d) <- NULL
   d$dose_event <- d$dose %in% TRUE
   d$conc_event <- !is.na(d$conc)
   d$iv_bolus <- d$iv_bolus %in% TRUE
   d$out <- d$out %in% TRUE
-  d
+  out_idx <- which(d$out)
+  list(data_all = d, out_row = out_idx[order(d$out_order[out_idx])])
 }
 
 # Dose-aware interpolation/extrapolation functions ####

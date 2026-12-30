@@ -237,6 +237,7 @@ auxcint_attach_attrs <- function(
     paste0(pknca_extrap_method_prefix, extrap_method)
   )
   if (auc.type %in% "AUCinf" && !used_hl) {
+    # Half-life did not enter the result, so its exclusions do not apply.
     attr(ret, "exclude") <- "DO NOT EXCLUDE"
   }
   ret
@@ -263,12 +264,17 @@ auxcint_piece_extrapolated <- function(piece) {
 }
 
 # Clean BLQ/NA on the full profile, compute the post-bolus mask, and drop
-# observations past `window_end` (and post-bolus samples at `window_end`).
+# observations after the first dose at or after `end` (and a post-bolus sample
+# at that dose): they belong to the later dose, and dropping them keeps Tlast
+# on the profile being integrated.  Observations before `start` stay so
+# interp.extrap.conc.dose() can estimate the start concentration; a non-post-
+# bolus sample at a dose time counts as predose.
 auxcint_clean_window <- function(
   conc, time, interval, time.dose, route, duration.dose,
   conc.blq = NULL, conc.na = NULL, options = list(),
   check = TRUE, dose_aware = TRUE
 ) {
+  pb_times <- attr(options, "pknca_post_bolus_times", exact = TRUE)
   window_end <- Inf
   if (dose_aware) {
     blq_iv_bolus_times(time.dose, route, duration.dose)
@@ -285,7 +291,8 @@ auxcint_clean_window <- function(
       conc = conc, time = time,
       time.dose = if (dose_aware) time.dose else NULL,
       route = route, duration.dose = duration.dose,
-      conc.blq = conc.blq, conc.na = conc.na, options = options
+      conc.blq = conc.blq, conc.na = conc.na, options = options,
+      post_bolus_times = if (dose_aware) pb_times else NULL
     )
   } else {
     clean_conc_blq_df(conc, time)
@@ -298,7 +305,8 @@ auxcint_clean_window <- function(
     ))
   }
   pb <- post_bolus_sample_mask(
-    data$conc, data$time, time.dose, route, duration.dose
+    data$conc, data$time, time.dose, route, duration.dose,
+    post_bolus_times = pb_times
   )
   mask_win <- data$time < window_end | (data$time == window_end & !pb)
   if (nrow(data) > 0L && !any(mask_win)) {
@@ -346,8 +354,10 @@ auxcint_single <- function(
     }
   }
   if (auc_type_calc %in% "AUCinf") {
+    # Drop post-tlast BLQ rows; AUCinf extrapolates from tlast with lambda.z.
     data <- data[data$time <= tlast, , drop = FALSE]
   } else if (auc_type_calc %in% "AUCall" && tlast >= max(data$time)) {
+    # No BLQ after tlast means no AUCall triangle; fall back to AUClast.
     auc_type_calc <- "AUClast"
   }
   missing_times <-
@@ -370,6 +380,10 @@ auxcint_single <- function(
     if (is.na(clast)) {
       rlang::abort("Please report a bug. clast is NA and the half-life is not NA", class = "pknca_error_internal_clast_na")  # nocov
     } else if (clast != clast_obs && length(time_after_tlast) > 0L) {
+      # With clast.pred, tlast appears twice: clast.obs ends the observed curve
+      # and clast.pred starts the extrapolated segment.  Only add it when a
+      # later point in the interval integrates from clast.pred (an infinite tail
+      # is analytic and a trailing duplicate makes tlast ambiguous).
       conc_clast <- clast
       time_clast <- tlast
     }
@@ -397,6 +411,9 @@ auxcint_single <- function(
         auc.type %in% "AUCinf" && !extrapolates && any(mask_start) &&
           !is.na(abort_invalid_aucint_lambdaz(lambda.z, call))
       ) {
+        # `start` may extrapolate past Tlast of the predose profile, so apply
+        # half-life extrapolation even when `end <= tlast` (otherwise the start
+        # concentration depends on `end`).  Any warnings were already given.
         conc_start <-
           suppressWarnings(
             interp.extrap.conc.dose(
@@ -477,6 +494,7 @@ auxcint_single <- function(
     interval_method[length(interval_method)] <- "zero"
   }
   if (lambda_z_used && length(extrap_times) > 0L && length(conc_interp) > 1L) {
+    # Extrapolated segments after tlast follow exponential decay (log step).
     extrap_method <-
       choose_interval_method(
         conc = conc_interp, time = time_interp, tlast = tlast_integrate,
@@ -487,6 +505,7 @@ auxcint_single <- function(
     idx_extrap <- idx_extrap[idx_extrap >= 1L]
     interval_method[idx_extrap] <- extrap_method[idx_extrap]
   }
+  # An infinite interval starting after tlast tails from the start estimate.
   clast_tail <- clast
   tlast_tail <- tlast
   if (is.infinite(interval[2L]) && isTRUE(max(time_interp) > tlast)) {

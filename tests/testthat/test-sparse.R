@@ -3222,3 +3222,35 @@ test_that("sparse pk.nca and get_halflife_points exclude a post-bolus sample at 
     c(FALSE, FALSE, rep(TRUE, 10L), rep(NA, 8L))
   )
 })
+
+test_that("sparse pk.nca with frac_unbound reuses the total post-bolus decision", {
+  t_obs <- c(0, 2, 4, 20, 24, 26, 30)
+  c_mean <- c(100, 50, 25, 20, 40, 45, 20)
+  fu_val <- c(0.1, 0.1, 0.1, 0.1, 0.2, 0.1, 0.1)
+  n_t <- length(t_obs)
+  d_sparse <- data.frame(
+    subject = seq_len(2L * n_t),
+    time = rep(t_obs, each = 2L),
+    conc = as.numeric(rbind(c_mean - 1, c_mean + 1)),
+    fu = rep(fu_val, each = 2L)
+  )
+  d_dose <- data.frame(time = c(0, 24), dose = 100)
+  res <- suppressMessages(as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_sparse, conc ~ time | subject, frac_unbound = "fu", sparse = TRUE),
+    PKNCAdose(d_dose, dose ~ time, route = "intravascular"),
+    intervals = data.frame(
+      start = 0, end = 24, auclast = TRUE, ctrough = TRUE, tlast = TRUE
+    )
+  ))))
+  tot <- res[res$frac_unbound == "total concentration", ]
+  unb <- res[res$frac_unbound == "unbound concentration", ]
+  # Total keeps t = 24 (40 <= 45), so unbound keeps t = 24 (8 > 4.5):
+  # linear auclast total = 150 + 75 + 360 + 120 = 705;
+  # linear auclast unbound = 15 + 7.5 + 36 + 20 = 78.5.
+  expect_equal(tot$PPORRES[tot$PPTESTCD == "auclast"], 705)
+  expect_equal(tot$PPORRES[tot$PPTESTCD == "ctrough"], 40)
+  expect_equal(tot$PPORRES[tot$PPTESTCD == "tlast"], 24)
+  expect_equal(unb$PPORRES[unb$PPTESTCD == "auclast"], 78.5)
+  expect_equal(unb$PPORRES[unb$PPTESTCD == "ctrough"], 8)
+  expect_equal(unb$PPORRES[unb$PPTESTCD == "tlast"], 24)
+})

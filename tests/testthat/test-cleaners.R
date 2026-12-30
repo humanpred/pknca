@@ -1235,4 +1235,103 @@ test_that("clean.conc.blq preserves extra columns, row names, named vectors, and
     clean.conc.blq(c(0, 0), c(0, 1), conc.blq = "drop"),
     data.frame(conc = c(0, 0), time = c(0, 1))[logical(0), , drop = FALSE]
   )
+
+  # Integer conc promotes to double when conc.na or conc.blq has a double rule
+  # even if no NA or BLQ row is modified, matching clean.conc.na().
+  expect_identical(
+    typeof(clean.conc.blq(1:3, 1:3, conc.na = 0)$conc),
+    "double"
+  )
+  expect_identical(
+    typeof(clean.conc.blq(integer(0), numeric(0), conc.na = 0, check = FALSE)$conc),
+    "double"
+  )
+  expect_identical(
+    typeof(clean.conc.blq(1:3, 1:3, conc.blq = 0.5)$conc),
+    "double"
+  )
+  expect_identical(
+    typeof(clean.conc.blq(
+      1:3, 1:3, conc.blq = list(first = 0.5, middle = "drop", last = "keep")
+    )$conc),
+    "double"
+  )
+  expect_identical(
+    typeof(clean.conc.blq(integer(0), numeric(0), conc.blq = 0.5, check = FALSE)$conc),
+    "integer"
+  )
+  expect_identical(
+    typeof(clean.conc.blq(1:3, 1:3, conc.blq = "drop", conc.na = "drop")$conc),
+    "integer"
+  )
+})
+
+test_that("group_post_bolus_times skips collection data and post_bolus_sample_mask honors precomputed times", {
+  d_dose <- data.frame(time = c(0, 24), route = "intravascular", duration = 0)
+  d_base <- data.frame(
+    conc = c(50, 20, 10, 5, 3),
+    time = c(0, 6, 12, 24, 36)
+  )
+  expect_identical(group_post_bolus_times(d_base, d_dose), c(0, 24))
+
+  # Volume (including 0) or positive duration marks collection data -> none
+  expect_identical(
+    group_post_bolus_times(cbind(d_base, volume = 100), d_dose),
+    numeric(0)
+  )
+  expect_identical(
+    group_post_bolus_times(cbind(d_base, volume = c(NA, 0, NA, NA, NA)), d_dose),
+    numeric(0)
+  )
+  expect_identical(
+    group_post_bolus_times(cbind(d_base, duration = c(6, 6, 12, 12, 12)), d_dose),
+    numeric(0)
+  )
+  expect_identical(
+    group_post_bolus_times(
+      d_base, d_dose, data_sparse_conc = cbind(d_base, volume = 100)
+    ),
+    numeric(0)
+  )
+  # All-NA volume and zero duration are point-in-time samples
+  expect_identical(
+    group_post_bolus_times(cbind(d_base, volume = NA_real_, duration = 0), d_dose),
+    c(0, 24)
+  )
+
+  # Precomputed post_bolus_times overrides concentration comparison
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(10, 5, 2.5, 2, 8, 4.5, 2),
+      time = c(0, 2, 4, 20, 24, 26, 30),
+      time.dose = c(0, 24), route = "intravascular", duration.dose = 0,
+      post_bolus_times = 0
+    ),
+    rep(FALSE, 7L)
+  )
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(10, 5, 2.5, 2, 8, 4.5, 2),
+      time = c(0, 2, 4, 20, 24, 26, 30),
+      time.dose = c(0, 24), route = "intravascular", duration.dose = 0,
+      include_first = TRUE, post_bolus_times = 0
+    ),
+    c(TRUE, rep(FALSE, 6L))
+  )
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = numeric(0), time = numeric(0),
+      time.dose = c(0, 24), route = "intravascular", duration.dose = 0,
+      post_bolus_times = 24
+    ),
+    logical(0)
+  )
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(10, 5), time = c(0, 24),
+      time.dose = numeric(0), route = "intravascular", duration.dose = 0,
+      post_bolus_times = 24
+    ),
+    c(FALSE, FALSE)
+  )
 })

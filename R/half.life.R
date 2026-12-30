@@ -1572,11 +1572,8 @@ get_halflife_points.PKNCAresults <- function(object) {
     options <- list()
   }
   splitdata$post_bolus_times <-
-    Map(
-      f = group_post_bolus_times,
-      data_conc = splitdata$data_conc,
-      data_dose = splitdata$data_dose,
-      MoreArgs = list(options = options)
+    splitdata_post_bolus_times(
+      splitdata = splitdata, sparse = sparse, options = options
     )
   nest_keep <- c(intersect(names(splitresults_prep), names(splitdata)), "start", "end")
   splitresults <-
@@ -1775,7 +1772,8 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
   checkmate::assert_true(time_start < time_end)
   if (is.null(post_bolus_times)) {
     post_bolus_times <- group_post_bolus_times(
-      data_conc = conc, data_dose = data_dose, options = options
+      data_conc = conc, data_dose = data_dose, options = options,
+      data_sparse_conc = conc_sparse
     )
   }
   include_end <- !(time_end %in% post_bolus_times)

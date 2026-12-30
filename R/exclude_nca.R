@@ -823,6 +823,8 @@ exclude_nca_tmax_coverage_prepare <- function(object, cache) {
   prepared$conc_col <- o_conc$columns$concentration
   prepared$actual_col <- o_conc$columns$time
   prepared$nominal_col <- o_conc$columns$time.nominal
+  prepared$volume_col <- o_conc$columns[["volume"]]
+  prepared$duration_col <- o_conc$columns$duration
   prepared$use_nominal <- !is.null(prepared$nominal_col)
   prepared$time_col <- if (prepared$use_nominal) prepared$nominal_col else prepared$actual_col
   prepared$time_type <- if (prepared$use_nominal) "nominal" else "actual"
@@ -1239,11 +1241,18 @@ exclude_nca_tmax_coverage_drop_post_bolus <- function(
     s_rows <- which(subj_keys == sk & !cache$conc_excluded)
     d_rows <- which(cache$dose_key == dose_keys[s_rows[1L]])
     if (length(s_rows) == 0L || length(d_rows) == 0L) next
+    subj_conc <- data.frame(
+      conc = cache$conc_data[[cache$conc_col]][s_rows],
+      time = actual[s_rows]
+    )
+    if (!is.null(cache$volume_col)) {
+      subj_conc$volume <- cache$conc_data[[cache$volume_col]][s_rows]
+    }
+    if (!is.null(cache$duration_col)) {
+      subj_conc$duration <- cache$conc_data[[cache$duration_col]][s_rows]
+    }
     pb_times <- group_post_bolus_times(
-      data.frame(
-        conc = cache$conc_data[[cache$conc_col]][s_rows],
-        time = actual[s_rows]
-      ),
+      subj_conc,
       data.frame(
         time = cache$dose_time[d_rows], route = cache$dose_route[d_rows],
         duration = cache$dose_duration[d_rows]
