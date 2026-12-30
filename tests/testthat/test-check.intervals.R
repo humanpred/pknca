@@ -1519,3 +1519,32 @@ test_that("parameter_direct_refs and parameter_source_inputs handle unknown name
     "conc"
   )
 })
+
+test_that("check_interval_col_values() fills absent columns for empty, single, and multi-row tables", {
+  ic <- get.interval.cols()
+  expected_cols <- names(ic)
+
+  # Empty (0-row) data.frame
+  df0 <- data.frame(start = numeric(0), end = numeric(0), auclast = logical(0))
+  res0 <- PKNCA:::check_interval_col_values(df0, ic)
+  expect_equal(nrow(res0), 0L)
+  expect_setequal(names(res0), expected_cols)
+  expect_identical(res0$cmax, logical(0))
+
+  # Single-row and multi-row data.frame and tibble
+  df1 <- data.frame(start = 0, end = 24, auclast = TRUE)
+  res1 <- PKNCA:::check_interval_col_values(df1, ic)
+  expect_setequal(names(res1), expected_cols)
+  expect_identical(res1$auclast, TRUE)
+  expect_identical(res1$cmax, FALSE)
+
+  # Already-complete table leaves columns unchanged
+  expect_identical(PKNCA:::check_interval_col_values(res1, ic), res1)
+
+  tbl2 <- tibble::tibble(start = c(0, 24), end = c(24, 48), cmax = c(TRUE, FALSE))
+  res_tbl <- PKNCA:::check_interval_col_values(tbl2, ic)
+  expect_s3_class(res_tbl, "tbl_df")
+  expect_setequal(names(res_tbl), expected_cols)
+  expect_identical(res_tbl$cmax, c(TRUE, FALSE))
+  expect_identical(res_tbl$auclast, c(FALSE, FALSE))
+})

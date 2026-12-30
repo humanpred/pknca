@@ -109,14 +109,17 @@ assert_interval_col_logical <- function(x,
 }
 
 # Validate registered interval column values and fill absent columns with their
-# default value.
+# default value in one assignment.
 check_interval_col_values <- function(x, interval_cols) {
   assert_interval_col_logical(x, interval_cols)
+  n_rows <- nrow(x)
+  x_names <- names(x)
+  absent_cols <- list()
   for (n in names(interval_cols)) {
-    if (!(n %in% names(x))) {
-      if (is.vector(interval_cols[[n]]$values)) {
-        # Set missing columns to the default value
-        x[[n]] <- interval_cols[[n]]$values[1]
+    vals <- interval_cols[[n]]$values
+    if (!(n %in% x_names)) {
+      if (is.vector(vals)) {
+        absent_cols[[n]] <- rep(vals[1], n_rows)
       } else {
         # nocov start
         # Only reachable by mutating the registry outside add.interval.col()
@@ -126,9 +129,9 @@ check_interval_col_values <- function(x, interval_cols) {
         )
         # nocov end
       }
-    } else if (is.vector(interval_cols[[n]]$values)) {
-      if (!all(x[[n]] %in% interval_cols[[n]]$values)) {
-        invalid_vals <- unique(setdiff(x[[n]], interval_cols[[n]]$values))
+    } else if (is.vector(vals)) {
+      if (!all(x[[n]] %in% vals)) {
+        invalid_vals <- unique(setdiff(x[[n]], vals))
         rlang::abort(
           sprintf(
             "Invalid value(s) in column %s:%s", n,
@@ -137,14 +140,14 @@ check_interval_col_values <- function(x, interval_cols) {
           class = "pknca_error_interval_invalid_value"
         )
       }
-    } else if (is.function(interval_cols[[n]]$values)) {
+    } else if (is.function(vals)) {
       if (is.factor(x[[n]])) {
         rlang::abort(
           sprintf("Interval column '%s' should not be a factor", n),
           class = "pknca_error_interval_factor_col"
         )
       }
-      interval_cols[[n]]$values(x[[n]])
+      vals(x[[n]])
     } else {
       # nocov start
       msg <- paste0(
@@ -157,6 +160,9 @@ check_interval_col_values <- function(x, interval_cols) {
       )
       # nocov end
     }
+  }
+  if (length(absent_cols) > 0L) {
+    x[names(absent_cols)] <- absent_cols
   }
   x
 }
