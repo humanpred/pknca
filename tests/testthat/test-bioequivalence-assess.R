@@ -4374,7 +4374,7 @@ test_that("comparison is recorded in output, attributes, print, summary, and cap
   }
 })
 
-test_that("subsets of be_assess and be_compare keep and print their comparison", {
+test_that("row subsets of be_assess and be_compare keep and print their comparison", {
   skip_if_no_be_mixed()
   d_will <- generate_be_williams(nsub = 18, seed = 20261226)
   for (comp in c("pairwise", "all_arms")) {
@@ -4413,6 +4413,167 @@ test_that("subsets of be_assess and be_compare keep and print their comparison",
       )
     }
   }
+})
+
+test_that("mutate, select, and column subsetting drop attributes cleanly on be_assess and be_compare", {
+  skip_if_no_be_mixed()
+  d_will <- generate_be_williams(nsub = 18, seed = 20261226)
+  res <- be_assess(d_will, "treatment", "R", "auclast", model_type = "anova")
+  desc <- be_assess(
+    d_will, "treatment", "R", "auclast",
+    regulator = "descriptive", model_type = "anova"
+  )
+  cmp <- be_compare(
+    d_will, "treatment", "R", "auclast",
+    regulators = c("ABE", "descriptive"), model_type = "anova"
+  )
+
+  # Only row subsetting keeps attributes; dplyr::mutate(), dplyr::select(), and
+  # column subsetting keep the S3 class while dropping custom attributes.
+  cmp_variants <- list(
+    mutate = dplyr::mutate(cmp, extra = 1),
+    select = dplyr::select(cmp, dplyr::everything()),
+    col_bracket = cmp[names(cmp)],
+    col_matrix = cmp[, names(cmp), drop = FALSE]
+  )
+  for (nm in names(cmp_variants)) {
+    obj <- cmp_variants[[nm]]
+    expect_s3_class(obj, "be_compare")
+    expect_null(attr(obj, "comparison"))
+    expect_null(attr(obj, "regulators"))
+
+    out_print <- utils::capture.output(print(obj))
+    expect_false(any(grepl("Bioequivalence comparison", out_print, fixed = TRUE)), info = nm)
+    expect_match(out_print[1L], "regulator", fixed = TRUE, info = nm)
+
+    sc <- summary(obj)
+    expect_s3_class(sc, "summary_be_compare")
+    expect_identical(names(sc), c("endpoint", "ABE", "descriptive"), info = nm)
+    expect_null(attr(sc, "comparison"))
+    expect_identical(
+      attr(sc, "caption"),
+      "Pass/fail by endpoint and regulator.",
+      info = nm
+    )
+    out_sum <- utils::capture.output(print(sc))
+    expect_true(
+      any(grepl("^Caption: Pass/fail by endpoint and regulator\\.$", out_sum)),
+      info = nm
+    )
+  }
+
+  res_variants <- list(
+    mutate = dplyr::mutate(res, extra = 1),
+    select = dplyr::select(res, dplyr::everything()),
+    col_bracket = res[names(res)],
+    col_matrix = res[, names(res), drop = FALSE]
+  )
+  for (nm in names(res_variants)) {
+    obj <- res_variants[[nm]]
+    expect_s3_class(obj, "be_assess")
+    expect_null(attr(obj, "comparison"))
+
+    out_print <- utils::capture.output(print(obj))
+    expect_false(any(grepl("Bioequivalence assessment", out_print, fixed = TRUE)), info = nm)
+    expect_false(any(grepl("Design:", out_print, fixed = TRUE)), info = nm)
+    expect_false(any(grepl("^Caption:", out_print)), info = nm)
+    expect_match(out_print[1L], "endpoint", fixed = TRUE, info = nm)
+
+    s <- summary(obj)
+    expect_s3_class(s, "summary_be_assess")
+    expect_null(attr(s, "comparison"))
+    expect_identical(attr(s, "caption"), "Pass = bioequivalent.", info = nm)
+    out_sum <- utils::capture.output(print(s))
+    expect_true(any(grepl("^Caption: Pass = bioequivalent\\.$", out_sum)), info = nm)
+  }
+
+  # Descriptive (no pass column) and select() dropping numeric/pass columns.
+  desc_mut <- dplyr::mutate(desc, extra = 1)
+  expect_identical(
+    attr(summary(desc_mut), "caption"),
+    "No regulatory decision was applied."
+  )
+  res_narrow <- dplyr::select(res, endpoint, test)
+  s_narrow <- summary(res_narrow)
+  expect_identical(names(s_narrow), c("endpoint", "test"))
+  expect_identical(
+    attr(s_narrow, "caption"),
+    "No regulatory decision was applied."
+  )
+
+  # Mutating summary objects drops their caption; print omits the Caption line.
+  out_s_mut <- utils::capture.output(print(dplyr::mutate(summary(res), extra = 1)))
+  expect_false(any(grepl("^Caption:", out_s_mut)))
+  out_sc_mut <- utils::capture.output(print(dplyr::mutate(summary(cmp), extra = 1)))
+  expect_false(any(grepl("^Caption:", out_sc_mut)))
+
+  # Partial attribute loss prints and summarizes whatever attributes remain.
+  res_no_comp <- res
+  attr(res_no_comp, "comparison") <- NULL
+  out_rc <- utils::capture.output(print(res_no_comp))
+  expect_identical(out_rc[2L], "Design: other")
+  expect_identical(
+    attr(summary(res_no_comp), "caption"),
+    "ABE assessment (model_type anova, 90% CI); pass = bioequivalent."
+  )
+
+  res_only_reg <- res
+  attr(res_only_reg, "model_type") <- NULL
+  attr(res_only_reg, "alpha") <- NULL
+  attr(res_only_reg, "comparison") <- NULL
+  attr(res_only_reg, "design") <- NULL
+  out_rr <- utils::capture.output(print(res_only_reg))
+  expect_identical(out_rr[1L], "Bioequivalence assessment: ABE")
+  expect_identical(
+    attr(summary(res_only_reg), "caption"),
+    "ABE assessment; pass = bioequivalent."
+  )
+
+  res_no_reg <- res
+  attr(res_no_reg, "regulator") <- NULL
+  expect_identical(
+    attr(summary(res_no_reg), "caption"),
+    "Assessment (model_type anova, comparison pairwise, 90% CI); pass = bioequivalent."
+  )
+
+  cmp_no_regs <- cmp
+  attr(cmp_no_regs, "regulators") <- NULL
+  out_cnr <- utils::capture.output(print(cmp_no_regs))
+  expect_identical(
+    out_cnr[1L],
+    "Bioequivalence comparison (90% CI, comparison: pairwise)"
+  )
+
+  cmp_only_regs <- cmp
+  attr(cmp_only_regs, "alpha") <- NULL
+  attr(cmp_only_regs, "comparison") <- NULL
+  out_cor <- utils::capture.output(print(cmp_only_regs))
+  expect_identical(
+    out_cor[1L],
+    "Bioequivalence comparison across ABE, descriptive"
+  )
+
+  # Degenerate inputs: 0 rows and NA attribute values.
+  res0_mut <- dplyr::mutate(res[0L, , drop = FALSE], extra = 1)
+  expect_identical(nrow(summary(res0_mut)), 0L)
+  expect_identical(attr(summary(res0_mut), "caption"), "Pass = bioequivalent.")
+
+  cmp0_mut <- dplyr::mutate(cmp[0L, , drop = FALSE], extra = 1)
+  expect_identical(nrow(summary(cmp0_mut)), 0L)
+  expect_identical(
+    attr(summary(cmp0_mut), "caption"),
+    "Pass/fail by endpoint and regulator."
+  )
+
+  cmp_na <- cmp
+  attr(cmp_na, "regulators") <- NA_character_
+  attr(cmp_na, "comparison") <- NA_character_
+  attr(cmp_na, "alpha") <- NA_real_
+  out_cna <- utils::capture.output(print(cmp_na))
+  expect_false(any(grepl("Bioequivalence comparison", out_cna, fixed = TRUE)))
+  sc_na <- summary(cmp_na)
+  expect_identical(names(sc_na), c("endpoint", "ABE", "descriptive"))
+  expect_identical(attr(sc_na, "caption"), "Pass/fail by endpoint and regulator.")
 })
 
 test_that("multi-arm degenerate cases behave consistently under pairwise and all_arms", {

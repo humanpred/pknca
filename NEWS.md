@@ -12,22 +12,20 @@ the dosing including dose amount and route.
   work from and return time since each subject's first dose (the earliest of
   that subject's `time.dosing` when `subject.dosing` is given, or the earliest
   `time.dosing` otherwise), aligning subjects before pooling troughs.  Every
-  returned estimate, confidence interval, `"estimates"` attribute value
-  (including the last-trough comparison behind `"not_reached"`), warning, and
-  message is on that scale.  Stepwise-linear results therefore change when the
-  first dose is not at time 0 (for example, 132 becomes 108 when dosing starts
-  at 24 h), monoexponential estimates when dosing does not start at time 0 are
-  no longer biased by the clock-time offset, and staggered cohorts starting at
-  different clock times align to the same result as synchronized cohorts.  In
-  `pk.tss.stepwise.linear()`, when multiple subjects have slightly different
-  times since first dose, nearby dose times across subjects are grouped into
-  candidate start doses (separated by gaps exceeding half the typical dosing
-  interval, with at most one dose time per subject per group) so each step
-  drops an entire dose group rather than one subject's trough, `min.points`
-  counts groups, the regression still uses actual times since first dose, and
-  the estimate, verbose messages, and failed-fit messages report the group's
-  median time across subjects.  Results when every subject shares the same dose
-  times starting at time 0 (or without `subject`) are unchanged.
+  returned estimate, confidence interval, `"estimates"` attribute value,
+  warning, and message is on that scale, and subtracting the first dose aborts
+  with `pknca_error_tss_time_overflow` if the time span overflows to a
+  non-finite value.  Stepwise-linear results therefore change when the first
+  dose is not at time 0 (for example, 132 becomes 108 when dosing starts at
+  24 h), monoexponential estimates are no longer biased by a non-zero start
+  time, and staggered cohorts align to synchronized cohorts.  In
+  `pk.tss.stepwise.linear()`, when subjects' dose times differ slightly, doses
+  closer together than half the usual dosing interval are treated as the same
+  dose (never two from one subject): each step drops one such dose from all
+  subjects, `min.points` counts doses, the model uses actual times, and the
+  reported time is the median across subjects.  Results when every subject
+  shares the same dose times starting at time 0 (or without `subject`) are
+  unchanged.
 
 * `PKNCAconc()`, `PKNCAdose()`, and `parse_formula_to_cols()` now require
   formulas to match the supported structure (`dep ~ indep` or
@@ -1464,10 +1462,13 @@ analysis that relied on the generated intervals:
     Tmax values, each range `[a, b]` (inner and outer, after limiting at the
     interval start) is widened by `range_tolerance` (default `0.1`, 10%) to
     `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, so small sampling
-    deviations are kept for a shared Tmax after the interval start (a range
-    whose lower end is `0` keeps `0`, and a shared Tmax at the interval start
-    has the range `0` to `0`, which no tolerance widens; `range_tolerance = 0`
-    applies no widening).  A subject with no sample within the outer fences
+    deviations are kept for a shared Tmax after the interval start.  When a
+    range is `0` to `0` after an intravascular bolus and `range_tolerance > 0`,
+    a subject whose first sample comes before the group's next sampling time
+    after `0` (from the other subjects sampled at `0`, on the rule's time
+    basis) is also kept, while one first sampled at or after that time is
+    judged against `0` to `0`; `range_tolerance = 0` switches both off.  A
+    subject with no sample within the outer fences
     (`k_exclude = 3` interquartile ranges) has every result of its interval
     excluded; one with no sample within the inner fences (`k_warn = 1.5`)
     gets the classed `pknca_warning_tmax_coverage_outlier` warning; and one
