@@ -4953,3 +4953,185 @@ test_that("split-interval secondary helpers handle degenerate inputs", {
   expect_identical(PKNCA:::secondary_combine_key_values(g0, k1), k1)
   expect_identical(PKNCA:::secondary_combine_key_values(k1, NULL), k1)
 })
+
+test_that("batched automatic reference finder reuses pending rows across rows and parameters", {
+  d_met <- rbind(
+    data.frame(subject = 1L, analyte = "parent", time = c(0, 4, 24), conc = c(0, 20, 2)),
+    data.frame(subject = 1L, analyte = "met1", time = c(0, 4, 24), conc = c(0, 10, 1)),
+    data.frame(subject = 1L, analyte = "met2", time = c(0, 4, 24), conc = c(0, 4, 0.4)),
+    data.frame(subject = 2L, analyte = "parent", time = c(0, 4, 24), conc = c(0, 40, 4)),
+    data.frame(subject = 2L, analyte = "met1", time = c(0, 4, 24), conc = c(0, 8, 0.8)),
+    data.frame(subject = 2L, analyte = "met2", time = c(0, 4, 24), conc = c(0, 2, 0.2))
+  )
+  o_conc <- PKNCAconc(d_met, conc ~ time | subject / analyte)
+  iv <- data.frame(
+    subject = c(1L, 1L, 2L, 2L),
+    analyte = c("met1", "met2", "met1", "met2"),
+    start = 0, end = 24,
+    cmax = TRUE, auclast = TRUE,
+    mr.cmax = TRUE, mr.auclast = TRUE,
+    stringsAsFactors = FALSE
+  )
+  dd <- PKNCAdata(o_conc, intervals = iv, group_ref = data.frame(analyte = "parent"))
+  expanded <- suppressMessages(PKNCA:::expand_secondary_intervals(dd))
+  # One created parent row per subject, reused across met2 and across mr.auclast
+  expect_equal(nrow(expanded$intervals), 6L)
+  expect_identical(
+    expanded$intervals$interval_id,
+    c(NA_character_, NA_character_, NA_character_, NA_character_, "autoref1", "autoref2")
+  )
+  expect_identical(
+    expanded$intervals$mr.cmax_ref,
+    c("autoref1", "autoref1", "autoref2", "autoref2", NA_character_, NA_character_)
+  )
+  expect_identical(
+    expanded$intervals$mr.auclast_ref,
+    c("autoref1", "autoref1", "autoref2", "autoref2", NA_character_, NA_character_)
+  )
+  expect_identical(expanded$intervals$cmax[5:6], c(TRUE, TRUE))
+  expect_identical(expanded$intervals$auclast[5:6], c(TRUE, TRUE))
+  res <- suppressMessages(pk.nca(dd))
+  df <- as.data.frame(res)
+  mc <- df[df$PPTESTCD == "mr.cmax", ]
+  expect_equal(mc$PPORRES, c(0.5, 0.2, 0.2, 0.05), tolerance = 1e-12)
+  ma <- df[df$PPTESTCD == "mr.auclast", ]
+  expect_equal(ma$PPORRES, c(0.5, 0.2, 0.2, 0.05), tolerance = 1e-12)
+})
+
+test_that("automatic reference finder handles numeric, factor, and empty-string keys", {
+  d_up <- rbind(
+    data.frame(subject = "", PCSPEC = "plasma", time = c(0, 12, 24), conc = c(10, 5, 1), vol = NA_real_),
+    data.frame(subject = "", PCSPEC = "urine", time = c(0, 12), conc = c(2, 1), vol = c(100, 100)),
+    data.frame(subject = "s2", PCSPEC = "plasma", time = c(0, 12, 24), conc = c(20, 10, 2), vol = NA_real_),
+    data.frame(subject = "s2", PCSPEC = "urine", time = c(0, 12), conc = c(4, 2), vol = c(100, 100))
+  )
+  o_conc <- PKNCAconc(d_up, conc ~ time | PCSPEC + subject, volume = "vol")
+  iv_empty <- data.frame(
+    PCSPEC = "urine", subject = c("", "s2"),
+    start = 0, end = 24, ae = TRUE, clr.last = TRUE,
+    stringsAsFactors = FALSE
+  )
+  res_empty <- suppressMessages(
+    pk.nca(
+      PKNCAdata(
+        o_conc, intervals = iv_empty, options = list(auc.method = "linear")
+      )
+    )
+  )
+  df_empty <- as.data.frame(res_empty)
+  clr_empty <- df_empty[df_empty$PPTESTCD == "clr.last", ]
+  expect_equal(nrow(clr_empty), 2L)
+  expect_equal(clr_empty$PPORRES, c(300 / 126, 600 / 252), tolerance = 1e-12)
+
+  # Factor interval_id gets new levels appended and synced to pointer columns
+  iv_fac <- data.frame(
+    PCSPEC = c("plasma", "urine", "urine"),
+    subject = c("", "", "s2"),
+    start = 0, end = 24,
+    interval_id = factor(c("p0", NA, NA)),
+    auclast = c(TRUE, FALSE, FALSE),
+    ae = c(FALSE, TRUE, TRUE),
+    clr.last = c(FALSE, TRUE, TRUE),
+    stringsAsFactors = FALSE
+  )
+  exp_fac <- suppressMessages(
+    PKNCA:::expand_secondary_intervals(PKNCAdata(o_conc, intervals = iv_fac))
+  )
+  expect_identical(levels(exp_fac$intervals$interval_id), c("p0", "autoref1"))
+  expect_identical(
+    levels(exp_fac$intervals$clr.last_ref),
+    c("p0", "autoref1")
+  )
+  expect_identical(
+    as.character(exp_fac$intervals$clr.last_ref),
+    c(NA_character_, "p0", "autoref1", NA_character_)
+  )
+
+  # Numeric interval_id increments monotonically without colliding
+  iv_num <- iv_fac
+  iv_num$interval_id <- c(5, NA_real_, NA_real_)
+  exp_num <- suppressMessages(
+    PKNCA:::expand_secondary_intervals(PKNCAdata(o_conc, intervals = iv_num))
+  )
+  expect_identical(exp_num$intervals$interval_id, c(5, NA_real_, NA_real_, 6))
+  expect_identical(exp_num$intervals$clr.last_ref, c(NA_real_, 5, 6, NA_real_))
+})
+
+test_that("indexed secondary lookup and builder helpers handle degenerate inputs", {
+  expect_identical(PKNCA:::secondary_is_true_vec(logical(0)), logical(0))
+  expect_identical(
+    PKNCA:::secondary_is_true_vec(c(TRUE, FALSE, NA)),
+    c(TRUE, FALSE, FALSE)
+  )
+  expect_identical(PKNCA:::secondary_is_true_vec(c(1L, 0L)), c(FALSE, FALSE))
+
+  env_empty <- PKNCA:::secondary_split_env(character(0))
+  expect_null(PKNCA:::secondary_env_get(env_empty, "missing"))
+
+  expect_identical(PKNCA:::secondary_expand_depends(character(0)), character(0))
+  expect_true("auclast" %in% PKNCA:::secondary_expand_depends("auclast.dn"))
+
+  iv_zero <- data.frame(start = numeric(0), end = numeric(0), cmax = logical(0))
+  expect_identical(
+    PKNCA:::secondary_active_param_cols(iv_zero),
+    character(0)
+  )
+  expect_identical(
+    PKNCA:::secondary_row_expanded_params(iv_zero, 1L, character(0)),
+    character(0)
+  )
+  expect_identical(
+    ls(PKNCA:::secondary_interval_id_index(iv_zero)),
+    character(0)
+  )
+  iv_na_id <- data.frame(start = 0, end = 24, interval_id = NA_character_)
+  expect_identical(
+    ls(PKNCA:::secondary_interval_id_index(iv_na_id)),
+    character(0)
+  )
+
+  # Empty results lookup key and index
+  empty_res <- data.frame(
+    PPTESTCD = character(0), start = numeric(0), end = numeric(0),
+    PPORRES = numeric(0), exclude = character(0),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(
+    PKNCA:::secondary_lookup_key(empty_res, character(0)),
+    character(0)
+  )
+  empty_idx <- PKNCA:::secondary_lookup_index(empty_res, character(0))
+  expect_true(is.environment(empty_idx))
+  expect_identical(
+    PKNCA:::secondary_instance_first_idx(empty_res, integer(0), character(0)),
+    integer(0)
+  )
+
+  # Mixed factor and character values in pending created describe columns
+  created_mix <- list(
+    list(desc = list(arm = factor("A", levels = "A"))),
+    list(desc = list(arm = "B"))
+  )
+  expect_identical(
+    PKNCA:::secondary_collect_desc_col(created_mix, "arm"),
+    c("A", "B")
+  )
+  t0 <- as.POSIXct("2026-01-01 00:00:00", tz = "UTC")
+  created_ts <- list(
+    list(desc = list(start = t0)),
+    list(desc = list(start = t0 + 3600))
+  )
+  ts_out <- PKNCA:::secondary_collect_desc_col(created_ts, "start")
+  expect_identical(attr(ts_out, "tzone"), "UTC")
+  expect_equal(as.numeric(ts_out), as.numeric(c(t0, t0 + 3600)))
+
+  # Zero-duration concentration table returns row end unchanged
+  d_zero_dur <- data.frame(
+    subject = 1L, time = c(0, 12), conc = c(10, 5), dur = c(0, 0)
+  )
+  o_zero_dur <- PKNCAconc(d_zero_dur, conc ~ time | subject, duration = "dur")
+  iv_zd <- data.frame(start = 0, end = 12, ae = TRUE)
+  dur_idx <- PKNCA:::secondary_duration_index(o_zero_dur, iv_zd)
+  expect_identical(length(dur_idx$time), 0L)
+  expect_equal(PKNCA:::secondary_collection_end_row(iv_zd, 1L, dur_idx), 12)
+})
