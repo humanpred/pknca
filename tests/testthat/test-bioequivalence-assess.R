@@ -2688,6 +2688,10 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     requireNamespace("lme4", quietly = TRUE) &&
     requireNamespace("lmerTest", quietly = TRUE)
 
+  # Arm geometric means and CIs come from iterative REML optimization in lmer,
+  # whose last digits vary across BLAS/LAPACK implementations and R versions.
+  fixture_tol <- 1e-8
+
   for (nm in names(specs)) {
     spec <- specs[[nm]]
     if (spec$needs_mixed && !has_mixed) {
@@ -2700,7 +2704,7 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     )
     be_expect_df_equal(
       as.data.frame(actual_assess), baseline[[nm]]$assess,
-      tolerance = 1e-10, label = paste0(nm, ":assess")
+      tolerance = fixture_tol, label = paste0(nm, ":assess")
     )
     expect_identical(
       attr(actual_assess, "caption"), baseline[[nm]]$caption,
@@ -2715,7 +2719,7 @@ test_that("fixed-effects ANOVA matches pre-merge baseline across designs", {
     actual_param <- be_extract_param(fit, ds$data, alpha = 0.10)
     be_expect_df_equal(
       as.data.frame(actual_param), baseline[[nm]]$param,
-      tolerance = 1e-10, label = paste0(nm, ":param")
+      tolerance = fixture_tol, label = paste0(nm, ":param")
     )
   }
 })
