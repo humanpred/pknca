@@ -7844,3 +7844,93 @@ test_that("shared half-life selection handles both methods, ties, and degenerate
     "pknca_warning_halflife_too_few_points"
   )
 })
+
+test_that("no-data and 2-point half-life warnings carry no call", {
+  # Direct pk.calc.half.life() calls
+  out_ll_empty <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = c(0, 0), time = c(1, 2),
+      hl_method = "log-linear", manually.selected.points = TRUE
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_ll_empty),
+    "pknca_warning_no_halflife_data"
+  )
+  expect_null(conditionCall(out_ll_empty$warnings[[1L]]))
+
+  out_tb_empty <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = c(0, 0), time = c(1, 2), lloq = c(NA_real_, NA_real_),
+      hl_method = "tobit", manually.selected.points = TRUE
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_tb_empty),
+    c("pknca_warning_tobit_lloq_na", "pknca_warning_no_halflife_data_tobit")
+  )
+  expect_identical(
+    as.character(conditionCall(out_tb_empty$warnings[[1L]])[[1L]]),
+    "pk.calc.half.life"
+  )
+  expect_null(conditionCall(out_tb_empty$warnings[[2L]]))
+
+  out_2pts <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = c(1, 0.5), time = c(0, 1),
+      min.hl.points = 2, allow.tmax.in.half.life = TRUE, check = FALSE
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_2pts),
+    "pknca_warning_halflife_2points"
+  )
+  expect_null(conditionCall(out_2pts$warnings[[1L]]))
+
+  # Through pk.nca(): none of the three dumps the internal pk.calc.half.life() call
+  d_2pts <- data.frame(conc = c(1, 0.5), time = c(0, 1), subject = 1L)
+  o_data_2pts <- PKNCAdata(
+    PKNCAconc(d_2pts, conc ~ time | subject),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(min.hl.points = 2, allow.tmax.in.half.life = TRUE)
+  )
+  out_nca_2pts <- tss_test_with_warnings(pk.nca(o_data_2pts))
+  expect_identical(
+    tss_test_warning_classes(out_nca_2pts),
+    "pknca_warning_halflife_2points"
+  )
+  expect_null(conditionCall(out_nca_2pts$warnings[[1L]]))
+
+  d_zero <- data.frame(
+    conc = c(0, 0), time = c(1, 2), subject = 1L, incl = c(TRUE, TRUE)
+  )
+  o_data_ll_empty <- PKNCAdata(
+    PKNCAconc(d_zero, conc ~ time | subject, include_half.life = "incl"),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+  )
+  out_nca_ll_empty <- tss_test_with_warnings(pk.nca(o_data_ll_empty))
+  expect_identical(
+    tss_test_warning_classes(out_nca_ll_empty),
+    "pknca_warning_no_halflife_data"
+  )
+  expect_null(conditionCall(out_nca_ll_empty$warnings[[1L]]))
+
+  d_zero_tb <- data.frame(
+    conc = c(0, 0), time = c(1, 2), subject = 1L,
+    incl = c(TRUE, TRUE), lloq = c(NA_real_, NA_real_)
+  )
+  o_data_tb_empty <- PKNCAdata(
+    PKNCAconc(
+      d_zero_tb, conc ~ time | subject,
+      include_half.life = "incl", lloq = "lloq"
+    ),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit")
+  )
+  out_nca_tb_empty <- tss_test_with_warnings(pk.nca(o_data_tb_empty))
+  expect_identical(
+    tss_test_warning_classes(out_nca_tb_empty),
+    c("pknca_warning_tobit_lloq_na", "pknca_warning_no_halflife_data_tobit")
+  )
+  expect_null(conditionCall(out_nca_tb_empty$warnings[[2L]]))
+})

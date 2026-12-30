@@ -476,7 +476,7 @@ hl_select_manual <- function(ret, fit_cols, data, is_tobit,
     } else {
       "pknca_warning_no_halflife_data"
     }
-    rlang::warn(msg, class = warn_class, call = call)
+    rlang::warn(msg, class = warn_class)
     attr(ret, "exclude") <- msg
     return(ret)
   }
@@ -585,8 +585,7 @@ hl_select_auto <- function(ret, fit_cols, data, is_tobit,
     if (!is_tobit && isTRUE(ret$lambda.z.n.points == 2)) {
       rlang::warn(
         "2 points used for half-life calculation",
-        class = "pknca_warning_halflife_2points",
-        call = call
+        class = "pknca_warning_halflife_2points"
       )
     }
     return(ret)
