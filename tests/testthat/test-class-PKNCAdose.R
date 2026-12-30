@@ -1350,3 +1350,267 @@ test_that("PKNCAdose() keeps factor doseu column as given", {
   expect_identical(o_pref_fac$units, o_pref_char$units)
   expect_identical(o_pref_fac$data$du, d_fac$du)
 })
+
+test_that("PKNCAdose() rejects misspelled and invalid time.nominal arguments", {
+  d_dose <- data.frame(
+    subject = 1L,
+    time = 0,
+    dose = 100,
+    nom_time = 0
+  )
+  err_typo <- expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, time.nominal = "tmie"),
+    class = "pknca_error_timenominal_not_in_data"
+  )
+  expect_identical(
+    conditionMessage(err_typo),
+    "time.nominal, if given, must be a column name in the input data (not found: 'tmie')."
+  )
+
+  for (bad in list(NA, NA_character_, "", NULL, 1, c("nom_time", "time"))) {
+    expect_error(
+      PKNCAdose(d_dose, dose ~ time | subject, time.nominal = bad),
+      class = "pknca_error_timenominal_not_in_data"
+    )
+  }
+})
+
+test_that("every column argument of PKNCAdose() rejects a misspelled column name", {
+  # Account for every formal argument of PKNCAdose.data.frame() so new column
+  # arguments cannot be added without being covered here.
+  non_unit_col_args <- c(
+    "formula", "route", "rate", "duration", "time.nominal", "exclude"
+  )
+  unit_col_or_val_args <- "doseu"
+  other_args <- c("data", "...", "doseu_pref")
+  expect_setequal(
+    names(formals(PKNCAdose.data.frame)),
+    c(non_unit_col_args, unit_col_or_val_args, other_args)
+  )
+
+  d_dose <- data.frame(
+    subject = 1L,
+    treatment = "A",
+    time = 0,
+    dose = 100,
+    nom_time = 0,
+    excl = NA_character_,
+    rt = "intravascular",
+    dur = 1,
+    r = 100,
+    stringsAsFactors = FALSE
+  )
+
+  # Formula positions: LHS, RHS, groups
+  expect_error(
+    PKNCAdose(d_dose, misspelled ~ time | treatment + subject),
+    regexp = "'misspelled'",
+    class = "pknca_error_formula_lhs_not_in_data"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ misspelled | treatment + subject),
+    regexp = "'misspelled'",
+    class = "pknca_error_formula_rhs_not_in_data"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | misspelled + subject),
+    regexp = "'misspelled'",
+    class = "pknca_error_groups_not_in_data"
+  )
+
+  # Named column-only and column-or-value arguments
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | treatment + subject, route = "misspelled"),
+    regexp = "'misspelled'",
+    class = "pknca_error_invalid_route"
+  )
+  err_rate <- expect_error(
+    PKNCAdose(d_dose, dose ~ time | treatment + subject, rate = "misspelled"),
+    regexp = "'misspelled'",
+    class = "pknca_error_dose_invalid_rate"
+  )
+  expect_s3_class(err_rate, "pknca_error_dose_invalid_duration")
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | treatment + subject, duration = "misspelled"),
+    regexp = "'misspelled'",
+    class = "pknca_error_dose_invalid_duration"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | treatment + subject, time.nominal = "misspelled"),
+    regexp = "'misspelled'",
+    class = "pknca_error_timenominal_not_in_data"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | treatment + subject, exclude = "misspelled"),
+    regexp = "'misspelled'",
+    class = "pknca_error_exclude_not_in_data"
+  )
+
+  # Unit argument treats an unrecognized string as a literal unit value
+  o_u <- PKNCAdose(d_dose, dose ~ time | treatment + subject, doseu = "misspelled")
+  expect_null(o_u$columns$doseu)
+  expect_identical(
+    o_u$units$doseu,
+    structure("misspelled", unit_type = "value")
+  )
+})
+
+test_that("PKNCAdose() and setDuration() report missing columns and non-numeric rate/dose clearly", {
+  d_dose <- data.frame(
+    subject = c(1L, 2L),
+    time = c(0, 0),
+    dose = c(100, 200),
+    bad_rate = c("fast", "slow"),
+    bad_dose = c("100", "200"),
+    stringsAsFactors = FALSE
+  )
+
+  # Misspelled rate column names the column and signals classed error
+  err_rate <- expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, rate = "misspelled"),
+    class = "pknca_error_dose_invalid_rate"
+  )
+  expect_s3_class(err_rate, "pknca_error_dose_invalid_duration")
+  expect_identical(
+    conditionMessage(err_rate),
+    "rate must be numeric or a column name in the input data (not found: 'misspelled')."
+  )
+
+  # Empty string rate and duration name the missing column
+  err_rate_empty <- expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, rate = ""),
+    class = "pknca_error_dose_invalid_rate"
+  )
+  expect_identical(
+    conditionMessage(err_rate_empty),
+    "rate must be numeric or a column name in the input data (not found: '')."
+  )
+  err_dur <- expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, duration = "misspelled"),
+    class = "pknca_error_dose_invalid_duration"
+  )
+  expect_identical(
+    conditionMessage(err_dur),
+    paste0(
+      "duration must be numeric without missing (NA) or infinite values, ",
+      "and all values must be >= 0 (column 'misspelled' was not found in the input data)."
+    )
+  )
+
+  # Existing non-numeric rate column, character vector rate, and degenerate rates
+  err_rate_col <- expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, rate = "bad_rate"),
+    class = "pknca_error_dose_invalid_rate"
+  )
+  expect_s3_class(err_rate_col, "pknca_error_dose_invalid_duration")
+  expect_identical(
+    conditionMessage(err_rate_col),
+    "rate (column 'bad_rate') must be numeric (got character)."
+  )
+  err_rate_vec <- expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, rate = c("fast", "slow")),
+    class = "pknca_error_dose_invalid_rate"
+  )
+  expect_identical(
+    conditionMessage(err_rate_vec),
+    "rate must be numeric (got character)."
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, rate = NA_character_),
+    class = "pknca_error_dose_invalid_rate"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, rate = NA),
+    class = "pknca_error_dose_invalid_duration"
+  )
+  expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, rate = numeric(0)),
+    class = "pknca_error_invalid_column_value"
+  )
+
+  # Single-row data with misspelled rate
+  d_one <- d_dose[1L, , drop = FALSE]
+  expect_error(
+    PKNCAdose(d_one, dose ~ time | subject, rate = "misspelled"),
+    regexp = "'misspelled'",
+    class = "pknca_error_dose_invalid_rate"
+  )
+
+  # Misspelled or non-numeric dose with rate
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  err_dose_col <- expect_error(
+    setDuration(o_dose, rate = 5, dose = "misspelled"),
+    class = "pknca_error_dose_invalid_duration"
+  )
+  expect_identical(
+    conditionMessage(err_dose_col),
+    "dose must be numeric or a column name in the input data (not found: 'misspelled')."
+  )
+  err_dose_char <- expect_error(
+    PKNCAdose(d_dose, bad_dose ~ time | subject, rate = 5),
+    class = "pknca_error_dose_invalid_duration"
+  )
+  expect_identical(
+    conditionMessage(err_dose_char),
+    "dose (column 'bad_dose') must be numeric (got character)."
+  )
+
+  # Route error names misspelled column and invalid column values
+  err_route_typo <- expect_error(
+    PKNCAdose(d_dose, dose ~ time | subject, route = "misspelled"),
+    class = "pknca_error_invalid_route"
+  )
+  expect_identical(
+    conditionMessage(err_route_typo),
+    paste0(
+      "route must have values of either 'extravascular' or 'intravascular'.  ",
+      "Please set to one of those values and retry.  ",
+      "Invalid value(s): 'misspelled' (not found as a column name in the input data)."
+    )
+  )
+  d_bad_routes <- data.frame(
+    subject = 1:6,
+    time = 0,
+    dose = 100,
+    route = c("r1", "r2", "r3", "r4", "r5", "r6"),
+    stringsAsFactors = FALSE
+  )
+  err_route_many <- expect_error(
+    suppressMessages(PKNCAdose(d_bad_routes, dose ~ time | subject)),
+    class = "pknca_error_invalid_route"
+  )
+  expect_identical(
+    conditionMessage(err_route_many),
+    paste0(
+      "route must have values of either 'extravascular' or 'intravascular'.  ",
+      "Please set to one of those values and retry.  ",
+      "Invalid value(s): 'r1', 'r2', 'r3', 'r4', 'r5', ...."
+    )
+  )
+
+  # Formula missing columns name every missing variable
+  err_lhs <- expect_error(
+    PKNCAdose(d_dose, bad_lhs ~ time | subject),
+    class = "pknca_error_formula_lhs_not_in_data"
+  )
+  expect_identical(
+    conditionMessage(err_lhs),
+    "The left side formula must be a variable in the data, empty, or '.' (not found: 'bad_lhs')."
+  )
+  err_rhs <- expect_error(
+    PKNCAdose(d_dose, dose ~ bad_rhs | subject),
+    class = "pknca_error_formula_rhs_not_in_data"
+  )
+  expect_identical(
+    conditionMessage(err_rhs),
+    "The right side formula must be a variable in the data or '.' (not found: 'bad_rhs')."
+  )
+  err_grp <- expect_error(
+    PKNCAdose(d_dose, dose ~ time | bad_g1 + bad_g2),
+    class = "pknca_error_groups_not_in_data"
+  )
+  expect_identical(
+    conditionMessage(err_grp),
+    "All of the variables in the groups must be in the data (not found: 'bad_g1', 'bad_g2')."
+  )
+})
