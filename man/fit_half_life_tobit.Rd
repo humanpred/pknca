@@ -5,7 +5,12 @@
 \title{Perform a Tobit half-life fit given the data.  The function fits the data
 using maximum likelihood without any point selection or validation.}
 \usage{
-fit_half_life_tobit(data, tlast, optim_control = list())
+fit_half_life_tobit(
+  data,
+  tlast,
+  optim_control = list(),
+  warn_degenerate = TRUE
+)
 }
 \arguments{
 \item{data}{The data to fit.  Must have columns named \code{"log_conc"},
@@ -16,6 +21,12 @@ observations is not used (the likelihood uses \code{log_lloq} instead).}
 of quantification.}
 
 \item{optim_control}{A list of control parameters passed to \code{\link[stats:optim]{stats::optim()}}.}
+
+\item{warn_degenerate}{Logical flag; if \code{TRUE} (the default), warn when the
+data cannot be fitted because there are too few above-LLOQ points, no
+variability in above-LLOQ concentrations, or only one distinct above-LLOQ
+time.  Automatic candidate search sets this to \code{FALSE} so degenerate
+windows that are not chosen do not warn.}
 }
 \value{
 A data.frame with one row and columns named \code{"lambda.z"},
