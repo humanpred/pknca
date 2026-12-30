@@ -66,6 +66,9 @@
 #'   80.0%, with no confidence interval requirement and no upper limit
 #'   (`limit_upper = Inf`); the notice names Cmin only, and `ctrough` (and
 #'   their dose-normalized forms) is judged like Cmin by PKNCA's choice.
+#'   Because PKNCA cannot tell that data are from steady state and widens Cmax
+#'   and AUC by default for replicated data, give `widen_default = FALSE` in
+#'   [be_assess()] for steady-state data.
 #'   Submissions filed before 27 December 2025 followed the earlier 2018 rule
 #'   (Cmax judged by its ratio of geometric means alone within 80.0-125.0%,
 #'   and only AUC widened).  Critical dose drugs (section 2.1.1.6) are not
@@ -365,7 +368,15 @@ print.be_regulator <- function(x, ...) {
       paste(.be_like_label(x$pe_only_like), collapse = ", ")
     ))
   }
-  cat(sprintf("  PE constraint:      %s\n", if (x$pe_constr) "80.00-125.00%" else "none"))
+  pe_text <-
+    if (!x$pe_constr) {
+      "none"
+    } else if (length(x$pe_only_like) > 0L) {
+      "80.00-125.00% (does not apply to Cmin and Ctrough)"
+    } else {
+      "80.00-125.00%"
+    }
+  cat(sprintf("  PE constraint:      %s\n", pe_text))
   cat(sprintf("  Point estimate:     %s\n", x$est_method))
   if (!x$decision) {
     cat("  Decision:           none (descriptive; no acceptance limits or pass/fail)\n")
@@ -1151,14 +1162,9 @@ be_within_var <- function(data, value, subject, period, treatment,
 
 #' @export
 print.be_within_var <- function(x, ...) {
-  comp_str <- if (!is.null(x$comparison)) {
-    sprintf(", comparison %s", x$comparison)
-  } else {
-    ""
-  }
   cat(sprintf(
-    "Within-subject variability (model_type %s%s):\n",
-    x$model_type, comp_str
+    "Within-subject variability (model_type %s, comparison %s):\n",
+    x$model_type, x$comparison
   ))
   per_pair_ref <- length(x$swR) > 1L
   if (!per_pair_ref) {
@@ -1706,9 +1712,6 @@ print.be_within_var <- function(x, ...) {
     }
   all_concepts <- parameter_classification()$concept
   candidates <- names(all_concepts)[all_concepts %in% concepts]
-  if (length(candidates) == 0L) {
-    return(character())
-  }
   all_intervals <- get.interval.cols()
   funs <- vapply(
     X = all_intervals[candidates],
@@ -4677,6 +4680,7 @@ be_fit_models <- function(object, reference_col, reference_value,
     ),
     repeated = ep_repeated,
     has_fda = ep_fda,
+    has_swr = any(is.finite(tbl$swr)),
     comparison = comparison,
     multi_arm = length(ds$test_levels) > 1L
   )
@@ -4889,12 +4893,14 @@ be_fit_models <- function(object, reference_col, reference_value,
 # scalars or endpoint-named logical vectors indicating which endpoints have
 # repeated subjects and which use the FDA mixed-effects model.  `n_surviving`
 # is an optional integer vector (named by endpoint or comparison) of surviving
-# bootstrap replicates.
+# bootstrap replicates.  `has_swr` is TRUE when the results include a finite
+# `swR` estimate; when FALSE for an expanding-limits framework, the
+# within-formulation variance sentence is omitted.
 .be_caption <- function(reg, model_type, alpha, covariates = character(),
                         n_boot = NA_integer_, endpoint_rules = NULL,
                         repeated = FALSE, has_fda = FALSE,
                         n_surviving = NULL, comparison = NULL,
-                        multi_arm = FALSE) {
+                        multi_arm = FALSE, has_swr = TRUE) {
   ci <- sprintf("%g%% CI", 100 * (1 - alpha))
   lmer_desc <- paste(
     "a mixed-effects model",
@@ -5015,12 +5021,11 @@ be_fit_models <- function(object, reference_col, reference_value,
   } else {
     decision <- sprintf("%s Source: %s.", decision, reg$reference)
   }
-  no_abel_widening <-
-    identical(reg$scaling, "abel") &&
-    length(endpoint_rules) > 0L &&
-    !any(endpoint_rules == "abel")
   within <-
-    if (identical(reg$scaling, "none") || no_abel_widening) {
+    if (
+      identical(reg$scaling, "none") ||
+        (identical(reg$scaling, "abel") && !isTRUE(has_swr))
+    ) {
       ""
     } else if (identical(reg$est_method, "isc")) {
       " Within-formulation variances (swR, swT) are estimated from within-sequence differences between each subject's replicate administrations (FDA)."
@@ -5195,19 +5200,22 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' `cmin*` and `ctrough*` (the notice names Cmin only; Ctrough is judged like
 #' it by PKNCA's choice), which are judged by their point estimate alone (at
 #' least 80.0%, with no confidence interval requirement and `limit_upper =
-#' Inf`).  Every other endpoint needs its confidence interval within
-#' 80.00-125.00%.  The `rule` column names the criterion each row used.
-#' `widen_endpoints` adds endpoints to those that widen, for example
-#' `"aucint.last"` for a partial AUC of a modified-release product under the EMA
-#' modified-release guideline.  `widen_default = FALSE` drops the framework's
-#' own choice, for example when the protocol did not specify widening in
-#' advance, which the EMA and the GCC require; the endpoints in
-#' `widen_endpoints` still widen.  Health Canada still judges `cmin*` and
-#' `ctrough*` by their point estimate unless an endpoint is named in
-#' `widen_endpoints`.  When `widen_default = FALSE` and `widen_endpoints` is
-#' empty, no endpoint widens, so a non-replicated design (such as a 2x2x2
-#' crossover) is accepted and gives the same decision as `"ABE"` for Cmax and
-#' AUC.
+#' Inf`).  At steady state, Health Canada requires the 90% confidence interval
+#' of AUCtau and Cmax within 80.00-125.00%, but PKNCA cannot tell that data are
+#' from steady state and widens Cmax and AUC by default for replicated data;
+#' give `widen_default = FALSE` for steady-state data.  Every other endpoint
+#' needs its confidence interval within 80.00-125.00%.  The `rule` column names
+#' the criterion each row used.  `widen_endpoints` adds endpoints to those that
+#' widen, for example `"aucint.last"` for a partial AUC of a modified-release
+#' product under the EMA modified-release guideline.  `widen_default = FALSE`
+#' drops the framework's own choice, for example when the protocol did not
+#' specify widening in advance (as the EMA and the GCC require) or for Health
+#' Canada steady-state data; the endpoints in `widen_endpoints` still widen.
+#' Health Canada still judges `cmin*` and `ctrough*` by their point estimate
+#' unless an endpoint is named in `widen_endpoints`.  When
+#' `widen_default = FALSE` and `widen_endpoints` is empty, no endpoint widens,
+#' so a non-replicated design (such as a 2x2x2 crossover) is accepted and gives
+#' the same decision as `"ABE"` for Cmax and AUC.
 #'
 #' In multi-arm studies (more than two treatment arms), `comparison =
 #' "pairwise"` (the default) analyzes each test-versus-reference comparison on
@@ -5371,12 +5379,15 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   adds it to its own choice.
 #' @param widen_default For the expanding-limits frameworks, whether the
 #'   framework's own choice of endpoints widens (the default, `TRUE`).  With
-#'   `FALSE` only the endpoints in `widen_endpoints` widen, for example none when
-#'   the protocol did not specify widening in advance; Health Canada still judges
-#'   `cmin*` and `ctrough*` by their point estimate (`>= 80.0%`, no upper
-#'   limit).  When `widen_default = FALSE` and `widen_endpoints` is empty, a
-#'   non-replicated design is accepted.  `FALSE` for another framework is an
-#'   error; [be_compare()] applies it to the expanding-limits frameworks only.
+#'   `FALSE` only the endpoints in `widen_endpoints` widen, for example none
+#'   when the protocol did not specify widening in advance or for Health Canada
+#'   steady-state data (where AUCtau and Cmax keep 80.00-125.00%, since PKNCA
+#'   cannot tell steady-state from single-dose data and widens them by default
+#'   on replicated data); Health Canada still judges `cmin*` and `ctrough*` by
+#'   their point estimate (`>= 80.0%`, no upper limit).  When
+#'   `widen_default = FALSE` and `widen_endpoints` is empty, a non-replicated
+#'   design is accepted.  `FALSE` for another framework is an error;
+#'   [be_compare()] applies it to the expanding-limits frameworks only.
 #' @param min_replicates For sparse-bootstrap results
 #'   (`PKNCAresults_sparse_bootstrap`), the minimum number of finite bootstrap
 #'   replicate ratios required per endpoint and test formulation; `NULL` (the
@@ -5427,8 +5438,9 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   upper limit for Health Canada `cmin*` and `ctrough*`), `"RSABE"` (the
 #'   reference-scaled bound), `"NTID"`, or `"HVNTID"`.  `limit_*` are `NA` for
 #'   the RSABE criterion, `limit_upper` is `Inf` for a one-sided lower limit
-#'   (`"PE"`), and `criterion` is `NA` for the limit-based frameworks.  For `regulator = "descriptive"` the `rule`,
-#'   `limit_lower`, `limit_upper`, `criterion`, and `pass` columns are omitted.
+#'   (`"PE"`), and `criterion` is `NA` for the limit-based frameworks.  For
+#'   `regulator = "descriptive"` the `rule`, `limit_lower`, `limit_upper`,
+#'   `criterion`, and `pass` columns are omitted.
 #'   A `caption` attribute documents the model, the decision rule for each
 #'   endpoint, and its source guidance, or states that no regulatory decision
 #'   was applied.
@@ -5526,14 +5538,10 @@ print.be_assess <- function(x, ...) {
       paste0("Bioequivalence assessment: ", attr(x, "regulator"), " (model_type %s, %g%% CI)\n")
     }
   cat(sprintf(header, attr(x, "model_type"), (1 - attr(x, "alpha")) * 100))
-  comp <- attr(x, "comparison")
-  comp_str <-
-    if (!is.null(comp) && !is.na(comp)) {
-      sprintf(", comparison: %s", comp)
-    } else {
-      ""
-    }
-  cat(sprintf("Design: %s%s\n\n", attr(x, "design"), comp_str))
+  cat(sprintf(
+    "Design: %s, comparison: %s\n\n",
+    attr(x, "design"), attr(x, "comparison")
+  ))
   print.data.frame(format(x), row.names = FALSE, ...)
   if (!is.null(attr(x, "caption"))) {
     cat(paste0("\nCaption: ", attr(x, "caption"), "\n"), fill = TRUE)
@@ -5550,15 +5558,9 @@ summary.be_assess <- function(object, ...) {
   out$ci_lower <- round(out$ci_lower, 2)
   out$ci_upper <- round(out$ci_upper, 2)
   comp <- attr(object, "comparison")
-  comp_str <-
-    if (!is.null(comp) && !is.na(comp)) {
-      sprintf(", comparison %s", comp)
-    } else {
-      ""
-    }
   caption <- sprintf(
-    "%s assessment (model_type %s%s, %g%% CI); %s",
-    attr(object, "regulator"), attr(object, "model_type"), comp_str,
+    "%s assessment (model_type %s, comparison %s, %g%% CI); %s",
+    attr(object, "regulator"), attr(object, "model_type"), comp,
     (1 - attr(object, "alpha")) * 100,
     if ("pass" %in% names(out)) {
       "pass = bioequivalent."
@@ -5746,17 +5748,10 @@ as.data.frame.be_compare <- function(x, ...) {
 
 #' @export
 print.be_compare <- function(x, ...) {
-  comp <- attr(x, "comparison")
-  comp_str <-
-    if (!is.null(comp) && !is.na(comp)) {
-      sprintf(", comparison: %s", comp)
-    } else {
-      ""
-    }
   cat(sprintf(
-    "Bioequivalence comparison across %s (%g%% CI%s)\n\n",
+    "Bioequivalence comparison across %s (%g%% CI, comparison: %s)\n\n",
     paste(attr(x, "regulators"), collapse = ", "),
-    (1 - attr(x, "alpha")) * 100, comp_str
+    (1 - attr(x, "alpha")) * 100, attr(x, "comparison")
   ))
   d <- as.data.frame(x)
   show <- c(
@@ -5788,12 +5783,10 @@ summary.be_compare <- function(object, ...) {
   reg_order <- intersect(attr(object, "regulators"), names(grid))
   grid <- grid[, c("endpoint", reg_order), drop = FALSE]
   comp <- attr(object, "comparison")
-  caption <-
-    if (!is.null(comp) && !is.na(comp)) {
-      sprintf("Pass/fail by endpoint and regulator (comparison: %s).", comp)
-    } else {
-      "Pass/fail by endpoint and regulator."
-    }
+  caption <- sprintf(
+    "Pass/fail by endpoint and regulator (comparison: %s).",
+    comp
+  )
   structure(
     grid,
     class = c("summary_be_compare", "data.frame"),

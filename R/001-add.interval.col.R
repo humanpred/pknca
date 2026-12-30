@@ -1072,7 +1072,8 @@ interval_cols_cache_names <- function() {
   c(
     "parameter_classification", "auc_basis_families",
     "interval.cols_derived", "interval_consistent_sets",
-    "interval_auc_params", "parameter_deps_index"
+    "interval_auc_params", "parameter_deps_index",
+    "interval_table_context"
   )
 }
 

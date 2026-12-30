@@ -88,7 +88,7 @@ three-period design (`TRR`/`RTR`/`RRT`, `TRT`/`RTR`) can differ.
 | Regulator | Design required | Auto `model_type` | Notes |
 |---|---|---|---|
 | `ABE` | any (test & reference) | `lmer` (crossover/replicate) / `anova` (parallel) | unscaled 80.00-125.00% |
-| `EMA` / `GCC` | replicated reference | `lmer` | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00% |
+| `EMA` / `GCC` | replicated reference (or any with `widen_default = FALSE`) | `lmer` | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00% |
 | `HC` | replicated reference (or any with `widen_default = FALSE`) | `lmer` | expanding limits (ABEL) for C~max~ and AUC; C~min~ / C~trough~ >= 80.0% by point estimate |
 | `FDA` (RSABE) | replicated reference | `isc` | intra-subject contrasts + linearized bound |
 | `NTID` / `HVNTID` | full replicate (test & reference) | `isc` | adds a swT/swR ratio constraint |
@@ -275,9 +275,11 @@ once.  PKNCA implements the major frameworks through `be_assess()`:
   80.0-125.0%.  At steady state (section 2.1.1.1), AUC~tau~ and C~max~ require
   the 90% CI within 80.00-125.00%, while relative mean C~min~ (and C~trough~ by
   PKNCA's choice) is judged by its point estimate alone (at least 80.0%, with
-  no CI requirement and `limit_upper = Inf`).  The earlier 2018 rule (C~max~ by
-  its ratio alone within 80.0-125.0%, and only AUC widened) applied to
-  submissions filed before 27 December 2025.  Critical dose drugs (section
+  no CI requirement and `limit_upper = Inf`); because PKNCA cannot tell that
+  data are from steady state and widens C~max~ and AUC for replicated data,
+  give `widen_default = FALSE` for steady-state data.  The earlier 2018 rule
+  (C~max~ by its ratio alone within 80.0-125.0%, and only AUC widened) applied
+  to submissions filed before 27 December 2025.  Critical dose drugs (section
   2.1.1.6) are not superseded by the notice and are not offered by PKNCA.
 * **FDA RSABE** -- reference-scaled average bioequivalence for C~max~ and AUC,
   using the linearized Howe/Hyslop criterion

@@ -10,14 +10,20 @@ known_cdisc_gap_common <- c(
   "cl.ivint.inf.obs"
 )
 
-test_that("common-tier CDISC codes are valid PKPARMCD codes with matching decode text", {
-  skip_if_not_installed("cdiscdata")
-
+# Map CDISC SDTM PKPARMCD (C85839) codes to their matching PKPARM (C85493)
+# decode text via NCI term_code.
+cdisc_pkparm_decode <- function() {
   ct <- cdiscdata::get_ct(type = "sdtm")
   pkparmcd <- ct[ct$codelist_code %in% "C85839", c("term_code", "term")]
   pkparm <- ct[ct$codelist_code %in% "C85493", c("term_code", "term")]
   ct_map <- merge(pkparmcd, pkparm, by = "term_code", suffixes = c("_cd", "_parm"))
-  decode <- stats::setNames(ct_map$term_parm, ct_map$term_cd)
+  stats::setNames(ct_map$term_parm, ct_map$term_cd)
+}
+
+test_that("common-tier CDISC codes are valid PKPARMCD codes with matching decode text", {
+  skip_if_not_installed("cdiscdata")
+
+  decode <- cdisc_pkparm_decode()
 
   codes <- pknca_cdisc_codes()
   common <- codes[codes$tier %in% "common", ]
@@ -186,11 +192,7 @@ test_that("out_format = 'cdisc' maps default IV bolus parameters to plain CDISC 
 test_that("aumciv and vz.iv shared CDISC codes match cdiscdata CT decode text", {
   skip_if_not_installed("cdiscdata")
 
-  ct <- cdiscdata::get_ct(type = "sdtm")
-  pkparmcd <- ct[ct$codelist_code %in% "C85839", c("term_code", "term")]
-  pkparm <- ct[ct$codelist_code %in% "C85493", c("term_code", "term")]
-  ct_map <- merge(pkparmcd, pkparm, by = "term_code", suffixes = c("_cd", "_parm"))
-  decode <- stats::setNames(ct_map$term_parm, ct_map$term_cd)
+  decode <- cdisc_pkparm_decode()
 
   codes <- pknca_cdisc_codes()
   shared <- codes[codes$parameter %in% c(
@@ -200,6 +202,72 @@ test_that("aumciv and vz.iv shared CDISC codes match cdiscdata CT decode text", 
   expect_equal(nrow(shared), 5L)
   expect_true(all(shared$in_ct))
   expect_equal(unname(decode[shared$pptestcd_cdisc]), shared$pptest_cdisc)
+})
+
+test_that("ratio_overrides() CDISC codes and texts are matching pairs in cdiscdata CT", {
+  skip_if_not_installed("cdiscdata")
+
+  decode <- cdisc_pkparm_decode()
+  overrides <- PKNCA:::ratio_overrides()
+  override_codes <- vapply(overrides, FUN = "[[", "pptestcd", FUN.VALUE = "")
+  override_tests <- vapply(overrides, FUN = "[[", "pptest", FUN.VALUE = "")
+
+  expect_true(length(overrides) > 0L)
+  expect_true(
+    all(override_codes %in% names(decode)),
+    info = paste(
+      "Not in the CDISC PKPARMCD codelist:",
+      paste(setdiff(override_codes, names(decode)), collapse = ", ")
+    )
+  )
+  expect_equal(unname(decode[override_codes]), unname(override_tests))
+  expect_true(all(nchar(override_codes) <= 8L))
+  expect_true(all(nchar(override_tests) <= 40L))
+
+  codes <- pknca_cdisc_codes()
+  ratio_rows <- codes[match(paste0("ratio.", names(overrides)), codes$parameter), ]
+  expect_equal(ratio_rows$pptestcd_cdisc, unname(override_codes))
+  expect_equal(ratio_rows$pptest_cdisc, unname(override_tests))
+  expect_true(all(ratio_rows$in_ct))
+})
+
+test_that("out_format = 'cdisc' keeps ratio.aucint.last and ratio.aucint.all apart under RAAUCINT", {
+  d_conc <- data.frame(
+    subject = 1,
+    period = rep(c("reference", "test"), each = 5),
+    time = rep(c(0, 1, 2, 4, 8), 2),
+    conc = c(0, 10, 8, 4, 0, 0, 20, 16, 8, 0)
+  )
+  intervals <- data.frame(
+    period = c("reference", "test"),
+    start = 0,
+    end = 8,
+    interval_id = c("ref", NA),
+    aucint.last = TRUE,
+    aucint.all = TRUE,
+    ratio.aucint.last = c(FALSE, TRUE),
+    ratio.aucint.last_ref = c(NA, "ref"),
+    ratio.aucint.all = c(FALSE, TRUE),
+    ratio.aucint.all_ref = c(NA, "ref")
+  )
+  o_res <- suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | period + subject),
+    intervals = intervals
+  )))
+  cdisc <- as.data.frame(o_res, filter_requested = TRUE, out_format = "cdisc")
+  ratio_rows <- cdisc[
+    cdisc$pknca_parameter %in% c("ratio.aucint.last", "ratio.aucint.all"),
+  ]
+  expect_setequal(
+    ratio_rows$pknca_parameter,
+    c("ratio.aucint.last", "ratio.aucint.all")
+  )
+  expect_equal(ratio_rows$PPTESTCD, c("RAAUCINT", "RAAUCINT"))
+  expect_equal(
+    ratio_rows$PPTEST,
+    c("Ratio AUC from T1 to T2", "Ratio AUC from T1 to T2")
+  )
+  expect_equal(ratio_rows$PPORRES, c(2, 2))
 })
 
 test_that("out_format = 'cdisc' keeps a plain and an IV bolus AUC sharing a code apart", {
