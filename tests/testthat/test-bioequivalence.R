@@ -2434,13 +2434,14 @@ test_that("be_assess default lmer uses mixed df and warns when within-subject df
   # Seed 4: mixed model contrast df is 0.3285 < 1, so default lmer errors with
   # pknca_error_be_contrast_no_df (inheriting pknca_error_be_no_df and
   # pknca_error_be_not_estimable) and emits no pknca_warning_be_no_within_df.
+  # Five rows leave a nearly singular REML optimum, so trailing digits of the
+  # Satterthwaite df depend on the platform and optimizer.
   d4 <- make_be_zero_df_dropout(4L)
   err4 <- NULL
   out4 <- collect_be_warnings(
     err4 <- expect_error(
       be_assess(d4, "treatment", "R", "auclast"),
-      regexp = "the mixed model gives 0.3285079 degrees of freedom (too few observations).",
-      fixed = TRUE,
+      regexp = "the mixed model gives 0\\.3285[0-9]* degrees of freedom \\(too few observations\\)\\.",
       class = "pknca_error_be_contrast_no_df"
     )
   )
@@ -2951,17 +2952,19 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finit
       1L,
       label = rg
     )
+    # Five rows leave a flat REML optimum, so the converged estimate and CI
+    # depend slightly on the platform and optimizer.
     expect_equal(
       out_rg$value$gmr_percent, 191.326613878395,
-      tolerance = 1e-6, label = rg
+      tolerance = 1e-3, label = rg
     )
     expect_equal(
       out_rg$value$ci_lower, 93.346626368185,
-      tolerance = 1e-6, label = rg
+      tolerance = 1e-3, label = rg
     )
     expect_equal(
       out_rg$value$ci_upper, 392.149931951357,
-      tolerance = 1e-6, label = rg
+      tolerance = 1e-3, label = rg
     )
   }
   for (rg in c("EMA", "GCC")) {
