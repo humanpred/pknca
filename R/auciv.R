@@ -301,18 +301,23 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   # the end of the interval, cleaned of BLQ and missing values the same way
   dose_after_end <- time.dose[!is.na(time.dose) & time.dose >= end]
   window_end <- min(c(dose_after_end, Inf))
-  cleaned <-
+  data <-
     clean_conc_blq_by_profile(
       conc = conc,
       time = time,
       time.dose = time.dose,
       route = route,
       duration.dose = duration.dose,
-      options = options,
-      return_post_bolus = TRUE
+      options = options
     )
-  data <- cleaned$data
-  post_bolus <- cleaned$post_bolus
+  post_bolus <-
+    post_bolus_sample_mask(
+      conc = data$conc,
+      time = data$time,
+      time.dose = time.dose,
+      route = route,
+      duration.dose = duration.dose
+    )
   post_bolus_times <- unique(data$time[post_bolus])
   mask_window <-
     data$time < window_end | (data$time == window_end & !post_bolus)

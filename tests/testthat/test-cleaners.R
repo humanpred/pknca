@@ -878,7 +878,7 @@ test_that("clean_conc_blq_by_profile shares predose samples across adjacent dose
   )
 })
 
-test_that("post_bolus_sample_mask and clean_conc_blq_by_profile agree on post-bolus samples", {
+test_that("post_bolus_sample_mask identifies post-injection samples after cleaning and directly", {
   time_2d <- c(0, 2, 4, 20, 24, 26, 30)
   conc_zero <- c(100, 50, 25, 0, 90, 45, 20)
   conc_pos <- c(100, 50, 25, 4, 90, 45, 20)
@@ -891,15 +891,13 @@ test_that("post_bolus_sample_mask and clean_conc_blq_by_profile agree on post-bo
       time = time_2d,
       time.dose = doses,
       route = "intravascular",
-      duration.dose = 0,
-      return_post_bolus = TRUE
+      duration.dose = 0
     )
-    expect_equal(cleaned$data, data.frame(conc = cc, time = time_2d))
-    expect_identical(cleaned$post_bolus, expected_pb)
+    expect_equal(cleaned, data.frame(conc = cc, time = time_2d))
     expect_identical(
       post_bolus_sample_mask(
-        conc = cc,
-        time = time_2d,
+        conc = cleaned$conc,
+        time = cleaned$time,
         time.dose = doses,
         route = "intravascular",
         duration.dose = 0
@@ -928,6 +926,54 @@ test_that("post_bolus_sample_mask and clean_conc_blq_by_profile agree on post-bo
       duration.dose = 0
     ),
     rep(FALSE, length(time_2d))
+  )
+
+  # Mixed routes/durations: bolus at 0, infusion at 24; only 0 is post-bolus
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = conc_pos,
+      time = time_2d,
+      time.dose = doses,
+      route = "intravascular",
+      duration.dose = c(0, 1)
+    ),
+    c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE)
+  )
+
+  # Dose without samples between two bolus doses still bounds the earlier dose
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(100, 50, 10),
+      time = c(0, 10, 20),
+      time.dose = c(0, 5, 10),
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    c(FALSE, TRUE, FALSE)
+  )
+
+  # Predose sample before the first IV bolus dose
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(0, 100, 50),
+      time = c(-1, 0, 1),
+      time.dose = 0,
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    c(FALSE, TRUE, FALSE)
+  )
+
+  # Tied times: two nonzero concentrations at a bolus dose are ambiguous (FALSE)
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(100, 90, 80, 40),
+      time = c(0, 12, 12, 14),
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    c(TRUE, FALSE, FALSE, FALSE)
   )
 
   # Predose sample at bolus time (<= next sample) is not post-bolus
@@ -981,7 +1027,7 @@ test_that("post_bolus_sample_mask and clean_conc_blq_by_profile agree on post-bo
     c(TRUE, FALSE)
   )
 
-  # Degenerate inputs: empty, all-NA, single point, NULL time.dose or route
+  # Degenerate inputs: empty, all-NA, partial-NA time, single point, NULL args
   expect_identical(
     post_bolus_sample_mask(
       conc = numeric(0),
@@ -998,16 +1044,25 @@ test_that("post_bolus_sample_mask and clean_conc_blq_by_profile agree on post-bo
       time = numeric(0),
       time.dose = doses,
       route = "intravascular",
-      duration.dose = 0,
-      return_post_bolus = TRUE
+      duration.dose = 0
     ),
-    list(data = data.frame(conc = numeric(0), time = numeric(0)), post_bolus = logical(0))
+    data.frame(conc = numeric(0), time = numeric(0))
   )
   expect_identical(
     post_bolus_sample_mask(
       conc = c(NA_real_, NA_real_),
       time = c(NA_real_, NA_real_),
       time.dose = doses,
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    c(FALSE, FALSE)
+  )
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(100, 50),
+      time = c(0, NA_real_),
+      time.dose = 0,
       route = "intravascular",
       duration.dose = 0
     ),

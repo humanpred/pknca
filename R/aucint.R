@@ -169,8 +169,8 @@ pk.calc.auxcint <- function(conc, time,
       exclude = "no concentration data before the dose after the interval"
     ))
   }
-  if (check) {
-    cleaned <-
+  data <-
+    if (check) {
       clean_conc_blq_by_profile(
         conc = conc,
         time = time,
@@ -179,31 +179,23 @@ pk.calc.auxcint <- function(conc, time,
         duration.dose = duration.dose,
         conc.blq = conc.blq,
         conc.na = conc.na,
-        options = options,
-        return_post_bolus = dose_aware
+        options = options
       )
-    if (dose_aware) {
-      data <- cleaned$data
-      post_bolus <- cleaned$post_bolus
     } else {
-      data <- cleaned
-      post_bolus <- logical(nrow(data))
+      data.frame(conc, time)
     }
-  } else {
-    data <- data.frame(conc, time)
-    post_bolus <-
-      if (dose_aware) {
-        post_bolus_sample_mask(
-          conc = data$conc,
-          time = data$time,
-          time.dose = time.dose,
-          route = route,
-          duration.dose = duration.dose
-        )
-      } else {
-        logical(nrow(data))
-      }
-  }
+  post_bolus <-
+    if (dose_aware) {
+      post_bolus_sample_mask(
+        conc = data$conc,
+        time = data$time,
+        time.dose = time.dose,
+        route = route,
+        duration.dose = duration.dose
+      )
+    } else {
+      logical(nrow(data))
+    }
   dropped_post_bolus_conc <- numeric(0)
   if (dose_aware) {
     had_data <- nrow(data) > 0L

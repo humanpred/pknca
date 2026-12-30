@@ -398,8 +398,8 @@ interp.extrap.conc.dose <- function(conc, time,
       class = "pknca_error_duration_dose_length"
     )
   }
-  if (check) {
-    cleaned <-
+  data_conc <-
+    if (check) {
       clean_conc_blq_by_profile(
         conc = conc,
         time = time,
@@ -408,22 +408,19 @@ interp.extrap.conc.dose <- function(conc, time,
         duration.dose = duration.dose,
         conc.blq = conc.blq,
         conc.na = conc.na,
-        options = options,
-        return_post_bolus = TRUE
+        options = options
       )
-    data_conc <- cleaned$data
-    post_bolus <- cleaned$post_bolus
-  } else {
-    data_conc <- data.frame(conc, time)
-    post_bolus <-
-      post_bolus_sample_mask(
-        conc = data_conc$conc,
-        time = data_conc$time,
-        time.dose = time.dose,
-        route = route.dose,
-        duration.dose = duration.dose
-      )
-  }
+    } else {
+      data.frame(conc, time)
+    }
+  post_bolus <-
+    post_bolus_sample_mask(
+      conc = data_conc$conc,
+      time = data_conc$time,
+      time.dose = time.dose,
+      route = route.dose,
+      duration.dose = duration.dose
+    )
 
   if (nrow(data_conc) == 0 || all(is.na(data_conc$conc))) {
     # Nothing to interpolate from, as in interp.extrap.conc()
