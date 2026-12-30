@@ -178,3 +178,34 @@ test_that("pk.nca excludes *.dn when the interval dose is zero, missing, or abse
   expect_equal(row_nodose$PPORRES, NA_real_)
   expect_equal(row_nodose$exclude, "Dose is missing")
 })
+
+test_that("cav.last.dn over an infinite interval propagates 0 and exclude reason", {
+  d <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8),
+    conc = c(10, 8, 5, 2, 1)
+  )
+  o_conc <- PKNCAconc(d, conc ~ time | ID)
+  o_dose <- PKNCAdose(
+    data.frame(ID = 1, time = 0, dose = 100),
+    dose ~ time | ID
+  )
+  o_data <- suppressWarnings(
+    PKNCAdata(
+      o_conc,
+      o_dose,
+      intervals = data.frame(start = 0, end = Inf, cav.last.dn = TRUE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  expect_warning(
+    expect_warning(
+      res <- as.data.frame(pk.nca(o_data)),
+      class = "pknca_warning_interval_inconsistent_parameters"
+    ),
+    class = "pknca_warning_cav_infinite_interval"
+  )
+  row_dn <- res[res$PPTESTCD == "cav.last.dn", , drop = FALSE]
+  expect_equal(row_dn$PPORRES, 0)
+  expect_equal(row_dn$exclude, "The interval has no finite end")
+})

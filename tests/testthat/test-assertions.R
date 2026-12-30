@@ -673,3 +673,67 @@ test_that("assertions in R/assertions.R signal classed pknca_error_* conditions"
     class = "pknca_error_invalid_unit"
   )
 })
+
+test_that("assert_unit_col() and assert_unit() accept factor columns and keep other types as values", {
+  d_fac <- data.frame(
+    f_unord = factor(c("ng/mL", "ug/mL"), levels = c("unused", "ng/mL", "ug/mL")),
+    f_ord = ordered(c("hr", "min"), levels = c("unused", "min", "hr")),
+    f_na = factor(c("mg", NA), levels = c("unused", "mg")),
+    f_all_na = factor(c(NA, NA), levels = c("unused", "mg")),
+    g = c(1, 2),
+    h = c(1L, 2L),
+    s = c(TRUE, FALSE),
+    d = as.Date(c("2026-01-01", "2026-01-02"))
+  )
+
+  for (col in c("f_unord", "f_ord", "f_na", "f_all_na")) {
+    expect_identical(
+      assert_unit_col(unit = col, data = d_fac),
+      structure(col, unit_type = "column")
+    )
+    expect_identical(
+      assert_unit(unit = col, data = d_fac),
+      structure(col, unit_type = "column")
+    )
+  }
+
+  # Single-row and zero-row factor columns
+  d_one <- data.frame(u = factor("ng/mL", levels = c("unused", "ng/mL")))
+  expect_identical(
+    assert_unit_col(unit = "u", data = d_one),
+    structure("u", unit_type = "column")
+  )
+  expect_identical(
+    assert_unit(unit = "u", data = d_one),
+    structure("u", unit_type = "column")
+  )
+
+  d_empty <- data.frame(u = factor(character(0), levels = c("unused", "ng/mL")))
+  expect_identical(
+    assert_unit_col(unit = "u", data = d_empty),
+    structure("u", unit_type = "column")
+  )
+  expect_identical(
+    assert_unit(unit = "u", data = d_empty),
+    structure("u", unit_type = "column")
+  )
+
+  # Non-character, non-factor columns stay rejected by assert_unit_col() and
+  # fall back to unit values in assert_unit().
+  for (col in c("g", "h", "s", "d")) {
+    expect_error(
+      assert_unit_col(unit = col, data = d_fac),
+      class = "pknca_error_invalid_unit"
+    )
+    expect_identical(
+      assert_unit(unit = col, data = d_fac),
+      structure(col, unit_type = "value")
+    )
+  }
+
+  # A factor scalar is not a valid unit value
+  expect_error(
+    assert_unit_value(factor("ng/mL")),
+    class = "pknca_error_invalid_unit"
+  )
+})

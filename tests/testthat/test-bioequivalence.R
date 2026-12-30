@@ -801,6 +801,25 @@ test_that("covariates enter the lmer crossover model", {
   expect_equal(res$gmr_percent, 100 * exp(ctr$estimate))
   expect_equal(res$ci_lower, 100 * exp(ctr$lower.CL))
   expect_equal(res$ci_upper, 100 * exp(ctr$upper.CL))
+
+  # A categorical covariate (character or factor) enters the lmer crossover
+  # model and its within-subject df upper bound.
+  d_fac <- make_be_df(test_effect = 0.1)
+  d_fac$SITE <- ifelse(d_fac$subject <= 12, "S1", "S2")
+  res_fac <- be_assess(d_fac, "form", "R", "auclast", covariates = "SITE")
+  d_fac$form <- factor(d_fac$form, levels = c("R", "T"))
+  d_fac$period <- factor(d_fac$period)
+  fit_fac <- lmerTest::lmer(
+    log(PPORRES) ~ sequence + period + form + SITE + (1 | subject),
+    data = d_fac
+  )
+  emm_fac <- emmeans::emmeans(fit_fac, ~form, lmer.df = "satterthwaite")
+  ctr_fac <- as.data.frame(
+    summary(emmeans::contrast(emm_fac, "trt.vs.ctrl1"), infer = TRUE, level = 0.9)
+  )
+  expect_equal(res_fac$gmr_percent, 100 * exp(ctr_fac$estimate))
+  expect_equal(res_fac$ci_lower, 100 * exp(ctr_fac$lower.CL))
+  expect_equal(res_fac$ci_upper, 100 * exp(ctr_fac$upper.CL))
 })
 
 test_that("covariates with an intra-subject-contrast framework warn that they do not affect the ratio", {
