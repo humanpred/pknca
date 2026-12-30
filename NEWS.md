@@ -2168,9 +2168,7 @@ analysis that relied on the generated intervals:
   `pknca_error_be_bootstrap_too_few_replicates` below it (and
   `pknca_error_be_min_replicates_not_bootstrap` when it is given for data that
   are not a sparse bootstrap); the caption reports the surviving replicate
-  count out of `n_boot`.  `be_assess()` and `be_dataset()` are now S3 generics;
-  both abort with `pknca_error_unknown_argument` on unused `...` arguments
-  (named or unnamed), suggesting the closest argument name when one is close.
+  count out of `n_boot`.  `be_assess()` and `be_dataset()` are now S3 generics.
   It supports both a subject column in the formula and one supplied via
   `subject =` (requiring a non-analyte subject column, otherwise aborting with
   `pknca_error_sparse_bootstrap_subject`), and `PKNCAdata()` matches doses and
@@ -2470,6 +2468,12 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `be_assess()`, `be_dataset()`, and `PKNCAdata()` now abort with
+  `pknca_error_unknown_argument` on unused `...` arguments (named or unnamed),
+  suggesting the closest valid argument name when one is close (as do the
+  interval editing helpers).  `PKNCAdata()` notes that arguments other than
+  `data.conc` and `data.dose` must be named only when an argument is unnamed.
 
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
