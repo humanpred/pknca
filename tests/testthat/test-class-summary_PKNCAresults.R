@@ -382,11 +382,20 @@ test_that("summary pretty_name control", {
   mydata_orig <- PKNCAdata(myconc, mydose, units = d_units_orig,
                            intervals = PKNCA.options("single.dose.aucs"))
   myresult_units_orig <- pk.nca(mydata_orig)
+  mydata_std <- PKNCAdata(
+    myconc,
+    mydose,
+    units = d_units_std,
+    intervals = PKNCA.options("single.dose.aucs")
+  )
+  myresult_units_std <- pk.nca(mydata_std)
 
   s_plain <- summary(myresult)
   s_pretty <- summary(myresult, pretty_names = TRUE)
   s_plain_units <- summary(myresult_units_orig, pretty_names = FALSE)
   s_pretty_units <- summary(myresult_units_orig)
+  s_plain_std <- summary(myresult_units_std, pretty_names = FALSE)
+  s_pretty_std <- summary(myresult_units_std)
   expect_equal(
     names(s_plain),
     c("start", "end", "treatment", "N", "auclast", "cmax", "tmax", "half.life", "aucinf.obs")
@@ -412,6 +421,22 @@ test_that("summary pretty_name control", {
       "Cmax (ng/mL)", "Tmax (hr)", "Half-life (hr)", "AUCinf,obs (hr*ng/mL)"
     )
   )
+  expect_equal(
+    names(s_plain_std),
+    c(
+      "start", "end", "treatment", "N", "auclast (hr*ng/mL)", "cmax (mg/mL)",
+      "tmax (hr)", "half.life (hr)", "aucinf.obs (hr*ng/mL)"
+    )
+  )
+  expect_equal(
+    names(s_pretty_std),
+    c(
+      "Interval start", "Interval end", "treatment", "N", "AUClast (hr*ng/mL)",
+      "Cmax (mg/mL)", "Tmax (hr)", "Half-life (hr)", "AUCinf,obs (hr*ng/mL)"
+    )
+  )
+  expect_equal(s_plain_std[["cmax (mg/mL)"]], c(".", "9.70e-7 [4.29]"))
+  expect_equal(s_pretty_std[["Cmax (mg/mL)"]], c(".", "9.70e-7 [4.29]"))
   # Captions use the pretty_names, if requested
   expect_equal(
     attr(s_plain, "caption"),
@@ -429,6 +454,10 @@ test_that("summary pretty_name control", {
   expect_equal(
     names(s_pretty_units),
     names(summary(myresult_units_orig, pretty_names = TRUE))
+  )
+  expect_equal(
+    names(s_pretty_std),
+    names(summary(myresult_units_std, pretty_names = TRUE))
   )
 })
 

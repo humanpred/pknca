@@ -634,29 +634,28 @@ test_that("start_conc0 imputation works (fix #257)", {
   expect_false(is.na(df_myres$PPORRES[df_myres$PPTESTCD == "auclast"]))
 })
 
-test_that("PKNCA_impute_fun_list", {
-  # The lookup searches namespaces and the search path, not local frames, so
-  # place the non-function binding in .GlobalEnv where lookup reaches it.
-  nm <- "PKNCA_impute_method_character"
-  assign(nm, "A", envir = .GlobalEnv)
-  withr::defer(rm(list = nm, envir = .GlobalEnv))
-  expect_error(
-    PKNCA_impute_fun_list("character"),
-    class = "pknca_error_impute_funs_not_found",
-    regexp = "The following imputation functions were not found: PKNCA_impute_method_character"
-  )
-})
-
 test_that("PKNCA_impute_fun_list errors when imputation name resolves to a non-function", {
   # The lookup searches namespaces and the search path, not local frames, so
-  # the non-function object goes in .GlobalEnv where the lookup reaches it.
-  nm <- "PKNCA_impute_method_notafun_cov_test"
-  assign(nm, 42L, envir = .GlobalEnv)
-  on.exit(rm(list = nm, envir = .GlobalEnv), add = TRUE)
-  expect_error(
-    PKNCA_impute_fun_list("notafun_cov_test"),
-    regexp = "The following imputation functions were not found"
+  # place non-function bindings in .GlobalEnv where lookup reaches them.
+  bindings <- list(
+    character = "A",
+    notafun_cov_test = 42L
   )
+  full_names <- paste0("PKNCA_impute_method_", names(bindings))
+  withr::defer(
+    rm(list = intersect(full_names, ls(envir = .GlobalEnv)), envir = .GlobalEnv)
+  )
+  for (i in seq_along(bindings)) {
+    assign(full_names[i], bindings[[i]], envir = .GlobalEnv)
+    expect_error(
+      PKNCA_impute_fun_list(names(bindings)[i]),
+      class = "pknca_error_impute_funs_not_found",
+      regexp = paste0(
+        "The following imputation functions were not found: ",
+        full_names[i]
+      )
+    )
+  }
 })
 
 test_that("get_impute_method", {

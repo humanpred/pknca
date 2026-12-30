@@ -394,8 +394,6 @@ test_that("units work for calculations and summaries with one set of units acros
   d_dose <- generate.dose(d_conc)
   o_conc <- PKNCAconc(d_conc, formula=conc~time|treatment+ID/analyte)
   o_dose <- PKNCAdose(d_dose, formula=dose~time|treatment+ID)
-  o_data <- PKNCAdata(o_conc, o_dose)
-  o_result <- pk.nca(o_data)
 
   d_units_std1 <-
     pknca_units_table(

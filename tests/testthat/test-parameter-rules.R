@@ -116,7 +116,11 @@ test_that("every ratio is registered when PKNCA is loaded, after the parameters 
 
 test_that("no generated interval requests a ratio", {
   members <- c(paste0("ratio.", ratio_bases_expected), paste0("mr.", ratio_bases_expected))
-  for (dosing in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (dosing in dosing_patterns) {
     interval_table <- pknca_interval_table(start = 0, end = 24, dosing = dosing, route = "extravascular")
     expect_true(all(members %in% names(interval_table)), info = dosing)
     expect_false(any(unlist(interval_table[members])), info = dosing)
@@ -681,7 +685,17 @@ test_that("param_pattern selects what it selected before the new ratios were reg
   new_members <- names(PKNCA:::parameter_rule_members_new())
   expect_equal(length(new_members), 70)
   before <- setdiff(all_params, new_members)
-  for (base in strsplit(pknca_parameter_rules()$bases, split = ", ", fixed = TRUE)[[1]]) {
+  rules <- pknca_parameter_rules()
+  expect_registry_members(rules$prefix, required = c("ratio", "mr"))
+  ratio_bases <- expect_registry_members(
+    unlist(strsplit(
+      rules$bases[rules$prefix == "ratio"],
+      split = ", ",
+      fixed = TRUE
+    )),
+    required = c("auclast", "cmax")
+  )
+  for (base in ratio_bases) {
     for (pattern in c(base, paste0("^", gsub(".", "[.]", base, fixed = TRUE), "$"))) {
       expect_equal(
         PKNCA:::parameter_pattern_match(pattern, all_params),
@@ -704,7 +718,7 @@ test_that("param_pattern selects what it selected before the new ratios were reg
     full[[p]] <- TRUE
   }
   full <- check.interval.specification(full)
-  for (base in strsplit(pknca_parameter_rules()$bases, split = ", ", fixed = TRUE)[[1]]) {
+  for (base in ratio_bases) {
     removed <- suppressWarnings(interval_remove_param(full, param_pattern = base))
     now_false <- all_params[!vapply(all_params, function(p) isTRUE(removed[[p]]), TRUE)]
     expect_equal(sort(now_false), sort(grep(base, x = before, value = TRUE)), info = base)
