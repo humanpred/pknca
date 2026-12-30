@@ -403,6 +403,23 @@ print_pknca_head <- function(data, n, label, ...) {
   invisible(NULL)
 }
 
+#' Check whether an argument looks like an unrecognized column name
+#'
+#' Returns `TRUE` when `x` is a single non-`NA` character or factor string that
+#' is not present in `col_names`.
+#'
+#' @param x Candidate column name or literal value.
+#' @param col_names Character vector of column names in the input data.
+#' @returns Logical scalar.
+#' @keywords Internal
+#' @noRd
+is_missing_col_name <- function(x, col_names) {
+  (is.character(x) || is.factor(x)) &&
+    length(x) == 1L &&
+    !is.na(x) &&
+    !(as.character(x) %in% col_names)
+}
+
 #' Assert that `time.nominal` names a column in `data`
 #'
 #' @param time.nominal Candidate nominal time column name.

@@ -23,7 +23,8 @@ the dosing including dose amount and route.
   calculated an interval.  Custom `PKNCA_impute_method_*()` functions are still
   found in the global environment and attached packages as `pk.nca()` finds
   them, and must now be defined before calling `PKNCAdata()`,
-  `set_intervals()`, `assert_intervals()`, or `pknca_interval_table()`.
+  `set_intervals()`, `assert_intervals()`, or `pknca_interval_table()` (the
+  error message states this).
 
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of
@@ -2472,6 +2473,13 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `PKNCAdose()` and `setDuration()` with a misspelled or non-numeric `rate`
+  now stop with `pknca_error_dose_invalid_rate` (inheriting from
+  `pknca_error_dose_invalid_duration`) naming the missing column instead of
+  base R's `"non-numeric argument to binary operator"`.  `PKNCAdose()` errors
+  for missing columns in `formula`, `route`, `duration`, and `exclude` (via
+  `setExcludeColumn()`) also now name the missing column or invalid value.
 
 * `pk.calc.half.life()` (and `pk.nca()`) no longer emits per-candidate
   warnings for spans that are not chosen:  with `min.hl.points = 2`,

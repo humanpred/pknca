@@ -56,7 +56,10 @@ dose is assumed to be a bolus (\code{duration = 0}).  If \code{rate} is given, t
 the dose amount must be given (the left hand side of the \code{formula};
 \code{pknca_error_rate_without_dose} otherwise), and the duration of each dose
 is its amount divided by its rate.  A missing dose amount or rate, or a
-rate of zero, gives no valid duration (\code{pknca_error_dose_invalid_duration}).
+rate of zero, gives no valid duration
+(\code{pknca_error_dose_invalid_duration}); a non-numeric \code{rate} or unknown
+column name signals \code{pknca_error_dose_invalid_rate} (inheriting from
+\code{pknca_error_dose_invalid_duration}).
 A numeric duration is in the time unit of the analysis; a difftime
 duration is converted to that unit in \code{\link[=PKNCAdata]{PKNCAdata()}}.}
 

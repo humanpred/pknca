@@ -555,7 +555,9 @@ PKNCA_impute_fun_list <- function(x) {
       sprintf(
         paste0(
           "The following imputation functions were not found: %s.  ",
-          "The imputation setting must be an imputation method or a column of the intervals."
+          "The imputation setting must be an imputation method or a column ",
+          "of the intervals, and any custom imputation method must be ",
+          "defined before PKNCAdata() is called."
         ),
         paste(bad_fun, collapse = ", ")
       ),

@@ -2353,7 +2353,9 @@ test_that("PKNCAdata() validates imputation method names via assert_impute_metho
     paste0(
       "The following imputation functions were not found: ",
       "PKNCA_impute_method_start_cnoc0.  ",
-      "The imputation setting must be an imputation method or a column of the intervals."
+      "The imputation setting must be an imputation method or a column ",
+      "of the intervals, and any custom imputation method must be ",
+      "defined before PKNCAdata() is called."
     )
   )
 
@@ -2385,11 +2387,21 @@ test_that("PKNCAdata() finds user imputation methods in globalenv and attached p
     )
   )
 
-  # Undefined method is refused at PKNCAdata() even if defined later
-  expect_error(
+  # Undefined method is refused at PKNCAdata() even if defined later, and the
+  # error message says custom methods must be defined before PKNCAdata()
+  err_late <- expect_error(
     PKNCAdata(o_conc, o_dose, intervals = iv, impute = "user_not_yet_defined"),
-    regexp = "PKNCA_impute_method_user_not_yet_defined",
     class = "pknca_error_impute_funs_not_found"
+  )
+  expect_identical(
+    conditionMessage(err_late),
+    paste0(
+      "The following imputation functions were not found: ",
+      "PKNCA_impute_method_user_not_yet_defined.  ",
+      "The imputation setting must be an imputation method or a column ",
+      "of the intervals, and any custom imputation method must be ",
+      "defined before PKNCAdata() is called."
+    )
   )
 
   # Method in .GlobalEnv works in PKNCAdata() (argument and column) and pk.nca()
