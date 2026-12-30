@@ -371,7 +371,11 @@ test_that("set_intervals() completes the intervals as PKNCAdata() does, so pk.nc
 
   # A column named by the impute setting
   intervals_my_impute <- data.frame(start = 0.5, end = 8, auclast = TRUE, my_impute = "start_conc0")
-  o_data_my_impute <- PKNCAdata(o_conc, o_dose, intervals = intervals, impute = "my_impute")
+  o_data_my_impute <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = cbind(intervals, my_impute = NA_character_),
+    impute = "my_impute"
+  )
   o_data_my_impute_built <- PKNCAdata(o_conc, o_dose, intervals = intervals_my_impute, impute = "my_impute")
   o_data_my_impute <- set_intervals(o_data_my_impute, intervals_my_impute)
   expect_identical(o_data_my_impute$intervals, o_data_my_impute_built$intervals)

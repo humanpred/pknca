@@ -28,6 +28,14 @@ PKNCAresults <- function(result, data, exclude = NULL, user_options = NULL) {
   if (!is.null(secondary_links)) {
     attr(result, "secondary_links") <- NULL
   }
+  if (
+    is.data.frame(result) &&
+    nrow(result) == 0L &&
+    !("PPTESTCD" %in% names(result)) &&
+    inherits(data, "PKNCAdata")
+  ) {
+    result <- pk_nca_empty_result(data)
+  }
   # Add all the parts into the object
   ret <- list(result=result,
               data=data)
@@ -201,10 +209,14 @@ as.data.frame.PKNCAresults <- function(x, ..., out_format = c('long', 'wide', 'c
     # parameter, so keeping it would split its interval's row in two.
     ref_group_cols <- secondary_ref_group_col_names(ret)
     ret <-
-      ret[, setdiff(
-        names(ret),
-        c("PPSTRES", "PPSTRESU", "PPORRESU", "PPANMETH", ref_group_cols)
-      )]
+      ret[
+        ,
+        setdiff(
+          names(ret),
+          c("PPSTRES", "PPSTRESU", "PPORRESU", "PPANMETH", ref_group_cols)
+        ),
+        drop = FALSE
+      ]
     exclude_col <- x$columns$exclude
     if (
       !is.null(exclude_col) &&
@@ -347,11 +359,9 @@ pknca_cdisc_translate <- function(ret, x, grpid_cols = NULL, grpid_numeric = NUL
   # Unbound results are marked as a category (PPCAT); total results and output
   # without frac_unbound get no PPCAT column
   if ("frac_unbound" %in% names(ret)) {
-    ret$PPCAT <- ifelse(
-      ret$frac_unbound %in% "unbound concentration",
-      "UNBOUND CONCENTRATION",
-      "TOTAL CONCENTRATION"
-    )
+    ret$PPCAT <- c("TOTAL CONCENTRATION", "UNBOUND CONCENTRATION")[
+      1L + (ret$frac_unbound %in% "unbound concentration")
+    ]
   }
   ret
 }
@@ -495,7 +505,7 @@ pknca_cdisc_interval_reference <- function(ret, x) {
 # @noRd
 pknca_cdisc_get_timeu <- function(x) {
   timeu <- pknca_cdisc_get_timeu_orig(x)
-  timeu_pref <- pknca_results_conc(x)$units$timeu_pref
+  timeu_pref <- pknca_results_conc(x)$units[["timeu_pref"]]
   factor <-
     if (is.null(timeu_pref) || is.na(timeu_pref)) {
       NA_real_
@@ -534,12 +544,12 @@ pknca_cdisc_get_timeu_orig <- function(x) {
   if (is.null(conc)) {
     return(NA_character_)
   }
-  timeu <- conc$units$timeu
+  timeu <- conc$units[["timeu"]]
   if (!is.null(timeu) && !is.na(timeu)) {
     return(as.vector(timeu))
   }
   # Check if timeu is stored as a column attribute
-  timeu_col <- conc$columns$timeu
+  timeu_col <- conc$columns[["timeu"]]
   if (!is.null(timeu_col) && length(timeu_col) > 0) {
     # Column-based: take the first value
     vals <- unique(as.character(as.data.frame(conc)[[timeu_col]]))
