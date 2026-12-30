@@ -928,3 +928,68 @@ test_that("intervals_route_classes handles edge cases and expanded uniform POSIX
     "iv_bolus"
   )
 })
+
+test_that("intervals_route_classes matches integer and double subject IDs across tables", {
+  pairs <- list(
+    list(dose = c(100000L, 200000L), other = c(100000, 200000)),
+    list(dose = c(100000, 200000), other = c(100000L, 200000L))
+  )
+  for (pair in pairs) {
+    # IV bolus: dose vs intervals
+    o_dose_bolus <- PKNCAdose(
+      data.frame(
+        subject = pair$dose,
+        time = 0,
+        dose = 100,
+        route = "intravascular",
+        duration = 0
+      ),
+      dose ~ time | subject,
+      route = "route",
+      duration = "duration"
+    )
+    iv_bolus <- data.frame(
+      subject = pair$other,
+      start = 0,
+      end = 4,
+      aucivlast = TRUE,
+      mrt.iv.last = TRUE
+    )
+    expect_identical(
+      PKNCA:::intervals_route_classes(iv_bolus, o_dose_bolus),
+      c("iv_bolus", "iv_bolus")
+    )
+
+    # Continuous infusion: dose vs intervals and conc
+    o_dose_inf <- PKNCAdose(
+      data.frame(
+        subject = pair$dose,
+        time = 0,
+        dose = 100,
+        route = "intravascular",
+        duration = 4
+      ),
+      dose ~ time | subject,
+      route = "route",
+      duration = "duration"
+    )
+    o_conc_inf <- PKNCAconc(
+      data.frame(
+        subject = rep(pair$other, each = 3L),
+        time = rep(c(0, 2, 4), 2L),
+        conc = rep(c(0, 5, 10), 2L)
+      ),
+      conc ~ time | subject
+    )
+    iv_inf <- data.frame(
+      subject = pair$other,
+      start = 0,
+      end = 4,
+      auclast = TRUE
+    )
+    expect_identical(
+      PKNCA:::intervals_route_classes(iv_inf, o_dose_inf, o_conc = o_conc_inf),
+      c("iv_continuous_infusion", "iv_continuous_infusion")
+    )
+  }
+})
