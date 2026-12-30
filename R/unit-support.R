@@ -2071,10 +2071,14 @@ pknca_unit_reconcile_factor <- function(from, to) {
 #' (`PPORRESU`, `PPSTRESU`) and the converted results (`PPSTRES`) are replaced
 #' each time, so a conversion is always from the original results and a second
 #' conversion does not compound the first.  Normalized parameters added to a
-#' `PKNCAresults` object by [normalize()] or [normalize_by_col()] take their
-#' base parameter's units and conversion factor from `units` and divide each
-#' unit by their recorded normalization unit(s), unless `units` already
-#' provides a row for the normalized parameter name.
+#' `PKNCAresults` object by [normalize()] or [normalize_by_col()] take the
+#' units and conversion factor of the nearest parameter in the normalization
+#' chain that has a row in `units` (the normalized parameter itself if `units`
+#' provides a row for it), and divide each unit by the recorded normalization
+#' unit(s) of any remaining step(s).  A normalization table without a `unit`
+#' column gives no unit for the normalized parameter, so
+#' `pknca_unit_conversion()` stops with `pknca_error_units_partial_missing`
+#' unless missing units are allowed.
 #'
 #' @param object The results:  a `PKNCAresults` object or a data.frame with
 #'   `PPTESTCD` and `PPORRES` columns (and the grouping columns of the units
@@ -2156,7 +2160,7 @@ pknca_unit_conversion.data.frame <- function(
 }
 
 # Assign and convert units on a results data.frame, optionally deriving units
-# for normalized parameters from their root base parameter and recorded
+# for normalized parameters from the nearest ancestor in `units` and remaining
 # normalizer unit steps
 pknca_unit_conversion_df <- function(object,
                                      units,
@@ -2177,6 +2181,7 @@ pknca_unit_conversion_df <- function(object,
     derived_params <- character(0)
     norm_mask <- rep(FALSE, nrow(ret))
     orig_pptestcd <- NULL
+    norm_unit_steps <- normalization_units
     if (length(normalized_parameters) > 0L && nrow(ret) > 0L) {
       units_params <- if ("PPTESTCD" %in% names(units)) {
         unique(as.character(units$PPTESTCD))
@@ -2188,10 +2193,17 @@ pknca_unit_conversion_df <- function(object,
       norm_mask <- pptestcd_chr %in% derived_params
       if (any(norm_mask)) {
         orig_pptestcd <- ret$PPTESTCD
+        norm_plan <- resolve_normalization_unit_plan(
+          derived_params = derived_params,
+          normalized_parameters = normalized_parameters,
+          normalization_units = normalization_units,
+          units_params = units_params
+        )
         pptestcd_chr[norm_mask] <- unname(
-          normalized_parameters[pptestcd_chr[norm_mask]]
+          norm_plan$base[pptestcd_chr[norm_mask]]
         )
         ret$PPTESTCD <- pptestcd_chr
+        norm_unit_steps <- norm_plan$steps
       }
     }
     units <- pknca_units_table_join_pairs(units, ret)
@@ -2233,7 +2245,7 @@ pknca_unit_conversion_df <- function(object,
           derived_params,
           unique(as.character(orig_pptestcd[norm_mask]))
         ),
-        normalization_units = normalization_units
+        normalization_units = norm_unit_steps
       )
     }
     mask_missing_units <- is.na(ret$PPORRESU)

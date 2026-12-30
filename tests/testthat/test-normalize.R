@@ -1706,3 +1706,279 @@ test_that("pknca_unit_conversion handles chained, group-varying, ungrouped, filt
   expect_equal(na_wt$PPORRESU, c("(mg/L)/kg", "(mg/L)/g"))
   expect_equal(na_wt$PPSTRESU, c("(ng/mL)/kg", "(ng/mL)/g"))
 })
+
+test_that("pknca_unit_conversion follows the nearest ancestor in a normalization chain", {
+  d <- data.frame(
+    ID = c(1L, 1L),
+    time = c(0, 1),
+    conc = c(0, 10)
+  )
+  res <- pk.nca(PKNCAdata(
+    PKNCAconc(d, conc ~ time | ID, concu = "ng/mL"),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  ))
+  res_wt <- normalize(
+    res,
+    data.frame(ID = 1L, normalization = 2, unit = "kg"),
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  res_bsa <- normalize(
+    res_wt,
+    data.frame(ID = 1L, normalization = 5, unit = "m^2"),
+    parameters = "cmax.wt",
+    suffix = ".bsa"
+  )
+
+  # Middle row (cmax.wt) has its own preferred unit and conversion factor;
+  # cmax.wt.bsa follows cmax.wt rather than cmax
+  units_mid <- data.frame(
+    PPTESTCD = c("cmax", "cmax.wt"),
+    PPORRESU = c("ng/mL", "(ng/mL)/kg"),
+    PPSTRESU = c("ng/mL", "ug/mL/kg"),
+    conversion_factor = c(1, 0.001)
+  )
+  conv_mid <- pknca_unit_conversion(res_bsa, units = units_mid)
+  df_mid <- conv_mid$result
+  row_cmax <- df_mid[df_mid$PPTESTCD == "cmax", ]
+  row_wt <- df_mid[df_mid$PPTESTCD == "cmax.wt", ]
+  row_bsa <- df_mid[df_mid$PPTESTCD == "cmax.wt.bsa", ]
+  expect_equal(row_cmax$PPORRES, 10)
+  expect_equal(row_cmax$PPORRESU, "ng/mL")
+  expect_equal(row_cmax$PPSTRES, 10)
+  expect_equal(row_cmax$PPSTRESU, "ng/mL")
+  expect_equal(row_wt$PPORRES, 5)
+  expect_equal(row_wt$PPORRESU, "(ng/mL)/kg")
+  expect_equal(row_wt$PPSTRES, 0.005)
+  expect_equal(row_wt$PPSTRESU, "ug/mL/kg")
+  expect_equal(row_bsa$PPORRES, 1)
+  expect_equal(row_bsa$PPORRESU, "((ng/mL)/kg)/(m^2)")
+  expect_equal(row_bsa$PPSTRES, 0.001)
+  expect_equal(row_bsa$PPSTRESU, "(ug/mL/kg)/(m^2)")
+
+  # Plain units table without PPSTRESU or conversion_factor also follows middle
+  units_mid_plain <- data.frame(
+    PPTESTCD = c("cmax", "cmax.wt"),
+    PPORRESU = c("ng/mL", "ug/mL/kg")
+  )
+  conv_plain <- pknca_unit_conversion(res_bsa, units = units_mid_plain)
+  bsa_plain <- conv_plain$result[conv_plain$result$PPTESTCD == "cmax.wt.bsa", ]
+  expect_false("PPSTRES" %in% names(conv_plain$result))
+  expect_equal(bsa_plain$PPORRESU, "(ug/mL/kg)/(m^2)")
+
+  # Filtering out the middle parameter still uses its row in `units`
+  res_no_wt <- dplyr::filter(res_bsa, PPTESTCD != "cmax.wt")
+  conv_no_wt <- pknca_unit_conversion(res_no_wt, units = units_mid)
+  bsa_no_wt <- conv_no_wt$result[conv_no_wt$result$PPTESTCD == "cmax.wt.bsa", ]
+  expect_equal(bsa_no_wt$PPSTRES, 0.001)
+  expect_equal(bsa_no_wt$PPSTRESU, "(ug/mL/kg)/(m^2)")
+
+  # Middle row alone (without root in `units`) suffices when root is absent
+  res_only_bsa <- dplyr::filter(res_bsa, PPTESTCD == "cmax.wt.bsa")
+  conv_only_bsa <- pknca_unit_conversion(
+    res_only_bsa,
+    units = units_mid[units_mid$PPTESTCD == "cmax.wt", , drop = FALSE]
+  )
+  expect_equal(conv_only_bsa$result$PPSTRES, 0.001)
+  expect_equal(conv_only_bsa$result$PPSTRESU, "(ug/mL/kg)/(m^2)")
+
+  # Three-step chain picks the nearest ancestor with a row in `units`
+  res_age <- normalize(
+    res_bsa,
+    data.frame(ID = 1L, normalization = 2, unit = "yr"),
+    parameters = "cmax.wt.bsa",
+    suffix = ".age"
+  )
+  conv_age_mid <- pknca_unit_conversion(res_age, units = units_mid)
+  row_age_mid <- conv_age_mid$result[
+    conv_age_mid$result$PPTESTCD == "cmax.wt.bsa.age",
+  ]
+  expect_equal(row_age_mid$PPORRES, 0.5)
+  expect_equal(row_age_mid$PPORRESU, "(((ng/mL)/kg)/(m^2))/yr")
+  expect_equal(row_age_mid$PPSTRES, 0.0005)
+  expect_equal(row_age_mid$PPSTRESU, "((ug/mL/kg)/(m^2))/yr")
+
+  units_two_mids <- rbind(
+    units_mid,
+    data.frame(
+      PPTESTCD = "cmax.wt.bsa",
+      PPORRESU = "((ng/mL)/kg)/(m^2)",
+      PPSTRESU = "ug/(mL*kg*m^2)",
+      conversion_factor = 2
+    )
+  )
+  conv_age_near <- pknca_unit_conversion(res_age, units = units_two_mids)
+  row_age_near <- conv_age_near$result[
+    conv_age_near$result$PPTESTCD == "cmax.wt.bsa.age",
+  ]
+  expect_equal(row_age_near$PPSTRES, 1)
+  expect_equal(row_age_near$PPSTRESU, "(ug/(mL*kg*m^2))/yr")
+
+  # Group-varying middle row and group-varying downstream normalizer unit
+  d_grp <- data.frame(
+    ID = c(1L, 1L, 2L, 2L),
+    time = c(0, 1, 0, 1),
+    conc = c(0, 10, 0, 20)
+  )
+  res_grp <- pk.nca(PKNCAdata(
+    PKNCAconc(d_grp, conc ~ time | ID, concu = "ng/mL"),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  ))
+  res_grp_wt <- normalize(
+    res_grp,
+    data.frame(ID = 1:2, normalization = c(2, 4), unit = "kg"),
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  res_grp_bsa <- normalize(
+    res_grp_wt,
+    data.frame(ID = 1:2, normalization = c(5, 5), unit = c("m^2", "cm^2")),
+    parameters = "cmax.wt",
+    suffix = ".bsa"
+  )
+  units_grp <- data.frame(
+    ID = c(1L, 2L, 1L, 2L),
+    PPTESTCD = c("cmax", "cmax", "cmax.wt", "cmax.wt"),
+    PPORRESU = c("ng/mL", "ng/mL", "(ng/mL)/kg", "(ng/mL)/kg"),
+    PPSTRESU = c("ng/mL", "ng/mL", "ug/mL/kg", "mg/mL/kg"),
+    conversion_factor = c(1, 1, 0.001, 1e-6)
+  )
+  conv_grp <- pknca_unit_conversion(res_grp_bsa, units = units_grp)
+  grp_bsa <- conv_grp$result[conv_grp$result$PPTESTCD == "cmax.wt.bsa", ]
+  grp_bsa <- grp_bsa[order(grp_bsa$ID), ]
+  expect_equal(grp_bsa$PPORRES, c(1, 1))
+  expect_equal(grp_bsa$PPSTRES, c(0.001, 1e-6))
+  expect_equal(grp_bsa$PPSTRESU, c("(ug/mL/kg)/(m^2)", "(mg/mL/kg)/(cm^2)"))
+
+  # Unitless step 1 overridden by middle row, vs. unitless step 2 failing
+  res_nu <- pk.nca(PKNCAdata(
+    PKNCAconc(d, conc ~ time | ID),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  ))
+  res_nu_wt <- normalize(
+    res_nu,
+    data.frame(ID = 1L, normalization = 2),
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  res_nu_bsa <- normalize(
+    res_nu_wt,
+    data.frame(ID = 1L, normalization = 5, unit = "m^2"),
+    parameters = "cmax.wt",
+    suffix = ".bsa"
+  )
+  # Without cmax.wt row, missing step 1 unit flags both cmax.wt and cmax.wt.bsa
+  expect_error(
+    pknca_unit_conversion(
+      res_nu_bsa,
+      units = units_mid[units_mid$PPTESTCD == "cmax", , drop = FALSE]
+    ),
+    class = "pknca_error_units_partial_missing",
+    regexp = "missing for: cmax.wt, cmax.wt.bsa",
+    fixed = TRUE
+  )
+  # With cmax.wt row, cmax.wt.bsa follows cmax.wt and only applies step 2
+  conv_nu_mid <- pknca_unit_conversion(res_nu_bsa, units = units_mid)
+  nu_bsa_row <- conv_nu_mid$result[
+    conv_nu_mid$result$PPTESTCD == "cmax.wt.bsa",
+  ]
+  expect_equal(nu_bsa_row$PPSTRES, 0.001)
+  expect_equal(nu_bsa_row$PPSTRESU, "(ug/mL/kg)/(m^2)")
+
+  # Step 1 has a unit, step 2 has no unit: cmax.wt converts, cmax.wt.bsa errors
+  res_nu_wt2 <- normalize(
+    res_nu,
+    data.frame(ID = 1L, normalization = 2, unit = "kg"),
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  res_nu_bsa2 <- normalize(
+    res_nu_wt2,
+    data.frame(ID = 1L, normalization = 5),
+    parameters = "cmax.wt",
+    suffix = ".bsa"
+  )
+  expect_error(
+    pknca_unit_conversion(res_nu_bsa2, units = units_mid),
+    class = "pknca_error_units_partial_missing",
+    regexp = "missing for: cmax.wt.bsa",
+    fixed = TRUE
+  )
+  expect_warning(
+    conv_nu_warn <- pknca_unit_conversion(
+      res_nu_bsa2,
+      units = units_mid,
+      allow_partial_missing_units = TRUE
+    ),
+    class = "pknca_warning_units_partial_missing",
+    regexp = "missing for: cmax.wt.bsa",
+    fixed = TRUE
+  )
+  warn_wt <- conv_nu_warn$result[conv_nu_warn$result$PPTESTCD == "cmax.wt", ]
+  warn_bsa <- conv_nu_warn$result[
+    conv_nu_warn$result$PPTESTCD == "cmax.wt.bsa",
+  ]
+  expect_equal(warn_wt$PPSTRES, 0.005)
+  expect_equal(warn_wt$PPSTRESU, "ug/mL/kg")
+  expect_equal(warn_bsa$PPORRESU, NA_character_)
+  expect_equal(warn_bsa$PPSTRESU, NA_character_)
+  expect_equal(warn_bsa$PPSTRES, NA_real_)
+})
+
+test_that("resolve_normalization_unit_plan() and apply_normalization_units() handle degenerate inputs", {
+  # Empty derived_params
+  empty_plan <- PKNCA:::resolve_normalization_unit_plan(
+    derived_params = character(0),
+    normalized_parameters = c(cmax.wt = "cmax"),
+    normalization_units = NULL,
+    units_params = "cmax"
+  )
+  expect_equal(empty_plan$base, stats::setNames(character(0), character(0)))
+  expect_equal(empty_plan$steps, stats::setNames(list(), character(0)))
+
+  # NULL normalization_units falls back to root base and NULL steps
+  null_plan <- PKNCA:::resolve_normalization_unit_plan(
+    derived_params = "cmax.wt",
+    normalized_parameters = c(cmax.wt = "cmax"),
+    normalization_units = NULL,
+    units_params = "cmax"
+  )
+  expect_equal(null_plan$base, c(cmax.wt = "cmax"))
+  expect_equal(null_plan$steps, list(cmax.wt = NULL))
+
+  # apply_normalization_units() with empty step list or NULL clears units and cf
+  df_one <- data.frame(
+    PPTESTCD = "cmax.wt",
+    PPORRES = 5,
+    PPORRESU = "ng/mL",
+    PPSTRESU = "ug/mL",
+    conversion_factor = 0.001
+  )
+  res_empty_steps <- PKNCA:::apply_normalization_units(
+    result = df_one,
+    derived_params = "cmax.wt",
+    normalization_units = list(cmax.wt = list())
+  )
+  expect_equal(res_empty_steps$PPORRESU, NA_character_)
+  expect_equal(res_empty_steps$PPSTRESU, NA_character_)
+  expect_equal(res_empty_steps$conversion_factor, NA_real_)
+
+  res_null_units <- PKNCA:::apply_normalization_units(
+    result = df_one,
+    derived_params = "cmax.wt",
+    normalization_units = NULL
+  )
+  expect_equal(res_null_units$PPORRESU, NA_character_)
+  expect_equal(res_null_units$PPSTRESU, NA_character_)
+  expect_equal(res_null_units$conversion_factor, NA_real_)
+
+  # 0-row result and empty derived_params return input unchanged
+  expect_identical(
+    PKNCA:::apply_normalization_units(df_one[0, , drop = FALSE], "cmax.wt", NULL),
+    df_one[0, , drop = FALSE]
+  )
+  expect_identical(
+    PKNCA:::apply_normalization_units(df_one, character(0), NULL),
+    df_one
+  )
+})
