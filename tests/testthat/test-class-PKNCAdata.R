@@ -618,6 +618,58 @@ test_that("The legacy single-dose intervals warn for a time unit other than hour
   )
 })
 
+test_that("pknca_warn_single_dose_aucs_unit reads timeu column when timeu_pref is set", {
+  withr::local_options(warnPartialMatchDollar = TRUE)
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 30, 60, 120),
+    conc = c(0, 2, 1, 0.5),
+    timeu_min = "min",
+    timeu_hr = "hr",
+    timeu_na = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1L, time = 0, dose = 1),
+    dose ~ time | subject
+  )
+  legacy <- list(auto.interval.method = "legacy")
+
+  # Column in minutes with preferred hours still warns for minutes
+  o_conc_min <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "timeu_min",
+    timeu_pref = "hr"
+  )
+  expect_warning(
+    o_data_min <- PKNCAdata(o_conc_min, o_dose, options = legacy),
+    regexp = "the time unit is 'min', so they end at 24 min",
+    class = "pknca_warning_single_dose_aucs_unit"
+  )
+  expect_equal(o_data_min$intervals$end, c(24, Inf))
+
+  # Column in hours with preferred days does not warn spuriously
+  o_conc_hr <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "timeu_hr",
+    timeu_pref = "day"
+  )
+  expect_no_warning(PKNCAdata(o_conc_hr, o_dose, options = legacy))
+
+  # All-NA timeu column with preferred days does not warn spuriously
+  o_conc_na <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "timeu_na",
+    timeu_pref = "day"
+  )
+  expect_no_warning(
+    PKNCA:::pknca_warn_single_dose_aucs_unit(o_conc_na, options = legacy)
+  )
+})
+
 mock_pkncadata_no_units <- function(pkg) {
   !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
 }
@@ -1177,9 +1229,11 @@ test_that("PKNCAdata() automatic intervals match single-group runs across mixed 
 })
 
 test_that("PKNCAdata() reflects newly registered parameters and changed options across calls", {
-  local_interval_cols()
+  # Restore options directly and after local_interval_cols() runs, so
+  # single.dose.aucs does not pick up the temporary parameter on exit.
   saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  local_interval_cols()
 
   d_conc <- data.frame(
     subject = rep(1:2, each = 6L),
