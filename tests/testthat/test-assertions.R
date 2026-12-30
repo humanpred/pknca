@@ -746,35 +746,31 @@ test_dots_caller_helper <- function(regulator = "ABE", alpha = 0.10,
   list(regulator = regulator, alpha = alpha, dots = list(...))
 }
 
-test_that("osa_string_distance() handles degenerate and edit cases", {
-  expect_identical(osa_string_distance("", ""), 0L)
-  expect_identical(osa_string_distance("", "abc"), 3L)
-  expect_identical(osa_string_distance("abc", ""), 3L)
-  expect_identical(osa_string_distance("a", "a"), 0L)
-  expect_identical(osa_string_distance("a", "b"), 1L)
-  expect_identical(osa_string_distance("Regulator", "regulator"), 0L)
-  expect_identical(osa_string_distance("regulatr", "regulator"), 1L)
-  expect_identical(osa_string_distance("regulators", "regulator"), 1L)
-  expect_identical(osa_string_distance("alhpa", "alpha"), 1L)
-  expect_identical(osa_string_distance("ab", "ba"), 1L)
-})
-
 test_that("suggest_closest_arg() and format_unknown_arg() suggest close matches only", {
   choices <- c(
-    "regulator", "alpha", "widen_endpoints", "widen_default",
+    "regulator", "alpha", "period", "data", "widen_endpoints", "widen_default",
     "ref_a", "ref_b", "ref_c"
   )
 
-  # Degenerate inputs
+  # Degenerate inputs (empty, NULL, NA, single char, single choice)
   expect_identical(suggest_closest_arg("regulatr", character()), character())
+  expect_identical(suggest_closest_arg("regulatr", NULL), character())
+  expect_identical(suggest_closest_arg("regulatr", NA_character_), character())
   expect_identical(suggest_closest_arg("", choices), character())
+  expect_identical(suggest_closest_arg(character(), choices), character())
   expect_identical(suggest_closest_arg(NA_character_, choices), character())
   expect_identical(suggest_closest_arg("a", choices), character())
+  expect_identical(suggest_closest_arg("alhpa", "alpha"), "alpha")
+  expect_identical(
+    suggest_closest_arg("alhpa", c(NA_character_, "alpha")),
+    "alpha"
+  )
 
-  # Single, two-way, and three-way matches
+  # Single, transposed, two-way, and three-way matches
   expect_identical(suggest_closest_arg("regulatr", choices), "regulator")
   expect_identical(suggest_closest_arg("regulators", choices), "regulator")
   expect_identical(suggest_closest_arg("alhpa", choices), "alpha")
+  expect_identical(suggest_closest_arg("daat", choices), "data")
   expect_identical(suggest_closest_arg("ALPHA", choices), "alpha")
   expect_identical(
     suggest_closest_arg("widen", choices),
@@ -785,12 +781,14 @@ test_that("suggest_closest_arg() and format_unknown_arg() suggest close matches 
     c("ref_a", "ref_b", "ref_c")
   )
 
-  # Unrelated names get no suggestion
+  # Unrelated names get no suggestion (including "method" vs "period")
   expect_identical(suggest_closest_arg("foo", choices), character())
   expect_identical(suggest_closest_arg("method", choices), character())
+  expect_identical(suggest_closest_arg("aa", choices), character())
 
-  # Formatting
+  # Formatting (one suggestion list, one sprintf form)
   expect_identical(format_unknown_arg("", choices), "(unnamed)")
+  expect_identical(format_unknown_arg(character(), choices), "(unnamed)")
   expect_identical(format_unknown_arg(NA_character_, choices), "(unnamed)")
   expect_identical(format_unknown_arg("foo", choices), "`foo`")
   expect_identical(
@@ -803,7 +801,7 @@ test_that("suggest_closest_arg() and format_unknown_arg() suggest close matches 
   )
   expect_identical(
     format_unknown_arg("ref", choices),
-    "`ref` (did you mean one of `ref_a`, `ref_b`, `ref_c`?)"
+    "`ref` (did you mean `ref_a` or `ref_b` or `ref_c`?)"
   )
 })
 
@@ -841,6 +839,76 @@ test_that("assert_unknown_dots() accepts empty or allowed dots and aborts on unu
     paste0(
       "Unknown argument(s) to my_fun(): ",
       "`regulatr` (did you mean `regulator`?), `zzz`, (unnamed)."
+    )
+  )
+
+  err_hint <- expect_error(
+    assert_unknown_dots(
+      "my_fun",
+      start = 0,
+      valid_args = c("data", "target_groups"),
+      hint = "  Use `target_groups`."
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_hint),
+    "Unknown argument(s) to my_fun(): `start`.  Use `target_groups`."
+  )
+
+  # unnamed_hint applies only when at least one dot is unnamed
+  expect_null(
+    expect_invisible(
+      assert_unknown_dots(
+        "my_fun",
+        .internal = 1,
+        allowed = ".internal",
+        unnamed_hint = "  Name all arguments."
+      )
+    )
+  )
+  err_named_no_unnamed_hint <- expect_error(
+    assert_unknown_dots(
+      "my_fun",
+      start = 0,
+      valid_args = c("data", "target_groups"),
+      hint = "  Use `target_groups`.",
+      unnamed_hint = "  Name all arguments."
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_named_no_unnamed_hint),
+    "Unknown argument(s) to my_fun(): `start`.  Use `target_groups`."
+  )
+  err_unnamed_hint <- expect_error(
+    assert_unknown_dots(
+      "my_fun",
+      1,
+      unnamed_hint = "  Name all arguments."
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unnamed_hint),
+    "Unknown argument(s) to my_fun(): (unnamed).  Name all arguments."
+  )
+  err_mixed_hints <- expect_error(
+    assert_unknown_dots(
+      "my_fun",
+      start = 0,
+      1,
+      valid_args = c("data", "target_groups"),
+      hint = "  Use `target_groups`.",
+      unnamed_hint = "  Name all arguments."
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_mixed_hints),
+    paste0(
+      "Unknown argument(s) to my_fun(): `start`, (unnamed).",
+      "  Use `target_groups`.  Name all arguments."
     )
   )
 

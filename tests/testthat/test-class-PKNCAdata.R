@@ -415,8 +415,37 @@ test_that("Ensure that unexpected arguments to PKNCAdata give an error (related 
     PKNCAconc(tmp.conc, formula=conc~time|treatment+ID)
   obj.dose <-
     PKNCAdose(tmp.dose, formula=dose~time|treatment+ID)
-  expect_error(mydata <- PKNCAdata(obj.conc, obj.dose, 1),
-               regexp="Unknown argument")
+  err_unnamed <- expect_error(
+    PKNCAdata(obj.conc, obj.dose, 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unnamed),
+    paste(
+      "Unknown argument(s) to PKNCAdata(): (unnamed).",
+      " All arguments other than `data.conc` and `data.dose` must be named."
+    )
+  )
+  err_typo <- expect_error(
+    PKNCAdata(obj.conc, obj.dose, interval = data.frame(start = 0, end = 24)),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_typo),
+    "Unknown argument(s) to PKNCAdata(): `interval` (did you mean `intervals`?)."
+  )
+  err_mixed <- expect_error(
+    PKNCAdata(obj.conc, obj.dose, intervls = 1, 2),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_mixed),
+    paste(
+      "Unknown argument(s) to PKNCAdata():",
+      "`intervls` (did you mean `intervals`?), (unnamed).",
+      " All arguments other than `data.conc` and `data.dose` must be named."
+    )
+  )
 })
 
 test_that("intervals may be a tibble", {
