@@ -2513,14 +2513,12 @@ test_that("CDISC route and time-point reference match mixed integer and double s
       ),
       intervals = data.frame(start = 0, end = 4, cl.last = TRUE)
     )))
-    gov_ci <- PKNCA:::pknca_cdisc_governing_dose(
-      ret = as.data.frame(res_ci),
+    gov_ci <- PKNCA:::resolve_interval_governing_doses(
+      intervals = as.data.frame(res_ci),
       o_dose = as_PKNCAdose(res_ci),
+      o_conc = as_PKNCAconc(res_ci),
       groups = "subject",
-      has_dose_time = TRUE,
-      route_values = c("intravascular", "intravascular"),
-      duration_values = c(4, 4),
-      o_conc = as_PKNCAconc(res_ci)
+      has_dose_time = TRUE
     )
     expect_identical(
       gov_ci$route_class,
