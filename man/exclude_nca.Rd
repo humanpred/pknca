@@ -68,7 +68,7 @@ exclude_nca_tmax_coverage(
 
 \item{k_exclude}{The multiple of the interquartile range that sets the outer fences (at least k_warn); a subject with no sample within them is excluded}
 
-\item{range_tolerance}{The relative tolerance (at least 0 and less than 1, default 0.1) that widens each Tmax range by lowering its start by this fraction and raising its end by this fraction; when a range is 0 to 0 after an intravascular bolus, a positive value keeps a subject first sampled before the group's next sampling time after 0, and 0 switches both off}
+\item{range_tolerance}{The relative tolerance (at least 0 and less than 1, default 0.1) that widens each Tmax range by lowering its start by this fraction and raising its end by this fraction; when a range is 0 to 0 and a sample at the interval start counts (an intravascular bolus or no dosing data), a positive value keeps a subject first sampled before the group's next sampling time after 0, and 0 switches both off}
 }
 \value{
 A function to give to \code{\link[=exclude]{exclude()}} as \code{FUN}.  Its
@@ -165,11 +165,11 @@ group's next sampling time after \code{0} (the earliest post-start sample of
 the other subjects sampled at \code{0}, on the same time basis); a subject
 first sampled at or after that time is judged against \code{0} to \code{0}.
 The exclusion reasons, warnings, and messages show the widened range.  A
-sample at the interval start counts only when the subject's dose at or
-before the interval start is an intravascular bolus (route intravascular
-and no duration or a duration of zero in \code{\link[=PKNCAdose]{PKNCAdose()}}), so a predose
-sample does not count after an extravascular dose or when the results
-have no dose data.
+sample at the interval start counts when the results have no dosing data
+(or the subject has no dose at or before the interval start), or when that
+dose is an intravascular bolus (route intravascular and no duration or a
+duration of zero in \code{\link[=PKNCAdose]{PKNCAdose()}}); after an extravascular dose or an
+intravascular infusion, it is taken as predose and does not count.
 
 The samples are the concentration rows with an actual time within the
 interval (the rows that \code{\link[=pk.nca]{pk.nca()}} used) that have a concentration and
