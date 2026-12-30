@@ -8,26 +8,55 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `pk.calc.auc()`, `pk.calc.aumc()`, `pk.calc.auc.all()`, `pk.calc.aumc.all()`,
+  `pk.calc.auciv()`, `pk.calc.aumciv()`, and `pk.calc.aucabove()` with
+  `auc.type = "AUCall"` and a finite `interval` end past the last measured
+  sample no longer add a triangle to the interval end when the last measured
+  concentration is above the LOQ.  AUCall adds only the triangle from Clast to
+  the first BLQ measurement after it, so when the last measurement is above the
+  LOQ, AUCall equals AUClast (matching `interval = c(0, Inf)`,
+  `pk.calc.aucint.all()`, `pk.calc.aumcint.all()`, and `pk.nca()`).  For
+  concentrations `c(0, 2, 1)` at times `0:2` over `interval = c(0, 4)` with
+  `method = "linear"`, `pk.calc.auc.all()` now returns 2.5 (was 3.5),
+  `pk.calc.aumc.all()` returns 3 (was 5), and `pk.calc.aucabove()` with
+  `conc_above = 0.5` returns 1.5625 (was 1.8125).
+
+* `PKNCAconc(time.nominal = )` now stops with
+  `pknca_error_timenominal_not_in_data` naming the missing column when
+  `time.nominal` is not a column in `data` (matching `PKNCAdose()`, whose
+  message now also names the missing column).  Previously, `PKNCAconc()`
+  silently added an all-`NA` column of that name.
+
+* `PKNCAdata()`, `set_intervals()`, `assert_intervals()`, and
+  `pknca_interval_table()` now validate imputation method names via
+  `assert_impute_method()` and stop with `pknca_error_impute_funs_not_found`
+  when any method (from the `impute` argument, an intervals imputation column,
+  or a comma- or space-separated list) is not found.  Previously, misspelled
+  imputation method names passed `PKNCAdata()` and failed only when `pk.nca()`
+  calculated an interval.  Custom `PKNCA_impute_method_*()` functions are still
+  found in the global environment and attached packages as `pk.nca()` finds
+  them, and must now be defined before calling `PKNCAdata()`,
+  `set_intervals()`, `assert_intervals()`, or `pknca_interval_table()` (the
+  error message states this).
+
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of
   that subject's `time.dosing` when `subject.dosing` is given, or the earliest
   `time.dosing` otherwise), aligning subjects before pooling troughs.  Every
-  returned estimate, confidence interval, `"estimates"` attribute value
-  (including the last-trough comparison behind `"not_reached"`), warning, and
-  message is on that scale.  Stepwise-linear results therefore change when the
-  first dose is not at time 0 (for example, 132 becomes 108 when dosing starts
-  at 24 h), monoexponential estimates when dosing does not start at time 0 are
-  no longer biased by the clock-time offset, and staggered cohorts starting at
-  different clock times align to the same result as synchronized cohorts.  In
-  `pk.tss.stepwise.linear()`, when multiple subjects have slightly different
-  times since first dose, nearby dose times across subjects are grouped into
-  candidate start doses (separated by gaps exceeding half the typical dosing
-  interval, with at most one dose time per subject per group) so each step
-  drops an entire dose group rather than one subject's trough, `min.points`
-  counts groups, the regression still uses actual times since first dose, and
-  the estimate, verbose messages, and failed-fit messages report the group's
-  median time across subjects.  Results when every subject shares the same dose
-  times starting at time 0 (or without `subject`) are unchanged.
+  returned estimate, confidence interval, `"estimates"` attribute value,
+  warning, and message is on that scale, and subtracting the first dose aborts
+  with `pknca_error_tss_time_overflow` if the time span overflows to a
+  non-finite value.  Stepwise-linear results therefore change when the first
+  dose is not at time 0 (for example, 132 becomes 108 when dosing starts at
+  24 h), monoexponential estimates are no longer biased by a non-zero start
+  time, and staggered cohorts align to synchronized cohorts.  In
+  `pk.tss.stepwise.linear()`, when subjects' dose times differ slightly, doses
+  closer together than half the usual dosing interval are treated as the same
+  dose (never two from one subject): each step drops one such dose from all
+  subjects, `min.points` counts doses, the model uses actual times, and the
+  reported time is the median across subjects.  Results when every subject
+  shares the same dose times starting at time 0 (or without `subject`) are
+  unchanged.
 
 * `PKNCAconc()`, `PKNCAdose()`, and `parse_formula_to_cols()` now require
   formulas to match the supported structure (`dep ~ indep` or
@@ -43,17 +72,25 @@ the dosing including dose amount and route.
   silently ignoring transformations, dropping duplicates, or picking the wrong
   `subject`) now abort with `pknca_error_formula_structure`.
 
-* The six ratio parameters with CDISC controlled-terminology overrides
-  (`ratio.cmax`, `ratio.auclast`, `ratio.aucinf.obs`, `ratio.aucinf.pred`,
-  `ratio.aucint.last`, and `ratio.aucint.all`) now use published CDISC
-  `PKPARMCD` (`C85839`) and `PKPARM` (`C85493`) terms in `pknca_cdisc_codes()`
-  and `as.data.frame(<PKNCAresults>, out_format = "cdisc")`:  `RACMAX`
-  ("Ratio CMAX"), `RAAUCLST` ("Ratio AUC to Last Nonzero Conc"), `RAAUCIFO`
-  ("Ratio AUC Infinity Obs"), `RAAUCIFP` ("Ratio AUC Infinity Pred"), and
-  `RAAUCINT` ("Ratio AUC from T1 to T2", shared by `ratio.aucint.last` and
-  `ratio.aucint.all`), replacing the non-CT codes `RCMAX`, `RAUCLST`,
-  `RAUCIFO`, `RAUCIFP`, `RAUCINL`, and `RAUCINA` and their generic `PPTEST`
-  text.  Pretty names and descriptions are unchanged.
+* Ratio (`ratio.*`) and metabolite-to-parent ratio (`mr.*`) parameters whose
+  base has a matching CDISC controlled-terminology term now use published
+  CDISC `PKPARMCD` (`C85839`) and `PKPARM` (`C85493`) terms in
+  `pknca_cdisc_codes()` and
+  `as.data.frame(<PKNCAresults>, out_format = "cdisc")`:  `RACMAX` ("Ratio
+  CMAX") for `cmax`; `RACMIN` ("Ratio Min Conc") for `cmin`; `RACTRGH` ("Ratio
+  Conc Trough") for `ctrough`; `RACAVG` ("Ratio Average Concentration") for
+  every `cav.*` variant; `RARECINT` ("Ratio Amt Rec from T1 to T2") for `ae`;
+  `RAAUCLST` ("Ratio AUC to Last Nonzero Conc") for `auclast` and `aucivlast`;
+  `RAAUCALL` ("Ratio AUC All") for `aucall` and `aucivall`; `RAAUCIFO` ("Ratio
+  AUC Infinity Obs") for `aucinf.obs` and `aucivinf.obs`; `RAAUCIFP` ("Ratio
+  AUC Infinity Pred") for `aucinf.pred` and `aucivinf.pred`; and `RAAUCINT`
+  ("Ratio AUC from T1 to T2") for every `aucint.*` and `aucivint.*` variant
+  (32 bases, 64 parameters across `ratio.*` and `mr.*`), replacing the non-CT
+  codes `RCMAX`, `RAUCLST`, `RAUCIFO`, `RAUCIFP`, `RAUCINL`, and `RAUCINA`,
+  the unmapped parameter-name codes, and their generic `PPTEST` text.  The six
+  bases without a specific CDISC ratio term (`c0`, `clast.obs`, `cstart`,
+  `ceoi`, `aucabove.predose.all`, and `aucabove.trough.all`) keep their
+  parameter name as `PPTESTCD`.  Pretty names and descriptions are unchanged.
 
 * `as.data.frame(<PKNCAresults>, out_format = "wide")` now returns one row per
   group and interval even when some parameters are excluded (with
@@ -927,23 +964,27 @@ analysis that relied on the generated intervals:
   * Through `pk.tss()`, the `level` argument is now also the confidence
     level of the monoexponential intervals (see New features).
 
-* The BLQ rules (`conc.blq`) of time to steady state are applied to each
-  subject's troughs (in each treatment) on their own, so which troughs are
-  fitted can change (@billdenney).  Before, they were applied to all
-  subjects' troughs pooled:  a subject's zero trough between the first and
-  last positive troughs of any subject was "middle" and, with the default
-  rules, dropped, even when it was before the subject's own first positive
-  trough (or after its last), where it is "first" (or "last") and kept.
-  With the rules by Tmax, the pooled Tmax was the first maximum in row
-  order, so the order of the rows changed which troughs were kept.  In
-  PKNCA's test data, with one subject's troughs at 1 to 3 hours below the
-  limit of quantification, that subject's zeros at 2 and 3 hours were
-  dropped and are now kept:  its individual Tss changes from 8.20 to 15.04
-  hours and the population Tss from 4.68 to 4.70.  Data whose only zero
-  troughs are at the first dose of every subject do not change.  A subject
-  whose troughs are all zero keeps them all with the default rules, as
-  `clean.conc.blq()` does for one profile.  Without `subject`, each
-  treatment's troughs are a profile, and without either, all the troughs.
+* The BLQ rules (`conc.blq`) of time to steady state are applied to each dose
+  profile within each subject (and treatment) on its own, with each predose
+  sample ending the profile of the dose before it, so which troughs are fitted
+  can change (@billdenney).  Before, they were applied across all subjects and
+  all doses pooled:  a zero trough between two doses (for example, a 24 h zero
+  trough after a positive 2 h post-dose peak in a full profile, or a subject's
+  zero trough between positive troughs of other subjects or doses) was treated
+  as a "middle" BLQ and dropped under the default rules, although it ends the
+  preceding dose's profile ("last" when post-dose concentrations are positive,
+  or "first" when the dose profile is all BLQ) and is kept.  With trough-only
+  data, each zero trough is a profile of its own and so follows the "first"
+  rule.  With the rules by Tmax, each dose profile uses its own Tmax rather
+  than the pooled Tmax in row order.  In PKNCA's test data, with one
+  subject's troughs at 1 to 3 hours below the limit of quantification, that
+  subject's zeros at 2 and 3 hours were dropped and are now kept:  its
+  individual Tss changes from 8.20 to 15.04 hours and the population Tss from
+  4.68 to 4.70.  Data whose only zero troughs are at the first dose of every
+  subject do not change.  A subject whose troughs are all zero keeps them all
+  with the default rules, as `clean.conc.blq()` does for one profile.  Without
+  `subject`, each treatment's dose profiles are cleaned on their own, and
+  without either, all concentrations are split by dose time.
 
 ### New features
 
@@ -1227,8 +1268,11 @@ analysis that relied on the generated intervals:
     (`f.*`), or renal clearance (`clr.*`) linked between groups whose
     conversions differ is standardized with each side's conversion:  in the
     example above, `ratio.cmax` is the ratio of the molar concentrations, still
-    in `"unitless"`.  A conversion on the parameter's own row of such a table
-    (a renal clearance to "L/hr") is applied to the composed units.  Group
+    in `"unitless"`.  A conversion on the parameter's own row (such as a renal
+    clearance to `"L/hr"` or `"mL/hr"`, `"unitless"` to a custom unit via
+    `conversions`, or hand-edited `PPSTRESU` and `conversion_factor` values)
+    is applied to the composed units in both `PKNCAdata()`-built and
+    user-supplied tables, including with `auto_convert = FALSE`.  Group
     columns of any type (integer, double, factor, or character) are matched.
     Before, such a result took the units row of its own group alone, so two
     groups in different units gave a value in the wrong units.  Against the
@@ -1277,8 +1321,17 @@ analysis that relied on the generated intervals:
     AUC) gives a molar `mr.cmax` and a mass `mr.auclast`:  each metabolite
     ratio is in the units the table gives its parameter.
   - A metabolite ratio between a mass and an amount of substance stops with
-    `pknca_error_mr_units_mixed`, naming both analytes and their units, and one
-    whose two analytes a given table does not both describe stops with
+    `pknca_error_mr_units_mixed`, naming both analytes and their units, judged
+    on the standardized units when any conversions are present (treating rows
+    left unconverted when tables with and without conversions are bound
+    together as keeping their original units with a factor of 1) and on the
+    original units otherwise.  An analyte measured in mass units and converted
+    to molar units therefore pairs with an analyte measured in molar units
+    (`PPORRESU` is the composite quotient of the original units, `PPSTRESU` is
+    `"mol/mol"`, and `PPSTRES` is scaled by the conversion factor), whereas
+    converting only one of two mass-measured analytes stops with
+    `pknca_error_mr_units_mixed`.  A metabolite ratio whose two analytes a
+    given table does not both describe stops with
     `pknca_error_units_secondary_missing`, which is also a
     `pknca_error_units_partial_missing`, the error any other result without
     units gives; with `PKNCA.options(allow_partial_missing_units = TRUE)` its
@@ -1468,16 +1521,22 @@ analysis that relied on the generated intervals:
     Tmax values, each range `[a, b]` (inner and outer, after limiting at the
     interval start) is widened by `range_tolerance` (default `0.1`, 10%) to
     `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, so small sampling
-    deviations are kept for a shared Tmax after the interval start (a range
-    whose lower end is `0` keeps `0`, and a shared Tmax at the interval start
-    has the range `0` to `0`, which no tolerance widens; `range_tolerance = 0`
-    applies no widening).  A subject with no sample within the outer fences
+    deviations are kept for a shared Tmax after the interval start.  When a
+    range is `0` to `0` (after an intravascular bolus or without dosing data)
+    and `range_tolerance > 0`, a subject whose first sample comes before the
+    group's next sampling time after `0` (from the other subjects sampled at
+    `0`, on the rule's time basis) is also kept, while one first sampled at or
+    after that time is judged against `0` to `0`; `range_tolerance = 0`
+    switches both off.  A subject with no sample within the outer fences
     (`k_exclude = 3` interquartile ranges) has every result of its interval
     excluded; one with no sample within the inner fences (`k_warn = 1.5`)
     gets the classed `pknca_warning_tmax_coverage_outlier` warning; and one
     missing some of the group's nominal times within the inner fences gets the
-    classed `pknca_message_tmax_coverage_partial` message.  A predose sample
-    counts only after an intravascular bolus.  Groups with fewer than
+    classed `pknca_message_tmax_coverage_partial` message.  A sample at the
+    interval start counts after an intravascular bolus or when there are no
+    dosing data, and is taken as predose after an extravascular dose or an
+    intravascular infusion (noted in the reason for a `0` to `0` range).
+    Groups with fewer than
     `min_subjects` (default 4) subjects, sparse data, and groups whose nominal
     times disagree with the interval (as when the nominal times restart at each
     dose) are not checked, with a classed message or warning.
@@ -1815,6 +1874,12 @@ analysis that relied on the generated intervals:
   gets back, and exclusions on the reference values carry through to the
   secondary result with a reason naming the reference parameter and interval,
   both during `pk.nca()` and when applied afterward with `exclude()` (#76).
+  An interval split across rows by imputation is treated as one logical
+  interval for a link:  own-side inputs, result rows, and propagated
+  exclusions stay on the requesting row's kept interval columns, and
+  reference source parameters resolve to the single split row that requests
+  them (while genuinely ambiguous references still stop with
+  `pknca_error_secondary_ambiguous_reference`).
   `update()` recalculates all groups when the intervals request a secondary
   parameter, since a change to either group changes it (@billdenney, #808).
 
@@ -1824,7 +1889,11 @@ analysis that relied on the generated intervals:
   parent analyte for a metabolite ratio), it requests the parameter, gives the
   reference interval an `interval_id`, points the calculating intervals at it,
   and creates the reference interval when the specification does not have one
-  yet (#76).
+  yet (#76).  On intervals split across rows by imputation (such as IV bolus
+  tables from `pknca_interval_table()`), it requests the secondary parameter
+  and any added source parameter on one row per logical interval, preferring
+  the row that already calculates its inputs or whose imputation does not
+  exclude them.
 
 * When `interval_add_secondary()` on a `PKNCAdata` object creates a spot-sample
   reference for an excretion analysis (renal clearance), the created interval
@@ -1839,10 +1908,14 @@ analysis that relied on the generated intervals:
   calculation.  The derived interval is used for the calculation only and does
   not appear in `PKNCAresults$data$intervals`, and each linkage is reported with
   a `pknca_message_secondary_ref_created` message and named in `PPANMETH`.  When
-  no single reference can be derived, the affected results are `NA` with the
-  reason in the `exclude` column and one
-  `pknca_warning_secondary_auto_reference` warning per parameter, rather than
-  stopping the analysis (#76).
+  no single reference can be derived, or an automatically linked reference value
+  is missing, the affected results are `NA` with the reason in the `exclude`
+  column and one `pknca_warning_secondary_auto_reference` warning per parameter,
+  rather than stopping the analysis; explicit `<parameter>_ref` links are
+  tracked per interval row and still stop with
+  `pknca_error_secondary_ref_value_missing` when a reference value is missing,
+  even when an automatic link for the same parameter points to the same
+  `interval_id` (#76).
 
 * `PKNCAdata()` gains `group_ref`, a data.frame of group values steering which
   profiles the derivation may use.  It narrows an otherwise ambiguous choice
@@ -1894,18 +1967,22 @@ analysis that relied on the generated intervals:
 * The units of a secondary parameter are composed from the units of the values
   it was actually calculated from.  A renal clearance dividing a urine amount in
   `mg` by a plasma AUC in `hr*ng/mL` is reported in `mg/(hr*ng/mL)`, not in the
-  urine group's own `mg/(hr*mg/L)`.  The composition happens in the units table,
-  which gains `<group column>_ref` columns and one row per pair of groups, and
-  results gain the same columns naming the group each secondary value took its
-  reference from.  No value is ever converted or made `NA` for unit reasons:
-  where the two sides of a quotient are convertible (a `ratio.*` of two analytes
-  reported in `ng/mL` and `mg/L`) the raw quotient is standardized to a
-  `PPSTRESU` of `"unitless"` (or `"fraction"` for bioavailability `f.*`) through
-  `PPSTRES`, and where they are not (a
-  bioavailability between an `mg` dose and a `mg/kg` dose) the composite units
-  stand and say so.  A per-group analysis with such a quotient therefore gains
-  `PPSTRES` and `PPSTRESU` result columns, which equal `PPORRES` and `PPORRESU`
-  for every other parameter (#76).
+  urine group's own `mg/(hr*mg/L)`.  `pknca_units_table()` on a `PKNCAdata`
+  object keeps one row per group stratum and parameter (without
+  `<group column>_ref` columns, matching the layout of a per-group table given
+  to `PKNCAdata()`), and `pk.nca()` and `pknca_unit_conversion()` compose the
+  secondary parameter units on demand for the linked group pairs present in the
+  results; results gain `<group column>_ref` columns naming the group each
+  secondary value took its reference from, and a hand-supplied units table that
+  already provides `<group column>_ref` columns is joined as given.  No value is
+  ever converted or made `NA` for unit reasons:  where the two sides of a
+  quotient are convertible (a `ratio.*` of two analytes reported in `ng/mL` and
+  `mg/L`) the raw quotient is standardized to a `PPSTRESU` of `"unitless"` (or
+  `"fraction"` for bioavailability `f.*`) through `PPSTRES`, and where they are
+  not (a bioavailability between an `mg` dose and a `mg/kg` dose) the composite
+  units stand and say so.  A per-group analysis with such a quotient therefore
+  gains `PPSTRES` and `PPSTRESU` result columns, which equal `PPORRES` and
+  `PPORRESU` for every other parameter (#76).
 
 * `add.interval.col()` gains a `secondary` element in `selection`, marking a
   parameter that needs inputs from more than one profile.  Bioavailability
@@ -2244,7 +2321,17 @@ analysis that relied on the generated intervals:
 
 * New excretion rate parameters: `ermax` (maximum excretion rate), `ertmax`
   (collection midpoint of the maximum excretion rate), and `ertlst`
-  ("Midpoint of Interval of Last Nonzero ER") (#433).
+  ("Midpoint of Interval of Last Nonzero ER") (#433).  When no collection has a
+  usable excretion rate (empty data, missing or zero volumes, or missing or
+  zero collection durations), `ermax`, `ertmax`, `ertlst`, and `erlst` return
+  `NA` with the cause in the `"exclude"` attribute.  For zero collections,
+  `ermax`, `ertmax`, `ertlst`, `erlst`, and `pk.calc.ae()` report
+  `"All concentrations and volumes are missing"` instead of repeating three
+  missing-data reasons (`"All concentrations and volumes are missing; All
+  concentrations are missing; All volumes are missing"`).  For all-BLQ urine
+  with usable collections, `ertmax` and `ertlst` return `NA` with
+  `"No concentration is above zero"` (matching `tmax` and `tlast` in plasma),
+  while `ermax` and `erlst` return `0` (matching `cmax` and `clast.obs`).
 
 * Two excretion parameters were added:  `erint`, the excretion rate over the
   interval (the amount recovered divided by the interval duration), and
@@ -2387,17 +2474,32 @@ analysis that relied on the generated intervals:
   grouping column, sparse PK results, and concentration datasets with groups
   that have no interval rows.
   Normalized parameters added to a `PKNCAresults` object are kept by
-  `as.data.frame(..., filter_requested = TRUE)` and summarized by `summary()`
-  using their base parameter's summary instructions.
+  `as.data.frame(..., filter_requested = TRUE)`, summarized by `summary()`
+  using their base parameter's summary instructions, and converted by
+  `pknca_unit_conversion()` using the units and conversion factor of the
+  nearest parameter in the normalization chain that has a row in the units
+  table, divided by the recorded normalization unit(s) of any remaining
+  step(s) (with no unit, and `pknca_error_units_partial_missing` unless
+  missing units are allowed, when a remaining step had no `unit` column).
 
 * `update()` on a `PKNCAresults` object recalculates the results with new
   concentration or dose data, running only the groups whose data changed, for
   applications that repeat an analysis with small changes such as excluding a
   point (#416, @billdenney).  It handles analyses without dosing data,
   ungrouped data, and group deletions (returning only the remaining groups, or
-  raising `pknca_error_no_results` when no groups with results remain).  It
-  drops the rows that `normalize()` added, with a warning, so normalize the
-  updated results again.
+  raising `pknca_error_no_results` when no groups with results remain).  Sparse
+  results (`PKNCAconc(..., sparse = TRUE)`) are always recalculated in full when
+  the concentration or dose data change (signaling
+  `pknca_warning_full_recalculation`), and return unchanged with
+  `pknca_message_no_changes` when the data do not change.  It drops the rows
+  that `normalize()` added, with a warning, so normalize the updated results
+  again.  Date-time times and intervals and `difftime` durations are converted
+  to numeric as in `pk.nca()` before comparing and stored in the converted
+  form, so unchanged date-time or `difftime` data return without recalculating
+  and single-group changes update only the affected groups.  Formulas are
+  compared by content rather than environment, so rebuilding unchanged or
+  edited data inside a function (such as a Shiny reactive) avoids unnecessary
+  full recalculation.
 
 * `filter()` on a `PKNCAresults` object whose expressions use only group columns
   (the columns after the `|` in the formula) is evaluated once on the results,
@@ -2453,6 +2555,106 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* Internal group keys (`pknca_grpid_key_text()`, `pknca_interval_group_key()`,
+  and `pknca_interval_window_key()`) now format whole double values within the
+  integer range through `as.integer()`, so a numeric group identifier such as
+  `100000` produces the same key whether stored as integer (`100000L`) or
+  double (`100000`, which `as.character()` formats as `"1e+05"`).  Cross-table
+  group matching with mixed integer and double subject or group IDs now agrees
+  for CDISC route and time-point reference lookup in
+  `as.data.frame(out_format = "cdisc")`, `exclude_nca_tmax_coverage()`,
+  route-aware interval consistency checking, secondary-parameter group-by-group
+  linking and exclusion propagation, and per-group secondary unit pairing.
+
+* When a units table with conversions and one without are bound together,
+  `pk.nca()` and `pknca_unit_conversion()` report `PPSTRES` and `PPSTRESU` in
+  their original units (conversion factor 1) for every parameter in the
+  unconverted rows (for example, `cmax` of 4 `"ng/mL"` gives `PPSTRES` 4 and
+  `PPSTRESU` `"ng/mL"`), where both columns were previously `NA`.
+
+* Analyses with units that produce no result rows (in `pk.nca()`, `update()`,
+  `get_halflife_points()`, `get_halflife_fit()`, or `PKNCAresults()`) no longer
+  stop with an internal `dplyr` join error (`Problem with PPTESTCD`) inside
+  `pknca_unit_conversion()`.  Zero-row `PKNCAresults` objects carry the
+  standard result columns (and unit columns when units are given), so
+  `pk.nca()` raises `pknca_error_no_results` after the same warnings with or
+  without units, `update()` and the half-life helpers work with units on
+  empty subsets, and `summary()` and `as.data.frame()` (`"long"`, `"wide"`,
+  and `"cdisc"`) return consistent zero-row tables.
+
+* `summary()` on `PKNCAresults` objects no longer stops with `factor level is
+  duplicated` when distinct groups paste to the same text (for example,
+  `study = "A"` with `arm = "B C"` and `study = "A B"` with `arm = "C"`, or
+  `NA` alongside `"NA"`), and dropping every group column (including `start`
+  and `end`) now returns one summary row instead of an error:  subject counts
+  (`N`) are aligned to the summary groups by joining on the group columns
+  directly, preserving row and column order for non-colliding groups.  Internal
+  group and window keys elsewhere in the package (including CDISC interval
+  numbering, secondary-parameter override and reference-tie matching, unit
+  reconciliation caching, and bioequivalence model caching) now escape
+  separator and missing-value markers (and bioequivalence replicate detection
+  checks `(subject, treatment)` pairs directly) so group values containing
+  spaces, `"\r"`, or control bytes cannot collide.
+
+* Reading `timeu` from a `PKNCAconc` object's `$units` list now uses exact
+  indexing (`[["timeu"]]`) instead of `$timeu`, which partially matched
+  `timeu_pref` whenever `timeu` was given as a column alongside `timeu_pref`.
+  CDISC interval durations (`PPSTINT`/`PPENINT` in
+  `as.data.frame(out_format = "cdisc")`, e.g., `"PT2H"` for 120 minutes with
+  `timeu_pref = "hr"` instead of `"PT120H"`), automatic dosing-interval
+  detection, the `pknca_warning_single_dose_aucs_unit` warning under
+  `auto.interval.method = "legacy"`, and `difftime` duration conversions now
+  use the column's original time unit instead of `timeu_pref`.
+
+* `interp.extrap.conc()` now forwards `options` and `conc.origin` to
+  `interpolate.conc()` (and `options` to `extrapolate.conc()`), and honors
+  `conc.origin` before the first measurement on all-zero profiles.  Previously,
+  `conc.origin` and per-call options such as `first.tmax` under `"lin-log"`
+  were dropped, affecting `interp.extrap.conc()`, `interp.extrap.conc.dose()`,
+  `pk.calc.auc()`, and `pk.calc.aucint()`.  `interp.extrap.conc()`,
+  `interpolate.conc()`, `extrapolate.conc()`, `interp.extrap.conc.dose()`, and
+  `pk.calc.auxcint()` also now reject unknown, unnamed, or duplicate arguments
+  in `...` with `pknca_error_unknown_argument` instead of silently ignoring
+  them, and validate `conc.origin` with `pknca_error_conc_origin_invalid`.
+
+* `superposition()` with `auc.type = "AUClast"` or `"AUCall"` no longer fits a
+  half-life or returns all `NA` when `lambda.z` is not estimable and
+  `tau * n.tau > tlast`, because neither extrapolation type uses `lambda.z`.
+  `auc.type = "AUCinf"` continues to warn and return `NA` when no half-life can
+  be estimated.
+
+* `PKNCAdose()` and `setDuration()` with a misspelled or non-numeric `rate`
+  now stop with `pknca_error_dose_invalid_rate` (inheriting from
+  `pknca_error_dose_invalid_duration`) naming the missing column instead of
+  base R's `"non-numeric argument to binary operator"`.  `PKNCAdose()` errors
+  for missing columns in `formula`, `route`, `duration`, and `exclude` (via
+  `setExcludeColumn()`) also now name the missing column or invalid value.
+
+* `pk.calc.half.life()` (and `pk.nca()`) no longer emits per-candidate
+  warnings for spans that are not chosen:  with `min.hl.points = 2`,
+  `pknca_warning_adjr2_2points` is no longer emitted during automatic
+  candidate fitting, so automatic selection gives no warning when three or
+  more points are chosen and only `pknca_warning_halflife_2points` when a
+  two-point fit with `lambda.z > 0` is chosen (two-point manual log-linear
+  fits still emit `pknca_warning_adjr2_2points` once, without
+  `pknca_warning_halflife_2points`); flat or tied-time candidate spans no
+  longer emit `"the standard deviation is zero"` (under
+  `hl_method = "log-linear"`) or `pknca_warning_tobit_no_variability` /
+  `pknca_warning_tobit_too_few_points` (under `hl_method = "tobit"`); and
+  non-converging Tobit candidate spans no longer emit
+  `pknca_warning_tobit_no_convergence` when another span is chosen (emitting
+  it only for a non-converging manual fit, or once when no span could be
+  chosen and at least one candidate failed to converge).  Direct calls to
+  `adj.r.squared()` are unchanged.
+
+* `pk.tss.stepwise.linear()` (and `pk.tss()` with `type = "stepwise.linear"`)
+  no longer fails with a contrasts error when treatment arms have unequal
+  lengths and late start times contain troughs from only one treatment:  it
+  now fits without the `treatment` term when one treatment remains (and drops
+  unused treatment factor levels when two or more remain).  When an estimate
+  comes from a start time at which only a subset of treatments remains,
+  `message` in `attr(result, "estimates")` names those treatment(s).
+
 * `be_assess()`, `be_dataset()`, and `PKNCAdata()` now abort with
   `pknca_error_unknown_argument` on unused `...` arguments (named or unnamed),
   suggesting the closest valid argument name when one is close (as do the
@@ -2464,9 +2666,9 @@ analysis that relied on the generated intervals:
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
   no finite end"` as its `"exclude"` attribute (for a single value).  A missing
   `auc` stays `NA` without warning.  In `pk.nca()`, the warning is given once
-  per run with the number of affected intervals, while `cav.last`, `cav.all`,
-  `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn` each report
-  `0` with that exclusion reason and `deg.fluc` reports `NA` with
+  per run (pointing to the `exclude` column of the results), while `cav.last`,
+  `cav.all`, `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn`
+  each report `0` with that exclusion reason and `deg.fluc` reports `NA` with
   `"The interval has no finite end; Cav is zero"`.
 
 * `getDepVar()`, `getIndepVar()`, and `print()` on `PKNCAconc` and
@@ -2523,15 +2725,16 @@ analysis that relied on the generated intervals:
 
 * `be_assess()`, `be_fit_models()`, `be_table()`, and `be_compare()` now
   signal a warning of class `pknca_warning_be_isc_period_unbalanced` (naming
-  the affected endpoint, comparison, and non-canceling periods) when the FDA
-  intra-subject contrast (ISC) estimate leaves non-zero net weight on any
-  period across the sequences entering the estimate -- for example in a
-  two-sequence `TRR`/`RTR` study or a `TRR`/`RTR`/`RRT` study where no `RRT`
-  subject has complete data -- while keeping the estimate unchanged.  The
-  warning is signaled once per endpoint and comparison wherever the ISC
-  estimate is reported or decides (`"RSABE"` and `"NTID"`), never for
-  decisions using a model with a period term (such as the unscaled `"ABE"`
-  fallback or `"HVNTID"`), and is collapsed across frameworks in
+  the affected endpoint, comparison, non-canceling periods, and whether the
+  ratio for `"RSABE"` or the scaled criterion for `"NTID"` may carry a period
+  effect) when the FDA intra-subject contrast (ISC) estimate leaves non-zero
+  net weight on any period across the sequences entering the estimate -- for
+  example in a two-sequence `TRR`/`RTR` study or a `TRR`/`RTR`/`RRT` study
+  where no `RRT` subject has complete data -- while keeping the estimate
+  unchanged.  The warning is signaled once per endpoint and comparison
+  wherever the ISC estimate is reported or decides (`"RSABE"` and `"NTID"`),
+  never for decisions using a model with a period term (such as the unscaled
+  `"ABE"` fallback or `"HVNTID"`), with identical warnings collapsed in
   `be_compare()`.
 
 * `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
@@ -3847,6 +4050,13 @@ analysis that relied on the generated intervals:
   the result is `NA`.
 
 ## Other changes
+
+* Automatic reference finding and cross-interval secondary-parameter lookups
+  in `pk.nca()` and `interval_add_secondary(reference = NULL)` are much faster
+  on multi-row interval tables and large numbers of groups (about 1-2 ms per
+  interval row at 25-400 rows, and about 0.2 s for 1,000 subjects in
+  secondary-parameter lookups), with identical links, results, reasons,
+  messages, and warnings.
 
 * The optional `units` package must now be version 1.1-0 or later.  When an
   older version of `units` is installed, PKNCA treats it as not installed so

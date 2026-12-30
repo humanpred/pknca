@@ -545,16 +545,19 @@ pknca_function_arguments <- function(fun) {
 PKNCA_impute_fun_list <- function(x) {
   ret <- impute_method_split(x)
   ret <- lapply(X = ret, FUN = PKNCA_impute_fun_list_paste)
-  # Confirm that the functions exist and are functions
-  # Sort will ensure that the results are not NA
-  all_funs <- sort(unlist(ret))
+  # Confirm that the functions exist and are functions.
+  # sort() drops NA values and unique() avoids redundant lookups and duplicate
+  # names in error messages.
+  all_funs <- sort(unique(unlist(ret)))
   bad_fun <- all_funs[!vapply(X = all_funs, FUN = PKNCA_impute_fun_exists, FUN.VALUE = TRUE)]
   if (length(bad_fun) > 0) {
     rlang::abort(
       sprintf(
         paste0(
           "The following imputation functions were not found: %s.  ",
-          "The imputation setting must be an imputation method or a column of the intervals."
+          "The imputation setting must be an imputation method or a column ",
+          "of the intervals, and any custom imputation method must be ",
+          "defined before PKNCAdata() is called."
         ),
         paste(bad_fun, collapse = ", ")
       ),
