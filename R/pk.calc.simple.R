@@ -814,8 +814,10 @@ register_simple_family("vss")
 #' @details `cav` is `auc / (end - start)`.  When the interval has infinite
 #'   duration (such as `end = Inf`) and `auc` is finite, `0` is returned with a
 #'   `pknca_warning_cav_infinite_interval` warning and, for a single value, the
-#'   `"exclude"` attribute `"The interval has no finite end"`.  A missing `auc`
-#'   stays `NA`.
+#'   `"exclude"` attribute `"The interval has no finite end"`.  When run through
+#'   [pk.nca()], that warning is emitted once per run with the count of affected
+#'   intervals while every affected row keeps the exclusion reason.  A missing
+#'   `auc` stays `NA`.
 #'
 #' @param auc The area under the curve during the interval
 #' @inheritParams assert_intervaltime_single

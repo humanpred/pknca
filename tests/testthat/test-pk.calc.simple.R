@@ -1029,6 +1029,14 @@ test_that("pk.calc.cav", {
     class = "pknca_warning_cav_infinite_interval"
   )
   expect_identical(v_vec_na, c(0, NA_real_))
+  # Direct calls warn every time
+  direct_warnings <- testthat::capture_warnings(
+    c(pk.calc.cav(10, 0, Inf), pk.calc.cav(20, 0, Inf))
+  )
+  expect_equal(
+    direct_warnings,
+    rep("The interval has no finite end; average concentration is 0", 2L)
+  )
   # Degenerate empty inputs
   expect_no_warning(v_empty <- pk.calc.cav(numeric(0), numeric(0), numeric(0)))
   expect_identical(v_empty, numeric(0))
