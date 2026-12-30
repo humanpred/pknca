@@ -84,8 +84,13 @@
 #'   as the calling function names it (such as `clast.obs`)
 #' @param fun_linear,fun_log,fun_inf Integration functions for linear,
 #'   logarithmic, and infinite extrapolation methods.
-#' @param ... Additional arguments passed to `pk.calc.auxc` and
-#'   `interp.extrap.conc`
+#' @param ... For `pk.calc.auxcint()`, only `conc.origin` (passed to
+#'   [interp.extrap.conc()] or [interp.extrap.conc.dose()]) is accepted; any
+#'   other argument (including unnamed or duplicate arguments) signals
+#'   `pknca_error_unknown_argument`.  For the other functions documented here,
+#'   arguments passed to `pk.calc.auxcint()` (including `conc.origin`); any
+#'   argument not accepted by `pk.calc.auxcint()` signals
+#'   `pknca_error_unknown_argument`.
 #'
 #' @return The AUXC for an interval of time as a number
 #'

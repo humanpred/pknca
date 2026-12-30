@@ -298,10 +298,14 @@ test_that("generate_missing_messages", {
 
 test_that("zero-length input gives NA rather than zero (issue 601)", {
   # pk.calc.ae() also attaches the reason for the exclusion
-  ae_empty <- pk.calc.ae(conc = numeric(0), volume = numeric(0))
-  expect_equal(as.numeric(ae_empty), NA_real_)
-  expect_match(attr(ae_empty, "exclude"), "missing")
-  expect_equal(as.numeric(pk.calc.ae(conc = NULL, volume = NULL)), NA_real_)
+  expect_equal(
+    pk.calc.ae(conc = numeric(0), volume = numeric(0)),
+    structure(NA_real_, exclude = "All concentrations and volumes are missing")
+  )
+  expect_equal(
+    pk.calc.ae(conc = NULL, volume = NULL),
+    structure(NA_real_, exclude = "All concentrations and volumes are missing")
+  )
   expect_equal(pk.calc.clr(ae = numeric(0), auc = 10), NA_real_)
   expect_equal(pk.calc.fe(ae = numeric(0), dose = 100), NA_real_)
   # Unchanged for real input

@@ -2260,8 +2260,12 @@ analysis that relied on the generated intervals:
   ("Midpoint of Interval of Last Nonzero ER") (#433).  When no collection has a
   usable excretion rate (empty data, missing or zero volumes, or missing or
   zero collection durations), `ermax`, `ertmax`, `ertlst`, and `erlst` return
-  `NA` with the cause in the `"exclude"` attribute.  For all-BLQ urine with
-  usable collections, `ertmax` and `ertlst` return `NA` with
+  `NA` with the cause in the `"exclude"` attribute.  For zero collections,
+  `ermax`, `ertmax`, `ertlst`, `erlst`, and `pk.calc.ae()` report
+  `"All concentrations and volumes are missing"` instead of repeating three
+  missing-data reasons (`"All concentrations and volumes are missing; All
+  concentrations are missing; All volumes are missing"`).  For all-BLQ urine
+  with usable collections, `ertmax` and `ertlst` return `NA` with
   `"No concentration is above zero"` (matching `tmax` and `tlast` in plasma),
   while `ermax` and `erlst` return `0` (matching `cmax` and `clast.obs`).
 
