@@ -1898,3 +1898,113 @@ test_that("units_as_numeric() converts to the reference's unit and refuses a mis
     fixed = TRUE
   )
 })
+
+test_that("pknca_units_table.PKNCAdata() drops subject columns for sparse and bootstrap PK", {
+  d_sparse <-
+    data.frame(
+      id = 1:6,
+      trt = rep("A", 6),
+      time = rep(c(0, 1, 2), each = 2),
+      conc = c(0, 0, 4, 6, 2, 3)
+    )
+  d_dose <- data.frame(id = 1:6, trt = rep("A", 6), dose = 100, time = 0)
+  d_int <- data.frame(start = 0, end = 2, auclast = TRUE, cl.last = TRUE)
+
+  # Sparse bootstrap with units and subject-grouped dose
+  o_conc <- PKNCAconc(d_sparse, conc ~ time | id, sparse = TRUE, concu = "ng/mL", timeu = "hr")
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, doseu = "mg")
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 2, seed = 1)
+  o_data_boot <- PKNCAdata(o_boot, o_dose, intervals = d_int)
+  expect_true(is.data.frame(o_data_boot$units))
+  expect_equal(
+    o_data_boot$units$PPORRESU[o_data_boot$units$PPTESTCD == "cl.last"],
+    "mg/(hr*ng/mL)"
+  )
+
+  # Non-bootstrap sparse with subject outside formula and subject-grouped dose
+  o_conc_out <-
+    PKNCAconc(
+      d_sparse, conc ~ time | trt,
+      subject = "id", sparse = TRUE, concu = "ng/mL", timeu = "hr"
+    )
+  o_dose_trt <- PKNCAdose(d_dose, dose ~ time | trt + id, doseu = "mg")
+  o_data_out <- PKNCAdata(o_conc_out, o_dose_trt, intervals = d_int)
+  expect_equal(
+    o_data_out$units$PPORRESU[o_data_out$units$PPTESTCD == "cl.last"],
+    "mg/(hr*ng/mL)"
+  )
+
+  # Conflicting doseu across subjects in the same sparse group still aborts
+  d_dose_bad <- d_dose
+  d_dose_bad$doseu <- c("mg", rep("ug", 5))
+  o_dose_bad <- PKNCAdose(d_dose_bad, dose ~ time | id, doseu = "doseu")
+  expect_error(
+    PKNCAdata(o_boot, o_dose_bad, intervals = d_int),
+    class = "pknca_error_units_nonuniform_groups"
+  )
+})
+
+test_that("pknca_units_table.PKNCAdata() requires uniform per-subject units for non-bootstrap sparse PK", {
+  d_sparse <-
+    data.frame(
+      id = 1:6,
+      time = rep(c(0, 1, 2), each = 2),
+      conc = c(0, 0, 4, 6, 2, 3)
+    )
+  d_dose <- data.frame(id = 1:6, dose = 100, time = 0)
+  d_int <- data.frame(start = 0, end = 2, auclast = TRUE, cl.last = TRUE)
+
+  # Mixed per-subject concu column aborts
+  d_conc_mixed <- d_sparse
+  d_conc_mixed$concu <- c("ng/mL", "ng/mL", "ug/L", "ug/L", "ng/mL", "ug/L")
+  o_conc_mixed <-
+    PKNCAconc(
+      d_conc_mixed, conc ~ time | id,
+      sparse = TRUE, concu = "concu", timeu = "hr"
+    )
+  o_dose_plain <- PKNCAdose(d_dose, dose ~ time | id, doseu = "mg")
+  expect_error(
+    PKNCAdata(o_conc_mixed, o_dose_plain, intervals = d_int),
+    class = "pknca_error_units_nonuniform_groups"
+  )
+
+  # Mixed per-subject doseu column aborts
+  o_conc_plain <-
+    PKNCAconc(
+      d_sparse, conc ~ time | id,
+      sparse = TRUE, concu = "ng/mL", timeu = "hr"
+    )
+  d_dose_mixed <- d_dose
+  d_dose_mixed$doseu <- c("mg", "mg", "ug", "ug", "mg", "ug")
+  o_dose_mixed <- PKNCAdose(d_dose_mixed, dose ~ time | id, doseu = "doseu")
+  expect_error(
+    PKNCAdata(o_conc_plain, o_dose_mixed, intervals = d_int),
+    class = "pknca_error_units_nonuniform_groups"
+  )
+
+  # Constant per-subject concu and doseu columns succeed with exact unit rows
+  d_conc_const <- d_sparse
+  d_conc_const$concu <- "ng/mL"
+  d_dose_const <- d_dose
+  d_dose_const$doseu <- "mg"
+  o_conc_const <-
+    PKNCAconc(
+      d_conc_const, conc ~ time | id,
+      sparse = TRUE, concu = "concu", timeu = "hr"
+    )
+  o_dose_const <- PKNCAdose(d_dose_const, dose ~ time | id, doseu = "doseu")
+  o_data_const <- PKNCAdata(o_conc_const, o_dose_const, intervals = d_int)
+  expected_units <-
+    pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr")
+  expect_equal(o_data_const$units, expected_units)
+  expect_equal(
+    o_data_const$units[
+      o_data_const$units$PPTESTCD %in% c("auclast", "cl.last"),
+      c("PPTESTCD", "PPORRESU")
+    ],
+    expected_units[
+      expected_units$PPTESTCD %in% c("auclast", "cl.last"),
+      c("PPTESTCD", "PPORRESU")
+    ]
+  )
+})

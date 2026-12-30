@@ -234,6 +234,7 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
   # checked only its own
   if (inherits(ret$dose, "PKNCAdose")) {
     assert_group_cols_not_ref(union(group_vars.PKNCAconc(ret$conc), group_vars.PKNCAdose(ret$dose)))
+    assert_dose_join_keys(o_conc = ret$conc, o_dose = ret$dose)
   }
   # Check the options
   checkmate::assert_list(

@@ -1879,7 +1879,17 @@ analysis that relied on the generated intervals:
   the caption), and `be_assess()` and `be_compare()` give the ratio of a test
   to a reference group with the percentile interval of the replicate ratios
   for bioequivalence (the `"ABE"` and `"descriptive"` frameworks).
-  `be_assess()` and `be_dataset()` are now S3 generics.  (#295)
+  `be_assess()` and `be_dataset()` are now S3 generics.  It supports both a
+  subject column in the formula and one supplied via `subject =` (requiring a
+  non-analyte subject column, otherwise aborting with
+  `pknca_error_sparse_bootstrap_subject`), and `PKNCAdata()` matches doses and
+  units on the original subject and group columns so each replicate inherits
+  its group's dosing and units without multiplying rows.  (#295)
+
+* With sparse PK, `PKNCAdata()` and `pknca_units_table()` ignore the subject
+  column when building the units table because samples are pooled across
+  subjects, so subjects in the same sparse group must share the same
+  concentration and dose units (`pknca_error_units_nonuniform_groups`).
 
 * With sparse PK, `aucall` and `aumcall` are now sparse estimators like
   `auclast` and `aumclast`, with standard errors and degrees of freedom in the
@@ -2162,6 +2172,15 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `PKNCAdata()` stops with `pknca_error_dose_unmatched_groups`, naming the
+  columns, when grouping columns of the doses that the concentrations lack
+  give one concentration group more than one dose group (for example a
+  crossover whose doses are grouped by period or formulation while the
+  concentrations are not, or doses grouped only by a treatment that the
+  concentrations lack).  Before, each concentration profile was joined to
+  every one of its dose groups, giving duplicated results, or the units table
+  stopped with a misleading non-uniform-units error.
 
 * With more than one dose in an interval, `c0` and the parameters calculated
   from it (such as `aucivlast`, `cl.iv.last` and `mrt.iv.all`) are `NA` with

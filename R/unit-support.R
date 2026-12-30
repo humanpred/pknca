@@ -347,11 +347,16 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
 
   # Extract relevant columns from o_conc
   group_conc_cols <- dplyr::group_vars(o_conc)
+  if (is_sparse_pk(o_conc)) {
+    # Sparse PK aggregates across subjects, so the subject column is not a
+    # grouping column of the results or units table.
+    group_conc_cols <- setdiff(group_conc_cols, o_conc$columns$subject)
+  }
   concu_col <- o_conc$columns$concu
   amountu_col <- o_conc$columns$amountu
   timeu_col <- o_conc$columns$timeu
 
-  d_concu <- o_conc$data %>%
+  d_concu <- as.data.frame(o_conc) %>%
     dplyr::select(dplyr::any_of(c(group_conc_cols, concu_col, amountu_col, timeu_col))) %>%
     unique()
 
@@ -359,8 +364,14 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
     # When a dose is present, join dose units with concentration unit columns
     o_dose <- ensure_column_unit_exists(o_dose, c("doseu"))
     group_dose_cols <- dplyr::group_vars(o_dose)
+    if (is_sparse_pk(o_conc)) {
+      group_dose_cols <- setdiff(
+        group_dose_cols,
+        conc_original_subject_col(o_conc)
+      )
+    }
     doseu_col <- o_dose$columns$doseu
-    d_doseu <- o_dose$data %>%
+    d_doseu <- as.data.frame(o_dose) %>%
       dplyr::select(dplyr::any_of(c(group_dose_cols, doseu_col))) %>%
       unique()
     join_cols <- intersect(names(d_concu), names(d_doseu))
@@ -1605,14 +1616,16 @@ units_text <- function(units) {
 #' 3. If not default values are provided, it assigns NA to the new column.
 #' @keywords Internal
 ensure_column_unit_exists <- function(pknca_obj, unit_name) {
+  dataname <- getDataName(pknca_obj)
   for (unit in unit_name) {
     if (is.null(pknca_obj$columns[[unit]])) {
-      unit_colname <- make.unique(c(names(pknca_obj$data), unit))[ncol(pknca_obj$data) + 1]
+      cur_names <- names(pknca_obj[[dataname]])
+      unit_colname <- make.unique(c(cur_names, unit))[length(cur_names) + 1L]
       pknca_obj$columns[[unit]] <- unit_colname
       if (!is.null(pknca_obj$units[[unit]])) {
-        pknca_obj$data[[unit_colname]] <- pknca_obj$units[[unit]]
+        pknca_obj[[dataname]][[unit_colname]] <- pknca_obj$units[[unit]]
       } else {
-        pknca_obj$data[[unit_colname]] <- NA_character_
+        pknca_obj[[dataname]][[unit_colname]] <- NA_character_
       }
     }
   }

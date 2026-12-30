@@ -303,3 +303,296 @@ test_that("be_assess() of a sparse bootstrap needs one level of the other groups
     class = "pknca_error_be_bootstrap_intervals"
   )
 })
+
+test_that("sparse_bootstrap() combines with PKNCAdose without multiplying rows", {
+  d_dose <- data.frame(animal = unique(d_boot_serial$animal), dose = 100, time = 0)
+  o_conc <- PKNCAconc(d_boot_serial, conc ~ time | animal, sparse = TRUE)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | animal, route = "intravascular")
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 3, seed = 1)
+  d_intervals <-
+    data.frame(start = 0, end = 24, auclast = TRUE, cmax = TRUE, cl.last = TRUE)
+
+  # Without units: builds and runs once per replicate (n_boot + 1 = 4)
+  o_data <- PKNCAdata(o_boot, o_dose, intervals = d_intervals)
+  expect_null(o_data$units)
+  o_nca <- suppressMessages(pk.nca(o_data))
+  df_nca <- as.data.frame(o_nca)
+  param_counts <- table(df_nca$PPTESTCD)
+  expect_equal(as.integer(param_counts), rep(4L, length(param_counts)))
+  expect_setequal(
+    names(param_counts),
+    c("auclast", "auclast_se", "auclast_df", "cmax", "cl.last")
+  )
+  # Mean profile is (0, 5, 8, 6, 3, 0.5) at times (0, 1, 2, 4, 8, 24):
+  # linear AUClast = 2.5 + 6.5 + 14 + 18 + 28 = 69, so CL = 100 / 69
+  orig <- df_nca[df_nca$bootstrap == "original", ]
+  expect_equal(orig$PPORRES[orig$PPTESTCD == "auclast"], 69, tolerance = 1e-12)
+  expect_equal(orig$PPORRES[orig$PPTESTCD == "cl.last"], 100 / 69, tolerance = 1e-12)
+  # Every bootstrap replicate receives dose = 100
+  boot_auclast <- df_nca$PPORRES[df_nca$PPTESTCD == "auclast" & df_nca$bootstrap != "original"]
+  boot_cl <- df_nca$PPORRES[df_nca$PPTESTCD == "cl.last" & df_nca$bootstrap != "original"]
+  expect_equal(boot_cl, 100 / boot_auclast, tolerance = 1e-12)
+
+  # With an explicit units table: same row counts and values
+  u <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "h")
+  o_data_u <- PKNCAdata(o_boot, o_dose, intervals = d_intervals, units = u)
+  df_u <- as.data.frame(suppressMessages(pk.nca(o_data_u)))
+  expect_equal(as.integer(table(df_u$PPTESTCD)), rep(4L, 5L))
+  expect_equal(
+    df_u$PPORRES[df_u$bootstrap == "original" & df_u$PPTESTCD == "cl.last"],
+    100 / 69,
+    tolerance = 1e-12
+  )
+
+  # With auto-generated intervals (intervals omitted): each replicate matches
+  # the non-bootstrap parameter set without 18x multiplication
+  o_data_auto <- PKNCAdata(o_boot, o_dose)
+  df_auto <- as.data.frame(suppressMessages(pk.nca(o_data_auto)))
+  df_auto_base <- as.data.frame(suppressMessages(pk.nca(PKNCAdata(o_conc, o_dose))))
+  expect_equal(nrow(df_auto), 4L * nrow(df_auto_base))
+  expect_equal(
+    as.integer(table(df_auto$bootstrap)),
+    rep(nrow(df_auto_base), 4L)
+  )
+  expect_equal(
+    as.integer(table(df_auto$PPTESTCD)["aucivlast"]),
+    4L
+  )
+})
+
+test_that("sparse_bootstrap() with PKNCAdose carries per-stratum doses, units, and exclusions", {
+  d_conc <-
+    rbind(
+      data.frame(d_boot_serial, trt = "low"),
+      data.frame(d_boot_serial, trt = "high")
+    )
+  d_conc$excl <- NA_character_
+  # Exclude one of the three time = 1 samples in the low arm (values 6, 4 remain, mean 5 -> unchanged;
+  # exclude the 6 so values 5, 4 remain, mean 4.5, shifting AUClast by -0.5)
+  d_conc$excl[d_conc$trt == "low" & d_conc$time == 1 & d_conc$conc == 6] <- "outlier"
+  d_dose <-
+    rbind(
+      data.frame(animal = unique(d_boot_serial$animal), trt = "low", dose = 100, time = 0, doseu = "mg"),
+      data.frame(animal = unique(d_boot_serial$animal), trt = "high", dose = 200, time = 0, doseu = "ug")
+    )
+  o_conc <-
+    PKNCAconc(
+      d_conc, conc ~ time | trt + animal,
+      exclude = "excl", sparse = TRUE, concu = "ng/mL", timeu = "h"
+    )
+  o_dose <-
+    PKNCAdose(
+      d_dose, dose ~ time | trt + animal,
+      route = "extravascular", doseu = "doseu"
+    )
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 3, seed = 2)
+  d_intervals <- data.frame(start = 0, end = 24, auclast = TRUE, cl.last = TRUE)
+  o_data <- PKNCAdata(o_boot, o_dose, intervals = d_intervals)
+  o_nca <- suppressMessages(pk.nca(o_data))
+  df_nca <- as.data.frame(o_nca)
+  # 2 strata x 4 replicates = 8 rows per parameter
+  expect_equal(as.integer(table(df_nca$PPTESTCD)), rep(8L, 4L))
+  # Original low arm: time = 1 mean is 4.5 instead of 5, reducing [0,2] AUC by 0.5 to 68.5
+  orig_low <- df_nca[df_nca$trt == "low" & df_nca$bootstrap == "original", ]
+  orig_high <- df_nca[df_nca$trt == "high" & df_nca$bootstrap == "original", ]
+  expect_equal(orig_low$PPORRES[orig_low$PPTESTCD == "auclast"], 68.5, tolerance = 1e-12)
+  expect_equal(orig_low$PPORRES[orig_low$PPTESTCD == "cl.last"], 100 / 68.5, tolerance = 1e-12)
+  expect_equal(orig_low$PPORRESU[orig_low$PPTESTCD == "cl.last"], "mg/(h*ng/mL)")
+  expect_equal(orig_high$PPORRES[orig_high$PPTESTCD == "auclast"], 69, tolerance = 1e-12)
+  expect_equal(orig_high$PPORRES[orig_high$PPTESTCD == "cl.last"], 200 / 69, tolerance = 1e-12)
+  expect_equal(orig_high$PPORRESU[orig_high$PPTESTCD == "cl.last"], "ug/(h*ng/mL)")
+})
+
+test_that("sparse_bootstrap() handles a subject column outside the formula and validates subject", {
+  # Grouped with subject outside the formula
+  o_conc <-
+    PKNCAconc(
+      d_boot_crossover, conc ~ time | treatment,
+      subject = "animal", sparse = TRUE, concu = "ng/mL", timeu = "h"
+    )
+  d_dose <-
+    rbind(
+      data.frame(animal = unique(d_boot_serial$animal), treatment = "R", dose = 100, time = 0),
+      data.frame(animal = unique(d_boot_serial$animal), treatment = "T", dose = 100, time = 0)
+    )
+  o_dose <-
+    PKNCAdose(
+      d_dose, dose ~ time | treatment + animal,
+      route = "extravascular", doseu = "mg"
+    )
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 5, seed = 4, paired = "treatment")
+  expect_equal(o_boot$columns$groups$group_vars, c("treatment", "bootstrap"))
+  expect_equal(o_boot$columns$subject, "bootstrap_subject")
+  expect_equal(o_boot$bootstrap$subject, "animal")
+  d_intervals <- data.frame(start = 0, end = 24, auclast = TRUE, cl.last = TRUE)
+  o_nca <- suppressMessages(pk.nca(PKNCAdata(o_boot, o_dose, intervals = d_intervals)))
+  df_nca <- as.data.frame(o_nca)
+  # 2 treatments x (5 + 1) replicates = 12 rows per parameter
+  expect_equal(as.integer(table(df_nca$PPTESTCD)), rep(12L, 4L))
+  expect_equal(
+    df_nca$PPORRES[df_nca$treatment == "R" & df_nca$bootstrap == "original" & df_nca$PPTESTCD == "cl.last"],
+    100 / 69,
+    tolerance = 1e-12
+  )
+  s <- summary(o_nca)
+  expect_equal(s$treatment, c("R", "T"))
+  expect_equal(s$N, c("18", "18"))
+  be_res <- be_assess(o_nca, reference_col = "treatment", reference_value = "R", endpoints = "auclast")
+  expect_equal(be_res$n, 18)
+  expect_equal(be_res$gmr_percent, 110, tolerance = 1e-12)
+
+  # Ungrouped with subject outside the formula
+  o_ungrp <- PKNCAconc(d_boot_serial, conc ~ time, subject = "animal", sparse = TRUE)
+  o_boot_ungrp <- sparse_bootstrap(o_ungrp, n_boot = 3, seed = 5)
+  expect_equal(o_boot_ungrp$columns$groups$group_vars, "bootstrap")
+  expect_equal(o_boot_ungrp$columns$subject, "bootstrap_subject")
+  o_dose_ungrp <-
+    PKNCAdose(
+      data.frame(animal = unique(d_boot_serial$animal), dose = 100, time = 0),
+      dose ~ time | animal
+    )
+  o_nca_ungrp <-
+    suppressMessages(pk.nca(PKNCAdata(o_boot_ungrp, o_dose_ungrp, intervals = d_intervals)))
+  expect_equal(as.integer(table(as.data.frame(o_nca_ungrp)$PPTESTCD)), rep(4L, 4L))
+  expect_equal(summary(o_nca_ungrp)$N, "18")
+
+  # Missing subject column aborts with a classed error
+  d_single <- data.frame(time = c(0, 1, 2), conc = c(0, 5, 2))
+  o_no_subj <- PKNCAconc(d_single, conc ~ time, sparse = TRUE)
+  expect_error(
+    sparse_bootstrap(o_no_subj, n_boot = 2, seed = 1),
+    class = "pknca_error_sparse_bootstrap_subject"
+  )
+
+  # Subject column in the analyte slot aborts with a classed error
+  d_ana <- data.frame(d_boot_serial, trt = "A")
+  o_ana_subj <- PKNCAconc(d_ana, conc ~ time | trt / animal, subject = "animal", sparse = TRUE)
+  expect_error(
+    sparse_bootstrap(o_ana_subj, n_boot = 2, seed = 1),
+    class = "pknca_error_sparse_bootstrap_subject"
+  )
+})
+
+test_that("sparse_bootstrap() applies per-stratum doses to every replicate", {
+  d_conc <-
+    rbind(
+      data.frame(d_boot_serial, trt = "low"),
+      data.frame(d_boot_serial, trt = "high")
+    )
+  d_dose <-
+    rbind(
+      data.frame(animal = unique(d_boot_serial$animal), trt = "low", dose = 100, time = 0),
+      data.frame(animal = unique(d_boot_serial$animal), trt = "high", dose = 300, time = 0)
+    )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | trt + animal, sparse = TRUE)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | trt + animal, route = "extravascular")
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 5, seed = 7)
+  d_int <- data.frame(start = 0, end = 24, auclast = TRUE, cl.last = TRUE)
+  df_nca <- as.data.frame(suppressMessages(pk.nca(PKNCAdata(o_boot, o_dose, intervals = d_int))))
+
+  replicates <- c("original", paste0("bootstrap", 1:5))
+  for (stratum in c("low", "high")) {
+    expected_dose <- if (stratum == "low") 100 else 300
+    sub_df <- df_nca[df_nca$trt == stratum, ]
+    auc_rows <- sub_df[sub_df$PPTESTCD == "auclast", ]
+    cl_rows <- sub_df[sub_df$PPTESTCD == "cl.last", ]
+    idx_auc <- match(replicates, auc_rows$bootstrap)
+    idx_cl <- match(replicates, cl_rows$bootstrap)
+    expect_false(anyNA(idx_auc))
+    expect_false(anyNA(idx_cl))
+    # Every row (original and every bootstrap replicate) uses its stratum dose
+    expect_equal(
+      cl_rows$PPORRES[idx_cl] * auc_rows$PPORRES[idx_auc],
+      rep(expected_dose, length(replicates)),
+      tolerance = 1e-12
+    )
+  }
+})
+
+test_that("PKNCAdata() and pk.nca() handle unmatched dose keys, excluded doses, and dose-only treatments for sparse bootstrap", {
+  d_sparse <-
+    data.frame(
+      id = 1:6,
+      time = rep(c(0, 1, 2), each = 2),
+      conc = c(0, 0, 4, 6, 2, 3)
+    )
+  o_conc <- PKNCAconc(d_sparse, conc ~ time | id, sparse = TRUE)
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 3, seed = 1)
+  d_int <- data.frame(start = 0, end = 2, auclast = TRUE, cl.last = TRUE)
+
+  # Unmatched dose key aborts in PKNCAdata() naming the unmatched key (both
+  # with manual intervals and with auto-generated intervals, with or without units)
+  o_dose_other <-
+    PKNCAdose(
+      data.frame(other_id = 1:6, dose = 100, time = 0),
+      dose ~ time | other_id
+    )
+  expect_error(
+    PKNCAdata(o_boot, o_dose_other, intervals = d_int),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "other_id"
+  )
+  expect_error(
+    PKNCAdata(o_boot, o_dose_other),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "other_id"
+  )
+  o_conc_u <-
+    PKNCAconc(d_sparse, conc ~ time | id, sparse = TRUE, concu = "ng/mL", timeu = "h")
+  o_boot_u <- sparse_bootstrap(o_conc_u, n_boot = 3, seed = 1)
+  o_dose_other_u <-
+    PKNCAdose(
+      data.frame(other_id = 1:6, dose = 100, time = 0),
+      dose ~ time | other_id,
+      doseu = "mg"
+    )
+  expect_error(
+    PKNCAdata(o_boot_u, o_dose_other_u, intervals = d_int),
+    class = "pknca_error_dose_unmatched_groups",
+    regexp = "other_id"
+  )
+
+  # All doses excluded: cl.last is NA with exact exclusion reason "Dose is missing"
+  d_dose_excl <- data.frame(id = 1:6, dose = 100, time = 0, excl = "dropped")
+  o_dose_excl <- PKNCAdose(d_dose_excl, dose ~ time | id, exclude = "excl")
+  o_data_excl <- PKNCAdata(o_boot, o_dose_excl, intervals = d_int)
+  df_excl <- as.data.frame(suppressMessages(pk.nca(o_data_excl)))
+  cl_excl <- df_excl[df_excl$PPTESTCD == "cl.last", ]
+  expect_equal(nrow(cl_excl), 4L)
+  expect_setequal(cl_excl$bootstrap, c("original", "bootstrap1", "bootstrap2", "bootstrap3"))
+  expect_equal(cl_excl$PPORRES, rep(NA_real_, 4L))
+  expect_equal(cl_excl$exclude, rep("Dose is missing", 4L))
+  auc_excl <- df_excl[df_excl$PPTESTCD == "auclast", ]
+  expect_equal(nrow(auc_excl), 4L)
+  expect_true(all(!is.na(auc_excl$PPORRES)))
+  expect_equal(auc_excl$exclude, rep(NA_character_, 4L))
+
+  # Dose for a treatment with no concentrations is dropped cleanly by the
+  # bootstrap left join without fabricating empty replicates
+  d_conc_trt <- data.frame(d_sparse, trt = "active")
+  d_dose_extra <-
+    rbind(
+      data.frame(id = 1:6, trt = "active", dose = 100, time = 0),
+      data.frame(id = 7:12, trt = "placebo", dose = 0, time = 0)
+    )
+  o_boot_trt <-
+    sparse_bootstrap(
+      PKNCAconc(d_conc_trt, conc ~ time | trt + id, sparse = TRUE),
+      n_boot = 2, seed = 1
+    )
+  o_dose_extra <- PKNCAdose(d_dose_extra, dose ~ time | trt + id)
+  o_data_extra <- PKNCAdata(o_boot_trt, o_dose_extra, intervals = d_int)
+  df_extra <- as.data.frame(suppressMessages(pk.nca(o_data_extra)))
+  expect_equal(unique(df_extra$trt), "active")
+  expect_setequal(df_extra$bootstrap, c("original", "bootstrap1", "bootstrap2"))
+  expect_equal(
+    df_extra$PPORRES[df_extra$bootstrap == "original" & df_extra$PPTESTCD == "auclast"],
+    6.25,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    df_extra$PPORRES[df_extra$bootstrap == "original" & df_extra$PPTESTCD == "cl.last"],
+    100 / 6.25,
+    tolerance = 1e-12
+  )
+})
