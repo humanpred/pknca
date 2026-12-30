@@ -2925,9 +2925,10 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finit
   skip_if_no_be_mixed()
 
   # Partial replicate with 0 fixed-effects residual df and mixed df = 1.000038
-  # (RRT + RT, 5 rows): ABE, HC (PE on cmax), and descriptive return CI with
-  # pknca_warning_be_no_within_df; EMA and GCC stop on within-subject variance
-  # (pknca_error_be_within_var_no_df) and FDA stops on ISC without warning.
+  # (RRT + RT, 5 rows): ABE and descriptive (and HC on cmin, which uses PE)
+  # return CI with pknca_warning_be_no_within_df; EMA, HC, and GCC on cmax
+  # stop on within-subject variance (pknca_error_be_within_var_no_df) and FDA
+  # stops on ISC without warning.
   set.seed(4L)
   d_rep0 <- data.frame(
     subject = c(1, 1, 1, 2, 2),
@@ -2938,7 +2939,7 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finit
     PPORRESU = "ng/mL",
     stringsAsFactors = FALSE
   )
-  for (rg in c("ABE", "HC", "descriptive")) {
+  for (rg in c("ABE", "descriptive")) {
     out_rg <- collect_be_warnings(
       suppressMessages(
         be_assess(d_rep0, "treatment", "R", "cmax", regulator = rg)
@@ -2967,7 +2968,23 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finit
       tolerance = 1e-3, label = rg
     )
   }
-  for (rg in c("EMA", "GCC")) {
+  d_rep0_cmin <- d_rep0
+  d_rep0_cmin$PPTESTCD <- "cmin"
+  out_hc_cmin <- collect_be_warnings(
+    suppressMessages(
+      be_assess(d_rep0_cmin, "treatment", "R", "cmin", regulator = "HC")
+    )
+  )
+  expect_identical(
+    sum(vapply(
+      out_hc_cmin$warnings, inherits, logical(1),
+      what = "pknca_warning_be_no_within_df"
+    )),
+    1L
+  )
+  expect_identical(out_hc_cmin$value$rule, "PE")
+  expect_true(out_hc_cmin$value$pass)
+  for (rg in c("EMA", "HC", "GCC")) {
     out_rg <- collect_be_warnings(
       expect_error(
         suppressMessages(
