@@ -4,7 +4,14 @@
 \alias{filter_interval}
 \title{Subset data to the rows used for calculations within an interval}
 \usage{
-filter_interval(data, start, end, include_na = FALSE, include_end = TRUE)
+filter_interval(
+  data,
+  start,
+  end,
+  include_na = FALSE,
+  include_end = TRUE,
+  by = NULL
+)
 }
 \arguments{
 \item{data}{A data.frame with a column named \code{time} (and, for duration data,
@@ -15,6 +22,9 @@ a column named \code{duration}, which is ignored during selection)}
 \item{include_na}{Should rows with an \code{NA} \code{time} be kept?}
 
 \item{include_end}{Should a row with \code{time == end} be kept?}
+
+\item{by}{Optional grouping vector (such as subject identifiers for sparse
+PK) passed to \code{snap_time()} so boundary snapping runs within each group}
 }
 \value{
 The rows of \code{data} selected for the interval

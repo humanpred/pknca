@@ -7292,6 +7292,49 @@ test_that("filter_hl_after_dose and filter_hl_candidates handle degenerate input
   expect_equal(res_blq_exact$lambda.z.time.first, 1e-9)
 })
 
+test_that("get_halflife_points snaps sparse replicates per subject at interval end and infusion end", {
+  d_sp_exact <- data.frame(
+    id = 1:15,
+    time = c(
+      rep(0.1, 3),
+      rep(0.1 + 0.2, 3),
+      rep(1, 3),
+      rep(2, 3),
+      rep(4, 3)
+    ),
+    conc = c(
+      1, 2, 3,
+      90, 100, 110,
+      54, 60, 66,
+      32, 36, 40,
+      11, 13, 15
+    )
+  )
+  d_sp_noisy <- d_sp_exact
+  d_sp_noisy$time[4:5] <- 0.3
+  d_sp_noisy$time[15] <- 4 + 1e-12
+  ds_sp <- data.frame(
+    id = 1:15, time = 0.1, dose = 100, duration = 0.2, route = "intravascular"
+  )
+  iv_sp <- data.frame(start = 0.1, end = 4, half.life = TRUE)
+  res_exact <- pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_exact, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_sp, dose ~ time | id, route = "route", duration = "duration"),
+    intervals = iv_sp,
+    options = list(progress = FALSE)
+  ))
+  res_noisy <- pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_noisy, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_sp, dose ~ time | id, route = "route", duration = "duration"),
+    intervals = iv_sp,
+    options = list(progress = FALSE)
+  ))
+  pts_exact <- get_halflife_points(res_exact)
+  pts_noisy <- get_halflife_points(res_noisy)
+  expect_identical(pts_noisy, pts_exact)
+  expect_identical(pts_noisy, c(rep(FALSE, 6), rep(TRUE, 9)))
+})
+
 test_that("pknca_warning_tobit_no_convergence fires only for chosen fit or once when no fit is chosen", {
   conc_tobit <- c(10, 8, 6.5, 5, 4, 3.3, 0)
   time_tobit <- 0:6

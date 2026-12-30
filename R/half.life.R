@@ -1873,6 +1873,31 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
   checkmate::assert_true(time_start < time_end)
   # Values for the current group outside of the interval time range are not
   # included in the current half-life calculations.
+  if (!is.null(conc_sparse) && nrow(conc_sparse) > 0L) {
+    dose_interval <-
+      if (is.data.frame(data_dose) && nrow(data_dose) > 0L) {
+        filter_interval(
+          data_dose,
+          start = time_start,
+          end = time_end,
+          include_na = TRUE,
+          include_end = FALSE
+        )
+      } else {
+        NULL
+      }
+    snapped_sparse <-
+      snap_sparse_interval_data(
+        data_sparse_conc = conc_sparse,
+        data_conc = conc,
+        start = time_start,
+        end = time_end,
+        data_dose = data_dose,
+        dose_interval = dose_interval
+      )
+    conc_sparse <- snapped_sparse$data_sparse_conc
+    conc <- snapped_sparse$data_conc
+  }
   conc_included <-
     if (is.null(conc)) {
       data.frame()
@@ -1890,7 +1915,13 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
       exclude_col = exclude_col
     )
   if (!is.null(conc_sparse)) {
-    sparse_included <- filter_interval(conc_sparse, start = time_start, end = time_end)
+    sparse_included <-
+      filter_interval(
+        conc_sparse,
+        start = time_start,
+        end = time_end,
+        by = conc_sparse$subject
+      )
     if (!("half.life" %in% results$PPTESTCD)) {
       hl_used <- rep(NA, nrow(sparse_included))
     } else {

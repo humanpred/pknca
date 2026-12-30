@@ -6576,3 +6576,465 @@ test_that("pk.nca preserves distinct samples within tolerance and snaps sparse a
   expect_identical(res_imp_03$PPTESTCD, res_imp_ref$PPTESTCD)
   expect_equal(res_imp_03$PPORRES, res_imp_ref$PPORRES, tolerance = 1e-12)
 })
+
+test_that("pk.nca snaps sparse samples within each subject for start, end, and middle doses", {
+  # Replicates at interval end: subjects 7 and 8 have exact 0.3, subject 9 has
+  # 0.1 + 0.2.  All three must pool at 0.3 (mean 25) and match exact times.
+  d_end_exact <- data.frame(
+    id = 1:9,
+    time = c(0, 0, 0, 0.15, 0.15, 0.15, 0.3, 0.3, 0.3),
+    conc = c(1, 2, 3, 10, 20, 30, 6, 9, 60)
+  )
+  d_end_noisy <- d_end_exact
+  d_end_noisy$time[9] <- 0.1 + 0.2
+  ds_end <- data.frame(id = 1:9, time = 0, dose = 1)
+  iv_end <- data.frame(
+    start = 0, end = 0.3,
+    cmax = TRUE, ctrough = TRUE, auclast = TRUE, sparse_auclast = TRUE
+  )
+  res_end_exact <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_end_exact, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_end, dose ~ time | id),
+    intervals = iv_end,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  res_end_noisy <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_end_noisy, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_end, dose ~ time | id),
+    intervals = iv_end,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  expect_identical(res_end_noisy$PPTESTCD, res_end_exact$PPTESTCD)
+  expect_equal(res_end_noisy$PPORRES, res_end_exact$PPORRES, tolerance = 1e-12)
+  vals_end <- stats::setNames(res_end_noisy$PPORRES, res_end_noisy$PPTESTCD)
+  expect_equal(vals_end[["cmax"]], 25)
+  expect_equal(vals_end[["ctrough"]], 25)
+  expect_equal(vals_end[["sparse_auclast"]], 5.025, tolerance = 1e-12)
+  expect_false(is.na(vals_end[["sparse_auc_se"]]))
+  expect_false(is.na(vals_end[["sparse_auc_df"]]))
+
+  # Noise below end (0.3 vs 0.1 + 0.2) also pools all three subjects
+  iv_end_hi <- iv_end
+  iv_end_hi$end <- 0.1 + 0.2
+  d_end_below <- d_end_exact
+  d_end_below$time[7:8] <- 0.1 + 0.2
+  res_end_below <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_end_below, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_end, dose ~ time | id),
+    intervals = iv_end_hi,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  expect_identical(res_end_below$PPTESTCD, res_end_exact$PPTESTCD)
+  expect_equal(res_end_below$PPORRES, res_end_exact$PPORRES, tolerance = 1e-12)
+
+  # Noise at interval start (both above start: 0.1 + 0.2 vs 0.3, and below
+  # start: 0.3 vs 0.1 + 0.2) matches exact-time sparse data
+  d_start_exact <- data.frame(
+    id = 1:9,
+    time = c(0.3, 0.3, 0.3, 0.6, 0.6, 0.6, 1.3, 1.3, 1.3),
+    conc = c(6, 9, 60, 10, 20, 30, 1, 2, 3)
+  )
+  ds_start <- data.frame(id = 1:9, time = 0.3, dose = 1)
+  iv_start <- data.frame(
+    start = 0.3, end = 1.3,
+    cstart = TRUE, cmax = TRUE, auclast = TRUE, sparse_auclast = TRUE
+  )
+  res_start_exact <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_start_exact, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_start, dose ~ time | id),
+    intervals = iv_start,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  d_start_above <- d_start_exact
+  d_start_above$time[3] <- 0.1 + 0.2
+  res_start_above <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_start_above, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_start, dose ~ time | id),
+    intervals = iv_start,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  expect_identical(res_start_above$PPTESTCD, res_start_exact$PPTESTCD)
+  expect_equal(res_start_above$PPORRES, res_start_exact$PPORRES, tolerance = 1e-12)
+
+  d_start_below <- d_start_exact
+  d_start_below$time[1:2] <- 0.1 + 0.2
+  iv_start_hi <- iv_start
+  iv_start_hi$start <- 0.1 + 0.2
+  ds_start_hi <- data.frame(id = 1:9, time = 0.1 + 0.2, dose = 1)
+  res_start_below <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_start_below, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_start_hi, dose ~ time | id),
+    intervals = iv_start_hi,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  expect_identical(res_start_below$PPTESTCD, res_start_exact$PPTESTCD)
+  expect_equal(res_start_below$PPORRES, res_start_exact$PPORRES, tolerance = 1e-12)
+
+  # Noise at a middle bolus dose time (0.3 inside [0, 1]) matches exact times
+  d_mid_exact <- data.frame(
+    id = 1:9,
+    time = c(0, 0, 0, 0.3, 0.3, 0.3, 1, 1, 1),
+    conc = c(1, 2, 3, 6, 9, 60, 5, 10, 15)
+  )
+  d_mid_noisy <- d_mid_exact
+  d_mid_noisy$time[6] <- 0.1 + 0.2
+  ds_mid <- data.frame(
+    id = rep(1:9, each = 2),
+    time = rep(c(0, 0.3), times = 9),
+    dose = 1
+  )
+  iv_mid <- data.frame(
+    start = 0, end = 1,
+    cmax = TRUE, auclast = TRUE, sparse_auclast = TRUE
+  )
+  res_mid_exact <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_mid_exact, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_mid, dose ~ time | id),
+    intervals = iv_mid,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  res_mid_noisy <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_mid_noisy, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_mid, dose ~ time | id),
+    intervals = iv_mid,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  expect_identical(res_mid_noisy$PPTESTCD, res_mid_exact$PPTESTCD)
+  expect_equal(res_mid_noisy$PPORRES, res_mid_exact$PPORRES, tolerance = 1e-12)
+  expect_equal(
+    res_mid_noisy$PPORRES[res_mid_noisy$PPTESTCD == "cmax"],
+    25
+  )
+
+  # Noise at a middle infusion end (start 0.1, duration 0.2 -> end 0.1 + 0.2
+  # inside [0, 4]) pools all replicates at the infusion end and matches exact
+  d_eoi_exact <- data.frame(
+    id = 1:15,
+    time = c(
+      rep(0.1, 3),
+      rep(0.1 + 0.2, 3),
+      rep(1, 3),
+      rep(2, 3),
+      rep(4, 3)
+    ),
+    conc = c(
+      1, 2, 3,
+      90, 100, 110,
+      54, 60, 66,
+      32, 36, 40,
+      11, 13, 15
+    )
+  )
+  d_eoi_noisy <- d_eoi_exact
+  d_eoi_noisy$time[4:5] <- 0.3
+  ds_eoi <- data.frame(
+    id = 1:15, time = 0.1, dose = 100, duration = 0.2, route = "intravascular"
+  )
+  iv_eoi <- data.frame(
+    start = 0.1, end = 4,
+    ceoi = TRUE, cmax = TRUE, half.life = TRUE, sparse_auclast = TRUE
+  )
+  res_eoi_exact <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_eoi_exact, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_eoi, dose ~ time | id, route = "route", duration = "duration"),
+    intervals = iv_eoi,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  res_eoi_noisy <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_eoi_noisy, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_eoi, dose ~ time | id, route = "route", duration = "duration"),
+    intervals = iv_eoi,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  expect_identical(res_eoi_noisy$PPTESTCD, res_eoi_exact$PPTESTCD)
+  expect_equal(res_eoi_noisy$PPORRES, res_eoi_exact$PPORRES, tolerance = 1e-12)
+  expect_equal(res_eoi_noisy$PPORRES[res_eoi_noisy$PPTESTCD == "ceoi"], 100)
+
+  # Spanning infusion ending at interval start (0.1 + 0.2 vs start = 0.3)
+  # produces one target at 0.3 so all three replicates pool at start
+  d_span <- data.frame(
+    id = 1:9,
+    time = c(0.3, 0.3, 0.1 + 0.2, 1, 1, 1, 2, 2, 2),
+    conc = c(6, 9, 60, 10, 20, 30, 1, 2, 3)
+  )
+  d_span_exact <- d_span
+  d_span_exact$time[3] <- 0.3
+  ds_span <- data.frame(
+    id = 1:9, time = 0.1, dose = 100, duration = 0.2, route = "intravascular"
+  )
+  iv_span <- data.frame(
+    start = 0.3, end = 2,
+    cstart = TRUE, cmax = TRUE, sparse_auclast = TRUE
+  )
+  res_span_exact <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_span_exact, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_span, dose ~ time | id, route = "route", duration = "duration"),
+    intervals = iv_span,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  res_span_noisy <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_span, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_span, dose ~ time | id, route = "route", duration = "duration"),
+    intervals = iv_span,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  expect_identical(res_span_noisy$PPTESTCD, res_span_exact$PPTESTCD)
+  expect_equal(res_span_noisy$PPORRES, res_span_exact$PPORRES, tolerance = 1e-12)
+
+  # Within one sparse subject, exact match wins while another subject snaps
+  d_within <- data.frame(
+    id = c(1, 1, 1, 2, 2, 2, 3, 3, 3),
+    time = c(0, 0.3, 0.3 + 1e-9, 0, 0.1 + 0.2, 0.15, 0, 0.15, 0.3),
+    conc = c(1, 6, 999, 2, 60, 20, 3, 10, 9)
+  )
+  res_within <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_within, conc ~ time | id, sparse = TRUE),
+    intervals = data.frame(start = 0, end = 0.3, cmax = TRUE, sparse_auclast = TRUE),
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  # Subject 1's 0.3 + 1e-9 stays outside [0, 0.3]; subject 2's 0.1 + 0.2 snaps
+  # to 0.3 and pools with subjects 1 and 3 (mean(6, 60, 9) = 25).
+  expect_equal(res_within$PPORRES[res_within$PPTESTCD == "cmax"], 25)
+
+  # Sparse frac_unbound check snaps per subject at boundary
+  d_fu <- d_end_noisy
+  d_fu$fu <- c(rep(0.5, 8), NA_real_)
+  expect_error(
+    pk.nca(PKNCAdata(
+      PKNCAconc(d_fu, conc ~ time | id, sparse = TRUE, frac_unbound = "fu"),
+      PKNCAdose(ds_end, dose ~ time | id),
+      intervals = iv_end,
+      options = list(progress = FALSE)
+    )),
+    class = "pknca_error_frac_unbound_mixed_na"
+  )
+
+  # Direct pk.nca.interval() sparse call snaps per subject
+  iv_direct <- check.interval.specification(
+    data.frame(start = 0, end = 0.3, sparse_auclast = TRUE)
+  )
+  res_direct_exact <- pk.nca.interval(
+    conc = c(2, 20, 25),
+    time = c(0, 0.15, 0.3),
+    volume = NULL, duration.conc = NULL,
+    dose = 1, time.dose = 0, duration.dose = 0, route = "extravascular",
+    conc.sparse = d_end_exact$conc,
+    time.sparse = d_end_exact$time,
+    subject = d_end_exact$id,
+    interval = iv_direct
+  )
+  res_direct_noisy <- pk.nca.interval(
+    conc = c(2, 20, 25),
+    time = c(0, 0.15, 0.3),
+    volume = NULL, duration.conc = NULL,
+    dose = 1, time.dose = 0, duration.dose = 0, route = "extravascular",
+    conc.sparse = d_end_noisy$conc,
+    time.sparse = d_end_noisy$time,
+    subject = d_end_noisy$id,
+    interval = iv_direct
+  )
+  expect_equal(res_direct_noisy$PPORRES, res_direct_exact$PPORRES, tolerance = 1e-12)
+})
+
+test_that("pk.nca leaves a second distinct sample outside the interval when an exact match exists", {
+  # At 1e5, time_tolerance(1e5) ~ 0.00149 so 1e5 - 0.001 is within time_same()
+  # of start = 1e5.  Because 1e5 itself is present, the exact match wins and
+  # 1e5 - 0.001 keeps its own time outside [1e5, 1e5 + 4].
+  d_dense <- data.frame(
+    ID = 1,
+    time = 1e5 + c(-0.001, 0, 1, 2, 4),
+    conc = c(99, 10, 8, 5, 2)
+  )
+  res_dense <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_dense, conc ~ time | ID),
+    intervals = data.frame(
+      start = 1e5, end = 1e5 + 4,
+      count.conc = TRUE, cstart = TRUE, cmax = TRUE
+    ),
+    options = list(progress = FALSE)
+  )))
+  vals_dense <- stats::setNames(res_dense$PPORRES, res_dense$PPTESTCD)
+  expect_equal(vals_dense[["count.conc"]], 4)
+  expect_equal(vals_dense[["cstart"]], 10)
+  expect_equal(vals_dense[["cmax"]], 10)
+
+  # Same rule within one subject in sparse data
+  d_sparse <- data.frame(
+    id = c(rep(1, 5), rep(2, 4)),
+    time = c(1e5 + c(-0.001, 0, 1, 2, 4), 1e5 + c(0, 1, 2, 4)),
+    conc = c(99, 10, 8, 5, 2, 12, 10, 7, 4)
+  )
+  res_sparse <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_sparse, conc ~ time | id, sparse = TRUE),
+    intervals = data.frame(
+      start = 1e5, end = 1e5 + 4,
+      count.conc = TRUE, cstart = TRUE, cmax = TRUE
+    ),
+    options = list(progress = FALSE)
+  )))
+  vals_sparse <- stats::setNames(res_sparse$PPORRES, res_sparse$PPTESTCD)
+  expect_equal(vals_sparse[["count.conc"]], 4)
+  expect_equal(vals_sparse[["cstart"]], 11)
+  expect_equal(vals_sparse[["cmax"]], 11)
+})
+
+test_that("pk.nca boundary and dose snapping works for POSIXct date-times and end = Inf", {
+  # Numeric end = Inf with start and infusion-end rounding (dense)
+  d_inf_ref <- data.frame(
+    ID = 1,
+    time = c(0, 0.2, 1, 2, 4),
+    conc = c(10, 100, 60, 36, 12.96)
+  )
+  ds_inf_ref <- data.frame(
+    ID = 1, time = 0, dose = 100, duration = 0.2, route = "intravascular"
+  )
+  iv_inf_ref <- data.frame(
+    start = 0, end = Inf,
+    cstart = TRUE, ceoi = TRUE, auclast = TRUE, half.life = TRUE
+  )
+  res_inf_ref <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_inf_ref, conc ~ time | ID),
+    PKNCAdose(ds_inf_ref, dose ~ time | ID, route = "route", duration = "duration"),
+    intervals = iv_inf_ref,
+    options = list(progress = FALSE)
+  )))
+
+  d_inf_03 <- data.frame(
+    ID = 1,
+    time = c(0.1 + 0.2, 0.3 + 0.2, 1.3, 2.3, 4.3),
+    conc = d_inf_ref$conc
+  )
+  ds_inf_03 <- data.frame(
+    ID = 1, time = 0.1 + 0.2, dose = 100, duration = 0.2, route = "intravascular"
+  )
+  iv_inf_03 <- iv_inf_ref
+  iv_inf_03$start <- 0.3
+  res_inf_03 <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_inf_03, conc ~ time | ID),
+    PKNCAdose(ds_inf_03, dose ~ time | ID, route = "route", duration = "duration"),
+    intervals = iv_inf_03,
+    options = list(progress = FALSE)
+  )))
+  expect_identical(res_inf_03$PPTESTCD, res_inf_ref$PPTESTCD)
+  expect_equal(res_inf_03$PPORRES, res_inf_ref$PPORRES, tolerance = 1e-12)
+  expect_equal(res_inf_03$PPORRES[res_inf_03$PPTESTCD == "ceoi"], 100)
+  expect_equal(res_inf_03$PPORRES[res_inf_03$PPTESTCD == "lambda.z.n.points"], 3)
+
+  # Numeric end = Inf with sparse per-subject noise at start and middle dose
+  d_sp_inf_exact <- data.frame(
+    id = 1:12,
+    time = c(
+      0.3, 0.3, 0.3,
+      0.6, 0.6, 0.6,
+      1.3, 1.3, 1.3,
+      2.3, 2.3, 2.3
+    ),
+    conc = c(6, 9, 60, 10, 20, 30, 8, 12, 16, 2, 4, 6)
+  )
+  d_sp_inf_noisy <- d_sp_inf_exact
+  d_sp_inf_noisy$time[3] <- 0.1 + 0.2
+  d_sp_inf_noisy$time[6] <- 0.2 + 0.4
+  ds_sp_inf <- data.frame(
+    id = rep(1:12, each = 2),
+    time = rep(c(0.3, 0.6), times = 12),
+    dose = 1
+  )
+  iv_sp_inf <- data.frame(
+    start = 0.3, end = Inf,
+    cstart = TRUE, cmax = TRUE, auclast = TRUE, sparse_auclast = TRUE
+  )
+  res_sp_inf_exact <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_inf_exact, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_sp_inf, dose ~ time | id),
+    intervals = iv_sp_inf,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  res_sp_inf_noisy <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_inf_noisy, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_sp_inf, dose ~ time | id),
+    intervals = iv_sp_inf,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  expect_identical(res_sp_inf_noisy$PPTESTCD, res_sp_inf_exact$PPTESTCD)
+  expect_equal(res_sp_inf_noisy$PPORRES, res_sp_inf_exact$PPORRES, tolerance = 1e-12)
+
+  # POSIXct date-times (dense): infusion at t0 + 6 min with 12 min duration
+  # converts to hours 0.1 + 0.2 != 0.3 (the 18 min sample).  Both finite end
+  # and POSIXct Inf end must match the exact numeric profile.
+  t0 <- as.POSIXct("2026-01-01 08:00:00", tz = "UTC")
+  d_dt <- data.frame(
+    ID = 1,
+    time = t0 + c(0, 6 * 60, 18 * 60, 66 * 60, 126 * 60, 246 * 60),
+    conc = c(0, 10, 100, 60, 36, 12.96)
+  )
+  ds_dt <- data.frame(
+    ID = 1,
+    time = c(t0, t0 + 6 * 60),
+    dose = c(100, 100),
+    duration = as.difftime(c(0, 12), units = "mins"),
+    route = c("intravascular", "intravascular")
+  )
+  res_dt_inf <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_dt, conc ~ time | ID),
+    PKNCAdose(ds_dt, dose ~ time | ID, route = "route", duration = "duration"),
+    intervals = data.frame(
+      start = t0 + 6 * 60,
+      end = as.POSIXct(Inf, origin = "1970-01-01", tz = "UTC"),
+      cstart = TRUE, ceoi = TRUE, auclast = TRUE, half.life = TRUE
+    ),
+    options = list(progress = FALSE)
+  )))
+  expect_identical(res_dt_inf$PPTESTCD, res_inf_ref$PPTESTCD)
+  expect_equal(res_dt_inf$PPORRES, res_inf_ref$PPORRES, tolerance = 1e-12)
+
+  res_dt_fin <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_dt, conc ~ time | ID),
+    PKNCAdose(ds_dt, dose ~ time | ID, route = "route", duration = "duration"),
+    intervals = data.frame(
+      start = t0 + 6 * 60,
+      end = t0 + 18 * 60,
+      cstart = TRUE, ceoi = TRUE, ctrough = TRUE
+    ),
+    options = list(progress = FALSE)
+  )))
+  vals_dt_fin <- stats::setNames(res_dt_fin$PPORRES, res_dt_fin$PPTESTCD)
+  expect_equal(vals_dt_fin[["cstart"]], 10)
+  expect_equal(vals_dt_fin[["ceoi"]], 100)
+  expect_equal(vals_dt_fin[["ctrough"]], 100)
+
+  # POSIXct date-times (sparse): sub-second jitter on one subject at the
+  # interval end snaps within that subject and matches exact POSIXct times
+  d_sp_dt_exact <- data.frame(
+    id = 1:9,
+    time = t0 + c(0, 0, 0, 540, 540, 540, 1080, 1080, 1080),
+    conc = c(1, 2, 3, 10, 20, 30, 6, 9, 60)
+  )
+  d_sp_dt_noisy <- d_sp_dt_exact
+  d_sp_dt_noisy$time[9] <- t0 + 1080 + 1e-6
+  ds_sp_dt <- data.frame(id = 1:9, time = t0, dose = 1)
+  iv_sp_dt <- data.frame(
+    start = t0,
+    end = t0 + 1080,
+    cmax = TRUE, sparse_auclast = TRUE
+  )
+  res_sp_dt_exact <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_dt_exact, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_sp_dt, dose ~ time | id),
+    intervals = iv_sp_dt,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  res_sp_dt_noisy <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_dt_noisy, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_sp_dt, dose ~ time | id),
+    intervals = iv_sp_dt,
+    options = list(progress = FALSE, auc.method = "linear")
+  )))
+  expect_identical(res_sp_dt_noisy$PPTESTCD, res_sp_dt_exact$PPTESTCD)
+  expect_equal(res_sp_dt_noisy$PPORRES, res_sp_dt_exact$PPORRES, tolerance = 1e-12)
+  expect_equal(res_sp_dt_noisy$PPORRES[res_sp_dt_noisy$PPTESTCD == "cmax"], 25)
+  expect_equal(
+    res_sp_dt_noisy$PPORRES[res_sp_dt_noisy$PPTESTCD == "sparse_auclast"],
+    5.025,
+    tolerance = 1e-12
+  )
+})

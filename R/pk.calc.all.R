@@ -368,7 +368,13 @@ assert_frac_unbound_intervals <- function(splitdata, sparse) {
       next
     }
     for (i in seq_len(nrow(intervals))) {
-      fu <- filter_interval(conc_rows, start = intervals$start[i], end = intervals$end[i])$frac_unbound
+      fu <-
+        filter_interval(
+          conc_rows,
+          start = intervals$start[i],
+          end = intervals$end[i],
+          by = if (sparse) conc_rows$subject else NULL
+        )$frac_unbound
       if (anyNA(fu) && !all(is.na(fu))) {
         rlang::abort(
           sprintf(
@@ -386,11 +392,12 @@ assert_frac_unbound_intervals <- function(splitdata, sparse) {
 #' Does interval `i` have at least one observation with a non-NA frac_unbound?
 #' @keywords Internal
 #' @noRd
-interval_has_unbound_conc <- function(i, conc_rows, intervals) {
+interval_has_unbound_conc <- function(i, conc_rows, intervals, sparse = FALSE) {
   rows <- filter_interval(
     conc_rows,
     start = intervals$start[i],
-    end = intervals$end[i]
+    end = intervals$end[i],
+    by = if (sparse) conc_rows$subject else NULL
   )
   any(!is.na(rows$frac_unbound))
 }
@@ -418,7 +425,8 @@ pk_nca_keep_unbound_intervals <- function(splitdata, sparse) {
       FUN = interval_has_unbound_conc,
       FUN.VALUE = logical(1),
       conc_rows = conc_rows,
-      intervals = intervals
+      intervals = intervals,
+      sparse = sparse
     )
     splitdata$data_intervals[[idx]] <- intervals[has_rows, , drop = FALSE]
     keep[idx] <- any(has_rows)
@@ -508,10 +516,13 @@ pk_nca_result_to_df <- function(group_info, result) {
 #' @param start,end The beginning and end times of the interval
 #' @param include_na Should rows with an `NA` `time` be kept?
 #' @param include_end Should a row with `time == end` be kept?
+#' @param by Optional grouping vector (such as subject identifiers for sparse
+#'   PK) passed to `snap_time()` so boundary snapping runs within each group
 #' @returns The rows of `data` selected for the interval
 #' @keywords Internal
-filter_interval <- function(data, start, end, include_na=FALSE, include_end=TRUE) {
-  data$time <- snap_time(data$time, c(start, end))
+filter_interval <- function(data, start, end, include_na=FALSE,
+                            include_end=TRUE, by=NULL) {
+  data$time <- snap_time(data$time, c(start, end), by = by)
   mask_na <- include_na & is.na(data$time)
   mask_keep_start <- data$time >= start
   mask_keep_end <-
@@ -531,7 +542,8 @@ interval_dose_targets <- function(time.dose, duration.dose = NULL) {
     return(numeric(0))
   }
   valid_t <- is.finite(time.dose)
-  targets <- time.dose[valid_t]
+  starts <- time.dose[valid_t]
+  targets <- starts
   if (!is.null(duration.dose) && length(duration.dose) > 0L) {
     dur <-
       if (length(duration.dose) == 1L) {
@@ -543,10 +555,112 @@ interval_dose_targets <- function(time.dose, duration.dose = NULL) {
       }
     has_dur <- valid_t & is.finite(dur) & (dur > 0)
     if (any(has_dur)) {
-      targets <- c(targets, time.dose[has_dur] + dur[has_dur])
+      ends <- snap_time(time.dose[has_dur] + dur[has_dur], starts)
+      targets <- c(targets, ends)
     }
   }
   unique(targets)
+}
+
+# Interval bounds, dose times, and infusion ends on the original time scale,
+# with dose targets aligned to the exact bounds so a dose ending at a bound
+# yields a single target.
+unshifted_interval_targets <- function(start, end,
+                                       time.dose = NULL,
+                                       duration.dose = NULL,
+                                       time.dose.group = NULL,
+                                       duration.dose.group = NULL) {
+  bounds <- c(start, end)
+  dose_targets <-
+    c(
+      interval_dose_targets(time.dose, duration.dose),
+      interval_dose_targets(time.dose.group, duration.dose.group)
+    )
+  unique(c(bounds, snap_time(dose_targets, bounds)))
+}
+
+# Snap pooled sparse concentration times within each subject against an
+# interval's bounds, dose times, and infusion ends, and rebuild the mean
+# profile whenever any sample moved so replicates at one target time pool
+# together.
+snap_sparse_interval_data <- function(data_sparse_conc, data_conc, start, end,
+                                      data_dose = NULL, dose_interval = NULL) {
+  bounds <- c(start, end)
+  dose_group_times <-
+    if (is.data.frame(data_dose) && nrow(data_dose) > 0L) {
+      snap_time(data_dose$time, bounds)
+    } else {
+      NULL
+    }
+  dose_group_dur <-
+    if (is.data.frame(data_dose) && nrow(data_dose) > 0L) {
+      data_dose[["duration"]]
+    } else {
+      NULL
+    }
+  dose_iv_times <-
+    if (is.data.frame(dose_interval) && nrow(dose_interval) > 0L) {
+      dose_interval$time
+    } else {
+      NULL
+    }
+  dose_iv_dur <-
+    if (is.data.frame(dose_interval) && nrow(dose_interval) > 0L) {
+      dose_interval[["duration"]]
+    } else {
+      NULL
+    }
+  targets <-
+    unshifted_interval_targets(
+      start = start,
+      end = end,
+      time.dose = dose_iv_times,
+      duration.dose = dose_iv_dur,
+      time.dose.group = dose_group_times,
+      duration.dose.group = dose_group_dur
+    )
+  snapped_time <-
+    snap_time(data_sparse_conc$time, targets, by = data_sparse_conc$subject)
+  if (!identical(snapped_time, data_sparse_conc$time)) {
+    data_sparse_conc$time <- snapped_time
+    data_sparse_conc <-
+      data_sparse_conc[order(data_sparse_conc$time), , drop = FALSE]
+    if (!is.null(data_conc)) {
+      data_conc <- sparse_mean_profile(data_sparse_conc)
+    }
+  }
+  list(data_sparse_conc = data_sparse_conc, data_conc = data_conc)
+}
+
+# Snap sparse observation times within each subject, using the group's times
+# for the same subject as context when subject identifiers match both vectors.
+snap_sparse_times <- function(time, targets, subject = NULL,
+                              time_group = NULL, subject_group = NULL) {
+  by_sparse <-
+    if (!is.null(subject) && length(subject) == length(time)) {
+      subject
+    } else {
+      NULL
+    }
+  has_group_by <-
+    !is.null(by_sparse) &&
+    !is.null(time_group) &&
+    !is.null(subject_group) &&
+    length(subject_group) == length(time_group)
+  if (has_group_by) {
+    snap_time(
+      time,
+      targets,
+      all_x = time_group,
+      by = by_sparse,
+      all_by = subject_group
+    )
+  } else if (!is.null(by_sparse)) {
+    snap_time(time, targets, by = by_sparse)
+  } else {
+    sparse_all <- if (is.null(time_group)) time else time_group
+    snap_time(time, targets, all_x = sparse_all)
+  }
 }
 
 # Interval bounds, dose times, and infusion ends on the shifted scale
@@ -576,7 +690,8 @@ shifted_interval_targets <- function(start, end,
         interval_dose_targets(hl_doses$time.dose, hl_doses$duration.dose)
       )
   }
-  c(0, end - start, dose_targets)
+  bounds <- c(0, end - start)
+  unique(c(bounds, snap_time(dose_targets, bounds)))
 }
 
 # Select all doses of a group that start before `end` (excluding NA times and a
@@ -1228,36 +1343,67 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
     has_calc_dense <- any_sparse_dense_in_interval(current_interval, sparse=FALSE)
     has_calc_sparse <-
       has_sparse_data && any_sparse_dense_in_interval(current_interval, sparse=TRUE)
-    # Choose only times between the start and end.
-    conc_data_interval <- filter_interval(data_conc, start=data_intervals$start[i], end=data_intervals$end[i])
-    # Sort the data in time order
-    conc_data_interval <- conc_data_interval[order(conc_data_interval$time),]
-    if (has_sparse_data) {
-      conc_sparse_interval <-
-        filter_interval(data_sparse_conc, start=data_intervals$start[i], end=data_intervals$end[i])
-      conc_sparse_interval <- conc_sparse_interval[order(conc_sparse_interval$time),]
-    } else {
-      conc_sparse_interval <- NULL
-    }
-    NA_data_dose_ <- data.frame(dose=NA_real_, time=NA_real_, duration=NA_real_, route=NA_real_)
+    NA_data_dose_ <-
+      data.frame(
+        dose = NA_real_, time = NA_real_,
+        duration = NA_real_, route = NA_real_
+      )
     if (is.null(data_dose) || identical(data_dose, NA)) {
       data_dose <- dose_data_interval <- NA_data_dose_
     } else {
-      # include_end=FALSE so that a dose at the end of an interval is not included
+      # include_end=FALSE so a dose at the end of an interval is not included
       dose_data_interval <-
         filter_interval(
           data_dose,
-          start=data_intervals$start[i],
-          end=data_intervals$end[i],
-          include_na=TRUE, include_end=FALSE
+          start = data_intervals$start[i],
+          end = data_intervals$end[i],
+          include_na = TRUE,
+          include_end = FALSE
         )
     }
     if (nrow(dose_data_interval) > 0) {
-      dose_data_interval <- dose_data_interval[order(dose_data_interval$time),]
+      dose_data_interval <-
+        dose_data_interval[order(dose_data_interval$time), , drop = FALSE]
     } else {
       # When all data are filtered out
       dose_data_interval <- NA_data_dose_
     }
+    if (has_sparse_data) {
+      snapped_sparse <-
+        snap_sparse_interval_data(
+          data_sparse_conc = data_sparse_conc,
+          data_conc = data_conc,
+          start = data_intervals$start[i],
+          end = data_intervals$end[i],
+          data_dose = data_dose,
+          dose_interval = dose_data_interval
+        )
+      conc_group_i <- snapped_sparse$data_conc
+      sparse_group_i <- snapped_sparse$data_sparse_conc
+      conc_sparse_interval <-
+        filter_interval(
+          sparse_group_i,
+          start = data_intervals$start[i],
+          end = data_intervals$end[i],
+          by = sparse_group_i$subject
+        )
+      conc_sparse_interval <-
+        conc_sparse_interval[order(conc_sparse_interval$time), , drop = FALSE]
+    } else {
+      conc_group_i <- data_conc
+      sparse_group_i <- NULL
+      conc_sparse_interval <- NULL
+    }
+    # Choose only times between the start and end.
+    conc_data_interval <-
+      filter_interval(
+        conc_group_i,
+        start = data_intervals$start[i],
+        end = data_intervals$end[i]
+      )
+    # Sort the data in time order
+    conc_data_interval <-
+      conc_data_interval[order(conc_data_interval$time), , drop = FALSE]
     # Setup for detailed error reporting in case it's needed
     error_preamble <-
       paste(
@@ -1300,10 +1446,10 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
         route=dose_data_interval$route,
         impute_method=impute_method,
         # Group-level data
-        conc.group=data_conc$conc,
-        time.group=data_conc$time,
-        volume.group=data_conc[["volume"]],
-        duration.conc.group=data_conc[["duration"]],
+        conc.group = conc_group_i$conc,
+        time.group = conc_group_i$time,
+        volume.group = conc_group_i[["volume"]],
+        duration.conc.group = conc_group_i[["duration"]],
         dose.group=data_dose$dose,
         time.dose.group=data_dose$time,
         duration.dose.group=data_dose$duration,
@@ -1318,8 +1464,9 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
         args$conc.sparse <- conc_sparse_interval$conc
         args$time.sparse <- conc_sparse_interval$time
         args$subject <- conc_sparse_interval$subject
-        args$conc.sparse.group <- data_sparse_conc$conc
-        args$time.sparse.group <- data_sparse_conc$time
+        args$conc.sparse.group <- sparse_group_i$conc
+        args$time.sparse.group <- sparse_group_i$time
+        args$subject.group <- sparse_group_i$subject
       }
       uses_include_hl <- FALSE
       if ("include_half.life" %in% names(conc_data_interval)) {
@@ -1542,7 +1689,7 @@ pk_nca_source_map <- function(conc, time, volume, duration.conc,
                               conc.sparse, time.sparse,
                               conc.sparse.group, time.sparse.group,
                               subject, lloq, interval, options,
-                              has_sparse_conc) {
+                              has_sparse_conc, subject.group = NULL) {
   iv_start <- interval$start[1]
   iv_end <- interval$end[1]
   time_start <- interval[["start"]] - iv_start
@@ -1574,16 +1721,18 @@ pk_nca_source_map <- function(conc, time, volume, duration.conc,
     )
   time_sparse_shifted <-
     if (has_sparse_conc) {
-      sparse_all_shifted <-
+      sparse_group_shifted <-
         if (is.null(time.sparse.group)) {
-          time.sparse - iv_start
+          NULL
         } else {
           time.sparse.group - iv_start
         }
-      snap_time(
-        time.sparse - iv_start,
-        shifted_targets,
-        all_x = sparse_all_shifted
+      snap_sparse_times(
+        time = time.sparse - iv_start,
+        targets = shifted_targets,
+        subject = subject,
+        time_group = sparse_group_shifted,
+        subject_group = subject.group
       )
     } else {
       NULL
@@ -1662,6 +1811,9 @@ pk_nca_source_map <- function(conc, time, volume, duration.conc,
 #'   lower limit of quantification passed to [pk.calc.half.life()] for the Tobit
 #'   half-life method.
 #' @param subject Subject identifiers for the pooled sparse samples
+#' @param subject.group Subject identifiers for the pooled sparse samples for
+#'   all data for the group (matching `conc.sparse.group` and
+#'   `time.sparse.group`).  `NULL` for dense PK.
 #' @param timeu The time unit of the group's times:  `NULL` when it is not
 #'   known, which is taken to be hours, or `NA` when it cannot be used.  A
 #'   \eqn{\tau} detected from the dose times is matched to the nominal dosing
@@ -1688,7 +1840,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
                             conc.sparse.group=NULL, time.sparse.group=NULL,
                             impute_method=NA_character_,
                             include_half.life=NULL, exclude_half.life=NULL, lloq=NULL,
-                            subject=NULL, interval, options=list(), timeu=NULL) {
+                            subject=NULL, interval, options=list(), timeu=NULL,
+                            subject.group=NULL) {
   if (!checkmate::test_data_frame(interval, nrows = 1)) {
     rlang::abort(
       "Please report a bug.  Interval must be a one-row data.frame",
@@ -1711,10 +1864,13 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
     time.dose.group <- snap_time(time.dose.group, bounds)
   }
   unshifted_targets <-
-    c(
-      bounds,
-      interval_dose_targets(time.dose, duration.dose),
-      interval_dose_targets(time.dose.group, duration.dose.group)
+    unshifted_interval_targets(
+      start = iv_start,
+      end = iv_end,
+      time.dose = time.dose,
+      duration.dose = duration.dose,
+      time.dose.group = time.dose.group,
+      duration.dose.group = duration.dose.group
     )
   time_all <- if (is.null(time.group)) time else time.group
   time <- snap_time(time, unshifted_targets, all_x = time_all)
@@ -1722,13 +1878,25 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
     time.group <- snap_time(time.group, unshifted_targets)
   }
   if (has_sparse_conc) {
-    sparse_all <-
-      if (is.null(time.sparse.group)) time.sparse else time.sparse.group
     time.sparse <-
-      snap_time(time.sparse, unshifted_targets, all_x = sparse_all)
+      snap_sparse_times(
+        time = time.sparse,
+        targets = unshifted_targets,
+        subject = subject,
+        time_group = time.sparse.group,
+        subject_group = subject.group
+      )
   }
   if (!is.null(time.sparse.group)) {
-    time.sparse.group <- snap_time(time.sparse.group, unshifted_targets)
+    by_sparse_group <-
+      if (!is.null(subject.group) &&
+          length(subject.group) == length(time.sparse.group)) {
+        subject.group
+      } else {
+        NULL
+      }
+    time.sparse.group <-
+      snap_time(time.sparse.group, unshifted_targets, by = by_sparse_group)
   }
 
   # Determine exactly what needs to be calculated in what order.  Start with
@@ -1851,7 +2019,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
         conc.sparse.group = conc.sparse.group,
         time.sparse.group = time.sparse.group,
         subject = subject, lloq = lloq, interval = interval,
-        options = options, has_sparse_conc = has_sparse_conc
+        options = options, has_sparse_conc = has_sparse_conc,
+        subject.group = subject.group
       )
   }
   if (apply_imputation) {
@@ -2013,7 +2182,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       conc.sparse.group = conc.sparse.group,
       time.sparse.group = time.sparse.group,
       subject = subject, lloq = lloq, interval = interval,
-      options = options, has_sparse_conc = has_sparse_conc
+      options = options, has_sparse_conc = has_sparse_conc,
+      subject.group = subject.group
     )
   # Do the calculations
   for (n in to_calculate) {

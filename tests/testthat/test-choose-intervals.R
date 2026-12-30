@@ -2787,3 +2787,93 @@ test_that("snap_time snaps within time_same while keeping exact matches and dist
     c(1e-9, 1)
   )
 })
+
+test_that("snap_time snaps independently within each subject when `by` is given", {
+  # Degenerate inputs with `by`
+  expect_identical(snap_time(numeric(0), 0.3, by = integer(0)), numeric(0))
+  expect_identical(
+    snap_time(c(0.1 + 0.2, 1), numeric(0), by = c(1L, 2L)),
+    c(0.1 + 0.2, 1)
+  )
+  expect_identical(
+    snap_time(c(0.1 + 0.2, 1), c(NA_real_, Inf, -Inf), by = c(1L, 2L)),
+    c(0.1 + 0.2, 1)
+  )
+  expect_identical(
+    snap_time(c(NA_real_, NA_real_), 0.3, by = c(1L, 2L)),
+    c(NA_real_, NA_real_)
+  )
+  expect_identical(snap_time(0.1 + 0.2, 0.3, by = 1L), 0.3)
+  expect_identical(snap_time(c(0L, 1L, 2L), c(0, 2), by = c(1L, 2L, 3L)), c(0L, 1L, 2L))
+
+  # Different subjects: one subject's exact 0.3 does not block another's 0.1 + 0.2
+  expect_identical(
+    snap_time(c(0.3, 0.3, 0.1 + 0.2), 0.3, by = c(7L, 8L, 9L)),
+    c(0.3, 0.3, 0.3)
+  )
+
+  # Within one subject, exact match still wins and a second distinct sample
+  # keeps its own time, while a different subject's noisy replicate snaps
+  expect_identical(
+    snap_time(
+      c(0.3, 0.3 + 1e-9, 0.1 + 0.2),
+      0.3,
+      by = c(1L, 1L, 2L)
+    ),
+    c(0.3, 0.3 + 1e-9, 0.3)
+  )
+
+  # Missing, character "NA", and factor `by` levels stay separate
+  expect_identical(
+    snap_time(
+      c(0.3, 0.1 + 0.2, 0.1 + 0.2),
+      0.3,
+      by = c("NA", NA_character_, "a")
+    ),
+    c(0.3, 0.3, 0.3)
+  )
+  expect_identical(
+    snap_time(
+      c(0.3, 0.3 + 1e-9, 0.1 + 0.2),
+      0.3,
+      by = factor(c("a", "a", NA))
+    ),
+    c(0.3, 0.3 + 1e-9, 0.3)
+  )
+
+  # Per-subject all_x context: subject 1's exact match in all_x blocks only
+  # subject 1; subject 2 still snaps; subject 3 absent from all_by still snaps
+  expect_identical(
+    snap_time(
+      x = c(1e-9, 1, 1e-9, 1, 1e-9),
+      target = 0,
+      all_x = c(0, 1e-9, 1, 1e-9, 1),
+      by = c(1L, 1L, 2L, 2L, 3L),
+      all_by = c(1L, 1L, 1L, 2L, 2L)
+    ),
+    c(1e-9, 1, 0, 1, 0)
+  )
+
+  # Mismatched `by` or `all_by` lengths signal pknca_error_snap_time_by_length
+  expect_error(
+    snap_time(c(0.1 + 0.2, 1), 0.3, by = 1L),
+    class = "pknca_error_snap_time_by_length"
+  )
+  expect_error(
+    snap_time(numeric(0), 0.3, by = 1L),
+    class = "pknca_error_snap_time_by_length"
+  )
+  expect_error(
+    snap_time(c(0.1 + 0.2, 1), 0.3, all_x = c(0.3, 1), by = c(1L, 2L)),
+    class = "pknca_error_snap_time_by_length"
+  )
+  expect_error(
+    snap_time(
+      c(0.1 + 0.2, 1), 0.3,
+      all_x = c(0.3, 1),
+      by = c(1L, 2L),
+      all_by = 1L
+    ),
+    class = "pknca_error_snap_time_by_length"
+  )
+})

@@ -2461,19 +2461,25 @@ analysis that relied on the generated intervals:
   interval `start`, `end`, dose times, or infusion ends are snapped to those
   exact values, so every parameter (including `ctrough`, `ptr`, `cstart`,
   `ceoi`, `c0`, `half.life`, `auclast`, `aucall`, `aumclast`, `aucinf.*`,
-  `aucint.*`, `auciv*`, and `cav.*`) and interval imputation see exact
-  boundary and dose times.  Direct calls to `pk.calc.half.life()`,
-  `pk.calc.c0()`, and `pk.calc.ceoi()` snap times the same way against dose
-  times, infusion ends, `min.hl.start.time`, `tmax`, and `tlast`.  An exact
-  match always wins, and without one at most the unique closest distinct time
-  is snapped (never colliding with or crossing another sample), so two
-  different samples within the tolerance keep their order and are never made
-  equal.  Previously, non-zero interval starts could leave a sample at the
-  start, end, or end of an infusion off by rounding (for example,
-  `0.1 + 0.2 != 0.3` or `(0.1 + 0.2) - 0.1 > 0.2`), causing `auclast`,
-  `aucall`, `aumclast`, `aucinf.obs`, `cav.*`, `cstart`, `ctrough`, or `ptr`
-  to return `NA`, automatic half-life selection to include the end-of-infusion
-  point and manual selection to accept it instead of raising
+  `aucint.*`, `auciv*`, `cav.*`, and the sparse estimators) and interval
+  imputation see exact boundary and dose times.  For sparse PK, snapping runs
+  within each subject so each subject's closest sample within tolerance moves
+  to the boundary, dose time, or infusion end even when another subject has
+  the exact value, keeping replicates at one time aligned in both the mean
+  profile and the pooled sparse samples.  Direct calls to
+  `pk.calc.half.life()`, `pk.calc.c0()`, and `pk.calc.ceoi()` snap times the
+  same way against dose times, infusion ends, `min.hl.start.time`, `tmax`, and
+  `tlast`.  Within one subject, an exact match always wins, and without one at
+  most the unique closest distinct time is snapped (never colliding with or
+  crossing another sample), so two different samples within the tolerance keep
+  their order, are never made equal, and a second distinct sample whose own
+  time lies outside the interval stays outside the interval.  Previously,
+  non-zero interval starts could leave a sample at the start, end, or end of
+  an infusion off by rounding (for example, `0.1 + 0.2 != 0.3` or
+  `(0.1 + 0.2) - 0.1 > 0.2`), causing `auclast`, `aucall`, `aumclast`,
+  `aucinf.obs`, `cav.*`, `cstart`, `ctrough`, or `ptr` to return `NA`,
+  automatic half-life selection to include the end-of-infusion point and
+  manual selection to accept it instead of raising
   `pknca_error_halflife_manual_before_end_of_dose`, or `pk.calc.c0()` to
   misclassify a sample at `time.dose`.
 

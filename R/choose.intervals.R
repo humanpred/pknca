@@ -23,13 +23,26 @@ time_same <- function(x, y) {
 # An exact match always wins and locks both the target and that value so it is
 # not moved to another target.  Without an exact match, at most one distinct
 # value within `time_same()` of a target is snapped to it -- the unique closest
-# distinct value in `all_x` (all occurrences of that value in `x` move together,
-# keeping sparse replicates at one time aligned), and only when replacing it
-# neither collides with nor crosses any other distinct value.  Two distinct
-# values equally close on opposite sides of a target are left untouched.  Two
-# different samples within the tolerance therefore always keep their order and
-# are never made equal.
-snap_time <- function(x, target, all_x = x) {
+# distinct value in `all_x` (all occurrences of that value in `x` move
+# together), and only when replacing it neither collides with nor crosses any
+# other distinct value.  Two distinct values equally close on opposite sides of
+# a target are left untouched.  Two different samples within the tolerance
+# therefore always keep their order and are never made equal.
+#
+# When `by` is given (such as subject identifiers for sparse PK), the rule
+# applies independently within each level of `by` (using `all_by` to restrict
+# `all_x` to that level), so one subject's exact match does not block another
+# subject's replicate from snapping.
+snap_time <- function(x, target, all_x = x, by = NULL, all_by = NULL) {
+  if (!is.null(by) && length(by) != length(x)) {
+    rlang::abort(
+      sprintf(
+        "`by` must have the same length as `x` (%d), not %d.",
+        length(x), length(by)
+      ),
+      class = "pknca_error_snap_time_by_length"
+    )
+  }
   if (length(x) == 0L || length(target) == 0L) {
     return(x)
   }
@@ -37,7 +50,24 @@ snap_time <- function(x, target, all_x = x) {
   if (length(targets) == 0L) {
     return(x)
   }
+  if (!is.null(by)) {
+    has_all_x <- !missing(all_x)
+    return(snap_time_by(
+      x = x,
+      targets = targets,
+      all_x = if (has_all_x) all_x else x,
+      by = by,
+      all_by = if (has_all_x) all_by else by,
+      has_all_x = has_all_x
+    ))
+  }
   ref <- if (missing(all_x)) x else c(x, all_x)
+  snap_time_single(x = x, targets = targets, ref = ref)
+}
+
+# Snap one profile's times `x` to finite `targets`, using `ref` as the full set
+# of times for exact-match and order-preservation checks.
+snap_time_single <- function(x, targets, ref = x) {
   vals <- unique(ref[is.finite(ref)])
   if (length(vals) == 0L) {
     return(x)
@@ -70,6 +100,55 @@ snap_time <- function(x, target, all_x = x) {
     x[x %in% best] <- t_ref
     vals[vals %in% best] <- t_ref
     locked_vals <- c(locked_vals, t_ref)
+  }
+  x
+}
+
+# Apply snap_time_single() independently within each level of `by`, touching
+# only levels that contain a non-exact value within `time_same()` of a target.
+snap_time_by <- function(x, targets, all_x, by, all_by, has_all_x) {
+  if (has_all_x && (is.null(all_by) || length(all_by) != length(all_x))) {
+    rlang::abort(
+      sprintf(
+        "`all_by` must have the same length as `all_x` (%d), not %d.",
+        length(all_x), length(all_by)
+      ),
+      class = "pknca_error_snap_time_by_length"
+    )
+  }
+  ux <- unique(x[is.finite(x)])
+  cand_x <- setdiff(ux, targets)
+  if (length(cand_x) == 0L) {
+    return(x)
+  }
+  near_mask <- rep(FALSE, length(cand_x))
+  for (t_ref in targets) {
+    near_mask <- near_mask | (time_same(cand_x, t_ref) %in% TRUE)
+  }
+  if (!any(near_mask)) {
+    return(x)
+  }
+  near_vals <- cand_x[near_mask]
+  affected_by <- unique(by[x %in% near_vals])
+  grp_x <- match(by, affected_by)
+  idx_by_x <- split(seq_along(x), grp_x)
+  idx_by_all <-
+    if (has_all_x) {
+      split(seq_along(all_x), match(all_by, affected_by))
+    } else {
+      NULL
+    }
+  for (key in names(idx_by_x)) {
+    idx_x <- idx_by_x[[key]]
+    x_sub <- x[idx_x]
+    ref_sub <-
+      if (has_all_x) {
+        idx_all <- idx_by_all[[key]]
+        if (is.null(idx_all)) x_sub else c(x_sub, all_x[idx_all])
+      } else {
+        x_sub
+      }
+    x[idx_x] <- snap_time_single(x = x_sub, targets = targets, ref = ref_sub)
   }
   x
 }
