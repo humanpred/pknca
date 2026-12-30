@@ -2785,10 +2785,10 @@ test_that("fixed-effects ANOVA matches pinned reference fixtures across designs"
     requireNamespace("lme4", quietly = TRUE) &&
     requireNamespace("lmerTest", quietly = TRUE)
 
-  # Numeric comparisons against the 17-digit decimal fixtures use 1e-12 to
-  # allow for decimal serialization and cross-platform BLAS/LAPACK and lmer
-  # REML optimizer rounding.
-  fixture_tol <- 1e-12
+  # Arm geometric means and their limits come from iterative REML optimization
+  # in lmer, whose last digits vary across BLAS/LAPACK implementations and R
+  # versions.
+  fixture_tol <- 1e-8
 
   # Two-arm designs match the pinned two-arm results in be-anova-baseline.R
   # (excluding the comparison column).
@@ -4210,7 +4210,8 @@ test_that("within-subject variances under all_arms are computed per arm for EMA,
     )
   }
 
-  # EMA under all_arms reports each test arm's cvwt_percent.
+  # EMA under all_arms reports each test arm's cvwt_percent (1e-8 on the lmer
+  # GMR and CIs for iterative REML convergence across platforms).
   res_ema <- be_assess(
     d_rep, "treatment", "R", "cmax", regulator = "EMA", comparison = "all_arms"
   )
@@ -4218,9 +4219,9 @@ test_that("within-subject variances under all_arms are computed per arm for EMA,
   expect_equal(res_ema$cvwr_percent, c(47.9486169140129, 47.9486169140129), tolerance = 1e-10)
   expect_equal(res_ema$cvwt_percent, c(31.1713927966074, 23.8860321878042), tolerance = 1e-10)
   expect_equal(res_ema$swr, c(0.454904985364217, 0.454904985364217), tolerance = 1e-10)
-  expect_equal(res_ema$gmr_percent, c(94.9065783161438, 88.2819502155758), tolerance = 1e-10)
-  expect_equal(res_ema$ci_lower, c(83.7480391688988, 77.9022946115748), tolerance = 1e-10)
-  expect_equal(res_ema$ci_upper, c(107.55187461181, 100.044584985914), tolerance = 1e-10)
+  expect_equal(res_ema$gmr_percent, c(94.9065783161438, 88.2819502155758), tolerance = 1e-8)
+  expect_equal(res_ema$ci_lower, c(83.7480391688988, 77.9022946115748), tolerance = 1e-8)
+  expect_equal(res_ema$ci_upper, c(107.55187461181, 100.044584985914), tolerance = 1e-8)
   expect_identical(res_ema$pass, c(TRUE, TRUE))
 
   # NTID under all_arms with exact expected values (1e-8 on the FDA mixed-model
