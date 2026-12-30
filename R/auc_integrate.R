@@ -249,21 +249,33 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options,
 choose_interval_method_profile <- function(conc, time, tlast, method, auc.type,
                                            options, profile_conc, profile_time,
                                            time_dose = numeric()) {
+  valid_profile <-
+    length(conc) >= 2 && length(profile_conc) >= 2 &&
+    !anyNA(profile_conc) && !anyNA(profile_time) &&
+    !is.unsorted(profile_time, strictly = TRUE)
+  profile_tlast <-
+    if (valid_profile) {
+      pk.calc.tlast(conc = profile_conc, time = profile_time, check = FALSE)
+    } else {
+      NA_real_
+    }
+  auc_type_calc <-
+    if (valid_profile && !is.na(profile_tlast) &&
+        auc.type %in% "AUCall" && !any(profile_time > profile_tlast)) {
+      # Without an observed BLQ sample after Tlast in the profile, AUCall has
+      # no post-Tlast triangle and equals AUClast.
+      "AUClast"
+    } else {
+      auc.type
+    }
   ret <-
     choose_interval_method(
       conc = conc, time = time, tlast = tlast,
-      method = method, auc.type = auc.type, options = options
+      method = method, auc.type = auc_type_calc, options = options
     )
   # Unchecked input may hold missing values or repeated or unsorted times,
   # which do not define segments.
-  if (length(conc) < 2 || length(profile_conc) < 2 ||
-      anyNA(profile_conc) || anyNA(profile_time) ||
-      is.unsorted(profile_time, strictly = TRUE)) {
-    return(ret)
-  }
-  profile_tlast <-
-    pk.calc.tlast(conc = profile_conc, time = profile_time, check = FALSE)
-  if (is.na(profile_tlast)) {
+  if (!valid_profile || is.na(profile_tlast)) {
     return(ret)
   }
   # The Tmax of the interval decides which pieces are before Tmax, so the
@@ -271,10 +283,10 @@ choose_interval_method_profile <- function(conc, time, tlast, method, auc.type,
   profile_method <-
     choose_interval_method(
       conc = profile_conc, time = profile_time, tlast = profile_tlast,
-      method = method, auc.type = auc.type, options = options, tmax = -Inf
+      method = method, auc.type = auc_type_calc, options = options, tmax = -Inf
     )
   mapped_end <- profile_tlast
-  if (auc.type %in% "AUCall" && any(profile_time > profile_tlast)) {
+  if (auc_type_calc %in% "AUCall" && any(profile_time > profile_tlast)) {
     mapped_end <- min(profile_time[profile_time > profile_tlast])
   }
   idx_1 <- seq_len(length(conc) - 1L)

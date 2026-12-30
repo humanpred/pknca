@@ -366,6 +366,20 @@ test_that("choose_interval_method_profile gives a piece its profile segment's me
       info = method
     )
   }
+  # AUCall when the last profile sample is above LOQ (no BLQ after Tlast = 2):
+  # an estimated zero at the interval end (t = 4) is not integrated
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    expected_step <- if (method == "linear") "linear" else "log"
+    expect_equal(
+      choose_interval_method_profile(
+        conc = c(0, 2, 1, 0), time = c(0, 1, 2, 4), tlast = 2,
+        method = method, auc.type = "AUCall", options = list(),
+        profile_conc = c(0, 2, 1), profile_time = c(0, 1, 2)
+      ),
+      c("linear", expected_step, "zero", "zero"),
+      info = method
+    )
+  }
   # lin-log:  a piece ending at the interval's Tmax is linear; after it, log
   expect_equal(
     choose_interval_method_profile(
