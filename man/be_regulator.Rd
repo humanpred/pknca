@@ -76,6 +76,9 @@ within 80.00-125.00\%, while the relative mean \strong{Cmin} must be at least
 80.0\%, with no confidence interval requirement and no upper limit
 (\code{limit_upper = Inf}); the notice names Cmin only, and \code{ctrough} (and
 their dose-normalized forms) is judged like Cmin by PKNCA's choice.
+Because PKNCA cannot tell that data are from steady state and widens Cmax
+and AUC by default for replicated data, give \code{widen_default = FALSE} in
+\code{\link[=be_assess]{be_assess()}} for steady-state data.
 Submissions filed before 27 December 2025 followed the earlier 2018 rule
 (Cmax judged by its ratio of geometric means alone within 80.0-125.0\%,
 and only AUC widened).  Critical dose drugs (section 2.1.1.6) are not

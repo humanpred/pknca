@@ -445,9 +445,9 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
 
   conc_df <- pknca_conc_table(o_conc)
   d_concu <- conc_df[, group_conc_cols, drop = FALSE]
-  d_concu[[concu_col]] <- conc_df[[o_conc$columns$concu]]
-  d_concu[[amountu_col]] <- conc_df[[o_conc$columns$amountu]]
-  d_concu[[timeu_col]] <- conc_df[[o_conc$columns$timeu]]
+  d_concu[[concu_col]] <- as.character(conc_df[[o_conc$columns$concu]])
+  d_concu[[amountu_col]] <- as.character(conc_df[[o_conc$columns$amountu]])
+  d_concu[[timeu_col]] <- as.character(conc_df[[o_conc$columns$timeu]])
   d_concu <- unique(d_concu)
 
   if (has_dose) {
@@ -455,7 +455,7 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
     doseu_col <- internal_unit_cols[["doseu"]]
     dose_df <- as.data.frame(o_dose)
     d_doseu <- dose_df[, group_dose_cols, drop = FALSE]
-    d_doseu[[doseu_col]] <- dose_df[[o_dose$columns$doseu]]
+    d_doseu[[doseu_col]] <- as.character(dose_df[[o_dose$columns$doseu]])
     d_doseu <- unique(d_doseu)
     join_cols <- intersect(group_conc_cols, group_dose_cols)
     if (length(join_cols) > 0L) {
@@ -1395,7 +1395,8 @@ pknca_units_unmatched_labels <- function(conversions) {
 pknca_units_report_unmatched <- function(unmatched_labels, has_pref,
                                          call = rlang::caller_env()) {
   if (length(unmatched_labels) == 0L) {
-    return(invisible(NULL))
+    # All callers check length(unmatched_labels) > 0L before calling
+    return(invisible(NULL)) # nocov
   }
   label_text <- paste0("'", unmatched_labels, "'", collapse = ", ")
   if (has_pref) {
@@ -1801,9 +1802,6 @@ pknca_units_is_parenthesized <- function(unit) {
   }
   chars <- strsplit(unit, split = "", fixed = TRUE)[[1L]]
   n <- length(chars)
-  if (n < 2L) {
-    return(FALSE)
-  }
   depth <- cumsum((chars == "(") - (chars == ")"))
   all(depth[-n] >= 1L) && depth[n] == 0L
 }
@@ -2144,8 +2142,14 @@ pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_m
     # secondary parameter was calculated within one interval) can only be
     # described by the rows that name no reference either.  Matching it against
     # the reference-keyed rows as well would give it one row per reference group.
-    for (col in setdiff(grep("_ref$", names(units), value = TRUE), names(ret))) {
-      units <- units[is.na(units[[col]]), setdiff(names(units), col), drop = FALSE]
+    # Every `_ref` column of `units` absent from `ret` is dropped along with
+    # its reference-keyed rows, even when `units` lacks its base column: a
+    # real grouping column ending in `_ref` (such as `arm_ref`) is present in
+    # `ret` and so is never touched here.
+    ref_cols <- grep(pattern = "_ref$", x = names(units), value = TRUE)
+    for (col in setdiff(ref_cols, names(ret))) {
+      units <-
+        units[is.na(units[[col]]), setdiff(names(units), col), drop = FALSE]
     }
     # Key explicitly by PPTESTCD and any group/_ref columns of `units`, never
     # by unit-value columns.  The units table that PKNCAdata() builds holds
@@ -2220,9 +2224,13 @@ pknca_units_table_join_pairs <- function(units, result) {
   if (length(group_cols) == 0) {
     return(pknca_units_table_compose_single(units, result))
   }
+  has_ref_cols <-
+    length(
+      secondary_ref_group_col_names(units[, group_cols, drop = FALSE])
+    ) > 0L
   needs_pairs <-
     length(group_cols) > 0 &&
-    !any(endsWith(group_cols, "_ref")) &&
+    !has_ref_cols &&
     all(paste0(group_cols, "_ref") %in% names(result))
   if (!needs_pairs) {
     return(units)
@@ -2269,7 +2277,7 @@ pknca_units_table_join_pairs <- function(units, result) {
 # result naming no reference (a renal clearance within one interval) keeps the
 # row the table gives it.
 pknca_units_table_compose_single <- function(units, result) {
-  ref_cols <- grep("_ref$", names(result), value = TRUE)
+  ref_cols <- secondary_ref_group_col_names(result)
   with_ref <- rowSums(!is.na(result[, ref_cols, drop = FALSE])) > 0
   if (length(ref_cols) == 0 || !any(with_ref)) {
     return(units)
@@ -2308,7 +2316,7 @@ pknca_units_table_compose_single <- function(units, result) {
 # that `allow_partial_missing_units` lets units be missing, as for any other
 # result (pknca_unit_conversion() then warns).
 abort_mr_units_unmatched <- function(result, units, allow_partial_missing_units = FALSE) {
-  ref_cols <- grep("_ref$", names(units), value = TRUE)
+  ref_cols <- intersect(names(units), secondary_ref_group_col_names(result))
   if (length(ref_cols) == 0) {
     return(invisible(NULL))
   }
