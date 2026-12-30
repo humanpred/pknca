@@ -1298,3 +1298,31 @@ test_that("get_summary_PKNCAresults_count_N() handles degenerate inputs", {
   expect_identical(nrow(out_empty), 0L)
   expect_identical(out_empty$N, character(0))
 })
+
+test_that("summary() returns one row when every group column is dropped", {
+  d_conc <- data.frame(
+    ID = c(1L, 1L, 2L, 2L),
+    time = c(0, 1, 0, 1),
+    conc = c(1, 2, 3, 4)
+  )
+  res <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | ID),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  ))
+  expect_warning(
+    s_with_n <- summary(res, drop_group = c("start", "end", "ID")),
+    class = "pknca_warning_drop_start_end"
+  )
+  expect_identical(nrow(s_with_n), 1L)
+  expect_identical(names(s_with_n), c("N", "cmax"))
+  expect_identical(s_with_n$N, "2")
+  expect_identical(s_with_n$cmax, "2.83 [52.1]")
+
+  expect_warning(
+    s_no_n <- summary(res, drop_group = c("start", "end", "ID"), summarize_n = FALSE),
+    class = "pknca_warning_drop_start_end"
+  )
+  expect_identical(nrow(s_no_n), 1L)
+  expect_identical(names(s_no_n), "cmax")
+  expect_identical(s_no_n$cmax, "2.83 [52.1]")
+})

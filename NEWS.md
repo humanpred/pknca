@@ -2461,13 +2461,16 @@ analysis that relied on the generated intervals:
 * `summary()` on `PKNCAresults` objects no longer stops with `factor level is
   duplicated` when distinct groups paste to the same text (for example,
   `study = "A"` with `arm = "B C"` and `study = "A B"` with `arm = "C"`, or
-  `NA` alongside `"NA"`):  subject counts (`N`) are now aligned to the summary
-  groups by joining on the group columns directly, preserving row and column
-  order for non-colliding groups.  Internal group and window keys elsewhere in
-  the package (including CDISC interval numbering, secondary-parameter override
-  matching, unit reconciliation caching, and bioequivalence replicate
-  detection) now escape separator and missing-value markers so group values
-  containing spaces, `"\r"`, or control bytes cannot collide.
+  `NA` alongside `"NA"`), and dropping every group column (including `start`
+  and `end`) now returns one summary row instead of an error:  subject counts
+  (`N`) are aligned to the summary groups by joining on the group columns
+  directly, preserving row and column order for non-colliding groups.  Internal
+  group and window keys elsewhere in the package (including CDISC interval
+  numbering, secondary-parameter override and reference-tie matching, unit
+  reconciliation caching, and bioequivalence model caching) now escape
+  separator and missing-value markers (and bioequivalence replicate detection
+  checks `(subject, treatment)` pairs directly) so group values containing
+  spaces, `"\r"`, or control bytes cannot collide.
 
 * Reading `timeu` from a `PKNCAconc` object's `$units` list now uses exact
   indexing (`[["timeu"]]`) instead of `$timeu`, which partially matched
