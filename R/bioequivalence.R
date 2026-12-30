@@ -1069,14 +1069,9 @@ be_within_var <- function(data, value, subject, period, treatment,
 
 #' @export
 print.be_within_var <- function(x, ...) {
-  comp_str <- if (!is.null(x$comparison)) {
-    sprintf(", comparison %s", x$comparison)
-  } else {
-    ""
-  }
   cat(sprintf(
-    "Within-subject variability (model_type %s%s):\n",
-    x$model_type, comp_str
+    "Within-subject variability (model_type %s, comparison %s):\n",
+    x$model_type, x$comparison
   ))
   per_pair_ref <- length(x$swR) > 1L
   if (!per_pair_ref) {
@@ -1548,9 +1543,6 @@ print.be_within_var <- function(x, ...) {
   concepts <- names(.be_concept_like_map)[.be_concept_like_map == like]
   all_concepts <- parameter_classification()$concept
   candidates <- names(all_concepts)[all_concepts %in% concepts]
-  if (length(candidates) == 0L) {
-    return(character())
-  }
   all_intervals <- get.interval.cols()
   funs <- vapply(
     X = all_intervals[candidates],
@@ -5191,14 +5183,10 @@ print.be_assess <- function(x, ...) {
       paste0("Bioequivalence assessment: ", attr(x, "regulator"), " (model_type %s, %g%% CI)\n")
     }
   cat(sprintf(header, attr(x, "model_type"), (1 - attr(x, "alpha")) * 100))
-  comp <- attr(x, "comparison")
-  comp_str <-
-    if (!is.null(comp) && !is.na(comp)) {
-      sprintf(", comparison: %s", comp)
-    } else {
-      ""
-    }
-  cat(sprintf("Design: %s%s\n\n", attr(x, "design"), comp_str))
+  cat(sprintf(
+    "Design: %s, comparison: %s\n\n",
+    attr(x, "design"), attr(x, "comparison")
+  ))
   print.data.frame(format(x), row.names = FALSE, ...)
   if (!is.null(attr(x, "caption"))) {
     cat(paste0("\nCaption: ", attr(x, "caption"), "\n"), fill = TRUE)
@@ -5215,15 +5203,9 @@ summary.be_assess <- function(object, ...) {
   out$ci_lower <- round(out$ci_lower, 2)
   out$ci_upper <- round(out$ci_upper, 2)
   comp <- attr(object, "comparison")
-  comp_str <-
-    if (!is.null(comp) && !is.na(comp)) {
-      sprintf(", comparison %s", comp)
-    } else {
-      ""
-    }
   caption <- sprintf(
-    "%s assessment (model_type %s%s, %g%% CI); %s",
-    attr(object, "regulator"), attr(object, "model_type"), comp_str,
+    "%s assessment (model_type %s, comparison %s, %g%% CI); %s",
+    attr(object, "regulator"), attr(object, "model_type"), comp,
     (1 - attr(object, "alpha")) * 100,
     if ("pass" %in% names(out)) {
       "pass = bioequivalent."
@@ -5410,17 +5392,10 @@ as.data.frame.be_compare <- function(x, ...) {
 
 #' @export
 print.be_compare <- function(x, ...) {
-  comp <- attr(x, "comparison")
-  comp_str <-
-    if (!is.null(comp) && !is.na(comp)) {
-      sprintf(", comparison: %s", comp)
-    } else {
-      ""
-    }
   cat(sprintf(
-    "Bioequivalence comparison across %s (%g%% CI%s)\n\n",
+    "Bioequivalence comparison across %s (%g%% CI, comparison: %s)\n\n",
     paste(attr(x, "regulators"), collapse = ", "),
-    (1 - attr(x, "alpha")) * 100, comp_str
+    (1 - attr(x, "alpha")) * 100, attr(x, "comparison")
   ))
   d <- as.data.frame(x)
   show <- c(
@@ -5452,12 +5427,10 @@ summary.be_compare <- function(object, ...) {
   reg_order <- intersect(attr(object, "regulators"), names(grid))
   grid <- grid[, c("endpoint", reg_order), drop = FALSE]
   comp <- attr(object, "comparison")
-  caption <-
-    if (!is.null(comp) && !is.na(comp)) {
-      sprintf("Pass/fail by endpoint and regulator (comparison: %s).", comp)
-    } else {
-      "Pass/fail by endpoint and regulator."
-    }
+  caption <- sprintf(
+    "Pass/fail by endpoint and regulator (comparison: %s).",
+    comp
+  )
   structure(
     grid,
     class = c("summary_be_compare", "data.frame"),

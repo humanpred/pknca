@@ -376,6 +376,99 @@ resolve_selection <- function(x, available, arg_name) {
   unique(c(intersect(x, known_params), from_concepts))
 }
 
+# Validate and expand extra `...` columns for pknca_interval_table() to one
+# value per interval.  Each argument must be uniquely named, must not collide
+# with an NCA parameter or internal long-form column, and must be a 1D atomic
+# vector (including factor, Date, and POSIXct) of length 1 or `n_intervals`.
+interval_extra_cols <- function(extra,
+                                n_intervals,
+                                call = rlang::caller_env()) {
+  if (length(extra) == 0L) {
+    return(list())
+  }
+  extra_names <- names(extra)
+  if (is.null(extra_names) || any(is.na(extra_names) | extra_names == "")) {
+    rlang::abort(
+      "All extra columns passed via `...` must be named.",
+      class = "pknca_error_interval_extra_unnamed",
+      call = call
+    )
+  }
+  dup_names <- unique(extra_names[duplicated(extra_names)])
+  if (length(dup_names) > 0L) {
+    rlang::abort(
+      sprintf(
+        "Duplicate extra column name(s) in `...`: %s.",
+        paste0("'", dup_names, "'", collapse = ", ")
+      ),
+      class = "pknca_error_interval_extra_duplicate_name",
+      call = call
+    )
+  }
+  reserved <- c(
+    names(get.interval.cols()),
+    "param",
+    "calculate",
+    pknca_interval_row_col
+  )
+  bad_names <- intersect(extra_names, reserved)
+  if (length(bad_names) > 0L) {
+    rlang::abort(
+      sprintf(
+        paste0(
+          "Extra column(s) in `...` cannot reuse an NCA parameter or ",
+          "internal interval column name: %s. ",
+          "Use `include` or `exclude` to choose parameters."
+        ),
+        paste0("'", bad_names, "'", collapse = ", ")
+      ),
+      class = "pknca_error_interval_extra_reserved_name",
+      call = call
+    )
+  }
+  for (n in extra_names) {
+    val <- extra[[n]]
+    if (!checkmate::test_atomic_vector(val)) {
+      rlang::abort(
+        sprintf(
+          paste0(
+            "Extra column '%s' must be a vector (an atomic vector, ",
+            "factor, Date, or POSIXct), not '%s'."
+          ),
+          n, class(val)[1]
+        ),
+        class = "pknca_error_interval_extra_type",
+        call = call
+      )
+    }
+    len <- length(val)
+    if (len == 1L) {
+      extra[[n]] <- rep(val, times = n_intervals)
+    } else if (len != n_intervals) {
+      interval_label <-
+        if (n_intervals == 1L) {
+          "1 interval"
+        } else {
+          sprintf("%d intervals", n_intervals)
+        }
+      rlang::abort(
+        sprintf(
+          paste0(
+            "Extra column '%s' has length %d, which does not match %s. ",
+            "Each column in `...` must have length 1 or match the number ",
+            "of intervals (repeat `start` and `end` to create more ",
+            "intervals)."
+          ),
+          n, len, interval_label
+        ),
+        class = "pknca_error_interval_extra_length",
+        call = call
+      )
+    }
+  }
+  extra
+}
+
 #' Build an interval specification from a description of the analysis
 #'
 #' Chooses the NCA parameters to calculate for an interval, and the imputation
@@ -448,8 +541,13 @@ resolve_selection <- function(x, available, arg_name) {
 #'   follows from it, and `"all"` gives `aucall` (`aucivall`) or `aucint.all`
 #'   (`aucivint.all`) and what follows from it instead.  Has no effect for
 #'   interval collections (`sample_type = "interval"`).
-#' @param ... Columns to add to every row, typically the groups the interval
-#'   applies to.
+#' @param ... Named extra columns to add to each interval, typically the groups
+#'   the interval applies to.  Each value must be a vector (atomic, factor,
+#'   `Date`, or `POSIXct`) of length 1 (applied to every interval) or the
+#'   number of intervals (the longest of `start` and `end`), and is carried
+#'   onto every row produced for its interval.  All arguments in `...` must be
+#'   uniquely named and must not reuse an NCA parameter or internal interval
+#'   column name (use `include` and `exclude` to select parameters).
 #' @returns A data.frame with one or more rows per interval:  `start`, `end`, a
 #'   logical column per parameter, an `impute` column when any imputation
 #'   applies, and any columns given in `...`.  An interval is split into more
@@ -603,9 +701,9 @@ pknca_interval_table <- function(start, end,
     )
   long$impute <- ifelse(long$param %in% excluded_from_impute, NA_character_, impute)
   long[[pknca_interval_row_col]] <- rep(seq_len(n_intervals), each = length(params))
-  extra <- list(...)
+  extra <- interval_extra_cols(list(...), n_intervals = n_intervals)
   for (n in names(extra)) {
-    long[[n]] <- extra[[n]]
+    long[[n]] <- rep(extra[[n]], each = length(params))
   }
   # An interval that ends at infinity cannot give a parameter that needs a
   # finite end; one that was asked for by name or concept is said to be dropped

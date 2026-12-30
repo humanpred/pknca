@@ -684,6 +684,19 @@ test_that("as.data.frame.PKNCAresults wide keeps excluded values and summarizes 
     d_wide_overlap$exclude,
     "cmax, tmax: reason; tmax, half.life: other reason"
   )
+
+  # A single reason containing "; " is split and listed as separate reasons
+  o_excl_joined <- exclude(
+    o_res,
+    reason = "vomited; dose uncertain",
+    mask = mask_cmax_tmax
+  )
+  d_wide_joined <- as.data.frame(o_excl_joined, out_format = "wide")
+  expect_identical(nrow(d_wide_joined), 1L)
+  expect_identical(
+    d_wide_joined$exclude,
+    "cmax, tmax: vomited; cmax, tmax: dose uncertain"
+  )
 })
 
 test_that("as.data.frame.PKNCAresults wide uses unitless parameter names in exclude with units", {
