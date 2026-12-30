@@ -3693,7 +3693,7 @@ test_that("be_within_var aborts when the reference formulation is absent or has 
   )
 })
 
-test_that("be_within_var leaves test variability NA when multiple test formulations are present", {
+test_that("be_within_var returns named per-arm reference and NA test variability when multiple test formulations are unreplicated", {
   d <- data.frame(
     subject = rep(1:6, each = 4L),
     period = rep(1:4, times = 6L),
@@ -3717,33 +3717,100 @@ test_that("be_within_var leaves test variability NA when multiple test formulati
     data = ref_rows
   )
   s2w_exp <- stats::deviance(fit_ref) / fit_ref$df.residual
-  expect_equal(wv$s2wR, s2w_exp, tolerance = 1e-12)
-  expect_equal(wv$swR, sqrt(s2w_exp), tolerance = 1e-12)
-  expect_identical(wv$df_wR, fit_ref$df.residual)
-  expect_true(is.na(wv$swT))
-  expect_true(is.na(wv$s2wT))
-  expect_true(is.na(wv$cvwt_percent))
-  expect_true(is.na(wv$df_wT))
-  expect_true(is.na(wv$sw_ratio))
-  expect_true(is.na(wv$sw_ratio_ci_upper))
+  sw_exp <- sqrt(s2w_exp)
+  cvwr_exp <- sqrt(exp(s2w_exp) - 1) * 100
+  na_arms <- c(T1 = NA_real_, T2 = NA_real_)
+
+  expect_identical(wv$comparison, "pairwise")
+  expect_equal(wv$s2wR, c(T1 = s2w_exp, T2 = s2w_exp), tolerance = 1e-12)
+  expect_equal(wv$swR, c(T1 = sw_exp, T2 = sw_exp), tolerance = 1e-12)
+  expect_equal(
+    wv$cvwr_percent,
+    c(T1 = cvwr_exp, T2 = cvwr_exp),
+    tolerance = 1e-12
+  )
+  expect_identical(
+    wv$df_wR,
+    c(T1 = fit_ref$df.residual, T2 = fit_ref$df.residual)
+  )
+  expect_identical(wv$swT, na_arms)
+  expect_identical(wv$s2wT, na_arms)
+  expect_identical(wv$cvwt_percent, na_arms)
+  expect_identical(wv$df_wT, na_arms)
+  expect_identical(wv$sw_ratio, na_arms)
+  expect_identical(wv$sw_ratio_ci_upper, na_arms)
+
+  wv_all <- be_within_var(
+    d, "PK", "subject", "period", "treatment", "R",
+    comparison = "all_arms"
+  )
+  expect_identical(wv_all$comparison, "all_arms")
+  expect_equal(wv_all$s2wR, s2w_exp, tolerance = 1e-12)
+  expect_equal(wv_all$swR, sw_exp, tolerance = 1e-12)
+  expect_equal(wv_all$cvwr_percent, cvwr_exp, tolerance = 1e-12)
+  expect_identical(wv_all$df_wR, fit_ref$df.residual)
+  expect_identical(wv_all$swT, na_arms)
+  expect_identical(wv_all$s2wT, na_arms)
+  expect_identical(wv_all$cvwt_percent, na_arms)
+  expect_identical(wv_all$df_wT, na_arms)
+  expect_identical(wv_all$sw_ratio, na_arms)
+  expect_identical(wv_all$sw_ratio_ci_upper, na_arms)
 })
 
-test_that(".be_anova_est omits period from the repeated-measures model when only one period is present", {
+test_that("ANOVA omits period from the repeated-measures model when only one period is present", {
   work <- data.frame(
+    PPTESTCD = "auclast",
     .subject = factor(rep(1:6, each = 2L)),
+    .sequence = factor(rep(NA_character_, 12L)),
     .period = factor(rep("1", 12L)),
     .trt = factor(rep(c("R", "T"), times = 6L), levels = c("R", "T")),
-    .logval = c(4.0, 4.15, 4.5, 4.55, 3.8, 3.92, 4.2, 4.30, 4.6, 4.78, 4.1, 4.22)
+    .logval = c(4.0, 4.15, 4.5, 4.55, 3.8, 3.92, 4.2, 4.30, 4.6, 4.78, 4.1, 4.22),
+    .units = NA_character_
   )
-  est <- .be_anova_est(work, "R", "T", alpha = 0.10)
   diffs <- work$.logval[work$.trt == "T"] - work$.logval[work$.trt == "R"]
   tt <- stats::t.test(diffs, conf.level = 0.90)
-  expect_equal(est$pe_log, mean(diffs), tolerance = 1e-12)
-  expect_equal(est$se, stats::sd(diffs) / sqrt(length(diffs)), tolerance = 1e-12)
-  expect_identical(est$df, 5L)
-  expect_equal(est$gmr_percent, exp(mean(diffs)) * 100, tolerance = 1e-12)
+
+  fit <- be_fit_model_single(work, model_type = "anova", scaling = FALSE)
+  expect_identical(attr(stats::terms(fit$model), "term.labels"), ".trt")
+
+  anova_lm <- .be_anova_fit(work, reference_value = "R")
+  expect_identical(
+    attr(stats::terms(anova_lm), "term.labels"),
+    c(".subject", ".trt")
+  )
+  ctr <- .be_anova_contrast_est(anova_lm, "R", "T", alpha = 0.10)
+  expect_equal(ctr$pe_log, mean(diffs), tolerance = 1e-12)
   expect_equal(
-    c(est$ci_lower, est$ci_upper),
+    ctr$se,
+    stats::sd(diffs) / sqrt(length(diffs)),
+    tolerance = 1e-12
+  )
+  expect_identical(ctr$df, 5L)
+  expect_equal(ctr$gmr_percent, exp(mean(diffs)) * 100, tolerance = 1e-12)
+  expect_equal(
+    c(ctr$ci_lower, ctr$ci_upper),
+    exp(as.numeric(tt$conf.int)) * 100,
+    tolerance = 1e-10
+  )
+
+  skip_if_no_be_mixed()
+  est <- be_extract_param(fit, work, alpha = 0.10)
+  expect_identical(est$test, "T")
+  expect_identical(est$n, 6L)
+  expect_identical(est$model_df, 5L)
+  expect_equal(
+    est$gm_reference,
+    exp(mean(work$.logval[work$.trt == "R"])),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    est$gm_test,
+    exp(mean(work$.logval[work$.trt == "T"])),
+    tolerance = 1e-10
+  )
+  expect_equal(est$model_gmr_percent, exp(mean(diffs)) * 100, tolerance = 1e-12)
+  expect_equal(
+    c(est$model_ci_lower, est$model_ci_upper),
     exp(as.numeric(tt$conf.int)) * 100,
     tolerance = 1e-10
   )
@@ -3794,7 +3861,7 @@ test_that("be_assess parallel ANOVA returns NA arm geometric means when emmeans 
   expect_false(anyNA(res_full$gm_test))
   expect_false(anyNA(res_full$gm_test_lower))
   expect_false(anyNA(res_full$gm_test_upper))
-  local_mocked_bindings(.be_has_package = be_without_emmeans)
+  local_mocked_bindings(pknca_has_package = be_without_emmeans)
   res_no_emm <- be_assess(
     d, "treatment", "R", "auclast",
     regulator = "ABE", model_type = "anova"

@@ -137,7 +137,7 @@ fda_drop_second_reference <- function(d) {
 fda_flat_objective <- function(u, d) {
   .Machine$double.xmax
 }
-fda_nonstationary_optimize <- function(d) {
+fda_nonstationary_optimize <- function(d, ds_ep = NULL) {
   list(par = .be_fda_start(d, 0.9), value = 0, convergence = 0L)
 }
 fda_zero_information <- function(fit, d, M) {
