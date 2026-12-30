@@ -17,6 +17,63 @@ time_same <- function(x, y) {
   (x == y) | dplyr::near(x, y, tol = time_tolerance(x, y))
 }
 
+# Snap values in `x` to exact values in `target` when they agree within
+# `time_same()` and `target` is not already present in `all_x` (default `x`).
+#
+# An exact match always wins and locks both the target and that value so it is
+# not moved to another target.  Without an exact match, at most one distinct
+# value within `time_same()` of a target is snapped to it -- the unique closest
+# distinct value in `all_x` (all occurrences of that value in `x` move together,
+# keeping sparse replicates at one time aligned), and only when replacing it
+# neither collides with nor crosses any other distinct value.  Two distinct
+# values equally close on opposite sides of a target are left untouched.  Two
+# different samples within the tolerance therefore always keep their order and
+# are never made equal.
+snap_time <- function(x, target, all_x = x) {
+  if (length(x) == 0L || length(target) == 0L) {
+    return(x)
+  }
+  targets <- unique(target[is.finite(target)])
+  if (length(targets) == 0L) {
+    return(x)
+  }
+  ref <- if (missing(all_x)) x else c(x, all_x)
+  vals <- unique(ref[is.finite(ref)])
+  if (length(vals) == 0L) {
+    return(x)
+  }
+  exact_targets <- targets[targets %in% vals]
+  locked_vals <- exact_targets
+  remaining_targets <- setdiff(targets, exact_targets)
+  if (length(remaining_targets) == 0L) {
+    return(x)
+  }
+  for (t_ref in remaining_targets) {
+    free_vals <- setdiff(vals, locked_vals)
+    if (length(free_vals) == 0L) {
+      break
+    }
+    near_mask <- time_same(free_vals, t_ref) %in% TRUE
+    if (!any(near_mask)) {
+      next
+    }
+    cand <- free_vals[near_mask]
+    dists <- abs(cand - t_ref)
+    best <- cand[dists == min(dists)]
+    if (length(best) != 1L) {
+      next
+    }
+    other <- setdiff(vals, best)
+    if (t_ref %in% other || any((other < best) != (other < t_ref))) {
+      next
+    }
+    x[x %in% best] <- t_ref
+    vals[vals %in% best] <- t_ref
+    locked_vals <- c(locked_vals, t_ref)
+  }
+  x
+}
+
 # Sort times and drop the ones that repeat, treating times that differ only by
 # floating-point representation as one time.
 sort_unique_time <- function(x) {

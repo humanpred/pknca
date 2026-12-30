@@ -2456,17 +2456,26 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
-* `pk.calc.half.life()`, `pk.calc.c0()`, and `pk.nca()` now compare shifted
-  times against dose times, infusion ends, `min.hl.start.time`, `tmax`,
-  `tlast`, and interval boundaries with floating-point tolerance
-  (`time_same()`), matching `pk.calc.ceoi()`.  Previously, shifting
-  concentration times by a non-zero interval start could leave a sample at the
-  end of an infusion slightly above `duration.dose` (for example,
-  `(0.1 + 0.2) - 0.1 > 0.2`), causing automatic half-life selection to include
-  the end-of-infusion point and manual selection to accept it instead of
-  raising `pknca_error_halflife_manual_before_end_of_dose`, and could drop a
-  sample at `min.hl.start.time` or the interval `end` or misclassify a sample
-  at `time.dose` in `pk.calc.c0()`.
+* When `pk.nca()` subsets and shifts an interval's data, times (and dose times
+  or infusion ends) within floating-point tolerance (`time_same()`) of the
+  interval `start`, `end`, dose times, or infusion ends are snapped to those
+  exact values, so every parameter (including `ctrough`, `ptr`, `cstart`,
+  `ceoi`, `c0`, `half.life`, `auclast`, `aucall`, `aumclast`, `aucinf.*`,
+  `aucint.*`, `auciv*`, and `cav.*`) and interval imputation see exact
+  boundary and dose times.  Direct calls to `pk.calc.half.life()`,
+  `pk.calc.c0()`, and `pk.calc.ceoi()` snap times the same way against dose
+  times, infusion ends, `min.hl.start.time`, `tmax`, and `tlast`.  An exact
+  match always wins, and without one at most the unique closest distinct time
+  is snapped (never colliding with or crossing another sample), so two
+  different samples within the tolerance keep their order and are never made
+  equal.  Previously, non-zero interval starts could leave a sample at the
+  start, end, or end of an infusion off by rounding (for example,
+  `0.1 + 0.2 != 0.3` or `(0.1 + 0.2) - 0.1 > 0.2`), causing `auclast`,
+  `aucall`, `aumclast`, `aucinf.obs`, `cav.*`, `cstart`, `ctrough`, or `ptr`
+  to return `NA`, automatic half-life selection to include the end-of-infusion
+  point and manual selection to accept it instead of raising
+  `pknca_error_halflife_manual_before_end_of_dose`, or `pk.calc.c0()` to
+  misclassify a sample at `time.dose`.
 
 * `pk.calc.half.life()` (and `pk.nca()`) no longer emits per-candidate
   warnings for spans that are not chosen:  with `min.hl.points = 2`,

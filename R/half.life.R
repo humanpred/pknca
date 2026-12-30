@@ -649,22 +649,23 @@ pknca_concept(pk.calc.half.life) <- "half_life"
 filter_hl_candidates <- function(data, tmax, allow.tmax.in.half.life, min.hl.start.time) {
   time_num <- as.numeric(data$time)
   tmax_num <- as.numeric(tmax)
+  min_start <- as.numeric(min.hl.start.time)
+  # Snap separately against tmax and min.hl.start.time so an exact match on
+  # tmax (such as (24 + 0.2) - 24) does not block snapping to min.hl.start.time.
+  time_tmax <- snap_time(time_num, tmax_num)
   # A missing Tmax leaves no point after it (`%in% TRUE`), so too few points.
-  # time_same() keeps boundary matches intact after shifting by interval start.
   keep <-
     if (allow.tmax.in.half.life) {
-      (time_num >= tmax_num | time_same(time_num, tmax_num)) %in% TRUE
+      (time_tmax >= tmax_num) %in% TRUE
     } else {
-      (time_num > tmax_num & !time_same(time_num, tmax_num)) %in% TRUE
+      (time_tmax > tmax_num) %in% TRUE
     }
   # Every candidate span ends at the last point, so a span that may not start
   # before min.hl.start.time cannot include any point before it (0 does not
   # restrict the span, even for negative times).
-  if (min.hl.start.time > 0) {
-    keep <-
-      keep &
-      ((time_num >= min.hl.start.time |
-          time_same(time_num, min.hl.start.time)) %in% TRUE)
+  if (min_start > 0) {
+    time_min <- snap_time(time_num, min_start)
+    keep <- keep & ((time_min >= min_start) %in% TRUE)
   }
   out <- data[keep, , drop = FALSE]
   out[order(as.numeric(out$time)), , drop = FALSE]
@@ -811,6 +812,7 @@ drop_tobit_blq_na_lloq <- function(data, call = rlang::caller_env()) {
 # rather than silently dropping it.
 filter_hl_after_dose <- function(data, time.dose, duration.dose,
                                  manually.selected.points = FALSE,
+                                 time_all = NULL,
                                  call = rlang::caller_env()) {
   if (is.null(time.dose)) {
     return(data)
@@ -824,9 +826,11 @@ filter_hl_after_dose <- function(data, time.dose, duration.dose,
   }
   last_end_dose <- max(end_dose, na.rm = TRUE)
   time_num <- as.numeric(data$time)
-  # time_same() matches shifted infusion ends such as (0.1 + 0.2) - 0.1 to 0.2
-  before_end <-
-    (time_num <= last_end_dose | time_same(time_num, last_end_dose)) %in% TRUE
+  all_num <- if (is.null(time_all)) time_num else as.numeric(time_all)
+  # Snap for direct calls (such as (0.1 + 0.2) - 0.1 against 0.2) without
+  # equating two distinct samples.
+  time_cmp <- snap_time(time_num, last_end_dose, all_x = all_num)
+  before_end <- (time_cmp <= last_end_dose) %in% TRUE
   if (manually.selected.points && any(before_end)) {
     bad_times <- data$time[before_end]
     rlang::abort(
@@ -943,6 +947,7 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
         time.dose = time.dose,
         duration.dose = duration.dose,
         manually.selected.points = manual_selection,
+        time_all = time,
         call = call
       )
   }
@@ -952,6 +957,7 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
       time.dose = time.dose,
       duration.dose = duration.dose,
       manually.selected.points = !is_tobit && manual_selection,
+      time_all = time,
       call = call
     )
   list(data_measured = data_measured, data = data, data_tobit = data_tobit)
@@ -1351,12 +1357,9 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list(),
     if (is.na(tlast)) {
       nrow(data)
     } else {
-      time_num <- as.numeric(data$time)
       tlast_num <- as.numeric(tlast)
-      sum(
-        time_num <= tlast_num | time_same(time_num, tlast_num),
-        na.rm = TRUE
-      )
+      time_cmp <- snap_time(as.numeric(data$time), tlast_num)
+      sum(time_cmp <= tlast_num, na.rm = TRUE)
     }
   adj.tobit.residual <-
     if (n_before_tlast > 2) {
@@ -1824,10 +1827,22 @@ hl_used_in_profile <- function(conc_included, results, time_start, time_end,
       )
   }
   is_tobit <- identical(PKNCA.choose.option(name = "hl_method", options = options), "tobit")
+  shifted_targets <-
+    c(
+      0,
+      time_end - time_start,
+      interval_dose_targets(hl_doses$time.dose, hl_doses$duration.dose)
+    )
+  work_time <-
+    snap_time(
+      as.numeric(work$time) - time_start,
+      shifted_targets,
+      all_x = as.numeric(conc_included$time) - time_start
+    )
   points <-
     hl_fit_points(
       conc = as.numeric(work$conc),
-      time = as.numeric(work$time) - time_start,
+      time = work_time,
       lloq = if (is.null(work[["lloq"]])) NULL else as.numeric(work[["lloq"]]),
       is_tobit = is_tobit,
       time.dose = hl_doses$time.dose,

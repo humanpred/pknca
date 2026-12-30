@@ -2728,3 +2728,62 @@ test_that("canonical_time collapses floating-point-equivalent times and handles 
     c(-Inf, NA_real_, 24, 24, Inf, Inf)
   )
 })
+
+test_that("snap_time snaps within time_same while keeping exact matches and distinct samples", {
+  # Degenerate inputs
+  expect_identical(snap_time(numeric(0), 0.3), numeric(0))
+  expect_identical(snap_time(c(0.1 + 0.2, 1), numeric(0)), c(0.1 + 0.2, 1))
+  expect_identical(snap_time(c(0.1 + 0.2, 1), c(NA_real_, Inf, -Inf)), c(0.1 + 0.2, 1))
+  expect_identical(snap_time(c(NA_real_, NA_real_), 0.3), c(NA_real_, NA_real_))
+  expect_identical(snap_time(0.1 + 0.2, 0.3), 0.3)
+
+  # Single boundary rounding match snaps cleanly, preserving NA entries
+  expect_identical(
+    snap_time(c(NA_real_, 0.1 + 0.2, 1.3), c(0.3, 1.3)),
+    c(NA_real_, 0.3, 1.3)
+  )
+  # Sparse replicates at the same timestamp move together
+  expect_identical(
+    snap_time(c(0.1 + 0.2, 0.1 + 0.2, 1.3), 0.3),
+    c(0.3, 0.3, 1.3)
+  )
+
+  # Exact match wins: another sample within tolerance is untouched
+  expect_identical(
+    snap_time(c(0, 1e-9, 1, 2), 0),
+    c(0, 1e-9, 1, 2)
+  )
+  expect_identical(
+    snap_time(c(-1e-9, 0, 1, 2), 0),
+    c(-1e-9, 0, 1, 2)
+  )
+
+  # Without an exact match, only the unique closest distinct time snaps;
+  # distinct samples keep their strict order and are never made equal
+  snapped_two <- snap_time(c(0.1 + 0.2, 0.3 + 1e-9, 1.3), 0.3)
+  expect_identical(snapped_two, c(0.3, 0.3 + 1e-9, 1.3))
+  expect_true(all(diff(snapped_two) > 0))
+
+  # Symmetric tie on opposite sides of target: neither snaps
+  expect_identical(
+    snap_time(c(-1e-9, 1e-9, 1), 0),
+    c(-1e-9, 1e-9, 1)
+  )
+
+  # Exact match locks that value so a nearby second target cannot move it
+  expect_identical(
+    snap_time(0.3, c(0.3, 0.3 + 1e-10)),
+    0.3
+  )
+
+  # all_x context prevents snapping a subset sample when the full profile has
+  # an exact match or a symmetric tie
+  expect_identical(
+    snap_time(c(1e-9, 1), 0, all_x = c(0, 1e-9, 1)),
+    c(1e-9, 1)
+  )
+  expect_identical(
+    snap_time(c(1e-9, 1), 0, all_x = c(-1e-9, 1e-9, 1)),
+    c(1e-9, 1)
+  )
+})

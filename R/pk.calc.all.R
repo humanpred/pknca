@@ -511,17 +511,72 @@ pk_nca_result_to_df <- function(group_info, result) {
 #' @returns The rows of `data` selected for the interval
 #' @keywords Internal
 filter_interval <- function(data, start, end, include_na=FALSE, include_end=TRUE) {
+  data$time <- snap_time(data$time, c(start, end))
   mask_na <- include_na & is.na(data$time)
-  # time_same() keeps boundary points aligned across floating-point sums
-  mask_keep_start <- data$time >= start | time_same(data$time, start)
+  mask_keep_start <- data$time >= start
   mask_keep_end <-
     if (include_end) {
-      data$time <= end | time_same(data$time, end)
+      data$time <= end
     } else {
-      data$time < end & !time_same(data$time, end)
+      data$time < end
     }
-  mask_time <- mask_keep_start & mask_keep_end
+  mask_time <- (mask_keep_start & mask_keep_end) %in% TRUE
   data[mask_na | mask_time, , drop = FALSE]
+}
+
+# Dose start times and infusion end times (for nonzero finite durations) from
+# a dose schedule, used to snap concentration times to matching dose events.
+interval_dose_targets <- function(time.dose, duration.dose = NULL) {
+  if (is.null(time.dose) || length(time.dose) == 0L) {
+    return(numeric(0))
+  }
+  valid_t <- is.finite(time.dose)
+  targets <- time.dose[valid_t]
+  if (!is.null(duration.dose) && length(duration.dose) > 0L) {
+    dur <-
+      if (length(duration.dose) == 1L) {
+        rep(duration.dose, length(time.dose))
+      } else if (length(duration.dose) == length(time.dose)) {
+        duration.dose
+      } else {
+        rep(NA_real_, length(time.dose))
+      }
+    has_dur <- valid_t & is.finite(dur) & (dur > 0)
+    if (any(has_dur)) {
+      targets <- c(targets, time.dose[has_dur] + dur[has_dur])
+    }
+  }
+  unique(targets)
+}
+
+# Interval bounds, dose times, and infusion ends on the shifted scale
+# (`time - start`), including spanning infusions that started before `start`.
+shifted_interval_targets <- function(start, end,
+                                     time.dose = NULL,
+                                     duration.dose = NULL,
+                                     time.dose.group = NULL,
+                                     duration.dose.group = NULL) {
+  dose_targets <-
+    if (!is.null(time.dose)) {
+      interval_dose_targets(time.dose - start, duration.dose)
+    } else {
+      numeric(0)
+    }
+  if (!is.null(time.dose.group)) {
+    hl_doses <-
+      hl_doses_before_end(
+        time.dose = time.dose.group,
+        duration.dose = duration.dose.group,
+        start = start,
+        end = end
+      )
+    dose_targets <-
+      c(
+        dose_targets,
+        interval_dose_targets(hl_doses$time.dose, hl_doses$duration.dose)
+      )
+  }
+  c(0, end - start, dose_targets)
 }
 
 # Select all doses of a group that start before `end` (excluding NA times and a
@@ -539,7 +594,8 @@ hl_doses_before_end <- function(time.dose, duration.dose, start, end) {
       class = "pknca_error_hl_dose_duration_length"
     )
   }
-  mask <- (time.dose < end & !time_same(time.dose, end)) %in% TRUE
+  time.dose <- snap_time(time.dose, c(start, end))
+  mask <- (time.dose < end) %in% TRUE
   if (!any(mask)) {
     return(list(time.dose = NA_real_, duration.dose = NA_real_))
   }
@@ -1487,13 +1543,58 @@ pk_nca_source_map <- function(conc, time, volume, duration.conc,
                               conc.sparse.group, time.sparse.group,
                               subject, lloq, interval, options,
                               has_sparse_conc) {
+  iv_start <- interval$start[1]
+  iv_end <- interval$end[1]
+  time_start <- interval[["start"]] - iv_start
+  time_end <- interval[["end"]] - iv_start
+  shifted_targets <-
+    shifted_interval_targets(
+      start = iv_start,
+      end = iv_end,
+      time.dose = time.dose,
+      duration.dose = duration.dose,
+      time.dose.group = time.dose.group,
+      duration.dose.group = duration.dose.group
+    )
+  time_all_shifted <-
+    if (is.null(time.group)) time - iv_start else time.group - iv_start
+  time_shifted <-
+    snap_time(time - iv_start, shifted_targets, all_x = time_all_shifted)
+  dose_all_shifted <-
+    if (is.null(time.dose.group)) {
+      time.dose - iv_start
+    } else {
+      time.dose.group - iv_start
+    }
+  time_dose_shifted <-
+    snap_time(
+      time.dose - iv_start,
+      c(time_start, time_end),
+      all_x = dose_all_shifted
+    )
+  time_sparse_shifted <-
+    if (has_sparse_conc) {
+      sparse_all_shifted <-
+        if (is.null(time.sparse.group)) {
+          time.sparse - iv_start
+        } else {
+          time.sparse.group - iv_start
+        }
+      snap_time(
+        time.sparse - iv_start,
+        shifted_targets,
+        all_x = sparse_all_shifted
+      )
+    } else {
+      NULL
+    }
   list(
     conc = conc,
-    time = time - interval$start[1],
+    time = time_shifted,
     volume = volume,
     duration.conc = duration.conc,
     dose = dose,
-    time.dose = time.dose - interval$start[1],
+    time.dose = time_dose_shifted,
     duration.dose = duration.dose,
     route = route,
     conc.group = conc.group,
@@ -1509,16 +1610,15 @@ pk_nca_source_map <- function(conc, time, volume, duration.conc,
     # The pooled individual samples and their subject identifiers are given
     # only for sparse PK
     conc.sparse = conc.sparse,
-    time.sparse =
-      if (has_sparse_conc) time.sparse - interval$start[1] else NULL,
+    time.sparse = time_sparse_shifted,
     conc.sparse.group = conc.sparse.group,
     time.sparse.group = time.sparse.group,
     subject = subject,
     lloq = lloq,
     start = interval[["start"]],
     end = interval[["end"]],
-    time.start = interval[["start"]] - interval$start[1],
-    time.end = interval[["end"]] - interval$start[1],
+    time.start = time_start,
+    time.end = time_end,
     options = options
   )
 }
@@ -1599,6 +1699,37 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   # same imputation the mean profile gets.
   has_sparse_conc <- !is.null(conc.sparse)
   sparse_impute_changed <- FALSE
+  # Snap times that agree with the interval bounds, dose times, or infusion
+  # ends within floating-point tolerance to those exact values so route
+  # resolution, imputation, and all parameters see exact boundary times.
+  iv_start <- interval$start[1]
+  iv_end <- interval$end[1]
+  bounds <- c(iv_start, iv_end)
+  dose_all <- if (is.null(time.dose.group)) time.dose else time.dose.group
+  time.dose <- snap_time(time.dose, bounds, all_x = dose_all)
+  if (!is.null(time.dose.group)) {
+    time.dose.group <- snap_time(time.dose.group, bounds)
+  }
+  unshifted_targets <-
+    c(
+      bounds,
+      interval_dose_targets(time.dose, duration.dose),
+      interval_dose_targets(time.dose.group, duration.dose.group)
+    )
+  time_all <- if (is.null(time.group)) time else time.group
+  time <- snap_time(time, unshifted_targets, all_x = time_all)
+  if (!is.null(time.group)) {
+    time.group <- snap_time(time.group, unshifted_targets)
+  }
+  if (has_sparse_conc) {
+    sparse_all <-
+      if (is.null(time.sparse.group)) time.sparse else time.sparse.group
+    time.sparse <-
+      snap_time(time.sparse, unshifted_targets, all_x = sparse_all)
+  }
+  if (!is.null(time.sparse.group)) {
+    time.sparse.group <- snap_time(time.sparse.group, unshifted_targets)
+  }
 
   # Determine exactly what needs to be calculated in what order.  Start with
   # the interval specification and find any dependencies that are not listed
