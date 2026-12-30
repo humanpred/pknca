@@ -479,37 +479,19 @@ pknca_interval_template <- function(params, excluded_from_impute, impute,
   if (length(params) == 0L) {
     return(NULL)
   }
-  param_impute <-
-    ifelse(params %in% excluded_from_impute, NA_character_, impute)
-  row_imputes <- unique(param_impute)
-  n_rows <- length(row_imputes)
-  col_names <- names(all_intervals)
-  cols <- vector("list", length(col_names) + 1L)
-  names(cols) <- c(col_names, "impute")
-  for (idx in seq_along(col_names)) {
-    n <- col_names[[idx]]
-    if (identical(n, "start")) {
-      cols[[idx]] <- rep(0, n_rows)
-    } else if (identical(n, "end")) {
-      cols[[idx]] <- rep(1, n_rows)
-    } else {
-      cols[[idx]] <- rep(all_intervals[[idx]]$values[1], n_rows)
-    }
-  }
-  for (k in seq_len(n_rows)) {
-    target_imp <- row_imputes[[k]]
-    row_params <-
-      if (is.na(target_imp)) {
-        params[is.na(param_impute)]
-      } else {
-        params[!is.na(param_impute) & param_impute == target_imp]
-      }
-    for (p in row_params) {
-      cols[[p]][[k]] <- TRUE
-    }
-  }
-  cols$impute <- row_imputes
-  structure(cols, class = "data.frame", row.names = .set_row_names(n_rows))
+  long <- data.frame(
+    start = 0,
+    end = 1,
+    param = params,
+    impute = ifelse(params %in% excluded_from_impute, NA_character_, impute)
+  )
+  long[[pknca_interval_row_col]] <- 1L
+  template <- data.frame(start = 0, end = 1, impute = NA_character_)
+  ret <- interval_wider(long, template)
+  ret <- check_interval_col_values(ret, all_intervals)
+  col_order <-
+    c(names(all_intervals), setdiff(names(ret), names(all_intervals)))
+  ret[, col_order, drop = FALSE]
 }
 
 # Parameters, imputation, and single-interval templates for one interval
@@ -535,16 +517,17 @@ pknca_interval_context <- function(dosing = "single",
     )
   }
 
+  if (is.null(impute)) {
+    impute <- context_impute(dosing = dosing, sample_type = sample_type)
+  }
+  checkmate::assert_string(impute, na.ok = TRUE)
+  if (is_impute_empty(impute)) {
+    impute <- NA_character_
+  }
+
   all_intervals <- get.interval.cols()
   use_cache <- is.null(include) && is.null(exclude)
   if (use_cache) {
-    if (is.null(impute)) {
-      impute <- context_impute(dosing = dosing, sample_type = sample_type)
-    }
-    checkmate::assert_string(impute, na.ok = TRUE)
-    if (is_impute_empty(impute)) {
-      impute <- NA_character_
-    }
     cache_key <-
       pknca_interval_context_key(
         dosing = dosing,
@@ -617,15 +600,6 @@ pknca_interval_context <- function(dosing = "single",
     )
   }
 
-  if (!use_cache) {
-    if (is.null(impute)) {
-      impute <- context_impute(dosing = dosing, sample_type = sample_type)
-    }
-    checkmate::assert_string(impute, na.ok = TRUE)
-    if (is_impute_empty(impute)) {
-      impute <- NA_character_
-    }
-  }
   excluded_from_impute <-
     intersect(params, impute_exclusions(impute, route = route))
   finite_only <- finite_interval_params(route = route)
@@ -671,17 +645,14 @@ pknca_interval_replicate_template <- function(tmpl, interval_starts,
                                               interval_ends) {
   k <- nrow(tmpl)
   n_intervals <- length(interval_starts)
-  if (n_intervals == 1L) {
-    ret <- tmpl
-    ret$start <- rep(interval_starts, k)
-    ret$end <- rep(interval_ends, k)
-  } else {
-    ret <- tmpl[rep(seq_len(k), times = n_intervals), , drop = FALSE]
-    ret$start <- rep(interval_starts, each = k)
-    ret$end <- rep(interval_ends, each = k)
-    rownames(ret) <- NULL
-  }
-  ret
+  ret <- lapply(X = tmpl, FUN = rep, times = n_intervals)
+  ret$start <- rep(interval_starts, each = k)
+  ret$end <- rep(interval_ends, each = k)
+  structure(
+    ret,
+    class = "data.frame",
+    row.names = .set_row_names(k * n_intervals)
+  )
 }
 
 # Materialize interval rows for `start` and `end` from a precomputed context
@@ -705,15 +676,13 @@ pknca_interval_rows <- function(context, start, end, extra = list(),
       class = "pknca_warning_interval_include_finite_end"
     )
   }
-  if (!any(is_inf)) {
-    tmpl <- context$template_finite
-    row_counts <- rep(nrow(tmpl), n_intervals)
-    ret <-
-      pknca_interval_replicate_template(
-        tmpl, interval_starts = interval_starts, interval_ends = interval_ends
-      )
-  } else if (all(is_inf)) {
-    tmpl <- context$template_infinite
+  if (!any(is_inf) || all(is_inf)) {
+    tmpl <-
+      if (all(is_inf)) {
+        context$template_infinite
+      } else {
+        context$template_finite
+      }
     if (is.null(tmpl)) {
       rlang::abort(
         "No parameters remain to calculate in any interval",
@@ -738,29 +707,28 @@ pknca_interval_rows <- function(context, start, end, extra = list(),
       if (is.null(tmpl)) {
         next
       }
-      k <- nrow(tmpl)
-      part <- tmpl
-      part$start <- rep(interval_starts[[i]], k)
-      part$end <- rep(interval_ends[[i]], k)
-      parts[[i]] <- part
-      row_counts[[i]] <- k
+      parts[[i]] <-
+        pknca_interval_replicate_template(
+          tmpl,
+          interval_starts = interval_starts[i],
+          interval_ends = interval_ends[i]
+        )
+      row_counts[[i]] <- nrow(tmpl)
     }
-    parts <- parts[row_counts > 0L]
-    ret <- do.call(rbind, parts)
+    ret <- do.call(rbind, parts[row_counts > 0L])
     rownames(ret) <- NULL
   }
   if (all(is.na(ret$impute))) {
     ret$impute <- NULL
   }
   if (length(extra) > 0L) {
-    extra_cols <- vector("list", length(extra))
-    names(extra_cols) <- names(extra)
+    extra_cols <- list()
     for (n in names(extra)) {
       extra_cols[[n]] <- rep(extra[[n]], times = row_counts)
     }
     ret[names(extra_cols)] <- extra_cols
   }
-  assert_interval_end_after_start(start = ret$start, end = ret$end)
+  assert_interval_spec_bounds(ret)
   if (length(extra) > 0L) {
     ret <- check_interval_secondary_cols(ret)
   }

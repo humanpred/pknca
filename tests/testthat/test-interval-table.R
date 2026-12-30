@@ -2161,4 +2161,127 @@ test_that("pknca_interval_context() and pknca_interval_rows() handle mixed ends,
     pknca_interval_table(0, -Inf),
     class = "pknca_error_interval_end_invalid"
   )
+  expect_null(
+    PKNCA:::pknca_interval_template(
+      params = character(0),
+      excluded_from_impute = character(0),
+      impute = NA_character_,
+      all_intervals = get.interval.cols()
+    )
+  )
+})
+
+test_that("pknca_interval_table() preserves difftime, Date, and POSIXct bounds", {
+  # difftime: all finite, all infinite, and mixed finite/infinite ends
+  dt_start <- as.difftime(c(0, 24), units = "hours")
+  dt_end_fin <- as.difftime(c(24, 48), units = "hours")
+  dt_end_inf <- as.difftime(c(Inf, Inf), units = "hours")
+  dt_end_mix <- as.difftime(c(24, Inf), units = "hours")
+
+  ret_dt_fin <- pknca_interval_table(dt_start, dt_end_fin)
+  expect_identical(ret_dt_fin$start, dt_start)
+  expect_identical(ret_dt_fin$end, dt_end_fin)
+
+  ret_dt_inf <- pknca_interval_table(dt_start, dt_end_inf)
+  expect_identical(ret_dt_inf$start, dt_start)
+  expect_identical(ret_dt_inf$end, dt_end_inf)
+
+  ret_dt_mix <- pknca_interval_table(dt_start, dt_end_mix)
+  expect_identical(ret_dt_mix$start, dt_start)
+  expect_identical(ret_dt_mix$end, dt_end_mix)
+
+  ret_dt_single <- pknca_interval_table(as.difftime(0, units = "hours"), dt_end_mix)
+  expect_identical(ret_dt_single$start, as.difftime(c(0, 0), units = "hours"))
+  expect_identical(ret_dt_single$end, dt_end_mix)
+
+  dt_start_mins <- as.difftime(c(0, 1440), units = "mins")
+  ret_dt_units <- pknca_interval_table(dt_start_mins, dt_end_mix)
+  expect_identical(ret_dt_units$start, dt_start_mins)
+  expect_identical(ret_dt_units$end, dt_end_mix)
+
+  ret_dt_bolus <- pknca_interval_table(
+    dt_start,
+    dt_end_mix,
+    dosing = "steady_state",
+    route = "iv_bolus",
+    treatment = c("A", "B")
+  )
+  expect_identical(ret_dt_bolus$start, as.difftime(c(0, 0, 24, 24), units = "hours"))
+  expect_identical(ret_dt_bolus$end, as.difftime(c(24, 24, Inf, Inf), units = "hours"))
+  expect_identical(ret_dt_bolus$treatment, c("A", "A", "B", "B"))
+  expect_identical(ret_dt_bolus$c0, c(TRUE, FALSE, TRUE, FALSE))
+  expect_identical(ret_dt_bolus$aucivint.inf.obs, c(FALSE, TRUE, FALSE, FALSE))
+
+  # Date: all finite and numeric infinite ends (Date Inf is invalid)
+  d_start <- as.Date(c("2026-01-01", "2026-01-02"))
+  d_end_fin <- as.Date(c("2026-01-02", "2026-01-03"))
+
+  ret_d_fin <- pknca_interval_table(d_start, d_end_fin)
+  expect_identical(ret_d_fin$start, d_start)
+  expect_identical(ret_d_fin$end, d_end_fin)
+
+  ret_d_single <- pknca_interval_table(as.Date("2026-01-01"), as.Date("2026-01-02"))
+  expect_identical(ret_d_single$start, as.Date("2026-01-01"))
+  expect_identical(ret_d_single$end, as.Date("2026-01-02"))
+
+  ret_d_inf <- pknca_interval_table(d_start, c(Inf, Inf))
+  expect_identical(ret_d_inf$start, d_start)
+  expect_identical(ret_d_inf$end, c(Inf, Inf))
+
+  d_inf <- as.Date(Inf, origin = "1970-01-01")
+  expect_error(
+    pknca_interval_table(d_start, c(d_inf, d_inf)),
+    class = "pknca_error_interval_end_invalid"
+  )
+  expect_error(
+    pknca_interval_table(d_start, c(as.Date("2026-01-02"), d_inf)),
+    class = "pknca_error_interval_end_invalid"
+  )
+
+  # POSIXct: all finite, all infinite (POSIXct Inf and numeric Inf), and mixed
+  p_start <- as.POSIXct(
+    c("2026-01-01 00:00:00", "2026-01-02 00:00:00"),
+    tz = "UTC"
+  )
+  p_end_fin <- as.POSIXct(
+    c("2026-01-02 00:00:00", "2026-01-03 00:00:00"),
+    tz = "UTC"
+  )
+  p_inf <- as.POSIXct(Inf, origin = "1970-01-01", tz = "UTC")
+  p_end_inf <- c(p_inf, p_inf)
+  p_end_mix <- c(as.POSIXct("2026-01-02 00:00:00", tz = "UTC"), p_inf)
+
+  ret_p_fin <- pknca_interval_table(p_start, p_end_fin)
+  expect_identical(ret_p_fin$start, p_start)
+  expect_identical(ret_p_fin$end, p_end_fin)
+
+  ret_p_inf <- pknca_interval_table(p_start, p_end_inf)
+  expect_identical(ret_p_inf$start, p_start)
+  expect_identical(ret_p_inf$end, p_end_inf)
+
+  ret_p_num_inf <- pknca_interval_table(p_start, Inf)
+  expect_identical(ret_p_num_inf$start, p_start)
+  expect_identical(ret_p_num_inf$end, c(Inf, Inf))
+
+  ret_p_mix <- pknca_interval_table(p_start, p_end_mix)
+  expect_identical(ret_p_mix$start, p_start)
+  expect_identical(ret_p_mix$end, p_end_mix)
+
+  p_start_ny <- as.POSIXct(
+    c("2026-01-01 00:00:00", "2026-01-02 00:00:00"),
+    tz = "America/New_York"
+  )
+  p_end_ny <- c(
+    as.POSIXct("2026-01-02 00:00:00", tz = "America/New_York"),
+    as.POSIXct(Inf, origin = "1970-01-01", tz = "America/New_York")
+  )
+  ret_p_ny <- pknca_interval_table(
+    p_start_ny,
+    p_end_ny,
+    dosing = "steady_state",
+    route = "iv_bolus"
+  )
+  expect_identical(ret_p_ny$start, rep(p_start_ny, each = 2L))
+  expect_identical(ret_p_ny$end, rep(p_end_ny, each = 2L))
+  expect_identical(ret_p_ny$aucivint.inf.obs, c(FALSE, TRUE, FALSE, FALSE))
 })

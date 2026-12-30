@@ -112,20 +112,14 @@ assert_interval_col_logical <- function(x,
 # default value in one assignment.
 check_interval_col_values <- function(x, interval_cols) {
   assert_interval_col_logical(x, interval_cols)
-  col_names <- names(interval_cols)
-  is_present <- col_names %in% names(x)
   n_rows <- nrow(x)
-  absent_idx <- which(!is_present)
-  absent_cols <- vector("list", length(absent_idx))
-  names(absent_cols) <- col_names[absent_idx]
-  absent_pos <- 0L
-  for (idx in seq_along(col_names)) {
-    n <- col_names[[idx]]
-    vals <- interval_cols[[idx]]$values
-    if (!is_present[[idx]]) {
+  x_names <- names(x)
+  absent_cols <- list()
+  for (n in names(interval_cols)) {
+    vals <- interval_cols[[n]]$values
+    if (!(n %in% x_names)) {
       if (is.vector(vals)) {
-        absent_pos <- absent_pos + 1L
-        absent_cols[[absent_pos]] <- rep(vals[1], n_rows)
+        absent_cols[[n]] <- rep(vals[1], n_rows)
       } else {
         # nocov start
         # Only reachable by mutating the registry outside add.interval.col()
