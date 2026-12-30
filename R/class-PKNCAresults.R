@@ -453,12 +453,13 @@ pknca_cdisc_interval_reference <- function(ret, x) {
   ref <- data.frame(time = rep(NA_real_, nrow(rows)), type = rep(NA_character_, nrow(rows)))
   has_dose <- rep(FALSE, nrow(rows))
   if (has_dose_time) {
-    dose_match <- pknca_cdisc_governing_dose(
-      ret = ret,
+    dose_match <- resolve_interval_governing_doses(
+      intervals = ret,
       o_dose = o_dose,
+      o_conc = o_conc,
       groups = groups,
       has_dose_time = TRUE,
-      o_conc = o_conc
+      need_route = FALSE
     )
     has_dose <- dose_match$has_dose
     ref$time <- dose_match$time
@@ -625,28 +626,6 @@ resolve_cdisc_value <- function(value, route, sparse = FALSE) {
   }
   # Fallback
   as.character(value)
-}
-
-# Match each result row to the included dose that governs its interval via
-# resolve_interval_governing_doses(), preserving row order and row count.
-pknca_cdisc_governing_dose <- function(
-  ret, o_dose, groups, has_dose_time,
-  route_values = NULL, duration_values = NULL, o_conc = NULL
-) {
-  checkmate::assert_data_frame(ret)
-  checkmate::assert_character(groups, any.missing = FALSE)
-  checkmate::assert_flag(has_dose_time)
-  need_route <- !is.null(route_values)
-  if (need_route && is.null(duration_values) &&
-      !is.null(o_dose) && !identical(o_dose, NA)) {
-    o_dose$columns$duration <- NULL
-  }
-  resolve_interval_governing_doses(
-    intervals = ret, o_dose = o_dose, o_conc = o_conc,
-    groups = groups, has_dose_time = has_dose_time,
-    need_route = need_route, route_values = route_values,
-    duration_values = duration_values, quiet = FALSE, na_bounds_as_na = FALSE
-  )
 }
 
 # Get the route of administration for each row in the results

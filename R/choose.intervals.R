@@ -592,30 +592,55 @@ interval_route_for_build <- function(route, time.conc, time_dosing,
   )
 }
 
-# Left-join when `by` is non-empty, otherwise cross-join.
-left_or_cross_join <- function(x, y, by) {
-  if (length(by) > 0L) {
-    join_unify_factor_keys(
-      x, y, by = by, join_fun = dplyr::left_join, relationship = "many-to-many"
-    )
-  } else {
-    dplyr::cross_join(x, y)
-  }
+# Row count of a nested dose table (0L when NULL).
+data_dose_nrow <- function(dd) {
+  if (is.null(dd)) 0L else nrow(dd)
 }
 
-# Set an override vector on `o_dose` under `col_slot`, or clear a missing one.
-prepare_dose_override_col <- function(o_dose, col_slot, values, fallback_name) {
-  col <- o_dose$columns[[col_slot]]
-  if (!is.null(values)) {
-    if (length(col) != 1L) {
-      col <- pknca_unique_names(names(o_dose$data), fallback_name)[[1L]]
-      o_dose$columns[[col_slot]] <- col
+# Match rows of `x` to rows of `y` on `by` with left-join semantics.  Uses
+# pknca_join_keyed() directly when `y` has unique keys on `by`, nests `y` onto
+# unique keys before pknca_join_keyed() when `y` is finer than `by`, and pairs
+# directly without a join when `by` is empty.
+match_governing_groups <- function(x, y, by) {
+  extra_cols <- setdiff(names(y), names(x))
+  if (length(by) == 0L) {
+    if (nrow(y) == 1L) {
+      for (col in extra_cols) {
+        x[[col]] <- rep(y[[col]], nrow(x))
+      }
+      return(x)
     }
-    o_dose$data[[col]] <- values
-  } else if (length(col) == 1L && !(col %in% names(o_dose$data))) {
-    o_dose$columns[[col_slot]] <- NULL
+    x_idx <- rep(seq_len(nrow(x)), each = nrow(y))
+    y_idx <- rep(seq_len(nrow(y)), times = nrow(x))
+    out <- x[x_idx, , drop = FALSE]
+    rownames(out) <- NULL
+    for (col in extra_cols) {
+      out[[col]] <- y[[col]][y_idx]
+    }
+    return(out)
   }
-  o_dose
+  if (!anyDuplicated(y[, by, drop = FALSE])) {
+    return(
+      pknca_join_keyed(
+        x = x,
+        y = y,
+        by = by,
+        relationship = "many-to-one",
+        type = "left"
+      )
+    )
+  }
+  nest_col <- pknca_unique_names(c(names(x), names(y)), ".pknca_match")[[1L]]
+  y_nested <- tidyr::nest(y, data_results = !dplyr::all_of(by))
+  names(y_nested)[names(y_nested) == "data_results"] <- nest_col
+  joined <- pknca_join_keyed(
+    x = x,
+    y = y_nested,
+    by = by,
+    relationship = "many-to-one",
+    type = "left"
+  )
+  tidyr::unnest(joined, cols = dplyr::all_of(nest_col), keep_empty = TRUE)
 }
 
 # Fallback for sparse dose mismatch during non-fatal interval validation.
@@ -653,11 +678,47 @@ resolve_joined_governing_doses <- function(joined, has_dose_time, need_route,
   end_num <- if (has_dose_time) pknca_interval_bound_number(joined$end)
   has_conc_col <- "data_conc" %in% names(joined)
 
-  for (j in seq_len(n_joined)) {
-    dd <- joined$data_dose[[j]]
-    if (is.null(dd) || nrow(dd) == 0L) {
-      next
+  n_d <- vapply(joined$data_dose, FUN = data_dose_nrow, FUN.VALUE = integer(1))
+  fast <- rep(FALSE, n_joined)
+  if (has_dose_time && (!need_route || !has_conc_col) && any(n_d > 0L)) {
+    # One-step path for intervals with one dose exactly at `start`, no other
+    # dose at or near `start` or inside `(start, end)`, and finite start.
+    has_d <- which(n_d > 0L)
+    all_dd <- dplyr::bind_rows(joined$data_dose[has_d])
+    row_of_dose <- rep(has_d, times = n_d[has_d])
+    dt_all <- pknca_interval_bound_number(all_dd$time)
+    s_d <- start_num[row_of_dose]
+    e_d <- end_num[row_of_dose]
+    at_s <- !is.na(dt_all) & !is.na(s_d) & dt_all == s_d
+    near_s <- !at_s & !is.na(dt_all) & is.finite(s_d) &
+      abs(dt_all - s_d) <= time_tolerance(dt_all, s_d)
+    in_open <- !is.na(dt_all) & !is.na(s_d) & !is.na(e_d) &
+      dt_all > s_d & dt_all < e_d
+    fast <-
+      is.finite(start_num) & !is.na(end_num) &
+      tabulate(row_of_dose[at_s], n_joined) == 1L &
+      tabulate(row_of_dose[is.na(dt_all) | near_s | in_open], n_joined) == 0L
+    if (any(fast)) {
+      j_has_dose[fast] <- TRUE
+      j_time[fast] <- start_num[fast]
+      if (need_route) {
+        d_idx <- which(at_s & fast[row_of_dose])
+        is_iv <- tolower(as.character(all_dd$route[d_idx])) %in% "intravascular"
+        dur_d <- all_dd[["duration"]]
+        is_inf <-
+          if (is.null(dur_d)) {
+            rep(FALSE, length(d_idx))
+          } else {
+            !is.na(dur_d[d_idx]) & dur_d[d_idx] > 0
+          }
+        j_class[row_of_dose[d_idx][is_iv]] <-
+          ifelse(is_inf[is_iv], "iv_infusion", "iv_bolus")
+      }
     }
+  }
+
+  for (j in which(n_d > 0L & !fast)) {
+    dd <- joined$data_dose[[j]]
     if (has_dose_time) {
       dt <- pknca_interval_bound_number(dd$time)
       valid <- !is.na(dt)
@@ -724,8 +785,7 @@ resolve_joined_governing_doses <- function(joined, has_dose_time, need_route,
 # conversion, nesting, group-join, and governing_route() path.
 resolve_interval_governing_doses <- function(
   intervals, o_dose, o_conc = NULL, groups = NULL, has_dose_time = NULL,
-  need_route = TRUE, route_values = NULL, duration_values = NULL,
-  quiet = FALSE, na_bounds_as_na = FALSE
+  need_route = TRUE, quiet = FALSE, na_bounds_as_na = FALSE
 ) {
   checkmate::assert_data_frame(intervals)
   checkmate::assert_character(groups, any.missing = FALSE, null.ok = TRUE)
@@ -748,12 +808,12 @@ resolve_interval_governing_doses <- function(
     return(out)
   }
 
-  o_dose <- prepare_dose_override_col(
-    o_dose, "route", route_values, ".pknca_route"
-  )
-  o_dose <- prepare_dose_override_col(
-    o_dose, "duration", duration_values, ".pknca_duration"
-  )
+  for (col_slot in c("route", "duration")) {
+    col <- o_dose$columns[[col_slot]]
+    if (length(col) == 1L && !(col %in% names(o_dose$data))) {
+      o_dose$columns[[col_slot]] <- NULL
+    }
+  }
   if (need_route && length(o_dose$columns$route) != 1L) {
     return(out)
   }
@@ -837,8 +897,13 @@ resolve_interval_governing_doses <- function(
   if (has_conc && need_route && has_dose_time && has_infusion) {
     n_conc <- prepare_PKNCAconc(o_conc)
     if (nrow(n_conc) > 0L) {
-      conc_dose <- left_or_cross_join(
-        conc_dose, n_conc, intersect(names(conc_dose), names(n_conc))
+      dose_grp_cols <- setdiff(names(conc_dose), "data_dose")
+      conc_grp_cols <- setdiff(
+        names(n_conc), c("data_conc", "data_sparse_conc")
+      )
+      n_conc_slim <- n_conc[, c(conc_grp_cols, "data_conc"), drop = FALSE]
+      conc_dose <- match_governing_groups(
+        conc_dose, n_conc_slim, intersect(dose_grp_cols, conc_grp_cols)
       )
     }
   }
@@ -847,8 +912,12 @@ resolve_interval_governing_doses <- function(
     names(conc_dose),
     c("data_conc", "data_sparse_conc", "data_dose")
   )
-  joined <- left_or_cross_join(
-    iv_key, conc_dose, intersect(cd_groups, names(iv_key))
+  cd_data_cols <- intersect(c("data_dose", "data_conc"), names(conc_dose))
+  by_iv <- intersect(cd_groups, names(iv_key))
+  joined <- match_governing_groups(
+    iv_key,
+    conc_dose[, c(by_iv, cd_data_cols), drop = FALSE],
+    by_iv
   )
 
   resolved <-

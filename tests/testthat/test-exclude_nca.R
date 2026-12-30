@@ -1165,14 +1165,14 @@ test_that("exclude_nca_tmax_coverage uses the last dose at or before the interva
   cache$dose_route <- c("intravascular", "extravascular", "intravascular")
   cache$dose_duration <- c(0, 0, 0)
   subject_1 <- data.frame(subject = 1)
-  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 0, tolerance = 1e-8, cache = cache))
-  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 12, tolerance = 1e-8, cache = cache))
-  expect_false(exclude_nca_tmax_coverage_start_counts(subject_1, start = 24, tolerance = 1e-8, cache = cache))
+  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 0, cache = cache))
+  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 12, cache = cache))
+  expect_false(exclude_nca_tmax_coverage_start_counts(subject_1, start = 24, cache = cache))
   # No dose at or before the interval start
-  expect_false(exclude_nca_tmax_coverage_start_counts(subject_1, start = -1, tolerance = 1e-8, cache = cache))
+  expect_false(exclude_nca_tmax_coverage_start_counts(subject_1, start = -1, cache = cache))
   # No dose for the subject
-  expect_false(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 3), start = 0, tolerance = 1e-8, cache = cache))
-  expect_true(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 2), start = 0, tolerance = 1e-8, cache = cache))
+  expect_false(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 3), start = 0, cache = cache))
+  expect_true(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 2), start = 0, cache = cache))
 })
 
 # Concentration data for subjects with identical profiles peaking at the

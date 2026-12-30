@@ -2885,9 +2885,7 @@ test_that("resolve_interval_governing_doses covers all governing-dose cases cons
   )
   res_pos <- PKNCA:::resolve_interval_governing_doses(
     intervals = iv_pos,
-    o_dose = o_dose_one,
-    route_values = "intravascular",
-    duration_values = 0
+    o_dose = o_dose_one
   )
   expect_equal(res_pos$has_dose, c(TRUE, TRUE, TRUE, TRUE))
   expect_equal(res_pos$time, c(10, 10, NA_real_, NA_real_))
@@ -2919,8 +2917,6 @@ test_that("resolve_interval_governing_doses covers all governing-dose cases cons
     res_tie <- PKNCA:::resolve_interval_governing_doses(
       intervals = iv_tie,
       o_dose = o_dose_tie,
-      route_values = c("intravascular", "extravascular"),
-      duration_values = c(0, 0),
       quiet = FALSE
     ),
     class = "pknca_warning_multiple_dose_routes"
@@ -2930,8 +2926,6 @@ test_that("resolve_interval_governing_doses covers all governing-dose cases cons
     res_tie_q <- PKNCA:::resolve_interval_governing_doses(
       intervals = iv_tie,
       o_dose = o_dose_tie,
-      route_values = c("intravascular", "extravascular"),
-      duration_values = c(0, 0),
       quiet = TRUE
     )
   )
@@ -2946,11 +2940,75 @@ test_that("resolve_interval_governing_doses covers all governing-dose cases cons
   )
   res_na_t <- PKNCA:::resolve_interval_governing_doses(
     intervals = iv_tie,
-    o_dose = o_dose_na_t,
-    route_values = "intravascular",
-    duration_values = 0
+    o_dose = o_dose_na_t
   )
   expect_equal(res_na_t$has_dose, FALSE)
   expect_equal(res_na_t$time, NA_real_)
   expect_equal(res_na_t$route_class, "extravascular")
+
+  # Mixed batch exercising both the exact one-dose-at-start fast path and
+  # fallback rows (mid-interval second bolus, near-start noise, unmatched ID)
+  o_dose_batch <- PKNCAdose(
+    data.frame(
+      ID = c(1, 1, 2, 2, 3, 4, 4),
+      time = c(0, 24, 0, 24, 0, 0, 0.1 + 0.2),
+      dose = 100,
+      route = c(
+        "intravascular", "extravascular",
+        "intravascular", "intravascular",
+        "intravascular",
+        "extravascular", "intravascular"
+      ),
+      dur = c(0, 0, 2, 0, 0, 0, 0)
+    ),
+    dose ~ time | ID,
+    route = "route",
+    duration = "dur"
+  )
+  iv_batch <- data.frame(
+    ID = c(1, 1, 2, 2, 3, 4, 5),
+    start = c(0, 24, 0, 0, 0, 0.3, 0),
+    end = c(24, 48, 24, Inf, Inf, 1, 24)
+  )
+  res_batch <- PKNCA:::resolve_interval_governing_doses(
+    intervals = iv_batch,
+    o_dose = o_dose_batch
+  )
+  expect_equal(res_batch$has_dose, c(TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE))
+  expect_equal(res_batch$time, c(0, 24, 0, 0, 0, 0.1 + 0.2, NA_real_))
+  expect_equal(
+    res_batch$route_class,
+    c(
+      "iv_bolus", "extravascular", "iv_infusion",
+      "iv_infusion", "iv_bolus", "iv_bolus", "extravascular"
+    )
+  )
+
+  # Coarser intervals than dose groups (non-unique key in match_governing_groups)
+  # including an unmatched treatment group
+  o_dose_coarse <- PKNCAdose(
+    data.frame(
+      Trt = c("A", "A", "B", "B"),
+      ID = 1:4,
+      time = 0,
+      dose = 100,
+      route = c("intravascular", "intravascular", "intravascular", "extravascular"),
+      dur = c(0, 0, 0, 0)
+    ),
+    dose ~ time | Trt + ID,
+    route = "route",
+    duration = "dur"
+  )
+  iv_coarse <- data.frame(
+    Trt = c("A", "B", "C"),
+    start = 0,
+    end = 24
+  )
+  res_coarse <- PKNCA:::resolve_interval_governing_doses(
+    intervals = iv_coarse,
+    o_dose = o_dose_coarse
+  )
+  expect_equal(res_coarse$has_dose, c(TRUE, TRUE, FALSE))
+  expect_equal(res_coarse$time, c(0, 0, NA_real_))
+  expect_equal(res_coarse$route_class, c("iv_bolus", NA_character_, "extravascular"))
 })

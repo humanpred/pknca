@@ -880,14 +880,11 @@ exclude_nca_tmax_coverage_prepare <- function(object, cache) {
 #'
 #' @param subject The subject's Tmax row of the results
 #' @param start The interval start
-#' @param tolerance Unused (kept for caller compatibility; times are compared
-#'   with `time_same()` inside `governing_dose_indices()`)
 #' @inheritParams exclude_nca_tmax_coverage_subject
 #' @returns `TRUE` or `FALSE`
 #' @keywords Internal
 #' @noRd
-exclude_nca_tmax_coverage_start_counts <- function(subject, start,
-                                                   tolerance = NULL, cache) {
+exclude_nca_tmax_coverage_start_counts <- function(subject, start, cache) {
   if (!cache$has_dose || is.null(cache$dose_route)) {
     return(FALSE)
   }
@@ -993,7 +990,11 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
         tmax = peers$PPORRES[idx_peer],
         start = start,
         tolerance = tolerance,
-        start_counts = exclude_nca_tmax_coverage_start_counts(subject = peers[idx_peer, , drop = FALSE], start = start, tolerance = tolerance, cache = cache),
+        start_counts = exclude_nca_tmax_coverage_start_counts(
+          subject = peers[idx_peer, , drop = FALSE],
+          start = start,
+          cache = cache
+        ),
         cache = cache
       )
   }
