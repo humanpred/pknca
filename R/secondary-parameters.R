@@ -495,150 +495,55 @@ interval_deferred_params <- function(interval) {
   params[keep]
 }
 
-# Count how many parameters in `params` are explicitly requested on row `row`.
-interval_row_requests_param <- function(param, intervals, row) {
-  isTRUE(intervals[[param]][row])
-}
-
-interval_row_explicit_count <- function(row, intervals, params) {
-  present <- intersect(params, names(intervals))
-  if (length(present) == 0L) {
-    return(0L)
-  }
-  sum(vapply(
-    X = present,
-    FUN = interval_row_requests_param,
-    FUN.VALUE = TRUE,
-    intervals = intervals,
-    row = row
-  ))
-}
-
-# Count how many parameters in `params` are calculated on row `row` (directly
-# or as a dependency).
-interval_row_expanded_count <- function(row, intervals, params) {
-  if (length(params) == 0L) {
-    return(0L)
-  }
-  expanded <-
-    interval_requested_params(intervals[row, , drop = FALSE], expand = TRUE)
-  sum(params %in% expanded)
-}
-
-# Count how many parameters in `params` are excluded from imputation `imp`.
-interval_impute_exclusion_count <- function(imp, params) {
-  if (length(params) == 0L || is_impute_empty(imp)) {
-    return(0L)
-  }
-  sum(params %in% impute_exclusions(imp))
-}
-
 # Pick one row of a logical interval split across `rows` (for example by
 # imputation) to receive `param` (a secondary parameter or a reference source
 # parameter) whose own-interval inputs are `own_args`.
 interval_pick_split_row <- function(rows, intervals, param = NULL,
                                     own_args = character(0),
                                     impute = NA_character_) {
-  if (length(rows) <= 1L) {
+  n <- length(rows)
+  if (n <= 1L) {
     return(rows)
   }
-  candidates <- rows
-  # Keep a row that already carries a reference pointer or request for `param`.
+  has_ptr <- rep(FALSE, n)
+  has_req <- rep(FALSE, n)
   if (!is.null(param)) {
     ref_col <- paste0(param, "_ref")
     if (ref_col %in% names(intervals)) {
-      has_ptr <- !is.na(intervals[[ref_col]][candidates])
-      if (any(has_ptr)) {
-        candidates <- candidates[has_ptr]
-      }
+      has_ptr <- !is.na(intervals[[ref_col]][rows])
     }
-    if (length(candidates) > 1L && param %in% names(intervals)) {
-      has_req <- vapply(
-        X = intervals[[param]][candidates],
-        FUN = isTRUE,
-        FUN.VALUE = TRUE
-      )
-      if (any(has_req)) {
-        candidates <- candidates[has_req]
-      }
+    if (param %in% names(intervals)) {
+      has_req <- vapply(intervals[[param]][rows], isTRUE, TRUE)
     }
   }
-  if (length(candidates) == 1L) {
-    return(candidates[1L])
-  }
-  # Prefer the row that explicitly requests the most own-interval inputs.
   own_args <- unique(as.character(own_args))
+  explicit_n <- integer(n)
+  for (col in intersect(own_args, names(intervals))) {
+    explicit_n <- explicit_n + vapply(intervals[[col]][rows], isTRUE, TRUE)
+  }
+  expanded_n <- integer(n)
   if (length(own_args) > 0L) {
-    explicit_n <- vapply(
-      X = candidates,
-      FUN = interval_row_explicit_count,
-      FUN.VALUE = 1L,
-      intervals = intervals,
-      params = own_args
-    )
-    if (max(explicit_n) > 0L) {
-      candidates <- candidates[explicit_n == max(explicit_n)]
+    for (i in seq_len(n)) {
+      row_i <- intervals[rows[i], , drop = FALSE]
+      expanded_n[i] <- sum(own_args %in% interval_requested_params(row_i))
     }
   }
-  if (length(candidates) == 1L) {
-    return(candidates[1L])
-  }
-  # Prefer rows whose imputation does not exclude `param` or `own_args`.
   check_params <- unique(c(param, own_args))
   impute_col <- get_impute_column(intervals = intervals, impute = impute)
-  has_valid_impute <-
-    !is.null(impute_col) && is_impute_column_valid(intervals[[impute_col]])
-  row_imputes <- NULL
-  min_excluded <- 0L
-  if (has_valid_impute) {
+  excluded_n <- integer(n)
+  has_impute <- rep(FALSE, n)
+  if (!is.null(impute_col) && is_impute_column_valid(intervals[[impute_col]])) {
     row_imputes <-
-      get_impute_method(
-        intervals = intervals[candidates, , drop = FALSE],
-        impute = impute
-      )
-    excluded_n <- vapply(
-      X = row_imputes,
-      FUN = interval_impute_exclusion_count,
-      FUN.VALUE = 1L,
-      params = check_params
-    )
-    min_excluded <- min(excluded_n)
-    keep <- excluded_n == min_excluded
-    candidates <- candidates[keep]
-    row_imputes <- row_imputes[keep]
-  }
-  if (length(candidates) == 1L) {
-    return(candidates[1L])
-  }
-  # Prefer the row that already calculates `own_args` as dependencies.
-  if (length(own_args) > 0L) {
-    expanded_n <- vapply(
-      X = candidates,
-      FUN = interval_row_expanded_count,
-      FUN.VALUE = 1L,
-      intervals = intervals,
-      params = own_args
-    )
-    if (max(expanded_n) > 0L) {
-      keep <- expanded_n == max(expanded_n)
-      candidates <- candidates[keep]
-      if (!is.null(row_imputes)) {
-        row_imputes <- row_imputes[keep]
-      }
-    }
-  }
-  if (length(candidates) == 1L) {
-    return(candidates[1L])
-  }
-  # Among rows that do not exclude `param` or `own_args`, prefer an imputed row
-  # over an unimputed split created for parameters excluded from imputation.
-  if (!is.null(row_imputes) && min_excluded == 0L) {
+      get_impute_method(intervals[rows, , drop = FALSE], impute = impute)
     has_impute <- !is_impute_empty(row_imputes)
-    if (any(has_impute) && !all(has_impute)) {
-      candidates <- candidates[has_impute]
+    for (i in which(has_impute)) {
+      excluded_n[i] <- sum(check_params %in% impute_exclusions(row_imputes[i]))
     }
   }
-  candidates[1L]
+  rows[order(
+    !has_ptr, !has_req, -explicit_n, excluded_n, -expanded_n,
+    !(excluded_n == 0L & has_impute)
+  )[1L]]
 }
 
 # Collapse split test rows to one chosen row per logical test interval.
@@ -1619,17 +1524,6 @@ secondary_lookup <- function(results, group_values, start, end, param, group_col
   )
 }
 
-# Combine group values with kept interval column values (if any) for a lookup.
-secondary_combine_key_values <- function(group_values, keep_values) {
-  if (is.null(keep_values) || ncol(keep_values) == 0L) {
-    return(group_values)
-  }
-  if (ncol(group_values) == 0L) {
-    return(keep_values)
-  }
-  cbind(group_values, keep_values)
-}
-
 # Cache key for one column set in propagate_secondary_exclusions().
 secondary_index_key <- function(cols) {
   paste(c("groups", cols), collapse = "\r")
@@ -1659,57 +1553,6 @@ secondary_ref_target_row <- function(intervals, ref_rows, target) {
     }
   }
   NA_integer_
-}
-
-interval_col_constant_on_rows <- function(col, intervals, rows) {
-  length(unique(intervals[[col]][rows])) == 1L
-}
-
-# Columns of `keep_cols` that take one value across all `ref_rows`.
-secondary_ref_constant_keep_cols <- function(intervals, ref_rows, keep_cols) {
-  if (length(keep_cols) == 0L || length(ref_rows) == 0L) {
-    return(character(0))
-  }
-  keep_cols[
-    vapply(
-      X = keep_cols,
-      FUN = interval_col_constant_on_rows,
-      FUN.VALUE = TRUE,
-      intervals = intervals,
-      rows = ref_rows
-    )
-  ]
-}
-
-# Look up one parameter row, scoping by `keep_values` (a 1-row data.frame of
-# kept interval columns) when provided and present in `results`.
-secondary_lookup_with_keep <- function(results, group_values, keep_values,
-                                       start, end, param, group_cols,
-                                       exclude_col = "exclude", index = NULL,
-                                       indices = NULL) {
-  use_keep <-
-    !is.null(keep_values) &&
-    ncol(keep_values) > 0L &&
-    all(names(keep_values) %in% names(results))
-  if (use_keep) {
-    lookup_group <- secondary_combine_key_values(group_values, keep_values)
-    lookup_cols <- c(group_cols, names(keep_values))
-  } else {
-    lookup_group <- group_values
-    lookup_cols <- group_cols
-  }
-  lookup_index <-
-    if (!is.null(indices)) {
-      indices[[secondary_index_key(lookup_cols)]]
-    } else if (!use_keep) {
-      index
-    } else {
-      NULL
-    }
-  secondary_lookup(
-    results, lookup_group, start, end, param, lookup_cols,
-    exclude_col = exclude_col, index = lookup_index
-  )
 }
 
 # The values of the varying columns `free_cols` that the reference of one
@@ -1802,15 +1645,24 @@ secondary_format_ref_exclude <- function(target, ref_label, exclude) {
 # look up reference exclusions identically.
 secondary_ref_exclusions <- function(results, ref_group, ref_start, ref_end,
                                      ref_targets, ref_label, group_cols,
-                                     exclude_col = "exclude", index = NULL,
-                                     ref_keep = NULL, indices = NULL) {
+                                     exclude_col = "exclude", ref_keep = NULL,
+                                     indices = NULL) {
   excludes <- character(0)
   for (target in unique(ref_targets)) {
-    target_keep <- if (is.null(ref_keep)) NULL else ref_keep[[target]]
+    target_keep <- ref_keep[[target]]
+    lookup_cols <- c(group_cols, names(target_keep))
+    lookup_group <-
+      if (is.null(target_keep)) ref_group else cbind(ref_group, target_keep)
+    lookup_index <-
+      if (is.null(indices)) {
+        NULL
+      } else {
+        indices[[secondary_index_key(lookup_cols)]]
+      }
     found <-
-      secondary_lookup_with_keep(
-        results, ref_group, target_keep, ref_start, ref_end, target,
-        group_cols, exclude_col = exclude_col, index = index, indices = indices
+      secondary_lookup(
+        results, lookup_group, ref_start, ref_end, target, lookup_cols,
+        exclude_col = exclude_col, index = lookup_index
       )
     if (found$n == 1) {
       excludes <-
@@ -1846,25 +1698,15 @@ propagate_secondary_exclusions <- function(object) {
   repeat {
     changed <- FALSE
     for (link in links) {
-      if (!all(link$group_cols %in% names(results))) {
+      own_cols <- c(link$group_cols, names(link$own_keep))
+      if (!all(own_cols %in% names(results))) {
         next
       }
-      own_keep <- link$own_keep
-      use_own_keep <- !is.null(own_keep) && ncol(own_keep) > 0L
-      if (use_own_keep && !all(names(own_keep) %in% names(results))) {
-        next
-      }
-      own_cols <-
-        if (use_own_keep) {
-          c(link$group_cols, names(own_keep))
-        } else {
-          link$group_cols
-        }
       own_key <-
-        if (use_own_keep) {
-          secondary_combine_key_values(link$own_group, own_keep)
-        } else {
+        if (is.null(link$own_keep)) {
           link$own_group
+        } else {
+          cbind(link$own_group, link$own_keep)
         }
       own_index_name <- secondary_index_key(own_cols)
       if (is.null(indices[[own_index_name]])) {
@@ -1883,17 +1725,6 @@ propagate_secondary_exclusions <- function(object) {
       if (is.null(indices[[ref_index_name]])) {
         indices[[ref_index_name]] <-
           secondary_lookup_index(results, link$group_cols)
-      }
-      for (target in unique(link$ref_targets)) {
-        rk <- if (is.null(link$ref_keep)) NULL else link$ref_keep[[target]]
-        if (!is.null(rk) && ncol(rk) > 0L &&
-            all(names(rk) %in% names(results))) {
-          rk_cols <- c(link$group_cols, names(rk))
-          rk_name <- secondary_index_key(rk_cols)
-          if (is.null(indices[[rk_name]])) {
-            indices[[rk_name]] <- secondary_lookup_index(results, rk_cols)
-          }
-        }
       }
       ref_excludes <-
         secondary_ref_exclusions(
@@ -2168,8 +1999,8 @@ pk_nca_secondary <- function(results, data_calc,
         r_st <- current_intervals$start[ref_row_k]
         r_en <- current_intervals$end[ref_row_k]
         if (is.null(failed_reason) && length(free_cols) > 0L) {
-          rc_cols <- secondary_ref_constant_keep_cols(
-            current_intervals, ref_rows_k, own_keep_cols
+          rc_cols <- setdiff(
+            own_keep_cols, c("impute", impute_column_names(data_calc$impute))
           )
           rc_keep <- if (length(rc_cols) > 0L) {
             current_intervals[ref_row_k, rc_cols, drop = FALSE]
@@ -2243,9 +2074,16 @@ pk_nca_secondary <- function(results, data_calc,
               current_intervals[tr, own_keep_cols, drop = FALSE]
             }
             ref_keep[[target]] <- tk
-            found <- secondary_lookup_with_keep(
-              results, ref_group, tk, r_st, r_en, target, result_group_cols,
-              indices = indices
+            lookup_group <-
+              if (is.null(tk)) {
+                ref_group
+              } else {
+                secondary_combine_key_values(ref_group, tk)
+              }
+            lookup_cols <- c(result_group_cols, names(tk))
+            found <- secondary_lookup(
+              results, lookup_group, r_st, r_en, target, lookup_cols,
+              index = indices[[secondary_index_key(lookup_cols)]]
             )
           }
           ref_found[[target]] <- found
@@ -2343,7 +2181,11 @@ pk_nca_secondary <- function(results, data_calc,
         results$end %in% failure$end &
         group_row_mask(results, failure, group_cols = failure_cols)
       failure_row <-
-        if (i <= length(auto$failure_rows)) auto$failure_rows[i] else NA_integer_
+        if (i <= length(auto$failure_rows)) {
+          auto$failure_rows[i]
+        } else {
+          NA_integer_
+        }
       if (!is.na(failure_row) && length(own_keep_cols) > 0L) {
         own_rows <- own_rows &
           group_row_mask(results, current_intervals, failure_row, own_keep_cols)
