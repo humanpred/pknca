@@ -2405,7 +2405,10 @@ analysis that relied on the generated intervals:
   again.  Date-time times and intervals and `difftime` durations are converted
   to numeric as in `pk.nca()` before comparing and stored in the converted
   form, so unchanged date-time or `difftime` data return without recalculating
-  and single-group changes update only the affected groups.
+  and single-group changes update only the affected groups.  Formulas are
+  compared by content rather than environment, so rebuilding unchanged or
+  edited data inside a function (such as a Shiny reactive) avoids unnecessary
+  full recalculation.
 
 * `filter()` on a `PKNCAresults` object whose expressions use only group columns
   (the columns after the `|` in the formula) is evaluated once on the results,

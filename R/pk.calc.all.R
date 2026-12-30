@@ -62,6 +62,7 @@ pk.nca <- function(data, verbose=FALSE) {
 # through unchanged.
 pknca_prepare_nca_data <- function(data, warn = TRUE) {
   assert_PKNCAdata(data)
+  checkmate::assert_flag(warn)
   # PKNCAdose() refused a negative dose amount; a mutate() or join on the
   # dose data afterwards may have made one
   if (inherits(data$dose, "PKNCAdose")) {
@@ -71,7 +72,14 @@ pknca_prepare_nca_data <- function(data, warn = TRUE) {
   # so that intervals can change after PKNCAdata().  The results keep the
   # converted data, which is the data the calculations used.
   if (nrow(data$intervals) > 0) {
-    assert_intervals(data$intervals, data)
+    validate_intervals(
+      intervals = data$intervals,
+      data = data,
+      coerce = FALSE,
+      allow_empty = TRUE,
+      expand = FALSE,
+      warn = warn
+    )
   }
   intervals_before <- data$intervals
   data <- pknca_datetime_convert(data, warn = warn)
@@ -82,7 +90,15 @@ pknca_prepare_nca_data <- function(data, warn = TRUE) {
     !all(names(get.interval.cols()) %in% names(data$intervals))
   if (!identical(intervals_before, data$intervals) || missing_cols) {
     data$intervals <-
-      check.interval.specification(data$intervals, impute = data$impute)
+      validate_intervals(
+        intervals = data$intervals,
+        data = NULL,
+        impute = data$impute,
+        coerce = TRUE,
+        allow_empty = FALSE,
+        expand = TRUE,
+        warn = warn
+      )
   }
   data
 }

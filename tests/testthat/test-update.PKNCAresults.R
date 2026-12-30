@@ -2177,3 +2177,386 @@ test_that("update() handles degenerate and sparse date-time inputs", {
   )
   expect_equal(as.data.frame(res_sp_upd), as.data.frame(pk.nca(o_sp2)))
 })
+
+record_warning_class <- function(cnd, acc) {
+  acc$classes <- c(acc$classes, class(cnd)[1L])
+  invokeRestart("muffleWarning")
+}
+
+capture_warning_classes <- function(expr) {
+  acc <- new.env(parent = emptyenv())
+  acc$classes <- character(0)
+  value <- withCallingHandlers(
+    expr,
+    warning = purrr::partial(record_warning_class, acc = acc)
+  )
+  list(value = value, warnings = acc$classes)
+}
+
+build_pkncadata_in_fn <- function(d_conc,
+                                  d_dose = NULL,
+                                  conc_formula = NULL,
+                                  dose_formula = NULL,
+                                  intervals = NULL,
+                                  options = list()) {
+  if (is.null(conc_formula)) {
+    conc_formula <- conc ~ time | ID
+  }
+  if (is.null(intervals)) {
+    intervals <- data.frame(start = 0, end = 4, auclast = TRUE, cmax = TRUE)
+  }
+  o_conc <- PKNCAconc(d_conc, conc_formula)
+  if (is.null(d_dose)) {
+    return(PKNCAdata(o_conc, intervals = intervals, options = options))
+  }
+  if (is.null(dose_formula)) {
+    dose_formula <- dose ~ time | ID
+  }
+  o_dose <- PKNCAdose(d_dose, dose_formula)
+  PKNCAdata(o_conc, o_dose, intervals = intervals, options = options)
+}
+
+make_formula_in_fn <- function(rhs_time_only = FALSE) {
+  if (rhs_time_only) {
+    conc ~ time
+  } else {
+    conc ~ time | ID
+  }
+}
+
+test_that("update() emits pknca_warning_interval_inconsistent_parameters once", {
+  t0 <- as.POSIXct("2026-01-01 08:00:00", tz = "UTC")
+  d_conc <- data.frame(
+    ID = rep(1:2, each = 5L),
+    time = rep(t0 + c(0, 1, 2, 12, 24) * 3600, 2L),
+    conc = c(0, 10, 6, 3, 1, 0, 20, 12, 6, 2)
+  )
+  d_dose <- data.frame(ID = 1:2, time = rep(t0, 2L), dose = c(100, 100))
+  iv <- data.frame(
+    start = c(0, 0),
+    end = c(24, Inf),
+    auclast = c(TRUE, TRUE),
+    ctrough = c(TRUE, TRUE)
+  )
+  o_data <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | ID),
+      PKNCAdose(d_dose, dose ~ time | ID),
+      intervals = iv
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  sort_cols <- c("ID", "start", "end", "PPTESTCD")
+
+  pk_out <- capture_warning_classes(pk.nca(o_data))
+  expect_identical(
+    pk_out$warnings,
+    "pknca_warning_interval_inconsistent_parameters"
+  )
+  res <- pk_out$value
+
+  # Unchanged date-time data emit no warning
+  expect_message(
+    same_out <- capture_warning_classes(count_interval_calcs(update(res, o_data))),
+    class = "pknca_message_no_changes"
+  )
+  expect_identical(same_out$warnings, character(0))
+  expect_identical(same_out$value$n_calls, 0L)
+
+  # Changing one subject's concentration emits the warning once and
+  # recalculates only that subject's 2 intervals
+  d_conc_edit <- d_conc
+  d_conc_edit$conc[2L] <- 15
+  o_data_edit <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc_edit, conc ~ time | ID),
+      PKNCAdose(d_dose, dose ~ time | ID),
+      intervals = iv
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  upd_out <- capture_warning_classes(
+    count_interval_calcs(update(res, o_data_edit))
+  )
+  expect_identical(
+    upd_out$warnings,
+    "pknca_warning_interval_inconsistent_parameters"
+  )
+  expect_identical(upd_out$value$n_calls, 2L)
+  res_full_edit <- suppressWarnings(
+    pk.nca(o_data_edit),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  expect_equal(
+    sort_results_by_cols(upd_out$value$value, sort_cols),
+    sort_results_by_cols(res_full_edit, sort_cols),
+    tolerance = 1e-12
+  )
+
+  # Full recalculation also emits the inconsistent-parameters warning once
+  o_data_units <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc_edit, conc ~ time | ID),
+      PKNCAdose(d_dose, dose ~ time | ID),
+      intervals = iv,
+      units = pknca_units_table(concu = "ng/mL", doseu = "mg", timeu = "hr")
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  full_out <- capture_warning_classes(update(res, o_data_units))
+  expect_identical(
+    full_out$warnings,
+    c(
+      "pknca_warning_full_recalculation",
+      "pknca_warning_interval_inconsistent_parameters"
+    )
+  )
+
+  # Date-time interval bounds with one changed concentration warn once
+  iv_dt <- data.frame(
+    start = c(t0, t0),
+    end = as.POSIXct(c(as.numeric(t0) + 24 * 3600, Inf), origin = "1970-01-01", tz = "UTC"),
+    auclast = c(TRUE, TRUE),
+    ctrough = c(TRUE, TRUE)
+  )
+  o_data_dt <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | ID),
+      PKNCAdose(d_dose, dose ~ time | ID),
+      intervals = iv_dt
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  res_dt <- suppressWarnings(
+    pk.nca(o_data_dt),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  o_data_dt_edit <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc_edit, conc ~ time | ID),
+      PKNCAdose(d_dose, dose ~ time | ID),
+      intervals = iv_dt
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  dt_upd_out <- capture_warning_classes(
+    count_interval_calcs(update(res_dt, o_data_dt_edit))
+  )
+  expect_identical(
+    dt_upd_out$warnings,
+    "pknca_warning_interval_inconsistent_parameters"
+  )
+  expect_identical(dt_upd_out$value$n_calls, 2L)
+
+  # Numeric times with inconsistent intervals also warn once on update()
+  d_conc_num <- d_conc
+  d_conc_num$time <- rep(c(0, 1, 2, 12, 24), 2L)
+  d_dose_num <- data.frame(ID = 1:2, time = c(0, 0), dose = c(100, 100))
+  o_data_num <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc_num, conc ~ time | ID),
+      PKNCAdose(d_dose_num, dose ~ time | ID),
+      intervals = iv
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  res_num <- suppressWarnings(
+    pk.nca(o_data_num),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  d_conc_num_edit <- d_conc_num
+  d_conc_num_edit$conc[2L] <- 15
+  o_data_num_edit <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc_num_edit, conc ~ time | ID),
+      PKNCAdose(d_dose_num, dose ~ time | ID),
+      intervals = iv
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  num_upd_out <- capture_warning_classes(
+    count_interval_calcs(update(res_num, o_data_num_edit))
+  )
+  expect_identical(
+    num_upd_out$warnings,
+    "pknca_warning_interval_inconsistent_parameters"
+  )
+  expect_identical(num_upd_out$value$n_calls, 2L)
+})
+
+test_that("update() compares formulas by content across function calls", {
+  d_conc <- data.frame(
+    ID = rep(1:2, each = 4L),
+    time = rep(c(0, 1, 2, 4), 2L),
+    conc = c(0, 10, 6, 2, 0, 20, 12, 4)
+  )
+  d_dose <- data.frame(ID = 1:2, time = c(0, 0), dose = c(100, 100))
+  sort_cols <- c("ID", "start", "end", "PPTESTCD")
+
+  dat1 <- build_pkncadata_in_fn(d_conc, d_dose)
+  dat2 <- build_pkncadata_in_fn(d_conc, d_dose)
+  # Precondition: formula environments differ across calls
+  expect_false(identical(dat1$conc$formula, dat2$conc$formula))
+  expect_false(identical(dat1$dose$formula, dat2$dose$formula))
+  expect_false(identical(dat1, dat2))
+
+  res1 <- pk.nca(dat1)
+  orig_conc_env <- environment(res1$data$conc$formula)
+  orig_dose_env <- environment(res1$data$dose$formula)
+
+  # Same function called twice gives pknca_message_no_changes with 0 calcs
+  expect_no_warning(
+    expect_message(
+      counted_same <- count_interval_calcs(update(res1, dat2)),
+      class = "pknca_message_no_changes"
+    )
+  )
+  expect_identical(counted_same$n_calls, 0L)
+  expect_identical(as.data.frame(counted_same$value), as.data.frame(res1))
+  # Stored object keeps its original formula environments untouched
+  expect_identical(environment(counted_same$value$data$conc$formula), orig_conc_env)
+  expect_identical(environment(counted_same$value$data$dose$formula), orig_dose_env)
+  expect_false(identical(orig_conc_env, emptyenv()))
+
+  # One subject changed recalculates only that subject
+  d_conc_edit <- d_conc
+  d_conc_edit$conc[2L] <- 15
+  dat_edit <- build_pkncadata_in_fn(d_conc_edit, d_dose)
+  edit_conc_env <- environment(dat_edit$conc$formula)
+  expect_no_warning(
+    counted_one <- count_interval_calcs(update(res1, dat_edit))
+  )
+  expect_identical(counted_one$n_calls, 1L)
+  expect_equal(
+    sort_results_by_cols(counted_one$value, sort_cols),
+    sort_results_by_cols(pk.nca(dat_edit), sort_cols),
+    tolerance = 1e-12
+  )
+  df_one <- as.data.frame(counted_one$value)
+  expect_equal(df_one$PPORRES[df_one$ID == 1L & df_one$PPTESTCD == "cmax"], 15)
+  expect_equal(df_one$PPORRES[df_one$ID == 2L & df_one$PPTESTCD == "cmax"], 20)
+  # Stored updated object keeps the new data's formula environment untouched
+  expect_identical(environment(counted_one$value$data$conc$formula), edit_conc_env)
+  expect_false(identical(edit_conc_env, emptyenv()))
+
+  # Formula list-column in intervals kept via keep_interval_cols
+  iv_f1 <- data.frame(start = 0, end = 4, cmax = TRUE)
+  iv_f1$fcol <- I(list(make_formula_in_fn()))
+  iv_f2 <- data.frame(start = 0, end = 4, cmax = TRUE)
+  iv_f2$fcol <- I(list(make_formula_in_fn()))
+  opts_keep <- list(keep_interval_cols = "fcol")
+  dat_ivf1 <- build_pkncadata_in_fn(d_conc, d_dose, intervals = iv_f1, options = opts_keep)
+  dat_ivf2 <- build_pkncadata_in_fn(d_conc, d_dose, intervals = iv_f2, options = opts_keep)
+  expect_false(identical(dat_ivf1$intervals$fcol, dat_ivf2$intervals$fcol))
+  res_ivf <- pk.nca(dat_ivf1)
+  orig_iv_env <- environment(res_ivf$data$intervals$fcol[[1L]])
+  expect_no_warning(
+    expect_message(
+      counted_ivf <- count_interval_calcs(update(res_ivf, dat_ivf2)),
+      class = "pknca_message_no_changes"
+    )
+  )
+  expect_identical(counted_ivf$n_calls, 0L)
+  expect_identical(
+    environment(counted_ivf$value$data$intervals$fcol[[1L]]),
+    orig_iv_env
+  )
+  expect_false(identical(orig_iv_env, emptyenv()))
+
+  # Different formula with the exact same data is a change (full recalculation)
+  # 1. Different concentration formula column (identical numeric values)
+  d_conc_two <- d_conc
+  d_conc_two$conc2 <- d_conc_two$conc
+  dat_c1 <- build_pkncadata_in_fn(
+    d_conc_two,
+    d_dose,
+    conc_formula = conc ~ time | ID
+  )
+  dat_c2 <- build_pkncadata_in_fn(
+    d_conc_two,
+    d_dose,
+    conc_formula = conc2 ~ time | ID
+  )
+  res_c1 <- pk.nca(dat_c1)
+  expect_warning(
+    counted_diff_conc <- count_interval_calcs(update(res_c1, dat_c2)),
+    class = "pknca_warning_full_recalculation"
+  )
+  expect_identical(counted_diff_conc$n_calls, 2L)
+  expect_identical(
+    deparse(counted_diff_conc$value$data$conc$formula),
+    "conc2 ~ time | ID"
+  )
+
+  # 2. Different dose formula with identical parsed columns (~ time | ID vs . ~ time | ID)
+  dat_d1 <- build_pkncadata_in_fn(
+    d_conc,
+    d_dose,
+    dose_formula = ~ time | ID
+  )
+  dat_d2 <- build_pkncadata_in_fn(
+    d_conc,
+    d_dose,
+    dose_formula = . ~ time | ID
+  )
+  expect_identical(dat_d1$dose$columns, dat_d2$dose$columns)
+  res_d1 <- pk.nca(dat_d1)
+  expect_warning(
+    counted_diff_dose <- count_interval_calcs(update(res_d1, dat_d2)),
+    class = "pknca_warning_full_recalculation"
+  )
+  expect_identical(counted_diff_dose$n_calls, 2L)
+
+  # 3. Different formula in intervals with the same data
+  iv_f_diff <- data.frame(start = 0, end = 4, cmax = TRUE)
+  iv_f_diff$fcol <- I(list(make_formula_in_fn(rhs_time_only = TRUE)))
+  dat_iv_diff <- build_pkncadata_in_fn(
+    d_conc,
+    d_dose,
+    intervals = iv_f_diff,
+    options = opts_keep
+  )
+  expect_warning(
+    counted_diff_iv <- count_interval_calcs(update(res_ivf, dat_iv_diff)),
+    class = "pknca_warning_full_recalculation"
+  )
+  expect_identical(counted_diff_iv$n_calls, 2L)
+})
+
+test_that("strip_formula_envs() handles degenerate inputs without mutating", {
+  expect_null(PKNCA:::strip_formula_envs(NULL))
+  expect_identical(PKNCA:::strip_formula_envs(list()), list())
+  expect_identical(PKNCA:::strip_formula_envs(NA), NA)
+  expect_identical(PKNCA:::strip_formula_envs(1:3), 1:3)
+  empty_df <- data.frame(a = numeric(0), b = character(0))
+  expect_identical(PKNCA:::strip_formula_envs(empty_df), empty_df)
+
+  lt <- as.POSIXlt("2026-01-01 08:00:00", tz = "UTC")
+  expect_identical(PKNCA:::strip_formula_envs(lt), lt)
+
+  f1 <- make_formula_in_fn()
+  f2 <- make_formula_in_fn()
+  orig_env <- environment(f1)
+  expect_false(identical(f1, f2))
+
+  lst1 <- list(a = 1, b = NULL, f = f1)
+  lst2 <- list(a = 1, b = NULL, f = f2)
+  s1 <- PKNCA:::strip_formula_envs(lst1)
+  s2 <- PKNCA:::strip_formula_envs(lst2)
+  expect_identical(s1, s2)
+  expect_identical(names(s1), c("a", "b", "f"))
+  expect_null(s1$b)
+  expect_identical(environment(s1$f), emptyenv())
+  expect_identical(environment(lst1$f), orig_env)
+
+  df1 <- data.frame(x = 1)
+  attr(df1, "formula") <- f1
+  df2 <- data.frame(x = 1)
+  attr(df2, "formula") <- f2
+  expect_false(identical(df1, df2))
+  expect_identical(
+    PKNCA:::strip_formula_envs(df1),
+    PKNCA:::strip_formula_envs(df2)
+  )
+  expect_identical(environment(attr(df1, "formula")), orig_env)
+})
