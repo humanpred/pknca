@@ -2747,6 +2747,86 @@ test_that("pk.tss.data.prep() cleans BLQ per dose profile and keeps true zero tr
     ),
     data.frame(conc = numeric(0), time = numeric(0))
   )
+
+  # Subject matching by value across integer/double, factor, character, and NA
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep(200000L, 5),
+      subject.dosing = rep(200000, 3),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep(200000, 5),
+      subject.dosing = rep(200000L, 3),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = factor(rep("200000", 5), levels = c("300000", "200000")),
+      subject.dosing = rep("200000", 3),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep("200000", 5),
+      subject.dosing = factor(rep("200000", 3), levels = c("300000", "200000")),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep(NA_integer_, 5),
+      subject.dosing = rep(NA_real_, 3),
+      time.dosing = c(0, 24, 48),
+      check = FALSE
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+
+  # Trough-only data: a zero trough in its own dose profile (after dose 2)
+  # follows the "first" rule (kept under first = "keep", dropped under
+  # first = "drop").
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 3),
+      time = c(0, 24, 48, 72),
+      subject = rep(1L, 4),
+      time.dosing = c(0, 24, 48, 72),
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
+    ),
+    data.frame(conc = c(1, 5, 0, 3), time = c(0, 24, 48, 72))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 3),
+      time = c(0, 24, 48, 72),
+      subject = rep(1L, 4),
+      time.dosing = c(0, 24, 48, 72),
+      conc.blq = list(first = "drop", middle = "keep", last = "keep")
+    ),
+    structure(
+      data.frame(conc = c(1, 5, 3), time = c(0, 24, 72)),
+      row.names = c(1L, 2L, 4L)
+    )
+  )
 })
 
 test_that("the time to steady state refuses a zero-length tss.fraction, min.points, or level", {

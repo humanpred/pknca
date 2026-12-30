@@ -22,9 +22,10 @@
 #'   (or before or after Tmax) depends only on its own dose profile, not on
 #'   other subjects, other doses, or the order of the rows; in particular, a
 #'   zero trough between two doses is the end of the preceding dose's profile
-#'   rather than a "middle" BLQ.  Without `subject.dosing`, the rows are
-#'   returned in the order given; with `subject.dosing`, they are ordered by
-#'   time since first dose and subject.
+#'   rather than a "middle" BLQ.  With trough-only data, each zero trough is a
+#'   profile of its own and so follows the "first" rule.  Without
+#'   `subject.dosing`, the rows are returned in the order given; with
+#'   `subject.dosing`, they are ordered by time since first dose and subject.
 #'
 #'   When `check` is `TRUE`, `subject` and `treatment` may not have
 #'   missing values (`pknca_error_tss_subject_na` and
