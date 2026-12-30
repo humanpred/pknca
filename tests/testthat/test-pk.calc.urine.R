@@ -221,10 +221,18 @@ test_that("pk.calc.ertlst", {
     pk.calc.ertlst(conc = c(0, NA), volume = c(1, 1), time = c(0, 1), duration.conc = c(1, 1)),
     structure(NA_real_, exclude = "1 of 2 concentrations are missing; At least one concentration associated with a collection volume was missing")
   )
-  # All 0 with a missing volume:  the concentration is known, so the rate is
+  # All 0 with a missing volume: follows tlast in plasma for all-BLQ urine
   expect_equal(
-    pk.calc.ertlst(conc = c(0, 0), volume = c(1, NA), time = c(0, 1), duration.conc = c(1, 1)),
-    structure(0, exclude = "1 of 2 volumes are missing")
+    pk.calc.ertlst(
+      conc = c(0, 0),
+      volume = c(1, NA),
+      time = c(0, 1),
+      duration.conc = c(1, 1)
+    ),
+    structure(
+      NA_real_,
+      exclude = "1 of 2 volumes are missing; No concentration is above zero"
+    )
   )
   # Normal case
   expect_equal(
@@ -290,10 +298,14 @@ test_that("generate_missing_messages", {
 
 test_that("zero-length input gives NA rather than zero (issue 601)", {
   # pk.calc.ae() also attaches the reason for the exclusion
-  ae_empty <- pk.calc.ae(conc = numeric(0), volume = numeric(0))
-  expect_equal(as.numeric(ae_empty), NA_real_)
-  expect_match(attr(ae_empty, "exclude"), "missing")
-  expect_equal(as.numeric(pk.calc.ae(conc = NULL, volume = NULL)), NA_real_)
+  expect_equal(
+    pk.calc.ae(conc = numeric(0), volume = numeric(0)),
+    structure(NA_real_, exclude = "All concentrations and volumes are missing")
+  )
+  expect_equal(
+    pk.calc.ae(conc = NULL, volume = NULL),
+    structure(NA_real_, exclude = "All concentrations and volumes are missing")
+  )
   expect_equal(pk.calc.clr(ae = numeric(0), auc = 10), NA_real_)
   expect_equal(pk.calc.fe(ae = numeric(0), dose = 100), NA_real_)
   # Unchanged for real input
@@ -385,10 +397,18 @@ test_that("pk.calc.erlst ignores trailing zero excretion rates", {
   expect_equal(pk.calc.erlst(conc, volume, time, duration.conc), 250)
 })
 
-test_that("pk.calc.erlst is 0 when no collection has a positive rate", {
-  # Matches pk.calc.ertlst(), which also gives 0 in this case
+test_that("all-BLQ urine gives 0 for erlst and ermax, and NA with reason for ertlst and ertmax", {
+  # Follows plasma clast.obs/cmax (0) and tlast/tmax (NA with reason)
   expect_equal(pk.calc.erlst(c(0, 0), c(1, 1), c(0, 4), c(4, 4)), 0)
-  expect_equal(pk.calc.ertlst(c(0, 0), c(1, 1), c(0, 4), c(4, 4)), 0)
+  expect_equal(pk.calc.ermax(c(0, 0), c(1, 1), c(0, 4), c(4, 4)), 0)
+  expect_equal(
+    pk.calc.ertlst(c(0, 0), c(1, 1), c(0, 4), c(4, 4)),
+    structure(NA_real_, exclude = "No concentration is above zero")
+  )
+  expect_equal(
+    pk.calc.ertmax(c(0, 0), c(1, 1), c(0, 4), c(4, 4)),
+    structure(NA_real_, exclude = "No concentration is above zero")
+  )
 })
 
 test_that("pk.calc.erlst gives NA when everything is missing", {
@@ -514,4 +534,326 @@ test_that("pk.nca calculates clr.* cleanly with two doses in target and referenc
   expect_equal(clr_inf$PPORRES, 350 / (92.5 + 5 / log(2)), tolerance = 1e-10)
   expect_true(is.na(clr_last$exclude))
   expect_true(is.na(clr_inf$exclude))
+})
+
+test_that("excretion rates agree and name the cause when no rate can be calculated", {
+  rate_funs <- c("pk.calc.ertmax", "pk.calc.ertlst", "pk.calc.ermax", "pk.calc.erlst")
+
+  # All volumes missing
+  args_vol_na <- list(
+    conc = c(1, 2),
+    volume = c(NA_real_, NA_real_),
+    time = c(0, 1),
+    duration.conc = c(1, 1)
+  )
+  for (fn in rate_funs) {
+    expect_equal(
+      do.call(fn, args_vol_na),
+      structure(NA_real_, exclude = "All volumes are missing"),
+      info = paste(fn, "all volumes missing")
+    )
+  }
+  expect_equal(
+    pk.calc.ertmax(
+      conc = c(1, 2),
+      volume = c(NA_real_, NA_real_),
+      time = c(0, 1),
+      duration.conc = c(1, 1),
+      first.tmax = FALSE
+    ),
+    structure(NA_real_, exclude = "All volumes are missing")
+  )
+
+  # All volumes zero (with positive or zero concentrations)
+  for (conc_vals in list(c(1, 2), c(0, 0))) {
+    args_vol_zero <- list(
+      conc = conc_vals,
+      volume = c(0, 0),
+      time = c(0, 1),
+      duration.conc = c(1, 1)
+    )
+    for (fn in rate_funs) {
+      expect_equal(
+        do.call(fn, args_vol_zero),
+        structure(NA_real_, exclude = "All volumes are zero"),
+        info = paste(fn, "all volumes zero")
+      )
+    }
+  }
+  expect_equal(
+    pk.calc.ertmax(
+      conc = c(1, 2),
+      volume = c(0, 0),
+      time = c(0, 1),
+      duration.conc = c(1, 1),
+      first.tmax = FALSE
+    ),
+    structure(NA_real_, exclude = "All volumes are zero")
+  )
+
+  # Mix of zero and missing volumes
+  args_vol_zero_na <- list(
+    conc = c(1, 2),
+    volume = c(0, NA_real_),
+    time = c(0, 1),
+    duration.conc = c(1, 1)
+  )
+  for (fn in rate_funs) {
+    expect_equal(
+      do.call(fn, args_vol_zero_na),
+      structure(
+        NA_real_,
+        exclude = "1 of 2 volumes are missing; No volume is above zero"
+      ),
+      info = paste(fn, "zero and missing volume")
+    )
+  }
+
+  # All collection durations missing
+  args_dur_na <- list(
+    conc = c(1, 2),
+    volume = c(10, 20),
+    time = c(0, 1),
+    duration.conc = c(NA_real_, NA_real_)
+  )
+  for (fn in rate_funs) {
+    expect_equal(
+      do.call(fn, args_dur_na),
+      structure(NA_real_, exclude = "All collection durations are missing"),
+      info = paste(fn, "all durations missing")
+    )
+  }
+
+  # Missing duration on the only row with volume, missing volume on the other
+  args_dur_vol_mix <- list(
+    conc = c(1, 2),
+    volume = c(10, NA_real_),
+    time = c(0, 1),
+    duration.conc = c(NA_real_, 1)
+  )
+  expected_dur_vol <- structure(
+    NA_real_,
+    exclude = paste(
+      "1 of 2 volumes are missing",
+      "Collection duration is missing for all collections with volume",
+      sep = "; "
+    )
+  )
+  for (fn in rate_funs) {
+    expect_equal(
+      do.call(fn, args_dur_vol_mix),
+      expected_dur_vol,
+      info = paste(fn, "mixed missing duration and volume")
+    )
+  }
+  expect_equal(
+    pk.calc.ertmax(
+      conc = c(1, 2),
+      volume = c(10, NA_real_),
+      time = c(0, 1),
+      duration.conc = c(NA_real_, 1),
+      first.tmax = FALSE
+    ),
+    expected_dur_vol
+  )
+
+  # All collection durations zero, or mix of zero and missing durations
+  args_dur_zero <- list(
+    conc = c(1, 2),
+    volume = c(10, 20),
+    time = c(0, 1),
+    duration.conc = c(0, 0)
+  )
+  for (fn in rate_funs) {
+    expect_equal(
+      do.call(fn, args_dur_zero),
+      structure(NA_real_, exclude = "All collection durations are zero"),
+      info = paste(fn, "all durations zero")
+    )
+  }
+  args_dur_zero_na <- list(
+    conc = c(1, 2),
+    volume = c(10, 20),
+    time = c(0, 1),
+    duration.conc = c(0, NA_real_)
+  )
+  for (fn in rate_funs) {
+    expect_equal(
+      do.call(fn, args_dur_zero_na),
+      structure(NA_real_, exclude = "No collection duration is above zero"),
+      info = paste(fn, "zero and missing duration")
+    )
+  }
+})
+
+test_that("excretion rates handle all-BLQ urine with partial missingness, one valid row among bad ones, single rows, and zero rows", {
+  rate_funs <- c("pk.calc.ertmax", "pk.calc.ertlst", "pk.calc.ermax", "pk.calc.erlst")
+
+  # All-BLQ urine with one missing volume: ermax/erlst are 0, ertmax/ertlst are NA
+  expect_equal(
+    pk.calc.ermax(c(0, 0), c(1, NA_real_), c(0, 1), c(1, 1)),
+    structure(0, exclude = "1 of 2 volumes are missing")
+  )
+  expect_equal(
+    pk.calc.erlst(c(0, 0), c(1, NA_real_), c(0, 1), c(1, 1)),
+    structure(0, exclude = "1 of 2 volumes are missing")
+  )
+  expect_equal(
+    pk.calc.ertmax(c(0, 0), c(1, NA_real_), c(0, 1), c(1, 1)),
+    structure(
+      NA_real_,
+      exclude = "1 of 2 volumes are missing; No concentration is above zero"
+    )
+  )
+  expect_equal(
+    pk.calc.ertlst(c(0, 0), c(1, NA_real_), c(0, 1), c(1, 1)),
+    structure(
+      NA_real_,
+      exclude = "1 of 2 volumes are missing; No concentration is above zero"
+    )
+  )
+
+  # One valid row among missing volume, zero volume, BLQ, and missing duration
+  conc_mix <- c(1, 2, 0, 5, 3)
+  vol_mix <- c(NA_real_, 0, 10, 10, 4)
+  time_mix <- c(0, 1, 2, 3, 4)
+  dur_mix <- c(1, 1, 1, NA_real_, 2)
+  expect_equal(
+    pk.calc.ermax(conc_mix, vol_mix, time_mix, dur_mix),
+    structure(6, exclude = "1 of 5 volumes are missing")
+  )
+  expect_equal(
+    pk.calc.erlst(conc_mix, vol_mix, time_mix, dur_mix),
+    structure(6, exclude = "1 of 5 volumes are missing")
+  )
+  expect_equal(
+    pk.calc.ertmax(conc_mix, vol_mix, time_mix, dur_mix),
+    structure(5, exclude = "1 of 5 volumes are missing")
+  )
+  expect_equal(
+    pk.calc.ertlst(conc_mix, vol_mix, time_mix, dur_mix),
+    structure(5, exclude = "1 of 5 volumes are missing")
+  )
+
+  # One valid row among zero volume, BLQ, missing duration, and zero duration
+  # (no missing concentrations or volumes -> no exclude attribute)
+  conc_clean_mix <- c(2, 0, 5, 7, 3)
+  vol_clean_mix <- c(0, 10, 10, 10, 4)
+  time_clean_mix <- c(0, 1, 2, 3, 4)
+  dur_clean_mix <- c(1, 1, NA_real_, 0, 2)
+  expect_equal(pk.calc.ermax(conc_clean_mix, vol_clean_mix, time_clean_mix, dur_clean_mix), 6)
+  expect_equal(pk.calc.erlst(conc_clean_mix, vol_clean_mix, time_clean_mix, dur_clean_mix), 6)
+  expect_equal(pk.calc.ertmax(conc_clean_mix, vol_clean_mix, time_clean_mix, dur_clean_mix), 5)
+  expect_equal(pk.calc.ertlst(conc_clean_mix, vol_clean_mix, time_clean_mix, dur_clean_mix), 5)
+
+  # Single-row degenerate inputs
+  expect_equal(pk.calc.ermax(4, 10, 0, 2), 20)
+  expect_equal(pk.calc.ertmax(4, 10, 0, 2), 1)
+  expect_equal(pk.calc.ertlst(4, 10, 0, 2), 1)
+  expect_equal(pk.calc.erlst(4, 10, 0, 2), 20)
+  expect_equal(
+    pk.calc.ertmax(4, 0, 0, 2),
+    structure(NA_real_, exclude = "All volumes are zero")
+  )
+  expect_equal(
+    pk.calc.ertmax(0, 10, 0, 2),
+    structure(NA_real_, exclude = "No concentration is above zero")
+  )
+  expect_equal(
+    pk.calc.ermax(0, 10, 0, 2),
+    0
+  )
+
+  # Zero rows: all four agree with a clean non-duplicated exclude reason
+  args_empty <- list(
+    conc = numeric(0),
+    volume = numeric(0),
+    time = numeric(0),
+    duration.conc = numeric(0)
+  )
+  for (fn in rate_funs) {
+    expect_equal(
+      do.call(fn, args_empty),
+      structure(NA_real_, exclude = "All concentrations and volumes are missing"),
+      info = paste(fn, "zero rows")
+    )
+  }
+  expect_equal(
+    pk.calc.ermax(c(1, 2), c(1, 2), c(0, 1), numeric(0)),
+    structure(NA_real_, exclude = "All collection durations are missing")
+  )
+  expect_equal(
+    pk.calc.ertmax(c(1, 2), c(1, 2), numeric(0), c(1, 1)),
+    structure(NA_real_, exclude = "No time data in the interval")
+  )
+})
+
+test_that("pk.nca reports consistent excretion rate exclusions for all-BLQ, zero-volume, and missing-volume urine", {
+  ivl <- data.frame(
+    start = 0,
+    end = 12,
+    ermax = TRUE,
+    ertmax = TRUE,
+    ertlst = TRUE,
+    erlst = TRUE
+  )
+
+  # All-BLQ urine
+  d_blq <- data.frame(
+    id = 1,
+    time = c(0, 4, 8),
+    conc = c(0, 0, 0),
+    vol = c(100, 100, 100),
+    dur = c(4, 4, 4)
+  )
+  res_blq <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_blq, conc ~ time | id, volume = "vol", duration = "dur"),
+    intervals = ivl
+  )))
+  vals_blq <- stats::setNames(res_blq$PPORRES, res_blq$PPTESTCD)
+  excl_blq <- stats::setNames(res_blq$exclude, res_blq$PPTESTCD)
+  expect_equal(
+    vals_blq[c("ermax", "ertmax", "ertlst", "erlst")],
+    c(ermax = 0, ertmax = NA_real_, ertlst = NA_real_, erlst = 0)
+  )
+  expect_equal(
+    excl_blq[c("ermax", "ertmax", "ertlst", "erlst")],
+    c(
+      ermax = NA_character_,
+      ertmax = "No concentration is above zero",
+      ertlst = "No concentration is above zero",
+      erlst = NA_character_
+    )
+  )
+
+  # All-zero-volume urine
+  d_zvol <- data.frame(
+    id = 1,
+    time = c(0, 4),
+    conc = c(1, 2),
+    vol = c(0, 0),
+    dur = c(4, 4)
+  )
+  res_zvol <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_zvol, conc ~ time | id, volume = "vol", duration = "dur"),
+    intervals = ivl
+  )))
+  expect_equal(res_zvol$PPORRES, rep(NA_real_, 4L))
+  expect_equal(res_zvol$exclude, rep("All volumes are zero", 4L))
+
+  # One subject with valid volumes and one subject with all-missing volumes
+  d_navol <- data.frame(
+    id = c(1, 1, 2, 2),
+    time = c(0, 4, 0, 4),
+    conc = c(1, 2, 1, 2),
+    vol = c(100, 100, NA_real_, NA_real_),
+    dur = c(4, 4, 4, 4)
+  )
+  res_navol <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_navol, conc ~ time | id, volume = "vol", duration = "dur"),
+    intervals = ivl
+  )))
+  res_navol_s2 <- res_navol[res_navol$id == 2, , drop = FALSE]
+  expect_equal(res_navol_s2$PPORRES, rep(NA_real_, 4L))
+  expect_equal(res_navol_s2$exclude, rep("All volumes are missing", 4L))
 })
