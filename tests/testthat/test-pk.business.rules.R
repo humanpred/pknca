@@ -148,3 +148,10 @@ test_that("pk.business() validates max.missing and handles degenerate inputs", {
     structure(100 * stats::sd(c(1, 2, 3)) / mean(c(1, 2, 3)), n = 3)
   )
 })
+
+test_that("business_cv_fun() computes arithmetic percent CV", {
+  expect_equal(business_cv_fun(c(1, 2, 3)), 50)
+  expect_equal(business_cv_fun(c(1, 2, 3, NA), na.rm = TRUE), 50)
+  expect_identical(business_cv_fun(5), NA_real_)
+  expect_identical(business_cv_fun(numeric(0)), NA_real_)
+})

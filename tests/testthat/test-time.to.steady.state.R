@@ -1000,6 +1000,42 @@ test_that(
       0
     )
   )
+  expect_no_warning(
+    expect_identical(tss_conc_tol(data.frame(conc = c(1, Inf))), 0)
+  )
+
+  # Non-finite concentration on a row dropped by lm() (check = FALSE) falls
+  # back to zero concentration tolerance without warning
+  expect_no_warning(
+    res_inf_conc <- pk.tss.stepwise.linear(
+      conc = c(10, 12, 10, 11, 9, 11, Inf),
+      time = c(0, 1, 2, 0, 1, 2, 2),
+      treatment = c("A", "A", "A", "B", "B", "B", NA),
+      time.dosing = c(0, 1, 2),
+      check = FALSE
+    )
+  )
+  expect_equal(
+    res_inf_conc,
+    data.frame(tss.stepwise.linear = 0),
+    ignore_attr = "estimates"
+  )
+  expect_identical(attr(res_inf_conc, "estimates")$status, "estimated")
+
+  # Finite times whose range overflows to Inf fall back to zero slope tolerance
+  expect_no_warning(
+    res_wide_time <- pk.tss.stepwise.linear(
+      conc = c(10, 10, 10, 10),
+      time = c(-1e308, -1e307, 1e307, 1e308),
+      time.dosing = c(-1e308, -1e307, 1e307, 1e308)
+    )
+  )
+  expect_equal(
+    res_wide_time,
+    data.frame(tss.stepwise.linear = -1e308),
+    ignore_attr = "estimates"
+  )
+  expect_identical(attr(res_wide_time, "estimates")$status, "estimated")
 })
 
 test_that("pk.tss.stepwise.linear subject branch uses nlme::intervals unchanged", {
