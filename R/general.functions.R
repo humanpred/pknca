@@ -1,3 +1,13 @@
+# Wrapper around requireNamespace() so tests can simulate missing Suggested
+# packages without mocking base::requireNamespace().  For "units", also require
+# the minimum supported version so older releases are treated as absent.
+pknca_has_package <- function(pkg) {
+  if (identical(pkg, "units")) {
+    return(pknca_units_usable())
+  }
+  requireNamespace(pkg, quietly = TRUE)
+}
+
 # "name=value, name=value" text for messages.  A data.frame gives one string
 # per row; a named list or one-row data.frame gives a single string.
 name_value_text <- function(x, collapse = ", ") {

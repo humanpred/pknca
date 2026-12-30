@@ -637,8 +637,7 @@ rmd_prose_lines <- function(lines) {
 }
 
 test_that("prose spells the parameter lambda.z, or as math, and never lambda_z, lambdaz, or Lambda z", {
-  pkg_dir <- test_path("..", "..")
-  skip_if_not(dir.exists(file.path(pkg_dir, "R")), "The package source is needed")
+  pkg_dir <- skip_if_no_package_source()
   # The math form (with a backslash) is allowed, also inside display math
   bad_spelling <- "(?<!\\\\)lambda_z|lambdaz|lambda\\s+z"
   found <- character()
