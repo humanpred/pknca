@@ -259,18 +259,24 @@ group_ref_for_param <- function(group_ref, param) {
 # names separated by commas or spaces; `NA` there takes the `ref_vary` given to
 # PKNCAdata(), and `""` declares that no column varies.
 
-# Stop when a grouping column would be taken for a linkage column:  "X_ref" or
-# "X_ref_vary" where X is another grouping column (whose reference group a
-# secondary result records as "X_ref") or an NCA parameter (whose link the
-# intervals record as "X_ref" and "X_ref_vary").
-assert_group_cols_not_ref <- function(group_cols, call = rlang::caller_env()) {
+# Stop when a grouping column clashes with a secondary-parameter linkage
+# column:  "X_ref" or "X_ref_vary" where X is another grouping column
+# (whose reference group a secondary result records as "X_ref") or an NCA
+# parameter (whose link the intervals record as "X_ref" and "X_ref_vary").
+# Those names cannot be told apart from linkage columns, so they are an
+# error.  Any other grouping column ending in "_ref" or "_ref_vary" is
+# allowed and warns once per object when `warn = TRUE`.
+assert_group_cols_not_ref <- function(group_cols,
+                                      warn = TRUE,
+                                      call = rlang::caller_env()) {
+  checkmate::assert_flag(warn)
   linked <- c(group_cols, names(get.interval.cols()))
   base_ref <- sub(pattern = "_ref$", replacement = "", x = group_cols)
   base_ref_vary <- sub(pattern = "_ref_vary$", replacement = "", x = group_cols)
   clash <-
     (endsWith(group_cols, "_ref") & base_ref %in% linked) |
     (endsWith(group_cols, "_ref_vary") & base_ref_vary %in% linked)
-  if (any(clash)) {
+  if (any(clash, na.rm = TRUE)) {
     rlang::abort(
       sprintf(
         paste(
@@ -278,9 +284,25 @@ assert_group_cols_not_ref <- function(group_cols, call = rlang::caller_env()) {
           "'_ref' or '_ref_vary' are reserved for secondary-parameter linkage.",
           "Rename: %s"
         ),
-        paste(group_cols[clash], collapse = ", ")
+        paste(unique(group_cols[which(clash)]), collapse = ", ")
       ),
       class = "pknca_error_group_col_ref_reserved",
+      call = call
+    )
+  }
+  suffix <-
+    endsWith(group_cols, "_ref") | endsWith(group_cols, "_ref_vary")
+  if (warn && any(suffix, na.rm = TRUE)) {
+    rlang::warn(
+      sprintf(
+        paste(
+          "Grouping column(s) ending in '_ref' or '_ref_vary' may be",
+          "confused with secondary-parameter linkage columns: %s.",
+          "Consider renaming them."
+        ),
+        paste(unique(group_cols[which(suffix)]), collapse = ", ")
+      ),
+      class = "pknca_warning_group_col_ref_suffix",
       call = call
     )
   }
@@ -1486,10 +1508,15 @@ secondary_ref_group_cols <- function(template, ref_group, result_group_cols) {
   template
 }
 
-# The `<group column>_ref` twin columns added to a results data.frame by
-# secondary_ref_group_cols()
-secondary_ref_group_col_names <- function(results) {
-  intersect(paste0(names(results), "_ref"), names(results))
+# The `<group column>_ref` twin columns of a results or units data.frame:
+# a column ending in `_ref` counts only when its base name is also a column.
+secondary_ref_group_col_names <- function(x) {
+  cols <- names(x)
+  cols <- cols[!is.na(cols)]
+  if (length(cols) == 0L) {
+    return(character(0))
+  }
+  intersect(paste0(cols, "_ref"), cols)
 }
 
 # Compute deferred secondary parameters from the combined results and append
@@ -1497,7 +1524,9 @@ secondary_ref_group_col_names <- function(results) {
 # columns + start/end + keep_interval_cols + PPTESTCD/PPORRES/PPANMETH/exclude);
 # `data_calc` is the PKNCAdata whose intervals carry the pointers (the expanded
 # working copy).
-pk_nca_secondary <- function(results, data_calc) {
+pk_nca_secondary <- function(results, data_calc,
+                             skip_empty_auto_failures = FALSE) {
+  checkmate::assert_flag(skip_empty_auto_failures)
   if (nrow(results) == 0 || !("PPTESTCD" %in% names(results))) {
     return(results)
   }
@@ -1753,7 +1782,6 @@ pk_nca_secondary <- function(results, data_calc) {
     for (i in seq_len(nrow(auto$failures))) {
       failure <- auto$failures[i, , drop = FALSE]
       p <- failure$param
-      auto_reasons[[p]] <- c(auto_reasons[[p]], failure$reason)
       failure_cols <-
         intersect(
           setdiff(names(failure), c("param", "reason")),
@@ -1764,6 +1792,12 @@ pk_nca_secondary <- function(results, data_calc) {
         results$end %in% failure$end &
         group_row_mask(results, failure, group_cols = failure_cols)
       instances <- secondary_instances(results, own_rows, result_group_cols)
+      if (nrow(instances) == 0L && skip_empty_auto_failures) {
+        # The unbound run drops intervals without unbound data; the total run
+        # already reported any automatic-link warning for them.
+        next
+      }
+      auto_reasons[[p]] <- c(auto_reasons[[p]], failure$reason)
       # Each group gives its own reason when the finder judged the row's groups
       by_group <- if (i <= length(auto$failure_groups)) auto$failure_groups[[i]] else NULL
       group_reasons <-

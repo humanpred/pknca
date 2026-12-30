@@ -14,7 +14,7 @@ as-built description, without change.
 | Metabolite ratios | `mr.<base>`, beside the ratios on one interval, with the same eligible bases. |
 | Molecular weight | Only through unit conversion, with **hand-built per-analyte units tables** and their own conversion factors.  PKNCA takes no molecular weight. |
 | `mr.*` units | "mol/mol" when both sides are molar, and "g/g" when both are mass.  A mixed pair is a typed error.  `ratio.*` of one analyte keeps "fraction". |
-| CDISC codes | No invented code.  PPTESTCD is the PKNCA parameter name unless a controlled-terminology code is known.  The six existing ratio codes stay in an override table, and a code is added only when confirmed in CT. |
+| CDISC codes | No invented code.  PPTESTCD is the PKNCA parameter name unless a controlled-terminology code is known.  The six ratio parameters in `ratio_overrides()` use their published CDISC PKPARMCD/PKPARM terms, and a code is added only when confirmed in CT. |
 | Historical names | A plain character vector `historical_names` in `add.interval.col()`, with no version recorded.  The accessor returns the old and current names.  Re-registering without the argument keeps the historical names. |
 | SE/DF companions | Outputs of their parameter, not requestable columns.  Naming one warns and is a request for its parent, indefinitely. |
 | Deprecation (standing rule for PKNCA) | "Warn, work indefinitely (I value backward compatibility for mature packages like PKNCA)":  an old name or a retired request warns and keeps working, with no removal date. |
@@ -28,9 +28,12 @@ as-built description, without change.
   (R/zzz-pk.calc.dn.R:13): FUN `pk.calc.dn`, `depends` = the base.  Their unit
   type is pasted as `"<base>_dose"`, which `match.arg()` accepts only by
   partial matching to `*_dosenorm`.
-- There are six hand-registered `ratio.*` entries
-  (R/secondary-parameters.R:398-474), with codes RCMAX, RAUCLST, RAUCIFO,
-  RAUCIFP, RAUCINL, and RAUCINA.
+- There are six `ratio.*` entries in `ratio_overrides()`
+  (R/parameter-rules.R), with published CDISC PKPARMCD/PKPARM terms `RACMAX`
+  ("Ratio CMAX"), `RAAUCLST` ("Ratio AUC to Last Nonzero Conc"), `RAAUCIFO`
+  ("Ratio AUC Infinity Obs"), `RAAUCIFP` ("Ratio AUC Infinity Pred"), and
+  `RAAUCINT` ("Ratio AUC from T1 to T2", shared by `ratio.aucint.last` and
+  `ratio.aucint.all`).
 - 54 historical names, each registered as a full copy of its replacement,
   were listed by hand before this plan; they are now declared with
   `historical_names` (see "Historical names in `add.interval.col()`" below),
@@ -81,8 +84,14 @@ documentation and for the enumerating tests.
   - summary by geometric mean and geometric CV.
 - **Reference:** another interval, through the existing `<param>_ref`,
   `group_ref`, and `ref_vary` machinery.
-- **CDISC:** the six codes above stay in an override table.  Any other member
-  has PPTESTCD equal to its name until a CT code is confirmed.
+- **CDISC:** the six ratios in `ratio_overrides()` carry their published
+  CDISC PKPARMCD code and PKPARM `PPTEST` text (`RACMAX` / "Ratio CMAX",
+  `RAAUCLST` / "Ratio AUC to Last Nonzero Conc", `RAAUCIFO` / "Ratio AUC
+  Infinity Obs", `RAAUCIFP` / "Ratio AUC Infinity Pred", and `RAAUCINT` /
+  "Ratio AUC from T1 to T2" for both `ratio.aucint.last` and
+  `ratio.aucint.all`); `pretty_name` and `desc` stay `"Ratio of <label> to
+  reference"`.  Any other member has PPTESTCD equal to its name until a CT
+  code is confirmed.
 - **The six names today:** the hand registrations are deleted and the names
   come from the rule.  Two tests guard this:
   - a field-by-field comparison with a stored copy of today's entries;

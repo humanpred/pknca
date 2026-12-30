@@ -2681,3 +2681,50 @@ test_that("time_same matches equal infinite values and keeps NA as NA", {
     c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, NA)
   )
 })
+
+test_that("choose.auc.intervals() handles empty multiple-dose and single-piece paths", {
+  # Multiple doses where no interval has boundary/post-last-dose samples
+  ret_empty <- choose.auc.intervals(time.conc = 12, time.dosing = c(0, 24))
+  expect_equal(nrow(ret_empty), 0L)
+  expect_identical(names(ret_empty), names(PKNCA:::empty_interval_specification()))
+
+  # Multiple doses producing a single interval piece (steady state after last dose)
+  ret_one <- choose.auc.intervals(
+    time.conc = c(24, 30, 48),
+    time.dosing = c(0, 24)
+  )
+  expect_identical(
+    ret_one,
+    pknca_interval_table(24, 48, dosing = "steady_state")
+  )
+})
+
+test_that("canonical_time collapses floating-point-equivalent times and handles degenerate inputs", {
+  # Degenerate inputs
+  expect_identical(canonical_time(numeric(0)), numeric(0))
+  expect_identical(canonical_time(24), 24)
+  expect_identical(canonical_time(NA_real_), NA_real_)
+  expect_identical(
+    canonical_time(c(NA_real_, NA_real_)),
+    c(NA_real_, NA_real_)
+  )
+  # Separated values stay untouched (preserving integer type)
+  expect_identical(canonical_time(0:30), 0:30)
+  expect_identical(
+    canonical_time(c(-0.05, 0, 0.02, 12, 12.02)),
+    c(-0.05, 0, 0.02, 12, 12.02)
+  )
+  # Subtraction rounding noise collapses to one value per group in input order
+  noisy <- c(
+    (8.2 + 24) - 8.2,
+    (0.1 + 24) - 0.1,
+    (8.2 + 120) - 8.2,
+    (0.1 + 120) - 0.1
+  )
+  expect_identical(canonical_time(noisy), c(24, 24, 120, 120))
+  # NA and infinite values alongside floating-point duplicates
+  expect_identical(
+    canonical_time(c(-Inf, NA_real_, (8.2 + 24) - 8.2, 24, Inf, Inf)),
+    c(-Inf, NA_real_, 24, 24, Inf, Inf)
+  )
+})

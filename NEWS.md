@@ -8,6 +8,63 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
+  work from and return time since each subject's first dose (the earliest of
+  that subject's `time.dosing` when `subject.dosing` is given, or the earliest
+  `time.dosing` otherwise), aligning subjects before pooling troughs.  Every
+  returned estimate, confidence interval, `"estimates"` attribute value
+  (including the last-trough comparison behind `"not_reached"`), warning, and
+  message is on that scale.  Stepwise-linear results therefore change when the
+  first dose is not at time 0 (for example, 132 becomes 108 when dosing starts
+  at 24 h), monoexponential estimates when dosing does not start at time 0 are
+  no longer biased by the clock-time offset, and staggered cohorts starting at
+  different clock times align to the same result as synchronized cohorts.  In
+  `pk.tss.stepwise.linear()`, when multiple subjects have slightly different
+  times since first dose, nearby dose times across subjects are grouped into
+  candidate start doses (separated by gaps exceeding half the typical dosing
+  interval, with at most one dose time per subject per group) so each step
+  drops an entire dose group rather than one subject's trough, `min.points`
+  counts groups, the regression still uses actual times since first dose, and
+  the estimate, verbose messages, and failed-fit messages report the group's
+  median time across subjects.  Results when every subject shares the same dose
+  times starting at time 0 (or without `subject`) are unchanged.
+
+* `PKNCAconc()`, `PKNCAdose()`, and `parse_formula_to_cols()` now require
+  formulas to match the supported structure (`dep ~ indep` or
+  `dep ~ indep | groups`, with one column name, `.`, or nothing on the left of
+  `~`, one column name or `.` before `|`, and column names joined with `+` and
+  at most one `/` after `|`; names in backticks are supported, and each column
+  name may appear at most once, while `.` is not a name and may occur twice as
+  `. ~ .`).  Formulas with a repeated column name (within groups, across `/`,
+  or across `dep`, `indep`, and `groups`), parentheses, function calls (such as
+  `log(conc) ~ time` or `conc ~ I(time/24)`), numbers, unsupported operators
+  (`*`, `:`, `-`, `^`), more than one `/` or `|`, or more than one name where
+  one is expected (which previously collected variable names with `all.vars()`,
+  silently ignoring transformations, dropping duplicates, or picking the wrong
+  `subject`) now abort with `pknca_error_formula_structure`.
+
+* The six ratio parameters with CDISC controlled-terminology overrides
+  (`ratio.cmax`, `ratio.auclast`, `ratio.aucinf.obs`, `ratio.aucinf.pred`,
+  `ratio.aucint.last`, and `ratio.aucint.all`) now use published CDISC
+  `PKPARMCD` (`C85839`) and `PKPARM` (`C85493`) terms in `pknca_cdisc_codes()`
+  and `as.data.frame(<PKNCAresults>, out_format = "cdisc")`:  `RACMAX`
+  ("Ratio CMAX"), `RAAUCLST` ("Ratio AUC to Last Nonzero Conc"), `RAAUCIFO`
+  ("Ratio AUC Infinity Obs"), `RAAUCIFP` ("Ratio AUC Infinity Pred"), and
+  `RAAUCINT` ("Ratio AUC from T1 to T2", shared by `ratio.aucint.last` and
+  `ratio.aucint.all`), replacing the non-CT codes `RCMAX`, `RAUCLST`,
+  `RAUCIFO`, `RAUCIFP`, `RAUCINL`, and `RAUCINA` and their generic `PPTEST`
+  text.  Pretty names and descriptions are unchanged.
+
+* `as.data.frame(<PKNCAresults>, out_format = "wide")` now returns one row per
+  group and interval even when some parameters are excluded (with
+  `filter_excluded = FALSE`), instead of splitting an interval into separate
+  rows by its `exclude` values.  Excluded parameter values remain in their
+  columns, and the `exclude` column summarizes the row (`NA` when nothing is
+  excluded; otherwise each distinct reason listed after the comma-separated
+  PKNCA parameter names without units to which it applies, in result order,
+  such as `"cmax, tmax: reason; half.life: other reason"`).
+  `filter_excluded = TRUE` is unchanged.
+
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,
   `assert_intervals()`, `PKNCAdata()`, `set_intervals()`, and `pk.nca()`:
@@ -241,7 +298,11 @@ the dosing including dose amount and route.
   grouping column or an NCA parameter followed by `_ref` or `_ref_vary` (for
   example, `subject_ref` with `subject`), because those names hold the
   secondary-parameter links (`pknca_error_group_col_ref_reserved`)
-  (@billdenney, #812).
+  (@billdenney, #812).  Any other grouping column ending in `_ref` or
+  `_ref_vary` (for example, `arm_ref`) now emits one warning per object
+  (`pknca_warning_group_col_ref_suffix`) and works in `pk.nca()` and
+  `pknca_unit_conversion()`, including with secondary parameters and
+  hand-made units tables.
 
 * `pk.nca()`, and so `as_PKNCAresults()` on a `PKNCAdata` object, stops with an
   error (`pknca_error_no_results`) when it calculates no results:  when there
@@ -904,7 +965,7 @@ analysis that relied on the generated intervals:
   gnls fits of `individual` and of `single` with one subject.  There is none
   for `popind` (predictions of random effects), for `single` with several
   subjects (the troughs of a subject are correlated), or for stepwise linear
-  (the first dose time of a sequence of tests); the `message` says so.
+  (the earliest dose time of a sequence of tests); the `message` says so.
   `pk.tss.monoexponential()` gains `level = 0.95` (@billdenney).
 
 ### Bug fixes
@@ -1404,16 +1465,22 @@ analysis that relied on the generated intervals:
   * The `exclude_nca_tmax_coverage()` exclusion rule flags subjects whose
     samples miss the usual Tmax times of their summary group, and excludes
     only beyond the outer fences.  With Tukey's fences around the subjects'
-    Tmax values, a subject with no sample within the outer fences
+    Tmax values, each range `[a, b]` (inner and outer, after limiting at the
+    interval start) is widened by `range_tolerance` (default `0.1`, 10%) to
+    `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, so small sampling
+    deviations are kept for a shared Tmax after the interval start (a range
+    whose lower end is `0` keeps `0`, and a shared Tmax at the interval start
+    has the range `0` to `0`, which no tolerance widens; `range_tolerance = 0`
+    applies no widening).  A subject with no sample within the outer fences
     (`k_exclude = 3` interquartile ranges) has every result of its interval
     excluded; one with no sample within the inner fences (`k_warn = 1.5`)
     gets the classed `pknca_warning_tmax_coverage_outlier` warning; and one
     missing some of the group's nominal times within the inner fences gets the
     classed `pknca_message_tmax_coverage_partial` message.  A predose sample
-    counts only after an intravascular bolus.  Groups with fewer than `min_subjects`
-    (default 4) subjects, sparse data, and groups whose nominal times disagree
-    with the interval (as when the nominal times restart at each dose) are not
-    checked, with a classed message or warning.
+    counts only after an intravascular bolus.  Groups with fewer than
+    `min_subjects` (default 4) subjects, sparse data, and groups whose nominal
+    times disagree with the interval (as when the nominal times restart at each
+    dose) are not checked, with a classed message or warning.
 
 * CDISC output (#403):
   * `as.data.frame.PKNCAresults()` gains `out_format = "cdisc"`, which
@@ -1713,8 +1780,15 @@ analysis that relied on the generated intervals:
 
 * The expanding-limits frameworks of `be_assess()` widen only the endpoints
   their guidances allow (@billdenney).  The EMA and the GCC widen Cmax and keep
-  AUC at 80.00-125.00%; Health Canada widens AUC and judges Cmax by its point
-  estimate alone (80.0-125.0%, with no requirement on its confidence interval).
+  AUC at 80.00-125.00%.  Health Canada follows its Notice to stakeholders -
+  Implementation of ICH M13A (27 December 2025, for submissions filed after
+  that date), modifying the 2018 Comparative Bioavailability Standards
+  guidance (the earlier rule judging Cmax by its ratio alone and widening only
+  AUC applied to submissions before that date): both Cmax-like and AUC-like
+  endpoints widen when `swR > 0.294`, capped at 66.7-150.0% (`swR > 0.534`),
+  with the ratio of geometric means within 80.0-125.0%, while `cmin*` and (by
+  PKNCA's choice) `ctrough*` keep a one-sided point-estimate rule (at least
+  80.0%, with no CI requirement and `limit_upper = Inf`).
   The other parameters the guidances name are judged like Cmax (Cmax,ss,
   Cmin,ss, Ctau,ss, and the urinary Rmax, `ermax`) or like AUC (AUC(0-tau),
   AUC(0-72h), Cav, and the urinary Ae, `ae`), matched by PKNCA name or CDISC
@@ -1727,7 +1801,8 @@ analysis that relied on the generated intervals:
   `"aucint.last"` for a partial AUC of a modified-release product under the EMA
   modified-release guideline, and `widen_default = FALSE` drops the
   framework's own choice, as when the protocol did not specify widening in
-  advance.  `be_compare()` adds `widen_endpoints` to each framework's own
+  advance (and accepts non-replicated designs when `widen_endpoints` is empty).
+  `be_compare()` adds `widen_endpoints` to each framework's own
   choice.  An endpoint that is neither a PKNCA parameter nor a CDISC code keeps
   80.00-125.00% under these frameworks, with a warning, unless it is named in
   `widen_endpoints`.  Widened limits never narrow below 80.00-125.00%.
@@ -1869,7 +1944,10 @@ analysis that relied on the generated intervals:
   `aucivpbext.*` derivatives for `route = "iv_bolus"`, and
   the plain family for infusions and extravascular routes), and the imputation
   to calculate them from, and it keeps a parameter out of the imputation when
-  the imputed value would become the answer.  `pknca_presets()` gives named
+  the imputed value would become the answer.  Extra grouping columns passed via
+  `...` are applied per interval (each must be uniquely named, must not reuse
+  an NCA parameter or internal interval column name, and must have length 1 or
+  the number of intervals).  `pknca_presets()` gives named
   argument sets for common analyses.
 
 * `pknca_interval_table()` with `sparse = TRUE` (and the `sparse_single_dose`
@@ -2375,6 +2453,16 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
+  interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
+  signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
+  no finite end"` as its `"exclude"` attribute (for a single value).  A missing
+  `auc` stays `NA` without warning.  In `pk.nca()`, the warning is given once
+  per run with the number of affected intervals, while `cav.last`, `cav.all`,
+  `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn` each report
+  `0` with that exclusion reason and `deg.fluc` reports `NA` with
+  `"The interval has no finite end; Cav is zero"`.
+
 * `getDepVar()`, `getIndepVar()`, and `print()` on `PKNCAconc` and
   `PKNCAdose` objects now extract single columns with `[[` instead of
   `[, col]`, so objects whose data are a tibble or grouped tibble (for
@@ -2394,6 +2482,51 @@ analysis that relied on the generated intervals:
   stopping `pk.nca()` with an internal error, and direct calls with a negative
   time before `time = 0` now replace the `[0, t1]` segment with `c0` instead of
   ignoring `c0`.
+
+* `PKNCAconc()`, `PKNCAdose()`, and `assert_unit()` now treat a factor unit
+  column (`concu`, `amountu`, `timeu`, `doseu`) as a column of unit labels
+  rather than falling back to treating the column name as a literal unit
+  value.  The column is kept as a factor in the stored data (preserving factor
+  type and level order when it is also a grouping column) and read as
+  character, while columns of other non-character types (such as numeric) keep
+  the existing fallback to a unit value.
+
+* `be_dataset()` (and so `be_assess()`, `be_fit_models()`, and `be_compare()`)
+  now builds `design_rows` only from treatment arms that have at least one
+  usable (positive, non-missing) value across the requested endpoints, so an
+  all-zero or all-missing arm (such as a placebo arm) no longer alters the
+  classified study design or blocks replicated-design frameworks (`"NTID"`,
+  `"HVNTID"`, and heteroscedastic `"EMA"`).  A missed or unusable period inside
+  an analyzed arm still counts toward the design, and a reference arm with no
+  usable values still aborts with `pknca_error_be_reference_unusable`.
+  Omitting one or more non-reference arms with no usable values now signals
+  `pknca_warning_be_unusable_arms_dropped` naming the omitted arm(s) (combined
+  with `pknca_warning_be_nonpositive_dropped` into a single warning when
+  non-positive values were also dropped, and collapsed across frameworks in
+  `be_compare()`).
+
+* `be_dataset()` now filters `data` to the requested `endpoints` before
+  building factor levels, treatment levels (`test_levels`), covariate columns,
+  and `design_rows` (matching the sparse-bootstrap method), so unrequested
+  `PPTESTCD` rows and treatment arms that appear only in unrequested endpoints
+  are not carried in `ds$data` or `ds$test_levels`.  `be_fit_model_single()`
+  now stops with `pknca_error_be_fit_multiple_endpoints` when given data with
+  more than one `PPTESTCD` value and with
+  `pknca_error_be_fit_duplicate_period` when a subject has more than one row in
+  a period.
+
+* `be_assess()`, `be_fit_models()`, `be_table()`, and `be_compare()` now
+  signal a warning of class `pknca_warning_be_isc_period_unbalanced` (naming
+  the affected endpoint, comparison, and non-canceling periods) when the FDA
+  intra-subject contrast (ISC) estimate leaves non-zero net weight on any
+  period across the sequences entering the estimate -- for example in a
+  two-sequence `TRR`/`RTR` study or a `TRR`/`RTR`/`RRT` study where no `RRT`
+  subject has complete data -- while keeping the estimate unchanged.  The
+  warning is signaled once per endpoint and comparison wherever the ISC
+  estimate is reported or decides (`"RSABE"` and `"NTID"`), never for
+  decisions using a model with a period term (such as the unscaled `"ABE"`
+  fallback or `"HVNTID"`), and is collapsed across frameworks in
+  `be_compare()`.
 
 * `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
   `PPSTRESU` columns in `conversions` to character instead of warning with
@@ -3820,6 +3953,16 @@ analysis that relied on the generated intervals:
   Theoph data, the first `PKNCAdata()` call of a session takes about 1.7
   seconds instead of 6.6, and later calls about 1 second instead of 3
   (@billdenney).
+
+* Automatic interval setup in `PKNCAdata()`, `choose.auc.intervals()`,
+  `pknca_interval_table()`, and `check.interval.specification()` is faster,
+  with the same intervals and warnings.  `choose.auc.intervals()` builds an
+  empty interval template only when no intervals are found,
+  `pknca_interval_table()` caches each context's parameters and imputation in
+  the parameter registry cache and applies them to each interval's `start` and
+  `end`, and `check.interval.specification()` adds absent parameter columns in
+  one assignment.  For 100 single-dose profiles, `PKNCAdata()` drops from about
+  6.7 seconds to about 0.2 seconds.
 
 * `pknca_exclude_rules()` and the exclusion rule builders look up parameter
   renames once per rule (repeat calls about 9 times faster).

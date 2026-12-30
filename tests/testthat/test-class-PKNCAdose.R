@@ -32,16 +32,108 @@ test_that("PKNCAdose", {
                regexp="formula for PKNCAdose may not include a slash",
                info="The formula string must not contain any slashes")
 
-  # Number of variables
-  expect_error(PKNCAdose(tmp.dose, formula=dose+ID~time|treatment+ID),
-               regexp="The left side of the formula must have zero or one variable",
-               info="The right number of parameters in the formula (LHS)")
-  expect_error(PKNCAdose(tmp.dose, formula=dose~time+ID|treatment+ID),
-               regexp="The right side of the formula \\(excluding groups\\) must have exactly one variable",
-               info="The right number of parameters in the formula (RHS)")
-  expect_error(PKNCAdose(tmp.dose, formula=~time+ID|treatment+ID),
-               regexp="The right side of the formula \\(excluding groups\\) must have exactly one variable",
-               info="The right number of parameters in the formula (RHS)")
+  # Formula structure checks
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose + ID ~ time | treatment + ID),
+    regexp = "'dose \\+ ID'",
+    class = "pknca_error_formula_structure",
+    info = "Multiple variables on LHS fail formula structure check"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time + ID | treatment + ID),
+    regexp = "'time \\+ ID'",
+    class = "pknca_error_formula_structure",
+    info = "Multiple variables on RHS fail formula structure check"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = ~ time + ID | treatment + ID),
+    regexp = "'time \\+ ID'",
+    class = "pknca_error_formula_structure",
+    info = "Multiple variables on one-sided RHS fail formula structure check"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = log(dose) ~ time | treatment + ID),
+    regexp = "'log\\(dose\\)'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ I(time / 24) | treatment + ID),
+    regexp = "'I\\(time/24\\)'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | treatment * ID),
+    regexp = "'treatment \\* ID'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | treatment + ID + ID),
+    regexp = "'ID'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | time),
+    regexp = "'time'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = ~ time | time),
+    regexp = "'time'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | dose),
+    regexp = "'dose'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ . | dose),
+    regexp = "'dose'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ dose | ID),
+    regexp = "'dose'",
+    class = "pknca_error_formula_structure"
+  )
+
+  # Backticked column names work in PKNCAdose formulas
+  d_dose_bt <- data.frame(
+    `my dose` = 100,
+    `my time` = 0,
+    `my group` = 1,
+    check.names = FALSE
+  )
+  o_dose_bt <- PKNCAdose(d_dose_bt, formula = `my dose` ~ `my time` | `my group`)
+  expect_equal(o_dose_bt$columns$dose, "my dose")
+  expect_equal(o_dose_bt$columns$time, "my time")
+  expect_equal(o_dose_bt$columns$groups$group_vars, "my group")
+  expect_error(
+    PKNCAdose(
+      d_dose_bt,
+      formula = `my dose` ~ `my time` | `my group` + `my group`
+    ),
+    regexp = "'my group'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(
+      d_dose_bt,
+      formula = `my dose` ~ `my dose` | `my group`
+    ),
+    regexp = "'my dose'",
+    class = "pknca_error_formula_structure"
+  )
+
+  # '.' is not a column name and may occur on both sides of '~'
+  o_dot_dot <- PKNCAdose(d_dose_bt, formula = . ~ .)
+  expect_equal(o_dot_dot$columns$dose, character())
+  expect_equal(o_dot_dot$columns$time, character())
+  expect_equal(o_dot_dot$columns$groups$group_vars, character())
+  o_dot_dot_grp <- PKNCAdose(tmp.dose, formula = . ~ . | treatment + ID)
+  expect_equal(o_dot_dot_grp$columns$dose, character())
+  expect_equal(o_dot_dot_grp$columns$time, character())
+  expect_equal(o_dot_dot_grp$columns$groups$group_vars, c("treatment", "ID"))
 
   # Accept "." on either side of the ~
   expect_equal(
@@ -716,18 +808,43 @@ test_that("setDuration() with a rate takes the dose column by default, or the do
   expect_error(setDuration(o_dose, rate = 5, dose = NA), class = "pknca_error_rate_without_dose")
 })
 
-test_that("PKNCAdose() refuses grouping columns named for linkage columns", {
+test_that("PKNCAdose() refuses grouping columns named for linkage columns and warns on _ref suffixes", {
   d <- data.frame(subject = 1, subject_ref = 1, time = 0, dose = 1)
-  expect_error(
-    PKNCAdose(d, dose ~ time | subject + subject_ref),
-    regexp = "Rename: subject_ref$",
-    class = "pknca_error_group_col_ref_reserved"
+  expect_no_warning(
+    expect_error(
+      PKNCAdose(d, dose ~ time | subject + subject_ref),
+      regexp = "Rename: subject_ref$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
   )
   d$cl.obs_ref <- 1
-  expect_error(
-    PKNCAdose(d, dose ~ time | cl.obs_ref + subject),
-    regexp = "Rename: cl.obs_ref$",
-    class = "pknca_error_group_col_ref_reserved"
+  expect_no_warning(
+    expect_error(
+      PKNCAdose(d, dose ~ time | cl.obs_ref + subject),
+      regexp = "Rename: cl.obs_ref$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
+  )
+  d$arm_ref <- "A"
+  d$arm_ref_vary <- "B"
+  expect_no_warning(
+    expect_warning(
+      o_dose_ref <- PKNCAdose(d, dose ~ time | arm_ref + subject),
+      regexp = "arm_ref",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_equal(o_dose_ref$columns$groups$group_vars, c("arm_ref", "subject"))
+  expect_no_warning(
+    expect_warning(
+      o_dose_both <- PKNCAdose(d, dose ~ time | arm_ref + arm_ref_vary + subject),
+      regexp = "arm_ref, arm_ref_vary",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_equal(
+    o_dose_both$columns$groups$group_vars,
+    c("arm_ref", "arm_ref_vary", "subject")
   )
 })
 
@@ -1177,4 +1294,59 @@ test_that("negative dose is refused across plain, grouped, ungrouped, and joined
     )
   )
   expect_no_error(assert_dose_not_negative(dose_excl))
+})
+
+test_that("PKNCAdose() keeps factor doseu column as given", {
+  d_char <- data.frame(
+    subject = c(1L, 2L),
+    time = c(0, 0),
+    dose = c(100, 200),
+    du = c("mg", "ug"),
+    g = c(1, 2),
+    stringsAsFactors = FALSE
+  )
+  d_fac <- d_char
+  d_fac$du <- factor(d_char$du, levels = c("unused", "ug", "mg"))
+
+  o_char <- PKNCAdose(d_char, dose ~ time | subject, doseu = "du")
+  o_fac <- PKNCAdose(d_fac, dose ~ time | subject, doseu = "du")
+  expect_identical(o_fac$columns$doseu, structure("du", unit_type = "column"))
+  expect_identical(o_fac$columns, o_char$columns)
+  expect_identical(o_fac$units, list())
+  expect_true(is.factor(o_fac$data$du))
+  expect_identical(o_fac$data$du, d_fac$du)
+
+  # Ordered factor, single row, and NA values
+  d_ord_fac <- data.frame(
+    dose = 100,
+    time = 0,
+    du = ordered(NA_character_, levels = c("unused", "mg"))
+  )
+  o_ord_fac <- PKNCAdose(d_ord_fac, dose ~ time, doseu = "du")
+  expect_identical(o_ord_fac$columns$doseu, structure("du", unit_type = "column"))
+  expect_identical(o_ord_fac$units, list())
+  expect_true(is.ordered(o_ord_fac$data$du))
+  expect_identical(o_ord_fac$data$du, d_ord_fac$du)
+
+  # Numeric column sharing a unit name stays a unit value, not a column
+  o_num <- PKNCAdose(d_fac, dose ~ time | subject, doseu = "g")
+  expect_null(o_num$columns$doseu)
+  expect_identical(o_num$units$doseu, structure("g", unit_type = "value"))
+
+  # doseu_pref stays a unit value and matches character column
+  o_pref_char <- PKNCAdose(
+    d_char,
+    dose ~ time | subject,
+    doseu = "du",
+    doseu_pref = "mg"
+  )
+  o_pref_fac <- PKNCAdose(
+    d_fac,
+    dose ~ time | subject,
+    doseu = "du",
+    doseu_pref = "mg"
+  )
+  expect_identical(o_pref_fac$columns, o_pref_char$columns)
+  expect_identical(o_pref_fac$units, o_pref_char$units)
+  expect_identical(o_pref_fac$data$du, d_fac$du)
 })

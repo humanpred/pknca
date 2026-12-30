@@ -14,7 +14,8 @@
 #'   \item{A concentration is measured at `time = 0`}{The AUXC between `time = 0`
 #'     and the next time point is calculated with the measured concentration
 #'     (`auxc_first`) and with `c0` (`auxc_second`).  The final AUXC is
-#'     `auxc + auxc_second - auxc_first`.}
+#'     `auxc + auxc_second - auxc_first`.  When no sample follows `time = 0`,
+#'     `NA` is returned with an exclusion reason.}
 #'   \item{No concentration at `time = 0` and `auxc` was calculated}{`auxc` comes
 #'     from a method that extrapolates back to `time = 0` with `conc.origin`
 #'     (zero; the `aucint` family), so that segment is replaced by the one using
@@ -78,7 +79,14 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
   }
   idx_zero <- match(0, data$time)
   if (!is.na(idx_zero)) {
-    if (idx_zero >= nrow(data)) {
+    no_after_zero <- idx_zero >= nrow(data)
+    abort_invalid_auxciv_values(
+      c0 = c0,
+      auxc = if (no_after_zero && missing(auxc)) NA_real_ else auxc,
+      auxc_name = auxc_name,
+      call = call
+    )
+    if (no_after_zero) {
       return(
         structure(
           NA_real_,
@@ -87,9 +95,6 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
         )
       )
     }
-    abort_invalid_auxciv_values(
-      c0 = c0, auxc = auxc, auxc_name = auxc_name, call = call
-    )
     idx_pair <- c(idx_zero, idx_zero + 1L)
     auxc_first <-
       fun_auxc_last(

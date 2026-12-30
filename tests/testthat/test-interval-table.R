@@ -393,6 +393,284 @@ test_that("extra columns are carried onto every row", {
       0, 24, dosing = "single", route = "iv_bolus", analyte = "parent"
     )
   expect_equal(ret$analyte, rep("parent", nrow(ret)))
+
+  expected_single <- sort(c(
+    "auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs",
+    "cmax", "tmax", "count.conc", "half.life"
+  ))
+  ret_multi_scalar <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48), dosing = "single", analyte = "parent"
+    )
+  expect_equal(nrow(ret_multi_scalar), 2L)
+  expect_equal(ret_multi_scalar$analyte, c("parent", "parent"))
+  expect_equal(params_of(ret_multi_scalar, 1), expected_single)
+  expect_equal(params_of(ret_multi_scalar, 2), expected_single)
+})
+
+test_that("length-n extra columns map to intervals without splitting parameters", {
+  expected_single <- sort(c(
+    "auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs",
+    "cmax", "tmax", "count.conc", "half.life"
+  ))
+  ret <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single",
+      treatment = c("A", "B"),
+      analyte = "parent"
+    )
+  expect_equal(nrow(ret), 2L)
+  expect_equal(ret$start, c(0, 24))
+  expect_equal(ret$end, c(24, 48))
+  expect_equal(ret$treatment, c("A", "B"))
+  expect_equal(ret$analyte, c("parent", "parent"))
+  expect_equal(params_of(ret, 1), expected_single)
+  expect_equal(params_of(ret, 2), expected_single)
+
+  # Repeated start/end for multiple treatments keeps all parameters per row
+  ret_same_window <-
+    pknca_interval_table(
+      c(0, 0), c(24, 24),
+      dosing = "single",
+      treatment = c("A", "B")
+    )
+  expect_equal(nrow(ret_same_window), 2L)
+  expect_equal(ret_same_window$treatment, c("A", "B"))
+  expect_equal(params_of(ret_same_window, 1), expected_single)
+  expect_equal(params_of(ret_same_window, 2), expected_single)
+
+  # Number of intervals follows max(length(start), length(end))
+  ret_recycled_start <-
+    pknca_interval_table(
+      0, c(12, 24),
+      dosing = "single",
+      treatment = c("A", "B")
+    )
+  expect_equal(nrow(ret_recycled_start), 2L)
+  expect_equal(ret_recycled_start$start, c(0, 0))
+  expect_equal(ret_recycled_start$end, c(12, 24))
+  expect_equal(ret_recycled_start$treatment, c("A", "B"))
+  expect_equal(params_of(ret_recycled_start, 1), expected_single)
+  expect_equal(params_of(ret_recycled_start, 2), expected_single)
+
+  # Split imputation rows for IV bolus inherit their interval's extra value
+  expected_iv <- sort(c(
+    "aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs",
+    "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"
+  ))
+  ret_iv <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single", route = "iv_bolus",
+      treatment = c("A", "B")
+    )
+  expect_equal(nrow(ret_iv), 4L)
+  expect_equal(ret_iv$start, c(0, 0, 24, 24))
+  expect_equal(ret_iv$end, c(24, 24, 48, 48))
+  expect_equal(ret_iv$treatment, c("A", "A", "B", "B"))
+  expect_equal(params_of(ret_iv, 1), "c0")
+  expect_equal(params_of(ret_iv, 2), expected_iv)
+  expect_equal(params_of(ret_iv, 3), "c0")
+  expect_equal(params_of(ret_iv, 4), expected_iv)
+})
+
+test_that("extra columns preserve factor, Date, POSIXct, and NA values", {
+  expected_single <- sort(c(
+    "auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs",
+    "cmax", "tmax", "count.conc", "half.life"
+  ))
+  fac_scalar <- factor("A", levels = c("A", "B"))
+  ret_fac_scalar <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48), dosing = "single", treatment = fac_scalar
+    )
+  expect_s3_class(ret_fac_scalar$treatment, "factor")
+  expect_identical(
+    ret_fac_scalar$treatment,
+    factor(c("A", "A"), levels = c("A", "B"))
+  )
+
+  fac_vec <- factor(c("A", "B"), levels = c("A", "B", "C"))
+  date_vec <- as.Date(c("2026-01-01", "2026-01-02"))
+  posix_vec <- as.POSIXct(
+    c("2026-01-01 08:00:00", "2026-01-02 08:00:00"),
+    tz = "UTC"
+  )
+  ret_typed <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single",
+      treatment = fac_vec,
+      dose_date = date_vec,
+      dose_time = posix_vec
+    )
+  expect_s3_class(ret_typed$treatment, "factor")
+  expect_identical(ret_typed$treatment, fac_vec)
+  expect_s3_class(ret_typed$dose_date, "Date")
+  expect_identical(ret_typed$dose_date, date_vec)
+  expect_s3_class(ret_typed$dose_time, "POSIXct")
+  expect_identical(ret_typed$dose_time, posix_vec)
+  expect_equal(params_of(ret_typed, 1), expected_single)
+  expect_equal(params_of(ret_typed, 2), expected_single)
+
+  # Scalar Date and POSIXct recycle while keeping class and timezone
+  ret_dt_scalar <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single",
+      dose_date = date_vec[1],
+      dose_time = posix_vec[1]
+    )
+  expect_s3_class(ret_dt_scalar$dose_date, "Date")
+  expect_identical(ret_dt_scalar$dose_date, rep(date_vec[1], 2))
+  expect_s3_class(ret_dt_scalar$dose_time, "POSIXct")
+  expect_identical(ret_dt_scalar$dose_time, rep(posix_vec[1], 2))
+
+  # Split imputation rows (IV bolus) keep factor, Date, and POSIXct per interval
+  ret_typed_iv <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single", route = "iv_bolus",
+      treatment = fac_vec,
+      dose_date = date_vec,
+      dose_time = posix_vec
+    )
+  expect_identical(ret_typed_iv$treatment, rep(fac_vec, each = 2))
+  expect_identical(ret_typed_iv$dose_date, rep(date_vec, each = 2))
+  expect_identical(ret_typed_iv$dose_time, rep(posix_vec, each = 2))
+
+  ret_na_scalar <-
+    pknca_interval_table(0, 24, dosing = "single", treatment = NA)
+  expect_identical(ret_na_scalar$treatment, NA)
+  expect_equal(params_of(ret_na_scalar, 1), expected_single)
+
+  ret_na_vec <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single",
+      treatment = c("A", NA_character_),
+      dose_date = c(date_vec[1], as.Date(NA)),
+      dose_time = c(posix_vec[1], as.POSIXct(NA, tz = "UTC"))
+    )
+  expect_identical(ret_na_vec$treatment, c("A", NA_character_))
+  expect_identical(ret_na_vec$dose_date, c(date_vec[1], as.Date(NA)))
+  expect_identical(
+    ret_na_vec$dose_time,
+    c(posix_vec[1], as.POSIXct(NA, tz = "UTC"))
+  )
+  expect_equal(params_of(ret_na_vec, 1), expected_single)
+  expect_equal(params_of(ret_na_vec, 2), expected_single)
+})
+
+test_that("extra columns with wrong length signal a classed error", {
+  err_one <- expect_error(
+    pknca_interval_table(0, 24, treatment = c("A", "B")),
+    class = "pknca_error_interval_extra_length"
+  )
+  expect_match(conditionMessage(err_one), "'treatment'")
+  expect_match(conditionMessage(err_one), "length 2")
+  expect_match(conditionMessage(err_one), "1 interval")
+  expect_match(conditionMessage(err_one), "repeat `start` and `end`")
+
+  err_multi <- expect_error(
+    pknca_interval_table(c(0, 24), c(24, 48), treatment = c("A", "B", "C")),
+    class = "pknca_error_interval_extra_length"
+  )
+  expect_match(conditionMessage(err_multi), "'treatment'")
+  expect_match(conditionMessage(err_multi), "length 3")
+  expect_match(conditionMessage(err_multi), "2 intervals")
+  expect_match(conditionMessage(err_multi), "repeat `start` and `end`")
+
+  err_empty <- expect_error(
+    pknca_interval_table(0, 24, treatment = character(0)),
+    class = "pknca_error_interval_extra_length"
+  )
+  expect_match(conditionMessage(err_empty), "'treatment'")
+  expect_match(conditionMessage(err_empty), "length 0")
+  expect_match(conditionMessage(err_empty), "1 interval")
+})
+
+test_that("extra columns with dimensions or non-vector values signal a classed error", {
+  bad_cases <- list(
+    list(val = tibble::tibble(treatment = c("A", "B")), cls = "tbl_df"),
+    list(val = data.frame(treatment = c("A", "B")), cls = "data.frame"),
+    list(val = data.frame(a = c("A", "B"), b = 1:2), cls = "data.frame"),
+    list(val = data.frame(treatment = character(0)), cls = "data.frame"),
+    list(val = matrix(c("A", "B"), nrow = 2, ncol = 1), cls = "matrix"),
+    list(val = matrix("A", nrow = 1, ncol = 1), cls = "matrix"),
+    list(val = array(c("A", "B"), dim = c(2, 1, 1)), cls = "array"),
+    list(val = array(c("A", "B"), dim = 2), cls = "array"),
+    list(val = list("A", "B"), cls = "list"),
+    list(val = list("A"), cls = "list"),
+    list(val = list(), cls = "list"),
+    list(val = mean, cls = "function"),
+    list(val = NULL, cls = "NULL"),
+    list(
+      val = as.POSIXlt(
+        c("2026-01-01 08:00:00", "2026-01-02 08:00:00"),
+        tz = "UTC"
+      ),
+      cls = "POSIXlt"
+    )
+  )
+  for (case in bad_cases) {
+    err <- expect_error(
+      pknca_interval_table(c(0, 24), c(24, 48), treatment = case$val),
+      class = "pknca_error_interval_extra_type"
+    )
+    expect_equal(
+      conditionMessage(err),
+      sprintf(
+        paste0(
+          "Extra column 'treatment' must be a vector ",
+          "(an atomic vector, factor, Date, or POSIXct), not '%s'."
+        ),
+        case$cls
+      )
+    )
+  }
+})
+
+test_that("unnamed, duplicate, and reserved extra column names signal classed errors", {
+  expect_error(
+    pknca_interval_table(
+      0, 24, "single", "extravascular", "spot", FALSE, "common",
+      NULL, NULL, NULL, NULL, "obs", "last", "A"
+    ),
+    class = "pknca_error_interval_extra_unnamed"
+  )
+  expect_error(
+    pknca_interval_table(
+      0, 24, "single", "extravascular", "spot", FALSE, "common",
+      NULL, NULL, NULL, NULL, "obs", "last",
+      treatment = "A", "B"
+    ),
+    class = "pknca_error_interval_extra_unnamed"
+  )
+
+  err_dup <- expect_error(
+    pknca_interval_table(0, 24, treatment = "A", treatment = "B"),
+    class = "pknca_error_interval_extra_duplicate_name"
+  )
+  expect_match(conditionMessage(err_dup), "'treatment'")
+
+  for (bad in list(
+    list(aucall = TRUE),
+    list(aucall = FALSE),
+    list(c0 = TRUE),
+    list(cmax = "foo"),
+    list(param = "foo"),
+    list(calculate = "foo"),
+    list(.pknca_interval_row = 1L)
+  )) {
+    col_name <- names(bad)[[1]]
+    err_res <- expect_error(
+      do.call(pknca_interval_table, c(list(0, 24), bad)),
+      class = "pknca_error_interval_extra_reserved_name"
+    )
+    expect_match(conditionMessage(err_res), col_name, fixed = TRUE)
+  }
 })
 
 test_that("the result is a valid interval specification", {
@@ -1832,4 +2110,262 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   expect_equal(nrow(tbl_custom_inf), 1L)
   expect_equal(tbl_custom_inf$impute, "start_predose_conc0")
   expect_true("pknca_test_c0_route_tbl" %in% params_of(tbl_custom_inf, 1))
+})
+
+test_that("pknca_interval_context() and pknca_interval_rows() handle mixed ends, extras, and degenerate inputs", {
+  # Cache key distinguishes NA from literal string "NA"
+  expect_false(
+    identical(
+      PKNCA:::pknca_interval_context_key(
+        "single", "extravascular", "spot", FALSE, "common",
+        NA_character_, "obs", "last"
+      ),
+      PKNCA:::pknca_interval_context_key(
+        "single", "extravascular", "spot", FALSE, "common",
+        "NA", "obs", "last"
+      )
+    )
+  )
+
+  # Repeated context calls return identical cached templates
+  ctx1 <- PKNCA:::pknca_interval_context(
+    dosing = "single", route = "iv_bolus", impute = NULL
+  )
+  ctx2 <- PKNCA:::pknca_interval_context(
+    dosing = "single", route = "iv_bolus", impute = "start_predose_conc0"
+  )
+  expect_identical(ctx1, ctx2)
+
+  # Mixed finite and infinite ends with extra columns on extravascular and IV bolus
+  mixed_ev <- pknca_interval_table(
+    start = c(0, 24),
+    end = c(24, Inf),
+    dosing = "steady_state",
+    route = "extravascular",
+    treatment = c("A", "B")
+  )
+  expect_equal(nrow(mixed_ev), 2L)
+  expect_equal(mixed_ev$start, c(0, 24))
+  expect_equal(mixed_ev$end, c(24, Inf))
+  expect_equal(mixed_ev$treatment, c("A", "B"))
+  expect_identical(mixed_ev$aucint.inf.obs, c(TRUE, FALSE))
+  expect_identical(mixed_ev$cl.int.inf.obs, c(TRUE, FALSE))
+  expect_identical(mixed_ev$cmax, c(TRUE, TRUE))
+  expect_equal(mixed_ev$impute, c("start_predose", "start_predose"))
+
+  mixed_iv <- pknca_interval_table(
+    start = c(0, 24),
+    end = c(24, Inf),
+    dosing = "steady_state",
+    route = "iv_bolus",
+    treatment = c("A", "B")
+  )
+  expect_equal(nrow(mixed_iv), 4L)
+  expect_equal(mixed_iv$start, c(0, 0, 24, 24))
+  expect_equal(mixed_iv$end, c(24, 24, Inf, Inf))
+  expect_equal(mixed_iv$treatment, c("A", "A", "B", "B"))
+  expect_equal(
+    mixed_iv$impute,
+    c(NA_character_, "start_predose", NA_character_, "start_predose")
+  )
+  expect_identical(mixed_iv$c0, c(TRUE, FALSE, TRUE, FALSE))
+  expect_identical(mixed_iv$aucivint.inf.obs, c(FALSE, TRUE, FALSE, FALSE))
+
+  # Mixed finite/infinite where the infinite interval drops every parameter
+  all_single_common <- c(
+    "auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs",
+    "cmax", "tmax", "count.conc", "half.life"
+  )
+  expect_warning(
+    mixed_drop <- pknca_interval_table(
+      start = c(0, 24),
+      end = c(24, Inf),
+      dosing = "single",
+      exclude = all_single_common,
+      include = "ctrough",
+      treatment = c("A", "B")
+    ),
+    class = "pknca_warning_interval_include_finite_end"
+  )
+  expect_equal(nrow(mixed_drop), 1L)
+  expect_equal(mixed_drop$start, 0)
+  expect_equal(mixed_drop$end, 24)
+  expect_equal(mixed_drop$treatment, "A")
+  expect_identical(mixed_drop$ctrough, TRUE)
+
+  # All-infinite ends dropping every parameter signal an error
+  expect_warning(
+    expect_error(
+      pknca_interval_table(
+        start = 0,
+        end = Inf,
+        dosing = "single",
+        exclude = all_single_common,
+        include = "ctrough"
+      ),
+      class = "pknca_error_interval_nothing_remains"
+    ),
+    class = "pknca_warning_interval_include_finite_end"
+  )
+
+  # Multiple infinite ends replicate cleanly
+  multi_inf <- pknca_interval_table(
+    start = c(0, 24),
+    end = c(Inf, Inf),
+    dosing = "single",
+    route = "iv_bolus",
+    impute = NA_character_,
+    period = c(1L, 2L)
+  )
+  expect_equal(nrow(multi_inf), 2L)
+  expect_equal(multi_inf$start, c(0, 24))
+  expect_equal(multi_inf$end, c(Inf, Inf))
+  expect_equal(multi_inf$period, c(1L, 2L))
+  expect_false("impute" %in% names(multi_inf))
+  expect_identical(multi_inf$c0, c(TRUE, TRUE))
+
+  # Secondary linkage columns passed via ... are validated
+  expect_error(
+    pknca_interval_table(
+      0, 24,
+      dosing = "single",
+      include = "ratio.cmax",
+      interval_id = "id1",
+      ratio.cmax_ref = "missing_id"
+    ),
+    class = "pknca_error_secondary_ref_unknown"
+  )
+
+  # Degenerate bounds still error with classed interval bound errors
+  expect_error(
+    pknca_interval_table(24, 24),
+    class = "pknca_error_interval_end_not_after_start"
+  )
+  expect_error(
+    pknca_interval_table(0, -Inf),
+    class = "pknca_error_interval_end_invalid"
+  )
+  expect_null(
+    PKNCA:::pknca_interval_template(
+      params = character(0),
+      excluded_from_impute = character(0),
+      impute = NA_character_,
+      all_intervals = get.interval.cols()
+    )
+  )
+})
+
+test_that("pknca_interval_table() preserves difftime, Date, and POSIXct bounds", {
+  # difftime: all finite, all infinite, and mixed finite/infinite ends
+  dt_start <- as.difftime(c(0, 24), units = "hours")
+  dt_end_fin <- as.difftime(c(24, 48), units = "hours")
+  dt_end_inf <- as.difftime(c(Inf, Inf), units = "hours")
+  dt_end_mix <- as.difftime(c(24, Inf), units = "hours")
+
+  ret_dt_fin <- pknca_interval_table(dt_start, dt_end_fin)
+  expect_identical(ret_dt_fin$start, dt_start)
+  expect_identical(ret_dt_fin$end, dt_end_fin)
+
+  ret_dt_inf <- pknca_interval_table(dt_start, dt_end_inf)
+  expect_identical(ret_dt_inf$start, dt_start)
+  expect_identical(ret_dt_inf$end, dt_end_inf)
+
+  ret_dt_mix <- pknca_interval_table(dt_start, dt_end_mix)
+  expect_identical(ret_dt_mix$start, dt_start)
+  expect_identical(ret_dt_mix$end, dt_end_mix)
+
+  ret_dt_single <- pknca_interval_table(as.difftime(0, units = "hours"), dt_end_mix)
+  expect_identical(ret_dt_single$start, as.difftime(c(0, 0), units = "hours"))
+  expect_identical(ret_dt_single$end, dt_end_mix)
+
+  dt_start_mins <- as.difftime(c(0, 1440), units = "mins")
+  ret_dt_units <- pknca_interval_table(dt_start_mins, dt_end_mix)
+  expect_identical(ret_dt_units$start, dt_start_mins)
+  expect_identical(ret_dt_units$end, dt_end_mix)
+
+  ret_dt_bolus <- pknca_interval_table(
+    dt_start,
+    dt_end_mix,
+    dosing = "steady_state",
+    route = "iv_bolus",
+    treatment = c("A", "B")
+  )
+  expect_identical(ret_dt_bolus$start, as.difftime(c(0, 0, 24, 24), units = "hours"))
+  expect_identical(ret_dt_bolus$end, as.difftime(c(24, 24, Inf, Inf), units = "hours"))
+  expect_identical(ret_dt_bolus$treatment, c("A", "A", "B", "B"))
+  expect_identical(ret_dt_bolus$c0, c(TRUE, FALSE, TRUE, FALSE))
+  expect_identical(ret_dt_bolus$aucivint.inf.obs, c(FALSE, TRUE, FALSE, FALSE))
+
+  # Date: all finite and numeric infinite ends (Date Inf is invalid)
+  d_start <- as.Date(c("2026-01-01", "2026-01-02"))
+  d_end_fin <- as.Date(c("2026-01-02", "2026-01-03"))
+
+  ret_d_fin <- pknca_interval_table(d_start, d_end_fin)
+  expect_identical(ret_d_fin$start, d_start)
+  expect_identical(ret_d_fin$end, d_end_fin)
+
+  ret_d_single <- pknca_interval_table(as.Date("2026-01-01"), as.Date("2026-01-02"))
+  expect_identical(ret_d_single$start, as.Date("2026-01-01"))
+  expect_identical(ret_d_single$end, as.Date("2026-01-02"))
+
+  ret_d_inf <- pknca_interval_table(d_start, c(Inf, Inf))
+  expect_identical(ret_d_inf$start, d_start)
+  expect_identical(ret_d_inf$end, c(Inf, Inf))
+
+  d_inf <- as.Date(Inf, origin = "1970-01-01")
+  expect_error(
+    pknca_interval_table(d_start, c(d_inf, d_inf)),
+    class = "pknca_error_interval_end_invalid"
+  )
+  expect_error(
+    pknca_interval_table(d_start, c(as.Date("2026-01-02"), d_inf)),
+    class = "pknca_error_interval_end_invalid"
+  )
+
+  # POSIXct: all finite, all infinite (POSIXct Inf and numeric Inf), and mixed
+  p_start <- as.POSIXct(
+    c("2026-01-01 00:00:00", "2026-01-02 00:00:00"),
+    tz = "UTC"
+  )
+  p_end_fin <- as.POSIXct(
+    c("2026-01-02 00:00:00", "2026-01-03 00:00:00"),
+    tz = "UTC"
+  )
+  p_inf <- as.POSIXct(Inf, origin = "1970-01-01", tz = "UTC")
+  p_end_inf <- c(p_inf, p_inf)
+  p_end_mix <- c(as.POSIXct("2026-01-02 00:00:00", tz = "UTC"), p_inf)
+
+  ret_p_fin <- pknca_interval_table(p_start, p_end_fin)
+  expect_identical(ret_p_fin$start, p_start)
+  expect_identical(ret_p_fin$end, p_end_fin)
+
+  ret_p_inf <- pknca_interval_table(p_start, p_end_inf)
+  expect_identical(ret_p_inf$start, p_start)
+  expect_identical(ret_p_inf$end, p_end_inf)
+
+  ret_p_num_inf <- pknca_interval_table(p_start, Inf)
+  expect_identical(ret_p_num_inf$start, p_start)
+  expect_identical(ret_p_num_inf$end, c(Inf, Inf))
+
+  ret_p_mix <- pknca_interval_table(p_start, p_end_mix)
+  expect_identical(ret_p_mix$start, p_start)
+  expect_identical(ret_p_mix$end, p_end_mix)
+
+  p_start_ny <- as.POSIXct(
+    c("2026-01-01 00:00:00", "2026-01-02 00:00:00"),
+    tz = "America/New_York"
+  )
+  p_end_ny <- c(
+    as.POSIXct("2026-01-02 00:00:00", tz = "America/New_York"),
+    as.POSIXct(Inf, origin = "1970-01-01", tz = "America/New_York")
+  )
+  ret_p_ny <- pknca_interval_table(
+    p_start_ny,
+    p_end_ny,
+    dosing = "steady_state",
+    route = "iv_bolus"
+  )
+  expect_identical(ret_p_ny$start, rep(p_start_ny, each = 2L))
+  expect_identical(ret_p_ny$end, rep(p_end_ny, each = 2L))
+  expect_identical(ret_p_ny$aucivint.inf.obs, c(FALSE, TRUE, FALSE, FALSE))
 })
