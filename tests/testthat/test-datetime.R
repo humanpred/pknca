@@ -1320,6 +1320,20 @@ test_that("pknca_difftime_to_unit converts all base-R spellings with and without
   }
 })
 
+test_that("PKNCAconc(timeu = NA_character_) yields NA time unit during interval selection", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 4, 24, 25, 26, 28),
+    conc = c(0, 5, 4, 2, 1, 6, 5, 3)
+  )
+  d_dose <- data.frame(id = 1, time = c(0, 24), dose = c(10, 10))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id, timeu = NA_character_)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  o_data <- PKNCAdata(o_conc, o_dose)
+  expect_equal(o_data$intervals$start, c(0, 24))
+  expect_equal(o_data$intervals$end, c(24, Inf))
+})
+
 test_that("date-time PKNCA workflow works without the units package for base-R spellings", {
   d <- datetime_test_data()
   spellings <- c(

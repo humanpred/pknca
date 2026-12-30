@@ -53,8 +53,11 @@
 #'   lower fence is below it.  Each range `[a, b]` (inner and outer) is then
 #'   widened by the relative tolerance `range_tolerance` (default `0.1`, 10%)
 #'   to `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, for actual
-#'   and nominal times alike (`range_tolerance = 0` applies no widening); the
-#'   exclusion reasons, warnings, and messages show the widened range.  A
+#'   and nominal times alike (`range_tolerance = 0` applies no widening), so
+#'   small sampling deviations are kept for a shared Tmax after the interval
+#'   start.  A range whose lower end is `0` keeps `0`, and a shared Tmax at
+#'   the interval start has the range `0` to `0`, which no tolerance widens.
+#'   The exclusion reasons, warnings, and messages show the widened range.  A
 #'   sample at the interval start counts only when the subject's dose at or
 #'   before the interval start is an intravascular bolus (route intravascular
 #'   and no duration or a duration of zero in [PKNCAdose()]), so a predose
@@ -696,7 +699,10 @@ pknca_register_exclude_rule(
     c(
       min_subjects = "The fewest subjects with a Tmax in a group for the group to be checked (smaller groups are not checked, with a message)",
       k_warn = "The multiple of the interquartile range that sets the inner fences; a subject with no sample within them gets a warning",
-      k_exclude = "The multiple of the interquartile range that sets the outer fences (at least k_warn); a subject with no sample within them is excluded",
+      k_exclude = paste(
+        "The multiple of the interquartile range that sets the outer fences",
+        "(at least k_warn); a subject with no sample within them is excluded"
+      ),
       range_tolerance = paste(
         "The relative tolerance (at least 0 and less than 1, default 0.1)",
         "that widens each Tmax range by lowering its start by this fraction",
