@@ -165,7 +165,8 @@ pk_nca_run <- function(data, verbose=FALSE) {
 pk_nca_empty_groups <- function(data) {
   conc <- as_PKNCAconc(data)
   conc_df <- pknca_conc_table(conc)
-  groups <- conc_df[0L, pknca_conc_group_cols(conc), drop = FALSE]
+  group_cols <- pknca_conc_group_cols(conc)
+  groups <- conc_df[0L, group_cols, drop = FALSE]
   dose <- as_PKNCAdose(data)
   if (inherits(dose, "PKNCAdose")) {
     dose_df <- as.data.frame(dose)
@@ -177,26 +178,29 @@ pk_nca_empty_groups <- function(data) {
       )
     }
     dose_groups <- dose_df[0L, dose_group_cols, drop = FALSE]
-    shared <- intersect(names(groups), names(dose_groups))
+    shared <- intersect(group_cols, dose_group_cols)
     if (length(shared) > 0L) {
-      groups <- join_unify_factor_keys(
-        groups,
-        dose_groups,
+      groups <- pknca_join_keyed(
+        x = groups,
+        y = dose_groups,
         by = shared,
-        join_fun = dplyr::full_join
+        relationship = "one-to-one",
+        type = "left"
       )
     } else if (ncol(dose_groups) > 0L) {
       groups <- dplyr::bind_cols(groups, dose_groups)
     }
+    group_cols <- union(group_cols, dose_group_cols)
   }
   if (is.data.frame(data$intervals)) {
-    shared_int <- intersect(names(groups), names(data$intervals))
+    shared_int <- group_cols[group_cols %in% names(data$intervals)]
     if (length(shared_int) > 0L) {
-      groups <- join_unify_factor_keys(
-        groups,
-        data$intervals[0L, shared_int, drop = FALSE],
+      groups <- pknca_join_keyed(
+        x = groups,
+        y = data$intervals[0L, shared_int, drop = FALSE],
         by = shared_int,
-        join_fun = dplyr::full_join
+        relationship = "one-to-one",
+        type = "left"
       )
     }
   }
