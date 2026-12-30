@@ -1437,18 +1437,21 @@ analysis that relied on the generated intervals:
     interval start) is widened by `range_tolerance` (default `0.1`, 10%) to
     `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, so small sampling
     deviations are kept for a shared Tmax after the interval start.  When a
-    range is `0` to `0` after an intravascular bolus and `range_tolerance > 0`,
-    a subject whose first sample comes before the group's next sampling time
-    after `0` (from the other subjects sampled at `0`, on the rule's time
-    basis) is also kept, while one first sampled at or after that time is
-    judged against `0` to `0`; `range_tolerance = 0` switches both off.  A
-    subject with no sample within the outer fences
+    range is `0` to `0` (after an intravascular bolus or without dosing data)
+    and `range_tolerance > 0`, a subject whose first sample comes before the
+    group's next sampling time after `0` (from the other subjects sampled at
+    `0`, on the rule's time basis) is also kept, while one first sampled at or
+    after that time is judged against `0` to `0`; `range_tolerance = 0`
+    switches both off.  A subject with no sample within the outer fences
     (`k_exclude = 3` interquartile ranges) has every result of its interval
     excluded; one with no sample within the inner fences (`k_warn = 1.5`)
     gets the classed `pknca_warning_tmax_coverage_outlier` warning; and one
     missing some of the group's nominal times within the inner fences gets the
-    classed `pknca_message_tmax_coverage_partial` message.  A predose sample
-    counts only after an intravascular bolus.  Groups with fewer than
+    classed `pknca_message_tmax_coverage_partial` message.  A sample at the
+    interval start counts after an intravascular bolus or when there are no
+    dosing data, and is taken as predose after an extravascular dose or an
+    intravascular infusion (noted in the reason for a `0` to `0` range).
+    Groups with fewer than
     `min_subjects` (default 4) subjects, sparse data, and groups whose nominal
     times disagree with the interval (as when the nominal times restart at each
     dose) are not checked, with a classed message or warning.
@@ -2421,9 +2424,9 @@ analysis that relied on the generated intervals:
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
   no finite end"` as its `"exclude"` attribute (for a single value).  A missing
   `auc` stays `NA` without warning.  In `pk.nca()`, the warning is given once
-  per run with the number of affected intervals, while `cav.last`, `cav.all`,
-  `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn` each report
-  `0` with that exclusion reason and `deg.fluc` reports `NA` with
+  per run (pointing to the `exclude` column of the results), while `cav.last`,
+  `cav.all`, `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn`
+  each report `0` with that exclusion reason and `deg.fluc` reports `NA` with
   `"The interval has no finite end; Cav is zero"`.
 
 * `pk.calc.auxciv()` (used by `pk.calc.auciv()`, `pk.calc.aumciv()`, and
