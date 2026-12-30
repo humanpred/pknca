@@ -206,8 +206,8 @@ regimen_tau <- function(regimen) {
 # checked, and is handed on for find.dose.regimen() to say so.
 pknca_group_timeu <- function(o_conc, data_conc = NULL, data_sparse_conc = NULL,
                               group = NULL) {
-  timeu <- o_conc$units$timeu
-  column <- o_conc$columns$timeu
+  timeu <- o_conc$units[["timeu"]]
+  column <- o_conc$columns[["timeu"]]
   if (is.null(timeu) && !is.null(column)) {
     rows <- if (column %in% names(group)) group else if (is.null(data_sparse_conc)) data_conc else data_sparse_conc
     timeu <- unique(as.character(rows[[column]]))

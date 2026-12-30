@@ -36,13 +36,21 @@ groups is an error.  For a PKNCAresults object, the
 PKNCAresults object with those rows added to its results (the original
 rows are kept), and each normalized parameter recorded with its base
 parameter in its \code{normalized_parameters} element; the normalized
-parameters are kept by \code{as.data.frame(..., filter_requested = TRUE)} and
+parameters are kept by \code{as.data.frame(..., filter_requested = TRUE)},
 summarized by \code{summary()} using their base parameter's summary
-instructions.  For sparse PK, the standard errors and degrees of freedom
-(\verb{*_se}, \verb{*_df}) are not normalized with their parameters, so a normalized
-sparse parameter is summarized without its standard error.  In the CDISC
-output (\code{as.data.frame(out_format = "cdisc")}), a normalized parameter
-has its PKNCA name as \code{PPTESTCD} and no \code{PPTEST}.
+instructions, and converted by \code{\link[=pknca_unit_conversion]{pknca_unit_conversion()}} using the units
+and conversion factor of the nearest parameter in the normalization chain
+that has a row in \code{units}, divided by the recorded normalization unit(s)
+of any remaining step(s).  A normalization table without a \code{unit} column
+gives no unit for the normalized parameter, so \code{\link[=pknca_unit_conversion]{pknca_unit_conversion()}}
+stops with \code{pknca_error_units_partial_missing} unless missing units are
+allowed (or \code{units} provides a row for the normalized parameter or a
+later parameter in the chain).  For sparse PK, the standard errors and
+degrees of freedom (\verb{*_se}, \verb{*_df}) are not normalized with their
+parameters, so a normalized sparse parameter is summarized without its
+standard error.  In the CDISC output
+(\code{as.data.frame(out_format = "cdisc")}), a normalized parameter has its
+PKNCA name as \code{PPTESTCD} and no \code{PPTEST}.
 }
 \description{
 Normalize parameters in a PKNCAresults object or data.frame

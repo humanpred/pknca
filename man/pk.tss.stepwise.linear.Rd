@@ -33,12 +33,15 @@ A data frame with one row and the column \code{tss.stepwise.linear}:
 the median time since first dose of the earliest dose from which the
 slope is not significant, or \code{NA} when there is none (steady state is not
 observed, the models could not be fit, or there are fewer than
-\code{min.points} doses).  The slope is common to all treatments, so the
-estimate is too.  The attribute \code{"estimates"} says which of these it is
-(see \code{\link[=pk.tss]{pk.tss()}}), with \code{estimate} and any times in \code{message} on the
-time-since-first-dose scale.  There is no confidence interval for the
-estimate:  it is the earliest dose time of a sequence of tests, which has
-no derived sampling distribution.
+\code{min.points} doses).  The slope is common to the treatments present from
+that start dose, so a single estimate is returned; when treatment arms
+have unequal lengths and steady state is found after shorter arms have
+ended, the estimate describes only the remaining longer arm(s), and
+\code{message} in the \code{"estimates"} attribute names them.  The attribute
+\code{"estimates"} says which of these it is (see \code{\link[=pk.tss]{pk.tss()}}), with \code{estimate}
+and any times in \code{message} on the time-since-first-dose scale.  There is
+no confidence interval for the estimate:  it is the earliest dose time of
+a sequence of tests, which has no derived sampling distribution.
 }
 \description{
 A linear slope is fit through the data to find when it becomes
@@ -55,11 +58,17 @@ such dose from all subjects, \code{min.points} counts doses, the model uses
 actual times, and the reported time is the median across subjects.
 
 The model is fit with a different magnitude by treatment (as a factor, if
-given) and a random intercept and slope by subject (if given).  The slope
-test uses a t interval on the residual degrees of freedom (\code{lm()} and
-\code{confint()} without \code{subject}; \code{nlme::intervals()} with \code{subject}).  An
-exact plateau (a zero slope fitted exactly) counts as steady state, and zero
-residual degrees of freedom gives \code{"insufficient_data"}.
+given and more than one treatment remains from the candidate start dose) and
+a random intercept and slope by subject (if given).  When treatment arms
+have unequal lengths, late start times may hold troughs from only a subset
+of treatments (fitting without the \code{treatment} term when only one treatment
+remains), so an estimate found at a late start time may describe the longer
+arm(s) only; in that case, \code{message} in \code{attr(result, "estimates")} names
+the treatment(s) the estimate came from.  The slope test uses a t interval
+on the residual degrees of freedom (\code{lm()} and \code{confint()} without
+\code{subject}; \code{nlme::intervals()} with \code{subject}).  An exact plateau (a zero
+slope fitted exactly) counts as steady state, and zero residual degrees of
+freedom gives \code{"insufficient_data"}.
 }
 \references{
 Maganti L, Panebianco DL, Maes AL.  Evaluation of Methods for
