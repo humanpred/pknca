@@ -809,8 +809,7 @@ pknca_concept(pk.calc.vss) <- "volume_ss"
 register_simple_family("vss")
 
 
-# Shared exclusion reason for Cav over an infinite interval; matched by
-# pk_nca_warn_cav_infinite() to count affected intervals without parsing prose.
+# Exclusion reason and warning prefix for Cav over an infinite interval.
 cav_infinite_interval_reason <- "The interval has no finite end"
 
 #' Calculate the average concentration during an interval.

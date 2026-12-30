@@ -13,7 +13,9 @@ pk.nca.intervals(
   data_sparse_conc = NULL,
   verbose = FALSE,
   timeu = NULL,
-  warning_prefix = ""
+  warning_prefix = "",
+  group_row = NULL,
+  cav_warnings = NULL
 )
 }
 \arguments{
@@ -45,6 +47,10 @@ intervals for that unit (see \code{\link[=find.dose.regimen]{find.dose.regimen()
 
 \item{warning_prefix}{The text naming the group, put before each dose regimen
 warning}
+
+\item{group_row}{One-row data.frame of grouping columns for the current group}
+
+\item{cav_warnings}{Optional collector from \code{pk_nca_cav_warning_collector()}}
 }
 \value{
 A list with elements "dense" and "sparse", each a data.frame of the

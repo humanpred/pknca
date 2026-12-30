@@ -5460,21 +5460,294 @@ test_that("pk.nca cav warning ignores ctrough on infinite intervals and handles 
   )
 
   # Helper degenerate inputs
-  expect_identical(
-    exclude_has_reason(character(0), cav_infinite_interval_reason),
-    logical(0)
-  )
-  expect_identical(
-    exclude_has_reason(
-      c(
-        NA_character_,
-        "The interval has no finite end",
-        "Other; The interval has no finite end; Third",
-        "The interval has no finite end (extra)"
-      ),
-      cav_infinite_interval_reason
+  expect_no_warning(pk_nca_warn_cav_infinite(NULL))
+  expect_no_warning(pk_nca_warn_cav_infinite(pk_nca_cav_warning_collector()))
+
+  # Without a collector, pk_nca_muffle_cav_infinite() leaves the warning alone
+  expect_warning(
+    withCallingHandlers(
+      pk.calc.cav(10, 0, Inf),
+      pknca_warning_cav_infinite_interval = purrr::partial(
+        pk_nca_muffle_cav_infinite,
+        cav_warnings = NULL,
+        group_row = NULL,
+        interval_cols = data.frame(start = 0, end = Inf)
+      )
     ),
-    c(FALSE, TRUE, TRUE, FALSE)
+    class = "pknca_warning_cav_infinite_interval"
   )
-  expect_no_warning(pk_nca_warn_cav_infinite(data.frame()))
+
+  # With a collector and NULL group_row, the warning is muffled and counted
+  cav_coll <- pk_nca_cav_warning_collector()
+  expect_no_warning(
+    withCallingHandlers(
+      pk.calc.cav(10, 0, Inf),
+      pknca_warning_cav_infinite_interval = purrr::partial(
+        pk_nca_muffle_cav_infinite,
+        cav_warnings = cav_coll,
+        group_row = NULL,
+        interval_cols = data.frame(start = 0, end = Inf)
+      )
+    )
+  )
+  expect_warning(
+    pk_nca_warn_cav_infinite(cav_coll),
+    class = "pknca_warning_cav_infinite_interval",
+    regexp = "^1 interval has no finite end; average concentration is 0$"
+  )
+})
+
+pknca_test_wrap_cav <- function(auc, start, end) {
+  pk.calc.cav(auc, start, end)
+}
+
+pknca_test_wrap_cav_shifted <- function(auc, start, end) {
+  as.numeric(pk.calc.cav(auc, start, end)) + 1
+}
+
+test_that("pk.nca cav warning counts parameters whose FUN calls pk.calc.cav()", {
+  local_interval_cols()
+  wrap_name <- "pknca_test_wrap_cav_"
+  shifted_name <- "pknca_test_wrap_cav_shifted_"
+  assign(wrap_name, pknca_test_wrap_cav, envir = .GlobalEnv)
+  assign(shifted_name, pknca_test_wrap_cav_shifted, envir = .GlobalEnv)
+  withr::defer(rm(list = c(wrap_name, shifted_name), envir = .GlobalEnv))
+
+  add.interval.col(
+    "my.cav2",
+    FUN = wrap_name,
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "My Cav2",
+    desc = "Wrapped cav",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast"
+  )
+  add.interval.col(
+    "my.cav.shifted",
+    FUN = shifted_name,
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "My Cav Shifted",
+    desc = "Wrapped cav with altered return value",
+    formalsmap = list(auc = "auclast"),
+    depends = "auclast"
+  )
+
+  times <- c(0, 1, 2, 4, 8)
+  d_conc <- data.frame(
+    subject = rep(1:2, each = length(times)),
+    time = rep(times, 2L),
+    conc = rep(c(10, 8, 5, 2, 1), 2L)
+  )
+  d_dose <- data.frame(subject = 1:2, time = 0, dose = 100)
+
+  # Wrapped cav alone emits one warning counting both subjects' intervals.
+  o_wrap <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = data.frame(start = 0, end = Inf, my.cav2 = TRUE),
+    options = list(progress = FALSE)
+  )
+  run_wrap <- capture_warning_cnds(pk.nca(o_wrap))
+  warns_wrap <- Filter(is_cav_inf_warning, run_wrap$warnings)
+  expect_length(warns_wrap, 1L)
+  expect_equal(
+    conditionMessage(warns_wrap[[1L]]),
+    "2 intervals have no finite end; average concentration is 0"
+  )
+  df_wrap <- as.data.frame(run_wrap$value)
+  rows_wrap <- df_wrap[df_wrap$PPTESTCD == "my.cav2", , drop = FALSE]
+  expect_equal(rows_wrap$PPORRES, c(0, 0))
+  expect_equal(rows_wrap$exclude, rep("The interval has no finite end", 2L))
+
+  # Wrapped cav alongside built-in cav.last in the same intervals counts once
+  # per interval (2, not 4).
+  o_both <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject),
+      PKNCAdose(d_dose, dose ~ time | subject),
+      intervals = data.frame(
+        start = 0,
+        end = Inf,
+        cav.last = TRUE,
+        my.cav2 = TRUE
+      ),
+      options = list(progress = FALSE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  run_both <- capture_warning_cnds(pk.nca(o_both))
+  warns_both <- Filter(is_cav_inf_warning, run_both$warnings)
+  expect_length(warns_both, 1L)
+  expect_equal(
+    conditionMessage(warns_both[[1L]]),
+    "2 intervals have no finite end; average concentration is 0"
+  )
+
+  # Subject 1 requests my.cav2 and subject 2 requests ctrough: only subject 1
+  # called pk.calc.cav(), so the count is 1.
+  o_ctrough <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject),
+      PKNCAdose(d_dose, dose ~ time | subject),
+      intervals = data.frame(
+        subject = 1:2,
+        start = 0,
+        end = Inf,
+        my.cav2 = c(TRUE, FALSE),
+        ctrough = c(FALSE, TRUE)
+      ),
+      options = list(progress = FALSE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  run_ctrough <- capture_warning_cnds(pk.nca(o_ctrough))
+  warns_ctrough <- Filter(is_cav_inf_warning, run_ctrough$warnings)
+  expect_length(warns_ctrough, 1L)
+  expect_equal(
+    conditionMessage(warns_ctrough[[1L]]),
+    "1 interval has no finite end; average concentration is 0"
+  )
+
+  # Even when the wrapper alters the value and drops the exclude attribute,
+  # the muffled warning is still counted.
+  o_shifted <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = data.frame(start = 0, end = Inf, my.cav.shifted = TRUE),
+    options = list(progress = FALSE)
+  )
+  run_shifted <- capture_warning_cnds(pk.nca(o_shifted))
+  warns_shifted <- Filter(is_cav_inf_warning, run_shifted$warnings)
+  expect_length(warns_shifted, 1L)
+  expect_equal(
+    conditionMessage(warns_shifted[[1L]]),
+    "2 intervals have no finite end; average concentration is 0"
+  )
+  df_shifted <- as.data.frame(run_shifted$value)
+  rows_shifted <-
+    df_shifted[df_shifted$PPTESTCD == "my.cav.shifted", , drop = FALSE]
+  expect_equal(rows_shifted$PPORRES, c(1, 1))
+  expect_true(all(is.na(rows_shifted$exclude)))
+
+  # Wrapped cav with frac_unbound deduplicates total and unbound passes.
+  d_fu <- d_conc
+  d_fu$fu <- 0.5
+  o_fu <- PKNCAdata(
+    PKNCAconc(d_fu, conc ~ time | subject, frac_unbound = "fu"),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = data.frame(start = 0, end = Inf, my.cav2 = TRUE),
+    options = list(progress = FALSE)
+  )
+  run_fu <- capture_warning_cnds(pk.nca(o_fu))
+  warns_fu <- Filter(is_cav_inf_warning, run_fu$warnings)
+  expect_length(warns_fu, 1L)
+  expect_equal(
+    conditionMessage(warns_fu[[1L]]),
+    "2 intervals have no finite end; average concentration is 0"
+  )
+})
+
+test_that("pk.nca cav warning counts multi-interval, keep_interval_cols, units, and sparse runs", {
+  times <- c(0, 1, 2, 4, 8)
+  d_conc3 <- data.frame(
+    subject = rep(1:3, each = length(times)),
+    time = rep(times, 3L),
+    conc = rep(c(10, 8, 5, 2, 1), 3L)
+  )
+  d_dose3 <- data.frame(subject = 1:3, time = 0, dose = 100)
+
+  # Several infinite intervals per subject: 3 subjects x 2 intervals = 6.
+  o_multi <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc3, conc ~ time | subject),
+      PKNCAdose(d_dose3, dose ~ time | subject),
+      intervals = data.frame(
+        start = c(0, 2),
+        end = c(Inf, Inf),
+        cav.last = TRUE
+      ),
+      options = list(progress = FALSE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  run_multi <- capture_warning_cnds(pk.nca(o_multi))
+  warns_multi <- Filter(is_cav_inf_warning, run_multi$warnings)
+  expect_length(warns_multi, 1L)
+  expect_equal(
+    conditionMessage(warns_multi[[1L]]),
+    "6 intervals have no finite end; average concentration is 0"
+  )
+
+  # keep_interval_cols separates intervals sharing (start, end): 2 x 2 = 4.
+  d_conc2 <- d_conc3[d_conc3$subject %in% 1:2, , drop = FALSE]
+  d_dose2 <- d_dose3[d_dose3$subject %in% 1:2, , drop = FALSE]
+  o_keep <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc2, conc ~ time | subject),
+      PKNCAdose(d_dose2, dose ~ time | subject),
+      intervals = data.frame(
+        start = c(0, 0),
+        end = c(Inf, Inf),
+        label = c("a", "b"),
+        cav.last = TRUE
+      ),
+      options = list(keep_interval_cols = "label", progress = FALSE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  run_keep <- capture_warning_cnds(pk.nca(o_keep))
+  warns_keep <- Filter(is_cav_inf_warning, run_keep$warnings)
+  expect_length(warns_keep, 1L)
+  expect_equal(
+    conditionMessage(warns_keep[[1L]]),
+    "4 intervals have no finite end; average concentration is 0"
+  )
+
+  # Units present: 2 subjects x 1 infinite interval = 2.
+  o_units <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(
+        d_conc2,
+        conc ~ time | subject,
+        concu = "ng/mL",
+        timeu = "hr"
+      ),
+      PKNCAdose(d_dose2, dose ~ time | subject, doseu = "mg"),
+      intervals = data.frame(start = 0, end = Inf, cav.last = TRUE),
+      options = list(progress = FALSE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  run_units <- capture_warning_cnds(pk.nca(o_units))
+  warns_units <- Filter(is_cav_inf_warning, run_units$warnings)
+  expect_length(warns_units, 1L)
+  expect_equal(
+    conditionMessage(warns_units[[1L]]),
+    "2 intervals have no finite end; average concentration is 0"
+  )
+
+  # Sparse data: 1 group x 1 infinite interval = 1.
+  d_sparse <- data.frame(
+    subject = 1:10,
+    treatment = "A",
+    time = c(0, 1, 2, 4, 8, 0, 1, 2, 4, 8),
+    conc = c(10, 8, 5, 2, 1, 12, 7, 6, 3, 1.5)
+  )
+  o_sparse <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_sparse, conc ~ time | treatment + subject, sparse = TRUE),
+      intervals = data.frame(start = 0, end = Inf, cav.last = TRUE),
+      options = list(progress = FALSE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  run_sparse <- capture_warning_cnds(pk.nca(o_sparse))
+  warns_sparse <- Filter(is_cav_inf_warning, run_sparse$warnings)
+  expect_length(warns_sparse, 1L)
+  expect_equal(
+    conditionMessage(warns_sparse[[1L]]),
+    "1 interval has no finite end; average concentration is 0"
+  )
 })
