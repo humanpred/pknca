@@ -6,9 +6,11 @@
 # * Subject 5 has Tmax at 2 hours and an NA concentration at 1 hour.
 # * Subject 6 has samples only at 0, 8, and 12 hours, so its Tmax is 8 hours.
 #
-# The Tmax values 1, 1, 2, 2, 2, and 8 have quartiles 1.25 and 2, so the Tmax
-# range is 0.125 to 3.125 hours:  subject 6 has no sample in it, and subject 5
-# is missing the 1-hour sample within it.
+# The Tmax values 1, 1, 2, 2, 2, and 8 have quartiles 1.25 and 2, so the inner
+# Tmax range is 0.125 to 3.125 hours (0.1125 to 3.4375 with the 10% tolerance)
+# and the outer range is 0 to 4.25 hours (0 to 4.675 with the 10% tolerance):
+# subject 6 has no sample in it, and subject 5 is missing the 1-hour sample
+# within it.
 tmax_coverage_conc <- function() {
   nominal <- c(0, 0.5, 1, 2, 4, 8, 12)
   peak <- c(1, 1, 2, 2, 2)

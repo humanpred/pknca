@@ -1400,16 +1400,20 @@ analysis that relied on the generated intervals:
   * The `exclude_nca_tmax_coverage()` exclusion rule flags subjects whose
     samples miss the usual Tmax times of their summary group, and excludes
     only beyond the outer fences.  With Tukey's fences around the subjects'
-    Tmax values, a subject with no sample within the outer fences
+    Tmax values, each range `[a, b]` (inner and outer, after limiting at the
+    interval start) is widened by `range_tolerance` (default `0.1`, 10%) to
+    `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, so small sampling
+    deviations are kept when a group shares one Tmax (`range_tolerance = 0`
+    applies no widening).  A subject with no sample within the outer fences
     (`k_exclude = 3` interquartile ranges) has every result of its interval
     excluded; one with no sample within the inner fences (`k_warn = 1.5`)
     gets the classed `pknca_warning_tmax_coverage_outlier` warning; and one
     missing some of the group's nominal times within the inner fences gets the
     classed `pknca_message_tmax_coverage_partial` message.  A predose sample
-    counts only after an intravascular bolus.  Groups with fewer than `min_subjects`
-    (default 4) subjects, sparse data, and groups whose nominal times disagree
-    with the interval (as when the nominal times restart at each dose) are not
-    checked, with a classed message or warning.
+    counts only after an intravascular bolus.  Groups with fewer than
+    `min_subjects` (default 4) subjects, sparse data, and groups whose nominal
+    times disagree with the interval (as when the nominal times restart at each
+    dose) are not checked, with a classed message or warning.
 
 * CDISC output (#403):
   * `as.data.frame.PKNCAresults()` gains `out_format = "cdisc"`, which

@@ -50,11 +50,16 @@
 #'   of 2 with type 7, 3.5 with type 6, and 2.5 with type 8).  Tmax values
 #'   that are missing or already excluded are not used.  The ranges never
 #'   start before the interval start, where a reported range starts when its
-#'   lower fence is below it.  A sample at the interval start counts only when
-#'   the subject's dose at or before the interval start is an intravascular
-#'   bolus (route intravascular and no duration or a duration of zero in
-#'   [PKNCAdose()]), so a predose sample does not count after an extravascular
-#'   dose or when the results have no dose data.
+#'   lower fence is below it.  Each range `[a, b]` (inner and outer) is then
+#'   widened by the relative tolerance `range_tolerance` (default `0.1`, 10%)
+#'   to `[a * (1 - range_tolerance), b * (1 + range_tolerance)]`, for actual
+#'   and nominal times alike (`range_tolerance = 0` applies no widening); the
+#'   exclusion reasons, warnings, and messages show the widened range.  A
+#'   sample at the interval start counts only when the subject's dose at or
+#'   before the interval start is an intravascular bolus (route intravascular
+#'   and no duration or a duration of zero in [PKNCAdose()]), so a predose
+#'   sample does not count after an extravascular dose or when the results
+#'   have no dose data.
 #'
 #'   The samples are the concentration rows with an actual time within the
 #'   interval (the rows that [pk.nca()] used) that have a concentration and
@@ -644,10 +649,21 @@ pknca_register_exclude_rule(
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_tmax_coverage")
 #' @export
-exclude_nca_tmax_coverage <- function(min_subjects = 4, k_warn = 1.5, k_exclude = 3) {
+exclude_nca_tmax_coverage <- function(
+  min_subjects = 4,
+  k_warn = 1.5,
+  k_exclude = 3,
+  range_tolerance = 0.1
+) {
   checkmate::assert_int(min_subjects, lower = 2)
   checkmate::assert_number(k_warn, lower = 0, finite = TRUE)
   checkmate::assert_number(k_exclude, lower = k_warn, finite = TRUE)
+  assert_number_between(
+    range_tolerance,
+    lower_eq = 0,
+    upper = 1,
+    finite = TRUE
+  )
   affected_parameters <- setdiff(names(get.interval.cols()), c("start", "end"))
   # The inputs shared by the subjects of one exclude() call, and each group's
   # verdicts, are kept here so that each is computed once per call
@@ -656,7 +672,12 @@ exclude_nca_tmax_coverage <- function(min_subjects = 4, k_warn = 1.5, k_exclude 
     exclude_nca_tmax_coverage_subject(
       x = x,
       object = object,
-      settings = list(min_subjects = min_subjects, k_warn = k_warn, k_exclude = k_exclude),
+      settings = list(
+        min_subjects = min_subjects,
+        k_warn = k_warn,
+        k_exclude = k_exclude,
+        range_tolerance = range_tolerance
+      ),
       affected_parameters = affected_parameters,
       cache = cache
     )
@@ -665,12 +686,22 @@ exclude_nca_tmax_coverage <- function(min_subjects = 4, k_warn = 1.5, k_exclude 
 }
 pknca_register_exclude_rule(
   name = "exclude_nca_tmax_coverage",
-  description = "Exclude based on whether a subject has a sample within Tukey's fences around the Tmax values of its group; the rule flags a subject with no sample within the inner fences, and excludes only a subject with no sample within the outer fences",
+  description = paste(
+    "Exclude based on whether a subject has a sample within Tukey's fences",
+    "around the Tmax values of its group (widened by range_tolerance); the",
+    "rule flags a subject with no sample within the inner fences, and",
+    "excludes only a subject with no sample within the outer fences"
+  ),
   arguments =
     c(
       min_subjects = "The fewest subjects with a Tmax in a group for the group to be checked (smaller groups are not checked, with a message)",
       k_warn = "The multiple of the interquartile range that sets the inner fences; a subject with no sample within them gets a warning",
-      k_exclude = "The multiple of the interquartile range that sets the outer fences (at least k_warn); a subject with no sample within them is excluded"
+      k_exclude = "The multiple of the interquartile range that sets the outer fences (at least k_warn); a subject with no sample within them is excluded",
+      range_tolerance = paste(
+        "The relative tolerance (at least 0 and less than 1, default 0.1)",
+        "that widens each Tmax range by lowering its start by this fraction",
+        "and raising its end by this fraction; 0 applies no widening"
+      )
     )
 )
 
@@ -686,8 +717,8 @@ pknca_register_exclude_rule(
 #' @param x The results of one subject and interval (one group of
 #'   [exclude()])
 #' @param object The PKNCAresults object
-#' @param settings A list of the `min_subjects`, `k_warn`, and `k_exclude`
-#'   arguments of [exclude_nca_tmax_coverage()]
+#' @param settings A list of the `min_subjects`, `k_warn`, `k_exclude`, and
+#'   `range_tolerance` arguments of [exclude_nca_tmax_coverage()]
 #' @param affected_parameters The parameters that an exclusion applies to
 #' @param cache The environment that holds the prepared inputs and verdicts
 #' @returns The exclusion reasons for the rows of `x`
@@ -932,9 +963,19 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
   quartiles <- stats::quantile(tmax_position, probs = c(0.25, 0.75), names = FALSE, type = 7)
   iqr <- quartiles[2] - quartiles[1]
   # Samples before the interval start are not in the interval, so the ranges
-  # start at the interval start at the earliest
-  inner_range <- c(max(quartiles[1] - settings$k_warn * iqr, 0), quartiles[2] + settings$k_warn * iqr)
-  outer_range <- c(max(quartiles[1] - settings$k_exclude * iqr, 0), quartiles[2] + settings$k_exclude * iqr)
+  # start at the interval start at the earliest; each range is then widened
+  # by the relative tolerance at its beginning and end
+  widen <- c(1 - settings$range_tolerance, 1 + settings$range_tolerance)
+  inner_range <-
+    c(
+      max(quartiles[1] - settings$k_warn * iqr, 0),
+      quartiles[2] + settings$k_warn * iqr
+    ) * widen
+  outer_range <-
+    c(
+      max(quartiles[1] - settings$k_exclude * iqr, 0),
+      quartiles[2] + settings$k_exclude * iqr
+    ) * widen
   inner_text <-
     sprintf("%s time %g to %g%s after the interval start", cache$time_type, inner_range[1], inner_range[2], unit_text)
   outer_text <-
