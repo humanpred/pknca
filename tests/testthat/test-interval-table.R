@@ -393,6 +393,200 @@ test_that("extra columns are carried onto every row", {
       0, 24, dosing = "single", route = "iv_bolus", analyte = "parent"
     )
   expect_equal(ret$analyte, rep("parent", nrow(ret)))
+
+  expected_single <- sort(c(
+    "auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs",
+    "cmax", "tmax", "count.conc", "half.life"
+  ))
+  ret_multi_scalar <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48), dosing = "single", analyte = "parent"
+    )
+  expect_equal(nrow(ret_multi_scalar), 2L)
+  expect_equal(ret_multi_scalar$analyte, c("parent", "parent"))
+  expect_equal(params_of(ret_multi_scalar, 1), expected_single)
+  expect_equal(params_of(ret_multi_scalar, 2), expected_single)
+})
+
+test_that("length-n extra columns map to intervals without splitting parameters", {
+  expected_single <- sort(c(
+    "auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs",
+    "cmax", "tmax", "count.conc", "half.life"
+  ))
+  ret <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single",
+      treatment = c("A", "B"),
+      analyte = "parent"
+    )
+  expect_equal(nrow(ret), 2L)
+  expect_equal(ret$start, c(0, 24))
+  expect_equal(ret$end, c(24, 48))
+  expect_equal(ret$treatment, c("A", "B"))
+  expect_equal(ret$analyte, c("parent", "parent"))
+  expect_equal(params_of(ret, 1), expected_single)
+  expect_equal(params_of(ret, 2), expected_single)
+
+  # Repeated start/end for multiple treatments keeps all parameters per row
+  ret_same_window <-
+    pknca_interval_table(
+      c(0, 0), c(24, 24),
+      dosing = "single",
+      treatment = c("A", "B")
+    )
+  expect_equal(nrow(ret_same_window), 2L)
+  expect_equal(ret_same_window$treatment, c("A", "B"))
+  expect_equal(params_of(ret_same_window, 1), expected_single)
+  expect_equal(params_of(ret_same_window, 2), expected_single)
+
+  # Number of intervals follows max(length(start), length(end))
+  ret_recycled_start <-
+    pknca_interval_table(
+      0, c(12, 24),
+      dosing = "single",
+      treatment = c("A", "B")
+    )
+  expect_equal(nrow(ret_recycled_start), 2L)
+  expect_equal(ret_recycled_start$start, c(0, 0))
+  expect_equal(ret_recycled_start$end, c(12, 24))
+  expect_equal(ret_recycled_start$treatment, c("A", "B"))
+  expect_equal(params_of(ret_recycled_start, 1), expected_single)
+  expect_equal(params_of(ret_recycled_start, 2), expected_single)
+
+  # Split imputation rows for IV bolus inherit their interval's extra value
+  expected_iv <- sort(c(
+    "aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs",
+    "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"
+  ))
+  ret_iv <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single", route = "iv_bolus",
+      treatment = c("A", "B")
+    )
+  expect_equal(nrow(ret_iv), 4L)
+  expect_equal(ret_iv$start, c(0, 0, 24, 24))
+  expect_equal(ret_iv$end, c(24, 24, 48, 48))
+  expect_equal(ret_iv$treatment, c("A", "A", "B", "B"))
+  expect_equal(params_of(ret_iv, 1), "c0")
+  expect_equal(params_of(ret_iv, 2), expected_iv)
+  expect_equal(params_of(ret_iv, 3), "c0")
+  expect_equal(params_of(ret_iv, 4), expected_iv)
+})
+
+test_that("extra columns preserve factor levels and NA values", {
+  expected_single <- sort(c(
+    "auclast", "aucinf.obs", "aucpext.inf.obs", "cl.inf.obs",
+    "cmax", "tmax", "count.conc", "half.life"
+  ))
+  fac_scalar <- factor("A", levels = c("A", "B"))
+  ret_fac_scalar <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48), dosing = "single", treatment = fac_scalar
+    )
+  expect_identical(
+    ret_fac_scalar$treatment,
+    factor(c("A", "A"), levels = c("A", "B"))
+  )
+
+  fac_vec <- factor(c("A", "B"), levels = c("A", "B", "C"))
+  ret_fac_vec <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48), dosing = "single", treatment = fac_vec
+    )
+  expect_identical(ret_fac_vec$treatment, fac_vec)
+  expect_equal(params_of(ret_fac_vec, 1), expected_single)
+  expect_equal(params_of(ret_fac_vec, 2), expected_single)
+
+  ret_na_scalar <-
+    pknca_interval_table(0, 24, dosing = "single", treatment = NA)
+  expect_identical(ret_na_scalar$treatment, NA)
+  expect_equal(params_of(ret_na_scalar, 1), expected_single)
+
+  ret_na_vec <-
+    pknca_interval_table(
+      c(0, 24), c(24, 48),
+      dosing = "single",
+      treatment = c("A", NA_character_)
+    )
+  expect_identical(ret_na_vec$treatment, c("A", NA_character_))
+  expect_equal(params_of(ret_na_vec, 1), expected_single)
+  expect_equal(params_of(ret_na_vec, 2), expected_single)
+})
+
+test_that("extra columns with wrong length signal a classed error", {
+  err_one <- expect_error(
+    pknca_interval_table(0, 24, treatment = c("A", "B")),
+    class = "pknca_error_interval_extra_length"
+  )
+  expect_match(conditionMessage(err_one), "'treatment'")
+  expect_match(conditionMessage(err_one), "length 2")
+  expect_match(conditionMessage(err_one), "1 interval")
+  expect_match(conditionMessage(err_one), "repeat `start` and `end`")
+
+  err_multi <- expect_error(
+    pknca_interval_table(c(0, 24), c(24, 48), treatment = c("A", "B", "C")),
+    class = "pknca_error_interval_extra_length"
+  )
+  expect_match(conditionMessage(err_multi), "'treatment'")
+  expect_match(conditionMessage(err_multi), "length 3")
+  expect_match(conditionMessage(err_multi), "2 intervals")
+  expect_match(conditionMessage(err_multi), "repeat `start` and `end`")
+
+  err_empty <- expect_error(
+    pknca_interval_table(0, 24, treatment = character(0)),
+    class = "pknca_error_interval_extra_length"
+  )
+  expect_match(conditionMessage(err_empty), "'treatment'")
+  expect_match(conditionMessage(err_empty), "length 0")
+  expect_match(conditionMessage(err_empty), "1 interval")
+
+  expect_error(
+    pknca_interval_table(0, 24, treatment = NULL),
+    class = "pknca_error_interval_extra_length"
+  )
+})
+
+test_that("unnamed, duplicate, and reserved extra column names signal classed errors", {
+  expect_error(
+    pknca_interval_table(
+      0, 24, "single", "extravascular", "spot", FALSE, "common",
+      NULL, NULL, NULL, NULL, "obs", "last", "A"
+    ),
+    class = "pknca_error_interval_extra_unnamed"
+  )
+  expect_error(
+    pknca_interval_table(
+      0, 24, "single", "extravascular", "spot", FALSE, "common",
+      NULL, NULL, NULL, NULL, "obs", "last",
+      treatment = "A", "B"
+    ),
+    class = "pknca_error_interval_extra_unnamed"
+  )
+
+  err_dup <- expect_error(
+    pknca_interval_table(0, 24, treatment = "A", treatment = "B"),
+    class = "pknca_error_interval_extra_duplicate_name"
+  )
+  expect_match(conditionMessage(err_dup), "'treatment'")
+
+  for (bad in list(
+    list(aucall = TRUE),
+    list(aucall = FALSE),
+    list(c0 = TRUE),
+    list(cmax = "foo"),
+    list(param = "foo"),
+    list(calculate = "foo"),
+    list(.pknca_interval_row = 1L)
+  )) {
+    col_name <- names(bad)[[1]]
+    err_res <- expect_error(
+      do.call(pknca_interval_table, c(list(0, 24), bad)),
+      class = "pknca_error_interval_extra_reserved_name"
+    )
+    expect_match(conditionMessage(err_res), col_name, fixed = TRUE)
+  }
 })
 
 test_that("the result is a valid interval specification", {
