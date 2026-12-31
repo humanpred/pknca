@@ -55,7 +55,10 @@ generated automatically, \code{NA}, \code{NULL}, or \code{""} writes the builder
 context-specific default into the \code{impute} column, whereas a method
 string leaves the generated intervals without a column default so the
 argument applies to every generated interval.  \code{\link[=get_impute_method]{get_impute_method()}}
-gives the exact rule.  See
+gives the exact rule, and \code{\link[=assert_impute_method]{assert_impute_method()}} verifies that every
+resolved method function exists (\code{pknca_error_impute_funs_not_found}
+otherwise), so custom \verb{PKNCA_impute_method_*()} functions must be defined
+before calling \code{PKNCAdata()}.  See
 \code{vignette("v08-data-imputation", package = "PKNCA")} for more details.}
 
 \item{intervals}{A data frame with the AUC interval specifications as defined

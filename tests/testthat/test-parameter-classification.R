@@ -127,6 +127,14 @@ test_that("every deprecated sparse parameter is in the uncommon tier", {
 
 test_that("every parameter has a non-empty route and dosing within the vocabulary", {
   classification <- PKNCA:::parameter_classification()
+  expect_registry_members(
+    names(classification$route),
+    required = c("auclast", "cmax")
+  )
+  expect_registry_members(
+    names(classification$dosing),
+    required = c("auclast", "cmax")
+  )
   bad_route <-
     names(classification$route)[
       vapply(
@@ -161,9 +169,12 @@ test_that("sample_type is interval exactly when a volume is required", {
 
 test_that("nothing calculated from c0 is available extravascularly", {
   classification <- PKNCA:::parameter_classification()
-  from_c0 <- intersect(
-    PKNCA:::parameter_deps_for_route("c0", route = "extravascular"),
-    names(classification$route)
+  from_c0 <- expect_registry_members(
+    intersect(
+      PKNCA:::parameter_deps_for_route("c0", route = "extravascular"),
+      names(classification$route)
+    ),
+    required = c("c0", "aucivlast")
   )
   extravascular <-
     from_c0[vapply(classification$route[from_c0], function(x) "extravascular" %in% x, TRUE)]
@@ -173,8 +184,10 @@ test_that("nothing calculated from c0 is available extravascularly", {
 test_that("anything needing a dose duration is intravenous", {
   classification <- PKNCA:::parameter_classification()
   specs <- PKNCA:::set_requires_inputs(names(classification$route))
-  needs_duration <-
-    names(specs)[vapply(specs, function(x) isTRUE(x$requires_dose_dur), TRUE)]
+  needs_duration <- expect_registry_members(
+    names(specs)[vapply(specs, function(x) isTRUE(x$requires_dose_dur), TRUE)],
+    required = "ceoi"
+  )
   extravascular <-
     needs_duration[
       vapply(classification$route[needs_duration], function(x) "extravascular" %in% x, TRUE)
@@ -199,7 +212,11 @@ test_that("the multiple-dose family is the closure of the declared seeds", {
   )
   expect_true(all(tbl$dosing[match(md_steady_state, tbl$parameter)] == "steady_state"))
   # None of them is offered for a first dose, at any tier
-  for (route in pknca_routes()) {
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  for (route in routes) {
     offered <- pknca_interval_table(0, 24, dosing = "first_dose", route = route, tier = "all")
     offered <- names(offered)[vapply(offered, function(x) any(x %in% TRUE), TRUE)]
     expect_equal(intersect(offered, tbl$parameter[tbl$dosing == "multiple,steady_state"]), character(), info = route)
@@ -275,8 +292,16 @@ test_that("the interval clearances apply to steady state only", {
     stats::setNames(tbl$dosing[match(family, tbl$parameter)], family),
     stats::setNames(rep("steady_state", length(family)), family)
   )
-  for (route in pknca_routes()) {
-    for (dosing in setdiff(pknca_dosing(), "steady_state")) {
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  non_ss_dosings <- expect_registry_members(
+    setdiff(pknca_dosing(), "steady_state"),
+    required = c("single", "multiple")
+  )
+  for (route in routes) {
+    for (dosing in non_ss_dosings) {
       offered <- pknca_interval_table(0, 24, dosing = dosing, route = route, tier = "all")
       offered <- names(offered)[vapply(offered, function(x) any(x %in% TRUE), TRUE)]
       expect_equal(intersect(offered, family), character(0), info = paste(route, dosing))
