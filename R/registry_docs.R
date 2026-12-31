@@ -11,21 +11,76 @@
 #' @returns A character vector of roxygen2 tags
 #' @keywords Internal
 #' @noRd
+# One-sentence note on the parameter(s) an exclusion rule reads from results
+pknca_rd_exclude_rule_param_sentence <- function(parameters) {
+  if (length(parameters) == 0L) {
+    paste(
+      "Requires `parameter` in the results; [exclude()] warns",
+      "(`pknca_warning_exclude_parameter_missing`) when it was not calculated."
+    )
+  } else if (length(parameters) == 1L) {
+    sprintf(
+      paste(
+        "Requires `%s` in the results; [exclude()] warns",
+        "(`pknca_warning_exclude_parameter_missing`) when it was not",
+        "calculated."
+      ),
+      parameters
+    )
+  } else {
+    n <- length(parameters)
+    listed <- paste0("`", parameters, "`")
+    joined <-
+      if (n == 2L) {
+        paste(listed, collapse = " or ")
+      } else {
+        paste0(paste(listed[-n], collapse = ", "), ", or ", listed[n])
+      }
+    sprintf(
+      paste(
+        "Requires %s in the results; [exclude()] warns",
+        "(`pknca_warning_exclude_parameter_missing`) when the matching",
+        "parameter was not calculated."
+      ),
+      joined
+    )
+  }
+}
+
 pknca_rd_exclude_rule <- function(rule, describe_in = "exclude_nca") {
   registered <- get("exclude_rules", envir = .PKNCAEnv)[[rule]]
   if (is.null(registered)) {
-    rlang::abort(paste("The exclusion rule is not registered:", rule), class = "pknca_error_rule_not_registered")
+    rlang::abort(
+      paste("The exclusion rule is not registered:", rule),
+      class = "pknca_error_rule_not_registered"
+    )
   }
-  description_tag <-
-    if (is.null(describe_in)) {
-      paste("@title", registered$description)
-    } else {
-      paste("@describeIn", describe_in, registered$description)
-    }
-  c(
-    description_tag,
-    paste("@param", names(registered$arguments), registered$arguments, recycle0 = TRUE)
+  param_sentence <- pknca_rd_exclude_rule_param_sentence(registered$parameters)
+  param_tags <- paste(
+    "@param",
+    names(registered$arguments),
+    registered$arguments,
+    recycle0 = TRUE
   )
+  if (is.null(describe_in)) {
+    c(
+      paste("@title", registered$description),
+      paste("@details", param_sentence),
+      param_tags
+    )
+  } else {
+    c(
+      paste0(
+        "@describeIn ",
+        describe_in,
+        " ",
+        registered$description,
+        ".  ",
+        param_sentence
+      ),
+      param_tags
+    )
+  }
 }
 
 #' Documentation for an imputation method, from its registration
