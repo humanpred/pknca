@@ -22,6 +22,7 @@ BLOQ
 BLOQ's
 BLQ
 Bailer
+Balaam's
 Beal's
 Biometrics
 Biopharmaceutical
@@ -141,6 +142,7 @@ Tardivon
 Theoph
 TID
 TSS
+TT
 Theophylline
 Tlast
 Tmax
@@ -220,6 +222,7 @@ lin
 mcg
 mL
 md
+misclassify
 monoexponential
 mrt
 na
@@ -274,9 +277,13 @@ ungroup
 ungrouped
 unimputed
 unitless
+unmapped
 unnested
 unreportable
+unrequested
+unsampled
 untimed
+validator
 vss
 vz
 WJ

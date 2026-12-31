@@ -305,6 +305,7 @@ post_bolus_sample_mask <- function(
     return(logical(n))
   }
   doses <- sort(unique(time.dose[!is.na(time.dose)]))
+  time <- snap_time(time, bolus_times)
   if (!include_first) {
     bolus_times <- bolus_times[
       bolus_times > min(min(time, na.rm = TRUE), doses[1L])
@@ -344,8 +345,25 @@ group_post_bolus_times <- function(
   td <- data_dose$time
   rt <- data_dose[["route"]]
   dur <- data_dose[["duration"]]
-  cand <- blq_iv_bolus_times(td, rt, dur)
-  cand <- cand[cand %in% data_conc$time]
+  bolus_times <- blq_iv_bolus_times(td, rt, dur)
+  if (length(bolus_times) == 0L) return(numeric(0))
+  if (!is.null(data_sparse_conc) && nrow(data_sparse_conc) > 0L) {
+    snapped_time <- snap_time(
+      data_sparse_conc$time, bolus_times, by = data_sparse_conc[["subject"]]
+    )
+    if (!identical(snapped_time, data_sparse_conc$time)) {
+      data_sparse_conc$time <- snapped_time
+      data_sparse_conc <-
+        data_sparse_conc[order(data_sparse_conc$time), , drop = FALSE]
+      data_conc <- sparse_mean_profile(data_sparse_conc)
+    }
+  } else {
+    snapped_time <- snap_time(data_conc$time, bolus_times)
+    if (!identical(snapped_time, data_conc$time)) {
+      data_conc$time <- snapped_time
+    }
+  }
+  cand <- bolus_times[bolus_times %in% data_conc$time]
   if (length(cand) == 0L) return(numeric(0))
   cleaned <- if (anyNA(data_conc$conc) || any(data_conc$conc == 0)) {
     clean_conc_blq_by_profile(
@@ -368,8 +386,13 @@ clean_conc_blq_dose_group <- function(
   post_bolus_times = NULL
 ) {
   t_raw <- time[idx]
-  ord_idx <- if (anyNA(t_raw) || is.unsorted(t_raw)) idx[order(t_raw)] else idx
-  t_grp <- time[ord_idx]
+  if (length(bolus_times) > 0L && is.null(post_bolus_times)) {
+    t_raw <- snap_time(t_raw, bolus_times)
+  }
+  needs_sort <- anyNA(t_raw) || is.unsorted(t_raw)
+  ord <- if (needs_sort) order(t_raw) else NULL
+  ord_idx <- if (needs_sort) idx[ord] else idx
+  t_grp <- if (needs_sort) t_raw[ord] else t_raw
   c_grp <- conc[ord_idx]
   cuts <- blq_dose_cuts(t_grp, group_doses)
   n_cuts <- length(cuts)

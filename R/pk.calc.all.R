@@ -581,7 +581,7 @@ assert_frac_unbound_intervals <- function(
           conc_rows,
           start = intervals$start[i],
           end = intervals$end[i],
-          include_end = !(intervals$end[i] %in% pb_times),
+          include_end = !time_in_times(intervals$end[i], pb_times),
           by = if (sparse) conc_rows$subject else NULL
         )$frac_unbound
       if (anyNA(fu) && !all(is.na(fu))) {
@@ -615,7 +615,7 @@ interval_has_unbound_conc <- function(
     conc_rows,
     start = intervals$start[i],
     end = intervals$end[i],
-    include_end = !(intervals$end[i] %in% pb_times),
+    include_end = !time_in_times(intervals$end[i], pb_times),
     by = if (sparse) conc_rows$subject else NULL
   )
   any(!is.na(rows$frac_unbound))
@@ -1554,7 +1554,7 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
       has_sparse_data && any_sparse_dense_in_interval(current_interval, sparse=TRUE)
     # Choose only times between the start and end; a sample drawn just after an
     # IV bolus at the end belongs to the next dose.
-    include_end <- !(data_intervals$end[i] %in% post_bolus_times)
+    include_end <- !time_in_times(data_intervals$end[i], post_bolus_times)
     dose_data_interval <- if (!has_dose_data) {
       NA_data_dose_
     } else {
@@ -2073,6 +2073,11 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   time.dose <- snap_time(time.dose, bounds, all_x = dose_all)
   if (!is.null(time.dose.group)) {
     time.dose.group <- snap_time(time.dose.group, bounds)
+  }
+  pb_times <- attr(options, "pknca_post_bolus_times", exact = TRUE)
+  if (length(pb_times) > 0L) {
+    attr(options, "pknca_post_bolus_times") <-
+      snap_time(pb_times, bounds, all_x = dose_all)
   }
   unshifted_targets <-
     unshifted_interval_targets(

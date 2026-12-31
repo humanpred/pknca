@@ -7974,3 +7974,59 @@ test_that("no-data and 2-point half-life warnings carry no call", {
   )
   expect_null(conditionCall(out_nca_tb_empty$warnings[[2L]]))
 })
+
+test_that("get_halflife_points excludes post-bolus samples at rounded interval ends", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  conc_base <- c(100, 80, 60, 40, 95, 70, 50)
+  expected_dense <- c(FALSE, TRUE, TRUE, TRUE, NA, NA, NA)
+  expected_sparse <- rep(expected_dense, 3L)
+
+  for (ts in vals) {
+    for (td in vals) {
+      for (iv_end in vals) {
+        tag <- sprintf("ts=%a td=%a end=%a", ts, td, iv_end)
+        d_conc <- data.frame(
+          id = 1L,
+          time = c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5),
+          conc = conc_base
+        )
+        d_dose <- data.frame(id = 1L, time = c(0, td), dose = 100)
+        iv <- data.frame(start = 0, end = iv_end, half.life = TRUE)
+        o_dense <- PKNCAdata(
+          PKNCAconc(d_conc, conc ~ time | id),
+          PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+          intervals = iv
+        )
+        res_dense <- suppressWarnings(suppressMessages(pk.nca(o_dense)))
+        expect_identical(
+          get_halflife_points(res_dense),
+          expected_dense,
+          info = tag
+        )
+
+        d_sp <- data.frame(
+          trt = "A",
+          id = rep(1:3, each = 7L),
+          time = rep(c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5), 3L),
+          conc = c(conc_base - 1, conc_base, conc_base + 1)
+        )
+        o_sp <- PKNCAdata(
+          PKNCAconc(d_sp, conc ~ time | trt + id, sparse = TRUE),
+          PKNCAdose(
+            data.frame(trt = "A", time = c(0, td), dose = 100),
+            dose ~ time | trt,
+            route = "intravascular"
+          ),
+          intervals = iv
+        )
+        res_sp <- suppressWarnings(suppressMessages(pk.nca(o_sp)))
+        expect_identical(
+          get_halflife_points(res_sp),
+          expected_sparse,
+          info = tag
+        )
+      }
+    }
+  }
+})

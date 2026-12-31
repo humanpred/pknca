@@ -1767,22 +1767,6 @@ halflife_only_PKNCAdata <- function(object) {
   object
 }
 
-# Test whether each time in `times` matches any time in `target` within
-# floating-point tolerance (`time_same()`).
-time_in_times <- function(times, target) {
-  if (length(times) == 0L) {
-    return(logical(0))
-  }
-  if (length(target) == 0L) {
-    return(rep(FALSE, length(times)))
-  }
-  out <- rep(FALSE, length(times))
-  for (t_ref in target) {
-    out <- out | (time_same(times, t_ref) %in% TRUE)
-  }
-  out
-}
-
 # Which rows of one interval's concentrations entered its half-life fit:  `NA`
 # for every row when half-life was not calculated, `FALSE` for every row when
 # the fit failed or was excluded, and otherwise `TRUE` for the points of the
@@ -1882,7 +1866,7 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
       data_sparse_conc = conc_sparse
     )
   }
-  include_end <- !(time_end %in% post_bolus_times)
+  include_end <- !time_in_times(time_end, post_bolus_times)
   # Values for the current group outside of the interval time range are not
   # included in the current half-life calculations.
   if (!is.null(conc_sparse) && nrow(conc_sparse) > 0L) {

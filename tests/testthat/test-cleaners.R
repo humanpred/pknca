@@ -1693,3 +1693,114 @@ test_that("blq_group_doses matches group keys by value across types and NA", {
     list(numeric(0))
   )
 })
+
+test_that("post-bolus detection matches rounded times and keeps exact-match precedence", {
+  t_noisy <- 0.1 + 0.2
+  conc_base <- c(100, 80, 60, 40, 95, 70, 50)
+  vals <- c(0.3, t_noisy)
+  for (ts in vals) {
+    for (td in vals) {
+      d_conc <- data.frame(
+        conc = conc_base,
+        time = c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5)
+      )
+      d_dose <- data.frame(
+        time = c(0, td),
+        route = "intravascular",
+        duration = 0
+      )
+      expect_identical(
+        group_post_bolus_times(d_conc, d_dose),
+        c(0, td)
+      )
+      expect_identical(
+        post_bolus_sample_mask(
+          conc = d_conc$conc,
+          time = d_conc$time,
+          time.dose = d_dose$time,
+          route = "intravascular",
+          duration.dose = 0
+        ),
+        c(FALSE, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE)
+      )
+    }
+  }
+
+  # BLQ before a post-bolus sample stays trailing BLQ even when sample time
+  # (0.3) is strictly below rounded bolus time (0.1 + 0.2).
+  cleaned_rev <- clean_conc_blq_by_profile(
+    conc = c(100, 0, 95, 70),
+    time = c(0, 0.2, 0.3, 0.4),
+    time.dose = c(0, t_noisy),
+    route = "intravascular",
+    duration.dose = 0
+  )
+  expect_identical(
+    cleaned_rev,
+    data.frame(conc = c(100, 0, 95, 70), time = c(0, 0.2, 0.3, 0.4))
+  )
+
+  # Two distinct samples within tolerance: exact match wins.
+  # Exact 0.3 is predose (20 < 40 and 20 < 95); 0.3 + 1e-9 stays after bolus.
+  d_two_predose <- data.frame(
+    conc = c(100, 40, 20, 95, 70),
+    time = c(0, 0.2, 0.3, 0.3 + 1e-9, 0.4)
+  )
+  d_dose_exact <- data.frame(
+    time = c(0, 0.3),
+    route = "intravascular",
+    duration = 0
+  )
+  expect_identical(group_post_bolus_times(d_two_predose, d_dose_exact), 0)
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = d_two_predose$conc,
+      time = d_two_predose$time,
+      time.dose = c(0, 0.3),
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    rep(FALSE, 5L)
+  )
+
+  # Exact 0.3 is post-bolus (95 > 20 and 95 > 70); 0.3 - 1e-9 stays predose.
+  d_two_pb <- data.frame(
+    conc = c(100, 40, 20, 95, 70),
+    time = c(0, 0.2, 0.3 - 1e-9, 0.3, 0.4)
+  )
+  expect_identical(group_post_bolus_times(d_two_pb, d_dose_exact), c(0, 0.3))
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = d_two_pb$conc,
+      time = d_two_pb$time,
+      time.dose = c(0, 0.3),
+      route = "intravascular",
+      duration.dose = 0
+    ),
+    c(FALSE, FALSE, FALSE, TRUE, FALSE)
+  )
+
+  # Sparse data: replicates snap independently within subject and pool at bolus.
+  d_sparse_mixed <- data.frame(
+    subject = rep(1:3, each = 7L),
+    time = c(
+      0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5,
+      0, 0.05, 0.1, 0.2, t_noisy, 0.4, 0.5,
+      0, 0.05, 0.1, 0.2, t_noisy, 0.4, 0.5
+    ),
+    conc = c(
+      conc_base - 1,
+      conc_base,
+      conc_base + 1
+    )
+  )
+  d_mean_raw <- sparse_mean_profile(d_sparse_mixed)
+  expect_identical(
+    group_post_bolus_times(
+      data_conc = d_mean_raw,
+      data_dose = d_dose_exact,
+      data_sparse_conc = d_sparse_mixed
+    ),
+    c(0, 0.3)
+  )
+})

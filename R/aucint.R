@@ -179,6 +179,11 @@ pk.calc.auxcint <- function(conc, time,
   time.dose <- win$time.dose
   route <- win$route
   duration.dose <- win$duration.dose
+  if (
+    dose_aware && is.null(attr(options, "pknca_post_bolus_times", exact = TRUE))
+  ) {
+    attr(options, "pknca_post_bolus_times") <- win$post_bolus_times
+  }
   if (nrow(data) == 0L || all(is.na(data$conc))) {
     return(structure(NA_real_, exclude = "No data for AUC calculation"))
   }
@@ -296,7 +301,14 @@ auxcint_clean_window <- function(
   pb_times <- attr(options, "pknca_post_bolus_times", exact = TRUE)
   window_end <- Inf
   if (dose_aware) {
-    blq_iv_bolus_times(time.dose, route, duration.dose)
+    bolus_times <- blq_iv_bolus_times(time.dose, route, duration.dose)
+    if (is.null(pb_times)) {
+      time.dose <- snap_time(time.dose, interval)
+      if (length(bolus_times) > 0L) {
+        bolus_times <- blq_iv_bolus_times(time.dose, route, duration.dose)
+        time <- snap_time(time, unique(c(interval, bolus_times)))
+      }
+    }
     dose_after <- time.dose[!is.na(time.dose) & time.dose >= interval[2L]]
     if (length(dose_after) > 0L) window_end <- min(dose_after)
     if (!any((time <= window_end) %in% TRUE)) {

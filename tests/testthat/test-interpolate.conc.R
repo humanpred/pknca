@@ -2448,3 +2448,69 @@ test_that("interp.extrap.conc.dose sorts timeline numerically for unsorted or du
   )
   expect_identical(as.numeric(res_na), c(NA_real_, 10, 8, NA_real_))
 })
+
+test_that("interp.extrap.conc.dose matches post-bolus samples across rounded times", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  conc_base <- c(100, 80, 60, 40, 95, 70, 50)
+  lz <- 2
+
+  for (ts in vals) {
+    for (td in vals) {
+      for (tout in vals) {
+        tag <- sprintf("ts=%a td=%a tout=%a", ts, td, tout)
+        time_vec <- c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5)
+        res_before <- interp.extrap.conc.dose(
+          conc = conc_base,
+          time = time_vec,
+          time.dose = c(0, td),
+          route.dose = "intravascular",
+          duration.dose = 0,
+          time.out = tout,
+          out.after = FALSE,
+          auc.type = "AUCinf",
+          lambda.z = lz
+        )
+        expect_equal(
+          res_before,
+          structure(40 * exp(-0.1 * lz), Method = "Extrapolation"),
+          tolerance = 1e-12,
+          info = tag
+        )
+        res_after <- interp.extrap.conc.dose(
+          conc = conc_base,
+          time = time_vec,
+          time.dose = c(0, td),
+          route.dose = "intravascular",
+          duration.dose = 0,
+          time.out = tout,
+          out.after = TRUE,
+          auc.type = "AUClast"
+        )
+        expect_equal(
+          res_after,
+          structure(95, Method = "Observed concentration"),
+          info = tag
+        )
+      }
+    }
+  }
+
+  # Two distinct samples within tolerance: exact match wins.
+  res_two <- interp.extrap.conc.dose(
+    conc = c(100, 40, 20, 95, 70),
+    time = c(0, 0.2, 0.3 - 1e-9, 0.3, 0.4),
+    time.dose = c(0, 0.3),
+    route.dose = "intravascular",
+    duration.dose = 0,
+    time.out = 0.3,
+    out.after = FALSE,
+    auc.type = "AUCinf",
+    lambda.z = lz
+  )
+  expect_equal(
+    res_two,
+    structure(20 * exp(-1e-9 * lz), Method = "Extrapolation"),
+    tolerance = 1e-12
+  )
+})
