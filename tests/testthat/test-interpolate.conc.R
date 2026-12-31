@@ -1418,7 +1418,9 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
   local_mocked_bindings(iecd_observed_select = iecd_observed_select_tracing)
 
   # Verifier scenarios (conc at both dose times, duration 0, crossing route,
-  # out.after, and output times)
+  # out.after, and output times).  For IV bolus, t = 0 is the earliest event
+  # (no earlier dose or sample), and (12, 2) is below previous (2, 3) so it
+  # stays predose rather than post-bolus.
   s14_expected <- list(
     "intravascular|FALSE|4" = structure(
       c(5, 4, 2, 1),
@@ -1526,8 +1528,7 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
         "After an IV bolus with a concentration next",
         "Interpolation", "Interpolation",
         "Immediately after an IV bolus with a concentration next",
-        "After an IV bolus with a concentration next",
-        "Extrapolation"
+        "After an IV bolus with a concentration next", "Extrapolation"
       )
     ),
     "disjoint|FALSE|FALSE" = structure(
@@ -1642,4 +1643,808 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
     sort(unlist(event_choices_interp.extrap.conc.dose, use.names = FALSE)),
     c("conc", "conc_dose", "dose", "dose_iv_bolus_after", "none", "output_only")
   )
+})
+
+test_that("interp.extrap.conc() forwards options to lin-log interpolation and handles check = FALSE degenerate inputs", {
+  # Tied Cmax at t = 1 and t = 3: first.tmax = TRUE makes [1, 3] post-tmax
+  # (and equal concs -> linear, then [3, 5] log); test with a dip between two
+  # equal peaks at t = 1 and t = 3 so [1, 2] is linear if first.tmax = FALSE
+  # (tmax = 3) and log if first.tmax = TRUE (tmax = 1).
+  conc <- c(0, 10, 4, 10, 2)
+  time <- c(0, 1, 2, 3, 4)
+  res_first <- interp.extrap.conc(
+    conc = conc, time = time, time.out = 1.5,
+    method = "lin-log", options = list(first.tmax = TRUE)
+  )
+  res_last <- interp.extrap.conc(
+    conc = conc, time = time, time.out = 1.5,
+    method = "lin-log", options = list(first.tmax = FALSE)
+  )
+  expect_equal(res_first, exp((log(10) + log(4)) / 2), tolerance = 1e-12)
+  expect_equal(res_last, (10 + 4) / 2, tolerance = 1e-12)
+
+  # Degenerate check = FALSE inputs: empty and single point
+  expect_identical(
+    interp.extrap.conc(
+      conc = numeric(0), time = numeric(0), time.out = 1, check = FALSE
+    ),
+    NA_real_
+  )
+  expect_identical(
+    interpolate.conc(
+      conc = numeric(0), time = numeric(0), time.out = 1, check = FALSE
+    ),
+    NA_real_
+  )
+  expect_identical(
+    interp.extrap.conc(conc = 5, time = 1, time.out = 1, check = FALSE),
+    5
+  )
+  expect_identical(
+    interpolate.conc(conc = 5, time = 1, time.out = 1, check = FALSE),
+    5
+  )
+})
+
+test_that("interp.extrap.conc forwards conc.origin including on all-zero profiles", {
+  expect_identical(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5),
+    0
+  )
+  expect_identical(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.origin = NA),
+    NA_real_
+  )
+  expect_equal(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.origin = 5),
+    5
+  )
+  # Mixed interpolation and extrapolation with conc.origin
+  expect_equal(
+    interp.extrap.conc(
+      c(1, 2, 1), 1:3,
+      time.out = c(0.5, 1.5, 4),
+      lambda.z = log(2),
+      conc.origin = NA
+    ),
+    c(NA_real_, 1.5, 0.5),
+    tolerance = 1e-12
+  )
+  # Extrapolation-only time.out still accepts valid conc.origin
+  expect_equal(
+    interp.extrap.conc(
+      c(1, 2, 1), 1:3,
+      time.out = 4,
+      lambda.z = log(2),
+      conc.origin = NA
+    ),
+    0.5,
+    tolerance = 1e-12
+  )
+  # Single-point profile before and after the observation
+  expect_equal(
+    interp.extrap.conc(
+      2, 1,
+      time.out = c(0.5, 1, 2),
+      lambda.z = log(2),
+      conc.origin = 5
+    ),
+    c(5, 2, 1),
+    tolerance = 1e-12
+  )
+  # All-zero profile honors conc.origin before the first measurement and warns
+  # on NA time.out
+  expect_identical(
+    interp.extrap.conc(
+      c(0, 0), 1:2,
+      time.out = c(0.5, 1.5, 2.5),
+      conc.origin = NA
+    ),
+    c(NA_real_, 0, 0)
+  )
+  expect_equal(
+    interp.extrap.conc(
+      c(0, 0), 1:2,
+      time.out = c(0.5, 1.5, 2.5),
+      conc.origin = 5
+    ),
+    c(5, 0, 0)
+  )
+  expect_warning(
+    res_zero_na <- interp.extrap.conc(
+      c(0, 0), 1:2,
+      time.out = c(0.5, NA, 1.5),
+      conc.origin = 5
+    ),
+    class = "pknca_warning_timeout_na"
+  )
+  expect_equal(res_zero_na, c(5, NA_real_, 0))
+})
+
+test_that("interpolation and extrapolation functions honor options by argument and globally", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+
+  cc <- c(1, 5, 3, 5, 1)
+  tt <- 1:5
+
+  # Default first.tmax = TRUE gives tmax = 2, so [2, 3] is log under lin-log
+  expect_equal(
+    interp.extrap.conc(cc, tt, time.out = 2.5, method = "lin-log"),
+    sqrt(15),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    interpolate.conc(cc, tt, time.out = 2.5, method = "lin-log"),
+    sqrt(15),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(
+      interp.extrap.conc.dose(
+        cc, tt, time.dose = 0, time.out = 2.5, method = "lin-log"
+      )
+    ),
+    sqrt(15),
+    tolerance = 1e-12
+  )
+
+  # Per-call options = list(first.tmax = FALSE) gives tmax = 4, so [2, 3] is
+  # linear (4) across interpolate.conc, interp.extrap.conc, and
+  # interp.extrap.conc.dose
+  opt_last_tmax <- list(first.tmax = FALSE)
+  expect_equal(
+    interpolate.conc(
+      cc, tt, time.out = 2.5, method = "lin-log", options = opt_last_tmax
+    ),
+    4
+  )
+  expect_equal(
+    interp.extrap.conc(
+      cc, tt, time.out = 2.5, method = "lin-log", options = opt_last_tmax
+    ),
+    4
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      cc, tt, time.dose = 0, time.out = 2.5,
+      method = "lin-log", options = opt_last_tmax
+    ),
+    structure(4, Method = "Interpolation")
+  )
+  # Per-call auc.method in options (without method argument) also reaches
+  # after-IV-bolus and dose-before-conc paths
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(5, 3, 5, 1), time = 1:4, time.dose = 0,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 0.5, options = list(auc.method = "linear")
+    ),
+    structure((25 / 3 + 5) / 2, Method = "After an IV bolus with a concentration next"),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(10, 2), time = c(0, 2), time.dose = 1,
+      time.out = 1.5, lambda.z = 0.1, options = list(auc.method = "linear")
+    ),
+    structure(
+      (10 * exp(-0.1) + 2) / 2,
+      Method = "Dose before, concentration after without a dose"
+    ),
+    tolerance = 1e-12
+  )
+
+  # Boundary interpolation in pk.calc.auc.last() uses C(2.5) = 4 (linear) under
+  # options = list(first.tmax = FALSE) with lin-log:
+  # [1, 2.5]: [1, 2] linear (3) + [2, 2.5] log from 5 to 4 (0.5 / log(5/4))
+  # [2.5, 5]: [2.5, 3] linear (1.75) + [3, 4] linear (4) + [4, 5] log (4 / log(5))
+  auc_whole <- as.numeric(
+    pk.calc.auc.last(
+      cc, tt, interval = c(1, 5), method = "lin-log", options = opt_last_tmax
+    )
+  )
+  auc_left <- as.numeric(
+    pk.calc.auc.last(
+      cc, tt, interval = c(1, 2.5), method = "lin-log", options = opt_last_tmax
+    )
+  )
+  auc_right <- as.numeric(
+    pk.calc.auc.last(
+      cc, tt, interval = c(2.5, 5), method = "lin-log", options = opt_last_tmax
+    )
+  )
+  expect_equal(auc_whole, 3 + 4 + 4 + 4 / log(5), tolerance = 1e-12)
+  expect_equal(auc_left, 3 + 0.5 / log(5 / 4), tolerance = 1e-12)
+  expect_equal(auc_right, 1.75 + 4 + 4 / log(5), tolerance = 1e-12)
+
+  # Global PKNCA.options(first.tmax = FALSE) applies when options is omitted,
+  # and per-call options = list(first.tmax = TRUE) overrides it
+  PKNCA.options(first.tmax = FALSE)
+  expect_equal(
+    interp.extrap.conc(cc, tt, time.out = 2.5, method = "lin-log"),
+    4
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      cc, tt, time.dose = 0, time.out = 2.5, method = "lin-log"
+    ),
+    structure(4, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc(
+      cc, tt, time.out = 2.5, method = "lin-log",
+      options = list(first.tmax = TRUE)
+    ),
+    sqrt(15),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(
+      interp.extrap.conc.dose(
+        cc, tt, time.dose = 0, time.out = 2.5,
+        method = "lin-log", options = list(first.tmax = TRUE)
+      )
+    ),
+    sqrt(15),
+    tolerance = 1e-12
+  )
+
+  # extrapolate.conc() honors conc.blq given in options and globally
+  PKNCA.options(default = TRUE)
+  blq_last <- list(first = "keep", middle = "drop", last = 0.5)
+  expect_equal(
+    extrapolate.conc(
+      c(0, 5, 2, 0), 0:3, time.out = 5, lambda.z = 0.1,
+      options = list(conc.blq = blq_last)
+    ),
+    0.5 * exp(-0.2),
+    tolerance = 1e-12
+  )
+  PKNCA.options(conc.blq = blq_last)
+  expect_equal(
+    extrapolate.conc(c(0, 5, 2, 0), 0:3, time.out = 5, lambda.z = 0.1),
+    0.5 * exp(-0.2),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    extrapolate.conc(
+      c(0, 5, 2, 0), 0:3, time.out = 5, lambda.z = 0.1,
+      options = list(conc.blq = "drop")
+    ),
+    2 * exp(-0.3),
+    tolerance = 1e-12
+  )
+})
+
+test_that("interpolation and extrapolation functions reject unknown arguments and invalid conc.origin", {
+  # Misspelled, cross-function, and partial-match arguments abort
+  expect_error(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.orign = NA),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.or = NA),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc(
+      c(1, 2, 1), 1:3, time.out = 4, lambda.z = 0.5, conc.orign = NA
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interpolate.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.orign = NA),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interpolate.conc(c(1, 2, 1), 1:3, time.out = 0.5, auc.type = "AUClast"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    extrapolate.conc(
+      c(1, 2, 1), 1:3, time.out = 4, lambda.z = 0.5, lambdaz = 0.1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    extrapolate.conc(
+      c(1, 2, 1), 1:3, time.out = 4, lambda.z = 0.5, method = "linear"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      c(1, 2, 1), 1:3, time.dose = 0, time.out = 1, conc.orign = NA
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+
+  # Unnamed and duplicate arguments in `...` abort too
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(1, 2, 1), time = 1:3, time.dose = 0,
+      route.dose = "extravascular", duration.dose = NA,
+      time.out = 1, out.after = FALSE, options = list(),
+      conc.blq = NULL, conc.na = NULL, 99
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    assert_allowed_dots(99),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    assert_allowed_dots(conc.origin = 1, 99, allowed = "conc.origin"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc(
+      c(1, 2, 1), 1:3, time.out = 0.5, conc.origin = 1, conc.origin = 2
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+
+  # Degenerate inputs (empty, all-NA, all-zero) still reject unknown arguments
+  expect_error(
+    interp.extrap.conc(numeric(0), numeric(0), time.out = 0.5, bad_arg = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc(c(NA_real_, NA_real_), 1:2, time.out = 0.5, bad_arg = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc(c(0, 0), 1:2, time.out = 0.5, bad_arg = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      numeric(0), numeric(0), time.dose = 0, time.out = 0.5, bad_arg = 1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+
+  # Invalid conc.origin aborts with pknca_error_conc_origin_invalid
+  expect_error(
+    interpolate.conc(c(1, 2), 1:2, time.out = 0.5, conc.origin = "A"),
+    class = "pknca_error_conc_origin_invalid"
+  )
+  expect_error(
+    interp.extrap.conc(c(1, 2), 1:2, time.out = 0.5, conc.origin = "A"),
+    class = "pknca_error_conc_origin_invalid"
+  )
+  expect_error(
+    interp.extrap.conc(
+      c(1, 2), 1:2, time.out = 3, lambda.z = 0.5, conc.origin = 1:2
+    ),
+    class = "pknca_error_conc_origin_invalid"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      c(1, 2), 1:2, time.dose = 0, time.out = 0.5, conc.origin = "A"
+    ),
+    class = "pknca_error_conc_origin_invalid"
+  )
+})
+
+test_that("interp.extrap.conc.dose cleans BLQ per dose profile", {
+  # Two doses at 0 and 24 with washout zeros at 12 and 24
+  conc <- c(0, 8, 2, 0, 0, 8, 4, 2, 1)
+  time <- c(0, 1, 4, 12, 24, 25, 28, 36, 48)
+  doses <- c(0, 24)
+  lz <- log(2) / 8
+
+  # Under AUCall (linear), (12, 0) is kept so t = 8 interpolates linearly from
+  # (4, 2) to (12, 0) -> 1; t = 18 is 0; t = 24 is observed 0; t = 24.5 is 4.
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall"
+    ),
+    structure(1, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 18, method = "linear", auc.type = "AUCall"
+    ),
+    structure(0, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 24, method = "linear", auc.type = "AUCinf", lambda.z = lz
+    ),
+    structure(0, Method = "Observed concentration")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 24.5, method = "linear", auc.type = "AUClast"
+    ),
+    structure(4, Method = "Interpolation")
+  )
+
+  # Three doses with washout after each: AUCall linear midpoints in each tail
+  time_3d <- c(0, 1, 4, 12, 24, 25, 28, 36, 48, 49, 52, 60, 72)
+  conc_3d <- c(0, 8, 2, 0, 0, 8, 4, 2, 0, 8, 4, 0, 0)
+  doses_3d <- c(0, 24, 48)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_3d, time = time_3d, time.dose = doses_3d,
+      time.out = c(8, 42, 56), method = "linear", auc.type = "AUCall"
+    ),
+    structure(c(1, 1, 2), Method = rep("Interpolation", 3))
+  )
+
+  # IV bolus with washout before dose 2: AUCall at 6 h = 1, observed 0 before
+  # bolus at 12 h, and back-extrapolated C0 = 32 immediately after bolus at 12 h.
+  time_iv <- c(0, 1, 4, 8, 12, 12.5, 13)
+  conc_iv <- c(10, 5, 2, 0, 0, 16, 8)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_iv, time = time_iv, time.dose = c(0, 12),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 6, method = "linear", auc.type = "AUCall"
+    ),
+    structure(1, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_iv, time = time_iv, time.dose = c(0, 12),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 12, out.after = FALSE
+    ),
+    structure(0, Method = "Observed concentration")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_iv, time = time_iv, time.dose = c(0, 12),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 12, out.after = TRUE
+    ),
+    structure(32, Method = "Immediately after an IV bolus with a concentration next")
+  )
+
+  # Each conc.blq form on t = 8 (AUCall, linear)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall", conc.blq = "keep"
+    ),
+    structure(1, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall", conc.blq = "drop"
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall", conc.blq = 0.5
+    ),
+    structure(1.25, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall",
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall",
+      conc.blq = list(first = 0.1, middle = 0.2, last = 0.4)
+    ),
+    structure(1.2, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall",
+      conc.blq = list(before.tmax = "drop", after.tmax = "keep")
+    ),
+    structure(1, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc, time = time, time.dose = doses,
+      time.out = 8, method = "linear", auc.type = "AUCall",
+      conc.blq = list(before.tmax = "keep", after.tmax = "drop")
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+})
+
+test_that("interp.extrap.conc.dose treats a post-bolus IV sample as belonging only to the new dose", {
+  time <- c(0, 2, 4, 20, 24, 26, 30)
+  conc_zero <- c(100, 50, 25, 0, 90, 45, 20)
+  conc_pos <- c(100, 50, 25, 4, 90, 45, 20)
+  doses <- c(0, 24)
+  lz <- log(2) / 4
+
+  # Example 1 (conc = 0 at 20 h): at 22 h, extrapolate from dose 1 -> 0 for all
+  # AUC types rather than interpolating up to post-bolus (24, 90).
+  for (at in c("AUClast", "AUCall", "AUCinf")) {
+    expect_equal(
+      interp.extrap.conc.dose(
+        conc = conc_zero, time = time, time.dose = doses,
+        route.dose = "intravascular", duration.dose = 0,
+        time.out = 22, method = "linear", auc.type = at, lambda.z = lz
+      ),
+      structure(0, Method = "Extrapolation"),
+      info = paste("ex1", at)
+    )
+  }
+  # At 12 h (between (4, 25) and (20, 0)): AUClast is 0, AUCall is 12.5
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_zero, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 12, method = "linear", auc.type = "AUClast"
+    ),
+    structure(0, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_zero, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 12, method = "linear", auc.type = "AUCall"
+    ),
+    structure(12.5, Method = "Interpolation")
+  )
+
+  # Example 2 (conc = 4 at 20 h): at 22 h, extrapolate from (20, 4)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 22, method = "linear", auc.type = "AUClast"
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 22, method = "linear", auc.type = "AUCall"
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 22, method = "linear", auc.type = "AUCinf", lambda.z = lz
+    ),
+    structure(4 * exp(-2 * lz), Method = "Extrapolation"),
+    tolerance = 1e-10
+  )
+  # Same with check = FALSE
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 22, method = "linear", auc.type = "AUCinf",
+      lambda.z = lz, check = FALSE
+    ),
+    structure(4 * exp(-2 * lz), Method = "Extrapolation"),
+    tolerance = 1e-10
+  )
+
+  # At dose time 24 h: out.after = FALSE extrapolates from dose 1;
+  # out.after = TRUE returns the observed post-bolus concentration 90.
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 24, out.after = FALSE, method = "linear",
+      auc.type = "AUCinf", lambda.z = lz
+    ),
+    structure(4 * exp(-4 * lz), Method = "Extrapolation"),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 24, out.after = TRUE, method = "linear", auc.type = "AUClast"
+    ),
+    structure(90, Method = "Observed concentration")
+  )
+
+  # IV infusion (duration.dose = 1): post-bolus rule does not apply, so 22 h
+  # interpolates linearly to (24, 90).
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 1,
+      time.out = 22, method = "linear", auc.type = "AUClast"
+    ),
+    structure(47, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_zero, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 1,
+      time.out = 22, method = "linear", auc.type = "AUClast"
+    ),
+    structure(83.5, Method = "Interpolation")
+  )
+
+  # Falling metabolite and equal-to-previous samples at an IV bolus stay
+  # predose, so times before the bolus interpolate to them rather than
+  # extrapolating from the earlier sample.
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(0, 5, 12, 20, 14, 13.5, 17),
+      time = c(0, 1, 4, 12, 24, 24.5, 30),
+      time.dose = doses, route.dose = "intravascular", duration.dose = 0,
+      time.out = 18, method = "linear", auc.type = "AUClast"
+    ),
+    structure(17, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(0, 5, 12, 14, 14, 13.5, 10),
+      time = c(0, 1, 4, 12, 24, 24.5, 30),
+      time.dose = doses, route.dose = "intravascular", duration.dose = 0,
+      time.out = 18, method = "linear", auc.type = "AUClast"
+    ),
+    structure(14, Method = "Interpolation")
+  )
+
+  # Single IV bolus dose at or before the first sample: no earlier dose exists
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(100, 50, 25), time = 0:2, time.dose = 0,
+      route.dose = "intravascular", duration.dose = 0, time.out = 0
+    ),
+    structure(100, Method = "Observed concentration")
+  )
+
+  # Duplicated IV bolus dose times deduplicate cleanly (no impossible combination)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = c(0, 24, 24),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = c(12, 24, 25), out.after = FALSE, lambda.z = lz
+    ),
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = c(0, 24),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = c(12, 24, 25), out.after = FALSE, lambda.z = lz
+    )
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos[-5L], time = time[-5L], time.dose = c(0, 24, 24),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = c(12, 24, 25), out.after = TRUE, lambda.z = lz
+    ),
+    interp.extrap.conc.dose(
+      conc = conc_pos[-5L], time = time[-5L], time.dose = c(0, 24),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = c(12, 24, 25), out.after = TRUE, lambda.z = lz
+    )
+  )
+
+  # Duplicate time.out and NA time.out use the merge fallback cleanly
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = conc_pos, time = time, time.dose = doses,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = c(22, 22), method = "linear", auc.type = "AUCinf", lambda.z = lz
+    ),
+    structure(
+      rep(4 * exp(-2 * lz), 2L),
+      Method = c("Extrapolation", "Extrapolation")
+    ),
+    tolerance = 1e-10
+  )
+})
+
+test_that("interp.extrap.conc.dose sorts timeline numerically for unsorted or duplicated time.out and time.dose", {
+  # Extravascular doses at 9 and 12 with conc 8, 10 at 3, 9: time.out = 12 has
+  # no concentrations between doses 9 and 12, so it must be NA (not 0 from
+  # character sorting "12" before "3").
+  expect_warning(
+    res_single <- interp.extrap.conc.dose(
+      conc = c(8, 10), time = c(3, 9),
+      time.dose = c(9, 12), route.dose = "extravascular",
+      time.out = 12, out.after = FALSE
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose",
+    regexp = "1 data points"
+  )
+  expect_identical(
+    res_single,
+    structure(NA_real_, Method = "Doses with no concentrations between")
+  )
+
+  expect_warning(
+    res_vec <- interp.extrap.conc.dose(
+      conc = c(8, 10), time = c(3, 9),
+      time.dose = c(9, 12), route.dose = "extravascular",
+      time.out = c(3, 9, 12), out.after = FALSE
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose",
+    regexp = "1 data points"
+  )
+  expect_identical(
+    res_vec,
+    structure(
+      c(8, 10, NA_real_),
+      Method = c(
+        "Observed concentration",
+        "Observed concentration",
+        "Doses with no concentrations between"
+      )
+    )
+  )
+
+  # Unsorted and duplicated time.out and time.dose match scalar evaluations.
+  expect_warning(
+    res_dup <- interp.extrap.conc.dose(
+      conc = c(8, 10), time = c(3, 9),
+      time.dose = c(12, 9, 9), route.dose = "extravascular",
+      time.out = c(12, 9, 3, 12), out.after = FALSE
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose",
+    regexp = "2 data points"
+  )
+  expect_identical(
+    res_dup,
+    structure(
+      c(NA_real_, 10, 8, NA_real_),
+      Method = c(
+        "Doses with no concentrations between",
+        "Observed concentration",
+        "Observed concentration",
+        "Doses with no concentrations between"
+      )
+    )
+  )
+
+  # Duplicated time.out at an IV bolus with out.after = TRUE works without
+  # creating duplicate dose_iv_bolus_after timeline rows.
+  res_iv_dup <- interp.extrap.conc.dose(
+    conc = c(10, 5), time = c(1, 2),
+    time.dose = 0, route.dose = "intravascular", duration.dose = 0,
+    time.out = c(0, 0), out.after = TRUE
+  )
+  expect_equal(
+    res_iv_dup,
+    structure(
+      c(20, 20),
+      Method = rep(
+        "Immediately after an IV bolus with a concentration next", 2L
+      )
+    ),
+    tolerance = 1e-12
+  )
+
+  # NA in time.out falls back to merge(), which must still sort numerically.
+  expect_warning(
+    expect_warning(
+      res_na <- interp.extrap.conc.dose(
+        conc = c(8, 10), time = c(3, 9),
+        time.dose = c(9, 12), route.dose = "extravascular",
+        time.out = c(12, 9, 3, NA_real_), out.after = FALSE
+      ),
+      class = "pknca_warning_interp_extrap_conc_dose",
+      regexp = "Cannot interpolate between two doses"
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose",
+    regexp = "Cannot extrapolate from a dose"
+  )
+  expect_identical(as.numeric(res_na), c(NA_real_, 10, 8, NA_real_))
 })

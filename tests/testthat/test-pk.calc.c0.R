@@ -318,3 +318,119 @@ test_that("pk.calc.c0 applies the BLQ and missing-value rules before its methods
   # A missing concentration after the dose is skipped
   expect_equal(pk.calc.c0(c(2, NA, 80, 64), c(0, 0.1, 0.25, 0.5)), 100)
 })
+
+test_that("pk.calc.c0 compares shifted times against time.dose with time_same", {
+  t_shifted <- c(0.1 + 0.2, 1.1, 2.1) - 0.1
+  expect_equal(
+    pk.calc.c0(c(100, 50, 60), t_shifted, time.dose = 0.2, method = "c0"),
+    100
+  )
+  expect_equal(
+    pk.calc.c0(c(100, 50, 60), t_shifted, time.dose = 0.2, method = "c1"),
+    50
+  )
+  expect_equal(
+    pk.calc.c0(c(10, 80, 40), t_shifted, time.dose = 0.2, method = "logslope"),
+    80 * (80 / 40)^0.8,
+    tolerance = 1e-12
+  )
+
+  # Single sample at (24 + 0.2) - 24 matches time.dose = 0.2 without warning
+  expect_no_warning(
+    c0_single <- pk.calc.c0(
+      conc = 10,
+      time = (24 + 0.2) - 24,
+      time.dose = 0.2,
+      method = "c0"
+    )
+  )
+  expect_equal(c0_single, 10)
+
+  # Through pk.nca() with interval start 0.1, bolus dose at 0.3, trough at 0.1 + 0.2
+  d_conc <- data.frame(
+    ID = 1,
+    time = c(0.1 + 0.2, 1.3, 2.3),
+    conc = c(10, 80, 40)
+  )
+  d_dose <- data.frame(
+    ID = 1,
+    time = 0.3,
+    dose = 100,
+    duration = 0,
+    route = "intravascular"
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | ID),
+    PKNCAdose(d_dose, dose ~ time | ID, route = "route", duration = "duration"),
+    intervals = data.frame(start = 0.1, end = 4.1, c0 = TRUE),
+    options = list(progress = FALSE)
+  )
+  res <- as.data.frame(pk.nca(o_data))
+  expect_equal(res$PPORRES[res$PPTESTCD == "c0"], 160, tolerance = 1e-12)
+
+  # Degenerate inputs for c0 methods
+  expect_identical(pk.calc.c0.method.c0(numeric(0), numeric(0), check = FALSE), NA)
+  expect_identical(pk.calc.c0.method.c1(numeric(0), numeric(0), check = FALSE), NA)
+  expect_identical(pk.calc.c0.method.logslope(numeric(0), numeric(0), check = FALSE), NA)
+  expect_identical(pk.calc.c0.method.c0(NA_real_, 0, time.dose = 0, check = FALSE), NA)
+  expect_identical(pk.calc.c0.method.c1(10, 0, time.dose = 0, check = FALSE), NA)
+})
+
+test_that("pk.calc.c0 lets an exact match win over a nearby sample within tolerance", {
+  expect_equal(pk.calc.c0(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0), 10)
+  expect_equal(
+    pk.calc.c0(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0, method = "c0"),
+    10
+  )
+  expect_equal(
+    pk.calc.c0(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0, method = "c1"),
+    9
+  )
+  expect_equal(
+    pk.calc.c0.method.c0(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0),
+    10
+  )
+  expect_equal(
+    pk.calc.c0.method.c1(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0),
+    9
+  )
+  expect_equal(
+    pk.calc.c0.method.c0_above_c1(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0),
+    10
+  )
+  expect_equal(
+    pk.calc.c0.method.logslope(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0),
+    9 * (9 / 5)^(1e-9 / (1 - 1e-9)),
+    tolerance = 1e-12
+  )
+
+  # A missing concentration at exact time.dose = 0 does not let 1e-9 snap to 0
+  expect_equal(
+    pk.calc.c0(c(NA, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0, method = "c0"),
+    NA
+  )
+  expect_equal(
+    pk.calc.c0(c(NA, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0),
+    9 * (9 / 5)^(1e-9 / (1 - 1e-9)),
+    tolerance = 1e-12
+  )
+
+  # Two near-matches without an exact match: only the closer snaps
+  expect_equal(
+    pk.calc.c0(
+      c(10, 9, 5, 2),
+      c(0.1 + 0.2, 0.3 + 1e-9, 1.3, 2.3) - 0.1,
+      time.dose = 0.2
+    ),
+    10
+  )
+  # Symmetric tie on opposite sides of time.dose: neither snaps to time.dose
+  expect_equal(
+    pk.calc.c0(c(10, 9, 5, 2), c(-1e-9, 1e-9, 1, 2), time.dose = 0, method = "c0"),
+    NA
+  )
+  expect_equal(
+    pk.calc.c0(c(10, 9, 5, 2), c(-1e-9, 1e-9, 1, 2), time.dose = 0, method = "c1"),
+    9
+  )
+})

@@ -1014,19 +1014,56 @@ test_that(
   expect_identical(attr(res_inf_conc, "estimates")$status, "estimated")
 
   # Finite times whose range overflows to Inf fall back to zero slope tolerance
+  d_wide <- data.frame(
+    conc = c(10, 10, 10, 10),
+    time = c(-1e308, -1e307, 1e307, 1e308)
+  )
   expect_no_warning(
-    res_wide_time <- pk.tss.stepwise.linear(
-      conc = c(10, 10, 10, 10),
-      time = c(-1e308, -1e307, 1e307, 1e308),
-      time.dosing = c(-1e308, -1e307, 1e307, 1e308)
-    )
+    expect_true(tss_interval_includes_zero(c(0, 0, 0), d_wide))
   )
-  expect_equal(
-    res_wide_time,
-    data.frame(tss.stepwise.linear = -1e308),
-    ignore_attr = "estimates"
+  expect_no_warning(
+    expect_false(tss_interval_includes_zero(c(1e-320, 1e-320, 1e-320), d_wide))
   )
-  expect_identical(attr(res_wide_time, "estimates")$status, "estimated")
+  expect_no_warning(
+    expect_true(tss_interval_includes_zero(c(-1, 0, 1), d_wide))
+  )
+
+  # Zero time span (single point) also falls back to zero slope tolerance
+  d_one <- data.frame(conc = 10, time = 0)
+  expect_true(tss_interval_includes_zero(c(0, 0, 0), d_one))
+  expect_false(tss_interval_includes_zero(c(1e-20, 1e-20, 1e-20), d_one))
+
+  # Exported calls whose first-dose shift overflows abort with a classed error
+  expect_error(
+    pk.tss.stepwise.linear(
+      conc = d_wide$conc,
+      time = d_wide$time,
+      time.dosing = d_wide$time
+    ),
+    class = "pknca_error_tss_time_overflow"
+  )
+  expect_error(
+    pk.tss.data.prep(
+      conc = d_wide$conc,
+      time = d_wide$time,
+      time.dosing = d_wide$time
+    ),
+    class = "pknca_error_tss_time_overflow"
+  )
+  expect_error(
+    pk.tss.data.prep(
+      conc = d_wide$conc,
+      time = d_wide$time,
+      subject = rep("1", 4L),
+      subject.dosing = rep("1", 4L),
+      time.dosing = d_wide$time
+    ),
+    class = "pknca_error_tss_time_overflow"
+  )
+  expect_identical(
+    tss_time_since_first_dose(numeric(0), numeric(0)),
+    numeric(0)
+  )
 })
 
 test_that("pk.tss.stepwise.linear subject branch uses nlme::intervals unchanged", {
@@ -2253,25 +2290,46 @@ test_that("BLQ rules are applied to each subject's troughs", {
     pk.tss.data.prep(conc = c(0, 0, 0, 6), time = 0:3, subject = rep(2, 4), time.dosing = 0:3),
     data.frame(conc = c(0, 0, 0, 6), time = 0:3)
   )
-  # With rules by Tmax, each subject's zeros are classed by its own Tmax (1 for
-  # subject 1, 2 for subject 2), whatever the order of the rows
+  # With rules by Tmax, each subject's zeros are classed by its own Tmax within
+  # each dose profile, whatever the order of the rows:  subject 1 peaks at 0 h
+  # and subject 2 at 12 h inside the [0, 24] dose profile.
   rule <- list(before.tmax = "drop", after.tmax = "keep")
-  conc <- c(0, 6, 0, 0, 0, 6, 0, 0)
-  time <- c(0, 1, 2, 3, 0, 2, 3, 1)
-  subject <- rep(1:2, each = 4)
+  conc <- c(6, 0, 0, 0, 6, 0)
+  time <- c(0, 12, 24, 0, 12, 24)
+  subject <- rep(1:2, each = 3)
   expect_equal(
-    pk.tss.data.prep(conc = conc, time = time, subject = subject, time.dosing = 0:3, conc.blq = rule),
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = subject,
+      time.dosing = c(0, 24),
+      conc.blq = rule
+    ),
     structure(
-      data.frame(conc = c(6, 0, 0, 6, 0), time = c(1, 2, 3, 2, 3), subject = factor(c(1, 1, 1, 2, 2))),
-      row.names = c(2:4, 6:7)
+      data.frame(
+        conc = c(6, 0, 0),
+        time = c(0, 24, 24),
+        subject = factor(c(1, 1, 2))
+      ),
+      row.names = c(1L, 3L, 6L)
     )
   )
-  idx <- c(5:8, 1:4)
+  idx <- c(4:6, 3:1)
   expect_equal(
-    pk.tss.data.prep(conc = conc[idx], time = time[idx], subject = subject[idx], time.dosing = 0:3, conc.blq = rule),
+    pk.tss.data.prep(
+      conc = conc[idx],
+      time = time[idx],
+      subject = subject[idx],
+      time.dosing = c(0, 24),
+      conc.blq = rule
+    ),
     structure(
-      data.frame(conc = c(6, 0, 6, 0, 0), time = c(2, 3, 1, 2, 3), subject = factor(c(2, 2, 1, 1, 1))),
-      row.names = c(2:3, 6:8)
+      data.frame(
+        conc = c(0, 0, 6),
+        time = c(24, 24, 0),
+        subject = factor(c(2, 1, 1))
+      ),
+      row.names = c(3L, 4L, 6L)
     )
   )
 })
@@ -2289,15 +2347,36 @@ test_that("BLQ rules are applied to each subject's troughs in each treatment", {
     pk.tss.data.prep(conc = d$conc, time = d$time, subject = d$subject, treatment = d$treatment, time.dosing = 0:3),
     data.frame(conc = d$conc, time = d$time, treatment = factor(d$treatment))
   )
-  # A zero between two positive troughs of the same profile is still "middle"
-  # and dropped
+  # A zero trough at time 2 ends dose 2's profile (1, 2] and is kept under the
+  # default rules rather than dropped as "middle".
   expect_equal(
     pk.tss.data.prep(
       conc = c(0, 3, 0, 6, 0, 0, 0, 6), time = d$time, subject = d$subject, treatment = d$treatment, time.dosing = 0:3
     ),
+    data.frame(
+      conc = c(0, 3, 0, 6, 0, 0, 0, 6),
+      time = d$time,
+      treatment = factor(d$treatment)
+    )
+  )
+  # With last = "drop", a post-dose peak in treatment A makes its 24 h trough
+  # "last" (dropped) while treatment B's all-BLQ dose keeps its 24 h trough.
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(0, 50, 0, 0, 0, 0),
+      time = c(0, 2, 24, 0, 2, 24),
+      subject = rep(1, 6),
+      treatment = rep(c("A", "B"), each = 3),
+      time.dosing = c(0, 24),
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
+    ),
     structure(
-      data.frame(conc = c(0, 3, 6, 0, 0, 0, 6), time = c(0, 1, 3, 0, 1, 2, 3), treatment = factor(rep(c("A", "B"), c(3, 4)))),
-      row.names = c(1:2, 4:8)
+      data.frame(
+        conc = c(0, 0, 0),
+        time = c(0, 0, 24),
+        treatment = factor(c("A", "B", "B"))
+      ),
+      row.names = c(1L, 4L, 6L)
     )
   )
 })
@@ -2310,25 +2389,34 @@ test_that("BLQ rules are applied to each treatment's troughs without subject, an
     ),
     data.frame(conc = c(0, 3, 5, 6, 0, 0, 0, 6), time = rep(0:3, 2), treatment = factor(rep(c("A", "B"), each = 4)))
   )
-  # Without subject or treatment, all the troughs are one profile, as
-  # clean.conc.blq() gives them
+  # Without subject or treatment, each dose profile is cleaned on its own, so a
+  # zero trough at dose time 2 is kept rather than dropped as "middle".
   expect_equal(
     pk.tss.data.prep(conc = c(0, 3, 0, 6), time = 0:3, time.dosing = 0:3),
-    clean.conc.blq(conc = c(0, 3, 0, 6), time = 0:3)
+    data.frame(conc = c(0, 3, 0, 6), time = 0:3)
   )
 })
 
 test_that("the BLQ rules per profile keep the input order of the rows", {
-  # Times out of order within a subject:  the rules see each profile sorted by
-  # time, and the rows come back in the order given, named by their positions
+  # Times out of order within a subject:  each dose profile is sorted by time
+  # for BLQ cleaning, and kept rows come back in input order with input row
+  # names.  Subject 1 has a post-dose peak at 2 h, so its 24 h trough is "last"
+  # and dropped under last = "drop", while subject 2's all-BLQ dose keeps it.
   expect_equal(
     pk.tss.data.prep(
-      conc = c(6, 0, 3, 0, 0, 5, 0, 6), time = c(3, 2, 1, 0, 0, 2, 1, 3), subject = rep(1:2, each = 4),
-      time.dosing = 0:3
+      conc = c(0, 50, 0, 0, 0, 0),
+      time = c(24, 2, 0, 0, 24, 2),
+      subject = rep(1:2, each = 3),
+      time.dosing = c(0, 24),
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
     ),
     structure(
-      data.frame(conc = c(6, 3, 0, 0, 5, 0, 6), time = c(3, 1, 0, 0, 2, 1, 3), subject = factor(c(1, 1, 1, 2, 2, 2, 2))),
-      row.names = c(1L, 3:8)
+      data.frame(
+        conc = c(0, 0, 0),
+        time = c(0, 0, 24),
+        subject = factor(c(1, 2, 2))
+      ),
+      row.names = c(3L, 4L, 5L)
     )
   )
 })
@@ -2431,53 +2519,349 @@ test_that("with check = FALSE, a missing subject is a value of its own for the B
     ),
     data.frame(conc = c(0, 3, 0, 6, 0, 0, 0, 6), time = rep(0:3, 2), subject = factor(c(1, 1, NA, 1, 2, NA, 2, 2)))
   )
-  # A missing treatment likewise:  subject 2's rows are one profile
+  # A missing treatment likewise:  subject 1 in treatment A has a post-dose
+  # peak at 2 h so its 24 h zero is "last" (dropped under last = "drop"), while
+  # subject 2 in treatment NA is all-BLQ and keeps its 24 h zero.
+  rule_drop_last <- list(first = "keep", middle = "drop", last = "drop")
   expect_equal(
     pk.tss.data.prep(
-      conc = c(0, 3, 0, 6, 0, 0, 0, 6), time = rep(0:3, 2), subject = rep(1:2, each = 4),
-      treatment = rep(c("A", NA), each = 4), time.dosing = 0:3, check = FALSE
+      conc = c(0, 50, 0, 0, 0, 0),
+      time = c(0, 2, 24, 0, 2, 24),
+      subject = rep(1:2, each = 3),
+      treatment = rep(c("A", NA), each = 3),
+      time.dosing = c(0, 24),
+      conc.blq = rule_drop_last,
+      check = FALSE
     ),
     structure(
       data.frame(
-        conc = c(0, 3, 6, 0, 0, 0, 6), time = c(0, 1, 3, 0:3),
-        subject = factor(rep(1:2, c(3, 4))), treatment = factor(rep(c("A", NA), c(3, 4)))
+        conc = c(0, 0, 0),
+        time = c(0, 0, 24),
+        subject = factor(c(1, 2, 2)),
+        treatment = factor(c("A", NA, NA))
       ),
-      row.names = c(1:2, 4:8)
+      row.names = c(1L, 4L, 6L)
     )
   )
-  # The rows without a subject in treatment A (positive from time 3) and in B
-  # (positive from time 1) are two profiles, so A's zero at time 2 is "first"
-  # and kept (pooled with B's, it would be "middle" and dropped)
+  # The rows without a subject in treatment A (all BLQ) and in treatment B
+  # (post-dose peak at 2 h) are two profiles, so A keeps its 24 h zero while B
+  # drops it under last = "drop".
   d <-
     data.frame(
-      subject = rep(c(1, 1, 1, 1, NA, NA, NA, NA), 2),
-      treatment = rep(c("A", "B"), each = 8),
-      time = rep(0:3, 4),
-      conc = c(0, 0, 0, 6, 0, 0, 0, 6, 0, 0, 0, 6, 0, 7, 0, 8)
+      subject = rep(c(1, 1, 1, NA, NA, NA), 2),
+      treatment = rep(c("A", "B"), each = 6),
+      time = rep(c(0, 2, 24), 4),
+      conc = c(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0)
     )
   expect_equal(
     pk.tss.data.prep(
-      conc = d$conc, time = d$time, subject = d$subject, treatment = d$treatment, time.dosing = 0:3, check = FALSE
+      conc = d$conc,
+      time = d$time,
+      subject = d$subject,
+      treatment = d$treatment,
+      time.dosing = c(0, 24),
+      conc.blq = rule_drop_last,
+      check = FALSE
     ),
     structure(
       data.frame(
-        conc = d$conc[-15], time = d$time[-15],
-        subject = factor(d$subject[-15]), treatment = factor(d$treatment[-15])
+        conc = rep(0, 7),
+        time = c(0, 24, 0, 24, 0, 24, 0),
+        subject = factor(c(1, 1, NA, NA, 1, 1, NA)),
+        treatment = factor(c("A", "A", "A", "A", "B", "B", "B"))
       ),
-      row.names = c(1:14, 16L)
+      row.names = c(1L, 3L, 4L, 6L, 7L, 9L, 10L)
     )
   )
-  # NaN is missing as NA is:  the rows with NA and NaN subjects are one profile,
-  # so the NA rows' zero at time 2 is "middle" (after the NaN rows' 7 at time
-  # 1) and dropped
+  # NaN is missing as NA is:  the rows with NA and NaN subjects share one
+  # profile, so the NaN row's peak at 2 h makes the NA row's 24 h zero "last"
+  # and dropped under last = "drop".
   expect_equal(
     pk.tss.data.prep(
-      conc = c(0, 0, 0, 6, 0, 7, 0, 8), time = rep(0:3, 2), subject = rep(c(NA, NaN), each = 4),
-      time.dosing = 0:3, check = FALSE
+      conc = c(0, 0, 0, 0, 7, 0),
+      time = c(0, 2, 24, 0, 2, 24),
+      subject = rep(c(NA, NaN), each = 3),
+      time.dosing = c(0, 24),
+      conc.blq = rule_drop_last,
+      check = FALSE
     ),
     structure(
-      data.frame(conc = c(0, 0, 6, 0, 7, 8), time = c(0, 1, 3, 0, 1, 3), subject = factor(rep(c(NA, NaN), each = 3))),
-      row.names = c(1:2, 4:6, 8L)
+      data.frame(
+        conc = c(0, 0),
+        time = c(0, 0),
+        subject = factor(c(NA, NaN))
+      ),
+      row.names = c(1L, 4L)
+    )
+  )
+})
+
+test_that("pk.tss.data.prep() cleans BLQ per dose profile and keeps true zero troughs", {
+  # Full profile with a true zero trough at 24 h between positive peaks at 2 h
+  # and 26 h:  the 24 h trough ends dose 1's profile ("last"), not "middle".
+  conc <- c(0, 50, 0, 60, 4, 6)
+  time <- c(0, 2, 24, 26, 48, 72)
+  doses <- c(0, 24, 48, 72)
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses
+    ),
+    structure(
+      data.frame(conc = c(0, 0, 4, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+
+  # All-zero troughs with positive post-dose peaks keep every zero trough
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(0, 50, 0, 60, 0, 70, 0),
+      time = c(0, 2, 24, 26, 48, 50, 72),
+      subject = rep(1, 7),
+      time.dosing = doses
+    ),
+    structure(
+      data.frame(conc = c(0, 0, 0, 0), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 7L)
+    )
+  )
+
+  # With subject.dosing and staggered schedules across subjects
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(0, 50, 0, 60, 4, 6, 0, 40, 0, 55, 5, 7),
+      time = c(0, 2, 24, 26, 48, 72, 12, 14, 36, 38, 60, 84),
+      subject = rep(c("1", "2"), each = 6),
+      subject.dosing = rep(c("1", "2"), each = 4),
+      time.dosing = c(0, 24, 48, 72, 12, 36, 60, 84)
+    ),
+    data.frame(
+      time = c(0, 0, 24, 24, 48, 48, 72, 72),
+      subject = factor(c("1", "2", "1", "2", "1", "2", "1", "2")),
+      conc = c(0, 0, 0, 0, 4, 5, 6, 7)
+    )
+  )
+
+  # First, middle, and last BLQ inside one dose profile:  predose at 0 h and
+  # 1 h are "first", 6 h is "middle", 24 h ends dose 1 as "last"; in dose 2,
+  # 25 h is "first", 30 h is "middle", and 48 h ends dose 2 as "last".
+  conc_fml <- c(0, 0, 50, 0, 20, 0, 0, 60, 0, 30, 0, 6)
+  time_fml <- c(0, 1, 2, 6, 12, 24, 25, 26, 30, 36, 48, 72)
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc_fml,
+      time = time_fml,
+      subject = rep(1, length(conc_fml)),
+      time.dosing = doses
+    ),
+    structure(
+      data.frame(conc = c(0, 0, 0, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 6L, 11L, 12L)
+    )
+  )
+
+  # All conc.blq forms on the full-profile example
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = "keep"
+    ),
+    structure(
+      data.frame(conc = c(0, 0, 4, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = "drop"
+    ),
+    structure(
+      data.frame(conc = c(4, 6), time = c(48, 72)),
+      row.names = c(5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = 0.5
+    ),
+    structure(
+      data.frame(conc = c(0.5, 0.5, 4, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
+    ),
+    structure(
+      data.frame(conc = c(0, 4, 6), time = c(0, 48, 72)),
+      row.names = c(1L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = list(first = "drop", middle = "drop", last = "keep")
+    ),
+    structure(
+      data.frame(conc = c(0, 4, 6), time = c(24, 48, 72)),
+      row.names = c(3L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = list(first = 0.1, middle = 0.2, last = 0.3)
+    ),
+    structure(
+      data.frame(conc = c(0.1, 0.3, 4, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = list(before.tmax = "drop", after.tmax = "keep")
+    ),
+    structure(
+      data.frame(conc = c(0, 4, 6), time = c(24, 48, 72)),
+      row.names = c(3L, 5L, 6L)
+    )
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = conc,
+      time = time,
+      subject = rep(1, 6),
+      time.dosing = doses,
+      conc.blq = list(before.tmax = 0.1, after.tmax = 0.2)
+    ),
+    structure(
+      data.frame(conc = c(0.1, 0.2, 4, 6), time = c(0, 24, 48, 72)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+
+  # Degenerate: single dose at 0 h with zero trough, and all-NA full profile
+  expect_equal(
+    pk.tss.data.prep(conc = 0, time = 0, time.dosing = 0),
+    data.frame(conc = 0, time = 0)
+  )
+  expect_equal(
+    suppressWarnings(
+      pk.tss.data.prep(
+        conc = c(NA_real_, NA_real_, NA_real_),
+        time = c(0, 2, 24),
+        time.dosing = c(0, 24)
+      )
+    ),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+
+  # Subject matching by value across integer/double, factor, character, and NA
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep(200000L, 5),
+      subject.dosing = rep(200000, 3),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep(200000, 5),
+      subject.dosing = rep(200000L, 3),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = factor(rep("200000", 5), levels = c("300000", "200000")),
+      subject.dosing = rep("200000", 3),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep("200000", 5),
+      subject.dosing = factor(rep("200000", 3), levels = c("300000", "200000")),
+      time.dosing = c(0, 24, 48)
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 5, 3),
+      time = c(0, 1, 24, 25, 48),
+      subject = rep(NA_integer_, 5),
+      subject.dosing = rep(NA_real_, 3),
+      time.dosing = c(0, 24, 48),
+      check = FALSE
+    ),
+    data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
+  )
+
+  # Trough-only data: a zero trough in its own dose profile (after dose 2)
+  # follows the "first" rule (kept under first = "keep", dropped under
+  # first = "drop").
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 3),
+      time = c(0, 24, 48, 72),
+      subject = rep(1L, 4),
+      time.dosing = c(0, 24, 48, 72),
+      conc.blq = list(first = "keep", middle = "drop", last = "drop")
+    ),
+    data.frame(conc = c(1, 5, 0, 3), time = c(0, 24, 48, 72))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 3),
+      time = c(0, 24, 48, 72),
+      subject = rep(1L, 4),
+      time.dosing = c(0, 24, 48, 72),
+      conc.blq = list(first = "drop", middle = "keep", last = "keep")
+    ),
+    structure(
+      data.frame(conc = c(1, 5, 3), time = c(0, 24, 72)),
+      row.names = c(1L, 2L, 4L)
     )
   )
 })
@@ -3833,8 +4217,8 @@ test_that("tss_dose_group() clusters multi-subject dose times and handles edge c
   )
 
   # Twice daily (0, 12, 24) then once daily (48, 72, 96, 120, 144) with jitter:
-  # typical interval is ~24 h so step 2 merges 0, ~12, ~24 and step 3 splits
-  # them at the largest gaps separating same-subject pairs
+  # typical interval is ~24 h so initial cuts merge 0, ~12, ~24 and DP splits
+  # them into the fewest groups maximizing gap widths
   t_bid_qd <- c(
     0, 12.1, 24.0, 48.1, 72.0, 96.2, 120.0, 144.1,
     0, 11.9, 23.9, 47.8, 72.1, 95.9, 120.1, 143.9,
@@ -3844,6 +4228,92 @@ test_that("tss_dose_group() clusters multi-subject dose times and handles edge c
   expect_identical(
     tss_dose_group(time = t_bid_qd, subject = s_bid_qd),
     rep(1:8, 3L)
+  )
+
+  # Wide middle-dose spread where largest-gap-first would over-split into 5
+  # groups (0, 24, 48; 0, 34, 48; 0, 44, 48) yields the exact 3 groups
+  expect_identical(
+    tss_dose_group(
+      time = c(0, 24, 48, 0, 34, 48, 0, 44, 48),
+      subject = rep(c("A", "B", "C"), each = 3L)
+    ),
+    rep(1:3, 3L)
+  )
+
+  # Missed doses combined with heavy jitter still recover exact true groups
+  expect_identical(
+    tss_dose_group(
+      time = c(
+        0, 21, 46, 71,
+        0, 24, 73,
+        0, 28, 49, 75,
+        0, 45, 70
+      ),
+      subject = c(
+        rep("1", 4L),
+        rep("2", 3L),
+        rep("3", 4L),
+        rep("4", 3L)
+      )
+    ),
+    c(1L, 2L, 3L, 4L, 1L, 2L, 4L, 1L, 2L, 3L, 4L, 1L, 3L, 4L)
+  )
+
+  # Exact minimum-cut DP beats greedy max-pairs (2 cuts at {2, 4} vs 3 cuts)
+  expect_identical(
+    tss_dp_min_cuts(
+      n = 6L,
+      left_idx = c(1L, 4L, 2L, 2L, 3L, 3L),
+      right_idx = c(3L, 6L, 4L, 4L, 5L, 5L),
+      gaps = rep(2, 5L)
+    ),
+    c(FALSE, TRUE, FALSE, TRUE, FALSE)
+  )
+
+  # Among minimum-cut solutions, DP maximizes the sum of cut gaps
+  expect_identical(
+    tss_dp_min_cuts(
+      n = 5L,
+      left_idx = c(1L, 3L),
+      right_idx = c(3L, 5L),
+      gaps = c(1, 10, 8, 9)
+    ),
+    c(FALSE, TRUE, FALSE, TRUE)
+  )
+
+  # Degenerate inputs to DP and same-subject split helpers
+  expect_identical(
+    tss_dp_min_cuts(0L, integer(0), integer(0), numeric(0)),
+    logical(0)
+  )
+  expect_identical(
+    tss_dp_min_cuts(1L, integer(0), integer(0), numeric(0)),
+    logical(0)
+  )
+  expect_identical(
+    tss_dp_min_cuts(3L, integer(0), integer(0), c(1, 2)),
+    c(FALSE, FALSE)
+  )
+  expect_identical(
+    tss_split_same_subject_groups(logical(0), numeric(0), integer(0), integer(0)),
+    logical(0)
+  )
+  expect_identical(
+    tss_split_same_subject_groups(logical(0), numeric(0), 1L, 1L),
+    logical(0)
+  )
+  expect_identical(
+    tss_split_same_subject_groups(FALSE, 1, c(1L, 1L), c(1L, 1L)),
+    FALSE
+  )
+  expect_identical(
+    tss_split_same_subject_groups(
+      c(FALSE, FALSE),
+      c(1, 2),
+      c(1L, 2L, 3L),
+      c(1L, 2L, 3L)
+    ),
+    c(FALSE, FALSE)
   )
 
   # Step 3 splits only at gaps separating a same-subject pair: typical interval
@@ -4131,4 +4601,308 @@ test_that("pk.tss.stepwise.linear() groups dose times, handles missed doses, and
     ignore_attr = "estimates"
   )
   expect_identical(tss_test_check_estimates(res_mp3)$status, "estimated")
+})
+
+test_that("tss_stepwise_treatment_message() handles degenerate and subset inputs", {
+  expect_identical(
+    tss_stepwise_treatment_message(character(0), character(0)),
+    NA_character_
+  )
+  expect_identical(
+    tss_stepwise_treatment_message(character(0), c("A", "B")),
+    NA_character_
+  )
+  expect_identical(
+    tss_stepwise_treatment_message(c("A", "B"), c("A", "B")),
+    NA_character_
+  )
+  expect_identical(
+    tss_stepwise_treatment_message(c("B", "A"), c("A", "B")),
+    NA_character_
+  )
+  expect_identical(
+    tss_stepwise_treatment_message("B", c("A", "B")),
+    paste(
+      "Estimate is from treatment B only (not all treatments have troughs",
+      "from this start time)"
+    )
+  )
+  expect_identical(
+    tss_stepwise_treatment_message(c("B", "C"), c("A", "B", "C")),
+    paste(
+      "Estimate is from treatments B, C only (not all treatments have troughs",
+      "from this start time)"
+    )
+  )
+})
+
+test_that("pk.tss.stepwise.linear() handles unequal treatment arms with and without subject", {
+  no_ci_msg <-
+    paste(
+      "No confidence interval: the estimate is the earliest dose time of a",
+      "sequence of tests, which has no derived sampling distribution"
+    )
+  msg_b_only <-
+    paste(
+      "Estimate is from treatment B only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+
+  # Two arms of unequal length (A: 0..10, B: 0..15), plateau at 11 (only B left)
+  withr::local_seed(15201)
+  d2 <- rbind(
+    tss_test_arm_plateau("A", 0:10, paste0("S", 1:6), plateau_time = 11, shift = 0),
+    tss_test_arm_plateau("B", 0:15, paste0("S", 7:12), plateau_time = 11, shift = 1)
+  )
+
+  expect_no_warning(
+    res2_subj <- pk.tss.stepwise.linear(
+      conc = d2$conc,
+      time = d2$time,
+      subject = d2$subject,
+      treatment = d2$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res2_subj, data.frame(tss.stepwise.linear = 11), ignore_attr = "estimates")
+  est2_subj <- tss_test_check_estimates(res2_subj)
+  expect_identical(est2_subj$status, "estimated")
+  expect_identical(est2_subj$treatment, NA_character_)
+  expect_identical(est2_subj$message, msg_b_only)
+
+  expect_no_warning(
+    res2_nosubj <- pk.tss.stepwise.linear(
+      conc = d2$conc,
+      time = d2$time,
+      treatment = d2$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res2_nosubj, data.frame(tss.stepwise.linear = 11), ignore_attr = "estimates")
+  est2_nosubj <- tss_test_check_estimates(res2_nosubj)
+  expect_identical(est2_nosubj$status, "estimated")
+  expect_identical(est2_nosubj$treatment, NA_character_)
+  expect_identical(est2_nosubj$message, msg_b_only)
+
+  # Unequal arms still rising everywhere: without subject, fits every start
+  # time without contrasts error and reports not_reached
+  withr::local_seed(15204)
+  d_rise <- rbind(
+    tss_test_arm_plateau("A", 0:6, paste0("S", 1:4), plateau_time = 30, shift = 0),
+    tss_test_arm_plateau("B", 0:12, paste0("S", 5:8), plateau_time = 30, shift = 1)
+  )
+  expect_no_warning(
+    res_rise <- pk.tss.stepwise.linear(
+      conc = d_rise$conc,
+      time = d_rise$time,
+      treatment = d_rise$treatment,
+      time.dosing = 0:12
+    )
+  )
+  expect_equal(res_rise, data.frame(tss.stepwise.linear = NA_real_), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res_rise)$status, "not_reached")
+
+  # Equal arms are unchanged (estimate and message have no subset-of-arms note)
+  tmpdata <- generate.data()
+  res_eq_subj <- pk.tss.stepwise.linear(
+    conc = tmpdata$conc,
+    time = tmpdata$time,
+    subject = tmpdata$subject,
+    treatment = tmpdata$treatment,
+    time.dosing = 0:14
+  )
+  expect_equal(res_eq_subj, data.frame(tss.stepwise.linear = 7), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res_eq_subj)$message, no_ci_msg)
+
+  res_eq_nosubj <- pk.tss.stepwise.linear(
+    conc = tmpdata$conc,
+    time = tmpdata$time,
+    treatment = tmpdata$treatment,
+    time.dosing = 0:14
+  )
+  expect_equal(res_eq_nosubj, data.frame(tss.stepwise.linear = 5), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res_eq_nosubj)$message, no_ci_msg)
+})
+
+test_that("pk.tss.stepwise.linear() handles three arms of three lengths and unused factor levels", {
+  no_ci_msg <-
+    paste(
+      "No confidence interval: the estimate is the earliest dose time of a",
+      "sequence of tests, which has no derived sampling distribution"
+    )
+  msg_bc_only <-
+    paste(
+      "Estimate is from treatments B, C only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+  msg_c_only <-
+    paste(
+      "Estimate is from treatment C only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+
+  # Three arms of three lengths (A: 0..6, B: 0..11, C: 0..15), steady state at
+  # time 8 when two arms (B and C) remain
+  withr::local_seed(15202)
+  d3_two <- rbind(
+    tss_test_arm_plateau("A", 0:6, paste0("S", 1:6), plateau_time = 8, shift = 0),
+    tss_test_arm_plateau("B", 0:11, paste0("S", 7:12), plateau_time = 8, shift = 1),
+    tss_test_arm_plateau("C", 0:15, paste0("S", 13:18), plateau_time = 8, shift = 2)
+  )
+  expect_no_warning(
+    res3_two_subj <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      subject = d3_two$subject,
+      treatment = d3_two$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_two_subj, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_two_subj)$message, msg_bc_only)
+
+  expect_no_warning(
+    res3_two_nosubj <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      treatment = d3_two$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_two_nosubj, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_two_nosubj)$message, msg_bc_only)
+
+  # Three arms of three lengths (A: 0..6, B: 0..10, C: 0..15), steady state at
+  # time 11 when only arm C remains
+  withr::local_seed(15203)
+  d3_one <- rbind(
+    tss_test_arm_plateau("A", 0:6, paste0("S", 1:6), plateau_time = 11, shift = 0),
+    tss_test_arm_plateau("B", 0:10, paste0("S", 7:12), plateau_time = 11, shift = 1),
+    tss_test_arm_plateau("C", 0:15, paste0("S", 13:18), plateau_time = 11, shift = 2)
+  )
+  expect_no_warning(
+    res3_one_subj <- pk.tss.stepwise.linear(
+      conc = d3_one$conc,
+      time = d3_one$time,
+      subject = d3_one$subject,
+      treatment = d3_one$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_one_subj, data.frame(tss.stepwise.linear = 11), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_one_subj)$message, msg_c_only)
+
+  expect_no_warning(
+    res3_one_nosubj <- pk.tss.stepwise.linear(
+      conc = d3_one$conc,
+      time = d3_one$time,
+      treatment = d3_one$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_one_nosubj, data.frame(tss.stepwise.linear = 11), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_one_nosubj)$message, msg_c_only)
+
+  # Unused factor level on equal arms: all present arms remain, so no subset
+  # note is added and results are identical to without the unused level
+  tmpdata <- generate.data()
+  trt_unused <- factor(tmpdata$treatment, levels = c("A", "B", "Unused"))
+  res_eq_unused_subj <- pk.tss.stepwise.linear(
+    conc = tmpdata$conc,
+    time = tmpdata$time,
+    subject = tmpdata$subject,
+    treatment = trt_unused,
+    time.dosing = 0:14
+  )
+  expect_equal(res_eq_unused_subj, data.frame(tss.stepwise.linear = 7), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res_eq_unused_subj)$message, no_ci_msg)
+
+  res_eq_unused_nosubj <- pk.tss.stepwise.linear(
+    conc = tmpdata$conc,
+    time = tmpdata$time,
+    treatment = trt_unused,
+    time.dosing = 0:14
+  )
+  expect_equal(res_eq_unused_nosubj, data.frame(tss.stepwise.linear = 5), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res_eq_unused_nosubj)$message, no_ci_msg)
+
+  # Unused factor level on three unequal arms (both 2 remaining and 1 remaining)
+  trt3_two_unused <- factor(d3_two$treatment, levels = c("A", "B", "C", "Unused"))
+  expect_no_warning(
+    res3_two_unused <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      subject = d3_two$subject,
+      treatment = trt3_two_unused,
+      time.dosing = 0:15
+    )
+  )
+  expect_identical(res3_two_unused, res3_two_subj)
+
+  trt3_one_unused <- factor(d3_one$treatment, levels = c("A", "B", "C", "Unused"))
+  expect_no_warning(
+    res3_one_unused <- pk.tss.stepwise.linear(
+      conc = d3_one$conc,
+      time = d3_one$time,
+      treatment = trt3_one_unused,
+      time.dosing = 0:15
+    )
+  )
+  expect_identical(res3_one_unused, res3_one_nosubj)
+
+  # Single active treatment with an unused factor level: treatment column is
+  # dropped in data prep and no subset note is emitted
+  d_single_arm <- tmpdata[tmpdata$treatment == "A", ]
+  res_single_unused <- pk.tss.stepwise.linear(
+    conc = d_single_arm$conc,
+    time = d_single_arm$time,
+    treatment = factor(d_single_arm$treatment, levels = c("A", "Unused")),
+    time.dosing = 0:14
+  )
+  est_single_unused <- tss_test_check_estimates(res_single_unused)
+  expect_identical(est_single_unused$status, "estimated")
+  expect_identical(est_single_unused$message, no_ci_msg)
+
+  # Numeric treatment labels order remaining arms by numeric value (2 before 10)
+  trt_num <- c(A = 1, B = 10, C = 2)[d3_two$treatment]
+  msg_num_only <-
+    paste(
+      "Estimate is from treatments 2, 10 only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+  expect_no_warning(
+    res3_num <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      subject = d3_two$subject,
+      treatment = trt_num,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_num, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_num)$message, msg_num_only)
+
+  # Factor treatment preserves custom level order in subset message
+  trt_rev <- factor(d3_two$treatment, levels = c("C", "B", "A", "Unused"))
+  msg_cb_only <-
+    paste(
+      "Estimate is from treatments C, B only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+  expect_no_warning(
+    res3_rev <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      subject = d3_two$subject,
+      treatment = trt_rev,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_rev, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_rev)$message, msg_cb_only)
 })

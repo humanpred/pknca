@@ -25,7 +25,9 @@ endpoint (subject, period, treatment, and the endpoint value).}
 log-transformed internally.}
 
 \item{subject, period, treatment}{Column names identifying the subject, period,
-and treatment.}
+and treatment.  Period values keep their value order, including numeric
+order for numeric text and text with a shared non-digit prefix followed by
+a whole number (such as \code{"P1"} to \code{"P10"}).}
 
 \item{reference_value}{The value of \code{treatment} that is the reference.}
 
@@ -38,9 +40,11 @@ bound (default \code{0.10} gives the 90\% upper bound used for narrow therapeuti
 index drugs).}
 
 \item{sequence}{The column name of the randomization sequence, used by
-\code{model_type = "isc"}.  When \code{NULL}, a subject's sequence is its
-treatment-by-period pattern (derived within each reference-test subset
-under \code{comparison = "pairwise"}).}
+\code{model_type = "isc"} and \code{model_type = "nlme"}.  For \code{"isc"}, when \code{NULL},
+a subject's sequence is its treatment-by-period pattern (derived within
+each reference-test subset under \code{comparison = "pairwise"}).  For
+\code{"nlme"}, the sequence is included as a fixed effect when given
+(matching \code{\link[=be_assess]{be_assess()}}) and omitted when \code{NULL}.}
 
 \item{comparison}{How studies with more than two treatment arms are
 analyzed: \code{"pairwise"} (the default, matching \code{\link[=be_assess]{be_assess()}}) subsets
@@ -82,6 +86,9 @@ estimable.
 \code{be_within_var()} estimates the within-subject standard deviations of the
 log-transformed endpoint separately for the reference (\code{swR}) and test
 (\code{swT}) formulations, the quantities that reference-scaling frameworks need.
+Unlike \code{\link[=be_assess]{be_assess()}}, which excludes incomplete crossover subjects before
+fitting non-FDA frameworks, \code{be_within_var()} uses all usable replicate
+administrations of each formulation (and accepts reference-only data).
 The default \code{model_type = "anova"} is an analysis of variance (ANOVA) of the
 replicate observations within each formulation with subject and period
 effects; this is the estimator used by both Method A and Method B of the EMA

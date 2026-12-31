@@ -39,7 +39,11 @@
 #'   parameter is used.  It only has a meaningful effect at the instant of an IV
 #'   bolus dose.
 #' @param ... Additional arguments passed to `interpolate.conc()` or
-#'   `extrapolate.conc()`.
+#'   `extrapolate.conc()` (`conc.origin` for `interp.extrap.conc()`, and
+#'   `method`, `auc.type`, `lambda.z`, `clast`, and `conc.origin` for
+#'   `interp.extrap.conc.dose()`).  Must be empty for `interpolate.conc()` and
+#'   `extrapolate.conc()`; unknown arguments signal
+#'   `pknca_error_unknown_argument`.
 #' @returns The interpolated or extrapolated concentration value as a scalar
 #'   double (or vector for `interp.extrap.conc()`).
 #'
@@ -76,7 +80,14 @@
 #' `duration.dose == 0`.  When `out.after` is `FALSE`, interpolation occurs
 #' only with data before the dose (as is the case for `route.dose ==
 #' "extravascular"`), and when `out.after` is `TRUE`, interpolation occurs
-#' from the data after dosing.
+#' from the data after dosing.  A sample measured at an IV bolus dose time that
+#' is strictly above both the previous and next cleaned samples in the same
+#' profile (or strictly above the next when there is no previous sample) is
+#' treated as drawn just after injection (`out_after = TRUE`) and counts only
+#' for the new dose, so times before that bolus extrapolate from the earlier
+#' dose's samples rather than interpolating to it; a sample at or below a higher
+#' previous sample (such as a falling metabolite or a smaller bolus after a
+#' larger earlier dose) is kept as predose.
 #'
 #' @seealso [pk.calc.clast.obs()], [pk.calc.half.life()], [pk.calc.c0()]
 #' @family Concentration interpolation and extrapolation
@@ -100,7 +111,21 @@ interp.extrap.conc <- function(conc, time, time.out,
     .Defunct(msg = "the `extrap.method` has been replaced by the `auc.type` argument for consistency with the rest of PKNCA") # nocov
   }
 
+  dots <- assert_allowed_dots(..., allowed = "conc.origin")
+  conc.origin <-
+    if ("conc.origin" %in% names(dots)) {
+      dots[["conc.origin"]]
+    } else {
+      0
+    }
+  abort_check(
+    checkmate::check_number(conc.origin, na.ok = TRUE),
+    .var.name = "conc.origin",
+    class = "pknca_error_conc_origin_invalid"
+  )
+
   # Check inputs
+  method_given <- !is.null(method)
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
   if (check) {
     assert_conc_time(conc = conc, time = time)
@@ -111,22 +136,86 @@ interp.extrap.conc <- function(conc, time, time.out,
         options = options,
         check=FALSE
       )
-  } else {
-    data <- data.frame(conc, time)
+    conc <- data$conc
+    time <- data$time
   }
   if (missing(clast)) {
     # Clast is that of the concentrations Tlast is found from, after conc.blq
     # and conc.na are applied
-    clast <- pk.calc.clast.obs(conc = data$conc, time = data$time, check = FALSE)
+    clast <- pk.calc.clast.obs(conc = conc, time = time, check = FALSE)
   }
-  interp_extrap_conc_apply(
-    data = data,
-    time.out = time.out,
-    lambda.z = lambda.z,
-    clast = clast,
-    method = method,
-    auc.type = auc.type
-  )
+  if (length(time.out) < 1) {
+    rlang::abort(
+      "time.out must be a vector with at least one element",
+      class = "pknca_error_timeout_empty"
+    )
+  }
+  if (length(conc) == 0L || all(is.na(conc))) {
+    ret <- rep(NA_real_, length(time.out))
+  } else if (all(conc %in% 0)) {
+    # tlast would be NA in this case; times at or after the first measurement
+    # are zero, and times before it take conc.origin.
+    ret <- rep(0, length(time.out))
+    mask_before <- !is.na(time.out) & time.out < min(time)
+    ret[mask_before] <- as.numeric(conc.origin)
+    if (anyNA(time.out)) {
+      rlang::warn(
+        "An interpolation/extrapolation time is NA",
+        class = "pknca_warning_timeout_na"
+      )
+      ret[is.na(time.out)] <- NA_real_
+    }
+  } else {
+    tlast <- pk.calc.tlast(conc, time, check = FALSE)
+    if (inherits(options, "pknca_options_merged")) {
+      interp_options <- options
+      if (method_given) {
+        interp_options$auc.method <- method
+      }
+      interp_method <- NULL
+    } else {
+      interp_options <- options
+      interp_method <- method
+    }
+    ret <- rep(NA_real_, length(time.out))
+    for (i in seq_len(length(time.out))) {
+      if (is.na(tlast)) {
+        # nocov start
+        rlang::abort(
+          "Please report a bug:  tlast is NA; cannot interpolate/extrapolate",
+          class = "pknca_error_internal_tlast_na"
+        )
+        # nocov end
+      } else if (is.na(time.out[i])) {
+        rlang::warn(
+          "An interpolation/extrapolation time is NA",
+          class = "pknca_warning_timeout_na"
+        )
+      } else if (time.out[i] <= tlast) {
+        ret[i] <-
+          interpolate.conc(
+            conc = conc, time = time,
+            time.out = time.out[i],
+            options = interp_options,
+            method = interp_method,
+            conc.origin = conc.origin,
+            check = FALSE
+          )
+      } else {
+        ret[i] <-
+          extrapolate.conc(
+            conc = conc, time = time,
+            time.out = time.out[i],
+            lambda.z = lambda.z,
+            clast = clast,
+            auc.type = auc.type,
+            options = interp_options,
+            check = FALSE
+          )
+      }
+    }
+  }
+  ret
 }
 
 #' @describeIn interp.extrap.conc Interpolate concentrations through Tlast (inclusive)
@@ -144,6 +233,7 @@ interpolate.conc <- function(conc, time, time.out,
   if (!missing(interp.method)) {
     .Defunct(msg = "the `interp.method` has been replaced by the `method` argument for consistency with the rest of PKNCA") # nocov
   }
+  assert_allowed_dots(...)
   # Check the inputs
   method <-
     tolower(PKNCA.choose.option(
@@ -159,80 +249,19 @@ interpolate.conc <- function(conc, time, time.out,
         options = options,
         check=FALSE
       )
-  } else {
-    data <- data.frame(conc, time)
+    conc <- data$conc
+    time <- data$time
   }
-  interpolate_conc_apply(
-    data = data,
-    time.out = time.out,
-    method = method,
-    conc.origin = conc.origin,
-    options = options
+  abort_check(
+    checkmate::check_number(conc.origin, na.ok = TRUE),
+    .var.name = "conc.origin",
+    class = "pknca_error_conc_origin_invalid"
   )
-}
-
-# Interpolate/extrapolate using already-cleaned data and a validated `method`.
-interp_extrap_conc_apply <- function(data, time.out, lambda.z = NA, clast,
-                                     method, auc.type = "AUCinf") {
-  if (length(time.out) < 1) {
-    rlang::abort(
-      "time.out must be a vector with at least one element",
-      class = "pknca_error_timeout_empty"
-    )
-  }
-  if (nrow(data) == 0 || all(is.na(data$conc))) {
-    ret <- rep(NA_real_, length(time.out))
-  } else if (all(data$conc %in% 0)) {
-    # tlast would be NA in this case, but if everything input is zero, then all
-    # interpolated and extrapolated times will be zero, too.
-    ret <- rep(0, length(time.out))
-  } else {
-    tlast <- pk.calc.tlast(data$conc, data$time, check = FALSE)
-    method_lower <- tolower(method)
-    ret <- rep(NA, length(time.out))
-    for (i in seq_len(length(time.out))) {
-      if (is.na(tlast)) {
-        rlang::abort(
-          "Please report a bug:  tlast is NA; cannot interpolate/extrapolate",
-          class = "pknca_error_internal_tlast_na"
-        ) # nocov
-      } else if (is.na(time.out[i])) {
-        rlang::warn(
-          "An interpolation/extrapolation time is NA",
-          class = "pknca_warning_timeout_na"
-        )
-      } else if (time.out[i] <= tlast) {
-        ret[i] <-
-          interpolate_conc_apply(
-            data = data,
-            time.out = time.out[i],
-            method = method_lower
-          )
-      } else {
-        ret[i] <-
-          extrapolate.conc(
-            conc = data$conc, time = data$time,
-            time.out = time.out[i],
-            lambda.z = lambda.z,
-            clast = clast,
-            auc.type = auc.type,
-            check = FALSE
-          )
-      }
-    }
-  }
-  ret
-}
-
-# Interpolate using already-cleaned data and a validated lower-case `method`.
-interpolate_conc_apply <- function(data, time.out, method, conc.origin = 0,
-                                   options = list()) {
-  checkmate::assert_number(x = conc.origin, na.ok = TRUE)
   checkmate::assert_number(x = time.out, na.ok = FALSE)
-  if (nrow(data) == 0 || all(is.na(data$conc))) {
+  if (length(conc) == 0L || all(is.na(conc))) {
     return(NA_real_)
   }
-  if (time.out > max(data$time)) {
+  if (time.out > max(time)) {
     rlang::abort(
       "`interpolate.conc()` does not extrapolate, use `interp.extrap.conc()`",
       class = "pknca_error_interpolate_beyond_maxtime"
@@ -240,10 +269,10 @@ interpolate_conc_apply <- function(data, time.out, method, conc.origin = 0,
   }
   # Verify that we are interpolating between the first concentration
   # and the last above LOQ concentration
-  tlast <- pk.calc.tlast(conc = data$conc, time = data$time, check = FALSE)
-  if (time.out < min(data$time)) {
+  tlast <- pk.calc.tlast(conc = conc, time = time, check = FALSE)
+  if (time.out < min(time)) {
     ret <- conc.origin
-  } else if (all(data$conc == 0)) {
+  } else if (all(conc == 0)) {
     ret <- 0
   } else if (time.out > tlast) {
     rlang::abort(
@@ -254,15 +283,15 @@ interpolate_conc_apply <- function(data, time.out, method, conc.origin = 0,
       ),
       class = "pknca_error_interpolate_beyond_tlast"
     )
-  } else if (time.out %in% data$time) {
+  } else if (time.out %in% time) {
     # See if there is an exact time match and return that if it
     # exists.
-    ret <- data$conc[time.out == data$time]
+    ret <- conc[time.out == time]
   } else {
     interp_methods_all <-
       choose_interval_method(
-        conc = data$conc,
-        time = data$time,
+        conc = conc,
+        time = time,
         method = method,
         # AUClast because it doesn't affect the output for interpolation
         auc.type = "AUClast",
@@ -270,12 +299,12 @@ interpolate_conc_apply <- function(data, time.out, method, conc.origin = 0,
       )
     # Find the last time before and the first time after the output
     # time, then interpolate.
-    idx_before <- rev(which(data$time <= time.out))[1]
-    idx_after <- which(time.out <= data$time)[1]
-    time_1 <- data$time[idx_before]
-    time_2 <- data$time[idx_after]
-    conc_1 <- data$conc[idx_before]
-    conc_2 <- data$conc[idx_after]
+    idx_before <- rev(which(time <= time.out))[1]
+    idx_after <- which(time.out <= time)[1]
+    time_1 <- time[idx_before]
+    time_2 <- time[idx_after]
+    conc_1 <- conc[idx_before]
+    conc_2 <- conc[idx_after]
     interp_method <- interp_methods_all[idx_before]
     ret <-
       if (interp_method == "linear") {
@@ -291,10 +320,12 @@ interpolate_conc_apply <- function(data, time.out, method, conc.origin = 0,
       } else if (interp_method == "zero") {
         0
       } else {
+        # nocov start
         rlang::abort(
           "Please report a bug: invalid interp_method",
           class = "pknca_error_internal_invalid_interp_method"
-        ) # nocov
+        )
+        # nocov end
       }
   }
   ret
@@ -314,6 +345,7 @@ extrapolate.conc <- function(conc, time, time.out,
   if (!missing(extrap.method)) {
     .Defunct(msg = "the `extrap.method` has been replaced by the `auc.type` argument for consistency with the rest of PKNCA") # nocov
   }
+  assert_allowed_dots(...)
   assert_lambdaz(lambda.z)
   if (check) {
     assert_conc_time(conc, time)
@@ -411,18 +443,20 @@ interp.extrap.conc.dose <- function(conc, time,
                                     conc.na = NULL,
                                     ...,
                                     check = TRUE) {
+  dots <- assert_allowed_dots(
+    ...,
+    allowed = c("lambda.z", "clast", "method", "auc.type", "conc.origin")
+  )
+  if ("conc.origin" %in% names(dots)) {
+    abort_check(
+      checkmate::check_number(dots[["conc.origin"]], na.ok = TRUE),
+      .var.name = "conc.origin",
+      class = "pknca_error_conc_origin_invalid"
+    )
+  }
   # Check inputs
   if (check) {
     assert_conc_time(conc = conc, time = time)
-    data_conc <-
-      clean.conc.blq(
-        conc = conc, time = time,
-        conc.blq = conc.blq, conc.na = conc.na,
-        options = options,
-        check=FALSE
-      )
-  } else {
-    data_conc <- data.frame(conc, time)
   }
   # Check other inputs
   if (!is.character(route.dose)) {
@@ -449,6 +483,32 @@ interp.extrap.conc.dose <- function(conc, time,
       class = "pknca_error_duration_dose_length"
     )
   }
+  pb_times <- attr(options, "pknca_post_bolus_times", exact = TRUE)
+  data_conc <-
+    if (check) {
+      clean_conc_blq_by_profile(
+        conc = conc,
+        time = time,
+        time.dose = time.dose,
+        route = route.dose,
+        duration.dose = duration.dose,
+        conc.blq = conc.blq,
+        conc.na = conc.na,
+        options = options,
+        post_bolus_times = pb_times
+      )
+    } else {
+      data.frame(conc, time)
+    }
+  post_bolus <-
+    post_bolus_sample_mask(
+      conc = data_conc$conc,
+      time = data_conc$time,
+      time.dose = time.dose,
+      route = route.dose,
+      duration.dose = duration.dose,
+      post_bolus_times = pb_times
+    )
 
   if (nrow(data_conc) == 0 || all(is.na(data_conc$conc))) {
     # Nothing to interpolate from, as in interp.extrap.conc()
@@ -459,103 +519,152 @@ interp.extrap.conc.dose <- function(conc, time,
 
   # Generate a single timeline
 
-  # Concentrations are assumed to occur before dosing
-  data_conc$out_after <- FALSE
-  data_dose <-
-    merge(
-      data.frame(dose=TRUE,
-                 time=time.dose,
-                 route=route.dose,
-                 duration=duration.dose,
-                 iv_bolus=route.dose %in% "intravascular" & duration.dose %in% 0),
-      # Expand IV bolus dosing to have a before and after concentration
-      data.frame(iv_bolus=c(FALSE, TRUE, TRUE),
-                 out_after=c(FALSE, FALSE, TRUE)),
-      all.x=TRUE)
-  data_out <-
-    data.frame(out=TRUE,
-               out_after=out.after,
-               out_order=seq_along(time.out),
-               time=time.out)
-  data_all <-
-    merge(merge(data_conc,
-                data_dose,
-                all=TRUE),
-          data_out,
-          all=TRUE)
-  data_all$dose_event <- data_all$dose %in% TRUE
-  data_all$conc_event <- !is.na(data_all$conc)
-  data_all$iv_bolus <- data_all$iv_bolus %in% TRUE
-  data_all$out <- data_all$out %in% TRUE
+  # Concentrations at a dose time are predose unless they are post-bolus
+  # (strictly above both the previous and next samples at an IV bolus, or above
+  # the next when there is no previous sample), in which case they belong only
+  # to the new dose.
+  data_conc$out_after <- post_bolus
+  bolus_times <- blq_iv_bolus_times(time.dose, route.dose, duration.dose)
+  unique_dose_time <- sort(unique(time.dose), na.last = TRUE)
+  tl <- iecd_build_timeline(
+    data_conc = data_conc, unique_dose_time = unique_dose_time,
+    bolus_times = bolus_times, time.out = time.out, out.after = out.after
+  )
+  data_all <- tl$data_all
+  out_row <- tl$out_row
   data_all$dose_count <- cumsum(data_all$dose_event)
-  mask_include_before <- data_all$dose_event & data_all$conc_event & !data_all$out_after
+  mask_include_before <-
+    data_all$dose_event & data_all$conc_event & !data_all$out_after
   data_all$dose_count_prev <- data_all$dose_count - mask_include_before
-  data_all$event <- dplyr::case_when(
-    data_all$dose_event & data_all$conc_event~event_choices_interp.extrap.conc.dose$conc_dose,
-    data_all$dose_event & data_all$iv_bolus & data_all$out_after~event_choices_interp.extrap.conc.dose$dose_iv_bolus_after,
-    data_all$dose_event~event_choices_interp.extrap.conc.dose$dose,
-    data_all$conc_event~event_choices_interp.extrap.conc.dose$conc,
-    data_all$out~event_choices_interp.extrap.conc.dose$output_only, # interpolation/extrapolation-only row
-    TRUE~"unknown") # should never happen
+  ch <- event_choices_interp.extrap.conc.dose
+  ev <- rep("unknown", nrow(data_all))
+  ev[data_all$out] <- ch$output_only
+  ev[data_all$conc_event] <- ch$conc
+  ev[data_all$dose_event] <- ch$dose
+  ev[data_all$dose_event & data_all$iv_bolus & data_all$out_after] <-
+    ch$dose_iv_bolus_after
+  ev[data_all$dose_event & data_all$conc_event] <- ch$conc_dose
+  data_all$event <- ev
   if (any(mask_unknown <- data_all$event %in% "unknown")) {
     # All events should be accounted for already
-    rlang::abort(sprintf("Unknown event in interp.extrap.conc.dose at time(s): %s (Please report this as a bug)", paste(unique(data_all$time[mask_unknown]), collapse = ", ")), class = "pknca_error_internal_unknown_event")  # nocov
+    msg <- paste(unique(data_all$time[mask_unknown]), collapse = ", ")
+    rlang::abort(
+      sprintf("Unknown event in interp.extrap.conc.dose at time(s): %s", msg),
+      class = "pknca_error_internal_unknown_event"
+    ) # nocov
   }
   # Remove "output_only" from event_before and event_after
-  simple_locf <- function(x, missing_val) {
-    mask_found <- !(x %in% missing_val)
-    ret <- x[mask_found]
-    ret[cumsum(mask_found)]
-  }
-  data_all$event_before <- simple_locf(c(event_choices_interp.extrap.conc.dose$none, data_all$event[-nrow(data_all)]),
-                                       "output_only")
-  data_all$event_after <- rev(simple_locf(rev(c(data_all$event[-1], event_choices_interp.extrap.conc.dose$none)),
-                                          "output_only"))
+  data_all$event_before <- iecd_locf(
+    c(ch$none, data_all$event[-nrow(data_all)]), "output_only"
+  )
+  data_all$event_after <- rev(iecd_locf(
+    rev(c(data_all$event[-1], ch$none)), "output_only"
+  ))
 
-  # Loop through the methods until all have been tested or no missing
-  # values remain.
+  # Loop through the methods until all have been tested or no missing values
+  # remain.  Only iecd_dose_conc_value reads non-output dose concentrations.
+  has_dose_conc <- any(iecd_dose_conc_select(data_all) & data_all$out)
   data_all$method <- NA_character_
   for (nm in names(interp.extrap.conc.dose.select)) {
-    mask <- is.na(data_all$method) &
-      do.call(interp.extrap.conc.dose.select[[nm]]$select, list(x=data_all))
-    if (any(mask)) {
-      if ("warning" %in% names(interp.extrap.conc.dose.select[[nm]])) {
-        # The timeline also has rows for the measurements and doses, and only
-        # the requested times are reported
-        if (any(mask & data_all$out)) {
-          rlang::warn(
-            sprintf(
-              "%s: %d data points",
-              interp.extrap.conc.dose.select[[nm]]$warning,
-              sum(mask & data_all$out)
-            ),
-            class = "pknca_warning_interp_extrap_conc_dose"
-          )
-        }
-        data_all$method[mask] <- nm
-      } else {
-        for (current_idx in which(mask)) {
-          data_all$conc[current_idx] <-
-            do.call(interp.extrap.conc.dose.select[[nm]]$value,
-                    list(data_all=data_all,
-                         current_idx=current_idx,
-                         options=options,
-                         ...))
-          data_all$method[current_idx] <- nm
-        }
+    sel <- interp.extrap.conc.dose.select[[nm]]
+    mask <- is.na(data_all$method) & do.call(sel$select, list(x = data_all))
+    if (!any(mask)) next
+    if ("warning" %in% names(sel)) {
+      n_warn <- sum(out_row %in% which(mask))
+      if (n_warn > 0L) {
+        rlang::warn(
+          sprintf("%s: %d data points", sel$warning, n_warn),
+          class = "pknca_warning_interp_extrap_conc_dose"
+        )
+      }
+    } else if (!identical(sel$value, "iecd_observed_value")) {
+      eval_all <- has_dose_conc || identical(sel$value, "iecd_impossible_value")
+      for (idx in which(if (eval_all) mask else mask & data_all$out)) {
+        data_all$conc[idx] <- do.call(
+          sel$value,
+          list(data_all = data_all, current_idx = idx, options = options, ...)
+        )
       }
     }
+    data_all$method[mask] <- nm
   }
   if (any(mask_no_method <- is.na(data_all$method))) {
     # This should never happen, all eventualities should be covered
     rlang::abort(sprintf("No method for imputing concentration at time(s): %s", paste(unique(data_all$time[mask_no_method]), collapse = ", ")), class = "pknca_error_internal_no_interp_method")  # nocov
   }
-  # Filter to the requested time points and output
-  data_out <- data_all[data_all$out,,drop=FALSE]
-  data_out <- data_out[order(data_out$out_order),,drop=FALSE]
-  ret <- data_out$conc
-  attr(ret, "Method") <- data_out$method
+  # Map the requested output times back to input order (including duplicates)
+  ret <- data_all$conc[out_row]
+  attr(ret, "Method") <- data_all$method[out_row]
   ret
+}
+
+# Carry the last observation forward, skipping `missing_val`.
+iecd_locf <- function(x, missing_val) {
+  keep <- !(x %in% missing_val)
+  x[keep][cumsum(keep)]
+}
+
+# Build the numerically sorted (time, out_after) timeline of concentrations,
+# doses, and requested output times, plus `out_row` mapping each `time.out`
+# entry to its row in `data_all`.
+iecd_build_timeline <- function(
+  data_conc, unique_dose_time, bolus_times, time.out, out.after
+) {
+  dose_time <- c(unique_dose_time, bolus_times)
+  dose_oa <- c(
+    rep(FALSE, length(unique_dose_time)), rep(TRUE, length(bolus_times))
+  )
+  dose_iv <- dose_time %in% bolus_times
+  n1 <- nrow(data_conc)
+  n2 <- length(dose_time)
+  n3 <- length(time.out)
+  t_all <- c(data_conc$time, dose_time, time.out)
+  if (length(out.after) %in% c(1L, n3) && !anyNA(t_all) && !anyNA(out.after)) {
+    oa_all <- c(data_conc$out_after, dose_oa, rep_len(out.after, n3))
+    ord <- order(t_all, oa_all)
+    t_s <- t_all[ord]
+    oa_s <- oa_all[ord]
+    n_all <- length(t_s)
+    is_new <- c(TRUE, t_s[-1L] != t_s[-n_all] | oa_s[-1L] != oa_s[-n_all])
+    pos <- replace(integer(n_all), ord, cumsum(is_new))
+    p1 <- pos[seq_len(n1)]
+    p2 <- pos[n1 + seq_len(n2)]
+    p3 <- pos[n1 + n2 + seq_len(n3)]
+    if (!anyDuplicated(p1)) {
+      n_u <- sum(is_new)
+      conc_col <- replace(rep(NA_real_, n_u), p1, data_conc$conc)
+      return(list(
+        data_all = structure(
+          list(
+            time = t_s[is_new], out_after = oa_s[is_new], conc = conc_col,
+            dose_event = replace(logical(n_u), p2, TRUE),
+            conc_event = !is.na(conc_col),
+            iv_bolus = replace(logical(n_u), p2, dose_iv),
+            out = replace(logical(n_u), p3, TRUE)
+          ),
+          class = "data.frame", row.names = .set_row_names(n_u)
+        ),
+        out_row = p3
+      ))
+    }
+  }
+  d_dose <- data.frame(
+    dose = rep(TRUE, n2), time = dose_time,
+    iv_bolus = dose_iv, out_after = dose_oa
+  )
+  d_out <- data.frame(
+    out = TRUE, out_after = out.after, out_order = seq_len(n3), time = time.out
+  )
+  d <- merge(merge(data_conc, d_dose, all = TRUE), d_out, all = TRUE)
+  # merge() sorts multi-column keys as character; restore numeric time order.
+  d <- d[order(d$time, d$out_after), , drop = FALSE]
+  rownames(d) <- NULL
+  d$dose_event <- d$dose %in% TRUE
+  d$conc_event <- !is.na(d$conc)
+  d$iv_bolus <- d$iv_bolus %in% TRUE
+  d$out <- d$out %in% TRUE
+  out_idx <- which(d$out)
+  list(data_all = d, out_row = out_idx[order(d$out_order[out_idx])])
 }
 
 # Dose-aware interpolation/extrapolation functions ####
@@ -641,7 +750,8 @@ iecd_extrap_select <- function(x) {
     !(x$event_after %in% "output_only")
   extrap_output_only | extrap_dose
 }
-iecd_extrap_value <- function(data_all, current_idx, lambda.z, ...) {
+iecd_extrap_value <- function(data_all, current_idx, lambda.z = NA, clast,
+                              auc.type = "AUCinf", options = list(), ...) {
   # Extrapolate from the run of measurements immediately before the output
   # time, back to the dose that started them.  Only the last of them matters for
   # AUClast and AUCinf, but AUCall draws a line from it to the first measurement
@@ -651,28 +761,32 @@ iecd_extrap_value <- function(data_all, current_idx, lambda.z, ...) {
   idx_dose <- idx_before[data_all$dose_event[idx_before]]
   idx_conc <- max(c(1L, idx_dose)):(current_idx - 1)
   tmp_conc <- data_all[idx_conc[data_all$conc_event[idx_conc]], ]
-  last_conc <- tmp_conc[nrow(tmp_conc),]
+  last_conc <- tmp_conc[nrow(tmp_conc), ]
   if (last_conc$conc %in% 0) {
     # BLQ continues to be BLQ
     0
   } else {
-    if (missing(lambda.z)) {
-      lambda.z <- NA_real_
-    }
-    args <- list(conc=tmp_conc$conc,
-                 time=tmp_conc$time,
-                 time.out=data_all$time[current_idx], lambda.z=lambda.z,
-                 ...)
     # A `clast` given by the caller (clast.pred, for AUCinf,pred) describes the
     # end of the whole profile, so it only applies when this run of measurements
     # ends there.  Extrapolating to a dose partway through the data -- the
     # trough before a later dose -- uses the last measurement of the run.
     all_conc <- data_all[data_all$conc_event, ]
-    tlast_all <- pk.calc.tlast(conc=all_conc$conc, time=all_conc$time, check=FALSE)
-    if (!("clast" %in% names(args)) || !isTRUE(last_conc$time == tlast_all)) {
-      args$clast <- last_conc$conc
+    tlast_all <- pk.calc.tlast(
+      conc = all_conc$conc, time = all_conc$time, check = FALSE
+    )
+    if (missing(clast) || !isTRUE(last_conc$time == tlast_all)) {
+      clast <- last_conc$conc
     }
-    do.call(extrapolate.conc, args)
+    extrapolate.conc(
+      conc = tmp_conc$conc,
+      time = tmp_conc$time,
+      time.out = data_all$time[current_idx],
+      lambda.z = lambda.z,
+      clast = clast,
+      auc.type = auc.type,
+      options = options,
+      check = FALSE
+    )
   }
 }
 
@@ -712,7 +826,8 @@ iecd_afteriv_conc_select <- function(x) {
     x$event %in% "output_only" &
     x$event_after %in% c("conc_dose", "conc")
 }
-iecd_afteriv_conc_value <- function(data_all, current_idx, ...) {
+iecd_afteriv_conc_value <- function(data_all, current_idx, options = list(),
+                                    method = NULL, conc.origin = 0, ...) {
   tmp_conc <- iecd_dose_interval_conc(data_all, current_idx)
   tmp_dose <- data_all[data_all$dose_event &
                          data_all$dose_count %in% data_all$dose_count[current_idx],]
@@ -724,10 +839,15 @@ iecd_afteriv_conc_value <- function(data_all, current_idx, ...) {
                         time.dose=tmp_dose$time,
                         method=c("logslope", "c1"))),
     tmp_conc)
-  interpolate.conc(conc=tmp_conc$conc,
-                   time=tmp_conc$time,
-                   time.out=data_all$time[current_idx],
-                   check=FALSE, ...)
+  interpolate.conc(
+    conc = tmp_conc$conc,
+    time = tmp_conc$time,
+    time.out = data_all$time[current_idx],
+    options = options,
+    method = method,
+    conc.origin = conc.origin,
+    check = FALSE
+  )
 }
 
 # After an IV bolus without a concentration next ####
@@ -766,7 +886,8 @@ iecd_dose_conc_select <- function(x) {
     x$event %in% "output_only" &
     x$event_after %in% "conc"
 }
-iecd_dose_conc_value <- function(data_all, current_idx, ...) {
+iecd_dose_conc_value <- function(data_all, current_idx, options = list(),
+                                 method = NULL, conc.origin = 0, ...) {
   data_tmp <- data_all[data_all$dose_event | data_all$conc_event, ]
   # The dose before the output time; with several doses at that time, any of
   # them may have the concentration
@@ -778,9 +899,15 @@ iecd_dose_conc_value <- function(data_all, current_idx, ...) {
   # A dose with no concentration (such as one of two doses with none between
   # them) is not a point to interpolate from
   data_tmp <- data_tmp[!is.na(data_tmp$conc), ]
-  interpolate.conc(conc=data_tmp$conc, time=data_tmp$time,
-                   time.out=data_all$time[current_idx], ...,
-                   check=FALSE)
+  interpolate.conc(
+    conc = data_tmp$conc,
+    time = data_tmp$time,
+    time.out = data_all$time[current_idx],
+    options = options,
+    method = method,
+    conc.origin = conc.origin,
+    check = FALSE
+  )
 }
 
 interp.extrap.conc.dose.select <-

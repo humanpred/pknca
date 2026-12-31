@@ -253,12 +253,24 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       class = "pknca_error_max_hl_points_not_above_min"
     )
   }
+  has_explicit_clean <-
+    !is.null(conc.blq) || !is.null(conc.na) || !is.null(first.tmax)
   conc.blq <-
     PKNCA.choose.option(name="conc.blq", value=conc.blq, options=options)
   conc.na <-
     PKNCA.choose.option(name="conc.na", value=conc.na, options=options)
   first.tmax <-
     PKNCA.choose.option(name="first.tmax", value=first.tmax, options=options)
+  clean_options <-
+    if (inherits(options, "pknca_options_merged") && !has_explicit_clean) {
+      options
+    } else {
+      mark_pknca_options_merged(list(
+        conc.blq = conc.blq,
+        conc.na = conc.na,
+        first.tmax = first.tmax
+      ))
+    }
   allow.tmax.in.half.life <-
     PKNCA.choose.option(name="allow.tmax.in.half.life", value=allow.tmax.in.half.life, options=options)
   if (!is_tobit) {
@@ -271,16 +283,20 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     # Points are selected on one r-squared or the other; the NA factor is the
     # one that is not in use.
     if (is.na(factors$adj.r.squared.factor)) {
-      r_squared_name <- "r.squared"
-      r_squared_label <- "r-squared"
-      r_squared_factor <- factors$r.squared.factor
+      criterion_col <- "r.squared"
+      criterion_label <- "r-squared"
+      selection_tolerance <- factors$r.squared.factor
     } else {
-      r_squared_name <- "adj.r.squared"
-      r_squared_label <- "adjusted r-squared"
-      r_squared_factor <- factors$adj.r.squared.factor
+      criterion_col <- "adj.r.squared"
+      criterion_label <- "adjusted r-squared"
+      selection_tolerance <- factors$adj.r.squared.factor
     }
+    tobit_n_points_penalty <- 0
+    tobit_optim_control <- list()
   } else {
-    adj.tobit.residual.factor <-
+    criterion_col <- "adj.tobit.residual"
+    criterion_label <- "adjusted Tobit residual"
+    selection_tolerance <-
       PKNCA.choose.option(
         name = "adj.tobit.residual.factor",
         value = adj.tobit.residual.factor,
@@ -337,7 +353,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       conc = conc, time = time, lloq = lloq, is_tobit = is_tobit,
       time.dose = time.dose, duration.dose = duration.dose,
       manual_selection = manual_selection,
-      check = check, conc.blq = conc.blq, conc.na = conc.na,
+      check = check, options = clean_options,
       call = rlang::current_env()
     )
   data <- points$data_measured
@@ -371,16 +387,16 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       adj.tobit.residual    = NA_real_
     )
   }
-  # The result when no fit is reported
-  ret_template <- ret
+  fit_cols <- names(ret)
 
   # tmax and tlast are derived from the standard (above-LOQ) data before the
   # end-of-dose filter so that a direct call agrees with pk.nca().
   if (missing(tmax)) {
-    ret$tmax <- pk_calc_tmax_apply(
+    ret$tmax <- pk.calc.tmax(
       conc = data$conc,
       time = data$time,
-      first.tmax = first.tmax
+      options = clean_options,
+      check = FALSE
     )
   } else {
     ret$tmax <- tmax
@@ -391,7 +407,6 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     ret$tlast <- tlast
   }
 
-  data_tobit <- points$data_tobit
   data <- points$data
 
   # When all concentrations are the same (non-zero) value cannot compute half-life (#503)
@@ -411,209 +426,26 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     class = "pknca_error_manually_selected_points_invalid"
   )
 
-  # ---- Log-linear method ----
-  if (!is_tobit) {
+  fit_data <- if (is_tobit) points$data_tobit else points$data
+  ret <-
     if (manually.selected.points) {
-      attr(ret, "method") <- "Lambda z: Manual selection"
-      if (nrow(data) == 0) {
-        rlang::warn(
-          "No data to manually fit for half-life (all concentrations may be 0 or excluded)",
-          class = "pknca_warning_no_halflife_data"
-        )
-        ret <- structure(
-          ret,
-          exclude = "No data to manually fit for half-life (all concentrations may be 0 or excluded)"
-        )
-      } else {
-        n_distinct_times <- length(unique(as.numeric(data$time)))
-        if (n_distinct_times < 2) {
-          attr(ret, "exclude") <-
-            hl_too_few_points_exclusion(
-              n = n_distinct_times,
-              is_tobit = FALSE,
-              manual = TRUE
-            )
-        } else {
-          fit <- fit_half_life(data=data, tlast=ret$tlast)
-          ret[, names(ret_template)] <- fit[names(ret_template)]
-          if (ret$half.life <= 0) {
-            ret[, names(ret_template)] <- ret_template
-            attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
-          }
-        }
-      }
+      hl_select_manual(
+        ret = ret, fit_cols = fit_cols, data = fit_data, is_tobit = is_tobit,
+        tobit_dropped = points$tobit_dropped,
+        optim_control = tobit_optim_control
+      )
     } else {
-      dfK <-
-        filter_hl_candidates(
-          data = data,
-          tmax = ret$tmax,
-          allow.tmax.in.half.life = allow.tmax.in.half.life,
-          min.hl.start.time = min.hl.start.time
-        )
-      start_rows <-
-        hl_candidate_start_rows(
-          counted = rep(TRUE, nrow(dfK)),
-          min.hl.points = min.hl.points,
-          max.hl.points = max.hl.points
-        )
-      if (length(start_rows) > 0L) {
-        ll_fits <- vector("list", length(start_rows))
-        for (k in seq_along(start_rows)) {
-          # The points go to the fit latest first; the regression's last digits
-          # depend on that order.
-          ll_fits[[k]] <-
-            fit_half_life(
-              data = dfK[nrow(dfK):start_rows[[k]], , drop = FALSE],
-              tlast = ret$tlast
-            )
-        }
-        # Binding the fits' lists at once is much faster than making each a
-        # data.frame first
-        all_ll <- as.data.frame(dplyr::bind_rows(ll_fits))
-        # When min.hl.points == 2 and only 2 points are available, the sole span
-        # has no adjusted r-squared (and no r-squared when the 2 concentrations
-        # are equal), so it is judged on lambda.z > 0 alone:  every candidate
-        # gets the same criterion value.
-        ll_criterion <- r_squared_name
-        if (min.hl.points == 2 && nrow(dfK) == 2) {
-          ll_criterion <- "sole_span"
-          all_ll$sole_span <- 1
-        }
-        chosen <-
-          select_half_life_fit(
-            candidates = all_ll,
-            criterion = ll_criterion,
-            direction = "maximize",
-            tolerance = r_squared_factor
-          )
-        if (nrow(chosen) == 1L) {
-          ret[, names(ret_template)] <- chosen[, names(ret_template)]
-          if (isTRUE(ret$lambda.z.n.points == 2)) {
-            rlang::warn("2 points used for half-life calculation", class = "pknca_warning_halflife_2points")
-          }
-        } else {
-          # A well-fitting span with lambda.z <= 0 can anchor the r-squared
-          # tolerance so that no span with lambda.z > 0 is within it.
-          attr(ret, "exclude") <-
-            sprintf(
-              "No valid terminal phase: no span with lambda.z > 0 within the %s tolerance of the best fit",
-              r_squared_label
-            )
-        }
-      } else {
-        attr(ret, "exclude") <-
-          hl_too_few_points_exclusion(
-            n = nrow(dfK),
-            is_tobit = FALSE,
-            manual = FALSE,
-            min.hl.points = min.hl.points,
-            min.hl.start.time = min.hl.start.time
-          )
-      }
+      hl_select_auto(
+        ret = ret, fit_cols = fit_cols, data = fit_data, is_tobit = is_tobit,
+        allow.tmax.in.half.life = allow.tmax.in.half.life,
+        min.hl.start.time = min.hl.start.time,
+        min.hl.points = min.hl.points, max.hl.points = max.hl.points,
+        criterion_col = criterion_col, criterion_label = criterion_label,
+        tolerance = selection_tolerance, tobit_dropped = points$tobit_dropped,
+        tobit_n_points_penalty = tobit_n_points_penalty,
+        optim_control = tobit_optim_control
+      )
     }
-
-  # ---- Tobit method ----
-  } else {
-    if (manually.selected.points) {
-      attr(ret, "method") <- "Lambda z: Manual selection"
-      data_tobit <- drop_tobit_blq_na_lloq(data_tobit)
-      # Use data_tobit as-is (all non-NA points, no tmax filter applied again)
-      if (nrow(data_tobit) == 0) {
-        rlang::warn(
-          "No data to manually fit for half-life (all concentrations may be 0 or excluded)",
-          class = "pknca_warning_no_halflife_data_tobit"
-        )
-        ret <- structure(
-          ret,
-          exclude = "No data to manually fit for half-life (all concentrations may be 0 or excluded)"
-        )
-      } else {
-        n_distinct_times <-
-          length(unique(as.numeric(data_tobit$time[!data_tobit$mask_blq])))
-        if (n_distinct_times < 2) {
-          attr(ret, "exclude") <-
-            hl_too_few_points_exclusion(
-              n = n_distinct_times,
-              is_tobit = TRUE,
-              manual = TRUE
-            )
-        } else {
-          fit <- fit_half_life_tobit(
-            data = data_tobit,
-            tlast = ret$tlast,
-            optim_control = tobit_optim_control
-          )
-          # Only update if all fit columns are present
-          common_cols <- intersect(names(ret_template), names(fit))
-          ret[, common_cols] <- fit[, common_cols]
-          if (!is.na(ret$half.life) && ret$half.life <= 0) {
-            ret[, names(ret_template)] <- ret_template
-            attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
-          }
-        }
-      }
-    } else {
-      dfK_all <-
-        filter_hl_candidates(
-          data = data_tobit,
-          tmax = ret$tmax,
-          allow.tmax.in.half.life = allow.tmax.in.half.life,
-          min.hl.start.time = min.hl.start.time
-        )
-      dfK_all <- drop_tobit_blq_na_lloq(dfK_all)
-
-      start_rows <-
-        hl_candidate_start_rows(
-          counted = !dfK_all$mask_blq,
-          min.hl.points = min.hl.points,
-          max.hl.points = max.hl.points
-        )
-      if (length(start_rows) > 0L) {
-        tobit_fits <- vector("list", length(start_rows))
-        for (k in seq_along(start_rows)) {
-          tobit_fits[[k]] <- fit_half_life_tobit(
-            data = dfK_all[start_rows[[k]]:nrow(dfK_all), , drop = FALSE],
-            tlast = ret$tlast,
-            optim_control = tobit_optim_control
-          )
-        }
-        all_tobit <- do.call(rbind, tobit_fits)
-
-        # Selection criterion: adj.tobit.residual * n_points ^ (-penalty)
-        all_tobit$selection_criterion <-
-          all_tobit$adj.tobit.residual *
-          (all_tobit$lambda.z.n.points ^ (-tobit_n_points_penalty))
-        chosen <-
-          select_half_life_fit(
-            candidates = all_tobit,
-            criterion = "selection_criterion",
-            direction = "minimize",
-            tolerance = adj.tobit.residual.factor
-          )
-        if (nrow(chosen) == 1L) {
-          common_cols <- intersect(names(ret_template), names(chosen))
-          ret[, common_cols] <- chosen[, common_cols]
-        } else if (all(is.na(all_tobit$selection_criterion)) &&
-                   any(!is.na(all_tobit$lambda.z) & all_tobit$lambda.z > 0)) {
-          # Positive lambda.z spans exist, but every candidate has NA adj.tobit.residual
-          attr(ret, "exclude") <-
-            "No valid terminal phase: no Tobit span with a defined adj.tobit.residual"
-        } else {
-          attr(ret, "exclude") <-
-            "No valid terminal phase: no span with lambda.z > 0 within the adjusted Tobit residual tolerance of the best fit"
-        }
-      } else {
-        attr(ret, "exclude") <-
-          hl_too_few_points_exclusion(
-            n = sum(!dfK_all$mask_blq),
-            is_tobit = TRUE,
-            manual = FALSE,
-            min.hl.points = min.hl.points,
-            min.hl.start.time = min.hl.start.time
-          )
-      }
-    }
-  }
 
   # Drop the inputs of tmax and tlast, if given.
   if (!missing(tmax)) ret$tmax <- NULL
@@ -623,25 +455,205 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
 
 pknca_concept(pk.calc.half.life) <- "half_life"
 
+# Qualifying rows for half-life point counts: all rows for log-linear, and
+# above-LLOQ rows for Tobit.
+hl_counted_rows <- function(data, is_tobit) {
+  if (is_tobit) !data$mask_blq else rep(TRUE, nrow(data))
+}
+
+# Fit one candidate or manual half-life window with the active method.
+hl_fit_window <- function(data, tlast, is_tobit,
+                          optim_control = list(), warn = TRUE) {
+  if (is_tobit) {
+    fit_half_life_tobit(
+      data = data, tlast = tlast, optim_control = optim_control,
+      warn_degenerate = warn, warn_convergence = warn
+    )
+  } else {
+    fit_half_life(data = data, tlast = tlast)
+  }
+}
+
+# Fit manually selected points for either log-linear or Tobit regression and
+# populate `ret`.
+hl_select_manual <- function(ret, fit_cols, data, is_tobit,
+                             tobit_dropped = NULL, optim_control = list(),
+                             call = rlang::caller_env()) {
+  attr(ret, "method") <- "Lambda z: Manual selection"
+  if (is_tobit) {
+    warn_tobit_blq_na_lloq(nrow(tobit_dropped), call = call)
+  }
+  if (nrow(data) == 0L) {
+    msg <- paste0(
+      "No data to manually fit for half-life ",
+      "(all concentrations may be 0 or excluded)"
+    )
+    warn_class <- if (is_tobit) {
+      "pknca_warning_no_halflife_data_tobit"
+    } else {
+      "pknca_warning_no_halflife_data"
+    }
+    rlang::warn(msg, class = warn_class)
+    attr(ret, "exclude") <- msg
+    return(ret)
+  }
+  counted <- hl_counted_rows(data, is_tobit)
+  n_distinct_times <- length(unique(as.numeric(data$time[counted])))
+  if (n_distinct_times < 2L) {
+    attr(ret, "exclude") <- hl_too_few_points_exclusion(
+      n = n_distinct_times, is_tobit = is_tobit, manual = TRUE
+    )
+    return(ret)
+  }
+  fit <- hl_fit_window(
+    data = data, tlast = ret$tlast, is_tobit = is_tobit,
+    optim_control = optim_control, warn = TRUE
+  )
+  if (!is.na(fit$half.life) && fit$half.life <= 0) {
+    attr(ret, "exclude") <-
+      "Negative half-life estimated with manually-selected points"
+  } else {
+    ret[, fit_cols] <- fit[fit_cols]
+    if (!is_tobit && isTRUE(ret$lambda.z.n.points == 2)) {
+      # Two points leave adj.r.squared undefined; signal its standard warning
+      # once for the reported manual fit.
+      adj.r.squared(ret$r.squared, ret$lambda.z.n.points)
+    }
+  }
+  ret
+}
+
+# Fit all trailing candidate windows for either log-linear or Tobit regression,
+# select the best fit, and populate `ret`.
+hl_select_auto <- function(ret, fit_cols, data, is_tobit,
+                           allow.tmax.in.half.life, min.hl.start.time,
+                           min.hl.points, max.hl.points,
+                           criterion_col, criterion_label, tolerance,
+                           tobit_dropped = NULL, tobit_n_points_penalty = 0,
+                           optim_control = list(),
+                           call = rlang::caller_env()) {
+  dfK <- filter_hl_candidates(
+    data = data, tmax = ret$tmax,
+    allow.tmax.in.half.life = allow.tmax.in.half.life,
+    min.hl.start.time = min.hl.start.time
+  )
+  if (is_tobit) {
+    dropped_candidates <- filter_hl_candidates(
+      data = tobit_dropped, tmax = ret$tmax,
+      allow.tmax.in.half.life = allow.tmax.in.half.life,
+      min.hl.start.time = min.hl.start.time
+    )
+    warn_tobit_blq_na_lloq(nrow(dropped_candidates), call = call)
+  }
+  counted <- hl_counted_rows(dfK, is_tobit)
+  start_rows <- hl_candidate_start_rows(
+    counted = counted,
+    min.hl.points = min.hl.points,
+    max.hl.points = max.hl.points
+  )
+  if (length(start_rows) == 0L) {
+    attr(ret, "exclude") <- hl_too_few_points_exclusion(
+      n = sum(counted), is_tobit = is_tobit, manual = FALSE,
+      min.hl.points = min.hl.points, min.hl.start.time = min.hl.start.time
+    )
+    return(ret)
+  }
+
+  n_rows <- nrow(dfK)
+  fits <- vector("list", length(start_rows))
+  noconv_codes <- integer(0)
+  for (k in seq_along(start_rows)) {
+    # Log-linear passes points latest first because the regression's last
+    # digits depend on that order; Tobit passes them earliest first.
+    row_idx <-
+      if (is_tobit) start_rows[[k]]:n_rows else n_rows:start_rows[[k]]
+    fit_k <- hl_fit_window(
+      data = dfK[row_idx, , drop = FALSE], tlast = ret$tlast,
+      is_tobit = is_tobit, optim_control = optim_control, warn = FALSE
+    )
+    noconv_code <- attr(fit_k, "tobit_no_convergence", exact = TRUE)
+    if (!is.null(noconv_code)) {
+      noconv_codes <- c(noconv_codes, as.integer(noconv_code))
+    }
+    fits[[k]] <- fit_k
+  }
+  all_fits <- as.data.frame(dplyr::bind_rows(fits))
+  all_fits$selection_criterion <-
+    if (is_tobit) {
+      all_fits$adj.tobit.residual *
+        (all_fits$lambda.z.n.points ^ (-tobit_n_points_penalty))
+    } else if (min.hl.points == 2 && n_rows == 2L) {
+      # When min.hl.points == 2 and only 2 points are available, the sole span
+      # has no adjusted r-squared (and no r-squared when concentrations match),
+      # so judge it on lambda.z > 0 alone.
+      rep(1, nrow(all_fits))
+    } else {
+      all_fits[[criterion_col]]
+    }
+
+  chosen <- select_half_life_fit(
+    candidates = all_fits,
+    criterion = "selection_criterion",
+    direction = if (is_tobit) "minimize" else "maximize",
+    tolerance = tolerance
+  )
+  if (nrow(chosen) == 1L) {
+    ret[, fit_cols] <- chosen[, fit_cols]
+    if (!is_tobit && isTRUE(ret$lambda.z.n.points == 2)) {
+      rlang::warn(
+        "2 points used for half-life calculation",
+        class = "pknca_warning_halflife_2points"
+      )
+    }
+    return(ret)
+  }
+
+  if (length(noconv_codes) > 0L) {
+    warn_tobit_no_convergence(noconv_codes, call = call)
+  }
+  attr(ret, "exclude") <-
+    if (is_tobit &&
+        all(is.na(all_fits$selection_criterion)) &&
+        any(!is.na(all_fits$lambda.z) & all_fits$lambda.z > 0)) {
+      paste0(
+        "No valid terminal phase: ",
+        "no Tobit span with a defined adj.tobit.residual"
+      )
+    } else {
+      sprintf(
+        paste0(
+          "No valid terminal phase: no span with lambda.z > 0 ",
+          "within the %s tolerance of the best fit"
+        ),
+        criterion_label
+      )
+    }
+  ret
+}
+
 # Filter candidate half-life observations to those at/after tmax and
 # min.hl.start.time, sorted ascending by time.  Shared between log-linear and
-# Tobit automatic selection; Tobit subsequently drops BLQ rows without an LLOQ
-# via drop_tobit_blq_na_lloq().
+# Tobit automatic selection.
 filter_hl_candidates <- function(data, tmax, allow.tmax.in.half.life, min.hl.start.time) {
   time_num <- as.numeric(data$time)
   tmax_num <- as.numeric(tmax)
-  # A missing Tmax leaves no point after it (`%in% TRUE`), so too few points
+  min_start <- as.numeric(min.hl.start.time)
+  # Snap separately against tmax and min.hl.start.time so an exact match on
+  # tmax (such as (24 + 0.2) - 24) does not block snapping to min.hl.start.time.
+  time_tmax <- snap_time(time_num, tmax_num)
+  # A missing Tmax leaves no point after it (`%in% TRUE`), so too few points.
   keep <-
     if (allow.tmax.in.half.life) {
-      (time_num >= tmax_num) %in% TRUE
+      (time_tmax >= tmax_num) %in% TRUE
     } else {
-      (time_num > tmax_num) %in% TRUE
+      (time_tmax > tmax_num) %in% TRUE
     }
   # Every candidate span ends at the last point, so a span that may not start
   # before min.hl.start.time cannot include any point before it (0 does not
   # restrict the span, even for negative times).
-  if (min.hl.start.time > 0) {
-    keep <- keep & ((time_num >= min.hl.start.time) %in% TRUE)
+  if (min_start > 0) {
+    time_min <- snap_time(time_num, min_start)
+    keep <- keep & ((time_min >= min_start) %in% TRUE)
   }
   out <- data[keep, , drop = FALSE]
   out[order(as.numeric(out$time)), , drop = FALSE]
@@ -747,13 +759,9 @@ select_half_life_fit <- function(candidates,
   candidates[mask, , drop = FALSE]
 }
 
-# Drop BLQ observations (conc <= 0) that have a missing LLOQ, because a
-# censored observation needs a limit for the Tobit likelihood.  Measured
-# concentrations (conc > 0) with a missing LLOQ are kept as above-LLOQ
-# observations.  Signals one classed warning per call with the count dropped.
-drop_tobit_blq_na_lloq <- function(data, call = rlang::caller_env()) {
-  drop <- is.na(data$lloq) & data$conc <= 0
-  n_drop <- sum(drop)
+# Signal one classed warning when candidate BLQ observations without an LLOQ
+# are left out of the Tobit half-life fit.
+warn_tobit_blq_na_lloq <- function(n_drop, call = rlang::caller_env()) {
   if (n_drop > 0L) {
     rlang::warn(
       sprintf(
@@ -764,9 +772,8 @@ drop_tobit_blq_na_lloq <- function(data, call = rlang::caller_env()) {
       class = "pknca_warning_tobit_lloq_na",
       call = call
     )
-    data <- data[!drop, , drop = FALSE]
   }
-  data
+  invisible(NULL)
 }
 
 # Exclude points at or before the latest end of any dose
@@ -788,6 +795,7 @@ drop_tobit_blq_na_lloq <- function(data, call = rlang::caller_env()) {
 # rather than silently dropping it.
 filter_hl_after_dose <- function(data, time.dose, duration.dose,
                                  manually.selected.points = FALSE,
+                                 time_all = NULL,
                                  call = rlang::caller_env()) {
   if (is.null(time.dose)) {
     return(data)
@@ -800,7 +808,12 @@ filter_hl_after_dose <- function(data, time.dose, duration.dose,
     return(data)
   }
   last_end_dose <- max(end_dose, na.rm = TRUE)
-  before_end <- as.numeric(data$time) <= last_end_dose
+  time_num <- as.numeric(data$time)
+  all_num <- if (is.null(time_all)) time_num else as.numeric(time_all)
+  # Snap for direct calls (such as (0.1 + 0.2) - 0.1 against 0.2) without
+  # equating two distinct samples.
+  time_cmp <- snap_time(time_num, last_end_dose, all_x = all_num)
+  before_end <- (time_cmp <= last_end_dose) %in% TRUE
   if (manually.selected.points && any(before_end)) {
     bad_times <- data$time[before_end]
     rlang::abort(
@@ -872,26 +885,27 @@ hl_start_time_note <- function(min.hl.start.time) {
 }
 
 # The points a half-life fit chooses its window from.  For the log-linear
-# method these are the concentrations above zero after the BLQ and missing-value
-# rules (`check = TRUE`); for Tobit, every observation with a concentration and
-# a time, with its LLOQ (a concentration at or below zero is censored).  Neither
-# keeps a point at or before the end of the last dose, because the drug is
-# still entering the body.  `idx` is each point's position in `conc`, and
-# `data_measured` is the log-linear set before the end-of-dose filter, from
-# which tmax and tlast are found.  `call` is the function an error is reported
-# from.
+# method these are the concentrations above zero after the BLQ and
+# missing-value rules (`check = TRUE`); for Tobit, every observation with a
+# concentration and a time, with its LLOQ (a concentration at or below zero is
+# censored, and a BLQ observation without an LLOQ is dropped into
+# `tobit_dropped` because it cannot be left-censored).  Neither keeps a point
+# at or before the end of the last dose, because the drug is still entering
+# the body.  `idx` is each point's position in `conc`, and `data_measured` is
+# the log-linear set before the end-of-dose filter, from which tmax and tlast
+# are found.  `call` is the function an error is reported from.
 hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
-                          manual_selection, check, conc.blq, conc.na,
+                          manual_selection, check, options = list(),
                           call = rlang::caller_env()) {
   idx <- seq_along(conc)
   if (check) {
     data <-
-      clean_conc_blq_apply(
+      clean.conc.blq(
         conc = conc,
         time = time,
         idx = idx,
-        conc.blq = conc.blq,
-        conc.na = conc.na
+        options = options,
+        check = FALSE
       )
   } else {
     data <- data.frame(conc = conc, time = time, idx = idx)
@@ -902,6 +916,7 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
   data_measured <- data
 
   data_tobit <- NULL
+  tobit_dropped <- NULL
   if (is_tobit) {
     lloq_vec <- if (length(lloq) == 1) rep(as.numeric(lloq), length(conc)) else as.numeric(lloq)
     keep_tobit <- !is.na(conc) & !is.na(time)
@@ -912,7 +927,8 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
       idx = idx[keep_tobit]
     )
     # Measured concentrations (> 0) with NA lloq are treated as above the LLOQ;
-    # BLQ observations (<= 0) with NA lloq are dropped before fitting.
+    # BLQ observations (<= 0) with NA lloq cannot be censored and are dropped
+    # after the end-of-dose check.
     data_tobit$mask_blq <- !is.na(data_tobit$lloq) & data_tobit$conc < data_tobit$lloq
     data_tobit$log_lloq <- log(data_tobit$lloq)
     # -Inf for a concentration at or below zero; mask_blq governs usage
@@ -923,8 +939,12 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
         time.dose = time.dose,
         duration.dose = duration.dose,
         manually.selected.points = manual_selection,
+        time_all = time,
         call = call
       )
+    blq_na_lloq <- is.na(data_tobit$lloq) & data_tobit$conc <= 0
+    tobit_dropped <- data_tobit[blq_na_lloq, , drop = FALSE]
+    data_tobit <- data_tobit[!blq_na_lloq, , drop = FALSE]
   }
   data <-
     filter_hl_after_dose(
@@ -932,9 +952,15 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
       time.dose = time.dose,
       duration.dose = duration.dose,
       manually.selected.points = !is_tobit && manual_selection,
+      time_all = time,
       call = call
     )
-  list(data_measured = data_measured, data = data, data_tobit = data_tobit)
+  list(
+    data_measured = data_measured,
+    data = data,
+    data_tobit = data_tobit,
+    tobit_dropped = tobit_dropped
+  )
 }
 
 # Which observations a half-life calculation receives:  with include_half.life
@@ -1013,19 +1039,33 @@ fit_half_life <- function(data, tlast) {
   fit <- stats::.lm.fit(x=cbind(1, data$time), y=data$log_conc)
 
   # as.numeric is so that it works for units objects
+  n <- nrow(data)
   r_squared <- 1 - as.numeric(sum(fit$residuals^2))/as.numeric(sum((data$log_conc - mean(data$log_conc))^2))
   clast_pred <- exp(sum(fit$coefficients*c(1, as.numeric(tlast))))
   lambda_z <- -fit$coefficients[2]
   half_life <- log(2)/lambda_z
+  # Adjusted r-squared is undefined for n <= 2; pk.calc.half.life() warns
+  # once if a two-point fit is reported (pknca_warning_halflife_2points for
+  # automatic selection, pknca_warning_adjr2_2points for manual selection).
+  adj_r_squared <- if (n > 2L) adj.r.squared(r_squared, n) else NA_real_
+  # Correlation is undefined when time or log-concentration is constant.
+  lambda_z_corrxy <-
+    if (n > 1L &&
+        isTRUE(stats::sd(as.numeric(data$time)) > 0) &&
+        isTRUE(stats::sd(as.numeric(data$log_conc)) > 0)) {
+      stats::cor(data$time, data$log_conc)
+    } else {
+      NA_real_
+    }
   list(
     r.squared=r_squared,
-    adj.r.squared=adj.r.squared(r_squared, nrow(data)),
-    lambda.z.corrxy=if(nrow(data) > 1) stats::cor(data$time, data$log_conc) else NA_real_,
+    adj.r.squared=adj_r_squared,
+    lambda.z.corrxy=lambda_z_corrxy,
     lambda.z=lambda_z,
     clast.pred=clast_pred,
     lambda.z.time.first=min(data$time, na.rm=TRUE),
     lambda.z.time.last=max(data$time, na.rm=TRUE),
-    lambda.z.n.points=nrow(data),
+    lambda.z.n.points=n,
     half.life=half_life,
     span.ratio=(max(data$time) - min(data$time))/half_life
   )
@@ -1128,6 +1168,21 @@ fit_half_life_tobit_grad <- function(par, log_conc, time, mask_blq, log_lloq) {
   c(alpha = g_alpha, beta = g_beta, log_h = g_log_h)
 }
 
+# Signal pknca_warning_tobit_no_convergence once for one or more non-zero
+# stats::optim() convergence codes.
+warn_tobit_no_convergence <- function(codes, call = rlang::caller_env()) {
+  codes <- unique(codes)
+  rlang::warn(
+    sprintf(
+      "Tobit half-life optimization did not converge (%s %s)",
+      ngettext(length(codes), "code", "codes"),
+      paste(codes, collapse = ", ")
+    ),
+    class = "pknca_warning_tobit_no_convergence",
+    call = call
+  )
+}
+
 #' Perform a Tobit half-life fit given the data.  The function fits the data
 #' using maximum likelihood without any point selection or validation.
 #'
@@ -1137,15 +1192,31 @@ fit_half_life_tobit_grad <- function(par, log_conc, time, mask_blq, log_lloq) {
 #' @param tlast The time of last observed concentration above the lower limit
 #'   of quantification.
 #' @param optim_control A list of control parameters passed to [stats::optim()].
+#' @param warn_degenerate Logical flag; if `TRUE` (the default), warn when the
+#'   data cannot be fitted because there are too few above-LLOQ points, no
+#'   variability in above-LLOQ concentrations, or only one distinct above-LLOQ
+#'   time.  Automatic candidate search sets this to `FALSE` so degenerate
+#'   windows that are not chosen do not warn.
+#' @param warn_convergence Logical flag; if `TRUE` (the default), warn when
+#'   [stats::optim()] returns a non-zero convergence code.  Automatic candidate
+#'   search sets this to `FALSE` so windows that are not chosen do not warn,
+#'   and warns once itself if no fit can be chosen and at least one candidate
+#'   failed to converge.
 #' @return A data.frame with one row and columns named `"lambda.z"`,
 #'   `"clast.pred"`, `"lambda.z.time.first"`, `"lambda.z.time.last"`,
 #'   `"lambda.z.n.points"`, `"lambda.z.n.points.blq"`, `"half.life"`,
 #'   `"span.ratio"`, `"tobit.residual"`, and `"adj.tobit.residual"`.
-#'   Returns `NA` for all columns if [stats::optim()] does not converge,
-#'   and emits a warning.
+#'   Returns `NA` for all fit columns (with the non-zero convergence code in
+#'   attribute `"tobit_no_convergence"`) if [stats::optim()] does not converge,
+#'   emitting `pknca_warning_tobit_no_convergence` when `warn_convergence` is
+#'   `TRUE`.
 #' @seealso [pk.calc.half.life()], `fit_half_life_tobit_LL()`,
 #'   `fit_half_life_tobit_grad()`
-fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
+fit_half_life_tobit <- function(data, tlast, optim_control = list(),
+                                warn_degenerate = TRUE,
+                                warn_convergence = TRUE) {
+  checkmate::assert_flag(warn_degenerate)
+  checkmate::assert_flag(warn_convergence)
   above_lloq <- !data$mask_blq
   above_lloq_log_conc <- data$log_conc[above_lloq]
   above_lloq_times <- as.numeric(data$time[above_lloq])
@@ -1165,19 +1236,26 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
   # Guard: need at least 2 above-LLOQ points for initial parameter estimation
   n_above <- length(above_lloq_log_conc)
   if (n_above < 2) {
-    rlang::warn(
-      "Too few above-LLOQ points for Tobit half-life initial parameter estimation",
-      class = "pknca_warning_tobit_too_few_points"
-    )
+    if (warn_degenerate) {
+      rlang::warn(
+        paste0(
+          "Too few above-LLOQ points for Tobit half-life initial parameter ",
+          "estimation"
+        ),
+        class = "pknca_warning_tobit_too_few_points"
+      )
+    }
     return(na_ret)
   }
   # Guard: all above-LLOQ log-concentrations identical -> no fit possible
   sd_above <- stats::sd(above_lloq_log_conc)
   if (!is.finite(sd_above) || sd_above == 0) {
-    rlang::warn(
-      "No variability in above-LLOQ concentrations for Tobit half-life fit",
-      class = "pknca_warning_tobit_no_variability"
-    )
+    if (warn_degenerate) {
+      rlang::warn(
+        "No variability in above-LLOQ concentrations for Tobit half-life fit",
+        class = "pknca_warning_tobit_no_variability"
+      )
+    }
     return(na_ret)
   }
 
@@ -1190,10 +1268,15 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
   # Above-LLOQ points at a single time give no slope (the likelihood has no
   # finite maximum in lambda.z).
   if (t_ss == 0) {
-    rlang::warn(
-      "Too few distinct above-LLOQ times for Tobit half-life (at least 2 required)",
-      class = "pknca_warning_tobit_too_few_points"
-    )
+    if (warn_degenerate) {
+      rlang::warn(
+        paste0(
+          "Too few distinct above-LLOQ times for Tobit half-life ",
+          "(at least 2 required)"
+        ),
+        class = "pknca_warning_tobit_too_few_points"
+      )
+    }
     return(na_ret)
   }
 
@@ -1255,10 +1338,10 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     )
     # code 0 = converged; any other code = failure
     if (fit$convergence != 0) {
-      rlang::warn(
-        sprintf("Tobit half-life optimization did not converge (code %s)", fit$convergence),
-        class = "pknca_warning_tobit_no_convergence"
-      )
+      if (warn_convergence) {
+        warn_tobit_no_convergence(fit$convergence)
+      }
+      attr(na_ret, "tobit_no_convergence") <- fit$convergence
       return(na_ret)
     }
     h_hat <- exp(fit$par[["log_h"]])
@@ -1274,7 +1357,9 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     if (is.na(tlast)) {
       nrow(data)
     } else {
-      sum(as.numeric(data$time) <= as.numeric(tlast), na.rm = TRUE)
+      tlast_num <- as.numeric(tlast)
+      time_cmp <- snap_time(as.numeric(data$time), tlast_num)
+      sum(time_cmp <= tlast_num, na.rm = TRUE)
     }
   adj.tobit.residual <-
     if (n_before_tlast > 2) {
@@ -1577,6 +1662,14 @@ get_halflife_points.PKNCAresults <- function(object) {
 
   # Find the concentrations and results that go together
   splitdata <- full_join_PKNCAdata(as_PKNCAdata(object), extra_conc_cols = rowid_col)
+  options_validated <- validate_pknca_options(object$data$options %||% list())
+  options <- mark_pknca_options_merged(
+    merge_pknca_options(options = options_validated)
+  )
+  splitdata$post_bolus_times <-
+    splitdata_post_bolus_times(
+      splitdata = splitdata, sparse = sparse, options = options
+    )
   nest_keep <- c(intersect(names(splitresults_prep), names(splitdata)), "start", "end")
   splitresults <-
     tidyr::nest(
@@ -1595,9 +1688,6 @@ get_halflife_points.PKNCAresults <- function(object) {
     }
 
   exclude_col <- object$columns$exclude
-  options <- mark_pknca_options_merged(
-    merge_pknca_options(options = object$data$options)
-  )
 
   ret <- rep(NA, nrow(conc_df))
   for (idx in seq_len(nrow(base_results))) {
@@ -1611,7 +1701,8 @@ get_halflife_points.PKNCAresults <- function(object) {
         data_dose = base_results$data_dose[[idx]],
         options = options,
         exclude_col = exclude_col,
-        conc_sparse = if (sparse) base_results$data_sparse_conc[[idx]] else NULL
+        conc_sparse = if (sparse) base_results$data_sparse_conc[[idx]] else NULL,
+        post_bolus_times = base_results$post_bolus_times[[idx]]
       )
     if (nrow(ret_current) == 0L || all(is.na(ret_current$hl_used))) {
       next
@@ -1741,18 +1832,29 @@ hl_used_in_profile <- function(conc_included, results, time_start, time_end,
       )
   }
   is_tobit <- identical(PKNCA.choose.option(name = "hl_method", options = options), "tobit")
+  shifted_targets <-
+    c(
+      0,
+      time_end - time_start,
+      interval_dose_targets(hl_doses$time.dose, hl_doses$duration.dose)
+    )
+  work_time <-
+    snap_time(
+      as.numeric(work$time) - time_start,
+      shifted_targets,
+      all_x = as.numeric(conc_included$time) - time_start
+    )
   points <-
     hl_fit_points(
       conc = as.numeric(work$conc),
-      time = as.numeric(work$time) - time_start,
+      time = work_time,
       lloq = if (is.null(work[["lloq"]])) NULL else as.numeric(work[["lloq"]]),
       is_tobit = is_tobit,
       time.dose = hl_doses$time.dose,
       duration.dose = hl_doses$duration.dose,
       manual_selection = selection$manual,
       check = TRUE,
-      conc.blq = PKNCA.choose.option(name = "conc.blq", options = options),
-      conc.na = PKNCA.choose.option(name = "conc.na", options = options)
+      options = options
     )
   candidates <- if (is_tobit) points$data_tobit else points$data
   in_window <-
@@ -1769,17 +1871,52 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
                                        rowid_col, data_dose = NULL,
                                        options = list(),
                                        exclude_col = "exclude",
-                                       conc_sparse = NULL) {
+                                       conc_sparse = NULL,
+                                       post_bolus_times = NULL) {
   checkmate::assert_number(time_start, na.ok = FALSE, finite = TRUE, null.ok = FALSE)
   checkmate::assert_number(time_end, na.ok = FALSE, null.ok = FALSE)
   checkmate::assert_true(time_start < time_end)
+  if (is.null(post_bolus_times)) {
+    post_bolus_times <- group_post_bolus_times(
+      data_conc = conc, data_dose = data_dose, options = options,
+      data_sparse_conc = conc_sparse
+    )
+  }
+  include_end <- !(time_end %in% post_bolus_times)
   # Values for the current group outside of the interval time range are not
   # included in the current half-life calculations.
+  if (!is.null(conc_sparse) && nrow(conc_sparse) > 0L) {
+    dose_interval <-
+      if (is.data.frame(data_dose) && nrow(data_dose) > 0L) {
+        filter_interval(
+          data_dose,
+          start = time_start,
+          end = time_end,
+          include_na = TRUE,
+          include_end = FALSE
+        )
+      } else {
+        NULL
+      }
+    snapped_sparse <-
+      snap_sparse_interval_data(
+        data_sparse_conc = conc_sparse,
+        data_conc = conc,
+        start = time_start,
+        end = time_end,
+        data_dose = data_dose,
+        dose_interval = dose_interval
+      )
+    conc_sparse <- snapped_sparse$data_sparse_conc
+    conc <- snapped_sparse$data_conc
+  }
   conc_included <-
     if (is.null(conc)) {
       data.frame()
     } else {
-      filter_interval(conc, start = time_start, end = time_end)
+      filter_interval(
+        conc, start = time_start, end = time_end, include_end = include_end
+      )
     }
   profile_used <-
     hl_used_in_profile(
@@ -1792,7 +1929,14 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
       exclude_col = exclude_col
     )
   if (!is.null(conc_sparse)) {
-    sparse_included <- filter_interval(conc_sparse, start = time_start, end = time_end)
+    sparse_included <-
+      filter_interval(
+        conc_sparse,
+        start = time_start,
+        end = time_end,
+        include_end = include_end,
+        by = conc_sparse$subject
+      )
     if (!("half.life" %in% results$PPTESTCD)) {
       hl_used <- rep(NA, nrow(sparse_included))
     } else {

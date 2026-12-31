@@ -593,3 +593,146 @@ test_that("pknca_grpid_key_text() keeps NaN distinct from NA", {
     c(1L, 1L)
   )
 })
+
+test_that("pknca_interval_group_key() and window keys do not collide on separator or escape bytes", {
+  # Values containing "\r" across column boundaries stay distinct
+  d_cr <- data.frame(
+    study = c("A\rB", "A", "A\001\rB", "A\001"),
+    arm = c("C", "B\rC", "C", "\rB\rC"),
+    stringsAsFactors = FALSE
+  )
+  keys_cr <- pknca_interval_group_key(d_cr, c("study", "arm"))
+  expect_identical(length(unique(keys_cr)), nrow(d_cr))
+
+  # Literal NA sentinel and escape byte stay distinct from NA and each other
+  vals <- c(NA_character_, "NA", "\001NA\001", "\001", "\001\001", "\r", "\001\r", "")
+  k_vals <- pknca_grpid_key_text(vals)
+  expect_identical(length(unique(k_vals)), length(vals))
+
+  # Factor and character columns containing "\r" match identically
+  d_fac <- data.frame(
+    study = factor(c("A\rB", "A"), levels = c("A", "A\rB")),
+    arm = factor(c("C", "B\rC"))
+  )
+  expect_identical(
+    pknca_interval_group_key(d_fac, c("study", "arm")),
+    keys_cr[1:2]
+  )
+
+  # Interval numbering keeps groups separated by "\r" apart
+  d_num <- data.frame(
+    study = c("A\rB", "A"),
+    arm = c("C", "B\rC"),
+    start = c(0, 2),
+    end = c(2, 4),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(pknca_interval_number(d_num, c("study", "arm")), c(1L, 1L))
+
+  # Window keys keep NA and NaN bounds and "\r" groups distinct, and handle 0 rows
+  d_win <- data.frame(
+    study = c("A\rB", "A", "A", "A"),
+    arm = c("C", "B\rC", "B\rC", "B\rC"),
+    start = c(0, 0, NA_real_, NaN),
+    end = c(2, 2, Inf, Inf),
+    stringsAsFactors = FALSE
+  )
+  w_keys <- pknca_interval_window_key(d_win, c("study", "arm"))
+  expect_identical(length(unique(w_keys)), 4L)
+  expect_identical(
+    pknca_interval_window_key(d_win[0L, , drop = FALSE], c("study", "arm")),
+    character(0)
+  )
+})
+
+test_that("pknca_grpid_key_text() gives whole integer and double values one key text", {
+  int_vals <- c(-2147483647L, -100000L, 0L, 100000L, 200000L, 2147483647L)
+  dbl_vals <- c(-2147483647, -100000, 0, 100000, 200000, 2147483647)
+  expected <- c(
+    "-2147483647", "-100000", "0", "100000", "200000", "2147483647"
+  )
+  expect_identical(pknca_grpid_key_text(int_vals), expected)
+  expect_identical(pknca_grpid_key_text(dbl_vals), expected)
+
+  # Negative zero gives "0" and matches 0 and 0L
+  expect_identical(pknca_grpid_key_text(c(-0.0, 0.0)), c("0", "0"))
+  expect_identical(pknca_grpid_key_text(-0.0), "0")
+
+  # Whole doubles stay non-scientific even under a negative scipen option
+  expect_identical(
+    withr::with_options(
+      list(scipen = -5),
+      pknca_grpid_key_text(c(100, 100000, 200000))
+    ),
+    c("100", "100000", "200000")
+  )
+
+  # Mixed whole doubles, non-whole doubles, out-of-range doubles, NA, NaN, Inf
+  mixed <- c(
+    100000, 100000.5, 1e-05, -0.0, NA_real_, NaN, Inf, -Inf,
+    2147483648, -2147483648, 1e12, -1e12
+  )
+  expect_no_warning(mixed_keys <- pknca_grpid_key_text(mixed))
+  expect_identical(
+    mixed_keys,
+    c(
+      "100000", "100000.5", "1e-05", "0", "\001NA\001", "NaN", "Inf", "-Inf",
+      as.character(2147483648), as.character(-2147483648), "1e+12", "-1e+12"
+    )
+  )
+
+  # Degenerate double vectors: empty, single value, all fractional, all NA
+  expect_identical(pknca_grpid_key_text(numeric(0)), character(0))
+  expect_identical(pknca_grpid_key_text(100000), "100000")
+  expect_identical(pknca_grpid_key_text(c(1.5, 2.5)), c("1.5", "2.5"))
+  expect_identical(
+    pknca_grpid_key_text(c(NA_real_, NA_real_)),
+    c("\001NA\001", "\001NA\001")
+  )
+
+  # Classed doubles (Date, POSIXct, difftime), factors, and text keep as.character()
+  d_dates <- as.Date(c("2020-01-01", NA))
+  expect_identical(pknca_grpid_key_text(d_dates), c("2020-01-01", "\001NA\001"))
+  d_posix <- as.POSIXct(c("2020-01-01 08:00:00", NA), tz = "UTC")
+  expect_identical(
+    pknca_grpid_key_text(d_posix),
+    c(as.character(d_posix[1L]), "\001NA\001")
+  )
+  d_diff <- as.difftime(c(100000, NA), units = "secs")
+  expect_identical(
+    pknca_grpid_key_text(d_diff),
+    c(as.character(d_diff[1L]), "\001NA\001")
+  )
+  expect_identical(
+    pknca_grpid_key_text(factor(c(100000, 200000))),
+    c("1e+05", "2e+05")
+  )
+  expect_identical(
+    pknca_grpid_key_text(c("100000", "1e+05")),
+    c("100000", "1e+05")
+  )
+
+  # Group and window keys match across integer and double tables
+  d_int <- data.frame(subject = c(100000L, 200000L), start = 0, end = 24)
+  d_dbl <- data.frame(subject = c(100000, 200000), start = 0, end = 24)
+  expect_identical(
+    pknca_interval_group_key(d_int, "subject"),
+    pknca_interval_group_key(d_dbl, "subject")
+  )
+  expect_identical(
+    pknca_interval_window_key(d_int, "subject"),
+    pknca_interval_window_key(d_dbl, "subject")
+  )
+
+  # PPGRPID text stays unchanged for both integer and double periods
+  o_int <- grpid_results(periods = c(100000L, 200000L), windows = list(c(0, 4)))
+  o_dbl <- grpid_results(periods = c(100000, 200000), windows = list(c(0, 4)))
+  expect_identical(
+    grpid_text(o_int, grpid_cols = c(Period = "P")),
+    c("P100000.I01", "P100000.I01", "P200000.I01", "P200000.I01")
+  )
+  expect_identical(
+    grpid_text(o_dbl, grpid_cols = c(Period = "P")),
+    c("P100000.I01", "P100000.I01", "P200000.I01", "P200000.I01")
+  )
+})

@@ -351,16 +351,18 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
   if (all(conc == 0)) {
     return(ret)
   } else {
-    # Check if we will need to extrapolate
-    tlast <- pk.calc.tlast(conc, time, check=FALSE)
-    if ((tau*n.tau) > tlast) {
+    # Check if we will need lambda.z to extrapolate (only AUCinf uses it).
+    tlast <- pk.calc.tlast(conc, time, check = FALSE)
+    needs_lambdaz <- identical(auc.type, "AUCinf") && (tau * n.tau) > tlast
+    if (needs_lambdaz) {
       if (missing(lambda.z)) {
-        tmp <- pk.calc.half.life(conc, time, options=options,
-                                 ..., check=FALSE)
+        tmp <- pk.calc.half.life(
+          conc, time, options = options, ..., check = FALSE
+        )
         lambda.z <- tmp$lambda.z
       }
       if (identical(clast.pred, FALSE)) {
-        clast <- pk.calc.clast.obs(conc, time, check=FALSE)
+        clast <- pk.calc.clast.obs(conc, time, check = FALSE)
       } else if (identical(clast.pred, TRUE)) {
         clast <- tmp$clast.pred
       } else {
@@ -368,14 +370,13 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
         clast <- clast.pred
       }
     } else {
-      # We don't need lambda.z for calculations, but it is simpler to
-      # define it.
-      lambda.z <- NA
+      # lambda.z and clast are not used when no AUCinf extrapolation occurs.
+      lambda.z <- NA_real_
+      clast <- NA_real_
     }
   }
-  # cannot continue extrapolating due to missing data (likely due to
-  # half-life not calculable)
-  if ((n.tau * tau) > tlast && is.na(lambda.z)) {
+  # Cannot extrapolate with AUCinf when half-life is not estimable.
+  if (needs_lambdaz && is.na(lambda.z)) {
     ret$conc <- NA
   } else {
     # Do the math! (Finally)

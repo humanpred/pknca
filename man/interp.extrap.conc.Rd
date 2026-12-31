@@ -96,7 +96,11 @@ and 'AUCall'.}
 \item{interp.method, extrap.method}{deprecated in favor of method and auc.type}
 
 \item{...}{Additional arguments passed to \code{interpolate.conc()} or
-\code{extrapolate.conc()}.}
+\code{extrapolate.conc()} (\code{conc.origin} for \code{interp.extrap.conc()}, and
+\code{method}, \code{auc.type}, \code{lambda.z}, \code{clast}, and \code{conc.origin} for
+\code{interp.extrap.conc.dose()}).  Must be empty for \code{interpolate.conc()} and
+\code{extrapolate.conc()}; unknown arguments signal
+\code{pknca_error_unknown_argument}.}
 
 \item{conc.blq}{How to handle a BLQ value that is between above LOQ values?
 See details for description.}
@@ -171,7 +175,14 @@ precisely, estimating \code{lambda.z}).  Finally, \code{out.after} can change th
 direction of interpolation in cases with \code{route.dose == "intravascular"} and
 \code{duration.dose == 0}.  When \code{out.after} is \code{FALSE}, interpolation occurs
 only with data before the dose (as is the case for \code{route.dose == "extravascular"}), and when \code{out.after} is \code{TRUE}, interpolation occurs
-from the data after dosing.
+from the data after dosing.  A sample measured at an IV bolus dose time that
+is strictly above both the previous and next cleaned samples in the same
+profile (or strictly above the next when there is no previous sample) is
+treated as drawn just after injection (\code{out_after = TRUE}) and counts only
+for the new dose, so times before that bolus extrapolate from the earlier
+dose's samples rather than interpolating to it; a sample at or below a higher
+previous sample (such as a falling metabolite or a smaller bolus after a
+larger earlier dose) is kept as predose.
 }
 \section{Functions}{
 \itemize{
