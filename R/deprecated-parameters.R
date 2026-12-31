@@ -49,12 +49,17 @@ deprecated_output_names <- function(requested, all_intervals = get.interval.cols
   old[vapply(X = all_intervals[old], FUN = function(x) is.na(interval_col_fun(x)), FUN.VALUE = TRUE)]
 }
 
-# The names an exclusion rule looks a parameter up by:  the parameter, then the
-# deprecated names that it replaced, which give the same value.  Pass `renames`
-# (from `parameter_renames()`) to avoid scanning the registry repeatedly.
+# The names an exclusion rule looks a parameter up by:  the current name of
+# `parameter` (resolving any deprecated alias first), then every deprecated
+# name that it replaced, which gives the same value.  Pass `renames` (from
+# `parameter_renames()`) to avoid scanning the registry repeatedly.
 parameter_and_deprecated_names <- function(
   parameter,
   renames = parameter_renames()
 ) {
-  c(parameter, names(renames)[renames %in% parameter])
+  idx <- match(parameter, names(renames))
+  has_rename <- !is.na(idx)
+  current <- parameter
+  current[has_rename] <- unname(renames[idx[has_rename]])
+  unique(c(current, names(renames)[renames %in% current[!is.na(current)]]))
 }

@@ -802,11 +802,12 @@ test_that("every registered exclusion rule warns once when its parameter is miss
       conditionMessage(w_all),
       sprintf(
         paste0(
-          "Exclusion rule parameter %s was not calculated in 2 of 2 ",
-          "intervals, so %s could not be checked. Request %s in the ",
-          "intervals and run pk.nca() again."
+          "Exclusion rule parameter %s is not in the results of 2 of 2 ",
+          "intervals, so %s could not be checked. Request it in the ",
+          "intervals and run pk.nca() again, or keep it when filtering ",
+          "the results."
         ),
-        spec$judge, spec$target, spec$judge
+        spec$judge, spec$target
       )
     )
     expect_identical(out_missing$result$result$exclude, res_missing$result$exclude)
@@ -825,7 +826,11 @@ test_that("every registered exclusion rule warns once when its parameter is miss
     expect_identical(w_part$unchecked_parameters, spec$target)
     expect_identical(w_part$n_missing_intervals, 1L)
     expect_identical(w_part$n_total_intervals, 2L)
-    expect_match(conditionMessage(w_part), "in 1 of 2 intervals", fixed = TRUE)
+    expect_match(
+      conditionMessage(w_part),
+      "in the results of 1 of 2 intervals",
+      fixed = TRUE
+    )
   }
 })
 
@@ -894,10 +899,14 @@ test_that("exclude_nca_max.aucinf.pext missing-parameter warning respects obs, p
     out_both$warnings[[1L]]$unchecked_parameters,
     c("aucinf.obs", "aucinf.pred")
   )
-  expect_match(
+  expect_identical(
     conditionMessage(out_both$warnings[[1L]]),
-    "Exclusion rule parameters aucpext.inf.obs, aucpext.inf.pred were not calculated",
-    fixed = TRUE
+    paste0(
+      "Exclusion rule parameters aucpext.inf.obs, aucpext.inf.pred are not ",
+      "in the results of 1 of 1 interval, so aucinf.obs, aucinf.pred could ",
+      "not be checked. Request them in the intervals and run pk.nca() again, ",
+      "or keep them when filtering the results."
+    )
   )
 
   # IV bolus route-switching mrt.iv.inf.obs & vss.iv.inf.obs judged by
@@ -1117,9 +1126,9 @@ test_that("exclude_nca_by_param without affected_parameters warns only when para
   expect_identical(
     conditionMessage(w_self),
     paste0(
-      "Exclusion rule parameter span.ratio was not calculated in 2 of 2 ",
-      "intervals (not present in the results). Request span.ratio in the ",
-      "intervals and run pk.nca() again."
+      "Exclusion rule parameter span.ratio is not in the results of 2 of 2 ",
+      "intervals. Request it in the intervals and run pk.nca() again, ",
+      "or keep it when filtering the results."
     )
   )
 
@@ -1218,15 +1227,12 @@ test_that("user-written rules, PKNCAconc/PKNCAdose, method-mismatch errors, and 
       group_rows = list()
     )
   )
-  expect_identical(exclude_rows_requested(res_empty, integer(0)), logical(0))
-
   # PKNCAresults without a PKNCAdata in $data falls back to checking all rows
   res_no_data <- res
   res_no_data$result <- res_no_data$result[
     res_no_data$result$PPTESTCD == "cmax", , drop = FALSE
   ]
   res_no_data$data <- list()
-  expect_identical(exclude_rows_requested(res_no_data, 1L), TRUE)
   w_no_data <- expect_warning(
     exclude_warn_missing_parameters(
       object = res_no_data,
@@ -1239,8 +1245,142 @@ test_that("user-written rules, PKNCAconc/PKNCAdose, method-mismatch errors, and 
   expect_identical(w_no_data$unchecked_parameters, "cmax")
   expect_identical(w_no_data$n_missing_intervals, 1L)
   expect_identical(w_no_data$n_total_intervals, 1L)
-  expect_identical(
-    exclude_interval_key(data.frame(subject = 1L), "subject"),
-    "1"
+
+  # Candidate row for a parameter absent from intervals stays silent
+  res_custom <- res
+  res_custom$result <- rbind(
+    res_custom$result,
+    data.frame(
+      subject = 1L, start = 0, end = Inf,
+      PPTESTCD = "not_in_intervals", PPORRES = 1,
+      PPANMETH = NA_character_, exclude = NA_character_,
+      stringsAsFactors = FALSE
+    )
   )
+  expect_no_warning(
+    exclude(
+      res_custom,
+      FUN = exclude_nca_by_param(
+        "span.ratio",
+        min_thr = 2,
+        affected_parameters = "not_in_intervals"
+      )
+    )
+  )
+})
+
+test_that("filtered results and deprecated names in exclude_nca_by_param() behave accurately", {
+  d_conc <- data.frame(
+    subject = rep(1:4, each = 5L),
+    time = rep(c(0, 1, 2, 4, 8), 4L),
+    conc = rep(c(0, 10, 8, 4, 1), 4L)
+  )
+  d_dose <- data.frame(subject = 1:4, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  # Filtered results where count.conc.measured was calculated but filtered out
+  res_calc <- pk.nca(PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(
+      start = 0, end = Inf, aucinf.obs = TRUE, count.conc.measured = TRUE
+    )
+  ))
+  res_filt <- dplyr::filter(res_calc, PPTESTCD == "aucinf.obs")
+  w_filt <- expect_warning(
+    exclude(res_filt, FUN = exclude_nca_count_conc_measured(min_count = 2)),
+    class = "pknca_warning_exclude_parameter_missing"
+  )
+  expect_identical(w_filt$missing_parameters, "count.conc.measured")
+  expect_identical(w_filt$unchecked_parameters, "aucinf.obs")
+  expect_identical(w_filt$n_missing_intervals, 4L)
+  expect_identical(w_filt$n_total_intervals, 4L)
+  expect_identical(
+    conditionMessage(w_filt),
+    paste0(
+      "Exclusion rule parameter count.conc.measured is not in the results of ",
+      "4 of 4 intervals, so aucinf.obs could not be checked. Request it in ",
+      "the intervals and run pk.nca() again, or keep it when filtering the ",
+      "results."
+    )
+  )
+
+  # Deprecated name given as `parameter` to exclude_nca_by_param() matches the
+  # current name in results, keeps the given name in the reason, and does not
+  # warn
+  res_curr <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc[d_conc$subject == 1L, ], conc ~ time | subject),
+    PKNCAdose(d_dose[1L, , drop = FALSE], dose ~ time | subject),
+    intervals = data.frame(
+      start = 0, end = Inf, aucinf.obs = TRUE, aucpext.inf.obs = TRUE
+    )
+  ))
+  res_dep_rule <- expect_no_warning(
+    exclude(
+      res_curr,
+      FUN = exclude_nca_by_param(
+        "aucpext.obs",
+        max_thr = 0,
+        affected_parameters = "aucinf.obs"
+      )
+    )
+  )
+  df_dep_rule <- as.data.frame(res_dep_rule)
+  expect_identical(
+    df_dep_rule$exclude[df_dep_rule$PPTESTCD == "aucinf.obs"],
+    "aucpext.obs > 0"
+  )
+  expect_true(
+    is.na(df_dep_rule$exclude[df_dep_rule$PPTESTCD == "aucpext.inf.obs"])
+  )
+
+  # Self-only deprecated parameter also matches and excludes current name
+  res_dep_self <- expect_no_warning(
+    exclude(
+      res_curr,
+      FUN = exclude_nca_by_param("aucpext.obs", max_thr = 0)
+    )
+  )
+  df_dep_self <- as.data.frame(res_dep_self)
+  expect_identical(
+    df_dep_self$exclude[df_dep_self$PPTESTCD == "aucpext.inf.obs"],
+    "aucpext.obs > 0"
+  )
+
+  # Deprecated parameter absent under both old and current names still warns
+  res_no_pext <- dplyr::filter(res_curr, PPTESTCD == "aucinf.obs")
+  w_dep_miss <- expect_warning(
+    exclude(
+      res_no_pext,
+      FUN = exclude_nca_by_param(
+        "aucpext.obs",
+        max_thr = 0,
+        affected_parameters = "aucinf.obs"
+      )
+    ),
+    class = "pknca_warning_exclude_parameter_missing"
+  )
+  expect_identical(w_dep_miss$missing_parameters, "aucpext.obs")
+  expect_identical(w_dep_miss$unchecked_parameters, "aucinf.obs")
+
+  # Normalized parameter row is checked for requested status cleanly
+  res_norm <- normalize(
+    res_no_pext,
+    data.frame(subject = 1L, normalization = 2),
+    parameters = "aucinf.obs",
+    suffix = ".wt"
+  )
+  w_norm <- expect_warning(
+    exclude(
+      res_norm,
+      FUN = exclude_nca_by_param(
+        "span.ratio",
+        min_thr = 2,
+        affected_parameters = "aucinf.obs.wt"
+      )
+    ),
+    class = "pknca_warning_exclude_parameter_missing"
+  )
+  expect_identical(w_norm$missing_parameters, "span.ratio")
+  expect_identical(w_norm$unchecked_parameters, "aucinf.obs.wt")
 })

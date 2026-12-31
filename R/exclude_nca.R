@@ -194,24 +194,6 @@ exclude_nca_option <- function(name) {
   structure(PKNCA.options(name), pknca_option = name)
 }
 
-#' Normalize the `pknca_judged_by` mapping for an exclusion rule
-#'
-#' @param judged_by A named list mapping each parameter the rule reads to the
-#'   character vector of parameters it judges
-#' @returns A named list with sorted names and sorted unique character vectors
-#' @keywords Internal
-#' @noRd
-exclude_nca_normalize_judged_by <- function(judged_by) {
-  checkmate::assert_list(judged_by, types = "character", names = "unique")
-  nms <- sort(names(judged_by))
-  out <- vector("list", length(nms))
-  names(out) <- nms
-  for (nm in nms) {
-    out[[nm]] <- sort(unique(as.character(judged_by[[nm]])))
-  }
-  out
-}
-
 #' Record what an exclusion function can exclude and the options it uses
 #'
 #' @param fun The exclusion function that a factory returns
@@ -232,7 +214,7 @@ exclude_nca_describe <- function(
   attr(fun, "pknca_affected_parameters") <- sort(unique(as.character(affected)))
   attr(fun, "pknca_options") <- sort(unique(as.character(options)))
   if (!is.null(judged_by)) {
-    attr(fun, "pknca_judged_by") <- exclude_nca_normalize_judged_by(judged_by)
+    attr(fun, "pknca_judged_by") <- judged_by
   }
   fun
 }

@@ -55,10 +55,10 @@ altogether).  If so, it signals a single warning of class
 \code{unchecked_parameters}, \code{n_missing_intervals}, and \code{n_total_intervals}
 fields) naming the missing parameter(s), the interval count, and the
 unchecked parameter(s), and advising that you request them in the
-intervals and run \code{\link[=pk.nca]{pk.nca()}} again.  A parameter that was calculated as
-\code{NA} or under a deprecated name counts as present, and intermediate
-parameters that were not requested in the intervals do not trigger the
-warning.
+intervals and run \code{\link[=pk.nca]{pk.nca()}} again, or keep them when filtering the
+results.  A parameter that was calculated as \code{NA} or under a deprecated
+name counts as present, and intermediate parameters that were not
+requested in the intervals do not trigger the warning.
 }
 \section{Methods (by class)}{
 \itemize{

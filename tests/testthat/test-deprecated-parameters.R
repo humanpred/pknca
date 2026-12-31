@@ -355,6 +355,15 @@ test_that("parameter_and_deprecated_names() returns current and historical names
     parameter_and_deprecated_names("aucpext.inf.obs", renames = renames),
     c("aucpext.inf.obs", "aucpext.obs")
   )
+  # Deprecated names resolve to the current name first, then all aliases
+  expect_equal(
+    parameter_and_deprecated_names("aucpext.obs"),
+    c("aucpext.inf.obs", "aucpext.obs")
+  )
+  expect_equal(
+    parameter_and_deprecated_names("cl.obs", renames = renames),
+    c("cl.inf.obs", "cl.obs")
+  )
   # A parameter without renames gives just itself
   expect_equal(parameter_and_deprecated_names("cmax"), "cmax")
   expect_equal(
@@ -365,6 +374,10 @@ test_that("parameter_and_deprecated_names() returns current and historical names
   custom_renames <- c(old_a = "target", old_b = "target", old_c = "other")
   expect_equal(
     parameter_and_deprecated_names("target", renames = custom_renames),
+    c("target", "old_a", "old_b")
+  )
+  expect_equal(
+    parameter_and_deprecated_names("old_a", renames = custom_renames),
     c("target", "old_a", "old_b")
   )
   expect_equal(

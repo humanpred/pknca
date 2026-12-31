@@ -114,7 +114,8 @@ test_that("the exclusion function describes itself", {
   )
   fun_by_param <- exclude_nca_by_param("cmax", max_thr = 10, affected_parameters = c("tmax", "cmax"))
   expect_equal(exclude_nca_affected_parameters(fun_by_param), c("cmax", "tmax"))
-  expect_equal(exclude_nca_judged_by(fun_by_param), list(cmax = c("cmax", "tmax")))
+  expect_named(exclude_nca_judged_by(fun_by_param), "cmax")
+  expect_equal(sort(exclude_nca_judged_by(fun_by_param)$cmax), c("cmax", "tmax"))
   fun_count <- exclude_nca_count_conc_measured(min_count = 3, exclude_param_pattern = "^auclast$")
   expect_true("auclast" %in% exclude_nca_affected_parameters(fun_count))
   expect_false("aumclast" %in% exclude_nca_affected_parameters(fun_count))
@@ -129,12 +130,15 @@ test_that("the exclusion function describes itself", {
     if (rules$callable_with_defaults[idx]) {
       rule_fun <- getExportedValue("PKNCA", rule_name)()
       expect_equal(
-        names(exclude_nca_judged_by(rule_fun)),
+        sort(names(exclude_nca_judged_by(rule_fun))),
         reg_params,
         info = rule_name
       )
     } else if (identical(rule_name, "exclude_nca_count_conc_measured")) {
-      expect_equal(reg_params, "count.conc.measured")
+      expect_equal(
+        sort(names(exclude_nca_judged_by(exclude_nca_count_conc_measured(min_count = 1)))),
+        reg_params
+      )
     } else if (identical(rule_name, "exclude_nca_by_param")) {
       expect_equal(reg_params, character())
     }

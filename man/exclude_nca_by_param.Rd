@@ -34,7 +34,7 @@ This function allows users to define minimum and/or maximum acceptable values
 for a parameter and excludes rows that fall outside these thresholds.
 }
 \details{
-Requires \code{parameter} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it was not calculated.
+Requires \code{parameter} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 }
 \examples{
 # Example dataset

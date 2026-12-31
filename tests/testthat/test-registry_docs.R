@@ -5,8 +5,7 @@ test_that("pknca_rd_exclude_rule writes the registered descriptions as roxygen2 
       paste(
         "@describeIn exclude_nca Exclude based on the half-life span ratio. ",
         "Requires `span.ratio` in the results; [exclude()] warns",
-        "(`pknca_warning_exclude_parameter_missing`) when it was not",
-        "calculated."
+        "(`pknca_warning_exclude_parameter_missing`) when it is absent."
       ),
       '@param min.span.ratio The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).'
     )
@@ -18,7 +17,7 @@ test_that("pknca_rd_exclude_rule writes the registered descriptions as roxygen2 
       "@describeIn exclude_nca Exclude based on a Tmax of 0 or less (unlike",
       "exclude_nca_tmax_early() with its default of 0, which excludes only a",
       "Tmax below 0).  Requires `tmax` in the results; [exclude()] warns",
-      "(`pknca_warning_exclude_parameter_missing`) when it was not calculated."
+      "(`pknca_warning_exclude_parameter_missing`) when it is absent."
     )
   )
   # A multi-parameter rule lists all of its parameters
@@ -30,7 +29,7 @@ test_that("pknca_rd_exclude_rule writes the registered descriptions as roxygen2 
       "Requires `aucpext.inf.obs`, `aucpext.inf.pred`, `aucivpext.inf.obs`, or",
       "`aucivpext.inf.pred` in the results; [exclude()] warns",
       "(`pknca_warning_exclude_parameter_missing`) when the matching parameter",
-      "was not calculated."
+      "is absent."
     )
   )
   # Two-parameter phrasing uses "or" without an Oxford comma
@@ -39,7 +38,7 @@ test_that("pknca_rd_exclude_rule writes the registered descriptions as roxygen2 
     paste(
       "Requires `a` or `b` in the results; [exclude()] warns",
       "(`pknca_warning_exclude_parameter_missing`) when the matching parameter",
-      "was not calculated."
+      "is absent."
     )
   )
   # A rule with its own page has its description as the title and details tag
@@ -49,7 +48,7 @@ test_that("pknca_rd_exclude_rule writes the registered descriptions as roxygen2 
     by_param[2],
     paste(
       "@details Requires `parameter` in the results; [exclude()] warns",
-      "(`pknca_warning_exclude_parameter_missing`) when it was not calculated."
+      "(`pknca_warning_exclude_parameter_missing`) when it is absent."
     )
   )
   expect_equal(
