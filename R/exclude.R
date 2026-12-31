@@ -64,14 +64,10 @@ exclude.default <- function(object, reason, mask, FUN) {
   group_rows <- NULL
   if (missing(mask) && !missing(FUN)) {
     # operate on one group at a time
-    if (nrow(object[[dataname]]) == 0L) {
-      group_rows <- list()
-    } else {
-      groupnames <- exclude_group_cols(object)
-      group_rows <- dplyr::group_rows(
-        dplyr::grouped_df(object[[dataname]], groupnames)
-      )
-    }
+    groupnames <- exclude_group_cols(object)
+    group_rows <- dplyr::group_rows(
+      dplyr::grouped_df(object[[dataname]], groupnames)
+    )
     mask <- exclude_by_group(
       object = object,
       dataname = dataname,
@@ -81,7 +77,7 @@ exclude.default <- function(object, reason, mask, FUN) {
     if (is.character(mask)) {
       reason <- mask
       mask <- !is.na(reason)
-    } else if (missing(reason) && nrow(object[[dataname]]) == 0L) {
+    } else if (missing(reason) && length(mask) == 0L) {
       reason <- character(0)
     }
   } else if (!xor(missing(mask), missing(FUN))) {
@@ -174,6 +170,9 @@ exclude_by_group <- function(
   group_rows
 ) {
   data <- object[[dataname]]
+  if (nrow(data) == 0L) {
+    return(logical(0))
+  }
   ret <- rep(NA, nrow(data))
   for (current_rows in group_rows) {
     current_value <- FUN(as.data.frame(data[current_rows, , drop = FALSE]), object)
