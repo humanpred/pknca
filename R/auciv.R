@@ -351,23 +351,8 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   doses_c0 <- auxcint_slice_dose_args(
     win$time.dose, win$route, win$duration.dose, win$time.dose >= start
   )
-  call_end <- end
-  end_clamped <- FALSE
-  if (
-    identical(auc.type, "AUCinf") &&
-      (!(is.numeric(lambda.z) || all(is.na(lambda.z))) ||
-         length(lambda.z) == 0L)
-  ) {
-    tlast <- pk.calc.tlast(
-      data$conc[mask_gt], data$time[mask_gt], check = FALSE
-    )
-    if (!is.na(tlast) && end > tlast) {
-      call_end <- tlast
-      end_clamped <- TRUE
-    }
-  }
   common_args <- list(
-    start = start, end = call_end, options = options, check = FALSE
+    start = start, end = end, options = options, check = FALSE
   )
   if (!is.null(fun_auxcint)) {
     c0_fun <- fun_auxcint
@@ -405,11 +390,11 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   }
   value <- as.numeric(auxc) + as.numeric(res_c0) - as.numeric(res_orig)
   attr(value, "exclude") <- attr(auxc, "exclude", exact = TRUE)
-  res_method <- if (end_clamped) NULL else attr(res_c0, "method", exact = TRUE)
+  res_method <- attr(res_c0, "method", exact = TRUE)
   if (identical(auc.type, "AUCinf")) {
     auxciv_int_result(
       value, auc.type = auc.type,
-      halflife_enters = !end_clamped && auxcint_piece_used_hl(res_c0),
+      halflife_enters = auxcint_piece_used_hl(res_c0),
       method = res_method
     )
   } else {

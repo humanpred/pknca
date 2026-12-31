@@ -1466,8 +1466,8 @@ test_that("the IV interval AUC to infinity reads lambda.z only where the interva
   conc <- c(0, 2, 4, 3, 2, 1, 0.5)
   time <- c(0, 0.5, 1, 2, 4, 8, 12)
   # C0 = 2 (falls back to c1 because 2 < 4); [0, 0.5] changes from 0.5 to 1.0,
-  # adding 0.5 to `auc = 10`.  Within the data (end <= tlast) and past Tlast
-  # when `start` is measured, the tail cancels so invalid lambda.z is unused.
+  # adding 0.5 to `auc = 10`.  Within the data (end <= tlast), lambda.z is
+  # unused; past Tlast, an invalid lambda.z errors as in pk.calc.aucint().
   expect_equal(
     as.numeric(
       pk.calc.auciv.int(
@@ -1487,14 +1487,14 @@ test_that("the IV interval AUC to infinity reads lambda.z only where the interva
       ),
       10.5
     )
-    expect_equal(
-      as.numeric(
-        pk.calc.auciv.int(
-          conc, time, start = 0, end = 24, time.dose = 0, route = "intravascular",
-          auc = 10, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
-        )
+    expect_error(
+      pk.calc.auciv.int(
+        conc, time, start = 0, end = 24, time.dose = 0, route = "intravascular",
+        auc = 10, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
       ),
-      10.5
+      class = "pknca_error_lambdaz_invalid",
+      regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
+      fixed = TRUE
     )
   }
   # After an earlier dose without a sample at `start`, the pre-C0 AUCint uses
