@@ -2664,10 +2664,14 @@ analysis that relied on the generated intervals:
   `pk.calc.auxc()`.
 
 * `pk.calc.auxc()` and `pk.calc.auxcint()` now share input checks for `check`,
-  `lambda.z`, and `clast`: invalid `check` (including `NA`), `lambda.z`, and
-  `clast` raise the same classed errors (`pknca_error_check_invalid`,
-  `pknca_error_lambdaz_invalid`, `pknca_error_clast_invalid`) in both, and
-  `clast = NA` with a usable `lambda.z` returns `NA` with the fallback
+  `lambda.z`, and `clast`: invalid `check` (including `NA`), `lambda.z`
+  (including non-NA logicals, and non-positive or non-finite values via
+  `pknca_error_numeric_between` even when the half-life is not used), and
+  `clast` (including non-NA logicals) raise the same classed errors
+  (`pknca_error_check_invalid`, `pknca_error_lambdaz_invalid`,
+  `pknca_error_numeric_between`, `pknca_error_clast_invalid`) in both; any
+  single atomic `NA` (such as `NA_character_`) is normalized to `NA_real_`;
+  and `clast = NA` with a usable `lambda.z` returns `NA` with the fallback
   exclusion reason `"clast is NA"` (used by `pk.nca()` only when no input
   already gave a reason) instead of aborting with an internal bug error.
 

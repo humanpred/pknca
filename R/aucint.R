@@ -207,9 +207,11 @@ pk.calc.auxcint <- function(conc, time,
   clast_given <- !missing(clast)
   clast_val <- if (clast_given) clast else NA_real_
   if (auc.type %in% "AUCinf") {
-    assert_auc_lambdaz(lambda.z, call = call)
+    lambda.z <- assert_auc_lambdaz(lambda.z, call = call)
     if (clast_given) {
-      assert_auc_clast(clast_val, clast_name = .clast_name, call = call)
+      clast_val <- assert_auc_clast(
+        clast_val, clast_name = .clast_name, call = call
+      )
     }
   }
   inner_pb <-

@@ -1055,9 +1055,17 @@ test_that("AUCinf and AUMCinf refuse a clast or lambda.z that they cannot use, n
   expect_equal(as.numeric(pk.calc.auc.last(conc, time, clast = c(1, 2))), expected_last)
   expect_equal(as.numeric(pk.calc.auc(conc, time, interval = c(0, 24), lambda.z = numeric(0))), expected_last)
   expect_equal(as.numeric(pk.calc.auc(conc, time, interval = c(0, 24), lambda.z = c(0.1, 0.2))), expected_last)
-  expect_equal(
-    as.numeric(pk.calc.auc.inf.obs(conc, time, clast.obs = TRUE, lambda.z = 0.1)),
-    expected_last + 1/0.1
+  expect_error(
+    pk.calc.auc.inf.obs(conc, time, clast.obs = TRUE, lambda.z = 0.1),
+    class = "pknca_error_clast_invalid",
+    regexp = "Assertion on 'clast.obs' failed: Must be one number (or NA).",
+    fixed = TRUE
+  )
+  expect_error(
+    pk.calc.auc.inf.obs(conc, time, clast.obs = 1, lambda.z = TRUE),
+    class = "pknca_error_lambdaz_invalid",
+    regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
+    fixed = TRUE
   )
   expect_equal(
     as.numeric(pk.calc.auc.inf.obs(conc, time, clast.obs = 1, lambda.z = 0.1)),

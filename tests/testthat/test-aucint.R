@@ -3682,7 +3682,13 @@ eval_with_expected_warnings <- function(fn, args, warn_classes, info) {
 
 expect_paired_auc_result <- function(fn, args, spec, info) {
   if (!is.na(spec$err)) {
-    expect_error(do.call(fn, args), class = spec$err, info = info)
+    if (length(spec$warn) == 0L) {
+      expect_no_warning(
+        expect_error(do.call(fn, args), class = spec$err, info = info)
+      )
+    } else {
+      expect_error(do.call(fn, args), class = spec$err, info = info)
+    }
     return(invisible(NULL))
   }
   res <- eval_with_expected_warnings(fn, args, spec$warn, info = info)
@@ -3713,10 +3719,10 @@ build_paired_auc_args <- function(row, for_aucint) {
     check = row$check
   )
   if (isTRUE(row$pass_lz)) {
-    args$lambda.z <- row$lambda_z
+    args["lambda.z"] <- list(row$lambda_z)
   }
   if (isTRUE(row$pass_clast)) {
-    args$clast <- row$clast
+    args["clast"] <- list(row$clast)
   }
   if (for_aucint && !is.null(row$time_dose)) {
     args$time.dose <- row$time_dose
@@ -4071,8 +4077,167 @@ test_that("pk.calc.auxc() and pk.calc.auxcint() align on bad, empty, single-poin
       auxcint = list(
         val = 0, exclude = dne_msg, err = NA_character_, warn = character()
       )
+    ),
+    list(
+      name = "NA_character_ lambda.z past tlast gives NA with half-life reason (AUC)",
+      metric = "auc", conc = c(4, 3, 2), time = 0:2,
+      interval = c(3, Inf), auc_type = "AUCinf", method = "lin up/log down",
+      check = TRUE, pass_lz = TRUE, lambda_z = NA_character_,
+      pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = hl_na_msg, err = NA_character_,
+        warn = "pknca_warning_auc_after_max_time"
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = hl_na_msg, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "NA_complex_ lambda.z past tlast gives NA with half-life reason (AUMC)",
+      metric = "aumc", conc = c(4, 3, 2), time = 0:2,
+      interval = c(3, Inf), auc_type = "AUCinf", method = "lin up/log down",
+      check = TRUE, pass_lz = TRUE, lambda_z = NA_complex_,
+      pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = hl_na_msg, err = NA_character_,
+        warn = "pknca_warning_auc_after_max_time"
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = hl_na_msg, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "NA_character_ clast past tlast gives NA with clast reason (AUC)",
+      metric = "auc", conc = c(4, 3, 2), time = 0:2,
+      interval = c(3, Inf), auc_type = "AUCinf", method = "lin up/log down",
+      check = TRUE, pass_lz = TRUE, lambda_z = 0.5,
+      pass_clast = TRUE, clast = NA_character_, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = clast_na_msg, err = NA_character_,
+        warn = "pknca_warning_auc_after_max_time"
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = clast_na_msg, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "NA_character_ clast over finite extrapolated interval gives NA with clast reason (AUC)",
+      metric = "auc", conc = c(4, 3, 2), time = 0:2,
+      interval = c(0, 4), auc_type = "AUCinf", method = "lin up/log down",
+      check = TRUE, pass_lz = TRUE, lambda_z = 0.5,
+      pass_clast = TRUE, clast = NA_character_, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = clast_na_msg, err = NA_character_,
+        warn = "pknca_warning_aucinf_finite_interval"
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = clast_na_msg, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "NA_integer_ clast over finite extrapolated interval gives NA with clast reason (AUMC)",
+      metric = "aumc", conc = c(4, 3, 2), time = 0:2,
+      interval = c(0, 4), auc_type = "AUCinf", method = "lin up/log down",
+      check = TRUE, pass_lz = TRUE, lambda_z = 0.5,
+      pass_clast = TRUE, clast = NA_integer_, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = clast_na_msg, err = NA_character_,
+        warn = "pknca_warning_aucinf_finite_interval"
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = clast_na_msg, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "integer lambda.z and clast give same result as double (AUC)",
+      metric = "auc", conc = c(4, 3, 2), time = 0:2,
+      interval = c(0, Inf), auc_type = "AUCinf", method = "linear",
+      check = TRUE, pass_lz = TRUE, lambda_z = 1L,
+      pass_clast = TRUE, clast = 2L, time_dose = NULL,
+      auxc = list(
+        val = 8, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = 8, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      )
     )
   )
+
+  # Every invalid lambda.z and clast value aborts with the same classed error
+  # in both auxc and auxcint, whether or not the half-life is used.
+  invalid_arg_cases <- list(
+    list(arg = "lambda.z", val = -1, err = "pknca_error_numeric_between"),
+    list(arg = "lambda.z", val = 0, err = "pknca_error_numeric_between"),
+    list(arg = "lambda.z", val = Inf, err = "pknca_error_numeric_between"),
+    list(arg = "lambda.z", val = -Inf, err = "pknca_error_numeric_between"),
+    list(arg = "lambda.z", val = TRUE, err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = FALSE, err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = "bad", err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = numeric(0), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = logical(0), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = character(0), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = c(0.1, 0.2), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = c(NA, NA), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = NULL, err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = list(0.1), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = list(NA), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = factor("0.1"), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = factor(NA), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = as.Date("2020-01-01"), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = as.Date(NA), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = 1 + 0i, err = "pknca_error_lambdaz_invalid"),
+    list(arg = "lambda.z", val = raw(1), err = "pknca_error_lambdaz_invalid"),
+    list(arg = "clast", val = TRUE, err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = FALSE, err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = "bad", err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = numeric(0), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = logical(0), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = character(0), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = c(1, 2), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = c(NA, NA), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = NULL, err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = list(1), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = list(NA), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = factor("1"), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = factor(NA), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = as.Date("2020-01-01"), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = as.Date(NA), err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = 1 + 0i, err = "pknca_error_clast_invalid"),
+    list(arg = "clast", val = raw(1), err = "pknca_error_clast_invalid")
+  )
+  for (item in invalid_arg_cases) {
+    for (int_end in c(2, Inf)) {
+      for (metric in c("auc", "aumc")) {
+        err_spec <- list(
+          val = NA_real_, exclude = NA_character_,
+          err = item$err, warn = character()
+        )
+        cases[[length(cases) + 1L]] <- list(
+          name = sprintf(
+            "invalid %s = %s over [0, %s] (%s)",
+            item$arg, paste(deparse(item$val), collapse = ""), int_end, metric
+          ),
+          metric = metric, conc = c(4, 3, 2), time = 0:2,
+          interval = c(0, int_end), auc_type = "AUCinf",
+          method = "lin up/log down", check = TRUE,
+          pass_lz = TRUE,
+          lambda_z = if (item$arg == "lambda.z") item$val else 0.5,
+          pass_clast = item$arg == "clast",
+          clast = if (item$arg == "clast") item$val else NA_real_,
+          time_dose = NULL,
+          auxc = err_spec,
+          auxcint = err_spec
+        )
+      }
+    }
+  }
 
   for (row in cases) {
     auxc_fn <- if (row$metric == "auc") pk.calc.auc else pk.calc.aumc
@@ -4090,6 +4255,25 @@ test_that("pk.calc.auxc() and pk.calc.auxcint() align on bad, empty, single-poin
       info = paste("auxcint:", row$name)
     )
   }
+
+  # Wrapper check: clast.obs = NA_character_ returns NA with clast reason.
+  expect_warning(
+    res_obs_auc <- pk.calc.auc.inf.obs(
+      conc = c(4, 3, 2), time = 0:2, interval = c(0, 4),
+      lambda.z = 0.5, clast.obs = NA_character_
+    ),
+    class = "pknca_warning_aucinf_finite_interval"
+  )
+  expect_identical(as.numeric(res_obs_auc), NA_real_)
+  expect_identical(attr(res_obs_auc, "exclude", exact = TRUE), clast_na_msg)
+  res_obs_aucint <- expect_no_warning(
+    pk.calc.aucint.inf.obs(
+      conc = c(4, 3, 2), time = 0:2, interval = c(0, 4),
+      lambda.z = 0.5, clast.obs = NA_character_
+    )
+  )
+  expect_identical(as.numeric(res_obs_aucint), NA_real_)
+  expect_identical(attr(res_obs_aucint, "exclude", exact = TRUE), clast_na_msg)
 
   # In pk.nca(), a single measured concentration at 2 h keeps aucint.last = 4
   # (and exclude_nca_count_conc_measured(min_count = 2) excludes it), whereas a

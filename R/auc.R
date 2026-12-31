@@ -156,8 +156,8 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   if (auc.type %in% "AUCinf") {
     # Only AUCinf uses lambda.z and clast; clast is checked after the
     # concentration and time checks, which its default relies on
-    assert_auc_lambdaz(lambda.z, call = .call)
-    assert_auc_clast(clast, clast_name = .clast_name, call = .call)
+    lambda.z <- assert_auc_lambdaz(lambda.z, call = .call)
+    clast <- assert_auc_clast(clast, clast_name = .clast_name, call = .call)
   }
 
   if (auc.type %in% "AUCinf" && is.finite(interval[2])) {
