@@ -1072,6 +1072,12 @@ find_secondary_reference_groups <- function(intervals, row, param, info, conc,
   groups <- conc_info$groups
   pool <- if (st_applicable) !conc_info$has_volume else rep(TRUE, nrow(groups))
   if (!is.null(group_ref)) {
+    if (is.null(group_ref_match)) {
+      rlang::abort( # nocov start
+        "Please report a bug: `group_ref_match` is required with `group_ref`",
+        class = "pknca_error_internal_group_ref_match"
+      ) # nocov end
+    }
     pool <- pool & group_ref_match
   }
   pool_idx <- which(pool)
@@ -2561,8 +2567,7 @@ interval_collection_ends <- function(intervals, test_rows, conc) {
     intervals[test_rows, scope_cols, drop = FALSE], scope_cols
   )
   row_pos <- match(row_keys, names(by_scope))
-  for (i in seq_along(test_rows)) {
-    if (is.na(row_pos[i])) next
+  for (i in which(!is.na(row_pos))) {
     idx <- by_scope[[row_pos[i]]]
     in_win <-
       t_vals[idx] >= intervals$start[test_rows[i]] & t_vals[idx] <= ret[i]
