@@ -1303,14 +1303,22 @@ test_that("aucint.inf.* is NA over an infinite interval without a half-life (#50
       conc = conc, time = time, start = 0, end = Inf,
       clast.obs = 1, lambda.z = NA
     ),
-    structure(NA_real_, exclude = "the half-life is NA")
+    structure(
+      NA_real_,
+      exclude = "the half-life is NA",
+      exclude_fallback = TRUE
+    )
   )
   expect_equal(
     pk.calc.aucint.inf.pred(
       conc = conc, time = time, start = 0, end = Inf,
       clast.pred = NA_real_, lambda.z = NA
     ),
-    structure(NA_real_, exclude = "the half-life is NA")
+    structure(
+      NA_real_,
+      exclude = "the half-life is NA",
+      exclude_fallback = TRUE
+    )
   )
 })
 
@@ -4120,4 +4128,66 @@ test_that("pk.calc.auxc() and pk.calc.auxcint() align on bad, empty, single-poin
   df_excl <- as.data.frame(res_excl)
   s1_excl <- df_excl[df_excl$subject == 1L & df_excl$PPTESTCD == "aucint.last", ]
   expect_match(s1_excl$exclude, "count.conc.measured")
+})
+
+pknca_test_hl_na_clast_no_reason <- function(conc, time, ...) {
+  data.frame(lambda.z = 0.5, clast.pred = NA_real_)
+}
+
+pknca_test_hl_na_clast_with_reason <- function(conc, time, ...) {
+  structure(
+    data.frame(lambda.z = 0.5, clast.pred = NA_real_),
+    exclude = "Custom half-life clast failure"
+  )
+}
+
+test_that("aucint.inf.pred in pk.nca() uses clast is NA only when no input gave a reason", {
+  local_interval_cols()
+  d_conc <- data.frame(subject = 1L, time = c(0, 1, 2, 4), conc = c(0, 1, 4, 2))
+  d_dose <- data.frame(subject = 1L, time = 0, dose = 100)
+  d_int <- data.frame(start = 0, end = 8, aucint.inf.pred = TRUE)
+
+  fn_no_reason <- "pknca_test_hl_na_clast_no_reason_"
+  local_global_fun(fn_no_reason, pknca_test_hl_na_clast_no_reason)
+  hl_spec <- get.interval.cols()[["half.life"]]
+  add.interval.col(
+    name = "half.life",
+    FUN = fn_no_reason,
+    values = hl_spec$values,
+    unit_type = hl_spec$unit_type,
+    pretty_name = hl_spec$pretty_name,
+    desc = hl_spec$desc,
+    depends = hl_spec$depends,
+    formalsmap = list()
+  )
+  res_no_reason <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = d_int
+  )))
+  row_no_reason <- res_no_reason[res_no_reason$PPTESTCD == "aucint.inf.pred", ]
+  expect_identical(row_no_reason$PPORRES, NA_real_)
+  expect_identical(row_no_reason$exclude, "clast is NA")
+
+  fn_with_reason <- "pknca_test_hl_na_clast_with_reason_"
+  local_global_fun(fn_with_reason, pknca_test_hl_na_clast_with_reason)
+  add.interval.col(
+    name = "half.life",
+    FUN = fn_with_reason,
+    values = hl_spec$values,
+    unit_type = hl_spec$unit_type,
+    pretty_name = hl_spec$pretty_name,
+    desc = hl_spec$desc,
+    depends = hl_spec$depends,
+    formalsmap = list()
+  )
+  res_with_reason <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = d_int
+  )))
+  row_with_reason <-
+    res_with_reason[res_with_reason$PPTESTCD == "aucint.inf.pred", ]
+  expect_identical(row_with_reason$PPORRES, NA_real_)
+  expect_identical(row_with_reason$exclude, "Custom half-life clast failure")
 })

@@ -1728,18 +1728,44 @@ bind_interval_result <- function(interval_cols, calculated) {
   )
 }
 
+# Split exclusion reason strings on "; ", dropping NA and empty entries while
+# keeping each distinct reason in the order it first appears.
+split_exclude_reasons <- function(reasons) {
+  reasons <- stats::na.omit(as.character(reasons))
+  if (length(reasons) == 0L) {
+    return(character(0))
+  }
+  parts <- unique(unlist(strsplit(reasons, split = "; ", fixed = TRUE)))
+  parts[nzchar(parts)]
+}
+
+# Return NA_real_ with a fallback exclusion reason: direct calls carry it in
+# their "exclude" attribute, while pk.nca() adds it only when no used input
+# already gave an exclusion reason.
+na_fallback_exclude <- function(reason) {
+  structure(NA_real_, exclude = reason, exclude_fallback = TRUE)
+}
+
 # Combine exclusion reasons from a calculation's inputs with the exclusion the
 # calculation itself set (the "exclude" attribute).  "DO NOT EXCLUDE" on the
-# result wins and clears everything.  Each input's exclusion may already be
-# several reasons joined with "; ", so they are split before a reason given by
-# more than one input (cmax and cmin of an all-missing profile) is listed once.
+# result wins and clears everything.  When `fallback` is TRUE, `from_result`
+# is used only when no input gave an exclusion reason.  Each input's exclusion
+# may already be several reasons joined with "; ", so they are split before a
+# reason given by more than one input (cmax and cmin of an all-missing
+# profile) is listed once.
 # Documented in vignettes/v80-writing-parameter-functions.Rmd.
-combine_exclude_reasons <- function(from_inputs, from_result) {
-  reasons <- stats::na.omit(as.character(c(from_inputs, from_result)))
-  reasons <- unique(unlist(strsplit(reasons, split = "; ", fixed = TRUE)))
+combine_exclude_reasons <- function(
+  from_inputs, from_result, fallback = FALSE
+) {
   if (identical(from_result, "DO NOT EXCLUDE")) {
-    NA_character_
-  } else if (length(reasons) > 0) {
+    return(NA_character_)
+  }
+  input_reasons <- split_exclude_reasons(from_inputs)
+  if (isTRUE(fallback) && length(input_reasons) > 0L) {
+    return(paste(input_reasons, collapse = "; "))
+  }
+  reasons <- unique(c(input_reasons, split_exclude_reasons(from_result)))
+  if (length(reasons) > 0L) {
     paste(reasons, collapse = "; ")
   } else {
     NA_character_
@@ -2521,12 +2547,18 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       # changes to this section of code there.
       # A calculation may name arguments that did not enter its result
       # ("exclude_unused_args"), and their exclusion reasons do not apply to it
-      args_used <- setdiff(names(exclude_from_argument), attr(tmp_result, "exclude_unused_args"))
+      args_used <- setdiff(
+        names(exclude_from_argument),
+        attr(tmp_result, "exclude_unused_args")
+      )
       attr(tmp_result, "exclude_unused_args") <- NULL
+      exclude_fallback <- isTRUE(attr(tmp_result, "exclude_fallback"))
+      attr(tmp_result, "exclude_fallback") <- NULL
       exclude_reason <-
         combine_exclude_reasons(
           unlist(exclude_from_argument[args_used], use.names = FALSE),
-          attr(tmp_result, "exclude")
+          attr(tmp_result, "exclude"),
+          fallback = exclude_fallback
         )
       # The handling of the method column (PPANMETH).  Not every calculation
       # function sets a "method" attribute at run time; when one does not, but

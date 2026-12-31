@@ -2653,8 +2653,11 @@ analysis that relied on the generated intervals:
   before the dose after the interval"`.
 
 * `pk.calc.auc.inf*()` and `pk.calc.aumc.inf*()` (via `pk.calc.auxc()`) with
-  `lambda.z = NA` now return `NA` with the exclusion reason `"the half-life is
-  NA"`, matching `pk.calc.auxcint()`.
+  `lambda.z = NA` now return `NA` with the fallback exclusion reason `"the
+  half-life is NA"` (kept on direct calls and used by `pk.nca()` only when no
+  input already gave a reason, via `exclude_fallback = TRUE`; see
+  `vignette("v80-writing-parameter-functions")`) while keeping the `"method"`
+  attribute, matching `pk.calc.auxcint()`.
 
 * `pk.calc.auxcint()` with `check = FALSE` and `NA` concentrations that are
   otherwise all zero now returns `0` (`exclude = "DO NOT EXCLUDE"`), matching
@@ -2664,8 +2667,9 @@ analysis that relied on the generated intervals:
   `lambda.z`, and `clast`: invalid `check` (including `NA`), `lambda.z`, and
   `clast` raise the same classed errors (`pknca_error_check_invalid`,
   `pknca_error_lambdaz_invalid`, `pknca_error_clast_invalid`) in both, and
-  `clast = NA` with a usable `lambda.z` returns `NA` with `"clast is NA"`
-  instead of aborting with an internal bug error.
+  `clast = NA` with a usable `lambda.z` returns `NA` with the fallback
+  exclusion reason `"clast is NA"` (used by `pk.nca()` only when no input
+  already gave a reason) instead of aborting with an internal bug error.
 
 * Direct calls to `pk.calc.auc()` and `pk.calc.aumc()` (and their wrappers) now
   snap sample times within floating-point tolerance to the interval bounds via

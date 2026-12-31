@@ -356,7 +356,12 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
     pknca_warning_interp_extrap_conc_dose = rlang::cnd_muffle
   )
   if (is.na(res_c0)) {
-    return(auxciv_int_result(res_c0, auc.type = auc.type))
+    return(auxciv_int_result(
+      res_c0,
+      auc.type = auc.type,
+      halflife_enters = isTRUE(attr(res_c0, "exclude_fallback", exact = TRUE)),
+      method = attr(res_c0, "method", exact = TRUE)
+    ))
   }
   value <- as.numeric(res_c0)
   attr(value, "exclude") <- attr(auxc, "exclude", exact = TRUE)

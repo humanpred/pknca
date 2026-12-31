@@ -2814,3 +2814,30 @@ test_that("lin-log IV bolus AUC and AUMC use Tmax of the profile with C0 in plac
     tolerance = 1e-12
   )
 })
+
+test_that("pk.calc.auciv() and pk.calc.auciv.int() keep fallback exclude and method on NA half-life", {
+  expect_equal(
+    pk.calc.auciv(
+      conc = c(10, 8, 4), time = c(0, 1, 2), c0 = 10, auc = NA_real_,
+      auc.type = "AUCinf", lambda.z = NA_real_, clast = 4
+    ),
+    structure(
+      NA_real_,
+      exclude = "the half-life is NA",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv.int(
+      conc = c(8, 4), time = c(1, 2), start = 0, end = Inf,
+      time.dose = 0, route = "intravascular", duration.dose = 0,
+      auc = 10, auc.type = "AUCinf", lambda.z = NA_real_, clast = 4
+    ),
+    structure(
+      NA_real_,
+      exclude = "the half-life is NA",
+      exclude_fallback = TRUE
+    )
+  )
+})
