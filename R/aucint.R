@@ -396,6 +396,8 @@ auxcint_single <- function(
   if (!clast_given) {
     clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
   }
+  # The piece before an inner post-bolus sample can be all BLQ even when the
+  # full profile has positive concentrations after the bolus.
   if (all(data$conc %in% c(0, NA))) {
     return(structure(0, exclude = "DO NOT EXCLUDE"))
   }
@@ -548,9 +550,6 @@ auxcint_single <- function(
       } else {
         pk.calc.tlast(conc = conc_interp, time = time_interp, check = FALSE)
       }
-    if (is.na(tlast_integrate)) {
-      tlast_integrate <- max(time_interp)
-    }
     interval_method <-
       choose_interval_method_profile(
         conc = conc_interp, time = time_interp, tlast = tlast_integrate,
