@@ -412,16 +412,11 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   )
   res_c0 <- auxciv_int_call(c0_fun, c0_args)
   if (is.na(res_c0)) {
-    return(auxciv_int_result(
-      res_c0,
-      auc.type = auc.type,
-      halflife_enters = isTRUE(attr(res_c0, "exclude_fallback", exact = TRUE)),
-      method = attr(res_c0, "method", exact = TRUE)
-    ))
+    return(auxciv_int_na_result(res_c0, auc.type))
   }
   res_orig <- auxciv_int_call(c0_fun, orig_args)
   if (is.na(res_orig)) {
-    return(auxciv_int_result(res_orig, auc.type = auc.type))
+    return(auxciv_int_na_result(res_orig, auc.type))
   }
   value <- as.numeric(auxc) + as.numeric(res_c0) - as.numeric(res_orig)
   attr(value, "exclude") <- attr(auxc, "exclude", exact = TRUE)
@@ -449,6 +444,17 @@ auxciv_int_call <- function(fun, args) {
 
 auxciv_int_na <- function(exclude, auc.type) {
   auxciv_int_result(structure(NA_real_, exclude = exclude), auc.type)
+}
+
+# Forward an NA result from pk.calc.auxcint() with its half-life and method
+# metadata.
+auxciv_int_na_result <- function(res, auc.type) {
+  auxciv_int_result(
+    res,
+    auc.type = auc.type,
+    halflife_enters = isTRUE(attr(res, "exclude_fallback", exact = TRUE)),
+    method = attr(res, "method", exact = TRUE)
+  )
 }
 
 # Return `auxc` unchanged (infusion or C0 == conc at `start`), reading AUCinf
