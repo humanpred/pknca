@@ -3314,6 +3314,36 @@ test_that("pk.calc.aucint excludes a post-bolus sample at the next IV bolus from
       exclude = "no concentration data before the dose after the interval"
     )
   )
+
+  # Falling metabolite (14 < 20) and equal-to-previous (14 == 14) at an IV
+  # bolus stay predose: [0, 24] includes t = 24 and [0, 30] does not split.
+  t_met <- c(0, 1, 4, 12, 24, 24.5, 30)
+  c_met <- c(0, 5, 12, 20, 14, 13.5, 17)
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(
+      conc = c_met, time = t_met, start = 0, end = 24,
+      time.dose = doses, route = "intravascular", duration.dose = 0,
+      method = "linear"
+    )),
+    2.5 + 25.5 + 128 + 204
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(
+      conc = c_met, time = t_met, start = 0, end = 30,
+      time.dose = doses, route = "intravascular", duration.dose = 0,
+      method = "linear"
+    )),
+    2.5 + 25.5 + 128 + 204 + (14 + 13.5) / 2 * 0.5 + (13.5 + 17) / 2 * 5.5
+  )
+  c_eq <- c(0, 5, 12, 14, 14, 13.5, 10)
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(
+      conc = c_eq, time = t_met, start = 0, end = 24,
+      time.dose = doses, route = "intravascular", duration.dose = 0,
+      method = "linear"
+    )),
+    300
+  )
 })
 
 test_that("pk.calc.aucint cleans the whole profile when no sample lies between the prior dose and interval start", {

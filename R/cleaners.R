@@ -253,6 +253,28 @@ is_collection_conc <- function(data_conc) {
        any((as.numeric(data_conc$duration) > 0) %in% TRUE))
 }
 
+# Is the measured concentration at IV bolus time `d` strictly above both the
+# nearest earlier measured sample (if any) and the nearest later measured
+# sample in `(d, next_d]` (excluding samples already marked post-bolus)?
+# Expects `t_ord` sorted with NAs last; NA concentrations are skipped and BLQ
+# (0) counts as 0.
+is_post_bolus_at_dose <- function(
+  c_ord, t_ord, d, next_d = Inf, pb_ord = logical(length(t_ord))
+) {
+  at_d <- t_ord %in% d
+  c0 <- c_ord[at_d]
+  c0 <- c0[!(c0 %in% c(NA, 0))]
+  if (length(c0) != 1L) return(FALSE)
+  after_d <- !is.na(t_ord) & t_ord > d & t_ord <= next_d &
+    !pb_ord & !is.na(c_ord)
+  if (!any(after_d)) return(FALSE)
+  if (!isTRUE(c0 > c_ord[which(after_d)[1L]])) return(FALSE)
+  before_d <- !is.na(t_ord) & t_ord < d & !is.na(c_ord)
+  if (!any(before_d)) return(TRUE)
+  prev_idx <- which(before_d)
+  isTRUE(c0 > c_ord[prev_idx[length(prev_idx)]])
+}
+
 # Identify post-injection samples at IV bolus dose times.  By default skips a
 # bolus at or before the earliest sample or dose; `include_first = TRUE` checks
 # every bolus for the interval-end rule.  When `post_bolus_times` is given
@@ -294,13 +316,9 @@ post_bolus_sample_mask <- function(
   for (d in rev(bolus_times)) {
     idx_d <- match(d, doses)
     next_d <- if (idx_d < length(doses)) doses[idx_d + 1L] else Inf
-    at_d <- t_ord %in% d
-    c0 <- c_ord[at_d]
-    c0 <- c0[!(c0 %in% c(NA, 0))]
-    if (length(c0) != 1L) next
-    in_prof <- !is.na(t_ord) & t_ord > d & t_ord <= next_d &
-      !pb_ord & !is.na(c_ord)
-    if (any(in_prof)) pb_ord[at_d] <- isTRUE(c0 > c_ord[which(in_prof)[1L]])
+    if (is_post_bolus_at_dose(c_ord, t_ord, d, next_d, pb_ord)) {
+      pb_ord[t_ord %in% d] <- TRUE
+    }
   }
   if (!needs_sort) return(pb_ord)
   replace(logical(n), ord, pb_ord)
@@ -325,8 +343,7 @@ group_post_bolus_times <- function(
   cand <- blq_iv_bolus_times(td, rt, dur)
   cand <- cand[cand %in% data_conc$time]
   if (length(cand) == 0L) return(numeric(0))
-  tail_c <- data_conc$conc[(data_conc$time >= cand[1L]) %in% TRUE]
-  cleaned <- if (anyNA(tail_c) || any(tail_c == 0)) {
+  cleaned <- if (anyNA(data_conc$conc) || any(data_conc$conc == 0)) {
     clean_conc_blq_by_profile(
       conc = data_conc$conc, time = data_conc$time,
       time.dose = td, route = rt, duration.dose = dur, options = options
@@ -379,10 +396,14 @@ clean_conc_blq_dose_group <- function(
       if (!is.null(post_bolus_times)) {
         is_post_bolus[p] <- cuts[p] %in% post_bolus_times
       } else if (cuts[p] %in% bolus_times) {
-        c0_pb <- pk.calc.c0.method.c0_above_c1(
-          kept_c, t_grp[kept_pos], cuts[p], check = FALSE
+        prev_pos <- which(t_grp < cuts[p])
+        c_before <- c_grp[prev_pos]
+        if (is.numeric(conc.na)) c_before[is.na(c_before)] <- conc.na
+        is_post_bolus[p] <- is_post_bolus_at_dose(
+          c_ord = c(c_before, kept_c),
+          t_ord = c(t_grp[prev_pos], t_grp[kept_pos]),
+          d = cuts[p]
         )
-        is_post_bolus[p] <- !is.na(c0_pb)
       }
       if (!is_post_bolus[p]) {
         keep_lead <- !(kept_pos %in% lead_pos)

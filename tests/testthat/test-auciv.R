@@ -2361,30 +2361,51 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
   )
 
   # C0 back-extrapolation for dose 1 does not borrow dose 2's post-bolus sample
-  # (24, 90): with only (2, 100) in dose 1, C0 falls back to C1 = 100 rather
-  # than log-slope from (2, 100) and (24, 90).
+  # (24, 90) (above both 50 and 45): with only (2, 50) in dose 1, C0 falls back
+  # to C1 = 50 and auc_one = 50, auciv = 100.
   time_one <- c(2, 24, 26, 30)
-  conc_one <- c(100, 90, 45, 20)
+  conc_one <- c(50, 90, 45, 20)
   auc_one <- pk.calc.aucint.last(
     conc = conc_one, time = time_one, start = 0, end = 24,
     time.dose = doses, route = "intravascular", duration.dose = 0,
     options = opts_lin
   )
-  expect_equal(as.numeric(auc_one), 100)
+  expect_equal(as.numeric(auc_one), 50)
   expect_equal(
     as.numeric(pk.calc.auciv.int(
       conc = conc_one, time = time_one, start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 0,
       auc = as.numeric(auc_one), options = opts_lin
     )),
-    200
+    100
   )
 
-  # With no post-dose sample in dose 1 before post-bolus (24, 90), auciv.int
-  # reports no concentration after the IV bolus dose in the interval
+  # Larger earlier dose whose sample is higher (100 > 90): (24, 90) stays
+  # predose for dose 1, giving linear auc = 100 + (100 + 90)/2 * 22 = 2190 and
+  # log-slope c0 = 100 * (100 / 90)^(2 / 22).
+  conc_hi <- c(100, 90, 45, 20)
+  auc_hi <- pk.calc.aucint.last(
+    conc = conc_hi, time = time_one, start = 0, end = 24,
+    time.dose = doses, route = "intravascular", duration.dose = 0,
+    options = opts_lin
+  )
+  expect_equal(as.numeric(auc_hi), 2190)
+  c0_hi <- 100 * (100 / 90)^(2 / 22)
+  expect_equal(
+    as.numeric(pk.calc.auciv.int(
+      conc = conc_hi, time = time_one, start = 0, end = 24,
+      time.dose = doses, route = "intravascular", duration.dose = 0,
+      auc = as.numeric(auc_hi), options = opts_lin
+    )),
+    2190 + c0_hi,
+    tolerance = 1e-10
+  )
+
+  # With no post-dose sample in dose 1 before post-bolus (24, 90) (above both
+  # 50 and 45), auciv.int reports no concentration after the IV bolus dose
   expect_equal(
     pk.calc.auciv.int(
-      conc = c(100, 90, 45), time = c(0, 24, 26), start = 0, end = 24,
+      conc = c(50, 90, 45), time = c(0, 24, 26), start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 0,
       auc = 0, options = opts_lin
     ),

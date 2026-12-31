@@ -522,13 +522,16 @@ test_that("pk.nca never excludes collection data at an IV bolus dose time", {
   times <- c(0, 6, 12, 24, 36)
   durs <- c(6, 6, 12, 12, 12)
 
-  # Volume + duration: ae keeps the t = 24 collection whether conc[4] > conc[5]
-  # or conc[4] < conc[5].
+  # Volume + duration: ae keeps the t = 24 collection whether conc[4] is
+  # falling, rising, or strictly above both neighbors.
   u_dec <- data.frame(
     id = 1, time = times, conc = c(50, 20, 10, 5, 3), vol = 100, dur = durs
   )
   u_inc <- data.frame(
     id = 1, time = times, conc = c(50, 20, 10, 3, 5), vol = 100, dur = durs
+  )
+  u_peak <- data.frame(
+    id = 1, time = times, conc = c(50, 20, 10, 15, 3), vol = 100, dur = durs
   )
   res_dec <- as.data.frame(pk.nca(PKNCAdata(
     PKNCAconc(u_dec, conc ~ time | id, volume = "vol", duration = "dur"),
@@ -540,32 +543,38 @@ test_that("pk.nca never excludes collection data at an IV bolus dose time", {
     o_dose,
     intervals = data.frame(start = 0, end = 24, ae = TRUE)
   )))
+  res_peak <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(u_peak, conc ~ time | id, volume = "vol", duration = "dur"),
+    o_dose,
+    intervals = data.frame(start = 0, end = 24, ae = TRUE)
+  )))
   expect_equal(res_dec$PPORRES, 8500)
   expect_equal(res_inc$PPORRES, 8300)
+  expect_equal(res_peak$PPORRES, 9500)
 
-  # Volume only (no duration column) also keeps the t = 24 collection.
+  # Volume only (no duration column) also keeps the t = 24 peak collection.
   res_vol <- as.data.frame(pk.nca(PKNCAdata(
-    PKNCAconc(u_dec, conc ~ time | id, volume = "vol"),
+    PKNCAconc(u_peak, conc ~ time | id, volume = "vol"),
     o_dose,
     intervals = data.frame(start = 0, end = 24, ae = TRUE, ctrough = TRUE)
   )))
-  expect_equal(res_vol$PPORRES[res_vol$PPTESTCD == "ae"], 8500)
-  expect_equal(res_vol$PPORRES[res_vol$PPTESTCD == "ctrough"], 5)
+  expect_equal(res_vol$PPORRES[res_vol$PPTESTCD == "ae"], 9500)
+  expect_equal(res_vol$PPORRES[res_vol$PPTESTCD == "ctrough"], 15)
 
   # Positive duration only (no volume column) also keeps t = 24, including in
-  # aucint.last (linear: (50+20)/2*6 + (20+10)/2*6 + (10+5)/2*12 = 390).
+  # aucint.last (linear: (50+20)/2*6 + (20+10)/2*6 + (10+15)/2*12 = 450).
   res_dur <- as.data.frame(pk.nca(PKNCAdata(
-    PKNCAconc(u_dec, conc ~ time | id, duration = "dur"),
+    PKNCAconc(u_peak, conc ~ time | id, duration = "dur"),
     o_dose,
     intervals = data.frame(start = 0, end = 24, ctrough = TRUE, aucint.last = TRUE),
     options = list(auc.method = "linear")
   )))
-  expect_equal(res_dur$PPORRES[res_dur$PPTESTCD == "ctrough"], 5)
-  expect_equal(res_dur$PPORRES[res_dur$PPTESTCD == "aucint.last"], 390)
+  expect_equal(res_dur$PPORRES[res_dur$PPTESTCD == "ctrough"], 15)
+  expect_equal(res_dur$PPORRES[res_dur$PPTESTCD == "aucint.last"], 450)
 
   # Control: duration = 0 without volume marks point-in-time samples, so
-  # (24, 5) > (36, 3) is excluded as post-bolus (linear [0, 12] = 300).
-  u_pt <- u_dec
+  # (24, 15) (above both 10 and 3) is excluded as post-bolus (linear [0, 12] = 300).
+  u_pt <- u_peak
   u_pt$dur <- 0
   res_pt <- as.data.frame(pk.nca(PKNCAdata(
     PKNCAconc(u_pt, conc ~ time | id, duration = "dur"),

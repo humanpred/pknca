@@ -77,10 +77,13 @@
 #' only with data before the dose (as is the case for `route.dose ==
 #' "extravascular"`), and when `out.after` is `TRUE`, interpolation occurs
 #' from the data after dosing.  A sample measured at an IV bolus dose time that
-#' is strictly above the next cleaned sample is treated as drawn just after
-#' injection (`out_after = TRUE`) and counts only for the new dose, so times
-#' before that bolus extrapolate from the earlier dose's samples rather than
-#' interpolating to it.
+#' is strictly above both the previous and next cleaned samples in the same
+#' profile (or strictly above the next when there is no previous sample) is
+#' treated as drawn just after injection (`out_after = TRUE`) and counts only
+#' for the new dose, so times before that bolus extrapolate from the earlier
+#' dose's samples rather than interpolating to it; a sample at or below a higher
+#' previous sample (such as a falling metabolite or a smaller bolus after a
+#' larger earlier dose) is kept as predose.
 #'
 #' @seealso [pk.calc.clast.obs()], [pk.calc.half.life()], [pk.calc.c0()]
 #' @family Concentration interpolation and extrapolation
@@ -435,8 +438,9 @@ interp.extrap.conc.dose <- function(conc, time,
   # Generate a single timeline
 
   # Concentrations at a dose time are predose unless they are post-bolus
-  # (strictly above the next sample after an IV bolus), in which case they
-  # belong only to the new dose.
+  # (strictly above both the previous and next samples at an IV bolus, or above
+  # the next when there is no previous sample), in which case they belong only
+  # to the new dose.
   data_conc$out_after <- post_bolus
   bolus_times <- blq_iv_bolus_times(time.dose, route.dose, duration.dose)
   unique_dose_time <- sort(unique(time.dose), na.last = TRUE)

@@ -954,13 +954,25 @@ test_that("post_bolus_sample_mask identifies post-injection samples after cleani
   # Dose without samples between two bolus doses still bounds the earlier dose
   expect_identical(
     post_bolus_sample_mask(
+      conc = c(50, 80, 10),
+      time = c(0, 10, 20),
+      time.dose = c(0, 5, 10),
+      route = "intravascular",
+      duration.dose = 0,
+      include_first = TRUE
+    ),
+    c(FALSE, TRUE, FALSE)
+  )
+  # When the earlier dose's sample is higher, the sample at 10 stays predose
+  expect_identical(
+    post_bolus_sample_mask(
       conc = c(100, 50, 10),
       time = c(0, 10, 20),
       time.dose = c(0, 5, 10),
       route = "intravascular",
       duration.dose = 0
     ),
-    c(FALSE, TRUE, FALSE)
+    c(FALSE, FALSE, FALSE)
   )
 
   # Predose sample before the first IV bolus dose
@@ -1000,8 +1012,20 @@ test_that("post_bolus_sample_mask identifies post-injection samples after cleani
     rep(FALSE, length(time_2d))
   )
 
-  # Backwards propagation: when dose 1 has no sample in (0, 24), (24, 90) is
-  # post-bolus for dose 2 and excluded from dose 1, so (0, 100) has no c1
+  # Backwards propagation: when dose 1 has no sample in (0, 24), post-bolus
+  # (24, 90) (above both 50 and 45) is excluded from dose 1, so (0, 50) has no
+  # next sample; when dose 1's sample is higher (100 > 90), (24, 90) stays predose
+  expect_identical(
+    post_bolus_sample_mask(
+      conc = c(50, 90, 45),
+      time = c(0, 24, 26),
+      time.dose = doses,
+      route = "intravascular",
+      duration.dose = 0,
+      include_first = TRUE
+    ),
+    c(FALSE, TRUE, FALSE)
+  )
   expect_identical(
     post_bolus_sample_mask(
       conc = c(100, 90, 45),
@@ -1010,7 +1034,7 @@ test_that("post_bolus_sample_mask identifies post-injection samples after cleani
       route = "intravascular",
       duration.dose = 0
     ),
-    c(FALSE, TRUE, FALSE)
+    c(FALSE, FALSE, FALSE)
   )
 
   # Unsorted input preserves input row order
@@ -1269,10 +1293,16 @@ test_that("clean.conc.blq preserves extra columns, row names, named vectors, and
 test_that("group_post_bolus_times skips collection data and post_bolus_sample_mask honors precomputed times", {
   d_dose <- data.frame(time = c(0, 24), route = "intravascular", duration = 0)
   d_base <- data.frame(
-    conc = c(50, 20, 10, 5, 3),
+    conc = c(50, 20, 10, 15, 3),
     time = c(0, 6, 12, 24, 36)
   )
   expect_identical(group_post_bolus_times(d_base, d_dose), c(0, 24))
+  # Monotonically falling profile keeps (24, 5) as predose (5 <= 10)
+  d_fall <- data.frame(
+    conc = c(50, 20, 10, 5, 3),
+    time = c(0, 6, 12, 24, 36)
+  )
+  expect_identical(group_post_bolus_times(d_fall, d_dose), 0)
 
   # Volume (including 0) or positive duration marks collection data -> none
   expect_identical(
@@ -1334,4 +1364,168 @@ test_that("group_post_bolus_times skips collection data and post_bolus_sample_ma
     ),
     c(FALSE, FALSE)
   )
+})
+
+test_that("post_bolus_sample_mask requires concentration strictly above both neighbors", {
+  doses <- c(0, 24)
+  d_dose <- data.frame(time = doses, route = "intravascular", duration = 0)
+
+  # Falling metabolite sharing parent IV bolus doses: 14 < 20 stays predose
+  t_met <- c(0, 1, 4, 12, 24, 24.5, 30)
+  c_met <- c(0, 5, 12, 20, 14, 13.5, 17)
+  expect_identical(
+    post_bolus_sample_mask(
+      c_met, t_met, time.dose = doses, route = "intravascular",
+      duration.dose = 0, include_first = TRUE
+    ),
+    rep(FALSE, length(t_met))
+  )
+  expect_identical(
+    group_post_bolus_times(data.frame(conc = c_met, time = t_met), d_dose),
+    numeric(0)
+  )
+
+  # Drug after a bolus: sample above both neighbors (95 > 20 and 95 > 60)
+  c_drug <- c(100, 80, 50, 20, 95, 60, 30)
+  expect_identical(
+    post_bolus_sample_mask(
+      c_drug, t_met, time.dose = doses, route = "intravascular",
+      duration.dose = 0
+    ),
+    c(FALSE, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE)
+  )
+  expect_identical(
+    group_post_bolus_times(data.frame(conc = c_drug, time = t_met), d_dose),
+    c(0, 24)
+  )
+
+  # Sample strictly above next and equal to previous is not post-bolus
+  c_eq <- c(0, 5, 12, 14, 14, 13.5, 10)
+  expect_identical(
+    post_bolus_sample_mask(
+      c_eq, t_met, time.dose = doses, route = "intravascular",
+      duration.dose = 0, include_first = TRUE
+    ),
+    rep(FALSE, length(t_met))
+  )
+  expect_identical(
+    group_post_bolus_times(data.frame(conc = c_eq, time = t_met), d_dose),
+    numeric(0)
+  )
+
+  # No previous measured sample (earliest sample or only NA before bolus):
+  # only the next sample decides
+  expect_identical(
+    post_bolus_sample_mask(
+      c(90, 60), c(0, 1), time.dose = 0, route = "intravascular",
+      duration.dose = 0, include_first = TRUE
+    ),
+    c(TRUE, FALSE)
+  )
+  expect_identical(
+    post_bolus_sample_mask(
+      c(NA_real_, 90, 60), c(-2, 0, 1), time.dose = 0, route = "intravascular",
+      duration.dose = 0, include_first = TRUE
+    ),
+    c(FALSE, TRUE, FALSE)
+  )
+  expect_identical(
+    post_bolus_sample_mask(
+      c(90, 90, 60), c(-2, 0, 1), time.dose = 0, route = "intravascular",
+      duration.dose = 0, include_first = TRUE
+    ),
+    c(FALSE, FALSE, FALSE)
+  )
+
+  # Larger earlier dose whose sample is higher keeps the later bolus sample as
+  # predose
+  t_hi <- c(0, 4, 12, 20, 24, 26, 30)
+  c_hi <- c(500, 300, 180, 120, 95, 60, 30)
+  expect_identical(
+    post_bolus_sample_mask(
+      c_hi, t_hi, time.dose = doses, route = "intravascular",
+      duration.dose = 0
+    ),
+    rep(FALSE, length(t_hi))
+  )
+  expect_identical(
+    group_post_bolus_times(data.frame(conc = c_hi, time = t_hi), d_dose),
+    0
+  )
+
+  # NA is skipped on both sides; BLQ counts as 0
+  t_nb <- c(0, 12, 20, 24, 24.5, 25)
+  c_na_hi <- c(0, 20, NA_real_, 14, 13.5, 10)
+  expect_identical(
+    post_bolus_sample_mask(
+      c_na_hi, t_nb, time.dose = doses, route = "intravascular",
+      duration.dose = 0
+    ),
+    rep(FALSE, length(t_nb))
+  )
+  expect_identical(
+    group_post_bolus_times(data.frame(conc = c_na_hi, time = t_nb), d_dose),
+    numeric(0)
+  )
+  # With conc.na = 0, the NA at 20 h becomes 0 before the 24 h bolus, so 14 > 0
+  expect_identical(
+    group_post_bolus_times(
+      data.frame(conc = c_na_hi, time = t_nb),
+      d_dose,
+      options = list(conc.na = 0)
+    ),
+    24
+  )
+  c_na_lo <- c(0, 5, NA_real_, 14, NA_real_, 13.5)
+  expect_identical(
+    post_bolus_sample_mask(
+      c_na_lo, t_nb, time.dose = doses, route = "intravascular",
+      duration.dose = 0
+    ),
+    c(FALSE, FALSE, FALSE, TRUE, FALSE, FALSE)
+  )
+  # BLQ (0) immediately before bolus counts as 0: 14 > 0 and 14 > 13.5 -> post-bolus,
+  # and clean_conc_blq_by_profile keeps (20, 0) as trailing BLQ of dose 1
+  c_blq_prev <- c(100, 20, 0, 14, 13.5, 10)
+  expect_identical(
+    clean_conc_blq_by_profile(
+      c_blq_prev, t_nb, time.dose = doses, route = "intravascular",
+      duration.dose = 0
+    ),
+    data.frame(conc = c_blq_prev, time = t_nb)
+  )
+  expect_identical(
+    group_post_bolus_times(data.frame(conc = c_blq_prev, time = t_nb), d_dose),
+    c(0, 24)
+  )
+  # Under conc.blq = "drop", (20, 0) is dropped so previous cleaned sample is 20
+  expect_identical(
+    group_post_bolus_times(
+      data.frame(conc = c_blq_prev, time = t_nb),
+      d_dose,
+      options = list(conc.blq = "drop")
+    ),
+    0
+  )
+  # Falling metabolite with a middle BLQ before dose 2: (24, 14) stays predose
+  # because (12, 20) > 14, so (4, 0) is dropped as middle BLQ
+  t_mblq <- c(0, 4, 12, 20, 24, 24.5)
+  c_mblq <- c(10, 0, 20, NA_real_, 14, 13.5)
+  expect_equal(
+    clean_conc_blq_by_profile(
+      c_mblq, t_mblq, time.dose = doses, route = "intravascular",
+      duration.dose = 0
+    ),
+    structure(
+      data.frame(conc = c(10, 20, 14, 13.5), time = c(0, 12, 24, 24.5)),
+      row.names = c(1L, 3L, 5L, 6L)
+    )
+  )
+
+  # Degenerate inputs for is_post_bolus_at_dose()
+  expect_false(is_post_bolus_at_dose(numeric(0), numeric(0), d = 0))
+  expect_false(is_post_bolus_at_dose(10, 0, d = 0))
+  expect_false(is_post_bolus_at_dose(c(NA_real_, NA_real_), c(0, 1), d = 0))
+  expect_false(is_post_bolus_at_dose(c(0, 5), c(0, 1), d = 0))
+  expect_false(is_post_bolus_at_dose(c(10, 10, 5), c(0, 0, 1), d = 0))
 })

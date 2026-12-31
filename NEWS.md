@@ -19,18 +19,21 @@ the dosing including dose amount and route.
   later dose to return `0` instead of interpolating down to the washout zero.
   A point-in-time concentration sample at a dose time is treated as predose
   and counts for both adjacent doses, except at an IV bolus where a sample
-  strictly above the next cleaned sample (decided once on the measured total
-  concentrations and reused for total, unbound, and sparse parameters) is
-  treated as drawn just after injection and counts only for the new dose across
-  `pk.nca()`, BLQ cleaning, interval AUC/AUMC, and dose-aware
-  interpolation/extrapolation; collection data with a volume or positive
-  duration (such as urine or feces) are never excluded by this rule.  In
-  `pk.nca()`, every parameter leaves that sample out of an interval ending at
-  the bolus and keeps it in intervals starting at or containing the bolus,
-  while `pk.calc.auxcint()` splits an interval spanning the bolus so the piece
-  before it integrates as if the interval ended there.  Results without
-  `time.dose`, or with a single dose at or before the earliest sample (except
-  intervals ending at an IV bolus with a post-bolus sample), are unchanged.
+  strictly above both the previous and next cleaned samples in the same profile
+  (or strictly above the next when there is no previous sample; decided once on
+  the measured total concentrations and reused for total, unbound, and sparse
+  parameters) is treated as drawn just after injection and counts only for the
+  new dose across `pk.nca()`, BLQ cleaning, interval AUC/AUMC, and dose-aware
+  interpolation/extrapolation; a sample at or below a higher previous sample
+  (such as a falling metabolite or a smaller bolus after a larger earlier dose)
+  is kept as predose, and collection data with a volume or positive duration
+  (such as urine or feces) are never excluded by this rule.  In `pk.nca()`,
+  every parameter leaves a post-bolus sample out of an interval ending at the
+  bolus and keeps it in intervals starting at or containing the bolus, while
+  `pk.calc.auxcint()` splits an interval spanning the bolus so the piece before
+  it integrates as if the interval ended there.  Results without `time.dose`,
+  or with a single dose at or before the earliest sample (except intervals
+  ending at an IV bolus with a post-bolus sample), are unchanged.
 
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of

@@ -6621,3 +6621,147 @@ test_that("pk.nca excludes post-bolus samples in plasma but not in urine within 
   expect_true(is.na(res$PPORRES[res$matrix == "plasma" & res$PPTESTCD == "ctrough"]))
   expect_equal(res$PPORRES[res$matrix == "urine" & res$PPTESTCD == "ae"], 8500)
 })
+
+test_that("pk.nca requires a post-bolus sample to exceed both neighbors", {
+  d_dose <- data.frame(id = 1, time = c(0, 24), dose = 100)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, route = "intravascular")
+  ivl <- data.frame(
+    start = 0, end = 24, ctrough = TRUE, auclast = TRUE, tlast = TRUE
+  )
+
+  # Parent drug and falling metabolite sharing IV bolus dosing records:
+  # parent keeps trough (24, 5) <= (24.5, 95); metabolite keeps (24, 14) <= (12, 20)
+  d_pm <- rbind(
+    data.frame(
+      id = 1, analyte = "parent",
+      time = c(0, 1, 4, 12, 24, 24.5, 30),
+      conc = c(100, 80, 50, 20, 5, 95, 60)
+    ),
+    data.frame(
+      id = 1, analyte = "metab",
+      time = c(0, 1, 4, 12, 24, 24.5, 30),
+      conc = c(0, 5, 12, 20, 14, 13.5, 17)
+    )
+  )
+  res_pm <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_pm, conc ~ time | id / analyte),
+    o_dose,
+    intervals = ivl
+  )))
+  par_v <- stats::setNames(
+    res_pm$PPORRES[res_pm$analyte == "parent"],
+    res_pm$PPTESTCD[res_pm$analyte == "parent"]
+  )
+  met_v <- stats::setNames(
+    res_pm$PPORRES[res_pm$analyte == "metab"],
+    res_pm$PPTESTCD[res_pm$analyte == "metab"]
+  )
+  expected_parent_auc <-
+    (100 - 80) / log(100 / 80) * 1 +
+    (80 - 50) / log(80 / 50) * 3 +
+    (50 - 20) / log(50 / 20) * 8 +
+    (20 - 5) / log(20 / 5) * 12
+  expected_metab_auc <-
+    2.5 + 25.5 + 128 + (20 - 14) / log(20 / 14) * 12
+  expect_equal(par_v[["auclast"]], expected_parent_auc, tolerance = 1e-10)
+  expect_equal(par_v[["tlast"]], 24)
+  expect_equal(par_v[["ctrough"]], 5)
+  expect_equal(met_v[["auclast"]], expected_metab_auc, tolerance = 1e-10)
+  expect_equal(met_v[["tlast"]], 24)
+  expect_equal(met_v[["ctrough"]], 14)
+
+  # Drug after a bolus: (24, 95) is above both (12, 20) and (24.5, 60), so it
+  # is excluded from [0, 24] and kept in [24, 30]
+  d_bolus <- data.frame(
+    id = 1,
+    time = c(0, 1, 4, 12, 24, 24.5, 30),
+    conc = c(100, 80, 50, 20, 95, 60, 30)
+  )
+  res_bolus <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_bolus, conc ~ time | id),
+    o_dose,
+    intervals = data.frame(
+      start = c(0, 24), end = c(24, 30),
+      cstart = TRUE, cmax = TRUE, ctrough = TRUE, auclast = TRUE, tlast = TRUE
+    )
+  )))
+  b0 <- stats::setNames(
+    res_bolus$PPORRES[res_bolus$start == 0],
+    res_bolus$PPTESTCD[res_bolus$start == 0]
+  )
+  b24 <- stats::setNames(
+    res_bolus$PPORRES[res_bolus$start == 24],
+    res_bolus$PPTESTCD[res_bolus$start == 24]
+  )
+  expected_b0_auc <-
+    (100 - 80) / log(100 / 80) * 1 +
+    (80 - 50) / log(80 / 50) * 3 +
+    (50 - 20) / log(50 / 20) * 8
+  expect_equal(b0[["auclast"]], expected_b0_auc, tolerance = 1e-10)
+  expect_equal(b0[["tlast"]], 12)
+  expect_true(is.na(b0[["ctrough"]]))
+  expect_equal(b24[["cstart"]], 95)
+  expect_equal(b24[["cmax"]], 95)
+
+  # Sample strictly above next (14 > 13.5) and equal to previous (14 == 14) is
+  # kept as predose in [0, 24]
+  d_eq <- data.frame(
+    id = 1,
+    time = c(0, 1, 4, 12, 24, 24.5, 30),
+    conc = c(0, 5, 12, 14, 14, 13.5, 10)
+  )
+  res_eq <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_eq, conc ~ time | id),
+    o_dose,
+    intervals = ivl
+  )))
+  eq_v <- stats::setNames(res_eq$PPORRES, res_eq$PPTESTCD)
+  expect_equal(eq_v[["auclast"]], 300)
+  expect_equal(eq_v[["tlast"]], 24)
+  expect_equal(eq_v[["ctrough"]], 14)
+
+  # No previous sample at the first IV bolus: only the next sample decides;
+  # adding an equal previous sample keeps t = 0 in [-4, 0]
+  d_first_dose <- data.frame(id = 1, time = 0, dose = 100)
+  d_no_prev <- data.frame(id = 1, time = c(0, 1, 2), conc = c(90, 60, 40))
+  expect_warning(
+    res_np <- as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_no_prev, conc ~ time | id),
+      PKNCAdose(d_first_dose, dose ~ time | id, route = "intravascular"),
+      intervals = data.frame(start = c(-4, 0), end = c(0, 2), cmax = TRUE)
+    ))),
+    class = "pknca_warning_no_data_for_interval"
+  )
+  expect_equal(res_np$start, 0)
+  expect_equal(res_np$PPORRES, 90)
+  d_eq_prev <- data.frame(id = 1, time = c(-2, 0, 1, 2), conc = c(90, 90, 60, 40))
+  res_ep <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_eq_prev, conc ~ time | id),
+    PKNCAdose(d_first_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = -4, end = 0, cmax = TRUE, ctrough = TRUE)
+  )))
+  expect_equal(res_ep$PPORRES, c(90, 90))
+
+  # Larger earlier dose whose previous sample is higher (120 > 95 > 60): the
+  # sample at 24 h stays predose for [0, 24] across auclast, ctrough, aucint.last
+  d_large <- data.frame(
+    id = 1,
+    time = c(0, 4, 12, 20, 24, 26, 30),
+    conc = c(500, 300, 180, 120, 95, 60, 30)
+  )
+  d_dose_large <- data.frame(id = 1, time = c(0, 24), dose = c(500, 100))
+  res_large <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_large, conc ~ time | id),
+    PKNCAdose(d_dose_large, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(
+      start = 0, end = 24,
+      auclast = TRUE, aucint.last = TRUE, ctrough = TRUE, tlast = TRUE
+    ),
+    options = list(auc.method = "linear")
+  )))
+  lg_v <- stats::setNames(res_large$PPORRES, res_large$PPTESTCD)
+  expect_equal(lg_v[["auclast"]], 5150)
+  expect_equal(lg_v[["aucint.last"]], 5150)
+  expect_equal(lg_v[["ctrough"]], 95)
+  expect_equal(lg_v[["tlast"]], 24)
+})
