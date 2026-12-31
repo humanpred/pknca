@@ -9,6 +9,11 @@ name: test-coverage.yaml
 
 permissions: read-all
 
+# Cancel outdated PR runs; pushes to main use run_id and are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test-coverage:
     runs-on: ubuntu-latest
