@@ -6242,6 +6242,8 @@ test_that("be_fit_model_isc() and .be_lmer_cache_key() do not collide on pasted 
 })
 
 test_that("be_table respects pe_constr = FALSE on a custom be_regulator", {
+  skip_if_no_be_mixed()
+
   d_rep <- generate_be_replicate(
     nsub = 16L, seed = 42L, design = "partial",
     cv_wr = 0.45, cv_wt = 0.40, gmr = 1.0
@@ -6270,6 +6272,9 @@ test_that("be_table respects pe_constr = FALSE on a custom be_regulator", {
 })
 
 test_that("be_extract_param falls back to default complete-subject rule on an individual pair fit", {
+  skip_if_no_be_mixed()
+
+  # Drop subject 6's T1 observation so subject 6 is incomplete for R vs T1.
   d_ma <- data.frame(
     subject = rep(1:6, each = 3L),
     period = rep(1:3, 6L),
@@ -6286,18 +6291,20 @@ test_that("be_extract_param falls back to default complete-subject rule on an in
       115, 101, 106, 109, 97, 103
     ),
     PPORRESU = "h*ng/mL"
-  )
+  )[-18L, , drop = FALSE]
   ds_ma <- be_dataset(d_ma, "treatment", "R", "auclast")$data
-  fit_ma <- be_fit_model_single(
+  fit_ma <- suppressMessages(be_fit_model_single(
     ds_ma, model_type = "anova", comparison = "pairwise"
-  )
+  ))
   expect_null(attr(fit_ma$pairs$T1, "complete_subjects"))
   ds_pair <- ds_ma[ds_ma$.trt %in% c("R", "T1"), , drop = FALSE]
   ds_pair$.trt <- droplevels(ds_pair$.trt)
-  ep_all <- be_extract_param(fit_ma, ds_ma, comparison = "pairwise")
   ep_pair <- be_extract_param(fit_ma$pairs$T1, ds_pair)
-  expect_equal(ep_pair$model_gmr_percent, ep_all$model_gmr_percent[1L], tolerance = 1e-12)
-  expect_equal(ep_pair$model_ci_lower, ep_all$model_ci_lower[1L], tolerance = 1e-12)
-  expect_equal(ep_pair$model_ci_upper, ep_all$model_ci_upper[1L], tolerance = 1e-12)
-  expect_identical(ep_pair$model_df, 3L)
+  expect_identical(ep_pair$n, 5L)
+  expect_identical(ep_pair$model_df, 2L)
+  expect_equal(ep_pair$model_gmr_percent, 104.926701131118875, tolerance = 1e-12)
+  expect_equal(ep_pair$model_ci_lower, 104.057819750406935, tolerance = 1e-12)
+  expect_equal(ep_pair$model_ci_upper, 105.802837659551159, tolerance = 1e-12)
+  expect_equal(ep_pair$gm_reference, 98.126591528381098, tolerance = 1e-12)
+  expect_equal(ep_pair$gm_test, 102.960995423138371, tolerance = 1e-12)
 })
