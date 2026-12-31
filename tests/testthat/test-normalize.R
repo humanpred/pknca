@@ -14,7 +14,8 @@ test_that("normalize.data.frame works for basic normalization", {
 
 # Create a basic PKNCAresults object for use in tests (its preferred units
 # need the units package)
-if (requireNamespace("units", quietly = TRUE)) {
+if (requireNamespace("units", quietly = TRUE) &&
+    utils::packageVersion("units") >= "1.1-0") {
   d_conc <- data.frame(ID = c(1, 1, 2, 2), analyte = c("A", "B"), time = 0:1, conc = c(10, 20, 30, 40))
   o_conc <- PKNCAconc(d_conc, conc ~ time | ID / analyte, concu = "ng/mL", concu_pref = "g/mL")
   d_dose <- data.frame(ID = c(1, 2), dose = c(100, 200), time = 0, doseu = "mg")
@@ -24,7 +25,7 @@ if (requireNamespace("units", quietly = TRUE)) {
 }
 
 test_that("normalize.PKNCAresults appends normalized parameters", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   norm_table <- data.frame(ID = 1:2, normalization = 2, unit = "kg")
   res <- normalize(o_nca, norm_table, parameters = "cmax", suffix = ".wn")
   # A PKNCAresults object goes in, and one comes out with the original rows kept
@@ -68,7 +69,7 @@ test_that("normalize.data.frame errors for groups that are not in the normalizat
 })
 
 test_that("normalize.data.frame errors for missing group", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   o_nca2 <- o_nca
   o_nca2$result <- o_nca$result[o_nca$result$ID == 1, , drop = FALSE]
   norm_table <- data.frame(ID = 2, normalization = 2, unit = "kg")
@@ -107,7 +108,8 @@ test_that("normalize.data.frame errors for ungrouped data with multiple norm row
 
 # Create a basic PKNCAresults object for use in tests (its preferred units
 # need the units package)
-if (requireNamespace("units", quietly = TRUE)) {
+if (requireNamespace("units", quietly = TRUE) &&
+    utils::packageVersion("units") >= "1.1-0") {
   d_conc <- data.frame(
     ID = c(1, 1, 2, 2),
     weight = c(2, 2, 4, 4),
@@ -134,7 +136,7 @@ test_that("normalize_by_col errors when object is not PKNCAresults", {
 })
 
 test_that("normalize_by_col normalizes by a numeric column in PKNCAconc data", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   res <- normalize_by_col(o_nca, col = "weight", unit = "kg", parameters = "cmax", suffix = ".wn")
   expect_s3_class(res, "PKNCAresults")
   
@@ -153,7 +155,7 @@ test_that("normalize_by_col normalizes by a numeric column in PKNCAconc data", {
 })
 
 test_that("normalize_by_col normalizes by a unit column in PKNCAconc data", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # Normalize by the 'analyte_mw' column; each analyte has its own unit
   res <- normalize_by_col(
     o_nca,
@@ -178,7 +180,7 @@ test_that("normalize_by_col normalizes by a unit column in PKNCAconc data", {
 })
 
 test_that("normalize_by_col errors for missing normalization column in PKNCAconc data", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_error(
     normalize_by_col(o_nca, col = "not_a_column", unit = "kg", parameters = "cmax", suffix = ".wn"),
     "Column not_a_column not found"
@@ -186,7 +188,7 @@ test_that("normalize_by_col errors for missing normalization column in PKNCAconc
 })
 
 test_that("normalize_by_col errors for duplicate normalizations per PKNCAconc group", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # Duplicate group: all rows have same ID and weight
   d_conc_dup <- d_conc
   d_conc_dup$analyte <- "A"
@@ -609,7 +611,7 @@ test_that("normalize.data.frame handles ungrouped tables on grouped data and deg
 })
 
 test_that("normalize_by_col validates normalization values and units", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_bad <- d_conc
   d_bad$weight_zero <- c(0, 0, 4, 4)
   d_bad$weight_neg <- c(-2, -2, 4, 4)

@@ -57,7 +57,6 @@ R/tss.R	pk.tss.data.prep	1	Filters concentration records to deduplicated (subjec
 R/tss.monoexponential.R	pk.tss.monoexponential_run	1	Combines population and individual monoexponential Tss summary tables via merge()
 R/tss.monoexponential.R	pk.tss.monoexponential.individual	2	Combines single and individual gnls Tss tables via merge(all = TRUE) and orders group columns
 R/unit-support.R	pknca_units_table.PKNCAdata	1	Crosses unique concentration and dose unit rows via dplyr::cross_join() when conc and dose share no group columns
-R/unit-support.R	pknca_units_table.default	1	Left-joins preferred unit labels by unique PPTESTCD to build conversion mappings
 R/unit-support.R	pknca_units_table_compose_single	1	Intentionally crosses composed secondary unit rows with unique _ref group combinations via merge(by = NULL)
 R/unit-support.R	units_of_group	1	Iterates over shared group columns to build a logical filter mask on the units table (no table join)
 R/update.PKNCAresults.R	combine_updated_results	1	Computes shared columns between retained and recalculated results to unify factor levels before bind_rows()

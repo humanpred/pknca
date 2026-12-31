@@ -5128,7 +5128,7 @@ test_that("pk.nca() runs Tobit half-life with a PKNCAconc lloq column holding pa
 })
 
 test_that("pk.calc.half.life() accepts units inputs in log-linear and Tobit methods", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
 
   # Log-linear: exact exponential decay with half-life = 1 hr, tmax = 1 hr, tlast = 4 hr
   time_ll <- c(0, 1, 2, 3, 4)
@@ -5209,7 +5209,7 @@ test_that("pk.calc.half.life() accepts units inputs in log-linear and Tobit meth
 })
 
 test_that("pk.calc.half.life() converts tmax and tlast to time's unit", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
 
   time_ll <- c(0, 1, 2, 3, 4)
   conc_ll <- c(0, 10, 5, 2.5, 1.25)
@@ -5308,7 +5308,7 @@ test_that("pk.calc.half.life() converts tmax and tlast to time's unit", {
 })
 
 test_that("pk.calc.half.life() Tobit converts lloq to conc's unit", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
 
   # conc at t = 5 is 0.8 ng/mL, which is below lloq = 1 ng/mL (= 0.001 mg/L),
   # whereas without unit conversion 0.8 > 0.001 would be treated as above LLOQ.
@@ -5367,7 +5367,7 @@ test_that("pk.calc.half.life() Tobit converts lloq to conc's unit", {
 })
 
 test_that("pk.calc.half.life() handles degenerate units inputs", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
 
   # Empty inputs (log-linear and Tobit)
   expect_warning(
@@ -5494,7 +5494,7 @@ test_that("pk.calc.half.life() handles degenerate units inputs", {
 })
 
 test_that("pk.calc.half.life() converts dose times and min.hl.start.time to time's unit", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   time_plain <- 0:8
   conc_plain <- c(0, 20, 10, 5, 2.5, 1.25, 0.625, 0.3125, 0.15625)
   time_hr <- units::set_units(time_plain, "hr")
@@ -5529,7 +5529,7 @@ test_that("pk.calc.half.life() converts dose times and min.hl.start.time to time
 })
 
 test_that("pk.calc.half.life() refuses a units argument when its reference has no units", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   conc <- c(0, 10, 5, 2.5, 1.25)
   time <- 0:4
   expect_error(

@@ -23,7 +23,7 @@ datetime_test_data <- function(tz = "UTC") {
 }
 
 test_that("POSIXct times become numeric time relative to each subject's first dose", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d <- datetime_test_data()
   o_conc <- PKNCAconc(d$conc, conc~time|part+subject, concu = "ng/mL", timeu_pref = "hr")
   o_dose <- PKNCAdose(d$dose, dose~time|part+subject, doseu = "mg")
@@ -98,7 +98,7 @@ test_that("Without units, POSIXct times are in hours", {
 })
 
 test_that("timeu alone gives the unit for date-time input", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d <- datetime_test_data()
   o_conc <- PKNCAconc(d$conc, conc~time|part+subject, timeu = "min")
   expect_equal(o_conc$units$timeu, "min", ignore_attr = TRUE)
@@ -112,7 +112,7 @@ test_that("timeu alone gives the unit for date-time input", {
 })
 
 test_that("timeu_pref takes precedence over timeu for date-time input", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d <- datetime_test_data()
   o_conc <- PKNCAconc(d$conc, conc~time|part+subject, concu = "ng/mL", timeu = "min", timeu_pref = "hr")
   # Date-times have no original unit to convert from, so timeu becomes timeu_pref
@@ -126,7 +126,7 @@ test_that("timeu_pref takes precedence over timeu for date-time input", {
 })
 
 test_that("The unit for date-time input must be one time unit value", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d <- datetime_test_data()
   d$conc$timeu_col <- "hr"
   expect_error(
@@ -143,7 +143,7 @@ test_that("The unit for date-time input must be one time unit value", {
 })
 
 test_that("Date times are 08:00, with a warning", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <- data.frame(subject = 1, time = as.Date("2024-01-01") + 0:3, conc = c(0, 4, 2, 1))
   d_dose <- data.frame(subject = 1, time = as.Date("2024-01-01"), dose = 1)
   expect_warning(
@@ -195,7 +195,7 @@ test_that("Date-times with different time zones are an error", {
 })
 
 test_that("Without dose data, each subject's first concentration is the reference", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d <- datetime_test_data()
   # The first sample of subject 2 is excluded, so its reference is its second
   d$conc$excl <- NA_character_
@@ -235,7 +235,7 @@ test_that("Without dose data, each subject's first concentration is the referenc
 })
 
 test_that("Subjects without an included dose use their first concentration, with a warning", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d <- datetime_test_data()
   o_conc <- PKNCAconc(d$conc, conc~time|part+subject, concu = "ng/mL", timeu_pref = "hr")
   expected_reference <-
@@ -295,7 +295,7 @@ test_that("Subjects without an included dose use their first concentration, with
 })
 
 test_that("Without doses, the reference is per period in a crossover", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
   d_conc <-
     data.frame(
@@ -314,7 +314,7 @@ test_that("Without doses, the reference is per period in a crossover", {
 })
 
 test_that("The reference is the first included dose within the shared groups", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
   # Two study parts one week apart, with two doses 12 hours apart in each part
   d_conc <-
@@ -388,7 +388,7 @@ test_that("A dose formula without the subject is an error, not a pooled referenc
 })
 
 test_that("Each crossover subject's reference is its own dose", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
   # Subject 2 is dosed 30 minutes after subject 1 in each period; periods are
   # one week apart.
@@ -678,7 +678,7 @@ test_that("Ungrouped date-time data use the single first dose", {
 })
 
 test_that("Numeric durations are in the time unit; difftime durations are converted", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
   d_conc <-
     data.frame(subject = 1, time = t0 + c(0, 6, 12) * 3600, conc = c(0, 5, 2), dur = c(6, 6, 12), vol = 1)
@@ -743,7 +743,7 @@ test_that("difftime durations with numeric time need a time unit", {
 })
 
 test_that("Elapsed time crosses a daylight saving time change correctly", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # Clocks moved forward one hour at 2024-03-10 02:00 in New York
   t0 <- as.POSIXct("2024-03-09 08:00:00", tz = "America/New_York")
   d_conc <-
@@ -771,7 +771,7 @@ test_that("The nominal time is not converted", {
 })
 
 test_that("CDISC results carry the reference date-time as PPRFTDTC", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d <- datetime_test_data(tz = "America/New_York")
   # The dose unit is needed because the automatic interval asks for a
   # clearance, which is dose over time times concentration
@@ -854,7 +854,7 @@ datetime_interval_data <- function() {
 }
 
 test_that("An absolute date-time window gives each subject its own relative interval", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d <- datetime_interval_data()
   intervals <- data.frame(start = d$t0 + 2 * 3600, end = d$t0 + 4 * 3600, aucint.last = TRUE)
   o_data <- PKNCAdata(d$o_conc, intervals = intervals)
@@ -981,7 +981,7 @@ test_that("Date-time intervals must pair with date-time bounds and date-time dat
 })
 
 test_that("PKNCAdata() keeps date-times, and pk.nca() converts them", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d <- datetime_interval_data()
   intervals_dt <- data.frame(start = d$t0 + 2 * 3600, end = d$t0 + 4 * 3600, aucint.last = TRUE)
   o_data_constructed <- PKNCAdata(d$o_conc, intervals = intervals_dt)
@@ -1123,7 +1123,7 @@ test_that("Date-time interval ends follow the same rules as numeric ones", {
 test_that("pknca_difftime_to_unit converts a difftime to a number in a time unit", {
   # Hours are an identity (and need no units package)
   expect_identical(pknca_difftime_to_unit(as.difftime(c(1, 2.5, 24), units = "hours"), "hr"), c(1, 2.5, 24))
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # Minutes, in either direction
   expect_equal(pknca_difftime_to_unit(as.difftime(90, units = "mins"), "hr"), 1.5)
   expect_equal(pknca_difftime_to_unit(as.difftime(90, units = "mins"), "min"), 90)
@@ -1153,7 +1153,7 @@ test_that("pknca_difftime_to_unit keeps NA and the length of x", {
   )
   expect_identical(pknca_difftime_to_unit(as.difftime(NA_real_, units = "hours"), "hr"), NA_real_)
   expect_identical(pknca_difftime_to_unit(as.difftime(numeric(0), units = "hours"), "hr"), numeric(0))
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_equal(
     pknca_difftime_to_unit(as.difftime(c(60, NA, 120), units = "mins"), "day"),
     c(1/24, NA, 1/12)
@@ -1163,7 +1163,7 @@ test_that("pknca_difftime_to_unit keeps NA and the length of x", {
 
 test_that("pknca_difftime_to_unit refuses what it cannot convert", {
   one_hour <- as.difftime(1, units = "hours")
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # A unit that is not a time unit
   expect_error(
     pknca_difftime_to_unit(one_hour, "not_a_unit"),
@@ -1228,7 +1228,8 @@ test_that("pknca_difftime_to_unit converts all base-R spellings with and without
   }
 
   # With units installed, non-difftime udunits time units remain supported.
-  if (requireNamespace("units", quietly = TRUE)) {
+  if (requireNamespace("units", quietly = TRUE) &&
+      utils::packageVersion("units") >= "1.1-0") {
     expect_equal(
       pknca_difftime_to_unit(as.difftime(1.5, units = "secs"), "ms"),
       1500
@@ -1278,12 +1279,12 @@ test_that("pknca_difftime_to_unit converts all base-R spellings with and without
   )
 
   # Unknown spellings without the units package give a classed error listing
-  # the accepted spellings.
+  # the accepted spellings and minimum units version.
   for (bad in c("not_a_unit", "ms", "hrs", "fortnight")) {
     expect_error(
       pknca_difftime_to_unit(as.difftime(90, units = "mins"), bad),
       class = "pknca_error_difftime_unit",
-      regexp = "\"secs\".*\"minutes\".*\"wk\""
+      regexp = "version 1\\.1-0 or later.*\"secs\".*\"minutes\".*\"wk\""
     )
     expect_identical(pknca_hours_factor(bad), NA_real_)
   }
@@ -1367,11 +1368,11 @@ test_that("date-time PKNCA workflow works without the units package for base-R s
   expect_equal(converted(o_data_dur)$dose$data$dur, 30)
 
   # Unknown timeu for date-time column or difftime duration aborts with a
-  # classed error listing the accepted spellings
+  # classed error listing the accepted spellings and minimum units version
   expect_error(
     PKNCAconc(d$conc, conc ~ time | part + subject, timeu = "ms"),
     class = "pknca_error_datetime_time_unit",
-    regexp = "\"secs\".*\"minutes\".*\"wk\""
+    regexp = "version 1\\.1-0 or later.*\"secs\".*\"minutes\".*\"wk\""
   )
   expect_error(
     PKNCAdata(
@@ -1385,7 +1386,7 @@ test_that("date-time PKNCA workflow works without the units package for base-R s
       intervals = data.frame(start = 0, end = 120, cmax = TRUE)
     ),
     class = "pknca_error_difftime_duration_unit",
-    regexp = "\"secs\".*\"minutes\".*\"wk\""
+    regexp = "version 1\\.1-0 or later.*\"secs\".*\"minutes\".*\"wk\""
   )
 })
 
@@ -1487,7 +1488,7 @@ test_that("Date input with units but no timeu uses hr to match conversion", {
   expect_identical(d_nca$PPORRESU[d_nca$PPTESTCD == "tmax"], "hr")
   expect_equal(d_nca$PPORRES[d_nca$PPTESTCD == "tmax"], 24)
 
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_warning(
     o_conc_day <- PKNCAconc(
       d_conc, conc ~ date | Subject, concu = "mg/L", timeu = "day"
@@ -1507,7 +1508,7 @@ test_that("Date input with units but no timeu uses hr to match conversion", {
 })
 
 test_that("Explicit timeu wins over default hr for date-time input", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   t0 <- as.POSIXct("2024-01-01 08:00:00", tz = "UTC")
   d_conc <- data.frame(
     Subject = 1,

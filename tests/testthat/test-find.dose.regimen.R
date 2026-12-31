@@ -231,7 +231,7 @@ test_that("find.dose.regimen matches tau.choices instead of the built-in set", {
 })
 
 test_that("find.dose.regimen converts the built-in set to the time unit", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_equal(
     find.dose.regimen(0:6, timeu = "day"),
     regimen_expected(
@@ -626,9 +626,12 @@ test_that("find.dose.regimen uses base-R spellings without the units package and
   expect_length(messages, 1)
   expect_match(
     messages,
-    "times in 'ms' cannot be compared with the nominal dosing intervals"
+    "The units package \\(version 1\\.1-0 or later\\) is not installed, so times in 'ms' cannot be compared with the nominal dosing intervals"
   )
-  expect_match(messages, "Installing the units package")
+  expect_match(
+    messages,
+    "Installing the units package \\(version 1\\.1-0 or later\\)"
+  )
   expect_equal(ret$interval, 25)
   expect_equal(ret$source, "auto")
   expect_message(

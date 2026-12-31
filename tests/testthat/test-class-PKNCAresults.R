@@ -312,7 +312,7 @@ test_that("single subject, ungrouped data works (#74)", {
 })
 
 test_that("units work for calculations and summaries with one set of units across all analytes", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <- generate.conc(2, 1, 0:24)
   d_dose <- generate.dose(d_conc)
   o_conc <- PKNCAconc(d_conc, formula=conc~time|treatment+ID)
@@ -384,7 +384,7 @@ test_that("units work for calculations and summaries with one set of units acros
 })
 
 test_that("units work for calculations and summaries with one set of units across all analytes", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc1 <- generate.conc(2, 1, 0:24)
   d_conc1$analyte <- "drug1"
   d_conc2 <- d_conc1
@@ -744,7 +744,7 @@ test_that("as.data.frame.PKNCAresults with out_format='cdisc' adds PPSTINT/PPENI
 })
 
 test_that("PPSTINT/PPENINT uses timeu_pref when available", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <- data.frame(
     subject = rep(1, 5),
     time = 0:4,
@@ -769,7 +769,7 @@ test_that("PPSTINT/PPENINT uses timeu_pref when available", {
 })
 
 test_that("PPSTINT/PPENINT convert interval times from timeu to timeu_pref", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # Times in minutes with reporting in hours:  a dose at 60 minutes and an
   # interval from 60 to 180 minutes is 0 to 2 hours after the dose.
   d_conc <- data.frame(subject = 1, time = c(60, 90, 120, 180), conc = c(0, 2, 1, 0.5))
@@ -1484,6 +1484,66 @@ test_that("CDISC route and interval reference handle degenerate and edge-case in
   expect_equal(
     d_cdisc_notime$PPTESTCD[d_cdisc_notime$pknca_parameter == "cl.last"],
     c("CLLST", "CLFLST")
+  )
+
+  # Ungrouped data with a dose without a time column
+  d_conc_ungrp_notime <- data.frame(time = 0:3, conc = c(5, 3, 2, 1))
+  d_dose_ungrp_notime <- data.frame(dose = 100)
+  o_nca_ungrp_notime <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_ungrp_notime, conc ~ time),
+    PKNCAdose(d_dose_ungrp_notime, dose ~ ., route = "intravascular"),
+    intervals = data.frame(start = 0, end = 3, cl.last = TRUE)
+  ))
+  res_ungrp_notime <- as.data.frame(o_nca_ungrp_notime)
+  expect_equal(
+    pknca_cdisc_get_route(res_ungrp_notime, o_nca_ungrp_notime),
+    rep("intravascular", nrow(res_ungrp_notime))
+  )
+  d_cdisc_ungrp_notime <- as.data.frame(o_nca_ungrp_notime, out_format = "cdisc")
+  expect_equal(
+    d_cdisc_ungrp_notime$PPTESTCD[d_cdisc_ungrp_notime$pknca_parameter == "cl.last"],
+    "CLLST"
+  )
+  expect_equal(
+    d_cdisc_ungrp_notime$PPTPTREF,
+    rep("FIRST OBSERVATION", nrow(d_cdisc_ungrp_notime))
+  )
+
+  # Ungrouped data without dose times when all doses are excluded
+  o_dose_ungrp_excl <- PKNCAdose(
+    data.frame(dose = 100, excl = "Missed"),
+    dose ~ .,
+    route = "intravascular",
+    exclude = "excl"
+  )
+  expect_equal(
+    pknca_cdisc_governing_dose(
+      ret = res_ungrp_notime,
+      o_dose = o_dose_ungrp_excl,
+      groups = character(0),
+      has_dose_time = FALSE,
+      route_values = "intravascular"
+    ),
+    data.frame(
+      has_dose = rep(FALSE, nrow(res_ungrp_notime)),
+      time = rep(NA_real_, nrow(res_ungrp_notime)),
+      route = rep("extravascular", nrow(res_ungrp_notime)),
+      route_class = rep("extravascular", nrow(res_ungrp_notime)),
+      stringsAsFactors = FALSE
+    )
+  )
+  expect_equal(
+    pknca_cdisc_governing_dose(
+      ret = res_ungrp_notime,
+      o_dose = o_dose_ungrp_excl,
+      groups = character(0),
+      has_dose_time = FALSE
+    ),
+    data.frame(
+      has_dose = rep(FALSE, nrow(res_ungrp_notime)),
+      time = rep(NA_real_, nrow(res_ungrp_notime)),
+      stringsAsFactors = FALSE
+    )
   )
 })
 

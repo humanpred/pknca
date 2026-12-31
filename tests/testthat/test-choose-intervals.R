@@ -1605,7 +1605,7 @@ test_that("PKNCAdata says when hourly dosing matches no nominal interval", {
 })
 
 test_that("PKNCAdata matches tau to the nominal intervals in days", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   # Daily doses in days, recorded a little late:  the median spacing is 1.02
   # days, and with the unit known it snaps to one day
   doses <- c(0, 1.02, 2.04, 3, 4.02)

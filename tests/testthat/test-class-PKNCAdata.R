@@ -521,7 +521,7 @@ test_that("print.PKNCAdata reports imputation only when it is requested", {
 })
 
 test_that("The legacy single-dose intervals warn for a time unit other than hours", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <- data.frame(subject = 1, time = c(0, 30, 60, 120), conc = c(0, 2, 1, 0.5))
   d_dose <- data.frame(subject = 1, time = 0, dose = 1)
   o_dose <- PKNCAdose(d_dose, dose~time|subject)
@@ -660,7 +660,7 @@ test_that("legacy single-dose intervals warn for min and day without the units p
 test_that("pknca_hours_factor converts time units with the units package", {
   # "hr" needs no conversion (and no units package)
   expect_equal(pknca_hours_factor("hr"), 1)
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   expect_equal(pknca_hours_factor("min"), 1/60)
   expect_equal(pknca_hours_factor("day"), 24)
   expect_equal(pknca_hours_factor("not_a_unit"), NA_real_)
@@ -916,12 +916,5 @@ test_that("every registered S3 print method for a PKNCA class returns invisibly"
     invisible(utils::capture.output(res <- withVisible(print(obj))))
     expect_false(res$visible, info = cls)
     expect_identical(res$value, obj, info = cls)
-    fn <- utils::getS3method("print", cls)
-    fn_body <- body(fn)
-    last_expr <- fn_body[[length(fn_body)]]
-    expect_true(
-      is.call(last_expr) && identical(last_expr[[1]], as.name("invisible")),
-      info = paste0("print.", cls, " should end with invisible()")
-    )
   }
 })

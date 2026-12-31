@@ -1,6 +1,10 @@
 # Wrapper around requireNamespace() so tests can simulate missing Suggested
-# packages without mocking base::requireNamespace().
+# packages without mocking base::requireNamespace().  For "units", also require
+# the minimum supported version so older releases are treated as absent.
 pknca_has_package <- function(pkg) {
+  if (identical(pkg, "units")) {
+    return(pknca_units_usable())
+  }
   requireNamespace(pkg, quietly = TRUE)
 }
 

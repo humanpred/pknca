@@ -238,7 +238,7 @@ silent_sub_check_bad_unit_string <- function() {
     "mg/(hr*ng mL-1)"
   )
 
-  testthat::skip_if_not_installed("units")
+  testthat::skip_if_not_installed("units", minimum_version = "1.1-0")
   params <- c("cmax", "auclast", "cl.last", "vz.obs", "vss.obs")
   expect_equal(
     ut_space$conversion_factor[match(params, ut_space$PPTESTCD)],
@@ -1272,11 +1272,7 @@ test_that("condition allow-list enforces exact site counts per key for bare call
 
 test_that("every rlang condition in R/ uses its pknca_* class prefix and bare stop/warning stay on the allow-list", {
   testthat::skip_on_cran()
-  r_dir <- testthat::test_path("..", "..", "R")
-  testthat::skip_if_not(
-    dir.exists(r_dir),
-    "R/ source directory is absent from installed packages"
-  )
+  r_dir <- file.path(skip_if_no_package_source(), "R")
 
   # Verify option_error_class() itself always produces pknca_error_* classes
   opt_cls <- PKNCA:::option_error_class("debug")
