@@ -2878,18 +2878,19 @@ test_that("be_assess default lmer uses mixed df and warns when within-subject df
 test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finite df, and >3000 rows", {
   skip_if_no_be_mixed()
 
-  # Partial replicate with 0 fixed-effects residual df and mixed df = 1.000038
-  # (RRT + RT, 5 rows): ABE and descriptive (and HC on cmin, which uses PE)
-  # return CI with pknca_warning_be_no_within_df; EMA, HC, and GCC on cmax
-  # stop on within-subject variance (pknca_error_be_within_var_no_df) and FDA
-  # stops on ISC without warning.
-  set.seed(4L)
+  # Partial replicate with 0 fixed-effects residual df and mixed df = 3
+  # (RRT + RT + two period-1-only subjects, 7 rows; zero-variance boundary
+  # optimum): ABE and descriptive (and HC on cmin, which uses PE) return exact
+  # CIs with pknca_warning_be_no_within_df; EMA, HC, and GCC on cmax stop on
+  # within-subject variance (pknca_error_be_within_var_no_df) and FDA stops on
+  # ISC without warning.
+  set.seed(10L)
   d_rep0 <- data.frame(
-    subject = c(1, 1, 1, 2, 2),
-    period = c(1, 2, 3, 1, 2),
-    treatment = c("R", "R", "T", "R", "T"),
+    subject = c(1, 1, 1, 2, 2, 3, 4),
+    period = c(1, 2, 3, 1, 2, 1, 1),
+    treatment = c("R", "R", "T", "R", "T", "R", "T"),
     PPTESTCD = "cmax",
-    PPORRES = exp(stats::rnorm(5L, 4.6, 0.3)),
+    PPORRES = exp(stats::rnorm(7L, 4.6, 0.3)),
     PPORRESU = "ng/mL",
     stringsAsFactors = FALSE
   )
@@ -2907,19 +2908,17 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finit
       1L,
       label = rg
     )
-    # Five rows leave a flat REML optimum, so the converged estimate and CI
-    # depend slightly on the platform and optimizer.
     expect_equal(
-      out_rg$value$gmr_percent, 191.326613878395,
-      tolerance = 1e-3, label = rg
+      out_rg$value$gmr_percent, 86.194798127127,
+      tolerance = 1e-6, label = rg
     )
     expect_equal(
-      out_rg$value$ci_lower, 93.346626368185,
-      tolerance = 1e-3, label = rg
+      out_rg$value$ci_lower, 56.972365559163,
+      tolerance = 1e-6, label = rg
     )
     expect_equal(
-      out_rg$value$ci_upper, 392.149931951357,
-      tolerance = 1e-3, label = rg
+      out_rg$value$ci_upper, 130.406086376404,
+      tolerance = 1e-6, label = rg
     )
   }
   d_rep0_cmin <- d_rep0
