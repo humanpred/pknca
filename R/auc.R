@@ -112,10 +112,7 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
   # The errors name the argument of the calling function (pk.calc.auc() and
   # the others), which has the same name
-  abort_invalid(
-    !is_condition_value(check), "check", "Must be TRUE or FALSE (one value, not NA)",
-    class = "pknca_error_check_invalid", call = .call
-  )
+  assert_auc_check(check, call = .call)
   if (check) {
     assert_conc_time(conc = conc, time = time)
     data <-
@@ -155,22 +152,12 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
 
   auc.type <- match.arg(auc.type)
   interval <- assert_intervaltime_single(interval = interval)
+  data$time <- snap_time(data$time, interval, all_x = time)
   if (auc.type %in% "AUCinf") {
     # Only AUCinf uses lambda.z and clast; clast is checked after the
     # concentration and time checks, which its default relies on
-    abort_invalid(
-      !(is.numeric(lambda.z) || all(is.na(lambda.z))), "lambda.z", "Must be numeric (or NA)",
-      class = "pknca_error_lambdaz_invalid", call = .call
-    )
-    abort_invalid(
-      length(lambda.z) == 0, "lambda.z", "Must have length 1, but has length 0",
-      class = "pknca_error_lambdaz_invalid", call = .call
-    )
-    abort_invalid(
-      length(clast) == 0 || ((is.character(clast) || is.list(clast)) && !all(is.na(clast))),
-      .clast_name, "Must be a number (or NA)",
-      class = "pknca_error_clast_invalid", call = .call
-    )
+    assert_auc_lambdaz(lambda.z, call = .call)
+    assert_auc_clast(clast, clast_name = .clast_name, call = .call)
   }
 
   if (auc.type %in% "AUCinf" && is.finite(interval[2])) {
@@ -275,21 +262,21 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   # Set the overall tlast and align clast with the subsetted profile when
   # subsetting or extrapolation moves tlast away from the original profile.
   tlast <- pk.calc.tlast(data$conc, data$time, check = FALSE)
-  if (all(data$conc %in% 0)) {
-    if (integrate_zero) {
-      interval_method <- c(rep("linear", max(0L, nrow(data) - 1L)), "zero")
-      ret <-
-        auc_integrate(
-          conc = data$conc, time = data$time,
-          clast = clast, tlast = tlast, lambda.z = lambda.z,
-          interval_method = interval_method,
-          fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
-          fun_args = fun_args
-        )
-    } else {
-      # All the data were missing or 0 after excluding points
-      ret <- structure(0, exclude = "DO NOT EXCLUDE")
-    }
+  if (
+    !integrate_zero && any(data$conc %in% 0) && all(data$conc %in% c(0, NA))
+  ) {
+    # Every measured concentration in the interval is 0
+    ret <- structure(0, exclude = "DO NOT EXCLUDE")
+  } else if (all(data$conc %in% 0)) {
+    interval_method <- c(rep("linear", max(0L, nrow(data) - 1L)), "zero")
+    ret <-
+      auc_integrate(
+        conc = data$conc, time = data$time,
+        clast = clast, tlast = tlast, lambda.z = NA_real_,
+        interval_method = interval_method,
+        fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
+        fun_args = fun_args
+      )
   } else if (is.na(tlast)) {
     if (auc.type %in% "AUCinf" && anyNA(lambda.z)) {
       return(structure(NA_real_, exclude = "the half-life is NA"))
@@ -308,6 +295,13 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   } else {
     if (!is.na(tlast_orig) && tlast != tlast_orig) {
       clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
+    }
+    if (auc.type %in% "AUCinf") {
+      if (anyNA(lambda.z)) {
+        return(structure(NA_real_, exclude = "the half-life is NA"))
+      } else if (anyNA(clast)) {
+        return(structure(NA_real_, exclude = "clast is NA"))
+      }
     }
     interval_method <-
       choose_interval_method_profile(
@@ -339,7 +333,8 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
     ret <-
       auc_integrate(
         conc = data$conc, time = data$time,
-        clast = clast, tlast = tlast, lambda.z = lambda.z,
+        clast = clast, tlast = tlast,
+        lambda.z = if (auc.type %in% "AUCinf") lambda.z else NA_real_,
         interval_method = interval_method,
         fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
         fun_args = fun_args

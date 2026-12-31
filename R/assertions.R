@@ -660,6 +660,53 @@ abort_invalid_auxciv_values <- function(c0, auxc, auxc_name, call) {
   )
 }
 
+# Shared AUC/AUMC input checks used by pk.calc.auxc() and pk.calc.auxcint().
+assert_auc_check <- function(check, call = rlang::caller_env()) {
+  abort_invalid(
+    !is_condition_value(check),
+    "check",
+    "Must be TRUE or FALSE (one value, not NA)",
+    class = "pknca_error_check_invalid",
+    call = call
+  )
+  invisible(check)
+}
+
+assert_auc_lambdaz <- function(lambda.z, call = rlang::caller_env()) {
+  abort_invalid(
+    !(is.numeric(lambda.z) || all(is.na(lambda.z))) || is.list(lambda.z),
+    "lambda.z",
+    "Must be numeric (or NA)",
+    class = "pknca_error_lambdaz_invalid",
+    call = call
+  )
+  abort_invalid(
+    length(lambda.z) != 1L,
+    "lambda.z",
+    sprintf("Must have length 1, but has length %d", length(lambda.z)),
+    class = "pknca_error_lambdaz_invalid",
+    call = call
+  )
+  invisible(lambda.z)
+}
+
+assert_auc_clast <- function(clast, clast_name = "clast",
+                             call = rlang::caller_env()) {
+  invalid <-
+    length(clast) != 1L ||
+    is.list(clast) ||
+    is.factor(clast) ||
+    (!(is.numeric(clast) || is.logical(clast)) && !isTRUE(is.na(clast)))
+  abort_invalid(
+    invalid,
+    clast_name,
+    "Must be one number (or NA)",
+    class = "pknca_error_clast_invalid",
+    call = call
+  )
+  invisible(clast)
+}
+
 # Closest candidate name(s) in `choices` for a misspelled argument or method.
 suggest_closest_arg <- function(name, choices) {
   choices <- choices[!is.na(choices)]

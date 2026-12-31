@@ -1462,11 +1462,12 @@ test_that("pk.calc.auciv.int() called as before gives the value it gave, and AUC
   )
 })
 
-test_that("the IV interval AUC to infinity reads lambda.z only where the interval AUC uses it", {
+test_that("the IV interval AUC to infinity validates lambda.z and ignores NA within the data", {
   conc <- c(0, 2, 4, 3, 2, 1, 0.5)
   time <- c(0, 0.5, 1, 2, 4, 8, 12)
-  # Within the data (end <= tlast), lambda.z is not used, so a non-numeric
-  # lambda.z gives the same value as AUClast with C0 in place
+  # Within the data (end <= tlast), lambda.z = NA gives the same value as
+  # AUClast with C0 in place; invalid lambda.z types/lengths are rejected
+  # whether or not extrapolation runs.
   auc_8 <- as.numeric(pk.calc.aucint.last(
     conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular"
   ))
@@ -1474,16 +1475,7 @@ test_that("the IV interval AUC to infinity reads lambda.z only where the interva
     conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
     auc = auc_8
   ))
-  expect_equal(
-    as.numeric(
-      pk.calc.auciv.int(
-        conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
-        auc = auc_8, auc.type = "AUCinf", lambda.z = 0.2, clast = 1
-      )
-    ),
-    expected_8
-  )
-  for (lambda_z in list(numeric(0), logical(0), as.Date("2020-01-01"))) {
+  for (lambda_z in list(0.2, NA_real_)) {
     expect_equal(
       as.numeric(
         pk.calc.auciv.int(
@@ -1493,28 +1485,35 @@ test_that("the IV interval AUC to infinity reads lambda.z only where the interva
       ),
       expected_8
     )
+  }
+  for (lambda_z in list("bad", numeric(0), logical(0), as.Date("2020-01-01"))) {
+    expect_error(
+      pk.calc.auciv.int(
+        conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
+        auc = auc_8, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
+      ),
+      class = "pknca_error_lambdaz_invalid"
+    )
     expect_error(
       pk.calc.auciv.int(
         conc, time, start = 0, end = 24, time.dose = 0, route = "intravascular",
         auc = 10, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
       ),
-      class = "pknca_error_lambdaz_invalid",
-      regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
-      fixed = TRUE
+      class = "pknca_error_lambdaz_invalid"
+    )
+    expect_error(
+      pk.calc.aucint(
+        conc, time, start = 0, end = 8, auc.type = "AUCinf", lambda.z = lambda_z
+      ),
+      class = "pknca_error_lambdaz_invalid"
+    )
+    expect_error(
+      pk.calc.aucint(
+        conc, time, start = 0, end = 24, auc.type = "AUCinf", lambda.z = lambda_z
+      ),
+      class = "pknca_error_lambdaz_invalid"
     )
   }
-  # The interval AUC itself refuses it where it extrapolates with it
-  expect_error(
-    pk.calc.aucint(conc, time, start = 0, end = 24, auc.type = "AUCinf", lambda.z = numeric(0)),
-    class = "pknca_error_lambdaz_invalid",
-    regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
-    fixed = TRUE
-  )
-  # and not within the data
-  expect_equal(
-    as.numeric(pk.calc.aucint(conc, time, start = 0, end = 8, auc.type = "AUCinf", lambda.z = numeric(0))),
-    as.numeric(pk.calc.aucint(conc, time, start = 0, end = 8, auc.type = "AUClast"))
-  )
 })
 
 test_that("pk.calc.auxciv() forwards options to the [0, t1] segment", {

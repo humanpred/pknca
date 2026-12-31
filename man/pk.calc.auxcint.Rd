@@ -306,6 +306,19 @@ parameter (\code{auclast}, \code{aucall}, \code{aucinf.obs}, \code{aucinf.pred},
 so on) for an infinite interval, or give the interval a finite \code{end}.
 }
 
+\section{Single measured concentration}{
+When only one measured concentration is present and no sample is at the dose
+time (or \code{start} precedes that sample), \code{pk.calc.auxcint()} assumes
+\code{conc.origin} (default \code{0}) at the dose time so the triangle from
+\code{conc.origin} to the measured concentration is integrated (for example, a
+concentration of 4 at 2 h over 0 to 24 h gives 4).  To exclude such
+single-concentration results in an analysis, request \code{count.conc.measured}
+and apply \code{\link[=exclude_nca_count_conc_measured]{exclude_nca_count_conc_measured()}} with \code{min_count = 2}.  When a
+boundary cannot be estimated from a single measured concentration (for
+example, a concentration of 4 at 0 h over 0 to 24 h with a dose at 0 h),
+\code{NA} is returned with the reason \code{"AUC cannot be calculated with only one measured concentration"}.
+}
+
 \section{The time origin of the AUMC}{
 The AUMC is weighted by the time since \code{start}, which is what \code{aumclast}
 gives for the interval's own data in \code{\link[=pk.nca]{pk.nca()}} (where times are relative to

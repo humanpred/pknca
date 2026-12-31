@@ -61,7 +61,7 @@ test_that("pk.calc.auxc", {
 
 test_that("pk.calc.auc: Linear AUC when the conc at the end of the interval is above LOQ", {
   # lambda.z is unused
-  tests <- list(AUCinf=structure(NA_real_, method="AUC: linear"),
+  tests <- list(AUCinf=structure(NA_real_, exclude="the half-life is NA"),
                 AUClast=structure(1.5, method="AUC: linear"),
                 AUCall=structure(1.5, method="AUC: linear"))
   for (t in names(tests)) {
@@ -85,7 +85,7 @@ test_that("pk.calc.auc: Linear AUC when the conc at the end of the interval is a
 test_that("pk.calc.auc: Linear AUC when the conc at the end of the interval is BLQ, lambda.z missing", {
   # lambda.z is used to extrapolate to the end of the interval.
   # Since lambda.z is NA, the result is NA.
-  tests <- list(AUCinf=structure(NA_real_, method="AUC: linear"),
+  tests <- list(AUCinf=structure(NA_real_, exclude="the half-life is NA"),
                 AUClast=structure(0.5, method="AUC: linear"),
                 AUCall=structure(1, method="AUC: linear"))
   for (t in names(tests)) {
@@ -255,11 +255,11 @@ test_that("pk.calc.auc: Confirm BLQ in the middle or end are calculated correctl
 test_that("pk.calc.auc: When AUCinf is requested with NA for lambda.z, the result is NA", {
   tests <- list(
     "linear"=list(
-      AUCinf=structure(NA_real_, method="AUC: linear"),
+      AUCinf=structure(NA_real_, exclude="the half-life is NA"),
       AUClast=structure(1+3+1.5+1.5, method="AUC: linear"),
       AUCall=structure(1+3+1.5+1.5+0.5, method="AUC: linear")),
     "lin up/log down"=list(
-      AUCinf=structure(NA_real_, method="AUC: lin up/log down"),
+      AUCinf=structure(NA_real_, exclude="the half-life is NA"),
       AUClast=structure(1+2/log(2)+1.5+1/log(2), method="AUC: lin up/log down"),
       AUCall=structure(1+2/log(2)+1.5+1/log(2)+0.5, method="AUC: lin up/log down")))
   for (t in names(tests)) {
@@ -295,11 +295,11 @@ test_that("pk.calc.auc: Test NA at the end", {
   # Test NA at the end
   tests <- list(
     "linear"=list(
-      AUCinf=structure(NA_real_, method="AUC: linear"),
+      AUCinf=structure(NA_real_, exclude="the half-life is NA"),
       AUClast=structure(1+3+1.5+1.5, method="AUC: linear"),
       AUCall=structure(1+3+1.5+1.5+1, method="AUC: linear")),
     "lin up/log down"=list(
-      AUCinf=structure(NA_real_, method="AUC: lin up/log down"),
+      AUCinf=structure(NA_real_, exclude="the half-life is NA"),
       AUClast=structure(1+2/log(2)+1.5+1/log(2), method="AUC: lin up/log down"),
       AUCall=structure(1+2/log(2)+1.5+1/log(2)+1, method="AUC: lin up/log down")))
   for (t in names(tests))
@@ -551,7 +551,7 @@ test_that("pk.calc.auc.inf.obs returns NA when lambda.z is NA", {
       interval = c(0, Inf),
       method = "linear"
     ),
-    structure(NA_real_, method = "AUC: linear")
+    structure(NA_real_, exclude = "the half-life is NA")
   )
 })
 
@@ -947,7 +947,7 @@ test_that("AUCinf and AUMCinf refuse a clast or lambda.z that they cannot use, n
   expect_error(
     pk.calc.auc.inf.obs(conc, time, clast.obs = numeric(0), lambda.z = 0.1),
     class = "pknca_error_clast_invalid",
-    regexp = "Assertion on 'clast.obs' failed: Must be a number (or NA).",
+    regexp = "Assertion on 'clast.obs' failed: Must be one number (or NA).",
     fixed = TRUE
   )
   expect_error(

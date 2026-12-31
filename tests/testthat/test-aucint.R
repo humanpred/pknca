@@ -182,8 +182,16 @@ test_that("AUCint gives a warning and NA when it cannot interpolate or extrapola
     regexp = "Cannot interpolate between two doses or after a dose without a concentration after the first dose"
   )
   expect_equal(
-    before_time, NA_real_,
-    info = "When you cannot interpolate a point, you get NA"
+    before_time,
+    structure(
+      NA_real_,
+      exclude = paste(
+        "Some interpolated/extrapolated concentration values are missing",
+        "Time points with missing data are: ",
+        "-1"
+      )
+    ),
+    info = "When you cannot interpolate a point, you get NA with a reason"
   )
 
   expect_warning(
@@ -200,7 +208,18 @@ test_that("AUCint gives a warning and NA when it cannot interpolate or extrapola
     ),
     class = "pknca_warning_interp_extrap_conc_dose"
   )
-  expect_equal(before_time_na_lz, NA_real_)
+  expect_equal(
+    before_time_na_lz,
+    structure(
+      NA_real_,
+      exclude = paste(
+        "Some interpolated/extrapolated concentration values are missing",
+        "(may be due to interpolating or extrapolating over a dose with lambda.z=NA).",
+        "Time points with missing data are: ",
+        "-1"
+      )
+    )
+  )
 })
 
 # ============================================================================
@@ -1590,7 +1609,7 @@ test_that("aucint refuses a lambda.z or clast that it cannot use, naming the arg
   expect_error(
     pk.calc.aucint.inf.obs(conc = conc, time = time, start = 0, end = 30, clast.obs = 1, lambda.z = numeric(0)),
     class = "pknca_error_lambdaz_invalid",
-    regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
+    regexp = "Assertion on 'lambda.z' failed: Must have length 1, but has length 0.",
     fixed = TRUE
   )
   expect_error(
@@ -2085,7 +2104,7 @@ test_that("aucint.inf.obs starting at tlast returns the extrapolated tail", {
   )
   expect_identical(
     result_empty,
-    structure(NA_real_, exclude = "no concentration data before the dose after the interval")
+    structure(NA_real_, exclude = "No data for AUC calculation")
   )
 })
 
@@ -2435,7 +2454,7 @@ test_that("pk.calc.aucint.all is additive over partial intervals in the post-tla
     aucint_empty,
     structure(
       NA_real_,
-      exclude = "no concentration data before the dose after the interval"
+      exclude = "No data for AUC calculation"
     )
   )
   expect_warning(
@@ -3386,14 +3405,24 @@ test_that("pk.calc.aucint forwards conc.origin and rejects unknown arguments", {
   expect_equal(as.numeric(auc_no_dose), expected_auc, tolerance = 1e-12)
   expect_equal(as.numeric(auc_with_dose), expected_auc, tolerance = 1e-12)
 
-  # conc.origin = NA gives NA with warning both with and without dosing data
+  # conc.origin = NA gives NA with warning and reason both with and without
+  # dosing data
+  expected_na_origin <- structure(
+    NA_real_,
+    exclude = paste(
+      "Some interpolated/extrapolated concentration values are missing",
+      "(may be due to interpolating or extrapolating over a dose with lambda.z=NA).",
+      "Time points with missing data are: ",
+      "0"
+    )
+  )
   expect_warning(
     res_na_nodose <- pk.calc.aucint.last(
       conc = c(1, 2, 1), time = 1:3, start = 0, end = 3, conc.origin = NA
     ),
     class = "pknca_warning_missing_interpolated_concentrations"
   )
-  expect_identical(res_na_nodose, NA_real_)
+  expect_identical(res_na_nodose, expected_na_origin)
   expect_warning(
     res_na_dose <- pk.calc.aucint.last(
       conc = c(1, 2, 1), time = 1:3, start = 0, end = 3,
@@ -3401,7 +3430,7 @@ test_that("pk.calc.aucint forwards conc.origin and rejects unknown arguments", {
     ),
     class = "pknca_warning_missing_interpolated_concentrations"
   )
-  expect_identical(res_na_dose, NA_real_)
+  expect_identical(res_na_dose, expected_na_origin)
 
   # Misspelled, unrelated, unnamed, and duplicate arguments abort whether or
   # not boundaries are missing
@@ -3614,4 +3643,481 @@ test_that("pk.calc.aucint returns NA when dropping BLQ empties the piece before 
     res,
     structure(NA_real_, exclude = "No data for AUC calculation")
   )
+})
+
+# Top-level helpers for the paired auxc vs auxcint input-check table tests.
+eval_with_expected_warnings <- function(fn, args, warn_classes, info) {
+  n_warn <- length(warn_classes)
+  if (n_warn == 0L) {
+    expect_no_warning(res <- do.call(fn, args))
+    return(res)
+  }
+  if (n_warn == 1L) {
+    expect_warning(
+      res <- do.call(fn, args),
+      class = warn_classes[1L],
+      info = info
+    )
+    return(res)
+  }
+  expect_warning(
+    expect_warning(
+      res <- do.call(fn, args),
+      class = warn_classes[1L],
+      info = info
+    ),
+    class = warn_classes[2L],
+    info = info
+  )
+  res
+}
+
+expect_paired_auc_result <- function(fn, args, spec, info) {
+  if (!is.na(spec$err)) {
+    expect_error(do.call(fn, args), class = spec$err, info = info)
+    return(invisible(NULL))
+  }
+  res <- eval_with_expected_warnings(fn, args, spec$warn, info = info)
+  if (is.na(spec$val)) {
+    expect_identical(as.numeric(res), NA_real_, info = info)
+  } else {
+    expect_equal(as.numeric(res), spec$val, tolerance = 1e-8, info = info)
+  }
+  if (is.na(spec$exclude)) {
+    expect_null(attr(res, "exclude", exact = TRUE), info = info)
+  } else {
+    expect_identical(
+      attr(res, "exclude", exact = TRUE),
+      spec$exclude,
+      info = info
+    )
+  }
+  invisible(res)
+}
+
+build_paired_auc_args <- function(row, for_aucint) {
+  args <- list(
+    conc = row$conc,
+    time = row$time,
+    interval = row$interval,
+    auc.type = row$auc_type,
+    method = row$method,
+    check = row$check
+  )
+  if (isTRUE(row$pass_lz)) {
+    args$lambda.z <- row$lambda_z
+  }
+  if (isTRUE(row$pass_clast)) {
+    args$clast <- row$clast
+  }
+  if (for_aucint && !is.null(row$time_dose)) {
+    args$time.dose <- row$time_dose
+  }
+  args
+}
+
+test_that("pk.calc.auxc() and pk.calc.auxcint() align on bad, empty, single-point, snapped, and all-zero inputs", {
+  one_pt_msg <-
+    "AUC cannot be calculated with only one measured concentration"
+  no_data_msg <- "No data for AUC calculation"
+  hl_na_msg <- "the half-life is NA"
+  clast_na_msg <- "clast is NA"
+  dne_msg <- "DO NOT EXCLUDE"
+  empty_warns <- c("pknca_warning_no_time", "pknca_warning_no_concentration")
+  single_t0_warns <- c(
+    "pknca_warning_missing_interpolated_concentrations",
+    "pknca_warning_interp_extrap_conc_dose"
+  )
+
+  # One table driving both pk.calc.auc()/pk.calc.aumc() and
+  # pk.calc.aucint()/pk.calc.aumcint() with exact value, exclude, and class.
+  cases <- list(
+    list(
+      name = "single point at 2h keeps conc.origin triangle in aucint (AUC)",
+      metric = "auc", conc = 4, time = 2, interval = c(0, 24),
+      auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = 0,
+      auxc = list(
+        val = NA_real_, exclude = one_pt_msg, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = 4, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "single point at 2h keeps conc.origin triangle in aumcint (AUMC)",
+      metric = "aumc", conc = 4, time = 2, interval = c(0, 24),
+      auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = 0,
+      auxc = list(
+        val = NA_real_, exclude = one_pt_msg, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = 8, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "single point at 0h with dose at 0h gives NA with auclast reason (AUC)",
+      metric = "auc", conc = 4, time = 0, interval = c(0, 24),
+      auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = 0,
+      auxc = list(
+        val = NA_real_, exclude = one_pt_msg, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = one_pt_msg, err = NA_character_,
+        warn = single_t0_warns
+      )
+    ),
+    list(
+      name = "single point at 0h with dose at 0h gives NA with auclast reason (AUMC)",
+      metric = "aumc", conc = 4, time = 0, interval = c(0, 24),
+      auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = 0,
+      auxc = list(
+        val = NA_real_, exclude = one_pt_msg, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = one_pt_msg, err = NA_character_,
+        warn = single_t0_warns
+      )
+    ),
+    list(
+      name = "empty data without time.dose gives No data for AUC calculation (AUC)",
+      metric = "auc", conc = numeric(), time = numeric(), interval = c(0, 2),
+      auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = empty_warns
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = empty_warns
+      )
+    ),
+    list(
+      name = "empty data without time.dose gives No data for AUC calculation (AUMC)",
+      metric = "aumc", conc = numeric(), time = numeric(), interval = c(0, 2),
+      auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NA_real_,
+      auxc = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = empty_warns
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = empty_warns
+      )
+    ),
+    list(
+      name = "AUCinf with lambda.z = NA and end = Inf carries half-life reason (AUC)",
+      metric = "auc", conc = c(0, 2, 1), time = 0:2, interval = c(0, Inf),
+      auc_type = "AUCinf", method = "linear", check = TRUE,
+      pass_lz = TRUE, lambda_z = NA_real_, pass_clast = TRUE, clast = 1,
+      time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = hl_na_msg, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = hl_na_msg, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "AUMCinf with lambda.z = NA and end = Inf carries half-life reason (AUMC)",
+      metric = "aumc", conc = c(0, 2, 1), time = 0:2, interval = c(0, Inf),
+      auc_type = "AUCinf", method = "linear", check = TRUE,
+      pass_lz = TRUE, lambda_z = NA_real_, pass_clast = TRUE, clast = 1,
+      time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = hl_na_msg, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = hl_na_msg, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "check = FALSE with NA and zero concentrations gives 0 (AUC)",
+      metric = "auc", conc = c(0, NA_real_, 0), time = 0:2, interval = c(0, 2),
+      auc_type = "AUClast", method = "linear", check = FALSE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      ),
+      auxcint = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      )
+    ),
+    list(
+      name = "check = FALSE with NA and zero concentrations gives 0 (AUMCinf)",
+      metric = "aumc", conc = c(0, NA_real_, 0), time = 0:2, interval = c(0, 2),
+      auc_type = "AUCinf", method = "linear", check = FALSE,
+      pass_lz = TRUE, lambda_z = 0.5, pass_clast = TRUE, clast = NA_real_,
+      time_dose = NULL,
+      auxc = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      ),
+      auxcint = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      )
+    ),
+    list(
+      name = "check = NA aborts with pknca_error_check_invalid (AUC)",
+      metric = "auc", conc = c(0, 4, 2), time = 0:2, interval = c(0, 2),
+      auc_type = "AUClast", method = "linear", check = NA,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = NA_character_,
+        err = "pknca_error_check_invalid", warn = character()
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = NA_character_,
+        err = "pknca_error_check_invalid", warn = character()
+      )
+    ),
+    list(
+      name = "check = NA aborts with pknca_error_check_invalid (AUMC)",
+      metric = "aumc", conc = c(0, 4, 2), time = 0:2, interval = c(0, 2),
+      auc_type = "AUClast", method = "linear", check = NA,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = NA_character_,
+        err = "pknca_error_check_invalid", warn = character()
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = NA_character_,
+        err = "pknca_error_check_invalid", warn = character()
+      )
+    ),
+    list(
+      name = "lambda.z = 'bad' with end <= tlast aborts pknca_error_lambdaz_invalid",
+      metric = "auc", conc = c(0, 4, 2, 1), time = c(0, 1, 2, 4),
+      interval = c(0, 2), auc_type = "AUCinf", method = "linear", check = TRUE,
+      pass_lz = TRUE, lambda_z = "bad", pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = NA_character_,
+        err = "pknca_error_lambdaz_invalid", warn = character()
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = NA_character_,
+        err = "pknca_error_lambdaz_invalid", warn = character()
+      )
+    ),
+    list(
+      name = "clast = 'bad' with end <= tlast aborts pknca_error_clast_invalid",
+      metric = "auc", conc = c(0, 4, 2, 1), time = c(0, 1, 2, 4),
+      interval = c(0, 2), auc_type = "AUCinf", method = "linear", check = TRUE,
+      pass_lz = TRUE, lambda_z = 0.5, pass_clast = TRUE, clast = "bad",
+      time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = NA_character_,
+        err = "pknca_error_clast_invalid", warn = character()
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = NA_character_,
+        err = "pknca_error_clast_invalid", warn = character()
+      )
+    ),
+    list(
+      name = "clast = NA with usable lambda.z and end = Inf returns NA with reason (AUC)",
+      metric = "auc", conc = c(0, 4, 2, 1), time = c(0, 1, 2, 4),
+      interval = c(0, Inf), auc_type = "AUCinf", method = "linear",
+      check = TRUE, pass_lz = TRUE, lambda_z = 0.5, pass_clast = TRUE,
+      clast = NA_real_, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = clast_na_msg, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = clast_na_msg, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "clast = NA with usable lambda.z and end = 6 returns NA with reason (AUMC)",
+      metric = "aumc", conc = c(0, 4, 2, 1), time = c(0, 1, 2, 4),
+      interval = c(0, 6), auc_type = "AUCinf", method = "linear", check = TRUE,
+      pass_lz = TRUE, lambda_z = 0.5, pass_clast = TRUE, clast = NA_real_,
+      time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = clast_na_msg, err = NA_character_,
+        warn = "pknca_warning_aucinf_finite_interval"
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = clast_na_msg, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "rounded start time 1e-12 snaps to 0 (AUC)",
+      metric = "auc", conc = c(0, 4, 2), time = c(1e-12, 1, 2),
+      interval = c(0, 2), auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 5, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = 5, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "rounded start time 1e-12 snaps to 0 (AUMC)",
+      metric = "aumc", conc = c(0, 4, 2), time = c(1e-12, 1, 2),
+      interval = c(0, 2), auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 6, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = 6, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "rounded end time 2 + 1e-12 snaps to 2 (AUC)",
+      metric = "auc", conc = c(0, 4, 2, 0), time = c(0, 1, 2 + 1e-12, 4),
+      interval = c(0, 2), auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 5, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = 5, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "exact start time 0 wins over 1e-12",
+      metric = "auc", conc = c(0, 10, 4, 2), time = c(0, 1e-12, 1, 2),
+      interval = c(0, 2), auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 10, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = 10, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "exact end time 2 wins over 2 + 1e-12",
+      metric = "auc", conc = c(0, 4, 2, 10), time = c(0, 1, 2, 2 + 1e-12),
+      interval = c(0, 2), auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 5, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = 5, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "all-zero trailing sub-interval sets DO NOT EXCLUDE (AUClast)",
+      metric = "auc", conc = c(0, 2, 0, 0), time = c(0, 1, 2, 4),
+      interval = c(2, 4), auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      ),
+      auxcint = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      )
+    ),
+    list(
+      name = "all-zero trailing sub-interval sets DO NOT EXCLUDE (AUCall)",
+      metric = "auc", conc = c(0, 2, 0, 0), time = c(0, 1, 2, 4),
+      interval = c(2, 4), auc_type = "AUCall", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      ),
+      auxcint = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      )
+    ),
+    list(
+      name = "all-zero leading sub-interval sets DO NOT EXCLUDE (AUMClast)",
+      metric = "aumc", conc = c(0, 0, 5), time = c(0, 1, 2),
+      interval = c(0, 1), auc_type = "AUClast", method = "linear", check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      ),
+      auxcint = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      )
+    )
+  )
+
+  for (row in cases) {
+    auxc_fn <- if (row$metric == "auc") pk.calc.auc else pk.calc.aumc
+    auxcint_fn <- if (row$metric == "auc") pk.calc.aucint else pk.calc.aumcint
+    expect_paired_auc_result(
+      fn = auxc_fn,
+      args = build_paired_auc_args(row, for_aucint = FALSE),
+      spec = row$auxc,
+      info = paste("auxc:", row$name)
+    )
+    expect_paired_auc_result(
+      fn = auxcint_fn,
+      args = build_paired_auc_args(row, for_aucint = TRUE),
+      spec = row$auxcint,
+      info = paste("auxcint:", row$name)
+    )
+  }
+
+  # In pk.nca(), a single measured concentration at 2 h keeps aucint.last = 4
+  # (and exclude_nca_count_conc_measured(min_count = 2) excludes it), whereas a
+  # single measured concentration at 0 h gives aucint.last = NA with auclast's
+  # reason.
+  d_conc <- data.frame(
+    subject = c(1L, 2L),
+    time = c(2, 0),
+    conc = c(4, 4)
+  )
+  d_dose <- data.frame(subject = c(1L, 2L), time = c(0, 0), dose = c(100, 100))
+  d_int <- data.frame(
+    start = 0, end = 24,
+    auclast = TRUE, aucint.last = TRUE, count.conc.measured = TRUE
+  )
+  expect_warning(
+    expect_warning(
+      res_nca <- pk.nca(PKNCAdata(
+        PKNCAconc(d_conc, conc ~ time | subject),
+        PKNCAdose(d_dose, dose ~ time | subject),
+        intervals = d_int
+      )),
+      class = "pknca_warning_missing_interpolated_concentrations"
+    ),
+    class = "pknca_warning_interp_extrap_conc_dose"
+  )
+  df_nca <- as.data.frame(res_nca)
+  s1_int <- df_nca[df_nca$subject == 1L & df_nca$PPTESTCD == "aucint.last", ]
+  s2_int <- df_nca[df_nca$subject == 2L & df_nca$PPTESTCD == "aucint.last", ]
+  expect_equal(s1_int$PPORRES, 4)
+  expect_identical(s1_int$exclude, NA_character_)
+  expect_identical(s2_int$PPORRES, NA_real_)
+  expect_identical(s2_int$exclude, one_pt_msg)
+
+  res_excl <- exclude(res_nca, FUN = exclude_nca_count_conc_measured(min_count = 2))
+  df_excl <- as.data.frame(res_excl)
+  s1_excl <- df_excl[df_excl$subject == 1L & df_excl$PPTESTCD == "aucint.last", ]
+  expect_match(s1_excl$exclude, "count.conc.measured")
 })

@@ -1007,3 +1007,39 @@ test_that("assert_unknown_dots() accepts empty or allowed dots and aborts on unu
     "Unknown argument(s) to my_fun(): `zzz`."
   )
 })
+
+test_that("assert_auc_check(), assert_auc_lambdaz(), and assert_auc_clast() validate inputs", {
+  expect_identical(assert_auc_check(TRUE), TRUE)
+  expect_identical(assert_auc_check(FALSE), FALSE)
+  for (bad in list(NA, logical(0), c(TRUE, FALSE), "bad", NULL, list(TRUE))) {
+    expect_error(
+      assert_auc_check(bad),
+      class = "pknca_error_check_invalid",
+      info = deparse(bad)
+    )
+  }
+
+  expect_identical(assert_auc_lambdaz(0.1), 0.1)
+  expect_identical(assert_auc_lambdaz(NA), NA)
+  expect_identical(assert_auc_lambdaz(NA_real_), NA_real_)
+  for (bad in list("bad", numeric(0), c(0.1, 0.2), NULL, list(0.1), list(NA), factor("0.1"))) {
+    expect_error(
+      assert_auc_lambdaz(bad),
+      class = "pknca_error_lambdaz_invalid",
+      info = deparse(bad)
+    )
+  }
+
+  expect_identical(assert_auc_clast(1), 1)
+  expect_identical(assert_auc_clast(NA), NA)
+  expect_identical(assert_auc_clast(NA_real_), NA_real_)
+  expect_identical(assert_auc_clast(TRUE), TRUE)
+  for (bad in list("bad", numeric(0), c(1, 2), NULL, list(1), list(NA), factor("1"))) {
+    expect_error(
+      assert_auc_clast(bad, clast_name = "clast.obs"),
+      class = "pknca_error_clast_invalid",
+      regexp = "clast.obs",
+      info = deparse(bad)
+    )
+  }
+})
