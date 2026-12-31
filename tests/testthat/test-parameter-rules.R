@@ -107,16 +107,24 @@ test_that("every ratio is registered when PKNCA is loaded, after the parameters 
   }
   spec_cmin <- all_intervals[["ratio.cmin"]]
   expect_equal(spec_cmin$pretty_name, "Ratio of Cmin to reference")
-  expect_equal(spec_cmin$pptestcd_cdisc, "ratio.cmin")
+  expect_equal(spec_cmin$pptestcd_cdisc, "RACMIN")
+  expect_equal(spec_cmin$pptest_cdisc, "Ratio Min Conc")
   expect_equal(
     PKNCA.set.summary()[["ratio.cmin"]]$description,
     "geometric mean and geometric coefficient of variation"
   )
+  spec_ceoi <- all_intervals[["ratio.ceoi"]]
+  expect_equal(spec_ceoi$pretty_name, "Ratio of Ceoi to reference")
+  expect_equal(spec_ceoi$pptestcd_cdisc, "ratio.ceoi")
 })
 
 test_that("no generated interval requests a ratio", {
   members <- c(paste0("ratio.", ratio_bases_expected), paste0("mr.", ratio_bases_expected))
-  for (dosing in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (dosing in dosing_patterns) {
     interval_table <- pknca_interval_table(start = 0, end = 24, dosing = dosing, route = "extravascular")
     expect_true(all(members %in% names(interval_table)), info = dosing)
     expect_false(any(unlist(interval_table[members])), info = dosing)
@@ -336,6 +344,7 @@ intervals_mr <-
 
 test_that("every metabolite ratio is registered, with its own concept and names", {
   all_intervals <- get.interval.cols()
+  cdisc_map <- PKNCA:::ratio_cdisc_overrides()
   for (base in ratio_bases_expected) {
     member <- paste0("mr.", base)
     spec <- all_intervals[[member]]
@@ -347,8 +356,11 @@ test_that("every metabolite ratio is registered, with its own concept and names"
     base_selection <- all_intervals[[base]]$selection
     base_selection$concept <- NULL
     expect_equal(spec$selection, c(list(concept = "metabolite_ratio"), base_selection), info = member)
-    expect_equal(spec$pptestcd_cdisc, member, info = member)
-    expect_equal(spec$pptest_cdisc, spec$desc, info = member)
+    cdisc_entry <- cdisc_map[[base]]
+    expected_cd <- if (is.null(cdisc_entry)) member else cdisc_entry$pptestcd
+    expected_test <- if (is.null(cdisc_entry)) spec$desc else cdisc_entry$pptest
+    expect_equal(spec$pptestcd_cdisc, expected_cd, info = member)
+    expect_equal(spec$pptest_cdisc, expected_test, info = member)
     expect_equal(
       spec$pretty_name,
       sprintf("Metabolite to parent ratio of %s", all_intervals[[base]]$pretty_name),
@@ -681,7 +693,17 @@ test_that("param_pattern selects what it selected before the new ratios were reg
   new_members <- names(PKNCA:::parameter_rule_members_new())
   expect_equal(length(new_members), 70)
   before <- setdiff(all_params, new_members)
-  for (base in strsplit(pknca_parameter_rules()$bases, split = ", ", fixed = TRUE)[[1]]) {
+  rules <- pknca_parameter_rules()
+  expect_registry_members(rules$prefix, required = c("ratio", "mr"))
+  ratio_bases <- expect_registry_members(
+    unlist(strsplit(
+      rules$bases[rules$prefix == "ratio"],
+      split = ", ",
+      fixed = TRUE
+    )),
+    required = c("auclast", "cmax")
+  )
+  for (base in ratio_bases) {
     for (pattern in c(base, paste0("^", gsub(".", "[.]", base, fixed = TRUE), "$"))) {
       expect_equal(
         PKNCA:::parameter_pattern_match(pattern, all_params),
@@ -704,7 +726,7 @@ test_that("param_pattern selects what it selected before the new ratios were reg
     full[[p]] <- TRUE
   }
   full <- check.interval.specification(full)
-  for (base in strsplit(pknca_parameter_rules()$bases, split = ", ", fixed = TRUE)[[1]]) {
+  for (base in ratio_bases) {
     removed <- suppressWarnings(interval_remove_param(full, param_pattern = base))
     now_false <- all_params[!vapply(all_params, function(p) isTRUE(removed[[p]]), TRUE)]
     expect_equal(sort(now_false), sort(grep(base, x = before, value = TRUE)), info = base)
@@ -724,8 +746,13 @@ test_that("a ratio has its base's route, sample type, dosing, and sparse classif
   tbl <- pknca_parameter_table()
   rownames(tbl) <- tbl$parameter
   rules <- pknca_parameter_rules()
+  expect_registry_members(rules$prefix, required = c("ratio", "mr"))
   for (i in seq_len(nrow(rules))) {
-    for (base in strsplit(rules$bases[i], split = ", ", fixed = TRUE)[[1]]) {
+    bases <- expect_registry_members(
+      strsplit(rules$bases[i], split = ", ", fixed = TRUE)[[1]],
+      required = "cmax"
+    )
+    for (base in bases) {
       member <- paste0(rules$prefix[i], ".", base)
       for (field in c("route", "sample_type", "dosing", "sparse")) {
         expect_identical(tbl[member, field], tbl[base, field], info = paste(member, field))
@@ -1073,21 +1100,47 @@ test_that("rule_desc_fit() and ratio_rule_desc() select the first description wi
   )
 })
 
-test_that("ratio_overrides() and ratio_rule_make() build ratio specifications", {
-  overrides <- PKNCA:::ratio_overrides()
-  expect_equal(names(overrides), ratio_six_expected$base)
+test_that("ratio_label_overrides(), ratio_cdisc_overrides(), and ratio_rule_make() build ratio specifications", {
+  labels <- PKNCA:::ratio_label_overrides()
+  expect_equal(
+    labels,
+    stats::setNames(ratio_six_expected$label, ratio_six_expected$base)
+  )
+
+  # ratio_cdisc_entry() maps single and multiple bases and rejects degenerate inputs
+  expect_equal(
+    PKNCA:::ratio_cdisc_entry("cmax", "RACMAX", "Ratio CMAX"),
+    list(cmax = list(pptestcd = "RACMAX", pptest = "Ratio CMAX"))
+  )
+  expect_equal(
+    PKNCA:::ratio_cdisc_entry(c("auclast", "aucivlast"), "RAAUCLST", "Ratio AUC to Last Nonzero Conc"),
+    list(
+      auclast = list(pptestcd = "RAAUCLST", pptest = "Ratio AUC to Last Nonzero Conc"),
+      aucivlast = list(pptestcd = "RAAUCLST", pptest = "Ratio AUC to Last Nonzero Conc")
+    )
+  )
+  expect_error(PKNCA:::ratio_cdisc_entry(character(0), "RACMAX", "Ratio CMAX"))
+  expect_error(PKNCA:::ratio_cdisc_entry(NA_character_, "RACMAX", "Ratio CMAX"))
+  expect_error(PKNCA:::ratio_cdisc_entry("cmax", "", "Ratio CMAX"))
+  expect_error(PKNCA:::ratio_cdisc_entry("cmax", "RACMAX", NA_character_))
+
+  cdisc_overrides <- PKNCA:::ratio_cdisc_overrides()
   for (i in seq_len(nrow(ratio_six_expected))) {
     base <- ratio_six_expected$base[i]
     expect_equal(
-      overrides[[base]],
+      cdisc_overrides[[base]],
       list(
-        label = ratio_six_expected$label[i],
         pptestcd = ratio_six_expected$pptestcd[i],
         pptest = ratio_six_expected$pptest[i]
       ),
       info = base
     )
   }
+  expect_equal(
+    cdisc_overrides[["cmin"]],
+    list(pptestcd = "RACMIN", pptest = "Ratio Min Conc")
+  )
+  expect_null(cdisc_overrides[["ceoi"]])
 
   all_intervals <- get.interval.cols()
   made_cmax <- PKNCA:::ratio_rule_make(base = "cmax", spec = all_intervals[["cmax"]])
@@ -1109,6 +1162,12 @@ test_that("ratio_overrides() and ratio_rule_make() build ratio specifications", 
       spread = business.geocv
     )
   )
+
+  made_cmin <- PKNCA:::ratio_rule_make(base = "cmin", spec = all_intervals[["cmin"]])
+  expect_equal(made_cmin$pretty_name, "Ratio of Cmin to reference")
+  expect_equal(made_cmin$desc, "Ratio of Cmin to reference")
+  expect_equal(made_cmin$pptestcd_cdisc, "RACMIN")
+  expect_equal(made_cmin$pptest_cdisc, "Ratio Min Conc")
 
   made_ceoi <- PKNCA:::ratio_rule_make(base = "ceoi", spec = all_intervals[["ceoi"]])
   expect_equal(made_ceoi$pretty_name, "Ratio of Ceoi to reference")
@@ -1179,8 +1238,8 @@ test_that("mr_rule_make() builds metabolite ratio specifications", {
   expect_equal(made_auclast$desc, "Metabolite to parent ratio of AUClast")
   expect_equal(made_auclast$formalsmap, list(test = "auclast", reference = pknca_ref("auclast")))
   expect_equal(made_auclast$depends, "auclast")
-  expect_equal(made_auclast$pptestcd_cdisc, "mr.auclast")
-  expect_equal(made_auclast$pptest_cdisc, "Metabolite to parent ratio of AUClast")
+  expect_equal(made_auclast$pptestcd_cdisc, "RAAUCLST")
+  expect_equal(made_auclast$pptest_cdisc, "Ratio AUC to Last Nonzero Conc")
   expect_equal(made_auclast$selection, list(concept = "metabolite_ratio"))
   expect_equal(
     made_auclast$summary,
@@ -1193,6 +1252,8 @@ test_that("mr_rule_make() builds metabolite ratio specifications", {
 
   made_ceoi <- PKNCA:::mr_rule_make(base = "ceoi", spec = all_intervals[["ceoi"]])
   expect_equal(made_ceoi$selection, list(concept = "metabolite_ratio", route = "iv_infusion"))
+  expect_equal(made_ceoi$pptestcd_cdisc, "mr.ceoi")
+  expect_equal(made_ceoi$pptest_cdisc, "Metabolite to parent ratio of Ceoi")
 
   made_long <- PKNCA:::mr_rule_make(
     base = "aucabove.predose.all",

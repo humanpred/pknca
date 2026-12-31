@@ -322,3 +322,32 @@ test_that("simple_param_registry table and helpers validate inputs and rebuild c
     class = "pknca_error_simple_registry_summary_group"
   )
 })
+
+test_that("expect_registry_members() returns valid enumerations and fails on empty or missing members", {
+  members <- c("auclast", "cmax", "tmax")
+  expect_identical(
+    expect_registry_members(members, required = c("auclast", "cmax")),
+    members
+  )
+  expect_failure(
+    expect_registry_members(character(0), required = "auclast")
+  )
+  expect_failure(
+    expect_registry_members(NULL, required = "auclast")
+  )
+  expect_failure(
+    expect_registry_members(c("cmax", "tmax"), required = c("auclast", "cmax"))
+  )
+  expect_error(
+    expect_registry_members(members, required = character(0)),
+    regexp = "length >= 1"
+  )
+  expect_error(
+    expect_registry_members(members, required = NA_character_),
+    regexp = "missing values"
+  )
+  expect_error(
+    expect_registry_members(members, required = "auclast", label = ""),
+    regexp = "at least 1 character"
+  )
+})

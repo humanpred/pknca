@@ -42,11 +42,11 @@
 # A missing `.sequence` is replaced by each subject's treatment pattern, as for
 # the intra-subject contrasts.  Covariates are not used.
 .be_fda_design <- function(ds_ep) {
+  ds_ep$.period <- droplevels(ds_ep$.period)
   ds_ep <- ds_ep[order(ds_ep$.subject, ds_ep$.period), , drop = FALSE]
   subj <- droplevels(factor(ds_ep$.subject))
   seq_id <- .be_isc_sequence(ds_ep, subj, derived = all(is.na(ds_ep$.sequence)))
   ds_ep$.sequence <- factor(seq_id[as.integer(subj)])
-  ds_ep$.period <- droplevels(factor(ds_ep$.period))
   ref_level <- levels(ds_ep$.trt)[1]
   ds_ep$.trt <- .be_trt_factor(ds_ep$.trt, ref_level, drop = TRUE)
   ds_ep <- .be_set_factor_contrasts(ds_ep)

@@ -17,7 +17,10 @@
 #'   context-specific default into the `impute` column, whereas a method
 #'   string leaves the generated intervals without a column default so the
 #'   argument applies to every generated interval.  [get_impute_method()]
-#'   gives the exact rule.  See
+#'   gives the exact rule, and [assert_impute_method()] verifies that every
+#'   resolved method function exists (`pknca_error_impute_funs_not_found`
+#'   otherwise), so custom `PKNCA_impute_method_*()` functions must be defined
+#'   before calling `PKNCAdata()`.  See
 #'   `vignette("v08-data-imputation", package = "PKNCA")` for more details.
 #' @param formula.conc Formula for making a `PKNCAconc` object with `data.conc`.
 #'   This must be given if `data.conc` is a data.frame, and it must not be given
@@ -197,12 +200,13 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
                               impute = NA_character_,
                               intervals, units, options=list(), group_ref = NULL,
                               ref_vary = NULL, grpid_cols = NULL, grpid_numeric = NULL) {
-  if (length(list(...))) {
-    rlang::abort(
-      "Unknown argument provided to PKNCAdata.  All arguments other than `data.conc` and `data.dose` must be named.",
-      class = "pknca_error_unknown_argument"
+  assert_unknown_dots(
+    "PKNCAdata", ...,
+    unnamed_hint = paste(
+      "  All arguments other than `data.conc` and `data.dose`",
+      "must be named."
     )
-  }
+  )
   ret <- list()
   # Generate the conc element
   if (inherits(data.conc, "PKNCAconc")) {
@@ -240,9 +244,12 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
     )
     assert_dose_join_keys(o_conc = ret$conc, o_dose = ret$dose)
   }
-  # Check the options
-  validate_pknca_options(options)
-  ret$options <- options
+  # Check and normalize the options once; keep a plain list on the object and
+  # use a marked merged copy for internal option reads below.
+  ret$options <- validate_pknca_options(options)
+  options_merged <- mark_pknca_options_merged(
+    merge_pknca_options(options = ret$options)
+  )
 
   # Which profiles the automatic reference finder may use for secondary
   # parameters
@@ -297,7 +304,10 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
     # builder gives a single dose one interval to infinity, with no 24 in it to
     # be in the wrong unit.
     auto_interval_method <-
-      PKNCA.choose.option(name = "auto.interval.method", options = options)
+      PKNCA.choose.option(
+        name = "auto.interval.method",
+        options = options_merged
+      )
     used_single_dose_aucs <- FALSE
     for (idx in seq_len(nrow(n_conc_dose))) {
       current_conc <- n_conc_dose$data_conc[[idx]]
@@ -316,7 +326,7 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
             choose.auc.intervals(
             current_conc$time,
             current_dose$time,
-            options=options,
+            options=options_merged,
             route=
               dose_route_for_intervals(
                 route=current_dose$route,
@@ -379,12 +389,16 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
     }
     intervals <- dplyr::bind_rows(generated)
     if (used_single_dose_aucs) {
-      pknca_warn_single_dose_aucs_unit(o_conc = ret$conc, options = options)
+      pknca_warn_single_dose_aucs_unit(
+        o_conc = ret$conc,
+        options = options_merged
+      )
     }
   }
   # The intervals check allows the column that the imputation setting names, so
   # it sees the setting; the setting itself is stored after the units
   ret_with_impute <- ret
+  ret_with_impute$options <- options_merged
   ret_with_impute$impute <- impute
   # Date-time interval bounds are checked here and converted by pk.nca()
   ret$intervals <-
@@ -399,7 +413,10 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
   # Insert the unit conversion table
   if (missing(units)) {
     # Use the new automatic units table builder
-    ret$units <- pknca_units_table(ret)
+    ret$units <- pknca_units_table(
+      ret,
+      auto_convert = options_merged[["auto_convert_units"]]
+    )
   } else {
 
     checkmate::assert_data_frame(units)
@@ -456,11 +473,13 @@ pknca_warn_single_dose_aucs_unit <- function(o_conc, options) {
   if (!identical(single_dose_aucs, PKNCA_options_defaults("single.dose.aucs"))) {
     return(invisible(NULL))
   }
+  timeu_val <- o_conc$units[["timeu"]]
+  timeu_col <- o_conc$columns[["timeu"]]
   timeu <-
-    if (!is.null(o_conc$units$timeu)) {
-      as.vector(o_conc$units$timeu)
-    } else if (!is.null(o_conc$columns$timeu)) {
-      unique(as.character(as.data.frame(o_conc)[[o_conc$columns$timeu]]))
+    if (!is.null(timeu_val)) {
+      as.vector(timeu_val)
+    } else if (!is.null(timeu_col)) {
+      unique(as.character(as.data.frame(o_conc)[[timeu_col]]))
     }
   timeu <- timeu[!is.na(timeu)]
   if (length(timeu) == 0L) {
