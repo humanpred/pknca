@@ -3583,6 +3583,60 @@ test_that("pk.calc.auxc() and pk.calc.auxcint() align on bad, empty, single-poin
       )
     ),
     list(
+      name = "empty data with AUCall gives No data for AUC calculation (AUC)",
+      metric = "auc", conc = numeric(), time = numeric(), interval = c(0, 1),
+      auc_type = "AUCall", method = NULL, check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = empty_warns
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = empty_warns
+      )
+    ),
+    list(
+      name = "single point at 0h with AUCall gives NA in auc and 0 in aucint",
+      metric = "auc", conc = 1, time = 0, interval = c(0, 1),
+      auc_type = "AUCall", method = NULL, check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = one_pt_msg, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = 0, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "all-NA concentrations with AUCall give No data for AUC calculation",
+      metric = "auc", conc = c(NA, NA), time = c(0, 1), interval = c(0, 1),
+      auc_type = "AUCall", method = NULL, check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = "pknca_warning_all_concentration_missing"
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = "pknca_warning_all_concentration_missing"
+      )
+    ),
+    list(
+      name = "all-zero concentrations with AUCall give 0 with DO NOT EXCLUDE",
+      metric = "auc", conc = c(0, 0), time = c(0, 1), interval = c(0, 1),
+      auc_type = "AUCall", method = NULL, check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      ),
+      auxcint = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      )
+    ),
+    list(
       name = "AUCinf with lambda.z = NA and end = Inf carries half-life reason (AUC)",
       metric = "auc", conc = c(0, 2, 1), time = 0:2, interval = c(0, Inf),
       auc_type = "AUCinf", method = "linear", check = TRUE,
@@ -4026,6 +4080,18 @@ test_that("pk.calc.auxc() and pk.calc.auxcint() align on bad, empty, single-poin
   )
   expect_identical(as.numeric(res_obs_aucint), NA_real_)
   expect_identical(attr(res_obs_aucint, "exclude", exact = TRUE), clast_na_msg)
+
+  # Wrapper check: pk.calc.aucint.all() on empty input with start/end.
+  res_empty_aucint_all <- eval_with_expected_warnings(
+    fn = pk.calc.aucint.all,
+    args = list(conc = numeric(), time = numeric(), start = 0, end = 1),
+    warn_classes = empty_warns,
+    info = "wrapper: pk.calc.aucint.all empty"
+  )
+  expect_identical(
+    res_empty_aucint_all,
+    structure(NA_real_, exclude = no_data_msg)
+  )
 
   # In pk.nca(), a single measured concentration at 2 h keeps aucint.last = 4
   # (and exclude_nca_count_conc_measured(min_count = 2) excludes it), whereas a

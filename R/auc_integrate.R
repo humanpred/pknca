@@ -372,7 +372,6 @@ auxc_integrate_profile <- function(conc, time, tlast, tlast_profile, clast,
                                    time_dose = numeric(), time_origin = 0,
                                    include_tail = TRUE,
                                    integrate_zero = FALSE) {
-  if (length(conc) == 0L && length(time) == 0L) return(NA_real_)
   interval_method <- choose_interval_method_profile(
     conc = conc, time = time, tlast = tlast, method = method,
     auc.type = auc.type, options = options, profile_conc = profile_conc,
