@@ -290,9 +290,10 @@ exclude_warn_missing_parameters <- function(object, FUN, group_rows) {
     all_params <- setdiff(names(get.interval.cols()), c("start", "end"))
     cand_params <- unique(pptestcd[cand_rows])
     norm_params <- object$normalized_parameters
-    iv_keep <- intersect(
-      names(iv), unique(c(cand_params, unname(unlist(norm_params))))
-    )
+    iv_names <- names(iv)
+    iv_keep <- iv_names[
+      iv_names %in% c(cand_params, unname(unlist(norm_params)))
+    ]
     if (length(iv_keep) == 0L && !any(cand_params %in% names(norm_params))) {
       return(invisible(NULL))
     }

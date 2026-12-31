@@ -227,7 +227,7 @@ test_that("the installed help has the registered descriptions as they are writte
   exclude_nca_rules <- setdiff(rules$rule, "exclude_nca_by_param")
   expected_rule_desc <-
     gsub(
-      pattern = "[`\\[\\][:space:]]", replacement = "",
+      pattern = "[][`[:space:]]", replacement = "",
       x = sub(
         pattern = "^@describeIn exclude_nca ", replacement = "",
         x = vapply(
@@ -252,7 +252,7 @@ test_that("the installed help has the registered descriptions as they are writte
       x = rd_text(rd_tagged(rd[["exclude_nca_by_param.Rd"]], "\\details"))
     ),
     gsub(
-      pattern = "[`\\[\\][:space:]]", replacement = "",
+      pattern = "[][`[:space:]]", replacement = "",
       x = sub(
         pattern = "^@details ", replacement = "",
         x = pknca_rd_exclude_rule("exclude_nca_by_param", describe_in = NULL)[2]
