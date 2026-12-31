@@ -285,7 +285,7 @@ is_post_bolus_at_dose <- function(
 # (precomputed on measured total concentrations), use it directly.
 post_bolus_sample_mask <- function(
   conc, time, time.dose = NULL, route = NULL, duration.dose = 0,
-  include_first = FALSE, post_bolus_times = NULL
+  include_first = FALSE, post_bolus_times = NULL, snap = TRUE
 ) {
   n <- length(conc)
   bolus_times <- blq_iv_bolus_times(time.dose, route, duration.dose)
@@ -305,7 +305,7 @@ post_bolus_sample_mask <- function(
     return(logical(n))
   }
   doses <- sort(unique(time.dose[!is.na(time.dose)]))
-  time <- snap_time(time, bolus_times)
+  if (snap) time <- snap_time(time, bolus_times)
   if (!include_first) {
     bolus_times <- bolus_times[
       bolus_times > min(min(time, na.rm = TRUE), doses[1L])
@@ -329,14 +329,17 @@ post_bolus_sample_mask <- function(
   replace(logical(n), ord, pb_ord)
 }
 
-# Post-bolus sample times for one group, decided once after BLQ/NA cleaning.
-# Collection data (urine, feces) are not point-in-time samples and return none.
+# Post-bolus sample times for one group, decided once on measured values
+# (BLQ counts as 0, NA is skipped).  Collection data (urine, feces) are not
+# point-in-time samples and return none.
 group_post_bolus_times <- function(
-  data_conc, data_dose, options = list(), data_sparse_conc = NULL
+  data_conc, data_dose, data_sparse_conc = NULL
 ) {
   if (
-    is.null(data_conc) || nrow(data_conc) == 0L || all(is.na(data_conc$time)) ||
-      is.null(data_dose) || identical(data_dose, NA) || nrow(data_dose) == 0L ||
+    is.null(data_conc) || nrow(data_conc) == 0L ||
+      all(is.na(data_conc$time)) ||
+      is.null(data_dose) || identical(data_dose, NA) ||
+      nrow(data_dose) == 0L ||
       is_collection_conc(data_conc) ||
       (!is.null(data_sparse_conc) && is_collection_conc(data_sparse_conc))
   ) {
@@ -358,32 +361,21 @@ group_post_bolus_times <- function(
       data_conc <- sparse_mean_profile(data_sparse_conc)
     }
   } else {
-    snapped_time <- snap_time(data_conc$time, bolus_times)
-    if (!identical(snapped_time, data_conc$time)) {
-      data_conc$time <- snapped_time
-    }
+    data_conc$time <- snap_time(data_conc$time, bolus_times)
   }
-  cand <- bolus_times[bolus_times %in% data_conc$time]
-  if (length(cand) == 0L) return(numeric(0))
-  cleaned <- if (anyNA(data_conc$conc) || any(data_conc$conc == 0)) {
-    clean_conc_blq_by_profile(
-      conc = data_conc$conc, time = data_conc$time,
-      time.dose = td, route = rt, duration.dose = dur, options = options
-    )
-  } else {
-    data_conc
-  }
+  if (!any(bolus_times %in% data_conc$time)) return(numeric(0))
   pb <- post_bolus_sample_mask(
-    cleaned$conc, cleaned$time, td, rt, dur, include_first = TRUE
+    data_conc$conc, data_conc$time, td, rt, dur,
+    include_first = TRUE, snap = FALSE
   )
-  unique(cleaned$time[pb])
+  unique(data_conc$time[pb])
 }
 
 # Clean BLQ/NA across dose profiles of one group, returning kept input indices
 # and their cleaned concentrations.
 clean_conc_blq_dose_group <- function(
   conc, time, idx, group_doses, bolus_times, conc.blq, conc.na,
-  post_bolus_times = NULL
+  route = NULL, duration.dose = 0, post_bolus_times = NULL
 ) {
   t_raw <- time[idx]
   if (length(bolus_times) > 0L && is.null(post_bolus_times)) {
@@ -398,19 +390,33 @@ clean_conc_blq_dose_group <- function(
   n_cuts <- length(cuts)
   dose_id <- findInterval(t_grp, cuts, left.open = TRUE)
   dose_id[is.na(dose_id)] <- 0L
-  is_post_bolus <- logical(n_cuts)
+  is_post_bolus <- if (!is.null(post_bolus_times)) {
+    cuts %in% post_bolus_times
+  } else if (length(bolus_times) > 0L && n_cuts > 0L) {
+    pb_grp <- post_bolus_sample_mask(
+      c_grp, t_grp, group_doses, route, duration.dose, snap = FALSE
+    )
+    cuts %in% t_grp[pb_grp]
+  } else {
+    logical(n_cuts)
+  }
   keep_grp <- logical(length(ord_idx))
   out_c_grp <- c_grp
-  # Process from the latest dose backwards so a post-bolus sample at cuts[p + 1]
-  # is excluded from profile p before profile p is cleaned.
+  # Process each dose profile; a post-bolus sample at cuts[p + 1] belongs
+  # only to dose p + 1 and is excluded from profile p.
   for (p in seq.int(n_cuts, 0L, by = -1L)) {
     owned_mask <- dose_id == p
     if (p < n_cuts && is_post_bolus[p + 1L]) {
       owned_mask <- owned_mask & !(t_grp %in% cuts[p + 1L])
     }
     owned_pos <- which(owned_mask)
-    if (length(owned_pos) == 0L) next
     lead_pos <- if (p >= 1L) which(t_grp == cuts[p]) else integer(0)
+    if (
+      length(owned_pos) == 0L &&
+        !(p >= 1L && is_post_bolus[p] && length(lead_pos) > 0L)
+    ) {
+      next
+    }
     sub_pos <- c(lead_pos, owned_pos)
     kept_pos <- sub_pos
     kept_c <- c_grp[sub_pos]
@@ -419,24 +425,10 @@ clean_conc_blq_dose_group <- function(
       kept_pos <- sub_pos[res$keep]
       kept_c <- res$conc
     }
-    if (p >= 1L && length(lead_pos) > 0L) {
-      if (!is.null(post_bolus_times)) {
-        is_post_bolus[p] <- cuts[p] %in% post_bolus_times
-      } else if (cuts[p] %in% bolus_times) {
-        prev_pos <- which(t_grp < cuts[p])
-        c_before <- c_grp[prev_pos]
-        if (is.numeric(conc.na)) c_before[is.na(c_before)] <- conc.na
-        is_post_bolus[p] <- is_post_bolus_at_dose(
-          c_ord = c(c_before, kept_c),
-          t_ord = c(t_grp[prev_pos], t_grp[kept_pos]),
-          d = cuts[p]
-        )
-      }
-      if (!is_post_bolus[p]) {
-        keep_lead <- !(kept_pos %in% lead_pos)
-        kept_pos <- kept_pos[keep_lead]
-        kept_c <- kept_c[keep_lead]
-      }
+    if (p >= 1L && length(lead_pos) > 0L && !is_post_bolus[p]) {
+      keep_lead <- !(kept_pos %in% lead_pos)
+      kept_pos <- kept_pos[keep_lead]
+      kept_c <- kept_c[keep_lead]
     }
     keep_grp[kept_pos] <- TRUE
     out_c_grp[kept_pos] <- kept_c
@@ -536,6 +528,7 @@ clean_conc_blq_by_profile <- function(
     g_doses <- if (is_df_dose) doses_by_group[[g]] else time.dose
     res <- clean_conc_blq_dose_group(
       conc, time, rows_by_group[[g]], g_doses, bolus_times, conc.blq, conc.na,
+      route = route, duration.dose = duration.dose,
       post_bolus_times = post_bolus_times
     )
     keep[res$idx] <- TRUE

@@ -2484,3 +2484,59 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at rounded interval en
     }
   }
 })
+
+test_that("pk.calc.auciv.int snaps sample and dose times consistently for infusion and bolus", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  conc_base <- c(10, 100, 80, 60, 40, 95, 70, 50)
+  auc_second <- 2.5 / log(95 / 70) + 2 / log(70 / 50)
+  auc_first_bolus <- 1 / log(5 / 4) + 1 / log(4 / 3) + 1 / log(3 / 2)
+  auc_first_inf <- auc_first_bolus + 0.05 * (40 + 95) / 2
+
+  for (dur in c(0.05, 0)) {
+    for (win in c("after", "before")) {
+      expected_val <- if (win == "after") {
+        auc_second
+      } else if (dur == 0) {
+        auc_first_bolus
+      } else {
+        auc_first_inf
+      }
+      for (ts in vals) {
+        for (td in vals) {
+          for (tb in vals) {
+            st <- if (win == "after") tb else 0.1
+            en <- if (win == "after") 0.5 else tb
+            time_vec <- c(0, 0.1, 0.15, 0.2, 0.25, ts, 0.4, 0.5)
+            doses <- c(0, 0.1, td)
+            auc_plain <- pk.calc.aucint.last(
+              conc = conc_base, time = time_vec, start = st, end = en,
+              time.dose = doses, route = "intravascular", duration.dose = dur
+            )
+            res_iv <- pk.calc.auciv.int(
+              conc = conc_base, time = time_vec, start = st, end = en,
+              time.dose = doses, route = "intravascular", duration.dose = dur,
+              auc = as.numeric(auc_plain)
+            )
+            expect_equal(as.numeric(res_iv), expected_val, tolerance = 1e-12)
+          }
+        }
+      }
+    }
+  }
+
+  # Direct call decides post-bolus on measured values even with conc.blq = "drop"
+  t_blq <- c(0, 1, 11, 12, 13, 14)
+  c_blq <- c(100, 50, 0, 30, 10, 5)
+  auc_drop <- pk.calc.aucint.last(
+    conc = c_blq, time = t_blq, start = 0, end = 12,
+    time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
+    conc.blq = "drop"
+  )
+  res_iv_drop <- pk.calc.auciv.int(
+    conc = c_blq, time = t_blq, start = 0, end = 12,
+    time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
+    auc = as.numeric(auc_drop), options = list(conc.blq = "drop")
+  )
+  expect_equal(as.numeric(res_iv_drop), 50 / log(2), tolerance = 1e-12)
+})

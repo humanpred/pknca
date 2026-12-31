@@ -2514,3 +2514,95 @@ test_that("interp.extrap.conc.dose matches post-bolus samples across rounded tim
     tolerance = 1e-12
   )
 })
+
+test_that("interp.extrap.conc.dose snaps times across all routes and decides post-bolus on measured values", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  conc_base <- c(10, 100, 80, 60, 40, 95, 70, 50)
+  lz <- 2
+  cases <- data.frame(
+    route = c("extravascular", "intravascular", "intravascular"),
+    duration = c(0, 0.05, 0),
+    expected_before = c(95, 95, 40 * exp(-0.05 * lz)),
+    method_before = c(
+      "Observed concentration", "Observed concentration", "Extrapolation"
+    ),
+    stringsAsFactors = FALSE
+  )
+
+  for (i in seq_len(nrow(cases))) {
+    for (ts in vals) {
+      for (td in vals) {
+        for (tout in vals) {
+          tag <- sprintf(
+            "%s dur=%g ts=%a td=%a tout=%a",
+            cases$route[i], cases$duration[i], ts, td, tout
+          )
+          res <- interp.extrap.conc.dose(
+            conc = conc_base,
+            time = c(0, 0.1, 0.15, 0.2, 0.25, ts, 0.4, 0.5),
+            time.dose = c(0, 0.1, td),
+            route.dose = cases$route[i],
+            duration.dose = cases$duration[i],
+            time.out = tout,
+            out.after = FALSE,
+            auc.type = "AUCinf",
+            lambda.z = lz
+          )
+          expect_equal(
+            res,
+            structure(cases$expected_before[i], Method = cases$method_before[i]),
+            tolerance = 1e-12,
+            info = tag
+          )
+        }
+      }
+    }
+  }
+
+  # Mid-interval interpolation before dose d matches across (ts, td) for
+  # extravascular and infusion dosing too (linear midpoint of 40 and 95 = 67.5)
+  for (i in 1:2) {
+    for (ts in vals) {
+      for (td in vals) {
+        res_mid <- interp.extrap.conc.dose(
+          conc = conc_base,
+          time = c(0, 0.1, 0.15, 0.2, 0.25, ts, 0.4, 0.5),
+          time.dose = c(0, 0.1, td),
+          route.dose = cases$route[i],
+          duration.dose = cases$duration[i],
+          time.out = 0.275,
+          method = "linear",
+          auc.type = "AUClast"
+        )
+        expect_equal(
+          res_mid, structure(67.5, Method = "Interpolation"), tolerance = 1e-12
+        )
+      }
+    }
+  }
+
+  # Direct call decides post-bolus on measured values even with conc.blq = "drop"
+  # or conc.na = 0
+  t_blq <- c(0, 1, 11, 12, 13, 14)
+  c_blq <- c(100, 50, 0, 30, 10, 5)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c_blq, time = t_blq, time.dose = c(0, 12),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 12, out.after = FALSE, auc.type = "AUClast",
+      conc.blq = "drop"
+    ),
+    structure(0, Method = "Extrapolation")
+  )
+  c_na_before <- c(100, 50, NA_real_, 30, 10, 5)
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c_na_before, time = t_blq, time.dose = c(0, 12),
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 12, out.after = FALSE, auc.type = "AUClast",
+      conc.na = 0
+    ),
+    structure(30, Method = "Observed concentration")
+  )
+})

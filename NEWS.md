@@ -50,21 +50,23 @@ the dosing including dose amount and route.
   later dose to return `0` instead of interpolating down to the washout zero.
   A point-in-time concentration sample at a dose time is treated as predose
   and counts for both adjacent doses, except at an IV bolus where a sample
-  strictly above both the previous and next cleaned samples in the same profile
-  (or strictly above the next when there is no previous sample; decided once on
-  the measured total concentrations and reused for total, unbound, and sparse
-  parameters) is treated as drawn just after injection and counts only for the
-  new dose across `pk.nca()`, BLQ cleaning, interval AUC/AUMC, and dose-aware
-  interpolation/extrapolation; a sample at or below a higher previous sample
-  (such as a falling metabolite or a smaller bolus after a larger earlier dose)
-  is kept as predose, and collection data with a volume or positive duration
-  (such as urine or feces) are never excluded by this rule.  In `pk.nca()`,
-  every parameter leaves a post-bolus sample out of an interval ending at the
-  bolus and keeps it in intervals starting at or containing the bolus, while
-  `pk.calc.auxcint()` splits an interval spanning the bolus so the piece before
-  it integrates as if the interval ended there.  Sample, bolus, and
-  interval-end times that differ only by floating-point rounding are matched
-  consistently (within subject for sparse data, with an exact match taking
+  strictly above both the previous and next measured samples in the same
+  profile (or strictly above the next when there is no previous sample; BLQ
+  counts as 0 and missing values are skipped regardless of `conc.blq` and
+  `conc.na`, decided once on the measured total concentrations and reused for
+  total, unbound, and sparse parameters) is treated as drawn just after
+  injection and counts only for the new dose across `pk.nca()`, BLQ cleaning,
+  interval AUC/AUMC, and dose-aware interpolation/extrapolation; a sample at
+  or below a higher previous sample (such as a falling metabolite or a smaller
+  bolus after a larger earlier dose) is kept as predose, and collection data
+  with a volume or positive duration (such as urine or feces) are never
+  excluded by this rule.  In `pk.nca()`, every parameter leaves a post-bolus
+  sample out of an interval ending at the bolus and keeps it in intervals
+  starting at or containing the bolus, while `pk.calc.auxcint()` splits an
+  interval spanning the bolus so the piece before it integrates as if the
+  interval ended there.  Sample, dose, output, and interval-bound times that
+  differ only by floating-point rounding are matched consistently across all
+  dosing routes (within subject for sparse data, with an exact match taking
   precedence over another distinct sample within tolerance).  Results without
   `time.dose`,
   or with a single dose at or before the earliest sample (except intervals

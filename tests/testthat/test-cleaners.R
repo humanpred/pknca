@@ -820,8 +820,10 @@ test_that("clean_conc_blq_by_profile shares predose samples across adjacent dose
     )
   }
 
-  # IV bolus with a middle BLQ right after the dose followed by a higher sample:
-  # cleaning the new dose drops (12.5, 0), so 10 <= 30 is predose, not post-bolus.
+  # IV bolus with a measured BLQ right after the dose: post-bolus is decided on
+  # measured values (BLQ = 0), so (12, 10) exceeds both (8, 0) and (12.5, 0)
+  # and belongs to dose 2, keeping (8, 0) as trailing BLQ of dose 1 while
+  # dropping (12.5, 0) as middle BLQ of dose 2.
   conc_mid_blq <- c(10, 8, 4, 0, 10, 0, 30, 20)
   time_mid_blq <- c(0, 1, 4, 8, 12, 12.5, 13, 14)
   expect_equal(
@@ -833,8 +835,8 @@ test_that("clean_conc_blq_by_profile shares predose samples across adjacent dose
       duration.dose = 0
     ),
     structure(
-      data.frame(conc = conc_mid_blq[-c(4L, 6L)], time = time_mid_blq[-c(4L, 6L)]),
-      row.names = c(1:3, 5L, 7:8)
+      data.frame(conc = conc_mid_blq[-6L], time = time_mid_blq[-6L]),
+      row.names = c(1:5, 7:8)
     )
   )
 
@@ -1205,7 +1207,7 @@ test_that("group_post_bolus_times includes the first IV bolus dose while post_bo
     numeric(0)
   )
 
-  # Middle BLQ after first bolus is dropped before comparing C(0) to C(next)
+  # Measured BLQ (0) after first bolus counts as 0: both 90 > 0 and 50 > 0
   expect_identical(
     group_post_bolus_times(
       data.frame(conc = c(90, 0, 60, 18), time = c(0, 1, 2, 4)), d_dose
@@ -1216,7 +1218,7 @@ test_that("group_post_bolus_times includes the first IV bolus dose while post_bo
     group_post_bolus_times(
       data.frame(conc = c(50, 0, 60, 18), time = c(0, 1, 2, 4)), d_dose
     ),
-    numeric(0)
+    0
   )
 })
 
@@ -1467,14 +1469,17 @@ test_that("post_bolus_sample_mask requires concentration strictly above both nei
     group_post_bolus_times(data.frame(conc = c_na_hi, time = t_nb), d_dose),
     numeric(0)
   )
-  # With conc.na = 0, the NA at 20 h becomes 0 before the 24 h bolus, so 14 > 0
-  expect_identical(
-    group_post_bolus_times(
-      data.frame(conc = c_na_hi, time = t_nb),
-      d_dose,
-      options = list(conc.na = 0)
+  # Even with conc.na = 0, NA at 20 h is skipped when deciding post-bolus, so
+  # 14 < 20 stays predose and (20, 0) becomes a middle BLQ that default rules drop
+  expect_equal(
+    clean_conc_blq_by_profile(
+      c_na_hi, t_nb, time.dose = doses, route = "intravascular",
+      duration.dose = 0, conc.na = 0
     ),
-    24
+    structure(
+      data.frame(conc = c(0, 20, 14, 13.5, 10), time = t_nb[-3L]),
+      row.names = c(1:2, 4:6)
+    )
   )
   c_na_lo <- c(0, 5, NA_real_, 14, NA_real_, 13.5)
   expect_identical(
@@ -1483,6 +1488,10 @@ test_that("post_bolus_sample_mask requires concentration strictly above both nei
       duration.dose = 0
     ),
     c(FALSE, FALSE, FALSE, TRUE, FALSE, FALSE)
+  )
+  expect_identical(
+    group_post_bolus_times(data.frame(conc = c_na_lo, time = t_nb), d_dose),
+    24
   )
   # BLQ (0) immediately before bolus counts as 0: 14 > 0 and 14 > 13.5 -> post-bolus,
   # and clean_conc_blq_by_profile keeps (20, 0) as trailing BLQ of dose 1
@@ -1498,14 +1507,17 @@ test_that("post_bolus_sample_mask requires concentration strictly above both nei
     group_post_bolus_times(data.frame(conc = c_blq_prev, time = t_nb), d_dose),
     c(0, 24)
   )
-  # Under conc.blq = "drop", (20, 0) is dropped so previous cleaned sample is 20
-  expect_identical(
-    group_post_bolus_times(
-      data.frame(conc = c_blq_prev, time = t_nb),
-      d_dose,
-      options = list(conc.blq = "drop")
+  # Under conc.blq = "drop", (20, 0) is still counted as 0 for the decision
+  # (post-bolus at 24) and dropped during cleaning
+  expect_equal(
+    clean_conc_blq_by_profile(
+      c_blq_prev, t_nb, time.dose = doses, route = "intravascular",
+      duration.dose = 0, conc.blq = "drop"
     ),
-    0
+    structure(
+      data.frame(conc = c_blq_prev[-3L], time = t_nb[-3L]),
+      row.names = c(1:2, 4:6)
+    )
   )
   # Falling metabolite with a middle BLQ before dose 2: (24, 14) stays predose
   # because (12, 20) > 14, so (4, 0) is dropped as middle BLQ

@@ -15,8 +15,10 @@
 #' `end` are included (a dose exactly at the interval `end` is not included in
 #' the interval).  For point-in-time concentration samples, a sample at an
 #' intravenous bolus dose time that is strictly above both the previous and next
-#' cleaned samples in the same profile (or strictly above the next when there is
-#' no previous sample; decided once on the measured total concentrations) is
+#' measured samples in the same profile (or strictly above the next when there
+#' is no previous sample; BLQ counts as 0 and missing values are skipped
+#' regardless of `conc.blq` and `conc.na`, decided once on the measured total
+#' concentrations) is
 #' treated as drawn just after injection and is excluded from an interval ending
 #' at that dose.  It is kept in intervals that start at or contain that dose,
 #' whereas a predose sample counts for both adjacent intervals.  Requiring the
@@ -311,7 +313,7 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
     if (sparse) splitdata$data_sparse_conc else rep(list(NULL), nrow(splitdata))
   if (is.null(post_bolus_times)) {
     post_bolus_times <- splitdata_post_bolus_times(
-      splitdata = splitdata, sparse = sparse, options = data$options
+      splitdata = splitdata, sparse = sparse
     )
   }
   group_timeu <-
@@ -378,7 +380,7 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
 
 # Post-bolus sample times for each group row of `splitdata`, decided once on
 # the group's measured total concentrations.
-splitdata_post_bolus_times <- function(splitdata, sparse, options = list()) {
+splitdata_post_bolus_times <- function(splitdata, sparse) {
   n <- nrow(splitdata)
   if (n == 0L) return(list())
   sparse_list <- if (sparse) splitdata$data_sparse_conc else rep(list(NULL), n)
@@ -386,8 +388,7 @@ splitdata_post_bolus_times <- function(splitdata, sparse, options = list()) {
     f = group_post_bolus_times,
     data_conc = splitdata$data_conc,
     data_dose = splitdata$data_dose,
-    data_sparse_conc = sparse_list,
-    MoreArgs = list(options = options)
+    data_sparse_conc = sparse_list
   )
 }
 
@@ -437,11 +438,10 @@ pk_nca_frac_unbound <- function(data, verbose) {
   # Decide post-bolus sample ownership once on the measured total
   # concentrations and reuse that decision across total, unbound, and sparse.
   pb_total <- splitdata_post_bolus_times(
-    splitdata = splitdata, sparse = sparse, options = data$options
+    splitdata = splitdata, sparse = sparse
   )
   assert_frac_unbound_intervals(
-    splitdata = splitdata, sparse = sparse, options = data$options,
-    post_bolus_times = pb_total
+    splitdata = splitdata, sparse = sparse, post_bolus_times = pb_total
   )
   results_total <-
     pk_nca_add_frac_unbound_group(
@@ -475,7 +475,7 @@ pk_nca_frac_unbound <- function(data, verbose) {
   )
   splitdata_unbound <-
     pk_nca_keep_unbound_intervals(
-      splitdata = splitdata_unbound, sparse = sparse, options = data$options,
+      splitdata = splitdata_unbound, sparse = sparse,
       post_bolus_times = pb_unbound
     )
   if (nrow(splitdata_unbound) == 0L) {
@@ -559,7 +559,7 @@ pk_nca_frac_unbound_data <- function(data) {
 #' @keywords Internal
 #' @noRd
 assert_frac_unbound_intervals <- function(
-  splitdata, sparse, options = list(), post_bolus_times = NULL
+  splitdata, sparse, post_bolus_times = NULL
 ) {
   for (idx in seq_len(nrow(splitdata))) {
     conc_rows <- frac_unbound_conc_rows(splitdata = splitdata, idx = idx, sparse = sparse)
@@ -569,7 +569,7 @@ assert_frac_unbound_intervals <- function(
     }
     pb_times <- if (is.null(post_bolus_times)) {
       group_post_bolus_times(
-        splitdata$data_conc[[idx]], splitdata$data_dose[[idx]], options,
+        splitdata$data_conc[[idx]], splitdata$data_dose[[idx]],
         data_sparse_conc = if (sparse) splitdata$data_sparse_conc[[idx]]
       )
     } else {
@@ -630,7 +630,7 @@ interval_has_unbound_conc <- function(
 #' @keywords Internal
 #' @noRd
 pk_nca_keep_unbound_intervals <- function(
-  splitdata, sparse, options = list(), post_bolus_times = NULL
+  splitdata, sparse, post_bolus_times = NULL
 ) {
   keep <- rep(FALSE, nrow(splitdata))
   for (idx in seq_len(nrow(splitdata))) {
@@ -642,7 +642,7 @@ pk_nca_keep_unbound_intervals <- function(
     }
     pb_times <- if (is.null(post_bolus_times)) {
       group_post_bolus_times(
-        splitdata$data_conc[[idx]], splitdata$data_dose[[idx]], options,
+        splitdata$data_conc[[idx]], splitdata$data_dose[[idx]],
         data_sparse_conc = if (sparse) splitdata$data_sparse_conc[[idx]]
       )
     } else {
@@ -747,11 +747,15 @@ pk_nca_result_to_df <- function(group_info, result) {
 #' @param include_end Should a row with `time == end` be kept?
 #' @param by Optional grouping vector (such as subject identifiers for sparse
 #'   PK) passed to `snap_time()` so boundary snapping runs within each group
+#' @param snap Should `data$time` be snapped to `c(start, end)` before
+#'   filtering? Pass `FALSE` when the caller already snapped `data$time`.
 #' @returns The rows of `data` selected for the interval
 #' @keywords Internal
 filter_interval <- function(data, start, end, include_na=FALSE,
-                            include_end=TRUE, by=NULL) {
-  data$time <- snap_time(data$time, c(start, end), by = by)
+                            include_end=TRUE, by=NULL, snap=TRUE) {
+  if (snap) {
+    data$time <- snap_time(data$time, c(start, end), by = by)
+  }
   mask_na <- include_na & is.na(data$time)
   mask_keep_start <- data$time >= start
   mask_keep_end <-
@@ -1524,7 +1528,7 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
     post_bolus_times <-
       if (has_dose_data) {
         group_post_bolus_times(
-          data_conc, data_dose, options,
+          data_conc, data_dose,
           data_sparse_conc = if (has_sparse_data) data_sparse_conc else NULL
         )
       } else {
@@ -1592,7 +1596,8 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
           start = data_intervals$start[i],
           end = data_intervals$end[i],
           include_end = include_end,
-          by = sparse_group_i$subject
+          by = sparse_group_i$subject,
+          snap = FALSE
         )
       conc_sparse_interval <-
         conc_sparse_interval[order(conc_sparse_interval$time), , drop = FALSE]
@@ -1606,7 +1611,8 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
         conc_group_i,
         start = data_intervals$start[i],
         end = data_intervals$end[i],
-        include_end = include_end
+        include_end = include_end,
+        snap = !has_sparse_data
       )
     # Sort the data in time order
     conc_data_interval <-

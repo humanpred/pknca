@@ -838,7 +838,6 @@ exclude_nca_tmax_coverage_prepare <- function(object, cache) {
   timeu <- pknca_cdisc_get_timeu_orig(object)
   prepared$unit_text <- if (is.na(timeu)) "" else paste0(" ", timeu)
 
-  prepared$options <- object$data$options %||% list()
   # The doses, to find each subject's route at the interval start
   o_dose <- as_PKNCAdose(object)
   prepared$has_dose <- !is.null(o_dose) && !identical(o_dose, NA)
@@ -1373,8 +1372,7 @@ exclude_nca_tmax_coverage_drop_post_bolus <- function(
       data.frame(
         time = cache$dose_time[d_rows], route = cache$dose_route[d_rows],
         duration = cache$dose_duration[d_rows]
-      ),
-      options = cache$options
+      )
     )
     if (time_in_times(end, pb_times)) {
       snapped <- snap_time(actual[s_rows], end)

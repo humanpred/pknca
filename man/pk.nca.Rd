@@ -31,8 +31,10 @@ with a time at or after the interval \code{start} and at or before the interval
 \code{end} are included (a dose exactly at the interval \code{end} is not included in
 the interval).  For point-in-time concentration samples, a sample at an
 intravenous bolus dose time that is strictly above both the previous and next
-cleaned samples in the same profile (or strictly above the next when there is
-no previous sample; decided once on the measured total concentrations) is
+measured samples in the same profile (or strictly above the next when there
+is no previous sample; BLQ counts as 0 and missing values are skipped
+regardless of \code{conc.blq} and \code{conc.na}, decided once on the measured total
+concentrations) is
 treated as drawn just after injection and is excluded from an interval ending
 at that dose.  It is kept in intervals that start at or contain that dose,
 whereas a predose sample counts for both adjacent intervals.  Requiring the

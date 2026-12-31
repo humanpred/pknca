@@ -19,8 +19,10 @@
 #' integrated across using the concentrations measured on either side of it,
 #' because the interval asks for the profiles on both sides of that dose to be
 #' integrated together.  A sample measured at an IV bolus dose time that is
-#' strictly above both the previous and next cleaned samples in the same profile
-#' (or strictly above the next when there is no previous sample) belongs only to
+#' strictly above both the previous and next measured samples in the same
+#' profile (or strictly above the next when there is no previous sample; BLQ
+#' counts as 0 and missing values are skipped regardless of `conc.blq` and
+#' `conc.na`) belongs only to
 #' that bolus:  an interval ending at or before the bolus excludes it (so
 #' `AUCall` and `AUCinf` extrapolate from the earlier dose's last sample), and
 #' when the bolus falls inside the interval the interval is split at the bolus
@@ -287,10 +289,11 @@ auxcint_piece_extrapolated <- function(piece) {
   !is.null(m) && !(paste0(pknca_extrap_method_prefix, "none") %in% m)
 }
 
-# Clean BLQ/NA on the full profile, compute the post-bolus mask, and drop
-# observations after the first dose at or after `end` (and a post-bolus sample
-# at that dose): they belong to the later dose, and dropping them keeps Tlast
-# on the profile being integrated.  Observations before `start` stay so
+# Snap sample and dose times on direct entry, decide post-bolus samples on the
+# measured profile, clean BLQ/NA on the full profile, and drop observations
+# after the first dose at or after `end` (and a post-bolus sample at that
+# dose): they belong to the later dose, and dropping them keeps Tlast on the
+# profile being integrated.  Observations before `start` stay so
 # interp.extrap.conc.dose() can estimate the start concentration; a non-post-
 # bolus sample at a dose time counts as predose.
 auxcint_clean_window <- function(
@@ -301,21 +304,29 @@ auxcint_clean_window <- function(
   pb_times <- attr(options, "pknca_post_bolus_times", exact = TRUE)
   window_end <- Inf
   if (dose_aware) {
-    bolus_times <- blq_iv_bolus_times(time.dose, route, duration.dose)
+    blq_iv_bolus_times(time.dose, route, duration.dose)
     if (is.null(pb_times)) {
       time.dose <- snap_time(time.dose, interval)
-      if (length(bolus_times) > 0L) {
-        bolus_times <- blq_iv_bolus_times(time.dose, route, duration.dose)
-        time <- snap_time(time, unique(c(interval, bolus_times)))
-      }
+      time <- snap_time(time, c(interval, time.dose))
     }
     dose_after <- time.dose[!is.na(time.dose) & time.dose >= interval[2L]]
     if (length(dose_after) > 0L) window_end <- min(dose_after)
     if (!any((time <= window_end) %in% TRUE)) {
       return(list(no_data_before_dose = TRUE))
     }
-  } else if (length(conc) == 0L) {
-    return(list(no_data_before_dose = TRUE))
+    pb_raw <- post_bolus_sample_mask(
+      conc, time, time.dose, route, duration.dose,
+      post_bolus_times = pb_times, snap = FALSE
+    )
+    pb_eff <- unique(time[pb_raw])
+  } else {
+    if (length(conc) == 0L) {
+      return(list(no_data_before_dose = TRUE))
+    }
+    if (is.null(pb_times)) {
+      time <- snap_time(time, interval)
+    }
+    pb_eff <- NULL
   }
   data <- if (check) {
     clean_conc_blq_by_profile(
@@ -323,7 +334,7 @@ auxcint_clean_window <- function(
       time.dose = if (dose_aware) time.dose else NULL,
       route = route, duration.dose = duration.dose,
       conc.blq = conc.blq, conc.na = conc.na, options = options,
-      post_bolus_times = if (dose_aware) pb_times else NULL
+      post_bolus_times = pb_eff
     )
   } else {
     clean_conc_blq_df(conc, time)
@@ -335,10 +346,11 @@ auxcint_clean_window <- function(
       route = route, duration.dose = duration.dose, no_data_before_dose = FALSE
     ))
   }
-  pb <- post_bolus_sample_mask(
-    data$conc, data$time, time.dose, route, duration.dose,
-    post_bolus_times = pb_times
-  )
+  pb <- if (length(pb_eff) == 0L) {
+    logical(nrow(data))
+  } else {
+    data$time %in% pb_eff
+  }
   mask_win <- data$time < window_end | (data$time == window_end & !pb)
   if (nrow(data) > 0L && !any(mask_win)) {
     return(list(no_data_before_dose = TRUE))
@@ -348,7 +360,7 @@ auxcint_clean_window <- function(
   )
   list(
     data = if (all(mask_win)) data else data[mask_win, , drop = FALSE],
-    post_bolus = pb[mask_win], post_bolus_times = unique(data$time[pb]),
+    post_bolus = pb[mask_win], post_bolus_times = pb_eff,
     time.dose = win_d$time.dose, route = win_d$route,
     duration.dose = win_d$duration.dose, no_data_before_dose = FALSE
   )
