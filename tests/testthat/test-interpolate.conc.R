@@ -1918,49 +1918,89 @@ test_that("interpolation and extrapolation functions honor options by argument a
 
 test_that("interpolation and extrapolation functions reject unknown arguments and invalid conc.origin", {
   # Misspelled, cross-function, and partial-match arguments abort
-  expect_error(
+  err_ie_typo <- expect_error(
     interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.orign = NA),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
+  expect_identical(
+    conditionMessage(err_ie_typo),
+    "Unknown argument(s): conc.orign (did you mean conc.origin?)."
+  )
+  err_ie_pref <- expect_error(
     interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.or = NA),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
+  expect_identical(
+    conditionMessage(err_ie_pref),
+    "Unknown argument(s): conc.or (did you mean conc.na?)."
+  )
+  err_ie_orig <- expect_error(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.orig = NA),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ie_orig),
+    "Unknown argument(s): conc.orig (did you mean conc.origin?)."
+  )
+  err_ie_extrap <- expect_error(
     interp.extrap.conc(
       c(1, 2, 1), 1:3, time.out = 4, lambda.z = 0.5, conc.orign = NA
     ),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
+  expect_identical(
+    conditionMessage(err_ie_extrap),
+    "Unknown argument(s): conc.orign (did you mean conc.origin?)."
+  )
+  err_interp_typo <- expect_error(
     interpolate.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.orign = NA),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
+  expect_identical(
+    conditionMessage(err_interp_typo),
+    "Unknown argument(s): conc.orign (did you mean conc.origin?)."
+  )
+  err_interp_other <- expect_error(
     interpolate.conc(c(1, 2, 1), 1:3, time.out = 0.5, auc.type = "AUClast"),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
+  expect_identical(
+    conditionMessage(err_interp_other),
+    "Unknown argument(s): auc.type."
+  )
+  err_extrap_typo <- expect_error(
     extrapolate.conc(
       c(1, 2, 1), 1:3, time.out = 4, lambda.z = 0.5, lambdaz = 0.1
     ),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
+  expect_identical(
+    conditionMessage(err_extrap_typo),
+    "Unknown argument(s): lambdaz (did you mean lambda.z?)."
+  )
+  err_extrap_other <- expect_error(
     extrapolate.conc(
       c(1, 2, 1), 1:3, time.out = 4, lambda.z = 0.5, method = "linear"
     ),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
+  expect_identical(
+    conditionMessage(err_extrap_other),
+    "Unknown argument(s): method."
+  )
+  err_dose_typo <- expect_error(
     interp.extrap.conc.dose(
       c(1, 2, 1), 1:3, time.dose = 0, time.out = 1, conc.orign = NA
     ),
     class = "pknca_error_unknown_argument"
   )
+  expect_identical(
+    conditionMessage(err_dose_typo),
+    "Unknown argument(s): conc.orign (did you mean conc.origin?)."
+  )
 
   # Unnamed and duplicate arguments in `...` abort too
-  expect_error(
+  err_dose_unnamed <- expect_error(
     interp.extrap.conc.dose(
       conc = c(1, 2, 1), time = 1:3, time.dose = 0,
       route.dose = "extravascular", duration.dose = NA,
@@ -1969,26 +2009,54 @@ test_that("interpolation and extrapolation functions reject unknown arguments an
     ),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
-    assert_allowed_dots(99),
+  expect_identical(
+    conditionMessage(err_dose_unnamed),
+    "Unknown argument(s): (unnamed)."
+  )
+  err_dots_unnamed <- expect_error(
+    assert_unknown_dots(NULL, 99),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
-    assert_allowed_dots(conc.origin = 1, 99, allowed = "conc.origin"),
+  expect_identical(
+    conditionMessage(err_dots_unnamed),
+    "Unknown argument(s): (unnamed)."
+  )
+  err_dots_mixed <- expect_error(
+    assert_unknown_dots(NULL, conc.origin = 1, 99, allowed = "conc.origin"),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
+  expect_identical(
+    conditionMessage(err_dots_mixed),
+    "Unknown argument(s): (unnamed)."
+  )
+  err_ie_dup <- expect_error(
     interp.extrap.conc(
       c(1, 2, 1), 1:3, time.out = 0.5, conc.origin = 1, conc.origin = 2
     ),
     class = "pknca_error_unknown_argument"
   )
+  expect_identical(
+    conditionMessage(err_ie_dup),
+    "Duplicate argument(s): conc.origin."
+  )
+  err_dose_dup <- expect_error(
+    interp.extrap.conc.dose(
+      c(1, 2, 1), 1:3, time.dose = 0, time.out = 1,
+      conc.origin = 1, conc.origin = 2
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_dose_dup),
+    "Duplicate argument(s): conc.origin."
+  )
 
   # Degenerate inputs (empty, all-NA, all-zero) still reject unknown arguments
-  expect_error(
+  err_empty <- expect_error(
     interp.extrap.conc(numeric(0), numeric(0), time.out = 0.5, bad_arg = 1),
     class = "pknca_error_unknown_argument"
   )
+  expect_identical(conditionMessage(err_empty), "Unknown argument(s): bad_arg.")
   expect_error(
     interp.extrap.conc(c(NA_real_, NA_real_), 1:2, time.out = 0.5, bad_arg = 1),
     class = "pknca_error_unknown_argument"

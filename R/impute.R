@@ -551,6 +551,13 @@ PKNCA_impute_fun_list <- function(x) {
   all_funs <- sort(unique(unlist(ret)))
   bad_fun <- all_funs[!vapply(X = all_funs, FUN = PKNCA_impute_fun_exists, FUN.VALUE = TRUE)]
   if (length(bad_fun) > 0) {
+    known <- names(get("impute_methods", envir = .PKNCAEnv))
+    known <- sort(sub("^PKNCA_impute_method_", "", known))
+    bad_msg <- mapply(
+      format_unknown_arg, sub("^PKNCA_impute_method_", "", bad_fun),
+      label = bad_fun, MoreArgs = list(choices = known, quote = ""),
+      USE.NAMES = FALSE
+    )
     rlang::abort(
       sprintf(
         paste0(
@@ -559,7 +566,7 @@ PKNCA_impute_fun_list <- function(x) {
           "of the intervals, and any custom imputation method must be ",
           "defined before PKNCAdata() is called."
         ),
-        paste(bad_fun, collapse = ", ")
+        paste(bad_msg, collapse = ", ")
       ),
       class = "pknca_error_impute_funs_not_found"
     )

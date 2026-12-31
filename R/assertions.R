@@ -581,40 +581,6 @@ abort_invalid <- function(invalid, arg, requirement, class, call = rlang::caller
   abort_check(if (isTRUE(invalid)) requirement else TRUE, arg, class = class, call = call)
 }
 
-# Validate `...` against `allowed` argument names and return the matched
-# arguments as a named list.  Unnamed, unknown, or duplicate arguments abort
-# with `pknca_error_unknown_argument`.
-assert_allowed_dots <- function(..., allowed = character(),
-                                call = rlang::caller_env()) {
-  if (...length() == 0L) {
-    return(list())
-  }
-  dots <- list(...)
-  dot_names <- names(dots)
-  if (is.null(dot_names)) {
-    dot_names <- rep("", length(dots))
-  }
-  unnamed <- !nzchar(dot_names)
-  unknown <- dot_names[!unnamed & !(dot_names %in% allowed)]
-  bad <- unique(c(unknown, if (any(unnamed)) "(unnamed)"))
-  if (length(bad) > 0L) {
-    rlang::abort(
-      sprintf("Unknown argument(s): %s.", paste(bad, collapse = ", ")),
-      class = "pknca_error_unknown_argument",
-      call = call
-    )
-  }
-  dups <- unique(dot_names[duplicated(dot_names)])
-  if (length(dups) > 0L) {
-    rlang::abort(
-      sprintf("Duplicate argument(s): %s.", paste(dups, collapse = ", ")),
-      class = "pknca_error_unknown_argument",
-      call = call
-    )
-  }
-  dots
-}
-
 # Is `x` one value that the code using it can take as a condition:  `if (x)`,
 # `if (!x)`, or `x && y` (`uses`)?  The rules are written out from what R does
 # with one value, which is the same from R 4.1 on, so the values refused are
@@ -694,7 +660,7 @@ abort_invalid_auxciv_values <- function(c0, auxc, auxc_name, call) {
   )
 }
 
-# Closest candidate name(s) in `choices` for a misspelled argument.
+# Closest candidate name(s) in `choices` for a misspelled argument or method.
 suggest_closest_arg <- function(name, choices) {
   choices <- choices[!is.na(choices)]
   if (!length(choices) || length(name) != 1L || is.na(name) ||
@@ -708,39 +674,56 @@ suggest_closest_arg <- function(name, choices) {
   choices[startsWith(tolower(choices), tolower(name))]
 }
 
-# Format one unused `...` argument for `assert_unknown_dots()`.
-format_unknown_arg <- function(name, choices) {
-  if (length(name) != 1L || is.na(name) || !nzchar(name)) return("(unnamed)")
+# Format one unrecognized name with an optional closest-match suggestion.
+format_unknown_arg <- function(name, choices, label = name, quote = "`") {
+  if (length(label) != 1L || is.na(label) || !nzchar(label)) return("(unnamed)")
+  base <- paste0(quote, label, quote)
   suggested <- suggest_closest_arg(name, choices)
-  if (!length(suggested)) return(sprintf("`%s`", name))
-  opts <- paste(sprintf("`%s`", suggested), collapse = " or ")
-  sprintf("`%s` (did you mean %s?)", name, opts)
+  if (!length(suggested)) return(base)
+  opts <- paste0(quote, suggested, quote, collapse = " or ")
+  sprintf("%s (did you mean %s?)", base, opts)
 }
 
-# Abort with `pknca_error_unknown_argument` on unused `...` arguments.
-assert_unknown_dots <- function(fun, ..., allowed = character(),
+# Validate `...` against `allowed` and return the matched arguments invisibly.
+# Unnamed, unknown, or duplicate arguments abort with
+# `pknca_error_unknown_argument`, suggesting close matches from `valid_args`.
+assert_unknown_dots <- function(fun = NULL, ..., allowed = character(),
                                 valid_args = NULL, hint = "",
                                 unnamed_hint = "",
                                 call = rlang::caller_env()) {
-  if (...length() == 0L) return(invisible(NULL))
+  if (...length() == 0L) return(invisible(list()))
   dot_names <- ...names()
   if (is.null(dot_names)) dot_names <- rep("", ...length())
   is_unnamed <- is.na(dot_names) | !nzchar(dot_names)
+  dot_names[is_unnamed] <- ""
+  where <- if (is.null(fun)) "" else sprintf(" to %s()", fun)
+  quote <- if (is.null(fun)) "" else "`"
   is_bad <- is_unnamed | !(dot_names %in% allowed)
-  if (!any(is_bad)) return(invisible(NULL))
-  if (is.null(valid_args)) {
-    caller_fn <- sys.function(sys.parent())
-    if (is.function(caller_fn)) {
-      valid_args <- setdiff(names(formals(caller_fn)), "...")
+  if (any(is_bad)) {
+    if (is.null(valid_args)) {
+      caller_fn <- sys.function(sys.parent())
+      if (is.function(caller_fn)) valid_args <- names(formals(caller_fn))
+      valid_args <- union(valid_args, allowed)
+      valid_args <- valid_args[!startsWith(valid_args, ".")]
     }
+    formatted <- vapply(
+      unique(dot_names[is_bad]), format_unknown_arg, character(1L),
+      choices = valid_args, quote = quote
+    )
+    extra_hint <- if (any(is_unnamed)) unnamed_hint else ""
+    msg <- sprintf(
+      "Unknown argument(s)%s: %s.%s%s",
+      where, paste(formatted, collapse = ", "), hint, extra_hint
+    )
+    rlang::abort(msg, class = "pknca_error_unknown_argument", call = call)
   }
-  formatted <- vapply(
-    dot_names[is_bad], format_unknown_arg, character(1L), choices = valid_args
-  )
-  extra_hint <- if (any(is_unnamed)) unnamed_hint else ""
-  msg <- sprintf(
-    "Unknown argument(s) to %s(): %s.%s%s",
-    fun, paste(formatted, collapse = ", "), hint, extra_hint
-  )
-  rlang::abort(msg, class = "pknca_error_unknown_argument", call = call)
+  dups <- unique(dot_names[duplicated(dot_names)])
+  if (length(dups) > 0L) {
+    msg <- sprintf(
+      "Duplicate argument(s)%s: %s.",
+      where, paste0(quote, dups, quote, collapse = ", ")
+    )
+    rlang::abort(msg, class = "pknca_error_unknown_argument", call = call)
+  }
+  invisible(list(...))
 }

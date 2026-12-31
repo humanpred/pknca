@@ -2353,7 +2353,67 @@ test_that("PKNCAdata() validates imputation method names via assert_impute_metho
     conditionMessage(err_dup),
     paste0(
       "The following imputation functions were not found: ",
-      "PKNCA_impute_method_start_cnoc0.  ",
+      "PKNCA_impute_method_start_cnoc0 (did you mean start_conc0?).  ",
+      "The imputation setting must be an imputation method or a column ",
+      "of the intervals, and any custom imputation method must be ",
+      "defined before PKNCAdata() is called."
+    )
+  )
+
+  # Multiple suggestions, mixed typo + unrelated, full prefix, and empty suffix
+  err_prefix <- expect_error(
+    PKNCA_impute_fun_list("start"),
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_identical(
+    conditionMessage(err_prefix),
+    paste0(
+      "The following imputation functions were not found: ",
+      "PKNCA_impute_method_start (did you mean start_cmin or start_conc0 ",
+      "or start_predose or start_predose_conc0?).  ",
+      "The imputation setting must be an imputation method or a column ",
+      "of the intervals, and any custom imputation method must be ",
+      "defined before PKNCAdata() is called."
+    )
+  )
+  err_mixed <- expect_error(
+    PKNCA_impute_fun_list("start_cnoc0,user_not_yet_defined"),
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_identical(
+    conditionMessage(err_mixed),
+    paste0(
+      "The following imputation functions were not found: ",
+      "PKNCA_impute_method_start_cnoc0 (did you mean start_conc0?), ",
+      "PKNCA_impute_method_user_not_yet_defined.  ",
+      "The imputation setting must be an imputation method or a column ",
+      "of the intervals, and any custom imputation method must be ",
+      "defined before PKNCAdata() is called."
+    )
+  )
+  err_full <- expect_error(
+    PKNCA_impute_fun_list("PKNCA_impute_method_end_conc"),
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_identical(
+    conditionMessage(err_full),
+    paste0(
+      "The following imputation functions were not found: ",
+      "PKNCA_impute_method_end_conc (did you mean end_conc_drop?).  ",
+      "The imputation setting must be an imputation method or a column ",
+      "of the intervals, and any custom imputation method must be ",
+      "defined before PKNCAdata() is called."
+    )
+  )
+  err_bare_prefix <- expect_error(
+    PKNCA_impute_fun_list("PKNCA_impute_method_"),
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_identical(
+    conditionMessage(err_bare_prefix),
+    paste0(
+      "The following imputation functions were not found: ",
+      "PKNCA_impute_method_.  ",
       "The imputation setting must be an imputation method or a column ",
       "of the intervals, and any custom imputation method must be ",
       "defined before PKNCAdata() is called."

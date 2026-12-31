@@ -3403,25 +3403,58 @@ test_that("pk.calc.aucint forwards conc.origin and rejects unknown arguments", {
   )
   expect_identical(res_na_dose, NA_real_)
 
-  # Misspelled and unnamed arguments abort whether or not boundaries are missing
-  expect_error(
+  # Misspelled, unrelated, unnamed, and duplicate arguments abort whether or
+  # not boundaries are missing
+  err_typo_miss <- expect_error(
     pk.calc.aucint.last(
       conc = c(1, 2, 1), time = 1:3, start = 0, end = 3, conc.orign = 5
     ),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
+  expect_identical(
+    conditionMessage(err_typo_miss),
+    "Unknown argument(s): conc.orign (did you mean conc.origin?)."
+  )
+  err_typo_in <- expect_error(
     pk.calc.aucint.last(
       conc = c(1, 2, 1), time = 1:3, start = 1, end = 3, conc.orign = 5
     ),
     class = "pknca_error_unknown_argument"
   )
-  expect_error(
+  expect_identical(
+    conditionMessage(err_typo_in),
+    "Unknown argument(s): conc.orign (did you mean conc.origin?)."
+  )
+  err_unrel <- expect_error(
+    pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 1, end = 3, bad_arg = 5
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(conditionMessage(err_unrel), "Unknown argument(s): bad_arg.")
+  err_unnamed <- expect_error(
+    pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, interval = NULL, start = 1, end = 3,
+      clast = 1, lambda.z = NA, time.dose = NULL,
+      route = "extravascular", duration.dose = 0,
+      method = NULL, conc.blq = NULL, conc.na = NULL, check = TRUE, 99
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unnamed),
+    "Unknown argument(s): (unnamed)."
+  )
+  err_dup <- expect_error(
     pk.calc.aucint.last(
       conc = c(1, 2, 1), time = 1:3, start = 1, end = 3,
       conc.origin = 1, conc.origin = 2
     ),
     class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_dup),
+    "Duplicate argument(s): conc.origin."
   )
   expect_error(
     pk.calc.aucint.last(

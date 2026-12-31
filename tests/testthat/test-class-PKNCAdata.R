@@ -572,6 +572,22 @@ test_that("Ensure that unexpected arguments to PKNCAdata give an error (related 
       " All arguments other than `data.conc` and `data.dose` must be named."
     )
   )
+  err_unrelated <- expect_error(
+    PKNCAdata(obj.conc, obj.dose, foo_unused = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unrelated),
+    "Unknown argument(s) to PKNCAdata(): `foo_unused`."
+  )
+  err_dup <- expect_error(
+    PKNCAdata(obj.conc, obj.dose, foo_unused = 1, foo_unused = 2),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_dup),
+    "Unknown argument(s) to PKNCAdata(): `foo_unused`."
+  )
 })
 
 test_that("intervals may be a tibble", {
