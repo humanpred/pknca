@@ -52,3 +52,15 @@ condition_classes <- function(cnd) {
 condition_has_class <- function(cnd, expected_class) {
   any(expected_class %in% condition_classes(cnd))
 }
+
+# Evaluate `expr`, collecting and muffling every warning.  Returns `value` and
+# `warnings` (the collected warning condition objects).
+collect_warnings <- function(expr) {
+  collected <- collect_conditions(expr, class = "warning")
+  list(value = collected$value, warnings = collected$conditions)
+}
+
+# Calling handler that muffles any message condition.
+muffle_message <- function(m) {
+  invokeRestart("muffleMessage")
+}

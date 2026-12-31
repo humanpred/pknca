@@ -771,8 +771,7 @@ pknca_test_pair_cross_fun <- function(x, y) {
 
 test_that("pair_reason uses the generic fallback when dimensions overlap but no basis fits both", {
   local_interval_cols()
-  assign("pknca_test_pair_cross_fun", pknca_test_pair_cross_fun, envir = globalenv())
-  withr::defer(rm("pknca_test_pair_cross_fun", envir = globalenv()))
+  local_global_fun("pknca_test_pair_cross_fun", pknca_test_pair_cross_fun)
   add.interval.col(
     "pknca_test_cross_a",
     FUN = "pknca_test_pair_cross_fun",

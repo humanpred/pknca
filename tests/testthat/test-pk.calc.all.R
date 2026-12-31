@@ -563,8 +563,7 @@ test_that("include_half.life stays with its observation when imputation changes 
   user_method <- function(conc, time, ..., options = list()) {
     data.frame(conc = conc, time = round(time, 1))
   }
-  assign("PKNCA_impute_method_round_time", user_method, envir = globalenv())
-  withr::defer(rm("PKNCA_impute_method_round_time", envir = globalenv()))
+  local_global_fun("PKNCA_impute_method_round_time", user_method)
 
   d_conc <- data.frame(
     time = c(0, 0.5, 1, 2, 4, 8, 12, 16, 24, 36, 48) + 0.02,
@@ -592,8 +591,7 @@ test_that("per-observation values of observations whose time changes while other
   user_method <- function(conc, time, start, ..., options = list()) {
     data.frame(conc = c(0, conc), time = c(start, round(time, 1)))
   }
-  assign("PKNCA_impute_method_round_time_start0", user_method, envir = globalenv())
-  withr::defer(rm("PKNCA_impute_method_round_time_start0", envir = globalenv()))
+  local_global_fun("PKNCA_impute_method_round_time_start0", user_method)
 
   d_conc <- data.frame(
     time = c(0.5, 1, 2, 4, 8, 12, 16, 24, 36, 48) + 0.02,
@@ -2009,35 +2007,14 @@ test_that("pk.nca can be run for each parameter independently (#473)", {
     required = c("auclast", "cmax", "half.life")
   )
   needs_finite <- finite_interval_params()
-  # Build pre-validated PKNCAdata templates once and toggle one parameter per
-  # iteration; pk.nca() still runs assert_intervals() on every call.  The first
-  # dense and sparse parameters also run through PKNCAdata() directly.
-  o_dense_both <- PKNCAdata(
-    o_conc_dense, o_dose_dense,
-    intervals = data.frame(start = c(0, 25), end = c(25, Inf), auclast = TRUE)
-  )
-  o_dense_both$intervals$auclast <- FALSE
-  o_dense_finite <- PKNCAdata(
-    o_conc_dense, o_dose_dense,
-    intervals = data.frame(start = 0, end = 25, auclast = TRUE)
-  )
-  o_dense_finite$intervals$auclast <- FALSE
-  for (i in seq_along(dense_params)) {
-    param <- dense_params[i]
+  for (param in dense_params) {
     # A parameter that needs a finite interval end is requested only on the
     # interval that has one
-    if (i == 1L) {
-      intervals_with_param <-
-        intervals_dense[!(param %in% needs_finite & is.infinite(intervals_dense$end)), ]
-      intervals_with_param[[param]] <- TRUE
-      o_data <- PKNCAdata(
-        o_conc_dense, o_dose_dense,
-        intervals = intervals_with_param
-      )
-    } else {
-      o_data <- if (param %in% needs_finite) o_dense_finite else o_dense_both
-      o_data$intervals[[param]] <- TRUE
-    }
+    intervals_with_param <-
+      intervals_dense[!(param %in% needs_finite & is.infinite(intervals_dense$end)), ]
+    intervals_with_param[[param]] <- TRUE
+    o_data <- PKNCAdata(o_conc_dense, o_dose_dense,
+                        intervals = intervals_with_param)
     expect_no_error(
       param_res <- pk.nca(o_data)
     )
@@ -2054,26 +2031,15 @@ test_that("pk.nca can be run for each parameter independently (#473)", {
     sparse_params,
     required = c("sparse_auclast", "cl.sparse.last")
   )
-  o_sparse_base <- without_sparse_deprecation(
-    PKNCAdata(o_conc_sparse, o_dose_sparse, intervals = intervals_sparse)
-  )
-  for (i in seq_along(sparse_params)) {
-    param <- sparse_params[i]
-    if (i == 1L) {
-      intervals_with_param <- intervals_sparse
-      intervals_with_param[[param]] <- TRUE
-      o_data <-
-        without_sparse_deprecation(
-          PKNCAdata(o_conc_sparse, o_dose_sparse, intervals = intervals_with_param)
-        )
-    } else {
-      o_data <- o_sparse_base
-      o_data$intervals[[param]] <- TRUE
-    }
-    expect_no_error(
-      param_res <- without_sparse_deprecation(
-        without_sparse_auc_method_note(pk.nca(o_data))
+  for (param in sparse_params) {
+    intervals_with_param <- intervals_sparse
+    intervals_with_param[[param]] <- TRUE
+    o_data <-
+      without_sparse_deprecation(
+        PKNCAdata(o_conc_sparse, o_dose_sparse, intervals = intervals_with_param)
       )
+    expect_no_error(
+      param_res <- without_sparse_auc_method_note(pk.nca(o_data))
     )
     expect_false(
       all(is.na(param_res$result$PPORRES)),
@@ -2835,13 +2801,12 @@ test_that("a calculation function returning several values under one name errors
       vector = function(conc, time) c(1, 2)
     )
   local_interval_cols()
-  withr::defer(rm(list = paste0("pknca_test_multirow_", names(returns), "_"), envir = .GlobalEnv))
   o_conc <- PKNCAconc(data.frame(conc = c(1, 2, 3), time = c(0, 1, 2)), conc~time)
   o_dose <- PKNCAdose(data.frame(dose = 1, time = 0), dose~time)
   for (nm in names(returns)) {
     fn_name <- paste0("pknca_test_multirow_", nm, "_")
     col_name <- paste0(fn_name, "col_")
-    assign(fn_name, returns[[nm]], envir = .GlobalEnv)
+    local_global_fun(fn_name, returns[[nm]])
     add.interval.col(
       col_name,
       FUN = fn_name,
@@ -2860,15 +2825,14 @@ test_that("a calculation function returning several values under one name errors
   }
 })
 
+pknca_test_one_row_result_fun <- function(conc, time) {
+  data.frame(pknca_test_one_row_a_ = 1, pknca_test_one_row_b_ = 2)
+}
+
 test_that("a calculation function returning one value per column of a one-row data.frame is accepted", {
   fn_name <- "pknca_test_one_row_result_"
-  assign(
-    fn_name,
-    function(conc, time) data.frame(pknca_test_one_row_a_ = 1, pknca_test_one_row_b_ = 2),
-    envir = .GlobalEnv
-  )
   local_interval_cols()
-  withr::defer(rm(list = fn_name, envir = .GlobalEnv))
+  local_global_fun(fn_name, pknca_test_one_row_result_fun)
   add.interval.col(
     "pknca_test_one_row_result_col_",
     FUN = fn_name,
@@ -4746,8 +4710,7 @@ test_that("parameters depending on c0 alone use unimputed data and degenerate in
 
   # Custom parameter depending on c0 alone receives unimputed conc/time and c0
   local_interval_cols()
-  assign("pknca_test_c0_first_time", helper_c0_first_time, envir = globalenv())
-  withr::defer(rm("pknca_test_c0_first_time", envir = globalenv()))
+  local_global_fun("pknca_test_c0_first_time", helper_c0_first_time)
   add.interval.col(
     "c0_plus_tfirst",
     FUN = "pknca_test_c0_first_time",
@@ -8104,9 +8067,8 @@ test_that("pk.nca cav warning covers parameters whose FUN calls pk.calc.cav()", 
   local_interval_cols()
   wrap_name <- "pknca_test_wrap_cav_"
   shifted_name <- "pknca_test_wrap_cav_shifted_"
-  assign(wrap_name, pknca_test_wrap_cav, envir = .GlobalEnv)
-  assign(shifted_name, pknca_test_wrap_cav_shifted, envir = .GlobalEnv)
-  withr::defer(rm(list = c(wrap_name, shifted_name), envir = .GlobalEnv))
+  local_global_fun(wrap_name, pknca_test_wrap_cav)
+  local_global_fun(shifted_name, pknca_test_wrap_cav_shifted)
 
   add.interval.col(
     "my.cav2",

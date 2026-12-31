@@ -1009,8 +1009,7 @@ test_that("every registry cache matches fresh recomputation after each mutation 
 
   # Updating a function's concept via pknca_concept<- advances the version and
   # refreshes concept-derived caches even though interval.cols is unchanged
-  assign("pknca_test_cache_concept_fun", pknca_test_cache_concept_fun, envir = globalenv())
-  withr::defer(rm("pknca_test_cache_concept_fun", envir = globalenv()))
+  local_global_fun("pknca_test_cache_concept_fun", pknca_test_cache_concept_fun)
   add.interval.col(
     name = param,
     FUN = "pknca_test_cache_concept_fun",

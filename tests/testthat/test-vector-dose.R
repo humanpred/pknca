@@ -101,10 +101,6 @@ vector_dose_muffle_batch_warning <- function(w) {
   }
 }
 
-vector_dose_muffle_message <- function(m) {
-  invokeRestart("muffleMessage")
-}
-
 vector_dose_capture_error <- function(e) {
   list(ok = FALSE, error = e)
 }
@@ -358,7 +354,7 @@ vector_dose_run_fixture_batch <- function(
       error = vector_dose_capture_error
     ),
     warning = vector_dose_muffle_batch_warning,
-    message = vector_dose_muffle_message
+    message = muffle_message
   )
 }
 
@@ -517,7 +513,7 @@ vector_dose_run_single_param <- function(
       error = vector_dose_capture_error
     ),
     warning = vector_dose_muffle_warning,
-    message = vector_dose_muffle_message
+    message = muffle_message
   )
 }
 
@@ -975,19 +971,10 @@ test_that("vector-dose gate catches a newly registered scalar-dose parameter and
   local_interval_cols()
   local_pknca_options(.default = TRUE, progress = FALSE)
 
-  assign("vector_dose_bad_scalar_fn", vector_dose_bad_scalar_fn, envir = globalenv())
-  assign("vector_dose_scalar_abort_fn", vector_dose_scalar_abort_fn, envir = globalenv())
-  assign("vector_dose_unoracled_fn", vector_dose_unoracled_fn, envir = globalenv())
-  assign("vector_dose_bolus_fn", vector_dose_bolus_fn, envir = globalenv())
-  withr::defer(rm(
-    list = c(
-      "vector_dose_bad_scalar_fn",
-      "vector_dose_scalar_abort_fn",
-      "vector_dose_unoracled_fn",
-      "vector_dose_bolus_fn"
-    ),
-    envir = globalenv()
-  ))
+  local_global_fun("vector_dose_bad_scalar_fn", vector_dose_bad_scalar_fn)
+  local_global_fun("vector_dose_scalar_abort_fn", vector_dose_scalar_abort_fn)
+  local_global_fun("vector_dose_unoracled_fn", vector_dose_unoracled_fn)
+  local_global_fun("vector_dose_bolus_fn", vector_dose_bolus_fn)
 
   add.interval.col(
     "test.scalar.dn",

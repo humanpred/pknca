@@ -106,12 +106,15 @@ local_by_route_param <- function(
 }
 
 # Report global PKNCA state so testthat's state inspector catches any test
-# that modifies options, registered interval columns, or summary settings
-# without restoring them.
+# that modifies options, registered interval columns (names or definitions),
+# or summary settings without restoring them.  testthat::set_state_inspector()
+# always reports a state change as a warning rather than a test failure (via
+# testthat:::testthat_state_condition()), so a leak warns unless the runner
+# elevates warnings to failures.
 pknca_test_state_inspector <- function() {
   list(
     options = PKNCA.options(),
-    params = names(get("interval.cols", envir = PKNCA:::.PKNCAEnv)),
+    interval.cols = get("interval.cols", envir = PKNCA:::.PKNCAEnv),
     summary = get("summary", envir = PKNCA:::.PKNCAEnv)
   )
 }

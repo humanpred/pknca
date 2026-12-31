@@ -1845,8 +1845,7 @@ test_that("a user-defined imputation method reaches aucint as it reaches auclast
   user_method <- function(conc, time, start, ..., options = list()) {
     data.frame(conc = conc + 1, time = time)
   }
-  assign("PKNCA_impute_method_add_one_aucint", user_method, envir = globalenv())
-  withr::defer(rm("PKNCA_impute_method_add_one_aucint", envir = globalenv()))
+  local_global_fun("PKNCA_impute_method_add_one_aucint", user_method)
   d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4, 8, 12, 24), conc = c(0, 6, 8, 6, 4, 2.5, 1))
   d_dose <- data.frame(id = 1, time = 0, dose = 1)
   res <-

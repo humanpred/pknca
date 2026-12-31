@@ -957,8 +957,7 @@ test_that("an unregistered user-defined imputation method still works by name", 
     }
     ret
   }
-  assign("PKNCA_impute_method_start_user10", user_method, envir = globalenv())
-  withr::defer(rm("PKNCA_impute_method_start_user10", envir = globalenv()))
+  local_global_fun("PKNCA_impute_method_start_user10", user_method)
 
   # It is not in the registry, and the registry still lists only PKNCA's own
   # exported methods
@@ -1806,8 +1805,7 @@ test_that("a numeric conc.na is the value of a missing start concentration, so t
 })
 
 test_that("a user's imputation method and end_conc_drop receive a missing start row unchanged", {
-  assign("PKNCA_impute_method_test_user_record", impute_test_user_record, envir = globalenv())
-  withr::defer(rm("PKNCA_impute_method_test_user_record", envir = globalenv()))
+  local_global_fun("PKNCA_impute_method_test_user_record", impute_test_user_record)
   conc <- c(NA, 40, 80)
   time <- c(0, 1, 2)
   # Alone
@@ -2408,8 +2406,7 @@ test_that("PKNCAdata() finds user imputation methods in globalenv and attached p
   )
 
   # Method in .GlobalEnv works in PKNCAdata() (argument and column) and pk.nca()
-  assign("PKNCA_impute_method_user_global_test", impute_test_start_const, envir = globalenv())
-  withr::defer(rm("PKNCA_impute_method_user_global_test", envir = globalenv()))
+  local_global_fun("PKNCA_impute_method_user_global_test", impute_test_start_const)
 
   o_glob <- PKNCAdata(
     o_conc, o_dose,

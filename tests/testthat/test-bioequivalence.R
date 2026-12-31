@@ -1654,11 +1654,6 @@ test_that("be_design calls RR/TT parallel with a repeated-measures model", {
   expect_identical(des$recommended_model_type, "lmer")
 })
 
-collect_be_warnings <- function(expr) {
-  collected <- collect_conditions(expr, class = "warning")
-  list(value = collected$value, warnings = collected$conditions)
-}
-
 test_that("be_compare collapses pknca_warning_be_few_replicated_subjects to one warning", {
   skip_if_no_be_mixed()
 
@@ -1677,7 +1672,7 @@ test_that("be_compare collapses pknca_warning_be_few_replicated_subjects to one 
       stats::rnorm(nrow(d5), sd = 0.25)
   )
 
-  cmp_out <- collect_be_warnings(
+  cmp_out <- collect_warnings(
     be_compare(
       d5, reference_col = "treatment", reference_value = "R",
       endpoints = "cmax"
@@ -1693,7 +1688,7 @@ test_that("be_compare collapses pknca_warning_be_few_replicated_subjects to one 
   # Without units, both collapsed warnings fire once each.
   d5_no_u <- d5
   d5_no_u$PPORRESU <- NULL
-  cmp_no_u <- collect_be_warnings(
+  cmp_no_u <- collect_warnings(
     be_compare(
       d5_no_u, reference_col = "treatment", reference_value = "R",
       endpoints = "cmax"
@@ -1715,7 +1710,7 @@ test_that("be_compare collapses pknca_warning_be_few_replicated_subjects to one 
   )
 
   # be_assess() still emits the warning once.
-  assess_out <- collect_be_warnings(
+  assess_out <- collect_warnings(
     be_assess(
       d5, reference_col = "treatment", reference_value = "R",
       endpoints = "cmax", regulator = "EMA"
@@ -2042,7 +2037,7 @@ test_that("be_assess warns when treatment is aliased with period and keeps the C
   # not muffle lme4's rank-deficiency message, and returns the exact ratio/CI.
   out_1seq <- NULL
   expect_message(
-    out_1seq <- collect_be_warnings(
+    out_1seq <- collect_warnings(
       be_assess(d_1seq, "treatment", "R", "auclast")
     ),
     regexp = "rank deficient"
@@ -2163,7 +2158,7 @@ test_that("be_assess warns once for an aliased pair in a multi-arm pairwise comp
   )
 
   out <- suppressMessages(
-    collect_be_warnings(
+    collect_warnings(
       be_assess(d3, "treatment", "R", "auclast", comparison = "pairwise")
     )
   )
@@ -2213,7 +2208,7 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
   # Explicit model_type = "lmer" on EMA (and GCC's default lmer) warn once.
   for (rg in c("EMA", "GCC")) {
     ab_out <- suppressMessages(
-      collect_be_warnings(
+      collect_warnings(
         be_assess(
           d_rtrt, "treatment", "R", "cmax",
           regulator = rg,
@@ -2234,7 +2229,7 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
 
   # FDA RSABE path fits auxiliary lmer for arm means and must still warn once.
   fda_out <- suppressMessages(
-    collect_be_warnings(
+    collect_warnings(
       be_assess(d_rtrt, "treatment", "R", "cmax", regulator = "FDA")
     )
   )
@@ -2249,7 +2244,7 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
 
   # be_compare collapses the warning across regulators to one.
   cmp_out <- suppressMessages(
-    collect_be_warnings(
+    collect_warnings(
       be_compare(
         d_rtrt, "treatment", "R", "cmax",
         regulators = c("ABE", "GCC", "FDA")
@@ -2317,7 +2312,7 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
   # be_compare() with FDA first (fails, populates lmer_cache) and ABE second
   # (succeeds from lmer_cache) still emits the aliasing warning once.
   cmp_lo <- suppressMessages(
-    collect_be_warnings(
+    collect_warnings(
       be_compare(
         d_rtrt_lo, "treatment", "R", "cmax",
         regulators = c("FDA", "ABE")
@@ -2334,7 +2329,7 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
   )
   # be_compare() when every regulator fails re-signals the estimability error
   # and emits no period-aliasing warning.
-  cmp_fail_out <- collect_be_warnings(
+  cmp_fail_out <- collect_warnings(
     expect_error(
       suppressMessages(
         be_compare(d_rtrt_lo, "treatment", "R", "cmax", regulators = "FDA")
@@ -4116,7 +4111,7 @@ test_that("be_assess warns once when FDA ISC period weights do not cancel", {
   d_2seq$sequence <- droplevels(d_2seq$sequence)
   d_2seq_long <- be_replicate_long(d_2seq)
 
-  out_2seq <- collect_be_warnings(
+  out_2seq <- collect_warnings(
     be_assess(d_2seq_long, "treatment", "R", "auclast", regulator = "FDA")
   )
   unbal_idx <- which(vapply(
@@ -4141,7 +4136,7 @@ test_that("be_assess warns once when FDA ISC period weights do not cancel", {
   d_2seq_shift <- d_2seq
   d_2seq_shift$PK[d_2seq_shift$period == "3"] <-
     d_2seq_shift$PK[d_2seq_shift$period == "3"] * exp(0.8)
-  out_shift <- collect_be_warnings(
+  out_shift <- collect_warnings(
     be_assess(
       be_replicate_long(d_2seq_shift), "treatment", "R", "auclast",
       regulator = "FDA"
@@ -4161,7 +4156,7 @@ test_that("be_assess warns once when FDA ISC period weights do not cancel", {
 
   # Derived sequences (no sequence column) also warn once with identical values.
   d_2seq_noseq <- d_2seq_long[, setdiff(names(d_2seq_long), "sequence")]
-  out_noseq <- collect_be_warnings(
+  out_noseq <- collect_warnings(
     be_assess(d_2seq_noseq, "treatment", "R", "auclast", regulator = "FDA")
   )
   expect_identical(
@@ -4175,7 +4170,7 @@ test_that("be_assess warns once when FDA ISC period weights do not cancel", {
 
   # Case 2: TRR/RTR/RRT when no RRT subject is complete (all RRT miss period 3).
   d_no_rrt <- dp[!(dp$sequence == "RRT" & dp$period == "3"), ]
-  out_no_rrt <- collect_be_warnings(
+  out_no_rrt <- collect_warnings(
     be_assess(
       be_replicate_long(d_no_rrt), "treatment", "R", "auclast",
       regulator = "FDA"
@@ -4203,7 +4198,7 @@ test_that("be_assess warns once when FDA ISC period weights do not cancel", {
     (as.character(dp$subject) %in% rrt_first & dp$period == "1") |
       (as.character(dp$subject) %in% rrt_second & dp$period == "3")
   ), ]
-  out_split_rrt <- collect_be_warnings(
+  out_split_rrt <- collect_warnings(
     be_assess(
       be_replicate_long(d_split_rrt), "treatment", "R", "auclast",
       regulator = "FDA"
@@ -4348,7 +4343,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
     "intra-subject contrast estimate (non-zero net weight for periods 1, 4),",
     "so the ratio may carry a period effect."
   )
-  out_fda <- collect_be_warnings(
+  out_fda <- collect_warnings(
     be_assess(d_ttrr, "treatment", "R", "auclast", regulator = "FDA")
   )
   idx_fda <- which(vapply(
@@ -4367,7 +4362,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
     "intra-subject contrast estimate (non-zero net weight for periods 1, 4),",
     "so the scaled criterion may carry a period effect."
   )
-  out_ntid <- collect_be_warnings(
+  out_ntid <- collect_warnings(
     be_assess(d_ttrr, "treatment", "R", "auclast", regulator = "NTID")
   )
   idx_ntid <- which(vapply(
@@ -4385,7 +4380,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
   d_ttrr_shift <- d_ttrr
   d_ttrr_shift$PPORRES[d_ttrr_shift$period == "4"] <-
     d_ttrr_shift$PPORRES[d_ttrr_shift$period == "4"] * exp(0.8)
-  out_ntid_shift <- collect_be_warnings(
+  out_ntid_shift <- collect_warnings(
     be_assess(d_ttrr_shift, "treatment", "R", "auclast", regulator = "NTID")
   )
   expect_equal(
@@ -4408,7 +4403,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
   # be_compare() signals each distinct ISC period warning once (ratio for FDA,
   # scaled criterion for NTID) and collapses identical warnings across
   # repeated frameworks.
-  out_cmp <- collect_be_warnings(
+  out_cmp <- collect_warnings(
     be_compare(
       d_ttrr, "treatment", "R", "auclast",
       regulators = c("ABE", "EMA", "FDA", "NTID", "HVNTID")
@@ -4423,7 +4418,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
     vapply(out_cmp$warnings[idx_cmp], conditionMessage, character(1)),
     c(expected_fda_msg, expected_ntid_msg)
   )
-  out_cmp_dup <- collect_be_warnings(
+  out_cmp_dup <- collect_warnings(
     be_compare(
       d_ttrr, "treatment", "R", "auclast",
       regulators = c("FDA", "FDA", "NTID", "NTID")
@@ -4452,7 +4447,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
       endpoint = "auclast"
     )
   )
-  out_2ep <- collect_be_warnings(
+  out_2ep <- collect_warnings(
     be_assess(d_2ep, "treatment", "R", c("cmax", "auclast"), regulator = "FDA")
   )
   idx_2ep <- which(vapply(
@@ -4477,7 +4472,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
       endpoint = "auclast"
     )
   )
-  out_2ep_hi <- collect_be_warnings(
+  out_2ep_hi <- collect_warnings(
     be_assess(d_2ep_hi, "treatment", "R", c("cmax", "auclast"), regulator = "FDA")
   )
   idx_2ep_hi <- which(vapply(
@@ -4507,7 +4502,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
   d_t2$treatment <- as.character(d_t2$treatment)
   d_t2$subject <- paste0("B", d_t2$subject)
   d_multi <- rbind(d_t1, d_t2)
-  out_multi <- collect_be_warnings(
+  out_multi <- collect_warnings(
     be_assess(
       d_multi, "treatment", "R", "auclast",
       regulator = "FDA", comparison = "pairwise"
@@ -4532,7 +4527,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
   expect_no_warning(p_2seq <- be_extract_param(fit_2seq, ds_2seq))
   p_2seq$endpoint <- "auclast"
   expect_no_warning(be_table(p_2seq, "EMA"))
-  w_tbl_fda <- collect_be_warnings(be_table(p_2seq, "FDA"))
+  w_tbl_fda <- collect_warnings(be_table(p_2seq, "FDA"))
   expect_identical(length(w_tbl_fda$warnings), 1L)
   expect_s3_class(
     w_tbl_fda$warnings[[1L]], "pknca_warning_be_isc_period_unbalanced"
@@ -4547,7 +4542,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
   )
   p_na_ep <- p_2seq
   p_na_ep$endpoint <- NA_character_
-  w_tbl_na <- collect_be_warnings(be_table(p_na_ep, "FDA"))
+  w_tbl_na <- collect_warnings(be_table(p_na_ep, "FDA"))
   expect_identical(length(w_tbl_na$warnings), 1L)
   expect_s3_class(
     w_tbl_na$warnings[[1L]], "pknca_warning_be_isc_period_unbalanced"
@@ -4564,7 +4559,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
   expect_no_warning(fit_ttrr <- be_fit_model_single(ds_ttrr, "isc"))
   expect_no_warning(p_ttrr <- be_extract_param(fit_ttrr, ds_ttrr))
   p_ttrr$endpoint <- "auclast"
-  w_tbl_ntid <- collect_be_warnings(be_table(p_ttrr, "NTID"))
+  w_tbl_ntid <- collect_warnings(be_table(p_ttrr, "NTID"))
   expect_identical(length(w_tbl_ntid$warnings), 1L)
   expect_s3_class(
     w_tbl_ntid$warnings[[1L]], "pknca_warning_be_isc_period_unbalanced"
@@ -4572,7 +4567,7 @@ test_that("ISC period warning applies to NTID, collapses in be_compare, and scop
   expect_identical(conditionMessage(w_tbl_ntid$warnings[[1L]]), expected_ntid_msg)
   p_ttrr_na <- p_ttrr
   p_ttrr_na$endpoint <- NA_character_
-  w_tbl_ntid_na <- collect_be_warnings(be_table(p_ttrr_na, "NTID"))
+  w_tbl_ntid_na <- collect_warnings(be_table(p_ttrr_na, "NTID"))
   expect_identical(length(w_tbl_ntid_na$warnings), 1L)
   expect_s3_class(
     w_tbl_ntid_na$warnings[[1L]], "pknca_warning_be_isc_period_unbalanced"
@@ -4690,7 +4685,7 @@ test_that(".be_isc_period_weights and .be_signal_isc_period_unbalanced handle ex
   # Exact messages for single-period unbalanced warning with default and NTID
   # quantities.
   rec_1p <- list(list(arm = "T", ref_level = "R", periods = "3", endpoint = "auclast"))
-  w_1p_ratio <- collect_be_warnings(
+  w_1p_ratio <- collect_warnings(
     .be_signal_isc_period_unbalanced(tbl_stub, rec_1p, TRUE)
   )
   expect_identical(length(w_1p_ratio$warnings), 1L)
@@ -4705,7 +4700,7 @@ test_that(".be_isc_period_weights and .be_signal_isc_period_unbalanced handle ex
       "so the ratio may carry a period effect."
     )
   )
-  w_1p_crit <- collect_be_warnings(
+  w_1p_crit <- collect_warnings(
     .be_signal_isc_period_unbalanced(
       tbl_stub, rec_1p, TRUE, quantity = "the scaled criterion"
     )
@@ -5677,7 +5672,7 @@ test_that("crossover with zero complete subjects errors instead of running as pa
   # be_compare() surfaces pknca_error_be_too_few_subjects when every framework
   # is unestimable.
   err_cmp <- NULL
-  cmp_warn <- collect_be_warnings(
+  cmp_warn <- collect_warnings(
     expect_message(
       err_cmp <- expect_error(
         be_compare(

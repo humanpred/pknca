@@ -63,3 +63,24 @@ skip_if_no_package_source <- function() {
   }
   invisible(pkg_dir)
 }
+
+# Return the assigned symbol name of a top-level expression in a parsed R
+# source file, or "<top-level>" for expressions that are not simple
+# assignments.
+source_top_level_name <- function(expr) {
+  if (
+    is.call(expr) &&
+      length(expr) >= 3L &&
+      is.symbol(expr[[1L]]) &&
+      as.character(expr[[1L]]) %in% c("<-", "=", "<<-")
+  ) {
+    lhs <- expr[[2L]]
+    if (is.symbol(lhs)) {
+      return(as.character(lhs))
+    }
+    if (is.character(lhs) && length(lhs) == 1L) {
+      return(lhs)
+    }
+  }
+  "<top-level>"
+}

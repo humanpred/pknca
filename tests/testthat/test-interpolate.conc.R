@@ -1762,9 +1762,7 @@ test_that("interp.extrap.conc forwards conc.origin including on all-zero profile
 })
 
 test_that("interpolation and extrapolation functions honor options by argument and globally", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   cc <- c(1, 5, 3, 5, 1)
   tt <- 1:5

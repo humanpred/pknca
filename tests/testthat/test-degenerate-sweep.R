@@ -258,10 +258,6 @@ degenerate_muffle_warning <- function(w) {
   invokeRestart("muffleWarning")
 }
 
-degenerate_muffle_message <- function(m) {
-  invokeRestart("muffleMessage")
-}
-
 degenerate_build_base_data <- function(o_conc, o_dose, inp) {
   res <- withCallingHandlers(
     tryCatch(
@@ -285,7 +281,7 @@ degenerate_build_base_data <- function(o_conc, o_dose, inp) {
       error = degenerate_capture_error
     ),
     warning = degenerate_muffle_warning,
-    message = degenerate_muffle_message
+    message = muffle_message
   )
   if (isTRUE(res$ok)) res$data else NULL
 }
@@ -363,7 +359,7 @@ degenerate_run_one <- function(param, spec, o_conc, o_dose, base_data, inp, inpu
       error = degenerate_capture_error
     ),
     warning = degenerate_muffle_warning,
-    message = degenerate_muffle_message
+    message = muffle_message
   )
 
   fn_str <- if (is.null(spec$FUN) || is.na(spec$FUN)) {
@@ -429,7 +425,7 @@ degenerate_run_batch <- function(params, all_cols, o_conc, o_dose, base_data, in
         error = degenerate_capture_error
       ),
       warning = degenerate_muffle_warning,
-      message = degenerate_muffle_message
+      message = muffle_message
     )
     if (isTRUE(run_res$ok)) {
       rows <- vector("list", length(params))
@@ -468,13 +464,13 @@ degenerate_run_input <- function(input_name, inputs, param_sets, all_cols, int_a
   o_conc <- withCallingHandlers(
     PKNCAconc(inp$conc, conc ~ time | subject),
     warning = degenerate_muffle_warning,
-    message = degenerate_muffle_message
+    message = muffle_message
   )
   o_dose <- if (inp$has_dose) {
     withCallingHandlers(
       PKNCAdose(inp$dose, dose ~ time | subject),
       warning = degenerate_muffle_warning,
-      message = degenerate_muffle_message
+      message = muffle_message
     )
   } else {
     NA

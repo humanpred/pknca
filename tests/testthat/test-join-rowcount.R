@@ -21,24 +21,6 @@ join_site_empty_scan <- function() {
   )
 }
 
-join_site_top_level_name <- function(expr) {
-  if (
-    is.call(expr) &&
-      length(expr) >= 3L &&
-      is.symbol(expr[[1L]]) &&
-      as.character(expr[[1L]]) %in% c("<-", "=", "<<-")
-  ) {
-    lhs <- expr[[2L]]
-    if (is.symbol(lhs)) {
-      return(as.character(lhs))
-    }
-    if (is.character(lhs) && length(lhs) == 1L) {
-      return(lhs)
-    }
-  }
-  "<top-level>"
-}
-
 # Unwrap a bare symbol or pkg::sym / pkg:::sym expression into list(pkg, name).
 join_site_unwrap_ns <- function(expr) {
   if (is.symbol(expr)) {
@@ -337,7 +319,7 @@ join_site_scan_file <- function(path, rel_path = basename(path)) {
   found_matches <- list()
   found_counts <- integer(0)
   for (i in seq_along(exprs)) {
-    fn <- join_site_top_level_name(exprs[[i]])
+    fn <- source_top_level_name(exprs[[i]])
     if (paste(rel_path, fn, sep = "::") %in% JOIN_SITE_EXEMPT_KEYS) {
       next
     }

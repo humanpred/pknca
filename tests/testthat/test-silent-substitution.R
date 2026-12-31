@@ -513,24 +513,6 @@ cond_return_null <- function(e) {
   NULL
 }
 
-cond_top_level_name <- function(expr) {
-  if (
-    is.call(expr) &&
-      length(expr) >= 3L &&
-      is.symbol(expr[[1L]]) &&
-      as.character(expr[[1L]]) %in% c("<-", "=", "<<-")
-  ) {
-    lhs <- expr[[2L]]
-    if (is.symbol(lhs)) {
-      return(as.character(lhs))
-    }
-    if (is.character(lhs) && length(lhs) == 1L) {
-      return(lhs)
-    }
-  }
-  "<top-level>"
-}
-
 cond_is_function_def <- function(expr) {
   is.call(expr) &&
     length(expr) >= 3L &&
@@ -919,7 +901,7 @@ cond_scan_dir <- function(
     line_to_fn <- rep("<top-level>", length(lines))
     for (i in seq_along(exprs)) {
       sr <- srcrefs[[i]]
-      fn <- cond_top_level_name(exprs[[i]])
+      fn <- source_top_level_name(exprs[[i]])
       line_to_fn[sr[1L]:sr[3L]] <- fn
       if (cond_is_function_def(exprs[[i]])) {
         fn_defs[[fn]] <- exprs[[i]][[3L]]

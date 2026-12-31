@@ -8,6 +8,7 @@ tss_test_cache <- new.env(parent = emptyenv())
 # deterministic.
 tss_test_theoph <- function() {
   if (is.null(tss_test_cache$theoph)) {
+    local_pknca_options(.default = TRUE)
     theoph <- as.data.frame(datasets::Theoph)
     theoph$conc[theoph$Time == 0] <- 0
     o_single <- PKNCAconc(theoph, conc ~ Time | Subject)
@@ -59,13 +60,7 @@ tss_test_linear_rise <- function() {
   d
 }
 
-# Evaluate `expr`, returning its value and the warnings it gave (muffled)
-tss_test_with_warnings <- function(expr) {
-  collected <- collect_conditions(expr, class = "warning")
-  list(value = collected$value, warnings = collected$conditions)
-}
-
-# The first class of each warning kept by tss_test_with_warnings()
+# The first class of each warning kept by collect_warnings()
 tss_test_warning_classes <- function(x) {
   vapply(x$warnings, pknca_test_first_class, "")
 }
@@ -128,7 +123,7 @@ tss_test_candidates <- function(trt) {
   ret <- list()
   for (ranef in names(formulas$ranef.by)) {
     fit <-
-      tss_test_with_warnings(
+      collect_warnings(
         nlme::nlme(
           conc ~ ctrough.ss * (1 - exp(tss.constant * time / tss)),
           fixed = list(formulas$ctrough.by[[1]]$formula, formulas$tss.by[[1]]$formula),

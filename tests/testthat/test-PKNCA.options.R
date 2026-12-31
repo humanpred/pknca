@@ -786,8 +786,7 @@ test_that("debug option validates as a flag and controls error wrapping in pk.nc
   expect_identical(PKNCA.options("debug"), TRUE)
 
   local_interval_cols()
-  assign("pknca_test_debug_boom", pknca_test_debug_boom, envir = .GlobalEnv)
-  withr::defer(rm("pknca_test_debug_boom", envir = .GlobalEnv))
+  local_global_fun("pknca_test_debug_boom", pknca_test_debug_boom)
   add.interval.col(
     "badpar_debug_test",
     FUN = "pknca_test_debug_boom",
@@ -1833,12 +1832,7 @@ test_that("option reads have no stale cache for changed options, new parameters,
   expect_equal(res_new_param$result$PPORRES, 10)
 
   # 3. Newly registered imputation method is seen immediately by pk.nca()
-  assign(
-    "PKNCA_impute_method_start_user7",
-    pknca_test_impute_start_user7,
-    envir = globalenv()
-  )
-  withr::defer(rm("PKNCA_impute_method_start_user7", envir = globalenv()))
+  local_global_fun("PKNCA_impute_method_start_user7", pknca_test_impute_start_user7)
   d_conc_no0 <- data.frame(id = 1L, time = c(1, 2, 4), conc = c(10, 5, 2))
   o_data_imp <- PKNCAdata(
     PKNCAconc(d_conc_no0, conc ~ time | id),
@@ -1943,10 +1937,7 @@ pknca_error_classes <- function(cnd) {
 }
 
 test_that("pk.nca(), get_halflife_points(), and summary() validate every option set on the object", {
-  saved_opts <- PKNCA.options()
-  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   d_conc <- data.frame(
     id = rep(1:2, each = 6),
@@ -2078,10 +2069,7 @@ test_that("pk.nca(), get_halflife_points(), and summary() validate every option 
 })
 
 test_that("pk.nca(), get_halflife_points(), and summary() normalize options set directly on objects", {
-  saved_opts <- PKNCA.options()
-  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   d_conc <- data.frame(
     id = rep(1:2, each = 6),
@@ -2136,11 +2124,8 @@ test_that("pk.nca(), get_halflife_points(), and summary() normalize options set 
 })
 
 test_that("user imputation, parameter, and summary functions receive a plain options list", {
-  saved_opts <- PKNCA.options()
-  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  local_pknca_options(.default = TRUE, progress = FALSE)
   local_interval_cols()
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
 
   d_conc <- data.frame(
     id = rep(1:2, each = 5),
@@ -2152,12 +2137,7 @@ test_that("user imputation, parameter, and summary functions receive a plain opt
   o_dose <- PKNCAdose(d_dose, dose ~ time | id)
 
   # 1. User imputation function
-  assign(
-    "PKNCA_impute_method_start_plainopts",
-    pknca_test_impute_check_plain_opts,
-    envir = globalenv()
-  )
-  withr::defer(rm("PKNCA_impute_method_start_plainopts", envir = globalenv()))
+  local_global_fun("PKNCA_impute_method_start_plainopts", pknca_test_impute_check_plain_opts)
   res_imp <- pk.nca(
     PKNCAdata(
       o_conc, o_dose,
@@ -2168,18 +2148,8 @@ test_that("user imputation, parameter, and summary functions receive a plain opt
   expect_equal(res_imp$result$PPORRES, c(0, 0))
 
   # 2. User parameter functions (direct `options` formal and mapped formal)
-  assign(
-    "pknca_test_param_check_plain_opts",
-    pknca_test_param_check_plain_opts,
-    envir = globalenv()
-  )
-  withr::defer(rm("pknca_test_param_check_plain_opts", envir = globalenv()))
-  assign(
-    "pknca_test_param_mapped_plain_opts",
-    pknca_test_param_mapped_plain_opts,
-    envir = globalenv()
-  )
-  withr::defer(rm("pknca_test_param_mapped_plain_opts", envir = globalenv()))
+  local_global_fun("pknca_test_param_check_plain_opts", pknca_test_param_check_plain_opts)
+  local_global_fun("pknca_test_param_mapped_plain_opts", pknca_test_param_mapped_plain_opts)
 
   add.interval.col(
     name = "user_plain_opts",

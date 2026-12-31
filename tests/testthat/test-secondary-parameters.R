@@ -909,12 +909,15 @@ test_that("secondary parameters abort with sparse data", {
   )
 })
 
+pknca_test_secondary_fun <- function(other, reference) {
+  other / reference
+}
+
 # A malformed secondary registration is reported when the parameter is used
 test_that("secondary_param_info() rejects registrations it cannot calculate", {
   local_interval_cols()
   fn_name <- "pknca_test_secondary_fun_"
-  assign(fn_name, function(other, reference) other/reference, envir = .GlobalEnv)
-  withr::defer(rm(list = fn_name, envir = .GlobalEnv))
+  local_global_fun(fn_name, pknca_test_secondary_fun)
   # A formal that is neither in formalsmap nor a parameter name
   add.interval.col(
     "pknca_test_secondary_col_",

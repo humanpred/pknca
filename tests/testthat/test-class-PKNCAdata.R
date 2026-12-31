@@ -1366,12 +1366,7 @@ test_that("PKNCAdata() reflects newly registered parameters and changed options 
   first_data <- PKNCAdata(o_conc, o_dose)
   expect_false("pknca_test_auto_param" %in% names(first_data$intervals))
 
-  assign(
-    "pknca_test_custom_auto_param",
-    pknca_test_custom_auto_param,
-    envir = globalenv()
-  )
-  withr::defer(rm("pknca_test_custom_auto_param", envir = globalenv()))
+  local_global_fun("pknca_test_custom_auto_param", pknca_test_custom_auto_param)
   add.interval.col(
     "pknca_test_auto_param",
     FUN = "pknca_test_custom_auto_param",

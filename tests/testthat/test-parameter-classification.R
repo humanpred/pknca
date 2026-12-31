@@ -885,8 +885,7 @@ test_that("the half-life is not offered for a first dose, and what is calculated
 test_that("a parameter with no concept registers and calculates, but is not classified", {
   local_interval_cols()
   other_package_fun <- function(conc) max(conc)
-  assign("other_package_fun", other_package_fun, envir = globalenv())
-  withr::defer(rm("other_package_fun", envir = globalenv()))
+  local_global_fun("other_package_fun", other_package_fun)
 
   expect_no_error(
     add.interval.col(
@@ -907,8 +906,7 @@ test_that("a third-party parameter can declare its concept on its function", {
   local_interval_cols()
   other_package_fun2 <- function(conc) max(conc)
   pknca_concept(other_package_fun2) <- "peak_conc"
-  assign("other_package_fun2", other_package_fun2, envir = globalenv())
-  withr::defer(rm("other_package_fun2", envir = globalenv()))
+  local_global_fun("other_package_fun2", other_package_fun2)
 
   add.interval.col(
     "other_package_param2", FUN = "other_package_fun2", unit_type = "conc",
@@ -922,8 +920,7 @@ test_that("registering a parameter invalidates the cached classification", {
   local_interval_cols()
   before <- nrow(pknca_parameter_table())
   other_package_fun3 <- function(conc) max(conc)
-  assign("other_package_fun3", other_package_fun3, envir = globalenv())
-  withr::defer(rm("other_package_fun3", envir = globalenv()))
+  local_global_fun("other_package_fun3", other_package_fun3)
   add.interval.col(
     "other_package_param3", FUN = "other_package_fun3", unit_type = "conc",
     pretty_name = "Other package parameter"

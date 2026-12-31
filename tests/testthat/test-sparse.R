@@ -1214,15 +1214,9 @@ test_that("unsupported sparse imputations signal pknca_error_sparse_impute", {
   # User methods that overwrite measured start samples with a nonzero value,
   # add a nonzero value outside start, or modify measured non-start samples
   # are all refused
-  assign("PKNCA_impute_method_test_nonzero_start", sparse_test_impute_nonzero_start, envir = globalenv())
-  assign("PKNCA_impute_method_test_add_mid", sparse_test_impute_add_mid, envir = globalenv())
-  assign("PKNCA_impute_method_test_zero_mid", sparse_test_impute_zero_mid, envir = globalenv())
-  withr::defer(rm(
-    "PKNCA_impute_method_test_nonzero_start",
-    "PKNCA_impute_method_test_add_mid",
-    "PKNCA_impute_method_test_zero_mid",
-    envir = globalenv()
-  ))
+  local_global_fun("PKNCA_impute_method_test_nonzero_start", sparse_test_impute_nonzero_start)
+  local_global_fun("PKNCA_impute_method_test_add_mid", sparse_test_impute_add_mid)
+  local_global_fun("PKNCA_impute_method_test_zero_mid", sparse_test_impute_zero_mid)
   for (imp in c("test_nonzero_start", "test_add_mid", "test_zero_mid")) {
     o_bad <-
       PKNCAdata(
@@ -1410,8 +1404,7 @@ test_that("a missing sample at the start time is no sample for the start imputat
 })
 
 test_that("a user's imputation method receives the missing sparse samples at the start", {
-  assign("PKNCA_impute_method_test_user_record", impute_test_user_record, envir = globalenv())
-  withr::defer(rm("PKNCA_impute_method_test_user_record", envir = globalenv()))
+  local_global_fun("PKNCA_impute_method_test_user_record", impute_test_user_record)
   d_base <-
     data.frame(
       id = 1:9,
@@ -2765,14 +2758,7 @@ sparse_impute_end_zero <- function(conc, time, start, end, ..., options = list()
 }
 
 test_that("sparse imputation accepts a known zero added outside the interval start", {
-  assign(
-    "PKNCA_impute_method_sparse_test_end_zero",
-    sparse_impute_end_zero,
-    envir = globalenv()
-  )
-  withr::defer(
-    rm("PKNCA_impute_method_sparse_test_end_zero", envir = globalenv())
-  )
+  local_global_fun("PKNCA_impute_method_sparse_test_end_zero", sparse_impute_end_zero)
   # Means at t = (0, 1, 2) are (0, 5, 3) with s^2/r = (0, 1, 1).
   # Adding a known 0 at t = 4 gives AUCall weights (0.5, 1, 1.5, 0):
   #   aucall = 1*5 + 1.5*3 = 9.5, var = 1^2*1 + 1.5^2*1 = 3.25
