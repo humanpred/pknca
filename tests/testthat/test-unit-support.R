@@ -7384,3 +7384,72 @@ test_that("pknca_units_table_join_pairs matches mixed integer and double subject
     expect_identical(pair_rows$PPORRESU, c("unitless", "unitless"))
   }
 })
+
+test_that("pknca_units_table derives metabolite ratio base parameter via secondary_param_info for non-ratio FUN", {
+  local_interval_cols()
+
+  add.interval.col(
+    "mr.custom_test",
+    FUN = "pk.calc.clr",
+    formalsmap = list(ae = "auclast", auc = pknca_ref("auclast")),
+    depends = "auclast",
+    values = c(FALSE, TRUE),
+    unit_type = "unitless",
+    pretty_name = "Custom MR",
+    desc = "Custom metabolite ratio test",
+    selection = list(concept = "metabolite_ratio")
+  )
+  ut <- pknca_units_table(concu = "ng/mL", timeu = "hr")
+  expect_identical(ut$PPORRESU[ut$PPTESTCD == "mr.custom_test"], "g/g")
+})
+
+test_that("pknca_unit_conversion handles cross-convertible amount/auc strata and units without PPTESTCD", {
+  skip_if_not_installed("units")
+
+  d_c <- data.frame(
+    subject = c(1, 1, 1, 1),
+    matrix = c("plasma", "plasma", "urine", "urine"),
+    time = c(0, 12, 0, 12),
+    conc = c(10, 5, 100, 50),
+    vol = c(NA, NA, 10, 10)
+  )
+  o_conc <- PKNCAconc(d_c, conc ~ time | subject + matrix, volume = "vol")
+  iv_ratio <- data.frame(
+    matrix = c("plasma", "urine"),
+    start = c(0, 0),
+    end = c(12, 12),
+    cmax = c(TRUE, TRUE),
+    ratio.cmax = c(FALSE, TRUE),
+    interval_id = c("p", NA_character_),
+    ratio.cmax_ref = c(NA_character_, "p")
+  )
+  res_ratio <- pk.nca(PKNCAdata(o_conc, intervals = iv_ratio))
+  u_cross <- data.frame(
+    matrix = c("urine", "urine", "urine", "plasma", "plasma", "plasma"),
+    PPTESTCD = c("ae", "cmax", "ratio.cmax", "auclast", "cmax", "ratio.cmax"),
+    PPORRESU = c("mg", "ng/mL", "unitless", "ug", "ng/mL", "unitless")
+  )
+  df_cross <- as.data.frame(pknca_unit_conversion(res_ratio, units = u_cross))
+  expect_identical(df_cross$PPSTRESU, c("ng/mL", "ng/mL", "unitless"))
+  expect_equal(df_cross$PPSTRES, c(10, 100, 10))
+
+  # Normalized results with a units table keyed only on a group column (no
+  # PPTESTCD column) still derive normalized units from the base parameter
+  d_one <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(0, 10, 5))
+  res_one <- pk.nca(PKNCAdata(
+    PKNCAconc(d_one, conc ~ time | subject),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  ))
+  res_norm <- normalize(
+    res_one,
+    data.frame(normalization = 2, unit = "kg"),
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  df_noparam <- as.data.frame(pknca_unit_conversion(
+    res_norm,
+    units = data.frame(subject = 1, PPORRESU = "ng/mL")
+  ))
+  expect_identical(df_noparam$PPTESTCD, c("cmax", "cmax.wt"))
+  expect_identical(df_noparam$PPORRESU, c("ng/mL", "(ng/mL)/kg"))
+})

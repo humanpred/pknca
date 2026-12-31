@@ -267,9 +267,6 @@ apply_normalization_units <- function(result,
   pptestcd_chr <- as.character(result$PPTESTCD)
   for (param in derived_params) {
     idx <- which(pptestcd_chr == param)
-    if (length(idx) == 0L) {
-      next
-    }
     steps <- if (!is.null(normalization_units)) {
       normalization_units[[param]]
     } else {

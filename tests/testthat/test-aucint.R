@@ -3563,3 +3563,22 @@ test_that("pk.calc.aucint snaps sample and dose times consistently across all ro
     tolerance = 1e-12
   )
 })
+
+test_that("pk.calc.aucint returns NA when dropping BLQ empties the piece before an inner IV bolus", {
+  # t = 0 (BLQ) is below (12, 100) and (12, 100) is above (18, 50), so t = 12
+  # is a post-bolus sample that splits [0, 24] at 12; conc.blq = "drop" leaves
+  # the [0, 12] piece with no observations.
+  res <- pk.calc.aucint.last(
+    conc = c(0, 100, 50, 25),
+    time = c(0, 12, 18, 24),
+    interval = c(0, 24),
+    time.dose = 12,
+    route = "intravascular",
+    duration.dose = 0,
+    conc.blq = "drop"
+  )
+  expect_identical(
+    res,
+    structure(NA_real_, exclude = "No data for AUC calculation")
+  )
+})

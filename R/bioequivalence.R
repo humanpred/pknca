@@ -334,7 +334,6 @@ be_regulator <- function(name = c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVN
               reg$scaling,
               none = NA_character_,
               abel = "cvwr",
-              rsabe = "swr",
               ntid = "always",
               hvntid = "always"
             )
@@ -3720,10 +3719,7 @@ be_fit_model_single <- function(ds_ep,
 # so repeated calls in `be_compare()` share one fit.
 .be_fit_one <- function(sub_ep, model_type, scaling, comparison,
                         lmer_cache = NULL, check_repeated = FALSE,
-                        ep_label = NULL) {
-  if (is.null(ep_label)) {
-    ep_label <- paste(unique(as.character(sub_ep$PPTESTCD)), collapse = ", ")
-  }
+                        ep_label) {
   .be_check_endpoint_estimable(sub_ep, ep_label = ep_label)
   if (isTRUE(check_repeated)) {
     .be_check_endpoint_repeated(sub_ep, model_type, ep_label)
@@ -4914,16 +4910,7 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
                                widening_endpoints = character(),
                                widen_endpoints = NULL,
                                widen_default = TRUE) {
-  key <-
-    if (!need_scaling) {
-      "abe"
-    } else {
-      switch(
-        reg$scaling,
-        none = "abe", abel = "abel", rsabe = "rsabe",
-        ntid = "ntid", hvntid = "hvntid"
-      )
-    }
+  key <- if (need_scaling) reg$scaling else "abe"
   if (!isTRUE(design$feasible[[key]])) {
     if (identical(key, "abel")) {
       hint <- .be_infeasible_abel_hint(

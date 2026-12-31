@@ -2540,3 +2540,21 @@ test_that("pk.calc.auciv.int snaps sample and dose times consistently for infusi
   )
   expect_equal(as.numeric(res_iv_drop), 50 / log(2), tolerance = 1e-12)
 })
+
+test_that("pk.calc.auciv.int returns NA when all samples occur after the dose ending the interval", {
+  res <- pk.calc.auciv.int(
+    conc = c(10, 5),
+    time = c(14, 18),
+    start = 0,
+    end = 12,
+    time.dose = c(0, 12),
+    route = "intravascular",
+    duration.dose = 0,
+    auc = 100
+  )
+  expect_true(is.na(as.numeric(res)))
+  expect_identical(
+    attr(res, "exclude"),
+    "No concentration after the IV bolus dose in the interval"
+  )
+})

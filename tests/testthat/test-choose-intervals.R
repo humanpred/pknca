@@ -3247,3 +3247,26 @@ test_that("time_in_times matches within floating-point tolerance and handles deg
     c(FALSE, TRUE, FALSE, FALSE, FALSE)
   )
 })
+
+test_that("snap_time skips snapping a time that would cross a locked target and invert order", {
+  # 1 + 1e-14 is locked as an exact target match; snapping 1 + 2e-14 to 1
+  # would cross 1 + 1e-14 and invert their order, so both values stay unchanged.
+  x_close <- c(1 + 1e-14, 1 + 2e-14)
+  expect_identical(
+    PKNCA:::snap_time(x_close, target = c(1 + 1e-14, 1)),
+    x_close
+  )
+})
+
+test_that("governing_route handles a non-finite governing dose time with a later dose in the interval", {
+  expect_identical(
+    governing_route(
+      route = c("intravascular", "intravascular"),
+      duration = c(0, 0),
+      time.dose = c(-Inf, 12),
+      start = 0,
+      end = 24
+    ),
+    "iv_infusion"
+  )
+})

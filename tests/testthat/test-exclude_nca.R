@@ -2948,3 +2948,56 @@ test_that("exclude_nca_tmax_coverage drops post-bolus samples at rounded interva
   )
   expect_true(all(is.na(df_two$exclude)))
 })
+
+test_that("exclude_nca_tmax_coverage keeps end-of-interval samples for undosed subjects when another subject has an IV bolus at end", {
+  # Subject 1 has an IV bolus at t = 12 with a post-bolus spike (dropped from
+  # [0, 12], leaving no sample in the group Tmax range of 12). Subject 2 has no
+  # dosing record at all, so its sample at t = 12 is kept and not excluded.
+  d_c <- data.frame(
+    subject = c(
+      1, 1, 1, 1, 1,
+      2, 2, 2,
+      3, 3, 3,
+      4, 4, 4,
+      5, 5, 5
+    ),
+    time = c(
+      0, 1, 6, 12, 14,
+      0, 6, 12,
+      0, 6, 12,
+      0, 6, 12,
+      0, 6, 12
+    ),
+    conc = c(
+      100, 50, 20, 120, 40,
+      0, 10, 30,
+      0, 10, 30,
+      0, 10, 30,
+      0, 10, 30
+    )
+  )
+  d_d <- data.frame(
+    subject = c(1, 1, 3, 4, 5),
+    time = c(0, 12, 0, 0, 0),
+    dose = 100,
+    route = c(
+      "intravascular", "intravascular",
+      "extravascular", "extravascular", "extravascular"
+    ),
+    duration = 0
+  )
+  o_res <- pk.nca(PKNCAdata(
+    PKNCAconc(d_c, conc ~ time | subject),
+    PKNCAdose(d_d, dose ~ time | subject, route = "route", duration = "duration"),
+    intervals = data.frame(start = 0, end = 12, cmax = TRUE, tmax = TRUE)
+  ))
+  df_ex <- as.data.frame(
+    exclude(o_res, FUN = exclude_nca_tmax_coverage(min_subjects = 4))
+  )
+  s1 <- df_ex[df_ex$subject == 1, ]
+  s_other <- df_ex[df_ex$subject != 1, ]
+  expect_true(all(!is.na(s1$exclude)))
+  expect_true(all(is.na(s_other$exclude)))
+  expect_equal(s1$PPORRES[s1$PPTESTCD == "cmax"], 100)
+  expect_equal(df_ex$PPORRES[df_ex$subject == 2 & df_ex$PPTESTCD == "tmax"], 12)
+})

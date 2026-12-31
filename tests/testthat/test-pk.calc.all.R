@@ -8605,3 +8605,85 @@ test_that("pk.nca decides post-bolus samples on measured values across conc.blq 
     expect_equal(vals[["ctrough"]], 30)
   }
 })
+
+test_that("pk.nca skips unbound results when every non-missing frac_unbound row is excluded", {
+  d_fu <- data.frame(
+    subject = c(1, 1, 2, 2),
+    time = c(0, 1, 0, 1),
+    conc = c(10, 5, 20, 10),
+    fu = c(NA_real_, NA_real_, 0.5, 0.5),
+    ex = c(NA_character_, NA_character_, "bad", "bad")
+  )
+  o_conc <- PKNCAconc(
+    d_fu, conc ~ time | subject, frac_unbound = "fu", exclude = "ex"
+  )
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  )
+  df_res <- as.data.frame(pk.nca(o_data))
+  expect_identical(nrow(df_res), 1L)
+  expect_identical(df_res$frac_unbound, "total concentration")
+  expect_equal(df_res$subject, 1)
+  expect_equal(df_res$PPORRES, 10)
+})
+
+test_that("pk.nca.interval handles mismatched duration.dose length, NULL time.dose, and ungrouped sparse times", {
+  iv_24 <- check.interval.specification(
+    data.frame(start = 0, end = 24, auclast = TRUE)
+  )
+  res_dur <- pk.nca.interval(
+    conc = c(10, 5, 2),
+    time = c(0, 12, 24),
+    volume = NULL,
+    duration.conc = NULL,
+    dose = c(100, 100),
+    time.dose = c(0, 12),
+    duration.dose = c(1, 2, 3),
+    route = c("intravascular", "intravascular"),
+    interval = iv_24
+  )
+  expect_equal(
+    res_dur$PPORRES,
+    12 * (10 - 5) / log(10 / 5) + 12 * (5 - 2) / log(5 / 2),
+    tolerance = 1e-12
+  )
+
+  iv_2 <- check.interval.specification(
+    data.frame(start = 0, end = 2, auclast = TRUE)
+  )
+  res_null_td <- pk.nca.interval(
+    conc = c(0, 10, 5),
+    time = c(0, 1, 2),
+    volume = NULL,
+    duration.conc = NULL,
+    dose = NA_real_,
+    time.dose = NULL,
+    duration.dose = NA_real_,
+    route = "extravascular",
+    interval = iv_2
+  )
+  expect_equal(res_null_td$PPORRES, 5 + 5 / log(2), tolerance = 1e-12)
+
+  res_sp <- pk.nca.interval(
+    conc = c(0, 10, 5),
+    time = c(0, 1, 2),
+    volume = NULL,
+    duration.conc = NULL,
+    dose = 100,
+    time.dose = 0,
+    duration.dose = 0,
+    route = "extravascular",
+    conc.sparse = c(0, 0, 10, 10, 5, 5),
+    time.sparse = c(0, 0, 1, 1, 2, 2),
+    conc.sparse.group = c(0, 0, 10, 10, 5, 5),
+    time.sparse.group = c(0, 0, 1, 1, 2, 2),
+    subject = c(1, 2, 1, 2, 1, 2),
+    subject.group = NULL,
+    interval = iv_2
+  )
+  sp_vals <- stats::setNames(res_sp$PPORRES, res_sp$PPTESTCD)
+  expect_equal(sp_vals[["auclast"]], 12.5)
+  expect_equal(sp_vals[["auclast_se"]], 0)
+  expect_true(is.na(sp_vals[["auclast_df"]]))
+})
