@@ -2908,3 +2908,78 @@ test_that("exclude_nca_tmax_coverage matches mixed integer and double subject ID
     )
   }
 })
+
+test_that("exclude_nca_tmax_coverage drops post-bolus samples at rounded interval ends", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  # Peers peak at t = 0.2; subject 5 has its last pre-bolus sample at 0.05 and
+  # a post-bolus sample at 0.3 / 0.1 + 0.2, so subject 5 has no sample covering
+  # Tmax = 0.2 once the post-bolus sample is excluded.
+  for (ts in vals) {
+    for (td in vals) {
+      for (iv_end in vals) {
+        tag <- sprintf("ts=%a td=%a end=%a", ts, td, iv_end)
+        d_peers <- data.frame(
+          subject = rep(1:4, each = 6L),
+          time = rep(c(0, 0.05, 0.2, ts, 0.4, 0.5), 4L),
+          conc = rep(c(10, 40, 80, 95, 70, 50), 4L)
+        )
+        d_s5 <- data.frame(
+          subject = 5L,
+          time = c(0, 0.05, ts, 0.4, 0.5),
+          conc = c(10, 40, 95, 70, 50)
+        )
+        d_conc <- rbind(d_peers, d_s5)
+        d_dose <- data.frame(
+          subject = rep(1:5, each = 2L),
+          time = rep(c(0, td), 5L),
+          dose = 100
+        )
+        o_res <- suppressWarnings(suppressMessages(pk.nca(PKNCAdata(
+          PKNCAconc(d_conc, conc ~ time | subject),
+          PKNCAdose(d_dose, dose ~ time | subject, route = "intravascular"),
+          intervals = data.frame(start = 0, end = iv_end, cmax = TRUE, tmax = TRUE)
+        ))))
+        df_excl <- as.data.frame(
+          exclude(o_res, FUN = exclude_nca_tmax_coverage(range_tolerance = 0))
+        )
+        expect_true(all(is.na(df_excl$exclude[df_excl$subject != 5L])), info = tag)
+        expect_identical(
+          df_excl$exclude[df_excl$subject == 5L],
+          rep(
+            "no sample in the outer Tmax range of the group (actual time 0.2 to 0.2 after the interval start, nearest sample at 0.05)",
+            2L
+          ),
+          info = tag
+        )
+      }
+    }
+  }
+
+  # Two distinct samples within tolerance: exact 0.3 (post-bolus) is dropped,
+  # while 0.3 - 1e-9 (predose) stays and covers a group Tmax at 0.3 - 1e-9.
+  d_two_peers <- data.frame(
+    subject = rep(1:4, each = 5L),
+    time = rep(c(0, 0.1, 0.3 - 1e-9, 0.3, 0.4), 4L),
+    conc = rep(c(10, 30, 50, 95, 70), 4L)
+  )
+  d_two_s5 <- data.frame(
+    subject = 5L,
+    time = c(0, 0.1, 0.3 - 1e-9, 0.3, 0.4),
+    conc = c(10, 30, 50, 95, 70)
+  )
+  d_two_dose <- data.frame(
+    subject = rep(1:5, each = 2L),
+    time = rep(c(0, 0.3), 5L),
+    dose = 100
+  )
+  o_two <- suppressWarnings(suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(rbind(d_two_peers, d_two_s5), conc ~ time | subject),
+    PKNCAdose(d_two_dose, dose ~ time | subject, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 0.3, cmax = TRUE, tmax = TRUE)
+  ))))
+  df_two <- as.data.frame(
+    exclude(o_two, FUN = exclude_nca_tmax_coverage(range_tolerance = 0))
+  )
+  expect_true(all(is.na(df_two$exclude)))
+})

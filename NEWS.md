@@ -62,7 +62,11 @@ the dosing including dose amount and route.
   every parameter leaves a post-bolus sample out of an interval ending at the
   bolus and keeps it in intervals starting at or containing the bolus, while
   `pk.calc.auxcint()` splits an interval spanning the bolus so the piece before
-  it integrates as if the interval ended there.  Results without `time.dose`,
+  it integrates as if the interval ended there.  Sample, bolus, and
+  interval-end times that differ only by floating-point rounding are matched
+  consistently (within subject for sparse data, with an exact match taking
+  precedence over another distinct sample within tolerance).  Results without
+  `time.dose`,
   or with a single dose at or before the earliest sample (except intervals
   ending at an IV bolus with a post-bolus sample), are unchanged.
 

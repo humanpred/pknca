@@ -484,6 +484,11 @@ interp.extrap.conc.dose <- function(conc, time,
     )
   }
   pb_times <- attr(options, "pknca_post_bolus_times", exact = TRUE)
+  bolus_times <- blq_iv_bolus_times(time.dose, route.dose, duration.dose)
+  if (is.null(pb_times) && length(bolus_times) > 0L) {
+    time <- snap_time(time, bolus_times)
+    time.out <- snap_time(time.out, bolus_times)
+  }
   data_conc <-
     if (check) {
       clean_conc_blq_by_profile(
@@ -524,7 +529,6 @@ interp.extrap.conc.dose <- function(conc, time,
   # the next when there is no previous sample), in which case they belong only
   # to the new dose.
   data_conc$out_after <- post_bolus
-  bolus_times <- blq_iv_bolus_times(time.dose, route.dose, duration.dose)
   unique_dose_time <- sort(unique(time.dose), na.last = TRUE)
   tl <- iecd_build_timeline(
     data_conc = data_conc, unique_dose_time = unique_dose_time,

@@ -2445,3 +2445,39 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
     class = "pknca_error_duration_dose_length"
   )
 })
+
+test_that("pk.calc.auciv.int excludes a post-bolus sample at rounded interval end", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  conc_base <- c(100, 80, 60, 40, 95, 70, 50)
+  expected_auc <- 1 / log(5 / 4) + 1 / log(4 / 3) + 2 / log(3 / 2)
+
+  for (ts in vals) {
+    for (td in vals) {
+      for (iv_end in vals) {
+        tag <- sprintf("ts=%a td=%a end=%a", ts, td, iv_end)
+        time_vec <- c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5)
+        auc_plain <- pk.calc.aucint.last(
+          conc = conc_base,
+          time = time_vec,
+          start = 0,
+          end = iv_end,
+          time.dose = c(0, td),
+          route = "intravascular",
+          duration.dose = 0
+        )
+        res_iv <- pk.calc.auciv.int(
+          conc = conc_base,
+          time = time_vec,
+          start = 0,
+          end = iv_end,
+          time.dose = c(0, td),
+          route = "intravascular",
+          duration.dose = 0,
+          auc = as.numeric(auc_plain)
+        )
+        expect_equal(as.numeric(res_iv), expected_auc, tolerance = 1e-12, info = tag)
+      }
+    }
+  }
+})

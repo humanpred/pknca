@@ -961,7 +961,7 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
   in_interval <- is_group & !is.na(actual) & actual >= start - tolerance & actual <= end + tolerance
   if (cache$has_dose && is.finite(end)) {
     in_interval <- exclude_nca_tmax_coverage_drop_post_bolus(
-      in_interval = in_interval, end = end, tolerance = tolerance, cache = cache
+      in_interval = in_interval, end = end, cache = cache
     )
   }
   if (cache$use_nominal) {
@@ -1343,12 +1343,12 @@ exclude_nca_tmax_in_range <- function(position, tmax_range, start_counts, tolera
 
 # Drop post-bolus samples at `end` from `in_interval`, matching pk.nca().
 exclude_nca_tmax_coverage_drop_post_bolus <- function(
-  in_interval, end, tolerance, cache
+  in_interval, end, cache
 ) {
   actual <- cache$conc_data[[cache$actual_col]]
-  at_end <- which(in_interval & abs(actual - end) <= tolerance)
+  at_end <- which(in_interval & (time_same(actual, end) %in% TRUE))
   dose_at_end <-
-    !is.na(cache$dose_time) & abs(cache$dose_time - end) <= tolerance &
+    !is.na(cache$dose_time) & (time_same(cache$dose_time, end) %in% TRUE) &
     as.character(cache$dose_route) %in% "intravascular" &
     (is.na(cache$dose_duration) | cache$dose_duration %in% 0)
   if (length(at_end) == 0L || !any(dose_at_end)) return(in_interval)
@@ -1376,8 +1376,9 @@ exclude_nca_tmax_coverage_drop_post_bolus <- function(
       ),
       options = cache$options
     )
-    if (any(abs(pb_times - end) <= tolerance)) {
-      in_interval[at_end[subj_keys[at_end] == sk]] <- FALSE
+    if (time_in_times(end, pb_times)) {
+      snapped <- snap_time(actual[s_rows], end)
+      in_interval[s_rows[snapped %in% end]] <- FALSE
     }
   }
   in_interval

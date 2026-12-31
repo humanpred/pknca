@@ -263,6 +263,13 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
     duration.dose <- 0
   }
   blq_iv_bolus_times(time.dose, route, duration.dose)
+  if (is.null(attr(options, "pknca_post_bolus_times", exact = TRUE))) {
+    bounds <- c(start, end)
+    time.dose <- snap_time(time.dose, bounds)
+    targets <- unique(c(bounds, time.dose[is.finite(time.dose)]))
+    time <- snap_time(time, targets)
+    time.measured <- snap_time(time.measured, targets)
+  }
   if (length(route) == 1L) {
     route <- rep(route, length(time.dose))
   }

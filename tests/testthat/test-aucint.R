@@ -3428,3 +3428,54 @@ test_that("pk.calc.aucint forwards conc.origin and rejects unknown arguments", {
     class = "pknca_error_conc_origin_invalid"
   )
 })
+
+test_that("pk.calc.aucint matches rounded sample, bolus, and interval end times", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  conc_base <- c(100, 80, 60, 40, 95, 70, 50)
+  expected_first <- 1 / log(5 / 4) + 1 / log(4 / 3) + 2 / log(3 / 2)
+  expected_second <- 2.5 / log(95 / 70) + 2 / log(70 / 50)
+
+  for (ts in vals) {
+    for (td in vals) {
+      for (iv_end in vals) {
+        tag <- sprintf("ts=%a td=%a end=%a", ts, td, iv_end)
+        auc_first <- pk.calc.aucint.last(
+          conc = conc_base,
+          time = c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5),
+          interval = c(0, iv_end),
+          time.dose = c(0, td),
+          route = "intravascular",
+          duration.dose = 0
+        )
+        expect_equal(as.numeric(auc_first), expected_first, tolerance = 1e-12, info = tag)
+      }
+      # Interval spanning the bolus splits cleanly regardless of rounding
+      auc_span <- pk.calc.aucint.last(
+        conc = conc_base,
+        time = c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5),
+        interval = c(0, 0.5),
+        time.dose = c(0, td),
+        route = "intravascular",
+        duration.dose = 0
+      )
+      expect_equal(
+        as.numeric(auc_span),
+        expected_first + expected_second,
+        tolerance = 1e-12
+      )
+    }
+  }
+
+  # Two distinct samples within tolerance: exact match wins.
+  auc_two <- pk.calc.aucint.last(
+    conc = c(100, 80, 60, 40, 20, 95, 70, 50),
+    time = c(0, 0.05, 0.1, 0.2, 0.3 - 1e-9, 0.3, 0.4, 0.5),
+    interval = c(0, 0.3),
+    time.dose = c(0, 0.3),
+    route = "intravascular",
+    duration.dose = 0
+  )
+  expected_two <- expected_first + (0.1 - 1e-9) * (40 - 20) / log(40 / 20)
+  expect_equal(as.numeric(auc_two), expected_two, tolerance = 1e-12)
+})
