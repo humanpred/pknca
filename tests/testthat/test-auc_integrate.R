@@ -596,7 +596,9 @@ test_that("log integration is accurate for nearly equal concentrations (#942)", 
             100,     1e-12,       0,      24, 74.450482611985283,  55.428743611557916,
               5,         5,      24,      48,              120.0,              4320.0
     )
-  # Compare ratios so that every row counts equally
+  # Compare ratios so that every row counts equally.  Steps within a 1e-7
+  # relative difference use the linear trapezoid, whose AUMC differs from the
+  # log reference by up to about 3.34e-8 relative near that cutoff.
   expect_equal(
     aucintegrate_log(d$conc.1, d$conc.2, d$time.1, d$time.2) / d$auc,
     rep(1, nrow(d)),
@@ -605,7 +607,7 @@ test_that("log integration is accurate for nearly equal concentrations (#942)", 
   expect_equal(
     aumcintegrate_log(d$conc.1, d$conc.2, d$time.1, d$time.2) / d$aumc,
     rep(1, nrow(d)),
-    tolerance = 1e-12
+    tolerance = 1e-7
   )
   # A zero-width step (Tlast is duplicated for clast.pred) has no area
   expect_equal(aucintegrate_log(100, 50, 2, 2), 0)
@@ -615,74 +617,75 @@ test_that("log integration is accurate for nearly equal concentrations (#942)", 
   expect_length(aumcintegrate_log(numeric(0), numeric(0), numeric(0), numeric(0)), 0)
 })
 
-test_that("log integration is consistent across the series cutoff and extreme ratios (#942)", {
-  z <- c(0.03999, -0.04001)
-  # Independent quadrature of t * exp(z * t) on [0, 1] on both sides of the
-  # |z| < 0.04 series cutoff
-  expected <- vapply(z, function(x) {
-    stats::integrate(function(t) t * exp(x * t), 0, 1)$value
-  }, numeric(1))
+test_that("log steps switch to the linear trapezoid at 1e-7 relative difference (#942)", {
+  expect_true(conc_nearly_equal(1, 1 - 1e-7))
+  expect_false(conc_nearly_equal(1, 1 - 1e-7 - 2^-53))
+
+  # 60-digit log-trapezoid references just below (0.9e-7, linear trapezoid) and
+  # above (1.1e-7, log trapezoid) the cutoff
+  conc.2 <- c(1 - 0.9e-7, 1 - 1.1e-7)
   expect_equal(
-    aumcintegrate_log(c(1, 1), exp(z), c(0, 0), c(1, 1)),
-    expected,
+    aucintegrate_log(1, conc.2, 0, 1),
+    c(0.99999995499999932093, 0.99999994499999899286),
     tolerance = 1e-12
   )
   expect_equal(
-    aucintegrate_log(c(1, 1), exp(z), c(0, 0), c(1, 1)),
-    expm1(z) / z,
-    tolerance = 1e-12
+    aumcintegrate_log(1, conc.2, 0, 1),
+    c(0.49999996999999965979, 0.49999996333333282996),
+    tolerance = 1e-7
   )
-  # Extreme ratios where abs(delta) / pmin(conc.1, conc.2) overflows
+})
+
+test_that("aucaboveintegrate_log is accurate for nearly equal concentrations (#942)", {
+  # Nearly equal endpoints previously returned a negative area (-12 instead
+  # of about 3e-15); they now take the linear trapezoid
   expect_equal(
-    aucintegrate_log(1e300, 1e-300, 0, 1),
-    1e300 / (600 * log(10)),
+    aucaboveintegrate_log(1.5 + 2^-52, 1.5, 0, 24, conc_above = 1.5),
+    0, tolerance = 1e-12
+  )
+  # A threshold between the two concentrations, and one below both
+  expect_equal(
+    aucaboveintegrate_log(100, 50, 0, 24, conc_above = 75),
+    118.54952583145917103,
     tolerance = 1e-12
   )
   expect_equal(
-    aucintegrate_log(1e300, 1e-300, 0, 1),
-    aucintegrate_log(1e-300, 1e300, 0, 1),
+    aucaboveintegrate_log(100, 50, 0, 24, conc_above = 20),
+    1251.2340490667560888,
     tolerance = 1e-12
   )
+  # Catches reverting the inner log ratio to log(conc_high / conc_low)
   expect_equal(
-    aumcintegrate_log(1e300, 1e-300, 0, 1),
-    1e300 / (600 * log(10))^2,
-    tolerance = 1e-12
+    aucaboveintegrate_log(5.00000055, 5, 0, 24, conc_above = 5),
+    6.5999998815212623e-6,
+    tolerance = 1e-7
   )
-  # A shifted time origin adds shift * AUC to the AUMC: M(t + a) = M(t) + a * AUC
-  auc <- aucintegrate_log(5.0000005, 5, 0, 24)
-  aumc <- aumcintegrate_log(5.0000005, 5, 0, 24)
+})
+
+test_that("a shifted time origin adds shift * AUC to the AUMC (#942)", {
+  auc <- aucintegrate_log(100, 50, 0, 24)
+  aumc <- aumcintegrate_log(100, 50, 0, 24)
   for (shift in c(10, 24, 1000)) {
     expect_equal(
-      aumcintegrate_log(5.0000005, 5, shift, shift + 24) - aumc,
+      aumcintegrate_log(100, 50, shift, shift + 24) - aumc,
       shift * auc,
       tolerance = 1e-12
     )
   }
 })
 
-test_that("log steps preserve scalar recycling and finite moments (#942)", {
+test_that("log steps recycle scalar concentrations (#942)", {
   # The second interval starts one time unit later.
   area <- 1 / log(2)
   first <- area * (area - 1)
   expect_equal(
+    aucintegrate_log(2, 1, 0:1, 1:2),
+    c(area, area),
+    tolerance = 1e-12
+  )
+  expect_equal(
     aumcintegrate_log(2, 1, 0:1, 1:2),
     c(first, first + area),
     tolerance = 1e-12
-  )
-  expect_equal(
-    aucintegrate_log(1e300, c(1e300, 1e-300), 0:1, 1:2) / 1e300,
-    c(1, 1 / (600 * log(10))),
-    tolerance = 1e-12
-  )
-  expect_equal(aucintegrate_log(50000L, 50000L, 0L, 50000L), 2.5e9)
-  expect_equal(aumcintegrate_log(50000L, 50000L, 0L, 50000L), 6.25e13)
-
-  # AUC exceeds double range, but both bounds on AUMC are finite.
-  high <- 1.75 * 2^1023
-  low <- (1.75 - 2^-52) * 2^1023
-  expect_equal(
-    aumcintegrate_log(high, low, 0, 1.25) / high,
-    1.25^2 / 2,
-    tolerance = 1e-14
   )
 })

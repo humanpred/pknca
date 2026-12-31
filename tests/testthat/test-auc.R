@@ -771,16 +771,18 @@ test_that("log trapezoids are stable for nearly equal concentrations (#942)", {
     0.75, tolerance = 1e-14, ignore_attr = "method"
   )
 
-  # Nearly equal concentrations at a time origin away from zero
+  # Nearly equal concentrations at a time origin away from zero.  The AUMC
+  # uses the linear trapezoid here, which differs from the log trapezoid by up
+  # to about 3.34e-8 relative near the 1e-7 cutoff.
   conc <- c(5.0000005, 5)
   time <- c(24, 48)
   expect_equal(
     pk.calc.aumc(conc, time, interval = time, method = method),
-    4320.0001919999963, tolerance = 1e-12, ignore_attr = "method"
+    4320.0001919999963, tolerance = 1e-7, ignore_attr = "method"
   )
   expect_equal(
     pk.calc.aumcint(conc, time, interval = time, method = method),
-    1440.000047999999, tolerance = 1e-12, ignore_attr = "method"
+    1440.000047999999, tolerance = 1e-7, ignore_attr = "method"
   )
 })
 

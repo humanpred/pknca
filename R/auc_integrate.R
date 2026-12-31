@@ -4,54 +4,27 @@ aucintegrate_linear <- function(conc.1, conc.2, time.1, time.2) {
   (time.2-time.1) * (conc.2+conc.1)/2
 }
 
-# log(conc.2 / conc.1) from the difference of the concentrations.  When the
-# concentrations are nearly equal, the rounding error in the ratio near 1 is
-# large relative to its difference from 1, so log(conc.2 / conc.1) loses the
-# difference; log1p() of the relative difference avoids that (#942).  Dividing
-# the difference by the lower concentration also keeps a steep decline
-# accurate, and the separate logarithms cover the case where that quotient
-# overflows.
-log_conc_ratio <- function(conc.1, conc.2) {
-  delta <- conc.2 - conc.1
-  z <- sign(delta) * log1p(abs(delta) / pmin(conc.1, conc.2))
-  overflow <- is.infinite(z)
-  if (any(overflow)) {
-    # Apply the mask after recycling a scalar concentration.
-    z[overflow] <- (log(conc.2) - log(conc.1))[overflow]
-  }
-  z
+# Are two positive concentrations so close that a log step has to use the linear
+# trapezoid?  Rounding in the log formula for the AUMC grows as the
+# concentrations get closer, while the linear and log trapezoids become the
+# same.  For non-negative times, both errors of the AUMC were below 1e-7 in
+# numerical testing near this limit.
+conc_nearly_equal <- function(conc.1, conc.2) {
+  abs(conc.2 - conc.1) <= 1e-7 * pmax(conc.1, conc.2)
 }
 
-aucintegrate_log <- function(conc.1, conc.2, time.1, time.2, moment = FALSE) {
-  # conc.1 > 0 and conc.2 > 0 are guaranteed by choose_interval_method().  They
-  # can be equal for a piece of a log segment from
-  # choose_interval_method_profile().
-  dt <- time.2 - time.1
+# log(conc.2 / conc.1), also accurate for nearly equal concentrations (where the
+# ratio is rounded to near 1) and for steep declines
+log_conc_ratio <- function(conc.1, conc.2) {
   delta <- conc.2 - conc.1
-  z <- log_conc_ratio(conc.1, conc.2)
-  mean_conc <- ifelse(delta == 0, as.double(conc.1), delta / z)
-  area <- dt * mean_conc
-  if (!moment) {
-    return(area)
-  }
-  # The AUMC is the area times the concentration-weighted mean time.  Its
-  # closed form subtracts nearly equal numbers as z approaches zero; expand
-  # exp(z) / (exp(z) - 1) - 1 / z near zero (next term -z^7 / 1209600).
-  # ifelse() takes its length from the test, even for multiple time steps.
-  if (length(z) != length(area)) {
-    z <- rep_len(z, length(area))
-  }
-  mean_time <- ifelse(
-    abs(z) < 0.04,
-    time.1 + dt / 2 + dt * z * (1 / 12 - z^2 / 720 + z^4 / 30240),
-    time.1 + dt * (conc.2 / delta - 1 / z)
-  )
-  ret <- area * mean_time
-  # AUC can overflow even when the first moment is representable.
-  overflow <- is.infinite(area)
-  if (any(overflow)) {
-    ret[overflow] <- (mean_conc * (dt * mean_time))[overflow]
-  }
+  sign(delta) * log1p(abs(delta) / pmin(conc.1, conc.2))
+}
+
+aucintegrate_log <- function(conc.1, conc.2, time.1, time.2) {
+  ret <- (time.2-time.1) * (conc.2-conc.1)/log_conc_ratio(conc.1, conc.2)
+  mask_linear <- conc_nearly_equal(conc.1, conc.2)
+  ret[mask_linear] <-
+    aucintegrate_linear(conc.1, conc.2, time.1, time.2)[mask_linear]
   ret
 }
 
@@ -88,13 +61,18 @@ aucaboveintegrate_log <- function(conc.1, conc.2, time.1, time.2, conc_above) {
   conc_low <- pmin(conc.1, conc.2)
   # Guard direct calls as well as steps where both endpoints are at or below
   # conc_above (which have zero area above conc_above).
-  mask_log <- conc_low > 0 & conc_high > conc_low & conc_high > conc_above
+  mask_log <-
+    conc_low > 0 &
+    !conc_nearly_equal(conc_low, conc_high) &
+    conc_high > conc_above
   conc_high <- conc_high[mask_log]
   conc_low <- conc_low[mask_log]
   conc_floor <- pmax(conc_low, conc_above)
-  time_per_log <- (time.2 - time.1)[mask_log]/log(conc_high/conc_low)
+  time_per_log <-
+    (time.2 - time.1)[mask_log]/log_conc_ratio(conc_low, conc_high)
   ret[mask_log] <-
-    time_per_log * (conc_high - conc_floor - conc_above*log(conc_high/conc_floor))
+    time_per_log *
+    (conc_high - conc_floor - conc_above*log_conc_ratio(conc_floor, conc_high))
   ret
 }
 
@@ -103,7 +81,14 @@ aumcintegrate_linear <- function(conc.1, conc.2, time.1, time.2) {
 }
 
 aumcintegrate_log <- function(conc.1, conc.2, time.1, time.2) {
-  aucintegrate_log(conc.1, conc.2, time.1, time.2, moment = TRUE)
+  log_ratio <- log_conc_ratio(conc.1, conc.2)
+  ret <-
+    (time.2-time.1) * (conc.2*time.2-conc.1*time.1) / log_ratio-
+    (time.2-time.1)^2 * (conc.2-conc.1) / log_ratio^2
+  mask_linear <- conc_nearly_equal(conc.1, conc.2)
+  ret[mask_linear] <-
+    aumcintegrate_linear(conc.1, conc.2, time.1, time.2)[mask_linear]
+  ret
 }
 
 aumcintegrate_inf <- function(conc.last, time.last, lambda.z) {

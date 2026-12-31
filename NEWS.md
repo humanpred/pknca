@@ -2377,6 +2377,10 @@ analysis that relied on the generated intervals:
   are equal now takes the linear limit instead of returning `NaN`
   (@jacobach5025-blip, #942).
 
+* Log-trapezoid area above a concentration (`pk.calc.aucabove()`) is now
+  accurate when two consecutive concentrations are nearly equal
+  (@jacobach5025-blip, #942).
+
 * `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
   `PPSTRESU` columns in `conversions` to character instead of warning with
   `"invalid factor level, NA generated"`.
