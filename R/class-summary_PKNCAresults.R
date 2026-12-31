@@ -636,14 +636,17 @@ summarize_PKNCAresults_group <- function(data,
 # TRUE when `fun` is a PKNCA namespace function or a closure created by
 # `pk.business()`.
 is_pknca_summary_fun <- function(fun) {
+  if (!is.function(fun)) {
+    return(FALSE)
+  }
   pkg_ns <- topenv()
   fun_env <- environment(fun)
-  if (is.null(fun_env)) {
+  if (is.null(fun_env) || identical(fun_env, emptyenv())) {
     return(FALSE)
   }
   identical(fun_env, pkg_ns) ||
     (identical(parent.env(fun_env), pkg_ns) &&
-       identical(body(fun), body(business.mean)))
+       setequal(ls(fun_env, all.names = TRUE), names(formals(pk.business))))
 }
 
 # Call a summary point or spread function, forwarding `options` when the
