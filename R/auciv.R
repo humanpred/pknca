@@ -4,38 +4,43 @@
 #' to C0.
 #'
 #' @details
-#' The AUXC for intravenous (IV) dosing replaces the concentration at `time = 0`
-#' with `c0` so the profile with `c0` in place decides the integration method of
-#' every segment (including \eqn{T_{\max}} for `"lin-log"`).
+#' The AUXC for intravenous (IV) dosing adjusts `auxc` by the difference
+#' between `fun_auxc_last` on the profile from `time = 0` with `c0` at
+#' `time = 0` and on the same profile without `c0` (the measured concentration
+#' at `time = 0`, or `0` when all samples are after `time = 0` and `auxc` is
+#' not `NA`).  Segments that `c0` does not change cancel, while integration
+#' methods that depend on \eqn{T_{\max}} (such as `"lin-log"`) reflect the
+#' profile with `c0` in place.
 #'
-#' How the calculation proceeds depends on `auc.type` and `time = 0`:
-#'
-#' \describe{
-#'   \item{`auc.type` is given}{`c0` replaces the concentration at `time = 0`
-#'     (or is prepended at `time = 0` when all samples are after `time = 0`)
-#'     and the AUXC is calculated directly with `fun_auxc`.  When no sample
-#'     follows `time = 0`, `NA` is returned with an exclusion reason.}
-#'   \item{`auc.type` is `NULL`}{`auxc` is adjusted by the difference between
-#'     `fun_auxc_last` on the profile with `c0` at `time = 0` and on the profile
-#'     with the measured concentration (or `0` when `time = 0` is absent and
-#'     `auxc` is not `NA`) at `time = 0`.}
-#' }
+#' When all samples are after `time = 0` and `auxc` is `NA`, `c0` is prepended
+#' at `time = 0` and the AUXC is calculated directly with `fun_auxc` using
+#' `auc.type` (and `lambda.z`, plus `clast` when given, for `"AUCinf"`); when
+#' `auc.type` is `NULL`, `NA` is returned with an exclusion reason.  When
+#' `time = 0` is present with no sample after it, `NA` is returned with an
+#' exclusion reason.
 #'
 #' @inheritParams pk.calc.auxc
 #' @inheritParams PKNCA.choose.option
-#' @param c0 The concentration at time 0, typically calculated using [pk.calc.c0()]
+#' @param c0 The concentration at time 0, typically calculated using
+#'   [pk.calc.c0()]
 #' @param auxc The AUXC calculated using `conc` and `time` without `c0`
-#'   (it may be calculated using any method)
-#' @param fun_auxc_last Function to calculate the AUXC for the last interval
-#'   (e.g., `pk.calc.auc.last` or `pk.calc.aumc.last`)
-#' @param fun_auxc Function to calculate the AUXC over the full interval when
-#'   `auxc` could not be calculated (e.g., `pk.calc.auc` or `pk.calc.aumc`)
-#' @param auc.type The type of AUXC for `fun_auxc` to calculate.  `NULL` (the
-#'   default) means that the AUXC will not be calculated from `c0` and the
-#'   measured data, so `NA` is returned when `auxc` is `NA`.
-#' @param clast The last concentration above the limit of quantification, used
-#'   by `fun_auxc` when `auc.type` is `"AUCinf"` (`clast.obs` gives AUCinf,obs
-#'   and `clast.pred` gives AUCinf,pred)
+#'   (it may be calculated using any method); adjusted by the difference
+#'   between the profiles with and without `c0`, or replaced by `fun_auxc`
+#'   when `time = 0` is absent, `auxc` is `NA`, and `auc.type` is given
+#' @param fun_auxc_last Function to calculate the AUClast-type AUXC over the
+#'   profiles with and without `c0` (e.g., `pk.calc.auc.last` or
+#'   `pk.calc.aumc.last`)
+#' @param fun_auxc Function to calculate the AUXC from `c0` and the measured
+#'   data when `time = 0` is absent and `auxc` is `NA` (e.g., `pk.calc.auc` or
+#'   `pk.calc.aumc`)
+#' @param auc.type The type of AUXC for `fun_auxc` to calculate when
+#'   `time = 0` is absent and `auxc` is `NA` (ignored otherwise).  `NULL` (the
+#'   default) returns `NA` in that case.
+#' @param clast The last concentration above the limit of quantification,
+#'   passed to `fun_auxc` when `time = 0` is absent, `auxc` is `NA`,
+#'   `auc.type` is `"AUCinf"`, and `clast` is given (`clast.obs` gives
+#'   AUCinf,obs and `clast.pred` gives AUCinf,pred; when omitted or `NA`,
+#'   `fun_auxc` uses the observed Clast)
 #'
 #' @param auxc_name The name of `auxc` in an error message:  the argument as
 #'   the calling function names it (`auc` or `aumc`)
@@ -51,9 +56,17 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
                            auxc_name = "auxc") {
   if (check) {
     assert_conc_time(conc = conc, time = time)
-    data <- clean.conc.blq(conc, time, options = options, check = FALSE)
+    dots <- list(...)
+    data <- clean.conc.blq(
+      conc, time,
+      conc.blq = dots[["conc.blq"]], conc.na = dots[["conc.na"]],
+      options = options, check = FALSE
+    )
   } else {
     data <- data.frame(conc = conc, time = time)
+    if (anyNA(data$conc)) {
+      data <- data[!is.na(data$conc), , drop = FALSE]
+    }
   }
   if (nrow(data) == 0) {
     return(structure(NA_real_, exclude = "No data for AUC calculation"))
@@ -69,7 +82,6 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
     return(structure(NA_real_, exclude = "c0 is not calculated"))
   }
   idx_zero <- match(0, data$time)
-  auxc_is_na <- FALSE
   if (!is.na(idx_zero)) {
     no_after_zero <- idx_zero >= nrow(data)
     abort_invalid_auxciv_values(
@@ -91,9 +103,28 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
   } else if (data$time[1] < 0) {
     return(structure(NA_real_, exclude = "No time 0 in data"))
   } else {
-    auxc_is_na <- length(auxc) == 1L && is.na(auxc)
-    if (auxc_is_na && is.null(auc.type)) {
-      return(structure(NA_real_, exclude = "No time 0 in data"))
+    if (length(auxc) == 1L && is.na(auxc)) {
+      if (is.null(auc.type)) {
+        return(structure(NA_real_, exclude = "No time 0 in data"))
+      }
+      abort_invalid_auxciv_values(
+        c0 = c0, auxc = auxc, auxc_name = auxc_name, call = call
+      )
+      auxc_args <- list(
+        conc = c(c0, data$conc), time = c(0, data$time), auc.type = auc.type,
+        ..., options = options, check = FALSE
+      )
+      if (identical(auc.type, "AUCinf")) {
+        auxc_args$lambda.z <- lambda.z
+        if (!(length(clast) == 1L && is.na(clast))) auxc_args$clast <- clast
+      }
+      ret <- do.call(fun_auxc, auxc_args)
+      if (!is.na(ret)) {
+        # auxc is NA here, and its reason for exclusion does not apply to a
+        # value that was calculated from c0.
+        attr(ret, "exclude") <- "DO NOT EXCLUDE"
+      }
+      return(ret)
     }
     abort_invalid_auxciv_values(
       c0 = c0, auxc = auxc, auxc_name = auxc_name, call = call
@@ -101,23 +132,6 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
     conc_orig <- c(0, data$conc)
     conc_c0 <- c(c0, data$conc)
     time_c0 <- c(0, data$time)
-  }
-  if (!is.null(auc.type)) {
-    auxc_args <- list(
-      conc = conc_c0, time = time_c0, auc.type = auc.type,
-      ..., options = options, check = FALSE
-    )
-    if (identical(auc.type, "AUCinf")) {
-      auxc_args$clast <- clast
-      auxc_args$lambda.z <- lambda.z
-    }
-    ret <- do.call(fun_auxc, auxc_args)
-    if (is.na(idx_zero) && auxc_is_na && !is.na(ret)) {
-      # auxc is NA here, and its reason for exclusion does not apply to a value
-      # that was calculated from c0.
-      attr(ret, "exclude") <- "DO NOT EXCLUDE"
-    }
-    return(ret)
   }
   auxc_first <- fun_auxc_last(
     conc = conc_orig, time = time_c0, ..., options = options, check = FALSE
@@ -159,11 +173,12 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   interval from the AUCint or AUMCint family (`auxc`) estimates the
 #'   concentration at the start of the interval from the profile before the
 #'   dose (see [pk.calc.auxcint()]), which is the trough rather than the
-#'   concentration just after the bolus.  Here, \eqn{C_0} replaces the
-#'   concentration at `start` and the profile with \eqn{C_0} in place is
-#'   integrated over `[start, end]`, so every segment's integration method
-#'   (including \eqn{T_{\max}} for `"lin-log"`) reflects the profile with
-#'   \eqn{C_0}.  \eqn{C_0} is calculated with the methods of
+#'   concentration just after the bolus.  Here, `auxc` is adjusted by the
+#'   difference between the interval AUXC of the profile with \eqn{C_0} at
+#'   `start` and that of the profile without \eqn{C_0} over `[start, end]`, so
+#'   unchanged segments and tails cancel while every segment's integration
+#'   method (including \eqn{T_{\max}} for `"lin-log"`) reflects the profile
+#'   with \eqn{C_0}.  \eqn{C_0} is calculated with the methods of
 #'   [pk.calc.c0()] from the concentrations from the dose time to the end of the
 #'   interval or the next dose (with BLQ and missing concentrations
 #'   handled as the AUCint handles them).  As for [pk.calc.c0()] and
@@ -201,8 +216,8 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   ([pk.calc.aucint.last()] or [pk.calc.aumcint.last()]), used as a fallback
 #'   when `fun_auxcint` is `NULL`
 #' @param fun_auxcint The AUXCint function ([pk.calc.aucint()] or
-#'   [pk.calc.aumcint()]) used to integrate the profile with \eqn{C_0} at
-#'   `start` (required when `auc.type` is `"AUCinf"`)
+#'   [pk.calc.aumcint()]) used to integrate the profiles with and without
+#'   \eqn{C_0} over `[start, end]` (required when `auc.type` is `"AUCinf"`)
 #' @param auc.type,lambda.z,clast The AUC type of `auxc` and, for `"AUCinf"`,
 #'   the half-life inputs it was calculated with
 #' @inheritParams PKNCA.choose.option
@@ -328,37 +343,57 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
       options, check = FALSE
     ))
   }
-  # Integrate the profile with C0 at `start` so segment methods (especially
-  # lin-log Tmax) reflect the C0 profile and extrapolation metadata comes from
-  # this single calculation.
+  # Adjust `auxc` by the difference between the interval AUXC with C0 at
+  # `start` and that without C0 over `[start, end]`, so unchanged segments and
+  # tails cancel while Tmax-dependent methods (such as lin-log) reflect the C0
+  # profile.  Metadata comes from the calculation with C0.
   mask_gt <- data$time > start
   doses_c0 <- auxcint_slice_dose_args(
     win$time.dose, win$route, win$duration.dose, win$time.dose >= start
   )
-  c0_args <- list(
-    conc = c(c0, data$conc[mask_gt]), time = c(start, data$time[mask_gt]),
-    start = start, end = end, time.dose = doses_c0$time.dose,
-    route = doses_c0$route, duration.dose = doses_c0$duration.dose,
-    options = options, check = FALSE
+  common_args <- list(
+    start = start, end = end, options = options, check = FALSE
   )
   if (!is.null(fun_auxcint)) {
     c0_fun <- fun_auxcint
-    c0_args$auc.type <- auc.type
+    common_args$auc.type <- auc.type
     if (identical(auc.type, "AUCinf")) {
-      c0_args$lambda.z <- lambda.z
-      if (!(length(clast) == 1L && is.na(clast))) c0_args$clast <- clast
+      common_args$lambda.z <- lambda.z
+      if (!(length(clast) == 1L && is.na(clast))) common_args$clast <- clast
     }
   } else {
     c0_fun <- fun_auxcint_last
   }
-  res_c0 <- withCallingHandlers(
-    do.call(c0_fun, c0_args),
-    pknca_warning_interp_extrap_conc_dose = rlang::cnd_muffle
+  c0_args <- c(
+    list(
+      conc = c(c0, data$conc[mask_gt]), time = c(start, data$time[mask_gt]),
+      time.dose = doses_c0$time.dose, route = doses_c0$route,
+      duration.dose = doses_c0$duration.dose
+    ),
+    common_args
   )
+  orig_args <- c(
+    list(
+      conc = data$conc, time = data$time,
+      time.dose = win$time.dose, route = win$route,
+      duration.dose = win$duration.dose
+    ),
+    common_args
+  )
+  res_c0 <- auxciv_int_call(c0_fun, c0_args)
   if (is.na(res_c0)) {
-    return(auxciv_int_result(res_c0, auc.type = auc.type))
+    return(auxciv_int_result(
+      res_c0,
+      auc.type = auc.type,
+      halflife_enters = isTRUE(attr(res_c0, "exclude_fallback", exact = TRUE)),
+      method = attr(res_c0, "method", exact = TRUE)
+    ))
   }
-  value <- as.numeric(res_c0)
+  res_orig <- auxciv_int_call(c0_fun, orig_args)
+  if (is.na(res_orig)) {
+    return(auxciv_int_result(res_orig, auc.type = auc.type))
+  }
+  value <- as.numeric(auxc) + as.numeric(res_c0) - as.numeric(res_orig)
   attr(value, "exclude") <- attr(auxc, "exclude", exact = TRUE)
   res_method <- attr(res_c0, "method", exact = TRUE)
   if (identical(auc.type, "AUCinf")) {
@@ -373,6 +408,13 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
     }
     value
   }
+}
+
+auxciv_int_call <- function(fun, args) {
+  withCallingHandlers(
+    do.call(fun, args),
+    pknca_warning_interp_extrap_conc_dose = rlang::cnd_muffle
+  )
 }
 
 auxciv_int_na <- function(exclude, auc.type) {
@@ -555,7 +597,10 @@ add.interval.col(
   # Shares the plain auclast CDISC code
   pptestcd_cdisc = "AUCLST",
   pptest_cdisc = "AUC to Last Nonzero Conc",
-  formula = "$AUC_{\\text{iv,last}} = AUC_{\\text{last}} + AUC(C_0, t_1) - AUC(C(0), t_1)$",
+  formula = paste0(
+    "$AUC_{\\text{iv,last}} = AUC_{\\text{last}}",
+    " + AUC_{\\text{last}}(C_0) - AUC_{\\text{last}}(C(0))$"
+  ),
   tier = "common")
 
 add.interval.col(
@@ -594,7 +639,10 @@ add.interval.col(
   # Shares the plain aucall CDISC code
   pptestcd_cdisc = "AUCALL",
   pptest_cdisc = "AUC All",
-  formula = "$AUC_{\\text{iv,all}} = AUC_{\\text{all}} + AUC(C_0, t_1) - AUC(C(0), t_1)$")
+  formula = paste0(
+    "$AUC_{\\text{iv,all}} = AUC_{\\text{all}}",
+    " + AUC_{\\text{last}}(C_0) - AUC_{\\text{last}}(C(0))$"
+  ))
 
 add.interval.col(
   name = "aucivall_se",
@@ -637,7 +685,11 @@ add.interval.col(
   # Shares the plain aucint.last CDISC code
   pptestcd_cdisc = "AUCINT",
   pptest_cdisc = "AUC from T1 to T2",
-  formula = "$AUC_{\\text{iv,int,last}} = AUC_{\\text{int,last}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$")
+  formula = paste0(
+    "$AUC_{\\text{iv,int,last}} = AUC_{\\text{int,last}}",
+    " + AUC_{\\text{int,last}}(C_0)",
+    " - AUC_{\\text{int,last}}(C_{\\text{start}})$"
+  ))
 
 add.interval.col(
   name = "aucivint.all",
@@ -658,7 +710,10 @@ add.interval.col(
   # Shares the plain aucint CDISC code
   pptestcd_cdisc = "AUCINT",
   pptest_cdisc = "AUC from T1 to T2",
-  formula = "$AUC_{\\text{iv,int,all}} = AUC_{\\text{int,all}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$")
+  formula = paste0(
+    "$AUC_{\\text{iv,int,all}} = AUC_{\\text{int,all}}",
+    " + AUC_{\\text{int,all}}(C_0) - AUC_{\\text{int,all}}(C_{\\text{start}})$"
+  ))
 
 add.interval.col(
   name = "aucivint.inf.obs",
@@ -679,7 +734,12 @@ add.interval.col(
   # Shares the plain aucint.inf.obs CDISC code
   pptestcd_cdisc = "AUCINT",
   pptest_cdisc = "AUC from T1 to T2",
-  formula = "$AUC_{\\text{iv,int,}\\infty\\text{,obs}} = AUC_{\\text{int,}\\infty\\text{,obs}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$",
+  formula = paste0(
+    "$AUC_{\\text{iv,int,}\\infty\\text{,obs}} =",
+    " AUC_{\\text{int,}\\infty\\text{,obs}}",
+    " + AUC_{\\text{int,}\\infty\\text{,obs}}(C_0)",
+    " - AUC_{\\text{int,}\\infty\\text{,obs}}(C_{\\text{start}})$"
+  ),
   tier = "common")
 
 add.interval.col(
@@ -701,7 +761,12 @@ add.interval.col(
   # Shares the plain aucint CDISC code
   pptestcd_cdisc = "AUCINT",
   pptest_cdisc = "AUC from T1 to T2",
-  formula = "$AUC_{\\text{iv,int,}\\infty\\text{,pred}} = AUC_{\\text{int,}\\infty\\text{,pred}} + AUC(C_0, t_1) - AUC(C_{start}, t_1)$")
+  formula = paste0(
+    "$AUC_{\\text{iv,int,}\\infty\\text{,pred}} =",
+    " AUC_{\\text{int,}\\infty\\text{,pred}}",
+    " + AUC_{\\text{int,}\\infty\\text{,pred}}(C_0)",
+    " - AUC_{\\text{int,}\\infty\\text{,pred}}(C_{\\text{start}})$"
+  ))
 
 add.interval.col(
   name = "aucivinf.obs",
@@ -716,7 +781,10 @@ add.interval.col(
   # Shares the plain aucinf.obs CDISC code
   pptestcd_cdisc = "AUCIFO",
   pptest_cdisc = "AUC Infinity Obs",
-  formula = "$AUC_{\\text{iv,}\\infty\\text{,obs}} = AUC_{\\infty,\\text{obs}} + AUC(C_0, t_1) - AUC(C(0), t_1)$",
+  formula = paste0(
+    "$AUC_{\\text{iv,}\\infty\\text{,obs}} = AUC_{\\infty,\\text{obs}}",
+    " + AUC_{\\text{last}}(C_0) - AUC_{\\text{last}}(C(0))$"
+  ),
   tier = "common")
 
 add.interval.col(
@@ -754,7 +822,10 @@ add.interval.col(
   # Shares the plain aucinf.pred CDISC code
   pptestcd_cdisc = "AUCIFP",
   pptest_cdisc = "AUC Infinity Pred",
-  formula = "$AUC_{\\text{iv,}\\infty\\text{,pred}} = AUC_{\\infty,\\text{pred}} + AUC(C_0, t_1) - AUC(C(0), t_1)$")
+  formula = paste0(
+    "$AUC_{\\text{iv,}\\infty\\text{,pred}} = AUC_{\\infty,\\text{pred}}",
+    " + AUC_{\\text{last}}(C_0) - AUC_{\\text{last}}(C(0))$"
+  ))
 
 
 #' @describeIn pk.calc.auxciv Calculate the percent back-extrapolated AUC for IV

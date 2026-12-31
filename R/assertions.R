@@ -673,8 +673,12 @@ assert_auc_check <- function(check, call = rlang::caller_env()) {
 }
 
 assert_auc_lambdaz <- function(lambda.z, call = rlang::caller_env()) {
+  is_na_val <-
+    !is.null(lambda.z) && is.atomic(lambda.z) && !is.object(lambda.z) &&
+    all(is.na(lambda.z))
   abort_invalid(
-    !(is.numeric(lambda.z) || all(is.na(lambda.z))) || is.list(lambda.z),
+    is.null(lambda.z) || !is.atomic(lambda.z) ||
+      !(is.numeric(lambda.z) || is_na_val),
     "lambda.z",
     "Must be numeric (or NA)",
     class = "pknca_error_lambdaz_invalid",
@@ -687,16 +691,21 @@ assert_auc_lambdaz <- function(lambda.z, call = rlang::caller_env()) {
     class = "pknca_error_lambdaz_invalid",
     call = call
   )
+  lambda.z <- if (is.na(lambda.z)) NA_real_ else as.numeric(lambda.z)
+  assert_lambdaz(lambda.z, .var.name = "lambda.z")
   invisible(lambda.z)
 }
 
 assert_auc_clast <- function(clast, clast_name = "clast",
                              call = rlang::caller_env()) {
+  is_na_val <-
+    !is.null(clast) && is.atomic(clast) && !is.object(clast) &&
+    length(clast) == 1L && isTRUE(is.na(clast))
   invalid <-
+    is.null(clast) ||
+    !is.atomic(clast) ||
     length(clast) != 1L ||
-    is.list(clast) ||
-    is.factor(clast) ||
-    (!(is.numeric(clast) || is.logical(clast)) && !isTRUE(is.na(clast)))
+    (!is.numeric(clast) && !is_na_val)
   abort_invalid(
     invalid,
     clast_name,
@@ -704,6 +713,7 @@ assert_auc_clast <- function(clast, clast_name = "clast",
     class = "pknca_error_clast_invalid",
     call = call
   )
+  clast <- if (is.na(clast)) NA_real_ else as.numeric(clast)
   invisible(clast)
 }
 

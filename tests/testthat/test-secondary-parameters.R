@@ -2105,6 +2105,19 @@ test_that("combine_exclude_reasons() combines and clears exclusion reasons", {
   # input's reasons that were already combined
   expect_equal(combine_exclude_reasons(c("a; b", "b", "c; a"), "b"), "a; b; c")
   expect_equal(combine_exclude_reasons(c(NA, NA), NULL), NA_character_)
+  # Fallback result reasons apply only when no input gave a reason
+  expect_equal(combine_exclude_reasons(NULL, "fallback", fallback = TRUE), "fallback")
+  expect_equal(combine_exclude_reasons(c(NA, ""), "fallback", fallback = TRUE), "fallback")
+  expect_equal(combine_exclude_reasons("input reason", "fallback", fallback = TRUE), "input reason")
+  expect_equal(
+    combine_exclude_reasons(c("r1; r2", "r2"), "fallback", fallback = TRUE),
+    "r1; r2"
+  )
+  expect_equal(
+    combine_exclude_reasons("input reason", "DO NOT EXCLUDE", fallback = TRUE),
+    NA_character_
+  )
+  expect_equal(combine_exclude_reasons(NULL, NULL, fallback = TRUE), NA_character_)
 })
 
 # The automatic reference finder, group_ref, and ephemeral references ---------
@@ -5834,11 +5847,17 @@ test_that("equidistant tie reason lists columns in order of first appearance acr
 })
 
 test_that("automatic same-row reference reuses an existing factor or character interval_id", {
+  # Subject 2's parent samples lie outside [0, 12], so its automatic link must
+  # stay classified as automatic and degrade to NA rather than aborting as an
+  # explicit link with a coerced factor level code.
   d_mr <- data.frame(
-    subject = c(1, 1, 1, 1),
-    analyte = c("parent", "parent", "metab", "metab"),
-    time = c(0, 12, 0, 12),
-    conc = c(100, 50, 20, 10)
+    subject = c(1, 1, 1, 1, 2, 2, 2, 2),
+    analyte = c(
+      "parent", "parent", "metab", "metab",
+      "parent", "parent", "metab", "metab"
+    ),
+    time = c(0, 12, 0, 12, 24, 36, 0, 12),
+    conc = c(100, 50, 20, 10, 100, 50, 20, 10)
   )
   o_conc <- PKNCAconc(d_mr, conc ~ time | subject + analyte)
   for (id_val in list(factor("row1"), "row1")) {
@@ -5854,18 +5873,60 @@ test_that("automatic same-row reference reuses an existing factor or character i
       intervals = iv_mr,
       group_ref = data.frame(analyte = "parent")
     )
-    expect_message(
-      res_mr <- pk.nca(o_data),
-      regexp = "reference interval 'row1'",
-      class = "pknca_message_secondary_ref_created"
+    expect_warning(
+      expect_message(
+        res_mr <- suppressWarnings(
+          pk.nca(o_data),
+          classes = "pknca_warning_no_data_for_interval"
+        ),
+        regexp = "reference interval 'row1'",
+        class = "pknca_message_secondary_ref_created"
+      ),
+      class = "pknca_warning_secondary_auto_reference"
     )
     df_mr <- as.data.frame(res_mr)
-    expect_equal(
-      df_mr$PPORRES[df_mr$analyte == "metab" & df_mr$PPTESTCD == "mr.auclast"],
-      0.2,
-      tolerance = 1e-12
+    s1_row <- df_mr[
+      df_mr$subject == 1 & df_mr$analyte == "metab" &
+        df_mr$PPTESTCD == "mr.auclast",
+      ,
+      drop = FALSE
+    ]
+    s2_row <- df_mr[
+      df_mr$subject == 2 & df_mr$analyte == "metab" &
+        df_mr$PPTESTCD == "mr.auclast",
+      ,
+      drop = FALSE
+    ]
+    expect_equal(s1_row$PPORRES, 0.2, tolerance = 1e-12)
+    expect_identical(s1_row$exclude, NA_character_)
+    expect_identical(s2_row$PPORRES, NA_real_)
+    expect_identical(
+      s2_row$exclude,
+      "Reference value 'auclast' is not available from the reference interval"
     )
   }
+})
+
+test_that("find_secondary_reference_groups stops when group_ref is given without group_ref_match", {
+  d_mr <- data.frame(
+    subject = c(1, 1, 1, 1),
+    analyte = c("parent", "parent", "metab", "metab"),
+    time = c(0, 12, 0, 12),
+    conc = c(100, 50, 20, 10)
+  )
+  o_conc <- PKNCAconc(d_mr, conc ~ time | subject + analyte)
+  iv_mr <- data.frame(start = 0, end = 12, auclast = TRUE, mr.auclast = TRUE)
+  expect_error(
+    PKNCA:::find_secondary_reference_groups(
+      intervals = iv_mr,
+      row = 1L,
+      param = "mr.auclast",
+      info = PKNCA:::secondary_param_info("mr.auclast"),
+      conc = o_conc,
+      group_ref = data.frame(analyte = "parent")
+    ),
+    class = "pknca_error_internal_group_ref_match"
+  )
 })
 
 test_that("exclude propagates reference exclusions when the reference interval is split by impute", {
@@ -5880,12 +5941,12 @@ test_that("exclude propagates reference exclusions when the reference interval i
     analyte = c("parent", "parent", "metab"),
     start = c(0, 0, 0),
     end = c(12, 12, 12),
-    auclast = c(TRUE, FALSE, TRUE),
-    cmax = c(FALSE, TRUE, FALSE),
+    auclast = c(FALSE, TRUE, TRUE),
+    cmax = c(TRUE, FALSE, FALSE),
     mr.auclast = c(FALSE, FALSE, TRUE),
     interval_id = c("p1", "p1", NA_character_),
     mr.auclast_ref = c(NA_character_, NA_character_, "p1"),
-    impute = c("start_conc0", NA_character_, "start_conc0")
+    impute = c(NA_character_, "start_conc0", "start_conc0")
   )
   res_imp <- pk.nca(PKNCAdata(o_conc, intervals = iv_imp))
   res_ex <- exclude(

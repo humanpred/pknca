@@ -156,8 +156,8 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   if (auc.type %in% "AUCinf") {
     # Only AUCinf uses lambda.z and clast; clast is checked after the
     # concentration and time checks, which its default relies on
-    assert_auc_lambdaz(lambda.z, call = .call)
-    assert_auc_clast(clast, clast_name = .clast_name, call = .call)
+    lambda.z <- assert_auc_lambdaz(lambda.z, call = .call)
+    clast <- assert_auc_clast(clast, clast_name = .clast_name, call = .call)
   }
 
   if (auc.type %in% "AUCinf" && is.finite(interval[2])) {
@@ -271,38 +271,38 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
       )
   } else if (is.na(tlast)) {
     if (auc.type %in% "AUCinf" && anyNA(lambda.z)) {
-      return(structure(NA_real_, exclude = "the half-life is NA"))
+      ret <- na_fallback_exclude("the half-life is NA")
     } else if (auc.type %in% "AUCinf" && anyNA(clast)) {
-      return(structure(NA_real_, exclude = "clast is NA"))
+      ret <- na_fallback_exclude("clast is NA")
+    } else {
+      # All concentrations are BLQ (note that this has to be checked
+      # after full subsetting and interpolation to ensure that it is
+      # still true)
+      # nocov start
+      rlang::abort(
+        "Unknown error with NA tlast but non-BLQ concentrations",
+        class = "pknca_error_internal_tlast"
+      )
+      # nocov end
     }
-    # All concentrations are BLQ (note that this has to be checked
-    # after full subsetting and interpolation to ensure that it is
-    # still true)
-    # nocov start
-    rlang::abort(
-      "Unknown error with NA tlast but non-BLQ concentrations",
-      class = "pknca_error_internal_tlast"
-    )
-    # nocov end
   } else {
     if (!is.na(tlast_orig) && tlast != tlast_orig) {
       clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
     }
-    if (auc.type %in% "AUCinf") {
-      if (anyNA(lambda.z)) {
-        return(structure(NA_real_, exclude = "the half-life is NA"))
-      } else if (anyNA(clast)) {
-        return(structure(NA_real_, exclude = "clast is NA"))
-      }
+    if (auc.type %in% "AUCinf" && anyNA(lambda.z)) {
+      ret <- na_fallback_exclude("the half-life is NA")
+    } else if (auc.type %in% "AUCinf" && anyNA(clast)) {
+      ret <- na_fallback_exclude("clast is NA")
+    } else {
+      ret <- auxc_integrate_profile(
+        conc = data$conc, time = data$time, tlast = tlast,
+        tlast_profile = tlast_orig, clast = clast, lambda.z = lambda.z,
+        method = method, auc.type = auc_type_calc, options = options,
+        profile_conc = data_profile$conc, profile_time = data_profile$time,
+        fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
+        fun_args = fun_args, integrate_zero = integrate_zero
+      )
     }
-    ret <- auxc_integrate_profile(
-      conc = data$conc, time = data$time, tlast = tlast,
-      tlast_profile = tlast_orig, clast = clast, lambda.z = lambda.z,
-      method = method, auc.type = auc_type_calc, options = options,
-      profile_conc = data_profile$conc, profile_time = data_profile$time,
-      fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
-      fun_args = fun_args, integrate_zero = integrate_zero
-    )
   }
   # Add method details as an attribute
   attr(ret, "method") <- paste0("AUC: ", method)

@@ -1356,7 +1356,6 @@ exclude_nca_tmax_coverage_drop_post_bolus <- function(
   for (sk in unique(subj_keys[at_end])) {
     s_rows <- which(subj_keys == sk & !cache$conc_excluded)
     d_rows <- which(cache$dose_key == dose_keys[s_rows[1L]])
-    if (length(s_rows) == 0L || length(d_rows) == 0L) next
     subj_conc <- data.frame(
       conc = cache$conc_data[[cache$conc_col]][s_rows],
       time = actual[s_rows]
