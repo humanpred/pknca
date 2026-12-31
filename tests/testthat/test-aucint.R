@@ -3405,6 +3405,84 @@ test_that("pk.calc.aucint returns NA when dropping BLQ empties the piece before 
   )
 })
 
+test_that("pk.calc.aucint contributes zero for an all-BLQ piece before an inner IV bolus", {
+  # Keeping BLQ leaves the [0, 12] piece before the inner post-bolus sample at
+  # t = 12 with only zero concentrations, so that piece contributes 0 and the
+  # total equals the [12, 24] piece weighted from the interval start (t = 0).
+  res_lin <- pk.calc.aucint.last(
+    conc = c(0, 100, 50, 25),
+    time = c(0, 12, 18, 24),
+    interval = c(0, 24),
+    time.dose = 12,
+    route = "intravascular",
+    duration.dose = 0,
+    method = "linear"
+  )
+  expect_equal(as.numeric(res_lin), 675)
+  expect_identical(
+    attr(res_lin, "method"),
+    c(
+      "AUC: linear",
+      "Interpolation: dose-aware",
+      "Extrapolation: none"
+    )
+  )
+  expect_null(attr(res_lin, "exclude", exact = TRUE))
+
+  res_log <- pk.calc.aucint.last(
+    conc = c(0, 100, 50, 25),
+    time = c(0, 12, 18, 24),
+    interval = c(0, 24),
+    time.dose = 12,
+    route = "intravascular",
+    duration.dose = 0
+  )
+  expect_equal(as.numeric(res_log), 450 / log(2), tolerance = 1e-12)
+
+  res_aumc <- pk.calc.aumcint.last(
+    conc = c(0, 100, 50, 25),
+    time = c(0, 12, 18, 24),
+    interval = c(0, 24),
+    time.dose = 12,
+    route = "intravascular",
+    duration.dose = 0,
+    method = "linear"
+  )
+  expect_equal(as.numeric(res_aumc), 10800)
+
+  res_inf <- pk.calc.aucint.inf.obs(
+    conc = c(0, 100, 50, 25),
+    time = c(0, 12, 18, 24),
+    interval = c(0, 30),
+    time.dose = 12,
+    route = "intravascular",
+    duration.dose = 0,
+    lambda.z = log(2) / 6,
+    clast.obs = 25,
+    method = "linear"
+  )
+  expect_equal(as.numeric(res_inf), 675 + 75 / log(2), tolerance = 1e-12)
+  expect_identical(
+    attr(res_inf, "method"),
+    c(
+      "AUC: linear",
+      "Interpolation: dose-aware",
+      "Extrapolation: half-life"
+    )
+  )
+
+  res_multi_blq <- pk.calc.aucint.last(
+    conc = c(0, 0, 100, 50, 25),
+    time = c(0, 6, 12, 18, 24),
+    interval = c(0, 24),
+    time.dose = c(0, 12),
+    route = "intravascular",
+    duration.dose = 0,
+    method = "linear"
+  )
+  expect_equal(as.numeric(res_multi_blq), 675)
+})
+
 # Top-level helpers for the paired auxc vs auxcint input-check table tests.
 eval_with_expected_warnings <- function(fn, args, warn_classes, info) {
   n_warn <- length(warn_classes)
