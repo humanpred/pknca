@@ -3032,7 +3032,10 @@ test_that("pk.calc.aucint excludes a post-bolus sample at the next IV bolus from
     ),
     options = list(auc.method = "linear")
   )
-  res_zero <- as.data.frame(pk.nca(o_zero))
+  expect_warning(
+    res_zero <- as.data.frame(pk.nca(o_zero)),
+    class = "pknca_warning_halflife_too_few_points"
+  )
   val_zero <- stats::setNames(res_zero$PPORRES, res_zero$PPTESTCD)
   expect_equal(val_zero[["aucint.last"]], 225)
   expect_equal(val_zero[["aucint.all"]], 425)

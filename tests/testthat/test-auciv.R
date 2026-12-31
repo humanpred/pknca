@@ -2300,7 +2300,10 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
     ),
     options = opts_lin
   )
-  res_zero <- as.data.frame(pk.nca(o_zero))
+  expect_warning(
+    res_zero <- as.data.frame(pk.nca(o_zero)),
+    class = "pknca_warning_halflife_too_few_points"
+  )
   val_zero <- stats::setNames(res_zero$PPORRES, res_zero$PPTESTCD)
   expect_equal(val_zero[["aucivint.last"]], 225)
   expect_equal(val_zero[["aucivint.all"]], 425)

@@ -2838,9 +2838,10 @@ test_that("pk.tss.data.prep() cleans BLQ per dose profile and keeps true zero tr
     data.frame(time = c(0, 24, 48), conc = c(1, 0, 3))
   )
 
-  # Trough-only data: a zero trough in its own dose profile (after dose 2)
-  # follows the "first" rule (kept under first = "keep", dropped under
-  # first = "drop").
+  # Trough-only data: the predose sample at 24 h starts the profile after the
+  # 24 h dose, so the zero trough at 48 h is its last sample and follows the
+  # "last" rule (dropped under last = "drop", kept under last = "keep" and
+  # under the default conc.blq).
   expect_equal(
     pk.tss.data.prep(
       conc = c(1, 5, 0, 3),
@@ -2849,7 +2850,10 @@ test_that("pk.tss.data.prep() cleans BLQ per dose profile and keeps true zero tr
       time.dosing = c(0, 24, 48, 72),
       conc.blq = list(first = "keep", middle = "drop", last = "drop")
     ),
-    data.frame(conc = c(1, 5, 0, 3), time = c(0, 24, 48, 72))
+    structure(
+      data.frame(conc = c(1, 5, 3), time = c(0, 24, 72)),
+      row.names = c(1L, 2L, 4L)
+    )
   )
   expect_equal(
     pk.tss.data.prep(
@@ -2859,10 +2863,16 @@ test_that("pk.tss.data.prep() cleans BLQ per dose profile and keeps true zero tr
       time.dosing = c(0, 24, 48, 72),
       conc.blq = list(first = "drop", middle = "keep", last = "keep")
     ),
-    structure(
-      data.frame(conc = c(1, 5, 3), time = c(0, 24, 72)),
-      row.names = c(1L, 2L, 4L)
-    )
+    data.frame(conc = c(1, 5, 0, 3), time = c(0, 24, 48, 72))
+  )
+  expect_equal(
+    pk.tss.data.prep(
+      conc = c(1, 5, 0, 3),
+      time = c(0, 24, 48, 72),
+      subject = rep(1L, 4),
+      time.dosing = c(0, 24, 48, 72)
+    ),
+    data.frame(conc = c(1, 5, 0, 3), time = c(0, 24, 48, 72))
   )
 })
 
