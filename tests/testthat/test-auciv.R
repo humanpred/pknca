@@ -3048,3 +3048,86 @@ test_that("pk.calc.auxciv() and pk.calc.auxciv.int() adjust the given AUXC", {
     tolerance = 1e-12
   )
 })
+
+test_that("pk.calc.auxciv.int() returns res_orig via auxciv_int_result() when only the non-C0 profile is NA", {
+  # Positive predose sample (1, 10) with all-zero post-dose samples (13, 0) and
+  # (14, 0) after an IV bolus at 12: c0 = 0 so the C0 profile is all zero
+  # (res_c0 = 0), while the non-C0 profile sees conc = 10 and returns NA with
+  # exclude = "the half-life is NA" for AUCinf to Inf when lambda.z = NA.
+  expected_hl_na <- structure(
+    NA_real_,
+    exclude = "the half-life is NA",
+    exclude_unused_args = c("lambda.z", "clast")
+  )
+  expect_identical(
+    pk.calc.auciv.int(
+      conc = c(10, 0, 0),
+      time = c(1, 13, 14),
+      start = 12,
+      end = Inf,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = 0,
+      auc = structure(100, method = "AUC: linear", exclude = "from auc"),
+      auc.type = "AUCinf",
+      lambda.z = NA
+    ),
+    expected_hl_na
+  )
+  expect_identical(
+    pk.calc.aumciv.int(
+      conc = c(10, 0, 0),
+      time = c(1, 13, 14),
+      start = 12,
+      end = Inf,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = 0,
+      aumc = 100,
+      auc.type = "AUCinf",
+      lambda.z = NA
+    ),
+    expected_hl_na
+  )
+
+  # Two IV bolus doses with no concentration between them and none at start = 12:
+  # the C0 profile starts from c0 = 12.5 at 12 and succeeds, while the non-C0
+  # profile cannot interpolate start = 12 and returns NA without carrying auxc
+  # or res_c0 attributes.
+  auc_with_attrs <- structure(100, method = "AUC: linear", exclude = "from auc")
+  expect_warning(
+    res_last <- pk.calc.auciv.int(
+      conc = c(10, 8, 4, 2),
+      time = c(13, 14, 18, 24),
+      start = 12,
+      end = 24,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = 0,
+      auc = auc_with_attrs
+    ),
+    class = "pknca_warning_missing_interpolated_concentrations"
+  )
+  expect_identical(res_last, NA_real_)
+
+  expect_warning(
+    res_inf <- pk.calc.auciv.int(
+      conc = c(10, 8, 4, 2),
+      time = c(13, 14, 18, 24),
+      start = 12,
+      end = 36,
+      time.dose = c(0, 12),
+      route = "intravascular",
+      duration.dose = 0,
+      auc = auc_with_attrs,
+      auc.type = "AUCinf",
+      lambda.z = 0.2,
+      clast = 2
+    ),
+    class = "pknca_warning_missing_interpolated_concentrations"
+  )
+  expect_identical(
+    res_inf,
+    structure(NA_real_, exclude_unused_args = c("lambda.z", "clast"))
+  )
+})
