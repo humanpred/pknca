@@ -623,7 +623,7 @@ interval_has_unbound_conc <- function(
 #' @keywords Internal
 #' @noRd
 pk_nca_keep_unbound_intervals <- function(
-  splitdata, sparse, post_bolus_times = list()
+  splitdata, sparse, post_bolus_times
 ) {
   keep <- rep(FALSE, nrow(splitdata))
   for (idx in seq_len(nrow(splitdata))) {
