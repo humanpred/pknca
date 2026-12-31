@@ -2134,10 +2134,15 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   # A newly registered parameter that depends only on c0 is picked up via
   # c0_only_params() without maintaining a separate list, and a route-specific
   # c0-only dependency is excluded only on that route
-  local_interval_cols()
-  assign("pknca_test_tbl_by_route", pknca_test_tbl_by_route, envir = globalenv())
-  withr::defer(rm("pknca_test_tbl_by_route", envir = globalenv()))
-
+  local_by_route_param(
+    "pknca_test_c0_route_tbl",
+    plain = "auclast",
+    iv_bolus = "c0",
+    unit_type = "conc",
+    pretty_name = "Test route C0 only",
+    desc = "Test route-specific c0-only parameter",
+    selection = list(concept = "auc")
+  )
   add.interval.col(
     "pknca_test_c0_only_tbl",
     FUN = "pk.calc.dn",
@@ -2148,23 +2153,6 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
     depends = "c0",
     formalsmap = list(parameter = "c0"),
     selection = list(concept = "initial_conc")
-  )
-  add.interval.col(
-    "pknca_test_c0_route_tbl",
-    FUN = "pknca_test_tbl_by_route",
-    values = c(FALSE, TRUE),
-    unit_type = "conc",
-    pretty_name = "Test route C0 only",
-    desc = "Test route-specific c0-only parameter",
-    depends = "auclast",
-    formalsmap = list(auc = "auclast"),
-    selection = list(concept = "auc"),
-    by_route = list(
-      iv_bolus = list(
-        depends = "c0",
-        formalsmap = list(auc = "c0")
-      )
-    )
   )
 
   tbl_custom_bolus <- pknca_interval_table(

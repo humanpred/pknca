@@ -2014,12 +2014,14 @@ test_that("pk.nca can be run for each parameter independently (#473)", {
   # dense and sparse parameters also run through PKNCAdata() directly.
   o_dense_both <- PKNCAdata(
     o_conc_dense, o_dose_dense,
-    intervals = data.frame(start = c(0, 25), end = c(25, Inf), auclast = FALSE)
+    intervals = data.frame(start = c(0, 25), end = c(25, Inf), auclast = TRUE)
   )
+  o_dense_both$intervals$auclast <- FALSE
   o_dense_finite <- PKNCAdata(
     o_conc_dense, o_dose_dense,
-    intervals = data.frame(start = 0, end = 25, auclast = FALSE)
+    intervals = data.frame(start = 0, end = 25, auclast = TRUE)
   )
+  o_dense_finite$intervals$auclast <- FALSE
   for (i in seq_along(dense_params)) {
     param <- dense_params[i]
     # A parameter that needs a finite interval end is requested only on the

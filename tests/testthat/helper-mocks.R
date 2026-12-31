@@ -18,6 +18,12 @@ local_without_package <- function(pkgs = "units", env = parent.frame()) {
   )
 }
 
+# Mock base::requireNamespace() to report the units package as unavailable
+# while treating all other packages as available.
+mock_require_namespace_no_units <- function(package, ...) {
+  !identical(package, "units")
+}
+
 # Accepted base-R difftime unit names and their common spellings, grouped by
 # canonical difftime unit.
 time_unit_spelling_groups <- list(

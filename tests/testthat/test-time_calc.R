@@ -463,10 +463,6 @@ test_that("time_calc() tie case picks last before and first after", {
   )
 })
 
-mock_require_namespace_no_units <- function(package, ...) {
-  !identical(package, "units")
-}
-
 base_difftime_time_calc <- function(time_event, time_obs, units) {
   first_event <- min(time_event, na.rm = TRUE)
   time_calc(

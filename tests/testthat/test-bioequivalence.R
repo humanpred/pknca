@@ -2334,21 +2334,18 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
   )
   # be_compare() when every regulator fails re-signals the estimability error
   # and emits no period-aliasing warning.
-  cmp_fail_box <- new.env(parent = emptyenv())
-  cmp_fail_box$warnings <- list()
-  err_cmp_fail <- expect_error(
-    suppressMessages(
-      withCallingHandlers(
-        be_compare(d_rtrt_lo, "treatment", "R", "cmax", regulators = "FDA"),
-        warning = purrr::partial(record_be_warning, box = cmp_fail_box)
-      )
-    ),
-    class = "pknca_error_be_fda_model_unavailable"
+  cmp_fail_out <- collect_be_warnings(
+    expect_error(
+      suppressMessages(
+        be_compare(d_rtrt_lo, "treatment", "R", "cmax", regulators = "FDA")
+      ),
+      class = "pknca_error_be_fda_model_unavailable"
+    )
   )
-  expect_s3_class(err_cmp_fail, "pknca_error_be_not_estimable")
+  expect_s3_class(cmp_fail_out$value, "pknca_error_be_not_estimable")
   expect_identical(
     sum(vapply(
-      cmp_fail_box$warnings, inherits, logical(1),
+      cmp_fail_out$warnings, inherits, logical(1),
       what = "pknca_warning_be_trt_aliased_period"
     )),
     0L

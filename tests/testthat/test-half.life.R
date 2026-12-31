@@ -1,3 +1,29 @@
+expected_empty_hl_ll <- function(tmax = NULL, tlast = NA_real_, exclude = NULL, method = NULL) {
+  res <- data.frame(
+    lambda.z = NA_real_,
+    r.squared = NA_real_,
+    adj.r.squared = NA_real_,
+    lambda.z.corrxy = NA_real_,
+    lambda.z.time.first = NA_real_,
+    lambda.z.time.last = NA_real_,
+    lambda.z.n.points = NA_integer_,
+    clast.pred = NA_real_,
+    half.life = NA_real_,
+    span.ratio = NA_real_
+  )
+  if (!is.null(tmax)) {
+    res$tmax <- tmax
+  }
+  res$tlast <- tlast
+  if (!is.null(exclude)) {
+    attr(res, "exclude") <- exclude
+  }
+  if (!is.null(method)) {
+    attr(res, "method") <- method
+  }
+  res
+}
+
 test_that("pk.calc.half.life", {
   # Confirm that half-life is correctly calculated with a simple
   # exponential decay
@@ -216,32 +242,6 @@ test_that("lambda.z.corrxy stays numeric when a single point gives no correlatio
   expect_identical(single_fit$lambda.z.corrxy, NA_real_)
   expect_identical(single_fit$adj.r.squared, NA_real_)
 })
-
-expected_empty_hl_ll <- function(tmax = NULL, tlast = NA_real_, exclude = NULL, method = NULL) {
-  res <- data.frame(
-    lambda.z = NA_real_,
-    r.squared = NA_real_,
-    adj.r.squared = NA_real_,
-    lambda.z.corrxy = NA_real_,
-    lambda.z.time.first = NA_real_,
-    lambda.z.time.last = NA_real_,
-    lambda.z.n.points = NA_integer_,
-    clast.pred = NA_real_,
-    half.life = NA_real_,
-    span.ratio = NA_real_
-  )
-  if (!is.null(tmax)) {
-    res$tmax <- tmax
-  }
-  res$tlast <- tlast
-  if (!is.null(exclude)) {
-    attr(res, "exclude") <- exclude
-  }
-  if (!is.null(method)) {
-    attr(res, "method") <- method
-  }
-  res
-}
 
 expected_empty_manual_ll <- function(tmax_val, tlast_val) {
   expected_empty_hl_ll(
