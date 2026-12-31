@@ -65,7 +65,9 @@ pk.calc.c0 <- function(conc, time, time.dose=0,
   if (is.na(time.dose)) {
     rlang::warn("time.dose is NA", class = "pknca_warning_timedose_na")
     return(structure(NA_real_, exclude = "dose time is missing"))
-  } else if (time.dose > max(time)) {
+  }
+  time <- snap_time(time, time.dose)
+  if (time.dose > max(time)) {
     rlang::warn("time.dose is after all available data", class = "pknca_warning_timedose_after_data")
     return(structure(NA_real_, exclude = "dose time is after all available concentration data"))
   }
@@ -121,9 +123,9 @@ pk.calc.c0.method.logslope <- function(conc, time, time.dose=0,
                                        check=TRUE) {
   if (check) {
     assert_conc_time(conc = conc, time = time)
+    time <- snap_time(time, time.dose)
   }
-  mask.positive.time <- (time > time.dose &
-                         !(is.na(conc)))
+  mask.positive.time <- ((time > time.dose) %in% TRUE) & !is.na(conc)
   positive.time <- time[mask.positive.time]
   if (length(positive.time) < 2)
     return(NA)
@@ -147,11 +149,11 @@ pk.calc.c0.method.logslope <- function(conc, time, time.dose=0,
 pk.calc.c0.method.c0 <- function(conc, time, time.dose=0, check=TRUE) {
   if (check) {
     assert_conc_time(conc = conc, time = time)
+    time <- snap_time(time, time.dose)
   }
   # If there is a non-missing and nonzero concentration measurement
   # at time.dose, that's our answer.
-  mask.dose <- (time %in% time.dose &
-                !(conc %in% c(NA, 0)))
+  mask.dose <- (time %in% time.dose) & !(conc %in% c(NA, 0))
   if (any(mask.dose)) {
     conc[mask.dose]
   } else {
@@ -165,6 +167,7 @@ pk.calc.c0.method.c0_above_c1 <- function(conc, time, time.dose = 0,
                                           check = TRUE) {
   if (check) {
     assert_conc_time(conc = conc, time = time)
+    time <- snap_time(time, time.dose)
   }
   c0 <-
     pk.calc.c0.method.c0(
@@ -185,9 +188,9 @@ pk.calc.c0.method.c0_above_c1 <- function(conc, time, time.dose = 0,
 pk.calc.c0.method.c1 <- function(conc, time, time.dose=0, check=TRUE) {
   if (check) {
     assert_conc_time(conc = conc, time = time)
+    time <- snap_time(time, time.dose)
   }
-  mask.post.dose <- (time > time.dose &
-                     !is.na(conc))
+  mask.post.dose <- ((time > time.dose) %in% TRUE) & !is.na(conc)
   if (any(mask.post.dose)) {
     conc[mask.post.dose][1]
   } else {

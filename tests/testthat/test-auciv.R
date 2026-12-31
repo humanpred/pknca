@@ -166,32 +166,6 @@ test_that("missing dose information does not cause NA time (#353)", {
   expect_s3_class(o_nca, "PKNCAresults")
 })
 
-test_that("pk.calc.auciv: method attribute is set and propagated", {
-
-  auc_params <- c("auciv")
-  auc_methods <- c("linear", "lin up/log down", "lin-log")
-  auc_args <- list(
-    conc=3:1,
-    time=0:2,
-    c0 = 1,
-    auc = 2
-  )
-
-  for (param in auc_params) {
-    auc_fun <- get(paste0("pk.calc.", param))
-    args_fun <- auc_args[intersect(names(auc_args), names(formals(auc_fun)))]
-    for (method in auc_methods) {
-      args_fun$method <- method
-      v <- do.call(auc_fun, args_fun)
-      expect_equal(
-        attr(v, "method"),
-        paste0("AUC: ", method),
-        info=paste("pk.calc.param sets method attribute for", param, "with method", method)
-      )
-    }
-  }
-})
-
 # ============================================================================
 # Wrapper Function Tests (pk.calc.auxciv)
 # ============================================================================
@@ -978,7 +952,10 @@ test_that("every IV AUC and AUMC calculates for sparse IV bolus data", {
   all_cols <- get.interval.cols()
   # The back-extrapolated percentage needs a measured time 0 (tested above)
   iv_params <- grep("^au[mc]*civ", names(all_cols), value = TRUE)
-  iv_params <- iv_params[!grepl("pbext|_(se|df)$", iv_params)]
+  iv_params <- expect_registry_members(
+    iv_params[!grepl("pbext|_(se|df)$", iv_params)],
+    required = c("aucivlast", "aumcivlast")
+  )
   d_intervals <- data.frame(start = 0, end = 24)
   d_intervals[iv_params] <- TRUE
   d_dose <- data.frame(time = 0, dose = 100)

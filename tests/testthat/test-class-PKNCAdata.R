@@ -1,3 +1,17 @@
+# Build the expected single-dose intervals tibble for each unique group
+# combination in `conc_df`, with group columns placed before `impute`.
+expected_single_dose_intervals <- function(conc_df, group_cols) {
+  groups <- unique(conc_df[, group_cols, drop = FALSE])
+  base <- pknca_interval_table(0, Inf, dosing = "single")
+  param_cols <- setdiff(names(base), "impute")
+  idx <- rep(1L, nrow(groups))
+  tibble::as_tibble(cbind(
+    base[idx, param_cols, drop = FALSE],
+    groups,
+    base[idx, "impute", drop = FALSE]
+  ))
+}
+
 test_that("PKNCAdata", {
   tmp.conc <- generate.conc(nsub=5, ntreat=2, time.points=0:24)
   tmp.conc.analyte <- generate.conc(nsub=5, ntreat=2, time.points=0:24,
@@ -33,6 +47,71 @@ test_that("PKNCAdata", {
   expect_equal(PKNCAdata(obj.conc.analyte, obj.dose),
                PKNCAdata(obj.dose, obj.conc.analyte),
                info="Combination of dose and analyte works")
+  d_analyte <- PKNCAdata(obj.conc.analyte, obj.dose.analyte)
+  expect_equal(
+    d_analyte,
+    PKNCAdata(obj.dose.analyte, obj.conc.analyte),
+    info = "Combination of analyte conc and analyte dose is reversible"
+  )
+  expect_equal(dplyr::group_vars(d_analyte), c("treatment", "ID", "analyte"))
+  expect_equal(
+    getGroups(d_analyte),
+    tmp.conc.analyte[, c("treatment", "ID", "analyte")]
+  )
+  expect_equal(nrow(d_analyte$intervals), 20L)
+  expect_equal(
+    d_analyte$intervals,
+    expected_single_dose_intervals(
+      tmp.conc.analyte,
+      c("treatment", "ID", "analyte")
+    ),
+    ignore_attr = FALSE
+  )
+
+  d_study <- PKNCAdata(obj.conc.study, obj.dose.study)
+  expect_equal(
+    d_study,
+    PKNCAdata(obj.dose.study, obj.conc.study),
+    info = "Combination of study conc and study dose is reversible"
+  )
+  expect_equal(dplyr::group_vars(d_study), c("study", "treatment", "ID"))
+  expect_equal(
+    getGroups(d_study),
+    tmp.conc.study[, c("study", "treatment", "ID")]
+  )
+  expect_equal(nrow(d_study$intervals), 20L)
+  expect_equal(
+    d_study$intervals,
+    expected_single_dose_intervals(
+      tmp.conc.study,
+      c("study", "treatment", "ID")
+    ),
+    ignore_attr = FALSE
+  )
+
+  d_analyte_study <- PKNCAdata(obj.conc.analyte.study, obj.dose.analyte.study)
+  expect_equal(
+    d_analyte_study,
+    PKNCAdata(obj.dose.analyte.study, obj.conc.analyte.study),
+    info = "Combination of analyte and study conc and dose is reversible"
+  )
+  expect_equal(
+    dplyr::group_vars(d_analyte_study),
+    c("study", "treatment", "ID", "analyte")
+  )
+  expect_equal(
+    getGroups(d_analyte_study),
+    tmp.conc.analyte.study[, c("study", "treatment", "ID", "analyte")]
+  )
+  expect_equal(nrow(d_analyte_study$intervals), 40L)
+  expect_equal(
+    d_analyte_study$intervals,
+    expected_single_dose_intervals(
+      tmp.conc.analyte.study,
+      c("study", "treatment", "ID", "analyte")
+    ),
+    ignore_attr = FALSE
+  )
   expect_equal(PKNCAdata(data.conc=tmp.conc, formula.conc=conc~time|treatment+ID,
                          data.dose=tmp.dose, formula.dose=dose~time|treatment+ID),
                PKNCAdata(obj.conc, obj.dose),
@@ -299,38 +378,85 @@ No options are set differently than default."
   )
 })
 
+# Capture summary(x) output lines without the non-deterministic formula
+# environment address line emitted by print.formula() inside local test frames.
+capture_pkncadata_summary <- function(x) {
+  out <- utils::capture.output(ret <- withVisible(summary(x)))
+  list(
+    lines = out[!grepl("^<environment: 0x[0-9a-f]+>$", out)],
+    value = ret$value,
+    visible = ret$visible
+  )
+}
+
 test_that("summary.PKNCAdata", {
-  tmp.conc <- generate.conc(nsub=2, ntreat=2, time.points=0:24)
+  tmp.conc <- generate.conc(nsub = 2, ntreat = 2, time.points = 0:24)
   tmp.dose <- generate.dose(tmp.conc)
-  obj.conc <- PKNCAconc(tmp.conc, formula=conc~time|treatment+ID)
-  obj.dose <- PKNCAdose(tmp.dose, formula=dose~time|treatment+ID)
-  obj.data.nodose <- PKNCAdata(obj.conc,
-                               intervals=data.frame(start=0, end=24, aucinf.obs=TRUE))
+  obj.conc <- PKNCAconc(tmp.conc, formula = conc ~ time | treatment + ID)
+  obj.dose <- PKNCAdose(tmp.dose, formula = dose ~ time | treatment + ID)
+  obj.data.nodose <- PKNCAdata(
+    obj.conc,
+    intervals = data.frame(start = 0, end = 24, aucinf.obs = TRUE)
+  )
+  obj.data.dose <- PKNCAdata(obj.conc, obj.dose)
 
-  expect_output(summary(obj.data.nodose),
-                regexp="Formula for concentration:
- conc ~ time | treatment + ID
-With 2 subjects defined in the 'ID' column.
-Nominal time column is not specified.
+  conc_summary_lines <- c(
+    "Formula for concentration:",
+    " conc ~ time | treatment + ID",
+    "Data are dense PK.",
+    "With 2 subjects defined in the 'ID' column.",
+    "Nominal time column is not specified.",
+    "",
+    "Group summary:",
+    " Group Name Count",
+    "  treatment     2",
+    "         ID     4",
+    "",
+    "First 6 rows of concentration data:",
+    " treatment ID time      conc exclude",
+    "     Trt 1  1    0 0.0000000    <NA>",
+    "     Trt 1  1    1 0.7052248    <NA>",
+    "     Trt 1  1    2 0.7144320    <NA>",
+    "     Trt 1  1    3 0.8596094    <NA>",
+    "     Trt 1  1    4 0.9998126    <NA>",
+    "     Trt 1  1    5 0.7651474    <NA>"
+  )
 
-Group summary:
- Group Name Count
-  treatment     2
-         ID     4
+  res_nodose <- capture_pkncadata_summary(obj.data.nodose)
+  expect_false(res_nodose$visible)
+  expect_identical(res_nodose$value, obj.data.nodose)
+  expect_equal(
+    res_nodose$lines,
+    c(
+      conc_summary_lines,
+      "No dosing information.",
+      "",
+      "With 1 rows of interval specifications.",
+      "No options are set differently than default."
+    ),
+    info = "Generic summary.PKNCAdata works without dosing."
+  )
 
-First 6 rows of concentration data:
- treatment ID time      conc exclude
-     Trt 1  1    0 0.0000000    <NA>
-     Trt 1  1    1 0.7052248    <NA>
-     Trt 1  1    2 0.7144320    <NA>
-     Trt 1  1    3 0.8596094    <NA>
-     Trt 1  1    4 0.9998126    <NA>
-     Trt 1  1    5 0.7651474    <NA>
-No dosing information.
-
-With 1 rows of interval specifications.
-No options are set differently than default.",
-                info="Generic summary.PKNCAdata works.")
+  res_dose <- capture_pkncadata_summary(obj.data.dose)
+  expect_false(res_dose$visible)
+  expect_identical(res_dose$value, obj.data.dose)
+  expect_equal(
+    res_dose$lines,
+    c(
+      conc_summary_lines,
+      "Formula for dosing:",
+      " dose ~ time | treatment + ID",
+      "Nominal time column is not specified.",
+      "",
+      "Number unique entries in each group:",
+      " treatment ID",
+      "         2  2",
+      "",
+      "With 4 rows of interval specifications.",
+      "No options are set differently than default."
+    ),
+    info = "Generic summary.PKNCAdata works with dosing."
+  )
 })
 
 test_that("no intervals auto-determined (Fix GitHub issue #84)", {
@@ -415,8 +541,37 @@ test_that("Ensure that unexpected arguments to PKNCAdata give an error (related 
     PKNCAconc(tmp.conc, formula=conc~time|treatment+ID)
   obj.dose <-
     PKNCAdose(tmp.dose, formula=dose~time|treatment+ID)
-  expect_error(mydata <- PKNCAdata(obj.conc, obj.dose, 1),
-               regexp="Unknown argument")
+  err_unnamed <- expect_error(
+    PKNCAdata(obj.conc, obj.dose, 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unnamed),
+    paste(
+      "Unknown argument(s) to PKNCAdata(): (unnamed).",
+      " All arguments other than `data.conc` and `data.dose` must be named."
+    )
+  )
+  err_typo <- expect_error(
+    PKNCAdata(obj.conc, obj.dose, interval = data.frame(start = 0, end = 24)),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_typo),
+    "Unknown argument(s) to PKNCAdata(): `interval` (did you mean `intervals`?)."
+  )
+  err_mixed <- expect_error(
+    PKNCAdata(obj.conc, obj.dose, intervls = 1, 2),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_mixed),
+    paste(
+      "Unknown argument(s) to PKNCAdata():",
+      "`intervls` (did you mean `intervals`?), (unnamed).",
+      " All arguments other than `data.conc` and `data.dose` must be named."
+    )
+  )
 })
 
 test_that("intervals may be a tibble", {
@@ -586,6 +741,58 @@ test_that("The legacy single-dose intervals warn for a time unit other than hour
     ),
     regexp = "'day'",
     class = "pknca_warning_single_dose_aucs_unit"
+  )
+})
+
+test_that("pknca_warn_single_dose_aucs_unit reads timeu column when timeu_pref is set", {
+  withr::local_options(warnPartialMatchDollar = TRUE)
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 30, 60, 120),
+    conc = c(0, 2, 1, 0.5),
+    timeu_min = "min",
+    timeu_hr = "hr",
+    timeu_na = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1L, time = 0, dose = 1),
+    dose ~ time | subject
+  )
+  legacy <- list(auto.interval.method = "legacy")
+
+  # Column in minutes with preferred hours still warns for minutes
+  o_conc_min <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "timeu_min",
+    timeu_pref = "hr"
+  )
+  expect_warning(
+    o_data_min <- PKNCAdata(o_conc_min, o_dose, options = legacy),
+    regexp = "the time unit is 'min', so they end at 24 min",
+    class = "pknca_warning_single_dose_aucs_unit"
+  )
+  expect_equal(o_data_min$intervals$end, c(24, Inf))
+
+  # Column in hours with preferred days does not warn spuriously
+  o_conc_hr <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "timeu_hr",
+    timeu_pref = "day"
+  )
+  expect_no_warning(PKNCAdata(o_conc_hr, o_dose, options = legacy))
+
+  # All-NA timeu column with preferred days does not warn spuriously
+  o_conc_na <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "timeu_na",
+    timeu_pref = "day"
+  )
+  expect_no_warning(
+    PKNCA:::pknca_warn_single_dose_aucs_unit(o_conc_na, options = legacy)
   )
 })
 
@@ -1148,9 +1355,11 @@ test_that("PKNCAdata() automatic intervals match single-group runs across mixed 
 })
 
 test_that("PKNCAdata() reflects newly registered parameters and changed options across calls", {
-  local_interval_cols()
+  # Restore options directly and after local_interval_cols() runs, so
+  # single.dose.aucs does not pick up the temporary parameter on exit.
   saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  local_interval_cols()
 
   d_conc <- data.frame(
     subject = rep(1:2, each = 6L),
@@ -1237,4 +1446,56 @@ test_that("PKNCAdata() reflects newly registered parameters and changed options 
   expect_equal(tau_24$intervals$end, c(106, 120, Inf))
   expect_equal(tau_48$intervals$start, c(96, 96))
   expect_equal(tau_48$intervals$end, c(106, 144))
+})
+
+test_that("PKNCAdata() stores normalized plain-list options and warns once across groups", {
+  d_conc <- data.frame(
+    subject = rep(1:3, each = 5),
+    time = rep(c(0, 1, 2, 4, 8), 3),
+    conc = rep(c(0, 10, 6, 3, 1), 3)
+  )
+  d_dose <- data.frame(subject = 1:3, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  w_norm <- testthat::capture_warnings(
+    o_data <- PKNCAdata(
+      o_conc, o_dose,
+      options = list(
+        first.tmax = 1,
+        conc.na = "DROP",
+        min.hl.points = 2.5
+      )
+    )
+  )
+  expect_identical(length(w_norm), 2L)
+  expect_identical(
+    o_data$options,
+    list(first.tmax = TRUE, conc.na = "drop", min.hl.points = 2)
+  )
+  expect_false(inherits(o_data$options, "pknca_options_merged"))
+
+  # Multi-group auto-interval generation with warning-raising tau.choices warns once
+  d_dose_m <- data.frame(
+    subject = rep(1:3, each = 2),
+    time = rep(c(0, 24), 3),
+    dose = 100
+  )
+  d_conc_m <- data.frame(
+    subject = rep(1:3, each = 4),
+    time = rep(c(0, 4, 24, 28), 3),
+    conc = rep(c(0, 10, 2, 12), 3)
+  )
+  w_tau <- testthat::capture_warnings(
+    o_data_tau <- PKNCAdata(
+      PKNCAconc(d_conc_m, conc ~ time | subject),
+      PKNCAdose(d_dose_m, dose ~ time | subject),
+      options = list(tau.choices = matrix(c(12, 24), nrow = 1))
+    )
+  )
+  expect_identical(
+    sum(grepl("tau\\.choices must be a vector", w_tau)),
+    1L
+  )
+  expect_identical(o_data_tau$options, list(tau.choices = c(12, 24)))
 })

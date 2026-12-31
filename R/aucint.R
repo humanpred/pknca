@@ -93,8 +93,13 @@
 #'   as the calling function names it (such as `clast.obs`)
 #' @param fun_linear,fun_log,fun_inf Integration functions for linear,
 #'   logarithmic, and infinite extrapolation methods.
-#' @param ... Additional arguments passed to `pk.calc.auxc` and
-#'   `interp.extrap.conc`
+#' @param ... For `pk.calc.auxcint()`, only `conc.origin` (passed to
+#'   [interp.extrap.conc()] or [interp.extrap.conc.dose()]) is accepted; any
+#'   other argument (including unnamed or duplicate arguments) signals
+#'   `pknca_error_unknown_argument`.  For the other functions documented here,
+#'   arguments passed to `pk.calc.auxcint()` (including `conc.origin`); any
+#'   argument not accepted by `pk.calc.auxcint()` signals
+#'   `pknca_error_unknown_argument`.
 #'
 #' @return The AUXC for an interval of time as a number
 #'
@@ -121,6 +126,16 @@ pk.calc.auxcint <- function(conc, time,
                             ...,
                             .clast_name = "clast") {
   # Check inputs
+  call <- rlang::caller_env()
+  dots <- assert_allowed_dots(..., allowed = "conc.origin", call = call)
+  if ("conc.origin" %in% names(dots)) {
+    abort_check(
+      checkmate::check_number(dots[["conc.origin"]], na.ok = TRUE),
+      .var.name = "conc.origin",
+      class = "pknca_error_conc_origin_invalid",
+      call = call
+    )
+  }
   auc.type <- match.arg(auc.type)
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
   if (is.null(route)) {
@@ -360,10 +375,9 @@ auxcint_single <- function(
   if (auc_type_calc %in% "AUCinf") {
     # Drop post-tlast BLQ rows; AUCinf extrapolates from tlast with lambda.z.
     data <- data[data$time <= tlast, , drop = FALSE]
-  } else if (auc_type_calc %in% "AUCall" && tlast >= max(data$time)) {
-    # No BLQ after tlast means no AUCall triangle; fall back to AUClast.
-    auc_type_calc <- "AUClast"
   }
+  # No BLQ after tlast means no AUCall triangle, the same as AUClast.
+  auc_type_calc <- resolve_aucall_type(auc_type_calc, tlast, data$time)
   missing_times <-
     if (is.infinite(interval[2L])) {
       setdiff(interval[1L], data$time)

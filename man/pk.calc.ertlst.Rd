@@ -18,10 +18,15 @@ pk.calc.ertlst(conc, volume, time, duration.conc, check = TRUE)
 \item{check}{Should the concentration and time data be checked?}
 }
 \value{
-The midpoint collection time of the last measurable excretion rate, or NA/0 if not available
+The midpoint collection time of the last measurable excretion rate,
+or \code{NA_real_} with the reason in its \code{"exclude"} attribute when not
+available
 }
 \description{
-Calculate the midpoint collection time of the last measurable excretion rate
+When no collection has a usable excretion rate (for example, zero rows or
+all volumes or durations missing or zero), \code{NA_real_} is returned with the
+cause in its \code{"exclude"} attribute.  When all usable collections have
+concentration zero (BLQ), \code{NA_real_} is returned with \code{"No concentration is above zero"}, matching \code{\link[=pk.calc.tlast]{pk.calc.tlast()}}.
 }
 \seealso{
 Other Urine/Excretion parameters:

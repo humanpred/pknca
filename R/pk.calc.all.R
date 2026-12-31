@@ -66,6 +66,55 @@ pk.nca <- function(data, verbose=FALSE) {
   ret
 }
 
+# Validate and convert a PKNCAdata object to the numeric form pk.nca() runs on
+# (non-negative doses, valid intervals, numeric times, durations, and
+# intervals, and completed interval columns).  Already-converted objects pass
+# through unchanged.
+pknca_prepare_nca_data <- function(data, warn = TRUE) {
+  assert_PKNCAdata(data)
+  checkmate::assert_flag(warn)
+  # PKNCAdose() refused a negative dose amount; a mutate() or join on the
+  # dose data afterwards may have made one
+  if (inherits(data$dose, "PKNCAdose")) {
+    assert_dose_not_negative(data$dose)
+  }
+  # Options may have been set directly on the object after PKNCAdata()
+  data$options <- validate_pknca_options(data$options %||% list())
+  # Date-time times and intervals and difftime durations become numbers here,
+  # so that intervals can change after PKNCAdata().  The results keep the
+  # converted data, which is the data the calculations used.
+  if (nrow(data$intervals) > 0) {
+    validate_intervals(
+      intervals = data$intervals,
+      data = data,
+      coerce = FALSE,
+      allow_empty = TRUE,
+      expand = FALSE,
+      warn = warn
+    )
+  }
+  intervals_before <- data$intervals
+  data <- pknca_datetime_convert(data, warn = warn)
+  # Intervals assigned directly to the object, or set before a parameter was
+  # registered, may not name every parameter
+  missing_cols <-
+    nrow(data$intervals) > 0 &&
+    !all(names(get.interval.cols()) %in% names(data$intervals))
+  if (!identical(intervals_before, data$intervals) || missing_cols) {
+    data$intervals <-
+      validate_intervals(
+        intervals = data$intervals,
+        data = NULL,
+        impute = data$impute,
+        coerce = TRUE,
+        allow_empty = FALSE,
+        expand = TRUE,
+        warn = warn
+      )
+  }
+  data
+}
+
 #' Compute NCA parameters, allowing a result with no rows
 #'
 #' The half-life helpers calculate only the half-life intervals, which may
@@ -75,50 +124,48 @@ pk.nca <- function(data, verbose=FALSE) {
 #' @keywords Internal
 #' @noRd
 pk_nca_run <- function(data, verbose=FALSE) {
-  assert_PKNCAdata(data)
-  # PKNCAdose() refused a negative dose amount; a mutate() or join on the
-  # dose data afterwards may have made one
-  if (inherits(data$dose, "PKNCAdose")) {
-    assert_dose_not_negative(data$dose)
-  }
-  # Date-time times and intervals and difftime durations become numbers here,
-  # so that intervals can change after PKNCAdata().  The results keep the
-  # converted data, which is the data the calculations used.
-  if (nrow(data$intervals) > 0) {
-    assert_intervals(data$intervals, data)
-  }
-  intervals_before <- data$intervals
-  data <- pknca_datetime_convert(data)
-  # Intervals assigned directly to the object, or set before a parameter was
-  # registered, may not name every parameter
-  if (!identical(intervals_before, data$intervals) ||
-      (nrow(data$intervals) > 0 && !all(names(get.interval.cols()) %in% names(data$intervals)))) {
-    data$intervals <- check.interval.specification(data$intervals, impute = data$impute)
-  }
-  # Retain the per-analysis options passed to PKNCAdata() separately from the
-  # full option snapshot stored in `data$options`.
+  data <- pknca_prepare_nca_data(data, warn = TRUE)
+  # Retain the validated per-analysis options separately from the full option
+  # snapshot stored in `data$options`.
   user_options <- data$options
   results <- data.frame()
   if (nrow(data$intervals) > 0) {
     if (verbose) {
       rlang::inform("Setting up options", class = "pknca_message_setup_options")
     }
-    data$options <- merge_pknca_options(options = data$options)
-    # A working copy: reference intervals gain the source parameters their links
-    # need, and the results keep the columns of interval_keep_cols().  The
-    # PKNCAresults below keeps `data`, so neither becomes visible in `x$data`.
+    data$options <- merge_pknca_options(options = user_options)
+    # A working copy: reference intervals gain the source parameters their
+    # links need, results keep the columns of interval_keep_cols(), and the
+    # marked options list lets PKNCA.choose.option() read values without
+    # re-checking.  The PKNCAresults below keeps `data`, so none of these
+    # appear in `x$data`.
     data_calc <- data
-    data_calc$options["keep_interval_cols"] <- list(interval_keep_cols(data))
+    data_calc$options <- mark_pknca_options_merged(data$options)
+    data_calc$options["keep_interval_cols"] <-
+      list(interval_keep_cols(data_calc))
+    has_frac_unbound <- is_frac_unbound_pk(data = data_calc)
     cav_warnings <- pknca_regimen_warning_collector()
-    on.exit(pk_nca_emit_cav_warnings(cav_warnings), add = TRUE)
-    results <- pk_nca_collect_cav_warnings(
-      if (is_frac_unbound_pk(data = data_calc)) {
-        pk_nca_frac_unbound(data = data_calc, verbose = verbose)
-      } else {
-        pk_nca_calculate(data = data_calc, verbose = verbose)
-      },
-      cav_warnings
-    )
+    results <-
+      withCallingHandlers(
+        if (has_frac_unbound) {
+          pk_nca_frac_unbound(data = data_calc, verbose = verbose)
+        } else {
+          pk_nca_calculate(data = data_calc, verbose = verbose)
+        },
+        pknca_warning_cav_infinite_interval = purrr::partial(
+          pknca_keep_regimen_warning,
+          collector = cav_warnings
+        )
+      )
+    if (length(cav_warnings$conditions) > 0L) {
+      rlang::warn(
+        paste(
+          "Average concentration is 0 for intervals without a finite end",
+          "(see the `exclude` column of the results)"
+        ),
+        class = "pknca_warning_cav_infinite_interval"
+      )
+    }
   }
   PKNCAresults(
     result = results,
@@ -126,6 +173,82 @@ pk_nca_run <- function(data, verbose=FALSE) {
     exclude = "exclude",
     user_options = user_options
   )
+}
+
+# Build a zero-row data.frame of group columns with the same column order and
+# coerced types that full_join_PKNCAdata() produces across conc, dose, and
+# intervals.
+pk_nca_empty_groups <- function(data) {
+  conc <- as_PKNCAconc(data)
+  conc_df <- pknca_conc_table(conc)
+  group_cols <- pknca_conc_group_cols(conc)
+  groups <- conc_df[0L, group_cols, drop = FALSE]
+  dose <- as_PKNCAdose(data)
+  if (inherits(dose, "PKNCAdose")) {
+    dose_df <- as.data.frame(dose)
+    dose_group_cols <- dplyr::group_vars(dose)
+    if (is_sparse_pk(conc)) {
+      dose_group_cols <- setdiff(
+        dose_group_cols,
+        conc_original_subject_col(conc)
+      )
+    }
+    dose_groups <- dose_df[0L, dose_group_cols, drop = FALSE]
+    shared <- intersect(group_cols, dose_group_cols)
+    if (length(shared) > 0L) {
+      groups <- pknca_join_keyed(
+        x = groups,
+        y = dose_groups,
+        by = shared,
+        relationship = "one-to-one",
+        type = "left"
+      )
+    } else if (ncol(dose_groups) > 0L) {
+      groups <- dplyr::bind_cols(groups, dose_groups)
+    }
+    group_cols <- union(group_cols, dose_group_cols)
+  }
+  if (is.data.frame(data$intervals)) {
+    shared_int <- group_cols[group_cols %in% names(data$intervals)]
+    if (length(shared_int) > 0L) {
+      groups <- pknca_join_keyed(
+        x = groups,
+        y = data$intervals[0L, shared_int, drop = FALSE],
+        by = shared_int,
+        relationship = "one-to-one",
+        type = "left"
+      )
+    }
+  }
+  groups
+}
+
+# Build a zero-row results tibble with the columns and types that pk_nca_run()
+# produces when at least one interval has results (before setExcludeColumn()
+# and pknca_unit_conversion()).
+pk_nca_empty_result <- function(data) {
+  groups <- pk_nca_empty_groups(data)
+  cols <- list()
+  if (is_frac_unbound_pk(data)) {
+    cols$frac_unbound <- character(0)
+  }
+  for (col in names(groups)) {
+    cols[[col]] <- groups[[col]]
+  }
+  cols$start <- numeric(0)
+  cols$end <- numeric(0)
+  keep_cols <- interval_keep_cols(data)
+  extra_keep <- setdiff(
+    intersect(keep_cols, names(data$intervals)),
+    names(cols)
+  )
+  for (col in extra_keep) {
+    cols[[col]] <- data$intervals[[col]][0L]
+  }
+  cols$PPTESTCD <- character(0)
+  cols$PPORRES <- numeric(0)
+  cols$PPANMETH <- character(0)
+  tibble::new_tibble(cols, nrow = 0L)
 }
 
 #' Calculate the NCA results for a PKNCAdata object
@@ -145,7 +268,10 @@ pk_nca_calculate <- function(data, verbose) {
       extra_conc_cols = pknca_timeu_extra_col(as_PKNCAconc(data_calc))
     )
   pk_nca_run_splitdata(
-    splitdata = splitdata, data = data, data_calc = data_calc, verbose = verbose
+    splitdata = splitdata,
+    data = data,
+    data_calc = data_calc,
+    verbose = verbose
   )
 }
 
@@ -450,10 +576,14 @@ assert_frac_unbound_intervals <- function(
       post_bolus_times[[idx]]
     }
     for (i in seq_len(nrow(intervals))) {
-      fu <- filter_interval(
-        conc_rows, start = intervals$start[i], end = intervals$end[i],
-        include_end = !(intervals$end[i] %in% pb_times)
-      )$frac_unbound
+      fu <-
+        filter_interval(
+          conc_rows,
+          start = intervals$start[i],
+          end = intervals$end[i],
+          include_end = !(intervals$end[i] %in% pb_times),
+          by = if (sparse) conc_rows$subject else NULL
+        )$frac_unbound
       if (anyNA(fu) && !all(is.na(fu))) {
         rlang::abort(
           sprintf(
@@ -474,15 +604,19 @@ assert_frac_unbound_intervals <- function(
 #' @param conc_rows Concentration rows for the group
 #' @param intervals Interval table for the group
 #' @param pb_times Post-bolus sample times excluded when matching interval end
+#' @param sparse Are the rows pooled samples of several subjects?
 #' @returns Logical scalar
 #' @keywords Internal
 #' @noRd
 interval_has_unbound_conc <- function(
-  i, conc_rows, intervals, pb_times = numeric(0)
+  i, conc_rows, intervals, pb_times = numeric(0), sparse = FALSE
 ) {
   rows <- filter_interval(
-    conc_rows, start = intervals$start[i], end = intervals$end[i],
-    include_end = !(intervals$end[i] %in% pb_times)
+    conc_rows,
+    start = intervals$start[i],
+    end = intervals$end[i],
+    include_end = !(intervals$end[i] %in% pb_times),
+    by = if (sparse) conc_rows$subject else NULL
   )
   any(!is.na(rows$frac_unbound))
 }
@@ -515,9 +649,13 @@ pk_nca_keep_unbound_intervals <- function(
       post_bolus_times[[idx]]
     }
     has_rows <- vapply(
-      X = seq_len(nrow(intervals)), FUN = interval_has_unbound_conc,
-      FUN.VALUE = logical(1), conc_rows = conc_rows,
-      intervals = intervals, pb_times = pb_times
+      X = seq_len(nrow(intervals)),
+      FUN = interval_has_unbound_conc,
+      FUN.VALUE = logical(1),
+      conc_rows = conc_rows,
+      intervals = intervals,
+      pb_times = pb_times,
+      sparse = sparse
     )
     splitdata$data_intervals[[idx]] <- intervals[has_rows, , drop = FALSE]
     keep[idx] <- any(has_rows)
@@ -607,19 +745,182 @@ pk_nca_result_to_df <- function(group_info, result) {
 #' @param start,end The beginning and end times of the interval
 #' @param include_na Should rows with an `NA` `time` be kept?
 #' @param include_end Should a row with `time == end` be kept?
+#' @param by Optional grouping vector (such as subject identifiers for sparse
+#'   PK) passed to `snap_time()` so boundary snapping runs within each group
 #' @returns The rows of `data` selected for the interval
 #' @keywords Internal
-filter_interval <- function(data, start, end, include_na=FALSE, include_end=TRUE) {
+filter_interval <- function(data, start, end, include_na=FALSE,
+                            include_end=TRUE, by=NULL) {
+  data$time <- snap_time(data$time, c(start, end), by = by)
   mask_na <- include_na & is.na(data$time)
-  mask_keep_start <- start <= data$time
+  mask_keep_start <- data$time >= start
   mask_keep_end <-
     if (include_end) {
       data$time <= end
     } else {
       data$time < end
     }
-  mask_time <- mask_keep_start & mask_keep_end
-  data[mask_na | mask_time, ]
+  mask_time <- (mask_keep_start & mask_keep_end) %in% TRUE
+  data[mask_na | mask_time, , drop = FALSE]
+}
+
+# Dose start times and infusion end times (for nonzero finite durations) from
+# a dose schedule, used to snap concentration times to matching dose events.
+interval_dose_targets <- function(time.dose, duration.dose = NULL) {
+  if (is.null(time.dose) || length(time.dose) == 0L) {
+    return(numeric(0))
+  }
+  valid_t <- is.finite(time.dose)
+  starts <- time.dose[valid_t]
+  targets <- starts
+  if (!is.null(duration.dose) && length(duration.dose) > 0L) {
+    dur <-
+      if (length(duration.dose) == 1L) {
+        rep(duration.dose, length(time.dose))
+      } else if (length(duration.dose) == length(time.dose)) {
+        duration.dose
+      } else {
+        rep(NA_real_, length(time.dose))
+      }
+    has_dur <- valid_t & is.finite(dur) & (dur > 0)
+    if (any(has_dur)) {
+      ends <- snap_time(time.dose[has_dur] + dur[has_dur], starts)
+      targets <- c(targets, ends)
+    }
+  }
+  unique(targets)
+}
+
+# Interval bounds, dose times, and infusion ends on the original time scale,
+# with dose targets aligned to the exact bounds so a dose ending at a bound
+# yields a single target.
+unshifted_interval_targets <- function(start, end,
+                                       time.dose = NULL,
+                                       duration.dose = NULL,
+                                       time.dose.group = NULL,
+                                       duration.dose.group = NULL) {
+  bounds <- c(start, end)
+  dose_targets <-
+    c(
+      interval_dose_targets(time.dose, duration.dose),
+      interval_dose_targets(time.dose.group, duration.dose.group)
+    )
+  unique(c(bounds, snap_time(dose_targets, bounds)))
+}
+
+# Snap pooled sparse concentration times within each subject against an
+# interval's bounds, dose times, and infusion ends, and rebuild the mean
+# profile whenever any sample moved so replicates at one target time pool
+# together.
+snap_sparse_interval_data <- function(data_sparse_conc, data_conc, start, end,
+                                      data_dose = NULL, dose_interval = NULL) {
+  bounds <- c(start, end)
+  dose_group_times <-
+    if (is.data.frame(data_dose) && nrow(data_dose) > 0L) {
+      snap_time(data_dose$time, bounds)
+    } else {
+      NULL
+    }
+  dose_group_dur <-
+    if (is.data.frame(data_dose) && nrow(data_dose) > 0L) {
+      data_dose[["duration"]]
+    } else {
+      NULL
+    }
+  dose_iv_times <-
+    if (is.data.frame(dose_interval) && nrow(dose_interval) > 0L) {
+      dose_interval$time
+    } else {
+      NULL
+    }
+  dose_iv_dur <-
+    if (is.data.frame(dose_interval) && nrow(dose_interval) > 0L) {
+      dose_interval[["duration"]]
+    } else {
+      NULL
+    }
+  targets <-
+    unshifted_interval_targets(
+      start = start,
+      end = end,
+      time.dose = dose_iv_times,
+      duration.dose = dose_iv_dur,
+      time.dose.group = dose_group_times,
+      duration.dose.group = dose_group_dur
+    )
+  snapped_time <-
+    snap_time(data_sparse_conc$time, targets, by = data_sparse_conc$subject)
+  if (!identical(snapped_time, data_sparse_conc$time)) {
+    data_sparse_conc$time <- snapped_time
+    data_sparse_conc <-
+      data_sparse_conc[order(data_sparse_conc$time), , drop = FALSE]
+    if (!is.null(data_conc)) {
+      data_conc <- sparse_mean_profile(data_sparse_conc)
+    }
+  }
+  list(data_sparse_conc = data_sparse_conc, data_conc = data_conc)
+}
+
+# Snap sparse observation times within each subject, using the group's times
+# for the same subject as context when subject identifiers match both vectors.
+snap_sparse_times <- function(time, targets, subject = NULL,
+                              time_group = NULL, subject_group = NULL) {
+  by_sparse <-
+    if (!is.null(subject) && length(subject) == length(time)) {
+      subject
+    } else {
+      NULL
+    }
+  has_group_by <-
+    !is.null(by_sparse) &&
+    !is.null(time_group) &&
+    !is.null(subject_group) &&
+    length(subject_group) == length(time_group)
+  if (has_group_by) {
+    snap_time(
+      time,
+      targets,
+      all_x = time_group,
+      by = by_sparse,
+      all_by = subject_group
+    )
+  } else if (!is.null(by_sparse)) {
+    snap_time(time, targets, by = by_sparse)
+  } else {
+    sparse_all <- if (is.null(time_group)) time else time_group
+    snap_time(time, targets, all_x = sparse_all)
+  }
+}
+
+# Interval bounds, dose times, and infusion ends on the shifted scale
+# (`time - start`), including spanning infusions that started before `start`.
+shifted_interval_targets <- function(start, end,
+                                     time.dose = NULL,
+                                     duration.dose = NULL,
+                                     time.dose.group = NULL,
+                                     duration.dose.group = NULL) {
+  dose_targets <-
+    if (!is.null(time.dose)) {
+      interval_dose_targets(time.dose - start, duration.dose)
+    } else {
+      numeric(0)
+    }
+  if (!is.null(time.dose.group)) {
+    hl_doses <-
+      hl_doses_before_end(
+        time.dose = time.dose.group,
+        duration.dose = duration.dose.group,
+        start = start,
+        end = end
+      )
+    dose_targets <-
+      c(
+        dose_targets,
+        interval_dose_targets(hl_doses$time.dose, hl_doses$duration.dose)
+      )
+  }
+  bounds <- c(0, end - start)
+  unique(c(bounds, snap_time(dose_targets, bounds)))
 }
 
 # Select all doses of a group that start before `end` (excluding NA times and a
@@ -637,6 +938,7 @@ hl_doses_before_end <- function(time.dose, duration.dose, start, end) {
       class = "pknca_error_hl_dose_duration_length"
     )
   }
+  time.dose <- snap_time(time.dose, c(start, end))
   mask <- (time.dose < end) %in% TRUE
   if (!any(mask)) {
     return(list(time.dose = NA_real_, duration.dose = NA_real_))
@@ -719,21 +1021,29 @@ inform_sparse_auc_method <- function(intervals, options) {
 # pk.nca.interval() does for a single interval, here over the whole
 # specification.  Without it, only what the specification names itself, which is
 # what a message about the request should talk about.
-interval_requested_params <- function(intervals, expand = TRUE) {
-  all_intervals <- get.interval.cols()
+interval_requested_params <- function(intervals, expand = TRUE,
+                                      all_intervals = get.interval.cols(),
+                                      row = NULL, cols = NULL) {
   param_names <- setdiff(names(all_intervals), c("start", "end"))
+  check_cols <-
+    if (is.null(cols)) intersect(param_names, names(intervals)) else cols
   requested <- stats::setNames(logical(length(param_names)), param_names)
-  for (n in intersect(param_names, names(intervals))) {
-    requested[[n]] <- any(intervals[[n]] %in% TRUE)
+  for (n in check_cols) {
+    requested[[n]] <-
+      if (is.null(row)) {
+        any(intervals[[n]] %in% TRUE)
+      } else {
+        isTRUE(intervals[[n]][row])
+      }
   }
-  if (expand) {
-    for (n in rev(param_names)) {
-      if (requested[[n]]) {
-        requested[spec_all_depends(all_intervals[[n]])] <- TRUE
+  if (expand && any(requested)) {
+    for (idx in rev(seq_len(max(which(requested))))) {
+      if (requested[idx]) {
+        requested[spec_all_depends(all_intervals[[param_names[idx]]])] <- TRUE
       }
     }
   }
-  names(requested)[requested]
+  param_names[requested]
 }
 
 # The data source a sparse parameter's calculation function reads when its
@@ -790,6 +1100,7 @@ impute_conc_time <- function(impute_funs, conc, time, start, end,
   # Decided once, on the profile as given:  a row that a method adds has the
   # fill volume, which would make any profile look like one of collections
   drop_missing_start <- drop_missing_start && !impute_profile_is_collections(impute_data)
+  plain_options <- unmark_pknca_options(options)
   for (current_fun_nm in impute_funs) {
     if (drop_missing_start && impute_method_drops_missing_start(current_fun_nm)) {
       # The method treats a missing start concentration as no row, so the
@@ -806,7 +1117,7 @@ impute_conc_time <- function(impute_funs, conc, time, start, end,
     impute_args$end <- end
     impute_args$conc.group <- conc.group
     impute_args$time.group <- time.group
-    impute_args$options <- options
+    impute_args$options <- plain_options
     new_data <- do.call(current_fun_nm, args=impute_args)
     impute_data <-
       impute_align_obs(
@@ -1088,56 +1399,8 @@ pk_nca_unwrap_pmap_error <- function(e, group_prefixes = character()) {
   rlang::cnd_signal(e)
 }
 
-# Keep a cav infinite-interval warning in `collector`, counting occurrences,
-# and muffle it.
-pk_nca_keep_cav_warning <- function(cnd, collector) {
-  collector$n_cav_infinite <- (collector$n_cav_infinite %||% 0L) + 1L
-  pknca_keep_regimen_warning(cnd, collector)
-}
-
-# Evaluate `expr`, collecting `pknca_warning_cav_infinite_interval` warnings in
-# `collector` and letting all other warnings pass through unchanged.
-pk_nca_collect_cav_warnings <- function(expr, collector) {
-  keep_warning <- purrr::partial(
-    pk_nca_keep_cav_warning,
-    collector = collector
-  )
-  withCallingHandlers(
-    expr,
-    pknca_warning_cav_infinite_interval = keep_warning
-  )
-}
-
-# Re-signal each warning collected in `collector` once, preserving its class
-# and message.
-pk_nca_signal_collected_warnings <- function(collector) {
-  for (cnd in collector$conditions) {
-    rlang::cnd_signal(cnd)
-  }
-  invisible(NULL)
-}
-
-# Emit one run-level `pknca_warning_cav_infinite_interval` warning giving the
-# number of affected intervals, when any were collected in `collector`.
-pk_nca_emit_cav_warnings <- function(collector) {
-  n <- collector$n_cav_infinite %||% 0L
-  if (n > 0L) {
-    rlang::warn(
-      sprintf(
-        "%d %s no finite end; average concentration is 0",
-        n,
-        ngettext(n, msg1 = "interval has", msg2 = "intervals have")
-      ),
-      class = "pknca_warning_cav_infinite_interval"
-    )
-  }
-  invisible(NULL)
-}
-
 # Run one interval calculation, rejecting intervals that use both half-life
-# inclusion and exclusion flags.  Collapse repeated cav infinite-interval
-# warnings within one interval so that the run-level collector counts affected
-# intervals rather than parameter evaluations.
+# inclusion and exclusion flags.
 pk_nca_run_interval <- function(args, uses_include_hl, uses_exclude_hl,
                                 regimen_warnings) {
   if (uses_include_hl && uses_exclude_hl) {
@@ -1149,14 +1412,9 @@ pk_nca_run_interval <- function(args, uses_include_hl, uses_exclude_hl,
       class = "pknca_error_include_exclude_halflife"
     )
   }
-  cav_warnings <- pknca_regimen_warning_collector()
-  on.exit(pk_nca_signal_collected_warnings(cav_warnings), add = TRUE)
-  pk_nca_collect_cav_warnings(
-    pknca_collect_regimen_warnings(
-      do.call(pk.nca.interval, args),
-      regimen_warnings
-    ),
-    cav_warnings
+  pknca_collect_regimen_warnings(
+    do.call(pk.nca.interval, args),
+    regimen_warnings
   )
 }
 
@@ -1294,35 +1552,65 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
     has_calc_dense <- any_sparse_dense_in_interval(current_interval, sparse=FALSE)
     has_calc_sparse <-
       has_sparse_data && any_sparse_dense_in_interval(current_interval, sparse=TRUE)
+    # Choose only times between the start and end; a sample drawn just after an
+    # IV bolus at the end belongs to the next dose.
     include_end <- !(data_intervals$end[i] %in% post_bolus_times)
-    # Choose only times between the start and end.
-    conc_data_interval <- filter_interval(
-      data_conc, start = data_intervals$start[i], end = data_intervals$end[i],
-      include_end = include_end
-    )
-    conc_sparse_interval <- if (has_sparse_data) {
-      filter_interval(
-        data_sparse_conc, start = data_intervals$start[i],
-        end = data_intervals$end[i], include_end = include_end
-      )
-    } else {
-      NULL
-    }
     dose_data_interval <- if (!has_dose_data) {
       NA_data_dose_
     } else {
-      # include_end=FALSE so that a dose at the end of an interval is not included
+      # include_end=FALSE so a dose at the end of an interval is not included
       filter_interval(
-        data_dose, start = data_intervals$start[i], end = data_intervals$end[i],
-        include_na = TRUE, include_end = FALSE
+        data_dose,
+        start = data_intervals$start[i],
+        end = data_intervals$end[i],
+        include_na = TRUE,
+        include_end = FALSE
       )
     }
     if (nrow(dose_data_interval) > 0) {
-      dose_data_interval <- dose_data_interval[order(dose_data_interval$time),]
+      dose_data_interval <-
+        dose_data_interval[order(dose_data_interval$time), , drop = FALSE]
     } else {
       # When all data are filtered out
       dose_data_interval <- NA_data_dose_
     }
+    if (has_sparse_data) {
+      snapped_sparse <-
+        snap_sparse_interval_data(
+          data_sparse_conc = data_sparse_conc,
+          data_conc = data_conc,
+          start = data_intervals$start[i],
+          end = data_intervals$end[i],
+          data_dose = data_dose,
+          dose_interval = dose_data_interval
+        )
+      conc_group_i <- snapped_sparse$data_conc
+      sparse_group_i <- snapped_sparse$data_sparse_conc
+      conc_sparse_interval <-
+        filter_interval(
+          sparse_group_i,
+          start = data_intervals$start[i],
+          end = data_intervals$end[i],
+          include_end = include_end,
+          by = sparse_group_i$subject
+        )
+      conc_sparse_interval <-
+        conc_sparse_interval[order(conc_sparse_interval$time), , drop = FALSE]
+    } else {
+      conc_group_i <- data_conc
+      sparse_group_i <- NULL
+      conc_sparse_interval <- NULL
+    }
+    conc_data_interval <-
+      filter_interval(
+        conc_group_i,
+        start = data_intervals$start[i],
+        end = data_intervals$end[i],
+        include_end = include_end
+      )
+    # Sort the data in time order
+    conc_data_interval <-
+      conc_data_interval[order(conc_data_interval$time), , drop = FALSE]
     # Setup for detailed error reporting in case it's needed
     error_preamble <-
       paste(
@@ -1365,10 +1653,10 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
         route=dose_data_interval$route,
         impute_method=impute_method,
         # Group-level data
-        conc.group=data_conc$conc,
-        time.group=data_conc$time,
-        volume.group=data_conc[["volume"]],
-        duration.conc.group=data_conc[["duration"]],
+        conc.group = conc_group_i$conc,
+        time.group = conc_group_i$time,
+        volume.group = conc_group_i[["volume"]],
+        duration.conc.group = conc_group_i[["duration"]],
         dose.group=data_dose$dose,
         time.dose.group=data_dose$time,
         duration.dose.group=data_dose$duration,
@@ -1383,8 +1671,9 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
         args$conc.sparse <- conc_sparse_interval$conc
         args$time.sparse <- conc_sparse_interval$time
         args$subject <- conc_sparse_interval$subject
-        args$conc.sparse.group <- data_sparse_conc$conc
-        args$time.sparse.group <- data_sparse_conc$time
+        args$conc.sparse.group <- sparse_group_i$conc
+        args$time.sparse.group <- sparse_group_i$time
+        args$subject.group <- sparse_group_i$subject
       }
       uses_include_hl <- FALSE
       if ("include_half.life" %in% names(conc_data_interval)) {
@@ -1428,9 +1717,13 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
       # Add all the new data into the output, keeping the dense and sparse
       # results apart (pk.nca() reports every dense result before any sparse
       # one)
-      sparse_row <- attr(calculated_interval, "sparse")
       interval_cols <-
-        current_interval[, c("start", "end", options$keep_interval_cols), drop=FALSE]
+        current_interval[
+          ,
+          c("start", "end", options$keep_interval_cols),
+          drop = FALSE
+        ]
+      sparse_row <- attr(calculated_interval, "sparse")
       if (any(!sparse_row)) {
         ret_dense[[length(ret_dense) + 1L]] <-
           bind_interval_result(interval_cols, calculated_interval[!sparse_row, , drop=FALSE])
@@ -1542,7 +1835,7 @@ spec_has_by_route <- function(spec) {
 
 # Route class for one interval (one of pknca_routes()), delegating to
 # governing_route().  Uses the group's doses when present (matching
-# pknca_cdisc_governing_dose()), falling back to the interval's own dose
+# resolve_interval_governing_doses()), falling back to the interval's own dose
 # arguments in direct pk.nca.interval() calls.
 interval_route_class <- function(route, duration.dose,
                                  time.dose = NULL,
@@ -1607,14 +1900,61 @@ pk_nca_source_map <- function(conc, time, volume, duration.conc,
                               conc.sparse, time.sparse,
                               conc.sparse.group, time.sparse.group,
                               subject, lloq, interval, options,
-                              has_sparse_conc) {
+                              has_sparse_conc, subject.group = NULL) {
+  iv_start <- interval$start[1]
+  iv_end <- interval$end[1]
+  time_start <- interval[["start"]] - iv_start
+  time_end <- interval[["end"]] - iv_start
+  shifted_targets <-
+    shifted_interval_targets(
+      start = iv_start,
+      end = iv_end,
+      time.dose = time.dose,
+      duration.dose = duration.dose,
+      time.dose.group = time.dose.group,
+      duration.dose.group = duration.dose.group
+    )
+  time_all_shifted <-
+    if (is.null(time.group)) time - iv_start else time.group - iv_start
+  time_shifted <-
+    snap_time(time - iv_start, shifted_targets, all_x = time_all_shifted)
+  dose_all_shifted <-
+    if (is.null(time.dose.group)) {
+      time.dose - iv_start
+    } else {
+      time.dose.group - iv_start
+    }
+  time_dose_shifted <-
+    snap_time(
+      time.dose - iv_start,
+      c(time_start, time_end),
+      all_x = dose_all_shifted
+    )
+  time_sparse_shifted <-
+    if (has_sparse_conc) {
+      sparse_group_shifted <-
+        if (is.null(time.sparse.group)) {
+          NULL
+        } else {
+          time.sparse.group - iv_start
+        }
+      snap_sparse_times(
+        time = time.sparse - iv_start,
+        targets = shifted_targets,
+        subject = subject,
+        time_group = sparse_group_shifted,
+        subject_group = subject.group
+      )
+    } else {
+      NULL
+    }
   list(
     conc = conc,
-    time = time - interval$start[1],
+    time = time_shifted,
     volume = volume,
     duration.conc = duration.conc,
     dose = dose,
-    time.dose = time.dose - interval$start[1],
+    time.dose = time_dose_shifted,
     duration.dose = duration.dose,
     route = route,
     conc.group = conc.group,
@@ -1630,16 +1970,15 @@ pk_nca_source_map <- function(conc, time, volume, duration.conc,
     # The pooled individual samples and their subject identifiers are given
     # only for sparse PK
     conc.sparse = conc.sparse,
-    time.sparse =
-      if (has_sparse_conc) time.sparse - interval$start[1] else NULL,
+    time.sparse = time_sparse_shifted,
     conc.sparse.group = conc.sparse.group,
     time.sparse.group = time.sparse.group,
     subject = subject,
     lloq = lloq,
     start = interval[["start"]],
     end = interval[["end"]],
-    time.start = interval[["start"]] - interval$start[1],
-    time.end = interval[["end"]] - interval$start[1],
+    time.start = time_start,
+    time.end = time_end,
     options = options
   )
 }
@@ -1683,6 +2022,9 @@ pk_nca_source_map <- function(conc, time, volume, duration.conc,
 #'   lower limit of quantification passed to [pk.calc.half.life()] for the Tobit
 #'   half-life method.
 #' @param subject Subject identifiers for the pooled sparse samples
+#' @param subject.group Subject identifiers for the pooled sparse samples for
+#'   all data for the group (matching `conc.sparse.group` and
+#'   `time.sparse.group`).  `NULL` for dense PK.
 #' @param timeu The time unit of the group's times:  `NULL` when it is not
 #'   known, which is taken to be hours, or `NA` when it cannot be used.  A
 #'   \eqn{\tau} detected from the dose times is matched to the nominal dosing
@@ -1709,7 +2051,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
                             conc.sparse.group=NULL, time.sparse.group=NULL,
                             impute_method=NA_character_,
                             include_half.life=NULL, exclude_half.life=NULL, lloq=NULL,
-                            subject=NULL, interval, options=list(), timeu=NULL) {
+                            subject=NULL, interval, options=list(), timeu=NULL,
+                            subject.group=NULL) {
   if (!checkmate::test_data_frame(interval, nrows = 1)) {
     rlang::abort(
       "Please report a bug.  Interval must be a one-row data.frame",
@@ -1720,6 +2063,52 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   # same imputation the mean profile gets.
   has_sparse_conc <- !is.null(conc.sparse)
   sparse_impute_changed <- FALSE
+  # Snap times that agree with the interval bounds, dose times, or infusion
+  # ends within floating-point tolerance to those exact values so route
+  # resolution, imputation, and all parameters see exact boundary times.
+  iv_start <- interval$start[1]
+  iv_end <- interval$end[1]
+  bounds <- c(iv_start, iv_end)
+  dose_all <- if (is.null(time.dose.group)) time.dose else time.dose.group
+  time.dose <- snap_time(time.dose, bounds, all_x = dose_all)
+  if (!is.null(time.dose.group)) {
+    time.dose.group <- snap_time(time.dose.group, bounds)
+  }
+  unshifted_targets <-
+    unshifted_interval_targets(
+      start = iv_start,
+      end = iv_end,
+      time.dose = time.dose,
+      duration.dose = duration.dose,
+      time.dose.group = time.dose.group,
+      duration.dose.group = duration.dose.group
+    )
+  time_all <- if (is.null(time.group)) time else time.group
+  time <- snap_time(time, unshifted_targets, all_x = time_all)
+  if (!is.null(time.group)) {
+    time.group <- snap_time(time.group, unshifted_targets)
+  }
+  if (has_sparse_conc) {
+    time.sparse <-
+      snap_sparse_times(
+        time = time.sparse,
+        targets = unshifted_targets,
+        subject = subject,
+        time_group = time.sparse.group,
+        subject_group = subject.group
+      )
+  }
+  if (!is.null(time.sparse.group)) {
+    by_sparse_group <-
+      if (!is.null(subject.group) &&
+          length(subject.group) == length(time.sparse.group)) {
+        subject.group
+      } else {
+        NULL
+      }
+    time.sparse.group <-
+      snap_time(time.sparse.group, unshifted_targets, by = by_sparse_group)
+  }
 
   # Determine exactly what needs to be calculated in what order.  Start with
   # the interval specification and find any dependencies that are not listed
@@ -1841,7 +2230,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
         conc.sparse.group = conc.sparse.group,
         time.sparse.group = time.sparse.group,
         subject = subject, lloq = lloq, interval = interval,
-        options = options, has_sparse_conc = has_sparse_conc
+        options = options, has_sparse_conc = has_sparse_conc,
+        subject.group = subject.group
       )
   }
   if (apply_imputation) {
@@ -2003,7 +2393,8 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
       conc.sparse.group = conc.sparse.group,
       time.sparse.group = time.sparse.group,
       subject = subject, lloq = lloq, interval = interval,
-      options = options, has_sparse_conc = has_sparse_conc
+      options = options, has_sparse_conc = has_sparse_conc,
+      subject.group = subject.group
     )
   # Do the calculations
   for (n in to_calculate) {
@@ -2074,7 +2465,12 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
               timeu=timeu
             )
         } else if (arg_mapped %in% names(current_source_map)) {
-          call_args[[arg_formal]] <- current_source_map[[arg_mapped]]
+          val <- current_source_map[[arg_mapped]]
+          if (identical(arg_mapped, "options") &&
+              !is_pknca_pkg_fun_name(current_fun)) {
+            val <- unmark_pknca_options(val)
+          }
+          call_args[[arg_formal]] <- val
         } else if (arg_mapped %in% names(computed_value)) {
           # A parameter calculated earlier in this interval carries its
           # exclusion into anything calculated from it

@@ -759,33 +759,126 @@ test_that("lin-log integrates equal concentrations after Tmax linearly (#720)", 
   )
 })
 
-test_that("pk.calc.auc and wrappers: method attribute is set and propagated", {
-
-  auc_params <- c(
-    "auc", "auc.last", "auc.inf.obs", "auc.inf.pred", "auc.all",
-    "aumc.last", "aumc.inf.obs", "aumc.inf.pred", "aumc.all"
+auc_test_check_iv_int_method <- function(fn, fn_name, method) {
+  is_aumc <- identical(fn_name, "pk.calc.aumciv.int")
+  base_fn <- if (is_aumc) pk.calc.aumcint.last else pk.calc.aucint.last
+  auxc_arg <- if (is_aumc) "aumc" else "auc"
+  base_val <- base_fn(
+    conc = c(1, 3, 2, 1),
+    time = c(-1, 0.5, 1, 2),
+    start = 0,
+    end = 2,
+    time.dose = 0,
+    route = "intravascular",
+    method = method
   )
+  call_args <- list(
+    conc = c(1, 3, 2, 1),
+    time = c(-1, 0.5, 1, 2),
+    start = 0,
+    end = 2,
+    time.dose = 0,
+    route = "intravascular",
+    options = list(auc.method = method)
+  )
+  call_args[[auxc_arg]] <- base_val
+  v_last <- do.call(fn, call_args)
+  expect_equal(
+    attr(v_last, "method"),
+    c(
+      paste0("AUC: ", method),
+      "Interpolation: dose-aware",
+      "Extrapolation: none"
+    ),
+    info = paste(fn_name, "AUClast with method", method)
+  )
+
+  call_args_inf <- call_args
+  call_args_inf$end <- 3
+  call_args_inf$auc.type <- "AUCinf"
+  call_args_inf$lambda.z <- 1
+  call_args_inf$clast <- 1
+  call_args_inf[[auxc_arg]] <- 2
+  v_inf <- do.call(fn, call_args_inf)
+  expect_equal(
+    attr(v_inf, "method"),
+    c(
+      paste0("AUC: ", method),
+      "Interpolation: dose-aware",
+      "Extrapolation: half-life"
+    ),
+    info = paste(fn_name, "AUCinf with method", method)
+  )
+}
+
+auc_test_check_direct_method <- function(fn, fn_name, auc_args, method) {
+  args_fun <- auc_args[intersect(names(auc_args), names(formals(fn)))]
+  if (fn_name %in% c("pk.calc.aucint", "pk.calc.aumcint")) {
+    # Generic interval wrappers forward interval bounds through `...`.
+    args_fun$interval <- auc_args$interval
+  }
+  args_fun$method <- method
+  v <- do.call(fn, args_fun)
+  expected <-
+    if (grepl("^pk\\.calc\\.au(m)?cint", fn_name)) {
+      c(
+        paste0("AUC: ", method),
+        "Interpolation: not dose-aware (no dosing data)",
+        "Extrapolation: none"
+      )
+    } else {
+      paste0("AUC: ", method)
+    }
+  expect_equal(
+    attr(v, "method"),
+    expected,
+    info = paste(fn_name, "with method", method)
+  )
+}
+
+test_that("AUC and AUMC functions from pknca_auc_roots() set and propagate the method attribute", {
+  all_cols <- get.interval.cols()
+  roots <- expect_registry_members(
+    PKNCA:::pknca_auc_roots(),
+    required = c(
+      "auclast", "aucint.last", "aucivlast", "aucivint.last",
+      "aumclast", "aumcint.last", "aumcivlast", "aumcivint.last"
+    )
+  )
+  root_funs <- expect_registry_members(
+    unique(vapply(X = all_cols[roots], FUN = "[[", "FUN", FUN.VALUE = "")),
+    required = c(
+      "pk.calc.auc.last", "pk.calc.aucint.last", "pk.calc.auciv", "pk.calc.auciv.int",
+      "pk.calc.aumc.last", "pk.calc.aumcint.last", "pk.calc.aumciv", "pk.calc.aumciv.int"
+    )
+  )
+  auc_funs <- unique(c(
+    "pk.calc.auc", "pk.calc.aumc", "pk.calc.aucint", "pk.calc.aumcint",
+    root_funs
+  ))
   auc_methods <- c("linear", "lin up/log down", "lin-log")
   auc_args <- list(
-    conc=c(0,1,1),
-    time=0:2,
-    interval=c(0,2),
-    lambda.z=1,
+    conc = c(3, 2, 1),
+    time = 0:2,
+    interval = c(0, 2),
+    start = 0,
+    end = 2,
+    lambda.z = 1,
     clast.pred = 1,
-    clast.obs = 1
+    clast.obs = 1,
+    c0 = 4,
+    auc = 2,
+    aumc = 2
   )
 
-  for (param in auc_params) {
-    auc_fun <- get(paste0("pk.calc.", param))
-    args_fun <- auc_args[intersect(names(auc_args), names(formals(auc_fun)))]
+  for (fn_name in auc_funs) {
+    fn <- getExportedValue("PKNCA", fn_name)
     for (method in auc_methods) {
-      args_fun$method <- method
-      v <- do.call(auc_fun, args_fun)
-      expect_equal(
-        attr(v, "method"),
-        paste0("AUC: ", method),
-        info=paste("pk.calc.param sets method attribute for", param, "with method", method)
-      )
+      if (fn_name %in% c("pk.calc.auciv.int", "pk.calc.aumciv.int")) {
+        auc_test_check_iv_int_method(fn, fn_name, method)
+      } else {
+        auc_test_check_direct_method(fn, fn_name, auc_args, method)
+      }
     }
   }
 })
@@ -1313,6 +1406,127 @@ test_that("pk.calc.auc AUCall is additive over partial intervals in the post-tla
   )
 })
 
+test_that("AUCall equals AUClast when the last sample is above LOQ and adds only the BLQ triangle otherwise", {
+  # Last sample above LOQ: c(0, 2, 1) at 0:2.
+  # Linear: AUC = 1 + 1.5 = 2.5; AUMC = 0.5*(0 + 2) + 0.5*(2 + 2) = 3.
+  # Log down on [1, 2]: AUC = 1 + 1/log(2); AUMC = 1 + 1/log(2)^2.
+  conc_pos <- c(0, 2, 1)
+  time_pos <- c(0, 1, 2)
+  # BLQ after last above-LOQ sample: c(0, 2, 1, 0) at c(0, 1, 2, 4).
+  # Post-Tlast triangle [2, 4]: AUC = 2 * 1 / 2 = 1; AUMC = 2 * (2*1 + 0) / 2 = 2.
+  conc_blq <- c(0, 2, 1, 0)
+  time_blq <- c(0, 1, 2, 4)
+
+  methods <- c("linear", "lin up/log down", "lin-log")
+  for (method in methods) {
+    exp_auc_last <- if (method == "linear") 2.5 else 1 + 1 / log(2)
+    exp_aumc_last <- if (method == "linear") 3 else 1 + 1 / log(2)^2
+    tol <- if (method == "linear") 0 else 1e-12
+
+    # Finite interval end past a positive last sample adds no area or moment
+    for (end_t in c(2, 4, 40, Inf)) {
+      expect_equal(
+        as.numeric(pk.calc.auc(conc_pos, time_pos, interval = c(0, end_t), auc.type = "AUCall", method = method)),
+        exp_auc_last,
+        tolerance = tol,
+        info = paste("auc", method, end_t)
+      )
+      expect_equal(
+        as.numeric(pk.calc.auc.all(conc_pos, time_pos, interval = c(0, end_t), method = method)),
+        exp_auc_last,
+        tolerance = tol,
+        info = paste("auc.all", method, end_t)
+      )
+      expect_equal(
+        as.numeric(pk.calc.aumc(conc_pos, time_pos, interval = c(0, end_t), auc.type = "AUCall", method = method)),
+        exp_aumc_last,
+        tolerance = tol,
+        info = paste("aumc", method, end_t)
+      )
+      expect_equal(
+        as.numeric(pk.calc.aumc.all(conc_pos, time_pos, interval = c(0, end_t), method = method)),
+        exp_aumc_last,
+        tolerance = tol,
+        info = paste("aumc.all", method, end_t)
+      )
+      expect_equal(
+        as.numeric(pk.calc.aucint.all(conc_pos, time_pos, start = 0, end = end_t, method = method)),
+        exp_auc_last,
+        tolerance = tol,
+        info = paste("aucint.all", method, end_t)
+      )
+      expect_equal(
+        as.numeric(pk.calc.aumcint.all(conc_pos, time_pos, start = 0, end = end_t, method = method)),
+        exp_aumc_last,
+        tolerance = tol,
+        info = paste("aumcint.all", method, end_t)
+      )
+    }
+
+    # Additivity across an interval end past a positive last sample
+    auc_part_1 <- as.numeric(pk.calc.auc.all(conc_pos, time_pos, interval = c(0, 1.5), method = method))
+    auc_part_2 <- as.numeric(pk.calc.auc.all(conc_pos, time_pos, interval = c(1.5, 4), method = method))
+    expect_equal(auc_part_1 + auc_part_2, exp_auc_last, tolerance = 1e-12, info = paste("additive", method))
+    expect_equal(
+      as.numeric(pk.calc.auc.all(conc_pos, time_pos, interval = c(2, 4), method = method)),
+      0,
+      info = paste("post-tlast zero", method)
+    )
+
+    # BLQ after the last above-LOQ value: adds only the [2, 4] triangle, not [4, 6]
+    expect_equal(
+      as.numeric(pk.calc.auc.all(conc_blq, time_blq, interval = c(0, 6), method = method)),
+      exp_auc_last + 1,
+      tolerance = tol,
+      info = paste("auc.all blq", method)
+    )
+    expect_equal(
+      as.numeric(pk.calc.aumc.all(conc_blq, time_blq, interval = c(0, 6), method = method)),
+      exp_aumc_last + 2,
+      tolerance = tol,
+      info = paste("aumc.all blq", method)
+    )
+    expect_equal(
+      as.numeric(pk.calc.aucint.all(conc_blq, time_blq, start = 0, end = 6, method = method)),
+      exp_auc_last + 1,
+      tolerance = tol,
+      info = paste("aucint.all blq", method)
+    )
+    expect_equal(
+      as.numeric(pk.calc.aumcint.all(conc_blq, time_blq, start = 0, end = 6, method = method)),
+      exp_aumc_last + 2,
+      tolerance = tol,
+      info = paste("aumcint.all blq", method)
+    )
+
+    # Dropping trailing BLQs via conc.blq leaves the last sample above LOQ
+    blq_drop_last <- list(first = "keep", middle = "drop", last = "drop")
+    expect_equal(
+      as.numeric(pk.calc.auc.all(conc_blq, time_blq, interval = c(0, 6), method = method, conc.blq = blq_drop_last)),
+      exp_auc_last,
+      tolerance = tol,
+      info = paste("auc.all blq drop", method)
+    )
+    expect_equal(
+      as.numeric(pk.calc.aumc.all(conc_blq, time_blq, interval = c(0, 6), method = method, conc.blq = blq_drop_last)),
+      exp_aumc_last,
+      tolerance = tol,
+      info = paste("aumc.all blq drop", method)
+    )
+  }
+
+  # IV back-extrapolation with AUCall and finite end past a positive last sample
+  # c0 = 4 at t = 0, conc = c(2, 1) at t = c(1, 2): linear AUC = 3 + 1.5 = 4.5, AUMC = 1 + 2 = 3
+  expect_equal(
+    as.numeric(pk.calc.auciv(conc = c(2, 1), time = c(1, 2), c0 = 4, auc = NA, auc.type = "AUCall", interval = c(0, 4), method = "linear")),
+    4.5
+  )
+  expect_equal(
+    as.numeric(pk.calc.aumciv(conc = c(2, 1), time = c(1, 2), c0 = 4, aumc = NA, auc.type = "AUCall", interval = c(0, 4), method = "linear")),
+    3
+  )
+})
+
 test_that("interval AUCs add up across a fall to a BLQ sample within the profile", {
   conc <- c(0, 4, 0, 6)
   time <- 0:3
@@ -1406,15 +1620,18 @@ test_that("negative concentrations use linear steps for lin up/log down and lin-
       ),
       classes = "pknca_warning_interval_inconsistent_parameters"
     )
-    suppressWarnings(
-      expect_warning(
-        res_inf_obj <- suppressWarnings(
-          pk.nca(o_data_inf),
-          classes = "pknca_warning_interval_inconsistent_parameters"
+    expect_warning(
+      suppressWarnings(
+        expect_warning(
+          res_inf_obj <- suppressWarnings(
+            pk.nca(o_data_inf),
+            classes = "pknca_warning_interval_inconsistent_parameters"
+          ),
+          class = "pknca_warning_negative_concentration"
         ),
-        class = "pknca_warning_negative_concentration"
+        classes = "pknca_warning_negative_concentration"
       ),
-      classes = "pknca_warning_negative_concentration"
+      class = "pknca_warning_cav_infinite_interval"
     )
     res_inf <- as.data.frame(res_inf_obj)
     vals_inf <- stats::setNames(res_inf$PPORRES, res_inf$PPTESTCD)
@@ -1423,8 +1640,17 @@ test_that("negative concentrations use linear steps for lin up/log down and lin-
     expect_equal(unname(vals_inf["aumclast"]), expected_aumclast, tolerance = 1e-10, info = method)
     expect_equal(unname(vals_inf["mrt.last"]), expected_mrt, tolerance = 1e-10, info = method)
     expect_equal(unname(vals_inf["cav.last"]), 0, info = method)
+    expect_identical(
+      unname(excl_inf["cav.last"]),
+      "The interval has no finite end",
+      info = method
+    )
     expect_true(is.na(vals_inf["deg.fluc"]), info = method)
-    expect_identical(unname(excl_inf["deg.fluc"]), "Cav is zero", info = method)
+    expect_identical(
+      unname(excl_inf["deg.fluc"]),
+      "The interval has no finite end; Cav is zero",
+      info = method
+    )
   }
 
   # lin-log with a negative concentration after tmax (tmax = 1):

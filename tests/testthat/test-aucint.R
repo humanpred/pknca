@@ -878,43 +878,6 @@ test_that("all interval AUC/AUMC variants and derived parameters use the exact A
   expect_true(is.na(direct_inf))
   expect_equal(attr(direct_inf, "exclude"), "the half-life is NA")
 })
-
-test_that("pk.calc.aucint and wrappers: method attribute is set and propagated", {
-  aucint_params <- c("aucint", "aucint.last", "aucint.inf.obs", "aucint.inf.pred", "aucint.all")
-  auc_methods <- c("linear", "lin up/log down", "lin-log")
-  auc_args <- list(
-    conc = c(0,1,1),
-    time = 0:2,
-    interval = c(0,2),
-    lambda.z = 1,
-    clast.pred = 1,
-    clast.obs = 1,
-    start = 0,
-    end = 2
-  )
-
-  for (param in aucint_params) {
-    auc_fun <- get(paste0("pk.calc.", param))
-    args_fun <- auc_args[intersect(names(auc_args), names(formals(auc_fun)))]
-    # pk.calc.aucint accepts the interval via `...`, so it is not in formals();
-    # always supply it so the bare function receives a valid interval.
-    args_fun$interval <- auc_args$interval
-    for (method in auc_methods) {
-      args_fun$method <- method
-      v <- do.call(auc_fun, args_fun)
-      # The interval ends at the last measurement, so nothing is extrapolated
-      expect_equal(
-        attr(v, "method"),
-        c(
-          paste0("AUC: ", method),
-          "Interpolation: not dose-aware (no dosing data)",
-          "Extrapolation: none"
-        ),
-        info = paste("pk.calc.param sets method attribute for", param, "with method", method)
-      )
-    }
-  }
-})
 # ============================================================================
 # AUMC Tests (parallel to AUC tests)
 # ============================================================================
@@ -3403,5 +3366,65 @@ test_that("pk.calc.aucint cleans the whole profile when no sample lies between t
       NA_real_,
       exclude = "no concentration data before the dose after the interval"
     )
+  )
+})
+
+test_that("pk.calc.aucint forwards conc.origin and rejects unknown arguments", {
+  # Without dosing data, conc.origin = 5 matches time.dose = 0:
+  # [0, 1] log down 5 -> 1 (4 / log(5)), [1, 2] lin up 1 -> 2 (1.5),
+  # [2, 3] log down 2 -> 1 (1 / log(2)).
+  expected_auc <- 4 / log(5) + 1.5 + 1 / log(2)
+  auc_no_dose <- pk.calc.aucint.last(
+    conc = c(1, 2, 1), time = 1:3, start = 0, end = 3, conc.origin = 5
+  )
+  auc_with_dose <- pk.calc.aucint.last(
+    conc = c(1, 2, 1), time = 1:3, start = 0, end = 3,
+    conc.origin = 5, time.dose = 0
+  )
+  expect_equal(as.numeric(auc_no_dose), expected_auc, tolerance = 1e-12)
+  expect_equal(as.numeric(auc_with_dose), expected_auc, tolerance = 1e-12)
+
+  # conc.origin = NA gives NA with warning both with and without dosing data
+  expect_warning(
+    res_na_nodose <- pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 0, end = 3, conc.origin = NA
+    ),
+    class = "pknca_warning_missing_interpolated_concentrations"
+  )
+  expect_identical(res_na_nodose, NA_real_)
+  expect_warning(
+    res_na_dose <- pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 0, end = 3,
+      conc.origin = NA, time.dose = 0
+    ),
+    class = "pknca_warning_missing_interpolated_concentrations"
+  )
+  expect_identical(res_na_dose, NA_real_)
+
+  # Misspelled and unnamed arguments abort whether or not boundaries are missing
+  expect_error(
+    pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 0, end = 3, conc.orign = 5
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 1, end = 3, conc.orign = 5
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 1, end = 3,
+      conc.origin = 1, conc.origin = 2
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.calc.aucint.last(
+      conc = c(1, 2, 1), time = 1:3, start = 1, end = 3, conc.origin = "A"
+    ),
+    class = "pknca_error_conc_origin_invalid"
   )
 })

@@ -28,7 +28,11 @@ test_that("the synonym table is well formed", {
     ifelse(tbl$route == "extravascular", "extravascular", "intravascular")
   )
   # Every canonical route has a spelling, including its own name
-  for (r in pknca_routes()) {
+  routes <- expect_registry_members(
+    pknca_routes(),
+    required = c("extravascular", "iv_bolus")
+  )
+  for (r in routes) {
     expect_true(r %in% tbl$synonym[tbl$route %in% r], info = r)
   }
   # Both PKNCAdose values are reachable, including the unresolved IV spellings
@@ -38,7 +42,11 @@ test_that("the synonym table is well formed", {
 
 test_that("every dose_route in the table is accepted by PKNCAdose", {
   tbl <- pknca_routes(synonyms = TRUE)
-  for (dr in unique(tbl$dose_route)) {
+  dose_routes <- expect_registry_members(
+    unique(tbl$dose_route),
+    required = c("extravascular", "intravascular")
+  )
+  for (dr in dose_routes) {
     d <- data.frame(id = 1, time = 0, dose = 1, route = dr)
     expect_equal(
       as.data.frame(PKNCAdose(d, dose ~ time | id, route = "route"))$route,

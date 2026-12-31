@@ -108,6 +108,7 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
                            .clast_name = "clast",
                            .call = rlang::caller_env()) {
   # Check the inputs
+  method_given <- !is.null(method)
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
   # The errors name the argument of the calling function (pk.calc.auc() and
   # the others), which has the same name
@@ -204,31 +205,44 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   }
   tlast_orig <- pk.calc.tlast(data$conc, data$time, check = FALSE)
   clast_obs_orig <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
-  lambda_z_interp <- if (auc.type %in% "AUCinf") lambda.z else NA_real_
-  clast_interp <- if (auc.type %in% "AUCinf") clast else clast_obs_orig
+  auc_type_calc <- resolve_aucall_type(auc.type, tlast_orig, data$time)
+  lambda_z_interp <- if (auc_type_calc %in% "AUCinf") lambda.z else NA_real_
+  clast_interp <- if (auc_type_calc %in% "AUCinf") clast else clast_obs_orig
   # Estimate boundary concentrations from the full cleaned profile so that
   # inserting the start point does not shift Tlast before estimating the end.
+  if (inherits(options, "pknca_options_merged")) {
+    interp_options <- options
+    if (method_given) {
+      interp_options$auc.method <- method
+    }
+    interp_method <- NULL
+  } else {
+    interp_options <- options
+    interp_method <- method
+  }
   conc_start <-
     interp.extrap.conc(
-      data$conc, data$time,
+      conc = data$conc,
+      time = data$time,
       time.out = interval_start,
       lambda.z = lambda_z_interp,
       clast = clast_interp,
-      method = method,
-      auc.type = auc.type,
-      options = options,
+      options = interp_options,
+      method = interp_method,
+      auc.type = auc_type_calc,
       check = FALSE
     )
   conc_end <-
     if (is.finite(interval_end)) {
       interp.extrap.conc(
-        data$conc, data$time,
+        conc = data$conc,
+        time = data$time,
         time.out = interval_end,
         lambda.z = lambda_z_interp,
         clast = clast_interp,
-        method = method,
-        auc.type = auc.type,
-        options = options,
+        options = interp_options,
+        method = interp_method,
+        auc.type = auc_type_calc,
         check = FALSE
       )
     } else {
@@ -302,7 +316,7 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
     interval_method <-
       choose_interval_method_profile(
         conc = data$conc, time = data$time, tlast = tlast,
-        method = method, auc.type = auc.type, options = options,
+        method = method, auc.type = auc_type_calc, options = options,
         profile_conc = data_profile$conc, profile_time = data_profile$time
       )
     if (auc.type %in% "AUCinf" && !is.na(tlast_orig) && nrow(data) > 1) {
@@ -320,7 +334,10 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
     }
     if (integrate_zero && length(interval_method) > 1L) {
       idx_within <- seq_len(length(interval_method) - 1L)
-      is_zero <- interval_method[idx_within] == "zero"
+      is_zero <-
+        interval_method[idx_within] == "zero" &
+        data$conc[idx_within] == 0 &
+        data$conc[idx_within + 1L] == 0
       interval_method[idx_within[is_zero]] <- "linear"
     }
     ret <-

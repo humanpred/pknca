@@ -20,17 +20,21 @@ clean.conc.na <- function(conc, time, ...,
   conc.na <- PKNCA.choose.option(name="conc.na", value=conc.na, options=options)
   if (check)
     assert_conc_time(conc, time)
-  # Prep it as a data frame
   ret <- data.frame(conc, time, ...)
   if (conc.na %in% "drop") {
     # If it is set to "drop" then omit the NA concentrations
-    ret <- ret[!is.na(conc),]
+    ret <- ret[!is.na(conc), ]
   } else if (is.numeric(conc.na)) {
     ret$conc[is.na(conc)] <- conc.na
   } else {
     # This case should already have been captured by the PKNCA.options
     # call above.
-    rlang::abort("Unknown how to handle conc.na", class = "pknca_error_unknown_conc_na")  # nocov
+    # nocov start
+    rlang::abort(
+      "Unknown how to handle conc.na",
+      class = "pknca_error_unknown_conc_na"
+    )
+    # nocov end
   }
   ret
 }
@@ -442,20 +446,34 @@ blq_group_doses <- function(time.dose, groups, rows_by_group = NULL) {
     )
   }
   if (is.null(rows_by_group)) return(invisible(NULL))
-  first_rows <- vapply(X = rows_by_group, FUN = `[[`, FUN.VALUE = 1L, 1L)
+  # Match by value, so integer, double, factor, and character keys agree
+  first_rows <- vapply(X = rows_by_group, FUN = "[[", FUN.VALUE = 1L, 1L)
   n_grp <- length(first_rows)
-  n_d <- nrow(time.dose)
-  grp_codes <- dose_codes <- vector("list", length(key_cols))
+  grp_codes <- vector("list", length(key_cols))
+  dose_codes <- vector("list", length(key_cols))
+  keep_dose <- rep(TRUE, nrow(time.dose))
   for (k in seq_along(key_cols)) {
     nm <- key_cols[k]
-    all_codes <- profile_value_code(c(
-      as.character(groups[[nm]][first_rows]), as.character(time.dose[[nm]])
-    ))
-    grp_codes[[k]] <- all_codes[seq_len(n_grp)]
-    dose_codes[[k]] <- all_codes[n_grp + seq_len(n_d)]
+    grp_vals <- groups[[nm]][first_rows]
+    grp_uniq <- unique(grp_vals)
+    grp_codes[[k]] <- match(grp_vals, grp_uniq)
+    dose_code <- match(time.dose[[nm]], grp_uniq)
+    keep_dose <- keep_dose & !is.na(dose_code)
+    dose_codes[[k]] <- dose_code
   }
-  dose_key <- if (n_d > 0L) do.call(paste, dose_codes) else character(0)
-  unname(split(dose_time, dose_key)[do.call(paste, grp_codes)])
+  if (!any(keep_dose)) {
+    return(rep(list(numeric(0)), n_grp))
+  }
+  grp_key <- do.call(paste, grp_codes)
+  dose_codes_kept <- lapply(X = dose_codes, FUN = "[", keep_dose)
+  dose_key <- do.call(paste, dose_codes_kept)
+  dose_by_key <- split(dose_time[keep_dose], dose_key)
+  ret <- vector("list", n_grp)
+  for (i in seq_len(n_grp)) {
+    val <- dose_by_key[[grp_key[i]]]
+    ret[[i]] <- if (is.null(val)) numeric(0) else val
+  }
+  ret
 }
 
 # Apply BLQ/NA rules independently to each group and dose profile, returning
