@@ -4085,7 +4085,8 @@ test_that("frac_unbound helpers handle degenerate inputs", {
         data_conc = I(list()),
         data_intervals = I(list())
       ),
-      sparse = FALSE
+      sparse = FALSE,
+      post_bolus_times = list()
     )),
     0L
   )
@@ -4095,7 +4096,8 @@ test_that("frac_unbound helpers handle degenerate inputs", {
         data_conc = I(list(NULL)),
         data_intervals = I(list(NULL))
       ),
-      sparse = FALSE
+      sparse = FALSE,
+      post_bolus_times = list(numeric(0))
     )),
     0L
   )
@@ -8621,7 +8623,7 @@ test_that("pk.nca skips unbound results when every non-missing frac_unbound row 
     o_conc,
     intervals = data.frame(start = 0, end = 1, cmax = TRUE)
   )
-  df_res <- as.data.frame(pk.nca(o_data))
+  df_res <- as.data.frame(expect_no_warning(pk.nca(o_data)))
   expect_identical(nrow(df_res), 1L)
   expect_identical(df_res$frac_unbound, "total concentration")
   expect_equal(df_res$subject, 1)
@@ -8629,12 +8631,19 @@ test_that("pk.nca skips unbound results when every non-missing frac_unbound row 
 })
 
 test_that("pk.nca.interval handles mismatched duration.dose length, NULL time.dose, and ungrouped sparse times", {
-  iv_24 <- check.interval.specification(
-    data.frame(start = 0, end = 24, auclast = TRUE)
+  # Mismatched duration.dose length is ignored as infusion-end targets without
+  # recycling warnings, so a sample near 0 + 1 is not snapped to 1.
+  expect_identical(
+    PKNCA:::interval_dose_targets(c(0, 12), c(1, 2, 3)),
+    c(0, 12)
   )
-  res_dur <- pk.nca.interval(
-    conc = c(10, 5, 2),
-    time = c(0, 12, 24),
+  t_near_1 <- 1 + 1e-12
+  iv_24 <- check.interval.specification(
+    data.frame(start = 0, end = 24, auclast = TRUE, tmax = TRUE)
+  )
+  res_dur <- expect_no_warning(pk.nca.interval(
+    conc = c(5, 10, 2),
+    time = c(0, t_near_1, 24),
     volume = NULL,
     duration.conc = NULL,
     dose = c(100, 100),
@@ -8642,17 +8651,22 @@ test_that("pk.nca.interval handles mismatched duration.dose length, NULL time.do
     duration.dose = c(1, 2, 3),
     route = c("intravascular", "intravascular"),
     interval = iv_24
-  )
+  ))
+  dur_vals <- stats::setNames(res_dur$PPORRES, res_dur$PPTESTCD)
+  expect_identical(dur_vals[["tmax"]], t_near_1)
   expect_equal(
-    res_dur$PPORRES,
-    12 * (10 - 5) / log(10 / 5) + 12 * (5 - 2) / log(5 / 2),
+    dur_vals[["auclast"]],
+    t_near_1 * (5 + 10) / 2 + (24 - t_near_1) * (10 - 2) / log(10 / 2),
     tolerance = 1e-12
   )
 
+  # NULL or empty time.dose produces an empty numeric target vector.
+  expect_identical(PKNCA:::interval_dose_targets(NULL), numeric(0))
+  expect_identical(PKNCA:::interval_dose_targets(numeric(0)), numeric(0))
   iv_2 <- check.interval.specification(
     data.frame(start = 0, end = 2, auclast = TRUE)
   )
-  res_null_td <- pk.nca.interval(
+  res_null_td <- expect_no_warning(pk.nca.interval(
     conc = c(0, 10, 5),
     time = c(0, 1, 2),
     volume = NULL,
@@ -8662,28 +8676,178 @@ test_that("pk.nca.interval handles mismatched duration.dose length, NULL time.do
     duration.dose = NA_real_,
     route = "extravascular",
     interval = iv_2
-  )
+  ))
   expect_equal(res_null_td$PPORRES, 5 + 5 / log(2), tolerance = 1e-12)
 
-  res_sp <- pk.nca.interval(
-    conc = c(0, 10, 5),
-    time = c(0, 1, 2),
-    volume = NULL,
-    duration.conc = NULL,
-    dose = 100,
-    time.dose = 0,
-    duration.dose = 0,
-    route = "extravascular",
-    conc.sparse = c(0, 0, 10, 10, 5, 5),
-    time.sparse = c(0, 0, 1, 1, 2, 2),
-    conc.sparse.group = c(0, 0, 10, 10, 5, 5),
-    time.sparse.group = c(0, 0, 1, 1, 2, 2),
-    subject = c(1, 2, 1, 2, 1, 2),
-    subject.group = NULL,
-    interval = iv_2
+  # Sparse snapping uses `subject` per-subject when `subject.group` is NULL or
+  # mismatched in length, so subject 2's noisy 0.1 + 0.2 snaps to 0.3 and pools
+  # with subject 1 instead of staying unpooled.
+  t_noisy <- 0.1 + 0.2
+  iv_03 <- check.interval.specification(
+    data.frame(start = 0, end = 0.3, auclast = TRUE)
   )
-  sp_vals <- stats::setNames(res_sp$PPORRES, res_sp$PPTESTCD)
-  expect_equal(sp_vals[["auclast"]], 12.5)
-  expect_equal(sp_vals[["auclast_se"]], 0)
-  expect_true(is.na(sp_vals[["auclast_df"]]))
+  for (sg in list(NULL, 1L)) {
+    res_sp <- pk.nca.interval(
+      conc = c(0, 10, 5),
+      time = c(0, 0.1, 0.3),
+      volume = NULL,
+      duration.conc = NULL,
+      dose = 100,
+      time.dose = 0,
+      duration.dose = 0,
+      route = "extravascular",
+      conc.sparse = c(0, 0, 10, 10, 4, 6),
+      time.sparse = c(0, 0, 0.1, 0.1, 0.3, t_noisy),
+      conc.sparse.group = c(0, 0, 10, 10, 4, 6),
+      time.sparse.group = c(0, 0, 0.1, 0.1, 0.3, t_noisy),
+      subject = c(1, 2, 1, 2, 1, 2),
+      subject.group = sg,
+      interval = iv_03
+    )
+    sp_vals <- stats::setNames(res_sp$PPORRES, res_sp$PPTESTCD)
+    expect_equal(sp_vals[["auclast"]], 2, tolerance = 1e-12)
+    expect_equal(sp_vals[["auclast_se"]], 0.1, tolerance = 1e-12)
+    expect_equal(sp_vals[["auclast_df"]], 1, tolerance = 1e-12)
+  }
+})
+
+pknca_test_hl_na_without_reason <- function(conc, time, ...) {
+  data.frame(
+    lambda.z = NA_real_,
+    clast.pred = NA_real_,
+    half.life = NA_real_
+  )
+}
+
+test_that("pk.nca() keeps one half-life reason and method on NA AUCinf, AUMCinf, and derived parameters", {
+  # Oral profile with only one point after Tmax (min.hl.points = 3 fails)
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2, 4),
+    conc = c(0, 1, 4, 2)
+  )
+  d_dose <- data.frame(subject = 1L, time = 0, dose = 100)
+  d_int <- data.frame(
+    start = 0,
+    end = Inf,
+    aucinf.obs = TRUE,
+    aumcinf.pred = TRUE,
+    cl.obs = TRUE,
+    aucpext.obs = TRUE
+  )
+  res_oral <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = d_int
+  ))))
+  excl_oral <- stats::setNames(res_oral$exclude, res_oral$PPTESTCD)
+  meth_oral <- stats::setNames(res_oral$PPANMETH, res_oral$PPTESTCD)
+  vals_oral <- stats::setNames(res_oral$PPORRES, res_oral$PPTESTCD)
+  hl_reason_oral <-
+    "Too few points for half-life calculation (min.hl.points=3 with only 1 points)"
+  for (p in c("aucinf.obs", "aumcinf.pred", "cl.obs", "aucpext.obs")) {
+    expect_identical(vals_oral[[p]], NA_real_, info = p)
+    expect_identical(excl_oral[[p]], hl_reason_oral, info = p)
+  }
+  expect_identical(meth_oral[["aucinf.obs"]], "AUC: lin up/log down")
+  expect_identical(meth_oral[["aumcinf.pred"]], "AUC: lin up/log down")
+  expect_identical(meth_oral[["cl.obs"]], "")
+  expect_identical(meth_oral[["aucpext.obs"]], "")
+
+  # IV bolus profile with two points after dose (min.hl.points = 3 fails)
+  d_conc_iv <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2),
+    conc = c(10, 8, 4)
+  )
+  d_dose_iv <- data.frame(
+    subject = 1L,
+    time = 0,
+    dose = 100,
+    route = "intravascular"
+  )
+  d_int_iv <- data.frame(
+    start = 0,
+    end = Inf,
+    aucivinf.obs = TRUE,
+    aumcivinf.pred = TRUE,
+    cl.iv.inf.obs = TRUE,
+    aucivpext.inf.obs = TRUE
+  )
+  res_iv <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_iv, conc ~ time | subject),
+    PKNCAdose(d_dose_iv, dose ~ time | subject, route = "route"),
+    intervals = d_int_iv
+  ))))
+  excl_iv <- stats::setNames(res_iv$exclude, res_iv$PPTESTCD)
+  meth_iv <- stats::setNames(res_iv$PPANMETH, res_iv$PPTESTCD)
+  vals_iv <- stats::setNames(res_iv$PPORRES, res_iv$PPTESTCD)
+  hl_reason_iv <-
+    "Too few points for half-life calculation (min.hl.points=3 with only 2 points)"
+  iv_params <- c(
+    "aucinf.obs", "aumcinf.pred", "aucivinf.obs", "aumcivinf.pred",
+    "cl.iv.inf.obs", "aucivpext.inf.obs"
+  )
+  for (p in iv_params) {
+    expect_identical(vals_iv[[p]], NA_real_, info = p)
+    expect_identical(excl_iv[[p]], hl_reason_iv, info = p)
+  }
+  for (p in c("aucinf.obs", "aumcinf.pred", "aucivinf.obs", "aumcivinf.pred")) {
+    expect_identical(meth_iv[[p]], "AUC: lin up/log down", info = p)
+  }
+
+  # When lambda.z is NA with no exclusion reason of its own, the fallback
+  # reason ("the half-life is NA") still explains the NA results
+  local_interval_cols()
+  fn_name <- "pknca_test_hl_na_without_reason_"
+  local_global_fun(fn_name, pknca_test_hl_na_without_reason)
+  hl_spec <- get.interval.cols()[["half.life"]]
+  add.interval.col(
+    name = "half.life",
+    FUN = fn_name,
+    values = hl_spec$values,
+    unit_type = hl_spec$unit_type,
+    pretty_name = hl_spec$pretty_name,
+    desc = hl_spec$desc,
+    depends = hl_spec$depends,
+    formalsmap = list()
+  )
+  d_int_fallback <- data.frame(
+    start = 0,
+    end = Inf,
+    aucinf.obs = TRUE,
+    aumcinf.pred = TRUE,
+    cl.inf.obs = TRUE,
+    aucpext.inf.obs = TRUE
+  )
+  res_fb <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = d_int_fallback
+  )))
+  excl_fb <- stats::setNames(res_fb$exclude, res_fb$PPTESTCD)
+  meth_fb <- stats::setNames(res_fb$PPANMETH, res_fb$PPTESTCD)
+  vals_fb <- stats::setNames(res_fb$PPORRES, res_fb$PPTESTCD)
+  for (p in c("aucinf.obs", "aumcinf.pred", "cl.inf.obs", "aucpext.inf.obs")) {
+    expect_identical(vals_fb[[p]], NA_real_, info = p)
+    expect_identical(excl_fb[[p]], "the half-life is NA", info = p)
+  }
+  expect_identical(meth_fb[["aucinf.obs"]], "AUC: lin up/log down")
+  expect_identical(meth_fb[["aumcinf.pred"]], "AUC: lin up/log down")
+
+  res_iv_fb <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_iv, conc ~ time | subject),
+    PKNCAdose(d_dose_iv, dose ~ time | subject, route = "route"),
+    intervals = d_int_iv
+  )))
+  excl_iv_fb <- stats::setNames(res_iv_fb$exclude, res_iv_fb$PPTESTCD)
+  meth_iv_fb <- stats::setNames(res_iv_fb$PPANMETH, res_iv_fb$PPTESTCD)
+  vals_iv_fb <- stats::setNames(res_iv_fb$PPORRES, res_iv_fb$PPTESTCD)
+  for (p in iv_params) {
+    expect_identical(vals_iv_fb[[p]], NA_real_, info = p)
+    expect_identical(excl_iv_fb[[p]], "the half-life is NA", info = p)
+  }
+  for (p in c("aucinf.obs", "aumcinf.pred", "aucivinf.obs", "aumcivinf.pred")) {
+    expect_identical(meth_iv_fb[[p]], "AUC: lin up/log down", info = p)
+  }
 })

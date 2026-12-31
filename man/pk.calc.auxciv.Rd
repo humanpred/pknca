@@ -64,27 +64,34 @@ pk.calc.aumciv(
 
 \item{time}{Time of the measurement of the concentrations}
 
-\item{c0}{The concentration at time 0, typically calculated using \code{\link[=pk.calc.c0]{pk.calc.c0()}}}
+\item{c0}{The concentration at time 0, typically calculated using
+\code{\link[=pk.calc.c0]{pk.calc.c0()}}}
 
 \item{auxc}{The AUXC calculated using \code{conc} and \code{time} without \code{c0}
-(it may be calculated using any method)}
+(it may be calculated using any method); adjusted by the difference
+between the profiles with and without \code{c0}, or replaced by \code{fun_auxc}
+when \code{time = 0} is absent, \code{auxc} is \code{NA}, and \code{auc.type} is given}
 
-\item{fun_auxc_last}{Function to calculate the AUXC for the last interval
-(e.g., \code{pk.calc.auc.last} or \code{pk.calc.aumc.last})}
+\item{fun_auxc_last}{Function to calculate the AUClast-type AUXC over the
+profiles with and without \code{c0} (e.g., \code{pk.calc.auc.last} or
+\code{pk.calc.aumc.last})}
 
-\item{fun_auxc}{Function to calculate the AUXC over the full interval when
-\code{auxc} could not be calculated (e.g., \code{pk.calc.auc} or \code{pk.calc.aumc})}
+\item{fun_auxc}{Function to calculate the AUXC from \code{c0} and the measured
+data when \code{time = 0} is absent and \code{auxc} is \code{NA} (e.g., \code{pk.calc.auc} or
+\code{pk.calc.aumc})}
 
-\item{auc.type}{The type of AUXC for \code{fun_auxc} to calculate.  \code{NULL} (the
-default) means that the AUXC will not be calculated from \code{c0} and the
-measured data, so \code{NA} is returned when \code{auxc} is \code{NA}.}
+\item{auc.type}{The type of AUXC for \code{fun_auxc} to calculate when
+\code{time = 0} is absent and \code{auxc} is \code{NA} (ignored otherwise).  \code{NULL} (the
+default) returns \code{NA} in that case.}
 
 \item{lambda.z}{The elimination rate (in units of inverse time) for
 extrapolation}
 
-\item{clast}{The last concentration above the limit of quantification, used
-by \code{fun_auxc} when \code{auc.type} is \code{"AUCinf"} (\code{clast.obs} gives AUCinf,obs
-and \code{clast.pred} gives AUCinf,pred)}
+\item{clast}{The last concentration above the limit of quantification,
+passed to \code{fun_auxc} when \code{time = 0} is absent, \code{auxc} is \code{NA},
+\code{auc.type} is \code{"AUCinf"}, and \code{clast} is given (\code{clast.obs} gives
+AUCinf,obs and \code{clast.pred} gives AUCinf,pred; when omitted or \code{NA},
+\code{fun_auxc} uses the observed Clast)}
 
 \item{...}{For functions other than \code{pk.calc.auxc}, these values are passed
 to \code{pk.calc.auxc}}
@@ -113,22 +120,20 @@ Calculates AUC or AUMC for intravenous dosing, with optional back-extrapolation
 to C0.
 }
 \details{
-The AUXC for intravenous (IV) dosing replaces the concentration at \code{time = 0}
-with \code{c0} so the profile with \code{c0} in place decides the integration method of
-every segment (including \eqn{T_{\max}} for \code{"lin-log"}).
+The AUXC for intravenous (IV) dosing adjusts \code{auxc} by the difference
+between \code{fun_auxc_last} on the profile from \code{time = 0} with \code{c0} at
+\code{time = 0} and on the same profile without \code{c0} (the measured concentration
+at \code{time = 0}, or \code{0} when all samples are after \code{time = 0} and \code{auxc} is
+not \code{NA}).  Segments that \code{c0} does not change cancel, while integration
+methods that depend on \eqn{T_{\max}} (such as \code{"lin-log"}) reflect the
+profile with \code{c0} in place.
 
-How the calculation proceeds depends on \code{auc.type} and \code{time = 0}:
-
-\describe{
-\item{\code{auc.type} is given}{\code{c0} replaces the concentration at \code{time = 0}
-(or is prepended at \code{time = 0} when all samples are after \code{time = 0})
-and the AUXC is calculated directly with \code{fun_auxc}.  When no sample
-follows \code{time = 0}, \code{NA} is returned with an exclusion reason.}
-\item{\code{auc.type} is \code{NULL}}{\code{auxc} is adjusted by the difference between
-\code{fun_auxc_last} on the profile with \code{c0} at \code{time = 0} and on the profile
-with the measured concentration (or \code{0} when \code{time = 0} is absent and
-\code{auxc} is not \code{NA}) at \code{time = 0}.}
-}
+When all samples are after \code{time = 0} and \code{auxc} is \code{NA}, \code{c0} is prepended
+at \code{time = 0} and the AUXC is calculated directly with \code{fun_auxc} using
+\code{auc.type} (and \code{lambda.z}, plus \code{clast} when given, for \code{"AUCinf"}); when
+\code{auc.type} is \code{NULL}, \code{NA} is returned with an exclusion reason.  When
+\code{time = 0} is present with no sample after it, \code{NA} is returned with an
+exclusion reason.
 
 The calculation for back-extrapolation is \code{100*(1 - auc/auciv)}.  It
 requires a measured concentration at time 0; without one, \code{auc} does not

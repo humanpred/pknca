@@ -2236,17 +2236,24 @@ test_that("user imputation, parameter, and summary functions receive a plain opt
 test_that("PKNCA.set.summary records spread_for on the summary entry", {
   local_interval_cols()
 
+  before_cfg <- PKNCA.set.summary()
+  expect_identical(before_cfg$auclast_se$spread_for, "auclast")
+  expect_identical(
+    before_cfg$auclast_se$description,
+    "estimate and standard error"
+  )
+
   PKNCA.set.summary(
     name = "auclast_se",
-    description = "estimate and standard error",
+    description = "custom estimate and standard error",
     point = business.mean,
     spread = PKNCA:::summary_spread_one_se,
-    spread_for = "auclast"
+    spread_for = "aucall"
   )
   summary_cfg <- PKNCA.set.summary()
-  expect_identical(summary_cfg$auclast_se$spread_for, "auclast")
+  expect_identical(summary_cfg$auclast_se$spread_for, "aucall")
   expect_identical(
     summary_cfg$auclast_se$description,
-    "estimate and standard error"
+    "custom estimate and standard error"
   )
 })

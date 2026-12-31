@@ -209,9 +209,11 @@ pk.calc.auxcint <- function(conc, time,
   clast_given <- !missing(clast)
   clast_val <- if (clast_given) clast else NA_real_
   if (auc.type %in% "AUCinf") {
-    assert_auc_lambdaz(lambda.z, call = call)
+    lambda.z <- assert_auc_lambdaz(lambda.z, call = call)
     if (clast_given) {
-      assert_auc_clast(clast_val, clast_name = .clast_name, call = call)
+      clast_val <- assert_auc_clast(
+        clast_val, clast_name = .clast_name, call = call
+      )
     }
   }
   inner_pb <-
@@ -409,7 +411,7 @@ auxcint_single <- function(
       auc_type_calc <- "AUClast"
     } else if (is.na(lambda.z)) {
       if (is.infinite(interval[2L])) {
-        return(structure(NA_real_, exclude = "the half-life is NA"))
+        return(na_fallback_exclude("the half-life is NA"))
       }
       auc_type_calc <- "AUCall"
     } else {
@@ -435,7 +437,7 @@ auxcint_single <- function(
     all_times <- c(data$time, missing_times)
     time_after_tlast <- all_times[all_times > tlast & all_times <= interval[2L]]
     if (is.na(clast)) {
-      return(structure(NA_real_, exclude = "clast is NA"))
+      return(na_fallback_exclude("clast is NA"))
     } else if (clast != clast_obs && length(time_after_tlast) > 0L) {
       # With clast.pred, tlast appears twice: clast.obs ends the observed curve
       # and clast.pred starts the extrapolated segment.  Only add it when a

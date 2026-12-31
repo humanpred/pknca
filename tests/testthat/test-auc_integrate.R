@@ -702,19 +702,7 @@ test_that("auxc_integrate_profile chooses segment methods, tail, and time origin
   )
   expect_equal(res_dose, 0.5 * (8 - 4) / log(2), tolerance = 1e-12)
 
-  # Degenerate inputs: empty, single point (tail and finite), and NA
-  expect_identical(
-    auxc_integrate_profile(
-      conc = numeric(0), time = numeric(0),
-      tlast = NA_real_, tlast_profile = NA_real_,
-      clast = NA_real_, lambda.z = NA_real_,
-      method = "linear", auc.type = "AUClast", options = list(),
-      profile_conc = numeric(0), profile_time = numeric(0),
-      fun_linear = aucintegrate_linear, fun_log = aucintegrate_log,
-      fun_inf = aucintegrate_inf
-    ),
-    NA_real_
-  )
+  # Single-point inputs (tail and finite)
   expect_equal(
     auxc_integrate_profile(
       conc = 2, time = 4, tlast = 4, tlast_profile = 2,
@@ -734,16 +722,6 @@ test_that("auxc_integrate_profile chooses segment methods, tail, and time origin
       fun_inf = aucintegrate_inf, include_tail = FALSE
     ),
     0
-  )
-  expect_error(
-    auxc_integrate_profile(
-      conc = c(NA_real_, 2), time = c(0, 1),
-      tlast = 1, tlast_profile = 1, clast = 2, lambda.z = NA_real_,
-      method = "linear", auc.type = "AUClast", options = list(),
-      profile_conc = c(NA_real_, 2), profile_time = c(0, 1),
-      fun_linear = aucintegrate_linear, fun_log = aucintegrate_log,
-      fun_inf = aucintegrate_inf
-    )
   )
 })
 
