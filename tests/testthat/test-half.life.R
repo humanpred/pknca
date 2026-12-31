@@ -7544,7 +7544,7 @@ test_that("hl_fit_points() and warn_tobit_blq_na_lloq() handle degenerate Tobit 
   pts_empty <- PKNCA:::hl_fit_points(
     conc = numeric(0), time = numeric(0), lloq = 0.1, is_tobit = TRUE,
     time.dose = NULL, duration.dose = 0, manual_selection = FALSE,
-    check = FALSE, conc.blq = "drop", conc.na = "drop"
+    check = FALSE
   )
   expect_equal(nrow(pts_empty$data_tobit), 0L)
   expect_equal(nrow(pts_empty$tobit_dropped), 0L)
@@ -7553,7 +7553,7 @@ test_that("hl_fit_points() and warn_tobit_blq_na_lloq() handle degenerate Tobit 
   pts_na <- PKNCA:::hl_fit_points(
     conc = c(NA_real_, NA_real_), time = c(1, 2), lloq = c(0.1, NA_real_),
     is_tobit = TRUE, time.dose = NULL, duration.dose = 0,
-    manual_selection = FALSE, check = FALSE, conc.blq = "drop", conc.na = "drop"
+    manual_selection = FALSE, check = FALSE
   )
   expect_equal(nrow(pts_na$data_tobit), 0L)
   expect_equal(nrow(pts_na$tobit_dropped), 0L)
@@ -7562,7 +7562,7 @@ test_that("hl_fit_points() and warn_tobit_blq_na_lloq() handle degenerate Tobit 
   pts_one_blq <- PKNCA:::hl_fit_points(
     conc = 0, time = 1, lloq = NA_real_, is_tobit = TRUE,
     time.dose = NULL, duration.dose = 0, manual_selection = FALSE,
-    check = FALSE, conc.blq = "drop", conc.na = "drop"
+    check = FALSE
   )
   expect_equal(nrow(pts_one_blq$data_tobit), 0L)
   expect_equal(nrow(pts_one_blq$tobit_dropped), 1L)
@@ -7572,7 +7572,7 @@ test_that("hl_fit_points() and warn_tobit_blq_na_lloq() handle degenerate Tobit 
   pts_one_meas <- PKNCA:::hl_fit_points(
     conc = 5, time = 1, lloq = NA_real_, is_tobit = TRUE,
     time.dose = NULL, duration.dose = 0, manual_selection = FALSE,
-    check = FALSE, conc.blq = "drop", conc.na = "drop"
+    check = FALSE
   )
   expect_equal(nrow(pts_one_meas$data_tobit), 1L)
   expect_false(pts_one_meas$data_tobit$mask_blq)
