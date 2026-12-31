@@ -3481,3 +3481,85 @@ test_that("pk.calc.aucint matches rounded sample, bolus, and interval end times"
   expected_two <- expected_first + (0.1 - 1e-9) * (40 - 20) / log(40 / 20)
   expect_equal(as.numeric(auc_two), expected_two, tolerance = 1e-12)
 })
+
+test_that("pk.calc.aucint snaps sample and dose times consistently across all routes", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  conc_base <- c(10, 100, 80, 60, 40, 95, 70, 50)
+  auc_second <- 2.5 / log(95 / 70) + 2 / log(70 / 50)
+  auc_first_bolus <- 1 / log(5 / 4) + 1 / log(4 / 3) + 1 / log(3 / 2)
+  auc_first_predose <- auc_first_bolus + 0.05 * (40 + 95) / 2
+
+  cases <- data.frame(
+    route = c(
+      "extravascular", "extravascular",
+      "intravascular", "intravascular",
+      "intravascular", "intravascular"
+    ),
+    duration = c(0, 0, 0.05, 0.05, 0, 0),
+    window = c("after", "before", "after", "before", "after", "before"),
+    expected = c(
+      auc_second, auc_first_predose,
+      auc_second, auc_first_predose,
+      auc_second, auc_first_bolus
+    ),
+    stringsAsFactors = FALSE
+  )
+
+  for (i in seq_len(nrow(cases))) {
+    rt <- rep(cases$route[i], 3L)
+    dur <- rep(cases$duration[i], 3L)
+    for (ts in vals) {
+      for (td in vals) {
+        for (tb in vals) {
+          st <- if (cases$window[i] == "after") tb else 0.1
+          en <- if (cases$window[i] == "after") 0.5 else tb
+          tag <- sprintf(
+            "%s dur=%g %s ts=%a td=%a tb=%a",
+            cases$route[i], cases$duration[i], cases$window[i], ts, td, tb
+          )
+          res <- pk.calc.aucint.last(
+            conc = conc_base,
+            time = c(0, 0.1, 0.15, 0.2, 0.25, ts, 0.4, 0.5),
+            start = st,
+            end = en,
+            time.dose = c(0, 0.1, td),
+            route = rt,
+            duration.dose = dur
+          )
+          expect_equal(
+            as.numeric(res), cases$expected[i], tolerance = 1e-12, info = tag
+          )
+        }
+      }
+    }
+  }
+
+  # Direct call decides post-bolus on measured values regardless of conc.blq
+  # or conc.na: (12, 30) > (11, 0) and (12, 30) > (13, 10) -> excluded from [0, 12]
+  t_blq <- c(0, 1, 11, 12, 13, 14)
+  c_blq <- c(100, 50, 0, 30, 10, 5)
+  expected_50 <- 50 / log(2)
+  for (blq_opt in list(NULL, "drop", "keep")) {
+    res_blq <- pk.calc.aucint.last(
+      conc = c_blq, time = t_blq, start = 0, end = 12,
+      time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
+      conc.blq = blq_opt
+    )
+    expect_equal(as.numeric(res_blq), expected_50, tolerance = 1e-12)
+  }
+
+  # Missing value before bolus is skipped even when conc.na = 0: prev measured
+  # is (1, 50) > 30, so (12, 30) stays predose in [0, 12].
+  c_na_before <- c(100, 50, NA_real_, 30, 10, 5)
+  expected_predose <- 50 / log(2) + 11 * (50 - 30) / log(50 / 30)
+  expect_equal(
+    as.numeric(pk.calc.aucint.last(
+      conc = c_na_before, time = t_blq, start = 0, end = 12,
+      time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
+      conc.na = 0
+    )),
+    expected_predose,
+    tolerance = 1e-12
+  )
+})

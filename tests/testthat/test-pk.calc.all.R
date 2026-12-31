@@ -8505,3 +8505,103 @@ test_that("pk.nca excludes post-bolus samples at interval end when times differ 
   expect_equal(v_two[["auclast"]], expected_two_auc, tolerance = 1e-12)
   expect_equal(v_two[["aucint.last"]], expected_two_auc, tolerance = 1e-12)
 })
+
+test_that("pk.nca decides post-bolus samples on measured values across conc.blq and conc.na settings", {
+  d_blq <- data.frame(
+    time = c(0, 1, 11, 12, 13, 14),
+    conc = c(100, 50, 0, 30, 10, 5),
+    id = 1L
+  )
+  o_dose <- PKNCAdose(
+    data.frame(time = c(0, 12), dose = 1, id = 1L),
+    dose ~ time | id,
+    route = "intravascular"
+  )
+  ivl <- data.frame(
+    start = 0, end = 12, auclast = TRUE, aucint.last = TRUE, ctrough = TRUE
+  )
+  expected_50 <- 50 / log(2)
+
+  for (blq_name in c("default", "drop", "keep")) {
+    opt <- if (blq_name == "default") list() else list(conc.blq = blq_name)
+    res <- as.data.frame(suppressWarnings(suppressMessages(
+      pk.nca(PKNCAdata(
+        PKNCAconc(d_blq, conc ~ time | id), o_dose,
+        intervals = ivl, options = opt
+      ))
+    )))
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(vals[["auclast"]], expected_50, tolerance = 1e-12, info = blq_name)
+    expect_equal(vals[["aucint.last"]], expected_50, tolerance = 1e-12, info = blq_name)
+    expect_identical(vals[["ctrough"]], NA_real_, info = blq_name)
+  }
+
+  # Missing value before bolus with higher earlier sample (50 > 30): NA is
+  # skipped even with conc.na = 0, so (12, 30) stays predose in [0, 12].
+  d_na_hi <- data.frame(
+    time = c(0, 1, 11, 12, 13, 14),
+    conc = c(100, 50, NA_real_, 30, 10, 5),
+    id = 1L
+  )
+  expected_predose <- 50 / log(2) + 11 * (50 - 30) / log(50 / 30)
+  for (na_opt in list("drop", 0)) {
+    res <- as.data.frame(suppressWarnings(suppressMessages(
+      pk.nca(PKNCAdata(
+        PKNCAconc(d_na_hi, conc ~ time | id), o_dose,
+        intervals = ivl, options = list(conc.na = na_opt)
+      ))
+    )))
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(vals[["auclast"]], expected_predose, tolerance = 1e-12)
+    expect_equal(vals[["ctrough"]], 30)
+  }
+
+  # Missing values both before and after bolus with smaller neighbors
+  # (20 < 30 and 10 < 30): NAs are skipped regardless of conc.na, so (12, 30)
+  # is post-bolus and excluded from [0, 12].
+  d_na_both <- data.frame(
+    time = c(0, 1, 11, 12, 12.5, 13, 14),
+    conc = c(100, 20, NA_real_, 30, NA_real_, 10, 5),
+    id = 1L
+  )
+  expected_pb_drop <- 80 / log(5)
+  expected_pb_100 <- 80 / log(5) + 10 * (20 + 100) / 2
+  na_cases <- list(
+    list(conc.na = "drop", auclast = expected_pb_drop),
+    list(conc.na = 0, auclast = expected_pb_drop),
+    list(conc.na = 100, auclast = expected_pb_100)
+  )
+  for (case in na_cases) {
+    res <- as.data.frame(suppressWarnings(suppressMessages(
+      pk.nca(PKNCAdata(
+        PKNCAconc(d_na_both, conc ~ time | id), o_dose,
+        intervals = ivl, options = list(conc.na = case$conc.na)
+      ))
+    )))
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(vals[["auclast"]], case$auclast, tolerance = 1e-12)
+    expect_equal(vals[["aucint.last"]], case$auclast, tolerance = 1e-12)
+    expect_identical(vals[["ctrough"]], NA_real_)
+  }
+
+  # Missing value after bolus with higher next measured sample (50 > 30): NA
+  # is skipped even with conc.na = 0, so (12, 30) stays predose in [0, 12].
+  d_na_after_hi <- data.frame(
+    time = c(0, 1, 11, 12, 12.5, 13, 14),
+    conc = c(100, 20, 10, 30, NA_real_, 50, 25),
+    id = 1L
+  )
+  expected_after_hi <-
+    80 / log(5) + 10 * (20 - 10) / log(2) + (10 + 30) / 2
+  for (na_opt in list("drop", 0)) {
+    res <- as.data.frame(suppressWarnings(suppressMessages(
+      pk.nca(PKNCAdata(
+        PKNCAconc(d_na_after_hi, conc ~ time | id), o_dose,
+        intervals = ivl, options = list(conc.na = na_opt)
+      ))
+    )))
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(vals[["auclast"]], expected_after_hi, tolerance = 1e-12)
+    expect_equal(vals[["ctrough"]], 30)
+  }
+})

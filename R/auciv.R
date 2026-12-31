@@ -193,11 +193,12 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   imputation put at the dose time is not a measurement of \eqn{C_0}:  the
 #'   concentrations measured before imputation (`conc.measured`) are used.  A
 #'   post-bolus sample at a later IV bolus dose (strictly above both the
-#'   previous cleaned sample and that dose's next cleaned sample in the same
-#'   profile, or strictly above the next when there is no previous sample)
-#'   belongs only to the later dose and is excluded from this interval's
-#'   \eqn{C_0} and AUXC; a sample at or below a higher previous sample (such as
-#'   from a larger earlier dose) is kept as predose.
+#'   previous measured sample and that dose's next measured sample in the same
+#'   profile, or strictly above the next when there is no previous sample; BLQ
+#'   counts as 0 and missing values are skipped regardless of `conc.blq` and
+#'   `conc.na`) belongs only to the later dose and is excluded from this
+#'   interval's \eqn{C_0} and AUXC; a sample at or below a higher previous
+#'   sample (such as from a larger earlier dose) is kept as predose.
 #'
 #'   An interval that starts at an IV infusion has nothing to back-extrapolate,
 #'   so the AUXCint is returned unchanged; an interval that does not start at an
@@ -266,9 +267,19 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   if (is.null(attr(options, "pknca_post_bolus_times", exact = TRUE))) {
     bounds <- c(start, end)
     time.dose <- snap_time(time.dose, bounds)
-    targets <- unique(c(bounds, time.dose[is.finite(time.dose)]))
+    targets <- c(bounds, time.dose)
+    same_measured <- identical(time.measured, time)
     time <- snap_time(time, targets)
-    time.measured <- snap_time(time.measured, targets)
+    time.measured <- if (same_measured) {
+      time
+    } else {
+      snap_time(time.measured, targets)
+    }
+    pb_raw <- post_bolus_sample_mask(
+      conc.measured, time.measured, time.dose, route, duration.dose,
+      include_first = TRUE, snap = FALSE
+    )
+    attr(options, "pknca_post_bolus_times") <- unique(time.measured[pb_raw])
   }
   if (length(route) == 1L) {
     route <- rep(route, length(time.dose))

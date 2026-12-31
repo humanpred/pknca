@@ -1668,7 +1668,7 @@ get_halflife_points.PKNCAresults <- function(object) {
   )
   splitdata$post_bolus_times <-
     splitdata_post_bolus_times(
-      splitdata = splitdata, sparse = sparse, options = options
+      splitdata = splitdata, sparse = sparse
     )
   nest_keep <- c(intersect(names(splitresults_prep), names(splitdata)), "start", "end")
   splitresults <-
@@ -1862,14 +1862,15 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
   checkmate::assert_true(time_start < time_end)
   if (is.null(post_bolus_times)) {
     post_bolus_times <- group_post_bolus_times(
-      data_conc = conc, data_dose = data_dose, options = options,
+      data_conc = conc, data_dose = data_dose,
       data_sparse_conc = conc_sparse
     )
   }
   include_end <- !time_in_times(time_end, post_bolus_times)
   # Values for the current group outside of the interval time range are not
   # included in the current half-life calculations.
-  if (!is.null(conc_sparse) && nrow(conc_sparse) > 0L) {
+  has_sparse <- !is.null(conc_sparse) && nrow(conc_sparse) > 0L
+  if (has_sparse) {
     dose_interval <-
       if (is.data.frame(data_dose) && nrow(data_dose) > 0L) {
         filter_interval(
@@ -1899,7 +1900,8 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
       data.frame()
     } else {
       filter_interval(
-        conc, start = time_start, end = time_end, include_end = include_end
+        conc, start = time_start, end = time_end, include_end = include_end,
+        snap = !has_sparse
       )
     }
   profile_used <-
@@ -1919,7 +1921,8 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
         start = time_start,
         end = time_end,
         include_end = include_end,
-        by = conc_sparse$subject
+        by = conc_sparse$subject,
+        snap = !has_sparse
       )
     if (!("half.life" %in% results$PPTESTCD)) {
       hl_used <- rep(NA, nrow(sparse_included))

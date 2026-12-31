@@ -81,13 +81,14 @@
 #' only with data before the dose (as is the case for `route.dose ==
 #' "extravascular"`), and when `out.after` is `TRUE`, interpolation occurs
 #' from the data after dosing.  A sample measured at an IV bolus dose time that
-#' is strictly above both the previous and next cleaned samples in the same
-#' profile (or strictly above the next when there is no previous sample) is
-#' treated as drawn just after injection (`out_after = TRUE`) and counts only
-#' for the new dose, so times before that bolus extrapolate from the earlier
-#' dose's samples rather than interpolating to it; a sample at or below a higher
-#' previous sample (such as a falling metabolite or a smaller bolus after a
-#' larger earlier dose) is kept as predose.
+#' is strictly above both the previous and next measured samples in the same
+#' profile (or strictly above the next when there is no previous sample; BLQ
+#' counts as 0 and missing values are skipped regardless of `conc.blq` and
+#' `conc.na`) is treated as drawn just after injection (`out_after = TRUE`) and
+#' counts only for the new dose, so times before that bolus extrapolate from
+#' the earlier dose's samples rather than interpolating to it; a sample at or
+#' below a higher previous sample (such as a falling metabolite or a smaller
+#' bolus after a larger earlier dose) is kept as predose.
 #'
 #' @seealso [pk.calc.clast.obs()], [pk.calc.half.life()], [pk.calc.c0()]
 #' @family Concentration interpolation and extrapolation
@@ -484,11 +485,21 @@ interp.extrap.conc.dose <- function(conc, time,
     )
   }
   pb_times <- attr(options, "pknca_post_bolus_times", exact = TRUE)
-  bolus_times <- blq_iv_bolus_times(time.dose, route.dose, duration.dose)
-  if (is.null(pb_times) && length(bolus_times) > 0L) {
-    time <- snap_time(time, bolus_times)
-    time.out <- snap_time(time.out, bolus_times)
+  if (is.null(pb_times)) {
+    time <- snap_time(time, time.dose)
+    time.out <- snap_time(time.out, c(time.dose, time))
   }
+  bolus_times <- blq_iv_bolus_times(time.dose, route.dose, duration.dose)
+  pb_raw <- post_bolus_sample_mask(
+    conc = conc,
+    time = time,
+    time.dose = time.dose,
+    route = route.dose,
+    duration.dose = duration.dose,
+    post_bolus_times = pb_times,
+    snap = FALSE
+  )
+  pb_eff <- unique(time[pb_raw])
   data_conc <-
     if (check) {
       clean_conc_blq_by_profile(
@@ -500,20 +511,16 @@ interp.extrap.conc.dose <- function(conc, time,
         conc.blq = conc.blq,
         conc.na = conc.na,
         options = options,
-        post_bolus_times = pb_times
+        post_bolus_times = pb_eff
       )
     } else {
       data.frame(conc, time)
     }
-  post_bolus <-
-    post_bolus_sample_mask(
-      conc = data_conc$conc,
-      time = data_conc$time,
-      time.dose = time.dose,
-      route = route.dose,
-      duration.dose = duration.dose,
-      post_bolus_times = pb_times
-    )
+  post_bolus <- if (length(pb_eff) == 0L) {
+    logical(nrow(data_conc))
+  } else {
+    data_conc$time %in% pb_eff
+  }
 
   if (nrow(data_conc) == 0 || all(is.na(data_conc$conc))) {
     # Nothing to interpolate from, as in interp.extrap.conc()
