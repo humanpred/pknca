@@ -69,7 +69,6 @@ exclude.default <- function(object, reason, mask, FUN) {
     mask <- exclude_by_group(
       object = object,
       dataname = dataname,
-      groupnames = groupnames,
       FUN = FUN,
       group_rows = group_rows
     )
@@ -154,9 +153,7 @@ exclude_group_cols <- function(object) {
 #'
 #' @inheritParams exclude
 #' @param dataname The name of the data.frame within `object`
-#' @param groupnames The columns that define the groups (see
-#'   `exclude_group_cols()`)
-#' @param group_rows Optional precomputed list of row index vectors from
+#' @param group_rows Precomputed list of row index vectors from
 #'   [dplyr::group_rows()]
 #' @returns The values `FUN` returned, one per row of the data in the order of
 #'   the data (a value of length one for a group is used for every row of it)
@@ -165,14 +162,10 @@ exclude_group_cols <- function(object) {
 exclude_by_group <- function(
   object,
   dataname,
-  groupnames,
   FUN,
-  group_rows = NULL
+  group_rows
 ) {
   data <- object[[dataname]]
-  if (is.null(group_rows)) {
-    group_rows <- dplyr::group_rows(dplyr::grouped_df(data, groupnames))
-  }
   ret <- rep(NA, nrow(data))
   for (current_rows in group_rows) {
     current_value <- FUN(as.data.frame(data[current_rows, , drop = FALSE]), object)

@@ -1246,7 +1246,8 @@ test_that("user-written rules, PKNCAconc/PKNCAdose, method-mismatch errors, and 
   expect_identical(w_no_data$n_missing_intervals, 1L)
   expect_identical(w_no_data$n_total_intervals, 1L)
 
-  # Candidate row for a parameter absent from intervals stays silent
+  # Candidate row for a parameter absent from intervals stays silent when its
+  # judging parameter is also missing
   res_custom <- res
   res_custom$result <- rbind(
     res_custom$result,
@@ -1257,16 +1258,18 @@ test_that("user-written rules, PKNCAconc/PKNCAdose, method-mismatch errors, and 
       stringsAsFactors = FALSE
     )
   )
-  expect_no_warning(
+  expect_false("count.conc.measured" %in% res_custom$result$PPTESTCD)
+  out_custom <- expect_no_warning(
     exclude(
       res_custom,
       FUN = exclude_nca_by_param(
-        "span.ratio",
+        "count.conc.measured",
         min_thr = 2,
         affected_parameters = "not_in_intervals"
       )
     )
   )
+  expect_identical(out_custom$result$exclude, rep(NA_character_, 14L))
 })
 
 test_that("filtered results and deprecated names in exclude_nca_by_param() behave accurately", {
