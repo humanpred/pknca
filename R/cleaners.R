@@ -20,17 +20,21 @@ clean.conc.na <- function(conc, time, ...,
   conc.na <- PKNCA.choose.option(name="conc.na", value=conc.na, options=options)
   if (check)
     assert_conc_time(conc, time)
-  # Prep it as a data frame
   ret <- data.frame(conc, time, ...)
   if (conc.na %in% "drop") {
     # If it is set to "drop" then omit the NA concentrations
-    ret <- ret[!is.na(conc),]
+    ret <- ret[!is.na(conc), ]
   } else if (is.numeric(conc.na)) {
     ret$conc[is.na(conc)] <- conc.na
   } else {
     # This case should already have been captured by the PKNCA.options
     # call above.
-    rlang::abort("Unknown how to handle conc.na", class = "pknca_error_unknown_conc_na")  # nocov
+    # nocov start
+    rlang::abort(
+      "Unknown how to handle conc.na",
+      class = "pknca_error_unknown_conc_na"
+    )
+    # nocov end
   }
   ret
 }
@@ -84,37 +88,44 @@ clean.conc.blq <- function(conc, time,
                            conc.na=NULL,
                            check=TRUE) {
   conc.blq <- PKNCA.choose.option(name="conc.blq", value=conc.blq, options=options)
-  conc.na <- PKNCA.choose.option(name="conc.na", value=conc.na, options=options)
-  if (check) {
-    assert_conc_time(conc, time)
-  }
-  # Handle NA concentrations and make the data frame
-  ret <- clean.conc.na(conc, time, ..., conc.na=conc.na, check=FALSE)
+  ret <- clean.conc.na(
+    conc = conc, time = time, ...,
+    options = options, conc.na = conc.na, check = check
+  )
   # If all data has been excluded, then don't do anything
   if (nrow(ret) > 0) {
-    tfirst <- pk.calc.tfirst(ret$conc, ret$time, check=FALSE)
-    tlast <- pk.calc.tlast(ret$conc, ret$time, check=FALSE)
-    tmax <- pk.calc.tmax(ret$conc, ret$time, check=FALSE)
-
-    # If all measurements are BLQ
-    if (all(ret$conc == 0)){
-      # Apply "first" BLQ rule to everything for tfirst/tlast.
-      # tlast is set to tfirst + 1 as a sentinel that is guaranteed to be
-      # greater than all values in ret$time (since tfirst = max(ret$time)).
-      # It is only ever compared to ret$time (never used as an actual time
-      # point), so the fact that it lies outside the observed time range is
-      # intentional and harmless.
-      tfirst <- max(ret$time)
-      tlast <- tfirst + 1
-
-      # Apply "before.tmax" BLQ rule to everything for tmax
-      tmax <- max(ret$time)
+    blq_names <- names(conc.blq)
+    needs_tfirst_tlast <- any(blq_names %in% c("first", "middle", "last"))
+    needs_tmax <- any(blq_names %in% c("before.tmax", "after.tmax"))
+    all_zero <- all(ret$conc == 0)
+    if (needs_tfirst_tlast) {
+      if (all_zero) {
+        # Apply "first" BLQ rule to everything for tfirst/tlast.
+        # tlast is set to tfirst + 1 as a sentinel that is guaranteed to be
+        # greater than all values in ret$time (since tfirst = max(ret$time)).
+        # It is only ever compared to ret$time (never used as an actual time
+        # point), so the fact that it lies outside the observed time range is
+        # intentional and harmless.
+        tfirst <- max(ret$time)
+        tlast <- tfirst + 1
+      } else {
+        tfirst <- pk.calc.tfirst(ret$conc, ret$time, check = FALSE)
+        tlast <- pk.calc.tlast(ret$conc, ret$time, check = FALSE)
+      }
+    }
+    if (needs_tmax) {
+      if (all_zero) {
+        # Apply "before.tmax" BLQ rule to everything for tmax
+        tmax <- max(ret$time)
+      } else {
+        tmax <- pk.calc.tmax(ret$conc, ret$time, check = FALSE)
+      }
     }
 
     # Depending on the specified argument perform the corresponding action
     for (i in seq_len(length(conc.blq))) {
       # Set the mask to apply the rule to
-      time_type <- names(conc.blq)[i]
+      time_type <- blq_names[i]
       if (is.null(time_type) && length(conc.blq) == 1) {
         # %in% 0 is used for BLQ checks throughout because BLQ concentrations
         # are set to exactly 0 by this function. Exact equality is
@@ -132,7 +143,12 @@ clean.conc.blq <- function(conc, time,
       } else if (time_type == "after.tmax") {
         mask <- tmax <= ret$time & ret$conc %in% 0
       } else {
-        rlang::abort("There is a bug in cleaning the conc.blq with position names", class = "pknca_error_internal_conc_blq_position")  # nocov
+        # nocov start
+        rlang::abort(
+          "There is a bug in cleaning the conc.blq with position names",
+          class = "pknca_error_internal_conc_blq_position"
+        )
+        # nocov end
       }
       # Choose the rule to apply
       this_rule <- unname(conc.blq)[[i]]
@@ -140,13 +156,21 @@ clean.conc.blq <- function(conc, time,
       if (this_rule %in% "keep") {
         # Do nothing
       } else if (this_rule %in% "drop") {
-        ret <- ret[!mask,]
+        ret <- ret[!mask, ]
       } else if (is.numeric(this_rule)) {
         ret$conc[mask] <- this_rule
       } else {
         # This case should already have been captured by the PKNCA.options
         # call above.
-        rlang::abort(sprintf("Unknown how to handle conc.blq rule %s", as.character(this_rule)), class = "pknca_error_unknown_conc_blq_rule")  # nocov
+        # nocov start
+        rlang::abort(
+          sprintf(
+            "Unknown how to handle conc.blq rule %s",
+            as.character(this_rule)
+          ),
+          class = "pknca_error_unknown_conc_blq_rule"
+        )
+        # nocov end
       }
     }
   }
@@ -243,9 +267,10 @@ blq_validate_time_dose_df <- function(time.dose, groups) {
 
 #' Split a per-group dose-time table by the group key of each profile
 #'
-#' Matches key columns by character value while keeping `NA` and `"NA"`
-#' distinct through `profile_value_code()`, so numeric, factor, and character
-#' keys align across concentration and dosing tables without paste collisions.
+#' Matches each key column directly by value with [match()], so numeric types
+#' (integer and double), factors, character values, and `NA` versus `"NA"`
+#' align across concentration and dosing tables without text-coercion
+#' mismatches or paste collisions.
 #'
 #' @param time.dose Data frame with a numeric `time` column and one or more
 #'   grouping columns also present in `groups`
@@ -259,28 +284,27 @@ blq_group_doses <- function(time.dose, groups, rows_by_group) {
   checked <- blq_validate_time_dose_df(time.dose, groups)
   dose_time <- checked$dose_time
   key_cols <- checked$key_cols
-  first_rows <- vapply(X = rows_by_group, FUN = `[[`, FUN.VALUE = 1L, 1L)
+  first_rows <- vapply(X = rows_by_group, FUN = "[[", FUN.VALUE = 1L, 1L)
   n_grp <- length(first_rows)
   grp_codes <- vector("list", length(key_cols))
   dose_codes <- vector("list", length(key_cols))
+  keep_dose <- rep(TRUE, nrow(time.dose))
   for (k in seq_along(key_cols)) {
     nm <- key_cols[k]
-    combined <- c(
-      as.character(groups[[nm]][first_rows]),
-      as.character(time.dose[[nm]])
-    )
-    all_codes <- profile_value_code(combined)
-    grp_codes[[k]] <- all_codes[seq_len(n_grp)]
-    dose_codes[[k]] <- all_codes[n_grp + seq_len(nrow(time.dose))]
+    grp_vals <- groups[[nm]][first_rows]
+    grp_uniq <- unique(grp_vals)
+    grp_codes[[k]] <- match(grp_vals, grp_uniq)
+    dose_code <- match(time.dose[[nm]], grp_uniq)
+    keep_dose <- keep_dose & !is.na(dose_code)
+    dose_codes[[k]] <- dose_code
+  }
+  if (!any(keep_dose)) {
+    return(rep(list(numeric(0)), n_grp))
   }
   grp_key <- do.call(paste, grp_codes)
-  dose_key <-
-    if (nrow(time.dose) > 0L) {
-      do.call(paste, dose_codes)
-    } else {
-      character(0)
-    }
-  dose_by_key <- split(dose_time, dose_key)
+  dose_codes_kept <- lapply(X = dose_codes, FUN = "[", keep_dose)
+  dose_key <- do.call(paste, dose_codes_kept)
+  dose_by_key <- split(dose_time[keep_dose], dose_key)
   ret <- vector("list", n_grp)
   for (i in seq_len(n_grp)) {
     val <- dose_by_key[[grp_key[i]]]

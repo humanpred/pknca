@@ -22,9 +22,10 @@
 #'   (or before or after Tmax) depends only on its own dose profile, not on
 #'   other subjects, other doses, or the order of the rows; in particular, a
 #'   zero trough between two doses is the end of the preceding dose's profile
-#'   rather than a "middle" BLQ.  Without `subject.dosing`, the rows are
-#'   returned in the order given; with `subject.dosing`, they are ordered by
-#'   time since first dose and subject.
+#'   rather than a "middle" BLQ.  With trough-only data, each zero trough is a
+#'   profile of its own and so follows the "first" rule.  Without
+#'   `subject.dosing`, the rows are returned in the order given; with
+#'   `subject.dosing`, they are ordered by time since first dose and subject.
 #'
 #'   When `check` is `TRUE`, `subject` and `treatment` may not have
 #'   missing values (`pknca_error_tss_subject_na` and
@@ -55,7 +56,9 @@
 #'   time) for BLQ cleaning and non-dose times are then dropped when selecting
 #'   troughs at dosing times.  Subjects with
 #'   samples and no dose in `subject.dosing` have no matched troughs and are
-#'   dropped.
+#'   dropped.  Subtracting the first dose aborts with
+#'   `pknca_error_tss_time_overflow` if the resulting time overflows to a
+#'   non-finite value.
 #' @returns a data frame with columns for `conc`entration, `time` (time since
 #'   each subject's first dose), `subject`, and `treatment`.
 pk.tss.data.prep <- function(conc, time, subject, treatment,
@@ -127,7 +130,7 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
     # Shrink the data to just the predose data
     ret <- subset(ret, time %in% time.dosing)
     if (nrow(ret) > 0) {
-      ret$time <- canonical_time(ret$time - min(time.dosing))
+      ret$time <- tss_time_since_first_dose(ret$time, min(time.dosing))
     }
   } else {
     # First dose is computed from all of a subject's dose times (not only those
@@ -144,7 +147,7 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
     # subject afterward so results depend neither on input row order nor on
     # input clock times.
     ret <- merge(ret, dosing)
-    ret$time <- canonical_time(ret$time - ret$.tss_first_dose)
+    ret$time <- tss_time_since_first_dose(ret$time, ret$.tss_first_dose)
     ret$.tss_first_dose <- NULL
     if (nrow(ret) > 0) {
       ret <-
@@ -178,6 +181,34 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
     }
   }
   ret
+}
+
+#' Shift trough times to time since first dose, guarding against overflow
+#'
+#' Subtracts `first_dose` from `time`, aborts with
+#' `pknca_error_tss_time_overflow` if any shifted time is non-finite, and
+#' collapses floating-point rounding noise with `canonical_time()`.
+#'
+#' @param time Numeric vector of trough times.
+#' @param first_dose Numeric scalar or vector of first-dose times.
+#' @returns Numeric vector of finite shifted times.
+#' @keywords Internal
+#' @noRd
+tss_time_since_first_dose <- function(time, first_dose) {
+  if (length(time) == 0L) {
+    return(time)
+  }
+  shifted <- time - first_dose
+  if (any(!is.finite(shifted))) {
+    rlang::abort(
+      paste(
+        "Time since first dose overflows to a non-finite value;",
+        "reduce the span between time and the first dose time"
+      ),
+      class = "pknca_error_tss_time_overflow"
+    )
+  }
+  canonical_time(shifted)
 }
 
 #' Compute the time to steady-state (tss)
@@ -218,8 +249,9 @@ pk.tss.data.prep <- function(conc, time, subject, treatment,
 #'   \item{output}{The monoexponential output (`"population"`, `"popind"`,
 #'     `"individual"`, or `"single"`), `NA` for stepwise linear}
 #'   \item{treatment, subject}{The treatment and subject of the estimate, or
-#'     `NA` when it is for all of them (the stepwise linear estimate is always
-#'     for all treatments)}
+#'     `NA` when it is for all of them (always `NA` for stepwise linear; when
+#'     treatment arms have unequal lengths and only a subset remains at the
+#'     estimated start time, `message` names the treatments used)}
 #'   \item{estimate}{The time to steady state since first dose, the value in
 #'     the result's column}
 #'   \item{lower, upper}{The confidence interval of the estimate (on the
@@ -674,10 +706,11 @@ tss_last_time <- function(data, treatment=NA, subject=NA) {
 #' the gap between consecutive distinct times exceeds half of the typical dosing
 #' interval (the median, over all subjects, of the differences between
 #' consecutive distinct times within a subject).  Any group that still contains
-#' two distinct times from the same subject is split repeatedly at its largest
-#' gap separating such a pair, so every subject contributes at most one dose
-#' time to each group.  Without `subject`, or when no subject has two distinct
-#' times, every distinct time is its own group.
+#' two distinct times from the same subject is split by
+#' `tss_split_same_subject_groups()` using the fewest cuts that leave no subject
+#' with two times in one group and, among those, the largest sum of cut gaps.
+#' Without `subject`, or when no subject has two distinct times, every distinct
+#' time is its own group.
 #'
 #' @param time Numeric vector of times since first dose.
 #' @param subject Optional vector or factor of subject identifiers (same length
@@ -754,6 +787,11 @@ tss_within_subject_diffs <- function(time, subj_code) {
 
 #' Split dose-time groups that hold two distinct times of the same subject
 #'
+#' Identifies consecutive distinct times within each subject and, for every
+#' initial group that still holds such a pair, calls `tss_dp_min_cuts()` to
+#' find the fewest additional cuts that separate every same-subject pair and,
+#' among minimum-cut partitions, the largest sum of cut gaps.
+#'
 #' @param is_cut Logical vector marking cuts between consecutive sorted unique
 #'   times.
 #' @param gaps Numeric vector of gaps between consecutive sorted unique times.
@@ -764,6 +802,9 @@ tss_within_subject_diffs <- function(time, subj_code) {
 #' @keywords Internal
 #' @noRd
 tss_split_same_subject_groups <- function(is_cut, gaps, time_idx, subj_code) {
+  if (length(time_idx) < 2L) {
+    return(is_cut)
+  }
   ord <- order(subj_code, time_idx)
   s_u <- subj_code[ord]
   t_u <- time_idx[ord]
@@ -772,29 +813,91 @@ tss_split_same_subject_groups <- function(is_cut, gaps, time_idx, subj_code) {
   s_u <- s_u[keep]
   t_u <- t_u[keep]
   n_pairs <- length(t_u)
+  if (n_pairs < 2L) {
+    return(is_cut)
+  }
   same_subj <- s_u[-1L] == s_u[-n_pairs]
   left_idx <- t_u[-n_pairs][same_subj]
   right_idx <- t_u[-1L][same_subj]
-  repeat {
-    u_group <- c(1L, 1L + cumsum(is_cut))
-    g_left <- u_group[left_idx]
-    in_same_group <- g_left == u_group[right_idx]
-    if (!any(in_same_group)) {
-      break
-    }
-    bad_groups <- unique(g_left[in_same_group])
-    for (g in bad_groups) {
-      in_g <- which(in_same_group & g_left == g)
-      eligible <- logical(length(gaps))
-      for (p in in_g) {
-        eligible[seq.int(left_idx[p], right_idx[p] - 1L)] <- TRUE
-      }
-      cand <- which(eligible)
-      cut_pos <- cand[which.max(gaps[cand])]
-      is_cut[cut_pos] <- TRUE
-    }
+  if (length(left_idx) == 0L) {
+    return(is_cut)
+  }
+  u_group <- c(1L, 1L + cumsum(is_cut))
+  g_left <- u_group[left_idx]
+  in_same_group <- g_left == u_group[right_idx]
+  if (!any(in_same_group)) {
+    return(is_cut)
+  }
+  bad_groups <- unique(g_left[in_same_group])
+  for (g in bad_groups) {
+    seg_idx <- which(u_group == g)
+    seg_start <- seg_idx[1L]
+    seg_end <- seg_idx[length(seg_idx)]
+    in_g <- which(in_same_group & g_left == g)
+    seg_cuts <-
+      tss_dp_min_cuts(
+        n = seg_end - seg_start + 1L,
+        left_idx = left_idx[in_g] - seg_start + 1L,
+        right_idx = right_idx[in_g] - seg_start + 1L,
+        gaps = gaps[seq.int(seg_start, seg_end - 1L)]
+      )
+    is_cut[seg_start + which(seg_cuts) - 1L] <- TRUE
   }
   is_cut
+}
+
+#' Minimum-cut, maximum-gap-sum partition of one contiguous time segment
+#'
+#' Uses dynamic programming over sorted unique times `1..n`.  A group ending at
+#' `j` cannot begin before `min_start[j] = 1 + max(0, {l : r <= j})` across all
+#' same-subject pairs `(l, r)`.  For each `j`, `n_cuts[j]` is the minimum
+#' number of cuts for `1..j` (non-decreasing in `j`), and `gap_sum[j]` is the
+#' largest sum of cut gaps among partitions achieving `n_cuts[j]`.
+#'
+#' @param n Integer number of sorted unique times in the segment.
+#' @param left_idx,right_idx Integer vectors of local indices
+#'   (`1 <= l < r <= n`) for consecutive same-subject pairs inside the segment.
+#' @param gaps Numeric vector of length `n - 1` giving gaps between consecutive
+#'   times in the segment.
+#' @returns Logical vector of length `max(0L, n - 1L)` marking the chosen cuts.
+#' @keywords Internal
+#' @noRd
+tss_dp_min_cuts <- function(n, left_idx, right_idx, gaps) {
+  if (n < 2L) {
+    return(logical(0))
+  }
+  max_left <- integer(n)
+  for (p in seq_along(left_idx)) {
+    r <- right_idx[p]
+    if (left_idx[p] > max_left[r]) {
+      max_left[r] <- left_idx[p]
+    }
+  }
+  min_start <- 1L + cummax(max_left)
+  n_cuts <- integer(n)
+  gap_sum <- numeric(n)
+  prev_cut <- integer(n)
+  for (j in seq_len(n)) {
+    ms <- min_start[j]
+    if (ms > 1L) {
+      ks <- seq.int(ms - 1L, j - 1L)
+      min_c <- n_cuts[ks[1L]]
+      best_ks <- ks[n_cuts[ks] == min_c]
+      scores <- gap_sum[best_ks] + gaps[best_ks]
+      best_pos <- which.max(scores)
+      pick <- best_ks[best_pos]
+      n_cuts[j] <- min_c + 1L
+      gap_sum[j] <- scores[best_pos]
+      prev_cut[j] <- pick
+    }
+  }
+  out <- logical(n - 1L)
+  k <- prev_cut[n]
+  while (k > 0L) {
+    out[k] <- TRUE
+    k <- prev_cut[k]
+  }
+  out
 }
 
 #' Median time of a dose-time group across its distinct subject times

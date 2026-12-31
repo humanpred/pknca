@@ -40,11 +40,15 @@ test_that("Rounding", {
   # scientific notation
   expect_equal(roundString(1234567, digits=3, sci_range=5), "1.234567000e6",
                info="sci_range works with roundString (even if it looks odd)")
-  expect_warning(roundString(1234567, digits=3, si_range=5),
-                 regexp="The si_range argument is deprecated, please use sci_range")
-  expect_equal(roundString(1234567, digits=3, sci_range=5),
-               roundString(1234567, digits=3, sci_range=5),
-               info="sci_range works with roundString (even if it looks odd)")
+  expect_warning(
+    res_si_range <- roundString(1234567, digits = 3, si_range = 5),
+    regexp = "The si_range argument is deprecated, please use sci_range"
+  )
+  expect_equal(
+    res_si_range,
+    "1.234567000e6",
+    info = "si_range works as a deprecated alias for sci_range"
+  )
   expect_equal(roundString(1234567, digits=3, sci_range=5, sci_sep="x10^"),
                "1.234567000x10^6",
                info="sci_sep is respected.")

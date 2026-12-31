@@ -18,10 +18,14 @@ pk.calc.ermax(conc, volume, time, duration.conc, check = TRUE)
 \item{check}{Should the concentration data be checked?}
 }
 \value{
-The maximum excretion rate, or NA if not available
+The maximum excretion rate, or \code{NA_real_} with the reason in its
+\code{"exclude"} attribute when not available
 }
 \description{
-Calculate the maximum excretion rate
+When no collection has a usable excretion rate (for example, zero rows or
+all volumes or durations missing or zero), \code{NA_real_} is returned with the
+cause in its \code{"exclude"} attribute.  When usable collections have all
+concentrations zero (BLQ), \code{0} is returned, matching \code{\link[=pk.calc.cmax]{pk.calc.cmax()}}.
 }
 \seealso{
 Other Urine/Excretion parameters:

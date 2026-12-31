@@ -7261,6 +7261,78 @@ test_that("filter_hl_after_dose and filter_hl_candidates handle degenerate input
     nrow(PKNCA:::filter_hl_candidates(single_eoi, tmax = NA_real_, allow.tmax.in.half.life = TRUE, min.hl.start.time = 0)),
     0L
   )
+
+  # Exact match wins: a distinct sample 1e-9 after the dose end or tmax is kept
+  two_near <- data.frame(
+    conc = c(100, 90, 50, 25, 12.5),
+    time = c(0, 1e-9, 1, 2, 4)
+  )
+  kept_after_dose <- PKNCA:::filter_hl_after_dose(
+    two_near,
+    time.dose = 0,
+    duration.dose = 0
+  )
+  expect_equal(kept_after_dose$time, c(1e-9, 1, 2, 4))
+  kept_after_tmax <- PKNCA:::filter_hl_candidates(
+    two_near,
+    tmax = 0,
+    allow.tmax.in.half.life = FALSE,
+    min.hl.start.time = 0
+  )
+  expect_equal(kept_after_tmax$time, c(1e-9, 1, 2, 4))
+  # A zero concentration at exact t = 0 does not let 1e-9 snap to time.dose = 0
+  res_blq_exact <- pk.calc.half.life(
+    conc = c(0, 100, 50, 25, 12.5),
+    time = c(0, 1e-9, 1, 2, 4),
+    time.dose = 0,
+    duration.dose = 0,
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_blq_exact$lambda.z.n.points, 4)
+  expect_equal(res_blq_exact$lambda.z.time.first, 1e-9)
+})
+
+test_that("get_halflife_points snaps sparse replicates per subject at interval end and infusion end", {
+  d_sp_exact <- data.frame(
+    id = 1:15,
+    time = c(
+      rep(0.1, 3),
+      rep(0.1 + 0.2, 3),
+      rep(1, 3),
+      rep(2, 3),
+      rep(4, 3)
+    ),
+    conc = c(
+      1, 2, 3,
+      90, 100, 110,
+      54, 60, 66,
+      32, 36, 40,
+      11, 13, 15
+    )
+  )
+  d_sp_noisy <- d_sp_exact
+  d_sp_noisy$time[4:5] <- 0.3
+  d_sp_noisy$time[15] <- 4 + 1e-12
+  ds_sp <- data.frame(
+    id = 1:15, time = 0.1, dose = 100, duration = 0.2, route = "intravascular"
+  )
+  iv_sp <- data.frame(start = 0.1, end = 4, half.life = TRUE)
+  res_exact <- pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_exact, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_sp, dose ~ time | id, route = "route", duration = "duration"),
+    intervals = iv_sp,
+    options = list(progress = FALSE)
+  ))
+  res_noisy <- pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_noisy, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_sp, dose ~ time | id, route = "route", duration = "duration"),
+    intervals = iv_sp,
+    options = list(progress = FALSE)
+  ))
+  pts_exact <- get_halflife_points(res_exact)
+  pts_noisy <- get_halflife_points(res_noisy)
+  expect_identical(pts_noisy, pts_exact)
+  expect_identical(pts_noisy, c(rep(FALSE, 6), rep(TRUE, 9)))
 })
 
 test_that("get_halflife_points() omits Tobit BLQ observations without an LLOQ", {

@@ -152,7 +152,7 @@ pk.calc.tmax <- function(conc, time,
   } else if (all(conc %in% c(NA, 0))) {
     structure(NA, exclude = "No concentration is above zero")
   } else {
-    ret <- time[conc %in% pk.calc.cmax(conc, check=FALSE)]
+    ret <- time[conc %in% pk.calc.cmax(conc, check = FALSE)]
     if (first.tmax) {
       ret[1]
     } else {
@@ -809,15 +809,17 @@ pknca_concept(pk.calc.vss) <- "volume_ss"
 register_simple_family("vss")
 
 
+# Exclusion reason and warning prefix for Cav over an infinite interval.
+cav_infinite_interval_reason <- "The interval has no finite end"
+
 #' Calculate the average concentration during an interval.
 #'
 #' @details `cav` is `auc / (end - start)`.  When the interval has infinite
 #'   duration (such as `end = Inf`) and `auc` is finite, `0` is returned with a
 #'   `pknca_warning_cav_infinite_interval` warning and, for a single value, the
 #'   `"exclude"` attribute `"The interval has no finite end"`.  When run through
-#'   [pk.nca()], that warning is emitted once per run with the count of affected
-#'   intervals while every affected row keeps the exclusion reason.  A missing
-#'   `auc` stays `NA`.
+#'   [pk.nca()], that warning is emitted once per run while every affected row
+#'   keeps the exclusion reason.  A missing `auc` stays `NA`.
 #'
 #' @param auc The area under the curve during the interval
 #' @inheritParams assert_intervaltime_single
@@ -843,13 +845,13 @@ pk.calc.cav <- function(auc, start, end) {
   if (any(mask_inf)) {
     ret[mask_inf] <- 0
     rlang::warn(
-      "The interval has no finite end; average concentration is 0",
+      paste0(cav_infinite_interval_reason, "; average concentration is 0"),
       class = "pknca_warning_cav_infinite_interval"
     )
     ret <- with_exclude_reason(
       ret,
       mask = mask_inf,
-      reason = "The interval has no finite end"
+      reason = cav_infinite_interval_reason
     )
   }
   ret
@@ -1161,8 +1163,9 @@ pk.calc.ceoi <- function(conc, time, duration.dose=NA, time.dose=0, check=TRUE) 
     if (!is.finite(time_eoi)) {
       structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
     } else {
-      # time_same() matches sums like 0.1 + 0.2 to a sample at 0.3
-      idx <- which(!is.na(time) & !is.na(conc) & time_same(time, time_eoi))
+      # Snap to time_eoi for sums like 0.1 + 0.2 against 0.3; exact match wins
+      time_cmp <- snap_time(time, time_eoi)
+      idx <- which(!is.na(time_cmp) & !is.na(conc) & time_cmp == time_eoi)
       if (length(idx) == 0) {
         structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
       } else {

@@ -288,7 +288,11 @@ test_that("get.parameter.deps(recursive=TRUE) gives leaf inputs and never a para
   expect_true(all(c("conc", "time", "dose", "options", "check", "manually.selected.points") %in% cl_deps))
   expect_false(any(c("half.life", "kel.inf.obs", "aucinf.obs", "auclast") %in% cl_deps))
   # Enumerate the registry so that a parameter added later is held to it
-  for (param in names(get.interval.cols())) {
+  all_params <- expect_registry_members(
+    names(get.interval.cols()),
+    required = c("auclast", "cmax", "cl.inf.obs")
+  )
+  for (param in all_params) {
     deps <- get.parameter.deps(param, recursive = TRUE)
     expect_equal(intersect(deps, names(get.interval.cols())), character(0), info = param)
     expect_equal(deps, sort(unique(deps)), info = param)
@@ -411,7 +415,11 @@ test_that("every parameter's cached concentration requirements match a fresh wal
   # than by a wrong error when the calculation is requested.  The dose inputs
   # are left out because pknca_optional_dose_args makes them deliberately
   # differ from a plain dependency walk.
-  for (param in names(get.interval.cols())) {
+  all_params <- expect_registry_members(
+    names(get.interval.cols()),
+    required = c("auclast", "ae", "ermax")
+  )
+  for (param in all_params) {
     deps <- get.parameter.deps(param, recursive = TRUE)
     for (current_input in c("volume", "conc_dur")) {
       expect_equal(
@@ -1035,6 +1043,31 @@ test_that("validate_intervals() handles degenerate inputs and flag combinations"
   expect_error(
     validate_intervals(iv_single, expand = 1),
     regexp = "Must be of type 'logical flag'"
+  )
+  expect_error(
+    validate_intervals(iv_single, warn = NA),
+    regexp = "May not be NA"
+  )
+  expect_error(
+    validate_intervals(iv_single, warn = "no"),
+    regexp = "Must be of type 'logical flag'"
+  )
+
+  # warn = FALSE suppresses interval warnings while preserving errors
+  iv_inconsistent <- data.frame(start = 0, end = Inf, ctrough = TRUE)
+  expect_no_warning(
+    validate_intervals(iv_inconsistent, data = o_data, warn = FALSE)
+  )
+  expect_no_warning(
+    validate_intervals(mat, coerce = TRUE, warn = FALSE)
+  )
+  expect_error(
+    validate_intervals(
+      data.frame(start = 0, end = Inf, aucint.last = TRUE),
+      data = o_data,
+      warn = FALSE
+    ),
+    class = "pknca_error_aucint_infinite_end"
   )
 })
 

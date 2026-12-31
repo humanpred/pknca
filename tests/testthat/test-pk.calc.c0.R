@@ -375,3 +375,62 @@ test_that("pk.calc.c0 compares shifted times against time.dose with time_same", 
   expect_identical(pk.calc.c0.method.c0(NA_real_, 0, time.dose = 0, check = FALSE), NA)
   expect_identical(pk.calc.c0.method.c1(10, 0, time.dose = 0, check = FALSE), NA)
 })
+
+test_that("pk.calc.c0 lets an exact match win over a nearby sample within tolerance", {
+  expect_equal(pk.calc.c0(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0), 10)
+  expect_equal(
+    pk.calc.c0(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0, method = "c0"),
+    10
+  )
+  expect_equal(
+    pk.calc.c0(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0, method = "c1"),
+    9
+  )
+  expect_equal(
+    pk.calc.c0.method.c0(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0),
+    10
+  )
+  expect_equal(
+    pk.calc.c0.method.c1(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0),
+    9
+  )
+  expect_equal(
+    pk.calc.c0.method.c0_above_c1(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0),
+    10
+  )
+  expect_equal(
+    pk.calc.c0.method.logslope(c(10, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0),
+    9 * (9 / 5)^(1e-9 / (1 - 1e-9)),
+    tolerance = 1e-12
+  )
+
+  # A missing concentration at exact time.dose = 0 does not let 1e-9 snap to 0
+  expect_equal(
+    pk.calc.c0(c(NA, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0, method = "c0"),
+    NA
+  )
+  expect_equal(
+    pk.calc.c0(c(NA, 9, 5, 2), c(0, 1e-9, 1, 2), time.dose = 0),
+    9 * (9 / 5)^(1e-9 / (1 - 1e-9)),
+    tolerance = 1e-12
+  )
+
+  # Two near-matches without an exact match: only the closer snaps
+  expect_equal(
+    pk.calc.c0(
+      c(10, 9, 5, 2),
+      c(0.1 + 0.2, 0.3 + 1e-9, 1.3, 2.3) - 0.1,
+      time.dose = 0.2
+    ),
+    10
+  )
+  # Symmetric tie on opposite sides of time.dose: neither snaps to time.dose
+  expect_equal(
+    pk.calc.c0(c(10, 9, 5, 2), c(-1e-9, 1e-9, 1, 2), time.dose = 0, method = "c0"),
+    NA
+  )
+  expect_equal(
+    pk.calc.c0(c(10, 9, 5, 2), c(-1e-9, 1e-9, 1, 2), time.dose = 0, method = "c1"),
+    9
+  )
+})
