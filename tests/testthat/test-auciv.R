@@ -3050,6 +3050,18 @@ test_that("pk.calc.auciv() and pk.calc.auciv.int() keep fallback exclude and met
     ),
     structure(
       NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = c(8, 4), time = c(1, 2), c0 = 10, auc = NA_real_,
+      auc.type = "AUCinf", lambda.z = NA_real_, clast = 4
+    ),
+    structure(
+      NA_real_,
       exclude = "the half-life is NA",
       exclude_fallback = TRUE,
       method = "AUC: lin up/log down"
@@ -3067,4 +3079,142 @@ test_that("pk.calc.auciv() and pk.calc.auciv.int() keep fallback exclude and met
       exclude_fallback = TRUE
     )
   )
+})
+
+test_that("pk.calc.auciv() and pk.calc.aumciv() with measured time 0 and NA auc/aumc attach fallback reason and skip AUClast", {
+  conc <- c(10, 8, 4)
+  time <- c(0, 1, 2)
+
+  # Fallback reason and method attribute for auciv and aumciv
+  expect_equal(
+    pk.calc.aumciv(conc = conc, time = time, c0 = 10, aumc = NA_real_),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = conc, time = time, c0 = 10, auc = NA_real_,
+      options = list(auc.method = "linear")
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: linear"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = conc, time = time, c0 = 10, auc = NA,
+      method = "lin-log", check = FALSE
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin-log"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = conc, time = time, c0 = 10,
+      auc = structure(NA_real_, exclude = "")
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
+  )
+
+  # Existing exclude attribute (and fallback flag / method) on auc/aumc stays
+  expect_equal(
+    pk.calc.aumciv(
+      conc = conc, time = time, c0 = 10,
+      aumc = structure(NA_real_, exclude = "why"),
+      options = list(auc.method = "linear")
+    ),
+    structure(NA_real_, exclude = "why", method = "AUC: linear")
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = conc, time = time, c0 = 10,
+      auc = structure(
+        NA_real_,
+        exclude = "the half-life is NA",
+        exclude_fallback = TRUE,
+        method = "AUC: linear"
+      )
+    ),
+    structure(
+      NA_real_,
+      exclude = "the half-life is NA",
+      exclude_fallback = TRUE,
+      method = "AUC: linear"
+    )
+  )
+
+  # The two AUClast calculations are skipped when auc is NA
+  expect_equal(
+    pk.calc.auxciv(
+      conc = conc, time = time, c0 = 10, auxc = NA_real_,
+      fun_auxc_last = stop, fun_auxc = stop,
+      options = list(auc.method = "linear")
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: linear"
+    )
+  )
+
+  # Degenerate inputs with measured time 0 and auc = NA: all-zero profile does
+  # not inherit DO NOT EXCLUDE; single point at time 0 keeps its own reason
+  expect_equal(
+    pk.calc.auciv(
+      conc = c(0, 0, 0), time = c(0, 1, 2), c0 = 0, auc = NA_real_
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(conc = 10, time = 0, c0 = 10, auc = NA_real_),
+    structure(
+      NA_real_,
+      exclude = "AUC cannot be calculated with only one measured concentration"
+    )
+  )
+
+  # pk.nca() on an IV bolus profile without a half-life keeps the input's own
+  # exclude reason and PPANMETH (fallback reason does not appear)
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(10, 8, 4))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 100)
+  co <- PKNCAconc(d_conc, conc ~ time | subject)
+  do <- PKNCAdose(d_dose, dose ~ time | subject, route = "intravascular")
+  intervals <- data.frame(
+    start = 0, end = Inf,
+    aucivinf.obs = TRUE, aucivinf.pred = TRUE,
+    aumcivinf.obs = TRUE, aumcivinf.pred = TRUE
+  )
+  res <- suppressWarnings(as.data.frame(pk.nca(PKNCAdata(
+    co, do, intervals = intervals, options = list(auc.method = "linear")
+  ))))
+  expected_hl_excl <-
+    "Too few points for half-life calculation (min.hl.points=3 with only 2 points)"
+  for (param in c("aucivinf.obs", "aucivinf.pred", "aumcivinf.obs", "aumcivinf.pred")) {
+    row <- res[res$PPTESTCD == param, , drop = FALSE]
+    expect_true(is.na(row$PPORRES), info = param)
+    expect_equal(row$exclude, expected_hl_excl, info = param)
+    expect_equal(row$PPANMETH, "AUC: linear", info = param)
+  }
 })
