@@ -113,26 +113,21 @@ Calculates AUC or AUMC for intravenous dosing, with optional back-extrapolation
 to C0.
 }
 \details{
-The AUXC for intravenous (IV) dosing extrapolates the AUXC back from the first
-measurement to time 0 using \code{c0} and the AUXC calculated by another method
-(e.g., auclast or aumclast).
+The AUXC for intravenous (IV) dosing replaces the concentration at \code{time = 0}
+with \code{c0} so the profile with \code{c0} in place decides the integration method of
+every segment (including \eqn{T_{\max}} for \code{"lin-log"}).
 
-How the calculation proceeds depends on what is measured at \code{time = 0}:
+How the calculation proceeds depends on \code{auc.type} and \code{time = 0}:
 
 \describe{
-\item{A concentration is measured at \code{time = 0}}{The AUXC between \code{time = 0}
-and the next time point is calculated with the measured concentration
-(\code{auxc_first}) and with \code{c0} (\code{auxc_second}).  The final AUXC is
-\code{auxc + auxc_second - auxc_first}.  When no sample follows \code{time = 0},
-\code{NA} is returned with an exclusion reason.}
-\item{No concentration at \code{time = 0} and \code{auxc} was calculated}{\code{auxc} comes
-from a method that extrapolates back to \code{time = 0} with \code{conc.origin}
-(zero; the \code{aucint} family), so that segment is replaced by the one using
-\code{c0} in the same way.}
-\item{No concentration at \code{time = 0} and \code{auxc} is \code{NA}}{\code{auxc} is \code{NA}
-because an AUXC may not start before the first measurement.  \code{c0} supplies
-that measurement, so the AUXC is calculated here from \code{c0} and the
-measured data using \code{fun_auxc} and \code{auc.type}.}
+\item{\code{auc.type} is given}{\code{c0} replaces the concentration at \code{time = 0}
+(or is prepended at \code{time = 0} when all samples are after \code{time = 0})
+and the AUXC is calculated directly with \code{fun_auxc}.  When no sample
+follows \code{time = 0}, \code{NA} is returned with an exclusion reason.}
+\item{\code{auc.type} is \code{NULL}}{\code{auxc} is adjusted by the difference between
+\code{fun_auxc_last} on the profile with \code{c0} at \code{time = 0} and on the profile
+with the measured concentration (or \code{0} when \code{time = 0} is absent and
+\code{auxc} is not \code{NA}) at \code{time = 0}.}
 }
 
 The calculation for back-extrapolation is \code{100*(1 - auc/auciv)}.  It

@@ -1465,23 +1465,42 @@ test_that("pk.calc.auciv.int() called as before gives the value it gave, and AUC
 test_that("the IV interval AUC to infinity reads lambda.z only where the interval AUC uses it", {
   conc <- c(0, 2, 4, 3, 2, 1, 0.5)
   time <- c(0, 0.5, 1, 2, 4, 8, 12)
-  # The segment the IV form replaces is within the data, where the half-life is
-  # not read, so a lambda.z that is not a number gives the same value
-  expected <-
-    pk.calc.auciv.int(
-      conc, time, start = 0, end = 24, time.dose = 0, route = "intravascular",
-      auc = 10, auc.type = "AUCinf", lambda.z = 0.2, clast = 1
-    )
-  expect_equal(as.numeric(expected), 10.5)
+  # Within the data (end <= tlast), lambda.z is not used, so a non-numeric
+  # lambda.z gives the same value as AUClast with C0 in place
+  auc_8 <- as.numeric(pk.calc.aucint.last(
+    conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular"
+  ))
+  expected_8 <- as.numeric(pk.calc.auciv.int(
+    conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
+    auc = auc_8
+  ))
+  expect_equal(
+    as.numeric(
+      pk.calc.auciv.int(
+        conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
+        auc = auc_8, auc.type = "AUCinf", lambda.z = 0.2, clast = 1
+      )
+    ),
+    expected_8
+  )
   for (lambda_z in list(numeric(0), logical(0), as.Date("2020-01-01"))) {
     expect_equal(
       as.numeric(
         pk.calc.auciv.int(
-          conc, time, start = 0, end = 24, time.dose = 0, route = "intravascular",
-          auc = 10, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
+          conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
+          auc = auc_8, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
         )
       ),
-      10.5
+      expected_8
+    )
+    expect_error(
+      pk.calc.auciv.int(
+        conc, time, start = 0, end = 24, time.dose = 0, route = "intravascular",
+        auc = 10, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
+      ),
+      class = "pknca_error_lambdaz_invalid",
+      regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
+      fixed = TRUE
     )
   }
   # The interval AUC itself refuses it where it extrapolates with it
@@ -2556,5 +2575,243 @@ test_that("pk.calc.auciv.int returns NA when all samples occur after the dose en
   expect_identical(
     attr(res, "exclude"),
     "No concentration after the IV bolus dose in the interval"
+  )
+})
+
+test_that("lin-log IV bolus AUC and AUMC use Tmax of the profile with C0 in place", {
+  opts_ll <- list(auc.method = "lin-log")
+
+  # Spec example: conc 5, 3, 10, 4, 2 at 0, 1, 2, 4, 6 h, C0 = 15.
+  # With C0 = 15 in place, Tmax = 0 so every segment uses the log trapezoid.
+  conc_ex <- c(5, 3, 10, 4, 2)
+  time_ex <- c(0, 1, 2, 4, 6)
+  c0_ex <- 15
+  expected_auc <-
+    1 * (15 - 3) / log(15 / 3) +
+    1 * (10 - 3) / log(10 / 3) +
+    2 * (10 - 4) / log(10 / 4) +
+    2 * (4 - 2) / log(4 / 2)
+  expect_equal(expected_auc, 32.13716421, tolerance = 1e-8)
+  expected_aumc <- as.numeric(pk.calc.aumc.last(
+    conc = c(c0_ex, conc_ex[-1]), time = time_ex, options = opts_ll
+  ))
+
+  auc_plain <- pk.calc.auc.last(conc = conc_ex, time = time_ex, options = opts_ll)
+  aumc_plain <- pk.calc.aumc.last(conc = conc_ex, time = time_ex, options = opts_ll)
+  expect_equal(
+    as.numeric(pk.calc.auciv(
+      conc = conc_ex, time = time_ex, c0 = c0_ex, auc = auc_plain,
+      auc.type = "AUClast", options = opts_ll
+    )),
+    expected_auc,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(pk.calc.auciv(
+      conc = conc_ex, time = time_ex, c0 = c0_ex, auc = auc_plain,
+      options = opts_ll
+    )),
+    expected_auc,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(pk.calc.aumciv(
+      conc = conc_ex, time = time_ex, c0 = c0_ex, aumc = aumc_plain,
+      auc.type = "AUClast", options = opts_ll
+    )),
+    expected_aumc,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(pk.calc.aumciv(
+      conc = conc_ex, time = time_ex, c0 = c0_ex, aumc = aumc_plain,
+      options = opts_ll
+    )),
+    expected_aumc,
+    tolerance = 1e-12
+  )
+  # Same value with conc.measured supplying C0 = 15 through auciv.int / aumciv.int
+  aucint_plain <- pk.calc.aucint.last(
+    conc = conc_ex, time = time_ex, start = 0, end = 6,
+    time.dose = 0, route = "intravascular", options = opts_ll
+  )
+  aumcint_plain <- pk.calc.aumcint.last(
+    conc = conc_ex, time = time_ex, start = 0, end = 6,
+    time.dose = 0, route = "intravascular", options = opts_ll
+  )
+  expect_equal(
+    as.numeric(pk.calc.auciv.int(
+      conc = conc_ex, time = time_ex, start = 0, end = 6,
+      time.dose = 0, route = "intravascular",
+      conc.measured = c(c0_ex, conc_ex[-1]), time.measured = time_ex,
+      auc = aucint_plain, options = opts_ll
+    )),
+    expected_auc,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(pk.calc.aumciv.int(
+      conc = conc_ex, time = time_ex, start = 0, end = 6,
+      time.dose = 0, route = "intravascular",
+      conc.measured = c(c0_ex, conc_ex[-1]), time.measured = time_ex,
+      aumc = aumcint_plain, options = opts_ll
+    )),
+    expected_aumc,
+    tolerance = 1e-12
+  )
+
+  # Back-extrapolated C0 = 15 > later peak 12 (Tmax moves from 2 to 0)
+  time_dip <- c(0, 0.5, 1, 2, 4, 6, 8)
+  conc_c0_max <- c(0, 9, 5.4, 12, 4, 2, 1)
+  # C0 = 9 * (9 / 5.4) = 15
+  expected_c0_max <- as.numeric(pk.calc.auc.last(
+    conc = c(15, conc_c0_max[-1]), time = time_dip, options = opts_ll
+  ))
+  expected_aumc_c0_max <- as.numeric(pk.calc.aumc.last(
+    conc = c(15, conc_c0_max[-1]), time = time_dip, options = opts_ll
+  ))
+
+  # Back-extrapolated C0 = 15 < later peak 20 (measured Tmax = 2 still decides)
+  conc_c0_not_max <- c(0, 9, 5.4, 20, 4, 2, 1)
+  expected_c0_not_max <- as.numeric(pk.calc.auc.last(
+    conc = c(15, conc_c0_not_max[-1]), time = time_dip, options = opts_ll
+  ))
+  # Verify linear on [0, 0.5], [0.5, 1], [1, 2] and log on [2, 4], [4, 6], [6, 8]
+  expect_equal(
+    expected_c0_not_max,
+    0.5 * (15 + 9) / 2 + 0.5 * (9 + 5.4) / 2 + 1 * (5.4 + 20) / 2 +
+      2 * (20 - 4) / log(20 / 4) + 2 * (4 - 2) / log(4 / 2) +
+      2 * (2 - 1) / log(2 / 1),
+    tolerance = 1e-12
+  )
+
+  for (case in list(
+    list(conc = conc_c0_max, exp_auc = expected_c0_max, exp_aumc = expected_aumc_c0_max),
+    list(
+      conc = conc_c0_not_max,
+      exp_auc = expected_c0_not_max,
+      exp_aumc = as.numeric(pk.calc.aumc.last(
+        conc = c(15, conc_c0_not_max[-1]), time = time_dip, options = opts_ll
+      ))
+    )
+  )) {
+    o_conc <- PKNCAconc(
+      data.frame(id = 1, time = time_dip, conc = case$conc), conc ~ time | id
+    )
+    o_dose <- PKNCAdose(
+      data.frame(id = 1, time = 0, dose = 100),
+      dose ~ time | id, route = "intravascular", duration = 0
+    )
+    res <- as.data.frame(pk.nca(PKNCAdata(
+      o_conc, o_dose,
+      intervals = data.frame(
+        start = 0, end = 8,
+        aucivlast = TRUE, aucivint.last = TRUE, aucivint.all = TRUE,
+        aucivint.inf.obs = TRUE, aucivint.inf.pred = TRUE,
+        aumcivlast = TRUE, aumcivint.last = TRUE
+      ),
+      options = opts_ll
+    )))
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(vals[["aucivlast"]], case$exp_auc, tolerance = 1e-12)
+    expect_equal(vals[["aucivint.last"]], case$exp_auc, tolerance = 1e-12)
+    expect_equal(vals[["aucivint.all"]], case$exp_auc, tolerance = 1e-12)
+    expect_equal(vals[["aucivint.inf.obs"]], case$exp_auc, tolerance = 1e-12)
+    expect_equal(vals[["aucivint.inf.pred"]], case$exp_auc, tolerance = 1e-12)
+    expect_equal(vals[["aumcivlast"]], case$exp_aumc, tolerance = 1e-12)
+    expect_equal(vals[["aumcivint.last"]], case$exp_aumc, tolerance = 1e-12)
+  }
+
+  # Bolus is not the first dose (doses at 0 and 12; interval [12, 20])
+  time_md <- c(0, 1, 2, 4, 12 + time_dip)
+  conc_md_max <- c(0, 10, 5, 2, 1, conc_c0_max[-1])
+  conc_md_not_max <- c(0, 10, 5, 2, 1, conc_c0_not_max[-1])
+  for (case in list(
+    list(conc = conc_md_max, exp_auc = expected_c0_max, exp_aumc = expected_aumc_c0_max),
+    list(
+      conc = conc_md_not_max,
+      exp_auc = expected_c0_not_max,
+      exp_aumc = as.numeric(pk.calc.aumc.last(
+        conc = c(15, conc_c0_not_max[-1]), time = time_dip, options = opts_ll
+      ))
+    )
+  )) {
+    o_conc <- PKNCAconc(
+      data.frame(id = 1, time = time_md, conc = case$conc), conc ~ time | id
+    )
+    o_dose <- PKNCAdose(
+      data.frame(id = 1, time = c(0, 12), dose = c(100, 100)),
+      dose ~ time | id, route = "intravascular", duration = 0
+    )
+    res <- as.data.frame(pk.nca(PKNCAdata(
+      o_conc, o_dose,
+      intervals = data.frame(
+        start = 12, end = 20,
+        aucivint.last = TRUE, aucivint.all = TRUE,
+        aucivint.inf.obs = TRUE, aucivint.inf.pred = TRUE,
+        aumcivint.last = TRUE
+      ),
+      options = opts_ll
+    )))
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(vals[["aucivint.last"]], case$exp_auc, tolerance = 1e-12)
+    expect_equal(vals[["aucivint.all"]], case$exp_auc, tolerance = 1e-12)
+    expect_equal(vals[["aucivint.inf.obs"]], case$exp_auc, tolerance = 1e-12)
+    expect_equal(vals[["aucivint.inf.pred"]], case$exp_auc, tolerance = 1e-12)
+    expect_equal(vals[["aumcivint.last"]], case$exp_aumc, tolerance = 1e-12)
+  }
+
+  # Trailing BLQ: aucivint.all and aumcivint.all include the AUCall triangle
+  time_blq <- c(time_dip, 10)
+  conc_blq <- c(conc_c0_max, 0)
+  o_conc_blq <- PKNCAconc(
+    data.frame(id = 1, time = time_blq, conc = conc_blq), conc ~ time | id
+  )
+  o_dose_blq <- PKNCAdose(
+    data.frame(id = 1, time = 0, dose = 100),
+    dose ~ time | id, route = "intravascular", duration = 0
+  )
+  res_blq <- as.data.frame(pk.nca(PKNCAdata(
+    o_conc_blq, o_dose_blq,
+    intervals = data.frame(
+      start = 0, end = 10,
+      aucivlast = TRUE, aucivall = TRUE,
+      aucivint.last = TRUE, aucivint.all = TRUE,
+      aumcivlast = TRUE, aumcivall = TRUE,
+      aumcivint.last = TRUE, aumcivint.all = TRUE
+    ),
+    options = opts_ll
+  )))
+  v_blq <- stats::setNames(res_blq$PPORRES, res_blq$PPTESTCD)
+  # Triangle from (8, 1) to (10, 0): AUC = 1, AUMC = (10 - 8) * (8 * 1 + 0) / 2 = 8
+  expect_equal(v_blq[["aucivall"]], expected_c0_max + 1, tolerance = 1e-12)
+  expect_equal(v_blq[["aucivint.all"]], expected_c0_max + 1, tolerance = 1e-12)
+  expect_equal(v_blq[["aumcivall"]], expected_aumc_c0_max + 8, tolerance = 1e-12)
+  expect_equal(v_blq[["aumcivint.all"]], expected_aumc_c0_max + 8, tolerance = 1e-12)
+
+  # Degenerate inputs under lin-log
+  expect_equal(
+    pk.calc.auciv(conc = 5, time = 0, c0 = 15, auc = NA_real_, options = opts_ll),
+    structure(
+      NA_real_,
+      exclude = "AUC cannot be calculated with only one measured concentration"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = c(0, 0, 0), time = c(0, 1, 2), c0 = 0, auc = 0,
+      auc.type = "AUClast", options = opts_ll
+    ),
+    structure(0, exclude = "DO NOT EXCLUDE")
+  )
+  expect_equal(
+    as.numeric(pk.calc.auxciv.int(
+      conc = conc_c0_max, time = time_dip, start = 0, end = 8,
+      time.dose = 0, route = "intravascular", duration.dose = 0,
+      auxc = 1, fun_auxcint_last = pk.calc.aucint.last,
+      options = opts_ll
+    )),
+    expected_c0_max,
+    tolerance = 1e-12
   )
 })

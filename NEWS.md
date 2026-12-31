@@ -8,6 +8,17 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `pk.calc.auciv()`, `pk.calc.aumciv()`, `pk.calc.auxciv()`,
+  `pk.calc.auciv.int()`, `pk.calc.aumciv.int()`, and `pk.calc.auxciv.int()`
+  with `auc.method = "lin-log"` now determine each segment's integration method
+  (including Tmax) from the profile with `c0` in place at the dose time rather
+  than replacing only the first segment on top of the pre-`c0` profile.  For
+  concentrations `c(5, 3, 10, 4, 2)` at times `c(0, 1, 2, 4, 6)` with
+  `c0 = 15`, `aucivlast` and `aucivint.last` now return `32.13716` (using the
+  log trapezoid on every segment of `15, 3, 10, 4, 2`) instead of `32.90785`;
+  results under `"linear"` and `"lin up/log down"` are unchanged.  When `c0` is
+  not the profile maximum, the measured Tmax still governs.
+
 * `pk.calc.auc()`, `pk.calc.aumc()`, `pk.calc.auc.all()`, `pk.calc.aumc.all()`,
   `pk.calc.auciv()`, `pk.calc.aumciv()`, and `pk.calc.aucabove()` with
   `auc.type = "AUCall"` and a finite `interval` end past the last measured

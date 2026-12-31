@@ -232,7 +232,8 @@ option_passthrough_direct_roots <- function(
     aucivint.all = pk.calc.auciv.int(
       conc = conc, time = time, start = start, end = end,
       auc = base[["aucint.all"]], time.dose = time_dose,
-      route = route_dose, duration.dose = dur_dose, options = options
+      route = route_dose, duration.dose = dur_dose,
+      auc.type = "AUCall", options = options
     ),
     aucivint.inf.obs = pk.calc.auciv.int(
       conc = conc, time = time, start = start, end = end,
@@ -270,7 +271,8 @@ option_passthrough_direct_roots <- function(
     aumcivint.all = pk.calc.aumciv.int(
       conc = conc, time = time, start = start, end = end,
       aumc = base[["aumcint.all"]], time.dose = time_dose,
-      route = route_dose, duration.dose = dur_dose, options = options
+      route = route_dose, duration.dose = dur_dose,
+      auc.type = "AUCall", options = options
     ),
     aumcivint.inf.obs = pk.calc.aumciv.int(
       conc = conc, time = time, start = start, end = end,
