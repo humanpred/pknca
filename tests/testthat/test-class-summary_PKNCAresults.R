@@ -1547,3 +1547,96 @@ test_that("summary() returns one row when every group column is dropped", {
   expect_identical(names(s_no_n), "cmax")
   expect_identical(s_no_n$cmax, "2.83 [52.1]")
 })
+
+# User summary function accepting `options` that asserts it receives a plain
+# list rather than the internal `pknca_options_merged` marker.
+user_summary_plain_options <- function(x, options = list()) {
+  testthat::expect_identical(class(options), "list")
+  testthat::expect_false(inherits(options, "pknca_options_merged"))
+  mean(x)
+}
+
+test_that("is_pknca_summary_fun() recognises PKNCA and pk.business() functions without comparing code", {
+  # Built-in business.* functions and direct namespace functions
+  for (fn in list(
+    business.mean, business.sd, business.cv,
+    business.geomean, business.geocv,
+    business.min, business.max, business.median, business.range,
+    geomean, summary_spread_one_se
+  )) {
+    expect_true(is_pknca_summary_fun(fn))
+  }
+
+  # Fresh pk.business() closures with default and explicit arguments
+  expect_true(is_pknca_summary_fun(pk.business(mean)))
+  expect_true(is_pknca_summary_fun(pk.business(mean, zero.missing = TRUE, max.missing = 0.2)))
+
+  # A pk.business() closure whose body was rewritten keeps being recognised and
+  # receives marked options without re-validating them
+  f_rewritten <- pk.business(mean)
+  body(f_rewritten) <- call("{", body(f_rewritten))
+  expect_true(is_pknca_summary_fun(f_rewritten))
+
+  merged_opts <- mark_pknca_options_merged(
+    merge_pknca_options(options = list(max.missing = 0.6))
+  )
+  expect_no_warning(
+    rewritten_val <- call_summary_fun(
+      f_rewritten,
+      c(1, 3, NA, NA, NA),
+      options = merged_opts
+    )
+  )
+  expect_equal(rewritten_val, structure(2, n = 2L))
+
+  # User functions defined in an environment whose parent is the PKNCA namespace
+  # are not recognised and receive a plain options list
+  pkg_ns <- asNamespace("PKNCA")
+  env_ns_empty <- new.env(parent = pkg_ns)
+  f_ns_empty <- user_summary_plain_options
+  environment(f_ns_empty) <- env_ns_empty
+  expect_false(is_pknca_summary_fun(f_ns_empty))
+  expect_equal(
+    call_summary_fun(f_ns_empty, c(2, 4), options = merged_opts),
+    3
+  )
+
+  env_ns_partial <- new.env(parent = pkg_ns)
+  env_ns_partial$FUN <- mean
+  f_ns_partial <- user_summary_plain_options
+  environment(f_ns_partial) <- env_ns_partial
+  expect_false(is_pknca_summary_fun(f_ns_partial))
+
+  env_ns_extra <- new.env(parent = pkg_ns)
+  env_ns_extra$FUN <- mean
+  env_ns_extra$zero.missing <- FALSE
+  env_ns_extra$max.missing <- NULL
+  env_ns_extra$extra <- 1
+  f_ns_extra <- user_summary_plain_options
+  environment(f_ns_extra) <- env_ns_extra
+  expect_false(is_pknca_summary_fun(f_ns_extra))
+
+  env_ns_dot <- new.env(parent = pkg_ns)
+  env_ns_dot$FUN <- mean
+  env_ns_dot$zero.missing <- FALSE
+  env_ns_dot$max.missing <- NULL
+  env_ns_dot$.hidden <- 1
+  f_ns_dot <- user_summary_plain_options
+  environment(f_ns_dot) <- env_ns_dot
+  expect_false(is_pknca_summary_fun(f_ns_dot))
+
+  # User functions in test env or globalenv, primitives, emptyenv, non-functions
+  expect_false(is_pknca_summary_fun(user_summary_plain_options))
+  f_global <- user_summary_plain_options
+  environment(f_global) <- globalenv()
+  expect_false(is_pknca_summary_fun(f_global))
+
+  f_empty <- user_summary_plain_options
+  environment(f_empty) <- emptyenv()
+  expect_false(is_pknca_summary_fun(f_empty))
+
+  expect_false(is_pknca_summary_fun(sum))
+  expect_false(is_pknca_summary_fun(NULL))
+  expect_false(is_pknca_summary_fun(NA))
+  expect_false(is_pknca_summary_fun(123))
+})
