@@ -196,8 +196,8 @@ cases to undo those dependencies.
   returns `"iv_infusion"` for nonzero duration.  `choose.auc.intervals()` takes
   `duration.dosing` and `route.dosing` (forwarded by `PKNCAdata()`), and
   `interval_route_for_build()`, `interval_route_class()`,
-  `intervals_route_classes()`, and CDISC output (`pknca_cdisc_governing_dose()`)
-  all pass the dose times and interval last sample times (via
+  `intervals_route_classes()`, and CDISC output
+  (`resolve_interval_governing_doses()`) all pass the dose times and interval last sample times (via
   `interval_last_sample_time()` and `governing_route()`) so every path applies
   the same continuous-infusion rule:  continuous-infusion intervals use the
   `"iv_continuous_infusion"` parameter table (no `ceoi`),
@@ -213,7 +213,7 @@ cases to undo those dependencies.
   `governing_route()` combines `governing_dose_indices()`, `NA`-route filtering,
   and `dose_route_for_intervals()`, and is shared by `interval_route_for_build()`,
   `interval_route_class()`, `intervals_route_classes()`, and
-  `pknca_cdisc_governing_dose()`.
+  `resolve_interval_governing_doses()`.
 
 ### Mechanism
 
@@ -306,7 +306,7 @@ names across all IV routes and register `by_route$iv_bolus` overrides:
   (`"iv_continuous_infusion"` if any held IV dose is a continuous infusion,
   else `"iv_infusion"`), so `pk.nca()`, consistency checks
   (`intervals_route_classes()`), CDISC output
-  (`pknca_cdisc_governing_dose()`), and interval generation
+  (`resolve_interval_governing_doses()`), and interval generation
   (`choose.auc.intervals()`) all agree and multi-dose intervals keep the plain
   basis with the mean input time.  The class only chooses the inputs: a
   generated interval holds one dose, so the `"iv_infusion"` class of a

@@ -41,7 +41,14 @@
 #'   `exp(+/- k * swR)` with the regulatory constant `k = 0.760`, capped at
 #'   `CVwR = 50%` (limits 69.84-143.19%), and the geometric mean ratio must lie
 #'   within 80.00-125.00%.  The constant is `log(1.25) / sqrt(log(1 + 0.30^2))`
-#'   rounded to three decimals.  For modified-release products the EMA also
+#'   rounded to three decimals.  Following section 4.1.8, the default
+#'   `model_type` for `"EMA"` is `"anova"` (fixed-effects ANOVA; an explicit
+#'   `model_type` overrides it), and the pass/fail decision compares the
+#'   confidence limits, the 80.00-125.00% point-estimate constraint, and the
+#'   conventional or widened acceptance limits after rounding to two decimal
+#'   places (half away from zero, so 79.995% rounds to 80.00% and passes,
+#'   79.994% fails, 125.004% passes, and 125.005% fails); reported values keep
+#'   their full precision.  For modified-release products the EMA also
 #'   allows the same widening for Cmax,ss, Ctau,ss, and partial AUCs
 #'   ([EMA Guideline on the Pharmacokinetic and Clinical Evaluation of Modified Release Dosage Forms](https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-pharmacokinetic-and-clinical-evaluation-modified-release-dosage-forms_en.pdf),
 #'   section 6.8.2.2).  Cmax,ss and Ctau,ss are judged like Cmax; PKNCA cannot
@@ -74,12 +81,14 @@
 #'   and only AUC widened).  Critical dose drugs (section 2.1.1.6) are not
 #'   superseded by the notice and are not offered by PKNCA.  Health Canada no
 #'   longer uses urinary data.
-#' * **GCC** -- Gulf Cooperation Council; the EMA rules: ABEL for **Cmax** and
-#'   the parameters judged like it, with `k = 0.760`, the 30% switch, the
-#'   69.84-143.19% cap, and the geometric mean ratio within 80.00-125.00%; AUC
-#'   and the parameters judged like it keep 80.00-125.00%
+#' * **GCC** -- Gulf Cooperation Council; ABEL for **Cmax** and the parameters
+#'   judged like it, with `k = 0.760`, the 30% switch, the 69.84-143.19% cap,
+#'   and the geometric mean ratio within 80.00-125.00%; AUC and the parameters
+#'   judged like it keep 80.00-125.00%
 #'   ([GCC Guidelines for Bioequivalence, version 3.2](https://sfda.gov.sa/sites/default/files/2024-05/GCC_Guidelines_Bioequivalence32.pdf),
-#'   sections 3.1.8 and 3.1.10).
+#'   sections 3.1.8 and 3.1.10).  Unlike `"EMA"`, `"GCC"` uses the
+#'   design-selected default `model_type` (`"lmer"` for crossovers and
+#'   replicates) and compares limits without rounding.
 #' * **FDA** -- reference-scaled average bioequivalence (RSABE) for both AUC
 #'   and Cmax
 #'   ([FDA Draft Guidance on Progesterone](https://www.accessdata.fda.gov/drugsatfda_docs/psg/Progesterone_caps_19781_RC02-11.pdf)).
@@ -199,7 +208,13 @@
 #'   `pe_constr`, `decision` (`FALSE` only for `"descriptive"`), `cap_swr`
 #'   (`swR` above which limits are capped, for `"HC"`), `limit_cap` (named
 #'   numeric `c(lower, upper)` percentage cap on widened limits, for `"HC"`),
-#'   `sw_ratio_cap`, and `switch_basis`.
+#'   `sw_ratio_cap`, `switch_basis`, `default_model_type` (`"anova"` for
+#'   `"EMA"`, `"isc"` for `"FDA"`, `"NTID"`, and `"HVNTID"`, and
+#'   `NA_character_` when the design selects the default model), and
+#'   `decision_digits` (`2L` for `"EMA"`, where confidence limits, point
+#'   estimate, and acceptance limits are rounded to two decimal places, half
+#'   away from zero, before the pass/fail comparison, and `NA_integer_` for all
+#'   other frameworks).
 #' @family Bioequivalence
 #' @seealso [be_expand_limits()] for the ABEL acceptance limits and [be_assess()]
 #'   for the full assessment.
@@ -214,8 +229,7 @@ be_regulator <- function(name = c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVN
   # the documentation above).  These are intentionally internalized (not pulled
   # from PowerTOST) so PKNCA stands alone.  `widen_like` and `pe_only_like`
   # name the endpoints judged like Cmax ("cmax"), Cmin/Ctrough ("cmin"), or
-  # AUC ("auc"); see .be_cmax_like_params(), .be_cmin_like_params(), and
-  # .be_auc_like_params().
+  # AUC ("auc"); see .be_like_params().
   reg <-
     switch(
       name,
@@ -324,7 +338,16 @@ be_regulator <- function(name = c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVN
               ntid = "always",
               hvntid = "always"
             )
-          }
+          },
+        default_model_type =
+          if (identical(name, "EMA")) {
+            "anova"
+          } else if (identical(reg$est_method, "isc")) {
+            "isc"
+          } else {
+            NA_character_
+          },
+        decision_digits = if (identical(name, "EMA")) 2L else NA_integer_
       )
     ),
     class = "be_regulator"
@@ -378,6 +401,15 @@ print.be_regulator <- function(x, ...) {
     }
   cat(sprintf("  PE constraint:      %s\n", pe_text))
   cat(sprintf("  Point estimate:     %s\n", x$est_method))
+  if (!is.na(x$default_model_type)) {
+    cat(sprintf("  Default model:      %s\n", x$default_model_type))
+  }
+  if (!is.na(x$decision_digits)) {
+    cat(sprintf(
+      "  Decision rounding:  %d decimal places (half away from zero)\n",
+      x$decision_digits
+    ))
+  }
   if (!x$decision) {
     cat("  Decision:           none (descriptive; no acceptance limits or pass/fail)\n")
   }
@@ -505,6 +537,57 @@ be_expand_limits <- function(swR, regulator) {
   max(as.numeric(trt_per_subj)) <= 1
 }
 
+# Convert a period vector `x` to an unordered factor whose level order matches
+# the values: factor level order for factors (dropping unused levels), value
+# order for numbers, dates, and date-times, numeric order for character strings
+# that all parse as finite numbers or share a non-digit prefix followed by a
+# whole number (such as `"P1"` to `"P10"`), and character order otherwise.
+.be_period_factor <- function(x) {
+  if (!is.character(x)) {
+    if (is.double(x)) x[is.nan(x)] <- NA
+    return(factor(x, ordered = FALSE))
+  }
+  u <- unique(x[!is.na(x)])
+  num <- suppressWarnings(as.numeric(u))
+  if (
+    !all(is.finite(num)) &&
+      all(grepl("^[^0-9]*[0-9]+$", u)) &&
+      length(unique(sub("[0-9]+$", "", u))) == 1L
+  ) {
+    num <- suppressWarnings(as.numeric(sub("^[^0-9]*", "", u)))
+  }
+  ord <- if (all(is.finite(num))) order(num, u) else order(u)
+  factor(x, levels = u[ord])
+}
+
+# TRUE when the data describe a crossover design: some subject receives more
+# than one treatment, or (across multiple periods) a sequence receives more
+# than one treatment, or (with one row per subject) a treatment appears in more
+# than one period.  Single-period parallel designs, repeated-measures parallel
+# designs (RR/TT), and parallel designs with one period per arm return FALSE.
+.be_is_crossover <- function(trt, subj, seq = NULL, per = NULL) {
+  ok <- !is.na(trt) & !is.na(subj)
+  if (!any(ok)) return(FALSE)
+  trt_ok <- as.character(trt[ok])
+  subj_ok <- as.character(subj[ok])
+  if (!.be_no_crossover(trt_ok, subj_ok)) return(TRUE)
+  if (is.null(per)) return(FALSE)
+  per_ok <- as.character(per[ok])
+  if (dplyr::n_distinct(per_ok, na.rm = TRUE) <= 1L) return(FALSE)
+  if (!is.null(seq)) {
+    seq_ok <- as.character(seq[ok])
+    has_seq <- !is.na(seq_ok)
+    if (any(has_seq)) {
+      n_trt <- tapply(trt_ok[has_seq], seq_ok[has_seq], dplyr::n_distinct)
+      if (max(as.numeric(n_trt)) > 1) return(TRUE)
+    }
+  }
+  if (max(as.integer(table(subj_ok))) > 1L) return(FALSE)
+  has_per <- !is.na(per_ok)
+  n_per <- tapply(per_ok[has_per], trt_ok[has_per], dplyr::n_distinct)
+  max(as.numeric(n_per)) > 1
+}
+
 # Build a subject's treatment pattern (for example "TRTR"), ordering the
 # subject's rows by period.  `idx` are the subject's row indices into the
 # period (`per`) and treatment (`trt`) vectors.
@@ -548,6 +631,9 @@ be_expand_limits <- function(swR, regulator) {
 #' @param subject,sequence,period,treatment Column names (length-1 character)
 #'   identifying the subject, randomization sequence, period, and treatment.
 #'   `sequence` may be `NA` to derive it from the treatment-by-period pattern.
+#'   Period values keep their value order, including numeric order for numeric
+#'   text and text with a shared non-digit prefix followed by a whole number
+#'   (such as `"P1"` to `"P10"`).
 #' @param reference_value The value of `treatment` that is the reference
 #'   formulation.
 #' @returns An object of class `be_design`: a list with elements `design` (one
@@ -607,7 +693,7 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
 
   subj <- as.character(data[[subject]])
   trt <- as.character(data[[treatment]])
-  per <- data[[period]]
+  per <- .be_period_factor(data[[period]])
   .be_check_one_row_per_period(subj, per, "pknca_error_be_design_duplicate_period", .be_one_endpoint_msg)
   # Per-subject treatment pattern, ordered by period -- the realized sequence.
   patterns <- tapply(seq_len(nrow(data)), subj, .be_subject_pattern, per = per, trt = trt)
@@ -676,9 +762,14 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
   # with repeated measures (crossover or replicate) uses a mixed model.
   obs_per_subj <- table(subj)
   parallel <- max(as.numeric(obs_per_subj)) <= 1
-  # Without a subject who receives two formulations (RR/TT), the treatments are
-  # compared between subjects as in a parallel design, with repeated measures.
-  no_crossover <- .be_no_crossover(trt, subj)
+  # Without a subject who receives two formulations (RR/TT) and without
+  # crossover sequence/period structure, treatments are compared between
+  # subjects as in a parallel design.
+  no_crossover <- !.be_is_crossover(
+    trt, subj,
+    seq = if (!is.na(sequence)) data[[sequence]] else NULL,
+    per = per
+  )
 
   design <-
     if (n_treatments != 2) {
@@ -714,7 +805,7 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
   # subject) uses a fixed-effects ANOVA, while a design with within-subject
   # repeated measures (crossover or replicate) uses the mixed model "lmer".  The
   # regulator can override this (see be_assess()).
-  recommended_model_type <- if (parallel) "anova" else "lmer"
+  recommended_model_type <- if (parallel && no_crossover) "anova" else "lmer"
 
   structure(
     list(
@@ -830,6 +921,9 @@ print.be_design <- function(x, ...) {
 #' `be_within_var()` estimates the within-subject standard deviations of the
 #' log-transformed endpoint separately for the reference (`swR`) and test
 #' (`swT`) formulations, the quantities that reference-scaling frameworks need.
+#' Unlike [be_assess()], which excludes incomplete crossover subjects before
+#' fitting non-FDA frameworks, `be_within_var()` uses all usable replicate
+#' administrations of each formulation (and accepts reference-only data).
 #' The default `model_type = "anova"` is an analysis of variance (ANOVA) of the
 #' replicate observations within each formulation with subject and period
 #' effects; this is the estimator used by both Method A and Method B of the EMA
@@ -851,7 +945,9 @@ print.be_design <- function(x, ...) {
 #' @param value The column name of the (untransformed) endpoint value; it is
 #'   log-transformed internally.
 #' @param subject,period,treatment Column names identifying the subject, period,
-#'   and treatment.
+#'   and treatment.  Period values keep their value order, including numeric
+#'   order for numeric text and text with a shared non-digit prefix followed by
+#'   a whole number (such as `"P1"` to `"P10"`).
 #' @param reference_value The value of `treatment` that is the reference.
 #' @param model_type `"anova"` (the default; the EMA estimator), `"isc"` (the
 #'   FDA estimator), or `"nlme"` (mixed model with treatment-specific residual
@@ -860,9 +956,11 @@ print.be_design <- function(x, ...) {
 #'   bound (default `0.10` gives the 90% upper bound used for narrow therapeutic
 #'   index drugs).
 #' @param sequence The column name of the randomization sequence, used by
-#'   `model_type = "isc"`.  When `NULL`, a subject's sequence is its
-#'   treatment-by-period pattern (derived within each reference-test subset
-#'   under `comparison = "pairwise"`).
+#'   `model_type = "isc"` and `model_type = "nlme"`.  For `"isc"`, when `NULL`,
+#'   a subject's sequence is its treatment-by-period pattern (derived within
+#'   each reference-test subset under `comparison = "pairwise"`).  For
+#'   `"nlme"`, the sequence is included as a fixed effect when given
+#'   (matching [be_assess()]) and omitted when `NULL`.
 #' @param comparison How studies with more than two treatment arms are
 #'   analyzed: `"pairwise"` (the default, matching [be_assess()]) subsets
 #'   `data` to the reference and each test formulation in turn (including
@@ -919,12 +1017,21 @@ be_within_var <- function(data, value, subject, period, treatment,
   }
   assert_numeric_between(alpha, lower = 0, upper = 1)
   reference_value <- as.character(reference_value)
-  .be_check_one_row_per_period(as.character(data[[subject]]), data[[period]], "pknca_error_be_within_var_duplicate_period", .be_one_endpoint_msg)
+  per <- .be_period_factor(data[[period]])
+  .be_check_one_row_per_period(
+    as.character(data[[subject]]), per,
+    "pknca_error_be_within_var_duplicate_period", .be_one_endpoint_msg
+  )
 
   work <- data.frame(
     .subject = factor(as.character(data[[subject]])),
-    .sequence = if (is.null(sequence)) NA_character_ else as.character(data[[sequence]]),
-    .period = factor(as.character(data[[period]])),
+    .sequence =
+      if (is.null(sequence)) {
+        factor(rep(NA_character_, nrow(data)))
+      } else {
+        factor(as.character(data[[sequence]]))
+      },
+    .period = per,
     .trt = as.character(data[[treatment]]),
     .val = data[[value]]
   )
@@ -936,9 +1043,7 @@ be_within_var <- function(data, value, subject, period, treatment,
       class = "pknca_error_be_within_var_ref_not_found"
     )
   }
-  work$.trt <- .be_trt_factor(
-    work$.trt, reference_value, drop = TRUE, contrasts = FALSE
-  )
+  work <- .be_drop_unused_levels(work, reference_value)
 
   # Within-formulation variance on each formulation's replicate rows (see
   # .be_arm_var() and .be_isc_arm_var()).
@@ -1108,30 +1213,18 @@ be_within_var <- function(data, value, subject, period, treatment,
 }
 
 # Mixed model with treatment-specific residual variances (nlme::lme +
-# varIdent).  Returns the within-subject variances for the reference and each
-# test formulation.  nlme is a hard dependency of PKNCA (in Imports).
+# varIdent), reusing be_fit_model_nlme() so the fixed-effects formula
+# (including `.sequence` when supplied) matches be_assess().  Returns the
+# within-subject variances for the reference and each test formulation.
+# nlme is a hard dependency of PKNCA (in Imports).
 .be_within_var_mixed <- function(work, reference_value, test_levels) {
-  work$.trt <- .be_trt_factor(work$.trt, reference_value, drop = TRUE)
-  work <- .be_set_factor_contrasts(work)
-  model <- tryCatch(
-    nlme::lme(
-      .logval ~ .trt + .period,
-      random = ~ 1 | .subject,
-      weights = nlme::varIdent(form = ~ 1 | .trt),
-      data = work,
-      control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
-    ),
-    error = identity
-  )
-  if (inherits(model, "error")) {
-    .be_abort_model_failed(
-      model, work,
-      model = "The mixed model (nlme::lme())",
-      class = "pknca_error_be_nlme_failed"
-    )
-  }
+  work <- .be_prepare_model_data(work)
+  model <- be_fit_model_nlme(work, scaling = FALSE)$model
   sigma <- model$sigma
-  mult <- stats::coef(model$modelStruct$varStruct, unconstrained = FALSE, allCoef = TRUE)
+  mult <- stats::coef(
+    model$modelStruct$varStruct,
+    unconstrained = FALSE, allCoef = TRUE
+  )
   list(
     s2wR = (sigma * mult[[reference_value]])^2,
     s2wT = stats::setNames((sigma * mult[test_levels])^2, test_levels)
@@ -1263,7 +1356,7 @@ print.be_within_var <- function(x, ...) {
   if (!any(keep_row)) {
     return(empty)
   }
-  per <- droplevels(as.factor(work$.period[keep_row]))
+  per <- droplevels(work$.period[keep_row])
   if (nlevels(per) == 0L) {
     return(empty)
   }
@@ -1426,17 +1519,51 @@ print.be_within_var <- function(x, ...) {
   Em - Es + sqrt((Cm - Em)^2 + (Cs - Es)^2)
 }
 
+# Round a numeric percentage for a regulatory pass/fail comparison using
+# round-half-away-from-zero to `digits` decimal places, or return `x` unchanged
+# when `digits` is `NA` or `NULL`.  A 4-ULP relative tolerance absorbs binary
+# floating-point representation error in exact decimal halves (such as 69.835
+# or exp(log(0.79995)) * 100) without shifting values below the half.
+.be_round_decision <- function(x, digits) {
+  if (is.null(digits) || is.na(digits)) {
+    return(x)
+  }
+  out <- as.numeric(x)
+  ok <- is.finite(out)
+  if (!any(ok)) {
+    return(out)
+  }
+  scale <- 10^digits
+  xf <- out[ok]
+  ax <- abs(xf) * scale
+  tol <- 4 * .Machine$double.eps * pmax(1, ax)
+  out[ok] <- sign(xf) * floor(ax + 0.5 + tol) / scale
+  out
+}
+
 # Whether the geometric mean ratio satisfies the point-estimate constraint.
 .be_pe_ok <- function(reg, gmr_percent) {
-  !reg$pe_constr || (gmr_percent >= 80 & gmr_percent <= 125)
+  if (!reg$pe_constr) {
+    return(TRUE)
+  }
+  digits <- reg$decision_digits
+  gmr <- .be_round_decision(gmr_percent, digits)
+  lo <- .be_round_decision(80, digits)
+  hi <- .be_round_decision(125, digits)
+  gmr >= lo & gmr <= hi
 }
 
 # Average bioequivalence: conventional 80-125% on the 90% confidence interval.
 .be_abe <- function(est, wv, reg, alpha, unscaled = est) {
   .be_check_finite(est, c("gmr_percent", "ci_lower", "ci_upper"))
+  digits <- reg$decision_digits
+  ci_lo <- .be_round_decision(est$ci_lower, digits)
+  ci_hi <- .be_round_decision(est$ci_upper, digits)
+  lim_lo <- .be_round_decision(80, digits)
+  lim_hi <- .be_round_decision(125, digits)
   list(
     limit_lower = 80, limit_upper = 125, criterion = NA_real_,
-    pass = isTRUE(est$ci_lower >= 80 && est$ci_upper <= 125),
+    pass = isTRUE(ci_lo >= lim_lo && ci_hi <= lim_hi),
     report = est, rule = "ABE"
   )
 }
@@ -1454,9 +1581,15 @@ print.be_within_var <- function(x, ...) {
   }
   .be_check_finite(est, c("gmr_percent", "ci_lower", "ci_upper"))
   lim <- be_expand_limits(wv$swR, reg)
-  ci_ok <- est$ci_lower >= lim[["lower"]] && est$ci_upper <= lim[["upper"]]
+  digits <- reg$decision_digits
+  ci_lo <- .be_round_decision(est$ci_lower, digits)
+  ci_hi <- .be_round_decision(est$ci_upper, digits)
+  lim_lo <- .be_round_decision(lim[["lower"]], digits)
+  lim_hi <- .be_round_decision(lim[["upper"]], digits)
+  ci_ok <- ci_lo >= lim_lo && ci_hi <= lim_hi
   list(
-    limit_lower = unname(lim[["lower"]]), limit_upper = unname(lim[["upper"]]),
+    limit_lower = unname(lim[["lower"]]),
+    limit_upper = unname(lim[["upper"]]),
     criterion = NA_real_,
     pass = isTRUE(ci_ok && .be_pe_ok(reg, est$gmr_percent)),
     report = est,
@@ -1723,10 +1856,6 @@ print.be_within_var <- function(x, ...) {
 
 .be_cmax_like_params <- function() {
   .be_like_params("cmax")
-}
-
-.be_cmin_like_params <- function() {
-  .be_like_params("cmin")
 }
 
 .be_auc_like_params <- function() {
@@ -2121,22 +2250,6 @@ print.be_within_var <- function(x, ...) {
   )
 }
 
-# Signal `pknca_warning_be_no_within_df` naming `endpoint` (when non-empty)
-# and the treatment comparison(s) against `ref_level`.
-.be_warn_no_within_df <- function(arms, ref_level, endpoint = "") {
-  rlang::warn(
-    sprintf(
-      paste(
-        "%s: the within-subject variance cannot be estimated (0 fixed-effects",
-        "residual degrees of freedom), so the confidence interval rests on",
-        "between-subject information."
-      ),
-      .be_comparison_prefix(arms, ref_level, endpoint = endpoint)
-    ),
-    class = "pknca_warning_be_no_within_df"
-  )
-}
-
 # Signal `warn_fn` for each record in `records` whose endpoint and test arm(s)
 # (under `arm_field`) have a finite reported ratio in `tbl`.
 .be_signal_reported_warnings <- function(tbl, records, arm_field, warn_fn) {
@@ -2191,19 +2304,14 @@ print.be_within_var <- function(x, ...) {
   )
 }
 
-# Signal `pknca_warning_be_no_within_df` for each record in `no_within_df`
-# whose endpoint and test arm(s) have a finite reported ratio in `tbl`.
-.be_signal_no_within_df <- function(tbl, no_within_df) {
-  .be_signal_reported_warnings(
-    tbl, no_within_df, "arms", .be_warn_no_within_df
-  )
-}
-
 # Signal `pknca_warning_be_isc_period_unbalanced` naming `endpoint` (when
-# non-empty), the comparison `arm` against `ref_level`, and the `periods`
-# whose net weights in the intra-subject contrast estimate do not cancel.
+# non-empty), the comparison `arm` against `ref_level`, the `periods` whose
+# net weights in the intra-subject contrast estimate do not cancel, and the
+# affected `quantity` (`"the ratio"` for RSABE, `"the scaled criterion"` for
+# NTID).
 .be_warn_isc_period_unbalanced <- function(arm, ref_level, periods,
-                                           endpoint = "") {
+                                           endpoint = "",
+                                           quantity = "the ratio") {
   period_str <- paste(periods, collapse = ", ")
   period_label <- ngettext(
     length(periods),
@@ -2214,11 +2322,12 @@ print.be_within_var <- function(x, ...) {
     sprintf(
       paste(
         "%s: period effects do not cancel in the intra-subject contrast",
-        "estimate (non-zero net weight for %s), so the ratio may carry a",
+        "estimate (non-zero net weight for %s), so %s may carry a",
         "period effect."
       ),
       .be_comparison_prefix(arm, ref_level, endpoint = endpoint),
-      period_label
+      period_label,
+      quantity
     ),
     class = "pknca_warning_be_isc_period_unbalanced"
   )
@@ -2226,9 +2335,12 @@ print.be_within_var <- function(x, ...) {
 
 # Signal `pknca_warning_be_isc_period_unbalanced` for each record in
 # `isc_period_unbalanced` whose endpoint and test arm used the intra-subject
-# contrast estimate (`uses_isc` is TRUE for that row of `tbl`).
+# contrast estimate (`uses_isc` is TRUE for that row of `tbl`).  `quantity`
+# names the affected number (`"the ratio"` for RSABE, `"the scaled criterion"`
+# for NTID).
 .be_signal_isc_period_unbalanced <- function(tbl, isc_period_unbalanced,
-                                             uses_isc) {
+                                             uses_isc,
+                                             quantity = "the ratio") {
   if (
     is.null(isc_period_unbalanced) ||
       length(isc_period_unbalanced) == 0L ||
@@ -2252,12 +2364,14 @@ print.be_within_var <- function(x, ...) {
       for (e_i in unique(tbl_ep[arm_match])) {
         .be_warn_isc_period_unbalanced(
           entry$arm, entry$ref_level, entry$periods,
-          endpoint = if (is.na(e_i)) "" else e_i
+          endpoint = if (is.na(e_i)) "" else e_i,
+          quantity = quantity
         )
       }
     } else if (any(!is.na(tbl_ep) & tbl_ep == ep & arm_match)) {
       .be_warn_isc_period_unbalanced(
-        entry$arm, entry$ref_level, entry$periods, endpoint = ep
+        entry$arm, entry$ref_level, entry$periods,
+        endpoint = ep, quantity = quantity
       )
     }
   }
@@ -2284,39 +2398,51 @@ print.be_within_var <- function(x, ...) {
   p
 }
 
-# Identify repeated-measures contrasts in `ds_ep` whose fixed-effects design
-# with a subject effect leaves zero residual degrees of freedom.  Returns NULL
-# when positive within-subject df remains or on parallel / degenerate data, or
-# list(arms, ref_level).
-.be_no_within_df <- function(ds_ep) {
+# Stop with the fixed-effects ANOVA error (`pknca_error_be_trt_not_estimable`
+# when the treatment contrast is aliased, `pknca_error_be_contrast_no_df`
+# otherwise) when a crossover dataset `ds_ep` leaves zero residual degrees of
+# freedom in the fixed-effects design with a subject effect.  Parallel designs
+# (single-period or repeated-measures such as RR/TT, where no subject crosses
+# over) and degenerate inputs return NULL so each model's own error path
+# handles them.
+.be_check_within_df <- function(ds_ep) {
+  trt_fac <- as.factor(ds_ep$.trt)
   if (
-    nrow(ds_ep) == 0L ||
-      nlevels(droplevels(ds_ep$.trt)) < 2L ||
-      .be_is_parallel(ds_ep)
+    nlevels(droplevels(trt_fac)) < 2L ||
+      .be_is_parallel(ds_ep) ||
+      .be_no_crossover(ds_ep$.trt, ds_ep$.subject) ||
+      !all(is.finite(ds_ep$.logval))
   ) {
-    return(NULL)
+    return(invisible(NULL))
+  }
+  if (!(".period" %in% names(ds_ep))) {
+    ds_ep$.period <- factor(1L)
   }
   cov_cols <- grep("^\\.cov_", names(ds_ep), value = TRUE)
   complete_rows <-
-    all(is.finite(ds_ep$.logval)) &&
     !anyNA(ds_ep$.subject) &&
     !anyNA(ds_ep$.trt) &&
     (nlevels(droplevels(as.factor(ds_ep$.period))) <= 1L ||
       !anyNA(ds_ep$.period)) &&
     !any(vapply(ds_ep[cov_cols], anyNA, logical(1)))
   if (complete_rows && nrow(ds_ep) > .be_anova_max_params(ds_ep)) {
-    return(NULL)
+    return(invisible(NULL))
   }
-  ref_level <- levels(ds_ep$.trt)[1L]
-  test_levels <- setdiff(levels(droplevels(ds_ep$.trt)), ref_level)
-  df <- tryCatch(
-    .be_anova_fit(ds_ep, reference_value = ref_level)$df.residual,
+  ref_level <- levels(trt_fac)[1L]
+  test_levels <- setdiff(levels(droplevels(trt_fac)), ref_level)
+  fit <- tryCatch(
+    .be_anova_fit(ds_ep, reference_value = ref_level),
     pknca_error_be_trt_not_estimable = .be_fda_null
   )
-  if (is.null(df) || !is.finite(df) || df > 0) {
-    return(NULL)
+  if (is.null(fit)) {
+    return(invisible(NULL))
   }
-  list(arms = test_levels, ref_level = ref_level)
+  df <- fit$df.residual
+  if (!is.finite(df) || df > 0) {
+    return(invisible(NULL))
+  }
+  .be_trt_contrast(fit, test_levels[1L], ref_level)
+  .be_check_contrast_df(df, test_levels[1L], ref_level, "fixed-effects ANOVA")
 }
 
 # Append endpoint-stamped warning records from `entries` onto `records`.
@@ -2412,7 +2538,7 @@ print.be_within_var <- function(x, ...) {
   }
   w$.trt <- .be_trt_factor(w$.trt, ref, drop = TRUE)
   w$.subject <- droplevels(as.factor(w$.subject))
-  w$.period <- droplevels(as.factor(w$.period))
+  w$.period <- droplevels(w$.period)
   w <- .be_set_factor_contrasts(w, include_subject = TRUE)
   design_terms <-
     if (.be_is_parallel(w)) {
@@ -2590,6 +2716,7 @@ be_dataset <- function(object, ...) {
 be_dataset.default <- function(object, reference_col, reference_value,
                                endpoints = c("cmax", "aucinf.obs", "aucinf.pred", "auclast"),
                                subject = NULL, sequence = NULL, period = NULL, covariates = NULL, ...) {
+  assert_unknown_dots("be_dataset", ...)
   if (inherits(object, "PKNCAresults")) {
     assert_PKNCAresults(object)
     data <- as.data.frame(as.data.frame(object, filter_excluded = TRUE))
@@ -2728,7 +2855,7 @@ be_dataset.default <- function(object, reference_col, reference_value,
   data$.subject <- factor(as.character(data[[subject]]))
   data$.sequence <-
     if (!is.na(sequence)) factor(as.character(data[[sequence]])) else factor(rep(NA_character_, nrow(data)))
-  data$.period <- factor(as.character(data[[period]]))
+  data$.period <- .be_period_factor(data[[period]])
   data$.trt <- .be_trt_factor(
     data[[reference_col]], reference_value, drop = TRUE, contrasts = FALSE
   )
@@ -3139,13 +3266,14 @@ print.be_dataset <- function(x, ...) {
 # Choose the model type from the regulator and the design when the user did not
 # request one.  With `heteroscedastic = TRUE` the treatment-specific residual
 # variance models are used: "nlme" (lme + varIdent) for repeated measures and
-# "gls" (gls + varIdent) for a parallel design.  Otherwise the FDA
-# reference-scaled family uses the intra-subject-contrast path ("isc") and the
-# design decides the rest: a parallel design (one measurement per subject) uses a
-# fixed-effects ANOVA, while a crossover or replicate design uses the mixed model
-# "lmer".  "nlme" needs a full replicate only when reference scaling is
-# requested, because only then are its per-formulation variances used as
-# within-subject variances.
+# "gls" (gls + varIdent) for a parallel design.  Otherwise a regulator's own
+# `default_model_type` ("anova" for EMA per EMA guideline section 4.1.8; "isc"
+# for the FDA reference-scaled family) applies, and the design decides the
+# rest: a parallel design (one measurement per subject) uses a fixed-effects
+# ANOVA, while a crossover or replicate design uses the mixed model "lmer".
+# "nlme" needs a full replicate only when reference scaling is requested,
+# because only then are its per-formulation variances used as within-subject
+# variances.
 .be_resolve_model_type <- function(model_type, reg, design,
                                    heteroscedastic = FALSE,
                                    scaling = reg$scaling != "none") {
@@ -3178,8 +3306,8 @@ print.be_dataset <- function(x, ...) {
     }
   } else if (is.null(model_type)) {
     model_type <-
-      if (identical(reg$est_method, "isc")) {
-        "isc"
+      if (!is.na(reg$default_model_type)) {
+        reg$default_model_type
       } else {
         design$recommended_model_type
       }
@@ -3288,7 +3416,13 @@ print.be_dataset <- function(x, ...) {
 #' multi-arm studies (more than two treatment arms), `comparison = "pairwise"`
 #' (the default) subsets `ds_ep` to each reference-test pair and fits one model
 #' per pair (stored in `$pairs`, keyed by test arm), matching [be_assess()];
-#' `comparison = "all_arms"` fits a single model over all arms.  For the
+#' `comparison = "all_arms"` fits a single model over all arms.  In a crossover
+#' design, subjects without usable values for both the reference and a test
+#' formulation (the pair's test under `"pairwise"`, or at least one test under
+#' `"all_arms"`) are excluded before fitting with a
+#' `pknca_message_be_incomplete_subjects` message, except for
+#' `model_type = "isc"` on a replicate design (where the FDA guidance methods
+#' keep their own data rules); parallel designs are unchanged.  For the
 #' `"lmer"`, `"anova"`, and `"isc"` types the within-formulation ANOVA
 #' variances are also fit here; for `"nlme"` they come from the single mixed
 #' model.  The `"isc"` type, the FDA path, also fits the FDA mixed-effects
@@ -3329,8 +3463,11 @@ print.be_dataset <- function(x, ...) {
 #'   `pknca_error_be_fit_duplicate_period`.  An endpoint with fewer than two
 #'   subjects, or without values for both the reference and a test
 #'   formulation, stops with an error of class `pknca_error_be_not_estimable`
-#'   before any model is fit, as does a model fit that fails
-#'   (`pknca_error_be_model_failed` and its subclasses
+#'   before any model is fit, as does a crossover with zero within-subject
+#'   residual degrees of freedom for `"lmer"` or `"nlme"`
+#'   (`pknca_error_be_contrast_no_df`, or `pknca_error_be_trt_not_estimable`
+#'   when the fixed-effects treatment contrast is aliased) or a model fit that
+#'   fails (`pknca_error_be_model_failed` and its subclasses
 #'   `pknca_error_be_lmer_failed`, `pknca_error_be_lm_failed`,
 #'   `pknca_error_be_nlme_failed`, and `pknca_error_be_gls_failed`, with the
 #'   underlying error as its parent).
@@ -3351,11 +3488,15 @@ be_fit_model_single <- function(ds_ep,
   )
   comparison <- .be_check_comparison(comparison)
   .be_check_single_endpoint(ds_ep)
+  filter_complete <-
+    !isTRUE(attr(ds_ep, "be_skip_complete_filter")) &&
+    .be_should_filter_complete(ds_ep, model_type)
   .be_fit_comparison(
     ds_ep,
     model_type = model_type,
     scaling = scaling,
-    comparison = comparison
+    comparison = comparison,
+    filter_complete = filter_complete
   )
 }
 
@@ -3413,19 +3554,185 @@ be_fit_model_single <- function(ds_ep,
   list(sets = list(ds_ep), pairwise = FALSE)
 }
 
+# Drop unused factor levels on `.trt` (keeping `reference_value` first when
+# still present), `.subject`, `.sequence`, `.period`, and factor covariates.
+.be_drop_unused_levels <- function(data, reference_value) {
+  rownames(data) <- NULL
+  if (nrow(data) == 0L) {
+    return(data)
+  }
+  if (reference_value %in% as.character(data$.trt)) {
+    data$.trt <- .be_trt_factor(
+      data$.trt, reference_value, drop = TRUE, contrasts = FALSE
+    )
+  } else {
+    data$.trt <- droplevels(data$.trt)
+  }
+  for (nm in c(".subject", ".sequence", ".period")) {
+    if (nm %in% names(data) && is.factor(data[[nm]])) {
+      data[[nm]] <- droplevels(data[[nm]])
+    }
+  }
+  for (nm in grep("^\\.cov_", names(data), value = TRUE)) {
+    if (is.factor(data[[nm]]) && any(!(levels(data[[nm]]) %in% data[[nm]]))) {
+      data[[nm]] <- droplevels(data[[nm]])
+    }
+  }
+  data
+}
+
+# Default complete-subject filter rule for direct `be_fit_model_single()` and
+# `be_extract_param()` calls: TRUE unless `model_type == "isc"` on a replicate
+# design, where the FDA reference-scaled methods keep all rows their guidances
+# specify.
+.be_should_filter_complete <- function(ds_ep, model_type) {
+  !(identical(model_type, "isc") &&
+    any(duplicated(paste(ds_ep$.subject, ds_ep$.trt))))
+}
+
+# Exclude crossover subjects lacking a usable value for the reference or for
+# any test formulation in `sub_ep`.  Parallel data are returned unchanged.
+.be_filter_complete_subjects <- function(sub_ep) {
+  empty <- list(data = sub_ep, dropped = character(0), lost = list())
+  if (
+    nrow(sub_ep) == 0L ||
+      !.be_is_crossover(
+        sub_ep$.trt, sub_ep$.subject, sub_ep$.sequence, sub_ep$.period
+      )
+  ) {
+    return(empty)
+  }
+  ref <- levels(sub_ep$.trt)[1L]
+  subj <- as.character(sub_ep$.subject)
+  trt <- as.character(sub_ep$.trt)
+  all_subj <- unique(subj)
+  keep <- all_subj %in% subj[trt == ref] & all_subj %in% subj[trt != ref]
+  dropped <- all_subj[!keep]
+  if (length(dropped) == 0L) return(empty)
+  kept <- .be_drop_unused_levels(
+    sub_ep[subj %in% all_subj[keep], , drop = FALSE], ref
+  )
+  attr(kept, "be_comparison_context") <- attr(sub_ep, "be_comparison_context")
+  attr(kept, "be_n_dropped") <- length(dropped)
+  lost <- list()
+  if (nrow(kept) > 0L) {
+    for (col in c(".period", ".sequence")) {
+      lost[[sub("^\\.", "", col)]] <- setdiff(
+        unique(as.character(sub_ep[[col]][!is.na(sub_ep[[col]])])),
+        unique(as.character(kept[[col]][!is.na(kept[[col]])]))
+      )
+    }
+  }
+  list(data = kept, dropped = dropped, lost = lost)
+}
+
+# Split `ds_ep` by `comparison` and, when `filter_complete` is TRUE, exclude
+# incomplete crossover subjects per comparison subset.
+.be_prepare_comparison_subsets <- function(ds_ep, comparison,
+                                           filter_complete = TRUE,
+                                           ep_label = NULL) {
+  split_ep <- .be_comparison_subsets(ds_ep, comparison)
+  records <- list()
+  if (isTRUE(filter_complete)) {
+    if (is.null(ep_label)) {
+      ep_vals <- unique(as.character(ds_ep$PPTESTCD))
+      ep_vals <- ep_vals[!is.na(ep_vals) & nzchar(ep_vals)]
+      ep_label <- paste(ep_vals, collapse = ", ")
+    }
+    ref <- levels(ds_ep$.trt)[1L]
+    for (i in seq_along(split_ep$sets)) {
+      flt <- .be_filter_complete_subjects(split_ep$sets[[i]])
+      split_ep$sets[[i]] <- flt$data
+      if (length(flt$dropped) > 0L) {
+        records[[length(records) + 1L]] <- list(
+          endpoint = ep_label,
+          test = if (split_ep$pairwise) names(split_ep$sets)[i] else NULL,
+          reference = ref, dropped = flt$dropped, lost = flt$lost
+        )
+      }
+    }
+  }
+  split_ep$records <- records
+  split_ep
+}
+
+# Emit one classed message per call naming every excluded crossover subject and
+# its endpoint (and comparison for multi-arm pairwise calls), plus any lost
+# period or sequence levels.
+.be_inform_incomplete_subjects <- function(records,
+                                           comparison = "pairwise",
+                                           multi_arm = FALSE) {
+  if (length(records) == 0L) return(invisible(NULL))
+  subj_parts <- character(length(records))
+  level_parts <- character(0)
+  for (i in seq_along(records)) {
+    rec <- records[[i]]
+    lbl <- paste(
+      c(
+        if (!is.null(rec$endpoint) && nzchar(rec$endpoint)) rec$endpoint,
+        if (!is.null(rec$test)) sprintf("(%s vs %s)", rec$test, rec$reference)
+      ),
+      collapse = " "
+    )
+    subj_str <- paste(rec$dropped, collapse = ", ")
+    subj_parts[i] <-
+      if (nzchar(lbl)) sprintf("%s: %s", lbl, subj_str) else subj_str
+    suffix <- if (nzchar(lbl)) sprintf(" for %s", lbl) else ""
+    for (kind in names(rec$lost)) {
+      lvls <- rec$lost[[kind]]
+      if (length(lvls) > 0L) {
+        lvl_str <- paste(encodeString(lvls, quote = "'"), collapse = ", ")
+        level_parts <- c(
+          level_parts, sprintf("%s level(s) %s lost%s", kind, lvl_str, suffix)
+        )
+      }
+    }
+  }
+  basis <-
+    if (isTRUE(multi_arm) && identical(comparison, "all_arms")) {
+      "the reference and at least one test"
+    } else {
+      "both test and reference"
+    }
+  msg <- sprintf(
+    paste(
+      "Excluded crossover subject(s) without usable data for %s before",
+      "fitting: %s."
+    ),
+    basis, paste(subj_parts, collapse = "; ")
+  )
+  if (length(level_parts) > 0L) {
+    msg <- sprintf(
+      "%s Design levels lost: %s.", msg, paste(level_parts, collapse = "; ")
+    )
+  }
+  rlang::inform(
+    msg,
+    class = c(
+      "pknca_message_be_incomplete_subjects",
+      if (length(level_parts) > 0L) "pknca_message_be_design_levels_dropped"
+    )
+  )
+}
+
 # Fit one model (two-arm or all-arm) on `sub_ep`.  When `lmer_cache` is an
 # environment and `model_type == "lmer"`, delegates to `.be_lmer_fit_cached()`
 # so repeated calls in `be_compare()` share one fit.
 .be_fit_one <- function(sub_ep, model_type, scaling, comparison,
-                        lmer_cache = NULL, check_repeated = FALSE) {
-  .be_check_endpoint_estimable(sub_ep)
-  ep_label <- paste(unique(as.character(sub_ep$PPTESTCD)), collapse = ", ")
+                        lmer_cache = NULL, check_repeated = FALSE,
+                        ep_label = NULL) {
+  if (is.null(ep_label)) {
+    ep_label <- paste(unique(as.character(sub_ep$PPTESTCD)), collapse = ", ")
+  }
+  .be_check_endpoint_estimable(sub_ep, ep_label = ep_label)
   if (isTRUE(check_repeated)) {
     .be_check_endpoint_repeated(sub_ep, model_type, ep_label)
   }
   if (identical(model_type, "lmer") && is.environment(lmer_cache)) {
     return(.be_lmer_fit_cached(
-      sub_ep, scaling = scaling, lmer_cache = lmer_cache
+      sub_ep,
+      scaling = scaling,
+      lmer_cache = lmer_cache
     ))
   }
   sub_ep <- .be_prepare_model_data(sub_ep)
@@ -3452,36 +3759,56 @@ be_fit_model_single <- function(ds_ep,
 
 # Shared fitter for `be_fit_model_single()` and `.be_fit_models()`: subsets
 # multi-arm data to each reference-test pair under `"pairwise"` (returning a
-# `be_fit` with `$pairs`), or fits one model over all arms.
+# `be_fit` with `$pairs`), or fits one model over all arms.  When `prepared` is
+# NULL, prepares comparison subsets (excluding incomplete crossover subjects
+# when `filter_complete` is TRUE) and signals one exclusion message.
 .be_fit_comparison <- function(ds_ep, model_type, scaling = TRUE,
                                comparison = c("pairwise", "all_arms"),
-                               lmer_cache = NULL, check_repeated = FALSE) {
+                               lmer_cache = NULL, check_repeated = FALSE,
+                               filter_complete = TRUE, prepared = NULL) {
   comparison <- .be_check_comparison(comparison)
-  .be_check_endpoint_estimable(ds_ep)
-  split_ep <- .be_comparison_subsets(ds_ep, comparison)
-  if (!split_ep$pairwise) {
-    return(.be_fit_one(
-      split_ep$sets[[1L]], model_type,
-      scaling = scaling, comparison = comparison,
-      lmer_cache = lmer_cache, check_repeated = check_repeated
-    ))
-  }
   ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
+  if (is.null(prepared)) {
+    .be_check_endpoint_estimable(ds_ep, ep_label = ep_label)
+    prepared <- .be_prepare_comparison_subsets(
+      ds_ep, comparison,
+      filter_complete = filter_complete, ep_label = ep_label
+    )
+    ep_tests <- setdiff(
+      levels(droplevels(ds_ep$.trt)), levels(ds_ep$.trt)[1L]
+    )
+    .be_inform_incomplete_subjects(
+      prepared$records,
+      comparison = comparison,
+      multi_arm = length(ep_tests) > 1L
+    )
+  }
+  if (!prepared$pairwise) {
+    fit <- .be_fit_one(
+      prepared$sets[[1L]], model_type,
+      scaling = scaling, comparison = comparison,
+      lmer_cache = lmer_cache, check_repeated = check_repeated,
+      ep_label = ep_label
+    )
+    attr(fit, "complete_subjects") <- isTRUE(filter_complete)
+    return(fit)
+  }
   units <- .be_endpoint_unit(ds_ep$.units, ep_label)
   pairs <- stats::setNames(
     lapply(
-      split_ep$sets, .be_fit_one,
+      prepared$sets, .be_fit_one,
       model_type = model_type, scaling = scaling,
       comparison = comparison, lmer_cache = lmer_cache,
-      check_repeated = check_repeated
+      check_repeated = check_repeated, ep_label = ep_label
     ),
-    names(split_ep$sets)
+    names(prepared$sets)
   )
   structure(
     list(model_type = model_type, pairs = pairs),
     class = "be_fit",
     units = units,
-    comparison = comparison
+    comparison = comparison,
+    complete_subjects = isTRUE(filter_complete)
   )
 }
 
@@ -3531,6 +3858,7 @@ be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
     )
   }
   fit_formula <- .be_model_formula(ds_ep, random = TRUE)
+  .be_check_within_df(ds_ep)
   model <- tryCatch(
     lmerTest::lmer(fit_formula, data = ds_ep),
     error = identity
@@ -3602,7 +3930,7 @@ be_fit_model_anova <- function(ds_ep, scaling = TRUE) {
 # needs the unscaled ratio.
 be_fit_model_isc <- function(ds_ep, scaling = TRUE) {
   fit <- be_fit_model_anova(ds_ep, scaling = scaling)
-  if (any(duplicated(paste(ds_ep$.subject, ds_ep$.trt)))) {
+  if (anyDuplicated(ds_ep[, c(".subject", ".trt"), drop = FALSE]) > 0L) {
     fit$fda <- tryCatch(.be_fda_mixed(ds_ep), pknca_error_be_fda_model = .be_fda_failed)
   }
   fit
@@ -3627,6 +3955,7 @@ be_fit_model_nlme <- function(ds_ep, scaling = TRUE) {
     )
   }
   fixed <- .be_model_formula(ds_ep, random = FALSE)
+  .be_check_within_df(ds_ep)
   fit_call <- bquote(
     nlme::lme(
       .(fixed),
@@ -3718,22 +4047,35 @@ be_fit_model_gls <- function(ds_ep) {
 be_extract_param <- function(fit, ds_ep, alpha = 0.10,
                              comparison = c("pairwise", "all_arms")) {
   comparison <- .be_check_comparison(comparison)
+  filter_complete <- attr(fit, "complete_subjects")
+  if (is.null(filter_complete)) {
+    filter_complete <- .be_should_filter_complete(ds_ep, fit$model_type)
+  }
   .be_extract_comparison(
-    fit, ds_ep, alpha = alpha, comparison = comparison
+    fit, ds_ep, alpha = alpha, comparison = comparison,
+    filter_complete = filter_complete
   )
 }
 
 # Shared extractor for `be_extract_param()` and `.be_fit_models()`: extracts
 # each reference-test pair from `fit$pairs` under `"pairwise"` on multi-arm
 # data, or from a single model fit otherwise.  Accepts an optional per-call
-# `lmer_cache` environment created by `be_compare()`.
+# `lmer_cache` environment created by `be_compare()`.  When `prepared` is NULL,
+# applies the same complete-subject filter as `fit` without re-emitting the
+# exclusion message.
 .be_extract_comparison <- function(fit, ds_ep, alpha = 0.10,
                                    comparison = c("pairwise", "all_arms"),
-                                   lmer_cache = NULL) {
+                                   lmer_cache = NULL,
+                                   filter_complete = TRUE,
+                                   prepared = NULL) {
   comparison <- .be_check_comparison(comparison)
-  split_ep <- .be_comparison_subsets(ds_ep, comparison)
+  if (is.null(prepared)) {
+    prepared <- .be_prepare_comparison_subsets(
+      ds_ep, comparison, filter_complete = filter_complete
+    )
+  }
   is_pair_fit <- !is.null(fit$pairs)
-  if (split_ep$pairwise && !is_pair_fit) {
+  if (prepared$pairwise && !is_pair_fit) {
     rlang::abort(
       paste(
         "`fit` was fit across all arms, which does not match",
@@ -3743,7 +4085,7 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
       class = "pknca_error_be_comparison_mismatch"
     )
   }
-  if (!split_ep$pairwise && is_pair_fit) {
+  if (!prepared$pairwise && is_pair_fit) {
     if (identical(comparison, "all_arms")) {
       rlang::abort(
         paste(
@@ -3764,22 +4106,21 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     sub_fit <- fit$pairs[[tl]]
     attr(sub_fit, "units") <- attr(fit, "units")
     return(.be_extract_param_one(
-      sub_fit, split_ep$sets[[1L]], alpha = alpha, lmer_cache = lmer_cache
+      sub_fit, prepared$sets[[1L]], alpha = alpha, lmer_cache = lmer_cache
     ))
   }
-  if (!split_ep$pairwise) {
+  if (!prepared$pairwise) {
     return(.be_extract_param_one(
-      fit, split_ep$sets[[1L]], alpha = alpha, lmer_cache = lmer_cache
+      fit, prepared$sets[[1L]], alpha = alpha, lmer_cache = lmer_cache
     ))
   }
   ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
   top_units <- .be_endpoint_unit(attr(fit, "units"), ep_label)
-  rows <- vector("list", length(split_ep$sets))
+  rows <- vector("list", length(prepared$sets))
   aliased_list <- list()
-  no_within_list <- list()
   isc_period_list <- list()
-  for (i in seq_along(split_ep$sets)) {
-    tl <- names(split_ep$sets)[i]
+  for (i in seq_along(prepared$sets)) {
+    tl <- names(prepared$sets)[i]
     sub_fit <- fit$pairs[[tl]]
     if (is.null(sub_fit)) {
       rlang::abort(
@@ -3792,15 +4133,11 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     }
     attr(sub_fit, "units") <- top_units
     rows[[i]] <- .be_extract_param_one(
-      sub_fit, split_ep$sets[[i]], alpha = alpha, lmer_cache = lmer_cache
+      sub_fit, prepared$sets[[i]], alpha = alpha, lmer_cache = lmer_cache
     )
     ap <- attr(sub_fit, "aliased_period")
     if (!is.null(ap)) {
       aliased_list[[length(aliased_list) + 1L]] <- ap
-    }
-    nw <- attr(rows[[i]], "no_within_df")
-    if (!is.null(nw)) {
-      no_within_list <- c(no_within_list, nw)
     }
     ip <- attr(rows[[i]], "isc_period_unbalanced")
     if (!is.null(ip)) {
@@ -3811,9 +4148,6 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   rownames(out) <- NULL
   if (length(aliased_list) > 0L) {
     attr(out, "aliased_period") <- aliased_list
-  }
-  if (length(no_within_list) > 0L) {
-    attr(out, "no_within_df") <- no_within_list
   }
   if (length(isc_period_list) > 0L) {
     attr(out, "isc_period_unbalanced") <- isc_period_list
@@ -3889,12 +4223,6 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   ap <- attr(fit, "aliased_period")
   if (!is.null(ap)) {
     attr(out, "aliased_period") <- list(ap)
-  }
-  if (identical(fit$model_type, "lmer")) {
-    nw <- .be_no_within_df(ds_ep)
-    if (!is.null(nw)) {
-      attr(out, "no_within_df") <- list(nw)
-    }
   }
   if (length(isc_period_list) > 0L) {
     attr(out, "isc_period_unbalanced") <- isc_period_list
@@ -4068,13 +4396,17 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
 }
 
 # Internal extractor dispatched by be_extract_param().  `check_contrast_df`
-# enforces the mixed-model contrast degrees-of-freedom rule (`min_df = 1`) by
-# default; arm-mean extraction for `"anova"` and `"isc"` disables it.
+# enforces the within-subject and mixed-model contrast degrees-of-freedom rules
+# (`min_df = 1`) by default; arm-mean extraction for `"anova"` and `"isc"`
+# disables it.
 be_extract_param_lmer <- function(fit, alpha = 0.10,
                                   check_contrast_df = TRUE,
                                   ds_ep = NULL) {
   checkmate::assert_flag(check_contrast_df)
   .be_require_emmeans("lmer")
+  if (check_contrast_df) {
+    .be_check_within_df(if (is.null(ds_ep)) fit$model@frame else ds_ep)
+  }
   reference_value <- levels(fit$model@frame$.trt)[1]
   test_levels <- setdiff(levels(fit$model@frame$.trt), reference_value)
   .be_emmeans_part(
@@ -4107,6 +4439,7 @@ be_extract_param_lmer <- function(fit, alpha = 0.10,
 be_extract_param_nlme <- function(fit, alpha = 0.10) {
   .be_require_emmeans("nlme")
   dat <- fit$model$data
+  .be_check_within_df(dat)
   reference_value <- levels(dat$.trt)[1]
   test_levels <- setdiff(levels(dat$.trt), reference_value)
   sigma <- fit$model$sigma
@@ -4144,17 +4477,30 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
   )
 }
 
-# Stable non-empty key for one endpoint and treatment set in be_compare().
+# Stable non-empty key for one endpoint, treatment set, and subject set in
+# be_compare().  Including subjects keeps complete-subject non-FDA fits
+# separate from unfiltered FDA replicate fits when dropouts are present.
 .be_lmer_cache_key <- function(ds_ep) {
-  ep_key <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = "\r")
-  trt_key <- paste(levels(droplevels(ds_ep$.trt)), collapse = "\r")
-  paste0("ep:", ep_key, "|trt:", trt_key)
+  eps <- unique(as.character(ds_ep$PPTESTCD))
+  trts <- levels(droplevels(ds_ep$.trt))
+  subjects <- sort(unique(as.character(ds_ep$.subject)))
+  paste(
+    c(
+      length(eps), pknca_grpid_key_text(eps),
+      length(trts), pknca_grpid_key_text(trts),
+      pknca_grpid_key_text(subjects)
+    ),
+    collapse = "\r"
+  )
 }
 
 # Fit the lmer model for one endpoint, reusing a cached fit inside be_compare()
 # when `lmer_cache` is an environment.  Within-formulation variances are
-# computed lazily when a scaling framework needs them.
+# computed lazily when a scaling framework needs them.  Callers pass already
+# filtered (or intentionally unfiltered) `ds_ep`, so the complete-subject
+# filter is skipped here while keeping the `be_fit_model_single()` call path.
 .be_lmer_fit_cached <- function(ds_ep, scaling = TRUE, lmer_cache = NULL) {
+  attr(ds_ep, "be_skip_complete_filter") <- TRUE
   if (!is.environment(lmer_cache)) {
     return(be_fit_model_single(
       ds_ep, "lmer", scaling = scaling, comparison = "all_arms"
@@ -4424,7 +4770,11 @@ be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
 #' reference-scaled criterion and the model contrast for the unscaled
 #' 80.00-125.00% criterion) and calls the per-framework decision functions; it
 #' is the only place regulator decisions are made.  Each row shows the ratio and
-#' confidence interval that its decision used.  The expanding-limits frameworks
+#' confidence interval that its decision used, at full precision; for `"EMA"`,
+#' the pass/fail comparison rounds the confidence limits, point estimate, and
+#' acceptance limits (conventional or widened) to two decimal places (half away
+#' from zero) per EMA guideline section 4.1.8, while all other frameworks
+#' compare full-precision values.  The expanding-limits frameworks
 #' decide each endpoint by its own rule (see [be_regulator()]); an endpoint that
 #' is neither a PKNCA parameter nor a CDISC code cannot be classified, so it
 #' keeps 80.00-125.00% with a warning unless it is named in `widen_endpoints`.
@@ -4528,9 +4878,14 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
     out <- out[, setdiff(names(out), c("rule", "limit_lower", "limit_upper", "criterion", "pass")), drop = FALSE]
   }
   .be_signal_aliased_period(out, attr(params, "aliased_period"))
-  .be_signal_no_within_df(out, attr(params, "no_within_df"))
+  isc_quantity <- if (identical(reg$scaling, "ntid")) {
+    "the scaled criterion"
+  } else {
+    "the ratio"
+  }
   .be_signal_isc_period_unbalanced(
-    out, attr(params, "isc_period_unbalanced"), uses_isc = uses_isc
+    out, attr(params, "isc_period_unbalanced"),
+    uses_isc = uses_isc, quantity = isc_quantity
   )
   out
 }
@@ -4550,9 +4905,15 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
 }
 
 # Confirm the design supports the chosen framework.  When `need_scaling` is
-# FALSE (for an ABEL framework with `widen_default = FALSE` and no
-# `widen_endpoints`), only both a test and reference formulation are needed.
-.be_check_feasible <- function(reg, design, need_scaling = TRUE) {
+# FALSE (for an ABEL framework where no requested endpoint widens, whether by
+# endpoint rule or because `widen_default = FALSE` with no `widen_endpoints`),
+# only both a test and reference formulation are needed.  When an ABEL
+# framework needs a replicated reference and the design lacks one, the error
+# names the endpoints that widen and how to assess without widening.
+.be_check_feasible <- function(reg, design, need_scaling = TRUE,
+                               widening_endpoints = character(),
+                               widen_endpoints = NULL,
+                               widen_default = TRUE) {
   key <-
     if (!need_scaling) {
       "abe"
@@ -4564,10 +4925,28 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
       )
     }
   if (!isTRUE(design$feasible[[key]])) {
+    if (identical(key, "abel")) {
+      hint <- .be_infeasible_abel_hint(
+        reg, widening_endpoints, widen_endpoints, widen_default
+      )
+      rlang::abort(
+        sprintf(
+          paste(
+            "The %s framework requires a replicated reference to widen %s,",
+            "which the %s design does not provide. %s"
+          ),
+          reg$name,
+          paste(widening_endpoints, collapse = ", "),
+          design$design,
+          hint
+        ),
+        class = "pknca_error_be_infeasible_design"
+      )
+    }
     need <-
       if (key %in% c("ntid", "hvntid")) {
         "a fully replicated design (both formulations replicated)"
-      } else if (key %in% c("abel", "rsabe")) {
+      } else if (identical(key, "rsabe")) {
         "a replicated reference"
       } else {
         "both a test and reference formulation"
@@ -4579,6 +4958,34 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
       ),
       class = "pknca_error_be_infeasible_design"
     )
+  }
+}
+
+# Actionable guidance for an infeasible ABEL design, depending on whether
+# widening comes from `widen_default = TRUE`, `widen_endpoints`, or both.
+.be_infeasible_abel_hint <- function(reg, widening_endpoints,
+                                     widen_endpoints = NULL,
+                                     widen_default = TRUE) {
+  default_rules <-
+    if (isTRUE(widen_default)) {
+      .be_endpoint_rules(
+        widening_endpoints, reg,
+        widen_endpoints = NULL, widen_default = TRUE
+      )
+    } else {
+      character()
+    }
+  from_default <- any(default_rules == "abel")
+  from_explicit <- any(widening_endpoints %in% widen_endpoints)
+  if (from_default && from_explicit) {
+    paste(
+      "Pass `widen_default = FALSE` and omit `widen_endpoints`",
+      "to assess without widening."
+    )
+  } else if (from_explicit) {
+    "Omit `widen_endpoints` to assess without widening."
+  } else {
+    "Pass `widen_default = FALSE` to assess without widening."
   }
 }
 
@@ -4616,21 +5023,7 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
 .be_subset_pair <- function(ds_ep, reference_value, test_level,
                             multi_arm = FALSE) {
   keep <- as.character(ds_ep$.trt) %in% c(reference_value, test_level)
-  out <- ds_ep[keep, , drop = FALSE]
-  rownames(out) <- NULL
-  out$.trt <- .be_trt_factor(
-    out$.trt, reference_value, drop = TRUE, contrasts = FALSE
-  )
-  for (nm in c(".subject", ".sequence", ".period")) {
-    if (nm %in% names(out) && is.factor(out[[nm]])) {
-      out[[nm]] <- droplevels(out[[nm]])
-    }
-  }
-  for (nm in grep("^\\.cov_", names(out), value = TRUE)) {
-    if (is.factor(out[[nm]]) && any(!(levels(out[[nm]]) %in% out[[nm]]))) {
-      out[[nm]] <- droplevels(out[[nm]])
-    }
-  }
+  out <- .be_drop_unused_levels(ds_ep[keep, , drop = FALSE], reference_value)
   if (multi_arm) {
     attr(out, "be_comparison_context") <- sprintf(
       "comparing test '%s' with reference '%s'",
@@ -4725,12 +5118,23 @@ be_fit_models <- function(object, reference_col, reference_value,
     )
   }
   .be_check_widening(widen_endpoints, widen_default, ds$endpoints, reg)
+  rules <- .be_endpoint_rules(
+    ds$endpoints, reg, widen_endpoints, widen_default
+  )
+  widening_endpoints <- names(rules)[!is.na(rules) & rules == "abel"]
   need_scaling <-
-    reg$scaling != "none" &&
-    !(identical(reg$scaling, "abel") &&
-        !widen_default &&
-        length(widen_endpoints) == 0L)
-  .be_check_feasible(reg, design, need_scaling = need_scaling)
+    if (identical(reg$scaling, "abel")) {
+      length(widening_endpoints) > 0L
+    } else {
+      reg$scaling != "none"
+    }
+  .be_check_feasible(
+    reg, design,
+    need_scaling = need_scaling,
+    widening_endpoints = widening_endpoints,
+    widen_endpoints = widen_endpoints,
+    widen_default = widen_default
+  )
   model_type <- .be_resolve_model_type(
     model_type, reg, design, heteroscedastic, scaling = need_scaling
   )
@@ -4748,17 +5152,44 @@ be_fit_models <- function(object, reference_col, reference_value,
     )
   }
 
-  params <- list()
-  aliased_period <- list()
-  no_within_df <- list()
-  isc_period_unbalanced <- list()
-  ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
-  ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
+  # Exclude incomplete crossover subjects before fitting for every non-FDA
+  # framework (ICH M13A section 2.2.3.2; EMA section 4.1.8).  The FDA scaled
+  # frameworks on a replicate design keep all rows their guidances specify.
+  filter_complete <- !(
+    identical(reg$est_method, "isc") && isTRUE(design$replicate_reference)
+  )
+  ep_prepared <- stats::setNames(
+    vector("list", length(ds$endpoints)), ds$endpoints
+  )
+  dropped_records <- list()
   for (ep in ds$endpoints) {
     ds_ep <- ds$data[
       !is.na(ds$data$PPTESTCD) & ds$data$PPTESTCD == ep, ,
       drop = FALSE
     ]
+    .be_check_endpoint_estimable(ds_ep, ep_label = ep)
+    prep <- .be_prepare_comparison_subsets(
+      ds_ep, comparison,
+      filter_complete = filter_complete, ep_label = ep
+    )
+    prep$ds_ep <- ds_ep
+    ep_prepared[[ep]] <- prep
+    dropped_records <- c(dropped_records, prep$records)
+  }
+  .be_inform_incomplete_subjects(
+    dropped_records,
+    comparison = comparison,
+    multi_arm = length(ds$test_levels) > 1L
+  )
+
+  params <- list()
+  aliased_period <- list()
+  isc_period_unbalanced <- list()
+  ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
+  ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
+  for (ep in ds$endpoints) {
+    prep <- ep_prepared[[ep]]
+    ds_ep <- prep$ds_ep
     fit <- .be_fit_comparison(
       ds_ep,
       model_type = model_type,
@@ -4770,20 +5201,34 @@ be_fit_models <- function(object, reference_col, reference_value,
         },
       comparison = comparison,
       lmer_cache = lmer_cache,
-      check_repeated = TRUE
+      check_repeated = TRUE,
+      filter_complete = filter_complete,
+      prepared = prep
     )
-    ep_repeated[[ep]] <- .be_endpoint_is_repeated(ds_ep, comparison)
+    ep_repeated[[ep]] <- any(
+      vapply(prep$sets, .be_is_repeated_data, logical(1))
+    )
     ep_fda[[ep]] <- .be_fit_has_fda(fit)
+    # Check intra-subject-contrast estimability before extracting lmer arm
+    # means so FDA frameworks report `pknca_error_be_isc_insufficient` when
+    # the design lacks enough complete subjects per sequence.
+    if (identical(reg$est_method, "isc")) {
+      for (sub_ep in prep$sets) {
+        ref_lvl <- levels(sub_ep$.trt)[1L]
+        for (tl in setdiff(levels(droplevels(sub_ep$.trt)), ref_lvl)) {
+          .be_isc(sub_ep, ref_lvl, tl, alpha)
+        }
+      }
+    }
     p <- .be_extract_comparison(
       fit, ds_ep, alpha = alpha,
-      comparison = comparison, lmer_cache = lmer_cache
+      comparison = comparison, lmer_cache = lmer_cache,
+      filter_complete = filter_complete,
+      prepared = prep
     )
     p$endpoint <- ep
     aliased_period <- .be_append_endpoint_records(
       aliased_period, attr(p, "aliased_period"), ep
-    )
-    no_within_df <- .be_append_endpoint_records(
-      no_within_df, attr(p, "no_within_df"), ep
     )
     isc_period_unbalanced <- .be_append_endpoint_records(
       isc_period_unbalanced, attr(p, "isc_period_unbalanced"), ep
@@ -4793,9 +5238,6 @@ be_fit_models <- function(object, reference_col, reference_value,
   all_params <- do.call(rbind, params)
   if (length(aliased_period) > 0L) {
     attr(all_params, "aliased_period") <- aliased_period
-  }
-  if (length(no_within_df) > 0L) {
-    attr(all_params, "no_within_df") <- no_within_df
   }
   if (length(isc_period_unbalanced) > 0L) {
     attr(all_params, "isc_period_unbalanced") <- isc_period_unbalanced
@@ -4822,14 +5264,13 @@ be_fit_models <- function(object, reference_col, reference_value,
   )
   caption <- .be_caption(
     reg, model_type, alpha, ds$columns$covariates,
-    endpoint_rules = .be_endpoint_rules(
-      ds$endpoints, reg, widen_endpoints, widen_default
-    ),
+    endpoint_rules = rules,
     repeated = ep_repeated,
     has_fda = ep_fda,
     has_swr = any(is.finite(tbl$swr)),
     comparison = comparison,
-    multi_arm = length(ds$test_levels) > 1L
+    multi_arm = length(ds$test_levels) > 1L,
+    has_excluded = length(dropped_records) > 0L
   )
   .be_table_finish(tbl, ds, caption = caption)
 }
@@ -4838,12 +5279,6 @@ be_fit_models <- function(object, reference_col, reference_value,
 # least one subject).
 .be_is_repeated_data <- function(ds_ep) {
   !.be_is_parallel(ds_ep)
-}
-
-# TRUE when any comparison subset of `ds_ep` has repeated measures.
-.be_endpoint_is_repeated <- function(ds_ep, comparison) {
-  split_ep <- .be_comparison_subsets(ds_ep, comparison)
-  any(vapply(split_ep$sets, .be_is_repeated_data, logical(1)))
 }
 
 # TRUE when a single-model `be_fit` carries an FDA mixed-model result.
@@ -4893,14 +5328,32 @@ be_fit_models <- function(object, reference_col, reference_value,
 # separates the subject from the residual variability), or no value for the
 # reference or for any test formulation.  The fitters would otherwise fail with
 # their own unclassed errors.
-.be_check_endpoint_estimable <- function(ds_ep) {
-  endpoint <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
+.be_check_endpoint_estimable <- function(ds_ep, ep_label = NULL) {
+  endpoint <-
+    if (!is.null(ep_label) && nzchar(ep_label)) {
+      ep_label
+    } else {
+      paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
+    }
   n_subjects <- nlevels(droplevels(ds_ep$.subject))
   if (n_subjects < 2) {
+    n_dropped <- attr(ds_ep, "be_n_dropped")
+    detail <-
+      if (!is.null(n_dropped) && n_dropped > 0L) {
+        sprintf(
+          " remaining after excluding %d incomplete crossover subject(s)",
+          n_dropped
+        )
+      } else {
+        ""
+      }
     rlang::abort(
       sprintf(
-        "Endpoint %s has %d subject(s); the bioequivalence comparison needs at least 2.",
-        endpoint, n_subjects
+        paste(
+          "Endpoint %s has %d subject(s)%s; the bioequivalence comparison",
+          "needs at least 2."
+        ),
+        endpoint, n_subjects, detail
       ),
       class = c("pknca_error_be_too_few_subjects", "pknca_error_be_not_estimable")
     )
@@ -4936,7 +5389,11 @@ be_fit_models <- function(object, reference_col, reference_value,
 # test formulation (in the reference-first treatment factor order), warn when
 # units are unavailable (keeping the NA `units` column), and add the caption.
 .be_table_finish <- function(tbl, ds, caption) {
-  tbl <- tbl[order(match(tbl$endpoint, ds$endpoints), match(tbl$test, levels(ds$data$.trt))), , drop = FALSE]
+  ord <- order(
+    match(tbl$endpoint, ds$endpoints),
+    match(tbl$test, levels(ds$data$.trt))
+  )
+  tbl <- tbl[ord, , drop = FALSE]
   rownames(tbl) <- NULL
   tbl$units <- as.character(tbl$units)
   if (all(is.na(tbl$units))) {
@@ -5047,7 +5504,8 @@ be_fit_models <- function(object, reference_col, reference_value,
                         n_boot = NA_integer_, endpoint_rules = NULL,
                         repeated = FALSE, has_fda = FALSE,
                         n_surviving = NULL, comparison = NULL,
-                        multi_arm = FALSE, has_swr = TRUE) {
+                        multi_arm = FALSE, has_swr = TRUE,
+                        has_excluded = FALSE) {
   ci <- sprintf("%g%% CI", 100 * (1 - alpha))
   lmer_desc <- paste(
     "a mixed-effects model",
@@ -5214,6 +5672,21 @@ be_fit_models <- function(object, reference_col, reference_value,
     } else {
       " All treatment arms were fit together in a single model."
     }
+  excluded_text <-
+    if (!isTRUE(has_excluded)) {
+      ""
+    } else if (isTRUE(multi_arm) && identical(comparison, "all_arms")) {
+      paste(
+        " Crossover subjects without usable data for the reference and at",
+        "least one test formulation were excluded before fitting."
+      )
+    } else {
+      paste(
+        " Crossover subjects without usable data for both test and reference",
+        "were excluded before fitting",
+        "(ICH M13A section 2.2.3.2; EMA section 4.1.8)."
+      )
+    }
   title <-
     if (reg$decision) {
       sprintf("%s bioequivalence assessment (%s).", reg$name, ci)
@@ -5221,8 +5694,9 @@ be_fit_models <- function(object, reference_col, reference_value,
       sprintf("Descriptive treatment comparison (%s).", ci)
     }
   sprintf(
-    "%s %s %s%s%s%s",
-    title, point, decision, within, covariate_text, comparison_text
+    "%s %s %s%s%s%s%s",
+    title, point, decision, within, covariate_text, comparison_text,
+    excluded_text
   )
 }
 
@@ -5284,9 +5758,12 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' By design, a parallel study (one measurement per subject) uses a fixed-effects
 #' ANOVA (`"anova"`), while a crossover or replicate study (repeated measures per
 #' subject) uses the mixed model (`"lmer"`) for the geometric mean ratio and its
-#' confidence interval.  The FDA reference-scaled frameworks (FDA RSABE, NTID,
-#' HVNTID) always use intra-subject contrasts (`"isc"`), as the guidances
-#' specify, regardless of design.  Each subject's contrast is its mean log test
+#' confidence interval, except for `"EMA"`, which defaults to fixed-effects
+#' ANOVA (`"anova"`, EMA guideline section 4.1.8: fixed effects for all terms),
+#' and the FDA reference-scaled frameworks (FDA RSABE, NTID, HVNTID), which
+#' default to intra-subject contrasts (`"isc"`), as the guidances specify,
+#' regardless of design.  An explicit `model_type` overrides the default.  Each
+#' subject's contrast is its mean log test
 #' minus its mean log reference, from the subjects with every test and
 #' reference administration their sequence calls for; the ratio is the
 #' unweighted mean of the sequence means of the contrasts, with `n - m` degrees
@@ -5340,7 +5817,11 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' guidances specify (see [be_regulator()] for the sources and for which
 #' parameters, by PKNCA name or CDISC code, are judged like Cmax and like AUC):
 #' the EMA and the GCC widen Cmax and the parameters judged like it (such as
-#' Ctau,ss and Rmax), while Health Canada (following its 27 December 2025
+#' Ctau,ss and Rmax) -- for `"EMA"` only, the confidence limits, point-estimate
+#' constraint, and conventional or widened limits are compared after rounding
+#' to two decimal places (half away from zero, per EMA guideline section 4.1.8)
+#' while reported values keep their full precision -- while Health Canada
+#' (following its 27 December 2025
 #' notice implementing ICH M13A; the earlier 2018 rule judging Cmax by its
 #' ratio alone and widening only AUC applied to submissions before that date)
 #' widens both Cmax and AUC and the parameters judged like them, except
@@ -5359,10 +5840,39 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' specify widening in advance (as the EMA and the GCC require) or for Health
 #' Canada steady-state data; the endpoints in `widen_endpoints` still widen.
 #' Health Canada still judges `cmin*` and `ctrough*` by their point estimate
-#' unless an endpoint is named in `widen_endpoints`.  When
-#' `widen_default = FALSE` and `widen_endpoints` is empty, no endpoint widens,
-#' so a non-replicated design (such as a 2x2x2 crossover) is accepted and gives
-#' the same decision as `"ABE"` for Cmax and AUC.
+#' unless an endpoint is named in `widen_endpoints`.  A replicated reference is
+#' required only when at least one requested endpoint can widen: when no
+#' requested endpoint widens (such as AUC alone under `"EMA"` or `"GCC"`,
+#' `cmin*` or `ctrough*` alone under `"HC"`, or any endpoints when
+#' `widen_default = FALSE` and `widen_endpoints` is empty), a non-replicated
+#' design (such as a 2x2x2 crossover or a parallel study) is accepted and
+#' judged under the framework's non-widening rules (including `"EMA"`'s
+#' fixed-effects ANOVA default and two-decimal rounding, and `"HC"`'s one-sided
+#' point-estimate rule for `cmin*` and `ctrough*`).  When at least one
+#' requested endpoint can widen on a non-replicated design, `be_assess()` stops
+#' with `pknca_error_be_infeasible_design`, naming the endpoints that require a
+#' replicated reference and how to assess without widening (such as
+#' `widen_default = FALSE`).
+#'
+#' In crossover and replicate designs, subjects without usable (positive,
+#' non-missing) values for both the test and the reference formulation are
+#' excluded per endpoint and per comparison before the model is fit, for every
+#' model type (`"lmer"`, `"anova"`, `"nlme"`, `"isc"`), following ICH M13A
+#' (2024, section 2.2.3.2) and the EMA bioequivalence guideline (section
+#' 4.1.8).  This applies to every regulator for a non-replicate crossover and
+#' to `"ABE"`, `"EMA"`, `"GCC"`, `"HC"`, and `"descriptive"` for replicate
+#' designs; a subject missing only a replicate period stays.  Under
+#' `comparison = "all_arms"`, a crossover subject is kept when it has usable
+#' data for the reference and at least one test formulation.  For `"FDA"`,
+#' `"NTID"`, and `"HVNTID"` on a replicate design, the FDA guidance data rules
+#' stay unchanged.  Parallel designs are unchanged; when sequence or period
+#' columns show a crossover yet no subject has both treatments, every subject
+#' is incomplete and `be_assess()` stops with `pknca_error_be_too_few_subjects`
+#' (inheriting `pknca_error_be_not_estimable`).  When incomplete crossover
+#' subjects are excluded, one `pknca_message_be_incomplete_subjects` message
+#' per call names them and their endpoints (and comparison pair when multi-arm
+#' pairwise), also inheriting `pknca_message_be_design_levels_dropped` if
+#' period or sequence levels are lost; `n` counts the subjects analyzed.
 #'
 #' In multi-arm studies (more than two treatment arms), `comparison =
 #' "pairwise"` (the default) analyzes each test-versus-reference comparison on
@@ -5404,27 +5914,28 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' which no `RRT` subject has complete data -- `be_assess()` keeps the
 #' intra-subject contrast estimate unchanged and signals a warning of class
 #' `pknca_warning_be_isc_period_unbalanced` naming the affected endpoint,
-#' comparison, and non-canceling periods wherever that estimate is reported or
-#' decides (`"RSABE"` and `"NTID"`, and never for decisions that use a model
-#' with a period term, such as the unscaled `"ABE"` fallback or `"HVNTID"`).
+#' comparison, non-canceling periods, and affected quantity (the ratio for
+#' `"RSABE"`, the scaled criterion for `"NTID"`) wherever that estimate is
+#' reported or decides (never for decisions that use a model with a period
+#' term, such as the unscaled `"ABE"` fallback or `"HVNTID"`).
 #'
-#' When a comparison has no usable contrast degrees of freedom -- Satterthwaite
-#' contrast degrees of freedom below 1 (with a `1e-3` tolerance for iterative
-#' REML precision) or not finite for the default `"lmer"` mixed model, or
-#' non-finite or non-positive contrast degrees of freedom for `"anova"`,
-#' `"isc"`, `"nlme"`, or `"gls"` -- `be_assess()` stops with
+#' When a crossover comparison leaves zero within-subject residual degrees of
+#' freedom in the fixed-effects design with a subject effect (for example, two
+#' complete subjects in a 2x2 crossover, with or without excluded incomplete
+#' subjects), `"lmer"` and `"nlme"` stop with the same error and message as
+#' `"anova"`: `pknca_error_be_trt_not_estimable` when the fixed-effects
+#' treatment contrast is aliased (such as two subjects across three arms in
+#' sequences `RTS` and `TSR` under pairwise comparison) and
 #' `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
-#' `pknca_error_be_not_estimable`).  For the default `"lmer"` model, when the
-#' fixed-effects design with subject leaves zero residual degrees of freedom
-#' while the mixed model's contrast degrees of freedom are at least 1 (within
-#' that `1e-3` tolerance), `be_assess()` returns the computed ratio and
-#' confidence interval and signals `pknca_warning_be_no_within_df` naming the
-#' affected endpoint and comparison, noting that the within-subject variance
-#' cannot be estimated and the confidence interval rests on between-subject
-#' information.  When a replicated formulation needed by a reference-scaled
-#' decision has zero residual within-subject degrees of freedom, it stops with
-#' `pknca_error_be_within_var_no_df` (also inheriting `pknca_error_be_no_df`
-#' and `pknca_error_be_not_estimable`).
+#' `pknca_error_be_not_estimable`) otherwise.  When a comparison otherwise has
+#' no usable contrast degrees of freedom -- Satterthwaite contrast degrees of
+#' freedom below 1 (with a `1e-3` tolerance for iterative REML precision) or not
+#' finite for `"lmer"`, or non-finite or non-positive contrast degrees of
+#' freedom for `"anova"`, `"isc"`, `"nlme"`, or `"gls"` -- `be_assess()` also
+#' stops with `pknca_error_be_contrast_no_df`.  When a replicated formulation
+#' needed by a reference-scaled decision has zero residual within-subject
+#' degrees of freedom, it stops with `pknca_error_be_within_var_no_df` (also
+#' inheriting `pknca_error_be_no_df` and `pknca_error_be_not_estimable`).
 #'
 #' Errors indicating that the data cannot support the requested estimate all
 #' inherit from `pknca_error_be_not_estimable`:
@@ -5478,7 +5989,8 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   sparse bootstrap (from a `PKNCAconc` object made by [sparse_bootstrap()])
 #'   are compared with the percentile intervals of the bootstrap replicates
 #'   (Shen and Machado 2017); see Details.
-#' @param ... Arguments passed to the methods
+#' @param ... Arguments passed to the methods.  Any unused argument (named or
+#'   unnamed) stops with `pknca_error_unknown_argument`.
 #' @param reference_col The column identifying the formulation/treatment.
 #' @param reference_value The value of `reference_col` that is the reference
 #'   formulation.
@@ -5488,13 +6000,15 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   `"ABE"`, `"EMA"`, `"HC"`, `"GCC"`, `"FDA"`, `"NTID"`, `"HVNTID"`, or
 #'   `"descriptive"` (no acceptance limits or pass/fail).
 #' @param model_type The model for the average-BE point estimate, one of
-#'   `"lmer"` (mixed model, for crossover/replicate designs), `"anova"`
-#'   (fixed-effects, for parallel designs), `"isc"` (intra-subject contrasts, the
-#'   FDA reference-scaled path), `"nlme"` (mixed model with treatment-specific
+#'   `"lmer"` (mixed model, default for non-EMA/non-FDA crossover/replicate
+#'   designs), `"anova"` (fixed-effects, default for `"EMA"` and for parallel
+#'   designs), `"isc"` (intra-subject contrasts, default for the FDA
+#'   reference-scaled frameworks), `"nlme"` (mixed model with treatment-specific
 #'   residual variances, for crossover/replicate designs), or `"gls"`
 #'   (generalized least squares with treatment-specific residual variances, for
 #'   parallel designs).  When `NULL` (default) it is chosen from the design,
-#'   the regulator, and `heteroscedastic`.
+#'   the regulator, and `heteroscedastic`; an explicit value overrides the
+#'   default.
 #' @param alpha The significance level; the confidence interval has level
 #'   `1 - alpha` (default `0.10` gives the 90% interval).
 #' @param subject,sequence,period Column names for the subject, randomization
@@ -5502,6 +6016,9 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   object or detected from common column names.  `sequence` may be absent.
 #'   `period` may be absent when each subject has one row per requested
 #'   endpoint (a parallel design), and the data are then a single period.
+#'   Period values keep their value order, including numeric order for numeric
+#'   text and text with a shared non-digit prefix followed by a whole number
+#'   (such as `"P1"` to `"P10"`).
 #' @param design An optional [be_design()] object.  When `NULL`, the design is
 #'   classified from the subjects, periods, and treatments of the requested
 #'   endpoints that have at least one usable value, including administrations
@@ -5532,10 +6049,12 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   steady-state data (where AUCtau and Cmax keep 80.00-125.00%, since PKNCA
 #'   cannot tell steady-state from single-dose data and widens them by default
 #'   on replicated data); Health Canada still judges `cmin*` and `ctrough*` by
-#'   their point estimate (`>= 80.0%`, no upper limit).  When
-#'   `widen_default = FALSE` and `widen_endpoints` is empty, a non-replicated
-#'   design is accepted.  `FALSE` for another framework is an error;
-#'   [be_compare()] applies it to the expanding-limits frameworks only.
+#'   their point estimate (`>= 80.0%`, no upper limit).  A replicated reference
+#'   is required only when at least one requested endpoint can widen, so a
+#'   non-replicated design is accepted both when no requested endpoint widens
+#'   by rule and when `widen_default = FALSE` with empty `widen_endpoints`.
+#'   `FALSE` for another framework is an error; [be_compare()] applies it to
+#'   the expanding-limits frameworks only.
 #' @param min_replicates For sparse-bootstrap results
 #'   (`PKNCAresults_sparse_bootstrap`), the minimum number of finite bootstrap
 #'   replicate ratios required per endpoint and test formulation; `NULL` (the
@@ -5551,13 +6070,15 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   reference and one test arm per comparison, excluding other arms per ICH
 #'   M13A section 2.2.3 and the EMA bioequivalence guideline
 #'   (CPMP/EWP/QWP/1401/98 Rev. 1); `"all_arms"` fits a single model over all
-#'   arms for every model type.  Any other value stops with
-#'   `pknca_error_be_comparison_invalid`.  For sparse bootstraps, `"all_arms"`
-#'   stops with `pknca_error_be_bootstrap_argument`.
+#'   arms for every model type (in a crossover, keeping subjects with usable
+#'   data for the reference and at least one test formulation).  Any other
+#'   value stops with `pknca_error_be_comparison_invalid`.  For sparse
+#'   bootstraps, `"all_arms"` stops with `pknca_error_be_bootstrap_argument`.
 #' @returns An object of class `be_assess` (a data.frame), ordered by endpoint
 #'   (in the order requested) then by test formulation (reference-first), with
 #'   one row per endpoint and test formulation and the columns `endpoint`,
-#'   `test`, `n` (the number of subjects behind the ratio shown; see Details),
+#'   `test`, `n` (the number of subjects analyzed behind the ratio shown; see
+#'   Details),
 #'   `design` (the design label from [be_design()]: under
 #'   `comparison = "pairwise"` when `design` is not supplied explicitly, each
 #'   row reports the two-arm design of that reference-test pair, matching a
@@ -5630,6 +6151,7 @@ be_assess.default <- function(object, reference_col, reference_value,
                               heteroscedastic = FALSE, widen_endpoints = NULL,
                               widen_default = TRUE, min_replicates = NULL,
                               comparison = c("pairwise", "all_arms"), ...) {
+  assert_unknown_dots("be_assess", ..., allowed = ".lmer_cache")
   .be_assert_no_min_replicates(min_replicates)
   comparison <- .be_check_comparison(comparison)
   dots <- list(...)
@@ -5677,45 +6199,117 @@ format.be_assess <- function(x, digits = 2, ...) {
   .be_format_table(as.data.frame(x), digits = digits)
 }
 
+# Format the confidence level from an object's `alpha` attribute, or NULL.
+.be_attr_ci <- function(x) {
+  alpha <- attr(x, "alpha")
+  if (is.numeric(alpha) && length(alpha) == 1L && !is.na(alpha)) {
+    sprintf("%g%% CI", (1 - alpha) * 100)
+  }
+}
+
+# Return non-empty regulator names from an object's `regulators` attribute.
+.be_attr_regulators <- function(x) {
+  regs <- attr(x, "regulators")
+  if (is.character(regs)) {
+    regs[!is.na(regs) & nzchar(regs)]
+  } else {
+    character()
+  }
+}
+
+# Print an object's `caption` attribute when it is a non-empty string.
+.be_print_caption <- function(x, fill = FALSE) {
+  cap <- attr(x, "caption")
+  if (checkmate::test_string(cap, min.chars = 1)) {
+    cat(paste0("\nCaption: ", cap, "\n"), fill = fill)
+  }
+}
+
 #' @export
 print.be_assess <- function(x, ...) {
-  header <-
-    if (identical(attr(x, "regulator"), "descriptive")) {
-      "Treatment comparison: descriptive, no regulatory decision (model_type %s, %g%% CI)\n"
+  reg <- attr(x, "regulator")
+  mt <- attr(x, "model_type")
+  des <- attr(x, "design")
+  comp <- attr(x, "comparison")
+  ci <- .be_attr_ci(x)
+  lines <- character()
+  if (checkmate::test_string(reg, min.chars = 1)) {
+    lead <- if (identical(reg, "descriptive")) {
+      "Treatment comparison: descriptive, no regulatory decision"
     } else {
-      paste0("Bioequivalence assessment: ", attr(x, "regulator"), " (model_type %s, %g%% CI)\n")
+      paste0("Bioequivalence assessment: ", reg)
     }
-  cat(sprintf(header, attr(x, "model_type"), (1 - attr(x, "alpha")) * 100))
-  cat(sprintf(
-    "Design: %s, comparison: %s\n\n",
-    attr(x, "design"), attr(x, "comparison")
-  ))
-  print.data.frame(format(x), row.names = FALSE, ...)
-  if (!is.null(attr(x, "caption"))) {
-    cat(paste0("\nCaption: ", attr(x, "caption"), "\n"), fill = TRUE)
+    details <- c(
+      if (checkmate::test_string(mt, min.chars = 1)) {
+        paste0("model_type ", mt)
+      },
+      ci
+    )
+    if (length(details) > 0L) {
+      lead <- paste0(lead, " (", paste(details, collapse = ", "), ")")
+    }
+    lines <- c(lines, lead)
   }
+  meta <- c(
+    if (checkmate::test_string(des, min.chars = 1)) {
+      paste0("Design: ", des)
+    },
+    if (checkmate::test_string(comp, min.chars = 1)) {
+      paste0("comparison: ", comp)
+    }
+  )
+  if (length(meta) > 0L) {
+    lines <- c(lines, paste(meta, collapse = ", "))
+  }
+  if (length(lines) > 0L) {
+    cat(paste0(paste(lines, collapse = "\n"), "\n\n"))
+  }
+  print.data.frame(format(x), row.names = FALSE, ...)
+  .be_print_caption(x, fill = TRUE)
   invisible(x)
 }
 
 #' @export
 summary.be_assess <- function(object, ...) {
   d <- as.data.frame(object)
-  keep <- c("endpoint", "test", "gmr_percent", "ci_lower", "ci_upper", "rule", "pass")
-  out <- d[, intersect(keep, names(d)), drop = FALSE]
-  out$gmr_percent <- round(out$gmr_percent, 2)
-  out$ci_lower <- round(out$ci_lower, 2)
-  out$ci_upper <- round(out$ci_upper, 2)
-  comp <- attr(object, "comparison")
-  caption <- sprintf(
-    "%s assessment (model_type %s, comparison %s, %g%% CI); %s",
-    attr(object, "regulator"), attr(object, "model_type"), comp,
-    (1 - attr(object, "alpha")) * 100,
-    if ("pass" %in% names(out)) {
-      "pass = bioequivalent."
-    } else {
-      "no regulatory decision was applied."
-    }
+  keep <- c(
+    "endpoint", "test", "gmr_percent", "ci_lower", "ci_upper", "rule", "pass"
   )
+  out <- .be_format_table(d[, intersect(keep, names(d)), drop = FALSE], 2)
+  reg <- attr(object, "regulator")
+  mt <- attr(object, "model_type")
+  comp <- attr(object, "comparison")
+  ci <- .be_attr_ci(object)
+  has_pass <- "pass" %in% names(out)
+  details <- c(
+    if (checkmate::test_string(mt, min.chars = 1)) {
+      paste0("model_type ", mt)
+    },
+    if (checkmate::test_string(comp, min.chars = 1)) {
+      paste0("comparison ", comp)
+    },
+    ci
+  )
+  lead <- if (checkmate::test_string(reg, min.chars = 1)) {
+    paste0(reg, " assessment")
+  } else if (length(details) > 0L) {
+    "Assessment"
+  }
+  if (!is.null(lead) && length(details) > 0L) {
+    lead <- paste0(lead, " (", paste(details, collapse = ", "), ")")
+  }
+  note <- if (has_pass) {
+    "pass = bioequivalent."
+  } else {
+    "no regulatory decision was applied."
+  }
+  caption <- if (!is.null(lead)) {
+    paste0(lead, "; ", note)
+  } else if (has_pass) {
+    "Pass = bioequivalent."
+  } else {
+    "No regulatory decision was applied."
+  }
   structure(
     out,
     class = c("summary_be_assess", "data.frame"),
@@ -5727,23 +6321,25 @@ summary.be_assess <- function(object, ...) {
 #' @export
 print.summary_be_assess <- function(x, ...) {
   print.data.frame(as.data.frame(x), row.names = FALSE, ...)
-  cat(paste0("\nCaption: ", attr(x, "caption"), "\n"))
+  .be_print_caption(x)
   invisible(x)
 }
 
-# Warning classes that be_compare() collapses across its per-regulator calls to
-# be_assess(), re-signaling each distinct warning once after the loop.
+# Warning and message classes that be_compare() collapses across its
+# per-regulator calls to be_assess(), re-signaling each distinct condition once
+# after the loop.
 .be_compare_collapsed_warnings <- c(
   "pknca_warning_be_units_missing",
   "pknca_warning_be_few_replicated_subjects",
   "pknca_warning_be_nonpositive_dropped",
   "pknca_warning_be_unusable_arms_dropped",
   "pknca_warning_be_trt_aliased_period",
-  "pknca_warning_be_no_within_df",
-  "pknca_warning_be_isc_period_unbalanced"
+  "pknca_warning_be_isc_period_unbalanced",
+  "pknca_message_be_incomplete_subjects"
 )
 
-# Keep a warning whose class matches `classes` in `collector` and muffle it.
+# Keep a warning or message whose class matches `classes` in `collector` and
+# muffle it.
 .be_collect_collapsed_warning <- function(cnd, collector, classes) {
   if (inherits(cnd, classes)) {
     pknca_keep_regimen_warning(cnd, collector)
@@ -5755,7 +6351,12 @@ print.summary_be_assess <- function(x, ...) {
 #' `be_compare()` runs [be_assess()] under several regulatory frameworks and
 #' stacks the results, so the same study can be judged side by side under the
 #' different reference-scaling rules.  Frameworks that the design does not
-#' support (for example NTID on a partial replicate) are skipped with a warning.
+#' support (for example NTID on a partial replicate, or an expanding-limits
+#' framework on a non-replicated design when at least one requested endpoint
+#' can widen) are skipped with a warning; expanding-limits frameworks are
+#' included on non-replicated designs whenever no requested endpoint can widen
+#' under that framework (for example `"EMA"` and `"GCC"` for AUC alone, or
+#' `"HC"` for `cmin*`/`ctrough*` alone).
 #' When every framework fails because the data give no usable estimate (for
 #' example no degrees of freedom; an error of class
 #' `pknca_error_be_not_estimable`), that error is raised.  Rows for the
@@ -5764,8 +6365,8 @@ print.summary_be_assess <- function(x, ...) {
 #' @inheritParams be_assess
 #' @param regulators A character vector of regulatory frameworks to compare (see
 #'   [be_regulator()]).
-#' @returns An object of class `be_compare` (a data.frame) with the [be_assess()]
-#'   columns for every endpoint, test formulation, and regulator.
+#' @returns An object of class `be_compare` (a data.frame) with the
+#'   [be_assess()] columns for every endpoint, test formulation, and regulator.
 #' @family Bioequivalence
 #' @seealso [be_assess()]
 #' @examplesIf requireNamespace("lme4", quietly = TRUE) && requireNamespace("lmerTest", quietly = TRUE) && requireNamespace("emmeans", quietly = TRUE)
@@ -5805,7 +6406,8 @@ be_compare <- function(object, reference_col, reference_value,
   assert_numeric_between(alpha, lower = 0, upper = 1)
   checkmate::assert_flag(heteroscedastic)
   comparison <- .be_check_comparison(comparison)
-  if (inherits(object, "PKNCAresults_sparse_bootstrap")) {
+  is_boot <- inherits(object, "PKNCAresults_sparse_bootstrap")
+  if (is_boot) {
     .be_check_bootstrap_comparison(comparison)
     sparse_bootstrap_min_replicates(
       min_replicates,
@@ -5835,22 +6437,22 @@ be_compare <- function(object, reference_col, reference_value,
       # Only the expanding-limits frameworks widen; each adds `widen_endpoints`
       # to its own choice of endpoints.
       abel <- identical(be_regulator(rg)$scaling, "abel")
-      res <- try(
-        be_assess(
-          object, reference_col = reference_col,
-          reference_value = reference_value, endpoints = endpoints,
-          regulator = rg, model_type = model_type, alpha = alpha,
-          subject = subject, sequence = sequence, period = period,
-          design = design, covariates = covariates,
-          heteroscedastic = heteroscedastic,
-          widen_endpoints = if (abel) widen_endpoints,
-          widen_default = if (abel) widen_default else TRUE,
-          min_replicates = min_replicates,
-          comparison = comparison,
-          .lmer_cache = lmer_cache
-        ),
-        silent = TRUE
+      assess_args <- list(
+        object = object, reference_col = reference_col,
+        reference_value = reference_value, endpoints = endpoints,
+        regulator = rg, model_type = model_type, alpha = alpha,
+        subject = subject, sequence = sequence, period = period,
+        design = design, covariates = covariates,
+        heteroscedastic = heteroscedastic,
+        widen_endpoints = if (abel) widen_endpoints,
+        widen_default = if (abel) widen_default else TRUE,
+        min_replicates = min_replicates,
+        comparison = comparison
       )
+      if (!is_boot) {
+        assess_args[[".lmer_cache"]] <- lmer_cache
+      }
+      res <- try(do.call(be_assess, assess_args, quote = TRUE), silent = TRUE)
       if (inherits(res, "try-error")) {
         failures[[rg]] <- attr(res, "condition")
         rlang::warn(
@@ -5861,7 +6463,8 @@ be_compare <- function(object, reference_col, reference_value,
         results[[rg]] <- as.data.frame(res)
       }
     },
-    warning = keep_warning
+    warning = keep_warning,
+    message = keep_warning
   )
   for (cnd in held_warnings$conditions) {
     rlang::cnd_signal(cnd)
@@ -5897,11 +6500,25 @@ as.data.frame.be_compare <- function(x, ...) {
 
 #' @export
 print.be_compare <- function(x, ...) {
-  cat(sprintf(
-    "Bioequivalence comparison across %s (%g%% CI, comparison: %s)\n\n",
-    paste(attr(x, "regulators"), collapse = ", "),
-    (1 - attr(x, "alpha")) * 100, attr(x, "comparison")
-  ))
+  regs <- .be_attr_regulators(x)
+  comp <- attr(x, "comparison")
+  details <- c(
+    .be_attr_ci(x),
+    if (checkmate::test_string(comp, min.chars = 1)) {
+      paste0("comparison: ", comp)
+    }
+  )
+  if (length(regs) > 0L || length(details) > 0L) {
+    header <- if (length(regs) > 0L) {
+      paste0("Bioequivalence comparison across ", paste(regs, collapse = ", "))
+    } else {
+      "Bioequivalence comparison"
+    }
+    if (length(details) > 0L) {
+      header <- paste0(header, " (", paste(details, collapse = ", "), ")")
+    }
+    cat(paste0(header, "\n\n"))
+  }
   d <- as.data.frame(x)
   show <- c(
     "regulator", "endpoint", "test", "gmr_percent", "ci_lower", "ci_upper",
@@ -5915,29 +6532,46 @@ print.be_compare <- function(x, ...) {
 #' @export
 summary.be_compare <- function(object, ...) {
   d <- as.data.frame(object)
-  if (!("pass" %in% names(d))) {
-    # Only the descriptive framework was compared; it has no decision.
-    d$pass <- NA
-  }
-  # Pivot to an endpoint x regulator grid of pass/fail.
-  grid <- tapply(
-    d$pass,
-    list(paste(d$endpoint, d$test, sep = ":"), d$regulator),
-    FUN = `[`, 1
-  )
-  grid <- as.data.frame.matrix(grid)
-  grid <- cbind(endpoint = rownames(grid), grid)
-  rownames(grid) <- NULL
-  # Order regulators as supplied.
-  reg_order <- intersect(attr(object, "regulators"), names(grid))
-  grid <- grid[, c("endpoint", reg_order), drop = FALSE]
   comp <- attr(object, "comparison")
-  caption <- sprintf(
-    "Pass/fail by endpoint and regulator (comparison: %s).",
-    comp
-  )
+  can_pivot <- all(c("endpoint", "test", "regulator") %in% names(d))
+  if (can_pivot) {
+    if (!("pass" %in% names(d))) {
+      # Only the descriptive framework was compared; it has no decision.
+      d$pass <- NA
+    }
+    # Pivot to an endpoint x regulator grid of pass/fail.
+    grid <- tapply(
+      d$pass,
+      list(paste(d$endpoint, d$test, sep = ":"), d$regulator),
+      FUN = `[`, 1
+    )
+    grid <- as.data.frame.matrix(grid)
+    grid <- cbind(endpoint = rownames(grid), grid)
+    rownames(grid) <- NULL
+    # Order regulators as supplied when the attribute is present.
+    regs <- .be_attr_regulators(object)
+    reg_order <- if (length(regs) > 0L) {
+      intersect(regs, names(grid))
+    } else {
+      intersect(unique(d$regulator), names(grid))
+    }
+    out <- grid[, c("endpoint", reg_order), drop = FALSE]
+    lead <- "Pass/fail by endpoint and regulator"
+  } else {
+    keep <- c(
+      "regulator", "endpoint", "test", "gmr_percent",
+      "ci_lower", "ci_upper", "rule", "pass"
+    )
+    out <- .be_format_table(d[, intersect(keep, names(d)), drop = FALSE], 2)
+    lead <- "Bioequivalence comparison"
+  }
+  caption <- if (checkmate::test_string(comp, min.chars = 1)) {
+    sprintf("%s (comparison: %s).", lead, comp)
+  } else {
+    paste0(lead, ".")
+  }
   structure(
-    grid,
+    out,
     class = c("summary_be_compare", "data.frame"),
     caption = caption,
     comparison = comp
@@ -5947,6 +6581,6 @@ summary.be_compare <- function(object, ...) {
 #' @export
 print.summary_be_compare <- function(x, ...) {
   print.data.frame(as.data.frame(x), row.names = FALSE, ...)
-  cat(paste0("\nCaption: ", attr(x, "caption"), "\n"))
+  .be_print_caption(x)
   invisible(x)
 }
