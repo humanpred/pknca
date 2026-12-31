@@ -2670,6 +2670,12 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `exclude(object, FUN = ...)` on a `PKNCAresults`, `PKNCAconc`, or `PKNCAdose`
+  object whose data have zero rows now returns the object unchanged without
+  requiring `reason` or emitting warnings, while keeping all input validation
+  checks.  Previously, it failed with `argument "reason" is missing, with no
+  default`.
+
 * `pk.calc.auxcint()` (`pk.calc.aucint*()` and `pk.calc.aumcint*()`) now
   always attaches an exclusion reason when returning `NA` (using `"AUC cannot
   be calculated with only one measured concentration"` when only one measured
