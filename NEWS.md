@@ -2666,6 +2666,12 @@ analysis that relied on the generated intervals:
   `vignette("v80-writing-parameter-functions")`) while keeping the `"method"`
   attribute, matching `pk.calc.auxcint()`.
 
+* `pk.calc.auciv()` and `pk.calc.aumciv()` (via `pk.calc.auxciv()`) with a
+  measured `time = 0` and `auc = NA` (or `aumc = NA`) without an `"exclude"`
+  attribute now return `NA` with the fallback exclusion reason `"AUC is not
+  calculated"` (`exclude_fallback = TRUE`) and the `"method"` attribute,
+  preserving any existing `"exclude"` attribute on `auc`/`aumc`.
+
 * `pk.calc.auxcint()` with `check = FALSE` and `NA` concentrations that are
   otherwise all zero now returns `0` (`exclude = "DO NOT EXCLUDE"`), matching
   `pk.calc.auxc()`.
