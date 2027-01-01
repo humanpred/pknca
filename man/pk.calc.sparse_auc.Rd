@@ -34,8 +34,10 @@ estimates but not their variance.}
 \item{auc.type}{The type of AUC to compute.  Choices are 'AUCinf', 'AUClast',
 and 'AUCall'.}
 
-\item{...}{For functions other than \code{pk.calc.auxc}, these values are passed
-to \code{pk.calc.auxc}}
+\item{...}{Additional arguments.  Only \code{conc.blq} (see \code{\link[=clean.conc.blq]{clean.conc.blq()}})
+is accepted here (wrappers also forward \code{method}, where only \code{"linear"}
+is supported); any other argument raises
+\code{pknca_error_sparse_unused_argument}.}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}

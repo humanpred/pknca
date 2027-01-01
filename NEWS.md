@@ -2173,6 +2173,21 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* Sparse AUC and AUMC variance weights and point estimates
+  (`pk.calc.sparse_auc()`, `pk.calc.sparse_aumc()`, `pk.calc.auclast_sparse()`,
+  `pk.calc.aucall_sparse()`, `pk.calc.aucinf.obs_sparse()`,
+  `pk.calc.aucivlast_sparse()`, and their AUMC counterparts) clean the mean
+  profile with `clean.conc.blq()` using the active `conc.blq` setting before
+  computing weights and areas.  When a middle BLQ mean is dropped by the
+  default rule, the standard error and degrees of freedom match the dropped
+  estimator rather than the `"keep"` weights; numeric BLQ replacements enter as
+  known constants (zero variance and covariance); and `aucinf.obs` /
+  `aumcinf.obs` integrate the same cleaned profile as `auclast` / `aumclast` so
+  `aucinf.obs >= auclast`.  These functions also honor `conc.blq` passed
+  directly in `...` and raise `pknca_error_sparse_unused_argument` for
+  arguments they cannot use (such as `interval`, `conc.na` or `lambda.z` where
+  it does not apply) instead of ignoring them.
+
 * `PKNCAdata()` stops with `pknca_error_dose_unmatched_groups`, naming the
   columns, when grouping columns of the doses that the concentrations lack
   give one concentration group more than one dose group (for example a
