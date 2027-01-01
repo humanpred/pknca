@@ -123,8 +123,12 @@ An object of class \code{be_assess} (a data.frame), ordered by endpoint
 (in the order requested) then by test formulation (reference-first), with
 one row per endpoint and test formulation and the columns \code{endpoint},
 \code{test}, \code{n} (the number of subjects behind the ratio shown; see Details),
-\code{design}, \code{units} (the endpoint's measurement units; the column
-is omitted with a warning when units are not provided), the reference and
+\code{design}, \code{units} (the endpoint's measurement units, which may differ
+between endpoints but must be consistent within each endpoint:  mixed
+units stop with \code{pknca_error_be_units_mixed} and partially missing units
+stop with \code{pknca_error_be_units_partial_missing}; when units are not
+provided or all \code{NA}, the column is omitted with a
+\code{pknca_warning_be_units_missing} warning), the reference and
 test geometric means with their 90\% confidence intervals on the measurement
 scale (\code{gm_reference}, \code{gm_reference_lower}, \code{gm_reference_upper},
 \code{gm_test}, \code{gm_test_lower}, \code{gm_test_upper}; for \code{model_type = "anova"}

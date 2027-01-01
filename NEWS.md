@@ -1408,8 +1408,12 @@ analysis that relied on the generated intervals:
   intervals come from the `"lmer"` mixed model (requiring `lme4`, `lmerTest`,
   and `emmeans`; a mixed model that cannot be fitted stops with
   `pknca_error_be_lmer_failed`, and `lme4`'s singular-fit messages can appear),
-  while parallel designs keep the subject-free `lm` fit.  See the new
-  `vignette("v50-bioequivalence")`.  Based on work by @Sang-j111 (#490)
+  while parallel designs keep the subject-free `lm` fit.  Units may differ
+  between endpoints but must be consistent within each endpoint: `be_dataset()`
+  stops with `pknca_error_be_units_mixed` for mixed units and
+  `pknca_error_be_units_partial_missing` when only some rows lack a unit, while
+  all-missing or absent units signal `pknca_warning_be_units_missing`.  See the
+  new `vignette("v50-bioequivalence")`.  Based on work by @Sang-j111 (#490)
 
 * `be_assess()`, `be_compare()`, and `be_fit_models()` gain three options for
   treatment comparisons beyond a bioequivalence decision:
