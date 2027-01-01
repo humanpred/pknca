@@ -227,3 +227,32 @@ test_that("pknca_nominal_restart_keys finds decreasing nominal times and allows 
     pknca_interval_group_key(data.frame(subject = c(2L, 11L)), "subject")
   )
 })
+
+test_that("pknca_missing_samples nominal restart warning carries one empty group row when there are no non-subject group columns", {
+  d_restart <- restart_conc(peaks = c(1, 1, 2))
+  o_conc_subj <- PKNCAconc(
+    tibble::as_tibble(d_restart),
+    conc ~ time | subject,
+    time.nominal = "time_nominal"
+  )
+  w_subj <- rlang::catch_cnd(
+    pknca_missing_samples(o_conc_subj),
+    classes = "pknca_warning_missing_samples_nominal_restart"
+  )
+  expect_s3_class(w_subj, "pknca_warning_missing_samples_nominal_restart")
+  expect_identical(w_subj$group, data.frame(row.names = 1L))
+
+  d_one <- d_restart[d_restart$subject == 1, c("time", "time_nominal", "conc")]
+  o_conc_none <- PKNCAconc(d_one, conc ~ time, time.nominal = "time_nominal")
+  w_none <- rlang::catch_cnd(
+    pknca_missing_samples(o_conc_none),
+    classes = "pknca_warning_missing_samples_nominal_restart"
+  )
+  expect_s3_class(w_none, "pknca_warning_missing_samples_nominal_restart")
+  expect_identical(w_none$group, data.frame(row.names = 1L))
+  expect_warning(
+    res_none <- pknca_missing_samples(o_conc_none),
+    class = "pknca_warning_missing_samples_nominal_restart"
+  )
+  expect_identical(nrow(res_none), 0L)
+})
