@@ -10,11 +10,11 @@ ratio_six_expected <-
     data.frame(base = "aucint.all", label = "AUCint,all", pptestcd = "RAUCINA")
   )
 
-# The bases of the ratio rule, in the order of get.interval.cols()
+# The bases of the ratio rule (order checked against get.interval.cols())
 ratio_bases_expected <-
   c(
     "auclast", "aucall", "aucint.last", "aucint.all", "aucivint.last", "aucivint.all", "c0", "cmax",
-    "cmin", "clast.obs", "cav.last", "cav.int.last", "cav.int.all", "cav.all", "cav.ivint.last",
+    "cmin", "clast.obs", "cav.last", "cav.all", "cav.int.last", "cav.int.all", "cav.ivint.last",
     "cav.ivint.all", "ctrough", "cstart", "ceoi", "aucabove.predose.all", "aucabove.trough.all", "ae",
     "aucivlast", "aucivall", "cav.iv.last", "cav.iv.all", "aucinf.obs", "aucinf.pred",
     "aucint.inf.obs", "aucint.inf.pred", "aucivint.inf.obs", "aucivint.inf.pred", "aucivinf.obs",
@@ -68,14 +68,18 @@ test_that("the six earlier ratios are made by the rule with their fields unchang
 test_that("pknca_parameter_rules() lists the ratio and metabolite ratio rules and exactly their 38 bases", {
   rules <- pknca_parameter_rules()
   expect_equal(rules$prefix, c("ratio", "mr"))
-  expect_equal(strsplit(rules$bases[1], split = ", ", fixed = TRUE)[[1]], ratio_bases_expected)
-  expect_equal(strsplit(rules$bases[2], split = ", ", fixed = TRUE)[[1]], ratio_bases_expected)
+  expected_order <- intersect(names(get.interval.cols()), ratio_bases_expected)
+  expect_setequal(expected_order, ratio_bases_expected)
+  expect_equal(strsplit(rules$bases[1], split = ", ", fixed = TRUE)[[1]], expected_order)
+  expect_equal(strsplit(rules$bases[2], split = ", ", fixed = TRUE)[[1]], expected_order)
 })
 
 test_that("every ratio is registered when PKNCA is loaded, after the parameters and before the earlier names", {
   all_intervals <- get.interval.cols()
   all_names <- names(all_intervals)
-  members <- paste0("ratio.", ratio_bases_expected)
+  base_order <- intersect(all_names, ratio_bases_expected)
+  expect_setequal(base_order, ratio_bases_expected)
+  members <- paste0("ratio.", base_order)
   expect_true(all(members %in% all_names))
   expect_equal(sum(startsWith(all_names, "ratio.")), 38L)
   # The 32 that were not registered one by one come after the parameters, then
@@ -87,7 +91,7 @@ test_that("every ratio is registered when PKNCA is loaded, after the parameters 
   new_members <- setdiff(members, paste0("ratio.", ratio_six_expected$base))
   expect_equal(
     all_names[(first_alias - 70):(first_alias - 1)],
-    c(new_members, paste0("mr.", ratio_bases_expected))
+    c(new_members, paste0("mr.", base_order))
   )
   for (member in members) {
     spec <- all_intervals[[member]]

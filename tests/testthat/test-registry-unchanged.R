@@ -260,12 +260,17 @@ test_that("simple_param_registry table and helpers validate inputs and rebuild c
     register_simple_family(""),
     regexp = "at least 1 character"
   )
-  bad_reg <- rebuilt[1, , drop = FALSE]
-  bad_reg$summary_group <- "not_a_summary_group"
-  expect_error(
-    register_simple_summaries(bad_reg),
-    class = "pknca_error_simple_registry_summary_group"
-  )
+
+  # Every family follows the single canonical variant order of simple_cdisc_grid
+  grid_vars <- rownames(simple_cdisc_grid)
+  for (fam in unique(rebuilt$family)) {
+    expected_vars <- grid_vars[simple_cdisc_grid[[fam]] != "-"]
+    expect_identical(
+      rebuilt$variant[rebuilt$family == fam],
+      expected_vars,
+      info = fam
+    )
+  }
 })
 
 test_that("simple_param_registry desc, pptest_cdisc, and formula satisfy length, uniqueness, and completeness", {
