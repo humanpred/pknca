@@ -108,7 +108,7 @@ When `PKNCAdata()` is given no `intervals`, it chooses them for each group from 
 The rules are:
 
 * A group with no dose times gives no intervals, with a warning.
-* A single dose with any sample after it gives one interval from the dose to infinity, calculated as a single dose.
+* A single dose with any sample after it gives one interval from the dose to infinity, calculated as a single dose, unless the user has set `single.dose.aucs` (passed as the argument to `choose.auc.intervals()`, in `PKNCAdata(options = )`, or via `PKNCA.options()` to a value other than the default), in which case those intervals are used as given, shifted to the dose time with no automatic imputation added, across all routes and sparse designs.
 
 The context of each interval is one of the dosing patterns of `pknca_dosing()`:  a `"single"` dose, the `"first_dose"` of a repeated-dose regimen (to the second dose, such as Day 1), a `"multiple"` dose between two later doses, or a dose at `"steady_state"`.
 * Between two consecutive doses with samples at both dose times and at least one sample between them, an interval is generated.  It is calculated as a dosing interval when the samples run up to the next dose (as a first dose after the first dose, and as a multiple dose after a later one), and as a single-dose profile bounded by the next dose when they stop partway and leave a washout.  This is what distinguishes two treatment periods recorded in one group from repeated dosing.
@@ -126,7 +126,7 @@ choose.auc.intervals(
 )[, c("start", "end", "aucint.inf.obs", "cmax", "ctrough", "half.life", "impute")]
 ```
 
-Setting the `auto.interval.method` option to `"legacy"` calculates the parameter lists PKNCA used before this was added: the `single.dose.aucs` option for single-dose data, and AUClast, Cmax, and Tmax for each interval of multiple-dose data.  The intervals themselves are found the same way either way.
+Setting the `auto.interval.method` option to `"legacy"` calculates the parameter lists PKNCA used before this was added: the `single.dose.aucs` option for single-dose data (including its default 0 to 24 and 0 to `Inf` table; setting `PKNCA.options(single.dose.aucs = )` to the exact default value cannot be told apart from leaving it unset, so use `auto.interval.method = "legacy"` to select that default table), and AUClast, Cmax, and Tmax for each interval of multiple-dose data.  The intervals themselves are found the same way either way.
 
 ```{r auto_interval_legacy}
 PKNCA.options(auto.interval.method = "legacy")

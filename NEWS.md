@@ -782,7 +782,11 @@ analysis that relied on the generated intervals:
   24 hour window (`auclast`) plus a window to infinity (`cmax`, `tmax`,
   `half.life`, and `aucinf.obs`), so the interval no longer assumes that time is
   measured in hours.  There is no longer a separate `auclast` over 0 to 24;
-  `auclast` now runs to infinity.
+  `auclast` now runs to infinity.  When `single.dose.aucs` is set by the user
+  (passed to `choose.auc.intervals()`, in `PKNCAdata(options = )`, or via
+  `PKNCA.options()` to a value other than the default), single-dose data still
+  use those intervals as given, shifted to the dose time with no automatic
+  imputation added, across all routes and sparse designs.
 * Generated intervals now carry context-specific imputation where PKNCA 0.12.1
   applied none, for both dense and sparse designs:  the single-dose interval
   and the first dosing interval carry `start_predose_conc0`, a later dosing

@@ -30,9 +30,16 @@
 #'   if `data.dose` is a `PKNCAdose` object.
 #' @param intervals A data frame with the AUC interval specifications as defined
 #'   in [check.interval.specification()].  If missing, this will be
-#'   automatically chosen by [choose.auc.intervals()]. (see details)  With
-#'   date-time data, `start` and `end` may be date-times (see the "Date-time
-#'   input" section).
+#'   automatically chosen by [choose.auc.intervals()]. (see details)  For
+#'   single-dose groups, setting `single.dose.aucs` in `options` or via
+#'   [PKNCA.options()] (to a value other than the default) uses those intervals
+#'   as given, shifted to the dose time with no automatic imputation added,
+#'   across all routes and sparse designs; `options` wins over the global
+#'   option, and setting `PKNCA.options(single.dose.aucs = )` to the exact
+#'   default cannot be told apart from leaving it unset (use
+#'   `auto.interval.method = "legacy"` for the default table).  With date-time
+#'   data, `start` and `end` may be date-times (see the "Date-time input"
+#'   section).
 #' @param units A data.frame of unit assignments and conversions as created by
 #'   [pknca_units_table()]
 #' @param group_ref The reference profiles for automatically-linked secondary
@@ -300,14 +307,16 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
       )
     # Each group's generated intervals, with the group's columns in front
     generated <- list()
-    # The single.dose.aucs option is only consulted by the legacy method; the
-    # builder gives a single dose one interval to infinity, with no 24 in it to
-    # be in the wrong unit.
+    # Warn about the default 0 to 24 hour `single.dose.aucs` table only when
+    # `auto.interval.method = "legacy"` uses that global default (never for a
+    # user-supplied value, and never for the builder's single-dose interval to
+    # infinity).
     auto_interval_method <-
       PKNCA.choose.option(
         name = "auto.interval.method",
         options = options_merged
       )
+    user_single_dose_aucs <- ret$options[["single.dose.aucs"]]
     used_single_dose_aucs <- FALSE
     for (idx in seq_len(nrow(n_conc_dose))) {
       current_conc <- n_conc_dose$data_conc[[idx]]
@@ -320,38 +329,58 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
         ]
       warning_prefix <- pknca_group_warning_prefix(current_group)
       if (!is.null(current_conc)) {
-        generated_intervals <-
-          pknca_with_regimen_warnings(
-            prefix = warning_prefix,
-            choose.auc.intervals(
-            current_conc$time,
-            current_dose$time,
-            options=options_merged,
-            route=
-              dose_route_for_intervals(
-                route=current_dose$route,
-                duration=current_dose$duration
-              ),
-            sparse=is_sparse_pk(ret$conc),
-            time.conc.nominal=current_conc[["time.nominal"]],
-            time.dosing.nominal=current_dose[["time.nominal"]],
-            conc=current_conc$conc,
-            duration.dosing=current_dose[["duration"]],
-            route.dosing=current_dose[["route"]],
-            timeu=
-              pknca_group_timeu(
-                o_conc=o_conc_numeric,
-                data_conc=current_conc,
-                data_sparse_conc=n_conc_dose[["data_sparse_conc"]][[idx]],
-                group=current_group
-              ),
-            impute = if (is_impute_empty(impute)) NULL else NA_character_
+        group_timeu <- pknca_group_timeu(
+          o_conc = o_conc_numeric,
+          data_conc = current_conc,
+          data_sparse_conc = n_conc_dose[["data_sparse_conc"]][[idx]],
+          group = current_group
+        )
+        if (identical(auto_interval_method, "legacy")) {
+          generated_intervals <-
+            pknca_with_regimen_warnings(
+              prefix = warning_prefix,
+              choose.auc.intervals(
+                current_conc$time,
+                current_dose$time,
+                options = options_merged,
+                single.dose.aucs = user_single_dose_aucs,
+                sparse = is_sparse_pk(ret$conc),
+                time.conc.nominal = current_conc[["time.nominal"]],
+                time.dosing.nominal = current_dose[["time.nominal"]],
+                conc = current_conc$conc,
+                timeu = group_timeu
+              )
             )
-          )
-        # choose.auc.intervals() uses single.dose.aucs for one dose time
+        } else {
+          generated_intervals <-
+            pknca_with_regimen_warnings(
+              prefix = warning_prefix,
+              choose.auc.intervals(
+                current_conc$time,
+                current_dose$time,
+                options = options_merged,
+                single.dose.aucs = user_single_dose_aucs,
+                route = dose_route_for_intervals(
+                  route = current_dose$route,
+                  duration = current_dose$duration
+                ),
+                sparse = is_sparse_pk(ret$conc),
+                time.conc.nominal = current_conc[["time.nominal"]],
+                time.dosing.nominal = current_dose[["time.nominal"]],
+                conc = current_conc$conc,
+                duration.dosing = current_dose[["duration"]],
+                route.dosing = current_dose[["route"]],
+                timeu = group_timeu,
+                impute = if (is_impute_empty(impute)) NULL else NA_character_
+              )
+            )
+        }
+        # Only the global default single.dose.aucs under "legacy" triggers the
+        # non-hours warning (user-supplied tables never warn).
         used_single_dose_aucs <-
           used_single_dose_aucs ||
           (identical(auto_interval_method, "legacy") &&
+             is.null(user_single_dose_aucs) &&
              length(unique(current_dose$time)) == 1)
         if (nrow(generated_intervals) > 0) {
           generated[[length(generated) + 1L]] <-
@@ -459,9 +488,10 @@ pknca_group_warning_prefix <- function(group) {
 #'
 #' The default `single.dose.aucs` option is written for hours (0 to 24 and 0 to
 #' infinity), so with another time unit its 24 means 24 of that unit.  Only the
-#' `"legacy"` value of the `auto.interval.method` option consults that table;
-#' the intervals built for a single dose otherwise run from the dose to
-#' infinity and assume no time unit.
+#' `"legacy"` value of the `auto.interval.method` option uses that default
+#' table (a user-supplied `single.dose.aucs` never triggers this warning, and
+#' the builder's single-dose interval runs from the dose to infinity and
+#' assumes no time unit).
 #'
 #' @param o_conc The PKNCAconc object (after any date-time conversion)
 #' @param options The `options` argument given to [PKNCAdata()]
@@ -469,8 +499,11 @@ pknca_group_warning_prefix <- function(group) {
 #' @keywords Internal
 #' @noRd
 pknca_warn_single_dose_aucs_unit <- function(o_conc, options) {
-  single_dose_aucs <- PKNCA.choose.option(name = "single.dose.aucs", options = options)
-  if (!identical(single_dose_aucs, PKNCA_options_defaults("single.dose.aucs"))) {
+  single_dose_aucs <- PKNCA.choose.option(
+    name = "single.dose.aucs",
+    options = options
+  )
+  if (!is_default_single_dose_aucs(single_dose_aucs)) {
     return(invisible(NULL))
   }
   timeu_val <- o_conc$units[["timeu"]]

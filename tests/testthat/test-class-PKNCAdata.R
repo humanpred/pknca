@@ -1503,3 +1503,184 @@ test_that("PKNCAdata() stores normalized plain-list options and warns once acros
   )
   expect_identical(o_data_tau$options, list(tau.choices = c(12, 24)))
 })
+
+test_that("PKNCAdata() honors user-set single.dose.aucs under default builder method", {
+  local_pknca_options(.default = TRUE)
+
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 5L),
+    time = rep(c(0, 1, 2, 6, 12), 2L),
+    conc = rep(c(0, 10, 8, 4, 1), 2L)
+  )
+  d_dose <- data.frame(subject = 1:2, time = c(0, 2), dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  i12 <- data.frame(start = 0, end = 12, auclast = TRUE, cmax = TRUE)
+  i6 <- data.frame(start = 0, end = 6, cmax = TRUE)
+  default_tbl <- PKNCA_options_defaults("single.dose.aucs")
+
+  # Default is unchanged when single.dose.aucs is not set
+  o_default <- PKNCAdata(o_conc, o_dose)
+  expect_equal(o_default$intervals$start, c(0, 2))
+  expect_equal(o_default$intervals$end, c(Inf, Inf))
+  expect_equal(
+    o_default$intervals$impute,
+    c("start_predose_conc0", "start_predose_conc0")
+  )
+
+  # 1) Given in PKNCAdata(options = ): shifted to dose time, no auto imputation
+  o_opt <- PKNCAdata(o_conc, o_dose, options = list(single.dose.aucs = i12))
+  expect_equal(o_opt$intervals$subject, c(1L, 2L))
+  expect_equal(o_opt$intervals$start, c(0, 2))
+  expect_equal(o_opt$intervals$end, c(12, 14))
+  expect_identical(o_opt$intervals$auclast, c(TRUE, TRUE))
+  expect_identical(o_opt$intervals$cmax, c(TRUE, TRUE))
+  expect_identical(o_opt$intervals$half.life, c(FALSE, FALSE))
+  expect_false("impute" %in% names(o_opt$intervals))
+
+  # Explicit default table in PKNCAdata(options = ) is honored with no warning
+  o_conc_min <- PKNCAconc(d_conc, conc ~ time | subject, timeu = "min")
+  expect_no_warning(
+    o_opt_def <- PKNCAdata(
+      o_conc_min, o_dose,
+      options = list(single.dose.aucs = default_tbl)
+    )
+  )
+  expect_equal(o_opt_def$intervals$start, c(0, 0, 2, 2))
+  expect_equal(o_opt_def$intervals$end, c(24, Inf, 26, Inf))
+  expect_false("impute" %in% names(o_opt_def$intervals))
+
+  # Explicit default table under legacy also emits no non-hours warning
+  expect_no_warning(
+    o_leg_def <- PKNCAdata(
+      o_conc_min, o_dose,
+      options = list(
+        auto.interval.method = "legacy",
+        single.dose.aucs = default_tbl
+      )
+    )
+  )
+  expect_equal(o_leg_def$intervals$end, c(24, Inf, 26, Inf))
+
+  # User wanting imputation supplies impute
+  o_opt_imp <- PKNCAdata(
+    o_conc, o_dose,
+    impute = "start_conc0",
+    options = list(single.dose.aucs = i12)
+  )
+  expect_identical(o_opt_imp$impute, "start_conc0")
+  expect_false("impute" %in% names(o_opt_imp$intervals))
+
+  # 2) Set globally via PKNCA.options(): applies with no non-hours warning
+  PKNCA.options(single.dose.aucs = i12)
+  expect_no_warning(o_global <- PKNCAdata(o_conc_min, o_dose))
+  expect_equal(o_global$intervals$start, c(0, 2))
+  expect_equal(o_global$intervals$end, c(12, 14))
+  expect_identical(o_global$intervals$auclast, c(TRUE, TRUE))
+  expect_identical(o_global$intervals$cmax, c(TRUE, TRUE))
+  expect_false("impute" %in% names(o_global$intervals))
+
+  # Precedence: PKNCAdata(options = ) wins over global PKNCA.options()
+  o_prec <- PKNCAdata(o_conc, o_dose, options = list(single.dose.aucs = i6))
+  expect_equal(o_prec$intervals$start, c(0, 2))
+  expect_equal(o_prec$intervals$end, c(6, 8))
+  expect_identical(o_prec$intervals$cmax, c(TRUE, TRUE))
+  expect_identical(o_prec$intervals$auclast, c(FALSE, FALSE))
+
+  # IV bolus and IV infusion: user's single.dose.aucs wins
+  d_dose_iv <- data.frame(
+    subject = c(1L, 2L),
+    time = c(0, 0),
+    dose = c(100, 100),
+    route = c("intravascular", "intravascular"),
+    duration = c(0, 1)
+  )
+  o_dose_iv <- PKNCAdose(
+    d_dose_iv,
+    dose ~ time | subject,
+    route = "route",
+    duration = "duration"
+  )
+  o_iv <- PKNCAdata(o_conc, o_dose_iv)
+  expect_equal(o_iv$intervals$subject, c(1L, 2L))
+  expect_equal(o_iv$intervals$start, c(0, 0))
+  expect_equal(o_iv$intervals$end, c(12, 12))
+  expect_identical(o_iv$intervals$auclast, c(TRUE, TRUE))
+  expect_identical(o_iv$intervals$cmax, c(TRUE, TRUE))
+  expect_identical(o_iv$intervals$c0, c(FALSE, FALSE))
+  expect_identical(o_iv$intervals$aucivlast, c(FALSE, FALSE))
+  expect_identical(o_iv$intervals$ceoi, c(FALSE, FALSE))
+  expect_false("impute" %in% names(o_iv$intervals))
+
+  # Sparse data: user's single.dose.aucs wins
+  d_conc_sp <- data.frame(
+    trt = "A",
+    subject = c(1L, 2L, 3L, 4L),
+    time = c(0, 1, 4, 12),
+    conc = c(0, 10, 4, 1)
+  )
+  d_dose_sp <- data.frame(trt = "A", time = 0, dose = 100)
+  o_sp <- PKNCAdata(
+    PKNCAconc(d_conc_sp, conc ~ time | trt + subject, sparse = TRUE),
+    PKNCAdose(d_dose_sp, dose ~ time | trt)
+  )
+  expect_equal(o_sp$intervals$start, 0)
+  expect_equal(o_sp$intervals$end, 12)
+  expect_identical(o_sp$intervals$auclast, TRUE)
+  expect_identical(o_sp$intervals$cmax, TRUE)
+  expect_false("impute" %in% names(o_sp$intervals))
+
+  # Mixed groups: one single-dose group and one multiple-dose group
+  d_conc_mix <- data.frame(
+    subject = c(rep(1L, 5L), rep(2L, 7L)),
+    time = c(2, 3, 4, 8, 14, 0, 1, 8, 24, 25, 32, 48),
+    conc = c(0, 10, 8, 4, 1, 0, 10, 4, 1, 11, 5, 1.2)
+  )
+  d_dose_mix <- data.frame(
+    subject = c(1L, 2L, 2L),
+    time = c(2, 0, 24),
+    dose = 100
+  )
+  o_mix <- PKNCAdata(
+    PKNCAconc(d_conc_mix, conc ~ time | subject),
+    PKNCAdose(d_dose_mix, dose ~ time | subject)
+  )
+  iv_s <- o_mix$intervals[o_mix$intervals$subject == 1L, , drop = FALSE]
+  iv_m <- o_mix$intervals[o_mix$intervals$subject == 2L, , drop = FALSE]
+  expect_equal(iv_s$start, 2)
+  expect_equal(iv_s$end, 14)
+  expect_identical(iv_s$auclast, TRUE)
+  expect_identical(iv_s$cmax, TRUE)
+  expect_identical(iv_s$impute, NA_character_)
+  expect_equal(iv_m$start, c(0, 24))
+  expect_equal(iv_m$end, c(24, 48))
+  expect_identical(iv_m$aucint.inf.obs, c(TRUE, TRUE))
+  expect_identical(iv_m$impute, c("start_predose_conc0", "start_predose"))
+
+  # Setting global PKNCA.options() back to exact default restores builder
+  PKNCA.options(single.dose.aucs = default_tbl)
+  o_reset <- PKNCAdata(o_conc, o_dose)
+  expect_equal(o_reset$intervals$start, c(0, 2))
+  expect_equal(o_reset$intervals$end, c(Inf, Inf))
+  expect_equal(
+    o_reset$intervals$impute,
+    c("start_predose_conc0", "start_predose_conc0")
+  )
+
+  # PKNCAdata() under legacy with IV dosing and impute does not trigger
+  # pknca_error_legacy_interval_args
+  o_iv_legacy <- PKNCAdata(
+    o_conc, o_dose_iv,
+    impute = "start_conc0",
+    options = list(auto.interval.method = "legacy")
+  )
+  expect_equal(o_iv_legacy$intervals$end, c(24, Inf, 24, Inf))
+  expect_identical(o_iv_legacy$impute, "start_conc0")
+  expect_false("impute" %in% names(o_iv_legacy$intervals))
+
+  PKNCA.options(auto.interval.method = "legacy")
+  o_iv_legacy_global <- PKNCAdata(o_conc, o_dose_iv, impute = "start_conc0")
+  expect_equal(o_iv_legacy_global$intervals$end, c(24, Inf, 24, Inf))
+  expect_identical(o_iv_legacy_global$impute, "start_conc0")
+})

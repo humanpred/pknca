@@ -29,7 +29,11 @@ choose.auc.intervals(
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
 
-\item{single.dose.aucs}{The AUC specification for single dosing.}
+\item{single.dose.aucs}{The AUC specification for single dosing.  When
+given (or set in \code{options}, or set via \code{\link[=PKNCA.options]{PKNCA.options()}} to a value other
+than the default), single-dose data use these intervals as given, shifted
+to the dose time with no automatic imputation added, across all routes and
+sparse designs.}
 
 \item{route}{How the drug was given, as one of \code{\link[=pknca_routes]{pknca_routes()}}.}
 
@@ -92,7 +96,12 @@ and \code{cl.inf.obs}, plus \code{ceoi} for an IV infusion; for an IV bolus,
 the C0-back-extrapolated counterparts \code{aucivlast}, \code{aucivinf.obs},
 \code{aucivpext.inf.obs}, \code{aucivpbext.inf.obs}, and \code{cl.iv.inf.obs}, plus
 \code{c0} on its own row with no imputation whenever the interval carries
-imputation; imputed with \code{"start_predose_conc0"}).
+imputation; imputed with \code{"start_predose_conc0"}).  When
+\code{single.dose.aucs} is set by the user (passed as the argument, in
+\code{options}, or set via \code{\link[=PKNCA.options]{PKNCA.options()}} to a value other than the
+default), those intervals are used as given instead, shifted to the
+dose time with no automatic imputation added, across all routes and
+sparse designs alike.
 \item If more than one dose is administered, an interval is generated
 between any two consecutive doses that have samples at both dose
 times and at least one sample between them.  It is a dosing interval
@@ -178,9 +187,15 @@ after a dose cannot stand in for the predose sample.
 
 Setting the \code{auto.interval.method} option to \code{"legacy"} calculates the
 parameter lists PKNCA used before \code{\link[=pknca_interval_table]{pknca_interval_table()}} was available:
-the \code{single.dose.aucs} option for single-dose data, and AUClast, Cmax, and
-Tmax for each interval of multiple-dose data.  The intervals themselves are
-found the same way either way.
+the \code{single.dose.aucs} option for single-dose data (including its default 0
+to 24 and 0 to \code{Inf} table; setting \code{PKNCA.options(single.dose.aucs = )} to
+the exact default value cannot be told apart from leaving it unset, so use
+\code{auto.interval.method = "legacy"} to select that default table), and
+AUClast, Cmax, and Tmax for each interval of multiple-dose data.  The
+intervals themselves are found the same way either way.  Passing \code{route},
+\code{impute}, \code{duration.dosing}, or \code{route.dosing} directly to
+\code{choose.auc.intervals()} together with \code{auto.interval.method = "legacy"}
+stops with \code{pknca_error_legacy_interval_args}.
 }
 \examples{
 # A single dose gives one profile to infinity

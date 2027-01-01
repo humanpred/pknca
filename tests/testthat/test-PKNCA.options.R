@@ -2257,3 +2257,59 @@ test_that("PKNCA.set.summary records spread_for on the summary entry", {
     "custom estimate and standard error"
   )
 })
+
+test_that("is_default_single_dose_aucs handles defaults, registry additions, and degenerate inputs", {
+  local_interval_cols()
+
+  default_tbl <- PKNCA_options_defaults("single.dose.aucs")
+  expect_true(PKNCA:::is_default_single_dose_aucs(default_tbl))
+  expect_false(PKNCA:::is_default_single_dose_aucs(NULL))
+  expect_false(PKNCA:::is_default_single_dose_aucs(data.frame()))
+  expect_false(
+    PKNCA:::is_default_single_dose_aucs(
+      data.frame(start = 0, end = 12, auclast = TRUE)
+    )
+  )
+  expect_false(
+    PKNCA:::is_default_single_dose_aucs(
+      check.interval.specification(
+        data.frame(
+          start = 0,
+          end = c(12, Inf),
+          auclast = c(TRUE, FALSE),
+          aucinf.obs = c(FALSE, TRUE),
+          half.life = c(FALSE, TRUE),
+          tmax = c(FALSE, TRUE),
+          cmax = c(FALSE, TRUE)
+        )
+      )
+    )
+  )
+
+  # A table captured before add.interval.col() still matches the default after
+  # a new parameter column is registered
+  add.interval.col(
+    name = "pknca_test_single_dose_default_col",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test col",
+    desc = "Test col"
+  )
+  expect_false(
+    identical(default_tbl, PKNCA_options_defaults("single.dose.aucs"))
+  )
+  expect_true(PKNCA:::is_default_single_dose_aucs(default_tbl))
+
+  # Option descriptions document user-set single.dose.aucs and legacy fallback
+  expect_true(
+    grepl("legacy", PKNCA.options.describe("single.dose.aucs"), fixed = TRUE)
+  )
+  expect_true(
+    grepl(
+      "single.dose.aucs",
+      PKNCA.options.describe("auto.interval.method"),
+      fixed = TRUE
+    )
+  )
+})
