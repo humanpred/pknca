@@ -1413,7 +1413,13 @@ analysis that relied on the generated intervals:
   stops with `pknca_error_be_units_mixed` for mixed units and
   `pknca_error_be_units_partial_missing` when only some rows lack a unit, while
   all-missing or absent units signal `pknca_warning_be_units_missing` and keep
-  the `units` column as `NA`.  See the new `vignette("v50-bioequivalence")`.
+  the `units` column as `NA`.  Non-positive (`<= 0`) values in requested
+  endpoints are dropped with a `pknca_warning_be_nonpositive_dropped` warning,
+  a reference formulation with no usable values stops with
+  `pknca_error_be_reference_unusable`, and missing test levels stop with
+  `pknca_error_be_no_test_levels` (both inherit from
+  `pknca_error_be_not_estimable`).  See the new
+  `vignette("v50-bioequivalence")`.
   Based on work by @Sang-j111 (#490)
 
 * `be_assess()`, `be_compare()`, and `be_fit_models()` gain three options for
@@ -1906,10 +1912,16 @@ analysis that relied on the generated intervals:
   (with `N` the number of animals in the study and the number of replicates in
   the caption), and `be_assess()` and `be_compare()` give the ratio of a test
   to a reference group with the percentile interval of the replicate ratios
-  for bioequivalence (the `"ABE"` and `"descriptive"` frameworks).
-  `be_assess()` and `be_dataset()` are now S3 generics.  It supports both a
-  subject column in the formula and one supplied via `subject =` (requiring a
-  non-analyte subject column, otherwise aborting with
+  for bioequivalence (the `"ABE"` and `"descriptive"` frameworks).  The
+  `min_replicates` argument (a fraction in `(0, 1]` of `n_boot`, `0.9` by
+  default, or a whole count greater than `1`) requires at least that many
+  finite replicate ratios per endpoint and test formulation, aborting with
+  `pknca_error_be_bootstrap_too_few_replicates` below it (and
+  `pknca_error_be_min_replicates_not_bootstrap` when it is given for data that
+  are not a sparse bootstrap); the caption reports the surviving replicate
+  count out of `n_boot`.  `be_assess()` and `be_dataset()` are now S3 generics.
+  It supports both a subject column in the formula and one supplied via
+  `subject =` (requiring a non-analyte subject column, otherwise aborting with
   `pknca_error_sparse_bootstrap_subject`), and `PKNCAdata()` matches doses and
   units on the original subject and group columns so each replicate inherits
   its group's dosing and units without multiplying rows.  (#295)

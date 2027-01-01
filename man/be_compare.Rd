@@ -19,7 +19,8 @@ be_compare(
   covariates = NULL,
   heteroscedastic = FALSE,
   widen_endpoints = NULL,
-  widen_default = TRUE
+  widen_default = TRUE,
+  min_replicates = NULL
 )
 }
 \arguments{
@@ -90,6 +91,17 @@ framework's own choice of endpoints widens (the default, \code{TRUE}).  With
 the protocol did not specify widening in advance; Health Canada still judges
 Cmax by its point estimate.  \code{FALSE} for another framework is an error;
 \code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
+
+\item{min_replicates}{For sparse-bootstrap results
+(\code{PKNCAresults_sparse_bootstrap}), the minimum number of finite bootstrap
+replicate ratios required per endpoint and test formulation; \code{NULL} (the
+default) is \code{0.9}.  A value in \verb{(0, 1]} is a fraction of \code{n_boot} (the
+required count is \code{ceiling(min_replicates * n_boot)}, so \code{1} requires every
+replicate); a value greater than \code{1} must be a whole count; anything else
+stops with \code{pknca_error_be_min_replicates_invalid}.  Fewer surviving
+replicates stop with \code{pknca_error_be_bootstrap_too_few_replicates}.  For
+inputs that are not a sparse bootstrap, any value stops with
+\code{pknca_error_be_min_replicates_not_bootstrap}.}
 }
 \value{
 An object of class \code{be_compare} (a data.frame) with the \code{\link[=be_assess]{be_assess()}}

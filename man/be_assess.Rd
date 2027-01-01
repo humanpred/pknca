@@ -24,6 +24,7 @@ be_assess(object, ...)
   heteroscedastic = FALSE,
   widen_endpoints = NULL,
   widen_default = TRUE,
+  min_replicates = NULL,
   ...
 )
 
@@ -43,6 +44,7 @@ be_assess(object, ...)
   heteroscedastic = FALSE,
   widen_endpoints = NULL,
   widen_default = TRUE,
+  min_replicates = NULL,
   ...
 )
 }
@@ -117,6 +119,17 @@ framework's own choice of endpoints widens (the default, \code{TRUE}).  With
 the protocol did not specify widening in advance; Health Canada still judges
 Cmax by its point estimate.  \code{FALSE} for another framework is an error;
 \code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
+
+\item{min_replicates}{For sparse-bootstrap results
+(\code{PKNCAresults_sparse_bootstrap}), the minimum number of finite bootstrap
+replicate ratios required per endpoint and test formulation; \code{NULL} (the
+default) is \code{0.9}.  A value in \verb{(0, 1]} is a fraction of \code{n_boot} (the
+required count is \code{ceiling(min_replicates * n_boot)}, so \code{1} requires every
+replicate); a value greater than \code{1} must be a whole count; anything else
+stops with \code{pknca_error_be_min_replicates_invalid}.  Fewer surviving
+replicates stop with \code{pknca_error_be_bootstrap_too_few_replicates}.  For
+inputs that are not a sparse bootstrap, any value stops with
+\code{pknca_error_be_min_replicates_not_bootstrap}.}
 }
 \value{
 An object of class \code{be_assess} (a data.frame), ordered by endpoint
@@ -241,7 +254,11 @@ their percentile intervals.  A parallel design resamples the treatments
 independently; for a crossover, give the treatment column as \code{paired} to
 \code{\link[=sparse_bootstrap]{sparse_bootstrap()}}.  There is no within-subject variance, so only the
 \code{"ABE"} and \code{"descriptive"} frameworks apply, and the results may have no
-groups other than \code{reference_col} (filter them first).
+groups other than \code{reference_col} (filter them first).  Each endpoint and
+test comparison requires at least \code{min_replicates} surviving (finite)
+bootstrap replicate ratios, otherwise \code{be_assess()} stops with
+\code{pknca_error_be_bootstrap_too_few_replicates}; the caption reports the
+surviving replicate count out of \code{n_boot}.
 }
 \section{Methods (by class)}{
 \itemize{
