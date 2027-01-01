@@ -8,6 +8,15 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Descriptions (`desc`), LaTeX formulas (`formula`), and the CDISC test names
+  (`PPTEST`) of PKNCA's own codes for the combinatorial parameter families
+  (`thalf.eff.*`, `kel.*`, `cl.*`, `f.*`, `mrt.*`, `vz.*`, `vss.*`, and
+  `cav.*`) now follow one uniform pattern (`<label> (<context>, <AUC basis>)`,
+  for example `CL (IV, AUCint,last)`), and every parameter in these families
+  now has a formula.  Parameter names, CDISC `PPTESTCD` codes, published CDISC
+  `PPTEST` texts, and calculated results do not change; code that matched the
+  previous descriptions or sponsor-defined `PPTEST` text needs an update.
+
 * `exclude_nca_span.ratio()`, `exclude_nca_max.aucinf.pext()`, and
   `exclude_nca_min.hl.r.squared()`, when called without an explicit limit, now
   use the option recorded by `pk.nca()` in `object$data$options` (from
