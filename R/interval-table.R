@@ -181,23 +181,38 @@ dosing_is_first <- function(dosing) {
 # is listed here is the case where the answer is the imputation itself.
 #
 # A chain of methods ("start_predose,start_cmin") excludes what any of its
-# methods excludes.  A method name that is not known excludes only `c0` here;
-# it is refused where every method is checked (assert_impute_method()).
-impute_exclusions <- function(impute) {
+# methods excludes.  A method name that is not known excludes only the
+# `c0`-only parameters here; it is refused where every method is checked
+# (assert_impute_method()).
+impute_exclusions <- function(impute, route = NULL) {
+  if (!is.null(route)) {
+    route <- match.arg(route, choices = pknca_routes())
+  }
   methods <- impute_method_split(impute)[[1]]
   if (all(is.na(methods))) {
     return(character(0))
   }
-  methods <- sub(pattern = "^PKNCA_impute_method_", replacement = "", x = methods)
-  ret <- unique(unlist(lapply(X = methods, FUN = impute_exclusions_method)))
-  intersect(ret, names(get.interval.cols()))
+  methods <-
+    sub(pattern = "^PKNCA_impute_method_", replacement = "", x = methods)
+  all_intervals <- get.interval.cols()
+  ret <-
+    unique(unlist(lapply(
+      X = methods,
+      FUN = impute_exclusions_method,
+      all_intervals = all_intervals,
+      route = route
+    )))
+  intersect(ret, names(all_intervals))
 }
 
 # The parameters excluded for one imputation method (see impute_exclusions()).
 # `c0` is the back-extrapolated concentration at the dose time from the
 # post-dose samples; an imputed start point is not an observation of it, so
-# `c0` is excluded from every imputation method and every dosing pattern.
-impute_exclusions_method <- function(impute) {
+# `c0` and every parameter that depends on `c0` alone (`c0_only_params()`) are
+# excluded from every imputation method and every dosing pattern.
+impute_exclusions_method <- function(impute,
+                                     all_intervals = get.interval.cols(),
+                                     route = NULL) {
   ret <-
     switch(
       impute,
@@ -214,7 +229,13 @@ impute_exclusions_method <- function(impute) {
       end_conc_drop = "ctrough",
       character(0)
     )
-  c(ret, "c0")
+  c0_only <-
+    c0_only_params(
+      setdiff(names(all_intervals), c("start", "end")),
+      all_intervals = all_intervals,
+      route = route
+    )
+  unique(c(ret, c0_only))
 }
 
 # The parameters a context can calculate, before include/exclude
@@ -567,7 +588,8 @@ pknca_interval_table <- function(start, end,
   if (is_impute_empty(impute)) {
     impute <- NA_character_
   }
-  excluded_from_impute <- intersect(params, impute_exclusions(impute))
+  excluded_from_impute <-
+    intersect(params, impute_exclusions(impute, route = route))
 
   n_intervals <- max(length(start), length(end))
   interval_starts <- rep(start, length.out = n_intervals)

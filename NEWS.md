@@ -591,7 +591,8 @@ analysis that relied on the generated intervals:
   single-dose interval and the first dosing interval impute `start_conc0` and
   later dosing intervals impute nothing.  For an IV bolus (dense or sparse),
   `c0` is never calculated from imputed concentrations:  whenever an interval
-  carries imputation, `c0` is split onto its own row with no imputation, and
+  carries imputation, `c0` and any parameter depending on `c0` alone
+  (`ratio.c0`, `mr.c0`) are split onto an unimputed row, and
   `pk.nca()` also evaluates `c0` (and any parameter depending on `c0` alone)
   from the unimputed data even when imputation is supplied via `PKNCAdata()`,
   `interval_add_impute()`, or a hand-written `impute` column.  **AUC values
@@ -2272,6 +2273,13 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `pknca_interval_table()` now excludes every parameter that depends on `c0`
+  alone (`c0`, `ratio.c0`, `mr.c0`, and any custom parameter depending only on
+  `c0`) from imputation, placing them on the `impute = NA` row rather than
+  only `c0`.  Composite `c0` and AUC parameters stay on the imputed row, and
+  `pk.nca()` results are unchanged because `pk.nca.interval()` already
+  evaluates `c0`-only parameters from unimputed data.
 
 * `pk.calc.auciv_pbext()` (and the `aucivpbext.*` parameters) now returns `0`
   instead of `NaN` when both `auc` and `auciv` are `0` (such as on an all-zero

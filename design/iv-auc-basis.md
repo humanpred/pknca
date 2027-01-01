@@ -39,10 +39,13 @@ interval forms (`aucivint.*`, `aumcivint.*`) calculate their C0 with
 ### Behaviour
 
 - **Interval builder (`pknca_interval_table()`).**  `impute_exclusions_method()`
-  excludes `c0` from every imputation method and every dosing pattern
-  (`single`, `first_dose`, `multiple`, `steady_state`), for both dense and
-  sparse tables.  Whenever the interval carries any imputation, `c0` is placed
-  on its own row with `impute = NA_character_`.
+  excludes every parameter in `c0_only_params()` (`c0`, `ratio.c0`, `mr.c0`,
+  and any parameter that depends on `c0` alone for the interval's route) from
+  every imputation method and every dosing pattern (`single`, `first_dose`,
+  `multiple`, `steady_state`), for both dense and sparse tables.  Whenever the
+  interval carries any imputation, those parameters are placed on an unimputed
+  row with `impute = NA_character_`, while composite `c0` + AUC parameters
+  stay on the imputed row.
 - **Run-time guard (`pk.nca.interval()`).**  Even when an interval row requests
   `c0` (directly, as a dependency of `auciv*`/`aumciv*`, or as a dependency of
   a secondary parameter such as `ratio.c0` or `mr.c0`) alongside an imputation
@@ -140,8 +143,9 @@ triangle.
   rest of the C0-back-extrapolated family.
 - **Sparse designs.**  Sparse IV bolus tables (`sparse = TRUE`) request the
   same C0-back-extrapolated parameters as dense IV bolus tables, with
-  `start_conc0` imputation on single and first doses (leaving `c0` on its own
-  unimputed row) and no imputation on later repeated doses.  `aucivlast`,
+  `start_conc0` imputation on single and first doses (leaving `c0` and any
+  other `c0_only_params()` on an unimputed row) and no imputation on later
+  repeated doses.  `aucivlast`,
   `aucivall`, `aucivinf.obs`, and their `aumciv*` forms use the sparse
   estimators (producing `_se` and `_df` companions); the remaining IV bolus
   parameters (`aucivinf.pred`, `aucivint.*`, `aucivpext.*`, `aucivpbext.*`,
@@ -240,8 +244,9 @@ cases to undo those dependencies.
     `requires_dose_dur`, so a parameter reaching `c0` only in its `iv_bolus`
     override stays available on non-bolus routes.
   - `pknca_interval_table()` (`auc_basis_families(route = route)`,
-    `context_parameters()`, `basis_twin_names()`, `finite_interval_params()`),
-    judging parameters on the table's route.
+    `context_parameters()`, `basis_twin_names()`, `finite_interval_params()`,
+    `impute_exclusions(impute, route = route)`), judging parameters on the
+    table's route.
   - `interval_consistent_sets(route = ...)` and
     `warn_inconsistent_interval_parameters(intervals, route = ...)` (called
     from `assert_intervals()` with `intervals_route_classes()`), judging each
