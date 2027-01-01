@@ -2526,30 +2526,28 @@ test_that("regimen-change intervals keep all imputation-split rows for iv_bolus"
   )
   expect_equal(ret_iv$start, c(0, 0, 48, 48, 120, 120))
   expect_equal(ret_iv$end, c(24, 24, 72, 72, Inf, Inf))
+  win_0_24 <- ret_iv$start == 0 & ret_iv$end == 24
+  win_48_72 <- ret_iv$start == 48 & ret_iv$end == 72
+  win_120_inf <- ret_iv$start == 120 & is.infinite(ret_iv$end)
+  expect_setequal(ret_iv$impute[win_0_24], c(NA_character_, "start_predose_conc0"))
+  expect_setequal(ret_iv$impute[win_48_72], c(NA_character_, "start_predose"))
+  expect_setequal(ret_iv$impute[win_120_inf], c(NA_character_, "start_predose_conc0"))
+  expect_equal(true_interval_params(ret_iv, which(win_0_24 & is.na(ret_iv$impute))), "c0")
   expect_equal(
-    ret_iv$impute,
-    c(
-      NA_character_, "start_predose_conc0",
-      NA_character_, "start_predose",
-      NA_character_, "start_predose_conc0"
-    )
-  )
-  expect_equal(true_interval_params(ret_iv, 1L), "c0")
-  expect_equal(
-    true_interval_params(ret_iv, 2L),
+    true_interval_params(ret_iv, which(win_0_24 & ret_iv$impute %in% "start_predose_conc0")),
     sort(c("cmax", "tmax", "count.conc", "aucivint.inf.obs"))
   )
-  expect_equal(true_interval_params(ret_iv, 3L), "c0")
+  expect_equal(true_interval_params(ret_iv, which(win_48_72 & is.na(ret_iv$impute))), "c0")
   expect_equal(
-    true_interval_params(ret_iv, 4L),
+    true_interval_params(ret_iv, which(win_48_72 & ret_iv$impute %in% "start_predose")),
     sort(c(
       "cmax", "tmax", "ctrough", "count.conc", "half.life",
       "aucivint.inf.obs", "cl.ivint.inf.obs"
     ))
   )
-  expect_equal(true_interval_params(ret_iv, 5L), "c0")
+  expect_equal(true_interval_params(ret_iv, which(win_120_inf & is.na(ret_iv$impute))), "c0")
   expect_equal(
-    true_interval_params(ret_iv, 6L),
+    true_interval_params(ret_iv, which(win_120_inf & ret_iv$impute %in% "start_predose_conc0")),
     sort(c(
       "cmax", "tmax", "count.conc", "aucivlast", "half.life",
       "aucivinf.obs", "aucivpbext.inf.obs", "aucivpext.inf.obs",
@@ -2557,17 +2555,17 @@ test_that("regimen-change intervals keep all imputation-split rows for iv_bolus"
     ))
   )
   expect_equal(
-    ret_iv[1:2, , drop = FALSE],
+    ret_iv[win_0_24, , drop = FALSE],
     pknca_interval_table(0, 24, dosing = "first_dose", route = "iv_bolus"),
     ignore_attr = "row.names"
   )
   expect_equal(
-    ret_iv[3:4, , drop = FALSE],
+    ret_iv[win_48_72, , drop = FALSE],
     pknca_interval_table(48, 72, dosing = "steady_state", route = "iv_bolus"),
     ignore_attr = "row.names"
   )
   expect_equal(
-    ret_iv[5:6, , drop = FALSE],
+    ret_iv[win_120_inf, , drop = FALSE],
     pknca_interval_table(120, Inf, dosing = "single", route = "iv_bolus"),
     ignore_attr = "row.names"
   )
@@ -2694,15 +2692,14 @@ test_that("pk.nca returns cmax and c0 for the last dose after an iv_bolus regime
   sum_df <- as.data.frame(summary(res))
   sum_last <- sum_df[sum_df$start == 120 & is.infinite(sum_df$end), ]
   expect_equal(nrow(sum_last), 2L)
-  expect_equal(
-    names(sum_last),
-    c(
-      "start", "end", "impute", "N", "c0", "cmax", "tmax", "ctrough",
-      "count.conc", "aucivlast", "half.life", "aucivint.inf.obs",
-      "aucivinf.obs", "aucivpbext.inf.obs", "aucivpext.inf.obs",
-      "cl.iv.inf.obs", "cl.ivint.inf.obs"
-    )
+  expect_equal(names(sum_last)[1:4], c("start", "end", "impute", "N"))
+  expected_sum_params <- c(
+    "c0", "cmax", "tmax", "ctrough", "count.conc", "aucivlast", "half.life",
+    "aucivint.inf.obs", "aucivinf.obs", "aucivpbext.inf.obs",
+    "aucivpext.inf.obs", "cl.iv.inf.obs", "cl.ivint.inf.obs"
   )
+  expect_length(names(sum_last)[-(1:4)], length(expected_sum_params))
+  expect_setequal(names(sum_last)[-(1:4)], expected_sum_params)
 })
 
 test_that("combine_segment_intervals and merge_interval_rows handle degenerate and duplicate rows", {

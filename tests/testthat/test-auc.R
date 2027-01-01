@@ -884,6 +884,11 @@ auc_test_check_direct_method <- function(fn, fn_name, auc_args, method) {
     # Generic interval wrappers forward interval bounds through `...`.
     args_fun$interval <- auc_args$interval
   }
+  if (fn_name %in% c("pk.calc.auciv", "pk.calc.aumciv")) {
+    # Direct calls without `time.dose` do not accept interval bounds.
+    args_fun$start <- NULL
+    args_fun$end <- NULL
+  }
   args_fun$method <- method
   v <- do.call(fn, args_fun)
   expected <-

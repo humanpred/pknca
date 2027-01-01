@@ -91,19 +91,36 @@ PK):
   match `pk.calc.c0()`.
 - **IV infusion:** nothing to back-extrapolate; the result is the plain AUC or
   AUMC.  Without a sample at the start of the infusion, the start concentration
-  follows the same interpolation/extrapolation rule as `aucivint.*`, so
-  `aucivlast` and its siblings are not `NA` where `aucivint.last` has a value.
+  follows the same interpolation/extrapolation rule as `aucivint.*` (using `0`
+  only when there is no dose before the interval start, and returning `NA` with
+  the same reason as dense when interpolation returns `NA`, for both dense and
+  sparse estimators), so `aucivlast` and its siblings are not `NA` where
+  `aucivint.last` has a value.
 - **Multiple doses in the interval:** the profile is back-extrapolated after
   each IV bolus in `[start, end)` (splitting at each interior bolus while
   preserving `time_origin = start` for AUMC weighting); infusions in between
-  add nothing.
-- **Non-IV dose or missing dose times:** returns `NA` with an exclusion reason
-  (`"The interval does not start at an IV bolus dose"` or `"dose time is
-  missing"`), as `aucivint.*` does.
-- **Direct calls without dosing arguments:** calling `pk.calc.auciv()`,
-  `pk.calc.aumciv()`, or `pk.calc.auxciv()` directly with `c0` and without
-  `start`, `end`, `time.dose`, `route`, or `duration.dose` keeps its direct
-  meaning of a single IV bolus at time 0.
+  add nothing.  Each piece before an interior IV bolus needs a concentration
+  directly before that bolus (a post-bolus sample at the bolus time does not
+  count) unless the piece ends in BLQ, in which case the concentration before
+  the bolus is `0` and nothing is missing.  Without one, `*.inf.*` (both dense
+  and sparse, with the extrapolated term included in the sparse standard error)
+  extrapolates to the bolus with `lambda.z`, while `aucivlast`, `aucivall`,
+  `aucivint.last`, `aucivint.all`, the matching AUMCs, and their sparse
+  estimators return `NA` with the reason `"No concentration directly before the
+  IV bolus dose at <time>; the AUCs to infinity extrapolate to it"`.  This
+  applies equally to an infusion followed by a bolus and to a bolus during an
+  infusion.
+- **Interval not starting at an IV dose or missing dose times:** an interval
+  that does not start at an IV dose returns `NA` with the exclusion reason
+  `"The interval does not start at an IV dose"` (or `"dose time is missing"`
+  when dose times are missing), for dense and sparse estimators alike.
+- **Direct calls with and without `time.dose`:** calling `pk.calc.auciv()`,
+  `pk.calc.aumciv()`, or `pk.calc.auxciv()` with `time.dose` enters dosing
+  mode (`method`, `conc.blq`, and `conc.na` in `...` take precedence over
+  `options`; unknown arguments in `...` abort, and supplying a non-`NA` `c0`
+  with `time.dose` aborts).  Calling them without `time.dose` keeps the direct
+  meaning of a single IV bolus at time 0; supplying `start`, `end`, `route`, or
+  `duration.dose` without `time.dose` aborts.
 
 Because every `auciv*`/`aumciv*` parameter gives the right answer for boluses,
 infusions, and multi-dose IV intervals alike, there are no route-specific

@@ -116,13 +116,14 @@ passed to \code{fun_auxc} when \code{time = 0} is absent, \code{auxc} is \code{N
 AUCinf,obs and \code{clast.pred} gives AUCinf,pred; when omitted or \code{NA},
 \code{fun_auxc} uses the observed Clast)}
 
-\item{start, end}{Optional start and end times of the interval.  When any
-dosing or interval argument (\code{start}, \code{end}, \code{time.dose}, \code{route},
-\code{duration.dose}) is supplied, \code{pk.calc.auxciv()} follows the dosing-aware
-rule of \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}} (back-extrapolating after each IV bolus in
-\verb{[start, end)}, returning the plain AUXC for an infusion, and returning
-\code{NA} when the interval does not start at an IV dose).  When none is
-supplied, \code{c0} is used directly for a single IV bolus at time 0.}
+\item{start, end}{Optional start and end times of the interval (only with
+\code{time.dose}; supplying \code{start}, \code{end}, \code{route}, or \code{duration.dose} without
+\code{time.dose} is an error).  When \code{time.dose} is supplied, \code{pk.calc.auxciv()}
+follows the dosing-aware rule of \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}} (back-extrapolating
+after each IV bolus in \verb{[start, end)}, returning the plain AUXC for an
+infusion, and returning \code{NA} when the interval does not start at an IV
+dose).  When \code{time.dose} is omitted (\code{NULL}), \code{c0} is used directly for a
+single IV bolus at time 0.}
 
 \item{time.dose, route, duration.dose}{Optional dosing times, routes, and
 durations (as in \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}})}
@@ -163,8 +164,7 @@ Calculates AUC or AUMC for intravenous dosing, with optional back-extrapolation
 to C0.
 }
 \details{
-When any dosing or interval argument (\code{start}, \code{end}, \code{time.dose}, \code{route},
-\code{duration.dose}) is supplied (as in \code{\link[=pk.nca]{pk.nca()}}), \code{pk.calc.auxciv()} follows
+When \code{time.dose} is supplied (as in \code{\link[=pk.nca]{pk.nca()}}), \code{pk.calc.auxciv()} follows
 the same dosing-aware rule as \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}}:
 \itemize{
 \item After an IV bolus, the profile is back-extrapolated to \eqn{C_0}.
@@ -173,18 +173,31 @@ is returned; when no sample was taken at the start of the infusion, the
 start concentration is determined by the same rule as
 \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}}.
 \item With several doses in the interval, the profile is back-extrapolated
-after each IV bolus while infusions in between add nothing.
-\item When the interval does not start at an IV dose, \code{NA} is returned.
+after each IV bolus while infusions in between add nothing.  The piece
+before a later IV bolus needs a concentration directly before that bolus
+(a post-bolus sample at the bolus time does not count) unless that piece
+ends in BLQ, in which case the concentration before the bolus is \code{0}.
+Without one, \code{auc.type = "AUCinf"} extrapolates to the bolus with
+\code{lambda.z}, while \code{"AUClast"} and \code{"AUCall"} return \code{NA}.
+\item When the interval does not start at an IV dose, \code{NA} is returned
+with the reason \code{"The interval does not start at an IV dose"}.
 }
 
-When called directly with \code{c0} and without dosing or interval arguments,
-\code{pk.calc.auxciv()} treats the profile as a single IV bolus at time 0 and
-adjusts \code{auxc} by the difference between \code{fun_auxc_last} on the profile from
-\code{time = 0} with \code{c0} at \code{time = 0} and on the same profile without \code{c0} (the
-measured concentration at \code{time = 0}, or \code{0} when all samples are after
-\code{time = 0} and \code{auxc} is not \code{NA}).  Segments that \code{c0} does not change
-cancel, while integration methods that depend on \eqn{T_{\max}} (such as
-\code{"lin-log"}) reflect the profile with \code{c0} in place.
+Supplying \code{start}, \code{end}, \code{route}, or \code{duration.dose} without \code{time.dose}
+stops with \code{pknca_error_auciv_missing_time_dose}.  Supplying a non-\code{NA} \code{c0}
+together with \code{time.dose} stops with \code{pknca_error_auciv_c0_with_time_dose}.
+With \code{time.dose}, only \code{method}, \code{conc.blq}, and \code{conc.na} are accepted in
+\code{...} (taking precedence over \code{options}); any other argument stops with
+\code{pknca_error_unknown_argument}.
+
+When called directly with \code{c0} and without \code{time.dose}, \code{pk.calc.auxciv()}
+treats the profile as a single IV bolus at time 0 and adjusts \code{auxc} by the
+difference between \code{fun_auxc_last} on the profile from \code{time = 0} with \code{c0}
+at \code{time = 0} and on the same profile without \code{c0} (the measured
+concentration at \code{time = 0}, or \code{0} when all samples are after \code{time = 0}
+and \code{auxc} is not \code{NA}).  Segments that \code{c0} does not change cancel, while
+integration methods that depend on \eqn{T_{\max}} (such as \code{"lin-log"})
+reflect the profile with \code{c0} in place.
 
 When all samples are after \code{time = 0} and \code{auxc} is \code{NA}, \code{c0} is prepended
 at \code{time = 0} and the AUXC is calculated directly with \code{fun_auxc} using

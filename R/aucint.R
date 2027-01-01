@@ -511,21 +511,7 @@ auxcint_single <- function(
     time_interp <- new_data$time
     if (any(mask_na_conc <- is.na(conc_interp))) {
       missing_times <- time_interp[mask_na_conc]
-      warning_message <-
-        if (any(is.na(lambda.z))) {
-          paste(
-            "Some interpolated/extrapolated concentration values are missing",
-            "(may be due to interpolating or extrapolating over a dose with lambda.z=NA).",
-            "Time points with missing data are: ",
-            paste(missing_times, collapse = ", ")
-          )
-        } else {
-          paste(
-            "Some interpolated/extrapolated concentration values are missing",
-            "Time points with missing data are: ",
-            paste(missing_times, collapse = ", ")
-          )
-        }
+      warning_message <- auxcint_missing_interp_message(missing_times, lambda.z)
       rlang::warn(
         warning_message,
         class = "pknca_warning_missing_interpolated_concentrations"
@@ -573,6 +559,29 @@ auxcint_single <- function(
     attr(ret, "exclude") <- "DO NOT EXCLUDE"
   }
   ret
+}
+
+# Format the warning and exclusion text when boundary interpolation or
+# extrapolation returns NA.  Shared by dense pk.calc.auxcint() and sparse IV
+# estimators.
+auxcint_missing_interp_message <- function(missing_times, lambda.z) {
+  if (any(is.na(lambda.z))) {
+    paste(
+      "Some interpolated/extrapolated concentration values are missing",
+      paste0(
+        "(may be due to interpolating or extrapolating over a dose with ",
+        "lambda.z=NA)."
+      ),
+      "Time points with missing data are: ",
+      paste(missing_times, collapse = ", ")
+    )
+  } else {
+    paste(
+      "Some interpolated/extrapolated concentration values are missing",
+      "Time points with missing data are: ",
+      paste(missing_times, collapse = ", ")
+    )
+  }
 }
 
 # How pk.calc.auxcint() names, in the method (PPANMETH) column, the way it

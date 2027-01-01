@@ -8,35 +8,21 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
-* `aucivlast`, `aucivall`, `aucivinf.obs`, `aucivinf.pred`, and the matching
-  `aumciv*` parameters (both dense and sparse estimators) now follow the same
-  dosing-aware rule as `aucivint.*` and `aumcivint.*`: back-extrapolating
-  `C0` after each IV bolus in the interval, returning the plain AUC/AUMC for
-  an IV infusion (using the `aucivint.*` start-concentration rule when no
-  sample was taken at time 0), ignoring infusions between doses in multi-dose
-  intervals, and returning `NA` when the interval does not start at an IV
-  dose.  Single-bolus results are unchanged, and direct calls to
-  `pk.calc.auciv()`, `pk.calc.aumciv()`, and `pk.calc.auxciv()` with `c0` and
-  without dosing arguments keep their single-bolus-at-time-0 meaning.  Every
-  `.iv`, `.ivint`, and `.ivmd` parameter now always uses the `auciv*`/`aumciv*`
-  and `.iv` parameters of its name for every IV route (`cl.iv.*`, `vz.iv.*`,
-  `kel.iv.*`, `thalf.eff.iv.*`, `cav.iv.*`, `mrt.iv.*`, `vss.iv.*`,
-  `mrt.ivint.*`, `vss.ivint.*`, `mrt.ivmd.*`, `vss.ivmd.*`, and
-  `aucivpbext.*`, which is now `0` for an infusion with a time-0 sample).
-  Analyses of IV infusions or intervals holding several IV doses (or non-IV
-  doses) that requested any `auciv*`, `aumciv*`, or `.iv` parameter are
-  affected: for a 2 h IV infusion of 100 (`k = 0.15`, `V = 10`) sampled from
-  0 to 24 h (`auclast = 64.478`, `aucivint.last = 64.478`), `aucivlast` now
-  returns `64.478` instead of `65.080`, `aucivinf.obs` returns `66.602`
-  instead of `67.204`, `cl.iv.last` returns `1.551` instead of `1.537`, and
-  `mrt.iv.all` returns `5.929` instead of `5.865`; over a 48 h interval
-  holding two IV boluses (at 0 and 24 h), `aucivlast` and `aucivint.last` now
-  both back-extrapolate both boluses and return `131.462` (`aucivinf.obs =
-  133.333`) instead of `NA` and `128.964`.  New parameter `deg.fluc.iv` (CDISC
-  code `DEGFLCIV`) computes degree of fluctuation from `cav.iv.last`, while
-  `deg.fluc` always uses `cav.last`; `pknca_interval_table()`, the presets,
-  and automatic intervals select `deg.fluc.iv` for `"iv_bolus"` and `deg.fluc`
-  for all other routes.
+* `aucivlast`, `aucivall`, `aucivinf.obs`, `aucivinf.pred`, `aucivint.last`,
+  `aucivint.all`, and `aucivpbext*` no longer back-extrapolate `C0` for IV
+  infusions and instead return the plain AUC (so `aucivpbext*` is `0` when
+  time 0 is measured); intervals that do not start at an IV dose return `NA`.
+  For a 2 h IV infusion of 100 (`k = 0.15`, `V = 10`, sampled 0 to 24 h),
+  `aucivlast` and `aucivint.last` now return `64.478` instead of `65.080`,
+  `aucivinf.obs` returns `66.602` instead of `67.204`, and `mrt.iv.last` is
+  unchanged (`5.929`).
+
+* Intervals holding several IV doses now calculate `auciv*`, `aumciv*`,
+  `aucivint.*`, and `aumcivint.*` (previously an error in 0.12.1),
+  back-extrapolating `C0` after each IV bolus in the interval while leaving
+  infusions unchanged.  Without a concentration directly before a later IV
+  bolus (or BLQ at the end of the preceding profile), `*.inf.*` extrapolates
+  to it with `lambda.z` and the other estimators return `NA`.
 
 * Descriptions (`desc`), LaTeX formulas (`formula`), and the CDISC test names
   (`PPTEST`) of PKNCA's own codes for the combinatorial parameter families
@@ -1156,6 +1142,11 @@ analysis that relied on the generated intervals:
   record (@billdenney).
 
 ## New features
+
+* New parameter `deg.fluc.iv` (CDISC code `DEGFLCIV`) computes the degree of
+  fluctuation from `cav.iv.last`, while `deg.fluc` always uses `cav.last`;
+  `pknca_interval_table()`, its presets, and automatic intervals select
+  `deg.fluc.iv` for `"iv_bolus"` and `deg.fluc` for all other routes.
 
 * `exclude()` on a `PKNCAresults` object now signals a single warning of class
   `pknca_warning_exclude_parameter_missing` (with `missing_parameters`,

@@ -3392,23 +3392,26 @@ test_that("sparse IV AUC/AUMC estimators follow the unified bolus, infusion, and
   }
 
   # Two boluses with a post-bolus sample at t = 24 (strictly above prior and
-  # next samples): back-extrapolation for bolus 1 excludes t = 24 and SE is finite
+  # next samples): the post-bolus sample does not count as a pre-bolus sample,
+  # so aucivlast/aumcivlast return NA while aucivinf.obs/aumcivinf.obs
+  # extrapolate to 24 with lambda.z and match dense linear on the mean profile
   r_2b_pb <- sparse_iv_test_run(
     c(1, 2, 4, 8, 12, 24, 25, 28, 36),
     c(11, 8.5, 5.5, 3.1, 1.1, 21, 12.5, 6.25, 2.1),
     c(0, 24), c(0, 0), end = 48
   )
-  for (p in c("aucivlast", "aumcivlast")) {
+  reason_24 <- paste0(
+    "No concentration directly before the IV bolus dose at 24; ",
+    "the AUCs to infinity extrapolate to it"
+  )
+  for (p in c("aucivlast", "aucivall", "aumcivlast", "aumcivall")) {
+    expect_identical(unname(r_2b_pb$sp[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_2b_pb$sp_exc[[p]]), reason_24, info = p)
+  }
+  for (p in c("aucivinf.obs", "aumcivinf.obs")) {
     expect_equal(r_2b_pb$sp[[p]], r_2b_pb$dn[[p]], tolerance = 1e-10, info = p)
     expect_true(r_2b_pb$sp[[paste0(p, "_se")]] > 0, info = p)
   }
-  # Sparse aucivinf.obs adds the single terminal tail after tlast to aucivlast
-  expect_equal(
-    r_2b_pb$sp[["aucivinf.obs"]],
-    r_2b_pb$sp[["aucivlast"]] + 2.1 / r_2b_pb$sp[["lambda.z"]],
-    tolerance = 1e-10
-  )
-  expect_true(r_2b_pb$sp[["aucivinf.obs_se"]] > 0)
 
   # Non-IV (extravascular) dose gives NA with the standard reason
   r_ev <- sparse_iv_test_run(
@@ -3418,8 +3421,202 @@ test_that("sparse IV AUC/AUMC estimators follow the unified bolus, infusion, and
     expect_identical(unname(r_ev$sp[[p]]), NA_real_, info = p)
     expect_identical(
       unname(r_ev$sp_exc[[p]]),
-      "The interval does not start at an IV bolus dose",
+      "The interval does not start at an IV dose",
       info = p
     )
   }
+})
+
+sparse_iv_test_two_bolus_conc <- function(t) {
+  10 * exp(-0.15 * t) + ifelse(t > 24, 10 * exp(-0.15 * (t - 24)), 0)
+}
+
+sparse_iv_test_run_full <- function(times, mu, dose_t, dur, start = 0, end = 48,
+                                    route = "intravascular") {
+  pars <- c(
+    "aucivlast", "aucivall", "aucivinf.obs",
+    "aumcivlast", "aumcivall", "aumcivinf.obs"
+  )
+  n <- 3L
+  d_sp <- data.frame(
+    id = seq_len(n * length(times)),
+    t = rep(times, each = n),
+    c = rep(mu, each = n) * rep(c(0.9, 1, 1.1), length(times))
+  )
+  dd_sp <- data.frame(t = dose_t, d = 100, route = route, dur = dur)
+  iv <- data.frame(start = start, end = end)
+  iv[pars] <- TRUE
+  r_sp <- as.data.frame(suppressWarnings(suppressMessages(pk.nca(
+    suppressWarnings(PKNCAdata(
+      PKNCAconc(d_sp, c ~ t | id, sparse = TRUE),
+      PKNCAdose(dd_sp, d ~ t, route = "route", duration = "dur"),
+      intervals = iv
+    ))
+  ))))
+  d_dn <- data.frame(id = 1L, t = times, c = mu)
+  dd_dn <- data.frame(id = 1L, t = dose_t, d = 100, route = route, dur = dur)
+  r_dn <- as.data.frame(suppressWarnings(suppressMessages(pk.nca(
+    suppressWarnings(PKNCAdata(
+      PKNCAconc(d_dn, c ~ t | id),
+      PKNCAdose(dd_dn, d ~ t | id, route = "route", duration = "dur"),
+      intervals = iv,
+      options = list(auc.method = "linear")
+    ))
+  ))))
+  list(
+    sp = stats::setNames(r_sp$PPORRES, r_sp$PPTESTCD),
+    sp_exc = stats::setNames(r_sp$exclude, r_sp$PPTESTCD),
+    dn = stats::setNames(r_dn$PPORRES, r_dn$PPTESTCD),
+    dn_exc = stats::setNames(r_dn$exclude, r_dn$PPTESTCD)
+  )
+}
+
+test_that("sparse IV estimators handle missing pre-bolus samples, non-IV starts, SS infusions, and dosing mode", {
+  pars_no_inf <- c("aucivlast", "aucivall", "aumcivlast", "aumcivall")
+  pars_inf <- c("aucivinf.obs", "aumcivinf.obs")
+  pars_all <- c(pars_no_inf, pars_inf)
+  a <- c(1, 2, 4, 8, 12)
+  b <- c(25, 26, 28, 32, 36, 48)
+  reason_24 <- paste0(
+    "No concentration directly before the IV bolus dose at 24; ",
+    "the AUCs to infinity extrapolate to it"
+  )
+
+  # Samples to 24, 23.9, 23, and 12 h with boluses at 0 and 24 h
+  t24 <- c(a, 24, b)
+  r24 <- sparse_iv_test_run_full(t24, sparse_iv_test_two_bolus_conc(t24), c(0, 24), 0)
+  for (p in pars_all) {
+    expect_equal(r24$sp[[p]], r24$dn[[p]], tolerance = 1e-10, info = p)
+  }
+  expect_equal(r24$sp[["aucivlast"]], 138.0502136297, tolerance = 1e-8)
+  expect_equal(r24$sp[["aucivinf.obs"]], 139.9215675134, tolerance = 1e-8)
+  expect_equal(r24$sp[["aucivinf.obs_se"]], 2.589094, tolerance = 1e-5)
+
+  for (t_pre in list(c(a, 23.9, b), c(a, 23, b), c(a, b))) {
+    res <- sparse_iv_test_run_full(
+      t_pre, sparse_iv_test_two_bolus_conc(t_pre), c(0, 24), 0
+    )
+    for (p in pars_no_inf) {
+      expect_identical(unname(res$sp[[p]]), NA_real_, info = p)
+      expect_identical(unname(res$sp_exc[[p]]), reason_24, info = p)
+      expect_identical(unname(res$sp_exc[[p]]), unname(res$dn_exc[[p]]), info = p)
+    }
+    for (p in pars_inf) {
+      expect_equal(res$sp[[p]], res$dn[[p]], tolerance = 1e-10, info = p)
+      expect_true(res$sp[[paste0(p, "_se")]] > 0, info = p)
+    }
+  }
+  r12 <- sparse_iv_test_run_full(c(a, b), sparse_iv_test_two_bolus_conc(c(a, b)), c(0, 24), 0)
+  expect_equal(r12$sp[["aucivinf.obs"]], 137.5625552582, tolerance = 1e-8)
+  expect_equal(r12$sp[["aucivinf.obs_se"]], 2.564074, tolerance = 1e-5)
+  expect_equal(r12$sp[["aumcivinf.obs"]], 2565.60752732, tolerance = 1e-6)
+  expect_equal(r12$sp[["aumcivinf.obs_se"]], 56.141966, tolerance = 1e-4)
+
+  # Interval not starting at an IV dose (12 to 48 h): NA with exact reason
+  r_from12 <- sparse_iv_test_run_full(
+    t24, sparse_iv_test_two_bolus_conc(t24), c(0, 24), 0, start = 12, end = 48
+  )
+  for (p in pars_all) {
+    expect_identical(unname(r_from12$sp[[p]]), NA_real_, info = p)
+    expect_identical(
+      unname(r_from12$sp_exc[[p]]),
+      "The interval does not start at an IV dose",
+      info = p
+    )
+  }
+
+  # Infusion followed by bolus without sample at 24 h
+  t_ib <- c(0, 1, 2, 3, 4, 8, 12, 25, 26, 28, 32, 36, 48)
+  c_ib <- sparse_iv_test_conc(t_ib, 2) + sparse_iv_test_conc(t_ib, 0, t0 = 24)
+  r_ib <- sparse_iv_test_run_full(t_ib, c_ib, c(0, 24), c(2, 0))
+  for (p in pars_no_inf) {
+    expect_identical(unname(r_ib$sp[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_ib$sp_exc[[p]]), reason_24, info = p)
+  }
+  for (p in pars_inf) {
+    expect_equal(r_ib$sp[[p]], r_ib$dn[[p]], tolerance = 1e-10, info = p)
+  }
+  expect_equal(r_ib$sp[["aucivinf.obs_se"]], 2.477142, tolerance = 1e-5)
+
+  # BLQ at end of piece before second bolus: nothing missing, matches dense
+  t_blq <- c(1, 2, 4, 12, 25, 26, 28, 32, 36, 48)
+  c_blq <- c(8, 4, 2, 0, 10, 8, 5, 2.5, 1.2, 0.3)
+  r_blq <- sparse_iv_test_run_full(t_blq, c_blq, c(0, 24), 0)
+  for (p in pars_all) {
+    expect_equal(r_blq$sp[[p]], r_blq$dn[[p]], tolerance = 1e-10, info = p)
+  }
+  expect_equal(r_blq$sp[["aucivlast"]], 96.65, tolerance = 1e-10)
+  expect_equal(r_blq$sp[["aumcivlast"]], 1944, tolerance = 1e-10)
+
+  # Steady-state infusion without a sample at time 0 (doses at -24 and 0):
+  # sparse and dense give the same NA and exact exclusion reason
+  ti <- c(0.5, 1, 2, 3, 4, 8, 12, 24)
+  r_ss <- sparse_iv_test_run_full(
+    ti, 3 + sparse_iv_test_conc(ti, 2), c(-24, 0), 2, start = 0, end = 24
+  )
+  for (p in pars_all) {
+    expect_identical(unname(r_ss$sp[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_ss$dn[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_ss$sp_exc[[p]]), unname(r_ss$dn_exc[[p]]), info = p)
+  }
+
+  # Replicated conc.measured in direct call: averaged cleanly without error
+  mu_inf <- 3 + sparse_iv_test_conc(ti, 2)
+  cm_rep <- c(2.7, 3.0, 3.3, rep(mu_inf, each = 3L) * rep(c(0.9, 1, 1.1), length(ti)))
+  tm_rep <- c(-0.5, -0.5, -0.5, rep(ti, each = 3L))
+  id_rep <- seq_along(cm_rep)
+  res_rep_last <- pk.calc.aucivlast_sparse(
+    conc = cm_rep, time = tm_rep, subject = id_rep,
+    start = 0, end = 24, time.dose = c(-24, 0),
+    route = c("intravascular", "intravascular"), duration.dose = c(2, 2),
+    conc.measured = cm_rep, time.measured = tm_rep
+  )
+  res_mean_last <- pk.calc.aucivlast_sparse(
+    conc = cm_rep, time = tm_rep, subject = id_rep,
+    start = 0, end = 24, time.dose = c(-24, 0),
+    route = c("intravascular", "intravascular"), duration.dose = c(2, 2),
+    conc.measured = c(3, mu_inf), time.measured = c(-0.5, ti)
+  )
+  expect_equal(res_rep_last, res_mean_last)
+
+  res_rep_inf <- pk.calc.aucivinf.obs_sparse(
+    conc = cm_rep, time = tm_rep, subject = id_rep,
+    lambda.z = 0.15, lambda.z.time.first = 8, lambda.z.time.last = 24,
+    lambda.z.n.points = 3L,
+    start = 0, end = 24, time.dose = c(-24, 0),
+    route = c("intravascular", "intravascular"), duration.dose = c(2, 2),
+    conc.measured = cm_rep, time.measured = tm_rep
+  )
+  res_mean_inf <- pk.calc.aucivinf.obs_sparse(
+    conc = cm_rep, time = tm_rep, subject = id_rep,
+    lambda.z = 0.15, lambda.z.time.first = 8, lambda.z.time.last = 24,
+    lambda.z.n.points = 3L,
+    start = 0, end = 24, time.dose = c(-24, 0),
+    route = c("intravascular", "intravascular"), duration.dose = c(2, 2),
+    conc.measured = c(3, mu_inf), time.measured = c(-0.5, ti)
+  )
+  expect_equal(res_rep_inf, res_mean_inf)
+  # The extrapolated start conc 3 * exp(-0.15 * 0.5) enters the first trapezoid
+  expect_true(res_rep_inf$aucivinf.obs > res_rep_last$aucivlast)
+
+  # Direct sparse IV calls reject start/end/route/duration.dose without time.dose
+  expect_error(
+    pk.calc.aucivlast_sparse(cm_rep, tm_rep, id_rep, start = 0),
+    regexp = "`start` cannot be supplied without `time\\.dose`",
+    class = "pknca_error_auciv_missing_time_dose"
+  )
+  expect_error(
+    pk.calc.aumcivlast_sparse(cm_rep, tm_rep, id_rep, route = "intravascular"),
+    regexp = "`route` cannot be supplied without `time\\.dose`",
+    class = "pknca_error_auciv_missing_time_dose"
+  )
+  expect_error(
+    pk.calc.aucivinf.obs_sparse(
+      cm_rep, tm_rep, id_rep,
+      lambda.z = 0.15, lambda.z.time.first = 8, lambda.z.time.last = 24,
+      lambda.z.n.points = 3L, duration.dose = 2
+    ),
+    regexp = "`duration\\.dose` cannot be supplied without `time\\.dose`",
+    class = "pknca_error_auciv_missing_time_dose"
+  )
 })

@@ -118,9 +118,11 @@ missing subject marks an imputed concentration (such as the zero that the
 every subject is missing has a known concentration, which enters sparse
 estimates but not their variance.}
 
-\item{start, end, time.dose, route, duration.dose, conc.measured, time.measured}{Optional dosing and interval inputs; when supplied, follow the same IV
-bolus / infusion / multi-dose rule as \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}}.  When
-omitted, a single IV bolus at time 0 is assumed.}
+\item{start, end, time.dose, route, duration.dose, conc.measured, time.measured}{Optional dosing and interval inputs; when \code{time.dose} is supplied, follow
+the same IV bolus / infusion / multi-dose rule as \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}}
+(supplying \code{start}, \code{end}, \code{route}, or \code{duration.dose} without \code{time.dose}
+is an error).  When \code{time.dose} is omitted (\code{NULL}), a single IV bolus at
+time 0 is assumed.}
 
 \item{...}{Additional arguments.  Only \code{conc.blq} (see \code{\link[=clean.conc.blq]{clean.conc.blq()}})
 is accepted; any other argument raises
@@ -155,10 +157,16 @@ with the delta method.  With the linear trapezoidal rule, the AUMC from time
 a nonzero mean concentration at time 0 is used as \eqn{C_0} when it is
 above the next mean; a zero there, measured or imputed (as by the
 \code{start_conc0} imputation), or a trough at or below the next mean, is not.
-When dosing information is supplied (as in \code{\link[=pk.nca]{pk.nca()}}), an IV infusion
-returns the plain sparse AUC/AUMC without back-extrapolation, and intervals
-with multiple doses back-extrapolate after each IV bolus while infusions
-add nothing.
+When \code{time.dose} is supplied (as in \code{\link[=pk.nca]{pk.nca()}}), an IV infusion returns the
+plain sparse AUC/AUMC without back-extrapolation (using \code{0} at the interval
+start only when there is no dose before the interval start, and the dense
+interpolation rule otherwise), intervals not starting at an IV dose return
+\code{NA}, and intervals with multiple doses back-extrapolate after each IV bolus
+while infusions add nothing.  Without a concentration directly before a
+later IV bolus (not a post-bolus sample, unless the preceding piece ends in
+BLQ), \code{aucivinf.obs} and \code{aumcivinf.obs} extrapolate to the bolus with
+\code{lambda.z} (including that term in the standard error), while \code{aucivlast},
+\code{aucivall}, \code{aumcivlast}, and \code{aumcivall} return \code{NA}.
 }
 \details{
 The sparse variance theory is defined for the linear trapezoidal

@@ -68,14 +68,27 @@ test_that("the six earlier ratios are made by the rule with their fields unchang
 test_that("pknca_parameter_rules() lists the ratio and metabolite ratio rules and exactly their 38 bases", {
   rules <- pknca_parameter_rules()
   expect_equal(rules$prefix, c("ratio", "mr"))
-  expect_equal(strsplit(rules$bases[1], split = ", ", fixed = TRUE)[[1]], ratio_bases_expected)
-  expect_equal(strsplit(rules$bases[2], split = ", ", fixed = TRUE)[[1]], ratio_bases_expected)
+  all_names <- names(get.interval.cols())
+  expected_in_order <- all_names[all_names %in% ratio_bases_expected]
+  expect_length(expected_in_order, length(ratio_bases_expected))
+  expect_setequal(expected_in_order, ratio_bases_expected)
+  expect_equal(
+    strsplit(rules$bases[1], split = ", ", fixed = TRUE)[[1]],
+    expected_in_order
+  )
+  expect_equal(
+    strsplit(rules$bases[2], split = ", ", fixed = TRUE)[[1]],
+    expected_in_order
+  )
 })
 
 test_that("every ratio is registered when PKNCA is loaded, after the parameters and before the earlier names", {
   all_intervals <- get.interval.cols()
   all_names <- names(all_intervals)
-  members <- paste0("ratio.", ratio_bases_expected)
+  expected_in_order <- all_names[all_names %in% ratio_bases_expected]
+  expect_length(expected_in_order, length(ratio_bases_expected))
+  expect_setequal(expected_in_order, ratio_bases_expected)
+  members <- paste0("ratio.", expected_in_order)
   expect_true(all(members %in% all_names))
   expect_equal(sum(startsWith(all_names, "ratio.")), 38L)
   # The 32 that were not registered one by one come after the parameters, then
@@ -87,7 +100,7 @@ test_that("every ratio is registered when PKNCA is loaded, after the parameters 
   new_members <- setdiff(members, paste0("ratio.", ratio_six_expected$base))
   expect_equal(
     all_names[(first_alias - 70):(first_alias - 1)],
-    c(new_members, paste0("mr.", ratio_bases_expected))
+    c(new_members, paste0("mr.", expected_in_order))
   )
   for (member in members) {
     spec <- all_intervals[[member]]

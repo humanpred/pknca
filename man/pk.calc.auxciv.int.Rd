@@ -136,8 +136,13 @@ kept as predose.
 
 An interval that starts at an IV infusion with no IV boluses in
 \verb{[start, end)} has nothing to back-extrapolate, so the AUXCint is returned
-unchanged; an interval that does not start at an IV dose gives \code{NA}.
-Infusions after an initial bolus add nothing.
+unchanged; an interval that does not start at an IV dose gives \code{NA} with
+the reason \code{"The interval does not start at an IV dose"}.  Infusions after
+an initial bolus add nothing.  When a later IV bolus falls inside the
+interval, the piece before it needs a concentration directly before that
+bolus (not a post-bolus sample) unless that piece ends in BLQ, in which
+case the concentration before the bolus is \code{0}; without one, \code{auc.type = "AUCinf"} extrapolates to the bolus with \code{lambda.z}, while \code{"AUClast"} and
+\code{"AUCall"} return \code{NA}.
 
 Like the AUMCint, the AUMC is weighted by the time since \code{start}.
 }
