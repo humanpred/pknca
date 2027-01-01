@@ -337,7 +337,7 @@ o_nca <- pk.nca(o_data)
 # The results keep the converted data, with the time reference for each subject
 head(o_nca$data$time_reference)
 # The concentration times the calculation used are hours after the first dose
-head(o_nca$data$conc$data[, c("Subject", "datetime", "conc")])
+head(as.data.frame(o_nca$data$conc)[, c("Subject", "datetime", "conc")])
 ```
 
 Automatic intervals are chosen as for numeric times.  Manually specified
