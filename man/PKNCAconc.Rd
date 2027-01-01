@@ -168,8 +168,9 @@ date-time (POSIXct) or a date (Date; a date is taken as 08:00 on that
 date, a typical time of a first PK sample, with a warning).  Date-times have no numeric unit, so
 they are converted directly to the time unit used for calculations and
 reports:  \code{timeu_pref} when given (it takes precedence over \code{timeu}, and
-\code{timeu} is set to it), otherwise \code{timeu}, otherwise hours (without
-units).  The unit must be a single time unit value (like \code{"hr"} or
+\code{timeu} is set to it), otherwise \code{timeu}, otherwise hours (using \code{"hr"}
+in the units table when other units are given, or without units when none
+are).  The unit must be a single time unit value (like \code{"hr"} or
 \code{"day"}), not a column name.  A numeric \code{duration} (here or in
 \code{\link[=PKNCAdose]{PKNCAdose()}}) is in that unit, and a difftime \code{duration} is converted to
 it exactly.

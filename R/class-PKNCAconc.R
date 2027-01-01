@@ -99,8 +99,9 @@
 #'   date, a typical time of a first PK sample, with a warning).  Date-times have no numeric unit, so
 #'   they are converted directly to the time unit used for calculations and
 #'   reports:  `timeu_pref` when given (it takes precedence over `timeu`, and
-#'   `timeu` is set to it), otherwise `timeu`, otherwise hours (without
-#'   units).  The unit must be a single time unit value (like `"hr"` or
+#'   `timeu` is set to it), otherwise `timeu`, otherwise hours (using `"hr"`
+#'   in the units table when other units are given, or without units when none
+#'   are).  The unit must be a single time unit value (like `"hr"` or
 #'   `"day"`), not a column name.  A numeric `duration` (here or in
 #'   [PKNCAdose()]) is in that unit, and a difftime `duration` is converted to
 #'   it exactly.

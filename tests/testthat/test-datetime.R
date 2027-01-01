@@ -1014,3 +1014,195 @@ test_that("Date-time references join ordered factor groups whose levels differ",
     )
   expect_equal(converted(o_data_one_dose)$intervals$end, c(2, 4))
 })
+
+test_that("Date-time times with units but no timeu default to hr in units table", {
+  t0 <- as.POSIXct("2024-01-01 08:00:00", tz = "UTC")
+  d_conc <- data.frame(
+    Subject = 1,
+    datetime = t0 + 3600 * c(0, 1, 2, 4, 8, 12),
+    conc = c(0, 10, 8, 5, 2.5, 1.2)
+  )
+  d_dose <- data.frame(Subject = 1, datetime = t0, Dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ datetime | Subject, concu = "mg/L")
+  o_dose <- PKNCAdose(d_dose, Dose ~ datetime | Subject, doseu = "mg")
+  intervals <- data.frame(
+    start = t0, end = t0 + 12 * 3600,
+    cmax = TRUE, auclast = TRUE, tmax = TRUE, Subject = 1
+  )
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = intervals)
+  u <- pknca_units_table(o_data)
+  expect_identical(u$PPORRESU[u$PPTESTCD == "auclast"], "hr*mg/L")
+  expect_identical(u$PPORRESU[u$PPTESTCD == "tmax"], "hr")
+  expect_identical(u$PPORRESU[u$PPTESTCD == "cmax"], "mg/L")
+
+  expect_no_error(o_nca <- pk.nca(o_data))
+  d_nca <- as.data.frame(o_nca)
+  expect_identical(d_nca$PPORRESU[d_nca$PPTESTCD == "auclast"], "hr*mg/L")
+  expect_identical(d_nca$PPORRESU[d_nca$PPTESTCD == "tmax"], "hr")
+  expect_identical(d_nca$PPORRESU[d_nca$PPTESTCD == "cmax"], "mg/L")
+  expect_equal(d_nca$PPORRES[d_nca$PPTESTCD == "tmax"], 1)
+  expect_equal(d_nca$PPORRES[d_nca$PPTESTCD == "cmax"], 10)
+
+  # Rebuilding units from the converted data kept on PKNCAresults preserves hr
+  u_converted <- pknca_units_table(as_PKNCAdata(o_nca))
+  expect_identical(u_converted$PPORRESU[u_converted$PPTESTCD == "auclast"], "hr*mg/L")
+  expect_identical(u_converted$PPORRESU[u_converted$PPTESTCD == "tmax"], "hr")
+})
+
+test_that("Date input with units but no timeu uses hr to match conversion", {
+  d_conc <- data.frame(
+    Subject = 1,
+    date = as.Date("2024-01-01") + 0:3,
+    conc = c(0, 10, 5, 2)
+  )
+  d_dose <- data.frame(Subject = 1, date = as.Date("2024-01-01"), Dose = 100)
+  expect_warning(
+    o_conc <- PKNCAconc(d_conc, conc ~ date | Subject, concu = "mg/L"),
+    class = "pknca_warning_date_assumed_time"
+  )
+  expect_warning(
+    o_dose <- PKNCAdose(d_dose, Dose ~ date | Subject, doseu = "mg"),
+    class = "pknca_warning_date_assumed_time"
+  )
+  intervals <- data.frame(
+    start = 0, end = 72,
+    cmax = TRUE, auclast = TRUE, tmax = TRUE, Subject = 1
+  )
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = intervals)
+  u <- pknca_units_table(o_data)
+  expect_identical(u$PPORRESU[u$PPTESTCD == "auclast"], "hr*mg/L")
+  expect_identical(u$PPORRESU[u$PPTESTCD == "tmax"], "hr")
+
+  expect_no_error(o_nca <- pk.nca(o_data))
+  d_nca <- as.data.frame(o_nca)
+  expect_identical(d_nca$PPORRESU[d_nca$PPTESTCD == "auclast"], "hr*mg/L")
+  expect_identical(d_nca$PPORRESU[d_nca$PPTESTCD == "tmax"], "hr")
+  expect_equal(d_nca$PPORRES[d_nca$PPTESTCD == "tmax"], 24)
+
+  skip_if_not_installed("units")
+  expect_warning(
+    o_conc_day <- PKNCAconc(
+      d_conc, conc ~ date | Subject, concu = "mg/L", timeu = "day"
+    ),
+    class = "pknca_warning_date_assumed_time"
+  )
+  intervals_day <- data.frame(
+    start = 0, end = 3,
+    cmax = TRUE, auclast = TRUE, tmax = TRUE, Subject = 1
+  )
+  o_data_day <- PKNCAdata(o_conc_day, o_dose, intervals = intervals_day)
+  u_day <- pknca_units_table(o_data_day)
+  expect_identical(u_day$PPORRESU[u_day$PPTESTCD == "auclast"], "day*mg/L")
+  expect_identical(u_day$PPORRESU[u_day$PPTESTCD == "tmax"], "day")
+  d_nca_day <- as.data.frame(pk.nca(o_data_day))
+  expect_equal(d_nca_day$PPORRES[d_nca_day$PPTESTCD == "tmax"], 1)
+})
+
+test_that("Explicit timeu wins over default hr for date-time input", {
+  skip_if_not_installed("units")
+  t0 <- as.POSIXct("2024-01-01 08:00:00", tz = "UTC")
+  d_conc <- data.frame(
+    Subject = 1,
+    datetime = t0 + 3600 * c(0, 1, 2, 4, 8, 12),
+    conc = c(0, 10, 8, 5, 2.5, 1.2)
+  )
+  d_dose <- data.frame(Subject = 1, datetime = t0, Dose = 100)
+  o_conc <- PKNCAconc(
+    d_conc, conc ~ datetime | Subject, concu = "mg/L", timeu = "min"
+  )
+  o_dose <- PKNCAdose(d_dose, Dose ~ datetime | Subject, doseu = "mg")
+  intervals <- data.frame(
+    start = t0, end = t0 + 12 * 3600,
+    cmax = TRUE, auclast = TRUE, tmax = TRUE, Subject = 1
+  )
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = intervals)
+  u <- pknca_units_table(o_data)
+  expect_identical(u$PPORRESU[u$PPTESTCD == "auclast"], "min*mg/L")
+  expect_identical(u$PPORRESU[u$PPTESTCD == "tmax"], "min")
+
+  d_nca <- as.data.frame(pk.nca(o_data))
+  expect_identical(d_nca$PPORRESU[d_nca$PPTESTCD == "auclast"], "min*mg/L")
+  expect_identical(d_nca$PPORRESU[d_nca$PPTESTCD == "tmax"], "min")
+  expect_equal(d_nca$PPORRES[d_nca$PPTESTCD == "tmax"], 60)
+})
+
+test_that("Numeric times without timeu keep NA time units", {
+  d_conc <- data.frame(
+    Subject = 1,
+    time = c(0, 1, 2, 4, 8, 12),
+    conc = c(0, 10, 8, 5, 2.5, 1.2)
+  )
+  d_dose <- data.frame(Subject = 1, time = 0, Dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject, concu = "mg/L")
+  o_dose <- PKNCAdose(d_dose, Dose ~ time | Subject, doseu = "mg")
+  intervals <- data.frame(
+    start = 0, end = 12,
+    cmax = TRUE, auclast = TRUE, tmax = TRUE, Subject = 1
+  )
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = intervals)
+  u <- pknca_units_table(o_data)
+  expect_identical(u$PPORRESU[u$PPTESTCD == "auclast"], NA_character_)
+  expect_identical(u$PPORRESU[u$PPTESTCD == "tmax"], NA_character_)
+  expect_identical(u$PPORRESU[u$PPTESTCD == "cmax"], "mg/L")
+  expect_error(pk.nca(o_data), class = "pknca_error_units_partial_missing")
+})
+
+test_that("Date-time default hr handles no units, dose-only, sparse, and single-point data", {
+  t0 <- as.POSIXct("2024-01-01 08:00:00", tz = "UTC")
+  d_conc <- data.frame(
+    Subject = 1,
+    datetime = t0 + 3600 * c(0, 1, 2),
+    conc = c(0, 10, 5)
+  )
+  d_dose <- data.frame(Subject = 1, datetime = t0, Dose = 100)
+  intervals <- data.frame(start = 0, end = 2, cmax = TRUE, tmax = TRUE)
+
+  # No units at all: no units table is generated
+  o_data_none <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ datetime | Subject),
+    PKNCAdose(d_dose, Dose ~ datetime | Subject),
+    intervals = intervals
+  )
+  expect_null(o_data_none$units)
+  expect_null(pknca_units_table(o_data_none))
+
+  # Dose-only units: timeu still defaults to hr
+  o_data_doseu <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ datetime | Subject),
+    PKNCAdose(d_dose, Dose ~ datetime | Subject, doseu = "mg"),
+    intervals = intervals
+  )
+  u_doseu <- pknca_units_table(o_data_doseu)
+  expect_identical(u_doseu$PPORRESU[u_doseu$PPTESTCD == "tmax"], "hr")
+  expect_identical(u_doseu$PPORRESU[u_doseu$PPTESTCD == "totdose"], "mg")
+  expect_identical(u_doseu$PPORRESU[u_doseu$PPTESTCD == "cmax"], NA_character_)
+
+  # Single concentration point without dose
+  d_single <- data.frame(Subject = 1, datetime = t0, conc = 5)
+  o_data_single <- PKNCAdata(
+    PKNCAconc(d_single, conc ~ datetime | Subject, concu = "mg/L"),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE, tmax = TRUE)
+  )
+  u_single <- pknca_units_table(o_data_single)
+  expect_identical(u_single$PPORRESU[u_single$PPTESTCD == "tmax"], "hr")
+  expect_identical(u_single$PPORRESU[u_single$PPTESTCD == "auclast"], "hr*mg/L")
+  expect_identical(u_single$PPORRESU[u_single$PPTESTCD == "cmax"], "mg/L")
+
+  # Sparse data with date-time and concu only
+  d_sparse <- data.frame(
+    treatment = "A",
+    id = 1:3,
+    datetime = t0 + 3600 * c(0, 1, 2),
+    conc = c(0, 10, 5)
+  )
+  o_data_sparse <- PKNCAdata(
+    PKNCAconc(
+      d_sparse, conc ~ datetime | treatment,
+      subject = "id", sparse = TRUE, concu = "mg/L"
+    ),
+    intervals = data.frame(start = 0, end = 2, auclast = TRUE, tmax = TRUE)
+  )
+  u_sparse <- pknca_units_table(o_data_sparse)
+  expect_identical(u_sparse$PPORRESU[u_sparse$PPTESTCD == "auclast"], "hr*mg/L")
+  expect_identical(u_sparse$PPORRESU[u_sparse$PPTESTCD == "tmax"], "hr")
+})
