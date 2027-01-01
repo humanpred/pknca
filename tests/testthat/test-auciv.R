@@ -350,7 +350,7 @@ test_that("pk.calc.auciv_pbext returns 0 when both auc and auciv are 0", {
   # Without a measured time 0, the time-0 requirement applies first
   no_t0_na <- structure(
     NA_real_,
-    exclude = "Percent back-extrapolated requires a measured concentration at time 0"
+    exclude = auciv_pbext_no_t0_reason
   )
   expect_equal(
     pk.calc.auciv_pbext(conc = 0, time = 1, auc = 0, auciv = 0),
@@ -674,7 +674,7 @@ test_that("the percent back-extrapolated is NA without a time 0 concentration (#
   expect_true(all(is.na(value[pbext])))
   expect_true(
     all(grepl(
-      "Percent back-extrapolated requires a measured concentration at time 0",
+      auciv_pbext_no_t0_reason,
       exclude[pbext],
       fixed = TRUE
     ))
@@ -686,7 +686,7 @@ test_that("the percent back-extrapolated is NA without a time 0 concentration (#
     rep(
       paste(
         "Requesting an AUC range starting (0) before the first measurement (5) is not allowed",
-        "Percent back-extrapolated requires a measured concentration at time 0",
+        auciv_pbext_no_t0_reason,
         sep = "; "
       ),
       4
@@ -694,7 +694,7 @@ test_that("the percent back-extrapolated is NA without a time 0 concentration (#
   )
   expect_equal(
     unname(exclude[c("aucivpbext.int.last", "aucivpbext.int.all")]),
-    rep("Percent back-extrapolated requires a measured concentration at time 0", 2)
+    rep(auciv_pbext_no_t0_reason, 2)
   )
   # The AUCs that c0 makes calculable are not excluded.
   expect_true(all(is.na(exclude[setdiff(params_352, pbext)])))
@@ -791,18 +791,12 @@ test_that("pk.calc.auxciv reports why it could not calculate", {
 test_that("pk.calc.auciv_pbext requires a measured concentration at time 0", {
   expect_equal(
     pk.calc.auciv_pbext(conc = c(4, 2), time = c(5, 15), auc = 81, auciv = 95),
-    structure(
-      NA_real_,
-      exclude = "Percent back-extrapolated requires a measured concentration at time 0"
-    )
+    structure(NA_real_, exclude = auciv_pbext_no_t0_reason)
   )
   # An NA at time 0 is not a measurement
   expect_equal(
     pk.calc.auciv_pbext(conc = c(NA, 4, 2), time = c(0, 5, 15), auc = 81, auciv = 95),
-    structure(
-      NA_real_,
-      exclude = "Percent back-extrapolated requires a measured concentration at time 0"
-    )
+    structure(NA_real_, exclude = auciv_pbext_no_t0_reason)
   )
   # A BLQ (zero) at time 0 is a measurement
   expect_equal(

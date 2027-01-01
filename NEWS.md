@@ -2274,6 +2274,17 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* In `pk.nca()`, `aucivpbext.*` parameters (calculated by
+  `pk.calc.auciv_pbext()`) no longer treat an imputed concentration at the
+  interval start (such as from `start_predose_conc0`, `start_conc0`,
+  `start_predose`, or `start_cmin`) as a measured concentration at time 0.
+  `pk.nca.interval()` passes the unimputed concentrations and times to
+  `pk.calc.auciv_pbext()`, so without a measured concentration at the interval
+  start `aucivpbext.*` returns `NA` with the reason `"Percent back-extrapolated
+  requires a measured concentration at time 0"` while keeping `aucivpbext.*` on
+  the imputed row so default IV bolus runs emit no
+  `pknca_warning_auc_before_first` warning.
+
 * `pknca_interval_table()` now excludes every parameter that depends on `c0`
   alone (`c0`, `ratio.c0`, `mr.c0`, and any custom parameter depending only on
   `c0`) from imputation, placing them on the `impute = NA` row rather than

@@ -118,8 +118,16 @@ repeated_dose_on_single_dose_aucs <- function(params, route = NULL) {
 # parameter registered with the same calculation function
 interval_auc_calc_params <- function() {
   all_intervals <- get.interval.cols()
-  funs <- vapply(X = all_intervals, FUN = interval_col_fun, FUN.VALUE = NA_character_)
-  names(all_intervals)[funs %in% funs[pknca_interval_auc_roots()]]
+  root_funs <-
+    vapply(
+      X = all_intervals[pknca_interval_auc_roots()],
+      FUN = interval_col_fun,
+      FUN.VALUE = NA_character_
+    )
+  params_by_fun(
+    funs = unique(as.character(stats::na.omit(root_funs))),
+    all_intervals = all_intervals
+  )
 }
 
 # The parameters that need an interval with a finite end:  an average
