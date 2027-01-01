@@ -1816,3 +1816,218 @@ test_that("post-bolus detection matches rounded times and keeps exact-match prec
     c(0, 0.3)
   )
 })
+
+test_that("clean.conc.blq() and grouped path honor options$first.tmax over global", {
+  local_pknca_options(.default = TRUE)
+
+  time <- c(0, 1, 2, 3, 4, 6, 8, 12)
+  conc <- c(0, 5, 0, 5, 2.5, 1.25, 0.6, 0.15)
+  rule <- list(before.tmax = 0.5, after.tmax = 2)
+  expected_true <- data.frame(
+    conc = c(0.5, 5, 2, 5, 2.5, 1.25, 0.6, 0.15),
+    time = time
+  )
+  expected_false <- data.frame(
+    conc = c(0.5, 5, 0.5, 5, 2.5, 1.25, 0.6, 0.15),
+    time = time
+  )
+
+  for (glob in c(TRUE, FALSE)) {
+    PKNCA.options(first.tmax = glob)
+
+    res_true <- clean.conc.blq(
+      conc = conc,
+      time = time,
+      conc.blq = rule,
+      options = list(first.tmax = TRUE)
+    )
+    res_false <- clean.conc.blq(
+      conc = conc,
+      time = time,
+      conc.blq = rule,
+      options = list(first.tmax = FALSE)
+    )
+    res_default <- clean.conc.blq(
+      conc = conc,
+      time = time,
+      conc.blq = rule
+    )
+    expect_equal(res_true, expected_true)
+    expect_equal(res_false, expected_false)
+    expect_equal(res_default, if (glob) expected_true else expected_false)
+
+    # Grouped path gives the same rows as the one-profile path for both values,
+    # both for a single profile and across multiple groups/doses.
+    grp_true <- clean_conc_blq_by_profile(
+      conc = conc,
+      time = time,
+      time.dose = 0,
+      conc.blq = rule,
+      options = list(first.tmax = TRUE)
+    )
+    grp_false <- clean_conc_blq_by_profile(
+      conc = conc,
+      time = time,
+      time.dose = 0,
+      conc.blq = rule,
+      options = list(first.tmax = FALSE)
+    )
+    grp_default <- clean_conc_blq_by_profile(
+      conc = conc,
+      time = time,
+      time.dose = 0,
+      conc.blq = rule
+    )
+    expect_equal(grp_true, expected_true)
+    expect_equal(grp_false, expected_false)
+    expect_equal(grp_default, if (glob) expected_true else expected_false)
+
+    multi_conc <- c(conc, conc)
+    multi_time <- c(time, time)
+    multi_subj <- rep(c("A", "B"), each = length(time))
+    grp_multi_true <- clean_conc_blq_by_profile(
+      conc = multi_conc,
+      time = multi_time,
+      groups = list(subject = multi_subj),
+      conc.blq = rule,
+      options = list(first.tmax = TRUE)
+    )
+    grp_multi_false <- clean_conc_blq_by_profile(
+      conc = multi_conc,
+      time = multi_time,
+      groups = list(subject = multi_subj),
+      conc.blq = rule,
+      options = list(first.tmax = FALSE)
+    )
+    expect_equal(
+      grp_multi_true[, c("conc", "time")],
+      rbind(expected_true, expected_true),
+      ignore_attr = "row.names"
+    )
+    expect_equal(
+      grp_multi_false[, c("conc", "time")],
+      rbind(expected_false, expected_false),
+      ignore_attr = "row.names"
+    )
+  }
+
+  # Usual first/middle/last and scalar paths do not read or validate first.tmax;
+  # before.tmax/after.tmax validates first.tmax from options.
+  PKNCA.options(default = TRUE)
+  expect_equal(
+    clean.conc.blq(
+      conc = conc,
+      time = time,
+      conc.blq = list(first = "keep", middle = "drop", last = "keep"),
+      options = list(first.tmax = "not_a_flag")
+    ),
+    data.frame(conc = conc[-3L], time = time[-3L]),
+    ignore_attr = "row.names"
+  )
+  expect_error(
+    clean.conc.blq(
+      conc = conc,
+      time = time,
+      conc.blq = rule,
+      options = list(first.tmax = "not_a_flag")
+    ),
+    class = "pknca_error_first_tmax_not_logical"
+  )
+  expect_error(
+    clean_conc_blq_by_profile(
+      conc = conc,
+      time = time,
+      conc.blq = rule,
+      options = list(first.tmax = "not_a_flag")
+    ),
+    class = "pknca_error_first_tmax_not_logical"
+  )
+
+  # Degenerate inputs (empty, all-NA, single point) with before.tmax/after.tmax
+  res_empty <- NULL
+  expect_warning(
+    expect_warning(
+      res_empty <- clean.conc.blq(
+        conc = numeric(0),
+        time = numeric(0),
+        conc.blq = rule,
+        options = list(first.tmax = FALSE)
+      ),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_equal(res_empty, data.frame(conc = numeric(0), time = numeric(0)))
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = numeric(0),
+      time = numeric(0),
+      conc.blq = rule,
+      options = list(first.tmax = FALSE)
+    ),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+  expect_equal(
+    suppressWarnings(clean.conc.blq(
+      conc = c(NA_real_, NA_real_),
+      time = c(0, 1),
+      conc.blq = rule,
+      options = list(first.tmax = FALSE)
+    )),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+  expect_equal(
+    clean.conc.blq(
+      conc = 0,
+      time = 1,
+      conc.blq = rule,
+      options = list(first.tmax = FALSE)
+    ),
+    data.frame(conc = 2, time = 1)
+  )
+  expect_equal(
+    clean.conc.blq(
+      conc = 5,
+      time = 1,
+      conc.blq = rule,
+      options = list(first.tmax = FALSE)
+    ),
+    data.frame(conc = 5, time = 1)
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = 0,
+      time = 1,
+      conc.blq = rule,
+      options = list(first.tmax = FALSE)
+    ),
+    data.frame(conc = 2, time = 1)
+  )
+
+  # Explicit first.tmax in pk.calc.half.life() wins over options during BLQ
+  # cleaning.
+  hl_explicit_false <- NULL
+  expect_warning(
+    hl_explicit_false <- pk.calc.half.life(
+      conc = c(0, 10, 0, 10, 2),
+      time = c(0, 1, 2, 3, 4),
+      conc.blq = list(before.tmax = 1, after.tmax = 5),
+      allow.tmax.in.half.life = TRUE,
+      first.tmax = FALSE,
+      options = list(first.tmax = TRUE)
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  hl_explicit_true <- pk.calc.half.life(
+    conc = c(0, 10, 0, 10, 2),
+    time = c(0, 1, 2, 3, 4),
+    conc.blq = list(before.tmax = 1, after.tmax = 5),
+    allow.tmax.in.half.life = TRUE,
+    first.tmax = TRUE,
+    options = list(first.tmax = FALSE)
+  )
+  expect_identical(hl_explicit_false$tmax, 3)
+  expect_true(is.na(hl_explicit_false$half.life))
+  expect_identical(hl_explicit_true$tmax, 1)
+  expect_true(is.finite(hl_explicit_true$half.life))
+})
