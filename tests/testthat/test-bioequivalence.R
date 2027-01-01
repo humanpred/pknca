@@ -924,6 +924,8 @@ test_that("be_design counts test replication per test formulation", {
   expect_identical(w$design, "other")
   expect_identical(w$reps_reference, 1)
   expect_identical(w$reps_test, 1)
+  expect_identical(w$n_replicated_reference, 0L)
+  expect_identical(w$n_replicated_test, 0L)
   expect_false(w$replicate_reference)
   expect_false(w$replicate_test)
   expect_identical(
@@ -934,24 +936,342 @@ test_that("be_design counts test replication per test formulation", {
   # One test formulation replicated and the other not: the test is not
   # replicated as a whole, and reps_test is the smaller per-formulation median.
   d <- data.frame(
-    subject = rep(1:6, each = 5), period = rep(1:5, 6),
-    treatment = rep(c("R", "T1", "R", "T1", "T2"), 6)
+    subject = rep(1:12, each = 5), period = rep(1:5, 12),
+    treatment = rep(c("R", "T1", "R", "T1", "T2"), 12)
   )
-  m <- be_design(d, "subject", NA_character_, "period", "treatment", "R")
+  expect_no_warning(
+    m <- be_design(d, "subject", NA_character_, "period", "treatment", "R")
+  )
   expect_identical(m$reps_reference, 2)
   expect_identical(m$reps_test, 1)
+  expect_identical(m$n_replicated_reference, 12L)
+  expect_identical(m$n_replicated_test, 0L)
   expect_false(m$replicate_test)
   expect_identical(m$feasible[["abel"]], TRUE)
   expect_identical(m$feasible[["ntid"]], FALSE)
   # Both test formulations replicated.
   d2 <- data.frame(
-    subject = rep(1:6, each = 6), period = rep(1:6, 6),
-    treatment = rep(c("R", "T1", "T2", "R", "T1", "T2"), 6)
+    subject = rep(1:12, each = 6), period = rep(1:6, 12),
+    treatment = rep(c("R", "T1", "T2", "R", "T1", "T2"), 12)
   )
-  f <- be_design(d2, "subject", NA_character_, "period", "treatment", "R")
+  expect_no_warning(
+    f <- be_design(d2, "subject", NA_character_, "period", "treatment", "R")
+  )
   expect_identical(f$reps_test, 2)
+  expect_identical(f$n_replicated_reference, 12L)
+  expect_identical(f$n_replicated_test, 12L)
   expect_true(f$replicate_test)
   expect_identical(f$feasible[["ntid"]], TRUE)
+})
+
+make_be_sequences <- function(seqs, n_per) {
+  rows <- list()
+  sid <- 0L
+  for (i in seq_along(seqs)) {
+    seq_name <- names(seqs)[i]
+    trts <- seqs[[i]]
+    for (k in seq_len(n_per[i])) {
+      sid <- sid + 1L
+      rows[[length(rows) + 1L]] <- data.frame(
+        subject = sid,
+        sequence = seq_name,
+        period = seq_along(trts),
+        treatment = trts,
+        stringsAsFactors = FALSE
+      )
+    }
+  }
+  do.call(rbind, rows)
+}
+
+test_that("be_design classifies TRT/RTR as full_replicate and warns below 12 replicated reference subjects", {
+  all_true <- c(abe = TRUE, abel = TRUE, rsabe = TRUE, ntid = TRUE, hvntid = TRUE)
+  trt_rtr <- list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R"))
+
+  # 12 TRT + 12 RTR: 12 subjects receive R twice (in RTR), so no warning.
+  d12 <- make_be_sequences(trt_rtr, c(12L, 12L))
+  expect_no_warning(
+    des12 <- be_design(d12, "subject", "sequence", "period", "treatment", "R")
+  )
+  expect_identical(des12$design, "full_replicate")
+  expect_true(des12$replicate_reference)
+  expect_true(des12$replicate_test)
+  expect_equal(des12$reps_reference, 1.5)
+  expect_equal(des12$reps_test, 1.5)
+  expect_identical(des12$n_replicated_reference, 12L)
+  expect_identical(des12$n_replicated_test, 12L)
+  expect_identical(des12$feasible, all_true)
+  expect_identical(des12$feasible[c("abel", "rsabe")], c(abel = TRUE, rsabe = TRUE))
+
+  # Derived sequence (sequence = NA) gives the same classification.
+  expect_no_warning(
+    des12_na <- be_design(d12, "subject", NA_character_, "period", "treatment", "R")
+  )
+  expect_identical(des12_na$design, "full_replicate")
+  expect_identical(des12_na$n_replicated_reference, 12L)
+  expect_identical(des12_na$n_replicated_test, 12L)
+  expect_identical(des12_na$feasible, all_true)
+
+  # 5 TRT + 5 RTR: 5 subjects receive R twice (< 12) -> warning, still full_replicate.
+  d5 <- make_be_sequences(trt_rtr, c(5L, 5L))
+  expect_warning(
+    des5 <- be_design(d5, "subject", "sequence", "period", "treatment", "R"),
+    class = "pknca_warning_be_few_replicated_subjects"
+  )
+  expect_identical(des5$design, "full_replicate")
+  expect_true(des5$replicate_reference)
+  expect_true(des5$replicate_test)
+  expect_equal(des5$reps_reference, 1.5)
+  expect_equal(des5$reps_test, 1.5)
+  expect_identical(des5$n_replicated_reference, 5L)
+  expect_identical(des5$n_replicated_test, 5L)
+  expect_identical(des5$feasible, all_true)
+  expect_identical(des5$feasible[c("abel", "rsabe")], c(abel = TRUE, rsabe = TRUE))
+
+  # 11 TRT + 13 RTR: same design as 12/12 (no flip to partial_replicate).
+  d11_13 <- make_be_sequences(trt_rtr, c(11L, 13L))
+  expect_no_warning(
+    des11_13 <- be_design(d11_13, "subject", "sequence", "period", "treatment", "R")
+  )
+  expect_identical(des11_13$design, "full_replicate")
+  expect_true(des11_13$replicate_reference)
+  expect_true(des11_13$replicate_test)
+  expect_equal(des11_13$reps_reference, 2)
+  expect_equal(des11_13$reps_test, 1)
+  expect_identical(des11_13$n_replicated_reference, 13L)
+  expect_identical(des11_13$n_replicated_test, 11L)
+  expect_identical(des11_13$feasible, all_true)
+
+  # Non-replicate designs with fewer than 12 subjects never warn.
+  d_2x2 <- make_be_sequences(list(TR = c("T", "R"), RT = c("R", "T")), c(4L, 4L))
+  expect_no_warning(
+    des_2x2 <- be_design(d_2x2, "subject", "sequence", "period", "treatment", "R")
+  )
+  expect_identical(des_2x2$design, "2x2x2")
+  expect_identical(des_2x2$n_replicated_reference, 0L)
+  expect_identical(des_2x2$n_replicated_test, 0L)
+
+  d_par <- make_be_sequences(list(R = "R", T = "T"), c(4L, 4L))
+  expect_no_warning(
+    des_par <- be_design(d_par, "subject", "sequence", "period", "treatment", "R")
+  )
+  expect_identical(des_par$design, "parallel")
+  expect_identical(des_par$n_replicated_reference, 0L)
+  expect_identical(des_par$n_replicated_test, 0L)
+})
+
+test_that("be_design enumerates sequence sets with exact design, counts, and feasibility", {
+  f_full <- c(abe = TRUE, abel = TRUE, rsabe = TRUE, ntid = TRUE, hvntid = TRUE)
+  f_part <- c(abe = TRUE, abel = TRUE, rsabe = TRUE, ntid = FALSE, hvntid = FALSE)
+  f_abe <- c(abe = TRUE, abel = FALSE, rsabe = FALSE, ntid = FALSE, hvntid = FALSE)
+
+  cases <- list(
+    list(
+      label = "TRTR/RTRT (6+6)",
+      seqs = list(TRTR = c("T", "R", "T", "R"), RTRT = c("R", "T", "R", "T")),
+      n_per = c(6L, 6L),
+      design = "full_replicate",
+      n_rep_ref = 12L, n_rep_test = 12L, reps_ref = 2, reps_test = 2,
+      feasible = f_full, warn = FALSE
+    ),
+    list(
+      label = "TRT/RTR (12+12)",
+      seqs = list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")),
+      n_per = c(12L, 12L),
+      design = "full_replicate",
+      n_rep_ref = 12L, n_rep_test = 12L, reps_ref = 1.5, reps_test = 1.5,
+      feasible = f_full, warn = FALSE
+    ),
+    list(
+      label = "TRT/RTR (5+5)",
+      seqs = list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")),
+      n_per = c(5L, 5L),
+      design = "full_replicate",
+      n_rep_ref = 5L, n_rep_test = 5L, reps_ref = 1.5, reps_test = 1.5,
+      feasible = f_full, warn = TRUE
+    ),
+    list(
+      label = "TRR/RTR/RRT (4+4+4)",
+      seqs = list(
+        TRR = c("T", "R", "R"), RTR = c("R", "T", "R"), RRT = c("R", "R", "T")
+      ),
+      n_per = c(4L, 4L, 4L),
+      design = "partial_replicate",
+      n_rep_ref = 12L, n_rep_test = 0L, reps_ref = 2, reps_test = 1,
+      feasible = f_part, warn = FALSE
+    ),
+    list(
+      label = "TR/RT (6+6)",
+      seqs = list(TR = c("T", "R"), RT = c("R", "T")),
+      n_per = c(6L, 6L),
+      design = "2x2x2",
+      n_rep_ref = 0L, n_rep_test = 0L, reps_ref = 1, reps_test = 1,
+      feasible = f_abe, warn = FALSE
+    ),
+    list(
+      label = "Balaam TR/RT/TT/RR (12 each)",
+      seqs = list(
+        TR = c("T", "R"), RT = c("R", "T"),
+        TT = c("T", "T"), RR = c("R", "R")
+      ),
+      n_per = c(12L, 12L, 12L, 12L),
+      design = "2x2x2",
+      n_rep_ref = 0L, n_rep_test = 0L, reps_ref = 1, reps_test = 1,
+      feasible = f_abe, warn = FALSE
+    ),
+    list(
+      label = "RR/TT (12+12)",
+      seqs = list(RR = c("R", "R"), TT = c("T", "T")),
+      n_per = c(12L, 12L),
+      design = "parallel",
+      n_rep_ref = 0L, n_rep_test = 0L, reps_ref = 1, reps_test = 1,
+      feasible = f_abe, warn = FALSE
+    ),
+    list(
+      label = "2-arm parallel R/T (6+6)",
+      seqs = list(R = "R", T = "T"),
+      n_per = c(6L, 6L),
+      design = "parallel",
+      n_rep_ref = 0L, n_rep_test = 0L, reps_ref = 0.5, reps_test = 0.5,
+      feasible = f_abe, warn = FALSE
+    ),
+    list(
+      label = "3-arm parallel R/T1/T2 (4+4+4)",
+      seqs = list(R = "R", T1 = "T1", T2 = "T2"),
+      n_per = c(4L, 4L, 4L),
+      design = "other",
+      n_rep_ref = 0L, n_rep_test = 0L, reps_ref = 0, reps_test = 0,
+      feasible = f_abe, warn = FALSE
+    )
+  )
+
+  for (cs in cases) {
+    d <- make_be_sequences(cs$seqs, cs$n_per)
+    if (cs$warn) {
+      expect_warning(
+        des <- be_design(d, "subject", "sequence", "period", "treatment", "R"),
+        class = "pknca_warning_be_few_replicated_subjects"
+      )
+    } else {
+      expect_no_warning(
+        des <- be_design(d, "subject", "sequence", "period", "treatment", "R")
+      )
+    }
+    expect_identical(des$design, cs$design, info = cs$label)
+    expect_identical(des$n_replicated_reference, cs$n_rep_ref, info = cs$label)
+    expect_identical(des$n_replicated_test, cs$n_rep_test, info = cs$label)
+    expect_equal(des$reps_reference, cs$reps_ref, info = cs$label)
+    expect_equal(des$reps_test, cs$reps_test, info = cs$label)
+    expect_identical(des$feasible, cs$feasible, info = cs$label)
+  }
+})
+
+test_that("be_design handles degenerate single-row and NA-treatment inputs", {
+  all_false <- c(abe = FALSE, abel = FALSE, rsabe = FALSE, ntid = FALSE, hvntid = FALSE)
+
+  d_one <- data.frame(subject = 1L, sequence = "R", period = 1L, treatment = "R")
+  expect_no_warning(
+    des_one <- be_design(d_one, "subject", "sequence", "period", "treatment", "R")
+  )
+  expect_identical(des_one$design, "other")
+  expect_identical(des_one$n_replicated_reference, 0L)
+  expect_identical(des_one$n_replicated_test, 0L)
+  expect_equal(des_one$reps_reference, 1)
+  expect_equal(des_one$reps_test, 0)
+  expect_identical(des_one$feasible, all_false)
+
+  d_na <- make_be_sequences(list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")), c(2L, 2L))
+  d_na$treatment <- NA_character_
+  d_na$treatment[1L] <- "R"
+  expect_no_warning(
+    des_na <- be_design(d_na, "subject", "sequence", "period", "treatment", "R")
+  )
+  expect_identical(des_na$design, "other")
+  expect_false(des_na$replicate_reference)
+  expect_false(des_na$replicate_test)
+  expect_identical(des_na$n_replicated_reference, 0L)
+  expect_identical(des_na$n_replicated_test, 0L)
+  expect_equal(des_na$reps_reference, 0)
+  expect_equal(des_na$reps_test, 0)
+  expect_identical(des_na$feasible, all_false)
+
+  # All-NA sequence column in a 3-arm parallel dataset falls back cleanly.
+  d_par3 <- data.frame(
+    subject = 1:9, sequence = NA_character_, period = 1L,
+    treatment = rep(c("R", "T1", "T2"), 3L)
+  )
+  expect_no_warning(
+    des_par3 <- be_design(d_par3, "subject", "sequence", "period", "treatment", "R")
+  )
+  expect_identical(des_par3$design, "other")
+  expect_identical(des_par3$n_replicated_reference, 0L)
+  expect_identical(des_par3$n_replicated_test, 0L)
+  expect_identical(
+    des_par3$feasible,
+    c(abe = TRUE, abel = FALSE, rsabe = FALSE, ntid = FALSE, hvntid = FALSE)
+  )
+})
+
+test_that("be_assess (EMA) runs ABEL on a TRT/RTR design with hand-checkable limits", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
+
+  set.seed(20261219)
+  d <- make_be_sequences(
+    list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")),
+    c(12L, 12L)
+  )
+  swr_true <- sqrt(log(0.42^2 + 1))
+  swt_true <- sqrt(log(0.35^2 + 1))
+  subj_eff <- stats::rnorm(24L, sd = 0.35)
+  d$PPTESTCD <- "cmax"
+  d$PPORRESU <- "ng/mL"
+  d$PPORRES <- exp(
+    log(100) +
+      subj_eff[d$subject] +
+      ifelse(d$treatment == "T", log(1.06), 0) +
+      stats::rnorm(nrow(d), sd = ifelse(d$treatment == "R", swr_true, swt_true))
+  )
+
+  expect_no_warning(
+    res <- be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", regulator = "EMA"
+    )
+  )
+  expect_identical(res$design, "full_replicate")
+  expect_identical(res$rule, "ABEL")
+  expect_identical(res$n, 24L)
+  expect_true(res$ci_upper > 125)
+  expect_true(res$pass)
+
+  # Hand-check swR directly from the 12 RTR subjects' period 3 - period 1 log
+  # differences, and verify the EMA ABEL limits against it.
+  rtr <- d[d$sequence == "RTR" & d$treatment == "R", ]
+  swr_hand <- stats::sd(log(rtr$PPORRES[rtr$period == 3L]) - log(rtr$PPORRES[rtr$period == 1L])) / sqrt(2)
+  cvwr_hand <- sqrt(exp(swr_hand^2) - 1) * 100
+  swr_eff <- min(swr_hand, sqrt(log(1 + 0.50^2)))
+  lim_hand <- exp(c(-1, 1) * 0.76 * swr_eff) * 100
+
+  expect_equal(res$swr, swr_hand, tolerance = 1e-12)
+  expect_equal(res$cvwr_percent, cvwr_hand, tolerance = 1e-10)
+  expect_equal(c(res$limit_lower, res$limit_upper), lim_hand, tolerance = 1e-10)
+  expect_equal(res$limit_lower, 69.83678198, tolerance = 1e-6)
+  expect_equal(res$limit_upper, 143.19101936, tolerance = 1e-6)
+
+  # Independent lmer + emmeans check for GMR and 90% CI.
+  d_fit <- d
+  d_fit$treatment <- factor(d_fit$treatment, levels = c("R", "T"))
+  d_fit$period <- factor(d_fit$period)
+  d_fit$sequence <- factor(d_fit$sequence)
+  d_fit$subject <- factor(d_fit$subject)
+  fit <- lmerTest::lmer(log(PPORRES) ~ sequence + period + treatment + (1 | subject), data = d_fit)
+  emm <- emmeans::emmeans(fit, ~treatment, lmer.df = "satterthwaite")
+  ctr <- as.data.frame(summary(emmeans::contrast(emm, "trt.vs.ctrl1"), infer = TRUE, level = 0.90))
+  expect_equal(res$gmr_percent, 100 * exp(ctr$estimate), tolerance = 1e-8)
+  expect_equal(res$ci_lower, 100 * exp(ctr$lower.CL), tolerance = 1e-8)
+  expect_equal(res$ci_upper, 100 * exp(ctr$upper.CL), tolerance = 1e-8)
 })
 
 test_that("a covariate aliased with treatment in only one reference-test pair is an error", {
@@ -1055,4 +1375,288 @@ test_that("be_dataset() of results without groups looks for the subject column b
     regexp = "tried: USUBJID, subject, Subject, ID, id",
     fixed = TRUE
   )
+})
+
+test_that("be_design calls RR/TT parallel with a repeated-measures model", {
+  d_rrtt <- make_be_sequences(
+    list(RR = c("R", "R"), TT = c("T", "T")), c(12L, 12L)
+  )
+  des <- be_design(d_rrtt, "subject", "sequence", "period", "treatment", "R")
+  expect_identical(des$design, "parallel")
+  expect_false(des$replicate_reference)
+  expect_false(des$replicate_test)
+  # Two measurements per subject: the subject is a random effect
+  expect_identical(des$recommended_model_type, "lmer")
+})
+
+record_be_warning <- function(w, box) {
+  box$warnings[[length(box$warnings) + 1L]] <- w
+  invokeRestart("muffleWarning")
+}
+
+collect_be_warnings <- function(expr) {
+  box <- new.env(parent = emptyenv())
+  box$warnings <- list()
+  value <- withCallingHandlers(
+    expr,
+    warning = purrr::partial(record_be_warning, box = box)
+  )
+  list(value = value, warnings = box$warnings)
+}
+
+test_that("be_compare collapses pknca_warning_be_few_replicated_subjects to one warning", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
+
+  set.seed(20261219)
+  d5 <- make_be_sequences(
+    list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")),
+    c(5L, 5L)
+  )
+  subj_eff <- stats::rnorm(10L, sd = 0.35)
+  d5$PPTESTCD <- "cmax"
+  d5$PPORRESU <- "ng/mL"
+  d5$PPORRES <- exp(
+    log(100) +
+      subj_eff[d5$subject] +
+      ifelse(d5$treatment == "T", log(1.05), 0) +
+      stats::rnorm(nrow(d5), sd = 0.25)
+  )
+
+  cmp_out <- collect_be_warnings(
+    be_compare(
+      d5, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax"
+    )
+  )
+  few_cmp <- vapply(
+    cmp_out$warnings, inherits, logical(1),
+    what = "pknca_warning_be_few_replicated_subjects"
+  )
+  expect_identical(sum(few_cmp), 1L)
+  expect_identical(cmp_out$value$regulator, c("ABE", "EMA", "HC", "GCC", "FDA"))
+
+  # Without units, both collapsed warnings fire once each.
+  d5_no_u <- d5
+  d5_no_u$PPORRESU <- NULL
+  cmp_no_u <- collect_be_warnings(
+    be_compare(
+      d5_no_u, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax"
+    )
+  )
+  expect_identical(
+    sum(vapply(
+      cmp_no_u$warnings, inherits, logical(1),
+      what = "pknca_warning_be_few_replicated_subjects"
+    )),
+    1L
+  )
+  expect_identical(
+    sum(vapply(
+      cmp_no_u$warnings, inherits, logical(1),
+      what = "pknca_be_units_missing"
+    )),
+    1L
+  )
+
+  # be_assess() still emits the warning once.
+  assess_out <- collect_be_warnings(
+    be_assess(
+      d5, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", regulator = "EMA"
+    )
+  )
+  few_assess <- vapply(
+    assess_out$warnings, inherits, logical(1),
+    what = "pknca_warning_be_few_replicated_subjects"
+  )
+  expect_identical(sum(few_assess), 1L)
+})
+
+test_that("be_assess fits RR/TT repeated-measures parallel data with exact GMR", {
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("lmerTest")
+  skip_if_not_installed("emmeans")
+
+  d_rrtt <- make_be_sequences(
+    list(RR = c("R", "R"), TT = c("T", "T")), c(12L, 12L)
+  )
+  # Balanced subject and period offsets summing to 0 per arm so the closed-form
+  # GMR is exactly 112.5% and the 90% CI matches the pooled two-sample t-test
+  # on subject mean log-values.
+  subj_off <- c(
+    -0.30, -0.25, -0.20, -0.15, -0.10, -0.05,
+    0.05, 0.10, 0.15, 0.20, 0.25, 0.30
+  )
+  arm_idx <- ((d_rrtt$subject - 1L) %% 12L) + 1L
+  per_eff <- ifelse(d_rrtt$period == 2L, 0.10, 0)
+  within_off <- ifelse(arm_idx %% 2L == 1L, 0.04, -0.04) *
+    ifelse(d_rrtt$period == 1L, 1, -1)
+  d_rrtt$PPTESTCD <- "cmax"
+  d_rrtt$PPORRESU <- "ng/mL"
+  d_rrtt$PPORRES <- exp(
+    log(100) +
+      ifelse(d_rrtt$treatment == "T", log(1.125), 0) +
+      subj_off[arm_idx] +
+      per_eff +
+      within_off
+  )
+
+  res_seq <- be_assess(
+    d_rrtt, reference_col = "treatment", reference_value = "R",
+    endpoints = "cmax"
+  )
+  d_rrtt_noseq <- d_rrtt
+  d_rrtt_noseq$sequence <- NULL
+  res_noseq <- be_assess(
+    d_rrtt_noseq, reference_col = "treatment", reference_value = "R",
+    endpoints = "cmax"
+  )
+
+  expect_equal(as.data.frame(res_seq), as.data.frame(res_noseq))
+  expect_identical(res_seq$design, "parallel")
+  expect_identical(res_seq$model_type, "lmer")
+  expect_identical(res_seq$n, 24L)
+  expect_identical(res_seq$rule, "ABE")
+  expect_true(is.na(res_seq$swr))
+  expect_equal(res_seq$gm_reference, 100 * exp(0.05), tolerance = 1e-10)
+  expect_equal(res_seq$gm_test, 112.5 * exp(0.05), tolerance = 1e-10)
+  expect_equal(res_seq$gmr_percent, 112.5, tolerance = 1e-10)
+
+  subj_means <- tapply(log(d_rrtt$PPORRES), d_rrtt$subject, mean)
+  subj_trt <- tapply(d_rrtt$treatment, d_rrtt$subject, `[`, 1L)
+  tt <- stats::t.test(
+    subj_means[subj_trt == "T"], subj_means[subj_trt == "R"],
+    var.equal = TRUE, conf.level = 0.90
+  )
+  expect_equal(
+    c(res_seq$ci_lower, res_seq$ci_upper),
+    exp(tt$conf.int[1:2]) * 100,
+    tolerance = 1e-8
+  )
+
+  # Heteroscedastic nlme also fits cleanly with and without sequence.
+  res_nlme <- be_assess(
+    d_rrtt, reference_col = "treatment", reference_value = "R",
+    endpoints = "cmax", heteroscedastic = TRUE
+  )
+  res_nlme_noseq <- be_assess(
+    d_rrtt_noseq, reference_col = "treatment", reference_value = "R",
+    endpoints = "cmax", heteroscedastic = TRUE
+  )
+  expect_identical(res_nlme$model_type, "nlme")
+  expect_equal(as.data.frame(res_nlme), as.data.frame(res_nlme_noseq))
+  expect_equal(res_nlme$gmr_percent, 112.5, tolerance = 1e-8)
+
+  # Reference-scaled frameworks remain infeasible on RR/TT.
+  expect_error(
+    be_assess(
+      d_rrtt, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", regulator = "EMA"
+    ),
+    class = "pknca_error_be_infeasible_design"
+  )
+
+  # Single-sequence within-formulation ISC variance computes exact within-subject SD.
+  wv_isc <- be_within_var(
+    d_rrtt, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "isc", sequence = "sequence"
+  )
+  r_rows <- d_rrtt[d_rrtt$treatment == "R", ]
+  d_ref <- log(r_rows$PPORRES[r_rows$period == 2L]) -
+    log(r_rows$PPORRES[r_rows$period == 1L])
+  expect_equal(wv_isc$swR, stats::sd(d_ref) / sqrt(2), tolerance = 1e-12)
+  expect_equal(wv_isc$df_wR, 11)
+
+  # A single replicated subject leaves 0 residual degrees of freedom.
+  d_one_subj <- d_rrtt[d_rrtt$subject %in% c(1L, 13L), ]
+  wv_one <- be_within_var(
+    d_one_subj, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "isc", sequence = "sequence"
+  )
+  expect_identical(c(wv_one$df_wR, wv_one$df_wT), c(0, 0))
+  expect_true(is.na(wv_one$swR) && is.na(wv_one$swT))
+})
+
+test_that("be_design handles dropouts, unbalanced partial replicates, and NA period/treatment rows", {
+  f_full <- c(abe = TRUE, abel = TRUE, rsabe = TRUE, ntid = TRUE, hvntid = TRUE)
+  f_part <- c(abe = TRUE, abel = TRUE, rsabe = TRUE, ntid = FALSE, hvntid = FALSE)
+
+  # Subject 1 (in TRT) drops out after period 1: 12 TRT + 12 RTR still has 12
+  # replicated reference subjects and 11 replicated test subjects.
+  d_drop <- make_be_sequences(
+    list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")), c(12L, 12L)
+  )
+  d_drop <- d_drop[!(d_drop$subject == 1L & d_drop$period > 1L), ]
+  for (seq_arg in c("sequence", NA_character_)) {
+    expect_no_warning(
+      des_drop <- be_design(
+        d_drop, "subject", seq_arg, "period", "treatment", "R"
+      )
+    )
+    expect_identical(des_drop$design, "full_replicate")
+    expect_identical(des_drop$n_replicated_reference, 12L)
+    expect_identical(des_drop$n_replicated_test, 11L)
+    expect_equal(des_drop$reps_reference, 1.5)
+    expect_equal(des_drop$reps_test, 1)
+    expect_false(des_drop$balanced)
+    expect_identical(des_drop$feasible, f_full)
+  }
+
+  # Unbalanced partial replicate (3/9/14 in TRR/RTR/RRT): 26 replicated R.
+  d_part <- make_be_sequences(
+    list(TRR = c("T", "R", "R"), RTR = c("R", "T", "R"), RRT = c("R", "R", "T")),
+    c(3L, 9L, 14L)
+  )
+  expect_no_warning(
+    des_part <- be_design(
+      d_part, "subject", "sequence", "period", "treatment", "R"
+    )
+  )
+  expect_identical(des_part$design, "partial_replicate")
+  expect_identical(des_part$n_replicated_reference, 26L)
+  expect_identical(des_part$n_replicated_test, 0L)
+  expect_equal(des_part$reps_reference, 2)
+  expect_equal(des_part$reps_test, 1)
+  expect_false(des_part$balanced)
+  expect_identical(des_part$feasible, f_part)
+
+  # A row with an NA period keeps all treatment counts and adds NA as a period.
+  d_naper <- make_be_sequences(
+    list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")), c(12L, 12L)
+  )
+  d_naper$period[1L] <- NA_integer_
+  expect_no_warning(
+    des_naper <- be_design(
+      d_naper, "subject", "sequence", "period", "treatment", "R"
+    )
+  )
+  expect_identical(des_naper$design, "full_replicate")
+  expect_identical(des_naper$n_periods, 4L)
+  expect_identical(des_naper$n_replicated_reference, 12L)
+  expect_identical(des_naper$n_replicated_test, 12L)
+  expect_equal(des_naper$reps_reference, 1.5)
+  expect_equal(des_naper$reps_test, 1.5)
+  expect_identical(des_naper$feasible, f_full)
+
+  # A row with an NA treatment (subject 1's period 1 T) drops that subject's
+  # test replication count from 12 to 11 while keeping design full_replicate.
+  d_natrt <- make_be_sequences(
+    list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")), c(12L, 12L)
+  )
+  d_natrt$treatment[1L] <- NA_character_
+  expect_no_warning(
+    des_natrt <- be_design(
+      d_natrt, "subject", "sequence", "period", "treatment", "R"
+    )
+  )
+  expect_identical(des_natrt$design, "full_replicate")
+  expect_identical(des_natrt$n_treatments, 2L)
+  expect_identical(des_natrt$n_replicated_reference, 12L)
+  expect_identical(des_natrt$n_replicated_test, 11L)
+  expect_equal(des_natrt$reps_reference, 1.5)
+  expect_equal(des_natrt$reps_test, 1)
+  expect_identical(des_natrt$feasible, f_full)
 })

@@ -1431,11 +1431,26 @@ analysis that relied on the generated intervals:
   variances carry the design-based degrees of freedom, so the NTID
   variance-ratio bound is available with `model_type = "nlme"`.
 
-* `be_design()` counts test replication separately for each test formulation,
-  so `replicate_test` is `TRUE` only when every test formulation is replicated
-  (a three-treatment crossover giving each formulation once is not
-  test-replicated, and the NTID and HVNTID frameworks are not feasible for
-  it).  `reps_test` is the smallest of the per-formulation medians.
+* `be_design()` marks a formulation as replicated when at least one sequence
+  gives it two or more times together with another formulation, evaluated
+  separately for the reference and each test formulation, so a
+  two-formulation replicate design such as `TRT`/`RTR` or `TRTR`/`RTRT` is
+  classified as `"full_replicate"` and `TRR`/`RTR`/`RRT` as
+  `"partial_replicate"`, while a three-treatment crossover giving each
+  formulation once is not test-replicated.  Balaam's design
+  (`TR`/`RT`/`TT`/`RR`) is `"2x2x2"`, since its `RR` and `TT` subjects never
+  cross over, and `RR`/`TT` is `"parallel"` with repeated measures.  The
+  returned object adds `n_replicated_reference` and `n_replicated_test`
+  (subjects receiving the formulation at least twice and another formulation
+  at least once; the smallest per-formulation count across test
+  formulations) while keeping `reps_reference` and `reps_test` as
+  informational medians.  When `replicate_reference` is `TRUE` and
+  `n_replicated_reference < 12`, `be_design()` warns with
+  `pknca_warning_be_few_replicated_subjects` without changing `design` or
+  `feasible`; `be_compare()` collapses repeated occurrences across regulators
+  to one warning.  `be_assess()` fits repeated-measures parallel designs
+  (`RR`/`TT`) without a sequence fixed effect, comparing treatments between
+  subjects with a subject random effect.
 
 * The intra-subject contrasts used by the FDA RSABE, NTID, and HVNTID
   frameworks follow the FDA progesterone and warfarin guidances:  only subjects
