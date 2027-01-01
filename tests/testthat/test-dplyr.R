@@ -350,3 +350,37 @@ test_that("dplyr filter on PKNCAresults without dose data filters conc and inter
   expect_equal(nrow(filtered$data$conc$data), 50)
   expect_equal(nrow(filtered$data$intervals), 2)
 })
+
+test_that("dplyr filter on PKNCAresults keeps user_options", {
+  old_max_missing <- PKNCA.options("max.missing")
+  withr::defer(PKNCA.options(max.missing = old_max_missing))
+  PKNCA.options(max.missing = 0.5)
+
+  d_conc <- data.frame(
+    part = rep(c("SAD", "MAD"), each = 10),
+    Subject = 1:20,
+    time = 0,
+    conc = c(NA, NA, NA, 4:10, NA, NA, NA, 14:20)
+  )
+  iv <- data.frame(start = 0, end = 1, cmax = TRUE, tmax = TRUE)
+  res <- suppressWarnings(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(d_conc, conc ~ time | part + Subject),
+        intervals = iv,
+        options = list(max.missing = 0.2)
+      )
+    )
+  )
+  expect_identical(res$user_options, list(max.missing = 0.2))
+
+  # Group-column filter keeps user_options and summary() honors it
+  filtered_group <- filter(res, part == "SAD")
+  expect_identical(filtered_group$user_options, list(max.missing = 0.2))
+  expect_equal(summary(filtered_group)$cmax, "NC")
+
+  # Result-only filter keeps user_options and summary() honors it
+  filtered_param <- filter(res, PPTESTCD == "cmax")
+  expect_identical(filtered_param$user_options, list(max.missing = 0.2))
+  expect_equal(summary(filtered_param)$cmax, c("NC", "NC"))
+})

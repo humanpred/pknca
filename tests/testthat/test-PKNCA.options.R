@@ -1337,3 +1337,31 @@ test_that("validate_pknca_options() handles empty, base, and unknown option list
     class = "pknca_error_invalid_option_set"
   )
 })
+
+test_that("merge_pknca_options() merges per-analysis options over base", {
+  defaults <- PKNCA_options_defaults()
+  expect_identical(
+    PKNCA:::merge_pknca_options(list(), base = defaults),
+    defaults
+  )
+  expect_identical(
+    PKNCA:::merge_pknca_options(NULL, base = defaults),
+    defaults
+  )
+
+  merged <- PKNCA:::merge_pknca_options(
+    list(max.missing = 0.2, keep_interval_cols = NULL),
+    base = defaults
+  )
+  expect_identical(merged$max.missing, 0.2)
+  expect_true("keep_interval_cols" %in% names(merged))
+  expect_null(merged$keep_interval_cols)
+  expect_identical(merged$auc.method, defaults$auc.method)
+
+  paired <- PKNCA:::merge_pknca_options(
+    list(r.squared.factor = 0.002),
+    base = defaults
+  )
+  expect_identical(paired$r.squared.factor, 0.002)
+  expect_identical(paired$adj.r.squared.factor, NA_real_)
+})

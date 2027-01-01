@@ -68,6 +68,13 @@ present, the other parameter is summarized with its instructions instead:
 for a sparse AUClast, the estimate with its standard error.  The caption
 gives the summary used.  A summary row with more than one sparse estimate is
 an error, since each standard error describes one estimate.
+
+Options used during summarization (such as \code{max.missing}) are taken from the
+options passed to \code{PKNCAdata(options = )} first, with all other options
+taken from the current \code{\link[=PKNCA.options]{PKNCA.options()}} at summary time.  A summary \code{point}
+or \code{spread} function receives these merged options as an \code{options} argument
+only if it declares an \code{options} formal (as functions created by
+\code{\link[=pk.business]{pk.business()}} do).
 }
 \examples{
 conc_obj <- PKNCAconc(as.data.frame(datasets::Theoph), conc ~ Time | Subject)

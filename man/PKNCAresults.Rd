@@ -4,7 +4,7 @@
 \alias{PKNCAresults}
 \title{Generate a PKNCAresults object}
 \usage{
-PKNCAresults(result, data, exclude = NULL)
+PKNCAresults(result, data, exclude = NULL, user_options = NULL)
 }
 \arguments{
 \item{result}{a data frame with NCA calculation results and groups. Each row
@@ -17,6 +17,11 @@ parameter.}
 from calculations and summarization.  If given, the column should have
 values of \code{NA} or \code{""} for concentrations to include and non-empty text for
 concentrations to exclude.}
+
+\item{user_options}{Optional named list of per-analysis options supplied to
+\code{\link[=PKNCAdata]{PKNCAdata()}}, stored separately from \code{data$options} so
+\code{\link[=summary.PKNCAresults]{summary.PKNCAresults()}} can merge them over the current
+\code{\link[=PKNCA.options]{PKNCA.options()}}.}
 }
 \value{
 A PKNCAresults object with each of the above within.

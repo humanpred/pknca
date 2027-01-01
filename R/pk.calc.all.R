@@ -85,29 +85,18 @@ pk_nca_run <- function(data, verbose=FALSE) {
       (nrow(data$intervals) > 0 && !all(names(get.interval.cols()) %in% names(data$intervals)))) {
     data$intervals <- check.interval.specification(data$intervals, impute = data$impute)
   }
+  # Retain the per-analysis options passed to PKNCAdata() separately from the
+  # full option snapshot stored in `data$options`.
+  user_options <- data$options
   results <- data.frame()
   if (nrow(data$intervals) > 0) {
     if (verbose) {
       rlang::inform("Setting up options", class = "pknca_message_setup_options")
     }
-    # Merge the options into the default options.
-    base_options <- PKNCA.options()
-    tmp_options <- base_options
-    tmp_options[names(data$options)] <- data$options
-    # Requesting one of the r-squared factors here takes the other out of use,
-    # the way PKNCA.options() pairs them when they are set
-    r2_factors <-
-      apply_r_squared_factor_options(
-        options = data$options,
-        base = base_options,
-        check = FALSE
-      )
-    tmp_options[names(r2_factors)] <- r2_factors
-    data$options <- tmp_options
+    data$options <- merge_pknca_options(options = data$options)
     # A working copy: reference intervals gain the source parameters their links
     # need, and the results keep the columns of interval_keep_cols().  The
-    # PKNCAresults below keeps the user's own `data`, so neither becomes visible
-    # in `x$data`.
+    # PKNCAresults below keeps `data`, so neither becomes visible in `x$data`.
     data_calc <- data
     data_calc$options["keep_interval_cols"] <- list(interval_keep_cols(data))
     results <- if (is_frac_unbound_pk(data = data_calc)) {
@@ -117,9 +106,10 @@ pk_nca_run <- function(data, verbose=FALSE) {
     }
   }
   PKNCAresults(
-    result=results,
-    data=data,
-    exclude="exclude"
+    result = results,
+    data = data,
+    exclude = "exclude",
+    user_options = user_options
   )
 }
 

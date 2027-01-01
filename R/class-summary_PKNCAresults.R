@@ -10,6 +10,13 @@
 #' gives the summary used.  A summary row with more than one sparse estimate is
 #' an error, since each standard error describes one estimate.
 #'
+#' Options used during summarization (such as `max.missing`) are taken from the
+#' options passed to `PKNCAdata(options = )` first, with all other options
+#' taken from the current [PKNCA.options()] at summary time.  A summary `point`
+#' or `spread` function receives these merged options as an `options` argument
+#' only if it declares an `options` formal (as functions created by
+#' [pk.business()] do).
+#'
 #' @param object The results to summarize
 #' @param drop_group Which group(s) should be dropped from the formula?
 #' @param drop_param Which parameters should be excluded from the summary?
@@ -197,6 +204,9 @@ summary.PKNCAresults <- function(object, ...,
     )
 
   # Calculation ####
+  summary_options <- merge_pknca_options(
+    options = object$user_options %||% list()
+  )
   ret <-
     summarize_PKNCAresults_object(
       data = raw_results,
@@ -206,7 +216,8 @@ summary.PKNCAresults <- function(object, ...,
       result_units = unit_list,
       intervals = intervals,
       not_calculated = not_calculated,
-      normalized_parameters = normalized_parameters
+      normalized_parameters = normalized_parameters,
+      options = summary_options
     )
 
   # Decoration ####
@@ -244,7 +255,11 @@ get_summary_PKNCAresults_drop_group <- function(object, drop_group) {
   ret <-
     unique(
       setdiff(
-        c("start", "end", interval_keep_cols(as_PKNCAdata(object)), names(all_group_cols)),
+        c(
+          "start", "end",
+          interval_keep_cols(object$data),
+          names(all_group_cols)
+        ),
         drop_group
       )
     )
@@ -441,7 +456,8 @@ summarize_PKNCAresults_object <- function(data,
                                           result_units,
                                           intervals,
                                           not_calculated,
-                                          normalized_parameters = NULL) {
+                                          normalized_parameters = NULL,
+                                          options = list()) {
   ret_values_list <- list()
   footnote_n <- FALSE
   footnote_not_calculated <- FALSE
@@ -456,7 +472,8 @@ summarize_PKNCAresults_object <- function(data,
         result_units = result_units,
         intervals = intervals,
         not_calculated = not_calculated,
-        normalized_parameters = normalized_parameters
+        normalized_parameters = normalized_parameters,
+        options = options
       )
     ret_values_list <- append(ret_values_list, list(ret_idx))
     if (attr(ret_idx, "footnote_n", exact = TRUE)) {
@@ -485,7 +502,8 @@ summarize_PKNCAresults_group <- function(data,
                                          result_units,
                                          intervals,
                                          not_calculated,
-                                         normalized_parameters = NULL) {
+                                         normalized_parameters = NULL,
+                                         options = list()) {
   ret <- result_value_template
 
   current_data <-
@@ -542,7 +560,8 @@ summarize_PKNCAresults_group <- function(data,
         parameter = current_param,
         include_units = length(result_units[[current_param]]) > 1,
         not_calculated = not_calculated,
-        normalized_parameters = normalized_parameters
+        normalized_parameters = normalized_parameters,
+        options = options
       )
     # Read the attributes before `sprintf()` below drops them
     if (attr(current_summary, "not_calculated", exact = TRUE)) {
@@ -568,6 +587,17 @@ summarize_PKNCAresults_group <- function(data,
   ret
 }
 
+# Call a summary point or spread function, forwarding `options` when the
+# function declares an `options` formal (as functions returned by
+# `pk.business()` do).
+call_summary_fun <- function(fun, x, options = list()) {
+  if ("options" %in% names(formals(fun))) {
+    fun(x, options = options)
+  } else {
+    fun(x)
+  }
+}
+
 # A helper function for summary.PKNCAresults to summarize one parameter within a
 # group
 summarize_PKNCAresults_parameter <- function(data,
@@ -575,7 +605,8 @@ summarize_PKNCAresults_parameter <- function(data,
                                              subject_col,
                                              include_units,
                                              not_calculated,
-                                             normalized_parameters = NULL) {
+                                             normalized_parameters = NULL,
+                                             options = list()) {
   current_data <- data[data$PPTESTCD %in% parameter, , drop = FALSE]
   number_col <- get_summary_PKNCAresults_result_number_col(data)
   unit_col <- get_summary_PKNCAresults_result_unit_col(data)
@@ -628,7 +659,11 @@ summarize_PKNCAresults_parameter <- function(data,
     spread_values <- spread_data[[number_col]]
   }
 
-  point <- current_summary_instructions$point(current_data[[number_col]])
+  point <- call_summary_fun(
+    fun = current_summary_instructions$point,
+    x = current_data[[number_col]],
+    options = options
+  )
   abort_check(
     checkmate::check_scalar(point, na.ok = TRUE),
     sprintf("the point summary of %s", parameter),
@@ -651,7 +686,11 @@ summarize_PKNCAresults_parameter <- function(data,
   used_not_calculated <- FALSE
   # A spread from another parameter exists for a single estimate, too
   if ("spread" %in% names(current_summary_instructions) && (n > 1 || use_spread_param)) {
-    spread <- current_summary_instructions$spread(spread_values)
+    spread <- call_summary_fun(
+      fun = current_summary_instructions$spread,
+      x = spread_values,
+      options = options
+    )
     na_spread <- all(is.na(spread))
     if (na_spread) {
       # The spread couldn't be calculated, so show that

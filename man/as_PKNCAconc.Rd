@@ -30,7 +30,10 @@ Convert an object into a PKNCAconc object
 \itemize{
 \item \code{as_PKNCAdose()}: Convert an object into a PKNCAdose object
 
-\item \code{as_PKNCAdata()}: Convert an object into a PKNCAdata object
+\item \code{as_PKNCAdata()}: Convert an object into a PKNCAdata object.  For a
+\code{PKNCAresults} object, the returned \code{PKNCAdata} carries the per-analysis
+options passed to \code{PKNCAdata(options = )} (an empty list when none were
+given) rather than the full option snapshot recorded by \code{\link[=pk.nca]{pk.nca()}}.
 
 \item \code{as_PKNCAresults()}: Convert an object into a PKNCAresults object
 

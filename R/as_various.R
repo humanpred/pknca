@@ -16,7 +16,10 @@ as_PKNCAdose <- function(x, ...) {
   UseMethod("as_PKNCAdose")
 }
 
-#' @describeIn as_PKNCAconc Convert an object into a PKNCAdata object
+#' @describeIn as_PKNCAconc Convert an object into a PKNCAdata object.  For a
+#'   `PKNCAresults` object, the returned `PKNCAdata` carries the per-analysis
+#'   options passed to `PKNCAdata(options = )` (an empty list when none were
+#'   given) rather than the full option snapshot recorded by [pk.nca()].
 #' @export
 as_PKNCAdata <- function(x, ...) {
   UseMethod("as_PKNCAdata")
@@ -66,7 +69,12 @@ as_PKNCAdose.PKNCAdose <- function(x, ...) {
 
 #' @export
 as_PKNCAdata.PKNCAresults <- function(x, ...) {
-  x$data
+  ret <- x$data
+  if (inherits(ret, "PKNCAdata")) {
+    # x$data$options holds the options pk.nca() ran with if callers need them
+    ret$options <- x$user_options %||% list()
+  }
+  ret
 }
 
 #' @export
