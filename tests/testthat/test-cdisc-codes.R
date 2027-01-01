@@ -243,3 +243,27 @@ test_that("cdisc_value_variants() returns all variants and coerces fallback inpu
   expect_equal(PKNCA:::cdisc_value_variants(42), c(single = "42"))
   expect_equal(PKNCA:::cdisc_value_variants(NULL), character(0))
 })
+
+test_that("every CT code in simple_param_registry keeps a published PPTEST text", {
+  skip_if_not_installed("cdiscdata")
+
+  codes <- pknca_cdisc_codes()
+  simple_ct <- codes[
+    codes$parameter %in% simple_param_registry$name & codes$in_ct,
+  ]
+  expect_gt(nrow(simple_ct), 0L)
+  expect_true(
+    all(simple_ct$pptestcd_cdisc %in% names(simple_cdisc_texts)),
+    info = paste(
+      "CT codes missing from simple_cdisc_texts:",
+      paste(
+        setdiff(simple_ct$pptestcd_cdisc, names(simple_cdisc_texts)),
+        collapse = ", "
+      )
+    )
+  )
+  expect_equal(
+    simple_ct$pptest_cdisc,
+    unname(simple_cdisc_texts[simple_ct$pptestcd_cdisc])
+  )
+})
