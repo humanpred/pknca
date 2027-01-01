@@ -368,7 +368,11 @@ constraint.  These FDA criteria match those in `PowerTOST`'s `power.NTID()` /
 > **Note on the geometric-mean intervals.** `gm_reference`/`gm_test` and their
 > bounds are the marginal least-squares-mean intervals, so they include
 > between-subject variability and are wider than the (within-subject) confidence
-> interval for the ratio in `ci_lower`/`ci_upper`.
+> interval for the ratio in `ci_lower`/`ci_upper`.  For `model_type = "anova"`
+> and `"isc"` in designs with repeated subjects, these arm geometric means and
+> intervals come from the `"lmer"` mixed model with subject as a random effect,
+> so `gm_test / gm_reference` equals `gmr_percent / 100` only for complete
+> balanced data; parallel designs keep the subject-free `lm` fit.
 
 > **Planning vs. assessment.** PKNCA *assesses* a completed study.  Power and
 > sample-size *planning* for these designs is not in PKNCA; the
