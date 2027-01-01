@@ -222,3 +222,50 @@ test_that("zero_len_summary", {
   expect_equal(testing_function(1:5, na.rm = TRUE), 3)
   expect_equal(testing_function(), NA)
 })
+
+test_that("pknca_unique_names avoids existing names and handles edge cases", {
+  expect_identical(
+    pknca_unique_names(c("a", "b"), c("c", "d")),
+    c("c", "d")
+  )
+  expect_identical(
+    pknca_unique_names(c("a", "b"), c("a", "c")),
+    c("a.1", "c")
+  )
+  expect_identical(
+    pknca_unique_names(c("a", "a.1"), "a"),
+    "a.2"
+  )
+  # Duplicate entries in existing_names do not shift unrelated new names
+  expect_identical(
+    pknca_unique_names(c("a", "a"), c("a", "a.1")),
+    c("a.2", "a.1")
+  )
+  expect_identical(
+    pknca_unique_names(c("a", "a"), "a.1"),
+    "a.1"
+  )
+  # Duplicate entries in new_names are disambiguated among themselves
+  expect_identical(
+    pknca_unique_names("b", c("a", "a")),
+    c("a", "a.1")
+  )
+  # Empty inputs and single-name input
+  expect_identical(
+    pknca_unique_names(character(0), character(0)),
+    character(0)
+  )
+  expect_identical(
+    pknca_unique_names(c("a", "b"), character(0)),
+    character(0)
+  )
+  expect_identical(
+    pknca_unique_names(character(0), ".row_idx"),
+    ".row_idx"
+  )
+  # Invalid inputs fail validation
+  expect_error(pknca_unique_names(c("a", NA_character_), "b"))
+  expect_error(pknca_unique_names("a", c("b", NA_character_)))
+  expect_error(pknca_unique_names("a", ""))
+  expect_error(pknca_unique_names(1L, "a"))
+})
