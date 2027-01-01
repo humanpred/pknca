@@ -1460,16 +1460,7 @@ stop_secondary_ref_vary_ambiguous <- function(param, own_group, candidates) {
 # The distinct group combinations a secondary result is reported for:  one per
 # group with any result in the requesting interval's selection `mask`.
 secondary_instances <- function(results, mask, result_group_cols) {
-  if (length(result_group_cols) > 0) {
-    unique(results[mask, result_group_cols, drop = FALSE])
-  } else if (any(mask)) {
-    # Ungrouped data has one anonymous instance.  unique() cannot produce it:
-    # duplicated() on a zero-column data.frame returns length zero before R 4.5,
-    # and tibble refuses the zero-length subscript.
-    data.frame(row.names = 1L)
-  } else {
-    data.frame()
-  }
+  pknca_unique_rows(results[mask, result_group_cols, drop = FALSE])
 }
 
 # The results row a secondary result is reported on:  the first row of the requesting

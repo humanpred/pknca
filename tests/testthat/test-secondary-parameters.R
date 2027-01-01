@@ -5232,3 +5232,40 @@ test_that("secondary group lookup and exclusion propagation match mixed integer 
     )
   }
 })
+
+test_that("secondary_instances() preserves class and row count without group columns", {
+  df_res <- data.frame(PPTESTCD = c("cmax", "auclast", "cmax"), PPORRES = 1:3)
+  tb_res <- tibble::as_tibble(df_res)
+
+  expect_identical(
+    secondary_instances(df_res, c(FALSE, FALSE, FALSE), character(0)),
+    data.frame()
+  )
+  expect_identical(
+    secondary_instances(df_res, c(TRUE, FALSE, FALSE), character(0)),
+    data.frame(row.names = 1L)
+  )
+  expect_identical(
+    secondary_instances(df_res, c(TRUE, TRUE, TRUE), character(0)),
+    data.frame(row.names = 1L)
+  )
+
+  expect_identical(
+    secondary_instances(tb_res, c(FALSE, FALSE, FALSE), character(0)),
+    tibble::tibble()
+  )
+  expect_identical(
+    secondary_instances(tb_res, c(TRUE, FALSE, FALSE), character(0)),
+    tibble::tibble(.rows = 1L)
+  )
+  expect_identical(
+    secondary_instances(tb_res, c(TRUE, TRUE, TRUE), character(0)),
+    tibble::tibble(.rows = 1L)
+  )
+
+  # Non-empty group columns deduplicate by value
+  expect_identical(
+    secondary_instances(tb_res, c(TRUE, TRUE, TRUE), "PPTESTCD"),
+    tibble::tibble(PPTESTCD = c("cmax", "auclast"))
+  )
+})
