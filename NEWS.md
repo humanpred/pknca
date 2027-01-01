@@ -2679,7 +2679,9 @@ analysis that relied on the generated intervals:
   `c(0, 1, 2, 3, 4, 6, 8, 12)` with
   `conc.blq = list(before.tmax = 0.5, after.tmax = 2)`, `auclast` is now
   19.8072 when the analysis sets `first.tmax = TRUE` and 17.7374 when it sets
-  `first.tmax = FALSE`, regardless of the global `first.tmax` setting.
+  `first.tmax = FALSE`, regardless of the global `first.tmax` setting.  A
+  direct `pk.calc.half.life(first.tmax = )` call now uses that value for BLQ
+  cleaning, too.
 
 * `exclude(object, FUN = ...)` without `reason` no longer fails when the
   object's data have zero rows; the object is returned unchanged.

@@ -690,7 +690,10 @@ test_that("per-data options override globals for max.missing, keep_interval_cols
 # Non-default valid swap values for every option in PKNCA_options_defaults().
 # Every new PKNCA option must be added here; the test below fails if any option
 # in PKNCA_options_defaults() is missing or unchanged from its default.
-option_passthrough_swap_values <- function(hl_method_swap = "tobit") {
+option_passthrough_swap_values <- function(
+  hl_method_swap = "tobit",
+  allow_partial_missing_units_swap = TRUE
+) {
   list(
     adj.r.squared.factor = NA_real_,
     r.squared.factor = 0.005,
@@ -716,7 +719,7 @@ option_passthrough_swap_values <- function(hl_method_swap = "tobit") {
     single.dose.aucs = check.interval.specification(
       data.frame(start = 0, end = 12, auclast = TRUE)
     ),
-    allow_partial_missing_units = TRUE,
+    allow_partial_missing_units = allow_partial_missing_units_swap,
     auto_convert_units = FALSE,
     hl_method = hl_method_swap,
     sparse_lambda_z_se = "none",
@@ -766,6 +769,10 @@ test_that("pk.nca() reads no global option after merge_pknca_options()", {
 
   defaults <- PKNCA_options_defaults()
   swaps_ll <- option_passthrough_swap_values(hl_method_swap = "tobit")
+  swaps_ll_units <- option_passthrough_swap_values(
+    hl_method_swap = "tobit",
+    allow_partial_missing_units_swap = FALSE
+  )
   swaps_tobit <- option_passthrough_swap_values(hl_method_swap = "log-linear")
 
   # Every option in PKNCA_options_defaults() must have a non-default swap value
@@ -805,6 +812,24 @@ test_that("pk.nca() reads no global option after merge_pknca_options()", {
     dose ~ time | subject,
     route = "route",
     duration = "duration"
+  )
+  # Units variant with concu present for subject 1 and missing for subject 2 so
+  # allow_partial_missing_units decides whether pk.nca() warns or aborts.
+  d_conc_dense_units <- d_conc_dense
+  d_conc_dense_units$concu <- c(rep("ng/mL", 10L), rep(NA_character_, 10L))
+  o_conc_dense_units <- PKNCAconc(
+    d_conc_dense_units,
+    conc ~ time | subject,
+    lloq = "lloq",
+    concu = "concu",
+    timeu = "hr"
+  )
+  o_dose_dense_units <- PKNCAdose(
+    d_dose_dense,
+    dose ~ time | subject,
+    route = "route",
+    duration = "duration",
+    doseu = "mg"
   )
   ivl_dense <- data.frame(
     start = c(0, 0),
@@ -866,12 +891,16 @@ test_that("pk.nca() reads no global option after merge_pknca_options()", {
     list(
       label = "dense log-linear",
       data = PKNCAdata(
-        o_conc_dense,
-        o_dose_dense,
+        o_conc_dense_units,
+        o_dose_dense_units,
         intervals = ivl_dense,
-        options = list(conc.blq = blq_rule)
+        options = list(
+          conc.blq = blq_rule,
+          allow_partial_missing_units = TRUE
+        )
       ),
-      swaps = swaps_ll
+      swaps = swaps_ll_units,
+      expect_partial_missing_units = TRUE
     ),
     list(
       label = "sparse log-linear",
@@ -918,6 +947,11 @@ test_that("pk.nca() reads no global option after merge_pknca_options()", {
       info = case$label
     )
     expect_identical(swapped$df, base_df, info = case$label)
+    if (isTRUE(case$expect_partial_missing_units)) {
+      expect_true("PPORRESU" %in% names(base_df), info = case$label)
+      expect_true(anyNA(base_df$PPORRESU), info = case$label)
+      expect_true(any(!is.na(base_df$PPORRESU)), info = case$label)
+    }
     # Global options were restored after the swap
     expect_identical(PKNCA.options(), defaults, info = case$label)
   }
