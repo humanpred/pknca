@@ -1,5 +1,11 @@
 #' Exclude NCA parameters based on examining the parameter set.
 #'
+#' Rules that take a limit from an option (`exclude_nca_span.ratio()`,
+#' `exclude_nca_max.aucinf.pext()`, and `exclude_nca_min.hl.r.squared()`)
+#' use an explicit argument first, then the option recorded by [pk.nca()]
+#' in the results, and otherwise the [PKNCA.options()] value when the rule
+#' was created.
+#'
 #' @returns A function to give to [exclude()] as `FUN`.  Its
 #'   `pknca_affected_parameters` attribute lists the parameters it can exclude,
 #'   its `pknca_judged_by` attribute maps each parameter the rule reads to the
@@ -187,11 +193,49 @@ pknca_register_exclude_rule <- function(
 #' @param name The option name
 #' @returns The option value, with the option name in its `pknca_option`
 #'   attribute, which [exclude_nca_by_param()] records on the exclusion
-#'   function
+#'   function and `exclude_nca_resolve_threshold()` uses to look up the value
+#'   recorded by [pk.nca()]
 #' @keywords Internal
 #' @noRd
 exclude_nca_option <- function(name) {
   structure(PKNCA.options(name), pknca_option = name)
+}
+
+#' Resolve an exclusion threshold against the results object
+#'
+#' An explicit threshold has no `pknca_option` attribute and is returned
+#' unchanged.  An option-backed threshold (from `exclude_nca_option()`) reads
+#' the recorded value from `object$data$options` (validated via
+#' [PKNCA.choose.option()]) when present, and otherwise uses the global value
+#' captured when the rule was created.
+#'
+#' @param threshold A numeric threshold (possibly marked with `pknca_option`)
+#'   or `NULL`
+#' @param object The `PKNCAresults` object passed by [exclude()], or `NULL`
+#' @returns The numeric threshold to apply, or `NULL`
+#' @keywords Internal
+#' @noRd
+exclude_nca_resolve_threshold <- function(threshold, object = NULL) {
+  opt_name <- attr(threshold, "pknca_option", exact = TRUE)
+  if (is.null(opt_name)) {
+    return(threshold)
+  }
+  opts <-
+    if (is.list(object) && is.list(object$data)) {
+      object$data$options
+    }
+  if (is.list(opts) && opt_name %in% names(opts)) {
+    return(
+      suppressWarnings(
+        PKNCA.choose.option(
+          name = opt_name,
+          options = unmark_pknca_options(opts)
+        )
+      )
+    )
+  }
+  attr(threshold, "pknca_option") <- NULL
+  threshold
 }
 
 #' Record what an exclusion function can exclude and the options it uses
@@ -385,7 +429,13 @@ pknca_register_exclude_rule(
   name = "exclude_nca_span.ratio",
   description = "Exclude based on the half-life span ratio",
   arguments =
-    c(min.span.ratio = 'The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).'),
+    c(
+      min.span.ratio = paste(
+        "The minimum acceptable span ratio; if not provided, uses the",
+        '"min.span.ratio" option recorded by pk.nca(), or',
+        'PKNCA.options("min.span.ratio") when the rule is created.'
+      )
+    ),
   parameters = "span.ratio"
 )
 
@@ -446,22 +496,26 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
       max_thr = max.aucinf.pext,
       affected_parameters = iv_pred_deps
     )
-  ret_fun <- function(x, ...) {
-    res_obs <- exc_obs(x, ...)
+  ret_fun <- function(x, object = NULL, ...) {
+    limit <- exclude_nca_resolve_threshold(max.aucinf.pext, object = object)
+    res_obs <- exc_obs(x, object = object, ...)
     if (any(x$PPTESTCD == "aucivpext.inf.obs" & !is.na(x$PPORRES))) {
       res_obs[x$PPTESTCD %in% dual_obs] <- NA_character_
     }
-    res_pred <- exc_pred(x, ...)
+    res_pred <- exc_pred(x, object = object, ...)
     if (any(x$PPTESTCD == "aucivpext.inf.pred" & !is.na(x$PPORRES))) {
       res_pred[x$PPTESTCD %in% dual_pred] <- NA_character_
     }
     res_plain <- dplyr::coalesce(res_obs, res_pred)
     if (any(!is.na(res_plain))) {
-      res_plain[!is.na(res_plain)] <- sprintf("aucpext > %g", max.aucinf.pext)
+      res_plain[!is.na(res_plain)] <- sprintf("aucpext > %g", limit)
     }
-    res_iv <- dplyr::coalesce(exc_iv_obs(x, ...), exc_iv_pred(x, ...))
+    res_iv <- dplyr::coalesce(
+      exc_iv_obs(x, object = object, ...),
+      exc_iv_pred(x, object = object, ...)
+    )
     if (any(!is.na(res_iv))) {
-      res_iv[!is.na(res_iv)] <- sprintf("aucivpext > %g", max.aucinf.pext)
+      res_iv[!is.na(res_iv)] <- sprintf("aucivpext > %g", limit)
     }
     dplyr::coalesce(res_iv, res_plain)
   }
@@ -498,8 +552,9 @@ pknca_register_exclude_rule(
       max.aucinf.pext = paste(
         "The maximum acceptable percent AUC extrapolation for",
         "aucpext.inf.obs, aucpext.inf.pred, aucivpext.inf.obs, and",
-        "aucivpext.inf.pred",
-        '(uses PKNCA.options("max.aucinf.pext") if not provided).'
+        "aucivpext.inf.pred; if not provided, uses the",
+        '"max.aucinf.pext" option recorded by pk.nca(), or',
+        'PKNCA.options("max.aucinf.pext") when the rule is created.'
       )
     ),
   parameters = c(
@@ -568,7 +623,14 @@ pknca_register_exclude_rule(
   name = "exclude_nca_min.hl.r.squared",
   description = "Exclude based on half-life r-squared",
   arguments =
-    c(min.hl.r.squared = 'The minimum acceptable r-squared value for half-life (uses PKNCA.options("min.hl.r.squared") if not provided).'),
+    c(
+      min.hl.r.squared = paste(
+        "The minimum acceptable r-squared value for half-life; if not",
+        'provided, uses the "min.hl.r.squared" option recorded by',
+        'pk.nca(), or PKNCA.options("min.hl.r.squared") when the rule',
+        "is created."
+      )
+    ),
   parameters = "r.squared"
 )
 
@@ -1572,7 +1634,9 @@ exclude_nca_by_param <- function(
       renames = renames
     )
   ))
-  ret_fun <- function(x, ...) {
+  ret_fun <- function(x, object = NULL, ...) {
+    min_limit <- exclude_nca_resolve_threshold(min_thr, object = object)
+    max_limit <- exclude_nca_resolve_threshold(max_thr, object = object)
     ret <- rep(NA_character_, nrow(x))
     found_name <- intersect(parameter_names, x$PPTESTCD)
     idx_param <- if (length(found_name) == 0) integer(0) else which(x$PPTESTCD == found_name[1])
@@ -1591,10 +1655,10 @@ exclude_nca_by_param <- function(
     if (length(idx_param) == 1 && !is.na(x$PPORRES[idx_param]) && length(idx_aff_params) > 0) {
       current_value <- x$PPORRES[idx_param]
       pretty_name <- parameter # Pretty name did not convince me for some parameters (e.g, "r.squared")
-      if (isTRUE(current_value < min_thr)) {
-        ret[idx_aff_params] <- sprintf("%s < %g", pretty_name, min_thr)
-      } else if (isTRUE(current_value > max_thr)) {
-        ret[idx_aff_params] <- sprintf("%s > %g", pretty_name, max_thr)
+      if (isTRUE(current_value < min_limit)) {
+        ret[idx_aff_params] <- sprintf("%s < %g", pretty_name, min_limit)
+      } else if (isTRUE(current_value > max_limit)) {
+        ret[idx_aff_params] <- sprintf("%s > %g", pretty_name, max_limit)
       }
     }
     ret

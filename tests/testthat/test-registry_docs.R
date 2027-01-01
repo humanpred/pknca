@@ -7,7 +7,11 @@ test_that("pknca_rd_exclude_rule writes the registered descriptions as roxygen2 
         "Requires `span.ratio` in the results; [exclude()] warns",
         "(`pknca_warning_exclude_parameter_missing`) when it is absent."
       ),
-      '@param min.span.ratio The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).'
+      paste(
+        "@param min.span.ratio The minimum acceptable span ratio; if not",
+        'provided, uses the "min.span.ratio" option recorded by pk.nca(), or',
+        'PKNCA.options("min.span.ratio") when the rule is created.'
+      )
     )
   )
   # A rule without arguments has only its description

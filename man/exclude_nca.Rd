@@ -44,15 +44,15 @@ exclude_nca_tmax_coverage(
 )
 }
 \arguments{
-\item{min.span.ratio}{The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).}
+\item{min.span.ratio}{The minimum acceptable span ratio; if not provided, uses the "min.span.ratio" option recorded by pk.nca(), or PKNCA.options("min.span.ratio") when the rule is created.}
 
-\item{max.aucinf.pext}{The maximum acceptable percent AUC extrapolation for aucpext.inf.obs, aucpext.inf.pred, aucivpext.inf.obs, and aucivpext.inf.pred (uses PKNCA.options("max.aucinf.pext") if not provided).}
+\item{max.aucinf.pext}{The maximum acceptable percent AUC extrapolation for aucpext.inf.obs, aucpext.inf.pred, aucivpext.inf.obs, and aucivpext.inf.pred; if not provided, uses the "max.aucinf.pext" option recorded by pk.nca(), or PKNCA.options("max.aucinf.pext") when the rule is created.}
 
 \item{min_count}{Minimum number of measured concentrations}
 
 \item{exclude_param_pattern}{Character vector of regular expression patterns to exclude}
 
-\item{min.hl.r.squared}{The minimum acceptable r-squared value for half-life (uses PKNCA.options("min.hl.r.squared") if not provided).}
+\item{min.hl.r.squared}{The minimum acceptable r-squared value for half-life; if not provided, uses the "min.hl.r.squared" option recorded by pk.nca(), or PKNCA.options("min.hl.r.squared") when the rule is created.}
 
 \item{min.hl.adj.r.squared}{The minimum acceptable adjusted r-squared for half-life (uses 0.9 if not provided).}
 
@@ -79,7 +79,11 @@ parameters it judges, and its \code{pknca_options} attribute lists the
 \code{\link[=pknca_exclude_rules]{pknca_exclude_rules()}}).
 }
 \description{
-Exclude NCA parameters based on examining the parameter set.
+Rules that take a limit from an option (\code{exclude_nca_span.ratio()},
+\code{exclude_nca_max.aucinf.pext()}, and \code{exclude_nca_min.hl.r.squared()})
+use an explicit argument first, then the option recorded by \code{\link[=pk.nca]{pk.nca()}}
+in the results, and otherwise the \code{\link[=PKNCA.options]{PKNCA.options()}} value when the rule
+was created.
 }
 \section{Functions}{
 \itemize{

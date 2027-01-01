@@ -8,6 +8,16 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* `exclude_nca_span.ratio()`, `exclude_nca_max.aucinf.pext()`, and
+  `exclude_nca_min.hl.r.squared()`, when called without an explicit limit, now
+  use the option recorded by `pk.nca()` in `object$data$options` (from
+  `PKNCAdata(options =)` over the global `PKNCA.options()` at calculation time)
+  before falling back to `PKNCA.options()` from when the rule was created.
+  Results therefore change for analyses that pass `min.span.ratio`,
+  `max.aucinf.pext`, or `min.hl.r.squared` to `PKNCAdata(options =)`, or when
+  the global option changes between `pk.nca()` and `exclude()`.  Pass the limit
+  as an argument to the rule to choose it explicitly.
+
 * `pk.calc.auciv()`, `pk.calc.aumciv()`, `pk.calc.auxciv()`,
   `pk.calc.auciv.int()`, `pk.calc.aumciv.int()`, and `pk.calc.auxciv.int()`
   now adjust the given `auc`/`aumc` by the difference between the full profile

@@ -636,8 +636,13 @@ is_pknca_pkg_fun_name <- function(fun_name) {
     x
   },
   min.span.ratio=function(x, default=FALSE, description=FALSE) {
-    if (description)
-      return("What is the minimum span ratio required to consider a half-life valid?")
+    if (description) {
+      return(paste(
+        "What is the minimum span ratio required to consider a half-life",
+        "valid? pk.nca() records this option in the results for",
+        "exclude_nca_span.ratio()."
+      ))
+    }
     if (default)
       return(2)
     abort_check(
@@ -659,8 +664,13 @@ is_pknca_pkg_fun_name <- function(fun_name) {
     x
   },
   max.aucinf.pext=function(x, default=FALSE, description=FALSE) {
-    if (description)
-      return("What is the maximum percent extrapolation to consider an AUCinf valid?")
+    if (description) {
+      return(paste(
+        "What is the maximum percent extrapolation to consider an AUCinf",
+        "valid? pk.nca() records this option in the results for",
+        "exclude_nca_max.aucinf.pext()."
+      ))
+    }
     if (default)
       return(20)
     abort_check(
@@ -689,8 +699,13 @@ is_pknca_pkg_fun_name <- function(fun_name) {
     x
   },
   min.hl.r.squared=function(x, default=FALSE, description=FALSE) {
-    if (description)
-      return("What is the minimum r-squared value to consider a half-life calculation valid?")
+    if (description) {
+      return(paste(
+        "What is the minimum r-squared value to consider a half-life",
+        "calculation valid? pk.nca() records this option in the results for",
+        "exclude_nca_min.hl.r.squared()."
+      ))
+    }
     if (default)
       return(0.9)
     abort_check(

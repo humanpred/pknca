@@ -37,7 +37,11 @@ test_that("pknca_exclude_rules gives arguments, defaults, and options", {
     data.frame(
       argument = "min.span.ratio",
       default = NA_character_,
-      description = 'The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).'
+      description = paste(
+        "The minimum acceptable span ratio; if not provided, uses the",
+        '"min.span.ratio" option recorded by pk.nca(), or',
+        'PKNCA.options("min.span.ratio") when the rule is created.'
+      )
     )
   )
   expect_true(span_ratio$callable_with_defaults)
