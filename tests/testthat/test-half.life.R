@@ -4218,7 +4218,7 @@ test_that("max.hl.points <= min.hl.points is ignored under manual selection", {
   expect_equal(res_lt$half.life, 1, tolerance = 1e-12)
   expect_equal(res_lt$lambda.z.n.points, 4L)
 
-  # Same when passed through options or global PKNCA.options()
+  # Same when passed through pk.calc.half.life(options = )
   res_opts <- pk.calc.half.life(
     conc = conc, time = time,
     manually.selected.points = TRUE,
@@ -4226,15 +4226,11 @@ test_that("max.hl.points <= min.hl.points is ignored under manual selection", {
   )
   expect_equal(res_opts, res_lt)
 
-  initial_options <- PKNCA.options()
-  on.exit(assign("options", initial_options, envir = PKNCA:::.PKNCAEnv))
-  PKNCA.options(min.hl.points = 5, max.hl.points = 4)
-  res_global <- pk.calc.half.life(
-    conc = conc, time = time,
-    manually.selected.points = TRUE
+  # Global PKNCA.options() enforces max.hl.points > min.hl.points at set time
+  expect_error(
+    PKNCA.options(min.hl.points = 5, max.hl.points = 4),
+    class = "pknca_error_max_hl_points_not_above_min"
   )
-  expect_equal(res_global, res_lt)
-  PKNCA.options(default = TRUE)
 
   # Manual selection (Tobit): max < min succeeds and returns Tobit columns
   res_tobit <- pk.calc.half.life(
@@ -4248,21 +4244,34 @@ test_that("max.hl.points <= min.hl.points is ignored under manual selection", {
   expect_equal(res_tobit$lambda.z.n.points.blq, 2L)
   expect_null(res_tobit$r.squared)
 
-  # Through pk.nca() with include_half.life and min.hl.points >= max.hl.points
+  # PKNCAdata() enforces max.hl.points > min.hl.points when both are supplied,
+  # while pk.nca() with include_half.life ignores merged max.hl.points <= min.hl.points
   d_conc <- data.frame(
     subject = 1,
     time = 0:4,
     conc = c(20, 10, 5, 2.5, 1.25),
     include_hl = c(FALSE, TRUE, TRUE, TRUE, TRUE)
   )
+  expect_error(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject, include_half.life = "include_hl"),
+      intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+      options = list(min.hl.points = 5, max.hl.points = 4)
+    ),
+    class = "pknca_error_max_hl_points_not_above_min"
+  )
+  saved_options <- PKNCA.options()
+  withr::defer(assign("options", saved_options, envir = PKNCA:::.PKNCAEnv))
+  PKNCA.options(min.hl.points = 5, max.hl.points = 6)
   o_data <- PKNCAdata(
     PKNCAconc(d_conc, conc ~ time | subject, include_half.life = "include_hl"),
     intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
-    options = list(min.hl.points = 5, max.hl.points = 4)
+    options = list(max.hl.points = 4)
   )
   res_nca <- as.data.frame(suppressMessages(pk.nca(o_data)), out_format = "wide")
   expect_equal(res_nca$half.life, 1, tolerance = 1e-12)
   expect_equal(res_nca$lambda.z.n.points, 4)
+  PKNCA.options(default = TRUE)
 
   # Degenerate inputs under manual selection with max.hl.points <= min.hl.points
   expect_warning(

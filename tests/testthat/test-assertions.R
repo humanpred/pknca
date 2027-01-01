@@ -377,3 +377,47 @@ test_that("every flag refuses a value longer than one with its classed error, on
     )
   }
 })
+
+test_that("assert_aucmethod() validates choices and rejects NULL and degenerate inputs", {
+  expect_identical(assert_aucmethod(), "lin up/log down")
+  expect_identical(assert_aucmethod("lin up/log down"), "lin up/log down")
+  expect_identical(assert_aucmethod("linear"), "linear")
+  expect_identical(assert_aucmethod("lin-log"), "lin-log")
+
+  for (bad in list(NULL, NA_character_, character(0), "", 123, c("linear", "lin-log"), "foo")) {
+    err <- expect_error(
+      assert_aucmethod(bad),
+      class = "pknca_error_invalid_option_auc_method"
+    )
+    expect_s3_class(err, "pknca_error_invalid_option")
+  }
+})
+
+test_that("option_error_class() builds expected class vectors", {
+  expect_identical(
+    option_error_class("auc.method"),
+    c("pknca_error_invalid_option_auc_method", "pknca_error_invalid_option")
+  )
+  expect_identical(
+    option_error_class("conc.na", subclass = "pknca_error_conc_na_invalid"),
+    c(
+      "pknca_error_conc_na_invalid",
+      "pknca_error_invalid_option_conc_na",
+      "pknca_error_invalid_option"
+    )
+  )
+})
+
+test_that("match_option_choice() matches choices and rejects degenerate inputs", {
+  choices <- c("alpha", "beta")
+  expect_identical(match_option_choice("alpha", choices, "my.opt"), "alpha")
+  expect_identical(match_option_choice("bet", choices, "my.opt"), "beta")
+
+  for (bad in list(NULL, NA_character_, character(0), "", 1, c("alpha", "beta"), "gamma")) {
+    err <- expect_error(
+      match_option_choice(bad, choices, "my.opt"),
+      class = "pknca_error_invalid_option_my_opt"
+    )
+    expect_s3_class(err, "pknca_error_invalid_option")
+  }
+})

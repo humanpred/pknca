@@ -237,19 +237,7 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
     assert_dose_join_keys(o_conc = ret$conc, o_dose = ret$dose)
   }
   # Check the options
-  checkmate::assert_list(
-    x = options,
-    names = if (length(options) > 0) "named" else NULL
-  )
-
-  if (length(options) > 0) {
-    checkmate::assert_named(options)
-    for (n in names(options)) {
-      tmp.opt <- list(options[[n]], TRUE)
-      names(tmp.opt) <- c(n, "check")
-      do.call(PKNCA.options, tmp.opt)
-    }
-  }
+  validate_pknca_options(options)
   ret$options <- options
 
   # Which profiles the automatic reference finder may use for secondary
