@@ -53,8 +53,7 @@ every subject is missing has a known concentration, which enters sparse
 estimates but not their variance.}
 
 \item{...}{Additional arguments.  Only \code{conc.blq} (see \code{\link[=clean.conc.blq]{clean.conc.blq()}})
-is accepted here (wrappers also forward \code{method}, where only \code{"linear"}
-is supported); any other argument raises
+is accepted; any other argument raises
 \code{pknca_error_sparse_unused_argument}.}
 
 \item{options}{List of changes to the default PKNCA options (see
@@ -86,6 +85,12 @@ with the delta method.  With the linear trapezoidal rule, the AUMC from time
 a nonzero mean concentration at time 0 is used as \eqn{C_0} when it is
 above the next mean; a zero there, measured or imputed (as by the
 \code{start_conc0} imputation), or a trough at or below the next mean, is not.
+}
+\details{
+The sparse variance theory is defined for the linear trapezoidal
+rule only, so these use the linear trapezoidal rule on the BLQ-cleaned
+mean profile and ignore the \code{auc.method} option; \code{\link[=pk.nca]{pk.nca()}} says so when
+the option is set to anything else.
 }
 \section{Functions}{
 \itemize{

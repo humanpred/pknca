@@ -1562,6 +1562,13 @@ d_result[grepl("^au.*inf|^lambda.z$", d_result$PPTESTCD), c("PPTESTCD", "PPORRES
 summary(o_nca)
 ```
 
+The sparse estimators of `aucinf.obs` and `aumcinf.obs` (and their IV bolus
+counterparts `aucivinf.obs` and `aumcivinf.obs`) integrate the BLQ-cleaned mean
+profile with the linear trapezoidal rule only and ignore the `auc.method`
+option; `pk.nca()` notes this once per run when `auc.method` asks for anything
+else.  Parameters without a sparse estimator that fall back to the mean
+profile, such as `aucinf.pred` and `aumcinf.pred`, do follow `auc.method`.
+
 The `sparse_lambda_z_se` option (set globally with `PKNCA.options()` or for
 one analysis with the `options` argument of `PKNCAdata()`) is `"delta"` (the
 default) for the delta method or `"none"` for Yuan's method.  The method used

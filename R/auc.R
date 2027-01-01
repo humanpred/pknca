@@ -530,6 +530,9 @@ pk.calc.aumcall_sparse <- function(conc, time, subject, ..., options=list()) {
 #'
 #' @inheritParams pk.calc.sparse_auc
 #' @inheritParams pk.calc.half.life
+#' @param ... Additional arguments.  Only `conc.blq` (see [clean.conc.blq()])
+#'   is accepted; any other argument raises
+#'   `pknca_error_sparse_unused_argument`.
 #' @param lambda.z The elimination rate of the mean profile
 #' @param lambda.z.time.first,lambda.z.time.last,lambda.z.n.points The first
 #'   and last time and the number of points of the half-life fit to the mean
@@ -537,6 +540,10 @@ pk.calc.aumcall_sparse <- function(conc, time, subject, ..., options=list()) {
 #' @returns A data.frame with the point estimate, its standard error, and the
 #'   degrees of freedom, named for the parameter (`aucinf.obs`, `aucinf.obs_se`,
 #'   and `aucinf.obs_df`, or the `aumcinf.obs` equivalents)
+#' @details The sparse variance theory is defined for the linear trapezoidal
+#'   rule only, so these use the linear trapezoidal rule on the BLQ-cleaned
+#'   mean profile and ignore the `auc.method` option; [pk.nca()] says so when
+#'   the option is set to anything else.
 #' @references
 #' Yuan J. Estimation of variance for AUC in animal studies.  Journal of
 #' Pharmaceutical Sciences.  1993;82(7):761-763. doi:10.1002/jps.2600820718

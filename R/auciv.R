@@ -482,6 +482,10 @@ pknca_concept(pk.calc.aumciv.int) <- "aumc"
 #' @returns A data.frame with the point estimate, its standard error, and the
 #'   degrees of freedom, named for the parameter (for example, `aucivlast`,
 #'   `aucivlast_se`, and `aucivlast_df`)
+#' @details The sparse variance theory is defined for the linear trapezoidal
+#'   rule only, so these use the linear trapezoidal rule on the BLQ-cleaned
+#'   mean profile and ignore the `auc.method` option; [pk.nca()] says so when
+#'   the option is set to anything else.
 #' @family Sparse Methods
 #' @export
 pk.calc.aucivlast_sparse <- function(conc, time, subject, ..., options = list()) {
