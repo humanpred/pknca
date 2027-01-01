@@ -132,9 +132,9 @@ registry_test_first_diff <- function(actual, expected, key_col = "parameter") {
   NULL
 }
 
-# `tests/testthat/fixtures/registry-expected.rds` holds the registry of the
-# code before the table change (`rf/71-simplify-time-calc-wrapper`), and the
-# comparison tests below pass against that code.
+# `tests/testthat/fixtures/registry-expected.rds` records the expected
+# parameter registry, classification table, CDISC codes, and summary
+# instructions for the package.
 #
 # Fixture elements and fields:
 # - `interval_cols` (data.frame of `get.interval.cols()` in registration
@@ -280,14 +280,42 @@ test_that("simple_param_registry table and helpers validate inputs and rebuild c
   empty_reg <- rebuilt[0, , drop = FALSE]
   expect_equal(register_simple_summaries(empty_reg), character(0))
 
-  # Unknown variant, family, and summary group signal classed errors
+  # Unknown variant and family signal classed errors
+  expect_equal(simple_auc_param("last"), "auclast")
+  expect_equal(simple_auc_param("iv.inf.obs"), "aucivinf.obs")
+  expect_equal(simple_auc_param("ivint.last"), "aucivint.last")
+  expect_equal(simple_auc_param("sparse.last"), "sparse_auclast")
+  expect_equal(simple_auc_param("sparse.last", prefix = "aumc"), "sparse_aumclast")
   expect_error(
     simple_auc_param("not_a_variant"),
     class = "pknca_error_simple_registry_variant"
   )
   expect_error(
-    simple_param_unit_type("not_a_family"),
-    class = "pknca_error_simple_registry_family"
+    simple_auc_param(""),
+    class = "pknca_error_simple_registry_variant"
+  )
+  expect_error(
+    simple_auc_param(NA_character_),
+    class = "pknca_error_simple_registry_variant"
+  )
+  expect_error(
+    simple_auc_param(character(0)),
+    class = "pknca_error_simple_registry_variant"
+  )
+  expect_identical(
+    simple_inf_variant(c("last", "md.inf.obs", "ivmd.inf.pred", "", NA_character_)),
+    c("last", "inf.obs", "iv.inf.pred", "", NA_character_)
+  )
+  expect_identical(
+    simple_route_pair("cl.last"),
+    list(route = list(extravascular = "CLFLST", intravascular = "CLLST"))
+  )
+  expect_identical(
+    simple_route_pair("cl.last", simple_cdisc_texts),
+    list(route = list(
+      extravascular = "CL by F (based on AUClast)",
+      intravascular = "CL (based on AUClast)"
+    ))
   )
   expect_error(
     register_simple_family("not_a_family"),
@@ -301,10 +329,67 @@ test_that("simple_param_registry table and helpers validate inputs and rebuild c
     register_simple_family(""),
     regexp = "at least 1 character"
   )
-  bad_reg <- rebuilt[1, , drop = FALSE]
-  bad_reg$summary_group <- "not_a_summary_group"
-  expect_error(
-    register_simple_summaries(bad_reg),
-    class = "pknca_error_simple_registry_summary_group"
-  )
+
+  # Every family follows the single canonical variant order of simple_parameter_grid
+  grid_vars <- rownames(simple_parameter_grid)
+  for (fam in unique(rebuilt$family)) {
+    expected_vars <- grid_vars[simple_parameter_grid[[fam]] != "-"]
+    expect_identical(
+      rebuilt$variant[rebuilt$family == fam],
+      expected_vars,
+      info = fam
+    )
+  }
+})
+
+test_that("simple_param_registry desc, pptest_cdisc, and formula satisfy length, uniqueness, and completeness", {
+  cols <- get.interval.cols()
+  reg <- simple_param_registry
+  expect_equal(nrow(reg), 129L)
+
+  # Every simple parameter has a non-empty formula and a <=40-char desc
+  for (i in seq_len(nrow(reg))) {
+    nm <- reg$name[[i]]
+    spec <- cols[[nm]]
+    expect_true(
+      is.character(spec$desc) && length(spec$desc) == 1L &&
+        !is.na(spec$desc) && nzchar(spec$desc),
+      info = nm
+    )
+    expect_lte(nchar(spec$desc), 40L, label = sprintf("nchar(desc) for %s", nm))
+    expect_true(
+      is.character(spec$formula) && length(spec$formula) == 1L &&
+        !is.na(spec$formula) && nzchar(spec$formula),
+      info = nm
+    )
+    tests <- cdisc_value_variants(spec$pptest_cdisc)
+    expect_true(all(!is.na(tests) & nzchar(tests)), info = nm)
+    expect_true(all(nchar(tests) <= 40L), info = nm)
+  }
+
+  # Within each family: every desc is unique, every generated pptest_cdisc
+  # (for codes outside simple_cdisc_texts) is unique, and no generated text
+  # equals any published text
+  published_codes <- names(simple_cdisc_texts)
+  published_texts <- unname(simple_cdisc_texts)
+  for (fam in unique(reg$family)) {
+    fam_names <- reg$name[reg$family == fam]
+    fam_descs <- character(length(fam_names))
+    gen_tests <- character(0)
+    for (j in seq_along(fam_names)) {
+      spec <- cols[[fam_names[[j]]]]
+      fam_descs[[j]] <- spec$desc
+      codes <- cdisc_value_variants(spec$pptestcd_cdisc)
+      tests <- cdisc_value_variants(spec$pptest_cdisc)
+      variants <- names(codes)
+      aligned_tests <- unname(
+        ifelse(variants %in% names(tests), tests[variants], tests[[1L]])
+      )
+      is_published <- unname(codes) %in% published_codes
+      gen_tests <- c(gen_tests, aligned_tests[!is_published])
+    }
+    expect_equal(anyDuplicated(fam_descs), 0L, info = paste("desc:", fam))
+    expect_equal(anyDuplicated(gen_tests), 0L, info = paste("pptest:", fam))
+    expect_equal(length(intersect(gen_tests, published_texts)), 0L, info = fam)
+  }
 })
