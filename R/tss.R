@@ -282,14 +282,37 @@ pk.tss <- function(...,
                    check=TRUE,
                    level=0.95) {
   type <- match.arg(type, several.ok=TRUE)
-  # Checked once here, so that each method does not warn for it again
-  if (length(level) > 1) {
-    rlang::warn("Only first value of level is being used", class = "pknca_warning_tss_level_multiple")
-    level <- level[1]
+  dot_names <- ...names()
+  has_mono <- "monoexponential" %in% type
+  has_step <- "stepwise.linear" %in% type
+  check_args <- list(level = level, call = rlang::current_env())
+  if (has_step) {
+    check_args["min.points"] <-
+      if ("min.points" %in% dot_names) {
+        list(...elt(match("min.points", dot_names)))
+      } else {
+        list(3)
+      }
   }
+  if (has_mono) {
+    check_args["tss.fraction"] <-
+      if ("tss.fraction" %in% dot_names) {
+        list(...elt(match("tss.fraction", dot_names)))
+      } else {
+        list(0.9)
+      }
+    check_args["output"] <-
+      if ("output" %in% dot_names) {
+        list(...elt(match("output", dot_names)))
+      } else {
+        list(c("population", "popind", "individual", "single"))
+      }
+  }
+  validated <- do.call(pk.tss.check_arguments, check_args)
   ret <- NA
-  if ("monoexponential" %in% type) {
-    ret_monoexponential <- pk.tss.monoexponential(..., check=check, level=level)
+  if (has_mono) {
+    ret_monoexponential <-
+      pk.tss.monoexponential_run(..., .validated = validated, check = check)
     if (identical(NA, ret)) {
       ret <- ret_monoexponential
     } else {
@@ -299,8 +322,9 @@ pk.tss <- function(...,
     # doesn't happen again in stepwise.linear)
     check <- FALSE
   }
-  if ("stepwise.linear" %in% type) {
-    ret_stepwise <- pk.tss.stepwise.linear(..., check=check, level=level)
+  if (has_step) {
+    ret_stepwise <-
+      pk.tss.stepwise.linear_run(..., .validated = validated, check = check)
     if (identical(NA, ret)) {
       ret <- ret_stepwise
     } else {
@@ -310,6 +334,147 @@ pk.tss <- function(...,
     }
   }
   ret
+}
+
+#' Validate scalar and choice arguments for time-to-steady-state estimators
+#'
+#' Validates any of `min.points`, `level`, `tss.fraction`, and `output` that
+#' are supplied so that [pk.tss()], [pk.tss.monoexponential()], and
+#' [pk.tss.stepwise.linear()] share one set of checks, warnings, and classed
+#' errors before data preparation.
+#'
+#' @param level Confidence level, strictly between 0 and 1.
+#' @param tss.fraction Fraction of steady state, strictly between 0 and 1.
+#' @param min.points Minimum number of dosing times (at least 3).
+#' @param output Monoexponential output types.
+#' @param ... Unused; reserved for additional argument checks.
+#' @param call Calling environment passed to error helpers.
+#' @returns A named list containing the validated values of the supplied
+#'   arguments.
+#' @keywords Internal
+#' @noRd
+pk.tss.check_arguments <- function(level,
+                                   tss.fraction,
+                                   min.points,
+                                   output,
+                                   ...,
+                                   call = rlang::caller_env()) {
+  ret <- list()
+  if (!missing(min.points)) {
+    abort_check(
+      checkmate::check_vector(min.points, min.len = 1),
+      "min.points",
+      class = "pknca_error_tss_argument_invalid",
+      call = call
+    )
+    if (length(min.points) > 1) {
+      rlang::warn(
+        "Only first value of min.points is used",
+        class = "pknca_warning_min_points_length"
+      )
+      min.points <- min.points[1]
+    }
+    abort_check(
+      checkmate::check_number(min.points, lower = 3),
+      "min.points",
+      class = "pknca_error_tss_argument_invalid",
+      call = call
+    )
+    ret$min.points <- min.points
+  }
+  if (!missing(level)) {
+    abort_check(
+      checkmate::check_vector(level, min.len = 1),
+      "level",
+      class = "pknca_error_tss_argument_invalid",
+      call = call
+    )
+    if (length(level) > 1) {
+      rlang::warn(
+        "Only first value of level is being used",
+        class = "pknca_warning_tss_level_multiple"
+      )
+      level <- level[1]
+    }
+    abort_check(
+      checkmate::check_number(level, na.ok = FALSE),
+      "level",
+      class = "pknca_error_tss_argument_invalid",
+      call = call
+    )
+    if (level <= 0 || level >= 1) {
+      rlang::abort(
+        "level must be between 0 and 1, exclusive",
+        class = "pknca_error_tss_level_range",
+        call = call
+      )
+    }
+    ret$level <- level
+  }
+  if (!missing(tss.fraction)) {
+    abort_check(
+      checkmate::check_vector(tss.fraction, min.len = 1),
+      "tss.fraction",
+      class = "pknca_error_tss_argument_invalid",
+      call = call
+    )
+    if (length(tss.fraction) > 1) {
+      rlang::warn(
+        "Only first value of tss.fraction is being used",
+        class = "pknca_warning_tss_fraction_multiple"
+      )
+      tss.fraction <- tss.fraction[1]
+    }
+    abort_check(
+      checkmate::check_number(tss.fraction, na.ok = FALSE),
+      "tss.fraction",
+      class = "pknca_error_tss_argument_invalid",
+      call = call
+    )
+    if (tss.fraction <= 0 || tss.fraction >= 1) {
+      rlang::abort(
+        "tss.fraction must be between 0 and 1, exclusive",
+        class = "pknca_error_tss_fraction_range",
+        call = call
+      )
+    } else if (tss.fraction < 0.8) {
+      rlang::warn(
+        "tss.fraction is usually >= 0.8",
+        class = "pknca_warning_tss_fraction_small"
+      )
+    }
+    ret$tss.fraction <- tss.fraction
+  }
+  if (!missing(output)) {
+    output_choices <- c("population", "popind", "individual", "single")
+    ret$output <-
+      tss_match_output(output, choices = output_choices, call = call)
+  }
+  ret
+}
+
+#' Match monoexponential TSS `output` choices with a classed error
+#'
+#' @param output Candidate `output` argument.
+#' @param choices Allowed output names.
+#' @param call Calling environment for error reporting.
+#' @returns Character vector of matched output names (`choices[1]` for `NULL`).
+#' @keywords Internal
+#' @noRd
+tss_match_output <- function(output, choices, call = rlang::caller_env()) {
+  res <-
+    tryCatch(
+      match.arg(output, choices = choices, several.ok = TRUE),
+      error = identity
+    )
+  if (inherits(res, "error")) {
+    rlang::abort(
+      conditionMessage(res),
+      class = "pknca_error_tss_argument_invalid",
+      call = call
+    )
+  }
+  res
 }
 
 #' Rows of the table of time-to-steady-state estimates

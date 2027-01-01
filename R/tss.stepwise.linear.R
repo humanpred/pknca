@@ -36,27 +36,36 @@
 pk.tss.stepwise.linear <- function(...,
                                    min.points=3, level=0.95, verbose=FALSE,
                                    check=TRUE) {
-  # Check inputs
-  modeldata <- pk.tss.data.prep(..., check=check)
-  abort_check(checkmate::check_vector(min.points, min.len = 1), "min.points", class = "pknca_error_tss_argument_invalid")
-  abort_check(checkmate::check_vector(level, min.len = 1), "level", class = "pknca_error_tss_argument_invalid")
-  if (!length(min.points) == 1) {
-    rlang::warn("Only first value of min.points is used", class = "pknca_warning_min_points_length")
-    min.points <- min.points[1]
-  }
+  validated <-
+    pk.tss.check_arguments(
+      level = level,
+      min.points = min.points
+    )
+  pk.tss.stepwise.linear_run(
+    ...,
+    .validated = validated,
+    verbose = verbose,
+    check = check
+  )
+}
 
-  checkmate::assert_number(min.points, lower = 3)
-
-  if (!length(level) == 1) {
-    rlang::warn("Only first value of level is being used", class = "pknca_warning_tss_level_multiple")
-    level <- level[1]
-  }
-
-  checkmate::assert_numeric(level, any.missing = FALSE)
-
-  if (level <= 0 || level >= 1) {
-    rlang::abort("level must be between 0 and 1, exclusive", class = "pknca_error_tss_level_range")
-  }
+#' Execute stepwise-linear Tss estimation with validated arguments
+#'
+#' @param ... Passed to [pk.tss.data.prep()].
+#' @param .validated List returned by [pk.tss.check_arguments()] containing
+#'   `level` and `min.points`.
+#' @param verbose See [pk.tss.stepwise.linear()].
+#' @param check See [pk.tss.data.prep()].
+#' @returns A data frame with `"estimates"` attribute.
+#' @keywords Internal
+#' @noRd
+pk.tss.stepwise.linear_run <- function(...,
+                                       .validated,
+                                       verbose = FALSE,
+                                       check = TRUE) {
+  min.points <- .validated$min.points
+  level <- .validated$level
+  modeldata <- pk.tss.data.prep(..., check = check)
 
   # Confirm that we may have sufficient data to complete the
   # modeling.  Because of the variety of methods used for estimating
