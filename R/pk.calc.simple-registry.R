@@ -3,61 +3,53 @@
 # R/pk.calc.simple.R calls register_simple_family() and
 # register_simple_summaries() at load time.
 
-# Family metadata and LaTeX formula templates (<v> = parameter subscript,
-# <in> = input subscript, <b> = infinite-AUC subscript in multi-dose MRT).
+# Family metadata and LaTeX templates (<v> = parameter subscript, <in> = input
+# subscript, <b> = infinite-AUC subscript, <dose>/<mit> from simple_contexts).
 simple_families <- tibble::tribble(
-  ~family, ~fun, ~unit_type, ~label, ~needs, ~formula,
-  "thalf.eff", "pk.calc.thalf.eff", "time", "Effective half-life", "mrt",
+  ~family, ~fun, ~unit_type, ~label, ~formula,
+  "thalf.eff", "pk.calc.thalf.eff", "time", "Effective half-life",
     "$t_{1/2,\\text{eff},<v>} = \\ln(2) \\cdot MRT_{<v>}$",
-  "kel", "pk.calc.kel", "inverse_time", "Kel", "mrt",
+  "kel", "pk.calc.kel", "inverse_time", "Kel",
     "$k_{el,<v>} = \\frac{1}{MRT_{<v>}}$",
-  "cl", "pk.calc.cl", "clearance", "CL", "auc",
-    "$CL_{<v>} = \\frac{Dose}{AUC_{<v>}}$",
-  "f", "pk.calc.f", "fraction", "Bioavailability", "auc",
+  "cl", "pk.calc.cl", "clearance", "CL",
+    "$CL_{<v>} = \\frac{<dose>}{AUC_{<v>}}$",
+  "f", "pk.calc.f", "fraction", "Bioavailability",
     "$F_{<v>} = \\frac{AUC_{<v>,2} / Dose_2}{AUC_{<v>,1} / Dose_1}$",
-  "mrt", "pk.calc.mrt", "time", "MRT", "auc aumc",
-    "$MRT_{<v>} = \\frac{AUMC_{<in>}}{AUC_{<in>}}$",
-  "vz", "pk.calc.vz", "volume", "Vz", "cl",
+  "mrt", "pk.calc.mrt", "time", "MRT",
+    "$MRT_{<v>} = \\frac{AUMC_{<in>}}{AUC_{<in>}}<mit>$",
+  "vz", "pk.calc.vz", "volume", "Vz",
     "$V_{z,<v>} = \\frac{CL_{<v>}}{\\lambda_z}$",
-  "vss", "pk.calc.vss", "volume", "Vss", "cl mrt",
+  "vss", "pk.calc.vss", "volume", "Vss",
     "$V_{ss,<v>} = CL_{<in>} \\cdot MRT_{<v>}$",
-  "cav", "pk.calc.cav", "conc", "Cav", "auc",
+  "cav", "pk.calc.cav", "conc", "Cav",
     "$C_{av,<v>} = \\frac{AUC_{<v>}}{t_{\\text{end}} - t_{\\text{start}}}$"
 )
 
-# Formula templates that override simple_families$formula for specific contexts.
-simple_formula_exceptions <- tibble::tribble(
-  ~family, ~context, ~formula,
-  "cl",  "iv",    "$CL_{<v>} = \\frac{Dose_{\\text{iv}}}{AUC_{<v>}}$",
-  "cl",  "ivint", "$CL_{<v>} = \\frac{Dose_{\\text{iv}}}{AUC_{<v>}}$",
-  "mrt", "iv",    "$MRT_{<v>} = \\frac{AUMC_{<in>}}{AUC_{<in>}} - \\text{MIT}$",
-  "mrt", "ivint", "$MRT_{<v>} = \\frac{AUMC_{<in>}}{AUC_{<in>}} - \\text{MIT}$",
-  "mrt", "md", paste0(
-    "$MRT_{<v>} = \\frac{AUMC_{<in>}}{AUC_{<in>}} + ",
-    "\\tau \\cdot \\frac{AUC_{<b>} - AUC_{<in>}}{AUC_{<in>}}$"
-  ),
-  "mrt", "ivmd", paste0(
-    "$MRT_{<v>} = \\frac{AUMC_{<in>}}{AUC_{<in>}} + ",
-    "\\tau \\cdot \\frac{AUC_{<b>} - AUC_{<in>}}{AUC_{<in>}} - \\text{MIT}$"
-  )
+simple_mrt_md_formula <- paste0(
+  "$MRT_{<v>} = \\frac{AUMC_{<in>}}{AUC_{<in>}} + ",
+  "\\tau \\cdot \\frac{AUC_{<b>} - AUC_{<in>}}{AUC_{<in>}}<mit>$"
 )
 
-# Dosing contexts: variant prefix, MRT function, desc text, pretty_name text.
+# Dosing contexts: variant prefix, MRT function, labels, and formula terms.
 simple_contexts <- tibble::tribble(
-  ~prefix,  ~mrt_fun,            ~desc,              ~pretty,
-  "",       "pk.calc.mrt",       "",                 "",
-  "int",    "pk.calc.mrt",       "",                 "",
-  "iv",     "pk.calc.mrt.iv",    "IV, ",             "for IV dosing, ",
-  "ivint",  "pk.calc.mrt.iv",    "IV, ",             "for IV dosing, ",
-  "md",     "pk.calc.mrt.md",    "multi-dose, ",     "for multiple dosing, ",
-  "ivmd",   "pk.calc.mrt.md.iv", "IV, multi-dose, ",
+  ~context, ~mrt_fun, ~desc, ~pretty, ~dose, ~mit,
+  "", "pk.calc.mrt", "", "", "Dose", "",
+  "int", "pk.calc.mrt", "", "", "Dose", "",
+  "iv", "pk.calc.mrt.iv", "IV, ", "for IV dosing, ",
+    "Dose_{\\text{iv}}", " - \\text{MIT}",
+  "ivint", "pk.calc.mrt.iv", "IV, ", "for IV dosing, ",
+    "Dose_{\\text{iv}}", " - \\text{MIT}",
+  "md", "pk.calc.mrt.md", "multi-dose, ", "for multiple dosing, ", "Dose", "",
+  "ivmd", "pk.calc.mrt.md.iv", "IV, multi-dose, ",
     "for multiple dosing of an IV infusion, ",
-  "sparse", "pk.calc.mrt",       "sparse, ",         "for sparse data, "
+    "Dose_{\\text{iv}}", " - \\text{MIT}",
+  "sparse", "pk.calc.mrt", "sparse, ", "for sparse data, ", "Dose", ""
 )
 
-# CDISC PPTESTCD grid (canonical variant order x families).
-# "-" = absent; "=" = uncoded (defaults to name); "*" = route-keyed pair below.
-simple_cdisc_grid <- utils::read.table(
+# Parameters that exist in the eight families (canonical variant order x
+# families) and their CDISC PPTESTCD codes: "-" = absent; "=" = uncoded
+# (defaults to parameter name); "*" = route-keyed pair below.
+simple_parameter_grid <- utils::read.table(
   header = TRUE, row.names = 1, check.names = FALSE, stringsAsFactors = FALSE,
   text = "
 variant        thalf.eff kel     cl   f   mrt      vz   vss      cav
@@ -99,11 +91,11 @@ simple_cdisc_route_codes <- c(
 # Published CDISC PPTEST texts keyed by PPTESTCD (PKNCA-defined codes use desc).
 simple_cdisc_texts <- c(
   EFFHL = "Effective Half-Life (based on AUClast)",
+  FAB = "Absolute Bioavailability",
   CLFLST = "CL by F (based on AUClast)", CLLST = "CL (based on AUClast)",
   CLFALL = "CL by F (based on AUCall)", CLALL = "CL (based on AUCall)",
   CLFO = "Total CL Obs by F", CLO = "Total CL Obs",
   CLFP = "Total CL Pred by F", CLP = "Total CL Pred",
-  FAB = "Absolute Bioavailability",
   MRTEVFO = "MRT Extravasc Infinity Obs",
   MRTICFO = "MRT IV Cont Inf Infinity Obs",
   MRTEVFP = "MRT Extravasc Infinity Pred",
@@ -113,222 +105,222 @@ simple_cdisc_texts <- c(
   MRTIBIFO = "MRT Intravasc Infinity Obs",
   MRTIBIFP = "MRT Intravasc Infinity Pred",
   MRTIBLST = "MRT Intravasc to Last Nonzero Conc",
-  VZFO = "Vz by F Obs", VZO = "Vz Obs",
-  VZFP = "Vz by F Pred", VZP = "Vz Pred",
+  VZFO = "Vz by F Obs", VZO = "Vz Obs", VZFP = "Vz by F Pred", VZP = "Vz Pred",
   VSSFO = "Vss by F Obs", VSSO = "Vol Dist Steady State Obs",
   VSSFP = "Vss by F Pred", VSSP = "Vol Dist Steady State Pred",
   VSSFLST = "Vss by F (based on AUClast)", VSSLST = "Vss (based on AUClast)",
   CAVG = "Average Conc", CAVGINT = "Average Conc from T1 to T2"
 )
 
-simple_auc_variants <- rownames(simple_cdisc_grid)[
-  !grepl("^(iv)?md\\.", rownames(simple_cdisc_grid))
-]
+simple_auc_variants <- grep(
+  "^(iv)?md\\.", rownames(simple_parameter_grid), value = TRUE, invert = TRUE
+)
+
+simple_inf_variant <- function(variant) sub("^(iv)md|^md\\.", "\\1", variant)
 
 # Map a variant suffix to its AUC parameter name (or AUMC via prefix = "aumc").
 simple_auc_param <- function(variant, prefix = "auc") {
-  if (!(variant %in% simple_auc_variants)) {
+  if (!checkmate::test_string(variant) || !(variant %in% simple_auc_variants)) {
     rlang::abort(
-      sprintf("Unknown simple-parameter variant: '%s'", variant),
+      sprintf(
+        "Unknown simple-parameter variant: '%s'",
+        paste(variant, collapse = ",")
+      ),
       class = "pknca_error_simple_registry_variant"
     )
   }
-  if (identical(variant, "sparse.last")) {
-    return(paste0("sparse_", prefix, "last"))
-  }
+  if (variant == "sparse.last") return(paste0("sparse_", prefix, "last"))
   paste0(prefix, sub("^iv\\.", "iv", variant))
 }
 
 # Formalsmap and depends for one (family, variant).
 simple_param_inputs <- function(family, variant) {
-  if (identical(family, "f")) {
+  if (family == "f") {
     auc <- simple_auc_param(variant)
-    return(list(
-      formalsmap = list(
-        dose1 = pknca_ref("totdose"), auc1 = pknca_ref(auc),
-        dose2 = "totdose", auc2 = auc
-      ),
-      depends = c("totdose", auc)
-    ))
+    fm <- list(
+      dose1 = pknca_ref("totdose"), auc1 = pknca_ref(auc),
+      dose2 = "totdose", auc2 = auc
+    )
+    return(list(formalsmap = fm, depends = c("totdose", auc)))
   }
   is_md <- grepl("^(iv)?md\\.", variant)
   src <- if (is_md) sub("md\\.", "int.", variant) else variant
-  needs <- strsplit(
-    simple_families$needs[simple_families$family == family], " ", fixed = TRUE
-  )[[1]]
-  fm <- list()
-  for (nm in needs) {
-    v_in <- if (identical(nm, "mrt")) variant else src
-    fm[[nm]] <- if (nm %in% c("auc", "aumc")) {
-      simple_auc_param(v_in, prefix = nm)
-    } else {
-      paste0(nm, ".", v_in)
-    }
-  }
-  if (is_md && identical(family, "mrt")) {
-    names(fm) <- c("auctau", "aumctau")
-    fm$aucinf <- simple_auc_param(
-      sub("^ivmd\\.", "iv.", sub("^md\\.", "", variant))
+  fm <- switch(family,
+    thalf.eff = , kel = list(mrt = paste0("mrt.", variant)),
+    cl = , cav = list(auc = simple_auc_param(src)),
+    vz = list(cl = paste0("cl.", src)),
+    vss = list(cl = paste0("cl.", src), mrt = paste0("mrt.", variant)),
+    mrt = if (is_md) list(
+      auctau = simple_auc_param(src), aumctau = simple_auc_param(src, "aumc"),
+      aucinf = simple_auc_param(simple_inf_variant(variant))
+    ) else list(
+      auc = simple_auc_param(src), aumc = simple_auc_param(src, "aumc")
     )
-  }
-  deps <- unlist(fm, use.names = FALSE)
-  if (identical(family, "vz")) deps <- c(deps, "lambda.z")
+  )
+  deps <- c(unlist(fm, use.names = FALSE), if (family == "vz") "lambda.z")
   list(formalsmap = fm, depends = deps)
 }
 
 # --- IV bolus/infusion by_route rule (self-contained block) ------------------
 # mrt.* and vss.* on these variants default to the plain infusion basis and
 # switch to the C0-back-extrapolated IV basis under by_route$iv_bolus.
-simple_iv_route_variants <- c(
-  "iv.last", "iv.inf.obs", "iv.inf.pred", "ivmd.inf.obs", "ivmd.inf.pred"
-)
-
-simple_apply_iv_by_route <- function(family, variant, in_var, inf_var, inputs) {
-  by_route <- rep(list(list()), length(variant))
-  idx <- which(
-    family %in% c("mrt", "vss") & variant %in% simple_iv_route_variants
+simple_apply_iv_by_route <- function(reg) {
+  iv_variants <- c(
+    "iv.last", "iv.inf.obs", "iv.inf.pred", "ivmd.inf.obs", "ivmd.inf.pred"
   )
+  idx <- which(reg$family %in% c("mrt", "vss") & reg$variant %in% iv_variants)
   for (i in idx) {
-    fam <- family[[i]]
-    v <- variant[[i]]
-    by_route[[i]] <- list(iv_bolus = inputs[[i]])
+    fam <- reg$family[[i]]
+    v <- reg$variant[[i]]
+    reg$by_route[[i]] <- list(iv_bolus = list(
+      formalsmap = reg$formalsmap[[i]], depends = reg$depends[[i]]
+    ))
     plain <- simple_param_inputs(fam, sub("^iv\\.?", "", v))
-    if (identical(fam, "vss")) {
+    if (fam == "vss") {
       plain$formalsmap$mrt <- paste0("mrt.", v)
       plain$depends <- unlist(plain$formalsmap, use.names = FALSE)
     }
-    inputs[[i]] <- plain
-    in_var[[i]] <- sub("^iv\\.?", "", in_var[[i]])
-    inf_var[[i]] <- sub("^iv\\.?", "", inf_var[[i]])
+    reg$formalsmap[[i]] <- plain$formalsmap
+    reg$depends[[i]] <- plain$depends
   }
-  list(in_var = in_var, inf_var = inf_var, inputs = inputs, by_route = by_route)
+  reg$in_var[idx] <- sub("^iv\\.?", "", reg$in_var[idx])
+  reg$inf_var[idx] <- sub("^iv\\.?", "", reg$inf_var[idx])
+  reg
 }
 # --- end IV bolus/infusion by_route rule -------------------------------------
 
-# LaTeX subscript for a variant (e.g. "ivint.inf.obs" ->
+# LaTeX subscript for variant(s) (e.g. "ivint.inf.obs" ->
 # "\text{iv},\text{int},\infty,\text{obs}").
 simple_tex_sub <- function(variant) {
-  parts <- strsplit(
-    sub("^iv(int|md)\\.", "iv.\\1.", variant), ".", fixed = TRUE
-  )[[1]]
-  paste(
-    ifelse(parts == "inf", "\\infty", paste0("\\text{", parts, "}")),
-    collapse = ","
-  )
+  x <- sub("^iv(int|md)\\.", "iv.\\1.", variant)
+  x <- paste0("\\text{", gsub(".", "},\\text{", x, fixed = TRUE), "}")
+  gsub("\\text{inf}", "\\infty", x, fixed = TRUE)
 }
 
-simple_fill_formula <- function(template, sub_v, sub_in, sub_inf) {
-  out <- gsub("<v>", sub_v, template, fixed = TRUE)
-  out <- gsub("<in>", sub_in, out, fixed = TRUE)
-  gsub("<b>", sub_inf, out, fixed = TRUE)
+simple_route_pair <- function(name, lookup = NULL) {
+  pair <- strsplit(simple_cdisc_route_codes[[name]], "/", fixed = TRUE)[[1]]
+  if (!is.null(lookup)) pair <- c(lookup[[pair[[1]]]], lookup[[pair[[2]]]])
+  list(route = list(extravascular = pair[[1]], intravascular = pair[[2]]))
 }
 
 simple_cdisc_code <- function(cell, name) {
   if (identical(cell, "=")) return(NULL)
-  if (!identical(cell, "*")) return(cell)
-  pair <- strsplit(simple_cdisc_route_codes[[name]], "/", fixed = TRUE)[[1]]
-  list(route = list(extravascular = pair[[1]], intravascular = pair[[2]]))
+  if (identical(cell, "*")) simple_route_pair(name) else cell
 }
 
 simple_cdisc_text <- function(cell, name) {
-  if (identical(cell, "*")) {
-    pair <- strsplit(simple_cdisc_route_codes[[name]], "/", fixed = TRUE)[[1]]
-    return(list(route = list(
-      extravascular = simple_cdisc_texts[[pair[[1]]]],
-      intravascular = simple_cdisc_texts[[pair[[2]]]]
-    )))
+  if (identical(cell, "*")) return(simple_route_pair(name, simple_cdisc_texts))
+  if (cell %in% names(simple_cdisc_texts)) simple_cdisc_texts[[cell]]
+}
+
+simple_build_variants <- function() {
+  grid <- as.matrix(simple_parameter_grid)
+  present <- grid != "-"
+  family <- rep(colnames(grid), colSums(present))
+  variant <- rownames(grid)[row(present)[present]]
+  ctx_re <- "^(ivint|ivmd|iv|int|md|sparse)\\."
+  context <- ifelse(grepl(ctx_re, variant), sub("\\..*$", "", variant), "")
+  fam <- simple_families[match(family, simple_families$family), ]
+  ctx <- simple_contexts[match(context, simple_contexts$context), ]
+  is_sparse <- variant == "sparse.last"
+  base_fun <- ifelse(family == "mrt", ctx$mrt_fun, fam$fun)
+  tibble::tibble(
+    family = family, variant = variant, name = paste0(family, ".", variant),
+    FUN = ifelse(is_sparse, NA_character_, base_fun),
+    FUN_sparse = ifelse(is_sparse, base_fun, NA_character_),
+    unit_type = fam$unit_type, cell = grid[present],
+    context = context, basis = sub(ctx_re, "", variant)
+  )
+}
+
+simple_add_labels <- function(reg) {
+  fam <- simple_families[match(reg$family, simple_families$family), ]
+  ctx <- simple_contexts[match(reg$context, simple_contexts$context), ]
+  auc_lbl <- paste0(
+    ifelse(reg$context %in% c("int", "ivint"), "AUCint,", "AUC"),
+    sub(".", ",", reg$basis, fixed = TRUE)
+  )
+  is_thalf <- reg$family == "thalf.eff"
+  p_basis <- auc_lbl
+  p_basis[is_thalf] <- sub("^AUC(inf)?", "MRT", p_basis[is_thalf])
+  md_vss <- reg$family == "vss" & reg$context %in% c("md", "ivmd")
+  p_basis[md_vss] <- sub("^AUCinf,", "Clast,", p_basis[md_vss])
+  reg$pretty_name <- paste0(
+    fam$label, " (", ctx$pretty, "based on ", p_basis, ")"
+  )
+  reg$desc <- paste0(
+    ifelse(is_thalf, "Effective HL", fam$label), " (", ctx$desc, auc_lbl, ")"
+  )
+  reg
+}
+
+simple_add_inputs <- function(reg) {
+  is_sparse <- reg$variant == "sparse.last"
+  inputs <- unname(Map(simple_param_inputs, reg$family, reg$variant))
+  fm <- lapply(inputs, "[[", "formalsmap")
+  empty <- rep(list(list()), nrow(reg))
+  reg$depends <- lapply(inputs, "[[", "depends")
+  reg$formalsmap <- fm
+  reg$formalsmap[is_sparse] <- list(list())
+  reg$formalsmap_sparse <- empty
+  reg$formalsmap_sparse[is_sparse] <- fm[is_sparse]
+  reg$by_route <- empty
+  reg$in_var <- sub("md\\.", "int.", reg$variant)
+  reg$inf_var <- simple_inf_variant(reg$variant)
+  reg
+}
+
+simple_add_selection_and_cdisc <- function(reg) {
+  empty <- vector("list", nrow(reg))
+  reg$selection <- empty
+  reg$selection[reg$family == "f"] <- list(list(secondary = TRUE))
+  needs_steady_state <-
+    (reg$family == "cl" & reg$context %in% c("int", "ivint")) |
+    (reg$family == "mrt" & reg$context %in% c("md", "ivmd"))
+  reg$selection[needs_steady_state] <- list(list(dosing = "steady_state"))
+  reg$tier <- ifelse(
+    reg$family == "cl" & reg$basis == "inf.obs", "common", "uncommon"
+  )
+  reg$historical_names <- empty
+  has_short <- reg$basis %in% c("inf.obs", "inf.pred") &
+    (reg$context %in% c("", "iv", "md", "ivmd") |
+      (reg$family == "f" & reg$context == "int"))
+  reg$historical_names[has_short] <- as.list(paste0(
+    reg$family[has_short], ".", sub("inf\\.", "", reg$variant[has_short])
+  ))
+  reg$historical_names[reg$name == "cav.last"] <- list("cav")
+  reg$pptestcd_cdisc <- unname(Map(simple_cdisc_code, reg$cell, reg$name))
+  reg$pptest_cdisc <- unname(Map(simple_cdisc_text, reg$cell, reg$name))
+  reg
+}
+
+simple_add_formulas <- function(reg) {
+  fam <- simple_families[match(reg$family, simple_families$family), ]
+  ctx <- simple_contexts[match(reg$context, simple_contexts$context), ]
+  tpl <- ifelse(
+    reg$family == "mrt" & reg$context %in% c("md", "ivmd"),
+    simple_mrt_md_formula, fam$formula
+  )
+  subs <- list(
+    "<v>" = simple_tex_sub(reg$variant), "<in>" = simple_tex_sub(reg$in_var),
+    "<b>" = simple_tex_sub(reg$inf_var), "<dose>" = ctx$dose, "<mit>" = ctx$mit
+  )
+  for (tag in names(subs)) {
+    tpl <- mapply(gsub, tag, subs[[tag]], tpl, fixed = TRUE, USE.NAMES = FALSE)
   }
-  if (cell %in% names(simple_cdisc_texts)) simple_cdisc_texts[[cell]] else NULL
+  reg$formula <- tpl
+  reg
 }
 
 # Build the combined registry table for all eight combinatorial families.
 build_simple_param_registry <- function() {
-  grid <- as.matrix(simple_cdisc_grid)
-  present <- grid != "-"
-  family <- rep(colnames(grid), colSums(present))
-  variant <- rownames(grid)[row(present)[present]]
-  cell <- grid[present]
-  ctx_re <- "^(ivint|ivmd|iv|int|md|sparse)\\."
-  context <- ifelse(grepl(ctx_re, variant), sub("\\..*$", "", variant), "")
-  basis <- sub(ctx_re, "", variant)
-  fam <- simple_families[match(family, simple_families$family), ]
-  ctx <- simple_contexts[match(context, simple_contexts$prefix), ]
-  is_sp <- variant == "sparse.last"
-  base_fun <- ifelse(family == "mrt", ctx$mrt_fun, fam$fun)
-
-  out <- tibble::tibble(
-    family = family, variant = variant, name = paste0(family, ".", variant),
-    FUN = ifelse(is_sp, NA_character_, base_fun),
-    FUN_sparse = ifelse(is_sp, base_fun, NA_character_),
-    unit_type = fam$unit_type
-  )
-
-  auc_lbl <- paste0(
-    ifelse(context %in% c("int", "ivint"), "AUCint,", "AUC"),
-    sub(".", ",", basis, fixed = TRUE)
-  )
-  p_basis <- ifelse(
-    family == "thalf.eff",
-    sub("^AUC", "MRT", sub("^AUCinf,", "MRT,", auc_lbl)),
-    ifelse(
-      family == "vss" & context %in% c("md", "ivmd"),
-      sub("^AUCinf,", "Clast,", auc_lbl), auc_lbl
-    )
-  )
-  desc_lbl <- ifelse(family == "thalf.eff", "Effective HL", fam$label)
-  out$pretty_name <- paste0(
-    fam$label, " (", ctx$pretty, "based on ", p_basis, ")"
-  )
-  out$desc <- paste0(desc_lbl, " (", ctx$desc, auc_lbl, ")")
-
-  routed <- simple_apply_iv_by_route(
-    family, variant,
-    sub("md\\.", "int.", variant),
-    sub("^ivmd\\.", "iv.", sub("^md\\.", "", variant)),
-    unname(Map(simple_param_inputs, family, variant))
-  )
-  fm <- lapply(routed$inputs, "[[", "formalsmap")
-  out$depends <- lapply(routed$inputs, "[[", "depends")
-  out$formalsmap <- fm
-  out$formalsmap[is_sp] <- list(list())
-  out$formalsmap_sparse <- rep(list(list()), nrow(out))
-  out$formalsmap_sparse[is_sp] <- fm[is_sp]
-  out$by_route <- routed$by_route
-
-  out$selection <- vector("list", nrow(out))
-  out$selection[family == "f"] <- list(list(secondary = TRUE))
-  is_ss <- (family == "cl" & context %in% c("int", "ivint")) |
-    (family == "mrt" & context %in% c("md", "ivmd"))
-  out$selection[is_ss] <- list(list(dosing = "steady_state"))
-  out$tier <- ifelse(family == "cl" & basis == "inf.obs", "common", "uncommon")
-
-  out$historical_names <- vector("list", nrow(out))
-  has_short <- basis %in% c("inf.obs", "inf.pred") &
-    (context %in% c("", "iv", "md", "ivmd") |
-      (family == "f" & context == "int"))
-  out$historical_names[has_short] <- as.list(paste0(
-    family[has_short], ".", sub("inf\\.", "", variant[has_short])
-  ))
-  out$historical_names[out$name == "cav.last"] <- list("cav")
-
-  out$pptestcd_cdisc <- unname(Map(simple_cdisc_code, cell, out$name))
-  out$pptest_cdisc <- unname(Map(simple_cdisc_text, cell, out$name))
-
-  exc_key <- paste(
-    simple_formula_exceptions$family, simple_formula_exceptions$context
-  )
-  exc_idx <- match(paste(family, context), exc_key)
-  tpl <- ifelse(
-    is.na(exc_idx), fam$formula, simple_formula_exceptions$formula[exc_idx]
-  )
-  out$formula <- mapply(
-    simple_fill_formula, tpl,
-    vapply(variant, simple_tex_sub, character(1)),
-    vapply(routed$in_var, simple_tex_sub, character(1)),
-    vapply(routed$inf_var, simple_tex_sub, character(1)),
-    USE.NAMES = FALSE
-  )
-  out
+  reg <- simple_build_variants()
+  reg <- simple_add_labels(reg)
+  reg <- simple_add_inputs(reg)
+  reg <- simple_apply_iv_by_route(reg)
+  reg <- simple_add_selection_and_cdisc(reg)
+  reg <- simple_add_formulas(reg)
+  reg[setdiff(names(reg), c("cell", "context", "basis", "in_var", "inf_var"))]
 }
 
 simple_param_registry <- build_simple_param_registry()
@@ -346,10 +338,9 @@ register_simple_family <- function(family_name,
   }
   arg_cols <- setdiff(names(rows), c("family", "variant"))
   for (i in seq_len(nrow(rows))) {
-    do.call(
-      add.interval.col,
-      c(list(values = c(FALSE, TRUE)), lapply(rows[i, arg_cols], "[[", 1L))
-    )
+    do.call(add.interval.col, c(
+      list(values = c(FALSE, TRUE)), lapply(rows[i, arg_cols], "[[", 1L)
+    ))
   }
   invisible(rows$name)
 }
@@ -360,8 +351,7 @@ register_simple_summaries <- function(registry = simple_param_registry) {
     PKNCA.set.summary(
       name = registry$name,
       description = "geometric mean and geometric coefficient of variation",
-      point = business.geomean,
-      spread = business.geocv
+      point = business.geomean, spread = business.geocv
     )
   }
   invisible(registry$name)
