@@ -12,7 +12,7 @@
 \item{...}{Ignored}
 }
 \value{
-invisible text of the printed information
+\code{x}, invisibly.
 }
 \description{
 Print the summary of a provenance object

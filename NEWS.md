@@ -2279,6 +2279,22 @@ analysis that relied on the generated intervals:
   worker failure stops with `pknca_error_superposition_worker`, and `parallel`
   is now in `Imports`.
 
+* `summary.PKNCAdose()` now summarizes a `PKNCAdose` object (its formula,
+  nominal time column, route, duration, and nested groups) instead of crashing
+  with `no applicable method for 'is_sparse_pk'` via an alias to
+  `summary.PKNCAconc()`, and `summary.PKNCAconc()` now forwards `...` to
+  `print.PKNCAconc()`.  `print.PKNCAconc()`, `print.PKNCAdose()`,
+  `print.PKNCAdata()` (and their `summary()` methods), and `print.provenance()`
+  now return `x` invisibly instead of the printed head data frame, options
+  list, `NULL`, or printed text.
+
+* `superposition()` on a `PKNCAconc` object now re-raises worker errors,
+  warnings, and messages with their original condition classes instead of
+  failing with a subscript error on `parallel::mclapply()` worker failures or
+  downgrading warnings to plain strings; an unexpected worker failure (a
+  `try-error` or `NULL` from `parallel::mclapply()`) aborts with
+  `pknca_error_superposition_worker`.
+
 * In `time_calc()`, a zero-length `time_obs` gives zero rows, empty or all-`NA`
   date-time events give `NA` rows without a warning from `min()`, and the help
   page names the returned columns.

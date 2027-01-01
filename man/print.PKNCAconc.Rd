@@ -28,6 +28,9 @@
 
 \item{object}{The object to summarize}
 }
+\value{
+\code{x} (or \code{object}), invisibly.
+}
 \description{
 Print and/or summarize a PKNCAconc or PKNCAdose object.
 }
