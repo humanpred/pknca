@@ -1094,3 +1094,55 @@ test_that("be_assess() on a sparse bootstrap labels surviving replicates by endp
     fixed = TRUE
   )
 })
+
+test_that("be_dataset() on a sparse bootstrap works when reference_col is the only group column", {
+  o_sparse <- PKNCAconc(
+    d_boot_crossover, conc ~ time | treatment + animal,
+    sparse = TRUE
+  )
+  o_boot <- sparse_bootstrap(o_sparse, n_boot = 4, seed = 11, paired = "treatment")
+  o_nca <- suppressMessages(
+    pk.nca(PKNCAdata(
+      o_boot,
+      intervals = data.frame(start = 0, end = 24, cmax = TRUE),
+      options = list(progress = FALSE)
+    ))
+  )
+  ds <- be_dataset(
+    o_nca,
+    reference_col = "treatment",
+    reference_value = "R",
+    endpoints = "cmax"
+  )
+  expect_s3_class(ds, "be_dataset_sparse_bootstrap")
+  expect_identical(nrow(ds$data), 10L)
+  expect_identical(sort(unique(as.character(ds$data$.trt))), c("R", "T"))
+  expect_identical(ds$reference_value, "R")
+  expect_identical(ds$test_levels, "T")
+  expect_identical(ds$design, "crossover")
+
+  # Adding another multi-level group column still aborts
+  d_extra <- rbind(
+    cbind(d_boot_crossover, cohort = "C1"),
+    cbind(d_boot_crossover, cohort = "C2")
+  )
+  o_nca_extra <- suppressMessages(
+    pk.nca(PKNCAdata(
+      sparse_bootstrap(
+        PKNCAconc(d_extra, conc ~ time | cohort + treatment + animal, sparse = TRUE),
+        n_boot = 2, seed = 11, paired = "treatment"
+      ),
+      intervals = data.frame(start = 0, end = 24, cmax = TRUE),
+      options = list(progress = FALSE)
+    ))
+  )
+  expect_error(
+    be_dataset(
+      o_nca_extra,
+      reference_col = "treatment",
+      reference_value = "R",
+      endpoints = "cmax"
+    ),
+    class = "pknca_error_be_bootstrap_groups"
+  )
+})
