@@ -347,8 +347,7 @@ extrapolate.conc <- function(conc, time, time.out,
 # Choices for events in interp.extrap.conc.dose.  This is included here to
 # assist with testing later.
 event_choices_interp.extrap.conc.dose <-
-  list(conc_dose_iv_bolus_after="conc_dose_iv_bolus_after",
-       conc_dose="conc_dose",
+  list(conc_dose="conc_dose",
        dose_iv_bolus_after="dose_iv_bolus_after",
        dose="dose",
        conc="conc",
@@ -446,7 +445,6 @@ interp.extrap.conc.dose <- function(conc, time,
   mask_include_before <- data_all$dose_event & data_all$conc_event & !data_all$out_after
   data_all$dose_count_prev <- data_all$dose_count - mask_include_before
   data_all$event <- dplyr::case_when(
-    data_all$dose_event & data_all$conc_event & data_all$iv_bolus & data_all$out_after~event_choices_interp.extrap.conc.dose$conc_dose_iv_bolus_after,
     data_all$dose_event & data_all$conc_event~event_choices_interp.extrap.conc.dose$conc_dose,
     data_all$dose_event & data_all$iv_bolus & data_all$out_after~event_choices_interp.extrap.conc.dose$dose_iv_bolus_after,
     data_all$dose_event~event_choices_interp.extrap.conc.dose$dose,
@@ -534,14 +532,14 @@ iecd_impossible_select <- function(x) {
     x$event %in% "none" | # "none" events do not occur, they are before or after the timeline
     x$event_after %in% "output_only" | # Restricted in code
     (x$event %in% "output_only" &
-       x$event_after %in% c("conc_dose_iv_bolus_after", "dose_iv_bolus_after")) |
-    (x$event_before %in% c("conc_dose_iv_bolus_after", "dose_iv_bolus_after") &
-       x$event %in% c("conc_dose_iv_bolus_after", "dose_iv_bolus_after")) |
-    (x$event %in% c("conc_dose_iv_bolus_after", "dose_iv_bolus_after") &
-       x$event_after %in% c("conc_dose_iv_bolus_after", "dose_iv_bolus_after")) |
-    (x$event_before %in% c("conc_dose_iv_bolus_after", "dose_iv_bolus_after") &
+       x$event_after %in% "dose_iv_bolus_after") |
+    (x$event_before %in% "dose_iv_bolus_after" &
+       x$event %in% "dose_iv_bolus_after") |
+    (x$event %in% "dose_iv_bolus_after" &
+       x$event_after %in% "dose_iv_bolus_after") |
+    (x$event_before %in% "dose_iv_bolus_after" &
        x$event %in% c("none", "output_only") &
-       x$event_after %in% c("conc_dose_iv_bolus_after", "dose_iv_bolus_after"))
+       x$event_after %in% "dose_iv_bolus_after")
 }
 iecd_impossible_value <- function(data_all, current_idx, ...) {
   rlang::abort(sprintf("Impossible combination requested for interp.extrap.conc.dose (please report this as a bug).  event_before: %s, event: %s, event_after: %s", data_all$event_before[current_idx], data_all$event[current_idx], data_all$event_after[current_idx]), class = "pknca_error_internal_impossible_event_combination")  # nocov
@@ -549,7 +547,7 @@ iecd_impossible_value <- function(data_all, current_idx, ...) {
 
 # Observed concentration ####
 iecd_observed_select <- function(x) {
-  x$event %in% c("conc_dose_iv_bolus_after", "conc_dose", "conc") &
+  x$event %in% c("conc_dose", "conc") &
     !do.call(interp.extrap.conc.dose.select[["Impossible combinations"]]$select, list(x=x))
 }
 iecd_observed_value <- function(data_all, current_idx, ...) {
@@ -559,10 +557,11 @@ iecd_observed_value <- function(data_all, current_idx, ...) {
 # Before all events ####
 iecd_before_select <- function(x) {
   x$event_before %in% "none" &
-    !(x$event %in% c("conc_dose_iv_bolus_after", "conc_dose", "conc", "dose_iv_bolus_after", "none")) &
+    !(x$event %in% c("conc_dose", "conc", "dose_iv_bolus_after", "none")) &
     !(x$event_after %in% "output_only" |
+        # These combinations are impossible
         (x$event %in% "output_only" &
-           x$event_after %in% c("conc_dose_iv_bolus_after", "dose_iv_bolus_after"))) # because these are impossible
+           x$event_after %in% "dose_iv_bolus_after"))
 }
 iecd_before_value <- function(data_all, current_idx, conc.origin=0, ...) {
   conc.origin
@@ -570,7 +569,7 @@ iecd_before_value <- function(data_all, current_idx, conc.origin=0, ...) {
 
 # Interpolation ####
 iecd_interp_select <- function(x) {
-  x$event_before %in% c("conc_dose_iv_bolus_after", "conc_dose", "conc") &
+  x$event_before %in% c("conc_dose", "conc") &
     x$event %in% "output_only" &
     x$event_after %in% c("conc_dose", "conc")
 }
@@ -587,11 +586,11 @@ iecd_interp_value <- function(data_all, current_idx, ...) {
 # Extrapolation ####
 iecd_extrap_select <- function(x) {
   extrap_output_only <-
-    x$event_before %in% c("conc_dose_iv_bolus_after", "conc") &
+    x$event_before %in% "conc" &
     x$event %in% "output_only" &
     x$event_after %in% c("dose", "none")
   extrap_dose <-
-    x$event_before %in% c("conc_dose_iv_bolus_after", "conc") &
+    x$event_before %in% "conc" &
     x$event %in% "dose" &
     !(x$event_after %in% "output_only")
   extrap_output_only | extrap_dose
@@ -633,7 +632,7 @@ iecd_extrap_value <- function(data_all, current_idx, lambda.z, ...) {
 
 # Immediately after an IV bolus with a concentration next ####
 iecd_iv_conc_select <- function(x) {
-  !(x$event_before %in% c("conc_dose_iv_bolus_after", "dose_iv_bolus_after", "output_only")) &
+  !(x$event_before %in% c("dose_iv_bolus_after", "output_only")) &
     x$event %in% "dose_iv_bolus_after" &
     x$event_after %in% c("conc_dose", "conc")
 }
@@ -655,7 +654,9 @@ iecd_iv_noconc_select <- function(x) {
   bolus_is_previous <-
     x$event_before %in% "dose_iv_bolus_after" &
     x$event %in% "dose" &
-    x$event_after %in% c("conc_dose_iv_bolus_after", "conc_dose", "dose_iv_bolus_after", "dose", "conc", "none")
+    x$event_after %in% c(
+      "conc_dose", "dose_iv_bolus_after", "dose", "conc", "none"
+    )
   bolus_is_current | bolus_is_previous
 }
 
