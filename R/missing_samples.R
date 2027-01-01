@@ -106,7 +106,8 @@ pknca_missing_samples <- function(object) {
     subject_key <- pknca_interval_group_key(data, c(group_cols, subject_col))
     group_key <- pknca_interval_group_key(data, group_cols)
     skipped <- group_key %in% group_key[subject_key %in% restarts]
-    skipped_groups <- unique(data[skipped, group_cols, drop = FALSE])
+    skipped_groups <-
+      pknca_unique_rows(data[skipped, group_cols, drop = FALSE])
     rownames(skipped_groups) <- NULL
     rlang::warn(
       sprintf(
