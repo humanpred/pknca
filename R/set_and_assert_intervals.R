@@ -394,14 +394,14 @@ interval_auc_params <- function(route = NULL) {
   }
   all_intervals <- get.interval.cols()
   route_key <- route %||% ".all"
-  cached <- get0("interval_auc_params", envir = .PKNCAEnv)
-  if (!is.null(cached) && identical(cached$registry, all_intervals)) {
-    hit <- cached$by_route[[route_key]]
-    if (!is.null(hit)) {
-      return(hit)
-    }
-  } else {
-    cached <- list(registry = all_intervals, by_route = list())
+  cached <-
+    interval_cols_cache_get(
+      "interval_auc_params",
+      all_intervals,
+      key = route_key
+    )
+  if (!is.null(cached)) {
+    return(cached)
   }
   roots <- interval_auc_calc_params()
   # auc_basis_families() already holds the named roots; only the others (the
@@ -430,8 +430,12 @@ interval_auc_params <- function(route = NULL) {
       int_params = found,
       FUN.VALUE = NA_character_
     )
-  cached$by_route[[route_key]] <- value
-  assign("interval_auc_params", cached, envir = .PKNCAEnv)
+  interval_cols_cache_set(
+    "interval_auc_params",
+    value,
+    all_intervals,
+    key = route_key
+  )
   value
 }
 

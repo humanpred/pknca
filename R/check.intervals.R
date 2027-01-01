@@ -457,14 +457,14 @@ parameter_deps_index <- function(route = NULL) {
   }
   all_intervals <- get.interval.cols()
   route_key <- route %||% ".all"
-  cached <- get0("parameter_deps_index", envir = .PKNCAEnv)
-  if (!is.null(cached) && identical(cached$registry, all_intervals)) {
-    hit <- cached$by_route[[route_key]]
-    if (!is.null(hit)) {
-      return(hit)
-    }
-  } else {
-    cached <- list(registry = all_intervals, by_route = list())
+  cached <-
+    interval_cols_cache_get(
+      "parameter_deps_index",
+      all_intervals,
+      key = route_key
+    )
+  if (!is.null(cached)) {
+    return(cached)
   }
   funmap <-
     lapply(
@@ -485,8 +485,12 @@ parameter_deps_index <- function(route = NULL) {
       from = rep(names(depends), lengths(depends)),
       to = unlist(depends, use.names = FALSE)
     )
-  cached$by_route[[route_key]] <- value
-  assign("parameter_deps_index", cached, envir = .PKNCAEnv)
+  interval_cols_cache_set(
+    "parameter_deps_index",
+    value,
+    all_intervals,
+    key = route_key
+  )
   value
 }
 
