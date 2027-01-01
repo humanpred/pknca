@@ -8,6 +8,15 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Descriptions (`desc`), LaTeX formulas (`formula`), and the CDISC test names
+  (`PPTEST`) of PKNCA's own codes for the combinatorial parameter families
+  (`thalf.eff.*`, `kel.*`, `cl.*`, `f.*`, `mrt.*`, `vz.*`, `vss.*`, and
+  `cav.*`) now follow one uniform pattern (`<label> (<context>, <AUC basis>)`,
+  for example `CL (IV, AUCint,last)`), and every parameter in these families
+  now has a formula.  Parameter names, CDISC `PPTESTCD` codes, published CDISC
+  `PPTEST` texts, and calculated results do not change; code that matched the
+  previous descriptions or sponsor-defined `PPTEST` text needs an update.
+
 * `pk.calc.auc()`, `pk.calc.aumc()`, `pk.calc.auc.all()`, `pk.calc.aumc.all()`,
   `pk.calc.auciv()`, `pk.calc.aumciv()`, and `pk.calc.aucabove()` with
   `auc.type = "AUCall"` and a finite `interval` end past the last measured
