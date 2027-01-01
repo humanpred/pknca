@@ -19,7 +19,10 @@ has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}}
 Determine the peak-to-trough ratio
 }
 \details{
-ptr is \code{cmax/ctrough}.
+\code{ptr} is \code{cmax/ctrough}.  It is registered with
+\code{unit_type = "unitless"} because it is a ratio of two concentrations
+rather than a fraction of a whole, so converting \code{"fraction"} to \code{"\%"}
+leaves it unchanged.
 }
 \seealso{
 Other Multiple-dose PK parameters:

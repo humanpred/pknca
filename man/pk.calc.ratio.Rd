@@ -21,6 +21,14 @@ reference carries its own reason from its calculation.
 \description{
 Calculate the ratio of a parameter between two intervals
 }
+\details{
+Parameters built on \code{pk.calc.ratio()} (\verb{ratio.*} and \verb{mr.*}) are
+registered with \code{unit_type = "unitless"} because they are ratios of two
+quantities rather than fractions of a whole, so converting \code{"fraction"} to
+\code{"\%"} leaves them unchanged.  Metabolite ratios (\verb{mr.*}) take \code{"g/g"} or
+\code{"mol/mol"} when their base units identify a mass or amount of substance,
+and \code{"unitless"} otherwise.
+}
 \examples{
 pk.calc.ratio(test = 10, reference = 20)
 }

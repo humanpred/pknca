@@ -44,7 +44,7 @@ test_that("the six earlier ratios are made by the rule with their fields unchang
     expect_equal(spec$FUN, "pk.calc.ratio", info = base)
     expect_equal(spec$FUN_sparse, NA_character_, info = base)
     expect_equal(spec$values, c(FALSE, TRUE), info = base)
-    expect_equal(spec$unit_type, "fraction", info = base)
+    expect_equal(spec$unit_type, "unitless", info = base)
     expect_equal(spec$pretty_name, sprintf("Ratio of %s to reference", label), info = base)
     expect_equal(spec$desc, sprintf("Ratio of %s to reference", label), info = base)
     expect_equal(spec$formalsmap, list(test = base, reference = pknca_ref(base)), info = base)
@@ -94,7 +94,7 @@ test_that("every ratio is registered when PKNCA is loaded, after the parameters 
     base <- sub("^ratio[.]", "", member)
     expect_equal(spec$FUN, "pk.calc.ratio", info = member)
     expect_equal(spec$depends, base, info = member)
-    expect_equal(spec$unit_type, "fraction", info = member)
+    expect_equal(spec$unit_type, "unitless", info = member)
     expect_equal(spec$formalsmap, list(test = base, reference = pknca_ref(base)), info = member)
     expect_equal(spec$tier, "uncommon", info = member)
     # The member's own concept, and the route, dosing, and sample type its base
@@ -341,7 +341,7 @@ test_that("every metabolite ratio is registered, with its own concept and names"
     spec <- all_intervals[[member]]
     expect_equal(spec$FUN, "pk.calc.ratio", info = member)
     expect_equal(spec$depends, base, info = member)
-    expect_equal(spec$unit_type, "fraction", info = member)
+    expect_equal(spec$unit_type, "unitless", info = member)
     expect_equal(spec$formalsmap, list(test = base, reference = pknca_ref(base)), info = member)
     expect_equal(spec$tier, "uncommon", info = member)
     base_selection <- all_intervals[[base]]$selection

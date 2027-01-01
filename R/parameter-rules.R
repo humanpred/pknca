@@ -289,7 +289,7 @@ ratio_rule_make <- function(base, spec) {
   list(
     FUN = "pk.calc.ratio",
     values = c(FALSE, TRUE),
-    unit_type = "fraction",
+    unit_type = "unitless",
     pretty_name = sprintf("Ratio of %s to reference", label),
     desc = ratio_rule_desc(base = base, label = label),
     formalsmap = list(test = base, reference = pknca_ref(base)),
@@ -335,7 +335,7 @@ mr_rule_make <- function(base, spec) {
   list(
     FUN = "pk.calc.ratio",
     values = c(FALSE, TRUE),
-    unit_type = "fraction",
+    unit_type = "unitless",
     pretty_name = sprintf("Metabolite to parent ratio of %s", label),
     desc = desc,
     formalsmap = list(test = base, reference = pknca_ref(base)),

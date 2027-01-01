@@ -36,7 +36,7 @@
 utils::globalVariables(".")
 
 .onLoad <- function(...) { # nocov start
-  if (requireNamespace("units", quietly = TRUE)) {
+  if (pknca_units_usable()) {
     pknca_install_units()
   }
   # The earlier names of the parameters come after every parameter, so a
@@ -48,20 +48,55 @@ utils::globalVariables(".")
   interval_cols_clear_caches()
 } # nocov end
 
+pknca_units_min_version <- package_version("1.1-0")
+
+#' Check whether the optional `units` package is usable
+#'
+#' PKNCA requires `units` version 1.1-0 or later because
+#' [pknca_install_units()] defines both `"fraction"` and `"unitless"` as `"1"`.
+#'
+#' @param version A [base::package_version()] (or character version string) to
+#'   compare against the minimum supported `units` version.  When omitted,
+#'   checks that `units` is installed and uses its installed version.
+#' @returns `TRUE` when `units` is usable, `FALSE` otherwise.
+#' @keywords Internal
+#' @noRd
+pknca_units_usable <- function(version = utils::packageVersion("units")) {
+  if (missing(version)) {
+    if (!requireNamespace("units", quietly = TRUE)) {
+      return(FALSE)
+    }
+  }
+  if (is.null(version) || length(version) != 1L) {
+    return(FALSE)
+  }
+  if (is.character(version)) {
+    version <- package_version(version, strict = FALSE)
+  } else if (!inherits(version, "numeric_version")) {
+    return(FALSE)
+  }
+  if (is.na(version)) {
+    return(FALSE)
+  }
+  version >= pknca_units_min_version
+}
+
 #' Add the units that PKNCA accepts beyond those of udunits
 #'
-#' Adds `"fraction"` (a dimensionless unit, for fraction excreted) and `"mcg"`
-#' (an alias of `"ug"`, the spelling clinical data commonly use) to the
-#' `units` package.  `units::install_unit()` changes the udunits database of the
-#' R session, so these units are also available to every other package that uses
-#' `units` once PKNCA is loaded.  Installing a unit again with the same
-#' definition does nothing, and `"mcg"` is not installed when udunits already
-#' defines it.
+#' Adds `"fraction"` (a dimensionless unit, for fraction excreted and
+#' bioavailability), `"unitless"` (a dimensionless unit, for ratios and other
+#' unitless parameters), and `"mcg"` (an alias of `"ug"`, the spelling clinical
+#' data commonly use) to the `units` package.  `units::install_unit()` changes
+#' the udunits database of the R session, so these units are also available to
+#' every other package that uses `units` once PKNCA is loaded.  Installing a
+#' unit again with the same definition does nothing, and `"mcg"` is not
+#' installed when udunits already defines it.
 #'
 #' @returns `NULL`, invisibly
 #' @keywords Internal
 pknca_install_units <- function() {
   units::install_unit(symbol = "fraction", def = "1")
+  units::install_unit(symbol = "unitless", def = "1")
   if (!units::ud_are_convertible("mcg", "ug")) {
     units::install_unit(symbol = "mcg", def = "ug")
   }

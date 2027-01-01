@@ -122,8 +122,10 @@ result that names no reference -- every primary parameter, and a secondary
 parameter calculated without a reference -- hold \code{NA} in the \verb{_ref}
 columns, and results carrying no reference group join to them.  A quotient
 whose two sides are convertible into one another is dimensionless, and such
-a row also gets "PPSTRESU" of "fraction" with the "conversion_factor" that
-turns the raw quotient into that number.
+a row also gets "PPSTRESU" of "fraction" (for bioavailability \verb{f.*}) or
+"unitless" (for \verb{ratio.*}, and for \verb{mr.*} when the units are neither mass
+nor molar) with the "conversion_factor" that turns the raw quotient into
+that number.
 
 With one set of units for every group there is no reference side to name
 and no \verb{_ref} column is added.
@@ -156,7 +158,7 @@ of amount is read from the numerator of the unit (what it measures):  a
 mass such as \code{"ng/mL"} or \code{"hr*ng/mL"}, or an amount of substance such as
 \code{"nmol/L"} or \code{"nM"}.  Any other unit (an activity or a count such as
 \code{"IU/mL"} or \code{"cpm/g"}, an equivalent such as \code{"ng eq/mL"}, or a unit
-written in capitals) leaves the ratio a \code{"fraction"}.  When the units of
+written in capitals) leaves the ratio \code{"unitless"}.  When the units of
 one analyte are a mass and of the other an amount of substance, the ratio
 is an error (\code{pknca_error_mr_units_mixed}), and so is one whose two
 analytes a given table does not both describe

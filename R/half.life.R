@@ -168,7 +168,10 @@
 #'   \item{clast.pred}{Concentration at tlast as predicted by the half-life
 #'     line}
 #'   \item{half.life}{half-life}
-#'   \item{span.ratio}{ratio of the above-LLOQ time span to the half-life}
+#'   \item{span.ratio}{ratio of the above-LLOQ time span to the half-life
+#'     (registered with `unit_type = "unitless"` because it is a ratio of two
+#'     durations rather than a fraction of a whole, so converting `"fraction"`
+#'     to `"%"` leaves it unchanged)}
 #'  }
 #'
 #'   Additional columns for `hl_method = "log-linear"`:
@@ -1456,7 +1459,7 @@ PKNCA.set.summary(
 add.interval.col("span.ratio",
                  FUN=NA,
                  values=c(FALSE, TRUE),
-                 unit_type="fraction",
+                 unit_type="unitless",
                  pretty_name="Span ratio",
                  desc="Ratio of lambda.z time span to half-life",
                  depends="half.life",
