@@ -547,7 +547,7 @@ interval_last_sample_time <- function(time, start, end = Inf) {
 # end (`time.dose + duration`) reaches or passes `last_sample_time` is
 # `"iv_continuous_infusion"`.  When more than one route is present, warns with
 # `pknca_warning_multiple_dose_routes` and returns the route class of the first
-# dose (used as the fallback when routes tie or no dose governs an interval).
+# non-NA entry.
 dose_route_for_intervals <- function(route=NULL, duration=NULL,
                                      time.dose=NULL,
                                      last_sample_time=NULL) {
@@ -561,11 +561,9 @@ dose_route_for_intervals <- function(route=NULL, duration=NULL,
       sprintf(
         paste0(
           "More than one dosing route in a group (%s); each interval uses ",
-          "the route of its governing dose (using %s when routes tie or ",
-          "no dose governs)"
+          "the route of its governing dose"
         ),
-        paste(unique(route), collapse = ", "),
-        route[1]
+        paste(unique(route), collapse = ", ")
       ),
       class = "pknca_warning_multiple_dose_routes"
     )

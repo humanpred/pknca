@@ -4021,13 +4021,11 @@ analysis that relied on the generated intervals:
   required neither interpolation nor extrapolation (#247).
 
 * `superposition()` now uses a caller-supplied `tlast` instead of overwriting
-  it with `pk.calc.tlast()`.  The measured profile counts up to the given
-  `tlast` and later samples are not used; after `tlast`, concentrations are
-  extrapolated from `clast.pred` with `lambda.z` (or as zero for
-  `auc.type = "AUClast"` and `"AUCall"`, preserving the `"AUCall"` triangle to
-  a trailing BLQ when `tlast` equals the profile's observed Tlast), including
-  for the exact steady state (`n.tau = Inf`).  A `tlast` before `min(time)` or
-  after `max(time)` now raises `pknca_error_superposition_tlast_invalid`.
+  it with `pk.calc.tlast()`, ignoring later samples (except trailing BLQ samples
+  when no concentration above 0 follows, so `"AUCall"` keeps its triangle) and
+  extrapolating after `tlast`.  For a nonzero profile, `tlast` must match the
+  time of a sample with a concentration above 0, or `superposition()` raises
+  `pknca_error_superposition_tlast_invalid`.
 
 * `superposition()` no longer loops forever when steady-state is
   requested (the default `n.tau = Inf`) and concentrations are extrapolated as

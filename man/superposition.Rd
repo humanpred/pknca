@@ -67,16 +67,14 @@ with \code{lambda.z} and \code{tlast}.  \code{FALSE} (the default) and \code{NA}
 observed Clast when \code{lambda.z} and \code{tlast} are not given; logical values
 cannot be combined with a supplied \code{lambda.z} or \code{tlast}.}
 
-\item{tlast}{The time of last observed concentration above the limit of
-quantification (between \code{min(time)} and \code{max(time)}), calculated with
-\code{\link[=pk.calc.tlast]{pk.calc.tlast()}} when not provided.  \code{lambda.z}, a numeric \code{clast.pred},
-and \code{tlast} must all be provided together or none provided.  When provided,
-the measured profile counts up to \code{tlast} and later samples are not used;
-after \code{tlast}, concentrations are extrapolated from \code{clast.pred} with
-\code{lambda.z} for \code{auc.type = "AUCinf"}, or as zero for \code{auc.type = "AUClast"}
-and \code{"AUCall"} (except that when \code{tlast} equals the profile's observed
-Tlast, \code{"AUCall"} keeps the linear triangle to the first trailing BLQ
-sample).}
+\item{tlast}{The time of the last measured concentration above the limit of
+quantification, calculated with \code{\link[=pk.calc.tlast]{pk.calc.tlast()}} when omitted;
+\code{lambda.z}, a numeric \code{clast.pred}, and \code{tlast} must all be provided
+together or none provided.  When provided for a nonzero profile, \code{tlast}
+must match the time of a sample with a concentration above 0; later
+samples are ignored (except trailing BLQ samples when no concentration
+above 0 follows, preserving the \code{"AUCall"} triangle) and later times
+extrapolate from \code{tlast}.}
 
 \item{additional.times}{Times to include in the final outputs in addition to
 the standard times (see details).  All \code{min(additional.times)} must be >=

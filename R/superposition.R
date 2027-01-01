@@ -21,16 +21,14 @@
 #'   with `lambda.z` and `tlast`.  `FALSE` (the default) and `NA` use the
 #'   observed Clast when `lambda.z` and `tlast` are not given; logical values
 #'   cannot be combined with a supplied `lambda.z` or `tlast`.
-#' @param tlast The time of last observed concentration above the limit of
-#'   quantification (between `min(time)` and `max(time)`), calculated with
-#'   [pk.calc.tlast()] when not provided.  `lambda.z`, a numeric `clast.pred`,
-#'   and `tlast` must all be provided together or none provided.  When provided,
-#'   the measured profile counts up to `tlast` and later samples are not used;
-#'   after `tlast`, concentrations are extrapolated from `clast.pred` with
-#'   `lambda.z` for `auc.type = "AUCinf"`, or as zero for `auc.type = "AUClast"`
-#'   and `"AUCall"` (except that when `tlast` equals the profile's observed
-#'   Tlast, `"AUCall"` keeps the linear triangle to the first trailing BLQ
-#'   sample).
+#' @param tlast The time of the last measured concentration above the limit of
+#'   quantification, calculated with [pk.calc.tlast()] when omitted;
+#'   `lambda.z`, a numeric `clast.pred`, and `tlast` must all be provided
+#'   together or none provided.  When provided for a nonzero profile, `tlast`
+#'   must match the time of a sample with a concentration above 0; later
+#'   samples are ignored (except trailing BLQ samples when no concentration
+#'   above 0 follows, preserving the `"AUCall"` triangle) and later times
+#'   extrapolate from `tlast`.
 #' @param additional.times Times to include in the final outputs in addition to
 #'   the standard times (see details).  All `min(additional.times)` must be >=
 #'   0, and the `max(additional.times)` must be <= `tau`.
@@ -289,12 +287,7 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
   # tlast
   if (!missing(tlast)) {
     abort_check(
-      checkmate::check_number(
-        tlast,
-        lower = min(time),
-        upper = max(time),
-        finite = TRUE
-      ),
+      checkmate::check_number(tlast, finite = TRUE),
       .var.name = "tlast",
       class = "pknca_error_superposition_tlast_invalid"
     )
@@ -366,36 +359,50 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
   # simple answer.
   if (all(conc == 0)) {
     return(ret)
-  } else {
-    # Check if we will need lambda.z to extrapolate (only AUCinf uses it).
-    tlast_obs <- pk.calc.tlast(conc, time, check = FALSE)
-    if (!has.tlast) {
-      tlast <- tlast_obs
-    }
-    needs_lambdaz <- identical(auc.type, "AUCinf") && (tau * n.tau) > tlast
-    if (identical(auc.type, "AUCinf") && has.lambda.z) {
-      clast <- clast.pred
-    } else if (needs_lambdaz) {
-      tmp <- pk.calc.half.life(
-        conc, time, options = options, ..., check = FALSE
-      )
-      lambda.z <- tmp$lambda.z
-      if (identical(clast.pred, FALSE)) {
-        clast <- pk.calc.clast.obs(conc, time, check = FALSE)
-      } else {
-        clast <- tmp$clast.pred
-      }
-    } else {
-      # lambda.z and clast are not used when no AUCinf extrapolation occurs.
-      lambda.z <- NA_real_
-      clast <- NA_real_
-    }
   }
-  # Restrict the measured profile to observations at or before a caller-given
-  # tlast so later samples do not enter interpolation, Tmax, or extrapolation.
-  # When tlast matches the data's observed Tlast, trailing BLQ rows stay so
-  # AUCall preserves its linear triangle to the first trailing BLQ sample.
-  if (has.tlast && !isTRUE(tlast == tlast_obs)) {
+  # Check if we will need lambda.z to extrapolate (only AUCinf uses it).
+  tlast_obs <- pk.calc.tlast(conc, time, check = FALSE)
+  if (has.tlast) {
+    idx_tlast <- which(conc > 0 & (time_same(time, tlast) %in% TRUE))
+    if (length(idx_tlast) == 0L) {
+      rlang::abort(
+        sprintf(
+          paste0(
+            "`tlast` (%s) must be the time of a sample with a ",
+            "concentration above 0."
+          ),
+          tlast
+        ),
+        class = "pknca_error_superposition_tlast_invalid"
+      )
+    }
+    tlast <- time[idx_tlast[which.min(abs(time[idx_tlast] - tlast))]]
+  } else {
+    tlast <- tlast_obs
+  }
+  needs_lambdaz <- identical(auc.type, "AUCinf") && (tau * n.tau) > tlast
+  if (identical(auc.type, "AUCinf") && has.lambda.z) {
+    clast <- clast.pred
+  } else if (needs_lambdaz) {
+    tmp <- pk.calc.half.life(
+      conc, time, options = options, ..., check = FALSE
+    )
+    lambda.z <- tmp$lambda.z
+    if (identical(clast.pred, FALSE)) {
+      clast <- pk.calc.clast.obs(conc, time, check = FALSE)
+    } else {
+      clast <- tmp$clast.pred
+    }
+  } else {
+    # lambda.z and clast are not used when no AUCinf extrapolation occurs.
+    lambda.z <- NA_real_
+    clast <- NA_real_
+  }
+  # Restrict the measured profile to observations at or before tlast when
+  # nonzero samples follow it, so later samples do not enter interpolation,
+  # Tmax, or extrapolation.  When only trailing BLQ samples follow tlast, keep
+  # them so AUCall preserves its linear triangle.
+  if (tlast < tlast_obs) {
     keep_prof <- time <= tlast
     conc_prof <- conc[keep_prof]
     time_prof <- time[keep_prof]
@@ -433,12 +440,11 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
         inc.conc[mask.time] <-
           inc.conc[mask.time] +
           dose.scaling[i] *
-          superposition_interp_extrap(
+          interp.extrap.conc(
             conc = conc_prof, time = time_prof,
             time.out = tmp.time[mask.time],
-            tlast = tlast,
             lambda.z = lambda.z, clast = clast,
-            options = options,
+            options = options, check = FALSE,
             method = method, auc.type = auc.type
           )
       }
@@ -472,76 +478,6 @@ superposition.numeric <- function(conc, time, dose.input = NULL,
         class = "pknca_warning_superposition_zero_conc"
       )
     }
-  }
-  ret
-}
-
-# Evaluate a single-dose profile at `time.out`, honoring `tlast` even when it
-# falls between samples or on a BLQ sample so `pk.calc.tlast(conc, time)`
-# differs from `tlast`.
-superposition_interp_extrap <- function(conc, time, time.out, tlast,
-                                        lambda.z, clast, options,
-                                        method, auc.type) {
-  tlast_prof <- pk.calc.tlast(conc, time, check = FALSE)
-  if (isTRUE(tlast_prof == tlast)) {
-    return(
-      interp.extrap.conc(
-        conc = conc, time = time,
-        time.out = time.out,
-        lambda.z = lambda.z, clast = clast,
-        options = options, check = FALSE,
-        method = method, auc.type = auc.type
-      )
-    )
-  }
-  ret <- rep(NA_real_, length(time.out))
-  mask_after <- time.out > tlast
-  if (any(mask_after)) {
-    ret[mask_after] <-
-      if (identical(auc.type, "AUCinf")) {
-        extrapolate_conc_lambdaz(
-          clast = clast,
-          lambda.z = lambda.z,
-          tlast = tlast,
-          time_out = time.out[mask_after]
-        )
-      } else {
-        0
-      }
-  }
-  mask_le <- !mask_after
-  if (any(mask_le)) {
-    t_le <- time.out[mask_le]
-    max_t <- max(time)
-    mask_in <- t_le <= max_t
-    vals <- rep(NA_real_, length(t_le))
-    if (any(mask_in)) {
-      le_type <- if (identical(auc.type, "AUCall")) "AUCall" else "AUClast"
-      vals[mask_in] <- interp.extrap.conc(
-        conc = conc, time = time,
-        time.out = t_le[mask_in],
-        lambda.z = NA_real_, clast = NA_real_,
-        options = options, check = FALSE,
-        method = method, auc.type = le_type
-      )
-    }
-    mask_gap <- !mask_in
-    if (any(mask_gap)) {
-      vals[mask_gap] <-
-        if (identical(auc.type, "AUCinf")) {
-          interp.extrap.conc(
-            conc = c(conc, clast),
-            time = c(time, tlast),
-            time.out = t_le[mask_gap],
-            lambda.z = NA_real_, clast = NA_real_,
-            options = options, check = FALSE,
-            method = method, auc.type = "AUClast"
-          )
-        } else {
-          0
-        }
-    }
-    ret[mask_le] <- vals
   }
   ret
 }
