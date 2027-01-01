@@ -56,8 +56,12 @@ that if all values are BLQ, this includes all values.}
 \item{middle}{Values that are BLQ between the first and last
 non-BLQ values.}
 \item{last}{Values that are BLQ after the last non-BLQ value}
-\item{before.tmax}{Values that are BLQ before the time at first maximum concentration}
-\item{after.tmax}{Values that are BLQ after the time at first maximum concentration}
+\item{before.tmax}{Values that are BLQ before \code{tmax}, where \code{tmax} is the
+first or last time of a tied maximum concentration as set by the
+\code{first.tmax} option (see \code{\link[=PKNCA.options]{PKNCA.options()}})}
+\item{after.tmax}{Values that are BLQ after \code{tmax}, where \code{tmax} is the
+first or last time of a tied maximum concentration as set by the
+\code{first.tmax} option (see \code{\link[=PKNCA.options]{PKNCA.options()}})}
 }
 
 The valid settings for each are:

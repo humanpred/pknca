@@ -686,3 +686,239 @@ test_that("per-data options override globals for max.missing, keep_interval_cols
   expect_equal(r_na_default$PPORRES, 25)
   expect_equal(r_na_two$PPORRES, 17)
 })
+
+# Non-default valid swap values for every option in PKNCA_options_defaults().
+# Every new PKNCA option must be added here; the test below fails if any option
+# in PKNCA_options_defaults() is missing or unchanged from its default.
+option_passthrough_swap_values <- function(hl_method_swap = "tobit") {
+  list(
+    adj.r.squared.factor = NA_real_,
+    r.squared.factor = 0.005,
+    max.missing = 0.25,
+    auc.method = "linear",
+    conc.na = 0.25,
+    conc.blq = "keep",
+    debug = TRUE,
+    first.tmax = FALSE,
+    first.tmin = FALSE,
+    allow.tmax.in.half.life = TRUE,
+    keep_interval_cols = "interval_id",
+    min.hl.points = 4,
+    max.hl.points = 5,
+    min.hl.start.time = 4,
+    min.span.ratio = 3,
+    max.aucinf.pext = 15,
+    min.hl.r.squared = 0.95,
+    progress = FALSE,
+    tau.choices = c(12, 24),
+    auto.interval.method = "legacy",
+    auto.interval.tolerance = 0.1,
+    single.dose.aucs = check.interval.specification(
+      data.frame(start = 0, end = 12, auclast = TRUE)
+    ),
+    allow_partial_missing_units = TRUE,
+    auto_convert_units = FALSE,
+    hl_method = hl_method_swap,
+    sparse_lambda_z_se = "none",
+    adj.tobit.residual.factor = 0.05,
+    tobit_n_points_penalty = 0.5,
+    tobit_optim_control = list(maxit = 100L)
+  )
+}
+
+option_passthrough_merge_and_swap <- function(
+  options = list(),
+  base = PKNCA.options(),
+  orig_merge,
+  swap_opts,
+  state
+) {
+  merged <- orig_merge(options = options, base = base)
+  do.call(PKNCA.options, swap_opts)
+  state$swapped <- TRUE
+  merged
+}
+
+option_passthrough_run_with_swap <- function(o_data, swap_opts) {
+  local_pknca_options()
+  orig_merge <- merge_pknca_options
+  state <- new.env(parent = emptyenv())
+  state$swapped <- FALSE
+  testthat::local_mocked_bindings(
+    merge_pknca_options = purrr::partial(
+      option_passthrough_merge_and_swap,
+      orig_merge = orig_merge,
+      swap_opts = swap_opts,
+      state = state
+    ),
+    .package = "PKNCA"
+  )
+  res <- suppressMessages(suppressWarnings(pk.nca(o_data)))
+  list(
+    df = as.data.frame(res),
+    swapped = state$swapped,
+    after = PKNCA.options()
+  )
+}
+
+test_that("pk.nca() reads no global option after merge_pknca_options()", {
+  local_pknca_options(.default = TRUE)
+
+  defaults <- PKNCA_options_defaults()
+  swaps_ll <- option_passthrough_swap_values(hl_method_swap = "tobit")
+  swaps_tobit <- option_passthrough_swap_values(hl_method_swap = "log-linear")
+
+  # Every option in PKNCA_options_defaults() must have a non-default swap value
+  expect_identical(sort(names(swaps_ll)), sort(names(defaults)))
+  for (nm in names(defaults)) {
+    expect_false(
+      identical(swaps_ll[[nm]], defaults[[nm]]),
+      info = paste("swap value must differ from default for", nm)
+    )
+  }
+
+  # Dense fixture with an extravascular group and an IV bolus group, each with
+  # tied Cmax, tied Cmin, a BLQ sample between the peaks, a missing
+  # concentration, a trailing BLQ, and an LLOQ for Tobit half-life.
+  d_conc_dense <- data.frame(
+    subject = c(rep(1L, 10L), rep(2L, 10L)),
+    time = c(
+      0, 1, 2, 3, 4, 5, 6, 8, 12, 16,
+      0.5, 1, 2, 3, 4, 5, 6, 8, 12, 16
+    ),
+    conc = c(
+      0, 5, 0, 5, 2.5, NA_real_, 1.25, 0.6, 0.15, 0,
+      20, 10, 0, 20, 5, NA_real_, 2.5, 1.2, 0.3, 0
+    ),
+    lloq = 0.1
+  )
+  d_dose_dense <- data.frame(
+    subject = c(1L, 2L),
+    time = c(0, 0),
+    dose = c(100, 100),
+    route = c("extravascular", "intravascular"),
+    duration = c(0, 0)
+  )
+  o_conc_dense <- PKNCAconc(d_conc_dense, conc ~ time | subject, lloq = "lloq")
+  o_dose_dense <- PKNCAdose(
+    d_dose_dense,
+    dose ~ time | subject,
+    route = "route",
+    duration = "duration"
+  )
+  ivl_dense <- data.frame(
+    start = c(0, 0),
+    end = c(Inf, 12),
+    interval_id = c("inf", "partial"),
+    tmax = c(TRUE, FALSE),
+    tmin = c(TRUE, FALSE),
+    cmax = c(TRUE, FALSE),
+    cmin = c(TRUE, FALSE),
+    tlast = c(TRUE, FALSE),
+    clast.obs = c(TRUE, FALSE),
+    auclast = c(TRUE, TRUE),
+    aucall = c(TRUE, FALSE),
+    aucinf.obs = c(TRUE, FALSE),
+    aucint.last = c(FALSE, TRUE),
+    aucivlast = c(TRUE, FALSE),
+    aucivinf.obs = c(TRUE, FALSE),
+    aucivint.last = c(FALSE, TRUE),
+    c0 = c(TRUE, FALSE),
+    half.life = c(TRUE, FALSE),
+    time.above = c(TRUE, FALSE),
+    conc_above = c(1, NA_real_)
+  )
+
+  # Sparse fixture with tied Cmax, tied Cmin, a BLQ sample between the peaks, a
+  # missing concentration, a trailing BLQ, and an LLOQ for Tobit half-life.
+  d_conc_sparse <- data.frame(
+    subject = rep(1:3, each = 10L),
+    time = rep(c(0, 1, 2, 3, 4, 5, 6, 8, 12, 16), 3L),
+    conc = c(
+      0, 5, 0, 5, 2.5, NA_real_, 1.25, 0.6, 0.15, 0,
+      0, 6, 0, 6, 3.0, NA_real_, 1.50, 0.7, 0.18, 0,
+      0, 4, 0, 4, 2.0, NA_real_, 1.00, 0.5, 0.12, 0
+    ),
+    lloq = 0.1
+  )
+  d_dose_sparse <- data.frame(subject = 1:3, time = 0, dose = 100)
+  o_conc_sparse <- PKNCAconc(
+    d_conc_sparse,
+    conc ~ time | subject,
+    sparse = TRUE,
+    lloq = "lloq"
+  )
+  o_dose_sparse <- PKNCAdose(d_dose_sparse, dose ~ time | subject)
+  ivl_sparse <- data.frame(
+    start = 0,
+    end = Inf,
+    interval_id = "sparse_inf",
+    tmax = TRUE,
+    tmin = TRUE,
+    auclast = TRUE,
+    aucall = TRUE,
+    aucinf.obs = TRUE,
+    half.life = TRUE
+  )
+
+  blq_rule <- list(before.tmax = 0.5, after.tmax = 2)
+  cases <- list(
+    list(
+      label = "dense log-linear",
+      data = PKNCAdata(
+        o_conc_dense,
+        o_dose_dense,
+        intervals = ivl_dense,
+        options = list(conc.blq = blq_rule)
+      ),
+      swaps = swaps_ll
+    ),
+    list(
+      label = "sparse log-linear",
+      data = PKNCAdata(
+        o_conc_sparse,
+        o_dose_sparse,
+        intervals = ivl_sparse,
+        options = list(conc.blq = blq_rule)
+      ),
+      swaps = swaps_ll
+    ),
+    list(
+      label = "dense tobit",
+      data = PKNCAdata(
+        o_conc_dense,
+        o_dose_dense,
+        intervals = ivl_dense,
+        options = list(hl_method = "tobit", conc.blq = blq_rule)
+      ),
+      swaps = swaps_tobit
+    ),
+    list(
+      label = "sparse tobit",
+      data = PKNCAdata(
+        o_conc_sparse,
+        o_dose_sparse,
+        intervals = ivl_sparse,
+        options = list(hl_method = "tobit", conc.blq = blq_rule)
+      ),
+      swaps = swaps_tobit
+    )
+  )
+
+  for (case in cases) {
+    PKNCA.options(default = TRUE)
+    base_df <- as.data.frame(
+      suppressMessages(suppressWarnings(pk.nca(case$data)))
+    )
+    swapped <- option_passthrough_run_with_swap(case$data, case$swaps)
+    expect_true(swapped$swapped, info = case$label)
+    expect_identical(
+      swapped$after[names(defaults)],
+      case$swaps[names(defaults)],
+      info = case$label
+    )
+    expect_identical(swapped$df, base_df, info = case$label)
+    # Global options were restored after the swap
+    expect_identical(PKNCA.options(), defaults, info = case$label)
+  }
+})

@@ -68,8 +68,12 @@ clean.conc.na <- function(conc, time, ...,
 #'   \item{middle}{Values that are BLQ between the first and last
 #'     non-BLQ values.}
 #'   \item{last}{Values that are BLQ after the last non-BLQ value}
-#'   \item{before.tmax}{Values that are BLQ before the time at first maximum concentration}
-#'   \item{after.tmax}{Values that are BLQ after the time at first maximum concentration}
+#'   \item{before.tmax}{Values that are BLQ before `tmax`, where `tmax` is the
+#'     first or last time of a tied maximum concentration as set by the
+#'     `first.tmax` option (see [PKNCA.options()])}
+#'   \item{after.tmax}{Values that are BLQ after `tmax`, where `tmax` is the
+#'     first or last time of a tied maximum concentration as set by the
+#'     `first.tmax` option (see [PKNCA.options()])}
 #' }
 #'
 #' The valid settings for each are:
@@ -93,9 +97,23 @@ clean.conc.blq <- function(conc, time,
   conc.na <- PKNCA.choose.option(
     name = "conc.na", value = conc.na, options = options
   )
+  first.tmax <- blq_first_tmax(conc.blq, options)
   if (check) assert_conc_time(conc, time)
-  res <- clean_conc_blq_vec(conc, time, conc.blq, conc.na)
+  res <- clean_conc_blq_vec(
+    conc, time, conc.blq, conc.na,
+    first.tmax = first.tmax
+  )
   clean_conc_blq_df(conc, time, list(...), res$keep, res$conc)
+}
+
+# Resolve `first.tmax` only when `conc.blq` uses a `before.tmax`/`after.tmax`
+# rule, so the default first/middle/last path reads no extra options.
+blq_first_tmax <- function(conc.blq, options) {
+  if (any(names(conc.blq) %in% c("before.tmax", "after.tmax"))) {
+    PKNCA.choose.option(name = "first.tmax", options = options)
+  } else {
+    NULL
+  }
 }
 
 # Build one data.frame from cleaned vectors and optional extra columns, keeping
@@ -121,7 +139,8 @@ clean_conc_blq_df <- function(
 }
 
 # Core BLQ and NA cleaning on vectors given already-validated rules.
-clean_conc_blq_vec <- function(conc, time, conc.blq, conc.na) {
+clean_conc_blq_vec <- function(conc, time, conc.blq, conc.na,
+                               first.tmax = NULL) {
   # Handle NA concentrations before applying BLQ rules
   keep <- seq_along(conc)
   if (conc.na %in% "drop") {
@@ -160,7 +179,10 @@ clean_conc_blq_vec <- function(conc, time, conc.blq, conc.na) {
         tlast <- max(t_nz)
       }
       if (any(blq_names %in% c("before.tmax", "after.tmax"))) {
-        tmax <- pk.calc.tmax(conc, time, check = FALSE)
+        tmax <- pk.calc.tmax(
+          conc, time,
+          first.tmax = first.tmax, check = FALSE
+        )
       }
     }
     for (i in seq_along(conc.blq)) {
@@ -379,7 +401,8 @@ group_post_bolus_times <- function(
 # and their cleaned concentrations.
 clean_conc_blq_dose_group <- function(
   conc, time, idx, group_doses, bolus_times, conc.blq, conc.na,
-  route = NULL, duration.dose = 0, post_bolus_times = NULL
+  route = NULL, duration.dose = 0, post_bolus_times = NULL,
+  first.tmax = NULL
 ) {
   t_raw <- time[idx]
   if (length(bolus_times) > 0L && is.null(post_bolus_times)) {
@@ -425,7 +448,10 @@ clean_conc_blq_dose_group <- function(
     kept_pos <- sub_pos
     kept_c <- c_grp[sub_pos]
     if (anyNA(kept_c) || any(kept_c == 0)) {
-      res <- clean_conc_blq_vec(kept_c, t_grp[sub_pos], conc.blq, conc.na)
+      res <- clean_conc_blq_vec(
+        kept_c, t_grp[sub_pos], conc.blq, conc.na,
+        first.tmax = first.tmax
+      )
       kept_pos <- sub_pos[res$keep]
       kept_c <- res$conc
     }
@@ -506,6 +532,7 @@ clean_conc_blq_by_profile <- function(
     "conc.blq", value = conc.blq, options = options
   )
   conc.na <- PKNCA.choose.option("conc.na", value = conc.na, options = options)
+  first.tmax <- blq_first_tmax(conc.blq, options)
   groups <- if (is.null(groups)) list() else {
     groups[!vapply(X = groups, FUN = is.null, FUN.VALUE = TRUE)]
   }
@@ -533,7 +560,8 @@ clean_conc_blq_by_profile <- function(
     res <- clean_conc_blq_dose_group(
       conc, time, rows_by_group[[g]], g_doses, bolus_times, conc.blq, conc.na,
       route = route, duration.dose = duration.dose,
-      post_bolus_times = post_bolus_times
+      post_bolus_times = post_bolus_times,
+      first.tmax = first.tmax
     )
     keep[res$idx] <- TRUE
     out_conc[res$idx] <- res$conc
