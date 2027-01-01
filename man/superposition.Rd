@@ -60,12 +60,21 @@ steady-state.}
 \item{lambda.z}{The elimination rate (in units of inverse time) for
 extrapolation}
 
-\item{clast.pred}{To use predicted as opposed to observed Clast, either give
-the value for clast.pred here or set it to true (for automatic calculation
-from the half-life).}
+\item{clast.pred}{To use predicted as opposed to observed Clast, either set
+\code{clast.pred = TRUE} for automatic calculation from the half-life fit (when
+\code{lambda.z} and \code{tlast} are not given), or give a numeric value together
+with \code{lambda.z} and \code{tlast}.  \code{FALSE} (the default) and \code{NA} use the
+observed Clast when \code{lambda.z} and \code{tlast} are not given; logical values
+cannot be combined with a supplied \code{lambda.z} or \code{tlast}.}
 
-\item{tlast}{The time of last observed concentration above the limit of
-quantification.  This is calculated if not provided.}
+\item{tlast}{The time of the last measured concentration above the limit of
+quantification, calculated with \code{\link[=pk.calc.tlast]{pk.calc.tlast()}} when omitted;
+\code{lambda.z}, a numeric \code{clast.pred}, and \code{tlast} must all be provided
+together or none provided.  When provided for a nonzero profile, \code{tlast}
+must match the time of a sample with a concentration above 0; later
+samples are ignored (except trailing BLQ samples when no concentration
+above 0 follows, preserving the \code{"AUCall"} triangle) and later times
+extrapolate from \code{tlast}.}
 
 \item{additional.times}{Times to include in the final outputs in addition to
 the standard times (see details).  All \code{min(additional.times)} must be >=
